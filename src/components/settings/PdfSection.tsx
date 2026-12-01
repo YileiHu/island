@@ -5,7 +5,7 @@ import { useToast } from "../../lib/toast";
 import { useSettings } from "../../lib/settings";
 import type { AppSettings } from "../../shared/settings";
 import Button from "../Button";
-import { Select, SettingBlock, Slider } from "./controls";
+import { FolderPathField, Select, SettingBlock, SettingRow, Slider } from "./controls";
 
 export default function PdfSection() {
   const { t } = useT();
@@ -68,36 +68,45 @@ export default function PdfSection() {
   return (
     <section>
       <SettingBlock label={t["settings.pdfRepo"]} description={t["settings.pdfRepoDesc"]}>
-        <div className="flex items-center gap-2">
-          <div className="field-inset flex-1 min-w-0 px-3 py-1.5 rounded-control border text-body font-mono truncate text-secondary">
-            {repoPath || <span className="text-faint">{t["settings.pdfNoRepo"]}</span>}
-          </div>
-          <Button variant="secondary" size="sm" onClick={handleChoose}>
-            <FolderOpen size={14} />
-            {t["settings.pdfChooseRepo"]}
-          </Button>
-        </div>
-        <div className="flex items-center gap-2 mt-2">
-          <Button variant="ghost" size="sm" onClick={handleOpen} disabled={!repoPath}>
-            <FolderOpen size={14} />
-            {t["settings.pdfOpenRepo"]}
-          </Button>
-          <Button variant="ghost" size="sm" onClick={handleRescan} disabled={!repoPath || scanning}>
-            <RefreshCw size={14} className={scanning ? "animate-spin" : ""} />
-            {t["settings.pdfRescan"]}
-          </Button>
-          <span className="text-caption text-muted ml-auto">
-            {scanning
-              ? t["settings.pdfScanning"]
-              : count !== null
-                ? t["settings.pdfIndexed"].replace("{count}", String(count))
-                : ""}
-          </span>
-        </div>
+        <FolderPathField
+          value={repoPath}
+          placeholder={t["settings.folderNotSelected"]}
+          chooseLabel={repoPath ? t["settings.folderChange"] : t["settings.folderChoose"]}
+          onChoose={() => { void handleChoose(); }}
+          status={scanning
+            ? t["settings.pdfScanning"]
+            : count !== null
+              ? t["settings.pdfIndexed"].replace("{count}", String(count))
+              : undefined}
+          actions={(
+            <>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={handleOpen}
+                disabled={!repoPath}
+                title={t["settings.folderOpen"]}
+                aria-label={t["settings.folderOpen"]}
+              >
+                <FolderOpen size={14} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => { void handleRescan(); }}
+                disabled={!repoPath || scanning}
+                title={scanning ? t["settings.pdfScanning"] : t["settings.pdfRescan"]}
+                aria-label={scanning ? t["settings.pdfScanning"] : t["settings.pdfRescan"]}
+              >
+                <RefreshCw size={14} className={scanning ? "animate-spin" : ""} />
+              </Button>
+            </>
+          )}
+        />
       </SettingBlock>
 
       <div className="mt-3">
-        <SettingBlock label={t["settings.pdfDefaultSort"]} description={t["settings.pdfDefaultSortDesc"]}>
+        <SettingRow label={t["settings.pdfDefaultSort"]} description={t["settings.pdfDefaultSortDesc"]}>
           <Select
             value={values.pdf_default_sort}
             options={[
@@ -107,13 +116,12 @@ export default function PdfSection() {
               { value: "pages", label: t["pdf.sortPages"] },
             ]}
             onChange={(v) => set("pdf_default_sort", v as AppSettings["pdf_default_sort"])}
-            className="w-48"
           />
-        </SettingBlock>
+        </SettingRow>
       </div>
 
       <div className="mt-3">
-        <SettingBlock label={t["settings.pdfDefaultZoom"]} description={t["settings.pdfDefaultZoomDesc"]}>
+        <SettingRow label={t["settings.pdfDefaultZoom"]} description={t["settings.pdfDefaultZoomDesc"]}>
           <Slider
             value={values.pdf_default_zoom}
             min={10}
@@ -122,7 +130,7 @@ export default function PdfSection() {
             format={(v) => `${v}%`}
             onChange={(v) => set("pdf_default_zoom", v)}
           />
-        </SettingBlock>
+        </SettingRow>
       </div>
     </section>
   );

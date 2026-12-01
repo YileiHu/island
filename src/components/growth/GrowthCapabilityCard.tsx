@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Plus, Trash2, Pencil, Gauge } from "lucide-react";
 import Modal from "../Modal";
 import Button from "../Button";
@@ -17,29 +17,32 @@ import type {
   GrowthChallenge,
   GrowthDomain,
   GrowthEvidence,
-  GrowthPrediction,
   GrowthSnapshot,
   GrowthTask,
   GrowthTasksPayload,
 } from "../../shared/models";
-import { capabilityDisplay, capabilityGap, levelGrade, selfAccuracy } from "../../lib/growth";
-import { tagColor, type TagColorKey } from "../../lib/colors";
+import { capabilityDisplay, capabilityGap, levelGrade } from "../../lib/growth";
+import GrowthGradeMark, { HERO_GRADE_TEXT_SHADOW } from "./GrowthGradeMark";
+import GrowthDomainBadge from "./GrowthDomainBadge";
+import {
+  SOVEREIGN_FILL,
+  SOVEREIGN_RAINBOW_CONIC,
+  SOVEREIGN_TEXT_SHADOW,
+  gradeColor,
+  tagColor,
+  type TagColorKey,
+} from "../../lib/colors";
 import { localDateFromStamp, localDateTimeFromStamp } from "../../lib/dates";
 import {
   CHALLENGE_STATUS_KEYS,
-  CONFIDENCE_NAME_KEYS,
   EVIDENCE_KIND_KEYS,
   LEVEL_NAME_KEYS,
-  PREDICTION_KIND_COLORS,
-  PREDICTION_KIND_KEYS,
 } from "./labels";
 import GrowthLevelBar from "./GrowthLevelBar";
-import GrowthStars from "./GrowthStars";
 import GrowthTaskRow from "./GrowthTaskRow";
 import { useGrowthTaskActions } from "./useGrowthTaskActions";
-import type { GrowthPredictionLink, GrowthTaskDefaults } from "./types";
+import type { GrowthTaskDefaults } from "./types";
 import {
-  ConfidenceBadge,
   HalfLifeBadge,
   PortabilityBadge,
   StatusBadge,
@@ -49,7 +52,6 @@ interface Props {
   open: boolean;
   capability: GrowthCapability | null;
   domain: GrowthDomain | null;
-  parentName: string | null;
   onClose: () => void;
   onEdit: () => void;
   onReview: () => void;
@@ -57,13 +59,9 @@ interface Props {
   onChanged: () => void;
   tasks: GrowthTasksPayload;
   challenges: GrowthChallenge[];
-  predictions: GrowthPrediction[];
   onOpenTask: (task: GrowthTask) => void;
   onDeleteTask: (task: GrowthTask) => void;
   onNewTask: (defaults: GrowthTaskDefaults) => void;
-  onPredictTask: (task: GrowthTask) => void;
-  onNewPrediction: (link: GrowthPredictionLink) => void;
-  onSettlePrediction: (prediction: GrowthPrediction) => void;
   onOpenChallenge: (challenge: GrowthChallenge) => void;
   onTaskToggled: (task: GrowthTask, action: "completed" | "reopened") => void;
 }
@@ -76,7 +74,6 @@ export default function GrowthCapabilityCard({
   open,
   capability,
   domain,
-  parentName,
   onClose,
   onEdit,
   onReview,
@@ -84,13 +81,9 @@ export default function GrowthCapabilityCard({
   onChanged,
   tasks,
   challenges,
-  predictions,
   onOpenTask,
   onDeleteTask,
   onNewTask,
-  onPredictTask,
-  onNewPrediction,
-  onSettlePrediction,
   onOpenChallenge,
   onTaskToggled,
 }: Props) {
@@ -133,7 +126,7 @@ export default function GrowthCapabilityCard({
       .catch(() => { /* keep the previous lists */ })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [open, capabilityId, capability?.level, capability?.confidence, capability?.evidenceCount]);
+  }, [open, capabilityId, capability?.level, capability?.evidenceCount]);
 
   const confirmRemoveEvidence = async () => {
     if (!deletingEvidence) return;
@@ -169,20 +162,15 @@ export default function GrowthCapabilityCard({
     .sort((a, b) => (b.resolvedOn ?? "").localeCompare(a.resolvedOn ?? ""))
     .slice(0, 3);
   const visibleChallenges = [...openChallenges.slice(0, 3), ...resolvedChallenges];
-  const relatedPredictions = capability
-    ? predictions.filter((prediction) => prediction.capability?.id === capability.id)
-    : [];
-  const pendingPredictions = relatedPredictions.filter((prediction) => prediction.actual === null);
-  const settledRelated = relatedPredictions
-    .filter((prediction) => prediction.actual !== null)
-    .slice(0, 3);
-  const scopedAccuracy = selfAccuracy(relatedPredictions);
   const targetLabel = capability
     ? capability.targetLevel === null
       ? t["growth.targetNone"]
-      : `${levelGrade(capability.targetLevel)} ${
-          t[LEVEL_NAME_KEYS[capability.targetLevel - 1]]
-        }${capability.targetDate ? ` · ${capability.targetDate}` : ""}`
+      : (
+        <span className="inline-flex flex-wrap items-baseline gap-1">
+          <GrowthGradeMark level={capability.targetLevel} size="sm" showName />
+          {capability.targetDate && <span>· {capability.targetDate}</span>}
+        </span>
+      )
     : "";
   const gapLabel = gap === null ? "—" : gap > 0 ? `+${gap}` : String(gap);
   const lastEvidenceLabel = capability?.lastEvidenceAt
@@ -190,8 +178,7 @@ export default function GrowthCapabilityCard({
     : "—";
   const countsLabel = t["growth.capability.counts"]
     .replace("{challenges}", String(relatedChallenges.length))
-    .replace("{tasks}", String(relatedCount))
-    .replace("{predictions}", String(relatedPredictions.length));
+    .replace("{tasks}", String(relatedCount));
 
   if (!capability || !display) return null;
 
@@ -218,13 +205,15 @@ export default function GrowthCapabilityCard({
                 </span>
               }
               title={
-                <span className="truncate">
-                  {row.note || `${levelGrade(row.level)} ${t[LEVEL_NAME_KEYS[row.level - 1]]}`}
+                <span className="flex min-w-0 max-w-full items-baseline gap-1.5">
+                  <GrowthGradeMark level={row.level} size="sm" className="flex-shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">
+                    {row.note || t[LEVEL_NAME_KEYS[row.level - 1]]}
+                  </span>
                 </span>
               }
               meta={
                 <span className="flex flex-shrink-0 items-center gap-1.5">
-                  <ConfidenceBadge confidence={row.confidence} />
                   <GrowthLevelBar level={row.level} />
                 </span>
               }
@@ -235,133 +224,146 @@ export default function GrowthCapabilityCard({
     </>
   );
 
-  const definitionCard =
-    capability.evidenceDefinition || capability.notes ? (
-      <SectionCard
-        title={t["growth.capability.definitionNotes"]}
-        className="flex-shrink-0"
-        bodyClassName="max-h-[140px] overflow-y-auto p-3 space-y-2"
-      >
-        {capability.evidenceDefinition && (
-          <div>
-            <span className="field-label">{t["growth.evidenceDefinition"]}</span>
-            <p className="whitespace-pre-wrap text-body leading-relaxed text-secondary">
-              {capability.evidenceDefinition}
-            </p>
-          </div>
-        )}
-        {capability.notes && (
-          <div>
-            <span className="field-label">{t["growth.notes"]}</span>
-            <p className="whitespace-pre-wrap text-body leading-relaxed text-secondary">
-              {capability.notes}
-            </p>
-          </div>
-        )}
-      </SectionCard>
-    ) : null;
+  const definitionFillsCell = gridLists || twoColumn;
+  const definitionCard = (
+    <SectionCard
+      title={t["growth.capability.definitionNotes"]}
+      className={`flex min-h-0 flex-col ${
+        gridLists ? "" : twoColumn ? "flex-1" : "flex-shrink-0"
+      }`}
+      bodyClassName={
+        definitionFillsCell
+          ? "min-h-0 flex-1 overflow-y-auto p-3 space-y-2"
+          : "max-h-[140px] overflow-y-auto p-3 space-y-2"
+      }
+    >
+      {capability.evidenceDefinition && (
+        <div>
+          <span className="field-label">{t["growth.evidenceDefinition"]}</span>
+          <p className="whitespace-pre-wrap text-body leading-relaxed text-secondary">
+            {capability.evidenceDefinition}
+          </p>
+        </div>
+      )}
+      {capability.notes && (
+        <div>
+          <span className="field-label">{t["growth.notes"]}</span>
+          <p className="whitespace-pre-wrap text-body leading-relaxed text-secondary">
+            {capability.notes}
+          </p>
+        </div>
+      )}
+      {!capability.evidenceDefinition && !capability.notes && (
+        <EmptyState size="card" text={t["growth.capability.definitionEmpty"]} />
+      )}
+    </SectionCard>
+  );
 
+  const domainPalette = domain ? tagColor(domain.theme as TagColorKey) : undefined;
+  const grade = levelGrade(capability.level);
+  const gradePalette = gradeColor(grade);
+  const sovereignBorder = grade === "SSS";
+  const summaryStyle: CSSProperties = sovereignBorder
+    ? {
+        backgroundColor: SOVEREIGN_FILL,
+        backgroundImage: `linear-gradient(${SOVEREIGN_FILL}, ${SOVEREIGN_FILL}), ${SOVEREIGN_RAINBOW_CONIC}`,
+        backgroundClip: "padding-box, border-box",
+        backgroundOrigin: "border-box",
+        borderColor: "transparent",
+        borderWidth: 2,
+        borderStyle: "solid",
+      }
+    : { borderColor: gradePalette.name, borderWidth: 2 };
+  // The capability name carries the grade colour; SSS reuses the exact halo of
+  // its hero letter (the card forces dark, so it reads as the white glow).
+  const nameStyle: CSSProperties = sovereignBorder
+    ? { color: gradePalette.name, textShadow: SOVEREIGN_TEXT_SHADOW }
+    : { color: gradePalette.name, textShadow: HERO_GRADE_TEXT_SHADOW };
   const summaryCard = (
     <SectionCard
       title={domain?.name ?? t["growth.capability.summary"]}
-      count={countsLabel}
-      tintColor={domain ? tagColor(domain.theme as TagColorKey) : undefined}
-      className="flex-shrink-0"
-      bodyClassName="p-3 space-y-3"
+      showHeader={false}
+      tintColor={gradePalette}
+      tintScope="full"
+      className={`flex-shrink-0${sovereignBorder ? " sss-card" : ""}`}
+      bodyClassName="px-3 pb-3 pt-2 space-y-3"
+      style={summaryStyle}
     >
-      {(parentName || capability.status !== "active" || display.stale) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {parentName && (
-            <span className="min-w-0 truncate text-caption text-faint">
-              {t["growth.parent"]} · {parentName}
-            </span>
-          )}
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 space-y-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <GrowthGradeMark level={capability.level} variant="hero" />
+            {/* The name group is centred against the 64px letter; inside it the
+                dash / name / score keep one baseline. */}
+            <div className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span
+                aria-hidden
+                className="select-none text-[32px] font-normal leading-tight text-faint"
+              >
+                -
+              </span>
+              <h3
+                className="min-w-0 max-w-full break-words text-[32px] font-semibold leading-tight"
+                style={nameStyle}
+                title={capability.name}
+              >
+                {capability.name}
+              </h3>
+              <span className="text-caption tabular-nums text-muted">{display.score}</span>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <GrowthDomainBadge color={domainPalette?.name} className="text-caption">
+              {domain?.name ?? t["growth.capability.summary"]}
+            </GrowthDomainBadge>
+            <span className="text-caption text-muted">{countsLabel}</span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
           {capability.status !== "active" && <StatusBadge value={capability.status} />}
           {display.stale && capability.status !== "archived" && (
-            <GlowBadge tone="warning" intensity={0.45}>
+            <GlowBadge tone="warning" intensity={0.45} borderWidth={1.5}>
               {t["growth.staleShort"]}
             </GlowBadge>
           )}
+          <HalfLifeBadge value={capability.halfLife} />
+          <PortabilityBadge value={capability.portability} />
         </div>
-      )}
+      </div>
 
       {capability.status === "archived" && (
         <p className="text-caption text-faint">{t["growth.archivedHint"]}</p>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-2">
-          <div className="space-y-1.5">
-            <GrowthLevelBar
-              size="lg"
-              level={capability.level}
-              band={display.band}
-              targetLevel={capability.targetLevel}
-              showScale
-            />
-            <div className="flex items-baseline gap-2">
-              <span className="text-body font-medium text-primary">
-                {levelGrade(capability.level)} {t[LEVEL_NAME_KEYS[capability.level - 1]]}
-              </span>
-              <span className="text-caption tabular-nums text-muted">
-                {display.score}
-                {display.band === null ? "" : ` ±${display.band}`}
-              </span>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <span className="field-label">{t["growth.target"]}</span>
-              <span className="block text-caption text-secondary">{targetLabel}</span>
-            </div>
-            <div>
-              <span className="field-label">{t["growth.gap"]}</span>
-              <span className="block text-caption tabular-nums text-secondary">
-                {gapLabel}
-              </span>
-            </div>
-          </div>
-        </div>
+      <GrowthLevelBar
+        size="lg"
+        level={capability.level}
+        targetLevel={capability.targetLevel}
+        showScale
+        track
+      />
 
-        <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <ConfidenceBadge
-              confidence={display.effectiveConfidence}
-              band={display.band}
-            />
-            <GrowthStars
-              value={display.effectiveConfidence}
-              title={t[CONFIDENCE_NAME_KEYS[display.effectiveConfidence]]}
-            />
-            <span className="text-caption text-secondary">
-              {t[CONFIDENCE_NAME_KEYS[display.effectiveConfidence]]}
-            </span>
-          </div>
-          {display.neverEvidenced ? (
-            <p className="text-caption text-faint">
-              {t["growth.confidenceNeverEvidenced"]}
-            </p>
-          ) : display.decayed ? (
-            <p className="text-caption text-warning">
-              {t["growth.confidenceDecayed"].replace("{from}", String(capability.confidence))}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <HalfLifeBadge value={capability.halfLife} />
-            <PortabilityBadge value={capability.portability} />
-          </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-faint">
-            <span>
-              {t["growth.evidence"]}{" "}
-              <span className="tabular-nums text-secondary">
-                {capability.evidenceCount}
-              </span>
-            </span>
-            <span>
-              {t["growth.lastEvidence"]}{" "}
-              <span className="tabular-nums text-secondary">{lastEvidenceLabel}</span>
-            </span>
-          </div>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+        <div className="min-w-0">
+          <span className="field-label">{t["growth.target"]}</span>
+          <span className="block text-caption text-secondary">{targetLabel}</span>
+        </div>
+        <div className="min-w-0">
+          <span className="field-label">{t["growth.gap"]}</span>
+          <span className="block text-caption tabular-nums text-secondary">{gapLabel}</span>
+        </div>
+        <div className="min-w-0">
+          <span className="field-label">{t["growth.evidence"]}</span>
+          <span className="block text-caption tabular-nums text-secondary">
+            {capability.evidenceCount}
+          </span>
+        </div>
+        <div className="min-w-0">
+          <span className="field-label">{t["growth.lastEvidence"]}</span>
+          <span className="block text-caption tabular-nums text-secondary">
+            {lastEvidenceLabel}
+          </span>
         </div>
       </div>
     </SectionCard>
@@ -384,9 +386,11 @@ export default function GrowthCapabilityCard({
               key={challenge.id}
               onPrimaryClick={() => onOpenChallenge(challenge)}
               leading={
-                <Badge variant="outline" className="flex-shrink-0">
-                  {levelGrade(challenge.difficultyLevel)}
-                </Badge>
+                <GrowthGradeMark
+                  level={challenge.difficultyLevel}
+                  variant="chip"
+                  title={t["growth.challengeDifficulty"]}
+                />
               }
               title={
                 <span
@@ -442,78 +446,6 @@ export default function GrowthCapabilityCard({
               onOpen={() => onOpenTask(task)}
               onToggle={() => void toggle(task)}
               onDelete={() => onDeleteTask(task)}
-              onPredict={() => onPredictTask(task)}
-            />
-          ))}
-        </div>
-      )}
-    </SectionCard>
-  );
-
-  const predictionsList = (
-    <SectionCard
-      title={t["growth.capability.predictions"]}
-      count={relatedPredictions.length}
-      tintColor={tagColor("blue")}
-      className={`flex min-h-0 flex-col ${listClass}`}
-      bodyClassName="min-h-0 flex-1 overflow-y-auto p-2"
-      headerActions={
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          title={t["growth.predictionAdd"]}
-          aria-label={t["growth.predictionAdd"]}
-          onClick={() => onNewPrediction({ capabilityId: capability.id })}
-        >
-          <Plus size={14} />
-        </Button>
-      }
-    >
-      <p className="px-1 pb-1 text-caption text-faint">
-        {t["growth.capability.accuracy"]} ·{" "}
-        <span className="tabular-nums text-secondary">
-          {scopedAccuracy.score === null ? "—" : scopedAccuracy.score}
-        </span>
-        {" · "}
-        {t["growth.accuracyCount"].replace("{count}", String(scopedAccuracy.count))}
-      </p>
-      {relatedPredictions.length === 0 ? (
-        <EmptyState size="card" text={t["growth.capability.noPredictions"]} />
-      ) : (
-        <div>
-          {pendingPredictions.slice(0, 3).map((row) => (
-            <ItemRow
-              key={row.id}
-              tooltip={row.note || undefined}
-              leading={
-                <Badge palette={tagColor(PREDICTION_KIND_COLORS[row.kind])}>
-                  {t[PREDICTION_KIND_KEYS[row.kind]]}
-                </Badge>
-              }
-              title={row.subject}
-              meta={
-                <span className="flex-shrink-0 text-caption tabular-nums text-faint">
-                  {t["growth.predictionExpected"]} {row.predicted} · {row.predictedOn}
-                </span>
-              }
-              onPrimaryClick={() => onSettlePrediction(row)}
-            />
-          ))}
-          {settledRelated.map((row) => (
-            <ItemRow
-              key={row.id}
-              tooltip={row.note || undefined}
-              leading={
-                <Badge palette={tagColor(PREDICTION_KIND_COLORS[row.kind])}>
-                  {t[PREDICTION_KIND_KEYS[row.kind]]}
-                </Badge>
-              }
-              title={row.subject}
-              meta={
-                <span className="flex-shrink-0 text-caption tabular-nums text-faint">
-                  {row.predicted} → {row.actual} · {row.predictedOn}
-                </span>
-              }
             />
           ))}
         </div>
@@ -587,7 +519,7 @@ export default function GrowthCapabilityCard({
     <Modal
       open={open}
       onClose={onClose}
-      title={capability.name}
+      title={t["growth.capabilityDetailTitle"]}
       layout="document"
       position="center"
       headerActions={
@@ -631,8 +563,6 @@ export default function GrowthCapabilityCard({
           >
             {summaryCard}
 
-            {definitionCard}
-
             <div
               className={
                 twoColumn
@@ -642,15 +572,15 @@ export default function GrowthCapabilityCard({
                   : "flex flex-col gap-3"
               }
             >
+              {definitionCard}
+              {evidenceList}
               {challengesList}
               {tasksList}
-              {predictionsList}
-              {evidenceList}
             </div>
           </div>
 
           <aside
-            className={`surface-inset flex min-h-0 flex-col rounded-card border p-2 ${
+            className={`flex min-h-0 flex-col rounded-card border border-strong/40 bg-surface p-2 ${
               twoColumn ? "h-full" : "h-[300px] flex-shrink-0"
             }`}
           >

@@ -71,16 +71,52 @@ export function tagColor(key: TagColorKey): TagColorOption {
 
 /** Stable grade palette shared by the radar and level indicators. */
 export const GRADE_COLOR_KEYS: Record<string, TagColorKey> = {
-  C: "slate",
-  B: "green",
-  A: "blue",
-  S: "violet",
-  SS: "gold",
-  SSS: "brick",
+  C: "green",
+  B: "blue",
+  A: "violet",
+  S: "gold",
+  SS: "brick",
 };
 
-export function gradeColor(grade: string): TagColorOption {
-  return tagColor(GRADE_COLOR_KEYS[grade] ?? "slate");
+/**
+ * SSS 至高天 is the one deliberate exception: a near-black core wrapped in a
+ * rainbow outline. The solid palette is the fallback for surfaces that cannot
+ * use the special treatment; grade marks, the radar and the level bar each
+ * special-case the rainbow themselves.
+ */
+export const SOVEREIGN_FILL = "#0b0b0d";
+export const SOVEREIGN_LETTER = "#ffffff";
+/**
+ * SSS glyph halo: a black halo around the white letter in light mode and the
+ * white glow in dark mode. Shared so the 64px grade letter and the capability
+ * name in the same card keep exactly the same glow.
+ */
+export const SOVEREIGN_TEXT_SHADOW =
+  `0 0 3px light-dark(${SOVEREIGN_FILL}dd, ${SOVEREIGN_LETTER}cc), 0 0 9px light-dark(${SOVEREIGN_FILL}77, ${SOVEREIGN_LETTER}55)`;
+/** Shared stop sequence for SVG gradients and the CSS conic border. */
+export const SOVEREIGN_RAINBOW_STOPS = [
+  ["0%", "#ff5f6d"],
+  ["25%", "#ffc371"],
+  ["50%", "#4ade80"],
+  ["75%", "#60a5fa"],
+  ["100%", "#c084fc"],
+] as const;
+export const SOVEREIGN_RAINBOW_CONIC =
+  "conic-gradient(from 210deg, #ff5f6d 0%, #ffc371 25%, #4ade80 50%, #60a5fa 75%, #c084fc 87%, #ff5f6d 100%)";
+/** Linear variant for filled shapes; avoids the visible conic centre. */
+export const SOVEREIGN_RAINBOW_LINEAR =
+  "linear-gradient(110deg, #ff5f6d 0%, #ffc371 25%, #4ade80 50%, #60a5fa 75%, #c084fc 100%)";
+
+const SOVEREIGN_GRADE_COLOR: PaletteColor = {
+  bar: SOVEREIGN_FILL,
+  name: "light-dark(#0b0b0d, #f5f5f7)",
+  bg: "light-dark(rgba(11, 11, 13, 0.10), rgba(245, 245, 247, 0.08))",
+  tint: "light-dark(rgba(11, 11, 13, 0.06), rgba(245, 245, 247, 0.05))",
+};
+
+export function gradeColor(grade: string): PaletteColor {
+  if (grade === "SSS") return SOVEREIGN_GRADE_COLOR;
+  return tagColor(GRADE_COLOR_KEYS[grade] ?? "green");
 }
 
 // Tags store a palette `bar` hex in the DB; anything unrecognized falls back

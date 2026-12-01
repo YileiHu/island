@@ -7,9 +7,9 @@ interface Props {
 }
 
 /**
- * Collapsible sidebar section header: chevron + label above a `sidebar-group`
- * frame. A section is a group of rows, not a destination — clicking it only
- * folds the list (the library's vaults/collections). Pair the open state with
+ * Collapsible sidebar section header: chevron + label above its group of rows.
+ * A section is a group of rows, not a destination — clicking it only folds the
+ * list (the library's vaults/collections). Pair the open state with
  * `useSidebarSection`.
  */
 export default function SidebarSection({ label, open, onToggle }: Props) {

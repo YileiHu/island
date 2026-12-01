@@ -4,21 +4,34 @@ import GrowthChallengeDetail from "../components/growth/GrowthChallengeDetail";
 import type {
   GrowthArtifact,
   GrowthChallenge,
-  GrowthPrediction,
+  GrowthSeason,
   GrowthTask,
 } from "../shared/models";
+
+const SEASONS: GrowthSeason[] = [
+  {
+    id: 901,
+    title: "第 4 季 · 深水区",
+    startDate: "2026-10-01",
+    endDate: "2026-12-31",
+    theme: "violet",
+    cover: "",
+    coverTransform: null,
+    closedAt: null,
+    outcome: "",
+    createdAt: "2026-10-01T08:00:00Z",
+  },
+];
 
 const CHALLENGE: GrowthChallenge = {
   id: 9001,
   capabilityId: 501,
   capabilityName: "系统设计",
-  seasonId: null,
+  seasonId: 901,
   seasonTitle: "第 4 季 · 深水区",
   title: "把养成模块的详情页重构成可扫读的文档面板",
   description:
     "把能力、挑战、作品三类详情从“长表单”改成可以长时间停留的文档面板：左侧读内容，右侧看证据，标题和页脚始终固定。",
-  goal:
-    "在不牺牲信息密度的前提下，让详情页在 900–1920 宽度下都能成立：双栏时每个区域填满高度，单栏时允许整页滚动；所有局部列表都有自己的滚动条。",
   criteria:
     "能力详情在 1440 下不出现整页滚动\n挑战详情右侧任务 / 预测 / 作品三张卡填满高度\n所有列表用普通滚动条，只有整个弹窗正文用渐隐\n编辑 / 校准 / 结算等动作不随内容滚走",
   reflection:
@@ -27,9 +40,8 @@ const CHALLENGE: GrowthChallenge = {
     "## 重构范围\n\n- `Modal`：两种 layout 都固定标题和页脚，正文滚动带渐隐。\n- 能力详情：概览卡 + 定义卡 + 四张列表卡。\n- 挑战详情：概览卡 + 内容卡 + 任务 / 预测 / 作品卡。\n\n## 验收口径\n\n1. 1920 下没有大面积空白；\n2. 1440 下左右两栏高度一致；\n3. 900 下退成单栏且页面可滚；\n4. 所有内部列表都能独立滚到底。\n\n> 这是一个用于视觉验收的假数据挑战，不会写入数据库。",
   difficultyLevel: 4,
   status: "open",
-  attribution: null,
-  resultNote: "",
   resolvedOn: null,
+  sortOrder: 0,
   createdAt: "2026-10-01T08:00:00Z",
 };
 
@@ -66,61 +78,6 @@ const TASKS: GrowthTask[] = [
   task(9109, "删除页面私有 ListCard", "2026-11-17", "2026-11-18", "2026-11-18T11:00:00Z"),
 ];
 
-const PREDICTIONS: GrowthPrediction[] = [
-  {
-    id: 9201,
-    kind: "time",
-    subject: "把挑战详情拆成三张证据卡",
-    predicted: 90,
-    actual: null,
-    predictedOn: "2026-11-23",
-    note: "含空态和滚动",
-    capability: { id: 501, name: "系统设计" },
-    challenge: { id: CHALLENGE.id, title: CHALLENGE.title },
-    task: null,
-    createdAt: "2026-11-23T08:00:00Z",
-  },
-  {
-    id: 9202,
-    kind: "difficulty",
-    subject: "1920 下左栏内容卡不出现空白",
-    predicted: 3,
-    actual: null,
-    predictedOn: "2026-11-24",
-    note: "用 flex-1 压测",
-    capability: { id: 501, name: "系统设计" },
-    challenge: { id: CHALLENGE.id, title: CHALLENGE.title },
-    task: null,
-    createdAt: "2026-11-24T08:00:00Z",
-  },
-  {
-    id: 9203,
-    kind: "time",
-    subject: "Modal 固定头尾改造",
-    predicted: 60,
-    actual: 75,
-    predictedOn: "2026-11-19",
-    note: "实际多花了 15 分钟处理 flex 高度",
-    capability: { id: 501, name: "系统设计" },
-    challenge: { id: CHALLENGE.id, title: CHALLENGE.title },
-    task: null,
-    createdAt: "2026-11-19T08:00:00Z",
-  },
-  {
-    id: 9204,
-    kind: "mood",
-    subject: "假数据压测后的手感",
-    predicted: 1,
-    actual: 0,
-    predictedOn: "2026-11-25",
-    note: "比预期稳",
-    capability: { id: 501, name: "系统设计" },
-    challenge: { id: CHALLENGE.id, title: CHALLENGE.title },
-    task: null,
-    createdAt: "2026-11-25T08:00:00Z",
-  },
-];
-
 const ARTIFACTS: GrowthArtifact[] = [
   {
     id: 9301,
@@ -135,6 +92,7 @@ const ARTIFACTS: GrowthArtifact[] = [
     cover: "",
     images: [],
     createdOn: "2026-11-22",
+    endedOn: "2026-11-22",
     createdAt: "2026-11-22T08:00:00Z",
   },
   {
@@ -150,6 +108,7 @@ const ARTIFACTS: GrowthArtifact[] = [
     cover: "",
     images: [],
     createdOn: "2026-11-24",
+    endedOn: "2026-11-24",
     createdAt: "2026-11-24T08:00:00Z",
   },
   {
@@ -165,6 +124,7 @@ const ARTIFACTS: GrowthArtifact[] = [
     cover: "",
     images: [],
     createdOn: "2026-11-26",
+    endedOn: "2026-11-26",
     createdAt: "2026-11-26T08:00:00Z",
   },
 ];
@@ -182,7 +142,7 @@ export default function ChallengeDetailPreview() {
         challenge={CHALLENGE}
         artifacts={ARTIFACTS}
         tasks={TASKS}
-        predictions={PREDICTIONS}
+        seasons={SEASONS}
         onClose={() => setOpen(false)}
         onEdit={() => {}}
         onResolve={() => {}}
@@ -190,9 +150,6 @@ export default function ChallengeDetailPreview() {
         onOpenTask={() => {}}
         onDeleteTask={() => {}}
         onNewTask={() => {}}
-        onPredictTask={() => {}}
-        onNewPrediction={() => {}}
-        onSettlePrediction={() => {}}
         onTaskToggled={() => {}}
         onOpenCapability={() => {}}
         onUpdated={() => {}}

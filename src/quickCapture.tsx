@@ -43,7 +43,7 @@ function QuickCaptureApp() {
   };
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-base p-3 text-primary">
+    <div className="flex h-screen flex-col overflow-hidden bg-surface p-3 text-primary">
       <header className="flex flex-shrink-0 items-center gap-2" style={DRAG_REGION}>
         <Zap size={14} className="flex-shrink-0 text-[var(--accent-text)]" />
         <span className="truncate text-caption font-medium text-secondary">
@@ -66,8 +66,9 @@ function QuickCaptureApp() {
         {t["growth.tasks.quickHint"]}
       </p>
 
-      <div className="mt-2 flex flex-1 flex-col gap-2">
+      <div className="mt-2 flex items-center gap-2">
         <Input
+          className="min-w-0 flex-1"
           autoFocus
           value={title}
           placeholder={t["growth.tasks.quickPlaceholder"]}
@@ -79,17 +80,16 @@ function QuickCaptureApp() {
             }
           }}
         />
-        <div className="flex items-center justify-end gap-2">
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={busy || !title.trim()}
-            onClick={() => void save()}
-          >
-            <Plus size={14} />
-            {t["growth.tasks.add"]}
-          </Button>
-        </div>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={busy || !title.trim()}
+          title={t["growth.tasks.add"]}
+          aria-label={t["growth.tasks.add"]}
+          onClick={() => void save()}
+        >
+          <Plus size={15} />
+        </Button>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import type { PaneSide } from "../../lib/workspace/types";
+import { isDiaryNoteTab } from "../../lib/diaryVault";
 import { useSidebarCollapsed } from "../../lib/sidebarState";
 import DocumentPane from "./DocumentPane";
 import DocumentSidebar from "./DocumentSidebar";
@@ -57,15 +58,22 @@ export default function DocumentWorkspace({ active }: Props) {
   useEffect(() => {
     if (state.hydrated) syncedTabRef.current = activeIdRef.current;
   }, [state.hydrated]);
+  const diaryTabFocused = Boolean(
+    activeTab && isDiaryNoteTab(activeTab, state.diaryVaultPath),
+  );
+
   useEffect(() => {
     if (!activeTab || syncedTabRef.current === activeTab.id) return;
     syncedTabRef.current = activeTab.id;
+    // Diary tabs belong to the growth module; never repoint the note library
+    // at the private diary store.
+    if (isDiaryNoteTab(activeTab, state.diaryVaultPath)) return;
     if (activeTab.kind === "note" || activeTab.kind === "canvas") {
       setLibrary({ kind: activeTab.kind, vaultPath: activeTab.vaultPath });
     } else {
       setLibrary({ kind: "pdf", repoPath: activeTab.repoPath });
     }
-  }, [activeTab, setLibrary]);
+  }, [activeTab, setLibrary, state.diaryVaultPath]);
 
   // Module pages hide the workspace without unmounting it, so readers keep
   // their page/zoom while the user browses the library.
@@ -114,7 +122,7 @@ export default function DocumentWorkspace({ active }: Props) {
     >
       {layout && (
         <div className="h-full flex">
-          <ModuleSidebar active={active}>
+          <ModuleSidebar active={active && !diaryTabFocused}>
             <div
               className={`h-full flex-shrink-0 grid transition-[grid-template-columns] duration-200 ease-out ${
                 collapsed ? "grid-cols-[0fr]" : "grid-cols-[1fr]"

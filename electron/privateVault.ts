@@ -290,6 +290,23 @@ export function isEncrypted(data: Buffer): boolean {
     && data[MAGIC.length] === FORMAT_VERSION;
 }
 
+/** Read only the fixed header; used to detect ciphertext whose marker was lost. */
+export function isEncryptedFileHeader(filePath: string): boolean {
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(filePath, "r");
+    const header = Buffer.alloc(MAGIC.length + 1);
+    const read = fs.readSync(fd, header, 0, header.length, 0);
+    return isEncrypted(read === header.length ? header : header.subarray(0, read));
+  } catch {
+    return false;
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch { /* ignore */ }
+    }
+  }
+}
+
 export function encryptBuffer(dek: Buffer, data: Buffer): Buffer {
   const nonce = crypto.randomBytes(NONCE_LEN);
   const cipher = crypto.createCipheriv("aes-256-gcm", dek, nonce);
@@ -412,6 +429,9 @@ export function listNoteFiles(
       if (entry.isDirectory()) {
         if (entry.name.startsWith(".")) continue;
         if (isExcludedRoot(full, excludedRoots)) continue;
+        // A nested private vault may be mid-conversion (marker exists before
+        // the configured roots catch up); never walk into it from a parent.
+        if (isPrivateVault(full)) continue;
         queue.push(full);
       } else if (entry.isFile() && entry.name.endsWith(".md")) {
         try {
@@ -451,6 +471,7 @@ export function collectMigrationTargets(
         if (entry.isDirectory()) {
           if (entry.name.startsWith(".")) continue;
           if (isExcludedRoot(full, excludedRoots)) continue;
+          if (isPrivateVault(full)) continue;
           queue.push(full);
         } else if (entry.isFile()) {
           const lower = entry.name.toLowerCase();

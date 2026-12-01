@@ -25,7 +25,7 @@
 - 收藏集只存路径，不存内容；外部改名后仅在「同名笔记唯一」时自动重链，歧义或缺失保留 `missing` 标记（搜索期间跳过自愈）。
 - 收藏集写入被 `dataVaultPath === vaultPath` 把关：暖切换期间宁可丢弃也不写错库。
 - `last_coll_<vaultPath>` 记住选中收藏集；白板用哨兵 `__canvas__`（`CANVAS_VIEW_ID`）。
-- 仓库顺序固定为 `vault_paths` 数组顺序，只在 设置 → 仓库 里调整；侧栏顶部用下拉切换仓库（私密仓库在下拉旁提供锁/解锁），不再有仓库列表、拖动排序与仓库图标。
+- 仓库顺序固定为 `vault_paths` 数组顺序，只在 设置 → 仓库 里拖动调整；侧栏顶部用下拉切换仓库（私密仓库在下拉旁提供锁/解锁），不再有仓库列表、拖动排序与仓库图标。
 
 **常见改动点**
 - 新增收藏集操作 → `useCollections` 加 handler，再在 `NoteLibraryContent` 挂按钮/菜单；XOR 由 `handleMoveNote` / `handleMoveNoteDirect` 维护。
@@ -106,7 +106,7 @@
 2. 分组：`src/lib/taskDates.ts` 的 `bucketGrowthTasks` 按本地日期分为 逾期 / 今天 / 未来 7 天 / 更晚 / 未安排；区间内任务只出现一次，`逾期` 只看截止。
 3. 完成：`completeGrowthTask` 写 `completed_at`，任务离开未完成分组、进入底部「已完成」（最近 50 条，可撤销/删除），并弹一条完成提示。
 4. 能力关联：任务可选关联一个能力（`growth_tasks.capability_id`，删除能力时 `SET NULL`）；能力详情「相关任务」按能力过滤，新建任务可直接预填能力。
-5. 总览布局：独立首页已删除，能力页「总览」是默认落点；左栏由任务卡独占并撑满，右栏上方是领域分布雷达、下方是全部能力列表；单领域页保持领域雷达 + 能力列表。任务卡片覆盖今天与逾期、支持快速输入和完成分组；原首页的「今天做什么 / 最近怎么样 / 赛季海报」不再单独存在。
+5. 页面布局：应用默认落在「今天」页；任务卡只在今天页右栏，覆盖今天与逾期、支持快速输入和完成分组；旧日记在独立的「日记」页按年/月浏览。能力页「总览」左栏是领域分布雷达卡（撑满左栏高度，雷达 + 等级提示词作为一组垂直居中，雷达随左栏加宽放大），右栏是全部能力泳道（左侧固定领域标签列，右侧 chips 换行，领域间有分隔线）；单领域页保持领域雷达 + 能力列表。原首页的「今天做什么 / 最近怎么样 / 赛季海报」不再单独存在。
 
 **不变量**
 - 任务没有 `status` 枚举：`completedAt` 为空即未完成；完成不写成长分、不改等级、不产生投入记录。
@@ -114,7 +114,7 @@
 - 设起始且截止为空时自动补同一天；两边都有值后修改一边不移动另一边（只在倒置时夹取）；清除任一日期清空整段区间。
 - 任务属于至多一个能力；没有能力也可以存在；能力归档不影响已有任务。
 - 快速记录小窗只写标题，日期在任务详情里再排；主窗口隐藏/托盘驻留时仍可用。
-- 任务不进入编年史与年度统计；赛季进度只由挑战结算决定。
+- 任务不产生编年史大事，也不影响赛季进度；已完成任务只按 `completedAt` 的本地年份计入编年史的「记录」统计。
 
 **常见改动点**
 - 任务字段/查询 → `electron/database.ts` 的 `growth_tasks` / `toGrowthTask`，再同步 `src/shared/models.ts`。
@@ -165,16 +165,16 @@
 
 ## 6. 养成
 
-**入口**：`src/components/growth/GrowthView.tsx`（四个视图：能力 / 赛季 / 编年史 / 元认知，默认能力页「总览」）；派生算法在 `src/lib/growth.ts`。
+**入口**：`src/components/growth/GrowthView.tsx`（五个视图：今天 / 日记归档 / 能力 / 赛季 / 编年史，默认「今天」）；派生算法在 `src/lib/growth.ts`。
 
-**要点**：能力量表（等级 + 置信 + 证据 + 只增快照）、挑战/赛季/作品（过关自动升级、L3+ 每级需一个已通过挑战、强制归因；挑战按概述/目标/标准定义，过程在详情页用 Markdown 随时编辑，结算时记录结果与复盘；作品按封面 + 一句话介绍 + Markdown 说明在赛季页卡片墙展示）、元认知（预测-验证 + 自知度 + 自我说明书 + 他评）。自知度永不进入能力分。
+**要点**：能力量表（等级 + 证据 + 只增快照）、挑战/赛季/作品（过关自动升级、L3+ 每级需一个已通过挑战；挑战按概述/通过标准定义，过程在详情页用 Markdown 随时编辑，结算时记录结果与复盘；作品按封面 + 一句话介绍 + Markdown 说明在赛季页卡片墙展示）、编年史（单年年度仪表盘：带年份与主题色描边的年度数据三组表、64px 等级字体年份、曲线 | 雷达、全宽日记热力图、限高滚动的大事 | 作品与当年赛季海报；「全部」只保留全局曲线与所有赛季海报；日记锁定后热力图仍以只读活动视图显示）。
 
 完整主流程、不变量、文件地图与验证清单见 [养成](growth.md)。
 
 ## 7. 设置
 
 **入口**
-- `src/components/Settings.tsx`：右侧固定分类 `general` / `vaults`（PDF 也在此页）/ `editor` / `canvas` / `appearance` / `search` / `shortcuts` / `external`；分类记忆在 localStorage `prism_settings_category`（历史值 `pdf` 迁移到 `vaults`）。
+- `src/components/Settings.tsx`：右侧固定分类 `general` / `vaults`（笔记库、PDF、日记存储都在此页）/ `editor` / `canvas` / `appearance` / `search` / `shortcuts` / `external`；分类记忆在 localStorage `prism_settings_category`（历史值 `pdf` 迁移到 `vaults`）。其他模块可通过 `prism:open-settings` + `openSettingsCategory()` 直接跳到某个分类（可带锚点，例如成长空态跳到 `settings-diary` 区块）。
 - 分区实现都在 `src/components/settings/`，统一用 `controls.tsx` 的 `SettingRow` / `SettingBlock` / `Toggle` / `Select` / `NumberInput` / `Slider` / `SectionHeader`。
 
 **主流程**
@@ -184,15 +184,17 @@
 4. 语言：`useT().setLang`，存 localStorage `prism_lang`（`src/i18n/index.tsx`），**不在**设置注册表里。
 5. 窗口与启动（通用分区）：`close_behavior`（`quit` 退出 / `tray` 最小化到托盘）、`auto_launch`、`auto_launch_hidden`；行为都在主进程（见 [主进程](main-process.md) 的「托盘、关闭行为与开机启动」）。设置页用 `app:get-launch-state` 提示「开发模式不写启动项」「平台不支持」。
 6. 养成数据（通用分区）：导出/导入单个 `prism-growth` JSON；导入前自动备份到 `growth-backups/`，导入为替换而非合并；笔记/PDF/白板/设置/索引不参与。字段与行为见 [growth](growth.md) 的「导出/导入」。
+7. 日记存储（仓库页的「日记」区块，PDF 下方）：`DiarySection` 负责选择/更换/移除专用文件夹、设为私密、修改密码、打开文件夹；写入走 `diary:set-vault`（不是普通 `set`）。日记存储不进入 `vault_paths`、资料库或 SQLite 索引，只能私密；未配置/缺失/未加密/密钥丢失/锁定只通过状态徽章表达，加密完成前不读正文。仓库页的普通设置项（PDF 排序/缩放、锁定时间、默认目录、图片路径、附件/白板目录）采用和「通用」一致的 `SettingRow` 行布局（名称/说明在左、控件在右），宽度沿用其他设置页（Select/文本框默认 `w-52`，Slider `w-64`）。外部程序的浏览器路径卡也复用同一 `SettingBlock` 两行结构：路径文本框 + 纯幽灵图标的选择文件/测试动作，不再单独占一行提示。PDF 与日记的文件夹配置是两行 `SettingBlock`：标题/说明一行，下一行是路径框（内嵌状态/计数）+ 纯幽灵图标动作（选择/更换、打开、重新扫描/改密/解锁/移除），不再有第三行动作栏；路径框由卡片撑满，和外部程序等 `SettingBlock` 输入一致。
 
 **不变量**
 - 新设置项先在 `src/shared/settings.ts` 的 `AppSettings` + `DEFAULT_SETTINGS` + `SETTING_META` 注册，再写 UI；范围/枚举/颜色校验只在该文件的 `decodeSetting` / `normalizeSetting`，UI 不要重复 clamp。
+- `growth_diary_vault` 是特殊项：它是独立日记根，不是笔记库；配置必须走 `diary:set-vault`（主进程校验私密/冲突/嵌套并广播），不要用 `useSettings().set` 直接写入。`vault_paths` 读取时也会防御性剔除日记根。
 - 存储是字符串；`json` 类型应提供规范化函数（`JSON_NORMALIZERS`，参考 `shortcuts`、`canvas_presets`），否则原样透传。
 - 设置页不手写行布局；视觉与控件约定见 [ui-kit](../guides/ui-kit.md)，逐项键值清单见 [settings](../reference/settings.md)。
 - 语言（`prism_lang`）不在注册表，别在分区里伪造；主题 `theme` 已注册为设置项（enum，options 来自 `THEME_IDS`），但外观页仍用自定义色板网格，不走 `SettingRow` 的 `Select`。
 
 **常见改动点**
-- 新增分区 → `Settings.tsx` 的 `SettingsCategory` + `categories`（图标/文案）+ 新 `<X>Section.tsx`。
+- 新增分区 → `src/lib/settingsNavigation.ts` 的 `SettingsCategory` / `SETTINGS_CATEGORIES` + `Settings.tsx` 的 `categories`（图标/文案）+ 新 `<X>Section.tsx`。
 - 新增设置项后跑 `npm run docs` 重新生成参考，否则 `docs:check` 报 stale。
 
 **验证**

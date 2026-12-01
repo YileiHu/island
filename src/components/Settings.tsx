@@ -4,6 +4,12 @@ import { useT } from "../i18n";
 import { useTheme } from "../theme/ThemeProvider";
 import { DEFAULT_THEME_ID } from "../shared/themes";
 import { useSettings } from "../lib/settings";
+import { useWorkspace } from "../lib/workspace/WorkspaceProvider";
+import {
+  SETTINGS_OPEN_EVENT,
+  isSettingsCategory,
+  type SettingsCategory,
+} from "../lib/settingsNavigation";
 import { useToolbarContribution, type ToolbarContribution } from "./toolbar/ToolbarProvider";
 import Button from "./Button";
 import CollapsibleSidebar from "./CollapsibleSidebar";
@@ -12,6 +18,7 @@ import NavItem from "./NavItem";
 import ConfirmDialog from "./ConfirmDialog";
 import GeneralSection from "./settings/GeneralSection";
 import VaultsSection from "./settings/VaultsSection";
+import DiarySection from "./settings/DiarySection";
 import EditorSection from "./settings/EditorSection";
 import AppearanceSection from "./settings/AppearanceSection";
 import SearchSection from "./settings/SearchSection";
@@ -21,20 +28,18 @@ import PdfSection from "./settings/PdfSection";
 import CanvasSection from "./settings/CanvasSection";
 import type { VaultEntry } from "../types";
 
-type SettingsCategory = "general" | "vaults" | "editor" | "canvas" | "appearance" | "search" | "external" | "shortcuts";
-
 const CATEGORY_KEY = "prism_settings_category";
-const CATEGORIES: SettingsCategory[] = ["general", "vaults", "editor", "canvas", "appearance", "search", "external", "shortcuts"];
 
 export default function Settings({ active, vaults }: { active: boolean; vaults: VaultEntry[] }) {
   const { t, setLang } = useT();
   const { setTheme, setMode } = useTheme();
   const { reset } = useSettings();
+  const { showModule } = useWorkspace();
   const [category, setCategory] = useState<SettingsCategory>(() => {
     try {
       const saved = localStorage.getItem(CATEGORY_KEY);
-      const migrated = saved === "pdf" ? "vaults" : saved;
-      return CATEGORIES.includes(migrated as SettingsCategory) ? (migrated as SettingsCategory) : "general";
+      const migrated = saved === "pdf" || saved === "diary" ? "vaults" : saved;
+      return isSettingsCategory(migrated) ? migrated : "general";
     } catch {
       return "general";
     }
@@ -59,6 +64,27 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
     window.addEventListener("settings-saved", handler);
     return () => window.removeEventListener("settings-saved", handler);
   }, [flashSaved]);
+
+  // Other modules (growth empty states) can jump straight to a category and
+  // scroll to a specific block inside it.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ category?: unknown; anchor?: unknown }>).detail;
+      if (!isSettingsCategory(detail?.category)) return;
+      setCategory(detail.category);
+      showModule("settings");
+      if (typeof detail.anchor === "string" && detail.anchor) {
+        requestAnimationFrame(() => {
+          document.getElementById(detail.anchor as string)?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+        });
+      }
+    };
+    window.addEventListener(SETTINGS_OPEN_EVENT, handler);
+    return () => window.removeEventListener(SETTINGS_OPEN_EVENT, handler);
+  }, [showModule]);
 
   const handleReset = async () => {
     await reset();
@@ -105,7 +131,7 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
                 key={key}
                 onClick={() => setCategory(key)}
                 active={category === key}
-                leading={<Icon size={16} />}
+                leading={<Icon size={14} />}
                 label={label}
               />
             ))}
@@ -132,6 +158,11 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
                 <h4 className="text-body font-semibold text-primary mb-1">{t["settings.catPdf"]}</h4>
                 <p className="text-caption text-muted mb-4">{t["settings.pdfDesc"]}</p>
                 <PdfSection />
+              </div>
+              <div id="settings-diary" className="pt-6 border-t border-line/50 scroll-mt-6">
+                <h4 className="text-body font-semibold text-primary mb-1">{t["settings.catDiary"]}</h4>
+                <p className="text-caption text-muted mb-4">{t["settings.diaryDesc"]}</p>
+                <DiarySection onSaved={flashSaved} />
               </div>
             </div>
           )}

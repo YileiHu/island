@@ -3,6 +3,7 @@ import type { MarkdownIt as MarkdownItType, StateCore, StateInline, Token } from
 import markPlugin from "markdown-it-mark";
 import taskLists from "markdown-it-task-lists";
 import { load as loadYaml } from "js-yaml";
+import { FRONTMATTER_RE } from "../../shared/frontmatter";
 import { katex } from "@mdit/plugin-katex";
 import { highlightCode } from "./codeHighlight";
 import { CALLOUT_DEFAULT_TITLES, CALLOUT_FAMILIES, CALLOUT_RE } from "./callouts";
@@ -21,7 +22,6 @@ export { IMAGE_EXTS, prismFileUrl };
 export type { AssetContext };
 export { CALLOUT_FAMILIES } from "./callouts";
 
-const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 const TAG_RE = /^#([\p{L}\p{N}_/-]+)/u;
 
 // ---- Callout: "> [!type] Title" → styled div with a title bar ----

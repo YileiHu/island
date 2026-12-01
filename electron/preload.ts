@@ -5,6 +5,15 @@ import type {
   CanvasFile,
   CanvasGroupsFile,
   CanvasSaveResult,
+  DiaryActivityResult,
+  DiaryEntrySummary,
+  DiaryListResult,
+  DiaryOpenResult,
+  DiaryRelatedQuery,
+  DiaryTodayResult,
+  DiaryVaultChange,
+  DiaryVaultConfigResult,
+  DiaryVaultState,
   GlobalShortcutStatus,
   GrowthAnnualNote,
   GrowthAnnualNoteInput,
@@ -20,13 +29,11 @@ import type {
   GrowthChallenge,
   GrowthChallengeInput,
   GrowthChallengePatch,
+  GrowthChronicleEntry,
+  GrowthChronicleEntryInput,
   GrowthDomain,
   GrowthEvidence,
   GrowthEvidenceInput,
-  GrowthFeedback,
-  GrowthFeedbackInput,
-  GrowthPrediction,
-  GrowthPredictionInput,
   GrowthResolveInput,
   GrowthResolveResult,
   GrowthReviewInput,
@@ -34,9 +41,6 @@ import type {
   GrowthSeason,
   GrowthSeasonInput,
   GrowthSeasonPatch,
-  GrowthSelfModelEntry,
-  GrowthSelfModelInput,
-  GrowthSelfModelPatch,
   GrowthSnapshot,
   GrowthState,
   GrowthTask,
@@ -207,6 +211,8 @@ const api = {
   updateGrowthChallenge: (id: number, patch: GrowthChallengePatch) =>
     ipcRenderer.invoke("growth:update-challenge", id, patch) as Promise<GrowthChallenge>,
   deleteGrowthChallenge: (id: number) => ipcRenderer.invoke("growth:delete-challenge", id),
+  reorderGrowthChallenges: (ids: number[]) =>
+    ipcRenderer.invoke("growth:reorder-challenges", ids),
   resolveGrowthChallenge: (id: number, input: GrowthResolveInput) =>
     ipcRenderer.invoke("growth:resolve-challenge", id, input) as Promise<GrowthResolveResult>,
   createGrowthArtifact: (input: GrowthArtifactInput) =>
@@ -214,21 +220,6 @@ const api = {
   updateGrowthArtifact: (id: number, patch: GrowthArtifactPatch) =>
     ipcRenderer.invoke("growth:update-artifact", id, patch) as Promise<GrowthArtifact>,
   deleteGrowthArtifact: (id: number) => ipcRenderer.invoke("growth:delete-artifact", id),
-  addGrowthPrediction: (input: GrowthPredictionInput) =>
-    ipcRenderer.invoke("growth:add-prediction", input) as Promise<GrowthPrediction>,
-  settleGrowthPrediction: (id: number, actual: number) =>
-    ipcRenderer.invoke("growth:settle-prediction", id, actual) as Promise<GrowthPrediction>,
-  deleteGrowthPrediction: (id: number) => ipcRenderer.invoke("growth:delete-prediction", id),
-  addGrowthSelfModel: (input: GrowthSelfModelInput) =>
-    ipcRenderer.invoke("growth:add-self-model", input) as Promise<GrowthSelfModelEntry>,
-  updateGrowthSelfModel: (id: number, patch: GrowthSelfModelPatch) =>
-    ipcRenderer.invoke("growth:update-self-model", id, patch) as Promise<GrowthSelfModelEntry>,
-  deleteGrowthSelfModel: (id: number) => ipcRenderer.invoke("growth:delete-self-model", id),
-  addGrowthFeedback: (input: GrowthFeedbackInput) =>
-    ipcRenderer.invoke("growth:add-feedback", input) as Promise<GrowthFeedback>,
-  updateGrowthFeedback: (id: number, input: GrowthFeedbackInput) =>
-    ipcRenderer.invoke("growth:update-feedback", id, input) as Promise<GrowthFeedback>,
-  deleteGrowthFeedback: (id: number) => ipcRenderer.invoke("growth:delete-feedback", id),
   getGrowthTimeline: () => ipcRenderer.invoke("growth:timeline") as Promise<GrowthSnapshot[]>,
   exportGrowthData: (title: string) =>
     ipcRenderer.invoke("growth:export-data", title) as Promise<GrowthBackupExportResult>,
@@ -239,6 +230,34 @@ const api = {
   saveGrowthAnnualNote: (input: GrowthAnnualNoteInput) =>
     ipcRenderer.invoke("growth:save-annual", input) as Promise<GrowthAnnualNote>,
   deleteGrowthAnnualNote: (year: number) => ipcRenderer.invoke("growth:delete-annual", year),
+  createGrowthChronicleEntry: (input: GrowthChronicleEntryInput) =>
+    ipcRenderer.invoke("growth:create-chronicle-entry", input) as Promise<GrowthChronicleEntry>,
+  updateGrowthChronicleEntry: (id: number, input: GrowthChronicleEntryInput) =>
+    ipcRenderer.invoke("growth:update-chronicle-entry", id, input) as Promise<GrowthChronicleEntry>,
+  deleteGrowthChronicleEntry: (id: number) =>
+    ipcRenderer.invoke("growth:delete-chronicle-entry", id),
+
+  // Diary (Markdown files in a dedicated vault)
+  getDiaryToday: (vaultPath: string, date: string) =>
+    ipcRenderer.invoke("diary:today", vaultPath, date) as Promise<DiaryTodayResult>,
+  listDiaryEntries: (vaultPath: string, year: number) =>
+    ipcRenderer.invoke("diary:list", vaultPath, year) as Promise<DiaryListResult>,
+  // Date + char counts only; safe while a private vault is locked.
+  getDiaryActivity: (vaultPath: string, year: number) =>
+    ipcRenderer.invoke("diary:activity", vaultPath, year) as Promise<DiaryActivityResult>,
+  openOrCreateDiary: (vaultPath: string, date: string) =>
+    ipcRenderer.invoke("diary:open-or-create", vaultPath, date) as Promise<DiaryOpenResult>,
+  getRelatedDiary: (query: DiaryRelatedQuery) =>
+    ipcRenderer.invoke("diary:related", query) as Promise<DiaryEntrySummary[]>,
+  getDiaryVaultState: () =>
+    ipcRenderer.invoke("diary:vault-state") as Promise<DiaryVaultState>,
+  setDiaryVault: (vaultPath: string) =>
+    ipcRenderer.invoke("diary:set-vault", vaultPath) as Promise<DiaryVaultConfigResult>,
+  onDiaryVaultChanged: (callback: (change: DiaryVaultChange) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, change: DiaryVaultChange) => callback(change);
+    ipcRenderer.on("diary:vault-changed", handler);
+    return () => { ipcRenderer.removeListener("diary:vault-changed", handler); };
+  },
 
   // Global shortcuts
   getGlobalShortcutStatus: () =>

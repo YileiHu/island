@@ -58,6 +58,17 @@
 | 日期区间 | `taskDateRange` / `isTaskActiveOn` / `bucketGrowthTasks` | `src/lib/taskDates.ts` |
 | 逾期 | `isTaskOverdue`（只看截止） | `src/lib/taskDates.ts` |
 | 已完成 | `completedAt` | `src/components/growth/GrowthTasksCard.tsx` |
+
+## 日记（养成模块内）
+
+| 中文 | 代码 | 主要位置 |
+|---|---|---|
+| 今天（主页） | `GrowthTodayView` / `GrowthViewKey "today"` | `src/components/growth/GrowthTodayView.tsx` |
+| 日记（归档） | `GrowthDiaryArchive` / `GrowthViewKey "diary"` | `src/components/growth/GrowthDiaryArchive.tsx` |
+| 日记仓库 | 独立私密存储，设置 `growth_diary_vault`；不在 `vault_paths`、不进资料库/索引 | `src/shared/settings.ts`、`src/components/settings/DiarySection.tsx` |
+| 日记文件 | `<vault>/<YYYY>/<YYYY-MM-DD>.md` | `electron/diary.ts` |
+| 日记热力图 | `GrowthDiaryHeatmap` | `src/components/growth/GrowthDiaryHeatmap.tsx` |
+| 相关日记 | `GrowthDiaryRelatedModal`（赛季 / 年度的日期区间列表） | `src/components/growth/GrowthDiaryRelatedModal.tsx` |
 | 全局快速记录 | `quickCapture` / `quick-capture:open` / `quick-capture.html` | `src/quickCapture.tsx`、`electron/main.ts` |
 | 快速记录小窗 | `showQuickCaptureWindow` / `quick-capture.html` | `electron/main.ts`、`src/quickCapture.tsx` |
 
@@ -70,15 +81,13 @@
 | 能力 / 养成能力 | `GrowthCapability` | `src/shared/models.ts`、`src/components/growth/GrowthCapabilityCard.tsx` |
 | 挑战 / 验证 | `GrowthChallenge` | `src/components/growth/GrowthChallengeBoard.tsx`、`GrowthChallengeDetail.tsx` |
 | 赛季 | `GrowthSeason` | `src/components/growth/GrowthSeasonPoster.tsx` |
-| 预测 / 预估 | `GrowthPrediction`（`predicted` / `actual`） | `src/components/growth/GrowthPredictionModal.tsx`、`src/lib/growth.ts` |
-| 自知度 | `selfAccuracy` / `accuracy` | `src/lib/growth.ts` |
 | 校准 | `reviewGrowthCapability` | `src/components/growth/GrowthReviewModal.tsx` |
 | 证据 | `GrowthEvidence` | `src/components/growth/GrowthEvidenceModal.tsx` |
 | 作品 | `GrowthArtifact` | `src/components/growth/GrowthArtifactCard.tsx` |
 | 领域 | `GrowthDomain` | `src/components/growth/GrowthBoard.tsx` |
 | 上下文链接 | `GrowthPredictionLink` / `GrowthTaskDefaults` | `src/components/growth/types.ts` |
 
-> 对象链：任务 → 挑战 → 赛季，三者都指向能力；预测挂在能力上，并可选挂在挑战或任务上。任务完成、预测补实际都不改等级；只有校准与挑战过关改分。详见 [养成架构](../architecture/growth.md#对象关系)。
+> 对象链：任务 → 挑战 → 赛季，三者都指向能力。任务完成不改等级；只有校准与挑战过关改分。详见 [养成架构](../architecture/growth.md#对象关系)。
 
 ## 编辑器
 

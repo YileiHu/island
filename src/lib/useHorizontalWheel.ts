@@ -17,17 +17,19 @@ export function useHorizontalWheel<T extends HTMLElement>(): RefCallback<T> {
     detach.current = null;
     if (!el) return;
     const onWheel = (event: WheelEvent) => {
+      const max = el.scrollWidth - el.clientWidth;
       // Nothing to scroll: let the page have the wheel.
-      if (el.scrollWidth <= el.clientWidth) return;
-      // Trackpads and tilt wheels already send deltaX; leave those alone.
-      if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      if (max <= 0) return;
+      // Trackpads and tilt wheels send deltaX; scroll by whichever axis dominates.
+      const delta =
+        Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (delta === 0) return;
       // At either end the strip has nothing left to give, so the page keeps the
       // wheel instead of the strip swallowing it.
-      const atStart = el.scrollLeft <= 0;
-      const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
-      if (event.deltaY > 0 ? atEnd : atStart) return;
+      const next = Math.max(0, Math.min(max, el.scrollLeft + delta));
+      if (next === el.scrollLeft) return;
       event.preventDefault();
-      el.scrollLeft += event.deltaY;
+      el.scrollLeft = next;
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     detach.current = () => el.removeEventListener("wheel", onWheel);

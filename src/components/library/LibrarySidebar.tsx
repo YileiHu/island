@@ -43,11 +43,7 @@ const LibraryRow = forwardRef<HTMLButtonElement, {
       className={`w-full ${className}`}
       onClick={onClick}
       onContextMenu={onContextMenu}
-      leading={(
-        <span className={`flex-shrink-0 ${active ? "text-[var(--accent-text)]" : "text-muted"}`}>
-          {icon}
-        </span>
-      )}
+      leading={<span className="flex-shrink-0">{icon}</span>}
       label={label}
       trailing={trailing}
     />
@@ -328,7 +324,7 @@ export default function LibrarySidebar({
                 onOpenCollections?.();
               }}
               active={library.kind === "note" && note.selectedCollectionId === null}
-              className="mb-1 font-medium"
+              className="mb-1"
               leading={<Layers size={14} />}
               label={t[LIBRARY_SOURCES.note.allLabelKey]}
               trailing={note.sortedNotes.length}
@@ -341,7 +337,7 @@ export default function LibrarySidebar({
                   onOpenCollections?.();
                 }}
                 active={library.kind === "canvas"}
-                className="mb-1 font-medium"
+                className="mb-1"
                 leading={<Frame size={14} />}
                 label={t[LIBRARY_SOURCES.canvas.labelKey]}
                 trailing={canvas.files.length}
@@ -378,7 +374,7 @@ export default function LibrarySidebar({
             <NavItem
               onClick={() => { pdfCols.selectCollection(null); onOpenCollections?.(); }}
               active={pdfCols.selectedId === null}
-              className="mb-1 font-medium"
+              className="mb-1"
               leading={<Layers size={14} />}
               label={t[LIBRARY_SOURCES.pdf.allLabelKey]}
               trailing={pdfAllCount}

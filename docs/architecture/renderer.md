@@ -49,7 +49,7 @@ LibraryDataProvider
 ```
 
 - 模块导航与文档标签互斥：有激活文档时显示工作区，否则显示当前模块。
-- 默认模块是 `growth`（养成），默认落到能力页的「总览」；所有模块共用左侧栏槽位，没有例外。
+- 默认模块是 `growth`（养成），默认落到「今天」页；所有模块共用左侧栏槽位，没有例外。工作区激活时槽位由 `DocumentSidebar` 占用；但当焦点文档是日记标签时，`GrowthView` 的 `GrowthSidebar` 保持 active（`sidebarActive`），`DocumentSidebar` 的 `ModuleSidebar` 变 inactive——养成页 ↔ 日记标签侧栏不 remount、不换宽，切到普通笔记标签才换回资料库侧栏。
 - `paneStyle(active)` 用 `position:absolute` + `visibility:hidden` + `opacity:0` + `pointer-events:none` 隐藏非活动页；`opacity:0` 让带 transition/transform 的卡片层彻底退出合成，避免切换时残留一帧。**不要改成条件渲染**，否则编辑器/PDF/画布状态会丢；每个 pane 固定 `key`，防止插入模块时 React 复用错 DOM。
 - 当前工具栏作用域：`module:<id>` 或 `doc:single` / `doc:<focusedSide>`。
 
@@ -82,24 +82,26 @@ LibraryDataProvider
 
 状态类型在 `src/lib/workspace/types.ts`：
 
-- `DocTab` = note（`vaultPath` + 绝对 `path`）| pdf（`repoPath` + 相对 `relPath`）| canvas（`vaultPath` + 绝对 `path`）。
+- `DocTab` = note（`vaultPath` + 绝对 `path` + 可选 `origin: "diary"`）| pdf（`repoPath` + 相对 `relPath`）| canvas（`vaultPath` + 绝对 `path`）。
 - doc id：`note::<normalizePath>`、`pdf::<repo>::<rel>`、`canvas::<normalizePath>`；同一文档只保留一个标签。
-- `WorkspaceState`：`module`、`tabs`、`activeId`、`split`、`library`、`hydrated`。
+- `WorkspaceState`：`module`、`tabs`、`activeId`、`split`、`library`、`hydrated`、`diaryVaultPath`。`diaryVaultPath` 是**非持久化**的当前日记存储根：`hydrate` 从 `diary:vault-state` 读取，运行中由 `diary:vault-changed` 协调器更新；用于判断“哪些标签属于日记”。
 
 关键行为：
 
 - `openDoc` 去重后追加/替换；分屏存在时，若文档不在任一窗格，则替换聚焦窗格。
 - `activateDoc` 在分屏中会同步 `focused`；关闭窗格内文档会拆掉分屏并把幸存者设为激活。
+- 日记标签按**绝对路径**判定：`tab.kind === "note"` 且 `tab.path` 位于当前 `diaryVaultPath` 内，或带 `origin: "diary"`。不只看 `origin`，因为 wikilink/深链/旧 workspace 会产生无 origin 的同库标签。日记标签：编辑器的返回按钮显示「返回日记」，关闭标签并回到日记归档页；`DocumentWorkspace` 焦点同步 effect 跳过 `setLibrary`，资料库侧栏不激活，工作区侧栏继续显示 `GrowthSidebar`（`App` 传 `sidebarActive`）。普通笔记标签仍选中资料库。`origin` 随 `workspace_v1` 持久化；普通关闭标签仍沿用相邻标签逻辑。归档里今天的条目切回「今天」页，不新开标签。
 - `hydrate(vaults, resume)`：
-  1. 读取 `workspace_v1`；
+  1. 读取 `workspace_v1`、`restore_note_tabs` 与 `diary:vault-state`；
   2. 合并旧版 `note_tabs_<vault>` / `pdf_tabs_<repo>`；
-  3. 用当前笔记/PDF/白板列表校验标题与存在性，删掉找不到文件的标签；
-  4. 校验上次 `library` 仍指向存在的库；
+  3. 用当前笔记/PDF/白板列表校验标题与存在性，删掉找不到文件的标签；日记标签不查笔记索引，按绝对路径位于日记根 + 文件名去 `.md` 推导标题并标记 `origin: "diary"`，只有日记“存在 + 私密 + 未锁定”时恢复，锁定/缺失/未私密一律丢弃；
+  4. 校验上次 `library` 仍指向存在的笔记库（日记路径不是笔记库，回退到第一个笔记库/资源库）；
   5. 把标签与库写回状态，标记 `hydrated`；`resume=false`（冷启动）时固定 `module = "growth"`、`activeId = null`、`split = null`，所以每次都落在养成-能力总览；
   6. `resume=true`（主进程重建窗口时 URL 带 `?restore-workspace=1`）时按 `workspace_v1` 恢复 `module` / `activeId` / `split`；`activeId` 为 `null` 表示用户当时在模块页，保持模块页而不是回退到第一个标签，也不恢复被模块页遮住的分屏。
 - hydration 前由深链打开的文档在两种模式下都优先；已有窗口的托盘恢复、第二实例和 `app:activate` 只 `show()`，不重新 hydrate，现场原样保留。
-- 持久化：`hydrated` 后 150ms 去抖写 `workspace_v1`；切换库/标签/分屏/模块都会触发。
-- 激活文档会把 `library` 切到它所属的库；用户手动切换库后，直到下次激活文档才覆盖。
+- 持久化：`hydrated` 后 150ms 去抖写 `workspace_v1`；切换库/标签/分屏/模块都会触发。`diaryVaultPath` 不写入。
+- `diary:vault-changed` 由 `App` 唯一协调：更新 `diaryVaultPath` → `closeVaultDocs(previousPath)`（按标签 `path` 位于旧根内也关闭）→ 清 `diaryCache` → `settings.refresh()` → 派发 `vaults-changed`。
+- 激活文档会把 `library` 切到它所属的库；用户手动切换库后，直到下次激活文档才覆盖。日记标签例外，不改变资料库选择。
 - `DocumentWorkspace` 维护分屏比例（默认 50%，最小 25%），拖动时直接改 DOM 宽度，不 setState 每一帧；模块页隐藏工作区但不卸载，阅读位置/缩放得以保留。
 
 ## 资料库数据
@@ -118,7 +120,7 @@ LibraryDataProvider
 - PDF 库路径与当前 `library` 不一致时纠正；
 - 资源搜索词、卡片折叠状态只在内存中跨来源保留；选中收藏集持久化到 `last_resource_coll`。
 
-`LibraryView` 按 `library.kind` 渲染 `NoteLibraryContent` / `CanvasLibraryContent` / `PdfLibraryContent` / `ResourcesLibraryContent`，侧栏统一由 `LibrarySidebar` 提供；资源模式下侧栏「收藏集」分区由 `ResourceCollectionList` 渲染，工作区侧栏（`DocumentSidebar`）自动获得同一入口。侧栏顶部只列笔记库，PDF 库与网页资源库固定在底部「全局库」区，不随上方列表滚动。
+`LibraryView` 按 `library.kind` 渲染 `NoteLibraryContent` / `CanvasLibraryContent` / `PdfLibraryContent` / `ResourcesLibraryContent`，侧栏统一由 `LibrarySidebar` 提供；资源模式下侧栏「收藏集」分区由 `ResourceCollectionList` 渲染，工作区侧栏（`DocumentSidebar`）自动获得同一入口。侧栏顶部只列笔记库（`vault_paths`，不含日记存储），PDF 库与网页资源库固定在底部「全局库」区，不随上方列表滚动。
 
 ### 资料库共用层
 
@@ -142,7 +144,7 @@ LibraryDataProvider
 - **暖切换**：`useNoteLibrary` 在切库时保留旧库数据（可带 150ms 延迟提示），新数据到达再替换；异步响应必须用请求序号/库路径校验，避免旧响应覆盖新库。
 - **写操作失败**：必须 `useToast()(msg, "error")`；可撤销操作使用 toast `action`（约 5 秒）。
 - **右键菜单**：`useContextMenu()` + `MenuItem[]`；不要自己写浮层定位。
-- **拖拽**：统一 dnd-kit；纵向排序用 `SortableList`，跨区用 `DndContext` + `SortableContext`；点击与拖拽共存用 `useDragClickGuard`。
+- **拖拽**：统一 dnd-kit；同列表排序用 `SortableList`（`direction` 纵向 / 横向），跨区用 `DndContext` + `SortableContext`；点击与拖拽共存用 `useDragClickGuard`。标签栏与图片画廊共用它，标签只保留激活态、关闭 / 中键 / 右键与 chrome 样式。
 - **深链**：`window.dispatchEvent(new CustomEvent("prism:open-note", { detail }))`；`App` 在库列表就绪前后都能处理。
 - **错误边界**：`App` 外层 `ErrorBoundary`；模块级错误不要静默吞掉。
 
@@ -165,3 +167,4 @@ LibraryDataProvider
 
 - 自动：`npm run verify`。
 - 手测：切模块再切回文档，编辑/滚动/PDF 页是否保留；打开/关闭/重排标签；分屏左右聚焦与替换；重启恢复标签/分屏/当前库；找不到文件的标签被丢弃；深链打开笔记；窄窗口下侧栏折叠。
+- 日记：从归档打开/恢复日记标签时侧栏是养成导航且资料库选择不变；wikilink/深链产生的无 origin 日记标签返回「日记」；切到普通笔记标签资料库侧栏回来；更换/移除日记存储后旧标签关闭、`diaryCache` 清理；冷启动锁定不恢复日记标签。

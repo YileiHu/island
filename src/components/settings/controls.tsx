@@ -1,4 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { FolderSearch } from "lucide-react";
+import Button from "../Button";
 import Input from "../Input";
 import SelectButton, { type SelectOption } from "../SelectButton";
 
@@ -38,6 +40,54 @@ export function SettingBlock({
       <div className="text-body font-medium text-secondary">{label}</div>
       {description && <p className="text-caption text-muted mt-0.5 mb-2.5">{description}</p>}
       {children}
+    </div>
+  );
+}
+
+/**
+ * Folder-path row shared by the PDF and diary settings cards: read-only path
+ * field with a trailing status, followed by ghost icon-only actions. The title
+ * and description live in the surrounding SettingBlock, so this is the second
+ * (and last) line of the card.
+ */
+export function FolderPathField({
+  value,
+  placeholder,
+  chooseLabel,
+  onChoose,
+  disabled = false,
+  status,
+  actions,
+}: {
+  value: string;
+  placeholder: string;
+  chooseLabel: string;
+  onChoose: () => void;
+  disabled?: boolean;
+  status?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="field-inset flex-1 min-w-0 flex items-center gap-2 px-3 py-1.5 rounded-control border text-body text-secondary">
+        <span className="min-w-0 flex-1 truncate font-mono">
+          {value || <span className="text-faint">{placeholder}</span>}
+        </span>
+        {status && <span className="flex-shrink-0 text-caption text-muted">{status}</span>}
+      </div>
+      <div className="flex flex-shrink-0 items-center gap-0.5">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={onChoose}
+          disabled={disabled}
+          title={chooseLabel}
+          aria-label={chooseLabel}
+        >
+          <FolderSearch size={14} />
+        </Button>
+        {actions}
+      </div>
     </div>
   );
 }

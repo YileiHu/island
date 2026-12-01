@@ -16,22 +16,40 @@ function prefersReducedMotion(): boolean {
  * packages that happen to be installed would rely on transitive dependencies.
  *
  * The first mount animates from zero, so a chart grows into place. Later target
- * changes continue from the current frame instead of snapping.
+ * changes continue from the current frame instead of snapping; pass a changing
+ * `replayKey` to restart the grow-from-zero animation (e.g. a year switch).
  */
-export function useAnimatedValues(target: number[], duration = 420): number[] {
+export function useAnimatedValues(
+  target: number[],
+  duration = 420,
+  replayKey?: string | number,
+): number[] {
   const reduced = prefersReducedMotion();
   const [values, setValues] = useState<number[]>(() =>
     reduced ? [...target] : target.map(() => 0),
   );
   const latestRef = useRef(values);
   latestRef.current = values;
+  // A replay key change is rendered as zero immediately, before the effect
+  // runs, so the previous year's shape never flashes for a frame.
+  const [seenReplayKey, setSeenReplayKey] = useState(replayKey);
+  const replaying = seenReplayKey !== replayKey;
   // Captures the target values so the effect only re-runs on an actual change.
   const key = target.join(",");
 
   useEffect(() => {
+    const zeros = target.map(() => 0);
+    if (replaying) {
+      setSeenReplayKey(replayKey);
+      latestRef.current = zeros;
+      setValues(zeros);
+    }
     const effective = prefersReducedMotion() ? 0 : duration;
-    const from =
-      latestRef.current.length === target.length ? latestRef.current : target.map(() => 0);
+    const from = replaying
+      ? zeros
+      : latestRef.current.length === target.length
+        ? latestRef.current
+        : zeros;
     const startedAt = performance.now();
     let frame = 0;
 
@@ -50,7 +68,8 @@ export function useAnimatedValues(target: number[], duration = 420): number[] {
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
     // `key` already encodes the target vector.
-  }, [key, duration]);
+  }, [key, duration, replayKey]);
 
-  return values;
+  if (reduced) return target;
+  return replaying ? target.map(() => 0) : values;
 }

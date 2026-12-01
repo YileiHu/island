@@ -37,7 +37,7 @@ user-invocable: true
    - `DEFAULT_SETTINGS` 加默认值；
    - `SETTING_META` 加 kind（enum/number/boolean/string/color/json）与范围/选项；
    - JSON 值加 `JSON_NORMALIZERS` 和 `normalizeXxx`。
-2. 消费方用 `useSettings().values.xxx`；写用 `set("xxx", value)`。
+2. 消费方用 `useSettings().values.xxx`；写用 `set("xxx", value)`。例外：`growth_diary_vault` 是独立私密日记存储，必须走 `diary:set-vault`（主进程校验/广播），不要用 `set` 直接写。
 3. UI 放 `src/components/settings/<Section>.tsx`：
    - 行用 `SettingRow`，块用 `SettingBlock`；
    - 控件 `Toggle` / `Select` / `TextField` / `NumberInput` / `Slider`；
@@ -47,10 +47,11 @@ user-invocable: true
 
 ### B. 新增设置分区
 
-1. `src/components/Settings.tsx`：`SettingsCategory`、`CATEGORIES`、`categories`、渲染分支。
-2. 新建 `components/settings/<Name>Section.tsx`。
-3. 设置项按 A 注册；i18n 双份。
-4. 手测分类切换 + `localStorage` 记忆 + 重置。
+1. `src/lib/settingsNavigation.ts`：`SettingsCategory`、`SETTINGS_CATEGORIES`、`prism:open-settings` helper。
+2. `src/components/Settings.tsx`：导航项（图标/文案）+ 渲染分支；其他模块可用 `openSettingsCategory()` 直接跳转。
+3. 新建 `components/settings/<Name>Section.tsx`。
+4. 设置项按 A 注册；i18n 双份。特殊存储（如日记）在各自 Section 里走专用 IPC，不要塞进通用 `set`。
+5. 手测分类切换 + `localStorage` 记忆 + 重置。
 
 ### C. 新增文案
 
@@ -115,7 +116,7 @@ user-invocable: true
 - 禁止手写 `<button>` 做图标/文字操作；用 `Button`。原生 `<button>` 只用于基础控件、窗口 chrome、编辑器工具栏与自绘复合控件。
 - 选值/下拉一律 `SelectButton`；`DropdownMenu` 只用于自定义动作或排序菜单（文件级 allowlist 由 `docs:check` 强制），不要用 `Button` + `DropdownMenu` 拼一个选择器。
 - 弹窗先判档：详情/长文用 `Modal layout="document"`，不要用 `lg` + `max-h-[62vh]` 硬撑；文档型内容最大宽 1400、正文列 800（公告 960），分栏用 `useElementSize` 按容器宽度，不按 viewport。
-- 渐变上下边界只用于整个 Modal 正文区（`ScrollFade` / `useScrollEdges` 只挂在 `Modal` 的正文滚动区，标题/页脚固定）；表单头尾固定交给 `Modal`，不要再包 `max-h` 内滚；弹窗内部的列表、`surface-inset` 内嵌框一律用普通滚动条，不要 `scrollbar-none` + 渐隐（媒体查看器 `ImageGallery` 例外：横向滚轮 + 左右渐隐）。
+- 渐隐只用于整个 Modal 正文区（`ScrollFade` 只挂在 `Modal` 的正文滚动区，标题/页脚固定）；表单头尾固定交给 `Modal`，不要再包 `max-h` 内滚；弹窗内部的列表、内嵌框、图片槽一律用普通滚动条，不要 `scrollbar-none` + 渐隐/提示箭头。
 
 ## 验证
 

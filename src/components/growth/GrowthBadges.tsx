@@ -8,8 +8,6 @@ import type {
 } from "../../shared/models";
 import { useT } from "../../i18n";
 import Badge from "../Badge";
-import GlowBadge from "../GlowBadge";
-import { CONFIDENCE_NAME_KEYS } from "./labels";
 
 /** One status glyph for challenge rows, posters and detail headers. */
 export function ChallengeStatusIcon({ value }: { value: GrowthChallengeStatus }) {
@@ -52,47 +50,6 @@ export function PortabilityBadge({ value }: { value: GrowthPortability }) {
     <Badge variant="outline" title={t["growth.portability"]} aria-label={label}>
       {mark} {label}
     </Badge>
-  );
-}
-
-interface ConfidenceBadgeProps {
-  /** 0..5 effective confidence. */
-  confidence: number;
-  /** Half-width of the confidence band; shown in the tooltip only. */
-  band?: number | null;
-  title?: string;
-  className?: string;
-}
-
-/**
- * The C0–C5 chip shared by the capability row, its detail panel and the
- * snapshot history. The accent glow scales with confidence; C0 keeps a
- * dashed border because nothing backs the claim yet.
- *
- * It wraps the shared GlowBadge, but its height/glow/border encode the value,
- * so it stays a domain meter rather than a generic label.
- */
-export function ConfidenceBadge({
-  confidence,
-  band = null,
-  title,
-  className = "",
-}: ConfidenceBadgeProps) {
-  const { t } = useT();
-  const value = Math.max(0, Math.min(5, Math.round(confidence)));
-  const label =
-    title ??
-    `${t[CONFIDENCE_NAME_KEYS[value]]}${band === null ? "" : ` · ±${band}`}`;
-
-  return (
-    <GlowBadge
-      intensity={value / 5}
-      muted={value === 0}
-      title={label}
-      className={className}
-    >
-      C{value}
-    </GlowBadge>
   );
 }
 

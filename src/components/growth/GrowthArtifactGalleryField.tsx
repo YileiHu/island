@@ -1,7 +1,10 @@
 import { Check, ImagePlus, Trash2 } from "lucide-react";
 import Button from "../Button";
+import SortableList from "../SortableList";
+import type { MenuItem } from "../ContextMenu";
 import { useT } from "../../i18n";
 import { growthCoverUrl } from "../../lib/growth";
+import { useContextMenu } from "../../lib/useContextMenu";
 
 interface Props {
   images: string[];
@@ -10,9 +13,10 @@ interface Props {
   onAdd: () => void;
   onRemove: (name: string) => void;
   onSetCover: (name: string) => void;
+  onReorder: (from: number, to: number) => void;
 }
 
-/** Horizontal gallery editor: pick, remove, and choose the card cover. */
+/** Horizontal gallery editor: pick, drag to reorder, remove, choose the cover. */
 export default function GrowthArtifactGalleryField({
   images,
   cover,
@@ -20,8 +24,27 @@ export default function GrowthArtifactGalleryField({
   onAdd,
   onRemove,
   onSetCover,
+  onReorder,
 }: Props) {
   const { t } = useT();
+  const { onContextMenu } = useContextMenu();
+  const imageMenu = (name: string): MenuItem[] => {
+    const items: MenuItem[] = [];
+    if (cover !== name) {
+      items.push({
+        label: t["growth.artifactSetCover"],
+        icon: <Check size={14} />,
+        onClick: () => onSetCover(name),
+      });
+    }
+    items.push({
+      label: t["growth.artifactRemoveImage"],
+      icon: <Trash2 size={14} />,
+      danger: true,
+      onClick: () => onRemove(name),
+    });
+    return items;
+  };
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-3">
@@ -30,42 +53,42 @@ export default function GrowthArtifactGalleryField({
           {images.length} / {max}
         </span>
       </div>
-      <div className="flex gap-3 overflow-x-auto pb-1">
-        {images.map((name) => (
-          <div key={name} className="relative w-40 flex-shrink-0">
-            <img
-              src={growthCoverUrl(name)}
-              alt=""
-              className="aspect-[16/10] w-full rounded-card border border-strong/40 bg-elevated object-cover"
-            />
-            <div className="absolute right-1 top-1 flex gap-1">
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                title={t["growth.artifactSetCover"]}
-                aria-label={t["growth.artifactSetCover"]}
-                disabled={cover === name}
-                onClick={() => onSetCover(name)}
+      <div className="surface-inset flex w-full min-w-0 gap-3 overflow-x-auto p-2">
+        {images.length > 0 && (
+          <SortableList
+            direction="horizontal"
+            className="gap-3"
+            items={images}
+            itemId={(name) => name}
+            onReorder={onReorder}
+            renderItem={(name) => (
+              <div
+                className="relative w-40 cursor-grab active:cursor-grabbing"
+                onContextMenu={(event) => onContextMenu(event, imageMenu(name))}
               >
-                <Check size={13} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                title={t["growth.artifactCoverRemove"]}
-                aria-label={t["growth.artifactCoverRemove"]}
-                onClick={() => onRemove(name)}
-              >
-                <Trash2 size={13} />
-              </Button>
-            </div>
-            {cover === name && (
-              <span className="absolute bottom-1 left-1 rounded-chip bg-surface/90 px-1.5 py-0.5 text-meta text-primary">
-                {t["growth.artifactCover"]}
-              </span>
+                <img
+                  src={growthCoverUrl(name)}
+                  alt=""
+                  draggable={false}
+                  className="image-tile w-full"
+                />
+                {cover === name && (
+                  <span className="absolute bottom-1 left-1 rounded-chip bg-surface/90 px-1.5 py-0.5 text-meta text-primary">
+                    {t["growth.artifactCover"]}
+                  </span>
+                )}
+              </div>
             )}
-          </div>
-        ))}
+            renderOverlay={(name) => (
+              <img
+                src={growthCoverUrl(name)}
+                alt=""
+                draggable={false}
+                className="aspect-[16/10] w-40 rounded-card object-cover"
+              />
+            )}
+          />
+        )}
         {images.length < max && (
           <Button
             variant="secondary"

@@ -20,7 +20,8 @@ import {
   type EditorOptions,
 } from "./cmExtensions";
 import { createCalloutSubEditor } from "./calloutSubEditor";
-import { type EmbedLabels, type LivePreviewHooks } from "./livePreview";
+import { refreshLivePreview, type EmbedLabels, type LivePreviewHooks } from "./livePreview";
+import type { FrontmatterCardLabels } from "./FrontmatterCard";
 import { type BlockWidgetLabels } from "./blockRender";
 import { blockAt } from "./blockModel";
 import { containerSession, sourceSession } from "./blockState";
@@ -38,6 +39,7 @@ import { toggleTaskInSource } from "./taskToggle";
 import { normalizePath } from "../../lib/paths";
 import { resolveRelativeLink } from "./linkResolver";
 import { SHORTCUT_EVENT, type ShortcutEventDetail } from "../../shared/shortcuts";
+import { splitFrontmatter } from "../../shared/frontmatter";
 
 // Reading view pulls in markdown-it, KaTeX and highlight.js — load it the
 // first time the user switches to read mode.
@@ -51,14 +53,23 @@ interface Props {
   title: string;
   focused: boolean;
   toolbarScope: string;
-  splitOpen: boolean;
-  onToggleSplit: () => void;
-  onBackToLibrary: () => void;
-  onClose: () => void;
+  /** Tab chrome; omitted in embedded mode. */
+  splitOpen?: boolean;
+  onToggleSplit?: () => void;
+  onBackToLibrary?: () => void;
+  /** Overrides the tab toolbar's back tooltip, e.g. "Back to diary". */
+  backLabel?: string;
+  onClose?: () => void;
   onNoteGone: (path: string) => void;
-  onNoteRenamed: (newPath: string, newTitle: string) => void;
+  onNoteRenamed?: (newPath: string, newTitle: string) => void;
   onOpenWikilink: (target: string) => void;
   onOpenEmbed: (target: EmbedOpenTarget) => void;
+  /** Inline editor inside a module page: no tab chrome, no rename. */
+  embedded?: boolean;
+  /** Overrides the default_view setting for a new note. */
+  initialMode?: EditorMode;
+  /** Allows the inline title rename in tab mode. */
+  renamable?: boolean;
 }
 
 const norm = normalizePath;
@@ -210,11 +221,15 @@ export default function NoteEditor({
   splitOpen,
   onToggleSplit,
   onBackToLibrary,
+  backLabel,
   onClose,
   onNoteGone,
   onNoteRenamed,
   onOpenWikilink,
   onOpenEmbed,
+  embedded = false,
+  initialMode,
+  renamable = true,
 }: Props) {
   const { t } = useT();
   const showToast = useToast();
@@ -351,15 +366,16 @@ export default function NoteEditor({
 
   const { values: settings, ready: settingsReady, get: getSetting } = useSettings();
   const { resolvedMode } = useTheme();
-  const [mode, setMode] = useState<EditorMode>("read");
+  const [mode, setMode] = useState<EditorMode>(initialMode ?? "read");
   // default_view applies to each newly opened note, not to the note on screen
-  // when the preference changes
+  // when the preference changes. An explicit initialMode (the diary's today
+  // editor) wins over the preference.
   const defaultViewAppliedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!settingsReady || defaultViewAppliedFor.current === notePath) return;
     defaultViewAppliedFor.current = notePath;
-    setMode(getSetting("default_view"));
-  }, [notePath, settingsReady, getSetting]);
+    setMode(initialMode ?? getSetting("default_view"));
+  }, [notePath, settingsReady, getSetting, initialMode]);
   const [ready, setReady] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -420,6 +436,13 @@ export default function NoteEditor({
   blockLabelsRef.current = {
     codeLines: (count) => t["blockCode.lines"].replace("{count}", String(count)),
   };
+  const frontmatterLabelsRef = useRef<FrontmatterCardLabels>({ title: "", viewSource: "" });
+  frontmatterLabelsRef.current = {
+    title: t["editor.frontmatter.title"],
+    viewSource: t["editor.frontmatter.viewSource"],
+  };
+  const showFrontmatterRef = useRef(settings.show_frontmatter);
+  showFrontmatterRef.current = settings.show_frontmatter;
   // Read lazily when a callout body editor is created
   const editorOptionsRef = useRef<EditorOptions>({
     dark: true,
@@ -579,6 +602,17 @@ export default function NoteEditor({
       crlfRef.current = note.content.includes("\r\n");
       setDocText(note.content);
       setEditOutline(outlineItemsOf(note.content.split("\n")));
+      // With the frontmatter rendered as a card, a caret at position 0 would
+      // sit invisibly above it and the first keystroke would corrupt the
+      // block. Start with the caret on the first body line instead;
+      // frontmatter-only notes keep position 0, which the card treats as
+      // outside so it stays visible.
+      const normalizedDoc = note.content.replace(/\r\n?/g, "\n");
+      const bodyStart = splitFrontmatter(normalizedDoc).raw.length;
+      const initialAnchor = showFrontmatterRef.current
+        && bodyStart > 0 && bodyStart < normalizedDoc.length
+        ? bodyStart
+        : null;
       const pasteImage = async (file: File): Promise<string | null> => {
         try {
           const ext = (file.type.split("/")[1] || "png").replace("jpeg", "jpg");
@@ -599,6 +633,7 @@ export default function NoteEditor({
         assetCtx: assetContext,
         embedLabels: () => embedLabelsRef.current,
         blockLabels: () => blockLabelsRef.current,
+        frontmatterCardLabels: () => showFrontmatterRef.current ? frontmatterLabelsRef.current : null,
         onToggleTask: (taskIndex) => handleToggleTask(taskIndex),
       };
       const createSubEditor = createCalloutSubEditor({
@@ -610,6 +645,7 @@ export default function NoteEditor({
         parent: mountRef.current,
         state: EditorState.create({
           doc: note.content,
+          ...(initialAnchor != null ? { selection: { anchor: initialAnchor } } : {}),
           extensions: [
             ...buildExtensions({
               ...baseHooks,
@@ -683,6 +719,14 @@ export default function NoteEditor({
       ],
     });
   }, [resolvedMode, settings.indent_width, settings.line_wrapping]);
+
+  // The frontmatter card is built by live preview; toggle it without
+  // recreating the editor when the setting changes.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({ effects: refreshLivePreview.of(null) });
+  }, [settings.show_frontmatter, t]);
 
   // ---- External modifications reload the doc unless there are unsaved edits ----
 
@@ -964,7 +1008,7 @@ export default function NoteEditor({
       await saveNowRef.current();
       try {
         const result = await window.prism.renameNote(vaultPath, notePath, nextTitle);
-        onNoteRenamed(result.path, result.title);
+        onNoteRenamed?.(result.path, result.title);
         window.dispatchEvent(new Event("gtd-project-links-changed"));
         showToast(t["vault.renamed"].replace("{name}", result.title));
       } catch {
@@ -984,14 +1028,19 @@ export default function NoteEditor({
     setInsertOpen(true);
   }, [mode, switchMode]);
 
-  const toolbar = useMemo<ToolbarContribution>(() => ({
-    title: (
+  const toolbar = useMemo<ToolbarContribution>(() => {
+    const insertButton = (
+      <Button variant="ghost" size="icon-sm" onClick={openInsert} title={t["insert.title"]}>
+        <Plus size={15} />
+      </Button>
+    );
+    const titleNode = embedded ? undefined : (
       <>
         <Button
           variant="ghost"
           size="icon-sm"
-          onClick={onBackToLibrary}
-          title={t["workspace.backToLibrary"]}
+          onClick={() => onBackToLibrary?.()}
+          title={backLabel ?? t["workspace.backToLibrary"]}
         >
           <ArrowLeft size={15} />
         </Button>
@@ -1015,7 +1064,7 @@ export default function NoteEditor({
             spellCheck={false}
             className="min-w-0 w-64 max-w-[50vw] font-medium"
           />
-        ) : (
+        ) : renamable ? (
           <button
             type="button"
             onClick={startRename}
@@ -1024,6 +1073,10 @@ export default function NoteEditor({
           >
             {title}
           </button>
+        ) : (
+          <span className="min-w-0 max-w-full truncate text-body font-medium text-primary" title={notePath}>
+            {title}
+          </span>
         )}
         {dirty ? (
           <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] flex-shrink-0" title={t["editor.unsaved"]} />
@@ -1033,39 +1086,40 @@ export default function NoteEditor({
           </span>
         ) : null}
       </>
-    ),
-    controls: (
-      <SegmentedToggle
-        value={mode}
-        onChange={switchMode}
-        options={[
-          { value: "edit", label: t["editor.edit"], icon: Pencil },
-          { value: "read", label: t["editor.reading"], icon: BookOpen },
-        ]}
-      />
-    ),
-    actions: (
-      <>
-        <Button variant="ghost" size="icon-sm" onClick={openInsert} title={t["insert.title"]}>
-          <Plus size={15} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          active={splitOpen}
-          onClick={onToggleSplit}
-          title={splitOpen ? t["workspace.closeSplit"] : t["workspace.openSplit"]}
-        >
-          <Columns3 size={15} />
-        </Button>
-        <Button variant="ghost" size="icon-sm" onClick={onClose} title={t["editor.closeTab"]}>
-          <X size={15} />
-        </Button>
-      </>
-    ),
-  }), [
-    dirty, draftTitle, finishRename, mode, notePath, onBackToLibrary, onClose, onToggleSplit,
-    openInsert, renaming, savedAt, splitOpen, startRename, switchMode, t, title,
+    );
+    return {
+      title: titleNode,
+      controls: (
+        <SegmentedToggle
+          value={mode}
+          onChange={switchMode}
+          options={[
+            { value: "edit", label: t["editor.edit"], icon: Pencil },
+            { value: "read", label: t["editor.reading"], icon: BookOpen },
+          ]}
+        />
+      ),
+      actions: embedded ? insertButton : (
+        <>
+          {insertButton}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            active={splitOpen}
+            onClick={() => onToggleSplit?.()}
+            title={splitOpen ? t["workspace.closeSplit"] : t["workspace.openSplit"]}
+          >
+            <Columns3 size={15} />
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={() => onClose?.()} title={t["editor.closeTab"]}>
+            <X size={15} />
+          </Button>
+        </>
+      ),
+    };
+  }, [
+    backLabel, dirty, draftTitle, embedded, finishRename, mode, notePath, onBackToLibrary, onClose,
+    onToggleSplit, openInsert, renamable, renaming, savedAt, splitOpen, startRename, switchMode, t, title,
   ]);
 
   useToolbarContribution(toolbarScope, toolbar);
@@ -1075,7 +1129,7 @@ export default function NoteEditor({
       <div className="flex-1 flex flex-col items-center justify-center gap-2 anim-fade-in">
         <p className="text-body text-secondary">{t["editor.noteDeleted"]}</p>
         <Button variant="secondary" size="sm" onClick={() => onNoteGone(notePath)}>
-          {t["editor.closeTab"]}
+          {embedded ? t["common.close"] : t["editor.closeTab"]}
         </Button>
       </div>
     );

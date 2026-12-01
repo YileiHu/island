@@ -20,16 +20,12 @@ export default function GrowthResolveModal({ open, challenge, onClose, onResolve
   const { t } = useT();
   const showToast = useToast();
   const [outcome, setOutcome] = useState<Outcome>("passed");
-  const [attribution, setAttribution] = useState<"stats" | "buff">("stats");
-  const [note, setNote] = useState("");
   const [reflection, setReflection] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setOutcome("passed");
-    setAttribution("stats");
-    setNote("");
     setReflection(challenge?.reflection ?? "");
   }, [open, challenge?.id, challenge?.reflection]);
 
@@ -39,19 +35,12 @@ export default function GrowthResolveModal({ open, challenge, onClose, onResolve
     try {
       const result = await window.prism.resolveGrowthChallenge(challenge.id, {
         status: outcome,
-        attribution: outcome === "passed" ? attribution : null,
-        resultNote: note,
         reflection,
       });
       onResolved(result);
       onClose();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (message.includes("GROWTH_ATTRIBUTION_REQUIRED")) {
-        showToast(t["growth.attributionRequired"], "error");
-      } else {
-        showToast(t["common.actionFailed"], "error");
-      }
+    } catch {
+      showToast(t["common.actionFailed"], "error");
     } finally {
       setBusy(false);
     }
@@ -95,39 +84,11 @@ export default function GrowthResolveModal({ open, challenge, onClose, onResolve
           />
         </div>
 
-        {outcome === "passed" && (
-          <div className="space-y-1.5">
-            <span className="block text-caption text-muted">{t["growth.attribution"]}</span>
-            <SegmentedToggle
-              value={attribution}
-              options={[
-                { value: "stats", label: t["growth.attribution.stats"] },
-                { value: "buff", label: t["growth.attribution.buff"] },
-              ]}
-              onChange={setAttribution}
-              stretch
-              className="w-full"
-            />
-            <p className="text-caption text-faint">{t["growth.attributionHint"]}</p>
-          </div>
-        )}
-
-        <label className="block space-y-1">
-          <span className="block text-caption text-muted">{t["growth.resultNote"]}</span>
-          <Textarea
-            className="w-full"
-            rows={2}
-            value={note}
-            placeholder={t["growth.resultNotePlaceholder"]}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </label>
-
         <label className="block space-y-1">
           <span className="block text-caption text-muted">{t["growth.challengeReflection"]}</span>
           <Textarea
             className="w-full"
-            rows={6}
+            rows={8}
             value={reflection}
             placeholder={t["growth.challengeReflectionPlaceholder"]}
             onChange={(event) => setReflection(event.target.value)}

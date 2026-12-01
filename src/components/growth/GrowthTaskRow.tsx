@@ -1,4 +1,4 @@
-import { Check, Pencil, RotateCcw, Timer, Trash2 } from "lucide-react";
+import { Check, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import Badge from "../Badge";
 import ItemRow from "../ItemRow";
 import { useT } from "../../i18n";
@@ -48,8 +48,6 @@ interface Props {
   onOpen: () => void;
   onToggle: () => void;
   onDelete: () => void;
-  /** Present when the row is shown on a surface that can open the forecast modal. */
-  onPredict?: () => void;
 }
 
 /**
@@ -67,7 +65,6 @@ export default function GrowthTaskRow({
   onOpen,
   onToggle,
   onDelete,
-  onPredict,
 }: Props) {
   const { t, lang } = useT();
   const completed = task.completedAt !== null;
@@ -96,15 +93,6 @@ export default function GrowthTaskRow({
           icon: completed ? <RotateCcw size={14} /> : <Check size={14} />,
           onClick: onToggle,
         },
-        ...(!completed && onPredict
-          ? [
-              {
-                label: t["growth.taskPredict"],
-                icon: <Timer size={14} />,
-                onClick: onPredict,
-              },
-            ]
-          : []),
         {
           label: t["menu.delete"],
           icon: <Trash2 size={14} />,

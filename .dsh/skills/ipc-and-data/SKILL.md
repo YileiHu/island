@@ -23,10 +23,12 @@ user-invocable: true
 
 ## 先读
 
-- `docs/architecture/main-process.md`（IPC、扫描、路径、私密仓库、协议）
+- `docs/architecture/main-process.md`（IPC、扫描、路径、私密仓库、协议、数据 profile）
 - `docs/architecture/data-model.md`（表、sidecar、设置、事件）
 - `docs/reference/ipc.md` / `docs/reference/database.md`（当前契约）
 - `docs/guides/recipes.md` 的「新增 IPC」「新增表/列」
+
+> DB 路径由 Electron `userData` 决定：打包版 `%APPDATA%\prism`，开发版 `%APPDATA%\prism-dev`，`PRISM_USER_DATA` 可覆盖任意测试 profile。改迁移/备份前先确认自己在哪个 profile，别把测试库当日常库。
 
 ## 步骤
 
@@ -37,8 +39,9 @@ user-invocable: true
 3. `electron/main.ts`：
    - 在 `registerIpcHandlers()` 加 `ipcMain.handle("域:动作", async (_e, …) => …)`；
    - 参数收窄（`String`、`Number`、数组过滤）；
-   - 文件路径先 `findOwningVault`；库级 sidecar 用 `requireVaultRoot`；
-   - 私密库读写前检查解锁态；
+   - 文件路径先 `findOwningVault`（union：笔记库 + 日记根）；只有笔记库级操作才用 `findOwningNoteVault` / `requireNoteVaultRoot`；日记 IPC 用 `requireDiaryVaultRoot` / `requireDiaryReady`；
+   - `registeredVaultPaths()` 只含笔记库，`exclusionRoots()` 用于扫描/watcher 排除（私密根 + 日记根）；
+   - 私密库读写前检查解锁态；日记存储必须私密，`make-public` 直接拒绝；
    - 返回领域模型，不返回行。
 4. `electron/preload.ts`：在对应分组加方法，`ipcRenderer.invoke("域:动作", …)`；返回类型断言成模型。
 5. 渲染层只调用 `window.prism.新方法`；失败用 `useToast()(…, "error")`。

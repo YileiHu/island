@@ -18,6 +18,13 @@
 | IPC handlers | 所有 `ipcMain.handle`，按域分组 |
 | App lifecycle | `whenReady`、协议注册、清理、锁屏/休眠锁定 |
 
+## 数据目录与开发隔离
+
+- 打包版使用 Electron 默认 `userData`（Windows `%APPDATA%\prism`），保存 `prism.db`、`pdf-covers/`、`growth-covers/`、`growth-backups/` 以及 localStorage / 缓存。
+- 开发版（`app.isPackaged === false`）在启动最早期把 `userData` 改到 `%APPDATA%\prism-dev`；两套数据互不影响，可同时运行（开发版不抢单实例锁）。
+- `PRISM_USER_DATA=<绝对路径>` 可覆盖任意模式的 profile，用于并行多套测试数据；目录不存在会自动创建。
+- 隔离的是应用数据；vault 里的笔记、PDF、白板与 `.prism` 侧车仍按 vault 路径共享——测试时让开发版使用独立的测试 vault，不要指向日常 vault。
+
 ## IPC 约定
 
 - 通道命名 `域:动作`：`vault:*`、`pdf:*`、`growth:*`、`note-collections:*`、`canvas-groups:*`、`settings:*`、`window:*`。
@@ -65,15 +72,21 @@
 | 函数 | 用途 |
 |---|---|
 | `pathKey` / `isPathInside` | 统一正斜杠、去尾斜杠、大小写折叠；判断包含关系 |
-| `findOwningVault(filePath)` | 在已注册库中找最长前缀的拥有者；不在任何库内返回 `null` |
-| `requireVaultRoot(vaultPath)` | sidecar/白板等库级操作必须精确指向库根，不能是库内嵌套路径 |
+| `registeredVaultPaths()` | **只返回 `vault_paths` 笔记库**；防御性剔除当前日记根及其子树 |
+| `findOwningVault(filePath)` | 在「笔记库 ∪ 日记根」中找最长前缀的拥有者；不在任何根内返回 `null` |
+| `findOwningNoteVault(filePath)` | 先按 union 解析，再要求 owner 在笔记库注册表中 |
+| `requireNoteVaultRoot(vaultPath)` | sidecar/白板/库级 IPC 必须精确指向笔记库根 |
+| `requireDiaryVaultRoot(vaultPath)` | 日记 IPC 必须精确指向当前配置日记根且已私密 |
+| `requireDiaryReady(vaultPath)` | 在上一行基础上再要求已解锁（读写/附件/回收站） |
+| `exclusionRoots(excludeSelf?)` | 私密笔记库根 + 日记根（无条件），供扫描/watcher 排除；可去掉当前根 |
 | `normalizeVaultPath` | 私密库/路径比较的规范化 |
 
 规则：
 
-- 读取、保存、附件、协议访问、白板读写都必须先解析拥有者。
+- 读取、保存、附件、协议访问、白板读写都必须先解析拥有者；笔记库级操作再用 `findOwningNoteVault` / `requireNoteVaultRoot` 排除日记根。
 - Windows/macOS 大小写不敏感；只改大小写的重命名不能走「已存在」后缀逻辑。
-- 私密库内容对外表现为「不存在」：公开父库扫描会排除嵌套私密库根。
+- 私密库内容对外表现为「不存在」：公开父库扫描会排除嵌套私密库根；未注册但已带 marker 的目录也会被遍历层跳过。
+- 日记根即使 marker 瞬时缺失也加入扫描排除；`prism-file` 按解析后的 `target` 反推 owner，禁止父库请求越过排除根读取嵌套日记附件。
 
 ## 私密仓库
 
@@ -86,6 +99,18 @@
 - **迁移**：`make-private` 逐文件加密并写 marker，中断后可恢复；`make-public` 反向解密；`change-password` 只重包 DEK，不重写文件。
 - **索引**：私密库不写入 `notes` 表；文件列表与 synthetic id 由主进程临时提供。
 - **事件**：`vault:privacy-changed`、`vault:locked`、`vault:unlocked`、`vault:migration-progress`；渲染层锁定时关闭该库文档标签。
+
+## 日记存储（专用私密根）
+
+日记仓库不是笔记库：它不在 `vault_paths`，不建 SQLite 索引，不出现在资料库/工作区仓库列表。主进程只在路径根层面把它并入 union。
+
+- **配置**：唯一写入口 `diary:set-vault`（`settings:set("growth_diary_vault")` 只作 reset 兜底）。校验：绝对路径、目录存在、不等于/不包含已注册笔记库、不与旧日记根互相嵌套、必须 `isPrivateVault`；失败返回 `DiaryVaultConfigResult`（`NOT_FOUND` / `NOT_PRIVATE` / `CONFLICTS_NOTE_VAULT` / `CONTAINS_NOTE_VAULT` / `NESTED_DIARY` / `KEY_MISSING`）。
+- **生命周期**：成功后清缓存、递增 `scanTopologyVersion`、停旧 watcher、按路径前缀 purge 旧索引、清理 `diary.ts` 年份/activity 缓存、重挂排除集变化后的 watcher、启动独立日记 watcher，广播 `diary:vault-changed { previousPath, state }`；渲染层唯一协调器负责关旧标签、清 `diaryCache`、刷新设置与 `vaults-changed`。
+- **启动迁移**：`initDatabase()` 之后、`registerIpcHandlers()`/`createWindow()` 之前，把日记路径从 `vault_paths` 移除并 `purgeVaultNotes` + `purgeNotesInsidePath`（父库改写归属的行）。
+- **守卫**：`vault:make-public` 对日记根/子树直接拒绝；`vault:make-private` 对日记根子目录拒绝，对“有 PVD1 密文但无 marker”的日记根抛 `DIARY_KEY_MISSING`；`vault:create-note` / `rename-note` / 库级列表/搜索拒绝日记根；`read-note`/`save-note`/附件/删除/回收站对日记 owner 先 `requireDiaryReady`。
+- **状态 IPC**：`diary:vault-state` 返回 `{ path, exists, private, locked, looksEncrypted }` 并按需懒启动 watcher；`looksEncrypted` 只抽 5 个日期文件的 PVD1 文件头，用于避免对丢失 marker 的密文目录重新建密钥。
+- **watcher**：日记 watcher 不加入 `watchedVaults` 的 focus 重扫循环；`rescanAndNotify` 对日记根只发 private notify，绝不扫描。递归 watcher 事件按解析路径过滤排除根；Linux 逐目录 fallback 跳过排除根与私有目录。
+- **索引清理**：`purgeNotesInsidePath(root)` 用归一化路径前缀删除所有归属行，弥补 `purgeVaultNotes` 只按 `vault_path` 删除、父库 `ON CONFLICT(path)` 改写归属的漏洞。
 
 ## PDF 库
 
@@ -100,7 +125,7 @@
 
 | 协议 | 用途 | 安全 |
 |---|---|---|
-| `prism-file` | Markdown 图片/媒体 | 只服务已注册库；媒体扩展名白名单；解析顺序 note-relative → vault 根 → basename 扫描；私密库需解锁且 `no-store` |
+| `prism-file` | Markdown 图片/媒体 | 只服务 union 根；媒体扩展名白名单；解析顺序 note-relative → vault 根 → basename 扫描；按最终 `target` 反推 owner 并要求与请求 vault 一致；私密库需解锁且 `no-store` |
 | `prism-pdf` | PDF 流式读取 | 只服务 `pdf_documents` 中且位于当前库内的行；支持 HTTP Range；CORS |
 | `prism-cover` | PDF 封面 | 只服务 `pdf_documents` 行与 `userData/pdf-covers` 下的文件；不可变缓存 |
 | `prism-asset` | pdf.js 的 cmaps / standard fonts / wasm | 从打包的 `pdfjs-dist` 读取；kind 白名单 + `basename` 校验防穿越 |
@@ -132,8 +157,9 @@
 | 新增 IPC 通道 / handler | [recipes](../guides/recipes.md) 的「新增 IPC」；`registerIpcHandlers` |
 | 改扫描/标签提取 | `scanVaultIncremental`、`extractTags` |
 | watcher 行为/节流 | `watchVault`、`scheduleVaultScan`、`rescanAndNotify` |
-| 路径权限 | `findOwningVault`、`requireVaultRoot`、`electron/paths.ts` |
+| 路径权限 | `findOwningVault`、`findOwningNoteVault`、`requireNoteVaultRoot`、`electron/paths.ts` |
 | 私密仓库 | `electron/privateVault.ts`、`requireUnlocked`、`src/lib/vaultLock.tsx` |
+| 日记存储 | `configuredDiaryVaultPath`、`exclusionRoots`、`applyDiaryVaultSetting`、`reconcileDiaryVaultRegistry`、`diary:vault-state` |
 | PDF 索引/封面 | `scanPdfRepoIncremental`、`applyPdfRepo`、`registerCoverProtocol` |
 | 协议/媒体 | `registerAssetProtocol`、`registerPdfProtocol`、`registerPdfjsAssetProtocol` |
 | 窗口状态/主题 | `createWindow`、`applyNativeColorMode` |
@@ -143,3 +169,4 @@
 
 - 自动：`npm run verify`（类型 + 文档契约）。
 - 手测：新增/移除笔记库后列表与 watcher 是否更新；重命名/外部修改笔记；私密库解锁/锁定/重启；PDF 扫描、封面、嵌入；图片在阅读/编辑模式的显示；窗口关闭重启后的位置与分屏恢复。
+- 日记：配置/更换/移除后 `vault_paths`、`notes` 表、watcher 与 `diary-activity.json` 是否清理；父笔记库扫描是否跳过日记子树；公开目录被拒绝、`make-public` 被拒绝、marker 丢失进入阻断态；日记图片在锁定/父库请求下的协议行为。

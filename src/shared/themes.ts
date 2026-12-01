@@ -736,10 +736,19 @@ export function resolveAppearance(
   };
 }
 
-/** Native window surface color for an appearance (`#rrggbb`). */
-export function appearanceBaseHex(appearance: ResolvedAppearance): string {
-  const channels = appearance.variant.surfaces.base
+function channelsHex(value: string): string {
+  const channels = value
     .split(" ")
     .map((part) => Math.max(0, Math.min(255, Math.round(Number(part)))));
   return `#${channels.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Native window base colour for an appearance (`#rrggbb`). */
+export function appearanceBaseHex(appearance: ResolvedAppearance): string {
+  return channelsHex(appearance.variant.surfaces.base);
+}
+
+/** Native window surface colour for an appearance (`#rrggbb`). */
+export function appearanceSurfaceHex(appearance: ResolvedAppearance): string {
+  return channelsHex(appearance.variant.surfaces.surface);
 }

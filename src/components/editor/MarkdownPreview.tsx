@@ -4,6 +4,7 @@ import { renderMarkdown, type AssetContext } from "./markdown";
 import { loadFolds, saveFold, FoldKeyCounter } from "./folds";
 import { hydrateMarkdown } from "./markdownHydration";
 import OutlineCard, { type OutlineItem } from "./OutlineCard";
+import FrontmatterCard from "./FrontmatterCard";
 import { useSettings } from "../../lib/settings";
 import type { EmbedOpenTarget } from "../embeds/model";
 import type { EmbedLabels } from "../embeds/EmbedCard";
@@ -22,31 +23,6 @@ interface Props {
   // seed the outline highlight so it doesn't flash the first entry before the
   // restore lands.
   initialSection?: number;
-}
-
-function formatFrontmatterValue(value: unknown): string {
-  if (Array.isArray(value)) return value.map((v) => String(v)).join(", ");
-  if (value !== null && typeof value === "object") return JSON.stringify(value);
-  return String(value);
-}
-
-function FrontmatterCard({ data }: { data: Record<string, unknown> }) {
-  const entries = Object.entries(data).slice(0, 12);
-  if (entries.length === 0) return null;
-  return (
-    <div className="mx-auto mb-4 px-1 pt-4" style={{ maxWidth: "var(--content-width)" }}>
-      <div className="rounded-control border border-line/50 bg-surface px-4 py-2.5 text-caption overflow-hidden">
-        {entries.map(([key, value]) => (
-          <div key={key} className="flex gap-3 py-0.5 min-w-0">
-            <span className="text-muted flex-shrink-0">{key}</span>
-            <span className="text-secondary truncate" title={formatFrontmatterValue(value)}>
-              {formatFrontmatterValue(value)}
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 export default function MarkdownPreview({ content, assetContext, foldScope, onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, embedLabels, scrollRef, initialSection }: Props) {

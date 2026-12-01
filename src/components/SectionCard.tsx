@@ -9,6 +9,10 @@ interface Props {
   count?: ReactNode;
   headerActions?: ReactNode;
   tintColor?: PaletteColor;
+  /** Render the header strip; false leaves only the card body. */
+  showHeader?: boolean;
+  /** "header" (default) tints only the header; "full" washes the whole card. */
+  tintScope?: "header" | "full";
   accent?: boolean;
   collapsed?: boolean;
   onToggle?: () => void;
@@ -35,6 +39,8 @@ export default function SectionCard({
   count,
   headerActions,
   tintColor,
+  showHeader = true,
+  tintScope = "header",
   accent,
   collapsed = false,
   onToggle,
@@ -52,10 +58,11 @@ export default function SectionCard({
 }: Props) {
   const body = <div ref={bodyRef} className={bodyClassName}>{children}</div>;
   const headerColor = tintColor?.name ?? (accent ? "var(--accent-text)" : undefined);
+  const fullTint = tintScope === "full" ? tintColor?.tint : undefined;
   return (
     <div
       ref={cardRef}
-      style={style}
+      style={{ ...(fullTint ? { backgroundColor: fullTint } : {}), ...style }}
       className={`border rounded-card bg-surface overflow-hidden transition-colors ${
         overlay
           ? "shadow-drag border-[var(--accent)]"
@@ -64,42 +71,44 @@ export default function SectionCard({
             : "border-strong/50"
       } ${className}`}
     >
-      <div
-        {...headerProps}
-        ref={headerRef}
-        onClick={headerClickToggles ? onToggle : undefined}
-        onContextMenu={onHeaderContextMenu}
-        className={`flex items-center gap-2 px-3 h-8 flex-shrink-0 ${
-          headerClickToggles && onToggle ? "cursor-pointer" : ""
-        } ${accent ? "bg-[var(--accent-muted)]" : tintColor ? "" : "bg-tint/[0.06]"}`}
-        style={tintColor ? { backgroundColor: tintColor.tint } : undefined}
-      >
-        {onToggle && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-expanded={!collapsed}
-            onClick={(event) => { event.stopPropagation(); onToggle(); }}
-          >
-            {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-          </Button>
-        )}
-        {Icon && (
-          <Icon
-            size={13}
-            className={tintColor ? "" : accent ? "text-[var(--accent-text)]" : "text-muted"}
-            style={tintColor ? { color: tintColor.name } : undefined}
-          />
-        )}
-        <span
-          className={`text-caption font-medium truncate min-w-0 ${tintColor || accent ? "" : "text-secondary"}`}
-          style={headerColor ? { color: headerColor } : undefined}
+      {showHeader && (
+        <div
+          {...headerProps}
+          ref={headerRef}
+          onClick={headerClickToggles ? onToggle : undefined}
+          onContextMenu={onHeaderContextMenu}
+          className={`flex items-center gap-2 px-3 h-8 flex-shrink-0 ${
+            headerClickToggles && onToggle ? "cursor-pointer" : ""
+          } ${accent ? "bg-[var(--accent-muted)]" : tintColor ? "" : "bg-tint/[0.06]"}`}
+          style={tintColor ? { backgroundColor: tintColor.tint } : undefined}
         >
-          {title}
-        </span>
-        {count !== undefined && <span className="text-caption text-muted ml-1">{count}</span>}
-        {headerActions && <div className="ml-auto flex items-center gap-1">{headerActions}</div>}
-      </div>
+          {onToggle && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-expanded={!collapsed}
+              onClick={(event) => { event.stopPropagation(); onToggle(); }}
+            >
+              {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+            </Button>
+          )}
+          {Icon && (
+            <Icon
+              size={13}
+              className={tintColor ? "" : accent ? "text-[var(--accent-text)]" : "text-muted"}
+              style={tintColor ? { color: tintColor.name } : undefined}
+            />
+          )}
+          <span
+            className={`text-caption font-medium truncate min-w-0 ${tintColor || accent ? "" : "text-secondary"}`}
+            style={headerColor ? { color: headerColor } : undefined}
+          >
+            {title}
+          </span>
+          {count !== undefined && <span className="text-caption text-muted ml-1">{count}</span>}
+          {headerActions && <div className="ml-auto flex items-center gap-1">{headerActions}</div>}
+        </div>
+      )}
       {onToggle ? (
         <div
           className="grid transition-[grid-template-rows] duration-200 ease-out"

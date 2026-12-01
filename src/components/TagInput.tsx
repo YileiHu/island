@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Tag } from "lucide-react";
 import Badge from "./Badge";
+import DashedCard from "./DashedCard";
 import Input from "./Input";
 import { useT } from "../i18n";
 
@@ -129,17 +130,13 @@ export default function TagInput({ tags, onChange, suggestions, placeholder, col
       </div>
       {/* Persistent tray: keeps its height whether or not tags are picked, so
           the dialog below never jumps when the first tag is added. Empty state
-          is a dashed drop zone; filled state is a quiet solid tray. */}
-      <div
-        onClick={() => inputRef.current?.focus()}
-        className={`mt-2 flex min-h-[2.5rem] flex-wrap items-center gap-1.5 rounded-control border px-2.5 py-1.5 ${
-          hasTags
-            ? "border-line bg-tint/[0.04]"
-            : "border-dashed border-strong/45"
-        }`}
-      >
-        {hasTags ? (
-          tags.map((tag) => {
+          is the shared dashed slot; filled state is a quiet solid tray. */}
+      {hasTags ? (
+        <div
+          onClick={() => inputRef.current?.focus()}
+          className="mt-2 flex min-h-[2.5rem] flex-wrap items-center gap-1.5 rounded-control border border-line bg-tint/[0.04] px-2.5 py-1.5"
+        >
+          {tags.map((tag) => {
             const c = colorForTag(tag);
             return (
               <Badge key={tag} palette={c} className="gap-1">
@@ -158,11 +155,16 @@ export default function TagInput({ tags, onChange, suggestions, placeholder, col
                 </button>
               </Badge>
             );
-          })
-        ) : (
+          })}
+        </div>
+      ) : (
+        <DashedCard
+          onClick={() => inputRef.current?.focus()}
+          className="mt-2 flex min-h-[2.5rem] w-full flex-wrap items-center gap-1.5 px-2.5 py-1.5"
+        >
           <span className="text-caption text-faint">{t["tagInput.empty"]}</span>
-        )}
-      </div>
+        </DashedCard>
+      )}
     </div>
   );
 }

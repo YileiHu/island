@@ -14,6 +14,8 @@ interface SettingsContextValue {
   ready: boolean;
   get: <K extends SettingKey>(key: K) => AppSettings[K];
   set: <K extends SettingKey>(key: K, value: AppSettings[K]) => void;
+  /** Re-read every setting after an out-of-band main-process write. */
+  refresh: () => Promise<void>;
   reset: () => Promise<void>;
 }
 
@@ -29,6 +31,7 @@ const SettingsContext = createContext<SettingsContextValue>({
   ready: false,
   get: (key) => DEFAULT_SETTINGS[key],
   set: () => {},
+  refresh: async () => {},
   reset: async () => {},
 });
 
@@ -40,24 +43,35 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const valuesRef = useRef(values);
   valuesRef.current = values;
 
+  const applyRawSettings = useCallback((raw: Record<string, string>) => {
+    setValues((prev) => {
+      const next = { ...prev };
+      for (const key of SETTING_KEYS) {
+        next[key] = decodeSetting(key, raw[key] ?? null) as never;
+      }
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     window.prism
       .getAllSettings()
       .then((raw) => {
-        if (cancelled) return;
-        setValues((prev) => {
-          const next = { ...prev };
-          for (const key of SETTING_KEYS) {
-            next[key] = decodeSetting(key, raw[key] ?? null) as never;
-          }
-          return next;
-        });
+        if (!cancelled) applyRawSettings(raw);
       })
       .catch(() => { /* fall back to defaults */ })
       .finally(() => { if (!cancelled) setReady(true); });
     return () => { cancelled = true; };
-  }, []);
+  }, [applyRawSettings]);
+
+  const refresh = useCallback(async () => {
+    try {
+      applyRawSettings(await window.prism.getAllSettings());
+    } catch {
+      // Keep the current values; the caller can retry on the next event.
+    }
+  }, [applyRawSettings]);
 
   const set = useCallback(<K extends SettingKey>(key: K, value: AppSettings[K]) => {
     const next = normalizeSetting(key, value);
@@ -71,6 +85,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const reset = useCallback(async () => {
     setValues(DEFAULT_SETTINGS);
     await Promise.all(SETTING_KEYS.map((key) => window.prism.setSetting(key, serializeSetting(key, DEFAULT_SETTINGS[key]))));
+    // An out-of-band refresh (e.g. the diary-vault coordinator reacting to the
+    // reset's own growth_diary_vault write) may have landed mid-reset; reassert
+    // the defaults after every write completed.
+    setValues(DEFAULT_SETTINGS);
   }, []);
 
   const get = useCallback(<K extends SettingKey>(key: K) => valuesRef.current[key], []);
@@ -97,8 +115,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   ]);
 
   const value = useMemo(
-    () => ({ values, ready, get, set, reset }),
-    [values, ready, get, set, reset],
+    () => ({ values, ready, get, set, refresh, reset }),
+    [values, ready, get, set, refresh, reset],
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

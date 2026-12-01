@@ -4,6 +4,7 @@ import { DndContext } from "@dnd-kit/core";
 import { useT } from "../../i18n";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { libraryVaultPath, normalizePath, type LibraryRef } from "../../lib/workspace/types";
+import { pathLeafName } from "../../lib/paths";
 import { useSidebarCollapsed } from "../../lib/sidebarState";
 import CreateCollectionModal from "../CreateCollectionModal";
 import EmptyState from "../EmptyState";
@@ -31,7 +32,7 @@ interface Props {
 function LockedVault({ vaultPath, vaultName }: { vaultPath: string; vaultName: string }) {
   const { t } = useT();
   const { unlock } = useVaultLock();
-  const name = vaultName || vaultPath.split(/[\\/]/).filter(Boolean).pop() || vaultPath;
+  const name = vaultName || pathLeafName(vaultPath);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

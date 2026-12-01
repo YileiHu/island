@@ -10,10 +10,17 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import {
+  SortableContext,
+  useSortable,
+  horizontalListSortingStrategy,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useDragClickGuard } from "../lib/useDragClickGuard";
 import DragPreview from "./DragPreview";
+
+type SortDirection = "vertical" | "horizontal";
 
 interface Props<T> {
   items: T[];
@@ -22,15 +29,32 @@ interface Props<T> {
   renderItem: (item: T, index: number) => ReactNode;
   renderOverlay: (item: T) => ReactNode;
   className?: string;
+  /** Horizontal strips must stay on one non-shrinking row; default is vertical. */
+  direction?: SortDirection;
+  /** Drag preview chrome: pills for tabs, rows for list items. */
+  overlayShape?: "row" | "pill";
+  /** Extra classes for the drag preview wrapper (padding / height / layout). */
+  overlayClassName?: string;
+  /** Default keeps dnd-kit's drop animation; tabs turn it off to avoid the snap. */
+  dropAnimation?: boolean;
 }
 
-function SortableRow({ id, children }: { id: string; children: ReactNode }) {
+function SortableRow({
+  id,
+  horizontal,
+  children,
+}: {
+  id: string;
+  horizontal: boolean;
+  children: ReactNode;
+}) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const clickGuard = useDragClickGuard(isDragging);
 
   return (
     <div
       ref={setNodeRef}
+      className={horizontal ? "flex-shrink-0" : undefined}
       style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 }}
       {...attributes}
       {...listeners}
@@ -41,9 +65,22 @@ function SortableRow({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-// Vertical pointer-driven sortable list (same feel as the collections page):
-// siblings slide out of the way while a floating overlay follows the cursor.
-export default function SortableList<T>({ items, itemId, onReorder, renderItem, renderOverlay, className = "" }: Props<T>) {
+// Pointer-driven sortable list (same feel as the collections page): siblings
+// slide out of the way while a floating overlay follows the cursor. Horizontal
+// keeps every item on one non-shrinking row for strips inside a scroller.
+export default function SortableList<T>({
+  items,
+  itemId,
+  onReorder,
+  renderItem,
+  renderOverlay,
+  className = "",
+  direction = "vertical",
+  overlayShape = "row",
+  overlayClassName = "",
+  dropAnimation = true,
+}: Props<T>) {
+  const horizontal = direction === "horizontal";
   const [activeId, setActiveId] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const ids = items.map(itemId);
@@ -71,10 +108,13 @@ export default function SortableList<T>({ items, itemId, onReorder, renderItem, 
       onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveId(null)}
     >
-      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        <div className={className}>
+      <SortableContext
+        items={ids}
+        strategy={horizontal ? horizontalListSortingStrategy : verticalListSortingStrategy}
+      >
+        <div className={`${horizontal ? "flex flex-shrink-0 " : ""}${className}`}>
           {items.map((item, index) => (
-            <SortableRow key={itemId(item)} id={itemId(item)}>
+            <SortableRow key={itemId(item)} id={itemId(item)} horizontal={horizontal}>
               {renderItem(item, index)}
             </SortableRow>
           ))}
@@ -83,9 +123,9 @@ export default function SortableList<T>({ items, itemId, onReorder, renderItem, 
       {/* Portal to body: a transformed ancestor becomes the containing block
           for position:fixed and would offset the overlay */}
       {createPortal(
-        <DragOverlay>
+        <DragOverlay dropAnimation={dropAnimation ? undefined : null}>
           {activeItem !== undefined && (
-            <DragPreview>
+            <DragPreview shape={overlayShape} className={overlayClassName}>
               {renderOverlay(activeItem)}
             </DragPreview>
           )}

@@ -1,60 +1,56 @@
 import { useMemo } from "react";
 import { useT } from "../../i18n";
-import { tagColor, type TagColorKey } from "../../lib/colors";
-import { domainAggregates, levelGrade } from "../../lib/growth";
+import { LEVEL_GRADES, domainRadarAxes } from "../../lib/growth";
+import GrowthGradeMark from "./GrowthGradeMark";
 import type { GrowthCapability, GrowthDomain } from "../../shared/models";
-import { LEVEL_NAME_KEYS } from "./labels";
+import { LEVEL_HINT_KEYS, LEVEL_NAME_KEYS } from "./labels";
 import SectionCard from "../SectionCard";
 import GrowthRadar from "./GrowthRadar";
 
 interface Props {
   domains: GrowthDomain[];
   capabilities: GrowthCapability[];
-  /** Clicking a radar axis filters the capability page to that domain. */
-  onOpenDomain: (domainId: number) => void;
 }
 
 /** All-domain radar card moved from the removed home overview. */
-export default function GrowthDomainDistribution({
-  domains,
-  capabilities,
-  onOpenDomain,
-}: Props) {
+export default function GrowthDomainDistribution({ domains, capabilities }: Props) {
   const { t } = useT();
-  const aggregates = useMemo(
-    () => domainAggregates(domains, capabilities),
+  const axes = useMemo(
+    () => domainRadarAxes(domains, capabilities),
     [domains, capabilities],
   );
 
   return (
     <SectionCard
-      className="growth-card-in min-w-0 flex-shrink-0"
+      className="growth-card-in flex min-w-0 flex-col lg:flex-grow lg:flex-shrink-0"
       title={t["growth.overview.domains"]}
-      headerActions={<span className="text-caption text-faint">{t["growth.overview.mapHint"]}</span>}
-      bodyClassName="p-3"
+      bodyClassName="flex flex-1 flex-col p-3"
     >
-      <div className="flex h-[320px] w-full min-w-0 justify-center py-1">
-        <GrowthRadar
-          axes={domains.map((domain) => {
-            const aggregate = aggregates.find((item) => item.domainId === domain.id);
-            return {
-              id: domain.id,
-              label: domain.name,
-              score: aggregate?.score ?? null,
-              band: aggregate?.band ?? null,
-              count: aggregate?.count ?? 0,
-              color: tagColor(domain.theme as TagColorKey).name,
-            };
-          })}
-          onAxisClick={onOpenDomain}
-          ariaLabel={t["growth.domains"]}
-        />
+      {/* The card fills its column; `my-auto` centers the radar + legend group
+          when there is spare height and collapses to 0 when the content is
+          taller (safe for short windows, unlike justify-center). The radar
+          keeps its natural square and the legend sits directly underneath, so
+          neither floats in its own flexible box. */}
+      <div className="my-auto">
+        <div className="mx-auto aspect-square w-full max-w-[520px] flex-shrink-0">
+          <GrowthRadar axes={axes} ariaLabel={t["growth.domains"]} />
+        </div>
+        <ul className="mt-4 flex-shrink-0 space-y-2">
+          {LEVEL_GRADES.map((grade, index) => (
+            <li key={grade} className="flex items-center gap-3 text-caption">
+              {/* Grade letter with its name stacked underneath, so the
+                  description gets the rest of the row without table rules. */}
+              <span className="flex w-20 flex-shrink-0 flex-col items-center gap-0.5">
+                <GrowthGradeMark level={index + 1} size="md" />
+                <span className="whitespace-nowrap text-secondary">
+                  {t[LEVEL_NAME_KEYS[index]]}
+                </span>
+              </span>
+              <span className="min-w-0 text-faint">{t[LEVEL_HINT_KEYS[index]]}</span>
+            </li>
+          ))}
+        </ul>
       </div>
-      <p className="mt-2 text-caption text-faint">
-        {t["growth.overview.levelLegend"]
-          .replace("{l3}", `${levelGrade(3)} ${t[LEVEL_NAME_KEYS[2]]}`)
-          .replace("{l4}", `${levelGrade(4)} ${t[LEVEL_NAME_KEYS[3]]}`)}
-      </p>
     </SectionCard>
   );
 }

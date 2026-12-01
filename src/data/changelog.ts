@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Globe, GripVertical, House, Layers, ListTodo, Lock, MessageSquareText, Network, PackageCheck, Palette, Power, SlidersHorizontal, Sprout, Trophy, Zap } from "lucide-react";
+import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Globe, GripVertical, House, LayoutDashboard, Layers, ListTodo, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, Power, SlidersHorizontal, Sprout, Trophy, Zap } from "lucide-react";
 import type { TagColorKey } from "../lib/colors";
 
 export interface ChangelogHighlight {
@@ -21,6 +21,100 @@ export interface ChangelogEntry {
 }
 
 const changelog: ChangelogEntry[] = [
+  {
+    version: "1.1.0",
+    date: "2026-12-01",
+    summary:
+      "1.1.0 重做养成系统。上一版把置信、元认知、技能树和赛季细节全部铺开，每一步都要维护额外的量表；这一版把它们收回来，只保留「能力 + 证据 + 挑战」一条主线。新增独立的日记仓库：打开应用先落在「今天」，左边写当天日记，右边是任务和当前赛季，旧日记在「日记」页按年、按月回看。养成侧栏、等级样式、能力与挑战详情、编年史、设置和菜单也一起重做。",
+    highlights: [
+      {
+        icon: Sprout,
+        palette: "green",
+        title: "养成减法：只留一条主线",
+        description: "删掉元认知、置信和技能树，把记录成本压回能力本身。",
+        items: [
+          "移除元认知整组：预测与补实际、自知度与误差图、自我说明书、他评全部删除，侧栏不再有这一栏",
+          "移除置信 C0–C5 与读时衰减：等级是唯一手动声明；超过 90 天没有新证据只标记「待验证」",
+          "能力只保留领域、等级、定义与备注；删除前置能力 / 技能树，列表按领域平铺、按等级从高到低排列",
+          "挑战只保留概述、通过标准、过程、复盘，删除目标、结果备注与归因；赛季删除「主线」，只留标题、起止、主题和封面",
+          "作品类型收成游戏 Demo / 文档 / 软件 / 大版本更新 / 其他，日期改为起止区间并显示用时",
+        ],
+      },
+      {
+        icon: NotebookPen,
+        palette: "teal",
+        title: "今天：打开应用先写日记",
+        description: "写作、任务和当前赛季放在同一屏，日记成为每日入口。",
+        items: [
+          "养成默认落在「今天」：左栏直接写当天日记，右栏是任务卡片和当前赛季；能力页不再挂任务",
+          "点「开始写今天」才创建当天文件；文件按 YYYY/YYYY-MM-DD.md 存放，日期由文件名决定，不写 frontmatter",
+          "今天页的编辑器与普通笔记一致，支持 Markdown、公式、图片和嵌入；今天的日记在标签页打开时，页面不再挂第二个编辑器",
+          "任务仍是应用里唯一排日期的行动，逾期 / 今天 / 未来 7 天 / 更晚 / 未安排的分组保持不变",
+        ],
+      },
+      {
+        icon: Lock,
+        palette: "violet",
+        title: "日记：独立私密仓库",
+        description: "日记不混进资料库和全文索引，只从养成模块进入。",
+        items: [
+          "设置 → 仓库新增「日记」区块：选择专用文件夹并加密，支持更换、解锁、锁定、修改密码与移除",
+          "日记仓库不在笔记库列表、资料库或 SQLite 索引里，也不会被普通仓库扫描；只能通过养成模块进入",
+          "日记仍是普通 Markdown，不建表、不进养成 JSON 备份；换设备时随仓库目录一起备份",
+          "锁定后不读正文：归档页与编年史热力图仍能按日期和字数显示只读记录，解锁后恢复阅读与跳转",
+          "密钥标记丢失、目录缺失、未加密都有明确状态和入口，不会误当普通笔记库处理",
+        ],
+      },
+      {
+        icon: Trophy,
+        palette: "gold",
+        title: "全新等级样式与详情",
+        description: "等级从数字变成一套完整的游戏化视觉。",
+        items: [
+          "等级字母改用 Orbitron 字体，显示 C / B / A / S / SS / SSS；SSS 更名「至高天」，黑底 + 彩虹边框与白色光晕",
+          "等级色整体下移：C 绿、B 蓝、A 紫、S 金、SS 砖红；等级条改为六段圆角斜切，当前段发光、目标段描边",
+          "能力详情以 64px 等级字母开场：等级色淡底概览卡 + 2×2 四宫格（定义与备注 / 证据 / 挑战 / 任务）",
+          "雷达、能力 chip、挑战行与校准 / 编辑弹窗共用同一套等级标记；领域标签在雷达和详情里统一",
+          "挑战详情拆成基本信息、过程、复盘三张卡，过程与复盘可就地编辑，Ctrl/⌘ + Enter 保存",
+        ],
+      },
+      {
+        icon: BookOpen,
+        palette: "blue",
+        title: "编年史：年度仪表盘",
+        description: "把能力、日记、作品和赛季放回同一年里看。",
+        items: [
+          "单年页改为年度仪表盘：64px 年份头图、年度数据（能力 / 记录 / 日记三组）、曲线与雷达并排",
+          "新增全年日记热力图，点格子即可打开当天日记；私密库锁定时仍以只读方式显示记录密度",
+          "年度大事改为按月倒序的一句话记录，支持随时添加、编辑与删除；年度总结降级为可选入口",
+          "「全部」只保留全局曲线和所有赛季海报；单年页下方是限高滚动的大事 / 作品与当年赛季海报",
+        ],
+      },
+      {
+        icon: LayoutDashboard,
+        palette: "brick",
+        title: "界面、菜单与设置重做",
+        description: "侧栏、设置、弹窗和编辑器一起换到同一套交互。",
+        items: [
+          "养成侧栏重排为 今天 → 日记 → 能力 → 赛季 → 编年史；页面级动作收进工具栏，区块不再重复放添加按钮",
+          "设置 → 仓库重做：笔记库可拖动排序，右键重命名 / 设为私密 / 移除；PDF 与日记文件夹统一为「路径 + 状态 + 图标动作」两行块",
+          "详情与长文用文档型弹窗，短表单用结构化弹窗；空态、虚线占位、图片槽、列表行与右键菜单统一",
+          "编辑器在阅读和编辑视图都把 frontmatter 显示为只读元信息卡，点「源码」才进入 YAML；日记文件不显示元信息卡",
+          "文档标签、图片画廊与标签输入共用同一套拖拽和滚动行为；设置页支持从空态直接跳到对应分类",
+        ],
+      },
+    ],
+    changes: [
+      "养成备份升到 v4；旧 v3 备份仍可导入，v3 的 milestones 会转成该年 12 月的大事记录",
+      "移除 growth_predictions / growth_self_model / growth_feedback 表与相关 IPC；旧库启动时清理",
+      "新增 growth_chronicle_entries 表与大事记录 IPC；删除 confidence / parent_id / focus / goal / result_note / attribution 列",
+      "新增 diary:* IPC 与独立日记根；日记活动索引 diary-activity.json 只记录日期与字数，锁定时可读",
+      "新增 Orbitron 等级字体与 OFL 许可；新增 GrowthGradeMark、GrowthLevelBar、GrowthDiaryHeatmap、DashedCard 等共享件",
+      "设置仓库页新增拖动排序、右键管理与统一文件夹路径块；新增设置分类深链",
+      "编辑器新增 frontmatter 只读卡片与「源码」切换；日记标签在侧栏保持养成导航，返回按钮统一为「返回日记」",
+      "养成默认视图改为今天；冷启动仍只恢复文档标签与上次资料库，不恢复模块和分屏",
+    ],
+  },
   {
     version: "1.0.1",
     date: "2026-11-27",

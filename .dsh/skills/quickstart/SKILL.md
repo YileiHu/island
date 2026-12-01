@@ -13,10 +13,11 @@ user-invocable: true
 
 ## 60 秒了解
 
-Prism 是本地优先的个人知识管理桌面应用（Electron 43 + React 19 + TS + Vite + better-sqlite3）：笔记库、PDF 库、白板库、网页资源、GTD 共用一个窗口。笔记是普通 `.md`，白板是库内 `.json`，SQLite 只做索引/事务数据。
+Prism 是本地优先的个人知识管理桌面应用（Electron 43 + React 19 + TS + Vite + better-sqlite3）：笔记库、PDF 库、白板库、网页资源、养成共用一个窗口。笔记与养成日记是普通 `.md`，白板是库内 `.json`，SQLite 只做索引/事务数据。养成日记是**独立私密存储**（`growth_diary_vault`），不在 `vault_paths`、不进资料库/索引，只从养成进入；配置写 `diary:set-vault`，不要当普通仓库改。
 
 - 渲染层没有 Node 权限；所有 DB 访问走 `window.prism` IPC。
 - 主进程入口 `electron/main.ts`；preload `electron/preload.ts`；DB `electron/database.ts`。
+- 数据 profile：打包版 `%APPDATA%\prism`，开发版 `%APPDATA%\prism-dev`；`PRISM_USER_DATA=<绝对路径>` 可指定任意测试 profile。vault 文件不在 userData 内，测试请用独立 vault。
 - 渲染入口 `src/main.tsx` → Provider 链 → `src/App.tsx` 外壳。
 - 编辑器是项目最复杂的部分（CodeMirror + markdown-it + 块容器）。
 
@@ -37,7 +38,7 @@ Prism 是本地优先的个人知识管理桌面应用（Electron 43 + React 19 
 4. 界面文案必须走 `useT()` + `i18n/zh.ts` / `en.ts` 双份，参数用 `.replace("{count}", …)`。
 5. 新 IPC 通道同时改 `electron/main.ts` + `electron/preload.ts`；渲染层只经 `window.prism`。
 6. 跨进程模型只在 `src/shared/models.ts`；DB 行在 `database.ts` 边界映射成 camelCase + boolean。
-7. 读取/保存/附件/协议/白板路径统一由 `findOwningVault` / `requireVaultRoot` 把关。
+7. 读取/保存/附件/协议/白板路径统一由 `findOwningVault` 把关；笔记库级操作再用 `findOwningNoteVault` / `requireNoteVaultRoot`，日记 IPC 用 `requireDiaryVaultRoot` / `requireDiaryReady`。`registeredVaultPaths()` 永远只含笔记库。
 8. 设置项先在 `src/shared/settings.ts` 注册，再写 `components/settings/<Section>.tsx`。
 9. 异步列表：首载 `Skeleton`，已加载为空 `EmptyState`，刷新保留旧数据。
 10. 小改不更新文档；IPC/设置/表结构/快捷键/主题/i18n 契约变化跑 `npm run docs`；整块功能更新架构文档与 `memory.md`。生成物 `docs/reference/*` 不手改。
@@ -68,7 +69,8 @@ npm run release:win      # verify + electron:build
 | 改什么 | 先读 | 主要文件 |
 |---|---|---|
 | 外壳/导航/标签/分屏 | `docs/architecture/renderer.md` | `src/App.tsx`、`src/lib/workspace/` |
-| 笔记库/收藏集/PDF/GTD/资源 | `docs/architecture/features.md` | `src/components/library/`、`pdf/`、`gtd/` |
+| 笔记库/收藏集/PDF/资源 | `docs/architecture/features.md` | `src/components/library/`、`pdf/` |
+| 养成/能力/赛季/日记/编年史 | `docs/architecture/growth.md` | `src/components/growth/`、`electron/database.ts`、`electron/diary.ts` |
 | 编辑器/Markdown/块/嵌入 | `docs/architecture/editor.md` | `src/components/editor/` |
 | 白板/画布 | `docs/architecture/canvas.md` | `src/components/canvas/`、`src/lib/canvas/` |
 | IPC/DB/扫描/私密仓库 | `docs/architecture/main-process.md`、`data-model.md` | `electron/main.ts`、`database.ts`、`privateVault.ts` |

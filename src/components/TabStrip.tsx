@@ -1,26 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import Button from "./Button";
-import DragPreview from "./DragPreview";
-import { useDragClickGuard } from "../lib/useDragClickGuard";
+import SortableList from "./SortableList";
 import { useHorizontalWheel } from "../lib/useHorizontalWheel";
-import {
-  DndContext,
-  DragOverlay,
-  closestCenter,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragStartEvent,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  useSortable,
-  horizontalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 
 export interface TabStripItem {
   id: string;
@@ -40,7 +22,8 @@ interface Props {
   onTabContextMenu?: (id: string, event: React.MouseEvent) => void;
 }
 
-function SortableTab({
+/** One tab: selection, close, middle-click close, context menu and chrome styling. */
+function TabContent({
   item,
   active,
   chrome,
@@ -57,24 +40,9 @@ function SortableTab({
   onClose: () => void;
   onContextMenu?: (event: React.MouseEvent) => void;
 }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: item.id });
-
-  const clickGuard = useDragClickGuard(isDragging);
-
   return (
     <div
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition, WebkitAppRegion: "no-drag" } as React.CSSProperties}
-      {...attributes}
-      {...listeners}
-      {...clickGuard}
+      style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
       data-tab-active={active ? "true" : undefined}
       data-active={active ? "true" : undefined}
       onClick={onSelect}
@@ -89,10 +57,20 @@ function SortableTab({
         active
           ? "theme-active theme-hover theme-hover-accent border-transparent font-medium"
           : "theme-hover border-transparent text-muted hover:text-secondary hover:bg-tint/[0.05]"
-      } ${isDragging ? "opacity-40" : ""}`}
+      }`}
     >
       {item.icon}
-      <span className="max-w-[160px] truncate">{item.title}</span>
+      {/* Reserve the active (medium) width so selecting a tab does not change
+          the pill width; same trick as SegmentedToggle. */}
+      <span className="grid max-w-[160px]">
+        <span
+          aria-hidden
+          className="invisible col-start-1 row-start-1 min-w-0 truncate font-medium"
+        >
+          {item.title}
+        </span>
+        <span className="col-start-1 row-start-1 min-w-0 truncate">{item.title}</span>
+      </span>
       <Button
         variant="ghost"
         size="icon-xs"
@@ -109,16 +87,13 @@ function SortableTab({
   );
 }
 
-function TabOverlay({ item }: { item: TabStripItem }) {
+function TabOverlayContent({ item }: { item: TabStripItem }) {
   return (
-    <DragPreview
-      shape="pill"
-      className="flex items-center gap-1.5 pl-3 pr-2 h-7 text-caption whitespace-nowrap"
-    >
+    <>
       {item.icon}
       <span className="max-w-[160px] truncate">{item.title}</span>
       <X size={11} className="ml-1 text-muted" />
-    </DragPreview>
+    </>
   );
 }
 
@@ -133,7 +108,6 @@ export default function TabStrip({
   onReorder,
   onTabContextMenu,
 }: Props) {
-  const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const wheelRef = useHorizontalWheel<HTMLDivElement>();
   const setScrollEl = useCallback(
@@ -145,10 +119,6 @@ export default function TabStrip({
   );
   // Which edges are clipped, for the fade hints
   const [overflow, setOverflow] = useState({ left: false, right: false });
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-  );
 
   const updateOverflow = () => {
     const el = scrollRef.current;
@@ -178,84 +148,62 @@ export default function TabStrip({
       ?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
   }, [activeId]);
 
-  const handleDragStart = (event: DragStartEvent) => {
-    setActiveDragId(String(event.active.id));
-  };
-
-  const handleDragEnd = (event: DragEndEvent) => {
-    setActiveDragId(null);
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const from = items.findIndex((item) => item.id === active.id);
-    const to = items.findIndex((item) => item.id === over.id);
-    if (from !== -1 && to !== -1) onReorder(String(active.id), to);
-  };
-
-  const activeDragItem = activeDragId ? items.find((item) => item.id === activeDragId) : null;
-
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      onDragCancel={() => setActiveDragId(null)}
+    <div
+      className={
+        variant === "chrome"
+          ? "h-full flex-1 min-w-0 flex items-stretch"
+          : "h-9 flex-shrink-0 flex items-stretch border-b border-line/50 bg-surface"
+      }
     >
-      <div
-        className={
-          variant === "chrome"
-            ? "h-full flex-1 min-w-0 flex items-stretch"
-            : "h-9 flex-shrink-0 flex items-stretch border-b border-line/50 bg-surface"
-        }
-      >
-        <div className="relative flex-1 min-w-0 flex">
-          <div
-            ref={setScrollEl}
-            onScroll={updateOverflow}
-            className="flex-1 flex items-center gap-1.5 px-2 overflow-x-auto scrollbar-none"
-          >
-            <SortableContext items={items.map((item) => item.id)} strategy={horizontalListSortingStrategy}>
-              {items.map((item) => (
-                <SortableTab
-                  key={item.id}
-                  item={item}
-                  active={item.id === activeId}
-                  chrome={variant === "chrome"}
-                  closeLabel={closeLabel}
-                  onSelect={() => onSelect(item.id)}
-                  onClose={() => onClose(item.id)}
-                  onContextMenu={
-                    onTabContextMenu
-                      ? (event) => {
-                          event.preventDefault();
-                          onTabContextMenu(item.id, event);
-                        }
-                      : undefined
-                  }
-                />
-              ))}
-            </SortableContext>
-          </div>
-          {overflow.left && <div className="tab-fade-left" />}
-          {overflow.right && <div className="tab-fade-right" />}
+      <div className="relative flex-1 min-w-0 flex">
+        <div
+          ref={setScrollEl}
+          onScroll={updateOverflow}
+          className="flex-1 flex items-center gap-1.5 px-2 overflow-x-auto scrollbar-none"
+        >
+          <SortableList
+            direction="horizontal"
+            overlayShape="pill"
+            overlayClassName="flex items-center gap-1.5 pl-3 pr-2 h-7 text-caption whitespace-nowrap"
+            dropAnimation={false}
+            className="items-center gap-1.5"
+            items={items}
+            itemId={(item) => item.id}
+            onReorder={(from, to) => onReorder(items[from].id, to)}
+            renderItem={(item) => (
+              <TabContent
+                item={item}
+                active={item.id === activeId}
+                chrome={variant === "chrome"}
+                closeLabel={closeLabel}
+                onSelect={() => onSelect(item.id)}
+                onClose={() => onClose(item.id)}
+                onContextMenu={
+                  onTabContextMenu
+                    ? (event) => {
+                        event.preventDefault();
+                        onTabContextMenu(item.id, event);
+                      }
+                    : undefined
+                }
+              />
+            )}
+            renderOverlay={(item) => <TabOverlayContent item={item} />}
+          />
         </div>
-        {/* Right-side actions: always visible, even with no open tabs */}
-        {rightActions && (
-          <div
-            className="flex items-center flex-shrink-0 border-l border-line/30 pl-1 pr-1.5"
-            style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-          >
-            {rightActions}
-          </div>
-        )}
+        {overflow.left && <div className="tab-fade-left" />}
+        {overflow.right && <div className="tab-fade-right" />}
       </div>
-
-      {createPortal(
-        <DragOverlay dropAnimation={null}>
-          {activeDragItem ? <TabOverlay item={activeDragItem} /> : null}
-        </DragOverlay>,
-        document.body,
+      {/* Right-side actions: always visible, even with no open tabs */}
+      {rightActions && (
+        <div
+          className="flex items-center flex-shrink-0 border-l border-line/30 pl-1 pr-1.5"
+          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+        >
+          {rightActions}
+        </div>
       )}
-    </DndContext>
+    </div>
   );
 }

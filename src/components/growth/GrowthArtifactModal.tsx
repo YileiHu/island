@@ -6,7 +6,6 @@ import SelectButton from "../SelectButton";
 import DateField from "../DateField";
 import GrowthArtifactGalleryField from "./GrowthArtifactGalleryField";
 import useGrowthImagesDraft from "./useGrowthImagesDraft";
-import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { dateKey, localDateFromStamp } from "../../lib/dates";
@@ -33,7 +32,7 @@ interface Props {
   onSaved: (artifact: GrowthArtifact) => void;
 }
 
-const ARTIFACT_KINDS: GrowthArtifactKind[] = ["demo", "article", "repo", "doc", "other"];
+const ARTIFACT_KINDS: GrowthArtifactKind[] = ["demo", "doc", "software", "release", "other"];
 
 export default function GrowthArtifactModal({
   open,
@@ -50,21 +49,19 @@ export default function GrowthArtifactModal({
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<GrowthArtifactKind>("demo");
   const [createdOn, setCreatedOn] = useState("");
+  const [endedOn, setEndedOn] = useState("");
   const [capabilityId, setCapabilityId] = useState("");
   const [challengeId, setChallengeId] = useState("");
   const [note, setNote] = useState("");
   const [body, setBody] = useState("");
-  const [url, setUrl] = useState("");
   const [cover, setCover] = useState("");
   const [busy, setBusy] = useState(false);
-  const [bodyRef, { width }] = useElementSize<HTMLDivElement>();
-  const twoColumn = width >= 880;
   const initialImages = artifact
     ? artifact.images.length > 0
       ? artifact.images
       : [artifact.cover].filter((name) => name !== "")
     : [];
-  const { images, add, remove, commitAfterSave, discardOnCancel, max } = useGrowthImagesDraft({
+  const { images, add, remove, reorder, commitAfterSave, discardOnCancel, max } = useGrowthImagesDraft({
     open,
     initialImages,
     pickTitle: t["growth.artifactCoverDialogTitle"],
@@ -74,11 +71,12 @@ export default function GrowthArtifactModal({
     if (!open) return;
     setTitle(artifact?.title ?? "");
     setKind(artifact?.kind ?? "demo");
-    setCreatedOn(
+    const defaultStart =
       artifact?.createdOn ??
-        defaults.createdOn ??
-        (artifact ? localDateFromStamp(artifact.createdAt) : dateKey(new Date())),
-    );
+      defaults.createdOn ??
+      (artifact ? localDateFromStamp(artifact.createdAt) : dateKey(new Date()));
+    setCreatedOn(defaultStart);
+    setEndedOn(artifact ? artifact.endedOn ?? "" : defaultStart);
     setCapabilityId(
       artifact?.capabilityId
         ? String(artifact.capabilityId)
@@ -95,7 +93,6 @@ export default function GrowthArtifactModal({
     );
     setNote(artifact?.note ?? "");
     setBody(artifact?.body ?? "");
-    setUrl(artifact?.url ?? "");
     setCover(artifact?.cover || (artifact?.images?.[0] ?? ""));
   }, [open, artifact, defaults]);
 
@@ -154,6 +151,10 @@ export default function GrowthArtifactModal({
     if (busy) return;
     const clean = title.trim();
     if (!clean) return;
+    if (createdOn && endedOn && endedOn < createdOn) {
+      showToast(t["growth.artifactDateRangeInvalid"], "error");
+      return;
+    }
     setBusy(true);
     try {
       const payload = {
@@ -161,12 +162,14 @@ export default function GrowthArtifactModal({
         challengeId: challengeId === "" ? null : Number(challengeId),
         title: clean,
         kind,
-        url,
+        // The link field is gone from the form; keep an existing link intact.
+        url: artifact?.url ?? "",
         note,
         body,
         cover: cover || images[0] || "",
         images,
         createdOn: createdOn === "" ? null : createdOn,
+        endedOn: endedOn === "" ? null : endedOn,
       };
       const saved = artifact
         ? await window.prism.updateGrowthArtifact(artifact.id, payload)
@@ -184,57 +187,56 @@ export default function GrowthArtifactModal({
 
   const metaFields = (
     <>
-      <label className="block space-y-1">
-        <span className="block text-caption text-muted">{t["growth.artifactTitle"]}</span>
-        <Input
-          className="w-full"
-          autoFocus
-          value={title}
-          placeholder={t["growth.artifactTitlePlaceholder"]}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </label>
-      <div className="min-w-0 space-y-1">
-        <span className="block text-caption text-muted">{t["growth.artifactKind"]}</span>
-        <SelectButton
-          value={kind}
-          options={kindOptions}
-          onChange={(value) => setKind(value as GrowthArtifactKind)}
-          className="w-full"
-        />
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block min-w-0 space-y-1">
+          <span className="block text-caption text-muted">{t["growth.artifactTitle"]}</span>
+          <Input
+            className="w-full"
+            autoFocus
+            value={title}
+            placeholder={t["growth.artifactTitlePlaceholder"]}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+        </label>
+        <div className="min-w-0 space-y-1">
+          <span className="block text-caption text-muted">{t["growth.artifactKind"]}</span>
+          <SelectButton
+            value={kind}
+            options={kindOptions}
+            onChange={(value) => setKind(value as GrowthArtifactKind)}
+            className="w-full"
+          />
+        </div>
+        <label className="block min-w-0 space-y-1">
+          <span className="block text-caption text-muted">{t["growth.artifactStartDate"]}</span>
+          <DateField className="w-full" value={createdOn} onChange={setCreatedOn} />
+        </label>
+        <label className="block min-w-0 space-y-1">
+          <span className="block text-caption text-muted">{t["growth.artifactEndDate"]}</span>
+          <DateField className="w-full" value={endedOn} onChange={setEndedOn} />
+        </label>
       </div>
-      <label className="block min-w-0 space-y-1">
-        <span className="block text-caption text-muted">{t["growth.artifactDate"]}</span>
-        <DateField className="w-full" value={createdOn} onChange={setCreatedOn} />
-      </label>
-      <div className="min-w-0 space-y-1">
-        <span className="block text-caption text-muted">{t["growth.challengeCapability"]}</span>
-        <SelectButton
-          value={capabilityId}
-          groups={capabilityGroups}
-          emptyLabel={t["growth.challengeNone"]}
-          onChange={setCapabilityId}
-          className="w-full"
-        />
+      <div className="grid grid-cols-2 gap-3">
+        <div className="min-w-0 space-y-1">
+          <span className="block text-caption text-muted">{t["growth.challengeCapability"]}</span>
+          <SelectButton
+            value={capabilityId}
+            groups={capabilityGroups}
+            emptyLabel={t["growth.challengeNone"]}
+            onChange={setCapabilityId}
+            className="w-full"
+          />
+        </div>
+        <div className="min-w-0 space-y-1">
+          <span className="block text-caption text-muted">{t["growth.artifactChallenge"]}</span>
+          <SelectButton
+            value={challengeId}
+            options={challengeOptions}
+            onChange={changeChallenge}
+            className="w-full"
+          />
+        </div>
       </div>
-      <div className="min-w-0 space-y-1">
-        <span className="block text-caption text-muted">{t["growth.artifactChallenge"]}</span>
-        <SelectButton
-          value={challengeId}
-          options={challengeOptions}
-          onChange={changeChallenge}
-          className="w-full"
-        />
-      </div>
-      <label className="block space-y-1">
-        <span className="block text-caption text-muted">{t["growth.artifactUrl"]}</span>
-        <Input
-          className="w-full"
-          value={url}
-          placeholder="https://"
-          onChange={(event) => setUrl(event.target.value)}
-        />
-      </label>
     </>
   );
 
@@ -244,7 +246,7 @@ export default function GrowthArtifactModal({
         <span className="block text-caption text-muted">{t["growth.artifactIntro"]}</span>
         <Textarea
           className="w-full"
-          rows={3}
+          rows={2}
           value={note}
           placeholder={t["growth.artifactIntroPlaceholder"]}
           onChange={(event) => setNote(event.target.value)}
@@ -270,7 +272,8 @@ export default function GrowthArtifactModal({
       open={open}
       onClose={close}
       title={artifact ? t["growth.editArtifact"] : t["growth.newArtifact"]}
-      layout="document"
+      size="lg"
+      width="680px"
       position="center"
       closeOnBackdrop={false}
       footer={
@@ -284,35 +287,20 @@ export default function GrowthArtifactModal({
         </>
       }
     >
-      <div
-        ref={bodyRef}
-        className={`w-full ${twoColumn ? "flex h-full min-h-0 flex-col" : ""}`}
-      >
-        <div className="flex-shrink-0">
-          <GrowthArtifactGalleryField
-            images={images}
-            cover={cover}
-            max={max}
-            onAdd={() => void addImage()}
-            onRemove={removeImage}
-            onSetCover={setCoverImage}
-          />
+      <div className="w-full">
+        <GrowthArtifactGalleryField
+          images={images}
+          cover={cover}
+          max={max}
+          onAdd={() => void addImage()}
+          onRemove={removeImage}
+          onSetCover={setCoverImage}
+          onReorder={reorder}
+        />
+        <div className="mt-4 w-full space-y-4">
+          {metaFields}
+          {writingFields}
         </div>
-        {twoColumn ? (
-          <div className="mt-4 grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-[minmax(0,420px)_minmax(0,1fr)] gap-6">
-            <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pr-1">
-              {metaFields}
-            </div>
-            <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pr-1">
-              {writingFields}
-            </div>
-          </div>
-        ) : (
-          <div className="mt-4 w-full space-y-4">
-            {metaFields}
-            {writingFields}
-          </div>
-        )}
       </div>
     </Modal>
   );

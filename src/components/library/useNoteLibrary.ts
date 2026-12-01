@@ -80,6 +80,10 @@ export function useNoteLibrary(vaultPath: string) {
       // A slow response for the previous vault must not overwrite the new one.
       if (dataVaultRef.current !== requestVault) return;
       setNotes(next);
+    } catch {
+      // A stale diary-store selection is rejected by main; do not leave a
+      // rejected promise or the previous vault's list on screen.
+      if (dataVaultRef.current === requestVault) setNotes([]);
     } finally {
       setNotesLoading(false);
     }

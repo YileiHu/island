@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import Modal from "../Modal";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
-import Input, { Textarea } from "../Input";
+import Input from "../Input";
 import DateField from "../DateField";
 import GrowthImageField from "./GrowthImageField";
 import GrowthThemeSwatches from "./GrowthThemeSwatches";
@@ -32,7 +32,6 @@ export default function GrowthSeasonModal({ open, season, onClose, onSaved }: Pr
   const { t } = useT();
   const showToast = useToast();
   const [title, setTitle] = useState("");
-  const [focus, setFocus] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [theme, setTheme] = useState<TagColorKey>("violet");
@@ -59,13 +58,11 @@ export default function GrowthSeasonModal({ open, season, onClose, onSaved }: Pr
     setDeleting(false);
     if (season) {
       setTitle(season.title);
-      setFocus(season.focus);
       setStartDate(season.startDate);
       setEndDate(season.endDate);
       setTheme((season.theme as TagColorKey) ?? "violet");
     } else {
       setTitle("");
-      setFocus("");
       setStartDate(dateKey(new Date()));
       setEndDate(dateKey(addDays(new Date(), SEASON_DAYS)));
       setTheme("violet");
@@ -86,7 +83,6 @@ export default function GrowthSeasonModal({ open, season, onClose, onSaved }: Pr
       if (season) {
         await window.prism.updateGrowthSeason(season.id, {
           title: clean,
-          focus,
           startDate,
           endDate,
           theme,
@@ -96,7 +92,6 @@ export default function GrowthSeasonModal({ open, season, onClose, onSaved }: Pr
       } else {
         await window.prism.createGrowthSeason({
           title: clean,
-          focus,
           startDate,
           endDate,
           theme,
@@ -205,17 +200,6 @@ export default function GrowthSeasonModal({ open, season, onClose, onSaved }: Pr
             onTransformChange={setCoverTransform}
           />
         </div>
-
-        <label className="block space-y-1">
-          <span className="block text-caption text-muted">{t["growth.seasonFocus"]}</span>
-          <Textarea
-            className="w-full"
-            rows={2}
-            value={focus}
-            placeholder={t["growth.seasonFocusPlaceholder"]}
-            onChange={(event) => setFocus(event.target.value)}
-          />
-        </label>
       </div>
     </Modal>
     <ConfirmDialog

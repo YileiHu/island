@@ -3,16 +3,31 @@ import type {
   GrowthCapability,
   GrowthChallenge,
   GrowthDomain,
-  GrowthPrediction,
-  GrowthPredictionKind,
   GrowthSeason,
   GrowthSnapshot,
 } from "../shared/models";
-import { dateKey, parseDateKey, parseSqliteTime } from "./dates";
+import { dateKey, parseSqliteTime } from "./dates";
+import { tagColor, type PaletteColor, type TagColorKey } from "./colors";
 
 // Derived values for the 养成 module. Everything here is a pure function of
-// stored rows plus "now": confidence decay is computed on read, never written
-// back, so snapshots keep the judgement that was actually made at the time.
+// stored rows plus "now": evidence freshness is computed on read, never
+// written back, so snapshots keep the judgement made at the time.
+
+/** Task badges borrow the linked capability's domain colour. */
+export function capabilityPalette(
+  domains: GrowthDomain[],
+  capabilities: GrowthCapability[],
+): Map<number, PaletteColor> {
+  const domainColors = new Map(
+    domains.map((domain) => [domain.id, tagColor(domain.theme as TagColorKey)]),
+  );
+  const colors = new Map<number, PaletteColor>();
+  for (const capability of capabilities) {
+    const color = domainColors.get(capability.domainId);
+    if (color) colors.set(capability.id, color);
+  }
+  return colors;
+}
 
 /** Level centres on a 0–100 scale so domains can be aggregated into one chart. */
 export const LEVEL_BASE = [10, 26, 42, 58, 74, 90] as const;
@@ -31,9 +46,6 @@ export function levelIndex(level: number): number {
 export function levelGrade(level: number): string {
   return LEVEL_GRADES[levelIndex(level)];
 }
-
-/** Half-width of the confidence band for C0..C5 (null = no claim at all). */
-export const CONFIDENCE_BAND = [null, 15, 10, 5, 3, 2] as const;
 
 const DAY_MS = 86_400_000;
 
@@ -56,12 +68,6 @@ export function scoreLevel(score: number | null): number | null {
   return best;
 }
 
-export function confidenceBand(confidence: number | null): number | null {
-  if (confidence === null) return null;
-  const index = Math.min(CONFIDENCE_BAND.length - 1, Math.max(0, Math.round(confidence)));
-  return CONFIDENCE_BAND[index];
-}
-
 export function daysSince(value: string | null, now: number): number | null {
   const ms = parseSqliteTime(value);
   if (ms === null) return null;
@@ -71,32 +77,18 @@ export function daysSince(value: string | null, now: number): number | null {
 export interface GrowthDisplay {
   /** Level centre, 0–100. */
   score: number;
-  /** Half-width of the displayed band; null when there is no evidence yet. */
-  band: number | null;
-  /** Confidence after time decay (C0..C5). */
-  effectiveConfidence: number;
   /** More than 90 days without evidence (or never). */
   stale: boolean;
-  /** No evidence has ever been recorded — not the same as decayed. */
+  /** No evidence has ever been recorded. */
   neverEvidenced: boolean;
-  /** The confidence was lowered by decay, not rated that way. */
-  decayed: boolean;
 }
 
 export function capabilityDisplay(cap: GrowthCapability, now = Date.now()): GrowthDisplay {
   const days = daysSince(cap.lastEvidenceAt, now);
-  let downgrade = 0;
-  if (days === null) downgrade = cap.confidence; // no evidence: nothing backs the claim
-  else if (days > 180) downgrade = Math.min(2, cap.confidence);
-  else if (days > 90) downgrade = Math.min(1, cap.confidence);
-  const effectiveConfidence = Math.max(0, cap.confidence - downgrade);
   return {
     score: levelScore(cap.level),
-    band: confidenceBand(effectiveConfidence),
-    effectiveConfidence,
     stale: days === null || days > 90,
     neverEvidenced: days === null,
-    decayed: days !== null && downgrade > 0,
   };
 }
 
@@ -110,41 +102,107 @@ export function isActive(cap: GrowthCapability): boolean {
 
 export interface DomainAggregate {
   domainId: number;
-  /** Mean level centre of the rated members; null when none has evidence. */
+  /** Mean level centre of the evidenced members; null when none has evidence. */
   score: number | null;
-  /** Widest band among rated members, so the aggregate never looks more certain than its parts. */
-  band: number | null;
-  /** Active capabilities in the domain, rated or not. */
+  /** Active capabilities in the domain, evidenced or not. */
   count: number;
+}
+
+export interface DomainAggregateOptions {
+  /** Include observe/archived members; the frozen year radar does. */
+  includeInactive?: boolean;
+  /** Require some evidence; the live overview does, the frozen radar does not. */
+  requireEvidence?: boolean;
 }
 
 export function domainAggregates(
   domains: GrowthDomain[],
   capabilities: GrowthCapability[],
   now = Date.now(),
+  options: DomainAggregateOptions = {},
 ): DomainAggregate[] {
-  const active = capabilities.filter(isActive);
+  const membersSource =
+    options.includeInactive === true ? capabilities : capabilities.filter(isActive);
   return domains.map((domain) => {
-    const members = active.filter((cap) => cap.domainId === domain.id);
+    const members = membersSource.filter((cap) => cap.domainId === domain.id);
     let sum = 0;
     let rated = 0;
-    let widest: number | null = null;
     for (const cap of members) {
       const display = capabilityDisplay(cap, now);
-      // C0 members have no band: counting their level centre as data would
-      // make an unrated capability drag the domain down.
-      if (display.band === null) continue;
+      // The live overview only plots members with at least one piece of
+      // evidence; a frozen year radar includes every member that existed then.
+      if (options.requireEvidence !== false && display.neverEvidenced) continue;
       sum += display.score;
       rated += 1;
-      if (widest === null || display.band > widest) widest = display.band;
     }
     return {
       domainId: domain.id,
       score: rated === 0 ? null : sum / rated,
-      band: rated === 0 ? null : widest,
       count: members.length,
     };
   });
+}
+
+export interface DomainRadarAxis {
+  id: number;
+  label: string;
+  score: number | null;
+  count: number;
+  color: string;
+}
+
+/** The capability overview's domain axes; the chronicle reuses the same shape. */
+export function domainRadarAxes(
+  domains: GrowthDomain[],
+  capabilities: GrowthCapability[],
+  now = Date.now(),
+  options: DomainAggregateOptions = {},
+): DomainRadarAxis[] {
+  const aggregates = domainAggregates(domains, capabilities, now, options);
+  return domains.map((domain) => {
+    const aggregate = aggregates.find((item) => item.domainId === domain.id);
+    return {
+      id: domain.id,
+      label: domain.name,
+      score: aggregate?.score ?? null,
+      count: aggregate?.count ?? 0,
+      color: tagColor(domain.theme as TagColorKey).name,
+    };
+  });
+}
+
+/**
+ * Capability levels as they stood at the end of `year`. The current (or a
+ * future) year returns the live rows, so its chronicle radar matches the
+ * capability overview exactly; past years take each capability's latest
+ * snapshot on or before the local year end. The returned set is the capability
+ * set that existed by then (levels frozen); current domains are still used and
+ * snapshots of deleted capabilities are gone, same as the global curve.
+ */
+export function capabilitiesAtYearEnd(
+  capabilities: GrowthCapability[],
+  snapshots: GrowthSnapshot[],
+  year: number,
+  now = Date.now(),
+): GrowthCapability[] {
+  const currentYear = new Date(now).getFullYear();
+  if (year >= currentYear) return capabilities;
+  const cutoff = new Date(year, 11, 31, 23, 59, 59, 999).getTime();
+  const latest = new Map<number, { time: number; level: number }>();
+  for (const snapshot of snapshots) {
+    const time = parseSqliteTime(snapshot.takenAt);
+    if (time === null || time > cutoff) continue;
+    const previous = latest.get(snapshot.capabilityId);
+    if (!previous || time >= previous.time) {
+      latest.set(snapshot.capabilityId, { time, level: snapshot.level });
+    }
+  }
+  return capabilities
+    .filter((capability) => latest.has(capability.id))
+    .map((capability) => ({
+      ...capability,
+      level: latest.get(capability.id)?.level ?? capability.level,
+    }));
 }
 
 /** Share of capability points sitting in "carry it with you" quadrants (P4 清档视图). */
@@ -275,184 +333,10 @@ export function plainTextExcerpt(source: string, max = 120): string {
 export function challengeHasContent(challenge: GrowthChallenge): boolean {
   return [
     challenge.description,
-    challenge.goal,
     challenge.criteria,
     challenge.reflection,
     challenge.body,
-    challenge.resultNote,
   ].some((value) => value.trim() !== "");
-}
-
-// ---- Metacognition (P3) ----
-
-/** Monday of the week containing `now`, as a local YYYY-MM-DD key. */
-export function weekStartKey(now = Date.now()): string {
-  const date = new Date(now);
-  const offset = (date.getDay() + 6) % 7;
-  const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate() - offset);
-  return dateKey(monday);
-}
-
-/**
- * Normalised error 0..1. Time uses the log2 ratio (scale free and symmetric:
- * 2× over and 2× under cost the same, 4× costs everything), difficulty and
- * mood use their 4-point span. Every kind weighs the same: a guess is a guess.
- */
-export function predictionError(
-  kind: GrowthPredictionKind,
-  predicted: number,
-  actual: number,
-): number {
-  if (kind === "time") {
-    if (predicted <= 0 || actual <= 0) return 1;
-    return Math.min(1, Math.abs(Math.log2(actual / predicted)) / 2);
-  }
-  return Math.min(1, Math.abs(actual - predicted) / 4);
-}
-
-/**
- * Mirrors `isGrowthPredictionValue` in `electron/database.ts`: the field flags
- * a value the store would reject instead of letting the save round-trip fail.
- * Time must be positive (zero allowed once settling), difficulty is 1–5, mood
- * is -2–2.
- */
-export function isPredictionValue(
-  kind: GrowthPredictionKind,
-  value: number,
-  allowZero = false,
-): boolean {
-  if (kind === "time") return allowZero ? value >= 0 : value > 0;
-  if (kind === "difficulty") return value >= 1 && value <= 5;
-  return value >= -2 && value <= 2;
-}
-
-/**
- * Input bounds for a kind's value field. Bounded scales clamp on blur; time is
- * open ended and only needs the non-negative floor.
- */
-export function predictionBounds(kind: GrowthPredictionKind): { min: number; max?: number } {
-  if (kind === "difficulty") return { min: 1, max: 5 };
-  if (kind === "mood") return { min: -2, max: 2 };
-  return { min: 0 };
-}
-
-/** Time is the only kind entered with decimals (minutes). */
-export function predictionStep(kind: GrowthPredictionKind): number {
-  return kind === "time" ? 0.5 : 1;
-}
-
-export interface PredictionDelta {
-  /** Kind-appropriate text: a ratio for time, a point gap otherwise. */
-  text: string;
-  /** Same normalised error the accuracy score averages. */
-  error: number;
-}
-
-/** One prediction's deviation, written the way its kind reads best. */
-export function predictionDelta(
-  kind: GrowthPredictionKind,
-  predicted: number,
-  actual: number,
-): PredictionDelta {
-  const error = predictionError(kind, predicted, actual);
-  if (kind !== "time") {
-    const diff = actual - predicted;
-    return { text: diff === 0 ? "±0" : `${diff > 0 ? "+" : ""}${diff}`, error };
-  }
-  if (predicted <= 0 || actual <= 0) return { text: "—", error };
-  return { text: `×${(actual / predicted).toFixed(1)}`, error };
-}
-
-export interface PredictionBias {
-  direction: "under" | "over" | "none";
-  count: number;
-}
-
-/** A settled row: the forecast has an outcome, so it can score. */
-export type SettledPrediction = GrowthPrediction & { actual: number };
-
-/** Pending forecasts (actual === null) never enter accuracy, bias or the trend. */
-export function settledPredictions(predictions: GrowthPrediction[]): SettledPrediction[] {
-  return predictions.filter((row): row is SettledPrediction => row.actual !== null);
-}
-
-/** Last few time predictions: are you consistently slow or consistently early? */
-export function predictionBias(predictions: GrowthPrediction[]): PredictionBias {
-  const recent = settledPredictions(predictions)
-    .filter((row) => row.kind === "time")
-    .slice(0, 5);
-  let under = 0;
-  let over = 0;
-  for (const row of recent) {
-    if (row.actual > row.predicted * 1.2) under += 1;
-    else if (row.actual < row.predicted * 0.8) over += 1;
-  }
-  if (under >= 3) return { direction: "under", count: under };
-  if (over >= 3) return { direction: "over", count: over };
-  return { direction: "none", count: Math.max(under, over) };
-}
-
-export interface SelfAccuracy {
-  /** 0..100; null when there is nothing to measure. */
-  score: number | null;
-  count: number;
-}
-
-const PREDICTION_WINDOW_DAYS = 90;
-
-export function selfAccuracy(predictions: GrowthPrediction[], now = Date.now()): SelfAccuracy {
-  const since = now - PREDICTION_WINDOW_DAYS * DAY_MS;
-  const mine = settledPredictions(predictions).filter((row) => {
-    const at = Date.parse(`${row.predictedOn}T00:00:00`);
-    return Number.isFinite(at) && at >= since;
-  });
-  if (mine.length === 0) return { score: null, count: 0 };
-  const mean =
-    mine.reduce((total, row) => total + predictionError(row.kind, row.predicted, row.actual), 0) /
-    mine.length;
-  return { score: Math.round((1 - mean) * 100), count: mine.length };
-}
-
-export interface AccuracyPoint {
-  /** Week start, local YYYY-MM-DD. */
-  date: string;
-  score: number | null;
-  count: number;
-}
-
-/** Weekly accuracy for the last `weeks` weeks, oldest first. */
-export function weeklyAccuracy(
-  predictions: GrowthPrediction[],
-  weeks = 8,
-  now = Date.now(),
-): AccuracyPoint[] {
-  const points: AccuracyPoint[] = [];
-  const scored = settledPredictions(predictions);
-  for (let offset = weeks - 1; offset >= 0; offset -= 1) {
-    const start = weekStartKey(now - offset * 7 * DAY_MS);
-    // Use the next Monday as the upper bound instead of +7 days: a DST week is
-    // 167 or 169 hours long, and the millisecond bound would drop an hour.
-    const next = weekStartKey(now - (offset - 1) * 7 * DAY_MS);
-    const startMs = parseDateKey(start)?.getTime();
-    const endMs = parseDateKey(next)?.getTime();
-    const mine =
-      startMs === undefined || endMs === undefined
-        ? []
-        : scored.filter((row) => {
-            const at = Date.parse(`${row.predictedOn}T00:00:00`);
-            return Number.isFinite(at) && at >= startMs && at < endMs;
-          });
-    const score = mine.length === 0
-      ? null
-      : Math.round(
-          (1 -
-            mine.reduce((total, row) => total + predictionError(row.kind, row.predicted, row.actual), 0) /
-              mine.length) *
-            100,
-        );
-    points.push({ date: start, score, count: mine.length });
-  }
-  return points;
 }
 
 // ---- Chronicle (P4) ----

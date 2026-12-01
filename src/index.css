@@ -2,6 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Grade letters (C–SSS): Orbitron, SIL OFL 1.1. The unmodified variable font
+   ships with its license in public/licenses/Orbitron-OFL.txt. */
+@font-face {
+  font-family: "Prism Grade";
+  src: url("./assets/fonts/orbitron-grade.ttf") format("truetype");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --accent: #71717a;
   --accent-hover: #52525b;
@@ -107,7 +117,6 @@
   --raised-shadow: 0 1px 2px rgb(var(--c-overlay) / 0.4);
   --inset-bg: rgb(var(--c-overlay) / 0.28);
   --inset-border: rgb(var(--c-strong) / 0.55);
-  --inset-shadow: inset 0 1px 2px rgb(var(--c-overlay) / 0.25);
   /* Fields are their own layer: in dark mode they recess into the surface, in
      light mode they are the raised (white) layer on a tinted card. Keeping the
      pair separate means tinting cards never bleeds into tracks or switches. */
@@ -191,11 +200,33 @@
   --raised-shadow: 0 1px 2px rgb(var(--c-overlay) / 0.35);
   --inset-bg: color-mix(in srgb, rgb(var(--c-surface)) 94%, rgb(var(--c-overlay)));
   --inset-border: rgb(var(--c-strong) / 0.6);
-  --inset-shadow: inset 0 1px 2px rgb(var(--c-overlay) / 0.22);
   --field-bg: rgb(var(--c-elevated));
   --field-border: color-mix(in srgb, rgb(var(--c-strong)) 55%, rgb(var(--c-elevated)));
   --field-border-width: 1px;
   --field-focus-border: color-mix(in srgb, var(--accent) 60%, rgb(var(--c-strong)));
+}
+
+/* SSS capability summary is a dark island inside either theme. `color-scheme`
+   flips light-dark() palette colours and the SSS glow to their dark variants;
+   the token overrides keep text, badges and borders readable on black. */
+.sss-card {
+  color-scheme: dark;
+  --c-surface: 20 20 24;
+  --c-elevated: 32 32 38;
+  --c-hover: 50 50 58;
+  --c-tint: 255 255 255;
+  --c-overlay: 0 0 0;
+  --c-primary: 232 232 235;
+  --c-secondary: 208 208 212;
+  --c-tertiary: 160 160 166;
+  --c-muted: 114 114 120;
+  --c-faint: 80 80 86;
+  --c-line: 31 31 36;
+  --c-strong: 50 50 57;
+  --danger: 239 68 68;
+  --success: 34 197 94;
+  --warning: 245 158 11;
+  --info: 59 130 246;
 }
 
 body {
@@ -481,22 +512,32 @@ body {
   color: var(--c-primary);
   box-shadow: none;
 }
-.fx-fountain::before {
+.fx-fountain::before,
+.fx-fountain::after {
   content: "";
   position: absolute;
   /* Full-bleed to the dock edge: the row sits inside the sidebar's gutter, and
      the mask starts slightly outside it, so the glow reads as entering from the
      window edge. The sidebar clips the overflow. */
   inset: 0 0 0 calc(-1 * var(--fx-fountain-bleed, 32px));
-  z-index: -1;
   border-radius: inherit;
-  background-image: var(--fx-fountain);
   background-size: var(--fx-fountain-size);
   opacity: 0;
   transition: opacity 160ms var(--ease-out);
   pointer-events: none;
   -webkit-mask-image: var(--fx-fountain-mask);
   mask-image: var(--fx-fountain-mask);
+}
+/* Hover / press glow. */
+.fx-fountain::before {
+  z-index: -1;
+  background-image: var(--fx-fountain);
+}
+/* Selected rest glow keeps its own emphasis image: on deselect only its
+   opacity changes, so the row never flashes the hover colour before fading. */
+.fx-fountain::after {
+  z-index: -2;
+  background-image: var(--fx-fountain-selected);
 }
 .fx-fountain:hover::before {
   /* Hover is brighter than the selected rest state. */
@@ -514,10 +555,14 @@ body {
 [data-flat-rows] .fx-fountain[aria-current="page"] {
   background-color: transparent;
 }
-[data-flat-rows] .fx-fountain[aria-current="page"]:not(:hover):not(:active)::before {
+[data-flat-rows] .fx-fountain[aria-current="page"]:not(:hover):not(:active)::after {
   /* Selected rest: emphasis wash, dimmer than hover and press. */
-  background-image: var(--fx-fountain-selected);
   opacity: calc(var(--fx-fountain-opacity) * 1.15);
+}
+[data-flat-rows] .fx-fountain[aria-current="page"]:hover::after,
+[data-flat-rows] .fx-fountain[aria-current="page"]:active::after {
+  /* Hover / press swap to the regular fountain, which the ::before layer owns. */
+  opacity: 0;
 }
 
 /* Breathing: the matrix (and only the matrix) pulses in place. Hover rows
@@ -534,7 +579,7 @@ body {
 [data-fx-flow="breathe"] .fx-fountain:hover::before {
   animation: fx-fountain-breathe var(--fx-fountain-flow, 0.8s) ease-in-out infinite alternate;
 }
-[data-fx-flow="breathe"] .fx-fountain[aria-current="page"]:not(:hover)::before {
+[data-fx-flow="breathe"] .fx-fountain[aria-current="page"]:not(:hover):not(:active)::after {
   animation: fx-fountain-breathe-selected var(--fx-fountain-flow, 0.8s) ease-in-out infinite alternate;
 }
 [data-fx-flow="breathe"] .fx-fountain:active::before {
@@ -543,7 +588,7 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   [data-fx-flow="breathe"] .fx-fountain:hover::before,
-  [data-fx-flow="breathe"] .fx-fountain[aria-current="page"]:not(:hover)::before {
+  [data-fx-flow="breathe"] .fx-fountain[aria-current="page"]:not(:hover):not(:active)::after {
     animation: none;
   }
 }
@@ -624,11 +669,6 @@ body {
 /* Raised/inset surfaces. Inset hosts a control (switch track, segmented track);
    raised marks the selected item inside it. Fields are their own layer: recessed
    in dark mode, raised white in light mode, so a tinted card still separates. */
-.surface-inset {
-  background-color: var(--inset-bg);
-  border-color: var(--inset-border);
-  box-shadow: var(--inset-shadow);
-}
 .field-inset {
   background-color: var(--field-bg);
   border-width: var(--field-border-width);
@@ -638,6 +678,34 @@ body {
 .surface-raised {
   background-color: var(--raised-bg);
   box-shadow: var(--raised-shadow), inset 0 1px 0 var(--raised-highlight);
+}
+/* Recessed slot that hosts raised content (gallery thumbnails). The fill and
+   border make the empty part of a sparse slot read as a rail. */
+.surface-inset {
+  background-color: var(--inset-bg);
+  border: 1px solid var(--inset-border);
+  border-radius: var(--radius-card);
+}
+/* Image slot tile: the 16:10 thumbnail frame shared by artifact galleries.
+   Width stays a utility (`w-40` / `w-full`); `-zoom` adds the read-only
+   zoom affordance. */
+.image-tile {
+  aspect-ratio: 16 / 10;
+  border: 1px solid rgb(var(--c-strong) / 0.4);
+  border-radius: var(--radius-card);
+  background-color: rgb(var(--c-elevated));
+  object-fit: cover;
+}
+.image-tile-zoom {
+  cursor: zoom-in;
+  transition: border-color 150ms ease-out;
+}
+.image-tile-zoom:hover {
+  border-color: rgb(var(--c-strong));
+}
+.image-tile-zoom:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px rgb(var(--accent-rgb) / 0.6);
 }
 
 @layer components {
@@ -681,15 +749,6 @@ body {
 }
 [data-mode="light"] .surface-raised-fill {
   box-shadow: 0 1px 2px rgb(var(--c-overlay) / 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-}
-/* Recessed panel that groups a list of sidebar rows (project lists, note/PDF
-   collections, resource tags) so it reads apart from plain nav items. */
-.sidebar-group {
-  padding: 4px;
-  border: 1px solid var(--inset-border);
-  border-radius: var(--radius-card);
-  background-color: var(--inset-bg);
-  box-shadow: var(--inset-shadow);
 }
 /* Focused fields: the edge thickens to 2px on screen via a 1px inner line in
    the same colour, so the text does not shift when a field gains focus. */
@@ -2124,6 +2183,21 @@ input[type="range"]:disabled {
     opacity: 1;
     transform: none;
   }
+}
+
+/* Diary heatmap: the grid appears first, then dated cells light up by week. */
+@keyframes diary-cell-in {
+  from { opacity: 0; transform: scale(0.6); }
+  to   { opacity: 1; transform: none; }
+}
+.diary-cell-pending { opacity: 0; visibility: hidden; }
+.diary-cell-in {
+  animation: diary-cell-in 260ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diary-cell-pending { opacity: 1; visibility: visible; }
+  .diary-cell-in { animation: none !important; }
 }
 
 /* Cards inside the overview's scrollable left column fade only: a translate

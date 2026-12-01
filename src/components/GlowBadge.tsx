@@ -1,5 +1,12 @@
 import type { CSSProperties, ReactNode } from "react";
 
+export interface GlowBadgePalette {
+  /** Readable text colour (e.g. the tag palette's `name`). */
+  name: string;
+  /** Base colour for border/background/glow (e.g. the tag palette's `bar`). */
+  bar: string;
+}
+
 interface GlowBadgeProps {
   children: ReactNode;
   /** Shared glow treatment for accent highlights and warning attention. */
@@ -8,6 +15,10 @@ interface GlowBadgeProps {
   intensity?: number;
   /** “Nothing backs this yet”: dashed border, transparent, 50% opacity. */
   muted?: boolean;
+  /** Category colour; overrides `tone`. Reserved for fixed scales such as grades. */
+  palette?: GlowBadgePalette;
+  /** Border weight; defaults to the 1px class. Grade chips use 1.5px. */
+  borderWidth?: number;
   title?: string;
   className?: string;
 }
@@ -30,28 +41,49 @@ export default function GlowBadge({
   tone = "accent",
   intensity = 0.35,
   muted = false,
+  palette,
+  borderWidth,
   title,
   className = "",
 }: GlowBadgeProps) {
-  const palette = TONES[tone];
+  const toneColors = TONES[tone];
   const strength = Number.isFinite(intensity) ? Math.max(0, Math.min(1, intensity)) : 0.35;
-  const style: CSSProperties = muted
-    ? {
-        color: palette.text,
-        opacity: 0.5,
-        borderColor: palette.border,
-        borderStyle: "dashed",
-        backgroundColor: "transparent",
-        boxShadow: "none",
-      }
-    : {
-        color: palette.text,
-        borderColor: palette.border,
-        backgroundColor: `rgb(${palette.rgb} / ${0.06 + strength * 0.25})`,
-        boxShadow: `0 0 ${2 + strength * 11}px rgb(${palette.rgb} / ${
-          0.05 + strength * 0.5
-        })`,
-      };
+  const baseStyle: CSSProperties = palette
+    ? muted
+      ? {
+          color: palette.name,
+          opacity: 0.5,
+          borderColor: `color-mix(in srgb, ${palette.name} 42%, transparent)`,
+          borderStyle: "dashed",
+          backgroundColor: "transparent",
+          boxShadow: "none",
+        }
+      : {
+          color: palette.name,
+          borderColor: `color-mix(in srgb, ${palette.name} 42%, transparent)`,
+          backgroundColor: `color-mix(in srgb, ${palette.bar} ${(6 + strength * 25).toFixed(1)}%, transparent)`,
+          boxShadow: `0 0 ${2 + strength * 11}px color-mix(in srgb, ${palette.bar} ${(5 + strength * 50).toFixed(1)}%, transparent)`,
+        }
+    : muted
+      ? {
+          color: toneColors.text,
+          opacity: 0.5,
+          borderColor: toneColors.border,
+          borderStyle: "dashed",
+          backgroundColor: "transparent",
+          boxShadow: "none",
+        }
+      : {
+          color: toneColors.text,
+          borderColor: toneColors.border,
+          backgroundColor: `rgb(${toneColors.rgb} / ${0.06 + strength * 0.25})`,
+          boxShadow: `0 0 ${2 + strength * 11}px rgb(${toneColors.rgb} / ${
+            0.05 + strength * 0.5
+          })`,
+        };
+  const style: CSSProperties = borderWidth === undefined
+    ? baseStyle
+    : { ...baseStyle, borderWidth };
 
   return (
     <span

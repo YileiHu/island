@@ -23,13 +23,14 @@
 | [CreateCollectionModal.tsx](../../src/components/CreateCollectionModal.tsx) | `CreateCollectionModal` |
 | [CreateGroupModal.tsx](../../src/components/CreateGroupModal.tsx) | `CreateGroupModal` |
 | [CreateNoteModal.tsx](../../src/components/CreateNoteModal.tsx) | `CreateNoteModal` |
+| [DashedCard.tsx](../../src/components/DashedCard.tsx) | `DashedCard` |
 | [DateCalendar.tsx](../../src/components/DateCalendar.tsx) | `DateCalendar` |
 | [DateField.tsx](../../src/components/DateField.tsx) | `DateField` |
 | [DragPreview.tsx](../../src/components/DragPreview.tsx) | `DragPreview` |
 | [DropdownMenu.tsx](../../src/components/DropdownMenu.tsx) | `DropdownMenu`, `DropdownMenuDivider`, `DropdownMenuItem` |
 | [EmptyState.tsx](../../src/components/EmptyState.tsx) | `EmptyState` |
 | [ErrorBoundary.tsx](../../src/components/ErrorBoundary.tsx) | `ErrorBoundary` |
-| [GlowBadge.tsx](../../src/components/GlowBadge.tsx) | `GlowBadge` |
+| [GlowBadge.tsx](../../src/components/GlowBadge.tsx) | `GlowBadge`, `GlowBadgePalette` |
 | [ImageGallery.tsx](../../src/components/ImageGallery.tsx) | `ImageGallery` |
 | [ImagePickActions.tsx](../../src/components/ImagePickActions.tsx) | `ImagePickActions` |
 | [Input.tsx](../../src/components/Input.tsx) | `CONTROL_CLASSES`, `Input`, `Textarea` |
@@ -60,7 +61,7 @@
 
 ### 设置控件（`src/components/settings/controls.tsx`）
 
-导出：`SectionHeader`, `Select`, `SettingBlock`, `SettingRow`, `Slider`, `TextField`, `Toggle`。设置页不要手写行布局，见 [recipes](../guides/recipes.md) 的「新增设置项」。
+导出：`FolderPathField`, `SectionHeader`, `Select`, `SettingBlock`, `SettingRow`, `Slider`, `TextField`, `Toggle`。设置页不要手写行布局，见 [recipes](../guides/recipes.md) 的「新增设置项」。
 
 ## Hook 与工具函数（`src/lib/`）
 
@@ -77,16 +78,20 @@
 | [capabilityGroups.ts](../../src/lib/capabilityGroups.ts) | `CapabilityOptionGroup`, `capabilityGroupsByDomain` |
 | [collectionIcons.tsx](../../src/lib/collectionIcons.tsx) | `COLLECTION_ICON_PRESETS`, `CollectionIcon`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON` |
 | [collectionOps.ts](../../src/lib/collectionOps.ts) | `deleteById`, `insertAt`, `moveItem`, `renameById` |
-| [colors.ts](../../src/lib/colors.ts) | `GRADE_COLOR_KEYS`, `PALETTE`, `PaletteColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `gradeColor`, `hashColor`, `resolveTagColor`, `tagColor` |
-| [dates.ts](../../src/lib/dates.ts) | `MonthGridCell`, `addDays`, `buildMonthGrid`, `dateKey`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `minDateKey`, `parseDateKey`, `parseSqliteTime` |
-| [growth.ts](../../src/lib/growth.ts) | `AccuracyPoint`, `CONFIDENCE_BAND`, `CurvePoint`, `DomainAggregate`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `PredictionBias`, `PredictionDelta`, `SeasonProgress`, `SelfAccuracy`, `SettledPrediction`, `artifactDateForSeason`, `capabilityDisplay`, `capabilityGap`, `challengeHasContent`, `confidenceBand`, `daysSince`, `domainAggregates`, `globalCurve`, `growthCoverUrl`, `isActive`, `isPredictionValue`, `levelGrade`, `levelIndex`, `levelScore`, `passedChallengeCount`, `plainTextExcerpt`, `portableShare`, `predictionBias`, `predictionBounds`, `predictionDelta`, `predictionError`, `predictionStep`, `requiredChallengeCount`, `scoreLevel`, `seasonArtifacts`, `seasonOrdinalOf`, `seasonProgress`, `seasonTimeline`, `selfAccuracy`, `settledPredictions`, `weekStartKey`, `weeklyAccuracy`, `yearCurve` |
+| [colors.ts](../../src/lib/colors.ts) | `GRADE_COLOR_KEYS`, `PALETTE`, `PaletteColor`, `SOVEREIGN_FILL`, `SOVEREIGN_LETTER`, `SOVEREIGN_RAINBOW_CONIC`, `SOVEREIGN_RAINBOW_LINEAR`, `SOVEREIGN_RAINBOW_STOPS`, `SOVEREIGN_TEXT_SHADOW`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `gradeColor`, `hashColor`, `resolveTagColor`, `tagColor` |
+| [dates.ts](../../src/lib/dates.ts) | `MonthGridCell`, `addDays`, `buildMonthGrid`, `dateKey`, `dateKeySpan`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `minDateKey`, `monthLabel`, `parseDateKey`, `parseSqliteTime` |
+| [diaryCache.ts](../../src/lib/diaryCache.ts) | `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView` |
+| [diaryVault.ts](../../src/lib/diaryVault.ts) | `DiaryVault`, `DiaryVaultStatus`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState` |
+| [growth.ts](../../src/lib/growth.ts) | `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `SeasonProgress`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `challengeHasContent`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `globalCurve`, `growthCoverUrl`, `isActive`, `levelGrade`, `levelIndex`, `levelScore`, `passedChallengeCount`, `plainTextExcerpt`, `portableShare`, `requiredChallengeCount`, `scoreLevel`, `seasonArtifacts`, `seasonOrdinalOf`, `seasonProgress`, `seasonTimeline`, `yearCurve` |
 | [imageFocus.ts](../../src/lib/imageFocus.ts) | `coverImageStyle`, `normalizeCoverTransform` |
 | [librarySelection.ts](../../src/lib/librarySelection.ts) | `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection` |
 | [modalStack.ts](../../src/lib/modalStack.ts) | `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer` |
 | [noteMenu.tsx](../../src/lib/noteMenu.tsx) | `noteBaseMenuItems` |
-| [paths.ts](../../src/lib/paths.ts) | `normalizePath`, `noteKey`, `relativePathInsideVault`, `toRelativePath` |
+| [openDocument.ts](../../src/lib/openDocument.ts) | `openEmbedTarget`, `openNoteWikilink` |
+| [paths.ts](../../src/lib/paths.ts) | `isSameOrInsidePath`, `normalizePath`, `noteKey`, `pathLeafName`, `relativePathInsideVault`, `toRelativePath` |
 | [selectionEdge.ts](../../src/lib/selectionEdge.ts) | `SelectionEdge`, `selectionEdgeAt` |
 | [settings.tsx](../../src/lib/settings.tsx) | `SettingsProvider`, `useSettings` |
+| [settingsNavigation.ts](../../src/lib/settingsNavigation.ts) | `SETTINGS_CATEGORIES`, `SETTINGS_OPEN_EVENT`, `SettingsCategory`, `isSettingsCategory`, `openSettingsCategory` |
 | [sidebarState.ts](../../src/lib/sidebarState.ts) | `setSidebarCollapsed`, `toggleSidebarCollapsed`, `useSidebarCollapsed`, `useSidebarSection` |
 | [taskDates.ts](../../src/lib/taskDates.ts) | `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `isTaskActiveOn`, `isTaskOverdue`, `taskDateRange` |
 | [themePreview.ts](../../src/lib/themePreview.ts) | `themeAccentFill` |
@@ -101,10 +106,11 @@
 | [useHorizontalWheel.ts](../../src/lib/useHorizontalWheel.ts) | `useHorizontalWheel` |
 | [useImagePickAction.ts](../../src/lib/useImagePickAction.ts) | `useImagePickAction` |
 | [useMultiSelect.ts](../../src/lib/useMultiSelect.ts) | `MultiSelect`, `MultiSelectOptions`, `useMultiSelect` |
-| [useScrollEdges.ts](../../src/lib/useScrollEdges.ts) | `HorizontalScrollEdges`, `ScrollEdges`, `useHorizontalScrollEdges`, `useScrollEdges` |
+| [useScrollEdges.ts](../../src/lib/useScrollEdges.ts) | `ScrollEdges`, `useScrollEdges` |
 | [useShortcuts.ts](../../src/lib/useShortcuts.ts) | `useGlobalShortcuts` |
 | [useToggleSet.ts](../../src/lib/useToggleSet.ts) | `useSetToggle` |
 | [vaultLock.tsx](../../src/lib/vaultLock.tsx) | `VaultLockProvider`, `useVaultLock` |
+| [vaults.ts](../../src/lib/vaults.ts) | `useVaultEntries` |
 | [WorkspaceProvider.tsx](../../src/lib/workspace/WorkspaceProvider.tsx) | `WorkspaceProvider`, `useWorkspace` |
 | [types.ts](../../src/lib/workspace/types.ts) | `CanvasDocTab`, `DocTab`, `LibraryRef`, `ModuleId`, `NoteDocTab`, `PaneSide`, `PdfDocTab`, `SplitState`, `WorkspaceState`, `canvasDocId`, `initialWorkspaceState`, `libraryVaultPath`, `makeCanvasDoc`, `makeNoteDoc`, `makePdfDoc`, `normalizePath`, `noteDocId`, `noteKey`, `pdfDocId` |
 
@@ -151,7 +157,7 @@
 - 表面 / 文字 / 线：`--c-base` `--c-chrome-base` `--c-chrome-elevated` `--c-chrome-faint` `--c-chrome-hover` `--c-chrome-line` `--c-chrome-muted` `--c-chrome-overlay` `--c-chrome-primary` `--c-chrome-secondary` `--c-chrome-strong` `--c-chrome-surface` `--c-chrome-tertiary` `--c-chrome-tint` `--c-elevated` `--c-faint` `--c-hover` `--c-line` `--c-muted` `--c-overlay` `--c-primary` `--c-secondary` `--c-strong` `--c-surface` `--c-tertiary` `--c-tint`
 - 强调色：`--accent` `--accent-2` `--accent-2-rgb` `--accent-border` `--accent-hover` `--accent-muted` `--accent-rgb` `--accent-text`
 - 外壳 / 侧栏：`--chrome-bg` `--chrome-flat` `--chrome-tint` `--header-bg` `--header-fade` `--ring-subtle` `--sidebar-base` `--sidebar-bg` `--sidebar-bg-top` `--sidebar-item-active` `--sidebar-item-hover` `--window-ring`
-- 凹槽 / 凸起：`--inset-bg` `--inset-border` `--inset-shadow` `--raised-bg` `--raised-highlight` `--raised-shadow`
+- 凹槽 / 凸起：`--inset-bg` `--inset-border` `--raised-bg` `--raised-highlight` `--raised-shadow`
 - Markdown / 编辑器：`--md-bold` `--md-bold-dark` `--md-bold-light` `--md-code-bg` `--md-code-comment` `--md-code-fg` `--md-code-function` `--md-code-keyword` `--md-code-number` `--md-code-property` `--md-code-string` `--md-h1` `--md-h1-dark` `--md-h1-light` `--md-h2` `--md-h2-dark` `--md-h2-light` `--md-h3` `--md-h3-dark` `--md-h3-light` `--md-h4` `--md-h4-dark` `--md-h4-light` `--md-h5` `--md-h5-dark` `--md-h5-light` `--md-h6` `--md-h6-dark` `--md-h6-light` `--md-mark-bg`
 - 内容排版：`--content-font-size` `--content-line-height` `--content-width`
 - 滚动条：`--scrollbar-thumb` `--scrollbar-thumb-hover`
@@ -159,6 +165,6 @@
 
 ## 共用样式类
 
-`.accent-focus` `.accent-ring` `.active-bar` `.active-bar-neutral` `.anim-bar` `.anim-exit` `.anim-exit-pop` `.anim-fade-in` `.anim-menu` `.anim-menu-up` `.anim-overlay` `.anim-pop` `.anim-toast` `.app-header` `.app-main` `.app-shell` `.chrome-bg` `.field-inset` `.field-label` `.pane-enter` `.panel-floating` `.scrollbar-none` `.segmented-option` `.segmented-toggle` `.sidebar-group` `.stagger-fade` `.stagger-in` `.surface-inset` `.surface-raised` `.surface-raised-fill` `.switch-thumb` `.switch-track` `.tab-close` `.tab-fade-left` `.tab-fade-right` `.theme-active` `.theme-hover` `.theme-hover-accent` `.toolbar-band`
+`.accent-focus` `.accent-ring` `.active-bar` `.active-bar-neutral` `.anim-bar` `.anim-exit` `.anim-exit-pop` `.anim-fade-in` `.anim-menu` `.anim-menu-up` `.anim-overlay` `.anim-pop` `.anim-toast` `.app-header` `.app-main` `.app-shell` `.chrome-bg` `.field-inset` `.field-label` `.image-tile` `.image-tile-zoom` `.pane-enter` `.panel-floating` `.scrollbar-none` `.segmented-option` `.segmented-toggle` `.stagger-fade` `.stagger-in` `.surface-inset` `.surface-raised` `.surface-raised-fill` `.switch-thumb` `.switch-track` `.tab-close` `.tab-fade-left` `.tab-fade-right` `.theme-active` `.theme-hover` `.theme-hover-accent` `.toolbar-band`
 
 > 编辑器/白板专用的 `.cm-*`、`.md-*`、`.prism-canvas*` 类不在本清单内，见 [编辑器](../architecture/editor.md) 与 [白板](../architecture/canvas.md)。

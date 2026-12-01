@@ -1,9 +1,20 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useT } from "../../i18n";
 import { useAnimatedValues } from "../../lib/useAnimatedValues";
 import { useElementSize } from "../useElementSize";
 import { levelGrade, scoreLevel } from "../../lib/growth";
-import { gradeColor } from "../../lib/colors";
+import {
+  SOVEREIGN_FILL,
+  SOVEREIGN_LETTER,
+  SOVEREIGN_RAINBOW_STOPS,
+  gradeColor,
+} from "../../lib/colors";
+import GrowthGradeMark, {
+  GRADE_MARK_FONT_FAMILY,
+  GRADE_MARK_FONT_WEIGHT,
+  GRADE_MARK_TRACKING,
+} from "./GrowthGradeMark";
+import GrowthDomainBadge from "./GrowthDomainBadge";
 import type { GrowthStatus } from "../../shared/models";
 
 export interface RadarAxis {
@@ -11,8 +22,6 @@ export interface RadarAxis {
   label: string;
   /** 0-100 centre; null when there is nothing to plot. */
   score: number | null;
-  /** Half-width of the confidence band on the same scale. */
-  band?: number | null;
   /** Optional extra shown in the tooltip (capability count). */
   count?: number;
   /** Per-axis label colour (domains pass their palette colour). */
@@ -34,11 +43,23 @@ interface Props {
   color?: string;
   /** Tints the label chips (border + text); neutral when omitted. */
   chipColor?: string;
+  /**
+   * Change this to replay the grow-from-zero animation; ordinary target
+   * changes still morph from the current shape.
+   */
+  replayKey?: string | number;
   onAxisClick?: (id: number) => void;
   ariaLabel?: string;
 }
 
 const MAX_BOX = 520;
+/**
+ * Neutral grid and spokes; grade colour lives on dots and letters only.
+ * `--c-line` sits almost on top of the card surface, so the grid uses the
+ * stronger border token instead; otherwise opacity changes are invisible.
+ */
+const AXIS_STROKE = "rgb(var(--c-strong) / 0.65)";
+const LEADER_STROKE = "rgb(var(--c-line) / 0.7)";
 const CHIP_GAP = 4;
 /** Lead line between the ring vertex and the chip. */
 const CHIP_LEAD = 14;
@@ -96,14 +117,20 @@ export default function GrowthRadar({
   fallbackSize = 320,
   color = "var(--accent)",
   chipColor,
+  replayKey,
   onAxisClick,
   ariaLabel,
 }: Props) {
   const { t } = useT();
+  const rainbowId = `radar-rainbow-${useId().replace(/:/g, "")}`;
   const [hovered, setHovered] = useState<number | null>(null);
   const [ref, measured] = useElementSize<HTMLDivElement>();
-  // Animate [score, band] per axis so the shape morphs instead of jumping.
-  const animated = useAnimatedValues(axes.flatMap((axis) => [axis.score ?? 0, axis.band ?? 0]));
+  // Animate each axis score so the shape morphs instead of jumping.
+  const animated = useAnimatedValues(
+    axes.map((axis) => axis.score ?? 0),
+    420,
+    replayKey,
+  );
 
   const box = Math.max(
     150,
@@ -266,8 +293,7 @@ export default function GrowthRadar({
 
   const animatedAxes = axes.map((axis, index) => ({
     ...axis,
-    score: animated[index * 2] ?? 0,
-    band: animated[index * 2 + 1] ?? 0,
+    score: animated[index] ?? 0,
   }));
 
   const points = (pick: (axis: RadarAxis) => number): string =>
@@ -280,7 +306,7 @@ export default function GrowthRadar({
       .join(" ");
 
   const hoveredAxis = hovered === null ? null : axes[hovered];
-  const hoveredPalette = hoveredAxis ? gradePalette(hoveredAxis.score) : null;
+  const hoveredLevel = hoveredAxis ? scoreLevel(hoveredAxis.score) : null;
   const hoveredStatusLabel =
     hoveredAxis?.status === "observe"
       ? t["growth.status.observe"]
@@ -319,6 +345,14 @@ export default function GrowthRadar({
           }}
           onMouseLeave={() => setHovered(null)}
         >
+          <defs>
+            <linearGradient id={rainbowId} x1="0" y1="0" x2="1" y2="1">
+              {SOVEREIGN_RAINBOW_STOPS.map(([offset, color]) => (
+                <stop key={offset} offset={offset} stopColor={color} />
+              ))}
+            </linearGradient>
+          </defs>
+
           {Array.from({ length: ringCount }, (_, index) => (index + 1) / ringCount).map((fraction, index) => {
             const outer = index === ringCount - 1;
             return (
@@ -332,15 +366,14 @@ export default function GrowthRadar({
                   )
                   .join(" ")}
                 fill="none"
-                stroke={`rgb(var(--c-line) / ${outer ? 0.6 : 0.4})`}
-                strokeWidth={outer ? 1.3 : 0.9}
+                stroke={`rgb(var(--c-strong) / ${outer ? 0.8 : 0.55})`}
+                strokeWidth={outer ? 1.4 : 1}
               />
             );
           })}
 
           {axes.map((axis, index) => {
             const [x, y] = polar(index, axes.length, radius);
-            const palette = gradePalette(axis.score);
             const inactive = isInactive(axis);
             return (
               <line
@@ -349,9 +382,9 @@ export default function GrowthRadar({
                 y1={center}
                 x2={center + x}
                 y2={center + y}
-                stroke={palette?.bar ?? "rgb(var(--c-line) / 0.35)"}
-                strokeOpacity={inactive ? 0.22 : palette ? 0.34 : 1}
-                strokeWidth={palette ? 1.2 : 1}
+                stroke={AXIS_STROKE}
+                strokeOpacity={inactive ? 0.6 : 1}
+                strokeWidth={1}
                 strokeDasharray={inactive ? "3 3" : undefined}
               />
             );
@@ -364,10 +397,7 @@ export default function GrowthRadar({
             const startY = center + radius * dirY;
             const endX = chip.x - (chip.halfExtent + 2) * dirX;
             const endY = chip.y - (chip.halfExtent + 2) * dirY;
-            const palette = gradePalette(axes[chip.index]?.score ?? null);
             const inactive = isInactive(axes[chip.index]);
-            const leaderColor =
-              palette?.bar ?? axes[chip.index]?.color ?? chipColor ?? "var(--accent)";
             return (
               <line
                 key={`leader-${chip.id}`}
@@ -375,24 +405,13 @@ export default function GrowthRadar({
                 y1={startY}
                 x2={endX}
                 y2={endY}
-                stroke={hovered === chip.index || palette ? leaderColor : "rgb(var(--c-line) / 0.7)"}
-                strokeOpacity={
-                  hovered === chip.index ? 0.95 : palette ? (inactive ? 0.22 : 0.4) : 1
-                }
-                strokeWidth={hovered === chip.index ? 1.6 : 1.2}
+                stroke={LEADER_STROKE}
+                strokeOpacity={inactive ? 0.45 : 1}
+                strokeWidth={1.2}
                 strokeDasharray={inactive ? "3 3" : undefined}
               />
             );
           })}
-          <polygon
-            points={points((axis) => (axis.score ?? 0) + (axis.band ?? 0))}
-            fill="var(--emphasis-line)"
-            fillOpacity={0.08}
-            stroke="var(--emphasis-line)"
-            strokeOpacity={0.55}
-            strokeWidth={1.4}
-            strokeDasharray="3 3"
-          />
           <polygon
             points={points((axis) => axis.score ?? 0)}
             fill={color}
@@ -409,6 +428,8 @@ export default function GrowthRadar({
             if (!palette) return null;
             const active = hovered === index;
             const inactive = isInactive(axes[index]);
+            const sovereign = palette.grade === "SSS";
+            const dotStroke = sovereign ? `url(#${rainbowId})` : palette.name;
             const opacity = inactive ? (active ? 0.9 : inactiveOpacity(axes[index])) : 1;
             return (
               <g key={`dot-${axis.id}`} opacity={opacity}>
@@ -419,7 +440,7 @@ export default function GrowthRadar({
                     cy={center + y}
                     r={active ? 5.6 : 4.6}
                     fill="rgb(var(--c-surface))"
-                    stroke={palette.name}
+                    stroke={dotStroke}
                     strokeWidth={1.4}
                     strokeOpacity={0.8}
                     className={onAxisClick ? "cursor-pointer" : "cursor-default"}
@@ -439,7 +460,7 @@ export default function GrowthRadar({
                       cy={center + y}
                       r={active ? 5.2 : 4}
                       fill={palette.bar}
-                      stroke={palette.name}
+                      stroke={dotStroke}
                       strokeWidth={1.2}
                       className={onAxisClick ? "cursor-pointer" : "cursor-default"}
                       onClick={() => onAxisClick?.(axis.id)}
@@ -449,21 +470,38 @@ export default function GrowthRadar({
                       cy={center + y}
                       r={active ? 7.4 : 6.2}
                       fill="none"
-                      stroke={palette.name}
+                      stroke={dotStroke}
                       strokeOpacity={active ? 0.7 : 0.42}
                       strokeWidth={1}
                     />
                   </>
                 )}
+                {sovereign && (
+                  <circle
+                    cx={center + x}
+                    cy={center + y}
+                    r={1.5}
+                    fill={SOVEREIGN_LETTER}
+                    opacity={0.9}
+                  />
+                )}
                 <text
                   x={center + x}
                   y={center + y - 10}
                   textAnchor="middle"
-                  fill={palette.name}
-                  stroke="rgb(var(--c-surface))"
-                  strokeWidth={2.4}
+                  fill={sovereign ? SOVEREIGN_LETTER : palette.name}
+                  stroke={sovereign ? "none" : "rgb(var(--c-surface))"}
+                  strokeWidth={sovereign ? 0 : 2.4}
                   paintOrder="stroke"
-                  style={{ fontSize: Math.max(9, chipFont - 1), fontWeight: 700 }}
+                  style={{
+                    fontSize: Math.max(9, chipFont - 1),
+                    fontFamily: GRADE_MARK_FONT_FAMILY,
+                    fontWeight: GRADE_MARK_FONT_WEIGHT,
+                    letterSpacing: GRADE_MARK_TRACKING,
+                    filter: sovereign
+                      ? `drop-shadow(0 0 1.5px light-dark(${SOVEREIGN_FILL}dd, ${SOVEREIGN_LETTER}cc)) drop-shadow(0 0 4px light-dark(${SOVEREIGN_FILL}77, ${SOVEREIGN_LETTER}55))`
+                      : undefined,
+                  }}
                 >
                   {palette.grade}
                 </text>
@@ -477,11 +515,11 @@ export default function GrowthRadar({
           const axisColor = axis?.color ?? chipColor;
           const inactive = isInactive(axis);
           const baseOpacity = inactiveOpacity(axis);
-          const activeTint =
+          const tintPercent =
             axis?.status === "active" && axisColor
-              ? `color-mix(in srgb, ${axisColor} ${
-                  hovered === chip.index ? 20 : 10
-                }%, transparent)`
+              ? hovered === chip.index
+                ? 20
+                : 10
               : undefined;
           const statusLabel =
             axis?.status === "observe"
@@ -494,18 +532,10 @@ export default function GrowthRadar({
               key={`chip-${chip.id}`}
               onMouseEnter={() => setHovered(chip.index)}
               onMouseLeave={() => setHovered(null)}
-              title={statusLabel}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-default whitespace-nowrap rounded-chip border px-2 py-1 leading-none transition-colors ${
-                hovered === chip.index ? "bg-elevated" : "bg-surface"
-              } ${inactive ? "border-dashed" : ""} ${
-                axisColor ? "" : "border-strong/40 text-secondary"
-              }`}
+              className="absolute -translate-x-1/2 -translate-y-1/2 cursor-default"
               style={{
                 left: `${(chip.x / box) * 100}%`,
                 top: `${(chip.y / box) * 100}%`,
-                fontSize: chipFont,
-                ...(axisColor ? { borderColor: axisColor, color: axisColor } : {}),
-                ...(activeTint ? { backgroundColor: activeTint } : {}),
                 opacity:
                   hovered === chip.index
                     ? 1
@@ -514,7 +544,16 @@ export default function GrowthRadar({
                       : Math.min(baseOpacity, 0.55),
               }}
             >
-              {chip.text}
+              <GrowthDomainBadge
+                color={axisColor}
+                inactive={inactive}
+                elevated={hovered === chip.index}
+                tintPercent={tintPercent}
+                title={statusLabel}
+                style={{ fontSize: chipFont }}
+              >
+                {chip.text}
+              </GrowthDomainBadge>
             </span>
           );
         })}
@@ -529,12 +568,9 @@ export default function GrowthRadar({
             }}
           >
             <span className="max-w-[180px] truncate text-primary">{hoveredAxis.label}</span>
-            {hoveredPalette && (
-              <span
-                className="ml-1.5 font-semibold"
-                style={{ color: hoveredPalette.name }}
-              >
-                {hoveredPalette.grade}
+            {hoveredLevel !== null && (
+              <span className="ml-1.5">
+                <GrowthGradeMark level={hoveredLevel} size="sm" />
               </span>
             )}
             {hoveredStatusLabel && (
@@ -543,9 +579,7 @@ export default function GrowthRadar({
             <span className="ml-1.5 tabular-nums text-secondary">
               {hoveredAxis.score === null
                 ? t["growth.radar.noData"]
-                : `${Math.round(hoveredAxis.score)}${
-                    hoveredAxis.band === null || hoveredAxis.band === undefined ? "" : ` ±${hoveredAxis.band}`
-                  }`}
+                : Math.round(hoveredAxis.score)}
             </span>
             {hoveredAxis.count !== undefined && (
               <span className="ml-1.5 text-faint">

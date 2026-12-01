@@ -56,6 +56,8 @@ export function createCalloutSubEditor(deps: SubEditorDeps): CreateSubEditor {
         EditorView.editorAttributes.of({ class: "prism-callout-cm" }),
         ...buildExtensions({
           ...deps.hooks(),
+          // A callout body is a fragment: never treat its first lines as note frontmatter
+          frontmatterCardLabels: undefined,
           onToggleTask: undefined,
           createSubEditor: factory,
           onSave: opts.onSave,

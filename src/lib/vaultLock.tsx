@@ -13,6 +13,8 @@ import { bumpAssetEpoch } from "../components/editor/assetUrl";
 import { clearVaultEmbedCache } from "../components/embeds/loader";
 import UnlockVaultModal from "../components/vault/UnlockVaultModal";
 import { normalizePath } from "./workspace/types";
+import { pathLeafName } from "./paths";
+import { clearDiaryArchiveCache } from "./diaryCache";
 
 const ACTIVITY_THROTTLE_MS = 5000;
 
@@ -35,10 +37,6 @@ interface VaultLockContextValue {
 }
 
 const VaultLockContext = createContext<VaultLockContextValue | null>(null);
-
-function vaultDisplayName(vaultPath: string): string {
-  return vaultPath.split(/[\\/]/).filter(Boolean).pop() ?? vaultPath;
-}
 
 export function VaultLockProvider({ children }: { children: ReactNode }) {
   const [statuses, setStatuses] = useState<VaultPrivacyStatus[]>([]);
@@ -82,6 +80,9 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
     const handleLocked = (vaultPath: string) => {
       patchStatus(vaultPath, { locked: true });
       clearVaultEmbedCache(vaultPath);
+      // Diary summaries hold previews; never leave them in renderer memory
+      // after a private vault locks.
+      clearDiaryArchiveCache(vaultPath);
       bumpAssetEpoch();
       setEpoch((value) => value + 1);
       window.dispatchEvent(new CustomEvent("prism:vault-locked", { detail: { path: vaultPath } }));
@@ -103,6 +104,7 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
       bumpAssetEpoch();
       setEpoch((value) => value + 1);
       if (status.private && status.locked) {
+        clearDiaryArchiveCache(status.path);
         window.dispatchEvent(new CustomEvent("prism:vault-locked", { detail: { path: status.path } }));
       }
       window.dispatchEvent(new CustomEvent("vaults-changed"));
@@ -155,7 +157,7 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
   }, [patchStatus]);
 
   const requestUnlock = useCallback((vaultPath: string, onUnlocked?: () => void) => {
-    setUnlockTarget({ path: vaultPath, name: vaultDisplayName(vaultPath), onUnlocked });
+    setUnlockTarget({ path: vaultPath, name: pathLeafName(vaultPath), onUnlocked });
   }, []);
 
   const handleUnlock = useCallback(async (password: string) => {

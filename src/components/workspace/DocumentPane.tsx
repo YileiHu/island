@@ -3,11 +3,12 @@ import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeCanvasDoc, makeNoteDoc, makePdfDoc, normalizePath, type DocTab } from "../../lib/workspace/types";
+import { openEmbedTarget, openNoteWikilink } from "../../lib/openDocument";
+import { isDiaryNoteTab } from "../../lib/diaryVault";
 import { useLibraryData } from "../library/LibraryDataProvider";
 import { usePdfDocuments } from "../pdf/PdfDocumentsProvider";
 import { relKey } from "../pdf/types";
 import { toRelativePath } from "../useCollections";
-import { resolveNoteTarget } from "../editor/linkResolver";
 import type { EmbedOpenTarget } from "../embeds/model";
 import Button from "../Button";
 import Spinner from "../Spinner";
@@ -47,13 +48,24 @@ export default function DocumentPane({
   const showToast = useToast();
   const pdf = usePdfDocuments();
   const { note, pdfCols } = useLibraryData();
-  const { openDoc, updateDoc, closeDoc, openInSplit, closeSplit, setLibrary, showModule } = useWorkspace();
+  const { state, openDoc, updateDoc, closeDoc, openInSplit, closeSplit, setLibrary, showModule } = useWorkspace();
+  // A diary tab is any note in the current diary store, even if it was opened
+  // via a wikilink or restored without `origin: "diary"`.
+  const diaryTab = tab.kind === "note" && isDiaryNoteTab(tab, state.diaryVaultPath);
 
   // Jump to the collection that owns this document (or "all" when it belongs
   // to none) and drop the tab. The library is normally already synced to the
   // document's vault/repo; the guards keep a cold or mid-switch library from
   // writing a selection into the wrong one.
   const backToLibrary = () => {
+    // Diary entries are opened from the growth diary archive, not the note
+    // library; return to the archive page rather than selecting the vault.
+    if (diaryTab) {
+      closeDoc(tab.id);
+      window.dispatchEvent(new Event("prism:open-growth-diary"));
+      showModule("growth");
+      return;
+    }
     if (tab.kind === "canvas") {
       setLibrary({ kind: "canvas", vaultPath: tab.vaultPath });
       closeDoc(tab.id);
@@ -83,41 +95,12 @@ export default function DocumentPane({
 
   const close = () => closeDoc(tab.id);
 
-  const openWikilink = async (vaultPath: string, target: string) => {
-    const notes = await window.prism.getNoteList(vaultPath);
-    const found = resolveNoteTarget(target, vaultPath, notes);
-    if (found) {
-      openDoc(makeNoteDoc(vaultPath, found.path, found.title));
-      return;
-    }
-    const title = target.split("#")[0].trim().replace(/\.md$/i, "");
-    if (!title) return;
-    if (/\.\w{1,5}$/i.test(target) && !/\.md$/i.test(target)) return;
-    try {
-      const created = await window.prism.createNote(vaultPath, title);
-      openDoc(makeNoteDoc(vaultPath, created.path, created.title));
-      showToast(t["editor.linkNoteCreated"].replace("{name}", created.title));
-    } catch {
-      showToast(t["editor.linkNoteFailed"], "error");
-    }
-  };
+  const openWikilink = (vaultPath: string, target: string) =>
+    openNoteWikilink(vaultPath, target, openDoc, showToast, t);
 
   if (tab.kind === "note") {
-    const openEmbed = (target: EmbedOpenTarget) => {
-      if (target.kind === "canvas") {
-        openDoc(makeCanvasDoc(tab.vaultPath, target.path, target.title));
-        return;
-      }
-      if (target.kind === "note") {
-        openDoc(makeNoteDoc(tab.vaultPath, target.path, target.title));
-        return;
-      }
-      if (target.kind === "pdf") {
-        openDoc(makePdfDoc(target.repoPath, target.relPath, target.title));
-        return;
-      }
-      void window.prism.openUrl(target.url);
-    };
+    const openEmbed = (target: EmbedOpenTarget) =>
+      openEmbedTarget(tab.vaultPath, target, openDoc, (url) => { void window.prism.openUrl(url); });
     // The file already moved on disk; keep the tab and this vault's collection
     // entries pointing at the new path/title.
     const handleNoteRenamed = (newPath: string, newTitle: string) => {
@@ -143,10 +126,18 @@ export default function DocumentPane({
             splitOpen={splitOpen}
             onToggleSplit={toggleSplit}
             onBackToLibrary={backToLibrary}
+            backLabel={diaryTab ? t["workspace.backToDiary"] : undefined}
+            renamable={!diaryTab}
             onClose={close}
             onNoteGone={close}
             onNoteRenamed={handleNoteRenamed}
-            onOpenWikilink={(target) => { void openWikilink(tab.vaultPath, target); }}
+            onOpenWikilink={(target) => {
+              if (diaryTab) {
+                showToast(t["editor.diaryLinksUnsupported"], "error");
+                return;
+              }
+              void openWikilink(tab.vaultPath, target);
+            }}
             onOpenEmbed={openEmbed}
           />
         </Suspense>

@@ -91,6 +91,34 @@ function ProgressRing({
   );
 }
 
+function PathAddButton({
+  dark,
+  onNewChallenge,
+  tint,
+}: {
+  dark: boolean;
+  onNewChallenge: () => void;
+  tint: (percent: number) => string;
+}) {
+  const { t } = useT();
+  return (
+    <button
+      type="button"
+      title={t["growth.newChallenge"]}
+      aria-label={t["growth.newChallenge"]}
+      onClick={onNewChallenge}
+      className={`flex h-7 w-7 items-center justify-center rounded-full border border-dashed transition-colors ${
+        dark
+          ? "border-[rgb(var(--on-accent)/0.28)] text-[rgb(var(--on-accent)/0.6)] hover:bg-[rgb(var(--on-accent)/0.12)] hover:text-[rgb(var(--on-accent))]"
+          : "border-strong/50 text-faint hover:border-strong hover:bg-hover hover:text-secondary"
+      }`}
+      style={dark ? { backgroundColor: tint(18) } : undefined}
+    >
+      <Plus size={12} />
+    </button>
+  );
+}
+
 export default function GrowthSeasonPoster({
   season,
   ordinal,
@@ -132,6 +160,8 @@ export default function GrowthSeasonPoster({
         backgroundImage: `linear-gradient(135deg, ${palette.bg} 0%, transparent 62%)`,
         backgroundColor: "rgb(var(--c-surface))",
       };
+  // Lighter on a photo band so the season-coloured glow still reads there.
+  const titleGlow = dark ? light(82) : palette.bar;
 
   return (
     <section
@@ -195,21 +225,15 @@ export default function GrowthSeasonPoster({
             </span>
           </div>
           <h2
-            className={`mt-1 truncate text-[22px] font-semibold leading-tight ${
+            className={`mt-2 break-words text-[32px] font-semibold leading-none ${
               dark ? "text-[rgb(var(--on-accent))]" : "text-primary"
             }`}
+            style={{
+              textShadow: `0 0 18px color-mix(in srgb, ${titleGlow} 68%, transparent)`,
+            }}
           >
             {season.title}
           </h2>
-          {season.focus && (
-            <p
-              className={`mt-1 max-w-[46ch] text-caption leading-relaxed ${
-                dark ? "text-[rgb(var(--on-accent)/0.78)]" : "text-secondary"
-              }`}
-            >
-              {season.focus}
-            </p>
-          )}
         </div>
 
         <div className="flex flex-shrink-0 flex-col items-end gap-2">
@@ -252,9 +276,11 @@ export default function GrowthSeasonPoster({
         </div>
 
         {mine.length === 0 ? (
-          <p className={`text-caption ${dark ? "text-[rgb(var(--on-accent)/0.55)]" : "text-faint"}`}>
-            {t["growth.poster.pathEmpty"]}
-          </p>
+          onNewChallenge ? (
+            <div className="py-0.5">
+              <PathAddButton dark={dark} onNewChallenge={onNewChallenge} tint={tint} />
+            </div>
+          ) : null
         ) : (
           <ol
             ref={pathListRef}
@@ -356,20 +382,7 @@ export default function GrowthSeasonPoster({
                       : "rgb(var(--c-line))",
                   }}
                 />
-                <button
-                  type="button"
-                  title={t["growth.newChallenge"]}
-                  aria-label={t["growth.newChallenge"]}
-                  onClick={onNewChallenge}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full border border-dashed transition-colors ${
-                    dark
-                      ? "border-[rgb(var(--on-accent)/0.28)] text-[rgb(var(--on-accent)/0.6)] hover:bg-[rgb(var(--on-accent)/0.12)] hover:text-[rgb(var(--on-accent))]"
-                      : "border-strong/50 text-faint hover:border-strong hover:bg-hover hover:text-secondary"
-                  }`}
-                  style={dark ? { backgroundColor: tint(18) } : undefined}
-                >
-                  <Plus size={12} />
-                </button>
+                <PathAddButton dark={dark} onNewChallenge={onNewChallenge} tint={tint} />
               </li>
             )}
           </ol>

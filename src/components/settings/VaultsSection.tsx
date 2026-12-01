@@ -1,20 +1,45 @@
 import { useCallback, useEffect, useState } from "react";
-import { KeyRound, ChevronDown, ChevronUp, Lock, LockOpen, Plus, ShieldCheck, ShieldOff, Trash2, FolderOpen } from "lucide-react";
+import { arrayMove } from "@dnd-kit/sortable";
+import {
+  Folder,
+  FolderOpen,
+  KeyRound,
+  Lock,
+  LockOpen,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  ShieldOff,
+  Trash2,
+} from "lucide-react";
 import { useT } from "../../i18n";
+import { isSameOrInsidePath, normalizePath, pathLeafName } from "../../lib/paths";
 import { useToast } from "../../lib/toast";
 import { useSettings } from "../../lib/settings";
 import { useVaultLock } from "../../lib/vaultLock";
+import Badge from "../Badge";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
-import Input from "../Input";
+import type { MenuItem } from "../ContextMenu";
 import EmptyState from "../EmptyState";
+import Input from "../Input";
+import ItemRow from "../ItemRow";
+import Modal from "../Modal";
+import RenameModal from "../RenameModal";
 import { SkeletonRows } from "../Skeleton";
+import SortableList from "../SortableList";
 import { type VaultEntry } from "../../types";
 import VaultPrivacyModal, { type VaultPrivacyMode } from "../vault/VaultPrivacyModal";
-import { Select, SettingBlock, Slider, TextField } from "./controls";
+import { Select, SettingRow, Slider, TextField } from "./controls";
 
 interface Props {
   onSaved: () => void;
+}
+
+const MENU_SEPARATOR: MenuItem = { label: "", separator: true };
+
+function trimVaultPath(path: string): string {
+  return path.trim().replace(/[\\/]+$/, "");
 }
 
 export default function VaultsSection({ onSaved }: Props) {
@@ -24,10 +49,13 @@ export default function VaultsSection({ onSaved }: Props) {
   const vaultLock = useVaultLock();
   const [vaults, setVaults] = useState<VaultEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPath, setNewPath] = useState("");
   const [addError, setAddError] = useState("");
-  const [removingIndex, setRemovingIndex] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [removingVault, setRemovingVault] = useState<VaultEntry | null>(null);
+  const [renameTarget, setRenameTarget] = useState<VaultEntry | null>(null);
   const [privacyTarget, setPrivacyTarget] = useState<{ vault: VaultEntry; mode: VaultPrivacyMode } | null>(null);
   const [defaultNotesDir, setDefaultNotesDir] = useState("");
   const [imagePathStyle, setImagePathStyle] = useState("note");
@@ -44,8 +72,8 @@ export default function VaultsSection({ onSaved }: Props) {
     })().finally(() => setLoaded(true));
   }, []);
 
-  // The sidebar can change a vault's icon; re-read so saving here never
-  // writes back a stale list.
+  // The sidebar can change a vault's name; re-read so saving here never writes
+  // back a stale list.
   useEffect(() => {
     const reload = () => {
       void (async () => {
@@ -57,65 +85,107 @@ export default function VaultsSection({ onSaved }: Props) {
     return () => window.removeEventListener("vaults-changed", reload);
   }, []);
 
-  const saveVaults = useCallback(async (updated: VaultEntry[]) => {
+  const persistVaults = useCallback(async (updated: VaultEntry[]) => {
     await window.prism.setSetting("vault_paths", JSON.stringify(updated));
-    setVaults(updated);
     window.dispatchEvent(new CustomEvent("vaults-changed"));
     onSaved();
   }, [onSaved]);
 
-  const normalizePath = (p: string) => p.trim().replace(/[\\/]+$/, "");
+  const saveVaults = useCallback(async (updated: VaultEntry[]) => {
+    await persistVaults(updated);
+    setVaults(updated);
+  }, [persistVaults]);
 
-  // The sidebar no longer reorders vaults; this is the only place the order
-  // (the `vault_paths` array) can be changed.
-  const moveVault = async (index: number, delta: number) => {
-    const target = index + delta;
-    if (target < 0 || target >= vaults.length) return;
-    const next = [...vaults];
-    [next[index], next[target]] = [next[target], next[index]];
+  // Drag drops must show the new slot immediately; persist in the background
+  // and roll back if the write fails.
+  const handleReorder = async (from: number, to: number) => {
+    const previous = vaults;
+    const next = arrayMove(vaults, from, to);
+    setVaults(next);
     try {
-      await saveVaults(next);
+      await persistVaults(next);
     } catch {
+      setVaults(previous);
       showToast(t["common.saveFailed"], "error");
     }
   };
 
+  const resetAddForm = () => {
+    setNewName("");
+    setNewPath("");
+    setAddError("");
+  };
+
+  const closeAdd = () => {
+    setAddOpen(false);
+    resetAddForm();
+  };
+
   const handleAddVault = async () => {
+    if (!loaded || adding) return;
     const name = newName.trim();
-    const normalizedPath = normalizePath(newPath);
+    const normalizedPath = trimVaultPath(newPath);
     if (!name || !normalizedPath) return;
-    if (vaults.some((v) => normalizePath(v.path).toLowerCase() === normalizedPath.toLowerCase())) {
+    if (vaults.some((v) => normalizePath(v.path) === normalizePath(normalizedPath))) {
       setAddError(t["settings.vaultExists"]);
       return;
     }
-    setAddError("");
-    try {
-      await saveVaults([...vaults, { name, path: normalizedPath }]);
-    } catch {
-      showToast(t["settings.vaultAddFailed"], "error");
+    if (values.growth_diary_vault && isSameOrInsidePath(values.growth_diary_vault, normalizedPath)) {
+      setAddError(t["settings.vaultConflictsDiary"]);
       return;
     }
-    setNewName("");
-    setNewPath("");
+    setAddError("");
+    setAdding(true);
+    try {
+      await saveVaults([...vaults, { name, path: normalizedPath }]);
+      closeAdd();
+    } catch {
+      showToast(t["settings.vaultAddFailed"], "error");
+    } finally {
+      setAdding(false);
+    }
   };
 
-  const handleRemoveVault = async (index: number) => {
-    const removed = vaults[index];
+  const handleRenameVault = async (vault: VaultEntry, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const next = vaults.map((entry) =>
+      normalizePath(entry.path) === normalizePath(vault.path) ? { ...entry, name: trimmed } : entry,
+    );
     try {
-      await saveVaults(vaults.filter((_, i) => i !== index));
-      if (removed) {
-        if (vaultLock.isPrivate(removed.path)) void vaultLock.lock(removed.path);
-        const last = await window.prism.getSetting("last_vault_path");
-        if (last === removed.path) await window.prism.setSetting("last_vault_path", "");
-      }
+      await saveVaults(next);
+    } catch {
+      showToast(t["settings.vaultRenameFailed"], "error");
+    }
+  };
+
+  const handleRemoveVault = async (path: string) => {
+    const removed = vaults.find((v) => normalizePath(v.path) === normalizePath(path));
+    if (!removed) return;
+    try {
+      await saveVaults(vaults.filter((v) => normalizePath(v.path) !== normalizePath(path)));
     } catch {
       showToast(t["settings.vaultRemoveFailed"], "error");
+      throw new Error("REMOVE_VAULT_FAILED");
+    }
+    if (vaultLock.isPrivate(removed.path)) void vaultLock.lock(removed.path);
+    // Cleanup is best-effort: the vault is already gone from the list.
+    try {
+      const last = await window.prism.getSetting("last_vault_path");
+      if (last && normalizePath(last) === normalizePath(removed.path)) {
+        await window.prism.setSetting("last_vault_path", "");
+      }
+    } catch {
+      /* ignore */
     }
   };
 
   const handleSelectDir = async () => {
     const dir = await window.prism.selectDirectory();
-    if (dir) setNewPath(dir);
+    if (!dir) return;
+    setNewPath(dir);
+    setNewName((prev) => (prev.trim() ? prev : pathLeafName(dir)));
+    setAddError("");
   };
 
   const startPrivacy = (vault: VaultEntry, mode: VaultPrivacyMode) => {
@@ -143,117 +213,182 @@ export default function VaultsSection({ onSaved }: Props) {
 
   return (
     <section>
-      <div className="space-y-2 mb-4">
-        {!loaded && <SkeletonRows count={2} />}
-        {loaded && vaults.length === 0 && <EmptyState size="card" text={t["settings.noVaults"]} />}
-        {vaults.map((v, i) => {
-          const isPrivate = vaultLock.isPrivate(v.path);
-          const locked = isPrivate && vaultLock.isLocked(v.path);
-          return (
-            <div key={v.path} className="flex items-center gap-3 p-3 bg-surface rounded-control border border-line/50">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1.5 text-body text-primary font-medium">
-                  <span className="truncate">{v.name}</span>
-                  {isPrivate && (
-                    <span
-                      title={locked ? t["private.lockedBadge"] : t["private.unlock"]}
-                      className="text-muted flex-shrink-0"
-                    >
-                      {locked ? <Lock size={12} /> : <LockOpen size={12} />}
-                    </span>
-                  )}
-                </div>
-                <div className="text-caption text-muted truncate">{v.path}</div>
-              </div>
-              <div className="flex items-center">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title={t["settings.vaultMoveUp"]}
-                  disabled={i === 0}
-                  onClick={() => { void moveVault(i, -1); }}
-                >
-                  <ChevronUp size={14} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title={t["settings.vaultMoveDown"]}
-                  disabled={i === vaults.length - 1}
-                  onClick={() => { void moveVault(i, 1); }}
-                >
-                  <ChevronDown size={14} />
-                </Button>
-              </div>
-              {isPrivate ? (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    title={t["private.changePassword"]}
-                    onClick={() => startPrivacy(v, "changePassword")}
-                  >
-                    <KeyRound size={14} />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    title={t["private.makePublic"]}
-                    onClick={() => startPrivacy(v, "makePublic")}
-                    className="hover:text-danger"
-                  >
-                    <ShieldOff size={14} />
-                  </Button>
-                </>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title={t["private.makePrivate"]}
-                  onClick={() => startPrivacy(v, "makePrivate")}
-                  className="hover:text-warning"
-                >
-                  <ShieldCheck size={14} />
-                </Button>
-              )}
-              <Button variant="ghost" size="icon-sm" onClick={() => setRemovingIndex(i)} className="hover:text-danger">
-                <Trash2 size={14} />
-              </Button>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="p-4 bg-surface rounded-control border border-line/50 mb-4 space-y-3">
-        <p className="text-caption text-tertiary font-medium">{t["settings.addVault"]}</p>
-        <div className="flex gap-2">
-          <Input
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder={t["settings.vaultNamePlaceholder"]}
-            className="w-44"
-          />
-          <div className="flex-1 flex gap-2">
-            <Input
-              value={newPath}
-              onChange={(e) => setNewPath(e.target.value)}
-              placeholder={t["settings.vaultPath"]}
-              className="flex-1"
-            />
-            <Button variant="ghost" size="icon-sm" onClick={handleSelectDir}>
-              <FolderOpen size={16} />
+      {!loaded && <SkeletonRows count={2} />}
+      {loaded && (
+        <div className="rounded-control border border-line/50 bg-surface p-1">
+          <div className="flex items-center justify-between gap-3 px-2 py-1">
+            <span className="text-caption text-muted tabular-nums">
+              {t["settings.vaultCount"].replace("{count}", String(vaults.length))}
+            </span>
+            <Button variant="ghost" size="xs" onClick={() => setAddOpen(true)}>
+              <Plus size={14} />
+              {t["settings.addVault"]}
             </Button>
           </div>
-          <Button variant="primary" size="sm" onClick={handleAddVault} disabled={!newName.trim() || !newPath.trim()}>
-            <Plus size={16} />
-            {t["settings.addVault"]}
-          </Button>
-        </div>
-        {addError && <p className="text-caption text-danger">{addError}</p>}
-      </div>
 
-      <div className="space-y-3">
-        <SettingBlock label={t["private.lockAfter"]} description={t["private.lockAfterDesc"]}>
+          {vaults.length === 0 ? (
+            <EmptyState size="card" text={t["settings.noVaults"]} />
+          ) : (
+            <SortableList
+              items={vaults}
+              itemId={(vault) => vault.path}
+              onReorder={(from, to) => { void handleReorder(from, to); }}
+              renderItem={(vault) => {
+                const isPrivate = vaultLock.isPrivate(vault.path);
+                const locked = isPrivate && vaultLock.isLocked(vault.path);
+                const menuItems: MenuItem[] = [
+                  {
+                    label: t["menu.rename"],
+                    icon: <Pencil size={14} />,
+                    onClick: () => setRenameTarget(vault),
+                  },
+                  {
+                    label: t["menu.showInExplorer"],
+                    icon: <FolderOpen size={14} />,
+                    onClick: () => { void window.prism.showItemInFolder(vault.path); },
+                  },
+                  MENU_SEPARATOR,
+                ];
+                if (isPrivate) {
+                  menuItems.push(
+                    {
+                      label: t["private.changePassword"],
+                      icon: <KeyRound size={14} />,
+                      onClick: () => startPrivacy(vault, "changePassword"),
+                    },
+                    {
+                      label: t["private.makePublic"],
+                      icon: <ShieldOff size={14} />,
+                      onClick: () => startPrivacy(vault, "makePublic"),
+                    },
+                  );
+                } else {
+                  menuItems.push({
+                    label: t["private.makePrivate"],
+                    icon: <ShieldCheck size={14} />,
+                    onClick: () => startPrivacy(vault, "makePrivate"),
+                  });
+                }
+                menuItems.push(
+                  MENU_SEPARATOR,
+                  {
+                    label: t["settings.removeVault"],
+                    icon: <Trash2 size={14} />,
+                    danger: true,
+                    onClick: () => setRemovingVault(vault),
+                  },
+                );
+                return (
+                  <ItemRow
+                    leading={<span className="flex-shrink-0 text-muted"><Folder size={14} /></span>}
+                    title={
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="min-w-0 truncate font-medium text-primary">{vault.name}</span>
+                        <span className="min-w-0 flex-1 truncate text-caption text-muted">{vault.path}</span>
+                      </span>
+                    }
+                    trailing={isPrivate ? (
+                      <Badge
+                        variant="outline"
+                        className="flex-shrink-0 gap-1"
+                        title={locked ? t["private.locked"] : undefined}
+                      >
+                        {locked ? <Lock size={10} /> : <LockOpen size={10} />}
+                        {t["private.lockedBadge"]}
+                      </Badge>
+                    ) : undefined}
+                    tooltip={`${vault.name}\n${vault.path}`}
+                    onPrimaryClick={() => setRenameTarget(vault)}
+                    menuItems={menuItems}
+                  />
+                );
+              }}
+              renderOverlay={(vault) => (
+                <div className="flex items-center gap-2 px-3 py-1.5">
+                  <Folder size={14} className="flex-shrink-0 text-muted" />
+                  <span className="min-w-0 truncate text-body text-primary">{vault.name}</span>
+                </div>
+              )}
+            />
+          )}
+        </div>
+      )}
+      <p className="px-1 pt-2 text-caption text-faint">{t["settings.diarySettingsHint"]}</p>
+
+      <Modal
+        open={addOpen}
+        onClose={closeAdd}
+        title={t["settings.addVault"]}
+        icon={Plus}
+        size="md"
+        scrollFade={false}
+        closeOnBackdrop={!adding}
+        closeOnEscape={!adding}
+        footer={
+          <>
+            <Button variant="secondary" size="sm" disabled={adding} onClick={closeAdd}>
+              {t["resources.cancel"]}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={adding || !newName.trim() || !trimVaultPath(newPath)}
+              onClick={() => { void handleAddVault(); }}
+            >
+              {t["settings.addVault"]}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <label className="block space-y-1">
+            <span className="block text-caption text-muted">{t["settings.vaultName"]}</span>
+            <Input
+              value={newName}
+              onChange={(e) => { setNewName(e.target.value); setAddError(""); }}
+              placeholder={t["settings.vaultNamePlaceholder"]}
+              autoFocus
+              className="w-full"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="block text-caption text-muted">{t["settings.vaultPath"]}</span>
+            <div className="flex gap-2">
+              <Input
+                value={newPath}
+                onChange={(e) => { setNewPath(e.target.value); setAddError(""); }}
+                placeholder={t["settings.vaultPathPlaceholder"]}
+                className="flex-1"
+              />
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title={t["settings.selectFolder"]}
+                aria-label={t["settings.selectFolder"]}
+                onClick={() => { void handleSelectDir(); }}
+              >
+                <FolderOpen size={16} />
+              </Button>
+            </div>
+          </label>
+          {addError && <p className="text-caption text-danger">{addError}</p>}
+        </div>
+      </Modal>
+
+      <RenameModal
+        open={renameTarget !== null}
+        initialValue={renameTarget?.name ?? ""}
+        title={t["menu.rename"]}
+        icon={Pencil}
+        placeholder={t["settings.vaultNamePlaceholder"]}
+        onSubmit={async (name) => {
+          if (renameTarget) await handleRenameVault(renameTarget, name);
+        }}
+        onClose={() => setRenameTarget(null)}
+      />
+
+      <div className="mt-4 space-y-3">
+        <SettingRow label={t["private.lockAfter"]} description={t["private.lockAfterDesc"]}>
           <Slider
             value={values.private_lock_minutes}
             min={1}
@@ -262,17 +397,19 @@ export default function VaultsSection({ onSaved }: Props) {
             format={(v) => t["private.minutes"].replace("{count}", String(v))}
             onChange={(v) => set("private_lock_minutes", v)}
           />
-        </SettingBlock>
+        </SettingRow>
 
-        <SettingBlock label={t["settings.defaultNotesDir"]} description={t["settings.defaultNotesDirDesc"]}>
-          <TextField
-            value={defaultNotesDir}
-            onCommit={(v) => { setDefaultNotesDir(v); void saveRaw("default_notes_dir", v); }}
-            placeholder={t["settings.defaultNotesDirPlaceholder"]}
-          />
-        </SettingBlock>
+        <SettingRow label={t["settings.defaultNotesDir"]} description={t["settings.defaultNotesDirDesc"]}>
+          <div className="w-52">
+            <TextField
+              value={defaultNotesDir}
+              onCommit={(v) => { setDefaultNotesDir(v); void saveRaw("default_notes_dir", v); }}
+              placeholder={t["settings.defaultNotesDirPlaceholder"]}
+            />
+          </div>
+        </SettingRow>
 
-        <SettingBlock label={t["settings.imagePathStyle"]} description={t["settings.imagePathStyleDesc"]}>
+        <SettingRow label={t["settings.imagePathStyle"]} description={t["settings.imagePathStyleDesc"]}>
           <Select
             value={imagePathStyle}
             options={[
@@ -281,27 +418,30 @@ export default function VaultsSection({ onSaved }: Props) {
               { value: "name", label: t["settings.imagePathStyleName"] },
             ]}
             onChange={(v) => { setImagePathStyle(v); void saveRaw("image_path_style", v); }}
-            className="w-64"
           />
-        </SettingBlock>
+        </SettingRow>
 
-        <SettingBlock label={t["settings.attachmentsDir"]} description={t["settings.attachmentsDirDesc"]}>
-          <TextField
-            value={values.attachments_dir}
-            onCommit={(v) => set("attachments_dir", v.trim() || "attachments")}
-            placeholder={t["settings.attachmentsDirPlaceholder"]}
-            mono
-          />
-        </SettingBlock>
+        <SettingRow label={t["settings.attachmentsDir"]} description={t["settings.attachmentsDirDesc"]}>
+          <div className="w-52">
+            <TextField
+              value={values.attachments_dir}
+              onCommit={(v) => set("attachments_dir", v.trim() || "attachments")}
+              placeholder={t["settings.attachmentsDirPlaceholder"]}
+              mono
+            />
+          </div>
+        </SettingRow>
 
-        <SettingBlock label={t["settings.canvasDir"]} description={t["settings.canvasDirDesc"]}>
-          <TextField
-            value={values.canvas_dir}
-            onCommit={(v) => set("canvas_dir", v.trim() || "canvases")}
-            placeholder={t["settings.canvasDirPlaceholder"]}
-            mono
-          />
-        </SettingBlock>
+        <SettingRow label={t["settings.canvasDir"]} description={t["settings.canvasDirDesc"]}>
+          <div className="w-52">
+            <TextField
+              value={values.canvas_dir}
+              onCommit={(v) => set("canvas_dir", v.trim() || "canvases")}
+              placeholder={t["settings.canvasDirPlaceholder"]}
+              mono
+            />
+          </div>
+        </SettingRow>
       </div>
 
       <VaultPrivacyModal
@@ -314,16 +454,13 @@ export default function VaultsSection({ onSaved }: Props) {
       />
 
       <ConfirmDialog
-        open={removingIndex !== null}
-        message={t["settings.removeVaultConfirm"].replace(
-          "{name}",
-          vaults[removingIndex ?? -1]?.name ?? "",
-        )}
+        open={removingVault !== null}
+        message={t["settings.removeVaultConfirm"].replace("{name}", removingVault?.name ?? "")}
         confirmLabel={t["settings.removeVault"]}
         onConfirm={async () => {
-          if (removingIndex !== null) await handleRemoveVault(removingIndex);
+          if (removingVault) await handleRemoveVault(removingVault.path);
         }}
-        onClose={() => setRemovingIndex(null)}
+        onClose={() => setRemovingVault(null)}
       />
     </section>
   );

@@ -4,7 +4,6 @@ import Button from "../Button";
 import Input, { Textarea } from "../Input";
 import SelectButton from "../SelectButton";
 import SegmentedToggle from "../SegmentedToggle";
-import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { capabilityGroupsByDomain } from "../../lib/capabilityGroups";
@@ -14,7 +13,7 @@ import type {
   GrowthDomain,
   GrowthSeason,
 } from "../../shared/models";
-import { levelGrade } from "../../lib/growth";
+import GrowthGradeMark from "./GrowthGradeMark";
 import { LEVEL_HINT_KEYS, LEVEL_VALUE_OPTIONS } from "./labels";
 
 interface Props {
@@ -43,14 +42,11 @@ export default function GrowthChallengeModal({
   const showToast = useToast();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [goal, setGoal] = useState("");
   const [criteria, setCriteria] = useState("");
   const [capabilityId, setCapabilityId] = useState("");
   const [seasonId, setSeasonId] = useState("");
   const [difficulty, setDifficulty] = useState("3");
   const [busy, setBusy] = useState(false);
-  const [bodyRef, { width }] = useElementSize<HTMLDivElement>();
-  const twoColumn = width >= 900;
 
   // A settled challenge is a record: its structure is locked, but the story
   // can keep growing (this is why content stays editable).
@@ -60,7 +56,6 @@ export default function GrowthChallengeModal({
     if (!open) return;
     setTitle(challenge?.title ?? "");
     setDescription(challenge?.description ?? "");
-    setGoal(challenge?.goal ?? "");
     setCriteria(challenge?.criteria ?? "");
     setCapabilityId(challenge?.capabilityId ? String(challenge.capabilityId) : "");
     setSeasonId(
@@ -101,7 +96,6 @@ export default function GrowthChallengeModal({
       const content = {
         title: clean,
         description,
-        goal,
         criteria,
       };
       const saved = challenge
@@ -151,7 +145,9 @@ export default function GrowthChallengeModal({
       </div>
       <div className="min-w-0 space-y-1">
         <span className="block text-caption text-muted">{t["growth.challengeDifficulty"]}</span>
-        <span className="block text-body text-secondary">{levelGrade(Number(difficulty))}</span>
+        <span className="block">
+          <GrowthGradeMark level={Number(difficulty)} size="md" />
+        </span>
       </div>
       <p className="col-span-2 text-caption text-faint">{t["growth.challengeLockedHint"]}</p>
     </div>
@@ -219,26 +215,15 @@ export default function GrowthChallengeModal({
           onChange={(event) => setDescription(event.target.value)}
         />
       </label>
-
-      <label className="flex min-h-0 flex-1 flex-col space-y-1">
-        <span className="block text-caption text-muted">{t["growth.challengeGoal"]}</span>
-        <Textarea
-          className="w-full min-h-[3.5rem] flex-1"
-          rows={3}
-          value={goal}
-          placeholder={t["growth.challengeGoalPlaceholder"]}
-          onChange={(event) => setGoal(event.target.value)}
-        />
-      </label>
     </>
   );
 
   const writingFields = (
-    <label className="flex min-h-0 flex-1 flex-col space-y-1">
+    <label className="block space-y-1">
       <span className="block text-caption text-muted">{t["growth.challengeCriteria"]}</span>
       <Textarea
-        className="w-full min-h-[34vh] flex-1"
-        rows={10}
+        className="w-full"
+        rows={8}
         value={criteria}
         placeholder={t["growth.challengeCriteriaPlaceholder"]}
         onChange={(event) => setCriteria(event.target.value)}
@@ -252,7 +237,8 @@ export default function GrowthChallengeModal({
       open={open}
       onClose={onClose}
       title={challenge ? t["growth.editChallenge"] : t["growth.newChallenge"]}
-      layout="document"
+      size="lg"
+      width="680px"
       position="center"
       closeOnBackdrop={false}
       footer={
@@ -266,25 +252,9 @@ export default function GrowthChallengeModal({
         </>
       }
     >
-      <div
-        ref={bodyRef}
-        className={`w-full ${twoColumn ? "flex h-full min-h-0 flex-col" : ""}`}
-      >
-        {twoColumn ? (
-          <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-[minmax(0,440px)_minmax(0,1fr)] gap-6">
-            <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pr-1">
-              {basicFields}
-            </div>
-            <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pr-1">
-              {writingFields}
-            </div>
-          </div>
-        ) : (
-          <div className="w-full space-y-4">
-            {basicFields}
-            {writingFields}
-          </div>
-        )}
+      <div className="w-full space-y-4">
+        {basicFields}
+        {writingFields}
       </div>
     </Modal>
   );

@@ -6,9 +6,9 @@ Renderer 只能通过 `window.prism` 访问主进程；本文件由源码生成�
 
 ## 总览
 
-- Renderer 方法：**130**（invoke 122 / event 8）
-- main 处理器：**122**
-- main 推送事件：**8**
+- Renderer 方法：**133**（invoke 124 / event 9）
+- main 处理器：**124**
+- main 推送事件：**9**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
 
@@ -124,25 +124,38 @@ Renderer 只能通过 `window.prism` 访问主进程；本文件由源码生成�
 | `createGrowthChallenge` | `growth:create-challenge` | renderer → main | input: GrowthChallengeInput | ✓ |
 | `updateGrowthChallenge` | `growth:update-challenge` | renderer → main | id: number, patch: GrowthChallengePatch | ✓ |
 | `deleteGrowthChallenge` | `growth:delete-challenge` | renderer → main | id: number | ✓ |
+| `reorderGrowthChallenges` | `growth:reorder-challenges` | renderer → main | ids: number[] | ✓ |
 | `resolveGrowthChallenge` | `growth:resolve-challenge` | renderer → main | id: number, input: GrowthResolveInput | ✓ |
 | `createGrowthArtifact` | `growth:create-artifact` | renderer → main | input: GrowthArtifactInput | ✓ |
 | `updateGrowthArtifact` | `growth:update-artifact` | renderer → main | id: number, patch: GrowthArtifactPatch | ✓ |
 | `deleteGrowthArtifact` | `growth:delete-artifact` | renderer → main | id: number | ✓ |
-| `addGrowthPrediction` | `growth:add-prediction` | renderer → main | input: GrowthPredictionInput | ✓ |
-| `settleGrowthPrediction` | `growth:settle-prediction` | renderer → main | id: number, actual: number | ✓ |
-| `deleteGrowthPrediction` | `growth:delete-prediction` | renderer → main | id: number | ✓ |
-| `addGrowthSelfModel` | `growth:add-self-model` | renderer → main | input: GrowthSelfModelInput | ✓ |
-| `updateGrowthSelfModel` | `growth:update-self-model` | renderer → main | id: number, patch: GrowthSelfModelPatch | ✓ |
-| `deleteGrowthSelfModel` | `growth:delete-self-model` | renderer → main | id: number | ✓ |
-| `addGrowthFeedback` | `growth:add-feedback` | renderer → main | input: GrowthFeedbackInput | ✓ |
-| `updateGrowthFeedback` | `growth:update-feedback` | renderer → main | id: number, input: GrowthFeedbackInput | ✓ |
-| `deleteGrowthFeedback` | `growth:delete-feedback` | renderer → main | id: number | ✓ |
 | `getGrowthTimeline` | `growth:timeline` | renderer → main | — | ✓ |
 | `exportGrowthData` | `growth:export-data` | renderer → main | title: string | ✓ |
 | `previewGrowthImport` | `growth:preview-import` | renderer → main | title: string | ✓ |
 | `commitGrowthImport` | `growth:commit-import` | renderer → main | token: string | ✓ |
 | `saveGrowthAnnualNote` | `growth:save-annual` | renderer → main | input: GrowthAnnualNoteInput | ✓ |
 | `deleteGrowthAnnualNote` | `growth:delete-annual` | renderer → main | year: number | ✓ |
+| `createGrowthChronicleEntry` | `growth:create-chronicle-entry` | renderer → main | input: GrowthChronicleEntryInput | ✓ |
+| `updateGrowthChronicleEntry` | `growth:update-chronicle-entry` | renderer → main | id: number, input: GrowthChronicleEntryInput | ✓ |
+| `deleteGrowthChronicleEntry` | `growth:delete-chronicle-entry` | renderer → main | id: number | ✓ |
+
+### Diary (Markdown files in a dedicated vault)
+
+| Renderer 方法 | 通道 | 方向 | 参数 | main handler |
+|---|---|---|---|---|
+| `getDiaryToday` | `diary:today` | renderer → main | vaultPath: string, date: string | ✓ |
+| `listDiaryEntries` | `diary:list` | renderer → main | vaultPath: string, year: number | ✓ |
+
+### Date + char counts only; safe while a private vault is locked.
+
+| Renderer 方法 | 通道 | 方向 | 参数 | main handler |
+|---|---|---|---|---|
+| `getDiaryActivity` | `diary:activity` | renderer → main | vaultPath: string, year: number | ✓ |
+| `openOrCreateDiary` | `diary:open-or-create` | renderer → main | vaultPath: string, date: string | ✓ |
+| `getRelatedDiary` | `diary:related` | renderer → main | query: DiaryRelatedQuery | ✓ |
+| `getDiaryVaultState` | `diary:vault-state` | renderer → main | — | ✓ |
+| `setDiaryVault` | `diary:set-vault` | renderer → main | vaultPath: string | ✓ |
+| `onDiaryVaultChanged` | `diary:vault-changed` | main → renderer | callback: (change: DiaryVaultChange) => void | — |
 
 ### Global shortcuts
 
@@ -228,6 +241,7 @@ Renderer 只能通过 `window.prism` 访问主进程；本文件由源码生成�
 
 | 事件通道 | 是否在 preload 订阅 | 订阅方法 |
 |---|---|---|
+| `diary:vault-changed` | ✓ | `onDiaryVaultChanged` |
 | `pdf:updated` | ✓ | `onPdfUpdated` |
 | `quick-capture:saved` | ✓ | `onQuickCaptureSaved` |
 | `vault:locked` | ✓ | `onVaultLocked` |

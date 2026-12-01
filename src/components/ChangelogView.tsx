@@ -89,7 +89,7 @@ export default function ChangelogView({ active }: { active: boolean }) {
                 key={group.major}
                 onClick={() => selectMajor(group.major)}
                 active={activeMajor === group.major}
-                leading={<Layers size={15} className="text-faint" />}
+                leading={<Layers size={14} />}
                 label={`v${group.major}`}
                 trailing={group.entries[0]?.version ?? ""}
               />
@@ -99,7 +99,7 @@ export default function ChangelogView({ active }: { active: boolean }) {
       </ModuleSidebar>
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-8">
-        <div className="mx-auto max-w-3xl">
+        <div className="max-w-3xl">
 
           {selectedGroup.entries.map((entry, entryIndex) => {
             const changes = entry.changes ?? [];

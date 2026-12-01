@@ -20,7 +20,6 @@ interface Props {
   capabilityColors: Map<number, PaletteColor>;
   onOpenTask: (task: GrowthTask) => void;
   onDeleteTask: (task: GrowthTask) => void;
-  onPredictTask: (task: GrowthTask) => void;
   onTaskToggled: (task: GrowthTask, action: "completed" | "reopened") => void;
   onChanged: () => void;
 }
@@ -39,7 +38,6 @@ export default function GrowthTasksCard({
   capabilityColors,
   onOpenTask,
   onDeleteTask,
-  onPredictTask,
   onTaskToggled,
   onChanged,
 }: Props) {
@@ -98,7 +96,6 @@ export default function GrowthTasksCard({
         onOpen={() => onOpenTask(task)}
         onToggle={() => void toggle(task)}
         onDelete={() => onDeleteTask(task)}
-        onPredict={() => onPredictTask(task)}
       />
     </li>
   );

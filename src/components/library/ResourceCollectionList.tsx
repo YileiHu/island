@@ -59,7 +59,7 @@ export default function ResourceCollectionList({ resourceLib, onSelectCollection
       <NavItem
         onClick={() => onSelectCollection(null)}
         active={selectedCollectionId === null}
-        className="mb-1 font-medium"
+        className="mb-1"
         leading={<Layers size={14} />}
         label={t[LIBRARY_SOURCES.resources.allLabelKey]}
         trailing={totalCount}

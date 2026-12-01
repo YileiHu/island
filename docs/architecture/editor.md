@@ -84,7 +84,7 @@
 
 | 阶段 | 处理 | 位置与符号 |
 |---|---|---|
-| 预处理（`md.render` 之前） | 剥离并解析 frontmatter（js-yaml，失败不报错） | `stripFrontmatter` / `FRONTMATTER_RE`；卡片 `FrontmatterCard`（受 `show_frontmatter` 设置控制） |
+| 预处理（`md.render` 之前） | 剥离并解析 frontmatter（js-yaml，失败不报错） | `stripFrontmatter` / `FRONTMATTER_RE`；卡片 `FrontmatterCard`（阅读与编辑视图共用，受 `show_frontmatter` 设置控制） |
 | 解析 · 插件（`md.use`） | `==高亮==`、任务列表、KaTeX 的 `$...$` 与 `$$...$$`（`throwOnError: false`） | `markdown-it-mark`、`markdown-it-task-lists`（`enabled: true, label: true`）、`@mdit/plugin-katex` |
 | 解析 · 行内规则（按此优先级依次尝试） | `#tag` → `![[target\|label\|尺寸]]` 嵌入 → `[[target\|alias]]` wikilink → 标准 link | `tagRule`（`prism_tag`）、`embedRule`（`prism_wikilink_embed`）、`wikilinkRule`（`prism_wikilink`），都用 `inline.ruler.before` 插在 `link` 之前 |
 | 解析 · core 规则（都挂在 `inline` 之后） | callout 块改写；独占行的图片/嵌入加居中 class；短表格单元格加 `md-cell-nowrap` | `transformCallouts`（`prism_callouts`）、`prism_standalone_images`、`prism_table_nowrap`；三者互不依赖，都只读已解析 token |
@@ -100,6 +100,8 @@
 
 `NoteEditor` 用 `EditorState.create({ doc: note.content, extensions: [...buildExtensions(hooks, options), updateListener] })` 建唯一的编辑视图。`buildExtensions` 的顺序是有意的：
 
+**嵌入模式**：`NoteEditor` 可传 `embedded` / `initialMode` / `renamable` 挂在模块页（目前是养生日记的今天页）。嵌入时隐藏返回资料库、关闭、分屏与内联重命名，工具栏只保留编辑/阅读切换与插入，并使用独立 toolbar scope。嵌入编辑器不会收到 App 级切换阅读/编辑快捷键，模块页需自己做入口。
+
 1. `schemeCompartment` / `indentCompartment` / `wrapCompartment`（运行时可 reconfigure，不重建视图）。
 2. `history()`、`dropCursor()`、`allowMultipleSelections`、`bracketMatching()`、`search({ top: true })`；**刻意不加 `drawSelection()`**，让选区严格贴合可见文字，不覆盖被隐藏的行首语法。
 3. `markdown({ base: markdownLanguage, codeLanguages: languages })`：必须用 GFM 语言（`Table`/`TaskMarker`/`StrikethroughMark` 节点来自它）。
@@ -107,9 +109,11 @@
 5. `livePreview(hooks)`：返回 `focusedBlockField`、`blockSessionField`、`codeFoldField`、`mathBlocksField`、decoration StateField、`parseViewportOnDemand()`、`atomicRanges`、Ctrl/Cmd+点击链接的 DOM handler。
 6. 粘贴/拖放图片、`focusedBlockHighlighter`、`Prec.highest` 的块键盘处理、`Prec.high` 的 Tab/方向键 keymap、`Prec.highest` 的 `Mod-s`/`Mod-b`/`Mod-i`，最后才是 `defaultKeymap`/`historyKeymap`/`searchKeymap`/`indentWithTab`。
 
-**decoration 计算**：`livePreview` 的 `decorationsField` 是 StateField——块级 decoration 不能来自 ViewPlugin。`buildDecorations` 分四段：语法树遍历（标题行 class、列表符号、任务框、行内链接、callout/table/code 的整块 replace、标记隐藏）、`mathBlockRefs` 的 `$$` 块、frontmatter 行、逐行 regex 与嵌入（`collectRegexDecorations` + `collectEmbeds`）。增量更新走 `needsFullRebuild`（结构字符、超 2000 字符、fold/source effect 触发全量）→ `computeWindow`（选择、变更、容器会话、折叠涉及的行窗口）与 `treeAdvanceWindow`（后台解析推进）→ `mergeDecorations` 只替换窗口内的装饰。`parseViewportOnDemand` 用 `forceParsing` 保证滚到未解析区域也能立刻出装饰。
+**decoration 计算**：`livePreview` 的 `decorationsField` 是 StateField——块级 decoration 不能来自 ViewPlugin。`buildDecorations` 分四段：语法树遍历（标题行 class、列表符号、任务框、行内链接、callout/table/code 的整块 replace、标记隐藏）、`mathBlockRefs` 的 `$$` 块、frontmatter（默认整块换成只读卡片，选区进入块内时退回源码行）、逐行 regex 与嵌入（`collectRegexDecorations` + `collectEmbeds`）。增量更新走 `needsFullRebuild`（结构字符、超 2000 字符、fold/source effect 触发全量）→ `computeWindow`（选择、变更、容器会话、折叠涉及的行窗口）与 `treeAdvanceWindow`（后台解析推进）→ `mergeDecorations` 只替换窗口内的装饰。`parseViewportOnDemand` 用 `forceParsing` 保证滚到未解析区域也能立刻出装饰。
 
-**块 widget 与原子范围**：`CodeBlockWidget`、`TableWidget`、`CalloutWidget`、`MathBlockWidget`、`EmbedPreviewWidget` 都以 `Decoration.replace({ block: true, widget })` 形式替换整块源码；`atomicRanges` 只收集 `spec.block && spec.widget` 的 replace 区间，所以块被替换时方向键会跨过它，而源码会话或选中块时 replace 消失、原子性自动解除。widget 的 `eq` 按内容与语义比较（语言/正文/表格内容/session id/target），不比较整块绝对位置，因此上方编辑把 widget map 到新位置时不会重建正在编辑的块（行内 `MathWidget` 例外：它用构造时记录的点击锚点做比较）。
+**编辑视图 frontmatter 卡片**：`show_frontmatter` 打开且 YAML 可解析出至少一个键时，`FrontmatterWidget` 用 `Decoration.replace({ block: true })` 替换整个 `--- … ---` 块，渲染与阅读视图相同的 `FrontmatterCard`（独立 React root）。位置 0 不算「进入块内」，所以卡片可见；`NoteEditor` 在打开带 frontmatter 的笔记时把初始光标放到正文第一行，避免第一次按键在不可见的顶部写坏元信息。卡片头部的「源码」按钮把光标放到开分隔符之后，卡片撤回、原始 YAML 带 `.cm-md-frontmatter` 行样式出现，点回正文后卡片恢复。设置切换经 `refreshLivePreview` effect 全量重建装饰，不重建编辑器。空块、解析失败或 YAML 为空时保持源码，不隐藏内容。
+
+**块 widget 与原子范围**：`CodeBlockWidget`、`TableWidget`、`CalloutWidget`、`MathBlockWidget`、`EmbedPreviewWidget`、`FrontmatterWidget` 都以 `Decoration.replace({ block: true, widget })` 形式替换整块源码；`atomicRanges` 只收集 `spec.block && spec.widget` 的 replace 区间，所以块被替换时方向键会跨过它，而源码会话或选中块时 replace 消失、原子性自动解除。widget 的 `eq` 按内容与语义比较（语言/正文/表格内容/session id/target），不比较整块绝对位置，因此上方编辑把 widget map 到新位置时不会重建正在编辑的块（行内 `MathWidget` 例外：它用构造时记录的点击锚点做比较）。
 
 **选区与焦点映射**：会话里的 `anchor`/`restore` 是逻辑源码位置，`beginBlockSession`/`endBlockSession` 用 `caretOutsideBlock` 找块后的可见行；提交后用 `outsideCaretAfterChanges` 计算提交后的落点；`commitActiveBlock(view, focusView, preserveSelection)` 的 `preserveSelection` 让「点击别处」这类外部提交不覆盖刚设好的新选区。唯一持有 DOM 焦点的是当前活动的局部控件；主 CM 只在源码会话或普通文本时真正聚焦。
 

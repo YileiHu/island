@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, Monitor } from "lucide-react";
+import { ExternalLink, FileSearch } from "lucide-react";
 import { useT } from "../../i18n";
 import Button from "../Button";
 import { SectionHeader, SettingBlock, TextField } from "./controls";
@@ -32,25 +32,30 @@ export default function ExternalSection({ onSaved }: Props) {
       <SectionHeader title={t["settings.external"]} description={t["settings.externalDesc"]} />
 
       <SettingBlock label={t["settings.browserPath"]} description={t["settings.browserPathPlaceholder"]}>
-        <div className="flex gap-2">
-          <div className="flex-1">
+        <div className="flex items-center gap-2">
+          <div className="flex-1 min-w-0">
             <TextField value={browserPath} onCommit={save} mono />
           </div>
-          <Button variant="secondary" size="xs" onClick={chooseFile}>
-            {t["settings.selectFile"]}
-          </Button>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => window.prism.openUrl("https://example.com")}
-          >
-            <ExternalLink size={12} />
-            {t["settings.browserTest"]}
-          </Button>
-        </div>
-        <div className="flex items-center gap-1.5 mt-2 text-caption text-muted">
-          <Monitor size={12} />
-          <span>{t["settings.browserPathHint"]}</span>
+          <div className="flex flex-shrink-0 items-center gap-0.5">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={chooseFile}
+              title={t["settings.selectFile"]}
+              aria-label={t["settings.selectFile"]}
+            >
+              <FileSearch size={14} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => window.prism.openUrl("https://example.com")}
+              title={t["settings.browserTest"]}
+              aria-label={t["settings.browserTest"]}
+            >
+              <ExternalLink size={14} />
+            </Button>
+          </div>
         </div>
       </SettingBlock>
     </section>

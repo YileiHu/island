@@ -1,32 +1,31 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
-import { ArrowUpRight, Loader2, Plus, Pencil } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowUpRight, Flag, Loader2, Plus, Pencil } from "lucide-react";
 import Modal from "../Modal";
 import Button from "../Button";
 import Badge from "../Badge";
+import ConfirmDialog from "../ConfirmDialog";
 import ItemRow from "../ItemRow";
 import EmptyState from "../EmptyState";
-import { Textarea } from "../Input";
 import SectionCard from "../SectionCard";
 import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import { growthCoverUrl, levelGrade, selfAccuracy } from "../../lib/growth";
-import { tagColor } from "../../lib/colors";
+import { growthCoverUrl } from "../../lib/growth";
+import GrowthGradeMark from "./GrowthGradeMark";
+import GrowthCardEditor from "./GrowthCardEditor";
+import { tagColor, type TagColorKey } from "../../lib/colors";
 import { localDateFromStamp } from "../../lib/dates";
 import type {
   GrowthArtifact,
   GrowthChallenge,
-  GrowthPrediction,
+  GrowthSeason,
   GrowthTask,
 } from "../../shared/models";
 import {
   ARTIFACT_KIND_KEYS,
-  ATTRIBUTION_KEYS,
   CHALLENGE_STATUS_KEYS,
-  PREDICTION_KIND_COLORS,
-  PREDICTION_KIND_KEYS,
 } from "./labels";
-import type { GrowthPredictionLink, GrowthTaskDefaults } from "./types";
+import type { GrowthTaskDefaults } from "./types";
 import GrowthTaskRow from "./GrowthTaskRow";
 import { ChallengeStatusIcon } from "./GrowthBadges";
 import { useGrowthTaskActions } from "./useGrowthTaskActions";
@@ -40,8 +39,8 @@ interface Props {
   artifacts: GrowthArtifact[];
   /** All tasks, filtered here to this challenge's steps. */
   tasks: GrowthTask[];
-  /** All forecasts; the ones about this challenge or its tasks are shown. */
-  predictions: GrowthPrediction[];
+  /** Seasons, used to tint the summary card with the challenge's season. */
+  seasons: GrowthSeason[];
   onClose: () => void;
   onEdit: (challenge: GrowthChallenge) => void;
   onResolve: (challenge: GrowthChallenge) => void;
@@ -49,52 +48,11 @@ interface Props {
   onOpenTask: (task: GrowthTask) => void;
   onDeleteTask: (task: GrowthTask) => void;
   onNewTask: (defaults: GrowthTaskDefaults) => void;
-  onPredictTask: (task: GrowthTask) => void;
-  onNewPrediction: (link: GrowthPredictionLink) => void;
-  onSettlePrediction: (prediction: GrowthPrediction) => void;
   onTaskToggled: (task: GrowthTask, action: "completed" | "reopened") => void;
   onOpenCapability: (capabilityId: number) => void;
   /** Keep the board's open detail in sync after inline process/reflection edits. */
   onUpdated: (challenge: GrowthChallenge) => void;
   onChanged: () => void;
-}
-
-function criteriaLines(value: string): string[] {
-  return value
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-}
-
-function Section({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <section className="space-y-1.5">
-      <h3 className="text-caption font-medium text-muted">{label}</h3>
-      {children}
-    </section>
-  );
-}
-
-/** Top-level document group: accent rule, label, optional edit action. */
-function Group({
-  label,
-  action,
-  children,
-}: {
-  label: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="mt-5 border-t border-line/40 pt-4 first:mt-0 first:border-t-0 first:pt-0">
-      <header className="flex items-center gap-2">
-        <span className="h-3 w-0.5 flex-shrink-0 rounded-full bg-[var(--accent-border)]" />
-        <h3 className="text-caption font-medium text-secondary">{label}</h3>
-        {action && <div className="ml-auto flex items-center gap-1.5">{action}</div>}
-      </header>
-      <div className="mt-2.5 space-y-3">{children}</div>
-    </section>
-  );
 }
 
 function Paragraph({ children }: { children: ReactNode }) {
@@ -112,13 +70,10 @@ export default function GrowthChallengeDetail({
   onResolve,
   onOpenArtifact,
   tasks,
-  predictions,
+  seasons,
   onOpenTask,
   onDeleteTask,
   onNewTask,
-  onPredictTask,
-  onNewPrediction,
-  onSettlePrediction,
   onTaskToggled,
   onOpenCapability,
   onUpdated,
@@ -135,10 +90,14 @@ export default function GrowthChallengeDetail({
   const [reflectionEditing, setReflectionEditing] = useState(false);
   const [reflectionDraft, setReflectionDraft] = useState("");
   const [reflectionSaving, setReflectionSaving] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const processEditRef = useRef<HTMLButtonElement>(null);
+  const reflectionEditRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setProcessEditing(false);
     setReflectionEditing(false);
+    setDiscardOpen(false);
   }, [challenge?.id]);
 
   useEffect(() => {
@@ -151,6 +110,41 @@ export default function GrowthChallengeDetail({
 
   if (!challenge) return null;
 
+  const season =
+    challenge.seasonId !== null
+      ? seasons.find((item) => item.id === challenge.seasonId) ?? null
+      : null;
+  const seasonPalette = season ? tagColor(season.theme as TagColorKey) : tagColor("slate");
+
+  const processDirty = processEditing && processDraft !== challenge.body;
+  const reflectionDirty = reflectionEditing && reflectionDraft !== challenge.reflection;
+  const editorDirty = processDirty || reflectionDirty;
+
+  const exitProcessEdit = () => {
+    setProcessEditing(false);
+    requestAnimationFrame(() => processEditRef.current?.focus());
+  };
+  const exitReflectionEdit = () => {
+    setReflectionEditing(false);
+    requestAnimationFrame(() => reflectionEditRef.current?.focus());
+  };
+  const requestClose = () => {
+    // A save in flight will refresh the open detail through onUpdated; don't
+    // let the user close underneath it and have the detail pop back open.
+    if (processSaving || reflectionSaving) return;
+    if (editorDirty) {
+      setDiscardOpen(true);
+      return;
+    }
+    onClose();
+  };
+  const discardAndClose = () => {
+    setDiscardOpen(false);
+    setProcessEditing(false);
+    setReflectionEditing(false);
+    onClose();
+  };
+
   const saveProcess = async () => {
     if (processSaving) return;
     setProcessSaving(true);
@@ -160,7 +154,7 @@ export default function GrowthChallengeDetail({
       });
       onUpdated(updated);
       onChanged();
-      setProcessEditing(false);
+      exitProcessEdit();
     } catch {
       showToast(t["common.actionFailed"], "error");
     } finally {
@@ -177,7 +171,7 @@ export default function GrowthChallengeDetail({
       });
       onUpdated(updated);
       onChanged();
-      setReflectionEditing(false);
+      exitReflectionEdit();
     } catch {
       showToast(t["common.actionFailed"], "error");
     } finally {
@@ -185,7 +179,6 @@ export default function GrowthChallengeDetail({
     }
   };
 
-  const criteria = criteriaLines(challenge.criteria);
   const linked = artifacts.filter((artifact) => artifact.challengeId === challenge.id);
   const challengeTasks = [
     ...tasks.filter(
@@ -195,72 +188,126 @@ export default function GrowthChallengeDetail({
       (task) => task.challenge?.id === challenge.id && task.completedAt !== null,
     ),
   ];
-  const challengeTaskIds = new Set(challengeTasks.map((task) => task.id));
-  const challengePredictions = predictions.filter(
-    (prediction) =>
-      prediction.challenge?.id === challenge.id ||
-      (prediction.task !== null && challengeTaskIds.has(prediction.task.id)),
-  );
-  const pendingPredictions = challengePredictions.filter(
-    (prediction) => prediction.actual === null,
-  );
-  const settledPredictions = challengePredictions.filter(
-    (prediction) => prediction.actual !== null,
-  );
-  const scopedAccuracy = selfAccuracy(challengePredictions);
-  const hasDefinition = [challenge.description, challenge.goal, challenge.criteria].some(
-    (value) => value.trim() !== "",
-  );
   const isSettled = challenge.status !== "open";
-
-  const metaRow = (
-    <div className="flex flex-wrap items-center gap-2 text-caption text-faint">
-      <span className="inline-flex items-center gap-1">
-        <ChallengeStatusIcon value={challenge.status} />
-        {t[CHALLENGE_STATUS_KEYS[challenge.status]]}
-      </span>
-      <Badge variant="outline">{levelGrade(challenge.difficultyLevel)}</Badge>
-      {challenge.capabilityName && (
-        <span className="inline-flex min-w-0 items-center gap-0.5">
-          <span className="truncate">{challenge.capabilityName}</span>
-          {challenge.capabilityId !== null && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              title={t["growth.openCapability"]}
-              aria-label={t["growth.openCapability"]}
-              onClick={() => onOpenCapability(challenge.capabilityId!)}
-            >
-              <ArrowUpRight size={12} />
-            </Button>
-          )}
-        </span>
-      )}
-      {challenge.seasonTitle && <span className="truncate">{challenge.seasonTitle}</span>}
-      {challenge.resolvedOn && <span className="tabular-nums">{challenge.resolvedOn}</span>}
-      {challenge.attribution && (
-        <Badge variant="outline">{t[ATTRIBUTION_KEYS[challenge.attribution]]}</Badge>
-      )}
-    </div>
-  );
+  const editBodyClassName = twoColumn ? "flex min-h-0 flex-1 flex-col p-0" : "p-0";
+  const displayBodyClassName = twoColumn
+    ? "min-h-0 flex-1 overflow-y-auto p-3"
+    : "p-3";
 
   const summaryCard = (
     <SectionCard
-      title={t["growth.challenge.summary"]}
-      tintColor={tagColor("violet")}
+      title={challenge.title}
+      showHeader={false}
+      tintScope="full"
+      tintColor={seasonPalette}
       className="flex-shrink-0"
-      bodyClassName="p-3"
+      bodyClassName="space-y-3 p-4"
+      style={{ borderColor: seasonPalette.name, borderWidth: 2 }}
     >
-      {metaRow}
+      <div className="flex min-w-0 flex-wrap items-start gap-2">
+        <h3
+          className="text-[20px] font-semibold leading-tight text-primary break-words"
+          style={{ textShadow: `0 0 18px ${seasonPalette.bar}66` }}
+        >
+          {challenge.title}
+        </h3>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          <Badge variant="outline" className="flex items-center gap-1">
+            <ChallengeStatusIcon value={challenge.status} />
+            {t[CHALLENGE_STATUS_KEYS[challenge.status]]}
+          </Badge>
+          <GrowthGradeMark
+            level={challenge.difficultyLevel}
+            variant="chip"
+            title={t["growth.challengeDifficulty"]}
+          />
+        </div>
+      </div>
+
+      {challenge.description.trim() && (
+        <p
+          className="whitespace-pre-wrap border-l-2 pl-3 text-body leading-relaxed text-primary"
+          style={{ borderColor: seasonPalette.bar }}
+        >
+          {challenge.description}
+        </p>
+      )}
+
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+        {challenge.capabilityName && (
+          <div className="min-w-0">
+            <dt className="text-caption text-faint">{t["growth.challengeCapability"]}</dt>
+            <dd className="mt-0.5 flex min-w-0 items-center gap-0.5">
+              <span className="truncate text-caption text-secondary">
+                {challenge.capabilityName}
+              </span>
+              {challenge.capabilityId !== null && (
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  title={t["growth.openCapability"]}
+                  aria-label={t["growth.openCapability"]}
+                  onClick={() => onOpenCapability(challenge.capabilityId!)}
+                >
+                  <ArrowUpRight size={12} />
+                </Button>
+              )}
+            </dd>
+          </div>
+        )}
+        {challenge.seasonTitle && (
+          <div className="min-w-0">
+            <dt className="text-caption text-faint">{t["growth.challengeSeason"]}</dt>
+            <dd className="mt-0.5 truncate text-caption text-secondary">
+              {challenge.seasonTitle}
+            </dd>
+          </div>
+        )}
+        <div className="min-w-0">
+          <dt className="text-caption text-faint">{t["growth.challengeCreatedOn"]}</dt>
+          <dd className="mt-0.5 text-caption tabular-nums text-secondary">
+            {localDateFromStamp(challenge.createdAt)}
+          </dd>
+        </div>
+        {challenge.resolvedOn && (
+          <div className="min-w-0">
+            <dt className="text-caption text-faint">{t["growth.challengeResolvedOn"]}</dt>
+            <dd className="mt-0.5 text-caption tabular-nums text-secondary">
+              {challenge.resolvedOn}
+            </dd>
+          </div>
+        )}
+      </dl>
+
+      {challenge.criteria.trim() && (
+        <div className="rounded-card border border-strong/40 p-3">
+          <span className="block text-caption font-medium text-muted">
+            {t["growth.challengeCriteria"]}
+          </span>
+          <div className="mt-1">
+            <Paragraph>{challenge.criteria}</Paragraph>
+          </div>
+        </div>
+      )}
     </SectionCard>
   );
 
   const processEditAction = !processEditing ? (
     <Button
+      ref={processEditRef}
       variant="ghost"
       size="icon-xs"
-      title={t["growth.challengeProcessEdit"]}
-      aria-label={t["growth.challengeProcessEdit"]}
+      disabled={reflectionEditing}
+      title={
+        reflectionEditing
+          ? t["growth.cardEditorBusy"]
+          : t["growth.challengeProcessEdit"]
+      }
+      aria-label={
+        reflectionEditing
+          ? t["growth.cardEditorBusy"]
+          : t["growth.challengeProcessEdit"]
+      }
       onClick={() => {
         setProcessDraft(challenge.body);
         setProcessEditing(true);
@@ -270,36 +317,7 @@ export default function GrowthChallengeDetail({
     </Button>
   ) : undefined;
 
-  const processBody = processEditing ? (
-    <div className="space-y-2">
-      <Textarea
-        autoFocus
-        className="w-full"
-        rows={8}
-        value={processDraft}
-        placeholder={t["growth.challengeProcessPlaceholder"]}
-        onChange={(event) => setProcessDraft(event.target.value)}
-      />
-      <div className="flex justify-end gap-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={processSaving}
-          onClick={() => setProcessEditing(false)}
-        >
-          {t["growth.cancel"]}
-        </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={processSaving}
-          onClick={() => void saveProcess()}
-        >
-          {t["growth.save"]}
-        </Button>
-      </div>
-    </div>
-  ) : challenge.body.trim() ? (
+  const processBody = challenge.body.trim() ? (
     <Suspense
       fallback={
         <div className="flex items-center gap-2 py-2 text-caption text-faint">
@@ -311,17 +329,25 @@ export default function GrowthChallengeDetail({
       <GrowthMarkdown content={challenge.body} />
     </Suspense>
   ) : (
-    <div className="rounded-control border border-dashed border-line/40 px-3 py-4 text-caption text-faint">
-      {t["growth.challengeProcessEmpty"]}
-    </div>
+    <p className="text-caption text-faint">{t["growth.challengeProcessEmpty"]}</p>
   );
 
   const reflectionEditAction = !reflectionEditing ? (
     <Button
+      ref={reflectionEditRef}
       variant="ghost"
       size="icon-xs"
-      title={t["growth.challengeReflectionEdit"]}
-      aria-label={t["growth.challengeReflectionEdit"]}
+      disabled={processEditing}
+      title={
+        processEditing
+          ? t["growth.cardEditorBusy"]
+          : t["growth.challengeReflectionEdit"]
+      }
+      aria-label={
+        processEditing
+          ? t["growth.cardEditorBusy"]
+          : t["growth.challengeReflectionEdit"]
+      }
       onClick={() => {
         setReflectionDraft(challenge.reflection);
         setReflectionEditing(true);
@@ -331,112 +357,62 @@ export default function GrowthChallengeDetail({
     </Button>
   ) : undefined;
 
-  const settlementBody = (
-    <>
-      {challenge.resultNote.trim() && (
-        <Section label={t["growth.challengeResult"]}>
-          <Paragraph>{challenge.resultNote}</Paragraph>
-        </Section>
-      )}
-      <div className="space-y-1.5">
-        <div className="flex items-center gap-1.5">
-          <h4 className="text-caption font-medium text-muted">
-            {t["growth.challengeReflection"]}
-          </h4>
-          {reflectionEditAction}
-        </div>
-        {reflectionEditing ? (
-          <div className="space-y-2">
-            <Textarea
-              autoFocus
-              className="w-full"
-              rows={6}
-              value={reflectionDraft}
-              placeholder={t["growth.challengeReflectionPlaceholder"]}
-              onChange={(event) => setReflectionDraft(event.target.value)}
-            />
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={reflectionSaving}
-                onClick={() => setReflectionEditing(false)}
-              >
-                {t["growth.cancel"]}
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={reflectionSaving}
-                onClick={() => void saveReflection()}
-              >
-                {t["growth.save"]}
-              </Button>
-            </div>
-          </div>
-        ) : challenge.reflection.trim() ? (
-          <Paragraph>{challenge.reflection}</Paragraph>
-        ) : (
-          <div className="rounded-control border border-dashed border-line/40 px-3 py-4 text-caption text-faint">
-            {t["growth.challengeReflectionEmpty"]}
-          </div>
-        )}
-      </div>
-    </>
+  const reflectionBody = challenge.reflection.trim() ? (
+    <Paragraph>{challenge.reflection}</Paragraph>
+  ) : (
+    <p className="text-caption text-faint">{t["growth.challengeReflectionEmpty"]}</p>
   );
 
-  const mainContent = (
-    <div className="flex flex-col">
-      {hasDefinition && (
-        <Group label={t["growth.challengeDefinition"]}>
-          {challenge.description.trim() && (
-            <Section label={t["growth.challengeDescription"]}>
-              <Paragraph>{challenge.description}</Paragraph>
-            </Section>
-          )}
-
-          {challenge.goal.trim() && (
-            <Section label={t["growth.challengeGoal"]}>
-              <Paragraph>{challenge.goal}</Paragraph>
-            </Section>
-          )}
-
-          {criteria.length > 0 && (
-            <Section label={t["growth.challengeCriteria"]}>
-              <ul className="list-disc space-y-1 pl-5 text-body leading-relaxed text-secondary">
-                {criteria.map((line, index) => (
-                  <li key={`${index}-${line}`}>{line}</li>
-                ))}
-              </ul>
-            </Section>
-          )}
-        </Group>
-      )}
-
-      <Group
-        label={t["growth.challengeProcess"]}
-        action={processEditAction}
-      >
-        {processBody}
-      </Group>
-
-      {isSettled && (
-        <Group label={t["growth.challengeSettlement"]}>
-          {settlementBody}
-        </Group>
-      )}
-    </div>
-  );
-
-  const contentCard = (
+  const processCard = (
     <SectionCard
-      title={t["growth.challenge.content"]}
+      title={t["growth.challengeProcess"]}
+      headerActions={processEditAction}
       className={twoColumn ? "flex min-h-0 flex-1 flex-col" : ""}
-      bodyClassName={twoColumn ? "min-h-0 flex-1 overflow-y-auto p-3" : "p-3"}
+      bodyClassName={processEditing ? editBodyClassName : displayBodyClassName}
     >
-      {mainContent}
+      {processEditing ? (
+        <GrowthCardEditor
+          value={processDraft}
+          placeholder={t["growth.challengeProcessPlaceholder"]}
+          hint={t["growth.markdownHint"]}
+          dirty={processDirty}
+          saving={processSaving}
+          fillHeight={twoColumn}
+          minHeightClassName="min-h-[240px]"
+          onChange={setProcessDraft}
+          onSave={() => void saveProcess()}
+          onCancel={exitProcessEdit}
+        />
+      ) : (
+        processBody
+      )}
     </SectionCard>
   );
+
+  const reflectionCard = isSettled ? (
+    <SectionCard
+      title={t["growth.challengeReflection"]}
+      headerActions={reflectionEditAction}
+      className={twoColumn ? "flex min-h-0 flex-1 flex-col" : ""}
+      bodyClassName={reflectionEditing ? editBodyClassName : displayBodyClassName}
+    >
+      {reflectionEditing ? (
+        <GrowthCardEditor
+          value={reflectionDraft}
+          placeholder={t["growth.challengeReflectionPlaceholder"]}
+          dirty={reflectionDirty}
+          saving={reflectionSaving}
+          fillHeight={twoColumn}
+          minHeightClassName="min-h-[180px]"
+          onChange={setReflectionDraft}
+          onSave={() => void saveReflection()}
+          onCancel={exitReflectionEdit}
+        />
+      ) : (
+        reflectionBody
+      )}
+    </SectionCard>
+  ) : null;
 
   const sideSections = (
     <>
@@ -473,82 +449,6 @@ export default function GrowthChallengeDetail({
                 onOpen={() => onOpenTask(task)}
                 onToggle={() => void toggle(task)}
                 onDelete={() => onDeleteTask(task)}
-                onPredict={() => onPredictTask(task)}
-              />
-            ))}
-          </div>
-        )}
-      </SectionCard>
-
-      <SectionCard
-        title={t["growth.challenge.predictions"]}
-        count={challengePredictions.length}
-        tintColor={tagColor("blue")}
-        className={twoColumn ? "flex min-h-0 flex-1 flex-col" : ""}
-        headerActions={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            title={t["growth.predictionAdd"]}
-            aria-label={t["growth.predictionAdd"]}
-            onClick={() =>
-              onNewPrediction({
-                capabilityId: challenge.capabilityId,
-                challenge: { id: challenge.id, title: challenge.title },
-                subject: challenge.title,
-              })
-            }
-          >
-            <Plus size={14} />
-          </Button>
-        }
-        bodyClassName={twoColumn ? "min-h-0 flex-1 overflow-y-auto p-2" : "p-2"}
-      >
-        <p className="px-1 pb-1 text-caption text-faint">
-          {t["growth.capability.accuracy"]} ·{" "}
-          <span className="tabular-nums text-secondary">
-            {scopedAccuracy.score === null ? "—" : scopedAccuracy.score}
-          </span>
-          {" · "}
-          {t["growth.accuracyCount"].replace("{count}", String(scopedAccuracy.count))}
-        </p>
-        {challengePredictions.length === 0 ? (
-          <EmptyState size="card" text={t["growth.challenge.noPredictions"]} />
-        ) : (
-          <div>
-            {pendingPredictions.map((row) => (
-              <ItemRow
-                key={row.id}
-                tooltip={row.note || undefined}
-                leading={
-                  <Badge palette={tagColor(PREDICTION_KIND_COLORS[row.kind])}>
-                    {t[PREDICTION_KIND_KEYS[row.kind]]}
-                  </Badge>
-                }
-                title={row.subject}
-                meta={
-                  <span className="flex-shrink-0 text-caption tabular-nums text-faint">
-                    {t["growth.predictionExpected"]} {row.predicted} · {row.predictedOn}
-                  </span>
-                }
-                onPrimaryClick={() => onSettlePrediction(row)}
-              />
-            ))}
-            {settledPredictions.map((row) => (
-              <ItemRow
-                key={row.id}
-                tooltip={row.note || undefined}
-                leading={
-                  <Badge palette={tagColor(PREDICTION_KIND_COLORS[row.kind])}>
-                    {t[PREDICTION_KIND_KEYS[row.kind]]}
-                  </Badge>
-                }
-                title={row.subject}
-                meta={
-                  <span className="flex-shrink-0 text-caption tabular-nums text-faint">
-                    {row.predicted} → {row.actual} · {row.predictedOn}
-                  </span>
-                }
               />
             ))}
           </div>
@@ -597,51 +497,70 @@ export default function GrowthChallengeDetail({
   );
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={challenge.title}
-      layout="document"
-      position="center"
-      headerActions={
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          title={t["growth.edit"]}
-          aria-label={t["growth.edit"]}
-          onClick={() => onEdit(challenge)}
-        >
-          <Pencil size={15} />
-        </Button>
-      }
-      footer={
-        challenge.status === "open" ? (
-          <Button variant="primary" size="sm" onClick={() => onResolve(challenge)}>
-            {t["growth.challengeResolve"]}
-          </Button>
-        ) : undefined
-      }
-    >
-      <div
-        ref={bodyRef}
-        className={`w-full ${twoColumn ? "flex h-full min-h-0 flex-col" : ""}`}
+    <>
+      <Modal
+        open={open}
+        onClose={requestClose}
+        title={t["growth.challengeDetailTitle"]}
+        layout="document"
+        position="center"
+        headerActions={
+          <>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title={t["growth.edit"]}
+              aria-label={t["growth.edit"]}
+              onClick={() => onEdit(challenge)}
+            >
+              <Pencil size={15} />
+            </Button>
+            {challenge.status === "open" && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title={t["growth.challengeResolve"]}
+                aria-label={t["growth.challengeResolve"]}
+                onClick={() => onResolve(challenge)}
+              >
+                <Flag size={15} />
+              </Button>
+            )}
+          </>
+        }
       >
-        {twoColumn ? (
-          <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-[minmax(0,1fr)_380px] gap-6">
-            <div className="flex min-h-0 flex-col gap-3">
-              {summaryCard}
-              {contentCard}
+        <div
+          ref={bodyRef}
+          className={`w-full ${twoColumn ? "flex h-full min-h-0 flex-col" : ""}`}
+        >
+          {twoColumn ? (
+            <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-[minmax(0,1fr)_380px] gap-6">
+              <div className="flex min-h-0 flex-col gap-3">
+                {summaryCard}
+                {processCard}
+                {reflectionCard}
+              </div>
+              <div className="flex min-h-0 flex-col gap-3">{sideSections}</div>
             </div>
-            <div className="flex min-h-0 flex-col gap-3">{sideSections}</div>
-          </div>
-        ) : (
-          <div className="space-y-5">
-            {summaryCard}
-            {contentCard}
-            {sideSections}
-          </div>
-        )}
-      </div>
-    </Modal>
+          ) : (
+            <div className="space-y-5">
+              {summaryCard}
+              {processCard}
+              {reflectionCard}
+              {sideSections}
+            </div>
+          )}
+        </div>
+      </Modal>
+      <ConfirmDialog
+        open={discardOpen}
+        title={t["growth.cardEditorDiscardTitle"]}
+        message={t["growth.cardEditorDiscardMessage"]}
+        confirmLabel={t["growth.cardEditorDiscardConfirm"]}
+        variant="default"
+        onConfirm={discardAndClose}
+        onClose={() => setDiscardOpen(false)}
+      />
+    </>
   );
 }

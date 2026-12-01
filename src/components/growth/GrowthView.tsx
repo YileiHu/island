@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Brain, Gauge, MessagesSquare, NotebookText, Plus, Puzzle, Route, Sprout } from "lucide-react";
+import { BookOpen, CalendarDays, NotebookPen, Plus, Puzzle, Route, Sprout } from "lucide-react";
 import Button from "../Button";
 import { SkeletonRows } from "../Skeleton";
 import EmptyState from "../EmptyState";
@@ -8,22 +8,26 @@ import { useToolbar, useToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import type {
+  DiaryEntrySummary,
   GrowthArtifact,
   GrowthCapability,
   GrowthChallenge,
-  GrowthPrediction,
   GrowthState,
   GrowthTask,
   GrowthTasksPayload,
 } from "../../shared/models";
+import { capabilityPalette } from "../../lib/growth";
+import { useDiaryVault } from "../../lib/diaryVault";
+import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
+import { makeNoteDoc } from "../../lib/workspace/types";
 import type { Translation } from "../../i18n/zh";
 import GrowthSidebar from "./GrowthSidebar";
 import GrowthBoard from "./GrowthBoard";
 import GrowthChallengeBoard from "./GrowthChallengeBoard";
-import GrowthSelfView from "./GrowthSelfView";
+import GrowthTodayView from "./GrowthTodayView";
+import GrowthDiaryArchive from "./GrowthDiaryArchive";
+import GrowthDiaryRelatedModal from "./GrowthDiaryRelatedModal";
 import GrowthTaskModal from "./GrowthTaskModal";
-import GrowthPredictionModal from "./GrowthPredictionModal";
-import GrowthPredictionSettleModal from "./GrowthPredictionSettleModal";
 import GrowthChronicleView from "./GrowthChronicleView";
 import GrowthCapabilityCard from "./GrowthCapabilityCard";
 import GrowthCapabilityModal from "./GrowthCapabilityModal";
@@ -34,55 +38,57 @@ import GrowthArtifactModal from "./GrowthArtifactModal";
 import GrowthArtifactDetail from "./GrowthArtifactDetail";
 import type {
   GrowthArtifactDefaults,
-  GrowthPredictionLink,
-  GrowthSelfViewKey,
+  GrowthDiaryFilter,
   GrowthTaskDefaults,
   GrowthViewKey,
 } from "./types";
 
 /** Toolbar follows the project convention: it names the current view. */
 const VIEW_META: Record<GrowthViewKey, { icon: typeof Sprout; labelKey: keyof Translation }> = {
+  today: { icon: CalendarDays, labelKey: "growth.view.today" },
+  diary: { icon: NotebookPen, labelKey: "growth.view.diary" },
   capabilities: { icon: Puzzle, labelKey: "growth.view.capabilities" },
   challenges: { icon: Route, labelKey: "growth.view.challenges" },
-  self: { icon: Brain, labelKey: "growth.view.self" },
   chronicle: { icon: BookOpen, labelKey: "growth.view.chronicle" },
 };
 
-/** Toolbar title/icon for each 元认知 section; the sidebar still groups them. */
-const SELF_SECTION_META: Record<
-  GrowthSelfViewKey,
-  { icon: typeof Sprout; labelKey: keyof Translation }
-> = {
-  accuracy: { icon: Gauge, labelKey: "growth.accuracy" },
-  manual: { icon: NotebookText, labelKey: "growth.selfModel" },
-  feedback: { icon: MessagesSquare, labelKey: "growth.feedback" },
-};
-
-// The six domains are seeds, not fixed schema: names live in i18n and are
-// user-editable data afterwards. Only created when the table is empty.
+// The default domains are seeds, not fixed schema: names live in i18n and are
+// user-editable data afterwards. A fresh vault gets all eight; vaults created
+// with the original six are topped up with the two added later (情绪/生活).
 const DEFAULT_DOMAINS: { key: keyof Translation; weight: number }[] = [
-  { key: "growth.domain.cognition", weight: 0.2 },
-  { key: "growth.domain.expression", weight: 0.15 },
+  { key: "growth.domain.cognition", weight: 0.15 },
+  { key: "growth.domain.emotion", weight: 0.1 },
+  { key: "growth.domain.expression", weight: 0.1 },
   { key: "growth.domain.interpersonal", weight: 0.1 },
   { key: "growth.domain.execution", weight: 0.15 },
   { key: "growth.domain.physical", weight: 0.1 },
-  { key: "growth.domain.professional", weight: 0.3 },
+  { key: "growth.domain.life", weight: 0.1 },
+  { key: "growth.domain.professional", weight: 0.2 },
 ];
+
+/** Domains introduced after the original six; existing vaults get them once. */
+const UPGRADE_DOMAIN_KEYS: (keyof Translation)[] = [
+  "growth.domain.emotion",
+  "growth.domain.life",
+];
+const DOMAIN_UPGRADE_STORAGE_KEY = "prism_growth_domains_v2";
 
 interface Props {
   active: boolean;
+  /** Sidebar stays visible while a diary tab owns the workspace. */
+  sidebarActive?: boolean;
 }
 
-export default function GrowthView({ active }: Props) {
+export default function GrowthView({ active, sidebarActive = active }: Props) {
   const { t } = useT();
   const showToast = useToast();
+  const diary = useDiaryVault();
+  const workspace = useWorkspace();
   const [data, setData] = useState<GrowthState | null>(null);
   const [tasks, setTasks] = useState<GrowthTasksPayload>({ open: [], completed: [] });
   const [loaded, setLoaded] = useState(false);
   const [version, setVersion] = useState(0);
-  const [view, setView] = useState<GrowthViewKey>("capabilities");
-  // Which 元认知 sub-item the sidebar has selected; survives leaving the view.
-  const [selfSection, setSelfSection] = useState<GrowthSelfViewKey>("accuracy");
+  const [view, setView] = useState<GrowthViewKey>("today");
   // Set when the chronicle jumps into a specific season; cleared on sidebar nav.
   const [challengeFocus, setChallengeFocus] = useState<number | null>(null);
   const [filterDomainId, setFilterDomainId] = useState<number | null>(null);
@@ -91,8 +97,8 @@ export default function GrowthView({ active }: Props) {
     open: false,
     capability: null,
   });
-  const [reviewOpen, setReviewOpen] = useState(false);
-  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [reviewTarget, setReviewTarget] = useState<GrowthCapability | null>(null);
+  const [evidenceTarget, setEvidenceTarget] = useState<GrowthCapability | null>(null);
   const [deletingCapability, setDeletingCapability] = useState<GrowthCapability | null>(null);
   const [domainModalOpen, setDomainModalOpen] = useState(false);
   const [taskModal, setTaskModal] = useState<{
@@ -101,11 +107,6 @@ export default function GrowthView({ active }: Props) {
     capabilityId: number | null;
     challengeId: number | null;
   }>({ open: false, task: null, capabilityId: null, challengeId: null });
-  const [predictionModal, setPredictionModal] = useState<{
-    open: boolean;
-    link: GrowthPredictionLink | null;
-  }>({ open: false, link: null });
-  const [settlingPrediction, setSettlingPrediction] = useState<GrowthPrediction | null>(null);
   // Set when another surface asks the season board to open one challenge.
   const [challengeToOpen, setChallengeToOpen] = useState<number | null>(null);
   const [deletingTask, setDeletingTask] = useState<GrowthTask | null>(null);
@@ -116,13 +117,15 @@ export default function GrowthView({ active }: Props) {
     artifact: GrowthArtifact | null;
     defaults: GrowthArtifactDefaults;
   }>({ open: false, artifact: null, defaults: {} });
+  const [relatedDiaryFilter, setRelatedDiaryFilter] = useState<GrowthDiaryFilter | null>(null);
+  const [relatedDiaryEntries, setRelatedDiaryEntries] = useState<DiaryEntrySummary[]>([]);
+  const [relatedDiaryLoading, setRelatedDiaryLoading] = useState(false);
   const seededRef = useRef(false);
-  const predictionsRef = useRef<GrowthPrediction[]>([]);
 
   const bump = useCallback(() => setVersion((value) => value + 1), []);
 
-  // Tasks and forecasts are created from several surfaces; the module root owns
-  // the dialogs so every entry point prefills the same links.
+  // Tasks are created from several surfaces; the module root owns the dialog
+  // so every entry point prefills the same links.
   const openNewTask = useCallback((defaults: GrowthTaskDefaults = {}) => {
     setTaskModal({
       open: true,
@@ -134,9 +137,6 @@ export default function GrowthView({ active }: Props) {
   const openTask = useCallback((task: GrowthTask) => {
     setTaskModal({ open: true, task, capabilityId: null, challengeId: null });
   }, []);
-  const openPrediction = useCallback((link: GrowthPredictionLink) => {
-    setPredictionModal({ open: true, link });
-  }, []);
   const openChallenge = useCallback((challenge: GrowthChallenge) => {
     setChallengeFocus(challenge.seasonId);
     setChallengeToOpen(challenge.id);
@@ -146,31 +146,62 @@ export default function GrowthView({ active }: Props) {
     setSelectedId(capabilityId);
     setView("capabilities");
   }, []);
+  const openToday = useCallback(() => setView("today"), []);
 
-  // The completion toast offers the next step: settle a forecast linked to the
-  // task, or undo the completion when there is none.
+  const diaryVaultPath = diary.vaultPath;
+  const diaryLocked = diary.locked;
+  const diaryReady = diary.diaryReady;
+  // Only a readable or locked diary has a usable path for chronicle reads.
+  const diaryPassPath = diaryReady || diaryLocked ? diaryVaultPath : "";
+  // Async related-diary reads must not land after the vault locks; the lock
+  // effect below clears the visible list, and this ref stops a late reply.
+  const diaryReadyRef = useRef(diaryReady);
+  diaryReadyRef.current = diaryReady;
+
+  const openRelatedDiary = useCallback(async (filter: GrowthDiaryFilter) => {
+    if (!diaryReady) return;
+    setRelatedDiaryFilter(filter);
+    setRelatedDiaryEntries([]);
+    setRelatedDiaryLoading(true);
+    try {
+      const entries = await window.prism.getRelatedDiary({
+        vaultPath: diaryVaultPath,
+        from: filter.from,
+        to: filter.to,
+      });
+      if (diaryReadyRef.current) setRelatedDiaryEntries(entries);
+    } catch {
+      if (diaryReadyRef.current) setRelatedDiaryEntries([]);
+    } finally {
+      setRelatedDiaryLoading(false);
+    }
+  }, [diaryReady, diaryVaultPath]);
+
+  const openDiaryEntry = useCallback((entry: DiaryEntrySummary) => {
+    if (!diaryReady) return;
+    setRelatedDiaryFilter(null);
+    setSelectedId(null);
+    setArtifactDetail(null);
+    window.dispatchEvent(new Event("prism:growth-close-details"));
+    workspace.openDoc(makeNoteDoc(diaryVaultPath, entry.path, entry.title, "diary"));
+  }, [diaryReady, diaryVaultPath, workspace]);
+
+  const openSeason = useCallback((seasonId: number | null) => {
+    setChallengeFocus(seasonId);
+    setView("challenges");
+  }, []);
+
+  useEffect(() => {
+    if (diaryReady) return;
+    setRelatedDiaryFilter(null);
+    setRelatedDiaryEntries([]);
+  }, [diaryReady]);
+
+  // The completion toast offers undo; reopened tasks just report the change.
   const handleTaskToggled = useCallback(
     (task: GrowthTask, action: "completed" | "reopened") => {
       if (action === "reopened") {
         showToast(t["growth.tasks.reopenedToast"].replace("{title}", task.title), "success");
-        return;
-      }
-      const pending = predictionsRef.current.filter(
-        (row) => row.task?.id === task.id && row.actual === null,
-      );
-      if (pending.length > 0) {
-        showToast(
-          t["growth.tasks.completedPendingToast"]
-            .replace("{title}", task.title)
-            .replace("{count}", String(pending.length)),
-          {
-            type: "success",
-            action: {
-              label: t["growth.predictionSettle"],
-              onClick: () => setSettlingPrediction(pending[0]),
-            },
-          },
-        );
         return;
       }
       showToast(t["growth.tasks.completedToast"].replace("{title}", task.title), {
@@ -275,21 +306,37 @@ export default function GrowthView({ active }: Props) {
     };
   }, [version]);
 
-  // First run: seed the six domains with localized names, but only when the
-  // module is actually opened. Idempotent - the ref stops a retry loop if the
-  // insert fails (names are UNIQUE).
+  // Seed the eight domains with localized names when the module is opened.
+  // Existing vaults are topped up with the domains added after the original
+  // six; the localized-name check leaves renames alone. Idempotent - the ref
+  // stops a retry loop inside a session, and the storage flag stops the
+  // top-up from repeating on later launches.
   useEffect(() => {
     if (!active) return;
-    if (!data || data.domains.length > 0 || seededRef.current) return;
+    if (!data || seededRef.current) return;
     seededRef.current = true;
+    const empty = data.domains.length === 0;
+    const upgraded = localStorage.getItem(DOMAIN_UPGRADE_STORAGE_KEY) === "done";
+    if (!empty && upgraded) return;
     let cancelled = false;
     void (async () => {
       try {
-        for (const domain of DEFAULT_DOMAINS) {
-          await window.prism.createGrowthDomain(t[domain.key], domain.weight);
+        if (empty) {
+          for (const domain of DEFAULT_DOMAINS) {
+            await window.prism.createGrowthDomain(t[domain.key], domain.weight);
+          }
+        } else {
+          const names = new Set(data.domains.map((domain) => domain.name));
+          for (const key of UPGRADE_DOMAIN_KEYS) {
+            if (names.has(t[key])) continue;
+            const domain = DEFAULT_DOMAINS.find((item) => item.key === key);
+            await window.prism.createGrowthDomain(t[key], domain?.weight ?? 0.1);
+          }
         }
+        localStorage.setItem(DOMAIN_UPGRADE_STORAGE_KEY, "done");
       } catch {
-        // A partial seed is still usable; the user can rename/add later.
+        // A partial seed is still usable; the flag is only written after the
+        // whole pass succeeds, so the next launch retries the missing rows.
       }
       if (!cancelled) bump();
     })();
@@ -304,6 +351,14 @@ export default function GrowthView({ active }: Props) {
     return () => window.removeEventListener("growth-changed", handler);
   }, [bump]);
 
+  // A diary-origin note tab's back button asks the module to show the diary
+  // view before the workspace is hidden.
+  useEffect(() => {
+    const openDiary = () => setView("diary");
+    window.addEventListener("prism:open-growth-diary", openDiary);
+    return () => window.removeEventListener("prism:open-growth-diary", openDiary);
+  }, []);
+
   useEffect(() => {
     if (active) bump();
   }, [active, bump]);
@@ -316,21 +371,31 @@ export default function GrowthView({ active }: Props) {
     if (!data || !selected) return null;
     return data.domains.find((domain) => domain.id === selected.domainId) ?? null;
   }, [data, selected]);
-  const selectedParentName = useMemo(() => {
-    if (!data || !selected || selected.parentId === null) return null;
-    return data.capabilities.find((item) => item.id === selected.parentId)?.name ?? null;
-  }, [data, selected]);
   const domains = data?.domains ?? [];
   const capabilities = data?.capabilities ?? [];
+  const capabilityColors = useMemo(
+    () => capabilityPalette(domains, capabilities),
+    [domains, capabilities],
+  );
   const challenges = data?.challenges ?? [];
   const artifacts = data?.artifacts ?? [];
   const seasons = data?.seasons ?? [];
   const currentSeason = seasons.find((season) => season.closedAt === null) ?? null;
-  const predictions = data?.predictions ?? [];
-  predictionsRef.current = predictions;
-  const selfModel = data?.selfModel ?? [];
-  const feedback = data?.feedback ?? [];
+  // The capability page's 本赛季 lens: capabilities any challenge of the
+  // running season points at. Null means no season is running, so the lens
+  // stays disabled.
+  const seasonCapabilityIds = useMemo(() => {
+    if (!currentSeason) return null;
+    const ids = new Set<number>();
+    for (const challenge of challenges) {
+      if (challenge.seasonId === currentSeason.id && challenge.capabilityId !== null) {
+        ids.add(challenge.capabilityId);
+      }
+    }
+    return ids;
+  }, [challenges, currentSeason]);
   const annualNotes = data?.annualNotes ?? [];
+  const chronicleEntries = data?.chronicleEntries ?? [];
 
   const openNew = useCallback(() => {
     setCapabilityModal({ open: true, capability: null });
@@ -345,45 +410,67 @@ export default function GrowthView({ active }: Props) {
   const challengeActions = useToolbar("growth:challenge-actions");
   // The capability board registers its filters and count the same way.
   const capabilityActions = useToolbar("growth:capability-actions");
-  // Metacognition registers the active section's action; the section switch
-  // itself lives in the sidebar.
-  const selfControls = useToolbar("growth:self-controls");
-  // The chronicle page owns the "edit annual page" action.
+  // The chronicle page owns the year filter plus the add-moment / edit-summary
+  // actions for the selected year.
   const chronicleActions = useToolbar("growth:chronicle-actions");
+  // Today's page owns the date subtitle and the diary-vault lock action; the
+  // embedded editor contributes its mode toggle and insert action. The archive
+  // page owns its own subtitle, year filter and lock action.
+  const todayActions = useToolbar("growth:today-actions");
+  const diaryActions = useToolbar("growth:diary-actions");
+  const diaryEditorActions = useToolbar("growth:diary-editor");
 
-  // The sidebar owns navigation; the toolbar keeps only the contextual create
-  // action. The capability page always reads as "能力"; each 元认知 sub-item
-  // shows its own name and icon (自知度 / 说明书 / 他评) instead of the group.
-  const selfMeta = view === "self" ? SELF_SECTION_META[selfSection] : null;
-  const ViewIcon = selfMeta?.icon ?? VIEW_META[view].icon;
-  const viewLabelKey = selfMeta?.labelKey ?? VIEW_META[view].labelKey;
+  // Empty pages already carry their create CTA inside the guide; the toolbar
+  // entries would only duplicate it, so they stay hidden until there is data.
+  const capabilitiesEmpty = loaded && data !== null && capabilities.length === 0;
+  const seasonsEmpty = loaded && data !== null && seasons.length === 0;
+
+  const ViewIcon = VIEW_META[view].icon;
+  const viewLabelKey = VIEW_META[view].labelKey;
   const toolbar = useMemo(
     () => ({
       title: (
         <span className="flex items-center gap-2 text-body font-medium text-primary">
-          <ViewIcon size={15} className="text-[var(--accent-text)]" />
+          <ViewIcon size={14} className="text-[var(--accent-text)]" />
           {t[viewLabelKey]}
         </span>
       ),
-      subtitle: view === "capabilities" ? capabilityActions?.subtitle : undefined,
+      subtitle:
+        view === "today"
+          ? todayActions?.subtitle
+          : view === "diary"
+            ? diaryActions?.subtitle
+            : view === "capabilities" && !capabilitiesEmpty
+              ? capabilityActions?.subtitle
+              : undefined,
+      controls: view === "today" ? diaryEditorActions?.controls : undefined,
       actions:
-        view === "challenges" ? (
-          challengeActions?.actions
+        view === "today" ? (
+          diaryEditorActions?.actions || todayActions?.actions ? (
+            <>
+              {diaryEditorActions?.actions}
+              {todayActions?.actions}
+            </>
+          ) : undefined
+        ) : view === "challenges" ? (
+          seasonsEmpty ? undefined : challengeActions?.actions
         ) : view === "capabilities" ? (
-          <>
-            {capabilityActions?.actions}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={t["growth.newCapability"]}
-              aria-label={t["growth.newCapability"]}
-              onClick={openNew}
-            >
-              <Plus size={15} />
-            </Button>
-          </>
-        ) : view === "self" ? (
-          selfControls?.actions
+          capabilitiesEmpty ? undefined : (
+            <>
+              {capabilityActions?.actions}
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title={t["growth.newCapability"]}
+                aria-label={t["growth.newCapability"]}
+                onClick={openNew}
+              >
+                <Plus size={15} />
+              </Button>
+            </>
+          )
+        ) : view === "diary" ? (
+          diaryActions?.actions
         ) : view === "chronicle" ? (
           chronicleActions?.actions
         ) : undefined,
@@ -395,8 +482,12 @@ export default function GrowthView({ active }: Props) {
       openNew,
       challengeActions,
       capabilityActions,
-      selfControls,
       chronicleActions,
+      todayActions,
+      diaryActions,
+      diaryEditorActions,
+      capabilitiesEmpty,
+      seasonsEmpty,
     ],
   );
   useToolbarContribution("module:growth", toolbar);
@@ -418,20 +509,15 @@ export default function GrowthView({ active }: Props) {
   return (
     <div className="flex h-full">
       <GrowthSidebar
-        active={active}
+        active={sidebarActive}
         view={view}
         onView={(next) => {
           setChallengeFocus(null);
           // The sidebar's 能力 entry always lands on the all-domain 总览;
           // domain chips/additional navigation narrow it afterwards.
           if (next === "capabilities") setFilterDomainId(null);
+          if (!active) workspace.showModule("growth");
           setView(next);
-        }}
-        selfSection={selfSection}
-        onSelfSection={(next) => {
-          setChallengeFocus(null);
-          setSelfSection(next);
-          setView("self");
         }}
         capabilityCount={capabilities.length}
         openChallengeCount={challenges.filter((item) => item.status === "open").length}
@@ -448,6 +534,19 @@ export default function GrowthView({ active }: Props) {
             title={t["nav.growth"]}
             description={t["growth.loadFailed"]}
           />
+        ) : view === "today" ? (
+          <GrowthTodayView
+            active={active}
+            tasks={tasks}
+            capabilityColors={capabilityColors}
+            challenges={challenges}
+            seasons={seasons}
+            onOpenTask={openTask}
+            onDeleteTask={setDeletingTask}
+            onTaskToggled={handleTaskToggled}
+            onChanged={bump}
+            onOpenSeason={openSeason}
+          />
         ) : view === "challenges" ? (
           <GrowthChallengeBoard
             seasons={seasons}
@@ -456,22 +555,12 @@ export default function GrowthView({ active }: Props) {
             capabilities={capabilities}
             domains={domains}
             tasks={tasks}
-            predictions={predictions}
             focusSeasonId={challengeFocus}
             openChallengeId={challengeToOpen}
             onChallengeOpened={() => setChallengeToOpen(null)}
             onChanged={bump}
             onOpenTask={openTask}
             onNewTask={openNewTask}
-            onPredictTask={(task) =>
-              openPrediction({
-                capabilityId: task.capability?.id ?? null,
-                task: { id: task.id, title: task.title },
-                subject: task.title,
-              })
-            }
-            onNewPrediction={openPrediction}
-            onSettlePrediction={setSettlingPrediction}
             onDeleteTask={setDeletingTask}
             onTaskToggled={handleTaskToggled}
             onOpenCapability={openCapabilityById}
@@ -479,18 +568,14 @@ export default function GrowthView({ active }: Props) {
             onEditArtifact={editArtifact}
             onNewArtifact={openNewArtifact}
             onDeleteArtifact={setDeletingArtifact}
+            diaryReady={diaryReady}
+            onOpenRelatedDiary={openRelatedDiary}
           />
-        ) : view === "self" ? (
-          <GrowthSelfView
-            predictions={predictions}
-            selfModel={selfModel}
-            feedback={feedback}
-            section={selfSection}
-            onNewPrediction={() =>
-              openPrediction({ capabilityId: null, challenge: null, task: null })
-            }
-            onSettlePrediction={setSettlingPrediction}
-            onChanged={bump}
+        ) : view === "diary" ? (
+          <GrowthDiaryArchive
+            active={active}
+            tasks={tasks}
+            onOpenToday={openToday}
           />
         ) : view === "chronicle" ? (
           <GrowthChronicleView
@@ -499,40 +584,38 @@ export default function GrowthView({ active }: Props) {
             challenges={challenges}
             artifacts={artifacts}
             annualNotes={annualNotes}
+            chronicleEntries={chronicleEntries}
+            domains={domains}
+            capabilities={capabilities}
+            tasks={tasks}
             onOpenSeason={(seasonId) => {
               setChallengeFocus(seasonId);
               setView("challenges");
             }}
-            onOpenCapabilities={() => {
-              setFilterDomainId(null);
-              setView("capabilities");
-            }}
             onOpenArtifact={openArtifact}
             onDeleteArtifact={setDeletingArtifact}
             onChanged={bump}
+            diaryReady={diaryReady}
+            diaryLocked={diaryLocked}
+            diaryVaultPath={diaryPassPath}
+            onOpenToday={openToday}
+            onOpenDiaryEntry={openDiaryEntry}
           />
         ) : (
           <GrowthBoard
             domains={domains}
             capabilities={capabilities}
+            seasonCapabilityIds={seasonCapabilityIds}
             filterDomainId={filterDomainId}
             onFilterDomain={setFilterDomainId}
             onEditDomains={() => setDomainModalOpen(true)}
             onOpen={openCapability}
             onNew={openNew}
+            onEditCapability={(capability) => setCapabilityModal({ open: true, capability })}
+            onReviewCapability={setReviewTarget}
+            onAddEvidence={setEvidenceTarget}
+            onNewTask={(capability) => openNewTask({ capabilityId: capability.id })}
             onDeleteCapability={setDeletingCapability}
-            tasks={tasks}
-            onOpenTask={openTask}
-            onDeleteTask={setDeletingTask}
-            onPredictTask={(task) =>
-              openPrediction({
-                capabilityId: task.capability?.id ?? null,
-                task: { id: task.id, title: task.title },
-                subject: task.title,
-              })
-            }
-            onTaskToggled={handleTaskToggled}
-            onChanged={bump}
           />
         )}
       </div>
@@ -541,27 +624,16 @@ export default function GrowthView({ active }: Props) {
         open={selected !== null}
         capability={selected}
         domain={selectedDomain}
-        parentName={selectedParentName}
         onClose={() => setSelectedId(null)}
         onEdit={() => setCapabilityModal({ open: true, capability: selected })}
-        onReview={() => setReviewOpen(true)}
-        onAddEvidence={() => setEvidenceOpen(true)}
+        onReview={() => setReviewTarget(selected)}
+        onAddEvidence={() => setEvidenceTarget(selected)}
         onChanged={bump}
         tasks={tasks}
         challenges={challenges}
-        predictions={predictions}
         onOpenTask={openTask}
         onDeleteTask={setDeletingTask}
         onNewTask={openNewTask}
-        onPredictTask={(task) =>
-          openPrediction({
-            capabilityId: task.capability?.id ?? null,
-            task: { id: task.id, title: task.title },
-            subject: task.title,
-          })
-        }
-        onNewPrediction={openPrediction}
-        onSettlePrediction={setSettlingPrediction}
         onOpenChallenge={openChallenge}
         onTaskToggled={handleTaskToggled}
       />
@@ -570,25 +642,24 @@ export default function GrowthView({ active }: Props) {
         open={capabilityModal.open}
         capability={capabilityModal.capability}
         domains={domains}
-        capabilities={capabilities}
         defaultDomainId={filterDomainId}
         onClose={() => setCapabilityModal({ open: false, capability: null })}
         onSaved={bump}
       />
 
       <GrowthReviewModal
-        open={reviewOpen && selected !== null}
-        capability={selected}
+        open={reviewTarget !== null}
+        capability={reviewTarget}
         challenges={challenges}
-        onClose={() => setReviewOpen(false)}
+        onClose={() => setReviewTarget(null)}
         onReviewed={bump}
       />
 
       <GrowthEvidenceModal
-        open={evidenceOpen && selected !== null}
-        capabilityId={selected?.id ?? null}
-        capabilityName={selected?.name ?? null}
-        onClose={() => setEvidenceOpen(false)}
+        open={evidenceTarget !== null}
+        capabilityId={evidenceTarget?.id ?? null}
+        capabilityName={evidenceTarget?.name ?? null}
+        onClose={() => setEvidenceTarget(null)}
         onSaved={bump}
       />
 
@@ -614,25 +685,11 @@ export default function GrowthView({ active }: Props) {
         onSaved={bump}
       />
 
-      <GrowthPredictionModal
-        open={predictionModal.open}
-        link={predictionModal.link}
-        capabilities={capabilities}
-        domains={domains}
-        onClose={() => setPredictionModal({ open: false, link: null })}
-        onSaved={bump}
-      />
-
-      <GrowthPredictionSettleModal
-        prediction={settlingPrediction}
-        onClose={() => setSettlingPrediction(null)}
-        onSaved={bump}
-      />
-
       <GrowthArtifactDetail
         open={artifactDetail !== null}
         artifact={artifactDetail}
         challenges={challenges}
+        seasons={seasons}
         onClose={() => setArtifactDetail(null)}
         onEdit={editArtifact}
       />
@@ -646,6 +703,15 @@ export default function GrowthView({ active }: Props) {
         challenges={challenges}
         onClose={closeArtifactEdit}
         onSaved={handleArtifactSaved}
+      />
+
+      <GrowthDiaryRelatedModal
+        open={relatedDiaryFilter !== null}
+        label={relatedDiaryFilter?.label ?? ""}
+        entries={relatedDiaryEntries}
+        loading={relatedDiaryLoading}
+        onClose={() => setRelatedDiaryFilter(null)}
+        onOpenEntry={openDiaryEntry}
       />
 
       <ConfirmDialog

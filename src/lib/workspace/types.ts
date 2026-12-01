@@ -8,6 +8,9 @@ export interface NoteDocTab {
   vaultPath: string;
   path: string;
   title: string;
+  /** Set when the note was opened from the growth diary archive; the editor's
+   * back button returns to the archive page instead of the note library. */
+  origin?: "diary";
 }
 
 export interface PdfDocTab {
@@ -54,6 +57,8 @@ export interface WorkspaceState {
   split: SplitState | null;
   library: LibraryRef;
   hydrated: boolean;
+  /** Non-persisted: configured diary store root, read during hydration. */
+  diaryVaultPath: string;
 }
 
 import { normalizePath } from "../paths";
@@ -72,8 +77,13 @@ export function canvasDocId(canvasPath: string): string {
   return `canvas::${normalizePath(canvasPath)}`;
 }
 
-export function makeNoteDoc(vaultPath: string, notePath: string, title: string): NoteDocTab {
-  return { id: noteDocId(notePath), kind: "note", vaultPath, path: notePath, title };
+export function makeNoteDoc(
+  vaultPath: string,
+  notePath: string,
+  title: string,
+  origin?: "diary",
+): NoteDocTab {
+  return { id: noteDocId(notePath), kind: "note", vaultPath, path: notePath, title, origin };
 }
 
 export function makePdfDoc(repoPath: string, relPath: string, title: string): PdfDocTab {
@@ -92,5 +102,6 @@ export function initialWorkspaceState(): WorkspaceState {
     split: null,
     library: { kind: "note", vaultPath: "" },
     hydrated: false,
+    diaryVaultPath: "",
   };
 }

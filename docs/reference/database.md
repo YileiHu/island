@@ -2,7 +2,7 @@
 
 # 数据库参考
 
-SQLite 文件位于 Electron `userData/prism.db`，WAL 模式。本文件直接抽取建表语句，共 **18** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
+SQLite 文件位于 Electron `userData/prism.db`，WAL 模式。本文件直接抽取建表语句，共 **16** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
 
 源码：[database.ts](../../electron/database.ts)
 
@@ -82,10 +82,8 @@ created_at TEXT NOT NULL DEFAULT (datetime('now'))
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT,
 domain_id INTEGER NOT NULL,
-parent_id INTEGER,
 name TEXT NOT NULL,
 level INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 6),
-confidence INTEGER NOT NULL DEFAULT 1 CHECK (confidence BETWEEN 0 AND 5),
 half_life TEXT NOT NULL DEFAULT 'mid' CHECK (half_life IN ('long','mid','short')),
 portability TEXT NOT NULL DEFAULT 'high' CHECK (portability IN ('high','low')),
 status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','observe','archived')),
@@ -98,8 +96,7 @@ last_reviewed_at TEXT,
 sort_order INTEGER NOT NULL DEFAULT 0,
 created_at TEXT NOT NULL DEFAULT (datetime('now')),
 updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-FOREIGN KEY (domain_id) REFERENCES growth_domains(id) ON DELETE RESTRICT,
-FOREIGN KEY (parent_id) REFERENCES growth_capabilities(id) ON DELETE SET NULL
+FOREIGN KEY (domain_id) REFERENCES growth_domains(id) ON DELETE RESTRICT
 ```
 
 ### `growth_evidence`
@@ -122,7 +119,6 @@ FOREIGN KEY (capability_id) REFERENCES growth_capabilities(id) ON DELETE CASCADE
 id INTEGER PRIMARY KEY AUTOINCREMENT,
 capability_id INTEGER NOT NULL,
 level INTEGER NOT NULL,
-confidence INTEGER NOT NULL,
 note TEXT NOT NULL DEFAULT '',
 taken_at TEXT NOT NULL DEFAULT (datetime('now')),
 FOREIGN KEY (capability_id) REFERENCES growth_capabilities(id) ON DELETE CASCADE
@@ -133,7 +129,6 @@ FOREIGN KEY (capability_id) REFERENCES growth_capabilities(id) ON DELETE CASCADE
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT,
 title TEXT NOT NULL,
-focus TEXT NOT NULL DEFAULT '',
 start_date TEXT NOT NULL,
 end_date TEXT NOT NULL,
 theme TEXT NOT NULL DEFAULT 'violet',
@@ -150,15 +145,13 @@ capability_id INTEGER,
 season_id INTEGER,
 title TEXT NOT NULL,
 description TEXT NOT NULL DEFAULT '',
-goal TEXT NOT NULL DEFAULT '',
 criteria TEXT NOT NULL DEFAULT '',
 reflection TEXT NOT NULL DEFAULT '',
 body TEXT NOT NULL DEFAULT '',
 difficulty_level INTEGER NOT NULL DEFAULT 3 CHECK (difficulty_level BETWEEN 1 AND 6),
 status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','passed','failed','abandoned')),
-attribution TEXT CHECK (attribution IN ('stats','buff')),
-result_note TEXT NOT NULL DEFAULT '',
 resolved_on TEXT,
+sort_order INTEGER NOT NULL DEFAULT 0,
 created_at TEXT NOT NULL DEFAULT (datetime('now')),
 FOREIGN KEY (capability_id) REFERENCES growth_capabilities(id) ON DELETE CASCADE,
 FOREIGN KEY (season_id) REFERENCES growth_seasons(id) ON DELETE SET NULL
@@ -171,11 +164,12 @@ id INTEGER PRIMARY KEY AUTOINCREMENT,
 capability_id INTEGER,
 challenge_id INTEGER,
 title TEXT NOT NULL,
-kind TEXT NOT NULL DEFAULT 'other' CHECK (kind IN ('demo','article','repo','doc','other')),
+kind TEXT NOT NULL DEFAULT 'other' CHECK (kind IN ('demo','doc','software','release','other')),
 url TEXT NOT NULL DEFAULT '',
 note TEXT NOT NULL DEFAULT '',
 body TEXT NOT NULL DEFAULT '',
 created_on TEXT,
+ended_on TEXT,
 created_at TEXT NOT NULL DEFAULT (datetime('now')),
 FOREIGN KEY (capability_id) REFERENCES growth_capabilities(id) ON DELETE CASCADE,
 FOREIGN KEY (challenge_id) REFERENCES growth_challenges(id) ON DELETE SET NULL
@@ -197,61 +191,22 @@ FOREIGN KEY (capability_id) REFERENCES growth_capabilities(id) ON DELETE SET NUL
 FOREIGN KEY (challenge_id) REFERENCES growth_challenges(id) ON DELETE SET NULL
 ```
 
-### `growth_predictions`
-
-```sql
-id INTEGER PRIMARY KEY AUTOINCREMENT,
-kind TEXT NOT NULL CHECK (kind IN ('time','difficulty','mood')),
-subject TEXT NOT NULL,
-predicted REAL NOT NULL,
-actual REAL,
-predicted_on TEXT NOT NULL,
-note TEXT NOT NULL DEFAULT '',
-capability_id INTEGER,
-challenge_id INTEGER,
-task_id INTEGER,
-created_at TEXT NOT NULL DEFAULT (datetime('now')),
-FOREIGN KEY (capability_id) REFERENCES growth_capabilities(id) ON DELETE SET NULL,
-FOREIGN KEY (challenge_id) REFERENCES growth_challenges(id) ON DELETE SET NULL,
-FOREIGN KEY (task_id) REFERENCES growth_tasks(id) ON DELETE SET NULL
-```
-
-### `growth_self_model`
-
-```sql
-id INTEGER PRIMARY KEY AUTOINCREMENT,
-section TEXT NOT NULL CHECK (section IN
-  ('energy','motivation','procrastination','bias','learning','social','values','blindspots')),
-statement TEXT NOT NULL,
-evidence TEXT NOT NULL DEFAULT '',
-confidence INTEGER NOT NULL DEFAULT 1 CHECK (confidence BETWEEN 0 AND 5),
-updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-created_at TEXT NOT NULL DEFAULT (datetime('now'))
-```
-
-### `growth_feedback`
-
-```sql
-id INTEGER PRIMARY KEY AUTOINCREMENT,
-source TEXT NOT NULL DEFAULT '',
-strengths TEXT NOT NULL DEFAULT '',
-weakness TEXT NOT NULL DEFAULT '',
-friction TEXT NOT NULL DEFAULT '',
-calibration TEXT NOT NULL DEFAULT '',
-received_on TEXT NOT NULL,
-created_at TEXT NOT NULL DEFAULT (datetime('now'))
-```
-
 ### `growth_annual_notes`
 
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT,
 year INTEGER NOT NULL UNIQUE,
 summary TEXT NOT NULL DEFAULT '',
-kept TEXT NOT NULL DEFAULT '',
-dropped TEXT NOT NULL DEFAULT '',
-milestones TEXT NOT NULL DEFAULT '[]',
-next_focus TEXT NOT NULL DEFAULT '',
+updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+```
+
+### `growth_chronicle_entries`
+
+```sql
+id INTEGER PRIMARY KEY AUTOINCREMENT,
+entry_month TEXT NOT NULL,
+text TEXT NOT NULL,
+created_at TEXT NOT NULL DEFAULT (datetime('now')),
 updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 ```
 
@@ -288,13 +243,11 @@ UNIQUE (owner_type, owner_id, file)
 | `idx_growth_tasks_scheduled` | `growth_tasks` | scheduled_date |
 | `idx_growth_tasks_due` | `growth_tasks` | due_date |
 | `idx_growth_tasks_completed` | `growth_tasks` | completed_at |
-| `idx_growth_predictions_on` | `growth_predictions` | predicted_on DESC |
+| `idx_growth_chronicle_entries_month` | `growth_chronicle_entries` | entry_month DESC, created_at DESC |
 | `idx_growth_media_owner` | `growth_media` | owner_type, owner_id, sort_order |
 | `idx_growth_media_file` | `growth_media` | file |
 | `idx_growth_tasks_challenge` | `growth_tasks` | challenge_id |
-| `idx_growth_predictions_capability` | `growth_predictions` | capability_id, predicted_on DESC |
-| `idx_growth_predictions_challenge` | `growth_predictions` | challenge_id |
-| `idx_growth_predictions_task` | `growth_predictions` | task_id |
+| `idx_growth_artifacts_cap` | `growth_artifacts` | capability_id, created_at DESC |
 | `idx_notes_vault` | `notes` | vault_path |
 | `idx_resources_sort` | `resources` | sort_order |
 | `idx_resources_collection` | `resources` | collection_id |
@@ -304,6 +257,13 @@ UNIQUE (owner_type, owner_id, file)
 - `resource_collections | RENAME TO ${parked}`)`
 - `resource_collections_legacy | RENAME TO resource_collections")`
 - `resource_collections__parked | RENAME TO resource_collections")`
+- `growth_annual_notes | DROP COLUMN ${deadColumn}`)`
+- `growth_capabilities | DROP COLUMN parent_id")`
+- `growth_seasons | DROP COLUMN focus")`
+- `growth_challenges | ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")`
+- `growth_challenges | DROP COLUMN ${deadColumn}`)`
+- `growth_artifacts | ADD COLUMN ended_on TEXT")`
+- `growth_artifacts_migrated | RENAME TO growth_artifacts`
 - `obsidian_notes | RENAME TO notes`
 - `notes | ADD COLUMN vault_path TEXT NOT NULL DEFAULT ''`
 - `resources | ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")`

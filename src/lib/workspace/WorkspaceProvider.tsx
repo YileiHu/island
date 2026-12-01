@@ -10,6 +10,8 @@ import {
 } from "react";
 import type { VaultEntry } from "../../types";
 import { relKey } from "../../components/pdf/types";
+import { isSameOrInsidePath } from "../paths";
+import { diaryTabTitle } from "../diaryVault";
 import {
   canvasDocId,
   initialWorkspaceState,
@@ -62,6 +64,8 @@ interface WorkspaceContextValue {
   focusSide: (side: PaneSide) => void;
   closeVaultDocs: (vaultPath: string) => void;
   closePdfDocsExcept: (repoPath: string) => void;
+  /** Runtime diary-root changes; the path itself is not persisted. */
+  setDiaryVaultPath: (vaultPath: string) => void;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -90,13 +94,24 @@ function resolvePersistedTab(
   canvasMaps: Map<string, Map<string, string>>,
   pdfRepoPath: string,
   pdfTitles: Map<string, string>,
+  diaryVaultPath: string,
+  diaryRestorePath: string,
 ): DocTab | null {
   if (!raw || typeof raw !== "object") return null;
   const tab = raw as Record<string, unknown>;
   if (tab.kind === "note" && typeof tab.vaultPath === "string" && typeof tab.path === "string") {
+    // Diary tabs restore from the file name, never from the note index. A
+    // locked/missing/not-private diary is not readable, so its tabs are dropped.
+    if (diaryVaultPath && isSameOrInsidePath(diaryVaultPath, tab.path)) {
+      return diaryRestorePath === diaryVaultPath
+        ? makeNoteDoc(diaryRestorePath, tab.path, diaryTabTitle(tab.path), "diary")
+        : null;
+    }
     const notes = noteMaps.get(normalizePath(tab.vaultPath));
     const title = notes?.get(normalizePath(tab.path));
-    return title ? makeNoteDoc(tab.vaultPath, tab.path, title) : null;
+    return title
+      ? makeNoteDoc(tab.vaultPath, tab.path, title, tab.origin === "diary" ? "diary" : undefined)
+      : null;
   }
   if (tab.kind === "canvas" && typeof tab.vaultPath === "string" && typeof tab.path === "string") {
     const canvases = canvasMaps.get(normalizePath(tab.vaultPath));
@@ -177,6 +192,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const privateKeys = new Set(
         statuses.filter((status) => status.private).map((status) => normalizePath(status.path)),
       );
+      // The diary store is a separate registry; read it before restoring tabs
+      // so its titles never depend on a note index. Locked diary tabs stay
+      // dropped, matching private note vaults.
+      const diaryState = await window.prism.getDiaryVaultState().catch(() => null);
+      const diaryVaultPath = diaryState?.path ?? "";
+      const diaryRestorePath = diaryState?.exists && diaryState.private && !diaryState.locked
+        ? diaryState.path
+        : "";
 
       const noteMaps = new Map<string, Map<string, string>>();
       const canvasMaps = new Map<string, Map<string, string>>();
@@ -238,7 +261,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const legacyResourcesModule = parsed.module === "resources";
         tabs = dedupeTabs(
           (Array.isArray(parsed.tabs) ? parsed.tabs : [])
-            .map((raw) => resolvePersistedTab(raw, noteMaps, canvasMaps, pdfRepoPath, pdfTitles))
+            .map((raw) => resolvePersistedTab(
+              raw,
+              noteMaps,
+              canvasMaps,
+              pdfRepoPath,
+              pdfTitles,
+              diaryVaultPath,
+              diaryRestorePath,
+            ))
             .filter((tab): tab is DocTab => tab !== null),
         );
         if (resume) {
@@ -326,6 +357,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           split,
           library,
           hydrated: true,
+          diaryVaultPath,
         };
       });
     } finally {
@@ -342,7 +374,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       module: state.module,
       tabs: state.tabs.map((tab) => {
         if (tab.kind === "note") {
-          return { kind: "note", vaultPath: tab.vaultPath, path: tab.path, title: tab.title };
+          return {
+            kind: "note",
+            vaultPath: tab.vaultPath,
+            path: tab.path,
+            title: tab.title,
+            origin: tab.origin,
+          };
         }
         if (tab.kind === "canvas") {
           return { kind: "canvas", vaultPath: tab.vaultPath, path: tab.path, title: tab.title };
@@ -581,11 +619,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const closeVaultDocs = useCallback((vaultPath: string) => {
     const key = normalizePath(vaultPath);
+    // Old diary tabs may carry a parent note vault as `vaultPath`; close by the
+    // note's absolute path as well, not only by the tab's vault root.
     const ids = stateRef.current.tabs
-      .filter((tab) => tab.kind !== "pdf" && normalizePath(tab.vaultPath) === key)
+      .filter((tab) => tab.kind !== "pdf" && (
+        normalizePath(tab.vaultPath) === key
+        || isSameOrInsidePath(vaultPath, tab.path)
+      ))
       .map((tab) => tab.id);
     removeDocs(ids);
   }, [removeDocs]);
+
+  const setDiaryVaultPath = useCallback((diaryVaultPath: string) => {
+    setState((prev) => (
+      prev.diaryVaultPath === diaryVaultPath ? prev : { ...prev, diaryVaultPath }
+    ));
+  }, []);
 
   const closePdfDocsExcept = useCallback((repoPath: string) => {
     const key = normalizePath(repoPath);
@@ -615,6 +664,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       focusSide,
       closeVaultDocs,
       closePdfDocsExcept,
+      setDiaryVaultPath,
     }),
     [
       state,
@@ -635,6 +685,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       focusSide,
       closeVaultDocs,
       closePdfDocsExcept,
+      setDiaryVaultPath,
     ],
   );
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { moveItem } from "../../lib/collectionOps";
 
 /** Gallery cap shared by the editor and the server-side normalizer. */
 export const MAX_ARTIFACT_IMAGES = 6;
@@ -56,6 +57,12 @@ export default function useGrowthImagesDraft({
     setImages((previous) => previous.filter((item) => item !== name));
   }, []);
 
+  // Same array move as the other ordering surfaces; `moveItem` returns the
+  // original array for no-ops, so a stale drag never re-renders the gallery.
+  const reorder = useCallback((from: number, to: number) => {
+    setImages((previous) => moveItem(previous, from, to));
+  }, []);
+
   const commitAfterSave = useCallback((saved: string[]) => {
     const keep = new Set(saved);
     const drop = new Set(
@@ -75,5 +82,13 @@ export default function useGrowthImagesDraft({
     pickedRef.current = new Set();
   }, []);
 
-  return { images, add, remove, commitAfterSave, discardOnCancel, max: MAX_ARTIFACT_IMAGES };
+  return {
+    images,
+    add,
+    remove,
+    reorder,
+    commitAfterSave,
+    discardOnCancel,
+    max: MAX_ARTIFACT_IMAGES,
+  };
 }

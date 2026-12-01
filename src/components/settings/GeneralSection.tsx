@@ -90,10 +90,8 @@ export default function GeneralSection() {
         [t["settings.growthCountChallenges"], String(preview.counts.challenges)],
         [t["settings.growthCountArtifacts"], String(preview.counts.artifacts)],
         [t["settings.growthCountTasks"], String(preview.counts.tasks)],
-        [t["settings.growthCountPredictions"], String(preview.counts.predictions)],
-        [t["settings.growthCountSelfModel"], String(preview.counts.selfModel)],
-        [t["settings.growthCountFeedback"], String(preview.counts.feedback)],
         [t["settings.growthCountAnnual"], String(preview.counts.annualNotes)],
+        [t["settings.growthCountChronicle"], String(preview.counts.chronicleEntries)],
         [t["settings.growthCountCovers"], String(preview.counts.covers)],
       ]
     : [];

@@ -17,6 +17,8 @@ import {
   CalendarDays,
   ChevronDown,
   Folder,
+  ImageIcon,
+  ImagePlus,
   Inbox,
   LayoutGrid,
   MoreHorizontal,
@@ -36,7 +38,6 @@ import { TAG_COLORS, resolveTagColor } from "../lib/colors";
 import { dateKey } from "../lib/dates";
 import Button from "../components/Button";
 import Badge from "../components/Badge";import GlowBadge from "../components/GlowBadge";
-import { ConfidenceBadge } from "../components/growth/GrowthBadges";
 import Input, { Textarea } from "../components/Input";
 import NumericInput from "../components/NumericInput";
 import SearchInput from "../components/SearchInput";
@@ -53,6 +54,9 @@ import { selectionEdgeAt } from "../lib/selectionEdge";
 import NavItem from "../components/NavItem";
 import SectionCard from "../components/SectionCard";
 import ChallengeDetailPreview from "./ChallengeDetailPreview";
+import GradeColorPreview from "./GradeColorPreview";
+import GrowthDomainBadge from "../components/growth/GrowthDomainBadge";
+import DashedCard from "../components/DashedCard";
 import EmptyState from "../components/EmptyState";
 import { Skeleton, SkeletonRows } from "../components/Skeleton";
 import Spinner from "../components/Spinner";
@@ -286,13 +290,6 @@ function BadgeGallery() {
         </div>
       </Sample>
 
-      <Sample name="ConfidenceBadge · C0–C5">
-        <div className="flex flex-wrap items-center gap-2">
-          {Array.from({ length: 6 }, (_, value) => (
-            <ConfidenceBadge key={value} confidence={value} />
-          ))}
-        </div>
-      </Sample>
     </Section>
   );
 }
@@ -598,6 +595,7 @@ function DateGallery() {
 // ---------------------------------------------------------------------------
 
 function RowGallery() {
+  const { t } = useT();
   const [selected, setSelected] = useState(true);
   const [collapsed, setCollapsed] = useState(false);
   // Selection-run demos: the run's first/last row keeps the outer radius, middle
@@ -708,7 +706,7 @@ function RowGallery() {
         </div>
       </Sample>
 
-      <Sample name="SectionCard · 普通 / 可折叠 / 强调 / 色调 / 浮起">
+      <Sample name="SectionCard · 普通 / 可折叠 / 强调 / 色调 / 浮起 / 无标题栏整卡淡色">
         <div className="grid max-w-3xl gap-3 md:grid-cols-2">
           <SectionCard icon={Sparkles} title="普通卡片" count={3}>
             <div className="p-3 text-body text-secondary">body</div>
@@ -731,11 +729,46 @@ function RowGallery() {
           <SectionCard icon={Sparkles} title="拖拽浮起（overlay）" overlay>
             <div className="p-3 text-body text-secondary">shadow-drag</div>
           </SectionCard>
+          <SectionCard
+            title="无标题栏 / 整卡淡色"
+            showHeader={false}
+            tintColor={TAG_COLORS[0]}
+            tintScope="full"
+          >
+            <div className="p-3 text-body text-secondary">无 header；整卡使用 tintColor.tint</div>
+          </SectionCard>
         </div>
+      </Sample>
+
+      <Sample name="GrowthDomainBadge · 领域 badge">
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { palette: TAG_COLORS[0], label: "专业" },
+            { palette: TAG_COLORS[1], label: "体能" },
+            { palette: TAG_COLORS[2], label: "生活" },
+            { palette: TAG_COLORS[3], label: "通用" },
+          ].map(({ palette, label }) => (
+            <GrowthDomainBadge
+              key={palette.key}
+              color={palette.name}
+              className="text-caption"
+            >
+              {label}
+            </GrowthDomainBadge>
+          ))}
+          <GrowthDomainBadge className="text-caption">未分组</GrowthDomainBadge>
+        </div>
+        <p className="mt-3 text-meta text-faint">
+          雷达与能力摘要共用的领域 chip：边框 / 文字走领域色，底为 surface；中性回退用于无领域。
+        </p>
       </Sample>
 
       <Sample name="ChallengeDetail · 假数据 / fill">
         <ChallengeDetailPreview />
+      </Sample>
+
+      <Sample name="成长等级 · 字标 / 配色 / 等级条">
+        <GradeColorPreview />
       </Sample>
 
       <Sample name="EmptyState · module / card / fill">
@@ -764,6 +797,58 @@ function RowGallery() {
         </div>
       </Sample>
 
+      <Sample name="DashedCard · 静态块 / 添加行 / 添加卡">
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <p className="text-caption text-muted">静态 · 过程 / 复盘空块（control）</p>
+              <DashedCard className="px-3 py-4 text-caption text-faint">
+                还没有记录过程。
+              </DashedCard>
+            </div>
+            <div className="space-y-2">
+              <p className="text-caption text-muted">交互 · 挑战添加行（control）</p>
+              <DashedCard
+                onClick={() => {}}
+                label="添加挑战"
+                className="flex h-12 w-full items-center justify-center text-faint hover:text-secondary"
+              >
+                <Plus size={16} />
+              </DashedCard>
+            </div>
+          </div>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <p className="text-caption text-muted">静态 · 空白年度页（card）</p>
+              <DashedCard shape="card" className="p-5">
+                <span className="text-meta uppercase tracking-[0.18em] text-faint">年度一页</span>
+                <h2 className="mt-1 text-[28px] font-semibold leading-none tabular-nums text-primary">2027</h2>
+                <p className="mt-3 text-caption text-faint">这一年还没有年度一页。</p>
+                <Button variant="secondary" size="sm" className="mt-3">
+                  写这一页
+                </Button>
+              </DashedCard>
+            </div>
+            <div className="space-y-2">
+              <p className="text-caption text-muted">交互 · 作品添加卡（card）</p>
+              <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+                <DashedCard
+                  shape="card"
+                  onClick={() => {}}
+                  label="添加作品"
+                  className="flex aspect-[16/10] w-full items-center justify-center text-faint hover:text-secondary"
+                >
+                  <Plus size={20} />
+                </DashedCard>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p className="mt-3 text-caption text-muted">
+          统一虚线：SVG 描边 6px 实 / 4px 空，颜色 `strong/60`，所有形态都不填底色；control 用 `rounded-control`，card 用 `rounded-card`。海报的虚线圆节点是特例，不使用该组件。
+        </p>
+      </Sample>
+
       <Sample name="Skeleton / SkeletonRows / Spinner">
         <div className="flex flex-wrap items-start gap-6">
           <div className="w-56 space-y-2">
@@ -779,6 +864,81 @@ function RowGallery() {
             <Spinner size={16} />
             <Spinner size={24} />
           </div>
+        </div>
+      </Sample>
+    </Section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Image tiles
+// ---------------------------------------------------------------------------
+
+function ImageTileGallery() {
+  const tiles = (count: number) =>
+    Array.from({ length: count }, (_, index) => (
+      <div key={index} className="image-tile w-40 flex-shrink-0">
+        <div className="flex h-full w-full items-center justify-center text-faint">
+          <ImageIcon size={22} />
+        </div>
+      </div>
+    ));
+
+  return (
+    <Section
+      title="Image tiles"
+      note="`.image-tile` / `.image-tile-zoom` / `.surface-inset p-2`；作品缩略图与图片槽共用的样式。"
+    >
+      <Sample name="image-tile · 横向轨道（surface-inset p-2）">
+        <div className="surface-inset flex w-full min-w-0 gap-3 overflow-x-auto p-2">
+          {tiles(2)}
+          <div className="relative w-40 flex-shrink-0">
+            <div className="image-tile w-full">
+              <div className="flex h-full w-full items-center justify-center text-faint">
+                <ImageIcon size={22} />
+              </div>
+            </div>
+            <span className="absolute bottom-1 left-1 rounded-chip bg-surface/90 px-1.5 py-0.5 text-meta text-primary">
+              封面
+            </span>
+          </div>
+          <Button
+            variant="secondary"
+            className="flex h-[100px] w-40 flex-shrink-0 flex-col gap-1"
+          >
+            <ImagePlus size={18} />
+            <span className="text-caption">添加图片</span>
+          </Button>
+        </div>
+        <p className="mt-2 text-caption text-muted">
+          宽度由调用方给（`w-40` / `w-full`），轨道继续用 `.surface-inset` + `p-2`；空位是轨道自带的底色。
+        </p>
+      </Sample>
+
+      <Sample name="image-tile · 竖向轨道（surface-inset p-2）">
+        <div className="surface-inset flex max-h-[260px] w-48 flex-col items-center gap-3 overflow-y-auto p-2">
+          {tiles(3)}
+        </div>
+        <p className="mt-2 text-caption text-muted">
+          竖向轨同样是 160px 切片 + 原生纵向滚动条；`items-center` 让左右留白对称。
+        </p>
+      </Sample>
+
+      <Sample name="image-tile-zoom · hover / focus">
+        <div className="flex flex-wrap items-start gap-4">
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label="示例缩略图"
+            className="image-tile image-tile-zoom w-40"
+          >
+            <div className="flex h-full w-full items-center justify-center text-faint">
+              <ImageIcon size={22} />
+            </div>
+          </div>
+          <p className="max-w-sm text-caption text-muted">
+            hover 边框加深，Tab 聚焦显示 inset ring；只读放大切片加 `.image-tile-zoom`，编辑切片不加。
+          </p>
         </div>
       </Sample>
     </Section>
@@ -1114,6 +1274,7 @@ function Showcase() {
         <SelectGallery />
         <DateGallery />
         <RowGallery />
+        <ImageTileGallery />
         <SettingsGallery />
         <OverlayGallery />
         <ShellNote />

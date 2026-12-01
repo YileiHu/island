@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { DropdownMenu, DropdownMenuItem } from "./DropdownMenu";
 import { CONTROL_CLASSES } from "./Input";
@@ -54,6 +54,14 @@ export default function SelectButton({
   const muted = value === "" || selected === undefined;
   const triggerLabel =
     selected?.label ?? (value === "" ? emptyLabel : undefined) ?? placeholder ?? value;
+  // A menu with no actionable item (no options and no clear-current item) would
+  // open as an empty box, so the trigger behaves as disabled instead.
+  const hasMenuItems = allOptions.length > 0 || emptyLabel !== undefined;
+  const interactive = !disabled && hasMenuItems;
+
+  useEffect(() => {
+    if (!hasMenuItems) setOpen(false);
+  }, [hasMenuItems]);
 
   const renderOption = (option: SelectOption) => (
     <DropdownMenuItem
@@ -84,15 +92,15 @@ export default function SelectButton({
     <div ref={anchorRef} className={className || "w-52"}>
       <button
         type="button"
-        disabled={disabled}
+        disabled={!interactive}
         aria-label={ariaLabel}
         title={triggerLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => { if (!disabled) setOpen((prev) => !prev); }}
+        onClick={() => { if (interactive) setOpen((prev) => !prev); }}
         className={
           variant === "pill"
-            ? "theme-hover field-inset flex h-7 w-full items-center justify-between gap-2 rounded-pill border px-3 text-caption leading-none text-left transition-colors hover:border-strong"
+            ? "theme-hover field-inset flex h-7 w-full items-center justify-between gap-2 rounded-pill border px-3 text-caption leading-none text-left transition-colors hover:border-strong disabled:opacity-40 disabled:cursor-not-allowed"
             : `theme-hover ${CONTROL_CLASSES} w-full flex items-center justify-between gap-3 text-left hover:border-strong`
         }
       >

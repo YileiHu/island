@@ -1,4 +1,4 @@
-import { EditorState, Range, RangeSet, StateField, type Transaction } from "@codemirror/state";
+import { EditorState, Range, RangeSet, StateEffect, StateField, type Transaction } from "@codemirror/state";
 import {
   Decoration, DecorationSet, EditorView, ViewPlugin, WidgetType, type ViewUpdate,
 } from "@codemirror/view";
@@ -30,8 +30,15 @@ import {
 import { MathBlockWidget, MathWidget } from "./mathRender";
 import { mathBlockRefs, mathBlocksField } from "./mathModel";
 import { tableBlockRef } from "./tableModel";
+import FrontmatterWidget from "./FrontmatterWidget";
+import type { FrontmatterCardLabels } from "./FrontmatterCard";
+import { splitFrontmatter } from "../../shared/frontmatter";
 
 export type { EmbedLabels };
+
+// Settings that change how the document is decorated (the frontmatter card
+// toggle) need a full rebuild without touching the document.
+export const refreshLivePreview = StateEffect.define<null>();
 
 export interface LivePreviewHooks {
   onOpenWikilink: (target: string) => void;
@@ -42,6 +49,9 @@ export interface LivePreviewHooks {
   assetCtx: AssetContext;
   embedLabels?: () => EmbedLabels;
   blockLabels?: () => BlockWidgetLabels;
+  // Returns labels when the edit view should render the frontmatter card,
+  // null when the `show_frontmatter` setting is off or for sub-editors.
+  frontmatterCardLabels?: () => FrontmatterCardLabels | null;
   onToggleTask?: (taskIndex: number) => void;
   onSave?: () => void;
   // Builds the miniature live-preview editor used for callout bodies
@@ -790,6 +800,49 @@ function buildDecorations(
   const ranges: Range<Decoration>[] = [];
   const builder = new DecorationsBuilder();
 
+  // Frontmatter card: replace the whole "--- ... ---" block with the same
+  // read-only card the reading view shows. The raw YAML comes back as soon as
+  // the caret is placed inside the block (the card's source button or a
+  // programmatic move), so the block stays editable. A block that does not fit
+  // the rebuilt window is left alone — mergeDecorations only replaces windows.
+  const frontmatter = findFrontmatter(state);
+  const frontmatterLabels = hooks.frontmatterCardLabels?.() ?? null;
+  let frontmatterReplace: {
+    from: number;
+    to: number;
+    data: Record<string, unknown>;
+    raw: string;
+    labels: FrontmatterCardLabels;
+  } | null = null;
+  if (frontmatter && frontmatterLabels
+    && frontmatter.fromLine >= windowFromLine && frontmatter.toLine <= windowToLine) {
+    const from = state.doc.line(frontmatter.fromLine).from;
+    const to = state.doc.line(frontmatter.toLine).to;
+    // A bare caret at position 0 (frontmatter-only notes, or a fresh view
+    // before NoteEditor moves the caret to the body) must not hide the card;
+    // any actual overlap with the block, including its closing edge, does.
+    const caretInside = state.selection.ranges.some(
+      (range) => range.to > from && range.from <= to,
+    );
+    if (!caretInside) {
+      const raw = state.doc.sliceString(from, to);
+      const { data } = splitFrontmatter(raw);
+      if (data && Object.keys(data).length > 0) {
+        frontmatterReplace = { from, to, data, raw, labels: frontmatterLabels };
+      }
+    }
+  }
+  if (frontmatterReplace) {
+    builder.markReplace(ranges, frontmatterReplace.from, frontmatterReplace.to, {
+      widget: new FrontmatterWidget(
+        frontmatterReplace.data,
+        frontmatterReplace.raw,
+        frontmatterReplace.labels,
+      ),
+      block: true,
+    });
+  }
+
   // 1) Grammar-driven decorations
   syntaxTree(state).iterate({
     ...(window ? { from: windowFrom, to: windowTo } : {}),
@@ -797,6 +850,9 @@ function buildDecorations(
       // Explicit edit mode: the block's source is shown as plain text, with
       // just the line background added by the per-line pass below.
       if (editRange && node.from >= editRange.from && node.to <= editRange.to) {
+        return false;
+      }
+      if (frontmatterReplace && node.from < frontmatterReplace.to && node.to > frontmatterReplace.from) {
         return false;
       }
 
@@ -1018,9 +1074,10 @@ function buildDecorations(
     });
   }
 
-  // 3) Frontmatter: de-emphasize the whole "--- ... ---" block at doc start
-  const frontmatter = findFrontmatter(state);
-  if (frontmatter && frontmatter.fromLine >= windowFromLine && frontmatter.toLine <= windowToLine) {
+  // 3) Frontmatter: when neither a card nor the hidden block replaces it,
+  // de-emphasize the raw "--- ... ---" block at doc start
+  if (!frontmatterReplace && frontmatter
+    && frontmatter.fromLine >= windowFromLine && frontmatter.toLine <= windowToLine) {
     for (let k = frontmatter.fromLine; k <= frontmatter.toLine; k++) {
       ranges.push(Decoration.line({ class: "cm-md-frontmatter" }).range(state.doc.line(k).from));
     }
@@ -1032,6 +1089,8 @@ function buildDecorations(
   const labels = () => embedLabels;
   const embedLines: { lineNo: number; embeds: EditorEmbed[]; embedOnly: boolean; edited: boolean }[] = [];
   for (let n = windowFromLine; n <= windowToLine; n++) {
+    if (frontmatterReplace && frontmatter
+      && n >= frontmatter.fromLine && n <= frontmatter.toLine) continue;
     const line = state.doc.line(n);
     if (editRange && line.from <= editRange.to && line.to >= editRange.from) {
       embedLines.push({ lineNo: n, embeds: [], embedOnly: false, edited: true });
@@ -1126,11 +1185,13 @@ export function livePreview(hooks: LivePreviewHooks) {
       const actionEffects = tr.effects.some(
         (effect) => effect.is(setBlockSession) || effect.is(toggleCodeFold),
       );
-      if (!tr.docChanged && !tr.selection && !treeChanged && !actionEffects) {
+      const refresh = tr.effects.some((effect) => effect.is(refreshLivePreview));
+      if (!tr.docChanged && !tr.selection && !treeChanged && !actionEffects && !refresh) {
         return deco;
       }
 
       const state = tr.state;
+      if (refresh) return buildDecorations(state, hooks);
       if (tr.docChanged && needsFullRebuild(tr.startState, tr)) {
         return buildDecorations(state, hooks);
       }

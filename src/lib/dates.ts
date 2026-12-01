@@ -51,6 +51,21 @@ export function addDays(date: Date, days: number): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }
 
+/**
+ * Localized month name for a `YYYY-MM` (or `YYYY-MM-DD`) key. The chronicle
+ * and diary both group by month, so the label logic lives here.
+ */
+export function monthLabel(
+  value: string,
+  lang: "zh" | "en",
+  style: "long" | "short" = "long",
+): string {
+  const match = /^(\d{4})-(\d{2})/.exec(value);
+  if (!match) return value;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, 1);
+  return date.toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US", { month: style });
+}
+
 export interface MonthGridCell {
   date: Date;
   key: string;
@@ -84,6 +99,16 @@ export function daysUntil(key: string, today = new Date()): number | null {
   const targetUtc = Date.UTC(target.getFullYear(), target.getMonth(), target.getDate());
   const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
   return Math.round((targetUtc - todayUtc) / 86_400_000);
+}
+
+/** Inclusive whole-day span between two local YYYY-MM-DD keys; null when invalid. */
+export function dateKeySpan(start: string, end: string): number | null {
+  const from = parseDateKey(start);
+  const to = parseDateKey(end);
+  if (!from || !to) return null;
+  const fromUtc = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
+  const toUtc = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate());
+  return Math.round((toUtc - fromUtc) / 86_400_000) + 1;
 }
 
 /**

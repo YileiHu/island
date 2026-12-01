@@ -1,0 +1,320 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BookOpen, Lock, NotebookPen } from "lucide-react";
+import Button from "../Button";
+import EmptyState from "../EmptyState";
+import { SkeletonRows } from "../Skeleton";
+import Spinner from "../Spinner";
+import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
+import { useT } from "../../i18n";
+import { useToast } from "../../lib/toast";
+import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
+import { normalizePath } from "../../lib/workspace/types";
+import { openEmbedTarget } from "../../lib/openDocument";
+import { dateKey } from "../../lib/dates";
+import { useElementSize } from "../useElementSize";
+import type {
+  GrowthChallenge,
+  GrowthSeason,
+  GrowthTask,
+  GrowthTasksPayload,
+} from "../../shared/models";
+import type { PaletteColor } from "../../lib/colors";
+import GrowthDiarySeasonCard from "./GrowthDiarySeasonCard";
+import GrowthTasksCard from "./GrowthTasksCard";
+import { GrowthDiaryVaultEmpty } from "./GrowthDiaryVault";
+import { useDiaryVault } from "../../lib/diaryVault";
+
+const NoteEditor = lazy(() => import("../editor/NoteEditor"));
+
+interface Props {
+  active: boolean;
+  tasks: GrowthTasksPayload;
+  capabilityColors: Map<number, PaletteColor>;
+  challenges: GrowthChallenge[];
+  seasons: GrowthSeason[];
+  onOpenTask: (task: GrowthTask) => void;
+  onDeleteTask: (task: GrowthTask) => void;
+  onTaskToggled: (task: GrowthTask, action: "completed" | "reopened") => void;
+  onChanged: () => void;
+  onOpenSeason: (seasonId: number | null) => void;
+}
+
+function dateLabel(date: string, lang: "zh" | "en"): string {
+  const value = new Date(`${date}T00:00:00`);
+  if (Number.isNaN(value.getTime())) return date;
+  return value.toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    weekday: "short",
+  });
+}
+
+/**
+ * Today's diary + the day's tasks and season summary. This is the app's home
+ * page; past entries live in the separate diary archive.
+ */
+export default function GrowthTodayView({
+  active,
+  tasks,
+  capabilityColors,
+  challenges,
+  seasons,
+  onOpenTask,
+  onDeleteTask,
+  onTaskToggled,
+  onChanged,
+  onOpenSeason,
+}: Props) {
+  const { t, lang } = useT();
+  const showToast = useToast();
+  const workspace = useWorkspace();
+  const vault = useDiaryVault();
+  const { settingsReady, vaultPath, vaultLock, diaryReady, locked } = vault;
+  const [sizeRef, size] = useElementSize<HTMLDivElement>();
+  const today = dateKey(new Date());
+  const [todayPath, setTodayPath] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [todayError, setTodayError] = useState(false);
+  const [showSkeleton, setShowSkeleton] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const refresh = useCallback(() => setRefreshTick((value) => value + 1), []);
+
+  const todayTab = useMemo(
+    () => (todayPath
+      ? workspace.state.tabs.find(
+          (tab) => tab.kind === "note" && normalizePath(tab.path) === normalizePath(todayPath),
+        ) ?? null
+      : null),
+    [todayPath, workspace.state.tabs],
+  );
+
+  useEffect(() => {
+    if (!settingsReady || !active) return;
+    if (!diaryReady) {
+      setTodayPath(null);
+      setLoaded(false);
+      return;
+    }
+    let cancelled = false;
+    window.prism
+      .getDiaryToday(vaultPath, today)
+      .then((result) => {
+        if (cancelled) return;
+        setTodayPath(result.path);
+        setTodayError(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setTodayPath(null);
+        setTodayError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [settingsReady, diaryReady, vaultPath, today, active, refreshTick, vaultLock.epoch]);
+
+  // The home page should not flash the "no entry today" state before the
+  // first read lands; the skeleton itself only appears if the read is slow.
+  const todayPending = active && !loaded && !todayError;
+  useEffect(() => {
+    if (!todayPending) {
+      setShowSkeleton(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowSkeleton(true), 150);
+    return () => clearTimeout(timer);
+  }, [todayPending]);
+
+  useEffect(() => {
+    if (!vaultPath) return;
+    return window.prism.onVaultUpdated((updatedPath) => {
+      if (normalizePath(updatedPath) === normalizePath(vaultPath)) refresh();
+    });
+  }, [vaultPath, refresh]);
+
+  useEffect(() => {
+    if (!locked) return;
+    setTodayPath(null);
+  }, [locked, vaultLock.epoch]);
+
+  const createToday = useCallback(async () => {
+    if (!vaultPath) return;
+    try {
+      const result = await window.prism.openOrCreateDiary(vaultPath, today);
+      setTodayPath(result.path);
+      refresh();
+    } catch {
+      showToast(t["common.saveFailed"], "error");
+    }
+  }, [vaultPath, today, refresh, showToast, t]);
+
+  const startToday = useCallback(() => {
+    void createToday();
+  }, [createToday]);
+
+  const toolbar = useMemo<ToolbarContribution>(() => {
+    const text = dateLabel(today, lang);
+    const canLock = Boolean(vaultPath && diaryReady);
+    return {
+      subtitle: (
+        <span className="truncate whitespace-nowrap text-caption text-faint" title={text}>
+          {text}
+        </span>
+      ),
+      actions: canLock && vaultPath ? (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title={t["growth.diary.lock"]}
+          aria-label={t["growth.diary.lock"]}
+          onClick={() => {
+            void vaultLock.lock(vaultPath).catch(() => {
+              showToast(t["common.actionFailed"], "error");
+            });
+          }}
+        >
+          <Lock size={14} />
+        </Button>
+      ) : undefined,
+    };
+  }, [
+    today, lang, vaultPath, diaryReady, vaultLock, showToast, t,
+  ]);
+  useToolbarContribution("growth:today-actions", toolbar);
+
+  if (!settingsReady) {
+    return <SkeletonRows count={7} className="p-2" />;
+  }
+  if (!diaryReady) {
+    return (
+      <GrowthDiaryVaultEmpty
+        vault={vault}
+        onUnlock={() => vaultLock.requestUnlock(vaultPath, refresh)}
+      />
+    );
+  }
+
+  const currentSeason = seasons.find((season) => season.closedAt === null) ?? null;
+
+  const renderTodayLeft = () => {
+    if (!loaded) {
+      return showSkeleton
+        ? <SkeletonRows count={7} className="p-2" />
+        : <div className="h-full" aria-busy="true" />;
+    }
+    if (todayError) {
+      return (
+        <EmptyState
+          size="module"
+          fill
+          icon={<NotebookPen size={32} className="text-faint" />}
+          title={t["growth.diary.loadFailed"]}
+          actions={<Button variant="secondary" size="sm" onClick={refresh}>{t["growth.diary.retry"]}</Button>}
+        />
+      );
+    }
+    if (!todayPath) {
+      return (
+        <EmptyState
+          size="module"
+          fill
+          icon={<NotebookPen size={32} className="text-faint" />}
+          title={t["growth.diary.todayEmptyTitle"]}
+          description={t["growth.diary.todayEmptyHint"]}
+          cta={{ label: t["growth.diary.startToday"], onClick: startToday }}
+        />
+      );
+    }
+    if (todayTab) {
+      return (
+        <EmptyState
+          size="module"
+          fill
+          icon={<BookOpen size={32} className="text-faint" />}
+          title={t["growth.diary.openTabNotice"]}
+          actions={(
+            <Button variant="primary" size="sm" onClick={() => workspace.activateDoc(todayTab.id)}>
+              {t["growth.diary.activateTab"]}
+            </Button>
+          )}
+        />
+      );
+    }
+    return (
+      <Suspense fallback={(
+        <div className="h-full flex items-center justify-center">
+          <Spinner size={20} className="text-muted" />
+        </div>
+      )}>
+        <NoteEditor
+          key={todayPath}
+          vaultPath={vaultPath}
+          notePath={todayPath}
+          title={today}
+          focused
+          toolbarScope="growth:diary-editor"
+          embedded
+          initialMode="edit"
+          onNoteGone={() => {
+            setTodayPath(null);
+            refresh();
+          }}
+          onOpenWikilink={() => {
+            showToast(t["editor.diaryLinksUnsupported"], "error");
+          }}
+          onOpenEmbed={(target) => openEmbedTarget(
+            vaultPath,
+            target,
+            workspace.openDoc,
+            (url) => { void window.prism.openUrl(url); },
+          )}
+        />
+      </Suspense>
+    );
+  };
+
+  const wide = size.width >= 1000;
+
+  const rightRail = (
+    <aside
+      className={`flex min-h-0 flex-col gap-2 ${wide ? "w-[400px] flex-shrink-0" : "min-h-[420px]"}`}
+    >
+      <GrowthDiarySeasonCard
+        season={currentSeason}
+        challenges={challenges}
+        onOpenSeason={() => onOpenSeason(currentSeason?.id ?? null)}
+      />
+      <div className="flex min-h-0 flex-1 flex-col">
+        <GrowthTasksCard
+          tasks={tasks}
+          capabilityColors={capabilityColors}
+          onOpenTask={onOpenTask}
+          onDeleteTask={onDeleteTask}
+          onTaskToggled={onTaskToggled}
+          onChanged={onChanged}
+        />
+      </div>
+    </aside>
+  );
+
+  return (
+    <div ref={sizeRef} className="flex h-full min-h-0 flex-col">
+      {wide ? (
+        <div className="flex h-full min-h-0 gap-2 p-2">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">{renderTodayLeft()}</div>
+          {rightRail}
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 [scrollbar-gutter:stable]">
+          <div className="flex min-h-[420px] min-w-0 flex-col">{renderTodayLeft()}</div>
+          {rightRail}
+        </div>
+      )}
+    </div>
+  );
+}

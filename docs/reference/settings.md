@@ -4,7 +4,7 @@
 
 注册表在 `src/shared/settings.ts`：默认值、校验与编解码都从这里出发。新增设置项后重新运行 `npm run docs`。
 
-共 **41** 个注册项。
+共 **42** 个注册项。
 
 | 键 | 类型 | 默认值 | 范围 / 选项 | 设置界面 |
 |---|---|---|---|---|
@@ -27,6 +27,7 @@
 | `show_frontmatter` | boolean | true | — | `AppearanceSection.tsx` |
 | `search_result_limit` | number | 200 | min 50 / max 1000 / step 50 | `SearchSection.tsx` |
 | `pdf_repo_path` | string | "" | — | `PdfSection.tsx` |
+| `growth_diary_vault` | string | "" | — | `VaultsSection.tsx` |
 | `pdf_default_sort` | enum | "title" | title / added / modified / pages | `PdfSection.tsx` |
 | `pdf_default_zoom` | number | 50 | min 10 / max 200 / step 10 | `PdfSection.tsx` |
 | `shortcuts` | json | { ...DEFAULT_SHORTCUTS } | — | `ShortcutsSection.tsx` |

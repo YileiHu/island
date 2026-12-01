@@ -1,7 +1,11 @@
-export type GrowthViewKey = "capabilities" | "challenges" | "self" | "chronicle";
+export type GrowthViewKey = "today" | "diary" | "capabilities" | "challenges" | "chronicle";
 
-/** Sub-sections of 元认知, switched from the sidebar instead of the toolbar. */
-export type GrowthSelfViewKey = "accuracy" | "manual" | "feedback";
+/** Read-only "related diary" list for a date range (season or year). */
+export interface GrowthDiaryFilter {
+  from: string;
+  to: string;
+  label: string;
+}
 
 /** Prefill for a new work, e.g. opened from a challenge or a capability. */
 export interface GrowthArtifactDefaults {
@@ -17,14 +21,3 @@ export interface GrowthTaskDefaults {
   challengeId?: number | null;
 }
 
-/**
- * Context a forecast is created from: the capability it measures, and at most
- * one parent object (challenge or task) that supplies the subject line.
- */
-export interface GrowthPredictionLink {
-  capabilityId: number | null;
-  challenge?: { id: number; title: string } | null;
-  task?: { id: number; title: string } | null;
-  /** Prefills the subject when the forecast is opened from an object. */
-  subject?: string;
-}

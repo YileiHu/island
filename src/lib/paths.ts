@@ -8,6 +8,18 @@ export function noteKey(value: string): string {
   return normalizePath(value);
 }
 
+/** True when `target` is the root itself or a descendant of it. */
+export function isSameOrInsidePath(root: string, target: string): boolean {
+  const r = normalizePath(root);
+  const t = normalizePath(target);
+  return Boolean(r) && (t === r || t.startsWith(`${r}/`));
+}
+
+/** Last path segment with its original casing; root-only inputs return the input. */
+export function pathLeafName(value: string): string {
+  return value.split(/[\\/]/).filter(Boolean).pop() ?? value;
+}
+
 /** Vault-absolute path → vault-relative path with forward slashes. */
 export function toRelativePath(absPath: string, vaultPath: string): string {
   const vp = vaultPath.replace(/\\/g, "/").toLowerCase();

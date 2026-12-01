@@ -31,12 +31,16 @@ import { useContextMenu } from "./lib/useContextMenu";
 import { useGlobalShortcuts } from "./lib/useShortcuts";
 import { QUICK_CAPTURE_EVENT } from "./shared/shortcuts";
 import { useVaultLock } from "./lib/vaultLock";
+import { useSettings } from "./lib/settings";
 import { ToastProvider } from "./lib/toast";
 import { useT } from "./i18n";
 import type { Translation } from "./i18n/zh";
 import { useWorkspace } from "./lib/workspace/WorkspaceProvider";
 import { toggleSidebarCollapsed, useSidebarCollapsed } from "./lib/sidebarState";
 import { libraryVaultPath, makeCanvasDoc, makeNoteDoc, normalizePath, type ModuleId } from "./lib/workspace/types";
+import { clearDiaryArchiveCache } from "./lib/diaryCache";
+import { diaryTabTitle, isDiaryNoteTab } from "./lib/diaryVault";
+import { isSameOrInsidePath } from "./lib/paths";
 import { usePdfDocuments } from "./components/pdf/PdfDocumentsProvider";
 import { type VaultEntry } from "./types";
 import { type MenuItem } from "./components/ContextMenu";
@@ -60,9 +64,10 @@ function vaultsSignature(list: VaultEntry[]): string {
 export default function App() {
   const { t } = useT();
   const workspace = useWorkspace();
-  const { state, hydrate, showModule, activateDoc, openDoc, closeDoc, closeOthers, closeAll, openInSplit, closeSplit, closeVaultDocs, closePdfDocsExcept, setLibrary } = workspace;
+  const { state, hydrate, showModule, activateDoc, openDoc, closeDoc, closeOthers, closeAll, openInSplit, closeSplit, closeVaultDocs, closePdfDocsExcept, setLibrary, setDiaryVaultPath } = workspace;
   const pdf = usePdfDocuments();
   const vaultLock = useVaultLock();
+  const { refresh: refreshSettings } = useSettings();
   const { onContextMenu } = useContextMenu();
   const sidebarCollapsed = useSidebarCollapsed();
 
@@ -113,11 +118,18 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const raw = await window.prism.getSetting("vault_paths");
+      const [raw, rawDiary] = await Promise.all([
+        window.prism.getSetting("vault_paths"),
+        window.prism.getSetting("growth_diary_vault"),
+      ]);
       let parsed: VaultEntry[] = [];
       if (raw) {
         try { parsed = JSON.parse(raw) as VaultEntry[]; } catch { parsed = []; }
       }
+      // Defense in depth: the main process already strips the diary root, but
+      // a stale renderer must never pass it to hydrate/library as a note vault.
+      const diaryPath = (rawDiary ?? "").trim();
+      if (diaryPath) parsed = parsed.filter((vault) => !isSameOrInsidePath(diaryPath, vault.path));
       // The marker file is authoritative; the stored flag is only a hint.
       const statuses = await window.prism.getVaultPrivacyStatuses().catch(() => []);
       const privatePaths = new Set(
@@ -137,14 +149,38 @@ export default function App() {
     return () => { cancelled = true; };
   }, [hydrate, dismissSplash]);
 
+  // The diary store is configured out of band (Settings → Diary). Main emits
+  // one event after it has persisted/validated; this is the single place that
+  // updates the workspace root, closes stale tabs, drops cached previews and
+  // refreshes the settings snapshot.
+  useEffect(() => {
+    return window.prism.onDiaryVaultChanged((change) => {
+      setDiaryVaultPath(change.state.path);
+      if (
+        change.previousPath
+        && normalizePath(change.previousPath) !== normalizePath(change.state.path)
+      ) {
+        closeVaultDocs(change.previousPath);
+        clearDiaryArchiveCache(change.previousPath);
+      }
+      void refreshSettings();
+      window.dispatchEvent(new Event("vaults-changed"));
+    });
+  }, [closeVaultDocs, refreshSettings, setDiaryVaultPath]);
+
   // Keep the vault list in sync with Settings, stop watchers for removed
   // vaults and drop their document tabs.
   const syncVaults = useCallback(async () => {
-    const raw = await window.prism.getSetting("vault_paths");
+    const [raw, rawDiary] = await Promise.all([
+      window.prism.getSetting("vault_paths"),
+      window.prism.getSetting("growth_diary_vault"),
+    ]);
     let parsed: VaultEntry[] = [];
     if (raw) {
       try { parsed = JSON.parse(raw) as VaultEntry[]; } catch { return; }
     }
+    const diaryPath = (rawDiary ?? "").trim();
+    if (diaryPath) parsed = parsed.filter((vault) => !isSameOrInsidePath(diaryPath, vault.path));
     // Focus fires on every window activation; skip state updates (and the
     // full-panel re-render they cause) when nothing actually changed.
     if (vaultsSignature(parsed) === vaultsSignature(vaultsRef.current)) return;
@@ -197,6 +233,21 @@ export default function App() {
   useGlobalShortcuts(shortcutVault, shortcutVault !== "");
 
   const openLinkedNote = useCallback((detail: { path: string; title?: string }) => {
+    const diaryPath = state.diaryVaultPath;
+    if (diaryPath && isSameOrInsidePath(diaryPath, detail.path)) {
+      const doc = makeNoteDoc(
+        diaryPath,
+        detail.path,
+        detail.title || diaryTabTitle(detail.path),
+        "diary",
+      );
+      if (vaultLock.isLocked(diaryPath)) {
+        vaultLock.requestUnlock(diaryPath, () => openDoc(doc));
+      } else {
+        openDoc(doc);
+      }
+      return true;
+    }
     const target = vaultsRef.current.find((vault) => {
       const vaultPath = normalizePath(vault.path);
       const notePath = normalizePath(detail.path);
@@ -211,7 +262,7 @@ export default function App() {
       openDoc(doc);
     }
     return true;
-  }, [openDoc, vaultLock]);
+  }, [openDoc, vaultLock, state.diaryVaultPath]);
 
   // Deep links land before or after hydration; WorkspaceProvider merges both.
   // A link that arrives before the vault list is known waits for it.
@@ -219,7 +270,7 @@ export default function App() {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ path: string; title?: string }>).detail;
       if (!detail?.path) return;
-      if (vaultsRef.current.length === 0) {
+      if (!state.hydrated || (vaultsRef.current.length === 0 && !state.diaryVaultPath)) {
         pendingNotesRef.current.push(detail);
         return;
       }
@@ -227,17 +278,29 @@ export default function App() {
     };
     window.addEventListener("prism:open-note", handler);
     return () => window.removeEventListener("prism:open-note", handler);
-  }, [openLinkedNote]);
+  }, [openLinkedNote, state.diaryVaultPath, state.hydrated]);
 
   useEffect(() => {
-    if (vaults.length === 0) return;
+    if (!state.hydrated) return;
+    if (vaults.length === 0 && !state.diaryVaultPath) return;
     const pending = pendingNotesRef.current;
     pendingNotesRef.current = [];
     for (const detail of pending) openLinkedNote(detail);
-  }, [vaults, openLinkedNote]);
+  }, [vaults, state.diaryVaultPath, state.hydrated, openLinkedNote]);
 
   const workspaceActive = state.activeId !== null;
   const moduleActive = workspaceActive ? null : state.module;
+  const focusedTab = state.split
+    ? state.tabs.find((tab) => tab.id === (state.split!.focused === "left" ? state.split!.leftId : state.split!.rightId)) ?? null
+    : focusedDoc;
+  const diaryTabFocused = isDiaryNoteTab(focusedTab, state.diaryVaultPath);
+
+  useEffect(() => {
+    if (!diaryTabFocused) return;
+    // Keep the growth sidebar highlighted on the diary view, including a
+    // restored diary tab on a cold start.
+    window.dispatchEvent(new Event("prism:open-growth-diary"));
+  }, [diaryTabFocused, focusedTab?.id]);
 
   const paneStyle = (active: boolean): React.CSSProperties =>
     active
@@ -311,7 +374,7 @@ export default function App() {
                     key={id}
                     variant="ghost"
                     size="icon-sm"
-                    active={!workspaceActive && state.module === id}
+                    active={(!workspaceActive && state.module === id) || (id === "growth" && diaryTabFocused)}
                     onClick={() => showModule(id)}
                     title={t[labelKey]}
                   >
@@ -393,7 +456,10 @@ export default function App() {
 
               <main className="flex-1 overflow-hidden relative app-main">
                 <div key="growth" style={paneStyle(moduleActive === "growth")} className={moduleActive === "growth" ? "pane-enter" : ""}>
-                  <GrowthView active={moduleActive === "growth"} />
+                  <GrowthView
+                    active={moduleActive === "growth"}
+                    sidebarActive={moduleActive === "growth" || diaryTabFocused}
+                  />
                 </div>
                 <div key="library" style={paneStyle(moduleActive === "library")} className={moduleActive === "library" ? "pane-enter" : ""}>
                   <LibraryView active={moduleActive === "library"} onOpenSettings={() => showModule("settings")} />

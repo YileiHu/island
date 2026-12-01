@@ -637,6 +637,7 @@ const SHARED_CLASS_PREFIXES = [
   "toolbar-",
   "chrome-",
   "surface-",
+  "image-",
   "field-",
   "accent-",
   "active-bar",

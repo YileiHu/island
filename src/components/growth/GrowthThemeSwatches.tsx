@@ -10,7 +10,10 @@ interface Props {
 /** One palette swatch row shared by the season and domain forms. */
 export default function GrowthThemeSwatches({ value, onChange, size = "md" }: Props) {
   return (
-    <div className="flex flex-wrap gap-2">
+    // The selected swatch draws a 2px ring with a 2px offset (4px outside its
+    // box) and hover scales it; without padding the modal body's scrollport
+    // clips the leftmost swatch.
+    <div className="flex flex-wrap gap-2 p-1.5">
       {TAG_COLORS.map((color) => {
         const active = color.key === value;
         return (

@@ -14,21 +14,16 @@ import type {
   GrowthEvidenceKind,
 } from "../../shared/models";
 import {
-  confidenceBand,
-  levelGrade,
   levelScore,
   passedChallengeCount,
   requiredChallengeCount,
 } from "../../lib/growth";
 import {
-  CONFIDENCE_HINT_KEYS,
-  CONFIDENCE_NAME_KEYS,
-  CONFIDENCE_OPTIONS,
   EVIDENCE_KINDS,
   EVIDENCE_KIND_KEYS,
-  LEVEL_NAME_KEYS,
   LEVEL_VALUE_OPTIONS,
 } from "./labels";
+import GrowthGradeMark from "./GrowthGradeMark";
 
 interface Props {
   open: boolean;
@@ -42,7 +37,6 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
   const { t } = useT();
   const showToast = useToast();
   const [level, setLevel] = useState("1");
-  const [confidence, setConfidence] = useState("1");
   const [note, setNote] = useState("");
   const [evidence, setEvidence] = useState<GrowthEvidence[]>([]);
   const [loading, setLoading] = useState(false);
@@ -56,7 +50,6 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
   useEffect(() => {
     if (!open || capabilityId === null) return;
     setLevel(String(currentLevel));
-    setConfidence(String(capability?.confidence ?? 1));
     setNote("");
     setNewTitle("");
     setNewKind("feedback");
@@ -68,7 +61,7 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
       .catch(() => { if (!cancelled) setEvidence([]); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [open, capabilityId, currentLevel, capability?.confidence]);
+  }, [open, capabilityId, currentLevel]);
 
   const hasFreshEvidence = evidence.some(
     (row) => !capability?.lastReviewedAt || row.createdAt > capability.lastReviewedAt,
@@ -112,7 +105,6 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
     try {
       await window.prism.reviewGrowthCapability(capabilityId, {
         level: Number(level),
-        confidence: Number(confidence),
         note,
       });
       onReviewed();
@@ -132,8 +124,6 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
       setBusy(false);
     }
   };
-
-  const previewBand = confidenceBand(Number(confidence));
 
   return (
     <Modal
@@ -159,9 +149,9 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
             <div className="space-y-1.5">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-caption text-muted">{t["growth.level"]}</span>
-                <span className="text-caption tabular-nums text-faint">
-                  {levelGrade(Number(level))} {t[LEVEL_NAME_KEYS[Number(level) - 1]]} ·{" "}
-                  {levelScore(Number(level))}
+                <span className="flex items-baseline gap-1 text-caption tabular-nums text-faint">
+                  <GrowthGradeMark level={Number(level)} size="sm" showName />
+                  <span>· {levelScore(Number(level))}</span>
                 </span>
               </div>
               <SegmentedToggle
@@ -192,24 +182,7 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
               )}
             </div>
 
-            <div className="space-y-1.5">
-              <span className="block text-caption text-muted">{t["growth.confidence"]}</span>
-              <SegmentedToggle
-                value={confidence}
-                options={CONFIDENCE_OPTIONS}
-                onChange={setConfidence}
-                stretch
-                className="w-full"
-              />
-              <p className="text-caption text-faint">
-                {t[CONFIDENCE_NAME_KEYS[Number(confidence)]]}
-                {previewBand === null ? "" : ` · ${levelScore(Number(level))} ±${previewBand}`}
-                {" · "}
-                {t[CONFIDENCE_HINT_KEYS[Number(confidence)]]}
-              </p>
-            </div>
-
-            <div className="surface-inset space-y-2 rounded-card p-3">
+            <div className="space-y-2 rounded-card border border-strong/40 bg-elevated/40 p-3">
               <div className="flex items-center justify-between">
                 <span className="text-caption text-muted">
                   {t["growth.evidence"]} · {t["growth.evidenceCountShort"].replace("{count}", String(evidence.length))}

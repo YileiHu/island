@@ -171,8 +171,8 @@ export interface VaultMigrationResult {
 }
 
 // ---- Growth (养成): the capability scale ----
-// Levels are behavioural anchors (1..6), not free numbers; confidence says how
-// much evidence backs the level. Both are rated in the review flow only.
+// Levels are behavioural anchors (1..6), not free numbers; evidence backs the
+// claim and review is the only path that moves the level.
 export type GrowthHalfLife = "long" | "mid" | "short";
 export type GrowthPortability = "high" | "low";
 export type GrowthStatus = "active" | "observe" | "archived";
@@ -192,11 +192,8 @@ export interface GrowthDomain {
 export interface GrowthCapability {
   id: number;
   domainId: number;
-  /** Optional prerequisite inside the same domain; only roots may be parents. */
-  parentId: number | null;
   name: string;
   level: number;
-  confidence: number;
   halfLife: GrowthHalfLife;
   portability: GrowthPortability;
   status: GrowthStatus;
@@ -230,7 +227,6 @@ export interface GrowthSnapshot {
   id: number;
   capabilityId: number;
   level: number;
-  confidence: number;
   note: string;
   takenAt: string;
 }
@@ -241,15 +237,10 @@ export interface GrowthState {
   seasons: GrowthSeason[];
   challenges: GrowthChallenge[];
   artifacts: GrowthArtifact[];
-  /**
-   * Every unsettled forecast plus the settled ones from the last 90 days,
-   * newest first. Pending rows never fall out of the list with age.
-   */
-  predictions: GrowthPrediction[];
-  selfModel: GrowthSelfModelEntry[];
-  feedback: GrowthFeedback[];
-  /** One page per year; newest first. */
+  /** One summary per year; newest first. */
   annualNotes: GrowthAnnualNote[];
+  /** Chronicle moments, newest month first. */
+  chronicleEntries: GrowthChronicleEntry[];
 }
 
 // ---- Growth: portable backup (export / import) ----
@@ -262,10 +253,8 @@ export interface GrowthBackupCounts {
   challenges: number;
   artifacts: number;
   tasks: number;
-  predictions: number;
-  selfModel: number;
-  feedback: number;
   annualNotes: number;
+  chronicleEntries: number;
   covers: number;
 }
 
@@ -276,7 +265,7 @@ export interface GrowthBackupCounts {
  */
 export interface GrowthBackup {
   format: "prism-growth";
-  version: 3;
+  version: 4;
   exportedAt: string;
   appVersion: string;
   domains: GrowthDomain[];
@@ -287,10 +276,8 @@ export interface GrowthBackup {
   challenges: GrowthChallenge[];
   artifacts: GrowthArtifact[];
   tasks: GrowthTask[];
-  predictions: GrowthPrediction[];
-  selfModel: GrowthSelfModelEntry[];
-  feedback: GrowthFeedback[];
   annualNotes: GrowthAnnualNote[];
+  chronicleEntries: GrowthChronicleEntry[];
   covers: Record<string, string>;
 }
 
@@ -318,26 +305,31 @@ export interface GrowthBackupImportResult {
 export interface GrowthAnnualNote {
   id: number;
   year: number;
-  /** "This year I became…" — one short paragraph. */
+  /** "This year I became…" — one short paragraph written at year end. */
   summary: string;
-  /** The one thing about yourself worth remembering this year. */
-  kept: string;
-  /** The one fixation worth dropping. */
-  dropped: string;
-  /** Up to three moments worth naming for the year. */
-  milestones: string[];
-  /** The single thing to do next year. */
-  nextFocus: string;
   updatedAt: string;
 }
 
 export interface GrowthAnnualNoteInput {
   year: number;
   summary: string;
-  kept: string;
-  dropped: string;
-  milestones: string[];
-  nextFocus: string;
+}
+
+/**
+ * One big moment in a year. The chronicle only records a month (`YYYY-MM`),
+ * not a day: events are remembered at month precision and listed newest first.
+ */
+export interface GrowthChronicleEntry {
+  id: number;
+  month: string;
+  text: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GrowthChronicleEntryInput {
+  month: string;
+  text: string;
 }
 
 // ---- Growth: effort removed in D-049 ----
@@ -388,115 +380,13 @@ export interface GrowthTasksPayload {
 }
 
 
-// ---- Growth: metacognition (P3) ----
-export type GrowthPredictionKind = "time" | "difficulty" | "mood";
-
-/** One prediction/actual pair. Logged before the work, settled after it. */
-export interface GrowthPrediction {
-  id: number;
-  kind: GrowthPredictionKind;
-  /** What was predicted (a task, a meeting, a bug). */
-  subject: string;
-  /** Unit depends on kind: minutes / 1-5 / -2..2. */
-  predicted: number;
-  /** Null while the outcome is still pending — pending rows never score. */
-  actual: number | null;
-  /** Local calendar date (YYYY-MM-DD). */
-  predictedOn: string;
-  note: string;
-  /** The capability this measurement is about; null for an unattached forecast. */
-  capability: { id: number; name: string } | null;
-  /** The challenge this forecast is about (mutually exclusive with `task`). */
-  challenge: { id: number; title: string } | null;
-  /** The task this forecast is about (mutually exclusive with `challenge`). */
-  task: { id: number; title: string } | null;
-  createdAt: string;
-}
-
-export interface GrowthPredictionInput {
-  kind: GrowthPredictionKind;
-  subject: string;
-  predicted: number;
-  /** Omit (or null) for a forecast that has not been settled yet. */
-  actual?: number | null;
-  predictedOn: string;
-  note: string;
-  capabilityId?: number | null;
-  challengeId?: number | null;
-  taskId?: number | null;
-}
-
-/** Fixed sections of the "operating manual of me". */
-export type GrowthSelfSection =
-  | "energy"
-  | "motivation"
-  | "procrastination"
-  | "bias"
-  | "learning"
-  | "social"
-  | "values"
-  | "blindspots";
-
-export interface GrowthSelfModelEntry {
-  id: number;
-  section: GrowthSelfSection;
-  statement: string;
-  evidence: string;
-  /** 0..5, same scale as capability evidence confidence. */
-  confidence: number;
-  updatedAt: string;
-  createdAt: string;
-}
-
-export interface GrowthSelfModelInput {
-  section: GrowthSelfSection;
-  statement: string;
-  evidence: string;
-  confidence: number;
-}
-
-export interface GrowthSelfModelPatch {
-  statement?: string;
-  evidence?: string;
-  confidence?: number;
-  section?: GrowthSelfSection;
-}
-
-/** Quarterly external calibration: three questions, no scores. */
-export interface GrowthFeedback {
-  id: number;
-  /** Who said it; free text, may be empty. */
-  source: string;
-  strengths: string;
-  weakness: string;
-  friction: string;
-  /** The largest self-vs-other deviation noticed from this round. */
-  calibration: string;
-  /** Local calendar date (YYYY-MM-DD). */
-  receivedOn: string;
-  createdAt: string;
-}
-
-export interface GrowthFeedbackInput {
-  source: string;
-  strengths: string;
-  weakness: string;
-  friction: string;
-  calibration: string;
-  receivedOn: string;
-}
-
 // ---- Growth: challenges, seasons, artifacts (P1) ----
 export type GrowthChallengeStatus = "open" | "passed" | "failed" | "abandoned";
-/** Whether a win came from the person or from the platform. */
-export type GrowthAttribution = "stats" | "buff";
-export type GrowthArtifactKind = "demo" | "article" | "repo" | "doc" | "other";
+export type GrowthArtifactKind = "demo" | "doc" | "software" | "release" | "other";
 
 export interface GrowthSeason {
   id: number;
   title: string;
-  /** 主线：one sentence for the season. */
-  focus: string;
   /** Local calendar date (YYYY-MM-DD). */
   startDate: string;
   endDate: string;
@@ -521,9 +411,7 @@ export interface GrowthChallenge {
   title: string;
   /** One-line overview shown in the list and at the top of the detail. */
   description: string;
-  /** Why this challenge exists. */
-  goal: string;
-  /** Definition of done, one criterion per line. */
+  /** Free-form definition of done. */
   criteria: string;
   /** Retrospective: what was learned, what to change next time. */
   reflection: string;
@@ -532,10 +420,10 @@ export interface GrowthChallenge {
   /** 1..6 — meant to be "current level + 1". */
   difficultyLevel: number;
   status: GrowthChallengeStatus;
-  attribution: GrowthAttribution | null;
-  resultNote: string;
   /** Local calendar date (YYYY-MM-DD) when it was resolved. */
   resolvedOn: string | null;
+  /** Manual order inside the season's challenge path; lower comes first. */
+  sortOrder: number;
   createdAt: string;
 }
 
@@ -556,8 +444,10 @@ export interface GrowthArtifact {
   cover: string;
   /** Ordered gallery shown in the detail viewer (includes the cover). */
   images: string[];
-  /** Local calendar date (YYYY-MM-DD). */
+  /** Local calendar date (YYYY-MM-DD); the work's start date. */
   createdOn: string | null;
+  /** Local calendar date (YYYY-MM-DD); null while the work has no end date. */
+  endedOn: string | null;
   createdAt: string;
 }
 
@@ -571,7 +461,6 @@ export interface GrowthCoverTransform {
 
 export interface GrowthSeasonInput {
   title: string;
-  focus: string;
   startDate: string;
   endDate: string;
   theme?: string;
@@ -581,7 +470,6 @@ export interface GrowthSeasonInput {
 
 export interface GrowthSeasonPatch {
   title?: string;
-  focus?: string;
   startDate?: string;
   endDate?: string;
   theme?: string;
@@ -594,7 +482,6 @@ export interface GrowthChallengeInput {
   seasonId: number | null;
   title: string;
   description: string;
-  goal?: string;
   criteria?: string;
   difficultyLevel: number;
 }
@@ -604,19 +491,14 @@ export interface GrowthChallengePatch {
   seasonId?: number | null;
   title?: string;
   description?: string;
-  goal?: string;
   criteria?: string;
   reflection?: string;
   body?: string;
-  resultNote?: string;
   difficultyLevel?: number;
 }
 
 export interface GrowthResolveInput {
   status: "passed" | "failed" | "abandoned";
-  /** Required when status is "passed". */
-  attribution?: GrowthAttribution | null;
-  resultNote?: string;
   reflection?: string;
 }
 
@@ -638,6 +520,7 @@ export interface GrowthArtifactInput {
   cover?: string;
   images?: string[];
   createdOn: string | null;
+  endedOn?: string | null;
 }
 
 export interface GrowthArtifactPatch {
@@ -651,14 +534,13 @@ export interface GrowthArtifactPatch {
   cover?: string;
   images?: string[];
   createdOn?: string | null;
+  endedOn?: string | null;
 }
 
 export interface GrowthCapabilityInput {
   domainId: number;
-  parentId: number | null;
   name: string;
   level: number;
-  confidence: number;
   halfLife: GrowthHalfLife;
   portability: GrowthPortability;
   targetLevel: number | null;
@@ -669,7 +551,6 @@ export interface GrowthCapabilityInput {
 
 export interface GrowthCapabilityPatch {
   domainId?: number;
-  parentId?: number | null;
   name?: string;
   halfLife?: GrowthHalfLife;
   portability?: GrowthPortability;
@@ -690,7 +571,6 @@ export interface GrowthEvidenceInput {
 
 export interface GrowthReviewInput {
   level: number;
-  confidence: number;
   note: string;
 }
 
@@ -698,3 +578,84 @@ export interface GrowthReviewResult {
   capability: GrowthCapability;
   snapshot: GrowthSnapshot;
 }
+
+// ---- Diary (Markdown files in a dedicated vault) ----
+
+export interface DiaryEntrySummary {
+  path: string;
+  /** Local calendar date (YYYY-MM-DD), derived from the file name. */
+  date: string;
+  title: string;
+  /** Raw body preview. */
+  preview: string;
+  /** Characters in the trimmed body. */
+  chars: number;
+  modifiedAt: string;
+}
+
+export interface DiaryTodayResult {
+  path: string | null;
+  years: number[];
+}
+
+export interface DiaryListResult {
+  year: number;
+  years: number[];
+  entries: DiaryEntrySummary[];
+}
+
+/** Minimal diary metadata kept for the locked-year heatmap. */
+export interface DiaryActivityEntry {
+  date: string;
+  /** Cached body length; null when only the file name is known. */
+  chars: number | null;
+}
+
+export interface DiaryActivityResult {
+  year: number;
+  entries: DiaryActivityEntry[];
+}
+
+export interface DiaryOpenResult {
+  path: string;
+  created: boolean;
+}
+
+export interface DiaryRelatedQuery {
+  vaultPath: string;
+  /** Inclusive local date range. */
+  from?: string;
+  to?: string;
+}
+
+/**
+ * The diary vault is a dedicated private store, not a registered note vault.
+ * `exists`/`private`/`locked` describe the configured path; `looksEncrypted`
+ * protects against re-encrypting a vault whose `.prism/private.json` is lost.
+ */
+export interface DiaryVaultState {
+  path: string;
+  exists: boolean;
+  private: boolean;
+  locked: boolean;
+  /** Date files start with the PVD1 header even though the marker is missing. */
+  looksEncrypted: boolean;
+}
+
+export type DiaryVaultErrorCode =
+  | "NOT_FOUND"
+  | "NOT_PRIVATE"
+  | "CONFLICTS_NOTE_VAULT"
+  | "CONTAINS_NOTE_VAULT"
+  | "NESTED_DIARY"
+  | "KEY_MISSING";
+
+export type DiaryVaultConfigResult =
+  | { ok: true; state: DiaryVaultState }
+  | { ok: false; code: DiaryVaultErrorCode; looksEncrypted: boolean };
+
+export interface DiaryVaultChange {
+  previousPath: string;
+  state: DiaryVaultState;
+}
+
