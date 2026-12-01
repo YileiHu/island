@@ -264,23 +264,66 @@ if (fs.existsSync(skillsRoot)) {
 // 12. Size limits (context budget)
 // ---------------------------------------------------------------------------
 
+function byteCount(text) {
+  return Buffer.byteLength(text, "utf8");
+}
+function kb(bytes) {
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+function checkBudget(file, text, { warnBytes, failBytes, warnLines, failLines }) {
+  const bytes = byteCount(text);
+  const lines = lineCount(text);
+  if (failLines !== undefined && lines > failLines) {
+    fail(`${file}: ${lines} lines (limit ${failLines})`);
+  } else if (warnLines !== undefined && lines > warnLines) {
+    warn(`${file}: ${lines} lines (target <= ${warnLines})`);
+  }
+  if (failBytes !== undefined && bytes > failBytes) {
+    fail(`${file}: ${kb(bytes)} (limit ${kb(failBytes)})`);
+  } else if (warnBytes !== undefined && bytes > warnBytes) {
+    warn(`${file}: ${kb(bytes)} (target <= ${kb(warnBytes)})`);
+  }
+  const longest = text.split(/\r?\n/).reduce((max, line) => Math.max(max, line.length), 0);
+  if (longest > 6000) fail(`${file}: single line ${longest} chars (limit 6000)`);
+  else if (longest > 3000) warn(`${file}: single line ${longest} chars (target <= 3000)`);
+}
+
 if (exists("AGENTS.md")) {
-  const lines = lineCount(read("AGENTS.md"));
-  if (lines > 130) fail(`AGENTS.md has ${lines} lines (limit 130)`);
+  checkBudget("AGENTS.md", read("AGENTS.md"), {
+    warnBytes: 10 * 1024,
+    failBytes: 12 * 1024,
+  });
 }
 
 for (const file of walk("docs", [".md"])) {
   if (file.startsWith("docs/reference/")) continue;
   if (file.startsWith("docs/design/")) continue;
-  const lines = lineCount(read(file));
-  if (lines > 400) fail(`${file}: ${lines} lines (limit 400; split it)`);
-  else if (lines > 300) warn(`${file}: ${lines} lines (target <= 300)`);
+  // Full historical archive: searched by grep on purpose, never read whole.
+  if (file === "docs/ai/decisions-archive.md") continue;
+  if (file === "docs/ai/memory.md") {
+    checkBudget(file, read(file), {
+      warnBytes: 8 * 1024,
+      failBytes: 12 * 1024,
+      warnLines: 120,
+      failLines: 200,
+    });
+    continue;
+  }
+  checkBudget(file, read(file), {
+    warnBytes: 32 * 1024,
+    failBytes: 36 * 1024,
+    warnLines: 300,
+    failLines: 400,
+  });
 }
 
 for (const file of walk(".dsh/skills", [".md"])) {
-  const lines = lineCount(read(file));
-  if (lines > 200) fail(`${file}: ${lines} lines (limit 200; skills must stay operational)`);
-  else if (lines > 160) warn(`${file}: ${lines} lines (target <= 160)`);
+  checkBudget(file, read(file), {
+    warnBytes: 5 * 1024,
+    failBytes: 6 * 1024,
+    warnLines: 160,
+    failLines: 200,
+  });
 }
 
 function lineCount(text) {

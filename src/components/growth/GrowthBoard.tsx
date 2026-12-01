@@ -30,6 +30,7 @@ import {
   capabilityGap,
   levelGrade,
   levelIndex,
+  levelScore,
   portableShare,
 } from "../../lib/growth";
 import GrowthGradeMark, {
@@ -367,6 +368,8 @@ export default function GrowthBoard({
                   id: cap.id,
                   label: cap.name,
                   score: display.score,
+                  targetScore:
+                    cap.targetLevel === null ? null : levelScore(cap.targetLevel),
                   status: cap.status,
                 };
               });

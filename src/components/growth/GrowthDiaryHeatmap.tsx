@@ -1,7 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { useT } from "../../i18n";
 import { addDays, dateKey } from "../../lib/dates";
 import { plainTextExcerpt } from "../../lib/growth";
+import { useContextMenu } from "../../lib/useContextMenu";
+import type { MenuItem } from "../ContextMenu";
 import type { DiaryActivityEntry, DiaryEntrySummary } from "../../shared/models";
 
 const DAY_MS = 86_400_000;
@@ -16,6 +25,10 @@ interface Props {
    */
   onOpenEntry?: (entry: DiaryEntrySummary) => void;
   locked?: boolean;
+  /** Unlocked archive stars; the chronicle omits them and stays unchanged. */
+  starredDates?: Set<string>;
+  /** Right-click menu for an entry cell; omit (chronicle) for no menu. */
+  cellMenuItems?: (entry: DiaryEntrySummary) => MenuItem[];
 }
 
 function isSummary(entry: DiaryEntrySummary | DiaryActivityEntry): entry is DiaryEntrySummary {
@@ -42,8 +55,16 @@ function fillColor(chars: number | null, maxChars: number): string {
  * empty days and locked metadata cells keep the grid shape but are not
  * focusable.
  */
-export default function GrowthDiaryHeatmap({ year, entries, onOpenEntry, locked = false }: Props) {
+export default function GrowthDiaryHeatmap({
+  year,
+  entries,
+  onOpenEntry,
+  locked = false,
+  starredDates,
+  cellMenuItems,
+}: Props) {
   const { t, lang } = useT();
+  const { onContextMenu } = useContextMenu();
   const weekStart = lang === "zh" ? 1 : 0;
   const todayKey = dateKey(new Date());
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -118,50 +139,8 @@ export default function GrowthDiaryHeatmap({ year, entries, onOpenEntry, locked 
     return { weeks, monthLabels, cells, maxChars };
   }, [entries, lang, todayKey, weekStart, year]);
 
-  const hint = weekStart === 1 ? t["growth.diary.heatmapHintMon"] : t["growth.diary.heatmapHintSun"];
-  const legend = [20, 38, 62, 88];
-  const hasIntensity = entries.some((entry) => entry.chars !== null);
-
   return (
     <section ref={sectionRef} className="rounded-card border border-strong/40 bg-surface p-3">
-      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-caption font-medium text-primary">
-          {t["growth.diary.year"].replace("{year}", String(year))}
-        </span>
-        <span className="text-meta text-faint">
-          {locked
-            ? hasIntensity
-              ? t["growth.diary.heatmapLocked"]
-              : t["growth.diary.heatmapLockedPresence"]
-            : hint}
-        </span>
-        <span className="ml-auto flex items-center gap-1 text-meta text-faint">
-          {locked && !hasIntensity ? (
-            <>
-              <span
-                className="h-2.5 w-2.5 rounded-[2px]"
-                style={{
-                  backgroundColor: `color-mix(in srgb, var(--accent) ${PRESENCE_PERCENT}%, transparent)`,
-                }}
-              />
-              {t["growth.diary.hasEntry"]}
-            </>
-          ) : (
-            <>
-              {t["growth.diary.heatmapLess"]}
-              {legend.map((percent) => (
-                <span
-                  key={percent}
-                  className="h-2.5 w-2.5 rounded-[2px]"
-                  style={{ backgroundColor: `color-mix(in srgb, var(--accent) ${percent}%, transparent)` }}
-                />
-              ))}
-              {t["growth.diary.heatmapMore"]}
-            </>
-          )}
-        </span>
-      </div>
-
       <div className="overflow-x-auto">
         <div className="min-w-[620px]">
           <div
@@ -203,22 +182,34 @@ export default function GrowthDiaryHeatmap({ year, entries, onOpenEntry, locked 
                 );
               }
               const entry = cell.entry;
-              const detail = entry.chars === null
+              const isStarred = starredDates?.has(entry.date) ?? false;
+              const detailBase = entry.chars === null
                 ? `${entry.date} · ${t["growth.diary.hasEntry"]}`
                 : `${entry.date} · ${t["growth.diary.chars"].replace("{count}", String(entry.chars))}`;
+              const detail = isStarred
+                ? `${detailBase} · ${t["growth.diary.star"]}`
+                : detailBase;
               const revealClass = revealed ? "diary-cell-in" : "diary-cell-pending";
               const cellStyle: CSSProperties = {
                 backgroundColor: cell.isToday
                   ? "var(--emphasis)"
                   : fillColor(entry.chars, model.maxChars),
                 ...(revealed ? { animationDelay: `${cell.week * 6 + cell.day}ms` } : {}),
+                ...(isStarred
+                  ? { boxShadow: "inset 0 0 0 1.5px var(--emphasis-line)" }
+                  : {}),
               };
+              // Locked activity rows carry no path, so they never get a menu.
+              const openMenu = cellMenuItems && !locked && isSummary(entry)
+                ? (event: ReactMouseEvent) => onContextMenu(event, cellMenuItems(entry))
+                : undefined;
               if (locked || !onOpenEntry || !isSummary(entry)) {
                 return (
                   <div
                     key={cell.key}
                     title={detail}
                     aria-label={detail}
+                    onContextMenu={openMenu}
                     className={`aspect-square w-full rounded-[3px] ${revealClass}`}
                     style={cellStyle}
                   />
@@ -229,6 +220,7 @@ export default function GrowthDiaryHeatmap({ year, entries, onOpenEntry, locked 
                   key={cell.key}
                   type="button"
                   onClick={() => onOpenEntry(entry)}
+                  onContextMenu={openMenu}
                   title={`${detail}\n${plainTextExcerpt(entry.preview, 60)}`}
                   aria-label={`${detail} ${plainTextExcerpt(entry.preview, 40)}`}
                   className={`aspect-square w-full rounded-[3px] border-0 p-0 transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-text)] ${revealClass}`}

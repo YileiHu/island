@@ -1,17 +1,14 @@
 # 编辑器子系统
 
 > 读完本文应能回答：Markdown 如何变成阅读视图与编辑视图、两条管线哪些共享哪些不能合并、块编辑会话如何开始与结束、五类块容器各管什么、嵌入/图片/公式/提示卡在哪实现、改不同需求该看哪些文件、哪些不变量与坑不能碰。
+>
+> **目录**：适用场景 · 数据源与双管线 · 文件职责 · 阅读管线 · 编辑管线 · 块会话 · 容器注册表 · 嵌入 / 图片 / 附件 · 保存与视图切换 · 不变量与坑 · 改动地图 · 验证
 
 ## 1. 适用场景与相关文档
 
-改动任何「笔记阅读/编辑」相关行为都从这里起步：Markdown 渲染、块级编辑（表格/代码/callout/公式/嵌入）、图片与附件、自动保存、阅读⇄编辑切换、大纲与折叠。编辑器目录约 30 个文件，是仓库里耦合最紧的部分，先判断改动属于阅读管线还是编辑管线，再按第 3 节的分组表定位。
+改动「阅读/编辑」行为从这里起步：Markdown 渲染、块级编辑（表格/代码/callout/公式/嵌入）、图片与附件、自动保存、阅读⇄编辑切换。先判断属于阅读管线还是编辑管线，再按第 3 节分组表定位。
 
-- [架构总览](./overview.md)：进程模型、渲染层 Provider、工作区与文档标签。
-- [渲染层](./renderer.md)：`NoteEditor` 如何被 `DocumentPane` 挂载，`focused`/`toolbarScope`/分屏从哪来。
-- [UI 组件与视觉规范](../guides/ui-kit.md)：语义色 token、`Button`/`SegmentedToggle`/`ContextMenu`、i18n 约定。
-- [改动配方](../guides/recipes.md)：新增块类型、设置项、快捷键的分步清单。
-- [主进程](./main-process.md)：`prism-file://` 协议（图片能显示的原因）、`vault:save-attachment`、vault watcher。
-- [编辑器块重构方案](../design/editor-block-refactor.md)：当前块会话架构的设计依据；历史文档，其中部分路径已变。
+相关：[总览](./overview.md)、[渲染层](./renderer.md)、[UI kit](../guides/ui-kit.md)、[recipes](../guides/recipes.md)、[主进程](./main-process.md)、[块重构（历史）](../design/editor-block-refactor.md)。
 
 ## 2. 数据源与双管线
 
@@ -36,7 +33,6 @@
 - 显隐规则不同：阅读无条件渲染一切；编辑只在选择不与某个构造相交时隐藏标记，块也只有「未失焦」时才被整块替换成卡片。
 - 焦点模型不同：阅读没有 caret；编辑态容器会话里 DOM 焦点在局部控件上，主 CM 选区只是逻辑锚点。
 - 加载时机不同：`MarkdownPreview` 是 `lazy(() => import("./MarkdownPreview"))` 独立 chunk；编辑态 widget 会懒加载 `markdown.ts`/`codeHighlight.ts`，缓存后必须同步渲染（否则离开块编辑会闪一帧空卡片）。
-- 折叠状态不共享，见第 9 节。
 
 ## 3. 文件职责分组表
 

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  BookOpen,
   CheckCircle2,
   Flag,
   ImagePlus,
@@ -45,7 +44,7 @@ import type {
   GrowthTask,
   GrowthTasksPayload,
 } from "../../shared/models";
-import type { GrowthArtifactDefaults, GrowthDiaryFilter, GrowthTaskDefaults } from "./types";
+import type { GrowthArtifactDefaults, GrowthTaskDefaults } from "./types";
 import { CHALLENGE_STATUS_KEYS } from "./labels";
 import GrowthChallengeModal from "./GrowthChallengeModal";
 import GrowthResolveModal from "./GrowthResolveModal";
@@ -74,8 +73,6 @@ interface Props {
   onEditArtifact: (artifact: GrowthArtifact) => void;
   onNewArtifact: (defaults?: GrowthArtifactDefaults) => void;
   onDeleteArtifact: (artifact: GrowthArtifact) => void;
-  diaryReady?: boolean;
-  onOpenRelatedDiary?: (filter: GrowthDiaryFilter) => void;
 }
 
 export default function GrowthChallengeBoard({
@@ -98,8 +95,6 @@ export default function GrowthChallengeBoard({
   onEditArtifact,
   onNewArtifact,
   onDeleteArtifact,
-  diaryReady = false,
-  onOpenRelatedDiary,
 }: Props) {
   const { t } = useT();
   const showToast = useToast();
@@ -300,21 +295,6 @@ export default function GrowthChallengeBoard({
             </Button>
           </>
         )}
-        {activeSeason && diaryReady && onOpenRelatedDiary && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title={t["growth.diary.relatedTitle"]}
-            aria-label={t["growth.diary.relatedTitle"]}
-            onClick={() => onOpenRelatedDiary({
-              from: activeSeason.startDate,
-              to: activeSeason.endDate,
-              label: activeSeason.title,
-            })}
-          >
-            <BookOpen size={15} />
-          </Button>
-        )}
         {activeSeason && (
           <Button
             variant="ghost"
@@ -339,7 +319,7 @@ export default function GrowthChallengeBoard({
         )}
       </>
     ),
-    [activeSeason, addWork, seasonSelectOptions, seasons.length, t, diaryReady, onOpenRelatedDiary],
+    [activeSeason, addWork, seasonSelectOptions, seasons.length, t],
   );
   const seasonToolbarContribution = useMemo(
     () => ({ actions: seasonToolbarActions }),

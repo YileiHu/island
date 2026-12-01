@@ -11,13 +11,6 @@ user-invocable: true
 
 # 发布与打包
 
-## 何时用
-
-- 发版、改版本号、写 changelog。
-- 打 NSIS 安装包、检查 `release/` 产物。
-- 提交/推送前核对。
-- 需要回滚发布。
-
 ## 先读
 
 - `docs/guides/verify-and-release.md`
@@ -42,7 +35,7 @@ user-invocable: true
    - `release/` 下有 `Prism Setup <version>.exe`、`.blockmap`、`latest.yml`；
    - `latest.yml` 的 `version`、`files[].url` 与实际文件名一致（历史上出现过不一致）；
    - 不要提交 `release/`（已 gitignore）。
-6. **安装冒烟**：干净目录安装；启动后打开笔记库、笔记、PDF、白板、GTD、设置，确认无白屏/报错。
+6. **安装冒烟**：干净目录安装；启动后打开笔记库、笔记、PDF、白板、养成 / 日记、设置，确认无白屏/报错。
 7. **提交**：
    ```bash
    git status

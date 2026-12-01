@@ -26,7 +26,6 @@ import GrowthBoard from "./GrowthBoard";
 import GrowthChallengeBoard from "./GrowthChallengeBoard";
 import GrowthTodayView from "./GrowthTodayView";
 import GrowthDiaryArchive from "./GrowthDiaryArchive";
-import GrowthDiaryRelatedModal from "./GrowthDiaryRelatedModal";
 import GrowthTaskModal from "./GrowthTaskModal";
 import GrowthChronicleView from "./GrowthChronicleView";
 import GrowthCapabilityCard from "./GrowthCapabilityCard";
@@ -38,7 +37,6 @@ import GrowthArtifactModal from "./GrowthArtifactModal";
 import GrowthArtifactDetail from "./GrowthArtifactDetail";
 import type {
   GrowthArtifactDefaults,
-  GrowthDiaryFilter,
   GrowthTaskDefaults,
   GrowthViewKey,
 } from "./types";
@@ -117,9 +115,6 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     artifact: GrowthArtifact | null;
     defaults: GrowthArtifactDefaults;
   }>({ open: false, artifact: null, defaults: {} });
-  const [relatedDiaryFilter, setRelatedDiaryFilter] = useState<GrowthDiaryFilter | null>(null);
-  const [relatedDiaryEntries, setRelatedDiaryEntries] = useState<DiaryEntrySummary[]>([]);
-  const [relatedDiaryLoading, setRelatedDiaryLoading] = useState(false);
   const seededRef = useRef(false);
 
   const bump = useCallback(() => setVersion((value) => value + 1), []);
@@ -153,33 +148,9 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
   const diaryReady = diary.diaryReady;
   // Only a readable or locked diary has a usable path for chronicle reads.
   const diaryPassPath = diaryReady || diaryLocked ? diaryVaultPath : "";
-  // Async related-diary reads must not land after the vault locks; the lock
-  // effect below clears the visible list, and this ref stops a late reply.
-  const diaryReadyRef = useRef(diaryReady);
-  diaryReadyRef.current = diaryReady;
-
-  const openRelatedDiary = useCallback(async (filter: GrowthDiaryFilter) => {
-    if (!diaryReady) return;
-    setRelatedDiaryFilter(filter);
-    setRelatedDiaryEntries([]);
-    setRelatedDiaryLoading(true);
-    try {
-      const entries = await window.prism.getRelatedDiary({
-        vaultPath: diaryVaultPath,
-        from: filter.from,
-        to: filter.to,
-      });
-      if (diaryReadyRef.current) setRelatedDiaryEntries(entries);
-    } catch {
-      if (diaryReadyRef.current) setRelatedDiaryEntries([]);
-    } finally {
-      setRelatedDiaryLoading(false);
-    }
-  }, [diaryReady, diaryVaultPath]);
 
   const openDiaryEntry = useCallback((entry: DiaryEntrySummary) => {
     if (!diaryReady) return;
-    setRelatedDiaryFilter(null);
     setSelectedId(null);
     setArtifactDetail(null);
     window.dispatchEvent(new Event("prism:growth-close-details"));
@@ -190,12 +161,6 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     setChallengeFocus(seasonId);
     setView("challenges");
   }, []);
-
-  useEffect(() => {
-    if (diaryReady) return;
-    setRelatedDiaryFilter(null);
-    setRelatedDiaryEntries([]);
-  }, [diaryReady]);
 
   // The completion toast offers undo; reopened tasks just report the change.
   const handleTaskToggled = useCallback(
@@ -568,8 +533,6 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
             onEditArtifact={editArtifact}
             onNewArtifact={openNewArtifact}
             onDeleteArtifact={setDeletingArtifact}
-            diaryReady={diaryReady}
-            onOpenRelatedDiary={openRelatedDiary}
           />
         ) : view === "diary" ? (
           <GrowthDiaryArchive
@@ -703,15 +666,6 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
         challenges={challenges}
         onClose={closeArtifactEdit}
         onSaved={handleArtifactSaved}
-      />
-
-      <GrowthDiaryRelatedModal
-        open={relatedDiaryFilter !== null}
-        label={relatedDiaryFilter?.label ?? ""}
-        entries={relatedDiaryEntries}
-        loading={relatedDiaryLoading}
-        onClose={() => setRelatedDiaryFilter(null)}
-        onOpenEntry={openDiaryEntry}
       />
 
       <ConfirmDialog

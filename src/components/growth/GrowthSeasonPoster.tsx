@@ -22,6 +22,15 @@ interface Props {
 
 const DAY = 86_400_000;
 
+/**
+ * Poster titles use Orbitron for Latin/digits, then the interface sans for
+ * everything Orbitron lacks: CJK, full-width punctuation, middle dots, arrows.
+ * Unlike `GRADE_MARK_FONT_FAMILY`, the fallback is not the heavier Arial Black,
+ * so an unsupported symbol stays in the same face as the surrounding text.
+ */
+const POSTER_TITLE_FONT =
+  '"Prism Grade", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
 function dayMath(season: GrowthSeason) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -229,6 +238,7 @@ export default function GrowthSeasonPoster({
               dark ? "text-[rgb(var(--on-accent))]" : "text-primary"
             }`}
             style={{
+              fontFamily: POSTER_TITLE_FONT,
               textShadow: `0 0 18px color-mix(in srgb, ${titleGlow} 68%, transparent)`,
             }}
           >

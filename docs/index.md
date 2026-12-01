@@ -13,7 +13,8 @@
 | 新增跨层能力（IPC/DB/设置） | [recipes](guides/recipes.md) → 对应 skill → `reference/*` |
 | 查 API / 设置键 / 表结构 | [IPC](reference/ipc.md) / [设置](reference/settings.md) / [数据库](reference/database.md) |
 | 发布打包 | [verify-and-release](guides/verify-and-release.md) → `release-and-package` 技能 |
-| 遇到历史决策或坑 | [memory](ai/memory.md) → [troubleshooting](guides/troubleshooting.md) |
+| 当前状态 / 活约束 / 坑 | [memory](ai/memory.md) → [troubleshooting](guides/troubleshooting.md) |
+| 查历史决策原因 | [decisions-index](ai/decisions-index.md) 速查 → 按 D-id `grep` [decisions-archive](ai/decisions-archive.md)（不整篇读） |
 
 ## 信息分层
 
@@ -23,6 +24,8 @@
 | 技能 | `.dsh/skills/*/SKILL.md` | 任务步骤清单 | 任务匹配时 |
 | 深度文档 | `docs/**` | 流程、不变量、坑 | 按需 |
 | 机械事实 | `docs/reference/*.md` | IPC、设置、表结构、代码地图 | 按需，由脚本生成 |
+| 当前记忆 | `docs/ai/memory.md` | 当前状态、活约束、最近决策 | 会话起步只读前两节 |
+| 历史决策 | `docs/ai/decisions-index.md` / `decisions-archive.md` | 仍有效的结论速查 / 完整原文 | 默认不读；按 D-id 或关键词 grep |
 
 ## 任务定位
 
@@ -35,9 +38,9 @@
 | 白板库、画布、节点/边/容器 | [canvas](architecture/canvas.md) | `src/components/canvas/CanvasEditor.tsx`、`src/lib/canvas/model.ts` |
 | AI / MCP 画白板 | [ai-canvas](architecture/ai-canvas.md) | `integrations/prism-canvas-mcp/server/*`、`integrations/prism-canvas-mcp/cordis.patch.yml` |
 | 任务：日期、分组、完成、快速记录 | [features](architecture/features.md) | `src/components/growth/GrowthTasksCard.tsx`、`src/lib/taskDates.ts`、`electron/database.ts` |
-| 养成：能力量表 / 挑战・赛季・作品（内容与展示）/ 自知 / 编年史 | [growth](architecture/growth.md) | `src/components/growth/GrowthView.tsx`、`src/lib/growth.ts`、`electron/database.ts` |
-| 养成：今天 / 日记归档 | [growth](architecture/growth.md) | `src/components/growth/GrowthTodayView.tsx`、`GrowthDiaryArchive.tsx`、`electron/diary.ts`、`src/shared/diary.ts` |
-| 日记存储（独立私密根） | [growth](architecture/growth.md)、[main-process](architecture/main-process.md) | `src/components/settings/DiarySection.tsx`、`src/lib/diaryVault.ts`、`electron/main.ts` |
+| 养成：能力量表 / 挑战 / 赛季 / 作品 | [growth](architecture/growth.md) | `src/components/growth/GrowthView.tsx`、`src/lib/growth.ts`、`electron/database.ts` |
+| 养成：今天 / 日记归档 / 编年史 | [growth-diary](architecture/growth-diary.md) | `src/components/growth/GrowthTodayView.tsx`、`GrowthDiaryArchive.tsx`、`GrowthChronicleView.tsx`、`electron/diary.ts`、`src/shared/diary.ts` |
+| 日记存储（独立私密根） | [growth-diary](architecture/growth-diary.md)、[main-process](architecture/main-process.md) | `src/components/settings/DiarySection.tsx`、`src/lib/diaryVault.ts`、`electron/main.ts` |
 | 网页资源、收藏集、标题抓取 | [features](architecture/features.md) | `src/components/library/ResourcesLibraryContent.tsx`、`src/components/library/useResourceLibrary.ts`、`electron/main.ts` |
 | Markdown 阅读/编辑、块容器、嵌入 | [editor](architecture/editor.md) | `src/components/editor/NoteEditor.tsx`、`src/components/editor/livePreview.ts` |
 | 设置项、设置页、快捷键 | [ui-kit](guides/ui-kit.md)、[recipes](guides/recipes.md) | `src/shared/settings.ts`、`src/components/settings/*` |
@@ -60,7 +63,8 @@
 | [渲染层](architecture/renderer.md) | Provider、App 外壳、工作区、侧栏槽位、工具栏、异步模式 |
 | [数据模型](architecture/data-model.md) | SQLite、sidecar、设置、workspace、路径约定、事件 |
 | [功能域](architecture/features.md) | 资料库、PDF、白板库、任务、网页资源、设置 |
-| [养成](architecture/growth.md) | 能力量表、挑战/赛季/作品（内容记录与卡片墙展示）、预测与自知度 |
+| [养成](architecture/growth.md) | 能力量表、挑战、赛季、作品、任务 |
+| [养成：今天 / 日记 / 编年史](architecture/growth-diary.md) | 日记私密存储、今天页、归档热力图与列表、单年编年史 |
 | [编辑器](architecture/editor.md) | Markdown 双管线、块会话、容器、嵌入、自动保存 |
 | [白板](architecture/canvas.md) | 画布格式、模型、编辑器、资料库分组、冲突 |
 | [AI 白板桥接](architecture/ai-canvas.md) | MCP 服务、vault 发现、工具/布局、DSH 安装与写入安全 |
@@ -88,7 +92,9 @@
 
 | 文档 | 职责 |
 |---|---|
-| [项目记忆](ai/memory.md) | 快照、已定决策、硬坑、待办、更新协议 |
+| [项目记忆](ai/memory.md) | 当前状态、活约束、最近决策、待办、更新协议 |
+| [历史决策归档](ai/decisions-archive.md) | D-001–D-150 完整原文；按需 grep，不整篇读 |
+| [有效决策索引](ai/decisions-index.md) | 仍影响当前实现的决策，按主题一行一条 |
 | [术语表](ai/glossary.md) | 中文 UI 术语 ↔ 代码名 ↔ 文件 |
 | [网页资源并入资料库](design/web-resources-as-library.md) | 唯一无路径来源的合理性、备选方案与数据流 |
 | [编辑器块重构](design/editor-block-refactor.md) | 历史设计依据（路径可能已变，仅作背景） |
@@ -98,19 +104,23 @@
 - 中文叙述；代码、标识符、路径、命令保持原文。
 - 只写源码里读不出来的东西：入口、数据流、不变量、坑、验证方式。
 - **不写行号**；定位用「文件 + 符号名/注释标题」。行号只允许出现在生成物中（当前也不生成）。
-- 手写文档 ≤300 行；超了就拆或删。
+- 手写文档 ≤300 行 / ≤32 KB；超了就拆或删。大文档必须带 TL;DR / 目录，方便只读相关节。
 - 仓库路径用反引号，链接用相对路径；`npm run docs:check` 会校验路径、链接和脚本名。
-- 同一事实只写一处：IPC → `reference/ipc.md`；设置 → `reference/settings.md`；表结构 → `reference/database.md`；其余交叉链接。
+- 同一事实只写一处：IPC → `reference/ipc.md`；设置 → `reference/settings.md`；表结构 → `reference/database.md`；当前状态 → `ai/memory.md`；历史原因 → `ai/decisions-archive.md`；其余交叉链接。
 - `docs/reference/*.md` 是生成物，顶部有 Banner，不要手改；改源码后跑 `npm run docs`。
 
 ## 上下文预算
 
 | 读取项 | 目标 |
 |---|---|
-| `AGENTS.md` | ≤120 行（常驻） |
-| `quickstart` 技能 | ≤120 行（会话起步） |
-| 单篇深度文档 | ≤300 行（按需） |
-| 生成参考 | 按小节读，不整篇塞进上下文 |
+| `AGENTS.md` | ≤10 KB（常驻；硬上限 12 KB） |
+| `quickstart` / 单个技能 | ≤5 KB（硬上限 6 KB） |
+| `docs/ai/memory.md` | ≤8 KB（硬上限 12 KB；会话起步只读前两节） |
+| 单篇架构 / 指南 | ≤32 KB（硬上限 36 KB；先看 TL;DR / 目录，只读相关节） |
+| `docs/ai/decisions-archive.md` | 默认不读；按 D-id / 关键词 grep |
+| 生成参考 | grep 后只读命中段，不整篇读 |
+
+`npm run docs:check` 按字节、行数和单行长度检查上述预算；`npm run docs:report` 打印各文件大小与粗略 token 估算。
 
 ## 维护矩阵
 
@@ -118,7 +128,7 @@
 |---|---|
 | 调色、局部布局、单组件行为、普通 bugfix | 只改代码，不动文档 |
 | IPC / DB / 设置 / 快捷键 / 主题 / i18n 契约变化 | `npm run docs` + `npm run docs:check` |
-| 一整块功能或重构完成 | 更新对应架构/功能文档 + `ai/memory.md` |
+| 一整块功能或重构完成 | 更新对应架构/功能文档 + `ai/memory.md` 最近决策；被取代的结论同步 `decisions-index.md`，原文留在归档 |
 | 发布 | 更新 changelog 与版本 + `ai/memory.md` + `npm run release:win` |
 | 文件/目录改名 | `docs:check` 会报路径错误，修所有引用 |
 | 发现新坑 | 追加 `troubleshooting.md` 与 `memory.md` |

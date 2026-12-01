@@ -1,12 +1,5 @@
 export type GrowthViewKey = "today" | "diary" | "capabilities" | "challenges" | "chronicle";
 
-/** Read-only "related diary" list for a date range (season or year). */
-export interface GrowthDiaryFilter {
-  from: string;
-  to: string;
-  label: string;
-}
-
 /** Prefill for a new work, e.g. opened from a challenge or a capability. */
 export interface GrowthArtifactDefaults {
   capabilityId?: number | null;

@@ -94,7 +94,7 @@ import type {
   CanvasFile,
   CanvasSaveResult,
   GlobalShortcutStatus,
-  DiaryRelatedQuery,
+  DiaryMarksResult,
   DiaryVaultChange,
   DiaryVaultConfigResult,
   DiaryVaultState,
@@ -173,11 +173,12 @@ import { readSidecar, writeSidecar } from "./sidecar";
 import {
   forgetDiaryVaultCache,
   getDiaryActivity,
+  getDiaryMarks,
   listDiaryEntries,
   looksLikeEncryptedDiary,
   openOrCreateDiary,
-  queryRelatedDiary,
   readDiaryToday,
+  setDiaryMark,
 } from "./diary";
 
 let mainWindow: BrowserWindow | null = null;
@@ -2431,11 +2432,22 @@ function registerIpcHandlers(): void {
     requireDiaryVaultRoot(vaultPath);
     return getDiaryActivity(vaultPath, Number(year));
   });
-  ipcMain.handle("diary:related", async (_e, query: DiaryRelatedQuery) => {
-    const vaultPath = String(query?.vaultPath ?? "");
-    requireDiaryVaultRoot(vaultPath);
-    return queryRelatedDiary({ ...query, vaultPath });
+  // Starred dates are plaintext metadata in the vault's .prism directory, so
+  // both reads and writes require an unlocked private diary (never while locked).
+  ipcMain.handle("diary:marks", async (_e, vaultPath: string): Promise<DiaryMarksResult> => {
+    requireDiaryReady(vaultPath);
+    return getDiaryMarks(vaultPath);
   });
+  ipcMain.handle(
+    "diary:set-mark",
+    async (_e, vaultPath: string, date: string, starred: boolean): Promise<DiaryMarksResult> => {
+      requireDiaryReady(vaultPath);
+      // The sidecar write itself must not echo back as a vault update and make
+      // the archive re-read the whole year.
+      markPrivateWrite(vaultPath);
+      return setDiaryMark(vaultPath, String(date ?? ""), Boolean(starred));
+    },
+  );
   ipcMain.handle("diary:open-or-create", async (_e, vaultPath: string, date: string) => {
     requireDiaryReady(vaultPath);
     markPrivateWrite(vaultPath);

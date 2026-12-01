@@ -22,9 +22,9 @@ interface CoverDraft {
 }
 
 /**
- * Season covers and work covers share one app-managed directory and the same
- * "pick, replace, cancel" lifecycle. This hook owns that lifecycle so the two
- * dialogs don't each re-implement file cleanup.
+ * Season cover drafts share the app-managed cover directory and follow one
+ * "pick, replace, cancel" lifecycle. This hook owns that lifecycle; the work
+ * gallery keeps its own list-based `useGrowthImagesDraft`.
  */
 export default function useGrowthCoverDraft({
   open,

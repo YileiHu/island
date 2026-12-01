@@ -68,7 +68,7 @@
 | 日记仓库 | 独立私密存储，设置 `growth_diary_vault`；不在 `vault_paths`、不进资料库/索引 | `src/shared/settings.ts`、`src/components/settings/DiarySection.tsx` |
 | 日记文件 | `<vault>/<YYYY>/<YYYY-MM-DD>.md` | `electron/diary.ts` |
 | 日记热力图 | `GrowthDiaryHeatmap` | `src/components/growth/GrowthDiaryHeatmap.tsx` |
-| 相关日记 | `GrowthDiaryRelatedModal`（赛季 / 年度的日期区间列表） | `src/components/growth/GrowthDiaryRelatedModal.tsx` |
+| 星标日记 | 按日期标记的日记；`<diary vault>/.prism/diary-marks.json`，`diary:marks` / `diary:set-mark` | `electron/diary.ts`、`src/lib/useDiaryMarks.ts` |
 | 全局快速记录 | `quickCapture` / `quick-capture:open` / `quick-capture.html` | `src/quickCapture.tsx`、`electron/main.ts` |
 | 快速记录小窗 | `showQuickCaptureWindow` / `quick-capture.html` | `electron/main.ts`、`src/quickCapture.tsx` |
 

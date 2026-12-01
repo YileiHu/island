@@ -1,7 +1,6 @@
 import { useRef, type CSSProperties } from "react";
-import { ImageIcon } from "lucide-react";
+import { ImageIcon, ImagePlus, RotateCcw, Trash2 } from "lucide-react";
 import Button from "../Button";
-import ImagePickActions from "../ImagePickActions";
 import { useT } from "../../i18n";
 import { growthCoverUrl } from "../../lib/growth";
 import { coverImageStyle, normalizeCoverTransform } from "../../lib/imageFocus";
@@ -37,7 +36,8 @@ const RATIO_CLASSES: Record<GrowthImageRatio, string> = {
 /**
  * One image field for growth forms: pick / replace / remove, optional pan/zoom,
  * the same object-position math as the poster/card renderers, and the shared
- * draft-file cleanup owned by `useGrowthCoverDraft` at the call site.
+ * draft-file cleanup owned by `useGrowthCoverDraft` at the call site. Actions
+ * sit in the control row below the image — nothing is overlaid on the picture.
  */
 export default function GrowthImageField({
   value,
@@ -131,7 +131,8 @@ export default function GrowthImageField({
     if (picked) onTransformChange?.(null);
     return picked;
   };
-  const placeholderPicker = useImagePickAction({ onPick: pickForField, onChange });
+  // One busy flag for the empty placeholder and the change button.
+  const { busy, pick: runPick } = useImagePickAction({ onPick: pickForField, onChange: handleChange });
 
   return (
     <div className="space-y-1.5">
@@ -166,60 +167,78 @@ export default function GrowthImageField({
             style={{ transform: "scale(1)" }}
             title={pickLabel}
             aria-label={pickLabel}
-            disabled={placeholderPicker.busy}
-            onClick={() => void placeholderPicker.pick(dialogTitle)}
+            disabled={busy}
+            onClick={() => void runPick(dialogTitle)}
           >
             <ImageIcon size={20} />
             <span className="text-caption">{t["growth.image.empty"]}</span>
           </Button>
         )}
-
-        {value && (
-          <div
-            className="absolute right-2 top-2 z-10 flex items-center gap-1"
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <ImagePickActions
-              value={value}
-              onChange={handleChange}
-              onPick={pickForField}
-              pickLabel={changeLabel ?? pickLabel}
-              removeLabel={removeLabel}
-              dialogTitle={dialogTitle}
-            />
-          </div>
-        )}
       </div>
 
-      {interactive && (
+      {(interactive || value) && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex-shrink-0 text-caption text-faint">{t["growth.image.zoom"]}</span>
-          <input
-            type="range"
-            min={1}
-            max={3}
-            step={0.05}
-            value={current.scale}
-            aria-label={t["growth.image.zoom"]}
-            onChange={(event) => update({ scale: Number(event.target.value) })}
-            className="min-w-[80px] flex-1"
-            style={
-              {
-                "--slider-progress": `${((current.scale - 1) / 2) * 100}%`,
-              } as CSSProperties
-            }
-          />
-          <span className="w-10 flex-shrink-0 text-right text-caption tabular-nums text-faint">
-            {Math.round(current.scale * 100)}%
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => update({ x: 0.5, y: 0.5, scale: 1 })}
-          >
-            {t["growth.image.reset"]}
-          </Button>
+          {interactive && (
+            <>
+              <span className="flex-shrink-0 text-caption text-faint">{t["growth.image.zoom"]}</span>
+              <input
+                type="range"
+                min={1}
+                max={3}
+                step={0.05}
+                value={current.scale}
+                aria-label={t["growth.image.zoom"]}
+                onChange={(event) => update({ scale: Number(event.target.value) })}
+                className="min-w-[80px] flex-1"
+                style={
+                  {
+                    "--slider-progress": `${((current.scale - 1) / 2) * 100}%`,
+                  } as CSSProperties
+                }
+              />
+              <span className="w-10 flex-shrink-0 text-right text-caption tabular-nums text-faint">
+                {Math.round(current.scale * 100)}%
+              </span>
+            </>
+          )}
+          {/* Actions live below the image, never floating over it. */}
+          <div className={`flex items-center gap-1 ${interactive ? "" : "ml-auto"}`}>
+            {interactive && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title={t["growth.image.reset"]}
+                aria-label={t["growth.image.reset"]}
+                onClick={() => update({ x: 0.5, y: 0.5, scale: 1 })}
+              >
+                <RotateCcw size={15} />
+              </Button>
+            )}
+            {value && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title={changeLabel ?? pickLabel}
+                  aria-label={changeLabel ?? pickLabel}
+                  disabled={busy}
+                  onClick={() => void runPick(changeLabel ?? pickLabel)}
+                >
+                  <ImagePlus size={15} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title={removeLabel}
+                  aria-label={removeLabel}
+                  disabled={busy}
+                  onClick={() => handleChange("")}
+                >
+                  <Trash2 size={15} />
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       )}
     </div>

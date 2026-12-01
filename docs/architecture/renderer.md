@@ -1,6 +1,8 @@
 # 渲染层
 
 > 入口：`src/main.tsx`、`src/App.tsx`。视觉组件规范见 [UI kit](../guides/ui-kit.md)。
+>
+> **目录**：Provider 链 · App 外壳 · 覆盖层 · 侧栏槽位 · 工具栏 · 工作区 · 资料库数据 · 异步与交互模式 · 常见改动点 · 验证
 
 ## Provider 链
 

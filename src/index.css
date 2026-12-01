@@ -2200,6 +2200,46 @@ input[type="range"]:disabled {
   .diary-cell-in { animation: none !important; }
 }
 
+/* "Locate in list": the target row breathes in the heatmap's today colour,
+   then fades out slowly instead of snapping back. */
+@keyframes diary-row-locate {
+  0% {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1px transparent;
+  }
+  8% {
+    background-color: color-mix(in srgb, var(--emphasis) 16%, transparent);
+    box-shadow: inset 0 0 0 1px var(--emphasis);
+  }
+  28% {
+    background-color: color-mix(in srgb, var(--emphasis) 8%, transparent);
+  }
+  44% {
+    background-color: color-mix(in srgb, var(--emphasis) 18%, transparent);
+  }
+  60% {
+    background-color: color-mix(in srgb, var(--emphasis) 9%, transparent);
+  }
+  72% {
+    background-color: color-mix(in srgb, var(--emphasis) 16%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1px transparent;
+  }
+}
+.diary-row-locate {
+  animation: diary-row-locate 3.2s ease-in-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diary-row-locate {
+    animation: none !important;
+    background-color: color-mix(in srgb, var(--emphasis) 14%, transparent);
+    box-shadow: inset 0 0 0 1px var(--emphasis);
+  }
+}
+
 /* Cards inside the overview's scrollable left column fade only: a translate
    briefly grows the scroll height and flashes the column scrollbar. */
 @keyframes growth-card-in {

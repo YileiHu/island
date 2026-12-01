@@ -1,0 +1,60 @@
+# 当前有效的关键决策索引
+
+> 只列仍在塑造当前实现的决策，一行一条；完整历史与原因见 [decisions-archive.md](decisions-archive.md)。
+> 需要细节时先按 D-id 或关键词 `grep -n` 归档，只读命中的那一行；不要整篇读本文件或归档。
+
+## 编辑器 / 文档体系
+
+- D-001 Markdown 源码是唯一持久化；markdown-it 阅读 + CM6 decoration 编辑，不引入第二份文档状态。
+- D-002 只保留一个主 EditorView / 一个活动块会话；块编辑必须走 BlockSession。
+- D-008 机械事实（IPC / 设置 / 表 / 代码地图）自动生成；手写文档只写流程、不变量和坑。
+- D-009 技能只在 `.dsh/skills` 维护一份，不再维护副本。
+
+## 主进程 / 数据
+
+- D-003 搜索用参数化 `LIKE`，不用 FTS5。
+- D-004 收藏集 / 分组 / PDF 收藏集用 `.prism/*.json` sidecar，临时文件 + rename。
+- D-005 设置用共享类型注册表（默认值 / 范围 / 编解码）。
+- D-006 工作区用 `workspace_v1` 持久化，hydrate 合并旧标签并丢弃缺失文件。
+- D-007 私密仓库：PVD1、scrypt + AES-256-GCM、会话仅内存，私密库不进 SQLite 索引。
+- D-022 / D-023 关闭行为、托盘、开机启动；新增全局 `showMain` 快捷键。
+- D-050 养成数据通过单个 `prism-growth` 文件导出 / 导入（当前备份 v4）。
+- D-093 养成图片统一存 `growth_media`，文件在 `growth-covers`，经 `prism-growth-cover://` 读取。
+- D-103 开发版与打包版使用不同 userData 目录，开发数据不污染日常数据。
+- D-137 / D-139 / D-146 日记是独立私密仓库里的纯 Markdown，无 frontmatter，不进资料库 / 索引 / 养成 JSON。
+- D-142 / D-145 / D-149 日记归档缓存、锁定态活动索引、星标侧车。
+
+## 渲染层 / UI
+
+- D-030 / D-031 笔记 / PDF / 网页资源共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd` 等抽象。
+- D-045 禁止原生 `type="number"`；数值字段用 `NumberInput` / `NumericInput`。
+- D-051 / D-052 Modal 对话框栈；默认居中；Esc / 焦点行为统一。
+- D-053 / D-061 / D-075 复用优先；共享控件新增 variant / size 先审核；控件映射有机械闸门。
+- D-055 / D-056 Button 固定 5 个 variant × 4 个 size。
+- D-072 / D-078 `ItemRow` 行尾不放操作；内容 modal 内不放删除入口。
+- D-085 列表多选统一 `useMultiSelect` + `SelectModeButton` + `BatchActionBar`。
+- D-086 / D-087 笔记 / PDF / 网页资源收藏集单一归属。
+- D-089 / D-090 详情 / 长文用 `Modal layout="document"`；`ScrollFade` 只用于整个 modal 正文区。
+- D-097 主题作者模型：主题数据在 `src/shared/themes.ts`，组件不写主题特例。
+- D-106 虚线占位统一 `DashedCard`。
+- D-109 / D-112 / D-114 等级字母使用 `GrowthGradeMark` / Orbitron；C–SS 配色整体下移一档，SSS 黑底 + 彩虹；text / display 是裸字。
+- D-123 / D-127 / D-128 图片槽统一 `.surface-inset` / 原生滚动条 / `.image-tile`。
+- D-148 图片控件不在图片上叠按钮；更换 / 移除放在图片下方控制栏。
+
+## 养成 / 日记
+
+- D-033 养成是独立顶级模块，不把事务模块改造成养成。
+- D-034 挑战过关是能力自动升级的唯一路径；L3+ 每级需要已通过挑战。
+- D-047 删除日程（GTD），任务并入养成。
+- D-077 / D-095 挑战拆成定义 / 过程 / 结算三段，内容与展示分离。
+- D-088 任务可挂挑战、预测可挂能力 / 挑战 / 任务（预测本身已被 D-100 删除）。
+- D-098 默认领域为 8 个（6 官能 + 生活 / 专业），旧库启动时补建。
+- D-099 等级是唯一手动声明；置信系统（C0–C5）已整体移除。
+- D-100 / D-102 预测、自知度、说明书、他评（元认知分组）已整体删除。
+- D-104 删除能力前置树，能力只保留一个层级。
+- D-140 / D-141 默认落在「今天」；「今天」与「日记」是两个独立侧栏页。
+- D-144 编年史单年视图是年度仪表盘（数据 / 曲线 / 雷达 / 热力图 / 大事 / 作品 / 赛季海报）。
+- D-145 日记热力图锁定态只显示活动索引（日期 + 字数），不读正文。
+- D-147 赛季「相关日记」入口与 `diary:related` IPC 已删除。
+- D-149 日记星标日期存仓库 `.prism/diary-marks.json`，解锁时读写。
+- D-150 日记热力图右键菜单，含「在列表中定位」（切月 + 滚动 + `--emphasis` 呼吸高亮）。

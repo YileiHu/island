@@ -1,6 +1,8 @@
 # 主进程
 
 > 入口：`electron/main.ts`。相关：`electron/preload.ts`、`electron/database.ts`、`electron/privateVault.ts`、`electron/sidecar.ts`、`electron/paths.ts`。
+>
+> **目录**：main.ts 分区 · 数据目录与开发隔离 · IPC 约定 · Vault 索引与 watcher · 路径安全 · 私密仓库 · 日记存储 · PDF 库 · 自定义协议 · 窗口与原生状态 · 托盘 / 关闭 / 开机启动 · 改动地图 · 验证
 
 ## `main.ts` 分区
 

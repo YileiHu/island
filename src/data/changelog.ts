@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Globe, GripVertical, House, LayoutDashboard, Layers, ListTodo, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, Power, SlidersHorizontal, Sprout, Trophy, Zap } from "lucide-react";
+import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, LayoutDashboard, Layers, ListTodo, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, Power, SlidersHorizontal, Sprout, Star, Trophy, Zap } from "lucide-react";
 import type { TagColorKey } from "../lib/colors";
 
 export interface ChangelogHighlight {
@@ -21,6 +21,57 @@ export interface ChangelogEntry {
 }
 
 const changelog: ChangelogEntry[] = [
+  {
+    version: "1.1.1",
+    date: "2026-12-01",
+    summary:
+      "1.1.1 集中打磨日记与养成细节。日记可以标星并按月份筛选，热力图右键可在列表中定位；能力雷达把目标等级画成虚线打底；赛季海报和日记年份换成 Orbitron；解锁弹窗改用仓库在软件里的名字，图片编辑按钮移到图片下方。赛季的「相关日记」入口移除。",
+    highlights: [
+      {
+        icon: Star,
+        palette: "gold",
+        title: "日记：星标与热力图联动",
+        description: "把重要的日记标出来，也能从热力图直接跳回列表。",
+        items: [
+          "归档列表右键可添加 / 取消星标，今天页工具栏也能给当天日记加星；星标行在行尾显示实心星",
+          "星标日期存在日记仓库自己的 `.prism/diary-marks.json`，随仓库目录一起备份；锁定时不读取",
+          "归档工具栏新增「只看星标」，只收窄月份与列表，年份统计和热力图仍保持整年",
+          "热力图给星标日期加描边；右键菜单可直接切星标、在文件资源管理器中显示、复制日期或移入回收站",
+          "右键「在列表中定位」会把列表切到该月、滚动到对应行，并用今天格的颜色做约 3 秒呼吸高亮",
+          "删除日记时同时移除该日期的星标，避免以后重建同一天时旧星标复活",
+        ],
+      },
+      {
+        icon: Gauge,
+        palette: "blue",
+        title: "能力雷达：目标等级",
+        description: "目标不再只出现在等级条和详情里，雷达上也能一眼看到差距。",
+        items: [
+          "单领域能力雷达新增目标等级虚线 + 浅色打底，画在当前等级多边形下层",
+          "未设置目标的能力跟随当前等级，不会出现塌向圆心的假目标",
+          "悬停 tooltip 在等级字母后显示「目标 X」；领域分布雷达保持原样",
+        ],
+      },
+      {
+        icon: SlidersHorizontal,
+        palette: "violet",
+        title: "字体、解锁与图片编辑",
+        description: "把这一轮零散的交互和视觉问题一起收口。",
+        items: [
+          "赛季海报标题、日记页年份改用 Orbitron；没有对应字形的汉字自动回退到界面字体",
+          "解锁私密仓库 / 日记时，提示词显示仓库在软件内的名字，日记统一显示「日记」",
+          "图片选择器的更换 / 移除从图片右上角移到下方缩放栏，重置也改为幽灵图标",
+          "日记页头部把字数与记录月数并入年份行；热力图去掉顶部年份 / 图例提示，节省一排空间",
+          "日记页去掉「归档」小标签，页头直接从年份开始",
+        ],
+      },
+    ],
+    changes: [
+      "移除赛季页的「相关日记」入口与 `diary:related` 通道；日记入口只保留今天 / 归档 / 编年史热力图",
+      "热力图右键菜单只对解锁态、有文件路径的日记生效；锁定活动数据和空白日期没有菜单",
+      "项目文档与技能说明重新分层：历史决策移入按需检索的归档，降低 AI 会话上下文开销",
+    ],
+  },
   {
     version: "1.1.0",
     date: "2026-12-01",

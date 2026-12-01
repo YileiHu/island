@@ -8,6 +8,7 @@ import {
   isDiaryDate,
 } from "../src/shared/diary";
 import { isPathInside, pathKey } from "./paths";
+import { readSidecar, writeSidecar } from "./sidecar";
 import {
   isEncryptedFileHeader,
   isPrivateVault,
@@ -21,8 +22,8 @@ import type {
   DiaryActivityResult,
   DiaryEntrySummary,
   DiaryListResult,
+  DiaryMarksResult,
   DiaryOpenResult,
-  DiaryRelatedQuery,
   DiaryTodayResult,
 } from "../src/shared/models";
 
@@ -329,34 +330,44 @@ export async function listDiaryEntries(vaultPath: string, year: number): Promise
   return { year, years, entries };
 }
 
-export async function queryRelatedDiary(query: DiaryRelatedQuery): Promise<DiaryEntrySummary[]> {
-  const { vaultPath } = query;
+const DIARY_MARKS_FILE = "diary-marks.json";
+
+/** Read the starred-date list; invalid or duplicate entries are dropped. */
+function readDiaryMarks(vaultPath: string): string[] {
+  const raw = readSidecar<{ dates?: unknown }>(
+    path.join(vaultPath, ".prism"),
+    DIARY_MARKS_FILE,
+  );
+  const dates = Array.isArray(raw?.dates) ? raw.dates : [];
+  return [...new Set(
+    dates.filter((date): date is string => typeof date === "string" && isDiaryDate(date)),
+  )].sort();
+}
+
+/** Starred dates are plaintext metadata; the vault must be unlocked to read them. */
+export function getDiaryMarks(vaultPath: string): DiaryMarksResult {
   assertDiaryPrivate(vaultPath);
   assertUnlocked(vaultPath);
-  const fromYear = query.from ? Number(query.from.slice(0, 4)) : null;
-  const toYear = query.to ? Number(query.to.slice(0, 4)) : null;
-  const years = listYears(vaultPath).filter((year) =>
-    (fromYear === null || year >= fromYear) && (toYear === null || year <= toYear),
-  );
-  const out: DiaryEntrySummary[] = [];
-  await withVaultIO(vaultPath, async (io) => {
-    for (const year of years) {
-      const files = listMarkdownFiles(path.join(vaultPath, String(year)));
-      for (const file of files) {
-        try {
-          const parsed = await parseDiaryFile(file, io.text);
-          if (!parsed) continue;
-          if (query.from && parsed.date < query.from) continue;
-          if (query.to && parsed.date > query.to) continue;
-          out.push(parsed);
-        } catch {
-          // Skip unreadable files; the archive still shows the rest.
-        }
-      }
-    }
+  return { dates: readDiaryMarks(vaultPath) };
+}
+
+export function setDiaryMark(
+  vaultPath: string,
+  date: string,
+  starred: boolean,
+): DiaryMarksResult {
+  assertDiaryPrivate(vaultPath);
+  assertUnlocked(vaultPath);
+  if (!isDiaryDate(date)) throw new Error("DIARY_DATE_INVALID");
+  const dates = new Set(readDiaryMarks(vaultPath));
+  if (starred) dates.add(date);
+  else dates.delete(date);
+  const sorted = [...dates].sort();
+  writeSidecar(path.join(vaultPath, ".prism"), DIARY_MARKS_FILE, {
+    version: 1,
+    dates: sorted,
   });
-  out.sort(compareEntries);
-  return out;
+  return { dates: sorted };
 }
 
 export interface DiaryOpenInternal extends DiaryOpenResult {

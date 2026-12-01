@@ -22,7 +22,7 @@ npm run verify      # tsc + docs 检查
 
 - 小改（调色、局部布局、单组件行为）不更新文档。
 - 改了 IPC/设置/表结构/快捷键/主题/i18n 契约，必须 `npm run docs`，让 `docs/reference/*` 与源码一致。
-- 整块功能完成后更新对应 `docs/architecture/*` 与 `docs/ai/memory.md`。
+- 整块功能完成后更新对应 `docs/architecture/*`，并在 `docs/ai/memory.md`「最近决策」加一行；被取代的结论同步 `docs/ai/decisions-index.md`，原文留在归档。
 
 ## 1. 新增 IPC 通道
 

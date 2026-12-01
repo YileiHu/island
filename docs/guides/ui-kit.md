@@ -1,6 +1,8 @@
 # UI 组件与视觉规范
 
 > 改界面前先查本页与 `docs/reference/ui-inventory.md`（共享控件/hook/token 机械清单）；不要在组件里重新发明按钮、设置行、弹窗或颜色。
+>
+> **按需读**：语义 token · 基础控件 · 设置控件 · 覆盖层 · 外壳 / 布局 · 行为 / 命名 · 控件预览 · 验证；不要整篇通读。
 
 ## 复用与提取
 
@@ -57,7 +59,7 @@
 | 多选 | `useMultiSelect`（`src/lib/`，选择态/hook）、`SelectModeButton`（工具栏开关）、`SelectionCheck`（行/卡勾选块，纯展示）、`BatchActionBar`（通用批量条，见「多选」） |
 | 空/载入 | `EmptyState`、`DashedCard`（统一虚线占位：`shape="control"` 用于行 / 槽，`shape="card"` 用于卡片；传 `onClick` 时渲染真实按钮并带 hover / focus；虚线由 SVG 描边绘制，固定 6px 实 / 4px 空、颜色 `strong/60`，不填底色，hover 加深；挑战过程 / 复盘空块、添加行 / 添加卡与 `TagInput` 空槽共用；赛季海报的虚线圆节点是特例，不用它）、`Skeleton` / `SkeletonRows`、`Spinner` |
 | 结构 | `Sidebar`、`CollapsibleSidebar`、`SidebarSection`（可折叠分节标题，配 `useSidebarSection` 记忆开合）、`ScrollFade`（仅 Modal 正文区的边缘渐隐，配 `useScrollEdges`）、`SectionCard`、`ImageGallery`（水平图片条：原生横向滚动条；单张铺满，多张滑动；可选 `onImageClick` 点击放大）、`BatchActionBar`、`ContentSearchView` |
-| 资料库/复合 | `CollectionDetail`、`DragPreview`、`ImagePickActions`（选图 / 移除的实底图标按钮，调用方叠在图片右上角；选图为 `ImagePlus`、移除为 `Trash2`，文案只作为 `title` / `aria-label`；不要用透明 ring 款，照片上会看不清） |
+| 资料库/复合 | `CollectionDetail`、`DragPreview` |
 
 - **选值一律 `SelectButton`**：不要用 `Button` + `DropdownMenu` 手拼下拉；`DropdownMenu` 只做自定义动作 / 排序菜单，允许使用它的文件登记在 `scripts/ai/lib/reuse.mjs`，新文件会被 `docs:check` 拦下。
 - **`SectionCard` 的 header 与底色**：`tintColor` 默认只染 header（`PaletteColor.tint` 本来就是 header wash）；`tintScope="full"` 让整卡铺一层淡领域色，只用于详情摘要卡（如能力概览），列表卡仍用 header-only；`showHeader={false}` 去掉标题栏、由正文首行承担标题。`accent` 是单卡激活强调（边框 / 标题 / header）。
@@ -81,7 +83,6 @@
 - 单栏/双栏用 `useElementSize`（返回 callback ref，正文后挂载也能测量）量**正文容器**，不看 viewport；阈值参考：能力 / 挑战 900、作品 880、年度 820。
 - 写作型设 `closeOnBackdrop={false}`（Esc 仍可关），本轮不做脏检查。
 - 面板变大不等于文本变宽：不要拉伸长文本，不要把短表单塞进文档型。
-- 已退役：`GrowthModalScroll` 的 `max-h-[62vh]` 模式不再用于新代码。
 
 ### 弹窗里的滚动
 
@@ -277,13 +278,8 @@
 
 ## 控件预览页
 
-`showcase.html` + `src/dev/ControlShowcase.tsx` 是常驻的开发预览页，不参与打包：
-
-- 运行 `npm run electron:dev` 后，用浏览器打开 `http://localhost:5173/showcase.html`。
-- 按组件列出 Button / Badge / GlowBadge / 输入 / 选择 / 日期 / 行 / 设置控件 / 覆盖层，标出名称与状态。
-- 新增或调整共享控件时同步更新本页；它是“实物对照表”，不是一次性的审查工具。
-- 不要删除；`vite build` 的入口不包含它。
+`showcase.html` + `src/dev/ControlShowcase.tsx`：`npm run electron:dev` 后打开 `http://localhost:5173/showcase.html`，按组件对照实物；新增共享控件时同步更新，不参与打包。
 
 ## 验证
 
-`npm run verify` 会检查生成物新鲜度、硬编码颜色、原生数字输入、跨文件重复导出，以及根目录共享控件是否已在本页登记；视觉与交互仍由用户手动验收。改 UI 时在说明里列出需要手测的路径（深色/浅色、窄窗口、空态/加载态、键盘操作），并写清复用了哪些现有件。
+`npm run verify` 检查生成物、硬编码颜色、原生数字输入、重复导出与共享控件登记；视觉 / 交互由用户手动验收，说明里列出手测路径与复用的现有件。

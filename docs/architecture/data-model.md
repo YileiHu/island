@@ -1,6 +1,8 @@
 # 数据模型
 
 > 两类持久化：SQLite（索引与事务数据）与文件/sidecar（用户内容）。列级定义见生成的 [数据库参考](../reference/database.md)。
+>
+> **目录**：SQLite · settings 非注册表键 · 文件与 sidecar · 路径约定 · 事件与跨窗口同步 · localStorage · 改动地图 · 验证
 
 ## SQLite
 
@@ -43,7 +45,7 @@
 - **养成（P2 已移除的每日状态与投入）**：`growth_state_entries` 与 `growth_effort` 已从 schema 与开发库中删除；主线改由赛季、挑战与任务表达，不再记录工时或每周预算。
 - **养成（内容与展示）**：挑战的 `description` / `criteria` / `reflection` / `body` 与作品的 `note` / `body` 都只是记录，不进入评分、校准或闸门；`body` 由模块私有的精简 Markdown 渲染，不执行原始 HTML。赛季封面与作品画廊统一存 `growth_media`：`owner_type` + `owner_id` 表达归属，`file` 是主进程生成的文件名，`sort_order` 保留画廊顺序，`is_cover` 选卡片/海报封面，`transform` 只用于赛季封面的裁剪。文件在 `%APPDATA%/prism/growth-covers/`，经 `prism-growth-cover://` 提供；备份以 data URL 把所有媒体文件写入 `covers`，导入后重建媒体行。
 - **养成（P4 编年史）**：`growth_annual_notes` 一年一条可选总结（`year` UNIQUE，重存覆盖，只有 `summary`）；大事记在 `growth_chronicle_entries`（`entry_month` 存 `YYYY-MM`，年份由月份推导，不重复存 year；`text` 是纯文字一句话），按月份倒序读取。旧库的 `milestones` 在启动时转成该年 12 月的条目，`kept/dropped/next_focus` 删除。全局成长曲线不落表：`growth:timeline` 返回全部 `growth_snapshots`（升序），渲染层按「每月末每项能力最近一条快照」求平均，只有已有快照的能力计入，新能力不会回溯拉低历史月份。单年编年史的年度数据表由 `growth_tasks`、`growth_challenges` 与 `diary:list` 现算（不落表）；日记热力图只读日记文件，不建表。单年仪表盘的领域雷达同样不落表：当前年份直接用当前能力，往年由 `capabilitiesAtYearEnd` 取该年 12/31 前的最新快照等级后交给 `domainRadarAxes` 聚合。随身资产比同样在渲染层由能力等级与「长半衰期 × 高可携带」推导，不存储。
-- **养成日记**：日记不是 SQLite 实体，也不是 `vault_paths` 里的笔记库；设置 `growth_diary_vault` 指向一个**独立的专用私密存储**，路径 `<vault>/<YYYY>/<YYYY-MM-DD>.md`。它只从养成模块进入，主进程把该路径并入路径根注册表用于路径安全/私密锁/附件协议，但资料库、工作区仓库列表和 SQLite 索引永远看不到它；`diary:*` IPC 限定当前配置路径且必须私密。日期只由文件名决定；日记文件不带 YAML frontmatter，也没有能力/挑战/作品关联字段。空正文不进归档；`diary:*` IPC 按需读年份目录，锁定时不读内容；`diary:activity` 只返回 userData `diary-activity.json` 旁车里缓存的日期 + 字数（没有索引时仅按文件名判断存在；旁车不加密），不读正文。日记不进入 `prism-growth` 备份，随仓库备份。
+- **养成日记**：日记不是 SQLite 实体，也不是 `vault_paths` 里的笔记库；设置 `growth_diary_vault` 指向一个**独立的专用私密存储**，路径 `<vault>/<YYYY>/<YYYY-MM-DD>.md`。它只从养成模块进入，主进程把该路径并入路径根注册表用于路径安全/私密锁/附件协议，但资料库、工作区仓库列表和 SQLite 索引永远看不到它；`diary:*` IPC 限定当前配置路径且必须私密。日期只由文件名决定；日记文件不带 YAML frontmatter，也没有能力/挑战/作品关联字段。空正文不进归档；`diary:*` IPC 按需读年份目录，锁定时不读内容；`diary:activity` 只返回 userData `diary-activity.json` 旁车里缓存的日期 + 字数（没有索引时仅按文件名判断存在；旁车不加密），不读正文。星标写在仓库自己的 `.prism/diary-marks.json`（`{version, dates}`，只有日期，不加密；`diary:marks` / `diary:set-mark` 要求已解锁），随仓库备份。日记不进入 `prism-growth` 备份，随仓库备份。
 - **PDF 封面**：文件在 `userData/pdf-covers/<id>.jpg`；DB 只存路径/版本/自定义标记；版本号用于缓存破坏。
 - **已移除的主页表**：`favorite_notes` / `recent_notes` 随主页删除，旧库启动时 `DROP TABLE IF EXISTS`；只删应用元数据，笔记文件不受影响。
 - **窗口/工作区**：也是 `settings` 行，见下文。
@@ -75,6 +77,7 @@
 |---|---|---|
 | `<vault>/**/*.md` | 笔记正文 | 唯一真实来源；保存时保留 CRLF 风格 |
 | `<diary vault>/<YYYY>/<YYYY-MM-DD>.md` | 养成日记正文 | 普通 Markdown，一天最多一个；仓库由设置 `growth_diary_vault` 指定，独立于 `vault_paths`；不进 SQLite、不进资料库、不进养成 JSON；PVD1 加密正文，必须私密 |
+| `<diary vault>/.prism/diary-marks.json` | 日记星标日期 | `{version, dates}`，只含 `YYYY-MM-DD`；明文、随仓库备份；不存正文；删除日记时移除对应日期 |
 | `<vault>/<attachments_dir>/` | 图片/附件 | 默认 `attachments`；粘贴图片由 `saveAttachment` 落盘 |
 | `<vault>/<canvas_dir>/*.json` | 白板 | 默认 `canvases`；`CanvasDoc` v2；不进 SQLite |
 | `<vault>/Projects/<项目>/*.json` | 旧项目白板 | 历史位置仍可扫描/打开/保存；新项目白板不再写入 |

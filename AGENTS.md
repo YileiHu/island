@@ -2,7 +2,7 @@
 
 本地优先的个人知识管理桌面应用（Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3）：笔记库、PDF 库、白板库、GTD、网页资源集中在单窗口里；笔记是普通 `.md` 文件。
 
-**先读**：`docs/index.md`（任务定位表）、`docs/ai/memory.md`（决策与坑）。改编辑器/白板/数据层前，读对应 `docs/architecture/*` 与 `.dsh/skills/*`。
+**先读**：`docs/index.md`（任务定位表）、`docs/ai/memory.md` 的「当前状态 / 活约束」（不读历史决策）。需要历史原因时按 D-id 或关键词 `grep` `docs/ai/decisions-archive.md`，**不要整篇读**；常用结论速查 `docs/ai/decisions-index.md`。改编辑器/白板/数据层前，只读对应 `docs/architecture/*` 的相关章节与 `.dsh/skills/*`。
 
 **改 UI 或通用逻辑前**：先在 `docs/reference/ui-inventory.md` 搜控件/hook/token，再 `grep` 现有用法；复用 > 扩展 > 新建。收尾说明写清复用了什么、新增了什么共享件。
 
@@ -42,24 +42,20 @@ npm run release:win      # verify + electron:build
 - **路径安全**：读取/保存/附件/协议/白板访问统一由 `findOwningVault` 把关（笔记库 ∪ 独立日记根）；笔记库级操作再用 `findOwningNoteVault` / `requireNoteVaultRoot`，日记 IPC 用 `requireDiaryVaultRoot` / `requireDiaryReady`。`registeredVaultPaths()` 只含笔记库。
 - **设置项先在 `src/shared/settings.ts` 注册**，再写 `components/settings/<Section>.tsx` 的 UI。
 - **异步列表**：首载无数据用 `Skeleton`，已加载且为空用 `EmptyState`，刷新时保留旧数据。
-- **文档维护**：小改（调色、局部布局、单组件行为）不动文档；IPC/DB/settings/快捷键/主题/i18n 契约变化跑 `npm run docs`；整块功能/重构更新架构文档与 `docs/ai/memory.md`。`docs/reference/*` 是生成物，不手改。
+- **文档维护**：小改（调色、局部布局、单组件行为）不动文档；IPC/DB/settings/快捷键/主题/i18n 契约变化跑 `npm run docs`；整块功能/重构更新架构文档，并在 `docs/ai/memory.md`「最近决策」加一行；被取代的历史留在 `decisions-archive.md`，速查表同步 `decisions-index.md`。`docs/reference/*` 是生成物，不手改。
 - **外部仓库**：`D:\MyDocuments\MyNotes` 是独立 git 仓库（`master`，远端 `https://github.com/YileiHu/MyNotes`，私有），收录 `ComputerScience/`、`GameDeveloping/`；`Life/` 被 `.gitignore` 排除，永远不要 `git add -f` `Life/` 下的内容。
 
 ## 阅读路由
 
-| 要改什么 | 先读 | 技能 |
-|---|---|---|
-| 外壳/标签/分屏/模块切换 | `docs/architecture/renderer.md` | `quickstart` |
-| 笔记库/PDF/GTD/网页资源/设置 | `docs/architecture/features.md` | `quickstart` |
-| Markdown/编辑器/块/嵌入 | `docs/architecture/editor.md` | `editor-and-canvas` |
-| 白板/画布 | `docs/architecture/canvas.md` | `editor-and-canvas` |
-| AI/MCP 画白板 | `docs/architecture/ai-canvas.md`、`integrations/prism-canvas-mcp/README.md` | `editor-and-canvas` |
-| IPC/DB/扫描/私密仓库 | `docs/architecture/main-process.md`、`data-model.md` | `ipc-and-data` |
-| 设置/文案/快捷键/主题/控件 | `docs/guides/ui-kit.md`、`recipes.md` | `ui-settings-i18n` |
-| 找可复用控件/函数/样式 | `docs/reference/ui-inventory.md`、`docs/guides/ui-kit.md` | `ui-settings-i18n` |
-| 发布/打包/提交 | `docs/guides/verify-and-release.md` | `release-and-package` |
+完整任务路由只在 `docs/index.md`（不要在这里重复维护）。常用入口：
 
-查契约用生成物：`docs/reference/ipc.md`、`settings.md`、`database.md`、`code-map.md`、`ui-inventory.md`。术语用 `docs/ai/glossary.md`。历史设计见 `docs/design/editor-block-refactor.md`。
+- 外壳 / 资料库 / 养成：`docs/architecture/renderer.md`、`features.md`、`growth.md`、`growth-diary.md`。
+- 编辑器 / 白板 / AI 白板：`editor.md`、`canvas.md`、`ai-canvas.md`（技能 `editor-and-canvas`）。
+- IPC / DB / 路径 / 私密仓库：`main-process.md`、`data-model.md`（技能 `ipc-and-data`）。
+- 设置 / 文案 / 快捷键 / 主题 / 控件：`docs/guides/ui-kit.md`、`recipes.md`（技能 `ui-settings-i18n`）。
+- 发布 / 打包 / 提交：`docs/guides/verify-and-release.md`（技能 `release-and-package`）。
+
+查契约用生成物：`docs/reference/ipc.md`、`settings.md`、`database.md`、`code-map.md`、`ui-inventory.md`（grep 后读命中段）。术语用 `docs/ai/glossary.md`。历史决策速查 `docs/ai/decisions-index.md`，原文 `docs/ai/decisions-archive.md`（只按 D-id / 关键词 grep，不整篇读）；历史设计见 `docs/design/editor-block-refactor.md`。
 
 ## 验证收尾
 

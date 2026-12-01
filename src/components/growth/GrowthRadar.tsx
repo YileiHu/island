@@ -22,6 +22,13 @@ export interface RadarAxis {
   label: string;
   /** 0-100 centre; null when there is nothing to plot. */
   score: number | null;
+  /**
+   * 0-100 target level centre. When any axis sets one, the radar draws a
+   * dashed, lightly filled backing polygon underneath the actual shape.
+   * Axes without a target follow their own `score`, so the dashed outline
+   * hugs the solid one where no goal has been set.
+   */
+  targetScore?: number | null;
   /** Optional extra shown in the tooltip (capability count). */
   count?: number;
   /** Per-axis label colour (domains pass their palette colour). */
@@ -128,6 +135,13 @@ export default function GrowthRadar({
   // Animate each axis score so the shape morphs instead of jumping.
   const animated = useAnimatedValues(
     axes.map((axis) => axis.score ?? 0),
+    420,
+    replayKey,
+  );
+  // The target polygon grows and morphs alongside the actual shape.
+  const hasTarget = axes.some((axis) => axis.targetScore != null);
+  const animatedTargets = useAnimatedValues(
+    axes.map((axis) => axis.targetScore ?? axis.score ?? 0),
     420,
     replayKey,
   );
@@ -296,10 +310,10 @@ export default function GrowthRadar({
     score: animated[index] ?? 0,
   }));
 
-  const points = (pick: (axis: RadarAxis) => number): string =>
-    animatedAxes
-      .map((axis, index) =>
-        polar(index, axes.length, radius * fractionOf(pick(axis)))
+  const polygonPoints = (values: number[]): string =>
+    values
+      .map((value, index) =>
+        polar(index, axes.length, radius * fractionOf(value))
           .map((n) => (n + center).toFixed(1))
           .join(","),
       )
@@ -412,8 +426,22 @@ export default function GrowthRadar({
               />
             );
           })}
+          {/* Target sits underneath as a light backing: dashed outline, faint
+              wash, so the gap between now and the goal reads at a glance. */}
+          {hasTarget && (
+            <polygon
+              points={polygonPoints(animatedTargets)}
+              fill={color}
+              fillOpacity={0.07}
+              stroke={color}
+              strokeOpacity={0.55}
+              strokeWidth={1.2}
+              strokeDasharray="5 4"
+              strokeLinejoin="round"
+            />
+          )}
           <polygon
-            points={points((axis) => axis.score ?? 0)}
+            points={polygonPoints(animatedAxes.map((axis) => axis.score))}
             fill={color}
             fillOpacity={0.22}
             stroke={color}
@@ -571,6 +599,12 @@ export default function GrowthRadar({
             {hoveredLevel !== null && (
               <span className="ml-1.5">
                 <GrowthGradeMark level={hoveredLevel} size="sm" />
+              </span>
+            )}
+            {hoveredAxis.targetScore != null && (
+              <span className="ml-1.5 text-faint">
+                {t["growth.target"]}{" "}
+                <GrowthGradeMark level={scoreLevel(hoveredAxis.targetScore) ?? 1} size="sm" />
               </span>
             )}
             {hoveredStatusLabel && (

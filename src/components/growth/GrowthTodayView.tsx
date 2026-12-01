@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Lock, NotebookPen } from "lucide-react";
+import { BookOpen, Lock, NotebookPen, Star } from "lucide-react";
 import Button from "../Button";
 import EmptyState from "../EmptyState";
 import { SkeletonRows } from "../Skeleton";
@@ -23,6 +23,7 @@ import GrowthDiarySeasonCard from "./GrowthDiarySeasonCard";
 import GrowthTasksCard from "./GrowthTasksCard";
 import { GrowthDiaryVaultEmpty } from "./GrowthDiaryVault";
 import { useDiaryVault } from "../../lib/diaryVault";
+import useDiaryMarks from "../../lib/useDiaryMarks";
 
 const NoteEditor = lazy(() => import("../editor/NoteEditor"));
 
@@ -78,6 +79,7 @@ export default function GrowthTodayView({
   const [todayError, setTodayError] = useState(false);
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
+  const { starred, toggle: toggleStar } = useDiaryMarks(vaultPath, diaryReady);
 
   const refresh = useCallback(() => setRefreshTick((value) => value + 1), []);
 
@@ -167,23 +169,38 @@ export default function GrowthTodayView({
         </span>
       ),
       actions: canLock && vaultPath ? (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          title={t["growth.diary.lock"]}
-          aria-label={t["growth.diary.lock"]}
-          onClick={() => {
-            void vaultLock.lock(vaultPath).catch(() => {
-              showToast(t["common.actionFailed"], "error");
-            });
-          }}
-        >
-          <Lock size={14} />
-        </Button>
+        <>
+          {todayPath && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title={starred.has(today) ? t["growth.diary.starRemove"] : t["growth.diary.starAdd"]}
+              aria-label={starred.has(today) ? t["growth.diary.starRemove"] : t["growth.diary.starAdd"]}
+              onClick={() => {
+                void toggleStar(today);
+              }}
+            >
+              <Star size={14} fill={starred.has(today) ? "currentColor" : "none"} />
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title={t["growth.diary.lock"]}
+            aria-label={t["growth.diary.lock"]}
+            onClick={() => {
+              void vaultLock.lock(vaultPath).catch(() => {
+                showToast(t["common.actionFailed"], "error");
+              });
+            }}
+          >
+            <Lock size={14} />
+          </Button>
+        </>
       ) : undefined,
     };
   }, [
-    today, lang, vaultPath, diaryReady, vaultLock, showToast, t,
+    today, lang, vaultPath, diaryReady, vaultLock, showToast, t, todayPath, starred, toggleStar,
   ]);
   useToolbarContribution("growth:today-actions", toolbar);
 

@@ -604,6 +604,15 @@ export interface DiaryListResult {
   entries: DiaryEntrySummary[];
 }
 
+/**
+ * Starred diary dates for one vault, stored in the vault's own
+ * `.prism/diary-marks.json` so the mark travels with the diary files.
+ */
+export interface DiaryMarksResult {
+  /** Local calendar dates (YYYY-MM-DD), sorted and deduplicated. */
+  dates: string[];
+}
+
 /** Minimal diary metadata kept for the locked-year heatmap. */
 export interface DiaryActivityEntry {
   date: string;
@@ -619,13 +628,6 @@ export interface DiaryActivityResult {
 export interface DiaryOpenResult {
   path: string;
   created: boolean;
-}
-
-export interface DiaryRelatedQuery {
-  vaultPath: string;
-  /** Inclusive local date range. */
-  from?: string;
-  to?: string;
 }
 
 /**

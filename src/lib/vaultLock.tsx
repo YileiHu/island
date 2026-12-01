@@ -15,6 +15,9 @@ import UnlockVaultModal from "../components/vault/UnlockVaultModal";
 import { normalizePath } from "./workspace/types";
 import { pathLeafName } from "./paths";
 import { clearDiaryArchiveCache } from "./diaryCache";
+import { useVaultEntries } from "./vaults";
+import { useSettings } from "./settings";
+import { useT } from "../i18n";
 
 const ACTIVITY_THROTTLE_MS = 5000;
 
@@ -39,6 +42,12 @@ interface VaultLockContextValue {
 const VaultLockContext = createContext<VaultLockContextValue | null>(null);
 
 export function VaultLockProvider({ children }: { children: ReactNode }) {
+  const { t } = useT();
+  const { get: getSetting } = useSettings();
+  // The unlock prompt should read like the rest of the UI: the vault's own
+  // name, not its folder name. `vault_paths` is the source the sidebar and
+  // settings use, and re-reads on rename events.
+  const { vaults } = useVaultEntries();
   const [statuses, setStatuses] = useState<VaultPrivacyStatus[]>([]);
   const [epoch, setEpoch] = useState(0);
   const [unlockTarget, setUnlockTarget] = useState<UnlockTarget | null>(null);
@@ -157,8 +166,18 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
   }, [patchStatus]);
 
   const requestUnlock = useCallback((vaultPath: string, onUnlocked?: () => void) => {
-    setUnlockTarget({ path: vaultPath, name: pathLeafName(vaultPath), onUnlocked });
-  }, []);
+    const diaryPath = getSetting("growth_diary_vault");
+    const entry = vaults.find(
+      (vault) => normalizePath(vault.path) === normalizePath(vaultPath),
+    );
+    // The diary root is not a registered vault, so it has no entry to name it;
+    // it always reads simply as "日记" in the prompt.
+    const name =
+      diaryPath && normalizePath(diaryPath) === normalizePath(vaultPath)
+        ? t["growth.view.diary"]
+        : entry?.name?.trim() || pathLeafName(vaultPath);
+    setUnlockTarget({ path: vaultPath, name, onUnlocked });
+  }, [getSetting, t, vaults]);
 
   const handleUnlock = useCallback(async (password: string) => {
     if (!unlockTarget) return;

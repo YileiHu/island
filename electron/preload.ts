@@ -6,10 +6,9 @@ import type {
   CanvasGroupsFile,
   CanvasSaveResult,
   DiaryActivityResult,
-  DiaryEntrySummary,
   DiaryListResult,
+  DiaryMarksResult,
   DiaryOpenResult,
-  DiaryRelatedQuery,
   DiaryTodayResult,
   DiaryVaultChange,
   DiaryVaultConfigResult,
@@ -245,10 +244,12 @@ const api = {
   // Date + char counts only; safe while a private vault is locked.
   getDiaryActivity: (vaultPath: string, year: number) =>
     ipcRenderer.invoke("diary:activity", vaultPath, year) as Promise<DiaryActivityResult>,
+  getDiaryMarks: (vaultPath: string) =>
+    ipcRenderer.invoke("diary:marks", vaultPath) as Promise<DiaryMarksResult>,
+  setDiaryMark: (vaultPath: string, date: string, starred: boolean) =>
+    ipcRenderer.invoke("diary:set-mark", vaultPath, date, starred) as Promise<DiaryMarksResult>,
   openOrCreateDiary: (vaultPath: string, date: string) =>
     ipcRenderer.invoke("diary:open-or-create", vaultPath, date) as Promise<DiaryOpenResult>,
-  getRelatedDiary: (query: DiaryRelatedQuery) =>
-    ipcRenderer.invoke("diary:related", query) as Promise<DiaryEntrySummary[]>,
   getDiaryVaultState: () =>
     ipcRenderer.invoke("diary:vault-state") as Promise<DiaryVaultState>,
   setDiaryVault: (vaultPath: string) =>
