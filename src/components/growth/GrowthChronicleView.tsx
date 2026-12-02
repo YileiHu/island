@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ExternalLink, Milestone, Pencil, Plus, Sprout, Trash2 } from "lucide-react";
+import { ExternalLink, NotebookText, Pencil, Plus, Sprout, Trash2 } from "lucide-react";
 import Badge from "../Badge";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
@@ -42,13 +42,9 @@ import GrowthDiaryHeatmap from "./GrowthDiaryHeatmap";
 import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import GrowthRadar, { type RadarAxis } from "./GrowthRadar";
 import GrowthSeasonPoster from "./GrowthSeasonPoster";
+import GrowthDisplayTitle from "./GrowthDisplayTitle";
 import GrowthAnnualModal from "./GrowthAnnualModal";
 import GrowthChronicleEntryModal from "./GrowthChronicleEntryModal";
-import {
-  GRADE_MARK_FONT_FAMILY,
-  GRADE_MARK_FONT_WEIGHT,
-  GRADE_MARK_TRACKING,
-} from "./GrowthGradeMark";
 import { ARTIFACT_KIND_KEYS } from "./labels";
 
 const artifactDateKey = (artifact: GrowthArtifact): string =>
@@ -141,7 +137,7 @@ function ArtifactRow({
           ? [{
               label: t["growth.artifactOpenLink"],
               icon: <ExternalLink size={14} />,
-              onClick: () => void window.prism.openUrl(artifact.url),
+              onClick: () => void window.desktop.openUrl(artifact.url),
             }]
           : []),
         {
@@ -188,24 +184,21 @@ function ArtifactRow({
 
 /**
  * The year's title strip. Actions live in the module toolbar; the year uses
- * the grade face and a theme-coloured glow so it reads as the page's anchor.
- * Keying the heading replays the shared rise animation on year changes.
+ * the shared display title and an accent glow so it reads as the page's
+ * anchor. Keying the heading replays the rise animation on year changes.
  */
 function YearHero({ year }: { year: number }) {
   return (
     <header className="min-w-0">
-      <h2
+      <GrowthDisplayTitle
         key={year}
-        className="growth-rise text-[64px] leading-none tabular-nums text-primary"
-        style={{
-          fontFamily: GRADE_MARK_FONT_FAMILY,
-          fontWeight: GRADE_MARK_FONT_WEIGHT,
-          letterSpacing: GRADE_MARK_TRACKING,
-          textShadow: "0 0 24px color-mix(in srgb, var(--accent) 65%, transparent)",
-        }}
+        as="h2"
+        tier="xl"
+        glowColor="var(--accent)"
+        className="growth-rise text-primary"
       >
         {year}
-      </h2>
+      </GrowthDisplayTitle>
     </header>
   );
 }
@@ -590,7 +583,7 @@ export default function GrowthChronicleView({
 
   useEffect(() => {
     let cancelled = false;
-    window.prism
+    window.desktop
       .getGrowthTimeline()
       .then((rows) => { if (!cancelled) setSnapshots(rows); })
       .catch(() => { /* keep the previous curve */ })
@@ -623,7 +616,7 @@ export default function GrowthChronicleView({
       setDiaryDataKey(null);
       setDiaryStatus("loading");
       let cancelled = false;
-      window.prism
+      window.desktop
         .getDiaryActivity(diaryVaultPath, year)
         .then((result) => {
           if (cancelled) return;
@@ -651,7 +644,7 @@ export default function GrowthChronicleView({
       setDiaryStatus("loading");
     }
     let cancelled = false;
-    window.prism
+    window.desktop
       .listDiaryEntries(diaryVaultPath, year)
       .then((result) => {
         if (cancelled) return;
@@ -870,7 +863,7 @@ export default function GrowthChronicleView({
     if (!deletingAnnual) return;
     const target = deletingAnnual;
     try {
-      await window.prism.deleteGrowthAnnualNote(target.year);
+      await window.desktop.deleteGrowthAnnualNote(target.year);
       setDeletingAnnual(null);
       if (annualYear === target.year) setAnnualOpen(false);
       onChanged();
@@ -884,7 +877,7 @@ export default function GrowthChronicleView({
     if (!deletingEntry) return;
     const target = deletingEntry;
     try {
-      await window.prism.deleteGrowthChronicleEntry(target.id);
+      await window.desktop.deleteGrowthChronicleEntry(target.id);
       setDeletingEntry(null);
       onChanged();
     } catch {
@@ -947,7 +940,7 @@ export default function GrowthChronicleView({
                   aria-label={t["growth.chronicle.addEntry"]}
                   onClick={() => openNewEntry(year)}
                 >
-                  <Milestone size={15} />
+                  <NotebookText size={15} />
                 </Button>
                 <Button
                   variant="ghost"

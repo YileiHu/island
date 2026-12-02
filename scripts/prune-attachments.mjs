@@ -5,7 +5,7 @@
 //
 //   node scripts/prune-attachments.mjs <vault...>          dry run (default)
 //   node scripts/prune-attachments.mjs <vault...> --apply  move candidates
-//                                                          to .prism-pruned-<ts>/
+//                                                          to .vault-pruned-<ts>/
 import fs from "fs";
 import path from "path";
 
@@ -55,7 +55,7 @@ for (const vault of vaults) {
     for (const m of text.matchAll(/!?\[[^\]\n]*\]\(<?([^)>\n]+)>?\)/g)) {
       let p = m[1].split("#")[0].trim();
       try { p = decodeURIComponent(p); } catch { /* raw */ }
-      if (!p || /^[a-z]+:/i.test(p)) continue; // URL / prism-file scheme
+      if (!p || /^[a-z]+:/i.test(p)) continue; // URL / vault-file scheme
       mark(path.resolve(noteDir, p));
       mark(path.resolve(vault, p));
     }
@@ -76,7 +76,7 @@ for (const vault of vaults) {
 
   const ts = new Date();
   const pad = (n) => String(n).padStart(2, "0");
-  const dest = path.join(vault, `.prism-pruned-${ts.getFullYear()}${pad(ts.getMonth() + 1)}${pad(ts.getDate())}-${pad(ts.getHours())}${pad(ts.getMinutes())}${pad(ts.getSeconds())}`);
+  const dest = path.join(vault, `.vault-pruned-${ts.getFullYear()}${pad(ts.getMonth() + 1)}${pad(ts.getDate())}-${pad(ts.getHours())}${pad(ts.getMinutes())}${pad(ts.getSeconds())}`);
   fs.mkdirSync(dest, { recursive: true });
   for (const f of dead) fs.renameSync(f, path.join(dest, path.basename(f)));
   console.log(`moved ${dead.length} files → ${dest} (delete that folder when satisfied)`);

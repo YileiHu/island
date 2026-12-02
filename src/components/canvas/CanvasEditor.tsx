@@ -192,7 +192,7 @@ export default function CanvasEditor({
     setStatus("loading");
     setConflict(false);
     try {
-      const content = await window.prism.readCanvas(canvasPath);
+      const content = await window.desktop.readCanvas(canvasPath);
       const parsed = parseCanvas(content.json);
       modifiedAtRef.current = content.modifiedAt;
       historyRef.current = emptyHistory();
@@ -247,7 +247,7 @@ export default function CanvasEditor({
     savingRef.current = true;
     const revision = revisionRef.current;
     try {
-      const result = await window.prism.saveCanvas(
+      const result = await window.desktop.saveCanvas(
         canvasPath,
         serializeCanvas(current),
         force ? null : modifiedAtRef.current,
@@ -287,7 +287,7 @@ export default function CanvasEditor({
   useEffect(() => () => {
     const current = docRef.current;
     if (!current || !dirtyRef.current) return;
-    void window.prism
+    void window.desktop
       .saveCanvas(canvasPath, serializeCanvas(current), modifiedAtRef.current)
       .catch(() => {});
   }, [canvasPath]);

@@ -33,7 +33,7 @@ export default function GrowthArtifactCard({ artifact, onOpen, onEdit, onDelete 
     menuItems.push({
       label: t["growth.artifactOpenLink"],
       icon: <ExternalLink size={14} />,
-      onClick: () => void window.prism.openUrl(artifact.url),
+      onClick: () => void window.desktop.openUrl(artifact.url),
     });
   }
   menuItems.push({

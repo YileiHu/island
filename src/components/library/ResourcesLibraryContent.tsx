@@ -67,7 +67,7 @@ function ResourceRowView({
   const { t } = useT();
 
   const menuItems: MenuItem[] = [
-    { label: t["menu.openInBrowser"], icon: <Link2 size={14} />, onClick: () => window.prism.openUrl(r.url) },
+    { label: t["menu.openInBrowser"], icon: <Link2 size={14} />, onClick: () => window.desktop.openUrl(r.url) },
     { label: t["menu.edit"], icon: <Edit3 size={14} />, onClick: onStartEdit },
     { label: t["menu.delete"], icon: <Trash2 size={14} />, onClick: onDelete, danger: true },
   ];
@@ -76,7 +76,7 @@ function ResourceRowView({
     <ItemRow
       onPrimaryClick={(event) => {
         if (selecting) onToggle(event as React.MouseEvent<HTMLDivElement>);
-        else window.prism.openUrl(r.url);
+        else window.desktop.openUrl(r.url);
       }}
       selected={selected}
       selectable={selecting}
@@ -420,7 +420,7 @@ export default function ResourcesLibraryContent() {
     if (!modalUrl.trim()) return;
     const trimmed = modalUrl.trim();
     const normalizedUrl = HAS_SCHEME.test(trimmed) ? trimmed : `https://${trimmed}`;
-    const title = modalTitle.trim() || (await window.prism.fetchPageTitle(normalizedUrl));
+    const title = modalTitle.trim() || (await window.desktop.fetchPageTitle(normalizedUrl));
     try {
       await addResource(normalizedUrl, title, modalNotes.trim(), modalCollectionId);
     } catch (error) {

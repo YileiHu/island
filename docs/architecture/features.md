@@ -16,8 +16,8 @@
 1. 切库：`useNoteLibrary` 用 `getVaultLibrarySummary` 一次拿到 notes + collections 后同批提交（`notes` / `collections` / `dataVaultPath` / `shownVaultPath` 必须一起 set）。
 2. 冷启动走 `initialLoading` 全屏 spinner；暖切换（已有数据）保留旧库数据变暗，超过 150ms 才显示 `vault.switching`，避免快切闪烁。
 3. 扫描：主进程 watcher 800ms 防抖 → `scanVaultIncremental` 按 mtime 差量 → `vault:updated` 推 `NoteListChanges`；渲染层 `mergeNoteChanges` 就地 patch（保留行对象身份），搜索态改为重新查询。
-4. 搜索：标题 `searchNotes`（`vault:search`）、正文 `searchNoteContents`（`vault:search-content`，结果进 `ContentSearchView`）；范围记忆在 localStorage `prism_note_search_scope_v2_<vault>`；上限来自 `search_result_limit`，命中上限有提示；收藏集视图内不提供搜索。
-5. 收藏集：侧车文件 `.prism/collections.json`（`note-collections:load/save`）；`useCollections` 提供 CRUD、分组、跨收藏集**移动**、批量移动/移出/删除；写入经 `src/lib/useDebouncedJsonPersist.ts` 防抖；删除收藏集可用 toast 的撤销快照恢复。读取时由主进程 `dedupeNoteCollections` 做唯一归属归一化。
+4. 搜索：标题 `searchNotes`（`vault:search`）、正文 `searchNoteContents`（`vault:search-content`，结果进 `ContentSearchView`）；范围记忆在 localStorage `ui_note_search_scope_v2_<vault>`；上限来自 `search_result_limit`，命中上限有提示；收藏集视图内不提供搜索。
+5. 收藏集：侧车文件 `.vault-meta/collections.json`（`note-collections:load/save`）；`useCollections` 提供 CRUD、分组、跨收藏集**移动**、批量移动/移出/删除；写入经 `src/lib/useDebouncedJsonPersist.ts` 防抖；删除收藏集可用 toast 的撤销快照恢复。读取时由主进程 `dedupeNoteCollections` 做唯一归属归一化。
 6. 拖拽：`LibraryView` / `DocumentSidebar` 的 `DndContext` 处理「笔记 → 侧栏收藏集」与收藏集排序；`CollectionDetail` 内是组卡片排序、笔记在「未分组/组」之间移动与组内排序，id 约定 `group-<id>` / `note-<relPath>` / `coll-<id>`。仓库不在侧栏列表里拖拽，改用顶部下拉选择。
 7. 多选：所有资料库列表共用 `useMultiSelect`（`src/lib/useMultiSelect.ts`）+ `SelectModeButton` + `BatchActionBar`；`scopeKey` 管换库/换收藏集/搜索/集合时的自动退出，`keys` 管剪枝、全选与 `Shift` 区间。各来源的批量动作：笔记 = 移动到收藏集 / 移出收藏集 / 回收站（`trashFiles` 后对成功项补 `deleteNotes`，再 `removeDocs` 只关成功项的标签）；白板库 = 移出分组 / 回收站；PDF = 移动到收藏集 / 移出 / `deletePdfDocuments`；网页资源 = 移动到收藏集 / 移出（未分组）/ 删除（逐条 `resources:delete`）。
 8. 重命名/回收站：`renameNote` 成功后 `updateNotePaths` 改写收藏集路径、`updateDoc` 同步标签标题；单条删除同样先 `trashFile` 再 `deleteNotes`。
@@ -50,15 +50,15 @@
 1. 库根：设置项 `pdf_repo_path` → `getPdfState` → `listPdfs()`；`choosePdfRepo` 选目录后写设置；`rescanPdfs` 手动重扫。
 2. 扫描（主进程 `electron/pdfRepo.ts`）：切库、手动重扫、watcher 与窗口聚焦共用扫描入口。递归收 `.pdf`、跳过点目录，按 `modified_at` 差量 upsert；遍历不完整时**不**推断删除。只有仍属于当前库本轮激活的扫描能更新索引、清理封面和推送 `pdf:updated`。
 3. 封面：`PdfCover` 在进入可视附近后（`IntersectionObserver` + 2 并发队列）用 pdf.js 渲染首页 JPEG（宽 360），`savePdfCover` 落到 `userData/pdf-covers/<id>.jpg` 并 bump `coverVersion`；`coverDirty` 表示待重建；自定义封面走 `choosePdfCover` / `resetPdfCover`。
-4. 阅读：`PdfReader` 用 `pdfDocumentUrl`（即 `prism-pdf://doc/<id>`）流式加载，`setPdfPageCount` 回写页数；页码/缩放/双页按文档 id 存在模块级 `readerStates`；书签目录由 `src/components/pdf/pdfOutline.ts` 后台解析，不阻塞首页。
+4. 阅读：`PdfReader` 用 `pdfDocumentUrl`（即 `pdf-doc://doc/<id>`）流式加载，`setPdfPageCount` 回写页数；页码/缩放/双页按文档 id 存在模块级 `readerStates`；书签目录由 `src/components/pdf/pdfOutline.ts` 后台解析，不阻塞首页。
 5. 排序/搜索：`usePdfLibrary` 支持 title/added/modified/pages + 升降序，默认方向随字段（title 升，其余降），同分用标题自然序兜底；搜索匹配标题与相对路径，上限 `search_result_limit`。
-6. 收藏集：`<repo>/.prism/pdf-collections.json`，选中项记 `last_pdf_coll_<repoPath>`；一条 PDF 最多属于一个收藏集（读取时 `dedupePdfCollections` 去重，写入走「移动」语义）；读取时校验界面所在库，切库前待保存的改动仍写回原库；库页仅在索引经完整扫描确认后调 `pruneMissing` 清掉已不存在的成员；「PDF 卡片拖到侧栏收藏集」由 `LibraryView` 的 `DndContext` 处理，拖放即移动。
+6. 收藏集：`<repo>/.vault-meta/pdf-collections.json`，选中项记 `last_pdf_coll_<repoPath>`；一条 PDF 最多属于一个收藏集（读取时 `dedupePdfCollections` 去重，写入走「移动」语义）；读取时校验界面所在库，切库前待保存的改动仍写回原库；库页仅在索引经完整扫描确认后调 `pruneMissing` 清掉已不存在的成员；「PDF 卡片拖到侧栏收藏集」由 `LibraryView` 的 `DndContext` 处理，拖放即移动。
 7. 嵌入：笔记里指向 PDF 的嵌入由 `src/components/embeds/loader.ts` 调 `resolvePdfEmbed`（主进程按相对路径或标题定位单行），`src/components/embeds/EmbedCard.tsx` 用 `pdfCoverUrl` 显示封面。
 8. 删除：卡片菜单 → `deletePdfDocuments`（回收站 + 删行 + 删封面），成功后 `removeDocs` 关标签。
 
 **不变量**
-- `prism-pdf://` 只服务 `pdf_documents` 中、且路径落在当前库根内的行（`PdfRepo.resolveDocument` 把关）；带 Range，禁止整文件读进内存。
-- `prism-cover://cover?id=…&v=…` 只服务 `userData/pdf-covers` 下已存在的 JPEG，`v` 参与缓存失效；渲染层永远不直接读磁盘。
+- `pdf-doc://` 只服务 `pdf_documents` 中、且路径落在当前库根内的行（`PdfRepo.resolveDocument` 把关）；带 Range，禁止整文件读进内存。
+- `pdf-cover://cover?id=…&v=…` 只服务 `userData/pdf-covers` 下已存在的 JPEG，`v` 参与缓存失效；渲染层永远不直接读磁盘。
 - 封面生成失败按 `(id, modifiedAt)` 记住，同一文件本会话不重复重试。
 - 收藏集只存库内相对路径（正斜杠），比较用 `relKey`（大小写不敏感）；一条 PDF 最多属于一个收藏集；外部改名后成员被清理，不做猜谜式重链。
 
@@ -66,7 +66,7 @@
 - 排序字段/方向 → `src/components/pdf/types.ts` 的 `PdfSort` + `usePdfLibrary` 的 `DEFAULT_DIR` / `compareField`。
 - 封面尺寸、并发、触发距离 → `PdfCover.tsx` + `src/components/pdf/pdfjs.ts`；落盘在 `electron/main.ts` 的 `pdf:save-cover`。
 - 协议与路径校验 → `electron/main.ts` 的 `registerPdfProtocol` / `registerCoverProtocol`，不要绕过 `PdfRepo.resolveDocument`。
-- pdf.js 的字体/CMap/wasm 资源走 `prism-asset://`，具体映射见源码 `registerPdfjsAssetProtocol`。
+- pdf.js 的字体/CMap/wasm 资源走 `pdf-asset://`，具体映射见源码 `registerPdfjsAssetProtocol`。
 
 **验证**
 - 换库根后旧列表不残留；外部增删 PDF 后网格自动更新且封面按需重建；大文件能翻页（Range 生效）；收藏集成员在文件被删后自动清理。
@@ -78,9 +78,9 @@
 - 文件列表与 CRUD：`src/components/canvas/useCanvasLibrary.ts`；分组：`src/components/library/useCanvasGroups.ts`。
 
 **主流程**
-1. 白板是文件不是 DB 行：默认 `<vault>/<canvas_dir>/*.json`（`canvas_dir` 默认 `canvases`）；项目页新建的白板也落在白板目录，不再建项目专用文件夹。旧的 `<vault>/Projects/<项目>/*.json` 仍会出现在 `listCanvases` 中作为兼容。
-2. 创建/重命名/删除分别 `createCanvas` / `renameCanvas` / `trashFile`，成功后派发 `prism:canvas-changed`（`src/lib/canvas/events.ts`），同库的列表与嵌入预览据此刷新。
-3. 分组存在 `.prism/canvas-groups.json`（`loadCanvasGroups` / `saveCanvasGroups`）；删除分组后成员自动回到「未分组」。
+1. 白板是文件不是 DB 行：`<vault>/<canvas_dir>/*.json`（`canvas_dir` 默认 `canvases`）；项目页新建的白板也落在白板目录。2.0.0 起不再扫描旧 `Projects/` 布局。
+2. 创建/重命名/删除分别 `createCanvas` / `renameCanvas` / `trashFile`，成功后派发 `canvas:changed`（`src/lib/canvas/events.ts`），同库的列表与嵌入预览据此刷新。
+3. 分组存在 `.vault-meta/canvas-groups.json`（`loadCanvasGroups` / `saveCanvasGroups`）；删除分组后成员自动回到「未分组」。
 4. 选中状态与收藏集共用记忆槽：`last_coll_<vaultPath>` 写 `__canvas__`（`CANVAS_VIEW_ID` 定义在 `src/components/library/useNoteLibrary.ts`）。
 5. 展示复用 `CollectionDetail`，所以拖拽、折叠、右键菜单与笔记收藏集保持同一套交互。
 
@@ -144,7 +144,7 @@
 2. 新增：URL 无协议时自动补 `https://`；标题留空则 `fetchPageTitle(url)`（主进程 5s 超时、只流式读到 `</title>`，失败回落 URL）；表单用 `SelectButton` 选收藏集（可空 = 未分组）；`addResource` 的唯一约束冲突映射成「已存在」提示。
 3. 收藏集：`resource-collections:create/rename/set-icon/reorder/delete`；删除只解散分类（成员经 `ON DELETE SET NULL` 变未分组），不删资源；每个收藏集有一个预设图标（`lib/collectionIcons`，右键「选择图标」设置），卡片色调仍由 `hashColor(name)` 自动派生；全局顺序 `reorderCollection`（侧栏拖拽），资源在列表内拖拽仍走 `reorderResources`。
 4. 归类：`resources:move-to-collection` 单列写入，天然唯一；内容区「全部」按收藏集顺序分区 + 未分组，选中收藏集后切成平铺列表。
-5. 打开：行点击与菜单都走 `window.prism.openUrl`（`shell.openExternal`）；资源不是工作区文档，没有标签页。
+5. 打开：行点击与菜单都走 `window.desktop.openUrl`（`shell.openExternal`）；资源不是工作区文档，没有标签页。
 6. 来源记忆：上次来源存 `workspace_v1.library`；旧工作区 `module: "resources"` 在托盘重建窗口时迁移为「资料库 + 资源」。
 
 **不变量**
@@ -177,16 +177,16 @@
 ## 7. 设置
 
 **入口**
-- `src/components/Settings.tsx`：右侧固定分类 `general` / `vaults`（笔记库、PDF、日记存储都在此页）/ `editor` / `canvas` / `appearance` / `search` / `shortcuts` / `external`；分类记忆在 localStorage `prism_settings_category`（历史值 `pdf` 迁移到 `vaults`）。其他模块可通过 `prism:open-settings` + `openSettingsCategory()` 直接跳到某个分类（可带锚点，例如成长空态跳到 `settings-diary` 区块）。
+- `src/components/Settings.tsx`：右侧固定分类 `general` / `vaults`（笔记库、PDF、日记存储都在此页）/ `editor` / `canvas` / `appearance` / `search` / `shortcuts` / `external`；分类记忆在 localStorage `ui_settings_category`（历史值 `pdf` 迁移到 `vaults`）。其他模块可通过 `settings:open` + `openSettingsCategory()` 直接跳到某个分类（可带锚点，例如成长空态跳到 `settings-diary` 区块）。
 - 分区实现都在 `src/components/settings/`，统一用 `controls.tsx` 的 `SettingRow` / `SettingBlock` / `Toggle` / `Select` / `NumberInput` / `Slider` / `SectionHeader`。
 
 **主流程**
 1. 启动：`src/lib/settings.tsx` 的 `SettingsProvider` 用一次 `getAllSettings` 批量加载，再按 `decodeSetting` 得到类型化值；业务组件读 `useSettings().values`。
 2. 改动：`set(key, value)` → `normalizeSetting` + `serializeSetting` → `setSetting` → 派发 `settings-saved`（`Settings.tsx` 顶栏闪「已保存」2 秒）。
 3. 重置：`reset()` 把 `SETTING_KEYS` 全部写回 `DEFAULT_SETTINGS`；`Settings.tsx` 另外把主题恢复 `graphite`/深色、语言恢复中文。
-4. 语言：`useT().setLang`，存 localStorage `prism_lang`（`src/i18n/index.tsx`），**不在**设置注册表里。
+4. 语言：`useT().setLang`，存 localStorage `ui_lang`（`src/i18n/index.tsx`），**不在**设置注册表里。
 5. 窗口与启动（通用分区）：`close_behavior`（`quit` 退出 / `tray` 最小化到托盘）、`auto_launch`、`auto_launch_hidden`；行为都在主进程（见 [主进程](main-process.md) 的「托盘、关闭行为与开机启动」）。设置页用 `app:get-launch-state` 提示「开发模式不写启动项」「平台不支持」。
-6. 养成数据（通用分区）：导出/导入单个 `prism-growth` JSON；导入前自动备份到 `growth-backups/`，导入为替换而非合并；笔记/PDF/白板/设置/索引不参与。字段与行为见 [growth](growth.md) 的「导出/导入」。
+6. 养成数据（通用分区）：导出/导入单个 `growth-backup` JSON；导入前自动备份到 `growth-backups/`，导入为替换而非合并；笔记/PDF/白板/设置/索引不参与。字段与行为见 [growth](growth.md) 的「导出/导入」。
 7. 日记存储（仓库页的「日记」区块，PDF 下方）：`DiarySection` 负责选择/更换/移除专用文件夹、设为私密、修改密码、打开文件夹；写入走 `diary:set-vault`（不是普通 `set`）。日记存储不进入 `vault_paths`、资料库或 SQLite 索引，只能私密；未配置/缺失/未加密/密钥丢失/锁定只通过状态徽章表达，加密完成前不读正文。仓库页的普通设置项（PDF 排序/缩放、锁定时间、默认目录、图片路径、附件/白板目录）采用和「通用」一致的 `SettingRow` 行布局（名称/说明在左、控件在右），宽度沿用其他设置页（Select/文本框默认 `w-52`，Slider `w-64`）。外部程序的浏览器路径卡也复用同一 `SettingBlock` 两行结构：路径文本框 + 纯幽灵图标的选择文件/测试动作，不再单独占一行提示。PDF 与日记的文件夹配置是两行 `SettingBlock`：标题/说明一行，下一行是路径框（内嵌状态/计数）+ 纯幽灵图标动作（选择/更换、打开、重新扫描/改密/解锁/移除），不再有第三行动作栏；路径框由卡片撑满，和外部程序等 `SettingBlock` 输入一致。
 
 **不变量**
@@ -194,7 +194,7 @@
 - `growth_diary_vault` 是特殊项：它是独立日记根，不是笔记库；配置必须走 `diary:set-vault`（主进程校验私密/冲突/嵌套并广播），不要用 `useSettings().set` 直接写入。`vault_paths` 读取时也会防御性剔除日记根。
 - 存储是字符串；`json` 类型应提供规范化函数（`JSON_NORMALIZERS`，参考 `shortcuts`、`canvas_presets`），否则原样透传。
 - 设置页不手写行布局；视觉与控件约定见 [ui-kit](../guides/ui-kit.md)，逐项键值清单见 [settings](../reference/settings.md)。
-- 语言（`prism_lang`）不在注册表，别在分区里伪造；主题 `theme` 已注册为设置项（enum，options 来自 `THEME_IDS`），但外观页仍用自定义色板网格，不走 `SettingRow` 的 `Select`。
+- 语言（`ui_lang`）不在注册表，别在分区里伪造；主题 `theme` 已注册为设置项（enum，options 来自 `THEME_IDS`），但外观页仍用自定义色板网格，不走 `SettingRow` 的 `Select`。
 
 **常见改动点**
 - 新增分区 → `src/lib/settingsNavigation.ts` 的 `SettingsCategory` / `SETTINGS_CATEGORIES` + `Settings.tsx` 的 `categories`（图标/文案）+ 新 `<X>Section.tsx`。
@@ -215,7 +215,7 @@
 **主流程**
 1. changelog 每条含 `version/date/summary`，细节二选一：`highlights`（图标 + `palette` 卡片）或 `changes`（平铺列表）；最新版本在最前，首次挂载默认全部折叠，离开再回来保留滚动位置和展开状态。
 2. 侧栏按**大版本**（0.1 / 0.2 / 0.5 / 1.0）列出，每个大版本是一页；选中后正文按倒序显示该大版本下的所有 patch 版本（如 0.1.3 / 0.1.2 / 0.1.1 / 0.1.0），切换大版本回到页顶。
-3. splash 固定展示 logo、`PRISM`、`splash.tagline` 与三个跳动点。
+3. splash 固定展示 logo、`ISLAND`、`splash.tagline` 与三个跳动点。
 
 **不变量**
 - `changelog[0].version` 必须等于 `package.json` 的 `version`，版本号严格降序、不可重复；违反会被 `npm run verify` 拒绝。
@@ -230,13 +230,13 @@
 ## 跨域不变量
 
 1. **DB 只经 IPC**：渲染层不碰 Node，所有 SQL 在 `electron/database.ts`；新通道同时改 `electron/main.ts` + `electron/preload.ts`，否则 `docs:check` 的 IPC 契约检查失败。
-2. **路径安全**：读取/保存/附件/协议先过 `findOwningVault`（最长前缀、大小写不敏感），库外路径直接拒绝（`NOTE_OUTSIDE_VAULT` / `CANVAS_OUTSIDE_VAULT` / `VAULT_LOCKED`）；`.prism` 侧车写入还要求 `requireVaultRoot`，只接受精确库根（否则 `OUTSIDE_VAULT`）。
+2. **路径安全**：读取/保存/附件/协议先过 `findOwningVault`（最长前缀、大小写不敏感），库外路径直接拒绝（`NOTE_OUTSIDE_VAULT` / `CANVAS_OUTSIDE_VAULT` / `VAULT_LOCKED`）；`.vault-meta` 侧车写入还要求 `requireVaultRoot`，只接受精确库根（否则 `OUTSIDE_VAULT`）。
 3. **异步列表三态**：首载无数据用 `Skeleton` / `SkeletonRows`，已加载且空用 `EmptyState`，刷新时保留旧数据不闪空。
 4. **i18n 双份**：界面文案一律 `useT()` + `src/i18n/zh.ts` / `src/i18n/en.ts` 对齐（`en.ts` 以 zh 为类型源），占位符两端必须一致。
 5. **收藏集 XOR**：单个收藏集内一条笔记只在根列表或恰好一个分组；白板的「未分组」由「全部文件 − 组内路径」推导，不单独存储。
 6. **暖切换**：切库/切仓库时不立刻清空，旧数据留到新数据提交；写入被目标库/仓库身份校验拦住，宁可丢弃也不写错地方。
-7. **事件广播**：跨面板刷新靠 window 事件——`growth-changed`、`vaults-changed`、`settings-saved`、`prism:canvas-changed`、`prism:open-note`、`prism:vault-locked`，加上 IPC 推送 `vault:updated`、`pdf:updated`。
-8. **侧车文件**：收藏集/分组/PDF 收藏集都写在对应根目录的 `.prism/*.json`；扫描忽略点目录，所以保存侧车不会触发重新索引。
+7. **事件广播**：跨面板刷新靠 window 事件——`growth-changed`、`vaults-changed`、`settings-saved`、`canvas:changed`、`workspace:open-note`、`vault:locked`，加上 IPC 推送 `vault:updated`、`pdf:updated`。
+8. **侧车文件**：收藏集/分组/PDF 收藏集都写在对应根目录的 `.vault-meta/*.json`；扫描忽略点目录，所以保存侧车不会触发重新索引。
 
 ## 验证
 
@@ -246,7 +246,7 @@
 npm run verify   # = npm run lint（tsc --noEmit）+ npm run docs:check
 ```
 
-`docs:check` 覆盖：生成文档是否过期、IPC 通道与 preload 双向对齐、`window.prism.*` 调用存在、Markdown 断链与反引号路径、i18n 键与占位符、变更日志版本顺序、文档行数上限。只改源码时 `npm run lint` 足够；动到功能域文档就跑完整 `verify`。
+`docs:check` 覆盖：生成文档是否过期、IPC 通道与 preload 双向对齐、`window.desktop.*` 调用存在、Markdown 断链与反引号路径、i18n 键与占位符、变更日志版本顺序、文档行数上限。只改源码时 `npm run lint` 足够；动到功能域文档就跑完整 `verify`。
 
 手测清单（UI 一律人工验收，不做自动化）：
 

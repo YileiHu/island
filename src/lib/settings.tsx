@@ -55,7 +55,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    window.prism
+    window.desktop
       .getAllSettings()
       .then((raw) => {
         if (!cancelled) applyRawSettings(raw);
@@ -67,7 +67,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      applyRawSettings(await window.prism.getAllSettings());
+      applyRawSettings(await window.desktop.getAllSettings());
     } catch {
       // Keep the current values; the caller can retry on the next event.
     }
@@ -76,7 +76,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const set = useCallback(<K extends SettingKey>(key: K, value: AppSettings[K]) => {
     const next = normalizeSetting(key, value);
     setValues((prev) => (prev[key] === next ? prev : { ...prev, [key]: next }));
-    void window.prism
+    void window.desktop
       .setSetting(key, serializeSetting(key, next))
       .then(() => window.dispatchEvent(new Event("settings-saved")))
       .catch(() => { /* keep the in-memory value; it retries on the next edit */ });
@@ -84,7 +84,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   const reset = useCallback(async () => {
     setValues(DEFAULT_SETTINGS);
-    await Promise.all(SETTING_KEYS.map((key) => window.prism.setSetting(key, serializeSetting(key, DEFAULT_SETTINGS[key]))));
+    await Promise.all(SETTING_KEYS.map((key) => window.desktop.setSetting(key, serializeSetting(key, DEFAULT_SETTINGS[key]))));
     // An out-of-band refresh (e.g. the diary-vault coordinator reacting to the
     // reset's own growth_diary_vault write) may have landed mid-reset; reassert
     // the defaults after every write completed.

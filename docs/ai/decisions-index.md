@@ -8,19 +8,26 @@
 - D-001 Markdown 源码是唯一持久化；markdown-it 阅读 + CM6 decoration 编辑，不引入第二份文档状态。
 - D-002 只保留一个主 EditorView / 一个活动块会话；块编辑必须走 BlockSession。
 - D-008 机械事实（IPC / 设置 / 表 / 代码地图）自动生成；手写文档只写流程、不变量和坑。
-- D-009 技能只在 `.dsh/skills` 维护一份，不再维护副本。
+- D-009 技能只在 `skills` 维护一份，不再维护副本。
 
 ## 主进程 / 数据
 
 - D-003 搜索用参数化 `LIKE`，不用 FTS5。
-- D-004 收藏集 / 分组 / PDF 收藏集用 `.prism/*.json` sidecar，临时文件 + rename。
+- D-004 收藏集 / 分组 / PDF 收藏集用 `.vault-meta/*.json` sidecar，临时文件 + rename。
 - D-005 设置用共享类型注册表（默认值 / 范围 / 编解码）。
 - D-006 工作区用 `workspace_v1` 持久化，hydrate 合并旧标签并丢弃缺失文件。
 - D-007 私密仓库：PVD1、scrypt + AES-256-GCM、会话仅内存，私密库不进 SQLite 索引。
 - D-022 / D-023 关闭行为、托盘、开机启动；新增全局 `showMain` 快捷键。
-- D-050 养成数据通过单个 `prism-growth` 文件导出 / 导入（当前备份 v4）。
-- D-093 养成图片统一存 `growth_media`，文件在 `growth-covers`，经 `prism-growth-cover://` 读取。
-- D-103 开发版与打包版使用不同 userData 目录，开发数据不污染日常数据。
+- D-050 养成数据通过单个 `growth-backup` 文件导出 / 导入（当前备份 v4）。
+- D-093 养成图片统一存 `growth_media`，文件在 `growth-covers`，经 `growth-cover://` 读取。
+- D-103 开发版与打包版使用不同 userData 目录（`island-dev` / `island`），开发数据不污染日常数据。
+- D-160 品牌改名 Island：只改展示层，`appId` / package name 保留。
+- D-161 内部契约中性化：`window.desktop`、协议 / 事件 / CSS / MIME / 字体去品牌；appId 保留。
+- D-162 库内元数据只使用 `.vault-meta/`；2.0.0 起不再读取 `.prism`。
+- D-163 应用数据固定 `island` / `island-dev`、`app.db`、`ISLAND_*`、`growth-backup`；2.0.0 起不迁移旧 profile/旧键。
+- D-164 内部身份：package name / `app.setName` → `island`；Windows 登录项键为 `island`。
+- D-165 安装身份：`appId` → `com.island.knowledge`，2.0.0；旧 Prism 不自动覆盖，需手动卸载；`latest.yml` 随新包重建。
+- D-166 2.0.0 基线清理：删除 Prism 兼容层与 SQL schema 迁移；删除 AI 白板 MCP 集成与 DSH bundle，技能移至 `skills/`；旧 changelog 保留并在侧栏分隔。
 - D-137 / D-139 / D-146 日记是独立私密仓库里的纯 Markdown，无 frontmatter，不进资料库 / 索引 / 养成 JSON。
 - D-142 / D-145 / D-149 日记归档缓存、锁定态活动索引、星标侧车。
 
@@ -56,5 +63,5 @@
 - D-144 编年史单年视图是年度仪表盘（数据 / 曲线 / 雷达 / 热力图 / 大事 / 作品 / 赛季海报）。
 - D-145 日记热力图锁定态只显示活动索引（日期 + 字数），不读正文。
 - D-147 赛季「相关日记」入口与 `diary:related` IPC 已删除。
-- D-149 日记星标日期存仓库 `.prism/diary-marks.json`，解锁时读写。
+- D-149 日记星标日期存仓库 `.vault-meta/diary-marks.json`，解锁时读写。
 - D-150 日记热力图右键菜单，含「在列表中定位」（切月 + 滚动 + `--emphasis` 呼吸高亮）。

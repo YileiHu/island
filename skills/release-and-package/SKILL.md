@@ -1,7 +1,7 @@
 ---
 name: release-and-package
 description: >-
-  Prism release and packaging — use when bumping a version, updating the
+  Island release and packaging — use when bumping a version, updating the
   changelog, building the NSIS installer, committing, or pushing.
 whenToUse: >-
   "release", "package", "build installer", "bump version", "changelog",
@@ -32,7 +32,7 @@ user-invocable: true
    ```
    内部：`verify` → `vite build` → `electron-builder`（NSIS）。
 5. **产物检查**：
-   - `release/` 下有 `Prism Setup <version>.exe`、`.blockmap`、`latest.yml`；
+   - `release/` 下有 `Island Setup <version>.exe`、`.blockmap`、`latest.yml`；
    - `latest.yml` 的 `version`、`files[].url` 与实际文件名一致（历史上出现过不一致）；
    - 不要提交 `release/`（已 gitignore）。
 6. **安装冒烟**：干净目录安装；启动后打开笔记库、笔记、PDF、白板、养成 / 日记、设置，确认无白屏/报错。
@@ -58,7 +58,7 @@ user-invocable: true
 
 - 代码：`git revert <commit>` 或回退到上一个 release commit。
 - 安装包：`release/` 保留历史版本，可重新分发旧包。
-- 数据库迁移是向前兼容的手写 SQL；回滚代码前备份 `prism.db`（含 `-wal`/`-shm`）。
+- 数据库迁移是向前兼容的手写 SQL；回滚代码前备份 `app.db`（含 `-wal`/`-shm`）。
 
 ## 常见失败
 

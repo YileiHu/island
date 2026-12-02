@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { ChevronDown, GitCommit, Layers, Sparkles } from "lucide-react";
 import GlowBadge from "./GlowBadge";
 import NavItem from "./NavItem";
@@ -36,6 +36,7 @@ export default function ChangelogView({ active }: { active: boolean }) {
   const [activeMajor, setActiveMajor] = useState(groups[0]?.major ?? "");
   const selectedGroup = groups.find((group) => group.major === activeMajor) ?? groups[0];
   const latestVersion = changelog[0]?.version ?? "";
+  const baselineIndex = groups.findIndex((group) => Number(group.major.split(".")[0]) < 2);
   const selectedRange = selectedGroup
     ? selectedGroup.entries.length > 1
       ? `${selectedGroup.entries[selectedGroup.entries.length - 1].date} – ${selectedGroup.entries[0].date}`
@@ -101,15 +102,19 @@ export default function ChangelogView({ active }: { active: boolean }) {
         <CollapsibleSidebar>
 
           <nav className="space-y-0.5">
-            {groups.map((group) => (
-              <NavItem
-                key={group.major}
-                onClick={() => selectMajor(group.major)}
-                active={activeMajor === group.major}
-                leading={<Layers size={14} />}
-                label={`v${group.major}`}
-                trailing={group.entries[0]?.version ?? ""}
-              />
+            {groups.map((group, index) => (
+              <Fragment key={group.major}>
+                {index === baselineIndex && baselineIndex > 0 && (
+                  <div role="separator" className="my-2 border-t border-line/70" />
+                )}
+                <NavItem
+                  onClick={() => selectMajor(group.major)}
+                  active={activeMajor === group.major}
+                  leading={<Layers size={14} />}
+                  label={`v${group.major}`}
+                  trailing={group.entries[0]?.version ?? ""}
+                />
+              </Fragment>
             ))}
           </nav>
         </CollapsibleSidebar>

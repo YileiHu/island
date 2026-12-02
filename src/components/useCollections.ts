@@ -53,7 +53,7 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
       console.warn("Skipped collections save: state/vault mismatch", { dataVaultPath, vaultPath });
       return Promise.resolve();
     }
-    return window.prism.saveNoteCollections(vaultPath, { version: 1, collections: colls });
+    return window.desktop.saveNoteCollections(vaultPath, { version: 1, collections: colls });
   }, [vaultPath, dataVaultPath]);
 
   const saveCollections = useCallback((colls: CollectionData[]) => {
@@ -61,7 +61,7 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
   }, [schedulePersist, persistCollections]);
 
   const loadCollections = useCallback(async (vp: string) => {
-    const data = await window.prism.loadNoteCollections(vp) as CollectionsFile | null;
+    const data = await window.desktop.loadNoteCollections(vp) as CollectionsFile | null;
     // Drop the legacy top-level color on read; group colors stay. The next
     // natural save then writes the collection without it.
     setCollections((data?.collections ?? []).map((collection) => {
@@ -483,13 +483,13 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
       // Returns the paths that actually reached the trash so callers only close
       // those tabs (a failed file is still on disk).
       onConfirm: async (): Promise<{ succeeded: string[]; failed: number }> => {
-        const result = await window.prism.trashFiles(notePaths);
+        const result = await window.desktop.trashFiles(notePaths);
         const succeeded = (result.results as { path: string; success: boolean }[])
           .filter((r) => r.success)
           .map((r) => r.path);
         if (succeeded.length > 0) {
           // Remove DB rows too, otherwise the next loadNotes() resurrects them
-          await window.prism.deleteNotes(succeeded);
+          await window.desktop.deleteNotes(succeeded);
           removeNotePaths(succeeded.map((p) => toRelativePath(p, vaultPath)));
           await loadNotes();
         }

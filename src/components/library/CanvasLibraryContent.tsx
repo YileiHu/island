@@ -188,7 +188,7 @@ export default function CanvasLibraryContent() {
       const next = await canvas.rename(target, title);
       const newRel = relativePathInsideVault(next.path, vaultPath);
       if (oldRel && newRel) renamePath(oldRel, newRel);
-      window.dispatchEvent(new Event("gtd-project-links-changed"));
+      window.dispatchEvent(new Event("project-links:changed"));
       const openTab = state.tabs.find(
         (tab) => tab.kind === "canvas" && normalizePath(tab.path) === normalizePath(target.path),
       );
@@ -237,7 +237,7 @@ export default function CanvasLibraryContent() {
       {
         label: t["canvas.showInFolder"],
         icon: <FolderOpen size={14} />,
-        onClick: () => { void window.prism.showItemInFolder(file.path); },
+        onClick: () => { void window.desktop.showItemInFolder(file.path); },
       },
       {
         label: t["canvas.delete"],

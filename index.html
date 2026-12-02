@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Prism</title>
+    <title>Island</title>
     <script>
       // First-paint appearance: ThemeProvider mirrors {resolvedMode, base} into
       // localStorage so the window paints the active theme (including themes
@@ -13,7 +13,7 @@
         var mode = null;
         var base = null;
         try {
-          var snap = JSON.parse(localStorage.getItem("prism_appearance") || "null");
+          var snap = JSON.parse(localStorage.getItem("ui_appearance") || "null");
           if (snap) {
             if (snap.resolvedMode === "dark" || snap.resolvedMode === "light") mode = snap.resolvedMode;
             if (typeof snap.base === "string" && snap.base) base = snap.base;
@@ -21,7 +21,7 @@
         } catch (e) {}
         if (!mode) {
           try {
-            var stored = localStorage.getItem("prism_mode");
+            var stored = localStorage.getItem("ui_mode");
             if (stored === "light" || stored === "dark" || stored === "system") {
               mode =
                 stored === "system"

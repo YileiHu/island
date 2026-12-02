@@ -37,7 +37,7 @@ export default function useGrowthImagesDraft({
   useEffect(
     () => () => {
       for (const name of pickedRef.current) {
-        void window.prism.deleteGrowthCover(name).catch(() => undefined);
+        void window.desktop.deleteGrowthCover(name).catch(() => undefined);
       }
       pickedRef.current = new Set();
     },
@@ -46,7 +46,7 @@ export default function useGrowthImagesDraft({
 
   const add = useCallback(async (): Promise<string | null> => {
     if (images.length >= MAX_ARTIFACT_IMAGES) return null;
-    const name = await window.prism.pickGrowthCover(pickTitle);
+    const name = await window.desktop.pickGrowthCover(pickTitle);
     if (!name) return null;
     pickedRef.current.add(name);
     setImages((previous) => (previous.length >= MAX_ARTIFACT_IMAGES ? previous : [...previous, name]));
@@ -69,7 +69,7 @@ export default function useGrowthImagesDraft({
       [...initialRef.current, ...pickedRef.current].filter((name) => name && !keep.has(name)),
     );
     for (const name of drop) {
-      void window.prism.deleteGrowthCover(name).catch(() => undefined);
+      void window.desktop.deleteGrowthCover(name).catch(() => undefined);
     }
     initialRef.current = [...saved];
     pickedRef.current = new Set();
@@ -77,7 +77,7 @@ export default function useGrowthImagesDraft({
 
   const discardOnCancel = useCallback(() => {
     for (const name of pickedRef.current) {
-      void window.prism.deleteGrowthCover(name).catch(() => undefined);
+      void window.desktop.deleteGrowthCover(name).catch(() => undefined);
     }
     pickedRef.current = new Set();
   }, []);

@@ -40,7 +40,7 @@ export default function CreateNoteModal({
     if (creating) return;
     setCreating(true);
     try {
-      const note = await window.prism.createNote(vaultPath, title);
+      const note = await window.desktop.createNote(vaultPath, title);
       onCreated(
         { id: note.id, path: note.path, title: note.title },
         collectionId || undefined,

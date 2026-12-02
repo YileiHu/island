@@ -1,24 +1,24 @@
 ---
 name: quickstart
 description: >-
-  Prism architecture cheat sheet — use when starting a session, locating a
+  Island architecture cheat sheet — use when starting a session, locating a
   feature, or checking where to read next.
 whenToUse: >-
-  "start a Prism session", "where is X", "which file should I edit",
+  "start an Island session", "where is X", "which file should I edit",
   "project conventions", "how do I verify"
 user-invocable: true
 ---
 
-# Prism Quickstart — 会话起步
+# Island Quickstart — 会话起步
 
 ## 60 秒定位
 
 本地优先的个人知识管理桌面应用：Electron 43 + React 19 + TS + Vite + better-sqlite3。笔记库、PDF 库、白板库、网页资源、养成共用一个窗口；笔记与日记是普通 `.md`，白板是库内 `.json`，SQLite 只做索引与事务数据。
 
-- 主进程 `electron/main.ts`，preload `electron/preload.ts`，DB `electron/database.ts`；渲染层只经 `window.prism`。
+- 主进程 `electron/main.ts`，preload `electron/preload.ts`，DB `electron/database.ts`；渲染层只经 `window.desktop`。
 - 渲染入口 `src/main.tsx` → Provider 链 → `src/App.tsx`；编辑器与白板是最复杂的子系统。
 - 养成日记是独立私密仓库（`growth_diary_vault`），不在 `vault_paths`、不进资料库/索引，只从养成进入。
-- 打包版数据在 `%APPDATA%\prism`，开发版在 `%APPDATA%\prism-dev`；`PRISM_USER_DATA=<绝对路径>` 可指定测试 profile。
+- 打包版数据在 `%APPDATA%\island`，开发版在 `%APPDATA%\island-dev`；`ISLAND_USER_DATA=<绝对路径>` 可指定测试 profile。
 
 ## 会话起步
 

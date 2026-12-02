@@ -38,8 +38,8 @@ function GroupNode({ data, selected }: NodeProps<GroupFlowNode>) {
         minHeight={MIN_GROUP_HEIGHT}
         maxWidth={MAX_GROUP_WIDTH}
         maxHeight={MAX_GROUP_HEIGHT}
-        lineClassName="prism-canvas-resizer-line"
-        handleClassName="prism-canvas-resizer-handle"
+        lineClassName="canvas-resizer-line"
+        handleClassName="canvas-resizer-handle"
         onResizeEnd={(_event, params) => {
           data.onResizeEnd({
             x: Math.round(params.x),

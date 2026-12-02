@@ -1,7 +1,7 @@
 ---
 name: editor-and-canvas
 description: >-
-  Prism editor and canvas internals — use when changing Markdown rendering,
+  Island editor and canvas internals — use when changing Markdown rendering,
   CodeMirror live preview, block containers, embeds, canvas nodes/edges, or the
   canvas file format.
 whenToUse: >-
@@ -48,7 +48,7 @@ user-invocable: true
 
 1. 文件是 `<vault>/<canvas_dir>/*.json`，`CanvasDoc` v2；不进 SQLite。
 2. 路径为库内相对 / 绝对 JSON，保存带 `expectedModifiedAt`，冲突必须让用户选择。
-3. 资料库分组（`.prism/canvas-groups.json`）与画布内部容器（`CanvasGroup` in `lib/canvas/model.ts`）是两个概念。
+3. 资料库分组（`.vault-meta/canvas-groups.json`）与画布内部容器（`CanvasGroup` in `lib/canvas/model.ts`）是两个概念。
 4. 未分组 = 全部导图 − 各组；删除分组后成员回未分组。
 5. React Flow 会写内联 `visibility`；标签隐藏用 `display:none`，不要改 ancestry visibility。
 6. 节点 / 边的目标引用可能失效；打开时按当前库重新解析。
@@ -66,11 +66,10 @@ user-invocable: true
 | 预设 | `PresetBar.tsx`、`src/shared/settings.ts`、`CanvasSection.tsx` |
 | 资料库白板视图 | `CanvasLibraryContent.tsx`、`useCanvasGroups.ts` |
 | 嵌入缩略图 | `CanvasEmbedPreview.tsx`、`embeds/loader.ts` |
-| AI / MCP 生成白板 | `integrations/prism-canvas-mcp/server/*`、`docs/architecture/ai-canvas.md` |
 
 ## 验证与收尾
 
-- `npm run lint`；收尾 `npm run verify`。改 `src/lib/canvas/model.ts` / `targets.ts` 后跑 `npm run canvas:mcp:build` + `npm run canvas:mcp:test`。
+- `npm run lint`；收尾 `npm run verify`。
 - Markdown 渲染改动按 `docs/guides/verify-and-release.md` 跑 smoke test（先构建 `out/md-test.mjs` 与 `out/task-toggle.mjs`）。
 - 手测按改动取舍：阅读 / 编辑切换与滚动；表格 / 代码 / 提示卡 / 公式 / 嵌入；图片粘贴与外部重载；白板新建 / 重命名 / 冲突 / 分组 / 节点边容器 / 分屏。
 - 整块行为变化：更新 `editor.md` / `canvas.md` 与 `docs/ai/memory.md`「最近决策」；新坑补 `troubleshooting.md`；不跑 UI 自动化。

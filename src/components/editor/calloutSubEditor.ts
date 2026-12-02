@@ -53,7 +53,7 @@ export function createCalloutSubEditor(deps: SubEditorDeps): CreateSubEditor {
         escapePolicy(opts),
         // Must go through the facet — CodeMirror rewrites the root's class
         // attribute on focus changes and would drop a manual classList.add
-        EditorView.editorAttributes.of({ class: "prism-callout-cm" }),
+        EditorView.editorAttributes.of({ class: "callout-cm" }),
         ...buildExtensions({
           ...deps.hooks(),
           // A callout body is a fragment: never treat its first lines as note frontmatter

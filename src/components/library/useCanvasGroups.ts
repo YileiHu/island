@@ -99,7 +99,7 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
     const target = saveVaultRef.current;
     if (!target || !dirtyRef.current) return Promise.resolve();
     dirtyRef.current = false;
-    return window.prism.saveCanvasGroups(target, {
+    return window.desktop.saveCanvasGroups(target, {
       version: 1,
       groups: stateRef.current.groups,
       paths: stateRef.current.paths,
@@ -120,7 +120,7 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
     void (async () => {
       let next: GroupsState = { groups: [], paths: [] };
       try {
-        next = sanitize(await window.prism.loadCanvasGroups(vaultPath));
+        next = sanitize(await window.desktop.loadCanvasGroups(vaultPath));
       } catch {
         // Missing/corrupt groups file: all canvases stay ungrouped.
       }

@@ -1,8 +1,8 @@
-# Prism 项目约定
+# Island 项目约定
 
-本地优先的个人知识管理桌面应用（Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3）：笔记库、PDF 库、白板库、GTD、网页资源集中在单窗口里；笔记是普通 `.md` 文件。
+本地优先的个人知识管理桌面应用（Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3）：笔记库、PDF 库、白板库、网页资源与养成（含任务）集中在单窗口里；笔记是普通 `.md` 文件。
 
-**先读**：`docs/index.md`（任务定位表）、`docs/ai/memory.md` 的「当前状态 / 活约束」（不读历史决策）。需要历史原因时按 D-id 或关键词 `grep` `docs/ai/decisions-archive.md`，**不要整篇读**；常用结论速查 `docs/ai/decisions-index.md`。改编辑器/白板/数据层前，只读对应 `docs/architecture/*` 的相关章节与 `.dsh/skills/*`。
+**先读**：`docs/index.md`（任务定位表）、`docs/ai/memory.md` 的「当前状态 / 活约束」（不读历史决策）。需要历史原因时按 D-id 或关键词 `grep` `docs/ai/decisions-archive.md`，**不要整篇读**；常用结论速查 `docs/ai/decisions-index.md`。改编辑器/白板/数据层前，只读对应 `docs/architecture/*` 的相关章节与 `skills/*`。
 
 **改 UI 或通用逻辑前**：先在 `docs/reference/ui-inventory.md` 搜控件/hook/token，再 `grep` 现有用法；复用 > 扩展 > 新建。收尾说明写清复用了什么、新增了什么共享件。
 
@@ -13,8 +13,6 @@ npm run electron:dev     # Vite + Electron 开发（固定 5173）
 npm run lint             # tsc --noEmit
 npm run docs             # 重新生成 docs/reference/*
 npm run docs:check       # 文档/IPC/路径/版本/i18n + 复用/样式校验
-npm run canvas:mcp:build # 编译白板格式层到 MCP 服务（改 src/lib/canvas/* 后）
-npm run canvas:mcp:test  # 白板 MCP 服务自测（临时库，不碰真实仓库）
 npm run verify           # lint + docs:check
 npm run rebuild          # 为 Electron 重编译 better-sqlite3
 npm run electron:build   # 打包 NSIS 安装程序
@@ -37,7 +35,7 @@ npm run release:win      # verify + electron:build
 - **列表多选**：统一走 `useMultiSelect` + `SelectModeButton` + `BatchActionBar`（勾选块 `SelectionCheck`，行/卡传 `selectable` + `checked`），不要就地写 `selectMode` / `selectedPaths`；批量动作写成 `BatchAction[]`，删除入口 `ghost-danger` + `ConfirmDialog`。
 - **资料库收藏集唯一归属**：笔记 / PDF / 网页资源在任意时刻最多属于一个收藏集（否则未分组）；文案与批量动作是「移动到收藏集 / 移出收藏集 / 删除」，不要写「加入收藏集」；新增来源必须同时做读取归一化与写入移动语义。
 - **新增共享控件 variant/size 必须先请求审核**：包括 Button 的新 variant / size、其他共享控件的新视觉变体/尺寸、新的全局语义 token 或共用样式类。先说明语义、现有型为何不够、预计调用点、视觉规格与深浅色影响，得到确认后再改代码；不要边做边加。日常页面布局与一次性局部样式不在此列。
-- **所有 DB 访问走 IPC**：新通道同时改 `electron/main.ts` + `electron/preload.ts`；渲染层只经 `window.prism`，绝不在渲染层用 Node API。
+- **所有 DB 访问走 IPC**：新通道同时改 `electron/main.ts` + `electron/preload.ts`；渲染层只经 `window.desktop`，绝不在渲染层用 Node API。
 - **跨进程模型只在 `src/shared/models.ts`** 定义类型；DB 行 snake_case + 0/1 在 `electron/database.ts` 边界映射成 camelCase + boolean。
 - **路径安全**：读取/保存/附件/协议/白板访问统一由 `findOwningVault` 把关（笔记库 ∪ 独立日记根）；笔记库级操作再用 `findOwningNoteVault` / `requireNoteVaultRoot`，日记 IPC 用 `requireDiaryVaultRoot` / `requireDiaryReady`。`registeredVaultPaths()` 只含笔记库。
 - **设置项先在 `src/shared/settings.ts` 注册**，再写 `components/settings/<Section>.tsx` 的 UI。
@@ -50,7 +48,7 @@ npm run release:win      # verify + electron:build
 完整任务路由只在 `docs/index.md`（不要在这里重复维护）。常用入口：
 
 - 外壳 / 资料库 / 养成：`docs/architecture/renderer.md`、`features.md`、`growth.md`、`growth-diary.md`。
-- 编辑器 / 白板 / AI 白板：`editor.md`、`canvas.md`、`ai-canvas.md`（技能 `editor-and-canvas`）。
+- 编辑器 / 白板：`editor.md`、`canvas.md`（技能 `editor-and-canvas`）。
 - IPC / DB / 路径 / 私密仓库：`main-process.md`、`data-model.md`（技能 `ipc-and-data`）。
 - 设置 / 文案 / 快捷键 / 主题 / 控件：`docs/guides/ui-kit.md`、`recipes.md`（技能 `ui-settings-i18n`）。
 - 发布 / 打包 / 提交：`docs/guides/verify-and-release.md`（技能 `release-and-package`）。

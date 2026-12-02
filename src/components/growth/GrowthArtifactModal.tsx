@@ -172,8 +172,8 @@ export default function GrowthArtifactModal({
         endedOn: endedOn === "" ? null : endedOn,
       };
       const saved = artifact
-        ? await window.prism.updateGrowthArtifact(artifact.id, payload)
-        : await window.prism.createGrowthArtifact(payload);
+        ? await window.desktop.updateGrowthArtifact(artifact.id, payload)
+        : await window.desktop.createGrowthArtifact(payload);
       // The row now points at this gallery: drop every replaced file.
       commitAfterSave(images);
       onSaved(saved);

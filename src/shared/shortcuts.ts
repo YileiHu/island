@@ -4,7 +4,7 @@ export type ShortcutMap = Record<ShortcutAction, string>;
 
 export const SHORTCUT_ACTIONS = ["focusSearch", "toggleReadEdit", "quickCapture", "showMain"] as const;
 
-// Actions registered with the OS (they work while Prism is unfocused or only
+// Actions registered with the OS (they work while Island is unfocused or only
 // lives in the tray). Everything else is handled by the renderer keydown.
 export const GLOBAL_SHORTCUT_ACTIONS = ["quickCapture", "showMain"] as const;
 
@@ -17,10 +17,10 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
   showMain: "Ctrl+Shift+M",
 };
 
-export const SHORTCUT_EVENT = "prism:shortcut";
+export const SHORTCUT_EVENT = "app:shortcut";
 
 /** Renderer-only fallback used when the OS-level global shortcut is unavailable. */
-export const QUICK_CAPTURE_EVENT = "prism:quick-capture-open";
+export const QUICK_CAPTURE_EVENT = "quick-capture:open";
 
 export interface ShortcutEventDetail {
   action: ShortcutAction;

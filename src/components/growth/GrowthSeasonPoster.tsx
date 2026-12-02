@@ -6,6 +6,7 @@ import { coverImageStyle } from "../../lib/imageFocus";
 import { useHorizontalWheel } from "../../lib/useHorizontalWheel";
 import { growthCoverUrl, seasonProgress } from "../../lib/growth";
 import { CHALLENGE_STATUS_KEYS } from "./labels";
+import GrowthDisplayTitle from "./GrowthDisplayTitle";
 import type { GrowthChallenge, GrowthSeason } from "../../shared/models";
 
 interface Props {
@@ -21,15 +22,6 @@ interface Props {
 }
 
 const DAY = 86_400_000;
-
-/**
- * Poster titles use Orbitron for Latin/digits, then the interface sans for
- * everything Orbitron lacks: CJK, full-width punctuation, middle dots, arrows.
- * Unlike `GRADE_MARK_FONT_FAMILY`, the fallback is not the heavier Arial Black,
- * so an unsupported symbol stays in the same face as the surrounding text.
- */
-const POSTER_TITLE_FONT =
-  '"Prism Grade", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 
 function dayMath(season: GrowthSeason) {
   const today = new Date();
@@ -63,7 +55,7 @@ function ProgressRing({
   const ratio = total === 0 ? 0 : Math.min(1, passed / total);
   return (
     <div className="relative flex h-[76px] w-[76px] flex-shrink-0 items-center justify-center">
-      <svg width={size} height={size} className="-rotate-90" aria-hidden>
+      <svg width={size} height={size} className="-rotate-90 overflow-visible" aria-hidden>
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -81,7 +73,13 @@ function ProgressRing({
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={`${circumference * ratio} ${circumference}`}
-          style={{ transition: "stroke-dasharray 400ms ease-out" }}
+          style={{
+            transition: "stroke-dasharray 400ms ease-out",
+            // Same glyph-glow language as the poster title: a tight core and a
+            // wider halo. `overflow-visible` on the svg keeps it from being
+            // clipped at the ring's outer edge.
+            filter: `drop-shadow(0 0 3px color-mix(in srgb, ${accent} 85%, transparent)) drop-shadow(0 0 9px color-mix(in srgb, ${accent} 45%, transparent))`,
+          }}
         />
       </svg>
       <div className="absolute flex flex-col items-center leading-none">
@@ -160,13 +158,30 @@ export default function GrowthSeasonPoster({
   /** Semi-transparent theme fill, so the poster (and photo) shows through a bit. */
   const tint = (percent: number) => `color-mix(in srgb, ${palette.bar} ${percent}%, transparent)`;
 
+  // Ambient light instead of a single diagonal wash: a key light pools behind
+  // the title, a faint counter-light keeps the bottom-right corner alive, and a
+  // low-strength diagonal ties the card together.
+  const noCoverBackground = [
+    `radial-gradient(120% 140% at 10% -18%, ${tint(16)} 0%, ${tint(7)} 45%, transparent 70%)`,
+    `radial-gradient(75% 95% at 100% 115%, ${tint(6)} 0%, transparent 62%)`,
+    `linear-gradient(155deg, ${palette.bg} 0%, transparent 55%)`,
+  ].join(", ");
+
+  // On a photo the dark base is the text-safety floor; the season colour is an
+  // ambient key light behind the title plus a faint counter-light, matching the
+  // no-cover treatment instead of a full-card dark band.
+  const coverBackground = [
+    `radial-gradient(120% 140% at 8% -20%, ${shade(68)} 0%, ${shade(32)} 42%, transparent 70%)`,
+    `radial-gradient(75% 95% at 100% 115%, ${shade(14)} 0%, transparent 62%)`,
+  ].join(", ");
+
   const backgroundStyle = coverUrl
     ? {
-        backgroundImage: `linear-gradient(140deg, ${shade(62)} 0%, ${shade(30)} 55%, rgb(var(--c-overlay)) 100%)`,
+        backgroundImage: coverBackground,
         backgroundColor: "rgb(var(--c-overlay))",
       }
     : {
-        backgroundImage: `linear-gradient(135deg, ${palette.bg} 0%, transparent 62%)`,
+        backgroundImage: noCoverBackground,
         backgroundColor: "rgb(var(--c-surface))",
       };
   // Lighter on a photo band so the season-coloured glow still reads there.
@@ -233,17 +248,16 @@ export default function GrowthSeasonPoster({
                 : t["growth.poster.expired"]}
             </span>
           </div>
-          <h2
-            className={`mt-2 break-words text-[32px] font-semibold leading-none ${
+          <GrowthDisplayTitle
+            as="h2"
+            tier="l"
+            glowColor={titleGlow}
+            className={`mt-2 break-words ${
               dark ? "text-[rgb(var(--on-accent))]" : "text-primary"
             }`}
-            style={{
-              fontFamily: POSTER_TITLE_FONT,
-              textShadow: `0 0 18px color-mix(in srgb, ${titleGlow} 68%, transparent)`,
-            }}
           >
             {season.title}
-          </h2>
+          </GrowthDisplayTitle>
         </div>
 
         <div className="flex flex-shrink-0 flex-col items-end gap-2">

@@ -55,7 +55,7 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
     setNewKind("feedback");
     setLoading(true);
     let cancelled = false;
-    window.prism
+    window.desktop
       .listGrowthEvidence(capabilityId)
       .then((rows) => { if (!cancelled) setEvidence(rows); })
       .catch(() => { if (!cancelled) setEvidence([]); })
@@ -82,7 +82,7 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
     if (!title) return;
     setBusy(true);
     try {
-      const created = await window.prism.addGrowthEvidence(capabilityId, {
+      const created = await window.desktop.addGrowthEvidence(capabilityId, {
         kind: newKind,
         title,
         detail: "",
@@ -103,7 +103,7 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
     if (capabilityId === null || busy) return;
     setBusy(true);
     try {
-      await window.prism.reviewGrowthCapability(capabilityId, {
+      await window.desktop.reviewGrowthCapability(capabilityId, {
         level: Number(level),
         note,
       });

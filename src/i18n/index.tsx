@@ -12,7 +12,7 @@ export const langOptions: { value: Lang; label: string }[] = [
   { value: "en", label: "English" },
 ];
 
-const LANG_STORAGE_KEY = "prism_lang";
+const LANG_STORAGE_KEY = "ui_lang";
 
 function readStoredLang(): Lang {
   const saved = localStorage.getItem(LANG_STORAGE_KEY);

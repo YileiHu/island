@@ -12,6 +12,7 @@ import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { growthCoverUrl } from "../../lib/growth";
 import GrowthGradeMark from "./GrowthGradeMark";
+import GrowthDisplayTitle from "./GrowthDisplayTitle";
 import GrowthCardEditor from "./GrowthCardEditor";
 import { tagColor, type TagColorKey } from "../../lib/colors";
 import { localDateFromStamp } from "../../lib/dates";
@@ -149,7 +150,7 @@ export default function GrowthChallengeDetail({
     if (processSaving) return;
     setProcessSaving(true);
     try {
-      const updated = await window.prism.updateGrowthChallenge(challenge.id, {
+      const updated = await window.desktop.updateGrowthChallenge(challenge.id, {
         body: processDraft,
       });
       onUpdated(updated);
@@ -166,7 +167,7 @@ export default function GrowthChallengeDetail({
     if (reflectionSaving) return;
     setReflectionSaving(true);
     try {
-      const updated = await window.prism.updateGrowthChallenge(challenge.id, {
+      const updated = await window.desktop.updateGrowthChallenge(challenge.id, {
         reflection: reflectionDraft,
       });
       onUpdated(updated);
@@ -205,12 +206,13 @@ export default function GrowthChallengeDetail({
       style={{ borderColor: seasonPalette.name, borderWidth: 2 }}
     >
       <div className="flex min-w-0 flex-wrap items-start gap-2">
-        <h3
-          className="text-[20px] font-semibold leading-tight text-primary break-words"
-          style={{ textShadow: `0 0 18px ${seasonPalette.bar}66` }}
+        <GrowthDisplayTitle
+          tier="s"
+          glowColor={seasonPalette.bar}
+          className="text-primary break-words"
         >
           {challenge.title}
-        </h3>
+        </GrowthDisplayTitle>
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
           <Badge variant="outline" className="flex items-center gap-1">
             <ChallengeStatusIcon value={challenge.status} />

@@ -9,7 +9,7 @@ export interface OutlineItem {
   text: string;
 }
 
-const COLLAPSED_KEY = "prism_outline_collapsed";
+const COLLAPSED_KEY = "ui_outline_collapsed";
 
 // Hierarchy through type scale, color tier and spacing only — indentation is
 // the sole horizontal cue, so narrow cards keep as much text width as possible

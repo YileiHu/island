@@ -3,8 +3,9 @@
 //
 //   node scripts/dev/seed-growth.mjs
 //
-// Targets the development profile (%APPDATA%/prism-dev/prism.db) unless
-// PRISM_USER_DATA points elsewhere. Safe to rerun: capabilities are matched by
+// Targets the development profile (%APPDATA%/island-dev/app.db) unless
+// ISLAND_USER_DATA points elsewhere. Safe to rerun:
+// capabilities are matched by
 // domain + name, and seeded capabilities only get evidence when they have none.
 // Pass `--update` to sync the levels/targets of existing seeded capabilities to
 // this file (useful after the seed levels were deliberately changed).
@@ -44,8 +45,10 @@ const appData = process.platform === "win32"
   : process.platform === "darwin"
     ? path.join(os.homedir(), "Library", "Application Support")
     : process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
-const userData = process.env.PRISM_USER_DATA?.trim() || path.join(appData, "prism-dev");
-const dbPath = path.join(userData, "prism.db");
+const userData =
+  process.env.ISLAND_USER_DATA?.trim() ||
+  path.join(appData, "island-dev");
+const dbPath = path.join(userData, "app.db");
 
 if (!fs.existsSync(dbPath)) {
   console.error(`No development database at ${dbPath}`);

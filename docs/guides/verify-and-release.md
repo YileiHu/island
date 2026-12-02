@@ -57,8 +57,8 @@ node scripts/md-smoke-test.mjs
 2. **改版本**：`package.json` 的 `version` 与 changelog 首条一致；`npm run docs:check` 会校验。
 3. **跑验证**：`npm run verify`。
 4. **打包**：`npm run release:win`（内部先 verify，再 `vite build && electron-builder`）。
-5. **检查产物**：`release/` 下应有 `Prism Setup <version>.exe`、`.blockmap`、`latest.yml`；确认 `latest.yml` 里的 `version` 与 `files[].url` 对得上实际文件名（历史上出现过文件名与 yml 不一致的情况）。
-6. **安装冒烟**：在干净目录安装；启动后依次打开笔记库、笔记、PDF、白板、养成、设置，确认无白屏/报错。
+5. **检查产物**：`release/` 下应有 `Island-Setup-<version>.exe`、`.blockmap`、`latest.yml`；`artifactName` 固定为连字符格式，确保 `latest.yml` 的 `files[].url` 与实际文件名一致。
+6. **安装冒烟**：在干净目录安装；启动后依次打开笔记库、笔记、PDF、白板、养成、设置，确认无白屏/报错。2.0.0 起 `appId` 是 `com.island.knowledge`，旧版安装不再兼容，直接全新安装。
 7. **提交**：`git status` → `git diff` → `git add`；提交信息沿用现有风格：`Release vX.Y.Z with <主题>`，功能提交用 `Add ...` / `Polish ...`。
 8. **推送**：`git push origin master`。当前仓库没有打 tag 的习惯；如要打 tag，先和用户确认。
 9. **不要动外部笔记仓库**：`D:\MyDocuments\MyNotes` 与构建无关；`Life/` 永不 `git add -f`。
@@ -66,8 +66,8 @@ node scripts/md-smoke-test.mjs
 ## 回滚
 
 - 代码：`git revert <commit>` 或切回上一个 release commit。
-- 安装包：`release/` 保留历史版本，可重新分发旧安装包；不要删除用户 `userData/prism.db`。
-- 数据库迁移是向前兼容的手写 SQL；回滚代码前先备份 `prism.db`（含 `-wal`/`-shm`）。
+- 安装包：`release/` 保留历史版本，可重新分发旧安装包；不要删除用户 `userData/app.db`。
+- 2.0.0 起没有启动 schema 迁移；回滚代码前先备份 `app.db`（含 `-wal`/`-shm`）。
 
 ## 常用诊断
 

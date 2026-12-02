@@ -38,7 +38,7 @@ export function useDiaryVaultState(): {
 
   const refresh = useCallback(async () => {
     try {
-      const next = await window.prism.getDiaryVaultState();
+      const next = await window.desktop.getDiaryVaultState();
       cachedState = next;
       setState(next);
     } catch {
@@ -59,7 +59,7 @@ export function useDiaryVaultState(): {
     const onRefresh = () => { void refresh(); };
     window.addEventListener("focus", onRefresh);
     window.addEventListener("vaults-changed", onRefresh);
-    const unsubscribe = window.prism.onDiaryVaultChanged(() => { void refresh(); });
+    const unsubscribe = window.desktop.onDiaryVaultChanged(() => { void refresh(); });
     return () => {
       window.removeEventListener("focus", onRefresh);
       window.removeEventListener("vaults-changed", onRefresh);

@@ -94,7 +94,7 @@ export default function ContentSearchView({ vaultPath, collections, query, onOpe
     }
     setLoading(true);
     setHasSearched(true);
-    window.prism
+    window.desktop
       .searchNoteContents(vaultPath, q)
       .then((hits) => {
         if (seq !== seqRef.current) return;

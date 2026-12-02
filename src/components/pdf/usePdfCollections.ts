@@ -42,7 +42,7 @@ export function usePdfCollections(repoPath: string, repoExists: boolean) {
   });
 
   const persist = useCallback((colls: PdfCollectionData[]) => {
-    return window.prism.savePdfCollections(repoPath, { version: 1, collections: colls });
+    return window.desktop.savePdfCollections(repoPath, { version: 1, collections: colls });
   }, [repoPath]);
 
   const saveCollections = useCallback((colls: PdfCollectionData[]) => {
@@ -60,7 +60,7 @@ export function usePdfCollections(repoPath: string, repoExists: boolean) {
     if (!repoPath || !repoExists) return;
     void (async () => {
       try {
-        const data = (await window.prism.loadPdfCollections(repoPath)) as PdfCollectionsFile | null;
+        const data = (await window.desktop.loadPdfCollections(repoPath)) as PdfCollectionsFile | null;
         if (cancelled) return;
         const colls = Array.isArray(data?.collections)
           ? data.collections.map(normalizeCollection).filter((c): c is PdfCollectionData => c !== null)

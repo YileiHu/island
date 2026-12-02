@@ -12,9 +12,10 @@
 - `main.ts`
 - `paths.ts` — `isPathInside`, `pathKey`
 - `pdfRepo.ts` — `PdfRepo`
-- `preload.ts` — `PrismAPI`
+- `preload.ts` — `DesktopAPI`
 - `privateVault.ts` — `MigrationTargets`, `ProgressFn`, `VaultMeta`, `VaultMetaWrap`, `changeVaultPassword`, `clearAssetCacheForTest`, `collectMigrationTargets`, `decryptBuffer`, `dropSession`, `encryptBuffer`, `isEncrypted`, `isEncryptedFileHeader`, `isPrivateVault`, `isUnlocked`, `listNoteFiles`, `listPrivateVaultRoots`, `lockAllVaults`, `lockVault`, `makeVaultPrivate`, `makeVaultPublic`, `markerPath`, `normalizeVaultPath`, `privacyStatus`, `readAssetBytes`, `readEncryptedFile`, `readEncryptedText`, `readMeta`, `refreshIdleTimers`, `setIdleMinutesProvider`, `setLockListener`, `setUnlockListener`, `touchAllVaults`, `touchVault`, `unlockVault`, `withVaultKey`, `writeEncryptedFile`
-- `sidecar.ts` — `readSidecar`, `writeSidecar`
+- `sidecar.ts` — `privateMarkerPath`, `readSidecar`, `writeSidecar`
+- `userDataProfile.ts` — `DB_FILE`, `prepareOverrideUserDataDir`, `prepareUserDataDir`
 
 ## `scripts/`
 
@@ -131,7 +132,7 @@
 
 ## `src/components/editor/`
 
-- `assetUrl.ts` — `AssetContext`, `IMAGE_EXTS`, `assetSrc`, `bumpAssetEpoch`, `prismFileUrl`
+- `assetUrl.ts` — `AssetContext`, `IMAGE_EXTS`, `assetSrc`, `bumpAssetEpoch`, `vaultFileUrl`
 - `blockActions.ts` — `copyText`, `deleteBlockSource`, `enterBlockContainer`, `enterBlockSource`, `exitBlockEdit`, `insertBlockText`, `insertCallout`, `insertCodeBlock`, `insertMathBlock`, `insertParagraphAbove`, `insertParagraphBelow`, `insertTable`, `setCalloutType`, `setCodeLanguage`, `tableDelete`, `tableDeleteColumn`, `tableDeleteRow`, `tableInsertColumn`, `tableInsertRow`, `tableSetAlignment`, `tableTab`, `toggleCodeFoldAt`
 - `blockFocus.ts` — `blockBoundaryKeydown`, `focusAdjacentBlock`, `focusedBlockHighlighter`, `focusedBlockKeydown`, `sourceSessionEscape`
 - `blockMenu.tsx` — `blockMenuItems`
@@ -155,7 +156,7 @@
 - `linkResolver.ts` — `LinkNoteBrief`, `resolveNoteTarget`, `resolveRelativeLink`
 - `livePreview.ts` — `LivePreviewHooks`, `livePreview`, `refreshLivePreview`
 - `markdown-plugins.d.ts` — `mark`, `taskLists`
-- `markdown.ts` — `CALLOUT_FAMILIES`, `HeadingOutline`, `IMAGE_EXTS`, `RenderResult`, `prismFileUrl`, `renderInlineMarkdown`, `renderMarkdown`, `stripFrontmatter`
+- `markdown.ts` — `CALLOUT_FAMILIES`, `HeadingOutline`, `IMAGE_EXTS`, `RenderResult`, `renderInlineMarkdown`, `renderMarkdown`, `stripFrontmatter`, `vaultFileUrl`
 - `markdownHydration.ts` — `MarkdownHydrationOptions`, `hydrateMarkdown`
 - `MarkdownPreview.tsx` — `MarkdownPreview`
 - `mathModel.ts` — `MathBlockRef`, `mathBlockAt`, `mathBlockRefs`, `mathBlocksField`
@@ -187,6 +188,7 @@
 
 ## `src/components/growth/`
 
+- `displayTitle.ts` — `DisplayTitleTier`, `displayTitleStyle`, `displayTitleTierClass`
 - `GrowthAnnualModal.tsx` — `GrowthAnnualModal`
 - `GrowthArtifactCard.tsx` — `GrowthArtifactCard`
 - `GrowthArtifactDetail.tsx` — `GrowthArtifactDetail`
@@ -207,12 +209,13 @@
 - `GrowthDiaryHeatmap.tsx` — `GrowthDiaryHeatmap`
 - `GrowthDiarySeasonCard.tsx` — `GrowthDiarySeasonCard`
 - `GrowthDiaryVault.tsx` — `GrowthDiaryVaultEmpty`
+- `GrowthDisplayTitle.tsx` — `GrowthDisplayTitle`
 - `GrowthDomainBadge.tsx` — `GrowthDomainBadge`
 - `GrowthDomainDistribution.tsx` — `GrowthDomainDistribution`
 - `GrowthDomainModal.tsx` — `GrowthDomainModal`
 - `GrowthEmptyGuide.tsx` — `GrowthEmptyGuide`
 - `GrowthEvidenceModal.tsx` — `GrowthEvidenceModal`
-- `GrowthGradeMark.tsx` — `GRADE_MARK_FONT_FAMILY`, `GRADE_MARK_FONT_WEIGHT`, `GRADE_MARK_TRACKING`, `GrowthGradeMark`, `HERO_GRADE_TEXT_SHADOW`, `gradeGlowIntensity`
+- `GrowthGradeMark.tsx` — `GRADE_MARK_FONT_FAMILY`, `GRADE_MARK_FONT_WEIGHT`, `GRADE_MARK_TRACKING`, `GrowthGradeMark`, `gradeGlowIntensity`
 - `GrowthImageField.tsx` — `GrowthImageField`, `GrowthImageRatio`
 - `GrowthLevelBar.tsx` — `GrowthLevelBar`
 - `GrowthMarkdown.tsx` — `GrowthMarkdown`
@@ -235,6 +238,7 @@
 - `useGrowthCoverDraft.ts` — `useGrowthCoverDraft`
 - `useGrowthImagesDraft.ts` — `MAX_ARTIFACT_IMAGES`, `useGrowthImagesDraft`
 - `useGrowthTaskActions.ts` — `GrowthTaskToggleAction`, `useGrowthTaskActions`
+- `viewMeta.ts` — `GROWTH_VIEW_META`
 
 ## `src/components/library/`
 
@@ -328,9 +332,10 @@
 
 - `api.ts` — `isPdfScanSuperseded`
 - `capabilityGroups.ts` — `CapabilityOptionGroup`, `capabilityGroupsByDomain`
+- `cleanupLegacyStorage.ts`
 - `collectionIcons.tsx` — `COLLECTION_ICON_PRESETS`, `CollectionIcon`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON`
 - `collectionOps.ts` — `deleteById`, `insertAt`, `moveItem`, `renameById`
-- `colors.ts` — `GRADE_COLOR_KEYS`, `PALETTE`, `PaletteColor`, `SOVEREIGN_FILL`, `SOVEREIGN_LETTER`, `SOVEREIGN_RAINBOW_CONIC`, `SOVEREIGN_RAINBOW_LINEAR`, `SOVEREIGN_RAINBOW_STOPS`, `SOVEREIGN_TEXT_SHADOW`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `gradeColor`, `hashColor`, `resolveTagColor`, `tagColor`
+- `colors.ts` — `GRADE_COLOR_KEYS`, `PALETTE`, `PaletteColor`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_CONIC`, `SSS_RAINBOW_LINEAR`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `gradeColor`, `hashColor`, `resolveTagColor`, `tagColor`
 - `dates.ts` — `MonthGridCell`, `addDays`, `buildMonthGrid`, `dateKey`, `dateKeySpan`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `minDateKey`, `monthLabel`, `parseDateKey`, `parseSqliteTime`
 - `diaryCache.ts` — `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView`
 - `diaryVault.ts` — `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState`

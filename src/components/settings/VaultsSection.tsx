@@ -85,11 +85,11 @@ export default function VaultsSection({ onSaved }: Props) {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const rawVaults = await window.prism.getSetting("vault_paths");
+      const rawVaults = await window.desktop.getSetting("vault_paths");
       if (cancelled) return;
       setVaults(parseVaults(rawVaults));
-      const notesDir = (await window.prism.getSetting("default_notes_dir")) ?? "";
-      const style = (await window.prism.getSetting("image_path_style")) || "note";
+      const notesDir = (await window.desktop.getSetting("default_notes_dir")) ?? "";
+      const style = (await window.desktop.getSetting("image_path_style")) || "note";
       if (cancelled) return;
       extrasCache = { defaultNotesDir: notesDir, imagePathStyle: style };
       setDefaultNotesDir(notesDir);
@@ -106,7 +106,7 @@ export default function VaultsSection({ onSaved }: Props) {
     const reload = () => {
       void (async () => {
         try {
-          const raw = await window.prism.getSetting("vault_paths");
+          const raw = await window.desktop.getSetting("vault_paths");
           if (!raw) {
             setVaults([]);
             return;
@@ -121,7 +121,7 @@ export default function VaultsSection({ onSaved }: Props) {
   }, [setVaults]);
 
   const persistVaults = useCallback(async (updated: VaultEntry[]) => {
-    await window.prism.setSetting("vault_paths", JSON.stringify(updated));
+    await window.desktop.setSetting("vault_paths", JSON.stringify(updated));
     window.dispatchEvent(new CustomEvent("vaults-changed"));
     onSaved();
   }, [onSaved]);
@@ -206,9 +206,9 @@ export default function VaultsSection({ onSaved }: Props) {
     if (vaultLock.isPrivate(removed.path)) void vaultLock.lock(removed.path);
     // Cleanup is best-effort: the vault is already gone from the list.
     try {
-      const last = await window.prism.getSetting("last_vault_path");
+      const last = await window.desktop.getSetting("last_vault_path");
       if (last && normalizePath(last) === normalizePath(removed.path)) {
-        await window.prism.setSetting("last_vault_path", "");
+        await window.desktop.setSetting("last_vault_path", "");
       }
     } catch {
       /* ignore */
@@ -216,7 +216,7 @@ export default function VaultsSection({ onSaved }: Props) {
   };
 
   const handleSelectDir = async () => {
-    const dir = await window.prism.selectDirectory();
+    const dir = await window.desktop.selectDirectory();
     if (!dir) return;
     setNewPath(dir);
     setNewName((prev) => (prev.trim() ? prev : pathLeafName(dir)));
@@ -242,7 +242,7 @@ export default function VaultsSection({ onSaved }: Props) {
   };
 
   const saveRaw = async (key: string, value: string) => {
-    await window.prism.setSetting(key, value);
+    await window.desktop.setSetting(key, value);
     onSaved();
   };
 
@@ -292,7 +292,7 @@ export default function VaultsSection({ onSaved }: Props) {
                   {
                     label: t["menu.showInExplorer"],
                     icon: <FolderOpen size={14} />,
-                    onClick: () => { void window.prism.showItemInFolder(vault.path); },
+                    onClick: () => { void window.desktop.showItemInFolder(vault.path); },
                   },
                   MENU_SEPARATOR,
                 ];

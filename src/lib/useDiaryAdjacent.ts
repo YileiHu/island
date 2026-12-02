@@ -21,14 +21,14 @@ export default function useDiaryAdjacent(
     let cancelled = false;
     const load = async () => {
       try {
-        const result = await window.prism.getDiaryAdjacent(vaultPath, date);
+        const result = await window.desktop.getDiaryAdjacent(vaultPath, date);
         if (!cancelled) setAdjacent(result);
       } catch {
         if (!cancelled) setAdjacent(EMPTY);
       }
     };
     void load();
-    const unsubscribe = window.prism.onVaultUpdated((changed) => {
+    const unsubscribe = window.desktop.onVaultUpdated((changed) => {
       if (normalizePath(changed) === normalizePath(vaultPath)) void load();
     });
     return () => {

@@ -39,9 +39,9 @@ import GrowthGradeMark, {
   GRADE_MARK_TRACKING,
 } from "./GrowthGradeMark";
 import {
-  SOVEREIGN_FILL,
-  SOVEREIGN_LETTER,
-  SOVEREIGN_RAINBOW_CONIC,
+  SSS_FILL,
+  SSS_LETTER,
+  SSS_RAINBOW_CONIC,
   gradeColor,
   tagColor,
   type PaletteColor,
@@ -584,15 +584,15 @@ function CapabilityChip({
   const isArchived = capability.status === "archived";
   const isObserve = capability.status === "observe";
   const showStale = display.stale && !isArchived;
-  const isSovereign = grade === "SSS";
+  const isSSS = grade === "SSS";
   const staleBorder = "rgb(var(--warning) / 0.85)";
-  const chipStyle: CSSProperties = isSovereign
+  const chipStyle: CSSProperties = isSSS
     ? {
-        backgroundColor: SOVEREIGN_FILL,
+        backgroundColor: SSS_FILL,
         backgroundImage: [
           showStale ? `linear-gradient(${staleBorder}, ${staleBorder})` : null,
-          `linear-gradient(${SOVEREIGN_FILL}, ${SOVEREIGN_FILL})`,
-          SOVEREIGN_RAINBOW_CONIC,
+          `linear-gradient(${SSS_FILL}, ${SSS_FILL})`,
+          SSS_RAINBOW_CONIC,
         ]
           .filter(Boolean)
           .join(", "),
@@ -606,7 +606,7 @@ function CapabilityChip({
         borderColor: "transparent",
         borderWidth: 1.5,
         borderStyle: "solid",
-        color: SOVEREIGN_LETTER,
+        color: SSS_LETTER,
       }
     : {
         backgroundColor: palette.bg,
@@ -647,7 +647,7 @@ function CapabilityChip({
         <span
           className="flex-shrink-0"
           style={{
-            color: isSovereign ? SOVEREIGN_LETTER : palette.name,
+            color: isSSS ? SSS_LETTER : palette.name,
             fontFamily: GRADE_MARK_FONT_FAMILY,
             fontWeight: GRADE_MARK_FONT_WEIGHT,
             letterSpacing: GRADE_MARK_TRACKING,

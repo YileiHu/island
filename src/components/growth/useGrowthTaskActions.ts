@@ -33,9 +33,9 @@ export function useGrowthTaskActions(
       let saved = false;
       try {
         if (reopening) {
-          await window.prism.reopenGrowthTask(task.id);
+          await window.desktop.reopenGrowthTask(task.id);
         } else {
-          await window.prism.completeGrowthTask(task.id);
+          await window.desktop.completeGrowthTask(task.id);
           // Let the check ripple finish before the row leaves the open list.
           await new Promise((resolve) => setTimeout(resolve, RIPPLE_MS));
         }

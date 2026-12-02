@@ -12,6 +12,7 @@ import { growthCoverUrl } from "../../lib/growth";
 import { dateKeySpan, localDateFromStamp } from "../../lib/dates";
 import type { GrowthArtifact, GrowthChallenge, GrowthSeason } from "../../shared/models";
 import { ARTIFACT_KIND_KEYS } from "./labels";
+import GrowthDisplayTitle from "./GrowthDisplayTitle";
 
 const GrowthMarkdown = lazy(() => import("./GrowthMarkdown"));
 
@@ -159,12 +160,13 @@ export default function GrowthArtifactDetail({
         style={{ borderColor: seasonPalette.name, borderWidth: 2 }}
       >
         <div className="flex min-w-0 flex-wrap items-start gap-2">
-          <h3
-            className="text-[20px] font-semibold leading-tight text-primary break-words"
-            style={{ textShadow: `0 0 18px ${seasonPalette.bar}66` }}
+          <GrowthDisplayTitle
+            tier="s"
+            glowColor={seasonPalette.bar}
+            className="text-primary break-words"
           >
             {artifact.title}
-          </h3>
+          </GrowthDisplayTitle>
           <Badge variant="outline" className="mt-1 flex-shrink-0">
             {t[ARTIFACT_KIND_KEYS[artifact.kind]]}
           </Badge>
@@ -225,7 +227,7 @@ export default function GrowthArtifactDetail({
               aria-label={hasLink ? t["growth.artifactOpenLink"] : t["growth.artifactNoLink"]}
               disabled={!hasLink}
               onClick={() => {
-                if (hasLink) void window.prism.openUrl(artifact.url);
+                if (hasLink) void window.desktop.openUrl(artifact.url);
               }}
             >
               <ExternalLink size={15} />

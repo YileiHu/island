@@ -1,19 +1,9 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 
-const STORAGE_KEY = "prism_sidebar_collapsed";
-const LEGACY_KEYS = ["prism_vault_sidebar_collapsed", "prism_pdf_sidebar_collapsed"];
+const STORAGE_KEY = "ui_sidebar_collapsed";
 
 function readInitial(): boolean {
-  const shared = localStorage.getItem(STORAGE_KEY);
-  if (shared !== null) return shared === "1";
-  for (const key of LEGACY_KEYS) {
-    const legacy = localStorage.getItem(key);
-    if (legacy !== null) {
-      localStorage.setItem(STORAGE_KEY, legacy);
-      return legacy === "1";
-    }
-  }
-  return false;
+  return localStorage.getItem(STORAGE_KEY) === "1";
 }
 
 let collapsed = readInitial();

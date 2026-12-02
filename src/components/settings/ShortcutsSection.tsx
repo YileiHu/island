@@ -80,7 +80,7 @@ function ShortcutRecorder({
           stopRecording();
         }}
         title={t["settings.shortcutRecording"]}
-        data-prism-shortcut-recorder=""
+        data-shortcut-recorder=""
         className={`${CONTROL_CLASSES} min-w-[150px] flex items-center justify-center gap-1 ${
           recording ? "accent-ring border-[var(--accent)]" : ""
         }`}
@@ -117,7 +117,7 @@ export default function ShortcutsSection() {
 
   useEffect(() => {
     let cancelled = false;
-    window.prism
+    window.desktop
       .getGlobalShortcutStatus()
       .then((status) => { if (!cancelled) setGlobalStatus(status); })
       .catch(() => { /* the warning is optional */ });

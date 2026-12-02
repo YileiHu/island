@@ -12,7 +12,7 @@
 
 ## 2. 数据源与双管线
 
-**Markdown 源码是唯一持久化数据。** 打开笔记时 `window.prism.readNote` 返回字符串，保存时 `window.prism.saveNote` 把字符串写回 `.md` 文件；SQLite 里的笔记表只是索引。两条管线都从这同一个字符串出发，都不产生第二份文档状态。
+**Markdown 源码是唯一持久化数据。** 打开笔记时 `window.desktop.readNote` 返回字符串，保存时 `window.desktop.saveNote` 把字符串写回 `.md` 文件；SQLite 里的笔记表只是索引。两条管线都从这同一个字符串出发，都不产生第二份文档状态。
 
 | 管线 | 机制 | 产物 |
 |---|---|---|
@@ -66,7 +66,7 @@
 | markdown | `src/components/editor/markdown.ts` | markdown-it 工厂：插件、core/inline/renderer 规则、frontmatter 与大纲。 |
 | markdown | `src/components/editor/MarkdownPreview.tsx` | 阅读视图：渲染、标题折叠、大纲高亮、滚动容器。 |
 | markdown | `src/components/editor/OutlineCard.tsx` | 浮层大纲卡片，两种模式共用外观。 |
-| markdown | `src/components/editor/folds.ts` | 标题折叠状态（localStorage `prism_md_folds`）与折叠键生成。 |
+| markdown | `src/components/editor/folds.ts` | 标题折叠状态（localStorage `ui_md_folds`）与折叠键生成。 |
 | hydration | `src/components/editor/markdownHydration.ts` | 渲染后处理：callout 图标、嵌入卡片挂载、链接/任务点击分发。 |
 | 工具 | `src/components/editor/taskToggle.ts` | 按序号翻转源码中的任务复选框。 |
 | 工具 | `src/components/editor/InsertModal.tsx` | 插入图片/画布/笔记/PDF/链接，统一产出 `![[...]]`。 |
@@ -82,13 +82,13 @@
 |---|---|---|
 | 预处理（`md.render` 之前） | 剥离并解析 frontmatter（js-yaml，失败不报错） | `stripFrontmatter` / `FRONTMATTER_RE`；卡片 `FrontmatterCard`（阅读与编辑视图共用，受 `show_frontmatter` 设置控制） |
 | 解析 · 插件（`md.use`） | `==高亮==`、任务列表、KaTeX 的 `$...$` 与 `$$...$$`（`throwOnError: false`） | `markdown-it-mark`、`markdown-it-task-lists`（`enabled: true, label: true`）、`@mdit/plugin-katex` |
-| 解析 · 行内规则（按此优先级依次尝试） | `#tag` → `![[target\|label\|尺寸]]` 嵌入 → `[[target\|alias]]` wikilink → 标准 link | `tagRule`（`prism_tag`）、`embedRule`（`prism_wikilink_embed`）、`wikilinkRule`（`prism_wikilink`），都用 `inline.ruler.before` 插在 `link` 之前 |
-| 解析 · core 规则（都挂在 `inline` 之后） | callout 块改写；独占行的图片/嵌入加居中 class；短表格单元格加 `md-cell-nowrap` | `transformCallouts`（`prism_callouts`）、`prism_standalone_images`、`prism_table_nowrap`；三者互不依赖，都只读已解析 token |
-| 解析 · core 规则（`ruler.push`，排在 core 链末尾） | 标题 id 与大纲 | `prism_heading_outline`（写入 `env.outline`，id 形如 `hd-N`） |
+| 解析 · 行内规则（按此优先级依次尝试） | `#tag` → `![[target\|label\|尺寸]]` 嵌入 → `[[target\|alias]]` wikilink → 标准 link | `tagRule`（`tag`）、`embedRule`（`wikilink_embed`）、`wikilinkRule`（`wikilink`），都用 `inline.ruler.before` 插在 `link` 之前 |
+| 解析 · core 规则（都挂在 `inline` 之后） | callout 块改写；独占行的图片/嵌入加居中 class；短表格单元格加 `md-cell-nowrap` | `transformCallouts`（`callouts`）、`standalone_images`、`table_nowrap`；三者互不依赖，都只读已解析 token |
+| 解析 · core 规则（`ruler.push`，排在 core 链末尾） | 标题 id 与大纲 | `heading_outline`（写入 `env.outline`，id 形如 `hd-N`） |
 | 渲染 · renderer 规则 | wikilink、嵌入、图片、tag 药丸、表格滚动框、代码高亮 | `wikilink` / `wikilink_embed` / `image` / `mdtag` / `table_open`+`table_close` 规则；代码高亮走 markdown-it 的 `highlight` 选项 → `highlightCode`（超过 `CODE_HIGHLIGHT_LIMIT` 只转义） |
 | 后处理（React 侧） | 标题折叠、大纲高亮、行为补挂、任务点击 | `MarkdownPreview` 的 layout effect + `OutlineCard` + `hydrateMarkdown`（callout 图标、`.md-embed-pending` → `mountEmbedCard`、wikilink/链接/任务点击分发） |
 
-图片的尺寸在这里确定：`md.renderer.rules.image` 用 `parseImageAlt` 从 alt 尾部取 `宽`/`宽x高` token，`imageSizeAttrs` 输出 `width`/`height`，本地 ref 由 `prismFileUrl` 变成 `prism-file://`；没有 `assetContext` 时输出 `md-img-missing`。嵌入尺寸同理走 `parseEmbedSpec`/`clampEmbedSize`。
+图片的尺寸在这里确定：`md.renderer.rules.image` 用 `parseImageAlt` 从 alt 尾部取 `宽`/`宽x高` token，`imageSizeAttrs` 输出 `width`/`height`，本地 ref 由 `vaultFileUrl` 变成 `vault-file://`；没有 `assetContext` 时输出 `md-img-missing`。嵌入尺寸同理走 `parseEmbedSpec`/`clampEmbedSize`。
 
 要点：`renderMarkdown` 通过模块级 `assetCtx` 传上下文，**只在一次同步渲染期间有效**，不要跨调用缓存它。嵌入的 `canvas`/`note`/`pdf` 在 HTML 里只是 `.md-embed-pending` 占位，真正的卡片由 `hydrateMarkdown` 异步挂载；`image`/`link` 直接输出 HTML。任务勾选不修改 DOM，而是 `hydrateMarkdown` 算出局部序号交给 `NoteEditor.handleToggleTask`，再由 `toggleTaskInSource` 重写整篇源码。
 
@@ -162,11 +162,11 @@
 
 ## 8. 嵌入、图片与附件
 
-链路：`saveAttachment`/`pickAttachment` 落盘 → `imagePathFor` 生成引用 → 源码里写入 `![[target]]` → 渲染时 `assetUrl.ts` 转成 `prism-file://` URL；编辑态由 `embedBlockModel` 解析同一段源码。
+链路：`saveAttachment`/`pickAttachment` 落盘 → `imagePathFor` 生成引用 → 源码里写入 `![[target]]` → 渲染时 `assetUrl.ts` 转成 `vault-file://` URL；编辑态由 `embedBlockModel` 解析同一段源码。
 
-- `window.prism.saveAttachment(vaultPath, ext, bytes)` 把剪贴板图片写成 `<vault>/<attachments_dir>/<YYYY-MM-DD-HHmmss>.<ext>`，返回 vault 相对、正斜杠的 ref；私有仓库走加密分支并要求已解锁。`InsertModal` 的「图片」用 `window.prism.pickAttachment`，效果相同。
+- `window.desktop.saveAttachment(vaultPath, ext, bytes)` 把剪贴板图片写成 `<vault>/<attachments_dir>/<YYYY-MM-DD-HHmmss>.<ext>`，返回 vault 相对、正斜杠的 ref；私有仓库走加密分支并要求已解锁。`InsertModal` 的「图片」用 `window.desktop.pickAttachment`，效果相同。
 - `imagePathFor` 按 `image_path_style` 设置生成 `note`（相对笔记目录，`../attachments/x.png`）、`vault`（库根相对）、`name`（仅文件名）三种引用。粘贴与插入统一得到 `![[...]]`，不是标准 `![](...)`。
-- `assetUrl.ts` 的 `assetSrc`/`prismFileUrl` 把本地 ref 变成 `prism-file:///asset?vault=…&ref=…&dir=…&pv=…`；`bumpAssetEpoch` 在私密仓库锁定/解锁后让 URL 失效重建。
+- `assetUrl.ts` 的 `assetSrc`/`vaultFileUrl` 把本地 ref 变成 `vault-file:///asset?vault=…&ref=…&dir=…&pv=…`；`bumpAssetEpoch` 在私密仓库锁定/解锁后让 URL 失效重建。
 - 编辑态：`embedBlockModel.collectEmbeds` 同时识别 `![[...]]` 与 `![alt](src)`；独占整行的嵌入被 `EmbedPreviewWidget` 整行替换成卡片，混合行保留源码并在行尾挂一个预览 widget。卡片可以改尺寸/label（`commitEmbedChange` 改写源码）、复制语法、删除该嵌入语法（整行只剩它时连行一起删，`deleteEmbedAt`）、编辑源码（开源码会话）。
 - 阅读态：`markdown.ts` 的 `embedRule`/`wikilink_embed` 规则对 `image`/`link` 直接输出 HTML，对 `canvas`/`note`/`pdf` 输出占位，再由 `hydrateMarkdown` → `mountEmbedCard` 挂独立 React root；`src/components/embeds/loader.ts` 负责解析目标、缓存与失效，打开动作通过 `EmbedOpenTarget` 交回工作区。
 - 尺寸 token 由 `imageSize.ts` 的 `parseImageAlt`/`parseSizeToken` 解析（`宽` 或 `宽x高`），`withSizeInAlt`/`serializeEmbedSpec` 写回；渲染前经 `clampEmbedSize` 收敛到卡片预览范围。
@@ -179,7 +179,7 @@
 - **外部重载/冲突**：`onVaultUpdated` 在 dirty 或存在容器会话时直接跳过；否则读文件、比较后以 `Transaction.remote` + `addToHistory: false` 整篇替换（外部改动不可撤销），`updateListener` 发现所有事务都带 `remote` 标注时不触发自动保存。目前没有「双方都改」的合并 UI：有未保存修改时外部改动被忽略。
 - **阅读⇄编辑锚点**：切换前 `captureScrollAnchor(mode)` 记录锚点。阅读→编辑用渲染标题的 `data-source-line` 取源码区段、段内比例与中线 token；阅读画面保留到 CodeMirror 测量定位完成（token 优先，否则区段高度比例；250ms 兜底）再切换。编辑→阅读按源标题行号映射回渲染标题，再恢复滚动与 token。源码与渲染标题序号可能不一致；跨模式定位以 `data-source-line` 为准。
 - **大纲**：阅读态用 `env.outline`（`hd-N` id）配合 `scrollend` 计算高亮；编辑态用 `sourceHeadings`（跳过 fenced code）把 1-based 行号当 id，`jumpToEditHeading` 用 `EditorView.scrollIntoView(..., { y: "start" })` 并加 `jumpLock` 防抖。编辑态只有「可能改到标题集合」的变更才重扫大纲。
-- **折叠**：阅读态 `MarkdownPreview` 把每个标题的后续兄弟节点包进 `.md-fold-body`，状态由 `folds.ts` 持久化到 localStorage 的 `prism_md_folds`，键是 `h{level}:{text}#{occurrence}`；折叠体是 `display: none`，大纲跳转前先用 `unfoldRef` 展开。编辑态只有代码块折叠（`codeFoldField` + `toggleCodeFold`），`toggleCodeFoldAt` 会先把选区挪到块外，`needsFullRebuild` 对 fold effect 做全量重建。标题折叠目前只有阅读视图消费。
+- **折叠**：阅读态 `MarkdownPreview` 把每个标题的后续兄弟节点包进 `.md-fold-body`，状态由 `folds.ts` 持久化到 localStorage 的 `ui_md_folds`，键是 `h{level}:{text}#{occurrence}`；折叠体是 `display: none`，大纲跳转前先用 `unfoldRef` 展开。编辑态只有代码块折叠（`codeFoldField` + `toggleCodeFold`），`toggleCodeFoldAt` 会先把选区挪到块外，`needsFullRebuild` 对 fold effect 做全量重建。标题折叠目前只有阅读视图消费。
 
 ## 10. 不变量与坑
 
@@ -191,7 +191,7 @@
 6. **块是黑盒**：`focusedBlockKeydown` 吞掉可打印字符与 `Tab`；块边界 Backspace/Delete 第一次只聚焦、第二次才删；删除统一走 `deleteBlockSource`（会连带吃掉相邻换行），不要自己拼 `from`/`to`。
 7. **方向键不能进入隐藏源码**：`atomicRanges` 只覆盖整块 replace；渲染态表格的 `tableTab` 返回 `true` 但不移动光标；块内移动由 `focusAdjacentBlock`/`moveOutOfBlock` 负责。
 8. **callout 正文是独立编辑器**：`escapePolicy` 只在子编辑器内部没有活动块/聚焦块时才把 Esc、Ctrl/Cmd+Enter 交给父会话；`onCommit` 用 `queueMicrotask` 推迟，避免在自身 keydown 中销毁 widget。
-9. **粘贴/插入图片产出 `![[target]]`**（不是 `![]()`）；ref 是库内正斜杠相对路径，显示时才转 `prism-file://`；私有仓库未解锁会 toast 失败，别吞异常。
+9. **粘贴/插入图片产出 `![[target]]`**（不是 `![]()`）；ref 是库内正斜杠相对路径，显示时才转 `vault-file://`；私有仓库未解锁会 toast 失败，别吞异常。
 10. **React 严格模式**：`MarkdownPreview` 的折叠 effect 有幂等 guard 和 `foldBuildKeyRef`，`mountEmbedCard` 用 rAF 延后 `createRoot`（react#37804），`NoteEditor` 的建视图 effect 用 `cancelled` 防泄漏。重跑 effect 不能重复包折叠体或重复挂 React root。
 11. **块级 decoration 必须来自 StateField**（`decorationsField`），不能由 ViewPlugin 动态给出；ViewPlugin 只做 `parseViewportOnDemand`、聚焦高亮这类无 block decoration 的事。
 12. **外部重载不写回**：`Transaction.remote` 的 update 不排自动保存；有 dirty 或容器会话时 watcher 更新被忽略；会话字段遇到 remote 事务直接清空。

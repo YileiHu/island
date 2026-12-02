@@ -12,13 +12,13 @@ export function relKey(relPath: string): string {
 }
 
 export function pdfCoverUrl(id: number, version: number): string {
-  return `prism-cover://cover?id=${id}&v=${version}`;
+  return `pdf-cover://cover?id=${id}&v=${version}`;
 }
 
 // Streamed by the main process (range-capable) so large PDFs never have to be
 // loaded into memory as a single buffer.
 export function pdfDocumentUrl(id: number): string {
-  return `prism-pdf://doc/${id}`;
+  return `pdf-doc://doc/${id}`;
 }
 
 export function formatFileSize(bytes: number): string {

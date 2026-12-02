@@ -8,7 +8,7 @@
 
 | 区域 | 职责 |
 |---|---|
-| 顶部 import / 协议注册 | 四个 privileged scheme 必须在 app ready 前注册 |
+| 顶部 import / 协议注册 | 五个 privileged scheme 必须在 app ready 前注册 |
 | Window state | 读写 `window_bounds`、多显示器可见性校验、失焦/移动去抖保存、最大化事件 |
 | 原生颜色 | `applyNativeColorMode` 同步 `nativeTheme` 与窗口背景色 |
 | Fetch title | 网页资源标题抓取 |
@@ -22,15 +22,16 @@
 
 ## 数据目录与开发隔离
 
-- 打包版使用 Electron 默认 `userData`（Windows `%APPDATA%\prism`），保存 `prism.db`、`pdf-covers/`、`growth-covers/`、`growth-backups/` 以及 localStorage / 缓存。
-- 开发版（`app.isPackaged === false`）在启动最早期把 `userData` 改到 `%APPDATA%\prism-dev`；两套数据互不影响，可同时运行（开发版不抢单实例锁）。
-- `PRISM_USER_DATA=<绝对路径>` 可覆盖任意模式的 profile，用于并行多套测试数据；目录不存在会自动创建。
-- 隔离的是应用数据；vault 里的笔记、PDF、白板与 `.prism` 侧车仍按 vault 路径共享——测试时让开发版使用独立的测试 vault，不要指向日常 vault。
+- 打包版启动最早期把 `userData` 显式指到 `%APPDATA%\island`，保存 `app.db`、`pdf-covers/`、`growth-covers/`、`growth-backups/` 以及 localStorage / 缓存。
+- 开发版（`app.isPackaged === false`）用 `%APPDATA%\island-dev`；两套数据互不影响，可同时运行（开发版不抢单实例锁）。
+- 2.0.0 是数据基线：不读取、不迁移旧版 profile。
+- `ISLAND_USER_DATA=<绝对路径>` 可覆盖任意模式的 profile，用于并行多套测试数据；目录不存在会自动创建。
+- 隔离的是应用数据；vault 里的笔记、PDF、白板与 `.vault-meta` 侧车仍按 vault 路径共享——测试时让开发版使用独立的测试 vault，不要指向日常 vault。
 
 ## IPC 约定
 
 - 通道命名 `域:动作`：`vault:*`、`pdf:*`、`growth:*`、`note-collections:*`、`canvas-groups:*`、`settings:*`、`window:*`。
-- 新通道必须同时改两处：`electron/main.ts` 的 `registerIpcHandlers()` + `electron/preload.ts` 的 `api`；渲染层只经 `window.prism`。
+- 新通道必须同时改两处：`electron/main.ts` 的 `registerIpcHandlers()` + `electron/preload.ts` 的 `api`；渲染层只经 `window.desktop`。
 - 参数在边界收窄：字符串 `String(...)`、数字校验、数组判空；路径必须先过 `findOwningVault` / `requireVaultRoot`。
 - 返回值使用 `src/shared/models.ts` 的领域模型；不要让 DB 行结构漏到渲染层。
 - main → renderer 的推送用 `mainWindow?.webContents.send(channel, payload)`；preload 暴露 `onXxx(cb)` 并返回取消订阅函数。
@@ -44,7 +45,7 @@
 
 `scanVaultIncremental(vaultPath, excludedRoots)`：
 
-1. 递归收集 `.md` 路径 + mtime；跳过点目录（`.prism`、`.git` 等）和 `excludedRoots`（嵌套私密库）。
+1. 递归收集 `.md` 路径 + mtime；跳过点目录（`.vault-meta`、`.git` 等）和 `excludedRoots`（嵌套私密库）。
 2. 与 DB 中该库的 `modified_at` 对比，只处理变化文件。
 3. 每 30 个文件并行读取，提取：
    - 标题 = 文件名去 `.md`；
@@ -66,7 +67,7 @@
 ### 一致性
 
 - `saveNote` 写入**真实文件 mtime** 到 DB，watcher 随后的扫描不会误判为变化。
-- 点目录写入（如 `.prism/collections.json`）不会触发笔记索引更新。
+- 点目录写入（如 `.vault-meta/collections.json`）不会触发笔记索引更新。
 - 扫描失败按「尽力而为」处理，不推断删除；PDF 扫描用 `complete` 标记避免不完整遍历导致误删。
 
 ## 路径安全
@@ -88,13 +89,13 @@
 - 读取、保存、附件、协议访问、白板读写都必须先解析拥有者；笔记库级操作再用 `findOwningNoteVault` / `requireNoteVaultRoot` 排除日记根。
 - Windows/macOS 大小写不敏感；只改大小写的重命名不能走「已存在」后缀逻辑。
 - 私密库内容对外表现为「不存在」：公开父库扫描会排除嵌套私密库根；未注册但已带 marker 的目录也会被遍历层跳过。
-- 日记根即使 marker 瞬时缺失也加入扫描排除；`prism-file` 按解析后的 `target` 反推 owner，禁止父库请求越过排除根读取嵌套日记附件。
+- 日记根即使 marker 瞬时缺失也加入扫描排除；`vault-file` 按解析后的 `target` 反推 owner，禁止父库请求越过排除根读取嵌套日记附件。
 
 ## 私密仓库
 
 实现：`electron/privateVault.ts`；状态 UI：`src/lib/vaultLock.tsx`、`src/components/vault/*`。
 
-- **标记文件**：`<vault>/.prism/private.json` 是唯一权威；`vault_paths` 里的 `private` 只是提示。
+- **标记文件**：`<vault>/.vault-meta/private.json` 是唯一权威；`vault_paths` 里的 `private` 只是提示。
 - **文件格式**：`PVD1 | version | nonce | tag | ciphertext`；AES-256-GCM；文件名保持明文。
 - **密钥**：每库一个 DEK，由密码经 scrypt（N=32768,r=8,p=1）派生的 KEK 包裹；可有多条 wrap（密码/恢复密钥）。
 - **会话**：解锁后 DEK 只在主进程内存；空闲计时器到期、锁屏、休眠、退出都会清零；密文图片禁止进入 Chromium 磁盘缓存（`cache-control: no-store`）。
@@ -129,10 +130,11 @@
 
 | 协议 | 用途 | 安全 |
 |---|---|---|
-| `prism-file` | Markdown 图片/媒体 | 只服务 union 根；媒体扩展名白名单；解析顺序 note-relative → vault 根 → basename 扫描；按最终 `target` 反推 owner 并要求与请求 vault 一致；私密库需解锁且 `no-store` |
-| `prism-pdf` | PDF 流式读取 | 只服务 `pdf_documents` 中且位于当前库内的行；支持 HTTP Range；CORS |
-| `prism-cover` | PDF 封面 | 只服务 `pdf_documents` 行与 `userData/pdf-covers` 下的文件；不可变缓存 |
-| `prism-asset` | pdf.js 的 cmaps / standard fonts / wasm | 从打包的 `pdfjs-dist` 读取；kind 白名单 + `basename` 校验防穿越 |
+| `vault-file` | Markdown 图片/媒体 | 只服务 union 根；媒体扩展名白名单；解析顺序 note-relative → vault 根 → basename 扫描；按最终 `target` 反推 owner 并要求与请求 vault 一致；私密库需解锁且 `no-store` |
+| `pdf-doc` | PDF 流式读取 | 只服务 `pdf_documents` 中且位于当前库内的行；支持 HTTP Range；CORS |
+| `pdf-cover` | PDF 封面 | 只服务 `pdf_documents` 行与 `userData/pdf-covers` 下的文件；不可变缓存 |
+| `pdf-asset` | pdf.js 的 cmaps / standard fonts / wasm | 从打包的 `pdfjs-dist` 读取；kind 白名单 + `basename` 校验防穿越 |
+| `growth-cover` | 养成封面 / 作品画廊 | 只服务 `userData/growth-covers` 下由主进程生成的文件名；`basename` 白名单 + 禁止 `..`；仅图片 MIME |
 
 ## 窗口与原生状态
 
@@ -144,10 +146,10 @@
 ## 托盘、关闭行为与开机启动
 
 - 设置 `close_behavior`：`quit`（默认）关窗即退出；`tray` 关窗只隐藏主窗口（`close` 处理器 `preventDefault` + `hide()`），渲染进程保留换取秒开。托盘创建失败时 `close` 不拦截，退化为退出。
-- 托盘按需创建（`syncTray`）：`close_behavior === "tray"`、本次以 `--hidden` 启动、或开启了 `auto_launch` + `auto_launch_hidden` 时存在；`will-quit` 销毁。菜单只有「显示 Prism / 快速记录 / 退出 Prism」；Windows/Linux 左键切换主窗口，macOS 点击弹菜单。
+- 托盘按需创建（`syncTray`）：`close_behavior === "tray"`、本次以 `--hidden` 启动、或开启了 `auto_launch` + `auto_launch_hidden` 时存在；`will-quit` 销毁。菜单只有「显示 Island / 快速记录 / 退出 Island」；Windows/Linux 左键切换主窗口，macOS 点击弹菜单。
 - 原生托盘文案没有 `useT()`：主进程从 `src/i18n/zh.ts` / `en.ts` 取 `tray.*`，按 `app.getLocale()` 选择（非英文回落中文），双份对齐仍由 `docs:check` 保证。
 - 全局快捷键由 `applyGlobalShortcuts` 统一注册（`GLOBAL_SHORTCUT_ACTIONS`）：`quickCapture` 打开快速记录小窗，`showMain` 调 `revealMainWindow()`（无主窗口时按需创建）。注册结果经 `shortcuts:get-global-status` 给设置页做「注册失败」提示；`shortcuts` 设置变化时整体重新注册。渲染层只兜底 `quickCapture`（`QUICK_CAPTURE_EVENT`），`showMain` 是纯主进程行为。
-- 开机启动：`applyAutoLaunch` 调 `app.setLoginItemSettings`；只在 `app.isPackaged` 时写系统启动项（开发模式会注册 electron.exe），每次启动自愈路径/参数。`auto_launch_hidden` 仅在 Windows 生效，通过登录项 `args: ["--hidden"]` 传入。
+- 开机启动：`applyAutoLaunch` 调 `app.setLoginItemSettings`；只在 `app.isPackaged` 时写系统启动项（开发模式会注册 electron.exe），每次启动自愈路径/参数。`auto_launch_hidden` 仅在 Windows 生效，通过登录项 `args: ["--hidden"]` 传入。应用名是 `island`，Windows 登录项键名随之是 `island`。
 - `--hidden` 启动**不创建主窗口**：没有渲染进程、没有 vault watcher、不扫 PDF 库；vault watcher 本来就由渲染层 `vault:set-path` 触发，PDF 库由 `pdfRepo.restore()` 在第一次创建主窗口时恢复。主窗口由托盘 / 第二实例 / `app:activate` 经 `revealMainWindow` 按需创建；此时 `createWindow(true)` 在 URL 上带 `?restore-workspace=1`，渲染层恢复上次工作区；正常冷启动不带该参数，固定进入养成-能力总览。
 - `window-all-closed` 只在「没有托盘且不是隐藏启动」时退出：否则关闭快速记录小窗会把仅托盘驻留的实例一起关掉。
 - 「关闭即退出」优先于托盘存在：主窗口 `closed` 且 `close_behavior === "quit"` 时直接 `app.quit()`（macOS 保持关窗不退出）。`powerMonitor` 的 `shutdown`、窗口 `query-session-end` / `session-end` 会先置 `isQuitting`，避免关机被托盘逻辑拦住。

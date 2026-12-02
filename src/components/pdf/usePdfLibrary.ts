@@ -64,7 +64,7 @@ export function usePdfLibrary(active: boolean) {
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
     try {
-      const state = await window.prism.getPdfState();
+      const state = await window.desktop.getPdfState();
       if (loadSequence.current !== sequence) return;
       // Drop the previous repo's rows immediately so a stale list cannot
       // drive collection pruning or tab restoration while the new repo is
@@ -78,7 +78,7 @@ export function usePdfLibrary(active: boolean) {
       setRepoExists(state.exists);
       setIndexReady(false);
       if (state.repoPath && state.exists) {
-        const rows = await window.prism.listPdfs();
+        const rows = await window.desktop.listPdfs();
         if (loadSequence.current !== sequence) return;
         // The active root can change between these two IPC calls, before its
         // scan completes and sends the full refresh event.
@@ -113,7 +113,7 @@ export function usePdfLibrary(active: boolean) {
   }, [repoPath]);
 
   useEffect(
-    () => window.prism.onPdfUpdated((repo, changes) => {
+    () => window.desktop.onPdfUpdated((repo, changes) => {
       if (changes) applyChanges(repo, changes);
       else void load();
     }),
@@ -121,7 +121,7 @@ export function usePdfLibrary(active: boolean) {
   );
 
   const chooseRepo = useCallback(async () => {
-    const dir = await window.prism.choosePdfRepo();
+    const dir = await window.desktop.choosePdfRepo();
     if (!dir) return;
     setSearch("");
     setSetting("pdf_repo_path", dir);
@@ -131,7 +131,7 @@ export function usePdfLibrary(active: boolean) {
     if (scanning) return;
     setScanning(true);
     try {
-      await window.prism.rescanPdfs();
+      await window.desktop.rescanPdfs();
       await load();
     } catch (error) {
       if (!isPdfScanSuperseded(error)) throw error;
@@ -141,7 +141,7 @@ export function usePdfLibrary(active: boolean) {
   }, [load, scanning]);
 
   const removeDocuments = useCallback(async (ids: number[]) => {
-    const result = await window.prism.deletePdfDocuments(ids);
+    const result = await window.desktop.deletePdfDocuments(ids);
     await load();
     return result;
   }, [load]);

@@ -523,7 +523,7 @@ function FlowInner({
   return (
     <div
       ref={wrapperRef}
-      className={`prism-canvas w-full h-full${drawGroupMode ? " cursor-crosshair" : ""}`}
+      className={`canvas-flow w-full h-full${drawGroupMode ? " cursor-crosshair" : ""}`}
       onPointerDownCapture={handleDrawPointerDown}
       onDoubleClick={handleDoubleClick}
       onDragOver={handleDragOver}

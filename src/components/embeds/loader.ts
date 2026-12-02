@@ -71,13 +71,13 @@ function wireInvalidation(): void {
     notify();
   });
   // Vault rescans mean note files may have been added, renamed or deleted
-  window.prism.onVaultUpdated((vaultPath) => {
+  window.desktop.onVaultUpdated((vaultPath) => {
     const vaultKey = normalizePath(vaultPath);
     noteListCache.delete(vaultKey);
     dropVaultEntries(noteExcerptCache, vaultKey);
     notify();
   });
-  window.prism.onPdfUpdated(() => {
+  window.desktop.onPdfUpdated(() => {
     pdfTargetCache.clear();
     notify();
   });
@@ -104,7 +104,7 @@ function canvasList(vaultPath: string): Promise<CanvasFile[]> {
   const key = normalizePath(vaultPath);
   let promise = canvasListCache.get(key);
   if (!promise) {
-    promise = window.prism.listCanvases(vaultPath);
+    promise = window.desktop.listCanvases(vaultPath);
     canvasListCache.set(key, promise);
     promise.catch(() => canvasListCache.delete(key));
   }
@@ -115,7 +115,7 @@ function noteList(vaultPath: string): Promise<NoteBrief[]> {
   const key = normalizePath(vaultPath);
   let promise = noteListCache.get(key);
   if (!promise) {
-    promise = window.prism.getNoteList(vaultPath);
+    promise = window.desktop.getNoteList(vaultPath);
     noteListCache.set(key, promise);
     promise.catch(() => noteListCache.delete(key));
   }
@@ -130,7 +130,7 @@ function pdfDocFor(target: string): Promise<PdfDocument | null> {
   if (!key) return Promise.resolve(null);
   let promise = pdfTargetCache.get(key);
   if (!promise) {
-    promise = window.prism.resolvePdfEmbed(target);
+    promise = window.desktop.resolvePdfEmbed(target);
     pdfTargetCache.set(key, promise);
     promise.catch(() => pdfTargetCache.delete(key));
   }
@@ -161,7 +161,7 @@ async function loadCanvas(ctx: EmbedContext, target: string): Promise<EmbedLoadR
   if (!cached) {
     const promise = (async (): Promise<EmbedLoadResult> => {
       try {
-        const content = await window.prism.readCanvas(file.path);
+        const content = await window.desktop.readCanvas(file.path);
         const parsed = parseCanvas(content.json);
         if (parsed.corrupt) return { status: "corrupt" };
         return {
@@ -213,7 +213,7 @@ async function loadNote(ctx: EmbedContext, target: string): Promise<EmbedLoadRes
   if (!cached) {
     const promise = (async (): Promise<EmbedLoadResult> => {
       try {
-        const note = await window.prism.readNote(found.path);
+        const note = await window.desktop.readNote(found.path);
         return {
           status: "ready",
           data: { kind: "note", path: found.path, title: found.title, excerpt: excerptOf(note.content) },

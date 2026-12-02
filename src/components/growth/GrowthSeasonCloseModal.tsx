@@ -35,7 +35,7 @@ export default function GrowthSeasonCloseModal({ open, season, onClose, onSaved 
     if (busy) return;
     setBusy(true);
     try {
-      await window.prism.closeGrowthSeason(season.id, outcome);
+      await window.desktop.closeGrowthSeason(season.id, outcome);
       onSaved();
       onClose();
     } catch {

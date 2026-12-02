@@ -21,12 +21,12 @@ export default function PdfSection() {
   useEffect(() => {
     let cancelled = false;
     const refresh = () => {
-      window.prism.getPdfState()
+      window.desktop.getPdfState()
         .then((state) => { if (!cancelled) setCount(state.count); })
         .catch(() => { /* ignore */ });
     };
     refresh();
-    const off = window.prism.onPdfUpdated(refresh);
+    const off = window.desktop.onPdfUpdated(refresh);
     return () => {
       cancelled = true;
       off();
@@ -34,7 +34,7 @@ export default function PdfSection() {
   }, []);
 
   const handleChoose = async () => {
-    const dir = await window.prism.choosePdfRepo();
+    const dir = await window.desktop.choosePdfRepo();
     if (!dir) return;
     if (dir !== repoPath) repoRevision.current++;
     set("pdf_repo_path", dir);
@@ -43,7 +43,7 @@ export default function PdfSection() {
   const handleOpen = async () => {
     if (!repoPath) return;
     try {
-      await window.prism.openPdfRepo(repoPath);
+      await window.desktop.openPdfRepo(repoPath);
     } catch {
       showToast(t["pdf.openRepoFailed"], "error");
     }
@@ -54,7 +54,7 @@ export default function PdfSection() {
     const revision = repoRevision.current;
     setScanning(true);
     try {
-      const result = await window.prism.rescanPdfs();
+      const result = await window.desktop.rescanPdfs();
       if (revision !== repoRevision.current) return;
       showToast(
         t["settings.pdfScanResult"]

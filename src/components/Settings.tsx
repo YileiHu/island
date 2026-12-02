@@ -28,7 +28,7 @@ import PdfSection from "./settings/PdfSection";
 import CanvasSection from "./settings/CanvasSection";
 import type { VaultEntry } from "../types";
 
-const CATEGORY_KEY = "prism_settings_category";
+const CATEGORY_KEY = "ui_settings_category";
 
 export default function Settings({ active, vaults }: { active: boolean; vaults: VaultEntry[] }) {
   const { t, setLang } = useT();
@@ -38,8 +38,7 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
   const [category, setCategory] = useState<SettingsCategory>(() => {
     try {
       const saved = localStorage.getItem(CATEGORY_KEY);
-      const migrated = saved === "pdf" || saved === "diary" ? "vaults" : saved;
-      return isSettingsCategory(migrated) ? migrated : "general";
+      return isSettingsCategory(saved) ? saved : "general";
     } catch {
       return "general";
     }

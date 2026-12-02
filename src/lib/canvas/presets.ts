@@ -1,7 +1,7 @@
 import type { CanvasPreset } from "../../shared/settings";
 import type { CanvasNode } from "./model";
 
-export const PRESET_MIME = "application/x-prism-canvas-preset";
+export const PRESET_MIME = "application/x-canvas-preset";
 
 export function newPresetId(): string {
   const cryptoApi = globalThis.crypto;

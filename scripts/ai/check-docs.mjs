@@ -82,9 +82,9 @@ for (const channel of data.main.sends) {
 const apiNames = new Set(data.preload.methods.map((method) => method.name));
 for (const file of walk("src", [".ts", ".tsx"])) {
   const text = read(file);
-  for (const match of text.matchAll(/window\.prism\.([A-Za-z_$][\w$]*)/g)) {
+  for (const match of text.matchAll(/window\.desktop\.([A-Za-z_$][\w$]*)/g)) {
     if (!apiNames.has(match[1])) {
-      fail(`${file}: calls window.prism.${match[1]} which is not in preload.ts`);
+      fail(`${file}: calls window.desktop.${match[1]} which is not in preload.ts`);
     }
   }
 }
@@ -138,7 +138,7 @@ const markdownFiles = [
   "README.md",
   "AGENTS.md",
   ...walk("docs", [".md"]),
-  ...walk(".dsh/skills", [".md"]),
+  ...walk("skills", [".md"]),
 ].filter(exists);
 
 const indexFile = "docs/index.md";
@@ -169,8 +169,8 @@ const rootFiles = new Set([
   "index.html",
   ".gitignore",
 ]);
-const pathPrefixes = ["src/", "electron/", "scripts/", "docs/", ".dsh/", "public/"];
-const skippedPrefixes = ["release/", "out/", "dist/", "dist-electron/", "node_modules/", ".prism/"];
+const pathPrefixes = ["src/", "electron/", "scripts/", "docs/", "skills/", "public/"];
+const skippedPrefixes = ["release/", "out/", "dist/", "dist-electron/", "node_modules/", ".vault-meta/"];
 
 for (const file of markdownFiles) {
   const text = read(file);
@@ -234,11 +234,11 @@ if (!exists(SOURCES.dataModelDoc)) {
 // 11. Skills
 // ---------------------------------------------------------------------------
 
-const skillsRoot = path.join(REPO_ROOT, ".dsh/skills");
+const skillsRoot = path.join(REPO_ROOT, "skills");
 if (fs.existsSync(skillsRoot)) {
   for (const entry of fs.readdirSync(skillsRoot, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
-    const relPath = `.dsh/skills/${entry.name}/SKILL.md`;
+    const relPath = `skills/${entry.name}/SKILL.md`;
     if (!exists(relPath)) {
       fail(`${relPath}: missing`);
       continue;
@@ -317,7 +317,7 @@ for (const file of walk("docs", [".md"])) {
   });
 }
 
-for (const file of walk(".dsh/skills", [".md"])) {
+for (const file of walk("skills", [".md"])) {
   checkBudget(file, read(file), {
     warnBytes: 5 * 1024,
     failBytes: 6 * 1024,

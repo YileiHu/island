@@ -175,14 +175,14 @@ export default function GrowthTaskModal({
         challengeId: challengeId ? Number(challengeId) : null,
       };
       if (task) {
-        await window.prism.updateGrowthTask(task.id, {
+        await window.desktop.updateGrowthTask(task.id, {
           title,
           notes,
           ...payloadLinks,
           ...payloadDates,
         });
       } else {
-        await window.prism.addGrowthTask({
+        await window.desktop.addGrowthTask({
           title,
           notes,
           ...payloadLinks,

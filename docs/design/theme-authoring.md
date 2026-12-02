@@ -93,8 +93,8 @@ OKLCH 换算、sRGB 色域裁剪、WCAG 对比度在 `src/shared/themeColor.ts`�
 ## 5. 持久化与首帧
 
 - `theme` 是注册设置项（`src/shared/settings.ts`，`enum` 的 options 来自 `THEME_IDS`），落 SQLite；
-  `localStorage` 只做首帧镜像（`prism_theme` / `prism_mode` / `prism_appearance`）。
-- `index.html` 的内联脚本先读 `prism_appearance`（`resolvedMode` + `base` 三元组），设
+  `localStorage` 只做首帧镜像（`ui_theme` / `ui_mode` / `ui_appearance`）。
+- `index.html` 的内联脚本先读 `ui_appearance`（`resolvedMode` + `base` 三元组），设
   `data-mode`、`color-scheme`、`--c-base`，所以深色专属主题在系统浅色时不会先闪一帧浅色。
 - 主进程 `createWindow` / quick capture 用 `resolveAppearance` + `appearanceBaseHex` 画原生窗口；
   `settings:set` 收到 `theme` 或 `color_mode` 时重算，锁定模式下 `nativeTheme.themeSource` 也跟随生效模式。

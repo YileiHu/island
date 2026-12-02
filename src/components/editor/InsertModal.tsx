@@ -102,7 +102,7 @@ export default function InsertModal({
     const load = async (): Promise<Item[]> => {
       if (kind === "pdf") {
         // PDFs live in their own repo; the embed target is the repo-relative path.
-        const rows = await window.prism.listPdfs();
+        const rows = await window.desktop.listPdfs();
         return rows.map((doc) => ({
           key: `${doc.repoPath}|${doc.relPath}`,
           target: doc.relPath,
@@ -111,8 +111,8 @@ export default function InsertModal({
         }));
       }
       const rows = kind === "canvas"
-        ? await window.prism.listCanvases(vaultPath)
-        : await window.prism.getNoteList(vaultPath);
+        ? await window.desktop.listCanvases(vaultPath)
+        : await window.desktop.getNoteList(vaultPath);
       return rows.map((item) => {
         const rel = vaultRelative(item.path, vaultPath);
         return { key: item.path, target: rel, title: item.title, hint: rel };
@@ -148,7 +148,7 @@ export default function InsertModal({
     if (picking) return;
     setPicking(true);
     try {
-      const ref = await window.prism.pickAttachment(vaultPath);
+      const ref = await window.desktop.pickAttachment(vaultPath);
       if (!ref) return;
       const target = await imagePathFor(ref, vaultPath, notePath);
       insert(`![[${serializeEmbedSpec({ kind: "image", target, size: null })}]]`);

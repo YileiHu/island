@@ -172,6 +172,7 @@ import {
   normalizeVaultPath,
 } from "./privateVault";
 import { readSidecar, writeSidecar } from "./sidecar";
+import { prepareOverrideUserDataDir, prepareUserDataDir } from "./userDataProfile";
 import {
   forgetDiaryVaultCache,
   getAdjacentDiaryEntries,
@@ -272,7 +273,7 @@ function ensureTray(): void {
   }
   try {
     const created = new Tray(trayIcon());
-    created.setToolTip("Prism");
+    created.setToolTip("Island");
     created.setContextMenu(trayMenu());
     if (process.platform !== "darwin") {
       // macOS shows the context menu on click; Windows/Linux toggle the window.
@@ -377,7 +378,7 @@ function showQuickCaptureWindow(): void {
     y,
     width,
     height,
-    title: "Prism Quick Capture",
+    title: "Island Quick Capture",
     frame: false,
     show: false,
     resizable: false,
@@ -421,7 +422,7 @@ function showQuickCaptureWindow(): void {
   }
 }
 
-// Global actions register with the OS so they also work while Prism is
+// Global actions register with the OS so they also work while Island is
 // unfocused or only lives in the tray. Everything else stays renderer-side.
 const GLOBAL_SHORTCUT_HANDLERS: Record<GlobalShortcutAction, () => void> = {
   quickCapture: () => showQuickCaptureWindow(),
@@ -453,14 +454,14 @@ function applyGlobalShortcuts(): void {
   }
 }
 
-// Must run before app ready — lets <img src="prism-file://..."> work from the
+// Must run before app ready — lets <img src="vault-file://..."> work from the
 // renderer for markdown note images (the renderer can't fetch file:// directly)
 protocol.registerSchemesAsPrivileged([
-  { scheme: "prism-file", privileges: { supportFetchAPI: true, stream: true } },
-  { scheme: "prism-cover", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
-  { scheme: "prism-pdf", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
-  { scheme: "prism-asset", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
-  { scheme: "prism-growth-cover", privileges: { supportFetchAPI: true, stream: true } },
+  { scheme: "vault-file", privileges: { supportFetchAPI: true, stream: true } },
+  { scheme: "pdf-cover", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  { scheme: "pdf-doc", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
+  { scheme: "pdf-asset", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
+  { scheme: "growth-cover", privileges: { supportFetchAPI: true, stream: true } },
 ]);
 
 // ---- Window state persistence ----
@@ -551,7 +552,7 @@ function createWindow(reopen = false): void {
     height: saved?.height ?? 800,
     minWidth: 900,
     minHeight: 600,
-    title: "Prism",
+    title: "Island",
     icon: path.join(__dirname, "../public/icon.png"),
     ...(isWindows
       ? { frame: false, backgroundColor: background }
@@ -935,7 +936,7 @@ async function rescanAndNotify(vaultPath: string): Promise<void> {
     const { upsert, deletePaths } = await scanVaultIncremental(vaultPath, exclusionRoots());
     // A diary/privacy change mid-scan invalidates this result.
     if (topology !== scanTopologyVersion || isDiaryVaultRoot(vaultPath)) return;
-    // Only notify when the index actually changed (e.g. ignore .prism/collections.json writes)
+    // Only notify when the index actually changed (e.g. ignore .vault-meta/collections.json writes)
     if (upsert.length === 0 && deletePaths.length === 0) return;
     syncVaultNotes(vaultPath, upsert, deletePaths);
     const changes = {
@@ -970,7 +971,7 @@ function watchVault(vaultPath: string): void {
   const onChange = (_event: string, filename: string | null) => {
     if (filename) {
       const segments = filename.split(/[\\/]/);
-      // Ignore dot-directories (.obsidian, .prism, .git) and non-markdown files
+      // Ignore dot-directories (.obsidian, .vault-meta, .git) and non-markdown files
       if (segments.some((s) => s.startsWith("."))) return;
       if (isExcludedEvent(path.resolve(vaultPath, filename))) return;
     }
@@ -1255,7 +1256,7 @@ function privateNoteBriefs(vaultPath: string): NoteBrief[] {
     .sort((a, b) => (a.modifiedAt < b.modifiedAt ? 1 : a.modifiedAt > b.modifiedAt ? -1 : 0));
 }
 
-// .prism sidecar metadata belongs to a note-vault root; a nested note path is
+// .vault-meta sidecar metadata belongs to a note-vault root; a nested note path is
 // not allowed to address it. Diary paths are managed by diary IPC instead.
 function requireVaultRoot(vaultPath: string): void {
   requireNoteVaultRoot(vaultPath);
@@ -1339,11 +1340,6 @@ function persistPrivateAttachment(vaultPath: string, safeExt: string, data: Buff
   });
 }
 
-// Legacy project docs used to live under <vault>/Projects/<project>/. New
-// project links point at regular library files, but those folders stay readable
-// so existing canvases keep working (and survive project deletion).
-const LEGACY_PROJECT_DIR = "Projects";
-
 // Mind-map documents live in a vault-relative folder (default "canvases") as
 // plain JSON. The same sanitizing rules as attachments keep a bad setting from
 // escaping the vault.
@@ -1356,15 +1352,8 @@ function resolveCanvasDir(vaultPath: string): string {
   return path.join(vaultPath, ...segs);
 }
 
-function legacyProjectDocsDir(vaultPath: string): string {
-  return path.join(vaultPath, LEGACY_PROJECT_DIR);
-}
-
 function isAllowedCanvasPath(vaultPath: string, filePath: string): boolean {
-  return (
-    isPathInside(resolveCanvasDir(vaultPath), filePath) ||
-    isPathInside(legacyProjectDocsDir(vaultPath), filePath)
-  );
+  return isPathInside(resolveCanvasDir(vaultPath), filePath);
 }
 
 function canvasTitle(filePath: string): string {
@@ -1372,7 +1361,7 @@ function canvasTitle(filePath: string): string {
 }
 
 // Every canvas read/write must resolve to a .json file inside the owning
-// vault's canvas folder or the legacy Projects/ tree.
+// vault's canvas folder.
 function assertCanvasFile(filePath: string): string {
   const vaultPath = findOwningNoteVault(filePath);
   if (!vaultPath) throw new Error("CANVAS_OUTSIDE_VAULT");
@@ -1399,14 +1388,6 @@ function listCanvasFiles(vaultPath: string): CanvasFile[] {
   };
 
   addDir(resolveCanvasDir(vaultPath));
-  // Legacy project folders are discovered from disk, not from a DB mapping, so
-  // they remain visible after the project row is gone.
-  const legacyRoot = legacyProjectDocsDir(vaultPath);
-  if (fs.existsSync(legacyRoot)) {
-    for (const entry of fs.readdirSync(legacyRoot, { withFileTypes: true })) {
-      if (entry.isDirectory()) addDir(path.join(legacyRoot, entry.name));
-    }
-  }
   return Array.from(files.values()).sort((a, b) => b.modifiedAt - a.modifiedAt);
 }
 
@@ -1727,7 +1708,7 @@ function registerIpcHandlers(): void {
       notes: isPrivateVault(vaultPath) ? privateNoteBriefs(vaultPath) : getNoteList(vaultPath),
       // Single-assignment collections: dedupe legacy duplicates on the way out.
       collections: dedupeNoteCollections(
-        readSidecar<NoteCollectionsFile>(path.join(vaultPath, ".prism"), "collections.json"),
+        readSidecar<NoteCollectionsFile>(vaultPath, "collections.json"),
       ),
       canvases: listCanvasFiles(vaultPath),
     };
@@ -2231,7 +2212,7 @@ function registerIpcHandlers(): void {
     requireDiaryVaultRoot(vaultPath);
     return getDiaryActivity(vaultPath, Number(year));
   });
-  // Starred dates are plaintext metadata in the vault's .prism directory, so
+  // Starred dates are plaintext metadata in the vault's .vault-meta directory, so
   // both reads and writes require an unlocked private diary (never while locked).
   ipcMain.handle("diary:marks", async (_e, vaultPath: string): Promise<DiaryMarksResult> => {
     requireDiaryReady(vaultPath);
@@ -2247,7 +2228,7 @@ function registerIpcHandlers(): void {
       return setDiaryMark(vaultPath, String(date ?? ""), Boolean(starred));
     },
   );
-  // Display names are plaintext metadata in the vault's .prism directory; like
+  // Display names are plaintext metadata in the vault's .vault-meta directory; like
   // stars they are only readable / writable while the private vault is unlocked.
   ipcMain.handle("diary:names", async (_e, vaultPath: string): Promise<DiaryNamesResult> => {
     requireDiaryReady(vaultPath);
@@ -2391,24 +2372,24 @@ function registerIpcHandlers(): void {
   ipcMain.handle("note-collections:load", (_e, vaultPath: string) => {
     requireVaultRoot(vaultPath);
     return dedupeNoteCollections(
-      readSidecar<NoteCollectionsFile>(path.join(vaultPath, ".prism"), "collections.json"),
+      readSidecar<NoteCollectionsFile>(vaultPath, "collections.json"),
     );
   });
 
   ipcMain.handle("note-collections:save", (_e, vaultPath: string, data: any) => {
     requireVaultRoot(vaultPath);
-    writeSidecar(path.join(vaultPath, ".prism"), "collections.json", data);
+    writeSidecar(vaultPath, "collections.json", data);
   });
 
   // Canvas groups — one virtual "mind maps" collection per vault.
   ipcMain.handle("canvas-groups:load", (_e, vaultPath: string) => {
     requireVaultRoot(vaultPath);
-    return readSidecar(path.join(vaultPath, ".prism"), "canvas-groups.json");
+    return readSidecar(vaultPath, "canvas-groups.json");
   });
 
   ipcMain.handle("canvas-groups:save", (_e, vaultPath: string, data: any) => {
     requireVaultRoot(vaultPath);
-    writeSidecar(path.join(vaultPath, ".prism"), "canvas-groups.json", data);
+    writeSidecar(vaultPath, "canvas-groups.json", data);
   });
 
   // PDF library
@@ -2505,7 +2486,7 @@ function registerIpcHandlers(): void {
     )) throw new Error(PDF_SCAN_SUPERSEDED);
     if (!repo) return null;
     return dedupePdfCollections(
-      readSidecar<PdfCollectionsFile>(path.join(repo, ".prism"), "pdf-collections.json"),
+      readSidecar<PdfCollectionsFile>(repo, "pdf-collections.json"),
     );
   });
 
@@ -2514,7 +2495,7 @@ function registerIpcHandlers(): void {
     // previous repo when the active one changes.
     const repo = (repoPath || pdfRepo.activeRoot || "").trim();
     if (!repo) throw new Error("PDF_REPO_NOT_SET");
-    writeSidecar(path.join(repo, ".prism"), "pdf-collections.json", data);
+    writeSidecar(repo, "pdf-collections.json", data);
   });
 
   // Shell
@@ -2622,12 +2603,12 @@ async function findAssetByBasename(
   return null;
 }
 
-// prism-file:///asset?vault=<vault>&ref=<image ref>&dir=<note folder> —
+// vault-file:///asset?vault=<vault>&ref=<image ref>&dir=<note folder> —
 // resolves the ref like a markdown wiki: note-relative, then vault-root,
 // then (bare filenames only) a basename scan of the vault. Only registered
 // vaults and known media extensions are served.
 function registerAssetProtocol(): void {
-  protocol.handle("prism-file", async (request) => {
+  protocol.handle("vault-file", async (request) => {
     try {
       const url = new URL(request.url);
       // searchParams already percent-decodes — decoding again would throw on
@@ -2697,7 +2678,7 @@ function growthCoversDir(): string {
 }
 
 // ---- Growth: JSON backup (portable, ignores vault/PDF files) ----
-const GROWTH_BACKUP_FORMAT = "prism-growth";
+const GROWTH_BACKUP_FORMAT = "growth-backup";
 const MAX_GROWTH_BACKUP_BYTES = 60 * 1024 * 1024;
 const MAX_GROWTH_BACKUP_COVER_BYTES = 20 * 1024 * 1024;
 
@@ -2831,7 +2812,7 @@ function prepareGrowthBackup(): { bundle: GrowthBackup; raw: string } {
 
 /** No final backup filename is published before the full payload is written. */
 function publishGrowthBackup(filePath: string, raw: string): void {
-  const temporary = path.join(path.dirname(filePath), `.prism-growth-${randomUUID()}.tmp`);
+  const temporary = path.join(path.dirname(filePath), `.growth-backup-${randomUUID()}.tmp`);
   const fd = fs.openSync(temporary, "wx", 0o600);
   try {
     try {
@@ -2863,7 +2844,7 @@ async function exportGrowthBackupFile(title: string): Promise<GrowthBackupExport
   if (!mainWindow) return { canceled: true };
   const result = await dialog.showSaveDialog(mainWindow, {
     title: title || undefined,
-    defaultPath: `prism-growth-${new Date().toISOString().slice(0, 10)}.json`,
+    defaultPath: `growth-backup-${new Date().toISOString().slice(0, 10)}.json`,
     filters: [{ name: "JSON", extensions: ["json"] }],
   });
   if (result.canceled || !result.filePath) return { canceled: true };
@@ -3084,9 +3065,9 @@ async function gcGrowthMediaFiles(): Promise<void> {
 }
 
 function registerGrowthCoverProtocol(): void {
-  protocol.handle("prism-growth-cover", async (request) => {
+  protocol.handle("growth-cover", async (request) => {
     try {
-      const raw = request.url.replace(/^prism-growth-cover:\/*/, "").split(/[?#]/)[0];
+      const raw = request.url.replace(/^growth-cover:\/*/, "").split(/[?#]/)[0];
       const name = decodeURIComponent(raw);
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.includes("..")) {
         return new Response("forbidden", { status: 403 });
@@ -3112,10 +3093,10 @@ function pdfCorsHeaders(): Record<string, string> {
   };
 }
 
-// prism-pdf://doc/<docId> — streams a PDF from disk with HTTP range support so
+// pdf-doc://doc/<docId> — streams a PDF from disk with HTTP range support so
 // pdf.js can page through large files without loading them into memory.
 function registerPdfProtocol(): void {
-  protocol.handle("prism-pdf", async (request) => {
+  protocol.handle("pdf-doc", async (request) => {
     try {
       if (request.method === "OPTIONS") {
         return new Response(null, { status: 204, headers: pdfCorsHeaders() });
@@ -3181,10 +3162,10 @@ function registerPdfProtocol(): void {
   });
 }
 
-// prism-cover://cover?id=<docId>&v=<version> — serves cached PDF cover JPEGs.
+// pdf-cover://cover?id=<docId>&v=<version> — serves cached PDF cover JPEGs.
 // Only rows in pdf_documents and files under userData/pdf-covers are reachable.
 function registerCoverProtocol(): void {
-  protocol.handle("prism-cover", async (request) => {
+  protocol.handle("pdf-cover", async (request) => {
     try {
       const url = new URL(request.url);
       const id = Number(url.searchParams.get("id"));
@@ -3206,7 +3187,7 @@ function registerCoverProtocol(): void {
   });
 }
 
-// prism-asset://pdfjs/<cmaps|standard_fonts|wasm>/<file> — pdf.js needs
+// pdf-asset://pdfjs/<cmaps|standard_fonts|wasm>/<file> — pdf.js needs
 // predefined CMaps for non-embedded CJK fonts (otherwise glyphs silently render
 // blank), standard font data for base-14 fonts, and its WASM decoders for
 // scanned-image codecs (JBIG2/JPX) plus the JS fallbacks beside them. Served
@@ -3219,7 +3200,7 @@ const PDFJS_ASSET_TYPES: Record<string, string> = {
 
 function registerPdfjsAssetProtocol(): void {
   const root = path.join(app.getAppPath(), "node_modules", "pdfjs-dist");
-  protocol.handle("prism-asset", async (request) => {
+  protocol.handle("pdf-asset", async (request) => {
     try {
       const [kind, file] = new URL(request.url).pathname.split("/").filter(Boolean);
       if (
@@ -3242,16 +3223,17 @@ function registerPdfjsAssetProtocol(): void {
 
 // ---- Data profiles ----
 
-// The installed build owns the daily profile. Development gets its own
-// userData directory so test writes never touch daily data; PRISM_USER_DATA
-// points either mode at a throwaway profile (useful for parallel test sets).
+// The installed build uses %APPDATA%\island; development uses %APPDATA%\island-dev.
+// 2.0.0 is the baseline: older profiles are not migrated. ISLAND_USER_DATA pins
+// a throwaway profile for tests.
 function configureUserDataProfile(): void {
-  const override = process.env.PRISM_USER_DATA?.trim();
-  if (!override && app.isPackaged) return;
+  // Internal identity follows the product name; the Windows login-item key and
+  // default names derive from app.getName(). The userData path is pinned below.
+  app.setName("island");
+  const override = process.env.ISLAND_USER_DATA?.trim();
   const dir = override
-    ? path.resolve(override)
-    : path.join(app.getPath("appData"), "prism-dev");
-  fs.mkdirSync(dir, { recursive: true });
+    ? prepareOverrideUserDataDir(path.resolve(override))
+    : prepareUserDataDir(app.getPath("appData"), app.isPackaged);
   app.setPath("userData", dir);
 }
 configureUserDataProfile();

@@ -3,6 +3,7 @@ import path from "path";
 import fs from "fs";
 import { app } from "electron";
 import { isPathInside } from "./paths";
+import { DB_FILE } from "./userDataProfile";
 import type {
   GrowthAnnualNote,
   GrowthAnnualNoteInput,
@@ -52,50 +53,10 @@ import type {
 let db: Database.Database;
 
 export function initDatabase(): void {
-  const dbPath = path.join(app.getPath("userData"), "prism.db");
+  const dbPath = path.join(app.getPath("userData"), DB_FILE);
   db = new Database(dbPath);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
-
-  // Legacy prototype DBs may already have a `resource_collections` join table
-  // with a different shape (resource_id + collection_id). Reconcile it before the
-  // schema below runs; the canonical table must exist and be named
-  // `resource_collections` so the `resources.collection_id` FK resolves.
-  // Child rows in `resources.collection_id` are still NULL at this point, so
-  // dropping the join table cannot trip an FK check.
-  const tableExists = (name: string) => (
-    (db.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) as { count: number }).count > 0
-  );
-
-  // A previous failed run may have parked the canonical table while the legacy
-  // join table was renamed aside; swap them back so the FK target is correct
-  // (SQLite rewrites FK clauses on RENAME, so order matters).
-  const resourceFk = (db.prepare("PRAGMA foreign_key_list(resources)").all() as { from: string; table: string }[])
-    .find((fk) => fk.from === "collection_id");
-  if (resourceFk?.table === "resource_collections_legacy") {
-    const parked = "resource_collections__parked";
-    db.exec(`DROP TABLE IF EXISTS ${parked}`);
-    if (tableExists("resource_collections")) {
-      db.exec(`ALTER TABLE resource_collections RENAME TO ${parked}`);
-    }
-    db.exec("ALTER TABLE resource_collections_legacy RENAME TO resource_collections");
-  }
-
-  // Snapshot prototype rows (no constraints) and drop the join table so the new
-  // single-assignment table can take its name.
-  const legacyCollections = db.prepare("PRAGMA table_info(resource_collections)").all() as { name: string }[];
-  if (legacyCollections.length > 0 && !legacyCollections.some((column) => column.name === "name")) {
-    const rows = db.prepare("SELECT COUNT(*) AS count FROM resource_collections").get() as { count: number };
-    db.exec("DROP TABLE IF EXISTS resource_collections_legacy");
-    if (rows.count > 0) {
-      // Keep the prototype mapping readable; it has no collection names to port.
-      db.exec("CREATE TABLE resource_collections_legacy AS SELECT * FROM resource_collections");
-    }
-    db.exec("DROP TABLE resource_collections");
-  }
-  if (tableExists("resource_collections__parked")) {
-    db.exec("ALTER TABLE resource_collections__parked RENAME TO resource_collections");
-  }
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS resource_collections (
@@ -334,276 +295,11 @@ export function initDatabase(): void {
       ON growth_tasks(challenge_id);
   `);
 
-  // Migration: the annual page became a single year summary plus month-level
-  // chronicle entries. Old milestones had no date, so they move to December of
-  // their year; the other retired fields are dropped (best effort).
-  const annualColumns = db.prepare("PRAGMA table_info(growth_annual_notes)").all() as {
-    name: string;
-  }[];
-  if (annualColumns.some((column) => column.name === "milestones")) {
-    let converted = false;
-    try {
-      db.transaction(() => {
-        const legacyRows = db.prepare(`
-          SELECT year, milestones, updated_at FROM growth_annual_notes
-          WHERE milestones NOT IN ('', '[]')
-        `).all() as { year: number; milestones: string; updated_at: string }[];
-        const insert = db.prepare(`
-          INSERT INTO growth_chronicle_entries (entry_month, text, created_at, updated_at)
-          VALUES (?, ?, ?, ?)
-        `);
-        for (const row of legacyRows) {
-          for (const text of parseGrowthMilestones(row.milestones)) {
-            insert.run(
-              `${row.year}-12`,
-              text,
-              row.updated_at || new Date().toISOString(),
-              row.updated_at || new Date().toISOString(),
-            );
-          }
-        }
-        db.prepare("UPDATE growth_annual_notes SET milestones = '[]'").run();
-      })();
-      converted = true;
-    } catch {
-      // Best effort: a failed conversion keeps the old columns and retries on
-      // the next launch instead of dropping unread text.
-    }
-    if (converted) {
-      for (const deadColumn of ["kept", "dropped", "milestones", "next_focus"]) {
-        const columns = db.prepare("PRAGMA table_info(growth_annual_notes)").all() as {
-          name: string;
-        }[];
-        if (!columns.some((column) => column.name === deadColumn)) continue;
-        try {
-          db.exec(`ALTER TABLE growth_annual_notes DROP COLUMN ${deadColumn}`);
-        } catch {
-          // A dead column is harmless; the code no longer reads it.
-        }
-      }
-    }
-  }
-
-  // Migration: the 自知度 section and its prediction loop were removed. Old
-  // DBs keep the table; drop it so the schema stays terminal.
-  db.exec("DROP TABLE IF EXISTS growth_predictions");
-
-  // Migration: the self-model and feedback sections were removed with the rest
-  // of 元认知. Drop the old tables so the schema stays terminal.
-  db.exec("DROP TABLE IF EXISTS growth_self_model; DROP TABLE IF EXISTS growth_feedback");
-
-  // Migration: the growth confidence scale was removed. Old DBs still carry
-  // the column; dropping it is cosmetic because the code no longer reads it,
-  // so a failure leaves dead weight behind instead of blocking startup.
-  for (const table of ["growth_capabilities", "growth_snapshots"]) {
-    const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
-    if (!columns.some((column) => column.name === "confidence")) continue;
-    try {
-      db.exec(`ALTER TABLE ${table} DROP COLUMN confidence`);
-    } catch {
-      // Best effort only.
-    }
-  }
-
-  // Migration: the capability prerequisite tree was removed — capabilities are
-  // flat. Clear the legacy links, then try to drop the column; it sits inside a
-  // self-referencing FK, so old DBs may keep it as a dead column.
-  const capabilityCols = db.prepare("PRAGMA table_info(growth_capabilities)").all() as { name: string }[];
-  if (capabilityCols.some((column) => column.name === "parent_id")) {
-    db.exec("UPDATE growth_capabilities SET parent_id = NULL");
-    try {
-      db.exec("ALTER TABLE growth_capabilities DROP COLUMN parent_id");
-    } catch {
-      // Best effort only.
-    }
-  }
-
-  // Migration: the season's one-line focus was removed. Old DBs keep the
-  // column; drop it best-effort (nothing indexes or references it).
-  const seasonCols = db.prepare("PRAGMA table_info(growth_seasons)").all() as { name: string }[];
-  if (seasonCols.some((column) => column.name === "focus")) {
-    try {
-      db.exec("ALTER TABLE growth_seasons DROP COLUMN focus");
-    } catch {
-      // Best effort only.
-    }
-  }
-
-  // Migration: challenges gained a manual order for drag sorting. Older rows
-  // share sort_order 0 and fall back to id, which is their creation order.
-  const challengeCols = db.prepare("PRAGMA table_info(growth_challenges)").all() as { name: string }[];
-  if (!challengeCols.some((column) => column.name === "sort_order")) {
-    db.exec("ALTER TABLE growth_challenges ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0");
-  }
-
-  // Migration: the challenge goal was merged into the pass criteria, the
-  // result note was folded into the reflection, and attribution was dropped.
-  // Best effort because old SQLite builds cannot drop a column.
-  for (const deadColumn of ["goal", "result_note", "attribution"]) {
-    if (!challengeCols.some((column) => column.name === deadColumn)) continue;
-    try {
-      db.exec(`ALTER TABLE growth_challenges DROP COLUMN ${deadColumn}`);
-    } catch {
-      // A dead column is harmless; the code no longer reads it.
-    }
-  }
-
-  // Migration: works gained an explicit end date; existing rows keep it empty.
-  const artifactCols = db.prepare("PRAGMA table_info(growth_artifacts)").all() as { name: string }[];
-  if (!artifactCols.some((column) => column.name === "ended_on")) {
-    db.exec("ALTER TABLE growth_artifacts ADD COLUMN ended_on TEXT");
-  }
-
-  // Migration: artifact kinds were consolidated. SQLite cannot widen a CHECK
-  // in place, so rebuild the table and map the retired kinds; ids are kept so
-  // growth_media owner_id references stay valid.
-  const artifactTable = db
-    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'growth_artifacts'")
-    .get() as { sql: string } | undefined;
-  if (artifactTable && !artifactTable.sql.includes("'software'")) {
-    db.transaction(() => {
-      db.exec(`
-        DROP TABLE IF EXISTS growth_artifacts_migrated;
-        CREATE TABLE growth_artifacts_migrated (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          capability_id INTEGER,
-          challenge_id INTEGER,
-          title TEXT NOT NULL,
-          kind TEXT NOT NULL DEFAULT 'other' CHECK (kind IN ('demo','doc','software','release','other')),
-          url TEXT NOT NULL DEFAULT '',
-          note TEXT NOT NULL DEFAULT '',
-          body TEXT NOT NULL DEFAULT '',
-          created_on TEXT,
-          ended_on TEXT,
-          created_at TEXT NOT NULL DEFAULT (datetime('now')),
-          FOREIGN KEY (capability_id) REFERENCES growth_capabilities(id) ON DELETE CASCADE,
-          FOREIGN KEY (challenge_id) REFERENCES growth_challenges(id) ON DELETE SET NULL
-        );
-        INSERT INTO growth_artifacts_migrated
-          (id, capability_id, challenge_id, title, kind, url, note, body,
-           created_on, ended_on, created_at)
-        SELECT id, capability_id, challenge_id, title,
-          CASE kind WHEN 'article' THEN 'doc' WHEN 'repo' THEN 'software' ELSE kind END,
-          url, note, body, created_on, ended_on, created_at
-        FROM growth_artifacts;
-        DROP TABLE growth_artifacts;
-        ALTER TABLE growth_artifacts_migrated RENAME TO growth_artifacts;
-        CREATE INDEX IF NOT EXISTS idx_growth_artifacts_cap
-          ON growth_artifacts(capability_id, created_at DESC);
-        CREATE TRIGGER IF NOT EXISTS growth_artifact_media_cleanup
-        AFTER DELETE ON growth_artifacts
-        BEGIN
-          DELETE FROM growth_media WHERE owner_type = 'artifact' AND owner_id = OLD.id;
-        END;
-      `);
-      if (
-        db
-          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'")
-          .get()
-      ) {
-        db.exec(`
-          DELETE FROM sqlite_sequence
-            WHERE name IN ('growth_artifacts', 'growth_artifacts_migrated');
-          INSERT INTO sqlite_sequence(name, seq)
-            SELECT 'growth_artifacts', COALESCE(MAX(id), 0) FROM growth_artifacts;
-        `);
-      }
-    })();
-  }
-
-  // Migration: the notes table was previously named obsidian_notes — rename
-  // it in place (SQLite keeps the old index names, so recreate them)
-  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('obsidian_notes', 'notes')").all() as { name: string }[];
-  if (tables.some((t) => t.name === "obsidian_notes") && !tables.some((t) => t.name === "notes")) {
-    db.exec(`
-      ALTER TABLE obsidian_notes RENAME TO notes;
-      DROP INDEX IF EXISTS idx_obsidian_modified;
-      DROP INDEX IF EXISTS idx_obsidian_vault;
-      DELETE FROM settings WHERE key = 'obsidian_path';
-    `);
-  }
-
-  // Migration: rows written before vault_path existed can't be attributed to a
-  // vault, so drop them and let each vault re-index on next scan.
-  const noteCols = db.prepare("PRAGMA table_info(notes)").all() as { name: string }[];
-  if (noteCols.length > 0 && !noteCols.some((c) => c.name === "vault_path")) {
-    db.exec(`
-      ALTER TABLE notes ADD COLUMN vault_path TEXT NOT NULL DEFAULT '';
-      DELETE FROM notes;
-    `);
-  }
-  db.exec("CREATE INDEX IF NOT EXISTS idx_notes_vault ON notes(vault_path)");
-
-  // Migration: the Home module is gone, so its app-managed metadata tables are
-  // no longer read or written. Note files are untouched.
-  db.exec("DROP TABLE IF EXISTS favorite_notes");
-  db.exec("DROP TABLE IF EXISTS recent_notes");
-
-  // Migration: resource ordering was added after resources shipped — seed it
-  // from id so the existing newest-first display order is preserved.
-  const resourceCols = db.prepare("PRAGMA table_info(resources)").all() as { name: string }[];
-  if (resourceCols.length > 0 && !resourceCols.some((c) => c.name === "sort_order")) {
-    db.exec("ALTER TABLE resources ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0");
-    db.exec("UPDATE resources SET sort_order = -id");
-  }
-  if (resourceCols.length > 0 && !resourceCols.some((c) => c.name === "notes")) {
-    db.exec("ALTER TABLE resources ADD COLUMN notes TEXT NOT NULL DEFAULT ''");
-  }
-  db.exec("CREATE INDEX IF NOT EXISTS idx_resources_sort ON resources(sort_order)");
-
-  // Migration: web-resource collections switched from a user-picked color to a
-  // preset icon. Add the column before the tag import runs, drop the obsolete
-  // color column after it.
-  const collectionCols = db.prepare("PRAGMA table_info(resource_collections)").all() as { name: string }[];
-  if (collectionCols.length > 0 && !collectionCols.some((c) => c.name === "icon")) {
-    db.exec("ALTER TABLE resource_collections ADD COLUMN icon TEXT NOT NULL DEFAULT ''");
-  }
-
-  // Migration: web resources moved from multi-tag grouping to single-assignment
-  // collections. One-time and destructive by design (approved): add the column,
-  // turn every old tag into a collection, put each resource into its first tag
-  // (tag order), then drop the tag tables. Multi-tag membership is intentionally
-  // not preserved — only the first tag per resource survives as its collection.
-  // Keyed on the tags table (not the column) so a failed run retries on the next
-  // start; both statements are idempotent.
-  if (resourceCols.length > 0 && !resourceCols.some((c) => c.name === "collection_id")) {
-    db.exec("ALTER TABLE resources ADD COLUMN collection_id INTEGER REFERENCES resource_collections(id) ON DELETE SET NULL");
-  }
-  const tagTable = db.prepare(
-    "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name = 'tags'",
-  ).get() as { count: number };
-  if (tagTable.count > 0) {
-    const tagCols = db.prepare("PRAGMA table_info(tags)").all() as { name: string }[];
-    const orderExpr = tagCols.some((c) => c.name === "sort_order") ? "sort_order" : "id";
-    const orderColumn = orderExpr === "sort_order" ? "t.sort_order" : "t.id";
-    db.transaction(() => {
-      db.exec(`
-        INSERT OR IGNORE INTO resource_collections (name, icon, sort_order)
-        SELECT name, '', ${orderExpr} FROM tags
-      `);
-      db.exec(`
-        UPDATE resources SET collection_id = (
-          SELECT rc.id
-          FROM resource_tags rt
-          JOIN tags t ON t.id = rt.tag_id
-          JOIN resource_collections rc ON rc.name = t.name
-          WHERE rt.resource_id = resources.id
-          ORDER BY ${orderColumn} ASC, t.id ASC
-          LIMIT 1
-        )
-      `);
-      db.exec("DROP TABLE IF EXISTS resource_tags");
-      db.exec("DROP TABLE IF EXISTS tags");
-    })();
-  }
-  db.exec("CREATE INDEX IF NOT EXISTS idx_resources_collection ON resources(collection_id)");
-
-  // Drop the obsolete color column last (the tag import above still runs on
-  // pre-collection databases). Older SQLite builds that reject DROP COLUMN keep
-  // the column; nothing reads it any more.
-  try {
-    db.exec("ALTER TABLE resource_collections DROP COLUMN color");
-  } catch { /* leave the legacy column on old SQLite */ }
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_notes_vault ON notes(vault_path);
+    CREATE INDEX IF NOT EXISTS idx_resources_sort ON resources(sort_order);
+    CREATE INDEX IF NOT EXISTS idx_resources_collection ON resources(collection_id);
+  `);
 }
 
 // ---- Resource operations ----
@@ -1482,25 +1178,6 @@ function toGrowthChronicleEntry(row: GrowthChronicleEntryRow): GrowthChronicleEn
   };
 }
 
-/**
- * Legacy annual-page milestones are a JSON array; anything malformed reads as
- * empty. Only used by the startup migration that turns them into entries.
- */
-function parseGrowthMilestones(raw: string | null | undefined): string[] {
-  if (!raw) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((value): value is string => typeof value === "string")
-      .map((value) => value.trim())
-      .filter(Boolean)
-      .slice(0, 3);
-  } catch {
-    return [];
-  }
-}
-
 const GROWTH_CAPABILITY_SELECT = `
   SELECT c.*,
     (SELECT COUNT(*) FROM growth_evidence e WHERE e.capability_id = c.id) AS evidence_count
@@ -1927,7 +1604,7 @@ function normalizeGrowthTheme(value: unknown): string {
   return (GROWTH_SEASON_THEMES as readonly string[]).includes(key) ? key : "violet";
 }
 
-/** Cover is a generated file name served by the prism-growth-cover scheme. */
+/** Cover is a generated file name served by the growth-cover scheme. */
 function normalizeGrowthCover(value: unknown): string {
   const name = String(value ?? "").trim();
   return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) && !name.includes("..") ? name : "";
@@ -2913,7 +2590,7 @@ export function exportGrowthBackup(): GrowthBackup {
   const artifactMedia = getGrowthMediaRowsByOwner("artifact");
 
   return {
-    format: "prism-growth",
+    format: "growth-backup",
     version: 4,
     exportedAt: new Date().toISOString(),
     appVersion: app.getVersion(),

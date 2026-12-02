@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, CalendarDays, NotebookPen, Plus, Puzzle, Route, Sprout } from "lucide-react";
+import { Plus, Sprout } from "lucide-react";
 import Button from "../Button";
 import { SkeletonRows } from "../Skeleton";
 import EmptyState from "../EmptyState";
@@ -35,20 +35,12 @@ import GrowthEvidenceModal from "./GrowthEvidenceModal";
 import GrowthDomainModal from "./GrowthDomainModal";
 import GrowthArtifactModal from "./GrowthArtifactModal";
 import GrowthArtifactDetail from "./GrowthArtifactDetail";
+import { GROWTH_VIEW_META } from "./viewMeta";
 import type {
   GrowthArtifactDefaults,
   GrowthTaskDefaults,
   GrowthViewKey,
 } from "./types";
-
-/** Toolbar follows the project convention: it names the current view. */
-const VIEW_META: Record<GrowthViewKey, { icon: typeof Sprout; labelKey: keyof Translation }> = {
-  today: { icon: CalendarDays, labelKey: "growth.view.today" },
-  diary: { icon: NotebookPen, labelKey: "growth.view.diary" },
-  capabilities: { icon: Puzzle, labelKey: "growth.view.capabilities" },
-  challenges: { icon: Route, labelKey: "growth.view.challenges" },
-  chronicle: { icon: BookOpen, labelKey: "growth.view.chronicle" },
-};
 
 // The default domains are seeds, not fixed schema: names live in i18n and are
 // user-editable data afterwards. A fresh vault gets all eight; vaults created
@@ -69,7 +61,7 @@ const UPGRADE_DOMAIN_KEYS: (keyof Translation)[] = [
   "growth.domain.emotion",
   "growth.domain.life",
 ];
-const DOMAIN_UPGRADE_STORAGE_KEY = "prism_growth_domains_v2";
+const DOMAIN_UPGRADE_STORAGE_KEY = "ui_growth_domains_v2";
 
 interface Props {
   active: boolean;
@@ -153,7 +145,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     if (!diaryReady) return;
     setSelectedId(null);
     setArtifactDetail(null);
-    window.dispatchEvent(new Event("prism:growth-close-details"));
+    window.dispatchEvent(new Event("growth:close-details"));
     workspace.openDoc(makeNoteDoc(diaryVaultPath, entry.path, entry.title, "diary"));
   }, [diaryReady, diaryVaultPath, workspace]);
 
@@ -174,7 +166,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
         action: {
           label: t["common.undo"],
           onClick: () => {
-            void window.prism
+            void window.desktop
               .reopenGrowthTask(task.id)
               .then(bump)
               .catch(() => showToast(t["common.saveFailed"], "error"));
@@ -210,7 +202,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     if (!deletingArtifact) return;
     const target = deletingArtifact;
     try {
-      await window.prism.deleteGrowthArtifact(target.id);
+      await window.desktop.deleteGrowthArtifact(target.id);
       setDeletingArtifact(null);
       setArtifactDetail((current) => (current?.id === target.id ? null : current));
       bump();
@@ -224,7 +216,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     if (!deletingTask) return;
     const target = deletingTask;
     try {
-      await window.prism.deleteGrowthTask(target.id);
+      await window.desktop.deleteGrowthTask(target.id);
       setDeletingTask(null);
       setTaskModal((current) =>
         current.task?.id === target.id
@@ -240,7 +232,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    window.prism
+    window.desktop
       .getGrowthState()
       .then((next) => {
         if (!cancelled) setData(next);
@@ -258,7 +250,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    window.prism
+    window.desktop
       .getGrowthTasks()
       .then((next) => {
         if (!cancelled) setTasks(next);
@@ -288,14 +280,14 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
       try {
         if (empty) {
           for (const domain of DEFAULT_DOMAINS) {
-            await window.prism.createGrowthDomain(t[domain.key], domain.weight);
+            await window.desktop.createGrowthDomain(t[domain.key], domain.weight);
           }
         } else {
           const names = new Set(data.domains.map((domain) => domain.name));
           for (const key of UPGRADE_DOMAIN_KEYS) {
             if (names.has(t[key])) continue;
             const domain = DEFAULT_DOMAINS.find((item) => item.key === key);
-            await window.prism.createGrowthDomain(t[key], domain?.weight ?? 0.1);
+            await window.desktop.createGrowthDomain(t[key], domain?.weight ?? 0.1);
           }
         }
         localStorage.setItem(DOMAIN_UPGRADE_STORAGE_KEY, "done");
@@ -321,11 +313,11 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
   useEffect(() => {
     const openDiary = () => setView("diary");
     const openTodayView = () => setView("today");
-    window.addEventListener("prism:open-growth-diary", openDiary);
-    window.addEventListener("prism:open-growth-today", openTodayView);
+    window.addEventListener("growth:open-diary", openDiary);
+    window.addEventListener("growth:open-today", openTodayView);
     return () => {
-      window.removeEventListener("prism:open-growth-diary", openDiary);
-      window.removeEventListener("prism:open-growth-today", openTodayView);
+      window.removeEventListener("growth:open-diary", openDiary);
+      window.removeEventListener("growth:open-today", openTodayView);
     };
   }, []);
 
@@ -395,8 +387,8 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
   const capabilitiesEmpty = loaded && data !== null && capabilities.length === 0;
   const seasonsEmpty = loaded && data !== null && seasons.length === 0;
 
-  const ViewIcon = VIEW_META[view].icon;
-  const viewLabelKey = VIEW_META[view].labelKey;
+  const ViewIcon = GROWTH_VIEW_META[view].icon;
+  const viewLabelKey = GROWTH_VIEW_META[view].labelKey;
   const toolbar = useMemo(
     () => ({
       title: (
@@ -466,7 +458,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     if (!deletingCapability) return;
     const target = deletingCapability;
     try {
-      await window.prism.deleteGrowthCapability(target.id);
+      await window.desktop.deleteGrowthCapability(target.id);
       setSelectedId((current) => (current === target.id ? null : current));
       setDeletingCapability(null);
       bump();

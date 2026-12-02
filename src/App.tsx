@@ -90,18 +90,18 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    window.prism.isMaximized().then(setMaximized);
-    return window.prism.onMaximizeChange(setMaximized);
+    window.desktop.isMaximized().then(setMaximized);
+    return window.desktop.onMaximizeChange(setMaximized);
   }, []);
 
   useEffect(() => {
-    const open = () => { void window.prism.openQuickCapture(); };
+    const open = () => { void window.desktop.openQuickCapture(); };
     window.addEventListener(QUICK_CAPTURE_EVENT, open);
     return () => window.removeEventListener(QUICK_CAPTURE_EVENT, open);
   }, []);
 
   // A task saved from the separate capture window refreshes the growth module.
-  useEffect(() => window.prism.onQuickCaptureSaved(() => {
+  useEffect(() => window.desktop.onQuickCaptureSaved(() => {
     window.dispatchEvent(new Event("growth-changed"));
   }), []);
 
@@ -111,16 +111,16 @@ export default function App() {
       const vaultPath = (event as CustomEvent<{ path?: string }>).detail?.path;
       if (vaultPath) closeVaultDocs(vaultPath);
     };
-    window.addEventListener("prism:vault-locked", handler);
-    return () => window.removeEventListener("prism:vault-locked", handler);
+    window.addEventListener("vault:locked", handler);
+    return () => window.removeEventListener("vault:locked", handler);
   }, [closeVaultDocs]);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       const [raw, rawDiary] = await Promise.all([
-        window.prism.getSetting("vault_paths"),
-        window.prism.getSetting("growth_diary_vault"),
+        window.desktop.getSetting("vault_paths"),
+        window.desktop.getSetting("growth_diary_vault"),
       ]);
       let parsed: VaultEntry[] = [];
       if (raw) {
@@ -131,7 +131,7 @@ export default function App() {
       const diaryPath = (rawDiary ?? "").trim();
       if (diaryPath) parsed = parsed.filter((vault) => !isSameOrInsidePath(diaryPath, vault.path));
       // The marker file is authoritative; the stored flag is only a hint.
-      const statuses = await window.prism.getVaultPrivacyStatuses().catch(() => []);
+      const statuses = await window.desktop.getVaultPrivacyStatuses().catch(() => []);
       const privatePaths = new Set(
         statuses.filter((status) => status.private).map((status) => normalizePath(status.path)),
       );
@@ -154,7 +154,7 @@ export default function App() {
   // updates the workspace root, closes stale tabs, drops cached previews and
   // refreshes the settings snapshot.
   useEffect(() => {
-    return window.prism.onDiaryVaultChanged((change) => {
+    return window.desktop.onDiaryVaultChanged((change) => {
       setDiaryVaultPath(change.state.path);
       if (
         change.previousPath
@@ -172,8 +172,8 @@ export default function App() {
   // vaults and drop their document tabs.
   const syncVaults = useCallback(async () => {
     const [raw, rawDiary] = await Promise.all([
-      window.prism.getSetting("vault_paths"),
-      window.prism.getSetting("growth_diary_vault"),
+      window.desktop.getSetting("vault_paths"),
+      window.desktop.getSetting("growth_diary_vault"),
     ]);
     let parsed: VaultEntry[] = [];
     if (raw) {
@@ -187,12 +187,12 @@ export default function App() {
 
     for (const removed of vaultsRef.current) {
       if (parsed.some((vault) => normalizePath(vault.path) === normalizePath(removed.path))) continue;
-      void window.prism.unwatchVault(removed.path);
+      void window.desktop.unwatchVault(removed.path);
       closeVaultDocs(removed.path);
     }
     for (const added of parsed) {
       if (vaultsRef.current.some((vault) => normalizePath(vault.path) === normalizePath(added.path))) continue;
-      void window.prism.setVaultPath(added.path).catch(() => {});
+      void window.desktop.setVaultPath(added.path).catch(() => {});
     }
     setVaults(parsed);
     const library = libraryRef.current;
@@ -276,8 +276,8 @@ export default function App() {
       }
       openLinkedNote(detail);
     };
-    window.addEventListener("prism:open-note", handler);
-    return () => window.removeEventListener("prism:open-note", handler);
+    window.addEventListener("workspace:open-note", handler);
+    return () => window.removeEventListener("workspace:open-note", handler);
   }, [openLinkedNote, state.diaryVaultPath, state.hydrated]);
 
   useEffect(() => {
@@ -299,7 +299,7 @@ export default function App() {
     if (!diaryTabFocused) return;
     // Keep the growth sidebar highlighted on the diary view, including a
     // restored diary tab on a cold start.
-    window.dispatchEvent(new Event("prism:open-growth-diary"));
+    window.dispatchEvent(new Event("growth:open-diary"));
   }, [diaryTabFocused, focusedTab?.id]);
 
   const paneStyle = (active: boolean): React.CSSProperties =>
@@ -418,7 +418,7 @@ export default function App() {
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => window.prism.minimizeWindow()}
+                      onClick={() => window.desktop.minimizeWindow()}
                       title={t["window.minimize"]}
                       aria-label={t["window.minimize"]}
                     >
@@ -427,7 +427,7 @@ export default function App() {
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => window.prism.maximizeWindow()}
+                      onClick={() => window.desktop.maximizeWindow()}
                       title={maximized ? t["window.restore"] : t["window.maximize"]}
                       aria-label={maximized ? t["window.restore"] : t["window.maximize"]}
                     >
@@ -436,7 +436,7 @@ export default function App() {
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => window.prism.closeWindow()}
+                      onClick={() => window.desktop.closeWindow()}
                       title={t["window.close"]}
                       aria-label={t["window.close"]}
                     >

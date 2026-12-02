@@ -131,7 +131,7 @@ export function DropdownMenu({
       />
       <div
         ref={menuRef}
-        data-prism-menu=""
+        data-menu-root=""
         className={`fixed z-menu bg-elevated border border-strong rounded-control shadow-popover ${
           padding === "none" ? "" : "p-1"
         } ${

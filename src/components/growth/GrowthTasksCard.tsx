@@ -57,7 +57,7 @@ export default function GrowthTasksCard({
     if (!clean || busy) return;
     setBusy(true);
     try {
-      await window.prism.addGrowthTask({
+      await window.desktop.addGrowthTask({
         title: clean,
         scheduledDate: today,
         dueDate: today,
@@ -73,7 +73,7 @@ export default function GrowthTasksCard({
 
   const clearCompleted = async () => {
     try {
-      const removed = await window.prism.clearCompletedGrowthTasks();
+      const removed = await window.desktop.clearCompletedGrowthTasks();
       setCompletedOpen(false);
       onChanged();
       if (removed > 0) {

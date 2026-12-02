@@ -23,7 +23,7 @@ export default function GeneralSection() {
 
   useEffect(() => {
     let cancelled = false;
-    window.prism
+    window.desktop
       .getLaunchState()
       .then((state) => { if (!cancelled) setLaunch(state); })
       .catch(() => { /* hints are optional */ });
@@ -38,7 +38,7 @@ export default function GeneralSection() {
     if (exporting) return;
     setExporting(true);
     try {
-      const result = await window.prism.exportGrowthData(t["settings.growthExport"]);
+      const result = await window.desktop.exportGrowthData(t["settings.growthExport"]);
       if (!result.canceled) {
         showToast(t["settings.growthExportDone"].replace("{name}", result.fileName ?? ""), "success");
       }
@@ -55,7 +55,7 @@ export default function GeneralSection() {
     if (importing) return;
     setImporting(true);
     try {
-      const next = await window.prism.previewGrowthImport(t["settings.growthImport"]);
+      const next = await window.desktop.previewGrowthImport(t["settings.growthImport"]);
       if (next) setPreview(next);
     } catch {
       showToast(t["settings.growthImportFailed"], "error");
@@ -68,7 +68,7 @@ export default function GeneralSection() {
     if (!preview || importing) return;
     setImporting(true);
     try {
-      const result = await window.prism.commitGrowthImport(preview.token);
+      const result = await window.desktop.commitGrowthImport(preview.token);
       const total = Object.values(result.counts).reduce((sum, value) => sum + value, 0);
       window.dispatchEvent(new CustomEvent("growth-changed"));
       showToast(t["settings.growthImportDone"].replace("{count}", String(total)), "success");

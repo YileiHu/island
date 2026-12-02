@@ -24,7 +24,7 @@ const MAX_CONCURRENT = 2;
 async function generateCover(doc: PdfDocument): Promise<CoverResult | null> {
   try {
     const cover = await renderFirstPageJpeg(pdfDocumentUrl(doc.id), 360);
-    const result = await window.prism.savePdfCover(doc.id, cover.jpeg, cover.pageCount);
+    const result = await window.desktop.savePdfCover(doc.id, cover.jpeg, cover.pageCount);
     return { version: result.coverVersion, pageCount: cover.pageCount };
   } catch {
     return null;

@@ -57,7 +57,7 @@ export interface PdfDocument {
   addedAt: string;
 }
 
-/** One PDF collection in the repo's `.prism/pdf-collections.json` sidecar. */
+/** One PDF collection in the repo's `.vault-meta/pdf-collections.json` sidecar. */
 export interface PdfCollectionData {
   id: string;
   name: string;
@@ -277,7 +277,7 @@ export interface GrowthBackupCounts {
  * which remaps ids to the destination database.
  */
 export interface GrowthBackup {
-  format: "prism-growth";
+  format: "growth-backup";
   version: 4;
   exportedAt: string;
   appVersion: string;
@@ -619,7 +619,7 @@ export interface DiaryListResult {
 
 /**
  * Starred diary dates for one vault, stored in the vault's own
- * `.prism/diary-marks.json` so the mark travels with the diary files.
+ * `.vault-meta/diary-marks.json` so the mark travels with the diary files.
  */
 export interface DiaryMarksResult {
   /** Local calendar dates (YYYY-MM-DD), sorted and deduplicated. */
@@ -628,7 +628,7 @@ export interface DiaryMarksResult {
 
 /**
  * Display names for diary dates, stored in the vault's own
- * `.prism/diary-names.json`. Names are presentation-only: they never change
+ * `.vault-meta/diary-names.json`. Names are presentation-only: they never change
  * the file name or the date-derived title.
  */
 export interface DiaryNamesResult {
@@ -678,7 +678,7 @@ export interface DiaryDatesResult {
 /**
  * The diary vault is a dedicated private store, not a registered note vault.
  * `exists`/`private`/`locked` describe the configured path; `looksEncrypted`
- * protects against re-encrypting a vault whose `.prism/private.json` is lost.
+ * protects against re-encrypting a vault whose `.vault-meta/private.json` is lost.
  */
 export interface DiaryVaultState {
   path: string;

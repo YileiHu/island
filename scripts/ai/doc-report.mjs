@@ -8,7 +8,7 @@ function walk(dir, ext = ".md") {
   const out = [];
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith(".") && entry.name !== ".dsh") continue;
+    if (entry.name.startsWith(".")) continue;
     if (SKIP_DIRS.has(entry.name)) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) out.push(...walk(full, ext));
@@ -25,7 +25,7 @@ const files = [
   "docs/index.md",
   ...walk("docs/architecture"),
   ...walk("docs/guides"),
-  ...walk(".dsh/skills"),
+  ...walk("skills"),
 ].filter((file) => fs.existsSync(file));
 
 const rows = files.map((file) => {
@@ -35,13 +35,13 @@ const rows = files.map((file) => {
 });
 
 const total = rows.reduce((sum, row) => sum + row.bytes, 0);
-const startup = ["AGENTS.md", "docs/ai/memory.md", ".dsh/skills/quickstart/SKILL.md"]
+const startup = ["AGENTS.md", "docs/ai/memory.md", "skills/quickstart/SKILL.md"]
   .map((file) => rows.find((row) => row.file === file))
   .filter(Boolean);
 const startupBytes = startup.reduce((sum, row) => sum + row.bytes, 0);
 
 const pad = (value, width) => String(value).padStart(width);
-console.log("Prism doc report (UTF-8 bytes; token estimate is rough, mixed zh/en ≈ 3 bytes/token)\n");
+console.log("Island doc report (UTF-8 bytes; token estimate is rough, mixed zh/en ≈ 3 bytes/token)\n");
 for (const row of [...rows].sort((a, b) => b.bytes - a.bytes)) {
   console.log(
     `${pad(row.kb.toFixed(1), 7)} KB  ${pad(Math.round(row.bytes / 3), 6)} tok~  ${row.file}`,

@@ -99,7 +99,7 @@ function BoardNode({ data, selected }: NodeProps<BoardFlowNode>) {
   return (
     <div
       className="group relative w-full h-full"
-      style={{ "--prism-node-highlight": highlight } as CSSProperties}
+      style={{ "--canvas-node-highlight": highlight } as CSSProperties}
       onDoubleClick={(event) => {
         event.stopPropagation();
         if (!editing) data.onStartEdit();
@@ -118,8 +118,8 @@ function BoardNode({ data, selected }: NodeProps<BoardFlowNode>) {
         minHeight={MIN_NODE_HEIGHT}
         maxWidth={MAX_NODE_WIDTH}
         maxHeight={MAX_NODE_HEIGHT}
-        lineClassName="prism-canvas-resizer-line"
-        handleClassName="prism-canvas-resizer-handle"
+        lineClassName="canvas-resizer-line"
+        handleClassName="canvas-resizer-handle"
         onResizeEnd={(_event, params) => {
           data.onResizeEnd({
             x: Math.round(params.x),
@@ -129,9 +129,9 @@ function BoardNode({ data, selected }: NodeProps<BoardFlowNode>) {
           });
         }}
       />
-      <Handle type="source" position={Position.Top} id="top" className="prism-canvas-handle" />
-      <Handle type="source" position={Position.Left} id="left" className="prism-canvas-handle" />
-      <Handle type="source" position={Position.Bottom} id="bottom" className="prism-canvas-handle" />
+      <Handle type="source" position={Position.Top} id="top" className="canvas-handle" />
+      <Handle type="source" position={Position.Left} id="left" className="canvas-handle" />
+      <Handle type="source" position={Position.Bottom} id="bottom" className="canvas-handle" />
       <div
         className="w-full h-full rounded-card border-2 bg-surface px-3 py-2 transition-shadow"
         style={{
@@ -206,7 +206,7 @@ function BoardNode({ data, selected }: NodeProps<BoardFlowNode>) {
         </button>
       )}
 
-      <Handle type="source" position={Position.Right} id="right" className="prism-canvas-handle" />
+      <Handle type="source" position={Position.Right} id="right" className="canvas-handle" />
     </div>
   );
 }

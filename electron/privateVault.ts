@@ -12,6 +12,7 @@ import fs from "fs";
 import path from "path";
 import { promisify } from "util";
 import { pathKey } from "./paths";
+import { privateMarkerPath } from "./sidecar";
 
 const MAGIC = Buffer.from("PVD1", "ascii");
 const FORMAT_VERSION = 1;
@@ -71,7 +72,7 @@ export function normalizeVaultPath(vaultPath: string): string {
 }
 
 export function markerPath(vaultPath: string): string {
-  return path.join(vaultPath, ".prism", "private.json");
+  return privateMarkerPath(vaultPath);
 }
 
 export function isPrivateVault(vaultPath: string): boolean {

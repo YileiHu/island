@@ -65,7 +65,7 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      setStatuses(await window.prism.getVaultPrivacyStatuses());
+      setStatuses(await window.desktop.getVaultPrivacyStatuses());
     } catch {
       // Main process may be mid-startup; the next focus/vault change retries.
     }
@@ -98,17 +98,17 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
       clearDiaryArchiveCache(vaultPath);
       bumpAssetEpoch();
       setEpoch((value) => value + 1);
-      window.dispatchEvent(new CustomEvent("prism:vault-locked", { detail: { path: vaultPath } }));
+      window.dispatchEvent(new CustomEvent("vault:locked", { detail: { path: vaultPath } }));
     };
     const handleUnlocked = (vaultPath: string) => {
       patchStatus(vaultPath, { locked: false });
       bumpAssetEpoch();
       setEpoch((value) => value + 1);
-      window.dispatchEvent(new CustomEvent("prism:vault-unlocked", { detail: { path: vaultPath } }));
+      window.dispatchEvent(new CustomEvent("vault:unlocked", { detail: { path: vaultPath } }));
     };
-    const unsubLocked = window.prism.onVaultLocked(handleLocked);
-    const unsubUnlocked = window.prism.onVaultUnlocked(handleUnlocked);
-    const unsubPrivacy = window.prism.onVaultPrivacyChanged((status) => {
+    const unsubLocked = window.desktop.onVaultLocked(handleLocked);
+    const unsubUnlocked = window.desktop.onVaultUnlocked(handleUnlocked);
+    const unsubPrivacy = window.desktop.onVaultPrivacyChanged((status) => {
       const key = normalizePath(status.path);
       setStatuses((prev) => prev.some((entry) => normalizePath(entry.path) === key)
         ? prev.map((entry) => (normalizePath(entry.path) === key ? status : entry))
@@ -118,7 +118,7 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
       setEpoch((value) => value + 1);
       if (status.private && status.locked) {
         clearDiaryArchiveCache(status.path);
-        window.dispatchEvent(new CustomEvent("prism:vault-locked", { detail: { path: status.path } }));
+        window.dispatchEvent(new CustomEvent("vault:locked", { detail: { path: status.path } }));
       }
       window.dispatchEvent(new CustomEvent("vaults-changed"));
     });
@@ -140,7 +140,7 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
       const anyUnlocked = Array.from(statusMapRef.current.values())
         .some((status) => status.private && !status.locked);
       if (!anyUnlocked) return;
-      void window.prism.touchVaults();
+      void window.desktop.touchVaults();
     };
     window.addEventListener("pointerdown", onActivity, true);
     window.addEventListener("keydown", onActivity, true);
@@ -161,7 +161,7 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
   );
 
   const lock = useCallback(async (vaultPath: string) => {
-    await window.prism.lockVault(vaultPath);
+    await window.desktop.lockVault(vaultPath);
   }, []);
 
   const requestUnlock = useCallback((
@@ -187,7 +187,7 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
 
   const handleUnlock = useCallback(async (password: string) => {
     if (!unlockTarget) return;
-    await window.prism.unlockVault(unlockTarget.path, password);
+    await window.desktop.unlockVault(unlockTarget.path, password);
     // Patch immediately so the caller can select the vault without waiting for
     // the IPC event round-trip.
     patchStatus(unlockTarget.path, { locked: false });

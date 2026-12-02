@@ -11,32 +11,16 @@ interface SidebarProps {
 const MIN_WIDTH = 160;
 const DEFAULT_WIDTH = 192;
 const MAX_WIDTH = 400;
-const STORAGE_KEY = "prism_sidebar_width";
-const LEGACY_KEYS = ["vault", "pdf", "resources", "settings"].map(
-  (key) => `prism_sidebar_${key}`,
-);
+const STORAGE_KEY = "ui_sidebar_width";
 
 function clampWidth(value: number): number {
   return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, value));
 }
 
-// Every module shares one width. On first run after the switch, adopt an
-// existing per-module value instead of resetting the user's preference.
+// Every module shares one width.
 function readStoredWidth(): number {
-  const read = (key: string) => {
-    const value = Number(localStorage.getItem(key));
-    return Number.isFinite(value) && value >= MIN_WIDTH && value <= MAX_WIDTH ? value : null;
-  };
-  const shared = read(STORAGE_KEY);
-  if (shared !== null) return shared;
-  for (const key of LEGACY_KEYS) {
-    const legacy = read(key);
-    if (legacy !== null) {
-      localStorage.setItem(STORAGE_KEY, String(legacy));
-      return legacy;
-    }
-  }
-  return DEFAULT_WIDTH;
+  const value = Number(localStorage.getItem(STORAGE_KEY));
+  return Number.isFinite(value) && value >= MIN_WIDTH && value <= MAX_WIDTH ? value : DEFAULT_WIDTH;
 }
 
 let sharedWidth = readStoredWidth();

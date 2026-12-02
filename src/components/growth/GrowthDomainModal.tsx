@@ -74,7 +74,7 @@ export default function GrowthDomainModal({ open, domains, onClose, onSaved }: P
         ) {
           continue;
         }
-        await window.prism.updateGrowthDomain(domain.id, { name, weight, theme });
+        await window.desktop.updateGrowthDomain(domain.id, { name, weight, theme });
       }
       onSaved();
       onClose();

@@ -3,8 +3,9 @@
 //
 //   node scripts/dev/seed-chronicle-2026.mjs
 //
-// Targets the development profile (%APPDATA%/prism-dev/prism.db) unless
-// PRISM_USER_DATA points elsewhere. It backs up the database first, then adds:
+// Targets the development profile (%APPDATA%/island-dev/app.db) unless
+// ISLAND_USER_DATA points elsewhere. It backs up
+// the database first, then adds:
 // seasons, challenges, works, chronicle moments, completed tasks, monthly
 // snapshots and (only when the existing summary is still a template) a 2026
 // annual summary. It does not touch the diary vault.
@@ -43,8 +44,10 @@ const appData = process.platform === "win32"
   : process.platform === "darwin"
     ? path.join(os.homedir(), "Library", "Application Support")
     : process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
-const userData = process.env.PRISM_USER_DATA?.trim() || path.join(appData, "prism-dev");
-const dbPath = path.join(userData, "prism.db");
+const userData =
+  process.env.ISLAND_USER_DATA?.trim() ||
+  path.join(appData, "island-dev");
+const dbPath = path.join(userData, "app.db");
 
 if (!fs.existsSync(dbPath)) {
   console.error(`No development database at ${dbPath}`);
@@ -68,7 +71,7 @@ if (!db.prepare("SELECT 1 FROM growth_capabilities LIMIT 1").get()) {
 }
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-const backupPath = path.join(userData, `prism-before-chronicle-2026-${stamp}.db`);
+const backupPath = path.join(userData, `before-chronicle-2026-${stamp}.db`);
 await db.backup(backupPath);
 console.log(`Backup → ${backupPath}`);
 
@@ -396,7 +399,7 @@ const ARTIFACTS = [
   { title: "协作复盘模板 v1", kind: "other", createdOn: "2026-07-25", cap: "团队协作", challenge: "autumn_collab", note: "会前收事实、会上谈取舍的模板。", body: "一页事实、一页取舍、一页下一步。\n\n（2026 编年史演示数据）" },
   { title: "白板工作流模板", kind: "other", createdOn: "2026-08-02", cap: "生活系统设计", challenge: null, note: "把白板从草图工具变成工作流。", body: "收集、连接、输出、归档四个区域。\n\n（2026 编年史演示数据）" },
   { title: "NS2 游戏体验笔记", kind: "doc", createdOn: "2026-08-14", cap: "产品思维", challenge: null, note: "从玩家视角记录交互与节奏。", body: "按引导、反馈、难度和重复性四个维度记录。\n\n（2026 编年史演示数据）" },
-  { title: "全栈项目「Prism 助手」", kind: "software", createdOn: "2026-09-05", cap: "执行系统设计", challenge: "autumn_fullstack", note: "从需求到部署完整跑通的项目。", body: "包含前端、API、数据库和部署脚本。\n\n（2026 编年史演示数据）" },
+  { title: "全栈项目「Island 助手」", kind: "software", createdOn: "2026-09-05", cap: "执行系统设计", challenge: "autumn_fullstack", note: "从需求到部署完整跑通的项目。", body: "包含前端、API、数据库和部署脚本。\n\n（2026 编年史演示数据）" },
   { title: "秋赛季复盘", kind: "doc", createdOn: "2026-09-27", cap: "复盘习惯", challenge: null, note: "项目、协作与训练的合并复盘。", body: "把三条线的投入和产出放在一张表里看。\n\n（2026 编年史演示数据）" },
   { title: "秋招作品集 v1", kind: "doc", createdOn: "2026-10-08", cap: "前端架构", challenge: null, note: "把项目讲成问题—取舍—结果。", body: "每个项目只保留一个最关键的取舍。\n\n（2026 编年史演示数据）" },
   { title: "知识库迁移记录", kind: "doc", createdOn: "2026-10-18", cap: "知识体系构建", challenge: null, note: "一次结构迁移的完整记录。", body: "旧目录到新索引的映射，以及迁移后的检索效果。\n\n（2026 编年史演示数据）" },

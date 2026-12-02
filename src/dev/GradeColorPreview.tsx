@@ -11,10 +11,10 @@ import GrowthGradeMark, {
 import GrowthLevelBar from "../components/growth/GrowthLevelBar";
 import { LEVEL_GRADES, levelGrade } from "../lib/growth";
 import {
-  SOVEREIGN_FILL,
-  SOVEREIGN_LETTER,
-  SOVEREIGN_RAINBOW_CONIC,
-  SOVEREIGN_RAINBOW_STOPS,
+  SSS_FILL,
+  SSS_LETTER,
+  SSS_RAINBOW_CONIC,
+  SSS_RAINBOW_STOPS,
   gradeColor,
 } from "../lib/colors";
 
@@ -33,21 +33,21 @@ function SssRadarDot() {
     <svg width="40" height="40" viewBox="0 0 40 40" role="img" aria-label="至高天雷达顶点">
       <defs>
         <linearGradient id={rainbowId} x1="0" y1="0" x2="1" y2="1">
-          {SOVEREIGN_RAINBOW_STOPS.map(([offset, color]) => (
+          {SSS_RAINBOW_STOPS.map(([offset, color]) => (
             <stop key={offset} offset={offset} stopColor={color} />
           ))}
         </linearGradient>
       </defs>
-      <circle cx="20" cy="20" r="13" fill={SOVEREIGN_FILL} opacity="0.22" />
+      <circle cx="20" cy="20" r="13" fill={SSS_FILL} opacity="0.22" />
       <circle
         cx="20"
         cy="20"
         r="8"
-        fill={SOVEREIGN_FILL}
+        fill={SSS_FILL}
         stroke={`url(#${rainbowId})`}
         strokeWidth="1.8"
       />
-      <circle cx="20" cy="20" r="2" fill={SOVEREIGN_LETTER} opacity="0.85" />
+      <circle cx="20" cy="20" r="2" fill={SSS_LETTER} opacity="0.85" />
     </svg>
   );
 }
@@ -55,17 +55,17 @@ function SssRadarDot() {
 function CapabilityChipPreview({ level, name }: { level: number; name: string }) {
   const grade = levelGrade(level);
   const palette = gradeColor(grade);
-  const isSovereign = grade === "SSS";
-  const chipStyle: CSSProperties = isSovereign
+  const isSSS = grade === "SSS";
+  const chipStyle: CSSProperties = isSSS
     ? {
-        backgroundColor: SOVEREIGN_FILL,
-        backgroundImage: `linear-gradient(${SOVEREIGN_FILL}, ${SOVEREIGN_FILL}), ${SOVEREIGN_RAINBOW_CONIC}`,
+        backgroundColor: SSS_FILL,
+        backgroundImage: `linear-gradient(${SSS_FILL}, ${SSS_FILL}), ${SSS_RAINBOW_CONIC}`,
         backgroundClip: "padding-box, border-box",
         backgroundOrigin: "border-box",
         borderColor: "transparent",
         borderWidth: 1.5,
         borderStyle: "solid",
-        color: SOVEREIGN_LETTER,
+        color: SSS_LETTER,
       }
     : {
         backgroundColor: palette.bg,
@@ -82,7 +82,7 @@ function CapabilityChipPreview({ level, name }: { level: number; name: string })
       <span
         className="flex-shrink-0"
         style={{
-          color: isSovereign ? SOVEREIGN_LETTER : palette.name,
+          color: isSSS ? SSS_LETTER : palette.name,
           fontFamily: GRADE_MARK_FONT_FAMILY,
           fontWeight: GRADE_MARK_FONT_WEIGHT,
           letterSpacing: GRADE_MARK_TRACKING,
@@ -96,11 +96,11 @@ function CapabilityChipPreview({ level, name }: { level: number; name: string })
 
 // Hidden variant: keep this seamless Stripe Loop in the dev gallery for later
 // use, but do not wire it into business UI.
-const LOOP_PINK = SOVEREIGN_RAINBOW_STOPS[0][1];
-const LOOP_GOLD = SOVEREIGN_RAINBOW_STOPS[1][1];
-const LOOP_GREEN = SOVEREIGN_RAINBOW_STOPS[2][1];
-const LOOP_BLUE = SOVEREIGN_RAINBOW_STOPS[3][1];
-const LOOP_VIOLET = SOVEREIGN_RAINBOW_STOPS[4][1];
+const LOOP_PINK = SSS_RAINBOW_STOPS[0][1];
+const LOOP_GOLD = SSS_RAINBOW_STOPS[1][1];
+const LOOP_GREEN = SSS_RAINBOW_STOPS[2][1];
+const LOOP_BLUE = SSS_RAINBOW_STOPS[3][1];
+const LOOP_VIOLET = SSS_RAINBOW_STOPS[4][1];
 const LOOP_ORANGE = `color-mix(in srgb, ${LOOP_PINK} 50%, ${LOOP_GOLD})`;
 const LOOP_CYAN = `color-mix(in srgb, ${LOOP_GREEN} 50%, ${LOOP_BLUE})`;
 const LOOP_COLORS = [
@@ -182,16 +182,16 @@ function StripeLoopBadge() {
     <span
       className="relative inline-flex h-5 items-center justify-center overflow-hidden rounded-chip border px-1.5 text-meta font-medium leading-none"
       style={{
-        backgroundColor: SOVEREIGN_FILL,
-        borderColor: `color-mix(in srgb, ${SOVEREIGN_LETTER} 22%, transparent)`,
+        backgroundColor: SSS_FILL,
+        borderColor: `color-mix(in srgb, ${SSS_LETTER} 22%, transparent)`,
       }}
     >
       <StripeLoopLayer />
       <span
         className="relative z-10"
         style={{
-          color: SOVEREIGN_LETTER,
-          textShadow: `0 1px 2px ${SOVEREIGN_FILL}cc`,
+          color: SSS_LETTER,
+          textShadow: `0 1px 2px ${SSS_FILL}cc`,
           fontFamily: GRADE_MARK_FONT_FAMILY,
           fontWeight: GRADE_MARK_FONT_WEIGHT,
           letterSpacing: GRADE_MARK_TRACKING,
@@ -208,14 +208,14 @@ function StripeLoopChip({ name }: { name: string }) {
     <span
       className="relative inline-flex h-6 max-w-full items-center gap-1.5 overflow-hidden rounded-chip border px-2 text-caption"
       style={{
-        backgroundColor: SOVEREIGN_FILL,
-        borderColor: `color-mix(in srgb, ${SOVEREIGN_LETTER} 22%, transparent)`,
+        backgroundColor: SSS_FILL,
+        borderColor: `color-mix(in srgb, ${SSS_LETTER} 22%, transparent)`,
       }}
     >
       <StripeLoopLayer />
       <span
         className="relative z-10 flex min-w-0 items-center gap-1.5"
-        style={{ color: SOVEREIGN_LETTER, textShadow: `0 1px 2px ${SOVEREIGN_FILL}cc` }}
+        style={{ color: SSS_LETTER, textShadow: `0 1px 2px ${SSS_FILL}cc` }}
       >
         <span className="min-w-0 truncate">{name}</span>
         <span

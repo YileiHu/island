@@ -48,7 +48,7 @@ export default function useGrowthCoverDraft({
   useEffect(
     () => () => {
       for (const name of new Set(pickedRef.current)) {
-        if (name) void window.prism.deleteGrowthCover(name).catch(() => undefined);
+        if (name) void window.desktop.deleteGrowthCover(name).catch(() => undefined);
       }
       pickedRef.current = [];
     },
@@ -58,12 +58,12 @@ export default function useGrowthCoverDraft({
   const discard = (names: string[]) => {
     for (const name of new Set(names)) {
       if (!name) continue;
-      void window.prism.deleteGrowthCover(name).catch(() => undefined);
+      void window.desktop.deleteGrowthCover(name).catch(() => undefined);
     }
   };
 
   const pick = async (title?: string) => {
-    const name = await window.prism.pickGrowthCover(title ?? pickTitle);
+    const name = await window.desktop.pickGrowthCover(title ?? pickTitle);
     if (name) {
       pickedRef.current = [...pickedRef.current, name];
       setCover(name);

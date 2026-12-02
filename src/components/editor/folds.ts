@@ -2,7 +2,7 @@
 // preview — keyed per note, persisted to localStorage so folds survive
 // app restarts. Keys are "h{level}:{text}#{occurrence}" and stay stable as
 // long as the heading text itself is unchanged.
-const LS_KEY = "prism_md_folds";
+const LS_KEY = "ui_md_folds";
 
 type FoldStore = Record<string, string[]>;
 

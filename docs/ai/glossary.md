@@ -40,7 +40,7 @@
 |---|---|---|
 | 白板 / 思维导图 | `canvas` / `CanvasDoc` | `src/lib/canvas/model.ts` |
 | 白板库 | `useCanvasLibrary` / `CanvasLibraryContent` | `src/components/library/CanvasLibraryContent.tsx` |
-| 白板库分组 | `CanvasGroupsFile` / `CanvasGroup`（`shared/models.ts`） | `.prism/canvas-groups.json`、`src/components/library/useCanvasGroups.ts` |
+| 白板库分组 | `CanvasGroupsFile` / `CanvasGroup`（`shared/models.ts`） | `.vault-meta/canvas-groups.json`、`src/components/library/useCanvasGroups.ts` |
 | 画布内部容器 | `CanvasGroup`（`lib/canvas/model.ts`） | `src/lib/canvas/model.ts`、`src/components/canvas/nodes/GroupNode.tsx` |
 | 卡片 / 节点 | `CanvasNode` / `BoardNode` | `src/lib/canvas/model.ts`、`src/components/canvas/nodes/BoardNode.tsx` |
 | 连线 | `CanvasEdge` / `ArrowEdge` | `src/components/canvas/edges/ArrowEdge.tsx` |
@@ -68,7 +68,7 @@
 | 日记仓库 | 独立私密存储，设置 `growth_diary_vault`；不在 `vault_paths`、不进资料库/索引 | `src/shared/settings.ts`、`src/components/settings/DiarySection.tsx` |
 | 日记文件 | `<vault>/<YYYY>/<YYYY-MM-DD>.md` | `electron/diary.ts` |
 | 日记热力图 | `GrowthDiaryHeatmap` | `src/components/growth/GrowthDiaryHeatmap.tsx` |
-| 星标日记 | 按日期标记的日记；`<diary vault>/.prism/diary-marks.json`，`diary:marks` / `diary:set-mark` | `electron/diary.ts`、`src/lib/useDiaryMarks.ts` |
+| 星标日记 | 按日期标记的日记；`<diary vault>/.vault-meta/diary-marks.json`，`diary:marks` / `diary:set-mark` | `electron/diary.ts`、`src/lib/useDiaryMarks.ts` |
 | 全局快速记录 | `quickCapture` / `quick-capture:open` / `quick-capture.html` | `src/quickCapture.tsx`、`electron/main.ts` |
 | 快速记录小窗 | `showQuickCaptureWindow` / `quick-capture.html` | `electron/main.ts`、`src/quickCapture.tsx` |
 
@@ -116,7 +116,7 @@
 | 托盘 / 最小化到托盘 | `Tray` / `syncTray` / `close_behavior = "tray"` | `electron/main.ts` |
 | 开机自动启动 / 隐藏启动 | `auto_launch` / `auto_launch_hidden` / `--hidden` / `applyAutoLaunch` | `electron/main.ts`、`src/shared/settings.ts` |
 | 呼出主界面 | `showMain` / `GLOBAL_SHORTCUT_ACTIONS` / `applyGlobalShortcuts` | `src/shared/shortcuts.ts`、`electron/main.ts` |
-| 深链 | `prism:open-note` | `src/App.tsx` |
+| 深链 | `workspace:open-note` | `src/App.tsx` |
 | 写操作提示 | `useToast` | `src/lib/toast.tsx` |
 
 ## 命名约定

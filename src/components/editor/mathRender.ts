@@ -72,8 +72,8 @@ export class MathBlockWidget extends WidgetType {
       let committing = false;
       let previewFrame = 0;
       const sessionId = this.sessionId;
-      root.dataset.prismContainerEdit = "true";
-      root.dataset.prismBlockEditor = String(sessionId);
+      root.dataset.containerEdit = "true";
+      root.dataset.blockEditor = String(sessionId);
 
       const header = document.createElement("div");
       header.className = "cm-md-code-header";
@@ -89,7 +89,7 @@ export class MathBlockWidget extends WidgetType {
       const textarea = document.createElement("textarea");
       textarea.className = "cm-md-math-editor";
       textarea.spellcheck = false;
-      textarea.dataset.prismSubeditor = "true";
+      textarea.dataset.subeditor = "true";
       textarea.value = mathBodyInitial(this.block);
 
       const refreshPreview = () => {

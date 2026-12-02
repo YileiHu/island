@@ -1,11 +1,11 @@
 ---
 name: ipc-and-data
 description: >-
-  Prism IPC and data-layer changes — use when adding or changing an IPC channel,
-  SQLite table/column, shared domain model, vault scan, or .prism sidecar.
+  Island IPC and data-layer changes — use when adding or changing an IPC channel,
+  SQLite table/column, shared domain model, vault scan, or .vault-meta sidecar.
 whenToUse: >-
   "add IPC channel", "new database column", "change models.ts", "vault scan",
-  "sidecar", "window.prism"
+  "sidecar", "window.desktop"
 user-invocable: true
 ---
 
@@ -25,7 +25,7 @@ user-invocable: true
 2. 需要落库时在 `electron/database.ts` 加 CRUD；行 → 模型映射只在这里做。
 3. `electron/main.ts` 的 `registerIpcHandlers()` 加 `ipcMain.handle("域:动作", …)`：收窄参数；路径先 `findOwningVault`（笔记库 ∪ 日记根），笔记库级操作用 `findOwningNoteVault` / `requireNoteVaultRoot`，日记 IPC 用 `requireDiaryVaultRoot` / `requireDiaryReady`；`registeredVaultPaths()` 只含笔记库，`exclusionRoots()` 负责扫描排除；私密库读写先查解锁态；返回领域模型。
 4. `electron/preload.ts` 对应分组加方法，`ipcRenderer.invoke` 并断言返回类型。
-5. 渲染层只调 `window.prism.*`；失败 toast。
+5. 渲染层只调 `window.desktop.*`；失败 toast。
 6. `npm run docs` 更新 `docs/reference/ipc.md`。
 
 ## B. 新增 main → renderer 事件
@@ -40,7 +40,7 @@ user-invocable: true
 2. 不重排已有迁移；旧库升级必须可重复执行；不加 destructive 迁移。
 3. CRUD 保持 snake_case + 0/1 在边界内转换。
 4. `npm run docs`，并在 `docs/architecture/data-model.md` 补表名与语义。
-5. 手测旧库启动迁移；先备份 `prism.db`（含 `-wal`/`-shm`）。
+5. 手测旧库启动迁移；先备份 `app.db`（含 `-wal`/`-shm`）。
 
 ## D. vault 扫描 / watcher / sidecar
 
@@ -59,5 +59,5 @@ user-invocable: true
 ## 验证与收尾
 
 - 契约变化：`npm run docs` → `npm run docs:check`；收尾 `npm run verify`。
-- 手测：新通道错误路径有 toast；事件取消订阅后不再更新；旧库迁移正常；外部增删文件后列表/搜索更新；私密库锁定/解锁；损坏 `.prism` 不崩。
+- 手测：新通道错误路径有 toast；事件取消订阅后不再更新；旧库迁移正常；外部增删文件后列表/搜索更新；私密库锁定/解锁；损坏 `.vault-meta` 不崩。
 - 整块功能：更新 `docs/architecture/main-process.md` / `data-model.md`，并在 `docs/ai/memory.md`「最近决策」加一行；说明需要用户手测什么。

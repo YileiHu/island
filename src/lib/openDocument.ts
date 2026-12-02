@@ -18,7 +18,7 @@ export async function openNoteWikilink(
 ): Promise<void> {
   let notes: NoteBrief[];
   try {
-    notes = await window.prism.getNoteList(vaultPath);
+    notes = await window.desktop.getNoteList(vaultPath);
   } catch {
     showToast(t["editor.linkNoteFailed"], "error");
     return;
@@ -32,7 +32,7 @@ export async function openNoteWikilink(
   if (!title) return;
   if (/\.\w{1,5}$/i.test(target) && !/\.md$/i.test(target)) return;
   try {
-    const created = await window.prism.createNote(vaultPath, title);
+    const created = await window.desktop.createNote(vaultPath, title);
     openDoc(makeNoteDoc(vaultPath, created.path, created.title));
     showToast(t["editor.linkNoteCreated"].replace("{name}", created.title), "success");
   } catch {

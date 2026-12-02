@@ -5,7 +5,7 @@ import { useToast } from "./toast";
 /**
  * Display names for diary dates in the configured diary vault. Names are
  * presentation-only metadata: they never touch file names, dates or the note
- * index. Like starred dates they live in the vault's `.prism` sidecar, so the
+ * index. Like starred dates they live in the vault's `.vault-meta` sidecar, so the
  * set is only kept while the vault is unlocked. Writes are optimistic; a
  * failed write re-reads the sidecar so concurrent renames cannot leave the UI
  * out of sync.
@@ -27,7 +27,7 @@ export default function useDiaryNames(vaultPath: string, ready: boolean) {
     const vault = vaultRef.current;
     if (!readyRef.current || !vault) return;
     try {
-      const result = await window.prism.getDiaryNames(vault);
+      const result = await window.desktop.getDiaryNames(vault);
       if (vaultRef.current !== vault || !readyRef.current) return;
       const next = new Map(Object.entries(result.names));
       namesRef.current = next;
@@ -63,7 +63,7 @@ export default function useDiaryNames(vaultPath: string, ready: boolean) {
       namesRef.current = optimistic;
       setNames(optimistic);
       try {
-        const result = await window.prism.setDiaryName(vault, date, trimmed);
+        const result = await window.desktop.setDiaryName(vault, date, trimmed);
         if (vaultRef.current === vault && readyRef.current) {
           const next = new Map(Object.entries(result.names));
           namesRef.current = next;
@@ -72,7 +72,7 @@ export default function useDiaryNames(vaultPath: string, ready: boolean) {
       } catch {
         if (vaultRef.current !== vault || !readyRef.current) return;
         try {
-          const fresh = await window.prism.getDiaryNames(vault);
+          const fresh = await window.desktop.getDiaryNames(vault);
           const next = new Map(Object.entries(fresh.names));
           namesRef.current = next;
           setNames(next);

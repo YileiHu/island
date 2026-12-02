@@ -33,7 +33,7 @@ export default function GrowthResolveModal({ open, challenge, onClose, onResolve
     if (!challenge || busy) return;
     setBusy(true);
     try {
-      const result = await window.prism.resolveGrowthChallenge(challenge.id, {
+      const result = await window.desktop.resolveGrowthChallenge(challenge.id, {
         status: outcome,
         reflection,
       });

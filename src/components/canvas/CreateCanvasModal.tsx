@@ -21,7 +21,7 @@ export default function CreateCanvasModal({ vaultPath, onCreated, onClose }: Pro
     if (creating) return;
     setCreating(true);
     try {
-      const file = await window.prism.createCanvas(vaultPath, title, serializeCanvas(createCanvasDoc()));
+      const file = await window.desktop.createCanvas(vaultPath, title, serializeCanvas(createCanvasDoc()));
       notifyCanvasChanged(vaultPath, { created: file.path });
       onCreated(file.path, file.title);
     } catch {

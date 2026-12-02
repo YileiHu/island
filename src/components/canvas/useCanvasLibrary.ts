@@ -24,7 +24,7 @@ export function useCanvasLibrary(vaultPath: string) {
     }
     const request = ++requestRef.current;
     try {
-      const next = await window.prism.listCanvases(vaultPath);
+      const next = await window.desktop.listCanvases(vaultPath);
       if (request === requestRef.current) {
         setFiles(next);
         setLoaded(true);
@@ -53,19 +53,19 @@ export function useCanvasLibrary(vaultPath: string) {
   }, [refresh, vaultPath]);
 
   const create = useCallback(async (title: string) => {
-    const file = await window.prism.createCanvas(vaultPath, title, serializeCanvas(createCanvasDoc()));
+    const file = await window.desktop.createCanvas(vaultPath, title, serializeCanvas(createCanvasDoc()));
     notifyCanvasChanged(vaultPath, { created: file.path });
     return file;
   }, [vaultPath]);
 
   const rename = useCallback(async (file: CanvasFile, title: string) => {
-    const next = await window.prism.renameCanvas(file.path, title);
+    const next = await window.desktop.renameCanvas(file.path, title);
     notifyCanvasChanged(vaultPath, { renamedFrom: file.path, renamedTo: next.path });
     return next;
   }, [vaultPath]);
 
   const remove = useCallback(async (file: CanvasFile) => {
-    await window.prism.trashFile(file.path);
+    await window.desktop.trashFile(file.path);
     notifyCanvasChanged(vaultPath, { deleted: file.path });
   }, [vaultPath]);
 

@@ -147,7 +147,7 @@ LibraryDataProvider
 - **写操作失败**：必须 `useToast()(msg, "error")`；可撤销操作使用 toast `action`（约 5 秒）。
 - **右键菜单**：`useContextMenu()` + `MenuItem[]`；不要自己写浮层定位。
 - **拖拽**：统一 dnd-kit；同列表排序用 `SortableList`（`direction` 纵向 / 横向），跨区用 `DndContext` + `SortableContext`；点击与拖拽共存用 `useDragClickGuard`。标签栏与图片画廊共用它，标签只保留激活态、关闭 / 中键 / 右键与 chrome 样式。
-- **深链**：`window.dispatchEvent(new CustomEvent("prism:open-note", { detail }))`；`App` 在库列表就绪前后都能处理。
+- **深链**：`window.dispatchEvent(new CustomEvent("workspace:open-note", { detail }))`；`App` 在库列表就绪前后都能处理。
 - **错误边界**：`App` 外层 `ErrorBoundary`；模块级错误不要静默吞掉。
 
 ## 常见改动点

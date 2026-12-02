@@ -46,9 +46,9 @@ export default function GrowthAnnualModal({
       // Clearing an existing summary removes the row instead of leaving an
       // invisible note behind; the summary block is the only delete entry.
       if (note && !summary.trim()) {
-        await window.prism.deleteGrowthAnnualNote(year);
+        await window.desktop.deleteGrowthAnnualNote(year);
       } else {
-        await window.prism.saveGrowthAnnualNote({ year, summary });
+        await window.desktop.saveGrowthAnnualNote({ year, summary });
       }
       onSaved();
       onClose();

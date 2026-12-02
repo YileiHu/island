@@ -46,7 +46,7 @@ import type { MenuItem } from "../ContextMenu";
 import type { DiaryEntrySummary, GrowthTask, GrowthTasksPayload } from "../../shared/models";
 import GrowthDiaryHeatmap from "./GrowthDiaryHeatmap";
 import { GrowthDiaryVaultEmpty } from "./GrowthDiaryVault";
-import { GRADE_MARK_FONT_FAMILY } from "./GrowthGradeMark";
+import GrowthDisplayTitle from "./GrowthDisplayTitle";
 import { useDiaryVault } from "../../lib/diaryVault";
 import useDiaryMarks from "../../lib/useDiaryMarks";
 import useDiaryNames from "../../lib/useDiaryNames";
@@ -184,7 +184,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     const key = `${vaultPath}\0${year}`;
     let cancelled = false;
     setArchiveError(false);
-    window.prism
+    window.desktop
       .listDiaryEntries(vaultPath, year)
       .then((result) => {
         if (cancelled) return;
@@ -268,7 +268,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
 
   useEffect(() => {
     if (!vaultPath) return;
-    return window.prism.onVaultUpdated((updatedPath) => {
+    return window.desktop.onVaultUpdated((updatedPath) => {
       if (normalizePath(updatedPath) === normalizePath(vaultPath)) {
         clearDiaryArchiveCache(vaultPath);
         refresh();
@@ -389,7 +389,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     setSupplementDates(new Set());
     if (!vaultPath) return;
     setSupplementLoading(true);
-    void window.prism.getDiaryDates(vaultPath)
+    void window.desktop.getDiaryDates(vaultPath)
       .then((result) => setSupplementDates(new Set(result.dates)))
       .catch(() => {
         showToast(t["common.actionFailed"], "error");
@@ -402,7 +402,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     if (!vaultPath || !supplementDate || supplementBusy || supplementDates.has(supplementDate)) return;
     setSupplementBusy(true);
     try {
-      const result = await window.prism.openOrCreateDiary(vaultPath, supplementDate);
+      const result = await window.desktop.openOrCreateDiary(vaultPath, supplementDate);
       setSupplementOpen(false);
       if (supplementDate === today) {
         onOpenToday();
@@ -562,12 +562,12 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     if (!deletingEntry) return;
     const target = deletingEntry;
     try {
-      const result = await window.prism.trashFile(target.path);
+      const result = await window.desktop.trashFile(target.path);
       if (!result.success) {
         showToast(t["vault.deleteFailed"].replace("{error}", result.error ?? ""), "error");
         throw new Error("trash failed");
       }
-      await window.prism.deleteNotes([target.path]);
+      await window.desktop.deleteNotes([target.path]);
       workspace.closeDoc(noteDocId(target.path));
       setDeletingEntry(null);
       showToast(t["vault.trashed"]);
@@ -586,7 +586,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     if (!vaultPath || !dateTarget || !newDate || newDate === dateTarget.date || movingDate) return;
     setMovingDate(true);
     try {
-      const result = await window.prism.moveDiaryEntry(vaultPath, dateTarget.date, newDate);
+      const result = await window.desktop.moveDiaryEntry(vaultPath, dateTarget.date, newDate);
       // A tab pointed at the old file would save it back into existence.
       workspace.closeDoc(noteDocId(dateTarget.path));
       setDateTarget(null);
@@ -677,12 +677,14 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
       <div className="mx-auto flex w-full max-w-[1120px] flex-col">
         <header className="flex flex-wrap items-end justify-between gap-3 px-1 pb-3">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h2
-              className="text-[28px] font-semibold leading-none tabular-nums text-primary"
-              style={{ fontFamily: GRADE_MARK_FONT_FAMILY }}
+            <GrowthDisplayTitle
+              as="h2"
+              tier="l"
+              glowColor="var(--accent)"
+              className="text-primary"
             >
               {visibleYear}
-            </h2>
+            </GrowthDisplayTitle>
             {!showError ? (
               <span className="text-caption text-faint">
                 {displayReady

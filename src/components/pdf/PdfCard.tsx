@@ -57,7 +57,7 @@ export default function PdfCard({
 
   const handleChooseCover = async () => {
     try {
-      const result = await window.prism.choosePdfCover(doc.id);
+      const result = await window.desktop.choosePdfCover(doc.id);
       if (!result) return;
       onDocUpdated({
         coverVersion: result.coverVersion,
@@ -73,7 +73,7 @@ export default function PdfCard({
 
   const handleResetCover = async () => {
     try {
-      const result = await window.prism.resetPdfCover(doc.id);
+      const result = await window.desktop.resetPdfCover(doc.id);
       onDocUpdated({
         coverVersion: result.coverVersion,
         coverCustom: false,

@@ -99,7 +99,7 @@ export default function GrowthChallengeModal({
         criteria,
       };
       const saved = challenge
-        ? await window.prism.updateGrowthChallenge(
+        ? await window.desktop.updateGrowthChallenge(
             challenge.id,
             locked
               ? content
@@ -110,7 +110,7 @@ export default function GrowthChallengeModal({
                   seasonId: seasonId === "" ? null : Number(seasonId),
                 },
           )
-        : await window.prism.createGrowthChallenge({
+        : await window.desktop.createGrowthChallenge({
             ...content,
             difficultyLevel: Number(difficulty),
             capabilityId: capabilityId === "" ? null : Number(capabilityId),

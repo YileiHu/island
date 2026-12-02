@@ -24,7 +24,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   "shortcuts",
 ];
 
-export const SETTINGS_OPEN_EVENT = "prism:open-settings";
+export const SETTINGS_OPEN_EVENT = "settings:open";
 
 export function isSettingsCategory(value: unknown): value is SettingsCategory {
   return typeof value === "string" && (SETTINGS_CATEGORIES as readonly string[]).includes(value);

@@ -1,7 +1,7 @@
 ---
 name: ui-settings-i18n
 description: >-
-  Prism UI preferences and language — use when adding a setting, settings
+  Island UI preferences and language — use when adding a setting, settings
   section, i18n string, keyboard shortcut, theme, or shared UI control.
 whenToUse: >-
   "add a setting", "settings page", "add translation", "new shortcut",
@@ -25,7 +25,7 @@ user-invocable: true
 
 ## B. 新增设置分区
 
-1. `src/lib/settingsNavigation.ts`：`SettingsCategory`、`SETTINGS_CATEGORIES`、`prism:open-settings` helper。
+1. `src/lib/settingsNavigation.ts`：`SettingsCategory`、`SETTINGS_CATEGORIES`、`settings:open` helper。
 2. `src/components/Settings.tsx`：导航项 + 渲染分支；其他模块用 `openSettingsCategory()` 跳转。
 3. 新建 `components/settings/<Name>Section.tsx`；设置项按 A 注册。
 4. 手测分类切换、`localStorage` 记忆、重置。

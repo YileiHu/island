@@ -95,7 +95,7 @@ export default function GrowthCapabilityModal({
     setBusy(true);
     try {
       if (capability) {
-        await window.prism.updateGrowthCapability(capability.id, {
+        await window.desktop.updateGrowthCapability(capability.id, {
           domainId,
           name: clean,
           halfLife,
@@ -107,7 +107,7 @@ export default function GrowthCapabilityModal({
           notes,
         });
       } else {
-        await window.prism.createGrowthCapability({
+        await window.desktop.createGrowthCapability({
           domainId,
           name: clean,
           level: levelNumber,

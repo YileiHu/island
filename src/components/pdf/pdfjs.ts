@@ -16,7 +16,7 @@ function ensureWorker() {
   GlobalWorkerOptions.workerPort = new PdfWorker();
 }
 
-// Streamed over prism-pdf:// with range requests; auto-fetch stays off so only
+// Streamed over pdf-doc:// with range requests; auto-fetch stays off so only
 // the chunks needed for visible pages are downloaded. CMaps are mandatory for
 // non-embedded CJK fonts and the WASM decoders for scanned JBIG2/JPX pages —
 // without either those PDFs render as blank pages.
@@ -25,10 +25,10 @@ export async function loadPdf(url: string): Promise<PDFDocumentProxy> {
   const task = getDocument({
     url,
     disableAutoFetch: true,
-    cMapUrl: "prism-asset://pdfjs/cmaps/",
+    cMapUrl: "pdf-asset://pdfjs/cmaps/",
     cMapPacked: true,
-    standardFontDataUrl: "prism-asset://pdfjs/standard_fonts/",
-    wasmUrl: "prism-asset://pdfjs/wasm/",
+    standardFontDataUrl: "pdf-asset://pdfjs/standard_fonts/",
+    wasmUrl: "pdf-asset://pdfjs/wasm/",
   });
   return task.promise;
 }

@@ -31,11 +31,11 @@ const ThemeContext = createContext<{
   setMode: () => {},
 });
 
-const THEME_STORAGE_KEY = "prism_theme";
-const MODE_STORAGE_KEY = "prism_mode";
+const THEME_STORAGE_KEY = "ui_theme";
+const MODE_STORAGE_KEY = "ui_mode";
 // First-paint mirror: index.html reads this snapshot before React mounts so a
 // dark-only theme never flashes the system's light palette.
-const APPEARANCE_STORAGE_KEY = "prism_appearance";
+const APPEARANCE_STORAGE_KEY = "ui_appearance";
 
 function readStoredTheme(): string {
   try {
@@ -151,10 +151,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // The DB is the durable home for both keys (main reads them before creating
   // the window); localStorage is only a first-paint mirror.
   useEffect(() => {
-    void window.prism.getSetting("theme").then((raw) => {
+    void window.desktop.getSetting("theme").then((raw) => {
       if (raw === null) {
         // First run after the upgrade — seed the DB from the first-paint mirror
-        void window.prism.setSetting("theme", readStoredTheme());
+        void window.desktop.setSetting("theme", readStoredTheme());
         return;
       }
       const stored = decodeSetting("theme", raw);
@@ -163,9 +163,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void window.prism.getSetting("color_mode").then((raw) => {
+    void window.desktop.getSetting("color_mode").then((raw) => {
       if (raw === null) {
-        void window.prism.setSetting("color_mode", readStoredMode());
+        void window.desktop.setSetting("color_mode", readStoredMode());
         return;
       }
       const stored = decodeSetting("color_mode", raw);
@@ -197,12 +197,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setTheme = useCallback((id: string) => {
     if (!themes.some((t) => t.id === id)) return;
     setThemeIdState(id);
-    void window.prism.setSetting("theme", id);
+    void window.desktop.setSetting("theme", id);
   }, []);
 
   const setMode = useCallback((next: ColorMode) => {
     setModeState(next);
-    void window.prism.setSetting("color_mode", next);
+    void window.desktop.setSetting("color_mode", next);
   }, []);
 
   const theme = appearance.theme;

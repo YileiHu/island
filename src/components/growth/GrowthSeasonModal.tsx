@@ -81,7 +81,7 @@ export default function GrowthSeasonModal({ open, season, onClose, onSaved }: Pr
     setBusy(true);
     try {
       if (season) {
-        await window.prism.updateGrowthSeason(season.id, {
+        await window.desktop.updateGrowthSeason(season.id, {
           title: clean,
           startDate,
           endDate,
@@ -90,7 +90,7 @@ export default function GrowthSeasonModal({ open, season, onClose, onSaved }: Pr
           coverTransform: cover ? coverTransform : null,
         });
       } else {
-        await window.prism.createGrowthSeason({
+        await window.desktop.createGrowthSeason({
           title: clean,
           startDate,
           endDate,
@@ -114,7 +114,7 @@ export default function GrowthSeasonModal({ open, season, onClose, onSaved }: Pr
     if (!season || deleting) return;
     setDeleting(true);
     try {
-      await window.prism.deleteGrowthSeason(season.id);
+      await window.desktop.deleteGrowthSeason(season.id);
       setConfirmDelete(false);
       onSaved();
       close();

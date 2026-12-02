@@ -1,78 +1,43 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-<defs>
-<radialGradient id="body0" gradientUnits="userSpaceOnUse" cx="81.66" cy="75.26" r="299.46"><stop offset="0.0" stop-color="#9D8AFF" stop-opacity="0.680"/><stop offset="0.42" stop-color="#6247EE" stop-opacity="0.803"/><stop offset="1.0" stop-color="#4129B4" stop-opacity="0.970"/></radialGradient>
-<radialGradient id="lit0" gradientUnits="userSpaceOnUse" cx="81.66" cy="75.26" r="299.46"><stop offset="0" stop-color="#FFFFFF" stop-opacity="1"/><stop offset="0.3" stop-color="#FFFFFF" stop-opacity="0"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
-<radialGradient id="shade0" gradientUnits="userSpaceOnUse" cx="81.66" cy="75.26" r="299.46"><stop offset="0" stop-color="#0A1C4C" stop-opacity="0"/><stop offset="0.58" stop-color="#0A1C4C" stop-opacity="0"/><stop offset="1" stop-color="#0A1C4C" stop-opacity="1"/></radialGradient>
-<radialGradient id="body1" gradientUnits="userSpaceOnUse" cx="174.82" cy="174.72" r="289.80"><stop offset="0.0" stop-color="#79B4FF" stop-opacity="0.660"/><stop offset="0.42" stop-color="#2A6FE0" stop-opacity="0.792"/><stop offset="1.0" stop-color="#16439E" stop-opacity="0.970"/></radialGradient>
-<radialGradient id="lit1" gradientUnits="userSpaceOnUse" cx="174.82" cy="174.72" r="289.80"><stop offset="0" stop-color="#FFFFFF" stop-opacity="1"/><stop offset="0.3" stop-color="#FFFFFF" stop-opacity="0"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
-<radialGradient id="shade1" gradientUnits="userSpaceOnUse" cx="174.82" cy="174.72" r="289.80"><stop offset="0" stop-color="#0A1C4C" stop-opacity="0"/><stop offset="0.58" stop-color="#0A1C4C" stop-opacity="0"/><stop offset="1" stop-color="#0A1C4C" stop-opacity="1"/></radialGradient>
-<radialGradient id="body2" gradientUnits="userSpaceOnUse" cx="267.98" cy="274.18" r="280.14"><stop offset="0.0" stop-color="#82ECF9" stop-opacity="0.640"/><stop offset="0.42" stop-color="#16B6D6" stop-opacity="0.776"/><stop offset="1.0" stop-color="#0F86A4" stop-opacity="0.960"/></radialGradient>
-<radialGradient id="lit2" gradientUnits="userSpaceOnUse" cx="267.98" cy="274.18" r="280.14"><stop offset="0" stop-color="#FFFFFF" stop-opacity="1"/><stop offset="0.3" stop-color="#FFFFFF" stop-opacity="0"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
-<radialGradient id="shade2" gradientUnits="userSpaceOnUse" cx="267.98" cy="274.18" r="280.14"><stop offset="0" stop-color="#0A1C4C" stop-opacity="0"/><stop offset="0.58" stop-color="#0A1C4C" stop-opacity="0"/><stop offset="1" stop-color="#0A1C4C" stop-opacity="1"/></radialGradient>
-<filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.50"/></filter>
-<filter id="ground" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="5.00"/></filter>
-<filter id="lit" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.08"/></filter>
-<filter id="shade" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="0.00"/></filter>
-<filter id="sweep" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="29.17"/></filter>
-<filter id="edge" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="0.29"/></filter>
-<clipPath id="clip0"><rect x="39.99999999999997" y="33.599999999999994" width="260.40000000000003" height="260.40000000000003" rx="56.7" transform="rotate(-14 170.2 163.8)" /></clipPath>
-<clipPath id="clip1"><rect x="134.5" y="134.39999999999998" width="252.0" height="252.0" rx="54.6" transform="rotate(0 260.5 260.4)" /></clipPath>
-<clipPath id="clip2"><rect x="229.0" y="235.2" width="243.60000000000002" height="243.60000000000002" rx="52.5" transform="rotate(14 350.8 357.0)" /></clipPath>
-<clipPath id="clipAll">
-<rect x="39.99999999999997" y="33.599999999999994" width="260.40000000000003" height="260.40000000000003" rx="56.7" transform="rotate(-14 170.2 163.8)" />
-<rect x="134.5" y="134.39999999999998" width="252.0" height="252.0" rx="54.6" transform="rotate(0 260.5 260.4)" />
-<rect x="229.0" y="235.2" width="243.60000000000002" height="243.60000000000002" rx="52.5" transform="rotate(14 350.8 357.0)" />
-</clipPath>
-<mask id="mUnion"><rect width="512" height="512" fill="#fff"/><rect x="39.99999999999997" y="33.599999999999994" width="260.40000000000003" height="260.40000000000003" rx="56.7" transform="rotate(-14 170.2 163.8)" fill="#000"/><rect x="134.5" y="134.39999999999998" width="252.0" height="252.0" rx="54.6" transform="rotate(0 260.5 260.4)" fill="#000"/><rect x="229.0" y="235.2" width="243.60000000000002" height="243.60000000000002" rx="52.5" transform="rotate(14 350.8 357.0)" fill="#000"/></mask>
-<mask id="m0"><rect width="512" height="512" fill="#fff"/><rect x="39.99999999999997" y="33.599999999999994" width="260.40000000000003" height="260.40000000000003" rx="56.7" transform="rotate(-14 170.2 163.8)" fill="#000"/></mask>
-<mask id="m1"><rect width="512" height="512" fill="#fff"/><rect x="134.5" y="134.39999999999998" width="252.0" height="252.0" rx="54.6" transform="rotate(0 260.5 260.4)" fill="#000"/></mask>
-<mask id="m2"><rect width="512" height="512" fill="#fff"/><rect x="229.0" y="235.2" width="243.60000000000002" height="243.60000000000002" rx="52.5" transform="rotate(14 350.8 357.0)" fill="#000"/></mask>
-</defs>
-<g mask="url(#mUnion)" filter="url(#ground)" fill="#04081C" fill-opacity="0.22" transform="translate(2 4)">
-<rect x="39.99999999999997" y="33.599999999999994" width="260.40000000000003" height="260.40000000000003" rx="56.7" transform="rotate(-14 170.2 163.8)" />
-<rect x="134.5" y="134.39999999999998" width="252.0" height="252.0" rx="54.6" transform="rotate(0 260.5 260.4)" />
-<rect x="229.0" y="235.2" width="243.60000000000002" height="243.60000000000002" rx="52.5" transform="rotate(14 350.8 357.0)" />
-</g>
-<g mask="url(#m0)" filter="url(#shadow)" fill="#06102C" fill-opacity="0.26" transform="translate(3 7)">
-<rect x="39.99999999999997" y="33.599999999999994" width="260.40000000000003" height="260.40000000000003" rx="56.7" transform="rotate(-14 170.2 163.8)" />
-</g>
-<rect x="39.99999999999997" y="33.599999999999994" width="260.40000000000003" height="260.40000000000003" rx="56.7" transform="rotate(-14 170.2 163.8)" fill="url(#body0)"/>
-<g clip-path="url(#clip0)" filter="url(#lit)" style="mix-blend-mode:screen">
-<rect x="39.99999999999997" y="33.599999999999994" width="260.40000000000003" height="260.40000000000003" rx="56.7" transform="rotate(-14 170.2 163.8)" fill="url(#lit0)" fill-opacity="0.13"/>
-</g>
-<g clip-path="url(#clip0)" filter="url(#shade)">
-<rect x="39.99999999999997" y="33.599999999999994" width="260.40000000000003" height="260.40000000000003" rx="56.7" transform="rotate(-14 170.2 163.8)" fill="url(#shade0)" fill-opacity="0.26"/>
-</g>
-<g clip-path="url(#clip0)" style="mix-blend-mode:screen">
-<rect x="39.99999999999997" y="33.599999999999994" width="260.40000000000003" height="260.40000000000003" rx="56.7" transform="rotate(-14 170.2 163.8)" fill="none" stroke="#EAF7FF" stroke-width="3" stroke-opacity="0.132" style="filter:url(#edge)"/>
-</g>
-<g mask="url(#m1)" filter="url(#shadow)" fill="#06102C" fill-opacity="0.26" transform="translate(3 7)">
-<rect x="134.5" y="134.39999999999998" width="252.0" height="252.0" rx="54.6" transform="rotate(0 260.5 260.4)" />
-</g>
-<rect x="134.5" y="134.39999999999998" width="252.0" height="252.0" rx="54.6" transform="rotate(0 260.5 260.4)" fill="url(#body1)"/>
-<g clip-path="url(#clip1)" filter="url(#lit)" style="mix-blend-mode:screen">
-<rect x="134.5" y="134.39999999999998" width="252.0" height="252.0" rx="54.6" transform="rotate(0 260.5 260.4)" fill="url(#lit1)" fill-opacity="0.13"/>
-</g>
-<g clip-path="url(#clip1)" filter="url(#shade)">
-<rect x="134.5" y="134.39999999999998" width="252.0" height="252.0" rx="54.6" transform="rotate(0 260.5 260.4)" fill="url(#shade1)" fill-opacity="0.26"/>
-</g>
-<g clip-path="url(#clip1)" style="mix-blend-mode:screen">
-<rect x="134.5" y="134.39999999999998" width="252.0" height="252.0" rx="54.6" transform="rotate(0 260.5 260.4)" fill="none" stroke="#EAF7FF" stroke-width="3" stroke-opacity="0.132" style="filter:url(#edge)"/>
-</g>
-<g mask="url(#m2)" filter="url(#shadow)" fill="#06102C" fill-opacity="0.26" transform="translate(3 7)">
-<rect x="229.0" y="235.2" width="243.60000000000002" height="243.60000000000002" rx="52.5" transform="rotate(14 350.8 357.0)" />
-</g>
-<rect x="229.0" y="235.2" width="243.60000000000002" height="243.60000000000002" rx="52.5" transform="rotate(14 350.8 357.0)" fill="url(#body2)"/>
-<g clip-path="url(#clip2)" filter="url(#lit)" style="mix-blend-mode:screen">
-<rect x="229.0" y="235.2" width="243.60000000000002" height="243.60000000000002" rx="52.5" transform="rotate(14 350.8 357.0)" fill="url(#lit2)" fill-opacity="0.13"/>
-</g>
-<g clip-path="url(#clip2)" filter="url(#shade)">
-<rect x="229.0" y="235.2" width="243.60000000000002" height="243.60000000000002" rx="52.5" transform="rotate(14 350.8 357.0)" fill="url(#shade2)" fill-opacity="0.26"/>
-</g>
-<g clip-path="url(#clip2)" style="mix-blend-mode:screen">
-<rect x="229.0" y="235.2" width="243.60000000000002" height="243.60000000000002" rx="52.5" transform="rotate(14 350.8 357.0)" fill="none" stroke="#EAF7FF" stroke-width="3" stroke-opacity="0.132" style="filter:url(#edge)"/>
-</g>
-<g clip-path="url(#clipAll)" style="mix-blend-mode:screen">
-<ellipse cx="120" cy="120" rx="230" ry="230" fill="#E9F6FF" fill-opacity="0.12" filter="url(#sweep)"/>
-</g>
+  <defs>
+    <linearGradient id="coral" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E0A996"/>
+      <stop offset="0.45" stop-color="#C58472"/>
+      <stop offset="1" stop-color="#96594B"/>
+    </linearGradient>
+    <linearGradient id="champagne" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E8D3B2"/>
+      <stop offset="0.45" stop-color="#C9AC80"/>
+      <stop offset="1" stop-color="#95764F"/>
+    </linearGradient>
+    <linearGradient id="sage" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#CBD6C1"/>
+      <stop offset="0.45" stop-color="#93A786"/>
+      <stop offset="1" stop-color="#61775A"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="0.30" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="0.60" stop-color="#2E2E2A" stop-opacity="0"/>
+      <stop offset="1" stop-color="#2E2E2A" stop-opacity="0.12"/>
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(256 256) scale(1.2093) translate(-256 -256)">
+  <!-- Back card: coral -->
+  <g transform="rotate(-15 180 176)">
+    <rect x="66" y="62" width="228" height="228" rx="50" fill="url(#coral)"/>
+    <rect x="66" y="62" width="228" height="228" rx="50" fill="url(#sheen)"/>
+  </g>
+
+  <!-- Middle card: champagne gold -->
+  <rect x="142" y="142" width="228" height="228" rx="50" fill="url(#champagne)"/>
+  <rect x="142" y="142" width="228" height="228" rx="50" fill="url(#sheen)"/>
+
+  <!-- Front card: sage -->
+  <g transform="rotate(15 332 336)">
+    <rect x="218" y="222" width="228" height="228" rx="50" fill="url(#sage)"/>
+    <rect x="218" y="222" width="228" height="228" rx="50" fill="url(#sheen)"/>
+  </g>
+  </g>
 </svg>

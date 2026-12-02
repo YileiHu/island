@@ -24,7 +24,10 @@ for (let i = 0; i < args.length; i++) {
 }
 
 function vaultsFromDb() {
-  const dbPath = path.join(process.env.APPDATA ?? "", "prism", "prism.db");
+  const userData =
+    process.env.ISLAND_USER_DATA?.trim() ||
+    path.join(process.env.APPDATA ?? "", "island");
+  const dbPath = path.join(userData, "app.db");
   try {
     const db = new DatabaseSync(dbPath, { readOnly: true });
     const row = db.prepare("SELECT value FROM settings WHERE key = ?").get("vault_paths");
@@ -186,7 +189,7 @@ function processFile(file, stats, samples, backup) {
 }
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-const backupRoot = path.join(os.tmpdir(), `prism-embed-migration-${stamp}`);
+const backupRoot = path.join(os.tmpdir(), `embed-migration-${stamp}`);
 const vaults = (vaultArgs.length > 0 ? vaultArgs : vaultsFromDb()).filter((v) => fs.existsSync(v));
 
 if (vaults.length === 0) {

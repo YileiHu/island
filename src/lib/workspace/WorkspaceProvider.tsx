@@ -180,22 +180,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     hydratingRef.current = true;
     try {
       const [rawWorkspace, rawRestore] = await Promise.all([
-        window.prism.getSetting(WORKSPACE_KEY),
-        window.prism.getSetting(RESTORE_KEY),
+        window.desktop.getSetting(WORKSPACE_KEY),
+        window.desktop.getSetting(RESTORE_KEY),
       ]);
       const restore = rawRestore === null ? true : rawRestore !== "false" && rawRestore !== "0";
 
       // Private vaults start locked: never scan them or restore tabs whose
       // titles (and files) they contain. Persisted title text is dropped by the
       // next workspace save.
-      const statuses = await window.prism.getVaultPrivacyStatuses().catch(() => []);
+      const statuses = await window.desktop.getVaultPrivacyStatuses().catch(() => []);
       const privateKeys = new Set(
         statuses.filter((status) => status.private).map((status) => normalizePath(status.path)),
       );
       // The diary store is a separate registry; read it before restoring tabs
       // so its titles never depend on a note index. Locked diary tabs stay
       // dropped, matching private note vaults.
-      const diaryState = await window.prism.getDiaryVaultState().catch(() => null);
+      const diaryState = await window.desktop.getDiaryVaultState().catch(() => null);
       const diaryVaultPath = diaryState?.path ?? "";
       const diaryRestorePath = diaryState?.exists && diaryState.private && !diaryState.locked
         ? diaryState.path
@@ -211,7 +211,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           return;
         }
         try {
-          const summary = await window.prism.getVaultLibrarySummary(vault.path);
+          const summary = await window.desktop.getVaultLibrarySummary(vault.path);
           noteMaps.set(
             key,
             new Map(summary.notes.map((note) => [normalizePath(note.path), note.title])),
@@ -229,10 +229,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       let pdfRepoPath = "";
       let pdfTitles = new Map<string, string>();
       try {
-        const pdfState = await window.prism.getPdfState();
+        const pdfState = await window.desktop.getPdfState();
         if (pdfState.repoPath && pdfState.exists) {
           pdfRepoPath = pdfState.repoPath;
-          const docs = await window.prism.listPdfs();
+          const docs = await window.desktop.listPdfs();
           pdfTitles = new Map(docs.map((doc) => [relKey(doc.relPath), doc.title]));
         }
       } catch {
@@ -295,7 +295,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         for (const vault of vaults) {
           let legacy: { paths?: unknown[]; active?: unknown } | null = null;
           try {
-            const raw = await window.prism.getSetting(`note_tabs_${vault.path}`);
+            const raw = await window.desktop.getSetting(`note_tabs_${vault.path}`);
             if (raw) legacy = JSON.parse(raw) as { paths?: unknown[]; active?: unknown };
           } catch {
             legacy = null;
@@ -315,7 +315,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (pdfRepoPath) {
           let legacy: { paths?: unknown[]; active?: unknown } | null = null;
           try {
-            const raw = await window.prism.getSetting(`pdf_tabs_${pdfRepoPath}`);
+            const raw = await window.desktop.getSetting(`pdf_tabs_${pdfRepoPath}`);
             if (raw) legacy = JSON.parse(raw) as { paths?: unknown[]; active?: unknown };
           } catch {
             legacy = null;
@@ -392,7 +392,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       library: state.library,
     };
     const timer = setTimeout(() => {
-      void window.prism.setSetting(WORKSPACE_KEY, JSON.stringify(payload)).catch(() => {
+      void window.desktop.setSetting(WORKSPACE_KEY, JSON.stringify(payload)).catch(() => {
         // Keep the in-memory workspace; the next change retries.
       });
     }, 150);

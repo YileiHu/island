@@ -11,7 +11,7 @@ import {
 function overlayOpen(): boolean {
   return (
     document.querySelector('[role="dialog"][aria-modal="true"]') !== null ||
-    document.querySelector("[data-prism-menu]") !== null
+    document.querySelector("[data-menu-root]") !== null
   );
 }
 
@@ -27,15 +27,15 @@ export function useGlobalShortcuts(activeTab: string, isVaultTab: boolean) {
       if (e.repeat || e.isComposing || e.key === "Process") return;
       // Container block editors own the keyboard while focused (Ctrl+E/F must
       // not toggle modes or steal focus mid-edit).
-      if (e.target instanceof Element && e.target.closest("[data-prism-subeditor]")) return;
+      if (e.target instanceof Element && e.target.closest("[data-subeditor]")) return;
       if (overlayOpen()) return;
       // The settings recorder owns the keyboard while it is listening.
-      if (e.target instanceof Element && e.target.closest("[data-prism-shortcut-recorder]")) return;
+      if (e.target instanceof Element && e.target.closest("[data-shortcut-recorder]")) return;
       const combo = shortcutFromEvent(e);
       if (!combo) return;
       const action = SHORTCUT_ACTIONS.find((candidate) => shortcuts[candidate] === combo);
       if (!action) return;
-      // Bringing the main window forward only matters while Prism is unfocused;
+      // Bringing the main window forward only matters while Island is unfocused;
       // main's OS-level registration owns that. Leave the in-app key untouched.
       if (action === "showMain") return;
       // Quick capture is app-wide, not vault-scoped. The OS-level shortcut in

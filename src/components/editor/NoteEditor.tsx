@@ -312,8 +312,8 @@ export default function NoteEditor({
     if (!view || e.button !== 0 || !containerSession(view.state)) return;
     const target = e.target as HTMLElement | null;
     if (!target) return;
-    if (target.closest("[data-prism-subeditor], [data-prism-container-edit]")) return;
-    if (target.closest("button, a, input, textarea, select, [data-prism-menu]")) return;
+    if (target.closest("[data-subeditor], [data-container-edit]")) return;
+    if (target.closest("button, a, input, textarea, select, [data-menu-root]")) return;
     const blockEl = target.closest<HTMLElement>("[data-block-kind]");
     if (blockEl) {
       if (blockEl.dataset.blockKind === "embed") commitActiveBlock(view, false);
@@ -628,7 +628,7 @@ export default function NoteEditor({
     // a fresh save instead of being silently swallowed
     dirtyRef.current = false;
     setDirty(false);
-    return window.prism.saveNote(savedPath, content)
+    return window.desktop.saveNote(savedPath, content)
       .then(() => setSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })))
       .catch((error: unknown) => {
         // A locked private vault is not a deleted note — keep the tab, warn.
@@ -665,9 +665,9 @@ export default function NoteEditor({
     setEditOutline([]);
 
     (async () => {
-      let note: Awaited<ReturnType<typeof window.prism.readNote>>;
+      let note: Awaited<ReturnType<typeof window.desktop.readNote>>;
       try {
-        note = await window.prism.readNote(notePath);
+        note = await window.desktop.readNote(notePath);
       } catch {
         if (cancelled) return;
         setLoadFailed(true);
@@ -692,7 +692,7 @@ export default function NoteEditor({
         try {
           const ext = (file.type.split("/")[1] || "png").replace("jpeg", "jpg");
           const buf = await file.arrayBuffer();
-          const ref = await window.prism.saveAttachment(vaultPath, ext, buf);
+          const ref = await window.desktop.saveAttachment(vaultPath, ext, buf);
           const target = await imagePathFor(ref, vaultPath, notePath);
           return `![[${target}]]`;
         } catch {
@@ -703,7 +703,7 @@ export default function NoteEditor({
       const baseHooks: Omit<LivePreviewHooks, "createSubEditor"> = {
         onSave: () => saveNowRef.current(),
         onOpenWikilink,
-        onOpenLink: (url) => void window.prism.openUrl(url),
+        onOpenLink: (url) => void window.desktop.openUrl(url),
         onOpenEmbed: (target) => onOpenEmbedRef.current(target),
         assetCtx: assetContext,
         embedLabels: () => embedLabelsRef.current,
@@ -806,13 +806,13 @@ export default function NoteEditor({
   // ---- External modifications reload the doc unless there are unsaved edits ----
 
   useEffect(() => {
-    return window.prism.onVaultUpdated((changedVault) => {
+    return window.desktop.onVaultUpdated((changedVault) => {
       if (norm(changedVault) !== norm(vaultPath) || dirtyRef.current) return;
       const view = viewRef.current;
       if (!view || containerSession(view.state)) return;
       void (async () => {
         try {
-          const note = await window.prism.readNote(notePathRef.current);
+          const note = await window.desktop.readNote(notePathRef.current);
           const incoming = note.content.replace(/\r\n/g, "\n");
           crlfRef.current = note.content.includes("\r\n");
           if (dirtyRef.current || !viewRef.current) return;
@@ -1105,9 +1105,9 @@ export default function NoteEditor({
       // on the old path and the remount at the new path reads it back intact
       await saveNowRef.current();
       try {
-        const result = await window.prism.renameNote(vaultPath, notePath, nextTitle);
+        const result = await window.desktop.renameNote(vaultPath, notePath, nextTitle);
         onNoteRenamed?.(result.path, result.title);
-        window.dispatchEvent(new Event("gtd-project-links-changed"));
+        window.dispatchEvent(new Event("project-links:changed"));
         showToast(t["vault.renamed"].replace("{name}", result.title));
       } catch {
         showToast(t["vault.renameFailed"], "error");

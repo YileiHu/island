@@ -1,7 +1,7 @@
 import { LEVEL_GRADES, levelGrade, levelIndex } from "../../lib/growth";
 import {
-  SOVEREIGN_LETTER,
-  SOVEREIGN_RAINBOW_LINEAR,
+  SSS_LETTER,
+  SSS_RAINBOW_LINEAR,
   gradeColor,
 } from "../../lib/colors";
 import {
@@ -76,11 +76,11 @@ export default function GrowthLevelBar({
                 className={`block ${heightClass} w-full rounded-chip`}
                 style={{
                   transform: "skewX(-18deg)",
-                  backgroundImage: SOVEREIGN_RAINBOW_LINEAR,
-                  filter: `drop-shadow(0 0 3px ${SOVEREIGN_LETTER}cc)`,
+                  backgroundImage: SSS_RAINBOW_LINEAR,
+                  filter: `drop-shadow(0 0 3px ${SSS_LETTER}cc)`,
                   boxShadow:
                     targetIndex === index
-                      ? `inset 0 0 0 1px ${SOVEREIGN_LETTER}`
+                      ? `inset 0 0 0 1px ${SSS_LETTER}`
                       : undefined,
                 }}
               />

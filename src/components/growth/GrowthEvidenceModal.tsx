@@ -54,7 +54,7 @@ export default function GrowthEvidenceModal({
     if (!clean) return;
     setBusy(true);
     try {
-      await window.prism.addGrowthEvidence(capabilityId, {
+      await window.desktop.addGrowthEvidence(capabilityId, {
         kind,
         title: clean,
         detail: detail.trim(),

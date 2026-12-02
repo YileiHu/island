@@ -4,9 +4,9 @@ import { useAnimatedValues } from "../../lib/useAnimatedValues";
 import { useElementSize } from "../useElementSize";
 import { levelGrade, scoreLevel } from "../../lib/growth";
 import {
-  SOVEREIGN_FILL,
-  SOVEREIGN_LETTER,
-  SOVEREIGN_RAINBOW_STOPS,
+  SSS_FILL,
+  SSS_LETTER,
+  SSS_RAINBOW_STOPS,
   gradeColor,
 } from "../../lib/colors";
 import GrowthGradeMark, {
@@ -361,7 +361,7 @@ export default function GrowthRadar({
         >
           <defs>
             <linearGradient id={rainbowId} x1="0" y1="0" x2="1" y2="1">
-              {SOVEREIGN_RAINBOW_STOPS.map(([offset, color]) => (
+              {SSS_RAINBOW_STOPS.map(([offset, color]) => (
                 <stop key={offset} offset={offset} stopColor={color} />
               ))}
             </linearGradient>
@@ -509,7 +509,7 @@ export default function GrowthRadar({
                     cx={center + x}
                     cy={center + y}
                     r={1.5}
-                    fill={SOVEREIGN_LETTER}
+                    fill={SSS_LETTER}
                     opacity={0.9}
                   />
                 )}
@@ -517,7 +517,7 @@ export default function GrowthRadar({
                   x={center + x}
                   y={center + y - 10}
                   textAnchor="middle"
-                  fill={sovereign ? SOVEREIGN_LETTER : palette.name}
+                  fill={sovereign ? SSS_LETTER : palette.name}
                   stroke={sovereign ? "none" : "rgb(var(--c-surface))"}
                   strokeWidth={sovereign ? 0 : 2.4}
                   paintOrder="stroke"
@@ -527,7 +527,7 @@ export default function GrowthRadar({
                     fontWeight: GRADE_MARK_FONT_WEIGHT,
                     letterSpacing: GRADE_MARK_TRACKING,
                     filter: sovereign
-                      ? `drop-shadow(0 0 1.5px light-dark(${SOVEREIGN_FILL}dd, ${SOVEREIGN_LETTER}cc)) drop-shadow(0 0 4px light-dark(${SOVEREIGN_FILL}77, ${SOVEREIGN_LETTER}55))`
+                      ? `drop-shadow(0 0 1.5px light-dark(${SSS_FILL}dd, ${SSS_LETTER}cc)) drop-shadow(0 0 4px light-dark(${SSS_FILL}77, ${SSS_LETTER}55))`
                       : undefined,
                   }}
                 >

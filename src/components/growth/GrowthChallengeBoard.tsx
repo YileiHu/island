@@ -116,8 +116,8 @@ export default function GrowthChallengeBoard({
   // detail floating over the document tab.
   useEffect(() => {
     const close = () => setDetail(null);
-    window.addEventListener("prism:growth-close-details", close);
-    return () => window.removeEventListener("prism:growth-close-details", close);
+    window.addEventListener("growth:close-details", close);
+    return () => window.removeEventListener("growth:close-details", close);
   }, []);
   const [selectedSeasonId, setSelectedSeasonId] = useState<number | null>(focusSeasonId);
   // Drag order shown until the refetch lands, so the row does not snap back.
@@ -239,7 +239,7 @@ export default function GrowthChallengeBoard({
     // Paint the new order before the network round-trip; the effect above
     // clears it as soon as the refreshed parent snapshot arrives.
     setPendingOrder({ seasonId: activeSeason.id, ids, source: challenges });
-    void window.prism
+    void window.desktop
       .reorderGrowthChallenges(ids)
       .then(() => onChanged())
       .catch(() => {
@@ -345,7 +345,7 @@ export default function GrowthChallengeBoard({
   const removeChallenge = async () => {
     if (!deletingChallenge) return;
     try {
-      await window.prism.deleteGrowthChallenge(deletingChallenge.id);
+      await window.desktop.deleteGrowthChallenge(deletingChallenge.id);
       onChanged();
       setDeletingChallenge(null);
     } catch {

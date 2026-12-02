@@ -1,4 +1,4 @@
-// Shared source parsing and reference-document generation for Prism.
+// Shared source parsing and reference-document generation for Island.
 //
 // Used by scripts/ai/gen-reference.mjs (writes docs/reference/*.md) and
 // scripts/ai/check-docs.mjs (re-generates in memory and validates contracts).
@@ -177,7 +177,7 @@ function objectBodyAfter(text, marker) {
 }
 
 // ---------------------------------------------------------------------------
-// Preload API (window.prism)
+// Preload API (window.desktop)
 // ---------------------------------------------------------------------------
 
 /**
@@ -458,10 +458,10 @@ export function generateIpc(data) {
   const { preload, main } = data;
   const lines = [];
   lines.push(BANNER("`electron/preload.ts` and `electron/main.ts`"));
-  lines.push("# IPC 参考（window.prism）");
+  lines.push("# IPC 参考（window.desktop）");
   lines.push("");
   lines.push(
-    "Renderer 只能通过 `window.prism` 访问主进程；本文件由源码生成，通道与 handler 的一致性由 `npm run docs:check` 保证。",
+    "Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生成，通道与 handler 的一致性由 `npm run docs:check` 保证。",
   );
   lines.push("");
   lines.push("## 总览");
@@ -544,7 +544,7 @@ export function generateDatabase(data) {
   lines.push("# 数据库参考");
   lines.push("");
   lines.push(
-    `SQLite 文件位于 Electron \`userData/prism.db\`，WAL 模式。本文件直接抽取建表语句，共 **${database.tables.length}** 张表；语义与迁移说明见 \`docs/architecture/data-model.md\`。`,
+    `SQLite 文件位于 Electron \`userData/app.db\`，WAL 模式。本文件直接抽取建表语句，共 **${database.tables.length}** 张表；语义与迁移说明见 \`docs/architecture/data-model.md\`。`,
   );
   lines.push("");
   lines.push(`源码：${safeSourceLink("electron/database.ts", "database.ts")}`);
@@ -816,7 +816,7 @@ export function generateUiInventory() {
   lines.push(sharedClasses.map((name) => `\`.${name}\``).join(" "));
   lines.push("");
   lines.push(
-    "> 编辑器/白板专用的 `.cm-*`、`.md-*`、`.prism-canvas*` 类不在本清单内，见 [编辑器](../architecture/editor.md) 与 [白板](../architecture/canvas.md)。",
+    "> 编辑器/白板专用的 `.cm-*`、`.md-*`、`.canvas-*` 类不在本清单内，见 [编辑器](../architecture/editor.md) 与 [白板](../architecture/canvas.md)。",
   );
   lines.push("");
   return lines.join("\n");

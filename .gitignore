@@ -8,11 +8,7 @@ release/
 .DS_Store
 Thumbs.db
 .claude/
-# Agent task skills are project source; other local DSH state stays ignored.
-.dsh/*
-!.dsh/skills/
-.dsh-acl-recovery/
-# WorkBuddy 本地状态（技能副本、记忆日志）：技能源在 .dsh/skills，此处只是加载器可读的镜像。
+# WorkBuddy 本地状态（记忆日志等），不进版本库
 .workbuddy-ai/*
 public/icon*.png
 public/icon.ico

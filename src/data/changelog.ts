@@ -22,6 +22,24 @@ export interface ChangelogEntry {
 
 const changelog: ChangelogEntry[] = [
   {
+    version: "2.0.0",
+    date: "2026-12-02",
+    summary:
+      "2.0.0 作为新基线：产品名、数据布局、安装身份和内部契约统一到 Island，并移除了 Prism 兼容层与 SQL schema 迁移。2.0.0 起不兼容旧 profile、旧备份格式、旧环境变量或旧数据库 schema；旧 Prism 安装需要手动卸载。旧版本更新日志仍然保留，并在侧栏用分隔线与 2.0.0 区分。",
+    changes: [
+      "产品名与安装显示名改为 Island；内部桥接、协议、事件与样式类去品牌化",
+      "笔记库 / PDF 库 / 日记库只使用 .vault-meta；不再读取旧 .prism",
+      "应用数据固定为 %APPDATA%\\island，数据库 app.db；不迁移旧 profile",
+      "UI 偏好只使用 ui_*；不再读取旧 prism_* 键",
+      "养成备份只导出 / 导入 growth-backup",
+      "删除 Prism 兼容层与 SQL schema 迁移，2.0.0 作为独立基线",
+      "移除 AI 白板 MCP 集成、DSH 专用 bundle 与插件市场资产",
+      "安装身份改为 com.island.knowledge；旧 Prism 安装不自动覆盖，需手动卸载",
+      "Windows 登录项改为 island",
+      "旧版本更新日志保留，侧栏以分隔线区分 2.0.0",
+    ],
+  },
+  {
     version: "1.1.3",
     date: "2026-12-02",
     summary:

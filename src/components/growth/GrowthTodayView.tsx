@@ -100,7 +100,7 @@ export default function GrowthTodayView({
       return;
     }
     let cancelled = false;
-    window.prism
+    window.desktop
       .getDiaryToday(vaultPath, today)
       .then((result) => {
         if (cancelled) return;
@@ -134,7 +134,7 @@ export default function GrowthTodayView({
 
   useEffect(() => {
     if (!vaultPath) return;
-    return window.prism.onVaultUpdated((updatedPath) => {
+    return window.desktop.onVaultUpdated((updatedPath) => {
       if (normalizePath(updatedPath) === normalizePath(vaultPath)) refresh();
     });
   }, [vaultPath, refresh]);
@@ -147,7 +147,7 @@ export default function GrowthTodayView({
   const createToday = useCallback(async () => {
     if (!vaultPath) return;
     try {
-      const result = await window.prism.openOrCreateDiary(vaultPath, today);
+      const result = await window.desktop.openOrCreateDiary(vaultPath, today);
       setTodayPath(result.path);
       refresh();
     } catch {
@@ -289,7 +289,7 @@ export default function GrowthTodayView({
             vaultPath,
             target,
             workspace.openDoc,
-            (url) => { void window.prism.openUrl(url); },
+            (url) => { void window.desktop.openUrl(url); },
           )}
         />
       </Suspense>

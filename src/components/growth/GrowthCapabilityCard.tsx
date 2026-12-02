@@ -22,12 +22,12 @@ import type {
   GrowthTasksPayload,
 } from "../../shared/models";
 import { capabilityDisplay, capabilityGap, levelGrade } from "../../lib/growth";
-import GrowthGradeMark, { HERO_GRADE_TEXT_SHADOW } from "./GrowthGradeMark";
+import GrowthGradeMark from "./GrowthGradeMark";
+import GrowthDisplayTitle from "./GrowthDisplayTitle";
 import GrowthDomainBadge from "./GrowthDomainBadge";
 import {
-  SOVEREIGN_FILL,
-  SOVEREIGN_RAINBOW_CONIC,
-  SOVEREIGN_TEXT_SHADOW,
+  SSS_FILL,
+  SSS_RAINBOW_CONIC,
   gradeColor,
   tagColor,
   type TagColorKey,
@@ -115,8 +115,8 @@ export default function GrowthCapabilityCard({
     let cancelled = false;
     setLoading(true);
     Promise.all([
-      window.prism.listGrowthEvidence(capabilityId),
-      window.prism.listGrowthSnapshots(capabilityId),
+      window.desktop.listGrowthEvidence(capabilityId),
+      window.desktop.listGrowthSnapshots(capabilityId),
     ])
       .then(([rows, history]) => {
         if (cancelled) return;
@@ -132,7 +132,7 @@ export default function GrowthCapabilityCard({
     if (!deletingEvidence) return;
     const target = deletingEvidence;
     try {
-      await window.prism.deleteGrowthEvidence(target.id);
+      await window.desktop.deleteGrowthEvidence(target.id);
       setEvidence((rows) => rows.filter((row) => row.id !== target.id));
       setDeletingEvidence(null);
       onChanged();
@@ -265,8 +265,8 @@ export default function GrowthCapabilityCard({
   const sovereignBorder = grade === "SSS";
   const summaryStyle: CSSProperties = sovereignBorder
     ? {
-        backgroundColor: SOVEREIGN_FILL,
-        backgroundImage: `linear-gradient(${SOVEREIGN_FILL}, ${SOVEREIGN_FILL}), ${SOVEREIGN_RAINBOW_CONIC}`,
+        backgroundColor: SSS_FILL,
+        backgroundImage: `linear-gradient(${SSS_FILL}, ${SSS_FILL}), ${SSS_RAINBOW_CONIC}`,
         backgroundClip: "padding-box, border-box",
         backgroundOrigin: "border-box",
         borderColor: "transparent",
@@ -274,11 +274,10 @@ export default function GrowthCapabilityCard({
         borderStyle: "solid",
       }
     : { borderColor: gradePalette.name, borderWidth: 2 };
-  // The capability name carries the grade colour; SSS reuses the exact halo of
-  // its hero letter (the card forces dark, so it reads as the white glow).
-  const nameStyle: CSSProperties = sovereignBorder
-    ? { color: gradePalette.name, textShadow: SOVEREIGN_TEXT_SHADOW }
-    : { color: gradePalette.name, textShadow: HERO_GRADE_TEXT_SHADOW };
+  // The capability name carries the grade colour; SSS glows white because its
+  // summary card forces dark mode, so `gradePalette.name` resolves to the light
+  // tone there.
+  const nameGlowColor = sovereignBorder ? gradePalette.name : gradePalette.bar;
   const summaryCard = (
     <SectionCard
       title={domain?.name ?? t["growth.capability.summary"]}
@@ -296,19 +295,24 @@ export default function GrowthCapabilityCard({
             {/* The name group is centred against the 64px letter; inside it the
                 dash / name / score keep one baseline. */}
             <div className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span
-                aria-hidden
-                className="select-none text-[32px] font-normal leading-tight text-faint"
+              <GrowthDisplayTitle
+                as="span"
+                ariaHidden
+                tier="l"
+                glowColor={nameGlowColor}
+                className="select-none text-faint"
               >
                 -
-              </span>
-              <h3
-                className="min-w-0 max-w-full break-words text-[32px] font-semibold leading-tight"
-                style={nameStyle}
+              </GrowthDisplayTitle>
+              <GrowthDisplayTitle
+                tier="l"
+                glowColor={nameGlowColor}
+                className="min-w-0 max-w-full break-words"
+                style={{ color: gradePalette.name }}
                 title={capability.name}
               >
                 {capability.name}
-              </h3>
+              </GrowthDisplayTitle>
               <span className="text-caption tabular-nums text-muted">{display.score}</span>
             </div>
           </div>

@@ -44,7 +44,7 @@ export interface LivePreviewHooks {
   onOpenWikilink: (target: string) => void;
   onOpenLink: (url: string) => void;
   onOpenEmbed: (target: EmbedOpenTarget) => void;
-  // Resolves vault-relative image refs to prism-file:// URLs for the
+  // Resolves vault-relative image refs to vault-file:// URLs for the
   // edit-mode embed widgets
   assetCtx: AssetContext;
   embedLabels?: () => EmbedLabels;

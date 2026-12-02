@@ -5,9 +5,21 @@
 /* Grade letters (C–SSS): Orbitron, SIL OFL 1.1. The unmodified variable font
    ships with its license in public/licenses/Orbitron-OFL.txt. */
 @font-face {
-  font-family: "Prism Grade";
+  font-family: "Grade Display";
   src: url("./assets/fonts/orbitron-grade.ttf") format("truetype");
   font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* CJK companion for poster titles: Glow Sans SC (未来荧黑), normal width, bold
+   weight only — Orbitron has no CJK glyphs and the geometric Glow Sans keeps
+   the poster's squared, futuristic tone. SIL OFL 1.1, license in
+   public/licenses/GlowSans-OFL.txt. */
+@font-face {
+  font-family: "Glow Sans SC";
+  src: url("./assets/fonts/glow-sans-sc-bold.otf") format("opentype");
+  font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
@@ -1677,17 +1689,17 @@ input[type="range"]:disabled {
 .cm-md-callout-subeditor {
   min-height: 2.5em;
 }
-.cm-editor.prism-callout-cm {
+.cm-editor.callout-cm {
   height: auto;
   background: transparent;
 }
-.cm-editor.prism-callout-cm .cm-content {
+.cm-editor.callout-cm .cm-content {
   max-width: none;
   min-height: 0;
   margin: 0;
   padding: 2px 0 4px;
 }
-.cm-editor.prism-callout-cm .cm-scroller {
+.cm-editor.callout-cm .cm-scroller {
   height: auto;
   max-height: min(60vh, 520px);
   overflow-y: auto;
@@ -1967,83 +1979,83 @@ input[type="range"]:disabled {
 }
 /* --- Whiteboard canvas (React Flow) ---------------------------------------
    React Flow ships its own palette and control chrome. Everything is scoped to
-   .prism-canvas so no other surface picks up these defaults, and colors come
+   .canvas-flow so no other surface picks up these defaults, and colors come
    only from the shared semantic tokens. */
-.prism-canvas .react-flow__attribution {
+.canvas-flow .react-flow__attribution {
   display: none;
 }
-.prism-canvas .react-flow__controls {
+.canvas-flow .react-flow__controls {
   border: 1px solid rgb(var(--c-line));
   border-radius: 8px;
   overflow: hidden;
   box-shadow: var(--shadow-popover);
 }
-.prism-canvas .react-flow__controls-button {
+.canvas-flow .react-flow__controls-button {
   background: rgb(var(--c-surface));
   border-bottom: 1px solid rgb(var(--c-line));
   color: rgb(var(--c-secondary));
   fill: rgb(var(--c-secondary));
 }
-.prism-canvas .react-flow__controls-button:hover {
+.canvas-flow .react-flow__controls-button:hover {
   background: rgb(var(--c-hover));
 }
-.prism-canvas .react-flow__controls-button svg {
+.canvas-flow .react-flow__controls-button svg {
   fill: currentColor;
 }
-.prism-canvas .react-flow__minimap {
+.canvas-flow .react-flow__minimap {
   border: 1px solid rgb(var(--c-line));
   border-radius: 8px;
   background: rgb(var(--c-surface));
   overflow: hidden;
 }
-.prism-canvas .react-flow__minimap-mask {
+.canvas-flow .react-flow__minimap-mask {
   fill: rgb(var(--c-overlay) / 0.22);
 }
-.prism-canvas .react-flow__node {
+.canvas-flow .react-flow__node {
   font-family: inherit;
 }
-.prism-canvas .react-flow__node.selected,
-.prism-canvas .react-flow__node:focus,
-.prism-canvas .react-flow__node:focus-visible {
+.canvas-flow .react-flow__node.selected,
+.canvas-flow .react-flow__node:focus,
+.canvas-flow .react-flow__node:focus-visible {
   outline: none;
 }
 /* React Flow's own resize-control rules load after this file and match at the
    same specificity, so target the base class too. */
-.prism-canvas .react-flow__resize-control.prism-canvas-resizer-line {
+.canvas-flow .react-flow__resize-control.canvas-resizer-line {
   border-color: transparent;
 }
 /* Widen the invisible hit band so the edges are easy to grab. */
-.prism-canvas .react-flow__resize-control.prism-canvas-resizer-line.left,
-.prism-canvas .react-flow__resize-control.prism-canvas-resizer-line.right {
+.canvas-flow .react-flow__resize-control.canvas-resizer-line.left,
+.canvas-flow .react-flow__resize-control.canvas-resizer-line.right {
   width: 8px;
 }
-.prism-canvas .react-flow__resize-control.prism-canvas-resizer-line.top,
-.prism-canvas .react-flow__resize-control.prism-canvas-resizer-line.bottom {
+.canvas-flow .react-flow__resize-control.canvas-resizer-line.top,
+.canvas-flow .react-flow__resize-control.canvas-resizer-line.bottom {
   height: 8px;
 }
-.prism-canvas .react-flow__resize-control.prism-canvas-resizer-handle {
+.canvas-flow .react-flow__resize-control.canvas-resizer-handle {
   width: 8px;
   height: 8px;
   border-radius: 9999px;
   border: 1.5px solid rgb(var(--c-surface));
-  background-color: var(--prism-node-highlight, var(--accent));
+  background-color: var(--canvas-node-highlight, var(--accent));
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
   transition: transform 120ms ease;
 }
-.prism-canvas .react-flow__resize-control.prism-canvas-resizer-handle:hover {
+.canvas-flow .react-flow__resize-control.canvas-resizer-handle:hover {
   transform: scale(1.25);
 }
-.prism-canvas .react-flow__selection {
+.canvas-flow .react-flow__selection {
   background: rgb(var(--accent-rgb) / 0.08);
   border: 1px solid var(--accent);
   border-radius: 6px;
 }
-.prism-canvas .react-flow__nodesselection-rect {
+.canvas-flow .react-flow__nodesselection-rect {
   background: rgb(var(--accent-rgb) / 0.06);
   border: 1px dashed var(--accent);
   border-radius: 6px;
 }
-.prism-canvas .prism-canvas-handle {
+.canvas-flow .canvas-handle {
   width: 9px;
   height: 9px;
   min-width: 0;
@@ -2054,8 +2066,8 @@ input[type="range"]:disabled {
   opacity: 0;
   transition: opacity 120ms ease;
 }
-.prism-canvas .react-flow__node:hover .prism-canvas-handle,
-.prism-canvas .react-flow__node.selected .prism-canvas-handle {
+.canvas-flow .react-flow__node:hover .canvas-handle,
+.canvas-flow .react-flow__node.selected .canvas-handle {
   opacity: 1;
 }
 

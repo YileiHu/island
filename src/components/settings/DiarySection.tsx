@@ -54,11 +54,11 @@ export default function DiarySection({ onSaved }: Props) {
 
   const pickFolder = async () => {
     if (busy) return;
-    const dir = await window.prism.selectDirectory();
+    const dir = await window.desktop.selectDirectory();
     if (!dir) return;
     setBusy(true);
     try {
-      const result = await window.prism.setDiaryVault(dir);
+      const result = await window.desktop.setDiaryVault(dir);
       if (result.ok) {
         showToast(t["settings.diarySaved"], "success");
         onSaved();
@@ -108,7 +108,7 @@ export default function DiarySection({ onSaved }: Props) {
     void (async () => {
       try {
         if (wasPending) {
-          const result = await window.prism.setDiaryVault(target);
+          const result = await window.desktop.setDiaryVault(target);
           if (!result.ok) {
             showToast(errorText(result.code), "error");
             return;
@@ -133,7 +133,7 @@ export default function DiarySection({ onSaved }: Props) {
 
   const removeVault = async () => {
     try {
-      const result = await window.prism.setDiaryVault("");
+      const result = await window.desktop.setDiaryVault("");
       if (!result.ok) {
         showToast(errorText(result.code), "error");
         return;
@@ -146,7 +146,7 @@ export default function DiarySection({ onSaved }: Props) {
   };
 
   const openFolder = () => {
-    if (diary.vaultPath) void window.prism.showItemInFolder(diary.vaultPath);
+    if (diary.vaultPath) void window.desktop.showItemInFolder(diary.vaultPath);
   };
 
   const statusBadge = () => {

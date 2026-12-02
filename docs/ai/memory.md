@@ -5,16 +5,16 @@
 ## 1. 当前状态
 
 - 版本 `1.1.0`：Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3。没有自动化测试 / CI；UI 一律手动验收。
-- 进程边界：渲染层没有 Node 权限，所有 DB / 文件操作经 `window.prism` IPC；跨进程模型只在 `src/shared/models.ts`，DB 行在 `electron/database.ts` 边界映射成 camelCase + boolean。
-- 文档分层：`AGENTS.md` 常驻硬规则、`docs/index.md` 任务路由、`.dsh/skills/*` 任务清单、`docs/architecture/*` 深度文档、`docs/reference/*` 机械事实生成物。历史决策只在 `docs/ai/decisions-archive.md`。
+- 进程边界：渲染层没有 Node 权限，所有 DB / 文件操作经 `window.desktop` IPC；跨进程模型只在 `src/shared/models.ts`，DB 行在 `electron/database.ts` 边界映射成 camelCase + boolean。
+- 文档分层：`AGENTS.md` 常驻硬规则、`docs/index.md` 任务路由、`skills/*` 任务清单、`docs/architecture/*` 深度文档、`docs/reference/*` 机械事实生成物。历史决策只在 `docs/ai/decisions-archive.md`。
 - 编辑器：Markdown 源码是唯一持久化；阅读 markdown-it、编辑 CodeMirror 6 decoration；块编辑走 `BlockSession` / container spec。frontmatter 在阅读与编辑视图都是只读卡片。
 - 资料库：笔记库 / PDF 库 / 白板库 / 网页资源共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd`；收藏集单一归属（未分组 = 不属于任何收藏集）。
 - 养成：能力是唯一评分锚点；等级 C–SSS 是唯一手动声明。挑战 / 赛季 / 作品 / 任务构成主流程；预测、自知度、说明书、他评、能力前置树、置信系统均已删除。
 - 日记：独立私密仓库（`growth_diary_vault`），普通 Markdown `<vault>/<YYYY>/<YYYY-MM-DD>.md`，无 frontmatter、不进资料库 / SQLite / 养成备份；今天 / 归档两个侧栏页；编年史读取当年热力图。
-- 日记元数据：`diary-activity.json`（userData，日期 + 字数，锁定可读）；`<vault>/.prism` 下的 `diary-marks.json`（星标日期）与 `diary-names.json`（展示名，仅影响列表 / 热力图）；均仅解锁态读写。
+- 日记元数据：`diary-activity.json`（userData，日期 + 字数，锁定可读）；`<vault>/.vault-meta` 下的 `diary-marks.json`（星标日期）与 `diary-names.json`（展示名，仅影响列表 / 热力图）；均仅解锁态读写。
 - UI 体系：颜色 / 圆角 / 主题用语义 token；Button 固定 5 variant × 4 size；Modal 三档（sm/md、lg、document）；`ItemRow` 行尾不放操作、内容 modal 不放删除；控件映射与复用登记由 `docs:check` 强制。
 - 工作区：`workspace_v1` 保存现场，hydrate 合并旧标签并丢弃缺失文件；关闭行为 / 托盘 / 开机启动可配置；全局「呼出主界面」快捷键。
-- 数据：SQLite 只做索引与事务数据；收藏集 / 白板分组 / 日记星标用 `.prism` sidecar；养成备份 `prism-growth` 当前 v4。
+- 数据：SQLite 只做索引与事务数据；收藏集 / 白板分组 / 日记星标用 `.vault-meta` sidecar；养成备份 `growth-backup` 当前 v4。
 - 外部仓库：`D:\MyDocuments\MyNotes` 是独立 git 仓库，收录 `ComputerScience/`、`GameDeveloping/`；`Life/` 被忽略，永不 `git add -f`。
 
 ## 2. 活约束 / 硬坑
@@ -29,7 +29,6 @@
 - `app.setLoginItemSettings` 只在打包版写（开发模式注册的是 electron.exe）；托盘图标依赖 `public/icon-16.png` 被打包。
 - 私密库锁定后标签会关闭、索引不可用；不要把它当 bug。
 - 白板标签用 `display:none` 隐藏；React Flow 会写内联 `visibility`，祖先 visibility 方案无效。
-- MCP 桥接的 `server/package.json` 必须声明 CommonJS：bundle 根 `"type": "module"` 会让 `server.js` 按 ESM 运行并报 `require is not defined`，DSH 侧只显示 `Connection closed`。另外 `cordis.patch.yml` 里是绝对路径，仓库搬家后要改并重装。
 - 资料库 `CanvasGroup`（侧栏分组）与画布 `CanvasGroup`（内部容器）是两个类型，不要混用。
 - 编辑器块编辑必须走 `BlockSession`/container spec；直接 focus 子编辑器会破坏选区恢复。
 - `LibraryRef` 增加 `resources` 后，所有读取 `library.vaultPath` 的分支必须先窄化（`note`/`canvas`）；网页资源不是 `vault_paths` 仓库，不要给它路径、扫描、watcher 或私密逻辑。
@@ -44,17 +43,24 @@
 - **D-146** 日记仓库独立化：`growth_diary_vault` 不进 `vault_paths`，只在养成模块进入。
 - **D-147** 删除赛季「相关日记」入口与 `diary:related` IPC。
 - **D-148** 图片控件不在图片上叠按钮；更换 / 移除进图片下方控制栏。
-- **D-149** 日记星标：`diary:marks` / `diary:set-mark` + `.prism/diary-marks.json`。
+- **D-149** 日记星标：`diary:marks` / `diary:set-mark` + `.vault-meta/diary-marks.json`。
 - **D-150** 日记热力图右键菜单；「在列表中定位」切月 + 滚动 + `--emphasis` 呼吸高亮。
 - **D-151** `PdfRepo` 独占 PDF 库运行态；扫描与监听绑定激活实例，过期任务不写索引、不清封面、不发事件。
 - **D-152** 养成替换前必须生成可恢复的备份：与导入共用格式、媒体与体积规则，内存库试恢复并确认发布成功后才替换。
 - **D-153** 实时预览装饰合并改用 `RangeSet.update`：只替换受影响窗口，复用未变化的装饰块。
 - **D-154** 阅读→编辑交接先定位后显形：渲染标题写 `data-source-line`，阅读画面保留到 CodeMirror 测量/定位就绪；跨模式定位按源码行号映射。
-- **D-155** 日记名称：右键「重命名」复用 `RenameModal`（有名称时多「取消命名」），存 `.prism/diary-names.json`，仅影响列表 / 热力图与提示。
+- **D-155** 日记名称：右键「重命名」复用 `RenameModal`（有名称时多「取消命名」），存 `.vault-meta/diary-names.json`，仅影响列表 / 热力图与提示。
 - **D-156** 解锁统一：资料库 / 日记锁定页共用 `VaultLockedEmptyState`，密码只在 `UnlockVaultModal` 输入；名称取注册显示名。加密后仍锁定并关标签。
 - **D-157** 日记改日期：右键「修改日期」移文件，拒绝覆盖已有日期；星标 / 名称随日期迁移。
 - **D-158** 日记标签工具栏：上一篇 / 下一篇用 `diary:adjacent` 跨年找最近非空条目并切换标签。
 - **D-159** 日记工具栏补充日记（`diary:dates` 禁用已有日期）；标签页日期后显示名称并加重命名；取消命名移入重命名弹窗。
+- **D-160** 品牌改名 Island（A 档）：只改展示名；`appId`、package name 保留。
+- **D-161** 内部契约中性化（B 档）：`window.desktop`、按功能命名的协议（`vault-file` / `pdf-cover` / `pdf-doc` / `pdf-asset` / `growth-cover`）、按模块命名的 DOM 事件、`.canvas-*` / `data-*` / markdown rule / 字体名去品牌；appId 保留。
+- **D-162** 库内元数据只使用 `.vault-meta/`；2.0.0 起不再读取 `.prism`。
+- **D-163** 应用数据固定 userData `%APPDATA%\island`（开发版 `island-dev`），DB `app.db`，环境变量 `ISLAND_*`，备份 format `growth-backup`；2.0.0 起不迁移旧 profile/旧键。
+- **D-164** 内部身份：package name / `app.setName` → `island`；Windows 登录项键为 `island`；不再清理旧 `prism` 项。
+- **D-165** 安装身份：`appId` → `com.island.knowledge`，版本 2.0.0；旧 Prism 安装不被识别为升级，需手动卸载；`release/latest.yml` 随新包重建。
+- **D-166** 2.0.0 基线清理：删除 Prism 兼容层与 SQL schema 迁移；删除 AI 白板 MCP 集成与 DSH bundle，技能移至 `skills/`；旧 changelog 保留并在侧栏分隔。
 
 ## 4. 历史决策
 

@@ -9,9 +9,9 @@ const zh = {
   "window.restore": "还原",
   "window.close": "关闭窗口",
   // Tray (native menu labels are picked by the main process from system locale)
-  "tray.show": "显示 Prism",
+  "tray.show": "显示 Island",
   "tray.quickCapture": "快速记录",
-  "tray.quit": "退出 Prism",
+  "tray.quit": "退出 Island",
   "splash.tagline": "个人知识管理",
   "workspace.closeTab": "关闭",
   "workspace.closeOthers": "关闭其他",
@@ -118,7 +118,7 @@ const zh = {
   "settings.growthImportBackup": "导入前会自动备份当前养成数据到 growth-backups/。",
   "settings.growthImportHint": "笔记、PDF、白板、设置和笔记索引不会被导入或删除。",
   "settings.growthImportDone": "已导入 {count} 项数据",
-  "settings.growthImportFailed": "导入失败，请确认文件来自 Prism 的养成导出。",
+  "settings.growthImportFailed": "导入失败，请确认文件来自 Island 的养成导出。",
   "settings.growthBackupUnsafe": "无法生成可恢复的养成备份。请检查图片是否缺失、是否超出备份大小限制，或磁盘是否可写。",
   "settings.growthImportBlocked": "未替换现有数据：无法生成可恢复的养成备份。请检查图片、备份大小和磁盘空间。",
   "settings.growthCountDomains": "领域",
@@ -141,7 +141,7 @@ const zh = {
   "settings.closeQuit": "退出应用",
   "settings.closeTray": "最小化到托盘",
   "settings.autoLaunch": "开机自动启动",
-  "settings.autoLaunchDesc": "登录系统后在后台启动 Prism，让快速记录快捷键随时可用；下次登录生效。",
+  "settings.autoLaunchDesc": "登录系统后在后台启动 Island，让快速记录快捷键随时可用；下次登录生效。",
   "settings.autoLaunchHidden": "开机启动时只驻留托盘",
   "settings.autoLaunchHiddenDesc": "不创建主窗口，后台只保留托盘和快捷键，占用最少；需要时从托盘打开主窗口。若希望关窗后仍能快速记录，请把「关闭窗口时」设为最小化到托盘。",
   "settings.autoLaunchDevHint": "开发模式下不会写入系统启动项，安装版生效。",
@@ -283,7 +283,7 @@ const zh = {
   "settings.shortcutQuickCapture": "全局快速记录",
   "settings.shortcutQuickCaptureDesc": "在任何应用里按下都能打开快速记录小窗，记下的内容直接进任务列表；不唤起主界面，应用在后台时也生效。",
   "settings.shortcutShowMain": "呼出主界面",
-  "settings.shortcutShowMainDesc": "在任何应用里按下都能把 Prism 主窗口带到前台；应用只在托盘驻留时也可用。",
+  "settings.shortcutShowMainDesc": "在任何应用里按下都能把 Island 主窗口带到前台；应用只在托盘驻留时也可用。",
   "settings.shortcutGlobalFailed": "「{name}」的全局快捷键 {shortcut} 注册失败，可能被其他程序占用，建议换一个组合。",
 
   // Collections
@@ -366,7 +366,7 @@ const zh = {
   "settings.imagePathStyleNote": "相对当前笔记",
   "settings.imagePathStyleVault": "相对笔记库根目录",
   "settings.imagePathStyleName": "仅文件名",
-  "settings.pdfDesc": "配置 PDF 库，Prism 会扫描其中的 PDF 并生成封面。",
+  "settings.pdfDesc": "配置 PDF 库，Island 会扫描其中的 PDF 并生成封面。",
   "settings.pdfRepo": "PDF 库文件夹",
   "settings.pdfRepoDesc": "应用会递归扫描该文件夹及其子文件夹中的 PDF；文件仍由你在系统资源管理器中维护。",
   "settings.pdfRescan": "重新扫描",
@@ -386,7 +386,7 @@ const zh = {
   "pdf.emptySearch": "没有匹配的 PDF。",
   "pdf.emptyCollection": "此收藏集暂无 PDF。把卡片拖到左侧收藏集，或右键选择「加入收藏集」。",
   "pdf.noRepoTitle": "尚未配置 PDF 库",
-  "pdf.noRepoDesc": "选择一个包含 PDF 文件的文件夹，Prism 会递归扫描并生成首页封面。",
+  "pdf.noRepoDesc": "选择一个包含 PDF 文件的文件夹，Island 会递归扫描并生成首页封面。",
   "pdf.chooseRepo": "选择 PDF 文件夹",
   "pdf.goSettings": "前往设置",
   "pdf.repoMissing": "无法访问 PDF 库",
@@ -495,8 +495,6 @@ const zh = {
   "common.close": "关闭",
   "common.remove": "移除",
   "common.more": "更多",
-
-  // GTD
 
   // Note editor
   "editor.edit": "编辑",
@@ -975,7 +973,7 @@ const zh = {
   "growth.diary.notPrivate": "日记仓库未加密",
   "growth.diary.notPrivateHint": "日记仓库必须是私密仓库。请在 设置 → 仓库 的「日记」区块中完成加密。",
   "growth.diary.keyMissing": "日记仓库密钥标记丢失",
-  "growth.diary.keyMissingHint": "目录里有 PVD1 密文但找不到 .prism/private.json。请恢复备份中的密钥标记，或在 设置 → 仓库 的「日记」区块中更换仓库。",
+  "growth.diary.keyMissingHint": "目录里有 PVD1 密文但找不到 .vault-meta/private.json。请恢复备份中的密钥标记，或在 设置 → 仓库 的「日记」区块中更换仓库。",
   "growth.diary.openSettings": "前往设置",
   "growth.diary.vaultMissing": "日记仓库不可用，请重新选择。",
   "growth.diary.unlock": "解锁日记仓库",

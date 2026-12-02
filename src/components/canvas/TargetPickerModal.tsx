@@ -42,9 +42,9 @@ export default function TargetPickerModal({ vaultPath, currentCanvasPath, onPick
     setLoading(true);
     setFailed(false);
     void Promise.all([
-      window.prism.getNoteList(vaultPath),
-      window.prism.listPdfs(),
-      window.prism.listCanvases(vaultPath),
+      window.desktop.getNoteList(vaultPath),
+      window.desktop.listPdfs(),
+      window.desktop.listCanvases(vaultPath),
     ])
       .then(([noteRows, pdfRows, canvasRows]) => {
         if (cancelled) return;

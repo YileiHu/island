@@ -3,7 +3,7 @@
 
 # 数据库参考
 
-SQLite 文件位于 Electron `userData/prism.db`，WAL 模式。本文件直接抽取建表语句，共 **16** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
+SQLite 文件位于 Electron `userData/app.db`，WAL 模式。本文件直接抽取建表语句，共 **16** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
 
 源码：[database.ts](../../electron/database.ts)
 
@@ -248,27 +248,10 @@ UNIQUE (owner_type, owner_id, file)
 | `idx_growth_media_owner` | `growth_media` | owner_type, owner_id, sort_order |
 | `idx_growth_media_file` | `growth_media` | file |
 | `idx_growth_tasks_challenge` | `growth_tasks` | challenge_id |
-| `idx_growth_artifacts_cap` | `growth_artifacts` | capability_id, created_at DESC |
 | `idx_notes_vault` | `notes` | vault_path |
 | `idx_resources_sort` | `resources` | sort_order |
 | `idx_resources_collection` | `resources` | collection_id |
 
 ## 迁移语句
 
-- `resource_collections | RENAME TO ${parked}`)`
-- `resource_collections_legacy | RENAME TO resource_collections")`
-- `resource_collections__parked | RENAME TO resource_collections")`
-- `growth_annual_notes | DROP COLUMN ${deadColumn}`)`
-- `growth_capabilities | DROP COLUMN parent_id")`
-- `growth_seasons | DROP COLUMN focus")`
-- `growth_challenges | ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")`
-- `growth_challenges | DROP COLUMN ${deadColumn}`)`
-- `growth_artifacts | ADD COLUMN ended_on TEXT")`
-- `growth_artifacts_migrated | RENAME TO growth_artifacts`
-- `obsidian_notes | RENAME TO notes`
-- `notes | ADD COLUMN vault_path TEXT NOT NULL DEFAULT ''`
-- `resources | ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")`
-- `resources | ADD COLUMN notes TEXT NOT NULL DEFAULT ''")`
-- `resource_collections | ADD COLUMN icon TEXT NOT NULL DEFAULT ''")`
-- `resources | ADD COLUMN collection_id INTEGER REFERENCES resource_collections(id) ON DELETE SET NULL")`
-- `resource_collections | DROP COLUMN color")`
+（无）

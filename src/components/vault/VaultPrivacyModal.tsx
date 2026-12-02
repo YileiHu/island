@@ -48,7 +48,7 @@ export default function VaultPrivacyModal({
 
   useEffect(() => {
     if (!open) return;
-    return window.prism.onVaultMigrationProgress((update) => {
+    return window.desktop.onVaultMigrationProgress((update) => {
       if (update.vaultPath !== vaultPath) return;
       setProgress({ done: update.done, total: update.total });
     });
@@ -65,7 +65,7 @@ export default function VaultPrivacyModal({
     if (mode === "makePublic") {
       setBusy(true);
       try {
-        await window.prism.makeVaultPublic(vaultPath);
+        await window.desktop.makeVaultPublic(vaultPath);
         onDone();
         onClose();
       } catch (e) {
@@ -83,9 +83,9 @@ export default function VaultPrivacyModal({
     setError("");
     try {
       if (mode === "makePrivate") {
-        await window.prism.makeVaultPrivate(vaultPath, password);
+        await window.desktop.makeVaultPrivate(vaultPath, password);
       } else {
-        await window.prism.changeVaultPassword(vaultPath, currentPassword, password);
+        await window.desktop.changeVaultPassword(vaultPath, currentPassword, password);
       }
       onDone();
       onClose();

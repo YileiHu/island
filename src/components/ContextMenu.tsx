@@ -131,7 +131,7 @@ export default function ContextMenu({ items, position, onClose, exiting = false 
     // swallow the event; presses inside the menu (or its portaled submenu)
     // are ignored so their click actions still run.
     const handlePointerDown = (e: PointerEvent) => {
-      if (e.target instanceof Element && e.target.closest("[data-prism-menu]")) return;
+      if (e.target instanceof Element && e.target.closest("[data-menu-root]")) return;
       onClose();
     };
     // Capture phase: consume Escape before a parent Modal's listener runs.
@@ -146,7 +146,7 @@ export default function ContextMenu({ items, position, onClose, exiting = false 
     // Scrolling the menu (or its portaled submenu) itself must not close it.
     // Capture phase: scroll doesn't bubble, but capture reaches descendants.
     const handleScroll = (e: Event) => {
-      if (e.target instanceof Element && e.target.closest("[data-prism-menu]")) return;
+      if (e.target instanceof Element && e.target.closest("[data-menu-root]")) return;
       onClose();
     };
     window.addEventListener("resize", handleResize);
@@ -167,7 +167,7 @@ export default function ContextMenu({ items, position, onClose, exiting = false 
     <>
       <div
         ref={menuRef}
-        data-prism-menu=""
+        data-menu-root=""
         className={`fixed z-context bg-elevated border border-strong rounded-control shadow-popover p-1 min-w-[180px] ${
           exiting ? "anim-exit" : placement.flipY ? "anim-menu-up" : "anim-menu"
         }`}
@@ -252,7 +252,7 @@ function Submenu({ items, anchor, onSelect, onMouseEnter, onMouseLeave }: Submen
   return createPortal(
     <div
       ref={menuRef}
-      data-prism-menu=""
+      data-menu-root=""
       className="fixed z-context bg-elevated border border-strong rounded-control shadow-popover p-1 min-w-[160px] anim-fade-in"
       style={{ ...placement, visibility: ready ? "visible" : "hidden" }}
       onMouseEnter={onMouseEnter}

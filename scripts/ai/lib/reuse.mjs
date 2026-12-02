@@ -1,4 +1,4 @@
-// Reuse and style checks for Prism's renderer source.
+// Reuse and style checks for Island's renderer source.
 //
 // Used by scripts/ai/check-docs.mjs (section 14). The goal is to make
 // "reuse the existing control / helper / token" a hard gate instead of a

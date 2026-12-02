@@ -60,9 +60,9 @@ export default function GrowthChronicleEntryModal({
     try {
       const input = { month: `${year}-${month}`, text: clean };
       if (entry) {
-        await window.prism.updateGrowthChronicleEntry(entry.id, input);
+        await window.desktop.updateGrowthChronicleEntry(entry.id, input);
       } else {
-        await window.prism.createGrowthChronicleEntry(input);
+        await window.desktop.createGrowthChronicleEntry(input);
       }
       onSaved();
       onClose();

@@ -1,8 +1,8 @@
 // Cross-surface canvas change notifications. The library, embedded previews
 // and open tabs all listen to the same window events.
 
-export const CANVAS_CHANGED_EVENT = "prism:canvas-changed";
-export const CANVAS_SAVED_EVENT = "prism:canvas-saved";
+export const CANVAS_CHANGED_EVENT = "canvas:changed";
+export const CANVAS_SAVED_EVENT = "canvas:saved";
 
 export interface CanvasChangeDetail {
   vaultPath: string;

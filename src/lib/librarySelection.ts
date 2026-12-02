@@ -14,7 +14,7 @@ export function librarySelectionKey(source: LibrarySelectionSource, scope = ""):
 
 export async function readLibrarySelection(key: string): Promise<string> {
   try {
-    return (await window.prism.getSetting(key)) ?? "";
+    return (await window.desktop.getSetting(key)) ?? "";
   } catch {
     return "";
   }
@@ -22,7 +22,7 @@ export async function readLibrarySelection(key: string): Promise<string> {
 
 export async function writeLibrarySelection(key: string, value: string | null): Promise<void> {
   try {
-    await window.prism.setSetting(key, value ?? "");
+    await window.desktop.setSetting(key, value ?? "");
   } catch {
     // Selection memory is best-effort; the in-memory state remains usable.
   }

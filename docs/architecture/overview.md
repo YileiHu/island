@@ -1,8 +1,8 @@
 # 架构总览
 
-> 读完本文应能回答：Prism 有哪些进程和层、启动时发生什么、数据放在哪、模块如何切换、哪些约束不能破。
+> 读完本文应能回答：Island 有哪些进程和层、启动时发生什么、数据放在哪、模块如何切换、哪些约束不能破。
 
-## Prism 是什么
+## Island 是什么
 
 本地优先的个人知识管理桌面应用：笔记库、PDF 库、白板库、网页资源与养成（含任务）集中在单窗口里。笔记是普通 `.md` 文件；白板是笔记库里的 `.json` 文件；PDF 留在原文件夹；SQLite 只做索引与事务数据。
 
@@ -11,7 +11,7 @@
 | 桌面壳 | Electron 43（主进程 + preload + 渲染进程） |
 | UI | React 19 + TypeScript + Vite + Tailwind |
 | 状态 | React Context + `localStorage`（少量 UI 偏好） |
-| 持久化 | better-sqlite3（WAL）+ 文件系统 + `.prism` sidecar |
+| 持久化 | better-sqlite3（WAL）+ 文件系统 + `.vault-meta` sidecar |
 | 编辑器 | CodeMirror 6 + markdown-it + KaTeX + highlight.js |
 | PDF | pdfjs-dist |
 | 白板 | @xyflow/react |
@@ -21,29 +21,29 @@
 ```
 Renderer (React SPA, no Node)              Main Process (Node.js)
 ┌───────────────────────────┐             ┌────────────────────────────┐
-│ window.prism.xxx()        │── invoke ──→│ ipcMain.handle(ch, fn)     │
+│ window.desktop.xxx()        │── invoke ──→│ ipcMain.handle(ch, fn)     │
 │ onXxx(callback)           │←── send ────│ webContents.send(ch, …)    │
-│ <img src="prism-file://…">│── HTTP ────→│ protocol.handle(...)       │
-└───────────────────────────┘             │ better-sqlite3 (prism.db)  │
+│ <img src="vault-file://…">│── HTTP ────→│ protocol.handle(...)       │
+└───────────────────────────┘             │ better-sqlite3 (app.db)  │
                                           │ fs watchers / PDF scan     │
                                           └────────────────────────────┘
 ```
 
 - 渲染层**没有 Node 权限**（`nodeIntegration: false`、`contextIsolation: true`）。
-- 所有数据库访问都经 IPC；`electron/preload.ts` 的 `api` 就是 `window.prism` 的唯一来源。
+- 所有数据库访问都经 IPC；`electron/preload.ts` 的 `api` 就是 `window.desktop` 的唯一来源。
 - 跨进程模型只在 `src/shared/models.ts` 定义；DB 行在 `electron/database.ts` 边界映射成 camelCase + boolean。
-- 主进程还负责：窗口状态、托盘与开机启动、原生主题、vault/PDF 扫描与 watcher、私密仓库加解密、四类自定义协议。
+- 主进程还负责：窗口状态、托盘与开机启动、原生主题、vault/PDF 扫描与 watcher、私密仓库加解密、五类自定义协议。
 
 ## 启动链
 
 ### 主进程（`electron/main.ts`）
 
-1. 模块加载时注册四个 privileged scheme（必须在 app ready 前）：`prism-file`、`prism-cover`、`prism-pdf`、`prism-asset`。
+1. 模块加载时注册五个 privileged scheme（必须在 app ready 前）：`vault-file`、`pdf-cover`、`pdf-doc`、`pdf-asset`、`growth-cover`。
 2. `app.whenReady()`：
    - 关闭应用菜单；
-   - `initDatabase()`（`userData/prism.db`，WAL）；
+   - `initDatabase()`（`userData/app.db`，WAL）；
    - 注册私密仓库的空闲锁定与 locked/unlocked 推送；监听锁屏/休眠并锁定；
-   - 注册四个协议 handler；
+   - 注册五个协议 handler；
    - `registerIpcHandlers()`；
    - `applyAutoLaunch()` 自愈登录项；非 `--hidden` 启动时 `createWindow()`（冷启动，恢复窗口位置/大小/最大化状态，设置背景色避免闪白）；托盘/第二实例/`app:activate` 重建窗口时 `createWindow(true)`，渲染层 URL 带 `?restore-workspace=1`；
    - `syncTray()`：按设置决定是否创建托盘；`--hidden` 启动没有主窗口、没有渲染进程；
@@ -85,22 +85,22 @@ ThemeProvider
 
 | 数据 | 位置 | 说明 |
 |---|---|---|
-| 网页资源、标签、任务、笔记索引、PDF 索引、设置 | SQLite `userData/prism.db` | 表结构见 [数据库参考](../reference/database.md) |
+| 网页资源、标签、任务、笔记索引、PDF 索引、设置 | SQLite `userData/app.db` | 表结构见 [数据库参考](../reference/database.md) |
 | 笔记正文 | `<vault>/**/*.md` | 唯一真实来源；SQLite 只是可重建索引 |
 | 笔记附件 | `<vault>/<attachments_dir>/` | 默认 `attachments` |
-| 白板 | `<vault>/<canvas_dir>/*.json`（旧 `<vault>/Projects/<项目>/*.json` 兼容） | 默认 `canvases`；新项目白板也在这里；不进 SQLite |
+| 白板 | `<vault>/<canvas_dir>/*.json` | 默认 `canvases`；不进 SQLite |
 | PDF | 用户选择的 PDF 根目录 | 只索引，不移动文件 |
-| 收藏集/分组 | `<vault>/.prism/collections.json` | 原子写；损坏时备份 `.bak` |
-| 白板库分组 | `<vault>/.prism/canvas-groups.json` | 与画布内部容器不是一回事 |
-| PDF 收藏集 | `<pdf repo>/.prism/pdf-collections.json` | 跟随 PDF 库根目录 |
-| 私密仓库标记 | `<vault>/.prism/private.json` | 密钥包裹，不含明文 |
+| 收藏集/分组 | `<vault>/.vault-meta/collections.json` | 原子写；损坏时备份 `.bak` |
+| 白板库分组 | `<vault>/.vault-meta/canvas-groups.json` | 与画布内部容器不是一回事 |
+| PDF 收藏集 | `<pdf repo>/.vault-meta/pdf-collections.json` | 跟随 PDF 库根目录 |
+| 私密仓库标记 | `<vault>/.vault-meta/private.json` | 密钥包裹，不含明文 |
 | 工作区/窗口/偏好 | SQLite `settings` 表 | `workspace_v1`、`window_bounds`、`vault_paths` 等 |
 | 语言/设置分类/侧栏折叠等 | `localStorage` | 纯 UI 状态，可丢 |
 
 ## 顶层目录
 
 ```
-prism/
+island/
 ├── electron/          # main.ts、preload.ts、database.ts、privateVault.ts、sidecar.ts、paths.ts
 ├── src/
 │   ├── components/    # library/ pdf/ canvas/ editor/ growth/ settings/ workspace/ toolbar/ …
@@ -119,7 +119,7 @@ prism/
 
 ## 核心不变量
 
-1. **DB 只经 IPC**：渲染层只出现 `window.prism`，不 import `electron/*`，不用 Node API。
+1. **DB 只经 IPC**：渲染层只出现 `window.desktop`，不 import `electron/*`，不用 Node API。
 2. **跨进程类型只在 `src/shared/models.ts`**；数据库行保持 snake_case + 0/1，在 `database.ts` 边界转换。
 3. **路径安全**：读取/保存/附件/协议访问统一经 `findOwningVault` / `requireVaultRoot` 校验；最长前缀、大小写不敏感。
 4. **Markdown 是唯一持久化**：阅读/编辑/嵌入都不引入第二份文档状态。

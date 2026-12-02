@@ -40,7 +40,7 @@ export function useNoteLibrary(vaultPath: string) {
   const [reloadKey, setReloadKey] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchScope, setSearchScope] = useState<"title" | "content">(
-    () => (localStorage.getItem(`prism_note_search_scope_v2_${vaultPath}`) === "title" ? "title" : "content"),
+    () => (localStorage.getItem(`ui_note_search_scope_v2_${vaultPath}`) === "title" ? "title" : "content"),
   );
   const debouncedQuery = useDebouncedValue(searchQuery);
   const [notesLoading, setNotesLoading] = useState(false);
@@ -60,7 +60,7 @@ export function useNoteLibrary(vaultPath: string) {
   const switchHintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const saved = localStorage.getItem(`prism_note_search_scope_v2_${vaultPath}`);
+    const saved = localStorage.getItem(`ui_note_search_scope_v2_${vaultPath}`);
     setSearchScope(saved === "title" ? "title" : "content");
     setSearchQuery("");
   }, [vaultPath]);
@@ -75,8 +75,8 @@ export function useNoteLibrary(vaultPath: string) {
     setNotesLoading(true);
     try {
       const next = debouncedQuery.trim()
-        ? await window.prism.searchNotes(vaultPath, debouncedQuery)
-        : await window.prism.getNoteList(vaultPath);
+        ? await window.desktop.searchNotes(vaultPath, debouncedQuery)
+        : await window.desktop.getNoteList(vaultPath);
       // A slow response for the previous vault must not overwrite the new one.
       if (dataVaultRef.current !== requestVault) return;
       setNotes(next);
@@ -141,7 +141,7 @@ export function useNoteLibrary(vaultPath: string) {
     }
     void (async () => {
       try {
-        const summary = await window.prism.getVaultLibrarySummary(vaultPath);
+        const summary = await window.desktop.getVaultLibrarySummary(vaultPath);
         if (cancelled) return;
         const cachedNotes = summary.notes;
         const colls = summary.collections?.collections ?? [];
@@ -208,7 +208,7 @@ export function useNoteLibrary(vaultPath: string) {
   const { setCollections, setSelectedCollectionId } = collectionsApi;
 
   useEffect(() => {
-    return window.prism.onVaultUpdated((changedPath, changes) => {
+    return window.desktop.onVaultUpdated((changedPath, changes) => {
       if (normalizePath(changedPath) !== normalizePath(vaultPath) || scanning || locked) return;
       // A search result is a filtered projection; patch only the plain list.
       if (changes && !debouncedQuery.trim()) {
@@ -221,7 +221,7 @@ export function useNoteLibrary(vaultPath: string) {
 
   const changeSearchScope = useCallback((scope: "title" | "content") => {
     setSearchScope(scope);
-    localStorage.setItem(`prism_note_search_scope_v2_${vaultPath}`, scope);
+    localStorage.setItem(`ui_note_search_scope_v2_${vaultPath}`, scope);
   }, [vaultPath]);
 
   const selectCollection = useCallback((id: string | null) => {

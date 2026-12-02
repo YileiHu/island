@@ -261,7 +261,7 @@ export default function PdfLibraryContent({
         <Button
           variant="ghost"
           size="icon-sm"
-          onClick={() => { void window.prism.openPdfRepo(pdf.repoPath); }}
+          onClick={() => { void window.desktop.openPdfRepo(pdf.repoPath); }}
           title={t["pdf.openRepo"]}
         >
           <FolderOpen size={15} />
@@ -359,7 +359,7 @@ export default function PdfLibraryContent({
             if (selectedCollection) cols.removePath(selectedCollection.id, doc.relPath);
           }}
           onDelete={setDeleteDocTarget}
-          onShowInFolder={(doc) => { void window.prism.showPdfInFolder(doc.id); }}
+          onShowInFolder={(doc) => { void window.desktop.showPdfInFolder(doc.id); }}
           onDocUpdated={(doc, patch) => pdf.patchDocument(doc.id, patch)}
         />
       </div>

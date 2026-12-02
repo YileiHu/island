@@ -30,7 +30,7 @@ export function useVaultEntries(): { vaults: VaultEntry[]; loaded: boolean } {
       void (async () => {
         let next: VaultEntry[] = [];
         try {
-          const raw = await window.prism.getSetting("vault_paths");
+          const raw = await window.desktop.getSetting("vault_paths");
           const parsed = raw ? JSON.parse(raw) as VaultEntry[] : [];
           next = Array.isArray(parsed) ? parsed : [];
         } catch {

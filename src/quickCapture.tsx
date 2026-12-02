@@ -23,7 +23,7 @@ function QuickCaptureApp() {
       // Escape while an IME composition is active belongs to the IME.
       if (event.isComposing || event.key === "Process" || event.key !== "Escape") return;
       event.preventDefault();
-      void window.prism.closeQuickCapture();
+      void window.desktop.closeQuickCapture();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -34,8 +34,8 @@ function QuickCaptureApp() {
     if (!clean || busy) return;
     setBusy(true);
     try {
-      await window.prism.addGrowthTask({ title: clean });
-      await window.prism.quickCaptureSaved();
+      await window.desktop.addGrowthTask({ title: clean });
+      await window.desktop.quickCaptureSaved();
     } catch {
       showToast(t["common.saveFailed"], "error");
       setBusy(false);
@@ -52,7 +52,7 @@ function QuickCaptureApp() {
         <span className="flex-1" />
         <button
           type="button"
-          onClick={() => { void window.prism.closeQuickCapture(); }}
+          onClick={() => { void window.desktop.closeQuickCapture(); }}
           title={t["common.close"]}
           aria-label={t["common.close"]}
           className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-control text-muted transition-colors hover:bg-hover hover:text-primary"

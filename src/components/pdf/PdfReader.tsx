@@ -113,7 +113,7 @@ export default function PdfReader({
         setBaseWidth(viewport.width);
         setNumPages(proxy.numPages);
         setPdf(proxy);
-        void window.prism.setPdfPageCount(doc.id, proxy.numPages);
+        void window.desktop.setPdfPageCount(doc.id, proxy.numPages);
         // Bookmarks resolve lazily in the background — a missing outline must
         // never delay the first page
         void loadPdfOutline(proxy)
@@ -381,7 +381,7 @@ export default function PdfReader({
           items={outline}
           onJump={jumpToOutline}
           activeId={activeOutlineId}
-          storageKey="prism_pdf_outline_collapsed"
+          storageKey="ui_pdf_outline_collapsed"
         />
       )}
       {loading ? (

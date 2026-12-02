@@ -70,7 +70,7 @@ const imgMixedLine = renderMarkdown("![alt](img/pic.png)\n\ntext", ctx).html;
 const assetChecks = [
   ["inline math rendered", mathHtml.includes('class="katex"') && mathHtml.includes("katex-mathml")],
   ["display math rendered", mathHtml.includes("katex-display")],
-  ["local image → prism-file url", imgHtml.includes("prism-file:///asset") && imgHtml.includes("img%2Fpic.png")],
+  ["local image → vault-file url", imgHtml.includes("vault-file:///asset") && imgHtml.includes("img%2Fpic.png")],
   ["image without ctx → placeholder", imgNoCtx.includes("md-img-missing")],
   ["![[img]] embed → img tag", embedImg.includes("<img") && embedImg.includes("ref=a.png")],
   ["![[note]] embed → wikilink", embedMd.includes('data-wikilink="Some Note"')],

@@ -18,7 +18,7 @@ export default function SplashScreen({ fadeOut }: Props) {
           className="text-4xl font-bold tracking-[0.25em] text-primary"
           style={{ fontFamily: "system-ui, -apple-system, sans-serif" }}
         >
-          PRISM
+          ISLAND
         </h1>
         <p className="text-body text-muted tracking-[0.3em]">{t["splash.tagline"]}</p>
         <div className="flex gap-2 mt-6">

@@ -8,7 +8,7 @@ import { katex } from "@mdit/plugin-katex";
 import { highlightCode } from "./codeHighlight";
 import { CALLOUT_DEFAULT_TITLES, CALLOUT_FAMILIES, CALLOUT_RE } from "./callouts";
 import { formatSizeToken, imageSizeAttrs, parseImageAlt } from "./imageSize";
-import { IMAGE_EXTS, assetSrc, prismFileUrl, type AssetContext } from "./assetUrl";
+import { IMAGE_EXTS, assetSrc, vaultFileUrl, type AssetContext } from "./assetUrl";
 import {
   clampEmbedSize,
   detectEmbedKind,
@@ -18,7 +18,7 @@ import {
   type EmbedSpec,
 } from "../embeds/model";
 
-export { IMAGE_EXTS, prismFileUrl };
+export { IMAGE_EXTS, vaultFileUrl };
 export type { AssetContext };
 export { CALLOUT_FAMILIES } from "./callouts";
 
@@ -184,10 +184,10 @@ const md: MarkdownItType = new MarkdownIt({
   },
 });
 
-md.core.ruler.after("inline", "prism_callouts", transformCallouts);
+md.core.ruler.after("inline", "callouts", transformCallouts);
 // Embeds that sit alone in their paragraph render as centered blocks; embeds
 // mixed with text keep the inline flow
-md.core.ruler.after("inline", "prism_standalone_images", (state) => {
+md.core.ruler.after("inline", "standalone_images", (state) => {
   const tokens = state.tokens;
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i].type !== "paragraph_open") continue;
@@ -226,7 +226,7 @@ md.core.ruler.after("inline", "prism_standalone_images", (state) => {
 // Short table cells (dates, numbers, short labels) shouldn't wrap; longer
 // descriptive cells keep normal wrapping. Wide tables scroll inside the frame.
 const TABLE_NOWRAP_MAX = 12;
-md.core.ruler.after("inline", "prism_table_nowrap", (state) => {
+md.core.ruler.after("inline", "table_nowrap", (state) => {
   const tokens = state.tokens;
   for (let i = 0; i < tokens.length - 1; i++) {
     const type = tokens[i].type;
@@ -243,9 +243,9 @@ md.use(taskLists, { enabled: true, label: true });
 // Obsidian-style $...$ / $$...$$ math (KaTeX options pass through as extras)
 md.use(katex, { throwOnError: false });
 
-md.inline.ruler.before("link", "prism_wikilink", wikilinkRule);
-md.inline.ruler.before("prism_wikilink", "prism_wikilink_embed", embedRule);
-md.inline.ruler.before("prism_wikilink_embed", "prism_tag", tagRule);
+md.inline.ruler.before("link", "wikilink", wikilinkRule);
+md.inline.ruler.before("wikilink", "wikilink_embed", embedRule);
+md.inline.ruler.before("wikilink_embed", "tag", tagRule);
 
 md.renderer.rules.wikilink = (tokens, idx) => {
   const token = tokens[idx];
@@ -255,7 +255,7 @@ md.renderer.rules.wikilink = (tokens, idx) => {
 
 // ---- Local asset URLs ----
 // Images live on disk inside the vault, which the renderer can't fetch
-// directly — they go through the prism-file:// protocol (electron/main.ts),
+// directly — they go through the vault-file:// protocol (electron/main.ts),
 // which resolves the ref against the note's folder and the vault root.
 // The helpers live in assetUrl.ts so embed code can import them without
 // pulling in markdown-it.
@@ -315,7 +315,7 @@ md.renderer.rules.image = (tokens, idx, options, env) => {
   let src = String(token.attrGet("src") ?? "");
   if (src && !/^(https?:|data:|#|mailto:)/i.test(src)) {
     if (assetCtx) {
-      src = prismFileUrl(assetCtx.vaultPath, src.replace(/^[\\/]+/, ""), assetCtx.noteDir);
+      src = vaultFileUrl(assetCtx.vaultPath, src.replace(/^[\\/]+/, ""), assetCtx.noteDir);
     } else {
       return `<span class="md-img-missing">${md.utils.escapeHtml(alt || src)}</span>`;
     }
@@ -357,7 +357,7 @@ function inlinePlainText(token: Token): string {
   return out.replace(/[*_~=`$]+/g, "").trim();
 }
 
-md.core.ruler.push("prism_heading_outline", (state) => {
+md.core.ruler.push("heading_outline", (state) => {
   const env = (state.env ??= {}) as { outline?: HeadingOutline[]; sourceLineOffset?: number };
   env.outline = [];
   let index = 0;

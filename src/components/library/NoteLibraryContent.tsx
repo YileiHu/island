@@ -259,10 +259,10 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     const oldPath = renameNoteTarget.path;
     const oldRelPath = toRelativePath(oldPath, vaultPath);
     try {
-      const result = await window.prism.renameNote(vaultPath, oldPath, newTitle);
+      const result = await window.desktop.renameNote(vaultPath, oldPath, newTitle);
       updateNotePaths(oldRelPath, toRelativePath(result.path, vaultPath));
       updateDoc(noteDocId(oldPath), { path: result.path, title: newTitle });
-      window.dispatchEvent(new Event("gtd-project-links-changed"));
+      window.dispatchEvent(new Event("project-links:changed"));
       showToast(t["vault.renamed"].replace("{name}", newTitle));
       void lib.loadNotes();
     } catch {
@@ -324,9 +324,9 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           message: t["vault.trashConfirm"].replace("{name}", note.title),
           confirmLabel: t["menu.moveToTrash"],
           onConfirm: async () => {
-            const result = await window.prism.trashFile(note.path);
+            const result = await window.desktop.trashFile(note.path);
             if (result.success) {
-              await window.prism.deleteNotes([note.path]);
+              await window.desktop.deleteNotes([note.path]);
               removeNotePaths([relPath]);
               removeDocs([noteDocId(note.path)]);
               showToast(t["vault.trashed"]);

@@ -292,7 +292,7 @@ export function seasonArtifacts(
 
 /** URL for an app-managed growth image (season cover or work cover). */
 export function growthCoverUrl(name: string): string {
-  return `prism-growth-cover://${encodeURIComponent(name)}`;
+  return `growth-cover://${encodeURIComponent(name)}`;
 }
 
 /**

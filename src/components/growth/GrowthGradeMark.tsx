@@ -1,13 +1,14 @@
 import { useT } from "../../i18n";
 import {
-  SOVEREIGN_FILL,
-  SOVEREIGN_LETTER,
-  SOVEREIGN_RAINBOW_CONIC,
-  SOVEREIGN_TEXT_SHADOW,
+  SSS_FILL,
+  SSS_LETTER,
+  SSS_RAINBOW_CONIC,
+  SSS_TEXT_SHADOW,
   gradeColor,
 } from "../../lib/colors";
 import { levelGrade, levelIndex } from "../../lib/growth";
 import GlowBadge from "../GlowBadge";
+import { displayTitleStyle, displayTitleTierClass } from "./displayTitle";
 import { LEVEL_NAME_KEYS } from "./labels";
 
 /**
@@ -16,11 +17,9 @@ import { LEVEL_NAME_KEYS } from "./labels";
  * the letters keep the same weight and rhythm.
  */
 export const GRADE_MARK_FONT_FAMILY =
-  '"Prism Grade", "Orbitron", "Arial Black", "Segoe UI Black", sans-serif';
+  '"Grade Display", "Orbitron", "Arial Black", "Segoe UI Black", sans-serif';
 export const GRADE_MARK_FONT_WEIGHT = 900;
 export const GRADE_MARK_TRACKING = "0.04em";
-/** Depth shadow of the 64px hero letter (C–SS); the capability name reuses it. */
-export const HERO_GRADE_TEXT_SHADOW = "0 3px 8px rgb(var(--c-overlay) / 0.32)";
 
 /** Higher grades glow stronger; C is a quiet tint, SSS is the strongest. */
 const GRADE_GLOW = [0.16, 0.27, 0.38, 0.5, 0.64, 0.8] as const;
@@ -86,13 +85,13 @@ export default function GrowthGradeMark({
     letterSpacing: GRADE_MARK_TRACKING,
   };
   const sovereignStyle = {
-    color: SOVEREIGN_LETTER,
+    color: SSS_LETTER,
     fontFamily: GRADE_MARK_FONT_FAMILY,
     fontWeight: GRADE_MARK_FONT_WEIGHT,
     letterSpacing: GRADE_MARK_TRACKING,
     // Light mode uses a black halo around the white glyph; dark mode uses the
     // white glow. No text stroke.
-    textShadow: SOVEREIGN_TEXT_SHADOW,
+    textShadow: SSS_TEXT_SHADOW,
   };
 
   if (grade === "SSS") {
@@ -100,13 +99,13 @@ export default function GrowthGradeMark({
       return (
         <span
           className={`inline-flex h-5 flex-shrink-0 rounded-chip ${className}`}
-          style={{ backgroundImage: SOVEREIGN_RAINBOW_CONIC, padding: 1.5 }}
+          style={{ backgroundImage: SSS_RAINBOW_CONIC, padding: 1.5 }}
           title={label}
           aria-label={label}
         >
           <span
             className="inline-flex h-full items-center justify-center rounded-chip px-1.5 text-meta font-medium leading-none"
-            style={{ backgroundColor: SOVEREIGN_FILL, color: SOVEREIGN_LETTER }}
+            style={{ backgroundColor: SSS_FILL, color: SSS_LETTER }}
           >
             <span
               style={{
@@ -125,6 +124,11 @@ export default function GrowthGradeMark({
 
     const display = variant === "display";
     const hero = variant === "hero";
+    // The hero letter joins the display-title unit (XL tier: font + glow);
+    // smaller naked forms keep their tight mode-aware halo.
+    const sovereignMarkStyle = hero
+      ? { color: SSS_LETTER, ...displayTitleStyle(SSS_LETTER, "xl") }
+      : sovereignStyle;
     return (
       <span
         className={`inline-flex items-baseline gap-2 leading-none ${className}`}
@@ -132,8 +136,8 @@ export default function GrowthGradeMark({
         aria-label={label}
       >
         <span
-          className={hero ? "text-[64px]" : display ? "text-[20px]" : TEXT_SIZE[size]}
-          style={sovereignStyle}
+          className={hero ? displayTitleTierClass("xl") : display ? "text-[20px]" : TEXT_SIZE[size]}
+          style={sovereignMarkStyle}
         >
           {grade}
         </span>
@@ -166,10 +170,10 @@ export default function GrowthGradeMark({
   const display = variant === "display";
   const hero = variant === "hero";
   const accessibleLabel = showName ? undefined : label;
-  // Hero is the only non-SSS bare letter that gets a shadow; the small text
+  // Hero joins the display-title unit (XL tier: font + glow); the small text
   // and display forms stay flat.
   const markStyle = hero
-    ? { ...gradeStyle, textShadow: HERO_GRADE_TEXT_SHADOW }
+    ? { color: palette.name, ...displayTitleStyle(palette.bar, "xl") }
     : gradeStyle;
   return (
     <span
@@ -178,7 +182,7 @@ export default function GrowthGradeMark({
       aria-label={accessibleLabel}
     >
       <span
-        className={hero ? "text-[64px]" : display ? "text-[20px]" : TEXT_SIZE[size]}
+        className={hero ? displayTitleTierClass("xl") : display ? "text-[20px]" : TEXT_SIZE[size]}
         style={markStyle}
       >
         {grade}

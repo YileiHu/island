@@ -174,7 +174,7 @@ const yearsCache = new Map<string, { mtimeMs: number; at: number; years: number[
 
 /**
  * The marker may be missing while the date files are still PVD1 ciphertext
- * (e.g. `.prism` was deleted). Never create a fresh key in that state.
+ * (e.g. `.vault-meta` was deleted). Never create a fresh key in that state.
  */
 export function looksLikeEncryptedDiary(vaultPath: string): boolean {
   let entries: fs.Dirent[] = [];
@@ -340,7 +340,7 @@ const DIARY_MARKS_FILE = "diary-marks.json";
 /** Read the starred-date list; invalid or duplicate entries are dropped. */
 function readDiaryMarks(vaultPath: string): string[] {
   const raw = readSidecar<{ dates?: unknown }>(
-    path.join(vaultPath, ".prism"),
+    vaultPath,
     DIARY_MARKS_FILE,
   );
   const dates = Array.isArray(raw?.dates) ? raw.dates : [];
@@ -368,7 +368,7 @@ export function setDiaryMark(
   if (starred) dates.add(date);
   else dates.delete(date);
   const sorted = [...dates].sort();
-  writeSidecar(path.join(vaultPath, ".prism"), DIARY_MARKS_FILE, {
+  writeSidecar(vaultPath, DIARY_MARKS_FILE, {
     version: 1,
     dates: sorted,
   });
@@ -380,7 +380,7 @@ const DIARY_NAMES_FILE = "diary-names.json";
 /** Read the date → display-name map; invalid entries are dropped. */
 function readDiaryNames(vaultPath: string): Record<string, string> {
   const raw = readSidecar<{ names?: unknown }>(
-    path.join(vaultPath, ".prism"),
+    vaultPath,
     DIARY_NAMES_FILE,
   );
   const source = raw?.names && typeof raw.names === "object" && !Array.isArray(raw.names)
@@ -420,7 +420,7 @@ export function setDiaryName(
   else delete names[date];
   const sorted: Record<string, string> = {};
   for (const key of Object.keys(names).sort()) sorted[key] = names[key];
-  writeSidecar(path.join(vaultPath, ".prism"), DIARY_NAMES_FILE, {
+  writeSidecar(vaultPath, DIARY_NAMES_FILE, {
     version: 1,
     names: sorted,
   });
@@ -608,7 +608,7 @@ function moveDiaryDateMetadata(
   const marks = new Set(readDiaryMarks(vaultPath));
   if (marks.delete(fromDate)) {
     marks.add(toDate);
-    writeSidecar(path.join(vaultPath, ".prism"), DIARY_MARKS_FILE, {
+    writeSidecar(vaultPath, DIARY_MARKS_FILE, {
       version: 1,
       dates: [...marks].sort(),
     });
@@ -621,7 +621,7 @@ function moveDiaryDateMetadata(
     names[toDate] = name;
     const sorted: Record<string, string> = {};
     for (const key of Object.keys(names).sort()) sorted[key] = names[key];
-    writeSidecar(path.join(vaultPath, ".prism"), DIARY_NAMES_FILE, {
+    writeSidecar(vaultPath, DIARY_NAMES_FILE, {
       version: 1,
       names: sorted,
     });

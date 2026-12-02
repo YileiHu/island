@@ -170,7 +170,7 @@ function sameTableContent(a: TableModel, b: TableModel): boolean {
 
 function isActionTarget(target: EventTarget | null): boolean {
   return target instanceof Element
-    && target.closest("button, a, input, textarea, select, [data-prism-block-action]") != null;
+    && target.closest("button, a, input, textarea, select, [data-block-action]") != null;
 }
 
 function textOffsetAtPoint(container: HTMLElement, x: number, y: number): number | null {
@@ -300,13 +300,13 @@ export class CodeBlockWidget extends WidgetType {
       let destroyed = false;
       let committing = false;
       const sessionId = this.sessionId;
-      root.dataset.prismContainerEdit = "true";
-      root.dataset.prismBlockEditor = String(sessionId);
+      root.dataset.containerEdit = "true";
+      root.dataset.blockEditor = String(sessionId);
 
       const textarea = document.createElement("textarea");
       textarea.className = "cm-md-code-editor";
       textarea.spellcheck = false;
-      textarea.dataset.prismSubeditor = "true";
+      textarea.dataset.subeditor = "true";
       textarea.value = codeBodyInitial(this.block);
 
       const commit = (focusView: boolean, preserveSelection = false): boolean => {
@@ -428,8 +428,8 @@ export class TableWidget extends WidgetType {
     root.dataset.blockTo = String(this.model.to);
     const editing = this.sessionId != null;
     if (editing) {
-      root.dataset.prismContainerEdit = "true";
-      root.dataset.prismBlockEditor = String(this.sessionId);
+      root.dataset.containerEdit = "true";
+      root.dataset.blockEditor = String(this.sessionId);
     }
 
     const wrap = document.createElement("div");
@@ -485,7 +485,7 @@ export class TableWidget extends WidgetType {
         input.className = "cm-md-cell-editor";
         input.rows = 1;
         input.spellcheck = false;
-        input.dataset.prismSubeditor = "true";
+        input.dataset.subeditor = "true";
         input.value = cell?.text ?? "";
         if (align !== "default") input.style.textAlign = align;
         el.appendChild(input);
@@ -679,8 +679,8 @@ export class CalloutWidget extends WidgetType {
       let destroyed = false;
       let committing = false;
       const sessionId = this.sessionId;
-      root.dataset.prismContainerEdit = "true";
-      root.dataset.prismBlockEditor = String(sessionId);
+      root.dataset.containerEdit = "true";
+      root.dataset.blockEditor = String(sessionId);
 
       const callout = document.createElement("div");
       callout.className = "callout";
@@ -692,7 +692,7 @@ export class CalloutWidget extends WidgetType {
       titleInput.type = "text";
       titleInput.className = "cm-md-callout-title-editor";
       titleInput.spellcheck = false;
-      titleInput.dataset.prismSubeditor = "true";
+      titleInput.dataset.subeditor = "true";
       titleInput.value = this.block.title;
       titleInput.placeholder = CALLOUT_DEFAULT_TITLES[this.block.rawType] || this.block.rawType;
       title.appendChild(titleInput);
@@ -706,7 +706,7 @@ export class CalloutWidget extends WidgetType {
 
       const bodyHost = document.createElement("div");
       bodyHost.className = "cm-md-callout-subeditor";
-      bodyHost.dataset.prismSubeditor = "true";
+      bodyHost.dataset.subeditor = "true";
       content.appendChild(bodyHost);
 
       // The body is a miniature live-preview editor: nested tables, code

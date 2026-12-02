@@ -56,7 +56,7 @@ export default function GrowthMarkdown({ content }: Props) {
     const href = anchor?.getAttribute("href") ?? "";
     if (!href) return;
     event.preventDefault();
-    if (/^(https?:|mailto:)/i.test(href)) void window.prism.openUrl(href);
+    if (/^(https?:|mailto:)/i.test(href)) void window.desktop.openUrl(href);
   };
 
   return (

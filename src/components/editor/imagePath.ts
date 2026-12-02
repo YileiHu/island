@@ -10,7 +10,7 @@ export async function imagePathFor(
   options: { wrapAngle?: boolean } = {},
 ): Promise<string> {
   let style = "note";
-  try { style = (await window.prism.getSetting("image_path_style")) || "note"; } catch { /* default */ }
+  try { style = (await window.desktop.getSetting("image_path_style")) || "note"; } catch { /* default */ }
   let target = ref;
   if (style === "name") {
     target = ref.split("/").pop() ?? ref;

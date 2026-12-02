@@ -75,7 +75,7 @@ export default function DocumentPane({
       // would bypass the embedded editor and its day tasks.
       if (target.date === dateKey(new Date())) {
         showModule("growth");
-        window.dispatchEvent(new Event("prism:open-growth-today"));
+        window.dispatchEvent(new Event("growth:open-today"));
         return;
       }
       openDoc(makeNoteDoc(diaryNote.vaultPath, target.path, target.date, "diary"));
@@ -101,7 +101,7 @@ export default function DocumentPane({
     // library; return to the archive page rather than selecting the vault.
     if (diaryTab) {
       closeDoc(tab.id);
-      window.dispatchEvent(new Event("prism:open-growth-diary"));
+      window.dispatchEvent(new Event("growth:open-diary"));
       showModule("growth");
       return;
     }
@@ -139,7 +139,7 @@ export default function DocumentPane({
 
   if (tab.kind === "note") {
     const openEmbed = (target: EmbedOpenTarget) =>
-      openEmbedTarget(tab.vaultPath, target, openDoc, (url) => { void window.prism.openUrl(url); });
+      openEmbedTarget(tab.vaultPath, target, openDoc, (url) => { void window.desktop.openUrl(url); });
     // The file already moved on disk; keep the tab and this vault's collection
     // entries pointing at the new path/title.
     const handleNoteRenamed = (newPath: string, newTitle: string) => {
@@ -258,7 +258,7 @@ export default function DocumentPane({
                 openDoc(makePdfDoc(repoPath, target.relPath, target.title));
                 return;
               }
-              void window.prism.openUrl(target.url);
+              void window.desktop.openUrl(target.url);
             }}
           />
         </Suspense>
@@ -298,7 +298,7 @@ export default function DocumentPane({
           onToggleSplit={toggleSplit}
           onBackToLibrary={backToLibrary}
           onClose={close}
-          onShowInFolder={() => { void window.prism.showPdfInFolder(doc.id); }}
+          onShowInFolder={() => { void window.desktop.showPdfInFolder(doc.id); }}
         />
       </Suspense>
     </div>

@@ -12,7 +12,7 @@ export function noteBaseMenuItems(
     {
       label: labels.showInExplorer,
       icon: <FolderOpen size={14} />,
-      onClick: () => window.prism.showItemInFolder(note.path),
+      onClick: () => window.desktop.showItemInFolder(note.path),
     },
   ];
 }

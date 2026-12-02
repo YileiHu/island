@@ -4,7 +4,7 @@
 //   node scripts/migrate-attachments.mjs <vault...>          dry run
 //   node scripts/migrate-attachments.mjs <vault...> --apply  execute (backs up first)
 //
-// Backups land in <vault>/.prism-backup-<ts>/ (dot-dir → skipped by the app's scanner).
+// Backups land in <vault>/.vault-backup-<ts>/ (dot-dir → skipped by the app's scanner).
 import fs from "fs";
 import path from "path";
 
@@ -172,7 +172,7 @@ for (const vault of vaults) {
 
   // 4) Backup, then move + rewrite
   const ts = new Date();
-  const backupDir = path.join(vault, `.prism-backup-${ts.getFullYear()}${pad(ts.getMonth() + 1)}${pad(ts.getDate())}-${pad(ts.getHours())}${pad(ts.getMinutes())}${pad(ts.getSeconds())}`);
+  const backupDir = path.join(vault, `.vault-backup-${ts.getFullYear()}${pad(ts.getMonth() + 1)}${pad(ts.getDate())}-${pad(ts.getHours())}${pad(ts.getMinutes())}${pad(ts.getSeconds())}`);
   fs.mkdirSync(backupDir, { recursive: true });
   const backupAs = (abs) => {
     const rel = path.relative(vault, abs);

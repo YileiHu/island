@@ -11,8 +11,6 @@ export interface ResourceCollectionGroup {
   color: PaletteColor;
 }
 
-const LEGACY_TAG_SELECTION_KEY = "last_resource_tag";
-
 // Web resources are the path-less singleton library source. The data lives in
 // SQLite and is only read through IPC; this hook keeps it warm above the library
 // panes so switching sources never refetches or loses the filter. Collections are
@@ -39,8 +37,8 @@ export function useResourceLibrary() {
     const collectionId = collectionOverride === undefined ? selectedCollectionId : collectionOverride;
     try {
       const all: Resource[] = debouncedQuery.trim()
-        ? await window.prism.searchResources(debouncedQuery)
-        : await window.prism.getResources();
+        ? await window.desktop.searchResources(debouncedQuery)
+        : await window.desktop.getResources();
       if (request !== resourcesRequestRef.current) return;
       if (!debouncedQuery.trim()) setTotalCount(all.length);
       setResources(collectionId === null ? all : all.filter((resource) => resource.collectionId === collectionId));
@@ -54,7 +52,7 @@ export function useResourceLibrary() {
   const loadCollections = useCallback(async () => {
     const request = ++collectionsRequestRef.current;
     try {
-      const data = await window.prism.getResourceCollections() as {
+      const data = await window.desktop.getResourceCollections() as {
         collections: ResourceCollection[];
         ungroupedCount: number;
       };
@@ -77,32 +75,21 @@ export function useResourceLibrary() {
   }, [loadCollections]);
 
   // Collections load after the first render; restore the remembered collection
-  // only once and only when it still exists. The old build stored a tag name, so
-  // fall back to matching a collection by name (migration keeps tag names).
+  // only once and only when it still exists.
   useEffect(() => {
     if (!collectionsLoaded || selectionRestoredRef.current) return;
     selectionRestoredRef.current = true;
     if (selectedCollectionId !== null) return;
     void (async () => {
       const saved = await readLibrarySelection(selectionKey);
-      if (saved) {
-        const match = collections.find((collection) => String(collection.id) === saved)
-          ?? collections.find((collection) => collection.name === saved);
-        if (match) {
-          setSelectedCollectionIdState(match.id);
-          void writeLibrarySelection(selectionKey, String(match.id));
-          return;
-        }
-      }
-      const legacyTag = await readLibrarySelection(LEGACY_TAG_SELECTION_KEY);
-      if (!legacyTag) {
-        if (saved) void writeLibrarySelection(selectionKey, null);
-        return;
-      }
-      const match = collections.find((collection) => collection.name === legacyTag);
+      if (!saved) return;
+      const match = collections.find((collection) => String(collection.id) === saved)
+        ?? collections.find((collection) => collection.name === saved);
       if (match) {
         setSelectedCollectionIdState(match.id);
         void writeLibrarySelection(selectionKey, String(match.id));
+      } else {
+        void writeLibrarySelection(selectionKey, null);
       }
     })();
   }, [collections, collectionsLoaded, selectedCollectionId, selectionKey]);
@@ -163,14 +150,14 @@ export function useResourceLibrary() {
   }, [loadResources, loadCollections]);
 
   const addResource = useCallback(async (url: string, title: string, notes: string, collectionId: number | null) => {
-    const created = await window.prism.addResource(url, title, notes, collectionId);
+    const created = await window.desktop.addResource(url, title, notes, collectionId);
     await Promise.all([loadResources(), loadCollections()]);
     return created;
   }, [loadResources, loadCollections]);
 
   const updateResource = useCallback(
     async (id: number, url: string, title: string, notes: string, collectionId: number | null) => {
-      const updated = await window.prism.updateResource(id, url, title, notes, collectionId);
+      const updated = await window.desktop.updateResource(id, url, title, notes, collectionId);
       await Promise.all([loadResources(), loadCollections()]);
       return updated;
     },
@@ -178,19 +165,19 @@ export function useResourceLibrary() {
   );
 
   const removeResource = useCallback(async (id: number) => {
-    const deleted = await window.prism.deleteResource(id);
+    const deleted = await window.desktop.deleteResource(id);
     await Promise.all([loadResources(), loadCollections()]);
     return deleted;
   }, [loadResources, loadCollections]);
 
   const moveResources = useCallback(async (ids: number[], collectionId: number | null) => {
-    const moved = await window.prism.moveResourcesToCollection(ids, collectionId);
+    const moved = await window.desktop.moveResourcesToCollection(ids, collectionId);
     await Promise.all([loadResources(), loadCollections()]);
     return moved;
   }, [loadResources, loadCollections]);
 
   const createCollection = useCallback(async (name: string) => {
-    const created = await window.prism.createResourceCollection(name) as ResourceCollection;
+    const created = await window.desktop.createResourceCollection(name) as ResourceCollection;
     await loadCollections();
     setSelectedCollection(created.id);
     await loadResources(created.id);
@@ -198,17 +185,17 @@ export function useResourceLibrary() {
   }, [loadCollections, loadResources, setSelectedCollection]);
 
   const renameCollection = useCallback(async (id: number, name: string) => {
-    await window.prism.renameResourceCollection(id, name);
+    await window.desktop.renameResourceCollection(id, name);
     await loadCollections();
   }, [loadCollections]);
 
   const setCollectionIcon = useCallback(async (id: number, icon: string) => {
-    await window.prism.setResourceCollectionIcon(id, icon);
+    await window.desktop.setResourceCollectionIcon(id, icon);
     await loadCollections();
   }, [loadCollections]);
 
   const deleteCollection = useCallback(async (id: number) => {
-    await window.prism.deleteResourceCollection(id);
+    await window.desktop.deleteResourceCollection(id);
     const nextSelection = selectedCollectionId === id ? null : selectedCollectionId;
     if (nextSelection !== selectedCollectionId) setSelectedCollection(nextSelection);
     await Promise.all([loadCollections(), loadResources(nextSelection)]);
@@ -221,7 +208,7 @@ export function useResourceLibrary() {
     const next = arrayMove(collections, from, to);
     setCollections(next);
     try {
-      await window.prism.reorderResourceCollections(next.map((collection) => collection.id));
+      await window.desktop.reorderResourceCollections(next.map((collection) => collection.id));
     } catch (error) {
       setCollections(previous);
       throw error;
@@ -238,7 +225,7 @@ export function useResourceLibrary() {
       return prev.map((resource) => (subset.has(resource.id) ? next[index++] : resource));
     });
     try {
-      await window.prism.reorderResources(next.map((resource) => resource.id));
+      await window.desktop.reorderResources(next.map((resource) => resource.id));
     } catch (error) {
       setResources(previous);
       throw error;

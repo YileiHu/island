@@ -1,4 +1,4 @@
-# Prism 文档入口
+# Island 文档入口
 
 > 面向 AI 与开发者的项目地图。先读本页，再按「任务定位」跳到对应文档；不要从这里开始通读全部文档。
 
@@ -21,7 +21,7 @@
 | 层 | 位置 | 内容 | 加载方式 |
 |---|---|---|---|
 | 路由 | `AGENTS.md` | 硬规则、命令、入口 | 每次会话自动 |
-| 技能 | `.dsh/skills/*/SKILL.md` | 任务步骤清单 | 任务匹配时 |
+| 技能 | `skills/*/SKILL.md` | 任务步骤清单 | 任务匹配时 |
 | 深度文档 | `docs/**` | 流程、不变量、坑 | 按需 |
 | 机械事实 | `docs/reference/*.md` | IPC、设置、表结构、代码地图 | 按需，由脚本生成 |
 | 当前记忆 | `docs/ai/memory.md` | 当前状态、活约束、最近决策 | 会话起步只读前两节 |
@@ -36,7 +36,6 @@
 | 笔记列表、搜索、收藏集、拖拽 | [features](architecture/features.md) | `src/components/library/NoteLibraryContent.tsx`、`src/components/useCollections.ts` |
 | PDF 库、阅读器、封面、收藏集 | [features](architecture/features.md) | `src/components/library/PdfLibraryContent.tsx`、`src/components/pdf/PdfReader.tsx` |
 | 白板库、画布、节点/边/容器 | [canvas](architecture/canvas.md) | `src/components/canvas/CanvasEditor.tsx`、`src/lib/canvas/model.ts` |
-| AI / MCP 画白板 | [ai-canvas](architecture/ai-canvas.md) | `integrations/prism-canvas-mcp/server/*`、`integrations/prism-canvas-mcp/cordis.patch.yml` |
 | 任务：日期、分组、完成、快速记录 | [features](architecture/features.md) | `src/components/growth/GrowthTasksCard.tsx`、`src/lib/taskDates.ts`、`electron/database.ts` |
 | 养成：能力量表 / 挑战 / 赛季 / 作品 | [growth](architecture/growth.md) | `src/components/growth/GrowthView.tsx`、`src/lib/growth.ts`、`electron/database.ts` |
 | 养成：今天 / 日记归档 / 编年史 | [growth-diary](architecture/growth-diary.md) | `src/components/growth/GrowthTodayView.tsx`、`GrowthDiaryArchive.tsx`、`GrowthChronicleView.tsx`、`electron/diary.ts`、`src/shared/diary.ts` |
@@ -67,7 +66,6 @@
 | [养成：今天 / 日记 / 编年史](architecture/growth-diary.md) | 日记私密存储、今天页、归档热力图与列表、单年编年史 |
 | [编辑器](architecture/editor.md) | Markdown 双管线、块会话、容器、嵌入、自动保存 |
 | [白板](architecture/canvas.md) | 画布格式、模型、编辑器、资料库分组、冲突 |
-| [AI 白板桥接](architecture/ai-canvas.md) | MCP 服务、vault 发现、工具/布局、DSH 安装与写入安全 |
 
 ### 指南
 

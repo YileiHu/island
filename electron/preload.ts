@@ -351,6 +351,6 @@ const api = {
   },
 };
 
-contextBridge.exposeInMainWorld("prism", api);
+contextBridge.exposeInMainWorld("desktop", api);
 
-export type PrismAPI = typeof api;
+export type DesktopAPI = typeof api;
