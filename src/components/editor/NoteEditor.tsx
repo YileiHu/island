@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EditorState, type Text as CMText, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { indentUnit } from "@codemirror/language";
+import { indentUnit, syntaxTreeAvailable } from "@codemirror/language";
 import { ArrowLeft, BookOpen, Code2, Columns3, FileText, ImagePlus, MessageSquare, Pencil, Plus, Sigma, Table, X } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -83,7 +83,7 @@ const TABLE_PRESETS = [
   { rows: 5, cols: 4 },
 ];
 
-const PREVIEW_HEADING_SEL = ".markdown-preview h1, .markdown-preview h2, .markdown-preview h3, .markdown-preview h4, .markdown-preview h5, .markdown-preview h6";
+const PREVIEW_HEADING_SEL = ".markdown-preview :is(h1, h2, h3, h4, h5, h6)[data-source-line]";
 
 // ATX headings of the source document, skipping fenced code blocks. Order
 // matches the rendered headings in MarkdownPreview, so index i in the source
@@ -123,13 +123,15 @@ const sameOutline = (a: OutlineItem[], b: OutlineItem[]): boolean =>
 
 interface ScrollAnchor {
   // Index of the heading at/above the viewport center, in document order.
-  // Mode-independent: edit (source headings) and read (rendered headings) use
-  // the same order, unlike their per-mode ids (line number vs "hd-N").
-  section: number; // -1 = the note has no headings
+  section: number; // -1 = no heading above the viewport center
+  headingLine?: number; // 1-based source line of that heading (edit mode)
+  sourceSection?: { fromLine: number; toLine: number | null };
   frac: number; // 0..1 progress of the viewport center within that heading's section
-  ratio: number; // scrollTop ratio, fallback when the note has no headings
+  ratio: number; // scrollTop ratio, fallback when the note has no matching section
   token: string | null; // visible text at the center — the exact cross-mode anchor
 }
+
+type EditScrollTarget = { pos: number } | { scrollTop: number };
 
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
@@ -164,16 +166,51 @@ function caretTextAt(x: number, y: number): { node: Text; offset: number } | nul
   return null;
 }
 
-// Occurrence of `token` in a source range closest to the fractional estimate
-function nearestTokenIndex(haystack: string, token: string, from: number, to: number, frac: number): number | null {
-  const estimate = from + frac * Math.max(0, to - from);
-  let best: number | null = null;
-  let bestDist = Infinity;
-  for (let i = haystack.indexOf(token, from); i !== -1 && i < to; i = haystack.indexOf(token, i + 1)) {
-    const d = Math.abs(i - estimate);
-    if (d < bestDist) { bestDist = d; best = i; }
+// Nearest literal occurrence on either side of the estimated offset.
+function nearestTokenIndex(text: string, token: string, estimate: number): number | null {
+  const before = text.lastIndexOf(token, estimate);
+  const after = text.indexOf(token, estimate);
+  if (before < 0) return after < 0 ? null : after;
+  return after < 0 || estimate - before <= after - estimate ? before : after;
+}
+
+function editScrollTarget(view: EditorView, anchor: ScrollAnchor): EditScrollTarget {
+  const { doc } = view.state;
+  const scroller = view.scrollDOM;
+  const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  // Stay at the top when switching near the start, rather than centering a
+  // matching word and scrolling away from content already in view.
+  if (anchor.ratio === 0) return { scrollTop: 0 };
+
+  const section = anchor.sourceSection;
+  const fromLine = section?.fromLine ?? 1;
+  const toLine = section?.toLine ?? null;
+  const hasSection = !!section && fromLine <= doc.lines
+    && (toLine === null || (toLine > fromLine && toLine <= doc.lines));
+  const sectionFrom = hasSection ? doc.line(fromLine).from : 0;
+  const sectionTo = hasSection && toLine !== null ? doc.line(toLine).from : doc.length;
+  const frac = hasSection ? anchor.frac : anchor.ratio;
+
+  if (anchor.token) {
+    // Try near the estimate first; avoid copying and searching an enormous
+    // unheaded note in one go. A full search is safe for a small section.
+    const estimate = sectionFrom + Math.round(frac * (sectionTo - sectionFrom));
+    const radius = 8192;
+    const from = sectionTo - sectionFrom <= radius * 2 ? sectionFrom : Math.max(sectionFrom, estimate - radius);
+    const to = sectionTo - sectionFrom <= radius * 2 ? sectionTo : Math.min(sectionTo, estimate + radius);
+    const local = nearestTokenIndex(doc.sliceString(from, to), anchor.token, estimate - from);
+    if (local !== null) return { pos: from + local };
   }
-  return best;
+
+  if (hasSection) {
+    const start = view.lineBlockAt(sectionFrom).top;
+    const end = toLine === null ? view.lineBlockAt(doc.length).bottom : view.lineBlockAt(sectionTo).top;
+    // Go straight to the block at the estimated section height, not via the
+    // heading. Let CodeMirror measure and center that block's position.
+    const block = view.lineBlockAtHeight(start + frac * Math.max(0, end - start));
+    return { pos: block.from };
+  }
+  return { scrollTop: anchor.ratio * maxScroll };
 }
 
 // Content-coordinate top of the visible occurrence of `token` in a rendered
@@ -193,10 +230,10 @@ function nearestRenderedTokenTop(
   let bestDist = Infinity;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node as Text;
+    if (!(sectionStart.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+    if (sectionEnd && (text.compareDocumentPosition(sectionEnd) & Node.DOCUMENT_POSITION_FOLLOWING) === 0) break;
     const parent = text.parentElement;
     if (!parent || parent.getClientRects().length === 0) continue;
-    if (!(sectionStart.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
-    if (sectionEnd && sectionEnd.contains(text)) continue;
     const value = text.nodeValue ?? "";
     for (let i = value.indexOf(token); i !== -1; i = value.indexOf(token, i + 1)) {
       const range = document.createRange();
@@ -235,13 +272,17 @@ export default function NoteEditor({
   const showToast = useToast();
   const { onContextMenu } = useContextMenu();
   const [insertOpen, setInsertOpen] = useState(false);
+  const insertAfterHandoff = useRef(false);
+  const insertFromReading = useRef(false);
 
-  // Insert an embed at the current selection. The edit view stays mounted while
-  // reading, so this works right after the mode switch.
+  // An explicit edit selection can be replaced. A selection left behind in
+  // reading mode was not visible when the user invoked Insert.
   const insertAtCursor = useCallback((text: string) => {
     const view = viewRef.current;
     if (!view) return;
-    const { from, to } = view.state.selection.main;
+    const selection = view.state.selection.main;
+    const from = insertFromReading.current ? selection.head : selection.from;
+    const to = insertFromReading.current ? from : selection.to;
     view.dispatch({
       changes: { from, to, insert: text },
       selection: { anchor: from + text.length },
@@ -367,6 +408,8 @@ export default function NoteEditor({
   const { values: settings, ready: settingsReady, get: getSetting } = useSettings();
   const { resolvedMode } = useTheme();
   const [mode, setMode] = useState<EditorMode>(initialMode ?? "read");
+  const [pendingEditFor, setPendingEditFor] = useState<string | null>(null);
+  const preparingEdit = mode === "read" && pendingEditFor === notePath;
   // default_view applies to each newly opened note, not to the note on screen
   // when the preference changes. An explicit initialMode (the diary's today
   // editor) wins over the preference.
@@ -374,6 +417,8 @@ export default function NoteEditor({
   useEffect(() => {
     if (!settingsReady || defaultViewAppliedFor.current === notePath) return;
     defaultViewAppliedFor.current = notePath;
+    insertAfterHandoff.current = false;
+    setPendingEditFor(null);
     setMode(initialMode ?? getSetting("default_view"));
   }, [notePath, settingsReady, getSetting, initialMode]);
   const [ready, setReady] = useState(false);
@@ -499,7 +544,9 @@ export default function NoteEditor({
       }
       const centerPos = view.posAtCoords({ x: centerX, y: centerY });
       const token = centerPos != null ? textTokenAt(doc.sliceString(centerPos, centerPos + 240), 0) : null;
-      scrollAnchorRef.current = { section: h, frac, ratio: ratioOf(scroller), token };
+      scrollAnchorRef.current = {
+        section: h, headingLine: h >= 0 ? heads[h] : undefined, frac, ratio: ratioOf(scroller), token,
+      };
     } else {
       const container = previewScrollRef.current;
       if (!container) return;
@@ -513,25 +560,38 @@ export default function NoteEditor({
       // have no box, so they can't be picked as the center's section.
       const allHeads = Array.from(container.querySelectorAll<HTMLElement>(PREVIEW_HEADING_SEL));
       let h = -1;
+      let sectionEnd = allHeads.length;
+      let startC = 0;
+      let endC = container.scrollHeight;
       for (let i = 0; i < allHeads.length; i++) {
         const el = allHeads[i];
         if (el.getClientRects().length === 0) continue;
-        if (contentTopOf(el) <= centerC) h = i;
-        else break;
+        const top = contentTopOf(el);
+        if (top > centerC) {
+          sectionEnd = i;
+          endC = top;
+          break;
+        }
+        h = i;
+        startC = top;
       }
-      let frac = 0;
-      if (h >= 0) {
-        const startC = contentTopOf(allHeads[h]);
-        const endC = h + 1 < allHeads.length ? contentTopOf(allHeads[h + 1]) : container.scrollHeight;
-        frac = clamp01((centerC - startC) / Math.max(1, endC - startC));
-      }
+      const frac = clamp01((centerC - startC) / Math.max(1, endC - startC));
       const caret = caretTextAt(rect.left + rect.width / 2, rect.top + rect.height / 2);
       // Only trust text that belongs to the note (the outline overlay can
       // cover the center point in a narrow pane)
       const token = caret && container.contains(caret.node)
         ? textTokenAt(caret.node.nodeValue ?? "", caret.offset)
         : null;
-      scrollAnchorRef.current = { section: h, frac, ratio: ratioOf(container), token };
+      const lineOf = (el: HTMLElement) => {
+        const line = Number(el.dataset.sourceLine);
+        return Number.isSafeInteger(line) && line >= 1 ? line : null;
+      };
+      const fromLine = h >= 0 ? lineOf(allHeads[h]) : 1;
+      const endHead = allHeads[sectionEnd];
+      const toLine = endHead ? lineOf(endHead) : null;
+      const sourceSection = (h >= 0 || endHead) && fromLine !== null && (!endHead || toLine !== null)
+        ? { fromLine, toLine } : undefined;
+      scrollAnchorRef.current = { section: h, sourceSection, frac, ratio: ratioOf(container), token };
     }
   }, []);
 
@@ -759,15 +819,23 @@ export default function NoteEditor({
   // ---- Mode switching: restore the viewport to the same region ----
 
   const switchMode = useCallback((next: EditorMode) => {
-    if (next === mode) return;
+    if (next === "read") {
+      insertAfterHandoff.current = false;
+      setPendingEditFor(null);
+    }
+    if (next === mode || (next === "edit" && preparingEdit)) return;
     captureScrollAnchor(mode);
     const view = viewRef.current;
+    if (next === "edit" && view && ready && previewScrollRef.current) {
+      setPendingEditFor(notePath);
+      return;
+    }
     if (next === "read") {
       if (view && containerSession(view.state)) commitActiveBlock(view, false);
       setDocText(view?.state.doc.toString() ?? "");
     }
     setMode(next);
-  }, [mode, captureScrollAnchor]);
+  }, [mode, preparingEdit, notePath, ready, captureScrollAnchor]);
 
   // App shortcut: only the editor inside the active vault pane reacts (the
   // event carries the vault path).
@@ -776,82 +844,109 @@ export default function NoteEditor({
       const detail = (e as CustomEvent<ShortcutEventDetail>).detail;
       if (detail?.action !== "toggleReadEdit" || detail.vaultPath !== vaultPath || !ready) return;
       if (!focused) return;
-      switchMode(mode === "edit" ? "read" : "edit");
+      switchMode(mode === "edit" || preparingEdit ? "read" : "edit");
     };
     window.addEventListener(SHORTCUT_EVENT, handler);
     return () => window.removeEventListener(SHORTCUT_EVENT, handler);
-  }, [vaultPath, ready, mode, switchMode, focused]);
+  }, [vaultPath, ready, mode, preparingEdit, switchMode, focused]);
 
-  // Layout effect so the restored scroll position is applied before the first
-  // paint — otherwise the switched-to view shows its stale/top position first
+  // Lay out the editor behind the unchanged reading view. A scroll effect
+  // only queues a target, so don't reveal it until CM has measured that view.
   useLayoutEffect(() => {
-    if (mode === "edit") {
-      const view = viewRef.current;
-      if (!view) return;
-      const sd = view.scrollDOM;
-      // The editor may have been created while hidden — apply a cheap estimate
-      // (via the captured scroll ratio) before paint, then refine once the
-      // visible layout has been measured
-      const { ratio: estRatio } = scrollAnchorRef.current;
-      sd.scrollTop = estRatio * Math.max(0, sd.scrollHeight - sd.clientHeight);
-      view.requestMeasure();
-      let cancelled = false;
-      const raf = requestAnimationFrame(() => {
-        if (cancelled) return;
-        const doc = view.state.doc;
-        const { section, frac, ratio, token } = scrollAnchorRef.current;
-        const heads = sourceHeadingLines(doc);
-        if (section < 0 || section >= heads.length) {
-          sd.scrollTop = ratio * Math.max(0, sd.scrollHeight - sd.clientHeight);
-          return;
-        }
-        const headLine = doc.line(heads[section]);
-        // Prefer the exact text captured at the center: find the same words in
-        // this section and let CodeMirror center them (its measure loop handles
-        // expanding the viewport for a far jump)
-        const sectionTo = section + 1 < heads.length ? doc.line(heads[section + 1]).from : doc.length;
-        const sectionText = doc.sliceString(headLine.from, sectionTo);
-        const localPos = token ? nearestTokenIndex(sectionText, token, 0, sectionText.length, frac) : null;
-        if (localPos != null) {
-          view.dispatch({ effects: EditorView.scrollIntoView(headLine.from + localPos, { y: "center" }) });
-          return;
-        }
-        // Fallback: snap the heading into view so its block gets measured, then
-        // place the captured section point at the vertical center
-        view.dispatch({ effects: EditorView.scrollIntoView(headLine.from, { y: "start" }) });
-        requestAnimationFrame(() => {
-          if (cancelled) return;
-          const nextLineNo = section + 1 < heads.length ? heads[section + 1] : doc.lines;
-          const from = view.lineBlockAt(headLine.from);
-          const to = view.lineBlockAt(doc.line(nextLineNo).from);
-          const targetY = from.top + frac * Math.max(0, to.top - from.top);
-          // doc Y is measured from the first line, while scrollTop counts from
-          // the scroll content's top — map through documentTop so the content
-          // padding isn't added as a vertical offset
-          const rect = sd.getBoundingClientRect();
-          const delta = view.documentTop + targetY - (rect.top + rect.height / 2);
-          sd.scrollTop = Math.max(0, sd.scrollTop + delta);
-        });
+    const view = viewRef.current;
+    if (!preparingEdit || !ready || !view) return;
+    const anchor = scrollAnchorRef.current;
+    jumpLockRef.current = null;
+    if (jumpLockTimerRef.current) clearTimeout(jumpLockTimerRef.current);
+    let cancelled = false;
+    const current = () => !cancelled && viewRef.current === view && notePathRef.current === notePath;
+    const scroller = view.scrollDOM;
+    let frame = 0;
+    const reveal = () => {
+      if (!current()) return;
+      if (insertAfterHandoff.current) {
+        insertAfterHandoff.current = false;
+        // Insert at what the reading view was showing, not at a hidden caret
+        // left over from an earlier edit session.
+        const rect = scroller.getBoundingClientRect();
+        const pos = view.posAtCoords({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+        if (pos != null) view.dispatch({ selection: { anchor: pos } });
+        setInsertOpen(true);
+      }
+      setPendingEditFor(null);
+      setMode("edit");
+    };
+    const waitForViewport = (parseRetries: number) => {
+      view.requestMeasure({
+        read: () => undefined,
+        write: () => {
+          if (!current()) return;
+          // The scroll target is applied at the end of the measure loop, after
+          // write callbacks. Check the resulting viewport outside that loop.
+          frame = requestAnimationFrame(() => {
+            if (!current()) return;
+            if (!view.inView) {
+              waitForViewport(parseRetries);
+            } else if (parseRetries > 0 && !syntaxTreeAvailable(view.state, view.viewport.to)) {
+              waitForViewport(parseRetries - 1);
+            } else {
+              reveal();
+            }
+          });
+        },
       });
-      return () => {
-        cancelled = true;
-        cancelAnimationFrame(raf);
-      };
-    }
+    };
+    view.requestMeasure();
+    frame = requestAnimationFrame(() => {
+      if (!current()) return;
+      // This public geometry getter flushes any pending first measurement.
+      view.lineBlockAtHeight(0);
+      const target = editScrollTarget(view, anchor);
+      if ("pos" in target) {
+        view.dispatch({ effects: EditorView.scrollIntoView(target.pos, { y: "center" }) });
+      } else {
+        scroller.scrollTop = target.scrollTop;
+      }
+      waitForViewport(2);
+    });
+    // A hidden split or a viewport that doesn't stabilize must not trap the
+    // toggle in the reading state indefinitely.
+    const fallback = setTimeout(reveal, 250);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      clearTimeout(fallback);
+    };
+  }, [preparingEdit, ready, notePath]);
+
+  useLayoutEffect(() => {
+    if (mode !== "read" || !ready) return;
     // Reading view: measure and restore synchronously — the preview's DOM is
     // committed here, so this lands before the first paint (no top flash)
     const container = previewScrollRef.current;
     if (!container) return;
-    const { section, frac, ratio, token } = scrollAnchorRef.current;
+    const { section, headingLine, frac, ratio, token } = scrollAnchorRef.current;
     const allHeads = Array.from(container.querySelectorAll<HTMLElement>(PREVIEW_HEADING_SEL));
-    const el = section >= 0 && section < allHeads.length ? allHeads[section] : null;
+    // Source and rendered heading lists can differ (Setext headings,
+    // frontmatter `#` lines). Map the captured source line onto the rendered
+    // headings instead of trusting the ordinal.
+    let readSection = section;
+    if (headingLine != null) {
+      readSection = -1;
+      for (let i = 0; i < allHeads.length; i++) {
+        const line = Number(allHeads[i].dataset.sourceLine);
+        if (Number.isSafeInteger(line) && line <= headingLine) readSection = i;
+        else break;
+      }
+    }
+    const el = readSection >= 0 && readSection < allHeads.length ? allHeads[readSection] : null;
     // A heading inside a collapsed fold body has no box and can't be centered
     if (el && el.getClientRects().length > 0) {
       const rect = container.getBoundingClientRect();
       const ctop = container.scrollTop;
       const contentTopOf = (e: HTMLElement) => e.getBoundingClientRect().top - rect.top + ctop;
       const startC = contentTopOf(el);
-      const endEl = section + 1 < allHeads.length ? allHeads[section + 1] : null;
+      const endEl = readSection + 1 < allHeads.length ? allHeads[readSection + 1] : null;
       const endC = endEl ? contentTopOf(endEl) : container.scrollHeight;
       const estimateC = startC + frac * Math.max(0, endC - startC);
       // Prefer the exact text captured at the center
@@ -869,14 +964,14 @@ export default function NoteEditor({
   }, [mode, ready]);
 
   useEffect(() => {
-    if (mode !== "edit" || !ready || !focused) return;
+    if (mode !== "edit" || !ready || !focused || insertOpen) return;
     const view = viewRef.current;
     if (!view) return;
     const raf = requestAnimationFrame(() => {
       if (viewRef.current === view && !containerSession(view.state)) view.focus();
     });
     return () => cancelAnimationFrame(raf);
-  }, [mode, ready, focused]);
+  }, [mode, ready, focused, insertOpen]);
 
   const handleToggleTask = (taskIndex: number) => {
     const view = viewRef.current;
@@ -917,10 +1012,7 @@ export default function NoteEditor({
   // Keep the outline highlight in sync with the line crossing the edit
   // viewport's vertical center. Keyed off editOutline so heading-line shifts
   // after edits recompute it.
-  const prevModeRef = useRef<EditorMode>(mode);
-  useEffect(() => {
-    const switchedIn = mode === "edit" && prevModeRef.current !== "edit";
-    prevModeRef.current = mode;
+  useLayoutEffect(() => {
     if (mode !== "edit" || !ready) return;
     const view = viewRef.current;
     if (!view) return;
@@ -956,18 +1048,9 @@ export default function NoteEditor({
     const onScrollEnd = () => {
       if (jumpLockRef.current) jumpSettledRef.current = true;
     };
-    if (switchedIn) {
-      // Seed from the mode-switch anchor — the restore scroll is still pending,
-      // so computing now (against the stale hidden-editor position) would flash
-      // the wrong entry. The restore's scroll event recomputes.
-      const { section } = scrollAnchorRef.current;
-      const target = section >= 0 && section < heads.length
-        ? String(heads[section])
-        : heads.length > 0 ? String(heads[0]) : null;
-      setEditActiveId((prev) => (prev === target ? prev : target));
-    } else {
-      compute();
-    }
+    // The handoff already positioned the editor; compute from the real
+    // visible viewport, not the possibly mismatched reading outline index.
+    compute();
     const scroller = view.scrollDOM;
     scroller.addEventListener("scroll", onScroll, { passive: true });
     scroller.addEventListener("scrollend", onScrollEnd);
@@ -1024,9 +1107,18 @@ export default function NoteEditor({
   }, [renaming]);
 
   const openInsert = useCallback(() => {
-    if (mode === "read") switchMode("edit");
+    if (!ready) return;
+    insertFromReading.current = mode === "read";
+    if (mode === "read") {
+      if (viewRef.current && previewScrollRef.current) {
+        insertAfterHandoff.current = true;
+        switchMode("edit");
+        return;
+      }
+      switchMode("edit");
+    }
     setInsertOpen(true);
-  }, [mode, switchMode]);
+  }, [mode, ready, switchMode]);
 
   const toolbar = useMemo<ToolbarContribution>(() => {
     const insertButton = (
@@ -1145,7 +1237,10 @@ export default function NoteEditor({
         ) : null}
         <div
           ref={mountRef}
-          className={mode === "edit" && ready ? "h-full" : "hidden"}
+          className={!ready || (mode === "read" && !preparingEdit)
+            ? "hidden"
+            : `absolute inset-0${preparingEdit ? " opacity-0 pointer-events-none" : ""}`}
+          inert={preparingEdit}
           onContextMenu={handleEditorContextMenu}
           onMouseDownCapture={handleEditorMouseDownCapture}
         />

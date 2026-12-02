@@ -627,15 +627,6 @@ function treeAdvanceWindow(tr: Transaction, previous: DecorationSet): BuildWindo
   return { fromLine, toLine };
 }
 
-function forEachDecoration(
-  set: DecorationSet,
-  visit: (from: number, to: number, value: Decoration) => void,
-): void {
-  for (let iter = set.iter(); iter.value; iter.next()) {
-    visit(iter.from, iter.to, iter.value);
-  }
-}
-
 function mergeDecorations(
   previous: DecorationSet,
   next: DecorationSet,
@@ -644,21 +635,20 @@ function mergeDecorations(
 ): DecorationSet {
   const from = state.doc.line(window.fromLine).from;
   const to = state.doc.line(window.toLine).to;
-  const ranges: Range<Decoration>[] = [];
-  if (from > 0) {
-    previous.between(0, from, (rangeFrom, rangeTo, value) => {
-      if (rangeTo < from) ranges.push(value.range(rangeFrom, rangeTo));
-    });
+  // The iterator yields ranges in update order. Only materialize the new
+  // ranges; RangeSet.update can reuse untouched chunks in the previous set.
+  const add: Range<Decoration>[] = [];
+  for (let iter = next.iter(); iter.value; iter.next()) {
+    add.push(iter.value.range(iter.from, iter.to));
   }
-  if (to < state.doc.length) {
-    previous.between(to, state.doc.length, (rangeFrom, rangeTo, value) => {
-      if (rangeFrom > to) ranges.push(value.range(rangeFrom, rangeTo));
-    });
-  }
-  forEachDecoration(next, (rangeFrom, rangeTo, value) => {
-    ranges.push(value.range(rangeFrom, rangeTo));
+  return previous.update({
+    add,
+    filterFrom: from,
+    filterTo: to,
+    // Remove all old ranges touching the closed window, including points at
+    // either edge and ranges starting outside that cross into it.
+    filter: () => false,
   });
-  return Decoration.set(ranges, true);
 }
 
 // Replaces must not overlap each other — first come wins

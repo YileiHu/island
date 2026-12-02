@@ -117,6 +117,8 @@ const en: Translation = {
   "settings.growthImportHint": "Notes, PDFs, canvases, settings and note indexes are not imported or deleted.",
   "settings.growthImportDone": "Imported {count} items",
   "settings.growthImportFailed": "Import failed; make sure the file is a Prism growth export.",
+  "settings.growthBackupUnsafe": "Could not create a restorable growth backup. Check for missing images, size limits, or disk write problems.",
+  "settings.growthImportBlocked": "Your existing data was not replaced: a restorable growth backup could not be created. Check images, backup size, and disk space.",
   "settings.growthCountDomains": "Domains",
   "settings.growthCountCapabilities": "Capabilities",
   "settings.growthCountEvidence": "Evidence",

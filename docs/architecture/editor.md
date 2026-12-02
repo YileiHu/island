@@ -177,7 +177,7 @@
 - **CRLF**：载入时用 `note.content.includes("\r\n")` 记住 `crlfRef`，CM doc 内始终是 LF；保存时统一替换成 `\r\n`。外部重载时先归一化成 LF 再比较。不要假设 `doc.toString()` 能原样写回文件。
 - **Ctrl/Cmd+S**：CM keymap 的 `Mod-s` → `hooks.onSave` → `doSave`；容器字段内的 `Mod-s` 被字段自身拦下，先提交再保存。Unmount 时先 `commitActiveBlock`、再存一次、再 `destroy`。
 - **外部重载/冲突**：`onVaultUpdated` 在 dirty 或存在容器会话时直接跳过；否则读文件、比较后以 `Transaction.remote` + `addToHistory: false` 整篇替换（外部改动不可撤销），`updateListener` 发现所有事务都带 `remote` 标注时不触发自动保存。目前没有「双方都改」的合并 UI：有未保存修改时外部改动被忽略。
-- **阅读⇄编辑锚点**：切换前 `captureScrollAnchor(mode)` 记录「标题序号 + 段内比例 + 滚动比例 + 视口中线处的文本 token」；恢复在 `useLayoutEffect` 里做，编辑态先用比例粗定位、再 rAF 用 token 精修（CodeMirror 自己测量远距离块），阅读态同步测量（DOM 已在 layout effect 前提交）。标题索引两种模式含义一致（源文档 ATX 标题顺序 vs 渲染标题顺序），所以能跨模式对齐。
+- **阅读⇄编辑锚点**：切换前 `captureScrollAnchor(mode)` 记录锚点。阅读→编辑用渲染标题的 `data-source-line` 取源码区段、段内比例与中线 token；阅读画面保留到 CodeMirror 测量定位完成（token 优先，否则区段高度比例；250ms 兜底）再切换。编辑→阅读按源标题行号映射回渲染标题，再恢复滚动与 token。源码与渲染标题序号可能不一致；跨模式定位以 `data-source-line` 为准。
 - **大纲**：阅读态用 `env.outline`（`hd-N` id）配合 `scrollend` 计算高亮；编辑态用 `sourceHeadings`（跳过 fenced code）把 1-based 行号当 id，`jumpToEditHeading` 用 `EditorView.scrollIntoView(..., { y: "start" })` 并加 `jumpLock` 防抖。编辑态只有「可能改到标题集合」的变更才重扫大纲。
 - **折叠**：阅读态 `MarkdownPreview` 把每个标题的后续兄弟节点包进 `.md-fold-body`，状态由 `folds.ts` 持久化到 localStorage 的 `prism_md_folds`，键是 `h{level}:{text}#{occurrence}`；折叠体是 `display: none`，大纲跳转前先用 `unfoldRef` 展开。编辑态只有代码块折叠（`codeFoldField` + `toggleCodeFold`），`toggleCodeFoldAt` 会先把选区挪到块外，`needsFullRebuild` 对 fold effect 做全量重建。标题折叠目前只有阅读视图消费。
 

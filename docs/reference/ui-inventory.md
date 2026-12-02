@@ -67,7 +67,7 @@
 
 | 文件 | 导出 |
 |---|---|
-| [api.ts](../../src/lib/api.ts) | — |
+| [api.ts](../../src/lib/api.ts) | `isPdfScanSuperseded` |
 | [events.ts](../../src/lib/canvas/events.ts) | `CANVAS_CHANGED_EVENT`, `CANVAS_SAVED_EVENT`, `CanvasChangeDetail`, `CanvasSavedDetail`, `notifyCanvasChanged`, `notifyCanvasSaved` |
 | [geometry.ts](../../src/lib/canvas/geometry.ts) | `AlignMode`, `DistributeMode`, `alignNodes`, `distributeNodes` |
 | [graph.ts](../../src/lib/canvas/graph.ts) | `CanvasEdgePatch`, `CanvasGroupPatch`, `CanvasNodePatch`, `DuplicateNodesResult`, `NodeMove`, `addEdge`, `addGroup`, `addNode`, `duplicateNodes`, `findEdge`, `findGroup`, `findNode`, `hasConnection`, `removeEdges`, `removeGroups`, `removeNodes`, `updateEdge`, `updateGroup`, `updateGroups`, `updateNode`, `updateNodes` |

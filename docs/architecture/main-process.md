@@ -16,7 +16,7 @@
 | Vault watchers | 每个库一组 `fs.watch`；防抖扫描；失败重建；focus 安全网 |
 | 路径解析 | `findOwningVault`、`registeredVaultPaths`、`requireVaultRoot` |
 | Private vaults | 私密库判定、未解锁校验、synthetic note id、隐私事件 |
-| PDF scanning | PDF 库扫描、封面文件、引用解析、watcher、`applyPdfRepo` |
+| PDF library | PDF IPC、封面文件及协议；扫描和 watcher 由 `electron/pdfRepo.ts` 管理 |
 | IPC handlers | 所有 `ipcMain.handle`，按域分组 |
 | App lifecycle | `whenReady`、协议注册、清理、锁屏/休眠锁定 |
 
@@ -116,8 +116,10 @@
 
 ## PDF 库
 
-- 库根来自 `pdf_repo_path`；`applyPdfRepo` 扫描、建索引、挂 watcher、推送 `pdf:updated`。
-- 扫描只认 `.pdf`，跳过点目录；`complete=false` 时不做删除推断。
+- `PdfRepo`（`electron/pdfRepo.ts`）管理 `pdf_repo_path` 对应的活动库、watcher 和定时器；`main.ts` 负责 IPC、窗口事件和协议。仅首次创建主窗口后启用扫描。
+- 扫描和 watcher 都绑定到库的本轮激活。切库、清空目录设置或退出时停旧监听、取消旧请求；已发出的磁盘读取可结束，不再继续遍历，结果不能写索引、清封面、发通知或重挂 watcher。切库先通知界面切换根，扫描提交后再刷新列表。
+- 同一激活最多一轮遍历在跑；在途变更合并为补扫，手动重扫也会刷新逐目录 watcher 覆盖。应用内删除成功后，使当前扫描的旧快照失效，再对账。
+- 扫描只认 `.pdf`，跳过点目录；遍历不完整时仍可更新已读到的文件，但不推断删除。`pdf:updated` 带差量时合并，无差量时重读库状态和列表；`pdf:get-state.indexReady` 为真时才允许按索引缺项清理收藏集。切库前待保存的收藏集仍写回原库。
 - 行保存 `repo_path`、绝对 `path`、POSIX 相对 `rel_path`、标题、大小、mtime、页面数、封面字段。
 - 封面文件在 `userData/pdf-covers/<id>.jpg`；自定义封面用 `nativeImage` 缩放后写 JPEG；重置只改 DB 标记。
 - 删除 PDF 时先 `shell.trashItem`，成功后删行与封面文件；逐项返回结果，不因单个失败中断整批。
@@ -146,7 +148,7 @@
 - 原生托盘文案没有 `useT()`：主进程从 `src/i18n/zh.ts` / `en.ts` 取 `tray.*`，按 `app.getLocale()` 选择（非英文回落中文），双份对齐仍由 `docs:check` 保证。
 - 全局快捷键由 `applyGlobalShortcuts` 统一注册（`GLOBAL_SHORTCUT_ACTIONS`）：`quickCapture` 打开快速记录小窗，`showMain` 调 `revealMainWindow()`（无主窗口时按需创建）。注册结果经 `shortcuts:get-global-status` 给设置页做「注册失败」提示；`shortcuts` 设置变化时整体重新注册。渲染层只兜底 `quickCapture`（`QUICK_CAPTURE_EVENT`），`showMain` 是纯主进程行为。
 - 开机启动：`applyAutoLaunch` 调 `app.setLoginItemSettings`；只在 `app.isPackaged` 时写系统启动项（开发模式会注册 electron.exe），每次启动自愈路径/参数。`auto_launch_hidden` 仅在 Windows 生效，通过登录项 `args: ["--hidden"]` 传入。
-- `--hidden` 启动**不创建主窗口**：没有渲染进程、没有 vault watcher、不扫 PDF 库；vault watcher 本来就由渲染层 `vault:set-path` 触发，PDF 库由 `ensurePdfRepoRestored` 在第一次创建主窗口时恢复。主窗口由托盘 / 第二实例 / `app:activate` 经 `revealMainWindow` 按需创建；此时 `createWindow(true)` 在 URL 上带 `?restore-workspace=1`，渲染层恢复上次工作区；正常冷启动不带该参数，固定进入养成-能力总览。
+- `--hidden` 启动**不创建主窗口**：没有渲染进程、没有 vault watcher、不扫 PDF 库；vault watcher 本来就由渲染层 `vault:set-path` 触发，PDF 库由 `pdfRepo.restore()` 在第一次创建主窗口时恢复。主窗口由托盘 / 第二实例 / `app:activate` 经 `revealMainWindow` 按需创建；此时 `createWindow(true)` 在 URL 上带 `?restore-workspace=1`，渲染层恢复上次工作区；正常冷启动不带该参数，固定进入养成-能力总览。
 - `window-all-closed` 只在「没有托盘且不是隐藏启动」时退出：否则关闭快速记录小窗会把仅托盘驻留的实例一起关掉。
 - 「关闭即退出」优先于托盘存在：主窗口 `closed` 且 `close_behavior === "quit"` 时直接 `app.quit()`（macOS 保持关窗不退出）。`powerMonitor` 的 `shutdown`、窗口 `query-session-end` / `session-end` 会先置 `isQuitting`，避免关机被托盘逻辑拦住。
 - 单实例：仅打包版 `app.requestSingleInstanceLock()`；第二实例带 `--hidden` 忽略，否则 `revealMainWindow()`。开发模式跳过，避免 `electron:dev` 与已安装版抢锁。
@@ -162,10 +164,10 @@
 | 路径权限 | `findOwningVault`、`findOwningNoteVault`、`requireNoteVaultRoot`、`electron/paths.ts` |
 | 私密仓库 | `electron/privateVault.ts`、`requireUnlocked`、`src/lib/vaultLock.tsx` |
 | 日记存储 | `configuredDiaryVaultPath`、`exclusionRoots`、`applyDiaryVaultSetting`、`reconcileDiaryVaultRegistry`、`diary:vault-state` |
-| PDF 索引/封面 | `scanPdfRepoIncremental`、`applyPdfRepo`、`registerCoverProtocol` |
+| PDF 索引/封面 | `electron/pdfRepo.ts`、`registerCoverProtocol` |
 | 协议/媒体 | `registerAssetProtocol`、`registerPdfProtocol`、`registerPdfjsAssetProtocol` |
 | 窗口状态/主题 | `createWindow`、`applyNativeColorMode` |
-| 托盘/关闭行为/开机启动 | `syncTray`、`applyAutoLaunch`、`revealMainWindow`、`ensurePdfRepoRestored`；[设置参考](../reference/settings.md) |
+| 托盘/关闭行为/开机启动 | `syncTray`、`applyAutoLaunch`、`revealMainWindow`、`pdfRepo.restore()`；[设置参考](../reference/settings.md) |
 
 ## 验证
 

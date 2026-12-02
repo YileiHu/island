@@ -87,7 +87,11 @@
 | `<pdf repo>/.prism/pdf-collections.json` | PDF 收藏集 | 路径为 PDF 库相对；一条 PDF **最多属于一个收藏集**（读取时去重）；`version` + `collections` |
 | `userData/pdf-covers/*.jpg` | PDF 封面缓存 | 只由主进程维护 |
 | `userData/growth-covers/*` | 养成媒体图（赛季封面 / 作品画廊） | 只由主进程写入；文件名由主进程生成；`growth_media` 记录归属与顺序；导出时以 data URL 嵌入 JSON；启动时回收无引用文件 |
-| `userData/growth-backups/*.json` | 养成导入前的自动备份 | 每次替换导入前写一份；可用同一个导入入口恢复 |
+| `userData/growth-backups/*.json` | 养成导入前的自动备份 | 用实际导入逻辑在内存 SQLite 校验，通过并完成写盘后才替换；可用同一个导入入口恢复 |
+
+### 养成备份与替换
+
+手动导出和替换前的自动备份共用校验：引用图片必须完整可读（单图最多 20 MiB），最终 UTF-8 JSON 最多 60 MiB（含 Base64）。用同一导入解析器、图片解码器和恢复逻辑在内存 SQLite 试恢复；通过后才写临时文件并发布。任何备份校验或写盘失败均在写新图片、替换现有行之前中止。旧媒体留到下次启动按引用清理，不误清本次会话未保存的图片草稿。格式保持 v4，导入仍兼容 v3/v4；日记另行备份。
 
 ### 白板 JSON
 
@@ -117,10 +121,12 @@
 
 ## 事件与跨窗口同步
 
+PDF 的 `pdf:get-state` 额外返回 `indexReady`，区分可展示的缓存列表与已完整扫描的索引；收藏集只在后者确认路径缺失。`pdf-collections:load` 可携带预期库根，切库后拒绝过期读取，已有无参调用仍按活动根读取。
+
 | 通道 | 方向 | 载荷 |
 |---|---|---|
 | `vault:updated` | main → renderer | `{ vaultPath, changes?: { upserted, deleted } }` |
-| `pdf:updated` | main → renderer | `{ repoPath, changes?: { upserted, deleted } }` |
+| `pdf:updated` | main → renderer | `(repoPath, changes?)`；`changes` 为 `{ upserted, deleted }` 时增量更新，省略时重新读取库状态和列表 |
 | `vault:locked` / `vault:unlocked` | main → renderer | `vaultPath` |
 | `vault:privacy-changed` | main → renderer | 隐私状态 |
 | `vault:migration-progress` | main → renderer | `{ vaultPath, done, total }` |

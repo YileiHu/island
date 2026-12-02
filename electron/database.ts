@@ -2036,6 +2036,7 @@ function syncGrowthMedia(
   ownerType: GrowthMediaOwnerType,
   ownerId: number,
   items: GrowthMediaInput[],
+  connection = db,
 ): void {
   const seen = new Set<string>();
   const rows: Array<{ file: string; transform: string; isCover: boolean }> = [];
@@ -2053,11 +2054,11 @@ function syncGrowthMedia(
     });
   });
 
-  db.prepare("DELETE FROM growth_media WHERE owner_type = ? AND owner_id = ?").run(
+  connection.prepare("DELETE FROM growth_media WHERE owner_type = ? AND owner_id = ?").run(
     ownerType,
     ownerId,
   );
-  const insert = db.prepare(`
+  const insert = connection.prepare(`
     INSERT INTO growth_media
       (owner_type, owner_id, file, transform, sort_order, is_cover)
     VALUES (?, ?, ?, ?, ?, ?)
@@ -2939,6 +2940,53 @@ export function importGrowthBackup(
   bundle: GrowthBackup,
   coverMap: Record<string, string> = {},
 ): GrowthBackupCounts {
+  return restoreGrowthRows(db, bundle, coverMap);
+}
+
+/** Exercise the real importer against the current growth schema, never the live rows. */
+export function validateGrowthBackupRestore(bundle: GrowthBackup, coverMap: Record<string, string>): void {
+  // Compare per-owner membership too: a global filename set cannot detect a
+  // missing association when another record shares the same image.
+  const seasons = getGrowthMediaRowsByOwner("season");
+  const artifacts = getGrowthMediaRowsByOwner("artifact");
+  for (const season of bundle.seasons) {
+    const files = seasons.get(season.id) ?? [];
+    if (files.length !== (season.cover ? 1 : 0) || (season.cover && files[0]?.file !== season.cover)) {
+      throw new Error("GROWTH_IMPORT_INVALID:season media");
+    }
+    seasons.delete(season.id);
+  }
+  for (const artifact of bundle.artifacts) {
+    const files = artifacts.get(artifact.id) ?? [];
+    if (files.length > MAX_GROWTH_ARTIFACT_IMAGES || files.length !== artifact.images.length
+      || files.some((row, index) => row.file !== artifact.images[index])) {
+      throw new Error("GROWTH_IMPORT_INVALID:artifact media");
+    }
+    artifacts.delete(artifact.id);
+  }
+  if (seasons.size || artifacts.size) throw new Error("GROWTH_IMPORT_INVALID:orphan media");
+
+  const scratch = new Database(":memory:");
+  try {
+    scratch.pragma("foreign_keys = ON");
+    const schema = db.prepare(`
+      SELECT sql FROM sqlite_master
+      WHERE tbl_name GLOB 'growth_*' AND sql IS NOT NULL
+        AND type IN ('table', 'index', 'trigger')
+      ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 ELSE 2 END
+    `).all() as { sql: string }[];
+    for (const { sql } of schema) scratch.exec(sql);
+    restoreGrowthRows(scratch, bundle, coverMap);
+  } finally {
+    scratch.close();
+  }
+}
+
+function restoreGrowthRows(
+  db: Database.Database,
+  bundle: GrowthBackup,
+  coverMap: Record<string, string>,
+): GrowthBackupCounts {
   const domains = new Map<number, number>();
   const capabilities = new Map<number, number>();
   const seasons = new Map<number, number>();
@@ -3028,6 +3076,7 @@ export function importGrowthBackup(
         "season",
         id,
         cover ? [{ file: cover, transform: coverTransform, isCover: true }] : [],
+        db,
       );
       seasons.set(oldId, id);
     }
@@ -3093,6 +3142,7 @@ export function importGrowthBackup(
           file,
           isCover: file === gallery.cover,
         })),
+        db,
       );
     }
 

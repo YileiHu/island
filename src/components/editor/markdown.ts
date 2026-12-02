@@ -358,7 +358,7 @@ function inlinePlainText(token: Token): string {
 }
 
 md.core.ruler.push("prism_heading_outline", (state) => {
-  const env = (state.env ??= {}) as { outline?: HeadingOutline[] };
+  const env = (state.env ??= {}) as { outline?: HeadingOutline[]; sourceLineOffset?: number };
   env.outline = [];
   let index = 0;
   for (let i = 0; i < state.tokens.length; i++) {
@@ -368,6 +368,7 @@ md.core.ruler.push("prism_heading_outline", (state) => {
     if (!m) continue;
     const id = `hd-${index++}`;
     token.attrSet("id", id);
+    if (token.map) token.attrSet("data-source-line", String(token.map[0] + (env.sourceLineOffset ?? 0) + 1));
     const inline = state.tokens[i + 1];
     env.outline.push({
       id,
@@ -409,7 +410,9 @@ export function renderMarkdown(src: string, assetContext?: AssetContext | null):
   const { body, frontmatter } = stripFrontmatter(src);
   assetCtx = assetContext ?? null;
   try {
-    const env: { outline?: HeadingOutline[] } = {};
+    const env: { outline?: HeadingOutline[]; sourceLineOffset: number } = {
+      sourceLineOffset: (src.slice(0, src.length - body.length).match(/\n/g) ?? []).length,
+    };
     const html = md.render(body, env);
     return { html, frontmatter, outline: env.outline ?? [] };
   } finally {

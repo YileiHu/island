@@ -27,12 +27,13 @@ function normalizeCollection(raw: unknown): PdfCollectionData | null {
   };
 }
 
-export function usePdfCollections(repoPath: string) {
+export function usePdfCollections(repoPath: string, repoExists: boolean) {
   const { t } = useT();
   const showToast = useToast();
   const [collections, setCollections] = useState<PdfCollectionData[]>([]);
   const [selectedId, setSelectedIdState] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const [loadedRepoPath, setLoadedRepoPath] = useState<string | null>(null);
+  const loaded = !repoPath || (repoExists && loadedRepoPath === repoPath);
 
   const selectionKey = librarySelectionKey("pdf", repoPath);
 
@@ -55,31 +56,24 @@ export function usePdfCollections(repoPath: string) {
     flushPersist();
     setCollections([]);
     setSelectedIdState(null);
-    setLoaded(false);
-    if (!repoPath) {
-      setLoaded(true);
-      return;
-    }
+    setLoadedRepoPath(null);
+    if (!repoPath || !repoExists) return;
     void (async () => {
       try {
-        const data = (await window.prism.loadPdfCollections()) as PdfCollectionsFile | null;
+        const data = (await window.prism.loadPdfCollections(repoPath)) as PdfCollectionsFile | null;
         if (cancelled) return;
         const colls = Array.isArray(data?.collections)
           ? data.collections.map(normalizeCollection).filter((c): c is PdfCollectionData => c !== null)
           : [];
         setCollections(colls);
         const saved = await readLibrarySelection(selectionKey);
-        if (!cancelled && saved && colls.some((c) => c.id === saved)) {
-          setSelectedIdState(saved);
-        }
-      } catch {
-        if (!cancelled) setCollections([]);
-      } finally {
-        if (!cancelled) setLoaded(true);
-      }
+        if (cancelled) return;
+        if (saved && colls.some((c) => c.id === saved)) setSelectedIdState(saved);
+        setLoadedRepoPath(repoPath);
+      } catch { /* Keep editing disabled until we load this repository. */ }
     })();
     return () => { cancelled = true; };
-  }, [repoPath, selectionKey, flushPersist]);
+  }, [repoPath, repoExists, selectionKey, flushPersist]);
 
   const selectCollection = useCallback((id: string | null) => {
     setSelectedIdState(id);
@@ -244,9 +238,9 @@ export function usePdfCollections(repoPath: string) {
   );
 
   return {
-    collections,
-    selectedId,
-    selected,
+    collections: loaded ? collections : [],
+    selectedId: loaded ? selectedId : null,
+    selected: loaded ? selected : null,
     loaded,
     selectCollection,
     findCollectionForPath,

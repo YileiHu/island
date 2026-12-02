@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { LockKeyhole, LockOpen } from "lucide-react";
 import { DndContext } from "@dnd-kit/core";
 import { useT } from "../../i18n";
@@ -101,7 +101,8 @@ export default function LibraryView({ active, onOpenSettings }: Props) {
     pdfDocuments: pdf.documents,
     pdfCols,
   });
-  const [pdfCreateOpen, setPdfCreateOpen] = useState(false);
+  const [pdfCreateRepo, setPdfCreateRepo] = useState<string | null>(null);
+  useEffect(() => { setPdfCreateRepo(null); }, [pdf.repoPath]);
   const {
     openNoteRename,
     openNoteDelete,
@@ -153,7 +154,7 @@ export default function LibraryView({ active, onOpenSettings }: Props) {
       <PdfLibraryContent
         cols={pdfCols}
         onOpenSettings={onOpenSettings}
-        onNewCollection={() => setPdfCreateOpen(true)}
+        onNewCollection={() => setPdfCreateRepo(pdf.repoPath)}
       />
     );
   }, [
@@ -209,14 +210,14 @@ export default function LibraryView({ active, onOpenSettings }: Props) {
 
       <CollectionDialogs {...noteDialogProps} />
 
-      {pdfCreateOpen && (
+      {pdfCreateRepo !== null && pdfCreateRepo === pdf.repoPath && pdfCols.loaded && (
         <CreateCollectionModal
           title={t["pdf.newCollection"]}
           onSave={(name) => {
             pdfCols.createCollection(name);
-            setPdfCreateOpen(false);
+            setPdfCreateRepo(null);
           }}
-          onClose={() => setPdfCreateOpen(false)}
+          onClose={() => setPdfCreateRepo(null)}
         />
       )}
       <CollectionDialogs {...pdfDialogProps} />

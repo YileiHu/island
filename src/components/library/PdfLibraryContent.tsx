@@ -58,10 +58,11 @@ export default function PdfLibraryContent({
   const sortAnchorRef = useRef<HTMLButtonElement>(null);
   const gridScrollRef = useRef<HTMLDivElement>(null);
   const selectedCollection = cols.selected;
+  const rescan = () => { void pdf.rescan().catch(() => showToast(t["pdf.rescanFailed"], "error")); };
 
   // Drop collection membership for paths the last scan no longer returns.
   useEffect(() => {
-    if (!pdf.loaded || !pdf.repoExists || !cols.loaded) return;
+    if (!pdf.loaded || !pdf.repoExists || !pdf.indexReady || !cols.loaded) return;
     if (pdf.documents.length === 0) return;
     if (relKey(pdf.documents[0].repoPath) !== relKey(pdf.repoPath)) return;
     const valid = new Set(pdf.documents.map((doc) => relKey(doc.relPath)));
@@ -69,7 +70,7 @@ export default function PdfLibraryContent({
     if (removed > 0) {
       showToast(t["pdf.collectionRemovedMissing"].replace("{count}", String(removed)));
     }
-  }, [pdf.documents, pdf.loaded, pdf.repoExists, pdf.repoPath, cols, showToast, t]);
+  }, [pdf.documents, pdf.loaded, pdf.repoExists, pdf.indexReady, pdf.repoPath, cols, showToast, t]);
 
   const displayed = useMemo(() => {
     if (!selectedCollection) return pdf.visible;
@@ -243,7 +244,7 @@ export default function PdfLibraryContent({
         <Button
           variant="ghost"
           size="icon-sm"
-          onClick={() => { void pdf.rescan(); }}
+          onClick={rescan}
           title={t["pdf.rescan"]}
         >
           <RefreshCw size={15} className={pdf.scanning ? "animate-spin" : ""} />
@@ -252,6 +253,7 @@ export default function PdfLibraryContent({
           variant="ghost"
           size="icon-sm"
           onClick={onNewCollection}
+          disabled={!cols.loaded}
           title={t["pdf.newCollection"]}
         >
           <FolderPlus size={15} />
@@ -311,7 +313,7 @@ export default function PdfLibraryContent({
         title={t["pdf.repoMissing"]}
         description={t["pdf.repoMissingDesc"].replace("{path}", pdf.repoPath)}
         actions={<>
-          <Button variant="primary" size="sm" onClick={() => { void pdf.rescan(); }}>
+          <Button variant="primary" size="sm" onClick={rescan}>
             <RefreshCw size={15} />
             {t["pdf.retry"]}
           </Button>

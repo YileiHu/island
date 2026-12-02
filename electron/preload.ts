@@ -52,6 +52,7 @@ import type {
   NoteListChanges,
   PdfDocument,
   PdfListChanges,
+  PdfRepoState,
   ResourceCollection,
   VaultLibrarySummary,
   VaultMigrationProgress,
@@ -290,7 +291,7 @@ const api = {
     ipcRenderer.invoke("canvas-groups:save", vaultPath, data),
 
   // PDF library
-  getPdfState: () => ipcRenderer.invoke("pdf:get-state") as Promise<{ repoPath: string; exists: boolean; count: number }>,
+  getPdfState: () => ipcRenderer.invoke("pdf:get-state") as Promise<PdfRepoState>,
   choosePdfRepo: () => ipcRenderer.invoke("pdf:choose-repo") as Promise<string | null>,
   openPdfRepo: (repoPath: string) => ipcRenderer.invoke("pdf:open-repo", repoPath),
   rescanPdfs: () => ipcRenderer.invoke("pdf:rescan") as Promise<{ total: number; changed: number }>,
@@ -306,7 +307,7 @@ const api = {
     allSuccess: boolean;
   }>,
   showPdfInFolder: (id: number) => ipcRenderer.invoke("pdf:show-in-folder", id),
-  loadPdfCollections: () => ipcRenderer.invoke("pdf-collections:load"),
+  loadPdfCollections: (expectedRepoPath?: string) => ipcRenderer.invoke("pdf-collections:load", expectedRepoPath),
   savePdfCollections: (repoPath: string, data: any) => ipcRenderer.invoke("pdf-collections:save", repoPath, data),
   onPdfUpdated: (callback: (repoPath: string, changes?: PdfListChanges) => void) => {
     const handler = (_e: Electron.IpcRendererEvent, repoPath: string, changes?: PdfListChanges) =>

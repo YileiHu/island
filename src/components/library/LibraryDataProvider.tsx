@@ -69,7 +69,7 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
   }, [state.library.kind, libraryRepoPath, pdf.repoPath, setLibrary]);
 
   const note = useNoteLibrary(noteVaultPath);
-  const pdfCols = usePdfCollections(pdf.repoPath);
+  const pdfCols = usePdfCollections(pdf.repoPath, pdf.repoExists);
   const canvas = useCanvasLibrary(noteVaultPath);
   const pdfMode = state.library.kind === "pdf";
   const canvasMode = state.library.kind === "canvas";

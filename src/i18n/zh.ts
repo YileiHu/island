@@ -118,6 +118,8 @@ const zh = {
   "settings.growthImportHint": "笔记、PDF、白板、设置和笔记索引不会被导入或删除。",
   "settings.growthImportDone": "已导入 {count} 项数据",
   "settings.growthImportFailed": "导入失败，请确认文件来自 Prism 的养成导出。",
+  "settings.growthBackupUnsafe": "无法生成可恢复的养成备份。请检查图片是否缺失、是否超出备份大小限制，或磁盘是否可写。",
+  "settings.growthImportBlocked": "未替换现有数据：无法生成可恢复的养成备份。请检查图片、备份大小和磁盘空间。",
   "settings.growthCountDomains": "领域",
   "settings.growthCountCapabilities": "能力",
   "settings.growthCountEvidence": "证据",

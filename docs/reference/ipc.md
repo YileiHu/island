@@ -211,7 +211,7 @@ Renderer 只能通过 `window.prism` 访问主进程；本文件由源码生成�
 | `setPdfPageCount` | `pdf:set-page-count` | renderer → main | id: number, pageCount: number | ✓ |
 | `deletePdfDocuments` | `pdf:delete-documents` | renderer → main | ids: number[] | ✓ |
 | `showPdfInFolder` | `pdf:show-in-folder` | renderer → main | id: number | ✓ |
-| `loadPdfCollections` | `pdf-collections:load` | renderer → main | — | ✓ |
+| `loadPdfCollections` | `pdf-collections:load` | renderer → main | expectedRepoPath?: string | ✓ |
 | `savePdfCollections` | `pdf-collections:save` | renderer → main | repoPath: string, data: any | ✓ |
 | `onPdfUpdated` | `pdf:updated` | main → renderer | callback: (repoPath: string, changes?: PdfListChanges) => void | — |
 

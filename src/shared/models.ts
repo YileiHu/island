@@ -134,6 +134,17 @@ export interface NoteListChanges {
   deleted: string[];
 }
 
+/** A manual scan was canceled because its PDF repo activation ended. */
+export const PDF_SCAN_SUPERSEDED = "PDF_SCAN_SUPERSEDED";
+
+export interface PdfRepoState {
+  repoPath: string;
+  exists: boolean;
+  count: number;
+  /** A complete scan has confirmed the active root's index. */
+  indexReady: boolean;
+}
+
 /** Incremental PDF-list patch pushed by the repo watcher scan. */
 export interface PdfListChanges {
   upserted: PdfDocument[];
@@ -244,6 +255,8 @@ export interface GrowthState {
 }
 
 // ---- Growth: portable backup (export / import) ----
+export const GROWTH_BACKUP_UNSAFE = "GROWTH_BACKUP_UNSAFE";
+
 export interface GrowthBackupCounts {
   domains: number;
   capabilities: number;

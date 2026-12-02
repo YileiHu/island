@@ -48,16 +48,16 @@
 
 **主流程**
 1. 库根：设置项 `pdf_repo_path` → `getPdfState` → `listPdfs()`；`choosePdfRepo` 选目录后写设置；`rescanPdfs` 手动重扫。
-2. 扫描（主进程 `scanPdfRepoIncremental`）：递归收 `.pdf`、跳过点目录，按 `modified_at` 差量 upsert；某目录读取失败（`complete=false`）时**不**推断删除；删行同时删封面文件并推 `pdf:updated`。
+2. 扫描（主进程 `electron/pdfRepo.ts`）：切库、手动重扫、watcher 与窗口聚焦共用扫描入口。递归收 `.pdf`、跳过点目录，按 `modified_at` 差量 upsert；遍历不完整时**不**推断删除。只有仍属于当前库本轮激活的扫描能更新索引、清理封面和推送 `pdf:updated`。
 3. 封面：`PdfCover` 在进入可视附近后（`IntersectionObserver` + 2 并发队列）用 pdf.js 渲染首页 JPEG（宽 360），`savePdfCover` 落到 `userData/pdf-covers/<id>.jpg` 并 bump `coverVersion`；`coverDirty` 表示待重建；自定义封面走 `choosePdfCover` / `resetPdfCover`。
 4. 阅读：`PdfReader` 用 `pdfDocumentUrl`（即 `prism-pdf://doc/<id>`）流式加载，`setPdfPageCount` 回写页数；页码/缩放/双页按文档 id 存在模块级 `readerStates`；书签目录由 `src/components/pdf/pdfOutline.ts` 后台解析，不阻塞首页。
 5. 排序/搜索：`usePdfLibrary` 支持 title/added/modified/pages + 升降序，默认方向随字段（title 升，其余降），同分用标题自然序兜底；搜索匹配标题与相对路径，上限 `search_result_limit`。
-6. 收藏集：`<repo>/.prism/pdf-collections.json`，选中项记 `last_pdf_coll_<repoPath>`；一条 PDF 最多属于一个收藏集（读取时 `dedupePdfCollections` 去重，写入走「移动」语义）；库页在扫描后调 `pruneMissing` 清掉已不存在的成员；「PDF 卡片拖到侧栏收藏集」由 `LibraryView` 的 `DndContext` 处理，拖放即移动。
+6. 收藏集：`<repo>/.prism/pdf-collections.json`，选中项记 `last_pdf_coll_<repoPath>`；一条 PDF 最多属于一个收藏集（读取时 `dedupePdfCollections` 去重，写入走「移动」语义）；读取时校验界面所在库，切库前待保存的改动仍写回原库；库页仅在索引经完整扫描确认后调 `pruneMissing` 清掉已不存在的成员；「PDF 卡片拖到侧栏收藏集」由 `LibraryView` 的 `DndContext` 处理，拖放即移动。
 7. 嵌入：笔记里指向 PDF 的嵌入由 `src/components/embeds/loader.ts` 调 `resolvePdfEmbed`（主进程按相对路径或标题定位单行），`src/components/embeds/EmbedCard.tsx` 用 `pdfCoverUrl` 显示封面。
 8. 删除：卡片菜单 → `deletePdfDocuments`（回收站 + 删行 + 删封面），成功后 `removeDocs` 关标签。
 
 **不变量**
-- `prism-pdf://` 只服务 `pdf_documents` 中、且路径落在当前库根内的行（主进程 `resolvePdfDocument` 把关）；带 Range，禁止整文件读进内存。
+- `prism-pdf://` 只服务 `pdf_documents` 中、且路径落在当前库根内的行（`PdfRepo.resolveDocument` 把关）；带 Range，禁止整文件读进内存。
 - `prism-cover://cover?id=…&v=…` 只服务 `userData/pdf-covers` 下已存在的 JPEG，`v` 参与缓存失效；渲染层永远不直接读磁盘。
 - 封面生成失败按 `(id, modifiedAt)` 记住，同一文件本会话不重复重试。
 - 收藏集只存库内相对路径（正斜杠），比较用 `relKey`（大小写不敏感）；一条 PDF 最多属于一个收藏集；外部改名后成员被清理，不做猜谜式重链。
@@ -65,7 +65,7 @@
 **常见改动点**
 - 排序字段/方向 → `src/components/pdf/types.ts` 的 `PdfSort` + `usePdfLibrary` 的 `DEFAULT_DIR` / `compareField`。
 - 封面尺寸、并发、触发距离 → `PdfCover.tsx` + `src/components/pdf/pdfjs.ts`；落盘在 `electron/main.ts` 的 `pdf:save-cover`。
-- 协议与路径校验 → `electron/main.ts` 的 `registerPdfProtocol` / `registerCoverProtocol`，不要绕过 `resolvePdfDocument`。
+- 协议与路径校验 → `electron/main.ts` 的 `registerPdfProtocol` / `registerCoverProtocol`，不要绕过 `PdfRepo.resolveDocument`。
 - pdf.js 的字体/CMap/wasm 资源走 `prism-asset://`，具体映射见源码 `registerPdfjsAssetProtocol`。
 
 **验证**

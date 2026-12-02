@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FolderOpen, RefreshCw } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useSettings } from "../../lib/settings";
+import { isPdfScanSuperseded } from "../../lib/api";
 import type { AppSettings } from "../../shared/settings";
 import Button from "../Button";
 import { FolderPathField, Select, SettingBlock, SettingRow, Slider } from "./controls";
@@ -14,6 +15,8 @@ export default function PdfSection() {
   const [count, setCount] = useState<number | null>(null);
   const [scanning, setScanning] = useState(false);
   const repoPath = values.pdf_repo_path;
+  const repoRevision = useRef(0);
+  useLayoutEffect(() => () => { repoRevision.current++; }, [repoPath]);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,10 +36,8 @@ export default function PdfSection() {
   const handleChoose = async () => {
     const dir = await window.prism.choosePdfRepo();
     if (!dir) return;
+    if (dir !== repoPath) repoRevision.current++;
     set("pdf_repo_path", dir);
-    setTimeout(() => {
-      window.prism.getPdfState().then((state) => setCount(state.count)).catch(() => { /* ignore */ });
-    }, 1200);
   };
 
   const handleOpen = async () => {
@@ -50,16 +51,20 @@ export default function PdfSection() {
 
   const handleRescan = async () => {
     if (!repoPath || scanning) return;
+    const revision = repoRevision.current;
     setScanning(true);
     try {
       const result = await window.prism.rescanPdfs();
+      if (revision !== repoRevision.current) return;
       showToast(
         t["settings.pdfScanResult"]
           .replace("{total}", String(result.total))
           .replace("{changed}", String(result.changed)),
       );
-    } catch {
-      showToast(t["pdf.rescanFailed"], "error");
+    } catch (error) {
+      if (revision === repoRevision.current && !isPdfScanSuperseded(error)) {
+        showToast(t["pdf.rescanFailed"], "error");
+      }
     } finally {
       setScanning(false);
     }

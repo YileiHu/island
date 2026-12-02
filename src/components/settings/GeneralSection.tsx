@@ -4,10 +4,8 @@ import { useSettings } from "../../lib/settings";
 import { useToast } from "../../lib/toast";
 import Button from "../Button";
 import Modal from "../Modal";
-import type {
-  AppLaunchState,
-  GrowthBackupPreview,
-} from "../../shared/models";
+import { GROWTH_BACKUP_UNSAFE } from "../../shared/models";
+import type { AppLaunchState, GrowthBackupPreview } from "../../shared/models";
 import type { CloseBehavior } from "../../shared/settings";
 import { SectionHeader, Select, SettingRow, Toggle } from "./controls";
 
@@ -44,8 +42,10 @@ export default function GeneralSection() {
       if (!result.canceled) {
         showToast(t["settings.growthExportDone"].replace("{name}", result.fileName ?? ""), "success");
       }
-    } catch {
-      showToast(t["settings.growthExportFailed"], "error");
+    } catch (error) {
+      const key = String(error).includes(GROWTH_BACKUP_UNSAFE)
+        ? "settings.growthBackupUnsafe" : "settings.growthExportFailed";
+      showToast(t[key], "error");
     } finally {
       setExporting(false);
     }
@@ -73,8 +73,10 @@ export default function GeneralSection() {
       window.dispatchEvent(new CustomEvent("growth-changed"));
       showToast(t["settings.growthImportDone"].replace("{count}", String(total)), "success");
       setPreview(null);
-    } catch {
-      showToast(t["settings.growthImportFailed"], "error");
+    } catch (error) {
+      const key = String(error).includes(GROWTH_BACKUP_UNSAFE)
+        ? "settings.growthImportBlocked" : "settings.growthImportFailed";
+      showToast(t[key], "error");
     } finally {
       setImporting(false);
     }

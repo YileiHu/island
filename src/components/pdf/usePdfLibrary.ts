@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSettings } from "../../lib/settings";
 import { normalizePath } from "../../lib/paths";
+import { isPdfScanSuperseded } from "../../lib/api";
 import type { PdfDocument, PdfListChanges } from "../../shared/models";
 import type { PdfSort, PdfSortDir } from "./types";
 
@@ -40,6 +41,7 @@ export function usePdfLibrary(active: boolean) {
   const { values, ready, set: setSetting } = useSettings();
   const [repoPath, setRepoPath] = useState("");
   const [repoExists, setRepoExists] = useState(false);
+  const [indexReady, setIndexReady] = useState(false);
   const [documents, setDocuments] = useState<PdfDocument[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -48,6 +50,7 @@ export function usePdfLibrary(active: boolean) {
   const [sortDir, setSortDir] = useState<PdfSortDir>(DEFAULT_DIR[values.pdf_default_sort]);
   const sortTouched = useRef(false);
   const loadedRepoRef = useRef<string | null>(null);
+  const loadSequence = useRef(0);
 
   // Settings load asynchronously; follow the stored default until the user
   // picks a sort in this session.
@@ -59,8 +62,10 @@ export function usePdfLibrary(active: boolean) {
   }, [ready, values.pdf_default_sort]);
 
   const load = useCallback(async () => {
+    const sequence = ++loadSequence.current;
     try {
       const state = await window.prism.getPdfState();
+      if (loadSequence.current !== sequence) return;
       // Drop the previous repo's rows immediately so a stale list cannot
       // drive collection pruning or tab restoration while the new repo is
       // still being listed.
@@ -71,18 +76,22 @@ export function usePdfLibrary(active: boolean) {
       loadedRepoRef.current = state.repoPath;
       setRepoPath(state.repoPath);
       setRepoExists(state.exists);
+      setIndexReady(false);
       if (state.repoPath && state.exists) {
         const rows = await window.prism.listPdfs();
-        // Ignore a response that finished after another repo switch.
-        if (loadedRepoRef.current !== state.repoPath) return;
+        if (loadSequence.current !== sequence) return;
+        // The active root can change between these two IPC calls, before its
+        // scan completes and sends the full refresh event.
+        if (rows.length && normalizePath(rows[0].repoPath) !== normalizePath(state.repoPath)) return;
         setDocuments(rows);
+        setIndexReady(state.indexReady);
       } else {
         setDocuments([]);
       }
     } catch {
-      setRepoExists(false);
+      if (loadSequence.current === sequence) setRepoExists(false);
     } finally {
-      setLoaded(true);
+      if (loadSequence.current === sequence) setLoaded(true);
     }
   }, []);
 
@@ -124,6 +133,8 @@ export function usePdfLibrary(active: boolean) {
     try {
       await window.prism.rescanPdfs();
       await load();
+    } catch (error) {
+      if (!isPdfScanSuperseded(error)) throw error;
     } finally {
       setScanning(false);
     }
@@ -167,6 +178,7 @@ export function usePdfLibrary(active: boolean) {
   return {
     repoPath,
     repoExists,
+    indexReady,
     documents,
     loaded,
     scanning,

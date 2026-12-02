@@ -2,8 +2,10 @@ import { app, BrowserWindow, ipcMain, dialog, shell, net, Menu, screen, protocol
 import path from "path";
 import fs from "fs";
 import { isPathInside, pathKey as normalizePathKey } from "./paths";
+import { PdfRepo } from "./pdfRepo";
 import { Readable } from "stream";
 import { spawn } from "child_process";
+import { randomUUID } from "node:crypto";
 import {
   initDatabase,
   addResource,
@@ -34,18 +36,12 @@ import {
   type VaultNote,
   purgeVaultNotes,
   purgeNotesInsidePath,
-  listPdfDocuments,
-  getPdfDocumentsByPaths,
-  syncPdfDocuments,
   getPdfDocument,
-  findPdfDocumentByRelPath,
-  findPdfDocumentByTitle,
   updatePdfCover,
   setPdfCustomCover,
   resetPdfCover,
   setPdfPageCount,
   deletePdfDocuments,
-  type PdfUpsertRow,
   getGrowthState,
   createGrowthDomain,
   updateGrowthDomain,
@@ -77,6 +73,7 @@ import {
   getGrowthTimeline,
   exportGrowthBackup,
   importGrowthBackup,
+  validateGrowthBackupRestore,
   growthBackupCounts,
   growthHasAnyData,
   listGrowthMediaFiles,
@@ -89,6 +86,7 @@ import {
   deleteGrowthTask,
   clearCompletedGrowthTasks,
 } from "./database";
+import { GROWTH_BACKUP_UNSAFE, PDF_SCAN_SUPERSEDED } from "../src/shared/models";
 import type {
   AppLaunchState,
   CanvasFile,
@@ -207,7 +205,6 @@ let isQuitting = false;
 // Set by the login item args (`--hidden`): start with no main window at all,
 // so the background instance never spawns a renderer.
 const startedHidden = process.argv.includes("--hidden");
-let pdfRepoRestored = false;
 
 function readAppSetting<K extends SettingKey>(key: K): AppSettings[K] {
   try {
@@ -330,14 +327,6 @@ function revealMainWindow(): void {
   if (!isVisibleOnSomeDisplay(mainWindow.getBounds())) mainWindow.center();
   mainWindow.show();
   mainWindow.focus();
-}
-
-// The PDF library is restored lazily: a tray-only background instance must not
-// scan the PDF folder at login. First main window creation does it once.
-function ensurePdfRepoRestored(): void {
-  if (pdfRepoRestored) return;
-  pdfRepoRestored = true;
-  void applyPdfRepo(getSetting("pdf_repo_path") ?? "").catch(() => { /* state surfaces in the UI */ });
 }
 
 function launchState(): AppLaunchState {
@@ -629,13 +618,7 @@ function createWindow(reopen = false): void {
       focusScanAt.set(vp, now);
       rescanAndNotify(vp);
     }
-    if (pdfRepoPath) {
-      const interval = pdfWatchers.length > 0 ? FOCUS_SAFETY_INTERVAL : FOCUS_SCAN_INTERVAL;
-      if (now - pdfFocusScanAt >= interval) {
-        pdfFocusScanAt = now;
-        rescanPdfRepoAndNotify();
-      }
-    }
+    pdfRepo.onFocus();
   });
 
   // The app removes the application menu on Windows/Linux, which also removes
@@ -670,7 +653,8 @@ function createWindow(reopen = false): void {
 
   // Restored on the first main window, not at boot: a tray-only instance must
   // not scan the PDF library.
-  ensurePdfRepoRestored();
+  // A tray-only startup has no main window and does not start PDF I/O.
+  pdfRepo.restore();
 }
 
 // ---- Fetch page title ----
@@ -1262,25 +1246,13 @@ function privateNoteBriefs(vaultPath: string): NoteBrief[] {
     .sort((a, b) => (a.modifiedAt < b.modifiedAt ? 1 : a.modifiedAt > b.modifiedAt ? -1 : 0));
 }
 
-// ---- PDF library scanning ----
-
-let pdfRepoPath: string | null = null;
-let pdfWatchers: fs.FSWatcher[] = [];
-let pdfWatcherRebuildTimer: ReturnType<typeof setTimeout> | null = null;
-let pdfScanTimer: ReturnType<typeof setTimeout> | null = null;
-let pdfScanPending = false;
-let pdfFocusScanAt = 0;
-
 // .prism sidecar metadata belongs to a note-vault root; a nested note path is
 // not allowed to address it. Diary paths are managed by diary IPC instead.
 function requireVaultRoot(vaultPath: string): void {
   requireNoteVaultRoot(vaultPath);
 }
 
-function currentPdfRepo(): string | null {
-  const raw = (getSetting("pdf_repo_path") ?? "").trim();
-  return raw || null;
-}
+// ---- PDF library ----
 
 function pdfCoverDir(): string {
   const dir = path.join(app.getPath("userData"), "pdf-covers");
@@ -1296,203 +1268,12 @@ function removePdfCoverFile(id: number): void {
   try { fs.unlinkSync(pdfCoverFile(id)); } catch { /* already gone */ }
 }
 
-function resolvePdfDocument(id: number): { path: string; title: string; pageCount: number | null } | null {
-  const row = getPdfDocument(id);
-  if (!row) return null;
-  const repo = pdfRepoPath ?? currentPdfRepo();
-  if (!repo || !isPathInside(repo, row.path)) return null;
-  return { path: row.path, title: row.title, pageCount: row.pageCount };
-}
-
-// `complete` is false when any directory or file could not be read; callers
-// must not infer deletions from an incomplete walk.
-async function walkPdfFiles(repoPath: string): Promise<{
-  files: Map<string, { mtime: string; size: number }>;
-  complete: boolean;
-}> {
-  const files = new Map<string, { mtime: string; size: number }>();
-  let complete = true;
-
-  async function walk(dir: string): Promise<void> {
-    let entries: fs.Dirent[];
-    try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch {
-      complete = false;
-      return;
-    }
-
-    const subdirs: string[] = [];
-    const stats: Promise<void>[] = [];
-    for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (!entry.name.startsWith(".")) subdirs.push(fullPath);
-      } else if (entry.name.toLowerCase().endsWith(".pdf")) {
-        stats.push(
-          fs.promises.stat(fullPath).then(
-            (stat) => { files.set(fullPath, { mtime: stat.mtime.toISOString(), size: stat.size }); },
-            () => { complete = false; },
-          ),
-        );
-      }
-    }
-    await Promise.all(stats);
-    await Promise.all(subdirs.map((sub) => walk(sub)));
-  }
-
-  await walk(repoPath);
-  return { files, complete };
-}
-
-async function scanPdfRepoIncremental(repoPath: string): Promise<{
-  upsert: PdfUpsertRow[];
-  deletePaths: string[];
-  totalCount: number;
-  deletedRows: { id: number }[];
-}> {
-  const { files: diskFiles, complete } = await walkPdfFiles(repoPath);
-  const dbRows = listPdfDocuments(repoPath);
-  const dbMap = new Map(dbRows.map((row) => [row.path, row.modifiedAt]));
-
-  const upsert: PdfUpsertRow[] = [];
-  for (const [filePath, info] of diskFiles) {
-    if (dbMap.get(filePath) === info.mtime) continue;
-    upsert.push({
-      path: filePath,
-      rel_path: path.relative(repoPath, filePath).split(path.sep).join("/"),
-      title: path.basename(filePath).replace(/\.pdf$/i, ""),
-      file_size: info.size,
-      modified_at: info.mtime,
-    });
-  }
-
-  const deletedRows: { id: number }[] = [];
-  const deletePaths: string[] = [];
-  if (complete) {
-    for (const row of dbRows) {
-      if (!diskFiles.has(row.path)) {
-        deletePaths.push(row.path);
-        deletedRows.push({ id: row.id });
-      }
-    }
-  }
-
-  return { upsert, deletePaths, totalCount: diskFiles.size, deletedRows };
-}
-
-function unwatchPdfRepo(): void {
-  for (const w of pdfWatchers) {
-    try { w.close(); } catch { /* ignore */ }
-  }
-  pdfWatchers = [];
-  if (pdfWatcherRebuildTimer) {
-    clearTimeout(pdfWatcherRebuildTimer);
-    pdfWatcherRebuildTimer = null;
-  }
-}
-
-function schedulePdfScan(): void {
-  pdfScanPending = true;
-  if (pdfScanTimer) clearTimeout(pdfScanTimer);
-  pdfScanTimer = setTimeout(() => {
-    pdfScanTimer = null;
-    if (!pdfScanPending) return;
-    pdfScanPending = false;
-    rescanPdfRepoAndNotify();
-  }, 800);
-}
-
-async function rescanPdfRepoAndNotify(): Promise<void> {
-  const repo = pdfRepoPath;
-  if (!repo) return;
-  try {
-    if (!isValidVaultDir(repo)) return;
-    if (pdfWatchers.length === 0) watchPdfRepo(repo);
-    const { upsert, deletePaths, deletedRows } = await scanPdfRepoIncremental(repo);
-    if (upsert.length === 0 && deletePaths.length === 0) return;
-    syncPdfDocuments(repo, upsert, deletePaths);
-    for (const row of deletedRows) removePdfCoverFile(row.id);
-    const changes = {
-      upserted: getPdfDocumentsByPaths(repo, upsert.map((doc) => doc.path)),
-      deleted: deletePaths,
-    };
-    mainWindow?.webContents.send("pdf:updated", repo, changes);
-  } catch { /* watcher-triggered scans are best-effort */ }
-}
-
-function handlePdfWatcherError(repoPath: string): void {
-  unwatchPdfRepo();
-  if (pdfWatcherRebuildTimer) return;
-  pdfWatcherRebuildTimer = setTimeout(() => {
-    pdfWatcherRebuildTimer = null;
-    if (!isValidVaultDir(repoPath)) return;
-    watchPdfRepo(repoPath);
-    rescanPdfRepoAndNotify();
-  }, 2000);
-}
-
-function watchPdfRepo(repoPath: string): void {
-  unwatchPdfRepo();
-  const onChange = (_event: string, filename: string | null) => {
-    if (filename) {
-      const segments = filename.split(/[\\/]/);
-      if (segments.some((s) => s.startsWith("."))) return;
-      if (!filename.toLowerCase().endsWith(".pdf")) return;
-    }
-    schedulePdfScan();
-  };
-  const onError = () => handlePdfWatcherError(repoPath);
-
-  const watchers: fs.FSWatcher[] = [];
-  const addWatcher = (dir: string, recursive: boolean) => {
-    try {
-      const w = recursive ? fs.watch(dir, { recursive: true }, onChange) : fs.watch(dir, onChange);
-      w.on("error", onError);
-      watchers.push(w);
-    } catch { /* ignore */ }
-  };
-
-  addWatcher(repoPath, true);
-  if (watchers.length === 0) {
-    const dirs: string[] = [repoPath];
-    const queue = [repoPath];
-    while (queue.length > 0) {
-      const dir = queue.shift()!;
-      let entries: fs.Dirent[];
-      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
-      for (const e of entries) {
-        if (e.isDirectory() && !e.name.startsWith(".")) {
-          const sub = path.join(dir, e.name);
-          dirs.push(sub);
-          queue.push(sub);
-        }
-      }
-    }
-    for (const dir of dirs) addWatcher(dir, false);
-  }
-  pdfWatchers = watchers;
-}
-
-async function applyPdfRepo(repoPath: string): Promise<{ ok: boolean; exists: boolean; count: number; changed: number }> {
-  const repo = repoPath.trim();
-  if (!repo) {
-    pdfRepoPath = null;
-    unwatchPdfRepo();
-    return { ok: true, exists: false, count: 0, changed: 0 };
-  }
-  if (!isValidVaultDir(repo)) {
-    pdfRepoPath = null;
-    unwatchPdfRepo();
-    return { ok: false, exists: false, count: 0, changed: 0 };
-  }
-
-  pdfRepoPath = path.resolve(repo);
-  watchPdfRepo(pdfRepoPath);
-  const { upsert, deletePaths, totalCount, deletedRows } = await scanPdfRepoIncremental(pdfRepoPath);
-  syncPdfDocuments(pdfRepoPath, upsert, deletePaths);
-  for (const row of deletedRows) removePdfCoverFile(row.id);
-  mainWindow?.webContents.send("pdf:updated", pdfRepoPath);
-  return { ok: true, exists: true, count: totalCount, changed: upsert.length + deletePaths.length };
-}
+const pdfRepo = new PdfRepo({
+  isDirectory: isValidVaultDir,
+  focusIntervals: { watched: FOCUS_SAFETY_INTERVAL, unwatched: FOCUS_SCAN_INTERVAL },
+  removeCover: removePdfCoverFile,
+  notify: (repo, changes) => { mainWindow?.webContents.send("pdf:updated", repo, changes); },
+});
 
 // ---- IPC Handlers ----
 
@@ -2261,9 +2042,7 @@ function registerIpcHandlers(): void {
     if (key === "vault_paths") invalidateVaultPathCaches();
     // Repo changes must re-arm the watcher and rescan; do it after persisting
     // so a crash mid-scan still leaves the user's choice saved.
-    if (key === "pdf_repo_path") {
-      void applyPdfRepo(nextValue).catch(() => { /* surfaced via pdf:get-state */ });
-    }
+    if (key === "pdf_repo_path") pdfRepo.onSettingChanged();
     if (key === "private_lock_minutes") refreshIdleTimers();
     if (key === "shortcuts") applyGlobalShortcuts();
     if (key === "auto_launch" || key === "auto_launch_hidden") applyAutoLaunch();
@@ -2586,12 +2365,7 @@ function registerIpcHandlers(): void {
   });
 
   // PDF library
-  ipcMain.handle("pdf:get-state", () => {
-    const repoPath = currentPdfRepo();
-    const exists = repoPath ? isValidVaultDir(repoPath) : false;
-    const count = repoPath && exists ? listPdfDocuments(path.resolve(repoPath)).length : 0;
-    return { repoPath: repoPath ?? "", exists, count };
-  });
+  ipcMain.handle("pdf:get-state", () => pdfRepo.getState());
 
   ipcMain.handle("pdf:choose-repo", async () => {
     if (!mainWindow) return null;
@@ -2603,36 +2377,17 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle("pdf:open-repo", async (_e, repoPath: string) => {
-    const repo = (repoPath || currentPdfRepo() || "").trim();
+    const repo = (repoPath || pdfRepo.configuredPath).trim();
     if (!repo || !isValidVaultDir(repo)) return;
     await shell.openPath(path.resolve(repo));
   });
 
-  ipcMain.handle("pdf:rescan", async () => {
-    const repo = currentPdfRepo();
-    if (!repo) return { total: 0, changed: 0 };
-    const result = await applyPdfRepo(repo);
-    return { total: result.count, changed: result.changed };
-  });
-
-  ipcMain.handle("pdf:list", () => {
-    return pdfRepoPath ? listPdfDocuments(pdfRepoPath) : [];
-  });
-
-  // Note embeds resolve one target at a time — a repo-wide list would ship
-  // every PDF row over IPC just to render one cover card.
-  ipcMain.handle("pdf:resolve-embed", (_e, target: string) => {
-    if (!pdfRepoPath || typeof target !== "string") return null;
-    const rel = target.trim().replace(/\\/g, "/").replace(/^\/+/, "");
-    if (!rel) return null;
-    const withExt = /\.pdf$/i.test(rel) ? rel : `${rel}.pdf`;
-    return findPdfDocumentByRelPath(pdfRepoPath, rel)
-      ?? findPdfDocumentByRelPath(pdfRepoPath, withExt)
-      ?? findPdfDocumentByTitle(pdfRepoPath, rel.replace(/\.pdf$/i, ""));
-  });
+  ipcMain.handle("pdf:rescan", () => pdfRepo.rescan());
+  ipcMain.handle("pdf:list", () => pdfRepo.list());
+  ipcMain.handle("pdf:resolve-embed", (_e, target: string) => pdfRepo.resolveEmbed(target));
 
   ipcMain.handle("pdf:save-cover", (_e, id: number, jpeg: Uint8Array, pageCount: number | null) => {
-    const doc = resolvePdfDocument(id);
+    const doc = pdfRepo.resolveDocument(id);
     if (!doc) throw new Error("PDF_NOT_FOUND");
     const file = pdfCoverFile(id);
     fs.writeFileSync(file, Buffer.from(jpeg));
@@ -2640,14 +2395,15 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle("pdf:choose-cover", async (_e, id: number) => {
-    const doc = resolvePdfDocument(id);
+    const doc = pdfRepo.resolveDocument(id);
     if (!doc || !mainWindow) return null;
+    const isCurrent = pdfRepo.captureActivation();
     const result = await dialog.showOpenDialog(mainWindow, {
       properties: ["openFile"],
       title: "Select Cover Image",
       filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "bmp"] }],
     });
-    if (result.canceled || result.filePaths.length === 0) return null;
+    if (result.canceled || result.filePaths.length === 0 || !isCurrent() || !pdfRepo.resolveDocument(id)) return null;
     const image = nativeImage.createFromPath(result.filePaths[0]);
     if (image.isEmpty()) return null;
     const resized = image.resize({ width: 480 });
@@ -2657,25 +2413,29 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle("pdf:reset-cover", (_e, id: number) => {
-    if (!resolvePdfDocument(id)) throw new Error("PDF_NOT_FOUND");
+    if (!pdfRepo.resolveDocument(id)) throw new Error("PDF_NOT_FOUND");
     return { coverVersion: resetPdfCover(id) };
   });
 
   ipcMain.handle("pdf:set-page-count", (_e, id: number, pageCount: number) => {
-    if (!resolvePdfDocument(id) || !Number.isFinite(pageCount) || pageCount < 0) return;
+    if (!pdfRepo.resolveDocument(id) || !Number.isFinite(pageCount) || pageCount < 0) return;
     setPdfPageCount(id, Math.floor(pageCount));
   });
 
   ipcMain.handle("pdf:delete-documents", async (_e, ids: number[]) => {
     const results: { id: number; success: boolean; error?: string }[] = [];
+    const isCurrent = pdfRepo.captureActivation();
     for (const id of ids) {
-      const doc = resolvePdfDocument(id);
+      // Finish bookkeeping for a completed trash request, but never send
+      // the next file to the trash after the user changes repositories.
+      const doc = isCurrent() ? pdfRepo.resolveDocument(id) : null;
       if (!doc) {
         results.push({ id, success: false, error: "PDF_NOT_FOUND" });
         continue;
       }
       try {
         await shell.trashItem(doc.path);
+        pdfRepo.invalidateScanForPath(doc.path);
         deletePdfDocuments([id]);
         removePdfCoverFile(id);
         results.push({ id, success: true });
@@ -2687,12 +2447,15 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle("pdf:show-in-folder", (_e, id: number) => {
-    const doc = resolvePdfDocument(id);
+    const doc = pdfRepo.resolveDocument(id);
     if (doc) shell.showItemInFolder(doc.path);
   });
 
-  ipcMain.handle("pdf-collections:load", () => {
-    const repo = pdfRepoPath;
+  ipcMain.handle("pdf-collections:load", (_e, expectedRepoPath?: string) => {
+    const repo = pdfRepo.activeRoot;
+    if (expectedRepoPath !== undefined && (
+      !repo || typeof expectedRepoPath !== "string" || normalizePathKey(expectedRepoPath) !== normalizePathKey(repo)
+    )) throw new Error(PDF_SCAN_SUPERSEDED);
     if (!repo) return null;
     return dedupePdfCollections(
       readSidecar<PdfCollectionsFile>(path.join(repo, ".prism"), "pdf-collections.json"),
@@ -2702,7 +2465,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle("pdf-collections:save", (_e, repoPath: string, data: any) => {
     // Use the caller's repo: the renderer may still be finishing a save for the
     // previous repo when the active one changes.
-    const repo = (repoPath || pdfRepoPath || "").trim();
+    const repo = (repoPath || pdfRepo.activeRoot || "").trim();
     if (!repo) throw new Error("PDF_REPO_NOT_SET");
     writeSidecar(path.join(repo, ".prism"), "pdf-collections.json", data);
   });
@@ -2889,6 +2652,7 @@ function growthCoversDir(): string {
 // ---- Growth: JSON backup (portable, ignores vault/PDF files) ----
 const GROWTH_BACKUP_FORMAT = "prism-growth";
 const MAX_GROWTH_BACKUP_BYTES = 60 * 1024 * 1024;
+const MAX_GROWTH_BACKUP_COVER_BYTES = 20 * 1024 * 1024;
 
 interface PendingGrowthImport {
   token: string;
@@ -2961,28 +2725,85 @@ function normalizeGrowthBackup(value: unknown): GrowthBackup | null {
   return source as unknown as GrowthBackup;
 }
 
-/** Read every media file referenced by a growth row; missing files are skipped. */
-function attachGrowthCovers(bundle: GrowthBackup): GrowthBackup {
-  const covers: Record<string, string> = {};
-  const seen = new Set<string>();
-  // Seasons and works share the app-managed media directory; both are embedded
-  // so a backup restores the visual state, not just the rows.
-  const names = listGrowthMediaFiles();
-  for (const name of names) {
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.includes("..")) continue;
-    const ext = path.extname(name).slice(1).toLowerCase();
-    const mime = ASSET_MIME[ext];
-    if (!mime || !mime.startsWith("image/")) continue;
-    try {
-      const data = fs.readFileSync(path.join(growthCoversDir(), name));
-      covers[name] = `data:${mime};base64,${data.toString("base64")}`;
-    } catch {
-      // A deleted cover should not block the backup.
-    }
+function growthBackupCoverNames(bundle: GrowthBackup): Set<string> {
+  const names = new Set<string>();
+  for (const season of bundle.seasons) if (season.cover) names.add(season.cover);
+  for (const artifact of bundle.artifacts) {
+    if (artifact.cover) names.add(artifact.cover);
+    for (const image of artifact.images ?? []) if (image) names.add(image);
   }
-  return { ...bundle, covers };
+  return names;
+}
+
+/** Build a complete export and prove the exact JSON can be restored. */
+function prepareGrowthBackup(): { bundle: GrowthBackup; raw: string } {
+  const bundle = exportGrowthBackup();
+  const mediaNames = listGrowthMediaFiles();
+  const expectedNames = growthBackupCoverNames(bundle);
+  if (mediaNames.length !== expectedNames.size || mediaNames.some((name) => !expectedNames.has(name))) {
+    throw new Error(`${GROWTH_BACKUP_UNSAFE}:media references`);
+  }
+
+  const coversDir = path.join(app.getPath("userData"), "growth-covers");
+  let bytes = Buffer.byteLength(JSON.stringify(bundle, null, 2), "utf8");
+  if (bytes > MAX_GROWTH_BACKUP_BYTES) throw new Error("GROWTH_IMPORT_TOO_LARGE");
+  for (const [index, name] of mediaNames.entries()) {
+    const mime = ASSET_MIME[path.extname(name).slice(1).toLowerCase()];
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.includes("..") || !mime?.startsWith("image/")) {
+      throw new Error(`${GROWTH_BACKUP_UNSAFE}:media filename`);
+    }
+    const file = path.join(coversDir, name);
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.size === 0 || stat.size > MAX_GROWTH_BACKUP_COVER_BYTES) {
+      throw new Error(`${GROWTH_BACKUP_UNSAFE}:media size`);
+    }
+    const prefix = `data:${mime};base64,`;
+    // Include the encoded payload and its JSON entry, not just raw file size.
+    const entryOverhead = Buffer.byteLength(`\n    ${JSON.stringify(name)}: "${prefix}"`, "utf8")
+      + (index === 0 ? 3 : 1); // first entry adds the closing line; later ones add a comma
+    if (bytes + entryOverhead + 4 * Math.ceil(stat.size / 3) > MAX_GROWTH_BACKUP_BYTES) {
+      throw new Error("GROWTH_IMPORT_TOO_LARGE");
+    }
+    const data = fs.readFileSync(file);
+    if (data.length !== stat.size) throw new Error(`${GROWTH_BACKUP_UNSAFE}:media changed`);
+    const encoded = data.toString("base64");
+    bundle.covers[name] = prefix + encoded;
+    bytes += entryOverhead + encoded.length;
+  }
+
+  const raw = JSON.stringify(bundle, null, 2);
+  const restored = parseGrowthBackup(raw);
+  const coverMap: Record<string, string> = Object.create(null);
+  for (const [name, dataUrl] of Object.entries(restored.covers)) {
+    decodeGrowthBackupCover(dataUrl);
+    coverMap[name] = name;
+  }
+  validateGrowthBackupRestore(restored, coverMap);
+  return { bundle, raw };
+}
+
+/** No final backup filename is published before the full payload is written. */
+function publishGrowthBackup(filePath: string, raw: string): void {
+  const temporary = path.join(path.dirname(filePath), `.prism-growth-${randomUUID()}.tmp`);
+  const fd = fs.openSync(temporary, "wx", 0o600);
+  try {
+    try {
+      fs.writeFileSync(fd, raw, "utf8");
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(temporary, filePath);
+  } catch (error) {
+    try { fs.unlinkSync(temporary); } catch { /* best-effort cleanup of our temp file */ }
+    throw error;
+  }
+  // Node cannot open directories for fsync on Windows. The file itself is
+  // flushed before rename on every platform.
+  if (process.platform !== "win32") {
+    const directory = fs.openSync(path.dirname(filePath), "r");
+    try { fs.fsyncSync(directory); } finally { fs.closeSync(directory); }
+  }
 }
 
 function growthBackupsDir(): string {
@@ -2993,34 +2814,46 @@ function growthBackupsDir(): string {
 
 async function exportGrowthBackupFile(title: string): Promise<GrowthBackupExportResult> {
   if (!mainWindow) return { canceled: true };
-  const bundle = attachGrowthCovers(exportGrowthBackup());
   const result = await dialog.showSaveDialog(mainWindow, {
     title: title || undefined,
     defaultPath: `prism-growth-${new Date().toISOString().slice(0, 10)}.json`,
     filters: [{ name: "JSON", extensions: ["json"] }],
   });
   if (result.canceled || !result.filePath) return { canceled: true };
-  await fs.promises.writeFile(result.filePath, JSON.stringify(bundle, null, 2), "utf8");
-  return {
-    canceled: false,
-    fileName: path.basename(result.filePath),
-    counts: growthBackupCounts(bundle),
-  };
+  try {
+    const { bundle, raw } = prepareGrowthBackup();
+    publishGrowthBackup(result.filePath, raw);
+    return {
+      canceled: false,
+      fileName: path.basename(result.filePath),
+      counts: growthBackupCounts(bundle),
+    };
+  } catch (error) {
+    throw new Error(`${GROWTH_BACKUP_UNSAFE}: ${String(error)}`);
+  }
 }
 
-function writeGrowthCoverData(dataUrl: string): string {
+function decodeGrowthBackupCover(dataUrl: string): { ext: string; buffer: Buffer } {
+  if (typeof dataUrl !== "string") throw new Error("GROWTH_IMPORT_INVALID:cover");
   const match = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/i.exec(dataUrl);
   if (!match) throw new Error("GROWTH_IMPORT_INVALID:cover");
   const mime = match[1].toLowerCase();
   const ext = Object.entries(ASSET_MIME).find(([, value]) => value === mime)?.[0];
   if (!ext || !mime.startsWith("image/")) throw new Error("GROWTH_IMPORT_INVALID:cover");
   const buffer = Buffer.from(match[2], "base64");
-  if (buffer.length === 0 || buffer.length > 20 * 1024 * 1024) {
+  if (buffer.length === 0 || buffer.length > MAX_GROWTH_BACKUP_COVER_BYTES) {
     throw new Error("GROWTH_IMPORT_INVALID:cover");
   }
-  const name = `growth-import-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  fs.writeFileSync(path.join(growthCoversDir(), name), buffer);
-  return name;
+  return { ext, buffer };
+}
+
+function parseGrowthBackup(raw: string): GrowthBackup {
+  if (Buffer.byteLength(raw, "utf8") > MAX_GROWTH_BACKUP_BYTES) throw new Error("GROWTH_IMPORT_TOO_LARGE");
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { throw new Error("GROWTH_IMPORT_INVALID"); }
+  const bundle = normalizeGrowthBackup(value);
+  if (!bundle) throw new Error("GROWTH_IMPORT_INVALID");
+  return bundle;
 }
 
 async function previewGrowthImport(title: string): Promise<GrowthBackupPreview | null> {
@@ -3034,15 +2867,7 @@ async function previewGrowthImport(title: string): Promise<GrowthBackupPreview |
   if (!filePath) return null;
   const stat = await fs.promises.stat(filePath);
   if (stat.size > MAX_GROWTH_BACKUP_BYTES) throw new Error("GROWTH_IMPORT_TOO_LARGE");
-  const raw = await fs.promises.readFile(filePath, "utf8");
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new Error("GROWTH_IMPORT_INVALID");
-  }
-  const bundle = normalizeGrowthBackup(parsed);
-  if (!bundle) throw new Error("GROWTH_IMPORT_INVALID");
+  const bundle = parseGrowthBackup(await fs.promises.readFile(filePath, "utf8"));
   const counts = growthBackupCounts(bundle);
   const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   pendingGrowthImport = { token, bundle, fileName: path.basename(filePath) };
@@ -3060,35 +2885,46 @@ async function commitGrowthImport(token: string): Promise<GrowthBackupImportResu
   const pending = pendingGrowthImport;
   if (!pending || pending.token !== token) throw new Error("GROWTH_IMPORT_EXPIRED");
 
-  const current = attachGrowthCovers(exportGrowthBackup());
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const backupFileName = `growth-before-import-${stamp}.json`;
-  await fs.promises.writeFile(
-    path.join(growthBackupsDir(), backupFileName),
-    JSON.stringify(current, null, 2),
-    "utf8",
-  );
+  const backupFileName = `growth-before-import-${stamp}-${randomUUID()}.json`;
+  try {
+    // Keep snapshot, publication and replacement in one main-process turn.
+    // No other growth IPC can write between the snapshot and the commit.
+    const current = prepareGrowthBackup();
+    publishGrowthBackup(path.join(growthBackupsDir(), backupFileName), current.raw);
+  } catch (error) {
+    throw new Error(`${GROWTH_BACKUP_UNSAFE}: ${String(error)}`);
+  }
 
-  const coverMap: Record<string, string> = {};
+  const coverMap: Record<string, string> = Object.create(null);
   const written: string[] = [];
+  let counts: GrowthBackupImportResult["counts"];
   try {
     for (const [oldName, dataUrl] of Object.entries(pending.bundle.covers)) {
-      const newName = writeGrowthCoverData(dataUrl);
+      const { ext, buffer } = decodeGrowthBackupCover(dataUrl);
+      const newName = `growth-import-${randomUUID()}.${ext}`;
+      const file = path.join(growthCoversDir(), newName);
+      const fd = fs.openSync(file, "wx");
+      written.push(file);
+      try {
+        fs.writeFileSync(fd, buffer);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
       coverMap[oldName] = newName;
-      written.push(newName);
     }
-    const counts = importGrowthBackup(pending.bundle, coverMap);
-    pendingGrowthImport = null;
-    // Replacing the media rows orphans the previous files; collect them now
-    // instead of waiting for the next app launch.
-    await gcGrowthMediaFiles().catch(() => undefined);
-    return { counts, backupFileName };
+    counts = importGrowthBackup(pending.bundle, coverMap);
   } catch (error) {
-    for (const name of written) {
-      await fs.promises.unlink(path.join(growthCoversDir(), name)).catch(() => undefined);
+    for (const file of written) {
+      try { fs.unlinkSync(file); } catch { /* startup GC can collect leftovers */ }
     }
     throw error;
   }
+  pendingGrowthImport = null;
+  // Defer orphan cleanup to the next startup. This leaves old images intact
+  // across an interrupted replacement and avoids collecting unsaved drafts.
+  return { counts, backupFileName };
 }
 
 interface PickImageOptions {
@@ -3241,7 +3077,7 @@ function registerPdfProtocol(): void {
       if (!Number.isInteger(id) || id <= 0) {
         return new Response("bad request", { status: 400, headers: pdfCorsHeaders() });
       }
-      const doc = resolvePdfDocument(id);
+      const doc = pdfRepo.resolveDocument(id);
       if (!doc) return new Response("not found", { status: 404, headers: pdfCorsHeaders() });
 
       const stat = await fs.promises.stat(doc.path);
@@ -3446,7 +3282,7 @@ if (!hasSingleInstanceLock) {
     globalShortcut.unregisterAll();
     for (const vaultPath of Array.from(watchedVaults)) unwatchVault(vaultPath);
     if (diaryWatchedPath) unwatchVault(diaryWatchedPath);
-    unwatchPdfRepo();
+    pdfRepo.dispose();
     // Zero every session key (process memory disappears right after anyway).
     void lockAllVaults();
   });
