@@ -38,8 +38,8 @@ export function SettingBlock({
   return (
     <div className="px-4 py-3 bg-surface rounded-control border border-line/50">
       <div className="text-body font-medium text-secondary">{label}</div>
-      {description && <p className="text-caption text-muted mt-0.5 mb-2.5">{description}</p>}
-      {children}
+      {description && <p className="text-caption text-muted mt-0.5">{description}</p>}
+      <div className="mt-2.5">{children}</div>
     </div>
   );
 }

@@ -16,6 +16,8 @@ interface PromptModalProps {
   submitting?: boolean;
   onSubmit: (value: string) => void | Promise<void>;
   onClose: () => void;
+  /** Optional secondary footer action, pinned to the left of Cancel/Save. */
+  secondaryAction?: { label: ReactNode; icon?: LucideIcon; onClick: () => void };
   children?: ReactNode | ((value: string) => ReactNode);
 }
 
@@ -30,6 +32,7 @@ export default function PromptModal({
   submitting = false,
   onSubmit,
   onClose,
+  secondaryAction,
   children,
 }: PromptModalProps) {
   const { t } = useT();
@@ -47,6 +50,7 @@ export default function PromptModal({
   };
 
   const extra = typeof children === "function" ? children(draft) : children;
+  const SecondaryIcon = secondaryAction?.icon;
 
   return (
     <Modal
@@ -58,6 +62,17 @@ export default function PromptModal({
       scrollFade={false}
       footer={
         <>
+          {secondaryAction && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mr-auto"
+              onClick={secondaryAction.onClick}
+            >
+              {SecondaryIcon && <SecondaryIcon size={14} />}
+              {secondaryAction.label}
+            </Button>
+          )}
           <Button variant="secondary" size="sm" onClick={onClose}>
             {t["resources.cancel"]}
           </Button>

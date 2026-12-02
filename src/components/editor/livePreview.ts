@@ -1115,7 +1115,10 @@ function buildDecorations(
       if (replaced) continue;
     }
     collectRegexDecorations(state, line, ranges, builder);
-    if (info.embeds.length > 0) {
+    // A line already inside a block replacement (callout, table, frontmatter)
+    // renders its own content; a below-line preview here would duplicate the
+    // embed outside the card (e.g. an image inside a callout).
+    if (info.embeds.length > 0 && builder.canReplace(line.from, line.to)) {
       ranges.push(Decoration.widget({
         widget: new EmbedPreviewWidget(info.embeds, labels, hooks.assetCtx, hooks.onOpenEmbed),
         block: true,

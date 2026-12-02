@@ -57,6 +57,7 @@
 | [SplashScreen.tsx](../../src/components/SplashScreen.tsx) | `SplashScreen` |
 | [TabStrip.tsx](../../src/components/TabStrip.tsx) | `TabStrip`, `TabStripItem` |
 | [TagInput.tsx](../../src/components/TagInput.tsx) | `TagInput` |
+| [ThemeOptions.tsx](../../src/components/ThemeOptions.tsx) | `ThemeOptions` |
 | [ThemeQuickMenu.tsx](../../src/components/ThemeQuickMenu.tsx) | `ThemeQuickMenu` |
 
 ### 设置控件（`src/components/settings/controls.tsx`）
@@ -81,7 +82,7 @@
 | [colors.ts](../../src/lib/colors.ts) | `GRADE_COLOR_KEYS`, `PALETTE`, `PaletteColor`, `SOVEREIGN_FILL`, `SOVEREIGN_LETTER`, `SOVEREIGN_RAINBOW_CONIC`, `SOVEREIGN_RAINBOW_LINEAR`, `SOVEREIGN_RAINBOW_STOPS`, `SOVEREIGN_TEXT_SHADOW`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `gradeColor`, `hashColor`, `resolveTagColor`, `tagColor` |
 | [dates.ts](../../src/lib/dates.ts) | `MonthGridCell`, `addDays`, `buildMonthGrid`, `dateKey`, `dateKeySpan`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `minDateKey`, `monthLabel`, `parseDateKey`, `parseSqliteTime` |
 | [diaryCache.ts](../../src/lib/diaryCache.ts) | `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView` |
-| [diaryVault.ts](../../src/lib/diaryVault.ts) | `DiaryVault`, `DiaryVaultStatus`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState` |
+| [diaryVault.ts](../../src/lib/diaryVault.ts) | `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState` |
 | [growth.ts](../../src/lib/growth.ts) | `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `SeasonProgress`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `challengeHasContent`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `globalCurve`, `growthCoverUrl`, `isActive`, `levelGrade`, `levelIndex`, `levelScore`, `passedChallengeCount`, `plainTextExcerpt`, `portableShare`, `requiredChallengeCount`, `scoreLevel`, `seasonArtifacts`, `seasonOrdinalOf`, `seasonProgress`, `seasonTimeline`, `yearCurve` |
 | [imageFocus.ts](../../src/lib/imageFocus.ts) | `coverImageStyle`, `normalizeCoverTransform` |
 | [librarySelection.ts](../../src/lib/librarySelection.ts) | `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection` |
@@ -102,7 +103,9 @@
 | [useContextMenu.tsx](../../src/lib/useContextMenu.tsx) | `ContextMenuProvider`, `useContextMenu` |
 | [useDebouncedJsonPersist.ts](../../src/lib/useDebouncedJsonPersist.ts) | `useDebouncedPersist` |
 | [useDebouncedValue.ts](../../src/lib/useDebouncedValue.ts) | `useDebouncedValue` |
+| [useDiaryAdjacent.ts](../../src/lib/useDiaryAdjacent.ts) | `useDiaryAdjacent` |
 | [useDiaryMarks.ts](../../src/lib/useDiaryMarks.ts) | `useDiaryMarks` |
+| [useDiaryNames.ts](../../src/lib/useDiaryNames.ts) | `useDiaryNames` |
 | [useDragClickGuard.ts](../../src/lib/useDragClickGuard.ts) | `useDragClickGuard` |
 | [useHorizontalWheel.ts](../../src/lib/useHorizontalWheel.ts) | `useHorizontalWheel` |
 | [useImagePickAction.ts](../../src/lib/useImagePickAction.ts) | `useImagePickAction` |
@@ -111,7 +114,7 @@
 | [useShortcuts.ts](../../src/lib/useShortcuts.ts) | `useGlobalShortcuts` |
 | [useToggleSet.ts](../../src/lib/useToggleSet.ts) | `useSetToggle` |
 | [vaultLock.tsx](../../src/lib/vaultLock.tsx) | `VaultLockProvider`, `useVaultLock` |
-| [vaults.ts](../../src/lib/vaults.ts) | `useVaultEntries` |
+| [vaults.ts](../../src/lib/vaults.ts) | `readVaultEntriesCache`, `useVaultEntries`, `writeVaultEntriesCache` |
 | [WorkspaceProvider.tsx](../../src/lib/workspace/WorkspaceProvider.tsx) | `WorkspaceProvider`, `useWorkspace` |
 | [types.ts](../../src/lib/workspace/types.ts) | `CanvasDocTab`, `DocTab`, `LibraryRef`, `ModuleId`, `NoteDocTab`, `PaneSide`, `PdfDocTab`, `SplitState`, `WorkspaceState`, `canvasDocId`, `initialWorkspaceState`, `libraryVaultPath`, `makeCanvasDoc`, `makeNoteDoc`, `makePdfDoc`, `normalizePath`, `noteDocId`, `noteKey`, `pdfDocId` |
 

@@ -75,6 +75,23 @@ export default function ChangelogView({ active }: { active: boolean }) {
     });
   };
 
+  // Cards are laid out two per row; opening one fills the row height, so the
+  // sibling must open too (and close together) to avoid a stretched blank box.
+  const toggleHighlightRow = (version: string, index: number, count: number) => {
+    const clicked = `highlight:${version}:${index}`;
+    const start = Math.floor(index / 2) * 2;
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      const open = !prev.has(clicked);
+      for (let i = start; i < Math.min(start + 2, count); i += 1) {
+        const key = `highlight:${version}:${i}`;
+        if (open) next.add(key);
+        else next.delete(key);
+      }
+      return next;
+    });
+  };
+
   const itemCountLabel = (count: number) =>
     t["changelog.itemCount"].replace("{count}", String(count));
 
@@ -134,7 +151,11 @@ export default function ChangelogView({ active }: { active: boolean }) {
                           key={key}
                           highlight={highlight}
                           expanded={expanded.has(key)}
-                          onToggle={() => toggle(key)}
+                          onToggle={() => toggleHighlightRow(
+                            entry.version,
+                            index,
+                            entry.highlights!.length,
+                          )}
                           itemCountLabel={itemCountLabel(highlight.items.length)}
                         />
                       );

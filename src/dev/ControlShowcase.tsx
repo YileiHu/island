@@ -45,6 +45,7 @@ import TagInput from "../components/TagInput";
 import SelectButton from "../components/SelectButton";
 import SegmentedToggle from "../components/SegmentedToggle";
 import ChipTabs from "../components/ChipTabs";
+import ThemeOptions from "../components/ThemeOptions";
 import DateField from "../components/DateField";
 import DateCalendar from "../components/DateCalendar";
 import ItemRow from "../components/ItemRow";
@@ -458,9 +459,10 @@ function SelectGallery() {
   const [segment, setSegment] = useState<"read" | "edit">("read");
   const [chip, setChip] = useState<string | null>(null);
   const [manyChip, setManyChip] = useState<string | null>(null);
+  const [themeOption, setThemeOption] = useState(themes[0].id);
 
   return (
-    <Section title="Select · SegmentedToggle · ChipTabs" note="同一族的三种选择控件。">
+    <Section title="Select · SegmentedToggle · ChipTabs · ThemeOptions" note="同一族的选择控件。">
       <Sample name="SelectButton · 平铺 / 分组 / emptyLabel / 禁用">
         <div className="flex flex-wrap items-start gap-4">
           <SelectButton value={flat} options={FLAT_OPTIONS} onChange={setFlat} placeholder="平铺" />
@@ -559,6 +561,23 @@ function SelectGallery() {
         </div>
         <p className="mt-2 text-caption text-muted">
           按轨道宽度自动决定放几个，其余进「更多」；可见 chip 平分槽宽，拖宽窗口会多显示几个。
+        </p>
+      </Sample>
+
+      <Sample name="ThemeOptions · 主题网格（快捷菜单 / 设置页共用）">
+        <div className="w-[420px]">
+          <ThemeOptions
+            activeId={themeOption}
+            onSelect={setThemeOption}
+            labelFor={(th) => th.name}
+            titleFor={(th, hint) => `${th.name} · ${th.nameEn}${hint}`}
+            className="grid grid-cols-2 gap-1"
+            separatorSpan="col-span-2"
+            ariaLabel="主题选项"
+          />
+        </div>
+        <p className="mt-2 text-caption text-muted">
+          16×24 色条 + 名称 + 选中勾；特殊主题（GENESIS）前有分隔线。快捷菜单 2 列，设置页 4 列。
         </p>
       </Sample>
     </Section>

@@ -1,0 +1,102 @@
+import { Fragment } from "react";
+import { Check } from "lucide-react";
+import { useT } from "../i18n";
+import { themeAccentFill } from "../lib/themePreview";
+import { themes, type ThemeDef } from "../shared/themes";
+
+interface OptionProps {
+  theme: Pick<ThemeDef, "accent" | "accent2">;
+  label: string;
+  /** Full hover/assistive description, including mode hints. */
+  title: string;
+  active: boolean;
+  onSelect: () => void;
+}
+
+function ThemeOption({ theme, label, title, active, onSelect }: OptionProps) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      title={title}
+      aria-label={title}
+      aria-pressed={active}
+      className={`group flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left transition-colors ${
+        active
+          ? "bg-[var(--accent-muted)] text-[var(--accent-text)]"
+          : "text-secondary hover:bg-hover"
+      }`}
+    >
+      <span
+        aria-hidden
+        className="h-4 w-6 flex-shrink-0 rounded-chip border border-strong transition-transform group-hover:scale-105"
+        style={{ background: themeAccentFill(theme) }}
+      />
+      <span className="min-w-0 flex-1 truncate text-caption">{label}</span>
+      <Check
+        size={12}
+        strokeWidth={2.5}
+        className={`flex-shrink-0 ${active ? "text-[var(--accent-text)]" : "opacity-0"}`}
+      />
+    </button>
+  );
+}
+
+interface Props {
+  activeId: string;
+  onSelect: (id: string) => void;
+  labelFor: (theme: ThemeDef) => string;
+  titleFor: (theme: ThemeDef, hint: string) => string;
+  /** Grid classes; the caller owns the column count. */
+  className: string;
+  /** Must match the column count so the divider spans the full row. */
+  separatorSpan: string;
+  ariaLabel: string;
+}
+
+/**
+ * The full theme list, shared by the toolbar quick menu and Settings →
+ * Appearance. Dual-colour (special) themes start after a full-width rule.
+ */
+export default function ThemeOptions({
+  activeId,
+  onSelect,
+  labelFor,
+  titleFor,
+  className,
+  separatorSpan,
+  ariaLabel,
+}: Props) {
+  const { t } = useT();
+
+  return (
+    <div role="group" aria-label={ariaLabel} className={className}>
+      {themes.map((theme, index) => {
+        const special = Boolean(theme.accent2);
+        const previousSpecial = Boolean(themes[index - 1]?.accent2);
+        const onlyMode = theme.modes.length === 1 ? theme.modes[0] : null;
+        const hint = onlyMode
+          ? ` · ${t[onlyMode === "dark" ? "settings.themeDarkOnly" : "settings.themeLightOnly"]}`
+          : "";
+        return (
+          <Fragment key={theme.id}>
+            {special && !previousSpecial && (
+              <div
+                role="separator"
+                aria-hidden
+                className={`${separatorSpan} my-1 border-t border-strong/50`}
+              />
+            )}
+            <ThemeOption
+              theme={theme}
+              label={labelFor(theme)}
+              title={titleFor(theme, hint)}
+              active={activeId === theme.id}
+              onSelect={() => onSelect(theme.id)}
+            />
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}

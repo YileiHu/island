@@ -4,16 +4,22 @@ import { useT } from "../i18n";
 import Button from "./Button";
 import { dateKey, parseDateKey } from "../lib/dates";
 
+type CalendarView = "days" | "months" | "years";
+
 interface Props {
   value: string | null;
   onChange: (key: string) => void;
+  /** Dates the picker must not offer (e.g. days that already have a diary). */
+  disabledDates?: ReadonlySet<string>;
 }
 
 /**
  * Month grid shared by every date picker in the app (task dates, growth
- * forms). Styling follows the semantic tokens, so it works in both themes.
+ * forms). Clicking the header drill-downs to the month grid and then the year
+ * grid, so distant months need a few clicks instead of dozens. Styling follows
+ * the semantic tokens, so it works in both themes.
  */
-export default function DateCalendar({ value, onChange }: Props) {
+export default function DateCalendar({ value, onChange, disabledDates }: Props) {
   const { t, lang } = useT();
   const locale = lang === "zh" ? "zh-CN" : "en-US";
   const weekStart = lang === "zh" ? 1 : 0;
@@ -24,11 +30,14 @@ export default function DateCalendar({ value, onChange }: Props) {
     const base = (value ? parseDateKey(value) : null) ?? today;
     return { year: base.getFullYear(), month: base.getMonth() };
   });
+  const [view, setView] = useState<CalendarView>("days");
 
-  // Follow external changes (quick presets) to the month they land in.
+  // Follow external changes (quick presets) to the month they land in and
+  // return to the day grid.
   useEffect(() => {
     const date = value ? parseDateKey(value) : null;
     if (!date) return;
+    setView("days");
     setCursor((current) =>
       current.year === date.getFullYear() && current.month === date.getMonth()
         ? current
@@ -58,10 +67,40 @@ export default function DateCalendar({ value, onChange }: Props) {
     year: "numeric",
     month: "long",
   });
+  const yearLabel = new Date(cursor.year, 0, 1).toLocaleDateString(locale, {
+    year: "numeric",
+  });
+  const yearRange = `${cursor.year}–${cursor.year + 11}`;
+  const prevLabel = view === "days"
+    ? t["date.prevMonth"]
+    : view === "months"
+      ? t["date.prevYear"]
+      : t["date.prevYears"];
+  const nextLabel = view === "days"
+    ? t["date.nextMonth"]
+    : view === "months"
+      ? t["date.nextYear"]
+      : t["date.nextYears"];
 
   const shift = (delta: number) => {
+    if (view === "years") {
+      setCursor((current) => ({ ...current, year: current.year + delta * 12 }));
+      return;
+    }
+    if (view === "months") {
+      setCursor((current) => ({ ...current, year: current.year + delta }));
+      return;
+    }
     const next = new Date(cursor.year, cursor.month + delta, 1);
     setCursor({ year: next.getFullYear(), month: next.getMonth() });
+  };
+
+  const openYears = () => {
+    setCursor((current) => ({
+      ...current,
+      year: Math.floor(current.year / 12) * 12,
+    }));
+    setView("years");
   };
 
   return (
@@ -70,52 +109,130 @@ export default function DateCalendar({ value, onChange }: Props) {
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={t["date.prevMonth"]}
+          aria-label={prevLabel}
           onClick={() => shift(-1)}
         >
           <ChevronLeft size={15} />
         </Button>
-        <div className="flex-1 text-center text-control font-medium text-secondary">{label}</div>
+        <div className="flex flex-1 justify-center">
+          {view === "years" ? (
+            <span className="px-2 py-0.5 text-control font-medium text-secondary tabular-nums">
+              {yearRange}
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => (view === "days" ? setView("months") : openYears())}
+              className="rounded-chip px-2 py-0.5 text-control font-medium text-secondary transition-colors hover:bg-hover hover:text-primary"
+            >
+              {view === "days" ? label : yearLabel}
+            </button>
+          )}
+        </div>
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={t["date.nextMonth"]}
+          aria-label={nextLabel}
           onClick={() => shift(1)}
         >
           <ChevronRight size={15} />
         </Button>
       </div>
 
-      <div className="grid grid-cols-7">
-        {weekdays.map((name, i) => (
-          <div key={`w${i}`} className="flex h-6 items-center justify-center text-meta text-faint">
-            {name}
-          </div>
-        ))}
-        {cells.map((day, i) => {
-          if (day === null) return <div key={`e${i}`} className="h-8" />;
-          const key = dateKey(new Date(cursor.year, cursor.month, day));
-          const isSelected = key === value;
-          const isToday = key === todayKey;
-          return (
-            <div key={key} className="flex h-8 items-center justify-center">
+      {view === "days" && (
+        <div className="grid grid-cols-7">
+          {weekdays.map((name, i) => (
+            <div key={`w${i}`} className="flex h-6 items-center justify-center text-meta text-faint">
+              {name}
+            </div>
+          ))}
+          {cells.map((day, i) => {
+            if (day === null) return <div key={`e${i}`} className="h-8" />;
+            const key = dateKey(new Date(cursor.year, cursor.month, day));
+            const isSelected = key === value;
+            const isToday = key === todayKey;
+            const isDisabled = disabledDates?.has(key) ?? false;
+            return (
+              <div key={key} className="flex h-8 items-center justify-center">
+                <button
+                  type="button"
+                  disabled={isDisabled}
+                  onClick={() => onChange(key)}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full text-control tabular-nums transition-colors ${
+                    isDisabled
+                      ? "cursor-not-allowed text-faint opacity-40"
+                      : isSelected
+                        ? "bg-[var(--accent)] font-medium text-[var(--on-accent)]"
+                        : isToday
+                          ? "bg-[var(--accent-muted)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--on-accent)]"
+                          : "text-secondary hover:bg-[var(--accent-muted)] hover:text-primary"
+                  }`}
+                >
+                  {day}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {view === "months" && (
+        <div className="grid grid-cols-3 gap-1">
+          {Array.from({ length: 12 }, (_, month) => {
+            const key = `${cursor.year}-${String(month + 1).padStart(2, "0")}`;
+            const isSelected = value?.slice(0, 7) === key;
+            const isCurrent = todayKey.slice(0, 7) === key;
+            return (
               <button
+                key={key}
                 type="button"
-                onClick={() => onChange(key)}
-                className={`flex h-8 w-8 items-center justify-center rounded-full text-control tabular-nums transition-colors ${
+                onClick={() => {
+                  setCursor((current) => ({ ...current, month }));
+                  setView("days");
+                }}
+                className={`flex h-9 items-center justify-center rounded-control text-control transition-colors ${
                   isSelected
                     ? "bg-[var(--accent)] font-medium text-[var(--on-accent)]"
-                    : isToday
+                    : isCurrent
                       ? "bg-[var(--accent-muted)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--on-accent)]"
                       : "text-secondary hover:bg-[var(--accent-muted)] hover:text-primary"
                 }`}
               >
-                {day}
+                {new Date(cursor.year, month, 1).toLocaleDateString(locale, { month: "short" })}
               </button>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
+
+      {view === "years" && (
+        <div className="grid grid-cols-3 gap-1">
+          {Array.from({ length: 12 }, (_, index) => {
+            const year = cursor.year + index;
+            const isSelected = value?.slice(0, 4) === String(year);
+            const isCurrent = todayKey.slice(0, 4) === String(year);
+            return (
+              <button
+                key={year}
+                type="button"
+                onClick={() => {
+                  setCursor((current) => ({ ...current, year }));
+                  setView("months");
+                }}
+                className={`flex h-9 items-center justify-center rounded-control text-control tabular-nums transition-colors ${
+                  isSelected
+                    ? "bg-[var(--accent)] font-medium text-[var(--on-accent)]"
+                    : isCurrent
+                      ? "bg-[var(--accent-muted)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--on-accent)]"
+                      : "text-secondary hover:bg-[var(--accent-muted)] hover:text-primary"
+                }`}
+              >
+                {year}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

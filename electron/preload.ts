@@ -6,8 +6,12 @@ import type {
   CanvasGroupsFile,
   CanvasSaveResult,
   DiaryActivityResult,
+  DiaryAdjacentResult,
+  DiaryDatesResult,
   DiaryListResult,
   DiaryMarksResult,
+  DiaryMoveResult,
+  DiaryNamesResult,
   DiaryOpenResult,
   DiaryTodayResult,
   DiaryVaultChange,
@@ -242,6 +246,10 @@ const api = {
     ipcRenderer.invoke("diary:today", vaultPath, date) as Promise<DiaryTodayResult>,
   listDiaryEntries: (vaultPath: string, year: number) =>
     ipcRenderer.invoke("diary:list", vaultPath, year) as Promise<DiaryListResult>,
+  getDiaryAdjacent: (vaultPath: string, date: string) =>
+    ipcRenderer.invoke("diary:adjacent", vaultPath, date) as Promise<DiaryAdjacentResult>,
+  getDiaryDates: (vaultPath: string) =>
+    ipcRenderer.invoke("diary:dates", vaultPath) as Promise<DiaryDatesResult>,
   // Date + char counts only; safe while a private vault is locked.
   getDiaryActivity: (vaultPath: string, year: number) =>
     ipcRenderer.invoke("diary:activity", vaultPath, year) as Promise<DiaryActivityResult>,
@@ -249,6 +257,13 @@ const api = {
     ipcRenderer.invoke("diary:marks", vaultPath) as Promise<DiaryMarksResult>,
   setDiaryMark: (vaultPath: string, date: string, starred: boolean) =>
     ipcRenderer.invoke("diary:set-mark", vaultPath, date, starred) as Promise<DiaryMarksResult>,
+  // Diary display names: presentation-only metadata, never file names.
+  getDiaryNames: (vaultPath: string) =>
+    ipcRenderer.invoke("diary:names", vaultPath) as Promise<DiaryNamesResult>,
+  setDiaryName: (vaultPath: string, date: string, name: string) =>
+    ipcRenderer.invoke("diary:set-name", vaultPath, date, name) as Promise<DiaryNamesResult>,
+  moveDiaryEntry: (vaultPath: string, fromDate: string, toDate: string) =>
+    ipcRenderer.invoke("diary:move-entry", vaultPath, fromDate, toDate) as Promise<DiaryMoveResult>,
   openOrCreateDiary: (vaultPath: string, date: string) =>
     ipcRenderer.invoke("diary:open-or-create", vaultPath, date) as Promise<DiaryOpenResult>,
   getDiaryVaultState: () =>

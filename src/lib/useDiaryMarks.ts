@@ -20,26 +20,34 @@ export default function useDiaryMarks(vaultPath: string, ready: boolean) {
   const vaultRef = useRef(vaultPath);
   vaultRef.current = vaultPath;
 
+  // Re-read the sidecar; also called by callers that move metadata out of band
+  // (e.g. changing a diary entry's date moves its star to the new date).
+  const reload = useCallback(async () => {
+    const vault = vaultRef.current;
+    if (!readyRef.current || !vault) return;
+    try {
+      const result = await window.prism.getDiaryMarks(vault);
+      if (vaultRef.current !== vault || !readyRef.current) return;
+      const next = new Set(result.dates);
+      starredRef.current = next;
+      setStarred(next);
+    } catch {
+      if (vaultRef.current !== vault || !readyRef.current) return;
+      const empty = new Set<string>();
+      starredRef.current = empty;
+      setStarred(empty);
+    }
+  }, []);
+
   useEffect(() => {
     if (!ready || !vaultPath) {
-      setStarred(new Set());
+      const empty = new Set<string>();
+      starredRef.current = empty;
+      setStarred(empty);
       return;
     }
-    let cancelled = false;
-    void window.prism
-      .getDiaryMarks(vaultPath)
-      .then((result) => {
-        if (!cancelled && readyRef.current) {
-          setStarred(new Set(result.dates));
-        }
-      })
-      .catch(() => {
-        if (!cancelled && readyRef.current) setStarred(new Set());
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [vaultPath, ready]);
+    void reload();
+  }, [vaultPath, ready, reload]);
 
   const setStar = useCallback(
     async (date: string, star: boolean) => {
@@ -81,5 +89,5 @@ export default function useDiaryMarks(vaultPath: string, ready: boolean) {
     [setStar],
   );
 
-  return { starred, setStar, toggle };
+  return { starred, setStar, toggle, reload };
 }

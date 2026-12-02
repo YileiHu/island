@@ -1,12 +1,11 @@
-import { Fragment, useRef, useState } from "react";
-import { Check, Monitor, Moon, Palette, Sun } from "lucide-react";
+import { useRef, useState } from "react";
+import { Monitor, Moon, Palette, Sun } from "lucide-react";
 import Button from "./Button";
 import { DropdownMenu } from "./DropdownMenu";
 import SegmentedToggle from "./SegmentedToggle";
+import ThemeOptions from "./ThemeOptions";
 import { useT } from "../i18n";
 import { useTheme } from "../theme/ThemeProvider";
-import { themes } from "../shared/themes";
-import { themeAccentFill } from "../lib/themePreview";
 import type { ColorMode } from "../shared/settings";
 
 export default function ThemeQuickMenu() {
@@ -62,51 +61,15 @@ export default function ThemeQuickMenu() {
           <div className="px-1 pb-2 text-caption font-medium text-secondary">
             {t["settings.themeGrid"]}
           </div>
-          <div className="grid grid-cols-2 gap-1">
-            {themes.map((th, index) => {
-              const active = th.id === themeId;
-              const special = Boolean(th.accent2);
-              const previousSpecial = Boolean(themes[index - 1]?.accent2);
-              const onlyMode = th.modes.length === 1 ? th.modes[0] : null;
-              const label = lang === "en" ? th.nameEn : th.name;
-              const hint = onlyMode
-                ? ` · ${t[onlyMode === "dark" ? "settings.themeDarkOnly" : "settings.themeLightOnly"]}`
-                : "";
-              return (
-                <Fragment key={th.id}>
-                  {special && !previousSpecial && (
-                    <div
-                      role="separator"
-                      aria-hidden="true"
-                      className="col-span-2 my-1 border-t border-strong/50"
-                    />
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setTheme(th.id)}
-                    title={`${label}${hint}`}
-                    aria-pressed={active}
-                    className={`group flex items-center gap-2 rounded-control px-2 py-1.5 text-left transition-colors ${
-                      active
-                        ? "bg-[var(--accent-muted)] text-[var(--accent-text)]"
-                        : "text-secondary hover:bg-hover"
-                    }`}
-                  >
-                    <span
-                      className="h-4 w-6 flex-shrink-0 rounded-chip border border-strong transition-transform group-hover:scale-105"
-                      style={{ background: themeAccentFill(th) }}
-                    />
-                    <span className="min-w-0 flex-1 truncate text-caption">{label}</span>
-                    <Check
-                      size={12}
-                      strokeWidth={2.5}
-                      className={`flex-shrink-0 ${active ? "text-[var(--accent-text)]" : "opacity-0"}`}
-                    />
-                  </button>
-                </Fragment>
-              );
-            })}
-          </div>
+          <ThemeOptions
+            activeId={themeId}
+            onSelect={setTheme}
+            labelFor={(th) => (lang === "en" ? th.nameEn : th.name)}
+            titleFor={(th, hint) => `${lang === "en" ? th.nameEn : th.name}${hint}`}
+            className="grid grid-cols-2 gap-1"
+            separatorSpan="col-span-2"
+            ariaLabel={t["settings.themeGrid"]}
+          />
         </div>
       </DropdownMenu>
     </>

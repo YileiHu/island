@@ -92,7 +92,11 @@ import type {
   CanvasFile,
   CanvasSaveResult,
   GlobalShortcutStatus,
+  DiaryAdjacentResult,
+  DiaryDatesResult,
   DiaryMarksResult,
+  DiaryMoveResult,
+  DiaryNamesResult,
   DiaryVaultChange,
   DiaryVaultConfigResult,
   DiaryVaultState,
@@ -170,13 +174,18 @@ import {
 import { readSidecar, writeSidecar } from "./sidecar";
 import {
   forgetDiaryVaultCache,
+  getAdjacentDiaryEntries,
   getDiaryActivity,
   getDiaryMarks,
+  getDiaryNames,
+  listDiaryDates,
   listDiaryEntries,
   looksLikeEncryptedDiary,
+  moveDiaryEntry,
   openOrCreateDiary,
   readDiaryToday,
   setDiaryMark,
+  setDiaryName,
 } from "./diary";
 
 let mainWindow: BrowserWindow | null = null;
@@ -2205,6 +2214,17 @@ function registerIpcHandlers(): void {
     }
     return listDiaryEntries(vaultPath, safeYear);
   });
+  ipcMain.handle(
+    "diary:adjacent",
+    async (_e, vaultPath: string, date: string): Promise<DiaryAdjacentResult> => {
+      requireDiaryReady(vaultPath);
+      return getAdjacentDiaryEntries(vaultPath, String(date ?? ""));
+    },
+  );
+  ipcMain.handle("diary:dates", async (_e, vaultPath: string): Promise<DiaryDatesResult> => {
+    requireDiaryReady(vaultPath);
+    return listDiaryDates(vaultPath);
+  });
   // Metadata only: works while a private vault is locked because it reads the
   // last unlocked activity index or file names, never a diary body.
   ipcMain.handle("diary:activity", async (_e, vaultPath: string, year: number) => {
@@ -2225,6 +2245,33 @@ function registerIpcHandlers(): void {
       // the archive re-read the whole year.
       markPrivateWrite(vaultPath);
       return setDiaryMark(vaultPath, String(date ?? ""), Boolean(starred));
+    },
+  );
+  // Display names are plaintext metadata in the vault's .prism directory; like
+  // stars they are only readable / writable while the private vault is unlocked.
+  ipcMain.handle("diary:names", async (_e, vaultPath: string): Promise<DiaryNamesResult> => {
+    requireDiaryReady(vaultPath);
+    return getDiaryNames(vaultPath);
+  });
+  ipcMain.handle(
+    "diary:set-name",
+    async (_e, vaultPath: string, date: string, name: string): Promise<DiaryNamesResult> => {
+      requireDiaryReady(vaultPath);
+      markPrivateWrite(vaultPath);
+      return setDiaryName(vaultPath, String(date ?? ""), String(name ?? ""));
+    },
+  );
+  ipcMain.handle(
+    "diary:move-entry",
+    async (
+      _e,
+      vaultPath: string,
+      fromDate: string,
+      toDate: string,
+    ): Promise<DiaryMoveResult> => {
+      requireDiaryReady(vaultPath);
+      markPrivateWrite(vaultPath);
+      return moveDiaryEntry(vaultPath, String(fromDate ?? ""), String(toDate ?? ""));
     },
   );
   ipcMain.handle("diary:open-or-create", async (_e, vaultPath: string, date: string) => {

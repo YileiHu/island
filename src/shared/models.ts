@@ -626,6 +626,16 @@ export interface DiaryMarksResult {
   dates: string[];
 }
 
+/**
+ * Display names for diary dates, stored in the vault's own
+ * `.prism/diary-names.json`. Names are presentation-only: they never change
+ * the file name or the date-derived title.
+ */
+export interface DiaryNamesResult {
+  /** Display name keyed by local calendar date (YYYY-MM-DD). */
+  names: Record<string, string>;
+}
+
 /** Minimal diary metadata kept for the locked-year heatmap. */
 export interface DiaryActivityEntry {
   date: string;
@@ -641,6 +651,28 @@ export interface DiaryActivityResult {
 export interface DiaryOpenResult {
   path: string;
   created: boolean;
+}
+
+/** A diary entry moved to another date; the file name is the new date. */
+export interface DiaryMoveResult {
+  path: string;
+  date: string;
+}
+
+/** Nearest existing diary entries on either side of a date. */
+export interface DiaryAdjacentEntry {
+  path: string;
+  date: string;
+}
+
+export interface DiaryAdjacentResult {
+  previous: DiaryAdjacentEntry | null;
+  next: DiaryAdjacentEntry | null;
+}
+
+/** Dates that already contain a written diary (empty files are not entries). */
+export interface DiaryDatesResult {
+  dates: string[];
 }
 
 /**

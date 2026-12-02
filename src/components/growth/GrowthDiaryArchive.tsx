@@ -1,14 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, CalendarDays, LocateFixed, Lock, Star, Trash2 } from "lucide-react";
+import {
+  BookOpen,
+  CalendarDays,
+  CalendarPlus,
+  ListTodo,
+  LocateFixed,
+  Lock,
+  Pencil,
+  PencilOff,
+  Star,
+  Trash2,
+} from "lucide-react";
 import Badge from "../Badge";
 import Button from "../Button";
 import ChipTabs from "../ChipTabs";
 import ConfirmDialog from "../ConfirmDialog";
+import DateCalendar from "../DateCalendar";
+import DateField from "../DateField";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
+import Modal from "../Modal";
+import RenameModal from "../RenameModal";
 import SectionCard from "../SectionCard";
 import SelectButton from "../SelectButton";
 import { SkeletonRows } from "../Skeleton";
+import Spinner from "../Spinner";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -16,6 +32,7 @@ import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeNoteDoc, noteDocId, normalizePath } from "../../lib/workspace/types";
 import { noteBaseMenuItems } from "../../lib/noteMenu";
 import { dateKey, localDateFromStamp, monthLabel } from "../../lib/dates";
+import { isTaskActiveOn, isTaskOverdue, taskDateRange } from "../../lib/taskDates";
 import { plainTextExcerpt } from "../../lib/growth";
 import {
   clearDiaryArchiveCache,
@@ -32,28 +49,44 @@ import { GrowthDiaryVaultEmpty } from "./GrowthDiaryVault";
 import { GRADE_MARK_FONT_FAMILY } from "./GrowthGradeMark";
 import { useDiaryVault } from "../../lib/diaryVault";
 import useDiaryMarks from "../../lib/useDiaryMarks";
+import useDiaryNames from "../../lib/useDiaryNames";
 
 interface Props {
   active: boolean;
   tasks: GrowthTasksPayload;
   /** Today's entry belongs to the home page, not the archive. */
   onOpenToday: () => void;
+  /** Open the shared task dialog from the day-tasks list. */
+  onOpenTask: (task: GrowthTask) => void;
 }
 
-function tasksOnDate(tasks: GrowthTasksPayload, date: string): number {
-  const ids = new Set<number>();
-  const touches = (task: GrowthTask) => {
-    const start = task.scheduledDate ?? task.dueDate;
-    const end = task.dueDate ?? task.scheduledDate;
-    return Boolean(start && end && start <= date && date <= end);
+/**
+ * Tasks that touch one calendar day: open tasks whose date range covers it and
+ * completed tasks that were finished that day. Open tasks come first so the
+ * day-tasks modal can group them without re-sorting.
+ */
+function tasksOnDate(tasks: GrowthTasksPayload, date: string): GrowthTask[] {
+  const seen = new Set<number>();
+  const result: GrowthTask[] = [];
+  const add = (task: GrowthTask) => {
+    if (seen.has(task.id)) return;
+    seen.add(task.id);
+    result.push(task);
   };
   for (const task of tasks.open) {
-    if (touches(task)) ids.add(task.id);
+    if (isTaskActiveOn(task, date)) add(task);
   }
   for (const task of tasks.completed) {
-    if (touches(task) || localDateFromStamp(task.completedAt) === date) ids.add(task.id);
+    if (isTaskActiveOn(task, date) || localDateFromStamp(task.completedAt) === date) add(task);
   }
-  return ids.size;
+  return result;
+}
+
+function taskMetaLabel(task: GrowthTask): string {
+  if (task.completedAt) return localDateFromStamp(task.completedAt);
+  const range = taskDateRange(task);
+  if (!range) return "";
+  return range.start === range.end ? range.start : `${range.start} – ${range.end}`;
 }
 
 function weekdayShort(date: string, lang: "zh" | "en"): string {
@@ -68,7 +101,7 @@ function weekdayShort(date: string, lang: "zh" | "en"): string {
  * task rail stay on the today page. That keeps the archive cheap to mount and
  * gives the heatmap the full content width.
  */
-export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props) {
+export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenTask }: Props) {
   const { t, lang } = useT();
   const showToast = useToast();
   const workspace = useWorkspace();
@@ -88,9 +121,20 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [deletingEntry, setDeletingEntry] = useState<DiaryEntrySummary | null>(null);
+  const [renameTarget, setRenameTarget] = useState<DiaryEntrySummary | null>(null);
+  const [dateTarget, setDateTarget] = useState<DiaryEntrySummary | null>(null);
+  const [newDate, setNewDate] = useState("");
+  const [movingDate, setMovingDate] = useState(false);
+  const [supplementOpen, setSupplementOpen] = useState(false);
+  const [supplementDate, setSupplementDate] = useState("");
+  const [supplementDates, setSupplementDates] = useState<Set<string>>(() => new Set());
+  const [supplementLoading, setSupplementLoading] = useState(false);
+  const [supplementBusy, setSupplementBusy] = useState(false);
+  const [taskDay, setTaskDay] = useState<string | null>(null);
   const [starredOnly, setStarredOnly] = useState(false);
   const [focusedDate, setFocusedDate] = useState<string | null>(null);
-  const { starred, setStar } = useDiaryMarks(vaultPath, diaryReady);
+  const { starred, setStar, reload: reloadMarks } = useDiaryMarks(vaultPath, diaryReady);
+  const { names, setName, reload: reloadNames } = useDiaryNames(vaultPath, diaryReady);
 
   const refresh = useCallback(() => {
     setArchiveError(false);
@@ -339,6 +383,41 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props
   saveViewRef.current = saveView;
   useEffect(() => () => saveViewRef.current(), []);
 
+  const openSupplement = useCallback(() => {
+    setSupplementOpen(true);
+    setSupplementDate("");
+    setSupplementDates(new Set());
+    if (!vaultPath) return;
+    setSupplementLoading(true);
+    void window.prism.getDiaryDates(vaultPath)
+      .then((result) => setSupplementDates(new Set(result.dates)))
+      .catch(() => {
+        showToast(t["common.actionFailed"], "error");
+        setSupplementOpen(false);
+      })
+      .finally(() => setSupplementLoading(false));
+  }, [showToast, t, vaultPath]);
+
+  const confirmSupplement = useCallback(async () => {
+    if (!vaultPath || !supplementDate || supplementBusy || supplementDates.has(supplementDate)) return;
+    setSupplementBusy(true);
+    try {
+      const result = await window.prism.openOrCreateDiary(vaultPath, supplementDate);
+      setSupplementOpen(false);
+      if (supplementDate === today) {
+        onOpenToday();
+        return;
+      }
+      workspace.openDoc(makeNoteDoc(vaultPath, result.path, supplementDate, "diary"));
+    } catch {
+      showToast(t["common.saveFailed"], "error");
+    } finally {
+      setSupplementBusy(false);
+    }
+  }, [
+    onOpenToday, showToast, supplementBusy, supplementDate, supplementDates, t, today, vaultPath, workspace,
+  ]);
+
   const toolbar = useMemo<ToolbarContribution>(() => {
     // Never print the previous year's filtered-to-zero count while the new
     // year is still loading.
@@ -349,13 +428,14 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props
         : t["growth.loading"];
     const canLock = Boolean(vaultPath && diaryReady);
     const canStar = displayReady && (yearEntries.length > 0 || starredOnly);
+    const canSupplement = Boolean(vaultPath && diaryReady);
     return {
       subtitle: (
         <span className="truncate whitespace-nowrap text-caption text-faint" title={countText}>
           {countText}
         </span>
       ),
-      actions: yearOptions.length > 0 || canStar || (canLock && vaultPath) ? (
+      actions: yearOptions.length > 0 || canStar || canSupplement || (canLock && vaultPath) ? (
         <>
           {yearOptions.length > 0 && (
             <SelectButton
@@ -375,6 +455,17 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props
               }}
               ariaLabel={t["growth.diary.archive"]}
             />
+          )}
+          {canSupplement && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title={t["growth.diary.supplement"]}
+              aria-label={t["growth.diary.supplement"]}
+              onClick={openSupplement}
+            >
+              <CalendarPlus size={14} />
+            </Button>
           )}
           {canStar && (
             <Button
@@ -408,13 +499,27 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props
     };
   }, [
     t, showError, displayReady, yearEntries.length, yearOptions, effectiveArchiveYear,
-    saveView, vaultPath, diaryReady, vaultLock, showToast, starredOnly,
+    saveView, vaultPath, diaryReady, vaultLock, showToast, starredOnly, openSupplement,
   ]);
   useToolbarContribution("growth:diary-actions", toolbar);
 
   const entryMenuItems = useCallback((entry: DiaryEntrySummary): MenuItem[] => {
     const isStarred = starred.has(entry.date);
+    const hasTasks = tasksOnDate(tasks, entry.date).length > 0;
     return [
+      {
+        label: t["menu.rename"],
+        icon: <Pencil size={14} />,
+        onClick: () => setRenameTarget(entry),
+      },
+      {
+        label: t["growth.diary.changeDate"],
+        icon: <CalendarDays size={14} />,
+        onClick: () => {
+          setDateTarget(entry);
+          setNewDate(entry.date);
+        },
+      },
       {
         label: isStarred ? t["growth.diary.starRemove"] : t["growth.diary.starAdd"],
         icon: <Star size={14} fill={isStarred ? "currentColor" : "none"} />,
@@ -422,17 +527,15 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props
           void setStar(entry.date, !isStarred);
         },
       },
+      ...(hasTasks
+        ? [{
+            label: t["growth.diary.dayTasksView"],
+            icon: <ListTodo size={14} />,
+            onClick: () => setTaskDay(entry.date),
+          }]
+        : []),
       { label: "", separator: true },
       ...noteBaseMenuItems(entry, { showInExplorer: t["menu.showInExplorer"] }),
-      {
-        label: t["growth.diary.copyDate"],
-        icon: <CalendarDays size={14} />,
-        onClick: () => {
-          void navigator.clipboard.writeText(entry.date)
-            .then(() => showToast(t["growth.diary.copiedDate"]))
-            .catch(() => showToast(t["common.actionFailed"], "error"));
-        },
-      },
       { label: "", separator: true },
       {
         label: t["menu.moveToTrash"],
@@ -441,7 +544,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props
         onClick: () => setDeletingEntry(entry),
       },
     ];
-  }, [showToast, t, starred, setStar]);
+  }, [t, starred, setStar, tasks]);
 
   // The locate action only makes sense from the heatmap; a list row is already
   // in the list. Keep the row menu free of the redundant entry.
@@ -451,6 +554,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props
       icon: <LocateFixed size={14} />,
       onClick: () => selectEntryInList(entry),
     },
+    { label: "", separator: true },
     ...entryMenuItems(entry),
   ], [entryMenuItems, selectEntryInList, t]);
 
@@ -467,15 +571,46 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props
       workspace.closeDoc(noteDocId(target.path));
       setDeletingEntry(null);
       showToast(t["vault.trashed"]);
-      // A star is keyed by date; drop it so recreating the same day later
-      // does not resurrect an old highlight.
+      // Stars and display names are keyed by date; drop both so recreating the
+      // same day later does not resurrect old metadata.
       void setStar(target.date, false);
+      void setName(target.date, "");
       refresh();
     } catch {
       showToast(t["common.deleteFailed"], "error");
       throw new Error("delete failed");
     }
-  }, [deletingEntry, refresh, setStar, showToast, t, workspace]);
+  }, [deletingEntry, refresh, setStar, setName, showToast, t, workspace]);
+
+  const confirmMoveDate = useCallback(async () => {
+    if (!vaultPath || !dateTarget || !newDate || newDate === dateTarget.date || movingDate) return;
+    setMovingDate(true);
+    try {
+      const result = await window.prism.moveDiaryEntry(vaultPath, dateTarget.date, newDate);
+      // A tab pointed at the old file would save it back into existence.
+      workspace.closeDoc(noteDocId(dateTarget.path));
+      setDateTarget(null);
+      clearDiaryArchiveCache(vaultPath);
+      refresh();
+      void reloadMarks();
+      void reloadNames();
+      showToast(t["growth.diary.dateChanged"].replace("{date}", result.date), "success");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes("DIARY_DATE_TAKEN")) {
+        showToast(t["growth.diary.dateTaken"], "error");
+      } else if (message.includes("DIARY_SOURCE_MISSING")) {
+        showToast(t["growth.diary.dateMissing"], "error");
+      } else {
+        showToast(t["common.saveFailed"], "error");
+      }
+    } finally {
+      setMovingDate(false);
+    }
+  }, [
+    vaultPath, dateTarget, newDate, movingDate, workspace, refresh,
+    reloadMarks, reloadNames, showToast, t,
+  ]);
 
   const openEntry = useCallback((entry: DiaryEntrySummary) => {
     if (!vaultPath) return;
@@ -502,6 +637,36 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props
   // year switch; only this content region swaps. That removes the blank /
   // skeleton flash of the old full-page unmount.
   const showBlockingSkeleton = contentPending && (!firstArchiveLoad || showSkeleton);
+
+  const dayTasks = taskDay ? tasksOnDate(tasks, taskDay) : [];
+  const openDayTasks = dayTasks.filter((task) => task.completedAt === null);
+  const doneDayTasks = dayTasks.filter((task) => task.completedAt !== null);
+  const renderDayTask = (task: GrowthTask) => {
+    const completed = task.completedAt !== null;
+    const meta = taskMetaLabel(task);
+    return (
+      <li key={task.id}>
+        <ItemRow
+          onPrimaryClick={() => onOpenTask(task)}
+          tooltip={task.notes.trim() || undefined}
+          title={(
+            <span className={completed ? "text-faint line-through" : "text-primary"}>
+              {task.title}
+            </span>
+          )}
+          meta={meta ? (
+            <span
+              className={`flex-shrink-0 text-caption tabular-nums ${
+                !completed && isTaskOverdue(task) ? "text-danger" : "text-faint"
+              }`}
+            >
+              {meta}
+            </span>
+          ) : undefined}
+        />
+      </li>
+    );
+  };
 
   return (
     <div
@@ -572,6 +737,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props
               year={visibleYear}
               entries={yearEntries}
               starredDates={starred}
+              names={names}
               onOpenEntry={openEntry}
               cellMenuItems={heatmapMenuItems}
             />
@@ -612,7 +778,8 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props
                   >
                     <ul>
                       {items.map((entry) => {
-                        const taskCount = tasksOnDate(tasks, entry.date);
+                        const taskCount = tasksOnDate(tasks, entry.date).length;
+                        const name = names.get(entry.date);
                         return (
                           <li key={entry.path} data-diary-date={entry.date}>
                             <ItemRow
@@ -622,13 +789,17 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props
                                 focusedDate === entry.date ? "diary-row-locate" : undefined
                               }
                               leading={(
-                                <span className="flex w-14 flex-shrink-0 flex-col items-start text-caption tabular-nums">
+                                <span className="flex w-16 flex-shrink-0 items-baseline gap-1 text-caption tabular-nums">
                                   <span className="font-medium text-primary">{entry.date.slice(5)}</span>
                                   <span className="text-meta text-faint">{weekdayShort(entry.date, lang)}</span>
                                 </span>
                               )}
-                              title={(
-                                <span className="block min-w-0 truncate text-body text-primary">
+                              title={name ? (
+                                <span className="block min-w-0 truncate text-body font-medium text-primary">
+                                  {name}
+                                </span>
+                              ) : (
+                                <span className="block min-w-0 truncate text-body text-tertiary">
                                   {plainTextExcerpt(entry.preview, 180) || entry.title}
                                 </span>
                               )}
@@ -662,6 +833,157 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday }: Props
           </div>
         )}
       </div>
+
+      <Modal
+        open={taskDay !== null}
+        onClose={() => setTaskDay(null)}
+        title={taskDay ? t["growth.diary.dayTasksTitle"].replace("{date}", taskDay) : ""}
+        icon={ListTodo}
+        size="md"
+      >
+        <div className="space-y-3">
+          {dayTasks.length === 0 && (
+            <EmptyState size="card" text={t["growth.diary.dayTasksEmpty"]} />
+          )}
+          {openDayTasks.length > 0 && (
+            <section className="space-y-1">
+              <div className="flex items-center gap-2 px-2">
+                <span className="text-caption text-muted">{t["growth.diary.dayTasksOpen"]}</span>
+                <span className="tabular-nums text-caption text-faint">{openDayTasks.length}</span>
+              </div>
+              <ul>{openDayTasks.map(renderDayTask)}</ul>
+            </section>
+          )}
+          {doneDayTasks.length > 0 && (
+            <section className="space-y-1">
+              <div className="flex items-center gap-2 px-2">
+                <span className="text-caption text-muted">{t["growth.tasks.completed"]}</span>
+                <span className="tabular-nums text-caption text-faint">{doneDayTasks.length}</span>
+              </div>
+              <ul>{doneDayTasks.map(renderDayTask)}</ul>
+            </section>
+          )}
+        </div>
+      </Modal>
+
+      <RenameModal
+        open={renameTarget !== null}
+        initialValue={renameTarget ? names.get(renameTarget.date) ?? "" : ""}
+        title={t["growth.diary.renameTitle"]}
+        icon={Pencil}
+        placeholder={t["growth.diary.renamePlaceholder"]}
+        onClose={() => setRenameTarget(null)}
+        onSubmit={(name) => {
+          if (!renameTarget) return;
+          void setName(renameTarget.date, name);
+        }}
+        secondaryAction={renameTarget && names.has(renameTarget.date) ? {
+          label: t["growth.diary.nameClear"],
+          icon: PencilOff,
+          onClick: () => {
+            if (!renameTarget) return;
+            void setName(renameTarget.date, "");
+            setRenameTarget(null);
+          },
+        } : undefined}
+      />
+
+      <Modal
+        open={supplementOpen}
+        onClose={() => {
+          if (!supplementBusy) setSupplementOpen(false);
+        }}
+        title={t["growth.diary.supplement"]}
+        icon={CalendarPlus}
+        size="sm"
+        closeOnBackdrop={!supplementBusy}
+        closeOnEscape={!supplementBusy}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={supplementBusy}
+              onClick={() => setSupplementOpen(false)}
+            >
+              {t["resources.cancel"]}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={
+                supplementLoading
+                || supplementBusy
+                || !supplementDate
+                || supplementDates.has(supplementDate)
+              }
+              onClick={() => {
+                void confirmSupplement();
+              }}
+            >
+              {t["growth.diary.supplementConfirm"]}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          {supplementLoading ? (
+            <div className="flex justify-center py-6">
+              <Spinner size={20} />
+            </div>
+          ) : (
+            <DateCalendar
+              value={supplementDate || null}
+              onChange={setSupplementDate}
+              disabledDates={supplementDates}
+            />
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={dateTarget !== null}
+        onClose={() => {
+          if (!movingDate) setDateTarget(null);
+        }}
+        title={t["growth.diary.changeDate"]}
+        icon={CalendarDays}
+        size="sm"
+        closeOnBackdrop={!movingDate}
+        closeOnEscape={!movingDate}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={movingDate}
+              onClick={() => setDateTarget(null)}
+            >
+              {t["growth.cancel"]}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={movingDate || !newDate || newDate === dateTarget?.date}
+              onClick={() => {
+                void confirmMoveDate();
+              }}
+            >
+              {t["growth.diary.changeDateConfirm"]}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-caption text-muted">
+            {t["growth.diary.changeDateDesc"].replace("{date}", dateTarget?.date ?? "")}
+          </p>
+          <label className="block space-y-1">
+            <span className="block text-caption text-muted">{t["growth.diary.changeDateLabel"]}</span>
+            <DateField value={newDate} onChange={setNewDate} allowClear={false} />
+          </label>
+        </div>
+      </Modal>
 
       <ConfirmDialog
         open={deletingEntry !== null}

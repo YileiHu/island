@@ -6,7 +6,8 @@ interface Props {
   text?: string;
   icon?: ReactNode;
   title?: string;
-  description?: string;
+  /** Strings are rendered as-is; nodes allow an accent-tinted inline name. */
+  description?: ReactNode;
   actions?: ReactNode;
   cta?: { label: string; onClick: () => void; icon?: ReactNode };
   /** Fill the parent and center vertically — for pane-level empty/error states. */

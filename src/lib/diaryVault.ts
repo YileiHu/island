@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { isDiaryDate } from "../shared/diary";
 import type { DiaryVaultState } from "../shared/models";
 import { isSameOrInsidePath, pathLeafName } from "./paths";
 import { useVaultLock } from "./vaultLock";
@@ -21,6 +22,11 @@ const EMPTY_STATE: DiaryVaultState = {
   looksEncrypted: false,
 };
 
+// Views that read the diary state (settings section, growth subviews) unmount
+// on navigation, and a hook-local null would flash the skeleton on every
+// remount. The always-mounted growth shell keeps this cache current.
+let cachedState: DiaryVaultState | null = null;
+
 /** Read the configured diary store's state; refresh on lock/privacy changes. */
 export function useDiaryVaultState(): {
   state: DiaryVaultState | null;
@@ -28,14 +34,20 @@ export function useDiaryVaultState(): {
   refresh: () => Promise<void>;
 } {
   const { epoch } = useVaultLock();
-  const [state, setState] = useState<DiaryVaultState | null>(null);
+  const [state, setState] = useState<DiaryVaultState | null>(() => cachedState);
 
   const refresh = useCallback(async () => {
     try {
-      setState(await window.prism.getDiaryVaultState());
+      const next = await window.prism.getDiaryVaultState();
+      cachedState = next;
+      setState(next);
     } catch {
       // Startup races are transient; keep the last known state.
-      setState((prev) => prev ?? EMPTY_STATE);
+      setState((prev) => {
+        const next = prev ?? EMPTY_STATE;
+        cachedState = next;
+        return next;
+      });
     }
   }, []);
 
@@ -125,4 +137,11 @@ export function isDiaryNoteTab(
 export function diaryTabTitle(notePath: string): string {
   const name = notePath.split(/[\\/]/).pop() ?? notePath;
   return name.replace(/\.md$/i, "");
+}
+
+/** The date encoded in a diary file name, or null for other note names. */
+export function diaryDateFromPath(notePath: string): string | null {
+  const name = notePath.split(/[\\/]/).pop() ?? "";
+  const date = name.replace(/\.md$/i, "");
+  return isDiaryDate(date) ? date : null;
 }

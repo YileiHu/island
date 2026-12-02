@@ -1,6 +1,7 @@
 import { NotebookPen } from "lucide-react";
 import Button from "../Button";
 import EmptyState from "../EmptyState";
+import VaultLockedEmptyState from "../vault/VaultLockedEmptyState";
 import { useT } from "../../i18n";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { openSettingsCategory } from "../../lib/settingsNavigation";
@@ -26,17 +27,9 @@ export function GrowthDiaryVaultEmpty({ vault, onUnlock }: EmptyProps) {
 
   if (vault.locked) {
     return (
-      <EmptyState
-        size="module"
-        fill
-        icon={<NotebookPen size={32} className="text-faint" />}
-        title={t["growth.diary.locked"]}
-        description={t["growth.diary.lockedHint"]}
-        actions={(
-          <Button variant="primary" size="sm" onClick={onUnlock}>
-            {t["growth.diary.unlock"]}
-          </Button>
-        )}
+      <VaultLockedEmptyState
+        vaultName={t["growth.view.diary"]}
+        onUnlock={onUnlock}
       />
     );
   }

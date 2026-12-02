@@ -11,7 +11,7 @@
 - 资料库：笔记库 / PDF 库 / 白板库 / 网页资源共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd`；收藏集单一归属（未分组 = 不属于任何收藏集）。
 - 养成：能力是唯一评分锚点；等级 C–SSS 是唯一手动声明。挑战 / 赛季 / 作品 / 任务构成主流程；预测、自知度、说明书、他评、能力前置树、置信系统均已删除。
 - 日记：独立私密仓库（`growth_diary_vault`），普通 Markdown `<vault>/<YYYY>/<YYYY-MM-DD>.md`，无 frontmatter、不进资料库 / SQLite / 养成备份；今天 / 归档两个侧栏页；编年史读取当年热力图。
-- 日记元数据：活动索引旁车 `diary-activity.json`（userData，日期 + 字数）；星标侧车 `<vault>/.prism/diary-marks.json`（明文日期）；两者都只在解锁态读写。
+- 日记元数据：`diary-activity.json`（userData，日期 + 字数，锁定可读）；`<vault>/.prism` 下的 `diary-marks.json`（星标日期）与 `diary-names.json`（展示名，仅影响列表 / 热力图）；均仅解锁态读写。
 - UI 体系：颜色 / 圆角 / 主题用语义 token；Button 固定 5 variant × 4 size；Modal 三档（sm/md、lg、document）；`ItemRow` 行尾不放操作、内容 modal 不放删除；控件映射与复用登记由 `docs:check` 强制。
 - 工作区：`workspace_v1` 保存现场，hydrate 合并旧标签并丢弃缺失文件；关闭行为 / 托盘 / 开机启动可配置；全局「呼出主界面」快捷键。
 - 数据：SQLite 只做索引与事务数据；收藏集 / 白板分组 / 日记星标用 `.prism` sidecar；养成备份 `prism-growth` 当前 v4。
@@ -50,6 +50,11 @@
 - **D-152** 养成替换前必须生成可恢复的备份：与导入共用格式、媒体与体积规则，内存库试恢复并确认发布成功后才替换。
 - **D-153** 实时预览装饰合并改用 `RangeSet.update`：只替换受影响窗口，复用未变化的装饰块。
 - **D-154** 阅读→编辑交接先定位后显形：渲染标题写 `data-source-line`，阅读画面保留到 CodeMirror 测量/定位就绪；跨模式定位按源码行号映射。
+- **D-155** 日记名称：右键「重命名」复用 `RenameModal`（有名称时多「取消命名」），存 `.prism/diary-names.json`，仅影响列表 / 热力图与提示。
+- **D-156** 解锁统一：资料库 / 日记锁定页共用 `VaultLockedEmptyState`，密码只在 `UnlockVaultModal` 输入；名称取注册显示名。加密后仍锁定并关标签。
+- **D-157** 日记改日期：右键「修改日期」移文件，拒绝覆盖已有日期；星标 / 名称随日期迁移。
+- **D-158** 日记标签工具栏：上一篇 / 下一篇用 `diary:adjacent` 跨年找最近非空条目并切换标签。
+- **D-159** 日记工具栏补充日记（`diary:dates` 禁用已有日期）；标签页日期后显示名称并加重命名；取消命名移入重命名弹窗。
 
 ## 4. 历史决策
 

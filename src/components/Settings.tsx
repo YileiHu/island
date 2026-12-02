@@ -96,10 +96,10 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
 
   const categories: { key: SettingsCategory; label: string; icon: typeof Database }[] = [
     { key: "general", label: t["settings.catGeneral"], icon: SlidersHorizontal },
+    { key: "appearance", label: t["settings.catAppearance"], icon: Palette },
     { key: "vaults", label: t["settings.catLibrary"], icon: Database },
     { key: "editor", label: t["settings.catEditor"], icon: SquarePen },
     { key: "canvas", label: t["settings.catCanvas"], icon: LayoutGrid },
-    { key: "appearance", label: t["settings.catAppearance"], icon: Palette },
     { key: "search", label: t["settings.catSearch"], icon: Search },
     { key: "shortcuts", label: t["settings.catShortcuts"], icon: Keyboard },
     { key: "external", label: t["settings.catExternal"], icon: Wrench },

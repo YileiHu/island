@@ -295,7 +295,7 @@ export default function LibrarySidebar({
             title={currentLocked ? t["private.unlock"] : t["private.lockNow"]}
             onClick={() => {
               if (currentLocked) {
-                vaultLock.requestUnlock(currentVault.path);
+                vaultLock.requestUnlock(currentVault.path, undefined, currentVault.name);
               } else {
                 void vaultLock.lock(currentVault.path);
               }
@@ -316,53 +316,61 @@ export default function LibrarySidebar({
         className="-ml-2 flex-shrink min-h-0 overflow-y-auto pl-2 pr-0.5 anim-fade-in"
       >
         {!pdfMode && !resourcesMode && (
-          <>
-            <NavItem
-              onClick={() => {
-                onSelectLibrary({ kind: "note", vaultPath: note.vaultPath });
-                note.selectCollection(null);
-                onOpenCollections?.();
-              }}
-              active={library.kind === "note" && note.selectedCollectionId === null}
-              className="mb-1"
-              leading={<Layers size={14} />}
-              label={t[LIBRARY_SOURCES.note.allLabelKey]}
-              trailing={note.sortedNotes.length}
+          currentLocked ? (
+            <EmptyState
+              size="card"
+              icon={<Lock size={18} className="text-faint" />}
+              text={t["library.lockedSidebarHint"]}
             />
-            {note.vaultPath && (
+          ) : (
+            <>
               <NavItem
                 onClick={() => {
-                  note.selectCanvasView();
-                  onSelectLibrary({ kind: "canvas", vaultPath: note.vaultPath });
+                  onSelectLibrary({ kind: "note", vaultPath: note.vaultPath });
+                  note.selectCollection(null);
                   onOpenCollections?.();
                 }}
-                active={library.kind === "canvas"}
+                active={library.kind === "note" && note.selectedCollectionId === null}
                 className="mb-1"
-                leading={<Frame size={14} />}
-                label={t[LIBRARY_SOURCES.canvas.labelKey]}
-                trailing={canvas.files.length}
+                leading={<Layers size={14} />}
+                label={t[LIBRARY_SOURCES.note.allLabelKey]}
+                trailing={note.sortedNotes.length}
               />
-            )}
-            <CollectionSection ids={noteIds} emptyText={t["collections.emptyHint"]}>
-              {noteGroups.map((group, index) => (
-                <NoteCollectionRow
-                  key={group.id}
-                  group={group}
-                  selected={library.kind === "note" && note.selectedCollectionId === group.id}
-                  index={index}
-                  onSelect={() => {
-                    onSelectLibrary({ kind: "note", vaultPath: note.vaultPath });
-                    note.selectCollection(group.id);
-                    note.setSearchQuery("");
+              {note.vaultPath && (
+                <NavItem
+                  onClick={() => {
+                    note.selectCanvasView();
+                    onSelectLibrary({ kind: "canvas", vaultPath: note.vaultPath });
                     onOpenCollections?.();
                   }}
-                  onRename={() => onRenameNoteCollection(group.source)}
-                  onDelete={() => onDeleteNoteCollection(group.source)}
-                  onSetIcon={(icon) => note.handleSetCollectionIcon(group.id, icon)}
+                  active={library.kind === "canvas"}
+                  className="mb-1"
+                  leading={<Frame size={14} />}
+                  label={t[LIBRARY_SOURCES.canvas.labelKey]}
+                  trailing={canvas.files.length}
                 />
-              ))}
-            </CollectionSection>
-          </>
+              )}
+              <CollectionSection ids={noteIds} emptyText={t["collections.emptyHint"]}>
+                {noteGroups.map((group, index) => (
+                  <NoteCollectionRow
+                    key={group.id}
+                    group={group}
+                    selected={library.kind === "note" && note.selectedCollectionId === group.id}
+                    index={index}
+                    onSelect={() => {
+                      onSelectLibrary({ kind: "note", vaultPath: note.vaultPath });
+                      note.selectCollection(group.id);
+                      note.setSearchQuery("");
+                      onOpenCollections?.();
+                    }}
+                    onRename={() => onRenameNoteCollection(group.source)}
+                    onDelete={() => onDeleteNoteCollection(group.source)}
+                    onSetIcon={(icon) => note.handleSetCollectionIcon(group.id, icon)}
+                  />
+                ))}
+              </CollectionSection>
+            </>
+          )
         )}
 
         {resourcesMode && (

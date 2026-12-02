@@ -17,6 +17,7 @@ import { isSameOrInsidePath, normalizePath, pathLeafName } from "../../lib/paths
 import { useToast } from "../../lib/toast";
 import { useSettings } from "../../lib/settings";
 import { useVaultLock } from "../../lib/vaultLock";
+import { readVaultEntriesCache, writeVaultEntriesCache } from "../../lib/vaults";
 import Badge from "../Badge";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
@@ -38,8 +39,22 @@ interface Props {
 
 const MENU_SEPARATOR: MenuItem = { label: "", separator: true };
 
+// Same reason as the vault list cache: this page unmounts on category
+// switches, and these two keys are outside the settings registry.
+let extrasCache: { defaultNotesDir: string; imagePathStyle: string } | null = null;
+
 function trimVaultPath(path: string): string {
   return path.trim().replace(/[\\/]+$/, "");
+}
+
+function parseVaults(raw: string | null): VaultEntry[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as VaultEntry[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 
 export default function VaultsSection({ onSaved }: Props) {
@@ -47,8 +62,8 @@ export default function VaultsSection({ onSaved }: Props) {
   const showToast = useToast();
   const { values, set } = useSettings();
   const vaultLock = useVaultLock();
-  const [vaults, setVaults] = useState<VaultEntry[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [vaults, setVaultsState] = useState<VaultEntry[]>(() => readVaultEntriesCache() ?? []);
+  const [loaded, setLoaded] = useState(() => readVaultEntriesCache() !== null);
   const [addOpen, setAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPath, setNewPath] = useState("");
@@ -57,33 +72,53 @@ export default function VaultsSection({ onSaved }: Props) {
   const [removingVault, setRemovingVault] = useState<VaultEntry | null>(null);
   const [renameTarget, setRenameTarget] = useState<VaultEntry | null>(null);
   const [privacyTarget, setPrivacyTarget] = useState<{ vault: VaultEntry; mode: VaultPrivacyMode } | null>(null);
-  const [defaultNotesDir, setDefaultNotesDir] = useState("");
-  const [imagePathStyle, setImagePathStyle] = useState("note");
+  const [defaultNotesDir, setDefaultNotesDir] = useState(() => extrasCache?.defaultNotesDir ?? "");
+  const [imagePathStyle, setImagePathStyle] = useState(() => extrasCache?.imagePathStyle ?? "note");
+
+  // Every list write also refreshes the shared cache so a remount paints the
+  // known list immediately instead of flashing the skeleton.
+  const setVaults = useCallback((next: VaultEntry[]) => {
+    writeVaultEntriesCache(next);
+    setVaultsState(next);
+  }, []);
 
   useEffect(() => {
+    let cancelled = false;
     void (async () => {
       const rawVaults = await window.prism.getSetting("vault_paths");
-      if (rawVaults) {
-        try { setVaults(JSON.parse(rawVaults)); } catch { setVaults([]); }
-      }
-      setDefaultNotesDir((await window.prism.getSetting("default_notes_dir")) ?? "");
-      const style = await window.prism.getSetting("image_path_style");
-      if (style) setImagePathStyle(style);
-    })().finally(() => setLoaded(true));
-  }, []);
+      if (cancelled) return;
+      setVaults(parseVaults(rawVaults));
+      const notesDir = (await window.prism.getSetting("default_notes_dir")) ?? "";
+      const style = (await window.prism.getSetting("image_path_style")) || "note";
+      if (cancelled) return;
+      extrasCache = { defaultNotesDir: notesDir, imagePathStyle: style };
+      setDefaultNotesDir(notesDir);
+      setImagePathStyle(style);
+    })()
+      .catch(() => { /* keep the cached values; the next mount retries */ })
+      .finally(() => { if (!cancelled) setLoaded(true); });
+    return () => { cancelled = true; };
+  }, [setVaults]);
 
   // The sidebar can change a vault's name; re-read so saving here never writes
   // back a stale list.
   useEffect(() => {
     const reload = () => {
       void (async () => {
-        const raw = await window.prism.getSetting("vault_paths");
-        try { setVaults(raw ? JSON.parse(raw) as VaultEntry[] : []); } catch { /* ignore */ }
+        try {
+          const raw = await window.prism.getSetting("vault_paths");
+          if (!raw) {
+            setVaults([]);
+            return;
+          }
+          const parsed = JSON.parse(raw) as VaultEntry[];
+          setVaults(Array.isArray(parsed) ? parsed : []);
+        } catch { /* keep the last good list */ }
       })();
     };
     window.addEventListener("vaults-changed", reload);
     return () => window.removeEventListener("vaults-changed", reload);
-  }, []);
+  }, [setVaults]);
 
   const persistVaults = useCallback(async (updated: VaultEntry[]) => {
     await window.prism.setSetting("vault_paths", JSON.stringify(updated));
@@ -191,7 +226,7 @@ export default function VaultsSection({ onSaved }: Props) {
   const startPrivacy = (vault: VaultEntry, mode: VaultPrivacyMode) => {
     // Decrypting or rekeying needs the DEK, which only exists while unlocked.
     if (mode !== "makePrivate" && vaultLock.isLocked(vault.path)) {
-      vaultLock.requestUnlock(vault.path, () => setPrivacyTarget({ vault, mode }));
+      vaultLock.requestUnlock(vault.path, () => setPrivacyTarget({ vault, mode }), vault.name);
     } else {
       setPrivacyTarget({ vault, mode });
     }
@@ -209,6 +244,18 @@ export default function VaultsSection({ onSaved }: Props) {
   const saveRaw = async (key: string, value: string) => {
     await window.prism.setSetting(key, value);
     onSaved();
+  };
+
+  const commitDefaultNotesDir = (value: string) => {
+    setDefaultNotesDir(value);
+    extrasCache = { defaultNotesDir: value, imagePathStyle };
+    void saveRaw("default_notes_dir", value);
+  };
+
+  const commitImagePathStyle = (value: string) => {
+    setImagePathStyle(value);
+    extrasCache = { defaultNotesDir, imagePathStyle: value };
+    void saveRaw("image_path_style", value);
   };
 
   return (
@@ -403,7 +450,7 @@ export default function VaultsSection({ onSaved }: Props) {
           <div className="w-52">
             <TextField
               value={defaultNotesDir}
-              onCommit={(v) => { setDefaultNotesDir(v); void saveRaw("default_notes_dir", v); }}
+              onCommit={commitDefaultNotesDir}
               placeholder={t["settings.defaultNotesDirPlaceholder"]}
             />
           </div>
@@ -417,7 +464,7 @@ export default function VaultsSection({ onSaved }: Props) {
               { value: "vault", label: t["settings.imagePathStyleVault"] },
               { value: "name", label: t["settings.imagePathStyleName"] },
             ]}
-            onChange={(v) => { setImagePathStyle(v); void saveRaw("image_path_style", v); }}
+            onChange={commitImagePathStyle}
           />
         </SettingRow>
 

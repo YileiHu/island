@@ -52,7 +52,7 @@
 |---|---|
 | 按钮 | `Button`（5 型见下）；尺寸 `xs` / `sm` / `icon-xs` / `icon-sm` |
 | 输入 | `Input`（导出 `CONTROL_CLASSES`）、`Textarea`、`SearchInput`、`TagInput`（输入 + 建议下拉 + **固定高度的已选槽**：空槽是虚线占位、有标签是实线托盘，点槽聚焦输入）、`NumericInput`（数字：普通文本框 + 字符过滤 + `suffix` / `invalid`，**禁止** `type="number"` 的原生上下按钮）、`NumberInput`（`number \| null` + 失焦解析、`min`/`max` clamp、`allowEmpty`；表单和弹窗用这个） |
-| 选择 | `SelectButton`（长列表用 `groups` 按领域分段、`emptyLabel` 提供「不关联」项；菜单按视口剩余高度自动限高滚动（`DropdownMenu` 统一处理，长选项换行不截断）、组标题吸顶；`variant="pill"` 是工具栏用的胶囊款：高 28px、`rounded-pill`（跟随主题，GENESIS 变直角）、12px 字号、加长宽度，其余交互一致）、`SegmentedToggle`（编辑/阅读、标题/正文等分段切换；透明托盘 + 贯穿整条的扁平滑轨光晕（12px 高、55%，复用 `--chip-glow-*`，按钮层在光晕之上）；选中项无胶囊/底色，只做字体强调：`accent-text` + `font-weight: 600` + 轻微 `letter-spacing`；每个选项内部叠一份隐藏的粗体标签，按选中态的真实字宽预留空间，切换时控件宽度不变、不会推挤相邻组件；选项等宽（`inline-grid` + `auto-cols-fr`）、2px 内边距、控件高 31px（27px 选项 + 4px 内边距）；未选中透明/灰字，option 一律 `leading-none`，避免 `text-caption` 的 1.4 行高把文字挤偏）、`ChipTabs`（**无底轨道 + 选中光晕**：轨道没有背景也没有边线；选中项背后是一片跟着主题色走的平滑光晕（`item.glow` 可覆盖，如成长领域用领域色），不是实心块；hover 时每个 chip 有同色光晕、按下更亮；chip 22px、`leading-none`；用于页内筛选/切换：可选「全部」、右侧元信息与主题色、横向滚动、尾部动作。溢出处理：`collapse` 按轨道宽度**自动**决定放几个（离屏测量每个 chip 的自然宽度），多余的进「更多」菜单，可见 chip 均分槽宽所以不会留空；chip 内一律 `whitespace-nowrap`，窄时标签先截断，不会把槽撑高。） |
+| 选择 | `SelectButton`（长列表用 `groups` 按领域分段、`emptyLabel` 提供「不关联」项；菜单按视口剩余高度自动限高滚动（`DropdownMenu` 统一处理，长选项换行不截断）、组标题吸顶；`variant="pill"` 是工具栏用的胶囊款：高 28px、`rounded-pill`（跟随主题，GENESIS 变直角）、12px 字号、加长宽度，其余交互一致）、`SegmentedToggle`（编辑/阅读、标题/正文等分段切换；透明托盘 + 贯穿整条的扁平滑轨光晕（12px 高、55%，复用 `--chip-glow-*`，按钮层在光晕之上）；选中项无胶囊/底色，只做字体强调：`accent-text` + `font-weight: 600` + 轻微 `letter-spacing`；每个选项内部叠一份隐藏的粗体标签，按选中态的真实字宽预留空间，切换时控件宽度不变、不会推挤相邻组件；选项等宽（`inline-grid` + `auto-cols-fr`）、2px 内边距、控件高 31px（27px 选项 + 4px 内边距）；未选中透明/灰字，option 一律 `leading-none`，避免 `text-caption` 的 1.4 行高把文字挤偏）、`ChipTabs`（**无底轨道 + 选中光晕**：轨道没有背景也没有边线；选中项背后是一片跟着主题色走的平滑光晕（`item.glow` 可覆盖，如成长领域用领域色），不是实心块；hover 时每个 chip 有同色光晕、按下更亮；chip 22px、`leading-none`；用于页内筛选/切换：可选「全部」、右侧元信息与主题色、横向滚动、尾部动作。溢出处理：`collapse` 按轨道宽度**自动**决定放几个（离屏测量每个 chip 的自然宽度），多余的进「更多」菜单，可见 chip 均分槽宽所以不会留空；chip 内一律 `whitespace-nowrap`，窄时标签先截断，不会把槽撑高。）、`ThemeOptions`（主题网格） |
 | 日期 | `DateField`（受控的 `YYYY-MM-DD` 字符串，内嵌日历 + 今天/明天/一周后/清除预设）、`DateCalendar`（月历本体，任务与养成共用） |
 | 标签 | `Badge`（variant / palette，见下）、`GlowBadge`（accent/warning / palette 光晕，见下） |
 | 列表行 | `ItemRow`（只有一种密度：`px-2 py-1.5` + `rounded-control`，hover 底色是圆角块；原先的 `list`/`dense` 两档已合并）、`NavItem`、`SortableList` |
@@ -240,7 +240,7 @@
 | 需要 | 用 |
 |---|---|
 | 文档标签条 / 窗口按钮 | `TabStrip`（`TabStripItem` 为单个标签） |
-| 主题/深浅色快捷菜单 | `ThemeQuickMenu`（2 列紧凑列表，按色系相似度排序，特殊主题前加分隔线；设置页为 3 列紧凑卡） |
+| 主题/深浅色快捷菜单 | `ThemeQuickMenu`（2 列列表，特殊主题前分隔；设置页 4 列同款行） |
 | 更新日志模块 | `ChangelogView`（侧栏大版本卡 + 右侧 patch 版本页） |
 | 启动画面 | `SplashScreen` |
 | 渲染错误兜底 | `ErrorBoundary` |

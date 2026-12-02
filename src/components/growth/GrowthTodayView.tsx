@@ -276,6 +276,7 @@ export default function GrowthTodayView({
           focused
           toolbarScope="growth:diary-editor"
           embedded
+          isDiary
           initialMode="edit"
           onNoteGone={() => {
             setTodayPath(null);

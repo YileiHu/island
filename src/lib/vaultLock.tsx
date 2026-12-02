@@ -34,8 +34,12 @@ interface VaultLockContextValue {
   isPrivate: (vaultPath: string) => boolean;
   isLocked: (vaultPath: string) => boolean;
   lock: (vaultPath: string) => Promise<void>;
-  unlock: (vaultPath: string, password: string) => Promise<void>;
-  requestUnlock: (vaultPath: string, onUnlocked?: () => void) => void;
+  /**
+   * The only password entry point: opens the shared unlock dialog. Callers
+   * that already hold the vault entry pass its display name so the prompt
+   * never falls back to a folder name.
+   */
+  requestUnlock: (vaultPath: string, onUnlocked?: () => void, displayName?: string) => void;
   refresh: () => Promise<void>;
 }
 
@@ -160,22 +164,24 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
     await window.prism.lockVault(vaultPath);
   }, []);
 
-  const unlock = useCallback(async (vaultPath: string, password: string) => {
-    await window.prism.unlockVault(vaultPath, password);
-    patchStatus(vaultPath, { locked: false });
-  }, [patchStatus]);
-
-  const requestUnlock = useCallback((vaultPath: string, onUnlocked?: () => void) => {
+  const requestUnlock = useCallback((
+    vaultPath: string,
+    onUnlocked?: () => void,
+    displayName?: string,
+  ) => {
     const diaryPath = getSetting("growth_diary_vault");
     const entry = vaults.find(
       (vault) => normalizePath(vault.path) === normalizePath(vaultPath),
     );
     // The diary root is not a registered vault, so it has no entry to name it;
-    // it always reads simply as "日记" in the prompt.
+    // it always reads simply as "日记" in the prompt. Registered vaults use
+    // their literal display name, never the folder name, and callers that
+    // already hold the entry pass it in directly.
     const name =
-      diaryPath && normalizePath(diaryPath) === normalizePath(vaultPath)
+      displayName?.trim()
+      || (diaryPath && normalizePath(diaryPath) === normalizePath(vaultPath)
         ? t["growth.view.diary"]
-        : entry?.name?.trim() || pathLeafName(vaultPath);
+        : entry?.name?.trim() || pathLeafName(vaultPath));
     setUnlockTarget({ path: vaultPath, name, onUnlocked });
   }, [getSetting, t, vaults]);
 
@@ -191,8 +197,8 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
   }, [patchStatus, unlockTarget]);
 
   const value = useMemo<VaultLockContextValue>(
-    () => ({ statuses, epoch, isPrivate, isLocked, lock, unlock, requestUnlock, refresh }),
-    [statuses, epoch, isPrivate, isLocked, lock, unlock, requestUnlock, refresh],
+    () => ({ statuses, epoch, isPrivate, isLocked, lock, requestUnlock, refresh }),
+    [statuses, epoch, isPrivate, isLocked, lock, requestUnlock, refresh],
   );
 
   return (

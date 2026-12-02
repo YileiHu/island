@@ -1,16 +1,22 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
+import { Pencil, PencilOff } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
+import { dateKey } from "../../lib/dates";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeCanvasDoc, makeNoteDoc, makePdfDoc, normalizePath, type DocTab } from "../../lib/workspace/types";
 import { openEmbedTarget, openNoteWikilink } from "../../lib/openDocument";
-import { isDiaryNoteTab } from "../../lib/diaryVault";
+import { diaryDateFromPath, isDiaryNoteTab } from "../../lib/diaryVault";
+import useDiaryAdjacent from "../../lib/useDiaryAdjacent";
+import useDiaryNames from "../../lib/useDiaryNames";
+import type { DiaryAdjacentEntry } from "../../shared/models";
 import { useLibraryData } from "../library/LibraryDataProvider";
 import { usePdfDocuments } from "../pdf/PdfDocumentsProvider";
 import { relKey } from "../pdf/types";
 import { toRelativePath } from "../useCollections";
 import type { EmbedOpenTarget } from "../embeds/model";
 import Button from "../Button";
+import RenameModal from "../RenameModal";
 import Spinner from "../Spinner";
 
 // Heavy document stacks load with the first tab of their kind: CodeMirror +
@@ -51,7 +57,40 @@ export default function DocumentPane({
   const { state, openDoc, updateDoc, closeDoc, openInSplit, closeSplit, setLibrary, showModule } = useWorkspace();
   // A diary tab is any note in the current diary store, even if it was opened
   // via a wikilink or restored without `origin: "diary"`.
-  const diaryTab = tab.kind === "note" && isDiaryNoteTab(tab, state.diaryVaultPath);
+  const diaryNote = tab.kind === "note" && isDiaryNoteTab(tab, state.diaryVaultPath)
+    ? tab
+    : null;
+  const diaryTab = diaryNote !== null;
+  const diaryDate = diaryNote ? diaryDateFromPath(diaryNote.path) : null;
+  const diaryNames = useDiaryNames(diaryNote ? state.diaryVaultPath : "", diaryTab);
+  const diaryName = diaryDate ? diaryNames.names.get(diaryDate) ?? "" : "";
+  const [renameDate, setRenameDate] = useState<string | null>(null);
+  const adjacent = useDiaryAdjacent(diaryNote ? state.diaryVaultPath : "", diaryDate);
+  const diaryNeighbors = useMemo(() => {
+    if (!diaryNote) return undefined;
+    const openNeighbor = (target: DiaryAdjacentEntry | null) => {
+      if (!target) return;
+      closeDoc(diaryNote.id);
+      // Today's entry belongs to the sidebar's Today page; a note tab for it
+      // would bypass the embedded editor and its day tasks.
+      if (target.date === dateKey(new Date())) {
+        showModule("growth");
+        window.dispatchEvent(new Event("prism:open-growth-today"));
+        return;
+      }
+      openDoc(makeNoteDoc(diaryNote.vaultPath, target.path, target.date, "diary"));
+    };
+    return {
+      previous: {
+        date: adjacent.previous?.date ?? null,
+        onOpen: () => openNeighbor(adjacent.previous),
+      },
+      next: {
+        date: adjacent.next?.date ?? null,
+        onOpen: () => openNeighbor(adjacent.next),
+      },
+    };
+  }, [adjacent, closeDoc, diaryNote, openDoc, showModule]);
 
   // Jump to the collection that owns this document (or "all" when it belongs
   // to none) and drop the tab. The library is normally already synced to the
@@ -127,6 +166,10 @@ export default function DocumentPane({
             onToggleSplit={toggleSplit}
             onBackToLibrary={backToLibrary}
             backLabel={diaryTab ? t["workspace.backToDiary"] : undefined}
+            diaryNeighbors={diaryNeighbors}
+            diaryName={diaryNote ? diaryName : undefined}
+            onRenameDiary={diaryNote && diaryDate ? () => setRenameDate(diaryDate) : undefined}
+            isDiary={diaryTab}
             renamable={!diaryTab}
             onClose={close}
             onNoteGone={close}
@@ -141,6 +184,28 @@ export default function DocumentPane({
             onOpenEmbed={openEmbed}
           />
         </Suspense>
+        {diaryNote && (
+          <RenameModal
+            open={renameDate !== null && renameDate === diaryDate}
+            initialValue={renameDate ? diaryNames.names.get(renameDate) ?? "" : ""}
+            title={t["growth.diary.renameTitle"]}
+            icon={Pencil}
+            placeholder={t["growth.diary.renamePlaceholder"]}
+            onClose={() => setRenameDate(null)}
+            onSubmit={async (name) => {
+              if (!renameDate) return;
+              await diaryNames.setName(renameDate, name);
+            }}
+            secondaryAction={renameDate && diaryNames.names.has(renameDate) ? {
+              label: t["growth.diary.nameClear"],
+              icon: PencilOff,
+              onClick: () => {
+                if (renameDate) void diaryNames.setName(renameDate, "");
+                setRenameDate(null);
+              },
+            } : undefined}
+          />
+        )}
       </div>
     );
   }

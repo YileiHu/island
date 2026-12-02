@@ -320,8 +320,13 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
   // view before the workspace is hidden.
   useEffect(() => {
     const openDiary = () => setView("diary");
+    const openTodayView = () => setView("today");
     window.addEventListener("prism:open-growth-diary", openDiary);
-    return () => window.removeEventListener("prism:open-growth-diary", openDiary);
+    window.addEventListener("prism:open-growth-today", openTodayView);
+    return () => {
+      window.removeEventListener("prism:open-growth-diary", openDiary);
+      window.removeEventListener("prism:open-growth-today", openTodayView);
+    };
   }, []);
 
   useEffect(() => {
@@ -539,6 +544,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
             active={active}
             tasks={tasks}
             onOpenToday={openToday}
+            onOpenTask={openTask}
           />
         ) : view === "chronicle" ? (
           <GrowthChronicleView

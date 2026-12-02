@@ -1,10 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, FileText, Frame, Image as ImageIcon, Link2, Plus } from "lucide-react";
+import {
+  BookOpen,
+  FileText,
+  Frame,
+  Image as ImageIcon,
+  Link2,
+  Plus,
+  type LucideIcon,
+} from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { normalizeTargetUrl } from "../../lib/canvas/targets";
 import Button from "../Button";
+import DashedCard from "../DashedCard";
 import Input from "../Input";
+import ItemRow from "../ItemRow";
 import Modal from "../Modal";
 import SearchInput from "../SearchInput";
 import SegmentedToggle from "../SegmentedToggle";
@@ -14,9 +24,15 @@ import { imagePathFor } from "./imagePath";
 
 type InsertKind = "image" | "canvas" | "note" | "pdf" | "link";
 
+/** Image picker and list empty/loading surfaces share the same footprint. */
+const EMPTY_HEIGHT = "min-h-32";
+const EMPTY_BODY = `flex ${EMPTY_HEIGHT} w-full flex-col items-center justify-center gap-2 px-4 py-6 text-center text-caption`;
+
 interface Props {
   vaultPath: string;
   notePath: string;
+  /** Diary stores have no note index or canvas folder; hide those targets. */
+  isDiary?: boolean;
   onInsert: (syntax: string) => void;
   onClose: () => void;
 }
@@ -38,7 +54,13 @@ function vaultRelative(filePath: string, vaultPath: string): string {
   return file;
 }
 
-export default function InsertModal({ vaultPath, notePath, onInsert, onClose }: Props) {
+export default function InsertModal({
+  vaultPath,
+  notePath,
+  isDiary = false,
+  onInsert,
+  onClose,
+}: Props) {
   const { t } = useT();
   const showToast = useToast();
   const [kind, setKind] = useState<InsertKind>("image");
@@ -48,6 +70,25 @@ export default function InsertModal({ vaultPath, notePath, onInsert, onClose }: 
   const [picking, setPicking] = useState(false);
   const [url, setUrl] = useState("");
   const [label, setLabel] = useState("");
+
+  const kindOptions = useMemo(() => {
+    const options: { value: InsertKind; label: string; icon: LucideIcon }[] = [
+      { value: "image", label: t["insert.image"], icon: ImageIcon },
+      { value: "canvas", label: t["insert.canvas"], icon: Frame },
+      { value: "note", label: t["insert.note"], icon: FileText },
+      { value: "pdf", label: t["insert.pdf"], icon: BookOpen },
+      { value: "link", label: t["insert.link"], icon: Link2 },
+    ];
+    return isDiary
+      ? options.filter((option) => option.value !== "canvas" && option.value !== "note")
+      : options;
+  }, [isDiary, t]);
+
+  // A diary store cannot provide notes or canvases; fall back if the kind was
+  // carried over from a non-diary editor.
+  useEffect(() => {
+    if (isDiary && (kind === "canvas" || kind === "note")) setKind("image");
+  }, [isDiary, kind]);
 
   useEffect(() => {
     setQuery("");
@@ -128,13 +169,18 @@ export default function InsertModal({ vaultPath, notePath, onInsert, onClose }: 
   const body = (() => {
     if (kind === "image") {
       return (
-        <div className="flex flex-col items-center gap-3 py-6">
-          <Button variant="primary" size="sm" onClick={() => { void pickImage(); }} disabled={picking}>
-            {picking ? <Spinner size={14} /> : <ImageIcon size={14} />}
-            {t["insert.pickImage"]}
-          </Button>
-          <p className="text-caption text-muted">{t["insert.imageHint"]}</p>
-        </div>
+        <DashedCard
+          onClick={() => {
+            if (!picking) void pickImage();
+          }}
+          label={t["insert.pickImage"]}
+          className={`${EMPTY_BODY} text-faint transition-colors hover:text-secondary ${
+            picking ? "opacity-60" : ""
+          }`}
+        >
+          {picking ? <Spinner size={20} /> : <ImageIcon size={22} />}
+          <span className="text-caption">{t["insert.pickImage"]}</span>
+        </DashedCard>
       );
     }
 
@@ -176,31 +222,33 @@ export default function InsertModal({ vaultPath, notePath, onInsert, onClose }: 
     return (
       <div className="flex flex-col gap-3">
         <SearchInput value={query} onChange={setQuery} placeholder={t["insert.search"]} />
-        <div className="max-h-72 overflow-y-auto rounded-control border border-line/50">
-          {!filtered ? (
-            <div className="flex items-center justify-center py-8 text-muted">
-              <Spinner size={16} />
-            </div>
-          ) : filtered.length === 0 ? (
-            <p className="px-3 py-6 text-center text-caption text-muted">
-              {failed ? t["insert.loadFailed"] : t["insert.empty"]}
-            </p>
-          ) : (
-            filtered.map((item) => (
-              <button
+        {!filtered ? (
+          <div className={`flex ${EMPTY_HEIGHT} items-center justify-center rounded-control border border-line/50 bg-elevated/40 py-8 text-muted`}>
+            <Spinner size={16} />
+          </div>
+        ) : filtered.length === 0 ? (
+          <DashedCard className={`${EMPTY_BODY} text-faint`}>
+            {failed ? t["insert.loadFailed"] : t["insert.empty"]}
+          </DashedCard>
+        ) : (
+          <div className="max-h-72 overflow-y-auto rounded-control border border-line/50 bg-elevated/40 p-1">
+            {filtered.map((item) => (
+              <ItemRow
                 key={item.key}
-                type="button"
-                onClick={() => {
+                tooltip={item.hint}
+                onPrimaryClick={() => {
                   insert(`![[${serializeEmbedSpec({ kind, target: item.target, size: null })}]]`);
                 }}
-                className="flex w-full min-w-0 flex-col items-start gap-0.5 border-b border-line/40 px-3 py-2 text-left last:border-b-0 hover:bg-hover"
-              >
-                <span className="w-full truncate text-body text-primary">{item.title}</span>
-                <span className="w-full truncate text-caption text-muted">{item.hint}</span>
-              </button>
-            ))
-          )}
-        </div>
+                title={item.title}
+                meta={
+                  <span className="min-w-0 max-w-[45%] truncate text-caption text-faint">
+                    {item.hint}
+                  </span>
+                }
+              />
+            ))}
+          </div>
+        )}
       </div>
     );
   })();
@@ -230,13 +278,7 @@ export default function InsertModal({ vaultPath, notePath, onInsert, onClose }: 
           value={kind}
           onChange={setKind}
           stretch
-          options={[
-            { value: "image", label: t["insert.image"], icon: ImageIcon },
-            { value: "canvas", label: t["insert.canvas"], icon: Frame },
-            { value: "note", label: t["insert.note"], icon: FileText },
-            { value: "pdf", label: t["insert.pdf"], icon: BookOpen },
-            { value: "link", label: t["insert.link"], icon: Link2 },
-          ]}
+          options={kindOptions}
         />
         {body}
       </div>

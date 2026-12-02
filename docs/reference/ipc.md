@@ -7,8 +7,8 @@ Renderer 只能通过 `window.prism` 访问主进程；本文件由源码生成�
 
 ## 总览
 
-- Renderer 方法：**134**（invoke 125 / event 9）
-- main 处理器：**125**
+- Renderer 方法：**139**（invoke 130 / event 9）
+- main 处理器：**130**
 - main 推送事件：**9**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
@@ -146,6 +146,8 @@ Renderer 只能通过 `window.prism` 访问主进程；本文件由源码生成�
 |---|---|---|---|---|
 | `getDiaryToday` | `diary:today` | renderer → main | vaultPath: string, date: string | ✓ |
 | `listDiaryEntries` | `diary:list` | renderer → main | vaultPath: string, year: number | ✓ |
+| `getDiaryAdjacent` | `diary:adjacent` | renderer → main | vaultPath: string, date: string | ✓ |
+| `getDiaryDates` | `diary:dates` | renderer → main | vaultPath: string | ✓ |
 
 ### Date + char counts only; safe while a private vault is locked.
 
@@ -154,6 +156,14 @@ Renderer 只能通过 `window.prism` 访问主进程；本文件由源码生成�
 | `getDiaryActivity` | `diary:activity` | renderer → main | vaultPath: string, year: number | ✓ |
 | `getDiaryMarks` | `diary:marks` | renderer → main | vaultPath: string | ✓ |
 | `setDiaryMark` | `diary:set-mark` | renderer → main | vaultPath: string, date: string, starred: boolean | ✓ |
+
+### Diary display names: presentation-only metadata, never file names.
+
+| Renderer 方法 | 通道 | 方向 | 参数 | main handler |
+|---|---|---|---|---|
+| `getDiaryNames` | `diary:names` | renderer → main | vaultPath: string | ✓ |
+| `setDiaryName` | `diary:set-name` | renderer → main | vaultPath: string, date: string, name: string | ✓ |
+| `moveDiaryEntry` | `diary:move-entry` | renderer → main | vaultPath: string, fromDate: string, toDate: string | ✓ |
 | `openOrCreateDiary` | `diary:open-or-create` | renderer → main | vaultPath: string, date: string | ✓ |
 | `getDiaryVaultState` | `diary:vault-state` | renderer → main | — | ✓ |
 | `setDiaryVault` | `diary:set-vault` | renderer → main | vaultPath: string | ✓ |

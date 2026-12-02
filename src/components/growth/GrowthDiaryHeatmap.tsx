@@ -12,6 +12,7 @@ import { plainTextExcerpt } from "../../lib/growth";
 import { useContextMenu } from "../../lib/useContextMenu";
 import type { MenuItem } from "../ContextMenu";
 import type { DiaryActivityEntry, DiaryEntrySummary } from "../../shared/models";
+import GrowthTooltip from "./GrowthTooltip";
 
 const DAY_MS = 86_400_000;
 const PRESENCE_PERCENT = 45;
@@ -29,6 +30,8 @@ interface Props {
   starredDates?: Set<string>;
   /** Right-click menu for an entry cell; omit (chronicle) for no menu. */
   cellMenuItems?: (entry: DiaryEntrySummary) => MenuItem[];
+  /** Display names by date; shown in the hover tip when present. */
+  names?: Map<string, string>;
 }
 
 function isSummary(entry: DiaryEntrySummary | DiaryActivityEntry): entry is DiaryEntrySummary {
@@ -62,12 +65,23 @@ export default function GrowthDiaryHeatmap({
   locked = false,
   starredDates,
   cellMenuItems,
+  names,
 }: Props) {
   const { t, lang } = useT();
   const { onContextMenu } = useContextMenu();
   const weekStart = lang === "zh" ? 1 : 0;
   const todayKey = dateKey(new Date());
   const sectionRef = useRef<HTMLElement | null>(null);
+  // One floating hint anchored to the hovered cell. Native `title` tooltips
+  // cannot show the name row with the app's surface, so the map draws its own.
+  const [tip, setTip] = useState<{
+    date: string;
+    name: string | null;
+    chars: number | null;
+    x: number;
+    y: number;
+    above: boolean;
+  } | null>(null);
   // Reveal the year's entries the first time the map enters the viewport. The
   // delay is per week, so only a handful of cells animate at any moment.
   const [revealedYear, setRevealedYear] = useState<number | null>(null);
@@ -88,6 +102,49 @@ export default function GrowthDiaryHeatmap({
     observer.observe(node);
     return () => observer.disconnect();
   }, [revealed, year]);
+
+  // The hint is anchored in viewport coordinates; scrolling or resizing the
+  // container under it would leave it floating over the wrong cell.
+  useEffect(() => {
+    if (!tip) return;
+    const hide = () => setTip(null);
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    return () => {
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("resize", hide);
+    };
+  }, [tip]);
+
+  // A refresh can unmount the hovered cell without firing mouseleave.
+  useEffect(() => {
+    setTip(null);
+  }, [entries, year, locked]);
+
+  const openTip = (
+    event: ReactMouseEvent<HTMLElement>,
+    entry: DiaryEntrySummary | DiaryActivityEntry,
+  ) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    // Clamp by the hint's half width so edge cells keep the whole hint inside
+    // the window; the width cap mirrors GrowthTooltip's max-width below.
+    const halfWidth = Math.min(140, window.innerWidth / 2 - 8);
+    const x = Math.min(
+      Math.max(rect.left + rect.width / 2, halfWidth),
+      window.innerWidth - halfWidth,
+    );
+    // Two lines (name + date/chars) need enough room above the cell.
+    const above = rect.top >= 80;
+    setTip({
+      date: entry.date,
+      name: names?.get(entry.date) ?? null,
+      chars: entry.chars,
+      x,
+      y: above ? rect.top - 6 : rect.bottom + 6,
+      above,
+    });
+  };
+  const closeTip = () => setTip(null);
 
   const model = useMemo(() => {
     const entryByDate = new Map(entries.map((entry) => [entry.date, entry]));
@@ -207,9 +264,10 @@ export default function GrowthDiaryHeatmap({
                 return (
                   <div
                     key={cell.key}
-                    title={detail}
                     aria-label={detail}
                     onContextMenu={openMenu}
+                    onMouseEnter={(event) => openTip(event, entry)}
+                    onMouseLeave={closeTip}
                     className={`aspect-square w-full rounded-[3px] ${revealClass}`}
                     style={cellStyle}
                   />
@@ -221,7 +279,8 @@ export default function GrowthDiaryHeatmap({
                   type="button"
                   onClick={() => onOpenEntry(entry)}
                   onContextMenu={openMenu}
-                  title={`${detail}\n${plainTextExcerpt(entry.preview, 60)}`}
+                  onMouseEnter={(event) => openTip(event, entry)}
+                  onMouseLeave={closeTip}
                   aria-label={`${detail} ${plainTextExcerpt(entry.preview, 40)}`}
                   className={`aspect-square w-full rounded-[3px] border-0 p-0 transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-text)] ${revealClass}`}
                   style={cellStyle}
@@ -231,6 +290,35 @@ export default function GrowthDiaryHeatmap({
           </div>
         </div>
       </div>
+      {tip && (
+        <GrowthTooltip
+          className="fixed max-w-[280px]"
+          style={{
+            left: tip.x,
+            top: tip.y,
+            transform: tip.above ? "translate(-50%, -100%)" : "translate(-50%, 0)",
+          }}
+        >
+          <span className={tip.name ? "flex flex-col items-center gap-0.5 text-center" : "flex items-center gap-1.5"}>
+            {tip.name && (
+              <span className="max-w-[240px] truncate font-medium text-[var(--accent-text)]">
+                {tip.name}
+              </span>
+            )}
+            <span className="flex items-center justify-center gap-1.5">
+              <span className="tabular-nums text-primary">{tip.date}</span>
+              <span className="tabular-nums text-faint">
+                {tip.chars === null
+                  ? t["growth.diary.hasEntry"]
+                  : t["growth.diary.chars"].replace(
+                      "{count}",
+                      tip.chars.toLocaleString(lang === "zh" ? "zh-CN" : "en-US"),
+                    )}
+              </span>
+            </span>
+          </span>
+        </GrowthTooltip>
+      )}
     </section>
   );
 }

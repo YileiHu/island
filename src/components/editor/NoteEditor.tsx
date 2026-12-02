@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { EditorState, type Text as CMText, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { indentUnit, syntaxTreeAvailable } from "@codemirror/language";
-import { ArrowLeft, BookOpen, Code2, Columns3, FileText, ImagePlus, MessageSquare, Pencil, Plus, Sigma, Table, X } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Code2, Columns3, FileText, ImagePlus, MessageSquare, Pencil, Plus, Sigma, Table, X } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useContextMenu } from "../../lib/useContextMenu";
@@ -59,6 +59,17 @@ interface Props {
   onBackToLibrary?: () => void;
   /** Overrides the tab toolbar's back tooltip, e.g. "Back to diary". */
   backLabel?: string;
+  /** Diary tabs only: flip to the nearest written entry on either side. */
+  diaryNeighbors?: {
+    previous: { date: string | null; onOpen: () => void };
+    next: { date: string | null; onOpen: () => void };
+  };
+  /** Diary tabs only: display name shown after the date. */
+  diaryName?: string | null;
+  /** Diary tabs only: open the display-name rename dialog. */
+  onRenameDiary?: () => void;
+  /** Diary editors hide note/canvas insert targets (no note index / canvases). */
+  isDiary?: boolean;
   onClose?: () => void;
   onNoteGone: (path: string) => void;
   onNoteRenamed?: (newPath: string, newTitle: string) => void;
@@ -259,6 +270,10 @@ export default function NoteEditor({
   onToggleSplit,
   onBackToLibrary,
   backLabel,
+  diaryNeighbors,
+  diaryName,
+  onRenameDiary,
+  isDiary = false,
   onClose,
   onNoteGone,
   onNoteRenamed,
@@ -1166,9 +1181,25 @@ export default function NoteEditor({
             {title}
           </button>
         ) : (
-          <span className="min-w-0 max-w-full truncate text-body font-medium text-primary" title={notePath}>
-            {title}
+          <span className="flex min-w-0 max-w-full items-baseline gap-1.5" title={notePath}>
+            <span className="flex-shrink-0 text-body font-medium text-primary">{title}</span>
+            {diaryName && (
+              <span className="min-w-0 truncate text-body font-medium text-[var(--accent-text)]">
+                {diaryName}
+              </span>
+            )}
           </span>
+        )}
+        {onRenameDiary && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onRenameDiary}
+            title={t["menu.rename"]}
+            aria-label={t["menu.rename"]}
+          >
+            <Pencil size={14} />
+          </Button>
         )}
         {dirty ? (
           <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] flex-shrink-0" title={t["editor.unsaved"]} />
@@ -1182,14 +1213,40 @@ export default function NoteEditor({
     return {
       title: titleNode,
       controls: (
-        <SegmentedToggle
-          value={mode}
-          onChange={switchMode}
-          options={[
-            { value: "edit", label: t["editor.edit"], icon: Pencil },
-            { value: "read", label: t["editor.reading"], icon: BookOpen },
-          ]}
-        />
+        <>
+          {diaryNeighbors && (
+            <span className="flex items-center gap-0.5">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                disabled={!diaryNeighbors.previous.date}
+                onClick={diaryNeighbors.previous.onOpen}
+                title={`${t["growth.diary.previous"]}${diaryNeighbors.previous.date ? ` · ${diaryNeighbors.previous.date}` : ""}`}
+                aria-label={`${t["growth.diary.previous"]}${diaryNeighbors.previous.date ? ` · ${diaryNeighbors.previous.date}` : ""}`}
+              >
+                <ChevronLeft size={15} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                disabled={!diaryNeighbors.next.date}
+                onClick={diaryNeighbors.next.onOpen}
+                title={`${t["growth.diary.next"]}${diaryNeighbors.next.date ? ` · ${diaryNeighbors.next.date}` : ""}`}
+                aria-label={`${t["growth.diary.next"]}${diaryNeighbors.next.date ? ` · ${diaryNeighbors.next.date}` : ""}`}
+              >
+                <ChevronRight size={15} />
+              </Button>
+            </span>
+          )}
+          <SegmentedToggle
+            value={mode}
+            onChange={switchMode}
+            options={[
+              { value: "edit", label: t["editor.edit"], icon: Pencil },
+              { value: "read", label: t["editor.reading"], icon: BookOpen },
+            ]}
+          />
+        </>
       ),
       actions: embedded ? insertButton : (
         <>
@@ -1210,8 +1267,9 @@ export default function NoteEditor({
       ),
     };
   }, [
-    backLabel, dirty, draftTitle, embedded, finishRename, mode, notePath, onBackToLibrary, onClose,
-    onToggleSplit, openInsert, renamable, renaming, savedAt, splitOpen, startRename, switchMode, t, title,
+    backLabel, diaryName, diaryNeighbors, dirty, draftTitle, embedded, finishRename, mode,
+    notePath, onBackToLibrary, onClose, onRenameDiary, onToggleSplit, openInsert, renamable,
+    renaming, savedAt, splitOpen, startRename, switchMode, t, title,
   ]);
 
   useToolbarContribution(toolbarScope, toolbar);
@@ -1272,6 +1330,7 @@ export default function NoteEditor({
         <InsertModal
           vaultPath={vaultPath}
           notePath={notePath}
+          isDiary={isDiary}
           onInsert={insertAtCursor}
           onClose={() => setInsertOpen(false)}
         />

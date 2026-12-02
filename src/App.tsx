@@ -242,7 +242,7 @@ export default function App() {
         "diary",
       );
       if (vaultLock.isLocked(diaryPath)) {
-        vaultLock.requestUnlock(diaryPath, () => openDoc(doc));
+        vaultLock.requestUnlock(diaryPath, () => openDoc(doc), t["growth.view.diary"]);
       } else {
         openDoc(doc);
       }
@@ -257,12 +257,12 @@ export default function App() {
     const fallbackTitle = detail.path.split(/[\\/]/).pop()?.replace(/\.md$/i, "") ?? detail.path;
     const doc = makeNoteDoc(target.path, detail.path, detail.title || fallbackTitle);
     if (vaultLock.isLocked(target.path)) {
-      vaultLock.requestUnlock(target.path, () => openDoc(doc));
+      vaultLock.requestUnlock(target.path, () => openDoc(doc), target.name);
     } else {
       openDoc(doc);
     }
     return true;
-  }, [openDoc, vaultLock, state.diaryVaultPath]);
+  }, [openDoc, t, vaultLock, state.diaryVaultPath]);
 
   // Deep links land before or after hydration; WorkspaceProvider merges both.
   // A link that arrives before the vault list is known waits for it.

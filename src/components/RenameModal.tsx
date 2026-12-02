@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { useT } from "../i18n";
 import PromptModal from "./PromptModal";
@@ -11,9 +12,11 @@ interface Props {
   icon?: LucideIcon;
   placeholder?: string;
   multiline?: boolean;
+  /** Optional extra footer action, e.g. clearing a diary display name. */
+  secondaryAction?: { label: ReactNode; icon?: LucideIcon; onClick: () => void };
 }
 
-export default function RenameModal({ open, initialValue, onClose, onSubmit, title, icon, placeholder, multiline }: Props) {
+export default function RenameModal({ open, initialValue, onClose, onSubmit, title, icon, placeholder, multiline, secondaryAction }: Props) {
   const { t } = useT();
 
   return (
@@ -24,6 +27,7 @@ export default function RenameModal({ open, initialValue, onClose, onSubmit, tit
       initialValue={initialValue}
       placeholder={placeholder}
       multiline={multiline}
+      secondaryAction={secondaryAction}
       onSubmit={onSubmit}
       onClose={onClose}
     />

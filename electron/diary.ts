@@ -20,9 +20,14 @@ import {
 import type {
   DiaryActivityEntry,
   DiaryActivityResult,
+  DiaryAdjacentEntry,
+  DiaryAdjacentResult,
+  DiaryDatesResult,
   DiaryEntrySummary,
   DiaryListResult,
   DiaryMarksResult,
+  DiaryMoveResult,
+  DiaryNamesResult,
   DiaryOpenResult,
   DiaryTodayResult,
 } from "../src/shared/models";
@@ -370,6 +375,58 @@ export function setDiaryMark(
   return { dates: sorted };
 }
 
+const DIARY_NAMES_FILE = "diary-names.json";
+
+/** Read the date → display-name map; invalid entries are dropped. */
+function readDiaryNames(vaultPath: string): Record<string, string> {
+  const raw = readSidecar<{ names?: unknown }>(
+    path.join(vaultPath, ".prism"),
+    DIARY_NAMES_FILE,
+  );
+  const source = raw?.names && typeof raw.names === "object" && !Array.isArray(raw.names)
+    ? raw.names as Record<string, unknown>
+    : {};
+  const names: Record<string, string> = {};
+  for (const [date, name] of Object.entries(source)) {
+    if (!isDiaryDate(date) || typeof name !== "string") continue;
+    const trimmed = name.trim();
+    if (trimmed) names[date] = trimmed;
+  }
+  return names;
+}
+
+/** Names are plaintext metadata; the vault must be unlocked to read them. */
+export function getDiaryNames(vaultPath: string): DiaryNamesResult {
+  assertDiaryPrivate(vaultPath);
+  assertUnlocked(vaultPath);
+  return { names: readDiaryNames(vaultPath) };
+}
+
+/**
+ * Set or clear (empty name) one diary's display name. Purely visual: the file
+ * name, the date and every other diary feature stay untouched.
+ */
+export function setDiaryName(
+  vaultPath: string,
+  date: string,
+  name: string,
+): DiaryNamesResult {
+  assertDiaryPrivate(vaultPath);
+  assertUnlocked(vaultPath);
+  if (!isDiaryDate(date)) throw new Error("DIARY_DATE_INVALID");
+  const names = readDiaryNames(vaultPath);
+  const trimmed = name.trim();
+  if (trimmed) names[date] = trimmed;
+  else delete names[date];
+  const sorted: Record<string, string> = {};
+  for (const key of Object.keys(names).sort()) sorted[key] = names[key];
+  writeSidecar(path.join(vaultPath, ".prism"), DIARY_NAMES_FILE, {
+    version: 1,
+    names: sorted,
+  });
+  return { names: sorted };
+}
+
 export interface DiaryOpenInternal extends DiaryOpenResult {
   content: string;
 }
@@ -389,4 +446,200 @@ export async function openOrCreateDiary(vaultPath: string, date: string): Promis
     await io.writeText(filePath, content);
   });
   return { path: filePath, created: true, content };
+}
+
+/**
+ * Move a diary entry to another date. The date lives in the file name, so this
+ * renames across year folders and carries the date-keyed metadata (star,
+ * display name, activity index) along. Existing target entries are never
+ * overwritten.
+ */
+export async function moveDiaryEntry(
+  vaultPath: string,
+  fromDate: string,
+  toDate: string,
+): Promise<DiaryMoveResult> {
+  assertDiaryPrivate(vaultPath);
+  assertUnlocked(vaultPath);
+  if (!isDiaryDate(fromDate) || !isDiaryDate(toDate)) throw new Error("DIARY_DATE_INVALID");
+  if (fromDate === toDate) throw new Error("DIARY_DATE_UNCHANGED");
+  const fromPath = diaryFilePath(vaultPath, fromDate);
+  const toPath = diaryFilePath(vaultPath, toDate);
+  let sourceExists = false;
+  try { sourceExists = fs.statSync(fromPath).isFile(); } catch { /* missing */ }
+  if (!sourceExists) throw new Error("DIARY_SOURCE_MISSING");
+  let targetExists = false;
+  try { targetExists = fs.statSync(toPath).isFile(); } catch { /* free */ }
+  if (targetExists) throw new Error("DIARY_DATE_TAKEN");
+
+  let content = "";
+  await withVaultIO(vaultPath, async (io) => {
+    content = await io.text(fromPath);
+    await io.writeText(toPath, content);
+  });
+  try {
+    await fs.promises.unlink(fromPath);
+  } catch (error) {
+    // Never leave two entries behind if the old file cannot be removed.
+    try { await fs.promises.unlink(toPath); } catch { /* best effort */ }
+    throw error;
+  }
+  // Moving across years can leave the old year folder empty.
+  if (fromDate.slice(0, 4) !== toDate.slice(0, 4)) {
+    try { fs.rmdirSync(path.dirname(fromPath)); } catch { /* not empty / missing */ }
+  }
+
+  moveDiaryDateMetadata(vaultPath, fromDate, toDate, content.trim().length);
+  yearsCache.delete(pathKey(vaultPath));
+  return { path: toPath, date: toDate };
+}
+
+/** Entries in one year folder, sorted oldest → newest. */
+function diaryEntriesInYear(
+  vaultPath: string,
+  year: number,
+): DiaryAdjacentEntry[] {
+  const dir = path.join(vaultPath, String(year));
+  if (!isPathInside(vaultPath, dir)) return [];
+  const entries: DiaryAdjacentEntry[] = [];
+  for (const file of listMarkdownFiles(dir)) {
+    const date = dateFromFileName(file);
+    if (date) entries.push({ path: file, date });
+  }
+  entries.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return entries;
+}
+
+/** The archive hides empty bodies; navigation must skip them too. */
+async function firstNonEmptyDiaryEntry(
+  vaultPath: string,
+  candidates: DiaryAdjacentEntry[],
+): Promise<DiaryAdjacentEntry | null> {
+  if (candidates.length === 0) return null;
+  let found: DiaryAdjacentEntry | null = null;
+  await withVaultIO(vaultPath, async (io) => {
+    for (const candidate of candidates) {
+      try {
+        const content = await io.text(candidate.path);
+        if (!isDiaryBodyEmpty(content)) {
+          found = candidate;
+          return;
+        }
+      } catch {
+        // An unreadable/corrupt entry must not block navigation.
+      }
+    }
+  });
+  return found;
+}
+
+/**
+ * Nearest entries before / after a date, skipping dates without a written
+ * diary. Crosses year folders in both directions.
+ */
+export async function getAdjacentDiaryEntries(
+  vaultPath: string,
+  date: string,
+): Promise<DiaryAdjacentResult> {
+  assertDiaryPrivate(vaultPath);
+  assertUnlocked(vaultPath);
+  if (!isDiaryDate(date)) throw new Error("DIARY_DATE_INVALID");
+  const year = Number(date.slice(0, 4));
+  const years = listYears(vaultPath); // newest → oldest
+  const previousYears = years.filter((value) => value <= year);
+  const nextYears = years.filter((value) => value >= year).sort((a, b) => a - b);
+
+  let previous: DiaryAdjacentEntry | null = null;
+  for (const candidateYear of previousYears) {
+    const candidates = diaryEntriesInYear(vaultPath, candidateYear)
+      .filter((entry) => candidateYear < year || entry.date < date)
+      .reverse();
+    previous = await firstNonEmptyDiaryEntry(vaultPath, candidates);
+    if (previous) break;
+  }
+
+  let next: DiaryAdjacentEntry | null = null;
+  for (const candidateYear of nextYears) {
+    const candidates = diaryEntriesInYear(vaultPath, candidateYear)
+      .filter((entry) => candidateYear > year || entry.date > date);
+    next = await firstNonEmptyDiaryEntry(vaultPath, candidates);
+    if (next) break;
+  }
+
+  return { previous, next };
+}
+
+/** Dates that already have a written entry, used to disable the backfill picker. */
+export async function listDiaryDates(vaultPath: string): Promise<DiaryDatesResult> {
+  assertDiaryPrivate(vaultPath);
+  assertUnlocked(vaultPath);
+  const dates: string[] = [];
+  for (const year of listYears(vaultPath)) {
+    const dir = path.join(vaultPath, String(year));
+    if (!isPathInside(vaultPath, dir)) continue;
+    const files = listMarkdownFiles(dir);
+    if (files.length === 0) continue;
+    const found = await withVaultIO(vaultPath, async (io) => {
+      const results = await mapWithConcurrency(files, LIST_READ_CONCURRENCY, async (file) => {
+        const date = dateFromFileName(file);
+        if (!date) return null;
+        try {
+          const content = await io.text(file);
+          return isDiaryBodyEmpty(content) ? null : date;
+        } catch {
+          return null;
+        }
+      });
+      return results.filter((date): date is string => date !== null);
+    });
+    dates.push(...found);
+  }
+  dates.sort();
+  return { dates };
+}
+
+/** Keep the date-keyed sidecars in step with a moved entry. */
+function moveDiaryDateMetadata(
+  vaultPath: string,
+  fromDate: string,
+  toDate: string,
+  chars: number,
+): void {
+  const marks = new Set(readDiaryMarks(vaultPath));
+  if (marks.delete(fromDate)) {
+    marks.add(toDate);
+    writeSidecar(path.join(vaultPath, ".prism"), DIARY_MARKS_FILE, {
+      version: 1,
+      dates: [...marks].sort(),
+    });
+  }
+
+  const names = readDiaryNames(vaultPath);
+  if (Object.prototype.hasOwnProperty.call(names, fromDate)) {
+    const name = names[fromDate];
+    delete names[fromDate];
+    names[toDate] = name;
+    const sorted: Record<string, string> = {};
+    for (const key of Object.keys(names).sort()) sorted[key] = names[key];
+    writeSidecar(path.join(vaultPath, ".prism"), DIARY_NAMES_FILE, {
+      version: 1,
+      names: sorted,
+    });
+  }
+
+  // The locked-state heatmap prefers the activity index when one exists. Only
+  // update a year that already has an index; otherwise the file listing is the
+  // source of truth, and a one-day index would hide the rest of that year.
+  const cache = loadDiaryActivity();
+  const vaultCache = cache[pathKey(vaultPath)];
+  if (!vaultCache) return;
+  const fromYear = String(fromDate.slice(0, 4));
+  const toYear = String(toDate.slice(0, 4));
+  const fromMap = vaultCache[fromYear];
+  if (fromMap && Object.prototype.hasOwnProperty.call(fromMap, fromDate)) {
+    delete fromMap[fromDate];
+  }
+  const toMap = vaultCache[toYear];
+  if (toMap && chars > 0) toMap[toDate] = chars;
+  saveDiaryActivity();
 }
