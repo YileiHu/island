@@ -48,7 +48,7 @@ export default function SectionCard({
   headerRef,
   headerProps,
   onHeaderContextMenu,
-  bodyClassName = "p-2",
+  bodyClassName = "p-3",
   bodyRef,
   className = "",
   style,
@@ -63,7 +63,7 @@ export default function SectionCard({
     <div
       ref={cardRef}
       style={{ ...(fullTint ? { backgroundColor: fullTint } : {}), ...style }}
-      className={`border rounded-card bg-surface overflow-hidden transition-colors ${
+      className={`border rounded-card bg-[var(--c-card)] overflow-hidden transition-colors ${
         overlay
           ? "shadow-drag border-[var(--accent)]"
           : accent

@@ -896,9 +896,9 @@ function RowGallery() {
 // ---------------------------------------------------------------------------
 
 function ImageTileGallery() {
-  const tiles = (count: number) =>
+  const tiles = (count: number, widthClass = "w-40 flex-shrink-0") =>
     Array.from({ length: count }, (_, index) => (
-      <div key={index} className="image-tile w-40 flex-shrink-0">
+      <div key={index} className={`image-tile ${widthClass}`}>
         <div className="flex h-full w-full items-center justify-center text-faint">
           <ImageIcon size={22} />
         </div>
@@ -908,10 +908,15 @@ function ImageTileGallery() {
   return (
     <Section
       title="Image tiles"
-      note="`.image-tile` / `.image-tile-zoom` / `.surface-inset p-2`；作品缩略图与图片槽共用的样式。"
+      note="`.image-tile` / `.image-tile-zoom` + `SectionCard` 卡片底板；作品缩略图与图片槽共用的样式。"
     >
-      <Sample name="image-tile · 横向轨道（surface-inset p-2）">
-        <div className="surface-inset flex w-full min-w-0 gap-3 overflow-x-auto p-2">
+      <Sample name="image-tile · 横向轨道（卡片底板）">
+        <SectionCard
+          title=""
+          showHeader={false}
+          className="w-full min-w-0"
+          bodyClassName="flex min-w-0 gap-3 overflow-x-auto p-2"
+        >
           {tiles(2)}
           <div className="relative w-40 flex-shrink-0">
             <div className="image-tile w-full">
@@ -930,18 +935,23 @@ function ImageTileGallery() {
             <ImagePlus size={18} />
             <span className="text-caption">添加图片</span>
           </Button>
-        </div>
+        </SectionCard>
         <p className="mt-2 text-caption text-muted">
-          宽度由调用方给（`w-40` / `w-full`），轨道继续用 `.surface-inset` + `p-2`；空位是轨道自带的底色。
+          宽度由调用方给（`w-40` / `w-full`）；底板用 `SectionCard`，横向滚动在 body 内，空位是卡片底色。
         </p>
       </Sample>
 
-      <Sample name="image-tile · 竖向轨道（surface-inset p-2）">
-        <div className="surface-inset flex max-h-[260px] w-48 flex-col items-center gap-3 overflow-y-auto p-2">
-          {tiles(3)}
-        </div>
+      <Sample name="image-tile · 竖向轨道（卡片底板）">
+        <SectionCard
+          title=""
+          showHeader={false}
+          className="flex max-h-[260px] w-44 flex-col"
+          bodyClassName="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-2"
+        >
+          {tiles(3, "w-full flex-shrink-0")}
+        </SectionCard>
         <p className="mt-2 text-caption text-muted">
-          竖向轨同样是 160px 切片 + 原生纵向滚动条；`items-center` 让左右留白对称。
+          竖向轨用 `SectionCard` 做底板，切片 `w-full` 填满，四周留白都来自 `p-2`。
         </p>
       </Sample>
 

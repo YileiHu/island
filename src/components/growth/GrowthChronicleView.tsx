@@ -257,7 +257,7 @@ function YearStatsTable({ stats, year }: { stats: YearStats; year: number }) {
     <SectionCard
       title={`${year} · ${t["growth.chronicle.statsTitle"]}`}
       accent
-      bodyClassName="p-4"
+      bodyClassName="p-3"
       style={{ borderWidth: 2, borderColor: "var(--accent)" }}
     >
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,140px),1fr))] gap-6">
@@ -323,7 +323,7 @@ function ChronicleEventsCard({
     <SectionCard
       title={t["growth.chronicle.yearEvents"]}
       count={entries.length}
-      bodyClassName="min-h-0 flex-1 overflow-y-auto p-2"
+      bodyClassName="min-h-0 flex-1 overflow-y-auto p-3"
       className="flex max-h-[520px] min-w-0 flex-col"
     >
       {groups.length === 0 ? (
@@ -379,7 +379,7 @@ function ChronicleWorksCard({
     <SectionCard
       title={t["growth.artifacts"]}
       count={artifacts.length}
-      bodyClassName="min-h-0 flex-1 overflow-y-auto p-2"
+      bodyClassName="min-h-0 flex-1 overflow-y-auto p-3"
       className="flex max-h-[520px] min-w-0 flex-col"
     >
       {artifacts.length === 0 ? (
@@ -1025,7 +1025,7 @@ export default function GrowthChronicleView({
                     >
                       <SectionCard
                         title={t["growth.chronicle.yearSummary"]}
-                        bodyClassName="p-4"
+                        bodyClassName="p-3"
                         className="h-full"
                       >
                         <p className="whitespace-pre-wrap text-body leading-relaxed text-secondary">

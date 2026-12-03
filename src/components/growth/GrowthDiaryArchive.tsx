@@ -773,7 +773,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
                     title={monthLabel(month, lang)}
                     count={items.length}
                     className="mt-3"
-                    bodyClassName="p-1"
+                    bodyClassName="p-3"
                     style={activeMonth === "all"
                       ? { contentVisibility: "auto", containIntrinsicSize: "320px" }
                       : undefined}

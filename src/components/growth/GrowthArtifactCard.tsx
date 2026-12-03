@@ -1,5 +1,6 @@
 import { ExternalLink, ImageIcon, Pencil, Trash2 } from "lucide-react";
 import Badge from "../Badge";
+import SectionCard from "../SectionCard";
 import type { MenuItem } from "../ContextMenu";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useT } from "../../i18n";
@@ -55,42 +56,49 @@ export default function GrowthArtifactCard({ artifact, onOpen, onEdit, onDelete 
         event.preventDefault();
         onOpen(artifact);
       }}
-      className="group flex cursor-pointer flex-col overflow-hidden rounded-card border border-line/60 bg-surface transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-popover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60"
+      className="group flex h-full cursor-pointer flex-col rounded-card card-interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60"
     >
-      <div className="relative aspect-[16/10] w-full overflow-hidden bg-elevated">
-        {cover ? (
-          <img
-            src={cover}
-            alt=""
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-faint">
-            <ImageIcon size={22} />
-          </div>
-        )}
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1 p-2.5">
-        <span className="line-clamp-2 text-body font-medium leading-snug text-primary">
-          {artifact.title}
-        </span>
-        {blurb ? (
-          <span className="line-clamp-2 text-caption leading-relaxed text-faint">{blurb}</span>
-        ) : (
-          <Badge variant="outline" className="w-fit text-warning">
-            {t["growth.artifactNeedsContent"]}
-          </Badge>
-        )}
-        <span className="mt-auto flex min-w-0 items-center gap-1.5 pt-1.5 text-caption text-faint">
-          <Badge variant="outline" className="flex-shrink-0">
-            {t[ARTIFACT_KIND_KEYS[artifact.kind]]}
-          </Badge>
-          {artifact.capabilityName && (
-            <span className="min-w-0 truncate">{artifact.capabilityName}</span>
+      <SectionCard
+        title=""
+        showHeader={false}
+        className="flex min-h-0 flex-1 flex-col"
+        bodyClassName="flex min-h-0 flex-1 flex-col"
+      >
+        <div className="relative aspect-[16/10] w-full overflow-hidden bg-elevated">
+          {cover ? (
+            <img
+              src={cover}
+              alt=""
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-faint">
+              <ImageIcon size={22} />
+            </div>
           )}
-          <span className="ml-auto flex-shrink-0 tabular-nums">{date}</span>
-        </span>
-      </div>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-1 p-3">
+          <span className="line-clamp-2 text-body font-medium leading-snug text-primary">
+            {artifact.title}
+          </span>
+          {blurb ? (
+            <span className="line-clamp-2 text-caption leading-relaxed text-faint">{blurb}</span>
+          ) : (
+            <Badge variant="outline" className="w-fit text-warning">
+              {t["growth.artifactNeedsContent"]}
+            </Badge>
+          )}
+          <span className="mt-auto flex min-w-0 items-center gap-1.5 pt-1.5 text-caption text-faint">
+            <Badge variant="outline" className="flex-shrink-0">
+              {t[ARTIFACT_KIND_KEYS[artifact.kind]]}
+            </Badge>
+            {artifact.capabilityName && (
+              <span className="min-w-0 truncate">{artifact.capabilityName}</span>
+            )}
+            <span className="ml-auto flex-shrink-0 tabular-nums">{date}</span>
+          </span>
+        </div>
+      </SectionCard>
     </div>
   );
 }

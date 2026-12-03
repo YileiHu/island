@@ -1,6 +1,6 @@
 {
   "name": "island",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Local-first personal knowledge management desktop app",
   "main": "dist-electron/main.js",
   "scripts": {

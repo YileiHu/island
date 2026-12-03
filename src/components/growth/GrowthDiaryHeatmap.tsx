@@ -12,6 +12,7 @@ import { plainTextExcerpt } from "../../lib/growth";
 import { useContextMenu } from "../../lib/useContextMenu";
 import type { MenuItem } from "../ContextMenu";
 import type { DiaryActivityEntry, DiaryEntrySummary } from "../../shared/models";
+import SectionCard from "../SectionCard";
 import GrowthTooltip from "./GrowthTooltip";
 
 const DAY_MS = 86_400_000;
@@ -197,7 +198,12 @@ export default function GrowthDiaryHeatmap({
   }, [entries, lang, todayKey, weekStart, year]);
 
   return (
-    <section ref={sectionRef} className="rounded-card border border-strong/40 bg-surface p-3">
+    <SectionCard
+      title=""
+      showHeader={false}
+      cardRef={(node) => { sectionRef.current = node; }}
+      bodyClassName="p-3"
+    >
       <div className="overflow-x-auto">
         <div className="min-w-[620px]">
           <div
@@ -319,6 +325,6 @@ export default function GrowthDiaryHeatmap({
           </span>
         </GrowthTooltip>
       )}
-    </section>
+    </SectionCard>
   );
 }

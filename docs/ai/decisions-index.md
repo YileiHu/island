@@ -45,7 +45,7 @@
 - D-097 主题作者模型：主题数据在 `src/shared/themes.ts`，组件不写主题特例。
 - D-106 虚线占位统一 `DashedCard`。
 - D-109 / D-112 / D-114 等级字母使用 `GrowthGradeMark` / Orbitron；C–SS 配色整体下移一档，SSS 黑底 + 彩虹；text / display 是裸字。
-- D-123 / D-127 / D-128 图片槽统一 `.surface-inset` / 原生滚动条 / `.image-tile`。
+- D-123 / D-127 / D-128 图片槽统一原生滚动条 / `.image-tile`；底板用 `SectionCard`（2026-12 起，`.surface-inset` 已删除）。
 - D-148 图片控件不在图片上叠按钮；更换 / 移除放在图片下方控制栏。
 
 ## 养成 / 日记

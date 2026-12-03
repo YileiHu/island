@@ -25,6 +25,7 @@ import { capabilityDisplay, capabilityGap, levelGrade } from "../../lib/growth";
 import GrowthGradeMark from "./GrowthGradeMark";
 import GrowthDisplayTitle from "./GrowthDisplayTitle";
 import GrowthDomainBadge from "./GrowthDomainBadge";
+import { DETAIL_LIST_GRID_WIDTH, DETAIL_TWO_COLUMN_WIDTH } from "./layout";
 import {
   SSS_FILL,
   SSS_RAINBOW_CONIC,
@@ -98,8 +99,8 @@ export default function GrowthCapabilityCard({
   const [bodyRef, { width }] = useElementSize<HTMLDivElement>();
   // Wide: both panes stay put and each list scrolls inside its own well.
   // Narrow: the document body scrolls normally.
-  const twoColumn = width >= 900;
-  const gridLists = twoColumn && width >= 1000;
+  const twoColumn = width >= DETAIL_TWO_COLUMN_WIDTH;
+  const gridLists = twoColumn && width >= DETAIL_LIST_GRID_WIDTH;
 
   const capabilityId = capability?.id ?? null;
 
@@ -324,7 +325,7 @@ export default function GrowthCapabilityCard({
       palette={gradePalette}
       className={`flex-shrink-0${sovereignBorder ? " sss-card" : ""}`}
       style={summaryStyle}
-      bodyClassName="space-y-3 px-4 pt-2.5 pb-4"
+      bodyClassName="space-y-3 p-3"
       halo={!sovereignBorder}
       titleSlot={summaryHeader}
     >
@@ -372,7 +373,7 @@ export default function GrowthCapabilityCard({
       count={relatedChallenges.length}
       tintColor={tagColor("violet")}
       className={`flex min-h-0 flex-col ${listClass}`}
-      bodyClassName="min-h-0 flex-1 overflow-y-auto p-2"
+      bodyClassName="min-h-0 flex-1 overflow-y-auto p-3"
     >
       {visibleChallenges.length === 0 ? (
         <EmptyState size="card" text={t["growth.capability.noChallenges"]} />
@@ -417,7 +418,7 @@ export default function GrowthCapabilityCard({
       count={relatedCount}
       tintColor={tagColor("green")}
       className={`flex min-h-0 flex-col ${listClass}`}
-      bodyClassName="min-h-0 flex-1 overflow-y-auto p-2"
+      bodyClassName="min-h-0 flex-1 overflow-y-auto p-3"
       headerActions={
         <Button
           variant="ghost"
@@ -456,7 +457,7 @@ export default function GrowthCapabilityCard({
       count={evidence.length}
       tintColor={tagColor("gold")}
       className={`flex min-h-0 flex-col ${listClass}`}
-      bodyClassName="min-h-0 flex-1 overflow-y-auto p-2"
+      bodyClassName="min-h-0 flex-1 overflow-y-auto p-3"
       headerActions={
         <Button
           variant="ghost"
@@ -549,24 +550,20 @@ export default function GrowthCapabilityCard({
         <div
           className={
             twoColumn
-              ? "grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-[minmax(0,1fr)_380px] gap-6"
-              : "flex flex-col gap-5"
+              ? "grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-[minmax(0,1fr)_380px] gap-4"
+              : "flex flex-col gap-4"
           }
         >
-          <div
-            className={
-              twoColumn ? "flex min-h-0 flex-col gap-3" : "flex flex-col gap-4"
-            }
-          >
+          <div className="flex min-h-0 flex-col gap-4">
             {summaryCard}
 
             <div
               className={
                 twoColumn
                   ? gridLists
-                    ? "grid min-h-0 flex-1 grid-cols-2 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-3"
-                    : "flex min-h-0 flex-1 flex-col gap-3"
-                  : "flex flex-col gap-3"
+                    ? "grid min-h-0 flex-1 grid-cols-2 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-4"
+                    : "flex min-h-0 flex-1 flex-col gap-4"
+                  : "flex flex-col gap-4"
               }
             >
               {definitionCard}
@@ -576,17 +573,18 @@ export default function GrowthCapabilityCard({
             </div>
           </div>
 
-          <aside
-            className={`flex min-h-0 flex-col rounded-card border border-strong/40 bg-surface p-2 ${
-              twoColumn ? "h-full" : "h-[300px] flex-shrink-0"
-            }`}
+          <SectionCard
+            title=""
+            showHeader={false}
+            className={`flex min-h-0 flex-col ${twoColumn ? "h-full" : "h-[300px] flex-shrink-0"}`}
+            bodyClassName="flex min-h-0 flex-1 flex-col p-3"
           >
             <header className="flex flex-shrink-0 items-center gap-2 px-1 pb-2">
               <span className="text-caption text-muted">{t["growth.snapshotHistory"]}</span>
               <span className="text-caption tabular-nums text-faint">{snapshots.length}</span>
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto">{snapshotRows}</div>
-          </aside>
+          </SectionCard>
         </div>
       </div>
 

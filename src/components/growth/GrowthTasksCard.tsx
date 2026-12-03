@@ -5,6 +5,7 @@ import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
 import Input from "../Input";
 import ItemRow from "../ItemRow";
+import SectionCard from "../SectionCard";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { dateKey } from "../../lib/dates";
@@ -114,7 +115,12 @@ export default function GrowthTasksCard({
   };
 
   return (
-    <section className="flex h-full w-full min-h-0 min-w-0 flex-col rounded-card border border-strong/40 bg-surface p-3">
+    <SectionCard
+      title=""
+      showHeader={false}
+      className="flex h-full w-full min-h-0 min-w-0 flex-col"
+      bodyClassName="flex min-h-0 flex-1 flex-col p-3"
+    >
       <Input
         className="w-full min-w-0"
         value={title}
@@ -185,6 +191,6 @@ export default function GrowthTasksCard({
         onConfirm={clearCompleted}
         onClose={() => setClearingCompleted(false)}
       />
-    </section>
+    </SectionCard>
   );
 }

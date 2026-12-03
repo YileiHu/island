@@ -369,7 +369,6 @@ export default function GrowthChallengeBoard({
           season={activeSeason}
           ordinal={seasonOrdinal}
           challenges={challenges}
-          onNewChallenge={() => setChallengeModal({ open: true, challenge: null })}
           onOpenChallenge={(challenge) => setDetail(challenge)}
         />
       ) : (
@@ -408,7 +407,7 @@ export default function GrowthChallengeBoard({
               </div>
             )
           }
-          bodyClassName="p-2"
+          bodyClassName="p-3"
         >
           {seasonChallenges.length === 0 ? (
             <div className="flex justify-center py-6">
@@ -523,7 +522,7 @@ export default function GrowthChallengeBoard({
             <span className="text-caption tabular-nums text-faint">{seasonArtifacts.length}</span>
           </header>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {seasonArtifacts.length === 0 ? (
               <DashedCard
                 shape="card"

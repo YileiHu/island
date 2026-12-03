@@ -85,7 +85,7 @@
 | [dates.ts](../../src/lib/dates.ts) | `MonthGridCell`, `addDays`, `buildMonthGrid`, `dateKey`, `dateKeySpan`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `minDateKey`, `monthLabel`, `parseDateKey`, `parseSqliteTime` |
 | [diaryCache.ts](../../src/lib/diaryCache.ts) | `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView` |
 | [diaryVault.ts](../../src/lib/diaryVault.ts) | `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState` |
-| [growth.ts](../../src/lib/growth.ts) | `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `SeasonProgress`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `challengeHasContent`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `globalCurve`, `growthCoverUrl`, `isActive`, `levelGrade`, `levelIndex`, `levelScore`, `passedChallengeCount`, `plainTextExcerpt`, `portableShare`, `requiredChallengeCount`, `scoreLevel`, `seasonArtifacts`, `seasonOrdinalOf`, `seasonProgress`, `seasonTimeline`, `yearCurve` |
+| [growth.ts](../../src/lib/growth.ts) | `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `challengeHasContent`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `globalCurve`, `growthCoverUrl`, `isActive`, `levelGrade`, `levelIndex`, `levelScore`, `passedChallengeCount`, `plainTextExcerpt`, `portableShare`, `requiredChallengeCount`, `scoreLevel`, `seasonArtifacts`, `seasonOrdinalOf`, `seasonTimeline`, `yearCurve` |
 | [imageFocus.ts](../../src/lib/imageFocus.ts) | `coverImageStyle`, `normalizeCoverTransform` |
 | [librarySelection.ts](../../src/lib/librarySelection.ts) | `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection` |
 | [modalStack.ts](../../src/lib/modalStack.ts) | `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer` |
@@ -161,7 +161,7 @@
 
 ## CSS 变量（`src/index.css`，值随主题/模式变化）
 
-- 表面 / 文字 / 线：`--c-base` `--c-chrome-base` `--c-chrome-elevated` `--c-chrome-faint` `--c-chrome-hover` `--c-chrome-line` `--c-chrome-muted` `--c-chrome-overlay` `--c-chrome-primary` `--c-chrome-secondary` `--c-chrome-strong` `--c-chrome-surface` `--c-chrome-tertiary` `--c-chrome-tint` `--c-elevated` `--c-faint` `--c-hover` `--c-line` `--c-muted` `--c-overlay` `--c-primary` `--c-secondary` `--c-strong` `--c-surface` `--c-tertiary` `--c-tint`
+- 表面 / 文字 / 线：`--c-base` `--c-card` `--c-chrome-base` `--c-chrome-elevated` `--c-chrome-faint` `--c-chrome-hover` `--c-chrome-line` `--c-chrome-muted` `--c-chrome-overlay` `--c-chrome-primary` `--c-chrome-secondary` `--c-chrome-strong` `--c-chrome-surface` `--c-chrome-tertiary` `--c-chrome-tint` `--c-elevated` `--c-faint` `--c-hover` `--c-line` `--c-muted` `--c-overlay` `--c-primary` `--c-secondary` `--c-strong` `--c-surface` `--c-tertiary` `--c-tint`
 - 强调色：`--accent` `--accent-2` `--accent-2-rgb` `--accent-border` `--accent-hover` `--accent-muted` `--accent-rgb` `--accent-text`
 - 外壳 / 侧栏：`--chrome-bg` `--chrome-flat` `--chrome-tint` `--header-bg` `--header-fade` `--ring-subtle` `--sidebar-base` `--sidebar-bg` `--sidebar-bg-top` `--sidebar-item-active` `--sidebar-item-hover` `--window-ring`
 - 凹槽 / 凸起：`--inset-bg` `--inset-border` `--raised-bg` `--raised-highlight` `--raised-shadow`
@@ -172,6 +172,6 @@
 
 ## 共用样式类
 
-`.accent-focus` `.accent-ring` `.active-bar` `.active-bar-neutral` `.anim-bar` `.anim-exit` `.anim-exit-pop` `.anim-fade-in` `.anim-menu` `.anim-menu-up` `.anim-overlay` `.anim-pop` `.anim-toast` `.app-header` `.app-main` `.app-shell` `.chrome-bg` `.field-inset` `.field-label` `.image-tile` `.image-tile-zoom` `.pane-enter` `.panel-floating` `.scrollbar-none` `.segmented-option` `.segmented-toggle` `.stagger-fade` `.stagger-in` `.surface-inset` `.surface-raised` `.surface-raised-fill` `.switch-thumb` `.switch-track` `.tab-close` `.tab-fade-left` `.tab-fade-right` `.theme-active` `.theme-hover` `.theme-hover-accent` `.toolbar-band`
+`.accent-focus` `.accent-ring` `.active-bar` `.active-bar-neutral` `.anim-bar` `.anim-exit` `.anim-exit-pop` `.anim-fade-in` `.anim-menu` `.anim-menu-up` `.anim-overlay` `.anim-pop` `.anim-toast` `.app-header` `.app-main` `.app-shell` `.card-interactive` `.chrome-bg` `.field-inset` `.field-label` `.image-tile` `.image-tile-zoom` `.pane-enter` `.panel-floating` `.scrollbar-none` `.segmented-option` `.segmented-toggle` `.stagger-fade` `.stagger-in` `.surface-raised` `.surface-raised-fill` `.switch-thumb` `.switch-track` `.tab-close` `.tab-fade-left` `.tab-fade-right` `.theme-active` `.theme-hover` `.theme-hover-accent` `.toolbar-band`
 
 > 编辑器/白板专用的 `.cm-*`、`.md-*`、`.canvas-*` 类不在本清单内，见 [编辑器](../architecture/editor.md) 与 [白板](../architecture/canvas.md)。

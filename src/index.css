@@ -85,6 +85,9 @@
   --c-base: 8 8 10;
   --c-surface: 20 20 24;
   --c-elevated: 32 32 38;
+  /* Card plate: one subtle step above the page/modal surface. Derived so a
+     theme's surface pair carries the card colour with it. */
+  --c-card: color-mix(in srgb, rgb(var(--c-surface)) 50%, rgb(var(--c-elevated)) 50%);
   --c-hover: 50 50 58;
   --c-tint: 255 255 255;
   --c-overlay: 0 0 0;
@@ -374,6 +377,7 @@ body {
   --c-base: var(--c-chrome-base);
   --c-surface: var(--c-chrome-surface);
   --c-elevated: var(--c-chrome-elevated);
+  --c-card: color-mix(in srgb, rgb(var(--c-surface)) 50%, rgb(var(--c-elevated)) 50%);
   --c-hover: var(--c-chrome-hover);
   --c-tint: var(--c-chrome-tint);
   --c-overlay: var(--c-chrome-overlay);
@@ -691,12 +695,24 @@ body {
   background-color: var(--raised-bg);
   box-shadow: var(--raised-shadow), inset 0 1px 0 var(--raised-highlight);
 }
-/* Recessed slot that hosts raised content (gallery thumbnails). The fill and
-   border make the empty part of a sparse slot read as a rail. */
-.surface-inset {
-  background-color: var(--inset-bg);
-  border: 1px solid var(--inset-border);
-  border-radius: var(--radius-card);
+/* Interactive card lift shared by the work / PDF / changelog tiles. It also
+   fires from a parent `.group` so cards whose hover target wraps the visual
+   frame (PDF cover + title) move as one. */
+.card-interactive {
+  transition:
+    transform 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
+}
+.card-interactive:hover,
+.group:hover .card-interactive {
+  transform: translateY(-2px);
+  /* Keep Tailwind's ring layers so a selected PDF card does not lose its
+     selection ring while lifted. */
+  box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000),
+    var(--tw-ring-shadow, 0 0 #0000),
+    0 12px 32px -8px rgb(0 0 0 / 0.45);
 }
 /* Image slot tile: the 16:10 thumbnail frame shared by artifact galleries.
    Width stays a utility (`w-40` / `w-full`); `-zoom` adds the read-only

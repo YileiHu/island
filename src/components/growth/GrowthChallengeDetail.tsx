@@ -14,6 +14,7 @@ import { growthCoverUrl } from "../../lib/growth";
 import GrowthGradeMark from "./GrowthGradeMark";
 import GrowthInfoCard from "./GrowthInfoCard";
 import GrowthCardEditor from "./GrowthCardEditor";
+import { DETAIL_TWO_COLUMN_WIDTH } from "./layout";
 import { tagColor, type TagColorKey } from "../../lib/colors";
 import { localDateFromStamp } from "../../lib/dates";
 import type {
@@ -84,7 +85,7 @@ export default function GrowthChallengeDetail({
   const showToast = useToast();
   const { togglingIds, toggle } = useGrowthTaskActions(onChanged, onTaskToggled);
   const [bodyRef, { width }] = useElementSize<HTMLDivElement>();
-  const twoColumn = width >= 900;
+  const twoColumn = width >= DETAIL_TWO_COLUMN_WIDTH;
   const [processEditing, setProcessEditing] = useState(false);
   const [processDraft, setProcessDraft] = useState("");
   const [processSaving, setProcessSaving] = useState(false);
@@ -416,7 +417,7 @@ export default function GrowthChallengeDetail({
             <Plus size={14} />
           </Button>
         }
-        bodyClassName={twoColumn ? "min-h-0 flex-1 overflow-y-auto p-2" : "p-2"}
+        bodyClassName={twoColumn ? "min-h-0 flex-1 overflow-y-auto p-3" : "p-3"}
       >
         {challengeTasks.length === 0 ? (
           <EmptyState size="card" text={t["growth.challenge.noTasks"]} />
@@ -443,7 +444,7 @@ export default function GrowthChallengeDetail({
           count={linked.length}
           tintColor={tagColor("gold")}
           className={twoColumn ? "flex min-h-0 flex-1 flex-col" : ""}
-          bodyClassName={twoColumn ? "min-h-0 flex-1 overflow-y-auto p-2" : "p-2"}
+          bodyClassName={twoColumn ? "min-h-0 flex-1 overflow-y-auto p-3" : "p-3"}
         >
           <div>
             {linked.map((artifact) => (
@@ -516,16 +517,16 @@ export default function GrowthChallengeDetail({
           className={`w-full ${twoColumn ? "flex h-full min-h-0 flex-col" : ""}`}
         >
           {twoColumn ? (
-            <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-[minmax(0,1fr)_380px] gap-6">
-              <div className="flex min-h-0 flex-col gap-3">
+            <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-[minmax(0,1fr)_380px] gap-4">
+              <div className="flex min-h-0 flex-col gap-4">
                 {summaryCard}
                 {processCard}
                 {reflectionCard}
               </div>
-              <div className="flex min-h-0 flex-col gap-3">{sideSections}</div>
+              <div className="flex min-h-0 flex-col gap-4">{sideSections}</div>
             </div>
           ) : (
-            <div className="space-y-5">
+            <div className="space-y-4">
               {summaryCard}
               {processCard}
               {reflectionCard}

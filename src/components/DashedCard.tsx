@@ -18,8 +18,7 @@ const RADIUS_FALLBACK = { control: 8, card: 12 } as const;
  * Shared dashed placeholder surface: empty add slots, empty text blocks and
  * blank cards all use this border language. The border is drawn as an SVG
  * stroke so the dash length/gap is under our control (CSS `dashed` borders
- * only follow the browser's dense pattern). The season poster's dashed circle
- * is a one-off shape and must not use this component.
+ * only follow the browser's dense pattern).
  */
 export default function DashedCard({
   shape = "control",

@@ -44,7 +44,7 @@ export default function GrowthInfoCard({
   children,
   className,
   style,
-  bodyClassName = "space-y-3 p-4",
+  bodyClassName = "space-y-3 p-3",
   halo = true,
 }: Props) {
   const introText = intro?.trim() ?? "";

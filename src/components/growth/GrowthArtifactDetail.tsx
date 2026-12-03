@@ -13,6 +13,7 @@ import { growthCoverUrl } from "../../lib/growth";
 import { dateKeySpan, localDateFromStamp } from "../../lib/dates";
 import type { GrowthArtifact, GrowthChallenge, GrowthSeason } from "../../shared/models";
 import { ARTIFACT_KIND_KEYS } from "./labels";
+import { DETAIL_TWO_COLUMN_WIDTH } from "./layout";
 import GrowthInfoCard from "./GrowthInfoCard";
 
 const GrowthMarkdown = lazy(() => import("./GrowthMarkdown"));
@@ -66,7 +67,7 @@ export default function GrowthArtifactDetail({
       : `${startDate} – ${endDate}`
     : startDate;
   const hasLink = artifact.url.trim() !== "";
-  const twoColumn = width >= 880;
+  const twoColumn = width >= DETAIL_TWO_COLUMN_WIDTH;
 
   const galleryImages =
     artifact.images.length > 0
@@ -80,7 +81,12 @@ export default function GrowthArtifactDetail({
   const closeZoom = () => setViewerIndex(null);
   const rail =
     twoColumn && galleryImages.length > 0 ? (
-      <div className="surface-inset flex w-48 min-h-0 flex-shrink-0 flex-col items-center gap-3 overflow-y-auto p-2">
+      <SectionCard
+        title=""
+        showHeader={false}
+        className="flex w-44 min-h-0 flex-shrink-0 flex-col"
+        bodyClassName="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-2"
+      >
         {galleryImages.map((name, index) => (
           <img
             key={name}
@@ -97,14 +103,18 @@ export default function GrowthArtifactDetail({
               event.preventDefault();
               openZoom(index);
             }}
-            className="image-tile image-tile-zoom w-40 flex-shrink-0"
+            className="image-tile image-tile-zoom w-full flex-shrink-0"
           />
         ))}
-      </div>
+      </SectionCard>
     ) : null;
   const imagesBlock =
     width > 0 && !twoColumn && galleryImages.length > 0 ? (
-      <div className="surface-inset p-2">
+      <SectionCard
+        title=""
+        showHeader={false}
+        bodyClassName="p-2"
+      >
         <ImageGallery
           className="flex-shrink-0"
           images={galleryImages.map((name) => ({
@@ -113,7 +123,7 @@ export default function GrowthArtifactDetail({
           }))}
           onImageClick={openZoom}
         />
-      </div>
+      </SectionCard>
     ) : null;
 
   const metaGrid = (
@@ -233,14 +243,14 @@ export default function GrowthArtifactDetail({
           className={`w-full ${twoColumn ? "flex h-full min-h-0 flex-col" : ""}`}
         >
           {twoColumn ? (
-            <div className="flex min-h-0 flex-1 gap-6">
+            <div className="flex min-h-0 flex-1 gap-4">
               {rail}
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-5">{reading}</div>
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">{reading}</div>
             </div>
           ) : (
             <>
               {imagesBlock}
-              <div className={`${imagesBlock ? "mt-5 " : ""}space-y-5`}>{reading}</div>
+              <div className={`${imagesBlock ? "mt-4 " : ""}space-y-4`}>{reading}</div>
             </>
           )}
         </div>

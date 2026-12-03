@@ -1,5 +1,6 @@
 import { Check, ImagePlus, Trash2 } from "lucide-react";
 import Button from "../Button";
+import SectionCard from "../SectionCard";
 import SortableList from "../SortableList";
 import type { MenuItem } from "../ContextMenu";
 import { useT } from "../../i18n";
@@ -56,7 +57,12 @@ export default function GrowthArtifactGalleryField({
           {images.length} / {max}
         </span>
       </div>
-      <div className="surface-inset flex w-full min-w-0 gap-3 overflow-x-auto p-2">
+      <SectionCard
+        title=""
+        showHeader={false}
+        className="w-full min-w-0"
+        bodyClassName="flex min-w-0 gap-3 overflow-x-auto p-2"
+      >
         {images.length > 0 && (
           <SortableList
             direction="horizontal"
@@ -108,7 +114,7 @@ export default function GrowthArtifactGalleryField({
             <span className="text-caption">{t["growth.artifactAddImage"]}</span>
           </Button>
         )}
-      </div>
+      </SectionCard>
     </div>
   );
 }

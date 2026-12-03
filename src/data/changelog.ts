@@ -22,6 +22,22 @@ export interface ChangelogEntry {
 
 const changelog: ChangelogEntry[] = [
   {
+    version: "2.0.2",
+    date: "2026-12-03",
+    summary:
+      "2.0.2 统一卡片底板与悬浮质感：新增 --c-card 卡片底色，SectionCard、作品卡、PDF 卡、任务卡与日记热力图共用同一档纸面；删除 .surface-inset，图片轨改卡片底板。赛季海报重做：去掉整卡黑色遮罩，改主题色渐变底 + 右侧封面照片；标题加发光竖条与 S 序号发光小标题，时间信息提亮；挑战路径去掉进度环和加号按钮，未完成挑战加不透明底色，空态显示虚线卡。",
+    changes: [
+      "新增 --c-card 卡片底板（surface 与 elevated 各半）；SectionCard、作品卡、PDF 卡、任务卡、日记热力图与编年史卡片统一使用，默认内边距改为 p-3",
+      "新增共享 .card-interactive 悬浮抬升；更新日志卡、PDF 卡与作品卡统一抬升 / 阴影，PDF 选中环不再因抬升丢失",
+      "删除 .surface-inset；作品图片轨、能力详情快照栏与作品编辑图库改用 SectionCard，滚动留在卡片正文，图片切片宽度由调用方控制",
+      "详情与编年史间距收紧为 gap-4；作品 / 挑战 / 能力详情共用 900px 两栏阈值，能力详情四张列表卡在 1000px 起排成 2×2 网格（growth/layout.ts）",
+      "赛季海报去掉整卡黑色遮罩：主题色渐变底板 + 右侧封面照片（水平渐显、底部渐隐），标题左侧新增胶囊发光竖条",
+      "海报头部改为 标题 → S{n} 发光小标题 → 时间行；时间信息提亮为次级文字，已结算状态回到时间行",
+      "海报挑战路径去掉进度环与圆形加号；未完成挑战使用不透明主题色底，空态改为虚线卡「还没有挑战」",
+      "清理 seasonProgress、growth.poster.path、growth.seasonProgress 等不再使用的代码与文案",
+    ],
+  },
+  {
     version: "2.0.1",
     date: "2026-12-03",
     summary:

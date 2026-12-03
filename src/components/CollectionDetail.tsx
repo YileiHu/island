@@ -140,7 +140,7 @@ function SortableGroupCard({
       headerClickToggles={false}
       headerProps={{ ...attributes, ...listeners, ...clickGuard }}
       onHeaderContextMenu={(event) => onGroupContextMenu(event, group.id)}
-      bodyClassName="p-2"
+      bodyClassName="p-3"
     >
       {group.notes.length === 0 ? (
         <p className="text-caption text-faint text-center py-3">
@@ -432,7 +432,7 @@ export default function CollectionDetail({
             collapsed={ungroupedCollapsed}
             onToggle={onToggleUngrouped}
             headerClickToggles={false}
-            bodyClassName="p-2"
+            bodyClassName="p-3"
           >
             <SortableContext items={ungroupedIds} strategy={verticalListSortingStrategy}>
               {ungroupedNotes.map((note, index) => (

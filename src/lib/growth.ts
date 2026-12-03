@@ -233,12 +233,6 @@ export function passedChallengeCount(
   ).length;
 }
 
-export interface SeasonProgress {
-  total: number;
-  passed: number;
-  open: number;
-}
-
 /**
  * Seasons oldest first. This is the order the poster ordinal counts along, so
  * every view that shows `S{n}` must go through here: the stored list arrives
@@ -258,18 +252,6 @@ export function seasonOrdinalOf(
   if (seasonId === null) return 0;
   const index = seasonTimeline(seasons).findIndex((season) => season.id === seasonId);
   return index < 0 ? 1 : index + 1;
-}
-
-export function seasonProgress(
-  challenges: GrowthChallenge[],
-  seasonId: number,
-): SeasonProgress {
-  const mine = challenges.filter((challenge) => challenge.seasonId === seasonId);
-  return {
-    total: mine.length,
-    passed: mine.filter((challenge) => challenge.status === "passed").length,
-    open: mine.filter((challenge) => challenge.status === "open").length,
-  };
 }
 
 /** Artifacts that belong to a season: shipped for its challenges or inside its dates. */

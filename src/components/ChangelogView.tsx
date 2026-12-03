@@ -219,10 +219,10 @@ function HighlightCard({ highlight, expanded, onToggle, itemCountLabel }: Highli
   const Icon = highlight.icon;
   return (
     <div
-      className={`rounded-card border bg-elevated/40 transition-all duration-200 ${
+      className={`rounded-card border bg-[var(--c-card)] ${
         expanded
           ? "border-strong shadow-popover"
-          : "border-line/70 hover:-translate-y-0.5 hover:border-strong hover:shadow-popover"
+          : "card-interactive border-strong/50 hover:border-strong"
       }`}
     >
       <button

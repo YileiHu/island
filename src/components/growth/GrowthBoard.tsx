@@ -207,7 +207,7 @@ export default function GrowthBoard({
       title={t["growth.view.capabilities"]}
       count={visible.length}
       className="flex min-h-[320px] w-full flex-col lg:min-h-[240px] lg:flex-1"
-      bodyClassName="motion-stagger min-h-0 flex-1 overflow-y-auto p-1.5"
+      bodyClassName="motion-stagger min-h-0 flex-1 overflow-y-auto p-3"
     >
         {visible.length === 0 ? (
           <EmptyState
@@ -355,7 +355,7 @@ export default function GrowthBoard({
                 height. A translateY entrance on its direct children would
                 briefly grow the scroll height and flash a scrollbar, so the
                 cards fade instead. */}
-            <div className="grid min-w-0 auto-rows-fr gap-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto grid-cols-1">
+            <div className="grid min-w-0 auto-rows-fr gap-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto grid-cols-1">
             {shownDomains.map((domain, index) => {
               // Domain cards describe the domain itself, so the list lenses do
               // not narrow their radars.
@@ -375,9 +375,12 @@ export default function GrowthBoard({
               });
               const activeFilter = filterDomainId === domain.id;
               return (
-                <section
+                <SectionCard
                   key={domain.id}
-                  className="growth-card-in flex min-h-[220px] flex-col rounded-card border border-strong/40 bg-surface p-2.5"
+                  title=""
+                  showHeader={false}
+                  className="growth-card-in flex min-h-[220px] flex-col overflow-visible"
+                  bodyClassName="flex min-h-0 flex-1 flex-col p-3"
                   style={{ animationDelay: `${index * 60}ms` }}
                 >
                   <header className="flex items-baseline gap-2">
@@ -440,7 +443,7 @@ export default function GrowthBoard({
                       </ul>
                     )}
                   </div>
-                </section>
+                </SectionCard>
               );
             })}
           </div>

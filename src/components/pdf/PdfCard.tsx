@@ -133,8 +133,8 @@ export default function PdfCard({
       }}
       onContextMenu={(e) => onContextMenu(e, menuItems())}
     >
-      <div className={`relative aspect-[3/4] rounded-card overflow-hidden border bg-surface shadow-sm transition-[transform,box-shadow] duration-150 group-hover:-translate-y-0.5 group-hover:shadow-popover ${
-        selected ? "border-accent ring-2 ring-accent" : "border-line/60"
+      <div className={`relative aspect-[3/4] rounded-card overflow-hidden border bg-[var(--c-card)] shadow-sm card-interactive ${
+        selected ? "border-accent ring-2 ring-accent" : "border-strong/50"
       }`}>
         <PdfCover
           doc={doc}
@@ -176,7 +176,7 @@ export default function PdfCard({
           {memberCollections.slice(0, 2).map((c) => (
             <span
               key={c.id}
-              className="inline-flex items-center gap-1 px-1.5 py-px rounded-chip text-[11px]"
+              className="inline-flex items-center gap-1 px-1.5 py-px rounded-chip text-meta"
               style={{ backgroundColor: resolveTagColor(c.name).bg, color: resolveTagColor(c.name).name }}
             >
               <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: resolveTagColor(c.name).bar }} />
@@ -184,10 +184,10 @@ export default function PdfCard({
             </span>
           ))}
           {memberCollections.length > 2 && (
-            <span className="text-[11px] text-faint self-center">+{memberCollections.length - 2}</span>
+            <span className="text-meta text-faint self-center">+{memberCollections.length - 2}</span>
           )}
           {memberCollections.length === 0 && activeCollection === null && (
-            <span className="text-[11px] text-faint">{t["pdf.uncategorized"]}</span>
+            <span className="text-meta text-faint">{t["pdf.uncategorized"]}</span>
           )}
         </div>
       </div>

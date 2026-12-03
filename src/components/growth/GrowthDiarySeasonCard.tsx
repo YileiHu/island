@@ -59,7 +59,7 @@ export default function GrowthDiarySeasonCard({ season, challenges, onOpenSeason
           tintScope="full"
           tintColor={palette}
           className="growth-shine-border relative isolate max-h-[280px]"
-          bodyClassName="space-y-3 p-4"
+          bodyClassName="space-y-3 p-3"
           style={growthCardStyle(palette)}
         >
           <div className="min-w-0">
@@ -106,7 +106,7 @@ export default function GrowthDiarySeasonCard({ season, challenges, onOpenSeason
           )}
         </SectionCard>
       ) : (
-        <SectionCard title={t["growth.diary.seasonNoActive"]} showHeader={false} bodyClassName="p-4">
+        <SectionCard title={t["growth.diary.seasonNoActive"]} showHeader={false} bodyClassName="p-3">
           <p className="text-caption text-faint">{t["growth.diary.seasonNoActive"]}</p>
         </SectionCard>
       )}
