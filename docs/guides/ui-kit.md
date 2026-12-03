@@ -40,7 +40,7 @@
 - 共用效果类：`.theme-hover`（主题 hover 纹理：Button / SelectButton 触发器 / 未激活顶栏 tab / 菜单项；SegmentedToggle 与 ChipTabs 保留自己的滑轨/光晕）、`.tab-close`（tab 关闭：所有主题都无背景/边框/纹理，只保留 X，hover 变亮）、`.theme-hover-accent`（已选中项 hover：用主题强调色纹理/描边，保留自己的选中底；覆盖激活 tab、`Button active`、`DropdownMenuItem active`，GENESIS 为金色方格）、`.theme-active`（统一选中态：`accent-muted` 底 + `accent-text` + 1px `accent-border` inset；ChipTabs / SegmentedToggle / NavItem 用更高优先级覆盖为自己的选中语言）、`.theme-hover-danger`（danger 专用 hover：红色边框/点阵；只有 GENESIS 叠红色点阵，普通主题保留普通 danger hover）、`.active-bar` / `.active-bar-neutral` / `.selection-bar`、`.surface-raised` / `.surface-raised-accent` / `.surface-raised-fill`、`.surface-inset`、`.image-tile` / `.image-tile-zoom`、`.field-inset`、`.accent-ring`、`.accent-focus`、`.tab-fade-left/right`。
 - 层级：`.field-inset` 用 `--field-*`，平面款：常态 1px 边 + `--field-bg`，不再加内/外阴影；`--inset-*` 只留给轨道/分组这类真正的凹槽，不要把两者混用。
 - `.surface-inset`：图片槽/轨道底，`--inset-bg` 填充 + `--inset-border` 描边 + `rounded-card`；空槽天然成为可见轨道，不要再给空位补虚线占位。
-- `.image-tile`：作品缩略图/图片槽切片，`aspect-ratio: 16/10` + `border-strong/40` + `rounded-card` + `bg-elevated` + `object-cover`；宽度由调用方给（`w-40` / `w-full`）。`.image-tile-zoom` 只给只读放大切片：`cursor-zoom-in`、hover 边框加深、focus 用 inset ring；编辑切片不加。showcase 的「Image tiles」是同款示例；大图 `ImageGallery` 只共用 zoom 态。
+- `.image-tile`：作品缩略图/图片槽切片，`aspect-ratio: 16/10` + `border-strong/40` + `rounded-card` + `bg-elevated` + `object-cover`；宽度由调用方给（`w-40` / `w-full`）。`.image-tile-zoom` 只给只读放大切片：`cursor-zoom-in`、hover 边框加深、focus 用 inset ring；编辑切片不加。大图 `ImageGallery` 只共用 zoom 态。
 - 浅色卡片：`surface` 由主题 accent 9% 混白、`elevated` 5.2%，`base`/`hover` 另混 5.5–6%；字段与菜单用 `elevated`，比卡片更浅一档。改这张"纸"的色调只动 `PAPER_ACCENT_RATIO` 以及对应的 base/hover 混色比例。
 - 聚焦：`--field-focus-border`。平面款聚焦时用 1px 边框 + 1px 内侧同色线（视觉 2px），不再加 ring（不溢出，避免被 modal/滚动容器裁切），不改 `border-width`，所以文字不会位移。深色用 100% accent，浅色用 60% accent 混中性描边，避免浅底上出现荧光边。GENESIS 通过 `fx.focus` 使用 2px 视觉青色边框 + active 按钮同款的 3px/1px 青色方阵纹理（8%，`data-focus-fx`），不画四角、不叠金色内环；其他主题保持原 focus。
 - 错误态：`.field-inset[aria-invalid="true"]` 把边框换成视觉 2px danger；控件传 `invalid` 时设置 `aria-invalid`，不要另加红框类。
@@ -58,7 +58,7 @@
 | 列表行 | `ItemRow`（只有一种密度：`px-2 py-1.5` + `rounded-control`，hover 底色是圆角块；原先的 `list`/`dense` 两档已合并）、`NavItem`、`SortableList` |
 | 多选 | `useMultiSelect`（`src/lib/`，选择态/hook）、`SelectModeButton`（工具栏开关）、`SelectionCheck`（行/卡勾选块，纯展示）、`BatchActionBar`（通用批量条，见「多选」） |
 | 空/载入 | `EmptyState`、`DashedCard`（统一虚线占位：`shape="control"` 用于行 / 槽，`shape="card"` 用于卡片；传 `onClick` 时渲染真实按钮并带 hover / focus；虚线由 SVG 描边绘制，固定 6px 实 / 4px 空、颜色 `strong/60`，不填底色，hover 加深；挑战过程 / 复盘空块、添加行 / 添加卡与 `TagInput` 空槽共用；赛季海报的虚线圆节点是特例，不用它）、`Skeleton` / `SkeletonRows`、`Spinner` |
-| 结构 | `Sidebar`、`CollapsibleSidebar`、`SidebarSection`（可折叠分节标题，配 `useSidebarSection` 记忆开合）、`ScrollFade`（仅 Modal 正文区的边缘渐隐，配 `useScrollEdges`）、`SectionCard`、`ImageGallery`（水平图片条：原生横向滚动条；单张铺满，多张滑动；可选 `onImageClick` 点击放大）、`BatchActionBar`、`ContentSearchView` |
+| 结构 | `Sidebar`、`CollapsibleSidebar`、`SidebarSection`（可折叠分节标题，配 `useSidebarSection` 记忆开合）、`ScrollFade`（仅 Modal 正文区的边缘渐隐，配 `useScrollEdges`）、`SectionCard`、`ImageGallery`（水平图片条：原生横向滚动条；单张铺满，多张滑动；可选 `onImageClick` 点击放大）、`ImageViewer`（全幅图片查看器，见「覆盖层」）、`BatchActionBar`、`ContentSearchView` |
 | 资料库/复合 | `CollectionDetail`、`DragPreview` |
 
 - **选值一律 `SelectButton`**：不要用 `Button` + `DropdownMenu` 手拼下拉；`DropdownMenu` 只做自定义动作 / 排序菜单，允许使用它的文件登记在 `scripts/ai/lib/reuse.mjs`，新文件会被 `docs:check` 拦下。
@@ -74,11 +74,11 @@
 | **快速** | 确认、单输入、≤4 个短字段 | `sm` 400 / `md` 520（未传 420） | 任务、预估、补实际、结算、赛季结束、证据、Prompt / Rename / Confirm |
 | **结构化** | 多字段但以短输入为主，填完即走 | `lg` 600（必要时 `width="680px"`） | 能力编辑、赛季编辑、挑战编辑、校准、资源新增/编辑、作品添加/编辑 |
 | **文档** | 阅读正文或长文写作，有 1 个以上多行字段 | `layout="document"` | 版本公告、能力 / 挑战 / 作品详情、年度编辑 |
+| **媒体** | 自绘舞台（图片查看器） | `variant="media"` | `ImageViewer`（见 renderer.md） |
 
 文档型规则：
 
 - 宽度 `calc(100vw - 128px)`、高度 `calc(100vh - 128px)`，四边 64px；`width` 仍可覆盖默认宽度。
-- 标题栏与页脚固定，只有正文滚动；页面**不要**再写 `max-h-[62vh]` / 自己的滚动容器。
 - 内容外层通常 `mx-auto w-full max-w-[1400px]`；卡片型详情（能力详情）直接铺满，左右与底部同为 16px 内边距；阅读/写作正文列 `max-w-[800px]`；版本公告 `max-w-[960px]`。
 - 单栏/双栏用 `useElementSize`（返回 callback ref，正文后挂载也能测量）量**正文容器**，不看 viewport；阈值参考：能力 / 挑战 900、作品 880、年度 820。
 - 写作型设 `closeOnBackdrop={false}`（Esc 仍可关），本轮不做脏检查。
@@ -89,8 +89,7 @@
 - `layout="dialog"` / `layout="document"` 都固定标题与页脚，只滚**正文区**；区别是 `dialog` 高度随内容（最大 `100vh - 48px`），`document` 铺满窗口。
 - 正文滚动区由 `Modal` 提供：`scrollbar-none` + `useScrollEdges` + `ScrollFade`（上下渐隐）；调用方不要再包一层 `max-h` / `overflow-y-auto`。
 - **表单弹窗（`lg`）也用这个正文区**；标题/页脚固定由 `Modal` 负责，不要为了固定页脚自己造内滚。
-- **弹窗内部的单个列表 / 内嵌框 / 图片槽一律用普通滚动条**（默认 6px）：不要 `scrollbar-none` + 渐隐或提示箭头。`ScrollFade` 只属于整个 Modal 正文区。
-- `useScrollEdges` + `ScrollFade` 只挂在 `Modal` 的正文区；其他内部滚动区不要再嵌套渐隐。
+- **弹窗内部的单个列表 / 内嵌框 / 图片槽一律用普通滚动条**（默认 6px）：不要 `scrollbar-none` + 渐隐或提示箭头；`ScrollFade` 只属于整个 Modal 正文区，其他内部滚动区不要再嵌套渐隐。
 - 菜单类下拉（`DropdownMenu` / `SelectButton` 的列表）保留默认细滚动条。
 
 ### 列表行（`ItemRow`）的行为约定
@@ -259,7 +258,7 @@
 - **设置**：先在 `src/shared/settings.ts` 注册，再 `useSettings().values/set/reset`；UI 放 `components/settings/<Section>.tsx`。
 - **Toast**：`useToast()(msg, "error" | { type?, action?, duration? })`；写操作失败必须提示；可撤销操作用 `action`（约 5 秒）。
 - **快捷键**：在 `src/shared/shortcuts.ts` 注册动作，`useGlobalShortcuts` 分发；同时在 `ShortcutsSection.tsx` 加一行。
-- **拖拽**：一律 dnd-kit；同列表排序 `SortableList`（`direction="vertical" | "horizontal"`，横向用于可滚动图片条、标签栏等）；拖拽遮罩默认用 `DragPreview` 行样式，胶囊条传 `overlayShape="pill"`，遮罩的布局 class 走 `overlayClassName`，`dropAnimation={false}` 可关闭回落动画；跨区 `DndContext` + `SortableContext`；点击与拖拽共存加 `useDragClickGuard`。
+- **拖拽**：一律 dnd-kit；同列表排序 `SortableList`（`direction="vertical" | "horizontal"`，横向用于可滚动图片条、标签栏等）；拖拽遮罩默认用 `DragPreview` 行样式，胶囊条传 `overlayShape="pill"`、图片瓦片传 `"card"`（卡圆角 + 裁剪），遮罩的布局 class 走 `overlayClassName`，`dropAnimation={false}` 可关闭回落动画；跨区 `DndContext` + `SortableContext`；点击与拖拽共存加 `useDragClickGuard`。
 - **资料库收藏集**：笔记 / PDF / 网页资源都只能属于一个收藏集（否则未分组）；文案与批量动作统一为「移动到收藏集 / 移出收藏集 / 删除」，不要出现「加入收藏集」。新增来源必须同时做读取归一化与写入移动语义。
 - **异步列表**：首载 `Skeleton`；空态 `EmptyState`；刷新保留旧数据。
 - **i18n**：`useT()` + `i18n/zh.ts` / `en.ts` 双份；参数用 `.replace("{count}", …)`；禁止硬编码界面文字。

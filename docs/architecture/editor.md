@@ -170,6 +170,7 @@
 - 编辑态：`embedBlockModel.collectEmbeds` 同时识别 `![[...]]` 与 `![alt](src)`；独占整行的嵌入被 `EmbedPreviewWidget` 整行替换成卡片，混合行保留源码并在行尾挂一个预览 widget。卡片可以改尺寸/label（`commitEmbedChange` 改写源码）、复制语法、删除该嵌入语法（整行只剩它时连行一起删，`deleteEmbedAt`）、编辑源码（开源码会话）。
 - 阅读态：`markdown.ts` 的 `embedRule`/`wikilink_embed` 规则对 `image`/`link` 直接输出 HTML，对 `canvas`/`note`/`pdf` 输出占位，再由 `hydrateMarkdown` → `mountEmbedCard` 挂独立 React root；`src/components/embeds/loader.ts` 负责解析目标、缓存与失效，打开动作通过 `EmbedOpenTarget` 交回工作区。
 - 尺寸 token 由 `imageSize.ts` 的 `parseImageAlt`/`parseSizeToken` 解析（`宽` 或 `宽x高`），`withSizeInAlt`/`serializeEmbedSpec` 写回；渲染前经 `clampEmbedSize` 收敛到卡片预览范围。
+- **点图看大图**：三处共用 `ImageViewer`（交互与层级见 [renderer.md](renderer.md)「覆盖层」）。阅读态 `markdownHydration.onOpenImage` 收集整篇 `.md-embed-card-image img` 序列；编辑态 `EmbedCard.onOpenImage` 只送单张；状态归 `NoteEditor`。
 
 ## 9. 保存、CRLF、外部重载与视图切换
 
@@ -197,6 +198,7 @@
 12. **外部重载不写回**：`Transaction.remote` 的 update 不排自动保存；有 dirty 或容器会话时 watcher 更新被忽略；会话字段遇到 remote 事务直接清空。
 13. **任务勾选是整篇替换**：`handleToggleTask`/`toggleTaskInSource` dispatch 一个覆盖全文的 change，撤销粒度是整篇，不是单行。
 14. **表格提交要重新解析**：`writeTableCell` 用当前 DOM 反查 model；追加行与单元格写入必须在同一事务里，分开 dispatch 会让 widget 中途被拆掉。
+15. **图片点击属于查看器，不是块激活**：`blockRender.isActionTarget` 必须排除 `.md-embed-card-image img`，否则 callout / 表格的 `mousedown` 会先 `activateBlockFromDom` 进块编辑，查看器打不开。用结构选择器而非 hydration 打标记（表格图片是异步注入的）。
 
 ## 11. 改动地图
 
@@ -210,6 +212,7 @@
 | 新增一种块类型 | 第 7 节入口清单，起点 `src/components/editor/blockState.ts` 与 `blockModel.ts` |
 | 嵌入卡片行为/加载/缓存 | `src/components/embeds/EmbedCard.tsx`、`src/components/embeds/loader.ts`、`src/components/embeds/model.ts`；编辑态在 `livePreview.ts` 的 `EmbedPreviewWidget` |
 | 图片路径/尺寸/附件 | `src/components/editor/imagePath.ts`、`imageSize.ts`、`cmExtensions.ts` 的粘贴/拖放、`electron/main.ts` 的 `vault:save-attachment` |
+| 点图看大图 / 图片查看器 | `src/components/ImageViewer.tsx` + `src/lib/useImageZoom.ts`；阅读态 `markdownHydration.ts` 的 `onOpenImage`、编辑态 `EmbedCard.tsx` 的 `onOpenImage`、状态在 `NoteEditor.tsx` |
 | 自动保存/CRLF/外部重载 | `src/components/editor/NoteEditor.tsx`（`doSave`/`scheduleSave`/`onVaultUpdated`）、`src/lib/useAutosave.ts` |
 | 阅读⇄编辑锚点、大纲、折叠 | `src/components/editor/NoteEditor.tsx`（`captureScrollAnchor`）、`MarkdownPreview.tsx`（`jumpToHeading`）、`folds.ts` |
 

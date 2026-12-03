@@ -8,6 +8,7 @@ import FrontmatterCard from "./FrontmatterCard";
 import { useSettings } from "../../lib/settings";
 import type { EmbedOpenTarget } from "../embeds/model";
 import type { EmbedLabels } from "../embeds/EmbedCard";
+import type { ViewerImage } from "../ImageViewer";
 
 interface Props {
   content: string;
@@ -17,6 +18,7 @@ interface Props {
   onOpenWikilink: (target: string) => void;
   onResolveRelativeLink: (href: string) => void;
   onOpenEmbed: (target: EmbedOpenTarget) => void;
+  onOpenImage?: (image: ViewerImage, images: ViewerImage[], index: number) => void;
   embedLabels: EmbedLabels;
   scrollRef?: RefObject<HTMLDivElement | null>;
   // Section index the mode-switch restore will scroll to (-1 = none). Used to
@@ -25,11 +27,11 @@ interface Props {
   initialSection?: number;
 }
 
-export default function MarkdownPreview({ content, assetContext, foldScope, onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, embedLabels, scrollRef, initialSection }: Props) {
+export default function MarkdownPreview({ content, assetContext, foldScope, onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, onOpenImage, embedLabels, scrollRef, initialSection }: Props) {
   const { values } = useSettings();
   const containerRef = useRef<HTMLDivElement>(null);
-  const actionsRef = useRef({ onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed });
-  actionsRef.current = { onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed };
+  const actionsRef = useRef({ onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, onOpenImage });
+  actionsRef.current = { onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, onOpenImage };
   const { html, frontmatter, outline } = useMemo(() => renderMarkdown(content, assetContext), [content, assetContext]);
   // React diffs dangerouslySetInnerHTML by object identity, so a fresh literal
   // would rewrite the container on every unrelated re-render — detaching the
@@ -227,6 +229,8 @@ export default function MarkdownPreview({ content, assetContext, foldScope, onTo
       onOpenEmbed: (target) => actionsRef.current.onOpenEmbed(target),
       onResolveRelativeLink: (href) => actionsRef.current.onResolveRelativeLink(href),
       onToggleTask: (index) => actionsRef.current.onToggleTask(index),
+      onOpenImage: (image, images, index) =>
+        actionsRef.current.onOpenImage?.(image, images, index),
     });
   }, [html, assetContext, embedLabels]);
 

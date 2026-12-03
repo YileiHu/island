@@ -12,7 +12,7 @@ import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { growthCoverUrl } from "../../lib/growth";
 import GrowthGradeMark from "./GrowthGradeMark";
-import GrowthDisplayTitle from "./GrowthDisplayTitle";
+import GrowthInfoCard from "./GrowthInfoCard";
 import GrowthCardEditor from "./GrowthCardEditor";
 import { tagColor, type TagColorKey } from "../../lib/colors";
 import { localDateFromStamp } from "../../lib/dates";
@@ -196,23 +196,12 @@ export default function GrowthChallengeDetail({
     : "p-3";
 
   const summaryCard = (
-    <SectionCard
+    <GrowthInfoCard
+      palette={seasonPalette}
       title={challenge.title}
-      showHeader={false}
-      tintScope="full"
-      tintColor={seasonPalette}
       className="flex-shrink-0"
-      bodyClassName="space-y-3 p-4"
-      style={{ borderColor: seasonPalette.name, borderWidth: 2 }}
-    >
-      <div className="flex min-w-0 flex-wrap items-start gap-2">
-        <GrowthDisplayTitle
-          tier="s"
-          glowColor={seasonPalette.bar}
-          className="text-primary break-words"
-        >
-          {challenge.title}
-        </GrowthDisplayTitle>
+      intro={challenge.description}
+      badges={(
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
           <Badge variant="outline" className="flex items-center gap-1">
             <ChallengeStatusIcon value={challenge.status} />
@@ -224,17 +213,8 @@ export default function GrowthChallengeDetail({
             title={t["growth.challengeDifficulty"]}
           />
         </div>
-      </div>
-
-      {challenge.description.trim() && (
-        <p
-          className="whitespace-pre-wrap border-l-2 pl-3 text-body leading-relaxed text-primary"
-          style={{ borderColor: seasonPalette.bar }}
-        >
-          {challenge.description}
-        </p>
       )}
-
+    >
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
         {challenge.capabilityName && (
           <div className="min-w-0">
@@ -291,7 +271,7 @@ export default function GrowthChallengeDetail({
           </div>
         </div>
       )}
-    </SectionCard>
+    </GrowthInfoCard>
   );
 
   const processEditAction = !processEditing ? (

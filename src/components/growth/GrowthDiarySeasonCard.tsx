@@ -7,6 +7,7 @@ import { tagColor, type TagColorKey } from "../../lib/colors";
 import { daysUntil } from "../../lib/dates";
 import type { GrowthChallenge, GrowthSeason } from "../../shared/models";
 import GrowthDisplayTitle from "./GrowthDisplayTitle";
+import { growthCardStyle } from "./growthCardStyle";
 
 interface Props {
   season: GrowthSeason | null;
@@ -57,15 +58,9 @@ export default function GrowthDiarySeasonCard({ season, challenges, onOpenSeason
           showHeader={false}
           tintScope="full"
           tintColor={palette}
-          className="max-h-[280px]"
+          className="growth-shine-border relative isolate max-h-[280px]"
           bodyClassName="space-y-3 p-4"
-          style={{
-            borderColor: palette.name,
-            borderWidth: 2,
-            // Theme-coloured halo in the top-right corner, layered over the
-            // card's full tint so the compact summary doesn't read flat.
-            backgroundImage: `radial-gradient(ellipse 90% 110% at 100% -5%, color-mix(in srgb, ${palette.bar} 18%, transparent) 0%, color-mix(in srgb, ${palette.bar} 6%, transparent) 45%, transparent 72%)`,
-          }}
+          style={growthCardStyle(palette)}
         >
           <div className="min-w-0">
             <div className="flex min-w-0 flex-wrap items-start gap-2">

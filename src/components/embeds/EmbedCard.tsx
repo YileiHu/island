@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, type CSSProperties } from "react";
 import { BookOpen, Copy, Loader2, Pencil, Trash2 } from "lucide-react";
 import type { ImageSize } from "../editor/imageSize";
 import { assetSrc } from "../editor/assetUrl";
+import type { ViewerImage } from "../ImageViewer";
 import { pdfCoverUrl } from "../pdf/types";
 import {
   EMBED_SIZE_MAX,
@@ -57,6 +58,8 @@ export interface EmbedCardProps {
   editable: boolean;
   labels: EmbedLabels;
   onOpen: (target: EmbedOpenTarget) => void;
+  /** Clicking an image opens the shared viewer instead of the embed target. */
+  onOpenImage?: (image: ViewerImage) => void;
   onSizeCommit?: (size: ImageSize | null) => void;
   onLabelCommit?: (label: string) => void;
   onCopySyntax?: () => void;
@@ -87,6 +90,7 @@ export default function EmbedCard({
   editable,
   labels,
   onOpen,
+  onOpenImage,
   onSizeCommit,
   onLabelCommit,
   onCopySyntax,
@@ -184,6 +188,19 @@ export default function EmbedCard({
           style={imageStyle}
           loading="lazy"
           draggable={false}
+          className={onOpenImage ? "cursor-zoom-in" : undefined}
+          onClick={
+            onOpenImage
+              ? (event) => {
+                // Keep the click off the card / block-activation handlers.
+                event.stopPropagation();
+                onOpenImage({
+                  src: assetSrc(spec.target, ctx),
+                  alt: spec.label || undefined,
+                });
+              }
+              : undefined
+          }
           onError={() => setImgFailed(true)}
         />
       );

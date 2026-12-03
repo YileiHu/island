@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, LayoutDashboard, Layers, ListTodo, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, Power, SlidersHorizontal, Sprout, Star, Trophy, Zap } from "lucide-react";
+import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, Power, SlidersHorizontal, Sprout, Star, Trophy, Zap } from "lucide-react";
 import type { TagColorKey } from "../lib/colors";
 
 export interface ChangelogHighlight {
@@ -21,6 +21,34 @@ export interface ChangelogEntry {
 }
 
 const changelog: ChangelogEntry[] = [
+  {
+    version: "2.0.1",
+    date: "2026-12-03",
+    summary:
+      "2.0.1 新增共享图片查看器：笔记、嵌入卡、作品详情和作品编辑里的图片都可以在大图模式里缩放、拖动和连续翻页。成长卡片的描边同时换成随色板流动的流光边，标题光晕与能力详情头一起收紧。",
+    highlights: [
+      {
+        icon: Images,
+        palette: "blue",
+        title: "图片查看器：缩放、拖动与连续翻页",
+        description: "阅读、编辑和作品图库共用同一套大图视图。",
+        items: [
+          "滚轮 / 触控板缩放，拖动平移，双击在原位与 2.5× 适应比例之间切换；+ / - / 0 和方向键也能操作",
+          "打开时按窗口适应、小图不强制放大；放大后平移被限制在图片边缘内，切换图片或重新打开会自动回到适应窗口",
+          "多图集合显示上一张 / 下一张和当前序号；加载中显示 Spinner，加载失败有明确提示",
+          "笔记阅读 / 编辑、嵌入卡图片、作品详情图库和作品编辑里的缩略图统一打开 ImageViewer，替换原来的临时放大弹窗",
+          "作品编辑里点缩略图预览、拖拽排序互不干扰；拖动预览改用卡片圆角",
+        ],
+      },
+    ],
+    changes: [
+      "成长卡片的 2px 描边改为随等级 / 赛季色板流动的流光边；标题光晕按 S / L / XL 重新收紧，XL 外围光晕更淡",
+      "能力详情头部去掉等级与名称之间的分隔符，两者按基线底部对齐，卡片上下留白重新配平",
+      "Modal 新增 media 变体：全幅舞台、无正文滚动与边缘渐隐，图片查看器使用",
+      "日记归档的星标行改用主题强调色，方便扫读",
+      "更新图片查看器 / 成长卡片相关文案与文档；npm run verify 通过",
+    ],
+  },
   {
     version: "2.0.0",
     date: "2026-12-02",

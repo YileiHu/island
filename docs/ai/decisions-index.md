@@ -65,3 +65,4 @@
 - D-147 赛季「相关日记」入口与 `diary:related` IPC 已删除。
 - D-149 日记星标日期存仓库 `.vault-meta/diary-marks.json`，解锁时读写。
 - D-150 日记热力图右键菜单，含「在列表中定位」（切月 + 滚动 + `--emphasis` 呼吸高亮）。
+- D-167 通用图片查看器 `ImageViewer`（`Modal variant="media"` + `useImageZoom`），作品详情 / 阅读态 / 编辑态共用；点笔记图片不再进入块编辑。

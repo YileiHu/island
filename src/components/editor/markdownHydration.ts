@@ -3,6 +3,7 @@ import { mountEmbedCard } from "../embeds/embedMount";
 import { specFromData, type EmbedOpenTarget } from "../embeds/model";
 import type { AssetContext } from "./markdown";
 import type { EmbedLabels } from "../embeds/EmbedCard";
+import type { ViewerImage } from "../ImageViewer";
 
 export interface MarkdownHydrationOptions {
   assetContext?: AssetContext | null;
@@ -13,13 +14,26 @@ export interface MarkdownHydrationOptions {
   onResolveRelativeLink?: (href: string) => void;
   onOpenEmbed?: (target: EmbedOpenTarget) => void;
   onToggleTask?: (taskIndex: number) => void;
+  /**
+   * Clicking a rendered note image opens the shared viewer. The whole note's
+   * images are passed in DOM order so the viewer can page through them.
+   */
+  onOpenImage?: (image: ViewerImage, images: ViewerImage[], index: number) => void;
 }
+
+/** Note images only: PDF covers, canvas previews and icons are excluded. */
+const NOTE_IMAGE_SELECTOR = ".md-embed-card-image img";
 
 export function hydrateMarkdown(
   root: HTMLElement,
   options: MarkdownHydrationOptions,
 ): () => void {
   decorateCalloutIcons(root);
+  if (options.onOpenImage) {
+    for (const image of root.querySelectorAll<HTMLImageElement>(NOTE_IMAGE_SELECTOR)) {
+      image.classList.add("cursor-zoom-in");
+    }
+  }
   const cleanups: (() => void)[] = [];
   const { assetContext, embedLabels, onOpenEmbed } = options;
   if (assetContext && embedLabels && onOpenEmbed) {
@@ -45,6 +59,25 @@ export function hydrateMarkdown(
   const handleClick = (event: MouseEvent) => {
     const target = event.target as HTMLElement | null;
     if (!target) return;
+
+    const image = target.closest<HTMLImageElement>(NOTE_IMAGE_SELECTOR);
+    if (image && options.onOpenImage) {
+      const src = image.currentSrc || image.src;
+      if (!src) return;
+      event.preventDefault();
+      const all = Array.from(root.querySelectorAll<HTMLImageElement>(NOTE_IMAGE_SELECTOR));
+      const images: ViewerImage[] = all.map((node) => ({
+        src: node.currentSrc || node.src,
+        alt: node.getAttribute("alt") || undefined,
+      }));
+      const index = Math.max(0, all.indexOf(image));
+      options.onOpenImage(
+        images[index] ?? { src, alt: image.getAttribute("alt") || undefined },
+        images,
+        index,
+      );
+      return;
+    }
 
     const wikilink = target.closest<HTMLElement>("a[data-wikilink]");
     if (wikilink && options.onOpenWikilink) {

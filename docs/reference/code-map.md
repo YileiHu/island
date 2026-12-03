@@ -77,6 +77,7 @@
 - `ErrorBoundary.tsx` — `ErrorBoundary`
 - `GlowBadge.tsx` — `GlowBadge`, `GlowBadgePalette`
 - `ImageGallery.tsx` — `ImageGallery`
+- `ImageViewer.tsx` — `ImageViewer`, `ImageViewerProps`, `ViewerImage`
 - `Input.tsx` — `CONTROL_CLASSES`, `Input`, `Textarea`
 - `ItemRow.tsx` — `ItemRow`
 - `Modal.tsx` — `Modal`
@@ -199,6 +200,7 @@
 - `GrowthCapabilityCard.tsx` — `GrowthCapabilityCard`
 - `GrowthCapabilityModal.tsx` — `GrowthCapabilityModal`
 - `GrowthCardEditor.tsx` — `GrowthCardEditor`
+- `growthCardStyle.ts` — `growthCardStyle`
 - `GrowthChallengeBoard.tsx` — `GrowthChallengeBoard`
 - `GrowthChallengeDetail.tsx` — `GrowthChallengeDetail`
 - `GrowthChallengeModal.tsx` — `GrowthChallengeModal`
@@ -217,6 +219,7 @@
 - `GrowthEvidenceModal.tsx` — `GrowthEvidenceModal`
 - `GrowthGradeMark.tsx` — `GRADE_MARK_FONT_FAMILY`, `GRADE_MARK_FONT_WEIGHT`, `GRADE_MARK_TRACKING`, `GrowthGradeMark`, `gradeGlowIntensity`
 - `GrowthImageField.tsx` — `GrowthImageField`, `GrowthImageRatio`
+- `GrowthInfoCard.tsx` — `GrowthInfoCard`
 - `GrowthLevelBar.tsx` — `GrowthLevelBar`
 - `GrowthMarkdown.tsx` — `GrowthMarkdown`
 - `GrowthRadar.tsx` — `GrowthRadar`, `RadarAxis`
@@ -365,6 +368,7 @@
 - `useDragClickGuard.ts` — `useDragClickGuard`
 - `useHorizontalWheel.ts` — `useHorizontalWheel`
 - `useImagePickAction.ts` — `useImagePickAction`
+- `useImageZoom.ts` — `ImageZoomAnchor`, `ImageZoomOptions`, `ImageZoomSize`, `useImageZoom`
 - `useMultiSelect.ts` — `MultiSelect`, `MultiSelectOptions`, `useMultiSelect`
 - `useScrollEdges.ts` — `ScrollEdges`, `useScrollEdges`
 - `useShortcuts.ts` — `useGlobalShortcuts`

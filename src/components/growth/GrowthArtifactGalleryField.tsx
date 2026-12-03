@@ -14,6 +14,8 @@ interface Props {
   onRemove: (name: string) => void;
   onSetCover: (name: string) => void;
   onReorder: (from: number, to: number) => void;
+  /** Opens the shared viewer on the clicked thumbnail. */
+  onPreview?: (index: number) => void;
 }
 
 /** Horizontal gallery editor: pick, drag to reorder, remove, choose the cover. */
@@ -25,6 +27,7 @@ export default function GrowthArtifactGalleryField({
   onRemove,
   onSetCover,
   onReorder,
+  onPreview,
 }: Props) {
   const { t } = useT();
   const { onContextMenu } = useContextMenu();
@@ -61,10 +64,16 @@ export default function GrowthArtifactGalleryField({
             items={images}
             itemId={(name) => name}
             onReorder={onReorder}
-            renderItem={(name) => (
+            overlayShape="card"
+            renderItem={(name, index) => (
               <div
                 className="relative w-40 cursor-grab active:cursor-grabbing"
                 onContextMenu={(event) => onContextMenu(event, imageMenu(name))}
+                // The sortable row already owns the drag gesture; `SortableList`
+                // swallows the click that ends a drag, so a plain click here
+                // only means "preview".
+                onClick={onPreview ? () => onPreview(index) : undefined}
+                title={onPreview ? t["growth.artifactViewImage"] : undefined}
               >
                 <img
                   src={growthCoverUrl(name)}
@@ -84,7 +93,7 @@ export default function GrowthArtifactGalleryField({
                 src={growthCoverUrl(name)}
                 alt=""
                 draggable={false}
-                className="aspect-[16/10] w-40 rounded-card object-cover"
+                className="aspect-[16/10] w-40 object-cover"
               />
             )}
           />

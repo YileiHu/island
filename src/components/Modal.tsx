@@ -20,6 +20,12 @@ type ModalSize = "sm" | "md" | "lg";
  */
 type ModalLayout = "dialog" | "document";
 
+/**
+ * `default` is the normal panel. `media` is a full-bleed stage for self-drawn
+ * media (image viewers): no panel padding, no scrolling body, no edge fades.
+ */
+type ModalVariant = "default" | "media";
+
 const SIZE_WIDTHS: Record<ModalSize, string> = {
   sm: "400px",
   md: "520px",
@@ -35,6 +41,15 @@ const DOCUMENT_MARGIN = 64;
 const DOCUMENT_WIDTH = `calc(100vw - ${DOCUMENT_MARGIN * 2}px)`;
 const DOCUMENT_HEIGHT = `calc(100vh - ${DOCUMENT_MARGIN * 2}px)`;
 
+/**
+ * The media stage sits closer to the window edge than a document dialog so the
+ * picture gets as much room as possible while the panel frame stays visible.
+ */
+const MEDIA_MARGIN = 48;
+
+const MEDIA_WIDTH = `calc(100vw - ${MEDIA_MARGIN * 2}px)`;
+const MEDIA_HEIGHT = `calc(100vh - ${MEDIA_MARGIN * 2}px)`;
+
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -47,6 +62,12 @@ interface ModalProps {
   size?: ModalSize;
   /** `document` fills the window; both layouts pin the header/footer and scroll the body. */
   layout?: ModalLayout;
+  /**
+   * `media` drops the panel padding and body scrolling for self-drawn stages
+   * (image viewers). Pair it with `scrollFade={false}`; `size`/`position` are
+   * ignored. Defaults to `default`.
+   */
+  variant?: ModalVariant;
   /** Defaults to center; `top` is reserved for an explicitly top-aligned picker. */
   position?: "top" | "center";
   closeOnBackdrop?: boolean;
@@ -73,6 +94,7 @@ export default function Modal({
   width,
   size,
   layout = "dialog",
+  variant = "default",
   position = "center",
   closeOnBackdrop = true,
   closeOnEscape = true,
@@ -84,7 +106,9 @@ export default function Modal({
 }: ModalProps) {
   const { t } = useT();
   const { mounted, exiting } = useAnimatedMount(open, 100);
-  const isDocument = layout === "document";
+  const isMedia = variant === "media";
+  // `media` wins over `layout`: a media stage never scrolls its body.
+  const isDocument = layout === "document" && !isMedia;
   const panelRef = useRef<HTMLDivElement>(null);
   const [setBodyScrollEl, bodyScrollEdges] = useScrollEdges<HTMLDivElement>();
   const restoreFocusRef = useRef<HTMLElement | null>(null);
@@ -223,21 +247,30 @@ export default function Modal({
   if (!mounted) return null;
 
   const panelWidth =
-    width ?? (isDocument ? DOCUMENT_WIDTH : size ? SIZE_WIDTHS[size] : "420px");
-  const topAligned = position === "top" && !isDocument;
+    width ??
+    (isMedia
+      ? MEDIA_WIDTH
+      : isDocument
+        ? DOCUMENT_WIDTH
+        : size
+          ? SIZE_WIDTHS[size]
+          : "420px");
+  const topAligned = position === "top" && !isDocument && !isMedia;
 
   const header =
     title !== undefined ? (
-      <div className="mb-5 flex flex-shrink-0 items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          {Icon && <Icon size={18} className="flex-shrink-0 text-[var(--accent-text)]" />}
-          <h2 id={titleId} className="min-w-0 truncate text-section font-semibold text-primary">{title}</h2>
-        </div>
-        <div className="flex flex-shrink-0 items-center gap-1">
-          {headerActions}
+      isMedia ? (
+        // The media stage floats its chrome over the picture so the artwork
+        // gets the whole panel; the title stays for the accessible name only.
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-end gap-1 px-3 pt-3">
+          <h2 id={titleId} className="sr-only">{title}</h2>
+          {headerActions ? (
+            <div className="pointer-events-auto flex items-center gap-1">{headerActions}</div>
+          ) : null}
           <Button
             variant="ghost"
             size="icon-sm"
+            className="pointer-events-auto rounded-control border border-line bg-surface/90 shadow-popover backdrop-blur"
             onClick={onClose}
             title={t["common.close"]}
             aria-label={t["common.close"]}
@@ -245,14 +278,37 @@ export default function Modal({
             <X size={18} />
           </Button>
         </div>
-      </div>
+      ) : (
+        <div className="mb-5 flex flex-shrink-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {Icon && <Icon size={18} className="flex-shrink-0 text-[var(--accent-text)]" />}
+            <h2 id={titleId} className="min-w-0 truncate text-section font-semibold text-primary">{title}</h2>
+          </div>
+          <div className="flex flex-shrink-0 items-center gap-1">
+            {headerActions}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onClose}
+              title={t["common.close"]}
+              aria-label={t["common.close"]}
+            >
+              <X size={18} />
+            </Button>
+          </div>
+        </div>
+      )
     ) : null;
 
   const footerNode =
     footer !== undefined ? (
       <div
         className={`flex justify-end gap-3 ${
-          isDocument ? "mt-4 flex-shrink-0" : "mt-5 flex-shrink-0"
+          isMedia
+            ? "mt-0 px-4 pb-3"
+            : isDocument
+              ? "mt-4 flex-shrink-0"
+              : "mt-5 flex-shrink-0"
         }`}
       >
         {footer}
@@ -280,22 +336,30 @@ export default function Modal({
         aria-labelledby={title !== undefined ? titleId : undefined}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
-        className={`relative bg-surface border border-strong rounded-card shadow-modal ${isDocument ? "p-4" : "p-6"} focus:outline-none flex flex-col overflow-hidden ${
-          isDocument ? "" : "max-h-[calc(100vh-48px)]"
+        className={`relative bg-surface border border-strong rounded-card shadow-modal ${
+          isMedia ? "p-0" : isDocument ? "p-4" : "p-6"
+        } focus:outline-none flex flex-col overflow-hidden ${
+          isMedia || isDocument ? "" : "max-h-[calc(100vh-48px)]"
         } ${exiting ? "anim-exit-pop" : "anim-pop"}`}
         style={{
           width: panelWidth,
-          ...(isDocument ? { height: DOCUMENT_HEIGHT, maxHeight: DOCUMENT_HEIGHT } : {}),
+          ...(isMedia
+            ? { height: MEDIA_HEIGHT, maxHeight: MEDIA_HEIGHT }
+            : isDocument
+              ? { height: DOCUMENT_HEIGHT, maxHeight: DOCUMENT_HEIGHT }
+              : {}),
         }}
       >
         {header}
         <div
-          ref={setBodyScrollEl}
-          className="relative min-h-0 flex-auto overflow-y-auto scrollbar-none"
+          ref={isMedia ? undefined : setBodyScrollEl}
+          className={`relative min-h-0 flex-auto ${
+            isMedia ? "overflow-hidden" : "overflow-y-auto scrollbar-none"
+          }`}
         >
-          {scrollFade && bodyScrollEdges.top && <ScrollFade side="top" visible />}
+          {!isMedia && scrollFade && bodyScrollEdges.top && <ScrollFade side="top" visible />}
           {children}
-          {scrollFade && bodyScrollEdges.bottom && <ScrollFade side="bottom" visible />}
+          {!isMedia && scrollFade && bodyScrollEdges.bottom && <ScrollFade side="bottom" visible />}
         </div>
         {footerNode}
       </div>

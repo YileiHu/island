@@ -9,6 +9,7 @@ import {
 import { tableColumnCount, type TableModel } from "./tableModel";
 import type { EmbedLabels } from "../embeds/EmbedCard";
 import type { EmbedOpenTarget } from "../embeds/model";
+import type { ViewerImage } from "../ImageViewer";
 import { hydrateMarkdown, type MarkdownHydrationOptions } from "./markdownHydration";
 import {
   activateBlockFromDom, calloutBodyInitial, codeBodyInitial, commitActiveBlock, endBlockSession,
@@ -61,6 +62,7 @@ export interface BlockPreviewContext {
   onOpenWikilink: (target: string) => void;
   onOpenLink: (url: string) => void;
   onOpenEmbed: (target: EmbedOpenTarget) => void;
+  onOpenImage?: (image: ViewerImage) => void;
   onToggleTask?: (taskIndex: number) => void;
   createSubEditor: CreateSubEditor;
 }
@@ -80,6 +82,9 @@ function hydrationOptions(
     onOpenWikilink: preview.onOpenWikilink,
     onOpenLink: preview.onOpenLink,
     onOpenEmbed: preview.onOpenEmbed,
+    onOpenImage: preview.onOpenImage
+      ? (image) => preview.onOpenImage?.(image)
+      : undefined,
     onToggleTask: preview.onToggleTask
       ? (localIndex) => {
         try {
@@ -170,7 +175,11 @@ function sameTableContent(a: TableModel, b: TableModel): boolean {
 
 function isActionTarget(target: EventTarget | null): boolean {
   return target instanceof Element
-    && target.closest("button, a, input, textarea, select, [data-block-action]") != null;
+    && target.closest(
+      // Note images belong to the viewer: activating the block on mousedown
+      // would swallow the click that opens it.
+      "button, a, input, textarea, select, [data-block-action], .md-embed-card-image img",
+    ) != null;
 }
 
 function textOffsetAtPoint(container: HTMLElement, x: number, y: number): number | null {

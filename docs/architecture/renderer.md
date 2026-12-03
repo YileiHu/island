@@ -61,6 +61,8 @@ LibraryDataProvider
 - `Modal` 默认垂直居中；`position="top"` 仅作为显式特例保留，不再靠调用方遗漏 `position` 决定位置。
 - `Modal` 的 `dialog` / `document` 都固定标题与页脚，只滚正文区：`dialog` 高度随内容（最大 `100vh - 48px`），`document` 铺满窗口（四边 64px）。正文滚动区由 Modal 提供隐藏滚动条 + 上下渐隐；弹窗内部的列表 / 凹槽用普通滚动条。
 - `Modal layout="document"` 是详情 / 长文容器：铺满窗口（四边 64px）、固定标题与页脚、只滚正文；它仍是 Modal 栈成员，焦点、遮罩与叠层规则不变。判档见 [UI kit](../guides/ui-kit.md)「Modal 的三种容器」。
+- `Modal variant="media"` 是自绘媒体舞台（目前只有 `ImageViewer` 用）：面板 `p-0`、四边 48px、正文 `overflow-hidden` 且不挂 `ScrollFade`；标题只保留为无障碍名称（`sr-only`），关闭按钮浮在右上角，把整块面板让给画面；`size` / `position` 被忽略。它仍是 Modal 栈成员，Esc / 层级 / 焦点陷阱不变，因此图片查看器叠在作品详情弹窗上时 Esc 只关查看器。
+- `ImageViewer`（`src/components/ImageViewer.tsx`）是共享图片查看器：滚轮缩放（触控板捏合即 `ctrl+wheel`，同一条路径）、拖动平移、双击切换缩放、`+/-/0`、方向键（适应时切图、放大时平移）、多图上一张/下一张 + `1/N` 计数。滚轮必须用原生 `addEventListener("wheel", …, { passive: false })`，React 的 `onWheel` 是 passive。它只接收现成的 `src` / `alt`，不解析路径（`growthCoverUrl`、`vault-file://` 由调用方给）。
 - 栈保证：Esc 只关最上层；下层 `inert` / `aria-hidden`；容器 z-index 为 `50 + 栈深`。
 - 叠层时保留下层遮罩，上层遮罩照常 `anim-overlay` / `anim-exit` 淡入淡出：背景从一层约 60% 平滑压到两层约 84%（三层更暗），用更暗的背景换过渡，不会先亮再暗。
 - 菜单、右键菜单、TagInput 下拉、拖拽预览、Toast 不进入 Modal 栈：它们是轻层，固定在 `menu` / `context` / `toast` 等更高 z-index；菜单用 capture 阶段先消费 Esc。

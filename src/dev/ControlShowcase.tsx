@@ -1215,7 +1215,7 @@ function DisplayTitleGallery() {
   return (
     <Section
       title="Display title"
-      note="GrowthDisplayTitle 只接受 S / L / XL 三档；字体（Orbitron + Glow Sans SC）、档位排版和字形荧光不可拆。指定位置：S = 今天海报卡 / 作品详情 / 挑战详情；L = 赛季海报 / 能力详情名字与“-” / 日记年份；XL = 编年史年份 / 能力详情等级字标。规则见 docs/architecture/growth.md。"
+      note="GrowthDisplayTitle 只接受 S / L / XL 三档；字体（Orbitron + Glow Sans SC）、档位排版和字形荧光不可拆。指定位置：S = 今天海报卡 / 作品详情 / 挑战详情；L = 赛季海报 / 能力详情名字 / 日记年份；XL = 编年史年份 / 能力详情等级字标。规则见 docs/architecture/growth.md。"
     >
       <div className="grid gap-4 lg:grid-cols-2">
         <Sample

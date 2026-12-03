@@ -1095,6 +1095,18 @@ const zh = {
   "growth.seasonView": "本赛季",
   "growth.portableShare": "随身资产比 {value}%",
 
+  // Shared image viewer
+  "imageViewer.title": "查看大图",
+  "imageViewer.stage": "图片预览",
+  "imageViewer.zoomIn": "放大",
+  "imageViewer.zoomOut": "缩小",
+  "imageViewer.reset": "适应窗口",
+  "imageViewer.previous": "上一张",
+  "imageViewer.next": "下一张",
+  "imageViewer.counter": "{current} / {total}",
+  "imageViewer.loadFailed": "图片加载失败",
+  "imageViewer.hint": "滚轮缩放，拖动平移，双击切换缩放，方向键平移，Esc 关闭",
+
   // Growth — user guide
 };
 

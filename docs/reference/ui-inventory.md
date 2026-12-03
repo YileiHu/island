@@ -33,6 +33,7 @@
 | [ErrorBoundary.tsx](../../src/components/ErrorBoundary.tsx) | `ErrorBoundary` |
 | [GlowBadge.tsx](../../src/components/GlowBadge.tsx) | `GlowBadge`, `GlowBadgePalette` |
 | [ImageGallery.tsx](../../src/components/ImageGallery.tsx) | `ImageGallery` |
+| [ImageViewer.tsx](../../src/components/ImageViewer.tsx) | `ImageViewer`, `ImageViewerProps`, `ViewerImage` |
 | [Input.tsx](../../src/components/Input.tsx) | `CONTROL_CLASSES`, `Input`, `Textarea` |
 | [ItemRow.tsx](../../src/components/ItemRow.tsx) | `ItemRow` |
 | [Modal.tsx](../../src/components/Modal.tsx) | `Modal` |
@@ -110,6 +111,7 @@
 | [useDragClickGuard.ts](../../src/lib/useDragClickGuard.ts) | `useDragClickGuard` |
 | [useHorizontalWheel.ts](../../src/lib/useHorizontalWheel.ts) | `useHorizontalWheel` |
 | [useImagePickAction.ts](../../src/lib/useImagePickAction.ts) | `useImagePickAction` |
+| [useImageZoom.ts](../../src/lib/useImageZoom.ts) | `ImageZoomAnchor`, `ImageZoomOptions`, `ImageZoomSize`, `useImageZoom` |
 | [useMultiSelect.ts](../../src/lib/useMultiSelect.ts) | `MultiSelect`, `MultiSelectOptions`, `useMultiSelect` |
 | [useScrollEdges.ts](../../src/lib/useScrollEdges.ts) | `ScrollEdges`, `useScrollEdges` |
 | [useShortcuts.ts](../../src/lib/useShortcuts.ts) | `useGlobalShortcuts` |
@@ -166,7 +168,7 @@
 - Markdown / 编辑器：`--md-bold` `--md-bold-dark` `--md-bold-light` `--md-code-bg` `--md-code-comment` `--md-code-fg` `--md-code-function` `--md-code-keyword` `--md-code-number` `--md-code-property` `--md-code-string` `--md-h1` `--md-h1-dark` `--md-h1-light` `--md-h2` `--md-h2-dark` `--md-h2-light` `--md-h3` `--md-h3-dark` `--md-h3-light` `--md-h4` `--md-h4-dark` `--md-h4-light` `--md-h5` `--md-h5-dark` `--md-h5-light` `--md-h6` `--md-h6-dark` `--md-h6-light` `--md-mark-bg`
 - 内容排版：`--content-font-size` `--content-line-height` `--content-width`
 - 滚动条：`--scrollbar-thumb` `--scrollbar-thumb-hover`
-- 其他：`--callout-rgb` `--danger` `--ease-in` `--ease-out` `--emphasis` `--emphasis-line` `--emphasis-rgb` `--field-bg` `--field-border` `--field-border-width` `--field-focus-border` `--fx-blur` `--fx-fountain` `--fx-fountain-bleed` `--fx-fountain-flow` `--fx-fountain-mask` `--fx-fountain-opacity` `--fx-fountain-rgb` `--fx-fountain-selected` `--fx-fountain-selected-rgb` `--fx-fountain-size` `--fx-glow` `--fx-highlight` `--fx-highlight-opacity` `--fx-highlight-size` `--fx-hover-border` `--fx-hover-image` `--fx-hover-opacity` `--fx-hover-size` `--fx-image` `--fx-repeat` `--fx-size` `--info` `--on-accent` `--on-danger` `--primary-button-hover-text` `--primary-button-text` `--radius-card` `--radius-chip` `--radius-control` `--radius-pill` `--radius-segment` `--slider-progress` `--success` `--warning`
+- 其他：`--callout-rgb` `--danger` `--ease-in` `--ease-out` `--emphasis` `--emphasis-line` `--emphasis-rgb` `--field-bg` `--field-border` `--field-border-width` `--field-focus-border` `--fx-blur` `--fx-fountain` `--fx-fountain-bleed` `--fx-fountain-flow` `--fx-fountain-mask` `--fx-fountain-opacity` `--fx-fountain-rgb` `--fx-fountain-selected` `--fx-fountain-selected-rgb` `--fx-fountain-size` `--fx-glow` `--fx-highlight` `--fx-highlight-opacity` `--fx-highlight-size` `--fx-hover-border` `--fx-hover-image` `--fx-hover-opacity` `--fx-hover-size` `--fx-image` `--fx-repeat` `--fx-size` `--growth-shine-angle` `--info` `--on-accent` `--on-danger` `--primary-button-hover-text` `--primary-button-text` `--radius-card` `--radius-chip` `--radius-control` `--radius-pill` `--radius-segment` `--slider-progress` `--success` `--warning`
 
 ## 共用样式类
 

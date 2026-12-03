@@ -6,6 +6,8 @@ import SelectButton from "../SelectButton";
 import DateField from "../DateField";
 import GrowthArtifactGalleryField from "./GrowthArtifactGalleryField";
 import useGrowthImagesDraft from "./useGrowthImagesDraft";
+import ImageViewer from "../ImageViewer";
+import { growthCoverUrl } from "../../lib/growth";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { dateKey, localDateFromStamp } from "../../lib/dates";
@@ -56,6 +58,7 @@ export default function GrowthArtifactModal({
   const [body, setBody] = useState("");
   const [cover, setCover] = useState("");
   const [busy, setBusy] = useState(false);
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const initialImages = artifact
     ? artifact.images.length > 0
       ? artifact.images
@@ -66,6 +69,10 @@ export default function GrowthArtifactModal({
     initialImages,
     pickTitle: t["growth.artifactCoverDialogTitle"],
   });
+
+  useEffect(() => {
+    if (!open) setPreviewIndex(null);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -268,40 +275,54 @@ export default function GrowthArtifactModal({
   );
 
   return (
-    <Modal
-      open={open}
-      onClose={close}
-      title={artifact ? t["growth.editArtifact"] : t["growth.newArtifact"]}
-      size="lg"
-      width="680px"
-      position="center"
-      closeOnBackdrop={false}
-      footer={
-        <>
-          <Button variant="secondary" size="sm" onClick={close}>
-            {t["growth.cancel"]}
-          </Button>
-          <Button variant="primary" size="sm" disabled={busy || !title.trim()} onClick={() => void save()}>
-            {artifact ? t["growth.save"] : t["growth.create"]}
-          </Button>
-        </>
-      }
-    >
-      <div className="w-full">
-        <GrowthArtifactGalleryField
-          images={images}
-          cover={cover}
-          max={max}
-          onAdd={() => void addImage()}
-          onRemove={removeImage}
-          onSetCover={setCoverImage}
-          onReorder={reorder}
-        />
-        <div className="mt-4 w-full space-y-4">
-          {metaFields}
-          {writingFields}
+    <>
+      <Modal
+        open={open}
+        onClose={close}
+        title={artifact ? t["growth.editArtifact"] : t["growth.newArtifact"]}
+        size="lg"
+        width="680px"
+        position="center"
+        closeOnBackdrop={false}
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={close}>
+              {t["growth.cancel"]}
+            </Button>
+            <Button variant="primary" size="sm" disabled={busy || !title.trim()} onClick={() => void save()}>
+              {artifact ? t["growth.save"] : t["growth.create"]}
+            </Button>
+          </>
+        }
+      >
+        <div className="w-full">
+          <GrowthArtifactGalleryField
+            images={images}
+            cover={cover}
+            max={max}
+            onAdd={() => void addImage()}
+            onRemove={removeImage}
+            onSetCover={setCoverImage}
+            onReorder={reorder}
+            onPreview={setPreviewIndex}
+          />
+          <div className="mt-4 w-full space-y-4">
+            {metaFields}
+            {writingFields}
+          </div>
         </div>
-      </div>
-    </Modal>
+      </Modal>
+      <ImageViewer
+        open={previewIndex !== null}
+        images={images.map((name, index) => ({
+          src: growthCoverUrl(name),
+          alt: `${title || t["growth.artifactImages"]} ${index + 1}`,
+        }))}
+        index={previewIndex ?? 0}
+        onIndexChange={setPreviewIndex}
+        onClose={() => setPreviewIndex(null)}
+        title={t["growth.artifactViewImage"]}
+      />
+    </>
   );
 }

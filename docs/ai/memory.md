@@ -12,7 +12,7 @@
 - 养成：能力是唯一评分锚点；等级 C–SSS 是唯一手动声明。挑战 / 赛季 / 作品 / 任务构成主流程；预测、自知度、说明书、他评、能力前置树、置信系统均已删除。
 - 日记：独立私密仓库（`growth_diary_vault`），普通 Markdown `<vault>/<YYYY>/<YYYY-MM-DD>.md`，无 frontmatter、不进资料库 / SQLite / 养成备份；今天 / 归档两个侧栏页；编年史读取当年热力图。
 - 日记元数据：`diary-activity.json`（userData，日期 + 字数，锁定可读）；`<vault>/.vault-meta` 下的 `diary-marks.json`（星标日期）与 `diary-names.json`（展示名，仅影响列表 / 热力图）；均仅解锁态读写。
-- UI 体系：颜色 / 圆角 / 主题用语义 token；Button 固定 5 variant × 4 size；Modal 三档（sm/md、lg、document）；`ItemRow` 行尾不放操作、内容 modal 不放删除；控件映射与复用登记由 `docs:check` 强制。
+- UI 体系：颜色 / 圆角 / 主题用语义 token；Button 固定 5 variant × 4 size；Modal 三档（sm/md、lg、document）+ `variant="media"` 媒体舞台（仅 `ImageViewer`）；`ItemRow` 行尾不放操作、内容 modal 不放删除；控件映射与复用登记由 `docs:check` 强制。
 - 工作区：`workspace_v1` 保存现场，hydrate 合并旧标签并丢弃缺失文件；关闭行为 / 托盘 / 开机启动可配置；全局「呼出主界面」快捷键。
 - 数据：SQLite 只做索引与事务数据；收藏集 / 白板分组 / 日记星标用 `.vault-meta` sidecar；养成备份 `growth-backup` 当前 v4。
 - 外部仓库：`D:\MyDocuments\MyNotes` 是独立 git 仓库，收录 `ComputerScience/`、`GameDeveloping/`；`Life/` 被忽略，永不 `git add -f`。
@@ -61,6 +61,7 @@
 - **D-164** 内部身份：package name / `app.setName` → `island`；Windows 登录项键为 `island`；不再清理旧 `prism` 项。
 - **D-165** 安装身份：`appId` → `com.island.knowledge`，版本 2.0.0；旧 Prism 安装不被识别为升级，需手动卸载；`release/latest.yml` 随新包重建。
 - **D-166** 2.0.0 基线清理：删除 Prism 兼容层与 SQL schema 迁移；删除 AI 白板 MCP 集成与 DSH bundle，技能移至 `skills/`；旧 changelog 保留并在侧栏分隔。
+- **D-167** 通用图片查看器：`Modal variant="media"` + `ImageViewer` + `useImageZoom`；作品详情 / 阅读态 / 编辑态共用，阅读态收集整篇图片序列、编辑态单图；`isActionTarget` 排除笔记图片，点图不再进块编辑。
 
 ## 4. 历史决策
 

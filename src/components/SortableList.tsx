@@ -31,8 +31,8 @@ interface Props<T> {
   className?: string;
   /** Horizontal strips must stay on one non-shrinking row; default is vertical. */
   direction?: SortDirection;
-  /** Drag preview chrome: pills for tabs, rows for list items. */
-  overlayShape?: "row" | "pill";
+  /** Drag preview chrome: pills for tabs, rows for list items, cards for image tiles. */
+  overlayShape?: "row" | "pill" | "card";
   /** Extra classes for the drag preview wrapper (padding / height / layout). */
   overlayClassName?: string;
   /** Default keeps dnd-kit's drop animation; tabs turn it off to avoid the snap. */

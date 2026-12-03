@@ -4,6 +4,7 @@ import Modal from "../Modal";
 import Button from "../Button";
 import Badge from "../Badge";
 import ImageGallery from "../ImageGallery";
+import ImageViewer from "../ImageViewer";
 import SectionCard from "../SectionCard";
 import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
@@ -12,7 +13,7 @@ import { growthCoverUrl } from "../../lib/growth";
 import { dateKeySpan, localDateFromStamp } from "../../lib/dates";
 import type { GrowthArtifact, GrowthChallenge, GrowthSeason } from "../../shared/models";
 import { ARTIFACT_KIND_KEYS } from "./labels";
-import GrowthDisplayTitle from "./GrowthDisplayTitle";
+import GrowthInfoCard from "./GrowthInfoCard";
 
 const GrowthMarkdown = lazy(() => import("./GrowthMarkdown"));
 
@@ -36,11 +37,10 @@ export default function GrowthArtifactDetail({
 }: Props) {
   const { t } = useT();
   const [bodyRef, { width }] = useElementSize<HTMLDivElement>();
-  const [zoomImage, setZoomImage] = useState<string | null>(null);
-  const [zoomOpen, setZoomOpen] = useState(false);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
   useEffect(() => {
-    setZoomOpen(false);
+    setViewerIndex(null);
   }, [open, artifact?.id]);
 
   if (!artifact) return null;
@@ -72,11 +72,12 @@ export default function GrowthArtifactDetail({
     artifact.images.length > 0
       ? artifact.images
       : [artifact.cover].filter((name) => name !== "");
-  const openZoom = (name: string) => {
-    setZoomImage(name);
-    setZoomOpen(true);
-  };
-  const closeZoom = () => setZoomOpen(false);
+  const viewerImages = galleryImages.map((name, index) => ({
+    src: growthCoverUrl(name),
+    alt: `${artifact.title} ${index + 1}`,
+  }));
+  const openZoom = (index: number) => setViewerIndex(index);
+  const closeZoom = () => setViewerIndex(null);
   const rail =
     twoColumn && galleryImages.length > 0 ? (
       <div className="surface-inset flex w-48 min-h-0 flex-shrink-0 flex-col items-center gap-3 overflow-y-auto p-2">
@@ -90,11 +91,11 @@ export default function GrowthArtifactDetail({
             tabIndex={0}
             title={t["growth.artifactViewImage"]}
             aria-label={`${t["growth.artifactViewImage"]} ${index + 1}`}
-            onClick={() => openZoom(name)}
+            onClick={() => openZoom(index)}
             onKeyDown={(event) => {
               if (event.key !== "Enter" && event.key !== " ") return;
               event.preventDefault();
-              openZoom(name);
+              openZoom(index);
             }}
             className="image-tile image-tile-zoom w-40 flex-shrink-0"
           />
@@ -110,7 +111,7 @@ export default function GrowthArtifactDetail({
             src: growthCoverUrl(name),
             ariaLabel: t["growth.artifactViewImage"],
           }))}
-          onImageClick={(index) => openZoom(galleryImages[index])}
+          onImageClick={openZoom}
         />
       </div>
     ) : null;
@@ -150,37 +151,20 @@ export default function GrowthArtifactDetail({
 
   const reading = (
     <>
-      <SectionCard
+      <GrowthInfoCard
+        palette={seasonPalette}
         title={artifact.title}
-        showHeader={false}
-        tintScope="full"
-        tintColor={seasonPalette}
         className="flex-shrink-0"
-        bodyClassName="space-y-3 p-4"
-        style={{ borderColor: seasonPalette.name, borderWidth: 2 }}
-      >
-        <div className="flex min-w-0 flex-wrap items-start gap-2">
-          <GrowthDisplayTitle
-            tier="s"
-            glowColor={seasonPalette.bar}
-            className="text-primary break-words"
-          >
-            {artifact.title}
-          </GrowthDisplayTitle>
+        intro={artifact.note}
+        introTinted
+        badges={(
           <Badge variant="outline" className="mt-1 flex-shrink-0">
             {t[ARTIFACT_KIND_KEYS[artifact.kind]]}
           </Badge>
-        </div>
-        {artifact.note.trim() && (
-          <p
-            className="whitespace-pre-wrap border-l-2 pl-3 text-body leading-relaxed"
-            style={{ borderColor: seasonPalette.bar, color: seasonPalette.name }}
-          >
-            {artifact.note}
-          </p>
         )}
+      >
         {metaGrid}
-      </SectionCard>
+      </GrowthInfoCard>
 
       {artifact.body.trim() ? (
         <SectionCard
@@ -261,24 +245,14 @@ export default function GrowthArtifactDetail({
           )}
         </div>
       </Modal>
-      <Modal
-        open={zoomOpen}
+      <ImageViewer
+        open={viewerIndex !== null}
+        images={viewerImages}
+        index={viewerIndex ?? 0}
+        onIndexChange={setViewerIndex}
         onClose={closeZoom}
         title={t["growth.artifactViewImage"]}
-        width="fit-content"
-        scrollFade={false}
-      >
-        <div className="flex justify-center">
-          {zoomImage && (
-            <img
-              src={growthCoverUrl(zoomImage)}
-              alt={artifact.title}
-              onClick={closeZoom}
-              className="max-h-[calc(100vh-176px)] max-w-[calc(100vw-176px)] cursor-zoom-out rounded-card object-contain"
-            />
-          )}
-        </div>
-      </Modal>
+      />
     </>
   );
 }

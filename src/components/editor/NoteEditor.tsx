@@ -32,6 +32,7 @@ import { COMMON_CODE_LANGUAGES } from "./codeLanguages";
 import { exitBlockEdit, insertCallout, insertCodeBlock, insertMathBlock, insertTable } from "./blockActions";
 import { blockMenuItems } from "./blockMenu";
 import type { EmbedOpenTarget } from "../embeds/model";
+import ImageViewer, { type ViewerImage } from "../ImageViewer";
 import { imagePathFor } from "./imagePath";
 import InsertModal from "./InsertModal";
 import OutlineCard, { type OutlineItem } from "./OutlineCard";
@@ -521,6 +522,29 @@ export default function NoteEditor({
   const onOpenEmbedRef = useRef(onOpenEmbed);
   onOpenEmbedRef.current = onOpenEmbed;
 
+  // The image viewer is owned here so read-mode images (plain DOM) and
+  // edit-mode embed cards (separate React roots) share one dialog per pane.
+  const [viewer, setViewer] = useState<{ images: ViewerImage[]; index: number } | null>(null);
+  const openViewer = useCallback(
+    (image: ViewerImage, images?: ViewerImage[], index?: number) => {
+      const list = images && images.length > 0 ? images : [image];
+      setViewer({
+        images: list,
+        index: Math.max(0, Math.min(index ?? 0, list.length - 1)),
+      });
+    },
+    [],
+  );
+  const openViewerRef = useRef(openViewer);
+  openViewerRef.current = openViewer;
+  const openSingleViewer = useCallback(
+    (image: ViewerImage) => openViewerRef.current(image),
+    [],
+  );
+  useEffect(() => {
+    setViewer(null);
+  }, [notePath, mode]);
+
   // Capture where the viewport is. Pixel offsets don't survive the mode swap
   // (rendered and source layouts have different heights), so the anchor is a
   // section index + in-section fraction PLUS the visible text at the vertical
@@ -705,6 +729,7 @@ export default function NoteEditor({
         onOpenWikilink,
         onOpenLink: (url) => void window.desktop.openUrl(url),
         onOpenEmbed: (target) => onOpenEmbedRef.current(target),
+        onOpenImage: openSingleViewer,
         assetCtx: assetContext,
         embedLabels: () => embedLabelsRef.current,
         blockLabels: () => blockLabelsRef.current,
@@ -1321,6 +1346,7 @@ export default function NoteEditor({
               onOpenWikilink={onOpenWikilink}
               onResolveRelativeLink={(href) => onOpenWikilink(resolveRelativeLink(href, notePath))}
               onOpenEmbed={onOpenEmbed}
+              onOpenImage={openViewer}
               embedLabels={embedLabels}
             />
           </Suspense>
@@ -1335,6 +1361,15 @@ export default function NoteEditor({
           onClose={() => setInsertOpen(false)}
         />
       )}
+      <ImageViewer
+        open={viewer !== null}
+        images={viewer?.images ?? []}
+        index={viewer?.index ?? 0}
+        onIndexChange={(index) =>
+          setViewer((current) => (current ? { ...current, index } : current))
+        }
+        onClose={() => setViewer(null)}
+      />
     </div>
   );
 }

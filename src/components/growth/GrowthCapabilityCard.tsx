@@ -39,6 +39,7 @@ import {
   LEVEL_NAME_KEYS,
 } from "./labels";
 import GrowthLevelBar from "./GrowthLevelBar";
+import GrowthInfoCard from "./GrowthInfoCard";
 import GrowthTaskRow from "./GrowthTaskRow";
 import { useGrowthTaskActions } from "./useGrowthTaskActions";
 import type { GrowthTaskDefaults } from "./types";
@@ -278,63 +279,55 @@ export default function GrowthCapabilityCard({
   // summary card forces dark mode, so `gradePalette.name` resolves to the light
   // tone there.
   const nameGlowColor = sovereignBorder ? gradePalette.name : gradePalette.bar;
-  const summaryCard = (
-    <SectionCard
-      title={domain?.name ?? t["growth.capability.summary"]}
-      showHeader={false}
-      tintColor={gradePalette}
-      tintScope="full"
-      className={`flex-shrink-0${sovereignBorder ? " sss-card" : ""}`}
-      bodyClassName="px-3 pb-3 pt-2 space-y-3"
-      style={summaryStyle}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 space-y-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <GrowthGradeMark level={capability.level} variant="hero" />
-            {/* The name group is centred against the 64px letter; inside it the
-                dash / name / score keep one baseline. */}
-            <div className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-3 gap-y-1">
-              <GrowthDisplayTitle
-                as="span"
-                ariaHidden
-                tier="l"
-                glowColor={nameGlowColor}
-                className="select-none text-faint"
-              >
-                -
-              </GrowthDisplayTitle>
-              <GrowthDisplayTitle
-                tier="l"
-                glowColor={nameGlowColor}
-                className="min-w-0 max-w-full break-words"
-                style={{ color: gradePalette.name }}
-                title={capability.name}
-              >
-                {capability.name}
-              </GrowthDisplayTitle>
-              <span className="text-caption tabular-nums text-muted">{display.score}</span>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <GrowthDomainBadge color={domainPalette?.name} className="text-caption">
-              {domain?.name ?? t["growth.capability.summary"]}
-            </GrowthDomainBadge>
-            <span className="text-caption text-muted">{countsLabel}</span>
+  const summaryHeader = (
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0 space-y-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <GrowthGradeMark level={capability.level} variant="hero" />
+          {/* The name sits on the hero letter's baseline; the score shares it. */}
+          <div className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-3 gap-y-1">
+            <GrowthDisplayTitle
+              tier="l"
+              glowColor={nameGlowColor}
+              className="min-w-0 max-w-full break-words"
+              style={{ color: gradePalette.name }}
+              title={capability.name}
+            >
+              {capability.name}
+            </GrowthDisplayTitle>
+            <span className="text-caption tabular-nums text-muted">{display.score}</span>
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-1.5">
-          {capability.status !== "active" && <StatusBadge value={capability.status} />}
-          {display.stale && capability.status !== "archived" && (
-            <GlowBadge tone="warning" intensity={0.45} borderWidth={1.5}>
-              {t["growth.staleShort"]}
-            </GlowBadge>
-          )}
-          <HalfLifeBadge value={capability.halfLife} />
-          <PortabilityBadge value={capability.portability} />
+        <div className="flex flex-wrap items-center gap-2">
+          <GrowthDomainBadge color={domainPalette?.name} className="text-caption">
+            {domain?.name ?? t["growth.capability.summary"]}
+          </GrowthDomainBadge>
+          <span className="text-caption text-muted">{countsLabel}</span>
         </div>
       </div>
+  
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        {capability.status !== "active" && <StatusBadge value={capability.status} />}
+        {display.stale && capability.status !== "archived" && (
+          <GlowBadge tone="warning" intensity={0.45} borderWidth={1.5}>
+            {t["growth.staleShort"]}
+          </GlowBadge>
+        )}
+        <HalfLifeBadge value={capability.halfLife} />
+        <PortabilityBadge value={capability.portability} />
+      </div>
+    </div>
+  );
+
+  const summaryCard = (
+    <GrowthInfoCard
+      palette={gradePalette}
+      className={`flex-shrink-0${sovereignBorder ? " sss-card" : ""}`}
+      style={summaryStyle}
+      bodyClassName="space-y-3 px-4 pt-2.5 pb-4"
+      halo={!sovereignBorder}
+      titleSlot={summaryHeader}
+    >
 
       {capability.status === "archived" && (
         <p className="text-caption text-faint">{t["growth.archivedHint"]}</p>
@@ -370,7 +363,7 @@ export default function GrowthCapabilityCard({
           </span>
         </div>
       </div>
-    </SectionCard>
+    </GrowthInfoCard>
   );
 
   const challengesList = (

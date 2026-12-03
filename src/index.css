@@ -2267,3 +2267,26 @@ input[type="range"]:disabled {
     animation: none !important;
   }
 }
+
+/* Growth summary card rim light: a conic border (inline, see growthCardStyle)
+   whose highlight travels around the card. The registered angle is what makes
+   the gradient interpolate instead of snapping between stops. */
+@property --growth-shine-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes growth-shine-turn {
+  to { --growth-shine-angle: 360deg; }
+}
+
+.growth-shine-border {
+  animation: growth-shine-turn 10s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .growth-shine-border {
+    animation: none !important;
+  }
+}

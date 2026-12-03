@@ -1093,6 +1093,18 @@ const en: Translation = {
   "growth.seasonView": "This season",
   "growth.portableShare": "Portable assets {value}%",
 
+  // Shared image viewer
+  "imageViewer.title": "View image",
+  "imageViewer.stage": "Image preview",
+  "imageViewer.zoomIn": "Zoom in",
+  "imageViewer.zoomOut": "Zoom out",
+  "imageViewer.reset": "Fit to window",
+  "imageViewer.previous": "Previous image",
+  "imageViewer.next": "Next image",
+  "imageViewer.counter": "{current} / {total}",
+  "imageViewer.loadFailed": "Image failed to load",
+  "imageViewer.hint": "Scroll to zoom, drag to pan, double-click to toggle zoom, arrow keys to pan, Esc to close",
+
   // Growth — user guide
 };
 

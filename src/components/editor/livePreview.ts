@@ -17,6 +17,7 @@ import {
   type EditorEmbed,
 } from "./embedBlockModel";
 import { DEFAULT_EMBED_LABELS, type EmbedLabels } from "../embeds/EmbedCard";
+import type { ViewerImage } from "../ImageViewer";
 import { calloutBlockRef, codeBlockRef } from "./blockModel";
 import {
   blockSession, blockSessionField, codeFoldField, containerSession, createBlockSession,
@@ -44,6 +45,8 @@ export interface LivePreviewHooks {
   onOpenWikilink: (target: string) => void;
   onOpenLink: (url: string) => void;
   onOpenEmbed: (target: EmbedOpenTarget) => void;
+  /** Clicking an edit-mode image card opens the shared viewer. */
+  onOpenImage?: (image: ViewerImage) => void;
   // Resolves vault-relative image refs to vault-file:// URLs for the
   // edit-mode embed widgets
   assetCtx: AssetContext;
@@ -185,6 +188,7 @@ class EmbedPreviewWidget extends WidgetType {
     readonly assetCtx: AssetContext,
     readonly onOpen: (target: EmbedOpenTarget) => void,
     readonly blockRange: { from: number; to: number } | null = null,
+    readonly onOpenImage?: (image: ViewerImage) => void,
   ) { super(); }
 
   override eq(other: this): boolean {
@@ -214,6 +218,7 @@ class EmbedPreviewWidget extends WidgetType {
         editable: true,
         labels,
         onOpen: this.onOpen,
+        onOpenImage: this.onOpenImage,
         onSizeCommit: (size) => {
           const live = current();
           if (live) commitEmbedChange(view, live, { size });
@@ -776,6 +781,7 @@ function buildDecorations(
     onOpenWikilink: hooks.onOpenWikilink,
     onOpenLink: hooks.onOpenLink,
     onOpenEmbed: hooks.onOpenEmbed,
+    onOpenImage: hooks.onOpenImage,
     onToggleTask: hooks.onToggleTask,
     createSubEditor: hooks.createSubEditor,
   };
@@ -1108,7 +1114,7 @@ function buildDecorations(
       const replaced = builder.markReplace(ranges, line.from, line.to, {
         widget: new EmbedPreviewWidget(
           info.embeds, labels, hooks.assetCtx, hooks.onOpenEmbed,
-          { from: line.from, to: line.to },
+          { from: line.from, to: line.to }, hooks.onOpenImage,
         ),
         block: true,
       });
@@ -1120,7 +1126,10 @@ function buildDecorations(
     // embed outside the card (e.g. an image inside a callout).
     if (info.embeds.length > 0 && builder.canReplace(line.from, line.to)) {
       ranges.push(Decoration.widget({
-        widget: new EmbedPreviewWidget(info.embeds, labels, hooks.assetCtx, hooks.onOpenEmbed),
+        widget: new EmbedPreviewWidget(
+          info.embeds, labels, hooks.assetCtx, hooks.onOpenEmbed,
+          null, hooks.onOpenImage,
+        ),
         block: true,
         side: 1,
       }).range(line.to));

@@ -782,6 +782,14 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
                       {items.map((entry) => {
                         const taskCount = tasksOnDate(tasks, entry.date).length;
                         const name = names.get(entry.date);
+                        const isStarred = starred.has(entry.date);
+                        // Starred rows tint the label slot with the theme's
+                        // emphasis colour so they stand out while scanning.
+                        const titleClass = isStarred
+                          ? `block min-w-0 truncate text-body text-[var(--emphasis-line)]${name ? " font-medium" : ""}`
+                          : name
+                            ? "block min-w-0 truncate text-body font-medium text-primary"
+                            : "block min-w-0 truncate text-body text-tertiary";
                         return (
                           <li key={entry.path} data-diary-date={entry.date}>
                             <ItemRow
@@ -796,18 +804,14 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
                                   <span className="text-meta text-faint">{weekdayShort(entry.date, lang)}</span>
                                 </span>
                               )}
-                              title={name ? (
-                                <span className="block min-w-0 truncate text-body font-medium text-primary">
-                                  {name}
-                                </span>
-                              ) : (
-                                <span className="block min-w-0 truncate text-body text-tertiary">
-                                  {plainTextExcerpt(entry.preview, 180) || entry.title}
+                              title={(
+                                <span className={titleClass}>
+                                  {name || plainTextExcerpt(entry.preview, 180) || entry.title}
                                 </span>
                               )}
                               meta={(
                                 <span className="flex flex-shrink-0 items-center gap-1">
-                                  {starred.has(entry.date) && (
+                                  {isStarred && (
                                     <span
                                       className="inline-flex text-[var(--accent-text)]"
                                       title={t["growth.diary.star"]}
