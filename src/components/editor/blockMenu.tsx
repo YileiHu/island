@@ -1,16 +1,15 @@
 import type { EditorView } from "@codemirror/view";
 import {
-  ArrowDownToLine, ArrowUpToLine, Check, Code2, SquarePen, Trash2, type LucideIcon,
+  ClipboardCopy, Code2, SquarePen, Trash2, type LucideIcon,
 } from "lucide-react";
 import type { Translation } from "../../i18n/zh";
 import type { MenuItem } from "../ContextMenu";
 import { type BlockRef } from "./blockModel";
 import { containerSession, isBlockSourceEditing } from "./blockState";
-import { commitActiveBlock } from "./blockSession";
 import {
-  deleteBlockSource, enterBlockContainer, enterBlockSource, exitBlockEdit,
-  insertParagraphAbove, insertParagraphBelow,
+  copyText, enterBlockContainer, enterBlockSource,
 } from "./blockActions";
+import { deleteContainer, runContainerCommand } from "./containerCommand";
 import { containerEntry, containerSpec } from "./containers/registry";
 
 type ShowToast = (
@@ -27,29 +26,6 @@ function intersects(
   to: number,
 ): boolean {
   return session != null && session.from <= to && session.to >= from;
-}
-
-function insertParagraphItems(view: EditorView, from: number, to: number, t: Translation): MenuItem[] {
-  return [
-    { label: t["menu.insertParagraphAbove"], icon: icon(ArrowUpToLine), onClick: () => insertParagraphAbove(view, from) },
-    { label: t["menu.insertParagraphBelow"], icon: icon(ArrowDownToLine), onClick: () => insertParagraphBelow(view, to) },
-  ];
-}
-
-function containerDoneItem(view: EditorView, t: Translation): MenuItem {
-  return {
-    label: t["menu.finishBlockEdit"],
-    icon: icon(Check),
-    onClick: () => commitActiveBlock(view, true),
-  };
-}
-
-function sourceDoneItem(view: EditorView, t: Translation): MenuItem {
-  return {
-    label: t["menu.finishBlockEdit"],
-    icon: icon(Check),
-    onClick: () => exitBlockEdit(view),
-  };
 }
 
 function editBlockItem(
@@ -72,16 +48,86 @@ function editBlockItem(
   };
 }
 
-function editSourceItem(view: EditorView, block: BlockRef, anchor: number, t: Translation): MenuItem {
+export function editSourceItem(view: EditorView, block: BlockRef, t: Translation): MenuItem {
   return {
     label: t["menu.editSource"],
     icon: icon(Code2),
-    onClick: () => enterBlockSource(
-      view,
-      { kind: block.kind, from: block.replaceFrom, to: block.replaceTo, anchor },
-      anchor,
-    ),
+    onClick: () => runContainerCommand(view, block, (ref) => {
+      const anchor = containerSpec(ref.kind).sourceAnchor(ref);
+      enterBlockSource(view, { kind: ref.kind, from: ref.replaceFrom, to: ref.replaceTo, anchor }, anchor);
+    }, false),
   };
+}
+
+export function copyBlockItem(view: EditorView, block: BlockRef, t: Translation, showToast: ShowToast): MenuItem {
+  return {
+    label: t["blockToolbar.copyMarkdown"],
+    icon: icon(ClipboardCopy),
+    onClick: () => runContainerCommand(view, block, (ref) => {
+      void copyText(view.state.sliceDoc(ref.replaceFrom, ref.replaceTo)).then((ok) =>
+        showToast(t[ok ? "blockToolbar.copied" : "blockCode.copyFailed"], ok ? undefined : "error"));
+    }),
+  };
+}
+
+export function deleteBlockItem(view: EditorView, block: BlockRef, t: Translation): MenuItem | null {
+  const label = block.kind === "embed" && block.embeds.length > 1
+    ? t["embed.deleteRow"] : containerSpec(block.kind).deleteLabel?.(t);
+  return label ? { label, icon: icon(Trash2), danger: true, onClick: () => deleteContainer(view, block) } : null;
+}
+
+// The cell the menu's actions apply to is outlined while the menu is open, so
+// a right-click never leaves the target ambiguous. One menu at a time, so a
+// single module-level slot is enough.
+let targetHighlight: HTMLElement | null = null;
+
+function clearTargetHighlight(): void {
+  if (!targetHighlight) return;
+  delete targetHighlight.dataset.cellTarget;
+  targetHighlight = null;
+}
+
+function markTargetCell(target: HTMLElement | null, row: number, col: number): void {
+  clearTargetHighlight();
+  const root = target?.closest?.<HTMLElement>(".cm-md-table-render") ?? null;
+  const cell = root?.querySelector<HTMLElement>(
+    `[data-cell-row="${row}"][data-cell-col="${col}"]`,
+  );
+  if (!cell) return;
+  cell.dataset.cellTarget = "1";
+  targetHighlight = cell;
+}
+
+// Matches the right-click cell used by table commands.
+function tableTargetCell(
+  view: EditorView,
+  target: HTMLElement | null,
+  inSession: boolean,
+): { row: number; col: number } | null {
+  if (inSession && !target?.closest("[data-cell-row]")) {
+    const session = containerSession(view.state);
+    if (session?.target?.kind !== "table") return null;
+    return { row: session.target.row, col: session.target.col };
+  }
+  const cell = target?.closest?.<HTMLElement>("[data-cell-row]") ?? null;
+  const row = Number(cell?.dataset.cellRow);
+  const col = Number(cell?.dataset.cellCol);
+  return Number.isFinite(row) && Number.isFinite(col) ? { row, col } : null;
+}
+
+export interface BlockMenu {
+  items: MenuItem[];
+  // Called once when the menu closes; used to drop the target outline.
+  onClose?: () => void;
+}
+
+export function guardBlockMenu(view: EditorView, items: MenuItem[]): MenuItem[] {
+  const doc = view.state.doc;
+  const guard = (item: MenuItem): MenuItem => ({ ...item,
+    children: item.children?.map(guard),
+    onClick: item.onClick ? () => { if (view.dom.isConnected && view.state.doc === doc) item.onClick?.(); } : undefined,
+  });
+  return items.map(guard);
 }
 
 export function blockMenuItems(
@@ -90,36 +136,28 @@ export function blockMenuItems(
   target: HTMLElement | null,
   t: Translation,
   showToast: ShowToast,
-): MenuItem[] {
+): BlockMenu {
   const container = containerSession(view.state);
-  if (intersects(container, block.replaceFrom, block.replaceTo)) {
-    return [containerDoneItem(view, t)];
-  }
-
+  const inSession = intersects(container, block.replaceFrom, block.replaceTo);
   const source = isBlockSourceEditing(view.state, block.replaceFrom, block.replaceTo);
   const spec = containerSpec(block.kind);
   const items: MenuItem[] = [];
-  if (source) {
-    items.push(sourceDoneItem(view, t));
-  } else {
-    if (spec.container) items.push(editBlockItem(view, block, target, t));
-    items.push(editSourceItem(view, block, spec.sourceAnchor(block), t));
+  if (!source && !inSession && spec.container) items.push(editBlockItem(view, block, target, t));
+  if (!source) items.push(editSourceItem(view, block, t));
+  items.push(copyBlockItem(view, block, t, showToast));
+
+  const section = (!inSession || spec.menuInSession) ? spec.menu?.({
+    view, ref: block, t, target, source, inSession, showToast,
+  }) ?? [] : [];
+  items.unshift(...section.filter((item) => item.header));
+  items.push(...section.filter((item) => !item.header));
+
+  if (!source && !spec.ownsDelete) {
+    const remove = deleteBlockItem(view, block, t);
+    if (remove) items.push(separator, remove);
   }
 
-  const section = spec.menu?.({ view, ref: block, t, target, source, showToast }) ?? [];
-  if (section.length > 0) {
-    items.push(separator, ...section);
-  }
-
-  if (!source) {
-    items.push(separator, ...insertParagraphItems(view, block.replaceFrom, block.replaceTo, t));
-  }
-
-  items.push(separator, {
-    label: spec.deleteLabel(t),
-    icon: icon(Trash2),
-    danger: true,
-    onClick: () => deleteBlockSource(view, block),
-  });
-  return items;
+  const cell = source ? null : tableTargetCell(view, target, inSession);
+  if (cell) markTargetCell(target, cell.row, cell.col);
+  return { items: guardBlockMenu(view, items), onClose: clearTargetHighlight };
 }

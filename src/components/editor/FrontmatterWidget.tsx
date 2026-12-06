@@ -35,7 +35,6 @@ export default class FrontmatterWidget extends WidgetType {
       <FrontmatterCard
         data={this.data}
         labels={this.labels}
-        flush
         onViewSource={() => {
           // Deferred: the dispatch rebuilds decorations and unmounts this
           // React root — let the click handler finish before that happens.

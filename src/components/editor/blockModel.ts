@@ -1,10 +1,11 @@
 import { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
-import { tableBlockRef, type TableBlockRef } from "./tableModel";
+import { tableBlockAtPosition, type TableBlockRef } from "./tableModel";
 import { parseCalloutLine } from "./callouts";
 import { mathBlockAt, type MathBlockRef } from "./mathModel";
 import { embedBlockAt, type EmbedBlockRef } from "./embedBlockModel";
+import { blockLayoutAfter, blockLayoutProbe, type BlockLayout } from "./blockLayout";
 
 export interface CodeBlockRef {
   kind: "code";
@@ -12,6 +13,7 @@ export interface CodeBlockRef {
   to: number;
   replaceFrom: number;
   replaceTo: number;
+  layout?: BlockLayout;
   openLine: number;
   bodyFrom: number;
   bodyTo: number;
@@ -31,6 +33,7 @@ export interface CalloutBlockRef {
   to: number;
   replaceFrom: number;
   replaceTo: number;
+  layout?: BlockLayout;
   calloutType: string;
   rawType: string;
   typeFrom: number;
@@ -81,12 +84,14 @@ export function codeBlockRef(state: EditorState, node: SyntaxNode): CodeBlockRef
   const bodyTo = closed ? lastLine.from : lastLine.to;
   const lineCount = bodyTo > bodyFrom ? state.doc.lineAt(bodyTo - 1).number - openLine.number : 0;
 
+  const layout = closed ? blockLayoutAfter(state.doc, lastLine.to) : undefined;
   return {
     kind: "code",
     from: node.from,
     to: node.to,
     replaceFrom: openLine.from,
-    replaceTo: lastLine.to,
+    replaceTo: layout?.to ?? lastLine.to,
+    layout,
     openLine: openLine.number,
     bodyFrom,
     bodyTo,
@@ -108,12 +113,14 @@ export function calloutBlockRef(state: EditorState, node: SyntaxNode): CalloutBl
   const info = parseCalloutLine(firstLine.text);
   if (!info) return null;
   const lastLine = state.doc.lineAt(Math.max(node.from, node.to - 1));
+  const layout = blockLayoutAfter(state.doc, lastLine.to);
   return {
     kind: "callout",
     from: node.from,
     to: node.to,
     replaceFrom: firstLine.from,
-    replaceTo: lastLine.to,
+    replaceTo: layout?.to ?? lastLine.to,
+    layout,
     calloutType: info.family,
     rawType: info.rawType,
     typeFrom: firstLine.from + info.typeFrom,
@@ -126,6 +133,14 @@ export function calloutBlockRef(state: EditorState, node: SyntaxNode): CalloutBl
 
 export function blockAt(state: EditorState, pos: number): BlockRef | null {
   const clamped = Math.max(0, Math.min(pos, state.doc.length));
+  const direct = blockAtSource(state, clamped);
+  if (direct) return direct;
+  const probe = blockLayoutProbe(state.doc, clamped);
+  const block = probe == null ? null : blockAtSource(state, probe);
+  return block && clamped <= block.replaceTo ? block : null;
+}
+
+function blockAtSource(state: EditorState, clamped: number): BlockRef | null {
   const tree = syntaxTree(state);
   // -1 first: a cursor at the end of a block still belongs to it. +1 covers
   // the block start, where -1 can resolve to the previous line's node.
@@ -138,10 +153,6 @@ export function blockAt(state: EditorState, pos: number): BlockRef | null {
         // after the block; only claim positions inside the replaced lines.
         if (ref && clamped >= ref.replaceFrom && clamped <= ref.replaceTo) return ref;
       }
-      if (node.name === "Table") {
-        const ref = tableBlockRef(state, node);
-        if (ref && clamped >= ref.replaceFrom && clamped <= ref.replaceTo) return ref;
-      }
       if (node.name === "Blockquote") {
         const ref = calloutBlockRef(state, node);
         if (ref && clamped >= ref.replaceFrom && clamped <= ref.replaceTo) return ref;
@@ -149,7 +160,7 @@ export function blockAt(state: EditorState, pos: number): BlockRef | null {
       node = node.parent;
     }
   }
-  return mathBlockAt(state, clamped) ?? embedBlockAt(state, clamped);
+  return tableBlockAtPosition(state, clamped) ?? mathBlockAt(state, clamped) ?? embedBlockAt(state, clamped);
 }
 
 export function mathBlockRefAt(state: EditorState, pos: number): MathBlockRef | null {
@@ -163,8 +174,7 @@ export function codeBlockAt(state: EditorState, pos: number): CodeBlockRef | nul
 }
 
 export function tableBlockAt(state: EditorState, pos: number): TableBlockRef | null {
-  const ref = blockAt(state, pos);
-  return ref?.kind === "table" ? ref : null;
+  return tableBlockAtPosition(state, Math.max(0, Math.min(pos, state.doc.length)));
 }
 
 export function calloutBlockAt(state: EditorState, pos: number): CalloutBlockRef | null {

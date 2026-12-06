@@ -5,11 +5,14 @@ import { CALLOUT_DEFAULT_TITLES, CALLOUT_TYPES } from "../callouts";
 import { CALLOUT_ICONS } from "../calloutIcons";
 import { setCalloutType } from "../blockActions";
 import type { ContainerSpec } from "./types";
+import { runContainerCommand } from "../containerCommand";
 
 const icon = (Icon: LucideIcon) => createElement(Icon, { size: 14 });
 
 export const calloutContainer: ContainerSpec = {
   kind: "callout",
+  presentation: "caption",
+  primaryCommands: ["callout-type"],
   container: true,
   entry(ref: BlockRef) {
     const block = ref as CalloutBlockRef;
@@ -26,16 +29,20 @@ export const calloutContainer: ContainerSpec = {
     const block = ctx.ref as CalloutBlockRef;
     return [
       {
+        commandId: "callout-type",
         label: ctx.t["blockCallout.type"],
         icon: icon(Shapes),
         children: CALLOUT_TYPES.map((type) => ({
           label: CALLOUT_DEFAULT_TITLES[type] ?? type,
           icon: icon(CALLOUT_ICONS[type] ?? FileText),
           checked: type === block.calloutType,
-          onClick: () => setCalloutType(ctx.view, block, type),
+          onClick: () => runContainerCommand(ctx.view, block, (ref) => {
+            if (ref.kind === "callout") setCalloutType(ctx.view, ref, type);
+          }),
         })),
       },
     ];
   },
+  menuInSession: true,
   deleteLabel: (t) => t["blockCallout.delete"],
 };

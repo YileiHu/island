@@ -46,7 +46,8 @@
 | 入口/会话 | `src/components/editor/blockSession.ts` | 会话协调器：进入会话、写回草稿、选区映射、焦点兜底。 |
 | 入口/会话 | `src/components/editor/blockFocus.ts` | 方向键/块边界聚焦、块级键盘协议、聚焦块描边。 |
 | 模型/解析 | `src/components/editor/blockModel.ts` | 统一 `BlockRef` 联合类型与 `blockAt`（code/table/callout/math/embed）。 |
-| 模型/解析 | `src/components/editor/tableModel.ts` | 表格行/列/单元格的精确范围、对齐与 `flatTableCells`。 |
+| 模型/解析 | `src/components/editor/tableModel.ts` | 表格行/列/单元格的精确范围、对齐、`flatTableCells`、`\|` 归一与 `<br>` 往返、CJK 宽度与保形格式化（`formatTableRow`/`formatDelimiterRow`）。 |
+| 模型/解析 | `src/components/editor/tableLayout.ts` | 阅读与编辑共用的列宽注释格式、校验和像素范围。 |
 | 模型/解析 | `src/components/editor/mathModel.ts` | `$$` 块索引 `mathBlocksField`，增量扫描。 |
 | 模型/解析 | `src/components/editor/embedBlockModel.ts` | 单行内 `![[...]]`/`![](...)` 的收集、独占行判定。 |
 | 模型/解析 | `src/components/editor/callouts.ts` | callout 类型族、默认标题、`parseCalloutLine`、正文 `>` 前缀剥离/还原。 |
@@ -69,7 +70,7 @@
 | markdown | `src/components/editor/folds.ts` | 标题折叠状态（localStorage `ui_md_folds`）与折叠键生成。 |
 | hydration | `src/components/editor/markdownHydration.ts` | 渲染后处理：callout 图标、嵌入卡片挂载、链接/任务点击分发。 |
 | 工具 | `src/components/editor/taskToggle.ts` | 按序号翻转源码中的任务复选框。 |
-| 工具 | `src/components/editor/InsertModal.tsx` | 插入图片/画布/笔记/PDF/链接，统一产出 `![[...]]`。 |
+| 工具 | `src/components/editor/InsertModal.tsx`、`insertContent.ts` | 工具栏和右键共享插入清单、段落级落点及块会话入口。 |
 | 工具 | `src/components/editor/markdown-plugins.d.ts` | 第三方 markdown-it 插件的类型声明。 |
 | 资源 | `src/components/editor/assetUrl.ts`、`imagePath.ts`、`imageSize.ts` | 本地资源 URL、附件引用风格、图片尺寸 token。 |
 | 资源 | `src/components/embeds/model.ts`、`src/components/embeds/EmbedCard.tsx`、`src/components/embeds/embedMount.tsx`、`src/components/embeds/loader.ts` | 嵌入 spec 与卡片、独立 React root 挂载、按目标类型加载。 |
@@ -83,6 +84,7 @@
 | 预处理（`md.render` 之前） | 剥离并解析 frontmatter（js-yaml，失败不报错） | `stripFrontmatter` / `FRONTMATTER_RE`；卡片 `FrontmatterCard`（阅读与编辑视图共用，受 `show_frontmatter` 设置控制） |
 | 解析 · 插件（`md.use`） | `==高亮==`、任务列表、KaTeX 的 `$...$` 与 `$$...$$`（`throwOnError: false`） | `markdown-it-mark`、`markdown-it-task-lists`（`enabled: true, label: true`）、`@mdit/plugin-katex` |
 | 解析 · 行内规则（按此优先级依次尝试） | `#tag` → `![[target\|label\|尺寸]]` 嵌入 → `[[target\|alias]]` wikilink → 标准 link | `tagRule`（`tag`）、`embedRule`（`wikilink_embed`）、`wikilinkRule`（`wikilink`），都用 `inline.ruler.before` 插在 `link` 之前 |
+| 解析 · 块规则与 core（`block` 之后） | 识别顶层表格的列宽注释并关联表格 token，保留行号映射 | `island_table_layout`；`table_open` 据此输出 `colgroup` |
 | 解析 · core 规则（都挂在 `inline` 之后） | callout 块改写；独占行的图片/嵌入加居中 class；短表格单元格加 `md-cell-nowrap` | `transformCallouts`（`callouts`）、`standalone_images`、`table_nowrap`；三者互不依赖，都只读已解析 token |
 | 解析 · core 规则（`ruler.push`，排在 core 链末尾） | 标题 id 与大纲 | `heading_outline`（写入 `env.outline`，id 形如 `hd-N`） |
 | 渲染 · renderer 规则 | wikilink、嵌入、图片、tag 药丸、表格滚动框、代码高亮 | `wikilink` / `wikilink_embed` / `image` / `mdtag` / `table_open`+`table_close` 规则；代码高亮走 markdown-it 的 `highlight` 选项 → `highlightCode`（超过 `CODE_HIGHLIGHT_LIMIT` 只转义） |
@@ -105,24 +107,30 @@
 5. `livePreview(hooks)`：返回 `focusedBlockField`、`blockSessionField`、`codeFoldField`、`mathBlocksField`、decoration StateField、`parseViewportOnDemand()`、`atomicRanges`、Ctrl/Cmd+点击链接的 DOM handler。
 6. 粘贴/拖放图片、`focusedBlockHighlighter`、`Prec.highest` 的块键盘处理、`Prec.high` 的 Tab/方向键 keymap、`Prec.highest` 的 `Mod-s`/`Mod-b`/`Mod-i`，最后才是 `defaultKeymap`/`historyKeymap`/`searchKeymap`/`indentWithTab`。
 
-**decoration 计算**：`livePreview` 的 `decorationsField` 是 StateField——块级 decoration 不能来自 ViewPlugin。`buildDecorations` 分四段：语法树遍历（标题行 class、列表符号、任务框、行内链接、callout/table/code 的整块 replace、标记隐藏）、`mathBlockRefs` 的 `$$` 块、frontmatter（默认整块换成只读卡片，选区进入块内时退回源码行）、逐行 regex 与嵌入（`collectRegexDecorations` + `collectEmbeds`）。增量更新走 `needsFullRebuild`（结构字符、超 2000 字符、fold/source effect 触发全量）→ `computeWindow`（选择、变更、容器会话、折叠涉及的行窗口）与 `treeAdvanceWindow`（后台解析推进）→ `mergeDecorations` 只替换窗口内的装饰。`parseViewportOnDemand` 用 `forceParsing` 保证滚到未解析区域也能立刻出装饰。
+**decoration 计算**：`livePreview` 的 `decorationsField` 是 StateField——块级 decoration 不能来自 ViewPlugin。`buildDecorations` 分四段：语法树遍历（标题行 class、列表符号、任务框、行内链接、callout/table/code 的整块 replace、标记隐藏）、`mathBlockRefs` 的 `$$` 块、frontmatter（默认整块换成只读卡片，选区进入块内时退回源码行）、逐行 regex 与嵌入（`collectRegexDecorations` + `collectEmbeds`）。增量更新走 `needsFullRebuild`（结构字符、超 2000 字符、fold/source effect 触发全量）→ `computeWindow`（选择、变更、容器会话、折叠涉及的行窗口）与 `treeAdvanceWindow`（后台解析推进）→ `mergeDecorations` 只替换窗口内的装饰。`parseViewportOnDemand` 在滚动停稳后用 `forceParsing` 补齐可见区。代码、表格和有已知尺寸的独占嵌入提供高度估算，减少拖动滚动条时的锚点校正。
 
 **编辑视图 frontmatter 卡片**：`show_frontmatter` 打开且 YAML 可解析出至少一个键时，`FrontmatterWidget` 用 `Decoration.replace({ block: true })` 替换整个 `--- … ---` 块，渲染与阅读视图相同的 `FrontmatterCard`（独立 React root）。位置 0 不算「进入块内」，所以卡片可见；`NoteEditor` 在打开带 frontmatter 的笔记时把初始光标放到正文第一行，避免第一次按键在不可见的顶部写坏元信息。卡片头部的「源码」按钮把光标放到开分隔符之后，卡片撤回、原始 YAML 带 `.cm-md-frontmatter` 行样式出现，点回正文后卡片恢复。设置切换经 `refreshLivePreview` effect 全量重建装饰，不重建编辑器。空块、解析失败或 YAML 为空时保持源码，不隐藏内容。
 
-**块 widget 与原子范围**：`CodeBlockWidget`、`TableWidget`、`CalloutWidget`、`MathBlockWidget`、`EmbedPreviewWidget`、`FrontmatterWidget` 都以 `Decoration.replace({ block: true, widget })` 形式替换整块源码；`atomicRanges` 只收集 `spec.block && spec.widget` 的 replace 区间，所以块被替换时方向键会跨过它，而源码会话或选中块时 replace 消失、原子性自动解除。widget 的 `eq` 按内容与语义比较（语言/正文/表格内容/session id/target），不比较整块绝对位置，因此上方编辑把 widget map 到新位置时不会重建正在编辑的块（行内 `MathWidget` 例外：它用构造时记录的点击锚点做比较）。
+**块 widget 与原子范围**：`CodeBlockWidget`、`TableWidget`、`CalloutWidget`、`MathBlockWidget`、`EmbedPreviewWidget`、`FrontmatterWidget` 都以 `Decoration.replace({ block: true, widget })` 替换整块源码；`atomicRanges` 只收集 `spec.block && spec.widget` 的区间，所以块被替换时方向键跨过它，源码会话或选中块时 replace 消失、原子性解除。widget 的 `eq` 按内容与语义比较（语言/正文/表格内容/session id/target），不比绝对位置，因此上方编辑把 widget map 到新位置时不会重建正在编辑的块（行内 `MathWidget` 例外：比构造时记录的点击锚点）。
+
+**表格的 DOM 复用**：`TableWidget.updateDOM` 在块起点、行列数、编辑态与资源上下文一致时接管旧 DOM，按需重绘单元格并移动唯一的 `<textarea>`。`TableWidget.source` 参与 `eq`，因此改空格、对齐或列宽也能走 `adopt`。
 
 **选区与焦点映射**：会话里的 `anchor`/`restore` 是逻辑源码位置，`beginBlockSession`/`endBlockSession` 用 `caretOutsideBlock` 找块后的可见行；提交后用 `outsideCaretAfterChanges` 计算提交后的落点；`commitActiveBlock(view, focusView, preserveSelection)` 的 `preserveSelection` 让「点击别处」这类外部提交不覆盖刚设好的新选区。唯一持有 DOM 焦点的是当前活动的局部控件；主 CM 只在源码会话或普通文本时真正聚焦。
 
 ## 6. 块会话生命周期
+
+**块布局**：`blockLayout.ts` 统一解析表格、独立公式、代码、Callout 和独占一行的嵌入附带的 `island-block` 注释。注释与块隔一空行，随块选中、复制和删除。Callout 正文通过原有写回机制保留 `>` 前缀。`align`、`caption` 和 `w` 仅保存已设字段，缺失时使用默认布局。顶层表格继续读取旧 `island-table`，修改布局时合并。独占一行的 Wiki 图片沿用引用内的对齐和题注。阅读解析仍禁用原始 HTML。
+
+**阅读与编辑外观**：共用正文尺寸、属性卡、代码语言角标、表格换行规则、行内样式和提示卡类型图标。代码行数进右键菜单，公式输入区仅在编辑时展开，块焦点用内描边。编辑器按语法树显示列表编号、引用边线和分隔线，选择进入标记时恢复源码。
 
 `BlockSession`（`blockState.ts`）字段：`id`（单调递增，旧回调靠它失效）、`kind`、`mode`（`container` 卡片内编辑 / `source` 整块源码）、`from`/`to`（随 `ChangeSet` 映射）、`anchor`（逻辑锚点）、`restore`（无改动退出时光标回到哪）、`target`（具体单元格/行/标题/正文）。一个 `EditorView` 同时最多一个会话；`activeEditors` 是 `WeakMap<EditorView, ActiveBlockEditor>`，`registerBlockEditor` 由 widget 在 `toDOM` 时注册、`destroy` 时注销。
 
 进入方式：
 
 - **单击卡片**：`CodeBlockWidget`/`TableWidget`/`CalloutWidget` 的 `mousedown` 把点击点映射成 `BlockTarget`，再调 `activateBlockFromDom`（先提交已有会话，再用 `view.posAtDOM` 重新解析当前 `BlockRef`，最后 `beginBlockSession`）。
-- **右键**：`NoteEditor.handleEditorContextMenu` 先判断是否点在 callout 正文的嵌套编辑器里（`EditorView.findFromDOM`），再由 `blockAt` + `blockMenuItems` 生成菜单；「编辑」= `enterBlockContainer`，「编辑源码」= `enterBlockSource`。
+- **右键**：先定位所在编辑视图，再用 `blockMenuItems` 拼块菜单或用 `editorContextActions` 拼正文菜单。正文插入、顶栏和 Callout 浮栏共用类型清单。选择期间保留草稿，确认后在捕获位置所属段落后插入并进入新块会话。阅读态确认后才切换编辑。
 - **方向键**：`focusAdjacentBlock`/`blockBoundaryKeydown` 先把块标成 `focusedBlock`（描边、光标隐藏），再按 Enter 或 Ctrl/Cmd+Enter 由 `editFocusedBlock` 走 `ContainerSpec.entry`；`container: false` 的嵌入直接进源码会话。
-- **嵌入**：卡片工具栏的 `onEditSource` 直接 dispatch 一个 `mode: "source"` 的会话。
+- **浮栏**：`BlockToolbar.tsx` 按悬停、选中与编辑状态定位块，优先放上方，再翻到下方或停靠页头工具区。Callout 子编辑器使用自己的块坐标。题注和大小弹窗打开时保留当前草稿。
 
 写入与退出：
 
@@ -138,22 +146,26 @@
 | 容器字段 | `Ctrl/Cmd+S` | 先提交，再 `hooks.onSave()` |
 | 容器字段 | `Enter` | 按 `ContainerField.enter`：`newline`（代码正文）/ `focus`（callout 标题→正文）/ `commit`（表格单元格） |
 | 容器字段 | `Tab` / `Shift-Tab` | 按 `tab`：`indent`（代码块缩进）/ `focus`（callout 标题↔正文）/ `cells`（表格相邻格，末格追加一行） |
-| 聚焦块 | `Enter` | 上/下插入段落（Shift 反向） |
+| 容器字段 | `Shift+Enter` | 表格单元格：格内换行（源码写 `<br>`，阅读视图按硬换行渲染）；其他字段不特殊处理 |
+| 表格单元格 | 方向键（光标已在格边） | 提交并移到相邻格；移出网格则提交并退出 |
+| 表格单元格 | 单击另一格 | 提交并移过去；单击当前格只把光标放进去 |
+| 表格右键 | 任意状态 | 目标格描边 + 菜单顶部坐标；编辑态也能插删，动作先写回当前格再改结构 |
+| 聚焦块 | `Enter` / `Shift+Enter` | 在块下方 / 上方插入段落 |
 | 聚焦块 | `Delete`/`Backspace` | 删除整块（`deleteBlockSource`） |
 | 聚焦块 | 方向键 | 离开块或跳到相邻块 |
-| 聚焦块 | 其他单字符、`Tab` | 吞掉，避免改到卡片下面的隐藏源码 |
+| 聚焦块 | `Tab` | 进入浮栏。左右键切换按钮，`Esc` 依次关闭弹层、返回块、离开块 |
 | 源码会话 | `Esc` | `exitBlockEdit`；选区离开块范围时 `blockSessionField` 也会自动清空 |
 
 ## 7. 容器注册表
 
-`containers/registry.ts` 是唯一的按 kind 分发表：模块加载时 `registerContainer` 五个 spec，`containerSpec(kind)` 在缺注册时直接抛错，`containerEntry(ref, target)` 委托给对应 spec 的 `entry`。`ContainerSpec`（`containers/types.ts`）的职责都在这几个字段里：`kind`、`container`（是否有卡片内编辑模式）、`entry(ref, target)` → `{ target, anchor }`、`sourceAnchor(ref)`、可选的 `menu(ctx)`、`deleteLabel(t)`。公共菜单项（编辑/编辑源码/上下插段落/删除）由 `blockMenu.tsx` 拼装，spec 只追加自己的段落。
+`containers/registry.ts` 注册五类 `ContainerSpec`。`entry` / `sourceAnchor` 定位容器内编辑与源码，`presentation` / `primaryCommands` 声明布局能力与浮栏主操作。`blockMenu.tsx` 和 `blockToolbarActions.tsx` 复用 `menu` 命令。修改布局或语言经 `containerCommand.ts` 提交并恢复活动字段；表格右键按指向的格操作。
 
 | spec | 文件 | 分工 |
 |---|---|---|
 | code | `containers/code.ts` | 进入正文起点；菜单：语言、复制、折叠 |
 | table | `containers/table.ts` | 从 `[data-cell-row]`/`[data-cell-col]` 定位单元格；菜单：行列增删、对齐、删除 |
 | callout | `containers/callout.ts` | 正文是主编辑面；标题靠点击标题进入（`target.part: "title"`），标题上 Tab/Shift+Tab 都前进到正文；菜单：类型切换 |
-| math | `containers/math.ts` | 进入 TeX 正文偏移；无专属菜单 |
+| math | `containers/math.ts` | 进入 TeX 正文偏移；复制 TeX |
 | embed | `containers/embed.ts` | `container: false`，只有源码入口；菜单：复制语法（源码态为空） |
 
 `containers/bind.ts` 是所有容器共用的键位/焦点协议；`ContainerField` 的 `enter`/`tab` 策略与 `nextField`/`onTab` 回调决定了上面那张键位表。
@@ -164,12 +176,14 @@
 
 链路：`saveAttachment`/`pickAttachment` 落盘 → `imagePathFor` 生成引用 → 源码里写入 `![[target]]` → 渲染时 `assetUrl.ts` 转成 `vault-file://` URL；编辑态由 `embedBlockModel` 解析同一段源码。
 
-- `window.desktop.saveAttachment(vaultPath, ext, bytes)` 把剪贴板图片写成 `<vault>/<attachments_dir>/<YYYY-MM-DD-HHmmss>.<ext>`，返回 vault 相对、正斜杠的 ref；私有仓库走加密分支并要求已解锁。`InsertModal` 的「图片」用 `window.desktop.pickAttachment`，效果相同。
+- `window.desktop.saveAttachment(vaultPath, ext, bytes)` 把剪贴板图片写成 `<vault>/<attachments_dir>/<YYYY-MM-DD-HHmmss>.<ext>`，返回 vault 相对、正斜杠的 ref；私有仓库走加密分支并要求已解锁。「插入图片」直接调用 `window.desktop.pickAttachment` 打开系统文件选择器。
 - `imagePathFor` 按 `image_path_style` 设置生成 `note`（相对笔记目录，`../attachments/x.png`）、`vault`（库根相对）、`name`（仅文件名）三种引用。粘贴与插入统一得到 `![[...]]`，不是标准 `![](...)`。
 - `assetUrl.ts` 的 `assetSrc`/`vaultFileUrl` 把本地 ref 变成 `vault-file:///asset?vault=…&ref=…&dir=…&pv=…`；`bumpAssetEpoch` 在私密仓库锁定/解锁后让 URL 失效重建。
-- 编辑态：`embedBlockModel.collectEmbeds` 同时识别 `![[...]]` 与 `![alt](src)`；独占整行的嵌入被 `EmbedPreviewWidget` 整行替换成卡片，混合行保留源码并在行尾挂一个预览 widget。卡片可以改尺寸/label（`commitEmbedChange` 改写源码）、复制语法、删除该嵌入语法（整行只剩它时连行一起删，`deleteEmbedAt`）、编辑源码（开源码会话）。
+- 编辑态：`collectEmbeds` 识别 `![[...]]` 与 `![alt](src)`。独占嵌入用整行卡片；混排嵌入原位显示，选区触及才露出对应源码。卡片复用尺寸、题注、复制和删除操作。
+- 单张图片的三项排版：**对齐**（`left`/`center`/`right`，只对独占整行的 `![[...]]` 开放——`EmbedPreviewWidget` 用 `justify-content` 移动整行，阅读态用 `.md-embed-align-*` 改 margin）、**题注**（复用 label，显示在图片下方，`width:0;min-width:100%` 让它按图片宽度折行而不撑宽卡片）、**宽度**（卡片左右拖动手柄：居中时宽度按 ×2 变化、左/右对齐只保留能动的那一侧；`role="slider"` + 方向键/Home/End 保键盘可达，拖动时隐藏工具条）。默认居中且不写源码，段序固定为 `target|label|align|size`，例：`![[海边.png|图 1|right|520]]`。
 - 阅读态：`markdown.ts` 的 `embedRule`/`wikilink_embed` 规则对 `image`/`link` 直接输出 HTML，对 `canvas`/`note`/`pdf` 输出占位，再由 `hydrateMarkdown` → `mountEmbedCard` 挂独立 React root；`src/components/embeds/loader.ts` 负责解析目标、缓存与失效，打开动作通过 `EmbedOpenTarget` 交回工作区。
-- 尺寸 token 由 `imageSize.ts` 的 `parseImageAlt`/`parseSizeToken` 解析（`宽` 或 `宽x高`），`withSizeInAlt`/`serializeEmbedSpec` 写回；渲染前经 `clampEmbedSize` 收敛到卡片预览范围。
+- 尺寸 token 由 `imageSize.ts` 的 `parseImageAlt`/`parseSizeToken` 解析（`宽` 或 `宽x高`），`withSizeInAlt`/`serializeEmbedSpec` 写回；渲染前图片经 `clampImageSize`（下限 80、无上限）、白板经 `clampEmbedSize`（300–600）收敛。两者不要混用：白板默认宽度就是 `EMBED_SIZE_MAX`。
+- 卡片外壳 `.md-embed-frame` 是不裁剪的定位上下文：卡片自己 `overflow:hidden` 裁图片圆角，工具条挂在 frame 上才不会被窄图截断（工具条 `left:50%` + `translateX(-50%)` 居中，可以长出卡片两侧）。工具条按钮统一用 `Button`（`ghost` / 删除用 `ghost-danger`，`size="icon-sm"`），只有「打开」是文字按钮。编辑态 `mountEmbedCard(..., { sync: true })` 用 `flushSync` 同步挂载：否则每次重建卡片会空一帧，高度塌陷看起来就是「松手闪一下」。
 - **点图看大图**：三处共用 `ImageViewer`（交互与层级见 [renderer.md](renderer.md)「覆盖层」）。阅读态 `markdownHydration.onOpenImage` 收集整篇 `.md-embed-card-image img` 序列；编辑态 `EmbedCard.onOpenImage` 只送单张；状态归 `NoteEditor`。
 
 ## 9. 保存、CRLF、外部重载与视图切换
@@ -179,8 +193,9 @@
 - **Ctrl/Cmd+S**：CM keymap 的 `Mod-s` → `hooks.onSave` → `doSave`；容器字段内的 `Mod-s` 被字段自身拦下，先提交再保存。Unmount 时先 `commitActiveBlock`、再存一次、再 `destroy`。
 - **外部重载/冲突**：`onVaultUpdated` 在 dirty 或存在容器会话时直接跳过；否则读文件、比较后以 `Transaction.remote` + `addToHistory: false` 整篇替换（外部改动不可撤销），`updateListener` 发现所有事务都带 `remote` 标注时不触发自动保存。目前没有「双方都改」的合并 UI：有未保存修改时外部改动被忽略。
 - **阅读⇄编辑锚点**：切换前 `captureScrollAnchor(mode)` 记录锚点。阅读→编辑用渲染标题的 `data-source-line` 取源码区段、段内比例与中线 token；阅读画面保留到 CodeMirror 测量定位完成（token 优先，否则区段高度比例；250ms 兜底）再切换。编辑→阅读按源标题行号映射回渲染标题，再恢复滚动与 token。源码与渲染标题序号可能不一致；跨模式定位以 `data-source-line` 为准。
-- **大纲**：阅读态用 `env.outline`（`hd-N` id）配合 `scrollend` 计算高亮；编辑态用 `sourceHeadings`（跳过 fenced code）把 1-based 行号当 id，`jumpToEditHeading` 用 `EditorView.scrollIntoView(..., { y: "start" })` 并加 `jumpLock` 防抖。编辑态只有「可能改到标题集合」的变更才重扫大纲。
-- **折叠**：阅读态 `MarkdownPreview` 把每个标题的后续兄弟节点包进 `.md-fold-body`，状态由 `folds.ts` 持久化到 localStorage 的 `ui_md_folds`，键是 `h{level}:{text}#{occurrence}`；折叠体是 `display: none`，大纲跳转前先用 `unfoldRef` 展开。编辑态只有代码块折叠（`codeFoldField` + `toggleCodeFold`），`toggleCodeFoldAt` 会先把选区挪到块外，`needsFullRebuild` 对 fold effect 做全量重建。标题折叠目前只有阅读视图消费。
+- **大纲**：阅读态用 `env.outline`（`hd-N` id）+ `scrollend` 算高亮；编辑态用 `sourceHeadings`（跳过 fenced code）把 1-based 行号当 id，`jumpToEditHeading` 走 `scrollIntoView(..., { y: "start" })` 并加 `jumpLock` 防抖，只在可能改到标题集合时重扫。
+- **拖动滚动条**：主编辑区保留原生滑块外观，`editorScrollbar.ts` 在滚动条槽内接管拖动。位移按帧换算为滚动增量，沿用 CodeMirror 校正后的当前位置。
+- **折叠**：阅读态把每个标题的后续兄弟节点包进 `.md-fold-body`，状态由 `folds.ts` 存 localStorage `ui_md_folds`（键 `h{level}:{text}#{occurrence}`），折叠体 `display: none`，大纲跳转前先 `unfoldRef` 展开；编辑态只有代码块折叠（`codeFoldField`），`toggleCodeFoldAt` 先把选区挪到块外。标题折叠只有阅读视图消费。
 
 ## 10. 不变量与坑
 
@@ -226,24 +241,15 @@ npm run verify
 
 它等于 `npm run lint`（`tsc --noEmit`）+ `npm run docs:check`（文档路径、链接、IPC/设置/i18n 契约、生成物新鲜度）。UI 行为不做自动化测试，由用户执行 `npm run electron:dev` 手动验收。
 
-Markdown 渲染冒烟测试（`scripts/md-smoke-test.mjs` 从 `out/` 导入，所以必须先构建两个 bundle，再运行脚本）：
-
-```bash
-npx esbuild src/components/editor/markdown.ts --bundle --format=esm --platform=node --outfile=out/md-test.mjs
-npx esbuild src/components/editor/taskToggle.ts --bundle --format=esm --platform=node --outfile=out/task-toggle.mjs
-node scripts/md-smoke-test.mjs
-```
-
-它覆盖 frontmatter、callout 家族与标题/正文拆分、wikilink/嵌入、KaTeX、图片尺寸、代码高亮、表格 nowrap、HTML 转义与任务切换。改动 `markdown.ts`、`callouts.ts`、`imageSize.ts`、`embedBlockModel.ts`、`taskToggle.ts` 后应重跑。
-
 UI 手测清单（按风险排序）：
 
-1. 阅读⇄编辑各切一次，长文档来回切换位置不跳；无标题文档退回滚动比例。
-2. 表格：点单元格直接编辑、Tab/Shift-Tab 跨格、末格 Tab 追加行、行列/对齐菜单、编辑源码。
-3. 代码：点具体行进入、语言切换、复制、折叠/展开、Tab 缩进、编辑源码。
-4. callout：点标题改标题、点正文按行定位、类型切换、正文里嵌套表格/代码/公式/嵌入。
+1. 阅读⇄编辑对照正文、属性卡、标题、列表编号、引用和行内标记；测长文档滚动恢复、分屏折行以及保持源码可编辑。
+2. 表格：换格、末格 Tab 追加行、格内换行、右键插删、源码转义与保形；拖列宽后检查撤销、重置、重开、分屏、编辑⇄阅读、源码仅写注释和损坏注释回退。
+3. 代码：角标和菜单行数、点击具体行、语言切换、复制、折叠/展开、Tab 缩进、编辑源码。
+4. callout：深浅色及长标题、标题和正文编辑、类型切换、正文里嵌套表格/代码/公式/嵌入。
 5. 公式：行内 `$…$` 可点、`$$` 块点击进入 TeX 编辑、KaTeX 出错不炸页面。
-6. 嵌入：图片/note/canvas/PDF/链接各一张，打开、改尺寸、改 label、复制语法、删除、编辑源码。
-7. 图片：剪贴板粘贴、拖放、插入弹窗三条路径都能落盘并显示，引用风格随 `image_path_style` 变化。
-8. 自动保存：输入后等 `autosave_delay`、Ctrl/Cmd+S、外部改文件、切走再切回；CRLF 文件保存后仍是 CRLF。
-9. 分屏：两个窗格各自打开块编辑、互不抢焦点，工具栏与模式切换只作用于聚焦窗格。
+6. 嵌入：独占与混排图片/note/canvas/PDF/链接各一张，测同一行的重复嵌入与带括号的图片路径；打开、改尺寸、改题注、删除和原位编辑源码。
+7. 图片排版：对齐左/中/右（阅读态与编辑态位置一致）、题注输入与清空、拖左右手柄改宽（居中时两侧对称、左对齐只有右手柄）、拖动时工具条隐藏、`Ctrl/⌘+Z` 一步撤回、源码写成 `![[x|题注|right|520]]` 且默认状态不写任何字段。
+8. 图片：剪贴板粘贴、拖放、插入弹窗三条路径都能落盘并显示，引用风格随 `image_path_style` 变化。
+9. 自动保存：输入后等 `autosave_delay`、Ctrl/Cmd+S、外部改文件、切走再切回；CRLF 文件保存后仍是 CRLF。
+10. 分屏：两个窗格各自打开块编辑、互不抢焦点，工具栏与模式切换只作用于聚焦窗格。

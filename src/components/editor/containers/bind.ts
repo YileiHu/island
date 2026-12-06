@@ -2,25 +2,47 @@ import type { EditorView } from "@codemirror/view";
 import { indentUnit } from "@codemirror/language";
 import { blockSession } from "../blockState";
 
+const draftFocusHolds = new Set<{ inside: Node }>();
+
+// A picker can take focus while its insertion point still belongs to an
+// active draft. Keep each enclosing container alive until the picker closes.
+export function holdContainerDrafts(inside: Node): () => void {
+  const hold = { inside };
+  draftFocusHolds.add(hold);
+  return () => { draftFocusHolds.delete(hold); };
+}
+
+export function isContainerDraftHeld(root: Node): boolean {
+  for (const { inside } of draftFocusHolds) {
+    if (root.contains(inside)) return true;
+  }
+  return false;
+}
+
 // Single commit point for a container: when focus leaves the widget entirely,
 // commit the draft (focus moving between the widget's own fields is ignored).
 // Checked after a frame so a click that activates another block can run first.
+// `sessionId` may be a getter: a table keeps one DOM (and one input) while its
+// session id changes on every cell move.
 export function commitContainerOnFocusOut(
   view: EditorView,
-  sessionId: number,
+  sessionId: number | (() => number | null),
   root: HTMLElement,
   commit: (focusView: boolean, preserveSelection?: boolean) => boolean,
   alive: () => boolean = () => true,
 ): void {
+  const current = () => (typeof sessionId === "function" ? sessionId() : sessionId);
   root.addEventListener("focusout", (event) => {
     if (!alive()) return;
     const related = (event as FocusEvent).relatedTarget;
     if (related instanceof Node && root.contains(related)) return;
     requestAnimationFrame(() => {
       if (!alive() || !root.isConnected) return;
-      if (blockSession(view.state)?.id !== sessionId) return;
+      const id = current();
+      if (id == null || blockSession(view.state)?.id !== id) return;
       const active = document.activeElement;
       if (active instanceof Node && root.contains(active)) return;
+      if (isContainerDraftHeld(root)) return;
       commit(false, active instanceof Node && view.dom.contains(active));
     });
   });
@@ -34,6 +56,8 @@ export interface ContainerField {
   el: HTMLTextAreaElement | HTMLInputElement;
   enter: ContainerEnterPolicy;
   tab: ContainerTabPolicy;
+  /** Shift+Enter inserts a line break instead of committing (table cells). */
+  multiline?: boolean;
 }
 
 export interface ContainerKeyActions {
@@ -75,12 +99,17 @@ function outdent(el: HTMLTextAreaElement, width: number): void {
 // these events.
 export function bindContainerField(
   view: EditorView,
-  sessionId: number,
+  sessionId: number | (() => number | null),
   root: HTMLElement,
   field: ContainerField,
   actions: ContainerKeyActions,
 ): void {
-  const active = () => root.isConnected && blockSession(view.state)?.id === sessionId;
+  const current = () => (typeof sessionId === "function" ? sessionId() : sessionId);
+  const active = () => {
+    if (!root.isConnected) return false;
+    const id = current();
+    return id != null && blockSession(view.state)?.id === id;
+  };
 
   for (const name of BROWSER_EVENTS) {
     field.el.addEventListener(name, (event) => event.stopPropagation());
@@ -112,6 +141,9 @@ export function bindContainerField(
     }
     if (event.key === "Enter") {
       if (field.enter === "newline") return;
+      // Table cells hold one source line; Shift+Enter keeps the break inside
+      // the cell as `<br>` instead of committing.
+      if (field.multiline && event.shiftKey) return;
       event.preventDefault();
       if (field.enter === "focus" && actions.nextField?.(field.id, event.shiftKey)) return;
       actions.commit(true);

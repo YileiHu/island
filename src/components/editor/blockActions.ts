@@ -1,18 +1,34 @@
+import { isolateHistory } from "@codemirror/commands";
+import type { Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import {
-  createBlockSession, isBlockSourceEditing, isCodeFolded, setBlockSession, setFocusedBlock,
-  toggleCodeFold, type BlockSessionInit,
+  blockSession, createBlockSession, isBlockSourceEditing, isCodeFolded, setBlockSession,
+  setFocusedBlock, toggleCodeFold, type BlockSessionInit,
 } from "./blockState";
-import { tableBlockAt, type CalloutBlockRef, type CodeBlockRef } from "./blockModel";
 import {
+  tableBlockAt, type CalloutBlockRef, type CodeBlockRef,
+} from "./blockModel";
+import {
+  cellStartOffset,
+  cellTextToSource,
+  displayWidth,
   flatTableCells,
+  formatDelimiterRow,
+  formatTableRow,
   tableCellAt,
   tableColumnCount,
+  tableColumnWidths,
   type TableAlignment,
+  type TableBlockRef,
   type TableModel,
+  type TableStyle,
 } from "./tableModel";
 import { CALLOUT_DEFAULT_TITLES } from "./callouts";
-import { caretOutsideBlock, endBlockSession } from "./blockSession";
+import { DEFAULT_TABLE_COLUMN_WIDTH } from "./tableLayout";
+import { blockPresentationChange } from "./blockLayout";
+import {
+  beginBlockSession, caretOutsideBlock, endBlockSession, writeTableCell,
+} from "./blockSession";
 
 export async function copyText(text: string): Promise<boolean> {
   try {
@@ -41,9 +57,9 @@ export function toggleCodeFoldAt(view: EditorView, block: CodeBlockRef): boolean
   }
 
   const selection = view.state.selection.main;
-  const inside = selection.from <= block.to && selection.to >= block.from;
+  const inside = selection.from <= block.replaceTo && selection.to >= block.replaceFrom;
   if (inside) {
-    const lastLine = view.state.doc.lineAt(Math.max(block.from, block.to - 1));
+    const lastLine = view.state.doc.lineAt(block.replaceTo);
     // Folding would hide the selection; there is nowhere to move it when the
     // block ends the document, so leave folding disabled in that case.
     if (lastLine.to >= view.state.doc.length) return false;
@@ -58,18 +74,31 @@ export function toggleCodeFoldAt(view: EditorView, block: CodeBlockRef): boolean
   return true;
 }
 
-export function insertBlockText(view: EditorView, text: string, offsetInText: number): void {
+export function insertBlockText(
+  view: EditorView,
+  text: string,
+  offsetInText: number,
+  { isolateWithBlankLines = false }: { isolateWithBlankLines?: boolean } = {},
+): void {
   const { state } = view;
   const { from, to } = state.selection.main;
   const fromLine = state.doc.lineAt(from);
   const toLine = state.doc.lineAt(to);
   const before = state.sliceDoc(fromLine.from, from);
   const after = state.sliceDoc(to, toLine.to);
-  const prefix = before.trim() ? "\n" : "";
-  const suffix = after.trim() ? "\n\n" : "";
+  let prefix = before.trim() ? "\n" : "";
+  let suffix = after.trim() ? "\n\n" : "";
+  if (isolateWithBlankLines) {
+    // A GFM table can consume adjacent text as another row. Reuse the
+    // surrounding line break when the insertion is already at a line edge.
+    if (prefix) prefix = "\n\n";
+    else if (fromLine.number > 1 && state.doc.line(fromLine.number - 1).text.trim()) prefix = "\n";
+    if (!suffix && toLine.number < state.doc.lines && state.doc.line(toLine.number + 1).text.trim()) suffix = "\n";
+  }
   view.dispatch({
     changes: { from, to, insert: prefix + text + suffix },
     selection: { anchor: from + prefix.length + offsetInText },
+    annotations: isolateHistory.of("full"),
     scrollIntoView: true,
     userEvent: "input",
   });
@@ -79,12 +108,12 @@ export function insertBlockText(view: EditorView, text: string, offsetInText: nu
 export function insertCodeBlock(view: EditorView, lang: string): void {
   const fence = "```";
   const info = lang && lang !== "text" ? lang : "";
-  insertBlockText(view, `${fence}${info}\n\n${fence}`, fence.length + info.length + 1);
+  insertBlockText(view, `${fence}${info}\n\n${fence}`, fence.length + info.length + 1, { isolateWithBlankLines: true });
 }
 
 export function insertMathBlock(view: EditorView): void {
   // Caret lands on the empty body line between the $$ fences
-  insertBlockText(view, "$$\n\n$$", 3);
+  insertBlockText(view, "$$\n\n$$", 3, { isolateWithBlankLines: true });
 }
 
 // Remove a block's whole source range; an open source session maps to a
@@ -100,41 +129,17 @@ export function deleteBlockSource(
   view.dispatch({
     changes: change,
     selection: { anchor: Math.min(change.from, state.doc.length) },
+    annotations: isolateHistory.of("full"),
     userEvent: "delete",
   });
   view.focus();
 }
 
-// Two blank-ish newlines + a caret on the first real empty line give the user
-// an editable paragraph between two rendered blocks (which are otherwise
-// unreachable by pointer selection).
-export function insertParagraphAbove(view: EditorView, pos: number): void {
-  const at = Math.max(0, Math.min(pos, view.state.doc.length));
-  view.dispatch({
-    changes: { from: at, insert: "\n\n" },
-    selection: { anchor: at + 1 },
-    scrollIntoView: true,
-    userEvent: "input",
-  });
-  view.focus();
-}
-
-export function insertParagraphBelow(view: EditorView, pos: number): void {
-  const at = Math.max(0, Math.min(pos, view.state.doc.length));
-  view.dispatch({
-    changes: { from: at, insert: "\n\n" },
-    selection: { anchor: at + 2 },
-    scrollIntoView: true,
-    userEvent: "input",
-  });
-  view.focus();
-}
-
-export function insertCallout(view: EditorView, type: string): void {
-  const title = CALLOUT_DEFAULT_TITLES[type] ?? type;
+export function insertCallout(view: EditorView, type: string, customTitle = ""): void {
+  const title = customTitle.trim() || CALLOUT_DEFAULT_TITLES[type] || type;
   // Trailing blank line keeps following text out of the lazy blockquote
   const text = `> [!${type}] ${title}\n> \n`;
-  insertBlockText(view, text, text.length - 1);
+  insertBlockText(view, text, text.length - 1, { isolateWithBlankLines: true });
 }
 
 export function setCalloutType(view: EditorView, block: CalloutBlockRef, type: string): boolean {
@@ -202,20 +207,15 @@ export function exitBlockEdit(view: EditorView): void {
 
 // ---- Tables ----
 
-function rowText(cells: string[]): string {
-  return `| ${cells.join(" | ")} |`;
-}
-
-function cellOffset(texts: string[], index: number): number {
-  // "| " is 2 chars; every preceding cell contributes its text + " | "
-  let offset = 2;
-  for (let i = 0; i < index; i++) offset += texts[i].length + 3;
-  return offset;
-}
+const NEW_TABLE_STYLE: TableStyle = { padded: false, outerPipes: true };
 
 function rowTexts(model: TableModel, rowIndex: number, count: number): string[] {
   const row = model.rows[rowIndex];
   return Array.from({ length: count }, (_, i) => row?.cells[i]?.text ?? "");
+}
+
+function rowLine(model: TableModel, cells: string[], widths?: number[]): string {
+  return formatTableRow(cells, model.style, widths);
 }
 
 export function insertTable(view: EditorView, rows: number, cols: number): void {
@@ -223,11 +223,11 @@ export function insertTable(view: EditorView, rows: number, cols: number): void 
   const rowCount = Math.max(1, rows);
   const empty = Array.from({ length: colCount }, () => "");
   const lines = [
-    rowText(empty),
-    rowText(Array.from({ length: colCount }, () => "---")),
+    formatTableRow(empty, NEW_TABLE_STYLE),
+    formatDelimiterRow(Array.from({ length: colCount }, () => "default"), NEW_TABLE_STYLE),
   ];
-  for (let i = 1; i < rowCount; i++) lines.push(rowText(empty));
-  insertBlockText(view, lines.join("\n"), 2);
+  for (let i = 1; i < rowCount; i++) lines.push(formatTableRow(empty, NEW_TABLE_STYLE));
+  insertBlockText(view, lines.join("\n"), 2, { isolateWithBlankLines: true });
 }
 
 export function tableInsertRow(
@@ -250,11 +250,15 @@ export function tableInsertRow(
     insertAfter = side === "above" ? model.rows[rowIndex - 1].lineTo : row.lineTo;
   }
 
-  const text = "\n" + rowText(Array.from({ length: tableColumnCount(model) }, () => ""));
+  const text = "\n" + rowLine(
+    model,
+    Array.from({ length: tableColumnCount(model) }, () => ""),
+    model.style.padded ? tableColumnWidths(model) : undefined,
+  );
   const editing = isBlockSourceEditing(state, model.replaceFrom, model.replaceTo);
   view.dispatch({
     changes: { from: insertAfter, insert: text },
-    ...(editing ? { selection: { anchor: insertAfter + 3 } } : {}),
+    ...(editing ? { selection: { anchor: insertAfter + 1 + cellStartOffset(text.slice(1), 0) } } : {}),
     scrollIntoView: true,
     userEvent: "input",
   });
@@ -274,6 +278,82 @@ export function tableDeleteRow(view: EditorView, model: TableModel, rowIndex: nu
   return true;
 }
 
+function columnWidths(cells: string[][]): number[] {
+  const cols = Math.max(1, cells[0]?.length ?? 1);
+  const widths = new Array<number>(cols).fill(3);
+  for (const row of cells) {
+    for (let col = 0; col < cols; col++) {
+      widths[col] = Math.max(widths[col], displayWidth(cellTextToSource(row[col] ?? "")));
+    }
+  }
+  return widths;
+}
+
+function tableLayoutChange(doc: Text, model: TableModel, widths: readonly number[] | null) {
+  const lastRow = model.rows[model.rows.length - 1];
+  return blockPresentationChange(doc, lastRow.lineTo, model.layout ?? undefined, { w: widths ?? undefined });
+}
+
+export function setTableColumnWidths(view: EditorView, from: number, widths: readonly number[] | null): boolean {
+  const table = tableBlockAt(view.state, from);
+  if (!table || table.replaceFrom !== from) return false;
+  if (widths && widths.length !== tableColumnCount(table.model)) return false;
+  const change = tableLayoutChange(view.state.doc, table.model, widths);
+  if (!change || view.state.sliceDoc(change.from, change.to) === change.insert) return false;
+  view.dispatch({
+    changes: change,
+    annotations: isolateHistory.of("full"),
+    userEvent: "input",
+  });
+  return true;
+}
+
+// Rewrite every row from the cell matrix so padding and outer pipes survive a
+// structural edit: an aligned table stays aligned, a table written without
+// outer pipes keeps that shape.
+function rewriteRows(
+  view: EditorView,
+  model: TableModel,
+  cells: string[][],
+  alignments: TableAlignment[],
+  target: { row: number; col: number },
+  userEvent: "input" | "delete",
+  select: "always" | "source-only",
+  layoutWidths: number[] | null,
+): boolean {
+  const widths = model.style.padded ? columnWidths(cells) : undefined;
+  const lines: string[] = [];
+  let body = -1;
+  for (const row of model.rows) {
+    lines.push(row.kind === "delimiter"
+      ? formatDelimiterRow(alignments, model.style, widths)
+      : formatTableRow(cells[++body] ?? [], model.style, widths));
+  }
+  const state = view.state;
+  const changes = model.rows.map((row, index) => ({
+    from: row.lineFrom,
+    to: row.lineTo,
+    insert: lines[index],
+  }));
+  const layoutChange = tableLayoutChange(state.doc, model, layoutWidths);
+  if (layoutChange) changes.push(layoutChange);
+  const changeSet = state.changes(changes);
+  const newDoc = changeSet.apply(state.doc);
+  const rowIndex = Math.max(0, Math.min(target.row, model.rows.length - 1));
+  const newLine = newDoc.line(model.rows[rowIndex].lineNo);
+  const anchor = newLine.from + cellStartOffset(lines[rowIndex], target.col);
+  const editing = select === "always"
+    || isBlockSourceEditing(state, model.replaceFrom, model.replaceTo);
+  view.dispatch({
+    changes: changeSet,
+    ...(editing ? { selection: { anchor } } : {}),
+    scrollIntoView: true,
+    userEvent,
+  });
+  view.focus();
+  return true;
+}
+
 export function tableInsertColumn(
   view: EditorView,
   model: TableModel,
@@ -282,36 +362,20 @@ export function tableInsertColumn(
   side: "left" | "right",
 ): boolean {
   const count = tableColumnCount(model);
-  const insertAt = side === "left" ? colIndex : colIndex + 1;
-  const bounded = Math.max(0, Math.min(count, insertAt));
-  const state = view.state;
-  const changes: { from: number; to: number; insert: string }[] = [];
-  const targetRowIndex = model.rows[rowIndex]?.kind === "delimiter" ? 0 : Math.min(rowIndex, model.rows.length - 1);
-  let targetTexts: string[] = [];
-
-  for (let r = 0; r < model.rows.length; r++) {
-    const row = model.rows[r];
-    const texts = rowTexts(model, r, count);
-    texts.splice(bounded, 0, row.kind === "delimiter" ? "---" : "");
-    if (r === targetRowIndex) targetTexts = texts;
-    changes.push({ from: row.lineFrom, to: row.lineTo, insert: rowText(texts) });
-  }
-  if (targetTexts.length === 0) targetTexts = rowTexts(model, 0, count);
-
-  const changeSet = state.changes(changes);
-  const newDoc = changeSet.apply(state.doc);
-  const targetRow = model.rows[targetRowIndex];
-  const newLine = newDoc.line(targetRow.lineNo);
-  const anchor = newLine.from + cellOffset(targetTexts, bounded);
-  const editing = isBlockSourceEditing(state, model.replaceFrom, model.replaceTo);
-  view.dispatch({
-    changes: changeSet,
-    ...(editing ? { selection: { anchor } } : {}),
-    scrollIntoView: true,
-    userEvent: "input",
+  const bounded = Math.max(0, Math.min(count, side === "left" ? colIndex : colIndex + 1));
+  const cells: string[][] = [];
+  model.rows.forEach((row, index) => {
+    if (row.kind === "delimiter") return;
+    const texts = rowTexts(model, index, count);
+    texts.splice(bounded, 0, "");
+    cells.push(texts);
   });
-  view.focus();
-  return true;
+  const alignments = [...model.alignments];
+  alignments.splice(bounded, 0, "default");
+  const layoutWidths = model.layout?.widths?.slice() ?? null;
+  layoutWidths?.splice(bounded, 0, DEFAULT_TABLE_COLUMN_WIDTH);
+  const targetRow = model.rows[rowIndex]?.kind === "delimiter" ? 0 : Math.min(rowIndex, model.rows.length - 1);
+  return rewriteRows(view, model, cells, alignments, { row: targetRow, col: bounded }, "input", "source-only", layoutWidths);
 }
 
 export function tableDeleteColumn(
@@ -322,34 +386,20 @@ export function tableDeleteColumn(
 ): boolean {
   const count = tableColumnCount(model);
   if (count <= 1) return false;
-  const state = view.state;
-  const changes: { from: number; to: number; insert: string }[] = [];
-  const targetRowIndex = model.rows[rowIndex]?.kind === "delimiter" ? 0 : Math.min(rowIndex, model.rows.length - 1);
-  let targetTexts: string[] = [];
-
-  for (let r = 0; r < model.rows.length; r++) {
-    const row = model.rows[r];
-    const texts = rowTexts(model, r, count);
+  const cells: string[][] = [];
+  model.rows.forEach((row, index) => {
+    if (row.kind === "delimiter") return;
+    const texts = rowTexts(model, index, count);
     texts.splice(colIndex, 1);
-    if (r === targetRowIndex) targetTexts = texts;
-    changes.push({ from: row.lineFrom, to: row.lineTo, insert: rowText(texts) });
-  }
-  if (targetTexts.length === 0) targetTexts = rowTexts(model, 0, count).slice(0, -1);
-
-  const changeSet = state.changes(changes);
-  const newDoc = changeSet.apply(state.doc);
-  const targetRow = model.rows[targetRowIndex];
-  const newLine = newDoc.line(targetRow.lineNo);
-  const targetCol = Math.min(colIndex, count - 2);
-  const anchor = newLine.from + cellOffset(targetTexts, targetCol);
-  view.dispatch({
-    changes: changeSet,
-    selection: { anchor },
-    scrollIntoView: true,
-    userEvent: "delete",
+    cells.push(texts);
   });
-  view.focus();
-  return true;
+  const alignments = [...model.alignments];
+  alignments.splice(colIndex, 1);
+  const layoutWidths = model.layout?.widths?.slice() ?? null;
+  layoutWidths?.splice(colIndex, 1);
+  const targetRow = model.rows[rowIndex]?.kind === "delimiter" ? 0 : Math.min(rowIndex, model.rows.length - 1);
+  const targetCol = Math.min(colIndex, count - 2);
+  return rewriteRows(view, model, cells, alignments, { row: targetRow, col: targetCol }, "delete", "always", layoutWidths);
 }
 
 export function tableSetAlignment(
@@ -361,28 +411,17 @@ export function tableSetAlignment(
   const delimiter = model.rows[1];
   const cell = delimiter?.cells[colIndex];
   if (!cell) return false;
-  const token = alignment === "center"
-    ? ":---:"
-    : alignment === "left"
-      ? ":---"
-      : alignment === "right"
-        ? "---:"
-        : "---";
-  if (cell.text === token) return false;
+  if ((model.alignments[colIndex] ?? "default") === alignment) return false;
+  const alignments = [...model.alignments];
+  alignments[colIndex] = alignment;
+  // A padded table keeps its column widths, so the delimiter row is rebuilt
+  // rather than swapped for a fixed `:---` token.
+  const widths = model.style.padded ? tableColumnWidths(model) : undefined;
+  const line = formatDelimiterRow(alignments, model.style, widths);
   view.dispatch({
-    changes: { from: cell.from, to: cell.to, insert: token },
+    changes: { from: delimiter.lineFrom, to: delimiter.lineTo, insert: line },
     userEvent: "input",
   });
-  view.focus();
-  return true;
-}
-
-export function tableDelete(view: EditorView, model: TableModel): boolean {
-  const state = view.state;
-  const change = model.replaceTo < state.doc.length
-    ? { from: model.replaceFrom, to: model.replaceTo + 1, insert: "" }
-    : { from: Math.max(0, model.replaceFrom - 1), to: model.replaceTo, insert: "" };
-  view.dispatch({ changes: change, selection: { anchor: Math.min(change.from, state.doc.length) }, userEvent: "delete" });
   view.focus();
   return true;
 }
@@ -410,5 +449,139 @@ export function tableTab(view: EditorView, backwards: boolean): boolean {
   if (!target) return true;
   view.dispatch({ selection: { anchor: target.cell.from }, scrollIntoView: true });
   view.focus();
+  return true;
+}
+
+export type TableStructureOp =
+  | { kind: "insertRow"; side: "above" | "below" }
+  | { kind: "insertColumn"; side: "left" | "right" }
+  | { kind: "deleteRow" }
+  | { kind: "deleteColumn" };
+
+/** Where the caret should land after a structural edit. */
+function structureTarget(
+  model: TableModel,
+  op: TableStructureOp,
+  row: number,
+  col: number,
+): { row: number; col: number } {
+  // Rows above the first body row (header / delimiter) are not valid targets.
+  const bodyRow = (index: number): number => {
+    for (let i = Math.max(0, index); i < model.rows.length; i++) {
+      if (model.rows[i].kind === "body") return i;
+    }
+    for (let i = model.rows.length - 1; i >= 0; i--) {
+      if (model.rows[i].kind === "body") return i;
+    }
+    return 0;
+  };
+  const lastCol = Math.max(0, tableColumnCount(model) - 1);
+  switch (op.kind) {
+    case "insertRow":
+      return { row: bodyRow(row + (op.side === "below" ? 1 : 0)), col };
+    case "insertColumn":
+      return { row: bodyRow(row), col: Math.min(lastCol, col + (op.side === "right" ? 1 : 0)) };
+    case "deleteRow":
+      // The row that moved up into the deleted slot.
+      return { row: bodyRow(row), col };
+    case "deleteColumn":
+      return { row: bodyRow(row), col: Math.min(lastCol, col) };
+  }
+}
+
+function applyStructure(
+  view: EditorView,
+  model: TableModel,
+  op: TableStructureOp,
+  row: number,
+  col: number,
+): boolean {
+  switch (op.kind) {
+    case "insertRow":
+      return tableInsertRow(view, model, row, op.side);
+    case "insertColumn":
+      return tableInsertColumn(view, model, row, col, op.side);
+    case "deleteRow":
+      return tableDeleteRow(view, model, row);
+    case "deleteColumn":
+      return tableDeleteColumn(view, model, row, col);
+  }
+}
+
+/**
+ * Run a structural edit from inside the cell editor. The open cell has to be
+ * written back first — the session's target is not mapped through document
+ * changes, so a structural dispatch on its own would leave the caret pointing
+ * at the wrong cell. Writing back closes the session; the edit runs on the
+ * closed table and the editor is reopened on the resulting cell.
+ */
+export function tableStructureFromSession(
+  view: EditorView,
+  root: HTMLElement,
+  op: TableStructureOp,
+  clicked?: { row: number; col: number },
+): boolean {
+  const session = blockSession(view.state);
+  if (!session || session.target?.kind !== "table") return false;
+  const { row, col } = session.target;
+  const restore = session.restore;
+  let pos: number;
+  try {
+    pos = view.posAtDOM(root, 0);
+  } catch {
+    return false;
+  }
+  const ref = tableBlockAt(view.state, pos);
+  if (!ref) return false;
+  const blockFrom = ref.replaceFrom;
+  const input = root.querySelector<HTMLTextAreaElement>("textarea.cm-md-cell-editor");
+  const text = input?.value ?? ref.model.rows[row]?.cells[col]?.text ?? "";
+  const offset = input?.selectionStart ?? 0;
+
+  writeTableCell(view, root, { row, col }, text, null, false);
+
+  const afterCommit = tableBlockAt(view.state, blockFrom);
+  if (!afterCommit) return false;
+
+  const open = (
+    target: { row: number; col: number },
+    model: TableModel,
+    block: TableBlockRef,
+    preserveCaret: boolean,
+  ): void => {
+    const cell = model.rows[target.row]?.cells[target.col];
+    if (!cell) return;
+    beginBlockSession(view, {
+      kind: "table",
+      mode: "container",
+      from: block.replaceFrom,
+      to: block.replaceTo,
+      anchor: cell.from,
+      restore,
+      target: { kind: "table", row: target.row, col: target.col,
+        offset: preserveCaret ? offset : 0, selectAll: !preserveCaret },
+    }, cell.from);
+  };
+
+  const target = clicked ?? { row, col };
+  if (!applyStructure(view, afterCommit.model, op, target.row, target.col)) {
+    // Nothing to do (e.g. "insert row above" on the header row): reopen the
+    // cell that was open instead of silently dropping out of the editor.
+    open({ row, col }, afterCommit.model, afterCommit, true);
+    return false;
+  }
+
+  const after = tableBlockAt(view.state, blockFrom);
+  if (!after) return true;
+  const destination = target.row === row && target.col === col
+    ? structureTarget(after.model, op, row, col)
+    : {
+      row: Math.min(row + (op.kind === "insertRow" && (target.row < row || target.row === row && op.side === "above") ? 1
+        : op.kind === "deleteRow" && target.row < row ? -1 : 0), after.model.rows.length - 1),
+      col: Math.min(col + (op.kind === "insertColumn" && (target.col < col || target.col === col && op.side === "left") ? 1
+        : op.kind === "deleteColumn" && target.col < col ? -1 : 0), tableColumnCount(after.model) - 1),
+    };
+  open(destination, after.model, after, !((op.kind === "deleteRow" && target.row === row)
+    || (op.kind === "deleteColumn" && target.col === col)) && (target.row !== row || target.col !== col));
   return true;
 }

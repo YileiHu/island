@@ -37,11 +37,14 @@ const canvasDocCache = new Map<string, CachedDoc>();
 const noteListCache = new Map<string, Promise<NoteBrief[]>>();
 const noteExcerptCache = new Map<string, CachedDoc>();
 const pdfTargetCache = new Map<string, Promise<PdfDocument | null>>();
+type ReadyEmbed = Extract<EmbedLoadResult, { status: "ready" }>;
+let readyEmbeds = new WeakMap<EmbedContext, Map<string, ReadyEmbed>>();
 
 const listeners = new Set<() => void>();
 let wired = false;
 
 function notify(): void {
+  readyEmbeds = new WeakMap();
   for (const listener of [...listeners]) {
     try { listener(); } catch { /* a stale card must not break the others */ }
   }
@@ -238,6 +241,10 @@ async function loadPdf(target: string): Promise<EmbedLoadResult> {
   return doc ? { status: "ready", data: { kind: "pdf", doc } } : { status: "missing" };
 }
 
+export function cachedEmbed(ctx: EmbedContext, spec: EmbedSpec): ReadyEmbed | undefined {
+  return readyEmbeds.get(ctx)?.get(`${spec.kind}:${spec.target}`);
+}
+
 export async function loadEmbed(ctx: EmbedContext, spec: EmbedSpec): Promise<EmbedLoadResult> {
   if (spec.kind === "image") {
     return { status: "ready", data: { kind: "image", src: assetSrc(spec.target, ctx) } };
@@ -250,10 +257,21 @@ export async function loadEmbed(ctx: EmbedContext, spec: EmbedSpec): Promise<Emb
     };
   }
   wireInvalidation();
+  const key = `${spec.kind}:${spec.target}`;
+  const cache = readyEmbeds;
+  const cached = cache.get(ctx)?.get(key);
+  if (cached) return cached;
   try {
-    if (spec.kind === "pdf") return await loadPdf(spec.target);
-    if (spec.kind === "canvas") return await loadCanvas(ctx, spec.target);
-    return await loadNote(ctx, spec.target);
+    const result = await (spec.kind === "pdf" ? loadPdf(spec.target)
+      : spec.kind === "canvas" ? loadCanvas(ctx, spec.target) : loadNote(ctx, spec.target));
+    // CodeMirror may unmount a card when it leaves the viewport. Its next
+    // mount can start at the loaded height instead of briefly collapsing.
+    if (result.status === "ready" && cache === readyEmbeds) {
+      let entries = cache.get(ctx);
+      if (!entries) cache.set(ctx, entries = new Map());
+      entries.set(key, result);
+    }
+    return result;
   } catch {
     return { status: "error" };
   }

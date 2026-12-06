@@ -25,7 +25,8 @@ export const embedContainer: ContainerSpec = {
   menu(ctx) {
     if (ctx.source) return [];
     const block = ctx.ref as EmbedBlockRef;
-    const raw = block.embeds[0]?.syntaxRaw;
+    const host = ctx.target?.closest<HTMLElement>("[data-block-embed-index]");
+    const raw = block.embeds[Number(host?.dataset.blockEmbedIndex ?? (block.embeds.length === 1 ? 0 : -1))]?.syntaxRaw;
     if (!raw) return [];
     return [
       {

@@ -6,6 +6,7 @@ import { hydrateMarkdown } from "./markdownHydration";
 import OutlineCard, { type OutlineItem } from "./OutlineCard";
 import FrontmatterCard from "./FrontmatterCard";
 import { useSettings } from "../../lib/settings";
+import { useT } from "../../i18n";
 import type { EmbedOpenTarget } from "../embeds/model";
 import type { EmbedLabels } from "../embeds/EmbedCard";
 import type { ViewerImage } from "../ImageViewer";
@@ -29,6 +30,7 @@ interface Props {
 
 export default function MarkdownPreview({ content, assetContext, foldScope, onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, onOpenImage, embedLabels, scrollRef, initialSection }: Props) {
   const { values } = useSettings();
+  const { t } = useT();
   const containerRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef({ onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, onOpenImage });
   actionsRef.current = { onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, onOpenImage };
@@ -152,8 +154,7 @@ export default function MarkdownPreview({ content, assetContext, foldScope, onTo
   }, [foldScope]);
 
   // Heading folding: wrap each heading's section in a collapsible body and
-  // prepend a chevron. Fold keys match the editor's live-preview keys so both
-  // modes share one persisted state.
+  // prepend a chevron. The section fold is stored per document.
   useLayoutEffect(() => {
     const root = containerRef.current;
     if (!root || !foldScope) return;
@@ -174,7 +175,11 @@ export default function MarkdownPreview({ content, assetContext, foldScope, onTo
       const heading = el as HTMLElement;
       // Idempotency guard — React StrictMode runs this effect twice on the
       // same DOM in dev, and re-wrapping would duplicate buttons/bodies
-      if (heading.querySelector(":scope > .md-fold-btn")) return;
+      const existing = heading.querySelector(":scope > .md-fold-btn");
+      if (existing) {
+        existing.setAttribute("aria-label", t["editor.foldSection"]);
+        return;
+      }
       const level = Number(m[1]);
       const key = keyCounter.next(level, (heading.textContent ?? "").trim());
 
@@ -195,16 +200,27 @@ export default function MarkdownPreview({ content, assetContext, foldScope, onTo
       const btn = document.createElement("span");
       btn.className = "md-fold-btn";
       btn.textContent = "▾";
+      btn.tabIndex = 0;
+      btn.setAttribute("role", "button");
+      btn.setAttribute("aria-label", t["editor.foldSection"]);
+      btn.setAttribute("aria-expanded", String(!folds.has(key)));
 
       const apply = (folded: boolean) => {
         body.style.display = folded ? "none" : "";
         heading.classList.toggle("md-folded", folded);
         btn.classList.toggle("md-folded", folded);
+        btn.setAttribute("aria-expanded", String(!folded));
         if (folded) folds.add(key);
         else folds.delete(key);
         saveFold(foldScope, key, folded);
       };
       btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        apply(!folds.has(key));
+      });
+      btn.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
         e.stopPropagation();
         apply(!folds.has(key));
       });
@@ -217,7 +233,7 @@ export default function MarkdownPreview({ content, assetContext, foldScope, onTo
         btn.classList.add("md-folded");
       }
     });
-  }, [html, foldScope]);
+  }, [html, foldScope, t]);
 
   useEffect(() => {
     const root = containerRef.current;
@@ -238,13 +254,15 @@ export default function MarkdownPreview({ content, assetContext, foldScope, onTo
     <div className="relative h-full">
       <OutlineCard items={outline} onJump={jumpToHeading} activeId={activeHeadingId} />
       <div ref={scrollRef} className="preview-scroll h-full overflow-y-auto">
-        {frontmatter && values.show_frontmatter && <FrontmatterCard data={frontmatter} />}
         <div
-          ref={containerRef}
-          className="markdown-preview mx-auto px-8 pb-40 pt-4"
+          className="mx-auto px-8 pb-40 pt-5"
           style={{ maxWidth: "var(--content-width)" }}
-          {...htmlProps}
-        />
+        >
+          {frontmatter && values.show_frontmatter && (
+            <FrontmatterCard data={frontmatter} labels={{ title: t["editor.frontmatter.title"] }} />
+          )}
+          <div ref={containerRef} className="markdown-preview" {...htmlProps} />
+        </div>
       </div>
     </div>
   );

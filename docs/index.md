@@ -96,6 +96,8 @@
 | [术语表](ai/glossary.md) | 中文 UI 术语 ↔ 代码名 ↔ 文件 |
 | [网页资源并入资料库](design/web-resources-as-library.md) | 唯一无路径来源的合理性、备选方案与数据流 |
 | [编辑器块重构](design/editor-block-refactor.md) | 历史设计依据（路径可能已变，仅作背景） |
+| [表格容器升级](design/table-container-upgrade.md) | gogoga-table 源码研究、已采纳/否决清单、容器层关系 |
+| [表格列宽元数据](design/table-column-metadata.md) | 推翻「不做列宽」的完整代价：块边界、渲染、拖拽、分阶段实施 |
 
 ## 写作约定
 

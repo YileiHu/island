@@ -3,11 +3,13 @@ import {
   Decoration, DecorationSet, EditorView, ViewPlugin, WidgetType, type ViewUpdate,
 } from "@codemirror/view";
 import { forceParsing, syntaxTree, syntaxTreeAvailable } from "@codemirror/language";
+import { isolateHistory } from "@codemirror/commands";
 import type { SyntaxNode } from "@lezer/common";
 import type { AssetContext } from "./assetUrl";
 import { withSizeInAlt } from "./imageSize";
 import { mountEmbedCard } from "../embeds/embedMount";
 import {
+  clampEmbedSize, defaultEmbedHeight, EMBED_SIZE_MAX,
   serializeEmbedSpec,
   type EmbedOpenTarget,
   type EmbedSpec,
@@ -18,19 +20,20 @@ import {
 } from "./embedBlockModel";
 import { DEFAULT_EMBED_LABELS, type EmbedLabels } from "../embeds/EmbedCard";
 import type { ViewerImage } from "../ImageViewer";
-import { calloutBlockRef, codeBlockRef } from "./blockModel";
+import { blockAt, calloutBlockRef, codeBlockRef } from "./blockModel";
 import {
-  blockSession, blockSessionField, codeFoldField, containerSession, createBlockSession,
+  blockSession, blockSessionField, codeFoldField, containerSession,
   focusedBlockField, isCodeFolded, setBlockSession, sourceSession, toggleCodeFold,
   type BlockSession,
 } from "./blockState";
 import {
-  CalloutWidget, CodeBlockWidget, TableWidget,
+  CalloutWidget, CodeBlockWidget, TableWidget, cancelTableResizeOnChange,
   type BlockPreviewContext, type BlockWidgetLabels, type CreateSubEditor,
 } from "./blockRender";
 import { MathBlockWidget, MathWidget } from "./mathRender";
 import { mathBlockRefs, mathBlocksField } from "./mathModel";
 import { tableBlockRef } from "./tableModel";
+import { BLOCK_CAPTION_ESTIMATED_HEIGHT, blockLayoutAfter, blockLayoutPayload, renderBlockPresentation, type BlockPresentation } from "./blockLayout";
 import FrontmatterWidget from "./FrontmatterWidget";
 import type { FrontmatterCardLabels } from "./FrontmatterCard";
 import { splitFrontmatter } from "../../shared/frontmatter";
@@ -63,8 +66,7 @@ export interface LivePreviewHooks {
 
 // Nodes whose marker text hides while the selection is outside their parent
 // construct (note: heading marks are "HeaderMark" in @lezer/markdown; ListMark
-// is handled separately — unordered markers become bullets, ordered stay visible;
-// QuoteMark stays visible by design — blockquote "> " prefixes never hide)
+// is handled separately, along with quote and horizontal-rule markers)
 const HIDDEN_MARK_NODES = new Set([
   "HeaderMark", "EmphasisMark", "StrongEmphasisMark", "StrikethroughMark",
   "CodeMark", "LinkMark",
@@ -97,13 +99,16 @@ class CheckboxWidget extends WidgetType {
 }
 
 // Replaces "-"/"*" list markers with a dot on non-cursor lines
-class BulletWidget extends WidgetType {
-  override eq(other: this): boolean { return true; }
+class ListMarkerWidget extends WidgetType {
+  constructor(readonly text: string) { super(); }
+
+  override eq(other: this): boolean { return other.text === this.text; }
+  override ignoreEvent(): boolean { return false; }
 
   override toDOM(): HTMLElement {
     const span = document.createElement("span");
-    span.className = "cm-md-bullet";
-    span.textContent = "•";
+    span.className = "cm-md-list-marker";
+    span.textContent = this.text;
     return span;
   }
 }
@@ -118,14 +123,21 @@ function rescanEmbedsFrom(
   view: EditorView,
   wrap: HTMLElement,
   expected: EditorEmbed[],
+  inline: boolean,
 ): EditorEmbed[] {
   let pos: number;
   try {
     pos = view.posAtDOM(wrap, 0);
   } catch {
-    return expected;
+    return [];
   }
   const startLine = view.state.doc.lineAt(Math.max(0, Math.min(pos, view.state.doc.length)));
+  if (inline) {
+    const embeds = collectEmbeds(view.state, startLine);
+    const embed = embeds.find((item) => item.syntaxFrom === pos && sameEmbed(item, expected[0]))
+      ?? embeds.find((item) => item.syntaxTo === pos && sameEmbed(item, expected[0]));
+    return embed ? [embed] : [];
+  }
   const found: EditorEmbed[] = [];
   const lastLine = Math.min(view.state.doc.lines, startLine.number + expected.length + 1);
   for (let n = startLine.number; n <= lastLine && found.length < expected.length; n++) {
@@ -134,32 +146,13 @@ function rescanEmbedsFrom(
   return found.slice(0, expected.length);
 }
 
-function deleteEmbedAt(view: EditorView, embed: EditorEmbed): void {
-  const { state } = view;
-  if (state.sliceDoc(embed.syntaxFrom, embed.syntaxTo) !== embed.syntaxRaw) return;
-  const line = state.doc.lineAt(embed.syntaxFrom);
-  const rest = line.text.slice(0, embed.syntaxFrom - line.from)
-    + line.text.slice(embed.syntaxTo - line.from);
-  const change = rest.trim() === ""
-    ? (line.to < state.doc.length
-      ? { from: line.from, to: line.to + 1, insert: "" }
-      : { from: Math.max(0, line.from - 1), to: line.to, insert: "" })
-    : { from: embed.syntaxFrom, to: embed.syntaxTo, insert: "" };
-  view.dispatch({
-    changes: change,
-    selection: { anchor: Math.min(change.from, state.doc.length) },
-    userEvent: "delete",
-  });
-  view.focus();
-}
-
 // Rewrite the markdown source for one embed, preserving everything outside the
 // alt/inner span. Autosave picks the change up through the normal doc-change
 // listener.
-function commitEmbedChange(
+export function commitEmbedChange(
   view: EditorView,
   embed: EditorEmbed,
-  patch: { size?: EmbedSpec["size"]; label?: string },
+  patch: { size?: EmbedSpec["size"]; label?: string; align?: EmbedSpec["align"] },
 ): void {
   if (embed.from < 0 || embed.to > view.state.doc.length) return;
   if (view.state.sliceDoc(embed.from, embed.to) !== embed.raw) return;
@@ -167,20 +160,22 @@ function commitEmbedChange(
   if (embed.syntax === "embed") {
     insert = serializeEmbedSpec({ ...embed.spec, ...patch });
   } else {
+    // Standard ![]() syntax has no slot for alignment: size lives in the alt
+    // tail, so an align patch (which the card never offers here) is dropped.
     const label = patch.label !== undefined ? patch.label : embed.spec.label ?? "";
     const size = patch.size !== undefined ? patch.size : embed.spec.size;
     insert = withSizeInAlt(label, size);
   }
   if (insert === embed.raw) return;
-  view.dispatch({ changes: { from: embed.from, to: embed.to, insert }, userEvent: "input" });
+  view.dispatch({ changes: { from: embed.from, to: embed.to, insert }, annotations: isolateHistory.of("full"), userEvent: "input" });
   view.focus();
 }
 
 // Card roots mount independent React trees; the widget owns their cleanup.
 const embedCleanups = new WeakMap<HTMLElement, (() => void)[]>();
 
-// Editable embed cards. A blockRange marks the line-replacement form (source
-// hidden); without one the widget is the preview below a mixed source line.
+// Standalone cards replace the line. Mixed paragraphs replace each embed
+// in place and reveal just that syntax when the selection touches it.
 class EmbedPreviewWidget extends WidgetType {
   constructor(
     readonly embeds: EditorEmbed[],
@@ -189,17 +184,39 @@ class EmbedPreviewWidget extends WidgetType {
     readonly onOpen: (target: EmbedOpenTarget) => void,
     readonly blockRange: { from: number; to: number } | null = null,
     readonly onOpenImage?: (image: ViewerImage) => void,
+    readonly presentation?: BlockPresentation,
   ) { super(); }
 
+  override get estimatedHeight(): number {
+    if (!this.blockRange || this.embeds.length !== 1) return -1;
+    const { spec } = this.embeds[0];
+    if (spec.kind !== "canvas" && spec.kind !== "image") return -1;
+    const size = spec.kind === "canvas" ? clampEmbedSize(spec.size) : spec.size;
+    const height = size?.height ?? defaultEmbedHeight(spec.kind, size?.width ?? EMBED_SIZE_MAX);
+    if (!height) return -1;
+    return height + 12 + (spec.label ? 29 : 0) + (this.presentation?.caption ? BLOCK_CAPTION_ESTIMATED_HEIGHT : 0);
+  }
+
   override eq(other: this): boolean {
-    return other.embeds.length === this.embeds.length
+    return other.assetCtx === this.assetCtx
+      && other.embeds.length === this.embeds.length
+      && other.presentation?.caption === this.presentation?.caption
+      && other.presentation?.align === this.presentation?.align
       && (other.blockRange == null) === (this.blockRange == null)
       && other.embeds.every((embed, i) => sameEmbed(embed, this.embeds[i]));
   }
 
   override toDOM(view: EditorView): HTMLElement {
-    const wrap = document.createElement("div");
-    wrap.className = "cm-md-block-widget cm-md-embed-preview";
+    const inline = this.blockRange == null;
+    const wrap = document.createElement(inline ? "span" : "div");
+    wrap.className = inline ? "cm-md-embed-inline" : "cm-md-block-widget cm-md-embed-preview";
+    // Alignment belongs to the line, not to one card: with a single embed the
+    // wrapper moves as a whole; a line holding several embeds stays centered.
+    // Inline embeds follow the paragraph flow and have no block alignment.
+    const single = this.blockRange != null && this.embeds.length === 1;
+    const lineAlign = single ? this.embeds[0].spec.align ?? this.presentation?.align : undefined;
+    if (lineAlign === "left") wrap.style.justifyContent = "flex-start";
+    else if (lineAlign === "right") wrap.style.justifyContent = "flex-end";
     if (this.blockRange) {
       wrap.dataset.blockKind = "embed";
       wrap.dataset.blockFrom = String(this.blockRange.from);
@@ -208,10 +225,11 @@ class EmbedPreviewWidget extends WidgetType {
     const labels = this.labels();
     const cleanups: (() => void)[] = [];
     this.embeds.forEach((embed, index) => {
-      const host = document.createElement("div");
+      const host = document.createElement(inline ? "span" : "div");
       host.className = "cm-md-embed-host";
+      host.dataset.blockEmbedIndex = String(index);
       wrap.appendChild(host);
-      const current = () => rescanEmbedsFrom(view, wrap, this.embeds)[index] ?? null;
+      const current = () => rescanEmbedsFrom(view, wrap, this.embeds, inline)[index] ?? null;
       cleanups.push(mountEmbedCard(host, {
         spec: embed.spec,
         ctx: this.assetCtx,
@@ -227,33 +245,14 @@ class EmbedPreviewWidget extends WidgetType {
           const live = current();
           if (live) commitEmbedChange(view, live, { label });
         },
-        onCopySyntax: () => {
-          const live = current();
-          if (live) void navigator.clipboard.writeText(live.syntaxRaw);
-        },
-        onDelete: () => {
-          const live = current();
-          if (live) deleteEmbedAt(view, live);
-        },
-        onEditSource: () => {
-          const live = current();
-          if (!live) return;
-          const line = view.state.doc.lineAt(live.syntaxFrom);
-          view.dispatch({
-            effects: setBlockSession.of(createBlockSession({
-              kind: "embed",
-              mode: "source",
-              from: line.from,
-              to: line.to,
-              anchor: live.syntaxFrom,
-            })),
-            selection: { anchor: live.syntaxFrom },
-            scrollIntoView: true,
-          });
-          view.focus();
-        },
-      }));
+      }, { sync: true }));
     });
+    renderBlockPresentation(wrap, this.presentation);
+    if (inline) {
+      const observer = new ResizeObserver(() => view.requestMeasure());
+      observer.observe(wrap);
+      cleanups.push(() => observer.disconnect());
+    }
     embedCleanups.set(wrap, cleanups);
     return wrap;
   }
@@ -268,9 +267,40 @@ class EmbedPreviewWidget extends WidgetType {
 
 // ---- Helpers ----
 
-function isActiveLine(activeLines: Set<number>, state: EditorState, pos: number): boolean {
-  return activeLines.has(state.doc.lineAt(pos).number);
+function listDepth(node: SyntaxNode): number {
+  let depth = 0;
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (parent.name === "BulletList" || parent.name === "OrderedList") depth++;
+  }
+  return depth;
 }
+
+function listOrdinal(state: EditorState, item: SyntaxNode, ordinals: Map<number, number>): number {
+  if (!ordinals.has(item.from)) {
+    let ordinal: number | undefined;
+    for (let sibling = item.parent?.getChild("ListItem"); sibling; sibling = sibling.nextSibling) {
+      if (sibling.name !== "ListItem") continue;
+      const marker = sibling.getChild("ListMark");
+      ordinal ??= marker ? parseInt(state.sliceDoc(marker.from, marker.to), 10) : 1;
+      ordinals.set(sibling.from, ordinal++);
+    }
+  }
+  return ordinals.get(item.from) ?? 1;
+}
+
+function orderedListAt(state: EditorState, pos: number): SyntaxNode | null {
+  const tree = syntaxTree(state);
+  for (const side of [1, -1] as const) {
+    let list: SyntaxNode | null = null;
+    for (let node: SyntaxNode | null = tree.resolveInner(pos, side); node; node = node.parent) {
+      if (node.name === "OrderedList") list = node;
+    }
+    if (list) return list;
+  }
+  return null;
+}
+
+const LIST_PREFIX = /^[ \t]*(?:>[ \t]*)*(?:[-+*]|\d{1,9}[.)])(?:[ \t]+|$)/;
 
 // Obsidian reveals inline syntax at construct granularity: only when the
 // cursor/selection actually overlaps the construct's range — sitting on the
@@ -311,7 +341,7 @@ const EXPAND_INLINE_NODES = new Set([
 // Nearest enclosing block that can gain or lose decorations when its
 // delimiter changes (paragraph reflow, table rows, heading markers).
 const BLOCK_BOUNDARY_NODES = new Set([
-  "Paragraph", "ListItem", "Table", "TableRow", "TableHeader", "TableCell",
+  "Paragraph", "ListItem", "Blockquote", "Table", "TableRow", "TableHeader", "TableCell",
   "ATXHeading1", "ATXHeading2", "ATXHeading3", "ATXHeading4", "ATXHeading5", "ATXHeading6",
   "SetextHeading1", "SetextHeading2",
 ]);
@@ -375,35 +405,8 @@ interface RenderBlockRange {
 // Nearest block that toggles between rendered-source and replaced-card states.
 // Used to expand the rebuild window when the selection enters or leaves one.
 function renderBlockRangeAt(state: EditorState, pos: number): RenderBlockRange | null {
-  const clamped = Math.max(0, Math.min(pos, state.doc.length));
-  const tree = syntaxTree(state);
-  const lineNo = state.doc.lineAt(clamped).number;
-  const linesOf = (node: SyntaxNode): [number, number] => [
-    state.doc.lineAt(node.from).number,
-    state.doc.lineAt(Math.max(node.from, node.to - 1)).number,
-  ];
-  for (const side of [-1, 1] as const) {
-    let node: SyntaxNode | null = tree.resolveInner(clamped, side);
-    while (node) {
-      if (node.name === "FencedCode" || node.name === "Table") {
-        const [first, last] = linesOf(node);
-        // Checking line containment (not just from/to) treats leading
-        // indentation as part of the block while excluding the line after it,
-        // which resolveInner(-1) would otherwise attribute to the block.
-        if (lineNo >= first && lineNo <= last) return { from: node.from, to: node.to };
-      }
-      if (node.name === "Blockquote") {
-        const [first, last] = linesOf(node);
-        if (lineNo >= first && lineNo <= last) {
-          const callout = calloutBlockRef(state, node);
-          if (callout) return { from: callout.from, to: callout.to };
-        }
-      }
-      if (node.name === "Document") break;
-      node = node.parent;
-    }
-  }
-  return null;
+  const block = blockAt(state, pos);
+  return block && { from: block.replaceFrom, to: block.replaceTo };
 }
 
 // A full rebuild is required when an edit can change decorations far beyond
@@ -425,7 +428,7 @@ function needsFullRebuild(startState: EditorState, tr: Transaction): boolean {
     const newWindow = lineWindowForRange(tr.state, fromB, toB);
     const isStructural = (text: string): boolean => {
       const trimmed = text.trim();
-      return trimmed.startsWith("```") || trimmed.startsWith("~~~")
+      return trimmed.startsWith("```") || trimmed.startsWith("~~~") || blockLayoutPayload(trimmed, true) != null
         || trimmed === "$$" || trimmed === "---";
     };
     if (
@@ -465,22 +468,38 @@ function computeWindow(
     grow(window.fromLine, window.toLine);
     selectionPositions.push(range.from, range.to);
   }
-  // On a pure selection change the document is unchanged, so old cursor
-  // positions still identify constructs that must hide again.
-  if (!tr.docChanged) {
+  // Rebuild the old selection lines too when a command edits and moves the
+  // selection in one transaction, so an inline preview cannot stay raw.
+  if (tr.selection) {
     for (const range of tr.startState.selection.ranges) {
-      const window = lineWindowForRange(state, range.from, range.to);
+      const from = tr.changes.mapPos(range.from, -1);
+      const to = tr.changes.mapPos(range.to, 1);
+      const window = lineWindowForRange(state, from, to);
       grow(window.fromLine, window.toLine);
-      selectionPositions.push(range.from, range.to);
+      selectionPositions.push(from, to);
     }
   }
 
   const changedPositions: number[] = [];
   if (tr.docChanged) {
-    tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
+    tr.changes.iterChangedRanges((fromA, toA, fromB, toB) => {
       const window = lineWindowForRange(state, fromB, toB);
       grow(window.fromLine, window.toLine);
       changedPositions.push(fromB, toB);
+      const oldStart = tr.startState.doc.lineAt(fromA);
+      const newStart = state.doc.lineAt(fromB);
+      const markerChanged = LIST_PREFIX.exec(oldStart.text)?.[0] !== LIST_PREFIX.exec(newStart.text)?.[0];
+      if (markerChanged || toA > oldStart.to || toB > newStart.to) {
+        // An edit to list structure can renumber items below the changed line.
+        for (const pos of [fromA, toA]) {
+          const list = orderedListAt(tr.startState, pos);
+          if (list) include(tr.changes.mapPos(list.from, -1), tr.changes.mapPos(list.to, 1));
+        }
+        for (const pos of [fromB, toB]) {
+          const list = orderedListAt(state, pos);
+          if (list) include(list.from, list.to);
+        }
+      }
     });
   }
 
@@ -490,6 +509,13 @@ function computeWindow(
   // its decorations. Edits made while the selection is inside the block stay
   // on the cheap windowed path.
   if (tr.docChanged) {
+    // Preserve the old block range when an edit breaks its layout association.
+    tr.changes.iterChangedRanges((from, to) => {
+      const block = blockAt(tr.startState, from) ?? blockAt(tr.startState, to);
+      if (block?.layout && to >= block.layout.contentEnd) {
+        include(tr.changes.mapPos(block.replaceFrom, -1), tr.changes.mapPos(block.replaceTo, 1));
+      }
+    });
     for (const pos of changedPositions) {
       const block = renderBlockRangeAt(state, pos);
       if (!block) continue;
@@ -617,6 +643,16 @@ function treeAdvanceWindow(tr: Transaction, previous: DecorationSet): BuildWindo
     grew = false;
     const from = state.doc.line(fromLine).from;
     const to = state.doc.line(toLine).to;
+    for (const edge of [from, to]) {
+      const block = blockAt(state, edge);
+      if (!block?.layout) continue;
+      const window = lineWindowForRange(state, block.replaceFrom, block.replaceTo);
+      if (window.fromLine < fromLine || window.toLine > toLine) {
+        fromLine = Math.min(fromLine, window.fromLine);
+        toLine = Math.max(toLine, window.toLine);
+        grew = true;
+      }
+    }
     previous.between(from, to, (rangeFrom, rangeTo) => {
       const window = lineWindowForRange(state, rangeFrom, rangeTo);
       if (window.fromLine < fromLine) {
@@ -672,10 +708,6 @@ class DecorationsBuilder {
     return low;
   }
 
-  canReplace(from: number, to: number): boolean {
-    return this.insertionIndex(from, to) != null;
-  }
-
   markReplace(ranges: Range<Decoration>[], from: number, to: number, spec: Parameters<typeof Decoration.replace>[0]): boolean {
     const index = this.insertionIndex(from, to);
     if (index == null) return false;
@@ -695,7 +727,7 @@ function wikilinkParts(inner: string): { target: string; hiddenHead: number } {
 
 // Regex-based inline decorations for syntax the lezer grammar doesn't model
 // (wikilinks, ==highlight==, #tags, $math$). Embed syntax is collected
-// separately by collectEmbeds so it can be folded as a whole line/group.
+// separately by collectEmbeds.
 function collectRegexDecorations(
   state: EditorState,
   line: { from: number; text: string },
@@ -786,15 +818,20 @@ function buildDecorations(
     createSubEditor: hooks.createSubEditor,
   };
 
-  const activeLines = new Set<number>();
-  for (const range of state.selection.ranges) {
-    const from = state.doc.lineAt(range.from).number;
-    const to = state.doc.lineAt(range.to).number;
-    for (let n = from; n <= to; n++) activeLines.add(n);
-  }
-
   const ranges: Range<Decoration>[] = [];
   const builder = new DecorationsBuilder();
+  const ordinals = new Map<number, number>();
+  const listLines = new Map<number, { depth: number; indentEnd: number; editableEnd: number }>();
+  const quoteLines = new Map<number, number>();
+  const embedsByLine = new Map<number, EditorEmbed[]>();
+  const lineEmbeds = (line: ReturnType<typeof state.doc.line>) => {
+    let embeds = embedsByLine.get(line.number);
+    if (!embeds) {
+      embeds = collectEmbeds(state, line);
+      embedsByLine.set(line.number, embeds);
+    }
+    return embeds;
+  };
 
   // Frontmatter card: replace the whole "--- ... ---" block with the same
   // read-only card the reading view shows. The raw YAML comes back as soon as
@@ -851,6 +888,12 @@ function buildDecorations(
       if (frontmatterReplace && node.from < frontmatterReplace.to && node.to > frontmatterReplace.from) {
         return false;
       }
+      if (node.name === "Image" || node.name === "Link") {
+        const embeds = lineEmbeds(state.doc.lineAt(node.from));
+        if (embeds.some(({ syntaxFrom, syntaxTo }) => node.from >= syntaxFrom && node.to <= syntaxTo)) {
+          return false;
+        }
+      }
 
       // Heading lines carry a level class so the editor's vertical rhythm can
       // match the reading view (line-height + padding, see cmExtensions).
@@ -864,29 +907,81 @@ function buildDecorations(
         return true;
       }
 
+      if (node.name === "ListItem") {
+        const marker = node.node.getChild("ListMark");
+        const first = state.doc.lineAt(node.from);
+        const leading = state.sliceDoc(first.from, marker?.from ?? node.from);
+        if (marker && !leading.trim()) {
+          const depth = listDepth(node.node);
+          const gap = /^[ \t]*/.exec(state.sliceDoc(marker.to, first.to))?.[0].length ?? 0;
+          const prefixEnd = marker.to + gap;
+          const indent = prefixEnd - first.from;
+          if (first.number >= windowFromLine && first.number <= windowToLine) {
+            const taskMarker = node.node.getChild("Task")?.getChild("TaskMarker");
+            const taskEnd = taskMarker && taskMarker.to <= first.to
+              ? taskMarker.to + (/^[ \t]*/.exec(state.sliceDoc(taskMarker.to, first.to))?.[0].length ?? 0)
+              : prefixEnd;
+            listLines.set(first.number, { depth, indentEnd: marker.from, editableEnd: taskEnd });
+          }
+          for (let child = node.node.firstChild; child; child = child.nextSibling) {
+            if (child.name !== "Paragraph" && child.name !== "Task") continue;
+            const from = state.doc.lineAt(child.from).number;
+            const to = state.doc.lineAt(Math.max(child.from, child.to - 1)).number;
+            for (let n = Math.max(first.number + 1, from, windowFromLine); n <= Math.min(to, windowToLine); n++) {
+              const line = state.doc.line(n);
+              const spaces = /^[ \t]*/.exec(line.text)?.[0].length ?? 0;
+              const indentEnd = line.from + Math.min(indent, spaces);
+              listLines.set(n, { depth, indentEnd, editableEnd: indentEnd });
+            }
+          }
+        }
+        return true;
+      }
+
       if (node.name === "ListMark") {
         if (node.from < windowFrom || node.to > windowTo) return false;
-        if (isActiveLine(activeLines, state, node.from)) return false;
-        const text = state.doc.sliceString(node.from, node.to);
-        if (!/^\d/.test(text.trim())) {
-          builder.markReplace(ranges, node.from, node.to, {
-            widget: new BulletWidget(),
-            block: false,
-          });
-        } else {
-          // Ordered list numbers stay visible as plain text
+        const line = state.doc.lineAt(node.from);
+        const item = node.node.parent;
+        const list = item?.parent;
+        const gap = /^[ \t]*/.exec(state.sliceDoc(node.to, line.to))?.[0].length ?? 0;
+        const end = node.to + gap;
+        if (selectionIntersects(state, line.from, listLines.get(line.number)?.editableEnd ?? end)) return false;
+        const depth = item ? listDepth(item) : 1;
+        const task = item?.getChild("Task");
+        const ordered = list?.name === "OrderedList";
+        if (task) {
+          builder.markReplace(ranges, node.from, end, {});
+          return false;
         }
+        const text = ordered && item
+          ? `${listOrdinal(state, item, ordinals)}.`
+          : ["•", "◦", "▪"][Math.min(2, Math.max(0, depth - 1))];
+        builder.markReplace(ranges, node.from, end, { widget: new ListMarkerWidget(text) });
         return false;
       }
 
       if (node.name === "TaskMarker") {
         if (node.from < windowFrom || node.to > windowTo) return false;
-        if (isActiveLine(activeLines, state, node.from)) return false;
+        const line = state.doc.lineAt(node.from);
+        const gap = /^[ \t]*/.exec(state.sliceDoc(node.to, line.to))?.[0].length ?? 0;
+        if (selectionIntersects(state, listLines.has(line.number) ? line.from : node.from, node.to + gap)) return false;
         const ch = state.doc.sliceString(node.from + 1, node.from + 2);
-        builder.markReplace(ranges, node.from, node.to, {
+        builder.markReplace(ranges, node.from, node.to + gap, {
           widget: new CheckboxWidget(ch === "x" || ch === "X", node.from),
           block: false,
         });
+        return false;
+      }
+
+      if (node.name === "QuoteMark" || node.name === "HorizontalRule") {
+        if (node.from < windowFrom || node.to > windowTo) return false;
+        const line = state.doc.lineAt(node.from);
+        const quote = node.name === "QuoteMark";
+        const to = quote && state.sliceDoc(node.to, Math.min(line.to, node.to + 1)) === " "
+          ? node.to + 1 : node.to;
+        if (!selectionIntersects(state, node.from, to) && builder.markReplace(ranges, node.from, to, {})) {
+          if (!quote) ranges.push(Decoration.line({ class: "cm-md-divider" }).range(line.from));
+        }
         return false;
       }
 
@@ -928,7 +1023,7 @@ function buildDecorations(
       if (node.name === "Blockquote") {
         const callout = calloutBlockRef(state, node.node);
         if (callout && callout.replaceFrom >= windowFrom && callout.replaceTo <= windowTo) {
-          const source = state.doc.sliceString(callout.replaceFrom, callout.replaceTo);
+          const source = state.doc.sliceString(callout.replaceFrom, callout.layout?.contentEnd ?? callout.replaceTo);
           const container = containerSession(state);
           const editing = container?.kind === "callout"
             && container.from <= callout.replaceFrom
@@ -947,10 +1042,12 @@ function buildDecorations(
         }
         const lineFrom = state.doc.lineAt(node.from).number;
         const lineTo = state.doc.lineAt(Math.max(node.from, node.to - 1)).number;
+        let depth = 1;
+        for (let parent = node.node.parent; parent; parent = parent.parent) {
+          if (parent.name === "Blockquote") depth++;
+        }
         for (let n = Math.max(lineFrom, windowFromLine); n <= Math.min(lineTo, windowToLine); n++) {
-          if (!activeLines.has(n)) {
-            ranges.push(Decoration.line({ class: "cm-md-blockquote" }).range(state.doc.line(n).from));
-          }
+          quoteLines.set(n, depth);
         }
         return true;
       }
@@ -960,7 +1057,7 @@ function buildDecorations(
       if (node.name === "Table") {
         if (node.from >= windowFrom && node.to <= windowTo) {
           const ref = tableBlockRef(state, node.node);
-          if (ref) {
+          if (ref && ref.replaceFrom >= windowFrom && ref.replaceTo <= windowTo) {
             const container = containerSession(state);
             const editing = container?.kind === "table"
               && container.from <= ref.replaceFrom
@@ -976,6 +1073,7 @@ function buildDecorations(
                 target,
                 preview,
                 hooks.onSave,
+                state.sliceDoc(ref.replaceFrom, ref.replaceTo),
               ),
               block: true,
             });
@@ -1051,9 +1149,27 @@ function buildDecorations(
     },
   });
 
+  for (const [n, depth] of quoteLines) {
+    ranges.push(Decoration.line({
+      class: "cm-md-blockquote",
+      attributes: { style: `--md-quote-depth: ${depth}` },
+    }).range(state.doc.line(n).from));
+  }
+
+  for (const [n, { depth, indentEnd, editableEnd }] of listLines) {
+    const line = state.doc.line(n);
+    if (editRange && line.from <= editRange.to && line.to >= editRange.from) continue;
+    if (editableEnd > line.from && selectionIntersects(state, line.from, editableEnd)) continue;
+    ranges.push(Decoration.line({
+      class: "cm-md-list-line",
+      attributes: { style: `--md-list-depth: ${depth}` },
+    }).range(line.from));
+    if (indentEnd > line.from) builder.markReplace(ranges, line.from, indentEnd, {});
+  }
+
   // 2) Multi-line $$ math blocks — replaced as a whole until explicitly edited
   for (const ref of mathBlockRefs(state)) {
-    if (ref.openLine < windowFromLine || ref.closeLine > windowToLine) continue;
+    if (ref.openLine < windowFromLine || ref.replaceTo > windowTo) continue;
     if (editRange && ref.replaceFrom <= editRange.to && ref.replaceTo >= editRange.from) continue;
     const container = containerSession(state);
     const editing = container?.kind === "math"
@@ -1079,9 +1195,7 @@ function buildDecorations(
     }
   }
 
-  // 4) Regex-driven decorations, line by line. Embed-only lines collapse into
-  // cards until explicitly edited; mixed lines keep the source and show a
-  // preview below.
+  // 4) Regex-driven decorations and inline/standalone embeds.
   const labels = () => embedLabels;
   const embedLines: { lineNo: number; embeds: EditorEmbed[]; embedOnly: boolean; edited: boolean }[] = [];
   for (let n = windowFromLine; n <= windowToLine; n++) {
@@ -1092,7 +1206,7 @@ function buildDecorations(
       embedLines.push({ lineNo: n, embeds: [], embedOnly: false, edited: true });
       continue;
     }
-    const embeds = collectEmbeds(state, line);
+    const embeds = lineEmbeds(line);
     embedLines.push({
       lineNo: n,
       embeds,
@@ -1111,46 +1225,42 @@ function buildDecorations(
       continue;
     }
     if (info.embedOnly) {
-      const replaced = builder.markReplace(ranges, line.from, line.to, {
+      const layout = info.embeds.length === 1 ? blockLayoutAfter(state.doc, line.to) : undefined;
+      const to = layout?.to ?? line.to;
+      const replaced = to <= windowTo && builder.markReplace(ranges, line.from, to, {
         widget: new EmbedPreviewWidget(
           info.embeds, labels, hooks.assetCtx, hooks.onOpenEmbed,
-          { from: line.from, to: line.to }, hooks.onOpenImage,
+          { from: line.from, to }, hooks.onOpenImage, layout?.data,
         ),
         block: true,
       });
       if (replaced) continue;
     }
-    collectRegexDecorations(state, line, ranges, builder);
-    // A line already inside a block replacement (callout, table, frontmatter)
-    // renders its own content; a below-line preview here would duplicate the
-    // embed outside the card (e.g. an image inside a callout).
-    if (info.embeds.length > 0 && builder.canReplace(line.from, line.to)) {
-      ranges.push(Decoration.widget({
-        widget: new EmbedPreviewWidget(
-          info.embeds, labels, hooks.assetCtx, hooks.onOpenEmbed,
-          null, hooks.onOpenImage,
-        ),
-        block: true,
-        side: 1,
-      }).range(line.to));
+    if (!info.embedOnly) {
+      for (const embed of info.embeds) {
+        if (selectionIntersects(state, embed.syntaxFrom, embed.syntaxTo)) continue;
+        builder.markReplace(ranges, embed.syntaxFrom, embed.syntaxTo, {
+          widget: new EmbedPreviewWidget([embed], labels, hooks.assetCtx, hooks.onOpenEmbed, null, hooks.onOpenImage),
+        });
+      }
     }
+    collectRegexDecorations(state, line, ranges, builder);
   }
 
   // Line decorations must come first in the sorted set
   return Decoration.set(ranges, true);
 }
 
-// Background parsing reaches far ahead on its own, but it may hold a completed
-// parse in its context before dispatching it to the state. Push the parser
-// forward for the visible viewport and dispatch, so scrolling into an unparsed
-// region doesn't leave headings/blocks raw until the user clicks.
+// Push parsing forward after the viewport settles. Replacing source lines
+// with block widgets during a drag changes the scrollable height under the thumb.
 function parseViewportOnDemand() {
   return ViewPlugin.fromClass(class {
     private raf = 0;
-    private view: EditorView;
+    private scrollTimer = 0;
 
-    constructor(view: EditorView) {
-      this.view = view;
+    constructor(private readonly view: EditorView) {
+      view.scrollDOM.addEventListener("scroll", this.onScroll, { passive: true });
+      view.scrollDOM.addEventListener("scrollend", this.onScrollEnd);
       this.schedule();
     }
 
@@ -1158,8 +1268,21 @@ function parseViewportOnDemand() {
       if (update.viewportChanged) this.schedule();
     }
 
+    private onScroll = () => {
+      if (this.raf) cancelAnimationFrame(this.raf);
+      this.raf = 0;
+      clearTimeout(this.scrollTimer);
+      this.scrollTimer = window.setTimeout(this.onScrollEnd, 120);
+    };
+
+    private onScrollEnd = () => {
+      clearTimeout(this.scrollTimer);
+      this.scrollTimer = 0;
+      this.schedule();
+    };
+
     private schedule(): void {
-      if (this.raf) return;
+      if (this.raf || this.scrollTimer) return;
       this.raf = requestAnimationFrame(() => {
         this.raf = 0;
         if (!this.view.dom.isConnected) return;
@@ -1171,6 +1294,9 @@ function parseViewportOnDemand() {
 
     destroy(): void {
       if (this.raf) cancelAnimationFrame(this.raf);
+      clearTimeout(this.scrollTimer);
+      this.view.scrollDOM.removeEventListener("scroll", this.onScroll);
+      this.view.scrollDOM.removeEventListener("scrollend", this.onScrollEnd);
     }
   });
 }
@@ -1255,6 +1381,7 @@ export function livePreview(hooks: LivePreviewHooks) {
     codeFoldField,
     mathBlocksField,
     decorationsField,
+    cancelTableResizeOnChange,
     parseViewportOnDemand(),
     atomicRanges,
     EditorView.domEventHandlers({

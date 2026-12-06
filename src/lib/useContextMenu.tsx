@@ -2,7 +2,16 @@ import { createContext, useContext, useState, useCallback, useRef, type ReactNod
 import ContextMenu, { type MenuItem } from "../components/ContextMenu";
 import { useAnimatedMount } from "./useAnimatedMount";
 
-interface CtxState {
+interface ContextMenuOptions {
+  // Runs once when the menu closes, so callers can undo transient DOM state
+  // (e.g. the highlighted table cell the actions target).
+  onClose?: () => void;
+  // Pointer activation keeps the caller's editor or field focused until the
+  // command runs. Useful when focusout would commit a transient draft.
+  preserveFocus?: boolean;
+}
+
+interface CtxState extends ContextMenuOptions {
   x: number;
   y: number;
   items: MenuItem[];
@@ -21,8 +30,25 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
   const lastCtx = useRef<CtxState | null>(null);
   if (ctx) lastCtx.current = ctx;
 
-  const open = useCallback((state: CtxState) => setCtx(state), []);
-  const close = useCallback(() => setCtx(null), []);
+  const open = useCallback((state: CtxState) => {
+    // A menu opened while another is still up replaces it without closing it,
+    // so run the outgoing cleanup here as well.
+    const current = lastCtx.current;
+    if (current?.onClose) {
+      lastCtx.current = { ...current, onClose: undefined };
+      current.onClose();
+    }
+    setCtx(state);
+  }, []);
+  const close = useCallback(() => {
+    const current = lastCtx.current;
+    if (current?.onClose) {
+      const pending = current.onClose;
+      lastCtx.current = { ...current, onClose: undefined };
+      pending();
+    }
+    setCtx(null);
+  }, []);
 
   const { mounted, exiting } = useAnimatedMount(ctx !== null, 100);
 
@@ -34,6 +60,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
           items={lastCtx.current.items}
           position={{ x: lastCtx.current.x, y: lastCtx.current.y }}
           onClose={close}
+          preserveFocus={lastCtx.current.preserveFocus}
           exiting={exiting}
         />
       )}
@@ -46,9 +73,9 @@ export function useContextMenu() {
   if (!context) throw new Error("useContextMenu must be used within ContextMenuProvider");
 
   const onContextMenu = useCallback(
-    (e: React.MouseEvent, items: MenuItem[]) => {
+    (e: React.MouseEvent, items: MenuItem[], options?: ContextMenuOptions) => {
       e.preventDefault();
-      context.open({ x: e.clientX, y: e.clientY, items });
+      context.open({ x: e.clientX, y: e.clientY, items, ...options });
     },
     [context],
   );

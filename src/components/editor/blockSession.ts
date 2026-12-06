@@ -9,7 +9,15 @@ import {
   type CalloutBlockRef, type CodeBlockRef,
 } from "./blockModel";
 import type { MathBlockRef } from "./mathModel";
-import { flatTableCells, tableColumnCount, type TableModel } from "./tableModel";
+import {
+  cellStartOffset,
+  cellTextToSource,
+  flatTableCells,
+  formatTableRow,
+  tableColumnCount,
+  tableColumnWidths,
+  type TableModel,
+} from "./tableModel";
 import { prefixCalloutBody, stripCalloutBody } from "./callouts";
 
 interface ActiveBlockEditor {
@@ -170,21 +178,6 @@ export function writeCodeBody(
   return true;
 }
 
-export function escapeTableCellPipes(text: string): string {
-  const singleLine = text.replace(/\r\n?/g, "\n").replace(/\n/g, " ");
-  let out = "";
-  for (let i = 0; i < singleLine.length; i++) {
-    const ch = singleLine[i];
-    if (ch === "|") {
-      let backslashes = 0;
-      for (let j = out.length - 1; j >= 0 && out[j] === "\\"; j--) backslashes++;
-      if (backslashes % 2 === 0) out += "\\";
-    }
-    out += ch;
-  }
-  return out;
-}
-
 export function nextTableCell(
   model: TableModel,
   active: { row: number; col: number },
@@ -218,22 +211,26 @@ export function writeTableCell(
     endBlockSession(view, focusView);
     return false;
   }
-  const insert = escapeTableCellPipes(text);
-  const changed = insert !== cell.text;
+  const insert = cellTextToSource(text);
+  const changed = text !== cell.text;
   const specs: { from: number; to?: number; insert: string }[] = [];
   if (changed) specs.push({ from: cell.from, to: cell.to, insert });
   // Appended alongside the cell write so the widget sees one transaction:
   // a separate row-insert dispatch would detach the widget mid-commit
   let appendPos: number | null = null;
+  let appendOffset = 0;
   if (appendRow) {
     const lastRow = ref.model.rows[ref.model.rows.length - 1];
     if (lastRow) {
       appendPos = lastRow.lineTo;
       const cols = tableColumnCount(ref.model);
-      specs.push({
-        from: appendPos,
-        insert: `\n| ${Array.from({ length: cols }, () => "").join(" | ")} |`,
-      });
+      const appendedRow = formatTableRow(
+        Array.from({ length: cols }, () => ""),
+        ref.model.style,
+        ref.model.style.padded ? tableColumnWidths(ref.model) : undefined,
+      );
+      appendOffset = 1 + cellStartOffset(appendedRow, 0);
+      specs.push({ from: appendPos, insert: "\n" + appendedRow });
     }
   }
   const changes = specs.length ? view.state.changes(specs) : null;
@@ -246,9 +243,10 @@ export function writeTableCell(
 
   if (next) {
     const nextCell = ref.model.rows[next.row]?.cells[next.col];
-    // Appended row: the first cell starts 3 chars into "\n|  …" (tab order)
+    // Appended row: the first cell starts after the newline and the row's own
+    // prefix (outer pipe / padding), so measure it instead of assuming "| ".
     const anchor = appendPos != null
-      ? mapPos(appendPos, -1) + 3
+      ? mapPos(appendPos, -1) + appendOffset
       : mapPos(nextCell?.from ?? cell.from, 1) + nextOffset;
     const session = createBlockSession({
       kind: "table",
@@ -284,8 +282,9 @@ export function writeTableCell(
 
 export function calloutBodyInitial(view: EditorView, ref: CalloutBlockRef): string {
   const firstLine = view.state.doc.lineAt(ref.from);
-  if (ref.replaceTo <= firstLine.to) return "";
-  return stripCalloutBody(view.state.sliceDoc(firstLine.to + 1, ref.replaceTo));
+  const end = ref.layout?.contentEnd ?? ref.replaceTo;
+  if (end <= firstLine.to) return "";
+  return stripCalloutBody(view.state.sliceDoc(firstLine.to + 1, end));
 }
 
 export function mathBodyInitial(ref: MathBlockRef): string {
@@ -340,8 +339,9 @@ export function writeCallout(
   }
   const firstLine = view.state.doc.lineAt(ref.from);
   const bodyFrom = firstLine.to;
-  const bodySource = ref.replaceTo > bodyFrom
-    ? view.state.sliceDoc(bodyFrom + 1, ref.replaceTo)
+  const bodyEnd = ref.layout?.contentEnd ?? ref.replaceTo;
+  const bodySource = bodyEnd > bodyFrom
+    ? view.state.sliceDoc(bodyFrom + 1, bodyEnd)
     : "";
   const normalizedTitle = title.replace(/\r\n?/g, "\n").replace(/\n/g, " ");
   const normalizedBody = body.replace(/\r\n?/g, "\n");
@@ -360,7 +360,7 @@ export function writeCallout(
     const prefixed = prefixCalloutBody(normalizedBody);
     changes.push({
       from: bodyFrom,
-      to: ref.replaceTo,
+      to: bodyEnd,
       insert: prefixed === "" ? "" : "\n" + prefixed,
     });
   }

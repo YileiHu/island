@@ -33,6 +33,8 @@ const DROPDOWN_MENU_FILES = new Map([
   ["src/components/ChipTabs.tsx", "overflow more-menu"],
   ["src/components/ThemeQuickMenu.tsx", "theme picker menu"],
   ["src/components/toolbar/AppToolbar.tsx", "toolbar overflow menu"],
+  ["src/components/editor/BlockToolbar.tsx", "container command overflow menu"],
+  ["src/components/editor/NoteEditor.tsx", "note toolbar insert command menu"],
   ["src/components/library/PdfLibraryContent.tsx", "icon sort menu"],
   ["src/dev/ControlShowcase.tsx", "control showcase demo"],
 ]);

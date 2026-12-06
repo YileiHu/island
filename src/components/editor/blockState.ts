@@ -29,9 +29,9 @@ export type BlockKind = "code" | "table" | "callout" | "math" | "embed";
 
 export type BlockTarget =
   | { kind: "code"; part: "body"; line: number; offset: number }
-  | { kind: "table"; row: number; col: number; offset: number }
-  | { kind: "callout"; part: "title" | "body"; line: number }
-  | { kind: "math"; part: "body" }
+  | { kind: "table"; row: number; col: number; offset: number; selectAll?: boolean }
+  | { kind: "callout"; part: "title" | "body"; line: number; offset?: number }
+  | { kind: "math"; part: "body"; offset?: number }
   | { kind: "embed"; part: "label" | "source" };
 
 export interface BlockSession {
@@ -66,6 +66,7 @@ export const blockSessionField = StateField.define<BlockSession | null>({
         from: tr.changes.mapPos(next.from, -1),
         to: tr.changes.mapPos(next.to, 1),
         anchor: tr.changes.mapPos(next.anchor, 1),
+        restore: next.restore == null ? undefined : tr.changes.mapPos(next.restore, 1),
       };
       if (next.from >= next.to) next = null;
     }

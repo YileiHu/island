@@ -1,6 +1,7 @@
 import { StateField, type EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
+import { blockLayoutAfter, type BlockLayout } from "./blockLayout";
 
 export interface MathBlockRef {
   kind: "math";
@@ -8,6 +9,7 @@ export interface MathBlockRef {
   to: number;
   replaceFrom: number;
   replaceTo: number;
+  layout?: BlockLayout;
   bodyFrom: number;
   bodyTo: number;
   openLine: number;
@@ -29,12 +31,14 @@ function isInCode(state: EditorState, pos: number): boolean {
 function makeMathBlock(state: EditorState, open: number, close: number): MathBlockRef {
   const openLine = state.doc.line(open);
   const closeLine = state.doc.line(close);
+  const layout = blockLayoutAfter(state.doc, closeLine.to);
   return {
     kind: "math",
     from: openLine.from,
     to: closeLine.to,
     replaceFrom: openLine.from,
-    replaceTo: closeLine.to,
+    replaceTo: layout?.to ?? closeLine.to,
+    layout,
     bodyFrom: openLine.to,
     bodyTo: closeLine.from,
     openLine: open,
@@ -79,7 +83,7 @@ export const mathBlocksField = StateField.define<MathBlockRef[]>({
     const next: MathBlockRef[] = [];
     for (const block of value) {
       const replaceFrom = tr.changes.mapPos(block.replaceFrom, -1);
-      const replaceTo = tr.changes.mapPos(block.replaceTo, 1);
+      const replaceTo = tr.changes.mapPos(block.to, 1);
       if (replaceFrom >= replaceTo) return scanMathBlocks(tr.state);
       const openLine = tr.state.doc.lineAt(replaceFrom);
       const closeLine = tr.state.doc.lineAt(replaceTo);

@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, Power, SlidersHorizontal, Sprout, Star, Trophy, Zap } from "lucide-react";
+import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, Power, SlidersHorizontal, Sprout, Star, Table, Trophy, Zap } from "lucide-react";
 import type { TagColorKey } from "../lib/colors";
 
 export interface ChangelogHighlight {
@@ -21,6 +21,52 @@ export interface ChangelogEntry {
 }
 
 const changelog: ChangelogEntry[] = [
+  {
+    version: "2.0.3",
+    date: "2026-12-06",
+    summary:
+      "这次更新集中在笔记编辑体验。表格可以拖动调整列宽，代码块、提示块、公式和各类卡片共用悬浮工具栏，插入菜单也能直接找到文档块、附件和引用。阅读与编辑的排版更一致，长笔记拖动滚动条时更稳定。",
+    highlights: [
+      {
+        icon: Table,
+        palette: "blue",
+        title: "表格支持拖动列宽",
+        description: "拖动表头分界线即可调整单列宽度，保存后在编辑、阅读和分屏中共用。",
+        items: [
+          "可以撤销列宽调整，也可以一键重置为自动布局。窄窗格内的宽表格支持横向滚动。",
+          "用 Tab 换格，按 Shift+Enter 在格内换行。右键高亮指向的单元格，并可直接插删行列或设置列内对齐。",
+          "从插入菜单新建表格时会留出空行，防止相邻正文被当作表格行。",
+        ],
+      },
+      {
+        icon: Blocks,
+        palette: "violet",
+        title: "统一容器工具栏与排版",
+        description: "悬停或用键盘选中容器时，可在容器旁使用适用的工具。",
+        items: [
+          "代码块可以换语言、复制代码或折叠，公式可以复制 TeX，图片和引用卡片可以直接打开。常用的题注、对齐和删除操作也可从浮栏完成。",
+          "支持对齐的独立容器默认居中。整表对齐与列内对齐可以分别设置，已有的手动对齐继续生效。",
+          "提示块采用便利贴式设计，可在正文里插入图片、白板或笔记卡片。嵌套卡片的对齐在阅读和编辑时都生效。",
+        ],
+      },
+      {
+        icon: FilePlus,
+        palette: "teal",
+        title: "从同一个菜单插入内容",
+        description: "工具栏、正文右键和提示块里的插入入口共用一套清单。",
+        items: [
+          "表格、代码块、提示块、公式，与图片、白板、笔记、PDF 和链接卡片都可从插入菜单找到。",
+          "新建表格可在网格上点选行列数，插入图片直接打开系统文件选择器。",
+          "正文右键菜单提供撤销、剪切、复制、粘贴和纯文本粘贴等常用操作。",
+        ],
+      },
+    ],
+    changes: [
+      "统一阅读与编辑中的正文排版、属性卡和代码语言标记。",
+      "调整选中容器的描边层级，让图片和表格分界线上的选中反馈保持可见。",
+      "改善快速来回拖动长笔记滚动条时的跳动，保留原生滚动条外观。",
+    ],
+  },
   {
     version: "2.0.2",
     date: "2026-12-03",

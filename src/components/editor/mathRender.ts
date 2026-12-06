@@ -9,6 +9,7 @@ import {
 } from "./blockSession";
 import { focusAt, scheduleAutoGrow } from "./blockRender";
 import { bindContainerField, commitContainerOnFocusOut } from "./containers/bind";
+import { renderBlockPresentation } from "./blockLayout";
 
 function renderMath(tex: string, displayMode: boolean): string {
   return renderToString(tex, { throwOnError: false, displayMode });
@@ -55,6 +56,8 @@ export class MathBlockWidget extends WidgetType {
 
   override eq(other: this): boolean {
     return other.block.tex === this.block.tex
+      && other.block.layout?.data.caption === this.block.layout?.data.caption
+      && other.block.layout?.data.align === this.block.layout?.data.align
       && other.sessionId === this.sessionId
       && other.target?.part === this.target?.part;
   }
@@ -74,13 +77,6 @@ export class MathBlockWidget extends WidgetType {
       const sessionId = this.sessionId;
       root.dataset.containerEdit = "true";
       root.dataset.blockEditor = String(sessionId);
-
-      const header = document.createElement("div");
-      header.className = "cm-md-code-header";
-      const label = document.createElement("span");
-      label.className = "cm-md-code-lang";
-      label.textContent = "math";
-      header.appendChild(label);
 
       const preview = document.createElement("div");
       preview.className = "cm-md-math-preview";
@@ -112,7 +108,6 @@ export class MathBlockWidget extends WidgetType {
         event.preventDefault();
         textarea.focus();
       });
-      root.appendChild(header);
       root.appendChild(preview);
       root.appendChild(textarea);
 
@@ -134,14 +129,15 @@ export class MathBlockWidget extends WidgetType {
 
       requestAnimationFrame(() => {
         if (destroyed || blockSession(view.state)?.id !== sessionId) return;
-        focusAt(textarea, textarea.value.length);
+        focusAt(textarea, this.target?.offset ?? textarea.value.length);
         scheduleAutoGrow(textarea);
       });
+      renderBlockPresentation(root, this.block.layout?.data);
       return root;
     }
 
     const formula = document.createElement("div");
-    formula.className = "cm-md-math cm-md-math-display cm-md-math-block-body";
+    formula.className = "cm-md-math cm-md-math-preview";
     formula.innerHTML = renderMath(this.block.tex, true);
     root.appendChild(formula);
     root.addEventListener("mousedown", (event) => {
@@ -166,6 +162,7 @@ export class MathBlockWidget extends WidgetType {
         };
       });
     });
+    renderBlockPresentation(root, this.block.layout?.data);
     return root;
   }
 

@@ -1,6 +1,6 @@
 import { Compartment, EditorSelection, EditorState, Extension, Prec } from "@codemirror/state";
 import { EditorView, dropCursor, keymap } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
 import { HighlightStyle, bracketMatching, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -8,6 +8,7 @@ import { languages } from "@codemirror/language-data";
 import { tags as t } from "@lezer/highlight";
 import { livePreview, type LivePreviewHooks } from "./livePreview";
 import { tableTab } from "./blockActions";
+import { blockSession } from "./blockState";
 import {
   blockBoundaryKeydown, focusAdjacentBlock, focusedBlockHighlighter, focusedBlockKeydown,
   sourceSessionEscape,
@@ -37,7 +38,7 @@ const editorTheme = EditorView.theme({
     margin: "0 auto",
     // Horizontal padding must match MarkdownPreview's px-8 so both modes wrap
     // at the same text width.
-    padding: "20px 32px 45vh",
+    padding: "20px 32px 160px",
     caretColor: "var(--accent)",
   },
   // Match the reading view's wrapping rules instead of CM's default
@@ -114,11 +115,11 @@ const highlightStyle = HighlightStyle.define([
   // rules drops the color
   { tag: t.strong, color: "var(--md-bold)", fontWeight: "700" },
   { tag: t.emphasis, fontStyle: "italic" },
-  { tag: t.strikethrough, textDecoration: "line-through", color: "rgb(var(--c-muted))" },
-  { tag: t.link, color: "rgb(var(--accent-text))" },
-  { tag: t.url, color: "rgb(var(--accent-text))", textDecoration: "underline" },
-  { tag: t.monospace, fontFamily: "Consolas, 'Cascadia Code', SFMono-Regular, Menlo, monospace", fontSize: "0.9em", backgroundColor: "rgb(var(--c-tint) / 0.08)", borderRadius: "4px" },
-  { tag: t.quote, color: "rgb(var(--c-tertiary))", fontStyle: "italic" },
+  { tag: t.strikethrough, textDecoration: "line-through" },
+  { tag: t.link, color: "var(--accent-text)" },
+  { tag: t.url, class: "cm-md-link" },
+  { tag: t.monospace, class: "cm-md-inline-code" },
+  { tag: t.quote, color: "rgb(var(--c-tertiary))" },
   // No t.list rule — list text inherits the line color (gray inside quotes);
   // the bullet widget has its own muted style
   { tag: t.contentSeparator, color: "rgb(var(--c-faint))" },
@@ -163,6 +164,18 @@ function wrapInMarkers(marker: string) {
   };
 }
 
+// Undo/redo while a table container is open: the editor's own caret sits on
+// hidden source inside the replaced block, so the default command scrolls the
+// viewport to it. Run the history command, then put the viewport back.
+function historyInTable(view: EditorView, run: (target: EditorView) => boolean): boolean {
+  const session = blockSession(view.state);
+  if (!session || session.kind !== "table") return false;
+  const snapshot = view.scrollSnapshot();
+  const handled = run(view);
+  if (handled) view.dispatch({ effects: snapshot });
+  return handled;
+}
+
 // Reconfigurable at runtime from the Editor settings section
 export const schemeCompartment = new Compartment();
 export const indentCompartment = new Compartment();
@@ -202,23 +215,24 @@ export function buildExtensions(hooks: LivePreviewHooks & {
     editorTheme,
     livePreview(hooks),
     // Paste an image from the clipboard: onPasteImage saves it and returns
-    // the ready-to-insert markdown snippet (e.g. a standard ![](path) link)
+    // the ready-to-insert Wiki embed syntax.
     EditorView.domEventHandlers({
       paste: (event, view) => {
         const images = Array.from(event.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
         if (images.length > 0) {
           event.preventDefault();
+          const doc = view.state.doc;
+          const { from, to } = view.state.selection.main;
           void (async () => {
+            const snippets: string[] = [];
             for (const file of images) {
+              if (!view.dom.isConnected || view.state.doc !== doc) return;
               const insert = await hooks.onPasteImage(file);
-              if (!insert) continue;
-              const range = view.state.selection.main;
-              view.dispatch({
-                changes: { from: range.from, to: range.to, insert },
-                selection: { anchor: range.from + insert.length },
-                userEvent: "input.paste",
-              });
+              if (insert) snippets.push(insert);
             }
+            if (!snippets.length || !view.dom.isConnected || view.state.doc !== doc) return;
+            const insert = snippets.join(" ");
+            view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: "input.paste" });
           })();
           return true;
         }
@@ -270,6 +284,11 @@ export function buildExtensions(hooks: LivePreviewHooks & {
       { key: "Mod-s", preventDefault: true, run: () => { hooks.onSave(); return true; } },
       { key: "Mod-b", preventDefault: true, run: wrapInMarkers("**") },
       { key: "Mod-i", preventDefault: true, run: wrapInMarkers("*") },
+      // Undo while a table is open: the caret is hidden inside the replaced
+      // block, so the editor would scroll to it and jump. Keep the viewport.
+      { key: "Mod-z", run: (view) => historyInTable(view, undo) },
+      { key: "Mod-Shift-z", run: (view) => historyInTable(view, redo) },
+      { key: "Mod-y", run: (view) => historyInTable(view, redo) },
     ])),
     keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
   ];

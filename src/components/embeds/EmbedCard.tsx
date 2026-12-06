@@ -1,24 +1,30 @@
-import { lazy, Suspense, useEffect, useState, type CSSProperties } from "react";
-import { BookOpen, Copy, Loader2, Pencil, Trash2 } from "lucide-react";
+import {
+  lazy, Suspense, useEffect, useRef, useState,
+  type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent,
+} from "react";
+import { BookOpen, Loader2 } from "lucide-react";
 import type { ImageSize } from "../editor/imageSize";
 import { assetSrc } from "../editor/assetUrl";
 import type { ViewerImage } from "../ImageViewer";
 import { pdfCoverUrl } from "../pdf/types";
 import {
   EMBED_SIZE_MAX,
+  IMAGE_WIDTH_MIN,
   clampEmbedSize,
+  clampImageSize,
   defaultEmbedHeight,
   type EmbedOpenTarget,
   type EmbedSpec,
+  type ImageAlign,
 } from "./model";
 import {
+  cachedEmbed,
   isAsyncKind,
   loadEmbed,
   subscribeEmbedData,
   type EmbedContext,
   type EmbedLoadResult,
 } from "./loader";
-import EmbedSizeSlider from "./EmbedSizeSlider";
 
 // Only the canvas preview chunk imports @xyflow/react.
 const CanvasEmbedPreview = lazy(() => import("./CanvasEmbedPreview"));
@@ -33,14 +39,14 @@ export interface EmbedLabels {
   emptyCanvas: string;
   imageFailed: string;
   pageCount: string;
-  copySyntax?: string;
-  deleteEmbed?: string;
-  editSource?: string;
+  caption?: string;
+  captionPlaceholder?: string;
+  widthHandle?: string;
 }
 
 export const DEFAULT_EMBED_LABELS: EmbedLabels = {
   open: "Open",
-  size: "Preview size",
+  size: "Width",
   label: "Caption",
   loading: "Loading...",
   missing: "Target not found",
@@ -48,6 +54,9 @@ export const DEFAULT_EMBED_LABELS: EmbedLabels = {
   emptyCanvas: "Empty canvas",
   imageFailed: "Image failed to load",
   pageCount: "{count} pages",
+  caption: "Caption",
+  captionPlaceholder: "Add a caption",
+  widthHandle: "Image width",
 };
 
 export const DEFAULT_EMBED_CANVAS_WIDTH = EMBED_SIZE_MAX;
@@ -62,9 +71,6 @@ export interface EmbedCardProps {
   onOpenImage?: (image: ViewerImage) => void;
   onSizeCommit?: (size: ImageSize | null) => void;
   onLabelCommit?: (label: string) => void;
-  onCopySyntax?: () => void;
-  onDelete?: () => void;
-  onEditSource?: () => void;
 }
 
 function StateLine({ text, error = false }: { text: string; error?: boolean }) {
@@ -84,6 +90,14 @@ function LoadingLine({ text }: { text: string }) {
   );
 }
 
+// Width the card may grow to: the line the card sits in. The editor wrapper is
+// a full-width flex row, so its clientWidth is the usable text width.
+function availableWidth(card: HTMLElement | null): number {
+  if (!card) return IMAGE_WIDTH_MIN;
+  const area = card.closest<HTMLElement>(".cm-md-embed-preview") ?? card.parentElement;
+  return Math.max(IMAGE_WIDTH_MIN, Math.round(area?.clientWidth ?? 0));
+}
+
 export default function EmbedCard({
   spec,
   ctx,
@@ -93,29 +107,55 @@ export default function EmbedCard({
   onOpenImage,
   onSizeCommit,
   onLabelCommit,
-  onCopySyntax,
-  onDelete,
-  onEditSource,
 }: EmbedCardProps) {
   const asyncKind = isAsyncKind(spec.kind);
+  const isImage = spec.kind === "image";
   const [result, setResult] = useState<EmbedLoadResult | null>(
-    asyncKind ? { status: "loading" } : null,
+    () => asyncKind ? cachedEmbed(ctx, spec) ?? { status: "loading" } : null,
   );
-  const [localSize, setLocalSize] = useState<ImageSize | null>(() => clampEmbedSize(spec.size));
+  const [localSize, setLocalSize] = useState<ImageSize | null>(
+    () => (isImage ? clampImageSize(spec.size) : clampEmbedSize(spec.size)),
+  );
   const [imgFailed, setImgFailed] = useState(false);
   const [pdfCoverFailed, setPdfCoverFailed] = useState(false);
   const [labelDraft, setLabelDraft] = useState(spec.label ?? "");
-  // While a size drag is active the toolbar is pinned to its on-screen rect so
-  // the resizing card can't drag the slider out from under the pointer.
-  const [toolbarAnchor, setToolbarAnchor] = useState<{ left: number; top: number; width: number } | null>(null);
+  const [captionEditing, setCaptionEditing] = useState(false);
+  // Width while a handle is being dragged; null when idle, so the committed
+  // size stays the source of truth between drags.
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const [maxWidth, setMaxWidth] = useState(0);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const captionRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    setLocalSize(clampEmbedSize(spec.size));
-  }, [spec.size?.width, spec.size?.height]);
+    setLocalSize(isImage ? clampImageSize(spec.size) : clampEmbedSize(spec.size));
+    // The committed size just arrived: drop the transient drag width and the
+    // resize chrome together to avoid displaying the old size during handoff.
+    setDragWidth(null);
+    frameRef.current?.classList.remove("is-resizing");
+  }, [isImage, spec.size?.width, spec.size?.height]);
 
   useEffect(() => {
     setLabelDraft(spec.label ?? "");
   }, [spec.label]);
+
+  useEffect(() => {
+    if (captionEditing) captionRef.current?.select();
+  }, [captionEditing]);
+
+  // A drag can end in unmount (the committed size rebuilds the widget); never
+  // leave the document stuck in the resize cursor.
+  useEffect(() => () => {
+    document.body.style.cursor = "";
+  }, []);
+
+  useEffect(() => {
+    const measure = () => setMaxWidth(availableWidth(frameRef.current));
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
 
   useEffect(() => {
     if (!asyncKind) {
@@ -123,12 +163,12 @@ export default function EmbedCard({
       return;
     }
     let cancelled = false;
-    let initial = true;
+    let requestId = 0;
+    setResult(cachedEmbed(ctx, spec) ?? { status: "loading" });
     const run = () => {
-      if (initial) setResult({ status: "loading" });
-      initial = false;
+      const request = ++requestId;
       void loadEmbed(ctx, spec).then((next) => {
-        if (!cancelled) setResult(next);
+        if (!cancelled && request === requestId) setResult(next);
       });
     };
     run();
@@ -169,40 +209,190 @@ export default function EmbedCard({
     onLabelCommit(next);
   };
 
-  const visual = spec.kind === "image" || spec.kind === "canvas";
-  const canResize = editable && visual && Boolean(onSizeCommit);
+  const closeCaption = (save: boolean) => {
+    if (!captionEditing) return;
+    setCaptionEditing(false);
+    if (save) commitLabel();
+    else setLabelDraft(spec.label ?? "");
+  };
+
+  const align: ImageAlign = spec.align ?? "center";
+  const canHandle = editable && isImage && !imgFailed && Boolean(onSizeCommit);
   const canvasWidth = localSize?.width ?? DEFAULT_EMBED_CANVAS_WIDTH;
   const canvasHeight = localSize?.height ?? defaultEmbedHeight(spec.kind, canvasWidth) ?? 400;
 
-  const imageStyle: CSSProperties | undefined = localSize
-    ? { width: localSize.width, height: localSize.height ?? "auto" }
-    : undefined;
+  const imageStyle: CSSProperties | undefined = dragWidth != null
+    ? { width: dragWidth, height: "auto" }
+    : localSize
+      ? { width: localSize.width, height: localSize.height ?? "auto" }
+      : undefined;
+
+  // Dragging one edge of a centered image moves the opposite edge too, so the
+  // width changes twice as fast — that keeps the grabbed handle under the
+  // pointer. Left/right aligned images are anchored on one side and only expose
+  // the handle that can actually move.
+  const startResize = (event: ReactPointerEvent<HTMLDivElement>, side: "left" | "right") => {
+    const frame = frameRef.current;
+    const img = imgRef.current;
+    if (!onSizeCommit || !frame || !img) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const startWidth = img.getBoundingClientRect().width;
+    const limit = availableWidth(frame);
+    const startX = event.clientX;
+    const factor = align === "center" ? 2 : 1;
+    const direction = side === "left" ? -1 : 1;
+    const handle = event.currentTarget;
+    let next = Math.round(startWidth);
+    handle.setPointerCapture(event.pointerId);
+    frame.classList.add("is-resizing");
+    document.body.style.cursor = "ew-resize";
+    setDragWidth(next);
+    const move = (moveEvent: PointerEvent) => {
+      const raw = startWidth + (moveEvent.clientX - startX) * direction * factor;
+      next = Math.round(Math.min(limit, Math.max(IMAGE_WIDTH_MIN, raw)));
+      setDragWidth(next);
+    };
+    const settle = () => {
+      frame.classList.remove("is-resizing");
+      setDragWidth((current) => (current === next ? null : current));
+    };
+    const finish = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", finish);
+      handle.removeEventListener("pointercancel", finish);
+      document.body.style.cursor = "";
+      if (Math.abs(next - startWidth) < 2) {
+        settle();
+        return;
+      }
+      // Keep the dragged width (and the hidden toolbar) until the new spec
+      // lands: snapping back to the old width for one frame is what reads as a
+      // flicker on release. The safety timer covers a commit that never lands
+      // because the source changed mid-drag.
+      onSizeCommit({ width: next });
+      window.setTimeout(settle, 300);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", finish);
+    handle.addEventListener("pointercancel", finish);
+  };
+
+  const onHandleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>, side: "left" | "right") => {
+    if (!onSizeCommit) return;
+    const current = localSize?.width ?? Math.round(imgRef.current?.getBoundingClientRect().width ?? IMAGE_WIDTH_MIN);
+    const limit = maxWidth || availableWidth(frameRef.current);
+    if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      event.stopPropagation();
+      onSizeCommit({ width: event.key === "Home" ? IMAGE_WIDTH_MIN : limit });
+      return;
+    }
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const step = event.shiftKey ? 50 : 10;
+    const direction = side === "left" ? -1 : 1;
+    const delta = (event.key === "ArrowLeft" ? -step : step) * direction;
+    event.preventDefault();
+    event.stopPropagation();
+    onSizeCommit({ width: Math.max(IMAGE_WIDTH_MIN, Math.min(limit, current + delta)) });
+  };
+
 
   const body = (() => {
     if (spec.kind === "image") {
       if (imgFailed) return <StateLine text={labels.imageFailed} error />;
       return (
-        <img
-          src={assetSrc(spec.target, ctx)}
-          alt={spec.label ?? ""}
-          style={imageStyle}
-          loading="lazy"
-          draggable={false}
-          className={onOpenImage ? "cursor-zoom-in" : undefined}
-          onClick={
-            onOpenImage
-              ? (event) => {
-                // Keep the click off the card / block-activation handlers.
-                event.stopPropagation();
-                onOpenImage({
-                  src: assetSrc(spec.target, ctx),
-                  alt: spec.label || undefined,
-                });
+        <>
+          {/* Handles are positioned against the image, not the card: a caption
+              below would otherwise pull the vertical centre down. */}
+          <span className="md-embed-image-box">
+            <img
+              ref={imgRef}
+              src={assetSrc(spec.target, ctx)}
+              alt={spec.label ?? ""}
+              style={imageStyle}
+              loading="lazy"
+              draggable={false}
+              className={onOpenImage ? "cursor-zoom-in" : undefined}
+              onClick={
+                onOpenImage
+                  ? (event) => {
+                    // Keep the click off the card / block-activation handlers.
+                    event.stopPropagation();
+                    onOpenImage({
+                      src: assetSrc(spec.target, ctx),
+                      alt: spec.label || undefined,
+                    });
+                  }
+                  : undefined
               }
-              : undefined
-          }
-          onError={() => setImgFailed(true)}
-        />
+              onError={() => setImgFailed(true)}
+            />
+            {canHandle && align !== "left" && (
+              <div
+                className="md-embed-handle is-left"
+                role="slider"
+                tabIndex={0}
+                aria-orientation="horizontal"
+                aria-label={labels.widthHandle ?? labels.size}
+                aria-valuemin={IMAGE_WIDTH_MIN}
+                aria-valuemax={maxWidth || 4000}
+                aria-valuenow={dragWidth ?? localSize?.width ?? IMAGE_WIDTH_MIN}
+                onPointerDown={(event) => startResize(event, "left")}
+                onKeyDown={(event) => onHandleKeyDown(event, "left")}
+              />
+            )}
+            {canHandle && align !== "right" && (
+              <div
+                className="md-embed-handle is-right"
+                role="slider"
+                tabIndex={0}
+                aria-orientation="horizontal"
+                aria-label={labels.widthHandle ?? labels.size}
+                aria-valuemin={IMAGE_WIDTH_MIN}
+                aria-valuemax={maxWidth || 4000}
+                aria-valuenow={dragWidth ?? localSize?.width ?? IMAGE_WIDTH_MIN}
+                onPointerDown={(event) => startResize(event, "right")}
+                onKeyDown={(event) => onHandleKeyDown(event, "right")}
+              />
+            )}
+            {dragWidth != null && <span className="md-embed-size-badge">{dragWidth}px</span>}
+          </span>
+          {captionEditing && onLabelCommit ? (
+            <input
+              ref={captionRef}
+              className="md-embed-caption-input"
+              value={labelDraft}
+              placeholder={labels.captionPlaceholder ?? ""}
+              spellCheck={false}
+              aria-label={labels.caption ?? labels.label}
+              onChange={(event) => setLabelDraft(event.target.value)}
+              onBlur={() => closeCaption(true)}
+              onMouseDown={(event) => event.stopPropagation()}
+              onKeyDown={(event) => {
+                event.stopPropagation();
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  closeCaption(true);
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  closeCaption(false);
+                }
+              }}
+            />
+          ) : spec.label ? (
+            <span
+              className="md-embed-caption"
+              // Keeps the editor from treating the click as "activate the
+              // block" — the caption is editable, not source.
+              onMouseDown={editable && onLabelCommit ? (event) => event.stopPropagation() : undefined}
+              onClick={editable && onLabelCommit ? () => setCaptionEditing(true) : undefined}
+            >
+              {spec.label}
+            </span>
+          ) : null}
+        </>
       );
     }
 
@@ -218,10 +408,11 @@ export default function EmbedCard({
       );
     }
 
-    if (!result || result.status === "loading") return <LoadingLine text={labels.loading} />;
-    if (result.status === "missing") return <StateLine text={labels.missing} error />;
-    if (result.status === "corrupt") return <StateLine text={labels.corrupt} error />;
-    if (result.status === "error") return <StateLine text={labels.missing} error />;
+    if ((!result || result.status === "loading") && spec.kind !== "canvas") {
+      return <LoadingLine text={labels.loading} />;
+    }
+    if (result?.status === "missing" || result?.status === "error") return <StateLine text={labels.missing} error />;
+    if (result?.status === "corrupt") return <StateLine text={labels.corrupt} error />;
 
     if (data?.kind === "note") {
       return (
@@ -266,19 +457,22 @@ export default function EmbedCard({
       );
     }
 
-    if (data?.kind === "canvas") {
-      const empty = data.doc.nodes.length === 0 && data.doc.groups.length === 0;
+    if (spec.kind === "canvas") {
+      const canvas = data?.kind === "canvas" ? data.doc : null;
+      const empty = canvas && canvas.nodes.length === 0 && canvas.groups.length === 0;
       return (
         <>
           <div
             className="md-embed-visual"
             style={{ width: canvasWidth, height: canvasHeight, maxWidth: "100%" }}
           >
-            {empty ? (
+            {!canvas ? (
+              <LoadingLine text={labels.loading} />
+            ) : empty ? (
               <StateLine text={labels.emptyCanvas} />
             ) : (
               <Suspense fallback={<LoadingLine text={labels.loading} />}>
-                <CanvasEmbedPreview doc={data.doc} />
+                <CanvasEmbedPreview doc={canvas} />
               </Suspense>
             )}
           </div>
@@ -291,137 +485,24 @@ export default function EmbedCard({
   })();
 
   return (
-    <div className={`md-embed-card md-embed-card-${spec.kind} md-embed-${spec.kind}`}>
-      {body}
-      {openTarget && (
-        <button
-          type="button"
-          className="md-embed-open-layer"
-          aria-label={labels.open}
-          title={labels.open}
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpen(openTarget!);
-          }}
-          onMouseDown={(event) => event.preventDefault()}
-          onDoubleClick={(event) => event.stopPropagation()}
-        />
-      )}
-      {editable && (
-        <div
-          className="md-embed-toolbar"
-          style={toolbarAnchor ? {
-            position: "fixed",
-            left: toolbarAnchor.left,
-            top: toolbarAnchor.top,
-            right: "auto",
-            width: toolbarAnchor.width,
-            maxWidth: "none",
-            opacity: 1,
-            pointerEvents: "auto",
-            zIndex: 50,
-          } : undefined}
-          onMouseDown={(event) => {
-            if ((event.target as HTMLElement).tagName !== "INPUT") event.preventDefault();
-          }}
-        >
-          {openTarget && (
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onOpen(openTarget!);
-              }}
-            >
-              {labels.open}
-            </button>
-          )}
-          {canResize && onSizeCommit && (
-            <EmbedSizeSlider
-              value={localSize}
-              labels={labels}
-              onPreview={(width) => setLocalSize({ width })}
-              onDragChange={(rect) => setToolbarAnchor(
-                rect ? { left: rect.left, top: rect.top, width: rect.width } : null,
-              )}
-              onCommit={(size) => {
-                setLocalSize(size);
-                onSizeCommit(size);
-              }}
-            />
-          )}
-          {canResize && onLabelCommit && spec.kind !== "image" && (
-            <span className="h-4 w-px shrink-0 self-center bg-line" aria-hidden="true" />
-          )}
-          {onLabelCommit && spec.kind !== "image" && (
-            <label className="flex items-center gap-1.5">
-              <span className="text-caption text-muted">{labels.label}</span>
-              <input
-                className="field-inset w-24 rounded-chip border px-2 py-1 text-caption text-primary transition-colors focus:outline-none"
-                value={labelDraft}
-                spellCheck={false}
-                aria-label={labels.label}
-                onChange={(event) => setLabelDraft(event.target.value)}
-                onBlur={commitLabel}
-                onKeyDown={(event) => {
-                  event.stopPropagation();
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    commitLabel();
-                    event.currentTarget.blur();
-                  } else if (event.key === "Escape") {
-                    event.preventDefault();
-                    setLabelDraft(spec.label ?? "");
-                    event.currentTarget.blur();
-                  }
-                }}
-              />
-            </label>
-          )}
-          {onEditSource && (
-            <button
-              type="button"
-              className="md-embed-toolbar-icon"
-              title={labels.editSource ?? "Edit source"}
-              aria-label={labels.editSource ?? "Edit source"}
-              onClick={(event) => {
-                event.stopPropagation();
-                onEditSource();
-              }}
-            >
-              <Pencil size={14} />
-            </button>
-          )}
-          {onCopySyntax && (
-            <button
-              type="button"
-              className="md-embed-toolbar-icon"
-              title={labels.copySyntax ?? "Copy reference"}
-              aria-label={labels.copySyntax ?? "Copy reference"}
-              onClick={(event) => {
-                event.stopPropagation();
-                onCopySyntax();
-              }}
-            >
-              <Copy size={14} />
-            </button>
-          )}
-          {onDelete && (
-            <button
-              type="button"
-              className="md-embed-toolbar-icon md-embed-toolbar-danger"
-              title={labels.deleteEmbed ?? "Delete"}
-              aria-label={labels.deleteEmbed ?? "Delete"}
-              onClick={(event) => {
-                event.stopPropagation();
-                onDelete();
-              }}
-            >
-              <Trash2 size={14} />
-            </button>
-          )}
-        </div>
-      )}
+    <div ref={frameRef} className="md-embed-frame">
+      <div className={`md-embed-card md-embed-card-${spec.kind} md-embed-${spec.kind}`}>
+        {body}
+        {openTarget && (
+          <button
+            type="button"
+            className="md-embed-open-layer"
+            aria-label={labels.open}
+            title={labels.open}
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpen(openTarget!);
+            }}
+            onMouseDown={(event) => event.preventDefault()}
+            onDoubleClick={(event) => event.stopPropagation()}
+          />
+        )}
+      </div>
     </div>
   );
 }

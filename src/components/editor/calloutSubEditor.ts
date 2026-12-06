@@ -4,6 +4,7 @@ import { buildExtensions, type EditorOptions } from "./cmExtensions";
 import type { LivePreviewHooks } from "./livePreview";
 import { blockSession, focusedBlock } from "./blockState";
 import { commitActiveBlock } from "./blockSession";
+import { tableLayoutEnabled } from "./tableModel";
 import type {
   CreateSubEditor, SubEditorOptions,
 } from "./blockRender";
@@ -51,6 +52,7 @@ export function createCalloutSubEditor(deps: SubEditorDeps): CreateSubEditor {
       doc,
       extensions: [
         escapePolicy(opts),
+        tableLayoutEnabled.of(false),
         // Must go through the facet — CodeMirror rewrites the root's class
         // attribute on focus changes and would drop a manual classList.add
         EditorView.editorAttributes.of({ class: "callout-cm" }),
@@ -83,11 +85,12 @@ export function createCalloutSubEditor(deps: SubEditorDeps): CreateSubEditor {
     return {
       view,
       flushActiveBlock: () => flushActiveBlock(view),
-      focusLine(line: number) {
+      focusLine(line: number, offset = 0) {
         const doc = view.state.doc;
         const target = Math.max(0, Math.min(line, doc.lines - 1));
+        const row = doc.line(target + 1);
         view.dispatch({
-          selection: { anchor: doc.line(target + 1).from },
+          selection: { anchor: Math.min(row.from + offset, row.to) },
           scrollIntoView: true,
         });
         view.focus();

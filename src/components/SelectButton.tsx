@@ -29,6 +29,7 @@ interface Props {
   disabled?: boolean;
   align?: "left" | "right";
   side?: "bottom" | "top";
+  keyboard?: boolean;
   /** `pill` is the compact toolbar capsule; `default` is the form field. */
   variant?: "default" | "pill";
 }
@@ -45,6 +46,7 @@ export default function SelectButton({
   disabled = false,
   align,
   side,
+  keyboard,
   variant = "default",
 }: Props) {
   const [open, setOpen] = useState(false);
@@ -63,13 +65,16 @@ export default function SelectButton({
     if (!hasMenuItems) setOpen(false);
   }, [hasMenuItems]);
 
+  const choose = (value: string) => {
+    if (keyboard) anchorRef.current?.querySelector("button")?.focus();
+    setOpen(false);
+    onChange(value);
+  };
+
   const renderOption = (option: SelectOption) => (
     <DropdownMenuItem
       key={option.value}
-      onClick={() => {
-        onChange(option.value);
-        setOpen(false);
-      }}
+      onClick={() => choose(option.value)}
       active={value === option.value}
     >
       <span className="min-w-0 flex-1 break-words text-left">{option.label}</span>
@@ -79,10 +84,7 @@ export default function SelectButton({
   const emptyItem =
     emptyLabel !== undefined ? (
       <DropdownMenuItem
-        onClick={() => {
-          onChange("");
-          setOpen(false);
-        }}
+        onClick={() => choose("")}
         active={value === ""}
       >
         <span className="min-w-0 flex-1 break-words text-left">{emptyLabel}</span>
@@ -116,6 +118,7 @@ export default function SelectButton({
         align={align}
         side={side}
         matchWidth
+        keyboard={keyboard}
         padding={groups ? "none" : "default"}
         className={groups ? "pb-1" : ""}
       >

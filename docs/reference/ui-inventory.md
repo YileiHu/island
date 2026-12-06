@@ -128,6 +128,7 @@
 | 文件 | Hook |
 |---|---|
 | [components/canvas/useCanvasLibrary.ts](../../src/components/canvas/useCanvasLibrary.ts) | `useCanvasLibrary` |
+| [components/editor/BlockToolbar.tsx](../../src/components/editor/BlockToolbar.tsx) | `useBlockToolbar` |
 | [components/growth/useGrowthCoverDraft.ts](../../src/components/growth/useGrowthCoverDraft.ts) | `useGrowthCoverDraft` |
 | [components/growth/useGrowthImagesDraft.ts](../../src/components/growth/useGrowthImagesDraft.ts) | `useGrowthImagesDraft` |
 | [components/growth/useGrowthTaskActions.ts](../../src/components/growth/useGrowthTaskActions.ts) | `useGrowthTaskActions` |

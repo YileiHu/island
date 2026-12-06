@@ -13,6 +13,7 @@ interface DropdownMenuProps {
   align?: "left" | "right";
   side?: "bottom" | "top";
   matchWidth?: boolean;
+  keyboard?: boolean;
   /** "none" removes the 4px inner padding so sticky section headers sit flush. */
   padding?: "default" | "none";
   className?: string;
@@ -26,6 +27,7 @@ export function DropdownMenu({
   align = "left",
   side = "bottom",
   matchWidth = false,
+  keyboard = false,
   padding = "default",
   className = "",
   children,
@@ -109,6 +111,7 @@ export function DropdownMenu({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
+      if (keyboard) anchorRef.current?.querySelector<HTMLElement>("button")?.focus();
       onClose();
     };
     const onResize = () => onClose();
@@ -118,7 +121,11 @@ export function DropdownMenu({
       document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("resize", onResize);
     };
-  }, [open, onClose]);
+  }, [open, onClose, keyboard, anchorRef]);
+
+  useEffect(() => {
+    if (open && ready && keyboard) menuRef.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
+  }, [open, ready, keyboard]);
 
   if (!mounted) return null;
 
@@ -138,6 +145,17 @@ export function DropdownMenu({
           exiting ? "anim-exit" : side === "top" ? "anim-menu-up" : "anim-menu"
         } ${className}`}
         style={{ ...style, visibility: ready ? "visible" : "hidden" }}
+        onKeyDown={keyboard ? (event) => {
+          const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not([disabled])"));
+          const at = options.indexOf(document.activeElement as HTMLButtonElement);
+          const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
+            : event.key === "ArrowDown" ? (at + 1) % options.length
+              : event.key === "ArrowUp" ? (at - 1 + options.length) % options.length : -1;
+          if (!options[next]) return;
+          event.preventDefault();
+          event.stopPropagation();
+          options[next].focus();
+        } : undefined}
       >
         {children}
       </div>

@@ -8,11 +8,17 @@ import {
 
 export type EmbedKind = "image" | "canvas" | "note" | "pdf" | "link";
 
+// Horizontal placement of a single image in the text flow. "center" is the
+// default and is never written to the source, so an untouched note keeps the
+// plain "![[x.png]]" form.
+export type ImageAlign = "left" | "center" | "right";
+
 export interface EmbedSpec {
   kind: EmbedKind;
   target: string;
   label?: string;
   size: ImageSize | null;
+  align?: ImageAlign;
 }
 
 // Navigation request emitted by a card; paths are absolute (resolved by the
@@ -25,14 +31,30 @@ export type EmbedOpenTarget =
 
 export const CANVAS_PREVIEW_RATIO = 0.66;
 
-// Preview width range shared by the size slider and the card renderer.
+// Preview width range shared by the canvas size slider and its card renderer.
+// Images are not clamped to it: their width follows the drag handles (see
+// clampImageSize below).
 export const EMBED_SIZE_MIN = 300;
 export const EMBED_SIZE_MAX = 600;
 export const EMBED_SIZE_STEP = 20;
 
+// Images are sized by dragging their edges, so the floor is "still grabbable"
+// rather than "still readable". No upper bound: the container width caps it at
+// drag time and max-width:100% caps it on screen.
+export const IMAGE_WIDTH_MIN = 80;
+
 export function clampEmbedSize(size: ImageSize | null): ImageSize | null {
   if (!size) return null;
   const width = Math.min(EMBED_SIZE_MAX, Math.max(EMBED_SIZE_MIN, Math.round(size.width)));
+  const height = size.height
+    ? Math.round((size.height * width) / Math.max(1, size.width))
+    : undefined;
+  return { width, ...(height ? { height } : {}) };
+}
+
+export function clampImageSize(size: ImageSize | null): ImageSize | null {
+  if (!size) return null;
+  const width = Math.max(IMAGE_WIDTH_MIN, Math.round(size.width));
   const height = size.height
     ? Math.round((size.height * width) / Math.max(1, size.width))
     : undefined;
@@ -53,9 +75,13 @@ export function detectEmbedKind(target: string): EmbedKind {
   return "note";
 }
 
-// "![[target|label|WxH]]" semantics. Only visual kinds (image, canvas) treat
-// a trailing numeric segment as a size; for notes and links every segment
-// after the target is label text.
+// "![[target|label|align|WxH]]" semantics. Only visual kinds (image, canvas)
+// treat a trailing numeric segment as a size; for notes and links every segment
+// after the target is label text. A bare left/center/right segment on an image
+// is alignment — the same convention the Image Captions plugin uses, so notes
+// written there keep working.
+const ALIGN_TOKENS = new Set<string>(["left", "center", "right"]);
+
 export function parseEmbedSpec(inner: string): EmbedSpec {
   const parts = inner.split("|");
   const target = (parts[0] ?? "").trim();
@@ -63,6 +89,7 @@ export function parseEmbedSpec(inner: string): EmbedSpec {
   const visual = kind === "image" || kind === "canvas";
   let segments = parts.slice(1);
   let size: ImageSize | null = null;
+  let align: ImageAlign | undefined;
   if (visual && segments.length > 0) {
     const candidate = parseSizeToken(segments[segments.length - 1]);
     if (candidate) {
@@ -70,8 +97,21 @@ export function parseEmbedSpec(inner: string): EmbedSpec {
       segments = segments.slice(0, -1);
     }
   }
+  if (kind === "image") {
+    const index = segments.findIndex((part) => ALIGN_TOKENS.has(part.trim().toLowerCase()));
+    if (index >= 0) {
+      align = segments[index].trim().toLowerCase() as ImageAlign;
+      segments = [...segments.slice(0, index), ...segments.slice(index + 1)];
+    }
+  }
   const label = segments.map((part) => part.trim()).filter(Boolean).join(" | ").trim();
-  return { kind, target, ...(label ? { label } : {}), size };
+  return {
+    kind,
+    target,
+    ...(label ? { label } : {}),
+    ...(align ? { align } : {}),
+    size,
+  };
 }
 
 function sanitizeLabel(label: string): string {
@@ -85,12 +125,18 @@ function sanitizeLabel(label: string): string {
 }
 
 // Inner text for ![[...]] — the caller adds the surrounding brackets.
+// Segment order is fixed (target, label, align, size) and default-valued
+// segments are dropped, so "left aligned + no caption + no width" is still a
+// bare "![[x.png]]".
 export function serializeEmbedSpec(spec: EmbedSpec): string {
   const target = spec.target.trim();
   const label = spec.label ? sanitizeLabel(spec.label) : "";
   const visual = spec.kind === "image" || spec.kind === "canvas";
-  const size = visual && spec.size ? formatSizeToken(clampEmbedSize(spec.size)) : "";
-  return [target, label, size].filter(Boolean).join("|");
+  const size = visual && spec.size
+    ? formatSizeToken(spec.kind === "image" ? clampImageSize(spec.size) : clampEmbedSize(spec.size))
+    : "";
+  const align = spec.kind === "image" && spec.align && spec.align !== "center" ? spec.align : "";
+  return [target, label, align, size].filter(Boolean).join("|");
 }
 
 // Legacy standard image syntax ![alt|WxH](src).

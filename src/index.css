@@ -1104,17 +1104,19 @@ body {
 .markdown-preview h4 { font-size: 1.1em; color: var(--md-h4); }
 .markdown-preview h5 { font-size: 1em; color: var(--md-h5); }
 .markdown-preview h6 { font-size: 1em; color: var(--md-h6); }
+.markdown-preview :is(h3, h4, h5, h6) { font-weight: 600; }
 .markdown-preview strong, .markdown-preview b { color: var(--md-bold); }
-.markdown-preview p { margin: 0.55em 0; }
+.markdown-preview p { margin: 0; }
+.markdown-preview p + p { margin-top: calc(1em * var(--content-line-height)); }
 .markdown-preview ul, .markdown-preview ol { padding-left: 1.5em; margin: 0.4em 0; }
 .markdown-preview ul { list-style: disc; }
-.markdown-preview ul ul { list-style: circle; }
-.markdown-preview ul ul ul { list-style: square; }
+.markdown-preview :is(ul, ol) ul { list-style: circle; }
+.markdown-preview :is(ul, ol) :is(ul, ol) ul { list-style: square; }
 .markdown-preview ol { list-style: decimal; }
 .markdown-preview li { margin: 0.15em 0; }
-.markdown-preview ul.contains-task-list { padding-left: 0.4em; list-style: none; }
 .markdown-preview li.task-list-item { list-style: none; }
-.markdown-preview input.task-list-item-checkbox {
+.markdown-preview input.task-list-item-checkbox,
+.cm-md-checkbox {
   accent-color: var(--accent);
   width: 13px;
   height: 13px;
@@ -1122,28 +1124,35 @@ body {
   vertical-align: -2px;
   cursor: pointer;
 }
+.markdown-preview input.task-list-item-checkbox,
+.cm-md-list-line .cm-md-checkbox {
+  margin-inline-start: -1.5em;
+  margin-inline-end: calc(1.5em - 13px);
+}
 .markdown-preview blockquote {
   border-left: 3px solid rgb(var(--c-strong));
-  padding: 0.1em 0 0.1em 0.9em;
+  padding: 0 0 0 0.9em;
   margin: 0.6em 0;
   color: rgb(var(--c-tertiary));
 }
-.markdown-preview code {
+.markdown-preview code,
+.cm-md-inline-code {
   background: rgb(var(--c-tint) / 0.08);
   padding: 0.15em 0.35em;
   border-radius: 4px;
   font-size: 0.88em;
   font-family: Consolas, "Cascadia Code", SFMono-Regular, Menlo, monospace;
 }
-.markdown-preview pre.md-code {
+.markdown-preview pre.md-code,
+.cm-md-code-card {
   position: relative;
   background: var(--md-code-bg);
   border: 1px solid rgb(var(--c-line));
   border-radius: 8px;
   padding: 12px 14px;
-  margin: 1.7em 0;
   overflow-x: auto;
 }
+.markdown-preview pre.md-code { margin: 1.7em 0; }
 .markdown-preview pre.md-code code {
   background: none;
   padding: 0;
@@ -1151,7 +1160,10 @@ body {
   line-height: 1.6;
   color: var(--md-code-fg);
 }
-.markdown-preview pre.md-code[data-lang]::before {
+.markdown-preview pre.md-code[data-lang],
+.cm-md-code-card[data-lang] { padding-top: 20px; }
+.markdown-preview pre.md-code[data-lang]::before,
+.cm-md-code-card[data-lang]::before {
   content: attr(data-lang);
   position: absolute;
   top: 5px;
@@ -1166,7 +1178,7 @@ body {
   display: block;
   width: fit-content;
   max-width: 100%;
-  margin: 1.7em 0;
+  margin: 1.7em auto;
   overflow-x: auto;
   border: 1px solid rgb(var(--c-line));
   border-radius: 10px;
@@ -1175,6 +1187,11 @@ body {
 .markdown-preview table {
   border-collapse: collapse;
   font-size: 0.95em;
+}
+.markdown-preview table.md-table-fixed { table-layout: fixed; }
+.markdown-preview table.md-table-fixed :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .markdown-preview th, .markdown-preview td {
   padding: 7px 14px;
@@ -1229,10 +1246,19 @@ body {
   display: block;
   margin: 1.7em auto;
 }
-.markdown-preview a[href] { color: var(--accent-text); }
+.markdown-preview a[href],
+.cm-md-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--accent-rgb) / 0.45);
+  text-underline-offset: 2px;
+}
+.markdown-preview a[href]:hover,
+.cm-md-link:hover { text-decoration-color: var(--accent-text); }
 
 /* ==highlight== (markdown-it-mark) */
-.markdown-preview mark {
+.markdown-preview mark,
+.cm-md-highlight {
   background: var(--md-mark-bg);
   color: inherit;
   padding: 0 3px;
@@ -1240,12 +1266,15 @@ body {
 }
 
 /* ---- Unified embeds (image / canvas / note / pdf / link) ---- */
+.md-embed-card,
+.md-embed-frame {
+  border-radius: 10px;
+}
 .md-embed-card {
   position: relative;
   display: inline-block;
   max-width: 100%;
   border: 1px solid rgb(var(--c-line));
-  border-radius: 10px;
   background: rgb(var(--c-surface) / 0.5);
   overflow: hidden;
   vertical-align: top;
@@ -1263,6 +1292,16 @@ body {
   display: block;
   width: fit-content;
   margin: 1.4em auto;
+}
+/* Alignment of a standalone image in the reading view: the block is
+   fit-content, so the free space is the margin that pushes it aside. */
+.markdown-preview .md-embed-block.md-embed-align-left {
+  margin-right: auto;
+  margin-left: 0;
+}
+.markdown-preview .md-embed-block.md-embed-align-right {
+  margin-left: auto;
+  margin-right: 0;
 }
 .md-embed-pending {
   display: inline-block;
@@ -1300,64 +1339,12 @@ body {
   background: transparent;
   cursor: pointer;
 }
-.md-embed-toolbar {
-  position: absolute;
-  top: 6px;
-  left: 0;
-  right: 0;
-  margin-inline: auto;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 2px 4px;
-  width: max-content;
-  max-width: calc(100% - 12px);
-  padding: 4px 6px;
-  border: 1px solid rgb(var(--c-line));
-  /* Popover frame (rounded-control) with chip-sized items — the same
-     convention as the app menus */
-  border-radius: 8px;
-  background: rgb(var(--c-surface));
-  box-shadow: rgb(var(--c-overlay) / 0.3) 0 2px 12px;
-  font-size: 12px;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.12s ease;
-}
-.md-embed-card:hover .md-embed-toolbar,
-.md-embed-toolbar:focus-within {
-  opacity: 1;
-  pointer-events: auto;
-}
-.md-embed-toolbar > button {
-  min-height: 24px;
-  padding: 2px 8px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: rgb(var(--c-secondary));
-  cursor: pointer;
-  font-size: 12px;
-  line-height: 1.4;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-.md-embed-toolbar > button:hover {
-  background: rgb(var(--c-hover));
-  color: rgb(var(--c-primary));
-}
-.md-embed-toolbar > .md-embed-toolbar-icon {
+/* Keep the block selection outline separate from the card's media clipping. */
+.md-embed-frame {
+  position: relative;
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-}
-.md-embed-toolbar > .md-embed-toolbar-danger:hover {
-  color: rgb(var(--c-danger));
+  align-items: flex-start;
+  max-width: 100%;
 }
 .md-embed-size {
   display: flex;
@@ -1374,6 +1361,111 @@ body {
   color: rgb(var(--c-tertiary));
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* ---- Single image: caption, drag handles, size badge ----
+   The card is inline-block and shrink-to-fit, so it hugs the image. A caption
+   must not widen it: width:0 + min-width:100% makes the text wrap at the image
+   width instead of stretching the card. */
+.md-embed-card-image > .md-embed-caption {
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+  padding: 6px 0;
+  /* Same metrics as the editor input so toggling does not change the height */
+  line-height: 1.45;
+}
+/* Positioning context for the handles: the card also holds the caption, so
+   anchoring to the card would push the handles below the image's centre. */
+.md-embed-image-box {
+  position: relative;
+  display: block;
+}
+/* Caption editor: no box, no radius, flush against the image. The card clips
+   its own rounded corners, so a full-bleed wash follows the card's bottom edge
+   exactly — a bordered pill inside a rounded card can never line up with it.
+   The padding matches the committed caption, so entering edit mode moves
+   nothing. */
+.md-embed-caption-input {
+  display: block;
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: rgb(var(--c-secondary));
+  font-size: 11px;
+  line-height: 1.45;
+  text-align: center;
+  outline: none;
+  transition: background-color 120ms ease;
+}
+.md-embed-caption-input:focus {
+  background: rgb(var(--accent-rgb) / 0.1);
+}
+.md-embed-caption-input::placeholder {
+  color: rgb(var(--c-muted));
+}
+/* Handles sit inside the edge because the card clips its content to the image
+   corners; a bar straddling the border would be cut in half. Solid theme
+   accent, no stroke — it reads as a grab bar rather than a floating chip. */
+.md-embed-handle {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: 6px;
+  height: 46px;
+  margin-top: -23px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--accent);
+  cursor: ew-resize;
+  opacity: 0;
+  touch-action: none;
+  transition: opacity 120ms ease, background-color 120ms ease;
+}
+.md-embed-handle.is-left {
+  left: 4px;
+}
+.md-embed-handle.is-right {
+  right: 4px;
+}
+.md-embed-card-image:hover .md-embed-handle,
+.md-embed-handle:focus-visible {
+  opacity: 1;
+}
+.md-embed-handle:hover {
+  background: var(--accent-hover);
+}
+.md-embed-handle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.28);
+}
+.md-embed-frame.is-resizing,
+.md-embed-frame.is-resizing * {
+  cursor: ew-resize;
+}
+.md-embed-frame.is-resizing .md-embed-handle {
+  opacity: 1;
+}
+.md-embed-size-badge {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 1px 6px;
+  border: 1px solid rgb(var(--c-line));
+  border-radius: 6px;
+  background: rgb(var(--c-surface));
+  color: rgb(var(--c-primary));
+  font-size: 11px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 .md-embed-state {
   display: flex;
@@ -1498,34 +1590,12 @@ body {
 
 /* ---- Editor live preview decorations (CodeMirror) ---- */
 
-.cm-md-checkbox {
-  accent-color: var(--accent);
-  width: 13px;
-  height: 13px;
-  vertical-align: -2px;
-  margin-right: 0.4em;
-  cursor: pointer;
-}
-.cm-md-bullet {
-  color: rgb(var(--c-tertiary));
-}
 .cm-md-wikilink {
   color: var(--accent-text);
   border-bottom: 1px dashed rgb(var(--accent-rgb) / 0.5);
   cursor: pointer;
 }
 .cm-md-wikilink:hover { border-bottom-style: solid; }
-.cm-md-link {
-  color: var(--accent-text);
-  text-decoration: underline;
-  text-decoration-color: rgb(var(--accent-rgb) / 0.45);
-  text-underline-offset: 2px;
-}
-.cm-md-link:hover { text-decoration-color: var(--accent-text); }
-.cm-md-highlight {
-  background: var(--md-mark-bg);
-  border-radius: 3px;
-}
 .cm-md-tag {
   background: var(--accent-muted);
   color: var(--accent-text);
@@ -1533,11 +1603,35 @@ body {
   padding: 0 0.5em;
   font-size: 0.85em;
 }
-.cm-md-blockquote {
+.cm-editor .cm-line.cm-md-blockquote {
   border-left: 3px solid rgb(var(--c-strong));
-  padding-left: 10px;
-  margin-left: 2px;
+  padding-inline-start: calc((0.9em + 3px) * var(--md-quote-depth) - 3px);
+  background-image: repeating-linear-gradient(to right,
+    transparent 0 0.9em, rgb(var(--c-strong)) 0.9em calc(0.9em + 3px));
+  background-size: calc((0.9em + 3px) * (var(--md-quote-depth) - 1)) 100%;
+  background-repeat: no-repeat;
   color: rgb(var(--c-tertiary));
+}
+.cm-editor .cm-line.cm-md-list-line {
+  padding-inline-start: calc(1.5em * var(--md-list-depth));
+}
+.cm-md-list-marker {
+  display: inline-block;
+  margin-inline-end: 0.25em;
+}
+.cm-md-list-line .cm-md-list-marker {
+  display: inline-flex;
+  inline-size: 1.25em;
+  margin-inline-start: -1.5em;
+  justify-content: flex-end;
+}
+.cm-md-divider { position: relative; }
+.cm-md-divider::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px solid rgb(var(--c-strong));
+  pointer-events: none;
 }
 .cm-md-math { color: rgb(var(--c-primary)); }
 .cm-md-frontmatter {
@@ -1565,6 +1659,11 @@ body {
 .cm-md-embed-host {
   display: inline-flex;
   max-width: 100%;
+}
+.cm-md-embed-inline {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
 }
 .cm-md-embed-preview .md-embed-card {
   margin: 0;
@@ -1670,8 +1769,7 @@ input[type="range"]:disabled {
   font-family: Consolas, 'Cascadia Code', SFMono-Regular, Menlo, monospace;
   font-size: 13px;
   line-height: 1.6;
-  padding: 10px 14px 12px;
-  min-height: 3em;
+  padding: 0;
   overflow-y: hidden;
 }
 /* The cell itself becomes the editing surface: same padding and typography
@@ -1680,7 +1778,6 @@ input[type="range"]:disabled {
 .cm-md-table-render td[data-cell-editing] {
   padding: 0;
   background: rgb(var(--accent-rgb) / 0.08);
-  box-shadow: inset 0 -2px 0 rgb(var(--accent-rgb) / 0.55);
 }
 .cm-md-cell-editor {
   display: block;
@@ -1700,6 +1797,16 @@ input[type="range"]:disabled {
   resize: none;
   overflow-y: hidden;
   white-space: pre-wrap;
+}
+/* Pointer layer above the native scrollbar; Chromium still paints the thumb. */
+.cm-note-scrollbar {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 2;
+  touch-action: none;
+  user-select: none;
+  cursor: default;
 }
 /* Callout body: a miniature live-preview editor hosted inside the card */
 .cm-md-callout-subeditor {
@@ -1726,6 +1833,8 @@ input[type="range"]:disabled {
   min-width: 0;
   flex: 1;
   margin: 0;
+  resize: none;
+  overflow: hidden;
   padding: 0;
   border: none;
   outline: none;
@@ -1743,53 +1852,112 @@ input[type="range"]:disabled {
   margin: 0;
   cursor: default;
 }
-/* Editing a container: same accent border replacement as keyboard focus,
-   but static — no breathing animation while typing */
+.cm-block-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid rgb(var(--c-line));
+  border-radius: var(--radius-control);
+  background: rgb(var(--c-elevated));
+}
+.cm-block-toolbar-floating {
+  position: fixed;
+  z-index: 45;
+  box-shadow: 0 2px 12px rgb(var(--c-overlay) / 0.27);
+}
+/* Make the gap toward the block part of the toolbar's hover area. */
+.cm-block-toolbar-floating::before {
+  content: "";
+  position: absolute;
+  inset-inline: -1px;
+  height: 9px;
+}
+.cm-block-toolbar-floating[data-placement="above"]::before { top: 100%; }
+.cm-block-toolbar-floating[data-placement="below"]::before { bottom: 100%; }
+.md-block-caption {
+  display: block;
+  max-width: 100%;
+  padding: 4px 0;
+  color: rgb(var(--c-secondary));
+  font-size: 0.85em;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.cm-md-embed-preview > .md-block-caption { flex-basis: 100%; }
+.md-embed-presentation { display: block; }
+[data-block-align="left"] > .md-table-wrap,
+[data-block-align="left"].md-embed-presentation > .md-embed-block:not(.md-embed-pending) {
+  margin-left: 0;
+  margin-right: auto;
+}
+[data-block-align="right"] > .md-table-wrap,
+[data-block-align="right"].md-embed-presentation > .md-embed-block:not(.md-embed-pending) {
+  margin-left: auto;
+  margin-right: 0;
+}
+[data-block-align="left"].md-embed-presentation > .md-embed-pending.md-embed-block { justify-content: flex-start; }
+[data-block-align="right"].md-embed-presentation > .md-embed-pending.md-embed-block { justify-content: flex-end; }
+[data-block-align="left"] > :is(.katex-display, .cm-md-math-preview),
+[data-block-align="left"] > .cm-md-math-preview > .katex-display { text-align: left; }
+[data-block-align="right"] > :is(.katex-display, .cm-md-math-preview),
+[data-block-align="right"] > .cm-md-math-preview > .katex-display { text-align: right; }
+[data-block-align="left"] > .md-block-caption { text-align: left; }
+[data-block-align="right"] > .md-block-caption { text-align: right; }
+/* Keep the focus ring inside the existing geometry. */
 .cm-md-code-card.cm-md-block-active,
 .cm-md-math-block.cm-md-block-active,
-.cm-md-block-active .md-table-wrap,
-.cm-md-block-active .callout {
-  border-width: 2px;
-  border-color: rgb(var(--accent-rgb) / 0.8);
+.cm-md-table-render.cm-md-block-active > .md-table-wrap,
+.cm-md-callout-render.cm-md-block-active > .markdown-preview > .callout {
+  outline: 2px solid rgb(var(--accent-rgb) / 0.8);
+  outline-offset: -2px;
 }
-/* Keyboard-focused block (arrow keys landed on it): the accent ring replaces
-   the card's own border (an outline would double it) and breathes gently.
-   The static border-color is the fallback for reduced-motion users. */
 @keyframes block-focus-breathe {
-  0%, 100% { border-color: rgb(var(--accent-rgb) / 0.25); }
-  50% { border-color: rgb(var(--accent-rgb) / 1); }
+  0%, 100% { outline-color: rgb(var(--accent-rgb) / 0.25); }
+  50% { outline-color: rgb(var(--accent-rgb) / 1); }
 }
 .cm-md-code-card.cm-md-block-selected,
 .cm-md-math-block.cm-md-block-selected,
 .cm-md-table-render.cm-md-block-selected .md-table-wrap,
 .cm-md-callout-render.cm-md-block-selected .callout,
-.cm-md-embed-preview.cm-md-block-selected .md-embed-card {
-  border-width: 2px;
-  border-color: rgb(var(--accent-rgb) / 0.62);
+.cm-md-embed-preview.cm-md-block-selected > .cm-md-embed-host > .md-embed-frame::after {
+  outline: 2px solid rgb(var(--accent-rgb) / 0.62);
+  outline-offset: -2px;
   animation: block-focus-breathe 1.8s ease-in-out infinite;
+}
+/* Full-bleed media can cover an inset outline on the card itself. Keep
+   the ring above the card's contents and below the frame's toolbar. */
+.cm-md-embed-preview.cm-md-block-selected > .cm-md-embed-host > .md-embed-frame > .md-embed-card {
+  isolation: isolate;
+}
+.cm-md-embed-preview.cm-md-block-selected > .cm-md-embed-host > .md-embed-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
 }
 /* The CodeMirror content uses white-space: pre-wrap. Reset it inside rendered
    HTML widgets so formatting newlines between block tags don't become blank
-   lines (visible in callouts between the title and content). */
+   lines (visible in callouts between the title and content, and inside table
+   cells where markdown-it emits `<br>\n`). The widget root can be the
+   `.markdown-preview` element itself, so match it too. */
+.cm-md-block-widget.markdown-preview,
 .cm-md-block-widget .markdown-preview {
   white-space: normal;
 }
-.cm-md-code-card,
-.cm-md-math-block {
+.cm-md-math-block.cm-md-block-active {
   border: 1px solid rgb(var(--c-line));
   border-radius: 10px;
   background: var(--md-code-bg);
   overflow: hidden;
 }
-.cm-md-math-block-body {
-  margin: 0;
-  padding: 12px 16px;
-  overflow-x: auto;
-}
 .cm-md-math-preview {
-  padding: 10px 16px 4px;
   overflow-x: auto;
 }
+.cm-md-math-preview .katex-display { margin: 0; }
 .cm-md-math-editor {
   display: block;
   width: 100%;
@@ -1808,36 +1976,20 @@ input[type="range"]:disabled {
   min-height: 2.5em;
   overflow-y: hidden;
 }
-.cm-md-code-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px;
-  border-bottom: 1px solid rgb(var(--c-line));
-  background: rgb(var(--c-tint) / 0.05);
-  font-size: 11px;
-  color: rgb(var(--c-faint));
-  cursor: text;
-  user-select: none;
-}
-.cm-md-code-lang {
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  font-weight: 600;
+.cm-md-code-card-folded {
   color: rgb(var(--c-tertiary));
+  font-size: 13px;
+  cursor: pointer;
 }
-.cm-md-code-count { margin-left: auto; }
-.cm-md-code-fold-hint { color: rgb(var(--c-secondary)); }
 .cm-md-code-card pre.md-code {
   margin: 0;
   border: none;
   border-radius: 0;
   background: transparent;
-  padding: 10px 14px 12px;
+  padding: 0;
   overflow-x: auto;
   cursor: text;
 }
-.cm-md-code-card pre.md-code[data-lang]::before { display: none; }
 .cm-md-code-card pre.md-code code {
   background: none;
   padding: 0;
@@ -1846,10 +1998,66 @@ input[type="range"]:disabled {
   font-size: 13px;
   line-height: 1.6;
 }
-.cm-md-code-card-folded .cm-md-code-header { border-bottom: none; }
-.cm-md-table-render .md-table-wrap { margin: 0; }
+.cm-md-table-render .md-table-wrap { margin-block: 0; }
+/* Keep the cell highlight above the faded ::before column dividers. The
+   editor field and the resize handle still receive pointer events. */
+.cm-md-table-render :is([data-cell-editing], [data-cell-target]) { position: relative; }
+.cm-md-table-render :is([data-cell-editing], [data-cell-target])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.cm-md-table-render [data-cell-target]:not([data-cell-editing]) {
+  background-color: rgb(var(--accent-rgb) / 0.06);
+}
+.cm-md-table-render [data-cell-target]::after {
+  border: 1px solid rgb(var(--accent-rgb) / 0.62);
+}
+.cm-md-table-render [data-cell-editing]::after {
+  border-bottom: 2px solid rgb(var(--accent-rgb) / 0.55);
+}
 .cm-md-table-render th,
 .cm-md-table-render td { cursor: text; }
+.cm-md-table-render th:has(.cm-md-table-resize-handle) { position: relative; }
+.cm-md-table-cell-content { display: block; }
+.cm-md-table-resize-handle {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+.cm-md-table-resize-handle::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 0;
+  width: 3px;
+  height: 14px;
+  transform: translateY(-50%);
+  border-radius: var(--radius-pill);
+  background: rgb(var(--c-secondary) / 0.5);
+  opacity: 0;
+  pointer-events: none;
+}
+.cm-md-table-render th:last-child > .cm-md-table-resize-handle::after {
+  inset-inline-end: 3px;
+}
+.cm-md-table-render thead:hover .cm-md-table-resize-handle::after {
+  opacity: 1;
+}
+.cm-md-table-resize-handle:hover::after,
+.cm-md-table-resize-handle[data-resizing]::after {
+  background: var(--accent);
+  opacity: 1;
+}
+.cm-md-table-resizing :is(th, td, textarea) {
+  cursor: col-resize;
+  user-select: none;
+}
 .cm-md-callout-render { cursor: text; }
 .cm-md-callout-render .callout { margin: 0; }
 
@@ -1873,7 +2081,11 @@ input[type="range"]:disabled {
   font-size: 12px;
   cursor: pointer;
   user-select: none;
+  opacity: 0;
   transition: transform 120ms ease, background-color 120ms ease;
+}
+.markdown-preview .md-foldable:is(:hover, :focus-within, .md-folded) > .md-fold-btn {
+  opacity: 1;
 }
 .markdown-preview .md-fold-btn:hover {
   background: rgb(var(--c-tint) / 0.08);
@@ -1909,9 +2121,11 @@ input[type="range"]:disabled {
 /* Callouts (> [!type]) — per-type hue as an --callout-rgb triplet */
 .callout {
   --callout-rgb: var(--accent-rgb);
-  border: 2px solid rgb(var(--callout-rgb) / 0.3);
-  background: rgb(var(--callout-rgb) / 0.08);
-  border-radius: 8px;
+  border: 2px solid rgb(var(--callout-rgb) / 0.26);
+  background: linear-gradient(rgb(var(--callout-rgb) / 0.12), rgb(var(--callout-rgb) / 0.045)),
+    rgb(var(--c-surface));
+  box-shadow: var(--raised-shadow);
+  border-radius: var(--radius-control) var(--radius-control) var(--radius-chip) var(--radius-chip);
   margin: 1.7em 0;
   overflow: hidden;
 }
@@ -1931,15 +2145,20 @@ input[type="range"]:disabled {
 .callout[data-callout="quote"]   { --callout-rgb: 156 163 175; } /* grey */
 .callout-title {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 8px 12px;
+  background: rgb(var(--callout-rgb) / 0.12);
   font-size: 0.95em;
   font-weight: 600;
   color: rgb(var(--callout-rgb));
 }
-.callout-title-icon { display: inline-flex; }
-.callout-content { padding: 2px 12px 8px; }
+.callout-title-icon {
+  display: inline-flex;
+  flex: none;
+  margin-block-start: 0.25em;
+}
+.callout-content { padding: 6px 12px 10px; }
 .callout-content > :first-child { margin-top: 0.15em; }
 .callout-content > :last-child { margin-bottom: 0.1em; }
 

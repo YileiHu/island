@@ -2,7 +2,7 @@ import Button from "../Button";
 
 export interface FrontmatterCardLabels {
   title: string;
-  viewSource: string;
+  viewSource?: string;
 }
 
 function formatFrontmatterValue(value: unknown): string {
@@ -13,32 +13,24 @@ function formatFrontmatterValue(value: unknown): string {
 
 interface Props {
   data: Record<string, unknown>;
-  // Only the edit-mode widget passes these: they add a header row with a
-  // button that reveals the raw YAML so the block can still be edited.
-  labels?: FrontmatterCardLabels;
+  labels: FrontmatterCardLabels;
   onViewSource?: () => void;
-  // Block widgets must not carry vertical margins: CodeMirror measures their
-  // height without margins, which shifts click targets on the lines below.
-  flush?: boolean;
 }
 
-export default function FrontmatterCard({ data, labels, onViewSource, flush = false }: Props) {
+export default function FrontmatterCard({ data, labels, onViewSource }: Props) {
   const entries = Object.entries(data).slice(0, 12);
   if (entries.length === 0) return null;
   return (
-    <div
-      className={`mx-auto px-1 ${flush ? "pb-3" : "mb-4 pt-4"}`}
-      style={{ maxWidth: "var(--content-width)" }}
-    >
+    <div className="pb-3">
       <div className="rounded-control border border-line/50 bg-surface px-4 py-2.5 text-caption overflow-hidden">
-        {labels && onViewSource && (
-          <div className="mb-1 flex items-center justify-between gap-3">
-            <span className="text-faint">{labels.title}</span>
+        <div className="mb-1 flex h-5 items-center justify-between gap-3">
+          <span className="text-faint">{labels.title}</span>
+          {onViewSource && labels.viewSource && (
             <Button variant="ghost" size="xs" className="-my-1" onClick={onViewSource}>
               {labels.viewSource}
             </Button>
-          </div>
-        )}
+          )}
+        </div>
         {entries.map(([key, value]) => (
           <div key={key} className="flex gap-3 py-0.5 min-w-0">
             <span className="text-muted flex-shrink-0">{key}</span>

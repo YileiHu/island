@@ -1,16 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRight } from "lucide-react";
 import { DropdownMenuItem } from "./DropdownMenu";
 
 export interface MenuItem {
   label: string;
+  commandId?: string;
   icon?: ReactNode;
   onClick?: () => void;
   children?: MenuItem[];
   checked?: boolean;
   danger?: boolean;
   separator?: boolean;
+  // Non-interactive caption line, e.g. which cell the actions below apply to
+  header?: boolean;
 }
 
 interface Props {
@@ -18,6 +21,7 @@ interface Props {
   position: { x: number; y: number };
   onClose: () => void;
   exiting?: boolean;
+  preserveFocus?: boolean;
 }
 
 const MARGIN = 8;
@@ -91,7 +95,13 @@ function scrollStyle(placement: Placement): CSSProperties {
   };
 }
 
-export default function ContextMenu({ items, position, onClose, exiting = false }: Props) {
+function keepMenuItemFromTakingFocus(event: MouseEvent) {
+  if (event.button === 0 && event.target instanceof Element && event.target.closest("button")) {
+    event.preventDefault();
+  }
+}
+
+export default function ContextMenu({ items, position, onClose, exiting = false, preserveFocus = false }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [placement, setPlacement] = useState<Placement>({ left: position.x, top: position.y, flipY: false });
@@ -178,11 +188,19 @@ export default function ContextMenu({ items, position, onClose, exiting = false 
           visibility: ready ? "visible" : "hidden",
         }}
         onClick={(e) => e.stopPropagation()}
+        onMouseDown={preserveFocus ? keepMenuItemFromTakingFocus : undefined}
         onScroll={() => setSubmenu(null)}
       >
         {items.map((item, i) => {
           if (item.separator) {
             return <div key={i} className="my-1 h-px bg-strong" role="separator" />;
+          }
+          if (item.header) {
+            return (
+              <div key={i} className="px-2 py-1 text-caption text-muted select-none" role="presentation">
+                {item.label}
+              </div>
+            );
           }
           return (
             <div
@@ -214,6 +232,7 @@ export default function ContextMenu({ items, position, onClose, exiting = false 
           key={submenu.index}
           items={submenuItems}
           anchor={submenu.anchor}
+          preserveFocus={preserveFocus}
           onSelect={(child) => {
             child.onClick?.();
             onClose();
@@ -229,6 +248,7 @@ export default function ContextMenu({ items, position, onClose, exiting = false 
 interface SubmenuProps {
   items: MenuItem[];
   anchor: DOMRect;
+  preserveFocus: boolean;
   onSelect: (item: MenuItem) => void;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
@@ -236,7 +256,7 @@ interface SubmenuProps {
 
 // Rendered in a portal: the parent menu can scroll (`overflow-y: auto`), which
 // would otherwise clip a submenu that hangs off its edge.
-function Submenu({ items, anchor, onSelect, onMouseEnter, onMouseLeave }: SubmenuProps) {
+function Submenu({ items, anchor, preserveFocus, onSelect, onMouseEnter, onMouseLeave }: SubmenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<CSSProperties>({});
   const [ready, setReady] = useState(false);
@@ -258,11 +278,16 @@ function Submenu({ items, anchor, onSelect, onMouseEnter, onMouseLeave }: Submen
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       onClick={(e) => e.stopPropagation()}
+      onMouseDown={preserveFocus ? keepMenuItemFromTakingFocus : undefined}
     >
       {items.map((child, i) => (
         <div key={i}>
           {child.separator ? (
             <div className="my-1 h-px bg-strong" role="separator" />
+          ) : child.header ? (
+            <div className="px-2 py-1 text-caption text-muted select-none" role="presentation">
+              {child.label}
+            </div>
           ) : (
             <DropdownMenuItem onClick={() => onSelect(child)} danger={child.danger}>
               {child.icon && <span className="w-4 flex-shrink-0">{child.icon}</span>}

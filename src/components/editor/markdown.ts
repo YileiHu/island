@@ -9,8 +9,10 @@ import { highlightCode } from "./codeHighlight";
 import { CALLOUT_DEFAULT_TITLES, CALLOUT_FAMILIES, CALLOUT_RE } from "./callouts";
 import { formatSizeToken, imageSizeAttrs, parseImageAlt } from "./imageSize";
 import { IMAGE_EXTS, assetSrc, vaultFileUrl, type AssetContext } from "./assetUrl";
+import { isShortTableCell, tableLayoutWidth } from "./tableLayout";
+import { blockLayoutPayload, parseBlockPresentation, type BlockPresentation } from "./blockLayout";
 import {
-  clampEmbedSize,
+  clampImageSize,
   detectEmbedKind,
   domainOf,
   parseEmbedSpec,
@@ -23,6 +25,10 @@ export type { AssetContext };
 export { CALLOUT_FAMILIES } from "./callouts";
 
 const TAG_RE = /^#([\p{L}\p{N}_/-]+)/u;
+
+function isSourceLineBreak(token: Token): boolean {
+  return token.type === "softbreak" || (token.type === "hardbreak" && token.markup !== "<br>");
+}
 
 // ---- Callout: "> [!type] Title" → styled div with a title bar ----
 
@@ -74,19 +80,22 @@ function transformCallouts(state: StateCore): void {
     // Title is only the first line — the rest of the paragraph plus any
     // following blocks all go into a single callout-content wrapper
     const children = inline.children ?? [];
-    const softbreakIdx = children.findIndex((child) => child.type === "softbreak");
-    const hasBody = softbreakIdx !== -1 && softbreakIdx < children.length - 1;
+    const breakIndex = children.findIndex(isSourceLineBreak);
+    const hasBody = breakIndex !== -1 && breakIndex < children.length - 1;
     const hasExtraBlocks = closeIdx > i + 4;
     if (!hasBody && !hasExtraBlocks) continue;
 
     const insertions: Token[] = [];
     if (hasBody) {
-      const bodyChildren = children.slice(softbreakIdx + 1);
-      inline.children = children.slice(0, softbreakIdx);
+      const bodyChildren = children.slice(breakIndex + 1);
+      inline.children = children.slice(0, breakIndex);
       const bodyOpen = new state.Token("paragraph_open", "p", 1);
       const bodyInline = new state.Token("inline", "", 0);
       bodyInline.children = bodyChildren;
       const bodyClose = new state.Token("paragraph_close", "p", -1);
+      if (pOpen.map) bodyOpen.map = [pOpen.map[0] + 1, pOpen.map[1]];
+      bodyOpen.level = pOpen.level;
+      bodyClose.level = pClose.level;
       insertions.push(bodyOpen, bodyInline, bodyClose);
     }
 
@@ -184,48 +193,49 @@ const md: MarkdownItType = new MarkdownIt({
   },
 });
 
+// Raw HTML is blocked, but a table cell can only hold one source line, so a
+// line break inside a cell has to be spelled `<br>`. Treat that one tag as a
+// hard break (Obsidian's behavior) instead of showing the tag as text.
+md.inline.ruler.before("html_inline", "br_tag", (state, silent) => {
+  if (state.src.charCodeAt(state.pos) !== 0x3c /* < */) return false;
+  const match = /^<br\s*\/?>/i.exec(state.src.slice(state.pos, state.pos + 8));
+  if (!match) return false;
+  if (!silent) state.push("hardbreak", "br", 0).markup = "<br>";
+  state.pos += match[0].length;
+  return true;
+});
+
 md.core.ruler.after("inline", "callouts", transformCallouts);
-// Embeds that sit alone in their paragraph render as centered blocks; embeds
-// mixed with text keep the inline flow
-md.core.ruler.after("inline", "standalone_images", (state) => {
+// Match the editor's line-based layout. Run after callouts so the title is
+// no longer part of the first body paragraph.
+md.core.ruler.after("callouts", "standalone_images", (state) => {
   const tokens = state.tokens;
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i].type !== "paragraph_open") continue;
     const inline = tokens[i + 1];
     if (inline?.type !== "inline") continue;
     const children = inline.children ?? [];
-    let embeds = 0;
-    let standalone = true;
-    for (const child of children) {
-      if (child.type === "image") {
-        embeds++;
-      } else if (child.type === "wikilink_embed") {
-        embeds++;
-      } else if (child.type === "text") {
-        if (child.content.trim()) {
-          standalone = false;
-          break;
-        }
-      } else if (
-        child.type !== "softbreak" &&
-        child.type !== "hardbreak" &&
-        child.type !== "link_open" &&
-        child.type !== "link_close"
-      ) {
-        standalone = false;
-        break;
+    let lineStart = 0;
+    for (let end = 0; end <= children.length; end++) {
+      if (end < children.length && !isSourceLineBreak(children[end])) continue;
+      const line = children.slice(lineStart, end);
+      lineStart = end + 1;
+      if (!line.every((child) =>
+        child.type === "image" ||
+        child.type === "wikilink_embed" ||
+        child.type === "link_open" ||
+        child.type === "link_close" ||
+        (child.type === "text" && !child.content.trim())
+      )) continue;
+      for (const child of line) {
+        if (child.type === "image") child.attrJoin("class", "md-img-standalone");
+        else if (child.type === "wikilink_embed") child.attrJoin("class", "md-embed-standalone");
       }
-    }
-    if (!standalone || embeds === 0) continue;
-    for (const child of children) {
-      if (child.type === "image") child.attrJoin("class", "md-img-standalone");
-      else if (child.type === "wikilink_embed") child.attrJoin("class", "md-embed-standalone");
     }
   }
 });
 // Short table cells (dates, numbers, short labels) shouldn't wrap; longer
 // descriptive cells keep normal wrapping. Wide tables scroll inside the frame.
-const TABLE_NOWRAP_MAX = 12;
 md.core.ruler.after("inline", "table_nowrap", (state) => {
   const tokens = state.tokens;
   for (let i = 0; i < tokens.length - 1; i++) {
@@ -233,8 +243,7 @@ md.core.ruler.after("inline", "table_nowrap", (state) => {
     if (type !== "th_open" && type !== "td_open") continue;
     const inline = tokens[i + 1];
     if (inline.type !== "inline") continue;
-    const text = inline.content.trim();
-    if (!text || text.length > TABLE_NOWRAP_MAX) continue;
+    if (!isShortTableCell(inline.content)) continue;
     tokens[i].attrJoin("class", "md-cell-nowrap");
   }
 });
@@ -277,6 +286,11 @@ function embedBlockClass(token: Token): string {
   return typeof cls === "string" && cls.includes("md-embed-standalone") ? " md-embed-block" : "";
 }
 
+function embedPresentation(token: Token, html: string): string {
+  const data = token.meta?.presentation as BlockPresentation | undefined;
+  return data ? `<span class="md-embed-presentation"${layoutAlignment(data)}>${html}${layoutCaption(data)}</span>` : html;
+}
+
 md.renderer.rules.wikilink_embed = (tokens, idx) => {
   const token = tokens[idx];
   const spec = specOf(token);
@@ -286,12 +300,21 @@ md.renderer.rules.wikilink_embed = (tokens, idx) => {
   if (spec.kind === "image") {
     if (!assetCtx) return `<span class="md-img-missing">${md.utils.escapeHtml(spec.target)}</span>`;
     const label = spec.label ?? "";
-    return `<span class="${cls}"><img src="${escapeAttr(assetSrc(spec.target, assetCtx))}" alt="${escapeAttr(label)}"${imageSizeAttrs(clampEmbedSize(spec.size))} loading="lazy"></span>`;
+    // Alignment and caption only apply to an image that owns its line; an
+    // image sitting in a sentence keeps the inline flow untouched.
+    const standalone = embedBlockClass(token) !== "";
+    const align = standalone && spec.align && spec.align !== "center"
+      ? ` md-embed-align-${spec.align}`
+      : "";
+    const caption = standalone && label
+      ? `<span class="md-embed-caption">${md.utils.escapeHtml(label)}</span>`
+      : "";
+    return embedPresentation(token, `<span class="${cls}${align}"><img src="${escapeAttr(assetSrc(spec.target, assetCtx))}" alt="${escapeAttr(label)}"${imageSizeAttrs(clampImageSize(spec.size))} loading="lazy">${caption}</span>`);
   }
 
   if (spec.kind === "link") {
     const label = spec.label || spec.target;
-    return `<span class="${cls}"><a class="md-embed-link-anchor" href="${escapeAttr(spec.target)}" rel="noreferrer noopener"><span class="md-embed-link-body"><span class="md-embed-link-domain">${md.utils.escapeHtml(domainOf(spec.target))}</span><span class="md-embed-link-label">${md.utils.escapeHtml(label)}</span></span></a></span>`;
+    return embedPresentation(token, `<span class="${cls}"><a class="md-embed-link-anchor" href="${escapeAttr(spec.target)}" rel="noreferrer noopener"><span class="md-embed-link-body"><span class="md-embed-link-domain">${md.utils.escapeHtml(domainOf(spec.target))}</span><span class="md-embed-link-label">${md.utils.escapeHtml(label)}</span></span></a></span>`);
   }
 
   // canvas / note / pdf: the reading view mounts a React card into this placeholder
@@ -301,7 +324,7 @@ md.renderer.rules.wikilink_embed = (tokens, idx) => {
     spec.label ? `data-embed-label="${escapeAttr(spec.label)}"` : "",
     spec.size ? `data-embed-size="${formatSizeToken(spec.size)}"` : "",
   ].filter(Boolean).join(" ");
-  return `<span class="md-embed-pending${embedBlockClass(token)}" ${attrs}></span>`;
+  return embedPresentation(token, `<span class="md-embed-pending${embedBlockClass(token)}" ${attrs}></span>`);
 };
 
 md.renderer.rules.image = (tokens, idx, options, env) => {
@@ -323,16 +346,113 @@ md.renderer.rules.image = (tokens, idx, options, env) => {
   const title = token.attrGet("title");
   const cls = token.attrGet("class");
   const block = typeof cls === "string" && cls.includes("md-img-standalone") ? " md-embed-block" : "";
-  return `<span class="md-embed-card md-embed-card-image md-embed-image${block}"><img${cls ? ` class="${escapeAttr(String(cls))}"` : ""} src="${escapeAttr(src)}" alt="${escapeAttr(alt)}"${title ? ` title="${escapeAttr(String(title))}"` : ""}${imageSizeAttrs(clampEmbedSize(size))}></span>`;
+  return embedPresentation(token, `<span class="md-embed-card md-embed-card-image md-embed-image${block}"><img${cls ? ` class="${escapeAttr(String(cls))}"` : ""} src="${escapeAttr(src)}" alt="${escapeAttr(alt)}"${title ? ` title="${escapeAttr(String(title))}"` : ""}${imageSizeAttrs(clampImageSize(size))}></span>`);
 };
 
 md.renderer.rules.mdtag = (tokens, idx) => {
   return `<span class="md-tag">${md.utils.escapeHtml(tokens[idx].content)}</span>`;
 };
 
+// Recognize the dedicated layout comment as a block while raw HTML stays
+// disabled. The block parser leaves comments inside code fences alone.
+md.block.ruler.before("paragraph", "island_block_layout", (state, start, _end, silent) => {
+  const line = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]);
+  const legacy = line.startsWith("<!-- island-table:");
+  const payload = blockLayoutPayload(line, state.level === 0);
+  if (payload == null) return false;
+  if (!silent) {
+    state.line = start + 1;
+    const token = state.push("island_block_layout", "", 0);
+    token.map = [start, start + 1];
+    token.content = payload;
+    token.meta = { legacy };
+  }
+  return true;
+});
+md.core.ruler.after("standalone_images", "island_block_layout", (state) => {
+  const { tokens } = state;
+  if (!tokens.some((token) => token.type === "island_block_layout")) return;
+  const lines = state.src.split("\n");
+  const opening = new Map<Token, Token>();
+  const closing = new Map<Token, Token>();
+  tokens.forEach((record, index) => {
+    if (record.type !== "island_block_layout" || !index) return;
+    const last = tokens[index - 1];
+    if (last.level !== record.level) return;
+    let start = index - 1;
+    if (last.nesting === -1) {
+      const type = last.type.replace(/_close$/, "_open");
+      while (start >= 0 && !(tokens[start].type === type && tokens[start].level === last.level)) start--;
+    }
+    const first = tokens[start];
+    const end = first?.map?.[1];
+    if (!first || end == null || record.map?.[0] !== end + 1 || !/^[\t >]*$/.test(lines[end])) return;
+    const quoteDepth = (line: string) => /^(?:[\t ]*>)*[\t ]*/.exec(line)?.[0].split(">").length;
+    if (quoteDepth(lines[end]) !== quoteDepth(lines[end + 1])) return;
+    const presentation = parseBlockPresentation(record.content);
+    if (record.meta?.legacy && first.type !== "table_open") return;
+    if (first.type === "paragraph_open") {
+      const children = tokens[start + 1]?.children ?? [];
+      let lineStart = children.length;
+      while (lineStart && !isSourceLineBreak(children[lineStart - 1])) lineStart--;
+      const embeds = children.slice(lineStart).filter((token) => /\bmd-(?:img|embed)-standalone\b/.test(String(token.attrGet("class") ?? "")));
+      if (embeds.length === 1) {
+        const embed = embeds[0];
+        embed.meta = { ...embed.meta, presentation };
+      }
+      return;
+    }
+
+    if (first.type === "table_open" && first.level === 0) {
+      const columns = tokens.slice(start + 1, index).filter((token) =>
+        token.type === "th_open" && token.level === first.level + 3).length;
+      if (presentation.w?.length === columns) first.meta = { ...first.meta, widths: presentation.w };
+    }
+    const isCallout = first.type === "blockquote_open" && first.attrGet("class") === "callout";
+    if (first.type !== "fence" && first.type !== "table_open" && first.type !== "math_block" && !isCallout) return;
+    if (first.type === "math_block") {
+      const isDelimiter = (line: string) => line.replace(/^(?:[\t ]*>)*[\t ]*/, "").trimEnd() === "$$";
+      const startLine = first.map![0];
+      if (end - startLine < 2 || !isDelimiter(lines[startLine]) || !isDelimiter(lines[end - 1])) return;
+    }
+    if (first.type === "fence" || isCallout) delete presentation.align;
+    if (!presentation.align && !presentation.caption) return;
+    const open = new state.Token("island_layout_open", "div", 1);
+    const close = new state.Token("island_layout_close", "div", -1);
+    open.meta = { presentation };
+    close.meta = { presentation };
+    opening.set(first, open);
+    closing.set(last, close);
+  });
+  if (opening.size) state.tokens = tokens.flatMap((token) => {
+    const open = opening.get(token);
+    const close = closing.get(token);
+    return [...(open ? [open] : []), token, ...(close ? [close] : [])];
+  });
+});
+
+function layoutAlignment(data: BlockPresentation): string {
+  return data.align ? ` data-block-align="${data.align}"` : "";
+}
+
+function layoutCaption(data: BlockPresentation): string {
+  return data.caption ? `<span class="md-block-caption">${md.utils.escapeHtml(data.caption)}</span>` : "";
+}
+
+md.renderer.rules.island_block_layout = () => "";
+md.renderer.rules.island_layout_open = (tokens, index) =>
+  `<div class="md-block-layout"${layoutAlignment(tokens[index].meta?.presentation as BlockPresentation)}>`;
+md.renderer.rules.island_layout_close = (tokens, index) =>
+  layoutCaption(tokens[index].meta?.presentation as BlockPresentation) + "</div>\n";
+
 // Scroll container so wide tables scroll without stretching the card to the
 // full text width (also gives the rounded bordered frame a clip box)
-md.renderer.rules.table_open = () => '<div class="md-table-wrap"><table>';
+md.renderer.rules.table_open = (tokens, index) => {
+  const widths = tokens[index].meta?.widths as number[] | null | undefined;
+  if (!widths) return '<div class="md-table-wrap"><table>';
+  const columns = widths.map((width) => `<col style="width:${width}px">`).join("");
+  return `<div class="md-table-wrap"><table class="md-table-fixed" style="width:${tableLayoutWidth(widths)}px"><colgroup>${columns}</colgroup>`;
+};
 md.renderer.rules.table_close = () => "</table></div>";
 
 // ---- Heading ids + outline extraction ----

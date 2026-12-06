@@ -1,6 +1,7 @@
 import type { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
+import { blockLayoutAfter, type BlockLayout } from "./blockLayout";
 import {
   parseEmbedSpec,
   parseMarkdownImage,
@@ -24,6 +25,7 @@ export interface EmbedBlockRef {
   to: number;
   replaceFrom: number;
   replaceTo: number;
+  layout?: BlockLayout;
   embeds: EditorEmbed[];
 }
 
@@ -45,6 +47,7 @@ export function sameEmbed(a: EditorEmbed, b: EditorEmbed): boolean {
     && a.spec.kind === b.spec.kind
     && a.spec.target === b.spec.target
     && (a.spec.label ?? "") === (b.spec.label ?? "")
+    && (a.spec.align ?? "center") === (b.spec.align ?? "center")
     && a.spec.size?.width === b.spec.size?.width
     && a.spec.size?.height === b.spec.size?.height;
 }
@@ -59,6 +62,9 @@ export function collectEmbeds(
     const re = /!\[\[([^\[\]\n]+)\]\]/g;
     for (let m = re.exec(line.text); m; m = re.exec(line.text)) {
       if (isInCode(state, line.from + m.index)) continue;
+      let escape = m.index;
+      while (escape > 0 && line.text[escape - 1] === "\\") escape--;
+      if ((m.index - escape) % 2) continue;
       const inner = m[1];
       const spec = parseEmbedSpec(inner);
       if (!spec.target) continue;
@@ -77,27 +83,43 @@ export function collectEmbeds(
     }
   }
 
-  {
-    const re = /!\[([^\]]*)\]\(\s*(?:<([^>]+)>|([^\s)]+))[^)]*\)/g;
-    for (let m = re.exec(line.text); m; m = re.exec(line.text)) {
-      if (isInCode(state, line.from + m.index)) continue;
-      const rawAlt = m[1];
-      const syntaxFrom = line.from + m.index;
-      const from = syntaxFrom + 2;
-      embeds.push({
-        spec: parseMarkdownImage(rawAlt, (m[2] ?? m[3]).replace(/^<|>$/g, "")),
-        syntax: "md",
-        from,
-        to: from + rawAlt.length,
-        raw: rawAlt,
-        syntaxFrom,
-        syntaxTo: syntaxFrom + m[0].length,
-        syntaxRaw: m[0],
-      });
-    }
+  if (line.text.includes("![")) {
+    // Use the parsed image span so escaped brackets, balanced URL
+    // parentheses and optional titles stay inside an inline replacement.
+    const lineTo = line.from + line.text.length;
+    syntaxTree(state).iterate({
+      from: line.from,
+      to: lineTo,
+      enter(node) {
+        if (node.name !== "Image" || node.from < line.from || node.to > lineTo) return;
+        const url = node.node.getChild("URL");
+        const closeAlt = node.node.getChildren("LinkMark")[1];
+        if (!url || !closeAlt) return;
+        const from = node.from + 2;
+        const raw = state.sliceDoc(from, closeAlt.from);
+        const target = state.sliceDoc(url.from, url.to).replace(/^<|>$/g, "").replace(/\\([()<>])/g, "$1");
+        embeds.push({
+          spec: parseMarkdownImage(raw, target),
+          syntax: "md",
+          from,
+          to: closeAlt.from,
+          raw,
+          syntaxFrom: node.from,
+          syntaxTo: node.to,
+          syntaxRaw: state.sliceDoc(node.from, node.to),
+        });
+        return false;
+      },
+    });
   }
 
-  return embeds;
+  embeds.sort((a, b) => a.syntaxFrom - b.syntaxFrom || b.syntaxTo - a.syntaxTo);
+  let end = -1;
+  return embeds.filter((embed) => {
+    if (embed.syntaxFrom < end) return false;
+    end = embed.syntaxTo;
+    return true;
+  });
 }
 
 export function isEmbedOnlyLine(text: string, embeds: EditorEmbed[]): boolean {
@@ -111,17 +133,24 @@ export function isEmbedOnlyLine(text: string, embeds: EditorEmbed[]): boolean {
   return rest.trim() === "";
 }
 
+export function inlineEmbedAt(state: EditorState, pos: number): EditorEmbed | undefined {
+  const embeds = collectEmbeds(state, state.doc.lineAt(pos));
+  return embeds.find((embed) => embed.syntaxFrom === pos) ?? embeds.find((embed) => embed.syntaxTo === pos);
+}
+
 export function embedBlockAt(state: EditorState, pos: number): EmbedBlockRef | null {
   const bounded = Math.max(0, Math.min(pos, state.doc.length));
   const line = state.doc.lineAt(bounded);
   const embeds = collectEmbeds(state, line);
   if (!isEmbedOnlyLine(line.text, embeds)) return null;
+  const layout = embeds.length === 1 ? blockLayoutAfter(state.doc, line.to) : undefined;
   return {
     kind: "embed",
     from: line.from,
     to: line.to,
     replaceFrom: line.from,
-    replaceTo: line.to,
+    replaceTo: layout?.to ?? line.to,
+    layout,
     embeds,
   };
 }

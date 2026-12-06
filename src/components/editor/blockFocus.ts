@@ -6,6 +6,7 @@ import {
 import { beginBlockSession } from "./blockSession";
 import { copyText, deleteBlockSource, enterBlockSource, exitBlockEdit } from "./blockActions";
 import { containerSpec } from "./containers/registry";
+import { isContainerDraftHeld } from "./containers/bind";
 
 // A block reached with the arrow keys is focused (outlined) instead of opening
 // its editor: arrows stop on it, Enter inserts a paragraph beside it, Delete
@@ -71,10 +72,11 @@ export function focusedBlockKeydown(event: KeyboardEvent, view: EditorView): boo
   }
   if (mod && (event.key === "x" || event.key === "X")) {
     event.preventDefault();
+    const doc = view.state.doc;
     const text = view.state.sliceDoc(focused.from, focused.to);
     void copyText(text).then((ok) => {
       const current = focusedBlock(view.state);
-      if (ok && current && current.from === focused.from) deleteFocusedBlock(view, current);
+      if (ok && view.dom.isConnected && view.state.doc === doc && current === focused) deleteFocusedBlock(view, current);
     });
     return true;
   }
@@ -104,6 +106,11 @@ export function focusedBlockKeydown(event: KeyboardEvent, view: EditorView): boo
   if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
     event.preventDefault();
     moveOutOfBlock(view, focused, -1);
+    return true;
+  }
+  if (event.key === "Tab" && !event.shiftKey) {
+    view.contentDOM.dispatchEvent(new CustomEvent("island-block-toolbar-focus", { bubbles: true, cancelable: true }));
+    event.preventDefault();
     return true;
   }
   // The block is a black box: swallow typing, Space and Tab so they can't
@@ -259,6 +266,7 @@ export const focusedBlockHighlighter = ViewPlugin.fromClass(class {
   private pending = 0;
   private readonly onFocusOut = () => {
     if (!this.view.dom.isConnected) return;
+    if (isContainerDraftHeld(this.view.contentDOM)) return;
     if (focusedBlock(this.view.state)) {
       this.view.dispatch({ effects: setFocusedBlock.of(null) });
     }
@@ -285,7 +293,9 @@ export const focusedBlockHighlighter = ViewPlugin.fromClass(class {
   private apply(): void {
     const dom = this.view.contentDOM;
     dom.querySelectorAll<HTMLElement>(".cm-md-block-selected")
-      .forEach((el) => el.classList.remove("cm-md-block-selected"));
+      .forEach((el) => {
+        if (el.closest(".cm-editor") === this.view.dom) el.classList.remove("cm-md-block-selected");
+      });
     const focused = focusedBlock(this.view.state);
     // The block itself is the "cursor" while focused — hide the text caret so
     // it doesn't blink at the card's edge
@@ -293,9 +303,10 @@ export const focusedBlockHighlighter = ViewPlugin.fromClass(class {
     if (!focused) return;
     const widgets = dom.querySelectorAll<HTMLElement>(".cm-md-block-widget[data-block-from]");
     for (const el of widgets) {
-      const from = Number(el.dataset.blockFrom);
-      const to = Number(el.dataset.blockTo);
-      if (from <= focused.from && to >= focused.to) {
+      if (el.closest(".cm-editor") !== this.view.dom || el.dataset.blockKind !== focused.kind) continue;
+      let position: number;
+      try { position = this.view.posAtDOM(el, 0); } catch { continue; }
+      if (position >= focused.from && position <= focused.to) {
         el.classList.add("cm-md-block-selected");
         break;
       }

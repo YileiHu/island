@@ -1,15 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  BookOpen,
-  FileText,
-  Frame,
-  Image as ImageIcon,
-  Link2,
-  Plus,
-  type LucideIcon,
-} from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Plus } from "lucide-react";
 import { useT } from "../../i18n";
-import { useToast } from "../../lib/toast";
 import { normalizeTargetUrl } from "../../lib/canvas/targets";
 import Button from "../Button";
 import DashedCard from "../DashedCard";
@@ -17,23 +8,89 @@ import Input from "../Input";
 import ItemRow from "../ItemRow";
 import Modal from "../Modal";
 import SearchInput from "../SearchInput";
-import SegmentedToggle from "../SegmentedToggle";
+import SelectButton from "../SelectButton";
+import NumericInput from "../NumericInput";
 import Spinner from "../Spinner";
 import { serializeEmbedSpec } from "../embeds/model";
-import { imagePathFor } from "./imagePath";
+import { insertTypes, type InsertContent, type InsertDialogKind, type InsertKind } from "./insertContent";
+import { COMMON_CODE_LANGUAGES } from "./codeLanguages";
+import { CALLOUT_DEFAULT_TITLES, CALLOUT_TYPES } from "./callouts";
 
-type InsertKind = "image" | "canvas" | "note" | "pdf" | "link";
-
-/** Image picker and list empty/loading surfaces share the same footprint. */
 const EMPTY_HEIGHT = "min-h-32";
 const EMPTY_BODY = `flex ${EMPTY_HEIGHT} w-full flex-col items-center justify-center gap-2 px-4 py-6 text-center text-caption`;
+const GRID_ROWS = 6;
+const GRID_COLS = 8;
+
+interface TableSize { rows: number; cols: number }
+
+function TableSizeGrid({ value, onInsert }: { value: TableSize | null; onInsert: (size: TableSize) => void }) {
+  const { t } = useT();
+  const grid = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState<TableSize | null>(null);
+  const [focused, setFocused] = useState<TableSize | null>(null);
+  const preview = hovered ?? focused ?? value;
+  const inGrid = preview && preview.rows <= GRID_ROWS && preview.cols <= GRID_COLS;
+  const tabStop = focused ?? {
+    rows: Math.min(value?.rows ?? 1, GRID_ROWS),
+    cols: Math.min(value?.cols ?? 1, GRID_COLS),
+  };
+  const describe = ({ rows, cols }: TableSize) =>
+    t["insert.tableSize"].replace("{rows}", String(rows)).replace("{cols}", String(cols));
+
+  const moveFocus = (event: KeyboardEvent<HTMLButtonElement>, row: number, col: number) => {
+    const dy = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    const dx = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!dy && !dx) return;
+    event.preventDefault();
+    setHovered(null);
+    const nextRow = Math.max(1, Math.min(row + dy, GRID_ROWS));
+    const nextCol = Math.max(1, Math.min(col + dx, GRID_COLS));
+    grid.current?.querySelector<HTMLButtonElement>(`[data-size-cell="${nextRow}-${nextCol}"]`)?.focus();
+  };
+
+  return (
+    <div className="grid justify-items-center gap-2">
+      <div role="status" className="text-body font-medium tabular-nums text-primary">
+        {preview ? describe(preview) : t["insert.tableGrid"]}
+      </div>
+      <div ref={grid} role="grid" aria-label={t["insert.tableGrid"]} className="grid w-full max-w-72 gap-1"
+        onPointerLeave={() => setHovered(null)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setFocused(null);
+        }}>
+        {Array.from({ length: GRID_ROWS }, (_, rowIndex) => (
+          <div role="row" key={rowIndex} className="grid grid-cols-8 gap-1">
+            {Array.from({ length: GRID_COLS }, (_, colIndex) => {
+              const rows = rowIndex + 1;
+              const cols = colIndex + 1;
+              const size = { rows, cols };
+              const selected = Boolean(inGrid && rows <= preview.rows && cols <= preview.cols);
+              return (
+                <div role="gridcell" aria-selected={selected} key={cols}>
+                  <Button type="button" variant="secondary" size="icon-sm"
+                    className={`!h-auto !w-full aspect-square ${selected ? "theme-active theme-hover-accent" : ""}`}
+                    tabIndex={rows === tabStop.rows && cols === tabStop.cols ? 0 : -1}
+                    aria-label={describe(size)} data-size-cell={`${rows}-${cols}`}
+                    onPointerEnter={(event) => { if (event.pointerType !== "touch") setHovered(size); }}
+                    onFocus={() => setFocused(size)} onKeyDown={(event) => moveFocus(event, rows, cols)}
+                    onClick={() => onInsert(size)} />
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 interface Props {
   vaultPath: string;
-  notePath: string;
   /** Diary stores have no note index or canvas folder; hide those targets. */
   isDiary?: boolean;
-  onInsert: (syntax: string) => void;
+  initialKind?: InsertDialogKind;
+  onInsert: (content: InsertContent) => void;
+  onChooseImmediate: (kind: "image" | "math") => void;
   onClose: () => void;
 }
 
@@ -56,39 +113,26 @@ function vaultRelative(filePath: string, vaultPath: string): string {
 
 export default function InsertModal({
   vaultPath,
-  notePath,
   isDiary = false,
+  initialKind,
   onInsert,
+  onChooseImmediate,
   onClose,
 }: Props) {
   const { t } = useT();
-  const showToast = useToast();
-  const [kind, setKind] = useState<InsertKind>("image");
+  const [kind, setKind] = useState<InsertDialogKind | null>(initialKind ?? null);
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<Item[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [picking, setPicking] = useState(false);
   const [url, setUrl] = useState("");
   const [label, setLabel] = useState("");
-
-  const kindOptions = useMemo(() => {
-    const options: { value: InsertKind; label: string; icon: LucideIcon }[] = [
-      { value: "image", label: t["insert.image"], icon: ImageIcon },
-      { value: "canvas", label: t["insert.canvas"], icon: Frame },
-      { value: "note", label: t["insert.note"], icon: FileText },
-      { value: "pdf", label: t["insert.pdf"], icon: BookOpen },
-      { value: "link", label: t["insert.link"], icon: Link2 },
-    ];
-    return isDiary
-      ? options.filter((option) => option.value !== "canvas" && option.value !== "note")
-      : options;
-  }, [isDiary, t]);
-
-  // A diary store cannot provide notes or canvases; fall back if the kind was
-  // carried over from a non-diary editor.
-  useEffect(() => {
-    if (isDiary && (kind === "canvas" || kind === "note")) setKind("image");
-  }, [isDiary, kind]);
+  const [rows, setRows] = useState("3");
+  const [cols, setCols] = useState("3");
+  const [language, setLanguage] = useState("text");
+  const [calloutType, setCalloutType] = useState("note");
+  const [title, setTitle] = useState("");
+  const kindOptions = insertTypes(isDiary);
+  const validTable = Number(rows) >= 1 && Number(rows) <= 50 && Number(cols) >= 1 && Number(cols) <= 20;
 
   useEffect(() => {
     setQuery("");
@@ -139,51 +183,76 @@ export default function InsertModal({
       item.title.toLowerCase().includes(q) || item.hint.toLowerCase().includes(q));
   }, [items, query]);
 
-  const insert = (syntax: string) => {
-    onInsert(syntax);
+  const insert = (content: InsertContent) => {
+    onInsert(content);
     onClose();
   };
+  const insertEmbed = (syntax: string) => insert({ kind: "embed", syntax });
 
-  const pickImage = async () => {
-    if (picking) return;
-    setPicking(true);
-    try {
-      const ref = await window.desktop.pickAttachment(vaultPath);
-      if (!ref) return;
-      const target = await imagePathFor(ref, vaultPath, notePath);
-      insert(`![[${serializeEmbedSpec({ kind: "image", target, size: null })}]]`);
-    } catch {
-      showToast(t["insert.pickImageFailed"], "error");
-    } finally {
-      setPicking(false);
-    }
+  const choose = (next: InsertKind) => {
+    if (next === "image" || next === "math") { onChooseImmediate(next); return; }
+    setItems(null);
+    setFailed(false);
+    setQuery("");
+    setKind(next);
   };
 
   const normalizedUrl = normalizeTargetUrl(url);
 
   const insertLink = () => {
     if (!normalizedUrl) return;
-    insert(`![[${serializeEmbedSpec({ kind: "link", target: normalizedUrl, label: label.trim() || undefined, size: null })}]]`);
+    insertEmbed(`![[${serializeEmbedSpec({ kind: "link", target: normalizedUrl, label: label.trim() || undefined, size: null })}]]`);
   };
 
-  const body = (() => {
-    if (kind === "image") {
-      return (
-        <DashedCard
-          onClick={() => {
-            if (!picking) void pickImage();
-          }}
-          label={t["insert.pickImage"]}
-          className={`${EMPTY_BODY} text-faint transition-colors hover:text-secondary ${
-            picking ? "opacity-60" : ""
-          }`}
-        >
-          {picking ? <Spinner size={20} /> : <ImageIcon size={22} />}
-          <span className="text-caption">{t["insert.pickImage"]}</span>
-        </DashedCard>
-      );
-    }
+  const insertTable = () => { if (validTable) insert({ kind: "table", rows: Number(rows), cols: Number(cols) }); };
+  const confirm = kind === "table" ? insertTable : kind === "link" ? insertLink
+    : kind === "code" ? () => insert({ kind: "code", language })
+      : kind === "callout" ? () => insert({ kind: "callout", calloutType, title }) : null;
 
+  const body = (() => {
+    if (!kind) return (
+      <div className="grid gap-4 sm:grid-cols-2">
+        {(["block", "resource"] as const).map((group) => (
+          <section key={group}>
+            <h3 className="mb-1 px-2 text-caption text-muted">{t[group === "block" ? "insert.blockGroup" : "insert.resourceGroup"]}</h3>
+            {kindOptions.filter((option) => option.group === group).map(({ kind: next, label: key, icon: Icon }) => (
+              <ItemRow key={next} title={t[key]} leading={<Icon size={15} />} onPrimaryClick={() => choose(next)} />
+            ))}
+          </section>
+        ))}
+      </div>
+    );
+
+    if (kind === "table") return (
+      <div className="grid gap-3">
+        <TableSizeGrid value={validTable ? { rows: Number(rows), cols: Number(cols) } : null}
+          onInsert={(size) => insert({ kind: "table", ...size })} />
+        <div className="grid grid-cols-2 gap-3">
+          <label className="grid gap-1 text-caption text-secondary">
+            {t["insert.tableRows"]}
+            <NumericInput value={rows} onChange={setRows} invalid={Boolean(rows) && (Number(rows) < 1 || Number(rows) > 50)} />
+          </label>
+          <label className="grid gap-1 text-caption text-secondary">
+            {t["insert.tableColumns"]}
+            <NumericInput value={cols} onChange={setCols} invalid={Boolean(cols) && (Number(cols) < 1 || Number(cols) > 20)} />
+          </label>
+        </div>
+      </div>
+    );
+
+    if (kind === "code") return <SelectButton className="w-full" value={language} onChange={setLanguage}
+      ariaLabel={t["blockCode.language"]} keyboard options={COMMON_CODE_LANGUAGES.map((value) => ({
+        value, label: value === "text" ? t["blockCode.plainText"] : value,
+      }))} />;
+
+    if (kind === "callout") return (
+      <div className="grid gap-3">
+        <SelectButton className="w-full" value={calloutType} onChange={setCalloutType} keyboard
+          ariaLabel={t["insert.calloutType"]} options={CALLOUT_TYPES.map((value) => ({ value, label: CALLOUT_DEFAULT_TITLES[value] }))} />
+        <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t["insert.calloutTitle"]}
+          aria-label={t["insert.calloutTitle"]} />
+      </div>
+    );
     if (kind === "link") {
       return (
         <div className="flex flex-col gap-3">
@@ -219,6 +288,7 @@ export default function InsertModal({
       );
     }
 
+    if (kind !== "canvas" && kind !== "note" && kind !== "pdf") return null;
     return (
       <div className="flex flex-col gap-3">
         <SearchInput value={query} onChange={setQuery} placeholder={t["insert.search"]} />
@@ -237,7 +307,7 @@ export default function InsertModal({
                 key={item.key}
                 tooltip={item.hint}
                 onPrimaryClick={() => {
-                  insert(`![[${serializeEmbedSpec({ kind, target: item.target, size: null })}]]`);
+                  insertEmbed(`![[${serializeEmbedSpec({ kind, target: item.target, size: null })}]]`);
                 }}
                 title={item.title}
                 meta={
@@ -257,13 +327,14 @@ export default function InsertModal({
     <Modal
       open
       onClose={onClose}
-      title={t["insert.title"]}
+      title={t[kindOptions.find((option) => option.kind === kind)?.label ?? "insert.title"]}
       icon={Plus}
       size="md"
       footer={(
         <>
-          {kind === "link" && (
-            <Button variant="primary" size="sm" onClick={insertLink} disabled={!normalizedUrl}>
+          {confirm && (
+            <Button variant="primary" size="sm" onClick={confirm}
+              disabled={(kind === "link" && !normalizedUrl) || (kind === "table" && !validTable)}>
               {t["insert.confirm"]}
             </Button>
           )}
@@ -273,15 +344,7 @@ export default function InsertModal({
         </>
       )}
     >
-      <div className="flex flex-col gap-4">
-        <SegmentedToggle
-          value={kind}
-          onChange={setKind}
-          stretch
-          options={kindOptions}
-        />
-        {body}
-      </div>
+      {body}
     </Modal>
   );
 }
