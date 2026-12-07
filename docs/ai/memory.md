@@ -1,17 +1,17 @@
 # 项目记忆
 
-> 最后核对：v2.0.3（2026-12-06）。本文件只保留**当前状态、活约束和最近决策**；完整历史在 [历史决策归档](decisions-archive.md)，按需 grep，不要整篇读。
+> 最后核对：v2.1.0（2026-12-07）。本文件只保留**当前状态、活约束和最近决策**；完整历史在 [历史决策归档](decisions-archive.md)，按需 grep，不要整篇读。
 
 ## 1. 当前状态
 
-- 版本 `2.0.3`：Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3。没有自动化测试 / CI；UI 一律手动验收。
+- 版本 `2.1.0`：Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3。没有自动化测试 / CI；UI 一律手动验收。
 - 进程边界：渲染层没有 Node 权限，所有 DB / 文件操作经 `window.desktop` IPC；跨进程模型只在 `src/shared/models.ts`，DB 行在 `electron/database.ts` 边界映射成 camelCase + boolean。
 - 文档分层：`AGENTS.md` 常驻硬规则、`docs/index.md` 任务路由、`skills/*` 任务清单、`docs/architecture/*` 深度文档、`docs/reference/*` 机械事实生成物。历史决策只在 `docs/ai/decisions-archive.md`。
 - 编辑器：Markdown 源码是唯一持久化；阅读 markdown-it、编辑 CodeMirror 6 decoration；块编辑走 `BlockSession` / container spec。frontmatter 在阅读与编辑视图都是只读卡片。
 - 资料库：笔记库 / PDF 库 / 白板库 / 网页资源共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd`；收藏集单一归属（未分组 = 不属于任何收藏集）。
 - 养成：能力是唯一评分锚点；等级 C–SSS 是唯一手动声明。挑战 / 赛季 / 作品 / 任务构成主流程；预测、自知度、说明书、他评、能力前置树、置信系统均已删除。
 - 日记：独立私密仓库（`growth_diary_vault`），普通 Markdown `<vault>/<YYYY>/<YYYY-MM-DD>.md`，无 frontmatter、不进资料库 / SQLite / 养成备份；今天 / 归档两个侧栏页；编年史读取当年热力图。
-- 日记元数据：`diary-activity.json`（userData，日期 + 字数，锁定可读）；`<vault>/.vault-meta` 下的 `diary-marks.json`（星标日期）与 `diary-names.json`（展示名，仅影响列表 / 热力图）；均仅解锁态读写。
+- 日记元数据：`diary-activity.json`（userData，日期 + 字数，锁定可读）；`<vault>/.vault-meta` 下的 `diary-marks.json`（星标日期）与 `diary-names.json`（展示名，用于日记工具栏、归档列表和热力图提示）；侧车仅解锁态读写。
 - UI 体系：颜色 / 圆角 / 主题用语义 token；Button 固定 5 variant × 4 size；Modal 三档（sm/md、lg、document）+ `variant="media"` 媒体舞台（仅 `ImageViewer`）；`ItemRow` 行尾不放操作、内容 modal 不放删除；控件映射与复用登记由 `docs:check` 强制。
 - 工作区：`workspace_v1` 保存现场，hydrate 合并旧标签并丢弃缺失文件；关闭行为 / 托盘 / 开机启动可配置；全局「呼出主界面」快捷键。
 - 数据：SQLite 只做索引与事务数据；收藏集 / 白板分组 / 日记星标用 `.vault-meta` sidecar；养成备份 `growth-backup` 当前 v4。
@@ -33,18 +33,15 @@
 - 编辑器块编辑必须走 `BlockSession`/container spec；直接 focus 子编辑器会破坏选区恢复。
 - `LibraryRef` 增加 `resources` 后，所有读取 `library.vaultPath` 的分支必须先窄化（`note`/`canvas`）；网页资源不是 `vault_paths` 仓库，不要给它路径、扫描、watcher 或私密逻辑。
 - 资料库分组统一走 `LibraryGroup` + `GroupNavRow` / `SectionCard` / `CollectionDialogs`；新增来源不要复制侧栏行、对话框或 `useLibraryDnd` 的状态机。
-- `docs/reference/*` 是生成物；改源码后跑 `npm run docs`，不要手改。
+- `docs/reference/*` 是生成物；改源码后跑 `npm run docs`，不要手改。`DEFAULT_SETTINGS` / `SETTING_META` 里不能写行注释（生成器按逗号切分，会把注释并进键名）。
 - 发布前核对 `release/latest.yml` 与实际安装包文件名（历史上出现过不一致）。
 
 更多见 [排错](../guides/troubleshooting.md)。
 
 ## 3. 最近决策
 
-- **D-146** 日记仓库独立化：`growth_diary_vault` 不进 `vault_paths`，只在养成模块进入。
-- **D-147** 删除赛季「相关日记」入口与 `diary:related` IPC。
-- **D-148** 图片控件不在图片上叠按钮；更换 / 移除进图片下方控制栏。
-- **D-149** 日记星标：`diary:marks` / `diary:set-mark` + `.vault-meta/diary-marks.json`。
-- **D-150** 日记热力图右键菜单；「在列表中定位」切月 + 滚动 + `--emphasis` 呼吸高亮。
+> 窗口：D-151 起；更早见归档与索引。
+
 - **D-151** `PdfRepo` 独占 PDF 库运行态；扫描与监听绑定激活实例，过期任务不写索引、不清封面、不发事件。
 - **D-152** 养成替换前必须生成可恢复的备份：与导入共用格式、媒体与体积规则，内存库试恢复并确认发布成功后才替换。
 - **D-153** 实时预览装饰合并改用 `RangeSet.update`：只替换受影响窗口，复用未变化的装饰块。
@@ -68,6 +65,12 @@
 - **D-171** 阅读和未激活编辑态共用正文与块样式，编辑操作按焦点显示。混排嵌入原位预览，触及语法时恢复源码。列表编号按结构生成，源码保留原数字。
 - **D-172** 编辑态容器共用浮栏和块命令。块对齐、题注及表格列宽保存到相邻 `island-block` 注释，保留旧表格列宽记录与 Wiki 图片布局语法的读取兼容。
 - **D-173** 编辑器顶栏、正文右键和 Callout 浮栏共用块与嵌入的插入清单。正文右键提供剪贴板操作，插入完整块时保留选中文本。
+- **D-174** 今天与过往日记、普通笔记、白板均从标题旁铅笔打开重命名弹窗。日记写展示名侧车，笔记和白板在草稿保存成功后改文件名并迁移分组路径。
+- **D-175** 列表样式统一：marker 用 CSS 形状手绘而非字体字符，阅读态与实时预览共用 `--md-list-*` 几何；无序圆点取副色 `--accent-2`，有序为正文同号的等宽数字（不加底块、右对齐），todo 保留原生 `<input>` 只换外观、勾用 SVG mask 居中。
+- **D-176** 笔记标题/加粗跟主题走：`shared/mdPalettes.ts` 按主题给 dark/light 配色，`applyAppearance` 写 `--theme-md-*`；`md_colors_fixed` 默认关，关时 `<html data-md-theme-colors>` 让 `--md-*` 指向主题值，开时用手选固定色。
+- **D-177** 正文色并入主题配色：`mdPalette.body` 缺省 = `--c-primary`，设置卡加「正文」行与 `md_body_dark/light`；标题三色避开 `bold` 与正文（冰川灰 H3 改琥珀）；色板双色改由 `ThemeDef.duotone` 显式开启，海沫青恢复单色。
+- **D-179** 笔记大纲用主题色标记当前位置，留白不足时禁止展开。阅读与编辑统一按中线跳转和跟踪。
+- 主侧栏按导航组滑移玻璃选中底，配色跟随主题；新增内置深浅双色主题「海沫青」。
 
 ## 4. 历史决策
 

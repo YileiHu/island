@@ -23,6 +23,7 @@ import {
 } from "./themeColor";
 import { normalizeThemeFx, type ThemeFx } from "./themeEffects";
 import { CHROME_PALETTES } from "./chromePalettes";
+import { MD_PALETTES, type ThemeMdPalette } from "./mdPalettes";
 
 export type ColorModeName = "dark" | "light";
 
@@ -84,6 +85,12 @@ export interface ThemeDef {
   emphasis: string;
   /** Optional second accent for decorative highlights (see design doc). */
   accent2?: string;
+  /**
+   * Draw the settings swatch as a 50/50 accent + accent2 split. Opt-in, not
+   * implied by `accent2`: a theme can own a second decorative tint (sea-glass'
+   * mint) that is the same hue family and would just look like a bug when split.
+   */
+  duotone: boolean;
   /** Optional text colour for primary buttons; defaults to the variant primaryText. */
   primaryButtonText?: string;
   /** Optional primary-button text colour on hover/press; defaults to primaryButtonText. */
@@ -94,6 +101,8 @@ export interface ThemeDef {
   light?: ThemeVariant;
   /** Decoration layer (pattern / glow / blur); absent = flat. */
   fx?: ThemeFx;
+  /** Note heading/bold colours used when md_colors_follow_theme is on. */
+  mdPalette?: ThemeMdPalette;
   /** Corner radii for --radius-chip/control/card/pill/segment. */
   radius: ThemeRadius;
 
@@ -124,6 +133,8 @@ export interface ThemeSeed {
   /** Contrast colour for selected rows and data-viz accents; defaults to the accent. */
   emphasis?: string;
   accent2?: string;
+  /** Draw the settings swatch as a 50/50 accent + accent2 split; default off. */
+  duotone?: boolean;
   /** Text colour for primary buttons; defaults to the variant primaryText. */
   primaryButtonText?: string;
   /** Text colour for primary buttons on hover/press; defaults to primaryButtonText. */
@@ -327,31 +338,16 @@ export function theme(seed: ThemeSeed): ThemeDef {
     accent: seed.accent,
     emphasis: seed.emphasis ?? seed.accent,
     accent2: seed.accent2,
+    duotone: seed.duotone ?? false,
     primaryButtonText: seed.primaryButtonText,
     primaryButtonHoverText: seed.primaryButtonHoverText,
     modes,
     fx: normalizeThemeFx(seed.fx),
+    mdPalette: MD_PALETTES[seed.id],
     radius: { ...DEFAULT_RADIUS, ...seed.radius },
   };
   if (modes.includes("dark")) def.dark = buildVariant("dark", seed);
   if (modes.includes("light")) def.light = buildVariant("light", seed);
-  // Every theme gets the sidebar hover glow. Themes that did not author a
-  // fountain get a smooth accent wash (no square texture); GENESIS keeps its
-  // cyan matrix because it ships an explicit fountain spec.
-  const fx = def.fx ?? {};
-  if (!fx.fountain) {
-    fx.fountain = {
-      color: seed.accent,
-      selectedColor: def.emphasis,
-      opacity: 0.4,
-      texture: false,
-      flow: "none",
-    };
-  }
-  // All sidebars use the flat row treatment: hover/press have no grey chip,
-  // the glow is the feedback; the selected row keeps an emphasis-coloured glow.
-  fx.sidebarRows = fx.sidebarRows ?? "flat";
-  def.fx = fx;
   return def;
 }
 
@@ -491,6 +487,25 @@ export const themes: readonly ThemeDef[] = [
       primaryText: "#115e59",
       primaryBorder: "rgba(15, 118, 110, 0.35)",
       chrome: CHROME_PALETTES.teal.light,
+    },
+  }),
+  theme({
+    mode: "both",
+    id: "sea-glass",
+    name: "海沫青",
+    nameEn: "Sea Glass",
+    accent: "#167367",
+    // Decorative mint (list bullets, hover textures), not a second identity
+    // colour — same hue family as the accent, so the swatch stays solid.
+    accent2: "#72d9c4",
+    neutral: { hue: 170, chroma: 0.007 },
+    dark: {
+      primaryText: "#72d9c4",
+      chrome: CHROME_PALETTES.seaGlass.dark,
+    },
+    light: {
+      primaryText: "#135b54",
+      chrome: CHROME_PALETTES.seaGlass.light,
     },
   }),
   theme({
@@ -636,6 +651,7 @@ export const themes: readonly ThemeDef[] = [
     accent: "#d4a53a",
     // Secondary colour, used by the theme card swatch (gold + cyan split).
     accent2: "#35c9d6",
+    duotone: true,
     // Primary buttons read cyan, not the gold interaction colour.
     primaryButtonHoverText: "#84d6df",
     emphasis: "#f0c75e",
@@ -663,22 +679,6 @@ export const themes: readonly ThemeDef[] = [
       // Large surfaces stay neutral gray-black: chrome takes no accent tint.
       chrome: "neutral",
 
-      // Sidebar rows: on hover the matrix sprays in from the dock edge with a
-      // rotated-Gaussian falloff; pressed rows brighten. `flat` drops the gray
-      // hover/selected chips so only the texture marks the row.
-      // Hover = cyan-blue fountain; the selected row switches to gold (both the
-      // matrix and the text/icon glow).
-      fountain: {
-        color: "#4fe0ea",
-        selectedColor: "#f0c75e",
-        opacity: 0.58,
-        scale: 3,
-        weight: 1,
-        reach: 130,
-        height: 70,
-        flow: "breathe",
-        flowDuration: 0.8,
-      },
       // Hovered buttons get the cyan matrix and a cyan edge instead of the
       // generic gray/gold hover fill.
       hover: { color: "#2a9fae", opacity: 0.26, scale: 3, weight: 1 },
@@ -686,7 +686,6 @@ export const themes: readonly ThemeDef[] = [
       selectedHover: { color: "#e0b24c", opacity: 0.35, scale: 3, weight: 1 },
       // Focused fields: cyan 1px border + the active-button matrix wash.
       focus: { color: "#35c9d6", textureOpacity: 0.08 },
-      sidebarRows: "flat",
       blur: 12,
     },
   }),

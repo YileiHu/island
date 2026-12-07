@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CanvasFile, CanvasGroup, CanvasGroupsFile } from "../../shared/models";
 import { useDebouncedPersist } from "../../lib/useDebouncedJsonPersist";
 import { deleteById, insertAt, moveItem, renameById } from "../../lib/collectionOps";
+import { CANVAS_CHANGED_EVENT, type CanvasChangeDetail } from "../../lib/canvas/events";
+import { normalizePath } from "../../lib/paths";
+import { renameCanvasGroupPath } from "../../shared/collectionUniqueness";
 import { relativePathInsideVault } from "../useCollections";
 
 interface GroupsState {
@@ -117,6 +120,24 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
       setLoaded(true);
       return;
     }
+    const renames: [string, string][] = [];
+    const onCanvasChanged = (event: Event) => {
+      const detail = (event as CustomEvent<CanvasChangeDetail>).detail;
+      if (!detail?.renamedFrom || !detail.renamedTo || normalizePath(detail.vaultPath) !== normalizePath(vaultPath)) return;
+      const from = relativePathInsideVault(detail.renamedFrom, vaultPath);
+      const to = relativePathInsideVault(detail.renamedTo, vaultPath);
+      if (!from || !to) return;
+      if (!saveVaultRef.current) {
+        renames.push([from, to]);
+        return;
+      }
+      const next = renameCanvasGroupPath(stateRef.current, from, to);
+      if (next === stateRef.current) return;
+      stateRef.current = next;
+      dirtyRef.current = true;
+      setState(next);
+    };
+    window.addEventListener(CANVAS_CHANGED_EVENT, onCanvasChanged);
     void (async () => {
       let next: GroupsState = { groups: [], paths: [] };
       try {
@@ -125,6 +146,7 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
         // Missing/corrupt groups file: all canvases stay ungrouped.
       }
       if (cancelled) return;
+      for (const [from, to] of renames) next = renameCanvasGroupPath(next, from, to);
       setState(next);
       stateRef.current = next;
       saveVaultRef.current = vaultPath;
@@ -132,6 +154,7 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
     })();
     return () => {
       cancelled = true;
+      window.removeEventListener(CANVAS_CHANGED_EVENT, onCanvasChanged);
     };
   }, [vaultPath, flushPending]);
 
@@ -246,20 +269,6 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
     apply({ ...current, groups });
   }, [apply]);
 
-  const renamePath = useCallback((oldRel: string, newRel: string) => {
-    const from = oldRel.toLowerCase();
-    const to = normalizeRel(newRel);
-    if (!to) return;
-    const current = stateRef.current;
-    apply({
-      groups: current.groups.map((group) => ({
-        ...group,
-        paths: group.paths.map((rel) => (rel.toLowerCase() === from ? to : rel)),
-      })),
-      paths: current.paths.map((rel) => (rel.toLowerCase() === from ? to : rel)),
-    });
-  }, [apply]);
-
   const removePaths = useCallback((rels: string[]) => {
     if (rels.length === 0) return;
     const keys = new Set(rels.map((rel) => rel.toLowerCase()));
@@ -290,7 +299,6 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
     movePath,
     removePath,
     reorderPaths,
-    renamePath,
     removePaths,
     resolveFile,
   };

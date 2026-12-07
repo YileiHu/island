@@ -58,16 +58,10 @@ export function useCanvasLibrary(vaultPath: string) {
     return file;
   }, [vaultPath]);
 
-  const rename = useCallback(async (file: CanvasFile, title: string) => {
-    const next = await window.desktop.renameCanvas(file.path, title);
-    notifyCanvasChanged(vaultPath, { renamedFrom: file.path, renamedTo: next.path });
-    return next;
-  }, [vaultPath]);
-
   const remove = useCallback(async (file: CanvasFile) => {
     await window.desktop.trashFile(file.path);
     notifyCanvasChanged(vaultPath, { deleted: file.path });
   }, [vaultPath]);
 
-  return { files, loaded, refresh, create, rename, remove };
+  return { files, loaded, refresh, create, remove };
 }

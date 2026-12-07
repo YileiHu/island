@@ -33,6 +33,12 @@ const ThemeContext = createContext<{
 
 const THEME_STORAGE_KEY = "ui_theme";
 const MODE_STORAGE_KEY = "ui_mode";
+// Variables carrying the active theme's note heading/bold palette. The
+// stylesheet aliases --md-h{1..6} / --md-bold to these while `md_colors_fixed`
+// is off (the default).
+const THEME_MD_KEYS = [
+  "--theme-md-h1", "--theme-md-h2", "--theme-md-h3", "--theme-md-bold", "--theme-md-body",
+] as const;
 // First-paint mirror: index.html reads this snapshot before React mounts so a
 // dark-only theme never flashes the system's light palette.
 const APPEARANCE_STORAGE_KEY = "ui_appearance";
@@ -70,10 +76,8 @@ function applyAppearance(appearance: ResolvedAppearance): void {
   const accent2 = theme.accent2 ?? theme.accent;
   root.style.setProperty("--accent-2", accent2);
   root.style.setProperty("--accent-2-rgb", rgbTriplet(accent2));
-  // Emphasis colour: selected-row glow + data-viz reference lines. Exposed for any shared
-  // control that needs "selected, but not the accent" semantics.
+  // Emphasis colour for diary markers and data-viz reference lines.
   root.style.setProperty("--emphasis", theme.emphasis);
-  root.style.setProperty("--emphasis-rgb", rgbTriplet(theme.emphasis));
   for (const [key, value] of Object.entries(variant.surfaces)) {
     root.style.setProperty(`--c-${key}`, value);
   }
@@ -87,23 +91,6 @@ function applyAppearance(appearance: ResolvedAppearance): void {
   root.style.setProperty("--radius-card", `${theme.radius.card}px`);
   root.style.setProperty("--radius-pill", `${theme.radius.pill}px`);
   root.style.setProperty("--radius-segment", `${theme.radius.segment}px`);
-  // ChipTabs selection glow: a theme with a highlight texture uses it,
-  // otherwise a soft radial wash of the accent. Always rewritten so switching
-  // themes never leaves the previous glow behind.
-  const glowTexture = Boolean(theme.fx?.highlight);
-  root.style.setProperty(
-    "--chip-glow-image",
-    glowTexture
-      ? "var(--fx-highlight)"
-      : "radial-gradient(ellipse at 50% 52%, rgb(var(--accent-rgb) / 0.8) 0%, rgb(var(--accent-rgb) / 0.35) 55%, transparent 78%)",
-  );
-  root.style.setProperty("--chip-glow-size", glowTexture ? "var(--fx-highlight-size)" : "100% 100%");
-  root.style.setProperty(
-    "--chip-glow-opacity",
-    glowTexture ? "var(--fx-highlight-opacity)" : "0.6",
-  );
-  root.style.setProperty("--chip-glow-blur", glowTexture ? "0px" : "3px");
-
   // Decoration layer: always clear first so switching back to a flat theme
   // removes every pattern/glow/blur the previous one left inline.
   for (const key of FX_VAR_KEYS) root.style.removeProperty(key);
@@ -113,14 +100,24 @@ function applyAppearance(appearance: ResolvedAppearance): void {
   else delete root.dataset.fx;
   if (fx.blur) root.dataset.fxBlur = "on";
   else delete root.dataset.fxBlur;
-  if (fx.flatRows) root.dataset.flatRows = "true";
-  else delete root.dataset.flatRows;
-  if (fx.flow) root.dataset.fxFlow = "breathe";
-  else delete root.dataset.fxFlow;
   if (theme.fx?.hover) root.dataset.themeHover = "on";
   else delete root.dataset.themeHover;
   if (theme.fx?.focus) root.dataset.focusFx = "on";
   else delete root.dataset.focusFx;
+  // Note heading/bold colours. Always written (and cleared when the theme has
+  // no palette) so the stylesheet can switch between these and the user's
+  // fixed values with a single data attribute.
+  for (const key of THEME_MD_KEYS) root.style.removeProperty(key);
+  const md = theme.mdPalette?.[mode] ?? theme.mdPalette?.dark;
+  if (md) {
+    root.style.setProperty("--theme-md-h1", md.h1);
+    root.style.setProperty("--theme-md-h2", md.h2);
+    root.style.setProperty("--theme-md-h3", md.h3);
+    root.style.setProperty("--theme-md-bold", md.bold);
+    // Optional: without it the stylesheet falls back to `--c-primary`, which is
+    // how a theme says "body text is just the normal text colour".
+    if (md.body) root.style.setProperty("--theme-md-body", md.body);
+  }
   root.dataset.theme = theme.id;
   root.dataset.mode = mode;
   root.style.colorScheme = mode;

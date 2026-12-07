@@ -21,6 +21,7 @@ interface ThemeDef {
   nameEn: string;
   accent: string;      // 主色 hex
   accent2?: string;    // 装饰副色（可选，见 §6）
+  duotone: boolean;    // 生成字段：设置页色板是否画成 accent/accent2 各半
   primaryButtonText?: string; // 主按钮文字色（可选；缺省 = 当前模式的 primaryText）
   primaryButtonHoverText?: string; // 主按钮 hover/press 文字色（缺省 = primaryButtonText）
   modes: ColorModeName[]; // 生成字段：这个主题真正带了哪些模式
@@ -44,7 +45,8 @@ theme({
   nameEn: "GENESIS",
   accent: "#d4a53a",         // 必填；推导出的中性色相也来自它
   emphasis: "#f0c75e",       // 可选：选中行/图表参考线重点色；缺省 = accent
-  accent2: "#35c9d6",        // 可选：装饰副色
+  accent2: "#35c9d6",        // 可选：装饰副色（不参与状态语义）
+  duotone: true,             // 可选：设置页色板画成 accent + accent2 各半；默认关
   primaryButtonHoverText: "#84d6df", // 可选：主按钮 hover/press 文字色（GENESIS 静止金色，悬停/按下青色）
   neutral: { hue: 28, chroma: 0.004 }, // 近黑、微暖；chroma≈0 就是纯中性
   ramp: "ink",               // soft | normal | punchy | ink
@@ -63,7 +65,7 @@ theme({
 | accent 变体 | `hover` = 明度 −0.05/−0.06，`text` 落在 0.72–0.88（深）/ 0.30–0.55（浅），`muted`/`border` = accent 的 alpha |
 | 文字阶梯 | 深色 0.92/0.85/0.70/0.55/0.43；浅色 0.23/0.38/0.48/0.58/0.73（OKLCH 明度） |
 | 圆角 | `chip 4 / control 8 / card 12 / pill 9999 / segment 5`（px）；`radius` 可只覆盖其中几项，0 = 方角 |
-| 重点色 | `emphasis` 用于侧栏选中行光晕、图表参考线/不确定带；缺省等于 accent，建议选一个与主色区分的颜色 |
+| 重点色 | `emphasis` 用于日记标记与图表参考线/不确定带；缺省等于 accent，建议选一个与主色区分的颜色 |
 
 OKLCH 换算、sRGB 色域裁剪、WCAG 对比度在 `src/shared/themeColor.ts`，无第三方依赖。
 
@@ -103,16 +105,54 @@ OKLCH 换算、sRGB 色域裁剪、WCAG 对比度在 `src/shared/themeColor.ts`�
 ## 6. CSS 变量契约
 
 `applyAppearance()` 写：`--accent`、`--accent-hover`、`--accent-muted`、`--accent-text`、
-`--accent-border`、`--accent-rgb`、`--accent-2`、`--accent-2-rgb`、`--emphasis` / `--emphasis-rgb` / `--emphasis-line`、
+`--accent-border`、`--accent-rgb`、`--accent-2`、`--accent-2-rgb`、`--emphasis` / `--emphasis-line`、
 `--c-*`（13 个）、`--radius-chip` / `--radius-control` / `--radius-card` / `--radius-pill` /
-`--radius-segment` 与 `--fx-*`，再设 `data-theme` / `data-mode` / `data-fx` / `data-fx-blur`。
+`--radius-segment` 与 `--fx-*`，再设 `data-theme` / `data-mode` / `data-fx` / `data-fx-blur` /
+`data-theme-hover` / `data-focus-fx`。
 
-`--accent-2` 在没有副色的主题里等于主色，所以消费点不需要分支。它只用于**装饰**（发光、
-选中装饰），选中/激活/焦点仍然只认 `--accent`，不参与状态语义。
+`--accent-2` 在没有副色的主题里等于主色，所以消费点不需要分支。它只用于**装饰**（纹理、焦点方阵），
+选中/激活/焦点仍然只认 `--accent`，不参与状态语义。
+
+### 笔记正文/标题/加粗配色（`mdPalette`）
+
+编辑器和阅读态的正文、H1–H3 与加粗默认跟着主题走：`applyAppearance()` 额外写 `--theme-md-body` /
+`--theme-md-h1` / `--theme-md-h2` / `--theme-md-h3` / `--theme-md-bold`，取
+`theme.mdPalette[mode] ?? .dark`。
+
+数据在 `src/shared/mdPalettes.ts`（与 `themes.ts` 分开，后者已经很长），结构：
+
+```ts
+interface MdPalette { h1: string; h2: string; h3: string; bold: string; body?: string }
+interface ThemeMdPalette { dark: MdPalette; light?: MdPalette }
+export const MD_PALETTES: Record<string, ThemeMdPalette>
+```
+
+`theme(seed)` 工厂里按 `seed.id` 取 `MD_PALETTES[seed.id]` 写进 `ThemeDef.mdPalette`；没登记的主题
+（含未来新增）自动回落到 `:root` / `[data-mode="light"]` 里的固定配色，不会出现空值。
+
+配色规则（新增主题时照抄这套判断）：
+
+- 莫兰迪区间：明度靠近中段、饱和偏低，避免纯正红绿蓝。
+- H1 / H2 / H3 三者**色相分离**，且都要避开 `bold` 的色相——`bold` 用的是主题自己的颜色，标题撞上去
+  就没有层级感（冰川灰的加粗是天蓝，所以它的 H3 用琥珀，不用蓝）。
+- 同时不能和**正文**靠近：正文是近中性色，明度跟任何标题都差一大截（深色模式正文 ≈ 15:1 对比度，
+  标题 5–8:1），所以即使正文带色偏（香槟的米黄），层级也还在。
+- 可以跨色系，不需要同一色系渐进。落地后建议跑一次对比度/ΔE 自检：标题与加粗、正文两两 ΔE ≥ 20，
+  深色模式对比度 ≥ 4.2、浅色模式 ≥ 4.5。
+- `bold` 优先用主题色/副色；主题色本身在正文底色上不显眼时（如中性灰主题），改用该主题的「特殊色」。
+- `body` 可选：不写就是 `--c-primary`（「默认就是当前颜色」），要色偏才写（香槟米黄、橄榄羊皮纸）。
+- 浅色模式单独给一套：同色相压暗、提饱和，保证在浅底上够读。
+
+用户可在设置「笔记文字颜色」卡片顶部用 `md_colors_fixed` 开关切回手工固定配色（默认关）。
+开关为 `false` 时 `SettingsProvider` 给 `<html>` 加 `data-md-theme-colors`，`index.css` 里这块把
+`--md-body` / `--md-h1..h6` / `--md-bold` 重指向 `--theme-md-*`；H4–H6 用 `color-mix` 从 H1–H3
+**混向正文色**派生（正文带色偏时 H4–H6 跟着偏），不单独配。开关为 `true` 时属性被移除，别名回落到
+设置页手选的颜色（含「正文」那一行）。
 
 ## 7. 装饰层（`fx`）
 
-主题可以带一个 `fx` 块，全部可选。**侧栏 hover 光晕对所有主题生效**：没有写 `fountain` 的主题由工厂自动派生一个主色平滑光（`texture: false`），GENESIS 则保留自己的青色方格矩阵。其余装饰默认关闭，不影响布局与对比度。
+主题可以带一个 `fx` 块，全部可选。默认全部关闭，不影响布局与对比度；只有 GENESIS 写了完整的
+`hover` / `selectedHover` / `focus` / `blur`，其余主题是平底。
 
 ```ts
 theme({
@@ -122,16 +162,13 @@ theme({
     chrome: "neutral",
     // 页面柔光：可选（radial 光源 / linear 渐变，数组靠前的图层在上）
     bloom: [{ kind: "linear", color: "#d4a53a", opacity: 0.1, angle: 180, fade: 0.5 }],
-    // 侧栏渐变：另一套可选消费位（本主题未用）
-    sidebar: [{ kind: "linear", color: "#d4a53a", opacity: 0.55, angle: 180, fade: 0.85 }],
     pattern: { kind: "matrix", scale: 4, opacity: 0.06, color: "#35c9d6" },
-    // 按钮/选中卡的矩阵高亮：整齐方格 + 径向渐隐
-    highlight: { color: "#35c9d6", opacity: 0.6, scale: 4, weight: 2 },
-    // 侧栏行 hover 喷泉：从 dock 边缘喷入，垂直高斯衰减，按下更亮
-    fountain: { color: "#4fe0ea", selectedColor: "#f0c75e", opacity: 0.58, scale: 3, weight: 1, reach: 130, height: 70, flow: "breathe", flowDuration: 0.8 },
-    // 侧栏行不要灰色 hover/选中底，只留喷泉（hover 蓝色、选中金色）
-    sidebarRows: "flat",
-    glow: 12,      // px，accent 高亮周围的副色光晕
+    // 按钮 hover 的矩阵纹理：整齐方格 + 径向渐隐
+    hover: { color: "#35c9d6", opacity: 0.6, scale: 4, weight: 2 },
+    // 已选中项 hover 的矩阵纹理（保留自己的选中底色）
+    selectedHover: { color: "#e0b24c", opacity: 0.35, scale: 3, weight: 1 },
+    // 字段聚焦：1px 描边 + 方阵纹理
+    focus: { color: "#35c9d6", textureOpacity: 0.08 },
     blur: 18,      // px，浮动面板的玻璃模糊
   },
 });
@@ -152,24 +189,18 @@ theme({
 `matrix` 额外用 `color` 画稀疏亮格（每瓦片约 4% 的格子、透明度 0.2–0.55），底下的方格阵列固定是
 白色 `opacity`；瓦片 24×24 格，换主题不会闪光或抖动。
 
-**柔光（`bloom` / `sidebar`）**：一个 `BloomSpec` 或数组（数组靠前的图层在上），两种形态：
+**柔光（`bloom`）**：一个 `BloomSpec` 或数组（数组靠前的图层在上），两种形态：
 `kind: "radial"`（`x`/`y` 中心、`size` 半径百分比、`aspect` 纵向比例）和 `kind: "linear"`
 （`angle` 角度）。共同参数 `opacity`（0–0.85）、`color`（默认主色）、`fade`（颜色消失位置，0.15–0.95）。
-`sidebar` 画进侧栏 dock（叠在原有 accent 渐变之上），`bloom` 画在页面底纹下面——两者是同一套
-数据形状，只是消费位置不同。
+`bloom` 画在页面底纹下面，是页面唯一的大面柔光层。
 
 **大面中性（`chrome`）**：默认 `"accent"`，侧栏/工具栏的 2–12% tint 用主色；设为 `"neutral"` 时
 `--chrome-tint` 换成主题的 `muted` 文字灰，于是侧栏、工具栏、页面都只剩中性灰阶，金色只出现在
 交互与高亮上。
 
-**高亮（`highlight`）**：一个 1 格/瓦片的 SVG（默认 4px 栅格、2px 方格），由 CSS 的径向 mask
-渐隐成"一片光晕"，可画在 `ChipTabs` 选中项背后的 `.chip-tabs-thumb` 上。**可选**：不写
-`highlight` 时 ChipTabs 用主色径向光晕；目前所有内置主题都用平滑光（GENESIS 也是金色光晕）。
-它**不是**页面底纹：只出现在选中项背后，整齐排列、中心亮边缘淡。
-
 **共享 hover 纹理（`hover`）**：可选的 `HighlightSpec`（颜色 / 透明度 / 栅格 / 方格），
 渲染成 `--fx-hover-image` / `--fx-hover-size` / `--fx-hover-opacity` / `--fx-hover-border`。
-任何可交互元素加 `.theme-hover` 即可复用：`Button`（非 active / 非 danger）、`SelectButton` 触发器、未激活的顶栏 tab、`DropdownMenuItem` / `ContextMenu` 的非危险项。`SegmentedToggle` / `ChipTabs` 保留自己的 hover 语言，不叠纹理。`ChipTabs` 保留自己的 chip 光晕 hover，不叠加这层。
+任何可交互元素加 `.theme-hover` 即可复用：`Button`（非 active / 非 danger）、`SelectButton` 触发器、未激活的顶栏 tab、`DropdownMenuItem` / `ContextMenu` 的非危险项。`SegmentedToggle` 和 `ChipTabs` 用浅色块表示悬停。
 `::before` 在 hover 时铺纹理、`::after` 画 1.5px 边框（GENESIS 再压暗 30%）；GENESIS 的 `fx.hover` 用青色方格 + 青色边，
 并给悬停项 5% 青色底；纹理透明度 0.26。`danger` / 危险菜单项和已激活项不套用。
 没写 `hover` 的主题：纹理 `none`、边框透明，元素保持原来的 hover 样式。
@@ -178,28 +209,9 @@ danger 是动作而不是可持续选中态，**不参与 active**；`.theme-hov
 它把 hover 层换成 `--fx-selected-hover-*`，并保留元素自己的选中底色。已接入：激活 tab、`Button active`（顶栏养成/仓库/设置图标）、`DropdownMenuItem active`（被选中的笔记库）。GENESIS 的当前 tab 用金色方格；它的 1.5px 边框和青色版一样与背景混 30% 压暗，亮度对齐。没有 `hover` / `selectedHover` 的普通主题：hover 不出现纹理，也不出现额外边框，只保留控件原来的 hover 填充。
 
 **字段 focus（`focus`）**：可选 `{ color, textureOpacity }`，渲染成 `--focus-border-color` / `--focus-texture-opacity`。GENESIS 使用 2px 视觉青色边框 + active 按钮同款的 3px/1px 青色方阵纹理（8%）；不画四角、不叠金色内环。其他主题没有 `focus` 时保留视觉 2px 强调色边框，不加 ring。
-**侧栏光晕（`fountain`）**：默认是主色平滑光（`texture: false`），GENESIS 用同一款方格瓦片。
-mask 是"转 90° 的正态分布"——`radial-gradient(130% 70% at -2% 50%, …)` 以行左缘为中心，横向衰减、
-纵向高斯，所以 hover 时像从 dock 边缘喷进来、越往里越散。挂在 `.fx-fountain`（`NavItem` 自带）的
-`::before` 上：默认透明，`:hover` 是主色的 `opacity × 1.35`，选中行静止是 `emphasis` 的
-`opacity × 1.15`，`:active` 再乘 1.7（按下最亮，hover 比选中常亮更亮）。
-参数：`opacity` / `scale` / `weight` / `reach`（横向%）、`height`（纵向高斯半径%）、`texture`
-（`false` = 平滑光，默认 `true` 方格）；`selectedColor` 单独给选中行换色（手写时缺省沿用 `color`，
-自动派生时等于主题的 `emphasis`）。`color` 是 hover 的颜色，`selectedColor` 是选中行的常亮重点色；
-文字和图标本身不加发光。
-伪元素向左多伸 `--fx-fountain-bleed`（默认 32px），把渐变原点推到窗口外，被容器左缘裁掉后，
-可见部分正好从窗口边缘开始喷——**不需要改任何边距或布局**。
 
-文字和图标保持主题原本的颜色/对比度，不做 `text-shadow` 或 `drop-shadow` 发光；反馈只来自行背后的光晕。
-
-**平底侧栏行（`sidebarRows`）**：现在**所有主题默认 `"flat"`**：根节点带 `data-flat-rows`，
-`NavItem` 的灰色 hover/选中底都被去掉，hover 和按下都只有光晕，没有背景块。显式写 `"tint"`
-可以退回旧的灰色行底。
-选中行（`aria-current="page"`）静止时是 `emphasis` 重点色光晕，亮度 `opacity × 1.15`；
-一旦 hover 就切回主色（hover 优先），移开后回到重点色。mask 在行右缘前收束
-（约 94% 宽度处归零），纹理不会被行边界切断。
-可选 `flow: "breathe"`：矩阵原地呼吸（GENESIS；`flowDuration` 是每个方向的时长，默认 0.8s，
-所以一呼一吸约 1.6s）；按下时暂停呼吸、直接给按下亮度，`prefers-reduced-motion` 时关闭。
+侧栏行的 hover / 选中底由 `SidebarNavigation` 自己用 `accent` 和主题圆角绘制玻璃，不再消费 `fx`：
+未选中行悬停用更淡的玻璃面，选中底在组内滑移。
 
 数值全部在 `normalizeThemeFx()` 里夹取，未知 kind / 非 hex 颜色在模块加载时直接报错。
 
@@ -216,13 +228,9 @@ fx 的主题为合成层付费。首帧只有 `base` 纯色，图案在 React �
 |---|---|---|
 | `body` / `.app-main` 背景 | `--fx-image` / `--fx-size` / `--fx-repeat` | `none`，纯色底；三个列表一一对应（图案各层 + 柔光各层） |
 | `.chrome-bg` / `.toolbar-band` 的大面 tint | `--chrome-tint`（默认 `var(--accent)`，`chrome: "neutral"` 时为 `rgb(var(--c-muted))`） | 主色淡洗 |
-| `.chip-tabs-thumb`（ChipTabs 选中项） | `--chip-glow-image` / `--chip-glow-size` / `--chip-glow-opacity` / `--chip-glow-blur`（有 `highlight` 时取 `--fx-highlight` 纹理，否则用 accent 径向光） | 无背景、无光晕 |
 | `.field-inset:focus` 的外框/方阵纹理 | `--focus-border-color` / `--focus-texture-opacity`（`data-focus-fx`） | 无外框/纹理，保留原 focus 环 |
-| `.fx-fountain`（`NavItem`）的 `::before` | `--fx-fountain` / `--fx-fountain-size` / `--fx-fountain-opacity` / `--fx-fountain-mask` | 所有主题都有：默认主色平滑光，GENESIS 为方格纹理；无 `fx` 时自动派生 |
-| `[data-flat-rows]`（仅 `NavItem`） | `data-flat-rows` 属性 | 所有主题默认开启；写 `sidebarRows: "tint"` 可恢复灰色行底 |
 | chrome 顶缘高光 | 已移除（header / 侧栏 / 工具栏都不再画） | — |
 | `.theme-hover` / `.theme-hover-accent` 的 `::before` / `::after`（Button / 顶栏 tab / 菜单项） | `--fx-hover-image` / `--fx-hover-size` / `--fx-hover-opacity` / `--fx-hover-border`（`data-theme-hover` 控制 hover 底色） | 无纹理、透明边，元素走原 hover |
-| `.accent-ring` 外发光 | `--fx-glow` + `--accent-2-rgb` | 0px，无阴影 |
 | `.panel-floating` 毛玻璃 | `--fx-blur` | 无 backdrop-filter |
 
 **扩展规则**：新效果 = 在 `themeEffects.ts` 加一个生成器 + 一张 kinds 表项 + 必要时给共享类加
@@ -233,26 +241,22 @@ fx 的主题为合成层付费。首帧只有 `base` 纯色，图案在 React �
 
 ### 已实现的示例：GENESIS（`genesis`）
 
-内置主题里带完整 `fx` 的一条（其他主题只有自动派生的侧栏光晕），也是“中性大面 + 金色交互 + 侧栏矩阵喷泉”的参考实现：
+内置主题里带完整 `fx` 的一条（其他主题是平底），也是「中性大面 + 金色交互 + 青色方阵纹理」的参考实现：
 
 - 仅深色（`mode: "dark"`）：浅色模式下应用会锁定深色并显示「仅深色」。
 - **大面全部中性**：`chrome: "neutral"`，侧栏/工具栏的 tint 换成 `muted` 灰；页面是纯色炭灰
   `base #080809`，面板 `surface #0e0e10`、浮层 `elevated #161619`、线 `line #1c1c20`。
-  没有侧栏渐变、没有页面图案。
+  侧栏的基础渐变保持中性灰阶，页面没有图案。
 - 金 `#d4a53a`（强调 `#f0c75e`）只出现在交互上：当前标签/链接/焦点/边框，`primaryMuted` 12%、`primaryBorder` 30%；
-  胶囊和选中卡片就是金色 tint + 金色边，**不叠任何纹理或光晕**；侧栏与 ChipTabs 的选中光晕都统一用
-  金色平滑光；按钮 hover 例外，用 `hover` 的青色方格 + 青色边，当前 tab hover 用 `selectedHover` 的金色方格。
+  胶囊和选中卡片用金色 tint + 金色边，主侧栏、分段选项和 ChipTabs 的选中项用金色直角色块。
+  按钮 hover 用 `hover` 的青色方格 + 青色边，当前 tab hover 用 `selectedHover` 的金色方格。
 - **整主题方角**：`radius` 全 0，按钮、输入框、卡片、菜单、标签页、分段控件与图标按钮（`rounded-pill`）都没有圆角；
   其他主题保持默认 4/8/12/9999，不受影响。
 
-- **侧栏 hover 喷泉**：`fountain` 让侧栏每一行（`NavItem`）hover 时从 dock 左缘喷入方格，
-  纵向按高斯衰减、横向向里扩散，按下时亮度 ×1.7；`sidebarRows: "flat"` 去掉了灰色 hover/选中底，
-  选中行静止时是金色喷泉，hover 时切回蓝色。
-- 喷泉的左缘是伪元素向左多伸 32px、被容器裁出来的，**没有改任何 padding/margin**，所以其他主题
-  的布局完全不受影响。
+- **侧栏玻璃**：应用侧栏的悬停面与选中底都沿用金色玻璃，由 `SidebarNavigation` 用 `accent` + 主题圆角绘制。
 - `blur 12`（白板浮动详情面板）。
-- 想更亮/更暗：改 `accent`、`fountain.opacity`（0.4–0.7）、`fountain.flowDuration`（0.6–2）；
-  想换成另一套质感：把 `highlight` 换成 `pattern`（页面底纹）或 `sidebar`（侧栏渐变）。
+- 想更亮/更暗：改 `accent` 与 `hover` / `selectedHover` 的 `opacity`（0.2–0.4）；
+  想换成另一套质感：把 `hover` 换成 `pattern`（页面底纹）或 `bloom`（页面柔光）。
 
 ## 8. 尚未做
 
@@ -265,7 +269,9 @@ fx 的主题为合成层付费。首帧只有 `base` 纯色，图案在 React �
 - 切换主题：深浅两套都立即生效，重启保留。
 - 单模式主题：模式控件禁用且提示正确；系统模式切换不改变生效模式。
 - 首帧：深色专属主题 + 系统浅色启动，不闪浅色；窗口边缘/快速记录小窗同色。
-- 设置页主题卡：预览色板取主题支持的变体，徽章正确。
-- 装饰：加 fx 的主题能看到图案（页面留白处、不压面板）、ChipTabs 选中项的副色光晕、侧栏 hover 光晕、浮动面板模糊；
-  切回普通主题后图案/模糊消失，侧栏光晕改成该主题主色的平滑光。
+- 设置页主题卡：预览色板取主题支持的变体，徽章正确；色板只有 `duotone` 主题（GENESIS）是双色拼接，海沫青等带 `accent2` 的主题仍是单色。
+- 装饰：加 fx 的主题能看到图案（页面留白处、不压面板）、hover 方阵、字段聚焦纹理、浮动面板模糊；
+  切回普通主题后图案/纹理/模糊全部消失，控件回到原 hover / focus 表现。
 - 编辑器标题/加粗、弹窗、菜单、PDF 封面在主题下仍可读（图案不降低正文对比度）。
+- 笔记配色：换主题后 H1–H3 与加粗跟着变（深浅两模式各看一次）；打开 `md_colors_fixed` 后立刻
+  回落到设置页手选的四色、色板可编辑；关掉开关又变回主题配色。

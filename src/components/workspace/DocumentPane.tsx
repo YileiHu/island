@@ -1,5 +1,4 @@
 import { lazy, Suspense, useMemo, useState } from "react";
-import { Pencil, PencilOff } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { dateKey } from "../../lib/dates";
@@ -16,7 +15,7 @@ import { relKey } from "../pdf/types";
 import { toRelativePath } from "../useCollections";
 import type { EmbedOpenTarget } from "../embeds/model";
 import Button from "../Button";
-import RenameModal from "../RenameModal";
+import DiaryRenameModal from "../DiaryRenameModal";
 import Spinner from "../Spinner";
 
 // Heavy document stacks load with the first tab of their kind: CodeMirror +
@@ -170,10 +169,8 @@ export default function DocumentPane({
             diaryName={diaryNote ? diaryName : undefined}
             onRenameDiary={diaryNote && diaryDate ? () => setRenameDate(diaryDate) : undefined}
             isDiary={diaryTab}
-            renamable={!diaryTab}
-            onClose={close}
             onNoteGone={close}
-            onNoteRenamed={handleNoteRenamed}
+            onNoteRenamed={diaryTab ? undefined : handleNoteRenamed}
             onOpenWikilink={(target) => {
               if (diaryTab) {
                 showToast(t["editor.diaryLinksUnsupported"], "error");
@@ -185,25 +182,11 @@ export default function DocumentPane({
           />
         </Suspense>
         {diaryNote && (
-          <RenameModal
-            open={renameDate !== null && renameDate === diaryDate}
-            initialValue={renameDate ? diaryNames.names.get(renameDate) ?? "" : ""}
-            title={t["growth.diary.renameTitle"]}
-            icon={Pencil}
-            placeholder={t["growth.diary.renamePlaceholder"]}
+          <DiaryRenameModal
+            open={visible && renameDate !== null && renameDate === diaryDate}
+            name={diaryName}
             onClose={() => setRenameDate(null)}
-            onSubmit={async (name) => {
-              if (!renameDate) return;
-              await diaryNames.setName(renameDate, name);
-            }}
-            secondaryAction={renameDate && diaryNames.names.has(renameDate) ? {
-              label: t["growth.diary.nameClear"],
-              icon: PencilOff,
-              onClick: () => {
-                if (renameDate) void diaryNames.setName(renameDate, "");
-                setRenameDate(null);
-              },
-            } : undefined}
+            onSave={(name) => renameDate ? diaryNames.setName(renameDate, name) : Promise.resolve(false)}
           />
         )}
       </div>
@@ -237,6 +220,7 @@ export default function DocumentPane({
             onToggleSplit={toggleSplit}
             onBackToLibrary={backToLibrary}
             onClose={close}
+            onRenamed={(path, title) => updateDoc(tab.id, { path, title })}
             onOpenTarget={(target) => {
               if (target.kind === "note") {
                 openDoc(makeNoteDoc(tab.vaultPath, target.path, target.title));

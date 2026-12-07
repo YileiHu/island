@@ -3,6 +3,7 @@ import { ChevronDown, GitCommit, Layers, Sparkles } from "lucide-react";
 import GlowBadge from "./GlowBadge";
 import NavItem from "./NavItem";
 import CollapsibleSidebar from "./CollapsibleSidebar";
+import { SidebarNavigation } from "./Sidebar";
 import { ModuleSidebar } from "./AppSidebarSlot";
 import { useToolbarContribution } from "./toolbar/ToolbarProvider";
 import changelog, { type ChangelogEntry, type ChangelogHighlight } from "../data/changelog";
@@ -100,22 +101,23 @@ export default function ChangelogView({ active }: { active: boolean }) {
     <div className="h-full flex">
       <ModuleSidebar active={active}>
         <CollapsibleSidebar>
-
-          <nav className="space-y-0.5">
-            {groups.map((group, index) => (
-              <Fragment key={group.major}>
-                {index === baselineIndex && baselineIndex > 0 && (
-                  <div role="separator" className="my-2 border-t border-line/70" />
-                )}
-                <NavItem
-                  onClick={() => selectMajor(group.major)}
-                  active={activeMajor === group.major}
-                  leading={<Layers size={14} />}
-                  label={`v${group.major}`}
-                  trailing={group.entries[0]?.version ?? ""}
-                />
-              </Fragment>
-            ))}
+          <nav>
+            <SidebarNavigation className="grid gap-0.5">
+              {groups.map((group, index) => (
+                <Fragment key={group.major}>
+                  {index === baselineIndex && baselineIndex > 0 && (
+                    <div role="separator" className="my-2 border-t border-line/70" />
+                  )}
+                  <NavItem
+                    onClick={() => selectMajor(group.major)}
+                    active={activeMajor === group.major}
+                    leading={<Layers size={14} />}
+                    label={`v${group.major}`}
+                    trailing={group.entries[0]?.version ?? ""}
+                  />
+                </Fragment>
+              ))}
+            </SidebarNavigation>
           </nav>
         </CollapsibleSidebar>
       </ModuleSidebar>

@@ -9,15 +9,17 @@
 //   - no duplicate value exports across shared modules
 //   - every shared component must be listed in docs/guides/ui-kit.md
 //
-// Only Node built-ins are used so the scripts run without npm install.
+// The card placement rule uses Vite's JSX parser to inspect component ancestry.
 
 import path from "node:path";
+import { parseSync, Visitor } from "vite";
 import { read, walk } from "./reference.mjs";
 
 // Files that are the source of color data, not consumers of the palette.
 // Keep this list short and always document why a file is exempt.
 const COLOR_DATA_FILES = new Map([
   ["src/shared/themes.ts", "theme surface/accent data"],
+  ["src/shared/mdPalettes.ts", "per-theme note heading/bold palettes"],
   ["src/shared/settings.ts", "default markdown heading/bold colors"],
   ["src/lib/colors.ts", "tag/resource color palette"],
   ["src/components/pdf/pdfjs.ts", "PDF canvas white background"],
@@ -187,13 +189,58 @@ function checkDropdownUsage() {
   return { errors };
 }
 
+function checkSegmentedTogglePlacement() {
+  const errors = [];
+
+  for (const file of sourceFiles().filter((file) => file.endsWith(".tsx"))) {
+    const text = read(file);
+    if (!text.includes("SegmentedToggle")) continue;
+    const { program, errors: parseErrors } = parseSync(file, text);
+    if (parseErrors.length) {
+      errors.push(`${file}: could not validate card placement: ${parseErrors[0].message}`);
+      continue;
+    }
+    const toggles = new Set(["SegmentedToggle"]);
+    const cardAliases = new Set();
+    for (const statement of program.body) {
+      if (statement.type !== "ImportDeclaration") continue;
+      const localName = statement.specifiers.find((item) => item.type === "ImportDefaultSpecifier")?.local.name;
+      if (!localName) continue;
+      const component = path.posix.basename(statement.source.value, ".tsx");
+      if (component === "SegmentedToggle") toggles.add(localName);
+      if (component.endsWith("Card")) cardAliases.add(localName);
+    }
+
+    const cards = [];
+    const tagName = ({ openingElement: { name } }) => name.type === "JSXMemberExpression" ? name.property.name : name.name;
+    const isCard = (name) => name?.endsWith("Card") || cardAliases.has(name);
+    new Visitor({
+      JSXElement(node) {
+        const name = tagName(node);
+        const card = cards.at(-1);
+        if (card && toggles.has(name)) {
+          const line = lineOf(text, node.start);
+          errors.push(`${file}:${line}: SegmentedToggle belongs outside ${card}; place it in the page toolbar (docs/guides/ui-kit.md).`);
+        }
+        if (isCard(name)) cards.push(name);
+      },
+      "JSXElement:exit"(node) {
+        if (isCard(tagName(node))) cards.pop();
+      },
+    }).visit(program);
+  }
+
+  return { errors };
+}
+
 export function checkReuse() {
   const style = checkStyleRules();
   const duplicates = checkDuplicateExports();
   const docs = checkSharedComponentDocs();
   const dropdowns = checkDropdownUsage();
+  const segmented = checkSegmentedTogglePlacement();
   return {
-    errors: [...style.errors, ...duplicates.errors, ...docs.errors, ...dropdowns.errors],
+    errors: [...style.errors, ...duplicates.errors, ...docs.errors, ...dropdowns.errors, ...segmented.errors],
     warnings: [],
     checkedFiles: sourceFiles().length,
   };

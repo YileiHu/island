@@ -66,7 +66,7 @@
 | 渲染 | `src/components/editor/calloutSubEditor.ts` | callout 正文的嵌套迷你 live-preview 编辑器。 |
 | markdown | `src/components/editor/markdown.ts` | markdown-it 工厂：插件、core/inline/renderer 规则、frontmatter 与大纲。 |
 | markdown | `src/components/editor/MarkdownPreview.tsx` | 阅读视图：渲染、标题折叠、大纲高亮、滚动容器。 |
-| markdown | `src/components/editor/OutlineCard.tsx` | 浮层大纲卡片，两种模式共用外观。 |
+| markdown | `src/components/editor/OutlineCard.tsx` | 浮层大纲（无底板）。 |
 | markdown | `src/components/editor/folds.ts` | 标题折叠状态（localStorage `ui_md_folds`）与折叠键生成。 |
 | hydration | `src/components/editor/markdownHydration.ts` | 渲染后处理：callout 图标、嵌入卡片挂载、链接/任务点击分发。 |
 | 工具 | `src/components/editor/taskToggle.ts` | 按序号翻转源码中的任务复选框。 |
@@ -98,7 +98,7 @@
 
 `NoteEditor` 用 `EditorState.create({ doc: note.content, extensions: [...buildExtensions(hooks, options), updateListener] })` 建唯一的编辑视图。`buildExtensions` 的顺序是有意的：
 
-**嵌入模式**：`NoteEditor` 可传 `embedded` / `initialMode` / `renamable` 挂在模块页（目前是养生日记的今天页）。嵌入时隐藏返回资料库、关闭、分屏与内联重命名，工具栏只保留编辑/阅读切换与插入，并使用独立 toolbar scope。嵌入编辑器不会收到 App 级切换阅读/编辑快捷键，模块页需自己做入口。
+**嵌入模式**：今天页用 `embedded` / `initialMode` 挂载编辑器，编辑器提供模式切换和插入，模块提供标题与日记命名。普通笔记从标题旁打开 `RenameModal`，提交块会话并写完正文后才改文件名。
 
 1. `schemeCompartment` / `indentCompartment` / `wrapCompartment`（运行时可 reconfigure，不重建视图）。
 2. `history()`、`dropCursor()`、`allowMultipleSelections`、`bracketMatching()`、`search({ top: true })`；**刻意不加 `drawSelection()`**，让选区严格贴合可见文字，不覆盖被隐藏的行首语法。
@@ -122,6 +122,8 @@
 **块布局**：`blockLayout.ts` 统一解析表格、独立公式、代码、Callout 和独占一行的嵌入附带的 `island-block` 注释。注释与块隔一空行，随块选中、复制和删除。Callout 正文通过原有写回机制保留 `>` 前缀。`align`、`caption` 和 `w` 仅保存已设字段，缺失时使用默认布局。顶层表格继续读取旧 `island-table`，修改布局时合并。独占一行的 Wiki 图片沿用引用内的对齐和题注。阅读解析仍禁用原始 HTML。
 
 **阅读与编辑外观**：共用正文尺寸、属性卡、代码语言角标、表格换行规则、行内样式和提示卡类型图标。代码行数进右键菜单，公式输入区仅在编辑时展开，块焦点用内描边。编辑器按语法树显示列表编号、引用边线和分隔线，选择进入标记时恢复源码。
+
+**列表**：两模式共用 `--md-list-*`（规格见 `ui-kit.md`）。marker 用 CSS 形状而非字符，`ListMarkerWidget` 只输出 `class` + `data-label`；`start` 由 `ordered_list_start` 写成 `--md-list-start`；光标入行恢复源码 `- `，槽宽固定不抖。
 
 `BlockSession`（`blockState.ts`）字段：`id`（单调递增，旧回调靠它失效）、`kind`、`mode`（`container` 卡片内编辑 / `source` 整块源码）、`from`/`to`（随 `ChangeSet` 映射）、`anchor`（逻辑锚点）、`restore`（无改动退出时光标回到哪）、`target`（具体单元格/行/标题/正文）。一个 `EditorView` 同时最多一个会话；`activeEditors` 是 `WeakMap<EditorView, ActiveBlockEditor>`，`registerBlockEditor` 由 widget 在 `toDOM` 时注册、`destroy` 时注销。
 
@@ -192,8 +194,8 @@
 - **CRLF**：载入时用 `note.content.includes("\r\n")` 记住 `crlfRef`，CM doc 内始终是 LF；保存时统一替换成 `\r\n`。外部重载时先归一化成 LF 再比较。不要假设 `doc.toString()` 能原样写回文件。
 - **Ctrl/Cmd+S**：CM keymap 的 `Mod-s` → `hooks.onSave` → `doSave`；容器字段内的 `Mod-s` 被字段自身拦下，先提交再保存。Unmount 时先 `commitActiveBlock`、再存一次、再 `destroy`。
 - **外部重载/冲突**：`onVaultUpdated` 在 dirty 或存在容器会话时直接跳过；否则读文件、比较后以 `Transaction.remote` + `addToHistory: false` 整篇替换（外部改动不可撤销），`updateListener` 发现所有事务都带 `remote` 标注时不触发自动保存。目前没有「双方都改」的合并 UI：有未保存修改时外部改动被忽略。
-- **阅读⇄编辑锚点**：切换前 `captureScrollAnchor(mode)` 记录锚点。阅读→编辑用渲染标题的 `data-source-line` 取源码区段、段内比例与中线 token；阅读画面保留到 CodeMirror 测量定位完成（token 优先，否则区段高度比例；250ms 兜底）再切换。编辑→阅读按源标题行号映射回渲染标题，再恢复滚动与 token。源码与渲染标题序号可能不一致；跨模式定位以 `data-source-line` 为准。
-- **大纲**：阅读态用 `env.outline`（`hd-N` id）+ `scrollend` 算高亮；编辑态用 `sourceHeadings`（跳过 fenced code）把 1-based 行号当 id，`jumpToEditHeading` 走 `scrollIntoView(..., { y: "start" })` 并加 `jumpLock` 防抖，只在可能改到标题集合时重扫。
+- **阅读⇄编辑锚点**：`captureScrollAnchor` 按 `data-source-line` 映射标题区段，优先还原中线 token，找不到时按段内高度比例定位。阅读画面保留到 CodeMirror 测量完成（250ms 兜底）。
+- **大纲**：阅读用 `hd-N`，编辑用源码行号（跳过 fenced code）。`outlineScroll.ts` 统一点击和跟踪的中线参照。编辑逐帧接近并实测落位，测不到时用 CodeMirror 原生居中。滚动中保持点击项，首尾受限时保持到用户再滚动。笔记留白不足时强制折叠，多出 24 px 后恢复手动偏好。
 - **拖动滚动条**：主编辑区保留原生滑块外观，`editorScrollbar.ts` 在滚动条槽内接管拖动。位移按帧换算为滚动增量，沿用 CodeMirror 校正后的当前位置。
 - **折叠**：阅读态把每个标题的后续兄弟节点包进 `.md-fold-body`，状态由 `folds.ts` 存 localStorage `ui_md_folds`（键 `h{level}:{text}#{occurrence}`），折叠体 `display: none`，大纲跳转前先 `unfoldRef` 展开；编辑态只有代码块折叠（`codeFoldField`），`toggleCodeFoldAt` 先把选区挪到块外。标题折叠只有阅读视图消费。
 
@@ -208,7 +210,7 @@
 7. **方向键不能进入隐藏源码**：`atomicRanges` 只覆盖整块 replace；渲染态表格的 `tableTab` 返回 `true` 但不移动光标；块内移动由 `focusAdjacentBlock`/`moveOutOfBlock` 负责。
 8. **callout 正文是独立编辑器**：`escapePolicy` 只在子编辑器内部没有活动块/聚焦块时才把 Esc、Ctrl/Cmd+Enter 交给父会话；`onCommit` 用 `queueMicrotask` 推迟，避免在自身 keydown 中销毁 widget。
 9. **粘贴/插入图片产出 `![[target]]`**（不是 `![]()`）；ref 是库内正斜杠相对路径，显示时才转 `vault-file://`；私有仓库未解锁会 toast 失败，别吞异常。
-10. **React 严格模式**：`MarkdownPreview` 的折叠 effect 有幂等 guard 和 `foldBuildKeyRef`，`mountEmbedCard` 用 rAF 延后 `createRoot`（react#37804），`NoteEditor` 的建视图 effect 用 `cancelled` 防泄漏。重跑 effect 不能重复包折叠体或重复挂 React root。
+10. **React 严格模式**：`MarkdownPreview` 在折叠 effect 清理时还原节点，折叠按钮用 portal 挂载。`mountEmbedCard` 用 rAF 延后 `createRoot`（react#37804），`NoteEditor` 的建视图 effect 用 `cancelled` 防泄漏。
 11. **块级 decoration 必须来自 StateField**（`decorationsField`），不能由 ViewPlugin 动态给出；ViewPlugin 只做 `parseViewportOnDemand`、聚焦高亮这类无 block decoration 的事。
 12. **外部重载不写回**：`Transaction.remote` 的 update 不排自动保存；有 dirty 或容器会话时 watcher 更新被忽略；会话字段遇到 remote 事务直接清空。
 13. **任务勾选是整篇替换**：`handleToggleTask`/`toggleTaskInSource` dispatch 一个覆盖全文的 change，撤销粒度是整篇，不是单行。

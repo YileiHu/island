@@ -247,6 +247,18 @@ md.core.ruler.after("inline", "table_nowrap", (state) => {
     tokens[i].attrJoin("class", "md-cell-nowrap");
   }
 });
+// Ordered lists number themselves with a CSS counter, which cannot read the
+// `start` attribute. Hand the offset to the stylesheet as a custom property so
+// a list written as "5." still starts at five.
+md.core.ruler.after("inline", "ordered_list_start", (state) => {
+  for (const token of state.tokens) {
+    if (token.type !== "ordered_list_open") continue;
+    const start = Number(token.attrGet("start"));
+    if (Number.isFinite(start) && start > 1) {
+      token.attrSet("style", `--md-list-start:${start - 1}`);
+    }
+  }
+});
 md.use(markPlugin);
 md.use(taskLists, { enabled: true, label: true });
 // Obsidian-style $...$ / $$...$$ math (KaTeX options pass through as extras)

@@ -2,7 +2,7 @@
 
 本地优先的个人知识管理桌面应用（Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3）：笔记库、PDF 库、白板库、网页资源与养成（含任务）集中在单窗口里；笔记是普通 `.md` 文件。
 
-**先读**：`docs/index.md`（任务定位表）、`docs/ai/memory.md` 的「当前状态 / 活约束」（不读历史决策）。需要历史原因时按 D-id 或关键词 `grep` `docs/ai/decisions-archive.md`，**不要整篇读**；常用结论速查 `docs/ai/decisions-index.md`。改编辑器/白板/数据层前，只读对应 `docs/architecture/*` 的相关章节与 `skills/*`。
+**先读**：`docs/index.md`（任务定位表）、`docs/ai/memory.md` 的「当前状态 / 活约束」（不读历史决策）。需要历史原因时按 D-id 或关键词 `grep` `docs/ai/decisions-archive.md`，**不要整篇读**；常用结论速查 `docs/ai/decisions-index.md`。任务匹配项目 skill 时，优先读取 `.claude/skills/<name>/SKILL.md`；该本地 Claude 配置不存在时读取仓库跟踪的 `skills/<name>/SKILL.md` 镜像。改编辑器/白板/数据层前，只读对应 `docs/architecture/*` 的相关章节与匹配的 skill。
 
 **改 UI 或通用逻辑前**：先在 `docs/reference/ui-inventory.md` 搜控件/hook/token，再 `grep` 现有用法；复用 > 扩展 > 新建。收尾说明写清复用了什么、新增了什么共享件。
 
@@ -32,6 +32,7 @@ npm run release:win      # verify + electron:build
 - **渐变边界只属于整个 Modal 正文区**：`ScrollFade` 只用于 `Modal` 的正文滚动区（标题/页脚固定在外）；表单头尾固定由 `Modal` 负责，不要再包 `max-h` 内滚；弹窗内部的列表、内嵌框、图片槽一律用普通滚动条，不要 `scrollbar-none` + 渐隐/提示箭头。
 - **控件映射（写 JSX 前先对照，禁止手拼）**：选一个值 / 下拉选择 → `SelectButton`；图标触发的动作或排序菜单 → `DropdownMenu`（只允许已登记文件，新文件会被 `docs:check` 拦下）；右键菜单 → `ContextMenu`；列表行 → `ItemRow`；分段 / 筛选 → `SegmentedToggle` / `ChipTabs`；开关 → `Toggle`；滑杆 → `Slider`；数字 → `NumberInput` / `NumericInput`；文本 → `Input` / `Textarea` / `SearchInput`；标签 → `Badge` / `GlowBadge`；按钮 → `Button`；空态 / 载入 → `EmptyState` / `Skeleton` / `Spinner`。**弹窗先判三档**：确认/单输入/短表单 → `sm/md`；多短字段表单 → `lg`；阅读详情或长文写作 → `Modal layout="document"`（固定头尾、只滚正文、按容器宽度分栏），判据见 `docs/guides/ui-kit.md`「Modal 的三种容器」。表里没有的控件：先 `grep docs/reference/ui-inventory.md`，再 `grep` 现有调用点；仍不确定就停下来问，**不要用共享 Button + 菜单拼一个"看起来像"的控件**。
 - **行间不加分割线**：`ItemRow` 靠 hover 的圆角块区分行，不要给行加 `border-b` / `divide-y`；需要分组时用 section 标题或卡片间距，而不是每行一条线。
+- **卡片内不放 `SegmentedToggle`**：标题栏和正文都不放。页面级独立筛选优先放工具栏最右侧的 `trailing` 槽位，搜索范围紧邻搜索框，区块筛选放在对应列表上方的卡片外区域。`docs:check` 检查卡片 JSX 内的直接用法。
 - **列表多选**：统一走 `useMultiSelect` + `SelectModeButton` + `BatchActionBar`（勾选块 `SelectionCheck`，行/卡传 `selectable` + `checked`），不要就地写 `selectMode` / `selectedPaths`；批量动作写成 `BatchAction[]`，删除入口 `ghost-danger` + `ConfirmDialog`。
 - **资料库收藏集唯一归属**：笔记 / PDF / 网页资源在任意时刻最多属于一个收藏集（否则未分组）；文案与批量动作是「移动到收藏集 / 移出收藏集 / 删除」，不要写「加入收藏集」；新增来源必须同时做读取归一化与写入移动语义。
 - **新增共享控件 variant/size 必须先请求审核**：包括 Button 的新 variant / size、其他共享控件的新视觉变体/尺寸、新的全局语义 token 或共用样式类。先说明语义、现有型为何不够、预计调用点、视觉规格与深浅色影响，得到确认后再改代码；不要边做边加。日常页面布局与一次性局部样式不在此列。

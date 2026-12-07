@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { EditorState, type Text as CMText, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { indentUnit, syntaxTreeAvailable } from "@codemirror/language";
-import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Columns3, FileText, Pencil, Plus, X } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Columns3, FileText, Pencil, Plus } from "lucide-react";
 import { useT } from "../../i18n";
 import type { Translation } from "../../i18n/zh";
 import { useToast } from "../../lib/toast";
@@ -14,7 +14,7 @@ import { useToolbarContribution, type ToolbarContribution } from "../toolbar/Too
 import { type MenuItem } from "../ContextMenu";
 import Button from "../Button";
 import { DropdownMenu, DropdownMenuItem } from "../DropdownMenu";
-import Input from "../Input";
+import RenameModal, { RenameButton } from "../RenameModal";
 import SegmentedToggle from "../SegmentedToggle";
 import Spinner from "../Spinner";
 import {
@@ -40,6 +40,7 @@ import InsertModal from "./InsertModal";
 import { applyInsertContent, insertTypes, type InsertContent, type InsertDialogKind, type InsertKind } from "./insertContent";
 import { editorContextActions } from "./editorContextActions";
 import OutlineCard, { type OutlineItem } from "./OutlineCard";
+import { createOutlineScroll, headingScrollTop, viewportCenter } from "./outlineScroll";
 import { useBlockToolbar } from "./BlockToolbar";
 import { editorScrollbar } from "./editorScrollbar";
 import { toggleTaskInSource } from "./taskToggle";
@@ -104,7 +105,6 @@ interface Props {
   onRenameDiary?: () => void;
   /** Diary editors hide note/canvas insert targets (no note index / canvases). */
   isDiary?: boolean;
-  onClose?: () => void;
   onNoteGone: (path: string) => void;
   onNoteRenamed?: (newPath: string, newTitle: string) => void;
   onOpenWikilink: (target: string) => void;
@@ -114,7 +114,6 @@ interface Props {
   /** Overrides the default_view setting for a new note. */
   initialMode?: EditorMode;
   /** Allows the inline title rename in tab mode. */
-  renamable?: boolean;
 }
 
 const norm = normalizePath;
@@ -299,14 +298,12 @@ export default function NoteEditor({
   diaryName,
   onRenameDiary,
   isDiary = false,
-  onClose,
   onNoteGone,
   onNoteRenamed,
   onOpenWikilink,
   onOpenEmbed,
   embedded = false,
   initialMode,
-  renamable = true,
 }: Props) {
   const { t } = useT();
   const editorScrollLabelRef = useRef(t["editor.scrollbar"]);
@@ -422,15 +419,15 @@ export default function NoteEditor({
   const [editOutline, setEditOutline] = useState<OutlineItem[]>([]);
   // Heading whose line sits at the center of the edit viewport (outline highlight)
   const [editActiveId, setEditActiveId] = useState<string | null>(null);
-  const jumpLockRef = useRef<string | null>(null);
-  const jumpSettledRef = useRef(false);
-  const jumpLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [editOutlineScroll] = useState(createOutlineScroll);
 
   const mountRef = useRef<HTMLDivElement>(null);
   const crlfRef = useRef(false);
   const dirtyRef = useRef(false);
   const { schedule: scheduleSaveTimer, cancel: cancelSaveTimer } = useAutosaveTimer();
-  const saveNowRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const saveNowRef = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
+  const saveInFlight = useRef<Promise<boolean> | null>(null);
+  const renamingFile = useRef(false);
   const notePathRef = useRef(notePath);
   notePathRef.current = notePath;
   const previewScrollRef = useRef<HTMLDivElement | null>(null);
@@ -609,17 +606,17 @@ export default function NoteEditor({
     }
   }, []);
 
-  const doSave = useCallback((): Promise<void> => {
+  const doSave = useCallback(async (): Promise<boolean> => {
     cancelSaveTimer();
     const view = viewRef.current;
-    if (!view) return Promise.resolve();
+    if (!view) return false;
     if (containerSession(view.state)) {
       if (dirtyRef.current) {
         scheduleSaveTimer(() => { void saveNowRef.current(); }, getSetting("autosave_delay"));
       }
-      return Promise.resolve();
+      return false;
     }
-    if (!dirtyRef.current) return Promise.resolve();
+    if (!dirtyRef.current) return saveInFlight.current ?? true;
     const savedPath = notePathRef.current;
     let content = view.state.doc.toString();
     if (crlfRef.current) content = content.replace(/\n/g, "\r\n");
@@ -627,17 +624,30 @@ export default function NoteEditor({
     // a fresh save instead of being silently swallowed
     dirtyRef.current = false;
     setDirty(false);
-    return window.desktop.saveNote(savedPath, content)
-      .then(() => setSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })))
+    const pending = (saveInFlight.current ?? Promise.resolve())
+      .then(() => window.desktop.saveNote(savedPath, content))
+      .then(() => {
+        setSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+        return true;
+      })
       .catch((error: unknown) => {
-        // A locked private vault is not a deleted note — keep the tab, warn.
-        if (String(error).includes("VAULT_LOCKED")) {
+        if (saveInFlight.current !== pending) return false;
+        dirtyRef.current = true;
+        setDirty(true);
+        const message = String(error);
+        if (message.includes("VAULT_LOCKED")) {
           showToast(t["private.vaultLockedError"], "error");
-          return;
+        } else if (!renamingFile.current && /ENOENT|NOTE_NOT_FOUND/i.test(message)) {
+          showToast(t["editor.noteDeleted"], "error");
+          onNoteGone(savedPath);
+        } else {
+          showToast(t["common.saveFailed"], "error");
         }
-        showToast(t["editor.noteDeleted"], "error");
-        onNoteGone(savedPath);
-      });
+        return false;
+      })
+      .finally(() => { if (saveInFlight.current === pending) saveInFlight.current = null; });
+    saveInFlight.current = pending;
+    return pending;
   }, [cancelSaveTimer, getSetting, onNoteGone, scheduleSaveTimer, showToast, t]);
 
   useEffect(() => {
@@ -735,6 +745,7 @@ export default function NoteEditor({
             editorScrollbar(() => editorScrollLabelRef.current),
             EditorView.updateListener.of((u) => {
               if (!u.docChanged) return;
+              editOutlineScroll.invalidate();
               // Keep the edit-mode outline in sync. Only an edit that touches
               // heading syntax, a fence marker, a line start or an existing
               // heading line can change the heading set — skip the full scan
@@ -793,7 +804,7 @@ export default function NoteEditor({
       viewRef.current = null;
       cancelSaveTimer();
     };
-  }, [cancelSaveTimer, notePath, scheduleSave]);
+  }, [cancelSaveTimer, editOutlineScroll, notePath, scheduleSave]);
 
   // Editor scheme/indent/wrap follow the live settings without a rebuild
   useEffect(() => {
@@ -820,15 +831,15 @@ export default function NoteEditor({
 
   useEffect(() => {
     return window.desktop.onVaultUpdated((changedVault) => {
-      if (norm(changedVault) !== norm(vaultPath) || dirtyRef.current) return;
+      if (norm(changedVault) !== norm(vaultPath) || dirtyRef.current || saveInFlight.current || renamingFile.current) return;
       const view = viewRef.current;
       if (!view || containerSession(view.state)) return;
       void (async () => {
         try {
           const note = await window.desktop.readNote(notePathRef.current);
           const incoming = note.content.replace(/\r\n/g, "\n");
+          if (dirtyRef.current || saveInFlight.current || renamingFile.current || viewRef.current !== view) return;
           crlfRef.current = note.content.includes("\r\n");
-          if (dirtyRef.current || !viewRef.current) return;
           if (incoming !== view.state.doc.toString()) {
             view.dispatch({
               changes: { from: 0, to: view.state.doc.length, insert: incoming },
@@ -884,8 +895,6 @@ export default function NoteEditor({
     const view = viewRef.current;
     if (!preparingEdit || !ready || !view) return;
     const anchor = scrollAnchorRef.current;
-    jumpLockRef.current = null;
-    if (jumpLockTimerRef.current) clearTimeout(jumpLockTimerRef.current);
     let cancelled = false;
     const current = () => !cancelled && viewRef.current === view && notePathRef.current === notePath;
     const scroller = view.scrollDOM;
@@ -1019,30 +1028,34 @@ export default function NoteEditor({
     }
   };
 
-  // Outline jump in edit mode: cursor onto the heading line + smooth scroll
   const jumpToEditHeading = (id: string) => {
     const view = viewRef.current;
     if (!view) return;
     const lineNo = Number(id);
-    if (lineNo < 1 || lineNo > view.state.doc.lines) return;
-    const line = view.state.doc.line(lineNo);
+    if (!Number.isInteger(lineNo) || lineNo < 1 || lineNo > view.state.doc.lines) return;
+    const doc = view.state.doc;
+    const { from } = doc.line(lineNo);
+    const scroller = view.scrollDOM;
     setEditActiveId(id);
-    jumpLockRef.current = id;
-    jumpSettledRef.current = false;
-    if (jumpLockTimerRef.current) clearTimeout(jumpLockTimerRef.current);
-    // Fallback when the jump doesn't scroll (already at the target)
-    jumpLockTimerRef.current = setTimeout(() => {
-      jumpSettledRef.current = true;
-    }, 1000);
-    // Let CodeMirror expand the viewport and measure the target block itself.
-    // Manual scrollTop from lineBlockAt().top uses estimated heights for
-    // off-screen lines (headings have their own line-height and padding, so
-    // the estimate drifts and repeated clicks creep toward the target).
-    view.dispatch({
-      selection: { anchor: line.from },
-      effects: EditorView.scrollIntoView(line.from, { y: "start", yMargin: 12 }),
+    editOutlineScroll.jump(scroller, () => {
+      if (viewRef.current !== view || view.state.doc !== doc) return null;
+      // Offscreen blocks are estimates. Re-read the height map as CodeMirror
+      // renders the intervening lines, and require real coordinates to land.
+      const block = view.lineBlockAt(from);
+      const coords = view.viewport.from <= from && from <= view.viewport.to ? view.coordsAtPos(from, 1) : null;
+      return { top: headingScrollTop(scroller, coords?.top ?? view.documentTop + block.top), measured: coords !== null };
+    }, (measured) => {
+      view.dispatch({
+        selection: { anchor: from },
+        effects: measured ? undefined : EditorView.scrollIntoView(from, { y: "center" }),
+      });
+      view.focus();
+      // Showing the source markers at the new caret can rewrap the heading.
+      if (measured) {
+        const coords = view.coordsAtPos(from, 1);
+        if (coords) scroller.scrollTop = headingScrollTop(scroller, coords.top);
+      }
     });
-    view.focus();
   };
 
   // Keep the outline highlight in sync with the line crossing the edit
@@ -1053,98 +1066,62 @@ export default function NoteEditor({
     const view = viewRef.current;
     if (!view) return;
     const heads = editOutline.map((item) => Number(item.id));
-    let raf = 0;
-    const compute = () => {
-      raf = 0;
-      if (jumpLockRef.current) return;
-      const rect = view.scrollDOM.getBoundingClientRect();
+    const scroller = view.scrollDOM;
+    const tracking = editOutlineScroll.track(scroller, view.dom, () => {
       // The outline only needs the measured line. A coordinate-to-caret lookup
       // forces pending measurements and scroll-anchor corrections mid-drag.
-      const center = rect.top + rect.height / 2 - view.documentTop;
+      const center = viewportCenter(scroller) - view.documentTop;
       const lines = view.viewportLineBlocks;
       const line = lines.find(({ top, bottom }) => top <= center && center < bottom)
+        ?? (view.viewport.from === 0 && center < 0 ? lines[0] : undefined)
         ?? (view.viewport.to === view.state.doc.length ? lines[lines.length - 1] : undefined);
       if (!line) return;
       const centerLine = view.state.doc.lineAt(line.from).number;
       // At the top before the first heading, the first section counts as current
       let next: string | null = heads.length > 0 ? String(heads[0]) : null;
       for (let i = 0; i < heads.length && heads[i] <= centerLine; i++) next = String(heads[i]);
-      setEditActiveId((prev) => (prev === next ? prev : next));
-    };
-    const schedule = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(compute);
-    };
-    // Programmatic jump scrolls keep the clicked entry highlighted; the lock
-    // releases on the first scroll after the animation has settled
-    const onScroll = () => {
-      if (jumpLockRef.current) {
-        if (!jumpSettledRef.current) return;
-        jumpLockRef.current = null;
-      }
-      schedule();
-    };
-    const onScrollEnd = () => {
-      if (jumpLockRef.current) jumpSettledRef.current = true;
-      else schedule();
-    };
-    // The handoff already positioned the editor; compute from the real
-    // visible viewport, not the possibly mismatched reading outline index.
-    compute();
-    const scroller = view.scrollDOM;
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    scroller.addEventListener("scrollend", onScrollEnd);
+      setEditActiveId(next);
+    });
+    const resize = new ResizeObserver(tracking.schedule);
+    resize.observe(scroller);
     return () => {
-      if (raf) cancelAnimationFrame(raf);
-      scroller.removeEventListener("scroll", onScroll);
-      scroller.removeEventListener("scrollend", onScrollEnd);
+      resize.disconnect();
+      tracking.dispose();
     };
-  }, [mode, ready, editOutline]);
-
-  useEffect(() => () => {
-    if (jumpLockTimerRef.current) clearTimeout(jumpLockTimerRef.current);
-  }, []);
+  }, [mode, ready, notePath, editOutline, editOutlineScroll]);
 
   // ---- Inline rename from the toolbar title ----
 
   const [renaming, setRenaming] = useState(false);
-  const [draftTitle, setDraftTitle] = useState("");
-  const renamingRef = useRef(false);
-  const renameInputRef = useRef<HTMLInputElement>(null);
 
-  const startRename = useCallback(() => {
-    if (renamingRef.current) return;
-    setDraftTitle(title);
-    renamingRef.current = true;
-    setRenaming(true);
-  }, [title]);
-
-  const finishRename = useCallback((save: boolean) => {
-    if (!renamingRef.current) return;
-    renamingRef.current = false;
-    setRenaming(false);
-    const nextTitle = draftTitle.trim();
-    if (!save || !nextTitle || nextTitle === title) return;
-    void (async () => {
-      // Flush pending edits before the file moves, so the dirty content lands
-      // on the old path and the remount at the new path reads it back intact
-      await saveNowRef.current();
-      try {
-        const result = await window.desktop.renameNote(vaultPath, notePath, nextTitle);
-        onNoteRenamed?.(result.path, result.title);
-        window.dispatchEvent(new Event("project-links:changed"));
-        showToast(t["vault.renamed"].replace("{name}", result.title));
-      } catch {
-        showToast(t["vault.renameFailed"], "error");
+  const renameNote = async (nextTitle: string) => {
+    if (nextTitle === title) return true;
+    const view = viewRef.current;
+    if (!view || !onNoteRenamed) return false;
+    renamingFile.current = true;
+    try {
+      if (containerSession(view.state)) {
+        commitActiveBlock(view, false, true);
+        if (containerSession(view.state)) {
+          showToast(t["common.saveFailed"], "error");
+          return false;
+        }
       }
-    })();
-  }, [draftTitle, notePath, onNoteRenamed, showToast, t, title, vaultPath]);
-
-  useEffect(() => {
-    if (!renaming) return;
-    renameInputRef.current?.focus();
-    renameInputRef.current?.select();
-  }, [renaming]);
+      do {
+        if (!await saveNowRef.current() || viewRef.current !== view) return false;
+      } while (dirtyRef.current);
+      const result = await window.desktop.renameNote(vaultPath, notePath, nextTitle);
+      onNoteRenamed(result.path, result.title);
+      window.dispatchEvent(new Event("project-links:changed"));
+      showToast(t["vault.renamed"].replace("{name}", result.title));
+      return true;
+    } catch {
+      showToast(t["vault.renameFailed"], "error");
+      return false;
+    } finally {
+      renamingFile.current = false;
+    }
+  };
 
   const openInsert = useCallback(() => {
     if (insertMenuRequest.current) { closeInsertMenu(); return; }
@@ -1320,55 +1297,14 @@ export default function NoteEditor({
         >
           <ArrowLeft size={15} />
         </Button>
-        {renaming ? (
-          <Input
-            ref={renameInputRef}
-            value={draftTitle}
-            onChange={(e) => setDraftTitle(e.target.value)}
-            onBlur={() => finishRename(true)}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === "Enter") {
-                e.preventDefault();
-                finishRename(true);
-              } else if (e.key === "Escape") {
-                e.preventDefault();
-                finishRename(false);
-              }
-            }}
-            aria-label={t["menu.rename"]}
-            spellCheck={false}
-            className="min-w-0 w-64 max-w-[50vw] font-medium"
-          />
-        ) : renamable ? (
-          <button
-            type="button"
-            onClick={startRename}
-            title={`${t["menu.rename"]}\n${notePath}`}
-            className="min-w-0 max-w-full truncate text-left text-body font-medium text-primary rounded-chip px-1 -mx-1 cursor-text hover:bg-hover"
-          >
-            {title}
-          </button>
-        ) : (
-          <span className="flex min-w-0 max-w-full items-baseline gap-1.5" title={notePath}>
-            <span className="flex-shrink-0 text-body font-medium text-primary">{title}</span>
-            {diaryName && (
-              <span className="min-w-0 truncate text-body font-medium text-[var(--accent-text)]">
-                {diaryName}
-              </span>
-            )}
-          </span>
-        )}
-        {onRenameDiary && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onRenameDiary}
-            title={t["menu.rename"]}
-            aria-label={t["menu.rename"]}
-          >
-            <Pencil size={14} />
-          </Button>
+        <span className="flex min-w-0 max-w-full items-baseline gap-1.5" title={notePath}>
+          <span className="min-w-0 truncate text-body font-medium text-primary">{title}</span>
+          {diaryName && (
+            <span className="min-w-0 truncate text-body font-medium text-[var(--accent-text)]">{diaryName}</span>
+          )}
+        </span>
+        {ready && (onRenameDiary || onNoteRenamed) && (
+          <RenameButton onClick={onRenameDiary ?? (() => setRenaming(true))} />
         )}
         {dirty ? (
           <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] flex-shrink-0" title={t["editor.unsaved"]} />
@@ -1381,65 +1317,62 @@ export default function NoteEditor({
     );
     return {
       title: titleNode,
-      controls: (
-        <>
-          {diaryNeighbors && (
-            <span className="flex items-center gap-0.5">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                disabled={!diaryNeighbors.previous.date}
-                onClick={diaryNeighbors.previous.onOpen}
-                title={`${t["growth.diary.previous"]}${diaryNeighbors.previous.date ? ` · ${diaryNeighbors.previous.date}` : ""}`}
-                aria-label={`${t["growth.diary.previous"]}${diaryNeighbors.previous.date ? ` · ${diaryNeighbors.previous.date}` : ""}`}
-              >
-                <ChevronLeft size={15} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                disabled={!diaryNeighbors.next.date}
-                onClick={diaryNeighbors.next.onOpen}
-                title={`${t["growth.diary.next"]}${diaryNeighbors.next.date ? ` · ${diaryNeighbors.next.date}` : ""}`}
-                aria-label={`${t["growth.diary.next"]}${diaryNeighbors.next.date ? ` · ${diaryNeighbors.next.date}` : ""}`}
-              >
-                <ChevronRight size={15} />
-              </Button>
-            </span>
-          )}
-          <SegmentedToggle
-            value={mode}
-            onChange={switchMode}
-            options={[
-              { value: "edit", label: t["editor.edit"], icon: Pencil },
-              { value: "read", label: t["editor.reading"], icon: BookOpen },
-            ]}
-          />
-        </>
-      ),
-      actions: embedded ? <>{blockToolbar.docked}{insertButton}</> : (
-        <>
-          {blockToolbar.docked}
-          {insertButton}
+      controls: diaryNeighbors && (
+        <span className="flex items-center gap-0.5">
           <Button
             variant="ghost"
             size="icon-sm"
-            active={splitOpen}
-            onClick={() => onToggleSplit?.()}
-            title={splitOpen ? t["workspace.closeSplit"] : t["workspace.openSplit"]}
+            disabled={!diaryNeighbors.previous.date}
+            onClick={diaryNeighbors.previous.onOpen}
+            title={`${t["growth.diary.previous"]}${diaryNeighbors.previous.date ? ` · ${diaryNeighbors.previous.date}` : ""}`}
+            aria-label={`${t["growth.diary.previous"]}${diaryNeighbors.previous.date ? ` · ${diaryNeighbors.previous.date}` : ""}`}
           >
-            <Columns3 size={15} />
+            <ChevronLeft size={15} />
           </Button>
-          <Button variant="ghost" size="icon-sm" onClick={() => onClose?.()} title={t["editor.closeTab"]}>
-            <X size={15} />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={!diaryNeighbors.next.date}
+            onClick={diaryNeighbors.next.onOpen}
+            title={`${t["growth.diary.next"]}${diaryNeighbors.next.date ? ` · ${diaryNeighbors.next.date}` : ""}`}
+            aria-label={`${t["growth.diary.next"]}${diaryNeighbors.next.date ? ` · ${diaryNeighbors.next.date}` : ""}`}
+          >
+            <ChevronRight size={15} />
           </Button>
+        </span>
+      ),
+      actions: (
+        <>
+          {blockToolbar.docked}
+          {insertButton}
+          {!embedded && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              active={splitOpen}
+              onClick={() => onToggleSplit?.()}
+              title={splitOpen ? t["workspace.closeSplit"] : t["workspace.openSplit"]}
+            >
+              <Columns3 size={15} />
+            </Button>
+          )}
         </>
+      ),
+      trailing: (
+        <SegmentedToggle
+          value={mode}
+          onChange={switchMode}
+          options={[
+            { value: "edit", label: t["editor.edit"], icon: Pencil },
+            { value: "read", label: t["editor.reading"], icon: BookOpen },
+          ]}
+        />
       ),
     };
   }, [
-    backLabel, diaryName, diaryNeighbors, dirty, draftTitle, embedded, finishRename, mode,
-    notePath, onBackToLibrary, onClose, onRenameDiary, onToggleSplit, openInsert, renamable,
-    renaming, savedAt, splitOpen, startRename, switchMode, t, title, blockToolbar.docked, insertMenuOpen,
+    backLabel, diaryName, diaryNeighbors, dirty, embedded, mode,
+    notePath, onBackToLibrary, onNoteRenamed, onRenameDiary, onToggleSplit, openInsert,
+    ready, savedAt, splitOpen, switchMode, t, title, blockToolbar.docked, insertMenuOpen,
   ]);
 
   useToolbarContribution(toolbarScope, toolbar);
@@ -1489,6 +1422,7 @@ export default function NoteEditor({
               foldScope={notePath}
               scrollRef={previewScrollRef}
               initialSection={scrollAnchorRef.current.section}
+              preparingEdit={preparingEdit}
               onToggleTask={handleToggleTask}
               onOpenWikilink={onOpenWikilink}
               onResolveRelativeLink={(href) => onOpenWikilink(resolveRelativeLink(href, notePath))}
@@ -1512,6 +1446,16 @@ export default function NoteEditor({
           onInsert={(content) => confirmInsert(insertDialog.request, content)}
           onChooseImmediate={(kind) => openInsertKind(insertDialog.request, kind)}
           onClose={() => closeInsertDialog(insertDialog.request)}
+        />
+      )}
+      {onNoteRenamed && (
+        <RenameModal
+          open={renaming}
+          icon={Pencil}
+          initialValue={title}
+          description={t["menu.renameFileHint"]}
+          onClose={() => setRenaming(false)}
+          onSubmit={renameNote}
         />
       )}
       <ImageViewer

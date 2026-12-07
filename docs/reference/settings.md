@@ -5,7 +5,7 @@
 
 注册表在 `src/shared/settings.ts`：默认值、校验与编解码都从这里出发。新增设置项后重新运行 `npm run docs`。
 
-共 **42** 个注册项。
+共 **45** 个注册项。
 
 | 键 | 类型 | 默认值 | 范围 / 选项 | 设置界面 |
 |---|---|---|---|---|
@@ -37,6 +37,8 @@
 | `canvas_background` | enum | "dots" | dots / lines / cross / none | `CanvasSection.tsx` |
 | `canvas_grid_size` | number | 22 | min 10 / max 60 / step 2 | `CanvasSection.tsx` |
 | `canvas_snap_to_grid` | boolean | false | — | `CanvasSection.tsx` |
+| `md_colors_fixed` | boolean | false | — | `NoteColors.tsx` |
+| `md_body_dark` | color | "#e8e8eb" | — | `NoteColors.tsx` |
 | `md_h1_dark` | color | "#e58080" | — | `NoteColors.tsx` |
 | `md_h2_dark` | color | "#7fc87f" | — | `NoteColors.tsx` |
 | `md_h3_dark` | color | "#85b6ee" | — | `NoteColors.tsx` |
@@ -44,6 +46,7 @@
 | `md_h5_dark` | color | "#6fcdcd" | — | `NoteColors.tsx` |
 | `md_h6_dark` | color | "#eda05c" | — | `NoteColors.tsx` |
 | `md_bold_dark` | color | "#f6d968" | — | `NoteColors.tsx` |
+| `md_body_light` | color | "#1b1b1e" | — | `NoteColors.tsx` |
 | `md_h1_light` | color | "#9c453a" | — | `NoteColors.tsx` |
 | `md_h2_light` | color | "#3f6b45" | — | `NoteColors.tsx` |
 | `md_h3_light` | color | "#37699b" | — | `NoteColors.tsx` |

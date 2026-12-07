@@ -382,6 +382,7 @@ export default function PdfReader({
           onJump={jumpToOutline}
           activeId={activeOutlineId}
           storageKey="ui_pdf_outline_collapsed"
+          pdf
         />
       )}
       {loading ? (

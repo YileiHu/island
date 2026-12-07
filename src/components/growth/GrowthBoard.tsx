@@ -153,8 +153,9 @@ export default function GrowthBoard({
           )}
         </span>
       ),
-      actions: (
+      trailing: (
         <SegmentedToggle
+          label={t["growth.capabilityScope"]}
           value={lens}
           options={[
             { value: "all", label: t["growth.clearViewAll"] },
@@ -288,12 +289,18 @@ export default function GrowthBoard({
           allLabel={t["growth.view.overview"]}
           value={filterDomainId}
           onChange={onFilterDomain}
-          items={domains.map((domain) => ({
-            key: domain.id,
-            label: domain.name,
-            meta: `${Math.round(domain.weight * 100)}%`,
-            glow: tagColor(domain.theme as TagColorKey).bar,
-          }))}
+          items={domains.map((domain) => {
+            const palette = tagColor(domain.theme as TagColorKey);
+            return {
+              key: domain.id,
+              label: domain.name,
+              meta: `${Math.round(domain.weight * 100)}%`,
+              tone: {
+                background: `color-mix(in srgb, ${palette.bar} 20%, transparent)`,
+                color: palette.name,
+              },
+            };
+          })}
           trailing={
             <Button
               variant="ghost"

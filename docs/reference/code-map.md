@@ -71,6 +71,7 @@
 - `DashedCard.tsx` — `DashedCard`
 - `DateCalendar.tsx` — `DateCalendar`
 - `DateField.tsx` — `DateField`
+- `DiaryRenameModal.tsx` — `DiaryRenameModal`
 - `DragPreview.tsx` — `DragPreview`
 - `DropdownMenu.tsx` — `DropdownMenu`, `DropdownMenuDivider`, `DropdownMenuItem`
 - `EmptyState.tsx` — `EmptyState`
@@ -85,7 +86,7 @@
 - `NumberInput.tsx` — `NumberInput`
 - `NumericInput.tsx` — `NumericInput`
 - `PromptModal.tsx` — `PromptModal`
-- `RenameModal.tsx` — `RenameModal`
+- `RenameModal.tsx` — `RenameButton`, `RenameModal`
 - `ScrollFade.tsx` — `ScrollFade`
 - `SearchInput.tsx` — `SearchInput`
 - `SectionCard.tsx` — `SectionCard`
@@ -94,7 +95,7 @@
 - `SelectionCheck.tsx` — `SelectionCheck`
 - `SelectModeButton.tsx` — `SelectModeButton`
 - `Settings.tsx` — `Settings`
-- `Sidebar.tsx` — `Sidebar`
+- `Sidebar.tsx` — `Sidebar`, `SidebarNavigation`
 - `SidebarSection.tsx` — `SidebarSection`
 - `Skeleton.tsx` — `Skeleton`, `SkeletonRows`
 - `SortableList.tsx` — `SortableList`
@@ -107,7 +108,6 @@
 - `useCollections.ts` — `relativePathInsideVault`, `toRelativePath`, `useCollections`
 - `useElementSize.ts` — `ElementSize`, `useElementSize`
 - `useElementWidth.ts` — `useElementWidth`
-- `useSlidingThumb.ts` — `SlidingThumbBox`, `useSlidingThumb`
 
 ## `src/components/canvas/`
 
@@ -171,6 +171,7 @@
 - `mathRender.ts` — `MathBlockWidget`, `MathWidget`
 - `NoteEditor.tsx` — `NoteEditor`
 - `OutlineCard.tsx` — `OutlineCard`, `OutlineItem`
+- `outlineScroll.ts` — `createOutlineScroll`, `headingScrollTop`, `viewportCenter`
 - `tableLayout.ts` — `DEFAULT_TABLE_COLUMN_WIDTH`, `MAX_TABLE_COLUMN_WIDTH`, `MIN_TABLE_COLUMN_WIDTH`, `isShortTableCell`, `tableLayoutWidth`
 - `tableModel.ts` — `TableAlignment`, `TableBlockRef`, `TableCell`, `TableCellHit`, `TableModel`, `TableRow`, `TableStyle`, `cellSourceToText`, `cellStartOffset`, `cellTextToSource`, `displayWidth`, `flatTableCells`, `formatDelimiterRow`, `formatTableRow`, `sameTableModel`, `tableBlockAtPosition`, `tableBlockRef`, `tableCellAt`, `tableColumnCount`, `tableColumnWidths`, `tableLayoutEnabled`, `tableModelAt`, `unescapeCellText`
 - `taskToggle.ts` — `toggleTaskInSource`
@@ -381,6 +382,7 @@
 - `useMultiSelect.ts` — `MultiSelect`, `MultiSelectOptions`, `useMultiSelect`
 - `useScrollEdges.ts` — `ScrollEdges`, `useScrollEdges`
 - `useShortcuts.ts` — `useGlobalShortcuts`
+- `useSlidingThumb.ts` — `useSlidingThumb`
 - `useToggleSet.ts` — `useSetToggle`
 - `vaultLock.tsx` — `VaultLockProvider`, `useVaultLock`
 - `vaults.ts` — `readVaultEntriesCache`, `useVaultEntries`, `writeVaultEntriesCache`
@@ -393,6 +395,7 @@
 - `history.ts` — `CanvasHistory`, `emptyHistory`, `recordHistory`, `redoHistory`, `undoHistory`
 - `model.ts` — `CANVAS_VERSION`, `CanvasDoc`, `CanvasEdge`, `CanvasEdgeWidth`, `CanvasGroup`, `CanvasLineStyle`, `CanvasNode`, `CanvasTarget`, `CanvasTextAlign`, `CanvasVerticalAlign`, `CanvasViewport`, `DEFAULT_EDGE_LABEL_POSITION`, `DEFAULT_EDGE_WIDTH`, `DEFAULT_FONT_SIZE`, `DEFAULT_GROUP_HEIGHT`, `DEFAULT_GROUP_WIDTH`, `DEFAULT_LINE_STYLE`, `EDGE_WIDTHS`, `LINE_STYLES`, `MAX_EDGE_LABEL_POSITION`, `MAX_EDGE_WIDTH`, `MAX_FONT_SIZE`, `MAX_GROUP_HEIGHT`, `MAX_GROUP_WIDTH`, `MAX_NODE_HEIGHT`, `MAX_NODE_WIDTH`, `MIN_EDGE_LABEL_POSITION`, `MIN_EDGE_WIDTH`, `MIN_FONT_SIZE`, `MIN_GROUP_HEIGHT`, `MIN_GROUP_WIDTH`, `MIN_NODE_HEIGHT`, `MIN_NODE_WIDTH`, `NODE_HEIGHT`, `NODE_WIDTH`, `ParseResult`, `TEXT_ALIGNS`, `TEXT_VALIGNS`, `clamp`, `clampFontSize`, `clampGroupHeight`, `clampGroupWidth`, `clampHeight`, `clampWidth`, `cloneCanvas`, `createCanvasDoc`, `createGroup`, `createNode`, `newCanvasId`, `newEdgeId`, `newGroupId`, `normalizeHandle`, `numberOr`, `parseCanvas`, `sanitizeAlign`, `sanitizeEdgeWidth`, `sanitizeLabelPosition`, `sanitizeLineStyle`, `sanitizeTarget`, `sanitizeVAlign`, `sanitizeViewport`, `serializeCanvas`, `stringOr`
 - `presets.ts` — `PRESET_MIME`, `newPresetId`, `presetFromNode`
+- `rename.ts` — `renameCanvasFile`
 - `targets.ts` — `leafName`, `normalizeTargetUrl`, `targetTitle`
 
 ## `src/lib/workspace/`
@@ -403,14 +406,15 @@
 ## `src/shared/`
 
 - `chromePalettes.ts` — `CHROME_PALETTES`
-- `collectionUniqueness.ts` — `dedupeNoteCollections`, `dedupePdfCollections`
+- `collectionUniqueness.ts` — `dedupeNoteCollections`, `dedupePdfCollections`, `renameCanvasGroupPath`, `renameNoteCollectionPath`
 - `diary.ts` — `diaryFileName`, `diaryPreview`, `isDiaryBodyEmpty`, `isDiaryDate`
 - `frontmatter.ts` — `FRONTMATTER_RE`, `FrontmatterParts`, `splitFrontmatter`
+- `mdPalettes.ts` — `MD_PALETTES`, `MdPalette`, `ThemeMdPalette`
 - `models.ts` — `AppLaunchState`, `CanvasContent`, `CanvasFile`, `CanvasGroup`, `CanvasGroupsFile`, `CanvasSaveResult`, `DiaryActivityEntry`, `DiaryActivityResult`, `DiaryAdjacentEntry`, `DiaryAdjacentResult`, `DiaryDatesResult`, `DiaryEntrySummary`, `DiaryListResult`, `DiaryMarksResult`, `DiaryMoveResult`, `DiaryNamesResult`, `DiaryOpenResult`, `DiaryTodayResult`, `DiaryVaultChange`, `DiaryVaultConfigResult`, `DiaryVaultErrorCode`, `DiaryVaultState`, `GROWTH_BACKUP_UNSAFE`, `GlobalShortcutState`, `GlobalShortcutStatus`, `GrowthAnnualNote`, `GrowthAnnualNoteInput`, `GrowthArtifact`, `GrowthArtifactInput`, `GrowthArtifactKind`, `GrowthArtifactPatch`, `GrowthBackup`, `GrowthBackupCounts`, `GrowthBackupExportResult`, `GrowthBackupImportResult`, `GrowthBackupPreview`, `GrowthCapability`, `GrowthCapabilityInput`, `GrowthCapabilityPatch`, `GrowthChallenge`, `GrowthChallengeInput`, `GrowthChallengePatch`, `GrowthChallengeStatus`, `GrowthChronicleEntry`, `GrowthChronicleEntryInput`, `GrowthCoverTransform`, `GrowthDomain`, `GrowthEvidence`, `GrowthEvidenceInput`, `GrowthEvidenceKind`, `GrowthHalfLife`, `GrowthPortability`, `GrowthResolveInput`, `GrowthResolveResult`, `GrowthReviewInput`, `GrowthReviewResult`, `GrowthSeason`, `GrowthSeasonInput`, `GrowthSeasonPatch`, `GrowthSnapshot`, `GrowthState`, `GrowthStatus`, `GrowthTask`, `GrowthTaskInput`, `GrowthTaskPatch`, `GrowthTasksPayload`, `NoteBrief`, `NoteCollectionData`, `NoteCollectionsFile`, `NoteContentHit`, `NoteGroupData`, `NoteListChanges`, `NoteRef`, `PDF_SCAN_SUPERSEDED`, `PdfCollectionData`, `PdfCollectionsFile`, `PdfDocument`, `PdfListChanges`, `PdfRepoState`, `Resource`, `ResourceCollection`, `VaultLibrarySummary`, `VaultMigrationProgress`, `VaultMigrationResult`, `VaultPrivacyStatus`
 - `settings.ts` — `AppSettings`, `CanvasBackground`, `CanvasMinimapPosition`, `CanvasPreset`, `CloseBehavior`, `ColorMode`, `DEFAULT_SETTINGS`, `MAX_CANVAS_PRESETS`, `NumberRange`, `SETTING_KEYS`, `SETTING_META`, `SettingKey`, `SettingMeta`, `decodeSetting`, `normalizeCanvasPresets`, `normalizeSetting`, `serializeSetting`
 - `shortcuts.ts` — `DEFAULT_SHORTCUTS`, `GLOBAL_SHORTCUT_ACTIONS`, `GlobalShortcutAction`, `QUICK_CAPTURE_EVENT`, `SHORTCUT_ACTIONS`, `SHORTCUT_EVENT`, `ShortcutAction`, `ShortcutEventDetail`, `ShortcutMap`, `formatShortcut`, `isReservedShortcut`, `isValidShortcut`, `normalizeShortcuts`, `shortcutFromEvent`
 - `themeColor.ts` — `Oklch`, `contrastRatio`, `hexToOklch`, `isHexColor`, `oklchToHex`, `parseHex`, `rgbTriplet`, `rgbaFromHex`, `shiftLightness`
-- `themeEffects.ts` — `BloomSpec`, `FX_VAR_KEYS`, `FountainSpec`, `HighlightSpec`, `PatternKind`, `PatternLayer`, `PatternSpec`, `ThemeFx`, `normalizeThemeFx`, `patternLayer`, `renderThemeFx`
+- `themeEffects.ts` — `BloomSpec`, `FX_VAR_KEYS`, `HighlightSpec`, `PatternKind`, `PatternLayer`, `PatternSpec`, `ThemeFx`, `normalizeThemeFx`, `patternLayer`, `renderThemeFx`
 - `themes.ts` — `ColorModeName`, `DEFAULT_RADIUS`, `DEFAULT_THEME_ID`, `ModeSetting`, `NeutralSeed`, `ResolvedAppearance`, `SurfacePalette`, `THEME_IDS`, `ThemeDef`, `ThemeRadius`, `ThemeRamp`, `ThemeSeed`, `ThemeVariant`, `appearanceBaseHex`, `appearanceSurfaceHex`, `findTheme`, `resolveAppearance`, `theme`, `themeSupports`, `themeVariant`, `themes`
 
 ## `src/theme/`

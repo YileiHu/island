@@ -146,8 +146,8 @@
 
 资料库的「白板」视图与「全部笔记」「PDF」平级，本质是每个 vault 一个虚拟收藏集。
 
-- `useCanvasLibrary`（`src/components/canvas/useCanvasLibrary.ts`）负责 `listCanvases`、创建、重命名、删除（`trashFile`）与刷新；列表由 `LibraryDataProvider` 挂在 `noteVaultPath` 上，资料库内容与侧栏计数共用这一份。创建/重命名/删除后都会 `notifyCanvasChanged`，监听器用 `normalizePath` 比较 vault 后刷新；每次请求带自增序号，慢响应不会覆盖新 vault。
-- `CanvasLibraryContent` 渲染工具栏、`Skeleton`/`EmptyState`，其余交给 `CollectionDetail`（`src/components/CollectionDetail.tsx`，与笔记收藏集共用）。创建走 `CreateCanvasModal`；重命名后同时 `renamePath` 改分组路径、`updateDoc` 改已打开标签；删除后 `removePaths` 清分组引用并关闭对应标签。
+- `useCanvasLibrary`（`src/components/canvas/useCanvasLibrary.ts`）负责 `listCanvases`、创建、删除（`trashFile`）与刷新。列表由 `LibraryDataProvider` 挂在 `noteVaultPath` 上，资料库内容与侧栏计数共用。创建、重命名、删除后发布 `canvas:changed`，同库监听器刷新列表。每次请求带自增序号，慢响应不会覆盖新 vault。
+- `CanvasLibraryContent` 渲染工具栏、`Skeleton`/`EmptyState`，其余交给 `CollectionDetail`。创建走 `CreateCanvasModal`。编辑器工具栏标题旁和资料库右键共用 `renameCanvasFile`。编辑器先等当前画布保存完成，主进程改名时更新分组侧车，`canvas:changed` 同步内存中的分组路径，再用 `updateDoc` 改已打开标签。删除后 `removePaths` 清分组引用并关闭对应标签。
 - `useCanvasGroups`（`src/components/library/useCanvasGroups.ts`）读取 `.vault-meta/canvas-groups.json`，`sanitize` 丢弃坏 group、把路径统一成去前导斜杠的正斜杠、全局大小写不敏感去重（先出现者胜）。编辑走 300ms 防抖写入；`saveVaultRef` 把写入固定到编辑发生的 vault，切换 vault 时先 flush；失败重新标记 dirty，交给下次 flush 重试。
 - 未分组 = 全部白板 − 各组路径：`collectUngrouped` 先收根 `paths` 里的顺序，再把 `fileByRel` 中所有未被任何分组引用的文件补进来；不存在的文件不会进入未分组。
 - 删除分组只删 group，成员路径不再被任何组引用，下一次 `collectUngrouped` 自然把它们放回未分组；不需要也不应该手工搬移。

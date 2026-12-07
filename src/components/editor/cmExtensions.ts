@@ -40,6 +40,9 @@ const editorTheme = EditorView.theme({
     // at the same text width.
     padding: "20px 32px 160px",
     caretColor: "var(--accent)",
+    // Same body colour as the reading view: theme palette when md_colors_fixed
+    // is off, the pinned setting when it is on.
+    color: "var(--md-body)",
   },
   // Match the reading view's wrapping rules instead of CM's default
   // overflow-wrap: anywhere / word-break: break-word.

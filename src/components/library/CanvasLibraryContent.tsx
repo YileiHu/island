@@ -4,6 +4,7 @@ import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useSetToggle } from "../../lib/useToggleSet";
+import { renameCanvasFile } from "../../lib/canvas/rename";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeCanvasDoc, normalizePath } from "../../lib/workspace/types";
 import { relativePathInsideVault } from "../useCollections";
@@ -56,7 +57,6 @@ export default function CanvasLibraryContent() {
     movePath,
     removePath,
     reorderPaths,
-    renamePath,
     removePaths,
     resolveFile,
   } = useCanvasGroups(vaultPath, canvas.files);
@@ -183,12 +183,8 @@ export default function CanvasLibraryContent() {
   const handleRenameCanvas = async (title: string) => {
     if (!renameTarget) return;
     const target = renameTarget;
-    const oldRel = relativePathInsideVault(target.path, vaultPath);
     try {
-      const next = await canvas.rename(target, title);
-      const newRel = relativePathInsideVault(next.path, vaultPath);
-      if (oldRel && newRel) renamePath(oldRel, newRel);
-      window.dispatchEvent(new Event("project-links:changed"));
+      const next = await renameCanvasFile(vaultPath, target.path, title);
       const openTab = state.tabs.find(
         (tab) => tab.kind === "canvas" && normalizePath(tab.path) === normalizePath(target.path),
       );

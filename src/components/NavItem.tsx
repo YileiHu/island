@@ -20,10 +20,10 @@ const NavItem = forwardRef<HTMLButtonElement, NavItemProps>(function NavItem(
       ref={ref}
       type="button"
       aria-current={active ? "page" : undefined}
-      data-active={active ? "true" : undefined}
-      className={`fx-fountain w-full px-3 py-2 rounded-control text-body text-left transition-colors ${
+      data-nav-item=""
+      className={`w-full px-3 py-2 rounded-control text-body text-left transition-colors ${
         active
-          ? "theme-active bg-[var(--sidebar-item-active)] text-primary font-medium"
+          ? "bg-[var(--sidebar-item-active)] text-primary font-medium"
           : parentActive
             ? "text-[var(--accent-text)] font-medium hover:bg-[var(--sidebar-item-hover)]"
             : "text-secondary hover:text-primary hover:bg-[var(--sidebar-item-hover)]"
@@ -31,7 +31,9 @@ const NavItem = forwardRef<HTMLButtonElement, NavItemProps>(function NavItem(
       {...props}
     >
       <span className="flex items-center gap-2 min-w-0">
-        {leading !== undefined && <span className="flex items-center flex-shrink-0">{leading}</span>}
+        {leading !== undefined && (
+          <span data-nav-item-leading="" className="flex items-center flex-shrink-0">{leading}</span>
+        )}
         <span className="flex-1 min-w-0 truncate">{label}</span>
         {trailing !== undefined && (
           <span className="text-caption text-muted flex-shrink-0">{trailing}</span>

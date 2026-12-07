@@ -121,10 +121,11 @@ import type {
   GrowthTaskInput,
   GrowthTaskPatch,
   NoteBrief,
+  CanvasGroupsFile,
   NoteCollectionsFile,
   PdfCollectionsFile,
 } from "../src/shared/models";
-import { dedupeNoteCollections, dedupePdfCollections } from "../src/shared/collectionUniqueness";
+import { dedupeNoteCollections, dedupePdfCollections, renameCanvasGroupPath, renameNoteCollectionPath } from "../src/shared/collectionUniqueness";
 import {
   DEFAULT_SHORTCUTS,
   GLOBAL_SHORTCUT_ACTIONS,
@@ -1360,6 +1361,23 @@ function canvasTitle(filePath: string): string {
   return path.basename(filePath).replace(/\.json$/i, "");
 }
 
+function renameVaultFile<T>(
+  vaultPath: string, oldPath: string, newPath: string, sidecar: string,
+  renamePath: (file: T, from: string, to: string) => T,
+): void {
+  if (newPath === oldPath) return;
+  const file = readSidecar<T>(vaultPath, sidecar);
+  const relative = (filePath: string) => path.relative(vaultPath, filePath).replace(/\\/g, "/");
+  const updated = file && renamePath(file, relative(oldPath), relative(newPath));
+  fs.renameSync(oldPath, newPath);
+  try {
+    if (updated && updated !== file) writeSidecar(vaultPath, sidecar, updated);
+  } catch (error) {
+    fs.renameSync(newPath, oldPath);
+    throw error;
+  }
+}
+
 // Every canvas read/write must resolve to a .json file inside the owning
 // vault's canvas folder.
 function assertCanvasFile(filePath: string): string {
@@ -1787,9 +1805,7 @@ function registerIpcHandlers(): void {
       counter++;
     }
     const finalTitle = counter > 1 ? `${safeName} ${counter - 1}` : safeName;
-    if (newPath !== oldPath) {
-      fs.renameSync(oldPath, newPath);
-    }
+    renameVaultFile<NoteCollectionsFile>(vaultPath, oldPath, newPath, "collections.json", renameNoteCollectionPath);
     if (isPrivate) {
       markPrivateWrite(vaultPath);
       const stat = await fs.promises.stat(newPath);
@@ -1978,7 +1994,9 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle("canvas:rename", (_e, canvasPath: string, newTitle: string) => {
-    assertCanvasFile(canvasPath);
+    const vaultPath = assertCanvasFile(canvasPath);
+    const isPrivate = isPrivateVault(vaultPath);
+    if (isPrivate) requireUnlocked(vaultPath);
     const dir = path.dirname(canvasPath);
     const safeName = newTitle.trim().replace(/[<>:"/\\|?*]/g, "-") || "Untitled";
     let newPath = path.join(dir, `${safeName}.json`);
@@ -1988,9 +2006,8 @@ function registerIpcHandlers(): void {
       counter++;
     }
     const finalTitle = counter > 1 ? `${safeName} ${counter - 1}` : safeName;
-    if (!isSamePath(newPath, canvasPath)) {
-      fs.renameSync(canvasPath, newPath);
-    }
+    renameVaultFile<CanvasGroupsFile>(vaultPath, canvasPath, newPath, "canvas-groups.json", renameCanvasGroupPath);
+    if (isPrivate) markPrivateWrite(vaultPath);
     const stat = fs.statSync(newPath);
     return { path: newPath, title: finalTitle, modifiedAt: stat.mtimeMs };
   });

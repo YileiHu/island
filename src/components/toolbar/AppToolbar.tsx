@@ -22,12 +22,12 @@ export default function AppToolbar({ scopeKey, fallback, sidebar }: Props) {
   const leftRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
+  const trailingRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const [width, setWidth] = useState(Infinity);
   const [stage, setStage] = useState<Stage>("all");
   const [moreOpen, setMoreOpen] = useState(false);
-  // The width the current inline measurement was taken at.
-  const measuredWidth = useRef(-1);
+  const measuredWidth = useRef({ bar: -1, trailing: -1 });
 
   useEffect(() => {
     const el = barRef.current;
@@ -42,7 +42,7 @@ export default function AppToolbar({ scopeKey, fallback, sidebar }: Props) {
 
   useEffect(() => {
     // A different page means different content: re-measure from scratch.
-    measuredWidth.current = -1;
+    measuredWidth.current.bar = -1;
     setStage("all");
     setMoreOpen(false);
   }, [scopeKey]);
@@ -53,10 +53,10 @@ export default function AppToolbar({ scopeKey, fallback, sidebar }: Props) {
     const bar = barRef.current;
     if (!bar) return;
     const widthNow = bar.clientWidth;
+    const trailing = trailingRef.current?.offsetWidth ?? 0;
     if (stage !== "all") {
-      // A width change invalidates the cached measurement: go back inline once,
-      // measure, then decide again.
-      if (measuredWidth.current === widthNow) return;
+      // Refit when the available width or the mandatory right group changes.
+      if (measuredWidth.current.bar === widthNow && measuredWidth.current.trailing === trailing) return;
       setStage("all");
       return;
     }
@@ -71,14 +71,14 @@ export default function AppToolbar({ scopeKey, fallback, sidebar }: Props) {
       : 0;
     const controls = controlsRef.current?.offsetWidth ?? 0;
     const actions = actionsRef.current?.offsetWidth ?? 0;
-    measuredWidth.current = widthNow;
+    measuredWidth.current = { bar: widthNow, trailing };
 
-    const chrome = 56 + (sidebar ? 40 : 0); // padding, gaps, divider, sidebar toggle
+    const chrome = 56 + (sidebar ? 40 : 0) + (trailing > 0 ? 8 : 0); // padding, gaps, divider, sidebar toggle
     const moreWidth = 40; // the "more" button that appears once anything collapses
-    const neededAll = left + controls + actions + chrome;
+    const neededAll = left + controls + actions + trailing + chrome;
     if (neededAll <= widthNow) return;
     // Controls go first; the actions stay until even that does not fit.
-    if (left + actions + chrome + moreWidth <= widthNow) {
+    if (left + actions + trailing + chrome + moreWidth <= widthNow) {
       setStage("controls");
       return;
     }
@@ -89,7 +89,7 @@ export default function AppToolbar({ scopeKey, fallback, sidebar }: Props) {
 
   const overflowControls = stage !== "all";
   const overflowActions = stage === "none";
-  const hasOverflow = overflowControls || overflowActions;
+  const hasOverflow = Boolean((overflowControls && model.controls) || (overflowActions && model.actions));
 
   const overflowContent: ReactNode = (
     <>
@@ -153,6 +153,11 @@ export default function AppToolbar({ scopeKey, fallback, sidebar }: Props) {
             {overflowContent}
           </DropdownMenu>
         </>
+      )}
+      {model.trailing && (
+        <div ref={trailingRef} className="flex flex-shrink-0 items-center gap-1">
+          {model.trailing}
+        </div>
       )}
     </div>
   );

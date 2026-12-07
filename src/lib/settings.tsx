@@ -19,11 +19,12 @@ interface SettingsContextValue {
   reset: () => Promise<void>;
 }
 
-// Note heading/bold colors are exposed as --md-{hN,bold}-{dark,light}; the
-// stylesheet aliases the active one to --md-hN / --md-bold by data-mode.
+// Note body/heading/bold colors are exposed as --md-{body,hN,bold}-{dark,light};
+// the stylesheet aliases the active one to --md-body / --md-hN / --md-bold by
+// data-mode.
 const MD_COLOR_KEYS = [
-  "md_h1_dark", "md_h2_dark", "md_h3_dark", "md_h4_dark", "md_h5_dark", "md_h6_dark", "md_bold_dark",
-  "md_h1_light", "md_h2_light", "md_h3_light", "md_h4_light", "md_h5_light", "md_h6_light", "md_bold_light",
+  "md_body_dark", "md_h1_dark", "md_h2_dark", "md_h3_dark", "md_h4_dark", "md_h5_dark", "md_h6_dark", "md_bold_dark",
+  "md_body_light", "md_h1_light", "md_h2_light", "md_h3_light", "md_h4_light", "md_h5_light", "md_h6_light", "md_bold_light",
 ] as const;
 
 const SettingsContext = createContext<SettingsContextValue>({
@@ -108,11 +109,20 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       root.style.setProperty(`--${key.replace(/_/g, "-")}`, values[key]);
     }
   }, [
-    values.md_h1_dark, values.md_h2_dark, values.md_h3_dark, values.md_h4_dark,
+    values.md_body_dark, values.md_h1_dark, values.md_h2_dark, values.md_h3_dark, values.md_h4_dark,
     values.md_h5_dark, values.md_h6_dark, values.md_bold_dark,
-    values.md_h1_light, values.md_h2_light, values.md_h3_light, values.md_h4_light,
+    values.md_body_light, values.md_h1_light, values.md_h2_light, values.md_h3_light, values.md_h4_light,
     values.md_h5_light, values.md_h6_light, values.md_bold_light,
   ]);
+
+  // The fixed colours above stay written either way; this attribute only
+  // decides which set the stylesheet aliases --md-h* to. Off by default means
+  // the theme's palette is what people see.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (values.md_colors_fixed) delete root.dataset.mdThemeColors;
+    else root.dataset.mdThemeColors = "on";
+  }, [values.md_colors_fixed]);
 
   const value = useMemo(
     () => ({ values, ready, get, set, refresh, reset }),

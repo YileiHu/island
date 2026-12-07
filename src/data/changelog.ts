@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, Power, SlidersHorizontal, Sprout, Star, Table, Trophy, Zap } from "lucide-react";
+import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, Power, SlidersHorizontal, Sprout, Star, Table, Trophy, Zap } from "lucide-react";
 import type { TagColorKey } from "../lib/colors";
 
 export interface ChangelogHighlight {
@@ -21,6 +21,67 @@ export interface ChangelogEntry {
 }
 
 const changelog: ChangelogEntry[] = [
+  {
+    version: "2.1.0",
+    date: "2026-12-07",
+    summary:
+      "2.1.0 重点打磨笔记的阅读体验：正文、标题与加粗的配色默认跟随主题，笔记大纲改为无底板的浮层并统一阅读与编辑的定位；侧栏、分段开关与列表标记等界面细节同步收紧，应用图标也换成新的岛屿图案。笔记、白板与日记还可以直接从标题旁的铅笔重命名。",
+    highlights: [
+      {
+        icon: Palette,
+        palette: "violet",
+        title: "笔记配色跟随主题",
+        description: "正文、H1–H3 与加粗默认使用当前主题的配色，深色与浅色模式各一套。",
+        items: [
+          "每个内置主题都有自己的笔记色板：标题三色与加粗、正文相互分离；H4–H6 从 H1–H3 混向正文色派生，不需要单独维护。",
+          "设置「笔记文字颜色」新增「正文」行和「使用固定配色」开关；默认跟随主题，打开开关后仍使用原先手选的颜色。",
+          "阅读态正文、编辑区正文和表格表头统一使用笔记正文色，香槟、橄榄等带色偏的主题会一起生效。",
+        ],
+      },
+      {
+        icon: ListTree,
+        palette: "blue",
+        title: "笔记大纲更轻更稳",
+        description: "大纲去掉卡片底板，浮在正文左侧；阅读与编辑共用同一套跳转和跟踪。",
+        items: [
+          "当前章节用主题强调色和左侧竖条标记；点击条目会平滑滚动，让标题落在用于跟踪的中线上，编辑态会逐帧接近目标位置再落位。",
+          "正文左侧留白不足时大纲自动折叠，空间恢复后回到原先的手动折叠偏好；PDF 大纲复用同一套行为，并保留展开入口。",
+          "阅读态的标题折叠按钮换成共享 Button；折叠或展开章节后，大纲的位置与高亮会重新计算。",
+        ],
+      },
+      {
+        icon: SlidersHorizontal,
+        palette: "teal",
+        title: "控件与侧栏样式统一",
+        description: "侧栏选中底、分段开关和筛选项共用一套滑动高亮。",
+        items: [
+          "主侧栏、养成、设置、更新日志和资料库侧栏的选中底改为一块跟随主题的玻璃底板，在同一导航组内滑移；旧的侧栏喷泉与纹理光效已移除。",
+          "分段开关与筛选项改为实心滑动选中底，悬停反馈更轻；分段开关支持可见标签，搜索范围、挑战状态与能力范围更容易辨认。",
+          "阅读与编辑共用一套列表几何：圆点、空心圆、小圆点、两位数字序号与任务勾选均由 CSS 绘制，勾选后整行文字淡化。",
+        ],
+      },
+      {
+        icon: Frame,
+        palette: "gold",
+        title: "新的岛屿图标",
+        description: "应用图标换成新的岛屿插画，生成脚本直接从源图产出整套尺寸。",
+        items: [
+          "图标源文件从 public/icon.svg 换成 assets/island-icon.png，一次生成 512–16 px 的 PNG 与多尺寸 ICO。",
+          "生成脚本改用 Electron 的 nativeImage 缩放，不再启动离屏窗口截图。",
+          "托盘、窗口与安装包继续使用 public/icon-16.png 与 icon.ico；改图标后先运行 npm run generate-icons。",
+        ],
+      },
+    ],
+    changes: [
+      "新增深 / 浅双模式主题「海沫青」；duotone 显式控制设置页的双色色板，海沫青保持单色。",
+      "笔记、白板与日记都可以从标题旁的铅笔打开重命名：笔记 / 白板先保存草稿再改文件名，并迁移收藏集与白板分组路径；弹窗提示按旧名称或路径引用的链接可能需要更新。",
+      "日记显示名合并到同一个重命名弹窗，可命名、修改或取消命名，保存后在所有打开的日记界面同步刷新。",
+      "笔记与白板的保存改为串行队列：外部文件变化、重命名与卸载写入不会互相覆盖，保存失败时保留未保存状态并给出提示。",
+      "工具栏新增最右侧 trailing 槽位，编辑 / 阅读切换固定在最右；空间不足时先收起 controls 再收起 actions，卡片内不再放分段开关。",
+      "笔记库搜索范围、养成能力范围与挑战状态筛选补上可见标签；挑战状态筛选移到卡片外。",
+      "主侧栏与模块侧栏统一使用 SidebarNavigation；设置「笔记文字颜色」卡片的开关与颜色行重新排布。",
+    ],
+  },
   {
     version: "2.0.3",
     date: "2026-12-06",

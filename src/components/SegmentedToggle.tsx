@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { useSlidingThumb } from "../lib/useSlidingThumb";
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -12,22 +13,27 @@ interface Props<T extends string> {
   value: T;
   options: readonly SegmentedOption<T>[];
   onChange: (value: T) => void;
+  /** Visible and accessible name for the option group. */
+  label?: string;
   className?: string;
   /** Stretch the control to the available width (options are equal by default). */
   stretch?: boolean;
 }
 
-export default function SegmentedToggle<T extends string>({
+function SegmentedTrack<T extends string>({
   value,
   options,
   onChange,
   className = "",
-  stretch = false,
-}: Props<T>) {
+}: Omit<Props<T>, "label" | "stretch">) {
+  const { trackRef, thumbRef } = useSlidingThumb(value);
   return (
     <div
-      className={`segmented-toggle relative inline-grid grid-flow-col auto-cols-fr flex-shrink-0 rounded-pill p-[2px] ${stretch ? "w-full" : ""} ${className}`}
+      ref={trackRef}
+      data-sliding-thumb-track=""
+      className={`field-inset inline-grid grid-flow-col auto-cols-fr gap-x-0.5 rounded-pill border p-px ${className}`}
     >
+      <span ref={thumbRef} data-sliding-thumb="" className="rounded-pill bg-clip-content p-px" aria-hidden hidden />
       {options.map(({ value: optionValue, label, icon: Icon, disabled = false }) => {
         const active = optionValue === value;
         return (
@@ -35,10 +41,9 @@ export default function SegmentedToggle<T extends string>({
             key={optionValue}
             type="button"
             aria-pressed={active}
-            data-active={active ? "true" : undefined}
             disabled={disabled}
             onClick={() => onChange(optionValue)}
-            className={`segmented-option relative flex min-w-0 items-center justify-center gap-1 whitespace-nowrap px-3 h-[27px] py-0 leading-none text-caption rounded-pill transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${active ? "theme-active" : "text-muted hover:text-secondary"}`}
+            className="segmented-option relative isolate flex h-[27px] min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-pill px-3 py-0 text-caption leading-none text-tertiary transition-colors duration-[120ms] motion-reduce:transition-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
           >
             {Icon && <Icon size={12} />}
             {/* Reserve the active (bold + letter-spaced) width in every state,
@@ -56,6 +61,23 @@ export default function SegmentedToggle<T extends string>({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+export default function SegmentedToggle<T extends string>({ label, className = "", stretch = false, ...props }: Props<T>) {
+  const width = stretch ? "w-full" : "";
+  if (!label) return <SegmentedTrack {...props} className={`flex-shrink-0 ${width} ${className}`} />;
+  return (
+    <div role="group" aria-label={label} className={`inline-flex items-center gap-2 ${width} ${className}`}>
+      <span
+        aria-hidden
+        className="shrink-0 whitespace-nowrap text-caption"
+        style={{ color: "color-mix(in srgb, var(--accent-text) 45%, rgb(var(--c-muted)))" }}
+      >
+        {label}
+      </span>
+      <SegmentedTrack {...props} className={stretch ? "min-w-0 flex-1" : "flex-shrink-0"} />
     </div>
   );
 }

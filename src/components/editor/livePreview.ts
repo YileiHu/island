@@ -80,6 +80,11 @@ class CheckboxWidget extends WidgetType {
   override eq(other: this): boolean { return other.checked === this.checked && other.pos === this.pos; }
 
   override toDOM(view: EditorView): HTMLElement {
+    // The wrapper exists so the tick can be drawn by ::after; an <input> is a
+    // replaced element and cannot carry pseudo-elements. It also gives the box
+    // the same indent slot the reading view's list markers use.
+    const wrap = document.createElement("span");
+    wrap.className = "cm-md-todo";
     const box = document.createElement("input");
     box.type = "checkbox";
     box.className = "cm-md-checkbox";
@@ -92,23 +97,34 @@ class CheckboxWidget extends WidgetType {
         changes: { from: this.pos + 1, to: this.pos + 2, insert: ch === " " ? "x" : " " },
       });
     });
-    return box;
+    wrap.appendChild(box);
+    return wrap;
   }
 
   override ignoreEvent(): boolean { return true; }
 }
 
-// Replaces "-"/"*" list markers with a dot on non-cursor lines
+// Replaces "-"/"*"/"1." markers on non-cursor lines. It carries structure, not
+// glyphs: the shape is drawn by CSS from --md-list-* so the editor and the
+// reading view render identical markers regardless of font or zoom.
 class ListMarkerWidget extends WidgetType {
-  constructor(readonly text: string) { super(); }
+  constructor(readonly kind: "bullet" | "ordered", readonly ordinal: number) { super(); }
 
-  override eq(other: this): boolean { return other.text === this.text; }
+  override eq(other: this): boolean {
+    return other.kind === this.kind && other.ordinal === this.ordinal;
+  }
+
   override ignoreEvent(): boolean { return false; }
 
   override toDOM(): HTMLElement {
     const span = document.createElement("span");
-    span.className = "cm-md-list-marker";
-    span.textContent = this.text;
+    span.className = `cm-md-list-marker cm-md-list-marker-${this.kind}`;
+    if (this.kind === "ordered") {
+      // decimal-leading-zero pads 1–99 to two digits; 100+ grows to three.
+      span.dataset.label = this.ordinal < 100
+        ? String(this.ordinal).padStart(2, "0")
+        : String(this.ordinal);
+    }
     return span;
   }
 }
@@ -273,6 +289,16 @@ function listDepth(node: SyntaxNode): number {
     if (parent.name === "BulletList" || parent.name === "OrderedList") depth++;
   }
   return depth;
+}
+
+/** Per-level bullet variables. The reading view mirrors these with nested
+ *  selectors, so both modes resolve the same --md-list-dot-* names. */
+function listMarkerVars(depth: number): string {
+  if (depth <= 1) return "";
+  if (depth === 2) {
+    return " --md-list-dot-size: var(--md-list-dot-2); --md-list-dot-fill: transparent; --md-list-dot-ring: 1px;";
+  }
+  return " --md-list-dot-size: var(--md-list-dot-3); --md-list-dot-fill: color-mix(in srgb, var(--accent-2) 70%, transparent);";
 }
 
 function listOrdinal(state: EditorState, item: SyntaxNode, ordinals: Map<number, number>): number {
@@ -946,28 +972,35 @@ function buildDecorations(
         const gap = /^[ \t]*/.exec(state.sliceDoc(node.to, line.to))?.[0].length ?? 0;
         const end = node.to + gap;
         if (selectionIntersects(state, line.from, listLines.get(line.number)?.editableEnd ?? end)) return false;
-        const depth = item ? listDepth(item) : 1;
         const task = item?.getChild("Task");
         const ordered = list?.name === "OrderedList";
         if (task) {
           builder.markReplace(ranges, node.from, end, {});
           return false;
         }
-        const text = ordered && item
-          ? `${listOrdinal(state, item, ordinals)}.`
-          : ["•", "◦", "▪"][Math.min(2, Math.max(0, depth - 1))];
-        builder.markReplace(ranges, node.from, end, { widget: new ListMarkerWidget(text) });
+        builder.markReplace(ranges, node.from, end, {
+          widget: new ListMarkerWidget(
+            ordered ? "ordered" : "bullet",
+            ordered && item ? listOrdinal(state, item, ordinals) : 0,
+          ),
+        });
         return false;
       }
 
       if (node.name === "TaskMarker") {
         if (node.from < windowFrom || node.to > windowTo) return false;
         const line = state.doc.lineAt(node.from);
+        const ch = state.doc.sliceString(node.from + 1, node.from + 2);
+        const checked = ch === "x" || ch === "X";
+        // Dim the whole line, not just the box: the text lives in the line's
+        // own text node, so a class on the widget span would not reach it.
+        if (checked) {
+          ranges.push(Decoration.line({ class: "cm-md-todo-done" }).range(line.from));
+        }
         const gap = /^[ \t]*/.exec(state.sliceDoc(node.to, line.to))?.[0].length ?? 0;
         if (selectionIntersects(state, listLines.has(line.number) ? line.from : node.from, node.to + gap)) return false;
-        const ch = state.doc.sliceString(node.from + 1, node.from + 2);
         builder.markReplace(ranges, node.from, node.to + gap, {
-          widget: new CheckboxWidget(ch === "x" || ch === "X", node.from),
+          widget: new CheckboxWidget(checked, node.from),
           block: false,
         });
         return false;
@@ -1162,7 +1195,7 @@ function buildDecorations(
     if (editableEnd > line.from && selectionIntersects(state, line.from, editableEnd)) continue;
     ranges.push(Decoration.line({
       class: "cm-md-list-line",
-      attributes: { style: `--md-list-depth: ${depth}` },
+      attributes: { style: `--md-list-depth: ${depth};${listMarkerVars(depth)}` },
     }).range(line.from));
     if (indentEnd > line.from) builder.markReplace(ranges, line.from, indentEnd, {});
   }

@@ -1,12 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import "katex/dist/katex.min.css";
 import { renderMarkdown, type AssetContext } from "./markdown";
 import { loadFolds, saveFold, FoldKeyCounter } from "./folds";
 import { hydrateMarkdown } from "./markdownHydration";
-import OutlineCard, { type OutlineItem } from "./OutlineCard";
+import OutlineCard from "./OutlineCard";
+import { createOutlineScroll, headingScrollTop, viewportCenter } from "./outlineScroll";
 import FrontmatterCard from "./FrontmatterCard";
 import { useSettings } from "../../lib/settings";
 import { useT } from "../../i18n";
+import Button from "../Button";
 import type { EmbedOpenTarget } from "../embeds/model";
 import type { EmbedLabels } from "../embeds/EmbedCard";
 import type { ViewerImage } from "../ImageViewer";
@@ -26,9 +30,17 @@ interface Props {
   // seed the outline highlight so it doesn't flash the first entry before the
   // restore lands.
   initialSection?: number;
+  preparingEdit?: boolean;
 }
 
-export default function MarkdownPreview({ content, assetContext, foldScope, onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, onOpenImage, embedLabels, scrollRef, initialSection }: Props) {
+interface HeadingFold {
+  key: string;
+  host: HTMLElement;
+  folded: boolean;
+  toggle: () => void;
+}
+
+export default function MarkdownPreview({ content, assetContext, foldScope, onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, onOpenImage, embedLabels, scrollRef, initialSection, preparingEdit }: Props) {
   const { values } = useSettings();
   const { t } = useT();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -39,35 +51,29 @@ export default function MarkdownPreview({ content, assetContext, foldScope, onTo
   // would rewrite the container on every unrelated re-render — detaching the
   // embed roots mounted into its placeholders.
   const htmlProps = useMemo(() => ({ dangerouslySetInnerHTML: { __html: html } }), [html]);
-  const foldsRef = useRef<Set<string>>(new Set());
+  const [foldButtons, setFoldButtons] = useState<HeadingFold[]>([]);
   // Per fold-body element: callback that expands it (owned by the fold effect
   // below). Outline jumps use these to reveal headings hidden inside
   // collapsed sections. Rebuilt whenever the rendered html/foldScope changes.
   const unfoldRef = useRef(new Map<Element, () => void>());
-  const foldBuildKeyRef = useRef("");
   // Outline highlight: which heading's section crosses the viewport center.
   // When a mode switch seeded a section, start on it so the first paint
   // already highlights the right entry.
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(() =>
     initialSection != null && initialSection >= 0 ? outline[initialSection]?.id ?? null : null,
   );
-  // Clicking an entry smooth-scrolls through intermediate headings; hold the
-  // highlight on the clicked one until the jump animation ends AND the user
-  // scrolls again (center-based detection would otherwise move it right away).
-  const jumpLockRef = useRef<string | null>(null);
-  const jumpSettledRef = useRef(false);
-  const jumpLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [outlineScroll] = useState(createOutlineScroll);
 
   const jumpToHeading = (id: string) => {
     const root = containerRef.current;
+    const scroller = scrollRef?.current;
     // Scope the lookup to THIS preview: heading ids (hd-0..N) restart per
     // render, and other vault panes stay mounted (visibility:hidden) with
     // their own previews — a document-wide getElementById can hit a hidden
     // pane's heading and scroll the wrong container
     const el = root?.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
-    if (!root || !el) return;
-    // scrollIntoView is a no-op inside display:none fold bodies — expand any
-    // collapsed sections wrapping the target first
+    if (!root || !el || !scroller || preparingEdit) return;
+    // Expand collapsed sections wrapping the heading before measuring it.
     let p = el.parentElement;
     while (p && p !== root.parentElement) {
       if (p.classList.contains("md-fold-body") && p.style.display === "none") {
@@ -76,110 +82,29 @@ export default function MarkdownPreview({ content, assetContext, foldScope, onTo
       p = p.parentElement;
     }
     setActiveHeadingId(id);
-    jumpLockRef.current = id;
-    jumpSettledRef.current = false;
-    if (jumpLockTimerRef.current) clearTimeout(jumpLockTimerRef.current);
-    // Fallback for jumps that never scroll (already at the target, so no
-    // scrollend): consider the jump settled after the animation window
-    jumpLockTimerRef.current = setTimeout(() => {
-      jumpSettledRef.current = true;
-    }, 1000);
-    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    outlineScroll.jump(scroller, () => el.isConnected && el.getClientRects().length > 0
+      ? { top: headingScrollTop(scroller, el.getBoundingClientRect().top), measured: true }
+      : null);
   };
-
-  useEffect(() => () => {
-    if (jumpLockTimerRef.current) clearTimeout(jumpLockTimerRef.current);
-  }, []);
-
-  // Track the section at the top of the viewport and mirror it into the
-  // outline. Heading ids (hd-N) are the outline item ids.
-  useEffect(() => {
-    const scroller = scrollRef?.current;
-    const root = containerRef.current;
-    if (!scroller || !root) return;
-    let raf = 0;
-    const compute = () => {
-      raf = 0;
-      if (jumpLockRef.current) return;
-      const rect = scroller.getBoundingClientRect();
-      const threshold = rect.top + rect.height / 2;
-      const heads = root.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6");
-      let active: string | null = null;
-      let firstVisible: string | null = null;
-      for (const el of heads) {
-        // Headings inside collapsed fold bodies have no box — skip them
-        if (!el.id || el.getClientRects().length === 0) continue;
-        if (firstVisible === null) firstVisible = el.id;
-        if (el.getBoundingClientRect().top <= threshold) active = el.id;
-        else break;
-      }
-      const next = active ?? firstVisible;
-      setActiveHeadingId((prev) => (prev === next ? prev : next));
-    };
-    const schedule = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(compute);
-    };
-    // Programmatic jump scrolls keep the clicked entry highlighted; the lock
-    // releases on the first scroll after the animation has settled
-    const onScroll = () => {
-      if (jumpLockRef.current) {
-        if (!jumpSettledRef.current) return;
-        jumpLockRef.current = null;
-      }
-      schedule();
-    };
-    const onScrollEnd = () => {
-      if (jumpLockRef.current) jumpSettledRef.current = true;
-    };
-    compute();
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    scroller.addEventListener("scrollend", onScrollEnd);
-    // Fold toggles and late image loads change the layout without scrolling
-    const ro = new ResizeObserver(schedule);
-    ro.observe(root);
-    ro.observe(scroller);
-    return () => {
-      if (raf) cancelAnimationFrame(raf);
-      scroller.removeEventListener("scroll", onScroll);
-      scroller.removeEventListener("scrollend", onScrollEnd);
-      ro.disconnect();
-    };
-  }, [scrollRef, html, foldScope]);
 
   // Layout effects so the folded DOM exists before the parent's mode-switch
   // scroll restore measures it (and before the first paint — no unfolded flash)
   useLayoutEffect(() => {
-    foldsRef.current = foldScope ? loadFolds(foldScope) : new Set();
-  }, [foldScope]);
-
-  // Heading folding: wrap each heading's section in a collapsible body and
-  // prepend a chevron. The section fold is stored per document.
-  useLayoutEffect(() => {
     const root = containerRef.current;
-    if (!root || !foldScope) return;
-    // Rebuild the unfold map only when the content actually changed — React
-    // StrictMode re-runs this effect on the same DOM in dev, and clearing it
-    // then would drop the callbacks registered on the first run
-    const buildKey = `${foldScope}|${html}`;
-    if (foldBuildKeyRef.current !== buildKey) {
-      unfoldRef.current.clear();
-      foldBuildKeyRef.current = buildKey;
+    if (!root || !foldScope) {
+      setFoldButtons([]);
+      return;
     }
-    const folds = foldsRef.current;
+    const folds = loadFolds(foldScope);
+    const unfold = unfoldRef.current;
     const keyCounter = new FoldKeyCounter();
+    const buttons: HeadingFold[] = [];
+    const sections: { heading: HTMLElement; body: HTMLElement; host: HTMLElement }[] = [];
 
     Array.from(root.children).forEach((el) => {
       const m = /^H([1-6])$/.exec(el.tagName);
       if (!m) return;
       const heading = el as HTMLElement;
-      // Idempotency guard — React StrictMode runs this effect twice on the
-      // same DOM in dev, and re-wrapping would duplicate buttons/bodies
-      const existing = heading.querySelector(":scope > .md-fold-btn");
-      if (existing) {
-        existing.setAttribute("aria-label", t["editor.foldSection"]);
-        return;
-      }
       const level = Number(m[1]);
       const key = keyCounter.next(level, (heading.textContent ?? "").trim());
 
@@ -197,43 +122,67 @@ export default function MarkdownPreview({ content, assetContext, foldScope, onTo
       section[0].parentNode?.insertBefore(body, section[0]);
       section.forEach((s) => body.appendChild(s));
 
-      const btn = document.createElement("span");
-      btn.className = "md-fold-btn";
-      btn.textContent = "▾";
-      btn.tabIndex = 0;
-      btn.setAttribute("role", "button");
-      btn.setAttribute("aria-label", t["editor.foldSection"]);
-      btn.setAttribute("aria-expanded", String(!folds.has(key)));
+      const host = document.createElement("span");
+      host.className = "md-fold-btn";
+      heading.prepend(host);
+      sections.push({ heading, body, host });
+      const initiallyFolded = folds.has(key);
+      if (initiallyFolded) body.style.display = "none";
 
       const apply = (folded: boolean) => {
         body.style.display = folded ? "none" : "";
-        heading.classList.toggle("md-folded", folded);
-        btn.classList.toggle("md-folded", folded);
-        btn.setAttribute("aria-expanded", String(!folded));
         if (folded) folds.add(key);
         else folds.delete(key);
         saveFold(foldScope, key, folded);
+        setFoldButtons((current) => current.map((button) => button.host === host ? { ...button, folded } : button));
       };
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        apply(!folds.has(key));
+      buttons.push({
+        key, host, folded: initiallyFolded,
+        toggle: () => {
+          outlineScroll.invalidate();
+          apply(!folds.has(key));
+        },
       });
-      btn.addEventListener("keydown", (e) => {
-        if (e.key !== "Enter" && e.key !== " ") return;
-        e.preventDefault();
-        e.stopPropagation();
-        apply(!folds.has(key));
-      });
-      heading.prepend(btn);
-      unfoldRef.current.set(body, () => apply(false));
-
-      if (folds.has(key)) {
-        body.style.display = "none";
-        heading.classList.add("md-folded");
-        btn.classList.add("md-folded");
-      }
+      unfold.set(body, () => apply(false));
     });
-  }, [html, foldScope, t]);
+    setFoldButtons(buttons);
+    return () => {
+      unfold.clear();
+      // StrictMode and scope changes can rerun setup over the same HTML.
+      for (const { heading, body, host } of sections.reverse()) {
+        if (!root.contains(body)) continue;
+        host.remove();
+        heading.classList.remove("md-foldable");
+        while (body.firstChild) body.before(body.firstChild);
+        body.remove();
+      }
+    };
+  }, [html, foldScope, outlineScroll]);
+
+  useLayoutEffect(() => {
+    const scroller = scrollRef?.current;
+    const root = containerRef.current;
+    if (!scroller || !root || preparingEdit) return;
+    const heads = root.querySelectorAll<HTMLElement>("h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]");
+    const tracking = outlineScroll.track(scroller, scroller, () => {
+      const threshold = viewportCenter(scroller);
+      let active: string | null = null;
+      for (const el of heads) {
+        if (el.getClientRects().length === 0) continue;
+        active ??= el.id;
+        if (el.getBoundingClientRect().top > threshold) break;
+        active = el.id;
+      }
+      setActiveHeadingId(active);
+    });
+    const resize = new ResizeObserver(tracking.schedule);
+    resize.observe(root);
+    resize.observe(scroller);
+    return () => {
+      resize.disconnect();
+      tracking.dispose();
+    };
+  }, [scrollRef, html, foldScope, outlineScroll, preparingEdit]);
 
   useEffect(() => {
     const root = containerRef.current;
@@ -253,6 +202,24 @@ export default function MarkdownPreview({ content, assetContext, foldScope, onTo
   return (
     <div className="relative h-full">
       <OutlineCard items={outline} onJump={jumpToHeading} activeId={activeHeadingId} />
+      {foldButtons.map(({ key, host, folded, toggle }) => createPortal(
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={t["editor.foldSection"]}
+          aria-expanded={!folded}
+          title={t["editor.foldSection"]}
+          onClick={(event) => {
+            event.stopPropagation();
+            toggle();
+          }}
+        >
+          {folded ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+        </Button>,
+        host,
+        key,
+      ))}
       <div ref={scrollRef} className="preview-scroll h-full overflow-y-auto">
         <div
           className="mx-auto px-8 pb-40 pt-5"

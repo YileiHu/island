@@ -261,9 +261,9 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     try {
       const result = await window.desktop.renameNote(vaultPath, oldPath, newTitle);
       updateNotePaths(oldRelPath, toRelativePath(result.path, vaultPath));
-      updateDoc(noteDocId(oldPath), { path: result.path, title: newTitle });
+      updateDoc(noteDocId(oldPath), { path: result.path, title: result.title });
       window.dispatchEvent(new Event("project-links:changed"));
-      showToast(t["vault.renamed"].replace("{name}", newTitle));
+      showToast(t["vault.renamed"].replace("{name}", result.title));
       void lib.loadNotes();
     } catch {
       showToast(t["vault.renameFailed"], "error");
@@ -396,6 +396,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     searchScope === "content" && searchQuery.trim() !== "" && !selectedCollectionId;
 
   const title = selectedCollection ? selectedCollection.name : vaultName;
+  const showSearch = !selectedCollection && !privateVault;
   const titleIcon = selectedCollection
     ? selectedCollection.icon || DEFAULT_COLLECTION_ICON
     : null;
@@ -406,7 +407,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     // Searching inside a collection has no defined semantics (search replaces
     // the note list the collection resolves against), and private vaults are
     // not indexed — hide the controls in both cases.
-    controls: selectedCollection || privateVault ? undefined : (
+    controls: showSearch ? (
       <>
         <SearchInput
           ref={searchInputRef}
@@ -423,6 +424,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           wrapperClassName="w-80"
         />
         <SegmentedToggle
+          label={t["vault.searchScope"]}
           value={searchScope}
           onChange={changeSearchScope}
           options={[
@@ -431,7 +433,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           ]}
         />
       </>
-    ),
+    ) : undefined,
     actions: (
       <>
         {selectedCollection && (
@@ -486,7 +488,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   }), [
     allExpanded, changeSearchScope, collectionSelection.active, collectionSelection.enter,
     collectionSelection.exit, contentResultsVisible, count, flatSelection.active, flatSelection.enter,
-    flatSelection.exit, handleToggleAll, privateVault, searchQuery, searchScope, selectedCollection, t,
+    flatSelection.exit, handleToggleAll, searchQuery, searchScope, selectedCollection, showSearch, t,
     title, titleIcon,
   ]);
 

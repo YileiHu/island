@@ -405,7 +405,10 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
             : view === "capabilities" && !capabilitiesEmpty
               ? capabilityActions?.subtitle
               : undefined,
-      controls: view === "today" ? diaryEditorActions?.controls : undefined,
+      trailing:
+        view === "today" ? diaryEditorActions?.trailing :
+        view === "capabilities" && !capabilitiesEmpty ? capabilityActions?.trailing :
+        undefined,
       actions:
         view === "today" ? (
           diaryEditorActions?.actions || todayActions?.actions ? (
@@ -418,18 +421,15 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
           seasonsEmpty ? undefined : challengeActions?.actions
         ) : view === "capabilities" ? (
           capabilitiesEmpty ? undefined : (
-            <>
-              {capabilityActions?.actions}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title={t["growth.newCapability"]}
-                aria-label={t["growth.newCapability"]}
-                onClick={openNew}
-              >
-                <Plus size={15} />
-              </Button>
-            </>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title={t["growth.newCapability"]}
+              aria-label={t["growth.newCapability"]}
+              onClick={openNew}
+            >
+              <Plus size={15} />
+            </Button>
           )
         ) : view === "diary" ? (
           diaryActions?.actions

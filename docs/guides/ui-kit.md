@@ -17,9 +17,12 @@
 - 文字：`primary` / `secondary` / `tertiary` / `muted` / `faint`
 - 线：`line` / `strong`
 - 状态：`accent` / `danger` / `success` / `warning` / `info`；前景 `on-accent` / `on-danger`
-- 装饰（主题 fx）：`--fx-image` / `--fx-size` / `--fx-repeat`（页面图案与柔光图层）、`--fx-highlight` / `--fx-highlight-size` / `--fx-highlight-opacity`（ChipTabs 选中光晕的纹理来源）、`--chip-glow-image` / `--chip-glow-size` / `--chip-glow-opacity` / `--chip-glow-blur`（光晕合成结果）、`--chrome-tint`（大面 tint，默认主色，`chrome: "neutral"` 时为 muted 灰）、`--fx-glow` / `--fx-blur`；默认 `none` / `0`，只有共享层消费
+- 装饰（主题 fx）：`--fx-image` / `--fx-size` / `--fx-repeat`（页面图案与柔光图层）、`--chrome-tint`（大面 tint，默认主色，`chrome: "neutral"` 时为 muted 灰）、`--fx-blur`；默认 `none` / `0`，只有共享层消费
 - 字号：`meta` / `caption` / `control` / `body` / `section`
+- 列表（正文，编辑与阅读共用）：`--md-list-indent`（22px 缩进步长兼 marker 槽宽）、`--md-list-gap`、`--md-list-dot-1/2/3`（5 / 4.5 / 3.5px）。marker 用 CSS 形状而非字体字符：无序实心 → 空心 → 小实心圆（`--accent-2`）；有序是正文同号的等宽数字（`--accent-2`、右对齐、1–99 两位），不加底块；todo 13px 方框、`radius 2px`，勾选填 `--accent`，勾用 SVG mask 居中、文字转 `--c-muted`
 - 圆角：`chip` / `control` / `card`
+- 笔记正文/标题/加粗：`--md-body` / `--md-h1..h6` / `--md-bold`，编辑器与阅读态共用。默认由主题写 `--theme-md-body/h1/h2/h3/bold`（`shared/mdPalettes.ts`，`body` 缺省 = `rgb(var(--c-primary))`）；`<html data-md-theme-colors>`（`md_colors_fixed` 关，默认）时这些别名重指向主题值，H4–H6 由 H1–H3 `color-mix` 混向 `--md-body` 派生；开关打开后属性移除，回落到设置页手选的固定色（含正文）。表格 `th` 也用 `--md-body`（表头是标签不是标题，靠 600 字重 + 5% 提亮底区分）。
+- 大纲（`OutlineCard`）沿用无底板布局，字号、字重和缩进表示层级。笔记当前项使用 `--accent-text`，左上角同一个按钮切换展开和折叠。左侧留白不足时禁用开关，判定见 `editor.md`。PDF 的当前项沿用 `--accent` 竖条和 `text-primary`。
 - 阴影：`popover` / `modal` / `drag` / `toast`
 - 层级：`menu-backdrop` / `menu` / `context` / `toast`
 
@@ -34,10 +37,10 @@
 - `.app-header`：标题栏层；`--header-bg` 用 `--c-chrome-surface` 混 `--c-chrome-tint`（深色 94/6），浅色直接用 `--c-chrome-surface`；tab 栏继承同一套 chrome palette。
 - `.toolbar-band`：工具栏层。
 - `.app-main`：主区。
-- `.chrome-bg`：侧边栏唯一渐变层（深色顶部淡、向下渐浓；浅色顶部浓、向下渐淡）。令牌：`--header-bg` / `--chrome-bg` / `--chrome-flat` / `--sidebar-base` / `--sidebar-bg-top` / `--sidebar-bg` / `--sidebar-item-hover` / `--sidebar-item-active`；底色/文字来自 `--c-chrome-*`，主区仍用中性 `--c-*`。
+- `.chrome-bg`：侧边栏从左上到右下用单层主题渐变。令牌：`--header-bg` / `--chrome-bg` / `--chrome-flat` / `--sidebar-base` / `--sidebar-bg-top` / `--sidebar-bg` / `--sidebar-item-hover` / `--sidebar-item-active`；底色/文字来自 `--c-chrome-*`，主区仍用中性 `--c-*`。
 - `body` 用 `--c-base` 纯色作全局底色（旧的 `--aurora` 渐变已移除），外壳自身透明。
-- **装饰层**：主题可以带 `fx`（图案 / 顶缘高光 / 副色光晕 / 浮动面板模糊 / 侧栏喷泉），由 `ThemeProvider` 写成 `--fx-*` 并加 `data-fx` / `data-fx-blur`；消费点固定在 `body`、`.app-main`、`.app-header`、`.toolbar-band`、`.chrome-bg`、`.accent-ring`、`.panel-floating`、`.fx-fountain`（`NavItem`）。`data-fx` 未设置时不会挂 `background-attachment: fixed`，`data-fx-blur` 未设置时不会开 `backdrop-filter`；`sidebarRows: "flat"` 通过 `data-flat-rows` 去掉 `NavItem` 的灰色 hover/选中底。
-- 共用效果类：`.theme-hover`（主题 hover 纹理：Button / SelectButton 触发器 / 未激活顶栏 tab / 菜单项；SegmentedToggle 与 ChipTabs 保留自己的滑轨/光晕）、`.tab-close`（tab 关闭：所有主题都无背景/边框/纹理，只保留 X，hover 变亮）、`.theme-hover-accent`（已选中项 hover：用主题强调色纹理/描边，保留自己的选中底；覆盖激活 tab、`Button active`、`DropdownMenuItem active`，GENESIS 为金色方格）、`.theme-active`（统一选中态：`accent-muted` 底 + `accent-text` + 1px `accent-border` inset；ChipTabs / SegmentedToggle / NavItem 用更高优先级覆盖为自己的选中语言）、`.theme-hover-danger`（danger 专用 hover：红色边框/点阵；只有 GENESIS 叠红色点阵，普通主题保留普通 danger hover）、`.active-bar` / `.active-bar-neutral` / `.selection-bar`、`.surface-raised` / `.surface-raised-accent` / `.surface-raised-fill`、`.card-interactive`、`.image-tile` / `.image-tile-zoom`、`.field-inset`、`.accent-ring`、`.accent-focus`、`.tab-fade-left/right`。
+- **装饰层**：主题可以带 `fx`（图案 / 柔光图层 / hover 方阵 / 字段聚焦纹理 / 浮动面板模糊），由 `ThemeProvider` 写成 `--fx-*` 并加 `data-fx` / `data-fx-blur` / `data-theme-hover` / `data-focus-fx`；消费点固定在 `[data-fx="pattern"] body` 与 `.app-main`、`[data-fx-blur] .panel-floating`、`[data-theme-hover]` 的 `.theme-hover*` 系列、`[data-focus-fx] .field-inset:focus`。`data-fx` 未设置时不会挂 `background-attachment: fixed`，`data-fx-blur` 未设置时不会开 `backdrop-filter`。
+- 共用效果类：`.theme-hover`（主题 hover 纹理：Button / SelectButton 触发器 / 未激活顶栏 tab / 菜单项）、`.tab-close`（tab 关闭：所有主题都无背景/边框/纹理，只保留 X，hover 变亮）、`.theme-hover-accent`（已选中项 hover：用主题强调色纹理/描边，保留自己的选中底；覆盖激活 tab、`Button active`、`DropdownMenuItem active`，GENESIS 为金色方格）、`.theme-active`（统一选中态：`accent-muted` 底 + `accent-text` + 1px `accent-border` inset；NavItem 自定义选中态）、`.theme-hover-danger`（danger 专用 hover：红色边框/点阵；只有 GENESIS 叠红色点阵，普通主题保留普通 danger hover）、`.active-bar` / `.selection-bar`、`.surface-raised`、`.card-interactive`、`.image-tile` / `.image-tile-zoom`、`.field-inset`、`.accent-ring`、`.accent-focus`、`.tab-fade-left/right`。
 - 层级：`.field-inset` 用 `--field-*`，平面款：常态 1px 边 + `--field-bg`，不再加内/外阴影；`--inset-*` 只留给轨道/分组这类真正的凹槽，不要把两者混用。
 - 图片轨/卡片底：`SectionCard` 用 `--c-card`（`--c-surface` 与 `--c-elevated` 各半），比弹窗/页面略浮一档；滚动放 body，留白 `p-2`，不补虚线占位。
 - `.image-tile`：作品缩略图/图片槽切片，`aspect-ratio: 16/10` + `border-strong/40` + `rounded-card` + `bg-elevated` + `object-cover`；宽度由调用方给（`w-40` / `w-full`）。`.image-tile-zoom` 只给只读放大切片：`cursor-zoom-in`、hover 边框加深、focus 用 inset ring；编辑切片不加。大图 `ImageGallery` 只共用 zoom 态。
@@ -52,7 +55,7 @@
 |---|---|
 | 按钮 | `Button`（5 型见下）；尺寸 `xs` / `sm` / `icon-xs` / `icon-sm` |
 | 输入 | `Input`（导出 `CONTROL_CLASSES`）、`Textarea`、`SearchInput`、`TagInput`（输入 + 建议下拉 + **固定高度的已选槽**：空槽是虚线占位、有标签是实线托盘，点槽聚焦输入）、`NumericInput`（数字：普通文本框 + 字符过滤 + `suffix` / `invalid`，**禁止** `type="number"` 的原生上下按钮）、`NumberInput`（`number \| null` + 失焦解析、`min`/`max` clamp、`allowEmpty`；表单和弹窗用这个） |
-| 选择 | `SelectButton`（长列表用 `groups` 按领域分段、`emptyLabel` 提供「不关联」项；菜单按视口剩余高度自动限高滚动（`DropdownMenu` 统一处理，长选项换行不截断）、组标题吸顶；`variant="pill"` 是工具栏用的胶囊款：高 28px、`rounded-pill`（跟随主题，GENESIS 变直角）、12px 字号、加长宽度，其余交互一致）、`SegmentedToggle`（编辑/阅读、标题/正文等分段切换；透明托盘 + 贯穿整条的扁平滑轨光晕（12px 高、55%，复用 `--chip-glow-*`，按钮层在光晕之上）；选中项无胶囊/底色，只做字体强调：`accent-text` + `font-weight: 600` + 轻微 `letter-spacing`；每个选项内部叠一份隐藏的粗体标签，按选中态的真实字宽预留空间，切换时控件宽度不变、不会推挤相邻组件；选项等宽（`inline-grid` + `auto-cols-fr`）、2px 内边距、控件高 31px（27px 选项 + 4px 内边距）；未选中透明/灰字，option 一律 `leading-none`，避免 `text-caption` 的 1.4 行高把文字挤偏）、`ChipTabs`（**无底轨道 + 选中光晕**：轨道没有背景也没有边线；选中项背后是一片跟着主题色走的平滑光晕（`item.glow` 可覆盖，如成长领域用领域色），不是实心块；hover 时每个 chip 有同色光晕、按下更亮；chip 22px、`leading-none`；用于页内筛选/切换：可选「全部」、右侧元信息与主题色、横向滚动、尾部动作。溢出处理：`collapse` 按轨道宽度**自动**决定放几个（离屏测量每个 chip 的自然宽度），多余的进「更多」菜单，可见 chip 均分槽宽所以不会留空；chip 内一律 `whitespace-nowrap`，窄时标签先截断，不会把槽撑高。）、`ThemeOptions`（主题网格） |
+| 选择 | `SelectButton`（长列表用 `groups` 按领域分段、`emptyLabel` 提供「不关联」项；菜单按视口剩余高度自动限高滚动（`DropdownMenu` 统一处理，长选项换行不截断）、组标题吸顶；`variant="pill"` 是工具栏用的胶囊款：高 28px、`rounded-pill`（跟随主题，GENESIS 变直角）、12px 字号、加长宽度，其余交互一致）、`SegmentedToggle`（编辑/阅读、标题/正文等分段切换。整组复用搜索框的 `field-inset` 胶囊底板。选中项用主题色底和强调色文字。高 31px，含 27px 选项、上下各 1px 内边距和 1px 边框，使用 `rounded-pill` 与 `leading-none`。隐藏的粗体标签为选中态预留字宽）、`ChipTabs`（用于页内筛选。标签条与 `SegmentedToggle` 同高 31px，含 27px 选项和上下各 2px 内边距。选中项用 `rounded-pill` 和主题色底，可通过 `item.tone` 使用领域配色。各选项使用 `rounded-pill`，普通项、选中项和「更多」共用同一层悬停底色。支持「全部」、元信息、尾部动作和 `collapse`，后者离屏测量自然宽度，溢出项进「更多」菜单，可见项均分槽宽）、`ThemeOptions`（主题网格） |
 | 日期 | `DateField`（受控的 `YYYY-MM-DD` 字符串，内嵌日历 + 今天/明天/一周后/清除预设）、`DateCalendar`（月历本体，任务与养成共用） |
 | 标签 | `Badge`（variant / palette，见下）、`GlowBadge`（accent/warning / palette 光晕，见下） |
 | 列表行 | `ItemRow`（只有一种密度：`px-2 py-1.5` + `rounded-control`，hover 底色是圆角块；原先的 `list`/`dense` 两档已合并）、`NavItem`、`SortableList` |
@@ -63,6 +66,7 @@
 
 - **选值一律 `SelectButton`**：不要用 `Button` + `DropdownMenu` 手拼下拉；`DropdownMenu` 只做自定义动作 / 排序菜单，允许使用它的文件登记在 `scripts/ai/lib/reuse.mjs`，新文件会被 `docs:check` 拦下。
 - **`SectionCard` 的 header 与底色**：`tintColor` 默认只染 header（`PaletteColor.tint` 本来就是 header wash）；`tintScope="full"` 让整卡铺一层淡领域色，只用于详情摘要卡（如能力概览），列表卡仍用 header-only；`showHeader={false}` 去掉标题栏、由正文首行承担标题。`accent` 是单卡激活强调（边框 / 标题 / header）。
+- `SegmentedToggle` 放在卡片外，卡片标题栏与正文均禁用。用 `label` 常显筛选范围，文字混合主题强调色与弱化文字色。全页独立筛选优先使用工具栏的 `trailing` 槽位，搜索范围紧邻搜索框，区块筛选放在相应列表上方的卡片外区域。`SegmentedToggle` 与 `ChipTabs` 的选中色块在选项间滑动，减少动态效果时立即定位。
 - `DropdownMenu` / `SelectButton` 的菜单由 `DropdownMenu` 按视口剩余高度自动封顶并滚动（与 `ContextMenu` 同一套「放得下→翻转→两侧都不够→取空间大的一侧滚动」逻辑）；长选项用 `min-w-0 break-words` 换行，调用点不要手写 `max-h-*` / `truncate`。`matchWidth` 时菜单宽度跟随触发器；菜单项由 `DropdownMenuItem` 统一行高。
 
 ### Modal 的三种容器
@@ -112,7 +116,7 @@
 - 手势：选择模式下单击行/卡 = 切换；`Shift` + 单击 = 按 `keys` 顺序**追加**区间；`Ctrl/Cmd+A` = 全选当前可见项（只绑在列表滚动容器上，输入框/弹窗/编辑器内不劫持）。
 - 作用域：`scopeKey` 变化（换库、换收藏集、搜索词/范围、标签）自动退出并清空；`keys` 收缩时自动剪掉已删除项，计数永远不超过可见项。
 - 批量条：`BatchActionBar` 只负责布局与计数，动作由各模块以 `BatchAction[]` 提供（`menu` 渲染为 `Button` + `DropdownMenu`，删除入口用 `ghost-danger`，最终确认走 `ConfirmDialog`）。
-- `SelectionCheck` 是纯展示 `span`（`aria-hidden` + `pointer-events-none`）：整行/整卡承担点击，避免卡片里出现嵌套按钮。视觉**平面**：选中 = `bg-accent` + 1px `border-accent`，未选 = 透明底 + `border-strong/60`；不要加 `surface-raised-fill`（浮雕感会和行底色打架）。
+- `SelectionCheck` 是纯展示 `span`（`aria-hidden` + `pointer-events-none`）：整行/整卡承担点击，避免卡片里出现嵌套按钮。视觉**平面**：选中 = `bg-accent` + 1px `border-accent`，未选 = 透明底 + `border-strong/60`；不要加浮雕/投影（会和行底色打架）。
 - **连续选中是一整块**：列表按显示顺序用 `selectionEdgeAt(keys, index, selected)` 算出 run 边（`only` / `first` / `middle` / `last`），只有首尾行保留 8px 外圆角，中间行 `rounded-none`；左侧指示用 `.selection-bar`（`inset 3px 0 0 var(--accent)`，随行高连续），不要用逐行的 `.active-bar`（60% 高的胶囊，堆叠时会出现断条）。虚拟化列表用完整 `keys` 计算，不要用渲染窗口，否则滚动时圆角会跳。
 - 被外部删掉的条目（`missing`）可以选中，但删除类动作跳过它们并单独计数。
 
@@ -218,7 +222,7 @@
 | 需要 | 用 |
 |---|---|
 | 通用弹窗 | `Modal`（`icon` 收 `LucideIcon`，尺寸/配色统一） |
-| 单输入弹窗脚手架 | `PromptModal`；`RenameModal` / `CreateCollectionModal` / `CreateGroupModal` / `CreateNoteModal` 都基于它 |
+| 单输入弹窗 | `PromptModal`，用于 `RenameModal`、`CreateCollectionModal`、`CreateGroupModal` 和 `CreateNoteModal`。标题旁用 `RenameButton`，日记用 `DiaryRenameModal` 支持取消命名。 |
 | 确认 | `ConfirmDialog` |
 | 下拉菜单 | `DropdownMenu` / `DropdownMenuItem` / `DropdownMenuDivider` |
 | 右键菜单 | `ContextMenu` + `useContextMenu()`（`MenuItem[]`） |
@@ -249,6 +253,7 @@
 ## 布局与外壳
 
 - `AppSidebarSlotProvider` 提供 header 下方的全高侧栏槽位 + 右列；模块用 `ModuleSidebar` portal 进去，`active` 控制显隐且保持挂载。
+- 侧栏用 `SidebarNavigation` 包住同组 `NavItem`。悬停用浅玻璃，选中用共享玻璃底，按 `aria-current` 滑移 280 ms，减少动态效果时直接定位。顶栏激活按钮的图标复用侧栏选中图标的发光。
 - 模块内不要直接平铺侧栏；不要用条件渲染替换槽位内容。
 - 工具栏用 `useToolbarContribution(scopeKey, contribution)`；`contribution` 用 `useMemo` 保持对象 identity。
 - 工作区标签/分屏见 [renderer](../architecture/renderer.md)。

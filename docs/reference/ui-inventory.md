@@ -27,6 +27,7 @@
 | [DashedCard.tsx](../../src/components/DashedCard.tsx) | `DashedCard` |
 | [DateCalendar.tsx](../../src/components/DateCalendar.tsx) | `DateCalendar` |
 | [DateField.tsx](../../src/components/DateField.tsx) | `DateField` |
+| [DiaryRenameModal.tsx](../../src/components/DiaryRenameModal.tsx) | `DiaryRenameModal` |
 | [DragPreview.tsx](../../src/components/DragPreview.tsx) | `DragPreview` |
 | [DropdownMenu.tsx](../../src/components/DropdownMenu.tsx) | `DropdownMenu`, `DropdownMenuDivider`, `DropdownMenuItem` |
 | [EmptyState.tsx](../../src/components/EmptyState.tsx) | `EmptyState` |
@@ -41,7 +42,7 @@
 | [NumberInput.tsx](../../src/components/NumberInput.tsx) | `NumberInput` |
 | [NumericInput.tsx](../../src/components/NumericInput.tsx) | `NumericInput` |
 | [PromptModal.tsx](../../src/components/PromptModal.tsx) | `PromptModal` |
-| [RenameModal.tsx](../../src/components/RenameModal.tsx) | `RenameModal` |
+| [RenameModal.tsx](../../src/components/RenameModal.tsx) | `RenameButton`, `RenameModal` |
 | [ScrollFade.tsx](../../src/components/ScrollFade.tsx) | `ScrollFade` |
 | [SearchInput.tsx](../../src/components/SearchInput.tsx) | `SearchInput` |
 | [SectionCard.tsx](../../src/components/SectionCard.tsx) | `SectionCard` |
@@ -50,7 +51,7 @@
 | [SelectModeButton.tsx](../../src/components/SelectModeButton.tsx) | `SelectModeButton` |
 | [SelectionCheck.tsx](../../src/components/SelectionCheck.tsx) | `SelectionCheck` |
 | [Settings.tsx](../../src/components/Settings.tsx) | `Settings` |
-| [Sidebar.tsx](../../src/components/Sidebar.tsx) | `Sidebar` |
+| [Sidebar.tsx](../../src/components/Sidebar.tsx) | `Sidebar`, `SidebarNavigation` |
 | [SidebarSection.tsx](../../src/components/SidebarSection.tsx) | `SidebarSection` |
 | [Skeleton.tsx](../../src/components/Skeleton.tsx) | `Skeleton`, `SkeletonRows` |
 | [SortableList.tsx](../../src/components/SortableList.tsx) | `SortableList` |
@@ -76,6 +77,7 @@
 | [history.ts](../../src/lib/canvas/history.ts) | `CanvasHistory`, `emptyHistory`, `recordHistory`, `redoHistory`, `undoHistory` |
 | [model.ts](../../src/lib/canvas/model.ts) | `CANVAS_VERSION`, `CanvasDoc`, `CanvasEdge`, `CanvasEdgeWidth`, `CanvasGroup`, `CanvasLineStyle`, `CanvasNode`, `CanvasTarget`, `CanvasTextAlign`, `CanvasVerticalAlign`, `CanvasViewport`, `DEFAULT_EDGE_LABEL_POSITION`, `DEFAULT_EDGE_WIDTH`, `DEFAULT_FONT_SIZE`, `DEFAULT_GROUP_HEIGHT`, `DEFAULT_GROUP_WIDTH`, `DEFAULT_LINE_STYLE`, `EDGE_WIDTHS`, `LINE_STYLES`, `MAX_EDGE_LABEL_POSITION`, `MAX_EDGE_WIDTH`, `MAX_FONT_SIZE`, `MAX_GROUP_HEIGHT`, `MAX_GROUP_WIDTH`, `MAX_NODE_HEIGHT`, `MAX_NODE_WIDTH`, `MIN_EDGE_LABEL_POSITION`, `MIN_EDGE_WIDTH`, `MIN_FONT_SIZE`, `MIN_GROUP_HEIGHT`, `MIN_GROUP_WIDTH`, `MIN_NODE_HEIGHT`, `MIN_NODE_WIDTH`, `NODE_HEIGHT`, `NODE_WIDTH`, `ParseResult`, `TEXT_ALIGNS`, `TEXT_VALIGNS`, `clamp`, `clampFontSize`, `clampGroupHeight`, `clampGroupWidth`, `clampHeight`, `clampWidth`, `cloneCanvas`, `createCanvasDoc`, `createGroup`, `createNode`, `newCanvasId`, `newEdgeId`, `newGroupId`, `normalizeHandle`, `numberOr`, `parseCanvas`, `sanitizeAlign`, `sanitizeEdgeWidth`, `sanitizeLabelPosition`, `sanitizeLineStyle`, `sanitizeTarget`, `sanitizeVAlign`, `sanitizeViewport`, `serializeCanvas`, `stringOr` |
 | [presets.ts](../../src/lib/canvas/presets.ts) | `PRESET_MIME`, `newPresetId`, `presetFromNode` |
+| [rename.ts](../../src/lib/canvas/rename.ts) | `renameCanvasFile` |
 | [targets.ts](../../src/lib/canvas/targets.ts) | `leafName`, `normalizeTargetUrl`, `targetTitle` |
 | [capabilityGroups.ts](../../src/lib/capabilityGroups.ts) | `CapabilityOptionGroup`, `capabilityGroupsByDomain` |
 | [cleanupLegacyStorage.ts](../../src/lib/cleanupLegacyStorage.ts) | — |
@@ -115,6 +117,7 @@
 | [useMultiSelect.ts](../../src/lib/useMultiSelect.ts) | `MultiSelect`, `MultiSelectOptions`, `useMultiSelect` |
 | [useScrollEdges.ts](../../src/lib/useScrollEdges.ts) | `ScrollEdges`, `useScrollEdges` |
 | [useShortcuts.ts](../../src/lib/useShortcuts.ts) | `useGlobalShortcuts` |
+| [useSlidingThumb.ts](../../src/lib/useSlidingThumb.ts) | `useSlidingThumb` |
 | [useToggleSet.ts](../../src/lib/useToggleSet.ts) | `useSetToggle` |
 | [vaultLock.tsx](../../src/lib/vaultLock.tsx) | `VaultLockProvider`, `useVaultLock` |
 | [vaults.ts](../../src/lib/vaults.ts) | `readVaultEntriesCache`, `useVaultEntries`, `writeVaultEntriesCache` |
@@ -146,7 +149,6 @@
 | [components/useCollections.ts](../../src/components/useCollections.ts) | `useCollections` |
 | [components/useElementSize.ts](../../src/components/useElementSize.ts) | `useElementSize` |
 | [components/useElementWidth.ts](../../src/components/useElementWidth.ts) | `useElementWidth` |
-| [components/useSlidingThumb.ts](../../src/components/useSlidingThumb.ts) | `useSlidingThumb` |
 | [i18n/index.tsx](../../src/i18n/index.tsx) | `useT` |
 | [theme/ThemeProvider.tsx](../../src/theme/ThemeProvider.tsx) | `useTheme` |
 
@@ -166,13 +168,13 @@
 - 强调色：`--accent` `--accent-2` `--accent-2-rgb` `--accent-border` `--accent-hover` `--accent-muted` `--accent-rgb` `--accent-text`
 - 外壳 / 侧栏：`--chrome-bg` `--chrome-flat` `--chrome-tint` `--header-bg` `--header-fade` `--ring-subtle` `--sidebar-base` `--sidebar-bg` `--sidebar-bg-top` `--sidebar-item-active` `--sidebar-item-hover` `--window-ring`
 - 凹槽 / 凸起：`--inset-bg` `--inset-border` `--raised-bg` `--raised-highlight` `--raised-shadow`
-- Markdown / 编辑器：`--md-bold` `--md-bold-dark` `--md-bold-light` `--md-code-bg` `--md-code-comment` `--md-code-fg` `--md-code-function` `--md-code-keyword` `--md-code-number` `--md-code-property` `--md-code-string` `--md-h1` `--md-h1-dark` `--md-h1-light` `--md-h2` `--md-h2-dark` `--md-h2-light` `--md-h3` `--md-h3-dark` `--md-h3-light` `--md-h4` `--md-h4-dark` `--md-h4-light` `--md-h5` `--md-h5-dark` `--md-h5-light` `--md-h6` `--md-h6-dark` `--md-h6-light` `--md-mark-bg`
+- Markdown / 编辑器：`--md-body` `--md-body-dark` `--md-body-light` `--md-bold` `--md-bold-dark` `--md-bold-light` `--md-code-bg` `--md-code-comment` `--md-code-fg` `--md-code-function` `--md-code-keyword` `--md-code-number` `--md-code-property` `--md-code-string` `--md-h1` `--md-h1-dark` `--md-h1-light` `--md-h2` `--md-h2-dark` `--md-h2-light` `--md-h3` `--md-h3-dark` `--md-h3-light` `--md-h4` `--md-h4-dark` `--md-h4-light` `--md-h5` `--md-h5-dark` `--md-h5-light` `--md-h6` `--md-h6-dark` `--md-h6-light` `--md-list-dot-1` `--md-list-dot-2` `--md-list-dot-3` `--md-list-gap` `--md-list-indent` `--md-mark-bg`
 - 内容排版：`--content-font-size` `--content-line-height` `--content-width`
 - 滚动条：`--scrollbar-thumb` `--scrollbar-thumb-hover`
-- 其他：`--callout-rgb` `--danger` `--ease-in` `--ease-out` `--emphasis` `--emphasis-line` `--emphasis-rgb` `--field-bg` `--field-border` `--field-border-width` `--field-focus-border` `--fx-blur` `--fx-fountain` `--fx-fountain-bleed` `--fx-fountain-flow` `--fx-fountain-mask` `--fx-fountain-opacity` `--fx-fountain-rgb` `--fx-fountain-selected` `--fx-fountain-selected-rgb` `--fx-fountain-size` `--fx-glow` `--fx-highlight` `--fx-highlight-opacity` `--fx-highlight-size` `--fx-hover-border` `--fx-hover-image` `--fx-hover-opacity` `--fx-hover-size` `--fx-image` `--fx-repeat` `--fx-size` `--growth-shine-angle` `--info` `--on-accent` `--on-danger` `--primary-button-hover-text` `--primary-button-text` `--radius-card` `--radius-chip` `--radius-control` `--radius-pill` `--radius-segment` `--slider-progress` `--success` `--warning`
+- 其他：`--callout-rgb` `--danger` `--ease-in` `--ease-out` `--emphasis` `--emphasis-line` `--field-bg` `--field-border` `--field-border-width` `--field-focus-border` `--fx-blur` `--fx-hover-border` `--fx-hover-image` `--fx-hover-opacity` `--fx-hover-size` `--fx-image` `--fx-repeat` `--fx-size` `--growth-shine-angle` `--info` `--on-accent` `--on-danger` `--primary-button-hover-text` `--primary-button-text` `--radius-card` `--radius-chip` `--radius-control` `--radius-pill` `--radius-segment` `--slider-progress` `--success` `--theme-md-body` `--theme-md-bold` `--theme-md-h1` `--theme-md-h2` `--theme-md-h3` `--warning`
 
 ## 共用样式类
 
-`.accent-focus` `.accent-ring` `.active-bar` `.active-bar-neutral` `.anim-bar` `.anim-exit` `.anim-exit-pop` `.anim-fade-in` `.anim-menu` `.anim-menu-up` `.anim-overlay` `.anim-pop` `.anim-toast` `.app-header` `.app-main` `.app-shell` `.card-interactive` `.chrome-bg` `.field-inset` `.field-label` `.image-tile` `.image-tile-zoom` `.pane-enter` `.panel-floating` `.scrollbar-none` `.segmented-option` `.segmented-toggle` `.stagger-fade` `.stagger-in` `.surface-raised` `.surface-raised-fill` `.switch-thumb` `.switch-track` `.tab-close` `.tab-fade-left` `.tab-fade-right` `.theme-active` `.theme-hover` `.theme-hover-accent` `.toolbar-band`
+`.accent-focus` `.accent-ring` `.active-bar` `.active-bar-neutral` `.anim-bar` `.anim-exit` `.anim-exit-pop` `.anim-fade-in` `.anim-menu` `.anim-menu-up` `.anim-overlay` `.anim-pop` `.anim-toast` `.app-header` `.app-main` `.app-shell` `.card-interactive` `.chrome-bg` `.field-inset` `.field-label` `.image-tile` `.image-tile-zoom` `.pane-enter` `.panel-floating` `.scrollbar-none` `.segmented-option` `.stagger-fade` `.surface-raised` `.switch-thumb` `.switch-track` `.tab-close` `.tab-fade-left` `.tab-fade-right` `.theme-active` `.theme-hover` `.theme-hover-accent` `.toolbar-band`
 
 > 编辑器/白板专用的 `.cm-*`、`.md-*`、`.canvas-*` 类不在本清单内，见 [编辑器](../architecture/editor.md) 与 [白板](../architecture/canvas.md)。

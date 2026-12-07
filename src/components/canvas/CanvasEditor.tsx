@@ -35,8 +35,9 @@ import { useAutosaveTimer } from "../../lib/useAutosave";
 import { MAX_CANVAS_PRESETS, type CanvasPreset } from "../../shared/settings";
 import { presetFromNode } from "../../lib/canvas/presets";
 import { notifyCanvasSaved } from "../../lib/canvas/events";
+import { renameCanvasFile } from "../../lib/canvas/rename";
 import PresetBar from "./PresetBar";
-import RenameModal from "../RenameModal";
+import RenameModal, { RenameButton } from "../RenameModal";
 import ConfirmDialog from "../ConfirmDialog";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
@@ -126,6 +127,7 @@ interface Props {
   onToggleSplit: () => void;
   onBackToLibrary: () => void;
   onClose: () => void;
+  onRenamed: (path: string, title: string) => void;
   onOpenTarget: (target: CanvasTarget) => void;
 }
 
@@ -144,6 +146,7 @@ export default function CanvasEditor({
   onToggleSplit,
   onBackToLibrary,
   onClose,
+  onRenamed,
   onOpenTarget,
 }: Props) {
   const { t } = useT();
@@ -156,6 +159,7 @@ export default function CanvasEditor({
   const [dirty, setDirty] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<Set<string>>(() => new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -179,14 +183,19 @@ export default function CanvasEditor({
   const historyRef = useRef<CanvasHistory>(emptyHistory());
   const modifiedAtRef = useRef<number | null>(null);
   const revisionRef = useRef(0);
-  const savingRef = useRef(false);
+  const saveInFlight = useRef<Promise<boolean> | null>(null);
   const pendingSaveRef = useRef(false);
+  const mountedRef = useRef(false);
   const focusNonceRef = useRef(0);
   const insertCountRef = useRef(0);
   const titleRef = useRef(title);
   titleRef.current = title;
-  dirtyRef.current = dirty;
   statusRef.current = status;
+
+  const markDirty = useCallback((value: boolean) => {
+    dirtyRef.current = value;
+    setDirty(value);
+  }, []);
 
   const load = useCallback(async () => {
     setStatus("loading");
@@ -199,7 +208,7 @@ export default function CanvasEditor({
       docRef.current = parsed.doc;
       setDoc(parsed.doc);
       setStatus(parsed.corrupt ? "error" : "ready");
-      setDirty(parsed.migrated);
+      markDirty(parsed.migrated);
       setSavedAt(null);
       setEditingId(null);
         setSelectedIds(new Set());
@@ -209,10 +218,12 @@ export default function CanvasEditor({
       const message = String(error);
       setStatus(/ENOENT|no such file|CANVAS_MISSING/i.test(message) ? "missing" : "error");
     }
-  }, [canvasPath]);
+  }, [canvasPath, markDirty]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => { mountedRef.current = false; };
   }, [load]);
 
   const applyDoc = useCallback((next: CanvasDoc, record = true) => {
@@ -222,8 +233,8 @@ export default function CanvasEditor({
     revisionRef.current += 1;
     docRef.current = next;
     setDoc(next);
-    setDirty(true);
-  }, []);
+    markDirty(true);
+  }, [markDirty]);
 
   const handleViewportChange = useCallback((viewport: CanvasViewport) => {
     const prev = docRef.current;
@@ -234,48 +245,47 @@ export default function CanvasEditor({
     revisionRef.current += 1;
     docRef.current = next;
     setDoc(next);
-    setDirty(true);
-  }, []);
+    markDirty(true);
+  }, [markDirty]);
 
-  const doSave = useCallback(async (force: boolean) => {
+  const doSave = useCallback((force: boolean): Promise<boolean> => {
     const current = docRef.current;
-    if (!current || statusRef.current !== "ready") return;
-    if (savingRef.current) {
+    if (!current || statusRef.current !== "ready") return Promise.resolve(false);
+    if (saveInFlight.current) {
       pendingSaveRef.current = true;
-      return;
+      return saveInFlight.current;
     }
-    savingRef.current = true;
     const revision = revisionRef.current;
-    try {
-      const result = await window.desktop.saveCanvas(
-        canvasPath,
-        serializeCanvas(current),
-        force ? null : modifiedAtRef.current,
-      );
-      if ("conflict" in result) {
-        setConflict(true);
-        return;
-      }
-      modifiedAtRef.current = result.modifiedAt;
-      notifyCanvasSaved(vaultPath, canvasPath);
-      if (revisionRef.current === revision) setDirty(false);
-      setSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-    } catch (error) {
-      const message = String(error);
-      if (/ENOENT|no such file|CANVAS_MISSING/i.test(message)) {
-        setStatus("missing");
-        showToast(t["canvas.missing"], "error");
-      } else {
-        showToast(t["canvas.saveFailed"], "error");
-      }
-    } finally {
-      savingRef.current = false;
-      if (pendingSaveRef.current) {
+    const pending = window.desktop.saveCanvas(canvasPath, serializeCanvas(current), force ? null : modifiedAtRef.current)
+      .then((result) => {
+        if ("conflict" in result) {
+          setConflict(true);
+          return false;
+        }
+        modifiedAtRef.current = result.modifiedAt;
+        notifyCanvasSaved(vaultPath, canvasPath);
+        if (revisionRef.current === revision) markDirty(false);
+        setSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+        return true;
+      })
+      .catch((error: unknown) => {
+        if (/ENOENT|no such file|CANVAS_MISSING/i.test(String(error))) {
+          setStatus("missing");
+          showToast(t["canvas.missing"], "error");
+        } else {
+          showToast(t["canvas.saveFailed"], "error");
+        }
+        return false;
+      })
+      .finally(() => {
+        saveInFlight.current = null;
+        const retry = pendingSaveRef.current && dirtyRef.current && mountedRef.current;
         pendingSaveRef.current = false;
-        void doSave(false);
-      }
-    }
-  }, [canvasPath, showToast, t, vaultPath]);
+        if (retry) void doSave(false);
+      });
+    saveInFlight.current = pending;
+    return pending;
+  }, [canvasPath, markDirty, showToast, t, vaultPath]);
 
   useEffect(() => {
     if (status !== "ready" || !doc || !dirty) return;
@@ -287,10 +297,29 @@ export default function CanvasEditor({
   useEffect(() => () => {
     const current = docRef.current;
     if (!current || !dirtyRef.current) return;
-    void window.desktop
-      .saveCanvas(canvasPath, serializeCanvas(current), modifiedAtRef.current)
-      .catch(() => {});
+    void (async () => {
+      if (saveInFlight.current && !await saveInFlight.current) return;
+      if (dirtyRef.current) await window.desktop.saveCanvas(canvasPath, serializeCanvas(current), modifiedAtRef.current);
+    })().catch(() => {});
   }, [canvasPath]);
+
+  const renameCanvas = async (name: string) => {
+    if (name === title) return true;
+    cancelAutosave();
+    try {
+      while (saveInFlight.current || dirtyRef.current) {
+        const saved = await (saveInFlight.current ?? doSave(false));
+        if (!saved || !mountedRef.current) return false;
+      }
+      const next = await renameCanvasFile(vaultPath, canvasPath, name);
+      onRenamed(next.path, next.title);
+      showToast(t["vault.renamed"].replace("{name}", next.title));
+      return true;
+    } catch {
+      showToast(t["canvas.renameFailed"], "error");
+      return false;
+    }
+  };
 
   const requestFocus = useCallback((target: CanvasDoc, id: string) => {
     const node = findNode(target, id);
@@ -613,7 +642,7 @@ export default function CanvasEditor({
     revisionRef.current += 1;
     docRef.current = next;
     setDoc(next);
-    setDirty(true);
+    markDirty(true);
     setEditingId(null);
     setSelectedIds((previous) => {
       const kept = [...previous].filter((id) => findNode(next, id) !== undefined || findGroup(next, id) !== undefined);
@@ -623,7 +652,7 @@ export default function CanvasEditor({
       const kept = [...previous].filter((id) => next.edges.some((edge) => edge.id === id));
       return kept.length === previous.size ? previous : new Set(kept);
     });
-  }, []);
+  }, [markDirty]);
 
   const undo = useCallback(() => {
     const current = docRef.current;
@@ -1046,6 +1075,7 @@ export default function CanvasEditor({
         <span className="min-w-0 max-w-full truncate text-body font-medium text-primary" title={canvasPath}>
           {title}
         </span>
+        {status === "ready" && <RenameButton onClick={() => setRenaming(true)} />}
         {dirty ? (
           <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] flex-shrink-0" title={t["editor.unsaved"]} />
         ) : savedAt ? (
@@ -1107,7 +1137,7 @@ export default function CanvasEditor({
     ),
   }), [
     canvasPath, detailOpen, dirty, drawGroupMode, fitView, hasDetailTarget, onBackToLibrary,
-    onClose, onToggleSplit, savedAt, splitOpen, t, title,
+    onClose, onToggleSplit, savedAt, splitOpen, status, t, title,
   ]);
 
   useToolbarContribution(toolbarScope, toolbar);
@@ -1294,6 +1324,14 @@ export default function CanvasEditor({
         <p className="text-body text-primary">{t["canvas.conflictMessage"]}</p>
       </Modal>
 
+      <RenameModal
+        open={renaming}
+        icon={Pencil}
+        initialValue={title}
+        description={t["menu.renameFileHint"]}
+        onClose={() => setRenaming(false)}
+        onSubmit={renameCanvas}
+      />
       <RenameModal
         open={presetForSave !== null}
         title={t["canvas.savePreset"]}

@@ -11,6 +11,8 @@
 
 ## 日记
 
+今天页在日期旁显示已保存的日记名，条目存在且仓库解锁时可以点铅笔编辑。过去的日记标签和归档右键沿用同一个 `DiaryRenameModal`。`useDiaryNames` 在成功写入展示名侧车后通知同仓库的其他视图，刷新工具栏、归档列表和热力图提示。取消命名同样走该流程。
+
 - **存储**：日记是**独立的专用私密存储**，设置项 `growth_diary_vault` 指向它；它**不在 `vault_paths` 里**，不出现在资料库/工作区仓库列表，也永远不进入 SQLite 索引。设置 → 仓库 页底部的「日记」区块负责选择文件夹并强制私密；主进程把该路径并入路径根注册表只用于路径安全、私密锁、附件协议和回收站。日记是普通 Markdown，路径 `<vault>/<YYYY>/<YYYY-MM-DD>.md`。一天最多一个文件；今天页只在用户点「开始写今天」时创建。PVD1 只加密正文，文件名/日期仍明文；日记不进入 `growth-backup` JSON 备份，随仓库备份。启动迁移会把旧配置从 `vault_paths` 移除，并按路径前缀清掉旧索引行。星标日期存在仓库自己的 `<vault>/.vault-meta/diary-marks.json`（明文，只有 `{version, dates}`，不含正文），随仓库一起移动 / 备份。展示名称存在同目录的 `diary-names.json`（`{version, names: {YYYY-MM-DD: name}}`），也只在解锁态经 `diary:names` / `diary:set-name` 读写；名称**只是展示层**，不改文件名 / 日期，也不进 `diary:list` 或 `diary-activity.json`。
 - **索引**：`diary:today` 只查当天文件；`diary:list` 读选中年份目录；`diary:activity` 只返回某年的 `{date, chars}` 元数据；`diary:marks` / `diary:set-mark` 读写星标日期侧车。归档会过滤空正文，空文件不会出现在导航。日记 IPC 只接受当前配置路径且必须私密；锁定时不调用读内容 IPC；`diary:activity` 不读正文，可在锁定时调用；星标读写要求已解锁（锁定时渲染层清空星标状态）。每次 `diary:list` 成功后主进程把该年的日期与字数写入 userData 下的 `diary-activity.json` 旁车（只含日期 + 字数，不含预览 / 正文；旁车不加密）；锁定时优先读这份索引，没有索引则只列文件名 + stat 判定「有记录」，字数未知；presence 兜底只排除 0 字节文件，加密空文件仍带头部，可能少量误报，解锁读过一次后由索引修正。日记 watcher 独立启动，只发送 `vault:updated`，不扫描/不建索引。
 - **今天页**（`GrowthTodayView`）：左栏挂载 `NoteEditor embedded initialMode="edit"`，右栏复用 `GrowthTasksCard` + 紧凑的 `GrowthDiarySeasonCard`。工具栏标题「今天」+ 日期；编辑器的编辑/阅读与插入控件仍通过独立 scope 合并；今天条目存在时工具栏有星标开关（添加 / 取消星标），私密仓库解锁时最右是锁定按钮。今天文件在笔记标签中打开时卸载嵌入编辑器，避免两个写入者。日记文件不带 YAML frontmatter（日期由文件名决定），因此嵌入式编辑器与普通笔记一样不会出现元信息卡片。

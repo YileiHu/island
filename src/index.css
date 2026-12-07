@@ -37,9 +37,8 @@
      accent (ThemeProvider overwrites both whenever accent2 is defined). */
   --accent-2: #71717a;
   --accent-2-rgb: 113 113 122;
-  /* Selected-row / data-viz emphasis colour; defaults to the accent. */
+  /* Diary markers and data-viz emphasis colour; defaults to the accent. */
   --emphasis: #38bdf8;
-  --emphasis-rgb: 56 189 248;
   /* Readable version of the emphasis colour for chart strokes/labels. */
   --emphasis-line: color-mix(in srgb, var(--emphasis) 65%, rgb(var(--c-primary)));
 
@@ -58,19 +57,6 @@
   --fx-image: none;
   --fx-size: auto;
   --fx-repeat: repeat;
-  --fx-highlight: none;
-  --fx-highlight-size: 4px 4px;
-  --fx-highlight-opacity: 0;
-  --fx-fountain: none;
-  --fx-fountain-size: 4px 4px;
-  --fx-fountain-opacity: 0;
-  --fx-fountain-mask: none;
-  --fx-fountain-bleed: 32px;
-  --fx-fountain-rgb: 0 0 0;
-  --fx-fountain-selected: none;
-  --fx-fountain-selected-rgb: 0 0 0;
-  --fx-fountain-flow: 0.8s;
-  --fx-glow: 0px;
   --fx-blur: 0px;
 
   /* Semantic status colors (dark defaults) */
@@ -146,11 +132,10 @@
   --header-bg: color-mix(in srgb, rgb(var(--c-chrome-surface)) 94%, rgb(var(--c-chrome-tint)));
   --chrome-bg: color-mix(in srgb, rgb(var(--c-chrome-surface)) 46%, rgb(var(--c-chrome-base)));
   --chrome-flat: color-mix(in srgb, var(--chrome-tint) 5%, var(--chrome-bg));
-  /* Sidebar dock: lifted toward the surface, with the tint wash starting
-     faint at the top and deepening toward the bottom. */
+  /* The dock catches a soft upper-left light and takes on tint toward its foot. */
   --sidebar-base: rgb(var(--c-chrome-surface));
-  --sidebar-bg-top: color-mix(in srgb, var(--chrome-tint) 2%, var(--sidebar-base));
-  --sidebar-bg: color-mix(in srgb, var(--chrome-tint) 9%, var(--sidebar-base));
+  --sidebar-bg-top: color-mix(in srgb, rgb(var(--c-chrome-elevated)) 18%, var(--sidebar-base));
+  --sidebar-bg: color-mix(in srgb, var(--chrome-tint) 10%, var(--sidebar-base));
   /* Sidebar rows: the dock's accent wash reaches the elevated tone at its
      foot, so rows need the stronger hover tone to separate themselves. */
   --sidebar-item-hover: rgb(var(--c-chrome-hover) / 0.5);
@@ -161,6 +146,17 @@
   --content-font-size: 14.5px;
   --content-line-height: 1.7;
   --content-width: 750px;
+
+  /* List geometry. One indent step per nesting level, shared by the reading
+     view and the editor's live preview, so a marker occupies the same slot in
+     both and the text left edge never shifts between modes. Markers are drawn
+     as CSS shapes rather than glyphs: a font's "•" diameter, side bearing and
+     baseline are not ours to control, which is what made the two modes drift. */
+  --md-list-indent: 22px;
+  --md-list-gap: 5px;
+  --md-list-dot-1: 5px;
+  --md-list-dot-2: 4.5px;
+  --md-list-dot-3: 3.5px;
 }
 
 [data-mode="light"] {
@@ -195,11 +191,10 @@
   --header-bg: rgb(var(--c-chrome-surface));
   --chrome-bg: color-mix(in srgb, rgb(var(--c-chrome-surface)) 94%, rgb(var(--c-chrome-base)));
   --chrome-flat: color-mix(in srgb, var(--chrome-tint) 12%, var(--chrome-bg));
-  /* In light mode the sidebar recesses below the page tone, then the accent
-     wash fades from the top down. */
-  --sidebar-base: color-mix(in srgb, rgb(var(--c-chrome-base)) 96%, rgb(var(--c-chrome-overlay)));
-  --sidebar-bg-top: color-mix(in srgb, var(--chrome-tint) 8%, var(--sidebar-base));
-  --sidebar-bg: color-mix(in srgb, var(--chrome-tint) 2%, var(--sidebar-base));
+  /* Light chrome keeps the top near paper and puts a soft tint at the foot. */
+  --sidebar-base: color-mix(in srgb, rgb(var(--c-chrome-base)) 98%, rgb(var(--c-chrome-overlay)));
+  --sidebar-bg-top: color-mix(in srgb, rgb(var(--c-chrome-elevated)) 36%, var(--sidebar-base));
+  --sidebar-bg: color-mix(in srgb, var(--chrome-tint) 5%, var(--sidebar-base));
   /* In light mode the dock is near-white, so rows lift with the elevated tone. */
   --sidebar-item-hover: rgb(var(--c-chrome-elevated) / 0.5);
   --sidebar-item-active: rgb(var(--c-chrome-elevated) / 0.7);
@@ -516,96 +511,58 @@ body {
 
 
 
-/* Sidebar fountain: on hover a cyan matrix sprays in from the dock edge with a
-   rotated-Gaussian falloff; pressing the row brightens it. */
-.fx-fountain {
+/* Sidebar rows share a flat accent wash that follows the current page. */
+[data-sidebar-navigation] {
   position: relative;
   isolation: isolate;
 }
-/* Sidebar rows keep their selected tone/fountain, not the button active fill. */
-.fx-fountain[data-active="true"] {
-  background-color: var(--sidebar-item-active);
-  color: var(--c-primary);
-  box-shadow: none;
+[data-sidebar-navigation] [data-nav-item] {
+  position: relative;
+  isolation: isolate;
 }
-.fx-fountain::before,
-.fx-fountain::after {
+[data-sidebar-navigation] [data-nav-item]:hover:not([aria-current="page"]) { background-color: transparent; }
+[data-sidebar-navigation] [data-nav-item]::before {
   content: "";
   position: absolute;
-  /* Full-bleed to the dock edge: the row sits inside the sidebar's gutter, and
-     the mask starts slightly outside it, so the glow reads as entering from the
-     window edge. The sidebar clips the overflow. */
-  inset: 0 0 0 calc(-1 * var(--fx-fountain-bleed, 32px));
-  border-radius: inherit;
-  background-size: var(--fx-fountain-size);
-  opacity: 0;
-  transition: opacity 160ms var(--ease-out);
-  pointer-events: none;
-  -webkit-mask-image: var(--fx-fountain-mask);
-  mask-image: var(--fx-fountain-mask);
-}
-/* Hover / press glow. */
-.fx-fountain::before {
+  inset: 1px 0;
   z-index: -1;
-  background-image: var(--fx-fountain);
-}
-/* Selected rest glow keeps its own emphasis image: on deselect only its
-   opacity changes, so the row never flashes the hover colour before fading. */
-.fx-fountain::after {
-  z-index: -2;
-  background-image: var(--fx-fountain-selected);
-}
-.fx-fountain:hover::before {
-  /* Hover is brighter than the selected rest state. */
-  opacity: calc(var(--fx-fountain-opacity) * 1.35);
-}
-.fx-fountain:active::before {
-  /* Press is the brightest step. */
-  opacity: calc(var(--fx-fountain-opacity) * 1.7);
-}
-/* Flat sidebar rows: no gray hover/selected chip, the fountain is the feedback.
-   Selected rows keep a dim fountain so the current item still reads. */
-[data-flat-rows] .fx-fountain:hover {
-  background-color: transparent;
-}
-[data-flat-rows] .fx-fountain[aria-current="page"] {
-  background-color: transparent;
-}
-[data-flat-rows] .fx-fountain[aria-current="page"]:not(:hover):not(:active)::after {
-  /* Selected rest: emphasis wash, dimmer than hover and press. */
-  opacity: calc(var(--fx-fountain-opacity) * 1.15);
-}
-[data-flat-rows] .fx-fountain[aria-current="page"]:hover::after,
-[data-flat-rows] .fx-fountain[aria-current="page"]:active::after {
-  /* Hover / press swap to the regular fountain, which the ::before layer owns. */
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgb(var(--accent-rgb) / 0.16), transparent);
   opacity: 0;
+  pointer-events: none;
 }
-
-/* Breathing: the matrix (and only the matrix) pulses in place. Hover rows
-   breathe around the hover brightness; the selected row breathes around its
-   gold rest brightness so "current" keeps a visible pulse. */
-@keyframes fx-fountain-breathe {
-  from { opacity: calc(var(--fx-fountain-opacity) * 1.35); }
-  to { opacity: calc(var(--fx-fountain-opacity) * 0.85); }
+[data-sidebar-navigation] [data-nav-item]:is(:hover, :focus-visible):not(:disabled)::before {
+  opacity: 1;
 }
-@keyframes fx-fountain-breathe-selected {
-  from { opacity: calc(var(--fx-fountain-opacity) * 1.15); }
-  to { opacity: calc(var(--fx-fountain-opacity) * 0.8); }
+[data-sidebar-navigation] [data-nav-item]:active:not(:disabled)::before { opacity: 0.72; }
+[data-sidebar-selection] {
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto auto 0;
+  border-radius: var(--radius-control);
+  display: none;
+  pointer-events: none;
+  background: linear-gradient(90deg,
+    rgb(var(--accent-rgb) / 0.32),
+    rgb(var(--accent-rgb) / 0.17) 48%,
+    rgb(var(--accent-2-rgb) / 0.1));
 }
-[data-fx-flow="breathe"] .fx-fountain:hover::before {
-  animation: fx-fountain-breathe var(--fx-fountain-flow, 0.8s) ease-in-out infinite alternate;
+[data-selection-positioned] > [data-sidebar-selection] { display: block; }
+[data-selection-positioned] [data-nav-item][aria-current="page"] { background-color: transparent; }
+[data-selection-positioned] [data-nav-item][aria-current="page"]::before {
+  display: none;
 }
-[data-fx-flow="breathe"] .fx-fountain[aria-current="page"]:not(:hover):not(:active)::after {
-  animation: fx-fountain-breathe-selected var(--fx-fountain-flow, 0.8s) ease-in-out infinite alternate;
+[data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-item-leading],
+.app-header button.theme-active[data-active="true"] > svg {
+  color: var(--accent-text);
+  filter: drop-shadow(0 0 2px rgb(var(--accent-rgb) / 0.7))
+    drop-shadow(0 0 5px rgb(var(--accent-rgb) / 0.5));
 }
-[data-fx-flow="breathe"] .fx-fountain:active::before {
-  /* Press wins over the pulse so the click still reads as a step brighter. */
-  animation: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-fx-flow="breathe"] .fx-fountain:hover::before,
-  [data-fx-flow="breathe"] .fx-fountain[aria-current="page"]:not(:hover):not(:active)::after {
-    animation: none;
+@media (prefers-reduced-motion: no-preference) {
+  [data-sidebar-navigation] [data-nav-item]::before { transition: opacity 160ms var(--ease-out); }
+  [data-sidebar-selection][data-slide] { transition: transform 280ms var(--ease-out); }
+  [data-sidebar-navigation] [data-nav-item-leading] {
+    transition: color 160ms var(--ease-out), filter 160ms var(--ease-out);
   }
 }
 
@@ -649,11 +606,6 @@ body {
 .active-bar::before {
   background-color: var(--accent);
 }
-/* Neutral variant for surfaces that already tint with the theme accent (e.g.
-   the outline's active row) — an accent tick blends in there */
-.active-bar-neutral::before {
-  background-color: rgb(var(--c-primary) / 0.65);
-}
 
 /* Multi-select rows: the selected run is wrapped on all four sides. Adjacent
    rows only draw their shared outer edges (no internal separators); ItemRow
@@ -682,7 +634,7 @@ body {
     inset 0 -1px 0 var(--accent);
 }
 
-/* Raised/inset surfaces. Inset hosts a control (switch track, segmented track);
+/* Raised/inset surfaces. Inset hosts controls such as the switch track;
    raised marks the selected item inside it. Fields are their own layer: recessed
    in dark mode, raised white in light mode, so a tinted card still separates. */
 .field-inset {
@@ -770,18 +722,11 @@ body {
   background-color: color-mix(in srgb, rgb(var(--c-surface)) 88%, transparent);
   backdrop-filter: blur(var(--fx-blur));
 }
-/* Raised depth for colored fills (danger buttons, checked boxes) where the
-   background is owned by a utility and only the sheen/shadow is needed. */
-.surface-raised-fill {
-  box-shadow: var(--raised-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.24);
-}
-[data-mode="light"] .surface-raised-fill {
-  box-shadow: 0 1px 2px rgb(var(--c-overlay) / 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-}
 /* Focused fields: the edge thickens to 2px on screen via a 1px inner line in
    the same colour, so the text does not shift when a field gains focus. */
 .accent-focus:focus {
   border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .field-inset:focus {
   border-color: var(--field-focus-border);
@@ -797,9 +742,6 @@ body {
   background-position: 0 0;
   background-repeat: repeat;
 }
-.accent-focus:focus {
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
 /* Invalid fields keep the flat visual 2px danger edge, including while
    focused, where the accent border would otherwise take over. Keyed off the
    aria-invalid attribute so the error state and its semantics stay together. */
@@ -808,106 +750,61 @@ body {
   border-color: rgb(var(--danger) / 0.75);
   box-shadow: inset 0 0 0 1px rgb(var(--danger) / 0.45);
 }
-/* Same thickening for selected framed states (cards, swatches) that carry a
-   1px accent border. */
+/* 1px accent ring for selected framed states (cards, swatches) that carry an
+   accent border. */
 .accent-ring {
-  box-shadow:
-    inset 0 0 0 1px var(--accent),
-    0 0 var(--fx-glow) rgb(var(--accent-2-rgb) / 0.3);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
-/* Sidebar chrome — a distinct dock tone: brighter than the toolbar in dark
-   mode, deeper than the page in light mode. The accent wash runs top→bottom;
-   dark mode deepens toward the bottom, light mode fades from the top down. */
+/* A single diagonal ramp keeps the soft dock tint continuous across the pane. */
 .chrome-bg {
-  background: linear-gradient(180deg, var(--sidebar-bg-top) 0%, var(--sidebar-bg) 100%);
+  background: linear-gradient(148deg in oklab, var(--sidebar-bg-top), var(--sidebar-bg));
 }
-/* Segmented control: transparent tray with one continuous flat glow rail
-   behind the buttons; the selected button is typographic (no capsule). */
-.segmented-toggle {
+/* Both selection controls move a single flat fill behind their buttons. */
+[data-sliding-thumb-track] {
   position: relative;
   isolation: isolate;
-  background-color: transparent;
 }
-.segmented-toggle::before {
-  content: "";
+[data-sliding-thumb] {
   position: absolute;
-  left: -6px;
-  right: -6px;
-  top: 50%;
-  height: 12px;
-  transform: translateY(-50%);
-  z-index: 0;
-  border-radius: var(--radius-pill);
-  background-image: var(--chip-glow-image, none);
-  background-size: 100% 100%;
-  opacity: calc(var(--chip-glow-opacity, 0.6) * 0.55);
-  filter: blur(var(--chip-glow-blur, 3px));
+  inset: 0 auto auto 0;
+  z-index: -1;
+  background-color: rgb(var(--accent-rgb) / 0.2);
   pointer-events: none;
-  transition: opacity 160ms var(--ease-out);
 }
-.segmented-toggle:hover::before {
-  opacity: calc(var(--chip-glow-opacity, 0.6) * 0.85);
+[data-sliding-thumb-track]:has(> button:disabled:is([aria-pressed="true"], [aria-selected="true"])) > [data-sliding-thumb] {
+  opacity: 0.4;
 }
-.segmented-toggle:active::before {
-  opacity: calc(var(--chip-glow-opacity, 0.6) * 1.15);
-}
-.segmented-option {
-  z-index: 1;
-}
-.segmented-toggle .segmented-option[aria-pressed="true"] {
-  /* No capsule: selection is typographic. */
-  background-color: transparent;
-  color: var(--accent-text);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  box-shadow: none;
-}
-/* ChipTabs selection is a glow behind the label, not a filled pill. The theme
-   supplies the image: an accent-tinted radial gradient, or (GENESIS) the
-   square-matrix highlight texture in cyan. */
-.chip-tabs-thumb {
-  background-color: transparent;
-  background-image: var(--chip-glow-image, none);
-  background-size: var(--chip-glow-size, 100% 100%);
-  background-repeat: repeat;
-  box-shadow: none;
-  opacity: var(--chip-glow-opacity, 0.55);
-  filter: blur(var(--chip-glow-blur, 0px));
-  -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 0%, rgba(0, 0, 0, 0.55) 55%, transparent 80%);
-  mask-image: radial-gradient(ellipse at 50% 50%, #000 0%, rgba(0, 0, 0, 0.55) 55%, transparent 80%);
-}
-
-/* Every chip gets a hover/press glow of its own colour; the selected tab keeps
-   the sliding thumb, so hovering it reads as an extra step brighter. */
-.chip-tabs-option {
-  isolation: isolate;
-}
-/* The chip keeps its own glow instead of the base active fill/ring. */
-.chip-tabs-option[data-active="true"] {
-  background-color: transparent;
-  box-shadow: none;
-  color: var(--c-primary);
-}
-.chip-tabs-option::before {
+.segmented-option::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 1px;
   z-index: -1;
   border-radius: inherit;
-  background-image: radial-gradient(
-    ellipse at 50% 52%,
-    color-mix(in srgb, var(--chip-item-glow, var(--accent)) 75%, transparent) 0%,
-    transparent 76%
-  );
-  opacity: 0;
-  transition: opacity 120ms var(--ease-out);
   pointer-events: none;
 }
-.chip-tabs-option:hover::before {
-  opacity: 0.35;
+.segmented-option[aria-pressed="false"]:enabled:hover {
+  color: rgb(var(--c-secondary));
 }
-.chip-tabs-option:active::before {
-  opacity: 0.65;
+.segmented-option[aria-pressed="false"]:enabled:hover::before {
+  background-color: rgb(var(--c-hover) / 0.7);
+}
+.chip-tabs-option:enabled:hover {
+  background-color: rgb(var(--c-primary) / 0.08);
+}
+:is(.segmented-option[aria-pressed="true"], .chip-tabs-option[aria-selected="true"]) {
+  color: var(--accent-text);
+}
+.segmented-option[aria-pressed="true"] {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .segmented-option::before {
+    transition: background-color 120ms var(--ease-out);
+  }
+  [data-sliding-thumb][data-slide] {
+    transition: transform 250ms var(--ease-out), width 250ms var(--ease-out), background-color 150ms var(--ease-out);
+  }
 }
 
 /* Setting switch: recessed pill track with a raised knob. The 1px edge is an
@@ -974,10 +871,6 @@ body {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
-@keyframes stagger-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
 /* Scrollable lists use this variant: a translate would briefly extend the
    scroll area and flash a scrollbar on every remount. */
 @keyframes stagger-fade {
@@ -1000,11 +893,6 @@ body {
 
 /* List entrance stagger — set --i per item, capped by the caller.
    fill-mode backwards only: a forward fill would override dnd-kit's inline transforms */
-.stagger-in {
-  animation: stagger-in 200ms var(--ease-out) backwards;
-  animation-delay: calc(var(--i, 0) * 25ms);
-}
-
 .stagger-fade {
   animation: stagger-fade 200ms var(--ease-out) backwards;
   animation-delay: calc(var(--i, 0) * 25ms);
@@ -1037,6 +925,9 @@ body {
   --md-h5-dark: #6fcdcd;  /* teal */
   --md-h6-dark: #eda05c;  /* apricot */
   --md-bold-dark: #f6d968; /* butter yellow */
+  /* Default body colour mirrors --c-primary, so a theme that does not declare
+     a cast looks exactly like before. */
+  --md-body-dark: #e8e8eb;
 
   --md-h1-light: #9c453a;
   --md-h2-light: #3f6b45;
@@ -1045,7 +936,9 @@ body {
   --md-h5-light: #2f6f68;
   --md-h6-light: #9c5c2e;
   --md-bold-light: #8a4358;
+  --md-body-light: #1b1b1e;
 
+  --md-body: var(--md-body-dark);
   --md-h1: var(--md-h1-dark);
   --md-h2: var(--md-h2-dark);
   --md-h3: var(--md-h3-dark);
@@ -1053,6 +946,16 @@ body {
   --md-h5: var(--md-h5-dark);
   --md-h6: var(--md-h6-dark);
   --md-bold: var(--md-bold-dark);
+
+  /* Theme palettes for "follow theme colours". ThemeProvider overwrites these
+     inline; the defaults keep a theme without a palette on the fixed colours
+     instead of leaving the aliases undefined. */
+  --theme-md-h1: var(--md-h1-dark);
+  --theme-md-h2: var(--md-h2-dark);
+  --theme-md-h3: var(--md-h3-dark);
+  --theme-md-bold: var(--md-bold-dark);
+  /* Themes without a `body` entry fall back to the normal text colour. */
+  --theme-md-body: rgb(var(--c-primary));
 
   --md-code-keyword: #c792ea;
   --md-code-string: #9ecb7f;
@@ -1070,13 +973,33 @@ body {
   --md-h5: var(--md-h5-light);
   --md-h6: var(--md-h6-light);
   --md-bold: var(--md-bold-light);
-
+  --md-body: var(--md-body-light);
+  --theme-md-h1: var(--md-h1-light);
+  --theme-md-h2: var(--md-h2-light);
+  --theme-md-h3: var(--md-h3-light);
+  --theme-md-bold: var(--md-bold-light);
   --md-code-keyword: #7c3aed;
   --md-code-string: #15803d;
   --md-code-comment: #6b7280;
   --md-code-number: #c2410c;
   --md-code-function: #1d4ed8;
   --md-code-property: #0f766e;
+}
+
+/* "Follow theme colours" (default off). The theme's palette arrives as
+   --theme-md-* from ThemeProvider; this block just re-points the aliases, so
+   switching the option never rewrites the user's fixed values. H4-H6 are not
+   authored per theme — they desaturate toward the body colour so the smaller
+   levels stay in the same family without another 14 palettes to maintain. */
+[data-md-theme-colors] {
+  --md-body: var(--theme-md-body);
+  --md-h1: var(--theme-md-h1);
+  --md-h2: var(--theme-md-h2);
+  --md-h3: var(--theme-md-h3);
+  --md-h4: color-mix(in srgb, var(--theme-md-h1) 58%, var(--md-body));
+  --md-h5: color-mix(in srgb, var(--theme-md-h2) 58%, var(--md-body));
+  --md-h6: color-mix(in srgb, var(--theme-md-h3) 58%, var(--md-body));
+  --md-bold: var(--theme-md-bold);
 }
 
 /* Rendered preview typography (markdown-it output) */
@@ -1086,7 +1009,7 @@ body {
 .markdown-preview {
   font-size: var(--content-font-size);
   line-height: var(--content-line-height);
-  color: rgb(var(--c-primary));
+  color: var(--md-body);
   overflow-wrap: break-word;
 }
 .markdown-preview > :first-child { margin-top: 0; }
@@ -1108,27 +1031,138 @@ body {
 .markdown-preview strong, .markdown-preview b { color: var(--md-bold); }
 .markdown-preview p { margin: 0; }
 .markdown-preview p + p { margin-top: calc(1em * var(--content-line-height)); }
-.markdown-preview ul, .markdown-preview ol { padding-left: 1.5em; margin: 0.4em 0; }
-.markdown-preview ul { list-style: disc; }
-.markdown-preview :is(ul, ol) ul { list-style: circle; }
-.markdown-preview :is(ul, ol) :is(ul, ol) ul { list-style: square; }
-.markdown-preview ol { list-style: decimal; }
-.markdown-preview li { margin: 0.15em 0; }
-.markdown-preview li.task-list-item { list-style: none; }
+/* ---- Lists -------------------------------------------------------------
+   Reading view and live preview share one geometry (see --md-list-* above).
+   The reading view owns real <ul>/<li>; the editor renders one <span> marker
+   per line, so both sides draw from the same rules and the same variables. */
+
+.markdown-preview :is(ul, ol) {
+  list-style: none;
+  padding-left: 0;
+  /* One line above and below, matching the paragraph rhythm (p + p). Adjacent
+     list margins collapse, so two stacked lists keep a single gap. */
+  margin-block: calc(1em * var(--content-line-height));
+}
+/* Nested lists stay tight: a full line at every level would read as scattered
+   rather than grouped. */
+.markdown-preview li :is(ul, ol) {
+  margin-block: 0.4em;
+}
+/* No per-item margin: the editor lays list items out as plain lines at the
+   same line-height, so any extra gap here would make the reading view drift
+   from the live preview. */
+.markdown-preview li {
+  position: relative;
+  padding-left: var(--md-list-indent);
+}
+
+/* Bullets: solid → hollow → smaller solid, tinted with the decorative accent.
+   Centred in the indent slot rather than pushed against the text — the slot is
+   the marker's own column, so it reads as a margin note, not a prefix. */
+.markdown-preview ul > li::before {
+  content: "";
+  position: absolute;
+  top: calc(0.5lh - var(--md-list-dot-1) / 2);
+  left: calc((var(--md-list-indent) - var(--md-list-dot-1)) / 2);
+  inline-size: var(--md-list-dot-1);
+  block-size: var(--md-list-dot-1);
+  border-radius: 50%;
+  background: var(--accent-2);
+}
+.markdown-preview :is(ul, ol) ul > li::before {
+  top: calc(0.5lh - var(--md-list-dot-2) / 2);
+  left: calc((var(--md-list-indent) - var(--md-list-dot-2)) / 2);
+  inline-size: var(--md-list-dot-2);
+  block-size: var(--md-list-dot-2);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--accent-2) 85%, transparent);
+}
+.markdown-preview :is(ul, ol) :is(ul, ol) ul > li::before {
+  top: calc(0.5lh - var(--md-list-dot-3) / 2);
+  left: calc((var(--md-list-indent) - var(--md-list-dot-3)) / 2);
+  inline-size: var(--md-list-dot-3);
+  block-size: var(--md-list-dot-3);
+  background: color-mix(in srgb, var(--accent-2) 70%, transparent);
+  border: none;
+}
+
+/* Ordered: plain figures in the decorative accent, right-aligned against the
+   marker column and set at the body size so the numbers sit on the same
+   baseline as the text. decimal-leading-zero pads 1–99 to two digits and lets
+   100+ grow to three. */
+.markdown-preview ol {
+  counter-reset: md-ol var(--md-list-start, 0);
+}
+.markdown-preview ol > li {
+  counter-increment: md-ol;
+}
+.markdown-preview ol > li::before {
+  content: counter(md-ol, decimal-leading-zero);
+  position: absolute;
+  top: 0;
+  left: 0;
+  inline-size: calc(var(--md-list-indent) - var(--md-list-gap));
+  block-size: 1lh;
+  line-height: 1lh;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-2);
+}
+
+/* Todo: the native checkbox keeps its semantics (clickable, focusable, read by
+   assistive tech) and only its appearance is replaced. */
+.markdown-preview li.task-list-item::before { content: none; }
 .markdown-preview input.task-list-item-checkbox,
 .cm-md-checkbox {
-  accent-color: var(--accent);
-  width: 13px;
-  height: 13px;
-  margin-right: 0.45em;
-  vertical-align: -2px;
+  appearance: none;
+  inline-size: 13px;
+  block-size: 13px;
+  margin: 0;
+  /* An <input> does not inherit font-size, so its `lh` would resolve against
+     the UA default (~13.3px) instead of the body size — which silently knocks
+     the box and the tick out of alignment. */
+  font-size: inherit;
+  line-height: inherit;
+  border: 1.5px solid rgb(var(--c-strong));
+  border-radius: 2px;
+  background: transparent;
   cursor: pointer;
+  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
 }
-.markdown-preview input.task-list-item-checkbox,
-.cm-md-list-line .cm-md-checkbox {
-  margin-inline-start: -1.5em;
-  margin-inline-end: calc(1.5em - 13px);
+.markdown-preview input.task-list-item-checkbox:checked,
+.cm-md-checkbox:checked {
+  background: var(--accent);
+  border-color: var(--accent);
 }
+.markdown-preview li.task-list-item > input.task-list-item-checkbox,
+.markdown-preview li.task-list-item > label > input.task-list-item-checkbox {
+  position: absolute;
+  left: calc((var(--md-list-indent) - 13px) / 2);
+  top: calc(0.5lh - 6.5px);
+}
+/* Check mark: an SVG mask laid over the box so the tick centres itself. A
+   hand-tuned top/left offset drifts with font size and line height; a mask
+   cannot. Same glyph as the growth module's task check. */
+.markdown-preview li.task-list-item::after,
+.cm-md-todo::after {
+  content: "";
+  position: absolute;
+  inline-size: 13px;
+  block-size: 13px;
+  background-color: var(--accent-text);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E") center / 9px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E") center / 9px no-repeat;
+  opacity: 0;
+  pointer-events: none;
+}
+.markdown-preview li.task-list-item::after {
+  left: calc((var(--md-list-indent) - 13px) / 2);
+  top: calc(0.5lh - 6.5px);
+}
+.markdown-preview li.task-list-item:has(input:checked)::after { opacity: 1; }
+/* Done items dim their text instead of striking it out: a long note should
+   still be readable after its checkboxes are ticked. */
+.markdown-preview li.task-list-item:has(input:checked) > label { color: rgb(var(--c-muted)); }
 .markdown-preview blockquote {
   border-left: 3px solid rgb(var(--c-strong));
   padding: 0 0 0 0.9em;
@@ -1225,7 +1259,10 @@ body {
 }
 .markdown-preview th {
   background: rgb(var(--c-tint) / 0.05);
-  color: rgb(var(--c-secondary));
+  /* Same ink as the body: a table header is a label, not a heading, so it
+     takes the note's text colour (and its theme cast) instead of a --md-h*.
+     Hierarchy comes from the 600 weight plus the lifted background. */
+  color: var(--md-body);
   font-weight: 600;
 }
 .markdown-preview th.md-cell-nowrap,
@@ -1612,19 +1649,66 @@ body {
   background-repeat: no-repeat;
   color: rgb(var(--c-tertiary));
 }
+/* Live preview lists. The line is padded by one indent step per level and the
+   marker span is pulled back over that padding, so it lands in the same slot
+   the reading view's ::before occupies. `block-size: 1lh` + `vertical-align:
+   top` gives the span the full line box, which is what keeps the dot centred
+   on the first text line instead of sitting on the baseline. */
 .cm-editor .cm-line.cm-md-list-line {
-  padding-inline-start: calc(1.5em * var(--md-list-depth));
+  padding-inline-start: calc(var(--md-list-indent) * var(--md-list-depth));
 }
 .cm-md-list-marker {
+  position: relative;
   display: inline-block;
-  margin-inline-end: 0.25em;
+  inline-size: var(--md-list-indent);
+  block-size: 1lh;
+  margin-inline-start: calc(-1 * var(--md-list-indent));
+  vertical-align: top;
 }
-.cm-md-list-line .cm-md-list-marker {
+.cm-md-list-marker-bullet::before {
+  content: "";
+  position: absolute;
+  top: calc(0.5lh - var(--md-list-dot-size, var(--md-list-dot-1)) / 2);
+  left: calc((var(--md-list-indent) - var(--md-list-dot-size, var(--md-list-dot-1))) / 2);
+  inline-size: var(--md-list-dot-size, var(--md-list-dot-1));
+  block-size: var(--md-list-dot-size, var(--md-list-dot-1));
+  border-radius: 50%;
+  background: var(--md-list-dot-fill, var(--accent-2));
+  border: var(--md-list-dot-ring, 0) solid color-mix(in srgb, var(--accent-2) 85%, transparent);
+}
+.cm-md-list-marker-ordered::before {
+  content: attr(data-label);
+  position: absolute;
+  top: 0;
+  right: var(--md-list-gap);
+  block-size: 1lh;
+  line-height: 1lh;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-2);
+}
+/* Todo box in the editor: same slot, same drawing as the reading view. Flex
+   centring instead of an `lh` offset — the box and the tick then share one
+   centre and cannot drift apart. */
+.cm-md-todo {
+  position: relative;
   display: inline-flex;
-  inline-size: 1.25em;
-  margin-inline-start: -1.5em;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--md-list-indent);
+  block-size: 1lh;
+  margin-inline-start: calc(-1 * var(--md-list-indent));
+  vertical-align: top;
 }
+.cm-md-todo .cm-md-checkbox { position: static; }
+.cm-md-todo::after {
+  inset: 0;
+  margin: auto;
+}
+.cm-md-todo:has(.cm-md-checkbox:checked)::after { opacity: 1; }
+/* Done items dim their text instead of striking it out (same rule as the
+   reading view). */
+.cm-editor .cm-line.cm-md-todo-done { color: rgb(var(--c-muted)); }
 .cm-md-divider { position: relative; }
 .cm-md-divider::after {
   content: "";
@@ -2068,35 +2152,15 @@ input[type="range"]:disabled {
 .markdown-preview .md-fold-btn {
   /* Positioned left of the heading text so headings stay flush with body */
   position: absolute;
-  left: -24px;
+  left: -28px;
   top: 50%;
   transform: translateY(-50%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  color: rgb(var(--c-faint));
-  font-size: 12px;
-  cursor: pointer;
-  user-select: none;
+  display: flex;
   opacity: 0;
-  transition: transform 120ms ease, background-color 120ms ease;
 }
-.markdown-preview .md-foldable:is(:hover, :focus-within, .md-folded) > .md-fold-btn {
+.markdown-preview .md-foldable:is(:hover, :focus-within) > .md-fold-btn,
+.markdown-preview .md-fold-btn:has([aria-expanded="false"]) {
   opacity: 1;
-}
-.markdown-preview .md-fold-btn:hover {
-  background: rgb(var(--c-tint) / 0.08);
-  color: rgb(var(--c-secondary));
-}
-.markdown-preview .md-fold-btn.md-folded {
-  transform: translateY(-50%) rotate(-90deg);
-}
-.markdown-preview .md-foldable.md-folded {
-  border-bottom: 1px dashed rgb(var(--c-strong));
-  padding-bottom: 10px;
 }
 
 /* [[wikilink]] and #tag */
@@ -2319,32 +2383,10 @@ input[type="range"]:disabled {
 }
 .growth-check-ripple { animation: growth-check-ripple 420ms ease-out forwards; }
 
-@keyframes growth-draw {
-  to { stroke-dashoffset: 0; }
-}
-.growth-draw {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: growth-draw 700ms ease-out 80ms forwards;
-}
-
-@keyframes growth-fade {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-.growth-fade { animation: growth-fade 500ms ease-out 150ms both; }
-
 @media (prefers-reduced-motion: reduce) {
   .growth-rise,
-  .growth-check-ripple,
-  .growth-draw,
-  .growth-fade {
+  .growth-check-ripple {
     animation: none !important;
-  }
-
-  .growth-draw {
-    stroke-dasharray: none;
-    stroke-dashoffset: 0;
   }
 }
 

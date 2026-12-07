@@ -1,12 +1,12 @@
-// Generate the Windows icon set from public/icon.svg using Electron's renderer.
+// Generate platform icons from the transparent artwork in assets/island-icon.png.
 // Produces public/icon.png (512), public/icon-<size>.png and a multi-size public/icon.ico.
-import { app, BrowserWindow } from "electron";
+import { app, nativeImage } from "electron";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const svgPath = path.join(__dirname, "..", "public", "icon.svg");
+const sourcePath = path.join(__dirname, "..", "assets", "island-icon.png");
 const outDir = path.join(__dirname, "..", "public");
 const SIZES = [512, 256, 128, 64, 48, 32, 24, 16];
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
@@ -37,38 +37,23 @@ function toIco(pngs) {
 async function generate() {
   await app.whenReady();
 
-  const svgContent = fs.readFileSync(svgPath, "utf-8");
-  const html = `<!DOCTYPE html><html><head><style>body{margin:0;overflow:hidden;background:transparent}</style></head><body>${svgContent}</body></html>`;
+  const image = nativeImage.createFromPath(sourcePath);
+  if (image.isEmpty()) throw new Error(`Could not load icon artwork: ${sourcePath}`);
 
-  const win = new BrowserWindow({
-    width: 512,
-    height: 512,
-    show: false,
-    frame: false,
-    transparent: true,
-    webPreferences: { offscreen: true },
-  });
-
-  win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-
-  // Wait for render to complete
-  await new Promise((resolve) => setTimeout(resolve, 800));
-
-  const image = await win.webContents.capturePage();
-  const pngBuffer = image.toPNG();
-
-  fs.writeFileSync(path.join(outDir, "icon.png"), pngBuffer);
-  console.log(`Generated icon.png (${pngBuffer.length} bytes)`);
+  const { width, height } = image.getSize();
+  if (width !== height || width < SIZES[0]) {
+    throw new Error(`Icon artwork must be square and at least ${SIZES[0]} × ${SIZES[0]} pixels`);
+  }
 
   const bySize = new Map();
   for (const size of SIZES) {
-    const small = image.resize({ width: size, height: size });
-    const data = small.toPNG();
+    const data = image.resize({ width: size, height: size, quality: "best" }).toPNG();
     bySize.set(size, data);
     fs.writeFileSync(path.join(outDir, `icon-${size}.png`), data);
     console.log(`  icon-${size}.png`);
   }
 
+  fs.writeFileSync(path.join(outDir, "icon.png"), bySize.get(SIZES[0]));
   const ico = toIco(ICO_SIZES.map((size) => ({ size, data: bySize.get(size) })));
   fs.writeFileSync(path.join(outDir, "icon.ico"), ico);
   console.log(`Generated icon.ico (${ico.length} bytes, ${ICO_SIZES.length} sizes)`);

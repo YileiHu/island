@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { BookOpen, Lock, NotebookPen, Star } from "lucide-react";
 import Button from "../Button";
+import DiaryRenameModal from "../DiaryRenameModal";
+import { RenameButton } from "../RenameModal";
 import EmptyState from "../EmptyState";
 import { SkeletonRows } from "../Skeleton";
 import Spinner from "../Spinner";
@@ -24,6 +26,7 @@ import GrowthTasksCard from "./GrowthTasksCard";
 import { GrowthDiaryVaultEmpty } from "./GrowthDiaryVault";
 import { useDiaryVault } from "../../lib/diaryVault";
 import useDiaryMarks from "../../lib/useDiaryMarks";
+import useDiaryNames from "../../lib/useDiaryNames";
 
 const NoteEditor = lazy(() => import("../editor/NoteEditor"));
 
@@ -80,6 +83,13 @@ export default function GrowthTodayView({
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const { starred, toggle: toggleStar } = useDiaryMarks(vaultPath, diaryReady);
+  const { names, setName } = useDiaryNames(vaultPath, diaryReady);
+  const [renamePath, setRenamePath] = useState<string | null>(null);
+  const diaryName = names.get(today) ?? "";
+
+  useEffect(() => {
+    setRenamePath(null);
+  }, [active, diaryReady, todayPath, vaultPath, today]);
 
   const refresh = useCallback(() => setRefreshTick((value) => value + 1), []);
 
@@ -164,9 +174,15 @@ export default function GrowthTodayView({
     const canLock = Boolean(vaultPath && diaryReady);
     return {
       subtitle: (
-        <span className="truncate whitespace-nowrap text-caption text-faint" title={text}>
-          {text}
-        </span>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 whitespace-nowrap text-caption text-faint" title={text}>{text}</span>
+          {diaryReady && todayPath && diaryName && (
+            <span className="min-w-0 truncate text-body font-medium text-[var(--accent-text)]" title={diaryName}>
+              {diaryName}
+            </span>
+          )}
+          {diaryReady && todayPath && <RenameButton onClick={() => setRenamePath(todayPath)} />}
+        </div>
       ),
       actions: canLock && vaultPath ? (
         <>
@@ -200,7 +216,7 @@ export default function GrowthTodayView({
       ) : undefined,
     };
   }, [
-    today, lang, vaultPath, diaryReady, vaultLock, showToast, t, todayPath, starred, toggleStar,
+    today, lang, vaultPath, diaryReady, diaryName, vaultLock, showToast, t, todayPath, starred, toggleStar,
   ]);
   useToolbarContribution("growth:today-actions", toolbar);
 
@@ -332,6 +348,14 @@ export default function GrowthTodayView({
           <div className="flex min-h-[420px] min-w-0 flex-col">{renderTodayLeft()}</div>
           {rightRail}
         </div>
+      )}
+      {diaryReady && (
+        <DiaryRenameModal
+          open={active && renamePath !== null && renamePath === todayPath}
+          name={diaryName}
+          onSave={(name) => setName(today, name)}
+          onClose={() => setRenamePath(null)}
+        />
       )}
     </div>
   );

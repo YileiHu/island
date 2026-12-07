@@ -1,4 +1,4 @@
-import type { NoteCollectionsFile, PdfCollectionsFile } from "./models";
+import type { CanvasGroupsFile, NoteCollectionsFile, PdfCollectionsFile } from "./models";
 
 // Library membership is single-assignment: a note/PDF belongs to at most one
 // collection. Older sidecars could list the same path in several collections
@@ -46,4 +46,40 @@ export function dedupePdfCollections(file: PdfCollectionsFile | null): PdfCollec
     pdfPaths: takeUnique(collection.pdfPaths, seen),
   }));
   return { ...file, collections };
+}
+
+function replacePath(paths: string[], from: string, to: string): string[] {
+  if (!Array.isArray(paths) || !paths.some((value) => typeof value === "string" && pathKey(value) === from && value !== to)) {
+    return paths;
+  }
+  return paths.map((value) => typeof value === "string" && pathKey(value) === from ? to : value);
+}
+
+export function renameNoteCollectionPath(file: NoteCollectionsFile, oldPath: string, newPath: string): NoteCollectionsFile {
+  const from = pathKey(oldPath);
+  if (!Array.isArray(file.collections)) return file;
+  const collections = file.collections.map((collection) => {
+    if (!collection) return collection;
+    const notePaths = replacePath(collection.notePaths, from, newPath);
+    const groups = Array.isArray(collection.groups) ? collection.groups.map((group) => {
+      if (!group) return group;
+      const notePaths = replacePath(group.notePaths, from, newPath);
+      return notePaths === group.notePaths ? group : { ...group, notePaths };
+    }) : collection.groups;
+    return notePaths === collection.notePaths && (groups === collection.groups || groups?.every((group, index) => group === collection.groups?.[index]))
+      ? collection : { ...collection, notePaths, groups };
+  });
+  return collections.every((collection, index) => collection === file.collections[index]) ? file : { ...file, collections };
+}
+
+export function renameCanvasGroupPath<T extends Pick<CanvasGroupsFile, "groups" | "paths">>(file: T, oldPath: string, newPath: string): T {
+  const from = pathKey(oldPath);
+  const paths = replacePath(file.paths, from, newPath);
+  const groups = Array.isArray(file.groups) ? file.groups.map((group) => {
+    if (!group) return group;
+    const paths = replacePath(group.paths, from, newPath);
+    return paths === group.paths ? group : { ...group, paths };
+  }) : file.groups;
+  return paths === file.paths && (groups === file.groups || groups.every((group, index) => group === file.groups[index]))
+    ? file : { ...file, groups, paths };
 }

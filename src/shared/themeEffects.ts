@@ -6,7 +6,7 @@
 // patterns are pure generators: a new look is a new kind (one function + one
 // line in the docs), not a new stylesheet.
 
-import { isHexColor, rgbaFromHex, rgbTriplet } from "./themeColor";
+import { isHexColor, rgbaFromHex } from "./themeColor";
 
 export type PatternKind = "grid" | "pixels" | "scanlines" | "waves" | "contours" | "matrix";
 
@@ -44,9 +44,7 @@ export interface BloomSpec {
   fade?: number;
 }
 
-/** Regular square matrix used as the ChipTabs selection glow.
- *  One square per tile: aligned grid, no random dots. The soft falloff comes
- *  from a radial mask in CSS, so the tile can stay tiny. */
+/** Square-matrix texture for hovered controls. */
 export interface HighlightSpec {
   /** Hex; defaults to the theme accent. */
   color?: string;
@@ -58,41 +56,11 @@ export interface HighlightSpec {
   weight?: number;
 }
 
-/** Sidebar hover glow that sprays in from the dock edge. `texture` paints the
- *  square matrix (GENESIS); otherwise it is a smooth theme-colour wash. The
- *  mask is a rotated Gaussian (bell along the row height, decay from the edge),
- *  so the spray widens inward instead of being a flat band. */
-export interface FountainSpec {
-  /** Hex; defaults to the theme accent. */
-  color?: string;
-  /** Hex used for the selected row (defaults to `color`). */
-  selectedColor?: string;
-  /** Hover opacity, 0..1. Default 0.5. */
-  opacity?: number;
-  /** Grid pitch in px. Default 4. */
-  scale?: number;
-  /** Square size in px. Default 2. */
-  weight?: number;
-  /** Horizontal reach in % of the row width. Default 130. */
-  reach?: number;
-  /** Vertical bell radius in % of the row height. Default 70. */
-  height?: number;
-  /** Optional motion: the matrix slowly breathes in place while interacting. */
-  flow?: "none" | "breathe";
-  /** Breathing cycle in seconds. Default 2.8. */
-  flowDuration?: number;
-  /** false = smooth theme-colour wash instead of the square matrix. Default true. */
-  texture?: boolean;
-}
-
 export interface ThemeFx {
   /** Ambient pattern behind the page canvas. */
   pattern?: PatternSpec;
   /** One or more washes under the pattern (gradient instead of a flat block). */
   bloom?: BloomSpec | BloomSpec[];
-  /** Accent-to-charcoal style wash used by bloom layers. */
-  /** Regular matrix texture for the ChipTabs selection glow (GENESIS: cyan). */
-  highlight?: HighlightSpec;
   /** Optional square-matrix tint + border for hovered buttons. */
   hover?: HighlightSpec;
   /** Optional matrix used by an already-selected control on hover (e.g. the
@@ -100,16 +68,8 @@ export interface ThemeFx {
   selectedHover?: HighlightSpec;
   /** Optional focus decoration for fields: a thin border + matrix wash. */
   focus?: { color?: string; textureOpacity?: number };
-  /** Sidebar hover fountain (cyan matrix spraying in from the dock edge). */
-  fountain?: FountainSpec;
-  /** Sidebar row fills: "tint" keeps the gray hover/selected chips, "flat"
-   *  removes them so only the fountain/highlight shows. Default "tint". */
-  sidebarRows?: "tint" | "flat";
   /** Large-surface tint: "accent" (default) or "neutral" gray-black chrome. */
   chrome?: "accent" | "neutral";
-  /** Top-highlight strength on the chrome bands (0..1). Dark default 0.05, light 0. */
-  /** Glow radius in px around accent highlights (tabs, selected cards). */
-  glow?: number;
   /** Backdrop blur in px for floating panels. */
   blur?: number;
 }
@@ -125,9 +85,6 @@ export const FX_VAR_KEYS = [
   "--fx-image",
   "--fx-size",
   "--fx-repeat",
-  "--fx-highlight",
-  "--fx-highlight-size",
-  "--fx-highlight-opacity",
   "--fx-hover-image",
   "--fx-hover-size",
   "--fx-hover-opacity",
@@ -138,16 +95,7 @@ export const FX_VAR_KEYS = [
   "--fx-selected-hover-border",
   "--focus-border-color",
   "--focus-texture-opacity",
-  "--fx-fountain",
-  "--fx-fountain-size",
-  "--fx-fountain-opacity",
-  "--fx-fountain-mask",
-  "--fx-fountain-rgb",
-  "--fx-fountain-selected",
-  "--fx-fountain-selected-rgb",
-  "--fx-fountain-flow",
   "--chrome-tint",
-  "--fx-glow",
   "--fx-blur",
 ] as const;
 
@@ -352,7 +300,7 @@ function bloomLayer(spec: BloomSpec, accent: string): string {
   );
 }
 
-/** One square per tile: an aligned matrix. The radial falloff lives in CSS. */
+/** One square per tile for the shared hover and selected-hover textures. */
 function highlightTile(spec: HighlightSpec, accent: string): { image: string; size: string } {
   const pitch = clamp(finiteOr(spec.scale, 4), 2, 12);
   const square = clamp(finiteOr(spec.weight, 2), 1, pitch);
@@ -362,32 +310,6 @@ function highlightTile(spec: HighlightSpec, accent: string): { image: string; si
     `<rect x="0" y="0" width="${square}" height="${square}" fill="${spec.color ?? accent}"/>` +
     `</svg>`;
   return { image: svgUrl(svg), size: `${pitch}px ${pitch}px` };
-}
-
-/** Rotated-Gaussian mask: bell along the row height, decaying from the edge.
- *  The stop list is normalized so the ink reaches zero just before the row's
- *  right edge instead of being clipped there. */
-// Texture-free fountain: a smooth wash fading from the dock edge inward. The
-// same radial mask as the matrix shapes the vertical bell.
-function fountainGlow(color: string): string {
-  return (
-    `linear-gradient(90deg, ${rgbaFromHex(color, 1)} 0%, ` +
-    `${rgbaFromHex(color, 0.45)} 55%, ${rgbaFromHex(color, 0)} 100%)`
-  );
-}
-
-function fountainMask(spec: FountainSpec): string {  const reach = clamp(finiteOr(spec.reach, 130), 40, 400);
-  const height = clamp(finiteOr(spec.height, 70), 20, 200);
-  const reachRatio = reach / 100;
-  // The pseudo is 32px wider than the row; 94% of its width is a safe end.
-  const end = clamp(0.94 / reachRatio, 0.35, 0.95);
-  const at = (fraction: number): string => `${Math.round(fraction * end * 1000) / 10}%`;
-  return (
-    `radial-gradient(${reach}% ${height}% at -2% 50%, rgba(0, 0, 0, 1) 0%, ` +
-    `rgba(0, 0, 0, 0.85) ${at(0.2)}, rgba(0, 0, 0, 0.55) ${at(0.45)}, ` +
-    `rgba(0, 0, 0, 0.28) ${at(0.68)}, rgba(0, 0, 0, 0.12) ${at(0.85)}, ` +
-    `transparent ${at(1)})`
-  );
 }
 
 export function patternLayer(spec: PatternSpec | undefined, accent: string): PatternLayer | null {
@@ -464,7 +386,8 @@ function normalizeBloom(spec: BloomSpec): BloomSpec {
 
 export function normalizeThemeFx(fx: ThemeFx | undefined): ThemeFx | undefined {
   if (!fx) return undefined;
-  const next: ThemeFx = {};  if (fx.pattern) {
+  const next: ThemeFx = {};
+  if (fx.pattern) {
     const { kind } = fx.pattern;
     if (!(kind in SCALE_BOUNDS)) throw new Error(`theme fx: unknown pattern kind ${String(kind)}`);
     if (fx.pattern.color && !isHexColor(fx.pattern.color)) {
@@ -517,55 +440,12 @@ export function normalizeThemeFx(fx: ThemeFx | undefined): ThemeFx | undefined {
       weight: clamp(finiteOr(fx.hover.weight, 2), 1, pitch),
     };
   }
-  if (fx.highlight) {
-    if (fx.highlight.color && !isHexColor(fx.highlight.color)) {
-      throw new Error(`theme fx: invalid highlight color ${fx.highlight.color}`);
-    }
-    const pitch = clamp(finiteOr(fx.highlight.scale, 4), 2, 12);
-    next.highlight = {
-      color: fx.highlight.color,
-      opacity: clamp(finiteOr(fx.highlight.opacity, 0.6), 0, 1),
-      scale: pitch,
-      weight: clamp(finiteOr(fx.highlight.weight, 2), 1, pitch),
-    };
-  }
-  if (fx.fountain) {
-    if (fx.fountain.color && !isHexColor(fx.fountain.color)) {
-      throw new Error(`theme fx: invalid fountain color ${fx.fountain.color}`);
-    }
-    if (fx.fountain.selectedColor && !isHexColor(fx.fountain.selectedColor)) {
-      throw new Error(`theme fx: invalid fountain selectedColor ${fx.fountain.selectedColor}`);
-    }
-    if (fx.fountain.flow && fx.fountain.flow !== "none" && fx.fountain.flow !== "breathe") {
-      throw new Error(`theme fx: unknown fountain flow ${String(fx.fountain.flow)}`);
-    }
-    const pitch = clamp(finiteOr(fx.fountain.scale, 4), 2, 12);
-    next.fountain = {
-      color: fx.fountain.color,
-      selectedColor: fx.fountain.selectedColor,
-      opacity: clamp(finiteOr(fx.fountain.opacity, 0.5), 0, 1),
-      scale: pitch,
-      weight: clamp(finiteOr(fx.fountain.weight, 2), 1, pitch),
-      reach: clamp(finiteOr(fx.fountain.reach, 130), 40, 400),
-      height: clamp(finiteOr(fx.fountain.height, 70), 20, 200),
-      flow: fx.fountain.flow ?? "none",
-      flowDuration: clamp(finiteOr(fx.fountain.flowDuration, 1.6), 0.5, 8),
-      texture: fx.fountain.texture !== false,
-    };
-  }
   if (fx.chrome !== undefined) {
     if (fx.chrome !== "accent" && fx.chrome !== "neutral") {
       throw new Error(`theme fx: unknown chrome tint ${String(fx.chrome)}`);
     }
     next.chrome = fx.chrome;
   }
-  if (fx.sidebarRows !== undefined) {
-    if (fx.sidebarRows !== "tint" && fx.sidebarRows !== "flat") {
-      throw new Error(`theme fx: unknown sidebarRows ${String(fx.sidebarRows)}`);
-    }
-    next.sidebarRows = fx.sidebarRows;
-  }
-  if (fx.glow !== undefined) next.glow = clamp(finiteOr(fx.glow, 0), 0, 64);
   if (fx.blur !== undefined) next.blur = clamp(finiteOr(fx.blur, 0), 0, 40);
   return next;
 }
@@ -575,7 +455,7 @@ export function normalizeThemeFx(fx: ThemeFx | undefined): ThemeFx | undefined {
 export function renderThemeFx(
   fx: ThemeFx | undefined,
   accent: string,
-): { vars: Record<string, string>; pattern: boolean; blur: boolean; flatRows: boolean; flow: boolean } {
+): { vars: Record<string, string>; pattern: boolean; blur: boolean } {
   const layer = patternLayer(fx?.pattern, accent);
   const bloomSpecs = fx?.bloom ? (Array.isArray(fx.bloom) ? fx.bloom : [fx.bloom]) : [];
   const blooms = bloomSpecs.map((spec) => bloomLayer(spec, accent));
@@ -584,34 +464,12 @@ export function renderThemeFx(
   const images = [...(layer?.images ?? []), ...blooms];
   const sizes = [...(layer?.sizes ?? []), ...blooms.map(() => "auto")];
   const repeats = [...(layer?.repeats ?? []), ...blooms.map(() => "no-repeat")];
-  const highlight = fx?.highlight ? highlightTile(fx.highlight, accent) : null;
   const hover = fx?.hover ? highlightTile(fx.hover, accent) : null;
   const selectedHover = fx?.selectedHover ? highlightTile(fx.selectedHover, accent) : null;
-  const fountainColor = fx?.fountain?.color ?? accent;
-  const fountainSelectedColor = fx?.fountain?.selectedColor ?? fountainColor;
-  const fountainTextured = fx?.fountain?.texture !== false;
-  const fountainTile = fx?.fountain && fountainTextured
-    ? { scale: fx.fountain.scale, weight: fx.fountain.weight }
-    : null;
-  const fountain = fx?.fountain
-    ? fountainTile
-      ? highlightTile({ ...fountainTile, color: fountainColor }, accent)
-      : { image: fountainGlow(fountainColor), size: "100% 100%" }
-    : null;
-  const fountainSelected = fx?.fountain
-    ? fountainTile
-      ? highlightTile({ ...fountainTile, color: fountainSelectedColor }, accent)
-      : { image: fountainGlow(fountainSelectedColor), size: "100% 100%" }
-    : null;
   const vars: Record<string, string> = {
     "--fx-image": images.join(", ") || "none",
     "--fx-size": sizes.join(", ") || "auto",
     "--fx-repeat": repeats.join(", ") || "repeat",
-    "--fx-highlight": highlight?.image ?? "none",
-    "--fx-highlight-size": highlight?.size ?? "4px 4px",
-    "--fx-highlight-opacity": fx?.highlight
-      ? String(clamp(finiteOr(fx.highlight.opacity, 0.6), 0, 1))
-      : "0",
     "--fx-hover-image": hover?.image ?? "none",
     "--fx-hover-size": hover?.size ?? "4px 4px",
     "--fx-hover-opacity": fx?.hover
@@ -628,27 +486,14 @@ export function renderThemeFx(
     "--focus-texture-opacity": fx?.focus
       ? String(clamp(finiteOr(fx.focus.textureOpacity, 0.08), 0, 0.2))
       : "0",
-    "--fx-fountain": fountain?.image ?? "none",
-    "--fx-fountain-size": fountain?.size ?? "4px 4px",
-    "--fx-fountain-opacity": fx?.fountain
-      ? String(clamp(finiteOr(fx.fountain.opacity, 0.5), 0, 1))
-      : "0",
-    "--fx-fountain-mask": fx?.fountain ? fountainMask(fx.fountain) : "none",
-    "--fx-fountain-rgb": rgbTriplet(fountainColor),
-    "--fx-fountain-selected": fountainSelected?.image ?? "none",
-    "--fx-fountain-selected-rgb": rgbTriplet(fountainSelectedColor),
-    "--fx-fountain-flow": `${clamp(finiteOr(fx?.fountain?.flowDuration, 1.6), 0.5, 8)}s`,
   };
   // Neutral chrome uses the theme's muted text tone rather than near-white, so
   // the existing 2–12% tint ladder keeps its contrast against the surface.
   if (fx?.chrome === "neutral") vars["--chrome-tint"] = "rgb(var(--c-muted))";
-  if (fx?.glow !== undefined) vars["--fx-glow"] = `${fx.glow}px`;
   if (fx?.blur !== undefined) vars["--fx-blur"] = `${fx.blur}px`;
   return {
     vars,
     pattern: Boolean(images.length),
     blur: Boolean(fx?.blur),
-    flatRows: fx?.sidebarRows === "flat",
-    flow: fx?.fountain?.flow === "breathe",
   };
 }

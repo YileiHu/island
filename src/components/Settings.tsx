@@ -15,6 +15,7 @@ import Button from "./Button";
 import CollapsibleSidebar from "./CollapsibleSidebar";
 import { ModuleSidebar } from "./AppSidebarSlot";
 import NavItem from "./NavItem";
+import { SidebarNavigation } from "./Sidebar";
 import ConfirmDialog from "./ConfirmDialog";
 import GeneralSection from "./settings/GeneralSection";
 import VaultsSection from "./settings/VaultsSection";
@@ -124,16 +125,18 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
     <div className="h-full flex">
       <ModuleSidebar active={active}>
         <CollapsibleSidebar>
-          <nav className="space-y-0.5">
-            {categories.map(({ key, label, icon: Icon }) => (
-              <NavItem
-                key={key}
-                onClick={() => setCategory(key)}
-                active={category === key}
-                leading={<Icon size={14} />}
-                label={label}
-              />
-            ))}
+          <nav>
+            <SidebarNavigation className="grid gap-0.5">
+              {categories.map(({ key, label, icon: Icon }) => (
+                <NavItem
+                  key={key}
+                  onClick={() => setCategory(key)}
+                  active={category === key}
+                  leading={<Icon size={14} />}
+                  label={label}
+                />
+              ))}
+            </SidebarNavigation>
           </nav>
           {saved && (
             <div className="px-4 pt-2 mt-2 border-t border-line/50">

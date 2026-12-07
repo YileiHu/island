@@ -5,7 +5,7 @@ import { themeAccentFill } from "../lib/themePreview";
 import { themes, type ThemeDef } from "../shared/themes";
 
 interface OptionProps {
-  theme: Pick<ThemeDef, "accent" | "accent2">;
+  theme: Pick<ThemeDef, "accent" | "accent2" | "duotone">;
   label: string;
   /** Full hover/assistive description, including mode hints. */
   title: string;
@@ -72,8 +72,10 @@ export default function ThemeOptions({
   return (
     <div role="group" aria-label={ariaLabel} className={className}>
       {themes.map((theme, index) => {
-        const special = Boolean(theme.accent2);
-        const previousSpecial = Boolean(themes[index - 1]?.accent2);
+        // `duotone` (not `accent2`) marks the special themes: the separator
+        // groups the ones whose swatch is a two-colour split.
+        const special = theme.duotone;
+        const previousSpecial = Boolean(themes[index - 1]?.duotone);
         const onlyMode = theme.modes.length === 1 ? theme.modes[0] : null;
         const hint = onlyMode
           ? ` · ${t[onlyMode === "dark" ? "settings.themeDarkOnly" : "settings.themeLightOnly"]}`

@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo, useEffect } from "react";
 import { type CollectionData } from "./collectionTypes";
 import type { NoteBrief } from "../shared/models";
+import { renameNoteCollectionPath } from "../shared/collectionUniqueness";
 import { useT } from "../i18n";
 import { useToast } from "../lib/toast";
 import { noteKey } from "../lib/workspace/types";
@@ -318,15 +319,8 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
   // Update note paths in collections after rename
   const updateNotePaths = useCallback((oldRelPath: string, newRelPath: string) => {
     setCollections((prev) => {
-      const updated = prev.map((c) => ({
-        ...c,
-        notePaths: c.notePaths.map((p) => p === oldRelPath ? newRelPath : p),
-        groups: (c.groups ?? []).map((g) => ({
-          ...g,
-          notePaths: g.notePaths.map((p) => p === oldRelPath ? newRelPath : p),
-        })),
-      }));
-      saveCollections(updated);
+      const updated = renameNoteCollectionPath({ version: 1, collections: prev }, oldRelPath, newRelPath).collections;
+      if (updated !== prev) saveCollections(updated);
       return updated;
     });
   }, [saveCollections]);

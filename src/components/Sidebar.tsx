@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 interface SidebarProps {
   children: ReactNode;
@@ -40,6 +40,82 @@ function setSharedWidth(next: number, persist: boolean) {
     listeners.forEach((listener) => listener());
   }
   if (persist) localStorage.setItem(STORAGE_KEY, String(sharedWidth));
+}
+
+/** Moves one selection surface within a single group of NavItem rows. */
+export function SidebarNavigation({ children, className }: { children: ReactNode; className?: string }) {
+  const groupRef = useRef<HTMLDivElement>(null);
+  const selectionRef = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const group = groupRef.current;
+    const selection = selectionRef.current;
+    if (!group || !selection) return;
+
+    let current: HTMLButtonElement | null = null;
+    const placeSelection = (allowSlide: boolean) => {
+      const next = group.clientWidth > 0
+        ? group.querySelector<HTMLButtonElement>('[data-nav-item][aria-current="page"]')
+        : null;
+      const previous = current;
+      if (next !== previous) {
+        if (previous) resize.unobserve(previous);
+        if (next) resize.observe(next);
+        current = next;
+      }
+
+      if (!next || next.offsetHeight <= 2) {
+        group.removeAttribute("data-selection-positioned");
+        return;
+      }
+
+      // Layout offsets share the scroller's content coordinates and exclude
+      // the temporary transforms on sortable rows and their wrappers.
+      let left = next.offsetLeft;
+      let top = next.offsetTop;
+      for (
+        let parent = next.offsetParent;
+        parent instanceof HTMLElement && parent !== group;
+        parent = parent.offsetParent
+      ) {
+        left += parent.offsetLeft + parent.clientLeft;
+        top += parent.offsetTop + parent.clientTop;
+      }
+      const transform = `translate(${left}px, ${top + 1}px)`;
+      const width = `${next.offsetWidth}px`;
+      const height = `${next.offsetHeight - 2}px`;
+      if (
+        transform === selection.style.transform && width === selection.style.width &&
+        height === selection.style.height && group.hasAttribute("data-selection-positioned")
+      ) return;
+
+      const slide = allowSlide && previous !== next && Boolean(
+        previous?.isConnected && group.hasAttribute("data-selection-positioned"),
+      );
+      selection.toggleAttribute("data-slide", slide);
+      selection.style.transform = transform;
+      selection.style.width = width;
+      selection.style.height = height;
+      group.setAttribute("data-selection-positioned", "");
+    };
+
+    const resize = new ResizeObserver(() => placeSelection(false));
+    const changes = new MutationObserver(() => placeSelection(true));
+    resize.observe(group);
+    changes.observe(group, { subtree: true, childList: true, attributeFilter: ["aria-current"] });
+    placeSelection(false);
+    return () => {
+      resize.disconnect();
+      changes.disconnect();
+    };
+  }, []);
+
+  return (
+    <div ref={groupRef} data-sidebar-navigation="" className={className}>
+      <span ref={selectionRef} data-sidebar-selection="" aria-hidden="true" />
+      {children}
+    </div>
+  );
 }
 
 export default function Sidebar({ children, footer, fill = false }: SidebarProps) {

@@ -53,6 +53,7 @@ import BatchActionBar from "../components/BatchActionBar";
 import SelectModeButton from "../components/SelectModeButton";
 import { selectionEdgeAt } from "../lib/selectionEdge";
 import NavItem from "../components/NavItem";
+import { SidebarNavigation } from "../components/Sidebar";
 import SectionCard from "../components/SectionCard";
 import ChallengeDetailPreview from "./ChallengeDetailPreview";
 import GradeColorPreview from "./GradeColorPreview";
@@ -720,11 +721,11 @@ function RowGallery() {
       </Sample>
 
       <Sample name="NavItem · active / parentActive / 普通 / trailing">
-        <div className="max-w-xs space-y-1">
+        <SidebarNavigation className="grid max-w-xs gap-1">
           <NavItem active leading={<Inbox size={14} />} label="当前项（active）" trailing="12" />
           <NavItem parentActive leading={<Folder size={14} />} label="父级（parentActive）" />
           <NavItem leading={<Archive size={14} />} label="普通项" trailing="3" />
-        </div>
+        </SidebarNavigation>
       </Sample>
 
       <Sample name="SectionCard · 普通 / 可折叠 / 强调 / 色调 / 浮起 / 无标题栏整卡淡色">
@@ -1413,14 +1414,6 @@ function Showcase() {
             <h1 className="text-section font-semibold text-primary">Island 控件预览</h1>
             <p className="text-caption text-muted">开发专用 · 不参与打包 · 标出每个控件的型名</p>
           </div>
-          <SegmentedToggle
-            value={lang}
-            options={[
-              { value: "zh", label: "中文" },
-              { value: "en", label: "EN" },
-            ]}
-            onChange={setLang}
-          />
           <Select value={themeId} options={themeOptions} onChange={setTheme} className="w-36" />
           <Button
             variant="secondary"
@@ -1429,6 +1422,14 @@ function Showcase() {
           >
             {resolvedMode === "dark" ? "切到浅色" : "切到深色"}
           </Button>
+          <SegmentedToggle
+            value={lang}
+            options={[
+              { value: "zh", label: "中文" },
+              { value: "en", label: "EN" },
+            ]}
+            onChange={setLang}
+          />
         </div>
       </header>
 

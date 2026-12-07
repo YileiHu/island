@@ -74,12 +74,13 @@ LibraryDataProvider
 - 每个模块用 `<ModuleSidebar active={...}>` 把侧栏 portal 进槽位；`active=false` 时 `display:none`，但组件保持挂载。
 - 只有活动模块的侧栏贡献宽度；不要在每个模块内部再包一层固定宽度侧栏。
 - 侧栏折叠状态在 `src/lib/sidebarState.ts`（`useSyncExternalStore` + localStorage），模块共享。
+- `SidebarNavigation` 在同一个滚动区内跟踪 `NavItem` 的 `aria-current`，挂载和布局变化时直接定位，组内切换时移动玻璃底板。资料库内容和底部全局库各自成组。
 
 ## 工具栏
 
 - `ToolbarProvider` 是一个小型外部 store：`useToolbarContribution(key, contribution)` 注册，`AppToolbar` 按当前 `scopeKey` 读取。
-- `contribution` 支持 `title` / `subtitle` / `tabs` / `controls` / `actions`；调用方用 `useMemo` 保持对象identity，避免每次渲染都触发 store 更新。
-- `tabs` 紧跟标题渲染、**永不收进「…」溢出菜单**：它是唯一的分区切换入口（如元认知的 自知度 / 说明书 / 他评，用紧凑 `SegmentedToggle`）。`controls` 在窗口 < 1080px、`actions` 在 < 760px（窗口最小 900，实际不会）时才进溢出菜单，所以「不能被藏起来的导航」只能放 `tabs`。
+- `contribution` 支持 `title` / `subtitle` / `tabs` / `controls` / `actions` / `trailing`。调用方用 `useMemo` 保持对象引用稳定。
+- `tabs` 紧跟标题，`trailing` 固定在最右侧（笔记编辑器的编辑 / 阅读切换）。空间不足时按测量宽度依次将 `controls`、`actions` 收进「…」菜单。
 - 新增模块/文档类型时，给自己的作用域注册贡献；缺省时 `AppToolbar` 使用 `fallback`。
 
 ## 工作区

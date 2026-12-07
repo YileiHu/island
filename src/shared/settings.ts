@@ -88,7 +88,10 @@ export interface AppSettings {
   canvas_background: CanvasBackground;
   canvas_grid_size: number;
   canvas_snap_to_grid: boolean;
-  // Note heading / bold colors, configured independently per color mode
+  // Note body / heading / bold colors, configured independently per color mode
+  /** Pin the fixed colours below; off (default) follows the active theme. */
+  md_colors_fixed: boolean;
+  md_body_dark: string;
   md_h1_dark: string;
   md_h2_dark: string;
   md_h3_dark: string;
@@ -96,6 +99,7 @@ export interface AppSettings {
   md_h5_dark: string;
   md_h6_dark: string;
   md_bold_dark: string;
+  md_body_light: string;
   md_h1_light: string;
   md_h2_light: string;
   md_h3_light: string;
@@ -134,6 +138,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   canvas_background: "dots",
   canvas_grid_size: 22,
   canvas_snap_to_grid: false,
+  md_colors_fixed: false,
+  md_body_dark: "#e8e8eb",
   md_h1_dark: "#e58080",
   md_h2_dark: "#7fc87f",
   md_h3_dark: "#85b6ee",
@@ -141,6 +147,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   md_h5_dark: "#6fcdcd",
   md_h6_dark: "#eda05c",
   md_bold_dark: "#f6d968",
+  md_body_light: "#1b1b1e",
   md_h1_light: "#9c453a",
   md_h2_light: "#3f6b45",
   md_h3_light: "#37699b",
@@ -200,6 +207,8 @@ export const SETTING_META: Record<SettingKey, SettingMeta> = {
   canvas_background: { kind: "enum", options: ["dots", "lines", "cross", "none"] },
   canvas_grid_size: { kind: "number", range: { min: 10, max: 60, step: 2 } },
   canvas_snap_to_grid: { kind: "boolean" },
+  md_colors_fixed: { kind: "boolean" },
+  md_body_dark: { kind: "color" },
   md_h1_dark: { kind: "color" },
   md_h2_dark: { kind: "color" },
   md_h3_dark: { kind: "color" },
@@ -214,6 +223,7 @@ export const SETTING_META: Record<SettingKey, SettingMeta> = {
   md_h5_light: { kind: "color" },
   md_h6_light: { kind: "color" },
   md_bold_light: { kind: "color" },
+  md_body_light: { kind: "color" },
 };
 
 export const SETTING_KEYS = Object.keys(DEFAULT_SETTINGS) as SettingKey[];

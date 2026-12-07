@@ -9,7 +9,7 @@ import EmptyState from "../EmptyState";
 import Button from "../Button";
 import SelectButton from "../SelectButton";
 import NavItem from "../NavItem";
-import Sidebar from "../Sidebar";
+import Sidebar, { SidebarNavigation } from "../Sidebar";
 import type { VaultEntry } from "../../types";
 import type { LibraryRef } from "../../lib/workspace/types";
 import { normalizePath } from "../../lib/workspace/types";
@@ -249,7 +249,7 @@ export default function LibrarySidebar({
     <Sidebar
       fill
       footer={
-        <div className="flex flex-col gap-0.5">
+        <SidebarNavigation className="flex flex-col gap-0.5">
           <div className="px-2 pb-1 text-caption font-medium text-muted">
             {t[LIBRARY_SOURCES.pdf.sectionLabelKey]}
           </div>
@@ -273,7 +273,7 @@ export default function LibrarySidebar({
               onOpenCollections?.();
             }}
           />
-        </div>
+        </SidebarNavigation>
       }
     >
       <div className="flex items-center gap-1 pb-2">
@@ -307,7 +307,7 @@ export default function LibrarySidebar({
       </div>
       {vaults.length === 0 && <EmptyState size="card" text={t["library.emptyVaults"]} />}
 
-      <div
+      <SidebarNavigation
         key={pdfMode
           ? `pdf:${library.kind === "pdf" ? library.repoPath : ""}`
           : resourcesMode
@@ -403,7 +403,7 @@ export default function LibrarySidebar({
             </CollectionSection>
           </>
         )}
-      </div>
+      </SidebarNavigation>
     </Sidebar>
   );
 }

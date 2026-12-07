@@ -18,7 +18,7 @@ git clone https://github.com/YileiHu/island.git
 cd island
 npm install
 npm run rebuild        # 为 Electron 重新编译 better-sqlite3
-npm run generate-icons # 由 icon.svg 生成 icon.png（仅首次或图标变更时）
+npm run generate-icons # 由 assets/island-icon.png 生成应用图标（仅首次或图标变更时）
 npm run electron:dev   # 启动开发环境
 ```
 

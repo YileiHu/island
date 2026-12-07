@@ -1,8 +1,8 @@
-import { useLayoutEffect, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { DropdownMenu, DropdownMenuItem } from "./DropdownMenu";
 import { useT } from "../i18n";
-import { useSlidingThumb } from "./useSlidingThumb";
+import { useSlidingThumb } from "../lib/useSlidingThumb";
 
 export interface ChipTab<T extends string | number> {
   key: T;
@@ -11,9 +11,7 @@ export interface ChipTab<T extends string | number> {
   meta?: string;
   /** Leading colour dot; pass a resolved CSS colour. */
   dot?: string;
-  /** Selected-tab glow colour; defaults to the theme accent. */
-  glow?: string;
-  /** Overrides the thumb/text colours (season themes need their own palette). */
+  /** Overrides the selected chip's fill and text colours. */
   tone?: { background: string; color: string };
   disabled?: boolean;
 }
@@ -36,11 +34,10 @@ interface Props<T extends string | number> {
 }
 
 const CHIP_BASE =
-  "chip-tabs-option relative flex items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-segment px-2.5 py-[5px] leading-none text-caption";
+  "chip-tabs-option flex h-[27px] items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-pill px-2.5 py-0 text-caption leading-none";
 
 /**
- * A flat strip: no track fill and no rules, just a single bright-white chip
- * that slides between items. Sized for longer filters than `SegmentedToggle`.
+ * A flat filter strip with a solid fill on the selected chip.
  *
  * Chips always fill the track. With `collapse` the strip measures how many fit
  * at their natural width (off-screen mirror) and puts the rest into a "more"
@@ -58,6 +55,7 @@ export default function ChipTabs<T extends string | number>({
   ariaLabel,
 }: Props<T>) {
   const { t } = useT();
+  const moreLabel = t["common.more"];
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
 
@@ -66,31 +64,20 @@ export default function ChipTabs<T extends string | number>({
   const collapsing = collapse && total > 1;
 
   const [fitCount, setFitCount] = useState(total);
+  const { trackRef, thumbRef } = useSlidingThumb(value);
   const measureRef = useRef<HTMLDivElement>(null);
   const moreMeasureRef = useRef<HTMLButtonElement>(null);
 
   const visibleCount = collapsing ? Math.min(fitCount, total) : total;
 
-  const itemIndex = value === null ? -1 : items.findIndex((item) => item.key === value);
-  const activeIndex =
-    value === null
-      ? hasAll
-        ? 0
-        : -1
-      : itemIndex >= 0
-        ? itemIndex + (hasAll ? 1 : 0)
-        : -1;
-  const activeInMenu = collapsing && activeIndex >= visibleCount;
-  const thumbIndex = activeInMenu ? visibleCount : activeIndex;
-  const signature = `${allLabel ?? ""}|${items
-    .map((item) => `${item.key}:${item.label}`)
-    .join("|")}|${visibleCount}`;
-  const { containerRef, setItemRef, thumb } = useSlidingThumb(thumbIndex, signature);
-
-  const activeItem = itemIndex >= 0 ? items[itemIndex] : undefined;
-  const activeTone = activeItem?.tone;
-  const activeGlow = activeItem?.glow;
   const hiddenStart = visibleCount - (hasAll ? 1 : 0);
+  const itemIndex = items.findIndex((item) => item.key === value);
+  const activeItem = items[itemIndex];
+  const activeInMenu = collapsing && itemIndex >= 0 && itemIndex >= hiddenStart;
+  const measureSignature = JSON.stringify([
+    allLabel,
+    ...items.map(({ label, meta, dot }) => [label, meta, Boolean(dot)]),
+  ]);
 
   // A menu that outlives a selection change would cover the new chip.
   useEffect(() => {
@@ -104,7 +91,7 @@ export default function ChipTabs<T extends string | number>({
       setFitCount(total);
       return;
     }
-    const scroller = containerRef.current;
+    const scroller = trackRef.current;
     const measure = measureRef.current;
     if (!scroller || !measure) return;
     const compute = () => {
@@ -137,13 +124,11 @@ export default function ChipTabs<T extends string | number>({
     compute();
     const observer = new ResizeObserver(compute);
     observer.observe(scroller);
+    observer.observe(measure);
     return () => observer.disconnect();
-  }, [collapsing, total, containerRef, signature, allLabel]);
+  }, [collapsing, total, measureSignature, moreLabel, trackRef]);
 
-  const chipClass = (active: boolean, disabled = false) =>
-    `${CHIP_BASE} min-w-0 flex-1 transition-colors ${active ? "theme-active text-primary" : "text-muted hover:text-secondary"} ${
-      disabled ? "cursor-not-allowed opacity-40" : ""
-    }`;
+  const chipClass = `${CHIP_BASE} min-w-0 flex-1 text-tertiary transition-colors duration-[120ms] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40`;
 
   const chipContent = (item: ChipTab<T>) => (
     <>
@@ -161,17 +146,14 @@ export default function ChipTabs<T extends string | number>({
 
   const renderChip = (index: number) => {
     if (hasAll && index === 0) {
-      const active = value === null;
       return (
         <button
           key="__all__"
-          ref={setItemRef(index)}
           type="button"
           role="tab"
-          aria-selected={active}
-          data-active={active ? "true" : undefined}
+          aria-selected={value === null}
           onClick={() => onChange(null)}
-          className={chipClass(active)}
+          className={chipClass}
         >
           <span className="truncate">{allLabel}</span>
         </button>
@@ -183,18 +165,13 @@ export default function ChipTabs<T extends string | number>({
     return (
       <button
         key={String(item.key)}
-        ref={setItemRef(index)}
         type="button"
         role="tab"
         aria-selected={active}
-        data-active={active ? "true" : undefined}
         disabled={item.disabled}
         onClick={() => onChange(active ? null : item.key)}
-        className={chipClass(active, item.disabled)}
-        style={{
-          ...(item.glow ? { "--chip-item-glow": item.glow } : {}),
-          ...(active && item.tone ? { color: item.tone.color } : {}),
-        } as CSSProperties}
+        className={chipClass}
+        style={active && item.tone ? { color: item.tone.color } : undefined}
       >
         {chipContent(item)}
       </button>
@@ -203,50 +180,32 @@ export default function ChipTabs<T extends string | number>({
 
   return (
     <div className={`flex min-w-0 items-center gap-2 ${className}`} role="presentation">
-      <div className="relative min-w-0 flex-1 p-[3px]">
-        <div ref={containerRef} role="tablist" aria-label={ariaLabel} className="relative flex w-full">
-          {thumb && (
-            <span
-              aria-hidden
-              className="chip-tabs-thumb pointer-events-none absolute left-0 top-0 rounded-segment transition-[transform,width] duration-200 ease-out motion-reduce:transition-none"
-              style={{
-                transform: `translate(${thumb.left}px, ${thumb.top}px)`,
-                width: thumb.width,
-                height: thumb.height,
-                ...(activeTone ? { background: activeTone.background } : {}),
-                ...(activeGlow && !activeTone
-                  ? {
-                      backgroundImage:
-                        `radial-gradient(ellipse at 50% 52%, color-mix(in srgb, ${activeGlow} 80%, transparent) 0%, ` +
-                        `color-mix(in srgb, ${activeGlow} 35%, transparent) 55%, transparent 78%)`,
-                      backgroundSize: "100% 100%",
-                    }
-                  : {}),
-              }}
-            />
-          )}
-
+      <div className="relative min-w-0 flex-1 px-[3px] py-[2px]">
+        <div ref={trackRef} data-sliding-thumb-track="" role="tablist" aria-label={ariaLabel} className="flex w-full">
+          <span
+            ref={thumbRef}
+            data-sliding-thumb=""
+            className="rounded-pill"
+            style={activeItem?.tone ? { background: activeItem.tone.background } : undefined}
+            aria-hidden
+            hidden
+          />
           {Array.from({ length: visibleCount }, (_, index) => renderChip(index))}
 
           {collapsing && visibleCount < total && (
             <button
-              ref={(node) => {
-                setItemRef(visibleCount)(node);
-                moreRef.current = node;
-              }}
+              ref={moreRef}
               type="button"
               role="tab"
               aria-selected={activeInMenu}
               aria-haspopup="menu"
               aria-expanded={moreOpen}
               onClick={() => setMoreOpen((open) => !open)}
-              className={chipClass(activeInMenu)}
-              style={activeInMenu && activeItem?.glow
-                ? ({ "--chip-item-glow": activeItem.glow } as CSSProperties)
-                : undefined}
+              className={chipClass}
+              style={activeInMenu && activeItem.tone ? { color: activeItem.tone.color } : undefined}
             >
               <span className="max-w-[10rem] truncate">
-                {activeInMenu ? (activeItem?.label ?? t["common.more"]) : t["common.more"]}
+                {activeInMenu ? activeItem.label : moreLabel}
               </span>
               <ChevronDown size={12} className="flex-shrink-0 opacity-70" />
             </button>
@@ -285,7 +244,7 @@ export default function ChipTabs<T extends string | number>({
             aria-hidden
             className={`pointer-events-none invisible fixed left-[-9999px] top-0 flex-shrink-0 ${CHIP_BASE}`}
           >
-            <span>{t["common.more"]}</span>
+            <span>{moreLabel}</span>
             <ChevronDown size={12} className="flex-shrink-0" />
           </button>
         </>

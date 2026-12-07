@@ -7,7 +7,6 @@ import {
   LocateFixed,
   Lock,
   Pencil,
-  PencilOff,
   Star,
   Trash2,
 } from "lucide-react";
@@ -20,7 +19,7 @@ import DateField from "../DateField";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
 import Modal from "../Modal";
-import RenameModal from "../RenameModal";
+import DiaryRenameModal from "../DiaryRenameModal";
 import SectionCard from "../SectionCard";
 import SelectButton from "../SelectButton";
 import { SkeletonRows } from "../Skeleton";
@@ -872,26 +871,11 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
         </div>
       </Modal>
 
-      <RenameModal
+      <DiaryRenameModal
         open={renameTarget !== null}
-        initialValue={renameTarget ? names.get(renameTarget.date) ?? "" : ""}
-        title={t["growth.diary.renameTitle"]}
-        icon={Pencil}
-        placeholder={t["growth.diary.renamePlaceholder"]}
+        name={renameTarget ? names.get(renameTarget.date) ?? "" : ""}
         onClose={() => setRenameTarget(null)}
-        onSubmit={(name) => {
-          if (!renameTarget) return;
-          void setName(renameTarget.date, name);
-        }}
-        secondaryAction={renameTarget && names.has(renameTarget.date) ? {
-          label: t["growth.diary.nameClear"],
-          icon: PencilOff,
-          onClick: () => {
-            if (!renameTarget) return;
-            void setName(renameTarget.date, "");
-            setRenameTarget(null);
-          },
-        } : undefined}
+        onSave={(name) => renameTarget ? setName(renameTarget.date, name) : Promise.resolve(false)}
       />
 
       <Modal

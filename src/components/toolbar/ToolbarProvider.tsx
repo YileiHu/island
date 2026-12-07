@@ -15,6 +15,8 @@ export interface ToolbarContribution {
   tabs?: ReactNode;
   controls?: ReactNode;
   actions?: ReactNode;
+  /** Essential controls at the right edge, kept inline when other groups overflow. */
+  trailing?: ReactNode;
 }
 
 type Listener = () => void;
@@ -38,7 +40,8 @@ class ToolbarStore {
       prev.subtitle === contribution.subtitle &&
       prev.tabs === contribution.tabs &&
       prev.controls === contribution.controls &&
-      prev.actions === contribution.actions
+      prev.actions === contribution.actions &&
+      prev.trailing === contribution.trailing
     ) {
       return;
     }

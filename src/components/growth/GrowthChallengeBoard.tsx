@@ -385,26 +385,30 @@ export default function GrowthChallengeBoard({
         />
       )}
 
+      {activeSeason && !filterLocked && (
+        <div className="mt-4 flex justify-end">
+          <SegmentedToggle
+            label={t["growth.challengeStatus"]}
+            value={filter}
+            options={[
+              { value: "all", label: t["growth.filter.all"] },
+              { value: "open", label: t["growth.challengeStatus.open"] },
+            ]}
+            onChange={setFilter}
+          />
+        </div>
+      )}
+
       {activeSeason && (
         <SectionCard
-          className="mt-4"
+          className={filterLocked ? "mt-4" : "mt-2"}
           title={t["growth.challenges"]}
           count={seasonChallenges.length}
           headerActions={
             filterLocked ? undefined : (
-              <div className="flex items-center gap-2">
-                <span className="text-caption tabular-nums text-faint">
-                  {t["growth.challengeOpenCount"].replace("{count}", String(openCount))}
-                </span>
-                <SegmentedToggle
-                  value={filter}
-                  options={[
-                    { value: "all", label: t["growth.filter.all"] },
-                    { value: "open", label: t["growth.challengeStatus.open"] },
-                  ]}
-                  onChange={(value) => setFilter(value as "open" | "all")}
-                />
-              </div>
+              <span className="text-caption tabular-nums text-faint">
+                {t["growth.challengeOpenCount"].replace("{count}", String(openCount))}
+              </span>
             )
           }
           bodyClassName="p-3"

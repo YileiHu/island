@@ -1,7 +1,39 @@
 import type { SurfacePalette } from "./themes";
 
-/** Chrome palettes: old values for normal themes; Violet follows the Visual Studio purple. */
+/** Per-theme palettes for the app chrome, kept separate from the main content. */
 export const CHROME_PALETTES: Record<string, { dark: SurfacePalette; light: SurfacePalette }> = {
+  seaGlass: {
+    dark: {
+      base: "15 22 21",
+      surface: "27 32 32",
+      elevated: "39 55 52",
+      hover: "47 64 60",
+      primary: "232 239 234",
+      secondary: "191 207 199",
+      tertiary: "151 173 162",
+      muted: "115 137 127",
+      faint: "81 99 91",
+      line: "37 51 47",
+      strong: "54 71 65",
+      tint: "235 250 245",
+      overlay: "8 15 14",
+    },
+    light: {
+      base: "250 251 249",
+      surface: "252 255 253",
+      elevated: "255 255 255",
+      hover: "234 241 237",
+      primary: "36 48 49",
+      secondary: "75 91 90",
+      tertiary: "91 113 109",
+      muted: "110 135 128",
+      faint: "156 177 169",
+      line: "224 233 228",
+      strong: "204 222 214",
+      tint: "36 48 49",
+      overlay: "36 48 49",
+    },
+  },
   teal: {
     dark: {
       base: "6 12 12",
