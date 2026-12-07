@@ -15,6 +15,7 @@ import { serializeEmbedSpec } from "../embeds/model";
 import { insertTypes, type InsertContent, type InsertDialogKind, type InsertKind } from "./insertContent";
 import { COMMON_CODE_LANGUAGES } from "./codeLanguages";
 import { CALLOUT_DEFAULT_TITLES, CALLOUT_TYPES } from "./callouts";
+import { calloutIcon } from "./calloutIcons";
 
 const EMPTY_HEIGHT = "min-h-32";
 const EMPTY_BODY = `flex ${EMPTY_HEIGHT} w-full flex-col items-center justify-center gap-2 px-4 py-6 text-center text-caption`;
@@ -85,12 +86,14 @@ function TableSizeGrid({ value, onInsert }: { value: TableSize | null; onInsert:
 }
 
 interface Props {
-  vaultPath: string;
+  /** Omit the vault for standalone Markdown fields. */
+  vaultPath?: string;
   /** Diary stores have no note index or canvas folder; hide those targets. */
   isDiary?: boolean;
   initialKind?: InsertDialogKind;
+  allowCallout?: boolean;
   onInsert: (content: InsertContent) => void;
-  onChooseImmediate: (kind: "image" | "math") => void;
+  onChooseImmediate?: (kind: "image" | "math") => void;
   onClose: () => void;
 }
 
@@ -114,13 +117,17 @@ function vaultRelative(filePath: string, vaultPath: string): string {
 export default function InsertModal({
   vaultPath,
   isDiary = false,
+  allowCallout = true,
   initialKind,
   onInsert,
   onChooseImmediate,
   onClose,
 }: Props) {
   const { t } = useT();
-  const [kind, setKind] = useState<InsertDialogKind | null>(initialKind ?? null);
+  const kindOptions = insertTypes(isDiary, allowCallout, vaultPath === undefined);
+  const [kind, setKind] = useState<InsertDialogKind | null>(
+    kindOptions.some((option) => option.kind === initialKind) ? initialKind ?? null : null,
+  );
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<Item[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -131,7 +138,6 @@ export default function InsertModal({
   const [language, setLanguage] = useState("text");
   const [calloutType, setCalloutType] = useState("note");
   const [title, setTitle] = useState("");
-  const kindOptions = insertTypes(isDiary);
   const validTable = Number(rows) >= 1 && Number(rows) <= 50 && Number(cols) >= 1 && Number(cols) <= 20;
 
   useEffect(() => {
@@ -139,7 +145,8 @@ export default function InsertModal({
   }, [kind]);
 
   useEffect(() => {
-    if (kind !== "canvas" && kind !== "note" && kind !== "pdf") return;
+    if (vaultPath === undefined || (kind !== "canvas" && kind !== "note" && kind !== "pdf")) return;
+    const root = vaultPath;
     let cancelled = false;
     setItems(null);
     setFailed(false);
@@ -155,10 +162,10 @@ export default function InsertModal({
         }));
       }
       const rows = kind === "canvas"
-        ? await window.desktop.listCanvases(vaultPath)
-        : await window.desktop.getNoteList(vaultPath);
+        ? await window.desktop.listCanvases(root)
+        : await window.desktop.getNoteList(root);
       return rows.map((item) => {
-        const rel = vaultRelative(item.path, vaultPath);
+        const rel = vaultRelative(item.path, root);
         return { key: item.path, target: rel, title: item.title, hint: rel };
       });
     };
@@ -190,7 +197,7 @@ export default function InsertModal({
   const insertEmbed = (syntax: string) => insert({ kind: "embed", syntax });
 
   const choose = (next: InsertKind) => {
-    if (next === "image" || next === "math") { onChooseImmediate(next); return; }
+    if (next === "image" || next === "math") { onChooseImmediate?.(next); return; }
     setItems(null);
     setFailed(false);
     setQuery("");
@@ -201,6 +208,10 @@ export default function InsertModal({
 
   const insertLink = () => {
     if (!normalizedUrl) return;
+    if (vaultPath === undefined) {
+      insert({ kind: "link", url: normalizedUrl, label: label.trim() });
+      return;
+    }
     insertEmbed(`![[${serializeEmbedSpec({ kind: "link", target: normalizedUrl, label: label.trim() || undefined, size: null })}]]`);
   };
 
@@ -248,7 +259,10 @@ export default function InsertModal({
     if (kind === "callout") return (
       <div className="grid gap-3">
         <SelectButton className="w-full" value={calloutType} onChange={setCalloutType} keyboard
-          ariaLabel={t["insert.calloutType"]} options={CALLOUT_TYPES.map((value) => ({ value, label: CALLOUT_DEFAULT_TITLES[value] }))} />
+          ariaLabel={t["insert.calloutType"]} options={CALLOUT_TYPES.map((value) => {
+            const Icon = calloutIcon(value);
+            return { value, label: CALLOUT_DEFAULT_TITLES[value], icon: <Icon size={14} /> };
+          })} />
         <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t["insert.calloutTitle"]}
           aria-label={t["insert.calloutTitle"]} />
       </div>

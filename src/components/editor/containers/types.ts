@@ -5,7 +5,7 @@ import type { BlockRef } from "../blockModel";
 import type { BlockTarget } from "../blockState";
 
 export interface ContainerEntry {
-  target: BlockTarget;
+  target?: BlockTarget;
   anchor: number;
 }
 

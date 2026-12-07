@@ -21,15 +21,15 @@ import {
   buildExtensions, indentCompartment, schemeCompartment, wrapCompartment,
   type EditorOptions,
 } from "./cmExtensions";
-import { createCalloutSubEditor } from "./calloutSubEditor";
+import CalloutEditorModal from "./CalloutEditorModal";
+import { countNestedCallouts } from "./callouts";
 import { refreshLivePreview, type EmbedLabels, type LivePreviewHooks } from "./livePreview";
 import type { FrontmatterCardLabels } from "./FrontmatterCard";
 import { type BlockWidgetLabels } from "./blockRender";
-import { blockAt, type CalloutBlockRef } from "./blockModel";
+import { blockAt, calloutBlockAt, type CalloutBlockRef } from "./blockModel";
 import { containerSession } from "./blockState";
-import { commitActiveBlock } from "./blockSession";
+import { calloutBodyInitial, calloutEditor, commitActiveBlock, writeCallout } from "./blockSession";
 import { holdContainerDrafts } from "./containers/bind";
-import { enterBlockContainer } from "./blockActions";
 import { blockMenuItems, guardBlockMenu } from "./blockMenu";
 import { inlineEmbedMenu } from "./blockToolbarActions";
 import { inlineEmbedAt } from "./embedBlockModel";
@@ -55,6 +55,14 @@ const MarkdownPreview = lazy(() => import("./MarkdownPreview"));
 
 type EditorMode = "edit" | "read";
 
+interface CalloutDraft {
+  view: EditorView;
+  doc: CMText;
+  block: CalloutBlockRef;
+  body: string;
+  extensions: (onSave: () => void) => ReturnType<typeof buildExtensions>;
+}
+
 interface InsertRequest {
   outer: EditorView;
   view: EditorView;
@@ -76,8 +84,8 @@ function insertSelectionEnd(view: EditorView): number {
   return to > from && view.state.doc.lineAt(to).from === to ? to - 1 : to;
 }
 
-function insertMenuItems(isDiary: boolean, t: Translation, choose: (kind: InsertKind) => void): MenuItem[] {
-  return insertTypes(isDiary).map(({ kind, label, icon: Icon }) => ({
+function insertMenuItems(isDiary: boolean, t: Translation, choose: (kind: InsertKind) => void, allowCallout = true): MenuItem[] {
+  return insertTypes(isDiary, allowCallout).map(({ kind, label, icon: Icon }) => ({
     label: t[label], icon: <Icon size={14} />, onClick: () => choose(kind),
   }));
 }
@@ -311,6 +319,7 @@ export default function NoteEditor({
   const showToast = useToast();
   const { onContextMenu } = useContextMenu();
   const viewRef = useRef<EditorView | null>(null);
+  const [calloutDraft, setCalloutDraft] = useState<CalloutDraft | null>(null);
   const [insertDialog, setInsertDialog] = useState<{ request: InsertRequest; kind?: InsertDialogKind } | null>(null);
   const insertRequestRef = useRef<InsertRequest | null>(null);
   const [insertMenuOpen, setInsertMenuOpen] = useState(false);
@@ -709,7 +718,7 @@ export default function NoteEditor({
           return null;
         }
       };
-      const baseHooks: Omit<LivePreviewHooks, "createSubEditor"> = {
+      const baseHooks: LivePreviewHooks = {
         onSave: () => saveNowRef.current(),
         onOpenWikilink,
         onOpenLink: (url) => void window.desktop.openUrl(url),
@@ -721,11 +730,26 @@ export default function NoteEditor({
         frontmatterCardLabels: () => showFrontmatterRef.current ? frontmatterLabelsRef.current : null,
         onToggleTask: (taskIndex) => handleToggleTask(taskIndex),
       };
-      const createSubEditor = createCalloutSubEditor({
-        hooks: () => baseHooks,
-        options: () => editorOptionsRef.current,
-        onPasteImage: pasteImage,
-      });
+      const openCallout = (view: EditorView, from: number) => {
+        if (viewRef.current !== view) return;
+        if (containerSession(view.state)) {
+          view.dispatch({ selection: { anchor: from } });
+          commitActiveBlock(view, false, true);
+          from = view.state.selection.main.head;
+        }
+        const block = calloutBlockAt(view.state, from);
+        if (!block) return;
+        setCalloutDraft({
+          view, block, doc: view.state.doc, body: calloutBodyInitial(view, block),
+          extensions: (onSave) => buildExtensions({
+            ...baseHooks,
+            frontmatterCardLabels: undefined,
+            onToggleTask: undefined,
+            onSave,
+            onPasteImage: pasteImage,
+          }, editorOptionsRef.current),
+        });
+      };
       const view = new EditorView({
         parent: mountRef.current,
         state: EditorState.create({
@@ -734,13 +758,22 @@ export default function NoteEditor({
           extensions: [
             ...buildExtensions({
               ...baseHooks,
-              createSubEditor,
               onSave: () => saveNowRef.current(),
               onPasteImage: pasteImage,
             }, {
               dark: editorOptionsRef.current.dark,
               indentWidth: editorOptionsRef.current.indentWidth,
               lineWrapping: editorOptionsRef.current.lineWrapping,
+            }),
+            calloutEditor.of(openCallout),
+            EditorState.transactionFilter.of((transaction) => {
+              if (!transaction.docChanged || transaction.annotation(Transaction.remote)
+                || transaction.isUserEvent("undo") || transaction.isUserEvent("redo")) return transaction;
+              const next = transaction.newDoc.toString();
+              if (!/>[^\n]*>[\t ]*\[!/.test(next)) return transaction;
+              if (countNestedCallouts(next) <= countNestedCallouts(transaction.startState.doc.toString())) return transaction;
+              queueMicrotask(() => showToast(t["blockCallout.noNesting"], "error"));
+              return [];
             }),
             editorScrollbar(() => editorScrollLabelRef.current),
             EditorView.updateListener.of((u) => {
@@ -786,6 +819,7 @@ export default function NoteEditor({
     return () => {
       cancelled = true;
       const view = viewRef.current;
+      setCalloutDraft(null);
       const request = insertRequestRef.current;
       if (request?.outer === view) {
         insertRequestRef.current = null;
@@ -882,12 +916,12 @@ export default function NoteEditor({
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<ShortcutEventDetail>).detail;
       if (detail?.action !== "toggleReadEdit" || detail.vaultPath !== vaultPath || !ready) return;
-      if (!focused) return;
+      if (!focused || calloutDraft) return;
       switchMode(mode === "edit" || preparingEdit ? "read" : "edit");
     };
     window.addEventListener(SHORTCUT_EVENT, handler);
     return () => window.removeEventListener(SHORTCUT_EVENT, handler);
-  }, [vaultPath, ready, mode, preparingEdit, switchMode, focused]);
+  }, [vaultPath, ready, mode, preparingEdit, switchMode, focused, calloutDraft]);
 
   // Lay out the editor behind the unchanged reading view. A scroll effect
   // only queues a target, so don't reveal it until CM has measured that view.
@@ -1148,6 +1182,10 @@ export default function NoteEditor({
   }, [applyInsert, switchMode]);
 
   const openInsertKind = useCallback((request: InsertRequest, kind?: InsertKind) => {
+    if (kind === "callout" && request.view !== request.outer) {
+      releaseInsertRequest(request);
+      return;
+    }
     insertRequestRef.current = request;
     if (kind === "math") {
       confirmInsert(request, { kind });
@@ -1172,7 +1210,7 @@ export default function NoteEditor({
       return;
     }
     setInsertDialog({ request, kind });
-  }, [closeInsertDialog, confirmInsert, notePath, showToast, t, vaultPath]);
+  }, [closeInsertDialog, confirmInsert, notePath, releaseInsertRequest, showToast, t, vaultPath]);
 
   const showInsertDialog = useCallback((outer: EditorView, view: EditorView, options?: InsertOptions) => {
     const request = captureInsertRequest(outer, view, options);
@@ -1194,16 +1232,8 @@ export default function NoteEditor({
     const outer = viewRef.current;
     if (!outer) return;
     const target = e.target as HTMLElement | null;
-    // Right-clicks inside a callout body belong to its nested live-preview
-    // editor: resolve that view so menus act on the callout draft.
-    const bodyEditor = target?.closest?.(".callout-content")?.querySelector<HTMLElement>(
-      ":scope > .cm-md-callout-subeditor > .cm-editor",
-    );
-    const editorEl = target?.closest?.<HTMLElement>(".cm-editor") ?? null;
-    // Padding around an active callout body belongs to that body as well.
-    const ownerEl = bodyEditor && !bodyEditor.contains(target) ? bodyEditor : editorEl;
-    const nested = ownerEl ? EditorView.findFromDOM(ownerEl) : null;
-    const view = nested ?? outer;
+    const editorEl = target?.closest<HTMLElement>(".cm-editor");
+    const view = (editorEl && EditorView.findFromDOM(editorEl)) || outer;
     const menuDoc = view.state.doc;
 
     const widgetEl = target?.closest?.<HTMLElement>("[data-block-from], .cm-md-embed-inline") ?? null;
@@ -1245,37 +1275,19 @@ export default function NoteEditor({
         if (view.state.doc !== menuDoc) return;
         const anchor = selection.from <= pos && pos <= selection.to ? insertSelectionEnd(view) : pos;
         showInsertDialog(outer, view, { pos: anchor, kind });
-      }),
+      }, view === outer),
     };
     const items = editorContextActions(view, pos, field, t, clipboardError, insert);
     onContextMenu(e, items, { preserveFocus: true });
   }, [isDiary, onContextMenu, showInsertDialog, showToast, t]);
 
-  const insertIntoCallout = useCallback((view: EditorView, block: CalloutBlockRef) => {
-    const outer = viewRef.current;
-    if (!outer) return;
-    const active = containerSession(view.state);
-    if (!active || active.kind !== "callout" || active.from !== block.replaceFrom) {
-      view.dispatch({ selection: { anchor: block.replaceFrom } });
-      commitActiveBlock(view, false, true);
-      const current = blockAt(view.state, view.state.selection.main.head);
-      if (!current || current.kind !== "callout") return;
-      enterBlockContainer(view, {
-        kind: "callout", from: current.replaceFrom, to: current.replaceTo, anchor: current.titleFrom,
-        target: { kind: "callout", part: "body", line: 0 },
-      });
-    }
-    const session = containerSession(view.state);
-    requestAnimationFrame(() => {
-      if (!session || viewRef.current !== outer || containerSession(view.state)?.id !== session.id) return;
-      const content = view.contentDOM.querySelector<HTMLElement>(
-        `[data-block-editor="${session.id}"] > .markdown-preview > .callout > .callout-content > .cm-md-callout-subeditor > .cm-editor`,
-      );
-      const body = content && EditorView.findFromDOM(content);
-      if (body) showInsertDialog(outer, body);
-    });
-  }, [showInsertDialog]);
-  const blockToolbar = useBlockToolbar(mountRef, ready && mode === "edit" && focused, insertIntoCallout);
+  const blockToolbar = useBlockToolbar(mountRef, ready && mode === "edit" && focused && !calloutDraft);
+
+  const closeCallout = () => {
+    const view = calloutDraft?.view;
+    setCalloutDraft(null);
+    if (view && viewRef.current === view) view.focus();
+  };
 
   const toolbar = useMemo<ToolbarContribution>(() => {
     const insertButton = (
@@ -1438,10 +1450,32 @@ export default function NoteEditor({
           <DropdownMenuItem key={item.label} onClick={() => item.onClick?.()}>{item.icon}{item.label}</DropdownMenuItem>
         ))}
       </DropdownMenu>
+      {calloutDraft && calloutDraft.view === viewRef.current && (
+        <CalloutEditorModal
+          title={calloutDraft.block.title}
+          type={calloutDraft.block.rawType}
+          body={calloutDraft.body}
+          extensions={calloutDraft.extensions}
+          onContextMenu={handleEditorContextMenu}
+          onInsert={(view) => showInsertDialog(calloutDraft.view, view)}
+          onFinish={(type, nextTitle, body, save) => {
+            const { view, doc, block } = calloutDraft;
+            if (view !== viewRef.current || view.state.doc !== doc) {
+              showToast(t["blockCallout.sourceChanged"], "error");
+              return false;
+            }
+            if (!writeCallout(view, block, type, nextTitle, body)) return false;
+            if (save) void saveNowRef.current();
+            return true;
+          }}
+          onClose={closeCallout}
+        />
+      )}
       {insertDialog && (
         <InsertModal
           vaultPath={vaultPath}
           isDiary={isDiary}
+          allowCallout={insertDialog.request.view === insertDialog.request.outer}
           initialKind={insertDialog.kind}
           onInsert={(content) => confirmInsert(insertDialog.request, content)}
           onChooseImmediate={(kind) => openInsertKind(insertDialog.request, kind)}

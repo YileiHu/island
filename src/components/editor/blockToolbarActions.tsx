@@ -1,4 +1,4 @@
-import { Captions, ExternalLink, ImagePlus, Link2, Pencil, RotateCcw, Scaling, Trash2 } from "lucide-react";
+import { Captions, ExternalLink, Link2, Pencil, RotateCcw, Scaling, Trash2 } from "lucide-react";
 import type { EditorView } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
 import type { Translation } from "../../i18n/zh";
@@ -6,8 +6,9 @@ import type { ImageAlign } from "../embeds/model";
 import type { MenuItem } from "../ContextMenu";
 import { copyText, enterBlockContainer } from "./blockActions";
 import { blockPresentationChange, type BlockPresentation } from "./blockLayout";
-import { blockAt, type BlockRef, type CalloutBlockRef } from "./blockModel";
+import { blockAt, type BlockRef } from "./blockModel";
 import { copyBlockItem, deleteBlockItem, editSourceItem, guardBlockMenu } from "./blockMenu";
+import { calloutEditor } from "./blockSession";
 import { containerSession } from "./blockState";
 import { runContainerCommand } from "./containerCommand";
 import { containerSpec } from "./containers/registry";
@@ -68,7 +69,6 @@ export function toolbarCommands(
   target: ToolbarTarget, t: Translation,
   showToast: ShowToast,
   prompts: (item: ToolbarPrompt) => void,
-  insertContent: (view: EditorView, ref: CalloutBlockRef) => void,
 ): ToolbarCommands | null {
   const { view, widget, node } = target;
   if (!widget.isConnected) return null;
@@ -138,20 +138,14 @@ export function toolbarCommands(
     for (const item of allowed) {
       (item.commandId && spec.primaryCommands?.includes(item.commandId) ? primary : secondary).push(item);
     }
-    if (block.kind === "callout") {
-      primary.push({
-        label: t["insert.title"], icon: <ImagePlus size={14} />,
-        onClick: () => { if (fresh()) insertContent(view, block); },
-      });
-      secondary.push({
-        label: t["blockToolbar.editTitle"], icon: <Pencil size={14} />,
-        onClick: () => runContainerCommand(view, block, (ref) => {
-          if (ref.kind !== "callout") return;
-          enterBlockContainer(view, {
-            kind: "callout", from: ref.replaceFrom, to: ref.replaceTo, anchor: ref.titleFrom,
-            target: { kind: "callout", part: "title", line: 0 },
+    if (block.kind === "callout" && view.state.facet(calloutEditor)) {
+      primary.unshift({
+        label: t["blockCallout.edit"], icon: <Pencil size={14} />,
+        onClick: () => {
+          if (fresh()) enterBlockContainer(view, {
+            kind: "callout", from: block.replaceFrom, to: block.replaceTo, anchor: block.titleFrom,
           });
-        }, false),
+        },
       });
     }
   }

@@ -415,10 +415,15 @@ md.core.ruler.after("standalone_images", "island_block_layout", (state) => {
       return;
     }
 
-    if (first.type === "table_open" && first.level === 0) {
+    if (first.type === "table_open" && presentation.w) {
+      let parent = first.level > 0 ? start - 1 : -1;
+      while (parent >= 0 && (tokens[parent].level >= first.level || tokens[parent].type === "callout_content_open")) parent--;
+      const insideCallout = tokens[parent]?.type === "blockquote_open" && tokens[parent].attrGet("class") === "callout";
       const columns = tokens.slice(start + 1, index).filter((token) =>
         token.type === "th_open" && token.level === first.level + 3).length;
-      if (presentation.w?.length === columns) first.meta = { ...first.meta, widths: presentation.w };
+      if ((first.level === 0 || insideCallout) && presentation.w.length === columns) {
+        first.meta = { ...first.meta, widths: presentation.w };
+      }
     }
     const isCallout = first.type === "blockquote_open" && first.attrGet("class") === "callout";
     if (first.type !== "fence" && first.type !== "table_open" && first.type !== "math_block" && !isCallout) return;

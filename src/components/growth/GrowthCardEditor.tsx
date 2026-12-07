@@ -1,21 +1,24 @@
-import { useEffect, useRef, type KeyboardEvent } from "react";
-import { Loader2 } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { Loader2, Plus } from "lucide-react";
 import Button from "../Button";
 import { Textarea } from "../Input";
+import type { MarkdownEditorHandle } from "../MarkdownEditorField";
+import { Skeleton } from "../Skeleton";
 import { useT } from "../../i18n";
+
+const MarkdownEditorField = lazy(() => import("../MarkdownEditorField"));
 
 interface Props {
   value: string;
   placeholder: string;
-  /** Footer hint; truncated when the card is narrow. */
-  hint?: string;
   dirty: boolean;
   saving: boolean;
   /** Two-column layout: fill the card body; otherwise use the min height. */
   fillHeight: boolean;
   minHeightClassName?: string;
+  markdown?: { editorRef: RefObject<MarkdownEditorHandle | null> };
   onChange: (value: string) => void;
-  onSave: () => void;
+  onSave: (value: string) => void;
   onCancel: () => void;
 }
 
@@ -27,17 +30,21 @@ interface Props {
 export default function GrowthCardEditor({
   value,
   placeholder,
-  hint,
   dirty,
   saving,
   fillHeight,
   minHeightClassName = "min-h-[220px]",
+  markdown,
   onChange,
   onSave,
   onCancel,
 }: Props) {
   const { t } = useT();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [activeDraftEdited, setActiveDraftEdited] = useState(false);
+  const save = (text: string) => {
+    if ((dirty || activeDraftEdited || text !== value) && !saving) onSave(text);
+  };
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -58,42 +65,52 @@ export default function GrowthCardEditor({
     }
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      if (dirty && !saving) onSave();
+      save(value);
     }
   };
 
   return (
     <div className={`flex flex-col ${fillHeight ? "min-h-0 flex-1" : ""}`}>
       <div className={`min-h-0 p-3 ${fillHeight ? "flex flex-1" : ""}`}>
-        <Textarea
+        {markdown ? (
+          <Suspense fallback={<Skeleton className={fillHeight ? "min-h-0 flex-1" : "h-64"} />}>
+            <MarkdownEditorField ref={markdown.editorRef} value={value} showInsert={false}
+              className={fillHeight ? "min-h-0 flex-1 overflow-y-auto" : ""}
+              placeholderText={placeholder} autoFocus onChange={(text) => {
+                setActiveDraftEdited(false);
+                onChange(text);
+              }}
+              onDraftInput={() => setActiveDraftEdited(true)}
+              onSave={save} onCancel={() => { if (!saving) onCancel(); }} />
+          </Suspense>
+        ) : <Textarea
           ref={textareaRef}
           value={value}
           placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={handleKeyDown}
           className={`w-full resize-none ${fillHeight ? "min-h-0 flex-1" : minHeightClassName}`}
-        />
+        />}
       </div>
       <div className="flex flex-shrink-0 items-center gap-2 px-3 pb-3">
-        {hint && (
-          <span className="min-w-0 flex-1 truncate text-caption text-faint" title={hint}>
-            {hint}
-          </span>
+        {markdown && (
+          <Button variant="ghost" size="sm" className="mr-auto"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => markdown.editorRef.current?.openInsert()}>
+            <Plus size={14} />{t["insert.title"]}
+          </Button>
         )}
-        <span className="ml-auto flex-shrink-0 text-caption text-faint">
-          {t["growth.cardEditorShortcut"]}
-        </span>
-        <Button variant="secondary" size="xs" disabled={saving} onClick={onCancel}>
+        <Button variant="secondary" size="sm" disabled={saving} onClick={onCancel}>
           {t["growth.cancel"]}
         </Button>
         <Button
           variant="primary"
-          size="xs"
-          disabled={!dirty || saving}
+          size="sm"
+          disabled={(!dirty && !activeDraftEdited) || saving}
           aria-busy={saving}
-          onClick={onSave}
+          onClick={() => save(markdown?.editorRef.current?.read() ?? value)}
         >
-          {saving && <Loader2 size={12} className="animate-spin" />}
+          {saving && <Loader2 size={14} className="animate-spin" />}
           {t["growth.save"]}
         </Button>
       </div>

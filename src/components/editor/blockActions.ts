@@ -188,17 +188,7 @@ export function enterBlockContainer(
   view: EditorView,
   init: Omit<BlockSessionInit, "id" | "mode">,
 ): void {
-  view.dispatch({
-    effects: [
-      setBlockSession.of(createBlockSession({
-        ...init,
-        mode: "container",
-        restore: init.restore ?? caretOutsideBlock(view.state, init.from, init.to),
-      })),
-      setFocusedBlock.of(null),
-    ],
-    selection: { anchor: init.anchor },
-  });
+  beginBlockSession(view, { ...init, mode: "container" });
 }
 
 export function exitBlockEdit(view: EditorView): void {

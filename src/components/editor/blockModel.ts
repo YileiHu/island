@@ -6,6 +6,7 @@ import { parseCalloutLine } from "./callouts";
 import { mathBlockAt, type MathBlockRef } from "./mathModel";
 import { embedBlockAt, type EmbedBlockRef } from "./embedBlockModel";
 import { blockLayoutAfter, blockLayoutProbe, type BlockLayout } from "./blockLayout";
+import { standaloneMarkdown } from "./blockState";
 
 export interface CodeBlockRef {
   kind: "code";
@@ -84,7 +85,7 @@ export function codeBlockRef(state: EditorState, node: SyntaxNode): CodeBlockRef
   const bodyTo = closed ? lastLine.from : lastLine.to;
   const lineCount = bodyTo > bodyFrom ? state.doc.lineAt(bodyTo - 1).number - openLine.number : 0;
 
-  const layout = closed ? blockLayoutAfter(state.doc, lastLine.to) : undefined;
+  const layout = closed && !state.facet(standaloneMarkdown) ? blockLayoutAfter(state.doc, lastLine.to) : undefined;
   return {
     kind: "code",
     from: node.from,
@@ -107,7 +108,7 @@ export function codeBlockRef(state: EditorState, node: SyntaxNode): CodeBlockRef
 }
 
 export function calloutBlockRef(state: EditorState, node: SyntaxNode): CalloutBlockRef | null {
-  if (node.name !== "Blockquote") return null;
+  if (node.name !== "Blockquote" || state.facet(standaloneMarkdown)) return null;
   if (isNestedInContainer(node)) return null;
   const firstLine = state.doc.lineAt(node.from);
   const info = parseCalloutLine(firstLine.text);
@@ -135,6 +136,7 @@ export function blockAt(state: EditorState, pos: number): BlockRef | null {
   const clamped = Math.max(0, Math.min(pos, state.doc.length));
   const direct = blockAtSource(state, clamped);
   if (direct) return direct;
+  if (state.facet(standaloneMarkdown)) return null;
   const probe = blockLayoutProbe(state.doc, clamped);
   const block = probe == null ? null : blockAtSource(state, probe);
   return block && clamped <= block.replaceTo ? block : null;
@@ -160,7 +162,8 @@ function blockAtSource(state: EditorState, clamped: number): BlockRef | null {
       node = node.parent;
     }
   }
-  return tableBlockAtPosition(state, clamped) ?? mathBlockAt(state, clamped) ?? embedBlockAt(state, clamped);
+  const table = tableBlockAtPosition(state, clamped);
+  return state.facet(standaloneMarkdown) ? table : table ?? mathBlockAt(state, clamped) ?? embedBlockAt(state, clamped);
 }
 
 export function mathBlockRefAt(state: EditorState, pos: number): MathBlockRef | null {

@@ -5,6 +5,7 @@ import {
 import type { Translation } from "../../i18n/zh";
 import type { MenuItem } from "../ContextMenu";
 import { type BlockRef } from "./blockModel";
+import { calloutEditor } from "./blockSession";
 import { containerSession, isBlockSourceEditing } from "./blockState";
 import {
   copyText, enterBlockContainer, enterBlockSource,
@@ -36,7 +37,7 @@ function editBlockItem(
 ): MenuItem {
   const entry = containerEntry(block, target);
   return {
-    label: t["menu.editBlock"],
+    label: t[block.kind === "callout" ? "blockCallout.edit" : "menu.editBlock"],
     icon: icon(SquarePen),
     onClick: () => enterBlockContainer(view, {
       kind: block.kind,
@@ -142,7 +143,8 @@ export function blockMenuItems(
   const source = isBlockSourceEditing(view.state, block.replaceFrom, block.replaceTo);
   const spec = containerSpec(block.kind);
   const items: MenuItem[] = [];
-  if (!source && !inSession && spec.container) items.push(editBlockItem(view, block, target, t));
+  if (!source && !inSession && spec.container
+    && (block.kind !== "callout" || view.state.facet(calloutEditor))) items.push(editBlockItem(view, block, target, t));
   if (!source) items.push(editSourceItem(view, block, t));
   items.push(copyBlockItem(view, block, t, showToast));
 

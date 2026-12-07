@@ -2,12 +2,12 @@ import { Transaction } from "@codemirror/state";
 import { WidgetType, EditorView } from "@codemirror/view";
 import { bindContainerField, commitContainerOnFocusOut } from "./containers/bind";
 import type { AssetContext } from "./assetUrl";
-import { blockSession, toggleCodeFold, type BlockTarget } from "./blockState";
+import { blockSession, standaloneMarkdown, toggleCodeFold, type BlockTarget } from "./blockState";
 import {
-  blockAt, codeBlockAt, tableBlockAt, calloutBlockAt,
+  blockAt, codeBlockAt, tableBlockAt,
   type CalloutBlockRef, type CodeBlockRef,
 } from "./blockModel";
-import { cellSourceToText, tableColumnCount, tableLayoutEnabled, type TableModel } from "./tableModel";
+import { cellSourceToText, tableColumnCount, type TableModel } from "./tableModel";
 import { isShortTableCell, MAX_TABLE_COLUMN_WIDTH, MIN_TABLE_COLUMN_WIDTH, tableLayoutWidth } from "./tableLayout";
 import { setTableColumnWidths } from "./blockActions";
 import type { EmbedLabels } from "../embeds/EmbedCard";
@@ -15,12 +15,10 @@ import type { EmbedOpenTarget } from "../embeds/model";
 import type { ViewerImage } from "../ImageViewer";
 import { hydrateMarkdown, type MarkdownHydrationOptions } from "./markdownHydration";
 import {
-  activateBlockFromDom, calloutBodyInitial, codeBodyInitial, commitActiveBlock, endBlockSession,
+  activateBlockFromDom, calloutEditor, codeBodyInitial, commitActiveBlock, endBlockSession,
   nextTableCell, outsideCaretAfterChanges, registerBlockEditor,
-  writeCallout, writeCodeBody, writeTableCell,
+  writeCodeBody, writeTableCell,
 } from "./blockSession";
-import { CALLOUT_DEFAULT_TITLES } from "./callouts";
-import { decorateCalloutIcons } from "./calloutIcons";
 import { BLOCK_CAPTION_ESTIMATED_HEIGHT, renderBlockPresentation } from "./blockLayout";
 
 export interface BlockWidgetLabels {
@@ -37,30 +35,6 @@ function loadMarkdown(): Promise<MarkdownModule> {
   return import("./markdown").then((mod) => (markdownModule = mod));
 }
 
-export interface SubEditorOptions {
-  // Nested document or geometry changed — the outer view must remeasure
-  onChange?: () => void;
-  // Esc / Mod+Enter with no nested block focused or editing
-  onCommit: (focusOuter: boolean) => void;
-  // Mod+S: commit the callout first, then save the note
-  onSave: () => void;
-}
-
-export interface SubEditorHandle {
-  readonly view: EditorView;
-  // Flush transient widget inputs and any open nested block session
-  flushActiveBlock(): void;
-  focusLine(line: number, offset?: number): void;
-  focusEnd(): void;
-  destroy(): void;
-}
-
-export type CreateSubEditor = (
-  host: HTMLElement,
-  doc: string,
-  opts: SubEditorOptions,
-) => SubEditorHandle;
-
 export interface BlockPreviewContext {
   assetContext: AssetContext;
   embedLabels: EmbedLabels;
@@ -69,7 +43,7 @@ export interface BlockPreviewContext {
   onOpenEmbed: (target: EmbedOpenTarget) => void;
   onOpenImage?: (image: ViewerImage) => void;
   onToggleTask?: (taskIndex: number) => void;
-  createSubEditor: CreateSubEditor;
+  renderInline?: (source: string) => string;
 }
 
 const widgetCleanups = new WeakMap<HTMLElement, () => void>();
@@ -128,41 +102,6 @@ export function scheduleAutoGrow(el: HTMLTextAreaElement): void {
   requestAnimationFrame(() => {
     if (el.isConnected) autoGrowTextarea(el);
   });
-}
-
-function caretNodeAtPoint(x: number, y: number): { node: Node; offset: number } | null {
-  const doc = document as Document & {
-    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
-    caretRangeFromPoint?: (x: number, y: number) => Range | null;
-  };
-  const position = doc.caretPositionFromPoint?.(x, y);
-  if (position) return { node: position.offsetNode, offset: position.offset };
-  const range = doc.caretRangeFromPoint?.(x, y);
-  if (range) return { node: range.startContainer, offset: range.startOffset };
-  return null;
-}
-
-// Map a click inside rendered callout content to a line in the stripped source
-// body by locating the clicked top-level rendered block's text. Falls back to
-// the caller's ratio estimate when the text can't be matched.
-function calloutBodyLineAtPoint(
-  view: EditorView,
-  ref: CalloutBlockRef,
-  contentEl: HTMLElement,
-  x: number,
-  y: number,
-): number | null {
-  const hit = caretNodeAtPoint(x, y);
-  if (!hit || !contentEl.contains(hit.node)) return null;
-  let el: Element | null = hit.node instanceof Element ? hit.node : hit.node.parentElement;
-  while (el && el.parentElement && el.parentElement !== contentEl) el = el.parentElement;
-  if (!el || !contentEl.contains(el)) return null;
-  const snippet = (el.textContent ?? "").trim().slice(0, 24);
-  if (!snippet) return null;
-  const body = calloutBodyInitial(view, ref);
-  const index = body.indexOf(snippet);
-  if (index < 0) return null;
-  return body.slice(0, index).split("\n").length - 1;
 }
 
 function sameTableContent(a: TableModel, b: TableModel): boolean {
@@ -597,7 +536,7 @@ class TableDom {
     const cell = this.widget.model.rows[row]?.cells[col];
     el.dataset.cellFrom = String(cell?.from ?? this.widget.model.replaceFrom);
     this.cellEls.set(cellKey(row, col), el);
-    if (tag === "th" && this.view.state.facet(tableLayoutEnabled)) {
+    if (tag === "th" && !this.view.state.facet(standaloneMarkdown)) {
       const content = document.createElement("span");
       content.className = "cm-md-table-cell-content";
       const handle = document.createElement("span");
@@ -725,6 +664,10 @@ class TableDom {
     content.textContent = text.trim() ? text : "\u00a0";
     if (!text.trim() || !INLINE_MARKUP.test(text)) return;
     this.needsHydration = true;
+    if (this.widget.preview?.renderInline) {
+      content.innerHTML = this.widget.preview.renderInline(text);
+      return;
+    }
     const cached = cachedInline(text);
     if (cached != null) {
       content.innerHTML = cached;
@@ -1051,10 +994,7 @@ export class CalloutWidget extends WidgetType {
     readonly block: CalloutBlockRef,
     readonly source: string,
     readonly assetCtx: AssetContext,
-    readonly sessionId: number | null = null,
-    readonly target: Extract<BlockTarget, { kind: "callout" }> | undefined,
     readonly preview: BlockPreviewContext,
-    readonly onSave?: () => void,
   ) { super(); }
 
   override eq(other: this): boolean {
@@ -1062,15 +1002,13 @@ export class CalloutWidget extends WidgetType {
       && other.source === this.source
       && other.block.layout?.data.caption === this.block.layout?.data.caption
       && other.assetCtx === this.assetCtx
-      && other.sessionId === this.sessionId
-      && other.target?.part === this.target?.part
-      && other.target?.line === this.target?.line;
   }
 
   override toDOM(view: EditorView): HTMLElement {
     const root = document.createElement("div");
     root.className = "cm-md-block-widget cm-md-callout-render";
-    if (this.sessionId != null) root.classList.add("cm-md-block-active");
+    const editable = Boolean(view.state.facet(calloutEditor));
+    root.classList.toggle("cursor-pointer", editable);
     root.dataset.blockKind = "callout";
     root.dataset.blockFrom = String(this.block.from);
     root.dataset.blockTo = String(this.block.replaceTo);
@@ -1078,128 +1016,6 @@ export class CalloutWidget extends WidgetType {
     const inner = document.createElement("div");
     inner.className = "markdown-preview";
     root.appendChild(inner);
-
-    if (this.sessionId != null) {
-      let destroyed = false;
-      let committing = false;
-      const sessionId = this.sessionId;
-      root.dataset.containerEdit = "true";
-      root.dataset.blockEditor = String(sessionId);
-
-      const callout = document.createElement("div");
-      callout.className = "callout";
-      callout.dataset.callout = this.block.calloutType;
-
-      const title = document.createElement("div");
-      title.className = "callout-title";
-      const titleInput = document.createElement("textarea");
-      titleInput.rows = 1;
-      titleInput.className = "cm-md-callout-title-editor";
-      titleInput.spellcheck = false;
-      titleInput.dataset.subeditor = "true";
-      titleInput.value = this.block.title;
-      titleInput.placeholder = CALLOUT_DEFAULT_TITLES[this.block.rawType] || this.block.rawType;
-      title.appendChild(titleInput);
-
-      callout.appendChild(title);
-
-      const content = document.createElement("div");
-      content.className = "callout-content";
-      callout.appendChild(content);
-      inner.appendChild(callout);
-      decorateCalloutIcons(inner);
-      // A title is one source line even when it wraps visually.
-      titleInput.addEventListener("input", () => {
-        if (titleInput.value.includes("\n")) {
-          const offset = titleInput.selectionStart;
-          titleInput.value = titleInput.value.replace(/\n/g, " ");
-          titleInput.setSelectionRange(offset, offset);
-        }
-        scheduleAutoGrow(titleInput);
-      });
-      const titleObserver = new ResizeObserver(() => {
-        scheduleAutoGrow(titleInput);
-        view.requestMeasure();
-      });
-      titleObserver.observe(title);
-
-      const bodyHost = document.createElement("div");
-      bodyHost.className = "cm-md-callout-subeditor";
-      bodyHost.dataset.subeditor = "true";
-      content.appendChild(bodyHost);
-
-      // The body is a miniature live-preview editor: nested tables, code
-      // blocks, math blocks and embeds behave exactly like top-level ones.
-      const initialBody = calloutBodyInitial(view, this.block);
-      const nested = this.preview.createSubEditor(bodyHost, initialBody, {
-        onChange: () => {
-          if (!destroyed) view.requestMeasure();
-        },
-        // Deferred: committing destroys this editor from inside its own key
-        // handler, which must finish running first
-        onCommit: (focusOuter) => {
-          queueMicrotask(() => { if (!destroyed) commit(focusOuter); });
-        },
-        onSave: () => {
-          queueMicrotask(() => {
-            if (destroyed) return;
-            commit(true);
-            this.onSave?.();
-          });
-        },
-      });
-
-      const commit = (focusView: boolean, preserveSelection = false): boolean => {
-        if (committing || destroyed) return false;
-        committing = true;
-        // Write any open nested block editor's draft into the nested document
-        // before it becomes the callout body
-        nested.flushActiveBlock();
-        return writeCallout(
-          view, root, titleInput.value, nested.view.state.doc.toString(),
-          focusView, preserveSelection,
-        );
-      };
-
-      bindContainerField(
-        view, sessionId, root,
-        { id: "title", el: titleInput, enter: "focus", tab: "focus" },
-        {
-          commit,
-          onSave: this.onSave,
-          nextField: () => {
-            nested.focusEnd();
-            return true;
-          },
-        },
-      );
-      commitContainerOnFocusOut(view, sessionId, root, commit, () => !destroyed);
-
-      const unregister = registerBlockEditor(view, sessionId, root, commit);
-      widgetCleanups.set(root, () => {
-        destroyed = true;
-        titleObserver.disconnect();
-        nested.destroy();
-        unregister();
-      });
-
-      requestAnimationFrame(() => {
-        if (destroyed || !activeSession(view, sessionId, root)) return;
-        // The nested editor laid out only after the widget was attached —
-        // remeasure so the outer height map reflects the card's real height
-        view.requestMeasure();
-        scheduleAutoGrow(titleInput);
-        if (this.target?.part === "title") {
-          focusAt(titleInput, this.target.offset ?? titleInput.value.length);
-        } else {
-          const line = this.target?.kind === "callout" ? this.target.line : 0;
-          nested.focusLine(line, this.target?.offset);
-        }
-      });
-
-      renderBlockPresentation(root, this.block.layout?.data);
-      return root;
-    }
 
     let cancelled = false;
     let hydrationCleanup: (() => void) | null = null;
@@ -1222,74 +1038,16 @@ export class CalloutWidget extends WidgetType {
       renderCard(mod);
     });
 
-    root.addEventListener("mousedown", (event) => {
-      if (event.button !== 0 || isActionTarget(event.target)) return;
-      const targetEl = event.target as HTMLElement | null;
-      if (!targetEl) return;
-      const isTitle = targetEl.closest(".callout-title, .callout-title-icon") != null;
-      const contentEl = targetEl.closest<HTMLElement>(".callout-content");
-      if (!isTitle && !contentEl) return;
+    root.addEventListener("click", (event) => {
+      if (!editable || event.button !== 0 || isActionTarget(event.target)) return;
       event.preventDefault();
       event.stopPropagation();
-      let bodyLine = 0;
-      if (contentEl) {
-        const mapped = calloutBodyLineAtPoint(
-          view, this.block, contentEl, event.clientX, event.clientY,
-        );
-        if (mapped != null) {
-          bodyLine = mapped;
-        } else {
-          // Fallback: distribute the click across the source line count
-          const bodyText = calloutBodyInitial(view, this.block);
-          const lineCount = Math.max(1, bodyText.split("\n").length);
-          const rect = contentEl.getBoundingClientRect();
-          const ratio = rect.height > 0 ? (event.clientY - rect.top) / rect.height : 0;
-          bodyLine = Math.max(0, Math.min(lineCount - 1, Math.floor(ratio * lineCount)));
-        }
-      }
       activateBlockFromDom(view, root, (state, pos) => {
-        const ref = calloutBlockAt(state, pos);
-        if (!ref) return null;
-        if (isTitle) {
-          return {
-            init: {
-              kind: "callout",
-              mode: "container",
-              from: ref.replaceFrom,
-              to: ref.replaceTo,
-              anchor: ref.titleFrom,
-              target: { kind: "callout", part: "title", line: 0 },
-            },
-            anchor: ref.titleFrom,
-          };
-        }
-        const firstLine = state.doc.lineAt(ref.from);
-        const bodyEnd = ref.layout?.contentEnd ?? ref.replaceTo;
-        const sourceBody = bodyEnd > firstLine.to
-          ? state.sliceDoc(firstLine.to + 1, bodyEnd)
-          : "";
-        const stripped = calloutBodyInitial(view, ref);
-        const line = Math.min(bodyLine, Math.max(0, stripped.split("\n").length - 1));
-        let relative = 0;
-        for (let index = 0; index < line; index++) {
-          const newline = sourceBody.indexOf("\n", relative);
-          if (newline < 0) {
-            relative = sourceBody.length;
-            break;
-          }
-          relative = newline + 1;
-        }
-        const anchor = Math.min(ref.replaceTo, firstLine.to + 1 + relative);
+        const ref = blockAt(state, pos);
+        if (ref?.kind !== "callout") return null;
         return {
-          init: {
-            kind: "callout",
-            mode: "container",
-            from: ref.replaceFrom,
-            to: ref.replaceTo,
-            anchor,
-            target: { kind: "callout", part: "body", line },
-          },
-          anchor,
+          init: { kind: "callout", mode: "container", from: ref.replaceFrom, to: ref.replaceTo, anchor: ref.titleFrom },
+          anchor: ref.titleFrom,
         };
       });
     });

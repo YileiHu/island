@@ -1,8 +1,8 @@
 import { createElement } from "react";
-import { FileText, Shapes, type LucideIcon } from "lucide-react";
+import { Shapes, type LucideIcon } from "lucide-react";
 import type { BlockRef, CalloutBlockRef } from "../blockModel";
 import { CALLOUT_DEFAULT_TITLES, CALLOUT_TYPES } from "../callouts";
-import { CALLOUT_ICONS } from "../calloutIcons";
+import { calloutIcon } from "../calloutIcons";
 import { setCalloutType } from "../blockActions";
 import type { ContainerSpec } from "./types";
 import { runContainerCommand } from "../containerCommand";
@@ -16,11 +16,7 @@ export const calloutContainer: ContainerSpec = {
   container: true,
   entry(ref: BlockRef) {
     const block = ref as CalloutBlockRef;
-    // Body is the primary editing surface; the title is one Shift+Tab away
-    return {
-      target: { kind: "callout", part: "body", line: 0 },
-      anchor: block.titleFrom,
-    };
+    return { anchor: block.titleFrom };
   },
   sourceAnchor(ref: BlockRef) {
     return (ref as CalloutBlockRef).titleFrom;
@@ -34,7 +30,7 @@ export const calloutContainer: ContainerSpec = {
         icon: icon(Shapes),
         children: CALLOUT_TYPES.map((type) => ({
           label: CALLOUT_DEFAULT_TITLES[type] ?? type,
-          icon: icon(CALLOUT_ICONS[type] ?? FileText),
+          icon: icon(calloutIcon(type)),
           checked: type === block.calloutType,
           onClick: () => runContainerCommand(ctx.view, block, (ref) => {
             if (ref.kind === "callout") setCalloutType(ctx.view, ref, type);

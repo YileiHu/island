@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
+import { FileText, Pencil } from "lucide-react";
 import Modal from "../Modal";
 import Button from "../Button";
 import Input, { Textarea } from "../Input";
 import SelectButton from "../SelectButton";
 import DateField from "../DateField";
+import GrowthArtifactBodyModal from "./GrowthArtifactBodyModal";
 import GrowthArtifactGalleryField from "./GrowthArtifactGalleryField";
 import useGrowthImagesDraft from "./useGrowthImagesDraft";
 import ImageViewer from "../ImageViewer";
-import { growthCoverUrl } from "../../lib/growth";
+import { growthCoverUrl, plainTextExcerpt } from "../../lib/growth";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { dateKey, localDateFromStamp } from "../../lib/dates";
@@ -56,6 +58,7 @@ export default function GrowthArtifactModal({
   const [challengeId, setChallengeId] = useState("");
   const [note, setNote] = useState("");
   const [body, setBody] = useState("");
+  const [bodyOpen, setBodyOpen] = useState(false);
   const [cover, setCover] = useState("");
   const [busy, setBusy] = useState(false);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -71,7 +74,9 @@ export default function GrowthArtifactModal({
   });
 
   useEffect(() => {
-    if (!open) setPreviewIndex(null);
+    if (open) return;
+    setPreviewIndex(null);
+    setBodyOpen(false);
   }, [open]);
 
   useEffect(() => {
@@ -247,6 +252,7 @@ export default function GrowthArtifactModal({
     </>
   );
 
+  const bodyPreview = plainTextExcerpt(body, 80);
   const writingFields = (
     <>
       <label className="block space-y-1">
@@ -260,17 +266,26 @@ export default function GrowthArtifactModal({
         />
       </label>
 
-      <label className="flex min-h-0 flex-1 flex-col space-y-1">
+      <div className="min-w-0 space-y-1">
         <span className="block text-caption text-muted">{t["growth.artifactBody"]}</span>
-        <Textarea
-          className="w-full min-h-[34vh] flex-1"
-          rows={10}
-          value={body}
-          placeholder={t["growth.artifactBodyPlaceholder"]}
-          onChange={(event) => setBody(event.target.value)}
-        />
-        <p className="text-caption text-faint">{t["growth.markdownHint"]}</p>
-      </label>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="w-full"
+          aria-label={t["growth.artifactBody"]}
+          aria-haspopup="dialog"
+          onClick={() => setBodyOpen(true)}
+        >
+          <span className="flex w-full min-w-0 items-center gap-2 text-left">
+            <FileText size={14} className="shrink-0 text-muted" />
+            <span className={`min-w-0 flex-1 truncate ${bodyPreview ? "text-primary" : "text-muted"}`}>
+              {bodyPreview || t["growth.artifactBodyButtonPlaceholder"]}
+            </span>
+            <Pencil size={14} className="shrink-0 text-muted" />
+          </span>
+        </Button>
+      </div>
     </>
   );
 
@@ -312,6 +327,9 @@ export default function GrowthArtifactModal({
           </div>
         </div>
       </Modal>
+      {bodyOpen && (
+        <GrowthArtifactBodyModal value={body} onCommit={setBody} onClose={() => setBodyOpen(false)} />
+      )}
       <ImageViewer
         open={previewIndex !== null}
         images={images.map((name, index) => ({

@@ -205,7 +205,11 @@ export default function GrowthSeasonPoster({
                       aria-hidden
                       className="h-px w-4"
                       style={{
-                        backgroundColor: passed ? palette.bar : "rgb(var(--c-line))",
+                        // Both states must read as a link on the tinted poster;
+                        // only the passed segment goes full theme colour.
+                        backgroundColor: passed
+                          ? palette.bar
+                          : `color-mix(in srgb, ${palette.bar} 35%, rgb(var(--c-strong)))`,
                       }}
                     />
                   )}

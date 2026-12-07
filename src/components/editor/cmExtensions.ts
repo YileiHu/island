@@ -193,7 +193,7 @@ export interface EditorOptions {
 export function buildExtensions(hooks: LivePreviewHooks & {
   onSave: () => void;
   // Saves the attachment and returns the markdown snippet to insert, or null on failure
-  onPasteImage: (file: File) => Promise<string | null>;
+  onPasteImage?: (file: File) => Promise<string | null>;
 }, options: EditorOptions): Extension[] {
   return [
     // Tell CM6 which surface the editor sits on so every base-theme default
@@ -221,8 +221,9 @@ export function buildExtensions(hooks: LivePreviewHooks & {
     // the ready-to-insert Wiki embed syntax.
     EditorView.domEventHandlers({
       paste: (event, view) => {
+        const saveImage = hooks.onPasteImage;
         const images = Array.from(event.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
-        if (images.length > 0) {
+        if (saveImage && images.length > 0) {
           event.preventDefault();
           const doc = view.state.doc;
           const { from, to } = view.state.selection.main;
@@ -230,7 +231,7 @@ export function buildExtensions(hooks: LivePreviewHooks & {
             const snippets: string[] = [];
             for (const file of images) {
               if (!view.dom.isConnected || view.state.doc !== doc) return;
-              const insert = await hooks.onPasteImage(file);
+              const insert = await saveImage(file);
               if (insert) snippets.push(insert);
             }
             if (!snippets.length || !view.dom.isConnected || view.state.doc !== doc) return;
@@ -245,13 +246,15 @@ export function buildExtensions(hooks: LivePreviewHooks & {
       },
       // Dropping image files into the editor works like pasting them
       drop: (event, view) => {
+        const saveImage = hooks.onPasteImage;
         const images = Array.from(event.dataTransfer?.files ?? []).filter((f) => f.type.startsWith("image/"));
         if (images.length === 0) return false;
         event.preventDefault();
+        if (!saveImage) return true;
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.head;
         void (async () => {
           for (const file of images) {
-            const insert = await hooks.onPasteImage(file);
+            const insert = await saveImage(file);
             if (!insert) continue;
             view.dispatch({
               changes: { from: pos, insert },

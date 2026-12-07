@@ -1,11 +1,8 @@
 import { syntaxTree } from "@codemirror/language";
-import { Facet, type EditorState, type Text } from "@codemirror/state";
+import { type EditorState, type Text } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
 import { blockLayoutAfter, blockLayoutProbe, type BlockLayout } from "./blockLayout";
-
-export const tableLayoutEnabled = Facet.define<boolean, boolean>({
-  combine: (values) => values[0] ?? true,
-});
+import { standaloneMarkdown } from "./blockState";
 
 export type TableAlignment = "default" | "left" | "center" | "right";
 
@@ -302,11 +299,10 @@ export function tableModelAt(state: EditorState, node: SyntaxNode): TableModel |
     const cell = rows[1].cells[i];
     alignments.push(cell ? alignmentOf(cell.text) : "default");
   }
-  const widthsEnabled = state.facet(tableLayoutEnabled);
-  const metadata = blockLayoutAfter(state.doc, lastLine.to, widthsEnabled);
+  const metadata = state.facet(standaloneMarkdown) ? undefined : blockLayoutAfter(state.doc, lastLine.to, true);
   const layout = metadata ? {
     ...metadata,
-    widths: widthsEnabled && metadata.data.w?.length === colCount ? metadata.data.w : null,
+    widths: metadata.data.w?.length === colCount ? metadata.data.w : null,
   } : null;
 
   return {

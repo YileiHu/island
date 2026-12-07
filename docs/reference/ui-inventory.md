@@ -37,6 +37,7 @@
 | [ImageViewer.tsx](../../src/components/ImageViewer.tsx) | `ImageViewer`, `ImageViewerProps`, `ViewerImage` |
 | [Input.tsx](../../src/components/Input.tsx) | `CONTROL_CLASSES`, `Input`, `Textarea` |
 | [ItemRow.tsx](../../src/components/ItemRow.tsx) | `ItemRow` |
+| [MarkdownEditorField.tsx](../../src/components/MarkdownEditorField.tsx) | `MarkdownEditorField`, `MarkdownEditorHandle` |
 | [Modal.tsx](../../src/components/Modal.tsx) | `Modal` |
 | [NavItem.tsx](../../src/components/NavItem.tsx) | `NavItem` |
 | [NumberInput.tsx](../../src/components/NumberInput.tsx) | `NumberInput` |
@@ -98,6 +99,7 @@
 | [settings.tsx](../../src/lib/settings.tsx) | `SettingsProvider`, `useSettings` |
 | [settingsNavigation.ts](../../src/lib/settingsNavigation.ts) | `SETTINGS_CATEGORIES`, `SETTINGS_OPEN_EVENT`, `SettingsCategory`, `isSettingsCategory`, `openSettingsCategory` |
 | [sidebarState.ts](../../src/lib/sidebarState.ts) | `setSidebarCollapsed`, `toggleSidebarCollapsed`, `useSidebarCollapsed`, `useSidebarSection` |
+| [standaloneMarkdown.ts](../../src/lib/standaloneMarkdown.ts) | `renderInlineStandaloneMarkdown`, `renderStandaloneMarkdown` |
 | [taskDates.ts](../../src/lib/taskDates.ts) | `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `isTaskActiveOn`, `isTaskOverdue`, `taskDateRange` |
 | [themePreview.ts](../../src/lib/themePreview.ts) | `themeAccentFill` |
 | [toast.tsx](../../src/lib/toast.tsx) | `ToastAction`, `ToastOptions`, `ToastProvider`, `ToastType`, `useToast` |

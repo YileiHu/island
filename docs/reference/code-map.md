@@ -81,6 +81,7 @@
 - `ImageViewer.tsx` — `ImageViewer`, `ImageViewerProps`, `ViewerImage`
 - `Input.tsx` — `CONTROL_CLASSES`, `Input`, `Textarea`
 - `ItemRow.tsx` — `ItemRow`
+- `MarkdownEditorField.tsx` — `MarkdownEditorField`, `MarkdownEditorHandle`
 - `Modal.tsx` — `Modal`
 - `NavItem.tsx` — `NavItem`
 - `NumberInput.tsx` — `NumberInput`
@@ -139,14 +140,14 @@
 - `blockLayout.ts` — `BLOCK_CAPTION_ESTIMATED_HEIGHT`, `BlockLayout`, `BlockPresentation`, `blockLayoutAfter`, `blockLayoutPayload`, `blockLayoutProbe`, `blockPresentationChange`, `parseBlockPresentation`, `renderBlockPresentation`
 - `blockMenu.tsx` — `BlockMenu`, `blockMenuItems`, `copyBlockItem`, `deleteBlockItem`, `editSourceItem`, `guardBlockMenu`
 - `blockModel.ts` — `BlockRef`, `CalloutBlockRef`, `CodeBlockRef`, `blockAt`, `calloutBlockAt`, `calloutBlockRef`, `codeBlockAt`, `codeBlockRef`, `mathBlockRefAt`, `tableBlockAt`
-- `blockRender.ts` — `BlockPreviewContext`, `BlockWidgetLabels`, `CalloutWidget`, `CodeBlockWidget`, `CreateSubEditor`, `SubEditorHandle`, `SubEditorOptions`, `TableWidget`, `cancelTableResizeOnChange`, `focusAt`, `scheduleAutoGrow`
-- `blockSession.ts` — `activateBlockFromDom`, `beginBlockSession`, `calloutBodyInitial`, `caretOutsideBlock`, `codeBodyInitial`, `commitActiveBlock`, `endBlockSession`, `mathBodyInitial`, `nextTableCell`, `outsideCaretAfterChanges`, `registerBlockEditor`, `writeCallout`, `writeCodeBody`, `writeMathBody`, `writeTableCell`
-- `blockState.ts` — `BlockKind`, `BlockSession`, `BlockSessionInit`, `BlockTarget`, `FocusedBlock`, `blockSession`, `blockSessionField`, `codeFoldField`, `containerSession`, `createBlockSession`, `focusedBlock`, `focusedBlockField`, `isBlockContainerEditing`, `isBlockSourceEditing`, `isCodeFolded`, `setBlockSession`, `setFocusedBlock`, `sourceSession`, `toggleCodeFold`
+- `blockRender.ts` — `BlockPreviewContext`, `BlockWidgetLabels`, `CalloutWidget`, `CodeBlockWidget`, `TableWidget`, `cancelTableResizeOnChange`, `focusAt`, `scheduleAutoGrow`
+- `blockSession.ts` — `activateBlockFromDom`, `beginBlockSession`, `calloutBodyInitial`, `calloutEditor`, `caretOutsideBlock`, `codeBodyInitial`, `commitActiveBlock`, `endBlockSession`, `mathBodyInitial`, `nextTableCell`, `outsideCaretAfterChanges`, `registerBlockEditor`, `writeCallout`, `writeCodeBody`, `writeMathBody`, `writeTableCell`
+- `blockState.ts` — `BlockKind`, `BlockSession`, `BlockSessionInit`, `BlockTarget`, `FocusedBlock`, `blockSession`, `blockSessionField`, `codeFoldField`, `containerSession`, `createBlockSession`, `focusedBlock`, `focusedBlockField`, `isBlockContainerEditing`, `isBlockSourceEditing`, `isCodeFolded`, `setBlockSession`, `setFocusedBlock`, `sourceSession`, `standaloneMarkdown`, `toggleCodeFold`
 - `BlockToolbar.tsx` — `useBlockToolbar`
 - `blockToolbarActions.tsx` — `ToolbarCommands`, `ToolbarPrompt`, `ToolbarTarget`, `embedOpener`, `inlineEmbedMenu`, `toolbarCommands`
-- `calloutIcons.tsx` — `CALLOUT_ICONS`, `decorateCalloutIcons`
-- `callouts.ts` — `CALLOUT_DEFAULT_TITLES`, `CALLOUT_FAMILIES`, `CALLOUT_RE`, `CALLOUT_TYPES`, `CalloutLineInfo`, `CalloutType`, `parseCalloutLine`, `prefixCalloutBody`, `stripCalloutBody`
-- `calloutSubEditor.ts` — `SubEditorDeps`, `createCalloutSubEditor`
+- `CalloutEditorModal.tsx` — `CalloutEditorModal`
+- `calloutIcons.tsx` — `CALLOUT_ICONS`, `calloutIcon`, `decorateCalloutIcons`
+- `callouts.ts` — `CALLOUT_DEFAULT_TITLES`, `CALLOUT_FAMILIES`, `CALLOUT_RE`, `CALLOUT_TYPES`, `CalloutLineInfo`, `CalloutType`, `countCallouts`, `countNestedCallouts`, `parseCalloutLine`, `prefixCalloutBody`, `stripCalloutBody`
 - `cmExtensions.ts` — `EditorOptions`, `buildExtensions`, `indentCompartment`, `schemeCompartment`, `wrapCompartment`
 - `codeHighlight.ts` — `CODE_HIGHLIGHT_LIMIT`, `HighlightResult`, `escapeCodeHtml`, `highlightCode`
 - `codeLanguages.ts` — `COMMON_CODE_LANGUAGES`
@@ -173,7 +174,7 @@
 - `OutlineCard.tsx` — `OutlineCard`, `OutlineItem`
 - `outlineScroll.ts` — `createOutlineScroll`, `headingScrollTop`, `viewportCenter`
 - `tableLayout.ts` — `DEFAULT_TABLE_COLUMN_WIDTH`, `MAX_TABLE_COLUMN_WIDTH`, `MIN_TABLE_COLUMN_WIDTH`, `isShortTableCell`, `tableLayoutWidth`
-- `tableModel.ts` — `TableAlignment`, `TableBlockRef`, `TableCell`, `TableCellHit`, `TableModel`, `TableRow`, `TableStyle`, `cellSourceToText`, `cellStartOffset`, `cellTextToSource`, `displayWidth`, `flatTableCells`, `formatDelimiterRow`, `formatTableRow`, `sameTableModel`, `tableBlockAtPosition`, `tableBlockRef`, `tableCellAt`, `tableColumnCount`, `tableColumnWidths`, `tableLayoutEnabled`, `tableModelAt`, `unescapeCellText`
+- `tableModel.ts` — `TableAlignment`, `TableBlockRef`, `TableCell`, `TableCellHit`, `TableModel`, `TableRow`, `TableStyle`, `cellSourceToText`, `cellStartOffset`, `cellTextToSource`, `displayWidth`, `flatTableCells`, `formatDelimiterRow`, `formatTableRow`, `sameTableModel`, `tableBlockAtPosition`, `tableBlockRef`, `tableCellAt`, `tableColumnCount`, `tableColumnWidths`, `tableModelAt`, `unescapeCellText`
 - `taskToggle.ts` — `toggleTaskInSource`
 
 ## `src/components/editor/containers/`
@@ -194,12 +195,13 @@
 - `embedMount.tsx` — `mountEmbedCard`
 - `EmbedSizeSlider.tsx` — `EmbedSizeSlider`
 - `loader.ts` — `EmbedContext`, `EmbedData`, `EmbedLoadResult`, `cachedEmbed`, `clearVaultEmbedCache`, `isAsyncKind`, `loadEmbed`, `subscribeEmbedData`
-- `model.ts` — `CANVAS_PREVIEW_RATIO`, `EMBED_SIZE_MAX`, `EMBED_SIZE_MIN`, `EMBED_SIZE_STEP`, `EmbedKind`, `EmbedOpenTarget`, `EmbedSpec`, `IMAGE_WIDTH_MIN`, `ImageAlign`, `clampEmbedSize`, `clampImageSize`, `defaultEmbedHeight`, `detectEmbedKind`, `domainOf`, `parseEmbedSpec`, `parseMarkdownImage`, `serializeEmbedSpec`, `specFromData`
+- `model.ts` — `CANVAS_PREVIEW_RATIO`, `EMBED_SIZE_MAX`, `EMBED_SIZE_MIN`, `EMBED_SIZE_STEP`, `EmbedKind`, `EmbedOpenTarget`, `EmbedSpec`, `IMAGE_WIDTH_MIN`, `IMAGE_WIDTH_STEP`, `ImageAlign`, `clampEmbedSize`, `clampImageSize`, `defaultEmbedHeight`, `detectEmbedKind`, `domainOf`, `parseEmbedSpec`, `parseMarkdownImage`, `serializeEmbedSpec`, `snapImageWidth`, `specFromData`
 
 ## `src/components/growth/`
 
 - `displayTitle.ts` — `DisplayTitleTier`, `displayTitleStyle`, `displayTitleTierClass`
 - `GrowthAnnualModal.tsx` — `GrowthAnnualModal`
+- `GrowthArtifactBodyModal.tsx` — `GrowthArtifactBodyModal`
 - `GrowthArtifactCard.tsx` — `GrowthArtifactCard`
 - `GrowthArtifactDetail.tsx` — `GrowthArtifactDetail`
 - `GrowthArtifactGalleryField.tsx` — `GrowthArtifactGalleryField`
@@ -363,6 +365,7 @@
 - `settings.tsx` — `SettingsProvider`, `useSettings`
 - `settingsNavigation.ts` — `SETTINGS_CATEGORIES`, `SETTINGS_OPEN_EVENT`, `SettingsCategory`, `isSettingsCategory`, `openSettingsCategory`
 - `sidebarState.ts` — `setSidebarCollapsed`, `toggleSidebarCollapsed`, `useSidebarCollapsed`, `useSidebarSection`
+- `standaloneMarkdown.ts` — `renderInlineStandaloneMarkdown`, `renderStandaloneMarkdown`
 - `taskDates.ts` — `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `isTaskActiveOn`, `isTaskOverdue`, `taskDateRange`
 - `themePreview.ts` — `themeAccentFill`
 - `toast.tsx` — `ToastAction`, `ToastOptions`, `ToastProvider`, `ToastType`, `useToast`

@@ -25,10 +25,15 @@ export type InsertContent =
   | { kind: "code"; language: string }
   | { kind: "callout"; calloutType: string; title: string }
   | { kind: "math" }
+  | { kind: "link"; url: string; label: string }
   | { kind: "embed"; syntax: string };
 
-export function insertTypes(isDiary: boolean) {
-  return INSERT_TYPES.filter(({ kind }) => !isDiary || (kind !== "canvas" && kind !== "note"));
+export function insertTypes(isDiary: boolean, allowCallout = true, standalone = false) {
+  if (standalone) return INSERT_TYPES
+    .filter(({ kind }) => kind === "table" || kind === "code" || kind === "link")
+    .map((option) => option.kind === "link" ? { ...option, label: "insert.externalLink" as const } : option);
+  return INSERT_TYPES.filter(({ kind }) => (allowCallout || kind !== "callout")
+    && (!isDiary || (kind !== "canvas" && kind !== "note")));
 }
 
 function positionAfterCurrentBlock(view: EditorView, at: number, documentRoot: boolean): number {
@@ -48,6 +53,7 @@ function positionAfterCurrentBlock(view: EditorView, at: number, documentRoot: b
 }
 
 export function applyInsertContent(view: EditorView, at: number, item: InsertContent, documentRoot: boolean): void {
+  if (item.kind === "callout" && !documentRoot) return;
   const anchor = positionAfterCurrentBlock(view, at, documentRoot);
   const length = view.state.doc.length;
   view.dispatch({ selection: { anchor } });
@@ -56,6 +62,13 @@ export function applyInsertContent(view: EditorView, at: number, item: InsertCon
     case "code": insertCodeBlock(view, item.language); break;
     case "callout": insertCallout(view, item.calloutType, item.title); break;
     case "math": insertMathBlock(view); break;
+    case "link": {
+      const label = (item.label || item.url).replace(/[\\\[\]]/g, "\\$&");
+      const target = item.url.replace(/[<>\s]/g, (char) => encodeURIComponent(char));
+      const syntax = `[${label}](<${target}>)\n`;
+      insertBlockText(view, syntax, syntax.length, { isolateWithBlankLines: true });
+      return;
+    }
     case "embed":
       insertBlockText(view, `${item.syntax}\n`, item.syntax.length + 1, { isolateWithBlankLines: true });
       return;

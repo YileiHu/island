@@ -4,6 +4,7 @@ import {
   Flame, HelpCircle, Info, List, ListChecks, Pencil, Quote, XCircle, Zap,
   type LucideIcon,
 } from "lucide-react";
+import { CALLOUT_FAMILIES } from "./callouts";
 
 // Icons per canonical callout family (see CALLOUT_FAMILIES in callouts.ts).
 // Also reused by the callout type picker in the editor's block menu.
@@ -23,6 +24,11 @@ export const CALLOUT_ICONS: Record<string, LucideIcon> = {
   example: List,
   quote: Quote,
 };
+
+// Pickers may carry an alias (e.g. "hint"); the icon is keyed by family.
+export function calloutIcon(type: string): LucideIcon {
+  return CALLOUT_ICONS[CALLOUT_FAMILIES[type] ?? type] ?? FileText;
+}
 
 // lucide is React-side, so serialize the icon once and splice it into the
 // rendered callout title

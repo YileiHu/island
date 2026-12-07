@@ -1,4 +1,4 @@
-import { EditorView } from "@codemirror/view";
+import type { EditorView } from "@codemirror/view";
 import { deleteBlockSource } from "./blockActions";
 import { blockAt, type BlockRef } from "./blockModel";
 import { beginBlockSession, commitActiveBlock } from "./blockSession";
@@ -28,14 +28,6 @@ export function runContainerCommand(
       target = { ...target, offset: input.selectionStart, selectAll: false };
     } else if (input && target.kind === "math") {
       target = { ...target, offset: input.selectionStart };
-    } else if (target.kind === "callout") {
-      const body = root?.querySelector<HTMLElement>(":scope > .markdown-preview > .callout > .callout-content > .cm-md-callout-subeditor > .cm-editor");
-      const editor = body ? EditorView.findFromDOM(body) : null;
-      if (editor && target.part === "body") {
-        const head = editor.state.selection.main.head;
-        const line = editor.state.doc.lineAt(head);
-        target = { ...target, line: line.number - 1, offset: head - line.from };
-      } else if (input) target = { ...target, offset: input.selectionStart };
     }
     commitActiveBlock(view, false, true);
     if (containerSession(view.state)?.id === active.id) return;
@@ -50,8 +42,6 @@ export function runContainerCommand(
   if (next.kind === "table" && target?.kind === "table") {
     const cell = next.model.rows[target.row]?.cells[target.col];
     if (cell) anchor = cell.from;
-  } else if (next.kind === "callout" && target?.kind === "callout" && target.part === "title") {
-    anchor = next.titleFrom;
   } else if (next.kind === "code" && target?.kind === "code") {
     const lineNumber = Math.min(next.bodyStartLine + target.line, view.state.doc.lines);
     anchor = Math.min(next.bodyTo, view.state.doc.line(lineNumber).from);

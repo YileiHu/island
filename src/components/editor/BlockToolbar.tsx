@@ -14,7 +14,6 @@ import EmbedSizeSlider from "../embeds/EmbedSizeSlider";
 import { EMBED_SIZE_MAX, clampEmbedSize } from "../embeds/model";
 import { holdContainerDrafts } from "./containers/bind";
 import { embedOpener, toolbarCommands, type ToolbarPrompt, type ToolbarTarget } from "./blockToolbarActions";
-import type { CalloutBlockRef } from "./blockModel";
 
 const BLOCK_SELECTOR = ".cm-md-block-widget[data-block-kind], .cm-md-embed-inline";
 const TOOLBAR_FOCUS_EVENT = "island-block-toolbar-focus";
@@ -131,7 +130,6 @@ function CanvasSizePrompt({ prompt, onClose }: { prompt: ToolbarPrompt; onClose:
 
 export function useBlockToolbar(
   mountRef: RefObject<HTMLDivElement | null>, enabled: boolean,
-  insertContent: (view: EditorView, block: CalloutBlockRef) => void,
 ) {
   const { t } = useT();
   const showToast = useToast();
@@ -298,7 +296,7 @@ export function useBlockToolbar(
     promptActive.current = true;
     setPrompt(item);
   };
-  const commands = enabled && current ? toolbarCommands(current.target, t, showToast, openPrompt, insertContent) : null;
+  const commands = enabled && current ? toolbarCommands(current.target, t, showToast, openPrompt) : null;
   const items = commands ? [...commands.primary, ...commands.secondary] : [];
   const availableWidth = current?.placement.width ?? 0;
   const alignmentSlots = commands?.align ? 1 : 0;
@@ -394,7 +392,7 @@ export function useBlockToolbar(
       <SelectButton key={item.label} value={String(item.children.findIndex((child) => child.checked))}
         placeholder={item.label} ariaLabel={item.label} variant="pill"
         className="w-28 shrink-0" keyboard
-        options={item.children.map((child, index) => ({ value: String(index), label: child.label }))}
+        options={item.children.map((child, index) => ({ value: String(index), label: child.label, icon: child.icon }))}
         onChange={(value) => item.children?.[Number(value)]?.onClick?.()} />
     ) : (
       <Button key={item.label} variant={item.danger ? "ghost-danger" : "ghost"} size="icon-sm" title={item.label} aria-label={item.label}

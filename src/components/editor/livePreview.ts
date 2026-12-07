@@ -23,12 +23,12 @@ import type { ViewerImage } from "../ImageViewer";
 import { blockAt, calloutBlockRef, codeBlockRef } from "./blockModel";
 import {
   blockSession, blockSessionField, codeFoldField, containerSession,
-  focusedBlockField, isCodeFolded, setBlockSession, sourceSession, toggleCodeFold,
+  focusedBlockField, isCodeFolded, setBlockSession, sourceSession, standaloneMarkdown, toggleCodeFold,
   type BlockSession,
 } from "./blockState";
 import {
   CalloutWidget, CodeBlockWidget, TableWidget, cancelTableResizeOnChange,
-  type BlockPreviewContext, type BlockWidgetLabels, type CreateSubEditor,
+  type BlockPreviewContext, type BlockWidgetLabels,
 } from "./blockRender";
 import { MathBlockWidget, MathWidget } from "./mathRender";
 import { mathBlockRefs, mathBlocksField } from "./mathModel";
@@ -60,8 +60,7 @@ export interface LivePreviewHooks {
   frontmatterCardLabels?: () => FrontmatterCardLabels | null;
   onToggleTask?: (taskIndex: number) => void;
   onSave?: () => void;
-  // Builds the miniature live-preview editor used for callout bodies
-  createSubEditor: CreateSubEditor;
+  renderInline?: (source: string) => string;
 }
 
 // Nodes whose marker text hides while the selection is outside their parent
@@ -841,7 +840,7 @@ function buildDecorations(
     onOpenEmbed: hooks.onOpenEmbed,
     onOpenImage: hooks.onOpenImage,
     onToggleTask: hooks.onToggleTask,
-    createSubEditor: hooks.createSubEditor,
+    renderInline: hooks.renderInline,
   };
 
   const ranges: Range<Decoration>[] = [];
@@ -864,7 +863,8 @@ function buildDecorations(
   // the caret is placed inside the block (the card's source button or a
   // programmatic move), so the block stays editable. A block that does not fit
   // the rebuilt window is left alone — mergeDecorations only replaces windows.
-  const frontmatter = findFrontmatter(state);
+  const standalone = state.facet(standaloneMarkdown);
+  const frontmatter = standalone ? null : findFrontmatter(state);
   const frontmatterLabels = hooks.frontmatterCardLabels?.() ?? null;
   let frontmatterReplace: {
     from: number;
@@ -987,7 +987,7 @@ function buildDecorations(
         return false;
       }
 
-      if (node.name === "TaskMarker") {
+      if (!standalone && node.name === "TaskMarker") {
         if (node.from < windowFrom || node.to > windowTo) return false;
         const line = state.doc.lineAt(node.from);
         const ch = state.doc.sliceString(node.from + 1, node.from + 2);
@@ -1057,18 +1057,8 @@ function buildDecorations(
         const callout = calloutBlockRef(state, node.node);
         if (callout && callout.replaceFrom >= windowFrom && callout.replaceTo <= windowTo) {
           const source = state.doc.sliceString(callout.replaceFrom, callout.layout?.contentEnd ?? callout.replaceTo);
-          const container = containerSession(state);
-          const editing = container?.kind === "callout"
-            && container.from <= callout.replaceFrom
-            && container.to >= callout.replaceTo;
-          const target = editing && container.target?.kind === "callout"
-            ? container.target
-            : undefined;
           const replaced = builder.markReplace(ranges, callout.replaceFrom, callout.replaceTo, {
-            widget: new CalloutWidget(
-              callout, source, hooks.assetCtx,
-              editing && container ? container.id : null, target, preview, hooks.onSave,
-            ),
+            widget: new CalloutWidget(callout, source, hooks.assetCtx, preview),
             block: true,
           });
           if (replaced) return false;
@@ -1201,7 +1191,7 @@ function buildDecorations(
   }
 
   // 2) Multi-line $$ math blocks — replaced as a whole until explicitly edited
-  for (const ref of mathBlockRefs(state)) {
+  for (const ref of standalone ? [] : mathBlockRefs(state)) {
     if (ref.openLine < windowFromLine || ref.replaceTo > windowTo) continue;
     if (editRange && ref.replaceFrom <= editRange.to && ref.replaceTo >= editRange.from) continue;
     const container = containerSession(state);
@@ -1243,7 +1233,7 @@ function buildDecorations(
     embedLines.push({
       lineNo: n,
       embeds,
-      embedOnly: embeds.length > 0 && isEmbedOnlyLine(line.text, embeds),
+      embedOnly: !standalone && embeds.length > 0 && isEmbedOnlyLine(line.text, embeds),
       edited: false,
     });
   }
@@ -1277,7 +1267,7 @@ function buildDecorations(
         });
       }
     }
-    collectRegexDecorations(state, line, ranges, builder);
+    if (!standalone) collectRegexDecorations(state, line, ranges, builder);
   }
 
   // Line decorations must come first in the sorted set

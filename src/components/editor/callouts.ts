@@ -1,3 +1,5 @@
+import { markdownLanguage } from "@codemirror/lang-markdown";
+
 // Obsidian's full callout type list — every alias maps to a canonical family
 // that decides the color and icon (data-callout holds the family name)
 export const CALLOUT_FAMILIES: Record<string, string> = {
@@ -71,7 +73,7 @@ export function stripCalloutBody(raw: string): string {
   if (!raw) return "";
   return raw
     .split("\n")
-    .map((line) => line.replace(/^>\s?/, ""))
+    .map((line) => line.replace(/^ {0,3}>[\t ]?/, ""))
     .join("\n");
 }
 
@@ -101,4 +103,35 @@ export function parseCalloutLine(lineText: string): CalloutLineInfo | null {
     typeTo: typeFrom + m[1].length,
     titleFrom: prefix.length + m[0].length - m[3].length,
   };
+}
+function countCalloutBlocks(source: string, nestedOnly: boolean): number {
+  if (!source.includes("[!")) return 0;
+  const parents: boolean[] = [];
+  let depth = 0;
+  let count = 0;
+  markdownLanguage.parser.parse(source).iterate({
+    enter(node) {
+      if (node.name !== "Blockquote") return;
+      const newline = source.indexOf("\n", node.from);
+      const line = source.slice(node.from + 1, newline < 0 ? source.length : newline);
+      const type = CALLOUT_RE.exec(line.trimStart())?.[1].toLowerCase();
+      const isCallout = type != null && Object.prototype.hasOwnProperty.call(CALLOUT_FAMILIES, type);
+      parents.push(isCallout);
+      if (!isCallout) return;
+      if (!nestedOnly || depth > 0) count++;
+      depth++;
+    },
+    leave(node) {
+      if (node.name === "Blockquote" && parents.pop()) depth--;
+    },
+  });
+  return count;
+}
+
+export function countCallouts(source: string): number {
+  return countCalloutBlocks(source, false);
+}
+
+export function countNestedCallouts(source: string): number {
+  return countCalloutBlocks(source, true);
 }

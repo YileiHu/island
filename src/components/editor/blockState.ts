@@ -1,4 +1,7 @@
-import { EditorState, StateEffect, StateField, Transaction } from "@codemirror/state";
+import { EditorState, Facet, StateEffect, StateField, Transaction } from "@codemirror/state";
+
+/** Markdown fields whose contents have no vault or note-specific syntax. */
+export const standaloneMarkdown = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) });
 
 export const toggleCodeFold = StateEffect.define<number>();
 
@@ -30,7 +33,6 @@ export type BlockKind = "code" | "table" | "callout" | "math" | "embed";
 export type BlockTarget =
   | { kind: "code"; part: "body"; line: number; offset: number }
   | { kind: "table"; row: number; col: number; offset: number; selectAll?: boolean }
-  | { kind: "callout"; part: "title" | "body"; line: number; offset?: number }
   | { kind: "math"; part: "body"; offset?: number }
   | { kind: "embed"; part: "label" | "source" };
 

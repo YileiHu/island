@@ -2,6 +2,7 @@ import type { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import { blockLayoutAfter, type BlockLayout } from "./blockLayout";
+import { standaloneMarkdown } from "./blockState";
 import {
   parseEmbedSpec,
   parseMarkdownImage,
@@ -57,8 +58,9 @@ export function collectEmbeds(
   line: { from: number; text: string },
 ): EditorEmbed[] {
   const embeds: EditorEmbed[] = [];
+  const standalone = state.facet(standaloneMarkdown);
 
-  {
+  if (!standalone) {
     const re = /!\[\[([^\[\]\n]+)\]\]/g;
     for (let m = re.exec(line.text); m; m = re.exec(line.text)) {
       if (isInCode(state, line.from + m.index)) continue;
@@ -98,8 +100,9 @@ export function collectEmbeds(
         const from = node.from + 2;
         const raw = state.sliceDoc(from, closeAlt.from);
         const target = state.sliceDoc(url.from, url.to).replace(/^<|>$/g, "").replace(/\\([()<>])/g, "$1");
+        if (standalone && !/^(https?:|data:)/i.test(target)) return false;
         embeds.push({
-          spec: parseMarkdownImage(raw, target),
+          spec: standalone ? { kind: "image", target, label: raw, size: null } : parseMarkdownImage(raw, target),
           syntax: "md",
           from,
           to: closeAlt.from,
@@ -139,6 +142,7 @@ export function inlineEmbedAt(state: EditorState, pos: number): EditorEmbed | un
 }
 
 export function embedBlockAt(state: EditorState, pos: number): EmbedBlockRef | null {
+  if (state.facet(standaloneMarkdown)) return null;
   const bounded = Math.max(0, Math.min(pos, state.doc.length));
   const line = state.doc.lineAt(bounded);
   const embeds = collectEmbeds(state, line);

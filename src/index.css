@@ -1624,6 +1624,20 @@ body {
   overflow-x: auto;
   overflow-y: hidden;
 }
+/* Display math shares the code-card treatment in reading view. */
+.markdown-preview p.katex-block {
+  margin: 1.7em 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 1px solid rgb(var(--c-line));
+  border-radius: 8px;
+  background: var(--md-code-bg);
+}
+.markdown-preview p.katex-block .katex-display {
+  margin: 0;
+  overflow: visible;
+}
 
 /* ---- Editor live preview decorations (CodeMirror) ---- */
 
@@ -1717,7 +1731,11 @@ body {
   border-top: 1px solid rgb(var(--c-strong));
   pointer-events: none;
 }
-.cm-md-math { color: rgb(var(--c-primary)); }
+/* Match the reading view's body colour (theme cast / pinned md colour), not
+   the chrome primary. The active block's preview lacks .cm-md-math, so include
+   it explicitly. */
+.cm-md-math,
+.cm-md-math-preview { color: var(--md-body); }
 .cm-md-frontmatter {
   color: rgb(var(--c-faint));
   font-size: 0.88em;
@@ -1892,40 +1910,19 @@ input[type="range"]:disabled {
   user-select: none;
   cursor: default;
 }
-/* Callout body: a miniature live-preview editor hosted inside the card */
-.cm-md-callout-subeditor {
-  min-height: 2.5em;
-}
-.cm-editor.callout-cm {
+/* The container owns vertical scrolling for the Markdown field. */
+.cm-editor.markdown-editor-field {
   height: auto;
-  background: transparent;
 }
-.cm-editor.callout-cm .cm-content {
+.cm-editor.markdown-editor-field .cm-content {
   max-width: none;
-  min-height: 0;
+  min-height: 16rem;
   margin: 0;
-  padding: 2px 0 4px;
+  padding: 2px 4px 12px;
 }
-.cm-editor.callout-cm .cm-scroller {
-  height: auto;
-  max-height: min(60vh, 520px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-.cm-md-callout-title-editor {
-  min-width: 0;
-  flex: 1;
-  margin: 0;
-  resize: none;
-  overflow: hidden;
-  padding: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  line-height: inherit;
+.cm-editor.markdown-editor-field .cm-scroller {
+  overflow: visible;
+  scrollbar-gutter: auto;
 }
 
 /* ---- Edit-mode block widgets (code / table / callout) ---- */
@@ -2032,26 +2029,31 @@ input[type="range"]:disabled {
 .cm-md-block-widget .markdown-preview {
   white-space: normal;
 }
-.cm-md-math-block.cm-md-block-active {
+/* Display math is a card in both the static and editing states, matching
+   code blocks; only the mode-specific outline is added on top. */
+.cm-md-math-block {
   border: 1px solid rgb(var(--c-line));
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--md-code-bg);
   overflow: hidden;
 }
 .cm-md-math-preview {
   overflow-x: auto;
+  padding: 12px 14px;
 }
 .cm-md-math-preview .katex-display { margin: 0; }
+/* The source editor sits under the rendered preview; its own tint and
+   stronger divider keep the two surfaces apart while editing. */
 .cm-md-math-editor {
   display: block;
   width: 100%;
   box-sizing: border-box;
   margin: 0;
   border: none;
-  border-top: 1px solid rgb(var(--c-line) / 0.7);
+  border-top: 1px solid rgb(var(--c-strong) / 0.55);
   outline: none;
   resize: none;
-  background: transparent;
+  background: rgb(var(--c-tint) / 0.08);
   color: var(--md-code-fg);
   font-family: Consolas, 'Cascadia Code', SFMono-Regular, Menlo, monospace;
   font-size: 13px;
@@ -2142,7 +2144,6 @@ input[type="range"]:disabled {
   cursor: col-resize;
   user-select: none;
 }
-.cm-md-callout-render { cursor: text; }
 .cm-md-callout-render .callout { margin: 0; }
 
 /* Heading fold controls — reading view */

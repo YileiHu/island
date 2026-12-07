@@ -7,6 +7,7 @@ import ConfirmDialog from "../ConfirmDialog";
 import ItemRow from "../ItemRow";
 import EmptyState from "../EmptyState";
 import SectionCard from "../SectionCard";
+import type { MarkdownEditorHandle } from "../MarkdownEditorField";
 import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -94,6 +95,7 @@ export default function GrowthChallengeDetail({
   const [reflectionSaving, setReflectionSaving] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const processEditRef = useRef<HTMLButtonElement>(null);
+  const processEditorRef = useRef<MarkdownEditorHandle>(null);
   const reflectionEditRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -120,7 +122,6 @@ export default function GrowthChallengeDetail({
 
   const processDirty = processEditing && processDraft !== challenge.body;
   const reflectionDirty = reflectionEditing && reflectionDraft !== challenge.reflection;
-  const editorDirty = processDirty || reflectionDirty;
 
   const exitProcessEdit = () => {
     setProcessEditing(false);
@@ -134,7 +135,9 @@ export default function GrowthChallengeDetail({
     // A save in flight will refresh the open detail through onUpdated; don't
     // let the user close underneath it and have the detail pop back open.
     if (processSaving || reflectionSaving) return;
-    if (editorDirty) {
+    const processChanged = processEditing
+      && (processEditorRef.current?.read() ?? processDraft) !== challenge.body.replace(/\r\n?/g, "\n");
+    if (processChanged || reflectionDirty) {
       setDiscardOpen(true);
       return;
     }
@@ -147,12 +150,12 @@ export default function GrowthChallengeDetail({
     onClose();
   };
 
-  const saveProcess = async () => {
+  const saveProcess = async (body: string) => {
     if (processSaving) return;
     setProcessSaving(true);
     try {
       const updated = await window.desktop.updateGrowthChallenge(challenge.id, {
-        body: processDraft,
+        body,
       });
       onUpdated(updated);
       onChanged();
@@ -357,13 +360,13 @@ export default function GrowthChallengeDetail({
         <GrowthCardEditor
           value={processDraft}
           placeholder={t["growth.challengeProcessPlaceholder"]}
-          hint={t["growth.markdownHint"]}
           dirty={processDirty}
           saving={processSaving}
           fillHeight={twoColumn}
           minHeightClassName="min-h-[240px]"
+          markdown={{ editorRef: processEditorRef }}
           onChange={setProcessDraft}
-          onSave={() => void saveProcess()}
+          onSave={(body) => void saveProcess(body)}
           onCancel={exitProcessEdit}
         />
       ) : (

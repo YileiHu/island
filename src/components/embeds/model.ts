@@ -42,6 +42,16 @@ export const EMBED_SIZE_STEP = 20;
 // rather than "still readable". No upper bound: the container width caps it at
 // drag time and max-width:100% caps it on screen.
 export const IMAGE_WIDTH_MIN = 80;
+/** Drag and keyboard resizes land on this ruler. */
+export const IMAGE_WIDTH_STEP = 5;
+
+/** Clamp to the usable range and snap to the nearest 5px mark. */
+export function snapImageWidth(width: number, max: number): number {
+  // Keep the ceiling itself on the ruler so a drag can never leave the grid.
+  const cap = Math.max(IMAGE_WIDTH_MIN, Math.floor(max / IMAGE_WIDTH_STEP) * IMAGE_WIDTH_STEP);
+  const snapped = Math.round(width / IMAGE_WIDTH_STEP) * IMAGE_WIDTH_STEP;
+  return Math.min(cap, Math.max(IMAGE_WIDTH_MIN, snapped));
+}
 
 export function clampEmbedSize(size: ImageSize | null): ImageSize | null {
   if (!size) return null;

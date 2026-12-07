@@ -10,9 +10,11 @@ import { pdfCoverUrl } from "../pdf/types";
 import {
   EMBED_SIZE_MAX,
   IMAGE_WIDTH_MIN,
+  IMAGE_WIDTH_STEP,
   clampEmbedSize,
   clampImageSize,
   defaultEmbedHeight,
+  snapImageWidth,
   type EmbedOpenTarget,
   type EmbedSpec,
   type ImageAlign,
@@ -250,7 +252,7 @@ export default function EmbedCard({
     setDragWidth(next);
     const move = (moveEvent: PointerEvent) => {
       const raw = startWidth + (moveEvent.clientX - startX) * direction * factor;
-      next = Math.round(Math.min(limit, Math.max(IMAGE_WIDTH_MIN, raw)));
+      next = snapImageWidth(raw, limit);
       setDragWidth(next);
     };
     const settle = () => {
@@ -285,7 +287,7 @@ export default function EmbedCard({
     if (event.key === "Home" || event.key === "End") {
       event.preventDefault();
       event.stopPropagation();
-      onSizeCommit({ width: event.key === "Home" ? IMAGE_WIDTH_MIN : limit });
+      onSizeCommit({ width: event.key === "Home" ? IMAGE_WIDTH_MIN : snapImageWidth(limit, limit) });
       return;
     }
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -294,7 +296,9 @@ export default function EmbedCard({
     const delta = (event.key === "ArrowLeft" ? -step : step) * direction;
     event.preventDefault();
     event.stopPropagation();
-    onSizeCommit({ width: Math.max(IMAGE_WIDTH_MIN, Math.min(limit, current + delta)) });
+    // Start from the ruler so a legacy odd width joins the grid on the first press.
+    const base = Math.round(current / IMAGE_WIDTH_STEP) * IMAGE_WIDTH_STEP;
+    onSizeCommit({ width: snapImageWidth(base + delta, limit) });
   };
 
 

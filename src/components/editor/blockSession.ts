@@ -1,11 +1,12 @@
-import type { ChangeSet, EditorState } from "@codemirror/state";
+import { Facet, type ChangeSet, type EditorState } from "@codemirror/state";
+import { isolateHistory } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
 import {
   blockSession, createBlockSession, setBlockSession, setFocusedBlock,
   type BlockSession, type BlockSessionInit,
 } from "./blockState";
 import {
-  calloutBlockAt, codeBlockAt, mathBlockRefAt, tableBlockAt,
+  codeBlockAt, mathBlockRefAt, tableBlockAt,
   type CalloutBlockRef, type CodeBlockRef,
 } from "./blockModel";
 import type { MathBlockRef } from "./mathModel";
@@ -19,6 +20,11 @@ import {
   type TableModel,
 } from "./tableModel";
 import { prefixCalloutBody, stripCalloutBody } from "./callouts";
+
+export const calloutEditor = Facet.define<(view: EditorView, from: number) => void,
+  ((view: EditorView, from: number) => void) | undefined>({
+  combine: (values) => values[0],
+});
 
 interface ActiveBlockEditor {
   sessionId: number;
@@ -77,7 +83,11 @@ export function beginBlockSession(
   view: EditorView,
   init: BlockSessionInit,
   anchor = init.anchor,
-): BlockSession {
+): BlockSession | null {
+  if (init.kind === "callout" && init.mode === "container") {
+    view.state.facet(calloutEditor)?.(view, init.from);
+    return null;
+  }
   const session = createBlockSession({
     ...init,
     restore: init.restore ?? caretOutsideBlock(view.state, init.from, init.to),
@@ -323,20 +333,7 @@ export function writeMathBody(
   return true;
 }
 
-export function writeCallout(
-  view: EditorView,
-  root: HTMLElement,
-  title: string,
-  body: string,
-  focusView: boolean,
-  preserveSelection = false,
-): boolean {
-  const pos = domPos(view, root);
-  const ref = pos == null ? null : calloutBlockAt(view.state, pos);
-  if (!ref) {
-    endBlockSession(view, focusView);
-    return false;
-  }
+export function writeCallout(view: EditorView, ref: CalloutBlockRef, type: string, title: string, body: string): boolean {
   const firstLine = view.state.doc.lineAt(ref.from);
   const bodyFrom = firstLine.to;
   const bodyEnd = ref.layout?.contentEnd ?? ref.replaceTo;
@@ -347,14 +344,11 @@ export function writeCallout(
   const normalizedBody = body.replace(/\r\n?/g, "\n");
   const titleChanged = normalizedTitle !== ref.title;
   const bodyChanged = normalizedBody !== stripCalloutBody(bodySource);
-  if (!titleChanged && !bodyChanged) {
-    closeUnchangedSession(view, focusView);
-    return false;
-  }
-
   const changes: { from: number; to: number; insert: string }[] = [];
+  if (type !== ref.rawType) changes.push({ from: ref.typeFrom, to: ref.typeTo, insert: type });
   if (titleChanged) {
-    changes.push({ from: ref.titleFrom, to: firstLine.to, insert: normalizedTitle });
+    const separator = normalizedTitle && !/\s/.test(view.state.sliceDoc(ref.titleFrom - 1, ref.titleFrom)) ? " " : "";
+    changes.push({ from: ref.titleFrom, to: firstLine.to, insert: separator + normalizedTitle });
   }
   if (bodyChanged) {
     const prefixed = prefixCalloutBody(normalizedBody);
@@ -365,14 +359,19 @@ export function writeCallout(
     });
   }
   const changeSet = view.state.changes(changes);
+  const originalDoc = view.state.doc;
+  const caret = view.state.selection.main.head;
   view.dispatch({
     changes: changeSet,
-    effects: setBlockSession.of(null),
-    ...(focusView || !preserveSelection
-      ? { selection: { anchor: outsideCaretAfterChanges(view.state, changeSet, ref.replaceFrom, ref.replaceTo) } }
-      : {}),
+    effects: setFocusedBlock.of({
+      kind: "callout",
+      from: changeSet.mapPos(ref.replaceFrom, -1),
+      to: changeSet.mapPos(ref.replaceTo, 1),
+      caret: changeSet.mapPos(caret),
+      restore: changeSet.mapPos(caret),
+    }),
+    annotations: isolateHistory.of("full"),
     userEvent: "input",
   });
-  if (focusView) view.focus();
-  return true;
+  return changeSet.empty || view.state.doc !== originalDoc;
 }

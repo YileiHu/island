@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { DropdownMenu, DropdownMenuItem } from "./DropdownMenu";
 import { CONTROL_CLASSES } from "./Input";
@@ -6,6 +6,8 @@ import { CONTROL_CLASSES } from "./Input";
 export interface SelectOption {
   value: string;
   label: string;
+  /** Optional leading icon in the menu list; the trigger stays text-only. */
+  icon?: ReactNode;
 }
 
 export interface SelectGroup {
@@ -77,6 +79,7 @@ export default function SelectButton({
       onClick={() => choose(option.value)}
       active={value === option.value}
     >
+      {option.icon && <span className="shrink-0">{option.icon}</span>}
       <span className="min-w-0 flex-1 break-words text-left">{option.label}</span>
     </DropdownMenuItem>
   );
