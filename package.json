@@ -39,6 +39,12 @@
     "directories": {
       "output": "release"
     },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "public/icon*.png",
+      "package.json"
+    ],
     "electronDist": "node_modules/electron/dist",
     "win": {
       "icon": "public/icon.ico",
