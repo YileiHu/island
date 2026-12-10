@@ -228,6 +228,7 @@
 | 下拉菜单 | `DropdownMenu` / `DropdownMenuItem` / `DropdownMenuDivider` |
 | 右键菜单 | `ContextMenu` + `useContextMenu()`（`MenuItem[]`） |
 | 颜色选择 | `ColorSwatchPicker` / `buildColorMenuItem` |
+| 悬浮提示 | `FloatingTooltip`（只画浮层表面，定位交给调用方：曲线 / 热力图自己翻转，图标网格用 `fixed` + `createPortal` 到 `document.body`，避免被弹窗的动画 transform 与滚动容器裁切） |
 
 - `Modal` 默认**垂直居中**；`position="top"` 只作为显式特例保留，新增弹窗不要依赖默认值碰运气。
 - `Modal` 支持 `headerActions`：只放**非破坏性图标动作**（如打开链接、编辑），显示在标题右侧、关闭按钮之前；标题单行截断。内容区不要重复这些动作，也不要把删除放进 `headerActions`（内容 modal 不放删除，删除走触发行的右键菜单）。
@@ -256,7 +257,7 @@
 - `AppSidebarSlotProvider` 提供 header 下方的全高侧栏槽位 + 右列；模块用 `ModuleSidebar` portal 进去，`active` 控制显隐且保持挂载。
 - 侧栏用 `SidebarNavigation` 包住同组 `NavItem`。悬停用浅玻璃，选中用共享玻璃底，按 `aria-current` 滑移 280 ms，减少动态效果时直接定位。顶栏激活按钮的图标复用侧栏选中图标的发光。
 - 模块内不要直接平铺侧栏；不要用条件渲染替换槽位内容。
-- 工具栏用 `useToolbarContribution(scopeKey, contribution)`；`contribution` 用 `useMemo` 保持对象 identity。
+- 工具栏用 `useToolbarContribution(scopeKey, contribution)`；`contribution` 用 `useMemo` 保持对象 identity。`actions` 按「内容动作 │ 分组/结构动作」分段，段间用 `w-px h-5 bg-line/70` 竖线（`mx-1`）；「新建收藏集」在侧栏 `CollectionSection` 段头的 ＋，不放工具栏。
 - 工作区标签/分屏见 [renderer](../architecture/renderer.md)。
 
 ## 行为约定

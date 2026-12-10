@@ -1,0 +1,286 @@
+import https from "node:https";
+import { createHash, randomBytes, timingSafeEqual, X509Certificate } from "node:crypto";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { createRequire } from "node:module";
+import { isIPv4 } from "node:net";
+import { networkInterfaces } from "node:os";
+import type { MobileSyncPairing, MobileSyncStatus, MobileTaskMutation, MobileTaskReceipt } from "../src/shared/models";
+import { dateKey, parseDateKey } from "../src/lib/dates";
+import { DiarySync, SYNC_PHOTO_LIMIT } from "./diarySync";
+
+const PORT = 46437;
+const CERT_HOST = "island-sync.invalid";
+const PAIR_LIFETIME = 5 * 60_000;
+const tokenFormat = /^[a-f0-9]{64}$/;
+const operationFormat = /^[a-f0-9-]{36}$/;
+const requireFromMain = createRequire(__filename);
+
+interface Identity { private: string; cert: string }
+interface Options {
+  diary: DiarySync;
+  tasks: () => unknown;
+  addTask: (operation: string, title: string, completed: boolean, scheduledDate?: string) => MobileTaskReceipt | null;
+  changeTask: (input: MobileTaskMutation) => { applied: boolean; task: MobileTaskReceipt | null };
+  readIdentity: () => Identity | null;
+  saveIdentity: (identity: Identity) => void;
+  readDevice: () => { digest: string } | null;
+  saveDevice: (device: { digest: string } | null) => void;
+}
+
+function hash(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function hosts() {
+  return Object.values(networkInterfaces()).flatMap((entries) =>
+    (entries ?? []).filter((entry) => entry.family === "IPv4" && !entry.internal));
+}
+
+function ipv4(ip: string): number {
+  return ip.split(".").reduce((value, part) => (value << 8) | Number(part), 0);
+}
+
+function isPrivateIpv4(ip: string): boolean {
+  const [first, second] = ip.split(".").map(Number);
+  return first === 10 || first === 172 && second >= 16 && second <= 31 || first === 192 && second === 168;
+}
+
+function isLocal(request: IncomingMessage): boolean {
+  const { remoteAddress, localAddress } = request.socket;
+  if (!remoteAddress || !localAddress || !isIPv4(remoteAddress) || !isIPv4(localAddress)) return false;
+  const host = hosts().find(({ address }) => address === localAddress);
+  if (!host) return false;
+  const mask = ipv4(host.netmask);
+  return (ipv4(localAddress) & mask) === (ipv4(remoteAddress) & mask)
+    || isPrivateIpv4(localAddress) && isPrivateIpv4(remoteAddress);
+}
+
+function json(response: ServerResponse, status: number, data: unknown) {
+  response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  response.end(JSON.stringify(data));
+}
+
+async function readBody(request: IncomingMessage, limit: number): Promise<Buffer> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const part of request) {
+    size += part.length;
+    if (size > limit) throw new Error("TOO_LARGE");
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
+}
+
+async function readJson(request: IncomingMessage, limit: number): Promise<Record<string, unknown>> {
+  const value: unknown = JSON.parse((await readBody(request, limit)).toString("utf8"));
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("BAD_REQUEST");
+  return value as Record<string, unknown>;
+}
+
+function taskMutation(input: Record<string, unknown>): MobileTaskMutation {
+  const { operation, id, kind, title, expectedTitleHash, completed, expectedCompleted, revision } = input;
+  if (typeof operation !== "string" || !operationFormat.test(operation)
+    || typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) throw new Error("BAD_TASK");
+  if (kind === "rename" && typeof title === "string" && title.trim() && title.length <= 500
+    && typeof expectedTitleHash === "string" && tokenFormat.test(expectedTitleHash)) {
+    return { operation, id, kind, title, expectedTitleHash };
+  }
+  if (kind === "complete" && typeof completed === "boolean" && typeof expectedCompleted === "boolean") {
+    return { operation, id, kind, completed, expectedCompleted };
+  }
+  if (kind === "delete" && typeof revision === "string" && tokenFormat.test(revision)) {
+    return { operation, id, kind, revision };
+  }
+  throw new Error("BAD_TASK");
+}
+
+export class MobileSyncServer {
+  private server: https.Server | null = null;
+  private identity: Identity | null = null;
+  private pairing: { code: string; expiresAt: number } | null = null;
+  private lifecycle = Promise.resolve();
+  private failed = false;
+
+  constructor(private readonly options: Options) {}
+
+  status(): MobileSyncStatus {
+    return {
+      running: this.server?.listening ?? false,
+      paired: this.options.readDevice() !== null,
+      failed: this.failed,
+      addresses: hosts().map(({ address }) => address),
+      port: PORT,
+    };
+  }
+
+  enable(enabled: boolean): Promise<void> {
+    this.lifecycle = this.lifecycle.catch(() => undefined).then(async () => {
+      this.failed = false;
+      if (!enabled) {
+        this.pairing = null;
+        const server = this.server;
+        this.server = null;
+        if (server) {
+          server.closeAllConnections();
+          await new Promise<void>((resolve) => server.close(() => resolve()));
+        }
+        return;
+      }
+      if (this.server?.listening) return;
+      try {
+        const existing = this.options.readIdentity();
+        const expires = existing ? Date.parse(new X509Certificate(existing.cert).validTo) : 0;
+        if (existing && expires > Date.now()) {
+          this.identity = existing;
+        } else {
+          // Node resolves the certificate package directly even in dev watch builds.
+          const { generate } = requireFromMain("selfsigned") as typeof import("selfsigned");
+          this.identity = await generate([{ name: "commonName", value: CERT_HOST }], {
+            algorithm: "sha256",
+            keySize: 2048,
+            notAfterDate: new Date(Date.now() + 3650 * 86400_000),
+            extensions: [
+              { name: "basicConstraints", cA: false },
+              { name: "keyUsage", digitalSignature: true, keyEncipherment: true },
+              { name: "extKeyUsage", serverAuth: true },
+              { name: "subjectAltName", altNames: [{ type: 2, value: CERT_HOST }] },
+            ],
+          });
+        }
+        if (this.identity !== existing) this.options.saveIdentity(this.identity);
+        const server = https.createServer({
+          key: this.identity.private, cert: this.identity.cert, minVersion: "TLSv1.2",
+          requestTimeout: 30_000, headersTimeout: 10_000, keepAliveTimeout: 3_000,
+        }, (request, response) => { void this.handle(request, response); });
+        server.maxConnections = 12;
+        server.setTimeout(35_000);
+        await new Promise<void>((resolve, reject) => {
+          server.once("error", reject);
+          server.listen(PORT, "0.0.0.0", resolve);
+        });
+        this.server = server;
+        server.on("error", () => { this.failed = true; });
+      } catch {
+        this.failed = true;
+      }
+    });
+    return this.lifecycle;
+  }
+
+  revoke(): MobileSyncStatus {
+    this.options.saveDevice(null);
+    this.pairing = null;
+    return this.status();
+  }
+
+  async makePairing(address: string): Promise<MobileSyncPairing> {
+    if (!this.server?.listening || !this.identity || !hosts().some((host) => host.address === address)) {
+      throw new Error("SYNC_NOT_AVAILABLE");
+    }
+    const code = randomBytes(32).toString("hex");
+    const expiresAt = Date.now() + PAIR_LIFETIME;
+    this.pairing = { code, expiresAt };
+    const payload = JSON.stringify({
+      version: 1, address, port: PORT, code,
+      fingerprint: new X509Certificate(this.identity.cert).fingerprint256.replace(/:/g, "").toLowerCase(),
+    });
+    const { toDataURL } = requireFromMain("qrcode") as typeof import("qrcode");
+    return { qr: await toDataURL(payload, { width: 288, margin: 4 }), payload, expiresAt };
+  }
+
+  private authorized(request: IncomingMessage): boolean {
+    const token = request.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+    const device = this.options.readDevice();
+    return Boolean(token && device && tokenFormat.test(device.digest)
+      && timingSafeEqual(Buffer.from(hash(token)), Buffer.from(device.digest)));
+  }
+
+  private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    if (!isLocal(request) || request.headers.origin) {
+      json(response, 403, { code: "LOCAL_ONLY" });
+      return;
+    }
+    const route = request.url ?? "";
+    try {
+      if (request.method === "POST" && route === "/v1/pair") {
+        const { code } = await readJson(request, 1024);
+        const pairing = this.pairing;
+        if (typeof code !== "string" || !tokenFormat.test(code) || !pairing || pairing.expiresAt < Date.now()
+          || !timingSafeEqual(Buffer.from(code), Buffer.from(pairing.code))) {
+          json(response, 401, { code: "PAIR_EXPIRED" });
+          return;
+        }
+        const token = randomBytes(32).toString("hex");
+        this.options.saveDevice({ digest: hash(token) });
+        this.pairing = null;
+        json(response, 200, { token });
+        return;
+      }
+      if (!this.authorized(request)) {
+        json(response, 401, { code: "UNPAIRED" });
+        return;
+      }
+      if (request.method === "GET" && route === "/v1/tasks") {
+        json(response, 200, this.options.tasks());
+        return;
+      }
+      if (request.method === "POST" && route === "/v1/tasks") {
+        const { operation, title, completed, scheduledDate } = await readJson(request, 8192);
+        if (!this.authorized(request)) throw new Error("UNPAIRED");
+        if (typeof operation !== "string" || !operationFormat.test(operation)
+          || typeof title !== "string" || !title.trim() || title.length > 500
+          || completed !== undefined && typeof completed !== "boolean"
+          || scheduledDate !== undefined && (typeof scheduledDate !== "string" || !parseDateKey(scheduledDate))) {
+          throw new Error("BAD_TASK");
+        }
+        const task = this.options.addTask(operation, title, completed === true, scheduledDate);
+        json(response, 200, { ok: true, task });
+        return;
+      }
+      if (request.method === "POST" && route === "/v1/task-mutations") {
+        const input = taskMutation(await readJson(request, 8192));
+        if (!this.authorized(request)) throw new Error("UNPAIRED");
+        const result = this.options.changeTask(input);
+        json(response, result.applied ? 200 : 409, { task: result.task });
+        return;
+      }
+      if (request.method === "GET" && route === "/v1/diary") {
+        json(response, 200, await this.options.diary.read(dateKey(new Date())));
+        return;
+      }
+      const dateMatch = /^\/v1\/diary\/(\d{4}-\d{2}-\d{2})$/.exec(route);
+      if (request.method === "PUT" && dateMatch) {
+        const { vault, revision, blocks } = await readJson(request, 1024 * 1024);
+        if (!this.authorized(request)) throw new Error("UNPAIRED");
+        const result = await this.options.diary.save(dateMatch[1], vault, revision, blocks);
+        json(response, result.conflict ? 409 : 200, result.diary);
+        return;
+      }
+      const assetMatch = /^\/v1\/photos\/([a-f0-9]{64})$/.exec(route);
+      if (request.method === "PUT" && assetMatch) {
+        const bytes = await readBody(request, SYNC_PHOTO_LIMIT);
+        if (!this.authorized(request)) throw new Error("UNPAIRED");
+        await this.options.diary.putPhoto(assetMatch[1], bytes);
+        json(response, 200, { ok: true });
+        return;
+      }
+      const photoMatch = /^\/v1\/diary\/(\d{4}-\d{2}-\d{2})\/photos\/([a-f0-9]{64})$/.exec(route);
+      if (request.method === "GET" && photoMatch) {
+        const photo = await this.options.diary.getPhoto(photoMatch[1], photoMatch[2]);
+        response.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" });
+        response.end(photo);
+        return;
+      }
+      json(response, 404, { code: "NOT_FOUND" });
+    } catch (error) {
+      if (response.headersSent || response.destroyed) return;
+      const message = error instanceof Error ? error.message : "";
+      if (message === "UNPAIRED") json(response, 401, { code: "UNPAIRED" });
+      else if (/VAULT_LOCKED|DIARY_VAULT_/.test(message)) json(response, 423, { code: "DIARY_UNAVAILABLE" });
+      else if (/TOO_LARGE/.test(message)) json(response, 413, { code: "TOO_LARGE" });
+      else if (/PHOTO_NOT_FOUND|ENOENT/.test(message)) json(response, 404, { code: "NOT_FOUND" });
+      else if (/^BAD_|^Unexpected |JSON/.test(message)) json(response, 400, { code: "INVALID_INPUT" });
+      else json(response, 500, { code: "SYNC_FAILED" });
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, net, Menu, screen, protocol, nativeTheme, nativeImage, powerMonitor, globalShortcut, Tray } from "electron";
+import { app, safeStorage, BrowserWindow, ipcMain, dialog, shell, net, Menu, screen, protocol, nativeTheme, nativeImage, powerMonitor, globalShortcut, Tray } from "electron";
 import path from "path";
 import fs from "fs";
 import { isPathInside, pathKey as normalizePathKey } from "./paths";
@@ -6,8 +6,15 @@ import { PdfRepo } from "./pdfRepo";
 import { Readable } from "stream";
 import { spawn } from "child_process";
 import { randomUUID } from "node:crypto";
+import { MobileSyncServer } from "./mobileSync";
+import { DiarySync, diaryRecoveryPath, diaryRevision, readDiaryBody, serializeDiaryWrite, syncedDiaryPath } from "./diarySync";
+import { isDiaryDate } from "../src/shared/diary";
+import { bucketGrowthTasks } from "../src/lib/taskDates";
 import {
   initDatabase,
+  recordMobileTask,
+  applyMobileTaskMutation,
+  mobileTaskSnapshot,
   addResource,
   getResources,
   updateResource,
@@ -89,6 +96,9 @@ import {
 import { GROWTH_BACKUP_UNSAFE, PDF_SCAN_SUPERSEDED } from "../src/shared/models";
 import type {
   AppLaunchState,
+  AttachmentScanResult,
+  AttachmentTrashResult,
+  AttachmentVaultScan,
   CanvasFile,
   CanvasSaveResult,
   GlobalShortcutStatus,
@@ -173,6 +183,7 @@ import {
   normalizeVaultPath,
 } from "./privateVault";
 import { readSidecar, writeSidecar } from "./sidecar";
+import { scanAttachmentOrphans, trashAttachmentOrphans, type AttachmentGcDeps } from "./attachmentGc";
 import { prepareOverrideUserDataDir, prepareUserDataDir } from "./userDataProfile";
 import {
   forgetDiaryVaultCache,
@@ -1341,6 +1352,29 @@ function persistPrivateAttachment(vaultPath: string, safeExt: string, data: Buff
   });
 }
 
+// Absolute attachment folder of one vault, resolved from the same sanitized
+// relative setting the paste/save path uses.
+function attachmentsDirOf(vaultPath: string): string {
+  return path.join(vaultPath, ...resolveAttachmentsDir().split("/"));
+}
+
+// The cleaner only ever touches files this function names, so the folder
+// resolution stays in one place.
+const attachmentGcDeps: AttachmentGcDeps = {
+  attachmentsDir: attachmentsDirOf,
+  noteFiles: (vaultPath) => listNoteFiles(vaultPath, exclusionRoots(vaultPath)),
+  isPrivate: isPrivateVault,
+  isUnlocked,
+  readNote: async (vaultPath, notePath) => (
+    isPrivateVault(vaultPath)
+      ? withVaultKey(vaultPath, (dek) => readEncryptedText(notePath, dek))
+      : fs.promises.readFile(notePath, "utf-8")
+  ),
+  trash: (filePath) => shell.trashItem(filePath),
+  pathKey: normalizePathKey,
+  isInside: isPathInside,
+};
+
 // Mind-map documents live in a vault-relative folder (default "canvases") as
 // plain JSON. The same sanitizing rules as attachments keep a bad setting from
 // escaping the vault.
@@ -1684,7 +1718,75 @@ function reconcileDiaryVaultRegistry(): void {
   purgeNotesInsidePath(diaryPath);
 }
 
+function diaryOwnsFile(root: string, file: string): boolean {
+  const owner = findOwningVault(file);
+  return owner !== null && normalizePathKey(owner) === normalizePathKey(root);
+}
+
+const mobileSync = new MobileSyncServer({
+  diary: new DiarySync({
+    root: () => {
+      const root = configuredDiaryVaultPath();
+      requireDiaryReady(root);
+      return root;
+    },
+    owns: diaryOwnsFile,
+    attachments: resolveAttachmentsDir,
+    resolvePhoto: (root, ref, file) => resolveVaultAsset(root, ref, path.dirname(file)),
+    changed: (root) => {
+      markPrivateWrite(root);
+      mainWindow?.webContents.send("vault:updated", root);
+    },
+  }),
+  tasks: () => {
+    const { open, completed } = getGrowthTasks(50);
+    const project = (items: typeof open) => items.map(mobileTaskSnapshot);
+    const grouped = bucketGrowthTasks(open);
+    return {
+      taskEditing: true,
+      taskScheduling: true,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      overdue: project(grouped.overdue),
+      today: project(grouped.today),
+      soon: project(grouped.soon),
+      later: project(grouped.later),
+      undated: project(grouped.undated),
+      completed: project(completed),
+    };
+  },
+  addTask: (operation, title, completed, scheduledDate) => {
+    const { changed, task } = recordMobileTask(operation, title, completed, scheduledDate);
+    if (changed) mainWindow?.webContents.send("mobile-sync:tasks-changed");
+    return task;
+  },
+  changeTask: (input) => {
+    const result = applyMobileTaskMutation(input);
+    if (result.changed) mainWindow?.webContents.send("mobile-sync:tasks-changed");
+    return result;
+  },
+  readIdentity: () => {
+    const file = path.join(app.getPath("userData"), "mobile-sync-identity");
+    if (!fs.existsSync(file)) return null;
+    return JSON.parse(safeStorage.decryptString(fs.readFileSync(file)));
+  },
+  saveIdentity: (identity) => {
+    const file = path.join(app.getPath("userData"), "mobile-sync-identity");
+    const temp = file + ".tmp";
+    fs.writeFileSync(temp, safeStorage.encryptString(JSON.stringify({ cert: identity.cert, private: identity.private })));
+    fs.renameSync(temp, file);
+  },
+  readDevice: () => {
+    const digest = getSetting("mobile_sync_device");
+    return digest ? { digest } : null;
+  },
+  saveDevice: (device) => setSetting("mobile_sync_device", device?.digest ?? ""),
+});
+
 function registerIpcHandlers(): void {
+  ipcMain.handle("mobile-sync:status", () => mobileSync.status());
+  ipcMain.handle("mobile-sync:pair", (_e, address: string) => mobileSync.makePairing(address));
+  ipcMain.handle("mobile-sync:revoke", () => mobileSync.revoke());
+
   // Resources (single-assignment collections; tags were migrated to collections)
   ipcMain.handle("resources:add", (_e, url: string, title: string, notes: string, collectionId: number | null) => {
     return addResource(url, title, notes, collectionId ?? null);
@@ -1836,11 +1938,16 @@ function registerIpcHandlers(): void {
       return withVaultKey(vaultPath, async (dek) => {
         const content = await readEncryptedText(filePath, dek);
         const stat = await fs.promises.stat(filePath);
+        const diary = isDiaryVaultRoot(vaultPath);
+        const recovery = diary ? diaryRecoveryPath(vaultPath, filePath, (file) => diaryOwnsFile(vaultPath, file)) : null;
+        const recoveryContent = recovery ? await readDiaryBody(recovery, dek).catch(() => null) : null;
         return {
           path: filePath,
           title: path.basename(filePath).replace(/\.md$/i, ""),
           content,
           modified_at: stat.mtime.toISOString(),
+          diaryRevision: diary ? diaryRevision(content) : undefined,
+          diaryRecovery: recoveryContent !== content ? recoveryContent : null,
         };
       });
     }
@@ -1854,10 +1961,30 @@ function registerIpcHandlers(): void {
     };
   });
 
-  ipcMain.handle("vault:save-note", async (_e, filePath: string, content: string) => {
+  ipcMain.handle("vault:save-note", async (_e, filePath: string, content: string, expectedDiaryRevision?: string) => {
     const vaultPath = findOwningVault(filePath);
     if (!vaultPath) throw new Error("NOTE_OUTSIDE_VAULT");
-    if (isDiaryVaultRoot(vaultPath)) requireDiaryReady(vaultPath);
+    if (isDiaryVaultRoot(vaultPath)) {
+      return serializeDiaryWrite(filePath, () => {
+        requireDiaryReady(vaultPath);
+        return withVaultKey(vaultPath, async (dek) => {
+          const current = await readDiaryBody(filePath, dek);
+          if (current === null) throw new Error("NOTE_NOT_FOUND");
+          const recovery = diaryRecoveryPath(vaultPath, filePath, (file) => diaryOwnsFile(vaultPath, file));
+          if (expectedDiaryRevision !== diaryRevision(current)) {
+            markPrivateWrite(vaultPath);
+            if (recovery) await writeEncryptedFile(recovery, dek, content);
+            throw new Error("DIARY_SYNC_CONFLICT");
+          }
+          markPrivateWrite(vaultPath);
+          const { modified_at } = await writeEncryptedFile(filePath, dek, content);
+          if (recovery && await readDiaryBody(recovery, dek).catch(() => null) === content) {
+            await fs.promises.rm(recovery, { force: true }).catch(() => undefined);
+          }
+          return { modified_at, diaryRevision: diaryRevision(content) };
+        });
+      });
+    }
     if (isPrivateVault(vaultPath)) {
       markPrivateWrite(vaultPath);
       return withVaultKey(vaultPath, async (dek) => {
@@ -1919,6 +2046,46 @@ function registerIpcHandlers(): void {
     const bytes = await fs.promises.readFile(source);
     if (isPrivateVault(vaultPath)) return persistPrivateAttachment(vaultPath, ext, bytes);
     return persistAttachment(vaultPath, ext, bytes);
+  });
+
+  // One-click cleanup of images no note references any more. This pass only
+  // reports; the diary store is excluded (private root, no library index).
+  ipcMain.handle("vault:scan-attachment-orphans", async () => {
+    const vaults: AttachmentVaultScan[] = [];
+    for (const vaultPath of registeredVaultPaths()) {
+      if (isDiaryVaultRoot(vaultPath) || !isValidVaultDir(vaultPath)) continue;
+      vaults.push(await scanAttachmentOrphans(attachmentGcDeps, vaultPath));
+    }
+    return {
+      vaults,
+      totalFiles: vaults.reduce((sum, vault) => sum + vault.files.length, 0),
+      totalBytes: vaults.reduce(
+        (sum, vault) => sum + vault.files.reduce((bytes, file) => bytes + file.size, 0),
+        0,
+      ),
+    } satisfies AttachmentScanResult;
+  });
+
+  // Deletion re-scans each owning vault inside `trashAttachmentOrphans`, so a
+  // note edited after the preview keeps its images.
+  ipcMain.handle("vault:trash-attachment-orphans", async (_e, paths: string[]) => {
+    const byVault = new Map<string, string[]>();
+    for (const filePath of Array.isArray(paths) ? paths : []) {
+      const owner = findOwningNoteVault(filePath);
+      if (!owner || isDiaryVaultRoot(owner)) continue;
+      const list = byVault.get(owner);
+      if (list) list.push(filePath);
+      else byVault.set(owner, [filePath]);
+    }
+    const total: AttachmentTrashResult = { trashed: 0, failed: 0, freedBytes: 0 };
+    for (const [vaultPath, list] of byVault) {
+      requireUnlocked(vaultPath);
+      const result = await trashAttachmentOrphans(attachmentGcDeps, vaultPath, list);
+      total.trashed += result.trashed;
+      total.failed += result.failed;
+      total.freedBytes += result.freedBytes;
+    }
+    return total;
   });
 
   // Mind-map / canvas documents (plain JSON, no database index)
@@ -2024,7 +2191,8 @@ function registerIpcHandlers(): void {
 
   // Settings
   ipcMain.handle("settings:get", (_e, key: string) => getSetting(key));
-  ipcMain.handle("settings:set", (_e, key: string, value: string) => {
+  ipcMain.handle("settings:set", async (_e, key: string, value: string) => {
+    if (key === "mobile_sync_device") throw new Error("SETTING_READ_ONLY");
     if (key === "growth_diary_vault") {
       // The dedicated IPC is the normal path; this keeps SettingsProvider.reset
       // and any legacy caller on the same validated lifecycle.
@@ -2046,6 +2214,7 @@ function registerIpcHandlers(): void {
       }
     }
     setSetting(key, nextValue);
+    if (key === "mobile_sync_enabled") await mobileSync.enable(nextValue === "true");
     if (key === "vault_paths") invalidateVaultPathCaches();
     // Repo changes must re-arm the watcher and rescan; do it after persisting
     // so a crash mid-scan still leaves the user's choice saved.
@@ -2269,13 +2438,24 @@ function registerIpcHandlers(): void {
     ): Promise<DiaryMoveResult> => {
       requireDiaryReady(vaultPath);
       markPrivateWrite(vaultPath);
-      return moveDiaryEntry(vaultPath, String(fromDate ?? ""), String(toDate ?? ""));
+      const from = String(fromDate ?? "");
+      const to = String(toDate ?? "");
+      if (!isDiaryDate(from) || !isDiaryDate(to) || from === to) return moveDiaryEntry(vaultPath, from, to);
+      const paths = [syncedDiaryPath(vaultPath, from), syncedDiaryPath(vaultPath, to)].sort();
+      return serializeDiaryWrite(paths[0], () => serializeDiaryWrite(paths[1], () => {
+        requireDiaryReady(vaultPath);
+        return moveDiaryEntry(vaultPath, from, to);
+      }));
     },
   );
   ipcMain.handle("diary:open-or-create", async (_e, vaultPath: string, date: string) => {
     requireDiaryReady(vaultPath);
     markPrivateWrite(vaultPath);
-    const result = await openOrCreateDiary(vaultPath, String(date ?? ""));
+    const day = String(date ?? "");
+    const result = await serializeDiaryWrite(syncedDiaryPath(vaultPath, day), () => {
+      requireDiaryReady(vaultPath);
+      return openOrCreateDiary(vaultPath, day);
+    });
     return { path: result.path, created: result.created };
   });
   // Global shortcuts: registration state feeds the "could not register"
@@ -2527,8 +2707,10 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle("shell:trash-file", async (_e, filePath: string) => {
     try {
-      requireTrashAllowed(filePath);
-      await shell.trashItem(filePath);
+      await serializeDiaryWrite(filePath, () => {
+        requireTrashAllowed(filePath);
+        return shell.trashItem(filePath);
+      });
       return { success: true };
     } catch (e: any) {
       return { success: false, error: e.message };
@@ -2539,8 +2721,10 @@ function registerIpcHandlers(): void {
     const results: { path: string; success: boolean; error?: string }[] = [];
     for (const fp of filePaths) {
       try {
-        requireTrashAllowed(fp);
-        await shell.trashItem(fp);
+        await serializeDiaryWrite(fp, () => {
+          requireTrashAllowed(fp);
+          return shell.trashItem(fp);
+        });
         results.push({ path: fp, success: true });
       } catch (e: any) {
         results.push({ path: fp, success: false, error: e.message });
@@ -2624,6 +2808,21 @@ async function findAssetByBasename(
 // resolves the ref like a markdown wiki: note-relative, then vault-root,
 // then (bare filenames only) a basename scan of the vault. Only registered
 // vaults and known media extensions are served.
+async function resolveVaultAsset(vault: string, ref: string, dir: string): Promise<string | null> {
+  const cleanRef = ref.replace(/^[\\/]+/, "");
+  const inside = (p: string) => isPathInside(vault, p);
+  const candidates = [
+    dir ? path.join(path.isAbsolute(dir) ? dir : path.join(vault, dir), cleanRef) : null,
+    path.join(vault, cleanRef),
+  ].filter((p): p is string => Boolean(p));
+  const exact = candidates.find((p) => {
+    try { return inside(p) && fs.statSync(p).isFile(); } catch { return false; }
+  });
+  if (exact) return exact;
+  const found = await findAssetByBasename(vault, path.basename(cleanRef), exclusionRoots());
+  return found && inside(found) ? found : null;
+}
+
 function registerAssetProtocol(): void {
   protocol.handle("vault-file", async (request) => {
     try {
@@ -2641,24 +2840,7 @@ function registerAssetProtocol(): void {
       const mime = ASSET_MIME[ext];
       if (!mime) return new Response("unsupported type", { status: 415 });
 
-      const cleanRef = ref.replace(/^[\\/]+/, "");
-      const inside = (p: string) => isPathInside(vault, p);
-
-      const candidates = [
-        // dir arrives absolute from the renderer, but accept vault-relative too
-        dir ? path.join(path.isAbsolute(dir) ? dir : path.join(vault, dir), cleanRef) : null,
-        path.join(vault, cleanRef),
-      ].filter((p): p is string => Boolean(p));
-      let target = candidates.find((p) => {
-        try { return inside(p) && fs.statSync(p).isFile(); } catch { return false; }
-      });
-
-      // Exact paths failed — fall back to a basename scan (wiki-style
-      // "shortest path" resolution, so a moved attachment folder won't 404)
-      if (!target) {
-        const found = await findAssetByBasename(vault, path.basename(cleanRef), exclusionRoots());
-        if (found && inside(found)) target = found;
-      }
+      const target = await resolveVaultAsset(vault, ref, dir);
       if (!target) return new Response("not found", { status: 404 });
 
       // The requested vault must actually own the resolved target. This blocks
@@ -3301,6 +3483,7 @@ if (!hasSingleInstanceLock) {
     registerPdfProtocol();
     registerPdfjsAssetProtocol();
     registerIpcHandlers();
+    if (getSetting("mobile_sync_enabled") === "true") void mobileSync.enable(true);
     // Heal the login item (path/args) so a reinstalled/moved build keeps
     // starting at login exactly as the settings say.
     applyAutoLaunch();
@@ -3313,7 +3496,10 @@ if (!hasSingleInstanceLock) {
     app.on("activate", () => revealMainWindow());
   });
 
-  app.on("before-quit", () => { isQuitting = true; });
+  app.on("before-quit", () => {
+    isQuitting = true;
+    void mobileSync.enable(false);
+  });
 
   // Closing the capture popup is the last window in a tray-only session; that
   // must keep the app (and its hotkey) alive.

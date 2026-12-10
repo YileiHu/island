@@ -1,12 +1,12 @@
 # 项目记忆
 
-> 最后核对：v2.1.0（2026-12-07）。本文件只保留**当前状态、活约束和最近决策**；完整历史在 [历史决策归档](decisions-archive.md)，按需 grep，不要整篇读。
+> 最后核对：v2.2.0（2026-12-10）。历史按需搜 [决策归档](decisions-archive.md)。
 
 ## 1. 当前状态
 
-- 版本 `2.1.0`：Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3。没有自动化测试 / CI；UI 一律手动验收。
+- 版本 `2.2.0`：Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3；安卓同步任务、日记和照片。UI 手动验收。
 - 进程边界：渲染层没有 Node 权限，所有 DB / 文件操作经 `window.desktop` IPC；跨进程模型只在 `src/shared/models.ts`，DB 行在 `electron/database.ts` 边界映射成 camelCase + boolean。
-- 文档分层：`AGENTS.md` 常驻硬规则、`docs/index.md` 任务路由、`skills/*` 任务清单、`docs/architecture/*` 深度文档、`docs/reference/*` 机械事实生成物。历史决策只在 `docs/ai/decisions-archive.md`。
+- 文档分层见 `docs/index.md`「信息分层」；历史决策只在 `docs/ai/decisions-archive.md`。
 - 编辑器：Markdown 源码是唯一持久化；阅读 markdown-it、编辑 CodeMirror 6 decoration；块编辑走 `BlockSession` / container spec。frontmatter 在阅读与编辑视图都是只读卡片。
 - 资料库：笔记库 / PDF 库 / 白板库 / 网页资源共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd`；收藏集单一归属（未分组 = 不属于任何收藏集）。
 - 养成：能力是唯一评分锚点；等级 C–SSS 是唯一手动声明。挑战 / 赛季 / 作品 / 任务构成主流程；预测、自知度、说明书、他评、能力前置树、置信系统均已删除。
@@ -58,26 +58,28 @@
 - **D-164** 内部身份：package name / `app.setName` → `island`；Windows 登录项键为 `island`；不再清理旧 `prism` 项。
 - **D-165** 安装身份：`appId` → `com.island.knowledge`，版本 2.0.0；旧 Prism 安装不被识别为升级，需手动卸载；`release/latest.yml` 随新包重建。
 - **D-166** 2.0.0 基线清理：删除 Prism 兼容层与 SQL schema 迁移；删除 AI 白板 MCP 集成与 DSH bundle，技能移至 `skills/`；旧 changelog 保留并在侧栏分隔。
-- **D-167** 通用图片查看器：`Modal variant="media"` + `ImageViewer` + `useImageZoom`；作品详情 / 阅读态 / 编辑态共用，阅读态收集整篇图片序列、编辑态单图；`isActionTarget` 排除笔记图片，点图不再进块编辑。
-- **D-168** 单图排版三项：对齐 / 题注写进 `![[target|label|align|size]]`，默认居中且不写任何字段；宽度改用卡片左右拖动手柄（居中 ×2、左/右对齐只留能动那侧、`role="slider"` 保键盘），图片移除尺寸滑杆、白板保留；`clampImageSize`（下限 80、无上限）与 `clampEmbedSize`（300–600）分开，别混用。
+- **D-167** 通用图片查看器：`Modal variant="media"` + `ImageViewer` + `useImageZoom`；作品详情 / 阅读 / 编辑态共用（阅读态收整篇序列、编辑态单图）；`isActionTarget` 排除笔记图片。
+- **D-168** 单图排版三项：对齐 / 题注写进 `![[target|label|align|size]]`，默认居中且不写任何字段；宽度改用卡片左右拖动手柄（`role="slider"` 保键盘），图片移除尺寸滑杆、白板保留；`clampImageSize`（下限 80、无上限）与 `clampEmbedSize`（300–600）分开。
 - **D-169** 表格用一份 DOM 和一个跟随选区的输入框，单元格保留 Markdown 转义、换行和表格原有排版。右键结构操作先提交草稿，再修改结构并重开目标格。
 - **D-170** 顶层表格可在表头右缘拖列宽，松手用独立撤销事务写入表格后隔一空行的 `island-table` 注释。编辑与阅读共用像素值，保留自动布局兜底，结构操作同步调整宽度。Callout 的阅读与编辑共享便利贴样式。
 - **D-171** 阅读和未激活编辑态共用正文与块样式，编辑操作按焦点显示。混排嵌入原位预览，触及语法时恢复源码。列表编号按结构生成，源码保留原数字。
 - **D-172** 编辑态容器共用浮栏和块命令。块对齐、题注及表格列宽保存到相邻 `island-block` 注释，保留旧表格列宽记录与 Wiki 图片布局语法的读取兼容。
 - **D-173** 正文右键与顶栏共用插入清单，支持剪贴板操作。
 - **D-174** 今天与过往日记、普通笔记、白板均从标题旁铅笔打开重命名弹窗。日记写展示名侧车，笔记和白板在草稿保存成功后改文件名并迁移分组路径。
-- **D-175** 列表样式统一：marker 用 CSS 形状手绘而非字体字符，阅读态与实时预览共用 `--md-list-*` 几何；无序圆点取副色 `--accent-2`，有序为正文同号的等宽数字（不加底块、右对齐），todo 保留原生 `<input>` 只换外观、勾用 SVG mask 居中。
+- **D-175** 列表样式统一：marker 用 CSS 手绘而非字体字符，阅读态与实时预览共用 `--md-list-*`；无序取 `--accent-2`，有序为正文同号等宽数字（无底块、右对齐），todo 保留原生 `<input>` 只换外观、勾用 SVG mask。
 - **D-176** 笔记标题/加粗跟主题走：`shared/mdPalettes.ts` 按主题给 dark/light 配色，`applyAppearance` 写 `--theme-md-*`；`md_colors_fixed` 默认关，关时 `<html data-md-theme-colors>` 让 `--md-*` 指向主题值，开时用手选固定色。
-- **D-177** 正文色并入主题配色：`mdPalette.body` 缺省 = `--c-primary`，设置卡加「正文」行与 `md_body_dark/light`；标题三色避开 `bold` 与正文（冰川灰 H3 改琥珀）；色板双色改由 `ThemeDef.duotone` 显式开启，海沫青恢复单色。
+- **D-177** 正文色并入主题配色：`mdPalette.body` 缺省 = `--c-primary`，加「正文」行与 `md_body_dark/light`；标题三色避开 `bold` 与正文；双色板由 `ThemeDef.duotone` 显式开启。
 - **D-179** 笔记大纲用主题色标记当前位置，留白不足时禁止展开。阅读与编辑统一按中线跳转和跟踪。
 - **D-180** 提示块弹窗，禁止新增嵌套。
 - **D-181** 作品说明与挑战过程共用编辑区。
+- **D-182** 新建收藏集入口移到侧栏收藏集段头 ＋；分组工具栏分两段。
+- **D-183** 设置 → 仓库清理未引用图片。逐库搜语法与文件名，仅清一小时前文件，删除前重扫并移入回收站，排除日记。
+- **D-184** 安卓经配对 HTTPS 同步任务（含安排日期）与日记。日记须解锁，任务按字段防冲突。
 - 主侧栏按导航组滑移玻璃选中底，配色跟随主题；新增内置深浅双色主题「海沫青」。
 
 ## 4. 历史决策
 
-- 完整记录：[decisions-archive.md](decisions-archive.md)。
-- 仍影响当前实现的关键决策速查：[decisions-index.md](decisions-index.md)（按主题一行一条）。
+- 完整记录：[decisions-archive.md](decisions-archive.md)；仍影响当前实现的速查：[decisions-index.md](decisions-index.md)。
 - 查具体决策：`grep -n "D-137\|关键词" docs/ai/decisions-archive.md`，只读命中的行；**不要整篇读**这两个文件。
 - 本文件不扩写历史：新决策先加一行到「最近决策」；被取代或不再关键的结论进索引 / 归档。
 

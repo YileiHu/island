@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Edit3, FolderPlus, Link2, Plus, Trash2 } from "lucide-react";
+import { Edit3, Link2, Plus, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { useSettings } from "../../lib/settings";
 import { useToast } from "../../lib/toast";
@@ -23,7 +23,6 @@ import { SkeletonRows } from "../Skeleton";
 import SortableList from "../SortableList";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import type { MenuItem } from "../ContextMenu";
-import CreateCollectionModal from "../CreateCollectionModal";
 import LibraryTitle from "./LibraryTitle";
 import { DEFAULT_COLLECTION_ICON } from "../../lib/collectionIcons";
 import SearchLimitHint from "./SearchLimitHint";
@@ -39,7 +38,8 @@ function extractDomain(url: string) {
 
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 
-function isUniqueViolation(error: unknown): boolean {
+/** Shared with the sidebar's collection section, which owns collection creation. */
+export function isUniqueViolation(error: unknown): boolean {
   return /unique/i.test(String((error as Error)?.message ?? error));
 }
 
@@ -294,7 +294,6 @@ export default function ResourcesLibraryContent() {
     updateResource,
     removeResource,
     moveResources,
-    createCollection,
     reorderResources,
   } = resourceLib;
 
@@ -318,9 +317,6 @@ export default function ResourcesLibraryContent() {
   const [editNotes, setEditNotes] = useState("");
   const [editCollectionId, setEditCollectionId] = useState<number | null>(null);
   const [editError, setEditError] = useState("");
-
-  // Create collection modal
-  const [creatingCollection, setCreatingCollection] = useState(false);
 
   // Delete confirm state
   const [deleting, setDeleting] = useState<Resource | null>(null);
@@ -401,19 +397,6 @@ export default function ResourcesLibraryContent() {
     if (failed === 0) showToast(t["common.deleted"]);
     else showToast(t["common.deleteFailed"], "error");
     resourceSelection.exit();
-  };
-
-  const handleCreateCollection = async (name: string) => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    try {
-      await createCollection(trimmed);
-    } catch (error) {
-      showToast(isUniqueViolation(error) ? t["resources.collectionExists"] : String((error as Error)?.message ?? error), "error");
-      return;
-    }
-    setCreatingCollection(false);
-    showToast(t["collections.created"].replace("{name}", trimmed));
   };
 
   const handleSaveNew = async () => {
@@ -539,21 +522,15 @@ export default function ResourcesLibraryContent() {
     ),
     actions: (
       <>
+        {/* Same order as the other library toolbars: the "add" action first,
+            then multi-select. Collection creation moved to the sidebar header. */}
+        <Button variant="ghost" size="icon-sm" onClick={() => { setModalCollectionId(selectedCollectionId); setShowModal(true); }} title={t["resources.add"]}>
+          <Plus size={16} />
+        </Button>
         <SelectModeButton
           active={resourceSelection.active}
           onToggle={resourceSelection.active ? resourceSelection.exit : resourceSelection.enter}
         />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => setCreatingCollection(true)}
-          title={t["resources.newCollection"]}
-        >
-          <FolderPlus size={15} />
-        </Button>
-        <Button variant="ghost" size="icon-sm" onClick={() => { setModalCollectionId(selectedCollectionId); setShowModal(true); }} title={t["resources.add"]}>
-          <Plus size={16} />
-        </Button>
       </>
     ),
   }), [
@@ -686,14 +663,6 @@ export default function ResourcesLibraryContent() {
           onEnter={handleSaveEdit}
         />
       </Modal>
-
-      {creatingCollection && (
-        <CreateCollectionModal
-          title={t["resources.newCollection"]}
-          onSave={(name) => { void handleCreateCollection(name); }}
-          onClose={() => setCreatingCollection(false)}
-        />
-      )}
 
       <ConfirmDialog
         open={deleting !== null}

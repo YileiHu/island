@@ -53,6 +53,8 @@ import type {
   NoteBrief,
   NoteCollectionsFile,
   NoteContentHit,
+  MobileSyncStatus,
+  MobileSyncPairing,
   NoteListChanges,
   PdfDocument,
   PdfListChanges,
@@ -62,6 +64,8 @@ import type {
   VaultMigrationProgress,
   VaultMigrationResult,
   VaultPrivacyStatus,
+  AttachmentScanResult,
+  AttachmentTrashResult,
 } from "../src/shared/models";
 
 const api = {
@@ -100,14 +104,28 @@ const api = {
     ipcRenderer.invoke("vault:search-content", vaultPath, query) as Promise<NoteContentHit[]>,
   deleteNotes: (notePaths: string[]) => ipcRenderer.invoke("vault:delete-notes", notePaths),
   readNote: (notePath: string) => ipcRenderer.invoke("vault:read-note", notePath),
-  saveNote: (notePath: string, content: string) => ipcRenderer.invoke("vault:save-note", notePath, content),
+  saveNote: (notePath: string, content: string, expectedDiaryRevision?: string) =>
+    ipcRenderer.invoke("vault:save-note", notePath, content, expectedDiaryRevision),
   saveAttachment: (vaultPath: string, ext: string, data: ArrayBuffer) =>
     ipcRenderer.invoke("vault:save-attachment", vaultPath, ext, new Uint8Array(data)) as Promise<string>,
   pickAttachment: (vaultPath: string) =>
     ipcRenderer.invoke("vault:pick-attachment", vaultPath) as Promise<string | null>,
+  scanAttachmentOrphans: () =>
+    ipcRenderer.invoke("vault:scan-attachment-orphans") as Promise<AttachmentScanResult>,
+  trashAttachmentOrphans: (paths: string[]) =>
+    ipcRenderer.invoke("vault:trash-attachment-orphans", paths) as Promise<AttachmentTrashResult>,
   createNote: (vaultPath: string, title: string) => ipcRenderer.invoke("vault:create-note", vaultPath, title),
   renameNote: (vaultPath: string, oldPath: string, newTitle: string) =>
     ipcRenderer.invoke("vault:rename-note", vaultPath, oldPath, newTitle),
+  getMobileSyncStatus: () => ipcRenderer.invoke("mobile-sync:status") as Promise<MobileSyncStatus>,
+  createMobilePairing: (address: string) =>
+    ipcRenderer.invoke("mobile-sync:pair", address) as Promise<MobileSyncPairing>,
+  revokeMobilePairing: () => ipcRenderer.invoke("mobile-sync:revoke") as Promise<MobileSyncStatus>,
+  onMobileTasksChanged: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on("mobile-sync:tasks-changed", handler);
+    return () => { ipcRenderer.removeListener("mobile-sync:tasks-changed", handler); };
+  },
   onVaultUpdated: (callback: (vaultPath: string, changes?: NoteListChanges) => void) => {
     const handler = (_e: Electron.IpcRendererEvent, vaultPath: string, changes?: NoteListChanges) =>
       callback(vaultPath, changes);

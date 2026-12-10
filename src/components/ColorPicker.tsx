@@ -63,7 +63,10 @@ export function ColorSwatchPicker({ name, value, autoBar, onChange }: ColorSwatc
   ];
 
   return (
-    <div className="flex flex-wrap items-center gap-2 mt-3">
+    // The selected swatch draws a 2px ring outside its box and hover scales it
+    // (~3.4px outside); without padding the modal body's scrollport clips the
+    // leftmost and bottom swatch. `mt-2` + `p-1` keeps the 12px top gap.
+    <div className="flex flex-wrap items-center gap-2 mt-2 p-1">
       {options.map((option, index) => {
         const selected = option.color === "" ? !value : value.toLowerCase() === option.bar;
         return (

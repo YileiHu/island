@@ -40,6 +40,7 @@
 | 养成：能力量表 / 挑战 / 赛季 / 作品 | [growth](architecture/growth.md) | `src/components/growth/GrowthView.tsx`、`src/lib/growth.ts`、`electron/database.ts` |
 | 养成：今天 / 日记归档 / 编年史 | [growth-diary](architecture/growth-diary.md) | `src/components/growth/GrowthTodayView.tsx`、`GrowthDiaryArchive.tsx`、`GrowthChronicleView.tsx`、`electron/diary.ts`、`src/shared/diary.ts` |
 | 日记存储（独立私密根） | [growth-diary](architecture/growth-diary.md)、[main-process](architecture/main-process.md) | `src/components/settings/DiarySection.tsx`、`src/lib/diaryVault.ts`、`electron/main.ts` |
+| 安卓任务与日记同步 | [配套应用](../android/README.md)、[主进程](architecture/main-process.md) | `android/`、`electron/mobileSync.ts`、`electron/diarySync.ts` |
 | 网页资源、收藏集、标题抓取 | [features](architecture/features.md) | `src/components/library/ResourcesLibraryContent.tsx`、`src/components/library/useResourceLibrary.ts`、`electron/main.ts` |
 | Markdown 阅读/编辑、块容器、嵌入 | [editor](architecture/editor.md) | `src/components/editor/NoteEditor.tsx`、`src/components/editor/livePreview.ts` |
 | 设置项、设置页、快捷键 | [ui-kit](guides/ui-kit.md)、[recipes](guides/recipes.md) | `src/shared/settings.ts`、`src/components/settings/*` |

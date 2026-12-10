@@ -1,12 +1,12 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Layers } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import type { ResourceCollection } from "../../shared/models";
-import EmptyState from "../EmptyState";
 import NavItem from "../NavItem";
 import SortableList from "../SortableList";
 import { SkeletonRows } from "../Skeleton";
+import CreateCollectionModal from "../CreateCollectionModal";
 import CollectionDialogs, { useCollectionDialogs } from "./CollectionDialogs";
 import CollectionDragPreview from "./CollectionDragPreview";
 import CollectionSection from "./CollectionSection";
@@ -14,6 +14,7 @@ import GroupNavRow from "./GroupNavRow";
 import { toResourceCollectionGroups } from "./libraryGroups";
 import { LIBRARY_SOURCES } from "./librarySources";
 import type { ResourceLibrary } from "./useResourceLibrary";
+import { isUniqueViolation } from "./ResourcesLibraryContent";
 
 interface Props {
   resourceLib: ResourceLibrary;
@@ -28,8 +29,27 @@ export default function ResourceCollectionList({ resourceLib, onSelectCollection
   const { t } = useT();
   const showToast = useToast();
   const collectionDialogs = useCollectionDialogs<ResourceCollection>();
+  const [creatingCollection, setCreatingCollection] = useState(false);
   const { collections, collectionsLoaded, selectedCollectionId, totalCount } = resourceLib;
   const groups = useMemo(() => toResourceCollectionGroups(collections), [collections]);
+
+  const handleCreateCollection = async (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setCreatingCollection(false);
+    try {
+      await resourceLib.createCollection(trimmed);
+    } catch (error) {
+      showToast(
+        isUniqueViolation(error)
+          ? t["resources.collectionExists"]
+          : String((error as Error)?.message ?? error),
+        "error",
+      );
+      return;
+    }
+    showToast(t["collections.created"].replace("{name}", trimmed));
+  };
 
   const handleRenameCollection = async (target: ResourceCollection, newName: string) => {
     try {
@@ -65,11 +85,13 @@ export default function ResourceCollectionList({ resourceLib, onSelectCollection
         trailing={totalCount}
       />
       {!collectionsLoaded && <SkeletonRows count={6} />}
-      {collectionsLoaded && collections.length === 0 && (
-        <EmptyState size="card" text={t["resources.emptyCollections"]} />
-      )}
-      {collectionsLoaded && collections.length > 0 && (
-        <CollectionSection ids={groups.map((group) => group.id)} emptyText={t["collections.emptyHint"]}>
+      {collectionsLoaded && (
+        <CollectionSection
+          ids={groups.map((group) => group.id)}
+          emptyText={t["resources.emptyCollections"]}
+          createTitle={t["resources.newCollection"]}
+          onCreate={() => setCreatingCollection(true)}
+        >
           <SortableList
             items={groups}
             itemId={(group) => group.id}
@@ -103,6 +125,14 @@ export default function ResourceCollectionList({ resourceLib, onSelectCollection
             )}
           />
         </CollectionSection>
+      )}
+
+      {creatingCollection && (
+        <CreateCollectionModal
+          title={t["resources.newCollection"]}
+          onSave={(name) => { void handleCreateCollection(name); }}
+          onClose={() => setCreatingCollection(false)}
+        />
       )}
 
       <CollectionDialogs<ResourceCollection>

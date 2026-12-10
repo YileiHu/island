@@ -80,6 +80,7 @@ export interface AppSettings {
    * `vault_paths` and never enters the note index or the library.
    */
   growth_diary_vault: string;
+  mobile_sync_enabled: boolean;
   pdf_default_sort: "title" | "added" | "modified" | "pages";
   pdf_default_zoom: number;
   shortcuts: ShortcutMap;
@@ -130,6 +131,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   search_result_limit: 200,
   pdf_repo_path: "",
   growth_diary_vault: "",
+  mobile_sync_enabled: false,
   pdf_default_sort: "title",
   pdf_default_zoom: 50,
   shortcuts: { ...DEFAULT_SHORTCUTS },
@@ -196,6 +198,7 @@ export const SETTING_META: Record<SettingKey, SettingMeta> = {
   search_result_limit: { kind: "number", range: { min: 50, max: 1000, step: 50 } },
   pdf_repo_path: { kind: "string" },
   growth_diary_vault: { kind: "string" },
+  mobile_sync_enabled: { kind: "boolean" },
   pdf_default_sort: { kind: "enum", options: ["title", "added", "modified", "pages"] },
   pdf_default_zoom: { kind: "number", range: { min: 10, max: 200, step: 10 } },
   shortcuts: { kind: "json" },

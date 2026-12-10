@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import path from "path";
 import fs from "fs";
+import { createHash } from "node:crypto";
 import { app } from "electron";
 import { isPathInside } from "./paths";
 import { DB_FILE } from "./userDataProfile";
@@ -41,6 +42,9 @@ import type {
   GrowthStatus,
   GrowthTask,
   GrowthTaskInput,
+  MobileTaskMutation,
+  MobileTaskReceipt,
+  MobileTaskSnapshot,
   GrowthTaskPatch,
   GrowthTasksPayload,
   NoteBrief,
@@ -87,6 +91,11 @@ export function initDatabase(): void {
     );
     CREATE INDEX IF NOT EXISTS idx_notes_modified ON notes(modified_at DESC);
 
+    CREATE TABLE IF NOT EXISTS mobile_task_receipts (
+      operation_id TEXT PRIMARY KEY,
+      result TEXT
+    );
+
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL DEFAULT ''
@@ -112,6 +121,10 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_pdf_documents_repo_rel ON pdf_documents(repo_path, rel_path COLLATE NOCASE);
     CREATE INDEX IF NOT EXISTS idx_pdf_documents_repo_title ON pdf_documents(repo_path, title COLLATE NOCASE);
   `);
+  const mobileReceiptColumns = db.pragma("table_info(mobile_task_receipts)") as { name: string }[];
+  if (!mobileReceiptColumns.some(({ name }) => name === "result")) {
+    db.exec("ALTER TABLE mobile_task_receipts ADD COLUMN result TEXT");
+  }
 
   // Growth (养成): capability scale, evidence and append-only snapshots.
   // Levels are behavioural anchors rated 1..5; review is the only path that
@@ -2240,7 +2253,7 @@ function getGrowthTaskOrThrow(id: number): GrowthTask {
   return toGrowthTask(row);
 }
 
-export function getGrowthTasks(): GrowthTasksPayload {
+export function getGrowthTasks(completedLimit = -1): GrowthTasksPayload {
   const open = db.prepare(`
     ${GROWTH_TASK_SELECT}
     WHERE t.completed_at IS NULL
@@ -2251,7 +2264,8 @@ export function getGrowthTasks(): GrowthTasksPayload {
     ${GROWTH_TASK_SELECT}
     WHERE t.completed_at IS NOT NULL
     ORDER BY t.completed_at DESC, t.id DESC
-  `).all() as GrowthTaskRow[];
+    LIMIT ?
+  `).all(completedLimit) as GrowthTaskRow[];
   return { open: open.map(toGrowthTask), completed: completed.map(toGrowthTask) };
 }
 
@@ -2279,6 +2293,76 @@ export function addGrowthTask(input: GrowthTaskInput): GrowthTask {
   `).run(title, notes, capabilityId, links.challengeId, scheduledDate, dueDate)
     .lastInsertRowid as number;
   return getGrowthTaskOrThrow(id);
+}
+
+export function mobileTaskSnapshot(task: GrowthTask): MobileTaskSnapshot {
+  const { id, title, scheduledDate, dueDate, completedAt } = task;
+  const revision = createHash("sha256").update(JSON.stringify(task)).digest("hex");
+  return { id, title, scheduledDate, dueDate, completedAt, revision };
+}
+
+function mobileTaskReceipt(operation: string): { result: string | null } | undefined {
+  return db.prepare("SELECT result FROM mobile_task_receipts WHERE operation_id = ?")
+    .get(operation) as { result: string | null } | undefined;
+}
+
+function storeMobileTaskReceipt(operation: string, task: MobileTaskReceipt | null): void {
+  db.prepare("INSERT INTO mobile_task_receipts (operation_id, result) VALUES (?, ?)")
+    .run(operation, JSON.stringify(task));
+}
+
+export function recordMobileTask(operation: string, title: string, completed: boolean, scheduledDate?: string) {
+  return db.transaction(() => {
+    const receipt = mobileTaskReceipt(operation);
+    if (receipt) return { changed: false, task: receipt.result ? JSON.parse(receipt.result) as MobileTaskReceipt : null };
+    const created = addGrowthTask({ title, scheduledDate });
+    const task = mobileTaskSnapshot(completed ? completeGrowthTask(created.id) : created);
+    const result = { id: task.id, revision: task.revision };
+    storeMobileTaskReceipt(operation, result);
+    return { changed: true, task: result };
+  })();
+}
+
+export function applyMobileTaskMutation(input: MobileTaskMutation) {
+  return db.transaction(() => {
+    const receipt = mobileTaskReceipt(input.operation);
+    if (receipt) return { applied: true, changed: false, task: receipt.result ? JSON.parse(receipt.result) as MobileTaskReceipt : null };
+    const row = db.prepare(`${GROWTH_TASK_SELECT} WHERE t.id = ?`).get(input.id) as GrowthTaskRow | undefined;
+    const current = row ? mobileTaskSnapshot(toGrowthTask(row)) : null;
+    if (!current) {
+      if (input.kind !== "delete") return { applied: false, changed: false, task: null };
+      storeMobileTaskReceipt(input.operation, null);
+      return { applied: true, changed: false, task: null };
+    }
+    let task: MobileTaskSnapshot | null = current;
+    if (input.kind === "rename") {
+      const title = normalizeGrowthName(input.title);
+      const titleHash = createHash("sha256").update(current.title).digest("hex");
+      if (current.title !== title && titleHash !== input.expectedTitleHash) {
+        return { applied: false, changed: false, task: current };
+      }
+      if (current.title !== title) task = mobileTaskSnapshot(updateGrowthTask(input.id, { title }));
+    } else if (input.kind === "complete") {
+      const completed = current.completedAt !== null;
+      if (completed !== input.completed && completed !== input.expectedCompleted) {
+        return { applied: false, changed: false, task: current };
+      }
+      if (completed !== input.completed) {
+        task = mobileTaskSnapshot(input.completed ? completeGrowthTask(input.id) : reopenGrowthTask(input.id));
+      }
+    } else {
+      if (current.revision !== input.revision) return { applied: false, changed: false, task: current };
+      deleteGrowthTask(input.id);
+      task = null;
+    }
+    const result = task && {
+      id: task.id,
+      revision: task.revision,
+      previousRevision: current.revision,
+    };
+    storeMobileTaskReceipt(input.operation, result);
+    return { applied: true, changed: task !== current, task: result };
+  })();
 }
 
 export function updateGrowthTask(id: number, patch: GrowthTaskPatch): GrowthTask {

@@ -6,7 +6,6 @@ import {
   ArrowUpNarrowWide,
   BookOpen,
   FolderOpen,
-  FolderPlus,
   RefreshCw,
 } from "lucide-react";
 import { useT } from "../../i18n";
@@ -34,7 +33,6 @@ import { relKey, type PdfDocument, type PdfSort } from "../pdf/types";
 interface Props {
   cols: ReturnType<typeof usePdfCollections>;
   onOpenSettings: () => void;
-  onNewCollection: () => void;
 }
 
 interface ConfirmState {
@@ -46,7 +44,6 @@ interface ConfirmState {
 export default function PdfLibraryContent({
   cols,
   onOpenSettings,
-  onNewCollection,
 }: Props) {
   const { t } = useT();
   const showToast = useToast();
@@ -252,15 +249,6 @@ export default function PdfLibraryContent({
         <Button
           variant="ghost"
           size="icon-sm"
-          onClick={onNewCollection}
-          disabled={!cols.loaded}
-          title={t["pdf.newCollection"]}
-        >
-          <FolderPlus size={15} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
           onClick={() => { void window.desktop.openPdfRepo(pdf.repoPath); }}
           title={t["pdf.openRepo"]}
         >
@@ -269,7 +257,7 @@ export default function PdfLibraryContent({
       </>
     ),
   }), [
-    count, onNewCollection, pdf, pdfSelection.active, pdfSelection.enter, pdfSelection.exit,
+    count, pdf, pdfSelection.active, pdfSelection.enter, pdfSelection.exit,
     titleIcon, sortOpen, t, title,
   ]);
 

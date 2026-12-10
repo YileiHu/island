@@ -7,9 +7,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**139**（invoke 130 / event 9）
-- main 处理器：**130**
-- main 推送事件：**9**
+- Renderer 方法：**145**（invoke 135 / event 10）
+- main 处理器：**135**
+- main 推送事件：**10**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
 
@@ -47,11 +47,17 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `searchNoteContents` | `vault:search-content` | renderer → main | vaultPath: string, query: string | ✓ |
 | `deleteNotes` | `vault:delete-notes` | renderer → main | notePaths: string[] | ✓ |
 | `readNote` | `vault:read-note` | renderer → main | notePath: string | ✓ |
-| `saveNote` | `vault:save-note` | renderer → main | notePath: string, content: string | ✓ |
+| `saveNote` | `vault:save-note` | renderer → main | notePath: string, content: string, expectedDiaryRevision?: string | ✓ |
 | `saveAttachment` | `vault:save-attachment` | renderer → main | vaultPath: string, ext: string, data: ArrayBuffer | ✓ |
 | `pickAttachment` | `vault:pick-attachment` | renderer → main | vaultPath: string | ✓ |
+| `scanAttachmentOrphans` | `vault:scan-attachment-orphans` | renderer → main | — | ✓ |
+| `trashAttachmentOrphans` | `vault:trash-attachment-orphans` | renderer → main | paths: string[] | ✓ |
 | `createNote` | `vault:create-note` | renderer → main | vaultPath: string, title: string | ✓ |
 | `renameNote` | `vault:rename-note` | renderer → main | vaultPath: string, oldPath: string, newTitle: string | ✓ |
+| `getMobileSyncStatus` | `mobile-sync:status` | renderer → main | — | ✓ |
+| `createMobilePairing` | `mobile-sync:pair` | renderer → main | address: string | ✓ |
+| `revokeMobilePairing` | `mobile-sync:revoke` | renderer → main | — | ✓ |
+| `onMobileTasksChanged` | `mobile-sync:tasks-changed` | main → renderer | callback: () => void | — |
 | `onVaultUpdated` | `vault:updated` | main → renderer | callback: (vaultPath: string, changes?: NoteListChanges) => void | — |
 
 ### Private vaults
@@ -254,6 +260,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | 事件通道 | 是否在 preload 订阅 | 订阅方法 |
 |---|---|---|
 | `diary:vault-changed` | ✓ | `onDiaryVaultChanged` |
+| `mobile-sync:tasks-changed` | ✓ | `onMobileTasksChanged` |
 | `pdf:updated` | ✓ | `onPdfUpdated` |
 | `quick-capture:saved` | ✓ | `onQuickCaptureSaved` |
 | `vault:locked` | ✓ | `onVaultLocked` |

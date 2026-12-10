@@ -1,4 +1,4 @@
-import { forwardRef, useMemo } from "react";
+import { forwardRef, useMemo, useState } from "react";
 import { Layers, Frame, Lock, LockOpen } from "lucide-react";
 import { useDndContext } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
@@ -9,6 +9,7 @@ import EmptyState from "../EmptyState";
 import Button from "../Button";
 import SelectButton from "../SelectButton";
 import NavItem from "../NavItem";
+import CreateCollectionModal from "../CreateCollectionModal";
 import Sidebar, { SidebarNavigation } from "../Sidebar";
 import type { VaultEntry } from "../../types";
 import type { LibraryRef } from "../../lib/workspace/types";
@@ -186,6 +187,7 @@ export default function LibrarySidebar({
 }: Props) {
   const { t } = useT();
   const vaultLock = useVaultLock();
+  const [creatingCollection, setCreatingCollection] = useState<"note" | "pdf" | null>(null);
   const pdfMode = library.kind === "pdf";
   const resourcesMode = library.kind === "resources";
   const { canvas, resourceLib } = useLibraryData();
@@ -350,7 +352,12 @@ export default function LibrarySidebar({
                   trailing={canvas.files.length}
                 />
               )}
-              <CollectionSection ids={noteIds} emptyText={t["collections.emptyHint"]}>
+              <CollectionSection
+                ids={noteIds}
+                emptyText={t["collections.emptyHint"]}
+                createTitle={t["collections.new"]}
+                onCreate={() => setCreatingCollection("note")}
+              >
                 {noteGroups.map((group, index) => (
                   <NoteCollectionRow
                     key={group.id}
@@ -387,7 +394,13 @@ export default function LibrarySidebar({
               label={t[LIBRARY_SOURCES.pdf.allLabelKey]}
               trailing={pdfAllCount}
             />
-            <CollectionSection ids={pdfIds} emptyText={t["collections.emptyHint"]}>
+            <CollectionSection
+              ids={pdfIds}
+              emptyText={t["collections.emptyHint"]}
+              createTitle={t["pdf.newCollection"]}
+              createDisabled={!pdfCols.loaded}
+              onCreate={() => setCreatingCollection("pdf")}
+            >
               {pdfGroups.map((group, index) => (
                 <PdfCollectionRow
                   key={group.id}
@@ -404,6 +417,28 @@ export default function LibrarySidebar({
           </>
         )}
       </SidebarNavigation>
+      {/* Creation lives in the section header now; the dialogs portal out, so
+          keeping them inside the sidebar subtree costs no layout. */}
+      {creatingCollection === "note" && (
+        <CreateCollectionModal
+          title={t["collections.new"]}
+          onSave={(name) => {
+            note.handleCreateCollection(name);
+            setCreatingCollection(null);
+          }}
+          onClose={() => setCreatingCollection(null)}
+        />
+      )}
+      {creatingCollection === "pdf" && (
+        <CreateCollectionModal
+          title={t["pdf.newCollection"]}
+          onSave={(name) => {
+            pdfCols.createCollection(name);
+            setCreatingCollection(null);
+          }}
+          onClose={() => setCreatingCollection(null)}
+        />
+      )}
     </Sidebar>
   );
 }

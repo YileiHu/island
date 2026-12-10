@@ -181,6 +181,42 @@ export interface VaultMigrationResult {
   files: number;
 }
 
+/** One image in a vault's attachment folder that no note references. */
+export interface AttachmentOrphanFile {
+  path: string;
+  /** File name, as shown in the cleanup dialog. */
+  name: string;
+  /** Vault-relative path with forward slashes. */
+  relPath: string;
+  size: number;
+  modifiedAt: string;
+}
+
+/** Why a vault was left out of a cleanup scan; empty means "scanned". */
+export type AttachmentSkipReason = "" | "locked" | "unreadable";
+
+export interface AttachmentVaultScan {
+  vaultPath: string;
+  files: AttachmentOrphanFile[];
+  /** Unreferenced images held back by the grace window. */
+  skippedRecent: number;
+  /** Notes read while building the reference set. */
+  noteCount: number;
+  skipped: AttachmentSkipReason;
+}
+
+export interface AttachmentScanResult {
+  vaults: AttachmentVaultScan[];
+  totalFiles: number;
+  totalBytes: number;
+}
+
+export interface AttachmentTrashResult {
+  trashed: number;
+  failed: number;
+  freedBytes: number;
+}
+
 // ---- Growth (养成): the capability scale ----
 // Levels are behavioural anchors (1..6), not free numbers; evidence backs the
 // claim and review is the only path that moves the level.
@@ -367,6 +403,43 @@ export interface GrowthTask {
   /** UTC timestamp; null means the task is still open. */
   completedAt: string | null;
   createdAt: string;
+}
+
+export type MobileTaskSnapshot = Pick<GrowthTask, "id" | "title" | "scheduledDate" | "dueDate" | "completedAt">
+  & { revision: string };
+
+export type MobileTaskReceipt = Pick<MobileTaskSnapshot, "id" | "revision"> & { previousRevision?: string };
+
+export type MobileTaskMutation = { operation: string; id: number } & (
+  | { kind: "rename"; title: string; expectedTitleHash: string }
+  | { kind: "complete"; completed: boolean; expectedCompleted: boolean }
+  | { kind: "delete"; revision: string }
+);
+
+export interface MobileSyncStatus {
+  running: boolean;
+  paired: boolean;
+  failed: boolean;
+  addresses: string[];
+  port: number;
+}
+
+export interface MobileSyncPairing {
+  qr: string;
+  payload: string;
+  expiresAt: number;
+}
+
+export type MobileDiaryBlock =
+  | { kind: "text"; source?: number; text: string }
+  | { kind: "rich"; source: number; text: string }
+  | { kind: "photo"; source?: number; photo: string };
+
+export interface MobileDiarySnapshot {
+  date: string;
+  vault: string;
+  revision: string | null;
+  blocks: MobileDiaryBlock[];
 }
 
 export interface GrowthTaskInput {

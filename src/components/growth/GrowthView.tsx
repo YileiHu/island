@@ -305,7 +305,11 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
   useEffect(() => {
     const handler = () => bump();
     window.addEventListener("growth-changed", handler);
-    return () => window.removeEventListener("growth-changed", handler);
+    const unsubscribe = window.desktop.onMobileTasksChanged(handler);
+    return () => {
+      window.removeEventListener("growth-changed", handler);
+      unsubscribe();
+    };
   }, [bump]);
 
   // A diary-origin note tab's back button asks the module to show the diary

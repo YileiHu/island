@@ -8,11 +8,11 @@ interface Props {
 }
 
 /**
- * Read-only floating hint used by growth charts and the diary heatmap. The
- * surface / border / shadow match the popover layer; positioning stays with
- * the owning chart so it can clamp or flip against its own geometry.
+ * Read-only floating hint: the surface / border / shadow of the popover layer,
+ * with no positioning of its own. Callers anchor it against their own geometry
+ * (charts clamp and flip, grids place it above or below the hovered cell).
  */
-export default function GrowthTooltip({ className = "", style, children }: Props) {
+export default function FloatingTooltip({ className = "", style, children }: Props) {
   return (
     <div
       aria-hidden

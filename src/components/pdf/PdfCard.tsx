@@ -9,7 +9,8 @@ import { resolveTagColor } from "../../lib/colors";
 import type { MenuItem } from "../ContextMenu";
 import SelectionCheck from "../SelectionCheck";
 import PdfCover from "./PdfCover";
-import { formatFileSize, type PdfCollectionData, type PdfDocument } from "./types";
+import { formatFileSize } from "../../lib/format";
+import { type PdfCollectionData, type PdfDocument } from "./types";
 
 interface Props {
   doc: PdfDocument;

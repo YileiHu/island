@@ -13,7 +13,7 @@ import { useContextMenu } from "../../lib/useContextMenu";
 import type { MenuItem } from "../ContextMenu";
 import type { DiaryActivityEntry, DiaryEntrySummary } from "../../shared/models";
 import SectionCard from "../SectionCard";
-import GrowthTooltip from "./GrowthTooltip";
+import FloatingTooltip from "../FloatingTooltip";
 
 const DAY_MS = 86_400_000;
 const PRESENCE_PERCENT = 45;
@@ -128,7 +128,7 @@ export default function GrowthDiaryHeatmap({
   ) => {
     const rect = event.currentTarget.getBoundingClientRect();
     // Clamp by the hint's half width so edge cells keep the whole hint inside
-    // the window; the width cap mirrors GrowthTooltip's max-width below.
+    // the window; the width cap mirrors FloatingTooltip's max-width below.
     const halfWidth = Math.min(140, window.innerWidth / 2 - 8);
     const x = Math.min(
       Math.max(rect.left + rect.width / 2, halfWidth),
@@ -297,7 +297,7 @@ export default function GrowthDiaryHeatmap({
         </div>
       </div>
       {tip && (
-        <GrowthTooltip
+        <FloatingTooltip
           className="fixed max-w-[280px]"
           style={{
             left: tip.x,
@@ -323,7 +323,7 @@ export default function GrowthDiaryHeatmap({
               </span>
             </span>
           </span>
-        </GrowthTooltip>
+        </FloatingTooltip>
       )}
     </SectionCard>
   );

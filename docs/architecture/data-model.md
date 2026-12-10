@@ -19,6 +19,7 @@
 | `resources` | 网页资源 | `url` UNIQUE；`sort_order` 控制手动排序；`collection_id` 单列归属（`ON DELETE SET NULL` → 未分组） |
 | `notes` | 笔记索引（可重建） | `path` UNIQUE（原生分隔符）；`vault_path` 归属；`tags` 空格分隔；`modified_at` ISO |
 | `settings` | 键值设置 | `key` 主键；值一律字符串 |
+| `mobile_task_receipts` | 手机任务操作回执 | 操作 ID 主键；与任务同一事务写入，保存任务 ID 与版本，不保存任务正文 |
 | `pdf_documents` | PDF 索引 | `path` UNIQUE；`repo_path` + `rel_path`；封面字段（`cover_path`/`cover_version`/`cover_custom`/`cover_dirty`） |
 | `growth_domains` | 养成领域（注意力分配容器） | `name` UNIQUE；`weight` 是预算意图，不参与能力分；`theme` 是领域专属色（标签调色板键，默认 `violet`）；能力存在时禁止删除（`ON DELETE RESTRICT`） |
 | `growth_capabilities` | 养成能力（等级 + 证据） | `level` 1–6 为 CHECK；`half_life` / `portability` / `status` 枚举；`target_level` 可空；`last_evidence_at` / `last_reviewed_at` 是 UTC 时间戳 |
@@ -51,6 +52,8 @@
 - **窗口/工作区**：也是 `settings` 行，见下文。
 
 ## `settings` 中的非注册表键
+
+`mobile_sync_device` 保存当前配对手机的令牌摘要，由同步服务更新。
 
 `src/shared/settings.ts` 只管理 `AppSettings` 的 38 个键；以下键由功能代码直接读写：
 

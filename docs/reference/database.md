@@ -3,7 +3,7 @@
 
 # 数据库参考
 
-SQLite 文件位于 Electron `userData/app.db`，WAL 模式。本文件直接抽取建表语句，共 **16** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
+SQLite 文件位于 Electron `userData/app.db`，WAL 模式。本文件直接抽取建表语句，共 **17** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
 
 源码：[database.ts](../../electron/database.ts)
 
@@ -40,6 +40,13 @@ title TEXT NOT NULL,
 content TEXT NOT NULL DEFAULT '',
 tags TEXT NOT NULL DEFAULT '',
 modified_at TEXT NOT NULL
+```
+
+### `mobile_task_receipts`
+
+```sql
+operation_id TEXT PRIMARY KEY,
+result TEXT
 ```
 
 ### `settings`
@@ -254,4 +261,4 @@ UNIQUE (owner_type, owner_id, file)
 
 ## 迁移语句
 
-（无）
+- `mobile_task_receipts | ADD COLUMN result TEXT")`

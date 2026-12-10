@@ -3,7 +3,6 @@ import {
   ArrowRightLeft,
   FileText,
   FolderOpen,
-  FolderPlus,
   FolderX,
   ListPlus,
   Maximize2,
@@ -103,7 +102,6 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const { onContextMenu } = useContextMenu();
   const { openDoc, updateDoc, removeDocs } = useWorkspace();
 
-  const [showCreateModal, setShowCreateModal] = useState(false);
   const [showNewNoteModal, setShowNewNoteModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [renameTarget, setRenameTarget] = useState<CollectionData | null>(null);
@@ -140,7 +138,6 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     collections,
     selectedCollectionId,
     selectedCollection,
-    handleCreateCollection,
     handleRenameCollection,
     handleDeleteCollection,
     restoreCollections,
@@ -436,8 +433,30 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     ) : undefined,
     actions: (
       <>
+        {/* Content actions first (new note + multi-select), then group actions;
+            "new collection" lives in the sidebar's collection section header. */}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => setShowNewNoteModal(true)}
+          title={t["vault.newNote"]}
+        >
+          <Plus size={15} />
+        </Button>
+        {selectedCollection ? (
+          <SelectModeButton
+            active={collectionSelection.active}
+            onToggle={collectionSelection.active ? collectionSelection.exit : collectionSelection.enter}
+          />
+        ) : contentResultsVisible ? null : (
+          <SelectModeButton
+            active={flatSelection.active}
+            onToggle={flatSelection.active ? flatSelection.exit : flatSelection.enter}
+          />
+        )}
         {selectedCollection && (
           <>
+            <div className="w-px h-5 bg-line/70 flex-shrink-0 mx-1" />
             <Button
               variant="ghost"
               size="icon-sm"
@@ -456,33 +475,6 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
             </Button>
           </>
         )}
-        {selectedCollection ? (
-          <SelectModeButton
-            active={collectionSelection.active}
-            onToggle={collectionSelection.active ? collectionSelection.exit : collectionSelection.enter}
-          />
-        ) : contentResultsVisible ? null : (
-          <SelectModeButton
-            active={flatSelection.active}
-            onToggle={flatSelection.active ? flatSelection.exit : flatSelection.enter}
-          />
-        )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => setShowCreateModal(true)}
-          title={t["collections.new"]}
-        >
-          <FolderPlus size={15} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => setShowNewNoteModal(true)}
-          title={t["vault.newNote"]}
-        >
-          <Plus size={15} />
-        </Button>
       </>
     ),
   }), [
@@ -798,17 +790,6 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
         />
       )}
 
-      {showCreateModal && (
-        <CreateCollectionModal
-          title={t["collections.new"]}
-          onSave={(name) => {
-            handleCreateCollection(name);
-            setShowCreateModal(false);
-            showToast(t["collections.created"].replace("{name}", name));
-          }}
-          onClose={() => setShowCreateModal(false)}
-        />
-      )}
       {renameTarget && (
         <CreateCollectionModal
           title={t["collections.rename"]}

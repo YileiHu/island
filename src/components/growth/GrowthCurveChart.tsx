@@ -3,7 +3,7 @@ import type { CurvePoint } from "../../lib/growth";
 import { useT } from "../../i18n";
 import { tagColor, type TagColorKey } from "../../lib/colors";
 import { useElementWidth } from "../useElementWidth";
-import GrowthTooltip from "./GrowthTooltip";
+import FloatingTooltip from "../FloatingTooltip";
 import type { GrowthSeason } from "../../shared/models";
 
 export 
@@ -220,7 +220,7 @@ export default function GrowthCurveChart({ points, seasons }: Props) {
       </svg>
 
       {hovered !== null && points[hovered] && (
-        <GrowthTooltip
+        <FloatingTooltip
           className="absolute max-w-[190px]"
           style={{
             // Keep the tooltip inside the plot: clamp its centre by half of
@@ -241,7 +241,7 @@ export default function GrowthCurveChart({ points, seasons }: Props) {
               {seasonForMonth(points[hovered].month)!.title}
             </span>
           )}
-        </GrowthTooltip>
+        </FloatingTooltip>
       )}
     </div>
   );

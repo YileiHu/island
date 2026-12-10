@@ -32,6 +32,7 @@
 | [DropdownMenu.tsx](../../src/components/DropdownMenu.tsx) | `DropdownMenu`, `DropdownMenuDivider`, `DropdownMenuItem` |
 | [EmptyState.tsx](../../src/components/EmptyState.tsx) | `EmptyState` |
 | [ErrorBoundary.tsx](../../src/components/ErrorBoundary.tsx) | `ErrorBoundary` |
+| [FloatingTooltip.tsx](../../src/components/FloatingTooltip.tsx) | `FloatingTooltip` |
 | [GlowBadge.tsx](../../src/components/GlowBadge.tsx) | `GlowBadge`, `GlowBadgePalette` |
 | [ImageGallery.tsx](../../src/components/ImageGallery.tsx) | `ImageGallery` |
 | [ImageViewer.tsx](../../src/components/ImageViewer.tsx) | `ImageViewer`, `ImageViewerProps`, `ViewerImage` |
@@ -82,12 +83,13 @@
 | [targets.ts](../../src/lib/canvas/targets.ts) | `leafName`, `normalizeTargetUrl`, `targetTitle` |
 | [capabilityGroups.ts](../../src/lib/capabilityGroups.ts) | `CapabilityOptionGroup`, `capabilityGroupsByDomain` |
 | [cleanupLegacyStorage.ts](../../src/lib/cleanupLegacyStorage.ts) | — |
-| [collectionIcons.tsx](../../src/lib/collectionIcons.tsx) | `COLLECTION_ICON_PRESETS`, `CollectionIcon`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON` |
+| [collectionIcons.tsx](../../src/lib/collectionIcons.tsx) | `COLLECTION_ICON_GROUPS`, `CollectionIcon`, `CollectionIconGroup`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON`, `findCollectionIcon` |
 | [collectionOps.ts](../../src/lib/collectionOps.ts) | `deleteById`, `insertAt`, `moveItem`, `renameById` |
 | [colors.ts](../../src/lib/colors.ts) | `GRADE_COLOR_KEYS`, `PALETTE`, `PaletteColor`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_CONIC`, `SSS_RAINBOW_LINEAR`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `gradeColor`, `hashColor`, `resolveTagColor`, `tagColor` |
 | [dates.ts](../../src/lib/dates.ts) | `MonthGridCell`, `addDays`, `buildMonthGrid`, `dateKey`, `dateKeySpan`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `minDateKey`, `monthLabel`, `parseDateKey`, `parseSqliteTime` |
 | [diaryCache.ts](../../src/lib/diaryCache.ts) | `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView` |
 | [diaryVault.ts](../../src/lib/diaryVault.ts) | `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState` |
+| [format.ts](../../src/lib/format.ts) | `formatFileSize` |
 | [growth.ts](../../src/lib/growth.ts) | `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `challengeHasContent`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `globalCurve`, `growthCoverUrl`, `isActive`, `levelGrade`, `levelIndex`, `levelScore`, `passedChallengeCount`, `plainTextExcerpt`, `portableShare`, `requiredChallengeCount`, `scoreLevel`, `seasonArtifacts`, `seasonOrdinalOf`, `seasonTimeline`, `yearCurve` |
 | [imageFocus.ts](../../src/lib/imageFocus.ts) | `coverImageStyle`, `normalizeCoverTransform` |
 | [librarySelection.ts](../../src/lib/librarySelection.ts) | `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection` |

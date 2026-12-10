@@ -432,6 +432,7 @@ export default function NoteEditor({
 
   const mountRef = useRef<HTMLDivElement>(null);
   const crlfRef = useRef(false);
+  const diaryRevisionRef = useRef<string | undefined>(undefined);
   const dirtyRef = useRef(false);
   const { schedule: scheduleSaveTimer, cancel: cancelSaveTimer } = useAutosaveTimer();
   const saveNowRef = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
@@ -615,6 +616,12 @@ export default function NoteEditor({
     }
   }, []);
 
+  const copyDiaryRecovery = useCallback((file: string) => {
+    void window.desktop.readNote(file).then((note) => {
+      if (typeof note.diaryRecovery === "string") return navigator.clipboard.writeText(note.diaryRecovery);
+    }).catch(() => showToast(t["menu.clipboardFailed"], "error"));
+  }, [showToast, t]);
+
   const doSave = useCallback(async (): Promise<boolean> => {
     cancelSaveTimer();
     const view = viewRef.current;
@@ -634,8 +641,9 @@ export default function NoteEditor({
     dirtyRef.current = false;
     setDirty(false);
     const pending = (saveInFlight.current ?? Promise.resolve())
-      .then(() => window.desktop.saveNote(savedPath, content))
-      .then(() => {
+      .then(() => window.desktop.saveNote(savedPath, content, diaryRevisionRef.current))
+      .then((saved) => {
+        diaryRevisionRef.current = saved.diaryRevision ?? undefined;
         setSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
         return true;
       })
@@ -646,6 +654,15 @@ export default function NoteEditor({
         const message = String(error);
         if (message.includes("VAULT_LOCKED")) {
           showToast(t["private.vaultLockedError"], "error");
+        } else if (message.includes("DIARY_SYNC_CONFLICT")) {
+          showToast(t["editor.diarySyncConflict"], {
+            type: "error",
+            duration: 12_000,
+            action: {
+              label: t["menu.copy"],
+              onClick: () => copyDiaryRecovery(savedPath),
+            },
+          });
         } else if (!renamingFile.current && /ENOENT|NOTE_NOT_FOUND/i.test(message)) {
           showToast(t["editor.noteDeleted"], "error");
           onNoteGone(savedPath);
@@ -657,7 +674,7 @@ export default function NoteEditor({
       .finally(() => { if (saveInFlight.current === pending) saveInFlight.current = null; });
     saveInFlight.current = pending;
     return pending;
-  }, [cancelSaveTimer, getSetting, onNoteGone, scheduleSaveTimer, showToast, t]);
+  }, [cancelSaveTimer, copyDiaryRecovery, getSetting, onNoteGone, scheduleSaveTimer, showToast, t]);
 
   useEffect(() => {
     saveNowRef.current = doSave;
@@ -693,6 +710,17 @@ export default function NoteEditor({
       }
       if (cancelled || !mountRef.current) return;
       crlfRef.current = note.content.includes("\r\n");
+      diaryRevisionRef.current = note.diaryRevision ?? undefined;
+      if (typeof note.diaryRecovery === "string") {
+        showToast(t["editor.diarySyncRecovery"], {
+          type: "info",
+          duration: 12_000,
+          action: {
+            label: t["menu.copy"],
+            onClick: () => copyDiaryRecovery(notePath),
+          },
+        });
+      }
       setDocText(note.content);
       setEditOutline(outlineItemsOf(note.content.split("\n")));
       // With the frontmatter rendered as a card, a caret at position 0 would
@@ -874,6 +902,7 @@ export default function NoteEditor({
           const incoming = note.content.replace(/\r\n/g, "\n");
           if (dirtyRef.current || saveInFlight.current || renamingFile.current || viewRef.current !== view) return;
           crlfRef.current = note.content.includes("\r\n");
+          diaryRevisionRef.current = note.diaryRevision ?? undefined;
           if (incoming !== view.state.doc.toString()) {
             view.dispatch({
               changes: { from: 0, to: view.state.doc.length, insert: incoming },

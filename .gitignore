@@ -13,3 +13,4 @@ Thumbs.db
 public/icon*.png
 public/icon.ico
 out/
+/lucide-names.tmp.json

@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { DndContext } from "@dnd-kit/core";
 import { useT } from "../../i18n";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { libraryVaultPath, normalizePath, type LibraryRef } from "../../lib/workspace/types";
 import { useSidebarCollapsed } from "../../lib/sidebarState";
-import CreateCollectionModal from "../CreateCollectionModal";
 import EmptyState from "../EmptyState";
 import VaultLockedEmptyState from "../vault/VaultLockedEmptyState";
 import { useVaultLock } from "../../lib/vaultLock";
@@ -46,8 +45,6 @@ export default function LibraryView({ active, onOpenSettings }: Props) {
     pdfDocuments: pdf.documents,
     pdfCols,
   });
-  const [pdfCreateRepo, setPdfCreateRepo] = useState<string | null>(null);
-  useEffect(() => { setPdfCreateRepo(null); }, [pdf.repoPath]);
   const {
     openNoteRename,
     openNoteDelete,
@@ -96,11 +93,7 @@ export default function LibraryView({ active, onOpenSettings }: Props) {
       );
     }
     return (
-      <PdfLibraryContent
-        cols={pdfCols}
-        onOpenSettings={onOpenSettings}
-        onNewCollection={() => setPdfCreateRepo(pdf.repoPath)}
-      />
+      <PdfLibraryContent cols={pdfCols} onOpenSettings={onOpenSettings} />
     );
   }, [
     activeLocked, activeVaultName, activeVaultPath, canvasMode, noteVaultPath, note, onOpenSettings,
@@ -154,17 +147,6 @@ export default function LibraryView({ active, onOpenSettings }: Props) {
       <LibraryDragOverlay drag={dnd.drag} />
 
       <CollectionDialogs {...noteDialogProps} />
-
-      {pdfCreateRepo !== null && pdfCreateRepo === pdf.repoPath && pdfCols.loaded && (
-        <CreateCollectionModal
-          title={t["pdf.newCollection"]}
-          onSave={(name) => {
-            pdfCols.createCollection(name);
-            setPdfCreateRepo(null);
-          }}
-          onClose={() => setPdfCreateRepo(null)}
-        />
-      )}
       <CollectionDialogs {...pdfDialogProps} />
     </DndContext>
   );

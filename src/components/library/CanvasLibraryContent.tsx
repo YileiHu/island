@@ -298,6 +298,21 @@ export default function CanvasLibraryContent() {
     ),
     actions: (
       <>
+        {/* Two segments, same order as the note collection toolbar: content
+            actions first (new + multi-select), then group actions. */}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => setCreating(true)}
+          title={t["canvas.new"]}
+        >
+          <Plus size={16} />
+        </Button>
+        <SelectModeButton
+          active={canvasSelection.active}
+          onToggle={canvasSelection.active ? canvasSelection.exit : canvasSelection.enter}
+        />
+        <div className="w-px h-5 bg-line/70 flex-shrink-0 mx-1" />
         <Button
           variant="ghost"
           size="icon-sm"
@@ -313,18 +328,6 @@ export default function CanvasLibraryContent() {
           title={allExpanded ? t["collections.collapseAll"] : t["collections.expandAll"]}
         >
           {allExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-        </Button>
-        <SelectModeButton
-          active={canvasSelection.active}
-          onToggle={canvasSelection.active ? canvasSelection.exit : canvasSelection.enter}
-        />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => setCreating(true)}
-          title={t["canvas.new"]}
-        >
-          <Plus size={16} />
         </Button>
       </>
     ),

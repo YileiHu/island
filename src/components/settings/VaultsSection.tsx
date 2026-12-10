@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useT } from "../../i18n";
+import { formatFileSize } from "../../lib/format";
 import { isSameOrInsidePath, normalizePath, pathLeafName } from "../../lib/paths";
 import { useToast } from "../../lib/toast";
 import { useSettings } from "../../lib/settings";
@@ -32,6 +33,8 @@ import SortableList from "../SortableList";
 import { type VaultEntry } from "../../types";
 import VaultPrivacyModal, { type VaultPrivacyMode } from "../vault/VaultPrivacyModal";
 import { Select, SettingRow, Slider, TextField } from "./controls";
+import AttachmentCleanupModal from "./AttachmentCleanupModal";
+import type { AttachmentTrashResult } from "../../shared/models";
 
 interface Props {
   onSaved: () => void;
@@ -74,6 +77,7 @@ export default function VaultsSection({ onSaved }: Props) {
   const [privacyTarget, setPrivacyTarget] = useState<{ vault: VaultEntry; mode: VaultPrivacyMode } | null>(null);
   const [defaultNotesDir, setDefaultNotesDir] = useState(() => extrasCache?.defaultNotesDir ?? "");
   const [imagePathStyle, setImagePathStyle] = useState(() => extrasCache?.imagePathStyle ?? "note");
+  const [cleanupOpen, setCleanupOpen] = useState(false);
 
   // Every list write also refreshes the shared cache so a remount paints the
   // known list immediately instead of flashing the skeleton.
@@ -256,6 +260,28 @@ export default function VaultsSection({ onSaved }: Props) {
     setImagePathStyle(value);
     extrasCache = { defaultNotesDir, imagePathStyle: value };
     void saveRaw("image_path_style", value);
+  };
+
+  const handleAttachmentsTrashed = (result: AttachmentTrashResult) => {
+    if (result.trashed === 0 && result.failed === 0) {
+      showToast(t["attachments.gcEmpty"], "info");
+      return;
+    }
+    if (result.failed > 0) {
+      showToast(
+        t["attachments.gcPartial"]
+          .replace("{count}", String(result.trashed))
+          .replace("{failed}", String(result.failed)),
+        "error",
+      );
+      return;
+    }
+    showToast(
+      t["attachments.gcDone"]
+        .replace("{count}", String(result.trashed))
+        .replace("{size}", formatFileSize(result.freedBytes)),
+      "success",
+    );
   };
 
   return (
@@ -479,6 +505,15 @@ export default function VaultsSection({ onSaved }: Props) {
           </div>
         </SettingRow>
 
+        <SettingRow
+          label={t["settings.attachmentCleanup"]}
+          description={t["settings.attachmentCleanupDesc"]}
+        >
+          <Button variant="secondary" size="sm" onClick={() => setCleanupOpen(true)}>
+            {t["settings.attachmentCleanupAction"]}
+          </Button>
+        </SettingRow>
+
         <SettingRow label={t["settings.canvasDir"]} description={t["settings.canvasDirDesc"]}>
           <div className="w-52">
             <TextField
@@ -498,6 +533,13 @@ export default function VaultsSection({ onSaved }: Props) {
         vaultPath={privacyTarget?.vault.path ?? ""}
         onClose={() => setPrivacyTarget(null)}
         onDone={handlePrivacyDone}
+      />
+
+      <AttachmentCleanupModal
+        open={cleanupOpen}
+        vaults={vaults}
+        onClose={() => setCleanupOpen(false)}
+        onTrashed={handleAttachmentsTrashed}
       />
 
       <ConfirmDialog

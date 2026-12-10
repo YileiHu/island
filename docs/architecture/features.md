@@ -31,7 +31,7 @@
 - 仓库顺序固定为 `vault_paths` 数组顺序，只在 设置 → 仓库 里拖动调整；侧栏顶部用下拉切换仓库（私密仓库在下拉旁提供锁/解锁），不再有仓库列表、拖动排序与仓库图标。私密仓库锁定时，侧栏隐藏「全部笔记 / 白板 / 收藏集」导航，改为锁定提示，不显示 0 计数或空收藏集引导；PDF 与网页资源计数不受影响。
 
 **常见改动点**
-- 新增收藏集操作 → `useCollections` 加 handler，再在 `NoteLibraryContent` 挂按钮/菜单；XOR 由 `handleMoveNote` / `handleMoveNoteDirect` 维护。
+- 新增收藏集操作 → `useCollections` 加 handler，再接到 `CollectionSection` 段头的 ＋（笔记/PDF 由 `LibrarySidebar` 持有弹窗，网页资源由 `ResourceCollectionList` 持有）；工具栏不再有「新建收藏集」。XOR 由 `handleMoveNote` / `handleMoveNoteDirect` 维护。
 - 多选/批量动作 → 复用 `useMultiSelect` + `BatchActionBar`（动作写成 `BatchAction[]`），不要在页面里重写选择状态；约定见 [ui-kit](../guides/ui-kit.md) 的「多选」。
 - 行样式与徽标 → `NoteLibraryContent` + `ItemRow` / `Badge`；颜色只经 `collectionColorByName` / `resolveTagColor`。
 - 搜索语义 → 主进程 `searchNotes` / `searchNoteContents`（LIKE 而非 FTS5，CJK 安全）。
@@ -142,7 +142,7 @@
 **主流程**
 1. 加载：`getResources()` 全量 + `getResourceCollections()`（含每集总数与未分组数）；搜索（防抖）走 `searchResources(query)`，上限 `search_result_limit`。hook 在 `LibraryDataProvider` 挂载即加载，切换资料库来源不重新拉取。
 2. 新增：URL 无协议时自动补 `https://`；标题留空则 `fetchPageTitle(url)`（主进程 5s 超时、只流式读到 `</title>`，失败回落 URL）；表单用 `SelectButton` 选收藏集（可空 = 未分组）；`addResource` 的唯一约束冲突映射成「已存在」提示。
-3. 收藏集：`resource-collections:create/rename/set-icon/reorder/delete`；删除只解散分类（成员经 `ON DELETE SET NULL` 变未分组），不删资源；每个收藏集有一个预设图标（`lib/collectionIcons`，右键「选择图标」设置），卡片色调仍由 `hashColor(name)` 自动派生；全局顺序 `reorderCollection`（侧栏拖拽），资源在列表内拖拽仍走 `reorderResources`。
+3. 收藏集：`resource-collections:create/rename/set-icon/reorder/delete`；删除只解散分类（成员经 `ON DELETE SET NULL` 变未分组），不删资源；每个收藏集有一个预设图标（`lib/collectionIcons`：120 个 lucide 预设、按语义分 5 组，右键「选择图标」在 `CollectionIconPicker` 里选，悬停显示名称；id 与 lucide 名解耦，旧 id 永久有效），卡片色调仍由 `hashColor(name)` 自动派生；全局顺序 `reorderCollection`（侧栏拖拽），资源在列表内拖拽仍走 `reorderResources`。
 4. 归类：`resources:move-to-collection` 单列写入，天然唯一；内容区「全部」按收藏集顺序分区 + 未分组，选中收藏集后切成平铺列表。
 5. 打开：行点击与菜单都走 `window.desktop.openUrl`（`shell.openExternal`）；资源不是工作区文档，没有标签页。
 6. 来源记忆：上次来源存 `workspace_v1.library`；旧工作区 `module: "resources"` 在托盘重建窗口时迁移为「资料库 + 资源」。
@@ -188,8 +188,10 @@
 5. 窗口与启动（通用分区）：`close_behavior`（`quit` 退出 / `tray` 最小化到托盘）、`auto_launch`、`auto_launch_hidden`；行为都在主进程（见 [主进程](main-process.md) 的「托盘、关闭行为与开机启动」）。设置页用 `app:get-launch-state` 提示「开发模式不写启动项」「平台不支持」。
 6. 养成数据（通用分区）：导出/导入单个 `growth-backup` JSON；导入前自动备份到 `growth-backups/`，导入为替换而非合并；笔记/PDF/白板/设置/索引不参与。字段与行为见 [growth](growth.md) 的「导出/导入」。
 7. 日记存储（仓库页的「日记」区块，PDF 下方）：`DiarySection` 负责选择/更换/移除专用文件夹、设为私密、修改密码、打开文件夹；写入走 `diary:set-vault`（不是普通 `set`）。日记存储不进入 `vault_paths`、资料库或 SQLite 索引，只能私密；未配置/缺失/未加密/密钥丢失/锁定只通过状态徽章表达，加密完成前不读正文。仓库页的普通设置项（PDF 排序/缩放、锁定时间、默认目录、图片路径、附件/白板目录）采用和「通用」一致的 `SettingRow` 行布局（名称/说明在左、控件在右），宽度沿用其他设置页（Select/文本框默认 `w-52`，Slider `w-64`）。外部程序的浏览器路径卡也复用同一 `SettingBlock` 两行结构：路径文本框 + 纯幽灵图标的选择文件/测试动作，不再单独占一行提示。PDF 与日记的文件夹配置是两行 `SettingBlock`：标题/说明一行，下一行是路径框（内嵌状态/计数）+ 纯幽灵图标动作（选择/更换、打开、重新扫描/改密/解锁/移除），不再有第三行动作栏；路径框由卡片撑满，和外部程序等 `SettingBlock` 输入一致。
+8. 附件清理（仓库页「清理未引用图片」）：`AttachmentCleanupModal` 打开即调 `vault:scan-attachment-orphans`，主进程 `electron/attachmentGc.ts` 逐库扫 `attachments_dir`；引用集合由 `src/shared/attachmentRefs.ts` 提取（`![alt](src)`、`![[target|…]]` + 全文 `*.ext` token，宁可多留）。只清「1 小时前修改、且文件名没在任何笔记里出现过」的图片；日记库不参与。确认后 `vault:trash-attachment-orphans` **重新扫描**再逐条 `shell.trashItem`，成功用底部 toast 报数量。
 
 **不变量**
+- 附件清理只进回收站、不永久删除；锁定库、有笔记读不出来、未过 1 小时宽限期的文件整体跳过（宁可漏删）。
 - 新设置项先在 `src/shared/settings.ts` 的 `AppSettings` + `DEFAULT_SETTINGS` + `SETTING_META` 注册，再写 UI；范围/枚举/颜色校验只在该文件的 `decodeSetting` / `normalizeSetting`，UI 不要重复 clamp。
 - `growth_diary_vault` 是特殊项：它是独立日记根，不是笔记库；配置必须走 `diary:set-vault`（主进程校验私密/冲突/嵌套并广播），不要用 `useSettings().set` 直接写入。`vault_paths` 读取时也会防御性剔除日记根。
 - 存储是字符串；`json` 类型应提供规范化函数（`JSON_NORMALIZERS`，参考 `shortcuts`、`canvas_presets`），否则原样透传。
