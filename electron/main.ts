@@ -50,6 +50,8 @@ import {
   setPdfPageCount,
   deletePdfDocuments,
   getGrowthState,
+  getGrowthDiaryRankWindow,
+  recordGrowthDiaryRankDays,
   createGrowthDomain,
   updateGrowthDomain,
   createGrowthCapability,
@@ -60,10 +62,8 @@ import {
   addGrowthEvidence,
   deleteGrowthEvidence,
   getGrowthSnapshots,
-  createGrowthSeason,
   updateGrowthSeason,
   closeGrowthSeason,
-  deleteGrowthSeason,
   createGrowthChallenge,
   updateGrowthChallenge,
   deleteGrowthChallenge,
@@ -126,7 +126,6 @@ import type {
   GrowthEvidenceInput,
   GrowthResolveInput,
   GrowthReviewInput,
-  GrowthSeasonInput,
   GrowthSeasonPatch,
   GrowthTaskInput,
   GrowthTaskPatch,
@@ -193,6 +192,7 @@ import {
   getDiaryNames,
   listDiaryDates,
   listDiaryEntries,
+  listDiaryRankDays,
   looksLikeEncryptedDiary,
   moveDiaryEntry,
   openOrCreateDiary,
@@ -200,6 +200,7 @@ import {
   setDiaryMark,
   setDiaryName,
 } from "./diary";
+import { SEASON_DIARY_MIN_CHARS } from "../src/shared/seasonRank";
 
 let mainWindow: BrowserWindow | null = null;
 let quickCaptureWindow: BrowserWindow | null = null;
@@ -1782,6 +1783,34 @@ const mobileSync = new MobileSyncServer({
   saveDevice: (device) => setSetting("mobile_sync_device", device?.digest ?? ""),
 });
 
+async function syncGrowthDiaryRank(): Promise<void> {
+  const diary = diaryVaultStateSnapshot();
+  if (!diary.private) return;
+  const { ranges, credited } = getGrowthDiaryRankWindow();
+  if (!ranges.length) return;
+  const years = new Set<number>();
+  for (const { startDate, endDate } of ranges) {
+    const start = Math.max(1970, Number(startDate.slice(0, 4)));
+    const end = Math.min(2200, Number(endDate.slice(0, 4)));
+    for (let year = start; year <= end; year++) years.add(year);
+  }
+  const eligible = (date: string) => !credited.has(date)
+    && ranges.some(({ startDate, endDate }) => date >= startDate && date <= endDate);
+  try {
+    requireDiaryVaultRoot(diary.path);
+    const dates = diary.locked
+      ? [...years].flatMap((year) => getDiaryActivity(diary.path, year).entries
+        .filter(({ date, chars }) => eligible(date) && chars !== null && chars >= SEASON_DIARY_MIN_CHARS)
+        .map(({ date }) => date))
+      : await listDiaryRankDays(diary.path, [...years], eligible, SEASON_DIARY_MIN_CHARS);
+    if (configuredDiaryVaultPath() === diary.path) recordGrowthDiaryRankDays(dates);
+  } catch (error) {
+    // The archive can be disconnected or locked while the rank refresh runs.
+    if (configuredDiaryVaultPath() === diary.path && diaryVaultStateSnapshot().private
+      && diaryVaultStateSnapshot().locked === diary.locked) throw error;
+  }
+}
+
 function registerIpcHandlers(): void {
   ipcMain.handle("mobile-sync:status", () => mobileSync.status());
   ipcMain.handle("mobile-sync:pair", (_e, address: string) => mobileSync.makePairing(address));
@@ -2248,7 +2277,10 @@ function registerIpcHandlers(): void {
   // Growth (养成): the capability scale. Every payload is narrowed here so a
   // malformed renderer call fails fast instead of writing half a row; the
   // review handler is the only one that can change the level.
-  ipcMain.handle("growth:state", () => getGrowthState());
+  ipcMain.handle("growth:state", async () => {
+    await syncGrowthDiaryRank();
+    return getGrowthState();
+  });
   // Copy a picked image into the app data dir; the renderer stores only the
   // generated file name on the season row.
   ipcMain.handle("growth:pick-cover", (_e, title?: string) =>
@@ -2295,16 +2327,12 @@ function registerIpcHandlers(): void {
   ipcMain.handle("growth:list-snapshots", (_e, capabilityId: number) =>
     getGrowthSnapshots(Number(capabilityId)),
   );
-  ipcMain.handle("growth:create-season", (_e, input: GrowthSeasonInput) => createGrowthSeason(input));
   ipcMain.handle("growth:update-season", (_e, id: number, patch: GrowthSeasonPatch) =>
     updateGrowthSeason(Number(id), patch ?? {}),
   );
-  ipcMain.handle("growth:close-season", (_e, id: number, outcome: string) =>
-    closeGrowthSeason(Number(id), String(outcome ?? "")),
-  );
-  ipcMain.handle("growth:delete-season", async (_e, id: number) => {
-    const files = deleteGrowthSeason(Number(id));
-    await deleteGrowthMediaFiles(files);
+  ipcMain.handle("growth:close-season", async (_e, id: number, outcome: string) => {
+    await syncGrowthDiaryRank();
+    return closeGrowthSeason(Number(id), String(outcome ?? ""));
   });
   ipcMain.handle("growth:create-challenge", (_e, input: GrowthChallengeInput) =>
     createGrowthChallenge(input),
@@ -2919,13 +2947,13 @@ function legacyGrowthChronicleEntries(annualNotes: unknown): GrowthChronicleEntr
   return entries;
 }
 
-/** Validate an import and normalize v3 files into the current v4 shape. */
+/** Validate an import and normalize older files into the current shape. */
 function normalizeGrowthBackup(value: unknown): GrowthBackup | null {
   if (!value || typeof value !== "object") return null;
   const source = value as Record<string, unknown>;
   if (source.format !== GROWTH_BACKUP_FORMAT) return null;
   const version = Number(source.version);
-  if (version !== 3 && version !== 4) throw new Error("GROWTH_IMPORT_VERSION");
+  if (version !== 3 && version !== 4 && version !== 5) throw new Error("GROWTH_IMPORT_VERSION");
   if (typeof source.covers !== "object" || source.covers === null || Array.isArray(source.covers)) {
     return null;
   }
@@ -2940,21 +2968,20 @@ function normalizeGrowthBackup(value: unknown): GrowthBackup | null {
     "tasks",
     "annualNotes",
   ];
-  if (version === 4) required.push("chronicleEntries");
+  if (version >= 4) required.push("chronicleEntries");
   if (!required.every((key) => Array.isArray(source[key]))) return null;
   if (version === 3) {
     return {
       ...(source as unknown as GrowthBackup),
-      version: 4,
+      version: 5,
       chronicleEntries: legacyGrowthChronicleEntries(source.annualNotes),
     };
   }
-  return source as unknown as GrowthBackup;
+  return { ...(source as unknown as GrowthBackup), version: 5 };
 }
 
 function growthBackupCoverNames(bundle: GrowthBackup): Set<string> {
   const names = new Set<string>();
-  for (const season of bundle.seasons) if (season.cover) names.add(season.cover);
   for (const artifact of bundle.artifacts) {
     if (artifact.cover) names.add(artifact.cover);
     for (const image of artifact.images ?? []) if (image) names.add(image);

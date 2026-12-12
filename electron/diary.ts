@@ -335,6 +335,34 @@ export async function listDiaryEntries(vaultPath: string, year: number): Promise
   return { year, years, entries };
 }
 
+/** Scan only eligible, uncredited days. No diary body leaves the vault reader. */
+export async function listDiaryRankDays(
+  vaultPath: string,
+  years: number[],
+  eligible: (date: string) => boolean,
+  minimumChars: number,
+): Promise<string[]> {
+  assertDiaryPrivate(vaultPath);
+  assertUnlocked(vaultPath);
+  const candidates = years.flatMap((year) => listMarkdownFiles(path.join(vaultPath, String(year))))
+    .flatMap((file) => {
+      const date = dateFromFileName(file);
+      return date && eligible(date) ? [{ file, date }] : [];
+    });
+  if (!candidates.length) return [];
+  return withVaultIO(vaultPath, async (io) => {
+    const dates = await mapWithConcurrency(candidates, LIST_READ_CONCURRENCY, async ({ file, date }) => {
+      try {
+        const content = await io.text(file);
+        return content.trim().length >= minimumChars && !isDiaryBodyEmpty(content) ? date : null;
+      } catch {
+        return null;
+      }
+    });
+    return dates.filter((date): date is string => date !== null);
+  });
+}
+
 const DIARY_MARKS_FILE = "diary-marks.json";
 
 /** Read the starred-date list; invalid or duplicate entries are dropped. */

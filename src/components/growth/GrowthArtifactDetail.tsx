@@ -8,7 +8,7 @@ import ImageViewer from "../ImageViewer";
 import SectionCard from "../SectionCard";
 import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
-import { tagColor, type TagColorKey } from "../../lib/colors";
+import { ACCENT_PALETTE } from "../../lib/colors";
 import { growthCoverUrl } from "../../lib/growth";
 import { dateKeySpan, localDateFromStamp } from "../../lib/dates";
 import type { GrowthArtifact, GrowthChallenge, GrowthSeason } from "../../shared/models";
@@ -53,7 +53,6 @@ export default function GrowthArtifactDetail({
     challenge?.seasonId != null
       ? seasons.find((item) => item.id === challenge.seasonId) ?? null
       : null;
-  const seasonPalette = season ? tagColor(season.theme as TagColorKey) : tagColor("slate");
   const seasonTitle = season?.title || challenge?.seasonTitle || "";
   const startDate = artifact.createdOn ?? localDateFromStamp(artifact.createdAt);
   const endDate = artifact.endedOn ?? "";
@@ -162,7 +161,9 @@ export default function GrowthArtifactDetail({
   const reading = (
     <>
       <GrowthInfoCard
-        palette={seasonPalette}
+        // A work belongs to the app, not to a season colour: the card takes the
+        // live theme accent so it reads as "this project" in any theme.
+        palette={ACCENT_PALETTE}
         title={artifact.title}
         className="flex-shrink-0"
         intro={artifact.note}

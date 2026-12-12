@@ -234,7 +234,7 @@ export function passedChallengeCount(
 }
 
 /**
- * Seasons oldest first. This is the order the poster ordinal counts along, so
+ * Seasons oldest first. This is the order the season ordinal counts along, so
  * every view that shows `S{n}` must go through here: the stored list arrives
  * running-season-first / newest-first, which would number the running one 1.
  */
@@ -244,7 +244,7 @@ export function seasonTimeline(seasons: GrowthSeason[]): GrowthSeason[] {
   );
 }
 
-/** 1-based poster ordinal of a season among all seasons ever opened. */
+/** 1-based ordinal of a season among all seasons ever opened. */
 export function seasonOrdinalOf(
   seasons: GrowthSeason[],
   seasonId: number | null,
@@ -252,6 +252,22 @@ export function seasonOrdinalOf(
   if (seasonId === null) return 0;
   const index = seasonTimeline(seasons).findIndex((season) => season.id === seasonId);
   return index < 0 ? 1 : index + 1;
+}
+
+/**
+ * Split a season title that may already carry its own `S{n}` prefix, so the
+ * ordinal renders as a badge and the name renders as plain text.
+ */
+export function splitSeasonTitle(
+  title: string,
+  ordinal: number,
+): { code: string; name: string } {
+  const match = title.match(/^S(\d+)\b[\s·:：\-–—]*/i);
+  const name = match ? title.slice(match[0].length).trim() : title;
+  return {
+    code: `S${match ? match[1] : ordinal}`,
+    name: name || title,
+  };
 }
 
 /** Artifacts that belong to a season: shipped for its challenges or inside its dates. */
@@ -361,21 +377,6 @@ function monthEndPoints(
       count: latest.size,
     };
   });
-}
-
-/** Trailing `months` months ending with the current one. */
-export function globalCurve(
-  snapshots: GrowthSnapshot[],
-  months = 12,
-  now = Date.now(),
-): CurvePoint[] {
-  const today = new Date(now);
-  const starts: Array<{ year: number; month: number }> = [];
-  for (let offset = months - 1; offset >= 0; offset -= 1) {
-    const start = new Date(today.getFullYear(), today.getMonth() - offset, 1);
-    starts.push({ year: start.getFullYear(), month: start.getMonth() });
-  }
-  return monthEndPoints(snapshots, starts);
 }
 
 /**

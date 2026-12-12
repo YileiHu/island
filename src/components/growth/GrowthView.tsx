@@ -371,8 +371,9 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     setSelectedId(capability.id);
   }, []);
 
-  // The challenges view owns its own actions (new / edit / settle season) and
-  // registers them under a side key; the module toolbar merges them in.
+  // The challenges view owns its own actions (season picker / edit season /
+  // add challenge / add work) and registers them under a side key; the module
+  // toolbar merges them in.
   const challengeActions = useToolbar("growth:challenge-actions");
   // The capability board registers its filters and count the same way.
   const capabilityActions = useToolbar("growth:capability-actions");
@@ -505,7 +506,6 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
             active={active}
             tasks={tasks}
             capabilityColors={capabilityColors}
-            challenges={challenges}
             seasons={seasons}
             onOpenTask={openTask}
             onDeleteTask={setDeletingTask}

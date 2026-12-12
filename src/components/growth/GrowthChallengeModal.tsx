@@ -7,6 +7,7 @@ import SegmentedToggle from "../SegmentedToggle";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { capabilityGroupsByDomain } from "../../lib/capabilityGroups";
+import { challengeSeasonPoints } from "../../shared/seasonRank";
 import type {
   GrowthCapability,
   GrowthChallenge,
@@ -14,7 +15,7 @@ import type {
   GrowthSeason,
 } from "../../shared/models";
 import GrowthGradeMark from "./GrowthGradeMark";
-import { LEVEL_HINT_KEYS, LEVEL_VALUE_OPTIONS } from "./labels";
+import { CHALLENGE_LEVEL_HINT_KEYS, LEVEL_VALUE_OPTIONS } from "./labels";
 
 interface Props {
   open: boolean;
@@ -80,17 +81,16 @@ export default function GrowthChallengeModal({
     [capabilities, domains],
   );
   const seasonOptions = useMemo(
-    () => [
-      { value: "", label: t["growth.challengeNone"] },
-      ...seasons.map((season) => ({ value: String(season.id), label: season.title })),
-    ],
-    [seasons, t],
+    () => seasons.map((season) => ({ value: String(season.id), label: season.title })),
+    [seasons],
   );
+  const difficultyLevel = Number(difficulty);
+  const lockedLevel = challenge?.difficultyLevel ?? difficultyLevel;
 
   const save = async () => {
     if (busy) return;
     const clean = title.trim();
-    if (!clean) return;
+    if (!clean || (!locked && seasonId === "")) return;
     setBusy(true);
     try {
       const content = {
@@ -98,28 +98,23 @@ export default function GrowthChallengeModal({
         description,
         criteria,
       };
+      const structure = {
+        difficultyLevel: Number(difficulty),
+        capabilityId: capabilityId === "" ? null : Number(capabilityId),
+        seasonId: Number(seasonId),
+      };
       const saved = challenge
         ? await window.desktop.updateGrowthChallenge(
             challenge.id,
-            locked
-              ? content
-              : {
-                  ...content,
-                  difficultyLevel: Number(difficulty),
-                  capabilityId: capabilityId === "" ? null : Number(capabilityId),
-                  seasonId: seasonId === "" ? null : Number(seasonId),
-                },
+            locked ? content : { ...content, ...structure },
           )
-        : await window.desktop.createGrowthChallenge({
-            ...content,
-            difficultyLevel: Number(difficulty),
-            capabilityId: capabilityId === "" ? null : Number(capabilityId),
-            seasonId: seasonId === "" ? null : Number(seasonId),
-          });
+        : await window.desktop.createGrowthChallenge({ ...content, ...structure });
       onSaved(saved);
       onClose();
     } catch (error) {
-      if (error instanceof Error && error.message.includes("GROWTH_CHALLENGE_LOCKED")) {
+      if (error instanceof Error && error.message.includes("GROWTH_CHALLENGE_SEASON_REQUIRED")) {
+        showToast(t["growth.challengeSeasonRequired"], "error");
+      } else if (error instanceof Error && error.message.includes("GROWTH_CHALLENGE_LOCKED")) {
         showToast(t["growth.challengeLocked"], "error");
       } else {
         showToast(t["common.actionFailed"], "error");
@@ -147,6 +142,15 @@ export default function GrowthChallengeModal({
         <span className="block text-caption text-muted">{t["growth.challengeDifficulty"]}</span>
         <span className="block">
           <GrowthGradeMark level={Number(difficulty)} size="md" />
+        </span>
+      </div>
+      <div className="min-w-0 space-y-1">
+        <span className="block text-caption text-muted">{t["growth.rank.challengeTier"]}</span>
+        <span className="block truncate text-body text-secondary">
+          {t["growth.rank.points"].replace(
+            "{points}",
+            String(challengeSeasonPoints(lockedLevel)),
+          )}
         </span>
       </div>
       <p className="col-span-2 text-caption text-faint">{t["growth.challengeLockedHint"]}</p>
@@ -184,8 +188,15 @@ export default function GrowthChallengeModal({
           stretch
           className="w-full"
         />
-        <p className="text-caption text-faint">{t[LEVEL_HINT_KEYS[Number(difficulty) - 1]]}</p>
-        <p className="text-caption text-faint">{t["growth.challengeDifficultyHint"]}</p>
+        <p className="text-caption text-faint">
+          {t[CHALLENGE_LEVEL_HINT_KEYS[Number(difficulty) - 1]]}
+        </p>
+        <p className="text-caption text-faint">
+          {t["growth.challengePoints"].replace(
+            "{points}",
+            String(challengeSeasonPoints(difficultyLevel)),
+          )}
+        </p>
       </div>
     </>
   );
@@ -246,7 +257,12 @@ export default function GrowthChallengeModal({
           <Button variant="secondary" size="sm" onClick={onClose}>
             {t["growth.cancel"]}
           </Button>
-          <Button variant="primary" size="sm" disabled={busy || !title.trim()} onClick={() => void save()}>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={busy || !title.trim() || (!locked && seasonId === "")}
+            onClick={() => void save()}
+          >
             {challenge ? t["growth.save"] : t["growth.create"]}
           </Button>
         </>

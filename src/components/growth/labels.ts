@@ -26,6 +26,20 @@ export const LEVEL_HINT_KEYS = [
   "growth.levelHint.6",
 ] as const satisfies readonly (keyof Translation)[];
 
+/**
+ * Challenge difficulty reads the same C..SSS scale as capability levels but
+ * describes the task instead of the person: "how demanding is this" rather
+ * than "what can someone at this level do". Keep the two sets separate.
+ */
+export const CHALLENGE_LEVEL_HINT_KEYS = [
+  "growth.challengeLevelHint.1",
+  "growth.challengeLevelHint.2",
+  "growth.challengeLevelHint.3",
+  "growth.challengeLevelHint.4",
+  "growth.challengeLevelHint.5",
+  "growth.challengeLevelHint.6",
+] as const satisfies readonly (keyof Translation)[];
+
 export const EVIDENCE_KIND_KEYS: Record<GrowthEvidenceKind, keyof Translation> = {
   artifact: "growth.evidenceKind.artifact",
   feedback: "growth.evidenceKind.feedback",

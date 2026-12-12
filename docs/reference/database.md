@@ -3,11 +3,21 @@
 
 # 数据库参考
 
-SQLite 文件位于 Electron `userData/app.db`，WAL 模式。本文件直接抽取建表语句，共 **17** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
+SQLite 文件位于 Electron `userData/app.db`，WAL 模式。本文件直接抽取建表语句，共 **19** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
 
 源码：[database.ts](../../electron/database.ts)
 
 ## 表
+
+### `growth_season_rank`
+
+```sql
+season_id INTEGER PRIMARY KEY REFERENCES growth_seasons(id) ON DELETE CASCADE,
+challenge_points INTEGER NOT NULL DEFAULT 0,
+review_points INTEGER NOT NULL DEFAULT 0,
+task_points INTEGER NOT NULL DEFAULT 0,
+final_tier TEXT CHECK (final_tier IN ('bronze','silver','gold','emerald','diamond','rainbow','radium'))
+```
 
 ### `resource_collections`
 
@@ -139,10 +149,16 @@ id INTEGER PRIMARY KEY AUTOINCREMENT,
 title TEXT NOT NULL,
 start_date TEXT NOT NULL,
 end_date TEXT NOT NULL,
-theme TEXT NOT NULL DEFAULT 'violet',
 closed_at TEXT,
 outcome TEXT NOT NULL DEFAULT '',
 created_at TEXT NOT NULL DEFAULT (datetime('now'))
+```
+
+### `growth_season_diary_days`
+
+```sql
+day TEXT PRIMARY KEY,
+season_id INTEGER NOT NULL REFERENCES growth_seasons(id) ON DELETE CASCADE
 ```
 
 ### `growth_challenges`
@@ -194,6 +210,7 @@ challenge_id INTEGER,
 scheduled_date TEXT,
 due_date TEXT,
 completed_at TEXT,
+first_completed_at TEXT,
 created_at TEXT NOT NULL DEFAULT (datetime('now')),
 FOREIGN KEY (capability_id) REFERENCES growth_capabilities(id) ON DELETE SET NULL,
 FOREIGN KEY (challenge_id) REFERENCES growth_challenges(id) ON DELETE SET NULL
@@ -244,6 +261,7 @@ UNIQUE (owner_type, owner_id, file)
 | `idx_growth_capabilities_domain` | `growth_capabilities` | domain_id, status, sort_order |
 | `idx_growth_evidence_cap` | `growth_evidence` | capability_id, happened_on DESC |
 | `idx_growth_snapshots_cap` | `growth_snapshots` | capability_id, taken_at DESC |
+| `idx_growth_season_diary_days_season` | `growth_season_diary_days` | season_id |
 | `idx_growth_challenges_cap` | `growth_challenges` | capability_id, status |
 | `idx_growth_challenges_season` | `growth_challenges` | season_id, status |
 | `idx_growth_artifacts_cap` | `growth_artifacts` | capability_id, created_at DESC |
@@ -262,3 +280,6 @@ UNIQUE (owner_type, owner_id, file)
 ## 迁移语句
 
 - `mobile_task_receipts | ADD COLUMN result TEXT")`
+- `growth_tasks | ADD COLUMN first_completed_at TEXT`
+- `growth_season_rank_new | RENAME TO growth_season_rank`
+- `growth_seasons | DROP COLUMN theme")`

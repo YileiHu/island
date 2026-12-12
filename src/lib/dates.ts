@@ -47,6 +47,32 @@ export function parseDateKey(key: string): Date | null {
     : null;
 }
 
+/** `m/d` for a YYYY-MM-DD key, never zero-padded; empty when unparsable. */
+export function shortDateKey(key: string): string {
+  const date = parseDateKey(key);
+  return date ? `${date.getMonth() + 1}/${date.getDate()}` : "";
+}
+
+/**
+ * Compact range for season headers: `3/1 - 5/31` plus its year, kept apart so
+ * the caller can colour the bracket. Month and day are never zero-padded, and
+ * a season crossing New Year keeps both years. The separator is a plain hyphen
+ * on purpose: the label is drawn in the display face, which has no en dash.
+ * Unparsable keys fall back to the raw values.
+ */
+export function shortDateRange(start: string, end: string): { range: string; year: string } {
+  const from = parseDateKey(start);
+  const to = parseDateKey(end);
+  if (!from || !to) return { range: `${start} - ${end}`, year: "" };
+  return {
+    range: `${shortDateKey(start)} - ${shortDateKey(end)}`,
+    year:
+      from.getFullYear() === to.getFullYear()
+        ? String(from.getFullYear())
+        : `${from.getFullYear()}-${to.getFullYear()}`,
+  };
+}
+
 export function addDays(date: Date, days: number): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }
@@ -90,6 +116,24 @@ export function buildMonthGrid(year: number, month: number, weekStart: 0 | 1 = 0
       inMonth: date.getMonth() === month && date.getFullYear() === year,
     };
   });
+}
+
+/**
+ * Where `key` sits inside the inclusive `start`..`end` range, as 0..1. Dates
+ * before the start clamp to 0 and dates after the end to 1, so a timeline can
+ * place a marker without bounds checks. Null when any key is unparsable; a
+ * single-day range maps everything to its end.
+ */
+export function dateRatioInRange(start: string, end: string, key: string): number | null {
+  const from = parseDateKey(start);
+  const to = parseDateKey(end);
+  const at = parseDateKey(key);
+  if (!from || !to || !at) return null;
+  const dayNumber = (date: Date) =>
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
+  const span = dayNumber(to) - dayNumber(from);
+  if (span <= 0) return 1;
+  return Math.min(1, Math.max(0, (dayNumber(at) - dayNumber(from)) / span));
 }
 
 /** Whole days from today to the target local date, DST-safe. */

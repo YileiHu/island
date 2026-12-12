@@ -314,17 +314,17 @@ export interface GrowthBackupCounts {
  */
 export interface GrowthBackup {
   format: "growth-backup";
-  version: 4;
+  version: 5;
   exportedAt: string;
   appVersion: string;
   domains: GrowthDomain[];
   capabilities: GrowthCapability[];
   evidence: GrowthEvidence[];
   snapshots: GrowthSnapshot[];
-  seasons: GrowthSeason[];
+  seasons: (GrowthSeason & { rankDiaryDates?: string[] })[];
   challenges: GrowthChallenge[];
   artifacts: GrowthArtifact[];
-  tasks: GrowthTask[];
+  tasks: (GrowthTask & { firstCompletedAt?: string | null })[];
   annualNotes: GrowthAnnualNote[];
   chronicleEntries: GrowthChronicleEntry[];
   covers: Record<string, string>;
@@ -469,6 +469,16 @@ export interface GrowthTasksPayload {
 // ---- Growth: challenges, seasons, artifacts (P1) ----
 export type GrowthChallengeStatus = "open" | "passed" | "failed" | "abandoned";
 export type GrowthArtifactKind = "demo" | "doc" | "software" | "release" | "other";
+export type GrowthSeasonRankTier = "bronze" | "silver" | "gold" | "emerald" | "diamond" | "rainbow" | "radium";
+
+export interface GrowthSeasonRank {
+  challengePoints: number;
+  reviewPoints: number;
+  diaryPoints: number;
+  taskPoints: number;
+  /** Frozen at settlement; null while running. */
+  finalTier: GrowthSeasonRankTier | null;
+}
 
 export interface GrowthSeason {
   id: number;
@@ -476,15 +486,11 @@ export interface GrowthSeason {
   /** Local calendar date (YYYY-MM-DD). */
   startDate: string;
   endDate: string;
-  /** Tag-palette key used by the season poster (e.g. "violet"). */
-  theme: string;
-  /** Optional theme photo file name; empty means the default gradient. */
-  cover: string;
-  /** Free pan/zoom for the cover: focal point 0..1 plus a 1..3 zoom. */
-  coverTransform: GrowthCoverTransform | null;
   /** UTC timestamp when the season was settled; null while running. */
   closedAt: string | null;
   outcome: string;
+  /** Null for seasons settled before rank scoring was introduced. */
+  rank: GrowthSeasonRank | null;
   createdAt: string;
 }
 
@@ -545,27 +551,14 @@ export interface GrowthCoverTransform {
   scale: number;
 }
 
-export interface GrowthSeasonInput {
-  title: string;
-  startDate: string;
-  endDate: string;
-  theme?: string;
-  cover?: string;
-  coverTransform?: GrowthCoverTransform | null;
-}
-
 export interface GrowthSeasonPatch {
   title?: string;
-  startDate?: string;
-  endDate?: string;
-  theme?: string;
-  cover?: string;
-  coverTransform?: GrowthCoverTransform | null;
 }
 
 export interface GrowthChallengeInput {
   capabilityId: number | null;
-  seasonId: number | null;
+  /** Challenges always belong to a season so their points have an owner. */
+  seasonId: number;
   title: string;
   description: string;
   criteria?: string;

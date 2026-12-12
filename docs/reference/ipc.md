@@ -7,8 +7,8 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**145**（invoke 135 / event 10）
-- main 处理器：**135**
+- Renderer 方法：**143**（invoke 133 / event 10）
+- main 处理器：**133**
 - main 推送事件：**10**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
@@ -122,10 +122,8 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `addGrowthEvidence` | `growth:add-evidence` | renderer → main | capabilityId: number, input: GrowthEvidenceInput | ✓ |
 | `deleteGrowthEvidence` | `growth:delete-evidence` | renderer → main | id: number | ✓ |
 | `listGrowthSnapshots` | `growth:list-snapshots` | renderer → main | capabilityId: number | ✓ |
-| `createGrowthSeason` | `growth:create-season` | renderer → main | input: GrowthSeasonInput | ✓ |
 | `updateGrowthSeason` | `growth:update-season` | renderer → main | id: number, patch: GrowthSeasonPatch | ✓ |
 | `closeGrowthSeason` | `growth:close-season` | renderer → main | id: number, outcome: string | ✓ |
-| `deleteGrowthSeason` | `growth:delete-season` | renderer → main | id: number | ✓ |
 | `pickGrowthCover` | `growth:pick-cover` | renderer → main | title?: string | ✓ |
 | `deleteGrowthCover` | `growth:delete-cover` | renderer → main | name: string | ✓ |
 | `createGrowthChallenge` | `growth:create-challenge` | renderer → main | input: GrowthChallengeInput | ✓ |

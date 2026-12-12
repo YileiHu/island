@@ -39,8 +39,12 @@ export default function GrowthResolveModal({ open, challenge, onClose, onResolve
       });
       onResolved(result);
       onClose();
-    } catch {
-      showToast(t["common.actionFailed"], "error");
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("GROWTH_CHALLENGE_SEASON_REQUIRED")) {
+        showToast(t["growth.challengeSeasonRequired"], "error");
+      } else {
+        showToast(t["common.actionFailed"], "error");
+      }
     } finally {
       setBusy(false);
     }

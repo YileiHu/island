@@ -1,7 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import type { CurvePoint } from "../../lib/growth";
 import { useT } from "../../i18n";
-import { tagColor, type TagColorKey } from "../../lib/colors";
 import { useElementWidth } from "../useElementWidth";
 import FloatingTooltip from "../FloatingTooltip";
 import type { GrowthSeason } from "../../shared/models";
@@ -13,10 +12,9 @@ interface Props {
 }
 
 const HEIGHT = 196;
-// Bottom room is reserved in bands: plot → axis → season band → month labels.
-const PAD = { left: 34, right: 10, top: 14, bottom: 58 };
+// Bottom room is reserved in bands: plot → axis → month labels.
+const PAD = { left: 34, right: 10, top: 14, bottom: 44 };
 const AXIS_Y = HEIGHT - PAD.bottom + 2;
-const BAND_Y = HEIGHT - PAD.bottom + 10;
 const LABEL_Y = HEIGHT - 8;
 
 function smoothPath(points: Array<[number, number]>): string {
@@ -38,9 +36,9 @@ function smoothPath(points: Array<[number, number]>): string {
 }
 
 /**
- * Twelve-month growth curve: smooth line + soft area, a season colour band under
- * the plot and a dashed reference line. NaN months break the line instead of
- * being drawn as zero.
+ * Twelve-month growth curve: smooth line + soft area and a dashed reference
+ * line. NaN months break the line instead of being drawn as zero. Seasons still
+ * name the hovered month in the tooltip; they no longer paint a colour band.
  */
 export default function GrowthCurveChart({ points, seasons }: Props) {
   const TARGET = 60;
@@ -109,26 +107,6 @@ export default function GrowthCurveChart({ points, seasons }: Props) {
             <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.01" />
           </linearGradient>
         </defs>
-
-        {/* season band */}
-        {points.map((point, index) => {
-          const season = seasonForMonth(point.month);
-          if (!season) return null;
-          const palette = tagColor(season.theme as TagColorKey);
-          const active = hovered === index;
-          return (
-            <rect
-              key={`band-${point.month}`}
-              x={x(index) - step / 2 + 1}
-              y={BAND_Y}
-              width={Math.max(2, step - 2)}
-              height={5}
-              rx={2.5}
-              fill={palette.bar}
-              opacity={active ? 0.95 : 0.55}
-            />
-          );
-        })}
 
         {/* reference line */}
         {TARGET >= lo && TARGET <= hi && (

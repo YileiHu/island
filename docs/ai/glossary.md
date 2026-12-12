@@ -80,14 +80,16 @@
 |---|---|---|
 | 能力 / 养成能力 | `GrowthCapability` | `src/shared/models.ts`、`src/components/growth/GrowthCapabilityCard.tsx` |
 | 挑战 / 验证 | `GrowthChallenge` | `src/components/growth/GrowthChallengeBoard.tsx`、`GrowthChallengeDetail.tsx` |
-| 赛季 | `GrowthSeason` | `src/components/growth/GrowthSeasonPoster.tsx` |
-| 校准 | `reviewGrowthCapability` | `src/components/growth/GrowthReviewModal.tsx` |
+| 赛季 | `GrowthSeason` | `src/components/growth/GrowthSeasonRankCard.tsx` |
+| 段位 / 赛季段位 | `GrowthSeasonRank` / `GrowthSeasonRankTier` | `src/shared/seasonRank.ts`、`src/components/growth/GrowthSeasonRankCard.tsx` |
+| 最终段位 | `GrowthSeasonRank.finalTier` | 结算写入 `growth_season_rank.final_tier` |
+| 校准 / 能力校验 | `reviewGrowthCapability` | `src/components/growth/GrowthReviewModal.tsx` |
 | 证据 | `GrowthEvidence` | `src/components/growth/GrowthEvidenceModal.tsx` |
 | 作品 | `GrowthArtifact` | `src/components/growth/GrowthArtifactCard.tsx` |
 | 领域 | `GrowthDomain` | `src/components/growth/GrowthBoard.tsx` |
 | 上下文链接 | `GrowthPredictionLink` / `GrowthTaskDefaults` | `src/components/growth/types.ts` |
 
-> 对象链：任务 → 挑战 → 赛季，三者都指向能力。任务完成不改等级；只有校准与挑战过关改分。详见 [养成架构](../architecture/growth.md#对象关系)。
+> 对象链：任务 → 挑战 → 赛季，三者都指向能力。任务首次完成计 1 赛季分但不改能力等级；只有校准与挑战过关改能力等级。详见 [养成架构](../architecture/growth.md#对象关系)。
 
 ## 编辑器
 

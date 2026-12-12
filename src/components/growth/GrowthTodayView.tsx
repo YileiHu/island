@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Lock, NotebookPen, Star } from "lucide-react";
+import { BookOpen, Lock, NotebookPen, Star, Trash2 } from "lucide-react";
 import Button from "../Button";
+import ConfirmDialog from "../ConfirmDialog";
 import DiaryRenameModal from "../DiaryRenameModal";
 import { RenameButton } from "../RenameModal";
 import EmptyState from "../EmptyState";
@@ -10,18 +11,18 @@ import { useToolbarContribution, type ToolbarContribution } from "../toolbar/Too
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
-import { normalizePath } from "../../lib/workspace/types";
+import { normalizePath, noteDocId } from "../../lib/workspace/types";
 import { openEmbedTarget } from "../../lib/openDocument";
 import { dateKey } from "../../lib/dates";
+import { clearDiaryArchiveCache } from "../../lib/diaryCache";
 import { useElementSize } from "../useElementSize";
 import type {
-  GrowthChallenge,
   GrowthSeason,
   GrowthTask,
   GrowthTasksPayload,
 } from "../../shared/models";
 import type { PaletteColor } from "../../lib/colors";
-import GrowthDiarySeasonCard from "./GrowthDiarySeasonCard";
+import GrowthSeasonRankSummary from "./GrowthSeasonRankSummary";
 import GrowthTasksCard from "./GrowthTasksCard";
 import { GrowthDiaryVaultEmpty } from "./GrowthDiaryVault";
 import { useDiaryVault } from "../../lib/diaryVault";
@@ -34,7 +35,6 @@ interface Props {
   active: boolean;
   tasks: GrowthTasksPayload;
   capabilityColors: Map<number, PaletteColor>;
-  challenges: GrowthChallenge[];
   seasons: GrowthSeason[];
   onOpenTask: (task: GrowthTask) => void;
   onDeleteTask: (task: GrowthTask) => void;
@@ -62,7 +62,6 @@ export default function GrowthTodayView({
   active,
   tasks,
   capabilityColors,
-  challenges,
   seasons,
   onOpenTask,
   onDeleteTask,
@@ -82,13 +81,15 @@ export default function GrowthTodayView({
   const [todayError, setTodayError] = useState(false);
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
-  const { starred, toggle: toggleStar } = useDiaryMarks(vaultPath, diaryReady);
+  const { starred, toggle: toggleStar, setStar } = useDiaryMarks(vaultPath, diaryReady);
   const { names, setName } = useDiaryNames(vaultPath, diaryReady);
   const [renamePath, setRenamePath] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const diaryName = names.get(today) ?? "";
 
   useEffect(() => {
     setRenamePath(null);
+    setConfirmDelete(false);
   }, [active, diaryReady, todayPath, vaultPath, today]);
 
   const refresh = useCallback(() => setRefreshTick((value) => value + 1), []);
@@ -169,6 +170,35 @@ export default function GrowthTodayView({
     void createToday();
   }, [createToday]);
 
+  const confirmDeleteToday = useCallback(async () => {
+    if (!todayPath) return;
+    const targetPath = todayPath;
+    try {
+      const result = await window.desktop.trashFile(targetPath);
+      if (!result.success) {
+        throw new Error(result.error ?? "");
+      }
+      await window.desktop.deleteNotes([targetPath]);
+      // A tab pointed at the file would save it back into existence.
+      workspace.closeDoc(noteDocId(targetPath));
+      setTodayPath(null);
+      if (vaultPath) clearDiaryArchiveCache(vaultPath);
+      showToast(t["vault.trashed"]);
+      // Stars and display names are keyed by date; drop both so recreating the
+      // same day later does not resurrect old metadata.
+      void setStar(today, false);
+      void setName(today, "");
+      refresh();
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      showToast(
+        detail ? t["vault.deleteFailed"].replace("{error}", detail) : t["common.deleteFailed"],
+        "error",
+      );
+      throw new Error("delete failed");
+    }
+  }, [todayPath, today, vaultPath, workspace, showToast, t, setStar, setName, refresh]);
+
   const toolbar = useMemo<ToolbarContribution>(() => {
     const text = dateLabel(today, lang);
     const canLock = Boolean(vaultPath && diaryReady);
@@ -197,6 +227,17 @@ export default function GrowthTodayView({
               }}
             >
               <Star size={14} fill={starred.has(today) ? "currentColor" : "none"} />
+            </Button>
+          )}
+          {todayPath && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title={t["growth.diary.deleteToday"]}
+              aria-label={t["growth.diary.deleteToday"]}
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 size={14} />
             </Button>
           )}
           <Button
@@ -316,12 +357,12 @@ export default function GrowthTodayView({
 
   const rightRail = (
     <aside
-      className={`flex min-h-0 flex-col gap-2 ${wide ? "w-[400px] flex-shrink-0" : "min-h-[420px]"}`}
+      className={`flex min-h-0 flex-col gap-2 ${wide ? "w-[440px] flex-shrink-0" : "min-h-[420px]"}`}
     >
-      <GrowthDiarySeasonCard
+      <GrowthSeasonRankSummary
         season={currentSeason}
-        challenges={challenges}
-        onOpenSeason={() => onOpenSeason(currentSeason?.id ?? null)}
+        showNext
+        onOpen={() => onOpenSeason(currentSeason?.id ?? null)}
       />
       <div className="flex min-h-0 flex-1 flex-col">
         <GrowthTasksCard
@@ -357,6 +398,13 @@ export default function GrowthTodayView({
           onClose={() => setRenamePath(null)}
         />
       )}
+      <ConfirmDialog
+        open={active && confirmDelete && todayPath !== null}
+        message={t["growth.diary.deleteConfirm"].replace("{name}", diaryName || today)}
+        confirmLabel={t["menu.moveToTrash"]}
+        onConfirm={confirmDeleteToday}
+        onClose={() => setConfirmDelete(false)}
+      />
     </div>
   );
 }

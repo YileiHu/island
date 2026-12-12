@@ -2391,6 +2391,22 @@ input[type="range"]:disabled {
   }
 }
 
+/* Rank progress: reached waveform cells breathe like an audio meter. */
+@keyframes growth-wave-pulse {
+  0%, 100% { transform: scaleY(0.5); }
+  50% { transform: scaleY(1); }
+}
+.growth-wave-pulse {
+  transform-origin: center;
+  animation: growth-wave-pulse 1.3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .growth-wave-pulse {
+    animation: none !important;
+  }
+}
+
 /* --- Growth module: staggered lists ----------------------------------- */
 @keyframes growth-rise-sm {
   from { opacity: 0; transform: translateY(4px); }

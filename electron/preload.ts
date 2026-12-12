@@ -42,7 +42,6 @@ import type {
   GrowthReviewInput,
   GrowthReviewResult,
   GrowthSeason,
-  GrowthSeasonInput,
   GrowthSeasonPatch,
   GrowthSnapshot,
   GrowthState,
@@ -218,13 +217,10 @@ const api = {
   deleteGrowthEvidence: (id: number) => ipcRenderer.invoke("growth:delete-evidence", id),
   listGrowthSnapshots: (capabilityId: number) =>
     ipcRenderer.invoke("growth:list-snapshots", capabilityId) as Promise<GrowthSnapshot[]>,
-  createGrowthSeason: (input: GrowthSeasonInput) =>
-    ipcRenderer.invoke("growth:create-season", input) as Promise<GrowthSeason>,
   updateGrowthSeason: (id: number, patch: GrowthSeasonPatch) =>
     ipcRenderer.invoke("growth:update-season", id, patch) as Promise<GrowthSeason>,
   closeGrowthSeason: (id: number, outcome: string) =>
     ipcRenderer.invoke("growth:close-season", id, outcome) as Promise<GrowthSeason>,
-  deleteGrowthSeason: (id: number) => ipcRenderer.invoke("growth:delete-season", id),
   pickGrowthCover: (title?: string) =>
     ipcRenderer.invoke("growth:pick-cover", title) as Promise<string | null>,
   deleteGrowthCover: (name: string) => ipcRenderer.invoke("growth:delete-cover", name),

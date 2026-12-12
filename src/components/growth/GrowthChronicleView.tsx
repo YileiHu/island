@@ -30,18 +30,19 @@ import type {
 import {
   capabilitiesAtYearEnd,
   domainRadarAxes,
-  globalCurve,
   growthCoverUrl,
   seasonOrdinalOf,
+  seasonTimeline,
   yearCurve,
   type CurvePoint,
 } from "../../lib/growth";
+import { seasonQuarterOf, type SeasonQuarter } from "../../shared/seasonQuarter";
 import { readDiaryArchive, writeDiaryArchive } from "../../lib/diaryCache";
 import GrowthCurveChart from "./GrowthCurveChart";
 import GrowthDiaryHeatmap from "./GrowthDiaryHeatmap";
 import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import GrowthRadar, { type RadarAxis } from "./GrowthRadar";
-import GrowthSeasonPoster from "./GrowthSeasonPoster";
+import GrowthSeasonRankTile, { GrowthSeasonSlotPlaceholder } from "./GrowthSeasonRankTile";
 import GrowthDisplayTitle from "./GrowthDisplayTitle";
 import GrowthAnnualModal from "./GrowthAnnualModal";
 import GrowthChronicleEntryModal from "./GrowthChronicleEntryModal";
@@ -458,8 +459,8 @@ function ChronicleRadarCard({
     <SectionCard
       title={t["growth.overview.domains"]}
       count={frozen ? t["growth.chronicle.radarFrozen"] : t["growth.chronicle.radarLive"]}
-      bodyClassName="p-3"
-      className="min-w-0"
+      bodyClassName="flex min-h-0 flex-1 flex-col justify-center p-3"
+      className="flex min-w-0 flex-col"
     >
       {axes.length >= 3 ? (
         <div className="mx-auto aspect-square w-full max-w-[320px]">
@@ -477,60 +478,142 @@ function ChronicleRadarCard({
   );
 }
 
-function ChronicleSeasons({
-  shownSeasons,
+/** Narrow columns on purpose: the badge is the thing being compared, and a
+ * 240px column left more empty air between two badges than badge. */
+const SEASON_TILE_GRID = "motion-stagger my-auto grid gap-x-2 gap-y-3";
+/** Fills the row with as many tiles as fit — the all-years badge wall. */
+const SEASON_TILES_AUTO = `${SEASON_TILE_GRID} grid-cols-[repeat(auto-fill,minmax(min(100%,168px),1fr))]`;
+/** The year card always shows its four quarters in one row. */
+const SEASON_TILES_ROW = `${SEASON_TILE_GRID} grid-cols-4`;
+/** Stacked layouts keep two per row so the badges stay readable. */
+const SEASON_TILES_PAIR = `${SEASON_TILE_GRID} grid-cols-2`;
+
+/**
+ * A year is exactly four quarters. Each season fills the quarter its start date
+ * falls in; the rest stay empty slots. Should two seasons ever land in the same
+ * quarter (rows snapped from the old free-form dates), the later one wins.
+ */
+function quarterSlots(seasons: GrowthSeason[]): (GrowthSeason | null)[] {
+  const slots: (GrowthSeason | null)[] = [null, null, null, null];
+  for (const season of seasonTimeline(seasons)) {
+    slots[seasonQuarterOf(season.startDate) - 1] = season;
+  }
+  return slots;
+}
+
+function SeasonTile({
+  season,
   allSeasons,
-  challenges,
-  emptyText,
   onOpenSeason,
 }: {
-  shownSeasons: GrowthSeason[];
+  season: GrowthSeason;
   allSeasons: GrowthSeason[];
-  challenges: GrowthChallenge[];
-  emptyText: string;
   onOpenSeason: (seasonId: number) => void;
+}) {
+  return (
+    <GrowthSeasonRankTile
+      season={season}
+      ordinal={seasonOrdinalOf(allSeasons, season.id)}
+      onOpen={() => onOpenSeason(season.id)}
+    />
+  );
+}
+
+function SeasonTiles({
+  seasons,
+  allSeasons,
+  onOpenSeason,
+  gridClassName = SEASON_TILES_AUTO,
+}: {
+  seasons: GrowthSeason[];
+  allSeasons: GrowthSeason[];
+  onOpenSeason: (seasonId: number) => void;
+  gridClassName?: string;
+}) {
+  return (
+    <div className={gridClassName}>
+      {seasons.map((season) => (
+        <SeasonTile
+          key={season.id}
+          season={season}
+          allSeasons={allSeasons}
+          onOpenSeason={onOpenSeason}
+        />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Single-year dashboard: the ranks keep a titled card like the blocks around
+ * them, and always show the year's four quarter slots — a season where one was
+ * opened, the empty frame where it was not.
+ */
+function ChronicleSeasonRanks({
+  year,
+  seasons,
+  allSeasons,
+  onOpenSeason,
+  gridClassName,
+}: {
+  year: number;
+  seasons: GrowthSeason[];
+  allSeasons: GrowthSeason[];
+  onOpenSeason: (seasonId: number) => void;
+  gridClassName: string;
 }) {
   const { t } = useT();
   return (
-    <section className="mt-4">
-      <header className="mb-2 flex flex-wrap items-center gap-2">
-        <span className="text-caption text-muted">{t["growth.chronicle.seasons"]}</span>
-        <span className="text-caption tabular-nums text-faint">{shownSeasons.length}</span>
-      </header>
-      {shownSeasons.length === 0 ? (
-        <EmptyState size="card" text={emptyText} />
-      ) : (
-        <div className="motion-stagger space-y-2">
-          {shownSeasons.map((season) => {
-            // Numbered along the whole history, not just this year.
-            const ordinal = seasonOrdinalOf(allSeasons, season.id);
-            return (
-              <div
-                key={season.id}
-                role="button"
-                tabIndex={0}
-                title={t["growth.chronicle.openSeason"]}
-                onClick={() => onOpenSeason(season.id)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onOpenSeason(season.id);
-                  }
-                }}
-                className="group cursor-pointer"
-              >
-                <GrowthSeasonPoster
-                  season={season}
-                  ordinal={ordinal}
-                  challenges={challenges}
-                  expandable
-                />
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </section>
+    <SectionCard
+      className="flex flex-col"
+      title={t["growth.chronicle.seasons"]}
+      count={seasons.length}
+      bodyClassName="flex min-h-0 flex-1 flex-col p-3"
+    >
+      <div className={gridClassName}>
+        {quarterSlots(seasons).map((season, slot) =>
+          season ? (
+            <SeasonTile
+              key={season.id}
+              season={season}
+              allSeasons={allSeasons}
+              onOpenSeason={onOpenSeason}
+            />
+          ) : (
+            <GrowthSeasonSlotPlaceholder
+              key={`slot-${slot}`}
+              year={year}
+              quarter={(slot + 1) as SeasonQuarter}
+            />
+          ),
+        )}
+      </div>
+    </SectionCard>
+  );
+}
+
+/**
+ * All-years view: a badge wall. No card, no year headings — the tiles already
+ * carry `Sx` and their date range, so the grid only has to line the badges up.
+ */
+function SeasonBadgeWall({
+  seasons,
+  allSeasons,
+  emptyText,
+  onOpenSeason,
+}: {
+  seasons: GrowthSeason[];
+  allSeasons: GrowthSeason[];
+  emptyText: string;
+  onOpenSeason: (seasonId: number) => void;
+}) {
+  if (seasons.length === 0) return <EmptyState size="card" text={emptyText} />;
+  return (
+    <SeasonTiles
+      seasons={seasonTimeline(seasons)}
+      allSeasons={allSeasons}
+      onOpenSeason={onOpenSeason}
+    />
   );
 }
 
@@ -559,6 +642,7 @@ export default function GrowthChronicleView({
   const { onContextMenu } = useContextMenu();
   const [contentRef, { width }] = useElementSize<HTMLDivElement>();
   const wide = width >= 900;
+  const mid = width >= 600;
   const [snapshots, setSnapshots] = useState<GrowthSnapshot[]>([]);
   const [timelineLoaded, setTimelineLoaded] = useState(false);
   // Open on the current year; "all years" remains an explicit choice.
@@ -694,18 +778,13 @@ export default function GrowthChronicleView({
     [years, t],
   );
 
+  // The all-years view is a badge wall with no curve, so the curve only ever
+  // needs the selected year.
   const curve = useMemo(
-    () => (year === null ? globalCurve(snapshots, 12) : yearCurve(snapshots, year)),
+    () => (year === null ? [] : yearCurve(snapshots, year)),
     [snapshots, year],
   );
   const latest = curve[curve.length - 1];
-  const previous = curve[curve.length - 2];
-  // The all-years curve keeps its existing month-over-month header. The year
-  // curve uses the full-year change in the stats table and its own card.
-  const monthDelta =
-    latest?.score != null && previous?.score != null
-      ? latest.score - previous.score
-      : null;
   const scored = curve.filter((point) => point.score !== null);
   const yearScore = scored[scored.length - 1]?.score ?? null;
   const firstScore = scored[0]?.score ?? null;
@@ -983,23 +1062,12 @@ export default function GrowthChronicleView({
             }}
           />
         ) : year === null ? (
-          <>
-            <ChronicleCurveCard
-              title={t["growth.chronicle.curve"]}
-              points={curve}
-              seasons={seasons}
-              score={latest?.score ?? null}
-              delta={monthDelta}
-              count={latest?.count ?? 0}
-            />
-            <ChronicleSeasons
-              shownSeasons={seasons}
-              allSeasons={seasons}
-              challenges={challenges}
-              emptyText={t["growth.chronicle.noSeasons"]}
-              onOpenSeason={onOpenSeason}
-            />
-          </>
+          <SeasonBadgeWall
+            seasons={seasons}
+            allSeasons={seasons}
+            emptyText={t["growth.chronicle.noSeasons"]}
+            onOpenSeason={onOpenSeason}
+          />
         ) : (
           <>
             <YearHero year={year} />
@@ -1040,6 +1108,11 @@ export default function GrowthChronicleView({
               </div>
             )}
 
+            {/* Ranks and the domain radar answer the same question — "how did
+                the year look" — so they share one row. The ranks keep a single
+                row of four badges and scroll sideways past four, so the card
+                never grows taller than the radar beside it. The curve closes
+                the page. */}
             <div
               className={
                 wide
@@ -1047,13 +1120,12 @@ export default function GrowthChronicleView({
                   : "mt-4 flex flex-col gap-4"
               }
             >
-              <ChronicleCurveCard
-                title={t["growth.chronicle.yearCurve"].replace("{year}", String(year))}
-                points={curve}
-                seasons={seasons}
-                score={yearScore}
-                delta={yearDelta}
-                count={latest?.count ?? 0}
+              <ChronicleSeasonRanks
+                year={year}
+                gridClassName={wide ? SEASON_TILES_ROW : SEASON_TILES_PAIR}
+                seasons={shownSeasons}
+                allSeasons={seasons}
+                onOpenSeason={onOpenSeason}
               />
               <ChronicleRadarCard axes={radarAxes} frozen={radarFrozen} year={year} />
             </div>
@@ -1090,13 +1162,17 @@ export default function GrowthChronicleView({
               />
             </div>
 
-            <ChronicleSeasons
-              shownSeasons={shownSeasons}
-              allSeasons={seasons}
-              challenges={challenges}
-              emptyText={t["growth.chronicle.noSeasonsInYear"]}
-              onOpenSeason={onOpenSeason}
-            />
+            <div className="mt-4">
+              <ChronicleCurveCard
+                title={t["growth.chronicle.yearCurve"].replace("{year}", String(year))}
+                points={curve}
+                seasons={seasons}
+                score={yearScore}
+                delta={yearDelta}
+                count={latest?.count ?? 0}
+              />
+            </div>
+
           </>
         )}
       </div>

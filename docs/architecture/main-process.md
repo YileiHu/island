@@ -115,6 +115,8 @@
 - **watcher**：日记 watcher 不加入 `watchedVaults` 的 focus 重扫循环；`rescanAndNotify` 对日记根只发 private notify，绝不扫描。递归 watcher 事件按解析路径过滤排除根；Linux 逐目录 fallback 跳过排除根与私有目录。
 - **索引清理**：`purgeNotesInsidePath(root)` 用归一化路径前缀删除所有归属行，弥补 `purgeVaultNotes` 只按 `vault_path` 删除、父库 `ON CONFLICT(path)` 改写归属的漏洞。
 
+- **赛季积分**：`growth:state` 和赛季结算可刷新未计分日期。解锁时只读取计分区间内尚未获分的日记，锁定时只使用已有活动元数据。SQLite 仅保存计分日期和赛季 ID。
+
 ## 安卓同步
 
 `electron/mobileSync.ts` 随 Island 启动，默认关闭。开启后在 IPv4 的 TCP 46437 提供 HTTPS 接口，接受同子网连接和在两个私有 IPv4 子网间可路由的连接。首次扫码验证每个安装实例的证书指纹，用一次性邀请兑换单个设备令牌。证书私钥经 Electron `safeStorage` 保存，数据库只保存设备令牌摘要。

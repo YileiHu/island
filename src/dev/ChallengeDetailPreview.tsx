@@ -4,24 +4,9 @@ import GrowthChallengeDetail from "../components/growth/GrowthChallengeDetail";
 import type {
   GrowthArtifact,
   GrowthChallenge,
-  GrowthSeason,
   GrowthTask,
 } from "../shared/models";
 
-const SEASONS: GrowthSeason[] = [
-  {
-    id: 901,
-    title: "第 4 季 · 深水区",
-    startDate: "2026-10-01",
-    endDate: "2026-12-31",
-    theme: "violet",
-    cover: "",
-    coverTransform: null,
-    closedAt: null,
-    outcome: "",
-    createdAt: "2026-10-01T08:00:00Z",
-  },
-];
 
 const CHALLENGE: GrowthChallenge = {
   id: 9001,
@@ -142,7 +127,6 @@ export default function ChallengeDetailPreview() {
         challenge={CHALLENGE}
         artifacts={ARTIFACTS}
         tasks={TASKS}
-        seasons={SEASONS}
         onClose={() => setOpen(false)}
         onEdit={() => {}}
         onResolve={() => {}}

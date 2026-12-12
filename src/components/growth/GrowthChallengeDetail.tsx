@@ -11,17 +11,16 @@ import type { MarkdownEditorHandle } from "../MarkdownEditorField";
 import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import { growthCoverUrl } from "../../lib/growth";
+import { growthCoverUrl, levelGrade } from "../../lib/growth";
 import GrowthGradeMark from "./GrowthGradeMark";
 import GrowthInfoCard from "./GrowthInfoCard";
 import GrowthCardEditor from "./GrowthCardEditor";
 import { DETAIL_TWO_COLUMN_WIDTH } from "./layout";
-import { tagColor, type TagColorKey } from "../../lib/colors";
+import { gradeColor, tagColor } from "../../lib/colors";
 import { localDateFromStamp } from "../../lib/dates";
 import type {
   GrowthArtifact,
   GrowthChallenge,
-  GrowthSeason,
   GrowthTask,
 } from "../../shared/models";
 import {
@@ -42,8 +41,6 @@ interface Props {
   artifacts: GrowthArtifact[];
   /** All tasks, filtered here to this challenge's steps. */
   tasks: GrowthTask[];
-  /** Seasons, used to tint the summary card with the challenge's season. */
-  seasons: GrowthSeason[];
   onClose: () => void;
   onEdit: (challenge: GrowthChallenge) => void;
   onResolve: (challenge: GrowthChallenge) => void;
@@ -73,7 +70,6 @@ export default function GrowthChallengeDetail({
   onResolve,
   onOpenArtifact,
   tasks,
-  seasons,
   onOpenTask,
   onDeleteTask,
   onNewTask,
@@ -114,11 +110,9 @@ export default function GrowthChallengeDetail({
 
   if (!challenge) return null;
 
-  const season =
-    challenge.seasonId !== null
-      ? seasons.find((item) => item.id === challenge.seasonId) ?? null
-      : null;
-  const seasonPalette = season ? tagColor(season.theme as TagColorKey) : tagColor("slate");
+  // The summary card takes the difficulty grade's colour, the same way the
+  // capability detail takes its level's: the challenge's own rank, not its season.
+  const gradePalette = gradeColor(levelGrade(challenge.difficultyLevel));
 
   const processDirty = processEditing && processDraft !== challenge.body;
   const reflectionDirty = reflectionEditing && reflectionDraft !== challenge.reflection;
@@ -201,7 +195,7 @@ export default function GrowthChallengeDetail({
 
   const summaryCard = (
     <GrowthInfoCard
-      palette={seasonPalette}
+      palette={gradePalette}
       title={challenge.title}
       className="flex-shrink-0"
       intro={challenge.description}

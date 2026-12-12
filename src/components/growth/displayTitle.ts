@@ -9,9 +9,11 @@
  * Font, tier typography and glyph glow are one unit: UI code goes through
  * `GrowthDisplayTitle` (the 64px grade letter uses the same tier tokens). This
  * module exposes the combined style only, so a display title can never be
- * rendered with one half.
+ * rendered with one half — the one exception is `DISPLAY_TITLE_FONT_FAMILY`,
+ * for meta lines that need the face at body size without a glow (the season
+ * date beside the hero title).
  */
-const DISPLAY_TITLE_FONT =
+export const DISPLAY_TITLE_FONT_FAMILY =
   '"Grade Display", "Glow Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 
 export type DisplayTitleTier = "s" | "l" | "xl";
@@ -29,7 +31,7 @@ interface DisplayTitleTierSpec {
 /**
  * One tier per title level:
  * - `s`  — 20px card title: Today's season card, artifact / challenge headers
- * - `l`  — 32px main title: season poster, capability name and separator,
+ * - `l`  — 32px main title: season hero, capability name and separator,
  *          diary year
  * - `xl` — 64px page anchor: chronicle year, capability hero grade letter
  * Glow radii grow sublinearly with the tier, and XL drops the wide halo's
@@ -70,7 +72,7 @@ export function displayTitleStyle(
 } {
   const { core, halo, haloAlpha } = DISPLAY_TITLE_TIERS[tier];
   return {
-    fontFamily: DISPLAY_TITLE_FONT,
+    fontFamily: DISPLAY_TITLE_FONT_FAMILY,
     filter: `drop-shadow(0 0 ${core}px color-mix(in srgb, ${glowColor} 78%, transparent)) drop-shadow(0 0 ${halo}px color-mix(in srgb, ${glowColor} ${Math.round(haloAlpha * 100)}%, transparent))`,
   };
 }

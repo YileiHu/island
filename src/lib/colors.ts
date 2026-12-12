@@ -1,3 +1,6 @@
+import type { GrowthSeasonRankTier } from "../shared/models";
+import { SEASON_RANKS } from "../shared/seasonRank";
+
 export interface PaletteColor {
   bar: string;
   name: string;
@@ -65,8 +68,86 @@ export const TAG_COLORS: readonly TagColorOption[] = [
   { key: "slate", bar: "#6f7f95", name: "light-dark(#526276, #93a3b8)", bg: "light-dark(rgba(111, 127, 149, 0.14), rgba(111, 127, 149, 0.08))", tint: tint(111, 127, 149) },
 ];
 
+/**
+ * The app's own accent as a palette, for surfaces that should read as "this app"
+ * rather than "this tag / grade". It resolves the live theme tokens, so it
+ * follows the active theme and mode instead of freezing one hue.
+ */
+export const ACCENT_PALETTE: PaletteColor = {
+  bar: "var(--accent)",
+  name: "var(--accent-text)",
+  bg: "var(--accent-muted)",
+  tint: "rgb(var(--accent-rgb) / 0.16)",
+};
+
 export function tagColor(key: TagColorKey): TagColorOption {
   return TAG_COLORS.find((c) => c.key === key) ?? TAG_COLORS[0];
+}
+
+/**
+ * Genesis rank accent. Aquamarine is rank-only, so it stays out of TAG_COLORS
+ * and never shows up as a tag or theme choice.
+ */
+export const GENESIS_COLOR: PaletteColor = {
+  bar: "#7fffd4",
+  name: "light-dark(#1f8b73, #7fffd4)",
+  bg: "light-dark(rgba(127, 255, 212, 0.16), rgba(127, 255, 212, 0.08))",
+  tint: tint(127, 255, 212),
+};
+
+export interface SeasonRankColor extends PaletteColor {
+  /**
+   * Halo for the badge artwork and the display titles. Same as `bar` on every
+   * tier but Diamond: its near-white accent has to become a steel blue in
+   * light mode, otherwise the glow disappears into the card.
+   */
+  glow: string;
+}
+
+/**
+ * One accent per season tier, taken from the badge artwork so the glow and the
+ * progress wave agree with the picture: Bronze copper, Silver steel, Gold,
+ * Emerald, Diamond white crystal, Radium violet, Genesis aquamarine.
+ *
+ * `rainbow` is a legacy key — the artwork and this accent are violet, and the
+ * rainbow treatment stays reserved for the SSS grade, so don't "fix" it into an
+ * actual rainbow.
+ *
+ * `bar` must stay readable on both a light card and the dark plate inside the
+ * badge frame; that is why Diamond carries a pale ice blue rather than pure
+ * white. `name` (text) and `glow` (halo) carry the mode-aware half.
+ */
+const seasonRankAccent = (
+  bar: string,
+  name: string,
+  [r, g, b]: [number, number, number],
+  glow: string = bar,
+): SeasonRankColor => ({
+  bar,
+  glow,
+  name,
+  bg: `light-dark(rgba(${r}, ${g}, ${b}, 0.14), rgba(${r}, ${g}, ${b}, 0.08))`,
+  tint: tint(r, g, b),
+});
+
+export const SEASON_RANK_COLORS: Record<GrowthSeasonRankTier, SeasonRankColor> = {
+  bronze: seasonRankAccent("#c75b4a", "light-dark(#a8483a, #d4846e)", [199, 91, 74]),
+  silver: seasonRankAccent("#6f7f95", "light-dark(#526276, #93a3b8)", [111, 127, 149]),
+  gold: seasonRankAccent("#c4a43e", "light-dark(#8f7520, #d4b85a)", [196, 164, 62]),
+  emerald: seasonRankAccent("#2f9d78", "light-dark(#1d6b52, #56c79f)", [47, 157, 120]),
+  diamond: seasonRankAccent(
+    "#a9c6dd",
+    "light-dark(#4d6478, #e8f2fb)",
+    [169, 198, 221],
+    "light-dark(#8ea9bf, #e8f2fb)",
+  ),
+  rainbow: seasonRankAccent("#8a6fb0", "light-dark(#6b5290, #a68cc6)", [138, 111, 176]),
+  radium: { ...GENESIS_COLOR, glow: GENESIS_COLOR.bar },
+};
+
+/** Accent for the tier at `index` in `SEASON_RANKS`; out of range clamps to Bronze. */
+export function seasonRankColor(index: number): SeasonRankColor {
+  return SEASON_RANK_COLORS[(SEASON_RANKS[index] ?? SEASON_RANKS[0]).key];
 }
 
 /** Stable grade palette shared by the radar and level indicators. */

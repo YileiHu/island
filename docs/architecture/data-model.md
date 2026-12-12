@@ -25,13 +25,15 @@
 | `growth_capabilities` | 养成能力（等级 + 证据） | `level` 1–6 为 CHECK；`half_life` / `portability` / `status` 枚举；`target_level` 可空；`last_evidence_at` / `last_reviewed_at` 是 UTC 时间戳 |
 | `growth_evidence` | 能力证据 | `kind` = `artifact`/`feedback`/`metric`/`usage`；`happened_on` 本地日期；能力删除级联 |
 | `growth_snapshots` | 校准快照（只增不改） | 每次 `reviewGrowthCapability` 或过期挑战通过时写一条；能力删除级联 |
-| `growth_seasons` | 养成赛季（12 周） | `closed_at` 为空即进行中；`start_date`/`end_date` 本地日期；`theme` 是海报用的标签调色板键（默认 `violet`）；封面事实源是 `growth_media`（`transform` 存赛季封面选区）；文件存在 `%APPDATA%/island/growth-covers/` 并由 `growth-cover://` 提供；结算写入 `outcome`；删除赛季时挑战保留并失去赛季 |
-| `growth_challenges` | 挑战（Boss 战） | `status` = `open`/`passed`/`failed`/`abandoned`；`difficulty_level` 1–6；`sort_order` 是赛季内手动顺序（列表拖拽写回，0 起）；定义字段 `description`（概述）/ `criteria`（通过标准）；2.0.0 schema 不含 `goal`；`body` 是随时可编辑的 Markdown「过程」；`reflection` 是结算后的复盘；已结算行只锁能力/赛季/难度，过程 / 复盘仍可更新；能力删除级联，赛季删除置空 |
+| `growth_seasons` | 养成赛季（一个自然季度） | `start_date`/`end_date` 必须是整季区间（1/1–3/31 … 10/1–12/31），当前季度的行由 `ensureCurrentGrowthSeason()` 自动创建，不能手动新建；`closed_at` 为空即进行中，结算写入 `outcome`；没有主题色与封面列；赛季只能改名与结算，界面上不提供删除（`growth:delete-season` 已移除），需要清理由改数据完成 |
+| `growth_season_rank` | 赛季分源累计与冻结段位 | 与赛季一对一，结算写入 `final_tier`。启动时在事务内更新旧表约束，保留累计积分和已冻结的段位；旧表或旧 v5 备份缺 `finalTier` 时写 null。挑战、校验、首次任务完成在各自事务内累计。 |
+| `growth_season_diary_days` | 已计分日记日期 | 本地日期主键，归属赛季，同一天最多一笔。备份只传日期及赛季归属。 |
+| `growth_challenges` | 挑战（Boss 战） | `status` = `open`/`passed`/`failed`/`abandoned`；`difficulty_level` 1–6（C–SSS，结算时按难度计分）；`sort_order` 是赛季内手动顺序（列表拖拽写回，0 起）；定义字段 `description`（概述）/ `criteria`（通过标准）；2.0.0 schema 不含 `goal`；`body` 是随时可编辑的 Markdown「过程」；`reflection` 是结算后的复盘；已结算行锁能力/赛季/难度，过程 / 复盘仍可更新；能力删除级联，赛季删除置空 |
 | `growth_artifacts` | 作品（可携带证明） | `kind` = `demo`（游戏 Demo）/`doc`/`software`/`release`（大版本更新）/`other`；`note` 是一句话介绍，`body` 是 Markdown 作品说明；`created_on` / `ended_on` 是本地日历起止日期（结束可空）；`url` 是历史链接列，表单不再编辑但详情仍可打开；封面与多图画廊的事实源是 `growth_media`（不提供自由裁剪）；能力删除级联；挑战删除后 `challenge_id` 置空 |
-| `growth_tasks` | 任务（唯一有日期的行动） | `scheduled_date` / `due_date` 本地日期闭区间；`completed_at` 为空即未完成；`capability_id` / `challenge_id` 可空（能力 / 挑战删除时 `SET NULL`），挂挑战时能力必须与挑战一致（挑战补齐空能力）；任务完成不改能力分 |
+| `growth_tasks` | 任务（唯一有日期的行动） | `scheduled_date` / `due_date` 本地日期闭区间；`completed_at` 为空即未完成；`first_completed_at` 记录首次完成，重新打开任务时保留；`capability_id` / `challenge_id` 可空（能力 / 挑战删除时 `SET NULL`），挂挑战时能力必须与挑战一致（挑战补齐空能力）；任务完成不改能力分 |
 | `growth_annual_notes` | 年度总结 | `year` UNIQUE（按年 upsert）；`summary`（一段文字） |
 | `growth_chronicle_entries` | 编年史大事 | `entry_month`（`YYYY-MM`，只到月）+ `text`（一句话纯文字）；按 `entry_month DESC, created_at DESC` 读取 |
-| `growth_media` | 养成模块图片附件 | `owner_type` + `owner_id` 指向赛季 / 作品（后续可扩挑战等）；`file` 是主进程生成的文件名；`sort_order` 是画廊顺序；`is_cover` 标卡片/海报封面（每个 owner 最多一行）；`transform` 是赛季封面的 `{x,y,scale}` 选区 JSON。文件在 `%APPDATA%/island/growth-covers/`，行随 owner 删除由触发器清理 |
+| `growth_media` | 养成模块图片附件 | `owner_type` + `owner_id` 现在只有作品（赛季封面已删除）；`file` 是主进程生成的文件名；`sort_order` 是画廊顺序；`is_cover` 标卡片封面（每个 owner 最多一行）；`transform` 是历史封面的 `{x,y,scale}` 选区 JSON。文件在 `%APPDATA%/island/growth-covers/`，行随 owner 删除由触发器清理 |
 
 ### 语义要点
 
@@ -40,7 +42,7 @@
 - **标签**：正文 `#tag` 与 frontmatter `tags` 合并；写库时用空格连接，读取时按空白拆分。（这是笔记正文标签，与网页资源的旧「资源标签」无关。）
 - **收藏集唯一归属**：笔记 / PDF / 网页资源在任意时刻最多属于一个收藏集，否则视为未分组。笔记与 PDF 的唯一性由读取归一化（`src/shared/collectionUniqueness.ts`，在 `vault:library-summary`、`note-collections:load`、`pdf-collections:load` 处去重）+ 写入侧「移动」语义共同保证；网页资源由 `resources.collection_id` 单列 + `resource_collections` 外键保证。
 - **资源标签表**：2.0.0 schema 只有 `resource_collections` + `resources.collection_id`，不包含旧 `tags` / `resource_tags`。
-- **任务模型**：`growth_tasks` 是应用里唯一有日期的行动，没有状态枚举——`completed_at` 为空即未完成；`scheduled_date` / `due_date` 是起始/截止闭区间（只一边时视为同一天），任务在区间内只出现一次；只有超过截止日期才算逾期，起始日过去只是进行中。任务可选关联一个能力（`capability_id`）和一个挑战（`challenge_id`），后者的能力会补齐前者、冲突拒绝；挑战属于赛季，所以任务经挑战归属赛季，未挂挑战的任务不属于任何赛季。能力 / 挑战删除时任务保留、链接置空；完成不改能力分。没有项目/资料实体：文件关联由能力证据承担。
+- **任务模型**：`growth_tasks` 是应用里唯一有日期的行动，没有状态枚举——`completed_at` 为空即未完成；`first_completed_at` 记录首次完成，重新打开任务时保留；`scheduled_date` / `due_date` 是起始/截止闭区间（只一边时视为同一天），任务在区间内只出现一次；只有超过截止日期才算逾期，起始日过去只是进行中。任务可选关联一个能力（`capability_id`）和一个挑战（`challenge_id`），后者的能力会补齐前者、冲突拒绝；挑战属于赛季，所以任务经挑战归属赛季，未挂挑战的任务不属于任何赛季。能力 / 挑战删除时任务保留、链接置空；完成不改能力分。没有项目/资料实体：文件关联由能力证据承担。
 - **事务表**：2.0.0 schema 不包含旧 GTD 表（`gtd_projects` / `gtd_tasks` / `gtd_project_links`），也不读写它们。
 - **养成（成长量表）**：领域只有权重，能力挂在唯一归属领域下（`domain_id`），不存 0–100 分——`level`（1–6 行为锚点）是唯一手动声明，展示分由等级在渲染层派生，界面把 1–6 显示为 C/B/A/S/SS/SSS。`reviewGrowthCapability` 是唯一手动改分的地方：上调等级必须有 `last_evidence_at > last_reviewed_at` 的新证据，一次最多升一级，且 **A 以上每级需要一个「已通过」的挑战**（`passed 数 >= level - 2`）；下调随时允许。`resolveGrowthChallenge` 是唯一的自动升级路径：过关时等级最多升到挑战难度、写快照、补一条 `usage` 证据。`growth_snapshots` 只增不改，只记等级与备注；超过 90 天没有新证据只派生「待验证」标记，不写库。能力删除级联删证据/快照/挑战/作品；领域在能力存在时不可删。模块尚未随版本发布，schema 只保留终态，不再维护 5→6 档等历史迁移。
 - **养成（P2 已移除的每日状态与投入）**：`growth_state_entries` 与 `growth_effort` 已从 schema 与开发库中删除；主线改由赛季、挑战与任务表达，不再记录工时或每周预算。
@@ -93,7 +95,7 @@
 
 ### 养成备份与替换
 
-手动导出和替换前的自动备份共用校验：引用图片必须完整可读（单图最多 20 MiB），最终 UTF-8 JSON 最多 60 MiB（含 Base64）。用同一导入解析器、图片解码器和恢复逻辑在内存 SQLite 试恢复；通过后才写临时文件并发布。任何备份校验或写盘失败均在写新图片、替换现有行之前中止。旧媒体留到下次启动按引用清理，不误清本次会话未保存的图片草稿。格式保持 v4，导入仍兼容 v3/v4；日记另行备份。
+手动导出和替换前的自动备份共用校验：引用图片必须完整可读（单图最多 20 MiB），最终 UTF-8 JSON 最多 60 MiB（含 Base64）。用同一导入解析器、图片解码器和恢复逻辑在内存 SQLite 试恢复；通过后才写临时文件并发布。任何备份校验或写盘失败均在写新图片、替换现有行之前中止。旧媒体留到下次启动按引用清理，不误清本次会话未保存的图片草稿。格式 v5 保存段位结果、计分日期和任务首次完成时间，兼容导入 v3/v4。日记正文另行备份。
 
 ### 白板 JSON
 
