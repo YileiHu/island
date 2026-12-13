@@ -462,7 +462,6 @@ const en: Translation = {
   "pdf.coverFailed": "Failed to update cover",
   "pdf.coverReset": "Automatic cover restored",
   "pdf.pageCount": "{count} pages",
-  "pdf.uncategorized": "Uncategorized",
   "pdf.openRepoFailed": "Could not open the PDF library folder",
   "pdf.rescanFailed": "Rescan failed",
   "pdf.removeFromCollectionDone": "Removed from \"{name}\"",
@@ -472,7 +471,6 @@ const en: Translation = {
   "pdf.collectionRemovedMissing": "Removed {count} missing PDFs from collections",
   "pdf.reader.fitWidth": "Fit width",
   "pdf.reader.zoom": "Zoom",
-  "pdf.reader.page": "Page",
   "pdf.reader.previous": "Previous page",
   "pdf.reader.next": "Next page",
   "pdf.reader.spread": "Two-page view",
@@ -798,7 +796,6 @@ const en: Translation = {
   "canvas.alignBottom": "Align bottom",
   "canvas.distributeX": "Distribute horizontally",
   "canvas.distributeY": "Distribute vertically",
-  "canvas.savedAt": "Saved {time}",
 
   // Growth
   "nav.growth": "Growth",
@@ -900,7 +897,6 @@ const en: Translation = {
   "growth.capabilityDetailTitle": "Capability details",
   "growth.capability.summary": "Overview",
   "growth.capability.definitionNotes": "Definition & notes",
-  "growth.capability.definitionEmpty": "No definition or notes yet.",
   "growth.capability.challenges": "Challenges",
   "growth.capability.noChallenges": "No challenges yet.",
   "growth.board.weightBar": "Domain weight distribution",

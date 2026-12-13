@@ -2789,12 +2789,6 @@ function backupRef(
   return mapped;
 }
 
-function backupTransform(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  const parsed = parseGrowthCoverTransform(JSON.stringify(value));
-  return parsed === null ? "" : JSON.stringify(parsed);
-}
-
 function backupCounts(bundle: GrowthBackup): GrowthBackupCounts {
   return {
     domains: bundle.domains.length,

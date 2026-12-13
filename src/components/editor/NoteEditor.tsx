@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { EditorState, type Text as CMText, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { indentUnit, syntaxTreeAvailable } from "@codemirror/language";
-import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Columns3, FileText, Pencil, Plus } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Columns3, Pencil, Plus } from "lucide-react";
 import { useT } from "../../i18n";
 import type { Translation } from "../../i18n/zh";
 import { useToast } from "../../lib/toast";

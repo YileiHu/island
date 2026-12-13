@@ -20,7 +20,6 @@ import ConfirmDialog from "../ConfirmDialog";
 import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import { dateKey } from "../../lib/dates";
 import {
   artifactDateForSeason,
   levelGrade,

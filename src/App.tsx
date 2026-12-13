@@ -39,7 +39,7 @@ import { useT } from "./i18n";
 import type { Translation } from "./i18n/zh";
 import { useWorkspace } from "./lib/workspace/WorkspaceProvider";
 import { toggleSidebarCollapsed, useSidebarCollapsed } from "./lib/sidebarState";
-import { libraryVaultPath, makeCanvasDoc, makeNoteDoc, normalizePath, type ModuleId } from "./lib/workspace/types";
+import { libraryVaultPath, makeNoteDoc, normalizePath, type ModuleId } from "./lib/workspace/types";
 import { clearDiaryArchiveCache } from "./lib/diaryCache";
 import { diaryTabTitle, isDiaryNoteTab } from "./lib/diaryVault";
 import { isSameOrInsidePath } from "./lib/paths";

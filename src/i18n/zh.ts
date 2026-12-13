@@ -464,7 +464,6 @@ const zh = {
   "pdf.coverFailed": "封面更新失败",
   "pdf.coverReset": "已恢复自动封面",
   "pdf.pageCount": "{count} 页",
-  "pdf.uncategorized": "未分类",
   "pdf.openRepoFailed": "无法打开 PDF 库文件夹",
   "pdf.rescanFailed": "重新扫描失败",
   "pdf.removeFromCollectionDone": "已从「{name}」移除",
@@ -474,7 +473,6 @@ const zh = {
   "pdf.collectionRemovedMissing": "已从收藏集移除 {count} 个失效的 PDF",
   "pdf.reader.fitWidth": "适合宽度",
   "pdf.reader.zoom": "缩放",
-  "pdf.reader.page": "页码",
   "pdf.reader.previous": "上一页",
   "pdf.reader.next": "下一页",
   "pdf.reader.spread": "双页模式",
@@ -800,7 +798,6 @@ const zh = {
   "canvas.alignBottom": "底端对齐",
   "canvas.distributeX": "水平分布",
   "canvas.distributeY": "垂直分布",
-  "canvas.savedAt": "已保存 {time}",
 
   // Growth (养成)
   "nav.growth": "养成",
@@ -902,7 +899,6 @@ const zh = {
   "growth.capabilityDetailTitle": "能力详情",
   "growth.capability.summary": "概览",
   "growth.capability.definitionNotes": "定义与备注",
-  "growth.capability.definitionEmpty": "还没有填写定义与备注。",
   "growth.capability.challenges": "挑战",
   "growth.capability.noChallenges": "还没有挑战。",
   "growth.board.weightBar": "各领域权重分布",
