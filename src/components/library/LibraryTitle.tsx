@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { Plus } from "lucide-react";
 import { CollectionIcon } from "../../lib/collectionIcons";
+import Button from "../Button";
 
 interface Props {
   title: ReactNode;
@@ -16,12 +18,21 @@ export default function LibraryTitle({ title, icon, count, action }: Props) {
     <>
       {icon !== undefined && icon !== null && (
         <span className="flex-shrink-0 text-tertiary">
-          <CollectionIcon icon={icon} size={14} />
+          <CollectionIcon icon={icon} size={16} />
         </span>
       )}
-      <span className="min-w-0 text-body font-medium text-primary truncate">{title}</span>
-      {count !== undefined && <span className="text-caption text-faint tabular-nums">{count}</span>}
+      <h1 className="min-w-0 truncate" title={typeof title === "string" ? title : undefined}>{title}</h1>
+      {count !== undefined && <span className="shrink-0 text-caption text-tertiary tabular-nums">{count}</span>}
       {action}
     </>
+  );
+}
+
+export function LibraryCreateButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button variant="primary" size="xs" onClick={onClick} title={label}>
+      <Plus size={16} />
+      {label}
+    </Button>
   );
 }

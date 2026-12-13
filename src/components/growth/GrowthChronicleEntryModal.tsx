@@ -14,6 +14,7 @@ interface Props {
   entry: GrowthChronicleEntry | null;
   /** The year the moment belongs to, also the year of the month picker. */
   year: number;
+  defaultMonth?: string;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -23,6 +24,7 @@ export default function GrowthChronicleEntryModal({
   open,
   entry,
   year,
+  defaultMonth,
   onClose,
   onSaved,
 }: Props) {
@@ -39,9 +41,9 @@ export default function GrowthChronicleEntryModal({
     // year-end slot these memories usually belong to.
     const fallback = year === now.getFullYear() ? now.getMonth() + 1 : 12;
     setText(entry?.text ?? "");
-    setMonth(entry ? entry.month.slice(5, 7) : String(fallback).padStart(2, "0"));
+    setMonth(entry ? entry.month.slice(5, 7) : defaultMonth ?? String(fallback).padStart(2, "0"));
     setBusy(false);
-  }, [open, entry, year]);
+  }, [open, entry, year, defaultMonth]);
 
   const monthOptions = useMemo(
     () =>

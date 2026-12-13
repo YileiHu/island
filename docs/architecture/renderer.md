@@ -50,7 +50,10 @@ LibraryDataProvider
 <SplashScreen />
 ```
 
-- 模块导航与文档标签互斥：有激活文档时显示工作区，否则显示当前模块。
+- `IslandHorizon` 只出现在启动页与普通侧栏的剩余空间。`fill` 侧栏保留完整的列表高度。插画从当前主题取色，不参与交互。
+- 系统启用减少动态效果时，CSS 清除延迟和过渡。`lib/motion.ts` 的 `prefersReducedMotion()` 与 `scrollBehavior()` 让启动页、图表、任务、滚动及白板定位跳过动画等待。
+
+- 有激活文档时显示工作区，顶栏同时标明所属模块（日记归养成，其他文档归仓库）与当前标签；没有文档激活时显示当前模块。
 - 默认模块是 `growth`（养成），默认落到「今天」页；所有模块共用左侧栏槽位，没有例外。工作区激活时槽位由 `DocumentSidebar` 占用；但当焦点文档是日记标签时，`GrowthView` 的 `GrowthSidebar` 保持 active（`sidebarActive`），`DocumentSidebar` 的 `ModuleSidebar` 变 inactive——养成页 ↔ 日记标签侧栏不 remount、不换宽，切到普通笔记标签才换回资料库侧栏。
 - `paneStyle(active)` 用 `position:absolute` + `visibility:hidden` + `opacity:0` + `pointer-events:none` 隐藏非活动页；`opacity:0` 让带 transition/transform 的卡片层彻底退出合成，避免切换时残留一帧。**不要改成条件渲染**，否则编辑器/PDF/画布状态会丢；每个 pane 固定 `key`，防止插入模块时 React 复用错 DOM。
 - 当前工具栏作用域：`module:<id>` 或 `doc:single` / `doc:<focusedSide>`。
@@ -73,14 +76,18 @@ LibraryDataProvider
 - `AppSidebarSlotProvider` 在 header 下方创建「全高左侧槽位 + 右侧内容列」。
 - 每个模块用 `<ModuleSidebar active={...}>` 把侧栏 portal 进槽位；`active=false` 时 `display:none`，但组件保持挂载。
 - 只有活动模块的侧栏贡献宽度；不要在每个模块内部再包一层固定宽度侧栏。
-- 侧栏折叠状态在 `src/lib/sidebarState.ts`（`useSyncExternalStore` + localStorage），模块共享。
+- 侧栏折叠状态在 `src/lib/sidebarState.ts`（`useSyncExternalStore` + localStorage），各模块与文档侧栏共用 `CollapsibleSidebar`，收起后通过 `inert` 退出键盘导航。
 - `SidebarNavigation` 在同一个滚动区内跟踪 `NavItem` 的 `aria-current`，挂载和布局变化时直接定位，组内切换时移动玻璃底板。资料库内容和底部全局库各自成组。
 
 ## 工具栏
 
 - `ToolbarProvider` 是一个小型外部 store：`useToolbarContribution(key, contribution)` 注册，`AppToolbar` 按当前 `scopeKey` 读取。
-- `contribution` 支持 `title` / `subtitle` / `tabs` / `controls` / `actions` / `trailing`。调用方用 `useMemo` 保持对象引用稳定。
-- `tabs` 紧跟标题，`trailing` 固定在最右侧（笔记编辑器的编辑 / 阅读切换）。空间不足时按测量宽度依次将 `controls`、`actions` 收进「…」菜单。
+- 今天页专注写作时，`GrowthView` 隐藏侧栏并通过 `hideSidebar` 隐藏工具栏折叠按钮，不写入全局折叠偏好。
+- 文档专注由 `App` 按当前笔记路径调用 `useWritingFocus`。与今天页共用可配置的 `writingFocus` 快捷键，默认 Ctrl+Shift+F。专注时 `DocumentWorkspace` 隐藏另一窗格和分隔条，保留挂载、分屏比例和工作区状态。
+- `contribution` 支持 `title` / `subtitle` / `tabs` / `search` / `controls` / `actions` / `trailing`。调用方用 `useMemo` 保持对象引用稳定。
+- `tabs` 放常驻切换器。有搜索框时紧跟 `search`（笔记搜索范围），其余紧跟标题（年份、赛季）。`trailing` 固定在最右侧，保留主操作及当前模式，包括编辑 / 阅读、白板分组、PDF 单双页与翻页。标题过长时截断，悬停显示名称和路径。搜索框保留输入焦点，排序等次要控件用 `controls`。宽度不足时优先将能腾出空间的 `actions` 放进「…」，再考虑 `controls`。
+- 文档打开时顶部模块只高亮来源图标，标签保留当前页样式。PDF、网页的来源行用 `NavItem parentActive`，选中底只跟随「全部」或当前收藏集。快捷键提示用 `shortcutTitle`，可配置组合键从当前设置读取。
+- 笔记、日记和白板在工具栏副标题共用 `SaveStatus`。写入结果与 dirty 分开，写入期间再编辑，旧写入成功后仍显示未保存。
 - 新增模块/文档类型时，给自己的作用域注册贡献；缺省时 `AppToolbar` 使用 `fallback`。
 
 ## 工作区
@@ -108,6 +115,7 @@ LibraryDataProvider
 - `diary:vault-changed` 由 `App` 唯一协调：更新 `diaryVaultPath` → `closeVaultDocs(previousPath)`（按标签 `path` 位于旧根内也关闭）→ 清 `diaryCache` → `settings.refresh()` → 派发 `vaults-changed`。
 - 激活文档会把 `library` 切到它所属的库；用户手动切换库后，直到下次激活文档才覆盖。日记标签例外，不改变资料库选择。
 - `DocumentWorkspace` 维护分屏比例（默认 50%，最小 25%），拖动时直接改 DOM 宽度，不 setState 每一帧；模块页隐藏工作区但不卸载，阅读位置/缩放得以保留。
+- 分屏标签标出左右，当前窗格顶部显示强调线。鼠标与窗格内键盘焦点同步 `focused`，忽略 portal。侧栏与分屏共用 `resizeSeparator`，聚焦分隔条后支持左右键、Home / End，双击恢复默认宽度。
 
 ## 资料库数据
 

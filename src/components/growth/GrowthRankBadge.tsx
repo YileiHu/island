@@ -1,3 +1,4 @@
+import { useGrowthMilestone } from "../../lib/useGrowthMilestone";
 import { useId } from "react";
 import { SEASON_RANK_COLORS, seasonRankColor } from "../../lib/colors";
 import type { GrowthSeasonRankTier } from "../../shared/models";
@@ -36,19 +37,26 @@ export default function GrowthRankBadge({
   index,
   className = "",
   glowColor,
+  seasonId,
+  settled,
+  stars = 0,
 }: {
   index: number;
   className?: string;
   glowColor?: string;
+  seasonId?: number;
+  settled?: boolean;
+  stars?: number;
 }) {
   const id = useId();
+  const badge = useGrowthMilestone(seasonId, index + stars, settled);
   const tier = SEASON_RANKS[index].key;
   const { src, scale, motif } = artwork[tier];
   const grade = centerGrade[tier];
   const gradeRim = tier === "radium";
   const offset = tier === "gold" ? -2.5 : 0;
   const centerTransform = `translate(${150 + offset} 138) scale(${scale}) translate(-150 -138)`;
-  return (
+  const artworkSvg = (
     <svg
       viewBox="0 0 300 300"
       aria-hidden="true"
@@ -56,6 +64,11 @@ export default function GrowthRankBadge({
       style={{ color: seasonRankColor(index).bar, filter: glowColor ? `drop-shadow(0 0 14px ${glowColor})` : undefined }}
     >
       <defs>
+        <linearGradient id={`${id}-bevel`} x2="0" y2="1">
+          <stop stopColor="currentColor" stopOpacity=".85" />
+          <stop offset=".55" stopColor="currentColor" stopOpacity=".08" />
+          <stop offset="1" stopColor="currentColor" stopOpacity=".55" />
+        </linearGradient>
         <clipPath id={`${id}-inset`}><path d={inset} /></clipPath>
         {/* Scaling the artwork crops its baked shadow. Anchor both penumbras to the fixed rim. */}
         <filter id={`${id}-rim-shadow`} x="-25%" y="-25%" width="150%" height="150%">
@@ -140,7 +153,11 @@ export default function GrowthRankBadge({
           <path d={inset} fill="none" stroke="currentColor" strokeWidth="14"
             filter={`url(#${id}-rim-shadow)`} />
         </g>
+        <path d={inset} fill="none" stroke={`url(#${id}-bevel)`} strokeWidth="3" />
       </g>
     </svg>
+  );
+  return seasonId === undefined ? artworkSvg : (
+    <span ref={badge} aria-hidden className="block shrink-0">{artworkSvg}</span>
   );
 }

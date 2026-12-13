@@ -211,10 +211,10 @@ function deriveVariant(
       ? (() => {
           const r = DARK_RAMP[ramp];
           return {
-            base: tone(r.base),
-            surface: tone(r.surface),
-            elevated: tone(r.elevated),
-            hover: tone(r.hover),
+            base: tone(r.base, 0.72),
+            surface: tone(r.surface, 0.78),
+            elevated: tone(r.elevated, 0.82),
+            hover: tone(r.hover, 0.86),
             tint: "255 255 255",
             overlay: "0 0 0",
             primary: tone(DARK_TEXT.primary, 0.55),
@@ -267,7 +267,7 @@ function deriveVariant(
   };
 }
 
-const PAPER_ACCENT_RATIO = 0.09;
+const PAPER_ACCENT_RATIO = 0.055;
 
 /** Light-mode cards sit on a tinted paper instead of pure white. */
 function tintPaper(accent: string, ratio = PAPER_ACCENT_RATIO): string {
@@ -300,10 +300,10 @@ function buildVariant(mode: ColorModeName, seed: ThemeSeed): ThemeVariant {
   if (mode === "light") {
     merged.surfaces = {
       ...merged.surfaces,
-      base: tintTriplet(merged.surfaces.base, seed.accent, 0.06),
-      hover: tintTriplet(merged.surfaces.hover, seed.accent, 0.055),
+      base: tintTriplet(merged.surfaces.base, seed.accent, 0.04),
+      hover: tintTriplet(merged.surfaces.hover, seed.accent, 0.045),
       surface: tintPaper(seed.accent),
-      elevated: tintPaper(seed.accent, 0.052),
+      elevated: tintPaper(seed.accent, 0.035),
     };
     merged.chrome = { ...merged.chrome, surface: tintPaper(seed.accent, 0.03) };
   }
@@ -359,7 +359,8 @@ export const themes: readonly ThemeDef[] = [
     nameEn: "Graphite Ice",
     accent: "#71717a",
     emphasis: "#38bdf8",
-    neutral: { hue: 220, chroma: 0.003 },
+    neutral: { hue: 245, chroma: 0.007 },
+    ramp: "soft",
     dark: {
       primaryHover: "#52525b",
       primaryMuted: "rgba(113, 113, 122, 0.15)",
@@ -376,6 +377,45 @@ export const themes: readonly ThemeDef[] = [
     },
   }),
   theme({
+    mode: "light",
+    id: "parchment",
+    name: "羊皮纸",
+    nameEn: "Parchment",
+    accent: oklchToHex(0.56, 0.096, 57),
+    emphasis: oklchToHex(0.5, 0.071, 156),
+    neutral: { hue: 83, chroma: 0.055 },
+    fx: { bloom: { kind: "linear", angle: 112, opacity: 0.055, fade: 0.44 } },
+  }),
+  theme({
+    mode: "both",
+    id: "mist-isle",
+    name: "雾岛",
+    nameEn: "Mist Isle",
+    accent: oklchToHex(0.56, 0.065, 236),
+    accent2: oklchToHex(0.61, 0.07, 180),
+    emphasis: oklchToHex(0.69, 0.102, 60),
+    neutral: { hue: 232, chroma: 0.022 },
+    ramp: "soft",
+    fx: {
+      pattern: { kind: "contours", scale: 420, opacity: 0.045, weight: 0.85 },
+      bloom: { x: 96, y: 0, size: 105, aspect: 0.65, opacity: 0.105 },
+    },
+  }),
+  theme({
+    mode: "dark",
+    id: "deep-sea",
+    name: "深海",
+    nameEn: "Deep Sea",
+    accent: oklchToHex(0.62, 0.09, 224),
+    accent2: oklchToHex(0.71, 0.087, 178),
+    emphasis: oklchToHex(0.76, 0.1, 78),
+    neutral: { hue: 249, chroma: 0.033 },
+    fx: {
+      pattern: { kind: "waves", scale: 180, opacity: 0.036, weight: 0.85 },
+      bloom: { x: 8, y: -8, size: 90, aspect: 0.78, opacity: 0.14 },
+    },
+  }),
+  theme({
     mode: "both",
     id: "champagne",
     name: "香槟金",
@@ -383,6 +423,7 @@ export const themes: readonly ThemeDef[] = [
     accent: "#c9a86a",
     emphasis: "#0f766e",
     neutral: { hue: 40, chroma: 0.006 },
+    fx: { bloom: { x: 100, y: 0, size: 80, aspect: 0.75, opacity: 0.075 } },
     dark: {
       primaryHover: "#b08d4f",
       primaryMuted: "rgba(201, 168, 106, 0.15)",
@@ -700,7 +741,7 @@ export interface ResolvedAppearance {
   variant: ThemeVariant;
   /** The mode that actually applies (pinned to a supported one if needed). */
   mode: ColorModeName;
-  /** True when the requested mode is unsupported and we forced a theme mode. */
+  /** Single-mode themes lock the controls even if the preference already matches. */
   pinned: boolean;
 }
 
@@ -723,15 +764,12 @@ export function resolveAppearance(
 ): ResolvedAppearance {
   const themeDef = findTheme(themeId);
   const wanted: ColorModeName = modeSetting === "system" ? (systemDark ? "dark" : "light") : modeSetting;
-  if (themeDef.modes.includes(wanted)) {
-    return { theme: themeDef, variant: themeVariant(themeDef, wanted)!, mode: wanted, pinned: false };
-  }
-  const forced = themeDef.modes[0] ?? "dark";
+  const mode = themeDef.modes.includes(wanted) ? wanted : themeDef.modes[0];
   return {
     theme: themeDef,
-    variant: themeVariant(themeDef, forced)!,
-    mode: forced,
-    pinned: true,
+    variant: themeVariant(themeDef, mode)!,
+    mode,
+    pinned: themeDef.modes.length === 1,
   };
 }
 

@@ -1,4 +1,5 @@
 import { Check, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import Spinner from "../Spinner";
 import Badge from "../Badge";
 import ItemRow from "../ItemRow";
 import { useT } from "../../i18n";
@@ -78,10 +79,12 @@ export default function GrowthTaskRow({
         ? dayLabel(range.start, lang, t)
         : `${dayLabel(range.start, lang, t)} – ${dayLabel(range.end, lang, t)}`;
 
+  const dateText = completed && showCompletedDate ? localDateFromStamp(task.completedAt) : rangeLabel;
+  const capability = showCapability ? task.capability : null;
   return (
     <ItemRow
       onPrimaryClick={onOpen}
-      tooltip={task.notes.trim() || undefined}
+      tooltip={task.notes.trim() || task.title}
       menuItems={[
         {
           label: t["menu.edit"],
@@ -104,55 +107,51 @@ export default function GrowthTaskRow({
         <button
           type="button"
           aria-pressed={completed}
+          aria-disabled={toggling}
           aria-label={toggleLabel}
           title={toggleLabel}
           onClick={(event) => {
             event.stopPropagation();
             if (!toggling) onToggle();
           }}
-          className={`relative flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border transition-colors ${
-            completed
-              ? "border-accent bg-accent text-on-accent"
-              : toggling
-                ? "border-accent text-[var(--accent-text)]"
-                : "border-strong/50 text-transparent hover:border-accent hover:text-[var(--accent-text)]"
-          }`}
+          aria-busy={toggling}
+          className="group/check -my-0.5 flex size-6 shrink-0 items-center justify-center rounded-chip"
         >
-          {toggling && (
-            <span className="growth-check-ripple pointer-events-none absolute inset-[-4px] rounded-full border border-[var(--accent)]" />
-          )}
-          <Check size={12} />
+          <span className={`relative flex size-[18px] items-center justify-center rounded-chip border transition-colors ${
+            toggling
+              ? "border-accent text-[var(--accent-text)]"
+              : completed
+                ? "border-success/50 bg-success/10 text-success"
+                : "border-strong text-transparent group-hover/check:border-accent group-hover/check:text-[var(--accent-text)]"
+          }`}>
+            {toggling && !completed && (
+              <span className="growth-check-ripple pointer-events-none absolute inset-[-4px] rounded-full border border-[var(--accent)]" />
+            )}
+            {toggling ? <Spinner size={12} className="motion-reduce:animate-none" /> : <Check size={12} strokeWidth={2.5} />}
+          </span>
         </button>
       }
-      title={
-        <span className={completed ? "text-faint line-through" : "text-primary"}>
-          {task.title}
-        </span>
-      }
-      meta={
-        <span className="flex flex-shrink-0 items-center gap-2">
-          {showCapability && task.capability && (
-            <Badge palette={palette} className="max-w-[9rem] flex-shrink-0 truncate">
-              {task.capability.name}
-            </Badge>
-          )}
-          {showCompletedDate && completed ? (
-            <span className="flex-shrink-0 text-caption tabular-nums text-faint">
-              {localDateFromStamp(task.completedAt)}
+      title={(
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className={completed ? "truncate text-muted line-through" : "line-clamp-2 whitespace-normal break-words text-primary"}>
+            {task.title}
+          </span>
+          {(capability || dateText) && (
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              {dateText && (
+                <span className={`whitespace-normal text-caption tabular-nums ${overdue ? "text-danger" : "text-tertiary"}`}>
+                  {dateText}
+                </span>
+              )}
+              {capability && (
+                <Badge palette={completed ? undefined : palette} className="max-w-full">
+                  <span className="truncate">{capability.name}</span>
+                </Badge>
+              )}
             </span>
-          ) : (
-            rangeLabel && (
-              <span
-                className={`flex-shrink-0 text-caption tabular-nums ${
-                  overdue ? "text-danger" : "text-faint"
-                }`}
-              >
-                {rangeLabel}
-              </span>
-            )
           )}
         </span>
-      }
+      )}
     />
   );
 }

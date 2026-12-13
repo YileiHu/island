@@ -95,13 +95,13 @@ export default function OutlineCard({
       if (probe) {
         // Distance from the pane's left edge to where the text actually
         // starts: the probe's own box plus its left padding (the editor's
-        // .cm-content carries the 32px there, the preview's parent does).
+        // .cm-content carries the inset, the preview's parent does).
         gutter = probe.getBoundingClientRect().left - host.getBoundingClientRect().left + padding;
       } else {
         // Content not mounted yet (CodeMirror builds .cm-content after this
         // effect): fall back to the centred-column arithmetic.
         const textWidth = Math.min(values.content_width, hostWidth);
-        gutter = (hostWidth - textWidth) / 2 + 32;
+        gutter = (hostWidth - textWidth) / 2 + Math.min(40, Math.max(16, hostWidth * 0.06));
       }
       const needed = CARD_INSET + CARD_WIDTH + MIN_GAP;
       // Wait for extra room before reopening during a resize. PDF also keeps

@@ -7,6 +7,7 @@ import ConfirmDialog from "../ConfirmDialog";
 import ItemRow from "../ItemRow";
 import EmptyState from "../EmptyState";
 import SectionCard from "../SectionCard";
+import GrowthSectionHeading from "./GrowthSectionHeading";
 import type { MarkdownEditorHandle } from "../MarkdownEditorField";
 import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
@@ -57,7 +58,7 @@ interface Props {
 
 function Paragraph({ children }: { children: ReactNode }) {
   return (
-    <p className="whitespace-pre-wrap text-body leading-relaxed text-secondary">{children}</p>
+    <p className="max-w-[800px] whitespace-pre-wrap text-body leading-[1.85] text-secondary [overflow-wrap:anywhere]">{children}</p>
   );
 }
 
@@ -188,10 +189,8 @@ export default function GrowthChallengeDetail({
     ),
   ];
   const isSettled = challenge.status !== "open";
-  const editBodyClassName = twoColumn ? "flex min-h-0 flex-1 flex-col p-0" : "p-0";
-  const displayBodyClassName = twoColumn
-    ? "min-h-0 flex-1 overflow-y-auto p-3"
-    : "p-3";
+  const readingSection = twoColumn ? "flex min-h-0 flex-1 flex-col" : "";
+  const readingBody = twoColumn ? "min-h-0 flex-1 overflow-y-auto pr-1" : "";
 
   const summaryCard = (
     <GrowthInfoCard
@@ -200,7 +199,7 @@ export default function GrowthChallengeDetail({
       className="flex-shrink-0"
       intro={challenge.description}
       badges={(
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="outline" className="flex items-center gap-1">
             <ChallengeStatusIcon value={challenge.status} />
             {t[CHALLENGE_STATUS_KEYS[challenge.status]]}
@@ -213,12 +212,21 @@ export default function GrowthChallengeDetail({
         </div>
       )}
     >
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+      {challenge.criteria.trim() && (
+        <div className="space-y-1 border-l-2 border-accent/50 pl-3">
+          <span className="block text-caption font-medium text-secondary">
+            {t["growth.challengeCriteria"]}
+          </span>
+          <Paragraph>{challenge.criteria}</Paragraph>
+        </div>
+      )}
+
+      <dl className={`grid gap-x-6 gap-y-3 ${width >= 1060 ? "grid-cols-4" : "grid-cols-2"}`}>
         {challenge.capabilityName && (
           <div className="min-w-0">
-            <dt className="text-caption text-faint">{t["growth.challengeCapability"]}</dt>
-            <dd className="mt-0.5 flex min-w-0 items-center gap-0.5">
-              <span className="truncate text-caption text-secondary">
+            <dt className="field-label">{t["growth.challengeCapability"]}</dt>
+            <dd className="flex min-w-0 items-center gap-1">
+              <span className="truncate text-control text-secondary">
                 {challenge.capabilityName}
               </span>
               {challenge.capabilityId !== null && (
@@ -237,38 +245,27 @@ export default function GrowthChallengeDetail({
         )}
         {challenge.seasonTitle && (
           <div className="min-w-0">
-            <dt className="text-caption text-faint">{t["growth.challengeSeason"]}</dt>
-            <dd className="mt-0.5 truncate text-caption text-secondary">
+            <dt className="field-label">{t["growth.challengeSeason"]}</dt>
+            <dd className="truncate text-control text-secondary">
               {challenge.seasonTitle}
             </dd>
           </div>
         )}
         <div className="min-w-0">
-          <dt className="text-caption text-faint">{t["growth.challengeCreatedOn"]}</dt>
-          <dd className="mt-0.5 text-caption tabular-nums text-secondary">
+          <dt className="field-label">{t["growth.challengeCreatedOn"]}</dt>
+          <dd className="text-control tabular-nums text-secondary">
             {localDateFromStamp(challenge.createdAt)}
           </dd>
         </div>
         {challenge.resolvedOn && (
           <div className="min-w-0">
-            <dt className="text-caption text-faint">{t["growth.challengeResolvedOn"]}</dt>
-            <dd className="mt-0.5 text-caption tabular-nums text-secondary">
+            <dt className="field-label">{t["growth.challengeResolvedOn"]}</dt>
+            <dd className="text-control tabular-nums text-secondary">
               {challenge.resolvedOn}
             </dd>
           </div>
         )}
       </dl>
-
-      {challenge.criteria.trim() && (
-        <div className="rounded-card border border-strong/40 p-3">
-          <span className="block text-caption font-medium text-muted">
-            {t["growth.challengeCriteria"]}
-          </span>
-          <div className="mt-1">
-            <Paragraph>{challenge.criteria}</Paragraph>
-          </div>
-        </div>
-      )}
     </GrowthInfoCard>
   );
 
@@ -343,13 +340,11 @@ export default function GrowthChallengeDetail({
     <p className="text-caption text-faint">{t["growth.challengeReflectionEmpty"]}</p>
   );
 
-  const processCard = (
-    <SectionCard
-      title={t["growth.challengeProcess"]}
-      headerActions={processEditAction}
-      className={twoColumn ? "flex min-h-0 flex-1 flex-col" : ""}
-      bodyClassName={processEditing ? editBodyClassName : displayBodyClassName}
-    >
+  const processSection = (
+    <section className={readingSection}>
+      <GrowthSectionHeading title={t["growth.challengeProcess"]}>
+        {processEditAction}
+      </GrowthSectionHeading>
       {processEditing ? (
         <GrowthCardEditor
           value={processDraft}
@@ -364,18 +359,16 @@ export default function GrowthChallengeDetail({
           onCancel={exitProcessEdit}
         />
       ) : (
-        processBody
+        <div className={readingBody}>{processBody}</div>
       )}
-    </SectionCard>
+    </section>
   );
 
-  const reflectionCard = isSettled ? (
-    <SectionCard
-      title={t["growth.challengeReflection"]}
-      headerActions={reflectionEditAction}
-      className={twoColumn ? "flex min-h-0 flex-1 flex-col" : ""}
-      bodyClassName={reflectionEditing ? editBodyClassName : displayBodyClassName}
-    >
+  const reflectionSection = isSettled ? (
+    <section className={readingSection}>
+      <GrowthSectionHeading title={t["growth.challengeReflection"]}>
+        {reflectionEditAction}
+      </GrowthSectionHeading>
       {reflectionEditing ? (
         <GrowthCardEditor
           value={reflectionDraft}
@@ -389,9 +382,9 @@ export default function GrowthChallengeDetail({
           onCancel={exitReflectionEdit}
         />
       ) : (
-        reflectionBody
+        <div className={readingBody}>{reflectionBody}</div>
       )}
-    </SectionCard>
+    </section>
   ) : null;
 
   const sideSections = (
@@ -454,7 +447,7 @@ export default function GrowthChallengeDetail({
                       <img
                         src={growthCoverUrl(artifact.cover)}
                         alt=""
-                        className="h-6 w-10 rounded-control object-cover"
+                        className="h-6 w-10 rounded-chip object-cover"
                       />
                     )}
                     <Badge variant="outline" className="flex-shrink-0">
@@ -514,19 +507,19 @@ export default function GrowthChallengeDetail({
           className={`w-full ${twoColumn ? "flex h-full min-h-0 flex-col" : ""}`}
         >
           {twoColumn ? (
-            <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-[minmax(0,1fr)_380px] gap-4">
+            <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-[minmax(0,1fr)_380px] gap-6">
               <div className="flex min-h-0 flex-col gap-4">
                 {summaryCard}
-                {processCard}
-                {reflectionCard}
+                {processSection}
+                {reflectionSection}
               </div>
               <div className="flex min-h-0 flex-col gap-4">{sideSections}</div>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-6">
               {summaryCard}
-              {processCard}
-              {reflectionCard}
+              {processSection}
+              {reflectionSection}
               {sideSections}
             </div>
           )}

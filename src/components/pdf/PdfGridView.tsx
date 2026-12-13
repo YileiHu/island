@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { useEffect, useMemo, type ReactNode, type MouseEvent, type RefObject } from "react";
+import { useElementSize } from "../useElementSize";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Skeleton } from "../Skeleton";
-import EmptyState from "../EmptyState";
 import PdfCard from "./PdfCard";
 import { relKey, type PdfCollectionData, type PdfDocument } from "./types";
 
-const COLUMN_MIN = 150;
-const GAP = 16;
+const COLUMN_MIN = 164;
+const GAP = 24;
 
 interface Props {
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -14,7 +14,7 @@ interface Props {
   collections: PdfCollectionData[];
   activeCollection: PdfCollectionData | null;
   loading: boolean;
-  emptyText: string;
+  emptyState: ReactNode;
   selecting: boolean;
   selectedIds: ReadonlySet<number>;
   onOpen: (doc: PdfDocument) => void;
@@ -32,7 +32,7 @@ export default function PdfGridView({
   collections,
   activeCollection,
   loading,
-  emptyText,
+  emptyState,
   selecting,
   selectedIds,
   onOpen,
@@ -43,14 +43,13 @@ export default function PdfGridView({
   onShowInFolder,
   onDocUpdated,
 }: Props) {
-  const gridRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+  const [gridRef, { width }] = useElementSize<HTMLDivElement>();
 
   // Column count follows the same auto-fill rule as the non-virtualized grid,
   // so row chunking matches what CSS would have produced.
   const columns = Math.max(1, Math.floor((width + GAP) / (COLUMN_MIN + GAP)));
   const columnWidth = width > 0 ? (width - GAP * (columns - 1)) / columns : COLUMN_MIN;
-  const rowEstimate = Math.round((columnWidth * 4) / 3 + 92);
+  const rowEstimate = Math.round((columnWidth * 4) / 3 + 98 + GAP);
 
   const rows = useMemo(() => {
     const out: PdfDocument[][] = [];
@@ -78,28 +77,18 @@ export default function PdfGridView({
   });
 
   useEffect(() => {
-    const el = gridRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver((entries) => {
-      setWidth(entries[0].contentRect.width);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [loading, documents.length]);
-
-  useEffect(() => {
     virtualizer.measure();
-  }, [virtualizer, columns]);
+  }, [virtualizer, columns, rowEstimate]);
 
   if (loading && documents.length === 0) {
     return (
       <div
-        className="grid gap-4"
-        style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))" }}
+        className="mx-auto grid max-w-screen-2xl"
+        style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${COLUMN_MIN}px), 1fr))`, gap: GAP }}
       >
         {Array.from({ length: 12 }, (_, i) => (
           <div key={i}>
-            <Skeleton className="w-full aspect-[3/4] rounded-card" />
+            <Skeleton className="w-full aspect-[3/4] rounded-control" />
             <Skeleton className="h-3 w-4/5 mt-2" />
             <Skeleton className="h-2.5 w-2/5 mt-1.5" />
           </div>
@@ -109,11 +98,11 @@ export default function PdfGridView({
   }
 
   if (documents.length === 0) {
-    return <EmptyState size="module" text={emptyText} />;
+    return emptyState;
   }
 
   return (
-    <div ref={gridRef} style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+    <div ref={gridRef} className="relative mx-auto max-w-screen-2xl" style={{ height: virtualizer.getTotalSize() }}>
       {virtualizer.getVirtualItems().map((virtualRow) => {
         const rowDocs = rows[virtualRow.index] ?? [];
         return (

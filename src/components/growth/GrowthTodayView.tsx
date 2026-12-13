@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Lock, NotebookPen, Star, Trash2 } from "lucide-react";
+import { BookOpen, Lock, NotebookPen, Star, Sunrise, Sunset, Trash2 } from "lucide-react";
+import WritingFocusButton from "../WritingFocusButton";
+import { useWritingFocus } from "../../lib/useWritingFocus";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
 import DiaryRenameModal from "../DiaryRenameModal";
@@ -43,15 +45,10 @@ interface Props {
   onOpenSeason: (seasonId: number | null) => void;
 }
 
-function dateLabel(date: string, lang: "zh" | "en"): string {
+function dateLabel(date: string, lang: "zh" | "en", options: Intl.DateTimeFormatOptions) {
   const value = new Date(`${date}T00:00:00`);
   if (Number.isNaN(value.getTime())) return date;
-  return value.toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-  });
+  return value.toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US", options);
 }
 
 /**
@@ -75,7 +72,9 @@ export default function GrowthTodayView({
   const vault = useDiaryVault();
   const { settingsReady, vaultPath, vaultLock, diaryReady, locked } = vault;
   const [sizeRef, size] = useElementSize<HTMLDivElement>();
-  const today = dateKey(new Date());
+  const now = new Date();
+  const today = dateKey(now);
+  const SunIcon = now.getHours() < 12 ? Sunrise : Sunset;
   const [todayPath, setTodayPath] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [todayError, setTodayError] = useState(false);
@@ -85,7 +84,7 @@ export default function GrowthTodayView({
   const { names, setName } = useDiaryNames(vaultPath, diaryReady);
   const [renamePath, setRenamePath] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const diaryName = names.get(today) ?? "";
+  const diaryName = diaryReady && todayPath ? names.get(today) ?? "" : "";
 
   useEffect(() => {
     setRenamePath(null);
@@ -133,7 +132,7 @@ export default function GrowthTodayView({
 
   // The home page should not flash the "no entry today" state before the
   // first read lands; the skeleton itself only appears if the read is slow.
-  const todayPending = active && !loaded && !todayError;
+  const todayPending = active && diaryReady && !loaded && !todayError;
   useEffect(() => {
     if (!todayPending) {
       setShowSkeleton(false);
@@ -199,83 +198,54 @@ export default function GrowthTodayView({
     }
   }, [todayPath, today, vaultPath, workspace, showToast, t, setStar, setName, refresh]);
 
-  const toolbar = useMemo<ToolbarContribution>(() => {
-    const text = dateLabel(today, lang);
-    const canLock = Boolean(vaultPath && diaryReady);
-    return {
-      subtitle: (
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 whitespace-nowrap text-caption text-faint" title={text}>{text}</span>
-          {diaryReady && todayPath && diaryName && (
-            <span className="min-w-0 truncate text-body font-medium text-[var(--accent-text)]" title={diaryName}>
-              {diaryName}
-            </span>
-          )}
-          {diaryReady && todayPath && <RenameButton onClick={() => setRenamePath(todayPath)} />}
-        </div>
-      ),
-      actions: canLock && vaultPath ? (
-        <>
-          {todayPath && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={starred.has(today) ? t["growth.diary.starRemove"] : t["growth.diary.starAdd"]}
-              aria-label={starred.has(today) ? t["growth.diary.starRemove"] : t["growth.diary.starAdd"]}
-              onClick={() => {
-                void toggleStar(today);
-              }}
-            >
-              <Star size={14} fill={starred.has(today) ? "currentColor" : "none"} />
-            </Button>
-          )}
-          {todayPath && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={t["growth.diary.deleteToday"]}
-              aria-label={t["growth.diary.deleteToday"]}
-              onClick={() => setConfirmDelete(true)}
-            >
-              <Trash2 size={14} />
-            </Button>
-          )}
+  const canWrite = Boolean(diaryReady && todayPath && !todayTab);
+  const { active: focused, toggle: toggleFocus } = useWritingFocus(active && canWrite ? todayPath : null);
+  const starLabel = starred.has(today) ? t["growth.diary.starRemove"] : t["growth.diary.starAdd"];
+  const toolbar = useMemo<ToolbarContribution>(() => ({
+    hideSidebar: focused,
+    actions: diaryReady && vaultPath ? (
+      <>
+        {todayPath && !focused && (
           <Button
             variant="ghost"
             size="icon-sm"
-            title={t["growth.diary.lock"]}
-            aria-label={t["growth.diary.lock"]}
-            onClick={() => {
-              void vaultLock.lock(vaultPath).catch(() => {
-                showToast(t["common.actionFailed"], "error");
-              });
-            }}
+            title={t["growth.diary.deleteToday"]}
+            aria-label={t["growth.diary.deleteToday"]}
+            onClick={() => setConfirmDelete(true)}
           >
-            <Lock size={14} />
+            <Trash2 size={16} />
           </Button>
-        </>
-      ) : undefined,
-    };
-  }, [
-    today, lang, vaultPath, diaryReady, diaryName, vaultLock, showToast, t, todayPath, starred, toggleStar,
-  ]);
+        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title={t["growth.diary.lock"]}
+          aria-label={t["growth.diary.lock"]}
+          onClick={() => {
+            void vaultLock.lock(vaultPath).catch(() => {
+              showToast(t["common.actionFailed"], "error");
+            });
+          }}
+        >
+          <Lock size={16} />
+        </Button>
+      </>
+    ) : undefined,
+  }), [focused, vaultPath, diaryReady, vaultLock, showToast, t, todayPath]);
   useToolbarContribution("growth:today-actions", toolbar);
-
-  if (!settingsReady) {
-    return <SkeletonRows count={7} className="p-2" />;
-  }
-  if (!diaryReady) {
-    return (
-      <GrowthDiaryVaultEmpty
-        vault={vault}
-        onUnlock={() => vaultLock.requestUnlock(vaultPath, refresh)}
-      />
-    );
-  }
 
   const currentSeason = seasons.find((season) => season.closedAt === null) ?? null;
 
   const renderTodayLeft = () => {
+    if (!settingsReady) return <SkeletonRows count={7} className="p-2" />;
+    if (!diaryReady) {
+      return (
+        <GrowthDiaryVaultEmpty
+          vault={vault}
+          onUnlock={() => vaultLock.requestUnlock(vaultPath, refresh)}
+        />
+      );
+    }
     if (!loaded) {
       return showSkeleton
         ? <SkeletonRows count={7} className="p-2" />
@@ -353,43 +323,74 @@ export default function GrowthTodayView({
     );
   };
 
-  const wide = size.width >= 1000;
+  const stacked = !focused && size.width < 880;
+  const date = dateLabel(today, lang, {
+    year: "numeric", weekday: "long",
+    ...(diaryName ? { month: "long", day: "numeric" } : {}),
+  });
+  const title = diaryName || dateLabel(today, lang, { month: "long", day: "numeric" });
 
-  const rightRail = (
-    <aside
-      className={`flex min-h-0 flex-col gap-2 ${wide ? "w-[440px] flex-shrink-0" : "min-h-[420px]"}`}
-    >
-      <GrowthSeasonRankSummary
-        season={currentSeason}
-        showNext
-        onOpen={() => onOpenSeason(currentSeason?.id ?? null)}
-      />
-      <div className="flex min-h-0 flex-1 flex-col">
-        <GrowthTasksCard
-          tasks={tasks}
-          capabilityColors={capabilityColors}
-          onOpenTask={onOpenTask}
-          onDeleteTask={onDeleteTask}
-          onTaskToggled={onTaskToggled}
-          onChanged={onChanged}
-        />
-      </div>
-    </aside>
-  );
-
+  // Keep both the editor and the quick-add draft mounted across layout changes.
   return (
     <div ref={sizeRef} className="flex h-full min-h-0 flex-col">
-      {wide ? (
-        <div className="flex h-full min-h-0 gap-2 p-2">
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">{renderTodayLeft()}</div>
-          {rightRail}
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 [scrollbar-gutter:stable]">
-          <div className="flex min-h-[420px] min-w-0 flex-col">{renderTodayLeft()}</div>
-          {rightRail}
-        </div>
-      )}
+      <div className={`flex min-h-0 flex-1 ${stacked ? "flex-col overflow-y-auto" : ""}`}>
+        <section className={`flex min-w-0 flex-col ${stacked
+          ? canWrite ? "h-[72%] min-h-[380px] shrink-0" : "min-h-[350px] shrink-0"
+          : "min-h-0 flex-1"}`}>
+          <header className="mx-auto w-full max-w-[var(--content-width)] shrink-0 px-[clamp(16px,6%,40px)] pt-6">
+            <div className="flex min-h-8 items-center justify-between gap-2">
+              <time dateTime={today} className="inline-flex items-center gap-2 text-control font-medium tabular-nums tracking-wide text-[var(--accent-text)]">
+                <SunIcon aria-hidden size={17} strokeWidth={1.6} />
+                {date}
+              </time>
+              {canWrite && <WritingFocusButton active={focused} onToggle={toggleFocus} />}
+            </div>
+            <div className="mt-1 flex items-center gap-1">
+              <h2 className="mr-1 truncate font-serif text-3xl font-semibold leading-snug text-primary" title={title}>
+                {title}
+              </h2>
+              {diaryReady && todayPath && (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    active={starred.has(today)}
+                    aria-pressed={starred.has(today)}
+                    title={starLabel}
+                    aria-label={starLabel}
+                    onClick={() => void toggleStar(today)}
+                  >
+                    <Star size={15} fill={starred.has(today) ? "currentColor" : "none"} />
+                  </Button>
+                  <RenameButton onClick={() => setRenamePath(todayPath)} />
+                </>
+              )}
+            </div>
+          </header>
+          <div className={`flex flex-1 flex-col ${canWrite ? "min-h-0" : "overflow-y-auto py-4"}`}>{renderTodayLeft()}</div>
+        </section>
+        <aside className={focused ? "hidden" : `flex flex-col gap-4 p-4 ${stacked
+          ? "h-[75%] min-h-[430px] shrink-0"
+          : "min-h-0 w-[clamp(320px,34%,420px)] shrink-0 pl-0"}`}>
+          <div className="flex min-h-0 flex-1 flex-col">
+            <GrowthTasksCard
+              tasks={tasks}
+              capabilityColors={capabilityColors}
+              onOpenTask={onOpenTask}
+              onDeleteTask={onDeleteTask}
+              onTaskToggled={onTaskToggled}
+              onChanged={onChanged}
+            />
+          </div>
+          <div className="shrink-0">
+            <GrowthSeasonRankSummary
+              season={currentSeason}
+              showNext
+              onOpen={() => onOpenSeason(currentSeason?.id ?? null)}
+            />
+          </div>
+        </aside>
+      </div>
       {diaryReady && (
         <DiaryRenameModal
           open={active && renamePath !== null && renamePath === todayPath}
@@ -399,7 +400,7 @@ export default function GrowthTodayView({
         />
       )}
       <ConfirmDialog
-        open={active && confirmDelete && todayPath !== null}
+        open={active && diaryReady && confirmDelete && todayPath !== null}
         message={t["growth.diary.deleteConfirm"].replace("{name}", diaryName || today)}
         confirmLabel={t["menu.moveToTrash"]}
         onConfirm={confirmDeleteToday}

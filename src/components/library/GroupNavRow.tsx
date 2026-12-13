@@ -6,7 +6,7 @@ import { CollectionIcon } from "../../lib/collectionIcons";
 import type { MenuItem } from "../ContextMenu";
 import NavItem from "../NavItem";
 import CollectionIconPicker from "./CollectionIconPicker";
-import { Pencil, Shapes, Trash2 } from "lucide-react";
+import { FolderInput, Pencil, Shapes, Trash2 } from "lucide-react";
 import { CSS } from "@dnd-kit/utilities";
 
 export interface GroupNavRowSortable {
@@ -26,7 +26,7 @@ interface Props {
   active: boolean;
   index?: number;
   className?: string;
-  /** Ring highlight used when a note/PDF cannot be dropped here but hovers. */
+  /** A compatible note or PDF currently hovers over this collection. */
   highlight?: boolean;
   sortable?: GroupNavRowSortable;
   onSelect: () => void;
@@ -88,8 +88,8 @@ export default function GroupNavRow({
         } ${className}`}
         onClick={onSelect}
         onContextMenu={(event) => onContextMenu(event, menuItems)}
-        leading={<CollectionIcon icon={icon} size={14} />}
-        label={name}
+        leading={highlight ? <FolderInput size={16} className="text-[var(--accent-text)]" /> : <CollectionIcon icon={icon} size={16} />}
+        label={highlight ? <span className="font-semibold text-[var(--accent-text)]">{name}</span> : name}
         trailing={count}
       />
       <CollectionIconPicker

@@ -1,6 +1,5 @@
 import { Trophy } from "lucide-react";
 import ItemRow from "../ItemRow";
-import SectionCard from "../SectionCard";
 import { useT } from "../../i18n";
 import { daysUntil, shortDateRange } from "../../lib/dates";
 import type { GrowthSeason } from "../../shared/models";
@@ -9,9 +8,9 @@ import GrowthRankBadge from "./GrowthRankBadge";
 import GrowthRankProgress, { GrowthRankStatus } from "./GrowthRankProgress";
 
 /**
- * Compact season rank card for the Today rail. Shows the mini badge, the
+ * Compact season rank row for the Today rail. Shows the mini badge, the
  * season's dates / days left, the current score and the distance to the next
- * tier; the whole card opens the season page.
+ * tier; the whole row opens the season page.
  */
 export default function GrowthSeasonRankSummary({
   season,
@@ -25,19 +24,17 @@ export default function GrowthSeasonRankSummary({
   const { t } = useT();
   if (!season) {
     return (
-      <SectionCard title={t["growth.diary.seasonNoActive"]} showHeader={false} bodyClassName="p-1">
-        <ItemRow
-          className="min-h-16 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
-          aria-label={t["growth.diary.seasonNoActive"]}
-          onPrimaryClick={onOpen}
-          leading={
-            <span className="flex w-20 shrink-0 justify-center text-muted">
-              <Trophy size={28} />
-            </span>
-          }
-          title={<span className="text-muted">{t["growth.diary.seasonNoActive"]}</span>}
-        />
-      </SectionCard>
+      <ItemRow
+        className="min-h-12 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+        aria-label={t["growth.diary.seasonNoActive"]}
+        onPrimaryClick={onOpen}
+        leading={
+          <span className="flex w-14 shrink-0 justify-center text-muted">
+            <Trophy size={22} />
+          </span>
+        }
+        title={<span className="text-muted">{t["growth.diary.seasonNoActive"]}</span>}
+      />
     );
   }
 
@@ -57,61 +54,59 @@ export default function GrowthSeasonRankSummary({
   const prestige = seasonPrestige(points);
 
   return (
-    <SectionCard title={season.title} showHeader={false} bodyClassName="p-1">
-      <ItemRow
-        className="min-h-20 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
-        aria-label={`${t["growth.diary.seasonOpen"]} · ${season.title}`}
-        onPrimaryClick={onOpen}
-        leading={
-          rank ? (
-            <GrowthRankBadge index={index} className="w-20 shrink-0" />
-          ) : (
-            <span className="flex w-20 shrink-0 justify-center text-muted">
-              <Trophy size={28} />
-            </span>
-          )
-        }
-        title={
-          <span className="flex min-w-0 flex-col gap-1">
-            <span className="truncate font-semibold text-primary" title={season.title}>
-              {season.title}
-            </span>
-            <span className="flex flex-wrap items-baseline gap-x-2 text-caption">
-              <span className="whitespace-nowrap tabular-nums">{dates.range}</span>
-              <span className="text-muted">{state}</span>
-            </span>
-            {!settled && rank && (
-              <span className="mt-1 block">
-                <GrowthRankProgress
-                  points={points}
-                  current={index}
-                  compact
-                  lane={
-                    prestige.star > 0
-                      ? { value: prestige.into, max: PRESTIGE_STAR_STEP }
-                      : undefined
-                  }
-                />
-              </span>
-            )}
-            {rank ? (
-              <span className="flex flex-wrap items-baseline gap-x-1.5 text-meta text-muted">
-                <span className="tabular-nums text-secondary">
-                  {t["growth.rank.points"].replace("{points}", String(points))}
-                </span>
-                {showNext && !settled && (
-                  <>
-                    <span aria-hidden>·</span>
-                    <GrowthRankStatus points={points} />
-                  </>
-                )}
-              </span>
-            ) : (
-              <span className="text-meta text-muted">{t["growth.rank.noRecord"]}</span>
-            )}
+    <ItemRow
+      className="min-h-20 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+      aria-label={`${t["growth.diary.seasonOpen"]} · ${season.title}`}
+      onPrimaryClick={onOpen}
+      leading={
+        rank ? (
+          <GrowthRankBadge seasonId={season.id} settled={settled} stars={prestige.star} index={index} className="w-14 shrink-0" />
+        ) : (
+          <span className="flex w-14 shrink-0 justify-center text-muted">
+            <Trophy size={22} />
           </span>
-        }
-      />
-    </SectionCard>
+        )
+      }
+      title={
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="truncate font-semibold text-primary" title={season.title}>
+            {season.title}
+          </span>
+          <span className="flex flex-wrap items-baseline gap-x-2 text-caption">
+            <span className="whitespace-nowrap tabular-nums">{dates.range}</span>
+            <span className="text-muted">{state}</span>
+          </span>
+          {!settled && rank && (
+            <span className="mt-1 block">
+              <GrowthRankProgress
+                points={points}
+                current={index}
+                compact
+                lane={
+                  prestige.star > 0
+                    ? { value: prestige.into, max: PRESTIGE_STAR_STEP }
+                    : undefined
+                }
+              />
+            </span>
+          )}
+          {rank ? (
+            <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-caption tabular-nums text-tertiary">
+              <span className="tabular-nums text-secondary">
+                {t["growth.rank.points"].replace("{points}", String(points))}
+              </span>
+              {showNext && !settled && (
+                <>
+                  <span aria-hidden>·</span>
+                  <GrowthRankStatus points={points} />
+                </>
+              )}
+            </span>
+          ) : (
+            <span className="text-caption text-tertiary">{t["growth.rank.noRecord"]}</span>
+          )}
+        </span>
+      }
+    />
   );
 }

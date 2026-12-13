@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileText } from "lucide-react";
+import { FileText, Search, SearchX } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useT } from "../i18n";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
@@ -9,8 +9,12 @@ import { type CollectionData } from "./collectionTypes";
 import { toRelativePath } from "./useCollections";
 import { noteKey } from "../lib/workspace/types";
 import EmptyState from "./EmptyState";
-import { SkeletonRows } from "./Skeleton";
+import { Skeleton } from "./Skeleton";
 import Badge from "./Badge";
+import { noteDocId } from "../lib/workspace/types";
+import OpenDocumentBadge from "./OpenDocumentBadge";
+import ItemRow from "./ItemRow";
+import SearchHighlight from "./SearchHighlight";
 import Spinner from "./Spinner";
 
 interface Props {
@@ -26,46 +30,18 @@ interface Membership {
   color: PaletteColor;
 }
 
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function Highlighted({ text, terms }: { text: string; terms: string[] }) {
-  if (terms.length === 0) return <>{text}</>;
-  const pattern = new RegExp(`(${terms.map(escapeRegExp).join("|")})`, "gi");
-  return (
-    <>
-      {text.split(pattern).map((part, i) =>
-        i % 2 === 1 ? (
-          <mark key={i} className="bg-[var(--accent-muted)] text-[var(--accent-text)] rounded-chip px-0.5">
-            {part}
-          </mark>
-        ) : (
-          part
-        ),
-      )}
-    </>
-  );
-}
-
 export default function ContentSearchView({ vaultPath, collections, query, onOpenNote }: Props) {
   const { t } = useT();
   const { values } = useSettings();
 
   const membershipsByPath = useMemo(() => {
-    const map = new Map<string, Membership[]>();
-    const add = (relPath: string, membership: Membership) => {
-      const key = noteKey(relPath);
-      const list = map.get(key);
-      if (list) list.push(membership);
-      else map.set(key, [membership]);
-    };
+    const map = new Map<string, Membership>();
     for (const c of collections) {
       // Group membership uses the collection's own color, never the group's
       const color = resolveTagColor(c.name);
-      for (const np of c.notePaths) add(np, { collection: c.name, group: null, color });
+      for (const np of c.notePaths) map.set(noteKey(np), { collection: c.name, group: null, color });
       for (const g of c.groups ?? []) {
-        for (const np of g.notePaths) add(np, { collection: c.name, group: g.name, color });
+        for (const np of g.notePaths) map.set(noteKey(np), { collection: c.name, group: g.name, color });
       }
     }
     return map;
@@ -73,12 +49,15 @@ export default function ContentSearchView({ vaultPath, collections, query, onOpe
   const debouncedQuery = useDebouncedValue(query, 300);
   const [results, setResults] = useState<{ path: string; title: string; snippet: string }[]>([]);
   const [loading, setLoading] = useState(false);
-  const [hasSearched, setHasSearched] = useState(false);
+  const [resultQuery, setResultQuery] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const seqRef = useRef(0);
 
   useEffect(() => {
     setResults([]);
-    setHasSearched(false);
+    setResultQuery("");
+    setFailed(false);
     setLoading(false);
     seqRef.current++;
   }, [vaultPath]);
@@ -88,61 +67,91 @@ export default function ContentSearchView({ vaultPath, collections, query, onOpe
     const seq = ++seqRef.current;
     if (!q) {
       setResults([]);
-      setHasSearched(false);
+      setResultQuery("");
+      setFailed(false);
       setLoading(false);
       return;
     }
     setLoading(true);
-    setHasSearched(true);
+    setFailed(false);
     window.desktop
       .searchNoteContents(vaultPath, q)
       .then((hits) => {
         if (seq !== seqRef.current) return;
         setResults(hits);
+        setResultQuery(q);
         setLoading(false);
       })
       .catch(() => {
         if (seq !== seqRef.current) return;
+        setFailed(true);
+        setResultQuery("");
         setResults([]);
         setLoading(false);
       });
-  }, [debouncedQuery, vaultPath]);
+  }, [debouncedQuery, vaultPath, attempt]);
 
-  const terms = debouncedQuery.trim().split(/\s+/).filter(Boolean);
+  const terms = resultQuery.split(/\s+/).filter(Boolean);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: results.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 64,
+    estimateSize: () => 80,
     overscan: 8,
   });
 
   return (
-    <div className="flex-1 flex flex-col min-h-0">
-      <div className="flex items-center gap-2 px-4 h-9 border-b border-line/50 flex-shrink-0 text-caption text-muted">
-        {hasSearched && (
-          <span>{t["vault.contentSearchCount"].replace("{count}", String(results.length))}</span>
-        )}
-        {hasSearched && results.length >= values.search_result_limit && (
-          <span className="text-faint">
-            {t["vault.resultLimitHint"].replace("{count}", String(values.search_result_limit))}
-          </span>
-        )}
-        {loading && <Spinner size={13} className="flex-shrink-0" />}
+    <div className="flex-1 flex flex-col min-h-0" aria-busy={loading}>
+      <div className="shrink-0 overflow-hidden px-[clamp(16px,3%,44px)] [scrollbar-gutter:stable]">
+        <div className="mx-auto flex h-10 max-w-6xl items-center gap-3 px-2 text-caption font-medium tabular-nums text-tertiary">
+          {resultQuery && (
+            <span>{t["vault.contentSearchCount"].replace("{count}", String(results.length))}</span>
+          )}
+          {resultQuery && results.length >= values.search_result_limit && (
+            <span className="text-muted">
+              {t["vault.resultLimitHint"].replace("{count}", String(values.search_result_limit))}
+            </span>
+          )}
+          {loading && <Spinner size={13} className="flex-shrink-0" />}
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto" ref={scrollRef}>
-        {loading && results.length === 0 ? (
-          <SkeletonRows count={5} />
-        ) : hasSearched && results.length === 0 ? (
-          <EmptyState size="module" text={t["vault.contentSearchEmpty"]} />
+      <div className="flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] pb-6 [scrollbar-gutter:stable]" ref={scrollRef}>
+        {failed ? (
+          <EmptyState
+            size="module"
+            icon={<SearchX size={36} className="text-warning" />}
+            title={t["vault.searchFailed"]}
+            description={t["vault.searchRecovery"]}
+            cta={{ label: t["vault.retry"], onClick: () => setAttempt((value) => value + 1) }}
+          />
+        ) : loading && results.length === 0 ? (
+          <div className="mx-auto max-w-6xl" aria-hidden>
+            {Array.from({ length: 5 }, (_, index) => (
+              <div key={index} className="flex h-20 items-start gap-3 px-3 py-3">
+                <Skeleton className="size-4" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-3 w-1/3" />
+                  <Skeleton className="h-2.5 w-5/6" />
+                  <Skeleton className="h-2.5 w-1/2" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : resultQuery && results.length === 0 ? (
+          <EmptyState
+            size="module"
+            icon={<Search size={36} strokeWidth={1.4} className="text-tertiary" />}
+            title={t["vault.contentSearchEmpty"]}
+            description={t["vault.searchHint"]}
+          />
         ) : (
-          <div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}>
+          <div className="mx-auto max-w-6xl" style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}>
             {virtualizer.getVirtualItems().map((virtualRow) => {
               const hit = results[virtualRow.index];
               const relKey = noteKey(toRelativePath(hit.path, vaultPath));
-              const memberships = membershipsByPath.get(relKey) ?? [];
+              const membership = membershipsByPath.get(relKey);
               return (
                 <div
                   key={hit.path}
@@ -153,34 +162,33 @@ export default function ContentSearchView({ vaultPath, collections, query, onOpe
                     transform: `translateY(${virtualRow.start}px)`,
                   }}
                 >
-                  <button
-                    type="button"
-                    onClick={() => onOpenNote({ path: hit.path, title: hit.title })}
-                    title={hit.path}
-                    className="w-full text-left px-4 py-2.5 border-b border-line/30 hover:bg-elevated/50 focus:outline-none focus-visible:bg-elevated/70 transition-colors"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileText size={14} className="text-muted flex-shrink-0" />
-                      <span className="text-body font-semibold leading-6 text-primary truncate min-w-0">{hit.title}</span>
-                      {memberships.length > 0 && (
-                        <span className="flex items-center gap-1 flex-shrink-0">
-                          {memberships.slice(0, 2).map((m, i) => (
-                            <Badge key={i} palette={m.color} className="max-w-[180px]">
-                              <span className="min-w-0 truncate">
-                                {m.group ? `${m.collection} › ${m.group}` : m.collection}
+                  <ItemRow
+                    onPrimaryClick={() => onOpenNote({ path: hit.path, title: hit.title })}
+                    tooltip={hit.path}
+                    trailing={<OpenDocumentBadge id={noteDocId(hit.path)} />}
+                    multiline
+                    className="min-h-16"
+                    leading={<FileText size={16} className="mt-1 shrink-0 text-muted" />}
+                    title={(
+                      <span className="block py-0.5">
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span className="truncate font-medium leading-6">
+                            <SearchHighlight text={hit.title} terms={terms} />
+                          </span>
+                          {membership && (
+                            <Badge palette={membership.color} className="max-w-[40%] shrink-0">
+                              <span className="truncate">
+                                {membership.group ? `${membership.collection} › ${membership.group}` : membership.collection}
                               </span>
                             </Badge>
-                          ))}
-                          {memberships.length > 2 && (
-                            <span className="text-meta text-faint">+{memberships.length - 2}</span>
                           )}
                         </span>
-                      )}
-                    </div>
-                    <p className="mt-1.5 pl-[22px] text-caption text-tertiary leading-relaxed line-clamp-2 break-words">
-                      <Highlighted text={hit.snippet} terms={terms} />
-                    </p>
-                  </button>
+                        <span className="mt-1 line-clamp-2 whitespace-normal break-words text-control leading-relaxed text-tertiary">
+                          <SearchHighlight text={hit.snippet} terms={terms} />
+                        </span>
+                      </span>
+                    )}
+                  />
                 </div>
               );
             })}

@@ -53,6 +53,13 @@ const MEDIA_HEIGHT = `calc(100vh - ${MEDIA_MARGIN * 2}px)`;
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+function tabStops(panel: HTMLElement) {
+  return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (el) => el.tabIndex >= 0 && !el.matches(":disabled") &&
+      !el.closest("[inert], [hidden]") && el.checkVisibility({ visibilityProperty: true }),
+  );
+}
+
 interface ModalProps {
   open: boolean;
   onClose: () => void;
@@ -109,6 +116,7 @@ export default function Modal({
   const isMedia = variant === "media";
   // `media` wins over `layout`: a media stage never scrolls its body.
   const isDocument = layout === "document" && !isMedia;
+  const documentFrame = isDocument ? "mx-auto w-full max-w-[1440px]" : "";
   const panelRef = useRef<HTMLDivElement>(null);
   const [setBodyScrollEl, bodyScrollEdges] = useScrollEdges<HTMLDivElement>();
   const restoreFocusRef = useRef<HTMLElement | null>(null);
@@ -157,7 +165,7 @@ export default function Modal({
 
     const raf = requestAnimationFrame(() => {
       const panel = panelRef.current;
-      if (!panel) return;
+      if (!panel || !isTopRef.current) return;
       const active = document.activeElement;
       // React's autoFocus already moved focus inside the dialog — keep it.
       if (!initialFocusRef?.current && active instanceof HTMLElement && active !== panel && panel.contains(active)) {
@@ -166,7 +174,7 @@ export default function Modal({
       const target =
         initialFocusRef?.current ??
         panel.querySelector<HTMLElement>("[autofocus]") ??
-        panel.querySelector<HTMLElement>(FOCUSABLE) ??
+        tabStops(panel)[0] ??
         panel;
       target.focus();
     });
@@ -214,7 +222,7 @@ export default function Modal({
   }, [mounted]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "Tab" || !isTop) return;
+    if (!isTop || e.defaultPrevented || e.nativeEvent.isComposing || e.key !== "Tab") return;
     const panel = panelRef.current;
     if (!panel) return;
     // React portals bubble events through the React tree, so a dialog opened
@@ -222,9 +230,7 @@ export default function Modal({
     // DOM subtree.
     if (!(e.target instanceof Node) || !panel.contains(e.target)) return;
 
-    const nodes = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-      (el) => el.offsetParent !== null || el === document.activeElement,
-    );
+    const nodes = tabStops(panel);
     if (nodes.length === 0) {
       e.preventDefault();
       panel.focus();
@@ -235,10 +241,11 @@ export default function Modal({
     const last = nodes[nodes.length - 1];
     const active = document.activeElement;
 
-    if (e.shiftKey && (active === first || active === panel)) {
+    const outside = !(active instanceof HTMLElement) || !nodes.includes(active);
+    if (e.shiftKey && (active === first || outside)) {
       e.preventDefault();
       last.focus();
-    } else if (!e.shiftKey && active === last) {
+    } else if (!e.shiftKey && (active === last || outside)) {
       e.preventDefault();
       first.focus();
     }
@@ -279,10 +286,15 @@ export default function Modal({
           </Button>
         </div>
       ) : (
-        <div className="mb-5 flex flex-shrink-0 items-center justify-between gap-2">
+        <div className={`mb-5 flex shrink-0 items-center justify-between gap-3 ${documentFrame}`}>
           <div className="flex min-w-0 flex-1 items-center gap-2">
             {Icon && <Icon size={18} className="flex-shrink-0 text-[var(--accent-text)]" />}
-            <h2 id={titleId} className="min-w-0 truncate text-section font-semibold text-primary">{title}</h2>
+            <h2
+              id={titleId}
+              className={`min-w-0 truncate font-semibold text-primary ${isDocument ? "text-xl" : "text-section"}`}
+            >
+              {title}
+            </h2>
           </div>
           <div className="flex flex-shrink-0 items-center gap-1">
             {headerActions}
@@ -303,11 +315,11 @@ export default function Modal({
   const footerNode =
     footer !== undefined ? (
       <div
-        className={`flex justify-end gap-3 ${
+        className={`flex flex-wrap items-center justify-end gap-2 ${
           isMedia
             ? "mt-0 px-4 pb-3"
             : isDocument
-              ? "mt-4 flex-shrink-0"
+              ? `mt-5 shrink-0 ${documentFrame}`
               : "mt-5 flex-shrink-0"
         }`}
       >
@@ -335,11 +347,21 @@ export default function Modal({
         aria-modal={isTop}
         aria-labelledby={title !== undefined ? titleId : undefined}
         tabIndex={-1}
+        onKeyDownCapture={(event) => {
+          if (!isTop || event.key !== "Enter" || !event.currentTarget.contains(event.target as Node)) return;
+          // Let the IME commit its candidate without also submitting the field.
+          if (event.nativeEvent.isComposing) {
+            event.stopPropagation();
+          } else if (event.repeat && (event.target instanceof HTMLInputElement || event.target instanceof HTMLButtonElement)) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
         onKeyDown={handleKeyDown}
         className={`relative bg-surface border border-strong rounded-card shadow-modal ${
-          isMedia ? "p-0" : isDocument ? "p-4" : "p-6"
+          isMedia ? "p-0" : isDocument ? "px-[clamp(16px,2.5vw,32px)] py-[clamp(16px,2.5vh,24px)]" : "p-6"
         } focus:outline-none flex flex-col overflow-hidden ${
-          isMedia || isDocument ? "" : "max-h-[calc(100vh-48px)]"
+          isMedia || isDocument ? "" : "max-h-[calc(100vh-48px)] max-w-[calc(100vw-32px)]"
         } ${exiting ? "anim-exit-pop" : "anim-pop"}`}
         style={{
           width: panelWidth,
@@ -353,7 +375,7 @@ export default function Modal({
         {header}
         <div
           ref={isMedia ? undefined : setBodyScrollEl}
-          className={`relative min-h-0 flex-auto ${
+          className={`relative min-h-0 flex-auto ${documentFrame} ${
             isMedia ? "overflow-hidden" : "overflow-y-auto scrollbar-none"
           }`}
         >

@@ -33,36 +33,37 @@ export default function GrowthSidebar({
     <ModuleSidebar active={active}>
       <CollapsibleSidebar>
         <nav>
-          <SidebarNavigation className="grid gap-0.5">
+          <SidebarNavigation className="grid gap-1">
             <NavItem
               active={view === "today"}
-              leading={<TodayIcon size={14} />}
+              leading={<TodayIcon size={16} />}
               label={t[GROWTH_VIEW_META.today.labelKey]}
               onClick={() => onView("today")}
             />
             <NavItem
               active={view === "diary"}
-              leading={<DiaryIcon size={14} />}
+              leading={<DiaryIcon size={16} />}
               label={t[GROWTH_VIEW_META.diary.labelKey]}
               onClick={() => onView("diary")}
             />
             <NavItem
               active={view === "capabilities"}
-              leading={<CapabilitiesIcon size={14} />}
+              className="mt-3"
+              leading={<CapabilitiesIcon size={16} />}
               label={t[GROWTH_VIEW_META.capabilities.labelKey]}
               trailing={capabilityCount > 0 ? capabilityCount : undefined}
               onClick={() => onView("capabilities")}
             />
             <NavItem
               active={view === "challenges"}
-              leading={<ChallengesIcon size={14} />}
+              leading={<ChallengesIcon size={16} />}
               label={t[GROWTH_VIEW_META.challenges.labelKey]}
               trailing={openChallengeCount > 0 ? openChallengeCount : undefined}
               onClick={() => onView("challenges")}
             />
             <NavItem
               active={view === "chronicle"}
-              leading={<ChronicleIcon size={14} />}
+              leading={<ChronicleIcon size={16} />}
               label={t[GROWTH_VIEW_META.chronicle.labelKey]}
               onClick={() => onView("chronicle")}
             />

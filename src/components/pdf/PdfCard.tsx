@@ -5,9 +5,12 @@ import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useDragClickGuard } from "../../lib/useDragClickGuard";
+import { useReaderState } from "../../lib/pdfReaderState";
 import { resolveTagColor } from "../../lib/colors";
 import type { MenuItem } from "../ContextMenu";
 import SelectionCheck from "../SelectionCheck";
+import OpenDocumentBadge from "../OpenDocumentBadge";
+import { pdfDocId } from "../../lib/workspace/types";
 import PdfCover from "./PdfCover";
 import { formatFileSize } from "../../lib/format";
 import { type PdfCollectionData, type PdfDocument } from "./types";
@@ -117,8 +120,12 @@ export default function PdfCard({
     return items;
   };
 
-  const pageLabel = doc.pageCount && doc.pageCount > 0
-    ? t["pdf.pageCount"].replace("{count}", String(doc.pageCount))
+  const session = useReaderState(doc.id);
+  const pages = doc.pageCount || session?.pages || 0;
+  const page = session && pages ? Math.min(session.page, pages) : 0;
+  const member = memberCollections[0];
+  const pageLabel = pages
+    ? t["pdf.pageCount"].replace("{count}", String(pages))
     : "";
 
   return (
@@ -127,15 +134,27 @@ export default function PdfCard({
       {...attributes}
       {...listeners}
       {...clickGuard}
-      className={`group relative cursor-pointer select-none ${isDragging ? "opacity-40" : ""}`}
+      title={doc.relPath}
+      aria-label={doc.title}
+      aria-pressed={selecting ? selected : undefined}
+      aria-disabled={false}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || (selecting && event.key === " ")) {
+          event.preventDefault();
+          event.currentTarget.click();
+        } else {
+          listeners?.onKeyDown?.(event);
+        }
+      }}
+      className={`group relative cursor-pointer select-none rounded-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${isDragging ? "opacity-40" : ""}`}
       onClick={(event) => {
         if (selecting) onToggleSelect(event);
         else onOpen();
       }}
       onContextMenu={(e) => onContextMenu(e, menuItems())}
     >
-      <div className={`relative aspect-[3/4] rounded-card overflow-hidden border bg-[var(--c-card)] shadow-sm card-interactive ${
-        selected ? "border-accent ring-2 ring-accent" : "border-strong/50"
+      <div className={`relative aspect-[3/4] rounded-control transition-transform motion-safe:group-hover:-translate-y-1 ${
+        selected ? "bg-[var(--accent-muted)] ring-2 ring-accent" : ""
       }`}>
         <PdfCover
           doc={doc}
@@ -149,46 +168,36 @@ export default function PdfCard({
           }}
         />
 
+        <div className="pointer-events-none absolute right-2 top-2 z-10">
+          <OpenDocumentBadge id={pdfDocId(doc.repoPath, doc.relPath)} />
+        </div>
         {selecting && (
           <div className="absolute left-2 top-2 z-10">
             <SelectionCheck checked={selected} />
           </div>
         )}
 
-        {!selecting && memberCollections.length > 0 && (
-          <div className="absolute top-1.5 left-1.5 flex items-center gap-1">
-            {memberCollections.slice(0, 3).map((c) => (
-              <span
-                key={c.id}
-                className="w-2 h-2 rounded-full ring-1 ring-[color:var(--ring-subtle)]"
-                style={{ backgroundColor: resolveTagColor(c.name).bar }}
-              />
-            ))}
-          </div>
-        )}
       </div>
 
-      <div className="mt-1.5 px-0.5">
-        <div className="text-body text-primary font-medium leading-snug line-clamp-2">{doc.title}</div>
-        <div className="text-caption text-muted mt-0.5 truncate">
-          {[pageLabel, formatFileSize(doc.fileSize)].filter(Boolean).join(" · ")}
+      <div className="mt-3 px-1">
+        <div className="line-clamp-2 h-[2.8em] break-words text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">
+          {doc.title}
         </div>
-        <div className="flex flex-wrap gap-1 mt-1">
-          {memberCollections.slice(0, 2).map((c) => (
-            <span
-              key={c.id}
-              className="inline-flex items-center gap-1 px-1.5 py-px rounded-chip text-meta"
-              style={{ backgroundColor: resolveTagColor(c.name).bg, color: resolveTagColor(c.name).name }}
-            >
-              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: resolveTagColor(c.name).bar }} />
-              <span className="max-w-[84px] truncate">{c.name}</span>
+        <div className="mt-1 flex items-center justify-between gap-2 text-caption tabular-nums text-tertiary">
+          <span className="truncate">{page > 1 ? `${page} / ${pages}` : pageLabel}</span>
+          <span className="shrink-0">{formatFileSize(doc.fileSize)}</span>
+        </div>
+        <div className="mt-2 flex h-6 flex-col justify-end">
+          {!activeCollection && member && (
+            <span className="flex items-center gap-1.5 text-caption text-tertiary">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: resolveTagColor(member.name).bar }} />
+              <span className="truncate">{member.name}</span>
             </span>
-          ))}
-          {memberCollections.length > 2 && (
-            <span className="text-meta text-faint self-center">+{memberCollections.length - 2}</span>
           )}
-          {memberCollections.length === 0 && activeCollection === null && (
-            <span className="text-meta text-faint">{t["pdf.uncategorized"]}</span>
+          {page > 1 && (
+            <div className="mt-1 h-0.5 overflow-hidden rounded-pill bg-hover">
+              <div className="h-full bg-accent" style={{ width: `${(page / pages) * 100}%` }} />
+            </div>
           )}
         </div>
       </div>

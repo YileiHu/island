@@ -37,15 +37,20 @@
 | [ImageGallery.tsx](../../src/components/ImageGallery.tsx) | `ImageGallery` |
 | [ImageViewer.tsx](../../src/components/ImageViewer.tsx) | `ImageViewer`, `ImageViewerProps`, `ViewerImage` |
 | [Input.tsx](../../src/components/Input.tsx) | `CONTROL_CLASSES`, `Input`, `Textarea` |
+| [IslandHorizon.tsx](../../src/components/IslandHorizon.tsx) | `IslandHorizon` |
 | [ItemRow.tsx](../../src/components/ItemRow.tsx) | `ItemRow` |
 | [MarkdownEditorField.tsx](../../src/components/MarkdownEditorField.tsx) | `MarkdownEditorField`, `MarkdownEditorHandle` |
 | [Modal.tsx](../../src/components/Modal.tsx) | `Modal` |
 | [NavItem.tsx](../../src/components/NavItem.tsx) | `NavItem` |
 | [NumberInput.tsx](../../src/components/NumberInput.tsx) | `NumberInput` |
 | [NumericInput.tsx](../../src/components/NumericInput.tsx) | `NumericInput` |
+| [OpenDocumentBadge.tsx](../../src/components/OpenDocumentBadge.tsx) | `OpenDocumentBadge` |
 | [PromptModal.tsx](../../src/components/PromptModal.tsx) | `PromptModal` |
 | [RenameModal.tsx](../../src/components/RenameModal.tsx) | `RenameButton`, `RenameModal` |
+| [RetryNotice.tsx](../../src/components/RetryNotice.tsx) | `RetryNotice` |
+| [SaveStatus.tsx](../../src/components/SaveStatus.tsx) | `SaveProgress`, `SaveStatus` |
 | [ScrollFade.tsx](../../src/components/ScrollFade.tsx) | `ScrollFade` |
+| [SearchHighlight.tsx](../../src/components/SearchHighlight.tsx) | `SearchHighlight` |
 | [SearchInput.tsx](../../src/components/SearchInput.tsx) | `SearchInput` |
 | [SectionCard.tsx](../../src/components/SectionCard.tsx) | `SectionCard` |
 | [SegmentedToggle.tsx](../../src/components/SegmentedToggle.tsx) | `SegmentedOption`, `SegmentedToggle` |
@@ -56,6 +61,7 @@
 | [Sidebar.tsx](../../src/components/Sidebar.tsx) | `Sidebar`, `SidebarNavigation` |
 | [SidebarSection.tsx](../../src/components/SidebarSection.tsx) | `SidebarSection` |
 | [Skeleton.tsx](../../src/components/Skeleton.tsx) | `Skeleton`, `SkeletonRows` |
+| [Slider.tsx](../../src/components/Slider.tsx) | `Slider` |
 | [SortableList.tsx](../../src/components/SortableList.tsx) | `SortableList` |
 | [Spinner.tsx](../../src/components/Spinner.tsx) | `Spinner` |
 | [SplashScreen.tsx](../../src/components/SplashScreen.tsx) | `SplashScreen` |
@@ -63,6 +69,7 @@
 | [TagInput.tsx](../../src/components/TagInput.tsx) | `TagInput` |
 | [ThemeOptions.tsx](../../src/components/ThemeOptions.tsx) | `ThemeOptions` |
 | [ThemeQuickMenu.tsx](../../src/components/ThemeQuickMenu.tsx) | `ThemeQuickMenu` |
+| [WritingFocusButton.tsx](../../src/components/WritingFocusButton.tsx) | `WritingFocusButton` |
 
 ### 设置控件（`src/components/settings/controls.tsx`）
 
@@ -74,7 +81,7 @@
 |---|---|
 | [api.ts](../../src/lib/api.ts) | `isPdfScanSuperseded` |
 | [events.ts](../../src/lib/canvas/events.ts) | `CANVAS_CHANGED_EVENT`, `CANVAS_SAVED_EVENT`, `CanvasChangeDetail`, `CanvasSavedDetail`, `notifyCanvasChanged`, `notifyCanvasSaved` |
-| [geometry.ts](../../src/lib/canvas/geometry.ts) | `AlignMode`, `DistributeMode`, `alignNodes`, `distributeNodes` |
+| [geometry.ts](../../src/lib/canvas/geometry.ts) | `AlignMode`, `DistributeMode`, `alignNodes`, `bounds`, `distributeNodes` |
 | [graph.ts](../../src/lib/canvas/graph.ts) | `CanvasEdgePatch`, `CanvasGroupPatch`, `CanvasNodePatch`, `DuplicateNodesResult`, `NodeMove`, `addEdge`, `addGroup`, `addNode`, `duplicateNodes`, `findEdge`, `findGroup`, `findNode`, `hasConnection`, `removeEdges`, `removeGroups`, `removeNodes`, `updateEdge`, `updateGroup`, `updateGroups`, `updateNode`, `updateNodes` |
 | [history.ts](../../src/lib/canvas/history.ts) | `CanvasHistory`, `emptyHistory`, `recordHistory`, `redoHistory`, `undoHistory` |
 | [model.ts](../../src/lib/canvas/model.ts) | `CANVAS_VERSION`, `CanvasDoc`, `CanvasEdge`, `CanvasEdgeWidth`, `CanvasGroup`, `CanvasLineStyle`, `CanvasNode`, `CanvasTarget`, `CanvasTextAlign`, `CanvasVerticalAlign`, `CanvasViewport`, `DEFAULT_EDGE_LABEL_POSITION`, `DEFAULT_EDGE_WIDTH`, `DEFAULT_FONT_SIZE`, `DEFAULT_GROUP_HEIGHT`, `DEFAULT_GROUP_WIDTH`, `DEFAULT_LINE_STYLE`, `EDGE_WIDTHS`, `LINE_STYLES`, `MAX_EDGE_LABEL_POSITION`, `MAX_EDGE_WIDTH`, `MAX_FONT_SIZE`, `MAX_GROUP_HEIGHT`, `MAX_GROUP_WIDTH`, `MAX_NODE_HEIGHT`, `MAX_NODE_WIDTH`, `MIN_EDGE_LABEL_POSITION`, `MIN_EDGE_WIDTH`, `MIN_FONT_SIZE`, `MIN_GROUP_HEIGHT`, `MIN_GROUP_WIDTH`, `MIN_NODE_HEIGHT`, `MIN_NODE_WIDTH`, `NODE_HEIGHT`, `NODE_WIDTH`, `ParseResult`, `TEXT_ALIGNS`, `TEXT_VALIGNS`, `clamp`, `clampFontSize`, `clampGroupHeight`, `clampGroupWidth`, `clampHeight`, `clampWidth`, `cloneCanvas`, `createCanvasDoc`, `createGroup`, `createNode`, `newCanvasId`, `newEdgeId`, `newGroupId`, `normalizeHandle`, `numberOr`, `parseCanvas`, `sanitizeAlign`, `sanitizeEdgeWidth`, `sanitizeLabelPosition`, `sanitizeLineStyle`, `sanitizeTarget`, `sanitizeVAlign`, `sanitizeViewport`, `serializeCanvas`, `stringOr` |
@@ -94,13 +101,17 @@
 | [imageFocus.ts](../../src/lib/imageFocus.ts) | `coverImageStyle`, `normalizeCoverTransform` |
 | [librarySelection.ts](../../src/lib/librarySelection.ts) | `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection` |
 | [modalStack.ts](../../src/lib/modalStack.ts) | `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer` |
+| [motion.ts](../../src/lib/motion.ts) | `prefersReducedMotion`, `scrollBehavior` |
 | [noteMenu.tsx](../../src/lib/noteMenu.tsx) | `noteBaseMenuItems` |
 | [openDocument.ts](../../src/lib/openDocument.ts) | `openEmbedTarget`, `openNoteWikilink` |
 | [paths.ts](../../src/lib/paths.ts) | `isSameOrInsidePath`, `normalizePath`, `noteKey`, `pathLeafName`, `relativePathInsideVault`, `toRelativePath` |
+| [pdfReaderState.ts](../../src/lib/pdfReaderState.ts) | `getReaderState`, `saveReaderState`, `useReaderState` |
+| [resizeSeparator.ts](../../src/lib/resizeSeparator.ts) | `resizeSeparator` |
 | [selectionEdge.ts](../../src/lib/selectionEdge.ts) | `SelectionEdge`, `selectionEdgeAt` |
 | [settings.tsx](../../src/lib/settings.tsx) | `SettingsProvider`, `useSettings` |
 | [settingsNavigation.ts](../../src/lib/settingsNavigation.ts) | `SETTINGS_CATEGORIES`, `SETTINGS_OPEN_EVENT`, `SettingsCategory`, `isSettingsCategory`, `openSettingsCategory` |
 | [sidebarState.ts](../../src/lib/sidebarState.ts) | `setSidebarCollapsed`, `toggleSidebarCollapsed`, `useSidebarCollapsed`, `useSidebarSection` |
+| [sortableInsertion.ts](../../src/lib/sortableInsertion.ts) | `sortableInsertion` |
 | [standaloneMarkdown.ts](../../src/lib/standaloneMarkdown.ts) | `renderInlineStandaloneMarkdown`, `renderStandaloneMarkdown` |
 | [taskDates.ts](../../src/lib/taskDates.ts) | `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `isTaskActiveOn`, `isTaskOverdue`, `taskDateRange` |
 | [themePreview.ts](../../src/lib/themePreview.ts) | `themeAccentFill` |
@@ -115,14 +126,16 @@
 | [useDiaryMarks.ts](../../src/lib/useDiaryMarks.ts) | `useDiaryMarks` |
 | [useDiaryNames.ts](../../src/lib/useDiaryNames.ts) | `useDiaryNames` |
 | [useDragClickGuard.ts](../../src/lib/useDragClickGuard.ts) | `useDragClickGuard` |
+| [useGrowthMilestone.ts](../../src/lib/useGrowthMilestone.ts) | `useGrowthMilestone` |
 | [useHorizontalWheel.ts](../../src/lib/useHorizontalWheel.ts) | `useHorizontalWheel` |
 | [useImagePickAction.ts](../../src/lib/useImagePickAction.ts) | `useImagePickAction` |
 | [useImageZoom.ts](../../src/lib/useImageZoom.ts) | `ImageZoomAnchor`, `ImageZoomOptions`, `ImageZoomSize`, `useImageZoom` |
 | [useMultiSelect.ts](../../src/lib/useMultiSelect.ts) | `MultiSelect`, `MultiSelectOptions`, `useMultiSelect` |
 | [useScrollEdges.ts](../../src/lib/useScrollEdges.ts) | `ScrollEdges`, `useScrollEdges` |
-| [useShortcuts.ts](../../src/lib/useShortcuts.ts) | `useGlobalShortcuts` |
+| [useShortcuts.ts](../../src/lib/useShortcuts.ts) | `shortcutTitle`, `useGlobalShortcuts` |
 | [useSlidingThumb.ts](../../src/lib/useSlidingThumb.ts) | `useSlidingThumb` |
 | [useToggleSet.ts](../../src/lib/useToggleSet.ts) | `useSetToggle` |
+| [useWritingFocus.ts](../../src/lib/useWritingFocus.ts) | `useWritingFocus` |
 | [vaultLock.tsx](../../src/lib/vaultLock.tsx) | `VaultLockProvider`, `useVaultLock` |
 | [vaults.ts](../../src/lib/vaults.ts) | `readVaultEntriesCache`, `useVaultEntries`, `writeVaultEntriesCache` |
 | [WorkspaceProvider.tsx](../../src/lib/workspace/WorkspaceProvider.tsx) | `WorkspaceProvider`, `useWorkspace` |

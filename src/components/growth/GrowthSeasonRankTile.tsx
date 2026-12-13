@@ -86,7 +86,7 @@ function SeasonTileFrame({
       }`}
     >
       <span
-        className={`text-meta font-semibold tracking-[0.08em] ${faint ? "text-faint" : "text-muted"}`}
+        className={`text-caption font-medium tabular-nums tracking-[0.08em] ${faint ? "text-faint" : "text-muted"}`}
         style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY }}
       >
         {code}
@@ -101,7 +101,7 @@ function SeasonTileFrame({
       >
         {name}
       </span>
-      <span className={`text-meta tabular-nums ${faint ? "text-faint" : "text-muted"}`}>
+      <span className={`text-caption tabular-nums ${faint ? "text-faint" : "text-muted"}`}>
         {dates}
       </span>
     </div>

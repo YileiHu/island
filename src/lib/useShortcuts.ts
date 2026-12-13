@@ -8,6 +8,11 @@ import {
   type ShortcutEventDetail,
 } from "../shared/shortcuts";
 
+/** Keep the action name separate from the key hint used in its tooltip. */
+export function shortcutTitle(label: string, keys: string): string {
+  return `${label} · ${keys}`;
+}
+
 function overlayOpen(): boolean {
   return (
     document.querySelector('[role="dialog"][aria-modal="true"]') !== null ||
@@ -38,6 +43,16 @@ export function useGlobalShortcuts(activeTab: string, isVaultTab: boolean) {
       // Bringing the main window forward only matters while Island is unfocused;
       // main's OS-level registration owns that. Leave the in-app key untouched.
       if (action === "showMain") return;
+      // The Today editor has no active document tab. Only consume the key
+      // when a visible editor has accepted the request.
+      if (action === "writingFocus") {
+        const detail: ShortcutEventDetail = { action, vaultPath: activeTab };
+        if (!window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail, cancelable: true }))) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        return;
+      }
       // Quick capture is app-wide, not vault-scoped. The OS-level shortcut in
       // main is the primary path; this in-app fallback keeps it working when
       // that registration was unavailable.

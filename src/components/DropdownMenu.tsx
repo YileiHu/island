@@ -179,7 +179,7 @@ export function DropdownMenuItem({ onClick, danger, active, className = "", chil
     <button
       onClick={onClick}
       data-active={active && !danger ? "true" : undefined}
-      className={`w-full flex items-center gap-2 text-left px-3 py-1.5 text-body rounded-chip transition-colors ${
+      className={`w-full flex items-center gap-2.5 text-left px-3 py-1.5 text-body leading-5 rounded-chip transition-colors [&>svg]:shrink-0 ${
         active && !danger
           ? "theme-active theme-hover theme-hover-accent"
           : danger

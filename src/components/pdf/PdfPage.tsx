@@ -87,7 +87,7 @@ export default function PdfPage({ pdf, pageNumber, width, active, registerRef }:
         registerRef(pageNumber, el);
       }}
       data-pdf-page={pageNumber}
-      className="relative scroll-mt-4 bg-elevated border border-line/50 shadow-sm"
+      className="relative scroll-mt-6 bg-elevated shadow-md ring-1 ring-line/40"
       style={{ width, minHeight: width * ratio }}
     >
       {!rendered && (

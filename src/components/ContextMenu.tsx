@@ -6,6 +6,7 @@ import { DropdownMenuItem } from "./DropdownMenu";
 export interface MenuItem {
   label: string;
   commandId?: string;
+  shortcut?: string;
   icon?: ReactNode;
   onClick?: () => void;
   children?: MenuItem[];
@@ -14,6 +15,20 @@ export interface MenuItem {
   separator?: boolean;
   // Non-interactive caption line, e.g. which cell the actions below apply to
   header?: boolean;
+}
+
+function MenuContent({ item, items }: { item: MenuItem; items: MenuItem[] }) {
+  return (
+    <>
+      {items.some((entry) => entry.icon) && (
+        <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">{item.icon}</span>
+      )}
+      <span className="min-w-0 flex-1 break-words text-left">{item.label}</span>
+      {item.shortcut && <kbd className="ml-4 shrink-0 font-sans text-caption tabular-nums text-tertiary">{item.shortcut}</kbd>}
+      {item.checked && <span className="text-[var(--accent-text)] text-caption">✓</span>}
+      {item.children && <ChevronRight size={12} className="shrink-0 text-muted" />}
+    </>
+  );
 }
 
 interface Props {
@@ -218,10 +233,7 @@ export default function ContextMenu({ items, position, onClose, exiting = false,
                 }}
                 danger={item.danger}
               >
-                {item.icon && <span className="w-4 flex-shrink-0">{item.icon}</span>}
-                <span className="flex-1 min-w-0 break-words text-left">{item.label}</span>
-                {item.checked && <span className="text-[var(--accent-text)] text-caption">✓</span>}
-                {item.children && <ChevronRight size={12} className="text-muted flex-shrink-0" />}
+                <MenuContent item={item} items={items} />
               </DropdownMenuItem>
             </div>
           );
@@ -290,9 +302,7 @@ function Submenu({ items, anchor, preserveFocus, onSelect, onMouseEnter, onMouse
             </div>
           ) : (
             <DropdownMenuItem onClick={() => onSelect(child)} danger={child.danger}>
-              {child.icon && <span className="w-4 flex-shrink-0">{child.icon}</span>}
-              <span className="flex-1 min-w-0 break-words text-left">{child.label}</span>
-              {child.checked && <span className="text-[var(--accent-text)] text-caption">✓</span>}
+              <MenuContent item={child} items={items} />
             </DropdownMenuItem>
           )}
         </div>

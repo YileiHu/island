@@ -125,7 +125,7 @@ export default function GrowthChallengeModal({
   };
 
   const setupBlock = locked ? (
-    <div className="grid grid-cols-2 gap-3 rounded-card border border-strong/40 p-3">
+    <div className="grid grid-cols-2 gap-x-6 gap-y-3">
       <div className="min-w-0 space-y-1">
         <span className="block text-caption text-muted">{t["growth.challengeCapability"]}</span>
         <span className="block truncate text-body text-secondary">
@@ -153,7 +153,7 @@ export default function GrowthChallengeModal({
           )}
         </span>
       </div>
-      <p className="col-span-2 text-caption text-faint">{t["growth.challengeLockedHint"]}</p>
+      <p className="col-span-2 text-caption text-tertiary">{t["growth.challengeLockedHint"]}</p>
     </div>
   ) : (
     <>

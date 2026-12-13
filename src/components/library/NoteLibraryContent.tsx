@@ -18,24 +18,27 @@ import { useToast } from "../../lib/toast";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useSetToggle } from "../../lib/useToggleSet";
 import { useDragClickGuard } from "../../lib/useDragClickGuard";
-import { hashColor } from "../../lib/colors";
+import { dateKey, localDateTimeFromStamp } from "../../lib/dates";
 import { noteBaseMenuItems } from "../../lib/noteMenu";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeNoteDoc, noteDocId, noteKey } from "../../lib/workspace/types";
 import { buildColorMenuItem } from "../ColorPicker";
+import { shortcutTitle } from "../../lib/useShortcuts";
 import { SHORTCUT_EVENT, type ShortcutEventDetail } from "../../shared/shortcuts";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
-import LibraryTitle from "./LibraryTitle";
+import LibraryTitle, { LibraryCreateButton } from "./LibraryTitle";
 import { DEFAULT_COLLECTION_ICON } from "../../lib/collectionIcons";
 import SearchLimitHint from "./SearchLimitHint";
 import Badge from "../Badge";
-import GlowBadge from "../GlowBadge";
+import SearchHighlight from "../SearchHighlight";
+import { useElementSize } from "../useElementSize";
 import Button from "../Button";
 import SegmentedToggle from "../SegmentedToggle";
 import Spinner from "../Spinner";
 import SearchInput from "../SearchInput";
 import EmptyState from "../EmptyState";
 import { SkeletonRows } from "../Skeleton";
+import OpenDocumentBadge from "../OpenDocumentBadge";
 import ItemRow from "../ItemRow";
 import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import SelectModeButton from "../SelectModeButton";
@@ -100,7 +103,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const { t } = useT();
   const showToast = useToast();
   const { onContextMenu } = useContextMenu();
-  const { openDoc, updateDoc, removeDocs } = useWorkspace();
+  const { openDoc, updateDoc, removeDocs, showModule } = useWorkspace();
 
   const [showNewNoteModal, setShowNewNoteModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
@@ -114,7 +117,6 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const searchFocusPendingRef = useRef(false);
   const notesScrollRef = useRef<HTMLDivElement>(null);
   const collectionScrollRef = useRef<HTMLDivElement>(null);
-  const [searchFocusSeq, setSearchFocusSeq] = useState(0);
   const toggleCollapsedGroup = useSetToggle(setCollapsedGroups);
 
   const {
@@ -217,31 +219,32 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     setUngroupedCollapsed(false);
   }, [flatSelection.exit, collectionSelection.exit]);
 
-  useEffect(() => {
-    const handler = (event: Event) => {
-      const detail = (event as CustomEvent<ShortcutEventDetail>).detail;
-      if (detail?.action !== "focusSearch" || detail.vaultPath !== vaultPath) return;
-      leaveEditorSelection();
-      selectCollection(null);
-      searchFocusPendingRef.current = true;
-      setSearchFocusSeq((seq) => seq + 1);
-    };
-    window.addEventListener(SHORTCUT_EVENT, handler);
-    return () => window.removeEventListener(SHORTCUT_EVENT, handler);
-  }, [vaultPath, leaveEditorSelection, selectCollection]);
-
-  useEffect(() => {
-    if (!searchFocusPendingRef.current) return;
-    const input = searchInputRef.current;
-    if (!input) return;
+  // The toolbar mounts outside this page, sometimes one commit after the
+  // collection is cleared. Consume the request when the field really exists.
+  const bindSearchInput = useCallback((input: HTMLInputElement | null) => {
+    searchInputRef.current = input;
+    if (!input || !searchFocusPendingRef.current) return;
     searchFocusPendingRef.current = false;
     input.focus();
     input.select();
-  }, [searchFocusSeq, selectedCollectionId]);
+  }, []);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<ShortcutEventDetail>).detail;
+      if (detail?.action !== "focusSearch" || detail.vaultPath !== vaultPath || privateVault) return;
+      leaveEditorSelection();
+      selectCollection(null);
+      searchFocusPendingRef.current = true;
+      if (searchInputRef.current) bindSearchInput(searchInputRef.current);
+      else showModule("library");
+    };
+    window.addEventListener(SHORTCUT_EVENT, handler);
+    return () => window.removeEventListener(SHORTCUT_EVENT, handler);
+  }, [vaultPath, privateVault, leaveEditorSelection, selectCollection, bindSearchInput, showModule]);
 
   const handleCreateNote = (note: { id: number; path: string; title: string }, collectionId?: string, groupId?: string) => {
     setShowNewNoteModal(false);
-    showToast(t["vault.newNoteCreated"].replace("{name}", note.title));
     const relPath = toRelativePath(note.path, vaultPath);
     if (collectionId) {
       if (groupId) handleMoveNoteDirect(collectionId, relPath, groupId);
@@ -371,10 +374,13 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     ];
   };
 
+  const [listRef, listSize] = useElementSize<HTMLDivElement>();
+  const today = dateKey(new Date());
+  const titleTerms = searchScope === "title" ? debouncedQuery.trim().split(/\s+/).filter(Boolean) : [];
   const rowVirtualizer = useVirtualizer({
     count: sortedNotes.length,
     getScrollElement: () => notesScrollRef.current,
-    estimateSize: () => 32,
+    estimateSize: () => 44,
     overscan: 5,
   });
 
@@ -394,6 +400,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
 
   const title = selectedCollection ? selectedCollection.name : vaultName;
   const showSearch = !selectedCollection && !privateVault;
+  const searchLabel = searchScope === "title" ? t["vault.search"] : t["vault.contentSearchPlaceholder"];
   const titleIcon = selectedCollection
     ? selectedCollection.icon || DEFAULT_COLLECTION_ICON
     : null;
@@ -404,51 +411,42 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     // Searching inside a collection has no defined semantics (search replaces
     // the note list the collection resolves against), and private vaults are
     // not indexed — hide the controls in both cases.
-    controls: showSearch ? (
-      <>
-        <SearchInput
-          ref={searchInputRef}
-          value={searchQuery}
-          onChange={setSearchQuery}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
-            event.stopPropagation();
-            if (searchQuery) setSearchQuery("");
-            else if (searchScope === "content") changeSearchScope("title");
-            else searchInputRef.current?.blur();
-          }}
-          placeholder={searchScope === "title" ? t["vault.search"] : t["vault.contentSearchPlaceholder"]}
-          wrapperClassName="w-80"
-        />
-        <SegmentedToggle
-          label={t["vault.searchScope"]}
-          value={searchScope}
-          onChange={changeSearchScope}
-          options={[
-            { value: "title", label: t["vault.scopeTitle"] },
-            { value: "content", label: t["vault.scopeContent"] },
-          ]}
-        />
-      </>
+    search: showSearch ? (
+      <SearchInput
+        ref={bindSearchInput}
+        value={searchQuery}
+        onChange={setSearchQuery}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.stopPropagation();
+          if (searchQuery) setSearchQuery("");
+          else if (searchScope === "content") changeSearchScope("title");
+          else searchInputRef.current?.blur();
+        }}
+        title={shortcutTitle(searchLabel, settings.shortcuts.focusSearch)}
+        placeholder={searchLabel}
+      />
     ) : undefined,
-    actions: (
+    tabs: showSearch ? (
+      <SegmentedToggle
+        label={t["vault.searchScope"]}
+        value={searchScope}
+        onChange={changeSearchScope}
+        options={[
+          { value: "title", label: t["vault.scopeTitle"] },
+          { value: "content", label: t["vault.scopeContent"] },
+        ]}
+      />
+    ) : undefined,
+    trailing: <LibraryCreateButton label={t["vault.newNote"]} onClick={() => setShowNewNoteModal(true)} />,
+    actions: contentResultsVisible && !selectedCollection ? undefined : (
       <>
-        {/* Content actions first (new note + multi-select), then group actions;
-            "new collection" lives in the sidebar's collection section header. */}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => setShowNewNoteModal(true)}
-          title={t["vault.newNote"]}
-        >
-          <Plus size={15} />
-        </Button>
         {selectedCollection ? (
           <SelectModeButton
             active={collectionSelection.active}
             onToggle={collectionSelection.active ? collectionSelection.exit : collectionSelection.enter}
           />
-        ) : contentResultsVisible ? null : (
+        ) : (
           <SelectModeButton
             active={flatSelection.active}
             onToggle={flatSelection.active ? flatSelection.exit : flatSelection.enter}
@@ -463,7 +461,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
               onClick={() => setShowGroupModal(true)}
               title={t["collections.addGroup"]}
             >
-              <ListPlus size={15} />
+              <ListPlus size={16} />
             </Button>
             <Button
               variant="ghost"
@@ -471,7 +469,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
               onClick={handleToggleAll}
               title={allExpanded ? t["collections.collapseAll"] : t["collections.expandAll"]}
             >
-              {allExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              {allExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
             </Button>
           </>
         )}
@@ -481,7 +479,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     allExpanded, changeSearchScope, collectionSelection.active, collectionSelection.enter,
     collectionSelection.exit, contentResultsVisible, count, flatSelection.active, flatSelection.enter,
     flatSelection.exit, handleToggleAll, searchQuery, searchScope, selectedCollection, showSearch, t,
-    title, titleIcon,
+    bindSearchInput, searchLabel, settings.shortcuts.focusSearch, title, titleIcon,
   ]);
 
   useToolbarContribution("module:library", toolbar);
@@ -497,16 +495,14 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
 
   if (vaultError) {
     return (
-      <div className="h-full flex flex-col items-center justify-center gap-2 px-8 text-center anim-fade-in">
-        <FolderX size={36} className="text-faint mb-1" />
-        <p className="text-body font-medium text-secondary">{t["vault.vaultNotFound"]}</p>
-        <p className="text-caption text-muted leading-relaxed break-all max-w-md">
-          {t["vault.vaultNotFoundDesc"].replace("{path}", vaultPath)}
-        </p>
-        <Button variant="secondary" size="sm" className="mt-2" onClick={reload}>
-          {t["vault.retry"]}
-        </Button>
-      </div>
+      <EmptyState
+        size="module"
+        fill
+        icon={<FolderX size={36} className="text-faint" />}
+        title={t["vault.vaultNotFound"]}
+        description={t["vault.vaultNotFoundDesc"].replace("{path}", vaultPath)}
+        actions={<Button variant="secondary" size="sm" onClick={reload}>{t["vault.retry"]}</Button>}
+      />
     );
   }
 
@@ -617,8 +613,31 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     });
   }
 
+  // Header and virtual rows share the same column widths, including in split view.
+  const columns = (note?: NoteBrief, collection?: string) => {
+    const modified = localDateTimeFromStamp(note?.modifiedAt);
+    return (
+      <span className="flex shrink-0 items-center gap-5 text-caption text-tertiary">
+        {listSize.width >= 540 && (
+          <span className="flex w-32 items-center">
+            {!note ? t["library.collections"] : collection ? (
+              <Badge className="max-w-full" palette={collectionColorByName.get(collection)} title={collection}>
+                <span className="truncate">{collection}</span>
+              </Badge>
+            ) : t["collections.ungrouped"]}
+          </span>
+        )}
+        {listSize.width >= 390 && (
+          <span className="w-24 text-right tabular-nums" title={modified || undefined}>
+            {!note ? t["vault.modified"] : modified.startsWith(today) ? modified.slice(11) : modified.slice(0, 10)}
+          </span>
+        )}
+      </span>
+    );
+  };
+
   return (
-    <div className="h-full flex-1 min-w-0 flex flex-col overflow-hidden relative" aria-busy={switching}>
+    <div ref={listRef} className="h-full flex-1 min-w-0 flex flex-col overflow-hidden relative" aria-busy={switching}>
       {switching && (
         <div className="absolute inset-0 z-20 flex items-start justify-center pt-10 bg-base/30">
           <div className="flex items-center gap-2 rounded-pill bg-surface border border-line px-3 py-1.5 text-caption text-secondary">
@@ -668,9 +687,17 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
         />
       )}
 
+      {!selectedCollectionId && !contentResultsVisible && sortedNotes.length > 0 && listSize.width >= 390 && (
+        <div className="shrink-0 overflow-hidden px-[clamp(16px,3%,44px)] [scrollbar-gutter:stable]">
+          <div className="mx-auto flex h-10 max-w-6xl items-center justify-between px-2 text-caption font-medium tabular-nums text-tertiary">
+            <span>{t["vault.scopeTitle"]}</span>
+            {columns()}
+          </div>
+        </div>
+      )}
       <div
         style={selectedCollectionId || contentResultsVisible ? { position: "absolute", visibility: "hidden" } : undefined}
-        className={`flex-1 overflow-y-auto p-2 inset-0 focus:outline-none ${
+        className={`flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] pb-6 inset-0 focus:outline-none [scrollbar-gutter:stable] ${
           !selectedCollectionId && !contentResultsVisible ? "anim-fade-in" : ""
         }`}
         ref={notesScrollRef}
@@ -686,7 +713,11 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
         {!scanning && !notesLoading && sortedNotes.length === 0 && (
           <EmptyState
             size="module"
-            text={searchQuery ? t["vault.emptySearch"] : t["vault.emptyVault"]}
+            icon={searchQuery
+              ? <Search size={36} strokeWidth={1.4} className="text-tertiary" />
+              : <FileText size={36} strokeWidth={1.4} className="text-[var(--accent-text)]" />}
+            title={t["collections.allNotes"]}
+            description={searchQuery ? t["vault.emptySearch"] : t["vault.emptyVault"]}
             cta={
               searchQuery
                 ? { label: t["vault.contentSearch"], onClick: () => changeSearchScope("content"), icon: <Search size={14} /> }
@@ -695,10 +726,12 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           />
         )}
         {sortedNotes.length > 0 && (
-          <div style={{ height: `${rowVirtualizer.getTotalSize()}px`, position: "relative" }}>
+          <div className="mx-auto max-w-6xl" style={{ height: `${rowVirtualizer.getTotalSize()}px`, position: "relative" }}>
             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
               const note = sortedNotes[virtualRow.index];
               const relPath = toRelativePath(note.path, vaultPath);
+              const folder = relPath.substring(0, relPath.lastIndexOf("/"));
+              const collection = noteCollections.get(noteKey(relPath))?.[0];
               const isSelected = flatSelection.isSelected(note.path);
               return (
                 <div
@@ -717,12 +750,8 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
                       ? Array.from(flatSelection.selected) : [relPath]}
                   >
                     <ItemRow
-                      // Fixed integer height: the virtualizer positions rows
-                      // with fractional translateY when a row measures 30.2px
-                      // (select mode hides `meta`), which leaves a subpixel seam
-                      // between adjacent selected backgrounds. 32px matches
-                      // `estimateSize` and the meta-visible height.
-                      className="h-8"
+                      // Match estimateSize in both modes so selected rows have no fractional seams.
+                      className="h-11"
                       menuItems={getContextMenuItems(note)}
                       onPrimaryClick={(event) => {
                         if (flatSelection.active) flatSelection.toggle(note.path, { shiftKey: event.shiftKey });
@@ -733,36 +762,28 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
                       checked={isSelected}
                       selectionEdge={flatEdges[virtualRow.index] ?? undefined}
                       tooltip={note.path}
-                      title={
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <span className="min-w-0 truncate">{note.title}</span>
-                        </span>
-                      }
-                      meta={!flatSelection.active ? (
-                        <>
-                          {(() => {
-                            const noteColls = noteCollections.get(noteKey(relPath)) ?? [];
-                            if (noteColls.length === 0) return <GlowBadge tone="warning" intensity={0.2}>{t["vault.uncategorized"]}</GlowBadge>;
-                            return (
-                              <span className="flex items-center gap-1 flex-shrink-0 max-w-[200px] overflow-hidden">
-                                {noteColls.slice(0, 3).map((name) => (
-                                  <Badge key={name} palette={collectionColorByName.get(name)}>{name}</Badge>
-                                ))}
-                                {noteColls.length > 3 && (
-                                  <span className="text-meta text-faint">+{noteColls.length - 3}</span>
-                                )}
-                              </span>
-                            );
-                          })()}
-                          {note.tags && (
-                            <span className="hidden xl:flex items-center gap-1 flex-shrink-0 max-w-[200px] overflow-hidden">
-                              {note.tags.split(" ").filter(Boolean).slice(0, 2).map((tag) => (
-                                <Badge key={tag} palette={hashColor(tag)}>{tag}</Badge>
-                              ))}
+                      leading={!flatSelection.active && (
+                        <FileText size={16} className="shrink-0 text-muted group-hover:text-[var(--accent-text)]" />
+                      )}
+                      title={(
+                        <span className="flex min-w-0 items-baseline gap-3">
+                          <span className="min-w-0 truncate font-medium">
+                            <SearchHighlight text={note.title} terms={titleTerms} />
+                          </span>
+                          {folder && (
+                            <span className="max-w-[40%] truncate text-caption text-tertiary" dir="rtl">
+                              <bdi>{folder}</bdi>
                             </span>
                           )}
-                        </>
-                      ) : undefined}
+                          {listSize.width >= 900 && note.tags && !flatSelection.active && (
+                            <span className="ml-auto max-w-[25%] truncate text-caption text-muted" title={note.tags}>
+                              {note.tags}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      trailing={<OpenDocumentBadge id={noteDocId(note.path)} />}
+                      meta={columns(note, collection)}
                     />
                   </DraggableNoteRow>
                 </div>

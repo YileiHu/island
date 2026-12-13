@@ -125,13 +125,12 @@
   --field-border: rgb(var(--c-strong) / 0.55);
   --field-border-width: 1px;
   --field-focus-border: var(--accent);
-  /* Flat chrome ladder (dark): header is the lifted step, toolbar sits one
-     step lower with a faint tint. `--chrome-tint` defaults to the accent;
-     themes that want neutral large surfaces point it at the text tone. */
+  /* Keep the two top bands close in value. Tab fades use the same header
+     fill, including when a theme opts into neutral chrome. */
   --chrome-tint: var(--accent);
-  --header-bg: color-mix(in srgb, rgb(var(--c-chrome-surface)) 94%, rgb(var(--c-chrome-tint)));
-  --chrome-bg: color-mix(in srgb, rgb(var(--c-chrome-surface)) 46%, rgb(var(--c-chrome-base)));
-  --chrome-flat: color-mix(in srgb, var(--chrome-tint) 5%, var(--chrome-bg));
+  --header-bg: color-mix(in srgb, rgb(var(--c-chrome-surface)) 98%, rgb(var(--c-chrome-tint)));
+  --chrome-bg: color-mix(in srgb, rgb(var(--c-chrome-surface)) 78%, rgb(var(--c-chrome-base)));
+  --chrome-flat: color-mix(in srgb, var(--chrome-tint) 3%, var(--chrome-bg));
   /* The dock catches a soft upper-left light and takes on tint toward its foot. */
   --sidebar-base: rgb(var(--c-chrome-surface));
   --sidebar-bg-top: color-mix(in srgb, rgb(var(--c-chrome-elevated)) 18%, var(--sidebar-base));
@@ -144,7 +143,7 @@
 
   /* Content typography — kept in sync by SettingsProvider */
   --content-font-size: 14.5px;
-  --content-line-height: 1.7;
+  --content-line-height: 1.8;
   --content-width: 750px;
 
   /* List geometry. One indent step per nesting level, shared by the reading
@@ -185,12 +184,10 @@
   --window-ring: rgb(var(--c-overlay) / 0.1);
   --ring-subtle: rgb(var(--c-overlay) / 0.16);
   --md-mark-bg: rgba(250, 204, 21, 0.35);
-  /* Light chrome ladder: header is paper-white; the toolbar stays a touch
-     brighter than the page but carries a stronger accent wash, so it reads as
-     its own band against the neutral main canvas. */
+  /* A light wash keeps saturated themes from overpowering the page title. */
   --header-bg: rgb(var(--c-chrome-surface));
   --chrome-bg: color-mix(in srgb, rgb(var(--c-chrome-surface)) 94%, rgb(var(--c-chrome-base)));
-  --chrome-flat: color-mix(in srgb, var(--chrome-tint) 12%, var(--chrome-bg));
+  --chrome-flat: color-mix(in srgb, var(--chrome-tint) 5%, var(--chrome-bg));
   /* Light chrome keeps the top near paper and puts a soft tint at the foot. */
   --sidebar-base: color-mix(in srgb, rgb(var(--c-chrome-base)) 98%, rgb(var(--c-chrome-overlay)));
   --sidebar-bg-top: color-mix(in srgb, rgb(var(--c-chrome-elevated)) 36%, var(--sidebar-base));
@@ -241,8 +238,13 @@
 
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+body,
+.md-embed-card,
+.cm-block-toolbar {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI",
+    "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 }
 
 ::-webkit-scrollbar {
@@ -496,16 +498,17 @@ body {
   display: none !important;
 }
 .tab-close {
-  opacity: 0.55;
-  color: var(--c-muted) !important;
+  opacity: 0.45;
+  color: rgb(var(--c-tertiary)) !important;
   transition: opacity 140ms var(--ease-out), color 140ms var(--ease-out);
 }
-[data-tab-active="true"] .tab-close {
-  opacity: 0.75;
+[data-tab-active="true"] .tab-close,
+.app-header .group:hover .tab-close {
+  opacity: 0.85;
 }
-.tab-close:hover {
+.app-header .group .tab-close:is(:hover, :focus-visible) {
   opacity: 1;
-  color: var(--c-primary) !important;
+  color: rgb(var(--c-primary)) !important;
 }
 
 
@@ -528,7 +531,7 @@ body {
   z-index: -1;
   border-radius: inherit;
   /* Flat hover wash, one step lighter than the selected row. */
-  background: rgb(var(--accent-rgb) / 0.12);
+  background: rgb(var(--accent-rgb) / 0.08);
   opacity: 0;
   pointer-events: none;
 }
@@ -536,33 +539,34 @@ body {
   opacity: 1;
 }
 [data-sidebar-navigation] [data-nav-item]:active:not(:disabled)::before { opacity: 0.72; }
-[data-sidebar-selection] {
+[data-sidebar-navigation] > [data-sidebar-selection] {
   position: absolute;
   z-index: -1;
   inset: 0 auto auto 0;
   border-radius: var(--radius-control);
   display: none;
   pointer-events: none;
-  /* Flat accent tint: the current row reads as one block instead of a
-     left-to-right ramp. */
-  background: rgb(var(--accent-rgb) / 0.24);
+  background: var(--accent-muted);
 }
 [data-selection-positioned] > [data-sidebar-selection] { display: block; }
 [data-selection-positioned] [data-nav-item][aria-current="page"] { background-color: transparent; }
 [data-selection-positioned] [data-nav-item][aria-current="page"]::before {
   display: none;
 }
+/* Match the module icons without changing disclosure arrows or window controls. */
+[data-nav-item-leading] svg.lucide,
+.toolbar-band svg.lucide:is([width="16"], [width="15"], [width="14"]) {
+  stroke-width: 1.75;
+}
 [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-item-leading],
 .app-header button.theme-active[data-active="true"] > svg {
   color: var(--accent-text);
-  filter: drop-shadow(0 0 2px rgb(var(--accent-rgb) / 0.7))
-    drop-shadow(0 0 5px rgb(var(--accent-rgb) / 0.5));
 }
 @media (prefers-reduced-motion: no-preference) {
-  [data-sidebar-navigation] [data-nav-item]::before { transition: opacity 160ms var(--ease-out); }
-  [data-sidebar-selection][data-slide] { transition: transform 280ms var(--ease-out); }
+  [data-sidebar-navigation] [data-nav-item]::before { transition: opacity 140ms var(--ease-out); }
+  [data-sidebar-selection][data-slide] { transition: transform 200ms var(--ease-out); }
   [data-sidebar-navigation] [data-nav-item-leading] {
-    transition: color 160ms var(--ease-out), filter 160ms var(--ease-out);
+    transition: color 140ms var(--ease-out);
   }
 }
 
@@ -647,24 +651,16 @@ body {
   background-color: var(--raised-bg);
   box-shadow: var(--raised-shadow), inset 0 1px 0 var(--raised-highlight);
 }
-/* Interactive card lift shared by the work / PDF / changelog tiles. It also
-   fires from a parent `.group` so cards whose hover target wraps the visual
-   frame (PDF cover + title) move as one. */
+/* Lift only the interactive surface. Keep captions stationary and reserve
+   cast shadows for floating UI and draggable previews. */
 .card-interactive {
-  transition:
-    transform 150ms var(--ease-out),
-    box-shadow 150ms var(--ease-out),
-    border-color 150ms var(--ease-out);
+  transition: transform 140ms var(--ease-out), border-color 140ms var(--ease-out);
 }
-.card-interactive:hover,
-.group:hover .card-interactive {
-  transform: translateY(-2px);
-  /* Keep Tailwind's ring layers so a selected PDF card does not lose its
-     selection ring while lifted. */
-  box-shadow:
-    var(--tw-ring-offset-shadow, 0 0 #0000),
-    var(--tw-ring-shadow, 0 0 #0000),
-    0 12px 32px -8px rgb(0 0 0 / 0.45);
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .card-interactive:hover,
+  .group:hover .card-interactive {
+    transform: translateY(-2px);
+  }
 }
 /* Image slot tile: the 16:10 thumbnail frame shared by artifact galleries.
    Width stays a utility (`w-40` / `w-full`); `-zoom` adds the read-only
@@ -672,7 +668,7 @@ body {
 .image-tile {
   aspect-ratio: 16 / 10;
   border: 1px solid rgb(var(--c-strong) / 0.4);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-control);
   background-color: rgb(var(--c-elevated));
   object-fit: cover;
 }
@@ -712,7 +708,8 @@ body {
     margin-bottom: 0.25rem;
     font-size: 12px;
     line-height: 1.4;
-    color: rgb(var(--c-muted));
+    font-weight: 500;
+    color: rgb(var(--c-tertiary));
   }
 }
 
@@ -803,7 +800,7 @@ body {
     transition: background-color 120ms var(--ease-out);
   }
   [data-sliding-thumb][data-slide] {
-    transition: transform 250ms var(--ease-out), width 250ms var(--ease-out), background-color 150ms var(--ease-out);
+    transition: transform 180ms var(--ease-out), width 180ms var(--ease-out), background-color 150ms var(--ease-out);
   }
 }
 
@@ -894,8 +891,8 @@ body {
 /* List entrance stagger — set --i per item, capped by the caller.
    fill-mode backwards only: a forward fill would override dnd-kit's inline transforms */
 .stagger-fade {
-  animation: stagger-fade 200ms var(--ease-out) backwards;
-  animation-delay: calc(var(--i, 0) * 25ms);
+  animation: stagger-fade 180ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 12ms);
 }
 
 /* Respect the OS "reduce motion" setting */
@@ -903,6 +900,9 @@ body {
   *,
   *::before,
   *::after {
+    scroll-behavior: auto !important;
+    animation-delay: 0ms !important;
+    transition-delay: 0ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -993,13 +993,21 @@ body {
    levels stay in the same family without another 14 palettes to maintain. */
 [data-md-theme-colors] {
   --md-body: var(--theme-md-body);
-  --md-h1: var(--theme-md-h1);
-  --md-h2: var(--theme-md-h2);
-  --md-h3: var(--theme-md-h3);
-  --md-h4: color-mix(in srgb, var(--theme-md-h1) 58%, var(--md-body));
-  --md-h5: color-mix(in srgb, var(--theme-md-h2) 58%, var(--md-body));
-  --md-h6: color-mix(in srgb, var(--theme-md-h3) 58%, var(--md-body));
-  --md-bold: var(--theme-md-bold);
+  --md-h1: color-mix(in srgb, var(--theme-md-h1) 88%, var(--md-body));
+  --md-h2: color-mix(in srgb, var(--theme-md-h2) 75%, var(--md-body));
+  --md-h3: color-mix(in srgb, var(--theme-md-h3) 62%, var(--md-body));
+  --md-h4: color-mix(in srgb, var(--theme-md-h1) 46%, var(--md-body));
+  --md-h5: color-mix(in srgb, var(--theme-md-h2) 36%, var(--md-body));
+  --md-h6: color-mix(in srgb, var(--theme-md-h3) 30%, var(--md-body));
+  --md-bold: color-mix(in srgb, var(--theme-md-bold) 42%, var(--md-body));
+}
+
+/* Shared text metrics keep edit and reading modes on the same line breaks.
+   Use text faces for prose and leave the UI and code stacks independent. */
+.markdown-preview,
+.cm-editor .cm-content {
+  font-family: "Sitka Text", Charter, Georgia, "PingFang SC", "Microsoft YaHei",
+    "Noto Sans CJK SC", sans-serif;
 }
 
 /* Rendered preview typography (markdown-it output) */
@@ -1007,6 +1015,7 @@ body {
   scrollbar-gutter: stable;
 }
 .markdown-preview {
+  line-break: strict;
   font-size: var(--content-font-size);
   line-height: var(--content-line-height);
   color: var(--md-body);
@@ -1016,21 +1025,22 @@ body {
 .markdown-preview h1, .markdown-preview h2, .markdown-preview h3,
 .markdown-preview h4, .markdown-preview h5, .markdown-preview h6 {
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.35;
   color: rgb(var(--c-primary));
-  margin: 1.2em 0 0.45em;
+  margin: 1.25em 0 0.4em;
   scroll-margin-top: 12px;
 }
-.markdown-preview h1 { font-size: 1.6em; color: var(--md-h1); }
-.markdown-preview h2 { font-size: 1.4em; color: var(--md-h2); }
-.markdown-preview h3 { font-size: 1.22em; color: var(--md-h3); }
-.markdown-preview h4 { font-size: 1.1em; color: var(--md-h4); }
-.markdown-preview h5 { font-size: 1em; color: var(--md-h5); }
+.markdown-preview h1 { font-size: 1.9em; color: var(--md-h1); }
+.markdown-preview h2 { font-size: 1.52em; color: var(--md-h2); }
+.markdown-preview h3 { font-size: 1.26em; color: var(--md-h3); }
+.markdown-preview h4 { font-size: 1.12em; color: var(--md-h4); }
+.markdown-preview h5 { font-size: 1.04em; color: var(--md-h5); }
 .markdown-preview h6 { font-size: 1em; color: var(--md-h6); }
 .markdown-preview :is(h3, h4, h5, h6) { font-weight: 600; }
 .markdown-preview strong, .markdown-preview b { color: var(--md-bold); }
 .markdown-preview p { margin: 0; }
-.markdown-preview p + p { margin-top: calc(1em * var(--content-line-height)); }
+/* Match one blank source line, including a custom reading line height. */
+.markdown-preview p + p { margin-top: 1lh; }
 /* ---- Lists -------------------------------------------------------------
    Reading view and live preview share one geometry (see --md-list-* above).
    The reading view owns real <ul>/<li>; the editor renders one <span> marker
@@ -1041,7 +1051,7 @@ body {
   padding-left: 0;
   /* One line above and below, matching the paragraph rhythm (p + p). Adjacent
      list margins collapse, so two stacked lists keep a single gap. */
-  margin-block: calc(1em * var(--content-line-height));
+  margin-block: 1lh;
 }
 /* Nested lists stay tight: a full line at every level would read as scattered
    rather than grouped. */
@@ -1164,10 +1174,10 @@ body {
    still be readable after its checkboxes are ticked. */
 .markdown-preview li.task-list-item:has(input:checked) > label { color: rgb(var(--c-muted)); }
 .markdown-preview blockquote {
-  border-left: 3px solid rgb(var(--c-strong));
+  border-left: 3px solid var(--accent-border);
   padding: 0 0 0 0.9em;
-  margin: 0.6em 0;
-  color: rgb(var(--c-tertiary));
+  margin: 1lh 0;
+  color: rgb(var(--c-secondary));
 }
 .markdown-preview code,
 .cm-md-inline-code {
@@ -1181,12 +1191,12 @@ body {
 .cm-md-code-card {
   position: relative;
   background: var(--md-code-bg);
-  border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
-  padding: 12px 14px;
+  border: 1px solid rgb(var(--c-line) / 0.6);
+  border-radius: var(--radius-card);
+  padding: 16px 18px;
   overflow-x: auto;
 }
-.markdown-preview pre.md-code { margin: 1.7em 0; }
+.markdown-preview pre.md-code { margin: 1lh 0; }
 .markdown-preview pre.md-code code {
   background: none;
   padding: 0;
@@ -1212,7 +1222,7 @@ body {
   display: block;
   width: fit-content;
   max-width: 100%;
-  margin: 1.7em auto;
+  margin: 1lh auto;
   overflow-x: auto;
   border: 1px solid rgb(var(--c-line));
   border-radius: 10px;
@@ -1277,11 +1287,11 @@ body {
 }
 .markdown-preview img { max-width: 100%; border-radius: 8px; }
 /* Images alone on their own line are centered; inline images stay in text flow.
-   Vertical margin = one line (1.7em line-height). Margin rather than padding:
+   Vertical margin = one line. Margin rather than padding:
    padding would shrink an image that has an explicit height under border-box. */
 .markdown-preview img.md-img-standalone {
   display: block;
-  margin: 1.7em auto;
+  margin: 1lh auto;
 }
 .markdown-preview a[href],
 .cm-md-link {
@@ -1434,7 +1444,7 @@ body {
   border-radius: 0;
   background: transparent;
   color: rgb(var(--c-secondary));
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.45;
   text-align: center;
   outline: none;
@@ -1499,7 +1509,7 @@ body {
   border-radius: 6px;
   background: rgb(var(--c-surface));
   color: rgb(var(--c-primary));
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -1530,7 +1540,7 @@ body {
 }
 .md-embed-note-path,
 .md-embed-link-domain {
-  font-size: 11px;
+  font-size: 12px;
   color: rgb(var(--c-faint));
 }
 .md-embed-note-excerpt {
@@ -1592,12 +1602,13 @@ body {
   white-space: nowrap;
 }
 .md-embed-pdf-sub {
-  font-size: 11px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: rgb(var(--c-muted));
 }
 .md-embed-pdf-path {
   overflow: hidden;
-  font-size: 11px;
+  font-size: 12px;
   color: rgb(var(--c-faint));
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1605,7 +1616,7 @@ body {
 .md-embed-caption {
   display: block;
   padding: 6px 10px;
-  font-size: 11px;
+  font-size: 12px;
   color: rgb(var(--c-muted));
   text-align: center;
 }
@@ -1620,13 +1631,13 @@ body {
 
 /* KaTeX display math scroll + spacing */
 .markdown-preview .katex-display {
-  margin: 1.7em 0;
+  margin: 1lh 0;
   overflow-x: auto;
   overflow-y: hidden;
 }
 /* Display math shares the code-card treatment in reading view. */
 .markdown-preview p.katex-block {
-  margin: 1.7em 0;
+  margin: 1lh 0;
   padding: 12px 14px;
   overflow-x: auto;
   overflow-y: hidden;
@@ -1655,13 +1666,13 @@ body {
   font-size: 0.85em;
 }
 .cm-editor .cm-line.cm-md-blockquote {
-  border-left: 3px solid rgb(var(--c-strong));
+  border-left: 3px solid var(--accent-border);
   padding-inline-start: calc((0.9em + 3px) * var(--md-quote-depth) - 3px);
   background-image: repeating-linear-gradient(to right,
-    transparent 0 0.9em, rgb(var(--c-strong)) 0.9em calc(0.9em + 3px));
+    transparent 0 0.9em, var(--accent-border) 0.9em calc(0.9em + 3px));
   background-size: calc((0.9em + 3px) * (var(--md-quote-depth) - 1)) 100%;
   background-repeat: no-repeat;
-  color: rgb(var(--c-tertiary));
+  color: rgb(var(--c-secondary));
 }
 /* Live preview lists. The line is padded by one indent step per level and the
    marker span is pulled back over that padding, so it lands in the same slot
@@ -1943,6 +1954,9 @@ input[type="range"]:disabled {
   border-radius: var(--radius-control);
   background: rgb(var(--c-elevated));
 }
+.cm-block-toolbar:not(:hover):not(:focus-within):not(:has([aria-expanded="true"])) {
+  opacity: 0.72;
+}
 .cm-block-toolbar-floating {
   position: fixed;
   z-index: 45;
@@ -1991,11 +2005,12 @@ input[type="range"]:disabled {
 .cm-md-math-block.cm-md-block-active,
 .cm-md-table-render.cm-md-block-active > .md-table-wrap,
 .cm-md-callout-render.cm-md-block-active > .markdown-preview > .callout {
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.10);
   outline: 2px solid rgb(var(--accent-rgb) / 0.8);
   outline-offset: -2px;
 }
 @keyframes block-focus-breathe {
-  0%, 100% { outline-color: rgb(var(--accent-rgb) / 0.25); }
+  0%, 100% { outline-color: rgb(var(--accent-rgb) / 0.62); }
   50% { outline-color: rgb(var(--accent-rgb) / 1); }
 }
 .cm-md-code-card.cm-md-block-selected,
@@ -2005,7 +2020,7 @@ input[type="range"]:disabled {
 .cm-md-embed-preview.cm-md-block-selected > .cm-md-embed-host > .md-embed-frame::after {
   outline: 2px solid rgb(var(--accent-rgb) / 0.62);
   outline-offset: -2px;
-  animation: block-focus-breathe 1.8s ease-in-out infinite;
+  animation: block-focus-breathe 700ms ease-in-out;
 }
 /* Full-bleed media can cover an inset outline on the card itself. Keep
    the ring above the card's contents and below the frame's toolbar. */
@@ -2191,7 +2206,7 @@ input[type="range"]:disabled {
     rgb(var(--c-surface));
   box-shadow: var(--raised-shadow);
   border-radius: var(--radius-control) var(--radius-control) var(--radius-chip) var(--radius-chip);
-  margin: 1.7em 0;
+  margin: 1lh 0;
   overflow: hidden;
 }
 /* Families follow Obsidian's official callout colors */
@@ -2286,9 +2301,9 @@ input[type="range"]:disabled {
 }
 .canvas-flow .react-flow__controls {
   border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   overflow: hidden;
-  box-shadow: var(--shadow-popover);
+  box-shadow: theme("boxShadow.popover");
 }
 .canvas-flow .react-flow__controls-button {
   background: rgb(var(--c-surface));
@@ -2366,6 +2381,21 @@ input[type="range"]:disabled {
   opacity: 0;
   transition: opacity 120ms ease;
 }
+.canvas-flow .react-flow__node.dragging {
+  cursor: grabbing;
+  filter: drop-shadow(0 5px 8px rgb(var(--c-overlay) / 0.16));
+}
+.canvas-flow .canvas-handle.connectingfrom,
+.canvas-flow .canvas-handle.connectingto {
+  opacity: 1;
+  background: var(--accent);
+  box-shadow: 0 0 0 5px rgb(var(--accent-rgb) / 0.2);
+}
+.canvas-flow .canvas-handle.connectingto:not(.valid) {
+  background: rgb(var(--danger));
+  border-color: rgb(var(--danger));
+  box-shadow: 0 0 0 5px rgb(var(--danger) / 0.16);
+}
 .canvas-flow .react-flow__node:hover .canvas-handle,
 .canvas-flow .react-flow__node.selected .canvas-handle {
   opacity: 1;
@@ -2376,29 +2406,27 @@ input[type="range"]:disabled {
   from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: none; }
 }
-.growth-rise { animation: growth-rise 420ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards; }
+.growth-rise { animation: growth-rise 220ms var(--ease-out) backwards; }
 
 @keyframes growth-check-ripple {
   from { opacity: 0.6; transform: scale(0.4); }
-  to   { opacity: 0; transform: scale(2.2); }
+  to   { opacity: 0; transform: scale(1.65); }
 }
-.growth-check-ripple { animation: growth-check-ripple 420ms ease-out forwards; }
+.growth-check-ripple { animation: growth-check-ripple 220ms ease-out forwards; }
 
 @media (prefers-reduced-motion: reduce) {
-  .growth-rise,
-  .growth-check-ripple {
-    animation: none !important;
-  }
+  .growth-rise { animation: none !important; }
+  .growth-check-ripple { display: none; }
 }
 
-/* Rank progress: reached waveform cells breathe like an audio meter. */
+/* Rank progress: a short wave settles into a static reading. */
 @keyframes growth-wave-pulse {
-  0%, 100% { transform: scaleY(0.5); }
-  50% { transform: scaleY(1); }
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.74); }
 }
 .growth-wave-pulse {
   transform-origin: center;
-  animation: growth-wave-pulse 1.3s ease-in-out infinite;
+  animation: growth-wave-pulse 720ms ease-in-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2413,16 +2441,12 @@ input[type="range"]:disabled {
   to   { opacity: 1; transform: none; }
 }
 .motion-stagger > * {
-  animation: growth-rise-sm 340ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+  animation: growth-rise-sm 180ms var(--ease-out) backwards;
 }
-.motion-stagger > *:nth-child(1) { animation-delay: 0ms; }
-.motion-stagger > *:nth-child(2) { animation-delay: 60ms; }
-.motion-stagger > *:nth-child(3) { animation-delay: 120ms; }
-.motion-stagger > *:nth-child(4) { animation-delay: 180ms; }
-.motion-stagger > *:nth-child(5) { animation-delay: 240ms; }
-.motion-stagger > *:nth-child(6) { animation-delay: 300ms; }
-.motion-stagger > *:nth-child(7) { animation-delay: 360ms; }
-.motion-stagger > *:nth-child(n + 8) { animation-delay: 420ms; }
+.motion-stagger > *:nth-child(2) { animation-delay: 24ms; }
+.motion-stagger > *:nth-child(3) { animation-delay: 48ms; }
+.motion-stagger > *:nth-child(4) { animation-delay: 72ms; }
+.motion-stagger > *:nth-child(n + 5) { animation-delay: 96ms; }
 
 @media (prefers-reduced-motion: reduce) {
   .motion-stagger > * {
@@ -2437,7 +2461,7 @@ input[type="range"]:disabled {
   to   { opacity: 1; }
 }
 .growth-view {
-  animation: growth-view-in 220ms ease-out both;
+  animation: growth-view-in 160ms ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2454,7 +2478,7 @@ input[type="range"]:disabled {
 .curve-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: curve-draw 900ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+  animation: curve-draw 680ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
 }
 
 @keyframes curve-area {
@@ -2463,7 +2487,7 @@ input[type="range"]:disabled {
 }
 .curve-area {
   opacity: 0;
-  animation: curve-area 620ms ease-out 140ms forwards;
+  animation: curve-area 500ms ease-out 100ms forwards;
 }
 
 @keyframes curve-dot {
@@ -2474,7 +2498,7 @@ input[type="range"]:disabled {
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center;
-  animation: curve-dot 260ms ease-out forwards;
+  animation: curve-dot 180ms ease-out forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2498,7 +2522,7 @@ input[type="range"]:disabled {
 }
 .diary-cell-pending { opacity: 0; visibility: hidden; }
 .diary-cell-in {
-  animation: diary-cell-in 260ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+  animation: diary-cell-in 180ms var(--ease-out) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2506,36 +2530,19 @@ input[type="range"]:disabled {
   .diary-cell-in { animation: none !important; }
 }
 
-/* "Locate in list": the target row breathes in the heatmap's today colour,
-   then fades out slowly instead of snapping back. */
+/* Hold the located row still while the eye catches up with the scroll. */
 @keyframes diary-row-locate {
-  0% {
-    background-color: transparent;
-    box-shadow: inset 0 0 0 1px transparent;
-  }
-  8% {
-    background-color: color-mix(in srgb, var(--emphasis) 16%, transparent);
+  12%, 65% {
+    background-color: color-mix(in srgb, var(--emphasis) 14%, transparent);
     box-shadow: inset 0 0 0 1px var(--emphasis);
   }
-  28% {
-    background-color: color-mix(in srgb, var(--emphasis) 8%, transparent);
-  }
-  44% {
-    background-color: color-mix(in srgb, var(--emphasis) 18%, transparent);
-  }
-  60% {
-    background-color: color-mix(in srgb, var(--emphasis) 9%, transparent);
-  }
-  72% {
-    background-color: color-mix(in srgb, var(--emphasis) 16%, transparent);
-  }
-  100% {
+  0%, 100% {
     background-color: transparent;
     box-shadow: inset 0 0 0 1px transparent;
   }
 }
 .diary-row-locate {
-  animation: diary-row-locate 3.2s ease-in-out both;
+  animation: diary-row-locate 1.9s ease-in-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2553,7 +2560,7 @@ input[type="range"]:disabled {
   to   { opacity: 1; }
 }
 .growth-card-in {
-  animation: growth-card-in 300ms ease-out backwards;
+  animation: growth-card-in 180ms ease-out backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2576,7 +2583,10 @@ input[type="range"]:disabled {
 }
 
 .growth-shine-border {
-  animation: growth-shine-turn 10s linear infinite;
+  animation: growth-shine-turn 12s linear infinite paused;
+}
+.growth-shine-border:is(:hover, :focus-within) {
+  animation-play-state: running;
 }
 
 @media (prefers-reduced-motion: reduce) {

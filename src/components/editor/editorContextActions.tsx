@@ -83,26 +83,26 @@ export function editorContextActions(
 
   const actions: MenuItem[] = [];
   if (!field) {
-    if (undoDepth(view.state)) actions.push({ label: t["menu.undo"], icon: <Undo2 size={14} />, onClick: () => {
+    if (undoDepth(view.state)) actions.push({ label: t["menu.undo"], shortcut: "Ctrl+Z", icon: <Undo2 size={14} />, onClick: () => {
       if (valid()) { undo(view); view.focus(); }
     } });
-    if (redoDepth(view.state)) actions.push({ label: t["menu.redo"], icon: <Redo2 size={14} />, onClick: () => {
+    if (redoDepth(view.state)) actions.push({ label: t["menu.redo"], shortcut: "Ctrl+Shift+Z", icon: <Redo2 size={14} />, onClick: () => {
       if (valid()) { redo(view); view.focus(); }
     } });
   }
   if (text) actions.push(
-    { label: t["menu.cut"], icon: <Scissors size={14} />, onClick: async () => {
+    { label: t["menu.cut"], shortcut: "Ctrl+X", icon: <Scissors size={14} />, onClick: async () => {
       if (!valid()) return;
       if (await copyText(text)) replace("", "delete.cut");
       else onError();
     } },
-    { label: t["menu.copy"], icon: <Copy size={14} />, onClick: async () => {
+    { label: t["menu.copy"], shortcut: "Ctrl+C", icon: <Copy size={14} />, onClick: async () => {
       if (valid() && !await copyText(text)) onError();
     } },
   );
-  actions.push({ label: t["menu.paste"], icon: <Clipboard size={14} />, onClick: () => void paste(false) });
+  actions.push({ label: t["menu.paste"], shortcut: "Ctrl+V", icon: <Clipboard size={14} />, onClick: () => void paste(false) });
   if (!field) actions.push({ label: t["menu.pastePlain"], icon: <ClipboardType size={14} />, onClick: () => void paste(true) });
-  actions.push({ label: t["menu.selectAll"], icon: <Scan size={14} />, onClick: () => {
+  actions.push({ label: t["menu.selectAll"], shortcut: "Ctrl+A", icon: <Scan size={14} />, onClick: () => {
     if (!valid()) return;
     if (field) { field.focus({ preventScroll: true }); field.select(); }
     else { selectAll(view); view.focus(); }

@@ -121,7 +121,7 @@ export default function TagInput({ tags, onChange, suggestions, placeholder, col
                   <Tag size={12} className="text-muted" />
                   {s.name}
                 </span>
-                <span className="text-caption text-muted">{s.count}</span>
+                <span className="text-caption tabular-nums text-tertiary">{s.count}</span>
               </button>
             ))}
           </div>,

@@ -82,9 +82,6 @@ export default function GrowthSeasonTimeline({
       ? 1
       : 0;
 
-  // Labels ride above the rail in up to two rows: a season can settle two
-  // challenges a week apart, and one row of dates would overlap. The first row
-  // that still has room takes the label.
   // One row of dates above the rail: today first (it is the reference point),
   // then the nodes in order. A label that would collide with one already kept
   // is simply dropped — its dot still carries the date in the hover hint.
@@ -97,7 +94,7 @@ export default function GrowthSeasonTimeline({
               key: "today",
               text: `${t["date.today"]} ${shortDateKey(today)}`,
               ratio: progress,
-              half: 24,
+              half: 40,
             },
           ]
         : []),
@@ -105,17 +102,18 @@ export default function GrowthSeasonTimeline({
         key: group.date,
         text: shortDateKey(group.date),
         ratio: group.ratio,
-        half: 12,
+        half: 18,
       })),
     ];
-    const kept: typeof ordered = [];
+    // Compare the same clamped label boxes that are rendered at the rail edges.
+    const kept: ((typeof ordered)[number] & { center: number })[] = [];
     for (const item of ordered) {
-      const x = item.ratio * width;
+      if (width < 2 * item.half) continue;
+      const center = Math.max(item.half, Math.min(width - item.half, item.ratio * width));
       const collides = kept.some(
-        (other) =>
-          Math.abs(other.ratio * width - x) < other.half + item.half + LABEL_GAP,
+        (other) => Math.abs(other.center - center) < other.half + item.half + LABEL_GAP,
       );
-      if (!collides) kept.push(item);
+      if (!collides) kept.push({ ...item, center });
     }
     return kept.sort((a, b) => a.ratio - b.ratio);
   }, [groups, width, running, progress, today, t]);
@@ -126,24 +124,16 @@ export default function GrowthSeasonTimeline({
       aria-label={t["growth.timeline.title"]}
       className={`relative ${className}`.trim()}
     >
-      <div ref={railRef} className="relative pt-[18px]">
-        {labels.map((label) => {
-          const x = label.ratio * width;
-          return (
-            <span
-              key={label.key}
-              className="pointer-events-none absolute whitespace-nowrap text-meta tabular-nums text-muted"
-              style={{
-                left: x,
-                top: 0,
-                transform:
-                  x < 20 ? undefined : x > width - 20 ? "translateX(-100%)" : "translateX(-50%)",
-              }}
-            >
-              {label.text}
-            </span>
-          );
-        })}
+      <div ref={railRef} className="relative pt-5">
+        {labels.map((label) => (
+          <span
+            key={label.key}
+            className="pointer-events-none absolute top-0 -translate-x-1/2 whitespace-nowrap text-caption tabular-nums text-tertiary"
+            style={{ left: label.center }}
+          >
+            {label.text}
+          </span>
+        ))}
         <div className="relative h-0.5 rounded-full bg-tint/20">
           <span
             aria-hidden
@@ -193,7 +183,7 @@ export default function GrowthSeasonTimeline({
             );
           })}
         </div>
-        <div className="mt-1.5 flex justify-between text-meta tabular-nums text-faint">
+        <div className="mt-2 flex justify-between text-caption tabular-nums text-tertiary">
           <span>{shortDateKey(startDate)}</span>
           <span>{shortDateKey(endDate)}</span>
         </div>

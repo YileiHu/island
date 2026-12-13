@@ -3,7 +3,6 @@ import { DndContext } from "@dnd-kit/core";
 import { useT } from "../../i18n";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { libraryVaultPath, normalizePath, type LibraryRef } from "../../lib/workspace/types";
-import { useSidebarCollapsed } from "../../lib/sidebarState";
 import EmptyState from "../EmptyState";
 import VaultLockedEmptyState from "../vault/VaultLockedEmptyState";
 import { useVaultLock } from "../../lib/vaultLock";
@@ -30,7 +29,6 @@ export default function LibraryView({ active, onOpenSettings }: Props) {
   const { vaults, note, pdf, pdfCols, pdfMode, canvasMode, resourcesMode } = useLibraryData();
   const vaultLock = useVaultLock();
   const noteVaultPath = note.vaultPath;
-  const sidebarCollapsed = useSidebarCollapsed();
   const activeVaultPath = libraryVaultPath(workspace.library);
   const activeLocked = activeVaultPath !== "" && vaultLock.isLocked(activeVaultPath);
   // The locked placeholder and the unlock dialog both name the vault by its
@@ -97,7 +95,7 @@ export default function LibraryView({ active, onOpenSettings }: Props) {
     );
   }, [
     activeLocked, activeVaultName, activeVaultPath, canvasMode, noteVaultPath, note, onOpenSettings,
-    pdfCols, pdfMode, resourcesMode, shownVaultPath, sidebarCollapsed, t, vaultLock, vaults,
+    pdfCols, pdfMode, resourcesMode, shownVaultPath, t, vaultLock, vaults,
   ]);
 
   return (
@@ -111,26 +109,18 @@ export default function LibraryView({ active, onOpenSettings }: Props) {
     >
       <div className="h-full flex">
         <ModuleSidebar active={active}>
-          <div
-            className={`h-full flex-shrink-0 grid transition-[grid-template-columns] duration-200 ease-out ${
-              sidebarCollapsed ? "grid-cols-[0fr]" : "grid-cols-[1fr]"
-            }`}
-          >
-            <div className="overflow-hidden min-w-0 h-full flex">
-              <LibrarySidebar
-                vaults={vaults}
-                library={workspace.library}
-                note={note}
-                pdfCols={pdfCols}
-                pdfAllCount={pdf.documents.length}
-                onSelectLibrary={selectLibrary}
-                onRenameNoteCollection={openNoteRename}
-                onDeleteNoteCollection={openNoteDelete}
-                onRenamePdfCollection={openPdfRename}
-                onDeletePdfCollection={openPdfDelete}
-              />
-            </div>
-          </div>
+          <LibrarySidebar
+            vaults={vaults}
+            library={workspace.library}
+            note={note}
+            pdfCols={pdfCols}
+            pdfAllCount={pdf.documents.length}
+            onSelectLibrary={selectLibrary}
+            onRenameNoteCollection={openNoteRename}
+            onDeleteNoteCollection={openNoteDelete}
+            onRenamePdfCollection={openPdfRename}
+            onDeletePdfCollection={openPdfDelete}
+          />
         </ModuleSidebar>
         <div
           key={pdfMode

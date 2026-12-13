@@ -6,7 +6,7 @@ import Button from "../Button";
 import EmptyState from "../EmptyState";
 
 /**
- * Sidebar collection section: a hairline, a section header with the only
+ * Sidebar collection section: a section header with the only
  * "new collection" entry (the toolbar no longer carries one), then the
  * sortable rows — or the empty hint when there is nothing yet.
  */
@@ -29,9 +29,9 @@ export default function CollectionSection({
 }) {
   const { t } = useT();
   return (
-    <div className="mt-2 border-t border-line/60 pt-1">
-      <div className="flex items-center justify-between gap-1 pl-3 pr-1.5">
-        <span className="min-w-0 truncate text-caption font-medium text-muted">
+    <div className="mt-4">
+      <div className="mb-1 flex items-center justify-between gap-1 pl-3 pr-1.5">
+        <span className="min-w-0 truncate text-caption font-medium text-tertiary">
           {t["collections.sectionTitle"]}
         </span>
         <Button

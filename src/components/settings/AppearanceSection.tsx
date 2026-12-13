@@ -6,9 +6,9 @@ import { SectionHeader, Select, SettingBlock, SettingRow, Slider, Toggle } from 
 import NoteColors from "./NoteColors";
 
 export default function AppearanceSection() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const { values, set } = useSettings();
-  const { themeId, setTheme, mode, setMode, resolvedMode, pinned } = useTheme();
+  const { theme, themeId, setTheme, mode, setMode, resolvedMode, pinned } = useTheme();
 
   const pinnedHint = t[resolvedMode === "dark" ? "settings.themeLockedDark" : "settings.themeLockedLight"];
 
@@ -33,16 +33,35 @@ export default function AppearanceSection() {
           />
         </SettingRow>
 
-        <SettingBlock label={t["settings.themeGrid"]}>
+        <SettingBlock label={(
+          <span className="flex flex-wrap items-baseline justify-between gap-2">
+            {t["settings.themeGrid"]}
+            <span className="text-control text-[var(--accent-text)]">{lang === "zh" ? theme.name : theme.nameEn}</span>
+          </span>
+        )}>
           <ThemeOptions
             activeId={themeId}
             onSelect={setTheme}
-            labelFor={(th) => th.name}
+            labelFor={(th) => lang === "zh" ? th.name : th.nameEn}
             titleFor={(th, hint) => `${th.name} · ${th.nameEn}${hint}`}
-            className="grid grid-cols-4 gap-1"
-            separatorSpan="col-span-4"
+            className="grid grid-cols-[repeat(auto-fit,minmax(min(148px,100%),1fr))] gap-1.5"
+            separatorSpan="col-span-full"
             ariaLabel={t["settings.themeGrid"]}
           />
+        </SettingBlock>
+      </div>
+
+      <div className="mt-10">
+        <SectionHeader title={t["settings.typography"]} />
+      </div>
+      <div className="space-y-3">
+        <SettingBlock label={t["settings.typePreview"]}>
+          <div className="rounded-card border border-line bg-base">
+            <article className="markdown-preview mx-auto max-w-[var(--content-width)] px-[clamp(16px,6%,40px)] py-6">
+              <h2>{t["settings.sampleTitle"]}</h2>
+              <p>{t["settings.sampleBody"]}<strong>{t["settings.sampleBold"]}</strong></p>
+            </article>
+          </div>
         </SettingBlock>
 
         <SettingRow label={t["settings.fontSize"]} description={t["settings.fontSizeDesc"]}>

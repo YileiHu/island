@@ -46,6 +46,7 @@ interface PersistedWorkspace {
 }
 
 interface WorkspaceContextValue {
+  openDocumentIds: ReadonlySet<string>;
   state: WorkspaceState;
   hydrate: (vaults: VaultEntry[], resume?: boolean) => Promise<void>;
   showModule: (module: ModuleId) => void;
@@ -644,9 +645,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     removeDocs(ids);
   }, [removeDocs]);
 
+  const openDocumentIds = useMemo(() => new Set(state.tabs.map((tab) => tab.id)), [state.tabs]);
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       state,
+      openDocumentIds,
       hydrate,
       showModule,
       setLibrary,
@@ -668,6 +671,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }),
     [
       state,
+      openDocumentIds,
       hydrate,
       showModule,
       setLibrary,

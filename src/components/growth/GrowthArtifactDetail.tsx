@@ -109,48 +109,42 @@ export default function GrowthArtifactDetail({
     ) : null;
   const imagesBlock =
     width > 0 && !twoColumn && galleryImages.length > 0 ? (
-      <SectionCard
-        title=""
-        showHeader={false}
-        bodyClassName="p-2"
-      >
-        <ImageGallery
-          className="flex-shrink-0"
-          images={galleryImages.map((name) => ({
-            src: growthCoverUrl(name),
-            ariaLabel: t["growth.artifactViewImage"],
-          }))}
-          onImageClick={openZoom}
-        />
-      </SectionCard>
+      <ImageGallery
+        className="flex-shrink-0"
+        images={galleryImages.map((name) => ({
+          src: growthCoverUrl(name),
+          ariaLabel: t["growth.artifactViewImage"],
+        }))}
+        onImageClick={openZoom}
+      />
     ) : null;
 
   const metaGrid = (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <dt className="text-caption text-faint">{t["growth.artifactDate"]}</dt>
-        <dd className="mt-0.5 text-caption tabular-nums text-secondary">{dateRange}</dd>
+        <dt className="field-label">{t["growth.artifactDate"]}</dt>
+        <dd className="text-control tabular-nums text-secondary">{dateRange}</dd>
       </div>
       {artifact.capabilityName && (
         <div className="min-w-0">
-          <dt className="text-caption text-faint">{t["growth.challengeCapability"]}</dt>
-          <dd className="mt-0.5 break-words text-caption text-secondary">
+          <dt className="field-label">{t["growth.challengeCapability"]}</dt>
+          <dd className="break-words text-control text-secondary">
             {artifact.capabilityName}
           </dd>
         </div>
       )}
       {seasonTitle && (
         <div className="min-w-0">
-          <dt className="text-caption text-faint">{t["growth.season.switcher"]}</dt>
-          <dd className="mt-0.5 break-words text-caption text-secondary">
+          <dt className="field-label">{t["growth.season.switcher"]}</dt>
+          <dd className="break-words text-control text-secondary">
             {seasonTitle}
           </dd>
         </div>
       )}
       {challenge && (
         <div className="min-w-0">
-          <dt className="text-caption text-faint">{t["growth.artifactChallenge"]}</dt>
-          <dd className="mt-0.5 break-words text-caption text-secondary">
+          <dt className="field-label">{t["growth.artifactChallenge"]}</dt>
+          <dd className="break-words text-control text-secondary">
             {challenge.title}
           </dd>
         </div>
@@ -178,15 +172,9 @@ export default function GrowthArtifactDetail({
       </GrowthInfoCard>
 
       {artifact.body.trim() ? (
-        <SectionCard
-          title={t["growth.artifactBody"]}
-          showHeader={false}
-          className={twoColumn ? "flex min-h-0 flex-1 flex-col" : ""}
-          bodyClassName={
-            twoColumn
-              ? "min-h-0 flex-1 overflow-y-auto p-3"
-              : "p-3"
-          }
+        <section
+          aria-label={t["growth.artifactBody"]}
+          className={twoColumn ? "min-h-0 flex-1 overflow-y-auto px-1" : ""}
         >
           <Suspense
             fallback={
@@ -198,7 +186,7 @@ export default function GrowthArtifactDetail({
           >
             <GrowthMarkdown content={artifact.body} />
           </Suspense>
-        </SectionCard>
+        </section>
       ) : (
         <p className="text-caption text-faint">{t["growth.artifactNeedsContent"]}</p>
       )}
@@ -244,14 +232,14 @@ export default function GrowthArtifactDetail({
           className={`w-full ${twoColumn ? "flex h-full min-h-0 flex-col" : ""}`}
         >
           {twoColumn ? (
-            <div className="flex min-h-0 flex-1 gap-4">
+            <div className="mx-auto flex min-h-0 w-full max-w-[1024px] flex-1 gap-8">
               {rail}
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">{reading}</div>
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-5">{reading}</div>
             </div>
           ) : (
             <>
               {imagesBlock}
-              <div className={`${imagesBlock ? "mt-4 " : ""}space-y-4`}>{reading}</div>
+              <div className={`${imagesBlock ? "mt-5 " : ""}space-y-5`}>{reading}</div>
             </>
           )}
         </div>

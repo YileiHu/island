@@ -48,7 +48,7 @@ function TargetIcon({
   return null;
 }
 
-function BoardNode({ data, selected }: NodeProps<BoardFlowNode>) {
+function BoardNode({ data, selected, dragging }: NodeProps<BoardFlowNode>) {
   const { node } = data;
   const [draft, setDraft] = useState(node.text);
   const cancelledRef = useRef(false);
@@ -74,16 +74,17 @@ function BoardNode({ data, selected }: NodeProps<BoardFlowNode>) {
   const borderColor = selected || editing
     ? highlight
     : node.color
-      ? `color-mix(in srgb, ${node.color} 80%, transparent)`
-      : "rgb(var(--c-strong))";
+      ? `color-mix(in srgb, ${node.color} 52%, transparent)`
+      : "rgb(var(--c-strong) / 0.55)";
   const background = node.color
-    ? `color-mix(in srgb, ${node.color} 20%, rgb(var(--c-surface)))`
+    ? `color-mix(in srgb, ${node.color} 14%, rgb(var(--c-surface)))`
     : undefined;
-  const boxShadow = editing
-    ? `0 0 0 3px ${highlightRing}, var(--shadow-popover)`
-    : selected
-      ? `0 0 0 2px ${highlightRing}, var(--shadow-popover)`
-      : "var(--shadow-popover)";
+  const shadow = dragging
+    ? "0 12px 28px rgb(var(--c-overlay) / 0.22)"
+    : "0 2px 5px rgb(var(--c-overlay) / 0.09)";
+  const boxShadow = selected || editing
+    ? `0 0 0 1px ${highlight}, 0 0 0 ${editing ? 5 : 4}px ${highlightRing}, ${shadow}`
+    : shadow;
   const textStyle: CSSProperties = {
     textAlign: node.align,
     fontSize: `${node.fontSize}px`,
@@ -133,10 +134,9 @@ function BoardNode({ data, selected }: NodeProps<BoardFlowNode>) {
       <Handle type="source" position={Position.Left} id="left" className="canvas-handle" />
       <Handle type="source" position={Position.Bottom} id="bottom" className="canvas-handle" />
       <div
-        className="w-full h-full rounded-card border-2 bg-surface px-3 py-2 transition-shadow"
+        className="w-full h-full rounded-card border bg-surface px-3 py-2 transition-shadow"
         style={{
           borderColor,
-          borderWidth: selected || editing ? 2 : undefined,
           backgroundColor: background,
           boxShadow,
         }}

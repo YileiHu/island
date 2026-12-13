@@ -30,7 +30,8 @@ interface Props {
   style?: React.CSSProperties;
   cardRef?: (node: HTMLDivElement | null) => void;
   overlay?: boolean;
-  children: ReactNode;
+  /** Drag overlays can show just the group heading. */
+  children?: ReactNode;
 }
 
 export default function SectionCard({
@@ -56,7 +57,7 @@ export default function SectionCard({
   overlay = false,
   children,
 }: Props) {
-  const body = <div ref={bodyRef} className={bodyClassName}>{children}</div>;
+  const body = children === undefined ? null : <div ref={bodyRef} className={bodyClassName}>{children}</div>;
   const headerColor = tintColor?.name ?? (accent ? "var(--accent-text)" : undefined);
   const fullTint = tintScope === "full" ? tintColor?.tint : undefined;
   return (
@@ -68,7 +69,7 @@ export default function SectionCard({
           ? "shadow-drag border-[var(--accent)]"
           : accent
             ? "border-[var(--accent-border)]"
-            : "border-strong/50"
+            : "border-tint/[0.06]"
       } ${className}`}
     >
       {showHeader && (
@@ -77,9 +78,9 @@ export default function SectionCard({
           ref={headerRef}
           onClick={headerClickToggles ? onToggle : undefined}
           onContextMenu={onHeaderContextMenu}
-          className={`flex items-center gap-2 px-3 h-8 flex-shrink-0 ${
+          className={`flex items-center gap-2 px-3 h-10 flex-shrink-0 ${
             headerClickToggles && onToggle ? "cursor-pointer" : ""
-          } ${accent ? "bg-[var(--accent-muted)]" : tintColor ? "" : "bg-tint/[0.06]"}`}
+          } ${accent ? "bg-[var(--accent-muted)]" : ""}`}
           style={tintColor ? { backgroundColor: tintColor.tint } : undefined}
         >
           {onToggle && (
@@ -94,23 +95,24 @@ export default function SectionCard({
           )}
           {Icon && (
             <Icon
-              size={13}
-              className={tintColor ? "" : accent ? "text-[var(--accent-text)]" : "text-muted"}
+              size={15}
+              className={tintColor ? "" : accent ? "text-[var(--accent-text)]" : "text-tertiary"}
               style={tintColor ? { color: tintColor.name } : undefined}
             />
           )}
           <span
-            className={`text-caption font-medium truncate min-w-0 ${tintColor || accent ? "" : "text-secondary"}`}
+            className={`text-body font-semibold truncate min-w-0 ${tintColor || accent ? "" : "text-primary"}`}
             style={headerColor ? { color: headerColor } : undefined}
           >
             {title}
           </span>
-          {count !== undefined && <span className="text-caption text-muted ml-1">{count}</span>}
-          {headerActions && <div className="ml-auto flex items-center gap-1">{headerActions}</div>}
+          {count !== undefined && <span className="shrink-0 text-caption tabular-nums text-tertiary">{count}</span>}
+          {headerActions && <div className="ml-auto flex min-w-0 items-center gap-1">{headerActions}</div>}
         </div>
       )}
       {onToggle ? (
         <div
+          inert={collapsed}
           className="grid transition-[grid-template-rows] duration-200 ease-out"
           style={{ gridTemplateRows: collapsed ? "0fr" : "1fr" }}
         >

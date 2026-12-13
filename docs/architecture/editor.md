@@ -100,6 +100,8 @@
 
 **嵌入模式**：今天页用 `embedded` / `initialMode` 挂载编辑器，编辑器提供模式切换和插入，模块提供标题与日记命名。普通笔记从标题旁打开 `RenameModal`，提交块会话并写完正文后才改文件名。
 
+**排版**：`cmExtensions.ts` 和 `MarkdownPreview` 使用相同的正文宽度、16–40px 自适应侧边距与中日韩标点换行规则。`.cm-content` 与 `.markdown-preview` 共用正文字体栈，默认行高 1.8，连续段落和独立块按一行留白。调整标题字号时同步 `index.css` 的阅读标题和编辑器标题行内边距。
+
 1. `schemeCompartment` / `indentCompartment` / `wrapCompartment`（运行时可 reconfigure，不重建视图）。
 2. `history()`、`dropCursor()`、`allowMultipleSelections`、`bracketMatching()`、`search({ top: true })`；**刻意不加 `drawSelection()`**，让选区严格贴合可见文字，不覆盖被隐藏的行首语法。
 3. `markdown({ base: markdownLanguage, codeLanguages: languages })`：必须用 GFM 语言（`Table`/`TaskMarker`/`StrikethroughMark` 节点来自它）。

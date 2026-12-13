@@ -71,7 +71,7 @@ export default function GrowthCardEditor({
 
   return (
     <div className={`flex flex-col ${fillHeight ? "min-h-0 flex-1" : ""}`}>
-      <div className={`min-h-0 p-3 ${fillHeight ? "flex flex-1" : ""}`}>
+      <div className={`min-h-0 ${fillHeight ? "flex flex-1" : ""}`}>
         {markdown ? (
           <Suspense fallback={<Skeleton className={fillHeight ? "min-h-0 flex-1" : "h-64"} />}>
             <MarkdownEditorField ref={markdown.editorRef} value={value} showInsert={false}
@@ -92,7 +92,7 @@ export default function GrowthCardEditor({
           className={`w-full resize-none ${fillHeight ? "min-h-0 flex-1" : minHeightClassName}`}
         />}
       </div>
-      <div className="flex flex-shrink-0 items-center gap-2 px-3 pb-3">
+      <div className="flex shrink-0 items-center gap-2 pt-3">
         {markdown && (
           <Button variant="ghost" size="sm" className="mr-auto"
             onMouseDown={(event) => event.preventDefault()}

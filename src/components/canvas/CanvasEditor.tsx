@@ -47,6 +47,7 @@ import Button from "../Button";
 import EmptyState from "../EmptyState";
 import Modal from "../Modal";
 import Spinner from "../Spinner";
+import SaveStatus, { type SaveProgress } from "../SaveStatus";
 import {
   DEFAULT_EDGE_LABEL_POSITION,
   DEFAULT_EDGE_WIDTH,
@@ -157,7 +158,7 @@ export default function CanvasEditor({
   const [status, setStatus] = useState<Status>("loading");
   const [doc, setDoc] = useState<CanvasDoc | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [saveProgress, setSaveProgress] = useState<SaveProgress>(null);
   const [conflict, setConflict] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
@@ -209,7 +210,7 @@ export default function CanvasEditor({
       setDoc(parsed.doc);
       setStatus(parsed.corrupt ? "error" : "ready");
       markDirty(parsed.migrated);
-      setSavedAt(null);
+      setSaveProgress(null);
       setEditingId(null);
         setSelectedIds(new Set());
       setSelectedEdgeIds(new Set());
@@ -256,19 +257,22 @@ export default function CanvasEditor({
       return saveInFlight.current;
     }
     const revision = revisionRef.current;
+    setSaveProgress("saving");
     const pending = window.desktop.saveCanvas(canvasPath, serializeCanvas(current), force ? null : modifiedAtRef.current)
       .then((result) => {
         if ("conflict" in result) {
+          setSaveProgress("failed");
           setConflict(true);
           return false;
         }
         modifiedAtRef.current = result.modifiedAt;
-        notifyCanvasSaved(vaultPath, canvasPath);
+        notifyCanvasSaved(vaultPath, canvasPath, result.modifiedAt);
         if (revisionRef.current === revision) markDirty(false);
-        setSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+        setSaveProgress(new Date());
         return true;
       })
       .catch((error: unknown) => {
+        setSaveProgress("failed");
         if (/ENOENT|no such file|CANVAS_MISSING/i.test(String(error))) {
           setStatus("missing");
           showToast(t["canvas.missing"], "error");
@@ -299,9 +303,12 @@ export default function CanvasEditor({
     if (!current || !dirtyRef.current) return;
     void (async () => {
       if (saveInFlight.current && !await saveInFlight.current) return;
-      if (dirtyRef.current) await window.desktop.saveCanvas(canvasPath, serializeCanvas(current), modifiedAtRef.current);
+      if (dirtyRef.current) {
+        const result = await window.desktop.saveCanvas(canvasPath, serializeCanvas(current), modifiedAtRef.current);
+        if (!("conflict" in result)) notifyCanvasSaved(vaultPath, canvasPath, result.modifiedAt);
+      }
     })().catch(() => {});
-  }, [canvasPath]);
+  }, [canvasPath, vaultPath]);
 
   const renameCanvas = async (name: string) => {
     if (name === title) return true;
@@ -1070,42 +1077,36 @@ export default function CanvasEditor({
           onClick={onBackToLibrary}
           title={t["workspace.backToLibrary"]}
         >
-          <ArrowLeft size={15} />
+          <ArrowLeft size={16} />
         </Button>
-        <span className="min-w-0 max-w-full truncate text-body font-medium text-primary" title={canvasPath}>
-          {title}
-        </span>
+        <h1 className="min-w-0 truncate" title={`${title}\n${canvasPath}`}>{title}</h1>
         {status === "ready" && <RenameButton onClick={() => setRenaming(true)} />}
-        {dirty ? (
-          <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] flex-shrink-0" title={t["editor.unsaved"]} />
-        ) : savedAt ? (
-          <span className="text-meta text-faint flex-shrink-0 whitespace-nowrap">
-            {t["canvas.savedAt"].replace("{time}", savedAt)}
-          </span>
-        ) : null}
       </>
     ),
-    controls: (
+    subtitle: <SaveStatus progress={saveProgress} dirty={dirty} />,
+    trailing: status === "ready" ? (
       <>
         <Button
           variant="ghost"
           size="icon-sm"
-          onClick={() => setInsertSignal((value) => value + 1)}
-          title={t["canvas.addCard"]}
-        >
-          <Plus size={15} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
           active={drawGroupMode}
+          aria-pressed={drawGroupMode}
           onClick={() => setDrawGroupMode((value) => !value)}
           title={t["canvas.addGroup"]}
         >
-          <Frame size={15} />
+          <Frame size={16} />
         </Button>
-        <Button variant="ghost" size="icon-sm" onClick={fitView} title={t["canvas.fitView"]}>
-          <Maximize2 size={15} />
+        <Button variant="primary" size="xs" onClick={() => setInsertSignal((value) => value + 1)}>
+          <Plus size={16} />
+          {t["canvas.addCard"]}
+        </Button>
+      </>
+    ) : undefined,
+    controls: (
+      <>
+        <Button variant="ghost" size="xs" onClick={fitView} title={t["canvas.fitView"]} aria-label={t["canvas.fitView"]}>
+          <Maximize2 size={16} />
+          <span className="min-w-9 tabular-nums">{Math.round((doc?.viewport.zoom ?? 1) * 100)}%</span>
         </Button>
         <Button
           variant="ghost"
@@ -1115,7 +1116,7 @@ export default function CanvasEditor({
           onClick={() => setDetailOpen((open) => !open)}
           title={t["canvas.details"]}
         >
-          <PanelRight size={15} />
+          <PanelRight size={16} />
         </Button>
       </>
     ),
@@ -1128,16 +1129,16 @@ export default function CanvasEditor({
           onClick={onToggleSplit}
           title={splitOpen ? t["workspace.closeSplit"] : t["workspace.openSplit"]}
         >
-          <Columns3 size={15} />
+          <Columns3 size={16} />
         </Button>
         <Button variant="ghost" size="icon-sm" onClick={onClose} title={t["editor.closeTab"]}>
-          <X size={15} />
+          <X size={16} />
         </Button>
       </>
     ),
   }), [
-    canvasPath, detailOpen, dirty, drawGroupMode, fitView, hasDetailTarget, onBackToLibrary,
-    onClose, onToggleSplit, savedAt, splitOpen, status, t, title,
+    canvasPath, detailOpen, dirty, doc?.viewport.zoom, drawGroupMode, fitView, hasDetailTarget, onBackToLibrary,
+    onClose, onToggleSplit, saveProgress, splitOpen, status, t, title,
   ]);
 
   useToolbarContribution(toolbarScope, toolbar);
@@ -1215,18 +1216,20 @@ export default function CanvasEditor({
             onRenameGroup={openGroupRename}
             onViewportChange={handleViewportChange}
           />
-          <PresetBar presets={values.canvas_presets} onContextMenu={handlePresetContextMenu} />
+          {selectedNodes.length < 2 && !drawGroupMode && (
+            <PresetBar presets={values.canvas_presets} onContextMenu={handlePresetContextMenu} />
+          )}
 
-          {doc.nodes.length === 0 && doc.groups.length === 0 && (
+          {!drawGroupMode && doc.nodes.length === 0 && doc.groups.length === 0 && (
             <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-              <div className="pointer-events-auto flex w-72 flex-col items-center gap-2 rounded-card border border-line/60 bg-surface/95 px-6 py-7 text-center shadow-popover">
-                <Frame size={26} className="text-muted" />
-                <p className="text-body font-medium text-primary">{t["canvas.emptyBoard"]}</p>
-                <p className="text-caption text-muted">{t["canvas.emptyBoardHint"]}</p>
+              <div className="flex max-w-full flex-col items-center gap-2 px-6 text-center">
+                <Frame size={34} strokeWidth={1.4} className="mb-2 text-[var(--accent-text)]" />
+                <p className="text-xl font-semibold text-primary">{t["canvas.emptyBoard"]}</p>
+                <p className="text-control text-tertiary">{t["canvas.emptyBoardHint"]}</p>
                 <Button
                   variant="primary"
                   size="sm"
-                  className="mt-1"
+                  className="pointer-events-auto mt-3"
                   onClick={() => setInsertSignal((value) => value + 1)}
                 >
                   <Plus size={13} />

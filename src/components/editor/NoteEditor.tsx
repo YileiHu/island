@@ -17,6 +17,7 @@ import { DropdownMenu, DropdownMenuItem } from "../DropdownMenu";
 import RenameModal, { RenameButton } from "../RenameModal";
 import SegmentedToggle from "../SegmentedToggle";
 import Spinner from "../Spinner";
+import SaveStatus, { type SaveProgress } from "../SaveStatus";
 import {
   buildExtensions, indentCompartment, schemeCompartment, wrapCompartment,
   type EditorOptions,
@@ -46,6 +47,7 @@ import { editorScrollbar } from "./editorScrollbar";
 import { toggleTaskInSource } from "./taskToggle";
 import { normalizePath } from "../../lib/paths";
 import { resolveRelativeLink } from "./linkResolver";
+import { shortcutTitle } from "../../lib/useShortcuts";
 import { SHORTCUT_EVENT, type ShortcutEventDetail } from "../../shared/shortcuts";
 import { splitFrontmatter } from "../../shared/frontmatter";
 
@@ -422,7 +424,7 @@ export default function NoteEditor({
   const [ready, setReady] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [saveProgress, setSaveProgress] = useState<SaveProgress>(null);
   const [docText, setDocText] = useState("");
   // Edit-mode outline: heading items derived from the live CM document
   const [editOutline, setEditOutline] = useState<OutlineItem[]>([]);
@@ -640,15 +642,17 @@ export default function NoteEditor({
     // a fresh save instead of being silently swallowed
     dirtyRef.current = false;
     setDirty(false);
+    setSaveProgress("saving");
     const pending = (saveInFlight.current ?? Promise.resolve())
       .then(() => window.desktop.saveNote(savedPath, content, diaryRevisionRef.current))
       .then((saved) => {
         diaryRevisionRef.current = saved.diaryRevision ?? undefined;
-        setSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+        if (saveInFlight.current === pending) setSaveProgress(new Date());
         return true;
       })
       .catch((error: unknown) => {
         if (saveInFlight.current !== pending) return false;
+        setSaveProgress("failed");
         dirtyRef.current = true;
         setDirty(true);
         const message = String(error);
@@ -693,7 +697,7 @@ export default function NoteEditor({
     let cancelled = false;
     setReady(false);
     setLoadFailed(false);
-    setSavedAt(null);
+    setSaveProgress(null);
     setDirty(false);
     dirtyRef.current = false;
     setDocText("");
@@ -1318,13 +1322,18 @@ export default function NoteEditor({
     if (view && viewRef.current === view) view.focus();
   };
 
+  const canToggleWithShortcut = !embedded && ready && !calloutDraft;
   const toolbar = useMemo<ToolbarContribution>(() => {
+    // Today's embedded editor has no active vault shortcut target.
+    const toggleHint = canToggleWithShortcut
+      ? shortcutTitle(t["settings.shortcutToggleReadEdit"], settings.shortcuts.toggleReadEdit)
+      : undefined;
     const insertButton = (
       <span ref={insertMenuAnchor} className="inline-flex">
         <Button variant="ghost" size="icon-sm" onMouseDown={(event) => event.preventDefault()}
           onClick={openInsert} title={t["insert.title"]} aria-label={t["insert.title"]}
           aria-haspopup="menu" aria-expanded={insertMenuOpen}>
-          <Plus size={15} />
+          <Plus size={16} />
         </Button>
       </span>
     );
@@ -1336,28 +1345,25 @@ export default function NoteEditor({
           onClick={() => onBackToLibrary?.()}
           title={backLabel ?? t["workspace.backToLibrary"]}
         >
-          <ArrowLeft size={15} />
+          <ArrowLeft size={16} />
         </Button>
-        <span className="flex min-w-0 max-w-full items-baseline gap-1.5" title={notePath}>
-          <span className="min-w-0 truncate text-body font-medium text-primary">{title}</span>
+        <h1
+          className="min-w-0 truncate"
+          title={[title, diaryName, notePath].filter(Boolean).join("\n")}
+        >
+          {title}
           {diaryName && (
-            <span className="min-w-0 truncate text-body font-medium text-[var(--accent-text)]">{diaryName}</span>
+            <span className="ml-2 text-body font-medium text-[var(--accent-text)]">{diaryName}</span>
           )}
-        </span>
+        </h1>
         {ready && (onRenameDiary || onNoteRenamed) && (
           <RenameButton onClick={onRenameDiary ?? (() => setRenaming(true))} />
         )}
-        {dirty ? (
-          <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] flex-shrink-0" title={t["editor.unsaved"]} />
-        ) : savedAt ? (
-          <span className="text-meta text-faint flex-shrink-0 whitespace-nowrap">
-            {t["editor.savedAt"].replace("{time}", savedAt)}
-          </span>
-        ) : null}
       </>
     );
     return {
       title: titleNode,
+      subtitle: <SaveStatus progress={saveProgress} dirty={dirty} />,
       controls: diaryNeighbors && (
         <span className="flex items-center gap-0.5">
           <Button
@@ -1368,7 +1374,7 @@ export default function NoteEditor({
             title={`${t["growth.diary.previous"]}${diaryNeighbors.previous.date ? ` · ${diaryNeighbors.previous.date}` : ""}`}
             aria-label={`${t["growth.diary.previous"]}${diaryNeighbors.previous.date ? ` · ${diaryNeighbors.previous.date}` : ""}`}
           >
-            <ChevronLeft size={15} />
+            <ChevronLeft size={16} />
           </Button>
           <Button
             variant="ghost"
@@ -1378,7 +1384,7 @@ export default function NoteEditor({
             title={`${t["growth.diary.next"]}${diaryNeighbors.next.date ? ` · ${diaryNeighbors.next.date}` : ""}`}
             aria-label={`${t["growth.diary.next"]}${diaryNeighbors.next.date ? ` · ${diaryNeighbors.next.date}` : ""}`}
           >
-            <ChevronRight size={15} />
+            <ChevronRight size={16} />
           </Button>
         </span>
       ),
@@ -1394,7 +1400,7 @@ export default function NoteEditor({
               onClick={() => onToggleSplit?.()}
               title={splitOpen ? t["workspace.closeSplit"] : t["workspace.openSplit"]}
             >
-              <Columns3 size={15} />
+              <Columns3 size={16} />
             </Button>
           )}
         </>
@@ -1404,16 +1410,16 @@ export default function NoteEditor({
           value={mode}
           onChange={switchMode}
           options={[
-            { value: "edit", label: t["editor.edit"], icon: Pencil },
-            { value: "read", label: t["editor.reading"], icon: BookOpen },
+            { value: "edit", label: t["editor.edit"], icon: Pencil, title: toggleHint },
+            { value: "read", label: t["editor.reading"], icon: BookOpen, title: toggleHint },
           ]}
         />
       ),
     };
   }, [
-    backLabel, diaryName, diaryNeighbors, dirty, embedded, mode,
+    backLabel, diaryName, diaryNeighbors, dirty, embedded, mode, canToggleWithShortcut, settings.shortcuts.toggleReadEdit,
     notePath, onBackToLibrary, onNoteRenamed, onRenameDiary, onToggleSplit, openInsert,
-    ready, savedAt, splitOpen, switchMode, t, title, blockToolbar.docked, insertMenuOpen,
+    ready, saveProgress, splitOpen, switchMode, t, title, blockToolbar.docked, insertMenuOpen,
   ]);
 
   useToolbarContribution(toolbarScope, toolbar);

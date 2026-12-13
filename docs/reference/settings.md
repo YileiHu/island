@@ -23,7 +23,7 @@
 | `indent_width` | number | 4 | min 2 / max 8 / step 2 | `EditorSection.tsx` |
 | `line_wrapping` | boolean | true | — | `EditorSection.tsx` |
 | `content_font_size` | number | 14.5 | min 12 / max 20 / step 0.5 | `AppearanceSection.tsx` |
-| `content_line_height` | number | 1.7 | min 1.4 / max 2 / step 0.05 | `AppearanceSection.tsx` |
+| `content_line_height` | number | 1.8 | min 1.4 / max 2 / step 0.05 | `AppearanceSection.tsx` |
 | `content_width` | number | 750 | min 560 / max 1000 / step 20 | `AppearanceSection.tsx` |
 | `show_frontmatter` | boolean | true | — | `AppearanceSection.tsx` |
 | `search_result_limit` | number | 200 | min 50 / max 1000 / step 50 | `SearchSection.tsx` |

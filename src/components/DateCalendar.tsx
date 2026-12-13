@@ -104,7 +104,7 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
   };
 
   return (
-    <div className="select-none rounded-card border border-line/50 bg-elevated/40 p-2">
+    <div className="select-none">
       <div className="mb-1 flex items-center gap-1">
         <Button
           variant="ghost"
@@ -123,7 +123,7 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
             <button
               type="button"
               onClick={() => (view === "days" ? setView("months") : openYears())}
-              className="rounded-chip px-2 py-0.5 text-control font-medium text-secondary transition-colors hover:bg-hover hover:text-primary"
+              className="rounded-chip px-2 py-0.5 text-control font-medium tabular-nums text-secondary transition-colors hover:bg-hover hover:text-primary"
             >
               {view === "days" ? label : yearLabel}
             </button>
@@ -142,7 +142,7 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
       {view === "days" && (
         <div className="grid grid-cols-7">
           {weekdays.map((name, i) => (
-            <div key={`w${i}`} className="flex h-6 items-center justify-center text-meta text-faint">
+            <div key={`w${i}`} className="flex h-6 items-center justify-center text-caption text-tertiary">
               {name}
             </div>
           ))}
@@ -190,7 +190,7 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
                   setCursor((current) => ({ ...current, month }));
                   setView("days");
                 }}
-                className={`flex h-9 items-center justify-center rounded-control text-control transition-colors ${
+                className={`flex h-9 items-center justify-center rounded-control text-control tabular-nums transition-colors ${
                   isSelected
                     ? "bg-[var(--accent)] font-medium text-[var(--on-accent)]"
                     : isCurrent

@@ -3,6 +3,7 @@ import { Plus, Sprout } from "lucide-react";
 import Button from "../Button";
 import { SkeletonRows } from "../Skeleton";
 import EmptyState from "../EmptyState";
+import RetryNotice from "../RetryNotice";
 import ConfirmDialog from "../ConfirmDialog";
 import { useToolbar, useToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useT } from "../../i18n";
@@ -77,6 +78,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
   const [data, setData] = useState<GrowthState | null>(null);
   const [tasks, setTasks] = useState<GrowthTasksPayload>({ open: [], completed: [] });
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [version, setVersion] = useState(0);
   const [view, setView] = useState<GrowthViewKey>("today");
   // Set when the chronicle jumps into a specific season; cleared on sidebar nav.
@@ -154,13 +156,10 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     setView("challenges");
   }, []);
 
-  // The completion toast offers undo; reopened tasks just report the change.
+  // Only completion needs a toast because it offers undo.
   const handleTaskToggled = useCallback(
     (task: GrowthTask, action: "completed" | "reopened") => {
-      if (action === "reopened") {
-        showToast(t["growth.tasks.reopenedToast"].replace("{title}", task.title), "success");
-        return;
-      }
+      if (action === "reopened") return;
       showToast(t["growth.tasks.completedToast"].replace("{title}", task.title), {
         type: "success",
         action: {
@@ -235,10 +234,12 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     window.desktop
       .getGrowthState()
       .then((next) => {
-        if (!cancelled) setData(next);
+        if (cancelled) return;
+        setData(next);
+        setLoadFailed(false);
       })
       .catch(() => {
-        if (!cancelled) showToast(t["common.actionFailed"], "error");
+        if (!cancelled) setLoadFailed(true);
       })
       .finally(() => {
         if (!cancelled) setLoaded(true);
@@ -246,7 +247,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [version, showToast, t]);
+  }, [version]);
 
   useEffect(() => {
     let cancelled = false;
@@ -256,12 +257,15 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
         if (!cancelled) setTasks(next);
       })
       .catch(() => {
-        /* keep the previous snapshot */
+        if (!cancelled) showToast(t["growth.tasks.loadFailed"], {
+          type: "error",
+          action: { label: t["vault.retry"], onClick: bump },
+        });
       });
     return () => {
       cancelled = true;
     };
-  }, [version]);
+  }, [version, showToast, t, bump]);
 
   // Seed the eight domains with localized names when the module is opened.
   // Existing vaults are topped up with the domains added after the original
@@ -380,9 +384,8 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
   // The chronicle page owns the year filter plus the add-moment / edit-summary
   // actions for the selected year.
   const chronicleActions = useToolbar("growth:chronicle-actions");
-  // Today's page owns the date subtitle and the diary-vault lock action; the
-  // embedded editor contributes its mode toggle and insert action. The archive
-  // page owns its own subtitle, year filter and lock action.
+  // The embedded diary contributes its save status, insert action and mode
+  // switch. The Today view owns focus, lock and delete.
   const todayActions = useToolbar("growth:today-actions");
   const diaryActions = useToolbar("growth:diary-actions");
   const diaryEditorActions = useToolbar("growth:diary-editor");
@@ -394,69 +397,43 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
 
   const ViewIcon = GROWTH_VIEW_META[view].icon;
   const viewLabelKey = GROWTH_VIEW_META[view].labelKey;
-  const toolbar = useMemo(
-    () => ({
+  const toolbar = useMemo(() => {
+    const current = view === "diary" ? diaryActions
+      : view === "challenges" ? (seasonsEmpty ? null : challengeActions)
+      : view === "chronicle" ? chronicleActions
+      : view === "capabilities" ? (capabilitiesEmpty ? null : capabilityActions)
+      : diaryEditorActions;
+    return {
+      hideSidebar: view === "today" && todayActions?.hideSidebar,
       title: (
-        <span className="flex items-center gap-2 text-body font-medium text-primary">
-          <ViewIcon size={14} className="text-[var(--accent-text)]" />
-          {t[viewLabelKey]}
-        </span>
+        <h1 className="flex min-w-0 items-center gap-2" title={t[viewLabelKey]}>
+          <ViewIcon size={16} className="shrink-0 text-[var(--accent-text)]" />
+          <span className="truncate">{t[viewLabelKey]}</span>
+        </h1>
       ),
-      subtitle:
-        view === "today"
-          ? todayActions?.subtitle
-          : view === "diary"
-            ? diaryActions?.subtitle
-            : view === "capabilities" && !capabilitiesEmpty
-              ? capabilityActions?.subtitle
-              : undefined,
-      trailing:
-        view === "today" ? diaryEditorActions?.trailing :
-        view === "capabilities" && !capabilitiesEmpty ? capabilityActions?.trailing :
-        undefined,
-      actions:
-        view === "today" ? (
-          diaryEditorActions?.actions || todayActions?.actions ? (
-            <>
-              {diaryEditorActions?.actions}
-              {todayActions?.actions}
-            </>
-          ) : undefined
-        ) : view === "challenges" ? (
-          seasonsEmpty ? undefined : challengeActions?.actions
-        ) : view === "capabilities" ? (
-          capabilitiesEmpty ? undefined : (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={t["growth.newCapability"]}
-              aria-label={t["growth.newCapability"]}
-              onClick={openNew}
-            >
-              <Plus size={15} />
-            </Button>
-          )
-        ) : view === "diary" ? (
-          diaryActions?.actions
-        ) : view === "chronicle" ? (
-          chronicleActions?.actions
-        ) : undefined,
-    }),
-    [
-      t,
-      view,
-      viewLabelKey,
-      openNew,
-      challengeActions,
-      capabilityActions,
-      chronicleActions,
-      todayActions,
-      diaryActions,
-      diaryEditorActions,
-      capabilitiesEmpty,
-      seasonsEmpty,
-    ],
-  );
+      subtitle: current?.subtitle,
+      tabs: current?.tabs,
+      controls: current?.controls,
+      actions: view === "today" && todayActions?.actions ? (
+        <>
+          {current?.actions}
+          {todayActions.actions}
+        </>
+      ) : current?.actions,
+      trailing: view === "capabilities" && !capabilitiesEmpty ? (
+        <>
+          {current?.trailing}
+          <Button variant="primary" size="xs" className="ml-2" onClick={openNew}>
+            <Plus size={16} />
+            {t["growth.newCapability"]}
+          </Button>
+        </>
+      ) : current?.trailing,
+    };
+  }, [
+    t, view, ViewIcon, viewLabelKey, openNew, challengeActions, capabilityActions,
+    chronicleActions, todayActions, diaryActions, diaryEditorActions, capabilitiesEmpty, seasonsEmpty,
+  ]);
   useToolbarContribution("module:growth", toolbar);
 
   const confirmDelete = useCallback(async () => {
@@ -476,8 +453,8 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
   return (
     <div className="flex h-full">
       <GrowthSidebar
-        active={sidebarActive}
-        view={view}
+        active={sidebarActive && !(active && toolbar.hideSidebar)}
+        view={active ? view : "diary"}
         onView={(next) => {
           setChallengeFocus(null);
           // The sidebar's 能力 entry always lands on the all-domain 总览;
@@ -491,6 +468,9 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
       />
 
       <div key={view} className="growth-view flex min-h-0 min-w-0 flex-1 flex-col">
+        {loadFailed && data && (
+          <RetryNotice message={t["growth.refreshFailed"]} onRetry={() => { setLoadFailed(false); bump(); }} />
+        )}
         {!loaded ? (
           <SkeletonRows count={7} className="p-2" />
         ) : !data ? (
@@ -500,6 +480,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
             icon={<Sprout size={32} className="text-faint" />}
             title={t["nav.growth"]}
             description={t["growth.loadFailed"]}
+            cta={{ label: t["vault.retry"], onClick: () => { setLoaded(false); bump(); } }}
           />
         ) : view === "today" ? (
           <GrowthTodayView

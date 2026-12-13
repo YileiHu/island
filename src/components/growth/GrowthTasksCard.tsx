@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronRight, Trash2 } from "lucide-react";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
@@ -28,8 +28,7 @@ interface Props {
 const GROUP_KEYS = ["overdue", "today", "soon", "later", "undated"] as const;
 
 /**
- * The whole task surface, embedded in the capability page's all-domain
- * overview. One quick-add input is the only creation point; dates and
+ * The task list on Today. One quick-add input is the only creation point; dates and
  * capabilities are edited in the task modal.
  * Every row is the shared `GrowthTaskRow`, so complete/reopen/edit/delete behave
  * the same here and in a capability's related list.
@@ -106,8 +105,10 @@ export default function GrowthTasksCard({
     return (
       <section key={key} className="space-y-1">
         <div className="flex items-center gap-2 px-2">
-          <span className="text-caption text-muted">{t[`growth.tasks.group.${key}`]}</span>
-          <span className="tabular-nums text-caption text-faint">{items.length}</span>
+          <span className={`text-control font-semibold ${key === "overdue" ? "text-danger" : key === "today" ? "text-[var(--accent-text)]" : "text-secondary"}`}>
+            {t[`growth.tasks.group.${key}`]}
+          </span>
+          <span className="tabular-nums text-caption text-tertiary">{items.length}</span>
         </div>
         <ul>{items.map((task) => taskRow(task))}</ul>
       </section>
@@ -116,14 +117,15 @@ export default function GrowthTasksCard({
 
   return (
     <SectionCard
-      title=""
-      showHeader={false}
+      title={t["growth.tasks.pending"]}
+      count={tasks.open.length}
       className="flex h-full w-full min-h-0 min-w-0 flex-col"
-      bodyClassName="flex min-h-0 flex-1 flex-col p-3"
+      bodyClassName="flex min-h-0 flex-1 flex-col px-3 pb-3 pt-1"
     >
       <Input
         className="w-full min-w-0"
         value={title}
+        aria-label={t["growth.tasks.quickAdd"]}
         placeholder={t["growth.tasks.quickAdd"]}
         onChange={(event) => setTitle(event.target.value)}
         onKeyDown={(event) => {
@@ -134,9 +136,13 @@ export default function GrowthTasksCard({
         }}
       />
 
-      <div className="motion-stagger mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+      <div className="motion-stagger mt-5 min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
         {tasks.open.length === 0 ? (
-          <EmptyState size="card" text={t["growth.tasks.cardEmpty"]} />
+          <EmptyState
+            size="card"
+            icon={tasks.completed.length ? <CheckCircle2 size={22} className="text-success" /> : undefined}
+            text={tasks.completed.length ? t["growth.tasks.allDone"] : t["growth.tasks.cardEmpty"]}
+          />
         ) : (
           GROUP_KEYS.map((key) => group(key, buckets[key as keyof GrowthTaskBuckets]))
         )}

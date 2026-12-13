@@ -19,9 +19,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
-| `addResource` | `resources:add` | renderer → main | url: string, title: string, notes: string, collectionId: number \| null | ✓ |
+| `addResource` | `resources:add` | renderer → main | url: string, title: string, notes: string, collectionId: number \| null, description: string | ✓ |
 | `getResources` | `resources:list` | renderer → main | — | ✓ |
-| `updateResource` | `resources:update` | renderer → main | id: number, url: string, title: string, notes: string, collectionId: number \| null | ✓ |
+| `updateResource` | `resources:update` | renderer → main | id: number, url: string, title: string, notes: string, collectionId: number \| null, description: string | ✓ |
 | `deleteResource` | `resources:delete` | renderer → main | id: number | ✓ |
 | `moveResourcesToCollection` | `resources:move-to-collection` | renderer → main | ids: number[], collectionId: number \| null | ✓ |
 | `searchResources` | `resources:search` | renderer → main | query: string | ✓ |
@@ -32,7 +32,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `setResourceCollectionIcon` | `resource-collections:set-icon` | renderer → main | id: number, icon: string | ✓ |
 | `reorderResourceCollections` | `resource-collections:reorder` | renderer → main | orderedIds: number[] | ✓ |
 | `deleteResourceCollection` | `resource-collections:delete` | renderer → main | id: number | ✓ |
-| `fetchPageTitle` | `fetch:title` | renderer → main | url: string | ✓ |
+| `fetchPageMetadata` | `fetch:metadata` | renderer → main | url: string | ✓ |
 | `openUrl` | `resources:open-url` | renderer → main | url: string | ✓ |
 
 ### Vault notes

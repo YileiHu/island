@@ -1,11 +1,12 @@
 import { Fragment } from "react";
-import { Check } from "lucide-react";
+import { Check, Moon, Sun } from "lucide-react";
 import { useT } from "../i18n";
 import { themeAccentFill } from "../lib/themePreview";
-import { themes, type ThemeDef } from "../shared/themes";
+import { useTheme } from "../theme/ThemeProvider";
+import { resolveAppearance, themes, type ThemeDef } from "../shared/themes";
 
 interface OptionProps {
-  theme: Pick<ThemeDef, "accent" | "accent2" | "duotone">;
+  theme: ThemeDef;
   label: string;
   /** Full hover/assistive description, including mode hints. */
   title: string;
@@ -14,6 +15,9 @@ interface OptionProps {
 }
 
 function ThemeOption({ theme, label, title, active, onSelect }: OptionProps) {
+  const { mode, systemDark } = useTheme();
+  const { surfaces, chrome } = resolveAppearance(theme.id, mode, systemDark).variant;
+  const ModeIcon = theme.modes[0] === "dark" ? Moon : Sun;
   return (
     <button
       type="button"
@@ -29,15 +33,26 @@ function ThemeOption({ theme, label, title, active, onSelect }: OptionProps) {
     >
       <span
         aria-hidden
-        className="h-4 w-6 flex-shrink-0 rounded-chip border border-strong transition-transform group-hover:scale-105"
-        style={{ background: themeAccentFill(theme) }}
-      />
+        className="flex h-7 w-10 shrink-0 overflow-hidden rounded-chip border border-strong transition-transform motion-safe:group-hover:scale-105"
+        style={{ backgroundColor: `rgb(${surfaces.base})` }}
+      >
+        <span className="w-2.5 pt-1.5" style={{ backgroundColor: `rgb(${chrome.surface})` }}>
+          <span className="block h-1" style={{ background: themeAccentFill(theme) }} />
+        </span>
+        <span className="flex flex-1 flex-col gap-0.5 p-1">
+          <span className="h-0.5 w-2/3" style={{ backgroundColor: `rgb(${surfaces.primary})` }} />
+          <span className="h-0.5" style={{ backgroundColor: `rgb(${surfaces.secondary})` }} />
+          <span className="mt-auto flex h-2 items-center pl-0.5" style={{ backgroundColor: `rgb(${surfaces.surface})` }}>
+            <span className="h-1 w-2 rounded-sm" style={{ background: themeAccentFill(theme) }} />
+          </span>
+        </span>
+      </span>
       <span className="min-w-0 flex-1 truncate text-caption">{label}</span>
-      <Check
-        size={12}
-        strokeWidth={2.5}
-        className={`flex-shrink-0 ${active ? "text-[var(--accent-text)]" : "opacity-0"}`}
-      />
+      {active ? (
+        <Check aria-hidden size={13} strokeWidth={2.5} className="shrink-0" />
+      ) : theme.modes.length === 1 ? (
+        <ModeIcon aria-hidden size={13} className="shrink-0 text-tertiary" />
+      ) : null}
     </button>
   );
 }

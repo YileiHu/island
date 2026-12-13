@@ -5,6 +5,8 @@ import { useToast } from "../../lib/toast";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useSetToggle } from "../../lib/useToggleSet";
 import { renameCanvasFile } from "../../lib/canvas/rename";
+import Badge from "../Badge";
+import { canvasDocId } from "../../lib/workspace/types";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeCanvasDoc, normalizePath } from "../../lib/workspace/types";
 import { relativePathInsideVault } from "../useCollections";
@@ -15,6 +17,7 @@ import Button from "../Button";
 import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
+import LibraryTitle, { LibraryCreateButton } from "./LibraryTitle";
 import RenameModal from "../RenameModal";
 import SelectModeButton from "../SelectModeButton";
 import { SkeletonRows } from "../Skeleton";
@@ -25,6 +28,8 @@ import CreateCanvasModal from "../canvas/CreateCanvasModal";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useLibraryData } from "./LibraryDataProvider";
 import { useCanvasGroups } from "./useCanvasGroups";
+import CanvasThumbnail from "./CanvasThumbnail";
+import { localDateTimeFromStamp } from "../../lib/dates";
 
 interface ConfirmState {
   message: string;
@@ -75,13 +80,26 @@ export default function CanvasLibraryContent() {
     openDoc(makeCanvasDoc(vaultPath, file.path, file.title));
   };
 
+  const lastEdited = useMemo(() => canvas.files.reduce<CanvasFile | null>(
+    (latest, file) => !latest || file.modifiedAt > latest.modifiedAt ? file : latest, null,
+  ), [canvas.files]);
+
   const toNoteInfo = (rel: string): NoteInfo => {
     const found = resolveFile(rel);
+    const modified = found?.modifiedAt ? localDateTimeFromStamp(new Date(found.modifiedAt).toISOString()) : "";
     return {
       path: found?.path ?? `${vaultPath}/${rel}`,
       relPath: rel,
       title: found?.title ?? titleFromRel(rel),
       missing: !found,
+      documentId: found ? canvasDocId(found.path) : undefined,
+      leading: found && <CanvasThumbnail key={found.path} file={found} active={state.activeId === null && state.module === "library"} />,
+      meta: modified && (
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          {found?.path === lastEdited?.path && <Badge>{t["canvas.recentEdit"]}</Badge>}
+          <time title={modified} className="text-caption tabular-nums text-tertiary">{modified.slice(0, 10)}</time>
+        </span>
+      ),
     };
   };
 
@@ -92,12 +110,12 @@ export default function CanvasLibraryContent() {
       color: group.color,
       notes: group.paths.map(toNoteInfo),
     })),
-    [groups, resolveFile, vaultPath],
+    [groups, resolveFile, vaultPath, state.activeId, state.module, lastEdited, t],
   );
 
   const ungroupedNotes = useMemo(
     () => ungroupedPaths.map(toNoteInfo),
-    [ungroupedPaths, resolveFile, vaultPath],
+    [ungroupedPaths, resolveFile, vaultPath, state.activeId, state.module, lastEdited, t],
   );
 
   const collectionScrollRef = useRef<HTMLDivElement>(null);
@@ -291,23 +309,13 @@ export default function CanvasLibraryContent() {
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: (
       <>
-        <Frame size={14} className="text-muted flex-shrink-0" />
-        <span className="text-body font-medium text-primary truncate">{t["canvas.section"]}</span>
-        <span className="text-caption text-faint tabular-nums">{canvas.files.length}</span>
+        <Frame size={16} className="text-tertiary flex-shrink-0" />
+        <LibraryTitle title={t["canvas.section"]} count={canvas.files.length} />
       </>
     ),
+    trailing: <LibraryCreateButton label={t["canvas.new"]} onClick={() => setCreating(true)} />,
     actions: (
       <>
-        {/* Two segments, same order as the note collection toolbar: content
-            actions first (new + multi-select), then group actions. */}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => setCreating(true)}
-          title={t["canvas.new"]}
-        >
-          <Plus size={16} />
-        </Button>
         <SelectModeButton
           active={canvasSelection.active}
           onToggle={canvasSelection.active ? canvasSelection.exit : canvasSelection.enter}
@@ -319,7 +327,7 @@ export default function CanvasLibraryContent() {
           onClick={() => setShowGroupModal(true)}
           title={t["collections.addGroup"]}
         >
-          <ListPlus size={15} />
+          <ListPlus size={16} />
         </Button>
         <Button
           variant="ghost"
@@ -327,7 +335,7 @@ export default function CanvasLibraryContent() {
           onClick={handleToggleAll}
           title={allExpanded ? t["collections.collapseAll"] : t["collections.expandAll"]}
         >
-          {allExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          {allExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
         </Button>
       </>
     ),
@@ -351,7 +359,9 @@ export default function CanvasLibraryContent() {
         <div className="flex-1">
           <EmptyState
             size="module"
-            text={t["canvas.emptyLibrary"]}
+            icon={<Frame size={36} strokeWidth={1.4} className="text-[var(--accent-text)]" />}
+            title={t["canvas.section"]}
+            description={t["canvas.emptyLibrary"]}
             cta={{ label: t["canvas.new"], onClick: () => setCreating(true), icon: <Plus size={14} /> }}
           />
         </div>

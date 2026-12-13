@@ -11,7 +11,7 @@
 | 顶部 import / 协议注册 | 五个 privileged scheme 必须在 app ready 前注册 |
 | Window state | 读写 `window_bounds`、多显示器可见性校验、失焦/移动去抖保存、最大化事件 |
 | 原生颜色 | `applyNativeColorMode` 同步 `nativeTheme` 与窗口背景色 |
-| Fetch title | 网页资源标题抓取 |
+| Fetch metadata | 网页资源标题与网站描述抓取，仅读取 HTTP(S) 页面头部，限时 5 秒、最多 512 KiB |
 | Vault scanning | 递归找 `.md`、mtime diff、批量读、标签提取、写索引 |
 | Vault watchers | 每个库一组 `fs.watch`；防抖扫描；失败重建；focus 安全网 |
 | 路径解析 | `findOwningVault`、`registeredVaultPaths`、`requireVaultRoot` |

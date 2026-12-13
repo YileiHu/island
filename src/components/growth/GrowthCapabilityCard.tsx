@@ -1,3 +1,4 @@
+import { useGrowthMilestone } from "../../lib/useGrowthMilestone";
 import { useEffect, useState, type CSSProperties } from "react";
 import { Plus, Trash2, Pencil, Gauge } from "lucide-react";
 import Modal from "../Modal";
@@ -7,7 +8,9 @@ import Badge from "../Badge";
 import GlowBadge from "../GlowBadge";
 import ItemRow from "../ItemRow";
 import EmptyState from "../EmptyState";
+import RetryNotice from "../RetryNotice";
 import SectionCard from "../SectionCard";
+import GrowthSectionHeading from "./GrowthSectionHeading";
 import { SkeletonRows } from "../Skeleton";
 import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
@@ -25,7 +28,7 @@ import { capabilityDisplay, capabilityGap, levelGrade } from "../../lib/growth";
 import GrowthGradeMark from "./GrowthGradeMark";
 import GrowthDisplayTitle from "./GrowthDisplayTitle";
 import GrowthDomainBadge from "./GrowthDomainBadge";
-import { DETAIL_LIST_GRID_WIDTH, DETAIL_TWO_COLUMN_WIDTH } from "./layout";
+import { DETAIL_TWO_COLUMN_WIDTH } from "./layout";
 import {
   SSS_FILL,
   SSS_RAINBOW_CONIC,
@@ -37,7 +40,6 @@ import { localDateFromStamp, localDateTimeFromStamp } from "../../lib/dates";
 import {
   CHALLENGE_STATUS_KEYS,
   EVIDENCE_KIND_KEYS,
-  LEVEL_NAME_KEYS,
 } from "./labels";
 import GrowthLevelBar from "./GrowthLevelBar";
 import GrowthInfoCard from "./GrowthInfoCard";
@@ -96,17 +98,22 @@ export default function GrowthCapabilityCard({
   const [snapshots, setSnapshots] = useState<GrowthSnapshot[]>([]);
   const [deletingEvidence, setDeletingEvidence] = useState<GrowthEvidence | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [bodyRef, { width }] = useElementSize<HTMLDivElement>();
   // Wide: both panes stay put and each list scrolls inside its own well.
   // Narrow: the document body scrolls normally.
   const twoColumn = width >= DETAIL_TWO_COLUMN_WIDTH;
-  const gridLists = twoColumn && width >= DETAIL_LIST_GRID_WIDTH;
+  // The goal and the two related lists still fit side by side after the sidebar stacks.
+  const paired = width >= 680;
 
   const capabilityId = capability?.id ?? null;
+  const gradeRef = useGrowthMilestone(open ? capability?.id : undefined, capability?.level ?? 0);
 
   // Switching capability must not show the previous one's rows while the new
   // ones load.
   useEffect(() => {
+    setFailed(false);
     setEvidence([]);
     setSnapshots([]);
     if (capabilityId !== null) setLoading(true);
@@ -115,7 +122,7 @@ export default function GrowthCapabilityCard({
   useEffect(() => {
     if (!open || capabilityId === null) return;
     let cancelled = false;
-    setLoading(true);
+    setFailed(false);
     Promise.all([
       window.desktop.listGrowthEvidence(capabilityId),
       window.desktop.listGrowthSnapshots(capabilityId),
@@ -125,10 +132,10 @@ export default function GrowthCapabilityCard({
         setEvidence(rows);
         setSnapshots(history);
       })
-      .catch(() => { /* keep the previous lists */ })
+      .catch(() => { if (!cancelled) setFailed(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [open, capabilityId, capability?.level, capability?.evidenceCount]);
+  }, [open, capabilityId, capability?.level, capability?.evidenceCount, attempt]);
 
   const confirmRemoveEvidence = async () => {
     if (!deletingEvidence) return;
@@ -164,108 +171,84 @@ export default function GrowthCapabilityCard({
     .sort((a, b) => (b.resolvedOn ?? "").localeCompare(a.resolvedOn ?? ""))
     .slice(0, 3);
   const visibleChallenges = [...openChallenges.slice(0, 3), ...resolvedChallenges];
-  const targetLabel = capability
-    ? capability.targetLevel === null
-      ? t["growth.targetNone"]
-      : (
-        <span className="inline-flex flex-wrap items-baseline gap-1">
-          <GrowthGradeMark level={capability.targetLevel} size="sm" showName />
-          {capability.targetDate && <span>· {capability.targetDate}</span>}
-        </span>
-      )
-    : "";
-  const gapLabel = gap === null ? "—" : gap > 0 ? `+${gap}` : String(gap);
-  const lastEvidenceLabel = capability?.lastEvidenceAt
-    ? localDateFromStamp(capability.lastEvidenceAt)
-    : "—";
   const countsLabel = t["growth.capability.counts"]
     .replace("{challenges}", String(relatedChallenges.length))
     .replace("{tasks}", String(relatedCount));
 
   if (!capability || !display) return null;
 
-  const listClass = twoColumn
-    ? gridLists
-      ? ""
-      : "flex-1"
-    : "max-h-[300px] flex-shrink-0";
+  const listBody = (empty: boolean) =>
+    twoColumn
+      ? `min-h-0 flex-1 overflow-y-auto px-2 pb-2${empty ? " grid place-items-center" : ""}`
+      : "px-2 pb-2";
 
   const snapshotRows = (
     <>
       {loading && snapshots.length === 0 ? (
         <SkeletonRows count={3} />
-      ) : snapshots.length === 0 ? (
+      ) : snapshots.length === 0 ? failed ? null : (
         <EmptyState size="card" text={t["growth.emptySnapshots"]} />
       ) : (
         <div>
-          {snapshots.map((row) => (
-            <ItemRow
-              key={row.id}
-              leading={
-                <span className="w-24 flex-shrink-0 text-caption tabular-nums text-faint">
-                  {formatStamp(row.takenAt)}
-                </span>
-              }
-              title={
-                <span className="flex min-w-0 max-w-full items-baseline gap-1.5">
-                  <GrowthGradeMark level={row.level} size="sm" className="flex-shrink-0" />
-                  <span className="min-w-0 flex-1 truncate">
-                    {row.note || t[LEVEL_NAME_KEYS[row.level - 1]]}
-                  </span>
-                </span>
-              }
-              meta={
-                <span className="flex flex-shrink-0 items-center gap-1.5">
-                  <GrowthLevelBar level={row.level} />
-                </span>
-              }
-            />
-          ))}
+          {snapshots.map((row, index) => {
+            const month = localDateFromStamp(row.takenAt).slice(0, 7);
+            const startsMonth = !index || !localDateFromStamp(snapshots[index - 1].takenAt).startsWith(month);
+            return (
+              <div key={row.id}>
+                {startsMonth && (
+                  <h4 className="px-2 pb-1 pt-3 text-caption font-medium tabular-nums text-secondary">{month}</h4>
+                )}
+                <ItemRow
+                  multiline
+                  title={
+                    <span className="flex min-w-0 flex-col gap-1">
+                      <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <GrowthGradeMark level={row.level} size="md" showName />
+                        <time className="text-caption tabular-nums text-tertiary">
+                          {formatStamp(row.takenAt)}
+                        </time>
+                      </span>
+                      {row.note && <span className="leading-relaxed text-secondary">{row.note}</span>}
+                    </span>
+                  }
+                />
+              </div>
+            );
+          })}
         </div>
       )}
     </>
   );
 
-  const definitionFillsCell = gridLists || twoColumn;
-  const definitionCard = (
-    <SectionCard
-      title={t["growth.capability.definitionNotes"]}
-      className={`flex min-h-0 flex-col ${
-        gridLists ? "" : twoColumn ? "flex-1" : "flex-shrink-0"
-      }`}
-      bodyClassName={
-        definitionFillsCell
-          ? "min-h-0 flex-1 overflow-y-auto p-3 space-y-2"
-          : "max-h-[140px] overflow-y-auto p-3 space-y-2"
-      }
-    >
-      {capability.evidenceDefinition && (
-        <div>
-          <span className="field-label">{t["growth.evidenceDefinition"]}</span>
-          <p className="whitespace-pre-wrap text-body leading-relaxed text-secondary">
-            {capability.evidenceDefinition}
-          </p>
-        </div>
-      )}
-      {capability.notes && (
-        <div>
-          <span className="field-label">{t["growth.notes"]}</span>
-          <p className="whitespace-pre-wrap text-body leading-relaxed text-secondary">
-            {capability.notes}
-          </p>
-        </div>
-      )}
-      {!capability.evidenceDefinition && !capability.notes && (
-        <EmptyState size="card" text={t["growth.capability.definitionEmpty"]} />
-      )}
-    </SectionCard>
+  const definitionSection = !!(capability.evidenceDefinition || capability.notes) && (
+    <section className="flex min-h-0 min-w-0 flex-col">
+      <GrowthSectionHeading title={t["growth.capability.definitionNotes"]} />
+      <div className={`space-y-3 ${twoColumn ? "min-h-0 overflow-y-auto pr-1" : ""}`}>
+        {capability.evidenceDefinition && (
+          <div>
+            <span className="field-label">{t["growth.evidenceDefinition"]}</span>
+            <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-secondary">
+              {capability.evidenceDefinition}
+            </p>
+          </div>
+        )}
+        {capability.notes && (
+          <div>
+            <span className="field-label">{t["growth.notes"]}</span>
+            <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-secondary">
+              {capability.notes}
+            </p>
+          </div>
+        )}
+      </div>
+    </section>
   );
 
-  const domainPalette = domain ? tagColor(domain.theme as TagColorKey) : undefined;
   const grade = levelGrade(capability.level);
   const gradePalette = gradeColor(grade);
+  const domainPalette = domain ? tagColor(domain.theme as TagColorKey) : undefined;
   const sovereignBorder = grade === "SSS";
-  const summaryStyle: CSSProperties = sovereignBorder
+  const summaryStyle: CSSProperties | undefined = sovereignBorder
     ? {
         backgroundColor: SSS_FILL,
         backgroundImage: `linear-gradient(${SSS_FILL}, ${SSS_FILL}), ${SSS_RAINBOW_CONIC}`,
@@ -275,47 +258,44 @@ export default function GrowthCapabilityCard({
         borderWidth: 2,
         borderStyle: "solid",
       }
-    : { borderColor: gradePalette.name, borderWidth: 2 };
-  // The capability name carries the grade colour; SSS glows white because its
-  // summary card forces dark mode, so `gradePalette.name` resolves to the light
-  // tone there.
-  const nameGlowColor = sovereignBorder ? gradePalette.name : gradePalette.bar;
+    : undefined;
+
   const summaryHeader = (
-    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-      <div className="min-w-0 space-y-3">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <GrowthGradeMark level={capability.level} variant="hero" />
-          {/* The name sits on the hero letter's baseline; the score shares it. */}
-          <div className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-3 gap-y-1">
-            <GrowthDisplayTitle
-              tier="l"
-              glowColor={nameGlowColor}
-              className="min-w-0 max-w-full break-words"
-              style={{ color: gradePalette.name }}
-              title={capability.name}
-            >
-              {capability.name}
-            </GrowthDisplayTitle>
-            <span className="text-caption tabular-nums text-muted">{display.score}</span>
-          </div>
+    <div className="flex min-w-0 items-center gap-5">
+      <span ref={gradeRef} className="inline-flex shrink-0">
+        <GrowthGradeMark level={capability.level} variant="hero" />
+      </span>
+      <div className="min-w-0 space-y-2.5">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <GrowthDisplayTitle
+            as="h2"
+            tier="l"
+            glowColor={`color-mix(in srgb, ${gradePalette.bar} 28%, transparent)`}
+            className="min-w-0 max-w-full break-words text-primary"
+            title={capability.name}
+          >
+            {capability.name}
+          </GrowthDisplayTitle>
+          <span className="whitespace-nowrap text-control font-medium tabular-nums text-secondary">
+            {t["growth.rank.points"].replace("{points}", String(display.score))}
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <GrowthDomainBadge color={domainPalette?.name} className="text-caption">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <GrowthDomainBadge color={domainPalette?.name} title={domain?.name} className="max-w-full truncate text-caption">
             {domain?.name ?? t["growth.capability.summary"]}
           </GrowthDomainBadge>
-          <span className="text-caption text-muted">{countsLabel}</span>
+          {capability.status !== "active" && <StatusBadge value={capability.status} />}
+          {display.stale && capability.status !== "archived" && (
+            <GlowBadge tone="warning" intensity={0.45} borderWidth={1.5}>
+              {t["growth.staleShort"]}
+            </GlowBadge>
+          )}
+          <HalfLifeBadge value={capability.halfLife} />
+          <PortabilityBadge value={capability.portability} />
         </div>
-      </div>
-  
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
-        {capability.status !== "active" && <StatusBadge value={capability.status} />}
-        {display.stale && capability.status !== "archived" && (
-          <GlowBadge tone="warning" intensity={0.45} borderWidth={1.5}>
-            {t["growth.staleShort"]}
-          </GlowBadge>
+        {capability.status === "archived" && (
+          <p className="text-caption text-tertiary">{t["growth.archivedHint"]}</p>
         )}
-        <HalfLifeBadge value={capability.halfLife} />
-        <PortabilityBadge value={capability.portability} />
       </div>
     </div>
   );
@@ -323,46 +303,34 @@ export default function GrowthCapabilityCard({
   const summaryCard = (
     <GrowthInfoCard
       palette={gradePalette}
-      className={`flex-shrink-0${sovereignBorder ? " sss-card" : ""}`}
+      className={`shrink-0${sovereignBorder ? " sss-card" : ""}`}
       style={summaryStyle}
-      bodyClassName="space-y-3 p-3"
+      bodyClassName={`grid items-center gap-x-8 gap-y-4 px-6 py-5 ${paired ? "grid-cols-[minmax(0,1fr)_15rem]" : "grid-cols-1"}`}
       halo={!sovereignBorder}
       titleSlot={summaryHeader}
     >
-
-      {capability.status === "archived" && (
-        <p className="text-caption text-faint">{t["growth.archivedHint"]}</p>
-      )}
-
-      <GrowthLevelBar
-        size="lg"
-        level={capability.level}
-        targetLevel={capability.targetLevel}
-        showScale
-        track
-      />
-
-      <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
-        <div className="min-w-0">
-          <span className="field-label">{t["growth.target"]}</span>
-          <span className="block text-caption text-secondary">{targetLabel}</span>
-        </div>
-        <div className="min-w-0">
-          <span className="field-label">{t["growth.gap"]}</span>
-          <span className="block text-caption tabular-nums text-secondary">{gapLabel}</span>
-        </div>
-        <div className="min-w-0">
-          <span className="field-label">{t["growth.evidence"]}</span>
-          <span className="block text-caption tabular-nums text-secondary">
-            {capability.evidenceCount}
+      <div className="w-60 max-w-full space-y-2.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 text-control text-tertiary">
+          <span className="inline-flex items-baseline gap-2">
+            {t["growth.target"]}
+            {capability.targetLevel === null
+              ? t["growth.targetNone"]
+              : <GrowthGradeMark level={capability.targetLevel} size="md" showName />}
           </span>
+          {gap !== null && (
+            <span className="inline-flex items-baseline gap-1.5">
+              {t["growth.gap"]}
+              <span className="font-medium tabular-nums text-primary">{gap > 0 ? `+${gap}` : gap}</span>
+            </span>
+          )}
         </div>
-        <div className="min-w-0">
-          <span className="field-label">{t["growth.lastEvidence"]}</span>
-          <span className="block text-caption tabular-nums text-secondary">
-            {lastEvidenceLabel}
-          </span>
-        </div>
+        <GrowthLevelBar size="lg" level={capability.level} targetLevel={capability.targetLevel} showScale track />
+        {capability.targetLevel !== null && capability.targetDate && (
+          <div className="flex items-baseline justify-between gap-2 text-caption text-tertiary">
+            {t["growth.targetDate"]}
+            <time className="tabular-nums text-secondary">{capability.targetDate}</time>
+          </div>
+        )}
       </div>
     </GrowthInfoCard>
   );
@@ -371,9 +339,8 @@ export default function GrowthCapabilityCard({
     <SectionCard
       title={t["growth.capability.challenges"]}
       count={relatedChallenges.length}
-      tintColor={tagColor("violet")}
-      className={`flex min-h-0 flex-col ${listClass}`}
-      bodyClassName="min-h-0 flex-1 overflow-y-auto p-3"
+      className="flex min-h-0 min-w-0 flex-col"
+      bodyClassName={listBody(visibleChallenges.length === 0)}
     >
       {visibleChallenges.length === 0 ? (
         <EmptyState size="card" text={t["growth.capability.noChallenges"]} />
@@ -390,20 +357,18 @@ export default function GrowthCapabilityCard({
                   title={t["growth.challengeDifficulty"]}
                 />
               }
+              multiline
+              tooltip={challenge.title}
               title={
-                <span
-                  className={`truncate ${
-                    challenge.status === "open" ? "text-primary" : "text-secondary"
-                  }`}
-                >
-                  {challenge.title}
-                </span>
-              }
-              meta={
-                <span className="flex-shrink-0 text-caption text-faint">
-                  {t[CHALLENGE_STATUS_KEYS[challenge.status]]}
-                  {challenge.resolvedOn ? ` · ${challenge.resolvedOn}` : ""}
-                </span>
+                <>
+                  <span className={`line-clamp-2 ${challenge.status === "open" ? "text-primary" : "text-secondary"}`}>
+                    {challenge.title}
+                  </span>
+                  <span className="mt-0.5 block text-caption tabular-nums text-tertiary">
+                    {t[CHALLENGE_STATUS_KEYS[challenge.status]]}
+                    {challenge.resolvedOn ? ` · ${challenge.resolvedOn}` : ""}
+                  </span>
+                </>
               }
             />
           ))}
@@ -416,9 +381,8 @@ export default function GrowthCapabilityCard({
     <SectionCard
       title={t["growth.tasks.related"]}
       count={relatedCount}
-      tintColor={tagColor("green")}
-      className={`flex min-h-0 flex-col ${listClass}`}
-      bodyClassName="min-h-0 flex-1 overflow-y-auto p-3"
+      className="flex min-h-0 min-w-0 flex-col"
+      bodyClassName={listBody(relatedCount === 0)}
       headerActions={
         <Button
           variant="ghost"
@@ -454,25 +418,31 @@ export default function GrowthCapabilityCard({
   const evidenceList = (
     <SectionCard
       title={t["growth.evidence"]}
-      count={evidence.length}
-      tintColor={tagColor("gold")}
-      className={`flex min-h-0 flex-col ${listClass}`}
-      bodyClassName="min-h-0 flex-1 overflow-y-auto p-3"
+      count={loading ? capability.evidenceCount : evidence.length}
+      className="flex min-h-0 min-w-0 flex-col"
+      bodyClassName={listBody(!loading && evidence.length === 0)}
       headerActions={
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          title={t["growth.addEvidence"]}
-          aria-label={t["growth.addEvidence"]}
-          onClick={onAddEvidence}
-        >
-          <Plus size={14} />
-        </Button>
+        <>
+          {capability.lastEvidenceAt && (
+            <span className="mr-2 truncate text-caption tabular-nums text-tertiary">
+              {t["growth.lastEvidence"]} · {localDateFromStamp(capability.lastEvidenceAt)}
+            </span>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            title={t["growth.addEvidence"]}
+            aria-label={t["growth.addEvidence"]}
+            onClick={onAddEvidence}
+          >
+            <Plus size={14} />
+          </Button>
+        </>
       }
     >
       {loading && evidence.length === 0 ? (
         <SkeletonRows count={3} />
-      ) : evidence.length === 0 ? (
+      ) : evidence.length === 0 ? failed ? null : (
         <EmptyState size="card" text={t["growth.emptyEvidence"]} />
       ) : (
         <div>
@@ -489,12 +459,12 @@ export default function GrowthCapabilityCard({
                 <>
                   <span className="block">{row.title}</span>
                   {row.detail && (
-                    <span className="mt-0.5 block text-caption text-faint">{row.detail}</span>
+                    <span className="mt-0.5 block text-caption text-tertiary">{row.detail}</span>
                   )}
                 </>
               }
               meta={
-                <span className="flex-shrink-0 text-caption tabular-nums text-faint">
+                <span className="flex-shrink-0 text-caption tabular-nums text-tertiary">
                   {row.happenedOn ?? localDateFromStamp(row.createdAt)}
                 </span>
               }
@@ -545,46 +515,38 @@ export default function GrowthCapabilityCard({
     >
       <div
         ref={bodyRef}
-        className={`w-full ${twoColumn ? "flex h-full min-h-0 flex-col" : ""}`}
+        className={`w-full ${twoColumn ? "flex h-full flex-col gap-5" : "space-y-6"}`}
       >
+        {failed && (
+          <RetryNotice message={t["growth.historyFailed"]} onRetry={() => { setLoading(true); setAttempt((value) => value + 1); }} />
+        )}
+        {summaryCard}
+        {!twoColumn && definitionSection}
         <div
           className={
             twoColumn
-              ? "grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-[minmax(0,1fr)_380px] gap-4"
-              : "flex flex-col gap-4"
+              ? "grid min-h-[320px] flex-1 grid-cols-[minmax(0,1fr)_clamp(280px,30%,380px)] grid-rows-[minmax(0,1fr)] gap-6"
+              : "space-y-6"
           }
         >
-          <div className="flex min-h-0 flex-col gap-4">
-            {summaryCard}
-
+          <div className={twoColumn ? "grid min-h-0 min-w-0 grid-rows-2 gap-4" : "space-y-4"}>
+            {evidenceList}
             <div
-              className={
-                twoColumn
-                  ? gridLists
-                    ? "grid min-h-0 flex-1 grid-cols-2 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-4"
-                    : "flex min-h-0 flex-1 flex-col gap-4"
-                  : "flex flex-col gap-4"
-              }
+              role="group"
+              aria-label={countsLabel}
+              className={paired ? "grid min-h-0 min-w-0 grid-cols-2 gap-4" : "space-y-4"}
             >
-              {definitionCard}
-              {evidenceList}
               {challengesList}
               {tasksList}
             </div>
           </div>
-
-          <SectionCard
-            title=""
-            showHeader={false}
-            className={`flex min-h-0 flex-col ${twoColumn ? "h-full" : "h-[300px] flex-shrink-0"}`}
-            bodyClassName="flex min-h-0 flex-1 flex-col p-3"
-          >
-            <header className="flex flex-shrink-0 items-center gap-2 px-1 pb-2">
-              <span className="text-caption text-muted">{t["growth.snapshotHistory"]}</span>
-              <span className="text-caption tabular-nums text-faint">{snapshots.length}</span>
-            </header>
-            <div className="min-h-0 flex-1 overflow-y-auto">{snapshotRows}</div>
-          </SectionCard>
+          <aside className="flex min-h-0 min-w-0 flex-col gap-6">
+            {twoColumn && definitionSection}
+            <section className={twoColumn ? "flex min-h-[50%] flex-1 flex-col" : ""}>
+              <GrowthSectionHeading title={t["growth.snapshotHistory"]} count={snapshots.length} />
+              <div className={twoColumn ? "min-h-0 flex-1 overflow-y-auto" : ""}>{snapshotRows}</div>
+            </section>
+          </aside>
         </div>
       </div>
 

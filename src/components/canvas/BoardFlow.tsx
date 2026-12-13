@@ -10,6 +10,7 @@ import {
   ViewportPortal,
   applyNodeChanges,
   useReactFlow,
+  useStore,
   ConnectionMode,
   type Connection,
   type Edge,
@@ -22,6 +23,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import type { CanvasBackground, CanvasPreset } from "../../shared/settings";
 import { useSettings } from "../../lib/settings";
+import { prefersReducedMotion } from "../../lib/motion";
 import { PRESET_MIME } from "../../lib/canvas/presets";
 import {
   DEFAULT_GROUP_HEIGHT,
@@ -43,6 +45,34 @@ const BG_VARIANT: Record<Exclude<CanvasBackground, "none">, BackgroundVariant> =
   lines: BackgroundVariant.Lines,
   cross: BackgroundVariant.Cross,
 };
+
+// Subscribe only this overlay to live zoom, keeping nodes out of the pan loop.
+function BoardBackdrop({ savedZoom }: { savedZoom: number }) {
+  const zoom = useStore((state) => state.transform[2]);
+  const { values } = useSettings();
+  const kind = values.canvas_background;
+  const grid = values.canvas_grid_size;
+  // Thin the visible pattern in powers of two, still aligned to the snap grid.
+  const stride = 2 ** Math.max(0, Math.ceil(Math.log2(12 / (grid * zoom))));
+  return (
+    <>
+      {kind !== "none" && (
+        <Background
+          variant={BG_VARIANT[kind]}
+          gap={grid * stride}
+          size={kind === "cross" ? 5 : Math.min(2, 1.15 / zoom)}
+          lineWidth={0.8}
+          color={kind === "lines" ? "rgb(var(--c-strong) / 0.26)" : "rgb(var(--c-strong) / 0.64)"}
+        />
+      )}
+      {Math.round(zoom * 100) !== Math.round(savedZoom * 100) && (
+        <span className="pointer-events-none absolute bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-pill bg-surface px-3 py-1 text-caption font-medium tabular-nums text-primary shadow-popover">
+          {Math.round(zoom * 100)}%
+        </span>
+      )}
+    </>
+  );
+}
 
 export interface FocusRequest {
   id: string;
@@ -240,7 +270,7 @@ function FlowInner({
     return doc.edges.map((edge) => {
       const color = edge.color || "";
       const selected = selectedEdgeIds.has(edge.id);
-      const markerSize = Math.round(12 + 4 * edge.strokeWidth);
+      const markerSize = Math.round(10 + 3 * edge.strokeWidth + (selected ? 3 : 0));
       return {
         id: edge.id,
         source: edge.source,
@@ -269,7 +299,7 @@ function FlowInner({
           markerUnits: "userSpaceOnUse",
           width: markerSize,
           height: markerSize,
-          color: selected ? "var(--accent)" : color || "rgb(var(--c-strong))",
+          color: selected ? "var(--accent)" : color || "rgb(var(--c-muted))",
         },
       };
     });
@@ -401,7 +431,7 @@ function FlowInner({
     setCenter(
       focusRequest.x + focusRequest.width / 2,
       focusRequest.y + focusRequest.height / 2,
-      { zoom: 1, duration: 250 },
+      { zoom: 1, duration: prefersReducedMotion() ? 0 : 220 },
     );
   }, [focusRequest, setCenter]);
 
@@ -413,7 +443,7 @@ function FlowInner({
       if (docRef.current.nodes.length === 0 && docRef.current.groups.length === 0) {
         void setViewport({ x: 0, y: 0, zoom: 1 });
       } else {
-        void fitView({ padding: 0.2, duration: 250 });
+        void fitView({ padding: 0.2, duration: prefersReducedMotion() ? 0 : 220 });
       }
     });
     return () => cancelAnimationFrame(raf);
@@ -530,6 +560,9 @@ function FlowInner({
       onDrop={handleDrop}
     >
       <ReactFlow
+        style={values.canvas_background === "none" ? undefined : {
+          backgroundImage: "radial-gradient(ellipse at 50% 42%, rgb(var(--accent-rgb) / 0.035), transparent 72%)",
+        }}
         nodes={nodes}
         edges={baseEdges}
         nodeTypes={nodeTypes}
@@ -544,6 +577,7 @@ function FlowInner({
         nodesConnectable
         connectionMode={ConnectionMode.Loose}
         connectionRadius={18}
+        connectionLineStyle={{ stroke: "var(--accent)", strokeWidth: 2, strokeDasharray: "6 4" }}
         isValidConnection={isValidConnection}
         onConnect={handleConnect}
         elementsSelectable
@@ -576,14 +610,7 @@ function FlowInner({
         }}
         proOptions={{ hideAttribution: true }}
       >
-        {values.canvas_background !== "none" && (
-          <Background
-            variant={BG_VARIANT[values.canvas_background]}
-            gap={values.canvas_grid_size}
-            size={values.canvas_background === "cross" ? 6 : 1.2}
-            color="rgb(var(--c-line))"
-          />
-        )}
+        <BoardBackdrop savedZoom={doc.viewport.zoom} />
         {drawRect && (
           <ViewportPortal>
             <div

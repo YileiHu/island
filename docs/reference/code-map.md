@@ -84,15 +84,20 @@
 - `ImageGallery.tsx` — `ImageGallery`
 - `ImageViewer.tsx` — `ImageViewer`, `ImageViewerProps`, `ViewerImage`
 - `Input.tsx` — `CONTROL_CLASSES`, `Input`, `Textarea`
+- `IslandHorizon.tsx` — `IslandHorizon`
 - `ItemRow.tsx` — `ItemRow`
 - `MarkdownEditorField.tsx` — `MarkdownEditorField`, `MarkdownEditorHandle`
 - `Modal.tsx` — `Modal`
 - `NavItem.tsx` — `NavItem`
 - `NumberInput.tsx` — `NumberInput`
 - `NumericInput.tsx` — `NumericInput`
+- `OpenDocumentBadge.tsx` — `OpenDocumentBadge`
 - `PromptModal.tsx` — `PromptModal`
 - `RenameModal.tsx` — `RenameButton`, `RenameModal`
+- `RetryNotice.tsx` — `RetryNotice`
+- `SaveStatus.tsx` — `SaveProgress`, `SaveStatus`
 - `ScrollFade.tsx` — `ScrollFade`
+- `SearchHighlight.tsx` — `SearchHighlight`
 - `SearchInput.tsx` — `SearchInput`
 - `SectionCard.tsx` — `SectionCard`
 - `SegmentedToggle.tsx` — `SegmentedOption`, `SegmentedToggle`
@@ -103,6 +108,7 @@
 - `Sidebar.tsx` — `Sidebar`, `SidebarNavigation`
 - `SidebarSection.tsx` — `SidebarSection`
 - `Skeleton.tsx` — `Skeleton`, `SkeletonRows`
+- `Slider.tsx` — `Slider`
 - `SortableList.tsx` — `SortableList`
 - `Spinner.tsx` — `Spinner`
 - `SplashScreen.tsx` — `SplashScreen`
@@ -113,6 +119,7 @@
 - `useCollections.ts` — `relativePathInsideVault`, `toRelativePath`, `useCollections`
 - `useElementSize.ts` — `ElementSize`, `useElementSize`
 - `useElementWidth.ts` — `useElementWidth`
+- `WritingFocusButton.tsx` — `WritingFocusButton`
 
 ## `src/components/canvas/`
 
@@ -247,6 +254,7 @@
 - `GrowthSeasonRankTile.tsx` — `GrowthSeasonRankTile`, `GrowthSeasonSlotPlaceholder`
 - `GrowthSeasonStars.tsx` — `GrowthSeasonStars`
 - `GrowthSeasonTimeline.tsx` — `GrowthSeasonTimeline`, `SeasonTimelineEvent`
+- `GrowthSectionHeading.tsx` — `GrowthSectionHeading`
 - `GrowthSidebar.tsx` — `GrowthSidebar`
 - `GrowthTaskModal.tsx` — `GrowthTaskModal`
 - `GrowthTaskRow.tsx` — `GrowthTaskRow`
@@ -255,7 +263,7 @@
 - `GrowthTodayView.tsx` — `GrowthTodayView`
 - `GrowthView.tsx` — `GrowthView`
 - `labels.ts` — `ARTIFACT_KIND_KEYS`, `CHALLENGE_LEVEL_HINT_KEYS`, `CHALLENGE_STATUS_KEYS`, `EVIDENCE_KINDS`, `EVIDENCE_KIND_KEYS`, `LEVEL_HINT_KEYS`, `LEVEL_NAME_KEYS`, `LEVEL_VALUE_OPTIONS`
-- `layout.ts` — `DETAIL_LIST_GRID_WIDTH`, `DETAIL_TWO_COLUMN_WIDTH`
+- `layout.ts` — `DETAIL_TWO_COLUMN_WIDTH`
 - `types.ts` — `GrowthArtifactDefaults`, `GrowthTaskDefaults`, `GrowthViewKey`
 - `useGrowthImagesDraft.ts` — `MAX_ARTIFACT_IMAGES`, `useGrowthImagesDraft`
 - `useGrowthTaskActions.ts` — `GrowthTaskToggleAction`, `useGrowthTaskActions`
@@ -264,6 +272,7 @@
 ## `src/components/library/`
 
 - `CanvasLibraryContent.tsx` — `CanvasLibraryContent`
+- `CanvasThumbnail.tsx` — `CanvasThumbnail`
 - `CollectionDialogs.tsx` — `CollectionDialogTarget`, `CollectionDialogs`, `useCollectionDialogs`
 - `CollectionDragPreview.tsx` — `CollectionDragPreview`
 - `CollectionIconPicker.tsx` — `CollectionIconPicker`
@@ -274,7 +283,7 @@
 - `libraryGroups.ts` — `LibraryGroup`, `toNoteCollectionGroups`, `toPdfCollectionGroups`, `toResourceCollectionGroups`
 - `LibrarySidebar.tsx` — `LibrarySidebar`
 - `librarySources.ts` — `LIBRARY_SOURCES`, `LibrarySourceDef`, `LibrarySourceKind`
-- `LibraryTitle.tsx` — `LibraryTitle`
+- `LibraryTitle.tsx` — `LibraryCreateButton`, `LibraryTitle`
 - `LibraryView.tsx` — `LibraryView`
 - `NoteLibraryContent.tsx` — `NoteLibraryContent`
 - `PdfLibraryContent.tsx` — `PdfLibraryContent`
@@ -367,13 +376,17 @@
 - `imageFocus.ts` — `coverImageStyle`, `normalizeCoverTransform`
 - `librarySelection.ts` — `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection`
 - `modalStack.ts` — `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer`
+- `motion.ts` — `prefersReducedMotion`, `scrollBehavior`
 - `noteMenu.tsx` — `noteBaseMenuItems`
 - `openDocument.ts` — `openEmbedTarget`, `openNoteWikilink`
 - `paths.ts` — `isSameOrInsidePath`, `normalizePath`, `noteKey`, `pathLeafName`, `relativePathInsideVault`, `toRelativePath`
+- `pdfReaderState.ts` — `getReaderState`, `saveReaderState`, `useReaderState`
+- `resizeSeparator.ts` — `resizeSeparator`
 - `selectionEdge.ts` — `SelectionEdge`, `selectionEdgeAt`
 - `settings.tsx` — `SettingsProvider`, `useSettings`
 - `settingsNavigation.ts` — `SETTINGS_CATEGORIES`, `SETTINGS_OPEN_EVENT`, `SettingsCategory`, `isSettingsCategory`, `openSettingsCategory`
 - `sidebarState.ts` — `setSidebarCollapsed`, `toggleSidebarCollapsed`, `useSidebarCollapsed`, `useSidebarSection`
+- `sortableInsertion.ts` — `sortableInsertion`
 - `standaloneMarkdown.ts` — `renderInlineStandaloneMarkdown`, `renderStandaloneMarkdown`
 - `taskDates.ts` — `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `isTaskActiveOn`, `isTaskOverdue`, `taskDateRange`
 - `themePreview.ts` — `themeAccentFill`
@@ -388,21 +401,23 @@
 - `useDiaryMarks.ts` — `useDiaryMarks`
 - `useDiaryNames.ts` — `useDiaryNames`
 - `useDragClickGuard.ts` — `useDragClickGuard`
+- `useGrowthMilestone.ts` — `useGrowthMilestone`
 - `useHorizontalWheel.ts` — `useHorizontalWheel`
 - `useImagePickAction.ts` — `useImagePickAction`
 - `useImageZoom.ts` — `ImageZoomAnchor`, `ImageZoomOptions`, `ImageZoomSize`, `useImageZoom`
 - `useMultiSelect.ts` — `MultiSelect`, `MultiSelectOptions`, `useMultiSelect`
 - `useScrollEdges.ts` — `ScrollEdges`, `useScrollEdges`
-- `useShortcuts.ts` — `useGlobalShortcuts`
+- `useShortcuts.ts` — `shortcutTitle`, `useGlobalShortcuts`
 - `useSlidingThumb.ts` — `useSlidingThumb`
 - `useToggleSet.ts` — `useSetToggle`
+- `useWritingFocus.ts` — `useWritingFocus`
 - `vaultLock.tsx` — `VaultLockProvider`, `useVaultLock`
 - `vaults.ts` — `readVaultEntriesCache`, `useVaultEntries`, `writeVaultEntriesCache`
 
 ## `src/lib/canvas/`
 
 - `events.ts` — `CANVAS_CHANGED_EVENT`, `CANVAS_SAVED_EVENT`, `CanvasChangeDetail`, `CanvasSavedDetail`, `notifyCanvasChanged`, `notifyCanvasSaved`
-- `geometry.ts` — `AlignMode`, `DistributeMode`, `alignNodes`, `distributeNodes`
+- `geometry.ts` — `AlignMode`, `DistributeMode`, `alignNodes`, `bounds`, `distributeNodes`
 - `graph.ts` — `CanvasEdgePatch`, `CanvasGroupPatch`, `CanvasNodePatch`, `DuplicateNodesResult`, `NodeMove`, `addEdge`, `addGroup`, `addNode`, `duplicateNodes`, `findEdge`, `findGroup`, `findNode`, `hasConnection`, `removeEdges`, `removeGroups`, `removeNodes`, `updateEdge`, `updateGroup`, `updateGroups`, `updateNode`, `updateNodes`
 - `history.ts` — `CanvasHistory`, `emptyHistory`, `recordHistory`, `redoHistory`, `undoHistory`
 - `model.ts` — `CANVAS_VERSION`, `CanvasDoc`, `CanvasEdge`, `CanvasEdgeWidth`, `CanvasGroup`, `CanvasLineStyle`, `CanvasNode`, `CanvasTarget`, `CanvasTextAlign`, `CanvasVerticalAlign`, `CanvasViewport`, `DEFAULT_EDGE_LABEL_POSITION`, `DEFAULT_EDGE_WIDTH`, `DEFAULT_FONT_SIZE`, `DEFAULT_GROUP_HEIGHT`, `DEFAULT_GROUP_WIDTH`, `DEFAULT_LINE_STYLE`, `EDGE_WIDTHS`, `LINE_STYLES`, `MAX_EDGE_LABEL_POSITION`, `MAX_EDGE_WIDTH`, `MAX_FONT_SIZE`, `MAX_GROUP_HEIGHT`, `MAX_GROUP_WIDTH`, `MAX_NODE_HEIGHT`, `MAX_NODE_WIDTH`, `MIN_EDGE_LABEL_POSITION`, `MIN_EDGE_WIDTH`, `MIN_FONT_SIZE`, `MIN_GROUP_HEIGHT`, `MIN_GROUP_WIDTH`, `MIN_NODE_HEIGHT`, `MIN_NODE_WIDTH`, `NODE_HEIGHT`, `NODE_WIDTH`, `ParseResult`, `TEXT_ALIGNS`, `TEXT_VALIGNS`, `clamp`, `clampFontSize`, `clampGroupHeight`, `clampGroupWidth`, `clampHeight`, `clampWidth`, `cloneCanvas`, `createCanvasDoc`, `createGroup`, `createNode`, `newCanvasId`, `newEdgeId`, `newGroupId`, `normalizeHandle`, `numberOr`, `parseCanvas`, `sanitizeAlign`, `sanitizeEdgeWidth`, `sanitizeLabelPosition`, `sanitizeLineStyle`, `sanitizeTarget`, `sanitizeVAlign`, `sanitizeViewport`, `serializeCanvas`, `stringOr`
@@ -423,7 +438,7 @@
 - `diary.ts` — `diaryFileName`, `diaryPreview`, `isDiaryBodyEmpty`, `isDiaryDate`
 - `frontmatter.ts` — `FRONTMATTER_RE`, `FrontmatterParts`, `splitFrontmatter`
 - `mdPalettes.ts` — `MD_PALETTES`, `MdPalette`, `ThemeMdPalette`
-- `models.ts` — `AppLaunchState`, `AttachmentOrphanFile`, `AttachmentScanResult`, `AttachmentSkipReason`, `AttachmentTrashResult`, `AttachmentVaultScan`, `CanvasContent`, `CanvasFile`, `CanvasGroup`, `CanvasGroupsFile`, `CanvasSaveResult`, `DiaryActivityEntry`, `DiaryActivityResult`, `DiaryAdjacentEntry`, `DiaryAdjacentResult`, `DiaryDatesResult`, `DiaryEntrySummary`, `DiaryListResult`, `DiaryMarksResult`, `DiaryMoveResult`, `DiaryNamesResult`, `DiaryOpenResult`, `DiaryTodayResult`, `DiaryVaultChange`, `DiaryVaultConfigResult`, `DiaryVaultErrorCode`, `DiaryVaultState`, `GROWTH_BACKUP_UNSAFE`, `GlobalShortcutState`, `GlobalShortcutStatus`, `GrowthAnnualNote`, `GrowthAnnualNoteInput`, `GrowthArtifact`, `GrowthArtifactInput`, `GrowthArtifactKind`, `GrowthArtifactPatch`, `GrowthBackup`, `GrowthBackupCounts`, `GrowthBackupExportResult`, `GrowthBackupImportResult`, `GrowthBackupPreview`, `GrowthCapability`, `GrowthCapabilityInput`, `GrowthCapabilityPatch`, `GrowthChallenge`, `GrowthChallengeInput`, `GrowthChallengePatch`, `GrowthChallengeStatus`, `GrowthChronicleEntry`, `GrowthChronicleEntryInput`, `GrowthCoverTransform`, `GrowthDomain`, `GrowthEvidence`, `GrowthEvidenceInput`, `GrowthEvidenceKind`, `GrowthHalfLife`, `GrowthPortability`, `GrowthResolveInput`, `GrowthResolveResult`, `GrowthReviewInput`, `GrowthReviewResult`, `GrowthSeason`, `GrowthSeasonPatch`, `GrowthSeasonRank`, `GrowthSeasonRankTier`, `GrowthSnapshot`, `GrowthState`, `GrowthStatus`, `GrowthTask`, `GrowthTaskInput`, `GrowthTaskPatch`, `GrowthTasksPayload`, `MobileDiaryBlock`, `MobileDiarySnapshot`, `MobileSyncPairing`, `MobileSyncStatus`, `MobileTaskMutation`, `MobileTaskReceipt`, `MobileTaskSnapshot`, `NoteBrief`, `NoteCollectionData`, `NoteCollectionsFile`, `NoteContentHit`, `NoteGroupData`, `NoteListChanges`, `NoteRef`, `PDF_SCAN_SUPERSEDED`, `PdfCollectionData`, `PdfCollectionsFile`, `PdfDocument`, `PdfListChanges`, `PdfRepoState`, `Resource`, `ResourceCollection`, `VaultLibrarySummary`, `VaultMigrationProgress`, `VaultMigrationResult`, `VaultPrivacyStatus`
+- `models.ts` — `AppLaunchState`, `AttachmentOrphanFile`, `AttachmentScanResult`, `AttachmentSkipReason`, `AttachmentTrashResult`, `AttachmentVaultScan`, `CanvasContent`, `CanvasFile`, `CanvasGroup`, `CanvasGroupsFile`, `CanvasSaveResult`, `DiaryActivityEntry`, `DiaryActivityResult`, `DiaryAdjacentEntry`, `DiaryAdjacentResult`, `DiaryDatesResult`, `DiaryEntrySummary`, `DiaryListResult`, `DiaryMarksResult`, `DiaryMoveResult`, `DiaryNamesResult`, `DiaryOpenResult`, `DiaryTodayResult`, `DiaryVaultChange`, `DiaryVaultConfigResult`, `DiaryVaultErrorCode`, `DiaryVaultState`, `GROWTH_BACKUP_UNSAFE`, `GlobalShortcutState`, `GlobalShortcutStatus`, `GrowthAnnualNote`, `GrowthAnnualNoteInput`, `GrowthArtifact`, `GrowthArtifactInput`, `GrowthArtifactKind`, `GrowthArtifactPatch`, `GrowthBackup`, `GrowthBackupCounts`, `GrowthBackupExportResult`, `GrowthBackupImportResult`, `GrowthBackupPreview`, `GrowthCapability`, `GrowthCapabilityInput`, `GrowthCapabilityPatch`, `GrowthChallenge`, `GrowthChallengeInput`, `GrowthChallengePatch`, `GrowthChallengeStatus`, `GrowthChronicleEntry`, `GrowthChronicleEntryInput`, `GrowthCoverTransform`, `GrowthDomain`, `GrowthEvidence`, `GrowthEvidenceInput`, `GrowthEvidenceKind`, `GrowthHalfLife`, `GrowthPortability`, `GrowthResolveInput`, `GrowthResolveResult`, `GrowthReviewInput`, `GrowthReviewResult`, `GrowthSeason`, `GrowthSeasonPatch`, `GrowthSeasonRank`, `GrowthSeasonRankTier`, `GrowthSnapshot`, `GrowthState`, `GrowthStatus`, `GrowthTask`, `GrowthTaskInput`, `GrowthTaskPatch`, `GrowthTasksPayload`, `MobileDiaryBlock`, `MobileDiarySnapshot`, `MobileSyncPairing`, `MobileSyncStatus`, `MobileTaskMutation`, `MobileTaskReceipt`, `MobileTaskSnapshot`, `NoteBrief`, `NoteCollectionData`, `NoteCollectionsFile`, `NoteContentHit`, `NoteGroupData`, `NoteListChanges`, `NoteRef`, `PDF_SCAN_SUPERSEDED`, `PageMetadata`, `PdfCollectionData`, `PdfCollectionsFile`, `PdfDocument`, `PdfListChanges`, `PdfRepoState`, `Resource`, `ResourceCollection`, `VaultLibrarySummary`, `VaultMigrationProgress`, `VaultMigrationResult`, `VaultPrivacyStatus`
 - `seasonQuarter.ts` — `SEASON_QUARTERS`, `SeasonQuarter`, `isSeasonQuarterRange`, `seasonQuarterCode`, `seasonQuarterName`, `seasonQuarterOf`, `seasonQuarterRange`, `seasonQuarterYear`
 - `seasonRank.ts` — `CHALLENGE_POINTS`, `PRESTIGE_STAR_STEP`, `SEASON_DIARY_MIN_CHARS`, `SEASON_POINTS`, `SEASON_RANKS`, `SeasonPrestige`, `challengeSeasonPoints`, `seasonPrestige`, `seasonRankDisplayIndex`, `seasonRankIndex`, `seasonRankKey`, `seasonRankTotal`
 - `settings.ts` — `AppSettings`, `CanvasBackground`, `CanvasMinimapPosition`, `CanvasPreset`, `CloseBehavior`, `ColorMode`, `DEFAULT_SETTINGS`, `MAX_CANVAS_PRESETS`, `NumberRange`, `SETTING_KEYS`, `SETTING_META`, `SettingKey`, `SettingMeta`, `decodeSetting`, `normalizeCanvasPresets`, `normalizeSetting`, `serializeSetting`

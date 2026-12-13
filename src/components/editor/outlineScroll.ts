@@ -1,4 +1,6 @@
-const JUMP_DURATION = 360;
+import { prefersReducedMotion } from "../../lib/motion";
+
+const JUMP_DURATION = 240;
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", " "]);
 
 export function viewportCenter(scroller: HTMLElement) {
@@ -38,7 +40,7 @@ export function createOutlineScroll() {
     jump(scroller: HTMLElement, locate: () => JumpTarget | null, complete?: (measured: boolean) => void) {
       cancel();
       holding = true;
-      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const reducedMotion = prefersReducedMotion();
       const started = performance.now();
       let previous = 0;
 

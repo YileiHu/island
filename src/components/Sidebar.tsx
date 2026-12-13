@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useT } from "../i18n";
+import { resizeSeparator } from "../lib/resizeSeparator";
+import IslandHorizon from "./IslandHorizon";
 
 interface SidebarProps {
   children: ReactNode;
@@ -112,18 +115,20 @@ export function SidebarNavigation({ children, className }: { children: ReactNode
 
   return (
     <div ref={groupRef} data-sidebar-navigation="" className={className}>
-      <span ref={selectionRef} data-sidebar-selection="" aria-hidden="true" />
+      <span ref={selectionRef} className="active-bar" data-sidebar-selection="" aria-hidden="true" />
       {children}
     </div>
   );
 }
 
 export default function Sidebar({ children, footer, fill = false }: SidebarProps) {
+  const { t } = useT();
   // All mounted sidebars (including hidden module tabs) share the same width.
   const width = useSyncExternalStore(subscribe, () => sharedWidth);
   const dragging = useRef(false);
 
   const onMouseDown = useCallback((e: React.MouseEvent) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     dragging.current = true;
   }, []);
@@ -147,21 +152,33 @@ export default function Sidebar({ children, footer, fill = false }: SidebarProps
 
   return (
     <aside
-      className="flex-shrink-0 border-r border-strong/60 chrome-bg flex flex-col select-none relative group"
+      className="flex-shrink-0 border-r border-strong/40 chrome-bg flex flex-col select-none relative group"
       style={{ width }}
     >
       <div
-        className={`flex-1 min-h-0 py-1.5 px-2 ${
+        className={`flex-1 min-h-0 py-3 px-2 ${
           fill ? "flex flex-col overflow-hidden" : "overflow-y-auto"
         }`}
       >
-        {children}
+        {fill ? children : (
+          <div className="flex min-h-full flex-col">
+            {children}
+            <div aria-hidden className="relative min-h-0 flex-1 overflow-hidden">
+              <IslandHorizon className="absolute inset-x-0 bottom-0 max-h-full w-full opacity-40" />
+            </div>
+          </div>
+        )}
       </div>
       {footer && (
-        <div className="border-t border-line px-2 py-2">{footer}</div>
+        <div className="border-t border-strong/30 px-2 py-3">{footer}</div>
       )}
       <div
-        className="absolute right-0 top-0 bottom-0 w-1 -mr-0.5 cursor-col-resize hover:bg-accent/50 transition-colors z-10"
+        {...resizeSeparator({
+          label: t["collections.resizeSidebar"], value: width,
+          min: MIN_WIDTH, max: MAX_WIDTH, step: 8, initial: DEFAULT_WIDTH,
+          onChange: (next) => setSharedWidth(next, true),
+        })}
+        className="absolute inset-y-0 right-0 z-10 w-1.5 cursor-col-resize transition-colors hover:bg-accent/25 focus-visible:bg-accent/40 active:bg-accent/50"
         onMouseDown={onMouseDown}
       />
     </aside>

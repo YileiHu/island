@@ -23,6 +23,8 @@
 // - H4-H6 are not authored here; the stylesheet derives them from H1-H3 by
 //   mixing toward the body colour, because they are rarely used.
 
+import { oklchToHex } from "./themeColor";
+
 export interface MdPalette {
   h1: string;
   h2: string;
@@ -32,19 +34,49 @@ export interface MdPalette {
   body?: string;
 }
 
-export interface ThemeMdPalette {
-  dark: MdPalette;
-  /** Absent on dark-only themes; they reuse `dark` in both modes. */
-  light?: MdPalette;
-}
+export type ThemeMdPalette =
+  | { dark: MdPalette; light?: MdPalette }
+  | { light: MdPalette; dark?: MdPalette };
 
 export const MD_PALETTES: Record<string, ThemeMdPalette> = {
   // Neutral theme: the accent carries no hue, so bold borrows the sky blue it
   // already uses for emphasis and the headings supply the colour. Body stays
   // `--c-primary` (grey) — there is no cast to add.
   graphite: {
-    dark: { h1: "#c08a8a", h2: "#8fa88f", h3: "#c1a179", bold: "#8fb8d0" },
-    light: { h1: "#8c5a5a", h2: "#5a7259", h3: "#8a6a42", bold: "#3f6f8f" },
+    dark: {
+      h1: oklchToHex(0.76, 0.052, 286), h2: oklchToHex(0.73, 0.05, 175),
+      h3: oklchToHex(0.7, 0.055, 78), bold: oklchToHex(0.8, 0.071, 234),
+    },
+    light: {
+      h1: oklchToHex(0.39, 0.063, 286), h2: oklchToHex(0.43, 0.055, 175),
+      h3: oklchToHex(0.46, 0.068, 78), bold: oklchToHex(0.44, 0.083, 234),
+    },
+  },
+  parchment: {
+    light: {
+      h1: oklchToHex(0.39, 0.082, 24), h2: oklchToHex(0.43, 0.055, 145),
+      h3: oklchToHex(0.46, 0.05, 246), bold: oklchToHex(0.43, 0.095, 62),
+      body: oklchToHex(0.27, 0.028, 64),
+    },
+  },
+  "mist-isle": {
+    dark: {
+      h1: oklchToHex(0.76, 0.06, 178), h2: oklchToHex(0.73, 0.055, 298),
+      h3: oklchToHex(0.71, 0.065, 55), bold: oklchToHex(0.8, 0.079, 234),
+      body: oklchToHex(0.9, 0.02, 230),
+    },
+    light: {
+      h1: oklchToHex(0.39, 0.06, 178), h2: oklchToHex(0.43, 0.055, 298),
+      h3: oklchToHex(0.46, 0.065, 55), bold: oklchToHex(0.44, 0.085, 234),
+      body: oklchToHex(0.26, 0.022, 230),
+    },
+  },
+  "deep-sea": {
+    dark: {
+      h1: oklchToHex(0.77, 0.083, 176), h2: oklchToHex(0.74, 0.076, 277),
+      h3: oklchToHex(0.7, 0.069, 79), bold: oklchToHex(0.8, 0.091, 224),
+      body: oklchToHex(0.865, 0.026, 234),
+    },
   },
   // Cream body is the point of the theme; bold deepens the gold so it still
   // separates from the paper.

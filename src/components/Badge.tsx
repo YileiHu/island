@@ -25,7 +25,7 @@ export default function Badge({
     ? { color: palette.name, backgroundColor: palette.bg, ...style }
     : style;
   const classes = [
-    "inline-flex h-5 items-center rounded-chip px-1.5 whitespace-nowrap text-meta",
+    "inline-flex h-5 items-center justify-center gap-1 rounded-chip px-1.5 align-middle whitespace-nowrap text-meta leading-none tabular-nums",
     palette ? "" : VARIANT_CLASSES[variant],
     className,
   ]

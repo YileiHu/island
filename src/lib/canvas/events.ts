@@ -15,6 +15,7 @@ export interface CanvasChangeDetail {
 export interface CanvasSavedDetail {
   vaultPath: string;
   canvasPath: string;
+  modifiedAt: number;
 }
 
 export function notifyCanvasChanged(
@@ -26,8 +27,8 @@ export function notifyCanvasChanged(
   }));
 }
 
-export function notifyCanvasSaved(vaultPath: string, canvasPath: string): void {
+export function notifyCanvasSaved(vaultPath: string, canvasPath: string, modifiedAt: number): void {
   window.dispatchEvent(new CustomEvent<CanvasSavedDetail>(CANVAS_SAVED_EVENT, {
-    detail: { vaultPath, canvasPath },
+    detail: { vaultPath, canvasPath, modifiedAt },
   }));
 }

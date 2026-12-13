@@ -49,7 +49,8 @@ function onDocumentKeyDown(event: KeyboardEvent) {
   // A closing dialog keeps its place until the exit animation ends; don't let
   // Escape fall through to the dialog underneath during that window.
   if (!top || top.exiting || !top.getCloseOnEscape()) return;
-  top.getOnClose();
+  event.preventDefault();
+  if (!event.repeat) top.getOnClose();
 }
 
 let listening = false;

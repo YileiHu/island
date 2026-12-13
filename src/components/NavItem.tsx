@@ -2,8 +2,7 @@ import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 interface NavItemProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   active?: boolean;
-  // Parent of the active item: accent text without its own chip, so the
-  // container and the selected child don't read as two stacked buttons.
+  // Only the current page gets the moving highlight. Its source keeps an accent icon.
   parentActive?: boolean;
   leading?: ReactNode;
   label: ReactNode;
@@ -19,24 +18,27 @@ const NavItem = forwardRef<HTMLButtonElement, NavItemProps>(function NavItem(
     <button
       ref={ref}
       type="button"
+      title={typeof label === "string" ? label : undefined}
       aria-current={active ? "page" : undefined}
       data-nav-item=""
-      className={`w-full px-3 py-2 rounded-control text-body text-left transition-colors ${
+      className={`w-full min-w-0 px-3 py-2 rounded-control text-body text-left transition-colors ${
         active
-          ? "bg-[var(--sidebar-item-active)] text-primary font-medium"
+          ? "bg-[var(--sidebar-item-active)] text-primary font-semibold"
           : parentActive
-            ? "text-[var(--accent-text)] font-medium hover:bg-[var(--sidebar-item-hover)]"
+            ? "text-secondary font-medium hover:text-primary hover:bg-[var(--sidebar-item-hover)]"
             : "text-secondary hover:text-primary hover:bg-[var(--sidebar-item-hover)]"
       } ${className}`}
       {...props}
     >
-      <span className="flex items-center gap-2 min-w-0">
+      <span className="flex items-center gap-2.5 min-w-0">
         {leading !== undefined && (
-          <span data-nav-item-leading="" className="flex items-center flex-shrink-0">{leading}</span>
+          <span data-nav-item-leading="" className={`flex size-4 shrink-0 items-center justify-center ${parentActive ? "text-[var(--accent-text)]" : ""}`}>
+            {leading}
+          </span>
         )}
         <span className="flex-1 min-w-0 truncate">{label}</span>
         {trailing !== undefined && (
-          <span className="text-caption text-muted flex-shrink-0">{trailing}</span>
+          <span className="text-caption font-normal tabular-nums text-tertiary flex-shrink-0">{trailing}</span>
         )}
       </span>
       {footer}

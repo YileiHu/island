@@ -120,7 +120,7 @@ function ArrowEdge({
     dragRef.current = { startX: event.clientX, startY: event.clientY, moved: false };
   };
 
-  const width = data?.strokeWidth ?? DEFAULT_EDGE_WIDTH;
+  const width = (data?.strokeWidth ?? DEFAULT_EDGE_WIDTH) + (selected ? 1.25 : 0);
   const dashed = data?.lineStyle === "dashed";
   const chipBackground = data?.color
     ? `color-mix(in srgb, ${data.color} 14%, rgb(var(--c-surface)))`
@@ -153,14 +153,18 @@ function ArrowEdge({
 
   return (
     <>
+      {/* A surface-coloured gap separates crossings without rerouting the graph. */}
+      <path d={path} fill="none" stroke="rgb(var(--c-base))" strokeWidth={width + 4}
+        strokeLinecap="round" pointerEvents="none" aria-hidden />
       <BaseEdge
         id={id}
         path={path}
         markerEnd={markerEnd}
-        interactionWidth={16}
+        interactionWidth={20}
         style={{
-          stroke: selected ? "var(--accent)" : data?.color || "rgb(var(--c-strong))",
-          strokeWidth: selected ? Math.max(width, 2.5) : width,
+          stroke: selected ? "var(--accent)" : data?.color || "rgb(var(--c-muted))",
+          strokeWidth: width,
+          strokeLinecap: "round",
           strokeDasharray: dashed ? "6 4" : undefined,
         }}
       />

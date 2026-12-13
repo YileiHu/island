@@ -80,7 +80,7 @@ export default function ResourceCollectionList({ resourceLib, onSelectCollection
         onClick={() => onSelectCollection(null)}
         active={selectedCollectionId === null}
         className="mb-1"
-        leading={<Layers size={14} />}
+        leading={<Layers size={16} />}
         label={t[LIBRARY_SOURCES.resources.allLabelKey]}
         trailing={totalCount}
       />

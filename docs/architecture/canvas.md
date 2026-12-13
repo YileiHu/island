@@ -54,7 +54,7 @@
 
 ### 时间戳与保存冲突
 
-- `CanvasFile.modifiedAt` / `CanvasContent.modifiedAt` 是文件 `mtimeMs`，只做冲突令牌，不是展示时间；工具栏里的 `savedAt` 是编辑器本地状态。
+- `CanvasFile.modifiedAt` / `CanvasContent.modifiedAt` 仅用作冲突令牌。工具栏 `SaveStatus` 展示本地写入进度与成功时间。
 - `canvas:save` 的 `expectedModifiedAt` 为 `null` 表示强制覆盖；否则与磁盘 mtime 比较，差值超过 0.5ms 就返回 `{ conflict: true, modifiedAt }`，不写入。
 - 写入先落到同目录唯一临时文件再 `rename`，避免半截文件；私密库走加密写入。
 - `CanvasEditor.doSave` 成功后更新 `modifiedAtRef` 并 `notifyCanvasSaved`；失败若匹配 `CANVAS_MISSING` 进入 `missing` 状态。
@@ -154,7 +154,8 @@
 - `movePath` 先 `stripFromGroups` 把所有组和根 `paths` 里的同一路径清掉，再插入目标组/未分组；因此「移动」总是先离开旧组，路径最多属于一个分组。
 - 拖拽复用 `CollectionDetail` 的 dnd-kit：分组标题可排序；白板行拖到分组卡片=追加，拖到某行=插到该行位置，拖回未分组=写回根 `paths`；`groupId === null` 表示未分组。分组颜色用 `resolveTagColor`。
 - 分组内文件可能已被外部删除/改名：`resolveFile` 查不到时 `NoteInfo.missing` 为 true，显示警告且不可点击；改名/删除由本应用发起时会同步 `renamePath` / `removePaths`，外部改动不会自动清理。
-- `canvas:changed` 的实际监听者只有资料库列表和嵌入缓存；`events.ts` 注释里的「打开标签也监听」目前不成立，打开中的编辑器靠保存时的 mtime 冲突发现外部修改。
+- `canvas:changed` 通知资料库列表和嵌入缓存。保存后 `canvas:saved` 携带真实修改时间，列表只更新对应白板。打开的编辑器靠保存时的 mtime 冲突发现外部修改。
+- 资料库可见行的 `CanvasThumbnail` 经 `readCanvas` 与 `parseCanvas` 生成结构示意图，只保留几何和颜色。大型白板预览最多显示 100 张卡片、24 个容器和 160 条连线。空白文件显示点阵，读取失败显示警告。当前库最后修改的一张白板显示「最近编辑」。
 
 ## 嵌入预览
 
@@ -177,8 +178,10 @@
 | `canvas_presets` | `[]` | 卡片预设 JSON 数组，`normalizeCanvasPresets` 限 8 个、名字 32 字符、尺寸/字号夹取 |
 | `canvas_minimap_position` | `bottom-right` | `off` / 四角；`off` 或详情面板可见时不渲染 MiniMap |
 | `canvas_background` | `dots` | `dots` / `lines` / `cross` / `none` |
-| `canvas_grid_size` | `22` | 背景网格间距与吸附步长，10–60 |
+| `canvas_grid_size` | `22` | 背景网格基础间距与吸附步长，10–60。缩小时网格按 2 的幂次抽稀，吸附不变 |
 | `canvas_snap_to_grid` | `false` | 拖动/缩放是否吸附到网格 |
+
+交叉连线用背景色衬线区分前后，拖出连线时用虚线预览，端点提示有效性。缩放中的比例由 `BoardBackdrop` 跟随实时视口显示。
 
 `autosave_delay` 也作用于白板。`CanvasSection.tsx` 只渲染导览图/背景/网格/吸附；`canvas_dir` 在 `VaultsSection.tsx`。
 

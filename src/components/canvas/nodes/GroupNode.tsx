@@ -56,7 +56,7 @@ function GroupNode({ data, selected }: NodeProps<GroupFlowNode>) {
             ? "var(--accent)"
             : group.color
               ? `color-mix(in srgb, ${group.color} 50%, transparent)`
-              : "color-mix(in srgb, rgb(var(--c-strong)) 14%, transparent)",
+              : "rgb(var(--c-strong) / 0.42)",
           backgroundColor: group.color
             ? `color-mix(in srgb, ${group.color} 7%, rgb(var(--c-base)))`
             : "color-mix(in srgb, rgb(var(--c-surface)) 40%, rgb(var(--c-base)))",

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FileWarning } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { Skeleton } from "../Skeleton";
 import { renderFirstPageJpeg } from "./pdfjs";
 import { pdfCoverUrl, pdfDocumentUrl, type PdfDocument } from "./types";
@@ -70,6 +70,8 @@ export default function PdfCover({ doc, onGenerated }: Props) {
   const [version, setVersion] = useState(doc.coverVersion);
   const [status, setStatus] = useState<Status>(() => initialStatus(doc));
   const retriedRef = useRef(false);
+  const generatedRef = useRef(onGenerated);
+  generatedRef.current = onGenerated;
 
   useEffect(() => {
     setVersion(doc.coverVersion);
@@ -77,8 +79,10 @@ export default function PdfCover({ doc, onGenerated }: Props) {
     setStatus(initialStatus(doc));
   }, [doc.id, doc.coverVersion, doc.coverDirty, doc.coverPath, doc.modifiedAt]);
 
+  // Do not cancel our own in-flight request on the idle → loading render.
+  const needsCover = status === "idle" || status === "loading";
   useEffect(() => {
-    if (status !== "idle") return;
+    if (!needsCover) return;
     const host = hostRef.current;
     if (!host) return;
     if (failed.get(doc.id) === doc.modifiedAt) {
@@ -99,7 +103,7 @@ export default function PdfCover({ doc, onGenerated }: Props) {
         }
         setVersion(result.version);
         setStatus("ready");
-        onGenerated(doc.id, result.version, result.pageCount);
+        generatedRef.current(doc.id, result.version, result.pageCount);
       });
     }, { rootMargin: "240px" });
     observer.observe(host);
@@ -107,17 +111,17 @@ export default function PdfCover({ doc, onGenerated }: Props) {
       cancelled = true;
       observer.disconnect();
     };
-  }, [status, doc, onGenerated]);
+  }, [needsCover, doc]);
 
   return (
-    <div ref={hostRef} className="absolute inset-0 bg-elevated">
+    <div ref={hostRef} className="absolute inset-0 flex items-end justify-center">
       {status === "ready" && version > 0 ? (
         <img
           src={pdfCoverUrl(doc.id, version)}
           alt=""
           loading="lazy"
           draggable={false}
-          className="absolute inset-0 w-full h-full object-cover"
+          className="max-h-full max-w-full rounded-chip shadow-md"
           onError={() => {
             if (retriedRef.current) {
               setStatus("error");
@@ -128,8 +132,9 @@ export default function PdfCover({ doc, onGenerated }: Props) {
           }}
         />
       ) : status === "error" ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-faint">
-          <FileWarning size={26} strokeWidth={1.5} />
+        <div className="flex h-full w-full flex-col justify-between rounded-chip border-l-4 border-[var(--accent-border)] bg-[var(--accent-muted)] p-4 shadow-sm">
+          <BookOpen size={22} strokeWidth={1.5} className="text-[var(--accent-text)]" />
+          <span className="line-clamp-4 break-words font-serif text-lg font-semibold leading-snug text-primary">{doc.title}</span>
         </div>
       ) : (
         <Skeleton className="absolute inset-0 rounded-none" />

@@ -16,7 +16,7 @@ export default function CollectionDragPreview({
         <CollectionIcon icon={icon} size={14} />
       </span>
       <span className="flex-1 text-body text-primary">{name}</span>
-      <span className="text-caption text-muted">{count}</span>
+      <span className="text-caption tabular-nums text-tertiary">{count}</span>
     </DragPreview>
   );
 }

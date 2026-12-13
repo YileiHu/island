@@ -16,7 +16,7 @@
 | 表 | 用途 | 关键约束 |
 |---|---|---|
 | `resource_collections` | 网页资源收藏集 | `name` UNIQUE；`icon` 预设图标 id（空 = 默认文件夹）；`sort_order` 控制侧栏顺序 |
-| `resources` | 网页资源 | `url` UNIQUE；`sort_order` 控制手动排序；`collection_id` 单列归属（`ON DELETE SET NULL` → 未分组） |
+| `resources` | 网页资源 | `description` 存网站摘要，`notes` 存个人备注。旧库按列检查补空摘要，保留原备注。`url` UNIQUE；`sort_order` 控制手动排序；`collection_id` 单列归属（`ON DELETE SET NULL` → 未分组） |
 | `notes` | 笔记索引（可重建） | `path` UNIQUE（原生分隔符）；`vault_path` 归属；`tags` 空格分隔；`modified_at` ISO |
 | `settings` | 键值设置 | `key` 主键；值一律字符串 |
 | `mobile_task_receipts` | 手机任务操作回执 | 操作 ID 主键；与任务同一事务写入，保存任务 ID 与版本，不保存任务正文 |

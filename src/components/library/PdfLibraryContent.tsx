@@ -180,14 +180,11 @@ export default function PdfLibraryContent({
 
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: <LibraryTitle title={title} icon={titleIcon} count={count} />,
-    controls: (
+    search: pdf.repoExists && (
+      <SearchInput value={pdf.search} onChange={pdf.setSearch} placeholder={t["pdf.search"]} />
+    ),
+    controls: pdf.repoExists && (
       <>
-        <SearchInput
-          value={pdf.search}
-          onChange={pdf.setSearch}
-          placeholder={t["pdf.search"]}
-          wrapperClassName="w-80"
-        />
         <Button
           ref={sortAnchorRef}
           variant="ghost"
@@ -196,7 +193,7 @@ export default function PdfLibraryContent({
           onClick={() => setSortOpen((value) => !value)}
           title={t["pdf.sortLabel"]}
         >
-          <ArrowUpDown size={15} />
+          <ArrowUpDown size={16} />
         </Button>
         <DropdownMenu
           open={sortOpen}
@@ -228,11 +225,17 @@ export default function PdfLibraryContent({
           onClick={pdf.toggleSortDir}
           title={pdf.sortDir === "asc" ? t["pdf.sortAsc"] : t["pdf.sortDesc"]}
         >
-          {pdf.sortDir === "asc" ? <ArrowUpNarrowWide size={15} /> : <ArrowDownWideNarrow size={15} />}
+          {pdf.sortDir === "asc" ? <ArrowUpNarrowWide size={16} /> : <ArrowDownWideNarrow size={16} />}
         </Button>
       </>
     ),
-    actions: (
+    trailing: pdf.repoExists && (
+      <Button variant="primary" size="xs" disabled={pdf.scanning} onClick={rescan}>
+        <RefreshCw size={16} className={pdf.scanning ? "animate-spin" : ""} />
+        {t["pdf.rescan"]}
+      </Button>
+    ),
+    actions: pdf.repoExists && (
       <>
         <SelectModeButton
           active={pdfSelection.active}
@@ -241,18 +244,10 @@ export default function PdfLibraryContent({
         <Button
           variant="ghost"
           size="icon-sm"
-          onClick={rescan}
-          title={t["pdf.rescan"]}
-        >
-          <RefreshCw size={15} className={pdf.scanning ? "animate-spin" : ""} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
           onClick={() => { void window.desktop.openPdfRepo(pdf.repoPath); }}
           title={t["pdf.openRepo"]}
         >
-          <FolderOpen size={15} />
+          <FolderOpen size={16} />
         </Button>
       </>
     ),
@@ -281,7 +276,7 @@ export default function PdfLibraryContent({
         description={t["pdf.noRepoDesc"]}
         actions={<>
           <Button variant="primary" size="sm" onClick={() => { void pdf.chooseRepo(); }}>
-            <FolderOpen size={15} />
+            <FolderOpen size={16} />
             {t["pdf.chooseRepo"]}
           </Button>
           <Button variant="secondary" size="sm" onClick={onOpenSettings}>
@@ -306,7 +301,7 @@ export default function PdfLibraryContent({
             {t["pdf.retry"]}
           </Button>
           <Button variant="secondary" size="sm" onClick={() => { void pdf.chooseRepo(); }}>
-            <FolderOpen size={15} />
+            <FolderOpen size={16} />
             {t["pdf.changeRepo"]}
           </Button>
         </>}
@@ -319,7 +314,7 @@ export default function PdfLibraryContent({
       {pdf.limitHit && (
         <SearchLimitHint limit={pdf.visible.length} messageKey="pdf.resultLimitHint" />
       )}
-      <div ref={gridScrollRef} tabIndex={-1} className="flex-1 overflow-y-auto p-4 focus:outline-none">
+      <div ref={gridScrollRef} tabIndex={-1} className="flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-6 focus:outline-none [scrollbar-gutter:stable]">
         <PdfGridView
           scrollRef={gridScrollRef}
           documents={displayed}
@@ -329,12 +324,16 @@ export default function PdfLibraryContent({
           selecting={pdfSelection.active}
           selectedIds={pdfSelection.selected}
           onToggleSelect={(doc, event) => pdfSelection.toggle(doc.id, { shiftKey: event.shiftKey })}
-          emptyText={
-            pdf.search.trim()
-              ? t["pdf.emptySearch"]
-              : selectedCollection
-                ? t["pdf.emptyCollection"]
-                : t["pdf.emptyRepo"]
+          emptyState={
+            <EmptyState
+              size="module"
+              icon={<BookOpen size={36} strokeWidth={1.4} className="text-[var(--accent-text)]" />}
+              title={title}
+              description={pdf.search.trim() ? t["pdf.emptySearch"] : selectedCollection ? t["pdf.emptyCollection"] : t["pdf.emptyRepo"]}
+              cta={pdf.search.trim()
+                ? { label: t["library.clearSearch"], onClick: () => pdf.setSearch("") }
+                : selectedCollection ? undefined : { label: t["pdf.rescan"], onClick: rescan, icon: <RefreshCw size={14} /> }}
+            />
           }
           onOpen={openPdf}
           onMoveToCollection={(doc, collectionId) => {

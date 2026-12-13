@@ -43,7 +43,7 @@ export default function GrowthSeasonStars({
         );
       })}
       {overflow > 0 && (
-        <span className="text-meta tabular-nums text-muted">+{overflow}</span>
+        <span className="text-caption tabular-nums text-tertiary">+{overflow}</span>
       )}
     </span>
   );

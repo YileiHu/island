@@ -1,13 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { prefersReducedMotion } from "./motion";
 
 const easeOutCubic = (t: number): number => 1 - (1 - t) ** 3;
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true
-  );
-}
 
 /**
  * Interpolates a numeric vector towards `target` with requestAnimationFrame and
@@ -38,13 +32,17 @@ export function useAnimatedValues(
   const key = target.join(",");
 
   useEffect(() => {
+    if (reduced) {
+      setSeenReplayKey(replayKey);
+      setValues([...target]);
+      return;
+    }
     const zeros = target.map(() => 0);
     if (replaying) {
       setSeenReplayKey(replayKey);
       latestRef.current = zeros;
       setValues(zeros);
     }
-    const effective = prefersReducedMotion() ? 0 : duration;
     const from = replaying
       ? zeros
       : latestRef.current.length === target.length
@@ -54,7 +52,7 @@ export function useAnimatedValues(
     let frame = 0;
 
     const tick = (now: number) => {
-      const progress = effective === 0 ? 1 : Math.min(1, (now - startedAt) / effective);
+      const progress = duration <= 0 ? 1 : Math.min(1, (now - startedAt) / duration);
       const eased = easeOutCubic(progress);
       setValues(
         target.map((value, index) => {
@@ -68,7 +66,7 @@ export function useAnimatedValues(
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
     // `key` already encodes the target vector.
-  }, [key, duration, replayKey]);
+  }, [key, duration, replayKey, reduced]);
 
   if (reduced) return target;
   return replaying ? target.map(() => 0) : values;

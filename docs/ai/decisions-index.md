@@ -58,6 +58,13 @@
 - D-109 / D-112 / D-114 等级字母使用 `GrowthGradeMark` / Orbitron；C–SS 配色整体下移一档，SSS 黑底 + 彩虹；text / display 是裸字。
 - D-123 / D-127 / D-128 图片槽统一原生滚动条 / `.image-tile`；底板用 `SectionCard`（2026-12 起，`.surface-inset` 已删除）。
 - D-148 图片控件不在图片上叠按钮；更换 / 移除放在图片下方控制栏。
+- D-191 资料库工具栏的搜索、创建入口常驻；侧栏折叠与分屏焦点见 [渲染层](../architecture/renderer.md)。
+- D-192 [今天页](../architecture/growth-diary.md)专注写作临时隐藏导航和任务，不改变全局折叠偏好。锁定日记仍可处理任务。
+- D-193 [文档专注](../architecture/renderer.md)保留另一窗格挂载和分屏比例。书架沿用 [PDF 阅读器](../architecture/features.md) 当前会话内的页码。
+- D-194 [单模式主题](../design/theme-authoring.md)保留用户色彩偏好。[外壳](../architecture/renderer.md)的灯塔插画与动态效果跟随主题和系统设置。
+- D-195 [卡片与容器](../guides/ui-kit.md)保留交互、滚动和重点摘要边界。其余分组使用标题与留白，后续见 [UI 分组清单](../design/ui-polish.md)。
+- D-196 [导航与工具栏](../architecture/renderer.md)固定模式、主操作与搜索范围，父级只强调图标。
+- D-197 [网页资源](../architecture/features.md)网站描述与个人备注独立，旧库按需抓取。
 
 ## 养成 / 日记
 

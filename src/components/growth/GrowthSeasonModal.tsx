@@ -132,7 +132,7 @@ export default function GrowthSeasonModal({ open, season, onClose, onSaved }: Pr
           <span className="block text-caption text-muted">{t["growth.seasonPeriod"]}</span>
           <p className="flex flex-wrap items-baseline gap-1.5 text-body tabular-nums text-secondary">
             {dates?.range}
-            {dates?.year && <span className="text-meta text-faint">{dates.year}</span>}
+            {dates?.year && <span className="text-caption text-tertiary">{dates.year}</span>}
           </p>
         </div>
 

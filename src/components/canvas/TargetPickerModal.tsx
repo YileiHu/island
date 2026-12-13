@@ -191,7 +191,7 @@ export default function TargetPickerModal({ vaultPath, currentCanvasPath, onPick
                   className="w-full rounded-chip px-2.5 py-2 text-left hover:bg-hover/60 cursor-pointer"
                 >
                   <span className="block truncate text-body text-primary">{row.label}</span>
-                  <span className="block truncate text-meta text-faint">{row.hint}</span>
+                  <span className="mt-1 block truncate text-caption text-tertiary">{row.hint}</span>
                 </button>
               ))
             )}

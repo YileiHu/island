@@ -3,6 +3,8 @@ import type { CanvasFile } from "../../shared/models";
 import { createCanvasDoc, serializeCanvas } from "../../lib/canvas/model";
 import {
   CANVAS_CHANGED_EVENT,
+  CANVAS_SAVED_EVENT,
+  type CanvasSavedDetail,
   notifyCanvasChanged,
   type CanvasChangeDetail,
 } from "../../lib/canvas/events";
@@ -48,8 +50,19 @@ export function useCanvasLibrary(vaultPath: string) {
       if (!detail?.vaultPath || !vaultPath) return;
       if (normalizePath(detail.vaultPath) === normalizePath(vaultPath)) void refresh();
     };
+    const saved = (event: Event) => {
+      const detail = (event as CustomEvent<CanvasSavedDetail>).detail;
+      if (!vaultPath || normalizePath(detail.vaultPath) !== normalizePath(vaultPath)) return;
+      const key = normalizePath(detail.canvasPath);
+      setFiles((current) => current.map((file) => normalizePath(file.path) === key
+        ? { ...file, modifiedAt: detail.modifiedAt } : file));
+    };
     window.addEventListener(CANVAS_CHANGED_EVENT, handler);
-    return () => window.removeEventListener(CANVAS_CHANGED_EVENT, handler);
+    window.addEventListener(CANVAS_SAVED_EVENT, saved);
+    return () => {
+      window.removeEventListener(CANVAS_CHANGED_EVENT, handler);
+      window.removeEventListener(CANVAS_SAVED_EVENT, saved);
+    };
   }, [refresh, vaultPath]);
 
   const create = useCallback(async (title: string) => {

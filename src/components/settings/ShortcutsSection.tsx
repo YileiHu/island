@@ -131,6 +131,7 @@ export default function ShortcutsSection() {
   const labelFor = (action: ShortcutAction): string => {
     if (action === "focusSearch") return t["settings.shortcutFocusSearch"];
     if (action === "toggleReadEdit") return t["settings.shortcutToggleReadEdit"];
+    if (action === "writingFocus") return t["growth.diary.focus"];
     if (action === "showMain") return t["settings.shortcutShowMain"];
     return t["settings.shortcutQuickCapture"];
   };
@@ -145,6 +146,11 @@ export default function ShortcutsSection() {
       action: "toggleReadEdit" as const,
       label: t["settings.shortcutToggleReadEdit"],
       description: t["settings.shortcutToggleReadEditDesc"],
+    },
+    {
+      action: "writingFocus" as const,
+      label: t["growth.diary.focus"],
+      description: t["settings.shortcutWritingFocusDesc"],
     },
     {
       action: "quickCapture" as const,

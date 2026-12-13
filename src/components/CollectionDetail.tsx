@@ -1,7 +1,10 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
+import { sortableInsertion } from "../lib/sortableInsertion";
 import DragPreview from "./DragPreview";
 import EmptyState from "./EmptyState";
+import { noteDocId } from "../lib/workspace/types";
+import OpenDocumentBadge from "./OpenDocumentBadge";
 import ItemRow from "./ItemRow";
 import SectionCard from "./SectionCard";
 import { useT } from "../i18n";
@@ -31,6 +34,9 @@ const EMPTY_SELECTION: ReadonlySet<string> = new Set();
 export interface NoteInfo extends NoteRef {
   relPath: string;
   missing: boolean;
+  documentId?: string;
+  leading?: ReactNode;
+  meta?: ReactNode;
 }
 
 interface GroupView {
@@ -112,6 +118,10 @@ function SortableGroupCard({
     transform,
     transition,
     isDragging,
+    isOver,
+    active,
+    activeIndex,
+    overIndex,
   } = useSortable({ id: makeGroupId(group.id) });
 
   const clickGuard = useDragClickGuard(isDragging);
@@ -130,7 +140,11 @@ function SortableGroupCard({
     <SectionCard
       cardRef={setNodeRef}
       style={style}
-      className="mb-3"
+      className={`mb-4 ${isOver && !isDragging && active
+        ? parseNoteRelPath(String(active.id))
+          ? "ring-2 ring-inset ring-[var(--accent)]"
+          : sortableInsertion(activeIndex, overIndex)
+        : ""}`}
       overlay={isOverlay}
       tintColor={color}
       title={group.name}
@@ -196,7 +210,14 @@ function SortableNoteRow({
     transform,
     transition,
     isDragging,
+    isOver,
+    activeIndex,
+    overIndex,
+    active,
   } = useSortable({ id: makeNoteId(note.relPath) });
+  const insertion = isOver && !isDragging && active && parseNoteRelPath(String(active.id))
+    ? sortableInsertion(activeIndex, overIndex)
+    : "";
 
   const clickGuard = useDragClickGuard(isDragging);
 
@@ -217,7 +238,11 @@ function SortableNoteRow({
       selectable={selecting}
       checked={selected}
       selectionEdge={selectionEdge}
-      className={note.missing ? "opacity-50" : ""}
+      className={`${insertion} ${note.missing ? "opacity-50" : ""}`}
+      leading={note.leading}
+      trailing={!note.missing && <OpenDocumentBadge id={note.documentId ?? noteDocId(note.path)} />}
+      meta={note.meta}
+      tooltip={note.relPath}
       onPrimaryClick={(event) => {
         if (selecting) onToggleItem?.(note.relPath, event as React.MouseEvent<HTMLDivElement>);
         else if (!note.missing) onOpenNote(note);
@@ -258,12 +283,7 @@ function DragOverlayNote({ note }: { note: NoteInfo }) {
 
 function DragOverlayGroup({ group, color }: { group: GroupView; color: PaletteColor }) {
   return (
-    <DragPreview className="overflow-hidden">
-      <div className="flex items-center gap-2 px-3 h-8" style={{ backgroundColor: color.tint }}>
-        <span className="text-caption font-medium" style={{ color: color.name }}>{group.name}</span>
-        <span className="text-caption text-muted">{group.notes.length}</span>
-      </div>
-    </DragPreview>
+    <SectionCard overlay title={group.name} count={group.notes.length} tintColor={color} />
   );
 }
 
@@ -398,60 +418,61 @@ export default function CollectionDetail({
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
     >
-      <div ref={scrollRef} tabIndex={-1} className="flex-1 overflow-y-auto p-3 focus:outline-none">
-        {/* Group cards */}
-        <SortableContext items={groupIds} strategy={verticalListSortingStrategy}>
-          {groups.map((group) => (
-            <SortableGroupCard
-              key={group.id}
-              group={group}
-              collapsed={collapsedGroups.has(group.id)}
-              color={resolveTagColor(group.name, group.color)}
-              emptyText={emptyText}
-              selecting={selecting}
-              selectedKeys={selectedKeys}
-              onToggle={() => onToggleGroup(group.id)}
-              onGroupContextMenu={onGroupContextMenu}
-              onNoteContextMenu={onNoteContextMenu}
-              onOpenNote={onOpenNote}
-              onToggleItem={onToggleItem}
-            />
-          ))}
-        </SortableContext>
+      <div ref={scrollRef} tabIndex={-1} className="flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-6 focus:outline-none [scrollbar-gutter:stable]">
+        <div className="mx-auto max-w-6xl">
+          {/* Group cards */}
+          <SortableContext items={groupIds} strategy={verticalListSortingStrategy}>
+            {groups.map((group) => (
+              <SortableGroupCard
+                key={group.id}
+                group={group}
+                collapsed={collapsedGroups.has(group.id)}
+                color={resolveTagColor(group.name, group.color)}
+                emptyText={emptyText}
+                selecting={selecting}
+                selectedKeys={selectedKeys}
+                onToggle={() => onToggleGroup(group.id)}
+                onGroupContextMenu={onGroupContextMenu}
+                onNoteContextMenu={onNoteContextMenu}
+                onOpenNote={onOpenNote}
+                onToggleItem={onToggleItem}
+              />
+            ))}
+          </SortableContext>
 
-        {/* Ungrouped card */}
-        {ungroupedNotes.length > 0 && (
-          <SectionCard
-            className="mb-3"
-            title={(
-              <span className="text-secondary uppercase tracking-wide">
-                {t["collections.ungrouped"]}
-              </span>
-            )}
-            count={ungroupedNotes.length}
-            collapsed={ungroupedCollapsed}
-            onToggle={onToggleUngrouped}
-            headerClickToggles={false}
-            bodyClassName="p-3"
-          >
-            <SortableContext items={ungroupedIds} strategy={verticalListSortingStrategy}>
-              {ungroupedNotes.map((note, index) => (
-                <SortableNoteRow
-                  key={note.relPath}
-                  note={note}
-                  groupId={null}
-                  selecting={selecting}
-                  selected={selection.has(note.relPath)}
-                  selectionEdge={selectionEdgeAt(ungroupedKeys, index, selection) ?? undefined}
-                  onNoteContextMenu={onNoteContextMenu}
-                  onOpenNote={onOpenNote}
-                  onToggleItem={onToggleItem}
-                />
-              ))}
-            </SortableContext>
-          </SectionCard>
-        )}
-
+          {/* Ungrouped card */}
+          {ungroupedNotes.length > 0 && (
+            <SectionCard
+              className="mb-4"
+              title={(
+                <span className="text-secondary uppercase tracking-wide">
+                  {t["collections.ungrouped"]}
+                </span>
+              )}
+              count={ungroupedNotes.length}
+              collapsed={ungroupedCollapsed}
+              onToggle={onToggleUngrouped}
+              headerClickToggles={false}
+              bodyClassName="p-3"
+            >
+              <SortableContext items={ungroupedIds} strategy={verticalListSortingStrategy}>
+                {ungroupedNotes.map((note, index) => (
+                  <SortableNoteRow
+                    key={note.relPath}
+                    note={note}
+                    groupId={null}
+                    selecting={selecting}
+                    selected={selection.has(note.relPath)}
+                    selectionEdge={selectionEdgeAt(ungroupedKeys, index, selection) ?? undefined}
+                    onNoteContextMenu={onNoteContextMenu}
+                    onOpenNote={onOpenNote}
+                    onToggleItem={onToggleItem}
+                  />
+                ))}
+              </SortableContext>
+            </SectionCard>
+          )}
+        </div>
       </div>
 
       {/* Drag overlay */}

@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { Plus, X, Zap } from "lucide-react";
 import { LangProvider, useT } from "./i18n";
+import { shortcutTitle } from "./lib/useShortcuts";
 import { ThemeProvider } from "./theme/ThemeProvider";
 import { ToastProvider, useToast } from "./lib/toast";
 import Button from "./components/Button";
@@ -53,7 +54,7 @@ function QuickCaptureApp() {
         <button
           type="button"
           onClick={() => { void window.desktop.closeQuickCapture(); }}
-          title={t["common.close"]}
+          title={shortcutTitle(t["common.close"], "Esc")}
           aria-label={t["common.close"]}
           className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-control text-muted transition-colors hover:bg-hover hover:text-primary"
           style={NO_DRAG_REGION}
@@ -62,7 +63,7 @@ function QuickCaptureApp() {
         </button>
       </header>
 
-      <p className="mt-1 flex-shrink-0 text-meta leading-relaxed text-faint">
+      <p className="mt-1 flex-shrink-0 text-caption text-tertiary">
         {t["growth.tasks.quickHint"]}
       </p>
 
@@ -84,7 +85,7 @@ function QuickCaptureApp() {
           variant="ghost"
           size="icon-sm"
           disabled={busy || !title.trim()}
-          title={t["growth.tasks.add"]}
+          title={shortcutTitle(t["growth.tasks.add"], "Enter")}
           aria-label={t["growth.tasks.add"]}
           onClick={() => void save()}
         >

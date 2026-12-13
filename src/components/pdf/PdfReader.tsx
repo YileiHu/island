@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Columns2,
   Columns3,
   FolderOpen,
@@ -10,9 +12,13 @@ import {
   X,
 } from "lucide-react";
 import { useT } from "../../i18n";
+import { shortcutTitle } from "../../lib/useShortcuts";
 import { useSettings } from "../../lib/settings";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import Button from "../Button";
+import NumericInput from "../NumericInput";
+import { Slider } from "../Slider";
+import { getReaderState, saveReaderState } from "../../lib/pdfReaderState";
 import EmptyState from "../EmptyState";
 import Spinner from "../Spinner";
 import OutlineCard from "../editor/OutlineCard";
@@ -41,15 +47,47 @@ function clampZoom(value: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100));
 }
 
-interface ReaderState {
-  page: number;
-  zoom: number;
-  spread: boolean;
+// Keep the current page independent of the draft so typing cannot move the
+// outline highlight or change the enabled state of the navigation buttons.
+function PagePosition({ page, total, jump }: { page: number; total: number; jump: (page: number) => void }) {
+  const { t } = useT();
+  const [draft, setDraft] = useState<string | null>(null);
+  const cancel = useRef(false);
+  return (
+    <div className="flex items-baseline gap-1.5 text-control tabular-nums">
+      <NumericInput
+        value={draft ?? String(page)}
+        onChange={setDraft}
+        disabled={!total}
+        aria-label={t["pdf.reader.pageInput"]}
+        title={shortcutTitle(t["pdf.reader.pageInput"], "Enter / Esc")}
+        className="border-b border-transparent hover:border-strong focus-within:!border-accent"
+        style={{
+          width: `${Math.max(3, String(total).length) + 0.5}ch`,
+          height: 24, padding: 0, border: 0, borderRadius: 0, background: "transparent",
+          boxShadow: "none", fontSize: "inherit", fontWeight: 600, textAlign: "center",
+        }}
+        onFocus={(event) => {
+          cancel.current = false;
+          event.currentTarget.select();
+        }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || (event.key !== "Escape" && event.key !== "Enter")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          cancel.current = event.key === "Escape";
+          event.currentTarget.blur();
+        }}
+        onBlur={() => {
+          if (!cancel.current && draft && Number.isFinite(Number(draft))) jump(Number(draft));
+          setDraft(null);
+        }}
+      />
+      <span className="text-muted" aria-hidden>/</span>
+      <span className="text-tertiary">{total || "—"}</span>
+    </div>
+  );
 }
-
-// Readers unmount when their tab is replaced by another document; keep the
-// page/zoom/spread per document so switching back lands where the user left.
-const readerStates = new Map<number, ReaderState>();
 
 export default function PdfReader({
   doc,
@@ -76,25 +114,26 @@ export default function PdfReader({
   const [baseWidth, setBaseWidth] = useState(0);
   const [containerWidth, setContainerWidth] = useState(0);
   const [zoom, setZoom] = useState(() => {
-    const saved = readerStates.get(doc.id);
+    const saved = getReaderState(doc.id);
     return saved ? saved.zoom : clampZoom(values.pdf_default_zoom / 100);
   });
-  const [spread, setSpread] = useState(() => readerStates.get(doc.id)?.spread ?? false);
-  const [pageDraft, setPageDraft] = useState("1");
+  const [spread, setSpread] = useState(() => getReaderState(doc.id)?.spread ?? false);
+  const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
     let proxy: PDFDocumentProxy | null = null;
-    const saved = readerStates.get(doc.id);
+    const saved = getReaderState(doc.id);
+    restoredRef.current = false;
     const startPage = saved?.page ?? 1;
     setPdf(null);
     setOutline([]);
     setNumPages(0);
     setBaseWidth(0);
     currentPageRef.current = startPage;
-    setPageDraft(String(startPage));
+    setCurrentPage(startPage);
     setZoom(saved ? saved.zoom : clampZoom(values.pdf_default_zoom / 100));
     setSpread(saved?.spread ?? false);
     setError("");
@@ -153,7 +192,7 @@ export default function PdfReader({
     const el = pageEls.current.get(target);
     if (el) el.scrollIntoView({ block: "start" });
     currentPageRef.current = target;
-    setPageDraft(String(target));
+    setCurrentPage(target);
   }, [numPages]);
 
   const outlinePageById = useMemo(() => {
@@ -165,13 +204,13 @@ export default function PdfReader({
   // The outline has no scroll spy of its own: the section in effect is the last
   // bookmark that starts at or before the page dominating the viewport
   const activeOutlineId = useMemo(() => {
-    const current = Number(pageDraft) || 1;
+    const current = currentPage || 1;
     let active: string | null = null;
     for (const item of outline) {
       if (item.page != null && item.page <= current) active = item.id;
     }
     return active;
-  }, [outline, pageDraft]);
+  }, [outline, currentPage]);
 
   const jumpToOutline = useCallback((id: string) => {
     const page = outlinePageById.get(id);
@@ -199,7 +238,7 @@ export default function PdfReader({
       if (spread) best -= (best - 1) % 2;
       if (best !== currentPageRef.current) {
         currentPageRef.current = best;
-        setPageDraft(String(best));
+        setCurrentPage(best);
       }
     });
   }, [spread]);
@@ -210,38 +249,27 @@ export default function PdfReader({
     };
   }, []);
 
-  const commitPageDraft = useCallback(() => {
-    const parsed = Number(pageDraft);
-    if (!Number.isFinite(parsed)) {
-      setPageDraft(String(currentPageRef.current));
-      return;
-    }
-    jumpToPage(Math.floor(parsed));
-  }, [jumpToPage, pageDraft]);
-
-  // Page elements register after paint, so restore the saved page on the next
-  // frame instead of scrolling during the initial layout.
-  useEffect(() => {
-    if (!pdf || restoredRef.current) return;
+  // Re-anchor after page refs are attached and the new row layout is known.
+  const measured = containerWidth > 0;
+  useLayoutEffect(() => {
+    if (!pdf || !measured) return;
+    if (restoredRef.current || currentPageRef.current > 1) jumpToPage(currentPageRef.current);
     restoredRef.current = true;
-    const saved = readerStates.get(doc.id);
-    if (!saved || saved.page <= 1) return;
-    const target = saved.page;
-    requestAnimationFrame(() => jumpToPage(target));
-  }, [pdf, doc.id, jumpToPage]);
+  }, [pdf, measured, zoom, spread, jumpToPage]);
 
   useEffect(() => {
+    if (!numPages || !active) return;
     return () => {
-      readerStates.set(doc.id, { page: currentPageRef.current, zoom, spread });
+      saveReaderState(doc.id, { page: currentPageRef.current, pages: numPages, zoom, spread });
     };
-  }, [doc.id, zoom, spread]);
+  }, [doc.id, numPages, zoom, spread, active]);
 
   useEffect(() => {
-    if (!focused) return;
+    if (!active || !focused) return;
     const handler = (e: KeyboardEvent) => {
       // A dialog owns the keyboard while it is open (its own Esc handling
       // runs on document, so ours must not also leave the reader).
-      if (document.querySelector('[aria-modal="true"]')) return;
+      if (e.defaultPrevented || document.querySelector('[aria-modal="true"], [data-menu-root]')) return;
       const target = e.target as HTMLElement | null;
       const typing = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA";
       if (e.key === "Escape") {
@@ -261,10 +289,11 @@ export default function PdfReader({
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [focused, jumpToPage, onClose, spread]);
+  }, [active, focused, jumpToPage, onClose, spread]);
 
-  const availableWidth = Math.max(200, containerWidth - 48);
-  const spreadGap = 16;
+  const inset = containerWidth < 560 ? 12 : 28;
+  const availableWidth = Math.max(160, containerWidth - inset * 2);
+  const spreadGap = containerWidth < 760 ? 8 : 16;
   const perPageWidth = spread
     ? Math.max(120, Math.floor((availableWidth - spreadGap) / 2))
     : availableWidth;
@@ -281,75 +310,64 @@ export default function PdfReader({
           onClick={onBackToLibrary}
           title={t["workspace.backToLibrary"]}
         >
-          <ArrowLeft size={15} />
+          <ArrowLeft size={16} />
         </Button>
-        <span className="min-w-0 text-body font-medium text-primary truncate" title={doc.title}>
-          {doc.title}
-        </span>
+        <h1 className="min-w-0 truncate" title={`${doc.title}\n${doc.relPath}`}>{doc.title}</h1>
       </>
     ),
-    controls: (
-      <>
-        <div className="flex items-center gap-1.5">
-          <span className="text-caption text-muted whitespace-nowrap">{t["pdf.reader.page"]}</span>
-          <input
-            value={pageDraft}
-            onChange={(e) => setPageDraft(e.target.value)}
-            onBlur={commitPageDraft}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                commitPageDraft();
-                (e.target as HTMLInputElement).blur();
-              }
-            }}
-            inputMode="numeric"
-            aria-label={t["pdf.reader.pageInput"]}
-            title={t["pdf.reader.pageInput"]}
-            className="accent-focus w-10 bg-elevated hover:bg-hover text-center text-caption text-secondary tabular-nums rounded-chip border border-transparent hover:border-line focus:outline-none px-1 py-0.5"
-          />
-          <span className="text-caption text-muted tabular-nums whitespace-nowrap">
-            / {numPages || "—"}
-          </span>
-        </div>
-        <div className="w-px h-5 bg-line/70 flex-shrink-0" />
-        <div className="flex items-center gap-1.5">
-          <span className="text-caption text-muted whitespace-nowrap">{t["pdf.reader.zoom"]}</span>
-          <input
-            type="range"
-            min={MIN_ZOOM * 100}
-            max={MAX_ZOOM * 100}
-            step={ZOOM_STEP_PERCENT}
-            value={Math.round(zoom * 100)}
-            onChange={(e) => setZoom(Number(e.target.value) / 100)}
-            aria-label={t["pdf.reader.zoom"]}
-            title={t["pdf.reader.zoom"]}
-            style={{
-              "--slider-progress": `${
-                ((zoom * 100 - MIN_ZOOM * 100) / ((MAX_ZOOM - MIN_ZOOM) * 100)) * 100
-              }%`,
-            } as CSSProperties}
-            className="w-24 cursor-pointer"
-          />
-          <span className="text-caption text-muted tabular-nums w-9 text-right">
-            {Math.round(zoom * 100)}%
-          </span>
-        </div>
-      </>
-    ),
-    actions: (
-      <>
-        <Button variant="ghost" size="icon-sm" onClick={() => setZoom(1)} title={t["pdf.reader.fitWidth"]}>
-          <Maximize2 size={15} />
-        </Button>
+    trailing: (
+      <div className="flex items-center gap-1">
         <Button
           variant="ghost"
           size="icon-sm"
           active={spread}
+          aria-pressed={spread}
           onClick={() => setSpread((value) => !value)}
           title={spread ? t["pdf.reader.single"] : t["pdf.reader.spread"]}
         >
-          <Columns2 size={15} />
+          <Columns2 size={16} />
         </Button>
+        <div className="mx-1 h-5 w-px shrink-0 bg-line/70" />
+        <Button
+          variant="ghost" size="icon-sm"
+          disabled={!numPages || currentPage <= (spread ? 2 : 1)}
+          title={shortcutTitle(t["pdf.reader.previous"], "← / PageUp")}
+          aria-label={t["pdf.reader.previous"]}
+          onClick={() => jumpToPage(currentPageRef.current - (spread ? 2 : 1))}
+        >
+          <ChevronLeft size={16} />
+        </Button>
+        <PagePosition key={doc.id} page={currentPage} total={numPages} jump={jumpToPage} />
+        <Button
+          variant="ghost" size="icon-sm"
+          disabled={!numPages || (spread ? Math.ceil(currentPage / 2) : currentPage) >= rowCount}
+          title={shortcutTitle(t["pdf.reader.next"], "→ / PageDown")}
+          aria-label={t["pdf.reader.next"]}
+          onClick={() => jumpToPage(currentPageRef.current + (spread ? 2 : 1))}
+        >
+          <ChevronRight size={16} />
+        </Button>
+      </div>
+    ),
+    controls: (
+      <>
+        <Slider
+          className="w-44"
+          ariaLabel={t["pdf.reader.zoom"]}
+          min={MIN_ZOOM * 100}
+          max={MAX_ZOOM * 100}
+          step={ZOOM_STEP_PERCENT}
+          value={Math.round(zoom * 100)}
+          onChange={(value) => setZoom(value / 100)}
+          format={(value) => `${value}%`}
+        />
+        <Button variant="ghost" size="icon-sm" onClick={() => setZoom(1)} title={t["pdf.reader.fitWidth"]}>
+          <Maximize2 size={16} />
+        </Button>
+      </>
+    ),
+    actions: (
+      <>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -357,19 +375,19 @@ export default function PdfReader({
           onClick={onToggleSplit}
           title={splitOpen ? t["workspace.closeSplit"] : t["workspace.openSplit"]}
         >
-          <Columns3 size={15} />
+          <Columns3 size={16} />
         </Button>
         <Button variant="ghost" size="icon-sm" onClick={onShowInFolder} title={t["pdf.showInFolder"]}>
-          <FolderOpen size={15} />
+          <FolderOpen size={16} />
         </Button>
-        <Button variant="ghost" size="icon-sm" onClick={onClose} title={t["editor.closeTab"]}>
-          <X size={15} />
+        <Button variant="ghost" size="icon-sm" onClick={onClose} title={shortcutTitle(t["editor.closeTab"], "Esc")} aria-label={t["editor.closeTab"]}>
+          <X size={16} />
         </Button>
       </>
     ),
   }), [
-    commitPageDraft, doc.title, numPages, onBackToLibrary, onClose, onShowInFolder,
-    onToggleSplit, pageDraft, splitOpen, spread, t, zoom,
+    doc.id, doc.title, doc.relPath, jumpToPage, rowCount, numPages, onBackToLibrary, onClose, onShowInFolder,
+    onToggleSplit, currentPage, splitOpen, spread, t, zoom,
   ]);
 
   useToolbarContribution(toolbarScope, toolbar);
@@ -407,8 +425,8 @@ export default function PdfReader({
           </>}
         />
       ) : (
-        <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto">
-          <div className="flex flex-col items-center gap-4 py-6">
+        <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-auto bg-tint/[0.04] [scrollbar-gutter:stable]">
+          <div className="flex min-w-full w-max flex-col items-center gap-6 py-7" style={{ paddingInline: inset }}>
             {pdf && pageWidth > 0 && Array.from({ length: rowCount }, (_, row) => {
               const start = spread ? row * 2 + 1 : row + 1;
               const pages = spread

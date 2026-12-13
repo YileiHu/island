@@ -1,17 +1,19 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Edit3, Link2, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Edit3, Globe, Link2, Plus, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { useSettings } from "../../lib/settings";
 import { useToast } from "../../lib/toast";
 import { useMultiSelect } from "../../lib/useMultiSelect";
 import { selectionEdgeAt, type SelectionEdge } from "../../lib/selectionEdge";
-import type { PaletteColor } from "../../lib/colors";
+import { hashColor, type PaletteColor } from "../../lib/colors";
 import type { Resource, ResourceCollection } from "../../shared/models";
 import Button from "../Button";
 import Badge from "../Badge";
 import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import ConfirmDialog from "../ConfirmDialog";
+import Spinner from "../Spinner";
 import EmptyState from "../EmptyState";
+import RetryNotice from "../RetryNotice";
 import Input, { Textarea } from "../Input";
 import ItemRow from "../ItemRow";
 import Modal from "../Modal";
@@ -23,17 +25,35 @@ import { SkeletonRows } from "../Skeleton";
 import SortableList from "../SortableList";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import type { MenuItem } from "../ContextMenu";
-import LibraryTitle from "./LibraryTitle";
+import LibraryTitle, { LibraryCreateButton } from "./LibraryTitle";
 import { DEFAULT_COLLECTION_ICON } from "../../lib/collectionIcons";
 import SearchLimitHint from "./SearchLimitHint";
 import { useLibraryData } from "./LibraryDataProvider";
 
-function extractDomain(url: string) {
+function resourceDisplay(resource: Resource) {
+  let domain = "";
+  let icon = "";
   try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
+    const url = new URL(resource.url);
+    domain = url.hostname.replace(/^www\./, "");
+    if (url.protocol === "https:") icon = `${url.origin}/favicon.ico`;
+  } catch { /* Older entries may contain incomplete URLs. */ }
+  const title = resource.title.trim();
+  return { domain, icon, title: title !== resource.url ? title : "" };
+}
+
+function SiteIcon({ domain, icon }: { domain: string; icon: string }) {
+  const [failed, setFailed] = useState(false);
+  const palette = hashColor(domain);
+  return (
+    <span aria-hidden className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-control text-body font-semibold"
+      style={{ color: palette.name, backgroundColor: palette.bg }}>
+      {icon && !failed ? (
+        <img src={icon} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+          className="size-4 object-contain" onError={() => setFailed(true)} />
+      ) : domain ? domain[0].toUpperCase() : <Globe size={16} />}
+    </span>
+  );
 }
 
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
@@ -66,6 +86,9 @@ function ResourceRowView({
 }) {
   const { t } = useT();
 
+  const { title, domain, icon } = resourceDisplay(r);
+  const note = r.notes && `${t["resources.notes"]} · ${r.notes}`;
+  const source = r.description && `${t["resources.description"]} · ${r.description}`;
   const menuItems: MenuItem[] = [
     { label: t["menu.openInBrowser"], icon: <Link2 size={14} />, onClick: () => window.desktop.openUrl(r.url) },
     { label: t["menu.edit"], icon: <Edit3 size={14} />, onClick: onStartEdit },
@@ -83,25 +106,23 @@ function ResourceRowView({
       checked={selected}
       selectionEdge={selectionEdge}
       menuItems={menuItems}
-      tooltip={r.notes ? `${r.title}\n${r.notes}\n${r.url}` : r.url}
+      multiline
+      leading={<SiteIcon key={icon} domain={domain} icon={icon} />}
+      tooltip={[title || t["resources.noTitle"], note, source, r.url].filter(Boolean).join("\n")}
       title={
-        <>
-          {r.title}
-          {r.notes && <span className="ml-2 font-normal text-faint">{r.notes}</span>}
-        </>
-      }
-      meta={selecting ? undefined : (
-        <>
-          <span className="text-caption text-faint truncate flex items-center gap-1 flex-shrink-0 max-w-[160px]">
-            <Link2 size={10} />
-            {extractDomain(r.url)}
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="truncate font-medium">{title || domain || r.url}</span>
+          <span className="flex min-w-0 items-baseline gap-2 text-caption text-tertiary">
+            <span className="truncate">{title ? domain || r.url : t["resources.noTitle"]}</span>
+            {source && <span className="min-w-0 flex-1 truncate">{source}</span>}
           </span>
-          {collection && (
-            <span className="hidden md:flex items-center gap-1 flex-shrink-0 max-w-[240px] overflow-hidden">
-              <Badge palette={colorForCollection(collection)}>{collection.name}</Badge>
-            </span>
-          )}
-        </>
+          {note && <span className="truncate text-control text-secondary">{note}</span>}
+        </span>
+      }
+      meta={!selecting && collection && (
+        <Badge className="max-w-[30%] self-center" palette={colorForCollection(collection)} title={collection.name}>
+          <span className="truncate">{collection.name}</span>
+        </Badge>
       )}
     />
   );
@@ -147,12 +168,15 @@ function ResourceList({ items, handlers }: { items: Resource[]; handlers: Resour
           colorForCollection={colorForCollection}
         />
       )}
-      renderOverlay={(resource) => (
-        <div className="flex items-center gap-2 px-2 py-1.5 text-body text-primary">
-          <span className="truncate">{resource.title}</span>
-          <span className="ml-auto text-caption text-faint flex-shrink-0">{extractDomain(resource.url)}</span>
-        </div>
-      )}
+      renderOverlay={(resource) => {
+        const { title, domain } = resourceDisplay(resource);
+        return (
+          <div className="flex min-w-0 items-center gap-2 px-2 py-1.5 text-body text-primary">
+            <span className="truncate">{title || domain || resource.url}</span>
+            {title && <span className="ml-auto truncate text-caption text-tertiary">{domain}</span>}
+          </div>
+        );
+      }}
     />
   );
 }
@@ -190,7 +214,13 @@ function ResourceSection({
   );
 }
 
+function resourceUrl(value: string) {
+  const url = value.trim();
+  return HAS_SCHEME.test(url) ? url : `https://${url}`;
+}
+
 interface ResourceFormValues {
+  description: string;
   url: string;
   title: string;
   notes: string;
@@ -199,6 +229,8 @@ interface ResourceFormValues {
 
 function ResourceFields({
   values,
+  fetching,
+  setFetching,
   onChange,
   error,
   collections,
@@ -207,6 +239,8 @@ function ResourceFields({
   onEnter,
 }: {
   values: ResourceFormValues;
+  fetching: boolean;
+  setFetching: (value: boolean) => void;
   onChange: (next: ResourceFormValues) => void;
   error: string;
   collections: ResourceCollection[];
@@ -215,9 +249,34 @@ function ResourceFields({
   onEnter?: () => void;
 }) {
   const { t } = useT();
+  const [missing, setMissing] = useState(false);
+  const latest = useRef(values);
+  latest.current = values;
+  const fetchDescription = async () => {
+    const url = values.url;
+    setFetching(true);
+    const page = await window.desktop.fetchPageMetadata(resourceUrl(url)).catch(() => null);
+    setFetching(false);
+    if (latest.current.url !== url) return;
+    setMissing(!page?.description);
+    if (page?.description) {
+      const current = latest.current;
+      onChange({
+        ...current,
+        title: current.title.trim() || (page.title === resourceUrl(url) ? "" : page.title),
+        description: page.description,
+      });
+    }
+  };
   const enterProps = (field: "url" | "title") =>
     enterField === field && onEnter
-      ? { onKeyDown: (event: React.KeyboardEvent) => { if (event.key === "Enter") onEnter(); } }
+      ? {
+          onKeyDown: (event: React.KeyboardEvent) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing || event.repeat) return;
+            event.preventDefault();
+            onEnter();
+          },
+        }
       : {};
 
   return (
@@ -227,7 +286,10 @@ function ResourceFields({
         <Input
           type="text"
           value={values.url}
-          onChange={(event) => onChange({ ...values, url: event.target.value })}
+          onChange={(event) => {
+            setMissing(false);
+            onChange({ ...values, url: event.target.value, description: "" });
+          }}
           placeholder={t["resources.addUrl"]}
           autoFocus={autoFocusField === "url"}
           className="w-full"
@@ -245,6 +307,17 @@ function ResourceFields({
           className="w-full"
           {...enterProps("title")}
         />
+      </div>
+      <div className="space-y-1.5 rounded-control bg-hover/50 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="field-label">{t["resources.description"]}</span>
+          <Button variant="secondary" size="xs" disabled={fetching || !values.url.trim()} onClick={fetchDescription}>
+            {fetching && <Spinner size={12} />}
+            {t["resources.fetchDescription"]}
+          </Button>
+        </div>
+        {values.description && <p className="break-words text-control leading-relaxed text-secondary">{values.description}</p>}
+        {missing && <p role="status" className="text-caption text-tertiary">{t["resources.noDescription"]}</p>}
       </div>
       <div>
         <label className="field-label">{t["resources.notes"]}</label>
@@ -303,9 +376,14 @@ export default function ResourcesLibraryContent() {
   );
 
   // Modal state
+  const [saving, setSaving] = useState(false);
+  const [fetching, setFetching] = useState(false);
+  const busy = saving || fetching;
   const [showModal, setShowModal] = useState(false);
   const [modalUrl, setModalUrl] = useState("");
   const [modalTitle, setModalTitle] = useState("");
+  const [modalDescription, setModalDescription] = useState("");
+  const [editDescription, setEditDescription] = useState("");
   const [modalNotes, setModalNotes] = useState("");
   const [modalCollectionId, setModalCollectionId] = useState<number | null>(null);
   const [modalError, setModalError] = useState("");
@@ -400,18 +478,20 @@ export default function ResourcesLibraryContent() {
   };
 
   const handleSaveNew = async () => {
-    if (!modalUrl.trim()) return;
-    const trimmed = modalUrl.trim();
-    const normalizedUrl = HAS_SCHEME.test(trimmed) ? trimmed : `https://${trimmed}`;
-    const title = modalTitle.trim() || (await window.desktop.fetchPageTitle(normalizedUrl));
+    if (busy || !modalUrl.trim()) return;
+    setSaving(true);
+    const normalizedUrl = resourceUrl(modalUrl);
     try {
-      await addResource(normalizedUrl, title, modalNotes.trim(), modalCollectionId);
+      const page = modalTitle.trim() ? null : await window.desktop.fetchPageMetadata(normalizedUrl).catch(() => null);
+      await addResource(normalizedUrl, modalTitle.trim() || page?.title || normalizedUrl, modalNotes.trim(),
+        modalCollectionId, modalDescription || page?.description || "");
     } catch (error) {
       setModalError(isUniqueViolation(error) ? t["resources.urlExists"] : String((error as Error)?.message ?? error));
       return;
+    } finally {
+      setSaving(false);
     }
     closeModal();
-    showToast(t["resources.added"]);
   };
 
   const closeModal = () => {
@@ -419,6 +499,7 @@ export default function ResourcesLibraryContent() {
     setModalUrl("");
     setModalTitle("");
     setModalNotes("");
+    setModalDescription("");
     setModalCollectionId(selectedCollectionId);
     setModalError("");
   };
@@ -438,8 +519,9 @@ export default function ResourcesLibraryContent() {
   const openEditModal = (resource: Resource) => {
     setEditResource(resource);
     setEditUrl(resource.url);
-    setEditTitle(resource.title);
+    setEditTitle(resourceDisplay(resource).title);
     setEditNotes(resource.notes);
+    setEditDescription(resource.description);
     setEditCollectionId(resource.collectionId);
     setEditError("");
   };
@@ -454,21 +536,25 @@ export default function ResourcesLibraryContent() {
   };
 
   const handleSaveEdit = async () => {
-    if (!editResource || !editUrl.trim()) return;
+    if (busy || !editResource || !editUrl.trim()) return;
+    setSaving(true);
+    const url = resourceUrl(editUrl);
     try {
       await updateResource(
         editResource.id,
-        editUrl.trim(),
-        editTitle.trim() || editUrl,
+        url,
+        editTitle.trim() || url,
         editNotes.trim(),
         editCollectionId,
+        editDescription,
       );
     } catch (error) {
       setEditError(isUniqueViolation(error) ? t["resources.urlExists"] : String((error as Error)?.message ?? error));
       return;
+    } finally {
+      setSaving(false);
     }
     closeEditModal();
-    showToast(t["resources.updated"]);
   };
 
   // Only the dragged list's rows are reordered; they keep the slots they
@@ -502,36 +588,30 @@ export default function ResourcesLibraryContent() {
         icon={titleIcon}
         count={resources.length}
         action={selectedCollection ? (
-          <button
-            type="button"
-            onClick={() => setSelectedCollection(null)}
-            className="text-caption text-muted hover:text-secondary"
-          >
-            {t["library.allResources"]}
-          </button>
+          <Button variant="ghost" size="icon-xs" title={t["library.allResources"]} onClick={() => setSelectedCollection(null)}>
+            <ArrowLeft size={14} />
+          </Button>
         ) : undefined}
       />
     ),
-    controls: (
+    search: (
       <SearchInput
         value={searchQuery}
         onChange={setSearchQuery}
         placeholder={t["resources.search"]}
-        wrapperClassName="w-96 max-w-[45vw]"
+      />
+    ),
+    trailing: (
+      <LibraryCreateButton
+        label={t["resources.add"]}
+        onClick={() => { setModalCollectionId(selectedCollectionId); setShowModal(true); }}
       />
     ),
     actions: (
-      <>
-        {/* Same order as the other library toolbars: the "add" action first,
-            then multi-select. Collection creation moved to the sidebar header. */}
-        <Button variant="ghost" size="icon-sm" onClick={() => { setModalCollectionId(selectedCollectionId); setShowModal(true); }} title={t["resources.add"]}>
-          <Plus size={16} />
-        </Button>
-        <SelectModeButton
-          active={resourceSelection.active}
-          onToggle={resourceSelection.active ? resourceSelection.exit : resourceSelection.enter}
-        />
-      </>
+      <SelectModeButton
+        active={resourceSelection.active}
+        onToggle={resourceSelection.active ? resourceSelection.exit : resourceSelection.enter}
+      />
     ),
   }), [
     headerTitle, resourceSelection.active, resourceSelection.enter, resourceSelection.exit,
@@ -543,7 +623,7 @@ export default function ResourcesLibraryContent() {
 
   return (
     <div className="h-full flex-1 min-w-0 flex flex-col overflow-hidden">
-      <div ref={scrollRef} tabIndex={-1} className="flex-1 overflow-y-auto focus:outline-none">
+      <div ref={scrollRef} tabIndex={-1} className="flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-6 focus:outline-none [scrollbar-gutter:stable]">
         {resourceLib.debouncedQuery.trim() && resources.length >= settings.search_result_limit && (
           <SearchLimitHint
             limit={settings.search_result_limit}
@@ -551,23 +631,28 @@ export default function ResourcesLibraryContent() {
           />
         )}
         {!loaded && <SkeletonRows count={8} className="p-3" />}
-        {loaded && resources.length === 0 && (
+        {resourceLib.loadFailed && (
+          <RetryNotice message={t["resources.loadFailed"]} onRetry={() => void resourceLib.reload()} />
+        )}
+        {loaded && !resourceLib.loadFailed && resources.length === 0 && (
           <EmptyState
             size="module"
-            text={searchQuery || selectedCollection ? t["resources.emptySearch"] : t["resources.empty"]}
-            cta={!searchQuery && !selectedCollection
-              ? { label: t["resources.add"], onClick: () => { setModalCollectionId(null); setShowModal(true); }, icon: <Plus size={14} /> }
-              : undefined}
+            icon={<Globe size={36} strokeWidth={1.4} className="text-[var(--accent-text)]" />}
+            title={selectedCollection?.name ?? t["library.resourcesLibrary"]}
+            description={searchQuery ? t["resources.emptySearch"] : t["resources.empty"]}
+            cta={searchQuery
+              ? { label: t["library.clearSearch"], onClick: () => setSearchQuery("") }
+              : { label: t["resources.add"], onClick: () => { setModalCollectionId(selectedCollectionId); setShowModal(true); }, icon: <Plus size={14} /> }}
           />
         )}
 
         {/* Card view (All) */}
         {loaded && selectedCollectionId === null && resources.length > 0 && (
-          <div className="p-4">
+          <div className="mx-auto max-w-6xl">
             {collectionGroups.groups.map(({ collection, resources: items, color }) => (
               <ResourceSection
                 key={collection.id}
-                className="mb-3"
+                className="mb-4"
                 title={collection.name}
                 count={items.length}
                 tintColor={color}
@@ -579,7 +664,7 @@ export default function ResourcesLibraryContent() {
             ))}
             {collectionGroups.ungrouped.length > 0 && (
               <ResourceSection
-                className="mb-3"
+                className="mb-4"
                 title={<span className="uppercase tracking-wide text-secondary">{t["collections.ungrouped"]}</span>}
                 count={collectionGroups.ungrouped.length}
                 collapsed={collapsedCollections.has("__ungrouped__")}
@@ -593,7 +678,7 @@ export default function ResourcesLibraryContent() {
 
         {/* Flat list (collection filtered) */}
         {loaded && selectedCollectionId !== null && (
-          <div className="p-2">
+          <div className="mx-auto max-w-6xl">
             <ResourceList items={resources} handlers={listHandlers} />
           </div>
         )}
@@ -611,57 +696,71 @@ export default function ResourcesLibraryContent() {
       <Modal
         open={showModal}
         title={t["resources.addTitle"]}
-        onClose={closeModal}
+        onClose={() => { if (!busy) closeModal(); }}
+        closeOnEscape={!busy}
+        closeOnBackdrop={!busy}
         size="lg"
         footer={
           <>
-            <Button variant="secondary" size="sm" onClick={closeModal}>{t["resources.cancel"]}</Button>
-            <Button variant="primary" size="sm" onClick={handleSaveNew} disabled={!modalUrl.trim()}>{t["resources.save"]}</Button>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={closeModal}>{t["resources.cancel"]}</Button>
+            <Button variant="primary" size="sm" onClick={handleSaveNew} disabled={busy || !modalUrl.trim()}>{saving && <Spinner size={14} />}{t["resources.save"]}</Button>
           </>
         }
       >
-        <ResourceFields
-          values={{ url: modalUrl, title: modalTitle, notes: modalNotes, collectionId: modalCollectionId }}
-          onChange={(next) => {
-            setModalUrl(next.url);
-            setModalTitle(next.title);
-            setModalNotes(next.notes);
-            setModalCollectionId(next.collectionId);
-          }}
-          error={modalError}
-          collections={collections}
-          autoFocusField="url"
-          enterField="url"
-          onEnter={handleSaveNew}
-        />
+        <div inert={saving} aria-busy={busy}>
+          <ResourceFields
+            fetching={fetching}
+            setFetching={setFetching}
+            values={{ description: modalDescription, url: modalUrl, title: modalTitle, notes: modalNotes, collectionId: modalCollectionId }}
+            onChange={(next) => {
+              setModalUrl(next.url);
+              setModalTitle(next.title);
+              setModalDescription(next.description);
+              setModalNotes(next.notes);
+              setModalCollectionId(next.collectionId);
+            }}
+            error={modalError}
+            collections={collections}
+            autoFocusField="url"
+            enterField="url"
+            onEnter={handleSaveNew}
+          />
+        </div>
       </Modal>
 
       <Modal
         open={editResource !== null}
         title={t["resources.editTitle"]}
-        onClose={closeEditModal}
+        onClose={() => { if (!busy) closeEditModal(); }}
+        closeOnEscape={!busy}
+        closeOnBackdrop={!busy}
         size="lg"
         footer={
           <>
-            <Button variant="secondary" size="sm" onClick={closeEditModal}>{t["resources.cancel"]}</Button>
-            <Button variant="primary" size="sm" onClick={handleSaveEdit} disabled={!editUrl.trim()}>{t["resources.save"]}</Button>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={closeEditModal}>{t["resources.cancel"]}</Button>
+            <Button variant="primary" size="sm" onClick={handleSaveEdit} disabled={busy || !editUrl.trim()}>{saving && <Spinner size={14} />}{t["resources.save"]}</Button>
           </>
         }
       >
-        <ResourceFields
-          values={{ url: editUrl, title: editTitle, notes: editNotes, collectionId: editCollectionId }}
-          onChange={(next) => {
-            setEditUrl(next.url);
-            setEditTitle(next.title);
-            setEditNotes(next.notes);
-            setEditCollectionId(next.collectionId);
-          }}
-          error={editError}
-          collections={collections}
-          autoFocusField="title"
-          enterField="title"
-          onEnter={handleSaveEdit}
-        />
+        <div inert={saving} aria-busy={busy}>
+          <ResourceFields
+            fetching={fetching}
+            setFetching={setFetching}
+            values={{ description: editDescription, url: editUrl, title: editTitle, notes: editNotes, collectionId: editCollectionId }}
+            onChange={(next) => {
+              setEditUrl(next.url);
+              setEditTitle(next.title);
+              setEditDescription(next.description);
+              setEditNotes(next.notes);
+              setEditCollectionId(next.collectionId);
+            }}
+            error={editError}
+            collections={collections}
+            autoFocusField="title"
+            enterField="title"
+            onEnter={handleSaveEdit}
+          />
+        </div>
       </Modal>
 
       <ConfirmDialog

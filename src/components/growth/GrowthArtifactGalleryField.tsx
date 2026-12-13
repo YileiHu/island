@@ -88,7 +88,7 @@ export default function GrowthArtifactGalleryField({
                   className="image-tile w-full"
                 />
                 {cover === name && (
-                  <span className="absolute bottom-1 left-1 rounded-chip bg-surface/90 px-1.5 py-0.5 text-meta text-primary">
+                  <span className="absolute bottom-1 left-1 rounded-chip bg-surface/90 px-1.5 py-0.5 text-caption tabular-nums text-primary">
                     {t["growth.artifactCover"]}
                   </span>
                 )}

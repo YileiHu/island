@@ -12,7 +12,7 @@ interface Props {
 export default function SearchLimitHint({
   limit,
   messageKey,
-  className = "px-4 py-1.5 text-caption text-faint",
+  className = "px-4 py-2 text-caption tabular-nums text-tertiary",
 }: Props) {
   const { t } = useT();
   return (

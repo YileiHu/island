@@ -87,7 +87,7 @@ export default function GlowBadge({
 
   return (
     <span
-      className={`inline-flex h-5 flex-shrink-0 items-center justify-center whitespace-nowrap rounded-chip border px-1.5 text-meta font-medium leading-none tabular-nums transition-[box-shadow,background-color,border-color,color] duration-200 ${className}`}
+      className={`inline-flex h-5 flex-shrink-0 items-center justify-center gap-1 align-middle whitespace-nowrap rounded-chip border px-1.5 text-meta font-medium leading-none tabular-nums transition-[box-shadow,background-color,border-color,color] duration-200 ${className}`}
       style={style}
       title={title}
       aria-label={title}

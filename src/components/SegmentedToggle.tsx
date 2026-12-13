@@ -4,6 +4,7 @@ import { useSlidingThumb } from "../lib/useSlidingThumb";
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
+  title?: string;
   icon?: LucideIcon;
   /** Rendered but not clickable — used when a step needs a precondition. */
   disabled?: boolean;
@@ -34,12 +35,13 @@ function SegmentedTrack<T extends string>({
       className={`field-inset inline-grid grid-flow-col auto-cols-fr gap-x-0.5 rounded-pill border p-px ${className}`}
     >
       <span ref={thumbRef} data-sliding-thumb="" className="rounded-pill bg-clip-content p-px" aria-hidden hidden />
-      {options.map(({ value: optionValue, label, icon: Icon, disabled = false }) => {
+      {options.map(({ value: optionValue, label, title, icon: Icon, disabled = false }) => {
         const active = optionValue === value;
         return (
           <button
             key={optionValue}
             type="button"
+            title={title}
             aria-pressed={active}
             disabled={disabled}
             onClick={() => onChange(optionValue)}

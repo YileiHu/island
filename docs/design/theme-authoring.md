@@ -60,8 +60,8 @@ theme({
 
 | 产出 | 规则 |
 |---|---|
-| 深色 surface 阶梯 | `ramp` 的 OKLCH 明度表（`normal` ≈ 现有主题；`ink` ≈ 纯黑页 + 近黑卡），中性色相默认取 accent 色相，彩度默认 0.010（普通主题）；Graphite 显式 0.003 |
-| 浅色 surface 阶梯 | 同一张表反推纸面明度（彩度按 0.35 收）；`surface` 按 accent 9% 混白、`elevated` 5.2% 混白，`base`/`hover` 另混 5.5–6% accent，避免纯白刺眼 |
+| 深色 surface 阶梯 | `ramp` 的 OKLCH 明度表（`normal` ≈ 现有主题；`ink` ≈ 纯黑页 + 近黑卡），中性色相默认取 accent 色相，彩度默认 0.010（普通主题）；Graphite 显式 0.003。派生的 base、surface、elevated、hover 分别保留中性彩度的 72%、78%、82%、86% |
+| 浅色 surface 阶梯 | 同一张表反推纸面明度（彩度按 0.35 收）；`surface` 按 accent 5.5% 混白、`elevated` 3.5% 混白，`base`/`hover` 分别另混 4% 和 4.5% accent，避免纯白刺眼 |
 | accent 变体 | `hover` = 明度 −0.05/−0.06，`text` 落在 0.72–0.88（深）/ 0.30–0.55（浅），`muted`/`border` = accent 的 alpha |
 | 文字阶梯 | 深色 0.92/0.85/0.70/0.55/0.43；浅色 0.23/0.38/0.48/0.58/0.73（OKLCH 明度） |
 | 圆角 | `chip 4 / control 8 / card 12 / pill 9999 / segment 5`（px）；`radius` 可只覆盖其中几项，0 = 方角 |
@@ -77,20 +77,13 @@ OKLCH 换算、sRGB 色域裁剪、WCAG 对比度在 `src/shared/themeColor.ts`�
 
 `resolveAppearance(themeId, modeSetting, systemDark)` 是唯一的解析入口（渲染层、主进程共用）：
 
-| `color_mode` | 主题支持解析出的模式 | 结果 |
-|---|---|---|
-| `dark` / `light` | 支持 | 直接用 |
-| `dark` / `light` | 不支持 | 强制到主题支持的模式，`pinned = true` |
-| `system` | 支持 | 跟随系统 |
-| `system` | 不支持 | 强制到主题支持的模式，`pinned = true` |
-
-不做"自动换搭档主题"：锁定比自动切换更可预测。
+双模式主题使用 `color_mode` 的偏好值，选 `system` 时跟随系统。单模式主题始终令 `pinned = true`，即使偏好恰好匹配也锁定控件。切换主题不改写原偏好。
 
 `useTheme()` 暴露 `resolvedMode`（真正生效的模式）与 `pinned`。锁定后：
 
 - 设置页 `Select` 显示生效模式并禁用，说明行换成"当前主题仅支持深色/浅色"；
-- 顶栏 `ThemeQuickMenu` 的三个模式项全部禁用，并补一行提示；
-- 主题卡与菜单项用 `Badge` 标「仅深色 / 仅浅色」，预览色板取主题自己支持的变体。
+- 顶栏 `ThemeQuickMenu` 禁用三个模式项，在标题行用 `Badge` 提示限制，切换主题时色板位置保持不变。
+- 两处主题列表用月亮和太阳分别标记仅深色和仅浅色。选中项显示勾号，悬停提示与无障碍名称保留模式说明。
 
 ## 5. 持久化与首帧
 
@@ -152,7 +145,7 @@ export const MD_PALETTES: Record<string, ThemeMdPalette>
 ## 7. 装饰层（`fx`）
 
 主题可以带一个 `fx` 块，全部可选。默认全部关闭，不影响布局与对比度；只有 GENESIS 写了完整的
-`hover` / `selectedHover` / `focus` / `blur`，其余主题是平底。
+`hover` / `selectedHover` / `focus` / `blur`，其他主题按需使用柔光与图案。
 
 ```ts
 theme({
@@ -239,9 +232,11 @@ fx 的主题为合成层付费。首帧只有 `base` 纯色，图案在 React �
 `fx` 目前是整主题一份；若以后需要分模式（浅色主题用更淡的图案），把它扩成 `{ dark, light }`，
 解析在 `resolveAppearance` 里完成，消费点不变。
 
-### 已实现的示例：GENESIS（`genesis`）
+### 内置主题的装饰与配色
 
-内置主题里带完整 `fx` 的一条（其他主题是平底），也是「中性大面 + 金色交互 + 青色方阵纹理」的参考实现：
+石墨冰使用柔和的冷灰阶并保持平底。羊皮纸用浅色暖纸和斜向柔光，雾岛在两种模式叠加淡等高线，深海只在深色使用波纹，香槟金只在边缘提亮。正文颜色均走 `mdPalettes.ts`，保留用户固定色优先级。
+
+GENESIS 展示完整的 `fx`，采用中性底面、金色交互与青色方阵纹理。
 
 - 仅深色（`mode: "dark"`）：浅色模式下应用会锁定深色并显示「仅深色」。
 - **大面全部中性**：`chrome: "neutral"`，侧栏/工具栏的 tint 换成 `muted` 灰；页面是纯色炭灰
@@ -269,7 +264,7 @@ fx 的主题为合成层付费。首帧只有 `base` 纯色，图案在 React �
 - 切换主题：深浅两套都立即生效，重启保留。
 - 单模式主题：模式控件禁用且提示正确；系统模式切换不改变生效模式。
 - 首帧：深色专属主题 + 系统浅色启动，不闪浅色；窗口边缘/快速记录小窗同色。
-- 设置页主题卡：预览色板取主题支持的变体，徽章正确；色板只有 `duotone` 主题（GENESIS）是双色拼接，海沫青等带 `accent2` 的主题仍是单色。
+- 设置页与快捷菜单检查模式图标。只有 `duotone` 主题（GENESIS）显示双色拼接，海沫青等带 `accent2` 的主题仍是单色。
 - 装饰：加 fx 的主题能看到图案（页面留白处、不压面板）、hover 方阵、字段聚焦纹理、浮动面板模糊；
   切回普通主题后图案/纹理/模糊全部消失，控件回到原 hover / focus 表现。
 - 编辑器标题/加粗、弹窗、菜单、PDF 封面在主题下仍可读（图案不降低正文对比度）。

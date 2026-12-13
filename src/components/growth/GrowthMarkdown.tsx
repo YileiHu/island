@@ -19,7 +19,7 @@ export default function GrowthMarkdown({ content }: Props) {
 
   return (
     <div
-      className="markdown-preview"
+      className="markdown-preview mx-auto w-full max-w-[800px] [overflow-wrap:anywhere]"
       onClick={onClick}
       dangerouslySetInnerHTML={{ __html: html }}
     />

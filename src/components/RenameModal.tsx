@@ -44,7 +44,7 @@ export default function RenameModal({ open, initialValue, onClose, onSubmit, tit
       onSubmit={onSubmit}
       onClose={onClose}
     >
-      {description && <p className="mt-2 text-meta text-secondary">{description}</p>}
+      {description && <p className="mt-3 text-control leading-relaxed text-secondary">{description}</p>}
     </PromptModal>
   );
 }

@@ -88,7 +88,7 @@ export default function BatchActionBar({ selectedCount, actions, onSelectAll, on
       aria-label={t["batch.selected"].replace("{count}", String(selectedCount))}
       className="sticky bottom-0 left-0 right-0 flex items-center gap-3 px-4 py-2.5 bg-elevated border-t border-strong shadow-popover z-20 anim-bar"
     >
-      <span className="text-body text-secondary font-medium" aria-live="polite">
+      <span className="text-body text-secondary font-medium tabular-nums" aria-live="polite">
         {t["batch.selected"].replace("{count}", String(selectedCount))}
       </span>
 

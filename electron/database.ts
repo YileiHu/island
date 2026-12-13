@@ -94,6 +94,7 @@ export function initDatabase(): void {
       url TEXT NOT NULL UNIQUE,
       title TEXT NOT NULL DEFAULT '',
       notes TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
       sort_order INTEGER NOT NULL DEFAULT 0,
       collection_id INTEGER REFERENCES resource_collections(id) ON DELETE SET NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -140,6 +141,11 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_pdf_documents_repo_rel ON pdf_documents(repo_path, rel_path COLLATE NOCASE);
     CREATE INDEX IF NOT EXISTS idx_pdf_documents_repo_title ON pdf_documents(repo_path, title COLLATE NOCASE);
   `);
+  const resourceColumns = db.pragma("table_info(resources)") as { name: string }[];
+  if (!resourceColumns.some((column) => column.name === "description")) {
+    db.exec("ALTER TABLE resources ADD COLUMN description TEXT NOT NULL DEFAULT ''");
+  }
+
   const mobileReceiptColumns = db.pragma("table_info(mobile_task_receipts)") as { name: string }[];
   if (!mobileReceiptColumns.some(({ name }) => name === "result")) {
     db.exec("ALTER TABLE mobile_task_receipts ADD COLUMN result TEXT");
@@ -394,6 +400,7 @@ export function initDatabase(): void {
 // ---- Resource operations ----
 
 interface ResourceRow {
+  description: string;
   id: number;
   url: string;
   title: string;
@@ -412,13 +419,13 @@ interface ResourceCollectionRow {
 
 const RESOURCE_SELECT = "SELECT r.* FROM resources r";
 
-export function addResource(url: string, title: string, notes: string, collectionId: number | null): Resource {
+export function addResource(url: string, title: string, notes: string, collectionId: number | null, description: string): Resource {
   const insertResource = db.prepare(
-    "INSERT INTO resources (url, title, notes, sort_order, collection_id) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO resources (url, title, notes, description, sort_order, collection_id) VALUES (?, ?, ?, ?, ?, ?)",
   );
   const id = db.transaction(() => {
     const { next } = db.prepare("SELECT COALESCE(MIN(sort_order), 0) - 1 AS next FROM resources").get() as { next: number };
-    return insertResource.run(url, title, notes, next, collectionId).lastInsertRowid as number;
+    return insertResource.run(url, title, notes, description, next, collectionId).lastInsertRowid as number;
   })();
 
   return getResource(id)!;
@@ -460,9 +467,10 @@ export function updateResource(
   title: string,
   notes: string,
   collectionId: number | null,
+  description: string,
 ): Resource | null {
-  db.prepare("UPDATE resources SET url = ?, title = ?, notes = ?, collection_id = ? WHERE id = ?")
-    .run(url, title, notes, collectionId, id);
+  db.prepare("UPDATE resources SET url = ?, title = ?, notes = ?, description = ?, collection_id = ? WHERE id = ?")
+    .run(url, title, notes, description, collectionId, id);
   return getResource(id);
 }
 
@@ -553,6 +561,7 @@ function rowToResource(row: ResourceRow): Resource {
   return {
     id: row.id,
     url: row.url,
+    description: row.description,
     title: row.title,
     notes: row.notes,
     createdAt: row.created_at,

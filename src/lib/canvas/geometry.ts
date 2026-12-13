@@ -11,7 +11,7 @@ interface Bounds {
   maxY: number;
 }
 
-function bounds(nodes: CanvasNode[]): Bounds {
+export function bounds(nodes: ReadonlyArray<Pick<CanvasNode, "x" | "y" | "width" | "height">>): Bounds {
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;

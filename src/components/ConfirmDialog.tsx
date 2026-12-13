@@ -43,7 +43,7 @@ export default function ConfirmDialog({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => { if (!busy) onClose(); }}
       position="center"
       title={title ?? t["common.confirmDelete"]}
       closeOnBackdrop={false}
@@ -51,13 +51,14 @@ export default function ConfirmDialog({
       initialFocusRef={confirmRef}
       footer={
         <>
-          <Button variant="secondary" size="sm" onClick={onClose}>
+          <Button variant="secondary" size="sm" disabled={busy} onClick={onClose}>
             {t["resources.cancel"]}
           </Button>
           <Button
             ref={confirmRef}
             variant={variant === "default" ? "primary" : "danger"}
             size="sm"
+            aria-disabled={busy}
             aria-busy={busy}
             onClick={() => void confirm()}
           >
@@ -67,7 +68,7 @@ export default function ConfirmDialog({
         </>
       }
     >
-      <p className="text-body text-primary">{message}</p>
+      <p className="break-words whitespace-pre-wrap text-body leading-relaxed text-primary">{message}</p>
     </Modal>
   );
 }

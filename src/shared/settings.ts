@@ -125,7 +125,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   indent_width: 4,
   line_wrapping: true,
   content_font_size: 14.5,
-  content_line_height: 1.7,
+  content_line_height: 1.8,
   content_width: 750,
   show_frontmatter: true,
   search_result_limit: 200,

@@ -225,7 +225,7 @@ export default function GrowthTaskModal({
         </>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-5">
         <label className="block space-y-1">
           <span className="block text-caption text-muted">{t["growth.tasks.title"]}</span>
           <Input
@@ -254,28 +254,29 @@ export default function GrowthTaskModal({
           </label>
         </div>
 
-        <div className="space-y-1">
-          <span className="block text-caption text-muted">{t["growth.tasks.capability"]}</span>
-          <SelectButton
-            value={capabilityId}
-            groups={groups}
-            emptyLabel={t["growth.tasks.capabilityNone"]}
-            onChange={applyCapability}
-            className="w-full"
-            placeholder={t["growth.tasks.capabilityNone"]}
-          />
-        </div>
-
-        <div className="space-y-1">
-          <span className="block text-caption text-muted">{t["growth.tasks.challenge"]}</span>
-          <SelectButton
-            value={challengeId}
-            groups={challengeGroups}
-            emptyLabel={t["growth.tasks.challengeNone"]}
-            onChange={applyChallenge}
-            className="w-full"
-            placeholder={t["growth.tasks.challengeNone"]}
-          />
+        <div className="space-y-3 rounded-control bg-hover/50 p-3">
+          <div className="space-y-1">
+            <span className="block text-caption text-muted">{t["growth.tasks.capability"]}</span>
+            <SelectButton
+              value={capabilityId}
+              groups={groups}
+              emptyLabel={t["growth.tasks.capabilityNone"]}
+              onChange={applyCapability}
+              className="w-full"
+              placeholder={t["growth.tasks.capabilityNone"]}
+            />
+          </div>
+          <div className="space-y-1">
+            <span className="block text-caption text-muted">{t["growth.tasks.challenge"]}</span>
+            <SelectButton
+              value={challengeId}
+              groups={challengeGroups}
+              emptyLabel={t["growth.tasks.challengeNone"]}
+              onChange={applyChallenge}
+              className="w-full"
+              placeholder={t["growth.tasks.challengeNone"]}
+            />
+          </div>
         </div>
 
         <label className="block space-y-1">

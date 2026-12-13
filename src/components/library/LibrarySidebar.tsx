@@ -1,5 +1,6 @@
-import { forwardRef, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Layers, Frame, Lock, LockOpen } from "lucide-react";
+import { sortableInsertion } from "../../lib/sortableInsertion";
 import { useDndContext } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { useT } from "../../i18n";
@@ -10,7 +11,8 @@ import Button from "../Button";
 import SelectButton from "../SelectButton";
 import NavItem from "../NavItem";
 import CreateCollectionModal from "../CreateCollectionModal";
-import Sidebar, { SidebarNavigation } from "../Sidebar";
+import { SidebarNavigation } from "../Sidebar";
+import CollapsibleSidebar from "../CollapsibleSidebar";
 import type { VaultEntry } from "../../types";
 import type { LibraryRef } from "../../lib/workspace/types";
 import { normalizePath } from "../../lib/workspace/types";
@@ -24,32 +26,6 @@ import ResourceCollectionList from "./ResourceCollectionList";
 import { toNoteCollectionGroups, toPdfCollectionGroups, type LibraryGroup } from "./libraryGroups";
 import { LIBRARY_SOURCES } from "./librarySources";
 import { CANVAS_VIEW_ID, type NoteLibrary } from "./useNoteLibrary";
-
-const LibraryRow = forwardRef<HTMLButtonElement, {
-  icon: React.ReactNode;
-  label: string;
-  active: boolean;
-  trailing?: React.ReactNode;
-  onClick: () => void;
-  onContextMenu?: (event: React.MouseEvent) => void;
-} & React.ButtonHTMLAttributes<HTMLButtonElement>>(function LibraryRow(
-  { icon, label, active, trailing, onClick, onContextMenu, className = "", ...props },
-  ref,
-) {
-  return (
-    <NavItem
-      ref={ref}
-      {...props}
-      active={active}
-      className={`w-full ${className}`}
-      onClick={onClick}
-      onContextMenu={onContextMenu}
-      leading={<span className="flex-shrink-0">{icon}</span>}
-      label={label}
-      trailing={trailing}
-    />
-  );
-});
 
 function CollectionNavRow({
   name,
@@ -93,6 +69,9 @@ function CollectionNavRow({
       active={selected}
       index={index}
       highlight={isDropTarget}
+      className={sortable.isOver && !sortable.isDragging && active?.data.current?.kind === dragData.kind
+        ? sortableInsertion(sortable.activeIndex, sortable.overIndex)
+        : ""}
       sortable={sortable}
       onSelect={onSelect}
       onRename={onRename}
@@ -215,7 +194,11 @@ export default function LibrarySidebar({
     ? library.vaultPath
     : (note.shownVaultPath || note.vaultPath);
   const vaultOptions = useMemo(
-    () => vaults.map((vault) => ({ value: vault.path, label: vault.name })),
+    () => vaults.map((vault) => ({
+      value: vault.path,
+      label: vault.name,
+      title: `${vault.name}\n${vault.path}`,
+    })),
     [vaults],
   );
   const currentVault = vaults.find(
@@ -248,27 +231,27 @@ export default function LibrarySidebar({
   };
 
   return (
-    <Sidebar
+    <CollapsibleSidebar
       fill
       footer={
         <SidebarNavigation className="flex flex-col gap-0.5">
-          <div className="px-2 pb-1 text-caption font-medium text-muted">
+          <div className="px-3 pb-1 text-caption font-medium text-tertiary">
             {t[LIBRARY_SOURCES.pdf.sectionLabelKey]}
           </div>
-          <LibraryRow
-            icon={<LIBRARY_SOURCES.pdf.icon size={14} />}
+          <NavItem
+            leading={<LIBRARY_SOURCES.pdf.icon size={16} />}
             label={t[LIBRARY_SOURCES.pdf.labelKey]}
-            active={library.kind === "pdf"}
+            parentActive={pdfMode}
             trailing={pdfAllCount}
             onClick={() => {
               onSelectLibrary({ kind: "pdf", repoPath: "" });
               onOpenCollections?.();
             }}
           />
-          <LibraryRow
-            icon={<LIBRARY_SOURCES.resources.icon size={14} />}
+          <NavItem
+            leading={<LIBRARY_SOURCES.resources.icon size={16} />}
             label={t[LIBRARY_SOURCES.resources.labelKey]}
-            active={resourcesMode}
+            parentActive={resourcesMode}
             trailing={resourceLib.totalCount}
             onClick={() => {
               onSelectLibrary({ kind: "resources" });
@@ -278,7 +261,7 @@ export default function LibrarySidebar({
         </SidebarNavigation>
       }
     >
-      <div className="flex items-center gap-1 pb-2">
+      <div className="flex items-center gap-1 pb-3">
         <SelectButton
           className="min-w-0 flex-1"
           value={currentVault?.path ?? activeVaultPath}
@@ -334,7 +317,7 @@ export default function LibrarySidebar({
                 }}
                 active={library.kind === "note" && note.selectedCollectionId === null}
                 className="mb-1"
-                leading={<Layers size={14} />}
+                leading={<Layers size={16} />}
                 label={t[LIBRARY_SOURCES.note.allLabelKey]}
                 trailing={note.sortedNotes.length}
               />
@@ -347,7 +330,7 @@ export default function LibrarySidebar({
                   }}
                   active={library.kind === "canvas"}
                   className="mb-1"
-                  leading={<Frame size={14} />}
+                  leading={<Frame size={16} />}
                   label={t[LIBRARY_SOURCES.canvas.labelKey]}
                   trailing={canvas.files.length}
                 />
@@ -390,7 +373,7 @@ export default function LibrarySidebar({
               onClick={() => { pdfCols.selectCollection(null); onOpenCollections?.(); }}
               active={pdfCols.selectedId === null}
               className="mb-1"
-              leading={<Layers size={14} />}
+              leading={<Layers size={16} />}
               label={t[LIBRARY_SOURCES.pdf.allLabelKey]}
               trailing={pdfAllCount}
             />
@@ -439,6 +422,6 @@ export default function LibrarySidebar({
           onClose={() => setCreatingCollection(null)}
         />
       )}
-    </Sidebar>
+    </CollapsibleSidebar>
   );
 }

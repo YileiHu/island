@@ -23,7 +23,7 @@ export default function SelectModeButton({ active, onToggle, disabled }: Props) 
       aria-pressed={active}
       disabled={disabled}
     >
-      <CheckSquare size={15} />
+      <CheckSquare size={16} />
     </Button>
   );
 }

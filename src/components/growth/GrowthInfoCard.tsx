@@ -44,7 +44,7 @@ export default function GrowthInfoCard({
   children,
   className,
   style,
-  bodyClassName = "space-y-3 p-3",
+  bodyClassName = "space-y-4 p-4",
   halo = true,
 }: Props) {
   const introText = intro?.trim() ?? "";
@@ -64,11 +64,11 @@ export default function GrowthInfoCard({
       style={cardStyle}
     >
       {titleSlot ?? (
-        <div className="flex min-w-0 flex-wrap items-start gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <GrowthDisplayTitle
             tier="s"
             glowColor={palette.bar}
-            className="text-primary break-words"
+            className="min-w-0 max-w-full break-words text-primary"
           >
             {title}
           </GrowthDisplayTitle>
@@ -77,7 +77,7 @@ export default function GrowthInfoCard({
       )}
       {introText ? (
         <p
-          className="whitespace-pre-wrap border-l-2 pl-3 text-body leading-relaxed text-primary"
+          className="whitespace-pre-wrap break-words border-l-2 pl-3 text-body leading-relaxed text-primary"
           style={{
             borderColor: palette.bar,
             ...(introTinted ? { color: palette.name } : null),

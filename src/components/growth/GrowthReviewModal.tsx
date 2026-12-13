@@ -182,9 +182,9 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
               )}
             </div>
 
-            <div className="space-y-2 rounded-card border border-strong/40 bg-elevated/40 p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-caption text-muted">
+            <div className="space-y-3 pt-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-control font-semibold text-secondary">
                   {t["growth.evidence"]} · {t["growth.evidenceCountShort"].replace("{count}", String(evidence.length))}
                 </span>
                 {!canRaise && (
@@ -216,7 +216,7 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
                   aria-label={t["growth.evidenceTitle"]}
                   onChange={(event) => setNewTitle(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter") {
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing && !event.repeat) {
                       event.preventDefault();
                       void addEvidence();
                     }

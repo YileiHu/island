@@ -35,6 +35,7 @@ id INTEGER PRIMARY KEY AUTOINCREMENT,
 url TEXT NOT NULL UNIQUE,
 title TEXT NOT NULL DEFAULT '',
 notes TEXT NOT NULL DEFAULT '',
+description TEXT NOT NULL DEFAULT '',
 sort_order INTEGER NOT NULL DEFAULT 0,
 collection_id INTEGER REFERENCES resource_collections(id) ON DELETE SET NULL,
 created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -279,6 +280,7 @@ UNIQUE (owner_type, owner_id, file)
 
 ## 迁移语句
 
+- `resources | ADD COLUMN description TEXT NOT NULL DEFAULT ''")`
 - `mobile_task_receipts | ADD COLUMN result TEXT")`
 - `growth_tasks | ADD COLUMN first_completed_at TEXT`
 - `growth_season_rank_new | RENAME TO growth_season_rank`

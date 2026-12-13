@@ -33,7 +33,7 @@
 **常见改动点**
 - 新增收藏集操作 → `useCollections` 加 handler，再接到 `CollectionSection` 段头的 ＋（笔记/PDF 由 `LibrarySidebar` 持有弹窗，网页资源由 `ResourceCollectionList` 持有）；工具栏不再有「新建收藏集」。XOR 由 `handleMoveNote` / `handleMoveNoteDirect` 维护。
 - 多选/批量动作 → 复用 `useMultiSelect` + `BatchActionBar`（动作写成 `BatchAction[]`），不要在页面里重写选择状态；约定见 [ui-kit](../guides/ui-kit.md) 的「多选」。
-- 行样式与徽标 → `NoteLibraryContent` + `ItemRow` / `Badge`；颜色只经 `collectionColorByName` / `resolveTagColor`。
+- 笔记平铺列表用 `ItemRow`，行高与虚拟列表估值同为 44px。标题旁显示相对目录，窄栏依次收起标签、收藏集和修改时间。收藏集用 `Badge`，颜色经 `collectionColorByName` / `resolveTagColor`。标题与正文检索复用 `SearchHighlight`。
 - 搜索语义 → 主进程 `searchNotes` / `searchNoteContents`（LIKE 而非 FTS5，CJK 安全）。
 
 **验证**
@@ -50,7 +50,7 @@
 1. 库根：设置项 `pdf_repo_path` → `getPdfState` → `listPdfs()`；`choosePdfRepo` 选目录后写设置；`rescanPdfs` 手动重扫。
 2. 扫描（主进程 `electron/pdfRepo.ts`）：切库、手动重扫、watcher 与窗口聚焦共用扫描入口。递归收 `.pdf`、跳过点目录，按 `modified_at` 差量 upsert；遍历不完整时**不**推断删除。只有仍属于当前库本轮激活的扫描能更新索引、清理封面和推送 `pdf:updated`。
 3. 封面：`PdfCover` 在进入可视附近后（`IntersectionObserver` + 2 并发队列）用 pdf.js 渲染首页 JPEG（宽 360），`savePdfCover` 落到 `userData/pdf-covers/<id>.jpg` 并 bump `coverVersion`；`coverDirty` 表示待重建；自定义封面走 `choosePdfCover` / `resetPdfCover`。
-4. 阅读：`PdfReader` 用 `pdfDocumentUrl`（即 `pdf-doc://doc/<id>`）流式加载，`setPdfPageCount` 回写页数；页码/缩放/双页按文档 id 存在模块级 `readerStates`；书签目录由 `src/components/pdf/pdfOutline.ts` 后台解析，不阻塞首页。
+4. 阅读：`PdfReader` 用 `pdfDocumentUrl`（即 `pdf-doc://doc/<id>`）流式加载，`setPdfPageCount` 回写页数。页码、缩放和双页模式按文档 id 暂存于 `src/lib/pdfReaderState.ts`，书架订阅本次会话的进度。页码就地编辑，回车或失焦跳转，Esc 取消。书签由 `src/components/pdf/pdfOutline.ts` 后台解析，不阻塞首页。
 5. 排序/搜索：`usePdfLibrary` 支持 title/added/modified/pages + 升降序，默认方向随字段（title 升，其余降），同分用标题自然序兜底；搜索匹配标题与相对路径，上限 `search_result_limit`。
 6. 收藏集：`<repo>/.vault-meta/pdf-collections.json`，选中项记 `last_pdf_coll_<repoPath>`；一条 PDF 最多属于一个收藏集（读取时 `dedupePdfCollections` 去重，写入走「移动」语义）；读取时校验界面所在库，切库前待保存的改动仍写回原库；库页仅在索引经完整扫描确认后调 `pruneMissing` 清掉已不存在的成员；「PDF 卡片拖到侧栏收藏集」由 `LibraryView` 的 `DndContext` 处理，拖放即移动。
 7. 嵌入：笔记里指向 PDF 的嵌入由 `src/components/embeds/loader.ts` 调 `resolvePdfEmbed`（主进程按相对路径或标题定位单行），`src/components/embeds/EmbedCard.tsx` 用 `pdfCoverUrl` 显示封面。
@@ -134,15 +134,17 @@
 
 ## 5. 网页资源（资料库来源）
 
+- HTTPS 图标按需取同站 `/favicon.ico`，不带 Referrer。缺图用首字母，缺标题用域名。
+
 **入口**
-- 资料库侧栏底部固定行「网页资源库」（`src/components/library/LibrarySidebar.tsx`）→ `LibraryRef.kind = "resources"`；内容区 `src/components/library/ResourcesLibraryContent.tsx`，数据在 `src/components/library/useResourceLibrary.ts`（经 `LibraryDataProvider` 常驻）。
-- 侧栏收藏集分区 `src/components/library/ResourceCollectionList.tsx`：全部资源 + 收藏集拖拽/右键菜单（与笔记/PDF 同一套 `GroupNavRow` / `CollectionSection` / `CollectionDialogs`）；工作区侧栏（`DocumentSidebar`）复用同一 `LibrarySidebar`。
-- 主进程：`resources:*`、`resource-collections:*` 通道与 `fetch:title`、`resources:open-url`（`electron/main.ts`）。
+- `src/components/library/` 下的 `LibrarySidebar` 底部进入网页资源库（`LibraryRef.kind = "resources"`）。`ResourcesLibraryContent` 展示，`LibraryDataProvider` 常驻 `useResourceLibrary`。
+- `ResourceCollectionList` 复用 `GroupNavRow` / `CollectionSection` / `CollectionDialogs` 实现拖拽和右键菜单，`DocumentSidebar` 复用 `LibrarySidebar`。
+- 主进程：`resources:*`、`resource-collections:*` 通道与 `fetch:metadata`、`resources:open-url`（`electron/main.ts`）。
 
 **主流程**
 1. 加载：`getResources()` 全量 + `getResourceCollections()`（含每集总数与未分组数）；搜索（防抖）走 `searchResources(query)`，上限 `search_result_limit`。hook 在 `LibraryDataProvider` 挂载即加载，切换资料库来源不重新拉取。
-2. 新增：URL 无协议时自动补 `https://`；标题留空则 `fetchPageTitle(url)`（主进程 5s 超时、只流式读到 `</title>`，失败回落 URL）；表单用 `SelectButton` 选收藏集（可空 = 未分组）；`addResource` 的唯一约束冲突映射成「已存在」提示。
-3. 收藏集：`resource-collections:create/rename/set-icon/reorder/delete`；删除只解散分类（成员经 `ON DELETE SET NULL` 变未分组），不删资源；每个收藏集有一个预设图标（`lib/collectionIcons`：120 个 lucide 预设、按语义分 5 组，右键「选择图标」在 `CollectionIconPicker` 里选，悬停显示名称；id 与 lucide 名解耦，旧 id 永久有效），卡片色调仍由 `hashColor(name)` 自动派生；全局顺序 `reorderCollection`（侧栏拖拽），资源在列表内拖拽仍走 `reorderResources`。
+2. 新增自动补 `https://`，空标题调用 `fetchPageMetadata`。网站描述取 `description` 或 `og:description`，限 500 字符，与备注分列。修改网址清空描述，旧资源和手填标题可按需获取。`SelectButton` 可选收藏集，重复 URL 提示已存在。
+3. `resource-collections:create/rename/set-icon/reorder/delete` 管理收藏集。删除后成员转未分组。右键通过 `CollectionIconPicker` 选图标（`lib/collectionIcons` 提供 5 组 120 个预设，悬停显示名称，语义 id 兼容旧值）。侧栏与资源列表拖拽分别调用 `reorderCollection`、`reorderResources`。
 4. 归类：`resources:move-to-collection` 单列写入，天然唯一；内容区「全部」按收藏集顺序分区 + 未分组，选中收藏集后切成平铺列表。
 5. 打开：行点击与菜单都走 `window.desktop.openUrl`（`shell.openExternal`）；资源不是工作区文档，没有标签页。
 6. 来源记忆：上次来源存 `workspace_v1.library`；旧工作区 `module: "resources"` 在托盘重建窗口时迁移为「资料库 + 资源」。
@@ -152,7 +154,7 @@
 - URL 唯一；**一条资源最多属于一个收藏集**（`resources.collection_id` 单列 + `resource_collections` 外键），否则就是未分组。
 - 颜色只从 `resolveTagColor` 取，未知收藏集名用 `hashColor` 稳定派生，禁止硬编码色值。
 - 收藏集顺序由 `resource_collections.sort_order` 决定，资源全局排序由 `resources.sort_order` 决定，两者不混用。
-- `fetchPageTitle` 失败不阻塞新增。
+- `fetchPageMetadata` 失败时允许仅保存网址，保留用户输入的标题与备注。
 - 资源视图只读写 `resources` / `resource_collections`，不得写 `collections.json`、`canvas-groups.json` 或 `vault_paths`。
 - 搜索词与卡片折叠状态属于 UI 会话状态，放在 provider 内存中；选中收藏集经 `last_resource_coll` 持久化（首次读取回退旧的 `last_resource_tag` 标签名），与笔记/PDF 收藏集选择一致。
 
@@ -183,7 +185,7 @@
 **主流程**
 1. 启动：`src/lib/settings.tsx` 的 `SettingsProvider` 用一次 `getAllSettings` 批量加载，再按 `decodeSetting` 得到类型化值；业务组件读 `useSettings().values`。
 2. 改动：`set(key, value)` → `normalizeSetting` + `serializeSetting` → `setSetting` → 派发 `settings-saved`（`Settings.tsx` 顶栏闪「已保存」2 秒）。
-3. 重置：`reset()` 把 `SETTING_KEYS` 全部写回 `DEFAULT_SETTINGS`；`Settings.tsx` 另外把主题恢复 `graphite`/深色、语言恢复中文。
+3. 恢复默认设置入口位于「通用」底部。确认后 `reset()` 把 `SETTING_KEYS` 全部写回 `DEFAULT_SETTINGS`，`Settings.tsx` 另外把主题恢复 `graphite`/深色、语言恢复中文。
 4. 语言：`useT().setLang`，存 localStorage `ui_lang`（`src/i18n/index.tsx`），**不在**设置注册表里。
 5. 窗口与启动（通用分区）：`close_behavior`（`quit` 退出 / `tray` 最小化到托盘）、`auto_launch`、`auto_launch_hidden`；行为都在主进程（见 [主进程](main-process.md) 的「托盘、关闭行为与开机启动」）。设置页用 `app:get-launch-state` 提示「开发模式不写启动项」「平台不支持」。
 6. 养成数据（通用分区）：导出/导入单个 `growth-backup` JSON；导入前自动备份到 `growth-backups/`，导入为替换而非合并；笔记/PDF/白板/设置/索引不参与。字段与行为见 [growth](growth.md) 的「导出/导入」。

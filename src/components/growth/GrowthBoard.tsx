@@ -1,3 +1,4 @@
+import { useGrowthMilestone } from "../../lib/useGrowthMilestone";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   Eye,
@@ -10,6 +11,7 @@ import {
   Sprout,
   Trash2,
 } from "lucide-react";
+import { useElementSize } from "../useElementSize";
 import ChipTabs from "../ChipTabs";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
@@ -94,6 +96,8 @@ export default function GrowthBoard({
   onDeleteCapability,
 }: Props) {
   const { t } = useT();
+  const [boardRef, { width }] = useElementSize<HTMLDivElement>();
+  const wide = width >= 860;
   const [lens, setLens] = useState<CapabilityLens>("all");
   const menuActions = {
     onOpen,
@@ -144,7 +148,7 @@ export default function GrowthBoard({
   const capabilityToolbar = useMemo(
     () => ({
       subtitle: (
-        <span className="flex items-center gap-2 text-caption text-faint">
+        <span className="flex items-center gap-2 text-caption tabular-nums text-tertiary">
           <span>{t["growth.capabilityCount"].replace("{count}", String(visible.length))}</span>
           {lens === "clear" && share !== null && (
             <span className="tabular-nums text-[var(--accent-text)]">
@@ -174,6 +178,18 @@ export default function GrowthBoard({
   );
   useToolbarContribution("growth:capability-actions", capabilityToolbar);
 
+  // Compute before the empty state so adding the first capability keeps hook order stable.
+  const domainGroups = useMemo(
+    () =>
+      shownDomains
+        .map((domain) => ({
+          domain,
+          rows: visible.filter((cap) => cap.domainId === domain.id),
+        }))
+        .filter((group) => group.rows.length > 0),
+    [shownDomains, visible],
+  );
+
   if (capabilities.length === 0) {
     return (
       <div className="h-full overflow-y-auto p-4">
@@ -188,26 +204,12 @@ export default function GrowthBoard({
     );
   }
 
-  // Non-empty domain groups for the list below. In overview each group gets
-  // its own heading and a divider; a filtered page has a single group.
-  const domainGroups = useMemo(
-    () =>
-      shownDomains
-        .map((domain) => ({
-          domain,
-          rows: visible.filter((cap) => cap.domainId === domain.id),
-        }))
-        .filter((group) => group.rows.length > 0),
-    [shownDomains, visible],
-  );
-
   // The all-capabilities list is shared by both layouts: next to the domain
   // radar in 总览, and alone in a filtered domain page.
   const capabilityList = (
     <SectionCard
       title={t["growth.view.capabilities"]}
-      count={visible.length}
-      className="flex min-h-[320px] w-full flex-col lg:min-h-[240px] lg:flex-1"
+      className={`flex w-full flex-col ${wide ? "min-h-[240px] flex-1" : "min-h-[320px]"}`}
       bodyClassName="motion-stagger min-h-0 flex-1 overflow-y-auto p-3"
     >
         {visible.length === 0 ? (
@@ -230,8 +232,8 @@ export default function GrowthBoard({
                 key={domain.id}
                 className={
                   filterDomainId === null
-                    ? `flex items-start gap-2 pb-1 ${
-                        groupIndex > 0 ? "mt-1 border-t border-line/50 pt-2" : "pt-1"
+                    ? `flex flex-wrap items-start gap-3 pb-1 ${
+                        groupIndex > 0 ? "mt-2 pt-2" : "pt-1"
                       }`
                     : ""
                 }
@@ -240,7 +242,6 @@ export default function GrowthBoard({
                   <DomainGroupLabel
                     name={domain.name}
                     count={rows.length}
-                    weight={domain.weight}
                     color={domainPalette}
                   />
                 )}
@@ -248,7 +249,7 @@ export default function GrowthBoard({
                   <div
                     role="group"
                     aria-label={domain.name}
-                    className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
+                    className="flex min-w-0 flex-[1_1_12rem] flex-wrap items-center gap-2"
                   >
                     {orderedRows.map((cap) => (
                       <CapabilityChip
@@ -281,8 +282,8 @@ export default function GrowthBoard({
   );
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto px-4 pb-4 pt-2 lg:overflow-hidden">
-      <div className="shrink-0 space-y-2">
+    <div ref={boardRef} className={`mx-auto flex h-full w-full max-w-screen-2xl flex-col gap-6 px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable] ${wide ? "overflow-hidden" : "overflow-y-auto"}`}>
+      <div className="shrink-0 space-y-3">
 
         <ChipTabs
           ariaLabel={t["growth.domains"]}
@@ -340,19 +341,19 @@ export default function GrowthBoard({
       {/* Below lg the page itself scrolls, so this column must grow with its
           content — a fixed `flex-1` height would park the page's bottom padding
           above the overflow and leave the last cards flush with the edge. */}
-      <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:flex-row">
+      <div className={`flex gap-6 ${wide ? "min-h-0 flex-1" : "flex-col"}`}>
         {filterDomainId === null ? (
           <>
             {/* All domains is the page's overview: the domain radar owns the
                 left column and the all-capabilities card fills the right. The
-                task card lives in the diary view now. Below lg both columns
+                task card lives in Today. In narrow panes both columns
                 stack and the page scrolls. */}
-            <div className="flex min-w-0 flex-col lg:min-h-0 lg:w-[480px] lg:flex-shrink-0 lg:overflow-y-auto xl:w-[520px]">
+            <div className={`flex min-w-0 flex-col ${wide ? "min-h-0 w-[clamp(360px,40%,520px)] shrink-0 overflow-y-auto" : ""}`}>
               {/* The lens narrows only the capability list; the domain radar
                   always plots the full shape. */}
               <GrowthDomainDistribution domains={domains} capabilities={capabilities} />
             </div>
-            <div className="flex min-h-[320px] min-w-0 flex-col lg:min-h-0 lg:flex-1">
+            <div className={`flex min-w-0 flex-col ${wide ? "min-h-0 flex-1" : "min-h-[320px]"}`}>
               {capabilityList}
             </div>
           </>
@@ -361,8 +362,8 @@ export default function GrowthBoard({
             {/* This grid is a scroll container whose rows exactly fill its
                 height. A translateY entrance on its direct children would
                 briefly grow the scroll height and flash a scrollbar, so the
-                cards fade instead. */}
-            <div className="grid min-w-0 auto-rows-fr gap-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto grid-cols-1">
+                sections fade instead. */}
+            <div className={`grid min-w-0 auto-rows-fr grid-cols-1 gap-4 ${wide ? "min-h-0 flex-1 overflow-y-auto" : ""}`}>
             {shownDomains.map((domain, index) => {
               // Domain cards describe the domain itself, so the list lenses do
               // not narrow their radars.
@@ -382,13 +383,10 @@ export default function GrowthBoard({
               });
               const activeFilter = filterDomainId === domain.id;
               return (
-                <SectionCard
+                <section
                   key={domain.id}
-                  title=""
-                  showHeader={false}
-                  className="growth-card-in flex min-h-[220px] flex-col overflow-visible"
-                  bodyClassName="flex min-h-0 flex-1 flex-col p-3"
-                  style={{ animationDelay: `${index * 60}ms` }}
+                  className="growth-card-in flex min-h-[220px] min-w-0 flex-col"
+                  style={{ animationDelay: `${Math.min(index, 4) * 24}ms` }}
                 >
                   <header className="flex items-baseline gap-2">
                     <span
@@ -399,12 +397,12 @@ export default function GrowthBoard({
                       type="button"
                       onClick={() => onFilterDomain(activeFilter ? null : domain.id)}
                       title={domain.name}
-                      className="min-w-0 truncate text-caption text-muted hover:text-primary"
+                      className="min-w-0 truncate text-section font-semibold text-primary hover:text-[var(--accent-text)]"
                     >
                       {domain.name}
                     </button>
                     <span className="ml-auto flex-shrink-0 text-caption tabular-nums text-faint">
-                      {Math.round(domain.weight * 100)}% · {rows.length}
+                      {rows.length}
                     </span>
                   </header>
                   <div className="mt-1 flex min-h-0 flex-1 items-center justify-center">
@@ -428,6 +426,7 @@ export default function GrowthBoard({
                         {listRows.map((cap) => (
                           <li key={cap.id}>
                             <ItemRow
+                              tooltip={cap.name}
                               onPrimaryClick={() => onOpen(cap)}
                               menuItems={capabilityMenuItems(cap, t, menuActions)}
                               className={`text-caption ${
@@ -450,11 +449,11 @@ export default function GrowthBoard({
                       </ul>
                     )}
                   </div>
-                </SectionCard>
+                </section>
               );
             })}
           </div>
-          <div className="flex min-w-0 flex-col lg:min-h-0 lg:w-[400px] lg:flex-shrink-0 lg:overflow-y-auto">
+          <div className={`flex min-w-0 flex-col ${wide ? "min-h-0 w-[40%] max-w-[480px] shrink-0 overflow-y-auto" : ""}`}>
             {capabilityList}
           </div>
           </>
@@ -516,19 +515,17 @@ function capabilityMenuItems(
 
 /**
  * Fixed label lane for one domain group in the overview's chip cloud: colour
- * dot + name on the first line, weight and visible capability count below.
+ * dot + name on the first line, visible capability count below.
  * It deliberately has no click target or chevron — the lane and the divider
  * separate domains instead of collapsing them.
  */
 function DomainGroupLabel({
   name,
   count,
-  weight,
   color,
 }: {
   name: string;
   count: number;
-  weight: number;
   color: PaletteColor;
 }) {
   return (
@@ -539,12 +536,12 @@ function DomainGroupLabel({
           className="h-1.5 w-1.5 flex-shrink-0 rounded-full"
           style={{ backgroundColor: color.bar }}
         />
-        <span className="min-w-0 truncate text-caption font-medium text-muted" title={name}>
+        <span className="min-w-0 truncate text-control font-semibold text-secondary" title={name}>
           {name}
         </span>
       </span>
-      <span className="pl-3 text-meta tabular-nums text-faint">
-        {Math.round(weight * 100)}% · {count}
+      <span className="pl-3 text-caption tabular-nums text-tertiary">
+        {count}
       </span>
     </span>
   );
@@ -569,6 +566,7 @@ function CapabilityChip({
   const { t } = useT();
   const { onContextMenu } = useContextMenu();
   const display = capabilityDisplay(capability);
+  const gradeRef = useGrowthMilestone(capability.id, capability.level);
   const grade = levelGrade(capability.level);
   const palette = gradeColor(grade);
   const levelName = t[LEVEL_NAME_KEYS[levelIndex(capability.level)]];
@@ -620,12 +618,12 @@ function CapabilityChip({
       }
     : {
         backgroundColor: palette.bg,
-        borderColor: `color-mix(in srgb, ${palette.name} 42%, transparent)`,
+        borderColor: `color-mix(in srgb, ${palette.name} 28%, transparent)`,
         // Without a stale marker the bottom edge must match the other three
         // sides exactly; only stale chips get the amber bottom border.
         borderBottomColor: showStale
           ? staleBorder
-          : `color-mix(in srgb, ${palette.name} 42%, transparent)`,
+          : `color-mix(in srgb, ${palette.name} 28%, transparent)`,
         borderWidth: 1.5,
         color: "rgb(var(--c-primary))",
       };
@@ -638,7 +636,7 @@ function CapabilityChip({
       title={title}
       aria-label={title}
       style={chipStyle}
-      className={`relative inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 overflow-hidden rounded-chip border px-2 text-caption transition-[filter,box-shadow] hover:brightness-105 ${
+      className={`relative inline-flex h-8 max-w-full min-w-0 items-center gap-2 overflow-hidden rounded-chip border px-2.5 text-control transition-[filter,box-shadow] hover:brightness-105 ${
         isArchived ? "saturate-50 opacity-65" : isObserve ? "saturate-50 opacity-80" : ""
       }`}
     >
@@ -653,8 +651,9 @@ function CapabilityChip({
         />
       )}
       <span className="relative z-10 flex min-w-0 items-center gap-1.5">
-        <span className="min-w-0 truncate">{capability.name}</span>
+        <span className="min-w-0 truncate font-medium">{capability.name}</span>
         <span
+          ref={gradeRef}
           className="flex-shrink-0"
           style={{
             color: isSSS ? SSS_LETTER : palette.name,
@@ -665,6 +664,9 @@ function CapabilityChip({
         >
           {grade}
         </span>
+        {capability.targetLevel !== null && capability.targetLevel > capability.level && (
+          <span className="shrink-0 text-caption text-secondary">→ {levelGrade(capability.targetLevel)}</span>
+        )}
       </span>
     </button>
   );
@@ -685,6 +687,7 @@ function CapabilityRow({
 }) {
   const { t } = useT();
   const display = capabilityDisplay(capability);
+  const gradeRef = useGrowthMilestone(capability.id, capability.level);
   const gap = capabilityGap(capability);
   const inactiveOpacity =
     capability.status === "archived" ? "opacity-70" : capability.status === "observe" ? "opacity-90" : "";
@@ -692,11 +695,12 @@ function CapabilityRow({
   return (
     <ItemRow
       onPrimaryClick={() => onOpen(capability)}
+      tooltip={capability.name}
       menuItems={menuItems}
       className={inactiveOpacity}
       title={
         <span className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 truncate text-body text-primary">{capability.name}</span>
+          <span className="min-w-0 truncate text-body font-medium text-primary">{capability.name}</span>
           {capability.status !== "active" && <StatusBadge value={capability.status} />}
           {display.stale && capability.status !== "archived" && (
             <span
@@ -717,7 +721,8 @@ function CapabilityRow({
       }
       meta={
         <span className="flex flex-shrink-0 items-center gap-2">
-          <span className={`flex items-center gap-1.5 ${compact ? "w-[5.5rem]" : "w-28"}`}>
+          <span ref={gradeRef} className="inline-flex"><GrowthGradeMark level={capability.level} size="sm" /></span>
+          <span className={`flex items-center gap-1.5 ${compact ? "w-16" : "w-24"}`}>
             <span className="min-w-0 flex-1">
               <GrowthLevelBar
                 level={capability.level}

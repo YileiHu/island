@@ -116,7 +116,7 @@ export default function GeneralSection() {
         </SettingRow>
       </div>
 
-      <div className="mt-8 pt-6 border-t border-line/50">
+      <div className="mt-10">
         <SectionHeader
           title={t["settings.windowStartup"]}
           description={t["settings.windowStartupDesc"]}
@@ -145,10 +145,10 @@ export default function GeneralSection() {
             />
           </SettingRow>
           {launch && !loginItemSupported && (
-            <p className="px-4 text-caption text-muted">{t["settings.autoLaunchUnsupported"]}</p>
+            <p className="text-caption text-tertiary">{t["settings.autoLaunchUnsupported"]}</p>
           )}
           {launch && loginItemSupported && !packaged && (
-            <p className="px-4 text-caption text-muted">{t["settings.autoLaunchDevHint"]}</p>
+            <p className="text-caption text-tertiary">{t["settings.autoLaunchDevHint"]}</p>
           )}
 
           <SettingRow
@@ -162,18 +162,18 @@ export default function GeneralSection() {
             />
           </SettingRow>
           {launch && !hiddenStartSupported && (
-            <p className="px-4 text-caption text-muted">
+            <p className="text-caption text-tertiary">
               {t["settings.autoLaunchHiddenUnsupported"]}
             </p>
           )}
         </div>
       </div>
 
-      <div className="mt-8 pt-6 border-t border-line/50">
-        <SectionHeader
-          title={t["settings.growthData"]}
-          description={t["settings.growthDataDesc"]}
-        />
+      <details className="mt-10">
+        <summary className="cursor-pointer py-2 text-section font-semibold text-primary">
+          {t["settings.growthData"]}
+        </summary>
+        <p className="mb-4 text-body text-tertiary">{t["settings.growthDataDesc"]}</p>
 
         <div className="space-y-3">
           <SettingRow
@@ -204,8 +204,8 @@ export default function GeneralSection() {
             </Button>
           </SettingRow>
         </div>
-        <p className="px-4 pt-2 text-caption text-faint">{t["settings.growthDataHint"]}</p>
-      </div>
+        <p className="pt-2 text-caption text-tertiary">{t["settings.growthDataHint"]}</p>
+      </details>
 
       <Modal
         open={preview !== null}

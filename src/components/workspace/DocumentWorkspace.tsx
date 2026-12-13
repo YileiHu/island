@@ -2,13 +2,15 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import type { PaneSide } from "../../lib/workspace/types";
 import { isDiaryNoteTab } from "../../lib/diaryVault";
-import { useSidebarCollapsed } from "../../lib/sidebarState";
+import { useT } from "../../i18n";
+import { resizeSeparator } from "../../lib/resizeSeparator";
 import DocumentPane from "./DocumentPane";
 import DocumentSidebar from "./DocumentSidebar";
 import { ModuleSidebar } from "../AppSidebarSlot";
 
 interface Props {
   active: boolean;
+  writingFocus: boolean;
 }
 
 interface PaneLayout {
@@ -20,9 +22,9 @@ interface PaneLayout {
 const SPLIT_MIN_RATIO = 0.25;
 const SPLIT_DEFAULT_RATIO = 0.5;
 
-export default function DocumentWorkspace({ active }: Props) {
+export default function DocumentWorkspace({ active, writingFocus }: Props) {
+  const { t } = useT();
   const { state, focusSide, activateDoc, setLibrary } = useWorkspace();
-  const collapsed = useSidebarCollapsed();
   const lastLayoutRef = useRef<PaneLayout[] | null>(null);
   const syncedTabRef = useRef<string | null>(null);
   const panesRef = useRef<HTMLDivElement>(null);
@@ -80,6 +82,7 @@ export default function DocumentWorkspace({ active }: Props) {
   const layout = currentLayout ?? lastLayoutRef.current;
 
   const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     draggingRef.current = true;
@@ -122,50 +125,57 @@ export default function DocumentWorkspace({ active }: Props) {
     >
       {layout && (
         <div className="h-full flex">
-          <ModuleSidebar active={active && !diaryTabFocused}>
-            <div
-              className={`h-full flex-shrink-0 grid transition-[grid-template-columns] duration-200 ease-out ${
-                collapsed ? "grid-cols-[0fr]" : "grid-cols-[1fr]"
-              }`}
-            >
-              <div className="overflow-hidden min-w-0 h-full flex">
-                <DocumentSidebar />
-              </div>
-            </div>
+          <ModuleSidebar active={active && !diaryTabFocused && !writingFocus}>
+            <DocumentSidebar />
           </ModuleSidebar>
           <div ref={panesRef} className="flex-1 min-w-0 h-full flex">
             {layout.map((pane, index) => {
               const tab = state.tabs.find((entry) => entry.id === pane.id);
               if (!tab) return null;
               const split = state.split !== null;
+              const showSplit = split && !writingFocus;
               const focused = state.split
                 ? state.split.focused === pane.side
                 : true;
               const toolbarScope = state.split ? `doc:${pane.side}` : "doc:single";
               return (
                 <Fragment key={`${pane.side ?? "single"}:${tab.id}`}>
-                  {index > 0 && (
+                  {index > 0 && showSplit && (
                     <div
-                      role="separator"
-                      aria-orientation="vertical"
+                      {...resizeSeparator({
+                        label: t["workspace.resizeSplit"], value: Math.round(splitRatio * 100),
+                        min: SPLIT_MIN_RATIO * 100, max: (1 - SPLIT_MIN_RATIO) * 100,
+                        step: 5, initial: SPLIT_DEFAULT_RATIO * 100,
+                        onChange: (percent) => {
+                          ratioRef.current = percent / 100;
+                          setSplitRatio(ratioRef.current);
+                        },
+                      })}
                       onPointerDown={startResize}
                       onPointerMove={resize}
                       onPointerUp={endResize}
                       onPointerCancel={endResize}
-                      className={`relative w-px flex-shrink-0 cursor-col-resize transition-colors after:absolute after:inset-y-0 after:-left-2 after:-right-2 after:content-[''] ${
-                        dragging ? "bg-[var(--accent)]" : "bg-line hover:bg-[var(--accent-border)]"
+                      className={`relative z-10 w-px flex-shrink-0 cursor-col-resize touch-none after:absolute after:inset-y-0 after:-inset-x-1.5 after:transition-colors ${
+                        dragging ? "bg-accent after:bg-accent/20" : "bg-strong/60 hover:bg-accent hover:after:bg-accent/10 focus-visible:bg-accent"
                       }`}
                     />
                   )}
                   <div
                     ref={index === 0 ? leftPaneRef : undefined}
-                    style={split && index === 0 ? { width: `${splitRatio * 100}%` } : undefined}
-                    className={`min-w-0 h-full ${split && index === 0 ? "flex-shrink-0" : "flex-1"}`}
+                    style={showSplit && index === 0 ? { width: `${splitRatio * 100}%` } : undefined}
+                    onFocusCapture={(event) => {
+                      if (active && split && !focused && pane.side && event.currentTarget.contains(event.target)) {
+                        focusSide(pane.side);
+                      }
+                    }}
+                    className={`relative min-w-0 h-full ${showSplit && index === 0 ? "flex-shrink-0" : "flex-1"} ${
+                      writingFocus && !focused ? "hidden" : showSplit && focused ? "after:absolute after:inset-x-0 after:top-0 after:z-10 after:h-0.5 after:bg-accent after:pointer-events-none" : ""
+                    }`}
                   >
                     <DocumentPane
                       tab={tab}
                       focused={focused}
-                      visible={active}
+                      visible={active && (!writingFocus || focused)}
                       toolbarScope={toolbarScope}
                       splitOpen={state.split !== null}
                       onFocus={() => {

@@ -42,10 +42,14 @@ export default {
         segment: "var(--radius-segment)",
       },
       boxShadow: {
-        popover: "0 12px 32px -8px rgb(0 0 0 / 0.45)",
-        modal: "0 24px 64px -16px rgb(0 0 0 / 0.55)",
-        drag: "0 16px 40px -12px rgb(0 0 0 / 0.5)",
-        toast: "0 8px 24px -8px rgb(0 0 0 / 0.4)",
+        toast: "0 6px 18px -6px rgb(var(--c-overlay) / 0.20)",
+        popover: "0 10px 28px -8px rgb(var(--c-overlay) / 0.26)",
+        drag: "0 16px 36px -10px rgb(var(--c-overlay) / 0.32)",
+        modal: "0 24px 64px -16px rgb(var(--c-overlay) / 0.40)",
+      },
+      // Existing font-serif is reserved for editorial titles and covers.
+      fontFamily: {
+        serif: ["Georgia", '"Noto Serif CJK SC"', '"Source Han Serif SC"', '"Songti SC"', '"STSong"', "serif"],
       },
       fontSize: {
         meta: ["11px", { lineHeight: "1.4" }],

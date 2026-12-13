@@ -1,22 +1,18 @@
-import type { ReactNode } from "react";
+import type { ComponentProps } from "react";
 import Sidebar from "./Sidebar";
 import { useSidebarCollapsed } from "../lib/sidebarState";
 
-interface Props {
-  children: ReactNode;
-  footer?: ReactNode;
-}
-
-export default function CollapsibleSidebar({ children, footer }: Props) {
+export default function CollapsibleSidebar(props: ComponentProps<typeof Sidebar>) {
   const collapsed = useSidebarCollapsed();
   return (
     <div
-      className={`h-full flex-shrink-0 grid transition-[grid-template-columns] duration-200 ease-out ${
+      inert={collapsed}
+      className={`h-full flex-shrink-0 grid transition-[grid-template-columns] duration-200 ease-out motion-reduce:transition-none ${
         collapsed ? "grid-cols-[0fr]" : "grid-cols-[1fr]"
       }`}
     >
       <div className="overflow-hidden min-w-0 h-full flex">
-        <Sidebar footer={footer}>{children}</Sidebar>
+        <Sidebar {...props} />
       </div>
     </div>
   );

@@ -6,6 +6,8 @@ import { CONTROL_CLASSES } from "./Input";
 export interface SelectOption {
   value: string;
   label: string;
+  /** Extra context for names that can collide, such as vault paths. */
+  title?: string;
   /** Optional leading icon in the menu list; the trigger stays text-only. */
   icon?: ReactNode;
 }
@@ -80,7 +82,7 @@ export default function SelectButton({
       active={value === option.value}
     >
       {option.icon && <span className="shrink-0">{option.icon}</span>}
-      <span className="min-w-0 flex-1 break-words text-left">{option.label}</span>
+      <span className="min-w-0 flex-1 break-words text-left" title={option.title}>{option.label}</span>
     </DropdownMenuItem>
   );
 
@@ -99,7 +101,7 @@ export default function SelectButton({
         type="button"
         disabled={!interactive}
         aria-label={ariaLabel}
-        title={triggerLabel}
+        title={selected?.title ?? triggerLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => { if (interactive) setOpen((prev) => !prev); }}
@@ -130,7 +132,7 @@ export default function SelectButton({
           ? groups.map((group, index) => (
               <div key={group.label}>
                 <div
-                  className={`sticky top-0 z-10 bg-elevated px-3 pb-1 pt-2 text-meta text-faint ${
+                  className={`sticky top-0 z-10 bg-elevated px-3 pb-1 pt-3 text-caption font-medium text-tertiary ${
                     index === 0 && emptyLabel === undefined ? "rounded-t-control" : ""
                   }`}
                 >

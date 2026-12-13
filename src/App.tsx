@@ -29,6 +29,8 @@ import TabStrip from "./components/TabStrip";
 import ThemeQuickMenu from "./components/ThemeQuickMenu";
 import { useContextMenu } from "./lib/useContextMenu";
 import { useGlobalShortcuts } from "./lib/useShortcuts";
+import { useWritingFocus } from "./lib/useWritingFocus";
+import { prefersReducedMotion } from "./lib/motion";
 import { QUICK_CAPTURE_EVENT } from "./shared/shortcuts";
 import { useVaultLock } from "./lib/vaultLock";
 import { useSettings } from "./lib/settings";
@@ -85,8 +87,12 @@ export default function App() {
   const dismissSplash = useCallback(() => {
     if (splashHidden.current) return;
     splashHidden.current = true;
+    if (prefersReducedMotion()) {
+      setSplashVisible(false);
+      return;
+    }
     setSplashFadeOut(true);
-    setTimeout(() => setSplashVisible(false), 500);
+    setTimeout(() => setSplashVisible(false), 200);
   }, []);
 
   useEffect(() => {
@@ -290,10 +296,13 @@ export default function App() {
 
   const workspaceActive = state.activeId !== null;
   const moduleActive = workspaceActive ? null : state.module;
-  const focusedTab = state.split
+  // Switching to a module leaves the split mounted in the background.
+  const focusedTab = workspaceActive && state.split
     ? state.tabs.find((tab) => tab.id === (state.split!.focused === "left" ? state.split!.leftId : state.split!.rightId)) ?? null
     : focusedDoc;
   const diaryTabFocused = isDiaryNoteTab(focusedTab, state.diaryVaultPath);
+  const writingFocus = useWritingFocus(focusedTab?.kind === "note" ? focusedTab.path : null);
+  const activeSection = workspaceActive ? (diaryTabFocused ? "growth" : "library") : state.module;
 
   useEffect(() => {
     if (!diaryTabFocused) return;
@@ -319,13 +328,16 @@ export default function App() {
     () => state.tabs.map((tab) => ({
       id: tab.id,
       title: tab.title,
+      tooltip: [tab.title, tab.kind === "pdf" ? tab.relPath : tab.path].join("\n"),
+      paneLabel: tab.id === state.split?.leftId ? t["workspace.leftPane"]
+        : tab.id === state.split?.rightId ? t["workspace.rightPane"] : undefined,
       icon: tab.kind === "note"
-        ? <FileText size={12} />
+        ? <FileText size={14} />
         : tab.kind === "canvas"
-          ? <Frame size={12} />
-          : <BookOpen size={12} />,
+          ? <Frame size={14} />
+          : <BookOpen size={14} />,
     })),
-    [state.tabs],
+    [state.tabs, state.split?.leftId, state.split?.rightId, t],
   );
 
   const handleTabContextMenu = useCallback((id: string, event: React.MouseEvent) => {
@@ -347,9 +359,9 @@ export default function App() {
 
   const fallbackToolbar: ToolbarContribution = {
     title: (
-      <span className="text-body font-medium text-primary">
+      <h1 className="truncate">
         {t[MODULES.find((module) => module.id === state.module)?.labelKey ?? (state.module === "changelog" ? "changelog.title" : "nav.settings")]}
-      </span>
+      </h1>
     ),
   };
 
@@ -362,27 +374,34 @@ export default function App() {
             style={{ borderRadius: "var(--radius-control)", overflow: "hidden", boxShadow: "0 0 0 1px var(--window-ring)" }}
           >
             <header
-              className="relative z-20 flex items-center h-12 app-header border-b border-strong/60 flex-shrink-0"
+              className="relative z-20 flex items-center h-11 app-header border-b border-line/50 flex-shrink-0"
               style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
             >
               <nav
-                className="flex items-center gap-0.5 pl-2 pr-1 h-full flex-shrink-0"
+                className="flex items-center gap-1 px-2 flex-shrink-0"
                 style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
               >
                 {MODULES.map(({ id, icon: Icon, labelKey }) => (
                   <Button
                     key={id}
                     variant="ghost"
-                    size="icon-sm"
-                    active={(!workspaceActive && state.module === id) || (id === "growth" && diaryTabFocused)}
+                    size="xs"
+                    active={moduleActive === id}
+                    aria-current={moduleActive === id ? "location" : undefined}
                     onClick={() => showModule(id)}
                     title={t[labelKey]}
                   >
-                    <Icon size={17} strokeWidth={1.6} />
+                    <Icon
+                      size={16}
+                      strokeWidth={1.75}
+                      className={workspaceActive && activeSection === id ? "text-[var(--accent-text)]" : undefined}
+                    />
+                    {t[labelKey]}
                   </Button>
                 ))}
               </nav>
 
+              {tabItems.length > 0 && <div aria-hidden className="h-4 w-px shrink-0 bg-strong/60" />}
               <TabStrip
                 variant="chrome"
                 items={tabItems}
@@ -402,7 +421,7 @@ export default function App() {
                       onClick={() => showModule("changelog")}
                       title={t["changelog.title"]}
                     >
-                      <PartyPopper size={16} strokeWidth={1.5} />
+                      <PartyPopper size={16} strokeWidth={1.75} />
                     </Button>
                     <Button
                       variant="ghost"
@@ -410,11 +429,10 @@ export default function App() {
                       active={!workspaceActive && state.module === "settings"}
                       onClick={() => showModule("settings")}
                       title={t["nav.settings"]}
-                      className="mx-1"
                     >
-                      <Settings2 size={16} strokeWidth={1.5} />
+                      <Settings2 size={16} strokeWidth={1.75} />
                     </Button>
-                    <div className="w-px h-5 bg-line/70" />
+                    <div aria-hidden className="mx-2 h-4 w-px bg-strong/60" />
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -450,6 +468,7 @@ export default function App() {
             <AppSidebarSlotProvider>
               <AppToolbar
                 scopeKey={toolbarScope}
+                writingFocus={focusedTab?.kind === "note" ? writingFocus : undefined}
                 fallback={fallbackToolbar}
                 sidebar={{ collapsed: sidebarCollapsed, onToggle: toggleSidebarCollapsed }}
               />
@@ -458,7 +477,7 @@ export default function App() {
                 <div key="growth" style={paneStyle(moduleActive === "growth")} className={moduleActive === "growth" ? "pane-enter" : ""}>
                   <GrowthView
                     active={moduleActive === "growth"}
-                    sidebarActive={moduleActive === "growth" || diaryTabFocused}
+                    sidebarActive={moduleActive === "growth" || (diaryTabFocused && !writingFocus.active)}
                   />
                 </div>
                 <div key="library" style={paneStyle(moduleActive === "library")} className={moduleActive === "library" ? "pane-enter" : ""}>
@@ -472,7 +491,7 @@ export default function App() {
                 </div>
 
                 <div key="workspace" style={paneStyle(workspaceActive)}>
-                  <DocumentWorkspace active={workspaceActive} />
+                  <DocumentWorkspace active={workspaceActive} writingFocus={writingFocus.active} />
                 </div>
               </main>
             </AppSidebarSlotProvider>

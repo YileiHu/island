@@ -1,4 +1,5 @@
 import type { HTMLAttributes, KeyboardEvent, MouseEvent, ReactNode, Ref } from "react";
+import { useT } from "../i18n";
 import { type MenuItem } from "./ContextMenu";
 import { useContextMenu } from "../lib/useContextMenu";
 import type { SelectionEdge } from "../lib/selectionEdge";
@@ -62,6 +63,8 @@ export default function ItemRow({
   ...rest
 }: Props) {
   const { onContextMenu: openMenu } = useContextMenu();
+  const { t } = useT();
+  const hasMenu = !!menuItems?.length || !!propsOnContextMenu;
   const interactive = !!onPrimaryClick;
   // A right-click menu is an affordance too: menu-only rows still highlight on
   // hover so the cursor suggests there is something to open.
@@ -72,7 +75,8 @@ export default function ItemRow({
     <div
       {...rest}
       ref={rowRef}
-      title={tooltip}
+      title={hasMenu && !selectable ? [tooltip, t["menu.contextHint"]].filter(Boolean).join("\n") : tooltip}
+      aria-haspopup={hasMenu ? "menu" : undefined}
       onClick={(event) => onPrimaryClick?.(event)}
       onContextMenu={menuItems ? (e) => openMenu(e, menuItems) : propsOnContextMenu}
       role={role ?? (interactive ? "button" : undefined)}
@@ -89,7 +93,7 @@ export default function ItemRow({
       }}
       className={`group flex gap-2 px-2 py-1.5 ${radiusClass} transition-colors ${multiline ? "items-start" : "items-center"} ${
         selected ? "bg-[var(--accent-muted)] selection-bar" : hoverable ? "hover:bg-[var(--sidebar-item-hover)]" : ""
-      } ${interactive ? "cursor-pointer" : ""} ${className}`}
+      } ${interactive ? "cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" : ""} ${className}`}
     >
       {selectable && <SelectionCheck checked={checked} />}
       {leading}

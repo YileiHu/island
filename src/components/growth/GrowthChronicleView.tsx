@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { ExternalLink, NotebookText, Pencil, Plus, Sprout, Trash2 } from "lucide-react";
 import Badge from "../Badge";
 import Button from "../Button";
+import ChipTabs from "../ChipTabs";
 import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
+import RetryNotice from "../RetryNotice";
 import ItemRow from "../ItemRow";
 import SectionCard from "../SectionCard";
 import SelectButton from "../SelectButton";
-import { SkeletonRows } from "../Skeleton";
+import { Skeleton, SkeletonRows } from "../Skeleton";
 import { useElementSize } from "../useElementSize";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useToast } from "../../lib/toast";
@@ -43,6 +45,7 @@ import GrowthDiaryHeatmap from "./GrowthDiaryHeatmap";
 import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import GrowthRadar, { type RadarAxis } from "./GrowthRadar";
 import GrowthSeasonRankTile, { GrowthSeasonSlotPlaceholder } from "./GrowthSeasonRankTile";
+import GrowthSectionHeading from "./GrowthSectionHeading";
 import GrowthDisplayTitle from "./GrowthDisplayTitle";
 import GrowthAnnualModal from "./GrowthAnnualModal";
 import GrowthChronicleEntryModal from "./GrowthChronicleEntryModal";
@@ -154,7 +157,7 @@ function ArtifactRow({
             <img
               src={growthCoverUrl(artifact.cover)}
               alt=""
-              className="h-6 w-10 rounded-control object-cover"
+              className="h-10 w-16 rounded-control object-cover"
             />
           )}
           <Badge
@@ -168,9 +171,9 @@ function ArtifactRow({
       }
       title={
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-caption text-secondary">{artifact.title}</span>
+          <span className="truncate text-body font-medium text-primary">{artifact.title}</span>
           {artifact.capabilityName && (
-            <span className="truncate text-meta text-faint">{artifact.capabilityName}</span>
+            <span className="truncate text-caption text-tertiary">{artifact.capabilityName}</span>
           )}
         </span>
       }
@@ -190,7 +193,20 @@ function ArtifactRow({
  */
 function YearHero({ year }: { year: number }) {
   return (
-    <header className="min-w-0">
+    <header className="relative isolate min-w-0">
+      <svg aria-hidden className="pointer-events-none absolute -left-4 -top-5 -z-10 h-[110px] w-[220px] max-w-full text-[var(--accent-text)]" viewBox="0 0 220 110">
+        <g transform={`rotate(${-18 + year % 9} 110 55)`} fill="none" stroke="currentColor">
+          {[0, 1, 2].map((orbit) => (
+            <ellipse key={orbit} cx={110} cy={55} rx={84 + orbit * 10} ry={27 + orbit * 7}
+              strokeWidth=".8" opacity={orbit === 1 ? .23 : .11} />
+          ))}
+          {[0, 1, 2, 3].map((quarter) => {
+            const theta = ((year * 17 + quarter * 90) % 360) * Math.PI / 180;
+            return <circle key={quarter} cx={110 + 94 * Math.cos(theta)} cy={55 + 34 * Math.sin(theta)}
+              r={quarter === 0 ? 2.4 : 1.5} fill="currentColor" stroke="none" opacity=".6" />;
+          })}
+        </g>
+      </svg>
       <GrowthDisplayTitle
         key={year}
         as="h2"
@@ -213,14 +229,14 @@ function YearStatsGroup({
 }) {
   return (
     <div className="min-w-0 space-y-1.5">
-      <h3 className="text-caption font-medium text-primary">{title}</h3>
+      <h3 className="text-control font-medium text-secondary">{title}</h3>
       <dl className="space-y-1">
         {rows.map((row) => (
           <div
             key={row.label}
             className="flex items-baseline justify-between gap-3 text-caption"
           >
-            <dt className="min-w-0 truncate text-faint">{row.label}</dt>
+            <dt className="min-w-0 truncate text-tertiary">{row.label}</dt>
             <dd className="flex-shrink-0 tabular-nums text-secondary">{row.value}</dd>
           </div>
         ))}
@@ -255,12 +271,8 @@ function YearStatsTable({ stats, year }: { stats: YearStats; year: number }) {
   const diaryDays = stats.diaryDays === null ? "—" : number(stats.diaryDays);
 
   return (
-    <SectionCard
-      title={`${year} · ${t["growth.chronicle.statsTitle"]}`}
-      accent
-      bodyClassName="p-3"
-      style={{ borderWidth: 2, borderColor: "var(--accent)" }}
-    >
+    <section className="min-w-0">
+      <GrowthSectionHeading title={`${year} · ${t["growth.chronicle.statsTitle"]}`} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,140px),1fr))] gap-6">
         <YearStatsGroup
           title={t["growth.chronicle.statsGroupAbility"]}
@@ -289,16 +301,18 @@ function YearStatsTable({ stats, year }: { stats: YearStats; year: number }) {
           ]}
         />
       </div>
-    </SectionCard>
+    </section>
   );
 }
 
 function ChronicleEventsCard({
+  filtered,
   entries,
   onAddEntry,
   onEditEntry,
   onDeleteEntry,
 }: {
+  filtered: boolean;
   entries: GrowthChronicleEntry[];
   onAddEntry: () => void;
   onEditEntry: (entry: GrowthChronicleEntry) => void;
@@ -327,7 +341,9 @@ function ChronicleEventsCard({
       bodyClassName="min-h-0 flex-1 overflow-y-auto p-3"
       className="flex max-h-[520px] min-w-0 flex-col"
     >
-      {groups.length === 0 ? (
+      {filtered && !groups.length ? (
+        <EmptyState size="card" text={t["growth.chronicle.emptyMonth"]} />
+      ) : groups.length === 0 ? (
         <div className="flex h-full min-h-[120px] items-center justify-center p-2">
           <Button variant="secondary" size="sm" onClick={onAddEntry}>
             <Plus size={13} />
@@ -335,25 +351,26 @@ function ChronicleEventsCard({
           </Button>
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-5">
           {groups.map((group) => (
             <section key={group.month}>
               <div className="flex items-center gap-2 px-2">
-                <span className="text-caption text-muted">
+                <span className="text-control font-semibold text-secondary">
                   {monthLabel(group.month, lang, "short")}
                 </span>
                 <span className="text-caption tabular-nums text-faint">
                   {group.items.length}
                 </span>
               </div>
-              <ul>
+              <ul className="ml-3 mt-1 border-l border-line pl-2">
                 {group.items.map((entry) => (
                   <li key={entry.id}>
                     <ItemRow
                       multiline
                       onPrimaryClick={() => onEditEntry(entry)}
                       menuItems={entryMenu(entry)}
-                      title={entry.text}
+                      leading={<span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />}
+                      title={<span className="leading-relaxed">{entry.text}</span>}
                     />
                   </li>
                 ))}
@@ -367,10 +384,12 @@ function ChronicleEventsCard({
 }
 
 function ChronicleWorksCard({
+  filtered,
   artifacts,
   onOpenArtifact,
   onDeleteArtifact,
 }: {
+  filtered: boolean;
   artifacts: GrowthArtifact[];
   onOpenArtifact: (artifact: GrowthArtifact) => void;
   onDeleteArtifact: (artifact: GrowthArtifact) => void;
@@ -384,7 +403,7 @@ function ChronicleWorksCard({
       className="flex max-h-[520px] min-w-0 flex-col"
     >
       {artifacts.length === 0 ? (
-        <EmptyState size="card" text={t["growth.chronicle.emptyArtifacts"]} />
+        <EmptyState size="card" text={filtered ? t["growth.chronicle.emptyMonth"] : t["growth.chronicle.emptyArtifacts"]} />
       ) : (
         <ul>
           {artifacts.map((artifact) => (
@@ -402,7 +421,8 @@ function ChronicleWorksCard({
   );
 }
 
-function ChronicleCurveCard({
+function ChronicleCurve({
+  selectedMonth,
   title,
   points,
   seasons,
@@ -410,6 +430,7 @@ function ChronicleCurveCard({
   delta,
   count,
 }: {
+  selectedMonth: string | null;
   title: string;
   points: CurvePoint[];
   seasons: GrowthSeason[];
@@ -419,11 +440,8 @@ function ChronicleCurveCard({
 }) {
   const { t } = useT();
   return (
-    <SectionCard
-      title={title}
-      bodyClassName="flex flex-1 flex-col p-3"
-      className="flex min-w-0 flex-col"
-    >
+    <section className="min-w-0">
+      <GrowthSectionHeading title={title} />
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-section font-semibold tabular-nums text-primary">
           {score === null ? "—" : Math.round(score)}
@@ -438,14 +456,12 @@ function ChronicleCurveCard({
           {t["growth.chronicle.curveCount"].replace("{count}", String(count))}
         </span>
       </div>
-      <div className="flex flex-1 items-center">
-        <GrowthCurveChart points={points} seasons={seasons} />
-      </div>
-    </SectionCard>
+      <GrowthCurveChart selectedMonth={selectedMonth} points={points} seasons={seasons} />
+    </section>
   );
 }
 
-function ChronicleRadarCard({
+function ChronicleRadar({
   axes,
   frozen,
   year,
@@ -456,25 +472,26 @@ function ChronicleRadarCard({
 }) {
   const { t } = useT();
   return (
-    <SectionCard
-      title={t["growth.overview.domains"]}
-      count={frozen ? t["growth.chronicle.radarFrozen"] : t["growth.chronicle.radarLive"]}
-      bodyClassName="flex min-h-0 flex-1 flex-col justify-center p-3"
-      className="flex min-w-0 flex-col"
-    >
-      {axes.length >= 3 ? (
-        <div className="mx-auto aspect-square w-full max-w-[320px]">
-          <GrowthRadar
-            axes={axes}
-            fallbackSize={240}
-            replayKey={year}
-            ariaLabel={t["growth.domains"]}
-          />
-        </div>
-      ) : (
-        <EmptyState size="card" text={t["growth.chronicle.emptyRadar"]} />
-      )}
-    </SectionCard>
+    <section className="flex min-w-0 flex-col">
+      <GrowthSectionHeading
+        title={t["growth.overview.domains"]}
+        count={frozen ? t["growth.chronicle.radarFrozen"] : t["growth.chronicle.radarLive"]}
+      />
+      <div className="flex min-h-0 flex-1 flex-col justify-center">
+        {axes.length >= 3 ? (
+          <div className="mx-auto aspect-square w-full max-w-[320px]">
+            <GrowthRadar
+              axes={axes}
+              fallbackSize={240}
+              replayKey={year}
+              ariaLabel={t["growth.domains"]}
+            />
+          </div>
+        ) : (
+          <EmptyState size="card" text={t["growth.chronicle.emptyRadar"]} />
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -564,12 +581,8 @@ function ChronicleSeasonRanks({
 }) {
   const { t } = useT();
   return (
-    <SectionCard
-      className="flex flex-col"
-      title={t["growth.chronicle.seasons"]}
-      count={seasons.length}
-      bodyClassName="flex min-h-0 flex-1 flex-col p-3"
-    >
+    <section className="flex min-w-0 flex-col">
+      <GrowthSectionHeading title={t["growth.chronicle.seasons"]} count={seasons.length} />
       <div className={gridClassName}>
         {quarterSlots(seasons).map((season, slot) =>
           season ? (
@@ -588,7 +601,7 @@ function ChronicleSeasonRanks({
           ),
         )}
       </div>
-    </SectionCard>
+    </section>
   );
 }
 
@@ -637,14 +650,21 @@ export default function GrowthChronicleView({
   onOpenToday,
   onOpenDiaryEntry,
 }: Props) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const showToast = useToast();
   const { onContextMenu } = useContextMenu();
   const [contentRef, { width }] = useElementSize<HTMLDivElement>();
   const wide = width >= 900;
+  const pairedSections = wide ? "grid grid-cols-[minmax(0,1fr)_36%] gap-8" : "flex flex-col gap-7";
   const mid = width >= 600;
   const [snapshots, setSnapshots] = useState<GrowthSnapshot[]>([]);
   const [timelineLoaded, setTimelineLoaded] = useState(false);
+  const [timelineFailed, setTimelineFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retryTimeline = () => {
+    setTimelineFailed(false);
+    setAttempt((value) => value + 1);
+  };
   // Open on the current year; "all years" remains an explicit choice.
   const [year, setYear] = useState<number | null>(new Date().getFullYear());
   const [annualOpen, setAnnualOpen] = useState(false);
@@ -669,11 +689,15 @@ export default function GrowthChronicleView({
     let cancelled = false;
     window.desktop
       .getGrowthTimeline()
-      .then((rows) => { if (!cancelled) setSnapshots(rows); })
-      .catch(() => { /* keep the previous curve */ })
-      .finally(() => { if (!cancelled) setTimelineLoaded(true); });
+      .then((rows) => {
+        if (cancelled) return;
+        setSnapshots(rows);
+        setTimelineLoaded(true);
+        setTimelineFailed(false);
+      })
+      .catch(() => { if (!cancelled) setTimelineFailed(true); });
     return () => { cancelled = true; };
-  }, [version]);
+  }, [version, attempt]);
 
   useEffect(() => {
     if (!diaryVaultPath || year === null) {
@@ -811,6 +835,18 @@ export default function GrowthChronicleView({
           ),
     [artifacts, year],
   );
+  const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
+  useEffect(() => setSelectedMonth(null), [year]);
+  const months = useMemo(() => {
+    const counts = new Map<string, number>();
+    const add = (month: string) => counts.set(month, (counts.get(month) ?? 0) + 1);
+    selectedEntries.forEach((entry) => add(entry.month));
+    selectedArtifacts.forEach((artifact) => add(artifactDateKey(artifact).slice(0, 7)));
+    return [...counts.keys()].sort().map((key) => ({
+      key, label: monthLabel(key, lang, "short"), meta: String(counts.get(key)),
+    }));
+  }, [selectedEntries, selectedArtifacts, lang]);
+  const month = months.some((item) => item.key === selectedMonth) ? selectedMonth : null;
   const selectedNote =
     year === null ? null : annualNotes.find((note) => note.year === year) ?? null;
   const radarFrozen = year !== null && year < new Date().getFullYear();
@@ -993,59 +1029,70 @@ export default function GrowthChronicleView({
       ]
     : [];
 
-  const toolbar = useMemo(
-    () => ({
-      // A blank chronicle has nothing to filter: keep the year capsule out
-      // until the timeline has loaded and there is data on screen.
-      actions:
-        timelineLoaded && !isBlank ? (
-          <>
-            <SelectButton
-              ariaLabel={`${t["growth.chronicle.year"]} · ${
-                year === null ? t["growth.chronicle.all"] : year
-              }`}
-              variant="pill"
-              className="w-28 flex-shrink-0"
-              value={year === null ? "all" : String(year)}
-              options={yearOptions}
-              onChange={(value) => setYear(value === "all" ? null : Number(value))}
-            />
-            {year !== null && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title={t["growth.chronicle.addEntry"]}
-                  aria-label={t["growth.chronicle.addEntry"]}
-                  onClick={() => openNewEntry(year)}
-                >
-                  <NotebookText size={15} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title={t["growth.chronicle.editSummary"]}
-                  aria-label={t["growth.chronicle.editSummary"]}
-                  onClick={() => openAnnual(year)}
-                >
-                  <Pencil size={15} />
-                </Button>
-              </>
-            )}
-          </>
-        ) : undefined,
-    }),
-    [t, year, yearOptions, isBlank, timelineLoaded, openNewEntry, openAnnual],
-  );
+  const toolbar = useMemo(() => {
+    if (!timelineLoaded || isBlank) return {};
+    return {
+      tabs: (
+        <SelectButton
+          ariaLabel={`${t["growth.chronicle.year"]} · ${year === null ? t["growth.chronicle.all"] : year}`}
+          variant="pill"
+          className="w-28 shrink-0"
+          value={year === null ? "all" : String(year)}
+          options={yearOptions}
+          onChange={(value) => setYear(value === "all" ? null : Number(value))}
+        />
+      ),
+      actions: year !== null && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title={t["growth.chronicle.editSummary"]}
+          aria-label={t["growth.chronicle.editSummary"]}
+          onClick={() => openAnnual(year)}
+        >
+          <Pencil size={16} />
+        </Button>
+      ),
+      trailing: year !== null && (
+        <Button variant="primary" size="xs" onClick={() => openNewEntry(year)}>
+          <NotebookText size={16} />
+          {t["growth.chronicle.addEntry"]}
+        </Button>
+      ),
+    };
+  }, [t, year, yearOptions, isBlank, timelineLoaded, openNewEntry, openAnnual]);
   useToolbarContribution("growth:chronicle-actions", toolbar);
 
   if (!timelineLoaded) {
-    return <SkeletonRows count={7} className="p-2" />;
+    if (timelineFailed) {
+      return (
+        <EmptyState
+          size="module"
+          fill
+          icon={<NotebookText size={36} className="text-warning" />}
+          title={t["growth.view.chronicle"]}
+          description={t["growth.timelineFailed"]}
+          cta={{ label: t["vault.retry"], onClick: retryTimeline }}
+        />
+      );
+    }
+    return (
+      <div className="space-y-8 overflow-hidden px-[clamp(16px,3%,44px)] py-6" aria-busy>
+        <Skeleton className="h-28 w-full" />
+        <SkeletonRows count={4} />
+        <div className="grid grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((key) => <Skeleton key={key} className="aspect-square max-h-48 w-full" />)}
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="h-full overflow-y-auto p-4">
-      <div ref={contentRef} className="min-h-full">
+    <div className="h-full overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable]">
+      <div ref={contentRef} className="mx-auto min-h-full max-w-screen-2xl">
+        {timelineFailed && (
+          <RetryNotice message={t["growth.timelineFailed"]} onRetry={retryTimeline} />
+        )}
         {isBlank ? (
           <GrowthEmptyGuide
             center
@@ -1069,57 +1116,32 @@ export default function GrowthChronicleView({
             onOpenSeason={onOpenSeason}
           />
         ) : (
-          <>
-            <YearHero year={year} />
-
-            {yearStats && (
-              <div className="mt-4">
-                {selectedNote && selectedNote.summary.trim() ? (
-                  <div
-                    className={
-                      wide
-                        ? "grid grid-cols-[minmax(0,1fr)_380px] gap-4"
-                        : "flex flex-col gap-4"
-                    }
-                  >
-                    <YearStatsTable stats={yearStats} year={year} />
-                    <div
-                      className="min-w-0"
-                      onContextMenu={
-                        summaryMenu.length > 0
-                          ? (event) => onContextMenu(event, summaryMenu)
-                          : undefined
-                      }
-                    >
-                      <SectionCard
-                        title={t["growth.chronicle.yearSummary"]}
-                        bodyClassName="p-3"
-                        className="h-full"
-                      >
-                        <p className="whitespace-pre-wrap text-body leading-relaxed text-secondary">
-                          {selectedNote.summary}
-                        </p>
-                      </SectionCard>
-                    </div>
-                  </div>
-                ) : (
-                  <YearStatsTable stats={yearStats} year={year} />
-                )}
-              </div>
-            )}
-
-            {/* Ranks and the domain radar answer the same question — "how did
-                the year look" — so they share one row. The ranks keep a single
-                row of four badges and scroll sideways past four, so the card
-                never grows taller than the radar beside it. The curve closes
-                the page. */}
+          <div className="space-y-8">
             <div
-              className={
-                wide
-                  ? "mt-4 grid grid-cols-[minmax(0,1fr)_380px] gap-4"
-                  : "mt-4 flex flex-col gap-4"
-              }
+              className={`grid items-start gap-5 rounded-card px-5 py-6 ${mid && selectedNote?.summary.trim() ? "grid-cols-[auto_minmax(0,1fr)] gap-x-10" : ""}`}
+              style={{ backgroundImage: "linear-gradient(115deg, var(--accent-muted), transparent 80%)" }}
             >
+              <YearHero year={year} />
+              {selectedNote?.summary.trim() && (
+                <div
+                  className="min-w-0"
+                  onContextMenu={
+                    summaryMenu.length > 0
+                      ? (event) => onContextMenu(event, summaryMenu)
+                      : undefined
+                  }
+                >
+                  <GrowthSectionHeading title={t["growth.chronicle.yearSummary"]} />
+                  <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-secondary">
+                    {selectedNote.summary}
+                  </p>
+                </div>
+              )}
+            </div>
+            {yearStats && <YearStatsTable stats={yearStats} year={year} />}
+
+            {/* Four quarter slots share the row with the radar when space permits. */}
+            <div className={pairedSections}>
               <ChronicleSeasonRanks
                 year={year}
                 gridClassName={wide ? SEASON_TILES_ROW : SEASON_TILES_PAIR}
@@ -1127,53 +1149,57 @@ export default function GrowthChronicleView({
                 allSeasons={seasons}
                 onOpenSeason={onOpenSeason}
               />
-              <ChronicleRadarCard axes={radarAxes} frozen={radarFrozen} year={year} />
+              <ChronicleRadar axes={radarAxes} frozen={radarFrozen} year={year} />
             </div>
 
             {(diaryViewStatus === "ready" ||
               (diaryViewStatus === "locked" && diaryActivity.length > 0)) && (
-              <div className="mt-4">
-                <GrowthDiaryHeatmap
-                  year={year}
-                  entries={diaryViewStatus === "ready" ? diaryEntries : diaryActivity}
-                  onOpenEntry={diaryViewStatus === "ready" ? openHeatmapEntry : undefined}
-                  locked={diaryViewStatus !== "ready"}
+              <GrowthDiaryHeatmap
+                year={year}
+                entries={diaryViewStatus === "ready" ? diaryEntries : diaryActivity}
+                onOpenEntry={diaryViewStatus === "ready" ? openHeatmapEntry : undefined}
+                locked={diaryViewStatus !== "ready"}
+              />
+            )}
+
+            <ChronicleCurve
+              selectedMonth={month}
+              title={t["growth.chronicle.yearCurve"].replace("{year}", String(year))}
+              points={curve}
+              seasons={seasons}
+              score={yearScore}
+              delta={yearDelta}
+              count={latest?.count ?? 0}
+            />
+
+            {months.length > 0 && (
+              <div style={{ maxWidth: `${(months.length + 1) * 6}rem` }}>
+                <ChipTabs
+                  items={months}
+                  value={month}
+                  onChange={setSelectedMonth}
+                  allLabel={t["growth.chronicle.all"]}
+                  ariaLabel={t["growth.chronicle.entryMonth"]}
+                  collapse
                 />
               </div>
             )}
-
-            <div
-              className={
-                wide
-                  ? "mt-4 grid grid-cols-[minmax(0,1fr)_380px] gap-4"
-                  : "mt-4 flex flex-col gap-4"
-              }
-            >
+            <div className={pairedSections}>
               <ChronicleEventsCard
-                entries={selectedEntries}
+                filtered={!!month}
+                entries={month ? selectedEntries.filter((entry) => entry.month === month) : selectedEntries}
                 onAddEntry={() => openNewEntry(year)}
                 onEditEntry={openEditEntry}
                 onDeleteEntry={setDeletingEntry}
               />
               <ChronicleWorksCard
-                artifacts={selectedArtifacts}
+                filtered={!!month}
+                artifacts={month ? selectedArtifacts.filter((item) => artifactDateKey(item).startsWith(month)) : selectedArtifacts}
                 onOpenArtifact={onOpenArtifact}
                 onDeleteArtifact={onDeleteArtifact}
               />
             </div>
-
-            <div className="mt-4">
-              <ChronicleCurveCard
-                title={t["growth.chronicle.yearCurve"].replace("{year}", String(year))}
-                points={curve}
-                seasons={seasons}
-                score={yearScore}
-                delta={yearDelta}
-                count={latest?.count ?? 0}
-              />
-            </div>
-
-          </>
+          </div>
         )}
       </div>
 
@@ -1189,6 +1215,7 @@ export default function GrowthChronicleView({
         open={entryModal.open}
         entry={entryModal.entry}
         year={entryModal.year}
+        defaultMonth={month?.slice(5)}
         onClose={() => setEntryModal((current) => ({ ...current, open: false }))}
         onSaved={onChanged}
       />

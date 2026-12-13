@@ -152,8 +152,8 @@ export default function GrowthCapabilityModal({
         </>
       }
     >
-      <div className="space-y-4">
-        <div className="grid grid-cols-[1.4fr_1fr] gap-3">
+      <div className="space-y-5">
+        <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-4">
           <label className="block min-w-0 space-y-1">
             <span className="block text-caption text-muted">{t["growth.capabilityName"]}</span>
             <Input
@@ -175,7 +175,7 @@ export default function GrowthCapabilityModal({
           </div>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-2 rounded-control bg-hover/50 p-3">
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-caption text-muted">{t["growth.level"]}</span>
             <span className="flex items-baseline gap-1 text-caption tabular-nums text-faint">

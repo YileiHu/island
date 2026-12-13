@@ -1,5 +1,5 @@
 import { Compartment, EditorSelection, EditorState, Extension, Prec } from "@codemirror/state";
-import { EditorView, dropCursor, keymap } from "@codemirror/view";
+import { EditorView, dropCursor, highlightActiveLine, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
 import { HighlightStyle, bracketMatching, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
@@ -36,9 +36,9 @@ const editorTheme = EditorView.theme({
   ".cm-content": {
     maxWidth: "var(--content-width)",
     margin: "0 auto",
-    // Horizontal padding must match MarkdownPreview's px-8 so both modes wrap
-    // at the same text width.
-    padding: "20px 32px 160px",
+    // Match MarkdownPreview's responsive inset so both modes wrap identically.
+    padding: "32px clamp(16px, 6%, 40px) 192px",
+    lineBreak: "strict",
     caretColor: "var(--accent)",
     // Same body colour as the reading view: theme palette when md_colors_fixed
     // is off, the pinned setting when it is on.
@@ -53,16 +53,16 @@ const editorTheme = EditorView.theme({
   },
   ".cm-line": { padding: "0" },
   // Heading lines mirror the reading view (.markdown-preview h1..h6):
-  // line-height 1.3 and 1.2em/0.45em vertical margins relative to each
+  // line-height 1.35 and 1.25em/0.4em vertical margins relative to each
   // level's own font size. Padding instead of margin so CodeMirror's line
   // height measurement (getBoundingClientRect) includes the spacing.
-  ".cm-line.cm-md-heading": { lineHeight: "1.3" },
-  ".cm-line.cm-md-heading-1": { paddingTop: "1.92em", paddingBottom: "0.72em" },
-  ".cm-line.cm-md-heading-2": { paddingTop: "1.68em", paddingBottom: "0.63em" },
-  ".cm-line.cm-md-heading-3": { paddingTop: "1.464em", paddingBottom: "0.549em" },
-  ".cm-line.cm-md-heading-4": { paddingTop: "1.32em", paddingBottom: "0.495em" },
-  ".cm-line.cm-md-heading-5": { paddingTop: "1.2em", paddingBottom: "0.45em" },
-  ".cm-line.cm-md-heading-6": { paddingTop: "1.2em", paddingBottom: "0.45em" },
+  ".cm-line.cm-md-heading": { lineHeight: "1.35" },
+  ".cm-line.cm-md-heading-1": { paddingTop: "2.375em", paddingBottom: "0.76em" },
+  ".cm-line.cm-md-heading-2": { paddingTop: "1.9em", paddingBottom: "0.608em" },
+  ".cm-line.cm-md-heading-3": { paddingTop: "1.575em", paddingBottom: "0.504em" },
+  ".cm-line.cm-md-heading-4": { paddingTop: "1.4em", paddingBottom: "0.448em" },
+  ".cm-line.cm-md-heading-5": { paddingTop: "1.3em", paddingBottom: "0.416em" },
+  ".cm-line.cm-md-heading-6": { paddingTop: "1.25em", paddingBottom: "0.4em" },
   // The reading view drops the first element's top margin; do the same here.
   ".cm-content > .cm-line:first-child": { paddingTop: "0" },
   // Adjacent headings: the reading view's margins collapse so the gap equals
@@ -74,10 +74,13 @@ const editorTheme = EditorView.theme({
     border: "none",
     color: "rgb(var(--c-faint))",
   },
-  ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "transparent" },
+  "&.cm-focused .cm-line.cm-activeLine": {
+    backgroundColor: "rgb(var(--accent-rgb) / 0.045)",
+    boxShadow: "-3px 0 0 rgb(var(--accent-rgb) / 0.42)",
+  },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--accent)" },
-  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
-    backgroundColor: "rgb(var(--accent-rgb) / 0.18)",
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content::selection, .cm-content ::selection": {
+    backgroundColor: "rgb(var(--accent-rgb) / 0.30)",
   },
   ".cm-searchMatch": {
     backgroundColor: "rgb(var(--accent-rgb) / 0.22)",
@@ -107,11 +110,11 @@ const editorTheme = EditorView.theme({
 // Heading/bold colors follow the Obsidian extended palette (see --md-* vars
 // in index.css) so the editor matches the reading view
 const highlightStyle = HighlightStyle.define([
-  { tag: t.heading1, fontSize: "1.6em", fontWeight: "700", color: "var(--md-h1)" },
-  { tag: t.heading2, fontSize: "1.4em", fontWeight: "700", color: "var(--md-h2)" },
-  { tag: t.heading3, fontSize: "1.22em", fontWeight: "600", color: "var(--md-h3)" },
-  { tag: t.heading4, fontSize: "1.1em", fontWeight: "600", color: "var(--md-h4)" },
-  { tag: t.heading5, fontWeight: "600", color: "var(--md-h5)" },
+  { tag: t.heading1, fontSize: "1.9em", fontWeight: "700", color: "var(--md-h1)" },
+  { tag: t.heading2, fontSize: "1.52em", fontWeight: "700", color: "var(--md-h2)" },
+  { tag: t.heading3, fontSize: "1.26em", fontWeight: "600", color: "var(--md-h3)" },
+  { tag: t.heading4, fontSize: "1.12em", fontWeight: "600", color: "var(--md-h4)" },
+  { tag: t.heading5, fontSize: "1.04em", fontWeight: "600", color: "var(--md-h5)" },
   { tag: t.heading6, fontWeight: "600", color: "var(--md-h6)" },
   // One rule per construct — a later matching rule REPLACES an earlier one
   // entirely (no per-property merge), so splitting color/weight across two
@@ -204,6 +207,7 @@ export function buildExtensions(hooks: LivePreviewHooks & {
     // multi-line highlights align strictly with visible text instead of
     // extending over the hidden line-start syntax ("- ", "> ", "## ")
     dropCursor(),
+    highlightActiveLine(),
     EditorState.allowMultipleSelections.of(true),
     bracketMatching(),
     indentCompartment.of(indentUnit.of(" ".repeat(options.indentWidth))),

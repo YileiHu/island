@@ -7,6 +7,8 @@ import { useHorizontalWheel } from "../lib/useHorizontalWheel";
 export interface TabStripItem {
   id: string;
   title: string;
+  tooltip?: string;
+  paneLabel?: string;
   icon: ReactNode;
 }
 
@@ -45,32 +47,35 @@ function TabContent({
       style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
       data-tab-active={active ? "true" : undefined}
       data-active={active ? "true" : undefined}
-      onClick={onSelect}
       onContextMenu={onContextMenu}
       onAuxClick={(e) => {
         if (e.button === 1) onClose();
       }}
-      title={item.id}
-      className={`group relative flex items-center gap-1.5 pl-3 pr-1.5 text-caption cursor-pointer select-none whitespace-nowrap flex-shrink-0 rounded-pill border transition-colors ${
-        chrome ? "h-8" : "h-7"
+      title={item.tooltip ?? item.title}
+      className={`group relative flex items-center pr-1 cursor-pointer select-none whitespace-nowrap flex-shrink-0 rounded-pill border transition-colors ${
+        chrome ? "h-8 text-control" : "h-7 text-caption"
       } ${
         active
-          ? "theme-active theme-hover theme-hover-accent border-transparent font-medium"
-          : "theme-hover border-transparent text-muted hover:text-secondary hover:bg-tint/[0.05]"
+          ? "theme-active theme-hover theme-hover-accent border-transparent font-semibold"
+          : "theme-hover border-transparent text-tertiary hover:text-primary hover:bg-tint/[0.05]"
       }`}
     >
-      {item.icon}
-      {/* Reserve the active (medium) width so selecting a tab does not change
-          the pill width; same trick as SegmentedToggle. */}
-      <span className="grid max-w-[160px]">
-        <span
-          aria-hidden
-          className="invisible col-start-1 row-start-1 min-w-0 truncate font-medium"
-        >
-          {item.title}
+      <button
+        type="button"
+        aria-current={active ? "page" : undefined}
+        onClick={onSelect}
+        className="flex h-full items-center gap-2 rounded-pill pl-3 pr-1 focus-visible:outline-offset-[-2px]"
+      >
+        {item.icon}
+        {/* Reserve the selected weight to keep neighbours still on activation. */}
+        <span className="grid max-w-[160px]">
+          <span aria-hidden className="invisible col-start-1 row-start-1 min-w-0 truncate font-semibold">
+            {item.title}
+          </span>
+          <span className="col-start-1 row-start-1 min-w-0 truncate">{item.title}</span>
         </span>
-        <span className="col-start-1 row-start-1 min-w-0 truncate">{item.title}</span>
-      </span>
+        {item.paneLabel && <span className="text-caption font-medium">{item.paneLabel}</span>}
+      </button>
       <Button
         variant="ghost"
         size="icon-xs"
@@ -79,6 +84,7 @@ function TabContent({
           onClose();
         }}
         title={closeLabel}
+        aria-label={`${closeLabel} ${item.title}`}
         className="tab-close"
       >
         <X size={11} />
@@ -92,6 +98,7 @@ function TabOverlayContent({ item }: { item: TabStripItem }) {
     <>
       {item.icon}
       <span className="max-w-[160px] truncate">{item.title}</span>
+      {item.paneLabel && <span className="text-caption font-medium">{item.paneLabel}</span>}
       <X size={11} className="ml-1 text-muted" />
     </>
   );
@@ -128,25 +135,19 @@ export default function TabStrip({
     setOverflow((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
   };
 
-  // Overflow fades come from measuring, so they need the element itself.
+  // Keep the selected tab in view when the window narrows or tabs reorder.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    updateOverflow();
-    const observer = new ResizeObserver(updateOverflow);
+    const reveal = () => {
+      el.querySelector<HTMLElement>('[data-tab-active="true"]')
+        ?.scrollIntoView({ inline: "nearest", block: "nearest" });
+      updateOverflow();
+    };
+    const observer = new ResizeObserver(reveal);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
-
-  useEffect(updateOverflow, [items]);
-
-  // Keep the active tab visible when it changes via sidebar or deep link
-  useEffect(() => {
-    if (!activeId) return;
-    scrollRef.current
-      ?.querySelector<HTMLElement>('[data-tab-active="true"]')
-      ?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
-  }, [activeId]);
+  }, [activeId, items]);
 
   return (
     <div
@@ -160,14 +161,15 @@ export default function TabStrip({
         <div
           ref={setScrollEl}
           onScroll={updateOverflow}
-          className="flex-1 flex items-center gap-1.5 px-2 overflow-x-auto scrollbar-none"
+          className="flex-1 flex items-center px-2 scroll-px-5 overflow-x-auto scrollbar-none"
         >
           <SortableList
             direction="horizontal"
+            interactiveChildren
             overlayShape="pill"
-            overlayClassName="flex items-center gap-1.5 pl-3 pr-2 h-7 text-caption whitespace-nowrap"
+            overlayClassName="flex items-center gap-2 pl-3 pr-2 h-8 text-control whitespace-nowrap"
             dropAnimation={false}
-            className="items-center gap-1.5"
+            className="items-center gap-1"
             items={items}
             itemId={(item) => item.id}
             onReorder={(from, to) => onReorder(items[from].id, to)}
@@ -198,7 +200,7 @@ export default function TabStrip({
       {/* Right-side actions: always visible, even with no open tabs */}
       {rightActions && (
         <div
-          className="flex items-center flex-shrink-0 border-l border-line/30 pl-1 pr-1.5"
+          className="ml-6 flex items-center flex-shrink-0 pr-1.5"
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
           {rightActions}

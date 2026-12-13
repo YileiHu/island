@@ -31,6 +31,8 @@ interface Props<T> {
   className?: string;
   /** Horizontal strips must stay on one non-shrinking row; default is vertical. */
   direction?: SortDirection;
+  /** The item already renders keyboard-operable controls, e.g. a document tab. */
+  interactiveChildren?: boolean;
   /** Drag preview chrome: pills for tabs, rows for list items, cards for image tiles. */
   overlayShape?: "row" | "pill" | "card";
   /** Extra classes for the drag preview wrapper (padding / height / layout). */
@@ -42,13 +44,18 @@ interface Props<T> {
 function SortableRow({
   id,
   horizontal,
+  interactiveChildren,
   children,
 }: {
   id: string;
   horizontal: boolean;
+  interactiveChildren: boolean;
   children: ReactNode;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    attributes: interactiveChildren ? { role: "group", tabIndex: -1 } : undefined,
+  });
   const clickGuard = useDragClickGuard(isDragging);
 
   return (
@@ -76,6 +83,7 @@ export default function SortableList<T>({
   renderOverlay,
   className = "",
   direction = "vertical",
+  interactiveChildren = false,
   overlayShape = "row",
   overlayClassName = "",
   dropAnimation = true,
@@ -114,7 +122,7 @@ export default function SortableList<T>({
       >
         <div className={`${horizontal ? "flex flex-shrink-0 " : ""}${className}`}>
           {items.map((item, index) => (
-            <SortableRow key={itemId(item)} id={itemId(item)} horizontal={horizontal}>
+            <SortableRow key={itemId(item)} id={itemId(item)} horizontal={horizontal} interactiveChildren={interactiveChildren}>
               {renderItem(item, index)}
             </SortableRow>
           ))}

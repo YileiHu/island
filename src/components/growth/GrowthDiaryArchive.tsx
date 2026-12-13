@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { scrollBehavior } from "../../lib/motion";
 import {
   BookOpen,
   CalendarDays,
@@ -7,6 +8,8 @@ import {
   LocateFixed,
   Lock,
   Pencil,
+  Sunrise,
+  Sunset,
   Star,
   Trash2,
 } from "lucide-react";
@@ -20,7 +23,6 @@ import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
 import Modal from "../Modal";
 import DiaryRenameModal from "../DiaryRenameModal";
-import SectionCard from "../SectionCard";
 import SelectButton from "../SelectButton";
 import { SkeletonRows } from "../Skeleton";
 import Spinner from "../Spinner";
@@ -245,14 +247,11 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
         ?.querySelector<HTMLElement>(`[data-diary-date="${focusedDate}"]`)
         ?.scrollIntoView({
           block: "center",
-          behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-            ? "auto"
-            : "smooth",
+          behavior: scrollBehavior(),
         });
     });
-    // The CSS animation runs 3.2s (breathing + slow fade); keep the class
-    // slightly longer so its transparent final frame is what gets removed.
-    const timer = setTimeout(() => setFocusedDate(null), 3300);
+    // Leave a steady highlight long enough to find the row after scrolling.
+    const timer = setTimeout(() => setFocusedDate(null), 2000);
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(timer);
@@ -418,54 +417,37 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
   ]);
 
   const toolbar = useMemo<ToolbarContribution>(() => {
-    // Never print the previous year's filtered-to-zero count while the new
-    // year is still loading.
-    const countText = showError
-      ? t["growth.diary.loadFailed"]
-      : displayReady
-        ? t["growth.diary.entries"].replace("{count}", String(yearEntries.length))
-        : t["growth.loading"];
     const canLock = Boolean(vaultPath && diaryReady);
     const canStar = displayReady && (yearEntries.length > 0 || starredOnly);
     const canSupplement = Boolean(vaultPath && diaryReady);
     return {
-      subtitle: (
-        <span className="truncate whitespace-nowrap text-caption text-faint" title={countText}>
-          {countText}
-        </span>
+      tabs: yearOptions.length > 0 && (
+        <SelectButton
+          variant="pill"
+          className="w-28"
+          value={String(effectiveArchiveYear)}
+          options={yearOptions}
+          onChange={(value) => {
+            saveView();
+            const nextYear = Number(value);
+            setArchiveError(false);
+            setFocusedDate(null);
+            setArchiveYear(nextYear);
+            setArchiveMonth(
+              vaultPath ? readDiaryArchive(vaultPath, nextYear)?.view.month ?? null : null,
+            );
+          }}
+          ariaLabel={t["growth.diary.archive"]}
+        />
       ),
-      actions: yearOptions.length > 0 || canStar || canSupplement || (canLock && vaultPath) ? (
+      trailing: canSupplement && (
+        <Button variant="primary" size="xs" onClick={openSupplement}>
+          <CalendarPlus size={16} />
+          {t["growth.diary.supplement"]}
+        </Button>
+      ),
+      actions: canStar || canLock ? (
         <>
-          {yearOptions.length > 0 && (
-            <SelectButton
-              variant="pill"
-              className="w-28"
-              value={String(effectiveArchiveYear)}
-              options={yearOptions}
-              onChange={(value) => {
-                saveView();
-                const nextYear = Number(value);
-                setArchiveError(false);
-                setFocusedDate(null);
-                setArchiveYear(nextYear);
-                setArchiveMonth(
-                  vaultPath ? readDiaryArchive(vaultPath, nextYear)?.view.month ?? null : null,
-                );
-              }}
-              ariaLabel={t["growth.diary.archive"]}
-            />
-          )}
-          {canSupplement && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={t["growth.diary.supplement"]}
-              aria-label={t["growth.diary.supplement"]}
-              onClick={openSupplement}
-            >
-              <CalendarPlus size={14} />
-            </Button>
-          )}
           {canStar && (
             <Button
               variant="ghost"
@@ -475,7 +457,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
               aria-label={t["growth.diary.starOnly"]}
               onClick={() => setStarredOnly((value) => !value)}
             >
-              <Star size={14} fill={starredOnly ? "currentColor" : "none"} />
+              <Star size={16} fill={starredOnly ? "currentColor" : "none"} />
             </Button>
           )}
           {canLock && vaultPath && (
@@ -490,7 +472,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
                 });
               }}
             >
-              <Lock size={14} />
+              <Lock size={16} />
             </Button>
           )}
         </>
@@ -671,11 +653,11 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     <div
       ref={scrollRef}
       onScroll={(event) => { scrollTopRef.current = event.currentTarget.scrollTop; }}
-      className="h-full overflow-y-auto px-4 py-4 [scrollbar-gutter:stable]"
+      className="h-full overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable]"
     >
-      <div className="mx-auto flex w-full max-w-[1120px] flex-col">
-        <header className="flex flex-wrap items-end justify-between gap-3 px-1 pb-3">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <div className="mx-auto flex w-full max-w-6xl flex-col">
+        <header className="flex flex-wrap items-end justify-between gap-3 pb-6">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
             <GrowthDisplayTitle
               as="h2"
               tier="l"
@@ -685,15 +667,14 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
               {visibleYear}
             </GrowthDisplayTitle>
             {!showError ? (
-              <span className="text-caption text-faint">
+              <span className="text-control tabular-nums text-secondary">
                 {displayReady
                   ? t["growth.diary.entries"].replace("{count}", String(yearEntries.length))
                   : t["growth.loading"]}
               </span>
             ) : null}
             {displayReady && yearEntries.length > 0 && (
-              <span className="text-caption text-faint">
-                {"· "}
+              <span className="text-control tabular-nums text-tertiary">
                 {t["growth.diary.chars"].replace(
                   "{count}",
                   totalChars.toLocaleString(lang === "zh" ? "zh-CN" : "en-US"),
@@ -753,7 +734,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
               </div>
             ) : (
               <>
-                <div className="mt-3">
+                <div className="mt-6">
                   <ChipTabs
                     items={monthItems}
                     value={activeMonth}
@@ -767,21 +748,26 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
                 </div>
 
                 {visibleGroups.map(([month, items]) => (
-                  <SectionCard
+                  <section
                     key={month}
-                    title={monthLabel(month, lang)}
-                    count={items.length}
-                    className="mt-3"
-                    bodyClassName="p-3"
+                    className="mt-7"
                     style={activeMonth === "all"
                       ? { contentVisibility: "auto", containIntrinsicSize: "320px" }
                       : undefined}
                   >
+                    <h3 className="mb-2 flex items-baseline gap-2 px-2 text-lg font-semibold text-primary">
+                      {Number(month.slice(5)) <= 6
+                        ? <Sunrise aria-hidden size={17} className="self-center text-[var(--accent-text)]" />
+                        : <Sunset aria-hidden size={17} className="self-center text-[var(--accent-text)]" />}
+                      {monthLabel(month, lang)}
+                      <span className="text-caption font-normal tabular-nums text-tertiary">{items.length}</span>
+                    </h3>
                     <ul>
                       {items.map((entry) => {
                         const taskCount = tasksOnDate(tasks, entry.date).length;
                         const name = names.get(entry.date);
                         const isStarred = starred.has(entry.date);
+                        const excerpt = plainTextExcerpt(entry.preview, 180);
                         // Starred rows tint the label slot with the theme's
                         // emphasis colour so they stand out while scanning.
                         const titleClass = isStarred
@@ -795,18 +781,21 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
                               onPrimaryClick={() => openEntry(entry)}
                               menuItems={entryMenuItems(entry)}
                               className={
-                                focusedDate === entry.date ? "diary-row-locate" : undefined
+                                focusedDate === entry.date ? "diary-row-locate min-h-12" : "min-h-12"
                               }
                               leading={(
-                                <span className="flex w-16 flex-shrink-0 items-baseline gap-1 text-caption tabular-nums">
-                                  <span className="font-medium text-primary">{entry.date.slice(5)}</span>
-                                  <span className="text-meta text-faint">{weekdayShort(entry.date, lang)}</span>
+                                <span className="flex w-16 shrink-0 items-baseline gap-2 tabular-nums">
+                                  <span className="text-section font-semibold text-secondary">{entry.date.slice(-2)}</span>
+                                  <span className="text-caption text-tertiary">{weekdayShort(entry.date, lang)}</span>
                                 </span>
                               )}
                               title={(
-                                <span className={titleClass}>
-                                  {name || plainTextExcerpt(entry.preview, 180) || entry.title}
-                                </span>
+                                <>
+                                  <span className={titleClass}>{name || excerpt || entry.title}</span>
+                                  {name && excerpt && (
+                                    <span className="mt-0.5 block truncate text-caption text-tertiary">{excerpt}</span>
+                                  )}
+                                </>
                               )}
                               meta={(
                                 <span className="flex flex-shrink-0 items-center gap-1">
@@ -816,7 +805,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
                                       title={t["growth.diary.star"]}
                                       aria-label={t["growth.diary.star"]}
                                     >
-                                      <Star size={12} fill="currentColor" />
+                                      <Star size={15} fill="currentColor" />
                                     </span>
                                   )}
                                   {taskCount > 0 && (
@@ -831,7 +820,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
                         );
                       })}
                     </ul>
-                  </SectionCard>
+                  </section>
                 ))}
               </>
             )}

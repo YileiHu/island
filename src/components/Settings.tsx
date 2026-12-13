@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Database, Keyboard, LayoutGrid, Palette, RotateCcw, Search, SlidersHorizontal, SquarePen, Wrench } from "lucide-react";
+import { Check, ChevronRight, Database, Keyboard, LayoutGrid, Palette, RotateCcw, Search, SlidersHorizontal, SquarePen, Wrench } from "lucide-react";
 import { useT } from "../i18n";
 import { useTheme } from "../theme/ThemeProvider";
 import { DEFAULT_THEME_ID } from "../shared/themes";
 import { useSettings } from "../lib/settings";
+import { scrollBehavior } from "../lib/motion";
 import { useWorkspace } from "../lib/workspace/WorkspaceProvider";
 import {
   SETTINGS_OPEN_EVENT,
@@ -17,6 +18,7 @@ import { ModuleSidebar } from "./AppSidebarSlot";
 import NavItem from "./NavItem";
 import { SidebarNavigation } from "./Sidebar";
 import ConfirmDialog from "./ConfirmDialog";
+import { SectionHeader, SettingRow } from "./settings/controls";
 import GeneralSection from "./settings/GeneralSection";
 import VaultsSection from "./settings/VaultsSection";
 import DiarySection from "./settings/DiarySection";
@@ -44,7 +46,8 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
       return "general";
     }
   });
-  const [saved, setSaved] = useState(false);
+  const [saveCount, setSaveCount] = useState(0);
+  const saved = saveCount > 0;
   const [confirmReset, setConfirmReset] = useState(false);
 
   useEffect(() => {
@@ -52,12 +55,12 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
   }, [category]);
 
   useEffect(() => {
-    if (!saved) return;
-    const timer = setTimeout(() => setSaved(false), 2000);
+    if (!saveCount) return;
+    const timer = setTimeout(() => setSaveCount(0), 2000);
     return () => clearTimeout(timer);
-  }, [saved]);
+  }, [saveCount]);
 
-  const flashSaved = useCallback(() => setSaved(true), []);
+  const flashSaved = useCallback(() => setSaveCount((count) => count + 1), []);
 
   useEffect(() => {
     const handler = () => flashSaved();
@@ -76,7 +79,7 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
       if (typeof detail.anchor === "string" && detail.anchor) {
         requestAnimationFrame(() => {
           document.getElementById(detail.anchor as string)?.scrollIntoView({
-            behavior: "smooth",
+            behavior: scrollBehavior(),
             block: "start",
           });
         });
@@ -94,30 +97,49 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
     flashSaved();
   };
 
-  const categories: { key: SettingsCategory; label: string; icon: typeof Database }[] = [
-    { key: "general", label: t["settings.catGeneral"], icon: SlidersHorizontal },
-    { key: "appearance", label: t["settings.catAppearance"], icon: Palette },
-    { key: "vaults", label: t["settings.catLibrary"], icon: Database },
-    { key: "editor", label: t["settings.catEditor"], icon: SquarePen },
-    { key: "canvas", label: t["settings.catCanvas"], icon: LayoutGrid },
-    { key: "search", label: t["settings.catSearch"], icon: Search },
-    { key: "shortcuts", label: t["settings.catShortcuts"], icon: Keyboard },
-    { key: "external", label: t["settings.catExternal"], icon: Wrench },
+  const groups: {
+    title: string;
+    items: { key: SettingsCategory; label: string; icon: typeof Database }[];
+  }[] = [
+    {
+      title: t["settings.groupPersonal"],
+      items: [
+        { key: "general", label: t["settings.catGeneral"], icon: SlidersHorizontal },
+        { key: "appearance", label: t["settings.catAppearance"], icon: Palette },
+      ],
+    },
+    {
+      title: t["settings.groupWorkspace"],
+      items: [
+        { key: "vaults", label: t["settings.catLibrary"], icon: Database },
+        { key: "editor", label: t["settings.catEditor"], icon: SquarePen },
+        { key: "canvas", label: t["settings.catCanvas"], icon: LayoutGrid },
+        { key: "search", label: t["settings.catSearch"], icon: Search },
+      ],
+    },
+    {
+      title: t["settings.groupTools"],
+      items: [
+        { key: "shortcuts", label: t["settings.catShortcuts"], icon: Keyboard },
+        { key: "external", label: t["settings.catExternal"], icon: Wrench },
+      ],
+    },
   ];
-
-  const toolbar = useMemo<ToolbarContribution>(() => {
-    const label = categories.find((entry) => entry.key === category)?.label ?? t["nav.settings"];
-    return {
-      title: (
-        <span className="min-w-0 text-body font-medium text-primary truncate">{label}</span>
-      ),
-      subtitle: saved
-        ? <span className="text-caption text-success whitespace-nowrap">{t["settings.saved"]}</span>
-        : undefined,
-    };
-    // categories is rebuilt each render; category/saved/t drive the visible model
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category, saved, t]);
+  const label = groups.flatMap((group) => group.items).find((entry) => entry.key === category)?.label;
+  const toolbar = useMemo<ToolbarContribution>(() => ({
+    title: (
+      <h1 className="flex min-w-0 items-center gap-2">
+        <span className="shrink-0 text-body font-normal text-tertiary">{t["nav.settings"]}</span>
+        <ChevronRight size={13} className="shrink-0 text-muted" aria-hidden />
+        <span className="truncate" title={label}>{label}</span>
+      </h1>
+    ),
+    subtitle: saved && (
+      <span role="status" className="flex items-center gap-1 whitespace-nowrap text-caption text-success">
+        <Check size={14} aria-hidden />{t["settings.saved"]}
+      </span>
+    ),
+  }), [label, saved, t]);
 
   useToolbarContribution("module:settings", toolbar);
 
@@ -125,45 +147,42 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
     <div className="h-full flex">
       <ModuleSidebar active={active}>
         <CollapsibleSidebar>
-          <nav>
-            <SidebarNavigation className="grid gap-0.5">
-              {categories.map(({ key, label, icon: Icon }) => (
-                <NavItem
-                  key={key}
-                  onClick={() => setCategory(key)}
-                  active={category === key}
-                  leading={<Icon size={14} />}
-                  label={label}
-                />
+          <nav aria-label={t["nav.settings"]}>
+            <SidebarNavigation className="grid gap-5 pt-2">
+              {groups.map(({ title, items }) => (
+                <div key={title} role="group" aria-label={title} className="grid min-w-0 gap-1">
+                  <h2 className="px-3 pb-1 text-caption font-medium text-tertiary">{title}</h2>
+                  {items.map(({ key, label, icon: Icon }) => (
+                    <NavItem
+                      key={key}
+                      onClick={() => setCategory(key)}
+                      active={category === key}
+                      leading={<Icon size={16} />}
+                      label={label}
+                    />
+                  ))}
+                </div>
               ))}
             </SidebarNavigation>
           </nav>
-          {saved && (
-            <div className="px-4 pt-2 mt-2 border-t border-line/50">
-              <span className="text-caption text-success">{t["settings.saved"]}</span>
-            </div>
-          )}
         </CollapsibleSidebar>
       </ModuleSidebar>
 
-      <div className="flex-1 overflow-y-auto p-8">
-        <div className="max-w-3xl">
+      <div key={category} className="min-w-0 flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-8 [scrollbar-gutter:stable]">
+        <div className="mx-auto max-w-3xl">
           {category === "general" && <GeneralSection />}
           {category === "vaults" && (
-            <div>
-              <div className="mb-6">
-                <h4 className="text-body font-semibold text-primary mb-1">{t["settings.catVaults"]}</h4>
-                <p className="text-caption text-muted mb-4">{t["settings.vaultsDesc"]}</p>
+            <div className="space-y-10">
+              <div>
+                <SectionHeader title={t["settings.catVaults"]} description={t["settings.vaultsDesc"]} />
                 <VaultsSection onSaved={flashSaved} />
               </div>
-              <div className="pt-6 border-t border-line/50">
-                <h4 className="text-body font-semibold text-primary mb-1">{t["settings.catPdf"]}</h4>
-                <p className="text-caption text-muted mb-4">{t["settings.pdfDesc"]}</p>
+              <div>
+                <SectionHeader title={t["settings.catPdf"]} description={t["settings.pdfDesc"]} />
                 <PdfSection />
               </div>
-              <div id="settings-diary" className="pt-6 border-t border-line/50 scroll-mt-6">
-                <h4 className="text-body font-semibold text-primary mb-1">{t["settings.catDiary"]}</h4>
-                <p className="text-caption text-muted mb-4">{t["settings.diaryDesc"]}</p>
+              <div id="settings-diary" className="scroll-mt-8">
+                <SectionHeader title={t["settings.catDiary"]} description={t["settings.diaryDesc"]} />
                 <DiarySection onSaved={flashSaved} />
               </div>
             </div>
@@ -175,18 +194,16 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
           {category === "shortcuts" && <ShortcutsSection />}
           {category === "external" && <ExternalSection onSaved={flashSaved} />}
 
-          <div className="mt-10 pt-5 border-t border-line/50 flex items-center justify-between gap-6">
-            <div>
-              <div className="text-body font-medium text-secondary">{t["settings.reset"]}</div>
-              <p className="text-caption text-muted mt-0.5">{t["settings.resetDesc"]}</p>
+          {category === "general" && (
+            <div className="mt-10 border-t border-line pt-5">
+              <SettingRow label={t["settings.reset"]} description={t["settings.resetDesc"]}>
+                <Button variant="secondary" size="sm" onClick={() => setConfirmReset(true)}>
+                  <RotateCcw size={14} />
+                  {t["settings.reset"]}
+                </Button>
+              </SettingRow>
             </div>
-            <div className="flex items-center gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setConfirmReset(true)}>
-                <RotateCcw size={14} />
-                {t["settings.reset"]}
-              </Button>
-            </div>
-          </div>
+          )}
         </div>
       </div>
 

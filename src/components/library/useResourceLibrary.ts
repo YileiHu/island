@@ -20,6 +20,8 @@ export function useResourceLibrary() {
   const [collections, setCollections] = useState<ResourceCollection[]>([]);
   const [ungroupedCount, setUngroupedCount] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [collectionsFailed, setCollectionsFailed] = useState(false);
   const [collectionsLoaded, setCollectionsLoaded] = useState(false);
   const [totalCount, setTotalCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
@@ -40,10 +42,11 @@ export function useResourceLibrary() {
         ? await window.desktop.searchResources(debouncedQuery)
         : await window.desktop.getResources();
       if (request !== resourcesRequestRef.current) return;
+      setLoadFailed(false);
       if (!debouncedQuery.trim()) setTotalCount(all.length);
       setResources(collectionId === null ? all : all.filter((resource) => resource.collectionId === collectionId));
     } catch {
-      // Keep the previous list: a failed refresh must not blank the library.
+      if (request === resourcesRequestRef.current) setLoadFailed(true);
     } finally {
       if (request === resourcesRequestRef.current) setLoaded(true);
     }
@@ -57,10 +60,11 @@ export function useResourceLibrary() {
         ungroupedCount: number;
       };
       if (request !== collectionsRequestRef.current) return;
+      setCollectionsFailed(false);
       setCollections(data.collections);
       setUngroupedCount(data.ungroupedCount);
     } catch {
-      // Keep the previous collections; the next mutation or reload retries.
+      if (request === collectionsRequestRef.current) setCollectionsFailed(true);
     } finally {
       if (request === collectionsRequestRef.current) setCollectionsLoaded(true);
     }
@@ -77,7 +81,7 @@ export function useResourceLibrary() {
   // Collections load after the first render; restore the remembered collection
   // only once and only when it still exists.
   useEffect(() => {
-    if (!collectionsLoaded || selectionRestoredRef.current) return;
+    if (collectionsFailed || !collectionsLoaded || selectionRestoredRef.current) return;
     selectionRestoredRef.current = true;
     if (selectedCollectionId !== null) return;
     void (async () => {
@@ -92,7 +96,7 @@ export function useResourceLibrary() {
         void writeLibrarySelection(selectionKey, null);
       }
     })();
-  }, [collections, collectionsLoaded, selectedCollectionId, selectionKey]);
+  }, [collections, collectionsFailed, collectionsLoaded, selectedCollectionId, selectionKey]);
 
   const setSelectedCollection = useCallback((id: number | null) => {
     setSelectedCollectionIdState(id);
@@ -149,15 +153,15 @@ export function useResourceLibrary() {
     await Promise.all([loadResources(), loadCollections()]);
   }, [loadResources, loadCollections]);
 
-  const addResource = useCallback(async (url: string, title: string, notes: string, collectionId: number | null) => {
-    const created = await window.desktop.addResource(url, title, notes, collectionId);
+  const addResource = useCallback(async (url: string, title: string, notes: string, collectionId: number | null, description: string) => {
+    const created = await window.desktop.addResource(url, title, notes, collectionId, description);
     await Promise.all([loadResources(), loadCollections()]);
     return created;
   }, [loadResources, loadCollections]);
 
   const updateResource = useCallback(
-    async (id: number, url: string, title: string, notes: string, collectionId: number | null) => {
-      const updated = await window.desktop.updateResource(id, url, title, notes, collectionId);
+    async (id: number, url: string, title: string, notes: string, collectionId: number | null, description: string) => {
+      const updated = await window.desktop.updateResource(id, url, title, notes, collectionId, description);
       await Promise.all([loadResources(), loadCollections()]);
       return updated;
     },
@@ -236,7 +240,8 @@ export function useResourceLibrary() {
     resources,
     collections,
     ungroupedCount,
-    loaded,
+    loaded: loaded && collectionsLoaded,
+    loadFailed: loadFailed || collectionsFailed,
     collectionsLoaded,
     totalCount,
     searchQuery,

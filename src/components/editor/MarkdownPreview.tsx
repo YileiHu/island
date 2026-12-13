@@ -222,7 +222,7 @@ export default function MarkdownPreview({ content, assetContext, foldScope, onTo
       ))}
       <div ref={scrollRef} className="preview-scroll h-full overflow-y-auto">
         <div
-          className="mx-auto px-8 pb-40 pt-5"
+          className="mx-auto px-[clamp(16px,6%,40px)] pb-48 pt-8"
           style={{ maxWidth: "var(--content-width)" }}
         >
           {frontmatter && values.show_frontmatter && (

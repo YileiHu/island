@@ -9,6 +9,7 @@ import { useToolbarContribution } from "./toolbar/ToolbarProvider";
 import changelog, { type ChangelogEntry, type ChangelogHighlight } from "../data/changelog";
 import { useT } from "../i18n";
 import { tagColor } from "../lib/colors";
+import { scrollBehavior } from "../lib/motion";
 
 interface MajorGroup {
   major: string;
@@ -47,12 +48,12 @@ export default function ChangelogView({ active }: { active: boolean }) {
   const toolbar = useMemo(
     () => ({
       title: (
-        <span className="min-w-0 truncate text-body font-medium text-primary">
+        <h1 className="min-w-0 truncate" title={t["changelog.title"]}>
           {t["changelog.title"]}
-        </span>
+        </h1>
       ),
       subtitle: selectedGroup ? (
-        <span className="text-caption text-muted whitespace-nowrap">
+        <span className="truncate text-caption tabular-nums text-tertiary" title={selectedRange}>
           v{selectedGroup.major} · {selectedRange}
         </span>
       ) : undefined,
@@ -65,7 +66,7 @@ export default function ChangelogView({ active }: { active: boolean }) {
 
   const selectMajor = (major: string) => {
     setActiveMajor(major);
-    scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    scrollRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() });
   };
 
   const toggle = (key: string) => {
@@ -102,7 +103,7 @@ export default function ChangelogView({ active }: { active: boolean }) {
       <ModuleSidebar active={active}>
         <CollapsibleSidebar>
           <nav>
-            <SidebarNavigation className="grid gap-0.5">
+            <SidebarNavigation className="grid gap-1">
               {groups.map((group, index) => (
                 <Fragment key={group.major}>
                   {index === baselineIndex && baselineIndex > 0 && (
@@ -111,7 +112,7 @@ export default function ChangelogView({ active }: { active: boolean }) {
                   <NavItem
                     onClick={() => selectMajor(group.major)}
                     active={activeMajor === group.major}
-                    leading={<Layers size={14} />}
+                    leading={<Layers size={16} />}
                     label={`v${group.major}`}
                     trailing={group.entries[0]?.version ?? ""}
                   />
@@ -122,8 +123,8 @@ export default function ChangelogView({ active }: { active: boolean }) {
         </CollapsibleSidebar>
       </ModuleSidebar>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto p-8">
-        <div className="max-w-3xl">
+      <div ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-8 [scrollbar-gutter:stable]">
+        <div className="mx-auto max-w-4xl">
 
           {selectedGroup.entries.map((entry, entryIndex) => {
             const changes = entry.changes ?? [];
@@ -133,24 +134,22 @@ export default function ChangelogView({ active }: { active: boolean }) {
             return (
               <section
                 key={entry.version}
-                className={`scroll-mt-6 ${entryIndex > 0 ? "mt-6 border-t border-line/60 pt-6" : ""}`}
+                className={`scroll-mt-6 ${entryIndex > 0 ? "mt-10" : ""}`}
               >
-                <div className="mb-2.5 flex items-center gap-2">
-                  <GlowBadge tone="accent" intensity={0.55} className="font-semibold">
-                    v{entry.version}
-                  </GlowBadge>
+                <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <h2 className="text-2xl font-semibold leading-tight tabular-nums text-primary">v{entry.version}</h2>
                   {isLatest && (
-                    <span className="inline-flex items-center gap-1 text-meta text-faint">
+                    <GlowBadge tone="accent" intensity={0.55} className="gap-1">
                       <Sparkles size={12} />
                       {t["changelog.latest"]}
-                    </span>
+                    </GlowBadge>
                   )}
-                  <span className="ml-auto text-caption text-muted">{entry.date}</span>
+                  <span className="ml-auto text-control tabular-nums text-tertiary">{entry.date}</span>
                 </div>
-                <p className="text-body leading-relaxed text-secondary">{entry.summary}</p>
+                <p className="max-w-prose text-body leading-7 text-secondary">{entry.summary}</p>
 
                 {featured && (
-                  <div className="mt-4 grid grid-cols-2 gap-2.5">
+                  <div className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-4">
                     {entry.highlights!.map((highlight, index) => {
                       const key = `highlight:${entry.version}:${index}`;
                       return (
@@ -176,7 +175,7 @@ export default function ChangelogView({ active }: { active: boolean }) {
                       type="button"
                       onClick={() => toggle(`changes:${entry.version}`)}
                       aria-expanded={changesOpen}
-                      className={`inline-flex items-center gap-1 text-caption text-muted hover:text-secondary transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1 text-caption tabular-nums text-tertiary hover:text-secondary transition-colors cursor-pointer ${
                         featured ? "mt-3" : "mt-2"
                       }`}
                     >
@@ -189,10 +188,10 @@ export default function ChangelogView({ active }: { active: boolean }) {
                         : t["changelog.showDetails"].replace("{count}", String(changes.length))}
                     </button>
                     {changesOpen && (
-                      <ul className="mt-3 space-y-2">
+                      <ul className="mt-4 space-y-3">
                         {changes.map((change, i) => (
-                          <li key={i} className="flex items-start gap-2 text-body text-muted">
-                            <GitCommit size={14} className="mt-0.5 flex-shrink-0 text-faint" />
+                          <li key={i} className="flex items-start gap-3 text-body leading-relaxed text-secondary">
+                            <GitCommit size={14} className="mt-1 flex-shrink-0 text-tertiary" />
                             <span className="min-w-0 flex-1 break-words">{change}</span>
                           </li>
                         ))}
@@ -223,15 +222,15 @@ function HighlightCard({ highlight, expanded, onToggle, itemCountLabel }: Highli
     <div
       className={`rounded-card border bg-[var(--c-card)] ${
         expanded
-          ? "border-strong shadow-popover"
-          : "card-interactive border-strong/50 hover:border-strong"
+          ? "border-[var(--accent-border)]"
+          : "card-interactive border-tint/[0.06] hover:border-strong"
       }`}
     >
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={expanded}
-        className="flex w-full items-start gap-3 p-3.5 text-left cursor-pointer"
+        className="flex w-full cursor-pointer items-start gap-3 rounded-card p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
       >
         <span
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control"
@@ -249,18 +248,18 @@ function HighlightCard({ highlight, expanded, onToggle, itemCountLabel }: Highli
               className={`shrink-0 text-muted transition-transform ${expanded ? "rotate-180" : ""}`}
             />
           </span>
-          <span className="mt-0.5 block text-caption leading-relaxed text-muted">
+          <span className="mt-1 block text-control leading-relaxed text-tertiary">
             {highlight.description}
           </span>
-          <span className="mt-1.5 block text-meta text-faint">{itemCountLabel}</span>
+          <span className="mt-2 block text-caption tabular-nums text-tertiary">{itemCountLabel}</span>
         </span>
       </button>
       {expanded && (
-        <ul className="space-y-1.5 border-t border-line/60 px-3.5 py-3">
+        <ul className="space-y-2 pb-4 pl-16 pr-4">
           {highlight.items.map((item, i) => (
-            <li key={i} className="flex items-start gap-2 text-caption text-muted">
+            <li key={i} className="flex items-start gap-2 text-control text-tertiary">
               <span
-                className="mt-[7px] h-1 w-1 shrink-0 rounded-full"
+                className="mt-2 h-1 w-1 shrink-0 rounded-full"
                 style={{ backgroundColor: color.bar }}
               />
               <span className="min-w-0 flex-1 break-words leading-relaxed">{item}</span>

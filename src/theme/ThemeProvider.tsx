@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useLayoutEffect, useCallback, useMemo, type ReactNode } from "react";
 import {
   DEFAULT_THEME_ID,
   resolveAppearance,
@@ -16,9 +16,10 @@ const ThemeContext = createContext<{
   setTheme: (id: string) => void;
   themeId: string;
   mode: ColorMode;
+  systemDark: boolean;
   /** The mode that actually applies (a single-mode theme pins this). */
   resolvedMode: ColorModeName;
-  /** True when the theme forced a mode because the requested one is unsupported. */
+  /** Single-mode themes temporarily lock both appearance pickers. */
   pinned: boolean;
   setMode: (mode: ColorMode) => void;
 }>({
@@ -26,6 +27,7 @@ const ThemeContext = createContext<{
   setTheme: () => {},
   themeId: DEFAULT_THEME_ID,
   mode: "dark",
+  systemDark: true,
   resolvedMode: "dark",
   pinned: false,
   setMode: () => {},
@@ -170,7 +172,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     applyAppearance(appearance);
   }, [appearance]);
 
@@ -204,8 +206,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const theme = appearance.theme;
   const value = useMemo(
-    () => ({ theme, setTheme, themeId, mode, resolvedMode, pinned, setMode }),
-    [theme, setTheme, themeId, mode, resolvedMode, pinned, setMode],
+    () => ({ theme, setTheme, themeId, mode, systemDark, resolvedMode, pinned, setMode }),
+    [theme, setTheme, themeId, mode, systemDark, resolvedMode, pinned, setMode],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

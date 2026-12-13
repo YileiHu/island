@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { FolderSearch } from "lucide-react";
 import Button from "../Button";
 import Input from "../Input";
@@ -6,40 +6,37 @@ import SelectButton, { type SelectOption } from "../SelectButton";
 
 export type { SelectOption };
 
-export function SettingRow({
-  label,
-  description,
-  children,
-}: {
+interface SettingProps {
   label: ReactNode;
   description?: ReactNode;
   children: ReactNode;
-}) {
+}
+
+function SettingLabel({ label, description }: Pick<SettingProps, "label" | "description">) {
   return (
-    <div className="flex items-center justify-between gap-6 px-4 py-3 bg-surface rounded-control border border-line/50">
-      <div className="min-w-0">
-        <div className="text-body font-medium text-secondary">{label}</div>
-        {description && <p className="text-caption text-muted mt-0.5">{description}</p>}
-      </div>
-      <div className="flex-shrink-0">{children}</div>
+    <div className="min-w-0">
+      <div className="text-body font-medium text-primary">{label}</div>
+      {description && <p className="mt-1 text-control leading-relaxed text-tertiary">{description}</p>}
     </div>
   );
 }
 
-export function SettingBlock({
-  label,
-  description,
-  children,
-}: {
-  label: ReactNode;
-  description?: ReactNode;
-  children: ReactNode;
-}) {
+export function SettingRow({ label, description, children }: SettingProps) {
   return (
-    <div className="px-4 py-3 bg-surface rounded-control border border-line/50">
-      <div className="text-body font-medium text-secondary">{label}</div>
-      {description && <p className="text-caption text-muted mt-0.5">{description}</p>}
-      <div className="mt-2.5">{children}</div>
+    <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-2">
+      <div className="min-w-0 flex-[1_1_14rem]">
+        <SettingLabel label={label} description={description} />
+      </div>
+      <div className="max-w-full shrink-0">{children}</div>
+    </div>
+  );
+}
+
+export function SettingBlock({ label, description, children }: SettingProps) {
+  return (
+    <div className="space-y-3 py-2">
+      <SettingLabel label={label} description={description} />
+      <div>{children}</div>
     </div>
   );
 }
@@ -183,56 +180,13 @@ export function TextField({
   );
 }
 
-// Slider previews while dragging and persists on release/keyup. The displayed
-// value tracks the draft so the label updates during the drag.
-export function Slider({
-  value,
-  min,
-  max,
-  step,
-  format,
-  onChange,
-}: {
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  format?: (value: number) => string;
-  onChange: (value: number) => void;
-}) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const commit = () => {
-    if (draft !== value) onChange(draft);
-  };
-  const progress = max > min ? ((draft - min) / (max - min)) * 100 : 0;
-  return (
-    <div className="flex items-center gap-3 w-64">
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={draft}
-        onChange={(e) => setDraft(Number(e.target.value))}
-        onPointerUp={commit}
-        onKeyUp={commit}
-        onBlur={commit}
-        style={{ "--slider-progress": `${progress}%` } as CSSProperties}
-        className="flex-1 cursor-pointer"
-      />
-      <span className="w-16 text-right text-caption text-tertiary tabular-nums">
-        {format ? format(draft) : draft}
-      </span>
-    </div>
-  );
-}
+export { Slider } from "../Slider";
 
 export function SectionHeader({ title, description }: { title: string; description?: string }) {
   return (
-    <div className="mb-5">
-      <h3 className="text-section font-semibold text-primary mb-1">{title}</h3>
-      {description && <p className="text-caption text-muted">{description}</p>}
+    <div className="mb-6">
+      <h2 className="break-words text-2xl font-semibold leading-tight text-primary">{title}</h2>
+      {description && <p className="mt-2 max-w-prose text-body leading-relaxed text-tertiary">{description}</p>}
     </div>
   );
 }

@@ -38,7 +38,7 @@ export default function GrowthLevelBar({
   const targetIndex = targetLevel === null ? null : levelIndex(targetLevel);
   const grade = levelGrade(level);
   const widthClass = size === "lg" ? "w-60" : "w-28";
-  const heightClass = size === "lg" ? "h-4" : "h-3";
+  const heightClass = size === "lg" ? "h-3.5" : "h-2.5";
   // The skew makes each segment overhang its flex box by height * tan(18°).
   const padClass = size === "lg" ? "px-1.5" : "px-1";
   // Inside a track the rail and the bars share the same skew, so the track's
@@ -64,7 +64,7 @@ export default function GrowthLevelBar({
             style={
               !sovereign && (active || passed)
                 ? {
-                    filter: `drop-shadow(0 0 ${active ? 4 : 2}px ${palette.bar}${
+                    filter: `drop-shadow(0 0 ${active ? 3 : 1}px ${palette.bar}${
                       active ? "88" : "44"
                     })`,
                   }
@@ -109,7 +109,7 @@ export default function GrowthLevelBar({
 
   return (
     <span
-      className={`flex ${widthClass} max-w-full flex-col gap-0.5`}
+      className={`flex ${widthClass} max-w-full flex-col gap-1.5`}
       aria-label={grade}
     >
       {track ? (
@@ -126,7 +126,7 @@ export default function GrowthLevelBar({
       )}
       {showScale && (
         <span
-          className={`flex justify-between text-meta leading-none text-faint ${scalePadClass}`}
+          className={`flex justify-between text-caption leading-none text-tertiary ${scalePadClass}`}
         >
           <span
             style={{

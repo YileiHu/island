@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Monitor, Moon, Palette, Sun } from "lucide-react";
+import { Lock, Monitor, Moon, Palette, Sun } from "lucide-react";
+import Badge from "./Badge";
 import Button from "./Button";
 import { DropdownMenu } from "./DropdownMenu";
 import SegmentedToggle from "./SegmentedToggle";
@@ -28,7 +29,7 @@ export default function ThemeQuickMenu() {
         aria-expanded={open}
         active={open}
       >
-        <Palette size={16} strokeWidth={1.5} />
+        <Palette size={16} strokeWidth={1.75} />
       </Button>
 
       <DropdownMenu
@@ -37,9 +38,15 @@ export default function ThemeQuickMenu() {
         anchorRef={anchorRef}
         align="right"
       >
-        <div className="w-72 p-1.5">
-          <div className="px-1 pb-2 text-caption font-medium text-secondary">
+        <div className="w-80 p-1.5">
+          <div className="mb-2 flex min-h-5 items-center justify-between gap-2 px-1 text-caption font-medium text-secondary">
             {t["settings.colorMode"]}
+            {pinned && (
+              <Badge variant="outline" title={lockedHint} className="gap-1">
+                <Lock size={10} aria-hidden />
+                {t[resolvedMode === "dark" ? "settings.themeDarkOnly" : "settings.themeLightOnly"]}
+              </Badge>
+            )}
           </div>
           <SegmentedToggle<ColorMode>
             value={pinned ? resolvedMode : mode}
@@ -52,9 +59,6 @@ export default function ThemeQuickMenu() {
               { value: "system", label: t["settings.modeSystem"], icon: Monitor, disabled: pinned },
             ]}
           />
-          {pinned && (
-            <p className="px-1 pt-2 text-meta leading-relaxed text-muted">{lockedHint}</p>
-          )}
 
           <div className="border-t border-strong/50 my-3" />
 

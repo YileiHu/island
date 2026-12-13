@@ -1,18 +1,18 @@
 # 项目记忆
 
-> 最后核对：v2.2.2（2026-12-12）。历史按需搜 [决策归档](decisions-archive.md)。
+> 最后核对：v2.2.2（2026-12-13）。历史按需搜 [决策归档](decisions-archive.md)。
 
 ## 1. 当前状态
 
 - 版本 `2.2.2`：Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3；安卓同步任务、日记和照片。UI 手动验收。
 - 进程边界：渲染层没有 Node 权限，所有 DB / 文件操作经 `window.desktop` IPC；跨进程模型只在 `src/shared/models.ts`，DB 行在 `electron/database.ts` 边界映射成 camelCase + boolean。
-- 文档分层见 `docs/index.md`「信息分层」；历史决策只在 `docs/ai/decisions-archive.md`。
+- 文档分层见 `docs/index.md`。
 - 编辑器：Markdown 源码是唯一持久化；阅读 markdown-it、编辑 CodeMirror 6 decoration；块编辑走 `BlockSession` / container spec。frontmatter 在阅读与编辑视图都是只读卡片。
 - 资料库：笔记库 / PDF 库 / 白板库 / 网页资源共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd`；收藏集单一归属（未分组 = 不属于任何收藏集）。
 - 养成：能力是唯一评分锚点；等级 C–SSS 是唯一手动声明。挑战 / 赛季 / 作品 / 任务构成主流程；预测、自知度、说明书、他评、能力前置树、置信系统均已删除。
 - 日记：独立私密仓库（`growth_diary_vault`），普通 Markdown `<vault>/<YYYY>/<YYYY-MM-DD>.md`，无 frontmatter、不进资料库 / SQLite / 养成备份；今天 / 归档两个侧栏页；编年史读取当年热力图。
 - 日记元数据：`diary-activity.json`（userData，日期 + 字数，锁定可读）；`<vault>/.vault-meta` 下的 `diary-marks.json`（星标日期）与 `diary-names.json`（展示名，用于日记工具栏、归档列表和热力图提示）；侧车仅解锁态读写。
-- UI 体系：颜色 / 圆角 / 主题用语义 token；Button 固定 5 variant × 4 size；Modal 三档（sm/md、lg、document）+ `variant="media"` 媒体舞台（仅 `ImageViewer`）；`ItemRow` 行尾不放操作、内容 modal 不放删除；控件映射与复用登记由 `docs:check` 强制。
+- UI：语义 token；Button 5 variant × 4 size；Modal 三档 + media（仅 `ImageViewer`）；`ItemRow` 行尾无操作，内容弹窗无删除；`docs:check` 校验控件复用。
 - 工作区：`workspace_v1` 保存现场，hydrate 合并旧标签并丢弃缺失文件；关闭行为 / 托盘 / 开机启动可配置；全局「呼出主界面」快捷键。
 - 数据：SQLite 只做索引与事务数据；收藏集 / 白板分组 / 日记星标用 `.vault-meta` sidecar；养成备份 `growth-backup` 当前 v5。
 - 外部仓库：`D:\MyDocuments\MyNotes` 是独立 git 仓库，收录 `ComputerScience/`、`GameDeveloping/`；`Life/` 被忽略，永不 `git add -f`。
@@ -24,7 +24,7 @@
 - 下拉/浮层定位要按**锚点几何**封顶（下方 `top`、上方 `bottom`，`max-height` = 该侧剩余空间），菜单自身高度只用来选方向；用测量高度反推 `max-height` 会在 border-box 下差 1–2px，表现为每次打开都有细滚动条。
 - 路径比较必须走 `pathKey`/`normalizePath`；Windows/macOS 大小写不敏感。
 - 笔记保存要把真实 mtime 写进 DB，否则 watcher 会重复扫描。
-- 冷启动回日历只在 `WorkspaceProvider.hydrate` 里做；不要监听窗口 `focus`/托盘显示去切模块，否则托盘恢复会丢现场；托盘重建窗口必须走 `createWindow(true)`，否则 `?restore-workspace=1` 丢失、现场无法恢复。
+- 仅 `WorkspaceProvider.hydrate` 冷启动回日历。聚焦与托盘恢复保留现场，托盘重建用 `createWindow(true)` 传 `?restore-workspace=1`。
 - 托盘驻留/`--hidden` 启动时没有主窗口：`window-all-closed` 必须放行，否则关掉快速记录小窗会把应用一起退出。
 - `app.setLoginItemSettings` 只在打包版写（开发模式注册的是 electron.exe）；托盘图标依赖 `public/icon-16.png` 被打包。
 - 私密库锁定后标签会关闭、索引不可用；不要把它当 bug。
@@ -32,7 +32,7 @@
 - 资料库 `CanvasGroup`（侧栏分组）与画布 `CanvasGroup`（内部容器）是两个类型，不要混用。
 - 编辑器块编辑必须走 `BlockSession`/container spec；直接 focus 子编辑器会破坏选区恢复。
 - `LibraryRef` 增加 `resources` 后，所有读取 `library.vaultPath` 的分支必须先窄化（`note`/`canvas`）；网页资源不是 `vault_paths` 仓库，不要给它路径、扫描、watcher 或私密逻辑。
-- 资料库分组统一走 `LibraryGroup` + `GroupNavRow` / `SectionCard` / `CollectionDialogs`；新增来源不要复制侧栏行、对话框或 `useLibraryDnd` 的状态机。
+- 新增资料库来源复用上述分组、弹窗和拖拽组件。
 - `docs/reference/*` 是生成物；改源码后跑 `npm run docs`，不要手改。`DEFAULT_SETTINGS` / `SETTING_META` 里不能写行注释（生成器按逗号切分，会把注释并进键名）。
 - 发布前核对 `release/latest.yml` 与实际安装包文件名（历史上出现过不一致）。
 
@@ -67,8 +67,8 @@
 - **D-173** 正文右键与顶栏共用插入清单，支持剪贴板操作。
 - **D-174** 今天与过往日记、普通笔记、白板均从标题旁铅笔打开重命名弹窗。日记写展示名侧车，笔记和白板在草稿保存成功后改文件名并迁移分组路径。
 - **D-175** 列表样式统一：marker 用 CSS 手绘，阅读与实时预览共用 `--md-list-*`；无序取 `--accent-2`，有序为正文同号等宽数字（无底块、右对齐），todo 保留原生 `<input>` 只换外观。
-- **D-176** 笔记标题/加粗跟主题走：`mdPalettes.ts` 按主题给 dark/light 配色，`applyAppearance` 写 `--theme-md-*`；`md_colors_fixed` 默认关，关时 `--md-*` 跟随主题，开时用手选固定色。
-- **D-177** 正文色并入主题配色：`mdPalette.body` 缺省 = `--c-primary`，加「正文」行与 `md_body_dark/light`；标题三色避开 `bold` 与正文；双色板由 `ThemeDef.duotone` 显式开启。
+- **D-176** `applyAppearance` 从 `mdPalettes.ts` 写 `--theme-md-*`。`--md-*` 默认跟主题，开 `md_colors_fixed` 后用手选色。
+- **D-177** `mdPalette.body` 默认 `--c-primary`，可固定 `md_body_dark/light`。标题三色避开加粗和正文。双色板需 `ThemeDef.duotone`。
 - **D-179** 笔记大纲用主题色标记当前位置，留白不足时禁止展开。阅读与编辑统一按中线跳转和跟踪。
 - **D-180** 提示块弹窗，禁止新增嵌套。
 - **D-181** 作品说明与挑战过程共用编辑区。
@@ -77,9 +77,16 @@
 - **D-184** 安卓经配对 HTTPS 同步任务（含安排日期）与日记。日记须解锁，任务按字段防冲突。
 
 - **D-185** 赛季段位取代海报，最高 Genesis 600 分；结算冻结 `final_tier`；挑战必挂赛季。
-- **D-186** 赛季=自然季度：当前季度由 `getGrowthState` 自动建，只能改名不能新建；编辑弹窗内置结算；无主题色与封面；编年史固定四槽，空缺放空盾牌；不可删除。
+- **D-186** `getGrowthState` 按自然季度自动建当前赛季，禁手建/删除，编辑弹窗可改名和结算。无主题色和封面，编年史四槽缺位用空盾牌。
 - **D-189** 挑战按难度 C–SSS 计 25/40/50/75/100/150 分；取消高难度概念与标题强调；难度提示综合能力/工作量/意义。
 - **D-190** 段位徽章 = 统一底板 + 各档浮雕；段位色进 `SEASON_RANK_COLORS`。
+- **D-191** 资料库搜索和创建常驻，统一侧栏折叠与分屏焦点。
+- **D-192** 今天页专注时临时隐藏两栏，日记锁定不影响任务。
+- **D-193** 专注写作保留分屏挂载，PDF 进度限本次会话。
+- **D-194** 单模式主题锁定显示，保留色彩偏好。动效遵循系统设置。
+- **D-195** 普通分组用标题和留白，卡片取舍见 UI 指南。
+- **D-196** 模式与主操作常驻，父级只强调图标。
+- **D-197** 网站摘要与备注分列，旧资源按需抓取。
 
 ## 4. 历史决策
 

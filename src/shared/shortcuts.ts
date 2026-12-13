@@ -1,8 +1,8 @@
-export type ShortcutAction = "focusSearch" | "toggleReadEdit" | "quickCapture" | "showMain";
+export type ShortcutAction = "focusSearch" | "toggleReadEdit" | "quickCapture" | "showMain" | "writingFocus";
 
 export type ShortcutMap = Record<ShortcutAction, string>;
 
-export const SHORTCUT_ACTIONS = ["focusSearch", "toggleReadEdit", "quickCapture", "showMain"] as const;
+export const SHORTCUT_ACTIONS = ["focusSearch", "toggleReadEdit", "quickCapture", "showMain", "writingFocus"] as const;
 
 // Actions registered with the OS (they work while Island is unfocused or only
 // lives in the tray). Everything else is handled by the renderer keydown.
@@ -13,6 +13,7 @@ export type GlobalShortcutAction = (typeof GLOBAL_SHORTCUT_ACTIONS)[number];
 export const DEFAULT_SHORTCUTS: ShortcutMap = {
   focusSearch: "Ctrl+F",
   toggleReadEdit: "Ctrl+E",
+  writingFocus: "Ctrl+Shift+F",
   quickCapture: "Ctrl+Shift+N",
   showMain: "Ctrl+Shift+M",
 };

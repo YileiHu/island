@@ -20,7 +20,13 @@ export interface NoteContentHit extends NoteRef {
   snippet: string;
 }
 
+export interface PageMetadata {
+  title: string;
+  description: string;
+}
+
 export interface Resource {
+  description: string;
   id: number;
   url: string;
   title: string;

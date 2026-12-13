@@ -151,6 +151,7 @@ export default function ChipTabs<T extends string | number>({
           key="__all__"
           type="button"
           role="tab"
+          title={allLabel}
           aria-selected={value === null}
           onClick={() => onChange(null)}
           className={chipClass}
@@ -168,6 +169,7 @@ export default function ChipTabs<T extends string | number>({
         type="button"
         role="tab"
         aria-selected={active}
+        title={item.label}
         disabled={item.disabled}
         onClick={() => onChange(active ? null : item.key)}
         className={chipClass}
@@ -198,6 +200,7 @@ export default function ChipTabs<T extends string | number>({
               type="button"
               role="tab"
               aria-selected={activeInMenu}
+              title={activeInMenu ? activeItem.label : moreLabel}
               aria-haspopup="menu"
               aria-expanded={moreOpen}
               onClick={() => setMoreOpen((open) => !open)}

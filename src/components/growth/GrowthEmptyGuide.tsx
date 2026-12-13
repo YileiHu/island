@@ -38,11 +38,11 @@ export default function GrowthEmptyGuide({
           {icon}
         </span>
         {eyebrow && (
-          <p className="mt-6 text-meta font-medium uppercase tracking-[0.18em] text-faint">
+          <p className="mt-6 text-caption font-medium uppercase tracking-[0.12em] text-tertiary">
             {eyebrow}
           </p>
         )}
-        <h2 className="mt-2 text-section font-semibold text-primary">{title}</h2>
+        <h2 className="mt-3 text-xl font-semibold text-primary">{title}</h2>
 
         {primary && (
           <div className="mt-7 flex flex-wrap items-center justify-center gap-2">

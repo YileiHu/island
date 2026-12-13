@@ -12,7 +12,6 @@ import { plainTextExcerpt } from "../../lib/growth";
 import { useContextMenu } from "../../lib/useContextMenu";
 import type { MenuItem } from "../ContextMenu";
 import type { DiaryActivityEntry, DiaryEntrySummary } from "../../shared/models";
-import SectionCard from "../SectionCard";
 import FloatingTooltip from "../FloatingTooltip";
 
 const DAY_MS = 86_400_000;
@@ -49,8 +48,9 @@ function fillColor(chars: number | null, maxChars: number): string {
   if (chars === null) {
     return `color-mix(in srgb, var(--accent) ${PRESENCE_PERCENT}%, transparent)`;
   }
-  const ratio = maxChars > 0 ? chars / maxChars : 0;
-  const percent = ratio > 0.75 ? 88 : ratio > 0.5 ? 62 : ratio > 0.25 ? 38 : 20;
+  // A single exceptionally long entry should not flatten the rest of the year.
+  const ratio = maxChars > 0 ? Math.sqrt(chars / maxChars) : 0;
+  const percent = Math.round(18 + ratio * 74);
   return `color-mix(in srgb, var(--accent) ${percent}%, transparent)`;
 }
 
@@ -72,7 +72,7 @@ export default function GrowthDiaryHeatmap({
   const { onContextMenu } = useContextMenu();
   const weekStart = lang === "zh" ? 1 : 0;
   const todayKey = dateKey(new Date());
-  const sectionRef = useRef<HTMLElement | null>(null);
+  const sectionRef = useRef<HTMLDivElement | null>(null);
   // One floating hint anchored to the hovered cell. Native `title` tooltips
   // cannot show the name row with the app's surface, so the map draws its own.
   const [tip, setTip] = useState<{
@@ -198,12 +198,7 @@ export default function GrowthDiaryHeatmap({
   }, [entries, lang, todayKey, weekStart, year]);
 
   return (
-    <SectionCard
-      title=""
-      showHeader={false}
-      cardRef={(node) => { sectionRef.current = node; }}
-      bodyClassName="p-3"
-    >
+    <div ref={sectionRef} className="min-w-0">
       <div className="overflow-x-auto">
         <div className="min-w-[620px]">
           <div
@@ -213,7 +208,7 @@ export default function GrowthDiaryHeatmap({
             {model.monthLabels.map((month) => (
               <span
                 key={month.start}
-                className="truncate text-meta leading-4 text-faint"
+                className="truncate text-caption leading-5 text-tertiary"
                 style={{ gridColumn: `${month.start} / span ${month.span}` }}
               >
                 {month.label}
@@ -239,7 +234,7 @@ export default function GrowthDiaryHeatmap({
                     key={cell.key}
                     aria-hidden
                     title={cell.isToday ? t["growth.view.today"] : undefined}
-                    className={`aspect-square w-full rounded-[3px] ${cell.isToday ? "" : "bg-hover/40"}`}
+                    className={`aspect-square w-full rounded-chip ${cell.isToday ? "" : "bg-tint/[0.055]"}`}
                     style={cell.isToday ? { backgroundColor: "var(--emphasis)" } : undefined}
                   />
                 );
@@ -257,7 +252,7 @@ export default function GrowthDiaryHeatmap({
                 backgroundColor: cell.isToday
                   ? "var(--emphasis)"
                   : fillColor(entry.chars, model.maxChars),
-                ...(revealed ? { animationDelay: `${cell.week * 6 + cell.day}ms` } : {}),
+                ...(revealed ? { animationDelay: `${cell.week * 3 + cell.day}ms` } : {}),
                 ...(isStarred
                   ? { boxShadow: "inset 0 0 0 1.5px var(--emphasis-line)" }
                   : {}),
@@ -274,7 +269,7 @@ export default function GrowthDiaryHeatmap({
                     onContextMenu={openMenu}
                     onMouseEnter={(event) => openTip(event, entry)}
                     onMouseLeave={closeTip}
-                    className={`aspect-square w-full rounded-[3px] ${revealClass}`}
+                    className={`aspect-square w-full rounded-chip ${revealClass}`}
                     style={cellStyle}
                   />
                 );
@@ -288,7 +283,7 @@ export default function GrowthDiaryHeatmap({
                   onMouseEnter={(event) => openTip(event, entry)}
                   onMouseLeave={closeTip}
                   aria-label={`${detail} ${plainTextExcerpt(entry.preview, 40)}`}
-                  className={`aspect-square w-full rounded-[3px] border-0 p-0 transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-text)] ${revealClass}`}
+                  className={`aspect-square w-full rounded-chip border-0 p-0 transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent-text)] ${revealClass}`}
                   style={cellStyle}
                 />
               );
@@ -325,6 +320,6 @@ export default function GrowthDiaryHeatmap({
           </span>
         </FloatingTooltip>
       )}
-    </SectionCard>
+    </div>
   );
 }

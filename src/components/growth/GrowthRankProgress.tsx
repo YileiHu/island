@@ -66,7 +66,7 @@ export default function GrowthRankProgress({
 }) {
   const { t } = useT();
   const [trackRef, { width }] = useElementSize<HTMLSpanElement>();
-  const staggerLabels = width > 0 && width < 360;
+  const staggerLabels = width > 0 && width < 400;
   const scaleMax = lane?.max ?? maxPoints;
   const reached = Math.min(scaleMax, lane?.value ?? points);
   const position = (reached / scaleMax) * 100;
@@ -141,10 +141,7 @@ export default function GrowthRankProgress({
                 boxShadow: active
                   ? `0 0 ${compact ? 4 : 6}px color-mix(in srgb, ${color} 55%, transparent)`
                   : undefined,
-                animationDelay: active ? `${(-((index * 0.137) % 1.4)).toFixed(2)}s` : undefined,
-                animationDuration: active
-                  ? `${(1.08 + (index % 6) * 0.09).toFixed(2)}s`
-                  : undefined,
+                animationDelay: active ? `${Math.round(160 * index / barCount)}ms` : undefined,
               }}
             />
           );
@@ -170,7 +167,7 @@ export default function GrowthRankProgress({
         />
       </span>
       {!compact && lane && (
-        <span className="relative mt-2 flex h-9 items-start justify-between text-meta tabular-nums">
+        <span className="relative mt-2 flex h-9 items-start justify-between text-caption tabular-nums">
           <span className="flex flex-col items-start gap-0.5">
             <span className="flex items-center gap-1 font-semibold text-primary">
               <Sparkle size={11} strokeWidth={1.5} fill="currentColor" />
@@ -188,7 +185,7 @@ export default function GrowthRankProgress({
         </span>
       )}
       {!compact && !lane && (
-        <span className={`relative mt-2 block text-meta tabular-nums ${staggerLabels ? "h-[4.5rem]" : "h-9"}`}>
+        <span className={`relative mt-2 block text-caption tabular-nums ${staggerLabels ? "h-[4.5rem]" : "h-9"}`}>
           {SEASON_RANKS.map(({ key, minimum }, index) => (
             <span
               key={key}

@@ -3,31 +3,44 @@ import { MoreHorizontal, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useToolbar, type ToolbarContribution } from "./ToolbarProvider";
 import { DropdownMenu } from "../DropdownMenu";
 import Button from "../Button";
+import WritingFocusButton from "../WritingFocusButton";
 import { useT } from "../../i18n";
 
 interface Props {
   scopeKey: string;
   fallback?: ToolbarContribution;
   sidebar?: { collapsed: boolean; onToggle: () => void };
+  writingFocus?: { active: boolean; toggle: () => void };
 }
 
-/** How much of the bar is inline. Derived from measured widths, not breakpoints. */
-type Stage = "all" | "controls" | "none";
+/** Search, the active mode switch and the primary action never move. */
+type Overflow = "none" | "controls" | "actions" | "both";
 
-export default function AppToolbar({ scopeKey, fallback, sidebar }: Props) {
-  const { t } = useT();
+export default function AppToolbar({ scopeKey, fallback, sidebar: moduleSidebar, writingFocus }: Props) {
+  const { t, lang } = useT();
   const contribution = useToolbar(scopeKey);
-  const model = contribution ?? fallback;
+  const base = contribution ?? fallback;
+  const model = writingFocus?.active && base
+    ? { ...base, hideSidebar: true, controls: undefined, actions: undefined }
+    : base;
+  const sidebar = model?.hideSidebar ? undefined : moduleSidebar;
   const barRef = useRef<HTMLDivElement>(null);
   const leftRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
   const trailingRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const [width, setWidth] = useState(Infinity);
-  const [stage, setStage] = useState<Stage>("all");
+  const [overflow, setOverflow] = useState<Overflow>("none");
   const [moreOpen, setMoreOpen] = useState(false);
-  const measuredWidth = useRef({ bar: -1, trailing: -1 });
+  const measuredWidth = useRef({ bar: -1, reserved: -1 });
+  // Library sources share a scope. Switching source or search mode can change
+  // which groups exist even when the toolbar width stays exactly the same.
+  const layout = [
+    sidebar, model?.tabs, model?.search, model?.controls, model?.actions, model?.trailing, writingFocus,
+  ].map(Boolean).join();
 
   useEffect(() => {
     const el = barRef.current;
@@ -40,12 +53,11 @@ export default function AppToolbar({ scopeKey, fallback, sidebar }: Props) {
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    // A different page means different content: re-measure from scratch.
+  useLayoutEffect(() => {
     measuredWidth.current.bar = -1;
-    setStage("all");
+    setOverflow("none");
     setMoreOpen(false);
-  }, [scopeKey]);
+  }, [scopeKey, layout, lang]);
 
   // Fit the real content instead of guessing from the window width: the same
   // bar can hold a lot on one page (small labels) and nothing on another.
@@ -53,44 +65,59 @@ export default function AppToolbar({ scopeKey, fallback, sidebar }: Props) {
     const bar = barRef.current;
     if (!bar) return;
     const widthNow = bar.clientWidth;
+    // Keep room for search, the current mode and the primary action. A long
+    // document name can truncate without sending unrelated buttons into More.
+    const leftElement = leftRef.current;
+    const children = Array.from(leftElement?.children ?? []);
+    const naturalLeft = children.reduce((sum, child) => {
+      // A consistent title budget stops overflow from oscillating when a
+      // nested title shrinks and expands as buttons move out of the row.
+      if (child.tagName === "H1") return sum + 192;
+      return sum + (child.scrollWidth || child.getBoundingClientRect().width);
+    }, 0) + Math.max(0, children.length - 1) * 8;
+    const search = searchRef.current;
+    const left = search && leftElement
+      ? parseFloat(getComputedStyle(leftElement).minWidth)
+      : naturalLeft;
+    const searchMin = search ? parseFloat(getComputedStyle(search).minWidth) + 8 : 0;
+    const scope = search && tabsRef.current ? tabsRef.current.offsetWidth + 8 : 0;
     const trailing = trailingRef.current?.offsetWidth ?? 0;
-    if (stage !== "all") {
-      // Refit when the available width or the mandatory right group changes.
-      if (measuredWidth.current.bar === widthNow && measuredWidth.current.trailing === trailing) return;
-      setStage("all");
+    const reserved = 24 + (sidebar ? 40 : 0) + left + searchMin + scope + (trailing ? trailing + 8 : 0);
+    if (overflow !== "none") {
+      if (measuredWidth.current.bar === widthNow && measuredWidth.current.reserved === reserved) return;
+      setMoreOpen(false);
+      setOverflow("none");
       return;
     }
-    // The left group is `flex-1`, so its own width is already stretched to the
-    // available space. Measure its children instead to get the natural width.
-    const leftElement = leftRef.current;
-    const left = leftElement
-      ? Array.from(leftElement.children).reduce(
-          (sum, child) => sum + (child as HTMLElement).scrollWidth,
-          0,
-        ) + Math.max(0, leftElement.children.length - 1) * 8
-      : 0;
     const controls = controlsRef.current?.offsetWidth ?? 0;
     const actions = actionsRef.current?.offsetWidth ?? 0;
-    measuredWidth.current = { bar: widthNow, trailing };
+    measuredWidth.current = { bar: widthNow, reserved };
 
-    const chrome = 56 + (sidebar ? 40 : 0) + (trailing > 0 ? 8 : 0); // padding, gaps, divider, sidebar toggle
-    const moreWidth = 40; // the "more" button that appears once anything collapses
-    const neededAll = left + controls + actions + trailing + chrome;
-    if (neededAll <= widthNow) return;
-    // Controls go first; the actions stay until even that does not fit.
-    if (left + actions + trailing + chrome + moreWidth <= widthNow) {
-      setStage("controls");
-      return;
+    // Include each group's leading gap; the divider adds a gap and one pixel.
+    const available = widthNow - reserved;
+    const controlWidth = controls ? controls + 8 : 0;
+    const actionWidth = actions ? actions + 8 : 0;
+    if (controlWidth + actionWidth + (controls && actions ? 9 : 0) <= available) return;
+    const withMore = available - 40;
+    // Preserve nearby controls when moving the actions actually saves space.
+    if (actionWidth > 40 && controlWidth <= withMore) {
+      setOverflow("actions");
+    } else if (controls && actionWidth <= withMore) {
+      setOverflow("controls");
+    } else {
+      setOverflow("both");
     }
-    setStage("none");
-  }, [stage, width, model, sidebar]);
+  }, [overflow, width, model, sidebar, scopeKey]);
 
   if (!model) return null;
 
-  const overflowControls = stage !== "all";
-  const overflowActions = stage === "none";
+  const overflowControls = overflow === "controls" || overflow === "both";
+  const overflowActions = overflow === "actions" || overflow === "both";
   const hasOverflow = Boolean((overflowControls && model.controls) || (overflowActions && model.actions));
 
+  const tabs = model.tabs && (
+    <div ref={tabsRef} className="flex shrink-0 items-center">{model.tabs}</div>
+  );
   const overflowContent: ReactNode = (
     <>
       {overflowControls && model.controls && (
@@ -107,23 +134,31 @@ export default function AppToolbar({ scopeKey, fallback, sidebar }: Props) {
   return (
     <div
       ref={barRef}
-      className="relative z-10 h-11 flex-shrink-0 flex items-center gap-2 px-3 border-b border-strong/60 toolbar-band"
+      className="relative z-10 h-11 flex-shrink-0 flex items-center gap-2 pl-2 pr-4 border-b border-strong/40 toolbar-band"
     >
       {sidebar && (
         <Button
           variant="ghost"
           size="icon-sm"
           onClick={sidebar.onToggle}
+          aria-expanded={!sidebar.collapsed}
+          aria-label={sidebar.collapsed ? t["collections.expandSidebar"] : t["collections.collapseSidebar"]}
           title={sidebar.collapsed ? t["collections.expandSidebar"] : t["collections.collapseSidebar"]}
         >
-          {sidebar.collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+          {sidebar.collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
         </Button>
       )}
-      <div ref={leftRef} className="min-w-0 flex-1 flex items-center gap-2">
+      <div ref={leftRef} className={`flex-1 flex items-center gap-2 [&>h1]:text-section [&>h1]:font-semibold [&>h1]:text-primary ${model.search ? "min-w-40" : "min-w-0"}`}>
         {model.title}
         {model.subtitle}
-        {model.tabs && <div className="flex flex-shrink-0 items-center">{model.tabs}</div>}
+        {!model.search && tabs}
       </div>
+      {model.search && (
+        <div ref={searchRef} className="w-80 min-w-32">
+          {model.search}
+        </div>
+      )}
+      {model.search && tabs}
       {!overflowControls && model.controls && (
         <div ref={controlsRef} className="flex items-center gap-1.5 flex-shrink-0">
           {model.controls}
@@ -144,18 +179,21 @@ export default function AppToolbar({ scopeKey, fallback, sidebar }: Props) {
             variant="ghost"
             size="icon-sm"
             active={moreOpen}
+            aria-expanded={moreOpen}
+            aria-label={t["toolbar.more"]}
             onClick={() => setMoreOpen((open) => !open)}
             title={t["toolbar.more"]}
           >
-            <MoreHorizontal size={15} />
+            <MoreHorizontal size={16} />
           </Button>
           <DropdownMenu open={moreOpen} onClose={() => setMoreOpen(false)} anchorRef={moreRef} align="right">
             {overflowContent}
           </DropdownMenu>
         </>
       )}
-      {model.trailing && (
+      {(model.trailing || writingFocus) && (
         <div ref={trailingRef} className="flex flex-shrink-0 items-center gap-1">
+          {writingFocus && <WritingFocusButton active={writingFocus.active} onToggle={writingFocus.toggle} />}
           {model.trailing}
         </div>
       )}

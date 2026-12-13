@@ -9,10 +9,14 @@ import {
 } from "react";
 
 export interface ToolbarContribution {
+  /** Temporarily hide the module sidebar and its toggle without changing user preferences. */
+  hideSidebar?: boolean;
   title?: ReactNode;
   subtitle?: ReactNode;
-  /** Section switcher next to the title; never collapses into the overflow menu. */
+  /** Pinned switcher next to search (when present) or the title. */
   tabs?: ReactNode;
+  /** Library search stays mounted and can shrink before adjacent filters overflow. */
+  search?: ReactNode;
   controls?: ReactNode;
   actions?: ReactNode;
   /** Essential controls at the right edge, kept inline when other groups overflow. */
@@ -36,9 +40,11 @@ class ToolbarStore {
     const prev = this.entries.get(key);
     if (
       prev &&
+      prev.hideSidebar === contribution.hideSidebar &&
       prev.title === contribution.title &&
       prev.subtitle === contribution.subtitle &&
       prev.tabs === contribution.tabs &&
+      prev.search === contribution.search &&
       prev.controls === contribution.controls &&
       prev.actions === contribution.actions &&
       prev.trailing === contribution.trailing

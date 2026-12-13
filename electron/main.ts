@@ -702,32 +702,52 @@ function decodeHtmlEntities(s: string): string {
 
 const MAX_TITLE_HTML_BYTES = 512 * 1024;
 
-async function fetchPageTitle(url: string): Promise<string> {
+function pageDescription(html: string): string {
+  let fallback = "";
+  const head = html.split(/<\/head\s*>|<body\b/i, 1)[0]
+    .replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "");
+  for (const [tag] of head.matchAll(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+    const attrs = new Map<string, string>();
+    for (const [, name, double, single, bare] of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
+      attrs.set(name.toLowerCase(), double ?? single ?? bare);
+    }
+    const key = (attrs.get("name") ?? attrs.get("property"))?.trim().toLowerCase();
+    const value = decodeHtmlEntities(attrs.get("content") ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
+    if (key === "description" && value) return value;
+    if (key === "og:description" && value) fallback = value;
+  }
+  return fallback;
+}
+
+async function fetchPageMetadata(url: string): Promise<import("../src/shared/models").PageMetadata> {
+  const fallback = { title: url, description: "" };
+  if (!/^https?:\/\//i.test(url)) return fallback;
   try {
     const response = await net.fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (!response.body) return url;
+    if (!response.ok || !response.body) return fallback;
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let html = "";
-    let matched: RegExpMatchArray | null = null;
     try {
       let received = 0;
-      // Stream only until the </title> tag (with a hard cap) instead of the whole page
+      // Descriptions may follow the title. Stop at the end of the head or the byte cap.
       while (received < MAX_TITLE_HTML_BYTES) {
         const { done, value } = await reader.read();
         if (done) break;
-        received += value.byteLength;
-        html += decoder.decode(value, { stream: true });
-        matched = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-        if (matched) break;
+        const chunk = value.subarray(0, MAX_TITLE_HTML_BYTES - received);
+        const start = Math.max(0, html.length - 12);
+        received += chunk.byteLength;
+        html += decoder.decode(chunk, { stream: true });
+        if (/<\/head>|<body\b/i.test(html.slice(start))) break;
       }
     } finally {
       try { await reader.cancel(); } catch { /* ignore */ }
     }
+    const matched = html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
     const title = matched ? decodeHtmlEntities(matched[1]).trim() : "";
-    return title || url;
+    return { title: title || url, description: pageDescription(html) };
   } catch {
-    return url;
+    return fallback;
   }
 }
 
@@ -1817,14 +1837,14 @@ function registerIpcHandlers(): void {
   ipcMain.handle("mobile-sync:revoke", () => mobileSync.revoke());
 
   // Resources (single-assignment collections; tags were migrated to collections)
-  ipcMain.handle("resources:add", (_e, url: string, title: string, notes: string, collectionId: number | null) => {
-    return addResource(url, title, notes, collectionId ?? null);
+  ipcMain.handle("resources:add", (_e, url: string, title: string, notes: string, collectionId: number | null, description: string) => {
+    return addResource(url, title, notes, collectionId ?? null, typeof description === "string" ? description.slice(0, 500) : "");
   });
 
   ipcMain.handle("resources:list", () => getResources());
 
-  ipcMain.handle("resources:update", (_e, id: number, url: string, title: string, notes: string, collectionId: number | null) => {
-    return updateResource(id, url, title, notes, collectionId ?? null);
+  ipcMain.handle("resources:update", (_e, id: number, url: string, title: string, notes: string, collectionId: number | null, description: string) => {
+    return updateResource(id, url, title, notes, collectionId ?? null, typeof description === "string" ? description.slice(0, 500) : "");
   });
 
   ipcMain.handle("resources:delete", (_e, id: number) => deleteResource(id));
@@ -1843,7 +1863,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle("resource-collections:reorder", (_e, orderedIds: number[]) => reorderResourceCollections(orderedIds));
   ipcMain.handle("resource-collections:delete", (_e, id: number) => deleteResourceCollection(id));
 
-  ipcMain.handle("fetch:title", async (_e, url: string) => fetchPageTitle(url));
+  ipcMain.handle("fetch:metadata", async (_e, url: string) => fetchPageMetadata(url));
 
   // Vault notes
   ipcMain.handle("vault:set-path", (_e, vaultPath: string) => ensureVaultIndex(vaultPath));

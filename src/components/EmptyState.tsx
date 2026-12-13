@@ -26,9 +26,9 @@ export default function EmptyState({
 }: Props) {
   if (size === "card") {
     return (
-      <div className="px-2 py-3 flex flex-col items-center gap-1">
+      <div className="px-2 py-4 flex flex-col items-center gap-2">
         {icon}
-        <p className="text-caption text-faint text-center">{description ?? text}</p>
+        <p className="text-control text-tertiary text-center">{description ?? text}</p>
       </div>
     );
   }
@@ -41,14 +41,18 @@ export default function EmptyState({
   ));
   return (
     <div
-      className={`flex flex-col items-center gap-3 px-8 text-center anim-fade-in ${
+      className={`flex flex-col items-center gap-4 px-8 text-center anim-fade-in ${
         fill ? "h-full min-h-0 flex-1 justify-center" : "mt-20"
       }`}
     >
       {icon}
-      {title && <h2 className="text-section font-semibold text-primary">{title}</h2>}
-      {body && <p className="text-center text-body text-muted max-w-lg">{body}</p>}
-      {actionsNode && <div className="flex flex-wrap items-center justify-center gap-2">{actionsNode}</div>}
+      {(title || body) && (
+        <div className="max-w-lg space-y-2 [overflow-wrap:anywhere]">
+          {title && <h2 className="text-xl font-semibold text-primary">{title}</h2>}
+          {body && <p className="text-body leading-relaxed text-tertiary">{body}</p>}
+        </div>
+      )}
+      {actionsNode && <div className="mt-2 flex flex-wrap items-center justify-center gap-2">{actionsNode}</div>}
     </div>
   );
 }

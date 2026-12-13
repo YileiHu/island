@@ -64,7 +64,7 @@ export default function GrowthSeasonRankCard({
   const index = seasonRankDisplayIndex(rank, points);
   const palette = seasonRankColor(index);
   const settled = season.closedAt !== null;
-  const wide = width >= 680;
+  const wide = width >= 720;
   const days = daysUntil(season.endDate) ?? 0;
   const state = settled
     ? t["growth.seasonClosed"]
@@ -81,7 +81,11 @@ export default function GrowthSeasonRankCard({
 
   return (
     <section ref={cardRef} className="pb-5">
-      <div className={`flex gap-6 ${wide && rank ? "items-center" : "flex-col items-center"}`}>
+      <div
+        style={rank ? {
+          backgroundImage: `radial-gradient(ellipse at ${wide ? "19% 45%" : "50% 88px"}, ${palette.tint}, transparent 64%)`,
+        } : undefined}
+        className={`flex rounded-card ${rank ? "gap-8 px-[clamp(12px,3%,36px)] py-6" : ""} ${wide && rank ? "items-center" : "flex-col items-center"}`}>
         {rank && (
           <div className="flex shrink-0 flex-col items-center gap-2">
             <div
@@ -102,7 +106,14 @@ export default function GrowthSeasonRankCard({
                 className="pointer-events-none absolute inset-0 rounded-full opacity-70 blur-2xl"
                 style={{ backgroundColor: palette.tint }}
               />
+              <svg aria-hidden viewBox="0 0 200 200" className="pointer-events-none absolute inset-0 size-full" fill="none" stroke={palette.name}>
+                <circle cx="100" cy="100" r="98" opacity=".18" strokeWidth=".6" />
+                <circle cx="100" cy="100" r="94" pathLength="120" strokeDasharray=".14 .86" opacity=".32" strokeWidth="3" />
+              </svg>
               <GrowthRankBadge
+                seasonId={season.id}
+                settled={settled}
+                stars={prestige.star}
                 index={index}
                 className={`relative ${wide ? "w-[240px]" : "w-40"} motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:scale-[1.02]`}
                 glowColor={palette.glow}

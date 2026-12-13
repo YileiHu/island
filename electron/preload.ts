@@ -69,11 +69,11 @@ import type {
 
 const api = {
   // Resources (single-assignment collections)
-  addResource: (url: string, title: string, notes: string, collectionId: number | null) =>
-    ipcRenderer.invoke("resources:add", url, title, notes, collectionId),
+  addResource: (url: string, title: string, notes: string, collectionId: number | null, description: string) =>
+    ipcRenderer.invoke("resources:add", url, title, notes, collectionId, description),
   getResources: () => ipcRenderer.invoke("resources:list"),
-  updateResource: (id: number, url: string, title: string, notes: string, collectionId: number | null) =>
-    ipcRenderer.invoke("resources:update", id, url, title, notes, collectionId),
+  updateResource: (id: number, url: string, title: string, notes: string, collectionId: number | null, description: string) =>
+    ipcRenderer.invoke("resources:update", id, url, title, notes, collectionId, description),
   deleteResource: (id: number) => ipcRenderer.invoke("resources:delete", id),
   moveResourcesToCollection: (ids: number[], collectionId: number | null) =>
     ipcRenderer.invoke("resources:move-to-collection", ids, collectionId) as Promise<number>,
@@ -89,7 +89,7 @@ const api = {
   reorderResourceCollections: (orderedIds: number[]) =>
     ipcRenderer.invoke("resource-collections:reorder", orderedIds),
   deleteResourceCollection: (id: number) => ipcRenderer.invoke("resource-collections:delete", id),
-  fetchPageTitle: (url: string) => ipcRenderer.invoke("fetch:title", url),
+  fetchPageMetadata: (url: string): Promise<import("../src/shared/models").PageMetadata> => ipcRenderer.invoke("fetch:metadata", url),
   openUrl: (url: string) => ipcRenderer.invoke("resources:open-url", url),
 
   // Vault notes

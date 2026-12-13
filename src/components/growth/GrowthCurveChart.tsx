@@ -7,13 +7,14 @@ import type { GrowthSeason } from "../../shared/models";
 
 export 
 interface Props {
+  selectedMonth?: string | null;
   points: CurvePoint[];
   seasons: GrowthSeason[];
 }
 
 const HEIGHT = 196;
 // Bottom room is reserved in bands: plot → axis → month labels.
-const PAD = { left: 34, right: 10, top: 14, bottom: 44 };
+const PAD = { left: 40, right: 10, top: 14, bottom: 44 };
 const AXIS_Y = HEIGHT - PAD.bottom + 2;
 const LABEL_Y = HEIGHT - 8;
 
@@ -40,7 +41,7 @@ function smoothPath(points: Array<[number, number]>): string {
  * line. NaN months break the line instead of being drawn as zero. Seasons still
  * name the hovered month in the tooltip; they no longer paint a colour band.
  */
-export default function GrowthCurveChart({ points, seasons }: Props) {
+export default function GrowthCurveChart({ points, seasons, selectedMonth }: Props) {
   const TARGET = 60;
   const { t } = useT();
   const [ref, width] = useElementWidth<HTMLDivElement>();
@@ -56,6 +57,8 @@ export default function GrowthCurveChart({ points, seasons }: Props) {
   const plotWidth = chartWidth - PAD.left - PAD.right;
   const plotHeight = HEIGHT - PAD.top - PAD.bottom;
   const step = plotWidth / Math.max(1, points.length);
+  const selectedIndex = points.findIndex((point) => point.month === selectedMonth);
+  const monthStride = Math.max(1, Math.ceil(20 / step));
 
   const x = (index: number) => PAD.left + (index + 0.5) * step;
   const y = (value: number) => PAD.top + (1 - (value - lo) / span) * plotHeight;
@@ -89,6 +92,7 @@ export default function GrowthCurveChart({ points, seasons }: Props) {
   return (
     <div ref={ref} className="relative w-full select-none">
       <svg
+        className="text-caption tabular-nums"
         width={chartWidth}
         height={HEIGHT}
         role="img"
@@ -107,6 +111,10 @@ export default function GrowthCurveChart({ points, seasons }: Props) {
             <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.01" />
           </linearGradient>
         </defs>
+        {selectedIndex >= 0 && (
+          <rect x={x(selectedIndex) - step / 2} y={PAD.top} width={step} height={plotHeight}
+            rx={4} fill="var(--accent-muted)" />
+        )}
 
         {/* reference line */}
         {TARGET >= lo && TARGET <= hi && (
@@ -120,9 +128,11 @@ export default function GrowthCurveChart({ points, seasons }: Props) {
               strokeDasharray="4 4"
               strokeWidth={1}
             />
-            <text x={PAD.left - 6} y={y(TARGET) + 3} textAnchor="end" style={{ fontSize: 9, fill: "var(--emphasis-line)" }}>
-              {TARGET}
-            </text>
+            {Math.min(y(TARGET) - y(hi), y(lo) - y(TARGET)) >= 16 && (
+              <text x={PAD.left - 6} y={y(TARGET) + 4} textAnchor="end" style={{ fill: "var(--emphasis-line)" }}>
+                {TARGET}
+              </text>
+            )}
           </>
         )}
 
@@ -161,7 +171,7 @@ export default function GrowthCurveChart({ points, seasons }: Props) {
               stroke="rgb(var(--c-surface))"
               strokeWidth={1.2}
               className="curve-dot"
-              style={{ animationDelay: `${520 + index * 30}ms` }}
+              style={{ animationDelay: `${340 + index * 22}ms` }}
             />
           ),
         )}
@@ -175,24 +185,23 @@ export default function GrowthCurveChart({ points, seasons }: Props) {
           stroke="rgb(var(--c-line) / 0.7)"
           strokeWidth={1}
         />
-        {points.map((point, index) => (
+        {points.map((point, index) => index % monthStride === 0 && (
           <text
             key={`label-${point.month}`}
             x={x(index)}
             y={LABEL_Y}
             textAnchor="middle"
-            className={`fill-current ${hovered === index ? "text-secondary" : "text-faint"}`}
-            style={{ fontSize: 9.5 }}
+            className={`fill-current ${hovered === index || selectedIndex === index ? "font-medium text-primary" : "text-tertiary"}`}
           >
             {point.month.slice(5)}
           </text>
         ))}
 
         {/* range labels */}
-        <text x={PAD.left - 6} y={y(hi) + 3} textAnchor="end" className="fill-current text-faint" style={{ fontSize: 9 }}>
+        <text x={PAD.left - 6} y={y(hi) + 4} textAnchor="end" className="fill-current text-tertiary">
           {Math.round(hi)}
         </text>
-        <text x={PAD.left - 6} y={y(lo) + 3} textAnchor="end" className="fill-current text-faint" style={{ fontSize: 9 }}>
+        <text x={PAD.left - 6} y={y(lo) + 4} textAnchor="end" className="fill-current text-tertiary">
           {Math.round(lo)}
         </text>
       </svg>
@@ -208,7 +217,7 @@ export default function GrowthCurveChart({ points, seasons }: Props) {
             transform: "translate(-50%, -130%)",
           }}
         >
-          <span className="text-primary">{points[hovered].month}</span>
+          <span className="tabular-nums text-primary">{points[hovered].month}</span>
           <span className="ml-1.5 tabular-nums text-secondary">
             {points[hovered].score === null
               ? t["growth.radar.noData"]
