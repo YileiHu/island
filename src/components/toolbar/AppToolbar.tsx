@@ -1,10 +1,39 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { ArrowLeft, ArrowRight, Funnel, MoreHorizontal, X } from "lucide-react";
 import { useToolbar, type ToolbarContribution } from "./ToolbarProvider";
 import { DropdownMenu } from "../DropdownMenu";
+import SearchInput from "../SearchInput";
 import Button from "../Button";
 import WritingFocusButton from "../WritingFocusButton";
 import { useT } from "../../i18n";
+import { canNavigate } from "../../lib/workspace/navigation";
+import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
+import { useSettings } from "../../lib/settings";
+import { shortcutTitle } from "../../lib/useShortcuts";
+import { formatShortcut } from "../../shared/shortcuts";
+
+function HistoryButtons() {
+  const { t } = useT();
+  const { state, navigateHistory } = useWorkspace();
+  const { values: { shortcuts } } = useSettings();
+  return (
+    <div className="flex shrink-0 items-center">
+      {([-1, 1] as const).map(step => {
+        const back = step === -1;
+        const Icon = back ? ArrowLeft : ArrowRight;
+        const label = t[back ? "workspace.historyBack" : "workspace.historyForward"];
+        const keys = back ? shortcuts.historyBack : shortcuts.historyForward;
+        return (
+          <Button key={step} variant="ghost" size="icon-sm"
+            title={shortcutTitle(label, formatShortcut(keys).join("+"))} aria-label={label}
+            disabled={!canNavigate(state, step)} onClick={() => navigateHistory(step)}>
+            <Icon size={16} />
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
 
 interface Props {
   scopeKey: string;
@@ -26,6 +55,17 @@ export default function AppToolbar({ scopeKey, fallback, writingFocus }: Props) 
   const barRef = useRef<HTMLDivElement>(null);
   const leftRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
+  const filter = model?.search;
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const expanded = !!filter && (filter.id === expandedId || !!filter.value);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { setExpandedId(null); }, [filter?.id]);
+  const collapse = () => {
+    filter?.onChange("");
+    setExpandedId(null);
+    toggleRef.current?.focus();
+  };
   const tabsRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -38,7 +78,7 @@ export default function AppToolbar({ scopeKey, fallback, writingFocus }: Props) 
   // Library sources share a scope. Switching source or search mode can change
   // which groups exist even when the toolbar width stays exactly the same.
   const layout = [
-    model?.tabs, model?.search, model?.controls, model?.actions, model?.trailing, writingFocus,
+    model?.tabs, model?.search, expanded, model?.controls, model?.actions, model?.trailing, writingFocus,
   ].map(Boolean).join();
 
   useEffect(() => {
@@ -75,7 +115,7 @@ export default function AppToolbar({ scopeKey, fallback, writingFocus }: Props) 
       return sum + (child.scrollWidth || child.getBoundingClientRect().width);
     }, 0) + Math.max(0, children.length - 1) * (documentScope ? 4 : 8);
     const search = searchRef.current;
-    const left = search && leftElement
+    const left = expanded && leftElement
       ? parseFloat(getComputedStyle(leftElement).minWidth)
       : naturalLeft;
     const searchMin = search ? parseFloat(getComputedStyle(search).minWidth) + 8 : 0;
@@ -106,7 +146,7 @@ export default function AppToolbar({ scopeKey, fallback, writingFocus }: Props) 
     } else {
       setOverflow("both");
     }
-  }, [overflow, width, model, scopeKey, documentScope]);
+  }, [overflow, width, model, scopeKey, documentScope, expanded]);
 
   if (!model) return null;
 
@@ -133,16 +173,33 @@ export default function AppToolbar({ scopeKey, fallback, writingFocus }: Props) 
   return (
     <div
       ref={barRef}
-      className="relative z-10 h-11 flex-shrink-0 flex items-center gap-2 px-4 border-b border-strong/40 toolbar-band"
+      className="relative z-10 h-11 flex-shrink-0 flex items-center gap-2 px-4 border-b border-strong/25 toolbar-band"
     >
-      <div ref={leftRef} className={`flex-1 flex items-center ${documentScope ? "gap-1" : "gap-2"} [&>h1]:text-section [&>h1]:font-semibold [&>h1]:text-primary ${model.search ? "min-w-40" : "min-w-0"}`}>
+      <div ref={leftRef} className={`flex-1 flex items-center ${documentScope ? "gap-1" : "gap-2"} [&>h1]:text-section [&>h1]:font-semibold [&>h1]:text-primary ${expanded ? "min-w-56" : "min-w-0"}`}>
+        <HistoryButtons />
         {model.title}
         {model.subtitle}
         {!model.search && tabs}
       </div>
-      {model.search && (
-        <div ref={searchRef} className="w-80 min-w-32">
-          {model.search}
+      {filter && (
+        <div ref={searchRef} className={expanded ? "flex w-80 min-w-40 items-center gap-1" : "min-w-8"}>
+          {expanded && <SearchInput ref={inputRef} wrapperClassName="min-w-0 flex-1" value={filter.value}
+            onChange={filter.onChange} placeholder={filter.placeholder} aria-label={filter.placeholder} icon={Funnel}
+            onKeyDown={event => {
+              if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+              event.stopPropagation();
+              collapse();
+            }} />}
+          <Button ref={toggleRef} variant="ghost" size="icon-sm" active={expanded} aria-expanded={expanded}
+            title={expanded ? t["library.closeFilter"] : filter.placeholder}
+            aria-label={expanded ? t["library.closeFilter"] : filter.placeholder}
+            onClick={() => {
+              if (expanded) return collapse();
+              setExpandedId(filter.id);
+              requestAnimationFrame(() => inputRef.current?.focus());
+            }}>
+            {expanded ? <X size={16} /> : <Funnel size={16} />}
+          </Button>
         </div>
       )}
       {model.search && tabs}

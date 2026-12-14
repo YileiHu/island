@@ -1,3 +1,5 @@
+import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
+import { makeGrowthTab } from "../../lib/workspace/types";
 import type { GrowthArtifact } from "../../shared/models";
 import { useT } from "../../i18n";
 import { growthCoverUrl } from "../../lib/growth";
@@ -15,6 +17,7 @@ export default function RelatedArtifacts({ title, items, onOpen, onCreate }: {
   onCreate: () => void;
 }) {
   const { t } = useT();
+  const splitMenu = useSplitMenu();
   return (
     <section>
       <GrowthSectionHeading title={title} count={items.length}>
@@ -25,6 +28,7 @@ export default function RelatedArtifacts({ title, items, onOpen, onCreate }: {
       {items.map((item) => (
         <ItemRow
           key={item.id}
+          menuItems={splitMenu(makeGrowthTab("artifact", item.id, item.createdAt, item.title))}
           onPrimaryClick={() => onOpen(item)}
           tooltip={item.title}
           leading={item.cover && (

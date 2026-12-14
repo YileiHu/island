@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, FileText, Frame, Link2, Loader2 } from "lucide-react";
+import { BookOpen, FileText, Frame, Link2 } from "lucide-react";
+import TideLoader from "../TideLoader";
 import { useT } from "../../i18n";
 import type { CanvasTarget } from "../../lib/canvas/model";
 import { normalizeTargetUrl } from "../../lib/canvas/targets";
 import { normalizePath } from "../../lib/workspace/types";
 import type { CanvasFile, NoteBrief, PdfDocument } from "../../shared/models";
 import Button from "../Button";
+import SearchInput from "../SearchInput";
 import Input from "../Input";
 import Modal from "../Modal";
 
@@ -160,20 +162,17 @@ export default function TargetPickerModal({ vaultPath, currentCanvasPath, onPick
         </div>
       ) : (
         <>
-          <Input
+          <SearchInput
             autoFocus
             value={query}
             spellCheck={false}
             placeholder={t["canvas.pickSearch"]}
-            onChange={(event) => setQuery(event.target.value)}
-            className="w-full mb-2"
+            onChange={setQuery}
+            wrapperClassName="w-full mb-2"
           />
           <div className="max-h-72 overflow-y-auto -mx-1">
             {loading ? (
-              <div className="flex items-center justify-center gap-2 py-8 text-muted">
-                <Loader2 size={16} className="animate-spin" />
-                <span className="text-caption">{t["canvas.loading"]}</span>
-              </div>
+              <TideLoader scene="dialog" className="py-8" />
             ) : failed ? (
               <p className="px-3 py-6 text-center text-caption text-danger">
                 {t["canvas.pickLoadFailed"]}

@@ -1,7 +1,7 @@
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
-  ArrowLeft,
   ChevronLeft,
   ChevronRight,
   Columns2,
@@ -20,12 +20,13 @@ import NumericInput from "../NumericInput";
 import { Slider } from "../Slider";
 import { getReaderState, saveReaderState } from "../../lib/pdfReaderState";
 import EmptyState from "../EmptyState";
-import Spinner from "../Spinner";
+import TideLoader from "../TideLoader";
 import OutlineCard from "../editor/OutlineCard";
-import { loadPdf } from "./pdfjs";
+import { startLoad } from "../../lib/loadTiming";
+import { acquirePdf } from "./pdfjs";
 import PdfPage from "./PdfPage";
 import { loadPdfOutline, type PdfOutlineEntry } from "./pdfOutline";
-import { pdfDocumentUrl, type PdfDocument } from "./types";
+import type { PdfDocument } from "./types";
 
 interface Props {
   doc: PdfDocument;
@@ -40,6 +41,7 @@ interface Props {
   onShowInFolder: () => void;
 }
 
+const ROW_GAP = 24;
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 2;
 const ZOOM_STEP_PERCENT = 10;
@@ -105,10 +107,15 @@ export default function PdfReader({
   const { t } = useT();
   const { values } = useSettings();
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const pageEls = useRef(new Map<number, HTMLDivElement>());
+  const ratios = useRef(new Map<number, number>());
   const currentPageRef = useRef(1);
   const frameRef = useRef<number | null>(null);
   const restoredRef = useRef(false);
+  const renderTiming = useRef<(() => void) | null>(null);
+  const onPageRendered = useCallback(() => {
+    renderTiming.current?.();
+    renderTiming.current = null;
+  }, []);
 
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [outline, setOutline] = useState<PdfOutlineEntry[]>([]);
@@ -122,13 +129,18 @@ export default function PdfReader({
   const [spread, setSpread] = useState(() => getReaderState(doc.id)?.spread ?? false);
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [error, setError] = useState<"pdf.reader.errorDesc" | "pdf.reader.password"
+    | "pdf.reader.invalid" | "pdf.reader.missing" | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    let proxy: PDFDocumentProxy | null = null;
+    let lease: ReturnType<typeof acquirePdf> | undefined;
+    const finish = startLoad("pdf.open");
+    renderTiming.current = startLoad("pdf.firstRender");
     const saved = getReaderState(doc.id);
     restoredRef.current = false;
+    ratios.current.clear();
     const startPage = saved?.page ?? 1;
     setPdf(null);
     setOutline([]);
@@ -138,30 +150,36 @@ export default function PdfReader({
     setCurrentPage(startPage);
     setZoom(saved ? saved.zoom : clampZoom(values.pdf_default_zoom / 100));
     setSpread(saved?.spread ?? false);
-    setError("");
+    setError(null);
     setLoading(true);
 
     void (async () => {
       try {
-        proxy = await loadPdf(pdfDocumentUrl(doc.id));
-        if (cancelled) {
-          void proxy.loadingTask.destroy().catch(() => { /* ignore */ });
-          return;
-        }
+        lease = acquirePdf(doc);
+        const proxy = await lease.promise;
+        if (cancelled) return;
         const firstPage = await proxy.getPage(1);
         const viewport = firstPage.getViewport({ scale: 1 });
         if (cancelled) return;
+        ratios.current.set(1, viewport.height / viewport.width);
         setBaseWidth(viewport.width);
         setNumPages(proxy.numPages);
         setPdf(proxy);
+        finish();
         void window.desktop.setPdfPageCount(doc.id, proxy.numPages);
         // Bookmarks resolve lazily in the background — a missing outline must
         // never delay the first page
         void loadPdfOutline(proxy)
           .then((items) => { if (!cancelled) setOutline(items); })
           .catch(() => { /* ignore broken bookmarks */ });
-      } catch {
-        if (!cancelled) setError(t["pdf.reader.errorDesc"]);
+      } catch (reason) {
+        if (cancelled) return;
+        lease?.release(true);
+        const failure = reason as { name?: string; status?: number; missing?: boolean } | null;
+        if (failure?.name === "PasswordException") setError("pdf.reader.password");
+        else if (failure?.name === "InvalidPDFException") setError("pdf.reader.invalid");
+        else if (failure?.missing || failure?.status === 404) setError("pdf.reader.missing");
+        else setError("pdf.reader.errorDesc");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -169,13 +187,11 @@ export default function PdfReader({
 
     return () => {
       cancelled = true;
-      if (proxy) void proxy.loadingTask.destroy().catch(() => { /* ignore */ });
+      lease?.release();
     };
-    // t is intentionally read once per document open
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc.id]);
+  }, [doc.id, doc.path, doc.modifiedAt, doc.fileSize, attempt]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const observer = new ResizeObserver(() => setContainerWidth(el.clientWidth));
@@ -184,18 +200,49 @@ export default function PdfReader({
     return () => observer.disconnect();
   }, [pdf]);
 
-  const registerPage = useCallback((pageNumber: number, el: HTMLDivElement | null) => {
-    if (el) pageEls.current.set(pageNumber, el);
-    else pageEls.current.delete(pageNumber);
+  const inset = containerWidth < 560 ? 12 : 28;
+  const availableWidth = Math.max(160, containerWidth - inset * 2);
+  const spreadGap = containerWidth < 760 ? 8 : 16;
+  const perPageWidth = spread
+    ? Math.max(120, Math.floor((availableWidth - spreadGap) / 2))
+    : availableWidth;
+  const scale = baseWidth > 0 ? (perPageWidth / baseWidth) * zoom : 1;
+  const pageWidth = baseWidth > 0 ? Math.round(baseWidth * scale) : 0;
+  const rowCount = spread ? Math.ceil(numPages / 2) : numPages;
+
+  const columns = spread ? 2 : 1;
+  const ratioFor = useCallback((page: number) => (
+    ratios.current.get(page) ?? ratios.current.get(1) ?? 1.414
+  ), []);
+  const rememberRatio = useCallback((page: number, ratio: number) => {
+    ratios.current.set(page, ratio);
   }, []);
+  const virtual = useVirtualizer({
+    count: pdf && containerWidth > 0 ? rowCount : 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: index => {
+      const first = index * columns + 1;
+      const second = spread && first < numPages ? ratioFor(first + 1) : 0;
+      return Math.max(ratioFor(first), second) * pageWidth;
+    },
+    overscan: 2,
+    gap: ROW_GAP,
+    paddingStart: 28,
+    paddingEnd: 28,
+    scrollPaddingStart: 24,
+  });
 
   const jumpToPage = useCallback((page: number) => {
     const target = Math.min(numPages || 1, Math.max(1, page));
-    const el = pageEls.current.get(target);
-    if (el) el.scrollIntoView({ block: "start" });
+    const row = Math.floor((target - 1) / columns);
+    const height = scrollRef.current?.clientHeight ?? 0;
+    const first = row * columns + 1;
+    const ratio = spread && first < numPages ? Math.max(ratioFor(first), ratioFor(first + 1)) : ratioFor(first);
+    const short = pageWidth * ratio < height - 48;
+    virtual.scrollToIndex(row, { align: short ? "center" : "start" });
     currentPageRef.current = target;
     setCurrentPage(target);
-  }, [numPages]);
+  }, [numPages, columns, pageWidth, virtual, ratioFor]);
 
   const outlinePageById = useMemo(() => {
     const pages = new Map<string, number>();
@@ -225,39 +272,37 @@ export default function PdfReader({
       frameRef.current = null;
       const container = scrollRef.current;
       if (!container) return;
-      const rect = container.getBoundingClientRect();
-      const centerY = rect.top + rect.height / 2;
-      let best = currentPageRef.current;
-      let bestDistance = Infinity;
-      pageEls.current.forEach((el, pageNumber) => {
-        const pageRect = el.getBoundingClientRect();
-        const distance = Math.abs(pageRect.top + pageRect.height / 2 - centerY);
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          best = pageNumber;
-        }
-      });
-      if (spread) best -= (best - 1) % 2;
+      // Binary search in the row measurements, including during a scrollbar
+      // jump where the new row may not have a mounted element yet.
+      const center = container.scrollTop + container.clientHeight / 2;
+      const row = virtual.getVirtualItemForOffset(center + ROW_GAP / 2);
+      if (!row) return;
+      const first = row.index * columns + 1;
+      const atTop = container.scrollTop <= 1;
+      const atEnd = container.scrollTop + container.clientHeight >= container.scrollHeight - 1;
+      const best = atTop ? 1 : atEnd ? (rowCount - 1) * columns + 1 : first;
       if (best !== currentPageRef.current) {
         currentPageRef.current = best;
         setCurrentPage(best);
       }
     });
-  }, [spread]);
+  }, [virtual, columns, rowCount]);
 
   useEffect(() => {
     return () => {
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
     };
-  }, []);
+  }, [handleScroll]);
 
-  // Re-anchor after page refs are attached and the new row layout is known.
+  // The page ratios survive a resize, pixel measurements do not.
   const measured = containerWidth > 0;
   useLayoutEffect(() => {
     if (!pdf || !measured) return;
+    virtual.measure();
     if (restoredRef.current || currentPageRef.current > 1) jumpToPage(currentPageRef.current);
     restoredRef.current = true;
-  }, [pdf, measured, zoom, spread, jumpToPage]);
+  }, [pdf, measured, pageWidth, spread, jumpToPage, virtual]);
 
   useEffect(() => {
     if (!numPages || !active) return;
@@ -293,30 +338,8 @@ export default function PdfReader({
     return () => window.removeEventListener("keydown", handler);
   }, [active, focused, jumpToPage, onClose, spread]);
 
-  const inset = containerWidth < 560 ? 12 : 28;
-  const availableWidth = Math.max(160, containerWidth - inset * 2);
-  const spreadGap = containerWidth < 760 ? 8 : 16;
-  const perPageWidth = spread
-    ? Math.max(120, Math.floor((availableWidth - spreadGap) / 2))
-    : availableWidth;
-  const scale = baseWidth > 0 ? (perPageWidth / baseWidth) * zoom : 1;
-  const pageWidth = baseWidth > 0 ? Math.round(baseWidth * scale) : 0;
-  const rowCount = spread ? Math.ceil(numPages / 2) : numPages;
-
   const toolbar = useMemo<ToolbarContribution>(() => ({
-    title: (
-      <>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={onBackToLibrary}
-          title={t["workspace.backToLibrary"]}
-        >
-          <ArrowLeft size={16} />
-        </Button>
-        {toolbarTitle}
-      </>
-    ),
+    title: toolbarTitle,
     trailing: (
       <div className="flex items-center gap-1">
         <Button
@@ -388,7 +411,7 @@ export default function PdfReader({
       </>
     ),
   }), [
-    doc.id, doc.title, doc.relPath, jumpToPage, rowCount, numPages, toolbarTitle, onBackToLibrary, onClose, onShowInFolder,
+    doc.id, doc.title, doc.relPath, jumpToPage, rowCount, numPages, toolbarTitle, onClose, onShowInFolder,
     onToggleSplit, currentPage, splitOpen, spread, t, zoom,
   ]);
 
@@ -406,17 +429,17 @@ export default function PdfReader({
         />
       )}
       {loading ? (
-        <div className="flex-1 flex flex-col items-center justify-center gap-2 text-muted">
-          <Spinner size={22} />
-          <span className="text-caption">{t["pdf.reader.loading"]}</span>
-        </div>
+        <TideLoader className="flex-1" label={t["pdf.reader.loading"]} />
       ) : error ? (
         <EmptyState
           size="module"
           fill
           icon={<TriangleAlert size={28} className="text-warning" />}
-          description={error}
+          description={t[error]}
           actions={<>
+            <Button variant="primary" size="sm" onClick={() => setAttempt(value => value + 1)}>
+              {t["pdf.retry"]}
+            </Button>
             <Button variant="secondary" size="sm" onClick={onShowInFolder}>
               <FolderOpen size={14} />
               {t["pdf.showInFolder"]}
@@ -428,24 +451,36 @@ export default function PdfReader({
         />
       ) : (
         <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-auto bg-tint/[0.04] [scrollbar-gutter:stable]">
-          <div className="flex min-w-full w-max flex-col items-center gap-6 py-7" style={{ paddingInline: inset }}>
-            {pdf && pageWidth > 0 && Array.from({ length: rowCount }, (_, row) => {
-              const start = spread ? row * 2 + 1 : row + 1;
-              const pages = spread
-                ? [start, start + 1].filter((pageNumber) => pageNumber <= numPages)
-                : [start];
+          <div
+            className="relative min-w-full"
+            style={{
+              width: pageWidth * columns + (spread ? spreadGap : 0) + 2 * inset,
+              height: virtual.getTotalSize(),
+              overflowAnchor: "none",
+            }}
+          >
+            {pdf && virtual.getVirtualItems().map(row => {
+              const start = row.index * columns + 1;
+              const pages = spread && start < numPages ? [start, start + 1] : [start];
               return (
-                <div key={start} className="flex items-start justify-center" style={{ gap: spreadGap }}>
-                  {pages.map((pageNumber) => (
-                    <div key={pageNumber} className="scroll-mt-4">
-                      <PdfPage
-                        pdf={pdf}
-                        pageNumber={pageNumber}
-                        width={pageWidth}
-                        active={active}
-                        registerRef={registerPage}
-                      />
-                    </div>
+                <div
+                  key={row.key}
+                  data-index={row.index}
+                  ref={virtual.measureElement}
+                  className="absolute inset-x-0 top-0 flex items-start justify-center"
+                  style={{ transform: `translateY(${row.start}px)`, gap: spreadGap }}
+                >
+                  {pages.map(pageNumber => (
+                    <PdfPage
+                      key={pageNumber}
+                      pdf={pdf}
+                      pageNumber={pageNumber}
+                      width={pageWidth}
+                      active={active}
+                      initialRatio={ratioFor(pageNumber)}
+                      rememberRatio={rememberRatio}
+                      onRendered={onPageRendered}
+                    />
                   ))}
                 </div>
               );

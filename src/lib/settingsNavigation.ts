@@ -1,8 +1,3 @@
-/**
- * Shared Settings category navigation. Settings stays mounted like every other
- * module, so writing localStorage is not enough to jump to a category from the
- * growth module; callers dispatch this event instead.
- */
 export type SettingsCategory =
   | "general"
   | "vaults"
@@ -24,12 +19,15 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   "shortcuts",
 ];
 
-export const SETTINGS_OPEN_EVENT = "settings:open";
+export interface SettingsTarget { category: SettingsCategory; anchor?: string }
 
 export function isSettingsCategory(value: unknown): value is SettingsCategory {
   return typeof value === "string" && (SETTINGS_CATEGORIES as readonly string[]).includes(value);
 }
 
-export function openSettingsCategory(category: SettingsCategory, anchor?: string): void {
-  window.dispatchEvent(new CustomEvent(SETTINGS_OPEN_EVENT, { detail: { category, anchor } }));
-}
+export const SETTINGS_LABELS = {
+  general: "settings.catGeneral", appearance: "settings.catAppearance",
+  vaults: "settings.catLibrary", editor: "settings.catEditor",
+  canvas: "settings.catCanvas", search: "settings.catSearch",
+  shortcuts: "settings.catShortcuts", external: "settings.catExternal",
+} as const satisfies Record<SettingsCategory, string>;

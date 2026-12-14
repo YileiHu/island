@@ -8,17 +8,17 @@ interface Props {
   pageNumber: number;
   width: number;
   active: boolean;
-  registerRef: (pageNumber: number, el: HTMLDivElement | null) => void;
+  onRendered: () => void;
+  initialRatio: number;
+  rememberRatio: (page: number, ratio: number) => void;
 }
 
-const DEFAULT_RATIO = 1.414; // height / width, A4 portrait
-
-export default function PdfPage({ pdf, pageNumber, width, active, registerRef }: Props) {
+export default function PdfPage({ pdf, pageNumber, width, active, initialRatio, rememberRatio, onRendered }: Props) {
   const { t } = useT();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [near, setNear] = useState(false);
-  const [ratio, setRatio] = useState(DEFAULT_RATIO);
+  const [ratio, setRatio] = useState(initialRatio);
   const [rendered, setRendered] = useState(false);
   const [error, setError] = useState(false);
 
@@ -33,7 +33,7 @@ export default function PdfPage({ pdf, pageNumber, width, active, registerRef }:
     if (!el) return;
     const observer = new IntersectionObserver(
       (entries) => setNear(entries.some((entry) => entry.isIntersecting)),
-      { rootMargin: "800px 0px" },
+      { rootMargin: "800px 0px", scrollMargin: "800px 0px" },
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -51,23 +51,26 @@ export default function PdfPage({ pdf, pageNumber, width, active, registerRef }:
     }
     let cancelled = false;
     let task: RenderTask | null = null;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
     setRendered(false);
+    setError(false);
     void (async () => {
       try {
         const page = await pdf.getPage(pageNumber);
         if (cancelled) return;
         const base = page.getViewport({ scale: 1 });
         setRatio(base.height / base.width);
+        rememberRatio(pageNumber, base.height / base.width);
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const viewport = page.getViewport({ scale: (width / base.width) * dpr });
-        const canvas = canvasRef.current;
-        if (!canvas) return;
         canvas.width = Math.max(1, Math.floor(viewport.width));
         canvas.height = Math.max(1, Math.floor(viewport.height));
         task = page.render({ canvas, viewport });
         await task.promise;
         if (!cancelled) {
           setRendered(true);
+          onRendered();
           setError(false);
         }
       } catch {
@@ -77,18 +80,16 @@ export default function PdfPage({ pdf, pageNumber, width, active, registerRef }:
     return () => {
       cancelled = true;
       try { task?.cancel(); } catch { /* already finished */ }
+      canvas.width = canvas.height = 0;
     };
-  }, [active, near, pageNumber, pdf, width]);
+  }, [active, near, pageNumber, pdf, width, onRendered, rememberRatio]);
 
   return (
     <div
-      ref={(el) => {
-        hostRef.current = el;
-        registerRef(pageNumber, el);
-      }}
+      ref={hostRef}
       data-pdf-page={pageNumber}
       className="relative scroll-mt-6 bg-elevated shadow-md ring-1 ring-line/40"
-      style={{ width, minHeight: width * ratio }}
+      style={{ width, height: width * ratio }}
     >
       {!rendered && (
         <div className="absolute inset-0">
@@ -102,7 +103,7 @@ export default function PdfPage({ pdf, pageNumber, width, active, registerRef }:
       )}
       <canvas
         ref={canvasRef}
-        className={`block w-full h-auto ${rendered ? "" : "invisible"}`}
+        className={`block w-full h-full ${rendered ? "" : "invisible"}`}
       />
     </div>
   );

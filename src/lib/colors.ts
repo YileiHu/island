@@ -68,18 +68,6 @@ export const TAG_COLORS: readonly TagColorOption[] = [
   { key: "slate", bar: "#6f7f95", name: "light-dark(#526276, #93a3b8)", bg: "light-dark(rgba(111, 127, 149, 0.14), rgba(111, 127, 149, 0.08))", tint: tint(111, 127, 149) },
 ];
 
-/**
- * The app's own accent as a palette, for surfaces that should read as "this app"
- * rather than "this tag / grade". It resolves the live theme tokens, so it
- * follows the active theme and mode instead of freezing one hue.
- */
-export const ACCENT_PALETTE: PaletteColor = {
-  bar: "var(--accent)",
-  name: "var(--accent-text)",
-  bg: "var(--accent-muted)",
-  tint: "rgb(var(--accent-rgb) / 0.16)",
-};
-
 export function tagColor(key: TagColorKey): TagColorOption {
   return TAG_COLORS.find((c) => c.key === key) ?? TAG_COLORS[0];
 }
@@ -106,8 +94,8 @@ export interface SeasonRankColor extends PaletteColor {
 
 /**
  * One accent per season tier, taken from the badge artwork so the glow and the
- * progress rail agree with the picture: Bronze copper, Silver steel, Gold,
- * Emerald, Diamond white crystal, Radium violet, Genesis aquamarine.
+ * progress rail agree with the picture: Bronze copper, Silver warm pewter, Gold,
+ * Emerald, Diamond white crystal, Radium rose violet, Genesis aquamarine.
  *
  * `rainbow` is a legacy key — the artwork and this accent are violet, and the
  * rainbow treatment stays reserved for the SSS grade, so don't "fix" it into an
@@ -132,16 +120,16 @@ const seasonRankAccent = (
 
 export const SEASON_RANK_COLORS: Record<GrowthSeasonRankTier, SeasonRankColor> = {
   bronze: seasonRankAccent("#c75b4a", "light-dark(#a8483a, #d4846e)", [199, 91, 74]),
-  silver: seasonRankAccent("#6f7f95", "light-dark(#526276, #93a3b8)", [111, 127, 149]),
-  gold: seasonRankAccent("#c4a43e", "light-dark(#8f7520, #d4b85a)", [196, 164, 62]),
-  emerald: seasonRankAccent("#2f9d78", "light-dark(#1d6b52, #56c79f)", [47, 157, 120]),
+  silver: seasonRankAccent("#a29892", "light-dark(#6b625e, #c9bfb9)", [162, 152, 146]),
+  gold: seasonRankAccent("#d98f23", "light-dark(#975a0e, #f3ba54)", [217, 143, 35]),
+  emerald: seasonRankAccent("#1f7158", "light-dark(#145d45, #4ead93)", [31, 113, 88]),
   diamond: seasonRankAccent(
     "#a9c6dd",
     "light-dark(#4d6478, #e8f2fb)",
     [169, 198, 221],
     "light-dark(#8ea9bf, #e8f2fb)",
   ),
-  rainbow: seasonRankAccent("#8a6fb0", "light-dark(#6b5290, #a68cc6)", [138, 111, 176]),
+  rainbow: seasonRankAccent("#916387", "light-dark(#754e6e, #c596bf)", [145, 99, 135]),
   radium: { ...GENESIS_COLOR, glow: GENESIS_COLOR.bar },
 };
 

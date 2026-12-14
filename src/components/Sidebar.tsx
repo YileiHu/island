@@ -152,7 +152,7 @@ export default function Sidebar({ children, footer, fill = false }: SidebarProps
 
   return (
     <aside
-      className="flex-shrink-0 border-r border-line/60 chrome-bg flex flex-col select-none relative group"
+      className="flex-shrink-0 border-r border-line/40 chrome-bg flex flex-col select-none relative group"
       style={{ width }}
     >
       <div

@@ -5,18 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Island</title>
     <script>
-      // First-paint appearance: ThemeProvider mirrors {resolvedMode, base} into
+      // First-paint appearance: ThemeProvider mirrors the startup palette into
       // localStorage so the window paints the active theme (including themes
       // that only support dark) before React mounts. Falls back to the raw mode
       // mirror on first run after the upgrade.
       (function () {
         var mode = null;
-        var base = null;
+        var root = document.documentElement;
+        try {
+          if (localStorage.getItem("ui_lang") === "en") root.lang = "en";
+        } catch (e) {}
         try {
           var snap = JSON.parse(localStorage.getItem("ui_appearance") || "null");
           if (snap) {
             if (snap.resolvedMode === "dark" || snap.resolvedMode === "light") mode = snap.resolvedMode;
-            if (typeof snap.base === "string" && snap.base) base = snap.base;
+            var palette = { base: "--c-base", primary: "--c-primary", tertiary: "--c-tertiary",
+              accentText: "--accent-text", emphasis: "--emphasis" };
+            Object.keys(palette).forEach(function (key) {
+              if (typeof snap[key] === "string" && snap[key]) root.style.setProperty(palette[key], snap[key]);
+            });
           }
         } catch (e) {}
         if (!mode) {
@@ -33,13 +40,49 @@
           } catch (e) {}
         }
         if (!mode) mode = "dark";
-        document.documentElement.dataset.mode = mode;
-        document.documentElement.style.colorScheme = mode;
-        if (base) document.documentElement.style.setProperty("--c-base", base);
+        root.dataset.mode = mode;
+        root.style.colorScheme = mode;
+
+        // A failed module import happens before React can show its error UI.
+        function startupError(event) {
+          if (!(event.target === window || (event.target instanceof HTMLScriptElement && event.target.type === "module"))) return;
+          var splash = document.getElementById("startup");
+          if (!splash || document.getElementById("root").hasChildNodes()) return;
+          splash.setAttribute("data-failed", "");
+          splash.querySelectorAll("[data-failure]").forEach(function (label) {
+            label.textContent = label.dataset.failure;
+          });
+        }
+        window.addEventListener("error", startupError, true);
+        window.addEventListener("load", function () {
+          window.removeEventListener("error", startupError, true);
+        }, { once: true });
       })();
     </script>
+    <style>
+      /* island-startup */
+      #startup {
+        --emphasis-line: color-mix(in srgb, var(--emphasis) 65%, rgb(var(--c-primary)));
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: grid;
+        place-items: center;
+        padding-bottom: 40px;
+        background: rgb(var(--c-base));
+        -webkit-app-region: drag;
+      }
+      html[lang="en"] #startup [lang="zh"],
+      html:not([lang="en"]) #startup [lang="en"] { display: none; }
+      #startup[data-failed] * { animation: none; }
+      #startup[data-leaving] { opacity: 0; pointer-events: none; -webkit-app-region: no-drag; }
+      @media (prefers-reduced-motion: no-preference) {
+        #startup { transition: opacity 200ms ease-out; }
+      }
+    </style>
   </head>
   <body class="text-primary bg-base">
+    <div id="startup"><!-- island-startup --></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

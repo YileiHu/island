@@ -24,12 +24,13 @@ export default function ThemeQuickMenu() {
         variant="ghost"
         size="icon-sm"
         onClick={() => setOpen((v) => !v)}
+        aria-label={t["settings.appearance"]}
         title={t["settings.appearance"]}
         aria-haspopup="menu"
         aria-expanded={open}
         active={open}
       >
-        <Palette size={16} strokeWidth={1.75} />
+        <Palette size={16} strokeWidth={1.5} />
       </Button>
 
       <DropdownMenu

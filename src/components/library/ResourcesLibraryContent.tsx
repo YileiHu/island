@@ -17,7 +17,6 @@ import RetryNotice from "../RetryNotice";
 import Input, { Textarea } from "../Input";
 import ItemRow from "../ItemRow";
 import Modal from "../Modal";
-import SearchInput from "../SearchInput";
 import SectionCard from "../SectionCard";
 import SelectButton from "../SelectButton";
 import SelectModeButton from "../SelectModeButton";
@@ -26,7 +25,6 @@ import SortableList from "../SortableList";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import type { MenuItem } from "../ContextMenu";
 import LibraryTitle, { LibraryCreateButton } from "./LibraryTitle";
-import { DEFAULT_COLLECTION_ICON } from "../../lib/collectionIcons";
 import SearchLimitHint from "./SearchLimitHint";
 import { useLibraryData } from "./LibraryDataProvider";
 
@@ -576,16 +574,12 @@ export default function ResourcesLibraryContent() {
     colorForCollection,
   };
 
-  const titleIcon = selectedCollection
-    ? selectedCollection.icon || DEFAULT_COLLECTION_ICON
-    : null;
   const headerTitle = selectedCollection ? selectedCollection.name : t["library.allResources"];
 
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: (
       <LibraryTitle
         title={headerTitle}
-        icon={titleIcon}
         count={resources.length}
         parent={selectedCollection ? {
           label: t["library.resourcesLibrary"],
@@ -593,13 +587,7 @@ export default function ResourcesLibraryContent() {
         } : undefined}
       />
     ),
-    search: (
-      <SearchInput
-        value={searchQuery}
-        onChange={setSearchQuery}
-        placeholder={t["resources.search"]}
-      />
-    ),
+    search: { id: "web", value: searchQuery, onChange: setSearchQuery, placeholder: t["resources.search"] },
     trailing: (
       <LibraryCreateButton
         label={t["resources.add"]}
@@ -615,7 +603,7 @@ export default function ResourcesLibraryContent() {
   }), [
     headerTitle, resourceSelection.active, resourceSelection.enter, resourceSelection.exit,
     resources.length, searchQuery, selectedCollection, selectedCollectionId, setSearchQuery,
-    setSelectedCollection, t, titleIcon,
+    setSelectedCollection, t,
   ]);
 
   useToolbarContribution("module:library", toolbar);

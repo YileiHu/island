@@ -41,7 +41,15 @@
 
 ## Vault 索引与 watcher
 
+### 笔记图片预览
+
+`vault:read-image-preview-source` 和 `vault-file` 共用 `resolveAssetRequest`，校验请求库和最终文件归属。预览通道只交付普通库中不超过 16 MiB 的 PNG/JPEG 源字节。私密库和日记走原协议解锁检查与 `no-store`。缩略图在渲染层生成，不写磁盘。
+
 ### 扫描
+
+`vault:library-summary` 的 `indexFirst` 用于已挂载的资料库。普通库可先读取 SQLite 摘要和收藏集，白板由独立列表加载。`scanPending` 表示还要通过 `vault:set-path` 等待本轮扫描，随后刷新列表或当前搜索。旧版工作区迁移仍等待完整摘要。链接和嵌入使用的 `vault:list-brief` 会等待正在进行的首次扫描。
+
+`electron/documentCache.ts` 合并普通笔记和白板的同版本读取。每次访问先核对文件身份、大小、修改与状态变化时间。原文按最近使用顺序淘汰，最多 35 项、估算 32 MiB。移除库或转为私密时清空。私密库与日记解密读取绕过该缓存，悬停预读不返回文件正文。
 
 `scanVaultIncremental(vaultPath, excludedRoots)`：
 
@@ -115,7 +123,7 @@
 - **watcher**：日记 watcher 不加入 `watchedVaults` 的 focus 重扫循环；`rescanAndNotify` 对日记根只发 private notify，绝不扫描。递归 watcher 事件按解析路径过滤排除根；Linux 逐目录 fallback 跳过排除根与私有目录。
 - **索引清理**：`purgeNotesInsidePath(root)` 用归一化路径前缀删除所有归属行，弥补 `purgeVaultNotes` 只按 `vault_path` 删除、父库 `ON CONFLICT(path)` 改写归属的漏洞。
 
-- **积分动态**：`growth:rank-activity` 校验赛季、来源、页码与明细日期，由 SQLite 聚合日期与任务，分页后再取标题。日记分只查已计分日期，日志不随 `growth:state` 全量返回。
+- **积分动态**：`growth:rank-activity` 校验赛季、来源、页码与明细日期，由 SQLite 聚合日期与任务，分页后再取标题。返回的 `timeline` 按整季每日总分计算晋级日期，流水总分与赛季不符时为空。日记分只查已计分日期，日志不随 `growth:state` 全量返回。
 - **赛季积分**：`growth:state` 和赛季结算可刷新未计分日期。解锁时只读取计分区间内尚未获分的日记，锁定时只使用已有活动元数据。SQLite 仅保存计分日期和赛季 ID。
 
 ## 安卓同步
@@ -156,6 +164,7 @@
 ## 托盘、关闭行为与开机启动
 
 - 设置 `close_behavior`：`quit`（默认）关窗即退出；`tray` 关窗只隐藏主窗口（`close` 处理器 `preventDefault` + `hide()`），渲染进程保留换取秒开。托盘创建失败时 `close` 不拦截，退化为退出。
+- 真正关闭窗口时，待保存的工作区标签通过 `beforeunload` 暂停关闭。主进程收到 `will-prevent-unload` 后用 `window:prepare-close` 请求保存，只有原主窗口发回 `window:finish-close` 且同意才继续原关窗或退出操作。取消退出不关闭移动同步；隐藏到托盘不触发保存确认。
 - 托盘按需创建（`syncTray`）：`close_behavior === "tray"`、本次以 `--hidden` 启动、或开启了 `auto_launch` + `auto_launch_hidden` 时存在；`will-quit` 销毁。菜单只有「显示 Island / 快速记录 / 退出 Island」；Windows/Linux 左键切换主窗口，macOS 点击弹菜单。
 - 原生托盘文案没有 `useT()`：主进程从 `src/i18n/zh.ts` / `en.ts` 取 `tray.*`，按 `app.getLocale()` 选择（非英文回落中文），双份对齐仍由 `docs:check` 保证。
 - 全局快捷键由 `applyGlobalShortcuts` 统一注册（`GLOBAL_SHORTCUT_ACTIONS`）：`quickCapture` 打开快速记录小窗，`showMain` 调 `revealMainWindow()`（无主窗口时按需创建）。注册结果经 `shortcuts:get-global-status` 给设置页做「注册失败」提示；`shortcuts` 设置变化时整体重新注册。渲染层只兜底 `quickCapture`（`QUICK_CAPTURE_EVENT`），`showMain` 是纯主进程行为。
@@ -186,3 +195,7 @@
 - 自动：`npm run verify`（类型 + 文档契约）。
 - 手测：新增/移除笔记库后列表与 watcher 是否更新；重命名/外部修改笔记；私密库解锁/锁定/重启；PDF 扫描、封面、嵌入；图片在阅读/编辑模式的显示；窗口关闭重启后的位置与分屏恢复。
 - 日记：配置/更换/移除后 `vault_paths`、`notes` 表、watcher 与 `diary-activity.json` 是否清理；父笔记库扫描是否跳过日记子树；公开目录被拒绝、`make-public` 被拒绝、marker 丢失进入阻断态；日记图片在锁定/父库请求下的协议行为。
+
+## 全局搜索
+
+`vault:search-files` 接收搜索词、正文开关、仅标题开关和可选的笔记库路径。指定路径只能缩小已注册普通库的查询范围。主进程从已注册普通笔记库生成范围，排除私密库及日记，返回前再次检查。`electron/fileSearch.ts` 按需启动独立入口 `searchWorker.js`，串行处理查询，合并过期排队请求，空闲 15 秒释放。Worker 只读打开现有 SQLite，标题阶段读取笔记标题、路径与白板目录文件名，正文阶段复用 LIKE 转义和摘要逻辑。无新增索引，不解析白板 JSON。

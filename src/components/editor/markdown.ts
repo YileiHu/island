@@ -1,3 +1,4 @@
+import { imagePlaceholder, supportsPreview } from "../../lib/noteImage";
 import MarkdownIt from "markdown-it";
 import type { MarkdownIt as MarkdownItType, StateCore, StateInline, Token } from "markdown-it";
 import markPlugin from "markdown-it-mark";
@@ -303,7 +304,14 @@ function embedPresentation(token: Token, html: string): string {
   return data ? `<span class="md-embed-presentation"${layoutAlignment(data)}>${html}${layoutCaption(data)}</span>` : html;
 }
 
-md.renderer.rules.wikilink_embed = (tokens, idx) => {
+function imageSource(src: string, deferred: boolean, block: boolean) {
+  const attrs = 'loading="lazy" decoding="async"';
+  if (!deferred || !supportsPreview(src)) return `src="${escapeAttr(src)}" ${attrs}`;
+  const placeholder = block ? imagePlaceholder() : imagePlaceholder(32, 24);
+  return `src="${placeholder}" data-original="${escapeAttr(src)}" decoding="async"`;
+}
+
+md.renderer.rules.wikilink_embed = (tokens, idx, _options, env) => {
   const token = tokens[idx];
   const spec = specOf(token);
   if (!spec) return md.utils.escapeHtml(token.content);
@@ -321,7 +329,7 @@ md.renderer.rules.wikilink_embed = (tokens, idx) => {
     const caption = standalone && label
       ? `<span class="md-embed-caption">${md.utils.escapeHtml(label)}</span>`
       : "";
-    return embedPresentation(token, `<span class="${cls}${align}"><img src="${escapeAttr(assetSrc(spec.target, assetCtx))}" alt="${escapeAttr(label)}"${imageSizeAttrs(clampImageSize(spec.size))} loading="lazy">${caption}</span>`);
+    return embedPresentation(token, `<span class="${cls}${align}"><img ${imageSource(assetSrc(spec.target, assetCtx), env?.deferImages === true, standalone)} alt="${escapeAttr(label)}"${imageSizeAttrs(clampImageSize(spec.size))}>${caption}</span>`);
   }
 
   if (spec.kind === "link") {
@@ -358,7 +366,7 @@ md.renderer.rules.image = (tokens, idx, options, env) => {
   const title = token.attrGet("title");
   const cls = token.attrGet("class");
   const block = typeof cls === "string" && cls.includes("md-img-standalone") ? " md-embed-block" : "";
-  return embedPresentation(token, `<span class="md-embed-card md-embed-card-image md-embed-image${block}"><img${cls ? ` class="${escapeAttr(String(cls))}"` : ""} src="${escapeAttr(src)}" alt="${escapeAttr(alt)}"${title ? ` title="${escapeAttr(String(title))}"` : ""}${imageSizeAttrs(clampImageSize(size))}></span>`);
+  return embedPresentation(token, `<span class="md-embed-card md-embed-card-image md-embed-image${block}"><img${cls ? ` class="${escapeAttr(String(cls))}"` : ""} ${imageSource(src, env?.deferImages === true, !!block)} alt="${escapeAttr(alt)}"${title ? ` title="${escapeAttr(String(title))}"` : ""}${imageSizeAttrs(clampImageSize(size))}></span>`);
 };
 
 md.renderer.rules.mdtag = (tokens, idx) => {
@@ -547,7 +555,8 @@ export function renderMarkdown(src: string, assetContext?: AssetContext | null):
   const { body, frontmatter } = stripFrontmatter(src);
   assetCtx = assetContext ?? null;
   try {
-    const env: { outline?: HeadingOutline[]; sourceLineOffset: number } = {
+    const env: { outline?: HeadingOutline[]; sourceLineOffset: number; deferImages: boolean } = {
+      deferImages: true,
       sourceLineOffset: (src.slice(0, src.length - body.length).match(/\n/g) ?? []).length,
     };
     const html = md.render(body, env);

@@ -16,7 +16,7 @@
 1. 切库：`useNoteLibrary` 用 `getVaultLibrarySummary` 一次拿到 notes + collections 后同批提交（`notes` / `collections` / `dataVaultPath` / `shownVaultPath` 必须一起 set）。
 2. 冷启动走 `initialLoading` 全屏 spinner；暖切换（已有数据）保留旧库数据变暗，超过 150ms 才显示 `vault.switching`，避免快切闪烁。
 3. 扫描：主进程 watcher 800ms 防抖 → `scanVaultIncremental` 按 mtime 差量 → `vault:updated` 推 `NoteListChanges`；渲染层 `mergeNoteChanges` 就地 patch（保留行对象身份），搜索态改为重新查询。
-4. 搜索：标题 `searchNotes`（`vault:search`）、正文 `searchNoteContents`（`vault:search-content`，结果进 `ContentSearchView`）；范围记忆在 localStorage `ui_note_search_scope_v2_<vault>`；上限来自 `search_result_limit`，命中上限有提示；收藏集视图内不提供搜索。
+4. 笔记库漏斗按标题筛选（`searchNotes` / `vault:search`），上限来自 `search_result_limit`。收藏集和私密库不显示该控件。正文检索统一进入全局搜索的笔记分类，可按库、标题或正文缩小范围。
 5. 收藏集：侧车文件 `.vault-meta/collections.json`（`note-collections:load/save`）；`useCollections` 提供 CRUD、分组、跨收藏集**移动**、批量移动/移出/删除；写入经 `src/lib/useDebouncedJsonPersist.ts` 防抖；删除收藏集可用 toast 的撤销快照恢复。读取时由主进程 `dedupeNoteCollections` 做唯一归属归一化。
 6. 拖拽：`LibraryView` / `DocumentSidebar` 的 `DndContext` 处理「笔记 → 侧栏收藏集」与收藏集排序；`CollectionDetail` 内是组卡片排序、笔记在「未分组/组」之间移动与组内排序，id 约定 `group-<id>` / `note-<relPath>` / `coll-<id>`。侧栏顶部的库入口不参与拖拽。
 7. 多选：所有资料库列表共用 `useMultiSelect`（`src/lib/useMultiSelect.ts`）+ `SelectModeButton` + `BatchActionBar`；`scopeKey` 管换库/换收藏集/搜索/集合时的自动退出，`keys` 管剪枝、全选与 `Shift` 区间。各来源的批量动作：笔记 = 移动到收藏集 / 移出收藏集 / 回收站（`trashFiles` 后对成功项补 `deleteNotes`，再 `removeDocs` 只关成功项的标签）；白板库 = 移出分组 / 回收站；PDF = 移动到收藏集 / 移出 / `deletePdfDocuments`；网页资源 = 移动到收藏集 / 移出（未分组）/ 删除（逐条 `resources:delete`）。
@@ -34,7 +34,7 @@
 - 新增收藏集操作 → `useCollections` 加 handler，再接到 `CollectionSection` 段头的 ＋（笔记/PDF 由 `LibrarySidebar` 持有弹窗，网页资源由 `ResourceCollectionList` 持有）；工具栏不再有「新建收藏集」。XOR 由 `handleMoveNote` / `handleMoveNoteDirect` 维护。
 - 多选/批量动作 → 复用 `useMultiSelect` + `BatchActionBar`（动作写成 `BatchAction[]`），不要在页面里重写选择状态；约定见 [ui-kit](../guides/ui-kit.md) 的「多选」。
 - 笔记平铺列表用 `ItemRow`，行高与虚拟列表估值同为 44px。标题旁显示相对目录，窄栏依次收起标签、收藏集和修改时间。收藏集用 `Badge`，颜色经 `collectionColorByName` / `resolveTagColor`。标题与正文检索复用 `SearchHighlight`。
-- 搜索语义 → 主进程 `searchNotes` / `searchNoteContents`（LIKE 而非 FTS5，CJK 安全）。
+- 搜索语义 → 本库标题用 `searchNotes`，跨库检索见 `electron/searchWorker.ts`。
 
 **验证**
 - 两个 vault 来回切，确认无残留笔记、无错库写入；外部改名后收藏集不出现「缺失」；跨组/跨收藏集拖拽与批量回收站后重开仍在原位（被删的除外）。
@@ -51,6 +51,7 @@
 2. 扫描（主进程 `electron/pdfRepo.ts`）：切库、手动重扫、watcher 与窗口聚焦共用扫描入口。递归收 `.pdf`、跳过点目录，按 `modified_at` 差量 upsert；遍历不完整时**不**推断删除。只有仍属于当前库本轮激活的扫描能更新索引、清理封面和推送 `pdf:updated`。
 3. 封面：`PdfCover` 在进入可视附近后（`IntersectionObserver` + 2 并发队列）用 pdf.js 渲染首页 JPEG（宽 360），`savePdfCover` 落到 `userData/pdf-covers/<id>.jpg` 并 bump `coverVersion`；`coverDirty` 表示待重建；自定义封面走 `choosePdfCover` / `resetPdfCover`。
 4. 阅读：`PdfReader` 用 `pdfDocumentUrl`（即 `pdf-doc://doc/<id>`）流式加载，`setPdfPageCount` 回写页数。页码、缩放和双页模式按文档 id 暂存于 `src/lib/pdfReaderState.ts`，书架订阅本次会话的进度。页码就地编辑，回车或失焦跳转，Esc 取消。书签由 `src/components/pdf/pdfOutline.ts` 后台解析，不阻塞首页。
+   - [文档视口](renderer.md#文档视口) 按行虚拟化，跳转用 `scrollToIndex`。
 5. 排序/搜索：`usePdfLibrary` 支持 title/added/modified/pages + 升降序，默认方向随字段（title 升，其余降），同分用标题自然序兜底；搜索匹配标题与相对路径，上限 `search_result_limit`。
 6. 收藏集：`<repo>/.vault-meta/pdf-collections.json`，选中项记 `last_pdf_coll_<repoPath>`；一条 PDF 最多属于一个收藏集（读取时 `dedupePdfCollections` 去重，写入走「移动」语义）；读取时校验界面所在库，切库前待保存的改动仍写回原库；库页仅在索引经完整扫描确认后调 `pruneMissing` 清掉已不存在的成员；「PDF 卡片拖到侧栏收藏集」由 `LibraryView` 的 `DndContext` 处理，拖放即移动。
 7. 嵌入：笔记里指向 PDF 的嵌入由 `src/components/embeds/loader.ts` 调 `resolvePdfEmbed`（主进程按相对路径或标题定位单行），`src/components/embeds/EmbedCard.tsx` 用 `pdfCoverUrl` 显示封面。
@@ -60,6 +61,7 @@
 - `pdf-doc://` 只服务 `pdf_documents` 中、且路径落在当前库根内的行（`PdfRepo.resolveDocument` 把关）；带 Range，禁止整文件读进内存。
 - `pdf-cover://cover?id=…&v=…` 只服务 `userData/pdf-covers` 下已存在的 JPEG，`v` 参与缓存失效；渲染层永远不直接读磁盘。
 - 封面生成失败按 `(id, modifiedAt)` 记住，同一文件本会话不重复重试。
+- `acquirePdf` 按版本共享封面、预读和阅读器的加载任务，空闲限两份、25 秒，库更新淘汰。超过 64 MiB 不预读、不留空闲实例。
 - 收藏集只存库内相对路径（正斜杠），比较用 `relKey`（大小写不敏感）；一条 PDF 最多属于一个收藏集；外部改名后成员被清理，不做猜谜式重链。
 
 **常见改动点**
@@ -179,7 +181,7 @@
 ## 7. 设置
 
 **入口**
-- `src/components/Settings.tsx`：右侧固定分类 `general` / `vaults`（笔记库、PDF、日记存储都在此页）/ `editor` / `canvas` / `appearance` / `search` / `shortcuts` / `external`；分类记忆在 localStorage `ui_settings_category`（历史值 `pdf` 迁移到 `vaults`）。其他模块可通过 `settings:open` + `openSettingsCategory()` 直接跳到某个分类（可带锚点，例如成长空态跳到 `settings-diary` 区块）。
+- `src/components/Settings.tsx`：右侧固定分类 `general` / `vaults`（笔记库、PDF、日记存储都在此页）/ `editor` / `canvas` / `appearance` / `search` / `shortcuts` / `external`；分类记忆在 localStorage `ui_settings_category`（历史值 `pdf` 迁移到 `vaults`）。从顶栏打开唯一的设置标签。定向跳转在 `makeSystemTab("settings")` 的结果上附带 `settingsTarget`（分类和可选锚点），例如日记空态直达 `settings-diary`。
 - 分区实现都在 `src/components/settings/`，统一用 `controls.tsx` 的 `SettingRow` / `SettingBlock` / `Toggle` / `Select` / `NumberInput` / `Slider` / `SectionHeader`。
 
 **主流程**
@@ -213,7 +215,7 @@
 ## 8. 变更日志 / 启动屏
 
 **入口**
-- `src/components/ChangelogView.tsx`：顶部工具栏按钮切到 `changelog` 模块（常驻，像设置一样），数据来自 `src/data/changelog.ts`。
+- `src/components/ChangelogView.tsx`：顶栏设置按钮旁的公告按钮打开唯一的系统标签，数据来自 `src/data/changelog.ts`。
 - `src/components/SplashScreen.tsx`：`App.tsx` 启动时全屏覆盖，`hydrate()` 完成后 500ms 淡出。
 
 **主流程**
@@ -229,7 +231,7 @@
 - 发版：加一条 entry（`summary` 必填，大功能用 `highlights`），同步 `package.json` 版本号。
 
 **验证**
-- `npm run verify` 通过；打开变更日志能看到新版本并展开；标题栏版本下拉可跳到任意版本，滚动时下拉值跟随；冷启动看到 splash 且在数据就绪后消失。
+- `npm run verify` 通过；打开变更日志能看到新版本并展开；侧栏可切换大版本，切走再回来保留阅读位置；冷启动看到 splash 且在数据就绪后消失。
 
 ## 跨域不变量
 

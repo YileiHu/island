@@ -287,8 +287,16 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
     [fileByRel],
   );
 
+  const findGroupForCanvas = useCallback((absolutePath: string) => {
+    const relative = relativePathInsideVault(absolutePath, vaultPath);
+    if (!relative) return null;
+    const key = normalizePath(relative);
+    return state.groups.find((group) => group.paths.some((path) => normalizePath(path) === key)) ?? null;
+  }, [state.groups, vaultPath]);
+
   return {
-    loaded,
+    loaded: loaded && !!vaultPath && saveVaultRef.current === vaultPath,
+    findGroupForCanvas,
     groups: state.groups,
     ungroupedPaths,
     createGroup,

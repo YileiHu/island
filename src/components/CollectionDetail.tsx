@@ -1,4 +1,5 @@
-import { useState, useMemo, type ReactNode } from "react";
+import { preloadOnHover } from "../lib/documentPreload";
+import { useCallback, useLayoutEffect, useRef, useState, useMemo, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { sortableInsertion } from "../lib/sortableInsertion";
 import DragPreview from "./DragPreview";
@@ -32,6 +33,7 @@ import type { NoteRef } from "../shared/models";
 const EMPTY_SELECTION: ReadonlySet<string> = new Set();
 
 export interface NoteInfo extends NoteRef {
+  kind?: "note" | "canvas";
   relPath: string;
   missing: boolean;
   documentId?: string;
@@ -48,6 +50,7 @@ interface GroupView {
 
 interface Props {
   groups: GroupView[];
+  revealGroup?: { id: string | null } | null;
   ungroupedNotes: NoteInfo[];
   collapsedGroups: Set<string>;
   ungroupedCollapsed: boolean;
@@ -62,6 +65,7 @@ interface Props {
   onOpenNote: (note: NoteInfo) => void;
   emptyGroupText?: string;
   /** Scroll container ref, so the owning list can bind Ctrl/Cmd+A and focus it. */
+  disableDrag?: boolean;
   scrollRef?: React.RefObject<HTMLDivElement | null>;
   selecting?: boolean;
   selectedKeys?: ReadonlySet<string>;
@@ -86,6 +90,7 @@ function parseNoteRelPath(dndId: string) { return dndId.startsWith("note-") ? dn
 
 function SortableGroupCard({
   group,
+  headerRef,
   collapsed,
   color,
   isOverlay,
@@ -99,6 +104,7 @@ function SortableGroupCard({
   onToggleItem,
 }: {
   group: GroupView;
+  headerRef?: (node: HTMLDivElement | null) => void;
   collapsed: boolean;
   color: PaletteColor;
   isOverlay?: boolean;
@@ -139,6 +145,7 @@ function SortableGroupCard({
   return (
     <SectionCard
       cardRef={setNodeRef}
+      headerRef={headerRef}
       style={style}
       className={`mb-4 ${isOver && !isDragging && active
         ? parseNoteRelPath(String(active.id))
@@ -234,6 +241,7 @@ function SortableNoteRow({
       {...attributes}
       {...listeners}
       {...clickGuard}
+      {...preloadOnHover(selecting || note.missing ? null : { kind: note.kind ?? "note", path: note.path })}
       selected={selected}
       selectable={selecting}
       checked={selected}
@@ -291,6 +299,7 @@ function DragOverlayGroup({ group, color }: { group: GroupView; color: PaletteCo
 
 export default function CollectionDetail({
   groups,
+  revealGroup,
   ungroupedNotes,
   collapsedGroups,
   ungroupedCollapsed,
@@ -305,11 +314,37 @@ export default function CollectionDetail({
   onOpenNote,
   emptyGroupText,
   scrollRef,
+  disableDrag = false,
   selecting = false,
   selectedKeys,
   onToggleItem,
 }: Props) {
   const { t } = useT();
+  const destination = useRef<HTMLDivElement | null>(null);
+  const setDestination = useCallback((node: HTMLDivElement | null) => { destination.current = node; }, []);
+  const revealed = useRef<typeof revealGroup>(null);
+  useLayoutEffect(() => {
+    if (!revealGroup || revealed.current === revealGroup) return;
+    revealed.current = revealGroup;
+    if (revealGroup.id === null) {
+      scrollRef?.current?.scrollTo({ top: 0 });
+      return;
+    }
+    const header = destination.current;
+    if (!header) return;
+    header.scrollIntoView({ block: "start" });
+    if (!collapsedGroups.has(revealGroup.id)) return;
+    onToggleGroup(revealGroup.id);
+    // A collapsed last card has too little scroll range until the grid opens.
+    requestAnimationFrame(() => {
+      const transitions = header.parentElement?.getAnimations({ subtree: true })
+        .filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "grid-template-rows");
+      void Promise.allSettled((transitions ?? []).map((animation) => animation.finished)).then(() => {
+        if (destination.current === header && revealed.current === revealGroup) header.scrollIntoView({ block: "start" });
+      });
+    });
+  }, [revealGroup, collapsedGroups, onToggleGroup, scrollRef]);
+
   const emptyText = emptyGroupText ?? t["collections.dropNotesHere"];
   const [activeDrag, setActiveDrag] = useState<{ type: "group"; group: GroupView; color: PaletteColor } | { type: "note"; note: NoteInfo } | null>(null);
 
@@ -413,10 +448,10 @@ export default function CollectionDetail({
 
   return (
     <DndContext
-      sensors={sensors}
+      sensors={disableDrag ? [] : sensors}
       collisionDetection={closestCenter}
       onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
+      onDragEnd={disableDrag ? undefined : handleDragEnd}
     >
       <div ref={scrollRef} tabIndex={-1} className="flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-6 focus:outline-none [scrollbar-gutter:stable]">
         <div className="mx-auto max-w-6xl">
@@ -425,6 +460,7 @@ export default function CollectionDetail({
             {groups.map((group) => (
               <SortableGroupCard
                 key={group.id}
+                headerRef={revealGroup?.id === group.id ? setDestination : undefined}
                 group={group}
                 collapsed={collapsedGroups.has(group.id)}
                 color={resolveTagColor(group.name, group.color)}

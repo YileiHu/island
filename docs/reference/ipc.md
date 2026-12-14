@@ -7,9 +7,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**144**（invoke 134 / event 10）
-- main 处理器：**134**
-- main 推送事件：**10**
+- Renderer 方法：**148**（invoke 137 / event 11）
+- main 处理器：**137**
+- main 推送事件：**11**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
 
@@ -42,10 +42,13 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `setVaultPath` | `vault:set-path` | renderer → main | vaultPath: string | ✓ |
 | `unwatchVault` | `vault:unwatch-path` | renderer → main | vaultPath: string | ✓ |
 | `getNoteList` | `vault:list-brief` | renderer → main | vaultPath: string | ✓ |
-| `getVaultLibrarySummary` | `vault:library-summary` | renderer → main | vaultPath: string | ✓ |
+| `restoreVaultFiles` | `vault:restore-files` | renderer → main | vaultPath: string, paths: string[] | ✓ |
+| `getVaultLibrarySummary` | `vault:library-summary` | renderer → main | vaultPath: string, indexFirst = false | ✓ |
 | `searchNotes` | `vault:search` | renderer → main | vaultPath: string, query: string | ✓ |
-| `searchNoteContents` | `vault:search-content` | renderer → main | vaultPath: string, query: string | ✓ |
+| `searchFiles` | `vault:search-files` | renderer → main | request: GlobalFileQuery | ✓ |
 | `deleteNotes` | `vault:delete-notes` | renderer → main | notePaths: string[] | ✓ |
+| `readImagePreviewSource` | `vault:read-image-preview-source` | renderer → main | src: string | ✓ |
+| `preloadFile` | `vault:preload-file` | renderer → main | file: string | ✓ |
 | `readNote` | `vault:read-note` | renderer → main | notePath: string | ✓ |
 | `saveNote` | `vault:save-note` | renderer → main | notePath: string, content: string, expectedDiaryRevision?: string | ✓ |
 | `saveAttachment` | `vault:save-attachment` | renderer → main | vaultPath: string, ext: string, data: ArrayBuffer | ✓ |
@@ -68,7 +71,6 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `unlockVault` | `vault:unlock` | renderer → main | vaultPath: string, password: string | ✓ |
 | `lockVault` | `vault:lock` | renderer → main | vaultPath: string | ✓ |
 | `touchVaults` | `vault:touch` | renderer → main | — | ✓ |
-| `updateVaultMeta` | `vaults:update-meta` | renderer → main | vaultPath: string, patch: { private?: boolean } | ✓ |
 | `makeVaultPrivate` | `vault:make-private` | renderer → main | vaultPath: string, password: string | ✓ |
 | `makeVaultPublic` | `vault:make-public` | renderer → main | vaultPath: string | ✓ |
 | `changeVaultPassword` | `vault:change-password` | renderer → main | vaultPath: string, currentPassword: string, newPassword: string | ✓ |
@@ -251,6 +253,8 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `minimizeWindow` | `window:minimize` | renderer → main | — | ✓ |
 | `maximizeWindow` | `window:maximize` | renderer → main | — | ✓ |
 | `closeWindow` | `window:close` | renderer → main | — | ✓ |
+| `finishWorkspaceClose` | `window:finish-close` | renderer → main | approved: boolean | ✓ |
+| `onPrepareWorkspaceClose` | `window:prepare-close` | main → renderer | callback: () => void | — |
 | `isMaximized` | `window:is-maximized` | renderer → main | — | ✓ |
 | `onMaximizeChange` | `window:maximize-change` | main → renderer | callback: (maximized: boolean) => void | — |
 
@@ -268,3 +272,4 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `vault:unlocked` | ✓ | `onVaultUnlocked` |
 | `vault:updated` | ✓ | `onVaultUpdated` |
 | `window:maximize-change` | ✓ | `onMaximizeChange` |
+| `window:prepare-close` | ✓ | `onPrepareWorkspaceClose` |

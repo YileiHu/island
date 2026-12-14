@@ -6,7 +6,9 @@
 // patterns are pure generators: a new look is a new kind (one function + one
 // line in the docs), not a new stylesheet.
 
+import { taper } from "./themeEngravings";
 import { isHexColor, rgbaFromHex } from "./themeColor";
+import type { ColorModeName } from "./themes";
 
 export type PatternKind = "grid" | "pixels" | "scanlines" | "waves" | "contours" | "matrix";
 
@@ -58,7 +60,7 @@ export interface HighlightSpec {
 
 export interface ThemeFx {
   /** Ambient pattern behind the page canvas. */
-  pattern?: PatternSpec;
+  pattern?: PatternSpec | { kind: keyof typeof photoPatterns };
   /** One or more washes under the pattern (gradient instead of a flat block). */
   bloom?: BloomSpec | BloomSpec[];
   /** Optional square-matrix tint + border for hovered buttons. */
@@ -190,10 +192,17 @@ function smoothClosedPath(points: Array<[number, number]>): string {
   return `${d}Z`;
 }
 
+/** Match the viewport without repeating or distorting the drawing. */
+function drawingLayer(ink: string, weight: number, paths: string): PatternLayer {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" ` +
+    `viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none" ` +
+    `stroke="${ink}" stroke-width="${weight}" stroke-linejoin="round">${paths}</svg>`;
+  return { images: [svgUrl(svg)], sizes: ["cover"], repeats: ["no-repeat"] };
+}
+
 /** Topographic rings: three irregular centers, scaled to cover the viewport. */
 function contoursTile(ink: string, scale: number, weight: number): PatternLayer {
-  const width = 1200;
-  const height = 800;
   const levels = 10;
   const pointsPerLoop = 48;
   const centers = [
@@ -222,25 +231,15 @@ function contoursTile(ink: string, scale: number, weight: number): PatternLayer 
         ]);
       }
       // Taper only the outer strokes so the last loop doesn't frame the page.
-      const outer = Math.max(0, (level - levels / 2) / (levels / 2));
-      const strength = 1 - 0.85 * outer ** 2;
+      const strength = taper(level / levels);
       paths.push(
-        `<path d="${smoothClosedPath(points)}" fill="none" stroke="${ink}" ` +
+        `<path d="${smoothClosedPath(points)}" ` +
           `stroke-opacity="${strength.toFixed(3)}" ` +
-          `stroke-width="${weight}" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`,
+          `vector-effect="non-scaling-stroke"/>`,
       );
     }
   }
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" ` +
-    `viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid slice">` +
-    paths.join("") +
-    `</svg>`;
-  return {
-    images: [svgUrl(svg)],
-    sizes: ["cover"],
-    repeats: ["no-repeat"],
-  };
+  return drawingLayer(ink, weight, paths.join(""));
 }
 
 /** Fine pixel matrix: a dense micro-square array with sparse lit cells.
@@ -318,8 +317,86 @@ function highlightTile(spec: HighlightSpec, accent: string): { image: string; si
   return { image: svgUrl(svg), size: `${pitch}px ${pitch}px` };
 }
 
-export function patternLayer(spec: PatternSpec | undefined, accent: string): PatternLayer | null {
+// Keep each photo at or below native size at QHD. Opacity controls the
+// base-colour veil, so a higher value gives quieter highlights.
+const photoPatterns = {
+  mist: (mode: ColorModeName) => ({
+    image: mode === "dark"
+      ? new URL("../assets/themes/mist-dark.png", import.meta.url)
+      : new URL("../assets/themes/mist-light.png", import.meta.url),
+    width: "min(60vw, 108vh)",
+    ratio: 1024 / 1536,
+    opacity: mode === "dark" ? 0.59 : 0.64,
+    fadeEnd: "68%",
+  }),
+  rose: (mode: ColorModeName) => ({
+    image: mode === "dark"
+      ? new URL("../assets/themes/rose-dark.png", import.meta.url)
+      : new URL("../assets/themes/rose-light.png", import.meta.url),
+    width: "min(60vw, 108vh)",
+    ratio: 1024 / 1536,
+    opacity: mode === "dark" ? 0.64 : 0.36,
+    fadeEnd: "48%",
+  }),
+  clouds: (mode: ColorModeName) => ({
+    image: mode === "dark"
+      ? new URL("../assets/themes/clouds-dark.png", import.meta.url)
+      : new URL("../assets/themes/clouds-light.png", import.meta.url),
+    width: "min(60vw, 108vh)",
+    ratio: 1024 / 1536,
+    opacity: mode === "dark" ? 0.65 : 0.48,
+    fadeEnd: "78%",
+  }),
+  graphite: (mode: ColorModeName) => ({
+    image: mode === "dark"
+      ? new URL("../assets/themes/graphite-dark.png", import.meta.url)
+      : new URL("../assets/themes/graphite-light.png", import.meta.url),
+    width: "min(56vw, 96vh)",
+    ratio: 1024 / 1536,
+    opacity: mode === "dark" ? 0.74 : 0.61,
+    fadeEnd: "82%",
+  }),
+  foliage: (mode: ColorModeName) => ({
+    image: mode === "dark"
+      ? new URL("../assets/themes/foliage-dark.png", import.meta.url)
+      : new URL("../assets/themes/foliage-light.png", import.meta.url),
+    width: "min(60vw, 108vh)",
+    ratio: 1024 / 1536,
+    opacity: mode === "dark" ? 0.59 : 0.65,
+    fadeEnd: "48%",
+  }),
+  silk: (mode: ColorModeName) => ({
+    image: mode === "dark"
+      ? new URL("../assets/themes/silk-dark.png", import.meta.url)
+      : new URL("../assets/themes/silk-light.png", import.meta.url),
+    width: "min(65vw, 115vh)",
+    ratio: 941 / 1672,
+    opacity: mode === "dark" ? 0.76 : 0.4,
+    fadeEnd: "76%",
+  }),
+};
+
+function isPhoto(spec: NonNullable<ThemeFx["pattern"]>): spec is { kind: keyof typeof photoPatterns } {
+  return Object.prototype.hasOwnProperty.call(photoPatterns, spec.kind);
+}
+
+export function patternLayer(spec: ThemeFx["pattern"], accent: string, mode: ColorModeName): PatternLayer | null {
   if (!spec) return null;
+  if (isPhoto(spec)) {
+    const { image, width, ratio, opacity, fadeEnd } = photoPatterns[spec.kind](mode);
+    const size = `${width} calc(${width} * ${ratio})`;
+    const base = "rgb(var(--c-base))";
+    const veil = `rgb(var(--c-base) / ${opacity})`;
+    return {
+      images: [
+        `linear-gradient(to right, ${base} 1%, transparent 54%)`,
+        `linear-gradient(to bottom, ${base} 2%, ${veil} ${fadeEnd})`,
+        `url("${image.href}")`,
+      ],
+      sizes: [size, size, `${width} auto`],
+      repeats: ["no-repeat", "no-repeat", "no-repeat"],
+    };
+  }
   const bounds = SCALE_BOUNDS[spec.kind];
   if (!bounds) return null;
   const scale = clamp(finiteOr(spec.scale, bounds.fallback), bounds.min, bounds.max);
@@ -393,7 +470,9 @@ function normalizeBloom(spec: BloomSpec): BloomSpec {
 export function normalizeThemeFx(fx: ThemeFx | undefined): ThemeFx | undefined {
   if (!fx) return undefined;
   const next: ThemeFx = {};
-  if (fx.pattern) {
+  if (fx.pattern && isPhoto(fx.pattern)) {
+    next.pattern = { kind: fx.pattern.kind };
+  } else if (fx.pattern) {
     const { kind } = fx.pattern;
     if (!(kind in SCALE_BOUNDS)) throw new Error(`theme fx: unknown pattern kind ${String(kind)}`);
     if (fx.pattern.color && !isHexColor(fx.pattern.color)) {
@@ -461,8 +540,9 @@ export function normalizeThemeFx(fx: ThemeFx | undefined): ThemeFx | undefined {
 export function renderThemeFx(
   fx: ThemeFx | undefined,
   accent: string,
-): { vars: Record<string, string>; pattern: boolean; blur: boolean } {
-  const layer = patternLayer(fx?.pattern, accent);
+  mode: ColorModeName,
+): { vars: Record<string, string>; pattern: boolean; photo: boolean; blur: boolean } {
+  const layer = patternLayer(fx?.pattern, accent, mode);
   const bloomSpecs = fx?.bloom ? (Array.isArray(fx.bloom) ? fx.bloom : [fx.bloom]) : [];
   const blooms = bloomSpecs.map((spec) => bloomLayer(spec, accent));
   // Every layer needs its own size/repeat entry: CSS repeats a shorter list from
@@ -500,6 +580,7 @@ export function renderThemeFx(
   return {
     vars,
     pattern: Boolean(images.length),
+    photo: Boolean(fx?.pattern && isPhoto(fx.pattern)),
     blur: Boolean(fx?.blur),
   };
 }

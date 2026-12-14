@@ -79,6 +79,7 @@ import {
 } from "../components/settings/controls";
 import NumberInput from "../components/NumberInput";
 import "../index.css";
+import LoadingPreview from "./LoadingPreview";
 
 // ---------------------------------------------------------------------------
 // Layout helpers
@@ -1408,6 +1409,7 @@ function Showcase() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-12 px-6 py-8">
+        <LoadingPreview />
         <ButtonGallery />
         <BadgeGallery />
         <InputGallery />

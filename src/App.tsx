@@ -1,24 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BookOpen,
   Columns3,
-  Copy,
-  FileText,
-  Frame,
+  FolderOpen,
   Library,
-  Minus,
   PanelLeftClose,
   PanelLeftOpen,
-  Settings2,
   Sprout,
-  Square,
   X,
 } from "lucide-react";
 import changelog from "./data/changelog";
-import Settings from "./components/Settings";
+import SystemPane from "./components/SystemPane";
 import GrowthView from "./components/growth/GrowthView";
 import LibraryView from "./components/library/LibraryView";
-import DocumentWorkspace from "./components/workspace/DocumentWorkspace";
+import GrowthPane from "./components/growth/GrowthPane";
+import { GrowthProvider } from "./components/growth/GrowthProvider";
+import DocumentPane from "./components/workspace/DocumentPane";
+import DocumentWorkspace, { type PaneRegistry } from "./components/workspace/DocumentWorkspace";
 import { LibraryDataProvider } from "./components/library/LibraryDataProvider";
 import AppToolbar from "./components/toolbar/AppToolbar";
 import { AppSidebarSlotProvider } from "./components/AppSidebarSlot";
@@ -26,10 +23,9 @@ import SegmentedToggle from "./components/SegmentedToggle";
 import { useToolbarHidesSidebar, type ToolbarContribution } from "./components/toolbar/ToolbarProvider";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Button from "./components/Button";
-import ChangelogView from "./components/ChangelogView";
-import SplashScreen from "./components/SplashScreen";
 import TabStrip from "./components/TabStrip";
-import ThemeQuickMenu from "./components/ThemeQuickMenu";
+import GlobalSearch from "./components/GlobalSearch";
+import TitleBarActions from "./components/toolbar/TitleBarActions";
 import { useContextMenu } from "./lib/useContextMenu";
 import { useGlobalShortcuts } from "./lib/useShortcuts";
 import { useWritingFocus } from "./lib/useWritingFocus";
@@ -40,12 +36,16 @@ import { useSettings } from "./lib/settings";
 import { ToastProvider } from "./lib/toast";
 import { useT } from "./i18n";
 import type { Translation } from "./i18n/zh";
+import { tabBehavior } from "./lib/workspace/tabRegistry";
+import { useTabDrop } from "./lib/workspace/useTabDrop";
 import { useWorkspace } from "./lib/workspace/WorkspaceProvider";
 import { toggleSidebarCollapsed, useSidebarCollapsed } from "./lib/sidebarState";
-import { libraryVaultPath, makeNoteDoc, normalizePath, type ModuleId } from "./lib/workspace/types";
+import { libraryVaultPath, makeNoteDoc, makeSystemTab, normalizePath, type ModuleId } from "./lib/workspace/types";
 import { clearDiaryArchiveCache } from "./lib/diaryCache";
 import { diaryTabTitle, isDiaryNoteTab } from "./lib/diaryVault";
 import { isSameOrInsidePath } from "./lib/paths";
+import { noteBaseMenuItems } from "./lib/noteMenu";
+import { relKey } from "./components/pdf/types";
 import { usePdfDocuments } from "./components/pdf/PdfDocumentsProvider";
 import { type VaultEntry } from "./types";
 import { type MenuItem } from "./components/ContextMenu";
@@ -58,6 +58,14 @@ const RESUME_WORKSPACE =
 
 const SEEN_CHANGELOG = "ui_seen_changelog";
 const latestVersion = changelog[0]?.version;
+const tabPanes = {
+  note: DocumentPane,
+  pdf: DocumentPane,
+  canvas: DocumentPane,
+  growth: GrowthPane,
+  system: SystemPane,
+} satisfies PaneRegistry;
+
 const MODULES: { id: ModuleId; icon: typeof Sprout; labelKey: keyof Translation }[] = [
   { id: "growth", icon: Sprout, labelKey: "nav.growth" },
   { id: "library", icon: Library, labelKey: "nav.library" },
@@ -68,42 +76,38 @@ function vaultsSignature(list: VaultEntry[]): string {
   return JSON.stringify(list.map((vault) => [normalizePath(vault.path), vault.name, vault.icon]));
 }
 
+function dismissSplash() {
+  const splash = document.getElementById("startup");
+  if (!splash || splash.hasAttribute("data-leaving")) return;
+  if (prefersReducedMotion()) {
+    splash.remove();
+    return;
+  }
+  splash.setAttribute("data-leaving", "");
+  window.setTimeout(() => splash.remove(), 200);
+}
+
 export default function App() {
   const { t } = useT();
   const workspace = useWorkspace();
-  const { state, hydrate, showModule, activateDoc, openDoc, closeDoc, closeOthers, closeAll, openInSplit, closeSplit, closeVaultDocs, closePdfDocsExcept, setLibrary, setDiaryVaultPath } = workspace;
+  const { state, hydrate, showModule, setGrowthView, activateDoc, openDoc, closeDoc, closeOthers, closeAll, openInSplit, closeSplit, closeVaultDocs, closePdfDocsExcept, setLibrary, setDiaryVaultPath } = workspace;
   const pdf = usePdfDocuments();
   const vaultLock = useVaultLock();
-  const { refresh: refreshSettings } = useSettings();
+  const { refresh: refreshSettings, values: { shortcuts } } = useSettings();
   const { onContextMenu } = useContextMenu();
   const sidebarCollapsed = useSidebarCollapsed();
 
   const [vaults, setVaults] = useState<VaultEntry[]>([]);
-  const [maximized, setMaximized] = useState(false);
-  const [splashVisible, setSplashVisible] = useState(true);
-  const [splashFadeOut, setSplashFadeOut] = useState(false);
-  const splashHidden = useRef(false);
   const vaultsRef = useRef(vaults);
   vaultsRef.current = vaults;
   const libraryRef = useRef(state.library);
   libraryRef.current = state.library;
   const pendingNotesRef = useRef<{ path: string; title?: string }[]>([]);
 
-  const dismissSplash = useCallback(() => {
-    if (splashHidden.current) return;
-    splashHidden.current = true;
-    if (prefersReducedMotion()) {
-      setSplashVisible(false);
-      return;
-    }
-    setSplashFadeOut(true);
-    setTimeout(() => setSplashVisible(false), 200);
-  }, []);
-
+  // Wait for the restored workspace to commit, not just for its IPC calls.
   useEffect(() => {
-    window.desktop.isMaximized().then(setMaximized);
-    return window.desktop.onMaximizeChange(setMaximized);
-  }, []);
+    if (state.hydrated) dismissSplash();
+  }, [state.hydrated]);
 
   useEffect(() => {
     const open = () => { void window.desktop.openQuickCapture(); };
@@ -151,14 +155,14 @@ export default function App() {
         : { ...vault, private: undefined });
       if (cancelled) return;
       setVaults(parsed);
-      try {
-        await hydrate(parsed, RESUME_WORKSPACE);
-      } finally {
-        if (!cancelled) dismissSplash();
-      }
-    })();
+      await hydrate(parsed, RESUME_WORKSPACE);
+    })().catch((error) => {
+      if (cancelled) return;
+      console.error("Workspace startup failed", error);
+      dismissSplash();
+    });
     return () => { cancelled = true; };
-  }, [hydrate, dismissSplash]);
+  }, [hydrate]);
 
   // The diary store is configured out of band (Settings → Diary). Main emits
   // one event after it has persisted/validated; this is the single place that
@@ -241,7 +245,18 @@ export default function App() {
       ? state.library.vaultPath
       : "";
 
-  useGlobalShortcuts(shortcutVault, shortcutVault !== "");
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => {
+    const close = () => setSearchOpen(false);
+    window.addEventListener("vault:locked", close);
+    window.addEventListener("vaults-changed", close);
+    return () => {
+      window.removeEventListener("vault:locked", close);
+      window.removeEventListener("vaults-changed", close);
+    };
+  }, []);
+  const openSearch = useCallback(() => setSearchOpen(true), []);
+  useGlobalShortcuts(shortcutVault, shortcutVault !== "", openSearch);
 
   const openLinkedNote = useCallback((detail: { path: string; title?: string }) => {
     const diaryPath = state.diaryVaultPath;
@@ -305,6 +320,8 @@ export default function App() {
   const focusedTab = workspaceActive && state.split
     ? state.tabs.find((tab) => tab.id === (state.split!.focused === "left" ? state.split!.leftId : state.split!.rightId)) ?? null
     : focusedDoc;
+  const owner = focusedTab && tabBehavior(focusedTab).describe(state.diaryVaultPath).module;
+  const activeSystem = focusedTab?.kind === "system" ? focusedTab.page : null;
   const diaryTabFocused = isDiaryNoteTab(focusedTab, state.diaryVaultPath);
   const writingFocus = useWritingFocus(focusedTab?.kind === "note" ? focusedTab.path : null);
   const [unreadChanges, setUnreadChanges] = useState(() => {
@@ -312,18 +329,18 @@ export default function App() {
     catch { return false; }
   });
   useEffect(() => {
-    if (moduleActive !== "changelog" || !unreadChanges || !latestVersion) return;
+    if (activeSystem !== "changelog" || !unreadChanges || !latestVersion) return;
     setUnreadChanges(false);
     try { localStorage.setItem(SEEN_CHANGELOG, latestVersion); } catch { /* Session only. */ }
-  }, [moduleActive, unreadChanges]);
-  const activeSection = workspaceActive ? (diaryTabFocused ? "growth" : "library") : state.module;
+  }, [activeSystem, unreadChanges]);
+  const activeSection = activeSystem ? "system" : owner ?? state.module;
 
   useEffect(() => {
     if (!diaryTabFocused) return;
     // Keep the growth sidebar highlighted on the diary view, including a
     // restored diary tab on a cold start.
-    window.dispatchEvent(new Event("growth:open-diary"));
-  }, [diaryTabFocused, focusedTab?.id]);
+    setGrowthView("diary");
+  }, [diaryTabFocused, focusedTab?.id, setGrowthView]);
 
   const paneStyle = (active: boolean): React.CSSProperties =>
     active
@@ -339,33 +356,52 @@ export default function App() {
         };
 
   const tabItems = useMemo(
-    () => state.tabs.map((tab) => ({
-      id: tab.id,
-      title: tab.title,
-      tooltip: [tab.title, tab.kind === "pdf" ? tab.relPath : tab.path].join("\n"),
-      paneLabel: tab.id === state.split?.leftId ? t["workspace.leftPane"]
-        : tab.id === state.split?.rightId ? t["workspace.rightPane"] : undefined,
-      icon: tab.kind === "note"
-        ? <FileText size={15} />
-        : tab.kind === "canvas"
-          ? <Frame size={15} />
-          : <BookOpen size={15} />,
-    })),
-    [state.tabs, state.split?.leftId, state.split?.rightId, t],
+    () => state.tabs.map((tab) => {
+      const { icon: Icon, describe, label, title: resolveTitle } = tabBehavior(tab);
+      const title = resolveTitle(t);
+      const pending = workspace.dirtyIds.has(tab.id);
+      return {
+        id: tab.id,
+        title,
+        pending,
+        tooltip: [title, label ? t[label] : describe(state.diaryVaultPath).subtitle, pending && t["workspace.unsaved"]]
+          .filter(Boolean).join("\n"),
+        paneLabel: tab.id === state.split?.leftId ? t["workspace.leftPane"]
+          : tab.id === state.split?.rightId ? t["workspace.rightPane"] : undefined,
+        icon: <Icon size={15} />,
+      };
+    }),
+    [state.tabs, state.split?.leftId, state.split?.rightId, state.diaryVaultPath, workspace.dirtyIds, t],
   );
 
+  const tabDrop = useTabDrop(state.tabs.length > 1 && !writingFocus.active, openInSplit);
   const handleTabContextMenu = useCallback((id: string, event: React.MouseEvent) => {
     const items: MenuItem[] = [
-      { label: t["workspace.closeTab"], icon: <X size={14} />, onClick: () => closeDoc(id) },
+      { label: t["workspace.closeTab"], icon: <X size={14} />, onClick: () => { void closeDoc(id); } },
       { label: t["workspace.closeOthers"], onClick: () => closeOthers(id) },
       { label: t["workspace.closeAll"], onClick: closeAll },
-      { label: t["workspace.openSplit"], icon: <Columns3 size={14} />, onClick: () => openInSplit(id) },
     ];
+    if (state.closed.length) items.push({ label: t["workspace.reopenClosed"], shortcut: shortcuts.reopenClosed, onClick: workspace.reopenClosed });
+    if (state.tabs.length > 1) {
+      items.push({ label: t["workspace.openSplit"], icon: <Columns3 size={14} />, onClick: () => openInSplit(id) });
+    }
     if (state.split) {
       items.push({ label: t["workspace.closeSplit"], onClick: closeSplit });
     }
+    const tab = state.tabs.find((item) => item.id === id);
+    if (tab?.kind === "canvas" || (tab?.kind === "note" && !isDiaryNoteTab(tab, state.diaryVaultPath))) {
+      items.push(...noteBaseMenuItems(tab, { showInExplorer: t["menu.showInExplorer"] }));
+    } else if (tab?.kind === "pdf" && normalizePath(tab.repoPath) === normalizePath(pdf.repoPath)) {
+      const doc = pdf.documents.find((item) => relKey(item.relPath) === relKey(tab.relPath));
+      if (doc) items.push({
+        label: t["pdf.showInFolder"],
+        icon: <FolderOpen size={14} />,
+        onClick: () => { void window.desktop.showPdfInFolder(doc.id); },
+      });
+    }
     onContextMenu(event, items);
-  }, [t, closeDoc, closeOthers, closeAll, openInSplit, state.split, closeSplit, onContextMenu]);
+  }, [t, closeDoc, closeOthers, closeAll, openInSplit, state.split, closeSplit, onContextMenu,
+    state.tabs, state.closed.length, workspace.reopenClosed, shortcuts.reopenClosed, state.diaryVaultPath, pdf.repoPath, pdf.documents]);
 
   const toolbarScope = workspaceActive
     ? state.split ? `doc:${state.split.focused}` : "doc:single"
@@ -389,20 +425,23 @@ export default function App() {
     </Button>
   );
   const navigation = !compact && (
-    <nav className="chrome-bg border-r border-line/60" style={{ background: "var(--sidebar-bg-top)" }}>
+    <nav className="chrome-bg border-r border-line/40" style={{ background: "var(--sidebar-bg-top)" }}>
       <div
-        className="flex h-11 items-center gap-2 px-2 text-control font-semibold text-secondary"
+        className="grid h-11 grid-cols-[2rem_1fr_2rem] items-center px-2 text-control font-semibold text-secondary"
         style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
       >
         {sidebarToggle}
-        {t["nav.brand"]}
+        <span className="inline-flex select-none items-start justify-self-center gap-1 font-serif text-lg font-normal italic leading-none tracking-tight text-primary">
+          {t["nav.brand"]}
+          <span aria-hidden className="mt-0.5 size-[5px] rounded-full bg-accent" />
+        </span>
       </div>
       <div className="flex h-11 items-center px-2">
-        <SegmentedToggle<ModuleId>
+        <SegmentedToggle<ModuleId | "system">
           stretch
           value={activeSection}
           options={MODULES.map(({ id, icon, labelKey }) => ({ value: id, icon, label: t[labelKey] }))}
-          onChange={showModule}
+          onChange={id => { if (id !== "system") showModule(id); }}
           className="[&_button]:px-1"
         />
       </div>
@@ -412,13 +451,13 @@ export default function App() {
   const fallbackToolbar: ToolbarContribution = {
     title: (
       <h1 className="truncate">
-        {t[MODULES.find((module) => module.id === state.module)?.labelKey ?? (state.module === "changelog" ? "changelog.title" : "nav.settings")]}
+        {t[MODULES.find((module) => module.id === state.module)?.labelKey ?? "nav.growth"]}
       </h1>
     ),
   };
 
   return (
-    <ErrorBoundary>
+    <ErrorBoundary onError={dismissSplash}>
       <LibraryDataProvider vaults={vaults}>
         <ToastProvider>
           <div
@@ -459,53 +498,10 @@ export default function App() {
                   closeLabel={t["workspace.closeTab"]}
                   onSelect={activateDoc}
                   onClose={closeDoc}
+                  externalDrop={tabDrop.externalDrop}
                   onReorder={workspace.reorderDocs}
                   onTabContextMenu={handleTabContextMenu}
-                  rightActions={
-                    <>
-                      <ThemeQuickMenu />
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        active={moduleActive === "settings" || moduleActive === "changelog"}
-                        onClick={() => showModule("settings")}
-                        className="relative"
-                        aria-label={unreadChanges ? t["nav.settingsUnread"] : t["nav.settings"]}
-                        title={unreadChanges ? t["nav.settingsUnread"] : t["nav.settings"]}
-                      >
-                        <Settings2 size={16} strokeWidth={1.75} />
-                        {unreadChanges && <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent" />}
-                      </Button>
-                      <div aria-hidden className="w-4" />
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => window.desktop.minimizeWindow()}
-                        title={t["window.minimize"]}
-                        aria-label={t["window.minimize"]}
-                      >
-                        <Minus size={14} strokeWidth={1.5} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => window.desktop.maximizeWindow()}
-                        title={maximized ? t["window.restore"] : t["window.maximize"]}
-                        aria-label={maximized ? t["window.restore"] : t["window.maximize"]}
-                      >
-                        {maximized ? <Copy size={13} strokeWidth={1.5} /> : <Square size={13} strokeWidth={1.5} />}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => window.desktop.closeWindow()}
-                        title={t["window.close"]}
-                        aria-label={t["window.close"]}
-                      >
-                        <X size={18} strokeWidth={1.5} />
-                      </Button>
-                    </>
-                  }
+                  rightActions={<TitleBarActions openSearch={openSearch} unreadChanges={unreadChanges} />}
                 />
               </header>
 
@@ -515,30 +511,33 @@ export default function App() {
                 fallback={fallbackToolbar}
               />
 
-              <main className="flex-1 overflow-hidden relative app-main">
-                <div key="growth" style={paneStyle(moduleActive === "growth")} className={moduleActive === "growth" ? "pane-enter" : ""}>
-                  <GrowthView
-                    active={moduleActive === "growth"}
-                    sidebarActive={moduleActive === "growth" || (diaryTabFocused && !writingFocus.active)}
-                  />
-                </div>
-                <div key="library" style={paneStyle(moduleActive === "library")} className={moduleActive === "library" ? "pane-enter" : ""}>
-                  <LibraryView active={moduleActive === "library"} onOpenSettings={() => showModule("settings")} />
-                </div>
-                <div key="changelog" style={paneStyle(moduleActive === "changelog")} className={moduleActive === "changelog" ? "pane-enter" : ""}>
-                  <ChangelogView active={moduleActive === "changelog"} />
-                </div>
-                <div key="settings" style={paneStyle(moduleActive === "settings")} className={moduleActive === "settings" ? "pane-enter" : ""}>
-                  <Settings active={moduleActive === "settings"} vaults={vaults} />
-                </div>
-
-                <div key="workspace" style={paneStyle(workspaceActive)}>
-                  <DocumentWorkspace active={workspaceActive} writingFocus={writingFocus.active} />
-                </div>
-              </main>
+              <GrowthProvider active={moduleActive === "growth"}>
+                <main ref={tabDrop.area} className="flex-1 overflow-hidden relative app-main">
+                  <div key="growth" style={paneStyle(moduleActive === "growth")} className={moduleActive === "growth" ? "pane-enter" : ""}>
+                    <GrowthView
+                      active={moduleActive === "growth"}
+                      sidebarActive={moduleActive === "growth" || (owner === "growth" && !writingFocus.active)}
+                    />
+                  </div>
+                  <div key="library" style={paneStyle(moduleActive === "library")} className={moduleActive === "library" ? "pane-enter" : ""}>
+                    <LibraryView active={moduleActive === "library"} onOpenSettings={() => openDoc(makeSystemTab("settings"))} />
+                  </div>
+                  <div key="workspace" style={paneStyle(workspaceActive)}>
+                    <DocumentWorkspace tabPanes={tabPanes} active={workspaceActive} writingFocus={writingFocus.active} />
+                  </div>
+                  {tabDrop.preview && (
+                    <div
+                      aria-hidden
+                      className="pointer-events-none absolute inset-y-0 z-50 rounded-control border-2 border-accent bg-accent/10"
+                      style={tabDrop.preview === "left"
+                        ? { left: 0, width: state.splitRatio * 100 + "%" }
+                        : { right: 0, width: (1 - state.splitRatio) * 100 + "%" }}
+                    />
+                  )}
+                </main>
+                <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+              </GrowthProvider>
             </AppSidebarSlotProvider>
-
-            {splashVisible && <SplashScreen fadeOut={splashFadeOut} />}
           </div>
         </ToastProvider>
       </LibraryDataProvider>

@@ -1,3 +1,5 @@
+import type { CanvasParser } from "../../lib/canvas/parseCache";
+import { startLoad } from "../../lib/loadTiming";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlignCenterHorizontal,
@@ -8,7 +10,6 @@ import {
   AlignStartHorizontal,
   AlignStartVertical,
   AlignVerticalSpaceBetween,
-  ArrowLeft,
   BookmarkPlus,
   BoxSelect,
   Columns3,
@@ -31,6 +32,7 @@ import type { Connection } from "@xyflow/react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useSettings } from "../../lib/settings";
+import { createSessionSlot, useTabGuard } from "../../lib/workspace/sessions";
 import { useAutosaveTimer } from "../../lib/useAutosave";
 import { MAX_CANVAS_PRESETS, type CanvasPreset } from "../../shared/settings";
 import { presetFromNode } from "../../lib/canvas/presets";
@@ -46,7 +48,7 @@ import type { MenuItem } from "../ContextMenu";
 import Button from "../Button";
 import EmptyState from "../EmptyState";
 import Modal from "../Modal";
-import Spinner from "../Spinner";
+import TideLoader from "../TideLoader";
 import SaveStatus, { type SaveProgress } from "../SaveStatus";
 import {
   DEFAULT_EDGE_LABEL_POSITION,
@@ -63,7 +65,6 @@ import {
   createGroup,
   createNode,
   newEdgeId,
-  parseCanvas,
   sanitizeLabelPosition,
   serializeCanvas,
   type CanvasDoc,
@@ -119,6 +120,7 @@ import TargetPickerModal from "./TargetPickerModal";
 type Status = "loading" | "ready" | "missing" | "error";
 
 interface Props {
+  parse: CanvasParser;
   vaultPath: string;
   canvasPath: string;
   title: string;
@@ -138,7 +140,12 @@ function sameSet(previous: Set<string>, next: string[]): boolean {
   return next.every((id) => previous.has(id));
 }
 
+const useCanvasSession = createSessionSlot(() => ({
+  nodes: new Set<string>(), edges: new Set<string>(), detailOpen: false,
+}));
+
 export default function CanvasEditor({
+  parse,
   vaultPath,
   canvasPath,
   title,
@@ -157,16 +164,21 @@ export default function CanvasEditor({
   const { values, set: setSetting } = useSettings();
   const { onContextMenu: openContextMenu } = useContextMenu();
 
+  const session = useCanvasSession();
   const [status, setStatus] = useState<Status>("loading");
   const [doc, setDoc] = useState<CanvasDoc | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saveProgress, setSaveProgress] = useState<SaveProgress>(null);
+  const conflictRef = useRef(false);
   const [conflict, setConflict] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<Set<string>>(() => new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(session.detailOpen);
+  useEffect(() => {
+    if (status === "ready") Object.assign(session, { nodes: selectedIds, edges: selectedEdgeIds, detailOpen });
+  }, [status, selectedIds, selectedEdgeIds, detailOpen, session]);
   const [targetPickerOpen, setTargetPickerOpen] = useState(false);
   const [presetForSave, setPresetForSave] = useState<CanvasNode | null>(null);
   const [presetForRename, setPresetForRename] = useState<CanvasPreset | null>(null);
@@ -202,10 +214,13 @@ export default function CanvasEditor({
 
   const load = useCallback(async () => {
     setStatus("loading");
+    conflictRef.current = false;
     setConflict(false);
     try {
+      const finish = startLoad("canvas.readAndParse");
       const content = await window.desktop.readCanvas(canvasPath);
-      const parsed = parseCanvas(content.json);
+      const parsed = parse(content);
+      finish();
       modifiedAtRef.current = content.modifiedAt;
       historyRef.current = emptyHistory();
       docRef.current = parsed.doc;
@@ -214,14 +229,14 @@ export default function CanvasEditor({
       markDirty(parsed.migrated);
       setSaveProgress(null);
       setEditingId(null);
-        setSelectedIds(new Set());
-      setSelectedEdgeIds(new Set());
+      setSelectedIds(new Set([...session.nodes].filter((id) => findNode(parsed.doc, id) || findGroup(parsed.doc, id))));
+      setSelectedEdgeIds(new Set(parsed.doc.edges.filter((edge) => session.edges.has(edge.id)).map((edge) => edge.id)));
       setViewKey((key) => key + 1);
     } catch (error) {
       const message = String(error);
       setStatus(/ENOENT|no such file|CANVAS_MISSING/i.test(message) ? "missing" : "error");
     }
-  }, [canvasPath, markDirty]);
+  }, [canvasPath, markDirty, parse]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -258,12 +273,14 @@ export default function CanvasEditor({
       pendingSaveRef.current = true;
       return saveInFlight.current;
     }
+    conflictRef.current = false;
     const revision = revisionRef.current;
     setSaveProgress("saving");
     const pending = window.desktop.saveCanvas(canvasPath, serializeCanvas(current), force ? null : modifiedAtRef.current)
       .then((result) => {
         if ("conflict" in result) {
           setSaveProgress("failed");
+          conflictRef.current = true;
           setConflict(true);
           return false;
         }
@@ -299,27 +316,27 @@ export default function CanvasEditor({
     return cancelAutosave;
   }, [cancelAutosave, doc, dirty, doSave, scheduleAutosave, status, values.autosave_delay]);
 
-  // Closing a tab must not drop edits still sitting in the debounce window.
-  useEffect(() => () => {
-    const current = docRef.current;
-    if (!current || !dirtyRef.current) return;
-    void (async () => {
-      if (saveInFlight.current && !await saveInFlight.current) return;
-      if (dirtyRef.current) {
-        const result = await window.desktop.saveCanvas(canvasPath, serializeCanvas(current), modifiedAtRef.current);
-        if (!("conflict" in result)) notifyCanvasSaved(vaultPath, canvasPath, result.modifiedAt);
-      }
-    })().catch(() => {});
-  }, [canvasPath, vaultPath]);
+  const flushCanvas = async () => {
+    cancelAutosave();
+    while (saveInFlight.current || dirtyRef.current) {
+      const saved = await (saveInFlight.current ?? doSave(false));
+      if (!saved || !mountedRef.current) return false;
+    }
+    return true;
+  };
+  useTabGuard(dirty || saveProgress === "saving", {
+    revision: () => revisionRef.current,
+    pending: () => dirtyRef.current || !!saveInFlight.current,
+    prepare: async () => {
+      if (await flushCanvas()) return true;
+      return conflictRef.current ? false : "discard";
+    },
+  });
 
   const renameCanvas = async (name: string) => {
     if (name === title) return true;
-    cancelAutosave();
     try {
-      while (saveInFlight.current || dirtyRef.current) {
-        const saved = await (saveInFlight.current ?? doSave(false));
-        if (!saved || !mountedRef.current) return false;
-      }
+      if (!await flushCanvas()) return false;
       const next = await renameCanvasFile(vaultPath, canvasPath, name);
       onRenamed(next.path, next.title);
       showToast(t["vault.renamed"].replace("{name}", next.title));
@@ -1073,14 +1090,6 @@ export default function CanvasEditor({
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: (
       <>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={onBackToLibrary}
-          title={t["workspace.backToLibrary"]}
-        >
-          <ArrowLeft size={16} />
-        </Button>
         {toolbarTitle}
         {status === "ready" && <RenameButton onClick={() => setRenaming(true)} />}
       </>
@@ -1139,7 +1148,7 @@ export default function CanvasEditor({
       </>
     ),
   }), [
-    canvasPath, detailOpen, dirty, doc?.viewport.zoom, drawGroupMode, fitView, hasDetailTarget, toolbarTitle, onBackToLibrary,
+    canvasPath, detailOpen, dirty, doc?.viewport.zoom, drawGroupMode, fitView, hasDetailTarget, toolbarTitle,
     onClose, onToggleSplit, saveProgress, splitOpen, status, t, title,
   ]);
 
@@ -1161,10 +1170,7 @@ export default function CanvasEditor({
       className="relative h-full w-full outline-none"
     >
       {status === "loading" && (
-        <div className="h-full flex flex-col items-center justify-center gap-2 text-muted">
-          <Spinner size={22} />
-          <span className="text-caption">{t["canvas.loading"]}</span>
-        </div>
+        <TideLoader className="h-full" label={t["canvas.loading"]} />
       )}
 
       {(status === "missing" || status === "error") && (

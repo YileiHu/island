@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useT, langOptions } from "../../i18n";
 import { useSettings } from "../../lib/settings";
+import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { useToast } from "../../lib/toast";
 import Button from "../Button";
 import Modal from "../Modal";
@@ -13,6 +14,7 @@ export default function GeneralSection() {
   const { t, lang, setLang } = useT();
   const { values, set } = useSettings();
   const showToast = useToast();
+  const { state, prepareClose, invalidateDocs } = useWorkspace();
   // Capabilities of the running build: login items are only written by packaged
   // builds, and hidden login startup is Windows-only. Unknown → keep the rows
   // enabled (the hints are optional polish).
@@ -68,7 +70,12 @@ export default function GeneralSection() {
     if (!preview || importing) return;
     setImporting(true);
     try {
+      // Import replaces the entire dataset and can reuse numeric IDs.
+      const ids = state.tabs.filter((tab) => tab.kind === "growth").map((tab) => tab.id);
+      if (ids.length && !await prepareClose(ids)) return;
       const result = await window.desktop.commitGrowthImport(preview.token);
+      const closedIds = state.closed.filter(({ tab }) => tab.kind === "growth").map(({ tab }) => tab.id);
+      invalidateDocs([...ids, ...closedIds]);
       const total = Object.values(result.counts).reduce((sum, value) => sum + value, 0);
       window.dispatchEvent(new CustomEvent("growth-changed"));
       showToast(t["settings.growthImportDone"].replace("{count}", String(total)), "success");

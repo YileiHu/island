@@ -51,8 +51,6 @@ export const CALLOUT_TYPES = [
   "quote",
 ] as const;
 
-export type CalloutType = (typeof CALLOUT_TYPES)[number];
-
 export interface CalloutLineInfo {
   rawType: string;
   family: string;

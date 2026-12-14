@@ -1,4 +1,3 @@
-import "./lib/cleanupLegacyStorage";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { LangProvider } from "./i18n";

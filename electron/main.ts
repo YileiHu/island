@@ -1,3 +1,4 @@
+import { clearDocumentCache, readDocument } from "./documentCache";
 import { app, safeStorage, BrowserWindow, ipcMain, dialog, shell, net, Menu, screen, protocol, nativeTheme, nativeImage, powerMonitor, globalShortcut, Tray } from "electron";
 import path from "path";
 import fs from "fs";
@@ -36,7 +37,6 @@ import {
   getNoteList,
   getNoteBriefsByPaths,
   searchNotes,
-  searchNoteContents,
   getSetting,
   setSetting,
   getAllSettings,
@@ -132,6 +132,7 @@ import type {
   GrowthTaskPatch,
   NoteBrief,
   CanvasGroupsFile,
+  GlobalFileQuery,
   NoteCollectionsFile,
   PdfCollectionsFile,
 } from "../src/shared/models";
@@ -184,6 +185,7 @@ import {
 } from "./privateVault";
 import { readSidecar, writeSidecar } from "./sidecar";
 import { scanAttachmentOrphans, trashAttachmentOrphans, type AttachmentGcDeps } from "./attachmentGc";
+import { runFileSearch } from "./fileSearch";
 import { prepareOverrideUserDataDir, prepareUserDataDir } from "./userDataProfile";
 import {
   forgetDiaryVaultCache,
@@ -204,6 +206,7 @@ import {
 import { SEASON_DIARY_MIN_CHARS } from "../src/shared/seasonRank";
 
 let mainWindow: BrowserWindow | null = null;
+let awaitingFirstPaint = false;
 let quickCaptureWindow: BrowserWindow | null = null;
 let quickCaptureReady = false;
 
@@ -226,6 +229,7 @@ function readShortcutMap(): ShortcutMap {
 
 let tray: Tray | null = null;
 let isQuitting = false;
+let pendingWorkspaceClose: { win: BrowserWindow; quit: boolean } | null = null;
 // Set by the login item args (`--hidden`): start with no main window at all,
 // so the background instance never spawns a renderer.
 const startedHidden = process.argv.includes("--hidden");
@@ -346,6 +350,7 @@ function revealMainWindow(): void {
     createWindow(true);
     return;
   }
+  if (awaitingFirstPaint) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   // A monitor may have been unplugged while the window sat in the tray.
   if (!isVisibleOnSomeDisplay(mainWindow.getBounds())) mainWindow.center();
@@ -562,6 +567,7 @@ function createWindow(reopen = false): void {
   const background = nativeBackgroundHex(appearance);
 
   const options: Electron.BrowserWindowConstructorOptions = {
+    show: false,
     width: saved?.width ?? 1200,
     height: saved?.height ?? 800,
     minWidth: 900,
@@ -587,12 +593,13 @@ function createWindow(reopen = false): void {
 
   mainWindow = new BrowserWindow(options);
   const win = mainWindow;
-  if (saved?.maximized) win.maximize();
+  awaitingFirstPaint = true;
 
   // Must be registered here — mainWindow is still null while registerIpcHandlers runs
   win.on("maximize", () => win.webContents.send("window:maximize-change", true));
   win.on("unmaximize", () => win.webContents.send("window:maximize-change", false));
   win.on("closed", () => {
+    if (pendingWorkspaceClose?.win === win) pendingWorkspaceClose = null;
     if (mainWindow === win) mainWindow = null;
     if (isQuitting || process.platform === "darwin") return;
     // "关闭即退出" must win even when a tray exists for hidden login startup.
@@ -601,8 +608,18 @@ function createWindow(reopen = false): void {
   // Windows logoff/shutdown must never be blocked by the close-to-tray handler.
   win.on("query-session-end", () => { isQuitting = true; });
   win.on("session-end", () => { isQuitting = true; });
-  win.once("ready-to-show", () => {
-    if (mainWindow === win && !win.isDestroyed()) win.focus();
+  // Maximizing can itself reveal a hidden window on Windows.
+  const showFirstFrame = () => {
+    if (mainWindow !== win || win.isDestroyed() || !awaitingFirstPaint) return;
+    awaitingFirstPaint = false;
+    if (saved?.maximized) win.maximize();
+    win.show();
+    win.focus();
+  };
+  win.once("ready-to-show", showFirstFrame);
+  win.webContents.on("did-fail-load", (_event, code, _description, _url, isMainFrame) => {
+    // Keep Chromium's error page accessible if the development server fails.
+    if (isMainFrame && code !== -3) showFirstFrame();
   });
 
   // Persist bounds (debounced; always store the non-maximized rect so restore works)
@@ -620,6 +637,22 @@ function createWindow(reopen = false): void {
   win.on("move", scheduleSave);
   win.on("maximize", scheduleSave);
   win.on("unmaximize", scheduleSave);
+  let closingWindow = false;
+  // Electron's beforeunload veto is synchronous. Resume a real close only
+  // after the renderer's asynchronous save/confirmation finishes.
+  win.webContents.on("will-prevent-unload", () => {
+    if (!closingWindow) return;
+    closingWindow = false;
+    if (pendingWorkspaceClose) {
+      pendingWorkspaceClose.quit ||= isQuitting;
+      isQuitting = false;
+      return;
+    }
+    pendingWorkspaceClose = { win, quit: isQuitting };
+    isQuitting = false;
+    if (!win.isVisible()) win.show();
+    win.webContents.send("window:prepare-close");
+  });
   win.on("close", (event) => {
     if (boundsTimer) clearTimeout(boundsTimer);
     saveBounds();
@@ -628,7 +661,9 @@ function createWindow(reopen = false): void {
     if (!isQuitting && tray && readAppSetting("close_behavior") === "tray") {
       event.preventDefault();
       if (!win.isDestroyed()) win.hide();
+      return;
     }
+    closingWindow = true;
   });
 
   // Focus-triggered incremental scan (throttled per vault). Catches everything
@@ -967,6 +1002,11 @@ async function rescanAndNotify(vaultPath: string): Promise<void> {
       return;
     }
     const topology = scanTopologyVersion;
+    const initial = vaultScanInFlight.get(normalizePathKey(vaultPath));
+    if (initial) {
+      await initial;
+      if (topology !== scanTopologyVersion || !isValidVaultDir(vaultPath)) return;
+    }
     const { upsert, deletePaths } = await scanVaultIncremental(vaultPath, exclusionRoots());
     // A diary/privacy change mid-scan invalidates this result.
     if (topology !== scanTopologyVersion || isDiaryVaultRoot(vaultPath)) return;
@@ -1514,7 +1554,7 @@ async function ensureVaultIndex(vaultPath: string): Promise<number> {
   try {
     return await scan;
   } finally {
-    vaultScanInFlight.delete(key);
+    if (vaultScanInFlight.get(key) === scan) vaultScanInFlight.delete(key);
   }
 }
 
@@ -1618,6 +1658,7 @@ function diaryVaultStateSnapshot(vaultPath = configuredDiaryVaultPath()): DiaryV
 
 function clearScanStateForPath(vaultPath: string): void {
   const key = normalizePathKey(vaultPath);
+  clearDocumentCache();
   vaultScanDone.delete(key);
   vaultScanInFlight.delete(key);
   pendingScanVaults.delete(vaultPath);
@@ -1869,18 +1910,39 @@ function registerIpcHandlers(): void {
   // Vault notes
   ipcMain.handle("vault:set-path", (_e, vaultPath: string) => ensureVaultIndex(vaultPath));
 
-  // One round-trip for the startup path: index (if needed), then the note
-  // briefs, collection sidecar and canvas list for a single vault.
-  ipcMain.handle("vault:library-summary", async (_e, vaultPath: string) => {
-    await ensureVaultIndex(vaultPath);
+  // Workspace restore only needs the files represented by saved tabs.
+  ipcMain.handle("vault:restore-files", async (_e, vaultPath: string, paths: string[]) => {
+    requireNoteVaultRoot(vaultPath);
+    if (isPrivateVault(vaultPath)) return [];
+    const files = await Promise.all([...new Set(paths)].map(async file => {
+      const owner = findOwningNoteVault(file);
+      if (!owner || normalizePathKey(owner) !== normalizePathKey(vaultPath)) return null;
+      const note = file.endsWith(".md");
+      if (note) {
+        if (path.relative(owner, file).split(path.sep).slice(0, -1).some(part => part.startsWith("."))) return null;
+      } else if (!file.toLowerCase().endsWith(".json")
+        || normalizePathKey(path.dirname(file)) !== normalizePathKey(resolveCanvasDir(owner))) return null;
+      const stat = await fs.promises.lstat(file).catch(() => null);
+      return stat?.isFile() ? { path: file, title: note ? path.basename(file, ".md") : canvasTitle(file) } : null;
+    }));
+    return files.filter(Boolean);
+  });
+
+  ipcMain.handle("vault:library-summary", async (_e, vaultPath: string, indexFirst = false) => {
+    requireNoteVaultRoot(vaultPath);
+    const scanPending = indexFirst && !isPrivateVault(vaultPath)
+      && !vaultScanDone.has(normalizePathKey(vaultPath)) && isValidVaultDir(vaultPath);
+    if (!scanPending) await ensureVaultIndex(vaultPath);
     if (isPrivateVault(vaultPath)) requireUnlocked(vaultPath);
     return {
+      scanPending,
       notes: isPrivateVault(vaultPath) ? privateNoteBriefs(vaultPath) : getNoteList(vaultPath),
       // Single-assignment collections: dedupe legacy duplicates on the way out.
       collections: dedupeNoteCollections(
         readSidecar<NoteCollectionsFile>(vaultPath, "collections.json"),
       ),
-      canvases: listCanvasFiles(vaultPath),
+      // The mounted library has its own live canvas list.
+      canvases: indexFirst ? undefined : listCanvasFiles(vaultPath),
     };
   });
 
@@ -1888,13 +1950,38 @@ function registerIpcHandlers(): void {
     clearScanStateForPath(vaultPath);
   });
 
-  ipcMain.handle("vault:list-brief", (_e, vaultPath: string) => {
+  ipcMain.handle("vault:list-brief", async (_e, vaultPath: string) => {
+    // Link resolution and embed caches need a final list. The visible library
+    // can use the earlier snapshot via indexFirst while this scan is pending.
+    const pending = vaultScanInFlight.get(normalizePathKey(vaultPath));
+    if (pending) await pending;
     if (isDiaryVaultRoot(vaultPath)) throw new Error("DIARY_VAULT_NOT_LIBRARY");
     if (isPrivateVault(vaultPath)) {
       requireUnlocked(vaultPath);
       return privateNoteBriefs(vaultPath);
     }
     return getNoteList(vaultPath);
+  });
+
+  ipcMain.handle("vault:search-files", async (_e, request: GlobalFileQuery) => {
+    if (!request || typeof request !== "object") return [];
+    const { query, content, vaultPath, titleOnly } = request;
+    if (vaultPath !== undefined && typeof vaultPath !== "string") return [];
+    if (typeof query !== "string" || !query.trim() || query.length > 256 || typeof content !== "boolean") return [];
+    const excluded = exclusionRoots();
+    const allowed = (root: string) => !excluded.some(parent => isPathInside(parent, root));
+    const roots = registeredVaultPaths().filter(allowed)
+      .filter(root => !vaultPath || normalizePathKey(root) === normalizePathKey(vaultPath))
+      .map(root => ({ root, canvas: resolveCanvasDir(root) }));
+    if (!roots.length) return [];
+    const hits = await runFileSearch({ roots, excluded, query, content, titleOnly: titleOnly === true, limit: searchResultLimit() });
+    // A vault can be removed or made private while a background query is running.
+    const blocked = exclusionRoots();
+    return hits.filter(hit => {
+      const owner = findOwningNoteVault(hit.path);
+      return owner && normalizePathKey(owner) === normalizePathKey(hit.vaultPath)
+        && !blocked.some(root => isPathInside(root, hit.path));
+    });
   });
 
   // Search never touches private vaults — no index, no plaintext, no titles.
@@ -1904,11 +1991,6 @@ function registerIpcHandlers(): void {
     return searchNotes(vaultPath, query, searchResultLimit());
   });
 
-  ipcMain.handle("vault:search-content", (_e, vaultPath: string, query: string) => {
-    if (isDiaryVaultRoot(vaultPath)) throw new Error("DIARY_VAULT_NOT_LIBRARY");
-    if (isPrivateVault(vaultPath)) return [];
-    return searchNoteContents(vaultPath, query, searchResultLimit());
-  });
 
   ipcMain.handle("vault:delete-notes", (_e, paths: string[]) => {
     for (const p of paths) {
@@ -1980,6 +2062,12 @@ function registerIpcHandlers(): void {
     return insertNote({ vault_path: vaultPath, path: newPath, title: finalTitle, content, tags, modified_at: stat.mtime.toISOString() });
   });
 
+  ipcMain.handle("vault:preload-file", async (_e, file: string) => {
+    const owner = file.endsWith(".md") ? findOwningNoteVault(file) : assertCanvasFile(file);
+    if (!owner || isPrivateVault(owner)) return;
+    await readDocument(file, normalizePathKey(file), true);
+  });
+
   ipcMain.handle("vault:read-note", async (_e, filePath: string) => {
     const vaultPath = findOwningVault(filePath);
     if (!vaultPath) throw new Error("NOTE_OUTSIDE_VAULT");
@@ -2001,8 +2089,7 @@ function registerIpcHandlers(): void {
         };
       });
     }
-    const content = await fs.promises.readFile(filePath, "utf-8");
-    const stat = await fs.promises.stat(filePath);
+    const { text: content, stat } = await readDocument(filePath, normalizePathKey(filePath));
     return {
       path: filePath,
       title: path.basename(filePath).replace(/\.md$/i, ""),
@@ -2056,6 +2143,21 @@ function registerIpcHandlers(): void {
       modified_at,
     }], []);
     return { modified_at };
+  });
+
+  // Ordinary raster images only. Keep private bytes on the no-store
+  // protocol path, and never decode or resize on Electron's main thread.
+  ipcMain.handle("vault:read-image-preview-source", async (_e, src: string) => {
+    const owner = findOwningVault(new URL(src).searchParams.get("vault") ?? "");
+    if (!owner || isPrivateVault(owner) || isDiaryVaultRoot(owner)) return null;
+    const asset = await resolveAssetRequest(src);
+    if (asset instanceof Response || isPrivateVault(asset.targetOwner)
+      || !["image/png", "image/jpeg"].includes(asset.mime)) return null;
+    const stat = await fs.promises.stat(asset.target);
+    if (!stat.isFile() || stat.size > 16 * 1024 * 1024) return null;
+    const bytes = await fs.promises.readFile(asset.target);
+    if (isPrivateVault(asset.targetOwner) || findOwningVault(asset.target) !== asset.targetOwner) return null;
+    return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   });
 
   // Pasted editor images → <vault>/<attachments_dir>/<YYYY-MM-DD-HHmmss>.<ext>.
@@ -2165,9 +2267,8 @@ function registerIpcHandlers(): void {
         return { path: canvasPath, title: canvasTitle(canvasPath), json, modifiedAt: stat.mtimeMs };
       });
     }
-    const json = await fs.promises.readFile(canvasPath, "utf-8");
-    const stat = await fs.promises.stat(canvasPath);
-    return { path: canvasPath, title: canvasTitle(canvasPath), json, modifiedAt: stat.mtimeMs };
+    const { text: json, stat } = await readDocument(canvasPath, normalizePathKey(canvasPath));
+    return { path: canvasPath, title: canvasTitle(canvasPath), json, modifiedAt: stat.mtimeMs, cacheable: true };
   });
 
   ipcMain.handle("canvas:save", async (_e, canvasPath: string, json: string, expectedModifiedAt: number | null) => {
@@ -2539,11 +2640,6 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle("vault:touch", () => touchAllVaults());
 
-  ipcMain.handle("vaults:update-meta", (_e, vaultPath: string, patch: { private?: boolean }) => {
-    requireNoteVaultRoot(vaultPath);
-    if (typeof patch?.private === "boolean") setVaultPrivateFlag(vaultPath, patch.private);
-  });
-
   const migrationProgress = (vaultPath: string) => (done: number, total: number) => {
     mainWindow?.webContents.send("vault:migration-progress", { vaultPath, done, total });
   };
@@ -2576,6 +2672,7 @@ function registerIpcHandlers(): void {
       nestedPrivateRoots(vaultPath),
       migrationProgress(vaultPath),
     );
+    clearDocumentCache();
     purgeVaultNotes(vaultPath);
     purgeNotesInsidePath(vaultPath);
     setVaultPrivateFlag(vaultPath, true);
@@ -2793,6 +2890,14 @@ function registerIpcHandlers(): void {
     }
   });
   ipcMain.handle("window:close", () => mainWindow?.close());
+  ipcMain.handle("window:finish-close", (event, approved: boolean) => {
+    const pending = pendingWorkspaceClose;
+    if (!pending || pending.win !== mainWindow || event.sender !== pending.win.webContents) return;
+    pendingWorkspaceClose = null;
+    if (approved !== true) return;
+    if (pending.quit) app.quit();
+    else pending.win.close();
+  });
   ipcMain.handle("window:is-maximized", () => mainWindow?.isMaximized() ?? false);
 
   // Dialog
@@ -2873,32 +2978,40 @@ async function resolveVaultAsset(vault: string, ref: string, dir: string): Promi
   return found && inside(found) ? found : null;
 }
 
+async function resolveAssetRequest(src: string) {
+  const url = new URL(src);
+  if (url.protocol !== "vault-file:") return new Response("forbidden", { status: 403 });
+  // searchParams already percent-decodes — decoding again would throw on
+  // filenames containing a literal "%"
+  const vault = url.searchParams.get("vault") ?? "";
+  const ref = url.searchParams.get("ref") ?? "";
+  const dir = url.searchParams.get("dir") ?? "";
+  const owner = vault ? findOwningVault(vault) : null;
+  if (!vault || !ref || !owner) {
+    return new Response("forbidden", { status: 403 });
+  }
+  const ext = path.extname(ref).replace(".", "").toLowerCase();
+  const mime = ASSET_MIME[ext];
+  if (!mime) return new Response("unsupported type", { status: 415 });
+
+  const target = await resolveVaultAsset(vault, ref, dir);
+  if (!target) return new Response("not found", { status: 404 });
+
+  // The requested vault must actually own the resolved target. This blocks
+  // a parent-vault request from reaching a nested diary asset.
+  const targetOwner = findOwningVault(target);
+  if (!targetOwner || normalizePathKey(targetOwner) !== normalizePathKey(owner)) {
+    return new Response("forbidden", { status: 403 });
+  }
+  return { target, targetOwner, mime };
+}
+
 function registerAssetProtocol(): void {
   protocol.handle("vault-file", async (request) => {
     try {
-      const url = new URL(request.url);
-      // searchParams already percent-decodes — decoding again would throw on
-      // filenames containing a literal "%"
-      const vault = url.searchParams.get("vault") ?? "";
-      const ref = url.searchParams.get("ref") ?? "";
-      const dir = url.searchParams.get("dir") ?? "";
-      const owner = vault ? findOwningVault(vault) : null;
-      if (!vault || !ref || !owner) {
-        return new Response("forbidden", { status: 403 });
-      }
-      const ext = path.extname(ref).replace(".", "").toLowerCase();
-      const mime = ASSET_MIME[ext];
-      if (!mime) return new Response("unsupported type", { status: 415 });
-
-      const target = await resolveVaultAsset(vault, ref, dir);
-      if (!target) return new Response("not found", { status: 404 });
-
-      // The requested vault must actually own the resolved target. This blocks
-      // a parent-vault request from reaching a nested diary asset.
-      const targetOwner = findOwningVault(target);
-      if (!targetOwner || normalizePathKey(targetOwner) !== normalizePathKey(owner)) {
-        return new Response("forbidden", { status: 403 });
-      }
+      const asset = await resolveAssetRequest(request.url);
+      if (asset instanceof Response) return asset;
+      const { target, targetOwner, mime } = asset;
 
       if (isPrivateVault(targetOwner)) {
         if (!isUnlocked(targetOwner)) return new Response("locked", { status: 423 });
@@ -3547,7 +3660,6 @@ if (!hasSingleInstanceLock) {
 
   app.on("before-quit", () => {
     isQuitting = true;
-    void mobileSync.enable(false);
   });
 
   // Closing the capture popup is the last window in a tray-only session; that
@@ -3559,6 +3671,7 @@ if (!hasSingleInstanceLock) {
   });
 
   app.on("will-quit", () => {
+    void mobileSync.enable(false);
     destroyTray();
     globalShortcut.unregisterAll();
     for (const vaultPath of Array.from(watchedVaults)) unwatchVault(vaultPath);

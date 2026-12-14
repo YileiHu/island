@@ -77,6 +77,8 @@
 
 ## 4. 阅读管线
 
+阅读模式先提交 Markdown 预览，再用 `requestIdleCallback` 初始化唯一的 CodeMirror 实例。直接编辑、切换模式、勾选任务、插入和改名可以通过 `ensureEditor` 立即取得实例。预览滚动位置独立于编辑器恢复。异步嵌入卡片在距离视口 600px 内开始加载并订阅更新。
+
 `MarkdownPreview` 调用 `renderMarkdown(content, assetContext)`，得到 `{ html, frontmatter, outline }`。各处理落在下面这些阶段；表格行的先后是 `markdown.ts` 里的书写/注册顺序，只有「行内规则」那一行同时就是匹配优先级。
 
 | 阶段 | 处理 | 位置与符号 |
@@ -183,6 +185,7 @@
 - `window.desktop.saveAttachment(vaultPath, ext, bytes)` 把剪贴板图片写成 `<vault>/<attachments_dir>/<YYYY-MM-DD-HHmmss>.<ext>`，返回 vault 相对、正斜杠的 ref；私有仓库走加密分支并要求已解锁。「插入图片」直接调用 `window.desktop.pickAttachment` 打开系统文件选择器。
 - `imagePathFor` 按 `image_path_style` 设置生成 `note`（相对笔记目录，`../attachments/x.png`）、`vault`（库根相对）、`name`（仅文件名）三种引用。粘贴与插入统一得到 `![[...]]`，不是标准 `![](...)`。
 - `assetUrl.ts` 的 `assetSrc`/`vaultFileUrl` 把本地 ref 变成 `vault-file:///asset?vault=…&ref=…&dir=…&pv=…`；`bumpAssetEpoch` 在私密仓库锁定/解锁后让 URL 失效重建。
+- 阅读正文与编辑图片卡共用 [图片预览](renderer.md#文档视口)。`data-original` 供查看器打开原图。表格行内 HTML 使用原生懒加载。
 - 编辑态：`collectEmbeds` 识别 `![[...]]` 与 `![alt](src)`。独占嵌入用整行卡片；混排嵌入原位显示，选区触及才露出对应源码。卡片复用尺寸、题注、复制和删除操作。
 - 单张图片的三项排版：**对齐**（`left`/`center`/`right`，只对独占整行的 `![[...]]` 开放——`EmbedPreviewWidget` 用 `justify-content` 移动整行，阅读态用 `.md-embed-align-*` 改 margin）、**题注**（复用 label，显示在图片下方，`width:0;min-width:100%` 让它按图片宽度折行而不撑宽卡片）、**宽度**（卡片左右拖动手柄：居中时宽度按 ×2 变化、左/右对齐只保留能动的那一侧；`role="slider"` + 方向键/Home/End 保键盘可达，拖动时隐藏工具条）。默认居中且不写源码，段序固定为 `target|label|align|size`，例：`![[海边.png|图 1|right|520]]`。
 - 阅读态：`markdown.ts` 的 `embedRule`/`wikilink_embed` 规则对 `image`/`link` 直接输出 HTML，对 `canvas`/`note`/`pdf` 输出占位，再由 `hydrateMarkdown` → `mountEmbedCard` 挂独立 React root；`src/components/embeds/loader.ts` 负责解析目标、缓存与失效，打开动作通过 `EmbedOpenTarget` 交回工作区。
@@ -192,9 +195,9 @@
 
 ## 9. 保存、CRLF、外部重载与视图切换
 
-- **自动保存**：每次非 remote 的 `docChanged` 调 `scheduleSave`（置 dirty + `useAutosaveTimer` 重排，延迟取 `autosave_delay`）。`doSave` 先清定时器；**存在容器会话时只重排定时、不落盘**（避免保存半提交状态）；其余情况仅在 dirty 时保存，且在 `await` 之前清 dirty，期间的新编辑会重新排一次保存。失败时 `VAULT_LOCKED` 只 toast、其他错误按「笔记已删除」处理并回调 `onNoteGone`。
+- **自动保存**：每次非 remote 的 `docChanged` 调 `scheduleSave`（置 dirty + `useAutosaveTimer` 重排，延迟取 `autosave_delay`）。`doSave` 先清定时器；**存在容器会话时只重排定时、不落盘**（避免保存半提交状态）；其余情况仅在 dirty 时保存，且在 `await` 之前清 dirty，期间的新编辑会重新排一次保存。文件缺失回调 `onNoteGone`，其他保存错误保留 dirty。
 - **CRLF**：载入时用 `note.content.includes("\r\n")` 记住 `crlfRef`，CM doc 内始终是 LF；保存时统一替换成 `\r\n`。外部重载时先归一化成 LF 再比较。不要假设 `doc.toString()` 能原样写回文件。
-- **Ctrl/Cmd+S**：CM keymap 的 `Mod-s` → `hooks.onSave` → `doSave`；容器字段内的 `Mod-s` 被字段自身拦下，先提交再保存。Unmount 时先 `commitActiveBlock`、再存一次、再 `destroy`。
+- **Ctrl/Cmd+S**：CM keymap 的 `Mod-s` → `hooks.onSave` → `doSave`；容器字段内的 `Mod-s` 被字段自身拦下，先提交再保存。工作区关闭前先 `commitActiveBlock` 再保存，标签失效后卸载不补写。
 - **外部重载/冲突**：`onVaultUpdated` 在 dirty 或存在容器会话时直接跳过；否则读文件、比较后以 `Transaction.remote` + `addToHistory: false` 整篇替换（外部改动不可撤销），`updateListener` 发现所有事务都带 `remote` 标注时不触发自动保存。目前没有「双方都改」的合并 UI：有未保存修改时外部改动被忽略。
 - **阅读⇄编辑锚点**：`captureScrollAnchor` 按 `data-source-line` 映射标题区段，优先还原中线 token，找不到时按段内高度比例定位。阅读画面保留到 CodeMirror 测量完成（250ms 兜底）。
 - **大纲**：阅读用 `hd-N`，编辑用源码行号（跳过 fenced code）。`outlineScroll.ts` 统一点击和跟踪的中线参照。编辑逐帧接近并实测落位，测不到时用 CodeMirror 原生居中。滚动中保持点击项，首尾受限时保持到用户再滚动。笔记留白不足时强制折叠，多出 24 px 后恢复手动偏好。

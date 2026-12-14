@@ -1,0 +1,7 @@
+@keyframes island-tide {
+  from { transform: translateX(0); }
+  to { transform: translateX(32px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .island-tide-wave { animation: island-tide 1.6s linear infinite; }
+}

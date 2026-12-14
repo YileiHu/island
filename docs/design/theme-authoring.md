@@ -49,9 +49,9 @@ theme({
   duotone: true,             // 可选：设置页色板画成 accent + accent2 各半；默认关
   primaryButtonHoverText: "#84d6df", // 可选：主按钮 hover/press 文字色（GENESIS 静止金色，悬停/按下青色）
   neutral: { hue: 28, chroma: 0.004 }, // 近黑、微暖；chroma≈0 就是纯中性
-  ramp: "ink",               // soft | normal | punchy | ink
+  ramp: "ink",               // soft（默认） | normal | punchy | ink
   radius: { chip: 0, control: 0, card: 0, pill: 0, segment: 0 }, // 可选：整主题方角
-  fx: { pattern: { kind: "scanlines" }, glow: 10 }, // 可选装饰层，见 §6
+  fx: { pattern: { kind: "graphite" } }, // 可选装饰层，见 §7
   dark: { /* 只覆盖个别 token */ },
 });
 ```
@@ -60,18 +60,17 @@ theme({
 
 | 产出 | 规则 |
 |---|---|
-| 深色 surface 阶梯 | `ramp` 的 OKLCH 明度表（`normal` ≈ 现有主题；`ink` ≈ 纯黑页 + 近黑卡），中性色相默认取 accent 色相，彩度默认 0.010（普通主题）；Graphite 显式 0.003。派生的 base、surface、elevated、hover 分别保留中性彩度的 72%、78%、82%、86% |
-| 浅色 surface 阶梯 | 同一张表反推纸面明度（彩度按 0.35 收）；`surface` 按 accent 5.5% 混白、`elevated` 3.5% 混白，`base`/`hover` 分别另混 4% 和 4.5% accent，避免纯白刺眼 |
+| 深色 surface 阶梯 | 默认 `soft`，沿用雾岛的 OKLCH 明度间隔。可用 `darkBase`（0.075–0.22）整体平移底色、表面、悬停和边线。中性色相默认取 accent 色相，彩度默认 0.010。base、surface、elevated、hover 保留彩度的 72%、78%、82%、86%。 |
+| 浅色 surface 阶梯 | `soft` 的 base / surface / elevated 明度分别为 0.962、0.982、0.993，保留中性彩度的 48%、28%、14%。越接近白色，纸面越淡。 |
 | accent 变体 | `hover` = 明度 −0.05/−0.06，`text` 落在 0.72–0.88（深）/ 0.30–0.55（浅），`muted`/`border` = accent 的 alpha |
-| 文字阶梯 | 深色 0.92/0.85/0.70/0.55/0.43；浅色 0.23/0.38/0.48/0.58/0.73（OKLCH 明度） |
+| 文字阶梯 | 深色 0.92/0.85/0.70/0.60/0.43；浅色 0.23/0.38/0.47/0.535/0.73（OKLCH 明度） |
 | 圆角 | `chip 4 / control 8 / card 12 / pill 9999 / segment 5`（px）；`radius` 可只覆盖其中几项，0 = 方角 |
 | 重点色 | `emphasis` 用于日记标记与图表参考线/不确定带；缺省等于 accent，建议选一个与主色区分的颜色 |
 
 OKLCH 换算、sRGB 色域裁剪、WCAG 对比度在 `src/shared/themeColor.ts`，无第三方依赖。
 
 覆盖是逐 token 的：传 `dark: { surfaces: { base: "…" } }` 只改那一个，其余仍走推导。
-普通主题的主区 surface 由种子推导成近中性；chrome（侧栏/工具栏/tab 栏）保留旧版逐主题 palette（`CHROME_PALETTES`），通过 `--c-chrome-*` 注入并只作用在 `.app-header` / `.chrome-bg` / `.toolbar-band` 内。推导器接管
-旧主题留到之后单独评审，避免未验收的视觉变化。
+外壳 `chrome` 继承主区最终色板。需要局部调整时，在 `dark.chrome` 或 `light.chrome` 只写差异项。通过 `--c-chrome-*` 注入的颜色只作用在 `.app-header` / `.chrome-bg` / `.toolbar-band` 内。当前标签与工具栏同色。深色模式侧栏顶部和工具栏相接，浅色模式标签底板比主区略深，侧栏顶部介于标签底板和工具栏之间。
 
 ## 4. 单模式主题与锁定
 
@@ -144,7 +143,7 @@ export const MD_PALETTES: Record<string, ThemeMdPalette>
 
 ## 7. 装饰层（`fx`）
 
-主题可以带一个 `fx` 块，全部可选。默认全部关闭，不影响布局与对比度；内置主题只使用柔光与图案。下文用已移除的 GENESIS 举例说明可选的交互效果。
+主题可以带一个 `fx` 块，全部可选。默认全部关闭，不影响布局与对比度；内置主题只使用图案，不配置柔光。下文用已移除的 GENESIS 举例说明可选的交互效果。
 
 ```ts
 theme({
@@ -166,7 +165,7 @@ theme({
 });
 ```
 
-**图案 kinds**（页面底纹，生成器在 `src/shared/themeEffects.ts`，全部确定、无随机）：
+**图案 kinds**（页面底纹，生成器在 `src/shared/themeEffects.ts` 和 `src/shared/themeEngravings.ts`，全部确定、无随机）：
 
 | kind | 形状 | 默认 `scale` | 平铺 |
 |---|---|---|---|
@@ -176,6 +175,16 @@ theme({
 | `matrix` | 细密小方格阵列（96px 瓦片内约 23 个青色格子点亮） | 4 | repeat |
 | `waves` | 正弦波线（声波纹） | 96 | repeat |
 | `contours` | 不规则等高线环（三组中心） | 320 | cover，不重复 |
+| `mist` | 雾中群岛，松岛与倒影位于右下方，远岛渐隐至底色 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
+| `silk` | 流金绸缎，按模式选用本地图片，左侧及上方渐隐至底色 | — | 右下对齐，宽 min(65vw, 115vh)，等比不重复 |
+| `foliage` | 林间叶影，按模式选用本地图片，左侧及上方渐隐至底色 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
+| `graphite` | 石墨层叠，按模式选用本地图片，底色渐变压低断面反光 | — | 右下对齐，宽 min(56vw, 96vh)，等比不重复 |
+| `clouds` | 梦境云海，按模式选用本地图片，底色渐变柔化天际线 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
+| `rose` | 花笺浮雕，按模式选用本地图片，纸纹与花枝向左上渐隐 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
+
+等高线使用 `drawingLayer` 的 1200 × 800 画幅和不随缩放变粗的描边，`taper` 让外半圈逐渐减弱至 15%。
+
+本地图片统一通过 `data-fx-pattern="photo"` 右下对齐。`photoPatterns` 中的 `opacity` 指底色遮罩的不透明度，数值越大，图片越淡。
 
 公共参数：`opacity`（0–0.4，上限保护正文可读性）、`color`（默认主色）、`weight`（线宽 0.5–3px）。
 `matrix` 额外用 `color` 画稀疏亮格（每瓦片约 4% 的格子、透明度 0.2–0.55），底下的方格阵列固定是
@@ -186,7 +195,7 @@ theme({
 （`angle` 角度）。共同参数 `opacity`（0–0.85）、`color`（默认主色）、`fade`（颜色消失位置，0.15–0.95）。
 `bloom` 画在页面底纹下面，是页面唯一的大面柔光层。
 
-**大面中性（`chrome`）**：默认 `"accent"`，侧栏/工具栏的 2–12% tint 用主色；设为 `"neutral"` 时
+**大面中性（`chrome`）**：默认 `"accent"`，深色侧栏底部与工具栏分别混入 6% 和 3% 主色，浅色分别混入 3% 和 1.5% 主色；设为 `"neutral"` 时
 `--chrome-tint` 换成主题的 `muted` 文字灰，于是侧栏、工具栏、页面都只剩中性灰阶，金色只出现在
 交互与高亮上。
 
@@ -207,7 +216,7 @@ danger 是动作而不是可持续选中态，**不参与 active**；`.theme-hov
 
 数值全部在 `normalizeThemeFx()` 里夹取，未知 kind / 非 hex 颜色在模块加载时直接报错。
 
-**渲染管线**：`renderThemeFx(fx, accent)` 产出 CSS 变量（SVG 走 ASCII base64 data URI，等高线
+**渲染管线**：`renderThemeFx(fx, accent, mode)` 产出 CSS 变量（SVG 走 ASCII base64 data URI，等高线
 约 17 KB，只在切主题时算一次），`ThemeProvider` 先清空 `FX_VAR_KEYS` 再写入，所以切回普通主题
 不会残留图案。`data-fx="pattern"` 才让 `body` / `.app-main` 挂上图案（固定定位、与窗口对齐，
 只出现在页面画布与留白，面板自身不透明），`data-fx-blur` 才开 `backdrop-filter`，避免没用
@@ -237,12 +246,12 @@ fx 的主题为合成层付费。首帧只有 `base` 纯色，图案在 React �
 
 | 主题 | 页面装饰 |
 | --- | --- |
-| 香槟金 | 暖金斜向柔光和右上角高光 |
-| 鼠尾草 | 低对比波纹和左下方绿光 |
-| 雾岛 | 均匀的雾蓝底色，边缘叠加等高线 |
-| 石墨冰 | 冷灰细网格 |
-| 紫罗兰 | 右上紫色与左下靛蓝柔光 |
-| 玫瑰粉 | 低饱和玫瑰与杏色柔光 |
+| 香槟金 | 流金绸缎，深色为黑金，浅色为象牙白与香槟金 |
+| 鼠尾草 | 林间叶影，深色为松绿月影，浅色为午后柔光 |
+| 雾岛 | 雾中群岛，深色为青蓝暮霭，浅色为银蓝晨雾 |
+| 石墨冰 | 石墨层叠，深色为炭灰石墨，浅色为银灰云母 |
+| 紫罗兰 | 梦境云海，深色为暮色晚霞，浅色为粉紫晨曦 |
+| 玫瑰粉 | 花笺浮雕，深色为酒红压花，浅色为淡粉棉纸 |
 
 正文颜色走 `mdPalettes.ts`，用户固定色优先。
 
@@ -256,7 +265,7 @@ fx 的主题为合成层付费。首帧只有 `base` 纯色，图案在 React �
 
 - 切换主题：深浅两套都立即生效，重启保留。
 - 设置页与快捷菜单各显示六款主题，切换后检查窗口边缘、快速记录小窗和重启首帧。
-- 检查雾岛等高线、鼠尾草波纹与石墨冰网格，切到纯柔光主题后不残留纹理。
+- 检查六款线稿在宽窄窗口下的裁切和中央留白，切换时无上个主题的纹理残留，内置主题无背景光晕。
 - 编辑器标题/加粗、弹窗、菜单、PDF 封面在主题下仍可读（图案不降低正文对比度）。
 - 笔记配色：换主题后 H1–H3 与加粗跟着变（深浅两模式各看一次）；打开 `md_colors_fixed` 后立刻
   回落到设置页手选的四色、色板可编辑；关掉开关又变回主题配色。

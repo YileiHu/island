@@ -16,13 +16,11 @@ import {
   hexToOklch,
   isHexColor,
   oklchToHex,
-  parseHex,
   rgbaFromHex,
   rgbTriplet,
   shiftLightness,
 } from "./themeColor";
 import { normalizeThemeFx, type ThemeFx } from "./themeEffects";
-import { CHROME_PALETTES } from "./chromePalettes";
 import { MD_PALETTES, type ThemeMdPalette } from "./mdPalettes";
 
 export type ColorModeName = "dark" | "light";
@@ -53,7 +51,7 @@ export interface ThemeVariant {
   primaryText: string;
   primaryBorder: string;
   surfaces: SurfacePalette;
-  /** Old palette used only by the chrome (sidebar / toolbar / header). */
+  /** Shares the page ramp by default. Only scoped chrome overrides differ. */
   chrome: SurfacePalette;
 }
 
@@ -120,8 +118,9 @@ export interface NeutralSeed {
   chroma?: number;
 }
 
-type VariantSeed = Partial<Omit<ThemeVariant, "surfaces">> & {
+type VariantSeed = Partial<Omit<ThemeVariant, "surfaces" | "chrome">> & {
   surfaces?: Partial<SurfacePalette>;
+  chrome?: Partial<SurfacePalette>;
 };
 
 export interface ThemeSeed {
@@ -142,6 +141,8 @@ export interface ThemeSeed {
   mode: ColorModeName | "both";
   neutral?: NeutralSeed | Partial<Record<ColorModeName, NeutralSeed>>;
   ramp?: ThemeRamp;
+  /** Optional dark canvas lightness. The other surfaces follow at fixed intervals. */
+  darkBase?: number;
   /** Decoration layer; omitted means a flat theme. */
   fx?: ThemeFx;
   /** Corner radii override; omitted keeps DEFAULT_RADIUS. */
@@ -160,11 +161,7 @@ type RampSteps = {
   strong: number;
 };
 
-type LightRampSteps = Pick<RampSteps, "base" | "hover" | "line" | "strong">;
-
-// OKLCH lightness ladder, calibrated against the shipped themes (violet dark
-// base = 0.137, surface = 0.187, hover = 0.312). "ink" is the pure-black page
-// game themes want: base is effectively #000, cards sit just above it.
+// OKLCH lightness ladders. Built-ins share Mist Isle's soft spacing.
 const DARK_RAMP: Record<ThemeRamp, RampSteps> = {
   soft: { base: 0.175, surface: 0.225, elevated: 0.275, hover: 0.335, line: 0.255, strong: 0.355 },
   normal: { base: 0.14, surface: 0.2, elevated: 0.255, hover: 0.32, line: 0.245, strong: 0.335 },
@@ -172,15 +169,15 @@ const DARK_RAMP: Record<ThemeRamp, RampSteps> = {
   ink: { base: 0.075, surface: 0.12, elevated: 0.175, hover: 0.245, line: 0.155, strong: 0.235 },
 };
 
-const LIGHT_RAMP: Record<ThemeRamp, LightRampSteps> = {
-  soft: { base: 0.978, hover: 0.96, line: 0.936, strong: 0.885 },
-  normal: { base: 0.972, hover: 0.953, line: 0.928, strong: 0.862 },
-  punchy: { base: 0.966, hover: 0.945, line: 0.918, strong: 0.845 },
-  ink: { base: 0.96, hover: 0.938, line: 0.91, strong: 0.83 },
+const LIGHT_RAMP: Record<ThemeRamp, RampSteps> = {
+  soft: { base: 0.962, surface: 0.982, elevated: 0.993, hover: 0.937, line: 0.917, strong: 0.86 },
+  normal: { base: 0.956, surface: 0.980, elevated: 0.993, hover: 0.928, line: 0.908, strong: 0.845 },
+  punchy: { base: 0.95, surface: 0.978, elevated: 0.993, hover: 0.918, line: 0.896, strong: 0.83 },
+  ink: { base: 0.944, surface: 0.976, elevated: 0.993, hover: 0.91, line: 0.886, strong: 0.815 },
 };
 
-const DARK_TEXT = { primary: 0.92, secondary: 0.85, tertiary: 0.7, muted: 0.55, faint: 0.43 };
-const LIGHT_TEXT = { primary: 0.23, secondary: 0.38, tertiary: 0.48, muted: 0.58, faint: 0.73 };
+const DARK_TEXT = { primary: 0.92, secondary: 0.85, tertiary: 0.7, muted: 0.6, faint: 0.43 };
+const LIGHT_TEXT = { primary: 0.23, secondary: 0.38, tertiary: 0.47, muted: 0.535, faint: 0.73 };
 
 const DEFAULT_NEUTRAL_CHROMA = 0.010;
 
@@ -197,56 +194,36 @@ function neutralFor(seed: ThemeSeed, mode: ColorModeName): Required<NeutralSeed>
   };
 }
 
-function deriveVariant(
-  mode: ColorModeName,
-  accent: string,
-  neutral: Required<NeutralSeed>,
-  ramp: ThemeRamp,
-): ThemeVariant {
-  const tone = (lightness: number, chromaScale = 1): string =>
+function buildVariant(mode: ColorModeName, seed: ThemeSeed): ThemeVariant {
+  const { accent, ramp = "soft" } = seed;
+  const dark = mode === "dark";
+  const neutral = neutralFor(seed, mode);
+  const tone = (lightness: number, chromaScale: number): string =>
     rgbTriplet(oklchToHex(lightness, neutral.chroma * chromaScale, neutral.hue));
-  const surfaces: SurfacePalette =
-    mode === "dark"
-      ? (() => {
-          const r = DARK_RAMP[ramp];
-          return {
-            base: tone(r.base, 0.72),
-            surface: tone(r.surface, 0.78),
-            elevated: tone(r.elevated, 0.82),
-            hover: tone(r.hover, 0.86),
-            tint: "255 255 255",
-            overlay: "0 0 0",
-            primary: tone(DARK_TEXT.primary, 0.55),
-            secondary: tone(DARK_TEXT.secondary, 0.55),
-            tertiary: tone(DARK_TEXT.tertiary, 0.6),
-            muted: tone(DARK_TEXT.muted, 0.6),
-            faint: tone(DARK_TEXT.faint, 0.6),
-            line: tone(r.line, 0.8),
-            strong: tone(r.strong, 0.8),
-          };
-        })()
-      : (() => {
-          const r = LIGHT_RAMP[ramp];
-          // Light paper carries less of the accent than charcoal does: the same
-          // chroma that reads as "tinted black" turns a near-white page into a
-          // colored card.
-          const overlay = tone(0.1, 0.5);
-          return {
-            base: tone(r.base, 0.35),
-            surface: "255 255 255",
-            elevated: "255 255 255",
-            hover: tone(r.hover, 0.35),
-            tint: overlay,
-            overlay,
-            primary: tone(LIGHT_TEXT.primary, 0.35),
-            secondary: tone(LIGHT_TEXT.secondary, 0.35),
-            tertiary: tone(LIGHT_TEXT.tertiary, 0.4),
-            muted: tone(LIGHT_TEXT.muted, 0.4),
-            faint: tone(LIGHT_TEXT.faint, 0.4),
-            line: tone(r.line, 0.3),
-            strong: tone(r.strong, 0.3),
-          };
-        })();
+  const r = dark ? DARK_RAMP[ramp] : LIGHT_RAMP[ramp];
+  const offset = dark ? (seed.darkBase ?? r.base) - r.base : 0;
+  const text = dark ? DARK_TEXT : LIGHT_TEXT;
+  const overlay = dark ? "0 0 0" : tone(0.1, 0.5);
+  const { surfaces: page, chrome, ...overrides } = seed[mode] ?? {};
+
+  // Use one neutral hue throughout. In light mode the paper loses chroma
+  // as it approaches white, so even the warmest theme has quiet cards.
+  const surfaces: SurfacePalette = {
+    base: tone(r.base + offset, dark ? 0.72 : 0.48),
+    surface: tone(r.surface + offset, dark ? 0.78 : 0.28),
+    elevated: tone(r.elevated + offset, dark ? 0.82 : 0.14),
+    hover: tone(r.hover + offset, dark ? 0.86 : 0.55),
+    tint: dark ? "255 255 255" : overlay,
+    overlay,
+    primary: tone(text.primary, dark ? 0.55 : 0.35),
+    secondary: tone(text.secondary, dark ? 0.55 : 0.35),
+    tertiary: tone(text.tertiary, dark ? 0.6 : 0.4),
+    muted: tone(text.muted, dark ? 0.6 : 0.4),
+    faint: tone(text.faint, dark ? 0.6 : 0.4),
+    line: tone(r.line + offset, dark ? 0.8 : 0.44),
+    strong: tone(r.strong + offset, dark ? 0.8 : 0.44),
+    ...page,
+  };
 
   const accentL = hexToOklch(accent).l;
   // Accent text must read on the page without turning white: aim for a fixed
@@ -261,55 +238,16 @@ function deriveVariant(
     primaryMuted: rgbaFromHex(accent, mode === "dark" ? 0.15 : 0.12),
     primaryText: shiftLightness(accent, textTarget - accentL, 0.9),
     primaryBorder: rgbaFromHex(accent, mode === "dark" ? 0.3 : 0.35),
+    ...overrides,
     surfaces,
-    chrome: { ...surfaces },
+    chrome: { ...surfaces, ...chrome },
   };
-}
-
-const PAPER_ACCENT_RATIO = 0.055;
-
-/** Light-mode cards sit on a tinted paper instead of pure white. */
-function tintPaper(accent: string, ratio = PAPER_ACCENT_RATIO): string {
-  const [r, g, b] = parseHex(accent);
-  const mix = (channel: number) => Math.round(channel * ratio + 255 * (1 - ratio));
-  return `${mix(r)} ${mix(g)} ${mix(b)}`;
-}
-
-/** Mix an existing RGB triplet toward the accent; used for light base/hover.
- */
-function tintTriplet(triplet: string, accent: string, ratio: number): string {
-  const [br, bg, bb] = triplet.split(" ").map(Number);
-  const [ar, ag, ab] = parseHex(accent);
-  const mix = (base: number, accentChannel: number) =>
-    Math.round(base * (1 - ratio) + accentChannel * ratio);
-  return `${mix(br, ar)} ${mix(bg, ag)} ${mix(bb, ab)}`;
-}
-
-function buildVariant(mode: ColorModeName, seed: ThemeSeed): ThemeVariant {
-  const derived = deriveVariant(mode, seed.accent, neutralFor(seed, mode), seed.ramp ?? "normal");
-  const { surfaces: surfaceOverride, ...variantOverride } = (mode === "dark" ? seed.dark : seed.light) ?? {};
-  const merged: ThemeVariant = {
-    ...derived,
-    ...variantOverride,
-    surfaces: { ...derived.surfaces, ...surfaceOverride },
-    chrome: { ...derived.chrome, ...((mode === "dark" ? seed.dark : seed.light)?.chrome ?? {}) },
-  };
-  // The paper rule is structural, not a per-theme token: keep it even when a
-  // theme hands in a complete light palette.
-  if (mode === "light") {
-    merged.surfaces = {
-      ...merged.surfaces,
-      base: tintTriplet(merged.surfaces.base, seed.accent, 0.04),
-      hover: tintTriplet(merged.surfaces.hover, seed.accent, 0.045),
-      surface: tintPaper(seed.accent),
-      elevated: tintPaper(seed.accent, 0.035),
-    };
-    merged.chrome = { ...merged.chrome, surface: tintPaper(seed.accent, 0.03) };
-  }
-  return merged;
 }
 
 export function theme(seed: ThemeSeed): ThemeDef {
+  if (seed.darkBase !== undefined && (!Number.isFinite(seed.darkBase) || seed.darkBase < 0.075 || seed.darkBase > 0.22)) {
+    throw new Error(`theme "${seed.id}": darkBase must be between 0.075 and 0.22`);
+  }
   if (!isHexColor(seed.accent)) throw new Error(`theme "${seed.id}": invalid accent ${seed.accent}`);
   if (seed.accent2 && !isHexColor(seed.accent2)) {
     throw new Error(`theme "${seed.id}": invalid accent2 ${seed.accent2}`);
@@ -358,16 +296,13 @@ export const themes: readonly ThemeDef[] = [
     nameEn: "Champagne",
     accent: "#c39a54",
     emphasis: "#49877e",
-    neutral: { hue: 78, chroma: 0.014 },
-    ramp: "normal",
+    neutral: { hue: 82, chroma: 0.012 },
+    darkBase: 0.188,
     fx: {
-      bloom: [
-        { kind: "linear", angle: 128, opacity: 0.065 },
-        { x: 96, y: 0, size: 72, aspect: 0.7, opacity: 0.1 },
-      ],
+      pattern: { kind: "silk" },
     },
-    dark: { primaryText: "#efd39b", chrome: CHROME_PALETTES.champagne.dark },
-    light: { primaryText: "#72501d", chrome: CHROME_PALETTES.champagne.light },
+    dark: { primaryText: "#efd39b" },
+    light: { primaryText: "#72501d" },
   }),
   theme({
     mode: "both",
@@ -376,14 +311,13 @@ export const themes: readonly ThemeDef[] = [
     nameEn: "Sage",
     accent: "#729e85",
     emphasis: "#c08060",
-    neutral: { hue: 155, chroma: 0.016 },
-    ramp: "soft",
+    neutral: { hue: 167, chroma: 0.017 },
+    darkBase: 0.183,
     fx: {
-      pattern: { kind: "waves", scale: 176, weight: 0.9, opacity: 0.055 },
-      bloom: { x: 0, y: 100, size: 92, aspect: 0.8, opacity: 0.1 },
+      pattern: { kind: "foliage" },
     },
-    dark: { primaryText: "#b8dfc6", chrome: CHROME_PALETTES.sage.dark },
-    light: { primaryText: "#365e49", chrome: CHROME_PALETTES.sage.light },
+    dark: { primaryText: "#b8dfc6" },
+    light: { primaryText: "#365e49" },
   }),
   theme({
     mode: "both",
@@ -393,10 +327,9 @@ export const themes: readonly ThemeDef[] = [
     accent: "#568da6",
     emphasis: "#c18c59",
     neutral: { hue: 227, chroma: 0.021 },
-    ramp: "soft",
     accent2: oklchToHex(0.61, 0.07, 180),
     fx: {
-      pattern: { kind: "contours", scale: 400, opacity: 0.09, weight: 0.9 },
+      pattern: { kind: "mist" },
     },
     dark: { primaryText: "#acd9eb" },
     light: { primaryText: "#305b73" },
@@ -408,13 +341,13 @@ export const themes: readonly ThemeDef[] = [
     nameEn: "Graphite Ice",
     accent: "#75889e",
     emphasis: "#58add5",
-    neutral: { hue: 250, chroma: 0.008 },
-    ramp: "soft",
+    neutral: { hue: 248, chroma: 0.014 },
+    darkBase: 0.18,
     fx: {
-      pattern: { kind: "grid", scale: 48, opacity: 0.035, weight: 1 },
+      pattern: { kind: "graphite" },
     },
-    dark: { primaryText: "#c6d7e9", chrome: CHROME_PALETTES.graphite.dark },
-    light: { primaryText: "#40546b", chrome: CHROME_PALETTES.graphite.light },
+    dark: { primaryText: "#c6d7e9" },
+    light: { primaryText: "#40546b" },
   }),
   theme({
     mode: "both",
@@ -423,16 +356,13 @@ export const themes: readonly ThemeDef[] = [
     nameEn: "Violet",
     accent: "#9976cf",
     emphasis: "#cf839e",
-    neutral: { hue: 295, chroma: 0.019 },
-    ramp: "normal",
+    neutral: { hue: 288, chroma: 0.021 },
+    darkBase: 0.178,
     fx: {
-      bloom: [
-        { x: 100, y: 0, size: 86, aspect: 0.8, opacity: 0.14 },
-        { x: 0, y: 88, size: 72, aspect: 0.65, color: oklchToHex(0.65, 0.105, 262), opacity: 0.09 },
-      ],
+      pattern: { kind: "clouds" },
     },
-    dark: { primaryText: "#d8c3fa", chrome: CHROME_PALETTES.violet.dark },
-    light: { primaryText: "#60398b", chrome: CHROME_PALETTES.violet.light },
+    dark: { primaryText: "#d8c3fa" },
+    light: { primaryText: "#60398b" },
   }),
   theme({
     mode: "both",
@@ -441,16 +371,13 @@ export const themes: readonly ThemeDef[] = [
     nameEn: "Rose",
     accent: "#ce758e",
     emphasis: "#509995",
-    neutral: { hue: 355, chroma: 0.014 },
-    ramp: "normal",
+    neutral: { hue: 341, chroma: 0.014 },
+    darkBase: 0.185,
     fx: {
-      bloom: [
-        { x: 85, y: 0, size: 98, aspect: 0.58, opacity: 0.115 },
-        { x: 8, y: 98, size: 65, aspect: 0.7, color: oklchToHex(0.74, 0.09, 48), opacity: 0.08 },
-      ],
+      pattern: { kind: "rose" },
     },
-    dark: { primaryText: "#f5bccb", chrome: CHROME_PALETTES.rose.dark },
-    light: { primaryText: "#893951", chrome: CHROME_PALETTES.rose.light },
+    dark: { primaryText: "#f5bccb" },
+    light: { primaryText: "#893951" },
   }),
 ];
 
@@ -473,10 +400,6 @@ export function findTheme(id: string | null | undefined): ThemeDef {
 
 export function themeVariant(themeDef: ThemeDef, mode: ColorModeName): ThemeVariant | null {
   return (mode === "dark" ? themeDef.dark : themeDef.light) ?? null;
-}
-
-export function themeSupports(themeDef: ThemeDef, mode: ColorModeName): boolean {
-  return themeDef.modes.includes(mode);
 }
 
 export function resolveAppearance(

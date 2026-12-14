@@ -1,3 +1,5 @@
+import { preloadOnHover } from "../../lib/documentPreload";
+import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { FolderOpen, ImageIcon, RotateCcw, Trash2, FolderMinus, BookOpen, PlusCircle } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useDraggable } from "@dnd-kit/core";
@@ -10,7 +12,7 @@ import { resolveTagColor } from "../../lib/colors";
 import type { MenuItem } from "../ContextMenu";
 import SelectionCheck from "../SelectionCheck";
 import OpenDocumentBadge from "../OpenDocumentBadge";
-import { pdfDocId } from "../../lib/workspace/types";
+import { makePdfDoc, pdfDocId } from "../../lib/workspace/types";
 import PdfCover from "./PdfCover";
 import { formatFileSize } from "../../lib/format";
 import { type PdfCollectionData, type PdfDocument } from "./types";
@@ -47,6 +49,7 @@ export default function PdfCard({
   onDocUpdated,
 }: Props) {
   const { t } = useT();
+  const splitMenu = useSplitMenu();
   const showToast = useToast();
   const { onContextMenu } = useContextMenu();
 
@@ -92,6 +95,7 @@ export default function PdfCard({
   const menuItems = (): MenuItem[] => {
     const items: MenuItem[] = [
       { label: t["pdf.open"], icon: <BookOpen size={14} />, onClick: onOpen },
+      ...splitMenu(makePdfDoc(doc.repoPath, doc.relPath, doc.title)),
       { label: t["pdf.showInFolder"], icon: <FolderOpen size={14} />, onClick: onShowInFolder },
       {
         label: t["collections.moveTo"],
@@ -134,6 +138,7 @@ export default function PdfCard({
       {...attributes}
       {...listeners}
       {...clickGuard}
+      {...preloadOnHover(selecting ? null : { kind: "pdf", doc })}
       title={doc.relPath}
       aria-label={doc.title}
       aria-pressed={selecting ? selected : undefined}

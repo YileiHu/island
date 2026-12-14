@@ -16,6 +16,7 @@ import type { EmbedLabels } from "../embeds/EmbedCard";
 import type { ViewerImage } from "../ImageViewer";
 
 interface Props {
+  onMounted?: () => void;
   content: string;
   assetContext?: AssetContext | null;
   foldScope?: string;
@@ -40,7 +41,8 @@ interface HeadingFold {
   toggle: () => void;
 }
 
-export default function MarkdownPreview({ content, assetContext, foldScope, onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, onOpenImage, embedLabels, scrollRef, initialSection, preparingEdit }: Props) {
+export default function MarkdownPreview({ onMounted, content, assetContext, foldScope, onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, onOpenImage, embedLabels, scrollRef, initialSection, preparingEdit }: Props) {
+  useEffect(() => { onMounted?.(); }, [onMounted]);
   const { values } = useSettings();
   const { t } = useT();
   const containerRef = useRef<HTMLDivElement>(null);

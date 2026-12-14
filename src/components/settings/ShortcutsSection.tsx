@@ -14,25 +14,24 @@ import {
 } from "../../shared/shortcuts";
 import Button from "../Button";
 import { CONTROL_CLASSES } from "../Input";
-import { SectionHeader, SettingRow } from "./controls";
+import { SectionHeader, SettingRow, Toggle } from "./controls";
 import type { GlobalShortcutStatus } from "../../shared/models";
 
 type RecorderError = "conflict" | "reserved";
 
 function ShortcutRecorder({
   value,
-  otherValue,
-  otherLabel,
+  conflictFor,
   onChange,
 }: {
   value: string;
-  otherValue: string;
-  otherLabel: string;
+  conflictFor: (combo: string) => string | undefined;
   onChange: (combo: string) => void;
 }) {
   const { t } = useT();
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState<RecorderError | null>(null);
+  const [otherLabel, setOtherLabel] = useState("");
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   const stopRecording = () => {
@@ -72,7 +71,9 @@ function ShortcutRecorder({
             setError("reserved");
             return;
           }
-          if (combo === otherValue) {
+          const conflict = conflictFor(combo);
+          if (conflict) {
+            setOtherLabel(conflict);
             setError("conflict");
             return;
           }
@@ -128,20 +129,8 @@ export default function ShortcutsSection() {
     set("shortcuts", { ...shortcuts, [action]: combo });
   };
 
-  const labelFor = (action: ShortcutAction): string => {
-    if (action === "focusSearch") return t["settings.shortcutFocusSearch"];
-    if (action === "toggleReadEdit") return t["settings.shortcutToggleReadEdit"];
-    if (action === "writingFocus") return t["growth.diary.focus"];
-    if (action === "showMain") return t["settings.shortcutShowMain"];
-    return t["settings.shortcutQuickCapture"];
-  };
-
   const rows = [
-    {
-      action: "focusSearch" as const,
-      label: t["settings.shortcutFocusSearch"],
-      description: t["settings.shortcutFocusSearchDesc"],
-    },
+    { action: "globalSearch" as const, label: t["global.title"], description: t["global.hint"] },
     {
       action: "toggleReadEdit" as const,
       label: t["settings.shortcutToggleReadEdit"],
@@ -151,6 +140,31 @@ export default function ShortcutsSection() {
       action: "writingFocus" as const,
       label: t["growth.diary.focus"],
       description: t["settings.shortcutWritingFocusDesc"],
+    },
+    {
+      action: "recentTab" as const,
+      label: t["workspace.recentTab"],
+      description: t["workspace.recentTabDesc"],
+    },
+    {
+      action: "reverseTab" as const,
+      label: t["workspace.reverseTab"],
+      description: t["workspace.reverseTabDesc"],
+    },
+    {
+      action: "historyBack" as const,
+      label: t["workspace.historyBack"],
+      description: t["workspace.historyBackDesc"],
+    },
+    {
+      action: "historyForward" as const,
+      label: t["workspace.historyForward"],
+      description: t["workspace.historyForwardDesc"],
+    },
+    {
+      action: "reopenClosed" as const,
+      label: t["workspace.reopenClosed"],
+      description: t["workspace.reopenClosedDesc"],
     },
     {
       action: "quickCapture" as const,
@@ -164,10 +178,14 @@ export default function ShortcutsSection() {
     },
   ];
 
-  const conflictFor = (action: ShortcutAction): ShortcutAction | undefined =>
-    SHORTCUT_ACTIONS.find((candidate) => candidate !== action && shortcuts[candidate] === shortcuts[action]);
+  const labelFor = (action: ShortcutAction) => rows.find(row => row.action === action)!.label;
+  const conflictFor = (action: ShortcutAction, combo: string) => {
+    const other = SHORTCUT_ACTIONS.find(candidate => candidate !== action &&
+      (shortcuts[candidate] === combo || DEFAULT_SHORTCUTS[candidate] === combo));
+    return other && labelFor(other);
+  };
 
-  const allDefault = SHORTCUT_ACTIONS.every((action) => shortcuts[action] === DEFAULT_SHORTCUTS[action]);
+  const allDefault = values.double_shift_search && SHORTCUT_ACTIONS.every((action) => shortcuts[action] === DEFAULT_SHORTCUTS[action]);
   // Only warn about an OS registration that failed for the combo currently
   // stored (a stale status after editing would be misleading).
   const failedGlobalActions = GLOBAL_SHORTCUT_ACTIONS.filter((action) => {
@@ -180,15 +198,16 @@ export default function ShortcutsSection() {
       <SectionHeader title={t["settings.shortcuts"]} description={t["settings.shortcutsDesc"]} />
 
       <div className="space-y-3">
+        <SettingRow label={t["global.shift"]} description={t["global.shiftHint"]}>
+          <Toggle checked={values.double_shift_search} onChange={value => set("double_shift_search", value)} />
+        </SettingRow>
         {rows.map(({ action, label, description }) => {
-          const conflict = conflictFor(action);
           return (
             <SettingRow key={action} label={label} description={description}>
               <div className="flex items-center gap-1">
                 <ShortcutRecorder
                   value={shortcuts[action]}
-                  otherValue={conflict ? shortcuts[conflict] : ""}
-                  otherLabel={conflict ? labelFor(conflict) : ""}
+                  conflictFor={combo => conflictFor(action, combo)}
                   onChange={(combo) => update(action, combo)}
                 />
                 <Button
@@ -218,7 +237,7 @@ export default function ShortcutsSection() {
             variant="secondary"
             size="sm"
             disabled={allDefault}
-            onClick={() => set("shortcuts", { ...DEFAULT_SHORTCUTS })}
+            onClick={() => { set("shortcuts", { ...DEFAULT_SHORTCUTS }); set("double_shift_search", true); }}
           >
             <RotateCcw size={14} />
             {t["settings.shortcutResetAll"]}

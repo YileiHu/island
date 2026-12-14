@@ -4,7 +4,7 @@ import EmptyState from "../EmptyState";
 import VaultLockedEmptyState from "../vault/VaultLockedEmptyState";
 import { useT } from "../../i18n";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
-import { openSettingsCategory } from "../../lib/settingsNavigation";
+import { makeSystemTab } from "../../lib/workspace/types";
 import type { DiaryVault } from "../../lib/diaryVault";
 
 interface EmptyProps {
@@ -22,8 +22,7 @@ export function GrowthDiaryVaultEmpty({ vault, onUnlock, lockedMessage }: EmptyP
   const { t } = useT();
   const workspace = useWorkspace();
   const openDiarySettings = () => {
-    workspace.showModule("settings");
-    openSettingsCategory("vaults", "settings-diary");
+    workspace.openDoc({ ...makeSystemTab("settings"), settingsTarget: { category: "vaults", anchor: "settings-diary" } });
   };
 
   if (vault.locked) {

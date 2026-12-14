@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import Modal from "./Modal";
 import Button from "./Button";
-import Spinner from "./Spinner";
+import TideLoader from "./TideLoader";
 import { useElementSize } from "./useElementSize";
 import { useImageZoom } from "../lib/useImageZoom";
 import { useT } from "../i18n";
@@ -245,7 +245,7 @@ export default function ImageViewer({
 
           {!natural && !failed && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-muted">
-              <Spinner size={20} />
+              <TideLoader />
             </div>
           )}
           {failed && (

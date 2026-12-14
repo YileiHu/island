@@ -5,6 +5,7 @@ import { librarySelectionKey, writeLibrarySelection } from "../../lib/librarySel
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { usePdfDocuments } from "../pdf/PdfDocumentsProvider";
 import { usePdfCollections } from "../pdf/usePdfCollections";
+import { useCanvasGroups } from "./useCanvasGroups";
 import { useCanvasLibrary } from "../canvas/useCanvasLibrary";
 import { CANVAS_VIEW_ID, useNoteLibrary, type NoteLibrary } from "./useNoteLibrary";
 import { useResourceLibrary, type ResourceLibrary } from "./useResourceLibrary";
@@ -20,6 +21,8 @@ interface LibraryData {
   pdf: ReturnType<typeof usePdfDocuments>;
   pdfCols: ReturnType<typeof usePdfCollections>;
   canvas: ReturnType<typeof useCanvasLibrary>;
+  canvasGroups: ReturnType<typeof useCanvasGroups>;
+  canvasVisit: { id: string | null } | null;
   resourceLib: ResourceLibrary;
 }
 
@@ -72,6 +75,13 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
   const note = useNoteLibrary(noteVaultPath);
   const pdfCols = usePdfCollections(pdf.repoPath, pdf.repoExists);
   const canvas = useCanvasLibrary(noteVaultPath);
+  const canvasReady = !note.locked && !!canvasVaultPath
+    && normalizePath(noteVaultPath) === normalizePath(canvasVaultPath)
+    && normalizePath(note.vaultPath) === normalizePath(canvasVaultPath);
+  const canvasGroups = useCanvasGroups(canvasReady ? canvasVaultPath : "", canvas.files);
+  const [canvasDestination, setCanvasDestination] = useState<{ target: LibraryRef; id: string | null } | null>(null);
+  const canvasVisit = !state.activeId && state.module === "library" && canvasDestination?.target === state.library
+    ? canvasDestination : null;
   const pdfMode = state.library.kind === "pdf";
   const canvasMode = state.library.kind === "canvas";
   const resourcesMode = state.library.kind === "resources";
@@ -97,14 +107,18 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
         || normalizePath(note.shownVaultPath) !== normalizePath(target.vaultPath)
         || note.switching || note.locked) return;
       note.setSearchQuery("");
-      note.selectCollection(documentPath ? note.findCollectionForNote(documentPath) : null);
+      note.selectCollection(documentPath ? note.findCollectionForNote(documentPath)?.id ?? null : null);
+    } else if (target.kind === "canvas") {
+      if (!canvasGroups.loaded || note.locked || normalizePath(note.vaultPath) !== normalizePath(target.vaultPath)) return;
+      const group = documentPath ? canvasGroups.findGroupForCanvas(documentPath) : null;
+      setCanvasDestination({ target, id: group?.id ?? null });
     } else if (target.kind === "pdf") {
       if (normalizePath(pdf.repoPath) !== normalizePath(target.repoPath) || !pdfCols.loaded) return;
-      if (!documentPath) pdf.setSearch("");
-      pdfCols.selectCollection(documentPath ? pdfCols.findCollectionForPath(documentPath) : null);
+      pdf.setSearch("");
+      pdfCols.selectCollection(documentPath ? pdfCols.findCollectionForPath(documentPath)?.id ?? null : null);
     }
     pending.current = null;
-  }, [state.library, state.activeId, state.module, noteVaultPath, note, pdf, pdfCols]);
+  }, [state.library, state.activeId, state.module, noteVaultPath, note, pdf, pdfCols, canvasGroups]);
 
   const value = useMemo<LibraryData>(
     () => ({
@@ -118,9 +132,11 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
       pdf,
       pdfCols,
       canvas,
+      canvasGroups,
+      canvasVisit,
       resourceLib,
     }),
-    [vaults, state.library, visitLibrary, pdfMode, canvasMode, resourcesMode, note, pdf, pdfCols, canvas, resourceLib],
+    [vaults, state.library, visitLibrary, pdfMode, canvasMode, resourcesMode, note, pdf, pdfCols, canvas, canvasGroups, canvasVisit, resourceLib],
   );
 
   return <LibraryDataContext.Provider value={value}>{children}</LibraryDataContext.Provider>;

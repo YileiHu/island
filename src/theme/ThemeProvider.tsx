@@ -96,10 +96,12 @@ function applyAppearance(appearance: ResolvedAppearance): void {
   // Decoration layer: always clear first so switching back to a flat theme
   // removes every pattern/glow/blur the previous one left inline.
   for (const key of FX_VAR_KEYS) root.style.removeProperty(key);
-  const fx = renderThemeFx(theme.fx, theme.accent);
+  const fx = renderThemeFx(theme.fx, theme.accent, mode);
   for (const [key, value] of Object.entries(fx.vars)) root.style.setProperty(key, value);
   if (fx.pattern) root.dataset.fx = "pattern";
   else delete root.dataset.fx;
+  if (fx.photo) root.dataset.fxPattern = "photo";
+  else delete root.dataset.fxPattern;
   if (fx.blur) root.dataset.fxBlur = "on";
   else delete root.dataset.fxBlur;
   if (theme.fx?.hover) root.dataset.themeHover = "on";
@@ -182,12 +184,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(MODE_STORAGE_KEY, mode);
       localStorage.setItem(
         APPEARANCE_STORAGE_KEY,
-        // `base` is the CSS triplet form so index.html can set --c-base before paint.
+        // Only the colours needed by the inline startup screen.
         JSON.stringify({
           themeId,
           mode,
           resolvedMode,
           base: appearance.variant.surfaces.base,
+          primary: appearance.variant.surfaces.primary,
+          tertiary: appearance.variant.surfaces.tertiary,
+          accentText: appearance.variant.primaryText,
+          emphasis: appearance.theme.emphasis,
         }),
       );
     } catch { /* ignore */ }

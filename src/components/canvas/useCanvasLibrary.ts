@@ -1,3 +1,4 @@
+import { createCanvasParser } from "../../lib/canvas/parseCache";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CanvasFile } from "../../shared/models";
 import { createCanvasDoc, serializeCanvas } from "../../lib/canvas/model";
@@ -17,6 +18,16 @@ export function useCanvasLibrary(vaultPath: string) {
   const [files, setFiles] = useState<CanvasFile[]>([]);
   const [loaded, setLoaded] = useState(false);
   const requestRef = useRef(0);
+  const [parser] = useState(createCanvasParser);
+  useEffect(() => {
+    const unsubscribe = window.desktop.onVaultPrivacyChanged(parser.clear);
+    window.addEventListener("vaults-changed", parser.clear);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("vaults-changed", parser.clear);
+      parser.clear();
+    };
+  }, [parser]);
 
   const refresh = useCallback(async () => {
     if (!vaultPath) {
@@ -76,5 +87,5 @@ export function useCanvasLibrary(vaultPath: string) {
     notifyCanvasChanged(vaultPath, { deleted: file.path });
   }, [vaultPath]);
 
-  return { files, loaded, refresh, create, remove };
+  return { files, loaded, refresh, create, remove, parse: parser.parse };
 }

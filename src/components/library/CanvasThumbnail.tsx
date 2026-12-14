@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { FileWarning, Frame } from "lucide-react";
 import { bounds } from "../../lib/canvas/geometry";
-import { parseCanvas } from "../../lib/canvas/model";
+import type { CanvasParser } from "../../lib/canvas/parseCache";
 import type { CanvasFile } from "../../shared/models";
 import { Skeleton } from "../Skeleton";
 
 // Retain only the miniature geometry, never card text, notes or links.
-function miniature(json: string) {
-  const { corrupt, doc } = parseCanvas(json);
+function miniature({ corrupt, doc }: ReturnType<CanvasParser>) {
   if (corrupt) return null;
   if (!doc.groups.length && !doc.nodes.length) {
     return (
@@ -46,7 +45,7 @@ function miniature(json: string) {
   );
 }
 
-export default function CanvasThumbnail({ file, active }: { file: CanvasFile; active: boolean }) {
+export default function CanvasThumbnail({ file, active, parse }: { parse: CanvasParser; file: CanvasFile; active: boolean }) {
   const host = useRef<HTMLSpanElement>(null);
   const [preview, setPreview] = useState<{ stamp: number; image: ReturnType<typeof miniature> }>();
   useEffect(() => {
@@ -56,7 +55,7 @@ export default function CanvasThumbnail({ file, active }: { file: CanvasFile; ac
       if (!entry.isIntersecting || cancelled) return;
       observer.disconnect();
       void window.desktop.readCanvas(file.path)
-        .then(({ json }) => cancelled ? null : miniature(json))
+        .then(content => cancelled ? null : miniature(parse(content)))
         .catch(() => null)
         .then((image) => {
           if (!cancelled) setPreview({ stamp: file.modifiedAt, image });
@@ -64,7 +63,7 @@ export default function CanvasThumbnail({ file, active }: { file: CanvasFile; ac
     });
     observer.observe(host.current);
     return () => { cancelled = true; observer.disconnect(); };
-  }, [active, file.path, file.modifiedAt, preview?.stamp]);
+  }, [active, file.path, file.modifiedAt, preview?.stamp, parse]);
 
   return (
     <span ref={host} aria-hidden className="flex h-12 w-[76px] shrink-0 items-center justify-center rounded-control bg-tint/[0.05] p-1.5 text-muted">

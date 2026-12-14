@@ -52,8 +52,10 @@ import type {
   GrowthTaskPatch,
   GrowthTasksPayload,
   NoteBrief,
+  NoteRef,
   NoteCollectionsFile,
-  NoteContentHit,
+  GlobalFileQuery,
+  GlobalFileHit,
   MobileSyncStatus,
   MobileSyncPairing,
   NoteListChanges,
@@ -98,12 +100,17 @@ const api = {
   setVaultPath: (vaultPath: string) => ipcRenderer.invoke("vault:set-path", vaultPath),
   unwatchVault: (vaultPath: string) => ipcRenderer.invoke("vault:unwatch-path", vaultPath),
   getNoteList: (vaultPath: string) => ipcRenderer.invoke("vault:list-brief", vaultPath) as Promise<NoteBrief[]>,
-  getVaultLibrarySummary: (vaultPath: string) =>
-    ipcRenderer.invoke("vault:library-summary", vaultPath) as Promise<VaultLibrarySummary>,
+  restoreVaultFiles: (vaultPath: string, paths: string[]) =>
+    ipcRenderer.invoke("vault:restore-files", vaultPath, paths) as Promise<NoteRef[]>,
+  getVaultLibrarySummary: (vaultPath: string, indexFirst = false) =>
+    ipcRenderer.invoke("vault:library-summary", vaultPath, indexFirst) as Promise<VaultLibrarySummary>,
   searchNotes: (vaultPath: string, query: string) => ipcRenderer.invoke("vault:search", vaultPath, query) as Promise<NoteBrief[]>,
-  searchNoteContents: (vaultPath: string, query: string) =>
-    ipcRenderer.invoke("vault:search-content", vaultPath, query) as Promise<NoteContentHit[]>,
+  searchFiles: (request: GlobalFileQuery) =>
+    ipcRenderer.invoke("vault:search-files", request) as Promise<GlobalFileHit[]>,
   deleteNotes: (notePaths: string[]) => ipcRenderer.invoke("vault:delete-notes", notePaths),
+  readImagePreviewSource: (src: string) =>
+    ipcRenderer.invoke("vault:read-image-preview-source", src) as Promise<Uint8Array | null>,
+  preloadFile: (file: string) => ipcRenderer.invoke("vault:preload-file", file) as Promise<void>,
   readNote: (notePath: string) => ipcRenderer.invoke("vault:read-note", notePath),
   saveNote: (notePath: string, content: string, expectedDiaryRevision?: string) =>
     ipcRenderer.invoke("vault:save-note", notePath, content, expectedDiaryRevision),
@@ -141,8 +148,6 @@ const api = {
     ipcRenderer.invoke("vault:unlock", vaultPath, password),
   lockVault: (vaultPath: string) => ipcRenderer.invoke("vault:lock", vaultPath),
   touchVaults: () => ipcRenderer.invoke("vault:touch"),
-  updateVaultMeta: (vaultPath: string, patch: { private?: boolean }) =>
-    ipcRenderer.invoke("vaults:update-meta", vaultPath, patch),
   makeVaultPrivate: (vaultPath: string, password: string) =>
     ipcRenderer.invoke("vault:make-private", vaultPath, password) as Promise<VaultMigrationResult & { resumed: boolean }>,
   makeVaultPublic: (vaultPath: string) =>
@@ -361,6 +366,12 @@ const api = {
   minimizeWindow: () => ipcRenderer.invoke("window:minimize"),
   maximizeWindow: () => ipcRenderer.invoke("window:maximize"),
   closeWindow: () => ipcRenderer.invoke("window:close"),
+  finishWorkspaceClose: (approved: boolean) => ipcRenderer.invoke("window:finish-close", approved),
+  onPrepareWorkspaceClose: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on("window:prepare-close", handler);
+    return () => { ipcRenderer.removeListener("window:prepare-close", handler); };
+  },
   isMaximized: () => ipcRenderer.invoke("window:is-maximized"),
   onMaximizeChange: (callback: (maximized: boolean) => void) => {
     const handler = (_e: Electron.IpcRendererEvent, maximized: boolean) => callback(maximized);

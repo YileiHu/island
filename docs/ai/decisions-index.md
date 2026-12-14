@@ -58,21 +58,33 @@
 - D-109 / D-112 / D-114 等级字母使用 `GrowthGradeMark` / Orbitron；C–SS 配色整体下移一档，SSS 黑底 + 彩虹；text / display 是裸字。
 - D-123 / D-127 / D-128 图片槽统一原生滚动条 / `.image-tile`；底板用 `SectionCard`（2026-12 起，`.surface-inset` 已删除）。
 - D-148 图片控件不在图片上叠按钮；更换 / 移除放在图片下方控制栏。
-- D-191 资料库工具栏的搜索、创建入口常驻；侧栏折叠与分屏焦点见 [渲染层](../architecture/renderer.md)。
+- D-191 资料库创建入口常驻；侧栏折叠与分屏焦点见 [渲染层](../architecture/renderer.md)。
 - D-192 [今天页](../architecture/growth-diary.md)专注写作临时隐藏导航和任务，不改变全局折叠偏好。锁定日记仍可处理任务。
 - D-193 [文档专注](../architecture/renderer.md)保留另一窗格挂载和分屏比例。书架沿用 [PDF 阅读器](../architecture/features.md) 当前会话内的页码。
 - D-194 [单模式主题](../design/theme-authoring.md)保留用户色彩偏好。[外壳](../architecture/renderer.md)的灯塔插画与动态效果跟随主题和系统设置。
 - D-195 [卡片与容器](../guides/ui-kit.md)保留交互、滚动和重点摘要边界。其余分组使用标题与留白，后续见 [UI 分组清单](../design/ui-polish.md)。
-- D-196 [导航与工具栏](../architecture/renderer.md)固定模式、主操作与搜索范围，父级只强调图标。
+- D-196 [导航与工具栏](../architecture/renderer.md)固定模式与主操作，父级只强调图标。
 - D-197 [网页资源](../architecture/features.md)网站描述与个人备注独立，旧库按需抓取。
 - D-198 [仓库侧栏](../architecture/renderer.md)统一库入口与库内导航，私密库保留独立锁定操作。
 - D-199 [能力总览](../architecture/growth.md)按领域分组，名称、当前等级、目标和状态分列，单领域保留等级条。
-- D-200 [养成详情](../architecture/growth.md)在模块内按路径返回，移除文档型弹窗，保留表单、确认和媒体查看。
 - D-201 [能力心得](../architecture/data-model.md) 替代旧能力备注，随养成备份保存。
 - D-202 [能力简化](../architecture/growth.md) 移除三项属性及派生筛选，心得可常看。
 - D-203 [赛季积分动态](../architecture/growth.md) 双栏时间轴按来源筛选、按计分日分页，旧数据仅补录可核对的来源。
 - D-204 [工作区导航](../architecture/renderer.md) 侧栏切模块，顶栏切文档，关闭标签按分屏和最近访问顺序回退。
-- D-205 [工具栏面包屑](../architecture/renderer.md) 区分实体目录与收藏集，点击上级保留文档标签。
+- D-206 [工作区会话](../architecture/renderer.md) 类型注册、按 ID 保留会话、关闭前统一保存检查。
+- D-207 [养成详情](../architecture/growth.md) 能力、挑战、作品共用全局工作区和养成数据，替代 D-200 的模块内导航。
+- D-208 [工具栏面包屑](../architecture/renderer.md) 按收藏集或白板分组导航，点击上级保留标签，替代 D-205。
+- D-209 [工作区交互](../architecture/renderer.md) 窗格导航和关闭记录限当前窗口，分屏比例跨启动保留。
+- D-210 [系统标签](../architecture/renderer.md) 设置和更新公告从顶栏分别打开，单例、可分屏，冷启动不恢复。
+- D-211 [主题色板](../design/theme-authoring.md) 外壳继承正文的 OKLCH 色板，内置主题统一使用雾岛的明度间隔。
+- D-212 [文档加载](../architecture/renderer.md) 按标签恢复、普通库索引先行、悬停预读，阅读模式按需初始化编辑器。
+- D-213 [PDF 虚拟化](../architecture/features.md) 按单页或双页行测量和跳转。[笔记图片](../architecture/editor.md) 近屏加载，普通库静态图按显示尺寸生成预览。
+- D-214 [启动页](../architecture/renderer.md) 在 HTML 内预渲染灯塔，主窗口首帧就绪后显示，工作区恢复后移除。
+- D-215 [加载提示](../architecture/renderer.md) 与 Showcase 共用潮汐动画和刷新条，轻量操作保留小型转圈提示。
+- D-216 [全局搜索](../architecture/renderer.md#全局搜索) 分阶段查询，普通库文件检索使用按需只读 Worker。
+- D-217 资料库工具栏统一折叠筛选，笔记正文检索归全局搜索，Ctrl+F 由 CodeMirror 处理。
+- D-218 赛季时间线仅展示晋级，按完整流水逐日推算，与筛选和分页无关。
+- D-219 Genesis 600 分零星，700 分首星并满条，此后每 100 分加一星，不重置进度。
 
 ## 养成 / 日记
 

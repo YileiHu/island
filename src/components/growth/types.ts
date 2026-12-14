@@ -1,4 +1,4 @@
-export type GrowthViewKey = "today" | "diary" | "capabilities" | "challenges" | "chronicle";
+export type { GrowthViewKey } from "../../lib/workspace/types";
 
 /** Prefill for a new work, e.g. opened from a challenge or a capability. */
 export interface GrowthArtifactDefaults {

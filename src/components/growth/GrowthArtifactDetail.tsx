@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from "react";
-import { ArrowUpRight, Loader2 } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import TideLoader from "../TideLoader";
 import Button from "../Button";
 import Badge from "../Badge";
 import ImageGallery from "../ImageGallery";
@@ -120,10 +121,7 @@ export default function GrowthArtifactDetail({
           <section aria-label={t["growth.artifactBody"]} className="max-w-[800px]">
             <Suspense
               fallback={
-                <div className="flex items-center gap-2 py-2 text-caption text-faint">
-                  <Loader2 size={14} className="animate-spin" />
-                  {t["growth.loading"]}
-                </div>
+                <TideLoader scene="dialog" className="py-2" label={t["growth.loading"]} />
               }
             >
               <GrowthMarkdown content={artifact.body} />

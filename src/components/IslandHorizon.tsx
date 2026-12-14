@@ -1,8 +1,8 @@
-import { useId } from "react";
+import * as React from "react";
 
 /** A decorative panorama. All ink comes from the surrounding theme. */
 export default function IslandHorizon({ className = "" }: { className?: string }) {
-  const id = useId();
+  const id = React.useId();
   return (
     <svg
       aria-hidden="true"

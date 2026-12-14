@@ -1,0 +1,52 @@
+.island-splash {
+  width: min(100%, 320px);
+  text-align: center;
+  color: rgb(var(--c-primary));
+  user-select: none;
+}
+.island-splash .splash-art {
+  position: relative;
+  margin-bottom: 20px;
+  color: var(--accent-text);
+}
+.island-splash svg { display: block; width: 100%; }
+.island-splash .splash-lamp { position: absolute; inset: 0; }
+.island-splash .splash-title {
+  padding-left: .28em;
+  font: 400 36px/40px Georgia, serif;
+  letter-spacing: .28em;
+}
+.island-splash .splash-caption {
+  margin-top: 12px;
+  color: rgb(var(--c-tertiary));
+  font: 12px/1.4 system-ui, sans-serif;
+  letter-spacing: .1em;
+}
+
+@keyframes splash-sun {
+  0%, 100% { opacity: .42; }
+  50% { opacity: .76; }
+}
+@keyframes splash-light {
+  0%, 35%, 100% { opacity: .12; }
+  48%, 54% { opacity: 1; }
+  68% { opacity: .35; }
+}
+@keyframes splash-reflection {
+  0%, 100% { opacity: .48; transform: scaleX(.88); }
+  50% { opacity: .82; transform: scaleX(1.08); }
+}
+@keyframes splash-birds {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(7px, -3px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .island-splash .splash-horizon > circle:last-of-type { animation: splash-sun 3.2s ease-in-out infinite; }
+  .island-splash .splash-horizon > g[stroke] > path:first-child { animation: splash-birds 6.4s ease-in-out infinite; }
+  .island-splash .splash-horizon > g[stroke] > path:last-child {
+    transform-origin: center;
+    transform-box: fill-box;
+    animation: splash-reflection 1.6s ease-in-out infinite;
+  }
+  .island-splash .splash-beacon { animation: splash-light 3.2s ease-in-out infinite; }
+}

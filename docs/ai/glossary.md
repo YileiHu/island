@@ -15,7 +15,7 @@
 | 网页资源 | `ResourceLibrary` / `LibraryRef.kind "resources"` / `useResourceLibrary` | `src/components/library/ResourcesLibraryContent.tsx` |
 | 设置 | `Settings` / module `settings` | `src/components/Settings.tsx` |
 | 工作区 | `WorkspaceProvider` / `WorkspaceState` | `src/lib/workspace/WorkspaceProvider.tsx` |
-| 文档标签 | `DocTab` / `TabStrip` | `src/lib/workspace/types.ts`、`src/components/TabStrip.tsx` |
+| 文档标签 | `WorkspaceTab` / `TabStrip` | `src/lib/workspace/types.ts`、`src/components/TabStrip.tsx` |
 | 分屏 | `SplitState` / `openInSplit` | `src/lib/workspace/WorkspaceProvider.tsx` |
 | 侧栏槽位 | `AppSidebarSlotProvider` / `ModuleSidebar` | `src/components/AppSidebarSlot.tsx` |
 | 工具栏 | `ToolbarProvider` / `AppToolbar` | `src/components/toolbar/ToolbarProvider.tsx` |

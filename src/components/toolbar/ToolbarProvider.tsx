@@ -15,7 +15,7 @@ export interface ToolbarContribution {
   /** Pinned switcher next to search (when present) or the title. */
   tabs?: ReactNode;
   /** Library search stays mounted and can shrink before adjacent filters overflow. */
-  search?: ReactNode;
+  search?: { id: string; value: string; onChange: (text: string) => void; placeholder: string };
   controls?: ReactNode;
   actions?: ReactNode;
   /** Essential controls at the right edge, kept inline when other groups overflow. */

@@ -1,3 +1,4 @@
+import { observeNoteImage, originalImage } from "../../lib/noteImage";
 import { decorateCalloutIcons } from "./calloutIcons";
 import { mountEmbedCard } from "../embeds/embedMount";
 import { specFromData, type EmbedOpenTarget } from "../embeds/model";
@@ -29,12 +30,11 @@ export function hydrateMarkdown(
   options: MarkdownHydrationOptions,
 ): () => void {
   decorateCalloutIcons(root);
-  if (options.onOpenImage) {
-    for (const image of root.querySelectorAll<HTMLImageElement>(NOTE_IMAGE_SELECTOR)) {
-      image.classList.add("cursor-zoom-in");
-    }
-  }
   const cleanups: (() => void)[] = [];
+  for (const image of root.querySelectorAll<HTMLImageElement>(NOTE_IMAGE_SELECTOR)) {
+    if (options.onOpenImage) image.classList.add("cursor-zoom-in");
+    if (image.dataset.original) cleanups.push(observeNoteImage(image, image.dataset.original));
+  }
   const { assetContext, embedLabels, onOpenEmbed } = options;
   if (assetContext && embedLabels && onOpenEmbed) {
     const hosts = root.querySelectorAll<HTMLElement>(".md-embed-pending[data-embed-kind]");
@@ -62,12 +62,12 @@ export function hydrateMarkdown(
 
     const image = target.closest<HTMLImageElement>(NOTE_IMAGE_SELECTOR);
     if (image && options.onOpenImage) {
-      const src = image.currentSrc || image.src;
+      const src = originalImage(image);
       if (!src) return;
       event.preventDefault();
       const all = Array.from(root.querySelectorAll<HTMLImageElement>(NOTE_IMAGE_SELECTOR));
       const images: ViewerImage[] = all.map((node) => ({
-        src: node.currentSrc || node.src,
+        src: originalImage(node),
         alt: node.getAttribute("alt") || undefined,
       }));
       const index = Math.max(0, all.indexOf(image));

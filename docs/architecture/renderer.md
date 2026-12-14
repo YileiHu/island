@@ -30,10 +30,12 @@ LibraryDataProvider
 
 - `SettingsProvider` 启动时 `getAllSettings()` 一次性载入并解码；`set()` 立即更新内存、异步写回，失败不回滚（下次编辑重试）。
 - `VaultLockProvider` 轮询/订阅私密仓库状态，维护锁定态与解锁请求队列，并托管唯一的 `UnlockVaultModal`；锁定事件会让 `App` 关闭该库标签。资料库与日记的锁定页共用 `VaultLockedEmptyState`（锁定占位 → 共享解锁弹窗），仓库名一律取注册的显示名，不用目录名。
-- `WorkspaceProvider` 负责标签/分屏/当前模块/资料库的单一状态源；`workspace_v1` 保存完整现场（标签、激活文档、分屏、模块、资料库），冷启动只取标签与资料库，托盘重建窗口时取全部。
+- `WorkspaceProvider` 负责标签/分屏/当前模块/资料库的单一状态源；`workspace_v1` 保存完整现场（标签、激活文档、分屏、模块、资料库），冷启动取非系统标签、资料库与分屏比例，托盘重建窗口时取全部。
 - `LibraryDataProvider` 只在 `App` 内，聚合笔记库、PDF 库、白板库与网页资源数据；不要把它的 hook 挪到 Provider 链更外层。
 
 ## App 外壳
+
+外壳和主区共用[主题色板](../design/theme-authoring.md)。`buildVariant` 先生成主区色板，再合并可选的外壳覆盖。`src/index.css` 统一计算标签底板、当前标签与工具栏、侧栏渐变。区域间的明度关系由主题层维护，页面组件只使用语义颜色。
 
 ```
 <AppSidebarSlotProvider navigation={侧栏折叠按钮 + 养成/仓库切换}>
@@ -42,20 +44,28 @@ LibraryDataProvider
   </header>
   <AppToolbar />
   <main class="app-main">
-    模块页 ×4（growth / library / settings / changelog，常驻，按 module 切换可见性）
+    模块页 ×2（growth / library，常驻，按 module 切换可见性）
     DocumentWorkspace（工作区激活时可见）
   </main>
 </AppSidebarSlotProvider>
-<SplashScreen />
 ```
 
+- 主窗口等到 `ready-to-show` 再显示。Vite 将 `SplashScreen` 和动画样式预渲染进 `index.html`，在 React 根节点外显示。首屏读取 `ui_appearance` 和 `ui_lang`，工作区提交 `hydrated` 后淡出，恢复失败时也会移除。托盘唤回已有窗口时不重播。
 - `IslandHorizon` 只出现在启动页与普通侧栏的剩余空间。`fill` 侧栏保留完整的列表高度。插画从当前主题取色，不参与交互。
+- 模块、文档和弹窗等待用 `TideLoader`。与 Showcase 共用 `Tide` 和 `useTidePhase`，150 ms 显示波纹、500 ms 显示操作说明、3 秒与 8 秒更新提示，实际加载完成即卸载。笔记库和 PDF 库有旧数据时用 `RefreshBar` 显示扫描状态，列表首载沿用骨架屏。
 - 系统启用减少动态效果时，CSS 清除延迟和过渡。`lib/motion.ts` 的 `prefersReducedMotion()` 与 `scrollBehavior()` 让启动页、图表、任务、滚动及白板定位跳过动画等待。
 
-- 有激活文档时显示工作区，侧栏标明所属模块（日记归养成，其他文档归仓库），顶栏标明当前标签；没有文档激活时显示当前模块。
-- 默认模块是 `growth`（养成），默认落到「今天」页；所有模块共用左侧栏槽位，没有例外。工作区激活时槽位由 `DocumentSidebar` 占用；但当焦点文档是日记标签时，`GrowthView` 的 `GrowthSidebar` 保持 active（`sidebarActive`），`DocumentSidebar` 的 `ModuleSidebar` 变 inactive——养成页 ↔ 日记标签侧栏不 remount、不换宽，切到普通笔记标签才换回资料库侧栏。
+- 有激活文档时显示工作区，侧栏标明所属模块（日记和养成详情归养成，其他文件归资料库，系统标签不选中一级模块），顶栏标明当前标签；没有文档激活时显示当前模块。
+- 默认模块是 `growth`（养成），默认落到「今天」页；所有模块共用左侧栏槽位，没有例外。资料库文档聚焦时槽位由 `DocumentSidebar` 占用；但当焦点是日记或养成详情时，`GrowthView` 的 `GrowthSidebar` 保持 active（`sidebarActive`），`DocumentSidebar` 的 `ModuleSidebar` 变 inactive——养成页 ↔ 日记标签侧栏不 remount、不换宽，切到普通笔记标签才换回资料库侧栏。
 - `paneStyle(active)` 用 `position:absolute` + `visibility:hidden` + `opacity:0` + `pointer-events:none` 隐藏非活动页；`opacity:0` 让带 transition/transform 的卡片层彻底退出合成，避免切换时残留一帧。**不要改成条件渲染**，否则编辑器/PDF/画布状态会丢；每个 pane 固定 `key`，防止插入模块时 React 复用错 DOM。
 - 当前工具栏作用域：`module:<id>` 或 `doc:single` / `doc:<focusedSide>`。
+
+## 全局搜索
+
+- 主窗口顶栏、双击 Shift（可关闭）或可配置的 Ctrl+K 打开 `GlobalSearch`。Ctrl+F 保留给 CodeMirror 编辑器查找，主窗口不拦截。快捷键录制、组合键、输入法组词、其他模态和菜单期间不触发手势。
+- 空查询复用工作区最近与关闭标签，文件经 `restoreVaultFiles` 复核。搜索词不落盘。Tab / Shift+Tab 切换类型，方向键选择，Enter 打开，Esc 关闭。输入 > 仅查操作和设置分类。笔记分类按需显示普通笔记库和全部 / 标题 / 正文选择，命中后读取对应库的收藏集与分组。
+- 复用资料库和养成快照，网页列表受局部筛选时才按需取完整列表。60ms 后查询文件标题和路径，250ms 后补笔记正文。按类型分组，标题优先，路径去重，后到结果保留键盘选中项。
+- 打开文件走工作区，赛季沿用养成的选中状态，任务沿用原编辑弹窗。手测窄窗口、中英文输入、分屏、已关闭标签、私密库、快速改词和无结果。
 
 ## 覆盖层
 
@@ -71,7 +81,7 @@ LibraryDataProvider
 
 ## 侧栏槽位
 
-- `AppSidebarSlotProvider` 创建全高左侧槽位与右侧内容列。左列宽度由活动侧栏决定，顶部固定模块切换，右列从文档页签开始。折叠或专注时模块入口缩为顶栏左侧图标。更新日志入口在设置工具栏，查看后用 localStorage 的 ui_seen_changelog 记录已读版本。
+- `AppSidebarSlotProvider` 创建全高左侧槽位与右侧内容列。左列宽度由活动侧栏决定，顶部固定模块切换，右列从文档页签开始。折叠或专注时模块入口缩为顶栏左侧图标。顶栏的更新公告按钮紧邻设置按钮，未读点只显示在公告按钮上，聚焦公告标签后用 localStorage 的 `ui_seen_changelog` 记录已读版本。
 - 每个模块用 `<ModuleSidebar active={...}>` 把侧栏 portal 进槽位；`active=false` 时 `display:none`，但组件保持挂载。
 - 只有活动模块的侧栏贡献宽度；不要在每个模块内部再包一层固定宽度侧栏。
 - 侧栏折叠状态在 `src/lib/sidebarState.ts`（`useSyncExternalStore` + localStorage），各模块与文档侧栏共用 `CollapsibleSidebar`，收起后通过 `inert` 退出键盘导航。
@@ -83,9 +93,9 @@ LibraryDataProvider
 - 今天页专注写作时，`GrowthView` 隐藏侧栏并通过 `hideSidebar` 隐藏侧栏折叠按钮，不写入全局折叠偏好。
 - 文档专注由 `App` 按当前笔记路径调用 `useWritingFocus`。与今天页共用可配置的 `writingFocus` 快捷键，默认 Ctrl+Shift+F。专注时 `DocumentWorkspace` 隐藏另一窗格和分隔条，保留挂载、分屏比例和工作区状态。
 - `contribution` 支持 `title` / `subtitle` / `tabs` / `search` / `controls` / `actions` / `trailing`。调用方用 `useMemo` 保持对象引用稳定。
-- `tabs` 放常驻切换器。有搜索框时紧跟 `search`（笔记搜索范围），其余紧跟标题（年份、赛季）。`trailing` 固定在最右侧，保留主操作及当前模式，包括编辑 / 阅读、白板分组、PDF 单双页与翻页。标题过长时截断，悬停显示名称和路径。搜索框保留输入焦点，排序等次要控件用 `controls`。宽度不足时优先将能腾出空间的 `actions` 放进「…」，再考虑 `controls`。
+- `tabs` 放常驻切换器。资料库通过 `search` 提供筛选值和回调，`AppToolbar` 统一显示漏斗，点击展开，Esc 或关闭按钮清空并收起。白板按名称筛选期间禁用拖拽，避免用筛选后的下标改变完整分组。`trailing` 固定在最右侧，保留主操作及当前模式，包括编辑 / 阅读、白板分组、PDF 单双页与翻页。标题过长时截断，悬停显示名称和路径。搜索框保留输入焦点，排序等次要控件用 `controls`。宽度不足时优先将能腾出空间的 `actions` 放进「…」，再考虑 `controls`。
 - 文档打开时侧栏分段控件选中所属模块，当前页签与工具栏共用背景。各库入口用 `NavItem parentActive`，选中底只跟随「全部」、白板或当前收藏集。快捷键提示用 `shortcutTitle`，可配置组合键从当前设置读取。
-- 工作区、收藏集与设置复用 `Breadcrumbs`。文档标题由 `DocumentPane` 传到各编辑器。库名经 `LibraryDataProvider.visitLibrary` 等待目标库就绪再清除筛选，目录通过 `showItemInFolder` 定位下一级。日记只显示养成、日记和日期。面包屑保留标签，返回箭头关闭标签并恢复所属收藏集。
+- 工作区、收藏集与设置复用 `Breadcrumbs`。文档标题由 `DocumentPane` 传到各编辑器。库名经 `LibraryDataProvider.visitLibrary` 等待目标库就绪再清除筛选，中间层显示所属收藏集（白板显示分组），无归属则省略。点击进入收藏集或展开并滚动到白板分组；物理路径仅用于悬停提示，标签右键可定位文件。日记只显示养成、日记和日期。共用工具栏在面包屑左侧提供后退和前进。两者与面包屑都保留标签。
 - 笔记、日记和白板在工具栏副标题共用 `SaveStatus`。写入结果与 dirty 分开，写入期间再编辑，旧写入成功后仍显示未保存。
 - 新增模块/文档类型时，给自己的作用域注册贡献；缺省时 `AppToolbar` 使用 `fallback`。
 
@@ -93,28 +103,47 @@ LibraryDataProvider
 
 状态类型在 `src/lib/workspace/types.ts`：
 
-- `DocTab` = note（`vaultPath` + 绝对 `path` + 可选 `origin: "diary"`）| pdf（`repoPath` + 相对 `relPath`）| canvas（`vaultPath` + 绝对 `path`）。
+- `WorkspaceTab` 包含 `SystemTab`（设置、更新公告）、`GrowthTab` 和三种 `FileTab`：note（`vaultPath` + 绝对 `path` + 可选 `origin: "diary"`）| pdf（`repoPath` + 相对 `relPath`）| canvas（`vaultPath` + 绝对 `path`）。
 - doc id：`note::<normalizePath>`、`pdf::<repo>::<rel>`、`canvas::<normalizePath>`；同一文档只保留一个标签。
 - `WorkspaceState`：`module`、`tabs`、`activeId`、`split`、`library`、`hydrated`、`diaryVaultPath`。`diaryVaultPath` 是**非持久化**的当前日记存储根：`hydrate` 从 `diary:vault-state` 读取，运行中由 `diary:vault-changed` 协调器更新；用于判断“哪些标签属于日记”。
+
+扩展与生命周期：
+
+- 新类型在 `types.ts` 声明身份和构造函数，`tabRegistry.ts` 登记图标、归属、更新、序列化、启动恢复、关闭后重新校验（`reopen`）和可选的仓库归属判断，`App` 传给 `DocumentWorkspace` 的 `tabPanes` 选择内容组件。无路径对象独立于 `FileTab`；仅会话标签的 `serialize` 返回 null。未知类型恢复时丢弃。
+- 系统页用 `makeSystemTab(page)` 打开，每页一个 `system::<page>`，标题和图标由 `SYSTEM_PAGES` 提供。`SystemPane` 只把聚焦页的侧栏投到全局槽位。`keepMounted` 保留已打开页面，切换标签时维持设置分类、公告展开与阅读位置。最后一个系统标签关闭时回到原模块。快照只记页标识，托盘重建可恢复并兼容旧版模块名，冷启动过滤这两页。
+- 养成详情的 ID 是 `growth::<detailKind>::<entityId>`。`GrowthProvider` 共享数据和弹窗，`GrowthPane` 按窗格注册工具栏。恢复先校验元数据，成功读取快照后按类型、ID 与创建时间核对身份，更新标题或移除失效标签。加载失败保留重试入口。挑战草稿仅存内存，关闭、级联删除及导入替换前确认放弃；导入成功清理旧详情。
+- 每个打开的 ID 拥有一个 `TabSession`。窗格按标签 ID 挂载，切换左右或单栏不会重建编辑器。未声明 `keepMounted` 的干净后台标签释放组件，`createSessionSlot` 为每种内容保存轻量状态（笔记模式、选区和滚动位置，白板选择和详情展开）；PDF 沿用阅读进度。关闭或失效后释放，临时状态不写入工作区快照。
+- 写入者通过 `useTabGuard` 提供实时待保存检查、修订号和关闭前保存操作。待保存标签显示圆点，在后台保留编辑器并隔离工具栏。单关、批量关与退出共用 `useTabLifecycle`；保存失败统一确认放弃，存在冲突时回到对应标签。确认后重新检查会话身份与修订，取消不会移除任何目标。资料库改名前 `flushTab`，删除成功和锁库才直接 `invalidateDocs`。
+- 手测切换单栏和分屏后光标与阅读位置、输入后立刻切页和批量关闭、保存失败取消、锁库清理、托盘退出和旧快照恢复。
 
 关键行为：
 
 - `openDoc` 去重后追加/替换；分屏存在时，若文档不在任一窗格，则替换聚焦窗格。
+- `openDoc(tab, "other")` 与标签菜单共用 `navigation.place`，保留焦点窗格，在另一侧打开。单栏时以当前或最近的其他标签配对，已有目标需要换边时交换窗格。列表使用 `useSplitMenu`。标签拖入正文左右各 25% 的区域可指定侧，预览与实际分屏同宽；中部取消、标签栏内排序。
+- `navigation.ts` 的 Runtime 维护窗口内最近使用顺序、每窗格最多 100 条访问记录（打开的标签、模块、资料库来源和养成子页）和最近 30 个主动关闭的标签。Ctrl+Tab / Ctrl+Shift+Tab 在按住修饰键期间固定顺序；工具栏箭头、Alt+← / → 或鼠标侧键只导航焦点窗格，跳过另一侧显示的标签。回退后新访问会截断前进记录。Ctrl+Shift+T 按原位置恢复，先校验可访问性与身份，不恢复已放弃的草稿。锁库、删除和移除仓库清理对应记录。键位在设置中可改。
 - `activateDoc` 在分屏中会同步 `focused`；关闭窗格内文档会拆掉分屏并把幸存者设为激活。
-- 日记标签按**绝对路径**判定：`tab.kind === "note"` 且 `tab.path` 位于当前 `diaryVaultPath` 内，或带 `origin: "diary"`。不只看 `origin`，因为 wikilink/深链/旧 workspace 会产生无 origin 的同库标签。日记标签：编辑器的返回按钮显示「返回日记」，关闭标签并回到日记归档页；`DocumentWorkspace` 焦点同步 effect 跳过 `setLibrary`，资料库侧栏不激活，工作区侧栏继续显示 `GrowthSidebar`（`App` 传 `sidebarActive`）。普通笔记标签仍选中资料库。`origin` 随 `workspace_v1` 持久化；关闭当前标签优先保留另一窗格，其次按会话最近使用顺序回退，无记录时选相邻标签。关闭最后一个活动文档回所属模块，后台关闭不切页。归档里今天的条目切回「今天」页，不新开标签。
+- 日记标签按**绝对路径**判定：`tab.kind === "note"` 且 `tab.path` 位于当前 `diaryVaultPath` 内，或带 `origin: "diary"`。不只看 `origin`，因为 wikilink/深链/旧 workspace 会产生无 origin 的同库标签。日记标签：点击日记面包屑回到日记归档页；`DocumentWorkspace` 焦点同步 effect 跳过 `setLibrary`，资料库侧栏不激活，工作区侧栏继续显示 `GrowthSidebar`（`App` 传 `sidebarActive`）。普通笔记标签仍选中资料库。`origin` 随 `workspace_v1` 持久化；关闭当前标签优先保留另一窗格，其次按会话最近使用顺序回退，无记录时选相邻标签。关闭最后一个活动文档回所属模块，后台关闭不切页。归档里今天的条目切回「今天」页，不新开标签。
+- `documentPreload.ts` 在资料库条目悬停 110ms 后预加载对应组件，同时最多一个预读任务。普通笔记和白板通过主进程预读至多 4 MiB 的文件，私密库和日记只加载组件。主动打开不排队。
+- `loadTiming.ts` 向本地 User Timing 写入 `island:` 开头的阶段耗时，不含路径和标题。可在开发者工具 Performance 中查看工作区恢复、资料库摘要、笔记读取与预览、编辑器创建、白板读取解析、PDF 打开与首次页面绘制。阶段耗时不等同于点击到首屏的总时长。
 - `hydrate(vaults, resume)`：
   1. 读取 `workspace_v1`、`restore_note_tabs` 与 `diary:vault-state`；
   2. 合并旧版 `note_tabs_<vault>` / `pdf_tabs_<repo>`；
-  3. 用当前笔记/PDF/白板列表校验标题与存在性，删掉找不到文件的标签；日记标签不查笔记索引，按绝对路径位于日记根 + 文件名去 `.md` 推导标题并标记 `origin: "diary"`，只有日记“存在 + 私密 + 未锁定”时恢复，锁定/缺失/未私密一律丢弃；
+  3. 普通库后台启动扫描。已有 `workspace_v1` 时，`vault:restore-files` 只校验已保存的笔记和白板路径，按文件名还原标题，过滤失效文件。有 PDF 标签时才为恢复读取 PDF 列表。日记按独立根和日期文件名恢复，只有日记库存在、私密且已解锁时才保留。
   4. 校验上次 `library` 仍指向存在的笔记库（日记路径不是笔记库，回退到第一个笔记库/资源库）；
-  5. 把标签与库写回状态，标记 `hydrated`；`resume=false`（冷启动）时固定 `module = "growth"`、`activeId = null`、`split = null`，所以每次都落在养成-能力总览；
+  5. 把标签与库写回状态，标记 `hydrated`；`resume=false`（冷启动）时固定 `module = "growth"`、`activeId = null`、`split = null`，所以每次都落在养成的今天页；
   6. `resume=true`（主进程重建窗口时 URL 带 `?restore-workspace=1`）时按 `workspace_v1` 恢复 `module` / `activeId` / `split`；`activeId` 为 `null` 表示用户当时在模块页，保持模块页而不是回退到第一个标签，也不恢复被模块页遮住的分屏。
 - hydration 前由深链打开的文档在两种模式下都优先；已有窗口的托盘恢复、第二实例和 `app:activate` 只 `show()`，不重新 hydrate，现场原样保留。
 - 持久化：`hydrated` 后 150ms 去抖写 `workspace_v1`；切换库/标签/分屏/模块都会触发。`diaryVaultPath` 不写入。
 - `diary:vault-changed` 由 `App` 唯一协调：更新 `diaryVaultPath` → `closeVaultDocs(previousPath)`（按标签 `path` 位于旧根内也关闭）→ 清 `diaryCache` → `settings.refresh()` → 派发 `vaults-changed`。
-- 激活文档会把 `library` 切到它所属的库；用户手动切换库后，直到下次激活文档才覆盖。日记标签例外，不改变资料库选择。
-- `DocumentWorkspace` 维护分屏比例（默认 50%，最小 25%），拖动时直接改 DOM 宽度，不 setState 每一帧；模块页隐藏工作区但不卸载，阅读位置/缩放得以保留。
+- 激活文档会把 `library` 切到它所属的库；用户手动切换库后，直到下次激活文档才覆盖。日记和养成详情不改变资料库选择。
+- `WorkspaceProvider` 在 `workspace_v1.splitRatio` 记忆左栏占比（默认 50%，范围 25%–75%），`DocumentWorkspace` 在拖动结束或键盘调整时提交，拖动时直接改 DOM 宽度，不 setState 每一帧；模块页隐藏工作区但不卸载，阅读位置/缩放得以保留。
 - 分屏标签标出左右，当前窗格顶部显示强调线。鼠标与窗格内键盘焦点同步 `focused`，忽略 portal。侧栏与分屏共用 `resizeSeparator`，聚焦分隔条后支持左右键、Home / End，双击恢复默认宽度。
+
+## 文档视口
+
+- PDF 的 `useVirtualizer` 只挂载可见行及上下各两行。双页以同行较高的一页为准，未知尺寸按首页比例估算。缩放、分屏改宽和单双页切换后重新测量，按页码换算行号调用 `scrollToIndex`，目录和进度恢复也走同一路径。`PdfPage` 接近视口才绘制，卸载时取消任务并清空 Canvas。
+- 阅读正文与编辑态图片卡共用 `src/lib/noteImage.ts`。本地 PNG/JPEG 在距视口 800px 时开始加载，最多同时处理两张。普通库静态大图按显示宽度和屏幕像素比缩小，预览宽度上限 2048px。离屏释放对象 URL，按原比例占位。最多保留 16 张不超过 512 KiB 的压缩缩略图，卸载时清除。私密图片、动图和超过 16 MiB 的源文件沿用原图加载，查看器始终读取原图。
+- 手测 PDF 混合横竖页、奇数尾页、快速拖动、跳转未挂载页、分屏恢复进度，以及多图笔记滚动、修改图片宽度、点击看原图、切换模式和锁库。
 
 ## 资料库数据
 

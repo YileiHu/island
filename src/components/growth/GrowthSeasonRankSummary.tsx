@@ -49,8 +49,6 @@ export default function GrowthSeasonRankSummary({
       ? t["growth.seasonExpired"]
       : t["growth.seasonRemaining"].replace("{days}", String(days));
   const dates = shortDateRange(season.startDate, season.endDate);
-  // Same prestige switch as the hero: the compact bar tracks the next star
-  // instead of sitting full once the last rank is reached.
   const prestige = seasonPrestige(points);
 
   return (

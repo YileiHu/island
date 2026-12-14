@@ -2,8 +2,10 @@ import {
   lazy, Suspense, useEffect, useRef, useState,
   type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent,
 } from "react";
-import { BookOpen, Loader2 } from "lucide-react";
+import { BookOpen } from "lucide-react";
+import { Tide } from "../TideLoader";
 import type { ImageSize } from "../editor/imageSize";
+import { imagePlaceholder, observeNoteImage, supportsPreview } from "../../lib/noteImage";
 import { assetSrc } from "../editor/assetUrl";
 import type { ViewerImage } from "../ImageViewer";
 import { pdfCoverUrl } from "../pdf/types";
@@ -86,7 +88,7 @@ function StateLine({ text, error = false }: { text: string; error?: boolean }) {
 function LoadingLine({ text }: { text: string }) {
   return (
     <div className="md-embed-state">
-      <Loader2 size={14} className="animate-spin" />
+      <Tide width={21} />
       <span>{text}</span>
     </div>
   );
@@ -129,6 +131,13 @@ export default function EmbedCard({
   const frameRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const captionRef = useRef<HTMLInputElement>(null);
+  const imageSrc = isImage ? assetSrc(spec.target, ctx) : "";
+  const deferred = supportsPreview(imageSrc);
+  useEffect(() => {
+    const image = imgRef.current;
+    if (!image || !deferred || imgFailed) return;
+    return observeNoteImage(image, imageSrc);
+  }, [imageSrc, deferred, imgFailed]);
 
   useEffect(() => {
     setLocalSize(isImage ? clampImageSize(spec.size) : clampEmbedSize(spec.size));
@@ -173,11 +182,20 @@ export default function EmbedCard({
         if (!cancelled && request === requestId) setResult(next);
       });
     };
-    run();
-    const unsubscribe = subscribeEmbedData(run);
+    // Keep the sized loading card for stable layout. Defer the file and
+    // preview work until the card is within one screen of the scrollport.
+    let unsubscribe: (() => void) | undefined;
+    const observer = new IntersectionObserver(entries => {
+      if (cancelled || unsubscribe || !entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      unsubscribe = subscribeEmbedData(run);
+      run();
+    }, { rootMargin: "600px 0px" });
+    if (frameRef.current) observer.observe(frameRef.current);
     return () => {
       cancelled = true;
-      unsubscribe();
+      observer.disconnect();
+      unsubscribe?.();
     };
   }, [asyncKind, spec.kind, spec.target, ctx.vaultPath, ctx.noteDir]);
 
@@ -312,10 +330,12 @@ export default function EmbedCard({
           <span className="md-embed-image-box">
             <img
               ref={imgRef}
-              src={assetSrc(spec.target, ctx)}
+              src={deferred ? imagePlaceholder() : imageSrc}
+              data-original={deferred ? imageSrc : undefined}
+              decoding="async"
               alt={spec.label ?? ""}
               style={imageStyle}
-              loading="lazy"
+              loading={deferred ? "eager" : "lazy"}
               draggable={false}
               className={onOpenImage ? "cursor-zoom-in" : undefined}
               onClick={
@@ -324,7 +344,7 @@ export default function EmbedCard({
                     // Keep the click off the card / block-activation handlers.
                     event.stopPropagation();
                     onOpenImage({
-                      src: assetSrc(spec.target, ctx),
+                      src: imageSrc,
                       alt: spec.label || undefined,
                     });
                   }

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   ChevronDown,
@@ -21,6 +22,8 @@ import { useToolbarContribution } from "../toolbar/ToolbarProvider";
 import ConfirmDialog from "../ConfirmDialog";
 import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import { useT } from "../../i18n";
+import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
+import { growthTabId, makeGrowthTab } from "../../lib/workspace/types";
 import { useToast } from "../../lib/toast";
 import {
   artifactDateForSeason,
@@ -28,6 +31,7 @@ import {
   seasonArtifacts as seasonArtifactsFor,
   seasonOrdinalOf,
   seasonTimeline,
+  splitSeasonTitle,
 } from "../../lib/growth";
 import GrowthSeasonRankCard from "./GrowthSeasonRankCard";
 import { GrowthColumns } from "./GrowthDetailLayout";
@@ -95,7 +99,8 @@ interface Props {
   seasons: GrowthSeason[];
   challenges: GrowthChallenge[];
   artifacts: GrowthArtifact[];
-  focusSeasonId?: number | null;
+  selectedSeasonId: number | null;
+  onSelectSeason: (id: number) => void;
   onChanged: () => void;
   onOpenChallenge: (challenge: GrowthChallenge) => void;
   onEditChallenge: (challenge: GrowthChallenge | null, seasonId: number | null) => void;
@@ -110,7 +115,8 @@ export default function GrowthChallengeBoard({
   seasons,
   challenges,
   artifacts,
-  focusSeasonId = null,
+  selectedSeasonId,
+  onSelectSeason,
   onChanged,
   onOpenChallenge,
   onEditChallenge,
@@ -122,13 +128,14 @@ export default function GrowthChallengeBoard({
 }: Props) {
   const { t } = useT();
   const showToast = useToast();
+  const splitMenu = useSplitMenu();
   const [seasonModal, setSeasonModal] = useState<{ open: boolean; season: GrowthSeason | null }>({
     open: false,
     season: null,
   });
+  const { openDocumentIds, prepareClose, invalidateDocs } = useWorkspace();
   const [deletingChallenge, setDeletingChallenge] = useState<GrowthChallenge | null>(null);
 
-  const [selectedSeasonId, setSelectedSeasonId] = useState<number | null>(focusSeasonId);
   // Drag order shown until the refetch lands, so the row does not snap back.
   const [pendingOrder, setPendingOrder] = useState<{
     seasonId: number;
@@ -183,7 +190,10 @@ export default function GrowthChallengeBoard({
   const seasonSelectOptions = useMemo(
     () =>
       seasonHistory
-        .map((season, index) => ({ value: String(season.id), label: `S${index + 1} · ${season.title}` }))
+        .map((season, index) => {
+          const { code, name } = splitSeasonTitle(season.title, index + 1);
+          return { value: String(season.id), label: name === code ? code : `${code} · ${name}` };
+        })
         .reverse(),
     [seasonHistory],
   );
@@ -206,20 +216,6 @@ export default function GrowthChallengeBoard({
     }
     return result;
   }, [artifacts]);
-  // Nodes on the season time rail: one per settled challenge, dated by the day
-  // the result was recorded.
-  const seasonEvents = useMemo(
-    () =>
-      seasonChallenges
-        .filter((item) => item.resolvedOn !== null)
-        .map((item) => ({
-          id: item.id,
-          date: item.resolvedOn as string,
-          title: item.title,
-          status: item.status,
-        })),
-    [seasonChallenges],
-  );
   const addWork = useCallback(() => {
     onNewArtifact({ createdOn: artifactDateForSeason(activeSeason) });
   }, [onNewArtifact, activeSeason]);
@@ -248,14 +244,15 @@ export default function GrowthChallengeBoard({
   // Season actions live in the module toolbar; the board owns them because it
   // owns the selected season. GrowthView merges this into its own contribution.
   const seasonToolbarContribution = useMemo(() => ({
-    tabs: seasons.length > 1 && (
+    controls: seasons.length > 1 && (
       <SelectButton
-        className="w-56 shrink-0"
+        className="w-48 shrink-0"
         variant="pill"
-        align="left"
+        align="right"
+        keyboard
         value={String(activeSeason?.id ?? "")}
         options={seasonSelectOptions}
-        onChange={(value) => setSelectedSeasonId(Number(value))}
+        onChange={(value) => onSelectSeason(Number(value))}
         placeholder={t["growth.season.switcher"]}
         ariaLabel={t["growth.season.switcher"]}
       />
@@ -289,13 +286,16 @@ export default function GrowthChallengeBoard({
         {t["growth.addChallenge"]}
       </Button>
     ),
-  }), [activeSeason, addWork, onEditChallenge, seasonSelectOptions, seasons.length, seasonChallenges.length, t]);
+  }), [activeSeason, addWork, onEditChallenge, onSelectSeason, seasonSelectOptions, seasons.length, seasonChallenges.length, t]);
   useToolbarContribution("growth:challenge-actions", seasonToolbarContribution);
 
   const removeChallenge = async () => {
     if (!deletingChallenge) return;
     try {
+      const id = growthTabId("challenge", deletingChallenge.id);
+      if (openDocumentIds.has(id) && !await prepareClose([id])) return;
       await window.desktop.deleteGrowthChallenge(deletingChallenge.id);
+      invalidateDocs([id]);
       onChanged();
       setDeletingChallenge(null);
     } catch {
@@ -305,17 +305,9 @@ export default function GrowthChallengeBoard({
   };
 
   const overview = (
-    <>
+    <Fragment key={activeSeason?.id}>
       {activeSeason ? (
-        <GrowthSeasonRankCard
-          season={activeSeason}
-          ordinal={seasonOrdinal}
-          events={seasonEvents}
-          onOpenEvent={(challengeId) => {
-            const target = challenges.find((item) => item.id === challengeId);
-            if (target) onOpenChallenge(target);
-          }}
-        />
+        <GrowthSeasonRankCard season={activeSeason} ordinal={seasonOrdinal} />
       ) : (
         // Seasons are created by the calendar, so there is no "new season"
         // action left: this only shows while the quarter's row is on its way.
@@ -327,8 +319,8 @@ export default function GrowthChallengeBoard({
         />
       )}
 
-      {activeSeason && summary && <SeasonSummary key={activeSeason.id} text={summary} />}
-    </>
+      {summary && <SeasonSummary text={summary} />}
+    </Fragment>
   );
 
   const content = (
@@ -427,40 +419,25 @@ export default function GrowthChallengeBoard({
                         {status}
                       </span>
                     )}
-                    menuItems={
-                      challenge.status === "open"
-                        ? [
-                            {
-                              label: t["growth.challengeResolve"],
-                              icon: <CheckCircle2 size={14} />,
-                              onClick: () => onResolve(challenge),
-                            },
-                            {
-                              label: t["growth.edit"],
-                              icon: <Pencil size={14} />,
-                              onClick: () => onEditChallenge(challenge, challenge.seasonId),
-                            },
-                            {
-                              label: t["menu.delete"],
-                              icon: <Trash2 size={14} />,
-                              danger: true,
-                              onClick: () => setDeletingChallenge(challenge),
-                            },
-                          ]
-                        : [
-                            {
-                              label: t["growth.edit"],
-                              icon: <Pencil size={14} />,
-                              onClick: () => onEditChallenge(challenge, challenge.seasonId),
-                            },
-                            {
-                              label: t["menu.delete"],
-                              icon: <Trash2 size={14} />,
-                              danger: true,
-                              onClick: () => setDeletingChallenge(challenge),
-                            },
-                          ]
-                    }
+                    menuItems={[
+                      ...splitMenu(makeGrowthTab("challenge", challenge.id, challenge.createdAt, challenge.title)),
+                      ...(challenge.status === "open" ? [{
+                        label: t["growth.challengeResolve"],
+                        icon: <CheckCircle2 size={14} />,
+                        onClick: () => onResolve(challenge),
+                      }] : []),
+                      {
+                        label: t["growth.edit"],
+                        icon: <Pencil size={14} />,
+                        onClick: () => onEditChallenge(challenge, challenge.seasonId),
+                      },
+                      {
+                        label: t["menu.delete"],
+                        icon: <Trash2 size={14} />,
+                        danger: true,
+                        onClick: () => setDeletingChallenge(challenge),
+                      },
+                    ]}
                   />
                 );
               }}
@@ -516,7 +493,7 @@ export default function GrowthChallengeBoard({
       {overview}
       <div className={summary ? "mt-8" : "mt-6"}>
         <GrowthColumns season aside={activeSeason?.rank && (
-          <GrowthRankActivity key={activeSeason.id} seasonId={activeSeason.id} rank={activeSeason.rank} />
+          <GrowthRankActivity key={activeSeason.id} season={activeSeason} rank={activeSeason.rank} />
         )}>
           {content}
         </GrowthColumns>

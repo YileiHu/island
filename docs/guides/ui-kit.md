@@ -38,7 +38,7 @@
 - `.app-header`：标题栏层；`--header-bg` 用 `--c-chrome-surface` 混 `--c-chrome-tint`（深色 94/6），浅色直接用 `--c-chrome-surface`；tab 栏继承同一套 chrome palette。
 - `.toolbar-band`：工具栏层。
 - `.app-main`：主区。
-- `.chrome-bg`：侧边栏从左上到右下用单层主题渐变。令牌：`--header-bg` / `--chrome-bg` / `--chrome-flat` / `--sidebar-base` / `--sidebar-bg-top` / `--sidebar-bg` / `--sidebar-item-hover` / `--sidebar-item-active`；底色/文字来自 `--c-chrome-*`，主区仍用中性 `--c-*`。
+- `.chrome-bg`：侧边栏从左上到右下用单层主题渐变。令牌：`--header-bg` / `--chrome-bg` / `--chrome-flat` / `--sidebar-base` / `--sidebar-bg-top` / `--sidebar-bg` / `--sidebar-item-hover` / `--sidebar-item-active`；外壳 `--c-chrome-*` 继承主区 `--c-*`，逐项覆盖。
 - `body` 用 `--c-base` 纯色作全局底色（旧的 `--aurora` 渐变已移除），外壳自身透明。
 - **装饰层**：主题可以带 `fx`（图案 / 柔光图层 / hover 方阵 / 字段聚焦纹理 / 浮动面板模糊），由 `ThemeProvider` 写成 `--fx-*` 并加 `data-fx` / `data-fx-blur` / `data-theme-hover` / `data-focus-fx`；消费点固定在 `[data-fx="pattern"] body` 与 `.app-main`、`[data-fx-blur] .panel-floating`、`[data-theme-hover]` 的 `.theme-hover*` 系列、`[data-focus-fx] .field-inset:focus`。`data-fx` 未设置时不会挂 `background-attachment: fixed`，`data-fx-blur` 未设置时不会开 `backdrop-filter`。
 - 共用效果类：`.theme-hover`（主题 hover 纹理：Button / SelectButton 触发器 / 未激活顶栏 tab / 菜单项）、`.tab-close`（tab 关闭：所有主题都无背景/边框/纹理，只保留 X，hover 变亮）、`.theme-hover-accent`（已选中项 hover：用主题强调色纹理/描边，保留自己的选中底；覆盖激活 tab、`Button active`、`DropdownMenuItem active`）、`.theme-active`（统一选中态：`accent-muted` 底 + `accent-text` + 1px `accent-border` inset；NavItem 自定义选中态）、`.theme-hover-danger`（danger 专用 hover：红色边框/点阵；配置 hover 纹理时叠红色点阵）、`.active-bar` / `.selection-bar`、`.surface-raised`、`.card-interactive`、`.image-tile` / `.image-tile-zoom`、`.field-inset`、`.accent-ring`、`.tab-fade-left/right`。
@@ -47,7 +47,7 @@
 - 卡片用 `--c-card` 和细边界。外层用 `rounded-card`，内层控件与图片轨切片用 `rounded-control`，小图标与微型缩略图用 `rounded-chip`。贴合的封面沿用外轮廓。
 - 静态卡片无投影。`.card-interactive` 仅轻抬可交互表面，减少动态效果时保持原位。PDF 纸张与书封保留轻投影。浮层按通知、菜单、拖拽、弹窗依次使用 `shadow-toast`、`shadow-popover`、`shadow-drag`、`shadow-modal`。
 - 图片轨在正文区滚动并留 `p-2`。`.image-tile` 统一 16∶10 裁切，宽度由调用方指定。只读放大切片与大图 `ImageGallery` 复用 `.image-tile-zoom`，悬停加深边框，聚焦用内环。
-- 浅色卡片：`surface` 由主题 accent 9% 混白、`elevated` 5.2%，`base`/`hover` 另混 5.5–6%；字段与菜单用 `elevated`，比卡片更浅一档。改这张"纸"的色调只动 `PAPER_ACCENT_RATIO` 以及对应的 base/hover 混色比例。
+- 浅色卡片：`LIGHT_RAMP` 控制纸面明度，`buildVariant` 从底色到浮层逐步降低中性彩度。卡片混合 `surface` 和 `elevated`，字段与菜单用更亮的 `elevated`。
 - 聚焦：`--field-focus-border`。平面款聚焦时用 1px 边框 + 1px 内侧同色线（视觉 2px），不再加 ring（不溢出，避免被 modal/滚动容器裁切），不改 `border-width`，所以文字不会位移。深色用 100% accent，浅色用 60% accent 混中性描边，避免浅底上出现荧光边。可通过 `fx.focus` 自定义边框和纹理。
 - 错误态：`.field-inset[aria-invalid="true"]` 把边框换成视觉 2px danger；控件传 `invalid` 时设置 `aria-invalid`，不要另加红框类。
 - 全局 `input[type="range"]` 已统一，传 `--slider-progress` 即可。手柄是扁平款：18px 圆形 = 12px accent 芯 + 3px `surface` 厚边，无投影；hover/聚焦只用 3px 同色光晕，不放大。
@@ -66,7 +66,8 @@
 | 列表行 | `ItemRow`（只有一种密度：`px-2 py-1.5` + `rounded-control`，hover 底色是圆角块；原先的 `list`/`dense` 两档已合并）、`NavItem`、`SortableList` |
 | 多选 | `useMultiSelect`（`src/lib/`，选择态/hook）、`SelectModeButton`（工具栏开关）、`SelectionCheck`（行/卡勾选块，纯展示）、`BatchActionBar`（通用批量条，见「多选」） |
 | 空/载入 | `EmptyState`、`DashedCard`（统一虚线占位：`shape="control"` 用于行 / 槽，`shape="card"` 用于卡片；传 `onClick` 时渲染真实按钮并带 hover / focus；虚线由 SVG 描边绘制，固定 6px 实 / 4px 空、颜色 `strong/60`，不填底色，hover 加深；挑战过程 / 复盘空块、添加行 / 添加卡与 `TagInput` 空槽共用）、`Skeleton` / `SkeletonRows`、`Spinner` |
-| 结构 | `Sidebar`、`CollapsibleSidebar`、`SidebarSection`（可折叠分节标题，配 `useSidebarSection` 记忆开合）、`ScrollFade`（仅 Modal 正文区的边缘渐隐，配 `useScrollEdges`）、`SectionCard`、`ImageGallery`（水平图片条：原生横向滚动条；单张铺满，多张滑动；可选 `onImageClick` 点击放大）、`ImageViewer`（全幅图片查看器，见「覆盖层」）、`BatchActionBar`、`ContentSearchView` |
+| 结构 | `Sidebar`、`CollapsibleSidebar`、`ScrollFade`（仅 Modal 正文区的边缘渐隐，配 `useScrollEdges`）、`SectionCard`、`ImageGallery`（水平图片条：原生横向滚动条；单张铺满，多张滑动；可选 `onImageClick` 点击放大）、`ImageViewer`（全幅图片查看器，见「覆盖层」）、`BatchActionBar` |
+| 全局搜索 | `GlobalSearch` 挂在主窗口的养成与资料库 Provider 内，复用 `Modal`、`SearchInput`、`ChipTabs`、`ItemRow` 和 `SearchHighlight`。资料库局部筛选统一用 `AppToolbar` 的 `search` 配置。 |
 | 资料库/复合 | `CollectionDetail`、`DragPreview` |
 | 搜索命中 | `SearchHighlight` 对标题或摘要中的关键词做字面匹配，以主题强调色标出结果。 |
 | 专注写作 | `WritingFocusButton` 配合 `useWritingFocus`，只响应当前文档或今天页的快捷键。 |
@@ -247,8 +248,9 @@
 | 文档标签条 / 窗口按钮 | `TabStrip`（`TabStripItem` 为单个标签） |
 | 文档保存反馈 | `SaveStatus` 共用未保存圆点、写入中转圈、成功时间和失败提示，放在工具栏 `subtitle`。 |
 | 主题/深浅色快捷菜单 | `ThemeQuickMenu`（2 列列表，设置页按可用宽度自适应为 1–3 列） |
-| 更新日志模块 | `ChangelogView`（侧栏大版本卡 + 右侧 patch 版本页） |
+| 系统标签 | `SystemPane` 为 `Settings` 和 `ChangelogView` 提供窗格焦点、侧栏激活状态、工具栏作用域和分屏按钮。 |
 | 启动画面 | `SplashScreen`、`IslandHorizon`（启动与侧栏留白共用的主题色插画） |
+| 加载提示 | `TideLoader` 用于文档、模块和弹窗，`Tide` 用于紧凑嵌入，`RefreshBar` 用于后台刷新。按钮和行内操作用 `Spinner`。 |
 | 渲染错误兜底 | `ErrorBoundary` |
 
 这些是外壳组成部分，新功能页不要直接复用；模块页从 [文档入口](../index.md) 的对应架构文档开始。

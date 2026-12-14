@@ -1,5 +1,6 @@
 import { lazy, Suspense, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
-import { ArrowUpRight, Loader2, Plus, Pencil } from "lucide-react";
+import { ArrowUpRight, Plus, Pencil } from "lucide-react";
+import TideLoader from "../TideLoader";
 import Button from "../Button";
 import Badge from "../Badge";
 import ConfirmDialog from "../ConfirmDialog";
@@ -8,6 +9,7 @@ import SectionCard from "../SectionCard";
 import GrowthSectionHeading from "./GrowthSectionHeading";
 import type { MarkdownEditorHandle } from "../MarkdownEditorField";
 import { useT } from "../../i18n";
+import { useTabGuard } from "../../lib/workspace/sessions";
 import { useToast } from "../../lib/toast";
 import GrowthGradeMark from "./GrowthGradeMark";
 import GrowthDetailLayout, { GrowthDetailHeading } from "./GrowthDetailLayout";
@@ -32,7 +34,7 @@ const GrowthMarkdown = lazy(() => import("./GrowthMarkdown"));
 export type ChallengeLeaveGuard = (leave: () => void) => void;
 
 interface Props {
-  guard: Ref<ChallengeLeaveGuard>;
+  guard?: Ref<ChallengeLeaveGuard>;
   challenge: GrowthChallenge;
   /** All works, filtered here to the ones this challenge produced. */
   artifacts: GrowthArtifact[];
@@ -85,10 +87,14 @@ export default function GrowthChallengeDetail({
   const processEditorRef = useRef<MarkdownEditorHandle>(null);
   const reflectionEditRef = useRef<HTMLButtonElement>(null);
 
-  const processDirty = processEditing && processDraft !== challenge.body;
+  const revision = useRef(0);
+  const [blockEdited, setBlockEdited] = useState(false);
+  const originalBody = challenge.body.replace(/\r\n?/g, "\n");
+  const processDirty = processEditing && (blockEdited || processDraft !== originalBody);
   const reflectionDirty = reflectionEditing && reflectionDraft !== challenge.reflection;
 
   const exitProcessEdit = () => {
+    setBlockEdited(false);
     setProcessEditing(false);
     requestAnimationFrame(() => processEditRef.current?.focus());
   };
@@ -96,12 +102,26 @@ export default function GrowthChallengeDetail({
     setReflectionEditing(false);
     requestAnimationFrame(() => reflectionEditRef.current?.focus());
   };
-  // Check the live Markdown buffer as well as React state before changing pages.
+  // Manual drafts stay mounted while parked. Reading a nested Markdown
+  // editor commits its block, so only do that when preparing a close.
+  const hasDraft = () => reflectionDirty || (processEditing
+    && (processEditorRef.current?.read() ?? processDraft) !== originalBody);
+  const saving = processSaving || reflectionSaving;
+  const pending = saving || processDirty || reflectionDirty;
+  useTabGuard(pending, {
+    pending: () => pending,
+    revision: () => revision.current,
+    prepare: async () => {
+      if (saving) return false;
+      if (hasDraft()) return "confirm";
+      setBlockEdited(false);
+      return true;
+    },
+  });
+  // The standalone development preview has no workspace provider.
   useImperativeHandle(guard, () => (leave) => {
-    if (processSaving || reflectionSaving) return;
-    const processChanged = processEditing
-      && (processEditorRef.current?.read() ?? processDraft) !== challenge.body.replace(/\r\n?/g, "\n");
-    if (processChanged || reflectionDirty) setPendingLeave(() => leave);
+    if (saving) return;
+    if (hasDraft()) setPendingLeave(() => leave);
     else leave();
   });
 
@@ -237,7 +257,7 @@ export default function GrowthChallengeDetail({
           : t["growth.challengeProcessEdit"]
       }
       onClick={() => {
-        setProcessDraft(challenge.body);
+        setProcessDraft(originalBody);
         setProcessEditing(true);
       }}
     >
@@ -248,10 +268,7 @@ export default function GrowthChallengeDetail({
   const processBody = challenge.body.trim() ? (
     <Suspense
       fallback={
-        <div className="flex items-center gap-2 py-2 text-caption text-faint">
-          <Loader2 size={14} className="animate-spin" />
-          {t["growth.loading"]}
-        </div>
+        <TideLoader scene="dialog" className="py-2" label={t["growth.loading"]} />
       }
     >
       <GrowthMarkdown content={challenge.body} />
@@ -303,8 +320,15 @@ export default function GrowthChallengeDetail({
           dirty={processDirty}
           saving={processSaving}
           minHeightClassName="min-h-[240px]"
-          markdown={{ editorRef: processEditorRef }}
-          onChange={setProcessDraft}
+          markdown={{ editorRef: processEditorRef, onDraftInput: () => {
+            revision.current++;
+            setBlockEdited(true);
+          } }}
+          onChange={(text) => {
+            revision.current++;
+            setBlockEdited(false);
+            setProcessDraft(text);
+          }}
           onSave={(body) => void saveProcess(body)}
           onCancel={exitProcessEdit}
         />
@@ -326,7 +350,7 @@ export default function GrowthChallengeDetail({
           dirty={reflectionDirty}
           saving={reflectionSaving}
           minHeightClassName="min-h-[180px]"
-          onChange={setReflectionDraft}
+          onChange={(text) => { revision.current++; setReflectionDraft(text); }}
           onSave={() => void saveReflection()}
           onCancel={exitReflectionEdit}
         />

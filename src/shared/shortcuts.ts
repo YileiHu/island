@@ -1,8 +1,8 @@
-export type ShortcutAction = "focusSearch" | "toggleReadEdit" | "quickCapture" | "showMain" | "writingFocus";
+export type ShortcutAction = "globalSearch" | "toggleReadEdit" | "quickCapture" | "showMain" | "writingFocus" | "recentTab" | "reverseTab" | "historyBack" | "historyForward" | "reopenClosed";
 
 export type ShortcutMap = Record<ShortcutAction, string>;
 
-export const SHORTCUT_ACTIONS = ["focusSearch", "toggleReadEdit", "quickCapture", "showMain", "writingFocus"] as const;
+export const SHORTCUT_ACTIONS = ["globalSearch", "toggleReadEdit", "quickCapture", "showMain", "writingFocus", "recentTab", "reverseTab", "historyBack", "historyForward", "reopenClosed"] as const;
 
 // Actions registered with the OS (they work while Island is unfocused or only
 // lives in the tray). Everything else is handled by the renderer keydown.
@@ -11,7 +11,12 @@ export const GLOBAL_SHORTCUT_ACTIONS = ["quickCapture", "showMain"] as const;
 export type GlobalShortcutAction = (typeof GLOBAL_SHORTCUT_ACTIONS)[number];
 
 export const DEFAULT_SHORTCUTS: ShortcutMap = {
-  focusSearch: "Ctrl+F",
+  recentTab: "Ctrl+Tab",
+  reverseTab: "Ctrl+Shift+Tab",
+  historyBack: "Alt+ArrowLeft",
+  historyForward: "Alt+ArrowRight",
+  reopenClosed: "Ctrl+Shift+T",
+  globalSearch: "Ctrl+K",
   toggleReadEdit: "Ctrl+E",
   writingFocus: "Ctrl+Shift+F",
   quickCapture: "Ctrl+Shift+N",
@@ -34,18 +39,18 @@ const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta", "CapsLock"]);
 // Windows rejects Ctrl+Alt entirely below (AltGr), so only Ctrl/Alt sets land
 // in this list.
 const RESERVED = new Set([
-  "Ctrl+A", "Ctrl+C", "Ctrl+V", "Ctrl+X", "Ctrl+Z", "Ctrl+Y",
+  "Ctrl+F", "Ctrl+A", "Ctrl+C", "Ctrl+V", "Ctrl+X", "Ctrl+Z", "Ctrl+Y",
   "Ctrl+S", "Ctrl+B", "Ctrl+I", "Ctrl+R", "Ctrl+W", "Ctrl+Q",
   "Ctrl+Shift+Z", "Ctrl+Shift+R",
-  "Alt+F4",
+  "Alt+F4", "Alt+Tab", "Alt+Shift+Tab",
+  "Ctrl+ArrowLeft", "Ctrl+ArrowRight", "Ctrl+Shift+ArrowLeft", "Ctrl+Shift+ArrowRight",
 ]);
 
-const KEY_PATTERN = /^(?:[A-Z0-9]|F(?:[1-9]|1[0-2]))$/;
+const KEY_PATTERN = /^(?:Tab|ArrowLeft|ArrowRight|[A-Z0-9]|F(?:[1-9]|1[0-2]))$/;
 
 function normalizeKey(key: string): string | null {
-  if (/^[a-z]$/.test(key)) return key.toUpperCase();
-  if (/^[0-9]$/.test(key)) return key;
-  if (/^F(?:[1-9]|1[0-2])$/.test(key)) return key;
+  if (/^[a-z]$/i.test(key)) return key.toUpperCase();
+  if (KEY_PATTERN.test(key)) return key;
   return null;
 }
 
@@ -114,5 +119,5 @@ export function normalizeShortcuts(value: unknown): ShortcutMap {
 }
 
 export function formatShortcut(combo: string): string[] {
-  return combo.split("+");
+  return combo.split("+").map(key => key === "ArrowLeft" ? "←" : key === "ArrowRight" ? "→" : key);
 }

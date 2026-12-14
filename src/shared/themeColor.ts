@@ -116,15 +116,3 @@ export function shiftLightness(hex: string, delta: number, chromaScale = 1): str
   const { l, c, h } = hexToOklch(hex);
   return oklchToHex(l + delta, c * chromaScale, h);
 }
-
-/** WCAG 2.x contrast ratio (1..21). */
-export function contrastRatio(a: string, b: string): number {
-  const luminance = (hex: string): number => {
-    const [r, g, bl] = parseHex(hex).map(toLinear);
-    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-  };
-  const la = luminance(a);
-  const lb = luminance(b);
-  const [light, dark] = la >= lb ? [la, lb] : [lb, la];
-  return (light + 0.05) / (dark + 0.05);
-}

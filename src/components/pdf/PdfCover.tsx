@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { BookOpen } from "lucide-react";
 import { Skeleton } from "../Skeleton";
 import { renderFirstPageJpeg } from "./pdfjs";
-import { pdfCoverUrl, pdfDocumentUrl, type PdfDocument } from "./types";
+import { pdfCoverUrl, type PdfDocument } from "./types";
 
 interface CoverResult {
   version: number;
@@ -23,7 +23,7 @@ const MAX_CONCURRENT = 2;
 
 async function generateCover(doc: PdfDocument): Promise<CoverResult | null> {
   try {
-    const cover = await renderFirstPageJpeg(pdfDocumentUrl(doc.id), 360);
+    const cover = await renderFirstPageJpeg(doc, 360);
     const result = await window.desktop.savePdfCover(doc.id, cover.jpeg, cover.pageCount);
     return { version: result.coverVersion, pageCount: cover.pageCount };
   } catch {

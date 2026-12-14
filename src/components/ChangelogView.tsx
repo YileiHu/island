@@ -1,3 +1,4 @@
+import type { SystemPageProps } from "./SystemPane";
 import { Fragment, useMemo, useRef, useState } from "react";
 import { ChevronDown, GitCommit, Layers, Sparkles } from "lucide-react";
 import GlowBadge from "./GlowBadge";
@@ -16,7 +17,7 @@ interface MajorGroup {
   entries: ChangelogEntry[];
 }
 
-export default function ChangelogView({ active }: { active: boolean }) {
+export default function ChangelogView({ active, toolbarScope, trailing }: SystemPageProps) {
   const { t } = useT();
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -52,15 +53,16 @@ export default function ChangelogView({ active }: { active: boolean }) {
           {t["changelog.title"]}
         </h1>
       ),
+      trailing,
       subtitle: selectedGroup ? (
         <span className="truncate text-caption tabular-nums text-tertiary" title={selectedRange}>
           v{selectedGroup.major} · {selectedRange}
         </span>
       ) : undefined,
     }),
-    [t, selectedGroup, selectedRange],
+    [t, selectedGroup, selectedRange, trailing],
   );
-  useToolbarContribution("module:changelog", toolbar);
+  useToolbarContribution(toolbarScope, toolbar);
 
   if (!selectedGroup) return null;
 
@@ -146,7 +148,7 @@ export default function ChangelogView({ active }: { active: boolean }) {
                   )}
                   <span className="ml-auto text-control tabular-nums text-tertiary">{entry.date}</span>
                 </div>
-                <p className="max-w-prose text-body leading-7 text-secondary">{entry.summary}</p>
+                <p className="break-words text-body leading-7 text-secondary">{entry.summary}</p>
 
                 {featured && (
                   <div className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-4">

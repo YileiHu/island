@@ -83,6 +83,7 @@ export interface AppSettings {
   mobile_sync_enabled: boolean;
   pdf_default_sort: "title" | "added" | "modified" | "pages";
   pdf_default_zoom: number;
+  double_shift_search: boolean;
   shortcuts: ShortcutMap;
   canvas_presets: CanvasPreset[];
   canvas_minimap_position: CanvasMinimapPosition;
@@ -134,6 +135,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   mobile_sync_enabled: false,
   pdf_default_sort: "title",
   pdf_default_zoom: 50,
+  double_shift_search: true,
   shortcuts: { ...DEFAULT_SHORTCUTS },
   canvas_presets: [],
   canvas_minimap_position: "bottom-right",
@@ -201,6 +203,7 @@ export const SETTING_META: Record<SettingKey, SettingMeta> = {
   mobile_sync_enabled: { kind: "boolean" },
   pdf_default_sort: { kind: "enum", options: ["title", "added", "modified", "pages"] },
   pdf_default_zoom: { kind: "number", range: { min: 10, max: 200, step: 10 } },
+  double_shift_search: { kind: "boolean" },
   shortcuts: { kind: "json" },
   canvas_presets: { kind: "json" },
   canvas_minimap_position: {

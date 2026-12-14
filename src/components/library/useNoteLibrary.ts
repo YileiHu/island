@@ -1,3 +1,4 @@
+import { startLoad } from "../../lib/loadTiming";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSettings } from "../../lib/settings";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
@@ -39,9 +40,6 @@ export function useNoteLibrary(vaultPath: string) {
   const [vaultError, setVaultError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchScope, setSearchScope] = useState<"title" | "content">(
-    () => (localStorage.getItem(`ui_note_search_scope_v2_${vaultPath}`) === "title" ? "title" : "content"),
-  );
   const debouncedQuery = useDebouncedValue(searchQuery);
   const [notesLoading, setNotesLoading] = useState(false);
   // Which vault the current `notes` / `collections` state belongs to. Writes to
@@ -57,11 +55,12 @@ export function useNoteLibrary(vaultPath: string) {
   const loadedVaultRef = useRef("");
   const initialLoadDone = useRef(false);
   const hasDataRef = useRef(false);
+  const listRequest = useRef(0);
+  const summaryFresh = useRef(false);
+  const updateVersion = useRef(0);
   const switchHintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const saved = localStorage.getItem(`ui_note_search_scope_v2_${vaultPath}`);
-    setSearchScope(saved === "title" ? "title" : "content");
     setSearchQuery("");
   }, [vaultPath]);
 
@@ -72,29 +71,34 @@ export function useNoteLibrary(vaultPath: string) {
       return;
     }
     const requestVault = vaultPath;
+    const request = ++listRequest.current;
     setNotesLoading(true);
     try {
       const next = debouncedQuery.trim()
         ? await window.desktop.searchNotes(vaultPath, debouncedQuery)
         : await window.desktop.getNoteList(vaultPath);
       // A slow response for the previous vault must not overwrite the new one.
-      if (dataVaultRef.current !== requestVault) return;
+      if (dataVaultRef.current !== requestVault || request !== listRequest.current) return;
       setNotes(next);
     } catch {
       // A stale diary-store selection is rejected by main; do not leave a
       // rejected promise or the previous vault's list on screen.
-      if (dataVaultRef.current === requestVault) setNotes([]);
+      if (dataVaultRef.current === requestVault && request === listRequest.current) setNotes([]);
     } finally {
-      setNotesLoading(false);
+      if (request === listRequest.current) setNotesLoading(false);
     }
   }, [debouncedQuery, locked, vaultPath]);
 
   useEffect(() => {
     let cancelled = false;
+    const version = updateVersion.current;
+    listRequest.current++;
+    setNotesLoading(false);
+    summaryFresh.current = false;
     const switched = loadedVaultRef.current !== vaultPath;
     loadedVaultRef.current = vaultPath;
     // A warm switch keeps the previous vault on screen (dimmed) until the new
-    // data lands; only a cold start needs the blocking spinner.
+    // data lands; only a cold start needs the blocking loading indicator.
     const warmSwitch = switched && hasDataRef.current;
     setScanning(true);
     if (switchHintTimer.current) {
@@ -141,12 +145,16 @@ export function useNoteLibrary(vaultPath: string) {
     }
     void (async () => {
       try {
-        const summary = await window.desktop.getVaultLibrarySummary(vaultPath);
+        const finish = startLoad("library.summary");
+        const [summary, lastCollId] = await Promise.all([
+          window.desktop.getVaultLibrarySummary(vaultPath, true),
+          readLibrarySelection(librarySelectionKey("note", vaultPath)),
+        ]);
+        finish();
         if (cancelled) return;
+        summaryFresh.current = !summary.scanPending && version === updateVersion.current;
         const cachedNotes = summary.notes;
         const colls = summary.collections?.collections ?? [];
-        const lastCollId = await readLibrarySelection(librarySelectionKey("note", vaultPath));
-        if (cancelled) return;
         // Notes, collections and their owning vault must commit together.
         setCollections(colls);
         setNotes(cachedNotes);
@@ -157,6 +165,16 @@ export function useNoteLibrary(vaultPath: string) {
         setSelectedCollectionId(
           lastCollId && colls.some((c) => c.id === lastCollId) ? lastCollId : null,
         );
+        if (summary.scanPending) {
+          if (cachedNotes.length) {
+            setInitialLoading(false);
+            setSwitching(false);
+            if (switchHintTimer.current) clearTimeout(switchHintTimer.current);
+          }
+          // Join the workspace scan. The existing post-scan effect refreshes
+          // the list (or active search) even if watcher events arrived early.
+          await window.desktop.setVaultPath(vaultPath);
+        }
       } catch {
         if (!cancelled) {
           setVaultError(true);
@@ -196,8 +214,10 @@ export function useNoteLibrary(vaultPath: string) {
     // without this a warm switch briefly mixed target-vault notes with the
     // still-displayed previous-vault collections (everything showed missing).
     if (dataVaultRef.current !== vaultPath) return;
-    void loadNotes();
-  }, [loadNotes, scanning, initialLoading, vaultPath]);
+    const fresh = summaryFresh.current;
+    summaryFresh.current = false;
+    if (!fresh || debouncedQuery.trim()) void loadNotes();
+  }, [loadNotes, scanning, initialLoading, vaultPath, debouncedQuery]);
 
   // Derive collection paths from the vault the data actually belongs to. While
   // a warm switch is in flight the live vaultPath is already the target, but
@@ -209,7 +229,10 @@ export function useNoteLibrary(vaultPath: string) {
 
   useEffect(() => {
     return window.desktop.onVaultUpdated((changedPath, changes) => {
-      if (normalizePath(changedPath) !== normalizePath(vaultPath) || scanning || locked) return;
+      if (normalizePath(changedPath) !== normalizePath(vaultPath) || locked) return;
+      updateVersion.current++;
+      summaryFresh.current = false;
+      if (scanning) return;
       // A search result is a filtered projection; patch only the plain list.
       if (changes && !debouncedQuery.trim()) {
         setNotes((prev) => mergeNoteChanges(prev, changes));
@@ -218,11 +241,6 @@ export function useNoteLibrary(vaultPath: string) {
       void loadNotes();
     });
   }, [vaultPath, loadNotes, locked, scanning, debouncedQuery]);
-
-  const changeSearchScope = useCallback((scope: "title" | "content") => {
-    setSearchScope(scope);
-    localStorage.setItem(`ui_note_search_scope_v2_${vaultPath}`, scope);
-  }, [vaultPath]);
 
   const selectCollection = useCallback((id: string | null) => {
     setSelectedCollectionId(id);
@@ -241,7 +259,7 @@ export function useNoteLibrary(vaultPath: string) {
   }, [setSelectedCollectionId, vaultPath]);
 
   // Collection (root list or group) that contains an absolute note path
-  const findCollectionForNote = useCallback((absPath: string): string | null => {
+  const findCollectionForNote = useCallback((absPath: string) => {
     const rel = noteKey(toRelativePath(absPath, viewVaultPath));
     const owner = collectionsApi.collections.find((c) =>
       c.notePaths.some((p) => noteKey(p) === rel) ||
@@ -249,7 +267,7 @@ export function useNoteLibrary(vaultPath: string) {
         g.notePaths.some((p) => noteKey(p) === rel),
       ),
     );
-    return owner?.id ?? null;
+    return owner ?? null;
   }, [collectionsApi.collections, viewVaultPath]);
 
   const collectionColorByName = useMemo(() => {
@@ -276,8 +294,6 @@ export function useNoteLibrary(vaultPath: string) {
     debouncedQuery,
     searchQuery,
     setSearchQuery,
-    searchScope,
-    changeSearchScope,
     selectCollection,
     selectCanvasView,
     findCollectionForNote,

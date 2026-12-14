@@ -83,10 +83,6 @@ export function isPrivateVault(vaultPath: string): boolean {
   }
 }
 
-export function listPrivateVaultRoots(vaultPaths: string[]): string[] {
-  return vaultPaths.filter((vaultPath) => isPrivateVault(vaultPath));
-}
-
 export function setIdleMinutesProvider(fn: () => number): void {
   idleMinutesProvider = fn;
 }
@@ -107,14 +103,6 @@ function readMetaRaw(vaultPath: string): VaultMeta {
     throw new Error("CRYPTO_INVALID");
   }
   return meta;
-}
-
-export function readMeta(vaultPath: string): VaultMeta | null {
-  try {
-    return readMetaRaw(vaultPath);
-  } catch {
-    return null;
-  }
 }
 
 function writeMetaAtomic(vaultPath: string, meta: VaultMeta): void {
@@ -184,13 +172,6 @@ function armIdleTimer(vaultPath: string, session: VaultSession): void {
 
 export function isUnlocked(vaultPath: string): boolean {
   return sessions.has(normalizeVaultPath(vaultPath));
-}
-
-export function touchVault(vaultPath: string): void {
-  const session = sessions.get(normalizeVaultPath(vaultPath));
-  if (!session) return;
-  session.lastActive = Date.now();
-  armIdleTimer(vaultPath, session);
 }
 
 export async function unlockVault(vaultPath: string, password: string): Promise<void> {
@@ -402,10 +383,6 @@ export async function readAssetBytes(filePath: string, dek: Buffer): Promise<Buf
   const data = decryptBuffer(dek, await fs.promises.readFile(filePath));
   cachePut(filePath, stat.mtimeMs, data);
   return data;
-}
-
-export function clearAssetCacheForTest(): void {
-  clearAssetCache();
 }
 
 // ---- Filesystem walking / listing ----

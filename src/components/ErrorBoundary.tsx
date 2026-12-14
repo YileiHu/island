@@ -3,6 +3,7 @@ import Button from "./Button";
 
 interface Props {
   children: ReactNode;
+  onError?: () => void;
 }
 
 interface State {
@@ -14,6 +15,10 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   static getDerivedStateFromError(error: Error): State {
     return { error };
+  }
+
+  componentDidCatch() {
+    this.props.onError?.();
   }
 
   render() {

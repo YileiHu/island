@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import { Loader2, Plus } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import Spinner from "../Spinner";
+import { Plus } from "lucide-react";
 import Button from "../Button";
 import { Textarea } from "../Input";
 import type { MarkdownEditorHandle } from "../MarkdownEditorField";
@@ -14,7 +15,7 @@ interface Props {
   dirty: boolean;
   saving: boolean;
   minHeightClassName?: string;
-  markdown?: { editorRef: RefObject<MarkdownEditorHandle | null> };
+  markdown?: { editorRef: RefObject<MarkdownEditorHandle | null>; onDraftInput: () => void };
   onChange: (value: string) => void;
   onSave: (value: string) => void;
   onCancel: () => void;
@@ -34,9 +35,8 @@ export default function GrowthChallengeEditor({
 }: Props) {
   const { t } = useT();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [activeDraftEdited, setActiveDraftEdited] = useState(false);
   const save = (text: string) => {
-    if ((dirty || activeDraftEdited || text !== value) && !saving) onSave(text);
+    if ((dirty || text !== value) && !saving) onSave(text);
   };
 
   useEffect(() => {
@@ -63,15 +63,12 @@ export default function GrowthChallengeEditor({
 
   return (
     <div className="flex flex-col">
-      <div className="min-h-0">
+      <div className="min-h-0" inert={saving}>
         {markdown ? (
           <Suspense fallback={<Skeleton className="h-64" />}>
             <MarkdownEditorField ref={markdown.editorRef} value={value} showInsert={false}
-              placeholderText={placeholder} autoFocus onChange={(text) => {
-                setActiveDraftEdited(false);
-                onChange(text);
-              }}
-              onDraftInput={() => setActiveDraftEdited(true)}
+              placeholderText={placeholder} autoFocus onChange={onChange}
+              onDraftInput={markdown.onDraftInput}
               onSave={save} onCancel={() => { if (!saving) onCancel(); }} />
           </Suspense>
         ) : <Textarea
@@ -97,11 +94,11 @@ export default function GrowthChallengeEditor({
         <Button
           variant="primary"
           size="sm"
-          disabled={(!dirty && !activeDraftEdited) || saving}
+          disabled={!dirty || saving}
           aria-busy={saving}
           onClick={() => save(markdown?.editorRef.current?.read() ?? value)}
         >
-          {saving && <Loader2 size={14} className="animate-spin" />}
+          {saving && <Spinner size={14} />}
           {t["growth.save"]}
         </Button>
       </div>

@@ -1,3 +1,4 @@
+import { startLoad } from "../loadTiming";
 import {
   createContext,
   useCallback,
@@ -10,28 +11,28 @@ import {
 } from "react";
 import type { VaultEntry } from "../../types";
 import { relKey } from "../../components/pdf/types";
-import { isSameOrInsidePath } from "../paths";
-import { diaryTabTitle, isDiaryNoteTab } from "../diaryVault";
+import { restoreTab, tabBehavior, type TabPatch } from "./tabRegistry";
+import { useDebouncedPersist } from "../useDebouncedJsonPersist";
 import {
-  canvasDocId,
   initialWorkspaceState,
-  makeCanvasDoc,
   makeNoteDoc,
   makePdfDoc,
-  noteDocId,
+  makeSystemTab,
   normalizePath,
-  pdfDocId,
-  type DocTab,
+  type GrowthViewKey,
+  type WorkspaceTab,
   type LibraryRef,
   type ModuleId,
   type PaneSide,
   type SplitState,
-  type WorkspaceState,
 } from "./types";
+import { DirtyContext, type TabSession } from "./sessions";
+import { useTabLifecycle } from "./useTabLifecycle";
+import { clampRatio, forgetLibraries, navigate, place, renameHistory, runtime, track, type Runtime } from "./navigation";
 
 const WORKSPACE_KEY = "workspace_v1";
 const RESTORE_KEY = "restore_note_tabs";
-const MODULE_IDS: ReadonlySet<string> = new Set(["growth", "library", "settings", "changelog"]);
+const MODULE_IDS: ReadonlySet<string> = new Set(["growth", "library"]);
 
 // The workspace remembers the full session so a window recreated from the tray
 // can resume it. A cold start deliberately ignores the active document, split
@@ -42,24 +43,35 @@ interface PersistedWorkspace {
   tabs?: unknown[];
   activeId?: string | null;
   split?: unknown;
+  splitRatio?: number;
   library?: unknown;
 }
 
 interface WorkspaceContextValue {
   openDocumentIds: ReadonlySet<string>;
-  state: WorkspaceState;
+  sessions: ReadonlyMap<string, TabSession>;
+  dirtyIds: ReadonlySet<string>;
+  state: Runtime;
+  setSplitRatio: (ratio: number) => void;
+  navigateHistory: (step: -1 | 1) => void;
+  reopenClosed: () => void;
+  cycleTab: (step: -1 | 1) => void;
   hydrate: (vaults: VaultEntry[], resume?: boolean) => Promise<void>;
+  setGrowthView: (view: GrowthViewKey) => void;
   showModule: (module: ModuleId) => void;
   setLibrary: (library: LibraryRef) => void;
-  openDoc: (tab: DocTab) => void;
+  openDoc: (tab: WorkspaceTab, placement?: "other") => void;
   activateDoc: (id: string) => void;
-  closeDoc: (id: string) => void;
+  prepareClose: (ids: string[]) => Promise<boolean>;
+  flushTab: (id: string) => Promise<boolean>;
+  closeDoc: (id: string) => Promise<boolean>;
   closeOthers: (id: string) => void;
   closeAll: () => void;
-  removeDocs: (ids: string[]) => void;
+  /** Only after deletion or access revocation. Never use for a user close. */
+  invalidateDocs: (ids: string[]) => void;
   reorderDocs: (id: string, toIndex: number) => void;
-  updateDoc: (id: string, patch: { title?: string; path?: string; relPath?: string }) => void;
-  openInSplit: (id: string) => void;
+  updateDoc: (id: string, patch: TabPatch) => void;
+  openInSplit: (id: string, side?: PaneSide) => void;
   closeSplit: () => void;
   closePane: (side: PaneSide) => void;
   focusSide: (side: PaneSide) => void;
@@ -75,7 +87,7 @@ function isModuleId(value: unknown): value is ModuleId {
   return typeof value === "string" && MODULE_IDS.has(value);
 }
 
-function validSplit(raw: unknown, tabs: DocTab[]): SplitState | null {
+function validSplit(raw: unknown, tabs: WorkspaceTab[]): SplitState | null {
   if (!raw || typeof raw !== "object") return null;
   const value = raw as { leftId?: unknown; rightId?: unknown; focused?: unknown };
   if (typeof value.leftId !== "string" || typeof value.rightId !== "string") return null;
@@ -87,46 +99,6 @@ function validSplit(raw: unknown, tabs: DocTab[]): SplitState | null {
     rightId: value.rightId,
     focused: value.focused === "right" ? "right" : "left",
   };
-}
-
-function resolvePersistedTab(
-  raw: unknown,
-  noteMaps: Map<string, Map<string, string>>,
-  canvasMaps: Map<string, Map<string, string>>,
-  pdfRepoPath: string,
-  pdfTitles: Map<string, string>,
-  diaryVaultPath: string,
-  diaryRestorePath: string,
-): DocTab | null {
-  if (!raw || typeof raw !== "object") return null;
-  const tab = raw as Record<string, unknown>;
-  if (tab.kind === "note" && typeof tab.vaultPath === "string" && typeof tab.path === "string") {
-    // Diary tabs restore from the file name, never from the note index. A
-    // locked/missing/not-private diary is not readable, so its tabs are dropped.
-    if (diaryVaultPath && isSameOrInsidePath(diaryVaultPath, tab.path)) {
-      return diaryRestorePath === diaryVaultPath
-        ? makeNoteDoc(diaryRestorePath, tab.path, diaryTabTitle(tab.path), "diary")
-        : null;
-    }
-    const notes = noteMaps.get(normalizePath(tab.vaultPath));
-    const title = notes?.get(normalizePath(tab.path));
-    return title
-      ? makeNoteDoc(tab.vaultPath, tab.path, title, tab.origin === "diary" ? "diary" : undefined)
-      : null;
-  }
-  if (tab.kind === "canvas" && typeof tab.vaultPath === "string" && typeof tab.path === "string") {
-    const canvases = canvasMaps.get(normalizePath(tab.vaultPath));
-    const title = canvases?.get(normalizePath(tab.path));
-    return title ? makeCanvasDoc(tab.vaultPath, tab.path, title) : null;
-  }
-  if (tab.kind === "pdf" && typeof tab.relPath === "string") {
-    if (typeof tab.repoPath === "string" && normalizePath(tab.repoPath) !== normalizePath(pdfRepoPath)) {
-      return null;
-    }
-    const title = pdfTitles.get(relKey(tab.relPath));
-    return title ? makePdfDoc(pdfRepoPath, tab.relPath, title) : null;
-  }
-  return null;
 }
 
 function validLibrary(raw: unknown, vaults: VaultEntry[], pdfRepoPath: string): LibraryRef | null {
@@ -160,7 +132,7 @@ function libraryIsSet(library: LibraryRef): boolean {
   return library.kind === "pdf" ? library.repoPath !== "" : library.vaultPath !== "";
 }
 
-function dedupeTabs(tabs: DocTab[]): DocTab[] {
+function dedupeTabs(tabs: WorkspaceTab[]): WorkspaceTab[] {
   const seen = new Set<string>();
   return tabs.filter((tab) => {
     if (seen.has(tab.id)) return false;
@@ -169,15 +141,26 @@ function dedupeTabs(tabs: DocTab[]): DocTab[] {
   });
 }
 
+function activate(state: Runtime, activeId: string): Runtime {
+  const split = state.split;
+  if (!split) return { ...state, activeId };
+  const focused = split.leftId === activeId ? "left" : split.rightId === activeId ? "right" : split.focused;
+  return { ...state, activeId, split: {
+    ...split, focused, [focused === "left" ? "leftId" : "rightId"]: activeId,
+  } };
+}
+
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<WorkspaceState>(initialWorkspaceState);
-  // Session-only history. A module visit leaves the recent document order intact.
-  const recentIds = useRef<string[]>([]);
-  useEffect(() => {
-    const open = new Set(state.tabs.map((tab) => tab.id));
-    const recent = recentIds.current.filter((id) => open.has(id) && id !== state.activeId);
-    recentIds.current = state.activeId ? [state.activeId, ...recent] : recent;
-  }, [state.activeId, state.tabs]);
+  const [state, commit] = useState(() => runtime(initialWorkspaceState()));
+  const setState = useCallback((update: (prev: Runtime) => Runtime) => {
+    commit(prev => track(prev, update(prev)));
+  }, []);
+  const setSplitRatio = useCallback((ratio: number) => {
+    commit(prev => ({ ...prev, splitRatio: clampRatio(ratio) }));
+  }, []);
+  const navigateHistory = useCallback((step: -1 | 1) => {
+    commit(prev => navigate(prev, step));
+  }, []);
   const stateRef = useRef(state);
   stateRef.current = state;
   const hydratedRef = useRef(false);
@@ -186,39 +169,65 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const hydrate = useCallback(async (vaults: VaultEntry[], resume = false) => {
     if (hydratedRef.current || hydratingRef.current) return;
     hydratingRef.current = true;
+    const finish = startLoad("workspace.restore");
     try {
-      const [rawWorkspace, rawRestore] = await Promise.all([
+      const [rawWorkspace, rawRestore, diaryState] = await Promise.all([
         window.desktop.getSetting(WORKSPACE_KEY),
         window.desktop.getSetting(RESTORE_KEY),
+        window.desktop.getDiaryVaultState().catch(() => null),
       ]);
       const restore = rawRestore === null ? true : rawRestore !== "false" && rawRestore !== "0";
 
-      // Private vaults start locked: never scan them or restore tabs whose
-      // titles (and files) they contain. Persisted title text is dropped by the
-      // next workspace save.
-      const statuses = await window.desktop.getVaultPrivacyStatuses().catch(() => []);
-      const privateKeys = new Set(
-        statuses.filter((status) => status.private).map((status) => normalizePath(status.path)),
-      );
-      // The diary store is a separate registry; read it before restoring tabs
-      // so its titles never depend on a note index. Locked diary tabs stay
-      // dropped, matching private note vaults.
-      const diaryState = await window.desktop.getDiaryVaultState().catch(() => null);
+      // App has resolved marker-backed vault flags. Locked diary tabs are
+      // filtered separately because the diary never enters the note index.
       const diaryVaultPath = diaryState?.path ?? "";
       const diaryRestorePath = diaryState?.exists && diaryState.private && !diaryState.locked
         ? diaryState.path
         : "";
 
+      let parsed: PersistedWorkspace | null = null;
+      if (rawWorkspace) {
+        try {
+          parsed = JSON.parse(rawWorkspace) as PersistedWorkspace;
+        } catch {
+          parsed = null;
+        }
+      }
+
+      const saved = Array.isArray(parsed?.tabs) ? parsed.tabs : [];
       const noteMaps = new Map<string, Map<string, string>>();
       const canvasMaps = new Map<string, Map<string, string>>();
-      await Promise.all(vaults.map(async (vault) => {
+      const vaultsReady = Promise.all(vaults.map(async (vault) => {
         const key = normalizePath(vault.path);
-        if (privateKeys.has(key)) {
+        if (vault.private) {
           noteMaps.set(key, new Map());
           canvasMaps.set(key, new Map());
           return;
         }
         try {
+          if (!restore || parsed?.version === 1) {
+            // The full scan still arms watchers and refreshes search, but does
+            // not gate the splash screen or validation of individual tabs.
+            void window.desktop.setVaultPath(vault.path).catch(() => {});
+            if (!restore) return;
+            const paths = saved.flatMap(raw => {
+              const tab = raw as Partial<{ kind: string; vaultPath: string; path: string }> | null;
+              return (tab?.kind === "note" || tab?.kind === "canvas")
+                && typeof tab.vaultPath === "string" && normalizePath(tab.vaultPath) === key
+                && typeof tab.path === "string" ? [tab.path] : [];
+            });
+            if (!paths.length) return;
+            const files = await window.desktop.restoreVaultFiles(vault.path, paths);
+            const notes = new Map<string, string>();
+            const canvases = new Map<string, string>();
+            for (const file of files) {
+              (file.path.endsWith(".md") ? notes : canvases).set(normalizePath(file.path), file.title);
+            }
+            noteMaps.set(key, notes);
+            canvasMaps.set(key, canvases);
+            return;
+          }
+          // Legacy migrations still need the full index.
           const summary = await window.desktop.getVaultLibrarySummary(vault.path);
           noteMaps.set(
             key,
@@ -226,7 +235,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           );
           canvasMaps.set(
             key,
-            new Map(summary.canvases.map((canvas) => [normalizePath(canvas.path), canvas.title])),
+            new Map((summary.canvases ?? []).map((canvas) => [normalizePath(canvas.path), canvas.title])),
           );
         } catch {
           noteMaps.set(key, new Map());
@@ -240,23 +249,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const pdfState = await window.desktop.getPdfState();
         if (pdfState.repoPath && pdfState.exists) {
           pdfRepoPath = pdfState.repoPath;
-          const docs = await window.desktop.listPdfs();
+          const needsPdf = restore && (parsed?.version !== 1 || saved.some(raw =>
+            (raw as { kind?: unknown } | null)?.kind === "pdf"));
+          const docs = needsPdf ? await window.desktop.listPdfs() : [];
           pdfTitles = new Map(docs.map((doc) => [relKey(doc.relPath), doc.title]));
         }
       } catch {
         // PDF repo is optional; note tabs still restore.
       }
 
-      let parsed: PersistedWorkspace | null = null;
-      if (rawWorkspace) {
-        try {
-          parsed = JSON.parse(rawWorkspace) as PersistedWorkspace;
-        } catch {
-          parsed = null;
-        }
-      }
-
-      let tabs: DocTab[] = [];
+      await vaultsReady;
+      let tabs: WorkspaceTab[] = [];
       let restoredActiveId: string | null = null;
       let restoredModule: ModuleId = "growth";
       let restoredSplit: SplitState | null = null;
@@ -269,16 +272,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const legacyResourcesModule = parsed.module === "resources";
         tabs = dedupeTabs(
           (Array.isArray(parsed.tabs) ? parsed.tabs : [])
-            .map((raw) => resolvePersistedTab(
-              raw,
-              noteMaps,
-              canvasMaps,
-              pdfRepoPath,
-              pdfTitles,
-              diaryVaultPath,
-              diaryRestorePath,
-            ))
-            .filter((tab): tab is DocTab => tab !== null),
+            .map((raw) => restoreTab(raw, { resume, noteMaps, canvasMaps, pdfRepoPath, pdfTitles, diaryVaultPath, diaryRestorePath }))
+            .filter((tab): tab is WorkspaceTab => tab !== null),
         );
         if (resume) {
           const activeId = typeof parsed.activeId === "string" ? parsed.activeId : null;
@@ -291,6 +286,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           restoredModule = legacyResourcesModule
             ? "library"
             : isModuleId(parsed.module) ? parsed.module : "growth";
+          // Migrate older tray snapshots that kept these pages as modules.
+          if (!activeId && (parsed.module === "settings" || parsed.module === "changelog")) {
+            const system = makeSystemTab(parsed.module);
+            tabs = dedupeTabs([...tabs, system]);
+            restoredActiveId = system.id;
+          }
           // A split with no active document was hidden behind a module page;
           // restoring it would mount editors the user cannot see.
           restoredSplit = restoredActiveId ? validSplit(parsed.split, tabs) : null;
@@ -350,8 +351,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const linkedId = prev.activeId && byId.has(prev.activeId) ? prev.activeId : null;
         let activeId = linkedId
           ?? (resume && restoredActiveId && byId.has(restoredActiveId) ? restoredActiveId : null);
-        let split = linkedId ? null : (resume ? validSplit(restoredSplit, merged) : null);
-        if (split && activeId && activeId !== split.leftId && activeId !== split.rightId) {
+        const split = linkedId ? null : (resume ? validSplit(restoredSplit, merged) : null);
+        if (split && activeId) {
           activeId = split.focused === "left" ? split.leftId : split.rightId;
         }
         const prevLibrarySet = libraryIsSet(prev.library);
@@ -359,6 +360,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           ? validLibrary(prev.library, vaults, pdfRepoPath) ?? restoredLibrary
           : restoredLibrary;
         return {
+          ...prev,
+          splitRatio: clampRatio(parsed?.splitRatio),
           module: linkedId ? prev.module : (resume ? restoredModule : "growth"),
           tabs: merged,
           activeId,
@@ -369,43 +372,31 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         };
       });
     } finally {
+      finish();
       hydratedRef.current = true;
       hydratingRef.current = false;
       setState((prev) => (prev.hydrated ? prev : { ...prev, hydrated: true }));
     }
   }, []);
 
+  const { schedule } = useDebouncedPersist({ delay: 150 });
   useEffect(() => {
     if (!state.hydrated) return;
     const payload: PersistedWorkspace = {
       version: 1,
       module: state.module,
-      tabs: state.tabs.map((tab) => {
-        if (tab.kind === "note") {
-          return {
-            kind: "note",
-            vaultPath: tab.vaultPath,
-            path: tab.path,
-            title: tab.title,
-            origin: tab.origin,
-          };
-        }
-        if (tab.kind === "canvas") {
-          return { kind: "canvas", vaultPath: tab.vaultPath, path: tab.path, title: tab.title };
-        }
-        return { kind: "pdf", repoPath: tab.repoPath, relPath: tab.relPath, title: tab.title };
-      }),
+      tabs: state.tabs.map((tab) => tabBehavior(tab).serialize()).filter(Boolean),
       activeId: state.activeId,
       split: state.split,
+      splitRatio: state.splitRatio,
       library: state.library,
     };
-    const timer = setTimeout(() => {
-      void window.desktop.setSetting(WORKSPACE_KEY, JSON.stringify(payload)).catch(() => {
-        // Keep the in-memory workspace; the next change retries.
-      });
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [state]);
+    schedule(() => window.desktop.setSetting(WORKSPACE_KEY, JSON.stringify(payload)));
+  }, [state, schedule]);
+
+  const setGrowthView = useCallback((growthView: GrowthViewKey) => {
+    setState(prev => prev.growthView === growthView ? prev : { ...prev, growthView });
+  }, [setState]);
 
   const showModule = useCallback((module: ModuleId) => {
     setState((prev) => ({ ...prev, module, activeId: null }));
@@ -416,91 +407,112 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const activateDoc = useCallback((id: string) => {
-    setState((prev) => {
-      if (!prev.tabs.some((tab) => tab.id === id)) return prev;
-      if (prev.split) {
-        if (prev.split.leftId === id) {
-          return { ...prev, activeId: id, split: { ...prev.split, focused: "left" } };
-        }
-        if (prev.split.rightId === id) {
-          return { ...prev, activeId: id, split: { ...prev.split, focused: "right" } };
-        }
-        const split =
-          prev.split.focused === "left"
-            ? { ...prev.split, leftId: id }
-            : { ...prev.split, rightId: id };
-        return { ...prev, activeId: id, split };
-      }
-      return { ...prev, activeId: id };
-    });
+    setState((prev) => prev.tabs.some((tab) => tab.id === id) ? activate(prev, id) : prev);
   }, []);
 
-  const openDoc = useCallback((tab: DocTab) => {
+  const cycle = useRef<string[] | null>(null);
+  useEffect(() => {
+    const reset = () => { cycle.current = null; };
+    const release = (event: KeyboardEvent) => { if (!event.ctrlKey && !event.altKey) reset(); };
+    window.addEventListener("keyup", release, true);
+    window.addEventListener("blur", reset);
+    return () => {
+      window.removeEventListener("keyup", release, true);
+      window.removeEventListener("blur", reset);
+    };
+  }, []);
+  const cycleTab = useCallback((step: -1 | 1) => {
+    const { tabs, activeId } = stateRef.current;
+    const open = new Set(tabs.map(tab => tab.id));
+    if (!open.size) return;
+    const order = [...new Set([...(cycle.current ?? stateRef.current.recent), ...open])].filter(id => open.has(id));
+    cycle.current = order;
+    const index = activeId ? order.indexOf(activeId) : step === 1 ? -1 : 0;
+    activateDoc(order[(index + step + order.length) % order.length]);
+  }, [activateDoc]);
+
+  const openDoc = useCallback((tab: WorkspaceTab, placement?: "other") => {
     setState((prev) => {
-      const existing = prev.tabs.find((item) => item.id === tab.id);
-      const tabs = existing
-        ? prev.tabs.map((item) => (item.id === tab.id ? tab : item))
+      const tabs = prev.tabs.some((item) => item.id === tab.id)
+        ? prev.tabs.map((item) => item.id === tab.id ? tab : item)
         : [...prev.tabs, tab];
-      if (!prev.split) return { ...prev, tabs, activeId: tab.id };
-      if (prev.split.leftId === tab.id) {
-        return { ...prev, tabs, activeId: tab.id, split: { ...prev.split, focused: "left" } };
-      }
-      if (prev.split.rightId === tab.id) {
-        return { ...prev, tabs, activeId: tab.id, split: { ...prev.split, focused: "right" } };
-      }
-      const split =
-        prev.split.focused === "left"
-          ? { ...prev.split, leftId: tab.id }
-          : { ...prev.split, rightId: tab.id };
-      return { ...prev, tabs, activeId: tab.id, split };
+      return placement === "other" ? place({ ...prev, tabs }, tab.id) : activate({ ...prev, tabs }, tab.id);
     });
   }, []);
 
-  const removeDocs = useCallback((ids: string[]) => {
+  // Invalidation after deletion / vault lock bypasses interactive guards.
+  const removeDocs = useCallback((ids: string[], remember = false) => {
     if (!ids.length) return;
     const gone = new Set(ids);
-    const recent = recentIds.current;
     setState((prev) => {
       const tabs = prev.tabs.filter((tab) => !gone.has(tab.id));
-      if (tabs.length === prev.tabs.length) return prev;
+      const closed = remember
+        ? [...prev.tabs.flatMap((tab, index) => gone.has(tab.id) ? [{ tab, index }] : [])
+            .sort((a, b) => Number(b.tab.id === prev.activeId) - Number(a.tab.id === prev.activeId)),
+          ...prev.closed].slice(0, 30)
+        : prev.closed.filter(entry => !gone.has(entry.tab.id));
+      if (tabs.length === prev.tabs.length) return closed.length === prev.closed.length ? prev : { ...prev, closed };
       const { split, activeId } = prev;
       const breakSplit = split && (gone.has(split.leftId) || gone.has(split.rightId));
-      const next = { ...prev, tabs, split: breakSplit ? null : split };
+      const next = { ...prev, tabs, closed, split: breakSplit ? null : split };
       // Closing background tabs must never navigate away from a module.
       if (!activeId || !gone.has(activeId)) return next;
       const index = prev.tabs.findIndex((tab) => tab.id === activeId);
       if (index < 0) return { ...next, activeId: null };
       if (!tabs.length) {
-        const diary = isDiaryNoteTab(prev.tabs[index], prev.diaryVaultPath);
-        return { ...next, activeId: null, module: diary ? "growth" : "library" };
+        return { ...next, activeId: null, module: tabBehavior(prev.tabs[index]).describe(prev.diaryVaultPath).module ?? prev.module };
       }
       const open = new Set(tabs.map((tab) => tab.id));
       const survivor = split && (split.leftId === activeId ? split.rightId : split.leftId);
       const replacement = survivor && open.has(survivor)
         ? survivor
-        : recent.find((id) => open.has(id)) ?? tabs[Math.min(index, tabs.length - 1)].id;
+        : prev.recent.find((id) => open.has(id)) ?? tabs[Math.min(index, tabs.length - 1)].id;
       return { ...next, activeId: replacement };
     });
   }, []);
 
-  const closeDoc = useCallback((id: string) => removeDocs([id]), [removeDocs]);
+  const { sessions, dirtyIds, reportDirty, prepareClose, flushTab, confirmation } = useTabLifecycle(state.tabs, activateDoc);
 
-  const closeOthers = useCallback((id: string) => {
-    setState((prev) => {
-      const tab = prev.tabs.find((item) => item.id === id);
-      if (!tab) return prev;
-      return {
-        ...prev,
-        tabs: [tab],
-        activeId: id,
-        split: null,
-      };
-    });
-  }, []);
+  const restoring = useRef(false);
+  const reopenClosed = useCallback(async () => {
+    if (restoring.current) return;
+    restoring.current = true;
+    try {
+      for (const entry of stateRef.current.closed) {
+        if (!stateRef.current.closed.includes(entry)) continue;
+        const tab = await tabBehavior(entry.tab).reopen().catch(() => null);
+        setState(prev => {
+          // A vault lock, removal or ordinary reopen may have won the race.
+          if (!prev.closed.includes(entry)) return prev;
+          if (!tab) return { ...prev, closed: prev.closed.filter(item => item !== entry) };
+          const tabs = [...prev.tabs];
+          tabs.splice(entry.index, 0, tab);
+          return activate({ ...prev, tabs }, tab.id);
+        });
+        if (tab) break;
+      }
+    } finally {
+      restoring.current = false;
+    }
+  }, [setState]);
 
-  const closeAll = useCallback(() => {
-    removeDocs(stateRef.current.tabs.map((tab) => tab.id));
-  }, [removeDocs]);
+  const closeDoc = useCallback(async (id: string) => {
+    if (!await prepareClose([id])) return false;
+    removeDocs([id], true);
+    return true;
+  }, [prepareClose, removeDocs]);
+
+  const closeBatch = useCallback(async (keep?: string) => {
+    const tabs = stateRef.current.tabs;
+    if (keep && !tabs.some((tab) => tab.id === keep)) return;
+    const ids = tabs.map((tab) => tab.id).filter((id) => id !== keep);
+    if (!await prepareClose(ids)) return;
+    removeDocs(ids, true);
+    if (keep) activateDoc(keep);
+  }, [activateDoc, prepareClose, removeDocs]);
+
+  const closeOthers = useCallback((id: string) => { void closeBatch(id); }, [closeBatch]);
+  const closeAll = useCallback(() => { void closeBatch(); }, [closeBatch]);
 
   const reorderDocs = useCallback((id: string, toIndex: number) => {
     setState((prev) => {
@@ -514,32 +526,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateDoc = useCallback(
-    (id: string, patch: { title?: string; path?: string; relPath?: string }) => {
+    (id: string, patch: TabPatch) => {
       setState((prev) => {
         const index = prev.tabs.findIndex((tab) => tab.id === id);
-        if (index === -1) return prev;
-        const old = prev.tabs[index];
-        let next: DocTab;
-        let nextId = old.id;
-        if (old.kind === "note") {
-          const path = patch.path ?? old.path;
-          next = { ...old, path, title: patch.title ?? old.title, id: noteDocId(path) };
-          nextId = next.id;
-        } else if (old.kind === "canvas") {
-          const path = patch.path ?? old.path;
-          next = { ...old, path, title: patch.title ?? old.title, id: canvasDocId(path) };
-          nextId = next.id;
-        } else {
-          const relPath = patch.relPath ?? old.relPath;
-          next = {
-            ...old,
-            relPath,
-            title: patch.title ?? old.title,
-            id: pdfDocId(old.repoPath, relPath),
-          };
-          nextId = next.id;
+        if (index === -1) {
+          if (!prev.closed.some(entry => entry.tab.id === id)) return prev;
+          const closed = prev.closed.map(entry => entry.tab.id === id
+            ? { ...entry, tab: tabBehavior(entry.tab).update(patch) } : entry);
+          return { ...prev, closed: closed.filter(entry => !prev.tabs.some(tab => tab.id === entry.tab.id)) };
         }
-        const tabs = prev.tabs.map((tab, i) => (i === index ? next : tab));
+        const old = prev.tabs[index];
+        const next = tabBehavior(old).update(patch);
+        const nextId = next.id;
+        const tabs = dedupeTabs(prev.tabs.map((tab, i) => (i === index ? next : tab)));
         const activeId = prev.activeId === old.id ? nextId : prev.activeId;
         const split = prev.split
           ? {
@@ -548,35 +547,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               rightId: prev.split.rightId === old.id ? nextId : prev.split.rightId,
             }
           : null;
-        return { ...prev, tabs, activeId, split };
+        return { ...renameHistory(prev, id, nextId), tabs, activeId, split: split && split.leftId !== split.rightId ? split : null };
       });
     },
     [],
   );
 
-  const openInSplit = useCallback((id: string) => {
-    setState((prev) => {
-      if (!prev.tabs.some((tab) => tab.id === id)) return prev;
-      if (prev.split) {
-        if (prev.split.leftId === id) {
-          return { ...prev, activeId: id, split: { ...prev.split, focused: "left" } };
-        }
-        if (prev.split.rightId === id) {
-          return { ...prev, activeId: id, split: { ...prev.split, focused: "right" } };
-        }
-        return { ...prev, activeId: id, split: { ...prev.split, rightId: id, focused: "right" } };
-      }
-      const other = prev.activeId && prev.activeId !== id
-        ? prev.activeId
-        : prev.tabs.find((tab) => tab.id !== id)?.id;
-      if (!other) return prev;
-      return {
-        ...prev,
-        activeId: id,
-        split: { leftId: other, rightId: id, focused: "right" },
-      };
-    });
-  }, []);
+  const openInSplit = useCallback((id: string, side?: PaneSide) => {
+    setState(prev => prev.tabs.some(tab => tab.id === id) ? place(prev, id, side) : prev);
+  }, [setState]);
 
   const closeSplit = useCallback(() => {
     setState((prev) => {
@@ -602,14 +581,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const closeVaultDocs = useCallback((vaultPath: string) => {
-    const key = normalizePath(vaultPath);
-    // Old diary tabs may carry a parent note vault as `vaultPath`; close by the
-    // note's absolute path as well, not only by the tab's vault root.
-    const ids = stateRef.current.tabs
-      .filter((tab) => tab.kind !== "pdf" && (
-        normalizePath(tab.vaultPath) === key
-        || isSameOrInsidePath(vaultPath, tab.path)
-      ))
+    commit(prev => forgetLibraries(prev, ref =>
+      (ref.kind === "note" || ref.kind === "canvas") && normalizePath(ref.vaultPath) === normalizePath(vaultPath)));
+    const { tabs, closed } = stateRef.current;
+    const ids = [...tabs, ...closed.map(entry => entry.tab)]
+      .filter((tab) => tabBehavior(tab).belongsToVault(vaultPath))
       .map((tab) => tab.id);
     removeDocs(ids);
   }, [removeDocs]);
@@ -622,7 +598,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const closePdfDocsExcept = useCallback((repoPath: string) => {
     const key = normalizePath(repoPath);
-    const ids = stateRef.current.tabs
+    commit(prev => forgetLibraries(prev, ref => ref.kind === "pdf" && normalizePath(ref.repoPath) !== key));
+    const { tabs, closed } = stateRef.current;
+    const ids = [...tabs, ...closed.map(entry => entry.tab)]
       .filter((tab) => tab.kind === "pdf" && normalizePath(tab.repoPath) !== key)
       .map((tab) => tab.id);
     removeDocs(ids);
@@ -632,16 +610,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       state,
+      setSplitRatio, navigateHistory, cycleTab, reopenClosed,
       openDocumentIds,
+      sessions,
+      dirtyIds,
       hydrate,
+      setGrowthView,
       showModule,
       setLibrary,
       openDoc,
       activateDoc,
+      prepareClose,
+      flushTab,
       closeDoc,
       closeOthers,
       closeAll,
-      removeDocs,
+      invalidateDocs: removeDocs,
       reorderDocs,
       updateDoc,
       openInSplit,
@@ -654,12 +638,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }),
     [
       state,
+      setSplitRatio, navigateHistory, cycleTab, reopenClosed,
       openDocumentIds,
+      sessions,
+      dirtyIds,
       hydrate,
+      setGrowthView,
       showModule,
       setLibrary,
       openDoc,
       activateDoc,
+      prepareClose,
+      flushTab,
       closeDoc,
       closeOthers,
       closeAll,
@@ -676,7 +666,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+  return (
+    <WorkspaceContext.Provider value={value}>
+      <DirtyContext.Provider value={reportDirty}>{children}</DirtyContext.Provider>
+      {confirmation}
+    </WorkspaceContext.Provider>
+  );
 }
 
 export function useWorkspace(): WorkspaceContextValue {

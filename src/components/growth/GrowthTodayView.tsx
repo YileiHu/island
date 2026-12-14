@@ -8,7 +8,7 @@ import DiaryRenameModal from "../DiaryRenameModal";
 import { RenameButton } from "../RenameModal";
 import EmptyState from "../EmptyState";
 import { SkeletonRows } from "../Skeleton";
-import Spinner from "../Spinner";
+import TideLoader from "../TideLoader";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -18,6 +18,7 @@ import { openEmbedTarget } from "../../lib/openDocument";
 import { dateKey } from "../../lib/dates";
 import { clearDiaryArchiveCache } from "../../lib/diaryCache";
 import { useElementSize } from "../useElementSize";
+import { ENGRAVED_FONT } from "./displayTitle";
 import type {
   GrowthSeason,
   GrowthTask,
@@ -179,7 +180,7 @@ export default function GrowthTodayView({
       }
       await window.desktop.deleteNotes([targetPath]);
       // A tab pointed at the file would save it back into existence.
-      workspace.closeDoc(noteDocId(targetPath));
+      workspace.invalidateDocs([noteDocId(targetPath)]);
       setTodayPath(null);
       if (vaultPath) clearDiaryArchiveCache(vaultPath);
       showToast(t["vault.trashed"]);
@@ -295,11 +296,7 @@ export default function GrowthTodayView({
       );
     }
     return (
-      <Suspense fallback={(
-        <div className="h-full flex items-center justify-center">
-          <Spinner size={20} className="text-muted" />
-        </div>
-      )}>
+      <Suspense fallback={<TideLoader className="h-full" label={t["loading.diary"]} />}>
         <NoteEditor
           key={todayPath}
           vaultPath={vaultPath}
@@ -355,21 +352,25 @@ export default function GrowthTodayView({
               {canWrite && <WritingFocusButton active={focused} onToggle={toggleFocus} />}
             </div>
             <div className="mt-1 flex items-center gap-1">
-              <h2 className="mr-1 truncate font-serif text-3xl font-semibold leading-snug text-primary" title={title}>
+              <h2
+                className="mr-1 truncate text-3xl font-semibold leading-snug text-primary"
+                style={{ fontFamily: ENGRAVED_FONT }}
+                title={title}
+              >
                 {title}
               </h2>
               {diaryReady && todayPath && (
                 <>
                   <Button
                     variant="ghost"
-                    size="icon-xs"
+                    size="icon-sm"
                     active={starred.has(today)}
                     aria-pressed={starred.has(today)}
                     title={starLabel}
                     aria-label={starLabel}
                     onClick={() => void toggleStar(today)}
                   >
-                    <Star size={15} fill={starred.has(today) ? "currentColor" : "none"} />
+                    <Star size={14} fill={starred.has(today) ? "currentColor" : "none"} />
                   </Button>
                   <RenameButton onClick={() => setRenamePath(todayPath)} />
                 </>

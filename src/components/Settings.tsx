@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Database, Keyboard, LayoutGrid, Palette, PartyPopper, RotateCcw, Search, SlidersHorizontal, SquarePen, Wrench } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { Check, Database, Keyboard, LayoutGrid, Palette, RotateCcw, Search, SlidersHorizontal, SquarePen, Wrench } from "lucide-react";
 import { useT } from "../i18n";
 import { useTheme } from "../theme/ThemeProvider";
 import { DEFAULT_THEME_ID } from "../shared/themes";
 import { useSettings } from "../lib/settings";
 import { scrollBehavior } from "../lib/motion";
-import { useWorkspace } from "../lib/workspace/WorkspaceProvider";
+import type { SystemPageProps } from "./SystemPane";
 import {
-  SETTINGS_OPEN_EVENT,
+  SETTINGS_LABELS,
+  type SettingsTarget,
   isSettingsCategory,
   type SettingsCategory,
 } from "../lib/settingsNavigation";
@@ -30,16 +31,15 @@ import ExternalSection from "./settings/ExternalSection";
 import ShortcutsSection from "./settings/ShortcutsSection";
 import PdfSection from "./settings/PdfSection";
 import CanvasSection from "./settings/CanvasSection";
-import type { VaultEntry } from "../types";
 
 const CATEGORY_KEY = "ui_settings_category";
 
-export default function Settings({ active, vaults }: { active: boolean; vaults: VaultEntry[] }) {
+export default function Settings({ active, toolbarScope, trailing, target }: SystemPageProps & { target?: SettingsTarget }) {
   const { t, setLang } = useT();
   const { setTheme, setMode } = useTheme();
   const { reset } = useSettings();
-  const { showModule } = useWorkspace();
   const [category, setCategory] = useState<SettingsCategory>(() => {
+    if (target) return target.category;
     try {
       const saved = localStorage.getItem(CATEGORY_KEY);
       return isSettingsCategory(saved) ? saved : "general";
@@ -69,26 +69,18 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
     return () => window.removeEventListener("settings-saved", handler);
   }, [flashSaved]);
 
-  // Other modules (growth empty states) can jump straight to a category and
-  // scroll to a specific block inside it.
-  useEffect(() => {
-    const handler = (event: Event) => {
-      const detail = (event as CustomEvent<{ category?: unknown; anchor?: unknown }>).detail;
-      if (!isSettingsCategory(detail?.category)) return;
-      setCategory(detail.category);
-      showModule("settings");
-      if (typeof detail.anchor === "string" && detail.anchor) {
-        requestAnimationFrame(() => {
-          document.getElementById(detail.anchor as string)?.scrollIntoView({
-            behavior: scrollBehavior(),
-            block: "start",
-          });
-        });
-      }
-    };
-    window.addEventListener(SETTINGS_OPEN_EVENT, handler);
-    return () => window.removeEventListener(SETTINGS_OPEN_EVENT, handler);
-  }, [showModule]);
+  // A fresh target can address an already open tab, including the same
+  // category twice. Plain tab activation must not replay the jump.
+  useLayoutEffect(() => {
+    if (!target) return;
+    setCategory(target.category);
+    const anchor = target.anchor;
+    if (!anchor) return;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(anchor)?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
 
   const handleReset = async () => {
     await reset();
@@ -105,24 +97,24 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
     {
       title: t["settings.groupPersonal"],
       items: [
-        { key: "general", label: t["settings.catGeneral"], icon: SlidersHorizontal },
-        { key: "appearance", label: t["settings.catAppearance"], icon: Palette },
+        { key: "general", label: t[SETTINGS_LABELS.general], icon: SlidersHorizontal },
+        { key: "appearance", label: t[SETTINGS_LABELS.appearance], icon: Palette },
       ],
     },
     {
       title: t["settings.groupWorkspace"],
       items: [
-        { key: "vaults", label: t["settings.catLibrary"], icon: Database },
-        { key: "editor", label: t["settings.catEditor"], icon: SquarePen },
-        { key: "canvas", label: t["settings.catCanvas"], icon: LayoutGrid },
-        { key: "search", label: t["settings.catSearch"], icon: Search },
+        { key: "vaults", label: t[SETTINGS_LABELS.vaults], icon: Database },
+        { key: "editor", label: t[SETTINGS_LABELS.editor], icon: SquarePen },
+        { key: "canvas", label: t[SETTINGS_LABELS.canvas], icon: LayoutGrid },
+        { key: "search", label: t[SETTINGS_LABELS.search], icon: Search },
       ],
     },
     {
       title: t["settings.groupTools"],
       items: [
-        { key: "shortcuts", label: t["settings.catShortcuts"], icon: Keyboard },
-        { key: "external", label: t["settings.catExternal"], icon: Wrench },
+        { key: "shortcuts", label: t[SETTINGS_LABELS.shortcuts], icon: Keyboard },
+        { key: "external", label: t[SETTINGS_LABELS.external], icon: Wrench },
       ],
     },
   ];
@@ -139,15 +131,10 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
         <Check size={14} aria-hidden />{t["settings.saved"]}
       </span>
     ),
-    trailing: (
-      <Button variant="ghost" size="sm" onClick={() => showModule("changelog")}>
-        <PartyPopper size={15} />
-        {t["changelog.title"]}
-      </Button>
-    ),
-  }), [label, saved, showModule, t]);
+    trailing,
+  }), [label, saved, trailing, t]);
 
-  useToolbarContribution("module:settings", toolbar);
+  useToolbarContribution(toolbarScope, toolbar);
 
   return (
     <div className="h-full flex">

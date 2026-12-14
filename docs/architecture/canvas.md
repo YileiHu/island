@@ -59,7 +59,7 @@
 - 写入先落到同目录唯一临时文件再 `rename`，避免半截文件；私密库走加密写入。
 - `CanvasEditor.doSave` 成功后更新 `modifiedAtRef` 并 `notifyCanvasSaved`；失败若匹配 `CANVAS_MISSING` 进入 `missing` 状态。
 - 冲突弹窗只给两个选择：重新加载磁盘版本（丢弃本地）或覆盖保存。
-- 自动保存由 `useAutosaveTimer` + `autosave_delay` 驱动；`Ctrl+S` 立即保存；标签卸载时若仍 dirty 会再保存一次。
+- 自动保存由 `useAutosaveTimer` + `autosave_delay` 驱动；`Ctrl+S` 立即保存；切走时保留待保存实例，关闭前由工作区等待保存，冲突交给白板弹窗。
 
 ## 两种 CanvasGroup
 
@@ -163,7 +163,8 @@
 
 - `loadEmbed` → `loadCanvas`（`src/components/embeds/loader.ts`）：用缓存的 `listCanvases` 按规范化绝对路径或标题解析文件（允许省略 `.json`）；`readCanvas` 后 `parseCanvas`；返回 `loading` / `ready` / `missing` / `corrupt` / `error`。
 - 文档缓存按绝对路径键；`canvas:changed` 清掉该 vault 的列表与文档，`canvas:saved` 只清被保存的文档；私密库锁定调用 `clearVaultEmbedCache`，避免缓存解密内容。
-- `EmbedCard` 只对非空画布 `React.lazy` 加载 `CanvasEmbedPreview`；空画布（`nodes` 和 `groups` 都为空）直接显示 `embed.emptyCanvas` 占位，不引入 `@xyflow/react` chunk。图片和 PDF 封面另有 `loading="lazy"`；白板嵌入没有视口级 `IntersectionObserver`，懒加载发生在 chunk 和数据层，见源码。
+- `EmbedCard` 在接近视口时通过 `IntersectionObserver` 触发加载，只有非空画布才由 `React.lazy` 加载 `CanvasEmbedPreview`。空画布显示 `embed.emptyCanvas` 占位。
+- 资料库缩略图与白板编辑器共用 `useCanvasLibrary` 持有的解析器。每次先读当前 JSON 和冲突时间戳，仅普通库原文相同、无需迁移且解析成功的文档可复用，最多五份。私密白板不参与。
 - `CanvasEmbedPreview` 是只读 React Flow：不拖动、不连接、不可选、不滚轮缩放；`ConnectionMode.Loose` 与编辑器一致；打开后 `fitView({ padding: 0.08, maxZoom: 1 })`，卡片尺寸变化时用 `ResizeObserver` 120ms 防抖后重新 fit。
 - 尺寸：默认宽 600（`EMBED_SIZE_MAX`），高约 0.66 倍，可调 300–600；可编辑时工具栏可改宽度和 caption。
 - 点击：`EmbedCard` 的覆盖按钮把 `{ kind: "canvas", path, title }` 交给 `DocumentPane`，由 `makeCanvasDoc` 打开精确文件；`path` 是加载器解析出的绝对路径。

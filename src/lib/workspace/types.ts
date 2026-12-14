@@ -1,4 +1,8 @@
-export type ModuleId = "growth" | "library" | "settings" | "changelog";
+import type { SettingsTarget } from "../settingsNavigation";
+
+export type ModuleId = "growth" | "library";
+
+export type GrowthViewKey = "today" | "diary" | "capabilities" | "challenges" | "chronicle";
 
 export type PaneSide = "left" | "right";
 
@@ -29,7 +33,50 @@ export interface CanvasDocTab {
   title: string;
 }
 
-export type DocTab = NoteDocTab | PdfDocTab | CanvasDocTab;
+export type FileTab = NoteDocTab | PdfDocTab | CanvasDocTab;
+export type GrowthDetailKind = "capability" | "challenge" | "artifact";
+
+export interface GrowthTab {
+  kind: "growth";
+  id: string;
+  detailKind: GrowthDetailKind;
+  entityId: number;
+  createdAt: string;
+  title: string;
+}
+
+export function growthTabId(kind: GrowthDetailKind, id: number): string {
+  return `growth::${kind}::${id}`;
+}
+
+export function makeGrowthTab(detailKind: GrowthDetailKind, entityId: number, createdAt: string, title: string): GrowthTab {
+  return { kind: "growth", id: growthTabId(detailKind, entityId), detailKind, entityId, createdAt, title };
+}
+
+export type SystemPage = "settings" | "changelog";
+export interface SystemTab {
+  kind: "system";
+  id: string;
+  page: SystemPage;
+  /** A one-time jump from another page, never persisted. */
+  settingsTarget?: SettingsTarget;
+}
+
+export function makeSystemTab(page: SystemPage): SystemTab {
+  return { kind: "system", id: "system::" + page, page };
+}
+
+export type WorkspaceTab = FileTab | GrowthTab | SystemTab;
+
+export interface PaneProps<T extends WorkspaceTab> {
+  tab: T;
+  focused: boolean;
+  visible: boolean;
+  parked: boolean;
+  toolbarScope: string;
+  splitOpen: boolean;
+  onFocus: () => void;
+}
 
 export type LibraryRef =
   | { kind: "note"; vaultPath: string }
@@ -52,7 +99,7 @@ export interface SplitState {
 
 export interface WorkspaceState {
   module: ModuleId;
-  tabs: DocTab[];
+  tabs: WorkspaceTab[];
   activeId: string | null;
   split: SplitState | null;
   library: LibraryRef;

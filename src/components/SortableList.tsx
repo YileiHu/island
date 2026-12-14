@@ -22,7 +22,15 @@ import DragPreview from "./DragPreview";
 
 type SortDirection = "vertical" | "horizontal";
 
+/** Returning true on drop consumes the gesture before in-list sorting. */
+export interface ExternalDrop {
+  start: (event: DragStartEvent) => void;
+  drop: (event: DragEndEvent) => boolean;
+  cancel: () => void;
+}
+
 interface Props<T> {
+  externalDrop?: ExternalDrop;
   items: T[];
   itemId: (item: T) => string;
   onReorder: (fromIndex: number, toIndex: number) => void;
@@ -79,6 +87,7 @@ export default function SortableList<T>({
   items,
   itemId,
   onReorder,
+  externalDrop,
   renderItem,
   renderOverlay,
   className = "",
@@ -95,10 +104,12 @@ export default function SortableList<T>({
 
   const handleDragStart = (event: DragStartEvent) => {
     setActiveId(String(event.active.id));
+    externalDrop?.start(event);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveId(null);
+    if (externalDrop?.drop(event)) return;
     const { active, over } = event;
     if (!over || active.id === over.id) return;
     const from = ids.indexOf(String(active.id));
@@ -114,7 +125,7 @@ export default function SortableList<T>({
       collisionDetection={closestCenter}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
-      onDragCancel={() => setActiveId(null)}
+      onDragCancel={() => { setActiveId(null); externalDrop?.cancel(); }}
     >
       <SortableContext
         items={ids}

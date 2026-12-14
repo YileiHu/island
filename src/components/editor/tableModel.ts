@@ -388,18 +388,3 @@ export function flatTableCells(model: TableModel): TableCellHit[] {
   }
   return out;
 }
-
-export function sameTableModel(a: TableModel, b: TableModel): boolean {
-  if (a.from !== b.from || a.to !== b.to) return false;
-  if (a.rows.length !== b.rows.length) return false;
-  for (let r = 0; r < a.rows.length; r++) {
-    const ra = a.rows[r];
-    const rb = b.rows[r];
-    if (ra.lineFrom !== rb.lineFrom || ra.cells.length !== rb.cells.length) return false;
-    for (let c = 0; c < ra.cells.length; c++) {
-      if (ra.cells[c].text !== rb.cells[c].text) return false;
-    }
-  }
-  if (a.alignments.length !== b.alignments.length) return false;
-  return a.alignments.every((value, index) => value === b.alignments[index]);
-}

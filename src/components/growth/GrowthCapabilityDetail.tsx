@@ -1,3 +1,5 @@
+import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
+import { makeGrowthTab } from "../../lib/workspace/types";
 import { useGrowthMilestone } from "../../lib/useGrowthMilestone";
 import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
@@ -82,6 +84,7 @@ export default function GrowthCapabilityDetail({
   onTaskToggled,
 }: Props) {
   const { t } = useT();
+  const splitMenu = useSplitMenu();
   const showToast = useToast();
   const { togglingIds, toggle } = useGrowthTaskActions(onChanged, onTaskToggled);
   const [evidence, setEvidence] = useState<GrowthEvidence[]>([]);
@@ -276,6 +279,7 @@ export default function GrowthCapabilityDetail({
         title={event.row.title}
         tooltip={event.row.title}
         meta={challenge && <span className="shrink-0 text-caption text-secondary">{t[CHALLENGE_STATUS_KEYS[event.row.status]]}</span>}
+        menuItems={splitMenu(makeGrowthTab(event.kind, event.row.id, event.row.createdAt, event.row.title))}
         onPrimaryClick={() => challenge ? onOpenChallenge(event.row) : onOpenArtifact(event.row)}
       />
     );
@@ -360,6 +364,7 @@ export default function GrowthCapabilityDetail({
           {visibleChallenges.map((challenge) => (
             <ItemRow
               key={challenge.id}
+              menuItems={splitMenu(makeGrowthTab("challenge", challenge.id, challenge.createdAt, challenge.title))}
               onPrimaryClick={() => onOpenChallenge(challenge)}
               leading={
                 <GrowthGradeMark

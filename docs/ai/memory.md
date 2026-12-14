@@ -1,19 +1,18 @@
 # 项目记忆
 
-> 最后核对：v2.2.2（2026-12-13）。历史按需搜 [决策归档](decisions-archive.md)。
+> 最后核对：v2.3.0（2026-12-14）。
 
 ## 1. 当前状态
 
 - 版本 `2.2.2`：Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3；安卓同步任务、日记和照片。UI 手动验收。
-- 进程边界：渲染层没有 Node 权限，所有 DB / 文件操作经 `window.desktop` IPC；跨进程模型只在 `src/shared/models.ts`，DB 行在 `electron/database.ts` 边界映射成 camelCase + boolean。
-- 文档分层见 `docs/index.md`。
+- 渲染层无 Node，DB / 文件走 `window.desktop` IPC。跨进程模型只在 `src/shared/models.ts`，`electron/database.ts` 映射为 camelCase + boolean。
 - 编辑器：Markdown 源码是唯一持久化；阅读 markdown-it、编辑 CodeMirror 6 decoration；块编辑走 `BlockSession` / container spec。frontmatter 在阅读与编辑视图都是只读卡片。
 - 笔记、PDF、白板、网页共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd`。每项最多属于一个收藏集。
 - 养成：能力是唯一评分锚点；等级 C–SSS 是唯一手动声明。挑战 / 赛季 / 作品 / 任务构成主流程；预测、自知度、说明书、他评、能力前置树、置信系统均已删除。
 - 日记：独立私密仓库（`growth_diary_vault`），普通 Markdown `<vault>/<YYYY>/<YYYY-MM-DD>.md`，无 frontmatter、不进资料库 / SQLite / 养成备份；今天 / 归档两个侧栏页；编年史读取当年热力图。
 - 日记元数据：`diary-activity.json`（userData，日期 + 字数，锁定可读）；`<vault>/.vault-meta` 下的 `diary-marks.json`（星标日期）与 `diary-names.json`（展示名，用于日记工具栏、归档列表和热力图提示）；侧车仅解锁态读写。
-- UI：语义 token；Button 5 variant × 4 size；Modal 表单与媒体；`ItemRow` 行尾无操作，内容弹窗无删除；`docs:check` 校验控件复用。
-- 工作区：`workspace_v1` 保存现场，hydrate 合并旧标签并丢弃缺失文件；关闭行为 / 托盘 / 开机启动可配置；全局「呼出主界面」快捷键。
+- UI：语义 token，复用控件，`ItemRow` 行尾无操作，内容弹窗无删除。详见 `ui-kit.md`。
+- `workspace_v1` 恢复时过滤失效文件。
 - 数据：SQLite 只做索引与事务数据；收藏集 / 白板分组 / 日记星标用 `.vault-meta` sidecar；养成备份 `growth-backup` 当前 v5。
 - 外部仓库：`D:\MyDocuments\MyNotes` 是独立 git 仓库，收录 `ComputerScience/`、`GameDeveloping/`；`Life/` 被忽略，永不 `git add -f`。
 
@@ -27,7 +26,7 @@
 - 仅 `WorkspaceProvider.hydrate` 冷启动回日历。聚焦与托盘恢复保留现场，托盘重建用 `createWindow(true)` 传 `?restore-workspace=1`。
 - 托盘驻留/`--hidden` 启动时没有主窗口：`window-all-closed` 必须放行，否则关掉快速记录小窗会把应用一起退出。
 - `app.setLoginItemSettings` 只在打包版写（开发模式注册的是 electron.exe）；托盘图标依赖 `public/icon-16.png` 被打包。
-- 私密库锁定后标签会关闭、索引不可用；不要把它当 bug。
+- 私密库锁定后关闭标签、停用索引。
 - 白板标签用 `display:none` 隐藏；React Flow 会写内联 `visibility`，祖先 visibility 方案无效。
 - 资料库 `CanvasGroup`（侧栏分组）与画布 `CanvasGroup`（内部容器）是两个类型，不要混用。
 - 编辑器块编辑必须走 `BlockSession`/container spec；直接 focus 子编辑器会破坏选区恢复。
@@ -39,9 +38,6 @@
 更多见 [排错](../guides/troubleshooting.md)。
 
 ## 3. 最近决策
-
-> 窗口：D-151 起；更早见归档与索引。
-
 - **D-151** `PdfRepo` 独占 PDF 库运行态；扫描与监听绑定激活实例，过期任务不写索引、不清封面、不发事件。
 - **D-152** 养成替换前必须生成可恢复的备份：与导入共用格式、媒体与体积规则，内存库试恢复并确认发布成功后才替换。
 - **D-153** 实时预览装饰合并改用 `RangeSet.update`：只替换受影响窗口，复用未变化的装饰块。
@@ -76,11 +72,11 @@
 - **D-183** 设置 → 仓库可清理未引用图片（仅一小时前、删前重扫、进回收站、排除日记）。
 - **D-184** 安卓经配对 HTTPS 同步任务（含安排日期）与日记。日记须解锁，任务按字段防冲突。
 
-- **D-185** 赛季段位取代海报，最高 Genesis 600 分；结算冻结 `final_tier`；挑战必挂赛季。
+- **D-185 / D-219** 挑战必挂赛季，结算冻结 `final_tier`。600 分 Genesis，700 分满条获首星。
 - **D-186** `getGrowthState` 按自然季度自动建当前赛季，禁手建/删除，编辑弹窗可改名和结算。无主题色和封面，编年史四槽缺位用空盾牌。
 - **D-189** 挑战按难度 C–SSS 计 25/40/50/75/100/150 分；取消高难度概念与标题强调；难度提示综合能力/工作量/意义。
 - **D-190** 段位徽章 = 统一底板 + 各档浮雕；段位色进 `SEASON_RANK_COLORS`。
-- **D-191** 资料库搜索和创建常驻，统一侧栏折叠与分屏焦点。
+- **D-191** 创建常驻，统一侧栏折叠与分屏焦点。
 - **D-192** 今天页专注时临时隐藏两栏，日记锁定不影响任务。
 - **D-193** 专注写作保留分屏挂载，PDF 进度限本次会话。
 - **D-194** 单模式主题锁定显示，保留色彩偏好。动效遵循系统设置。
@@ -89,28 +85,35 @@
 - **D-197** 网站摘要与备注分列，旧资源按需抓取。
 - **D-198** 侧栏顶部切库。
 - **D-199** 能力按领域分组，窄屏清单优先。
-- **D-200** 养成详情改独立页。
 - **D-201** 心得替代旧备注，独立于证据。
 - **D-202** 移除能力三属性，心得改双卡。
-- **D-203** 赛季积分动态按来源筛选、按日分页。
 - **D-204** 侧栏切模块，页签按分屏、最近访问顺序回退。
-- **D-205** 面包屑保留文档标签。
+- **D-206** 工作区统一标签注册、会话与关闭检查。
+- **D-207** 能力、挑战、作品详情接入全局标签。
+- **D-208** 面包屑按收藏集或白板分组导航。
+- **D-209** 窗格导航、恢复标签、拖拽分屏。
+- **D-210** 设置、公告改用系统标签。
+- **D-211** 外壳与正文共用色板。
+- **D-212** 按标签恢复，索引先行，编辑器延迟初始化，私密正文不预读。
+- **D-213** PDF 按行虚拟化，笔记图片近屏加载，查看器用原图。
+- **D-214** 灯塔随 HTML 首屏显示，工作区恢复后淡出。
+- **D-215** 内容加载用潮汐，资料库后台刷新用顶部进度条。
+- **D-216** 全局搜索仅查普通库，Worker 只读。
+- **D-217** 资料库漏斗筛选，Ctrl+F 归编辑器。
+- **D-203 / D-218** 赛季目标、晋级时间线、来源分数筛选与按日分页。
 
 ## 4. 历史决策
-
-- [decisions-archive.md](decisions-archive.md)、[decisions-index.md](decisions-index.md)。
-- 只按 D-id 或关键词检索历史，勿整篇读。新决策写一行，旧结论进索引或归档。
+- 查[索引](decisions-index.md)，按词搜[归档](decisions-archive.md)，勿通读。
 
 ## 5. 进行中 / 待办
 
-- 无已知进行中重构。
-- 可选后续（未排期）：为编辑器/白板补最小自动化冒烟；评估是否把 md smoke test 的 esbuild 固定为 devDependency。
+- 可选后续：编辑器/白板冒烟，评估固定 md smoke test 的 esbuild 依赖。
 
 ## 6. 更新协议
 
 - **小改**（调色、局部布局、单组件行为、普通 bugfix）：只改代码，不动文档。
 - **契约变化**（IPC/DB/设置/快捷键/主题/i18n）：`npm run docs` + `npm run docs:check`。
-- **整块功能/重构**：更新对应 `docs/architecture/*`；在本文件「最近决策」加一行；被取代的旧结论从索引移除（历史原文留在 archive），不要把详情粘回本文件。
+- **功能/重构**：更新架构文档，最近决策加一行，旧结论移出索引、原文留档。
 - **发布**：更新 changelog 与版本；刷新「最后核对」；`npm run release:win`。
-- **发现新坑**：在 [排错](../guides/troubleshooting.md) 补条目，这里只留一句索引。
+- **发现新坑**：补[排错](../guides/troubleshooting.md)，此处留索引。
 - **预算**：本文件 ≤10 KB；勿录流水、API、表结构或决策原文。

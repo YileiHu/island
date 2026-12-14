@@ -10,6 +10,7 @@ import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
 import Modal from "../Modal";
 import Spinner from "../Spinner";
+import TideLoader from "../TideLoader";
 
 interface Props {
   open: boolean;
@@ -119,10 +120,7 @@ export default function AttachmentCleanupModal({ open, vaults, onClose, onTrashe
       }
     >
       {phase === "scanning" && (
-        <div className="flex items-center justify-center gap-2 py-10 text-body text-muted">
-          <Spinner />
-          <span>{t["attachments.gcScanning"]}</span>
-        </div>
+        <TideLoader scene="dialog" className="py-10" label={t["attachments.gcScanning"]} />
       )}
 
       {phase === "error" && (

@@ -1,13 +1,16 @@
+import { documentModules } from "../../lib/documentPreload";
+import { startLoad } from "../../lib/loadTiming";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EditorState, type Text as CMText, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { indentUnit, syntaxTreeAvailable } from "@codemirror/language";
-import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Columns3, Pencil, Plus } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Columns3, Pencil, Plus } from "lucide-react";
 import { useT } from "../../i18n";
 import type { Translation } from "../../i18n/zh";
 import { useToast } from "../../lib/toast";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useSettings } from "../../lib/settings";
+import { createSessionSlot, useTabGuard } from "../../lib/workspace/sessions";
 import { useAutosaveTimer } from "../../lib/useAutosave";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
@@ -16,7 +19,7 @@ import Button from "../Button";
 import { DropdownMenu, DropdownMenuItem } from "../DropdownMenu";
 import RenameModal, { RenameButton } from "../RenameModal";
 import SegmentedToggle from "../SegmentedToggle";
-import Spinner from "../Spinner";
+import TideLoader from "../TideLoader";
 import SaveStatus, { type SaveProgress } from "../SaveStatus";
 import {
   buildExtensions, indentCompartment, schemeCompartment, wrapCompartment,
@@ -53,7 +56,7 @@ import { splitFrontmatter } from "../../shared/frontmatter";
 
 // Reading view pulls in markdown-it, KaTeX and highlight.js — load it the
 // first time the user switches to read mode.
-const MarkdownPreview = lazy(() => import("./MarkdownPreview"));
+const MarkdownPreview = lazy(documentModules.preview);
 
 type EditorMode = "edit" | "read";
 
@@ -97,13 +100,11 @@ interface Props {
   notePath: string;
   title: string;
   focused: boolean;
+  parked?: boolean;
   toolbarScope: string;
   /** Tab chrome; omitted in embedded mode. */
   splitOpen?: boolean;
   onToggleSplit?: () => void;
-  onBackToLibrary?: () => void;
-  /** Overrides the tab toolbar's back tooltip, e.g. "Back to diary". */
-  backLabel?: string;
   /** Diary tabs only: flip to the nearest written entry on either side. */
   diaryNeighbors?: {
     previous: { date: string | null; onOpen: () => void };
@@ -293,16 +294,22 @@ function nearestRenderedTokenTop(
   return bestTop;
 }
 
+const useNoteSession = createSessionSlot<{
+  mode?: EditorMode;
+  anchor?: number;
+  head?: number;
+  scrollTop?: number;
+}>(() => ({}));
+
 export default function NoteEditor({
   vaultPath,
   notePath,
   title,
   focused,
+  parked = false,
   toolbarScope,
   splitOpen,
   onToggleSplit,
-  onBackToLibrary,
-  backLabel,
   diaryNeighbors,
   toolbarTitle,
   onRenameDiary,
@@ -320,6 +327,18 @@ export default function NoteEditor({
   const showToast = useToast();
   const { onContextMenu } = useContextMenu();
   const viewRef = useRef<EditorView | null>(null);
+  const deferredEditor = useRef<(() => void) | null>(null);
+  const ensureEditor = useCallback(() => {
+    deferredEditor.current?.();
+    return viewRef.current;
+  }, []);
+  const [previewPath, setPreviewPath] = useState("");
+  const previewTiming = useRef<(() => void) | null>(null);
+  const previewMounted = useCallback(() => {
+    previewTiming.current?.();
+    previewTiming.current = null;
+    setPreviewPath(notePath);
+  }, [notePath]);
   const [calloutDraft, setCalloutDraft] = useState<CalloutDraft | null>(null);
   const [insertDialog, setInsertDialog] = useState<{ request: InsertRequest; kind?: InsertDialogKind } | null>(null);
   const insertRequestRef = useRef<InsertRequest | null>(null);
@@ -402,7 +421,9 @@ export default function NoteEditor({
 
   const { values: settings, ready: settingsReady, get: getSetting } = useSettings();
   const { resolvedMode } = useTheme();
-  const [mode, setMode] = useState<EditorMode>(initialMode ?? "read");
+  const session = useNoteSession();
+  const [mode, setMode] = useState<EditorMode>(initialMode ?? session.mode ?? "read");
+  const [blockOpen, setBlockOpen] = useState(false);
   useEffect(() => {
     const request = insertMenuRequest.current;
     if (request && (!focused || request.fromReading !== (mode === "read"))) closeInsertMenu(false);
@@ -418,7 +439,7 @@ export default function NoteEditor({
     defaultViewAppliedFor.current = notePath;
     pendingReadInsert.current = null;
     setPendingEditFor(null);
-    setMode(initialMode ?? getSetting("default_view"));
+    setMode(initialMode ?? session.mode ?? getSetting("default_view"));
   }, [notePath, settingsReady, getSetting, initialMode]);
   const [ready, setReady] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -435,6 +456,7 @@ export default function NoteEditor({
   const crlfRef = useRef(false);
   const diaryRevisionRef = useRef<string | undefined>(undefined);
   const dirtyRef = useRef(false);
+  const revision = useRef(0);
   const { schedule: scheduleSaveTimer, cancel: cancelSaveTimer } = useAutosaveTimer();
   const saveNowRef = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
   const saveInFlight = useRef<Promise<boolean> | null>(null);
@@ -683,8 +705,31 @@ export default function NoteEditor({
     saveNowRef.current = doSave;
   }, [doSave]);
 
+  const tabSession = useTabGuard(dirty || saveProgress === "saving" || blockOpen, {
+    revision: () => revision.current,
+    pending: () => dirtyRef.current || !!saveInFlight.current
+      || !!(viewRef.current && containerSession(viewRef.current.state)),
+    prepare: async () => {
+      const view = viewRef.current;
+      if (!view || renamingFile.current) return false;
+      if (containerSession(view.state)) commitActiveBlock(view, false, true);
+      if (containerSession(view.state)) return false;
+      const saved = await saveNowRef.current();
+      return saved ? true : "discard";
+    },
+  });
+
+  // A parked block must transfer its buffer to the main document before autosave.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (parked && view && containerSession(view.state)) {
+      commitActiveBlock(view, false, true);
+    }
+  }, [parked]);
+
   // The delay is read per edit so a settings change never rebuilds the editor.
   const scheduleSave = useCallback(() => {
+    revision.current++;
     dirtyRef.current = true;
     setDirty(true);
     scheduleSaveTimer(() => { void saveNowRef.current(); }, getSetting("autosave_delay"));
@@ -692,9 +737,24 @@ export default function NoteEditor({
 
   // ---- Editor lifecycle ----
 
+  // Wait for the lazy preview to commit. Early editing actions can claim
+  // the same one-shot initializer synchronously.
+  useLayoutEffect(() => {
+    if (!ready || !deferredEditor.current) return;
+    if (mode === "edit") {
+      ensureEditor();
+      return;
+    }
+    if (previewPath !== notePath || parked) return;
+    const idle = window.requestIdleCallback(() => ensureEditor(), { timeout: 1500 });
+    return () => window.cancelIdleCallback(idle);
+  }, [mode, ready, notePath, previewPath, parked, ensureEditor]);
+
   useEffect(() => {
     let cancelled = false;
     setReady(false);
+    setPreviewPath("");
+    previewTiming.current = mode === "read" ? startLoad("note.preview") : null;
     setLoadFailed(false);
     setSaveProgress(null);
     setDirty(false);
@@ -705,7 +765,9 @@ export default function NoteEditor({
     (async () => {
       let note: Awaited<ReturnType<typeof window.desktop.readNote>>;
       try {
+        const finish = startLoad("note.read");
         note = await window.desktop.readNote(notePath);
+        finish();
       } catch {
         if (cancelled) return;
         setLoadFailed(true);
@@ -725,6 +787,15 @@ export default function NoteEditor({
         });
       }
       setDocText(note.content);
+      deferredEditor.current = () => initialize(note);
+      setReady(true);
+    })();
+
+    function initialize(note: Awaited<ReturnType<typeof window.desktop.readNote>>) {
+      const mount = mountRef.current;
+      if (cancelled || !mount || viewRef.current) return;
+      deferredEditor.current = null;
+      const finish = startLoad("note.editor");
       setEditOutline(outlineItemsOf(note.content.split("\n")));
       // With the frontmatter rendered as a card, a caret at position 0 would
       // sit invisibly above it and the first keystroke would corrupt the
@@ -782,10 +853,13 @@ export default function NoteEditor({
         });
       };
       const view = new EditorView({
-        parent: mountRef.current,
+        parent: mount,
         state: EditorState.create({
           doc: note.content,
-          ...(initialAnchor != null ? { selection: { anchor: initialAnchor } } : {}),
+          ...(session.anchor != null ? { selection: {
+            anchor: Math.min(session.anchor, normalizedDoc.length),
+            head: Math.min(session.head ?? session.anchor, normalizedDoc.length),
+          } } : initialAnchor != null ? { selection: { anchor: initialAnchor } } : {}),
           extensions: [
             ...buildExtensions({
               ...baseHooks,
@@ -808,6 +882,9 @@ export default function NoteEditor({
             }),
             editorScrollbar(() => editorScrollLabelRef.current),
             EditorView.updateListener.of((u) => {
+              if (!!containerSession(u.startState) !== !!containerSession(u.state)) {
+                setBlockOpen(!!containerSession(u.state));
+              }
               if (!u.docChanged) return;
               editOutlineScroll.invalidate();
               // Keep the edit-mode outline in sync. Only an edit that touches
@@ -844,11 +921,12 @@ export default function NoteEditor({
         return;
       }
       viewRef.current = view;
-      setReady(true);
-    })();
+      finish();
+    }
 
     return () => {
       cancelled = true;
+      deferredEditor.current = null;
       const view = viewRef.current;
       setCalloutDraft(null);
       const request = insertRequestRef.current;
@@ -864,7 +942,7 @@ export default function NoteEditor({
       }
       if (pendingReadInsert.current?.request.outer === view) pendingReadInsert.current = null;
       if (view && containerSession(view.state)) commitActiveBlock(view, false);
-      void saveNowRef.current();
+      if (!tabSession?.disposed) void saveNowRef.current();
       view?.destroy();
       viewRef.current = null;
       cancelSaveTimer();
@@ -895,15 +973,20 @@ export default function NoteEditor({
   // ---- External modifications reload the doc unless there are unsaved edits ----
 
   useEffect(() => {
-    return window.desktop.onVaultUpdated((changedVault) => {
+    let sequence = 0;
+    return window.desktop.onVaultUpdated((changedVault, changes) => {
       if (norm(changedVault) !== norm(vaultPath) || dirtyRef.current || saveInFlight.current || renamingFile.current) return;
-      const view = viewRef.current;
+      if (changes && !changes.upserted.some(item => norm(item.path) === norm(notePathRef.current))) return;
+      const request = ++sequence;
+      const before = revision.current;
+      const view = ensureEditor();
       if (!view || containerSession(view.state)) return;
       void (async () => {
         try {
           const note = await window.desktop.readNote(notePathRef.current);
           const incoming = note.content.replace(/\r\n/g, "\n");
-          if (dirtyRef.current || saveInFlight.current || renamingFile.current || viewRef.current !== view) return;
+          if (request !== sequence || revision.current !== before || dirtyRef.current || saveInFlight.current
+            || renamingFile.current || viewRef.current !== view || containerSession(view.state)) return;
           crlfRef.current = note.content.includes("\r\n");
           diaryRevisionRef.current = note.diaryRevision ?? undefined;
           if (incoming !== view.state.doc.toString()) {
@@ -919,7 +1002,7 @@ export default function NoteEditor({
         } catch { /* note vanished externally; deletion handled on next save */ }
       })();
     });
-  }, [vaultPath, notePath]);
+  }, [vaultPath, notePath, ensureEditor]);
 
   // ---- Mode switching: restore the viewport to the same region ----
 
@@ -930,7 +1013,7 @@ export default function NoteEditor({
     }
     if (next === mode || (next === "edit" && preparingEdit)) return;
     if (!pendingReadInsert.current) captureScrollAnchor(mode);
-    const view = viewRef.current;
+    const view = ensureEditor();
     if (next === "edit" && view && ready && previewScrollRef.current) {
       setPendingEditFor(notePath);
       return;
@@ -940,7 +1023,7 @@ export default function NoteEditor({
       setDocText(view?.state.doc.toString() ?? "");
     }
     setMode(next);
-  }, [mode, preparingEdit, notePath, ready, captureScrollAnchor]);
+  }, [mode, preparingEdit, notePath, ready, captureScrollAnchor, ensureEditor]);
 
   // App shortcut: only the editor inside the active vault pane reacts (the
   // event carries the vault path).
@@ -1031,7 +1114,7 @@ export default function NoteEditor({
   }, [mode, applyInsert]);
 
   useLayoutEffect(() => {
-    if (mode !== "read" || !ready) return;
+    if (mode !== "read" || !ready || previewPath !== notePath) return;
     // Reading view: measure and restore synchronously — the preview's DOM is
     // committed here, so this lands before the first paint (no top flash)
     const container = previewScrollRef.current;
@@ -1072,7 +1155,7 @@ export default function NoteEditor({
       return;
     }
     container.scrollTop = ratio * Math.max(0, container.scrollHeight - container.clientHeight);
-  }, [mode, ready]);
+  }, [mode, ready, previewPath, notePath]);
 
   useEffect(() => {
     if (mode !== "edit" || !ready || !focused || insertOpen) return;
@@ -1085,7 +1168,7 @@ export default function NoteEditor({
   }, [mode, ready, focused, insertOpen]);
 
   const handleToggleTask = (taskIndex: number) => {
-    const view = viewRef.current;
+    const view = ensureEditor();
     if (!view) return;
     const updated = toggleTaskInSource(view.state.doc.toString(), taskIndex);
     if (updated) {
@@ -1156,13 +1239,31 @@ export default function NoteEditor({
     };
   }, [mode, ready, notePath, editOutline, editOutlineScroll]);
 
+  const restored = useRef(false);
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    if (!ready || !tabSession || parked || (mode === "read" && previewPath !== notePath)) return;
+    const scroller = mode === "edit" ? view?.scrollDOM : previewScrollRef.current;
+    if (!scroller) return;
+    if (!restored.current && session.scrollTop != null && session.mode === mode) {
+      scroller.scrollTop = session.scrollTop;
+      if (mode === "edit") view?.requestMeasure();
+    }
+    restored.current = true;
+    return () => {
+      const selection = (view ?? viewRef.current)?.state.selection.main;
+      if (selection) Object.assign(session, { anchor: selection.anchor, head: selection.head });
+      Object.assign(session, { mode, scrollTop: scroller.scrollTop });
+    };
+  }, [mode, ready, session, tabSession, parked, previewPath, notePath]);
+
   // ---- Inline rename from the toolbar title ----
 
   const [renaming, setRenaming] = useState(false);
 
   const renameNote = async (nextTitle: string) => {
     if (nextTitle === title) return true;
-    const view = viewRef.current;
+    const view = ensureEditor();
     if (!view || !onNoteRenamed) return false;
     renamingFile.current = true;
     try {
@@ -1192,7 +1293,7 @@ export default function NoteEditor({
   const openInsert = useCallback(() => {
     if (insertMenuRequest.current) { closeInsertMenu(); return; }
     if (!ready) return;
-    const outer = viewRef.current;
+    const outer = ensureEditor();
     if (!outer) return;
     const owner = document.activeElement?.closest<HTMLElement>(".cm-editor");
     const view = owner && outer.dom.contains(owner) ? EditorView.findFromDOM(owner) ?? outer : outer;
@@ -1201,7 +1302,7 @@ export default function NoteEditor({
     if (mode === "read") captureScrollAnchor("read");
     insertMenuRequest.current = request;
     setInsertMenuOpen(true);
-  }, [captureInsertRequest, captureScrollAnchor, closeInsertMenu, mode, ready]);
+  }, [captureInsertRequest, captureScrollAnchor, closeInsertMenu, mode, ready, ensureEditor]);
 
   const confirmInsert = useCallback((request: InsertRequest, content: InsertContent) => {
     if (insertRequestRef.current !== request || viewRef.current !== request.outer) return;
@@ -1338,14 +1439,6 @@ export default function NoteEditor({
     );
     const titleNode = embedded ? undefined : (
       <>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => onBackToLibrary?.()}
-          title={backLabel ?? t["workspace.backToLibrary"]}
-        >
-          <ArrowLeft size={16} />
-        </Button>
         {toolbarTitle}
         {ready && (onRenameDiary || onNoteRenamed) && (
           <RenameButton onClick={onRenameDiary ?? (() => setRenaming(true))} />
@@ -1408,8 +1501,8 @@ export default function NoteEditor({
       ),
     };
   }, [
-    backLabel, toolbarTitle, diaryNeighbors, dirty, embedded, mode, canToggleWithShortcut, settings.shortcuts.toggleReadEdit,
-    notePath, onBackToLibrary, onNoteRenamed, onRenameDiary, onToggleSplit, openInsert,
+    toolbarTitle, diaryNeighbors, dirty, embedded, mode, canToggleWithShortcut, settings.shortcuts.toggleReadEdit,
+    notePath, onNoteRenamed, onRenameDiary, onToggleSplit, openInsert,
     ready, saveProgress, splitOpen, switchMode, t, title, blockToolbar.docked, insertMenuOpen,
   ]);
 
@@ -1430,9 +1523,7 @@ export default function NoteEditor({
     <div className="flex-1 flex flex-col min-h-0">
       <div className="flex-1 min-h-0 relative">
         {!ready ? (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <Spinner size={20} className="text-muted" />
-          </div>
+          <TideLoader className="absolute inset-0" label={isDiary ? t["loading.diary"] : t["loading.note"]} />
         ) : null}
         <div
           ref={mountRef}
@@ -1449,12 +1540,9 @@ export default function NoteEditor({
         {blockToolbar.floating}
         {blockToolbar.dialog}
         {mode === "read" && ready && (
-          <Suspense fallback={(
-            <div className="h-full flex items-center justify-center">
-              <Spinner size={20} className="text-muted" />
-            </div>
-          )}>
+          <Suspense fallback={<TideLoader className="h-full" label={isDiary ? t["loading.diary"] : t["loading.note"]} />}>
             <MarkdownPreview
+              onMounted={previewMounted}
               content={docText}
               assetContext={assetContext}
               foldScope={notePath}

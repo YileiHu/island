@@ -14,16 +14,15 @@ import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makePdfDoc, pdfDocId } from "../../lib/workspace/types";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import LibraryTitle from "./LibraryTitle";
-import { DEFAULT_COLLECTION_ICON } from "../../lib/collectionIcons";
 import SearchLimitHint from "./SearchLimitHint";
 import Button from "../Button";
 import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import ConfirmDialog from "../ConfirmDialog";
 import { DropdownMenu, DropdownMenuItem } from "../DropdownMenu";
 import EmptyState from "../EmptyState";
-import SearchInput from "../SearchInput";
 import SelectModeButton from "../SelectModeButton";
-import Spinner from "../Spinner";
+import RefreshBar from "../RefreshBar";
+import TideLoader from "../TideLoader";
 import { useMultiSelect } from "../../lib/useMultiSelect";
 import PdfGridView from "../pdf/PdfGridView";
 import { usePdfDocuments } from "../pdf/PdfDocumentsProvider";
@@ -48,7 +47,7 @@ export default function PdfLibraryContent({
   const { t } = useT();
   const showToast = useToast();
   const pdf = usePdfDocuments();
-  const { openDoc, removeDocs } = useWorkspace();
+  const { openDoc, invalidateDocs } = useWorkspace();
   const [deleteDocTarget, setDeleteDocTarget] = useState<PdfDocument | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [sortOpen, setSortOpen] = useState(false);
@@ -137,7 +136,7 @@ export default function PdfLibraryContent({
               );
               const removed = targets.filter((doc) => succeededIds.has(doc.id));
               if (removed.length > 0) {
-                removeDocs(removed.map((doc) => pdfDocId(pdf.repoPath, doc.relPath)));
+                invalidateDocs(removed.map((doc) => pdfDocId(pdf.repoPath, doc.relPath)));
                 showToast(t["batch.deleted"].replace("{count}", String(removed.length)));
               }
               const failed = targets.length - removed.length;
@@ -161,7 +160,7 @@ export default function PdfLibraryContent({
     try {
       const result = await pdf.removeDocuments([target.id]);
       if (result.allSuccess) {
-        removeDocs([pdfDocId(pdf.repoPath, target.relPath)]);
+        invalidateDocs([pdfDocId(pdf.repoPath, target.relPath)]);
         showToast(t["pdf.trashed"].replace("{name}", target.title));
       } else {
         const failure = result.results.find((entry) => !entry.success);
@@ -173,16 +172,12 @@ export default function PdfLibraryContent({
   };
 
   const title = selectedCollection ? selectedCollection.name : t["pdf.all"];
-  const titleIcon = selectedCollection
-    ? selectedCollection.icon || DEFAULT_COLLECTION_ICON
-    : null;
   const count = selectedCollection ? selectedCollection.pdfPaths.length : pdf.documents.length;
 
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: (
       <LibraryTitle
         title={title}
-        icon={titleIcon}
         count={count}
         parent={selectedCollection ? {
           label: t["library.pdfLibrary"],
@@ -190,9 +185,7 @@ export default function PdfLibraryContent({
         } : undefined}
       />
     ),
-    search: pdf.repoExists && (
-      <SearchInput value={pdf.search} onChange={pdf.setSearch} placeholder={t["pdf.search"]} />
-    ),
+    search: pdf.repoExists ? { id: "pdf", value: pdf.search, onChange: pdf.setSearch, placeholder: t["pdf.search"] } : undefined,
     controls: pdf.repoExists && (
       <>
         <Button
@@ -263,16 +256,14 @@ export default function PdfLibraryContent({
     ),
   }), [
     count, pdf, pdfSelection.active, pdfSelection.enter, pdfSelection.exit,
-    titleIcon, sortOpen, t, title, cols.selectCollection, selectedCollection,
+    sortOpen, t, title, cols.selectCollection, selectedCollection,
   ]);
 
   useToolbarContribution("module:library", toolbar);
 
   if (!pdf.loaded) {
     return (
-      <div className="h-full flex items-center justify-center text-muted">
-        <Spinner size={22} />
-      </div>
+      <TideLoader scene="module" className="h-full" />
     );
   }
 
@@ -320,7 +311,8 @@ export default function PdfLibraryContent({
   }
 
   return (
-    <div className="h-full flex-1 min-w-0 flex flex-col overflow-hidden">
+    <div className="relative h-full flex-1 min-w-0 flex flex-col overflow-hidden">
+      {pdf.scanning && displayed.length > 0 && <RefreshBar overlay label={t["settings.pdfScanning"]} />}
       {pdf.limitHit && (
         <SearchLimitHint limit={pdf.visible.length} messageKey="pdf.resultLimitHint" />
       )}

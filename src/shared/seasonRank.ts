@@ -52,27 +52,19 @@ export function seasonRankDisplayIndex(rank: GrowthSeasonRank | null, points: nu
 export const PRESTIGE_STAR_STEP = 100;
 
 export interface SeasonPrestige {
-  /** Stars earned; the last rank itself already counts as the first one. */
+  /** Genesis starts at zero stars. */
   star: number;
-  /** Points earned inside the current star (0 .. PRESTIGE_STAR_STEP). */
-  into: number;
   /** Points still needed for the next star. */
   remaining: number;
 }
 
-/**
- * Past the final rank the score keeps climbing inside that rank: every
- * PRESTIGE_STAR_STEP points adds a star, so the progress bar never ends up full
- * and frozen. Below the final rank there is no prestige (star 0) — the ordinary
- * 0..max track still has room.
- */
+/** The first star caps the rail. Later stars only advance the next target. */
 export function seasonPrestige(points: number): SeasonPrestige {
   const ceiling = SEASON_RANKS[SEASON_RANKS.length - 1].minimum;
-  if (points < ceiling) return { star: 0, into: 0, remaining: 0 };
-  const into = (points - ceiling) % PRESTIGE_STAR_STEP;
+  if (points < ceiling) return { star: 0, remaining: 0 };
+  const extra = points - ceiling;
   return {
-    star: Math.floor((points - ceiling) / PRESTIGE_STAR_STEP) + 1,
-    into,
-    remaining: PRESTIGE_STAR_STEP - into,
+    star: Math.floor(extra / PRESTIGE_STAR_STEP),
+    remaining: PRESTIGE_STAR_STEP - (extra % PRESTIGE_STAR_STEP),
   };
 }

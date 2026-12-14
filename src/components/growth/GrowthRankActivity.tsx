@@ -4,7 +4,7 @@ import { useT } from "../../i18n";
 import { seasonRankColor } from "../../lib/colors";
 import { levelGrade } from "../../lib/growth";
 import { useToast } from "../../lib/toast";
-import type { GrowthSeasonRank, RankActivityPage, RankSource } from "../../shared/models";
+import type { GrowthSeason, GrowthSeasonRank, RankActivityPage, RankSource } from "../../shared/models";
 import { SEASON_RANKS, seasonRankDisplayIndex, seasonRankTotal } from "../../shared/seasonRank";
 import Button from "../Button";
 import ChipTabs from "../ChipTabs";
@@ -12,6 +12,7 @@ import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
 import { SkeletonRows } from "../Skeleton";
 import { GrowthTimelineNode } from "./GrowthDetailLayout";
+import GrowthSeasonTimeline from "./GrowthSeasonTimeline";
 import GrowthSectionHeading from "./GrowthSectionHeading";
 
 const labels = {
@@ -22,7 +23,8 @@ const labels = {
 } as const;
 const sources = Object.keys(labels) as RankSource[];
 
-export default function GrowthRankActivity({ seasonId, rank }: { seasonId: number; rank: GrowthSeasonRank }) {
+export default function GrowthRankActivity({ season, rank }: { season: GrowthSeason; rank: GrowthSeasonRank }) {
+  const { id: seasonId, startDate, endDate } = season;
   const { t } = useT();
   const showToast = useToast();
   const [source, setSource] = useState<RankSource | null>(null);
@@ -91,9 +93,11 @@ export default function GrowthRankActivity({ seasonId, rank }: { seasonId: numbe
           </Button>
         )}
       </GrowthSectionHeading>
+      <GrowthSeasonTimeline startDate={startDate} endDate={endDate} settled={season.closedAt !== null}
+        events={result?.timeline ?? []} />
       <ChipTabs<RankSource>
-        collapse ariaLabel={title} allLabel={t["growth.activity.all"]} value={activeSource}
-        items={sources.map(key => ({ key, label: t[labels[key]] }))}
+        collapse ariaLabel={title} allLabel={t["growth.activity.allPoints"].replace("{points}", String(total))} value={activeSource}
+        items={sources.map(key => ({ key, label: t[labels[key]], meta: String(rank[`${key}Points`]) }))}
         onChange={key => {
           nextTop.current = 0;
           setSource(key);

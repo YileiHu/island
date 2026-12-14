@@ -1,6 +1,6 @@
 import type { Translation } from "../i18n/zh";
 import type { NoteBrief } from "../shared/models";
-import { makeCanvasDoc, makeNoteDoc, makePdfDoc, type DocTab } from "./workspace/types";
+import { makeCanvasDoc, makeNoteDoc, makePdfDoc, type WorkspaceTab } from "./workspace/types";
 import { resolveNoteTarget } from "../components/editor/linkResolver";
 import type { EmbedOpenTarget } from "../components/embeds/model";
 
@@ -12,7 +12,7 @@ import type { EmbedOpenTarget } from "../components/embeds/model";
 export async function openNoteWikilink(
   vaultPath: string,
   target: string,
-  openDoc: (tab: DocTab) => void,
+  openDoc: (tab: WorkspaceTab) => void,
   showToast: (message: string, type: "success" | "error") => void,
   t: Translation,
 ): Promise<void> {
@@ -44,7 +44,7 @@ export async function openNoteWikilink(
 export function openEmbedTarget(
   vaultPath: string,
   target: EmbedOpenTarget,
-  openDoc: (tab: DocTab) => void,
+  openDoc: (tab: WorkspaceTab) => void,
   openUrl: (url: string) => void,
 ): void {
   if (target.kind === "canvas") {

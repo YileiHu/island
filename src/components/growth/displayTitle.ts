@@ -6,15 +6,19 @@
  * is not the heavier Arial Black, so an unsupported symbol stays in the same
  * face as the surrounding text.
  *
- * Font, tier typography and glyph glow are one unit: UI code goes through
- * `GrowthDisplayTitle` (the 64px grade letter uses the same tier tokens). This
- * module exposes the combined style only, so a display title can never be
- * rendered with one half — the one exception is `DISPLAY_TITLE_FONT_FAMILY`,
- * for meta lines that need the face at body size without a glow (the season
- * date beside the hero title).
+ * Glowing titles use GrowthDisplayTitle. The season hero has its own serif pair.
  */
 export const DISPLAY_TITLE_FONT_FAMILY =
   '"Grade Display", "Glow Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
+// Engraved serif pair: Cinzel for Latin and digits, Source Han Serif CN for CJK.
+// The season hero wears it alongside the metalwork; the today page's diary title
+// uses the same pair as the day's editorial headline (without the hero shadow).
+export const ENGRAVED_FONT = '"Cinzel", "Source Han Serif CN", serif';
+export const seasonTitleStyle = {
+  fontFamily: ENGRAVED_FONT,
+  textShadow: "0 1px 2px light-dark(rgb(var(--c-overlay) / 0.12), rgb(var(--c-overlay) / 0.48))",
+};
 
 export type DisplayTitleTier = "s" | "l" | "xl";
 
@@ -31,7 +35,7 @@ interface DisplayTitleTierSpec {
 /**
  * One tier per title level:
  * - `s`  — 20px card title: Today's season card, artifact / challenge headers
- * - `l`  — 32px main title: season hero, capability name and separator,
+ * - `l`  — 32px main title: capability name and separator,
  *          diary year
  * - `xl` — 64px page anchor: chronicle year, capability hero grade letter
  * Glow radii grow sublinearly with the tier, and XL drops the wide halo's

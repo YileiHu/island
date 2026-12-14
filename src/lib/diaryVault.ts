@@ -3,7 +3,7 @@ import { isDiaryDate } from "../shared/diary";
 import type { DiaryVaultState } from "../shared/models";
 import { isSameOrInsidePath, pathLeafName } from "./paths";
 import { useVaultLock } from "./vaultLock";
-import type { DocTab } from "./workspace/types";
+import type { WorkspaceTab } from "./workspace/types";
 
 export type DiaryVaultStatus =
   | "loading"
@@ -121,7 +121,7 @@ export function useDiaryVault(): DiaryVault {
  * check also covers old/origin-less wikilink and restored tabs.
  */
 export function isDiaryNoteTab(
-  tab: DocTab | null | undefined,
+  tab: WorkspaceTab | null | undefined,
   diaryVaultPath: string,
 ): boolean {
   if (!tab || tab.kind !== "note") return false;

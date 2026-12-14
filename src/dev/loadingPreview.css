@@ -1,0 +1,13 @@
+@keyframes demo-splash {
+  0%, 88% { opacity: 1; }
+  94% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+#loading .demo-splash-replay { animation: demo-splash 3.4s ease-in-out; }
+#loading .animate-pulse { animation-duration: 1.6s; }
+#loading[data-offscreen="true"] * { animation-play-state: paused !important; }
+#loading[data-still="true"] * { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  #loading * { animation: none !important; transition: none !important; }
+}

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useWorkspace } from "./workspace/WorkspaceProvider";
 import { useSettings } from "./settings";
 import {
   QUICK_CAPTURE_EVENT,
@@ -20,19 +21,31 @@ function overlayOpen(): boolean {
   );
 }
 
-// App-level shortcuts must run in the capture phase: CodeMirror's default
-// keymap binds Ctrl+F/Ctrl+E and would preventDefault them before a bubble
-// listener could see them.
-export function useGlobalShortcuts(activeTab: string, isVaultTab: boolean) {
+// Capture app bindings before CodeMirror. Ctrl+F stays with the editor.
+export function useGlobalShortcuts(activeTab: string, isVaultTab: boolean, openSearch: () => void) {
   const { values } = useSettings();
   const shortcuts = values.shortcuts;
+  const { navigateHistory, cycleTab, reopenClosed } = useWorkspace();
 
   useEffect(() => {
+    let down = -1;
+    let last = -1;
+    const reset = () => { down = last = -1; };
+    const canTap = (e: KeyboardEvent) => values.double_shift_search && e.key === "Shift"
+      && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing && !e.repeat
+      && !(e.target instanceof Element && e.target.closest("[data-shortcut-recorder]")) && !overlayOpen();
+    const release = (e: KeyboardEvent) => {
+      if (down < 0 || !canTap(e) || e.timeStamp - down > 250) return reset();
+      down = -1;
+      if (last >= 0 && e.timeStamp - last <= 300) {
+        reset();
+        openSearch();
+      } else last = e.timeStamp;
+    };
     const handler = (e: KeyboardEvent) => {
+      if (down < 0 && canTap(e)) down = e.timeStamp;
+      else reset();
       if (e.repeat || e.isComposing || e.key === "Process") return;
-      // Container block editors own the keyboard while focused (Ctrl+E/F must
-      // not toggle modes or steal focus mid-edit).
-      if (e.target instanceof Element && e.target.closest("[data-subeditor]")) return;
       if (overlayOpen()) return;
       // The settings recorder owns the keyboard while it is listening.
       if (e.target instanceof Element && e.target.closest("[data-shortcut-recorder]")) return;
@@ -40,6 +53,25 @@ export function useGlobalShortcuts(activeTab: string, isVaultTab: boolean) {
       if (!combo) return;
       const action = SHORTCUT_ACTIONS.find((candidate) => shortcuts[candidate] === combo);
       if (!action) return;
+      if (action === "globalSearch") {
+        e.preventDefault();
+        e.stopPropagation();
+        openSearch();
+        return;
+      }
+      // Preserve local editing shortcuts, but let pane history work even
+      // when focus is inside a nested Markdown editor.
+      if (action !== "historyBack" && action !== "historyForward"
+        && e.target instanceof Element && e.target.closest("[data-subeditor]")) return;
+      if (action === "recentTab" || action === "reverseTab" || action === "historyBack"
+        || action === "historyForward" || action === "reopenClosed") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (action === "reopenClosed") reopenClosed();
+        else if (action === "historyBack" || action === "historyForward") navigateHistory(action === "historyBack" ? -1 : 1);
+        else cycleTab(action === "recentTab" ? 1 : -1);
+        return;
+      }
       // Bringing the main window forward only matters while Island is unfocused;
       // main's OS-level registration owns that. Leave the in-app key untouched.
       if (action === "showMain") return;
@@ -70,7 +102,27 @@ export function useGlobalShortcuts(activeTab: string, isVaultTab: boolean) {
       const detail: ShortcutEventDetail = { action, vaultPath: activeTab };
       window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail }));
     };
-    document.addEventListener("keydown", handler, true);
-    return () => document.removeEventListener("keydown", handler, true);
-  }, [shortcuts, activeTab, isVaultTab]);
+    const sideButton = (event: MouseEvent) => {
+      if (event.button !== 3 && event.button !== 4) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.type === "mouseup" && !overlayOpen()) navigateHistory(event.button === 3 ? -1 : 1);
+    };
+    document.addEventListener("mousedown", sideButton, true);
+    document.addEventListener("mouseup", sideButton, true);
+    window.addEventListener("keyup", release, true);
+    window.addEventListener("blur", reset);
+    window.addEventListener("pointerdown", reset, true);
+    window.addEventListener("compositionstart", reset, true);
+    window.addEventListener("keydown", handler, true);
+    return () => {
+      document.removeEventListener("mousedown", sideButton, true);
+      document.removeEventListener("mouseup", sideButton, true);
+      window.removeEventListener("keyup", release, true);
+      window.removeEventListener("blur", reset);
+      window.removeEventListener("pointerdown", reset, true);
+      window.removeEventListener("compositionstart", reset, true);
+      window.removeEventListener("keydown", handler, true);
+    };
+  }, [values.double_shift_search, openSearch, shortcuts, activeTab, isVaultTab, navigateHistory, cycleTab, reopenClosed]);
 }

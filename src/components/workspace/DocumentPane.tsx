@@ -1,9 +1,11 @@
+import { documentModules } from "../../lib/documentPreload";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { dateKey } from "../../lib/dates";
+import { tabBehavior } from "../../lib/workspace/tabRegistry";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
-import { makeCanvasDoc, makeNoteDoc, makePdfDoc, normalizePath, type DocTab } from "../../lib/workspace/types";
+import { makeCanvasDoc, makeNoteDoc, makePdfDoc, normalizePath, type FileTab, type PaneProps } from "../../lib/workspace/types";
 import { openEmbedTarget, openNoteWikilink } from "../../lib/openDocument";
 import { diaryDateFromPath, isDiaryNoteTab } from "../../lib/diaryVault";
 import useDiaryAdjacent from "../../lib/useDiaryAdjacent";
@@ -14,48 +16,31 @@ import { usePdfDocuments } from "../pdf/PdfDocumentsProvider";
 import { relKey } from "../pdf/types";
 import { toRelativePath } from "../useCollections";
 import type { EmbedOpenTarget } from "../embeds/model";
-import { relativePathInsideVault } from "../../lib/paths";
 import Breadcrumbs, { type Breadcrumb } from "../Breadcrumbs";
 import Button from "../Button";
 import DiaryRenameModal from "../DiaryRenameModal";
-import Spinner from "../Spinner";
+import TideLoader from "../TideLoader";
 
 // Heavy document stacks load with the first tab of their kind: CodeMirror +
 // Markdown/KaTeX for notes, pdf.js for PDFs, React Flow for canvases.
-const CanvasEditor = lazy(() => import("../canvas/CanvasEditor"));
-const NoteEditor = lazy(() => import("../editor/NoteEditor"));
-const PdfReader = lazy(() => import("../pdf/PdfReader"));
-
-function PaneFallback() {
-  return (
-    <div className="h-full flex items-center justify-center text-muted">
-      <Spinner size={20} />
-    </div>
-  );
-}
-
-interface Props {
-  tab: DocTab;
-  focused: boolean;
-  visible: boolean;
-  toolbarScope: string;
-  splitOpen: boolean;
-  onFocus: () => void;
-}
+const CanvasEditor = lazy(documentModules.canvas);
+const NoteEditor = lazy(documentModules.note);
+const PdfReader = lazy(documentModules.pdf);
 
 export default function DocumentPane({
   tab,
   focused,
   visible,
+  parked,
   toolbarScope,
   splitOpen,
   onFocus,
-}: Props) {
+}: PaneProps<FileTab>) {
   const { t } = useT();
   const showToast = useToast();
   const pdf = usePdfDocuments();
-  const { note, visitLibrary, vaults } = useLibraryData();
-  const { state, openDoc, updateDoc, closeDoc, openInSplit, closeSplit, showModule } = useWorkspace();
+  const { note, canvas, visitLibrary, vaults, pdfCols, canvasGroups, library } = useLibraryData();
+  const { state, openDoc, updateDoc, invalidateDocs, closeDoc, openInSplit, closeSplit, showModule, setGrowthView } = useWorkspace();
   // A diary tab is any note in the current diary store, even if it was opened
   // via a wikilink or restored without `origin: "diary"`.
   const diaryNote = tab.kind === "note" && isDiaryNoteTab(tab, state.diaryVaultPath)
@@ -69,14 +54,14 @@ export default function DocumentPane({
   const adjacent = useDiaryAdjacent(diaryNote ? state.diaryVaultPath : "", diaryDate);
   const diaryNeighbors = useMemo(() => {
     if (!diaryNote) return undefined;
-    const openNeighbor = (target: DiaryAdjacentEntry | null) => {
+    const openNeighbor = async (target: DiaryAdjacentEntry | null) => {
       if (!target) return;
-      closeDoc(diaryNote.id);
+      if (!await closeDoc(diaryNote.id)) return;
       // Today's entry belongs to the sidebar's Today page; a note tab for it
       // would bypass the embedded editor and its day tasks.
       if (target.date === dateKey(new Date())) {
+        setGrowthView("today");
         showModule("growth");
-        window.dispatchEvent(new Event("growth:open-today"));
         return;
       }
       openDoc(makeNoteDoc(diaryNote.vaultPath, target.path, target.date, "diary"));
@@ -91,25 +76,21 @@ export default function DocumentPane({
         onOpen: () => openNeighbor(adjacent.next),
       },
     };
-  }, [adjacent, closeDoc, diaryNote, openDoc, showModule]);
+  }, [adjacent, closeDoc, diaryNote, openDoc, showModule, setGrowthView]);
 
-  // The back arrow closes the tab and restores its collection. A breadcrumb
-  // only navigates, leaving the document and any split mounted.
+  // Breadcrumbs and history keep the document and any split mounted.
   const visitParent = (restoreCollection: boolean) => {
     if (diaryTab) {
-      window.dispatchEvent(new Event("growth:open-diary"));
+      setGrowthView("diary");
       showModule("growth");
       return;
     }
-    if (tab.kind === "pdf") {
-      visitLibrary({ kind: "pdf", repoPath: tab.repoPath }, restoreCollection ? tab.relPath : undefined);
-    } else {
-      visitLibrary({ kind: tab.kind, vaultPath: tab.vaultPath }, restoreCollection ? tab.path : undefined);
-    }
+    const parent = tabBehavior(tab).describe(state.diaryVaultPath);
+    if (parent.module === "library") visitLibrary(parent.library, restoreCollection ? parent.itemPath : undefined);
   };
 
-  const backToLibrary = () => {
-    closeDoc(tab.id);
+  const backToLibrary = async () => {
+    if (!await closeDoc(tab.id)) return;
     visitParent(true);
   };
 
@@ -118,7 +99,7 @@ export default function DocumentPane({
     parents.push({
       label: t["nav.growth"],
       onClick: () => {
-        window.dispatchEvent(new Event("growth:open-today"));
+        setGrowthView("today");
         showModule("growth");
       },
     });
@@ -129,20 +110,24 @@ export default function DocumentPane({
     : vaults.find((vault) => normalizePath(vault.path) === normalizePath(tab.vaultPath))?.name || t["settings.catVaults"];
   parents.push({ label: rootLabel, onClick: () => visitParent(false) });
   const root = tab.kind === "pdf" ? tab.repoPath : tab.vaultPath;
-  const relative = tab.kind === "pdf" ? tab.relPath : relativePathInsideVault(tab.path, root);
-  const parts = relative?.split(/[\\/]/).filter(Boolean) ?? [];
-  if (!diaryTab && !parts.some((part) => part === "." || part === "..")) {
-    // Revealing the immediate child opens the requested directory in Explorer.
-    const base = root.replace(/[\\/]+$/, "");
-    parts.slice(0, -1).forEach((label, index) => {
-      const child = [base, ...parts.slice(0, index + 2)].join("/");
-      parents.push({
-        label,
-        hint: t["workspace.revealFolder"].replace("{path}", child.slice(0, child.lastIndexOf("/"))),
-        onClick: () => { void window.desktop.showItemInFolder(child); },
-      });
-    });
-  }
+  // Read the unique logical owner from the same data as the library. During
+  // a warm switch never match a relative path against a different vault.
+  const owner = useMemo(() => {
+    if (diaryTab) return null;
+    if (tab.kind === "pdf") {
+      return pdfCols.loaded && normalizePath(pdf.repoPath) === normalizePath(tab.repoPath)
+        ? pdfCols.findCollectionForPath(tab.relPath) : null;
+    }
+    if (note.locked) return null;
+    if (tab.kind === "canvas") {
+      return canvasGroups.loaded && library.kind === "canvas" && normalizePath(library.vaultPath) === normalizePath(tab.vaultPath)
+        ? canvasGroups.findGroupForCanvas(tab.path) : null;
+    }
+    return normalizePath(note.shownVaultPath) === normalizePath(tab.vaultPath)
+      ? note.findCollectionForNote(tab.path) : null;
+  }, [tab, diaryTab, pdfCols.loaded, pdfCols.findCollectionForPath, pdf.repoPath, note.locked,
+    note.shownVaultPath, note.findCollectionForNote, library, canvasGroups.loaded, canvasGroups.findGroupForCanvas]);
+  if (owner) parents.push({ label: owner.name, onClick: () => visitParent(true) });
   const documentTitle = (current: string) => (
     <Breadcrumbs
       parents={parents}
@@ -157,7 +142,7 @@ export default function DocumentPane({
     else openInSplit(tab.id);
   };
 
-  const close = () => closeDoc(tab.id);
+  const close = () => { void closeDoc(tab.id); };
 
   const openWikilink = (vaultPath: string, target: string) =>
     openNoteWikilink(vaultPath, target, openDoc, showToast, t);
@@ -179,23 +164,22 @@ export default function DocumentPane({
     };
     return (
       <div className="h-full min-w-0 flex flex-col" onMouseDown={onFocus}>
-        <Suspense fallback={<PaneFallback />}>
+        <Suspense fallback={<TideLoader className="h-full" label={diaryTab ? t["loading.diary"] : t["loading.note"]} />}>
           <NoteEditor
             key={tab.id}
             vaultPath={tab.vaultPath}
             notePath={tab.path}
+            parked={parked}
             title={tab.title}
             focused={focused}
             toolbarScope={toolbarScope}
             splitOpen={splitOpen}
             onToggleSplit={toggleSplit}
-            onBackToLibrary={backToLibrary}
-            backLabel={diaryTab ? t["workspace.backToDiary"] : undefined}
             diaryNeighbors={diaryNeighbors}
             toolbarTitle={documentTitle(tab.title)}
             onRenameDiary={diaryNote && diaryDate ? () => setRenameDate(diaryDate) : undefined}
             isDiary={diaryTab}
-            onNoteGone={close}
+            onNoteGone={() => invalidateDocs([tab.id])}
             onNoteRenamed={diaryTab ? undefined : handleNoteRenamed}
             onOpenWikilink={(target) => {
               if (diaryTab) {
@@ -228,14 +212,9 @@ export default function DocumentPane({
         className={`h-full min-w-0 flex flex-col ${visible ? "" : "hidden"}`}
         onMouseDown={onFocus}
       >
-        <Suspense
-          fallback={(
-            <div className="h-full flex items-center justify-center text-muted">
-              <Spinner size={20} />
-            </div>
-          )}
-        >
+        <Suspense fallback={<TideLoader className="h-full" label={t["canvas.loading"]} />}>
           <CanvasEditor
+            parse={canvas.parse}
             key={tab.id}
             vaultPath={tab.vaultPath}
             canvasPath={tab.path}
@@ -283,7 +262,7 @@ export default function DocumentPane({
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 text-center px-8" onMouseDown={onFocus}>
         {!pdf.loaded ? (
-          <Spinner size={20} className="text-muted" />
+          <TideLoader label={t["pdf.reader.loading"]} />
         ) : (
           <>
             <p className="text-body text-secondary">{t["pdf.reader.missing"]}</p>
@@ -298,7 +277,7 @@ export default function DocumentPane({
 
   return (
     <div className="h-full min-w-0" onMouseDown={onFocus}>
-      <Suspense fallback={<PaneFallback />}>
+      <Suspense fallback={<TideLoader className="h-full" label={t["pdf.reader.loading"]} />}>
         <PdfReader
           key={tab.id}
           doc={doc}

@@ -16,10 +16,6 @@ export interface NoteBrief extends NoteRef {
   modifiedAt: string;
 }
 
-export interface NoteContentHit extends NoteRef {
-  snippet: string;
-}
-
 export interface PageMetadata {
   title: string;
   description: string;
@@ -101,6 +97,7 @@ export interface CanvasFile {
 
 export interface CanvasContent extends CanvasFile {
   json: string;
+  cacheable?: boolean;
 }
 
 export type CanvasSaveResult =
@@ -129,9 +126,10 @@ export interface NoteCollectionsFile {
 
 /** One IPC round-trip for the startup path: notes, collections, canvases. */
 export interface VaultLibrarySummary {
+  scanPending: boolean;
   notes: NoteBrief[];
   collections: NoteCollectionsFile | null;
-  canvases: CanvasFile[];
+  canvases?: CanvasFile[];
 }
 
 /** Incremental note-list patch pushed by the vault watcher scan. */
@@ -495,6 +493,8 @@ export interface RankActivityQuery {
   detailDay?: string;
 }
 export interface RankActivityPage {
+  /** Whole season, independent of source and page. */
+  timeline: { day: string; promotions: GrowthSeasonRankTier[] }[];
   pages: number;
   partial: boolean;
   days: {
@@ -802,3 +802,19 @@ export interface DiaryVaultChange {
   state: DiaryVaultState;
 }
 
+
+export interface GlobalFileQuery {
+  query: string;
+  content: boolean;
+  vaultPath?: string;
+  titleOnly?: boolean;
+}
+
+export interface GlobalFileHit {
+  kind: "note" | "canvas";
+  path: string;
+  vaultPath: string;
+  title: string;
+  snippet?: string;
+  score: number;
+}

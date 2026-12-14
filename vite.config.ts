@@ -2,13 +2,52 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import electron from "vite-plugin-electron";
 import path from "path";
+import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import SplashScreen from "./src/components/SplashScreen";
+import { resolveAppearance } from "./src/shared/themes";
+import zh from "./src/i18n/zh";
+import en from "./src/i18n/en";
+
+// First launch and older appearance snapshots lack the illustration colours.
+function initialPalette(mode: "dark" | "light") {
+  const { variant, theme } = resolveAppearance(null, mode, false);
+  return `html[data-mode="${mode}"] {
+    --c-base: ${variant.surfaces.base};
+    --c-primary: ${variant.surfaces.primary};
+    --c-tertiary: ${variant.surfaces.tertiary};
+    --accent-text: ${variant.primaryText};
+    --emphasis: ${theme.emphasis};
+  }`;
+}
+
+const splash = renderToStaticMarkup(createElement(SplashScreen, {
+  tagline: [
+    createElement("span", { key: "zh", lang: "zh", "data-failure": zh["splash.failed"] }, zh["splash.tagline"]),
+    createElement("span", { key: "en", lang: "en", "data-failure": en["splash.failed"] }, en["splash.tagline"]),
+  ],
+}), { identifierPrefix: "startup-" });
 
 export default defineConfig({
   plugins: [
     react(),
+    {
+      name: "island-startup",
+      transformIndexHtml: {
+        order: "pre",
+        handler(html) {
+          if (!html.includes("<!-- island-startup -->")) return html;
+          const css = readFileSync(path.resolve(__dirname, "src/components/splash.css"), "utf8");
+          return html
+            .replace("/* island-startup */", () => [initialPalette("dark"), initialPalette("light"), css].join("\n"))
+            .replace("<!-- island-startup -->", () => splash);
+        },
+      },
+    },
     electron([
       {
-        entry: "electron/main.ts",
+        entry: { main: "electron/main.ts", searchWorker: "electron/searchWorker.ts" },
         vite: {
           build: {
             outDir: "dist-electron",

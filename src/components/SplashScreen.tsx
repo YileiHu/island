@@ -1,27 +1,23 @@
+import * as React from "react";
 import IslandHorizon from "./IslandHorizon";
-import Spinner from "./Spinner";
-import { useT } from "../i18n";
 
-interface Props {
-  fadeOut: boolean;
-}
-
-export default function SplashScreen({ fadeOut }: Props) {
-  const { t } = useT();
+// Vite renders this into index.html before the renderer module graph loads.
+// Keep it independent of browser APIs and React providers.
+export default function SplashScreen({ tagline }: { tagline: React.ReactNode }) {
   return (
-    <div
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-base transition-opacity duration-200 ${
-        fadeOut ? "opacity-0 pointer-events-none" : "opacity-100"
-      }`}
-    >
-      <div role="status" className="-mt-10 flex flex-col items-center">
-        <IslandHorizon className="mb-5 w-80" />
-        <h1 className="pl-[0.28em] font-serif text-4xl tracking-[0.28em] text-primary">
-          ISLAND
-        </h1>
-        <p className="mt-3 text-caption tracking-widest text-tertiary">{t["splash.tagline"]}</p>
-        <Spinner size={16} className="mt-8 text-muted motion-reduce:hidden" />
+    <div className="island-splash" role="status">
+      <div className="splash-art">
+        <IslandHorizon className="splash-horizon" />
+        <svg aria-hidden="true" viewBox="0 0 400 128" className="splash-lamp">
+          <g fill="var(--emphasis-line)" className="splash-beacon">
+            <circle cx="174.5" cy="35.5" r="12" opacity=".12" />
+            <circle cx="174.5" cy="35.5" r="6" opacity=".28" />
+            <circle cx="174.5" cy="35.5" r="2.6" />
+          </g>
+        </svg>
       </div>
+      <div className="splash-title">ISLAND</div>
+      <div className="splash-caption">{tagline}</div>
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import { preloadOnHover } from "../../lib/documentPreload";
+import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { scrollBehavior } from "../../lib/motion";
 import {
@@ -25,7 +27,7 @@ import Modal from "../Modal";
 import DiaryRenameModal from "../DiaryRenameModal";
 import SelectButton from "../SelectButton";
 import { SkeletonRows } from "../Skeleton";
-import Spinner from "../Spinner";
+import TideLoader from "../TideLoader";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -104,6 +106,7 @@ function weekdayShort(date: string, lang: "zh" | "en"): string {
  */
 export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenTask }: Props) {
   const { t, lang } = useT();
+  const splitMenu = useSplitMenu();
   const showToast = useToast();
   const workspace = useWorkspace();
   const vault = useDiaryVault();
@@ -488,6 +491,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     const isStarred = starred.has(entry.date);
     const hasTasks = tasksOnDate(tasks, entry.date).length > 0;
     return [
+      ...(entry.date === today ? [] : splitMenu(makeNoteDoc(vaultPath, entry.path, entry.title, "diary"))),
       {
         label: t["menu.rename"],
         icon: <Pencil size={14} />,
@@ -525,7 +529,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
         onClick: () => setDeletingEntry(entry),
       },
     ];
-  }, [t, starred, setStar, tasks]);
+  }, [t, starred, setStar, tasks, splitMenu, today, vaultPath]);
 
   // The locate action only makes sense from the heatmap; a list row is already
   // in the list. Keep the row menu free of the redundant entry.
@@ -549,7 +553,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
         throw new Error("trash failed");
       }
       await window.desktop.deleteNotes([target.path]);
-      workspace.closeDoc(noteDocId(target.path));
+      workspace.invalidateDocs([noteDocId(target.path)]);
       setDeletingEntry(null);
       showToast(t["vault.trashed"]);
       // Stars and display names are keyed by date; drop both so recreating the
@@ -569,7 +573,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     try {
       const result = await window.desktop.moveDiaryEntry(vaultPath, dateTarget.date, newDate);
       // A tab pointed at the old file would save it back into existence.
-      workspace.closeDoc(noteDocId(dateTarget.path));
+      workspace.invalidateDocs([noteDocId(dateTarget.path)]);
       setDateTarget(null);
       clearDiaryArchiveCache(vaultPath);
       refresh();
@@ -778,6 +782,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
                         return (
                           <li key={entry.path} data-diary-date={entry.date}>
                             <ItemRow
+                              {...preloadOnHover({ kind: "note" })}
                               onPrimaryClick={() => openEntry(entry)}
                               menuItems={entryMenuItems(entry)}
                               className={
@@ -908,7 +913,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
         <div className="space-y-3">
           {supplementLoading ? (
             <div className="flex justify-center py-6">
-              <Spinner size={20} />
+              <TideLoader scene="dialog" />
             </div>
           ) : (
             <DateCalendar

@@ -226,10 +226,10 @@ export function usePdfCollections(repoPath: string, repoExists: boolean) {
     return removed;
   }, [collections, saveCollections]);
 
-  const findCollectionForPath = useCallback((relPath: string): string | null => {
+  const findCollectionForPath = useCallback((relPath: string) => {
     const key = relKey(relPath);
     const owner = collections.find((c) => c.pdfPaths.some((p) => relKey(p) === key));
-    return owner?.id ?? null;
+    return owner ?? null;
   }, [collections]);
 
   const selected = useMemo(

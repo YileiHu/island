@@ -144,7 +144,6 @@ PDF 的 `pdf:get-state` 额外返回 `indexReady`，区分可展示的缓存列�
 渲染层内部还使用 CustomEvent：
 
 - `workspace:open-note`（深链打开笔记）
-- `growth:open-diary`（日记标签的返回按钮切回养成日记视图）
 - `vault:locked` / `vault:unlocked`（App 关闭标签、UI 同步）
 - `canvas:changed` / `canvas:saved`（白板库刷新）
 - `app:shortcut`（全局快捷键分发）

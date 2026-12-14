@@ -305,16 +305,6 @@ export function plainTextExcerpt(source: string, max = 120): string {
   return `${text.slice(0, max).trimEnd()}…`;
 }
 
-/** A challenge is "待补充" until at least one narrative field is written. */
-export function challengeHasContent(challenge: GrowthChallenge): boolean {
-  return [
-    challenge.description,
-    challenge.criteria,
-    challenge.reflection,
-    challenge.body,
-  ].some((value) => value.trim() !== "");
-}
-
 // ---- Chronicle (P4) ----
 
 export interface CurvePoint {

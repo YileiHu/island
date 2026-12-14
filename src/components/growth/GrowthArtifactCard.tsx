@@ -1,3 +1,5 @@
+import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
+import { makeGrowthTab } from "../../lib/workspace/types";
 import { ExternalLink, ImageIcon, Pencil, Trash2 } from "lucide-react";
 import Badge from "../Badge";
 import type { MenuItem } from "../ContextMenu";
@@ -18,11 +20,13 @@ interface Props {
 /** One card on the season wall: cover, title, blurb, metadata. */
 export default function GrowthArtifactCard({ artifact, onOpen, onEdit, onDelete }: Props) {
   const { t } = useT();
+  const splitMenu = useSplitMenu();
   const { onContextMenu } = useContextMenu();
   const cover = artifact.cover ? growthCoverUrl(artifact.cover) : null;
   const blurb = artifact.note.trim() || plainTextExcerpt(artifact.body, 110);
   const date = artifact.createdOn ?? localDateFromStamp(artifact.createdAt);
   const menuItems: MenuItem[] = [
+    ...splitMenu(makeGrowthTab("artifact", artifact.id, artifact.createdAt, artifact.title)),
     {
       label: t["growth.editArtifact"],
       icon: <Pencil size={14} />,

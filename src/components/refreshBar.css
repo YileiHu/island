@@ -1,0 +1,8 @@
+@keyframes island-refresh {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(280%); }
+}
+.island-refresh { transform: translateX(88%); }
+@media (prefers-reduced-motion: no-preference) {
+  .island-refresh { animation: island-refresh 1.6s ease-in-out infinite; }
+}

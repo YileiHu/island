@@ -1,3 +1,4 @@
+import { escapeLike } from "./searchText";
 import Database from "better-sqlite3";
 import path from "path";
 import fs from "fs";
@@ -57,7 +58,6 @@ import type {
   GrowthTaskPatch,
   GrowthTasksPayload,
   NoteBrief,
-  NoteContentHit,
   PdfDocument,
   Resource,
   ResourceCollection,
@@ -569,10 +569,6 @@ export function deleteResourceCollection(id: number): void {
   db.prepare("DELETE FROM resource_collections WHERE id = ?").run(id);
 }
 
-function escapeLike(term: string): string {
-  return term.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-}
-
 export function searchResources(query: string, limit = 200): Resource[] {
   const terms = query.split(/\s+/).filter(Boolean);
   if (terms.length === 0) return [];
@@ -717,53 +713,6 @@ export function searchNotes(vaultPath: string, query: string, limit = 200): Note
   return rows.map(toNoteBrief);
 }
 
-const SNIPPET_BEFORE = 60;
-const SNIPPET_AFTER = 120;
-
-function makeSnippet(content: string, terms: string[]): string {
-  const lower = content.toLowerCase();
-  let matchIndex = -1;
-  let matchLength = 0;
-  for (const term of terms) {
-    const idx = lower.indexOf(term.toLowerCase());
-    if (idx !== -1 && (matchIndex === -1 || idx < matchIndex)) {
-      matchIndex = idx;
-      matchLength = term.length;
-    }
-  }
-  if (matchIndex === -1) {
-    return content.slice(0, SNIPPET_BEFORE + SNIPPET_AFTER).replace(/\s+/g, " ").trim();
-  }
-
-  const start = Math.max(0, matchIndex - SNIPPET_BEFORE);
-  const end = Math.min(content.length, matchIndex + matchLength + SNIPPET_AFTER);
-  let snippet = content.slice(start, end).replace(/\s+/g, " ").trim();
-  if (start > 0) snippet = `…${snippet}`;
-  if (end < content.length) snippet = `${snippet}…`;
-  return snippet;
-}
-
-export function searchNoteContents(vaultPath: string, query: string, limit = 200): NoteContentHit[] {
-  const terms = query.split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return [];
-
-  const clauses = terms.map(() => "content LIKE ? ESCAPE '\\'").join(" AND ");
-  const params = terms.map((t) => `%${escapeLike(t)}%`);
-
-  const rows = db.prepare(`
-    SELECT path, title, content FROM notes
-    WHERE vault_path = ? AND ${clauses}
-    ORDER BY modified_at DESC
-    LIMIT ?
-  `).all(vaultPath, ...params, limit) as { path: string; title: string; content: string }[];
-
-  return rows.map(({ path, title, content }) => ({
-    path,
-    title,
-    snippet: makeSnippet(content, terms),
-  }));
-}
-
 export function insertNote(note: NoteUpsertRow & { vault_path: string }): VaultNote {
   const stmt = db.prepare(
     "INSERT INTO notes (vault_path, path, title, content, tags, modified_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -858,10 +807,6 @@ export interface PdfUpsertRow {
   modified_at: string;
 }
 
-export function getPdfMtimes(repoPath: string): { path: string; modified_at: string }[] {
-  return db.prepare("SELECT path, modified_at FROM pdf_documents WHERE repo_path = ?").all(repoPath) as { path: string; modified_at: string }[];
-}
-
 export function syncPdfDocuments(repoPath: string, upsert: PdfUpsertRow[], deletePaths: string[]): void {
   // ON CONFLICT keeps id/cover metadata stable. Only files whose mtime changed
   // reach this list, so invalidating the auto cover here is safe.
@@ -940,13 +885,6 @@ export function findPdfDocumentByTitle(repoPath: string, title: string): PdfDocu
     .prepare("SELECT * FROM pdf_documents WHERE repo_path = ? AND title = ? COLLATE NOCASE LIMIT 1")
     .get(repoPath, title) as PdfDocumentRow | undefined;
   return row ? toPdfDocument(row) : null;
-}
-
-export function getPdfDocumentsByIds(ids: number[]): PdfDocument[] {
-  if (ids.length === 0) return [];
-  const placeholders = ids.map(() => "?").join(",");
-  const rows = db.prepare(`SELECT * FROM pdf_documents WHERE id IN (${placeholders})`).all(...ids) as PdfDocumentRow[];
-  return rows.map(toPdfDocument);
 }
 
 export function updatePdfCover(id: number, coverPath: string, pageCount: number | null): number {
@@ -1796,22 +1734,6 @@ export function getRankActivity(query: RankActivityQuery): RankActivityPage {
     throw new Error("Invalid activity day");
   }
   const rank = getGrowthSeasonOrThrow(seasonId).rank;
-  // Task points are fixed. Use the day/source index directly for large task
-  // groups instead of sorting or materializing a window over every task.
-  const limit = detail ? 20 : 3;
-  if (detail && source === "task") {
-    const where = "FROM growth_rank_events WHERE season_id = ? AND day = ? AND source = 'task'";
-    const stats = db.prepare(`SELECT COUNT(*) AS size, SUM(points) AS points ${where}`)
-      .get(seasonId, detail) as { size: number; points: number };
-    const entries = db.prepare(`SELECT day, source, title, points, previous, level, 1 AS count
-      ${where} ORDER BY id DESC LIMIT ? OFFSET ?`).all(seasonId, detail, limit, page * limit) as
-      RankActivityPage["days"][number]["rows"];
-    return {
-      pages: Math.ceil(stats.size / limit),
-      partial: false,
-      days: stats.size ? [{ day: detail, ...stats, promotions: [], rows: entries }] : [],
-    };
-  }
   const params = { seasonId, source };
   // A quarter has at most 92 days. Only fetch titles for the current page.
   const events = `WITH events AS (
@@ -1825,13 +1747,31 @@ export function getRankActivity(query: RankActivityQuery): RankActivityPage {
     FROM events GROUP BY day ORDER BY day`).all(params) as { day: string; total: number; points: number }[];
   const partial = !!rank && summary.reduce((n, d) => n + d.total, 0) !== seasonRankTotal(rank);
   let cumulative = 0;
+  const timeline: RankActivityPage["timeline"] = [];
   const days = summary.map(({ day, total, points }) => {
     const before = cumulative;
     cumulative += total;
-    const promotions = partial || source ? [] : SEASON_RANKS
+    const promotions = partial ? [] : SEASON_RANKS
       .filter(r => before < r.minimum && r.minimum <= cumulative).map(r => r.key);
-    return { day, points, promotions };
+    if (promotions.length) timeline.push({ day, promotions });
+    return { day, points, promotions: source ? [] : promotions };
   }).filter(d => d.points > 0 && (!detail || d.day === detail)).reverse();
+  // Task points are fixed. Use the day/source index directly for large task
+  // groups instead of sorting or materializing a window over every task.
+  const limit = detail ? 20 : 3;
+  if (detail && source === "task") {
+    const where = "FROM growth_rank_events WHERE season_id = ? AND day = ? AND source = 'task'";
+    const stats = db.prepare(`SELECT COUNT(*) AS size, SUM(points) AS points ${where}`)
+      .get(seasonId, detail) as { size: number; points: number };
+    const entries = db.prepare(`SELECT day, source, title, points, previous, level, 1 AS count
+      ${where} ORDER BY id DESC LIMIT ? OFFSET ?`).all(seasonId, detail, limit, page * limit) as
+      RankActivityPage["days"][number]["rows"];
+    return {
+      pages: Math.ceil(stats.size / limit),
+      partial, timeline,
+      days: stats.size ? [{ day: detail, ...stats, promotions: [], rows: entries }] : [],
+    };
+  }
   const rows = db.prepare(`${events}, visible AS (
       SELECT day, source, SUM(points) AS points, COUNT(*) AS count,
         COUNT(*) OVER () AS size, MAX(id) AS latest
@@ -1848,7 +1788,7 @@ export function getRankActivity(query: RankActivityQuery): RankActivityPage {
       (RankActivityPage["days"][number]["rows"][number] & { size: number })[];
     return { ...day, size: records[0]?.size ?? 0, rows: records.map(({ size, ...event }) => event) };
   });
-  return { partial, days: result, pages: detail ? Math.ceil((result[0]?.size ?? 0) / limit) : Math.ceil(days.length / 7) };
+  return { partial, timeline, days: result, pages: detail ? Math.ceil((result[0]?.size ?? 0) / limit) : Math.ceil(days.length / 7) };
 }
 
 export function getGrowthDiaryRankWindow() {

@@ -21,7 +21,6 @@
 | [CollectionIconPicker.tsx](../../src/components/CollectionIconPicker.tsx) | `CollectionIconPicker` |
 | [ColorPicker.tsx](../../src/components/ColorPicker.tsx) | `AUTO_SWATCH_COLOR`, `ColorSwatchPicker`, `buildColorMenuItem` |
 | [ConfirmDialog.tsx](../../src/components/ConfirmDialog.tsx) | `ConfirmDialog` |
-| [ContentSearchView.tsx](../../src/components/ContentSearchView.tsx) | `ContentSearchView` |
 | [ContextMenu.tsx](../../src/components/ContextMenu.tsx) | `ContextMenu`, `MenuItem` |
 | [CreateCollectionModal.tsx](../../src/components/CreateCollectionModal.tsx) | `CreateCollectionModal` |
 | [CreateGroupModal.tsx](../../src/components/CreateGroupModal.tsx) | `CreateGroupModal` |
@@ -35,6 +34,7 @@
 | [EmptyState.tsx](../../src/components/EmptyState.tsx) | `EmptyState` |
 | [ErrorBoundary.tsx](../../src/components/ErrorBoundary.tsx) | `ErrorBoundary` |
 | [FloatingTooltip.tsx](../../src/components/FloatingTooltip.tsx) | `FloatingTooltip` |
+| [GlobalSearch.tsx](../../src/components/GlobalSearch.tsx) | `GlobalSearch` |
 | [GlowBadge.tsx](../../src/components/GlowBadge.tsx) | `GlowBadge`, `GlowBadgePalette` |
 | [ImageGallery.tsx](../../src/components/ImageGallery.tsx) | `ImageGallery` |
 | [ImageViewer.tsx](../../src/components/ImageViewer.tsx) | `ImageViewer`, `ImageViewerProps`, `ViewerImage` |
@@ -48,6 +48,7 @@
 | [NumericInput.tsx](../../src/components/NumericInput.tsx) | `NumericInput` |
 | [OpenDocumentBadge.tsx](../../src/components/OpenDocumentBadge.tsx) | `OpenDocumentBadge` |
 | [PromptModal.tsx](../../src/components/PromptModal.tsx) | `PromptModal` |
+| [RefreshBar.tsx](../../src/components/RefreshBar.tsx) | `RefreshBar` |
 | [RenameModal.tsx](../../src/components/RenameModal.tsx) | `RenameButton`, `RenameModal` |
 | [RetryNotice.tsx](../../src/components/RetryNotice.tsx) | `RetryNotice` |
 | [SaveStatus.tsx](../../src/components/SaveStatus.tsx) | `SaveProgress`, `SaveStatus` |
@@ -61,16 +62,17 @@
 | [SelectionCheck.tsx](../../src/components/SelectionCheck.tsx) | `SelectionCheck` |
 | [Settings.tsx](../../src/components/Settings.tsx) | `Settings` |
 | [Sidebar.tsx](../../src/components/Sidebar.tsx) | `Sidebar`, `SidebarNavigation` |
-| [SidebarSection.tsx](../../src/components/SidebarSection.tsx) | `SidebarSection` |
 | [Skeleton.tsx](../../src/components/Skeleton.tsx) | `Skeleton`, `SkeletonRows` |
 | [Slider.tsx](../../src/components/Slider.tsx) | `Slider` |
-| [SortableList.tsx](../../src/components/SortableList.tsx) | `SortableList` |
+| [SortableList.tsx](../../src/components/SortableList.tsx) | `ExternalDrop`, `SortableList` |
 | [Spinner.tsx](../../src/components/Spinner.tsx) | `Spinner` |
 | [SplashScreen.tsx](../../src/components/SplashScreen.tsx) | `SplashScreen` |
+| [SystemPane.tsx](../../src/components/SystemPane.tsx) | `SystemPageProps`, `SystemPane` |
 | [TabStrip.tsx](../../src/components/TabStrip.tsx) | `TabStrip`, `TabStripItem` |
 | [TagInput.tsx](../../src/components/TagInput.tsx) | `TagInput` |
 | [ThemeOptions.tsx](../../src/components/ThemeOptions.tsx) | `ThemeOptions` |
 | [ThemeQuickMenu.tsx](../../src/components/ThemeQuickMenu.tsx) | `ThemeQuickMenu` |
+| [TideLoader.tsx](../../src/components/TideLoader.tsx) | `Tide`, `TideLoader` |
 | [WritingFocusButton.tsx](../../src/components/WritingFocusButton.tsx) | `WritingFocusButton` |
 
 ### 设置控件（`src/components/settings/controls.tsx`）
@@ -87,23 +89,25 @@
 | [graph.ts](../../src/lib/canvas/graph.ts) | `CanvasEdgePatch`, `CanvasGroupPatch`, `CanvasNodePatch`, `DuplicateNodesResult`, `NodeMove`, `addEdge`, `addGroup`, `addNode`, `duplicateNodes`, `findEdge`, `findGroup`, `findNode`, `hasConnection`, `removeEdges`, `removeGroups`, `removeNodes`, `updateEdge`, `updateGroup`, `updateGroups`, `updateNode`, `updateNodes` |
 | [history.ts](../../src/lib/canvas/history.ts) | `CanvasHistory`, `emptyHistory`, `recordHistory`, `redoHistory`, `undoHistory` |
 | [model.ts](../../src/lib/canvas/model.ts) | `CANVAS_VERSION`, `CanvasDoc`, `CanvasEdge`, `CanvasEdgeWidth`, `CanvasGroup`, `CanvasLineStyle`, `CanvasNode`, `CanvasTarget`, `CanvasTextAlign`, `CanvasVerticalAlign`, `CanvasViewport`, `DEFAULT_EDGE_LABEL_POSITION`, `DEFAULT_EDGE_WIDTH`, `DEFAULT_FONT_SIZE`, `DEFAULT_GROUP_HEIGHT`, `DEFAULT_GROUP_WIDTH`, `DEFAULT_LINE_STYLE`, `EDGE_WIDTHS`, `LINE_STYLES`, `MAX_EDGE_LABEL_POSITION`, `MAX_EDGE_WIDTH`, `MAX_FONT_SIZE`, `MAX_GROUP_HEIGHT`, `MAX_GROUP_WIDTH`, `MAX_NODE_HEIGHT`, `MAX_NODE_WIDTH`, `MIN_EDGE_LABEL_POSITION`, `MIN_EDGE_WIDTH`, `MIN_FONT_SIZE`, `MIN_GROUP_HEIGHT`, `MIN_GROUP_WIDTH`, `MIN_NODE_HEIGHT`, `MIN_NODE_WIDTH`, `NODE_HEIGHT`, `NODE_WIDTH`, `ParseResult`, `TEXT_ALIGNS`, `TEXT_VALIGNS`, `clamp`, `clampFontSize`, `clampGroupHeight`, `clampGroupWidth`, `clampHeight`, `clampWidth`, `cloneCanvas`, `createCanvasDoc`, `createGroup`, `createNode`, `newCanvasId`, `newEdgeId`, `newGroupId`, `normalizeHandle`, `numberOr`, `parseCanvas`, `sanitizeAlign`, `sanitizeEdgeWidth`, `sanitizeLabelPosition`, `sanitizeLineStyle`, `sanitizeTarget`, `sanitizeVAlign`, `sanitizeViewport`, `serializeCanvas`, `stringOr` |
+| [parseCache.ts](../../src/lib/canvas/parseCache.ts) | `CanvasParser`, `createCanvasParser` |
 | [presets.ts](../../src/lib/canvas/presets.ts) | `PRESET_MIME`, `newPresetId`, `presetFromNode` |
 | [rename.ts](../../src/lib/canvas/rename.ts) | `renameCanvasFile` |
 | [targets.ts](../../src/lib/canvas/targets.ts) | `leafName`, `normalizeTargetUrl`, `targetTitle` |
 | [capabilityGroups.ts](../../src/lib/capabilityGroups.ts) | `CapabilityOptionGroup`, `capabilityGroupsByDomain` |
-| [cleanupLegacyStorage.ts](../../src/lib/cleanupLegacyStorage.ts) | — |
 | [collectionIcons.tsx](../../src/lib/collectionIcons.tsx) | `COLLECTION_ICON_GROUPS`, `CollectionIcon`, `CollectionIconGroup`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON`, `DEFAULT_VAULT_ICON`, `findCollectionIcon` |
 | [collectionOps.ts](../../src/lib/collectionOps.ts) | `deleteById`, `insertAt`, `moveItem`, `renameById` |
-| [colors.ts](../../src/lib/colors.ts) | `ACCENT_PALETTE`, `GENESIS_COLOR`, `GRADE_COLOR_KEYS`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_CONIC`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor` |
-| [dates.ts](../../src/lib/dates.ts) | `MonthGridCell`, `addDays`, `buildMonthGrid`, `dateKey`, `dateKeySpan`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `minDateKey`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange` |
+| [colors.ts](../../src/lib/colors.ts) | `GENESIS_COLOR`, `GRADE_COLOR_KEYS`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_CONIC`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor` |
+| [dates.ts](../../src/lib/dates.ts) | `addDays`, `dateKey`, `dateKeySpan`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange` |
 | [diaryCache.ts](../../src/lib/diaryCache.ts) | `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView` |
 | [diaryVault.ts](../../src/lib/diaryVault.ts) | `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState` |
+| [documentPreload.ts](../../src/lib/documentPreload.ts) | `documentModules`, `preloadOnHover` |
 | [format.ts](../../src/lib/format.ts) | `formatFileSize` |
-| [growth.ts](../../src/lib/growth.ts) | `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `challengeHasContent`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `passedChallengeCount`, `plainTextExcerpt`, `requiredChallengeCount`, `scoreLevel`, `seasonArtifacts`, `seasonOrdinalOf`, `seasonTimeline`, `splitSeasonTitle`, `yearCurve` |
-| [imageFocus.ts](../../src/lib/imageFocus.ts) | `coverImageStyle`, `normalizeCoverTransform` |
+| [growth.ts](../../src/lib/growth.ts) | `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `passedChallengeCount`, `plainTextExcerpt`, `requiredChallengeCount`, `scoreLevel`, `seasonArtifacts`, `seasonOrdinalOf`, `seasonTimeline`, `splitSeasonTitle`, `yearCurve` |
 | [librarySelection.ts](../../src/lib/librarySelection.ts) | `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection` |
+| [loadTiming.ts](../../src/lib/loadTiming.ts) | `startLoad` |
 | [modalStack.ts](../../src/lib/modalStack.ts) | `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer` |
 | [motion.ts](../../src/lib/motion.ts) | `prefersReducedMotion`, `scrollBehavior` |
+| [noteImage.ts](../../src/lib/noteImage.ts) | `imagePlaceholder`, `observeNoteImage`, `originalImage`, `supportsPreview` |
 | [noteMenu.tsx](../../src/lib/noteMenu.tsx) | `noteBaseMenuItems` |
 | [openDocument.ts](../../src/lib/openDocument.ts) | `openEmbedTarget`, `openNoteWikilink` |
 | [paths.ts](../../src/lib/paths.ts) | `isSameOrInsidePath`, `normalizePath`, `noteKey`, `pathLeafName`, `relativePathInsideVault`, `toRelativePath` |
@@ -111,8 +115,8 @@
 | [resizeSeparator.ts](../../src/lib/resizeSeparator.ts) | `resizeSeparator` |
 | [selectionEdge.ts](../../src/lib/selectionEdge.ts) | `SelectionEdge`, `selectionEdgeAt` |
 | [settings.tsx](../../src/lib/settings.tsx) | `SettingsProvider`, `useSettings` |
-| [settingsNavigation.ts](../../src/lib/settingsNavigation.ts) | `SETTINGS_CATEGORIES`, `SETTINGS_OPEN_EVENT`, `SettingsCategory`, `isSettingsCategory`, `openSettingsCategory` |
-| [sidebarState.ts](../../src/lib/sidebarState.ts) | `setSidebarCollapsed`, `toggleSidebarCollapsed`, `useSidebarCollapsed`, `useSidebarSection` |
+| [settingsNavigation.ts](../../src/lib/settingsNavigation.ts) | `SETTINGS_CATEGORIES`, `SETTINGS_LABELS`, `SettingsCategory`, `SettingsTarget`, `isSettingsCategory` |
+| [sidebarState.ts](../../src/lib/sidebarState.ts) | `setSidebarCollapsed`, `toggleSidebarCollapsed`, `useSidebarCollapsed` |
 | [sortableInsertion.ts](../../src/lib/sortableInsertion.ts) | `sortableInsertion` |
 | [standaloneMarkdown.ts](../../src/lib/standaloneMarkdown.ts) | `renderInlineStandaloneMarkdown`, `renderStandaloneMarkdown` |
 | [taskDates.ts](../../src/lib/taskDates.ts) | `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `isTaskActiveOn`, `isTaskOverdue`, `taskDateRange` |
@@ -128,21 +132,28 @@
 | [useDiaryMarks.ts](../../src/lib/useDiaryMarks.ts) | `useDiaryMarks` |
 | [useDiaryNames.ts](../../src/lib/useDiaryNames.ts) | `useDiaryNames` |
 | [useDragClickGuard.ts](../../src/lib/useDragClickGuard.ts) | `useDragClickGuard` |
+| [useGlobalSearch.ts](../../src/lib/useGlobalSearch.ts) | `useFileHits`, `useNoteMembership`, `useSearchInput`, `useSearchSources` |
 | [useGrowthMilestone.ts](../../src/lib/useGrowthMilestone.ts) | `useGrowthMilestone` |
 | [useHorizontalWheel.ts](../../src/lib/useHorizontalWheel.ts) | `useHorizontalWheel` |
 | [useIconPicker.tsx](../../src/lib/useIconPicker.tsx) | `useIconPicker`, `useVaultIconPicker` |
-| [useImagePickAction.ts](../../src/lib/useImagePickAction.ts) | `useImagePickAction` |
 | [useImageZoom.ts](../../src/lib/useImageZoom.ts) | `ImageZoomAnchor`, `ImageZoomOptions`, `ImageZoomSize`, `useImageZoom` |
 | [useMultiSelect.ts](../../src/lib/useMultiSelect.ts) | `MultiSelect`, `MultiSelectOptions`, `useMultiSelect` |
 | [useScrollEdges.ts](../../src/lib/useScrollEdges.ts) | `ScrollEdges`, `useScrollEdges` |
 | [useShortcuts.ts](../../src/lib/useShortcuts.ts) | `shortcutTitle`, `useGlobalShortcuts` |
 | [useSlidingThumb.ts](../../src/lib/useSlidingThumb.ts) | `useSlidingThumb` |
+| [useTidePhase.ts](../../src/lib/useTidePhase.ts) | `useTidePhase` |
 | [useToggleSet.ts](../../src/lib/useToggleSet.ts) | `useSetToggle` |
 | [useWritingFocus.ts](../../src/lib/useWritingFocus.ts) | `useWritingFocus` |
 | [vaultLock.tsx](../../src/lib/vaultLock.tsx) | `VaultLockProvider`, `useVaultLock` |
 | [vaults.ts](../../src/lib/vaults.ts) | `persistVaultEntries`, `readVaultEntriesCache`, `useVaultEntries`, `writeVaultEntriesCache` |
 | [WorkspaceProvider.tsx](../../src/lib/workspace/WorkspaceProvider.tsx) | `WorkspaceProvider`, `useWorkspace` |
-| [types.ts](../../src/lib/workspace/types.ts) | `CanvasDocTab`, `DocTab`, `LibraryRef`, `ModuleId`, `NoteDocTab`, `PaneSide`, `PdfDocTab`, `SplitState`, `WorkspaceState`, `canvasDocId`, `initialWorkspaceState`, `libraryVaultPath`, `makeCanvasDoc`, `makeNoteDoc`, `makePdfDoc`, `normalizePath`, `noteDocId`, `noteKey`, `pdfDocId` |
+| [navigation.ts](../../src/lib/workspace/navigation.ts) | `Runtime`, `SPLIT_DEFAULT_RATIO`, `SPLIT_MIN_RATIO`, `canNavigate`, `clampRatio`, `forgetLibraries`, `navigate`, `place`, `renameHistory`, `runtime`, `track` |
+| [sessions.tsx](../../src/lib/workspace/sessions.tsx) | `CloseGuard`, `DirtyContext`, `TabSession`, `TabSessionContext`, `createSessionSlot`, `useTabGuard` |
+| [tabRegistry.ts](../../src/lib/workspace/tabRegistry.ts) | `SYSTEM_PAGES`, `TabPatch`, `resolveGrowthTab`, `restoreTab`, `tabBehavior` |
+| [types.ts](../../src/lib/workspace/types.ts) | `CanvasDocTab`, `FileTab`, `GrowthDetailKind`, `GrowthTab`, `GrowthViewKey`, `LibraryRef`, `ModuleId`, `NoteDocTab`, `PaneProps`, `PaneSide`, `PdfDocTab`, `SplitState`, `SystemPage`, `SystemTab`, `WorkspaceState`, `WorkspaceTab`, `canvasDocId`, `growthTabId`, `initialWorkspaceState`, `libraryVaultPath`, `makeCanvasDoc`, `makeGrowthTab`, `makeNoteDoc`, `makePdfDoc`, `makeSystemTab`, `normalizePath`, `noteDocId`, `noteKey`, `pdfDocId` |
+| [useSplitMenu.tsx](../../src/lib/workspace/useSplitMenu.tsx) | `useSplitMenu` |
+| [useTabDrop.ts](../../src/lib/workspace/useTabDrop.ts) | `useTabDrop` |
+| [useTabLifecycle.tsx](../../src/lib/workspace/useTabLifecycle.tsx) | `useTabLifecycle` |
 
 > `use*` 是 hook；其余为纯函数、常量或类型。日期/路径/颜色/画布模型优先从这里找。
 
@@ -152,6 +163,7 @@
 |---|---|
 | [components/canvas/useCanvasLibrary.ts](../../src/components/canvas/useCanvasLibrary.ts) | `useCanvasLibrary` |
 | [components/editor/BlockToolbar.tsx](../../src/components/editor/BlockToolbar.tsx) | `useBlockToolbar` |
+| [components/growth/GrowthProvider.tsx](../../src/components/growth/GrowthProvider.tsx) | `useGrowth` |
 | [components/growth/useGrowthImagesDraft.ts](../../src/components/growth/useGrowthImagesDraft.ts) | `useGrowthImagesDraft` |
 | [components/growth/useGrowthTaskActions.ts](../../src/components/growth/useGrowthTaskActions.ts) | `useGrowthTaskActions` |
 | [components/library/CollectionDialogs.tsx](../../src/components/library/CollectionDialogs.tsx) | `useCollectionDialogs` |

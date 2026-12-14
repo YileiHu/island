@@ -10,7 +10,7 @@ import Modal from "../Modal";
 import SearchInput from "../SearchInput";
 import SelectButton from "../SelectButton";
 import NumericInput from "../NumericInput";
-import Spinner from "../Spinner";
+import TideLoader from "../TideLoader";
 import { serializeEmbedSpec } from "../embeds/model";
 import { insertTypes, type InsertContent, type InsertDialogKind, type InsertKind } from "./insertContent";
 import { COMMON_CODE_LANGUAGES } from "./codeLanguages";
@@ -308,7 +308,7 @@ export default function InsertModal({
         <SearchInput value={query} onChange={setQuery} placeholder={t["insert.search"]} />
         {!filtered ? (
           <div className={`flex ${EMPTY_HEIGHT} items-center justify-center rounded-control border border-line/50 bg-elevated/40 py-8 text-muted`}>
-            <Spinner size={16} />
+            <TideLoader scene="dialog" />
           </div>
         ) : filtered.length === 0 ? (
           <DashedCard className={`${EMPTY_BODY} text-faint`}>

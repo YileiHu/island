@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, Power, SlidersHorizontal, Sprout, Star, Table, Trophy, Zap } from "lucide-react";
+import { Activity, Blocks, BookOpen, Brain, CalendarRange, FilePlus, Focus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
 import type { TagColorKey } from "../lib/colors";
 
 export interface ChangelogHighlight {
@@ -21,6 +21,115 @@ export interface ChangelogEntry {
 }
 
 const changelog: ChangelogEntry[] = [
+  {
+    version: "2.3.0",
+    date: "2026-12-14",
+    summary:
+      "这次，我们重新设计了 Island 的整个工作区。左侧栏切换模块，顶部标签切换文档，工具栏显示你所在的位置。打开一份 PDF，旁边并排写笔记，两边都能独立前进和后退。想专心写一会儿，按 Ctrl+Shift+F 就能暂时收起其他内容。",
+    highlights: [
+      {
+        icon: PanelTop,
+        palette: "blue",
+        title: "侧栏切换模块，顶栏切换文档",
+        description: "从侧栏进入资料库或养成，打开的文档留在顶栏，随时可以切回来。",
+        items: [
+          "工具栏显示当前位置。点击路径里的收藏集或白板分组，就能返回上级，当前文档仍然开着。",
+          "按 Ctrl+Tab 切换到最近使用的标签，按 Ctrl+Shift+T 在原位置重新打开刚关闭的标签。",
+          "文档名称太长时，悬停即可查看完整名称和路径。标题旁还能看到未保存、正在保存或上次保存时间。",
+        ],
+      },
+      {
+        icon: Type,
+        palette: "teal",
+        title: "用标题和留白划分内容",
+        description: "资料库、养成和设置减少了层层嵌套的卡片，标题、正文和辅助信息更容易分辨。",
+        items: [
+          "普通分组用标题和间距隔开，可折叠、可拖动排序或独立滚动的内容保留卡片。",
+          "窗口变窄时，页面两侧自动收紧，为正文留出更多空间。笔记阅读和编辑模式采用相同的行高。",
+          "日期、数量和进度使用等宽数字，数值变化时更容易逐行对照。",
+        ],
+      },
+      {
+        icon: Layers,
+        palette: "violet",
+        title: "每个分屏都能独立前进和后退",
+        description: "左边查资料，右边写笔记。在一边返回上一页，另一边的内容保持原位。",
+        items: [
+          "在当前窗格按 Alt+← 后退、Alt+→ 前进，也可以使用工具栏箭头或鼠标侧键。",
+          "设置和更新公告现在也能像文档一样拖到另一侧。调整笔记排版时，可以对照正在写的笔记查看效果。",
+          "关闭当前标签后，优先回到另一个窗格。只有一个窗格时，回到最近访问的标签。",
+        ],
+      },
+      {
+        icon: SlidersHorizontal,
+        palette: "gold",
+        title: "点击打开，右键管理",
+        description: "列表行末留给状态和时间。要删除、移除或结算，右键点击对应条目即可。",
+        items: [
+          "列表去掉了行间分割线，鼠标经过时会高亮整行。资料库用「已打开」标出工作区里的文档。",
+          "确认操作用小弹窗，多字段表单有更宽的输入区。阅读长文或填写长内容时，滚动正文也能看到标题和底部操作。",
+          "按 Esc 只关闭最上层弹窗。使用输入法选词时，按 Enter 不会误提交表单。",
+        ],
+      },
+      {
+        icon: Palette,
+        palette: "pink",
+        title: "从侧栏到正文，主题配色更统一",
+        description: "深色背景降低了饱和度，浅色纸面减少了底色，让文字和图片更突出。",
+        items: [
+          "侧栏、标签和工具栏跟随正文配色，切换主题时整个工作区一起变化。",
+          "快捷菜单和外观设置使用同一组主题缩略图，选择前就能预览界面效果。",
+          "只支持一种明暗模式的主题会自动使用对应模式，同时保留你的明暗偏好。",
+        ],
+      },
+      {
+        icon: MessageSquareText,
+        palette: "blue",
+        title: "刷新时，当前列表留在原处",
+        description: "后台扫描的进度显示在页面顶部，你可以继续浏览已经加载的内容。",
+        items: [
+          "首次打开列表时，先显示与内容布局一致的占位轮廓。等待较久时，潮汐动画旁会说明正在加载什么。",
+          "空收藏集会提示如何移入资料，搜索没有结果时可以清除搜索条件。",
+          "部分内容读取失败时，在对应区域查看原因并重试。养成页会保留上次加载的内容。",
+        ],
+      },
+      {
+        icon: Focus,
+        palette: "green",
+        title: "一键切换到专注写作",
+        description: "在笔记或今日日记里按 Ctrl+Shift+F，暂时收起侧栏和另一侧分屏。",
+        items: [
+          "再按一次即可恢复原来的分屏比例和阅读位置。",
+          "在「今天」页进入专注写作，不会改变平时的侧栏折叠偏好。",
+          "可以在设置中为「专注写作」更换快捷键。",
+        ],
+      },
+      {
+        icon: Sprout,
+        palette: "brick",
+        title: "养成详情有了独立页面",
+        description: "能力、挑战和作品都能在标签页中打开，正文和关联内容可以并排查看。",
+        items: [
+          "宽屏时关联内容放在右侧，窄屏时改为上下排列。可以通过顶部路径返回列表。",
+          "能力页可以逐条记录心得、补记或设为常看。心得按日期进入成长时间线，不影响积分与校验时间。",
+          "赛季页新增积分动态，可按挑战、校验、任务和日记筛选，查看各项小计和晋级日期。",
+        ],
+      },
+    ],
+    changes: [
+      "按 Ctrl+K 打开全局搜索，也可开启双击 Shift 搜索。结果按类型分组，标题匹配优先。Ctrl+F 用于编辑器内查找。",
+      "资料库的搜索范围紧邻搜索框，工具栏中的筛选条件可以一键清除。",
+      "笔记重新调整了列表、引用、代码块和表格之间的留白，标题与加粗文字的主题色更柔和。",
+      "PDF 阅读器把翻页按钮移到工具栏最右侧，单双页切换和缩放始终可见。阅读进度仅在本次会话内保留。",
+      "白板缩略图区分空白画布和损坏文件。画布上的连线更粗，箭头和交叉处更容易辨认。",
+      "网页资源分开展示网站描述和个人备注。网站描述最多 500 个字符，可以单独重新获取。",
+      "设置分为「个人偏好」「工作区」「工具与集成」三组。笔记排版新增阅读预览，自动保存和缩进移入「高级选项」。",
+      "启动时显示灯塔插画，工作区恢复后淡出。从托盘唤回窗口时不会重复播放。",
+      "能力总览按领域分组，分列展示名称、当前等级和目标。能力详情移除了半衰期、可迁移性和状态三项属性。",
+      "编年史的年度页面可以按月对照成长曲线、大事与作品。开启系统的减少动态效果选项后，能力晋级和赛季结算将跳过徽章动画。",
+      "已有资料库会在启动时自动升级，无需手动迁移。",
+    ],
+  },
   {
     version: "2.2.2",
     date: "2026-12-12",

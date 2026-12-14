@@ -28,7 +28,3 @@ export function containerSpec(kind: BlockKind): ContainerSpec {
 export function containerEntry(ref: BlockRef, target?: HTMLElement | null): ContainerEntry {
   return containerSpec(ref.kind).entry(ref, target);
 }
-
-export function allContainers(): ContainerSpec[] {
-  return [...registry.values()];
-}

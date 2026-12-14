@@ -1,3 +1,5 @@
+import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
+import { makeGrowthTab } from "../../lib/workspace/types";
 import { useGrowthMilestone } from "../../lib/useGrowthMilestone";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -73,6 +75,7 @@ export default function GrowthBoard({
   onDeleteCapability,
 }: Props) {
   const { t } = useT();
+  const splitMenu = useSplitMenu();
   const [boardRef, { width }] = useElementSize<HTMLDivElement>();
   const wide = width >= 860;
   const overview = filterDomainId === null;
@@ -83,6 +86,7 @@ export default function GrowthBoard({
     : "grid grid-cols-[4rem_4rem] items-center text-center text-caption";
   const [lens, setLens] = useState<CapabilityLens>("all");
   const menuActions = {
+    splitMenu,
     onOpen,
     onEdit: onEditCapability,
     onReview: onReviewCapability,
@@ -313,6 +317,7 @@ function capabilityMenuItems(
   capability: GrowthCapability,
   t: Translation,
   actions: {
+    splitMenu: ReturnType<typeof useSplitMenu>;
     onOpen: (capability: GrowthCapability) => void;
     onEdit: (capability: GrowthCapability) => void;
     onReview: (capability: GrowthCapability) => void;
@@ -327,6 +332,7 @@ function capabilityMenuItems(
       icon: <Eye size={14} />,
       onClick: () => actions.onOpen(capability),
     },
+    ...actions.splitMenu(makeGrowthTab("capability", capability.id, capability.createdAt, capability.name)),
     { label: "", separator: true },
     {
       label: t["growth.editCapability"],

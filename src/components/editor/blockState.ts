@@ -152,8 +152,3 @@ export function isBlockSourceEditing(state: EditorState, from: number, to: numbe
   const session = sourceSession(state);
   return session != null && session.from <= to && session.to >= from;
 }
-
-export function isBlockContainerEditing(state: EditorState, from: number, to: number): boolean {
-  const session = containerSession(state);
-  return session != null && session.from <= to && session.to >= from;
-}

@@ -2,6 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Season hero only. Original OFL files and notices in public/licenses/. */
+@font-face {
+  font-family: "Cinzel";
+  src: url("./assets/fonts/cinzel-variable.ttf") format("truetype");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Han Serif CN";
+  src: url("./assets/fonts/source-han-serif-cn-semibold.otf") format("opentype");
+  font-weight: 600;
+  font-display: swap;
+}
+
 /* Grade letters (C–SSS): Orbitron, SIL OFL 1.1. The unmodified variable font
    ships with its license in public/licenses/Orbitron-OFL.txt. */
 @font-face {
@@ -84,7 +99,7 @@
   --c-faint: 80 80 86;
   --c-line: 31 31 36;
   --c-strong: 50 50 57;
-  /* Chrome palette: old per-theme colours, scoped to header/sidebar/toolbar. */
+  /* Chrome inherits the page palette unless a theme overrides a specific role. */
   --c-chrome-base: var(--c-base);
   --c-chrome-surface: var(--c-surface);
   --c-chrome-elevated: var(--c-elevated);
@@ -131,12 +146,11 @@
   --header-bg: color-mix(in srgb, rgb(var(--c-chrome-base)) 85%, rgb(var(--c-chrome-surface)));
   --chrome-bg: color-mix(in srgb, rgb(var(--c-chrome-surface)) 78%, rgb(var(--c-chrome-base)));
   --chrome-flat: color-mix(in srgb, var(--chrome-tint) 3%, var(--chrome-bg));
-  /* The dock catches a soft upper-left light and takes on tint toward its foot. */
-  --sidebar-base: rgb(var(--c-chrome-surface));
-  --sidebar-bg-top: color-mix(in srgb, rgb(var(--c-chrome-elevated)) 18%, var(--sidebar-base));
-  --sidebar-bg: color-mix(in srgb, var(--chrome-tint) 10%, var(--sidebar-base));
-  /* Sidebar rows: the dock's accent wash reaches the elevated tone at its
-     foot, so rows need the stronger hover tone to separate themselves. */
+  /* The sidebar starts at the toolbar tone. Lift the foot with the neutral
+     ramp so the accent only supplies a hint of colour. */
+  --sidebar-base: color-mix(in srgb, rgb(var(--c-chrome-elevated)) 18%, rgb(var(--c-chrome-surface)));
+  --sidebar-bg-top: var(--chrome-flat);
+  --sidebar-bg: color-mix(in srgb, var(--chrome-tint) 6%, var(--sidebar-base));
   --sidebar-item-hover: rgb(var(--c-chrome-hover) / 0.5);
   --sidebar-item-active: rgb(var(--c-chrome-hover));
   --header-fade: color-mix(in srgb, var(--header-bg) 85%, transparent);
@@ -184,13 +198,14 @@
   --window-ring: rgb(var(--c-overlay) / 0.1);
   --ring-subtle: rgb(var(--c-overlay) / 0.16);
   --md-mark-bg: rgba(250, 204, 21, 0.35);
-  /* A light wash keeps saturated themes from overpowering the page title. */
-  --chrome-bg: color-mix(in srgb, rgb(var(--c-chrome-surface)) 94%, rgb(var(--c-chrome-base)));
-  --chrome-flat: color-mix(in srgb, var(--chrome-tint) 5%, var(--chrome-bg));
-  /* Light chrome keeps the top near paper and puts a soft tint at the foot. */
-  --sidebar-base: color-mix(in srgb, rgb(var(--c-chrome-base)) 98%, rgb(var(--c-chrome-overlay)));
-  --sidebar-bg-top: color-mix(in srgb, rgb(var(--c-chrome-elevated)) 36%, var(--sidebar-base));
-  --sidebar-bg: color-mix(in srgb, var(--chrome-tint) 5%, var(--sidebar-base));
+  /* Recess the rail below the page. The active tab continues the paper of
+     the toolbar, while the sidebar shades down towards the rail. */
+  --header-bg: color-mix(in srgb, rgb(var(--c-chrome-base)) 98%, rgb(var(--c-chrome-overlay)));
+  --chrome-bg: color-mix(in srgb, rgb(var(--c-chrome-surface)) 70%, rgb(var(--c-chrome-elevated)));
+  --chrome-flat: color-mix(in srgb, var(--chrome-tint) 1.5%, var(--chrome-bg));
+  --sidebar-base: var(--header-bg);
+  --sidebar-bg-top: color-mix(in srgb, var(--chrome-flat) 40%, var(--sidebar-base));
+  --sidebar-bg: color-mix(in srgb, var(--chrome-tint) 3%, var(--sidebar-base));
   /* In light mode the dock is near-white, so rows lift with the elevated tone. */
   --sidebar-item-hover: rgb(var(--c-chrome-elevated) / 0.5);
   --sidebar-item-active: rgb(var(--c-chrome-elevated) / 0.7);
@@ -336,7 +351,11 @@ body {
   background-attachment: fixed;
 }
 
-/* Chrome surfaces keep the pre-neutral palette; main content stays neutral. */
+[data-fx-pattern="photo"] :is(body, .app-main) {
+  background-position: right bottom;
+}
+
+/* Limit any chrome-specific overrides to the navigation surfaces. */
 .app-header,
 .chrome-bg,
 .toolbar-band {
@@ -359,7 +378,7 @@ body {
 /* The current tab covers the rail seam and continues into the toolbar. */
 .app-header {
   background-color: var(--header-bg);
-  box-shadow: inset 0 -1px rgb(var(--c-line) / 0.6);
+  box-shadow: inset 0 -1px rgb(var(--c-line) / 0.4);
 }
 
 /* Chrome toolbar band — flat mid tone, a touch of accent to tie it to the
@@ -2401,13 +2420,14 @@ input[type="range"]:disabled {
 
 /* Staggered reflections on the upper faces of the season crystals. */
 @keyframes growth-rank-facet {
-  0%, 100% { opacity: 0.16; }
-  38% { opacity: 0.36; }
-  64% { opacity: 0.22; }
-  74% { opacity: 0.55; }
+  0%, 100% { opacity: 0.38; }
+  32% { opacity: 0.65; }
+  56% { opacity: 0.42; }
+  69% { opacity: 1; }
+  84% { opacity: 0.48; }
 }
 
-/* Rank progress: a single reflection crosses the earned portion, then rests. */
+/* Compact rank progress only: a reflection crosses the earned portion. */
 @keyframes growth-rank-sheen {
   0% { transform: translateX(-100%); }
   68%, 100% { transform: translateX(100%); }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import Button from "./Button";
-import SortableList from "./SortableList";
+import SortableList, { type ExternalDrop } from "./SortableList";
 import { useHorizontalWheel } from "../lib/useHorizontalWheel";
 
 export interface TabStripItem {
@@ -9,6 +9,7 @@ export interface TabStripItem {
   title: string;
   tooltip?: string;
   paneLabel?: string;
+  pending?: boolean;
   icon: ReactNode;
 }
 
@@ -20,6 +21,7 @@ interface Props {
   variant?: "default" | "chrome";
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
+  externalDrop?: ExternalDrop;
   onReorder: (id: string, toIndex: number) => void;
   onTabContextMenu?: (id: string, event: React.MouseEvent) => void;
 }
@@ -57,7 +59,7 @@ function TabContent({
       } ${
         chrome
           ? active
-            ? "border-line/60 bg-[var(--chrome-flat)] text-primary font-semibold [&_button:first-child>svg]:text-[var(--accent-text)]"
+            ? "border-line/40 bg-[var(--chrome-flat)] text-primary font-semibold [&_button:first-child>svg]:text-[var(--accent-text)]"
             : "border-transparent text-tertiary hover:text-primary hover:bg-tint/[0.05]"
           : active
             ? "theme-active theme-hover theme-hover-accent border-transparent font-semibold"
@@ -78,6 +80,7 @@ function TabContent({
           </span>
           <span className="col-start-1 row-start-1 min-w-0 truncate">{item.title}</span>
         </span>
+        {item.pending && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />}
         {item.paneLabel && <span className="ml-auto shrink-0 text-caption font-medium text-secondary">{item.paneLabel}</span>}
       </button>
       <Button
@@ -117,6 +120,7 @@ export default function TabStrip({
   onSelect,
   onClose,
   onReorder,
+  externalDrop,
   onTabContextMenu,
 }: Props) {
   const chrome = variant === "chrome";
@@ -169,6 +173,7 @@ export default function TabStrip({
           className={`flex-1 flex px-2 scroll-px-5 overflow-x-auto scrollbar-none ${chrome ? "items-end [container-type:inline-size]" : "items-center"}`}
         >
           <SortableList
+            externalDrop={externalDrop}
             direction="horizontal"
             interactiveChildren
             overlayShape={chrome ? "row" : "pill"}

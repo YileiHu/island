@@ -5,7 +5,7 @@
 
 注册表在 `src/shared/settings.ts`：默认值、校验与编解码都从这里出发。新增设置项后重新运行 `npm run docs`。
 
-共 **46** 个注册项。
+共 **47** 个注册项。
 
 | 键 | 类型 | 默认值 | 范围 / 选项 | 设置界面 |
 |---|---|---|---|---|
@@ -32,6 +32,7 @@
 | `mobile_sync_enabled` | boolean | false | — | `MobileSyncSection.tsx` |
 | `pdf_default_sort` | enum | "title" | title / added / modified / pages | `PdfSection.tsx` |
 | `pdf_default_zoom` | number | 50 | min 10 / max 200 / step 10 | `PdfSection.tsx` |
+| `double_shift_search` | boolean | true | — | `ShortcutsSection.tsx` |
 | `shortcuts` | json | { ...DEFAULT_SHORTCUTS } | — | `ShortcutsSection.tsx` |
 | `canvas_presets` | json | [] | — | — |
 | `canvas_minimap_position` | enum | "bottom-right" | off / top-left / top-right / bottom-left / bottom-right | `CanvasSection.tsx` |

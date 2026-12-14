@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from "react";
+import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FolderMinus, FolderOpen, ListPlus, Maximize2, Minimize2, Frame, Pencil, Plus, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -6,9 +7,8 @@ import { useContextMenu } from "../../lib/useContextMenu";
 import { useSetToggle } from "../../lib/useToggleSet";
 import { renameCanvasFile } from "../../lib/canvas/rename";
 import Badge from "../Badge";
-import { canvasDocId } from "../../lib/workspace/types";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
-import { makeCanvasDoc, normalizePath } from "../../lib/workspace/types";
+import { canvasDocId, makeCanvasDoc, normalizePath } from "../../lib/workspace/types";
 import { relativePathInsideVault } from "../useCollections";
 import { buildColorMenuItem } from "../ColorPicker";
 import type { MenuItem } from "../ContextMenu";
@@ -22,12 +22,12 @@ import RenameModal from "../RenameModal";
 import SelectModeButton from "../SelectModeButton";
 import { SkeletonRows } from "../Skeleton";
 import CollectionDetail, { type NoteInfo } from "../CollectionDetail";
+import { searchTerms, searchScore } from "../../shared/search";
 import { useMultiSelect } from "../../lib/useMultiSelect";
 import CreateGroupModal from "../CreateGroupModal";
 import CreateCanvasModal from "../canvas/CreateCanvasModal";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useLibraryData } from "./LibraryDataProvider";
-import { useCanvasGroups } from "./useCanvasGroups";
 import CanvasThumbnail from "./CanvasThumbnail";
 import { localDateTimeFromStamp } from "../../lib/dates";
 
@@ -46,8 +46,9 @@ export default function CanvasLibraryContent() {
   const { t } = useT();
   const showToast = useToast();
   const { onContextMenu } = useContextMenu();
-  const { openDoc, state, updateDoc, closeDoc } = useWorkspace();
-  const { note, canvas } = useLibraryData();
+  const splitMenu = useSplitMenu();
+  const { openDoc, state, updateDoc, flushTab, invalidateDocs } = useWorkspace();
+  const { note, canvas, canvasGroups, canvasVisit } = useLibraryData();
   const vaultPath = note.vaultPath;
 
   const {
@@ -64,7 +65,7 @@ export default function CanvasLibraryContent() {
     reorderPaths,
     removePaths,
     resolveFile,
-  } = useCanvasGroups(vaultPath, canvas.files);
+  } = canvasGroups;
 
   const [creating, setCreating] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
@@ -88,12 +89,13 @@ export default function CanvasLibraryContent() {
     const found = resolveFile(rel);
     const modified = found?.modifiedAt ? localDateTimeFromStamp(new Date(found.modifiedAt).toISOString()) : "";
     return {
+      kind: "canvas",
       path: found?.path ?? `${vaultPath}/${rel}`,
       relPath: rel,
       title: found?.title ?? titleFromRel(rel),
       missing: !found,
       documentId: found ? canvasDocId(found.path) : undefined,
-      leading: found && <CanvasThumbnail key={found.path} file={found} active={state.activeId === null && state.module === "library"} />,
+      leading: found && <CanvasThumbnail parse={canvas.parse} key={found.path} file={found} active={state.activeId === null && state.module === "library"} />,
       meta: modified && (
         <span className="flex shrink-0 flex-col items-end gap-1">
           {found?.path === lastEdited?.path && <Badge>{t["canvas.recentEdit"]}</Badge>}
@@ -103,19 +105,24 @@ export default function CanvasLibraryContent() {
     };
   };
 
+  const [query, setQuery] = useState("");
+  useEffect(() => { setQuery(""); }, [vaultPath]);
+  const terms = useMemo(() => searchTerms(query), [query]);
+  const filtering = terms.length > 0;
+  const matches = (rel: string) => !filtering || searchScore(terms, resolveFile(rel)?.title ?? titleFromRel(rel), "") >= 0;
   const groupViews = useMemo(
     () => groups.map((group) => ({
       id: group.id,
       name: group.name,
       color: group.color,
-      notes: group.paths.map(toNoteInfo),
-    })),
-    [groups, resolveFile, vaultPath, state.activeId, state.module, lastEdited, t],
+      notes: group.paths.filter(matches).map(toNoteInfo),
+    })).filter(group => !filtering || group.notes.length > 0),
+    [groups, resolveFile, vaultPath, state.activeId, state.module, lastEdited, t, terms],
   );
 
   const ungroupedNotes = useMemo(
-    () => ungroupedPaths.map(toNoteInfo),
-    [ungroupedPaths, resolveFile, vaultPath, state.activeId, state.module, lastEdited, t],
+    () => ungroupedPaths.filter(matches).map(toNoteInfo),
+    [ungroupedPaths, resolveFile, vaultPath, state.activeId, state.module, lastEdited, t, terms],
   );
 
   const collectionScrollRef = useRef<HTMLDivElement>(null);
@@ -127,7 +134,7 @@ export default function CanvasLibraryContent() {
     [groupViews, ungroupedNotes],
   );
   const canvasSelection = useMultiSelect({
-    scopeKey: `canvas|${vaultPath}`,
+    scopeKey: `canvas|${vaultPath}|${query}`,
     keys: canvasKeys,
     containerRef: collectionScrollRef,
   });
@@ -183,10 +190,7 @@ export default function CanvasLibraryContent() {
                 return rel ? [rel] : [];
               });
               removePaths(rels);
-              const removedAbs = new Set(removed.map((file) => normalizePath(file.path)));
-              for (const tab of state.tabs) {
-                if (tab.kind === "canvas" && removedAbs.has(normalizePath(tab.path))) closeDoc(tab.id);
-              }
+              invalidateDocs(removed.map(file => canvasDocId(file.path)));
               showToast(t["batch.deleted"].replace("{count}", String(removed.length)));
             }
             if (failed > 0) showToast(t["batch.deleteFailed"].replace("{count}", String(failed)), "error");
@@ -202,11 +206,12 @@ export default function CanvasLibraryContent() {
     if (!renameTarget) return;
     const target = renameTarget;
     try {
-      const next = await renameCanvasFile(vaultPath, target.path, title);
       const openTab = state.tabs.find(
         (tab) => tab.kind === "canvas" && normalizePath(tab.path) === normalizePath(target.path),
       );
-      if (openTab) updateDoc(openTab.id, { path: next.path, title: next.title });
+      if (openTab && !await flushTab(openTab.id)) return;
+      const next = await renameCanvasFile(vaultPath, target.path, title);
+      updateDoc(canvasDocId(target.path), { path: next.path, title: next.title });
     } catch {
       showToast(t["canvas.renameFailed"], "error");
     }
@@ -221,11 +226,7 @@ export default function CanvasLibraryContent() {
     try {
       await canvas.remove(target);
       if (rel) removePaths([rel]);
-      for (const tab of state.tabs) {
-        if (tab.kind === "canvas" && normalizePath(tab.path) === normalizePath(target.path)) {
-          closeDoc(tab.id);
-        }
-      }
+      invalidateDocs([canvasDocId(target.path)]);
     } catch {
       showToast(t["canvas.deleteFailed"], "error");
     }
@@ -242,6 +243,7 @@ export default function CanvasLibraryContent() {
       });
     }
     if (!file) return items;
+    items.unshift(...splitMenu(makeCanvasDoc(vaultPath, file.path, file.title)));
     items.push(
       {
         label: t["canvas.rename"],
@@ -310,9 +312,10 @@ export default function CanvasLibraryContent() {
     title: (
       <>
         <Frame size={16} className="text-tertiary flex-shrink-0" />
-        <LibraryTitle title={t["canvas.section"]} count={canvas.files.length} />
+        <LibraryTitle title={t["canvas.section"]} count={filtering ? canvasKeys.length : canvas.files.length} />
       </>
     ),
+    search: note.privateVault ? undefined : { id: "canvas:" + vaultPath, value: query, onChange: setQuery, placeholder: t["canvas.filter"] },
     trailing: <LibraryCreateButton label={t["canvas.new"]} onClick={() => setCreating(true)} />,
     actions: (
       <>
@@ -340,7 +343,7 @@ export default function CanvasLibraryContent() {
       </>
     ),
   }), [
-    allExpanded, canvas.files.length, canvasSelection.active, canvasSelection.enter,
+    allExpanded, note.privateVault, vaultPath, query, filtering, canvasKeys.length, canvas.files.length, canvasSelection.active, canvasSelection.enter,
     canvasSelection.exit, groups, t,
     // handleToggleAll closes over the same state; recomputing on group list is enough
   ]);
@@ -355,6 +358,9 @@ export default function CanvasLibraryContent() {
         <div className="flex-1 overflow-hidden">
           <SkeletonRows count={6} />
         </div>
+      ) : filtering && !canvasKeys.length ? (
+        <EmptyState size="module" description={t["global.empty"]}
+          cta={{ label: t["library.clearSearch"], onClick: () => setQuery("") }} />
       ) : canvas.files.length === 0 && groups.length === 0 ? (
         <div className="flex-1">
           <EmptyState
@@ -367,7 +373,9 @@ export default function CanvasLibraryContent() {
         </div>
       ) : (
         <CollectionDetail
+          disableDrag={filtering}
           groups={groupViews}
+          revealGroup={canvasVisit}
           ungroupedNotes={ungroupedNotes}
           collapsedGroups={collapsedGroups}
           ungroupedCollapsed={ungroupedCollapsed}
