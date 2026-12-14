@@ -109,8 +109,7 @@ interface Props {
     previous: { date: string | null; onOpen: () => void };
     next: { date: string | null; onOpen: () => void };
   };
-  /** Diary tabs only: display name shown after the date. */
-  diaryName?: string | null;
+  toolbarTitle?: React.ReactNode;
   /** Diary tabs only: open the display-name rename dialog. */
   onRenameDiary?: () => void;
   /** Diary editors hide note/canvas insert targets (no note index / canvases). */
@@ -305,7 +304,7 @@ export default function NoteEditor({
   onBackToLibrary,
   backLabel,
   diaryNeighbors,
-  diaryName,
+  toolbarTitle,
   onRenameDiary,
   isDiary = false,
   onNoteGone,
@@ -1347,15 +1346,7 @@ export default function NoteEditor({
         >
           <ArrowLeft size={16} />
         </Button>
-        <h1
-          className="min-w-0 truncate"
-          title={[title, diaryName, notePath].filter(Boolean).join("\n")}
-        >
-          {title}
-          {diaryName && (
-            <span className="ml-2 text-body font-medium text-[var(--accent-text)]">{diaryName}</span>
-          )}
-        </h1>
+        {toolbarTitle}
         {ready && (onRenameDiary || onNoteRenamed) && (
           <RenameButton onClick={onRenameDiary ?? (() => setRenaming(true))} />
         )}
@@ -1417,7 +1408,7 @@ export default function NoteEditor({
       ),
     };
   }, [
-    backLabel, diaryName, diaryNeighbors, dirty, embedded, mode, canToggleWithShortcut, settings.shortcuts.toggleReadEdit,
+    backLabel, toolbarTitle, diaryNeighbors, dirty, embedded, mode, canToggleWithShortcut, settings.shortcuts.toggleReadEdit,
     notePath, onBackToLibrary, onNoteRenamed, onRenameDiary, onToggleSplit, openInsert,
     ready, saveProgress, splitOpen, switchMode, t, title, blockToolbar.docked, insertMenuOpen,
   ]);

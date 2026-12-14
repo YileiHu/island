@@ -858,7 +858,7 @@ export default function GrowthChronicleView({
       domains,
       asOfYearEnd,
       now,
-      radarFrozen ? { includeInactive: true, requireEvidence: false } : undefined,
+      radarFrozen ? { requireEvidence: false } : undefined,
     );
   }, [year, capabilities, snapshots, domains, radarFrozen]);
   const upgrades = useMemo(() => {
@@ -1118,7 +1118,9 @@ export default function GrowthChronicleView({
         ) : (
           <div className="space-y-8">
             <div
-              className={`grid items-start gap-5 rounded-card px-5 py-6 ${mid && selectedNote?.summary.trim() ? "grid-cols-[auto_minmax(0,1fr)] gap-x-10" : ""}`}
+              className={`grid items-start gap-5 rounded-card px-5 pt-6 ${selectedNote?.summary.trim()
+                ? mid ? "grid-cols-[auto_minmax(0,1fr)] gap-x-10 pb-6" : "pb-6"
+                : "pb-9"}`}
               style={{ backgroundImage: "linear-gradient(115deg, var(--accent-muted), transparent 80%)" }}
             >
               <YearHero year={year} />

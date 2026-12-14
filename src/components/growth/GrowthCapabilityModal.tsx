@@ -38,13 +38,9 @@ export default function GrowthCapabilityModal({
   const [domainId, setDomainId] = useState<number | null>(null);
   const [name, setName] = useState("");
   const [level, setLevel] = useState("2");
-  const [halfLife, setHalfLife] = useState<"long" | "mid" | "short">("mid");
-  const [portability, setPortability] = useState<"high" | "low">("high");
-  const [status, setStatus] = useState<"active" | "observe" | "archived">("active");
   const [targetLevel, setTargetLevel] = useState("");
   const [targetDate, setTargetDate] = useState("");
   const [evidenceDefinition, setEvidenceDefinition] = useState("");
-  const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -53,24 +49,16 @@ export default function GrowthCapabilityModal({
       setDomainId(capability.domainId);
       setName(capability.name);
       setLevel(String(capability.level));
-      setHalfLife(capability.halfLife);
-      setPortability(capability.portability);
-      setStatus(capability.status);
       setTargetLevel(capability.targetLevel === null ? "" : String(capability.targetLevel));
       setTargetDate(capability.targetDate ?? "");
       setEvidenceDefinition(capability.evidenceDefinition);
-      setNotes(capability.notes);
     } else {
       setDomainId(defaultDomainId ?? domains[0]?.id ?? null);
       setName("");
       setLevel("2");
-      setHalfLife("mid");
-      setPortability("high");
-      setStatus("active");
       setTargetLevel("");
       setTargetDate("");
       setEvidenceDefinition("");
-      setNotes("");
     }
   }, [open, capability, defaultDomainId, domains]);
 
@@ -98,25 +86,18 @@ export default function GrowthCapabilityModal({
         await window.desktop.updateGrowthCapability(capability.id, {
           domainId,
           name: clean,
-          halfLife,
-          portability,
-          status,
           targetLevel: targetLevel === "" ? null : Number(targetLevel),
           targetDate: targetDate === "" ? null : targetDate,
           evidenceDefinition,
-          notes,
         });
       } else {
         await window.desktop.createGrowthCapability({
           domainId,
           name: clean,
           level: levelNumber,
-          halfLife,
-          portability,
           targetLevel: targetLevel === "" ? null : Number(targetLevel),
           targetDate: targetDate === "" ? null : targetDate,
           evidenceDefinition,
-          notes,
         });
       }
       onSaved();
@@ -134,7 +115,6 @@ export default function GrowthCapabilityModal({
       onClose={onClose}
       title={capability ? t["growth.editCapability"] : t["growth.newCapability"]}
       size="lg"
-      layout="dialog"
       position="center"
       footer={
         <>
@@ -208,56 +188,6 @@ export default function GrowthCapabilityModal({
             <DateField className="w-full" value={targetDate} onChange={setTargetDate} />
           </label>
         </div>
-
-        {capability && (
-          <div className="space-y-1.5">
-            <span className="block text-caption text-muted">{t["growth.status"]}</span>
-            <SegmentedToggle
-              value={status}
-              options={[
-                { value: "active", label: t["growth.status.active"] },
-                { value: "observe", label: t["growth.status.observe"] },
-                { value: "archived", label: t["growth.status.archived"] },
-              ]}
-              onChange={setStatus}
-              stretch
-              className="w-full"
-            />
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="min-w-0 space-y-1.5">
-            <span className="block text-caption text-muted">{t["growth.halfLife"]}</span>
-            <SegmentedToggle
-              value={halfLife}
-              options={[
-                { value: "long", label: t["growth.halfLife.long"] },
-                { value: "mid", label: t["growth.halfLife.mid"] },
-                { value: "short", label: t["growth.halfLife.short"] },
-              ]}
-              onChange={setHalfLife}
-              stretch
-              className="w-full"
-            />
-            <p className="text-caption text-faint">{t["growth.halfLifeHint"]}</p>
-          </div>
-          <div className="min-w-0 space-y-1.5">
-            <span className="block text-caption text-muted">{t["growth.portability"]}</span>
-            <SegmentedToggle
-              value={portability}
-              options={[
-                { value: "high", label: t["growth.portability.high"] },
-                { value: "low", label: t["growth.portability.low"] },
-              ]}
-              onChange={setPortability}
-              stretch
-              className="w-full"
-            />
-            <p className="text-caption text-faint">{t["growth.portabilityHint"]}</p>
-          </div>
-        </div>
-
         <label className="block space-y-1">
           <span className="block text-caption text-muted">{t["growth.evidenceDefinition"]}</span>
           <Textarea
@@ -269,15 +199,6 @@ export default function GrowthCapabilityModal({
           />
         </label>
 
-        <label className="block space-y-1">
-          <span className="block text-caption text-muted">{t["growth.notes"]}</span>
-          <Textarea
-            className="w-full"
-            rows={2}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-          />
-        </label>
         </div>
     </Modal>
   );

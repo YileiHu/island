@@ -1,6 +1,5 @@
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -93,8 +92,12 @@ export function useToolbarContribution(key: string, contribution: ToolbarContrib
   }, [store, key, contribution]);
 }
 
+export function useToolbarHidesSidebar(key: string): boolean {
+  const store = useToolbarStore();
+  return useSyncExternalStore(store.subscribe, () => !!store.get(key)?.hideSidebar, () => false);
+}
+
 export function useToolbar(key: string): ToolbarContribution | null {
   const store = useToolbarStore();
-  const subscribe = useCallback((listener: Listener) => store.subscribe(listener), [store]);
-  return useSyncExternalStore(subscribe, () => store.get(key), () => store.get(key));
+  return useSyncExternalStore(store.subscribe, () => store.get(key), () => store.get(key));
 }

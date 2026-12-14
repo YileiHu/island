@@ -9,8 +9,6 @@ export interface LibrarySourceDef {
   icon: LucideIcon;
   /** Singleton sources are fixed sidebar rows; note/canvas follow a vault. */
   fixed: boolean;
-  /** Sidebar section the source belongs to: note vaults or the fixed footer. */
-  sectionLabelKey: keyof Translation;
   groupLabelKey: keyof Translation;
   allLabelKey: keyof Translation;
 }
@@ -24,7 +22,6 @@ export const LIBRARY_SOURCES: Record<LibrarySourceKind, LibrarySourceDef> = {
     labelKey: "nav.library",
     icon: Library,
     fixed: false,
-    sectionLabelKey: "library.noteVaults",
     groupLabelKey: "library.collections",
     allLabelKey: "collections.allNotes",
   },
@@ -33,7 +30,6 @@ export const LIBRARY_SOURCES: Record<LibrarySourceKind, LibrarySourceDef> = {
     labelKey: "canvas.section",
     icon: Frame,
     fixed: false,
-    sectionLabelKey: "library.noteVaults",
     groupLabelKey: "library.collections",
     allLabelKey: "collections.allNotes",
   },
@@ -42,7 +38,6 @@ export const LIBRARY_SOURCES: Record<LibrarySourceKind, LibrarySourceDef> = {
     labelKey: "library.pdfLibrary",
     icon: BookOpen,
     fixed: true,
-    sectionLabelKey: "library.globalLibraries",
     groupLabelKey: "library.collections",
     allLabelKey: "pdf.all",
   },
@@ -51,7 +46,6 @@ export const LIBRARY_SOURCES: Record<LibrarySourceKind, LibrarySourceDef> = {
     labelKey: "library.resourcesLibrary",
     icon: Globe,
     fixed: true,
-    sectionLabelKey: "library.globalLibraries",
     groupLabelKey: "library.collections",
     allLabelKey: "library.allResources",
   },

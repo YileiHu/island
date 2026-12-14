@@ -52,29 +52,33 @@ function TabContent({
         if (e.button === 1) onClose();
       }}
       title={item.tooltip ?? item.title}
-      className={`group relative flex items-center pr-1 cursor-pointer select-none whitespace-nowrap flex-shrink-0 rounded-pill border transition-colors ${
-        chrome ? "h-8 text-control" : "h-7 text-caption"
+      className={`group relative flex items-center pr-1 cursor-pointer select-none whitespace-nowrap flex-shrink-0 border transition-colors ${
+        chrome ? "h-9 w-full rounded-t-control border-b-0 text-control" : "rounded-pill h-7 text-caption"
       } ${
-        active
-          ? "theme-active theme-hover theme-hover-accent border-transparent font-semibold"
-          : "theme-hover border-transparent text-tertiary hover:text-primary hover:bg-tint/[0.05]"
+        chrome
+          ? active
+            ? "border-line/60 bg-[var(--chrome-flat)] text-primary font-semibold [&_button:first-child>svg]:text-[var(--accent-text)]"
+            : "border-transparent text-tertiary hover:text-primary hover:bg-tint/[0.05]"
+          : active
+            ? "theme-active theme-hover theme-hover-accent border-transparent font-semibold"
+            : "theme-hover border-transparent text-tertiary hover:text-primary hover:bg-tint/[0.05]"
       }`}
     >
       <button
         type="button"
         aria-current={active ? "page" : undefined}
         onClick={onSelect}
-        className="flex h-full items-center gap-2 rounded-pill pl-3 pr-1 focus-visible:outline-offset-[-2px]"
+        className={`flex h-full min-w-0 flex-1 items-center gap-2 pl-3 pr-1 focus-visible:outline-offset-[-2px] [&>svg]:shrink-0 ${chrome ? "rounded-t-control" : "rounded-pill"}`}
       >
         {item.icon}
         {/* Reserve the selected weight to keep neighbours still on activation. */}
-        <span className="grid max-w-[160px]">
+        <span className="grid min-w-0 max-w-[160px] text-left">
           <span aria-hidden className="invisible col-start-1 row-start-1 min-w-0 truncate font-semibold">
             {item.title}
           </span>
           <span className="col-start-1 row-start-1 min-w-0 truncate">{item.title}</span>
         </span>
-        {item.paneLabel && <span className="text-caption font-medium">{item.paneLabel}</span>}
+        {item.paneLabel && <span className="ml-auto shrink-0 text-caption font-medium text-secondary">{item.paneLabel}</span>}
       </button>
       <Button
         variant="ghost"
@@ -115,6 +119,7 @@ export default function TabStrip({
   onReorder,
   onTabContextMenu,
 }: Props) {
+  const chrome = variant === "chrome";
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const wheelRef = useHorizontalWheel<HTMLDivElement>();
   const setScrollEl = useCallback(
@@ -161,35 +166,37 @@ export default function TabStrip({
         <div
           ref={setScrollEl}
           onScroll={updateOverflow}
-          className="flex-1 flex items-center px-2 scroll-px-5 overflow-x-auto scrollbar-none"
+          className={`flex-1 flex px-2 scroll-px-5 overflow-x-auto scrollbar-none ${chrome ? "items-end [container-type:inline-size]" : "items-center"}`}
         >
           <SortableList
             direction="horizontal"
             interactiveChildren
-            overlayShape="pill"
+            overlayShape={chrome ? "row" : "pill"}
             overlayClassName="flex items-center gap-2 pl-3 pr-2 h-8 text-control whitespace-nowrap"
             dropAnimation={false}
-            className="items-center gap-1"
+            className={chrome ? "items-end gap-0.5" : "items-center gap-1"}
             items={items}
             itemId={(item) => item.id}
             onReorder={(from, to) => onReorder(items[from].id, to)}
             renderItem={(item) => (
-              <TabContent
-                item={item}
-                active={item.id === activeId}
-                chrome={variant === "chrome"}
-                closeLabel={closeLabel}
-                onSelect={() => onSelect(item.id)}
-                onClose={() => onClose(item.id)}
-                onContextMenu={
-                  onTabContextMenu
-                    ? (event) => {
-                        event.preventDefault();
-                        onTabContextMenu(item.id, event);
-                      }
-                    : undefined
-                }
-              />
+              <div style={chrome ? { width: `clamp(120px, calc((100cqw + 2px) / ${items.length} - 2px), 200px)` } : undefined}>
+                <TabContent
+                  item={item}
+                  active={item.id === activeId}
+                  chrome={chrome}
+                  closeLabel={closeLabel}
+                  onSelect={() => onSelect(item.id)}
+                  onClose={() => onClose(item.id)}
+                  onContextMenu={
+                    onTabContextMenu
+                      ? (event) => {
+                          event.preventDefault();
+                          onTabContextMenu(item.id, event);
+                        }
+                      : undefined
+                  }
+                />
+              </div>
             )}
             renderOverlay={(item) => <TabOverlayContent item={item} />}
           />
@@ -200,7 +207,7 @@ export default function TabStrip({
       {/* Right-side actions: always visible, even with no open tabs */}
       {rightActions && (
         <div
-          className="ml-6 flex items-center flex-shrink-0 pr-1.5"
+          className={`flex items-center flex-shrink-0 pr-1.5 ${chrome ? "ml-10" : "ml-6"}`}
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
           {rightActions}

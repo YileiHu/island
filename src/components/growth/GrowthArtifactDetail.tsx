@@ -1,51 +1,32 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { ExternalLink, Loader2, Pencil } from "lucide-react";
-import Modal from "../Modal";
+import { lazy, Suspense, useState } from "react";
+import { ArrowUpRight, Loader2 } from "lucide-react";
 import Button from "../Button";
 import Badge from "../Badge";
 import ImageGallery from "../ImageGallery";
 import ImageViewer from "../ImageViewer";
-import SectionCard from "../SectionCard";
-import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
-import { ACCENT_PALETTE } from "../../lib/colors";
 import { growthCoverUrl } from "../../lib/growth";
 import { dateKeySpan, localDateFromStamp } from "../../lib/dates";
 import type { GrowthArtifact, GrowthChallenge, GrowthSeason } from "../../shared/models";
 import { ARTIFACT_KIND_KEYS } from "./labels";
-import { DETAIL_TWO_COLUMN_WIDTH } from "./layout";
-import GrowthInfoCard from "./GrowthInfoCard";
+import GrowthDetailLayout, { GrowthDetailHeading } from "./GrowthDetailLayout";
+import GrowthSectionHeading from "./GrowthSectionHeading";
 
 const GrowthMarkdown = lazy(() => import("./GrowthMarkdown"));
 
 interface Props {
-  open: boolean;
-  artifact: GrowthArtifact | null;
+  artifact: GrowthArtifact;
   challenges: GrowthChallenge[];
   seasons: GrowthSeason[];
-  onClose: () => void;
-  onEdit: (artifact: GrowthArtifact) => void;
+  onOpenChallenge: (item: GrowthChallenge) => void;
+  onOpenCapability: (id: number) => void;
 }
 
-/** Reading view for one work: gallery, season-tinted intro, story, and actions. */
 export default function GrowthArtifactDetail({
-  open,
-  artifact,
-  challenges,
-  seasons,
-  onClose,
-  onEdit,
+  artifact, challenges, seasons, onOpenChallenge, onOpenCapability,
 }: Props) {
   const { t } = useT();
-  const [bodyRef, { width }] = useElementSize<HTMLDivElement>();
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
-
-  useEffect(() => {
-    setViewerIndex(null);
-  }, [open, artifact?.id]);
-
-  if (!artifact) return null;
-
   const challenge = artifact.challengeId === null
     ? null
     : challenges.find((item) => item.id === artifact.challengeId) ?? null;
@@ -65,9 +46,6 @@ export default function GrowthArtifactDetail({
           .replace("{days}", String(span))
       : `${startDate} – ${endDate}`
     : startDate;
-  const hasLink = artifact.url.trim() !== "";
-  const twoColumn = width >= DETAIL_TWO_COLUMN_WIDTH;
-
   const galleryImages =
     artifact.images.length > 0
       ? artifact.images
@@ -76,51 +54,8 @@ export default function GrowthArtifactDetail({
     src: growthCoverUrl(name),
     alt: `${artifact.title} ${index + 1}`,
   }));
-  const openZoom = (index: number) => setViewerIndex(index);
-  const closeZoom = () => setViewerIndex(null);
-  const rail =
-    twoColumn && galleryImages.length > 0 ? (
-      <SectionCard
-        title=""
-        showHeader={false}
-        className="flex w-44 min-h-0 flex-shrink-0 flex-col"
-        bodyClassName="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-2"
-      >
-        {galleryImages.map((name, index) => (
-          <img
-            key={name}
-            src={growthCoverUrl(name)}
-            alt=""
-            draggable={false}
-            role="button"
-            tabIndex={0}
-            title={t["growth.artifactViewImage"]}
-            aria-label={`${t["growth.artifactViewImage"]} ${index + 1}`}
-            onClick={() => openZoom(index)}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" && event.key !== " ") return;
-              event.preventDefault();
-              openZoom(index);
-            }}
-            className="image-tile image-tile-zoom w-full flex-shrink-0"
-          />
-        ))}
-      </SectionCard>
-    ) : null;
-  const imagesBlock =
-    width > 0 && !twoColumn && galleryImages.length > 0 ? (
-      <ImageGallery
-        className="flex-shrink-0"
-        images={galleryImages.map((name) => ({
-          src: growthCoverUrl(name),
-          ariaLabel: t["growth.artifactViewImage"],
-        }))}
-        onImageClick={openZoom}
-      />
-    ) : null;
-
   const metaGrid = (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+    <dl className="space-y-4">
       <div className="min-w-0">
         <dt className="field-label">{t["growth.artifactDate"]}</dt>
         <dd className="text-control tabular-nums text-secondary">{dateRange}</dd>
@@ -128,8 +63,14 @@ export default function GrowthArtifactDetail({
       {artifact.capabilityName && (
         <div className="min-w-0">
           <dt className="field-label">{t["growth.challengeCapability"]}</dt>
-          <dd className="break-words text-control text-secondary">
-            {artifact.capabilityName}
+          <dd className="flex items-center gap-1 break-words text-control text-secondary">
+            <span className="min-w-0">{artifact.capabilityName}</span>
+            {artifact.capabilityId !== null && (
+              <Button variant="ghost" size="icon-xs" title={t["growth.openCapability"]}
+                aria-label={t["growth.openCapability"]} onClick={() => onOpenCapability(artifact.capabilityId!)}>
+                <ArrowUpRight size={14} />
+              </Button>
+            )}
           </dd>
         </div>
       )}
@@ -144,112 +85,60 @@ export default function GrowthArtifactDetail({
       {challenge && (
         <div className="min-w-0">
           <dt className="field-label">{t["growth.artifactChallenge"]}</dt>
-          <dd className="break-words text-control text-secondary">
-            {challenge.title}
+          <dd className="flex items-center gap-1 break-words text-control text-secondary">
+            <span className="min-w-0">{challenge.title}</span>
+            <Button variant="ghost" size="icon-xs" title={t["growth.challengeDetailTitle"]}
+              aria-label={t["growth.challengeDetailTitle"]} onClick={() => onOpenChallenge(challenge)}>
+              <ArrowUpRight size={14} />
+            </Button>
           </dd>
         </div>
       )}
     </dl>
   );
 
-  const reading = (
-    <>
-      <GrowthInfoCard
-        // A work belongs to the app, not to a season colour: the card takes the
-        // live theme accent so it reads as "this project" in any theme.
-        palette={ACCENT_PALETTE}
-        title={artifact.title}
-        className="flex-shrink-0"
-        intro={artifact.note}
-        introTinted
-        badges={(
-          <Badge variant="outline" className="mt-1 flex-shrink-0">
-            {t[ARTIFACT_KIND_KEYS[artifact.kind]]}
-          </Badge>
-        )}
-      >
-        {metaGrid}
-      </GrowthInfoCard>
-
-      {artifact.body.trim() ? (
-        <section
-          aria-label={t["growth.artifactBody"]}
-          className={twoColumn ? "min-h-0 flex-1 overflow-y-auto px-1" : ""}
-        >
-          <Suspense
-            fallback={
-              <div className="flex items-center gap-2 py-2 text-caption text-faint">
-                <Loader2 size={14} className="animate-spin" />
-                {t["growth.loading"]}
-              </div>
-            }
-          >
-            <GrowthMarkdown content={artifact.body} />
-          </Suspense>
-        </section>
-      ) : (
-        <p className="text-caption text-faint">{t["growth.artifactNeedsContent"]}</p>
-      )}
-    </>
-  );
-
   return (
     <>
-      <Modal
-        open={open}
-        onClose={onClose}
-        title={t["growth.artifactDetailTitle"]}
-        layout="document"
-        position="center"
-        headerActions={
-          <>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={hasLink ? t["growth.artifactOpenLink"] : t["growth.artifactNoLink"]}
-              aria-label={hasLink ? t["growth.artifactOpenLink"] : t["growth.artifactNoLink"]}
-              disabled={!hasLink}
-              onClick={() => {
-                if (hasLink) void window.desktop.openUrl(artifact.url);
-              }}
-            >
-              <ExternalLink size={15} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={t["growth.editArtifact"]}
-              aria-label={t["growth.editArtifact"]}
-              onClick={() => onEdit(artifact)}
-            >
-              <Pencil size={15} />
-            </Button>
-          </>
-        }
+      <GrowthDetailLayout
+        heading={(
+          <GrowthDetailHeading title={artifact.title} intro={artifact.note}>
+            <Badge variant="outline">{t[ARTIFACT_KIND_KEYS[artifact.kind]]}</Badge>
+          </GrowthDetailHeading>
+        )}
+        aside={metaGrid}
       >
-        <div
-          ref={bodyRef}
-          className={`w-full ${twoColumn ? "flex h-full min-h-0 flex-col" : ""}`}
-        >
-          {twoColumn ? (
-            <div className="mx-auto flex min-h-0 w-full max-w-[1024px] flex-1 gap-8">
-              {rail}
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-5">{reading}</div>
-            </div>
-          ) : (
-            <>
-              {imagesBlock}
-              <div className={`${imagesBlock ? "mt-5 " : ""}space-y-5`}>{reading}</div>
-            </>
-          )}
-        </div>
-      </Modal>
+        {viewerImages.length > 0 && (
+          <section>
+            <GrowthSectionHeading title={t["growth.artifactImages"]} count={viewerImages.length} />
+            <ImageGallery
+              images={viewerImages}
+              onImageClick={setViewerIndex}
+            />
+          </section>
+        )}
+        {artifact.body.trim() ? (
+          <section aria-label={t["growth.artifactBody"]} className="max-w-[800px]">
+            <Suspense
+              fallback={
+                <div className="flex items-center gap-2 py-2 text-caption text-faint">
+                  <Loader2 size={14} className="animate-spin" />
+                  {t["growth.loading"]}
+                </div>
+              }
+            >
+              <GrowthMarkdown content={artifact.body} />
+            </Suspense>
+          </section>
+        ) : (
+          <p className="text-caption text-faint">{t["growth.artifactNeedsContent"]}</p>
+        )}
+      </GrowthDetailLayout>
       <ImageViewer
         open={viewerIndex !== null}
         images={viewerImages}
         index={viewerIndex ?? 0}
         onIndexChange={setViewerIndex}
-        onClose={closeZoom}
+        onClose={() => setViewerIndex(null)}
         title={t["growth.artifactViewImage"]}
       />
     </>

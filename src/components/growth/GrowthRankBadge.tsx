@@ -36,14 +36,12 @@ const centerGrade: Partial<Record<GrowthSeasonRankTier, string>> = {
 export default function GrowthRankBadge({
   index,
   className = "",
-  glowColor,
   seasonId,
   settled,
   stars = 0,
 }: {
   index: number;
   className?: string;
-  glowColor?: string;
   seasonId?: number;
   settled?: boolean;
   stars?: number;
@@ -61,7 +59,7 @@ export default function GrowthRankBadge({
       viewBox="0 0 300 300"
       aria-hidden="true"
       className={`growth-rise block aspect-square shrink-0 select-none ${className}`}
-      style={{ color: seasonRankColor(index).bar, filter: glowColor ? `drop-shadow(0 0 14px ${glowColor})` : undefined }}
+      style={{ color: seasonRankColor(index).bar }}
     >
       <defs>
         <linearGradient id={`${id}-bevel`} x2="0" y2="1">

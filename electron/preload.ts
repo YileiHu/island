@@ -45,6 +45,8 @@ import type {
   GrowthSeasonPatch,
   GrowthSnapshot,
   GrowthState,
+  RankActivityQuery,
+  RankActivityPage,
   GrowthTask,
   GrowthTaskInput,
   GrowthTaskPatch,
@@ -199,6 +201,8 @@ const api = {
 
   // Growth (养成)
   getGrowthState: () => ipcRenderer.invoke("growth:state") as Promise<GrowthState>,
+  getRankActivity: (query: RankActivityQuery) =>
+    ipcRenderer.invoke("growth:rank-activity", query) as Promise<RankActivityPage>,
   createGrowthDomain: (name: string, weight: number, theme?: string) =>
     ipcRenderer.invoke("growth:create-domain", name, weight, theme) as Promise<GrowthDomain>,
   updateGrowthDomain: (id: number, patch: { name?: string; weight?: number; theme?: string }) =>

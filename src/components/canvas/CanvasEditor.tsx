@@ -126,6 +126,7 @@ interface Props {
   toolbarScope: string;
   splitOpen: boolean;
   onToggleSplit: () => void;
+  toolbarTitle: React.ReactNode;
   onBackToLibrary: () => void;
   onClose: () => void;
   onRenamed: (path: string, title: string) => void;
@@ -145,6 +146,7 @@ export default function CanvasEditor({
   toolbarScope,
   splitOpen,
   onToggleSplit,
+  toolbarTitle,
   onBackToLibrary,
   onClose,
   onRenamed,
@@ -1079,7 +1081,7 @@ export default function CanvasEditor({
         >
           <ArrowLeft size={16} />
         </Button>
-        <h1 className="min-w-0 truncate" title={`${title}\n${canvasPath}`}>{title}</h1>
+        {toolbarTitle}
         {status === "ready" && <RenameButton onClick={() => setRenaming(true)} />}
       </>
     ),
@@ -1137,7 +1139,7 @@ export default function CanvasEditor({
       </>
     ),
   }), [
-    canvasPath, detailOpen, dirty, doc?.viewport.zoom, drawGroupMode, fitView, hasDetailTarget, onBackToLibrary,
+    canvasPath, detailOpen, dirty, doc?.viewport.zoom, drawGroupMode, fitView, hasDetailTarget, toolbarTitle, onBackToLibrary,
     onClose, onToggleSplit, saveProgress, splitOpen, status, t, title,
   ]);
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Sprout } from "lucide-react";
+import { ArrowLeft, ExternalLink, Flag, Gauge, Pencil, Plus, Sprout } from "lucide-react";
 import Button from "../Button";
 import { SkeletonRows } from "../Skeleton";
 import EmptyState from "../EmptyState";
@@ -17,19 +17,22 @@ import type {
   GrowthTask,
   GrowthTasksPayload,
 } from "../../shared/models";
-import { capabilityPalette } from "../../lib/growth";
+import { artifactDateForSeason, capabilityPalette, levelGrade } from "../../lib/growth";
 import { useDiaryVault } from "../../lib/diaryVault";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeNoteDoc } from "../../lib/workspace/types";
 import type { Translation } from "../../i18n/zh";
 import GrowthSidebar from "./GrowthSidebar";
 import GrowthBoard from "./GrowthBoard";
+import GrowthChallengeDetail, { type ChallengeLeaveGuard } from "./GrowthChallengeDetail";
+import GrowthChallengeModal from "./GrowthChallengeModal";
+import GrowthResolveModal from "./GrowthResolveModal";
 import GrowthChallengeBoard from "./GrowthChallengeBoard";
 import GrowthTodayView from "./GrowthTodayView";
 import GrowthDiaryArchive from "./GrowthDiaryArchive";
 import GrowthTaskModal from "./GrowthTaskModal";
 import GrowthChronicleView from "./GrowthChronicleView";
-import GrowthCapabilityCard from "./GrowthCapabilityCard";
+import GrowthCapabilityDetail from "./GrowthCapabilityDetail";
 import GrowthCapabilityModal from "./GrowthCapabilityModal";
 import GrowthReviewModal from "./GrowthReviewModal";
 import GrowthEvidenceModal from "./GrowthEvidenceModal";
@@ -70,6 +73,8 @@ interface Props {
   sidebarActive?: boolean;
 }
 
+type Detail = { kind: "capability" | "challenge" | "artifact"; id: number };
+
 export default function GrowthView({ active, sidebarActive = active }: Props) {
   const { t } = useT();
   const showToast = useToast();
@@ -84,7 +89,32 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
   // Set when the chronicle jumps into a specific season; cleared on sidebar nav.
   const [challengeFocus, setChallengeFocus] = useState<number | null>(null);
   const [filterDomainId, setFilterDomainId] = useState<number | null>(null);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [history, setHistory] = useState<Detail[]>([]);
+  const detail = history[history.length - 1];
+  const guard = useRef<ChallengeLeaveGuard>(null);
+  const positions = useRef(new WeakMap<Detail, number>());
+  const restoreDetail = useCallback((node: HTMLDivElement | null) => {
+    if (!node || !detail) return;
+    node.scrollTop = positions.current.get(detail) ?? 0;
+  }, [detail]);
+  const navigate = useCallback((go: () => void) => {
+    if (guard.current) guard.current(go);
+    else go();
+  }, []);
+  const openDetail = useCallback((kind: Detail["kind"], id: number) => {
+    navigate(() => setHistory((stack) => {
+      const index = stack.findIndex((entry) => entry.kind === kind && entry.id === id);
+      return index < 0 ? [...stack, { kind, id }] : stack.slice(0, index + 1);
+    }));
+  }, [navigate]);
+  const back = useCallback(() => navigate(() => setHistory((stack) => stack.slice(0, -1))), [navigate]);
+  const [challengeEdit, setChallengeEdit] = useState<{
+    challenge: GrowthChallenge | null; seasonId: number | null;
+  } | null>(null);
+  const editChallenge = useCallback((challenge: GrowthChallenge | null, seasonId: number | null) => {
+    setChallengeEdit({ challenge, seasonId });
+  }, []);
+  const [resolveTarget, setResolveTarget] = useState<GrowthChallenge | null>(null);
   const [capabilityModal, setCapabilityModal] = useState<{ open: boolean; capability: GrowthCapability | null }>({
     open: false,
     capability: null,
@@ -99,10 +129,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     capabilityId: number | null;
     challengeId: number | null;
   }>({ open: false, task: null, capabilityId: null, challengeId: null });
-  // Set when another surface asks the season board to open one challenge.
-  const [challengeToOpen, setChallengeToOpen] = useState<number | null>(null);
   const [deletingTask, setDeletingTask] = useState<GrowthTask | null>(null);
-  const [artifactDetail, setArtifactDetail] = useState<GrowthArtifact | null>(null);
   const [deletingArtifact, setDeletingArtifact] = useState<GrowthArtifact | null>(null);
   const [artifactEdit, setArtifactEdit] = useState<{
     open: boolean;
@@ -127,14 +154,9 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     setTaskModal({ open: true, task, capabilityId: null, challengeId: null });
   }, []);
   const openChallenge = useCallback((challenge: GrowthChallenge) => {
-    setChallengeFocus(challenge.seasonId);
-    setChallengeToOpen(challenge.id);
-    setView("challenges");
-  }, []);
-  const openCapabilityById = useCallback((capabilityId: number) => {
-    setSelectedId(capabilityId);
-    setView("capabilities");
-  }, []);
+    openDetail("challenge", challenge.id);
+  }, [openDetail]);
+  const openCapabilityById = useCallback((id: number) => openDetail("capability", id), [openDetail]);
   const openToday = useCallback(() => setView("today"), []);
 
   const diaryVaultPath = diary.vaultPath;
@@ -145,9 +167,6 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
 
   const openDiaryEntry = useCallback((entry: DiaryEntrySummary) => {
     if (!diaryReady) return;
-    setSelectedId(null);
-    setArtifactDetail(null);
-    window.dispatchEvent(new Event("growth:close-details"));
     workspace.openDoc(makeNoteDoc(diaryVaultPath, entry.path, entry.title, "diary"));
   }, [diaryReady, diaryVaultPath, workspace]);
 
@@ -176,14 +195,13 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     [bump, showToast, t],
   );
 
-  // Works are shown on the season wall and the chronicle, but edited from one
-  // shared dialog owned here so every entry point gets the same form.
+  // All work creation and edit paths share this form.
   const openNewArtifact = useCallback((defaults: GrowthArtifactDefaults = {}) => {
     setArtifactEdit({ open: true, artifact: null, defaults });
   }, []);
   const openArtifact = useCallback((artifact: GrowthArtifact) => {
-    setArtifactDetail(artifact);
-  }, []);
+    openDetail("artifact", artifact.id);
+  }, [openDetail]);
   const editArtifact = useCallback((artifact: GrowthArtifact) => {
     setArtifactEdit({ open: true, artifact, defaults: {} });
   }, []);
@@ -191,8 +209,9 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     setArtifactEdit({ open: false, artifact: null, defaults: {} });
   }, []);
   const handleArtifactSaved = useCallback((saved: GrowthArtifact) => {
-    // The detail may be open underneath the edit dialog: keep it in sync.
-    setArtifactDetail((current) => (current && current.id === saved.id ? saved : current));
+    setData((prev) => prev && ({
+      ...prev, artifacts: prev.artifacts.map((item) => item.id === saved.id ? saved : item),
+    }));
     closeArtifactEdit();
     bump();
   }, [bump, closeArtifactEdit]);
@@ -203,7 +222,6 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     try {
       await window.desktop.deleteGrowthArtifact(target.id);
       setDeletingArtifact(null);
-      setArtifactDetail((current) => (current?.id === target.id ? null : current));
       bump();
     } catch {
       showToast(t["common.deleteFailed"], "error");
@@ -319,28 +337,24 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
   // A diary-origin note tab's back button asks the module to show the diary
   // view before the workspace is hidden.
   useEffect(() => {
-    const openDiary = () => setView("diary");
-    const openTodayView = () => setView("today");
+    const switchTo = (next: GrowthViewKey) => navigate(() => {
+      setHistory([]);
+      setView(next);
+    });
+    const openDiary = () => switchTo("diary");
+    const openTodayView = () => switchTo("today");
     window.addEventListener("growth:open-diary", openDiary);
     window.addEventListener("growth:open-today", openTodayView);
     return () => {
       window.removeEventListener("growth:open-diary", openDiary);
       window.removeEventListener("growth:open-today", openTodayView);
     };
-  }, []);
+  }, [navigate]);
 
   useEffect(() => {
     if (active) bump();
   }, [active, bump]);
 
-  const selected = useMemo(
-    () => data?.capabilities.find((capability) => capability.id === selectedId) ?? null,
-    [data, selectedId],
-  );
-  const selectedDomain = useMemo(() => {
-    if (!data || !selected) return null;
-    return data.domains.find((domain) => domain.id === selected.domainId) ?? null;
-  }, [data, selected]);
   const domains = data?.domains ?? [];
   const capabilities = data?.capabilities ?? [];
   const capabilityColors = useMemo(
@@ -349,6 +363,23 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
   );
   const challenges = data?.challenges ?? [];
   const artifacts = data?.artifacts ?? [];
+  const selected = detail?.kind === "capability" ? capabilities.find((item) => item.id === detail.id) : undefined;
+  const challenge = detail?.kind === "challenge" ? challenges.find((item) => item.id === detail.id) : undefined;
+  const artifact = detail?.kind === "artifact" ? artifacts.find((item) => item.id === detail.id) : undefined;
+  const updateChallenge = useCallback((updated: GrowthChallenge) => {
+    setData((prev) => prev && ({
+      ...prev, challenges: prev.challenges.map((item) => item.id === updated.id ? updated : item),
+    }));
+    bump();
+  }, [bump]);
+  // Drop removed entries, including a previous page deleted during a refresh.
+  useEffect(() => {
+    if (!data || !history.length) return;
+    const valid = history.filter(({ kind, id }) =>
+      (kind === "capability" ? data.capabilities : kind === "challenge" ? data.challenges : data.artifacts)
+        .some((entry) => entry.id === id));
+    if (valid.length !== history.length) setHistory(valid);
+  }, [data, history]);
   const seasons = data?.seasons ?? [];
   const currentSeason = seasons.find((season) => season.closedAt === null) ?? null;
   // The capability page's 本赛季 lens: capabilities any challenge of the
@@ -372,8 +403,8 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
   }, []);
 
   const openCapability = useCallback((capability: GrowthCapability) => {
-    setSelectedId(capability.id);
-  }, []);
+    openCapabilityById(capability.id);
+  }, [openCapabilityById]);
 
   // The challenges view owns its own actions (season picker / edit season /
   // add challenge / add work) and registers them under a side key; the module
@@ -397,7 +428,57 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
 
   const ViewIcon = GROWTH_VIEW_META[view].icon;
   const viewLabelKey = GROWTH_VIEW_META[view].labelKey;
+  const previous = history[history.length - 2];
+  const previousName = previous?.kind === "capability" ? capabilities.find((item) => item.id === previous.id)?.name
+    : previous?.kind === "challenge" ? challenges.find((item) => item.id === previous.id)?.title
+    : previous?.kind === "artifact" ? artifacts.find((item) => item.id === previous.id)?.title
+    : undefined;
   const toolbar = useMemo(() => {
+    if (detail) {
+      const type = t[detail.kind === "capability" ? "growth.capabilityDetailTitle"
+        : detail.kind === "challenge" ? "growth.challengeDetailTitle" : "growth.artifactDetailTitle"];
+      const backLabel = t["growth.detailBack"].replace("{name}", previousName ?? t[viewLabelKey]);
+      const name = selected?.name ?? challenge?.title ?? artifact?.title;
+      return {
+        hideSidebar: false,
+        title: (
+          <div className="flex min-w-0 items-center gap-2">
+            <Button variant="ghost" size="icon-sm" onClick={back}
+              title={backLabel} aria-label={backLabel}>
+              <ArrowLeft size={16} />
+            </Button>
+            <span className="shrink-0 text-secondary">{type}</span>
+            <span className="truncate text-caption text-tertiary" title={name}>{name}</span>
+          </div>
+        ),
+        trailing: (
+          <>
+            {artifact?.url.trim() && (
+              <Button variant="ghost" size="xs" onClick={() => void window.desktop.openUrl(artifact.url)}>
+                <ExternalLink size={14} />{t["growth.artifactOpenLink"]}
+              </Button>
+            )}
+            <Button variant="ghost" size="xs" onClick={() => {
+              if (selected) setCapabilityModal({ open: true, capability: selected });
+              if (challenge) editChallenge(challenge, challenge.seasonId);
+              if (artifact) editArtifact(artifact);
+            }}>
+              <Pencil size={14} />{t["growth.edit"]}
+            </Button>
+            {selected && (
+              <Button variant="primary" size="xs" onClick={() => setReviewTarget(selected)}>
+                <Gauge size={14} />{t["growth.review"]}
+              </Button>
+            )}
+            {challenge?.status === "open" && (
+              <Button variant="primary" size="xs" onClick={() => setResolveTarget(challenge)}>
+                <Flag size={14} />{t["growth.challengeResolve"]}
+              </Button>
+            )}
+          </>
+        ),
+      };
+    }
     const current = view === "diary" ? diaryActions
       : view === "challenges" ? (seasonsEmpty ? null : challengeActions)
       : view === "chronicle" ? chronicleActions
@@ -431,6 +512,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
       ) : current?.trailing,
     };
   }, [
+    detail, previousName, selected, challenge, artifact, back, editChallenge, editArtifact,
     t, view, ViewIcon, viewLabelKey, openNew, challengeActions, capabilityActions,
     chronicleActions, todayActions, diaryActions, diaryEditorActions, capabilitiesEmpty, seasonsEmpty,
   ]);
@@ -441,7 +523,6 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     const target = deletingCapability;
     try {
       await window.desktop.deleteGrowthCapability(target.id);
-      setSelectedId((current) => (current === target.id ? null : current));
       setDeletingCapability(null);
       bump();
     } catch {
@@ -451,23 +532,26 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
   }, [deletingCapability, bump, showToast, t]);
 
   return (
-    <div className="flex h-full">
+    <div className="relative flex h-full">
       <GrowthSidebar
         active={sidebarActive && !(active && toolbar.hideSidebar)}
         view={active ? view : "diary"}
-        onView={(next) => {
+        onView={(next) => navigate(() => {
+          setHistory([]);
           setChallengeFocus(null);
           // The sidebar's 能力 entry always lands on the all-domain 总览;
           // domain chips/additional navigation narrow it afterwards.
           if (next === "capabilities") setFilterDomainId(null);
           if (!active) workspace.showModule("growth");
           setView(next);
-        }}
+        })}
         capabilityCount={capabilities.length}
         openChallengeCount={challenges.filter((item) => item.status === "open").length}
       />
 
-      <div key={view} className="growth-view flex min-h-0 min-w-0 flex-1 flex-col">
+      {/* Preserve filters, season and scroll offsets without exposing the list to focus. */}
+      <div key={view} inert={!!detail}
+        className={`growth-view flex min-h-0 min-w-0 flex-1 flex-col ${detail ? "invisible absolute inset-0" : ""}`}>
         {loadFailed && data && (
           <RetryNotice message={t["growth.refreshFailed"]} onRetry={() => { setLoadFailed(false); bump(); }} />
         )}
@@ -499,18 +583,11 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
             seasons={seasons}
             challenges={challenges}
             artifacts={artifacts}
-            capabilities={capabilities}
-            domains={domains}
-            tasks={tasks}
             focusSeasonId={challengeFocus}
-            openChallengeId={challengeToOpen}
-            onChallengeOpened={() => setChallengeToOpen(null)}
             onChanged={bump}
-            onOpenTask={openTask}
-            onNewTask={openNewTask}
-            onDeleteTask={setDeletingTask}
-            onTaskToggled={handleTaskToggled}
-            onOpenCapability={openCapabilityById}
+            onOpenChallenge={openChallenge}
+            onEditChallenge={editChallenge}
+            onResolve={setResolveTarget}
             onOpenArtifact={openArtifact}
             onEditArtifact={editArtifact}
             onNewArtifact={openNewArtifact}
@@ -566,22 +643,83 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
         )}
       </div>
 
-      <GrowthCapabilityCard
-        open={selected !== null}
-        capability={selected}
-        domain={selectedDomain}
-        onClose={() => setSelectedId(null)}
-        onEdit={() => setCapabilityModal({ open: true, capability: selected })}
-        onReview={() => setReviewTarget(selected)}
-        onAddEvidence={() => setEvidenceTarget(selected)}
-        onChanged={bump}
-        tasks={tasks}
-        challenges={challenges}
-        onOpenTask={openTask}
-        onDeleteTask={setDeletingTask}
-        onNewTask={openNewTask}
-        onOpenChallenge={openChallenge}
-        onTaskToggled={handleTaskToggled}
+      {detail && (
+        <div
+          key={`${detail.kind}-${detail.id}`}
+          ref={restoreDetail}
+          onScroll={(event) => positions.current.set(detail, event.currentTarget.scrollTop)}
+          className="growth-view min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"
+        >
+          {loadFailed && <RetryNotice message={t["growth.refreshFailed"]} onRetry={bump} />}
+          <div className="mx-auto w-full max-w-[1440px] px-[clamp(16px,3%,48px)] py-6">
+            {selected && (
+              <GrowthCapabilityDetail
+                capability={selected}
+                domain={domains.find((item) => item.id === selected.domainId) ?? null}
+                onAddEvidence={() => setEvidenceTarget(selected)}
+                onChanged={bump}
+                tasks={tasks}
+                challenges={challenges}
+                artifacts={artifacts}
+                onOpenArtifact={openArtifact}
+                onNewArtifact={() => openNewArtifact({ capabilityId: selected.id })}
+                onOpenTask={openTask}
+                onDeleteTask={setDeletingTask}
+                onNewTask={openNewTask}
+                onOpenChallenge={openChallenge}
+                onTaskToggled={handleTaskToggled}
+              />
+            )}
+            {challenge && (
+              <GrowthChallengeDetail
+                challenge={challenge}
+                guard={guard}
+                artifacts={artifacts}
+                tasks={[...tasks.open, ...tasks.completed]}
+                onOpenArtifact={openArtifact}
+                onNewArtifact={() => openNewArtifact({
+                  challengeId: challenge.id,
+                  capabilityId: challenge.capabilityId,
+                  createdOn: artifactDateForSeason(seasons.find((item) => item.id === challenge.seasonId) ?? null),
+                })}
+                onOpenTask={openTask}
+                onDeleteTask={setDeletingTask}
+                onNewTask={openNewTask}
+                onTaskToggled={handleTaskToggled}
+                onOpenCapability={openCapabilityById}
+                onUpdated={updateChallenge}
+                onChanged={bump}
+              />
+            )}
+            {artifact && (
+              <GrowthArtifactDetail artifact={artifact} challenges={challenges} seasons={seasons}
+                onOpenChallenge={openChallenge} onOpenCapability={openCapabilityById} />
+            )}
+          </div>
+        </div>
+      )}
+
+      <GrowthChallengeModal
+        open={challengeEdit !== null}
+        challenge={challengeEdit?.challenge ?? null}
+        capabilities={capabilities}
+        domains={domains}
+        seasons={seasons}
+        defaultSeasonId={challengeEdit?.seasonId ?? currentSeason?.id ?? null}
+        onClose={() => setChallengeEdit(null)}
+        onSaved={updateChallenge}
+      />
+      <GrowthResolveModal
+        open={resolveTarget !== null}
+        challenge={resolveTarget}
+        onClose={() => setResolveTarget(null)}
+        onResolved={(result) => {
+          showToast(result.capability && result.snapshot
+            ? t["growth.challengePassedToast"].replace("{name}", result.capability.name).replace("{level}", levelGrade(result.capability.level))
+            : t["growth.challengeRecordedToast"]);
+          updateChallenge(result.challenge);
+          if (challenge?.id !== result.challenge.id) openChallenge(result.challenge);
+        }}
       />
 
       <GrowthCapabilityModal
@@ -629,15 +767,6 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
           setTaskModal({ open: false, task: null, capabilityId: null, challengeId: null })
         }
         onSaved={bump}
-      />
-
-      <GrowthArtifactDetail
-        open={artifactDetail !== null}
-        artifact={artifactDetail}
-        challenges={challenges}
-        seasons={seasons}
-        onClose={() => setArtifactDetail(null)}
-        onEdit={editArtifact}
       />
 
       <GrowthArtifactModal

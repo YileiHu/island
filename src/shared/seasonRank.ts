@@ -62,7 +62,7 @@ export interface SeasonPrestige {
 
 /**
  * Past the final rank the score keeps climbing inside that rank: every
- * PRESTIGE_STAR_STEP points adds a star, so the season wave never ends up full
+ * PRESTIGE_STAR_STEP points adds a star, so the progress bar never ends up full
  * and frozen. Below the final rank there is no prestige (star 0) — the ordinary
  * 0..max track still has room.
  */

@@ -18,7 +18,7 @@
 3. 扫描：主进程 watcher 800ms 防抖 → `scanVaultIncremental` 按 mtime 差量 → `vault:updated` 推 `NoteListChanges`；渲染层 `mergeNoteChanges` 就地 patch（保留行对象身份），搜索态改为重新查询。
 4. 搜索：标题 `searchNotes`（`vault:search`）、正文 `searchNoteContents`（`vault:search-content`，结果进 `ContentSearchView`）；范围记忆在 localStorage `ui_note_search_scope_v2_<vault>`；上限来自 `search_result_limit`，命中上限有提示；收藏集视图内不提供搜索。
 5. 收藏集：侧车文件 `.vault-meta/collections.json`（`note-collections:load/save`）；`useCollections` 提供 CRUD、分组、跨收藏集**移动**、批量移动/移出/删除；写入经 `src/lib/useDebouncedJsonPersist.ts` 防抖；删除收藏集可用 toast 的撤销快照恢复。读取时由主进程 `dedupeNoteCollections` 做唯一归属归一化。
-6. 拖拽：`LibraryView` / `DocumentSidebar` 的 `DndContext` 处理「笔记 → 侧栏收藏集」与收藏集排序；`CollectionDetail` 内是组卡片排序、笔记在「未分组/组」之间移动与组内排序，id 约定 `group-<id>` / `note-<relPath>` / `coll-<id>`。仓库不在侧栏列表里拖拽，改用顶部下拉选择。
+6. 拖拽：`LibraryView` / `DocumentSidebar` 的 `DndContext` 处理「笔记 → 侧栏收藏集」与收藏集排序；`CollectionDetail` 内是组卡片排序、笔记在「未分组/组」之间移动与组内排序，id 约定 `group-<id>` / `note-<relPath>` / `coll-<id>`。侧栏顶部的库入口不参与拖拽。
 7. 多选：所有资料库列表共用 `useMultiSelect`（`src/lib/useMultiSelect.ts`）+ `SelectModeButton` + `BatchActionBar`；`scopeKey` 管换库/换收藏集/搜索/集合时的自动退出，`keys` 管剪枝、全选与 `Shift` 区间。各来源的批量动作：笔记 = 移动到收藏集 / 移出收藏集 / 回收站（`trashFiles` 后对成功项补 `deleteNotes`，再 `removeDocs` 只关成功项的标签）；白板库 = 移出分组 / 回收站；PDF = 移动到收藏集 / 移出 / `deletePdfDocuments`；网页资源 = 移动到收藏集 / 移出（未分组）/ 删除（逐条 `resources:delete`）。
 8. 重命名/回收站：`renameNote` 改名时更新收藏集侧车。成功后 `updateNotePaths` 同步内存路径、`updateDoc` 同步标签路径和标题。单条删除先 `trashFile` 再 `deleteNotes`。
 
@@ -28,7 +28,7 @@
 - 收藏集只存路径，不存内容；外部改名后仅在「同名笔记唯一」时自动重链，歧义或缺失保留 `missing` 标记（搜索期间跳过自愈）。
 - 收藏集写入被 `dataVaultPath === vaultPath` 把关：暖切换期间宁可丢弃也不写错库。
 - `last_coll_<vaultPath>` 记住选中收藏集；白板用哨兵 `__canvas__`（`CANVAS_VIEW_ID`）。
-- 仓库顺序固定为 `vault_paths` 数组顺序，只在 设置 → 仓库 里拖动调整；侧栏顶部用下拉切换仓库（私密仓库在下拉旁提供锁/解锁），不再有仓库列表、拖动排序与仓库图标。私密仓库锁定时，侧栏隐藏「全部笔记 / 白板 / 收藏集」导航，改为锁定提示，不显示 0 计数或空收藏集引导；PDF 与网页资源计数不受影响。
+- 仓库顺序固定为 `vault_paths` 数组顺序，只在 设置 → 仓库 里拖动调整；各笔记库与 PDF 库、网页资源库共用顶部单击入口。私密库旁的按钮可以独立锁定或解锁。切库时恢复上次的白板或笔记收藏集，数据未就绪时不展示其他库的收藏集。私密仓库锁定时，侧栏隐藏「全部笔记 / 白板 / 收藏集」导航，改为锁定提示，不显示 0 计数或空收藏集引导；PDF 与网页资源计数不受影响。
 
 **常见改动点**
 - 新增收藏集操作 → `useCollections` 加 handler，再接到 `CollectionSection` 段头的 ＋（笔记/PDF 由 `LibrarySidebar` 持有弹窗，网页资源由 `ResourceCollectionList` 持有）；工具栏不再有「新建收藏集」。XOR 由 `handleMoveNote` / `handleMoveNoteDirect` 维护。
@@ -100,7 +100,7 @@
 ## 4. 任务（养成模块内）
 
 **入口**
-- 养成 · 能力页「总览」里的「任务」卡片（`GrowthTasksCard`，由 `GrowthBoard` 渲染）：逾期 / 今天 / 未来 7 天 / 更晚 / 未安排，底部可展开「已完成」；侧栏不再有单独的任务页。
+- 养成 · 今天页的任务列表（`GrowthTasksCard`，由 `GrowthTodayView` 渲染）：逾期 / 今天 / 未来 7 天 / 更晚 / 未安排，底部可展开「已完成」；侧栏不再有单独的任务页。
 - 任务详情 `GrowthTaskModal`；卡片顶部只有一个快速输入（回车保存），日期与能力在详情里排；没有再放第二个「新建」入口。
 - 全局快捷键打开独立的快速记录小窗（`quick-capture.html` / `src/quickCapture.tsx`），不唤起主界面；写入一条无日期任务后关窗并派发 `growth-changed`。
 
@@ -122,7 +122,7 @@
 **常见改动点**
 - 任务字段/查询 → `electron/database.ts` 的 `growth_tasks` / `toGrowthTask`，再同步 `src/shared/models.ts`。
 - 日期分组/逾期规则 → `src/lib/taskDates.ts`；日期原语 → `src/lib/dates.ts`。
-- 任务卡片/详情 → `GrowthTasksCard`、`GrowthTaskModal`；能力页总览布局 → `GrowthBoard`、`GrowthDomainDistribution`。
+- 任务列表/详情 → `GrowthTasksCard`、`GrowthTaskModal`；能力页总览布局 → `GrowthBoard`、`GrowthDomainDistribution`。
 - 快速记录 → `electron/main.ts` 的 `applyGlobalShortcuts` / `showQuickCaptureWindow`、`quick-capture.html`、`src/quickCapture.tsx`。
 - 新文案 → `src/i18n/zh.ts` 与 `en.ts` 双份。
 

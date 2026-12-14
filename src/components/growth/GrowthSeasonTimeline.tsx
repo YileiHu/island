@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import FloatingTooltip from "../FloatingTooltip";
 import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
-import { dateKey, dateRatioInRange, shortDateKey } from "../../lib/dates";
+import { dateKey, dateRatioInRange, daysUntil, shortDateKey } from "../../lib/dates";
 import type { GrowthChallengeStatus } from "../../shared/models";
 import { CHALLENGE_STATUS_KEYS } from "./labels";
 
@@ -30,7 +30,7 @@ const LABEL_GAP = 6;
  * dates that would overlap collapse to the one kept first, since a second row
  * of text was more noise than information. The start and end dates sit under
  * the two ends of the rail instead, so the nodes never compete with them.
- * Deliberately flat, thin and colourless — the glowing wave above it is the
+ * Deliberately flat, thin and colourless — the segmented rail above it is the
  * score, and a second coloured track would make the two unreadable side by
  * side.
  */
@@ -38,12 +38,14 @@ export default function GrowthSeasonTimeline({
   startDate,
   endDate,
   events,
+  settled,
   onOpen,
   className = "",
 }: {
   startDate: string;
   endDate: string;
   events: SeasonTimelineEvent[];
+  settled: boolean;
   /** Clicking a node opens that challenge; a shared day opens its first one. */
   onOpen?: (challengeId: number) => void;
   className?: string;
@@ -74,7 +76,8 @@ export default function GrowthSeasonTimeline({
       .sort((a, b) => a.ratio - b.ratio);
   }, [events, startDate, endDate]);
 
-  const today = dateKey(new Date());
+  const now = new Date();
+  const today = dateKey(now);
   const running = today >= startDate && today <= endDate;
   const progress = running
     ? (dateRatioInRange(startDate, endDate, today) ?? 0)
@@ -118,10 +121,23 @@ export default function GrowthSeasonTimeline({
     return kept.sort((a, b) => a.ratio - b.ratio);
   }, [groups, width, running, progress, today, t]);
 
+  const todayLabel = labels.find((label) => label.key === "today");
+  const endStatus = settled
+    ? t["growth.seasonClosed"]
+    : today > endDate ? t["growth.seasonExpired"] : null;
+  const remainingDays = daysUntil(endDate, now);
+  const remaining = todayLabel && !endStatus && remainingDays !== null
+    ? t["growth.seasonRemaining"].replace("{days}", String(remainingDays))
+    : null;
+  // Near either edge, move the endpoint dates down together to keep the
+  // countdown aligned with today's label without covering a date.
+  const stackDates = remaining && todayLabel &&
+    Math.min(todayLabel.center, width - todayLabel.center) < todayLabel.half + 40 + LABEL_GAP;
+
   return (
     <div
       role="img"
-      aria-label={t["growth.timeline.title"]}
+      aria-label={[t["growth.timeline.title"], todayLabel?.text, remaining, endStatus].filter(Boolean).join(" ")}
       className={`relative ${className}`.trim()}
     >
       <div ref={railRef} className="relative pt-5">
@@ -183,9 +199,22 @@ export default function GrowthSeasonTimeline({
             );
           })}
         </div>
-        <div className="mt-2 flex justify-between text-caption tabular-nums text-tertiary">
+        <div className={`relative mt-2 flex justify-between text-caption tabular-nums text-tertiary ${stackDates ? "pt-5" : ""}`}>
+          {remaining && todayLabel && (
+            <span
+              className="absolute top-0 -translate-x-1/2 whitespace-nowrap text-secondary"
+              style={{ left: todayLabel.center }}
+            >
+              {remaining}
+            </span>
+          )}
           <span>{shortDateKey(startDate)}</span>
-          <span>{shortDateKey(endDate)}</span>
+          <span className="flex flex-col items-end gap-0.5">
+            {shortDateKey(endDate)}
+            {endStatus && (
+              <span className={settled ? "text-muted" : "text-warning"}>{endStatus}</span>
+            )}
+          </span>
         </div>
       </div>
     </div>

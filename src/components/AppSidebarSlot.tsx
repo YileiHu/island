@@ -3,12 +3,16 @@ import { createPortal } from "react-dom";
 
 const SlotContext = createContext<HTMLElement | null>(null);
 
-export function AppSidebarSlotProvider({ children }: { children: ReactNode }) {
+export function AppSidebarSlotProvider({ navigation, children }: { navigation: ReactNode; children: ReactNode }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <SlotContext.Provider value={slot}>
       <div className="flex-1 min-h-0 flex">
-        <div ref={setSlot} className="h-full flex-shrink-0 flex" />
+        <div className="relative h-full shrink-0 flex flex-col">
+          {/* Only the active portal sets the width, including during collapse. */}
+          {navigation && <div className="shrink-0 overflow-hidden [contain:inline-size]">{navigation}</div>}
+          <div ref={setSlot} className="flex flex-1 min-h-0" />
+        </div>
         <div className="flex-1 min-w-0 flex flex-col">{children}</div>
       </div>
     </SlotContext.Provider>

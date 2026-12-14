@@ -226,9 +226,6 @@ export interface AttachmentTrashResult {
 // ---- Growth (养成): the capability scale ----
 // Levels are behavioural anchors (1..6), not free numbers; evidence backs the
 // claim and review is the only path that moves the level.
-export type GrowthHalfLife = "long" | "mid" | "short";
-export type GrowthPortability = "high" | "low";
-export type GrowthStatus = "active" | "observe" | "archived";
 export type GrowthEvidenceKind = "artifact" | "feedback" | "metric" | "usage";
 
 export interface GrowthDomain {
@@ -242,19 +239,24 @@ export interface GrowthDomain {
   capabilityCount: number;
 }
 
+export interface GrowthInsight {
+  pinned?: boolean;
+  id: string;
+  date: string;
+  title: string;
+  body: string;
+}
+
 export interface GrowthCapability {
   id: number;
   domainId: number;
   name: string;
   level: number;
-  halfLife: GrowthHalfLife;
-  portability: GrowthPortability;
-  status: GrowthStatus;
   targetLevel: number | null;
   /** Local calendar date (YYYY-MM-DD). */
   targetDate: string | null;
   evidenceDefinition: string;
-  notes: string;
+  insights: GrowthInsight[];
   /** UTC timestamp of the newest evidence record; null when there is none. */
   lastEvidenceAt: string | null;
   /** UTC timestamp of the last review (the only path that changes the level). */
@@ -327,7 +329,7 @@ export interface GrowthBackup {
   capabilities: GrowthCapability[];
   evidence: GrowthEvidence[];
   snapshots: GrowthSnapshot[];
-  seasons: (GrowthSeason & { rankDiaryDates?: string[] })[];
+  seasons: (GrowthSeason & { rankDiaryDates?: string[]; rankEvents?: RankEvent[] })[];
   challenges: GrowthChallenge[];
   artifacts: GrowthArtifact[];
   tasks: (GrowthTask & { firstCompletedAt?: string | null })[];
@@ -476,6 +478,33 @@ export interface GrowthTasksPayload {
 export type GrowthChallengeStatus = "open" | "passed" | "failed" | "abandoned";
 export type GrowthArtifactKind = "demo" | "doc" | "software" | "release" | "other";
 export type GrowthSeasonRankTier = "bronze" | "silver" | "gold" | "emerald" | "diamond" | "rainbow" | "radium";
+
+export type RankSource = "challenge" | "review" | "task" | "diary";
+export interface RankEvent {
+  day: string;
+  source: Exclude<RankSource, "diary">;
+  title: string;
+  points: number;
+  previous: number | null;
+  level: number | null;
+}
+export interface RankActivityQuery {
+  seasonId: number;
+  source: RankSource | null;
+  page: number;
+  detailDay?: string;
+}
+export interface RankActivityPage {
+  pages: number;
+  partial: boolean;
+  days: {
+    day: string;
+    points: number;
+    promotions: GrowthSeasonRankTier[];
+    size: number;
+    rows: (Omit<RankEvent, "source"> & { source: RankSource; count: number })[];
+  }[];
+}
 
 export interface GrowthSeasonRank {
   challengePoints: number;
@@ -626,24 +655,19 @@ export interface GrowthCapabilityInput {
   domainId: number;
   name: string;
   level: number;
-  halfLife: GrowthHalfLife;
-  portability: GrowthPortability;
   targetLevel: number | null;
   targetDate: string | null;
   evidenceDefinition: string;
-  notes: string;
 }
 
 export interface GrowthCapabilityPatch {
   domainId?: number;
   name?: string;
-  halfLife?: GrowthHalfLife;
-  portability?: GrowthPortability;
-  status?: GrowthStatus;
   targetLevel?: number | null;
   targetDate?: string | null;
   evidenceDefinition?: string;
-  notes?: string;
+  insights?: GrowthInsight[];
+  expectedInsights?: GrowthInsight[];
 }
 
 export interface GrowthEvidenceInput {

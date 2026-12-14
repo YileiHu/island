@@ -179,7 +179,17 @@ export default function PdfLibraryContent({
   const count = selectedCollection ? selectedCollection.pdfPaths.length : pdf.documents.length;
 
   const toolbar = useMemo<ToolbarContribution>(() => ({
-    title: <LibraryTitle title={title} icon={titleIcon} count={count} />,
+    title: (
+      <LibraryTitle
+        title={title}
+        icon={titleIcon}
+        count={count}
+        parent={selectedCollection ? {
+          label: t["library.pdfLibrary"],
+          onClick: () => { pdf.setSearch(""); cols.selectCollection(null); },
+        } : undefined}
+      />
+    ),
     search: pdf.repoExists && (
       <SearchInput value={pdf.search} onChange={pdf.setSearch} placeholder={t["pdf.search"]} />
     ),
@@ -253,7 +263,7 @@ export default function PdfLibraryContent({
     ),
   }), [
     count, pdf, pdfSelection.active, pdfSelection.enter, pdfSelection.exit,
-    titleIcon, sortOpen, t, title,
+    titleIcon, sortOpen, t, title, cols.selectCollection, selectedCollection,
   ]);
 
   useToolbarContribution("module:library", toolbar);

@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { Trophy } from "lucide-react";
-import GlowBadge from "../GlowBadge";
 import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
-import { daysUntil, shortDateRange } from "../../lib/dates";
+import { seasonQuarterName, seasonQuarterOf, seasonQuarterYear } from "../../shared/seasonQuarter";
 import { seasonRankColor } from "../../lib/colors";
 import { splitSeasonTitle } from "../../lib/growth";
 import type { GrowthSeason, GrowthSeasonRank } from "../../shared/models";
-import { SEASON_RANKS, seasonRankDisplayIndex, seasonRankTotal, seasonPrestige, PRESTIGE_STAR_STEP } from "../../shared/seasonRank";
+import { SEASON_RANKS, seasonRankDisplayIndex, seasonRankTotal, seasonPrestige } from "../../shared/seasonRank";
 import { SeasonCodeBadge } from "./GrowthBadges";
 import { DISPLAY_TITLE_FONT_FAMILY } from "./displayTitle";
 import GrowthDisplayTitle from "./GrowthDisplayTitle";
@@ -27,11 +26,11 @@ const pointSources = [
 function RankBreakdown({ rank }: { rank: GrowthSeasonRank }) {
   const { t } = useT();
   return (
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-caption text-muted">
+    <dl className="flex flex-wrap gap-x-6 gap-y-2 text-caption text-muted">
       {pointSources.map(([key, label]) => (
-        <div key={key} className="flex justify-between gap-2">
+        <div key={key} className="flex items-baseline gap-2">
           <dt>{t[label]}</dt>
-          <dd className="tabular-nums text-secondary">{rank[key]}</dd>
+          <dd className="font-medium tabular-nums text-secondary">{rank[key]}</dd>
         </div>
       ))}
     </dl>
@@ -65,33 +64,21 @@ export default function GrowthSeasonRankCard({
   const palette = seasonRankColor(index);
   const settled = season.closedAt !== null;
   const wide = width >= 720;
-  const days = daysUntil(season.endDate) ?? 0;
-  const state = settled
-    ? t["growth.seasonClosed"]
-    : days < 0
-      ? t["growth.seasonExpired"]
-      : t["growth.seasonRemaining"].replace("{days}", String(days));
-  const expired = !settled && days < 0;
   const { code, name } = splitSeasonTitle(season.title, ordinal);
-  const dates = shortDateRange(season.startDate, season.endDate);
-  // Past the last rank the wave switches to the current prestige star, so it
-  // keeps moving instead of sitting full until the season ends.
+  const quarter = seasonQuarterName(seasonQuarterYear(season.startDate), seasonQuarterOf(season.startDate));
   const prestige = seasonPrestige(points);
   const hasPrestige = rank !== null && prestige.star > 0;
 
   return (
     <section ref={cardRef} className="pb-5">
       <div
-        style={rank ? {
-          backgroundImage: `radial-gradient(ellipse at ${wide ? "19% 45%" : "50% 88px"}, ${palette.tint}, transparent 64%)`,
-        } : undefined}
         className={`flex rounded-card ${rank ? "gap-8 px-[clamp(12px,3%,36px)] py-6" : ""} ${wide && rank ? "items-center" : "flex-col items-center"}`}>
         {rank && (
-          <div className="flex shrink-0 flex-col items-center gap-2">
+          <div className={`flex shrink-0 flex-col items-center gap-2 ${wide ? "w-[clamp(200px,29%,280px)]" : "w-[clamp(144px,30%,184px)]"}`}>
             <div
               role="button"
               tabIndex={0}
-              aria-label={t["growth.rankGuide.open"]}
+              aria-label={`${t[`growth.rank.${SEASON_RANKS[index].key}`]} · ${t["growth.rankGuide.open"]}`}
               title={t["growth.rankGuide.open"]}
               onClick={() => setGuideOpen(true)}
               onKeyDown={(event) => {
@@ -99,59 +86,30 @@ export default function GrowthSeasonRankCard({
                 event.preventDefault();
                 setGuideOpen(true);
               }}
-              className="relative cursor-pointer rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60"
+              className="relative w-full cursor-pointer rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60"
             >
-              <span
-                aria-hidden
-                className="pointer-events-none absolute inset-0 rounded-full opacity-70 blur-2xl"
-                style={{ backgroundColor: palette.tint }}
-              />
-              <svg aria-hidden viewBox="0 0 200 200" className="pointer-events-none absolute inset-0 size-full" fill="none" stroke={palette.name}>
-                <circle cx="100" cy="100" r="98" opacity=".18" strokeWidth=".6" />
-                <circle cx="100" cy="100" r="94" pathLength="120" strokeDasharray=".14 .86" opacity=".32" strokeWidth="3" />
-              </svg>
               <GrowthRankBadge
                 seasonId={season.id}
                 settled={settled}
                 stars={prestige.star}
                 index={index}
-                className={`relative ${wide ? "w-[240px]" : "w-40"} motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:scale-[1.02]`}
-                glowColor={palette.glow}
+                className="relative w-full motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:scale-[1.02]"
               />
             </div>
-            <GrowthDisplayTitle
-              as="span"
-              tier="s"
-              glowColor={palette.glow}
-              className="text-center text-primary"
-            >
-              {t[`growth.rank.${SEASON_RANKS[index].key}`]}
-            </GrowthDisplayTitle>
             {hasPrestige && (
               <GrowthSeasonStars star={prestige.star} color={palette.name} showNext />
             )}
           </div>
         )}
         <div className="w-full min-w-0 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <SeasonCodeBadge code={code} palette={rank ? palette : undefined} />
-              <span
-                className="whitespace-nowrap text-control font-medium tabular-nums text-secondary"
-                style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY }}
-              >
-                {dates.range}{" "}
-                <span style={{ color: palette.name }}>[{dates.year}]</span>
-              </span>
-            </span>
-            <GlowBadge
-              title={state}
-              muted={settled}
-              tone={expired ? "warning" : "accent"}
-              palette={expired ? undefined : palette}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <SeasonCodeBadge code={code} palette={rank ? palette : undefined} />
+            <span
+              className="whitespace-nowrap text-control font-medium tabular-nums text-secondary"
+              style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY }}
             >
-              {state}
-            </GlowBadge>
+              {quarter}
+            </span>
           </div>
 
           <GrowthDisplayTitle
@@ -164,20 +122,7 @@ export default function GrowthSeasonRankCard({
 
           {rank ? (
             <>
-              <GrowthRankProgress
-                points={points}
-                current={index}
-                showScore
-                lane={
-                  hasPrestige
-                    ? {
-                        value: prestige.into,
-                        max: PRESTIGE_STAR_STEP,
-                        marks: [prestige.star, prestige.star + 1],
-                      }
-                    : undefined
-                }
-              />
+              <GrowthRankProgress key={season.id} points={points} current={index} settled={settled} />
               <RankBreakdown rank={rank} />
             </>
           ) : (
@@ -190,6 +135,7 @@ export default function GrowthSeasonRankCard({
           <GrowthSeasonTimeline
             startDate={season.startDate}
             endDate={season.endDate}
+            settled={settled}
             events={events}
             onOpen={onOpenEvent}
           />

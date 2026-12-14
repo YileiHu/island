@@ -325,14 +325,14 @@ function InputGallery() {
         </div>
       </Sample>
 
-      <Sample name="GENESIS focus · 青色外框 + 方阵纹理">
+      <Sample name="Focus · 字段聚焦">
         <div className="grid max-w-xl gap-3">
           <Input placeholder="点击聚焦 Input" value={text} onChange={(e) => setText(e.target.value)} />
           <SearchInput value={search} onChange={setSearch} wrapperClassName="w-72" placeholder="点击聚焦搜索…" />
           <SelectButton value={focusSelect} options={[{ value: "a", label: "选项 A" }, { value: "b", label: "选项 B" }]} onChange={setFocusSelect} placeholder="点击聚焦选择器" />
         </div>
         <p className="mt-2 text-caption text-muted">
-          切到 GENESIS 主题后点击输入框；其他主题保持原 focus。
+          切换主题后检查输入框、搜索框与选择器的聚焦边框。
         </p>
       </Sample>
 
@@ -575,12 +575,11 @@ function SelectGallery() {
             labelFor={(th) => th.name}
             titleFor={(th, hint) => `${th.name} · ${th.nameEn}${hint}`}
             className="grid grid-cols-2 gap-1"
-            separatorSpan="col-span-2"
             ariaLabel="主题选项"
           />
         </div>
         <p className="mt-2 text-caption text-muted">
-          16×24 色条 + 名称 + 选中勾；特殊主题（GENESIS）前有分隔线。快捷菜单 2 列，设置页 4 列。
+          主题缩略图、名称与选中标记。快捷菜单 2 列，设置页最多 3 列。
         </p>
       </Sample>
     </Section>
@@ -789,7 +788,7 @@ function RowGallery() {
         <ChallengeDetailPreview />
       </Sample>
 
-      <Sample name="成长等级 · 字标 / 配色 / 等级条">
+      <Sample name="成长等级 · 字标 / 配色">
         <GradeColorPreview />
       </Sample>
 
@@ -1065,14 +1064,13 @@ function ContextMenuDemo() {
 function OverlayGallery() {
   const [modalOpen, setModalOpen] = useState(false);
   const [modalSize, setModalSize] = useState<"sm" | "md" | "lg">("md");
-  const [modalLayout, setModalLayout] = useState<"dialog" | "document">("dialog");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [promptOpen, setPromptOpen] = useState(false);
   const toast = useToast();
 
   return (
     <Section title="Overlays" note="Modal / ConfirmDialog / PromptModal / DropdownMenu / ContextMenu / Toast。">
-      <Sample name="Modal · sm / md / lg / document">
+      <Sample name="Modal · sm / md / lg">
         <div className="flex flex-wrap gap-3">
           {(["sm", "md", "lg"] as const).map((size) => (
             <Button
@@ -1080,7 +1078,6 @@ function OverlayGallery() {
               variant="secondary"
               size="sm"
               onClick={() => {
-                setModalLayout("dialog");
                 setModalSize(size);
                 setModalOpen(true);
               }}
@@ -1088,16 +1085,6 @@ function OverlayGallery() {
               Modal size={size}
             </Button>
           ))}
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setModalLayout("document");
-              setModalOpen(true);
-            }}
-          >
-            Modal layout=document
-          </Button>
         </div>
       </Sample>
 
@@ -1161,10 +1148,9 @@ function OverlayGallery() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={`Modal · ${modalLayout === "document" ? "layout=document" : `size=${modalSize}`}`}
+        title={`Modal · size=${modalSize}`}
         icon={Sparkles}
-        layout={modalLayout}
-        size={modalLayout === "dialog" ? modalSize : undefined}
+        size={modalSize}
         footer={
           <>
             <Button variant="secondary" size="sm" onClick={() => setModalOpen(false)}>
@@ -1177,18 +1163,6 @@ function OverlayGallery() {
         }
       >
         <p className="text-body text-secondary">这是 Modal 的内容区。按 Esc 只关闭最上层。</p>
-        {modalLayout === "document" && (
-          <div className="mt-4 space-y-3">
-            <p className="text-body text-secondary">
-              文档型容器铺满窗口（四边 64px），标题和页脚固定，只有正文滚动；适合详情和长文写作。
-            </p>
-            {Array.from({ length: 12 }, (_, index) => (
-              <p key={index} className="text-body text-faint">
-                第 {index + 1} 段占位内容，用来演示正文滚动与上下渐隐。
-              </p>
-            ))}
-          </div>
-        )}
       </Modal>
 
       <ConfirmDialog

@@ -50,6 +50,7 @@ import {
   setPdfPageCount,
   deletePdfDocuments,
   getGrowthState,
+  getRankActivity,
   getGrowthDiaryRankWindow,
   recordGrowthDiaryRankDays,
   createGrowthDomain,
@@ -2297,6 +2298,7 @@ function registerIpcHandlers(): void {
   // Growth (养成): the capability scale. Every payload is narrowed here so a
   // malformed renderer call fails fast instead of writing half a row; the
   // review handler is the only one that can change the level.
+  ipcMain.handle("growth:rank-activity", (_e, query) => getRankActivity(query));
   ipcMain.handle("growth:state", async () => {
     await syncGrowthDiaryRank();
     return getGrowthState();

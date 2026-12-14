@@ -7,12 +7,14 @@ import {
   Frame,
   Library,
   Minus,
-  PartyPopper,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings2,
   Sprout,
   Square,
   X,
 } from "lucide-react";
+import changelog from "./data/changelog";
 import Settings from "./components/Settings";
 import GrowthView from "./components/growth/GrowthView";
 import LibraryView from "./components/library/LibraryView";
@@ -20,7 +22,8 @@ import DocumentWorkspace from "./components/workspace/DocumentWorkspace";
 import { LibraryDataProvider } from "./components/library/LibraryDataProvider";
 import AppToolbar from "./components/toolbar/AppToolbar";
 import { AppSidebarSlotProvider } from "./components/AppSidebarSlot";
-import type { ToolbarContribution } from "./components/toolbar/ToolbarProvider";
+import SegmentedToggle from "./components/SegmentedToggle";
+import { useToolbarHidesSidebar, type ToolbarContribution } from "./components/toolbar/ToolbarProvider";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Button from "./components/Button";
 import ChangelogView from "./components/ChangelogView";
@@ -53,6 +56,8 @@ import "./lib/api";
 const RESUME_WORKSPACE =
   new URLSearchParams(window.location.search).get("restore-workspace") === "1";
 
+const SEEN_CHANGELOG = "ui_seen_changelog";
+const latestVersion = changelog[0]?.version;
 const MODULES: { id: ModuleId; icon: typeof Sprout; labelKey: keyof Translation }[] = [
   { id: "growth", icon: Sprout, labelKey: "nav.growth" },
   { id: "library", icon: Library, labelKey: "nav.library" },
@@ -60,7 +65,7 @@ const MODULES: { id: ModuleId; icon: typeof Sprout; labelKey: keyof Translation 
 
 // `private` is a hint derived from marker files, not part of the stored list.
 function vaultsSignature(list: VaultEntry[]): string {
-  return JSON.stringify(list.map((vault) => [normalizePath(vault.path), vault.name]));
+  return JSON.stringify(list.map((vault) => [normalizePath(vault.path), vault.name, vault.icon]));
 }
 
 export default function App() {
@@ -302,6 +307,15 @@ export default function App() {
     : focusedDoc;
   const diaryTabFocused = isDiaryNoteTab(focusedTab, state.diaryVaultPath);
   const writingFocus = useWritingFocus(focusedTab?.kind === "note" ? focusedTab.path : null);
+  const [unreadChanges, setUnreadChanges] = useState(() => {
+    try { return !!latestVersion && localStorage.getItem(SEEN_CHANGELOG) !== latestVersion; }
+    catch { return false; }
+  });
+  useEffect(() => {
+    if (moduleActive !== "changelog" || !unreadChanges || !latestVersion) return;
+    setUnreadChanges(false);
+    try { localStorage.setItem(SEEN_CHANGELOG, latestVersion); } catch { /* Session only. */ }
+  }, [moduleActive, unreadChanges]);
   const activeSection = workspaceActive ? (diaryTabFocused ? "growth" : "library") : state.module;
 
   useEffect(() => {
@@ -332,10 +346,10 @@ export default function App() {
       paneLabel: tab.id === state.split?.leftId ? t["workspace.leftPane"]
         : tab.id === state.split?.rightId ? t["workspace.rightPane"] : undefined,
       icon: tab.kind === "note"
-        ? <FileText size={14} />
+        ? <FileText size={15} />
         : tab.kind === "canvas"
-          ? <Frame size={14} />
-          : <BookOpen size={14} />,
+          ? <Frame size={15} />
+          : <BookOpen size={15} />,
     })),
     [state.tabs, state.split?.leftId, state.split?.rightId, t],
   );
@@ -357,6 +371,44 @@ export default function App() {
     ? state.split ? `doc:${state.split.focused}` : "doc:single"
     : `module:${state.module}`;
 
+  const hideSidebar = useToolbarHidesSidebar(toolbarScope);
+  const focusMode = writingFocus.active || (!workspaceActive && hideSidebar);
+  const compact = sidebarCollapsed || focusMode;
+  const toggleLabel = sidebarCollapsed ? t["collections.expandSidebar"] : t["collections.collapseSidebar"];
+  const sidebarToggle = !focusMode && (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      onClick={toggleSidebarCollapsed}
+      aria-expanded={!sidebarCollapsed}
+      aria-label={toggleLabel}
+      title={toggleLabel}
+      style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+    >
+      {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+    </Button>
+  );
+  const navigation = !compact && (
+    <nav className="chrome-bg border-r border-line/60" style={{ background: "var(--sidebar-bg-top)" }}>
+      <div
+        className="flex h-11 items-center gap-2 px-2 text-control font-semibold text-secondary"
+        style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
+      >
+        {sidebarToggle}
+        {t["nav.brand"]}
+      </div>
+      <div className="flex h-11 items-center px-2">
+        <SegmentedToggle<ModuleId>
+          stretch
+          value={activeSection}
+          options={MODULES.map(({ id, icon, labelKey }) => ({ value: id, icon, label: t[labelKey] }))}
+          onChange={showModule}
+          className="[&_button]:px-1"
+        />
+      </div>
+    </nav>
+  );
+
   const fallbackToolbar: ToolbarContribution = {
     title: (
       <h1 className="truncate">
@@ -373,104 +425,94 @@ export default function App() {
             className="h-screen flex flex-col app-shell text-primary select-none"
             style={{ borderRadius: "var(--radius-control)", overflow: "hidden", boxShadow: "0 0 0 1px var(--window-ring)" }}
           >
-            <header
-              className="relative z-20 flex items-center h-11 app-header border-b border-line/50 flex-shrink-0"
-              style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
-            >
-              <nav
-                className="flex items-center gap-1 px-2 flex-shrink-0"
-                style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+            <AppSidebarSlotProvider navigation={navigation}>
+              <header
+                className="relative z-20 flex items-center h-11 app-header shrink-0"
+                style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
               >
-                {MODULES.map(({ id, icon: Icon, labelKey }) => (
-                  <Button
-                    key={id}
-                    variant="ghost"
-                    size="xs"
-                    active={moduleActive === id}
-                    aria-current={moduleActive === id ? "location" : undefined}
-                    onClick={() => showModule(id)}
-                    title={t[labelKey]}
+                {compact && (
+                  <nav
+                    className="flex shrink-0 items-center gap-1 pl-2"
+                    style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
                   >
-                    <Icon
-                      size={16}
-                      strokeWidth={1.75}
-                      className={workspaceActive && activeSection === id ? "text-[var(--accent-text)]" : undefined}
-                    />
-                    {t[labelKey]}
-                  </Button>
-                ))}
-              </nav>
+                    {sidebarToggle}
+                    {MODULES.map(({ id, icon: Icon, labelKey }) => (
+                      <Button
+                        key={id}
+                        variant="ghost"
+                        size="icon-sm"
+                        active={activeSection === id}
+                        aria-current={activeSection === id ? "location" : undefined}
+                        onClick={() => showModule(id)}
+                        aria-label={t[labelKey]}
+                        title={t[labelKey]}
+                      >
+                        <Icon size={16} strokeWidth={1.75} />
+                      </Button>
+                    ))}
+                  </nav>
+                )}
+                <TabStrip
+                  variant="chrome"
+                  items={tabItems}
+                  activeId={state.activeId}
+                  closeLabel={t["workspace.closeTab"]}
+                  onSelect={activateDoc}
+                  onClose={closeDoc}
+                  onReorder={workspace.reorderDocs}
+                  onTabContextMenu={handleTabContextMenu}
+                  rightActions={
+                    <>
+                      <ThemeQuickMenu />
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        active={moduleActive === "settings" || moduleActive === "changelog"}
+                        onClick={() => showModule("settings")}
+                        className="relative"
+                        aria-label={unreadChanges ? t["nav.settingsUnread"] : t["nav.settings"]}
+                        title={unreadChanges ? t["nav.settingsUnread"] : t["nav.settings"]}
+                      >
+                        <Settings2 size={16} strokeWidth={1.75} />
+                        {unreadChanges && <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent" />}
+                      </Button>
+                      <div aria-hidden className="w-4" />
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => window.desktop.minimizeWindow()}
+                        title={t["window.minimize"]}
+                        aria-label={t["window.minimize"]}
+                      >
+                        <Minus size={14} strokeWidth={1.5} />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => window.desktop.maximizeWindow()}
+                        title={maximized ? t["window.restore"] : t["window.maximize"]}
+                        aria-label={maximized ? t["window.restore"] : t["window.maximize"]}
+                      >
+                        {maximized ? <Copy size={13} strokeWidth={1.5} /> : <Square size={13} strokeWidth={1.5} />}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => window.desktop.closeWindow()}
+                        title={t["window.close"]}
+                        aria-label={t["window.close"]}
+                      >
+                        <X size={18} strokeWidth={1.5} />
+                      </Button>
+                    </>
+                  }
+                />
+              </header>
 
-              {tabItems.length > 0 && <div aria-hidden className="h-4 w-px shrink-0 bg-strong/60" />}
-              <TabStrip
-                variant="chrome"
-                items={tabItems}
-                activeId={state.activeId}
-                closeLabel={t["workspace.closeTab"]}
-                onSelect={activateDoc}
-                onClose={closeDoc}
-                onReorder={workspace.reorderDocs}
-                onTabContextMenu={handleTabContextMenu}
-                rightActions={
-                  <>
-                    <ThemeQuickMenu />
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      active={!workspaceActive && state.module === "changelog"}
-                      onClick={() => showModule("changelog")}
-                      title={t["changelog.title"]}
-                    >
-                      <PartyPopper size={16} strokeWidth={1.75} />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      active={!workspaceActive && state.module === "settings"}
-                      onClick={() => showModule("settings")}
-                      title={t["nav.settings"]}
-                    >
-                      <Settings2 size={16} strokeWidth={1.75} />
-                    </Button>
-                    <div aria-hidden className="mx-2 h-4 w-px bg-strong/60" />
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => window.desktop.minimizeWindow()}
-                      title={t["window.minimize"]}
-                      aria-label={t["window.minimize"]}
-                    >
-                      <Minus size={14} strokeWidth={1.5} />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => window.desktop.maximizeWindow()}
-                      title={maximized ? t["window.restore"] : t["window.maximize"]}
-                      aria-label={maximized ? t["window.restore"] : t["window.maximize"]}
-                    >
-                      {maximized ? <Copy size={13} strokeWidth={1.5} /> : <Square size={13} strokeWidth={1.5} />}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => window.desktop.closeWindow()}
-                      title={t["window.close"]}
-                      aria-label={t["window.close"]}
-                    >
-                      <X size={18} strokeWidth={1.5} />
-                    </Button>
-                  </>
-                }
-              />
-            </header>
-
-            <AppSidebarSlotProvider>
               <AppToolbar
                 scopeKey={toolbarScope}
                 writingFocus={focusedTab?.kind === "note" ? writingFocus : undefined}
                 fallback={fallbackToolbar}
-                sidebar={{ collapsed: sidebarCollapsed, onToggle: toggleSidebarCollapsed }}
               />
 
               <main className="flex-1 overflow-hidden relative app-main">

@@ -44,8 +44,7 @@ export default function AppearanceSection() {
             onSelect={setTheme}
             labelFor={(th) => lang === "zh" ? th.name : th.nameEn}
             titleFor={(th, hint) => `${th.name} · ${th.nameEn}${hint}`}
-            className="grid grid-cols-[repeat(auto-fit,minmax(min(148px,100%),1fr))] gap-1.5"
-            separatorSpan="col-span-full"
+            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(148px,30%)),1fr))] gap-1.5"
             ariaLabel={t["settings.themeGrid"]}
           />
         </SettingBlock>

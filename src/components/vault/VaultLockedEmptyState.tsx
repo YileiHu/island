@@ -7,6 +7,7 @@ interface Props {
   /** Registered vault display name (the literal name, never the folder name). */
   vaultName: string;
   onUnlock: () => void;
+  message?: { title: string; description: string; action: string };
 }
 
 /**
@@ -14,7 +15,7 @@ interface Props {
  * diary pages. Unlocking always goes through the shared `UnlockVaultModal`
  * owned by `VaultLockProvider`, so there is a single password form.
  */
-export default function VaultLockedEmptyState({ vaultName, onUnlock }: Props) {
+export default function VaultLockedEmptyState({ vaultName, onUnlock, message }: Props) {
   const { t } = useT();
   const name = vaultName.trim();
   const [before, after] = t["private.lockedDesc"].split("{name}");
@@ -23,8 +24,8 @@ export default function VaultLockedEmptyState({ vaultName, onUnlock }: Props) {
       size="module"
       fill
       icon={<LockKeyhole size={32} strokeWidth={1.4} className="text-faint" />}
-      title={t["private.lockedTitle"]}
-      description={
+      title={message?.title ?? t["private.lockedTitle"]}
+      description={message?.description ?? (
         name
           ? (
               <>
@@ -34,10 +35,10 @@ export default function VaultLockedEmptyState({ vaultName, onUnlock }: Props) {
               </>
             )
           : t["private.lockedDescPlain"]
-      }
+      )}
       actions={(
         <Button variant="primary" size="sm" onClick={onUnlock}>
-          {t["private.unlockToOpen"]}
+          {message?.action ?? t["private.unlockToOpen"]}
         </Button>
       )}
     />

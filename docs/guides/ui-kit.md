@@ -41,14 +41,14 @@
 - `.chrome-bg`：侧边栏从左上到右下用单层主题渐变。令牌：`--header-bg` / `--chrome-bg` / `--chrome-flat` / `--sidebar-base` / `--sidebar-bg-top` / `--sidebar-bg` / `--sidebar-item-hover` / `--sidebar-item-active`；底色/文字来自 `--c-chrome-*`，主区仍用中性 `--c-*`。
 - `body` 用 `--c-base` 纯色作全局底色（旧的 `--aurora` 渐变已移除），外壳自身透明。
 - **装饰层**：主题可以带 `fx`（图案 / 柔光图层 / hover 方阵 / 字段聚焦纹理 / 浮动面板模糊），由 `ThemeProvider` 写成 `--fx-*` 并加 `data-fx` / `data-fx-blur` / `data-theme-hover` / `data-focus-fx`；消费点固定在 `[data-fx="pattern"] body` 与 `.app-main`、`[data-fx-blur] .panel-floating`、`[data-theme-hover]` 的 `.theme-hover*` 系列、`[data-focus-fx] .field-inset:focus`。`data-fx` 未设置时不会挂 `background-attachment: fixed`，`data-fx-blur` 未设置时不会开 `backdrop-filter`。
-- 共用效果类：`.theme-hover`（主题 hover 纹理：Button / SelectButton 触发器 / 未激活顶栏 tab / 菜单项）、`.tab-close`（tab 关闭：所有主题都无背景/边框/纹理，只保留 X，hover 变亮）、`.theme-hover-accent`（已选中项 hover：用主题强调色纹理/描边，保留自己的选中底；覆盖激活 tab、`Button active`、`DropdownMenuItem active`，GENESIS 为金色方格）、`.theme-active`（统一选中态：`accent-muted` 底 + `accent-text` + 1px `accent-border` inset；NavItem 自定义选中态）、`.theme-hover-danger`（danger 专用 hover：红色边框/点阵；只有 GENESIS 叠红色点阵，普通主题保留普通 danger hover）、`.active-bar` / `.selection-bar`、`.surface-raised`、`.card-interactive`、`.image-tile` / `.image-tile-zoom`、`.field-inset`、`.accent-ring`、`.accent-focus`、`.tab-fade-left/right`。
+- 共用效果类：`.theme-hover`（主题 hover 纹理：Button / SelectButton 触发器 / 未激活顶栏 tab / 菜单项）、`.tab-close`（tab 关闭：所有主题都无背景/边框/纹理，只保留 X，hover 变亮）、`.theme-hover-accent`（已选中项 hover：用主题强调色纹理/描边，保留自己的选中底；覆盖激活 tab、`Button active`、`DropdownMenuItem active`）、`.theme-active`（统一选中态：`accent-muted` 底 + `accent-text` + 1px `accent-border` inset；NavItem 自定义选中态）、`.theme-hover-danger`（danger 专用 hover：红色边框/点阵；配置 hover 纹理时叠红色点阵）、`.active-bar` / `.selection-bar`、`.surface-raised`、`.card-interactive`、`.image-tile` / `.image-tile-zoom`、`.field-inset`、`.accent-ring`、`.tab-fade-left/right`。
 - 层级：`.field-inset` 用 `--field-*`，平面款：常态 1px 边 + `--field-bg`，不再加内/外阴影；`--inset-*` 只留给轨道/分组这类真正的凹槽，不要把两者混用。
 - 普通分组用标题与留白，养成区复用模块内的 `GrowthSectionHeading`。折叠、拖排、独立滚动列表、等级摘要和可编辑图片轨保留 `SectionCard`。正文、说明和单个点击行不再套卡片。
-- 卡片用 `--c-card` 和细边界。外层用 `rounded-card`，内层控件与图片轨切片用 `rounded-control`，小图标与微型缩略图用 `rounded-chip`。贴合的封面沿用外轮廓，GENESIS 跟随主题方角。
+- 卡片用 `--c-card` 和细边界。外层用 `rounded-card`，内层控件与图片轨切片用 `rounded-control`，小图标与微型缩略图用 `rounded-chip`。贴合的封面沿用外轮廓。
 - 静态卡片无投影。`.card-interactive` 仅轻抬可交互表面，减少动态效果时保持原位。PDF 纸张与书封保留轻投影。浮层按通知、菜单、拖拽、弹窗依次使用 `shadow-toast`、`shadow-popover`、`shadow-drag`、`shadow-modal`。
 - 图片轨在正文区滚动并留 `p-2`。`.image-tile` 统一 16∶10 裁切，宽度由调用方指定。只读放大切片与大图 `ImageGallery` 复用 `.image-tile-zoom`，悬停加深边框，聚焦用内环。
 - 浅色卡片：`surface` 由主题 accent 9% 混白、`elevated` 5.2%，`base`/`hover` 另混 5.5–6%；字段与菜单用 `elevated`，比卡片更浅一档。改这张"纸"的色调只动 `PAPER_ACCENT_RATIO` 以及对应的 base/hover 混色比例。
-- 聚焦：`--field-focus-border`。平面款聚焦时用 1px 边框 + 1px 内侧同色线（视觉 2px），不再加 ring（不溢出，避免被 modal/滚动容器裁切），不改 `border-width`，所以文字不会位移。深色用 100% accent，浅色用 60% accent 混中性描边，避免浅底上出现荧光边。GENESIS 通过 `fx.focus` 使用 2px 视觉青色边框 + active 按钮同款的 3px/1px 青色方阵纹理（8%，`data-focus-fx`），不画四角、不叠金色内环；其他主题保持原 focus。
+- 聚焦：`--field-focus-border`。平面款聚焦时用 1px 边框 + 1px 内侧同色线（视觉 2px），不再加 ring（不溢出，避免被 modal/滚动容器裁切），不改 `border-width`，所以文字不会位移。深色用 100% accent，浅色用 60% accent 混中性描边，避免浅底上出现荧光边。可通过 `fx.focus` 自定义边框和纹理。
 - 错误态：`.field-inset[aria-invalid="true"]` 把边框换成视觉 2px danger；控件传 `invalid` 时设置 `aria-invalid`，不要另加红框类。
 - 全局 `input[type="range"]` 已统一，传 `--slider-progress` 即可。手柄是扁平款：18px 圆形 = 12px accent 芯 + 3px `surface` 厚边，无投影；hover/聚焦只用 3px 同色光晕，不放大。
 
@@ -59,7 +59,7 @@
 | 按钮 | `Button`（5 型见下）；尺寸 `xs` / `sm` / `icon-xs` / `icon-sm` |
 | 输入 | `Input`（导出 `CONTROL_CLASSES`）、`Textarea`、`SearchInput`、`TagInput`（输入 + 建议下拉 + **固定高度的已选槽**：空槽是虚线占位、有标签是实线托盘，点槽聚焦输入）、`NumericInput`（数字：普通文本框 + 字符过滤 + `suffix` / `invalid`，**禁止** `type="number"` 的原生上下按钮）、`NumberInput`（`number \| null` + 失焦解析、`min`/`max` clamp、`allowEmpty`；表单和弹窗用这个） |
 | Markdown 正文 | `MarkdownEditorField`（带边框的实时预览编辑区，插入项按正文环境决定） |
-| 选择 | `SelectButton`（长列表用 `groups` 按领域分段、`emptyLabel` 提供「不关联」项；菜单按视口剩余高度自动限高滚动（`DropdownMenu` 统一处理，长选项换行不截断）、组标题吸顶；`variant="pill"` 是工具栏用的胶囊款：高 28px、`rounded-pill`（跟随主题，GENESIS 变直角）、12px 字号、加长宽度，其余交互一致）、`SegmentedToggle`（编辑/阅读、标题/正文等分段切换。整组复用搜索框的 `field-inset` 胶囊底板。选中项用主题色底和强调色文字。高 31px，含 27px 选项、上下各 1px 内边距和 1px 边框，使用 `rounded-pill` 与 `leading-none`。隐藏的粗体标签为选中态预留字宽）、`ChipTabs`（用于页内筛选。标签条与 `SegmentedToggle` 同高 31px，含 27px 选项和上下各 2px 内边距。选中项用 `rounded-pill` 和主题色底，可通过 `item.tone` 使用领域配色。各选项使用 `rounded-pill`，普通项、选中项和「更多」共用同一层悬停底色。支持「全部」、元信息、尾部动作和 `collapse`，后者离屏测量自然宽度，溢出项进「更多」菜单，可见项均分槽宽）、`ThemeOptions`（主题网格） |
+| 选择 | `SelectButton`（长列表用 `groups` 按领域分段、`emptyLabel` 提供「不关联」项；菜单按视口剩余高度自动限高滚动（`DropdownMenu` 统一处理，长选项换行不截断）、组标题吸顶；`variant="pill"` 是工具栏用的胶囊款：高 28px、`rounded-pill`（跟随主题）、12px 字号、加长宽度，其余交互一致）、`SegmentedToggle`（编辑/阅读、标题/正文等分段切换。整组复用搜索框的 `field-inset` 胶囊底板。选中项用主题色底和强调色文字。高 31px，含 27px 选项、上下各 1px 内边距和 1px 边框，使用 `rounded-pill` 与 `leading-none`。隐藏的粗体标签为选中态预留字宽）、`ChipTabs`（用于页内筛选。标签条与 `SegmentedToggle` 同高 31px，含 27px 选项和上下各 2px 内边距。选中项用 `rounded-pill` 和主题色底，可通过 `item.tone` 使用领域配色。各选项使用 `rounded-pill`，普通项、选中项和「更多」共用同一层悬停底色。支持「全部」、元信息、尾部动作和 `collapse`，后者离屏测量自然宽度，溢出项进「更多」菜单，可见项均分槽宽）、`ThemeOptions`（主题网格） |
 | 日期 | `DateField`（受控的 `YYYY-MM-DD` 字符串，内嵌日历 + 今天/明天/一周后/清除预设）、`DateCalendar`（月历本体，任务与养成共用） |
 | 文档状态 | `OpenDocumentBadge` 复用 `Badge`，按工作区标签 ID 显示「已打开」。用于资料库、收藏集和搜索结果，独立于多选与焦点。 |
 | 标签 | `Badge`（variant / palette，见下）、`GlowBadge`（accent/warning / palette 光晕，见下） |
@@ -85,20 +85,13 @@
 |---|---|---|---|
 | **快速** | 确认、单输入、≤4 个短字段 | `sm` 400 / `md` 520（未传 420） | 任务、预估、补实际、结算、赛季结束、证据、Prompt / Rename / Confirm |
 | **结构化** | 多字段但以短输入为主，填完即走 | `lg` 600（必要时 `width="680px"`） | 能力编辑、赛季编辑、挑战编辑、校准、资源新增/编辑、作品添加/编辑 |
-| **文档** | 阅读正文或长文写作，有 1 个以上多行字段 | `layout="document"` | 版本公告、能力 / 挑战 / 作品详情、年度编辑 |
 | **媒体** | 自绘舞台（图片查看器） | `variant="media"` | `ImageViewer`（见 renderer.md） |
 
-文档型规则：
-
-- 宽度 `calc(100vw - 128px)`、高度 `calc(100vh - 128px)`，四边 64px；`width` 仍可覆盖默认宽度。
-- 文档弹窗的标题、正文、页脚居中对齐，宽度上限 1440px，水平留白 16–32px，垂直留白 16–24px。阅读与写作正文列可进一步收窄。
-- 单栏/双栏用 `useElementSize`（返回 callback ref，正文后挂载也能测量）量**正文容器**，不看 viewport；能力、挑战、作品详情共用 900px 阈值。
-- 写作型设 `closeOnBackdrop={false}`（Esc 仍可关），本轮不做脏检查。
-- 面板变大不等于文本变宽：不要拉伸长文本，不要把短表单塞进文档型。
+能力、挑战、作品详情使用模块内独立页，复用 `GrowthDetailLayout`，长正文随页面滚动。表单和确认操作继续使用弹窗。
 
 ### 弹窗里的滚动
 
-- `layout="dialog"` / `layout="document"` 都固定标题与页脚，只滚**正文区**；区别是 `dialog` 高度随内容（最大 `100vh - 48px`），`document` 铺满窗口。
+- 普通弹窗固定标题与页脚，最大高度 `100vh - 48px`。
 - 正文滚动区由 `Modal` 提供：`scrollbar-none` + `useScrollEdges` + `ScrollFade`（上下渐隐）；调用方不要再包一层 `max-h` / `overflow-y-auto`。
 - **表单弹窗（`lg`）也用这个正文区**；标题/页脚固定由 `Modal` 负责，不要为了固定页脚自己造内滚。
 - **弹窗内部的单个列表 / 内嵌框 / 图片槽一律用普通滚动条**（默认 6px）：不要 `scrollbar-none` + 渐隐或提示箭头；`ScrollFade` 只属于整个 Modal 正文区，其他内部滚动区不要再嵌套渐隐。
@@ -142,7 +135,7 @@
 |---|---|---|---|
 | `primary` | 主操作 | 弹窗确认/保存、空态 CTA、表单唯一提交、解锁/创建 | 取消/关闭、工具栏普通图标、同一区域多个并列 |
 
-> 主按钮和危险按钮是平面版：`primary` 用 `accent-muted` 底 + `accent-border` 边，`danger` 用实心 `danger` 底；两者都不加 `surface-raised*` 阴影/高光，也不叠 `.theme-hover` 纹理。主按钮文字仍用 `--primary-button-text`；GENESIS 静止时是主题金色，hover/press 通过 `primaryButtonHoverText` 变青色。
+> 主按钮和危险按钮是平面版：`primary` 用 `accent-muted` 底 + `accent-border` 边，`danger` 用实心 `danger` 底；两者都不加 `surface-raised*` 阴影/高光，也不叠 `.theme-hover` 纹理。主按钮文字仍用 `--primary-button-text`，悬停时可通过 `primaryButtonHoverText` 覆盖。
 | `secondary` | 次操作（描边） | 弹窗「取消/返回」、表单备用路径、设置页「选择/更改」 | 图标工具栏、纯链接、同一弹窗第二个主操作 |
 | `ghost` | 工具操作 | 工具栏图标、切换/筛选（`active`）、面板头关闭、内联链接式动作 | 弹窗底部取消、最终危险确认 |
 | `danger` | 危险确认 | 最终确认：`ConfirmDialog` 或自定义确认弹窗 | 入口按钮、行内删除、批量条触发 |
@@ -161,7 +154,7 @@
 | `icon-sm` | 32×32 | `rounded-control` | 工具栏、列表行删除/重置 | 28px 胶囊标签内（会溢出） |
 
 > `rounded-chip` / `rounded-control` / `rounded-card` / `rounded-pill` / `rounded-segment` 都是主题 token
-> （`--radius-*`）：默认 4/8/12/9999/5，主题可通过 `radius` 覆盖；GENESIS 全设为 0。
+> （`--radius-*`）：默认 4/8/12/9999/5，主题可通过 `radius` 覆盖。
 
 ### 允许的组合
 
@@ -173,7 +166,7 @@
 | `danger` | ✓ | — | — |
 | `ghost-danger` | ✓ | — | ✓ |
 
-- 状态：default / hover / disabled 由 variant 定义；`active` 只用于 `ghost`（工具栏切换/持久选中），`danger` / `ghost-danger` 是动作，不能持续选中。GENESIS 的 `fx.hover` 通过共享 `.theme-hover` 层给普通按钮、未激活顶栏 tab、菜单项铺青色方格 + 1.5px 压暗青色边；已激活项走 `.theme-hover-accent`，用 `selectedHover` 的金色方格；danger 只保留红色 hover 反馈。没有 `fx.hover` 的普通主题不出现纹理或 hover 边框，只保留原有填充。
+- 状态：default / hover / disabled 由 variant 定义；`active` 只用于 `ghost`（工具栏切换/持久选中），`danger` / `ghost-danger` 是动作，不能持续选中。内置主题未配置 `fx.hover`，悬停时只保留原有填充。
 - loading 不单独做 variant：主/危险操作里放 `Spinner`，不要让按钮在异步中静默。
 - 业务组件不要手写 `<button>` 做图标/文字操作，用 `Button`；原生 `<button>` 只允许基础控件实现、窗口 chrome、编辑器嵌入工具栏和自绘复合控件（行 / chip / checkbox / 色板）。
 - `secondary` 不做纯图标；纯图标用 `ghost`，危险图标用 `ghost-danger`。
@@ -233,13 +226,12 @@
 | 单输入弹窗 | `PromptModal`，用于 `RenameModal`、`CreateCollectionModal`、`CreateGroupModal` 和 `CreateNoteModal`。标题旁用 `RenameButton`，日记用 `DiaryRenameModal` 支持取消命名。 |
 | 确认 | `ConfirmDialog` |
 | 下拉菜单 | `DropdownMenu` / `DropdownMenuItem` / `DropdownMenuDivider` |
-| 右键菜单 | `ContextMenu` + `useContextMenu()`（`MenuItem[]`） |
+| 右键菜单 | `ContextMenu` + `useContextMenu()`（`MenuItem[]`）。选择图标时，收藏集用 `useIconPicker`，笔记库用 `useVaultIconPicker`，共用 `CollectionIconPicker` 和 `CollectionIcon`。 |
 | 颜色选择 | `ColorSwatchPicker` / `buildColorMenuItem` |
 | 悬浮提示 | `FloatingTooltip`（只画浮层表面，定位交给调用方：曲线 / 热力图自己翻转，图标网格用 `fixed` + `createPortal` 到 `document.body`，避免被弹窗的动画 transform 与滚动容器裁切） |
 
 - 弹窗页脚右对齐，取消在左，确认或保存在右，辅助动作靠左。Tab 在当前层可见控件间循环，输入法选词时 Enter 不触发表单提交。长文阅读列上限 800px。`Modal` 默认**垂直居中**；`position="top"` 只作为显式特例保留，新增弹窗不要依赖默认值碰运气。
 - `Modal` 支持 `headerActions`：只放**非破坏性图标动作**（如打开链接、编辑），显示在标题右侧、关闭按钮之前；标题单行截断。内容区不要重复这些动作，也不要把删除放进 `headerActions`（内容 modal 不放删除，删除走触发行的右键菜单）。
-- `layout="document"` 是详情/长文容器：铺满窗口、固定头尾、只滚正文；判档见上文「Modal 的三种容器」，不要在文档型里再包 `max-h` 滚动。
 - **内容 modal 不放删除入口**：查看 / 编辑 / 详情 / 表单弹窗内不得直接放删除按钮、删除图标或 footer `ghost-danger`；删除入口放在打开它的行 / 卡片的右键 `menuItems`（`danger: true`），最终确认走 `ConfirmDialog`。`ConfirmDialog` 自身是确认层，不受此限；modal 内的子项列表（如证据行）同样用右键菜单。
 - `Modal` 共用 `src/lib/modalStack.ts` 的对话框栈：**Esc 只关最上层**，下层自动 `inert` / `aria-hidden`，z-index 按栈深递增（仍低于菜单 `z-menu` 与 `toast`）。新增弹窗直接用 `Modal` 即可，不要再手写 document 级 Esc 或层级判断。
 - 叠层时保留下层遮罩，上层遮罩照常 `anim-overlay` 淡入、`anim-exit` 淡出：背景会从一层约 60% 平滑压到两层约 84%（三层更暗），用更暗的背景换过渡，不会出现“先亮一下再压暗”。
@@ -251,9 +243,10 @@
 
 | 需要 | 用 |
 |---|---|
+| 工具栏路径 | `Breadcrumbs` 接收可点击的 `parents` 和当前标题 `current`，长路径折叠中间层级。 |
 | 文档标签条 / 窗口按钮 | `TabStrip`（`TabStripItem` 为单个标签） |
 | 文档保存反馈 | `SaveStatus` 共用未保存圆点、写入中转圈、成功时间和失败提示，放在工具栏 `subtitle`。 |
-| 主题/深浅色快捷菜单 | `ThemeQuickMenu`（2 列列表，特殊主题前分隔，设置页按可用宽度自适应列数） |
+| 主题/深浅色快捷菜单 | `ThemeQuickMenu`（2 列列表，设置页按可用宽度自适应为 1–3 列） |
 | 更新日志模块 | `ChangelogView`（侧栏大版本卡 + 右侧 patch 版本页） |
 | 启动画面 | `SplashScreen`、`IslandHorizon`（启动与侧栏留白共用的主题色插画） |
 | 渲染错误兜底 | `ErrorBoundary` |

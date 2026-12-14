@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Button from "../components/Button";
-import GrowthChallengeDetail from "../components/growth/GrowthChallengeDetail";
+import GrowthChallengeDetail, { type ChallengeLeaveGuard } from "../components/growth/GrowthChallengeDetail";
 import type {
   GrowthArtifact,
   GrowthChallenge,
@@ -114,23 +114,22 @@ const ARTIFACTS: GrowthArtifact[] = [
   },
 ];
 
-/** Dev-only fixture for visually checking the document panel without touching the DB. */
+/** Dev-only fixture for visually checking the challenge page without touching the DB. */
 export default function ChallengeDetailPreview() {
+  const guard = useRef<ChallengeLeaveGuard>(null);
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
-        打开挑战详情（假数据）
+      <Button variant="secondary" size="sm" onClick={() => open ? guard.current?.(() => setOpen(false)) : setOpen(true)}>
+        {open ? "返回" : "打开挑战详情（假数据）"}
       </Button>
-      <GrowthChallengeDetail
-        open={open}
+      {open && <GrowthChallengeDetail
+        guard={guard}
         challenge={CHALLENGE}
         artifacts={ARTIFACTS}
         tasks={TASKS}
-        onClose={() => setOpen(false)}
-        onEdit={() => {}}
-        onResolve={() => {}}
         onOpenArtifact={() => {}}
+        onNewArtifact={() => {}}
         onOpenTask={() => {}}
         onDeleteTask={() => {}}
         onNewTask={() => {}}
@@ -138,7 +137,7 @@ export default function ChallengeDetailPreview() {
         onOpenCapability={() => {}}
         onUpdated={() => {}}
         onChanged={() => {}}
-      />
+      />}
     </>
   );
 }

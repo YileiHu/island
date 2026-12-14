@@ -106,7 +106,7 @@ export interface SeasonRankColor extends PaletteColor {
 
 /**
  * One accent per season tier, taken from the badge artwork so the glow and the
- * progress wave agree with the picture: Bronze copper, Silver steel, Gold,
+ * progress rail agree with the picture: Bronze copper, Silver steel, Gold,
  * Emerald, Diamond white crystal, Radium violet, Genesis aquamarine.
  *
  * `rainbow` is a legacy key — the artwork and this accent are violet, and the
@@ -162,7 +162,7 @@ export const GRADE_COLOR_KEYS: Record<string, TagColorKey> = {
 /**
  * SSS 至高天 is the one deliberate exception: a near-black core wrapped in a
  * rainbow outline. The solid palette is the fallback for surfaces that cannot
- * use the special treatment; grade marks, the radar and the level bar each
+ * use the special treatment; grade marks and the radar each
  * special-case the rainbow themselves.
  */
 export const SSS_FILL = "#0b0b0d";
@@ -184,9 +184,6 @@ export const SSS_RAINBOW_STOPS = [
 ] as const;
 export const SSS_RAINBOW_CONIC =
   "conic-gradient(from 210deg, #ff5f6d 0%, #ffc371 25%, #4ade80 50%, #60a5fa 75%, #c084fc 87%, #ff5f6d 100%)";
-/** Linear variant for filled shapes; avoids the visible conic centre. */
-export const SSS_RAINBOW_LINEAR =
-  "linear-gradient(110deg, #ff5f6d 0%, #ffc371 25%, #4ade80 50%, #60a5fa 75%, #c084fc 100%)";
 
 const SSS_GRADE_COLOR: PaletteColor = {
   bar: SSS_FILL,

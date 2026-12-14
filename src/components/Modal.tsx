@@ -15,12 +15,6 @@ import { useT } from "../i18n";
 type ModalSize = "sm" | "md" | "lg";
 
 /**
- * `dialog` is the classic centered panel: fixed header/footer, scrollable body.
- * `document` fills the window and uses the same pinned header/footer body.
- */
-type ModalLayout = "dialog" | "document";
-
-/**
  * `default` is the normal panel. `media` is a full-bleed stage for self-drawn
  * media (image viewers): no panel padding, no scrolling body, no edge fades.
  */
@@ -32,19 +26,6 @@ const SIZE_WIDTHS: Record<ModalSize, string> = {
   lg: "600px",
 };
 
-/**
- * Space between the document panel and the window on every side. Keep the
- * documented values in `docs/guides/ui-kit.md` in sync when changing this.
- */
-const DOCUMENT_MARGIN = 64;
-
-const DOCUMENT_WIDTH = `calc(100vw - ${DOCUMENT_MARGIN * 2}px)`;
-const DOCUMENT_HEIGHT = `calc(100vh - ${DOCUMENT_MARGIN * 2}px)`;
-
-/**
- * The media stage sits closer to the window edge than a document dialog so the
- * picture gets as much room as possible while the panel frame stays visible.
- */
 const MEDIA_MARGIN = 48;
 
 const MEDIA_WIDTH = `calc(100vw - ${MEDIA_MARGIN * 2}px)`;
@@ -67,8 +48,6 @@ interface ModalProps {
   icon?: LucideIcon;
   width?: string;
   size?: ModalSize;
-  /** `document` fills the window; both layouts pin the header/footer and scroll the body. */
-  layout?: ModalLayout;
   /**
    * `media` drops the panel padding and body scrolling for self-drawn stages
    * (image viewers). Pair it with `scrollFade={false}`; `size`/`position` are
@@ -100,7 +79,6 @@ export default function Modal({
   icon: Icon,
   width,
   size,
-  layout = "dialog",
   variant = "default",
   position = "center",
   closeOnBackdrop = true,
@@ -114,9 +92,6 @@ export default function Modal({
   const { t } = useT();
   const { mounted, exiting } = useAnimatedMount(open, 100);
   const isMedia = variant === "media";
-  // `media` wins over `layout`: a media stage never scrolls its body.
-  const isDocument = layout === "document" && !isMedia;
-  const documentFrame = isDocument ? "mx-auto w-full max-w-[1440px]" : "";
   const panelRef = useRef<HTMLDivElement>(null);
   const [setBodyScrollEl, bodyScrollEdges] = useScrollEdges<HTMLDivElement>();
   const restoreFocusRef = useRef<HTMLElement | null>(null);
@@ -253,16 +228,8 @@ export default function Modal({
 
   if (!mounted) return null;
 
-  const panelWidth =
-    width ??
-    (isMedia
-      ? MEDIA_WIDTH
-      : isDocument
-        ? DOCUMENT_WIDTH
-        : size
-          ? SIZE_WIDTHS[size]
-          : "420px");
-  const topAligned = position === "top" && !isDocument && !isMedia;
+  const panelWidth = width ?? (isMedia ? MEDIA_WIDTH : size ? SIZE_WIDTHS[size] : "420px");
+  const topAligned = position === "top" && !isMedia;
 
   const header =
     title !== undefined ? (
@@ -286,12 +253,12 @@ export default function Modal({
           </Button>
         </div>
       ) : (
-        <div className={`mb-5 flex shrink-0 items-center justify-between gap-3 ${documentFrame}`}>
+        <div className="mb-5 flex shrink-0 items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             {Icon && <Icon size={18} className="flex-shrink-0 text-[var(--accent-text)]" />}
             <h2
               id={titleId}
-              className={`min-w-0 truncate font-semibold text-primary ${isDocument ? "text-xl" : "text-section"}`}
+              className="min-w-0 truncate font-semibold text-primary text-section"
             >
               {title}
             </h2>
@@ -318,9 +285,7 @@ export default function Modal({
         className={`flex flex-wrap items-center justify-end gap-2 ${
           isMedia
             ? "mt-0 px-4 pb-3"
-            : isDocument
-              ? `mt-5 shrink-0 ${documentFrame}`
-              : "mt-5 flex-shrink-0"
+            : "mt-5 flex-shrink-0"
         }`}
       >
         {footer}
@@ -359,29 +324,27 @@ export default function Modal({
         }}
         onKeyDown={handleKeyDown}
         className={`relative bg-surface border border-strong rounded-card shadow-modal ${
-          isMedia ? "p-0" : isDocument ? "px-[clamp(16px,2.5vw,32px)] py-[clamp(16px,2.5vh,24px)]" : "p-6"
+          isMedia ? "p-0" : "p-6"
         } focus:outline-none flex flex-col overflow-hidden ${
-          isMedia || isDocument ? "" : "max-h-[calc(100vh-48px)] max-w-[calc(100vw-32px)]"
+          isMedia ? "" : "max-h-[calc(100vh-48px)] max-w-[calc(100vw-32px)]"
         } ${exiting ? "anim-exit-pop" : "anim-pop"}`}
         style={{
           width: panelWidth,
           ...(isMedia
             ? { height: MEDIA_HEIGHT, maxHeight: MEDIA_HEIGHT }
-            : isDocument
-              ? { height: DOCUMENT_HEIGHT, maxHeight: DOCUMENT_HEIGHT }
-              : {}),
+            : {}),
         }}
       >
         {header}
         <div
           ref={isMedia ? undefined : setBodyScrollEl}
-          className={`relative min-h-0 flex-auto ${documentFrame} ${
+          className={`relative min-h-0 flex-auto ${
             isMedia ? "overflow-hidden" : "overflow-y-auto scrollbar-none"
           }`}
         >
-          {!isMedia && scrollFade && bodyScrollEdges.top && <ScrollFade side="top" visible />}
+          {!isMedia && scrollFade && bodyScrollEdges.top && <ScrollFade side="top" />}
           {children}
-          {!isMedia && scrollFade && bodyScrollEdges.bottom && <ScrollFade side="bottom" visible />}
+          {!isMedia && scrollFade && bodyScrollEdges.bottom && <ScrollFade side="bottom" />}
         </div>
         {footerNode}
       </div>

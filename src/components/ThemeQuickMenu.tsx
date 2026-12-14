@@ -71,7 +71,6 @@ export default function ThemeQuickMenu() {
             labelFor={(th) => (lang === "en" ? th.nameEn : th.name)}
             titleFor={(th, hint) => `${lang === "en" ? th.nameEn : th.name}${hint}`}
             className="grid grid-cols-2 gap-1"
-            separatorSpan="col-span-2"
             ariaLabel={t["settings.themeGrid"]}
           />
         </div>

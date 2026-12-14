@@ -15,7 +15,6 @@ import GrowthGradeMark, {
   GRADE_MARK_TRACKING,
 } from "./GrowthGradeMark";
 import GrowthDomainBadge from "./GrowthDomainBadge";
-import type { GrowthStatus } from "../../shared/models";
 
 export interface RadarAxis {
   id: number;
@@ -33,8 +32,6 @@ export interface RadarAxis {
   count?: number;
   /** Per-axis label colour (domains pass their palette colour). */
   color?: string;
-  /** Capability status; omitted for domain axes. */
-  status?: GrowthStatus;
 }
 
 interface Props {
@@ -80,17 +77,6 @@ function gradePalette(score: number | null) {
   if (level === null) return null;
   const grade = levelGrade(level);
   return { grade, ...gradeColor(grade) };
-}
-
-/** Capability axes only: domain axes leave `status` undefined. */
-function isInactive(axis: RadarAxis | undefined): boolean {
-  return axis?.status === "observe" || axis?.status === "archived";
-}
-
-function inactiveOpacity(axis: RadarAxis | undefined): number {
-  if (axis?.status === "archived") return 0.55;
-  if (axis?.status === "observe") return 0.75;
-  return 1;
 }
 
 function polar(index: number, count: number, radius: number): [number, number] {
@@ -321,12 +307,7 @@ export default function GrowthRadar({
 
   const hoveredAxis = hovered === null ? null : axes[hovered];
   const hoveredLevel = hoveredAxis ? scoreLevel(hoveredAxis.score) : null;
-  const hoveredStatusLabel =
-    hoveredAxis?.status === "observe"
-      ? t["growth.status.observe"]
-      : hoveredAxis?.status === "archived"
-        ? t["growth.status.archived"]
-        : null;
+
   const hoveredPoint =
     hovered === null
       ? null
@@ -388,7 +369,6 @@ export default function GrowthRadar({
 
           {axes.map((axis, index) => {
             const [x, y] = polar(index, axes.length, radius);
-            const inactive = isInactive(axis);
             return (
               <line
                 key={`axis-${axis.id}`}
@@ -397,9 +377,7 @@ export default function GrowthRadar({
                 x2={center + x}
                 y2={center + y}
                 stroke={AXIS_STROKE}
-                strokeOpacity={inactive ? 0.6 : 1}
                 strokeWidth={1}
-                strokeDasharray={inactive ? "3 3" : undefined}
               />
             );
           })}
@@ -411,7 +389,6 @@ export default function GrowthRadar({
             const startY = center + radius * dirY;
             const endX = chip.x - (chip.halfExtent + 2) * dirX;
             const endY = chip.y - (chip.halfExtent + 2) * dirY;
-            const inactive = isInactive(axes[chip.index]);
             return (
               <line
                 key={`leader-${chip.id}`}
@@ -420,9 +397,7 @@ export default function GrowthRadar({
                 x2={endX}
                 y2={endY}
                 stroke={LEADER_STROKE}
-                strokeOpacity={inactive ? 0.45 : 1}
                 strokeWidth={1.2}
-                strokeDasharray={inactive ? "3 3" : undefined}
               />
             );
           })}
@@ -455,26 +430,11 @@ export default function GrowthRadar({
             const palette = gradePalette(axes[index].score);
             if (!palette) return null;
             const active = hovered === index;
-            const inactive = isInactive(axes[index]);
             const sovereign = palette.grade === "SSS";
             const dotStroke = sovereign ? `url(#${rainbowId})` : palette.name;
-            const opacity = inactive ? (active ? 0.9 : inactiveOpacity(axes[index])) : 1;
             return (
-              <g key={`dot-${axis.id}`} opacity={opacity}>
+              <g key={`dot-${axis.id}`}>
                 <circle cx={center + x} cy={center + y} r={12} fill="transparent" />
-                {inactive ? (
-                  <circle
-                    cx={center + x}
-                    cy={center + y}
-                    r={active ? 5.6 : 4.6}
-                    fill="rgb(var(--c-surface))"
-                    stroke={dotStroke}
-                    strokeWidth={1.4}
-                    strokeOpacity={0.8}
-                    className={onAxisClick ? "cursor-pointer" : "cursor-default"}
-                    onClick={() => onAxisClick?.(axis.id)}
-                  />
-                ) : (
                   <>
                     <circle
                       cx={center + x}
@@ -503,7 +463,6 @@ export default function GrowthRadar({
                       strokeWidth={1}
                     />
                   </>
-                )}
                 {sovereign && (
                   <circle
                     cx={center + x}
@@ -541,20 +500,12 @@ export default function GrowthRadar({
         {chips.map((chip) => {
           const axis = axes[chip.index];
           const axisColor = axis?.color ?? chipColor;
-          const inactive = isInactive(axis);
-          const baseOpacity = inactiveOpacity(axis);
           const tintPercent =
-            axis?.status === "active" && axisColor
+            !axis?.color && axisColor
               ? hovered === chip.index
                 ? 20
                 : 10
               : undefined;
-          const statusLabel =
-            axis?.status === "observe"
-              ? t["growth.status.observe"]
-              : axis?.status === "archived"
-                ? t["growth.status.archived"]
-                : undefined;
           return (
             <span
               key={`chip-${chip.id}`}
@@ -568,16 +519,14 @@ export default function GrowthRadar({
                   hovered === chip.index
                     ? 1
                     : hovered === null
-                      ? baseOpacity
-                      : Math.min(baseOpacity, 0.55),
+                      ? 1
+                      : 0.55,
               }}
             >
               <GrowthDomainBadge
                 color={axisColor}
-                inactive={inactive}
                 elevated={hovered === chip.index}
                 tintPercent={tintPercent}
-                title={statusLabel}
                 style={{ fontSize: chipFont }}
               >
                 {chip.text}
@@ -606,9 +555,6 @@ export default function GrowthRadar({
                 {t["growth.target"]}{" "}
                 <GrowthGradeMark level={scoreLevel(hoveredAxis.targetScore) ?? 1} size="sm" />
               </span>
-            )}
-            {hoveredStatusLabel && (
-              <span className="ml-1.5 text-faint">{hoveredStatusLabel}</span>
             )}
             <span className="ml-1.5 tabular-nums text-secondary">
               {hoveredAxis.score === null

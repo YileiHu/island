@@ -34,6 +34,7 @@ interface Props {
   toolbarScope: string;
   splitOpen: boolean;
   onToggleSplit: () => void;
+  toolbarTitle: React.ReactNode;
   onBackToLibrary: () => void;
   onClose: () => void;
   onShowInFolder: () => void;
@@ -96,6 +97,7 @@ export default function PdfReader({
   toolbarScope,
   splitOpen,
   onToggleSplit,
+  toolbarTitle,
   onBackToLibrary,
   onClose,
   onShowInFolder,
@@ -312,7 +314,7 @@ export default function PdfReader({
         >
           <ArrowLeft size={16} />
         </Button>
-        <h1 className="min-w-0 truncate" title={`${doc.title}\n${doc.relPath}`}>{doc.title}</h1>
+        {toolbarTitle}
       </>
     ),
     trailing: (
@@ -386,7 +388,7 @@ export default function PdfReader({
       </>
     ),
   }), [
-    doc.id, doc.title, doc.relPath, jumpToPage, rowCount, numPages, onBackToLibrary, onClose, onShowInFolder,
+    doc.id, doc.title, doc.relPath, jumpToPage, rowCount, numPages, toolbarTitle, onBackToLibrary, onClose, onShowInFolder,
     onToggleSplit, currentPage, splitOpen, spread, t, zoom,
   ]);
 

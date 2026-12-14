@@ -7,7 +7,7 @@ export interface CapabilityOptionGroup {
 
 /**
  * Capability pickers use one section per domain so a long flat list stays
- * readable. Archived capabilities are hidden; empty domains are dropped.
+ * readable. Empty domains are dropped.
  */
 export function capabilityGroupsByDomain(
   capabilities: GrowthCapability[],
@@ -18,7 +18,7 @@ export function capabilityGroupsByDomain(
     .map((domain) => ({
       label: domain.name,
       options: capabilities
-        .filter((capability) => capability.domainId === domain.id && capability.status !== "archived")
+        .filter((capability) => capability.domainId === domain.id)
         .sort((a, b) => a.name.localeCompare(b.name))
         .map((capability) => ({ value: String(capability.id), label: capability.name })),
     }))

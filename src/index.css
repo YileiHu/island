@@ -128,7 +128,7 @@
   /* Keep the two top bands close in value. Tab fades use the same header
      fill, including when a theme opts into neutral chrome. */
   --chrome-tint: var(--accent);
-  --header-bg: color-mix(in srgb, rgb(var(--c-chrome-surface)) 98%, rgb(var(--c-chrome-tint)));
+  --header-bg: color-mix(in srgb, rgb(var(--c-chrome-base)) 85%, rgb(var(--c-chrome-surface)));
   --chrome-bg: color-mix(in srgb, rgb(var(--c-chrome-surface)) 78%, rgb(var(--c-chrome-base)));
   --chrome-flat: color-mix(in srgb, var(--chrome-tint) 3%, var(--chrome-bg));
   /* The dock catches a soft upper-left light and takes on tint toward its foot. */
@@ -185,7 +185,6 @@
   --ring-subtle: rgb(var(--c-overlay) / 0.16);
   --md-mark-bg: rgba(250, 204, 21, 0.35);
   /* A light wash keeps saturated themes from overpowering the page title. */
-  --header-bg: rgb(var(--c-chrome-surface));
   --chrome-bg: color-mix(in srgb, rgb(var(--c-chrome-surface)) 94%, rgb(var(--c-chrome-base)));
   --chrome-flat: color-mix(in srgb, var(--chrome-tint) 5%, var(--chrome-bg));
   /* Light chrome keeps the top near paper and puts a soft tint at the foot. */
@@ -289,7 +288,6 @@ body,
   z-index: 1;
   height: 0;
   pointer-events: none;
-  transition: opacity 150ms ease-out;
 }
 .scroll-fade-top {
   top: 0;
@@ -314,35 +312,6 @@ body,
   bottom: 0;
   background: linear-gradient(to bottom, transparent, rgb(var(--c-surface)) 72%);
 }
-.scroll-fade-left,
-.scroll-fade-right {
-  position: sticky;
-  z-index: 1;
-  width: 56px;
-  align-self: stretch;
-  flex-shrink: 0;
-  pointer-events: none;
-  transition: opacity 150ms ease-out;
-}
-.scroll-fade-left {
-  left: 0;
-  margin-right: -56px;
-  background: linear-gradient(to right, rgb(var(--c-surface)) 28%, transparent);
-}
-.scroll-fade-right {
-  right: 0;
-  margin-left: -56px;
-  background: linear-gradient(to left, rgb(var(--c-surface)) 28%, transparent);
-}
-@media (prefers-reduced-motion: reduce) {
-  .scroll-fade-top,
-  .scroll-fade-bottom,
-  .scroll-fade-left,
-  .scroll-fade-right {
-    transition: none;
-  }
-}
-
 /* App shell stays transparent; each chrome band and the main canvas paint
    their own flat theme-tinted fills. */
 .app-shell {
@@ -387,9 +356,10 @@ body {
   --c-strong: var(--c-chrome-strong);
 }
 
-/* App header — the lifted chrome step. Flat fill, no gradient. */
+/* The current tab covers the rail seam and continues into the toolbar. */
 .app-header {
   background-color: var(--header-bg);
+  box-shadow: inset 0 -1px rgb(var(--c-line) / 0.6);
 }
 
 /* Chrome toolbar band — flat mid tone, a touch of accent to tie it to the
@@ -401,6 +371,20 @@ body {
 /* Main canvas — the deepest flat tone. */
 .app-main {
   background-color: rgb(var(--c-base));
+}
+
+/* Soften only the decoration at the toolbar seam, behind all page content. */
+[data-fx="pattern"] .app-main {
+  isolation: isolate;
+}
+[data-fx="pattern"] .app-main::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 64px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgb(var(--c-base) / 0.9), rgb(var(--c-base) / 0));
 }
 
 /* Shared selected/active state. Specialised controls (ChipTabs, Segmented,
@@ -502,7 +486,11 @@ body {
   color: rgb(var(--c-tertiary)) !important;
   transition: opacity 140ms var(--ease-out), color 140ms var(--ease-out);
 }
+.app-header .tab-close {
+  opacity: 0;
+}
 [data-tab-active="true"] .tab-close,
+.app-header .group:focus-within .tab-close,
 .app-header .group:hover .tab-close {
   opacity: 0.85;
 }
@@ -591,12 +579,10 @@ body {
 
 /* Selected-item indicator: rounded tick flush with the item's left edge
    (inset box-shadow follows border-radius and looks like a crescent — this doesn't) */
-.active-bar,
-.active-bar-neutral {
+.active-bar {
   position: relative;
 }
-.active-bar::before,
-.active-bar-neutral::before {
+.active-bar::before {
   content: "";
   position: absolute;
   left: 0;
@@ -606,8 +592,6 @@ body {
   min-height: 14px;
   width: 3px;
   border-radius: 9999px;
-}
-.active-bar::before {
   background-color: var(--accent);
 }
 
@@ -721,10 +705,6 @@ body {
 }
 /* Focused fields: the edge thickens to 2px on screen via a 1px inner line in
    the same colour, so the text does not shift when a field gains focus. */
-.accent-focus:focus {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
 .field-inset:focus {
   border-color: var(--field-focus-border);
   box-shadow: inset 0 0 0 1px var(--field-focus-border);
@@ -2419,20 +2399,18 @@ input[type="range"]:disabled {
   .growth-check-ripple { display: none; }
 }
 
-/* Rank progress: a short wave settles into a static reading. */
-@keyframes growth-wave-pulse {
-  0%, 100% { transform: scaleY(1); }
-  50% { transform: scaleY(0.74); }
-}
-.growth-wave-pulse {
-  transform-origin: center;
-  animation: growth-wave-pulse 720ms ease-in-out;
+/* Staggered reflections on the upper faces of the season crystals. */
+@keyframes growth-rank-facet {
+  0%, 100% { opacity: 0.16; }
+  38% { opacity: 0.36; }
+  64% { opacity: 0.22; }
+  74% { opacity: 0.55; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .growth-wave-pulse {
-    animation: none !important;
-  }
+/* Rank progress: a single reflection crosses the earned portion, then rests. */
+@keyframes growth-rank-sheen {
+  0% { transform: translateX(-100%); }
+  68%, 100% { transform: translateX(100%); }
 }
 
 /* --- Growth module: staggered lists ----------------------------------- */
@@ -2565,32 +2543,6 @@ input[type="range"]:disabled {
 
 @media (prefers-reduced-motion: reduce) {
   .growth-card-in {
-    animation: none !important;
-  }
-}
-
-/* Growth summary card rim light: a conic border (inline, see growthCardStyle)
-   whose highlight travels around the card. The registered angle is what makes
-   the gradient interpolate instead of snapping between stops. */
-@property --growth-shine-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-
-@keyframes growth-shine-turn {
-  to { --growth-shine-angle: 360deg; }
-}
-
-.growth-shine-border {
-  animation: growth-shine-turn 12s linear infinite paused;
-}
-.growth-shine-border:is(:hover, :focus-within) {
-  animation-play-state: running;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .growth-shine-border {
     animation: none !important;
   }
 }

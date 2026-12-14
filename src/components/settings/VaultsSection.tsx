@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 import {
-  Folder,
   FolderOpen,
   KeyRound,
   Lock,
@@ -18,7 +17,9 @@ import { isSameOrInsidePath, normalizePath, pathLeafName } from "../../lib/paths
 import { useToast } from "../../lib/toast";
 import { useSettings } from "../../lib/settings";
 import { useVaultLock } from "../../lib/vaultLock";
-import { readVaultEntriesCache, writeVaultEntriesCache } from "../../lib/vaults";
+import { persistVaultEntries, readVaultEntriesCache, writeVaultEntriesCache } from "../../lib/vaults";
+import { CollectionIcon } from "../../lib/collectionIcons";
+import { useVaultIconPicker } from "../../lib/useIconPicker";
 import Badge from "../Badge";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
@@ -65,6 +66,7 @@ export default function VaultsSection({ onSaved }: Props) {
   const showToast = useToast();
   const { values, set } = useSettings();
   const vaultLock = useVaultLock();
+  const vaultIcons = useVaultIconPicker();
   const [vaults, setVaultsState] = useState<VaultEntry[]>(() => readVaultEntriesCache() ?? []);
   const [loaded, setLoaded] = useState(() => readVaultEntriesCache() !== null);
   const [addOpen, setAddOpen] = useState(false);
@@ -125,8 +127,7 @@ export default function VaultsSection({ onSaved }: Props) {
   }, [setVaults]);
 
   const persistVaults = useCallback(async (updated: VaultEntry[]) => {
-    await window.desktop.setSetting("vault_paths", JSON.stringify(updated));
-    window.dispatchEvent(new CustomEvent("vaults-changed"));
+    await persistVaultEntries(updated);
     onSaved();
   }, [onSaved]);
 
@@ -286,6 +287,7 @@ export default function VaultsSection({ onSaved }: Props) {
 
   return (
     <section>
+      {vaultIcons.picker}
       {!loaded && <SkeletonRows count={2} />}
       {loaded && (
         <div className="rounded-control border border-line/50 bg-surface p-1">
@@ -310,6 +312,7 @@ export default function VaultsSection({ onSaved }: Props) {
                 const isPrivate = vaultLock.isPrivate(vault.path);
                 const locked = isPrivate && vaultLock.isLocked(vault.path);
                 const menuItems: MenuItem[] = [
+                  vaultIcons.itemFor(vault),
                   {
                     label: t["menu.rename"],
                     icon: <Pencil size={14} />,
@@ -353,7 +356,7 @@ export default function VaultsSection({ onSaved }: Props) {
                 );
                 return (
                   <ItemRow
-                    leading={<span className="flex-shrink-0 text-muted"><Folder size={14} /></span>}
+                    leading={<CollectionIcon icon={vaultIcons.iconFor(vault)} className="shrink-0 text-muted" />}
                     title={
                       <span className="flex min-w-0 items-center gap-2">
                         <span className="min-w-0 truncate font-medium text-primary">{vault.name}</span>
@@ -378,7 +381,7 @@ export default function VaultsSection({ onSaved }: Props) {
               }}
               renderOverlay={(vault) => (
                 <div className="flex items-center gap-2 px-3 py-1.5">
-                  <Folder size={14} className="flex-shrink-0 text-muted" />
+                  <CollectionIcon icon={vaultIcons.iconFor(vault)} className="shrink-0 text-muted" />
                   <span className="min-w-0 truncate text-body text-primary">{vault.name}</span>
                 </div>
               )}

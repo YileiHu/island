@@ -1,21 +1,24 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Layers, Frame, Lock, LockOpen } from "lucide-react";
 import { sortableInsertion } from "../../lib/sortableInsertion";
 import { useDndContext } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { useT } from "../../i18n";
 import { useVaultLock } from "../../lib/vaultLock";
+import { CollectionIcon } from "../../lib/collectionIcons";
+import { useContextMenu } from "../../lib/useContextMenu";
+import { useVaultIconPicker } from "../../lib/useIconPicker";
 import { librarySelectionKey, readLibrarySelection } from "../../lib/librarySelection";
 import EmptyState from "../EmptyState";
 import Button from "../Button";
-import SelectButton from "../SelectButton";
 import NavItem from "../NavItem";
+import { SkeletonRows } from "../Skeleton";
 import CreateCollectionModal from "../CreateCollectionModal";
 import { SidebarNavigation } from "../Sidebar";
 import CollapsibleSidebar from "../CollapsibleSidebar";
 import type { VaultEntry } from "../../types";
 import type { LibraryRef } from "../../lib/workspace/types";
-import { normalizePath } from "../../lib/workspace/types";
+import { libraryVaultPath, normalizePath } from "../../lib/workspace/types";
 import type { PdfCollectionData } from "../pdf/types";
 import type { usePdfCollections } from "../pdf/usePdfCollections";
 import type { CollectionData } from "../collectionTypes";
@@ -166,10 +169,12 @@ export default function LibrarySidebar({
 }: Props) {
   const { t } = useT();
   const vaultLock = useVaultLock();
+  const vaultIcons = useVaultIconPicker();
+  const { onContextMenu } = useContextMenu();
   const [creatingCollection, setCreatingCollection] = useState<"note" | "pdf" | null>(null);
   const pdfMode = library.kind === "pdf";
   const resourcesMode = library.kind === "resources";
-  const { canvas, resourceLib } = useLibraryData();
+  const { canvas, pdf, resourceLib } = useLibraryData();
 
   const noteGroups = useMemo(
     () => toNoteCollectionGroups(note.collections),
@@ -188,37 +193,36 @@ export default function LibrarySidebar({
     [pdfGroups],
   );
 
-  // The selected note vault; PDF/resources modes still keep the note vault in
-  // the selector so collections remain scoped to it.
-  const activeVaultPath = library.kind === "note" || library.kind === "canvas"
-    ? library.vaultPath
-    : (note.shownVaultPath || note.vaultPath);
-  const vaultOptions = useMemo(
-    () => vaults.map((vault) => ({
-      value: vault.path,
-      label: vault.name,
-      title: `${vault.name}\n${vault.path}`,
-    })),
-    [vaults],
-  );
-  const currentVault = vaults.find(
-    (vault) => normalizePath(vault.path) === normalizePath(activeVaultPath),
-  );
-  const currentPrivate = currentVault ? vaultLock.isPrivate(currentVault.path) : false;
-  const currentLocked = currentPrivate && currentVault
-    ? vaultLock.isLocked(currentVault.path)
-    : false;
+  const activePath = normalizePath(libraryVaultPath(library));
+  const currentVault = activePath
+    ? vaults.find((vault) => normalizePath(vault.path) === activePath)
+    : undefined;
+  const currentLocked = currentVault && vaultLock.isLocked(currentVault.path);
+  // On a warm switch the previous vault's data stays mounted until the new
+  // summary arrives. Never offer those collection actions under the new name.
+  const loadingVault = (note.initialLoading && !note.shownVaultPath) || normalizePath(note.vaultPath) !== activePath;
+  const sourceLabel = pdfMode || resourcesMode
+    ? t[LIBRARY_SOURCES[library.kind].labelKey]
+    : currentVault?.name;
+  const sourceRef = useRef<HTMLButtonElement>(null);
+  const selectionRequest = useRef(0);
 
-  // Restore the vault's last view: whiteboards or a collection.
-  const openVault = async (vault: VaultEntry) => {
-    let kind: "note" | "canvas" = "note";
-    try {
-      const lastView = await readLibrarySelection(librarySelectionKey("note", vault.path));
-      if (lastView === CANVAS_VIEW_ID) kind = "canvas";
-    } catch {
-      // Default to the note view.
+  useEffect(() => {
+    sourceRef.current?.scrollIntoView({ block: "nearest" });
+    return () => {
+      selectionRequest.current++;
+    };
+  }, [activePath, pdfMode, resourcesMode, vaults.length]);
+
+  // A delayed last-view lookup must not override a more recent source click.
+  const openSource = async (source: LibraryRef) => {
+    const request = ++selectionRequest.current;
+    if (source.kind === "note") {
+      const lastView = await readLibrarySelection(librarySelectionKey("note", source.vaultPath));
+      if (request !== selectionRequest.current) return;
+      if (lastView === CANVAS_VIEW_ID) source = { ...source, kind: "canvas" };
     }
-    onSelectLibrary({ kind, vaultPath: vault.path });
+    onSelectLibrary(source);
     onOpenCollections?.();
   };
 
@@ -231,67 +235,71 @@ export default function LibrarySidebar({
   };
 
   return (
-    <CollapsibleSidebar
-      fill
-      footer={
-        <SidebarNavigation className="flex flex-col gap-0.5">
-          <div className="px-3 pb-1 text-caption font-medium text-tertiary">
-            {t[LIBRARY_SOURCES.pdf.sectionLabelKey]}
-          </div>
-          <NavItem
-            leading={<LIBRARY_SOURCES.pdf.icon size={16} />}
-            label={t[LIBRARY_SOURCES.pdf.labelKey]}
-            parentActive={pdfMode}
-            trailing={pdfAllCount}
-            onClick={() => {
-              onSelectLibrary({ kind: "pdf", repoPath: "" });
-              onOpenCollections?.();
-            }}
-          />
-          <NavItem
-            leading={<LIBRARY_SOURCES.resources.icon size={16} />}
-            label={t[LIBRARY_SOURCES.resources.labelKey]}
-            parentActive={resourcesMode}
-            trailing={resourceLib.totalCount}
-            onClick={() => {
-              onSelectLibrary({ kind: "resources" });
-              onOpenCollections?.();
-            }}
-          />
-        </SidebarNavigation>
-      }
-    >
-      <div className="flex items-center gap-1 pb-3">
-        <SelectButton
-          className="min-w-0 flex-1"
-          value={currentVault?.path ?? activeVaultPath}
-          options={vaultOptions}
-          onChange={(path) => {
-            const vault = vaults.find((entry) => normalizePath(entry.path) === normalizePath(path));
-            if (vault) void openVault(vault);
-          }}
-          ariaLabel={t["library.vaultSelect"]}
-          placeholder={t["library.vaultSelect"]}
-        />
-        {currentVault && currentPrivate && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title={currentLocked ? t["private.unlock"] : t["private.lockNow"]}
-            onClick={() => {
-              if (currentLocked) {
-                vaultLock.requestUnlock(currentVault.path, undefined, currentVault.name);
-              } else {
-                void vaultLock.lock(currentVault.path);
-              }
-            }}
-          >
-            {currentLocked ? <Lock size={14} /> : <LockOpen size={14} />}
-          </Button>
-        )}
+    <CollapsibleSidebar fill>
+      <div className="px-3 pb-1 text-caption font-medium text-tertiary">
+        {t["nav.library"]}
       </div>
+      <SidebarNavigation className="max-h-[45%] shrink-0 space-y-0.5 overflow-y-auto pr-0.5">
+        {vaults.map((vault) => {
+          const selected = vault === currentVault;
+          const locked = vaultLock.isLocked(vault.path);
+          const lockAction = locked ? t["private.unlock"] : t["private.lockNow"];
+          return (
+            <div key={vault.path} className="flex items-center gap-1">
+              <NavItem
+                ref={selected ? sourceRef : undefined}
+                className="flex-1"
+                leading={<CollectionIcon icon={vaultIcons.iconFor(vault)} size={16} />}
+                onContextMenu={(event) => onContextMenu(event, [vaultIcons.itemFor(vault)])}
+                label={vault.name}
+                title={`${vault.name}\n${vault.path}`}
+                parentActive={selected}
+                aria-pressed={selected}
+                onClick={() => void openSource({ kind: "note", vaultPath: vault.path })}
+              />
+              {vaultLock.isPrivate(vault.path) && (
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  title={lockAction}
+                  aria-label={`${lockAction} · ${vault.name}`}
+                  onClick={() => {
+                    if (locked) vaultLock.requestUnlock(vault.path, undefined, vault.name);
+                    else void vaultLock.lock(vault.path);
+                  }}
+                >
+                  {locked ? <Lock size={14} /> : <LockOpen size={14} />}
+                </Button>
+              )}
+            </div>
+          );
+        })}
+        <NavItem
+          ref={pdfMode ? sourceRef : undefined}
+          leading={<LIBRARY_SOURCES.pdf.icon size={16} />}
+          label={t[LIBRARY_SOURCES.pdf.labelKey]}
+          parentActive={pdfMode}
+          aria-pressed={pdfMode}
+          trailing={pdfAllCount}
+          onClick={() => void openSource({ kind: "pdf", repoPath: pdf.repoPath })}
+        />
+        <NavItem
+          ref={resourcesMode ? sourceRef : undefined}
+          leading={<LIBRARY_SOURCES.resources.icon size={16} />}
+          label={t[LIBRARY_SOURCES.resources.labelKey]}
+          parentActive={resourcesMode}
+          aria-pressed={resourcesMode}
+          trailing={resourceLib.totalCount}
+          onClick={() => void openSource({ kind: "resources" })}
+        />
+      </SidebarNavigation>
       {vaults.length === 0 && <EmptyState size="card" text={t["library.emptyVaults"]} />}
 
+      {sourceLabel && (
+        <div className="mt-4 shrink-0 truncate px-3 pb-1 text-caption font-medium text-tertiary" title={sourceLabel}>
+          {sourceLabel}
+        </div>
+      )}
       <SidebarNavigation
         key={pdfMode
           ? `pdf:${library.kind === "pdf" ? library.repoPath : ""}`
@@ -300,13 +308,15 @@ export default function LibrarySidebar({
             : `note:${note.shownVaultPath || note.vaultPath}`}
         className="-ml-2 flex-shrink min-h-0 overflow-y-auto pl-2 pr-0.5 anim-fade-in"
       >
-        {!pdfMode && !resourcesMode && (
+        {currentVault && (
           currentLocked ? (
             <EmptyState
               size="card"
               icon={<Lock size={18} className="text-faint" />}
               text={t["library.lockedSidebarHint"]}
             />
+          ) : loadingVault ? (
+            <SkeletonRows count={3} />
           ) : (
             <>
               <NavItem
@@ -402,6 +412,7 @@ export default function LibrarySidebar({
       </SidebarNavigation>
       {/* Creation lives in the section header now; the dialogs portal out, so
           keeping them inside the sidebar subtree costs no layout. */}
+      {vaultIcons.picker}
       {creatingCollection === "note" && (
         <CreateCollectionModal
           title={t["collections.new"]}

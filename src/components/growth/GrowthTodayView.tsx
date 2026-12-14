@@ -242,6 +242,11 @@ export default function GrowthTodayView({
       return (
         <GrowthDiaryVaultEmpty
           vault={vault}
+          lockedMessage={{
+            title: t["growth.diary.todayLockedTitle"],
+            description: t["growth.diary.todayLockedHint"],
+            action: t["growth.diary.unlockToday"],
+          }}
           onUnlock={() => vaultLock.requestUnlock(vaultPath, refresh)}
         />
       );
@@ -324,6 +329,8 @@ export default function GrowthTodayView({
   };
 
   const stacked = !focused && size.width < 880;
+  // Center across the full pane. The first track still reserves room for the date.
+  const centerPrompt = settingsReady && (!diaryReady || (loaded && !canWrite));
   const date = dateLabel(today, lang, {
     year: "numeric", weekday: "long",
     ...(diaryName ? { month: "long", day: "numeric" } : {}),
@@ -334,7 +341,9 @@ export default function GrowthTodayView({
   return (
     <div ref={sizeRef} className="flex h-full min-h-0 flex-col">
       <div className={`flex min-h-0 flex-1 ${stacked ? "flex-col overflow-y-auto" : ""}`}>
-        <section className={`flex min-w-0 flex-col ${stacked
+        <section className={`min-w-0 ${centerPrompt
+          ? "grid grid-cols-1 grid-rows-[minmax(min-content,1fr)_auto_minmax(0,1fr)] overflow-y-auto"
+          : "flex flex-col"} ${stacked
           ? canWrite ? "h-[72%] min-h-[380px] shrink-0" : "min-h-[350px] shrink-0"
           : "min-h-0 flex-1"}`}>
           <header className="mx-auto w-full max-w-[var(--content-width)] shrink-0 px-[clamp(16px,6%,40px)] pt-6">
@@ -367,21 +376,28 @@ export default function GrowthTodayView({
               )}
             </div>
           </header>
-          <div className={`flex flex-1 flex-col ${canWrite ? "min-h-0" : "overflow-y-auto py-4"}`}>{renderTodayLeft()}</div>
-        </section>
-        <aside className={focused ? "hidden" : `flex flex-col gap-4 p-4 ${stacked
-          ? "h-[75%] min-h-[430px] shrink-0"
-          : "min-h-0 w-[clamp(320px,34%,420px)] shrink-0 pl-0"}`}>
-          <div className="flex min-h-0 flex-1 flex-col">
-            <GrowthTasksCard
-              tasks={tasks}
-              capabilityColors={capabilityColors}
-              onOpenTask={onOpenTask}
-              onDeleteTask={onDeleteTask}
-              onTaskToggled={onTaskToggled}
-              onChanged={onChanged}
-            />
+          <div className={`flex flex-col ${centerPrompt ? "px-4 py-5" : canWrite ? "min-h-0 flex-1" : "min-h-0 flex-1 overflow-y-auto py-4"}`}>
+            {renderTodayLeft()}
           </div>
+        </section>
+        <aside className={focused ? "hidden" : `relative flex shrink-0 flex-col gap-4 px-6 pb-4 pt-7 ${stacked
+          ? "h-[75%] min-h-[430px]"
+          : "min-h-0 w-[clamp(300px,30%,400px)]"}`}>
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute ${stacked ? "inset-x-8 top-0 h-px" : "inset-y-8 left-0 w-px"}`}
+            style={{
+              background: `linear-gradient(to ${stacked ? "right" : "bottom"}, transparent, rgb(var(--c-strong) / 0.65) 12% 88%, transparent)`,
+            }}
+          />
+          <GrowthTasksCard
+            tasks={tasks}
+            capabilityColors={capabilityColors}
+            onOpenTask={onOpenTask}
+            onDeleteTask={onDeleteTask}
+            onTaskToggled={onTaskToggled}
+            onChanged={onChanged}
+          />
           <div className="shrink-0">
             <GrowthSeasonRankSummary
               season={currentSeason}

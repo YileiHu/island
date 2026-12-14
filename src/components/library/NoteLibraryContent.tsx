@@ -406,7 +406,17 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const count = selectedCollection ? totalCollectionNotes : sortedNotes.length;
 
   const toolbar = useMemo<ToolbarContribution>(() => ({
-    title: <LibraryTitle title={title} icon={titleIcon} count={count} />,
+    title: (
+      <LibraryTitle
+        title={title}
+        icon={titleIcon}
+        count={count}
+        parent={selectedCollection ? {
+          label: vaultName,
+          onClick: () => { setSearchQuery(""); selectCollection(null); },
+        } : undefined}
+      />
+    ),
     // Searching inside a collection has no defined semantics (search replaces
     // the note list the collection resolves against), and private vaults are
     // not indexed — hide the controls in both cases.
@@ -478,7 +488,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     allExpanded, changeSearchScope, collectionSelection.active, collectionSelection.enter,
     collectionSelection.exit, contentResultsVisible, count, flatSelection.active, flatSelection.enter,
     flatSelection.exit, handleToggleAll, searchQuery, searchScope, selectedCollection, showSearch, t,
-    bindSearchInput, searchLabel, settings.shortcuts.focusSearch, title, titleIcon,
+    bindSearchInput, searchLabel, settings.shortcuts.focusSearch, title, titleIcon, vaultName, selectCollection, setSearchQuery,
   ]);
 
   useToolbarContribution("module:library", toolbar);

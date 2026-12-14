@@ -78,7 +78,7 @@
 
 | 中文 | 代码 | 主要位置 |
 |---|---|---|
-| 能力 / 养成能力 | `GrowthCapability` | `src/shared/models.ts`、`src/components/growth/GrowthCapabilityCard.tsx` |
+| 能力 / 养成能力 | `GrowthCapability` | `src/shared/models.ts`、`src/components/growth/GrowthCapabilityDetail.tsx` |
 | 挑战 / 验证 | `GrowthChallenge` | `src/components/growth/GrowthChallengeBoard.tsx`、`GrowthChallengeDetail.tsx` |
 | 赛季 | `GrowthSeason` | `src/components/growth/GrowthSeasonRankCard.tsx` |
 | 段位 / 赛季段位 | `GrowthSeasonRank` / `GrowthSeasonRankTier` | `src/shared/seasonRank.ts`、`src/components/growth/GrowthSeasonRankCard.tsx` |

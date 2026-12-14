@@ -15,6 +15,12 @@ export function writeVaultEntriesCache(vaults: VaultEntry[]): void {
   cache = vaults;
 }
 
+export async function persistVaultEntries(entries: VaultEntry[]): Promise<void> {
+  await window.desktop.setSetting("vault_paths", JSON.stringify(entries));
+  writeVaultEntriesCache(entries);
+  window.dispatchEvent(new CustomEvent("vaults-changed"));
+}
+
 /**
  * Registered vaults, re-read whenever another surface adds, renames or
  * removes one. Shared by the vault settings page and the diary setup so both

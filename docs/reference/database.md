@@ -3,7 +3,7 @@
 
 # 数据库参考
 
-SQLite 文件位于 Electron `userData/app.db`，WAL 模式。本文件直接抽取建表语句，共 **19** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
+SQLite 文件位于 Electron `userData/app.db`，WAL 模式。本文件直接抽取建表语句，共 **20** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
 
 源码：[database.ts](../../electron/database.ts)
 
@@ -103,13 +103,10 @@ id INTEGER PRIMARY KEY AUTOINCREMENT,
 domain_id INTEGER NOT NULL,
 name TEXT NOT NULL,
 level INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 6),
-half_life TEXT NOT NULL DEFAULT 'mid' CHECK (half_life IN ('long','mid','short')),
-portability TEXT NOT NULL DEFAULT 'high' CHECK (portability IN ('high','low')),
-status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','observe','archived')),
 target_level INTEGER CHECK (target_level BETWEEN 1 AND 6),
 target_date TEXT,
 evidence_definition TEXT NOT NULL DEFAULT '',
-notes TEXT NOT NULL DEFAULT '',
+insights_json TEXT NOT NULL DEFAULT '[]',
 last_evidence_at TEXT,
 last_reviewed_at TEXT,
 sort_order INTEGER NOT NULL DEFAULT 0,
@@ -153,6 +150,19 @@ end_date TEXT NOT NULL,
 closed_at TEXT,
 outcome TEXT NOT NULL DEFAULT '',
 created_at TEXT NOT NULL DEFAULT (datetime('now'))
+```
+
+### `growth_rank_events`
+
+```sql
+id INTEGER PRIMARY KEY,
+season_id INTEGER NOT NULL REFERENCES growth_seasons(id) ON DELETE CASCADE,
+day TEXT NOT NULL,
+source TEXT NOT NULL CHECK (source IN ('challenge','review','task')),
+title TEXT NOT NULL,
+points INTEGER NOT NULL CHECK (points > 0),
+previous INTEGER,
+level INTEGER
 ```
 
 ### `growth_season_diary_days`
@@ -259,9 +269,10 @@ UNIQUE (owner_type, owner_id, file)
 | `idx_pdf_documents_modified` | `pdf_documents` | modified_at DESC |
 | `idx_pdf_documents_repo_rel` | `pdf_documents` | repo_path, rel_path COLLATE NOCASE |
 | `idx_pdf_documents_repo_title` | `pdf_documents` | repo_path, title COLLATE NOCASE |
-| `idx_growth_capabilities_domain` | `growth_capabilities` | domain_id, status, sort_order |
+| `idx_growth_capabilities_domain` | `growth_capabilities` | domain_id, sort_order |
 | `idx_growth_evidence_cap` | `growth_evidence` | capability_id, happened_on DESC |
 | `idx_growth_snapshots_cap` | `growth_snapshots` | capability_id, taken_at DESC |
+| `idx_growth_rank_events_day` | `growth_rank_events` | season_id, day, source, id, points |
 | `idx_growth_season_diary_days_season` | `growth_season_diary_days` | season_id |
 | `idx_growth_challenges_cap` | `growth_challenges` | capability_id, status |
 | `idx_growth_challenges_season` | `growth_challenges` | season_id, status |
@@ -284,4 +295,8 @@ UNIQUE (owner_type, owner_id, file)
 - `mobile_task_receipts | ADD COLUMN result TEXT")`
 - `growth_tasks | ADD COLUMN first_completed_at TEXT`
 - `growth_season_rank_new | RENAME TO growth_season_rank`
+- `growth_capabilities | ADD COLUMN insights_json TEXT NOT NULL DEFAULT '[]'")`
+- `growth_capabilities | DROP COLUMN status")`
+- `growth_capabilities | DROP COLUMN ${column}`)`
+- `growth_capabilities | DROP COLUMN notes")`
 - `growth_seasons | DROP COLUMN theme")`

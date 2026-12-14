@@ -194,30 +194,40 @@ function smoothClosedPath(points: Array<[number, number]>): string {
 function contoursTile(ink: string, scale: number, weight: number): PatternLayer {
   const width = 1200;
   const height = 800;
-  const levels = 7;
-  const pointsPerLoop = 32;
+  const levels = 10;
+  const pointsPerLoop = 48;
   const centers = [
-    { cx: 320, cy: 280, base: scale * 0.13, drift: 1.1 },
-    { cx: 880, cy: 340, base: scale * 0.11, drift: 2.4 },
-    { cx: 600, cy: 660, base: scale * 0.1, drift: 3.7 },
+    { cx: 148, cy: 176, base: scale * 0.15, drift: 1.1 },
+    { cx: 1040, cy: 252, base: scale * 0.18, drift: 2.4 },
+    { cx: 520, cy: 772, base: scale * 0.14, drift: 3.7 },
   ];
   const paths: string[] = [];
   for (const { cx, cy, base, drift } of centers) {
     for (let level = 1; level <= levels; level += 1) {
-      const radius = base * (0.75 + level * 0.55);
+      const radius = base * (0.65 + level * 0.43);
+      // Keep the coastline in phase so neighbouring contours stay nested.
+      const phase = drift + level * 0.055;
       const points: Array<[number, number]> = [];
       for (let i = 0; i < pointsPerLoop; i += 1) {
         const theta = (2 * Math.PI * i) / pointsPerLoop;
         const wobble =
           1 +
-          0.16 * Math.sin(3 * theta + level * 0.8 + drift) +
-          0.08 * Math.sin(5 * theta - level * 0.5);
+          0.14 * Math.sin(3 * theta + phase) +
+          0.075 * Math.sin(5 * theta - phase) +
+          0.035 * Math.cos(8 * theta + drift);
         const r = radius * wobble;
-        points.push([cx + Math.cos(theta) * r, cy + Math.sin(theta) * r * 0.72]);
+        points.push([
+          cx + Math.cos(theta) * r,
+          cy + (0.74 * Math.sin(theta) - 0.2 * Math.cos(theta)) * r,
+        ]);
       }
+      // Taper only the outer strokes so the last loop doesn't frame the page.
+      const outer = Math.max(0, (level - levels / 2) / (levels / 2));
+      const strength = 1 - 0.85 * outer ** 2;
       paths.push(
         `<path d="${smoothClosedPath(points)}" fill="none" stroke="${ink}" ` +
-          `stroke-width="${weight}" stroke-linejoin="round"/>`,
+          `stroke-opacity="${strength.toFixed(3)}" ` +
+          `stroke-width="${weight}" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`,
       );
     }
   }
@@ -278,26 +288,22 @@ function bloomLayer(spec: BloomSpec, accent: string): string {
   const color = spec.color ?? accent;
   const opacity = Math.round(clamp(finiteOr(spec.opacity, 0.3), 0, 0.85) * 1000) / 1000;
   const fade = clamp(finiteOr(spec.fade, 0.7), 0.15, 0.95);
-  const end = Math.round(fade * 100);
-  const mid = Math.round(fade * 50);
-  const stop = Math.round(opacity * 0.45 * 1000) / 1000;
-  const soft = Math.round(opacity * 0.4 * 1000) / 1000;
+  // Sample a smoothstep falloff. A linear tail meeting a flat background
+  // makes the outline of a large ellipse visible even at low opacity.
+  const stops = Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12;
+    const alpha = opacity * (1 - t) ** 2 * (1 + 2 * t);
+    return `${rgbaFromHex(color, Number(alpha.toFixed(5)))} ${round(t * fade * 100)}%`;
+  }).join(", ");
   if (spec.kind === "linear") {
     const angle = clamp(finiteOr(spec.angle, 180), 0, 360);
-    return (
-      `linear-gradient(${angle}deg, ${rgbaFromHex(color, opacity)} 0%, ` +
-      `${rgbaFromHex(color, soft)} ${mid}%, transparent ${end}%)`
-    );
+    return `linear-gradient(${angle}deg, ${stops})`;
   }
   const x = clamp(finiteOr(spec.x, 15), -50, 150);
   const y = clamp(finiteOr(spec.y, -20), -50, 150);
   const size = clamp(finiteOr(spec.size, 130), 20, 240);
   const aspect = clamp(finiteOr(spec.aspect, 1), 0.2, 2);
-  return (
-    `radial-gradient(${size}% ${Math.round(size * aspect)}% at ${x}% ${y}%, ` +
-    `${rgbaFromHex(color, opacity)} 0%, ` +
-    `${rgbaFromHex(color, stop)} ${mid}%, transparent ${end}%)`
-  );
+  return `radial-gradient(${size}% ${Math.round(size * aspect)}% at ${x}% ${y}%, ${stops})`;
 }
 
 /** One square per tile for the shared hover and selected-hover textures. */

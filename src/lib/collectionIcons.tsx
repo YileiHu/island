@@ -297,13 +297,15 @@ export const COLLECTION_ICON_GROUPS: readonly CollectionIconGroup[] = [
 ];
 
 export const DEFAULT_COLLECTION_ICON = "folder";
+export const DEFAULT_VAULT_ICON = "library";
 
 const ICON_BY_ID = new Map<string, CollectionIconPreset>(
   COLLECTION_ICON_GROUPS.flatMap((group) => group.icons.map((icon) => [icon.id, icon] as const)),
 );
 
-export function findCollectionIcon(icon?: string | null): CollectionIconPreset {
+export function findCollectionIcon(icon?: string | null, fallback = DEFAULT_COLLECTION_ICON): CollectionIconPreset {
   return (icon ? ICON_BY_ID.get(icon) : undefined)
+    ?? ICON_BY_ID.get(fallback)
     ?? ICON_BY_ID.get(DEFAULT_COLLECTION_ICON)
     ?? COLLECTION_ICON_GROUPS[0].icons[0];
 }

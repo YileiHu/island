@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { Check, Moon, Sun } from "lucide-react";
 import { useT } from "../i18n";
 import { themeAccentFill } from "../lib/themePreview";
@@ -64,14 +63,12 @@ interface Props {
   titleFor: (theme: ThemeDef, hint: string) => string;
   /** Grid classes; the caller owns the column count. */
   className: string;
-  /** Must match the column count so the divider spans the full row. */
-  separatorSpan: string;
   ariaLabel: string;
 }
 
 /**
  * The full theme list, shared by the toolbar quick menu and Settings →
- * Appearance. Dual-colour (special) themes start after a full-width rule.
+ * Appearance.
  */
 export default function ThemeOptions({
   activeId,
@@ -79,39 +76,26 @@ export default function ThemeOptions({
   labelFor,
   titleFor,
   className,
-  separatorSpan,
   ariaLabel,
 }: Props) {
   const { t } = useT();
 
   return (
     <div role="group" aria-label={ariaLabel} className={className}>
-      {themes.map((theme, index) => {
-        // `duotone` (not `accent2`) marks the special themes: the separator
-        // groups the ones whose swatch is a two-colour split.
-        const special = theme.duotone;
-        const previousSpecial = Boolean(themes[index - 1]?.duotone);
+      {themes.map((theme) => {
         const onlyMode = theme.modes.length === 1 ? theme.modes[0] : null;
         const hint = onlyMode
           ? ` · ${t[onlyMode === "dark" ? "settings.themeDarkOnly" : "settings.themeLightOnly"]}`
           : "";
         return (
-          <Fragment key={theme.id}>
-            {special && !previousSpecial && (
-              <div
-                role="separator"
-                aria-hidden
-                className={`${separatorSpan} my-1 border-t border-strong/50`}
-              />
-            )}
-            <ThemeOption
-              theme={theme}
-              label={labelFor(theme)}
-              title={titleFor(theme, hint)}
-              active={activeId === theme.id}
-              onSelect={() => onSelect(theme.id)}
-            />
-          </Fragment>
+          <ThemeOption
+            key={theme.id}
+            theme={theme}
+            label={labelFor(theme)}
+            title={titleFor(theme, hint)}
+            active={activeId === theme.id}
+            onSelect={() => onSelect(theme.id)}
+          />
         );
       })}
     </div>

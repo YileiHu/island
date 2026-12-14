@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Edit3, Globe, Link2, Plus, Trash2 } from "lucide-react";
+import { Edit3, Globe, Link2, Plus, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { useSettings } from "../../lib/settings";
 import { useToast } from "../../lib/toast";
@@ -587,11 +587,10 @@ export default function ResourcesLibraryContent() {
         title={headerTitle}
         icon={titleIcon}
         count={resources.length}
-        action={selectedCollection ? (
-          <Button variant="ghost" size="icon-xs" title={t["library.allResources"]} onClick={() => setSelectedCollection(null)}>
-            <ArrowLeft size={14} />
-          </Button>
-        ) : undefined}
+        parent={selectedCollection ? {
+          label: t["library.resourcesLibrary"],
+          onClick: () => { setSearchQuery(""); setSelectedCollection(null); },
+        } : undefined}
       />
     ),
     search: (

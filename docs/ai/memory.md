@@ -8,11 +8,11 @@
 - 进程边界：渲染层没有 Node 权限，所有 DB / 文件操作经 `window.desktop` IPC；跨进程模型只在 `src/shared/models.ts`，DB 行在 `electron/database.ts` 边界映射成 camelCase + boolean。
 - 文档分层见 `docs/index.md`。
 - 编辑器：Markdown 源码是唯一持久化；阅读 markdown-it、编辑 CodeMirror 6 decoration；块编辑走 `BlockSession` / container spec。frontmatter 在阅读与编辑视图都是只读卡片。
-- 资料库：笔记库 / PDF 库 / 白板库 / 网页资源共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd`；收藏集单一归属（未分组 = 不属于任何收藏集）。
+- 笔记、PDF、白板、网页共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd`。每项最多属于一个收藏集。
 - 养成：能力是唯一评分锚点；等级 C–SSS 是唯一手动声明。挑战 / 赛季 / 作品 / 任务构成主流程；预测、自知度、说明书、他评、能力前置树、置信系统均已删除。
 - 日记：独立私密仓库（`growth_diary_vault`），普通 Markdown `<vault>/<YYYY>/<YYYY-MM-DD>.md`，无 frontmatter、不进资料库 / SQLite / 养成备份；今天 / 归档两个侧栏页；编年史读取当年热力图。
 - 日记元数据：`diary-activity.json`（userData，日期 + 字数，锁定可读）；`<vault>/.vault-meta` 下的 `diary-marks.json`（星标日期）与 `diary-names.json`（展示名，用于日记工具栏、归档列表和热力图提示）；侧车仅解锁态读写。
-- UI：语义 token；Button 5 variant × 4 size；Modal 三档 + media（仅 `ImageViewer`）；`ItemRow` 行尾无操作，内容弹窗无删除；`docs:check` 校验控件复用。
+- UI：语义 token；Button 5 variant × 4 size；Modal 表单与媒体；`ItemRow` 行尾无操作，内容弹窗无删除；`docs:check` 校验控件复用。
 - 工作区：`workspace_v1` 保存现场，hydrate 合并旧标签并丢弃缺失文件；关闭行为 / 托盘 / 开机启动可配置；全局「呼出主界面」快捷键。
 - 数据：SQLite 只做索引与事务数据；收藏集 / 白板分组 / 日记星标用 `.vault-meta` sidecar；养成备份 `growth-backup` 当前 v5。
 - 外部仓库：`D:\MyDocuments\MyNotes` 是独立 git 仓库，收录 `ComputerScience/`、`GameDeveloping/`；`Life/` 被忽略，永不 `git add -f`。
@@ -31,7 +31,7 @@
 - 白板标签用 `display:none` 隐藏；React Flow 会写内联 `visibility`，祖先 visibility 方案无效。
 - 资料库 `CanvasGroup`（侧栏分组）与画布 `CanvasGroup`（内部容器）是两个类型，不要混用。
 - 编辑器块编辑必须走 `BlockSession`/container spec；直接 focus 子编辑器会破坏选区恢复。
-- `LibraryRef` 增加 `resources` 后，所有读取 `library.vaultPath` 的分支必须先窄化（`note`/`canvas`）；网页资源不是 `vault_paths` 仓库，不要给它路径、扫描、watcher 或私密逻辑。
+- `LibraryRef` 仅 `note`/`canvas` 可读 `vaultPath`。网页资源不进 `vault_paths`，无路径、扫描、watcher 或私密逻辑。
 - 新增资料库来源复用上述分组、弹窗和拖拽组件。
 - `docs/reference/*` 是生成物；改源码后跑 `npm run docs`，不要手改。`DEFAULT_SETTINGS` / `SETTING_META` 里不能写行注释（生成器按逗号切分，会把注释并进键名）。
 - 发布前核对 `release/latest.yml` 与实际安装包文件名（历史上出现过不一致）。
@@ -87,12 +87,19 @@
 - **D-195** 普通分组用标题和留白，卡片取舍见 UI 指南。
 - **D-196** 模式与主操作常驻，父级只强调图标。
 - **D-197** 网站摘要与备注分列，旧资源按需抓取。
+- **D-198** 侧栏顶部切库。
+- **D-199** 能力按领域分组，窄屏清单优先。
+- **D-200** 养成详情改独立页。
+- **D-201** 心得替代旧备注，独立于证据。
+- **D-202** 移除能力三属性，心得改双卡。
+- **D-203** 赛季积分动态按来源筛选、按日分页。
+- **D-204** 侧栏切模块，页签按分屏、最近访问顺序回退。
+- **D-205** 面包屑保留文档标签。
 
 ## 4. 历史决策
 
-- 完整记录：[decisions-archive.md](decisions-archive.md)；仍影响当前实现的速查：[decisions-index.md](decisions-index.md)。
-- 查具体决策：`grep -n "D-137\|关键词" docs/ai/decisions-archive.md`，只读命中的行；**不要整篇读**这两个文件。
-- 本文件不扩写历史：新决策先加一行到「最近决策」；被取代或不再关键的结论进索引 / 归档。
+- [decisions-archive.md](decisions-archive.md)、[decisions-index.md](decisions-index.md)。
+- 只按 D-id 或关键词检索历史，勿整篇读。新决策写一行，旧结论进索引或归档。
 
 ## 5. 进行中 / 待办
 
@@ -106,4 +113,4 @@
 - **整块功能/重构**：更新对应 `docs/architecture/*`；在本文件「最近决策」加一行；被取代的旧结论从索引移除（历史原文留在 archive），不要把详情粘回本文件。
 - **发布**：更新 changelog 与版本；刷新「最后核对」；`npm run release:win`。
 - **发现新坑**：在 [排错](../guides/troubleshooting.md) 补条目，这里只留一句索引。
-- **预算**：本文件 ≤10 KB；不写每日流水、不复制 API / 表结构 / 决策原文。
+- **预算**：本文件 ≤10 KB；勿录流水、API、表结构或决策原文。

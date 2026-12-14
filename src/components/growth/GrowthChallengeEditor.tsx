@@ -13,8 +13,6 @@ interface Props {
   placeholder: string;
   dirty: boolean;
   saving: boolean;
-  /** Two-column layout: fill the card body; otherwise use the min height. */
-  fillHeight: boolean;
   minHeightClassName?: string;
   markdown?: { editorRef: RefObject<MarkdownEditorHandle | null> };
   onChange: (value: string) => void;
@@ -22,17 +20,12 @@ interface Props {
   onCancel: () => void;
 }
 
-/**
- * Inline editor for the challenge process / reflection cards. The action bar is
- * pinned below the textarea so it never scrolls out of reach, and Esc cancels
- * the edit instead of closing the detail modal.
- */
-export default function GrowthCardEditor({
+/** Process and reflection editing stays in the page flow. */
+export default function GrowthChallengeEditor({
   value,
   placeholder,
   dirty,
   saving,
-  fillHeight,
   minHeightClassName = "min-h-[220px]",
   markdown,
   onChange,
@@ -56,8 +49,7 @@ export default function GrowthCardEditor({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Escape") {
-      // The modal stack listens for Escape on document; stop it here so the
-      // first press cancels the edit rather than closing the whole detail.
+      // Escape belongs to the active editor.
       event.preventDefault();
       event.stopPropagation();
       if (!saving) onCancel();
@@ -70,12 +62,11 @@ export default function GrowthCardEditor({
   };
 
   return (
-    <div className={`flex flex-col ${fillHeight ? "min-h-0 flex-1" : ""}`}>
-      <div className={`min-h-0 ${fillHeight ? "flex flex-1" : ""}`}>
+    <div className="flex flex-col">
+      <div className="min-h-0">
         {markdown ? (
-          <Suspense fallback={<Skeleton className={fillHeight ? "min-h-0 flex-1" : "h-64"} />}>
+          <Suspense fallback={<Skeleton className="h-64" />}>
             <MarkdownEditorField ref={markdown.editorRef} value={value} showInsert={false}
-              className={fillHeight ? "min-h-0 flex-1 overflow-y-auto" : ""}
               placeholderText={placeholder} autoFocus onChange={(text) => {
                 setActiveDraftEdited(false);
                 onChange(text);
@@ -89,7 +80,7 @@ export default function GrowthCardEditor({
           placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={handleKeyDown}
-          className={`w-full resize-none ${fillHeight ? "min-h-0 flex-1" : minHeightClassName}`}
+          className={`w-full resize-none ${minHeightClassName}`}
         />}
       </div>
       <div className="flex shrink-0 items-center gap-2 pt-3">

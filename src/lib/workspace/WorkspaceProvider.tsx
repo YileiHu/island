@@ -11,7 +11,7 @@ import {
 import type { VaultEntry } from "../../types";
 import { relKey } from "../../components/pdf/types";
 import { isSameOrInsidePath } from "../paths";
-import { diaryTabTitle } from "../diaryVault";
+import { diaryTabTitle, isDiaryNoteTab } from "../diaryVault";
 import {
   canvasDocId,
   initialWorkspaceState,
@@ -171,6 +171,13 @@ function dedupeTabs(tabs: DocTab[]): DocTab[] {
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<WorkspaceState>(initialWorkspaceState);
+  // Session-only history. A module visit leaves the recent document order intact.
+  const recentIds = useRef<string[]>([]);
+  useEffect(() => {
+    const open = new Set(state.tabs.map((tab) => tab.id));
+    const recent = recentIds.current.filter((id) => open.has(id) && id !== state.activeId);
+    recentIds.current = state.activeId ? [state.activeId, ...recent] : recent;
+  }, [state.activeId, state.tabs]);
   const stateRef = useRef(state);
   stateRef.current = state;
   const hydratedRef = useRef(false);
@@ -449,27 +456,34 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const closeDoc = useCallback((id: string) => {
+  const removeDocs = useCallback((ids: string[]) => {
+    if (!ids.length) return;
+    const gone = new Set(ids);
+    const recent = recentIds.current;
     setState((prev) => {
-      const index = prev.tabs.findIndex((tab) => tab.id === id);
-      if (index === -1) return prev;
-      const tabs = prev.tabs.filter((tab) => tab.id !== id);
-      let split = prev.split;
-      let activeId = prev.activeId;
-      if (split && (split.leftId === id || split.rightId === id)) {
-        const survivor = split.leftId === id ? split.rightId : split.leftId;
-        split = null;
-        activeId = survivor;
-      } else if (activeId === id) {
-        activeId = tabs[Math.min(index, tabs.length - 1)]?.id ?? null;
+      const tabs = prev.tabs.filter((tab) => !gone.has(tab.id));
+      if (tabs.length === prev.tabs.length) return prev;
+      const { split, activeId } = prev;
+      const breakSplit = split && (gone.has(split.leftId) || gone.has(split.rightId));
+      const next = { ...prev, tabs, split: breakSplit ? null : split };
+      // Closing background tabs must never navigate away from a module.
+      if (!activeId || !gone.has(activeId)) return next;
+      const index = prev.tabs.findIndex((tab) => tab.id === activeId);
+      if (index < 0) return { ...next, activeId: null };
+      if (!tabs.length) {
+        const diary = isDiaryNoteTab(prev.tabs[index], prev.diaryVaultPath);
+        return { ...next, activeId: null, module: diary ? "growth" : "library" };
       }
-      if (activeId && !tabs.some((tab) => tab.id === activeId)) activeId = null;
-      if (split && activeId !== split.leftId && activeId !== split.rightId) {
-        activeId = split.focused === "left" ? split.leftId : split.rightId;
-      }
-      return { ...prev, tabs, split, activeId };
+      const open = new Set(tabs.map((tab) => tab.id));
+      const survivor = split && (split.leftId === activeId ? split.rightId : split.leftId);
+      const replacement = survivor && open.has(survivor)
+        ? survivor
+        : recent.find((id) => open.has(id)) ?? tabs[Math.min(index, tabs.length - 1)].id;
+      return { ...next, activeId: replacement };
     });
   }, []);
+
+  const closeDoc = useCallback((id: string) => removeDocs([id]), [removeDocs]);
 
   const closeOthers = useCallback((id: string) => {
     setState((prev) => {
@@ -485,35 +499,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const closeAll = useCallback(() => {
-    setState((prev) => ({ ...prev, tabs: [], activeId: null, split: null }));
-  }, []);
-
-  const removeDocs = useCallback((ids: string[]) => {
-    if (ids.length === 0) return;
-    const gone = new Set(ids);
-    setState((prev) => {
-      if (!prev.tabs.some((tab) => gone.has(tab.id))) return prev;
-      const tabs = prev.tabs.filter((tab) => !gone.has(tab.id));
-      let split = prev.split;
-      let activeId = prev.activeId;
-      if (split && (gone.has(split.leftId) || gone.has(split.rightId))) {
-        const survivor = gone.has(split.leftId) ? split.rightId : split.leftId;
-        if (!gone.has(survivor) && tabs.some((tab) => tab.id === survivor)) {
-          split = null;
-          activeId = survivor;
-        } else {
-          split = null;
-          activeId = tabs[0]?.id ?? null;
-        }
-      }
-      if (activeId && gone.has(activeId)) activeId = tabs[0]?.id ?? null;
-      if (activeId && !tabs.some((tab) => tab.id === activeId)) activeId = null;
-      if (split && activeId !== split.leftId && activeId !== split.rightId) {
-        activeId = split.focused === "left" ? split.leftId : split.rightId;
-      }
-      return { ...prev, tabs, split, activeId };
-    });
-  }, []);
+    removeDocs(stateRef.current.tabs.map((tab) => tab.id));
+  }, [removeDocs]);
 
   const reorderDocs = useCallback((id: string, toIndex: number) => {
     setState((prev) => {
@@ -594,11 +581,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const closeSplit = useCallback(() => {
     setState((prev) => {
       if (!prev.split) return prev;
-      const activeId =
-        prev.activeId === prev.split.leftId || prev.activeId === prev.split.rightId
-          ? prev.activeId
-          : prev.split.leftId;
-      return { ...prev, split: null, activeId };
+      return { ...prev, split: null };
     });
   }, []);
 

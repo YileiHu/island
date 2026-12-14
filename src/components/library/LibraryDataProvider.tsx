@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { VaultEntry } from "../../types";
 import { libraryVaultPath, normalizePath, type LibraryRef } from "../../lib/workspace/types";
 import { librarySelectionKey, writeLibrarySelection } from "../../lib/librarySelection";
@@ -12,6 +12,7 @@ import { useResourceLibrary, type ResourceLibrary } from "./useResourceLibrary";
 interface LibraryData {
   vaults: VaultEntry[];
   library: LibraryRef;
+  visitLibrary: (target: LibraryRef, documentPath?: string) => void;
   pdfMode: boolean;
   canvasMode: boolean;
   resourcesMode: boolean;
@@ -25,7 +26,7 @@ interface LibraryData {
 const LibraryDataContext = createContext<LibraryData | null>(null);
 
 export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]; children: ReactNode }) {
-  const { state, setLibrary } = useWorkspace();
+  const { state, setLibrary, showModule } = useWorkspace();
   const pdf = usePdfDocuments();
   const resourceLib = useResourceLibrary();
   const [noteVaultPath, setNoteVaultPath] = useState(() => {
@@ -75,10 +76,41 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
   const canvasMode = state.library.kind === "canvas";
   const resourcesMode = state.library.kind === "resources";
 
+  // The active document may belong to a different vault than the sidebar.
+  // Wait for its collection data before overriding the remembered selection.
+  const pending = useRef<{ target: LibraryRef; documentPath?: string } | null>(null);
+  const visitLibrary = useCallback((target: LibraryRef, documentPath?: string) => {
+    pending.current = { target, documentPath };
+    setLibrary(target);
+    showModule("library");
+  }, [setLibrary, showModule]);
+
+  useEffect(() => {
+    if (!pending.current) return;
+    const { target, documentPath } = pending.current;
+    if (state.library !== target || state.activeId || state.module !== "library") {
+      pending.current = null;
+      return;
+    }
+    if (target.kind === "note") {
+      if (normalizePath(noteVaultPath) !== normalizePath(target.vaultPath)
+        || normalizePath(note.shownVaultPath) !== normalizePath(target.vaultPath)
+        || note.switching || note.locked) return;
+      note.setSearchQuery("");
+      note.selectCollection(documentPath ? note.findCollectionForNote(documentPath) : null);
+    } else if (target.kind === "pdf") {
+      if (normalizePath(pdf.repoPath) !== normalizePath(target.repoPath) || !pdfCols.loaded) return;
+      if (!documentPath) pdf.setSearch("");
+      pdfCols.selectCollection(documentPath ? pdfCols.findCollectionForPath(documentPath) : null);
+    }
+    pending.current = null;
+  }, [state.library, state.activeId, state.module, noteVaultPath, note, pdf, pdfCols]);
+
   const value = useMemo<LibraryData>(
     () => ({
       vaults,
       library: state.library,
+      visitLibrary,
       pdfMode,
       canvasMode,
       resourcesMode,
@@ -88,7 +120,7 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
       canvas,
       resourceLib,
     }),
-    [vaults, state.library, pdfMode, canvasMode, resourcesMode, note, pdf, pdfCols, canvas, resourceLib],
+    [vaults, state.library, visitLibrary, pdfMode, canvasMode, resourcesMode, note, pdf, pdfCols, canvas, resourceLib],
   );
 
   return <LibraryDataContext.Provider value={value}>{children}</LibraryDataContext.Provider>;

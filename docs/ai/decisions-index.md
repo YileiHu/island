@@ -52,7 +52,7 @@
 - D-072 / D-078 `ItemRow` 行尾不放操作；内容 modal 内不放删除入口。
 - D-085 列表多选统一 `useMultiSelect` + `SelectModeButton` + `BatchActionBar`。
 - D-086 / D-087 笔记 / PDF / 网页资源收藏集单一归属。
-- D-089 / D-090 详情 / 长文用 `Modal layout="document"`；`ScrollFade` 只用于整个 modal 正文区。
+- D-090 `ScrollFade` 只用于整个 modal 正文区。
 - D-097 主题作者模型：主题数据在 `src/shared/themes.ts`，组件不写主题特例。
 - D-106 虚线占位统一 `DashedCard`。
 - D-109 / D-112 / D-114 等级字母使用 `GrowthGradeMark` / Orbitron；C–SS 配色整体下移一档，SSS 黑底 + 彩虹；text / display 是裸字。
@@ -65,6 +65,14 @@
 - D-195 [卡片与容器](../guides/ui-kit.md)保留交互、滚动和重点摘要边界。其余分组使用标题与留白，后续见 [UI 分组清单](../design/ui-polish.md)。
 - D-196 [导航与工具栏](../architecture/renderer.md)固定模式、主操作与搜索范围，父级只强调图标。
 - D-197 [网页资源](../architecture/features.md)网站描述与个人备注独立，旧库按需抓取。
+- D-198 [仓库侧栏](../architecture/renderer.md)统一库入口与库内导航，私密库保留独立锁定操作。
+- D-199 [能力总览](../architecture/growth.md)按领域分组，名称、当前等级、目标和状态分列，单领域保留等级条。
+- D-200 [养成详情](../architecture/growth.md)在模块内按路径返回，移除文档型弹窗，保留表单、确认和媒体查看。
+- D-201 [能力心得](../architecture/data-model.md) 替代旧能力备注，随养成备份保存。
+- D-202 [能力简化](../architecture/growth.md) 移除三项属性及派生筛选，心得可常看。
+- D-203 [赛季积分动态](../architecture/growth.md) 双栏时间轴按来源筛选、按计分日分页，旧数据仅补录可核对的来源。
+- D-204 [工作区导航](../architecture/renderer.md) 侧栏切模块，顶栏切文档，关闭标签按分屏和最近访问顺序回退。
+- D-205 [工具栏面包屑](../architecture/renderer.md) 区分实体目录与收藏集，点击上级保留文档标签。
 
 ## 养成 / 日记
 

@@ -25,6 +25,7 @@ import type {
   GrowthCapability,
   GrowthCapabilityInput,
   GrowthCapabilityPatch,
+  GrowthInsight,
   GrowthChallenge,
   GrowthChallengeInput,
   GrowthChallengePatch,
@@ -36,8 +37,6 @@ import type {
   GrowthEvidence,
   GrowthEvidenceInput,
   GrowthEvidenceKind,
-  GrowthHalfLife,
-  GrowthPortability,
   GrowthResolveInput,
   GrowthResolveResult,
   GrowthReviewInput,
@@ -47,7 +46,9 @@ import type {
   GrowthSeasonRankTier,
   GrowthSnapshot,
   GrowthState,
-  GrowthStatus,
+  RankEvent,
+  RankActivityQuery,
+  RankActivityPage,
   GrowthTask,
   GrowthTaskInput,
   MobileTaskMutation,
@@ -170,13 +171,10 @@ export function initDatabase(): void {
       domain_id INTEGER NOT NULL,
       name TEXT NOT NULL,
       level INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 6),
-      half_life TEXT NOT NULL DEFAULT 'mid' CHECK (half_life IN ('long','mid','short')),
-      portability TEXT NOT NULL DEFAULT 'high' CHECK (portability IN ('high','low')),
-      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','observe','archived')),
       target_level INTEGER CHECK (target_level BETWEEN 1 AND 6),
       target_date TEXT,
       evidence_definition TEXT NOT NULL DEFAULT '',
-      notes TEXT NOT NULL DEFAULT '',
+      insights_json TEXT NOT NULL DEFAULT '[]',
       last_evidence_at TEXT,
       last_reviewed_at TEXT,
       sort_order INTEGER NOT NULL DEFAULT 0,
@@ -185,7 +183,7 @@ export function initDatabase(): void {
       FOREIGN KEY (domain_id) REFERENCES growth_domains(id) ON DELETE RESTRICT
     );
     CREATE INDEX IF NOT EXISTS idx_growth_capabilities_domain
-      ON growth_capabilities(domain_id, status, sort_order);
+      ON growth_capabilities(domain_id, sort_order);
 
     CREATE TABLE IF NOT EXISTS growth_evidence (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -224,6 +222,17 @@ export function initDatabase(): void {
 
     ${GROWTH_SEASON_RANK_SCHEMA}
 
+    CREATE TABLE IF NOT EXISTS growth_rank_events (
+      id INTEGER PRIMARY KEY,
+      season_id INTEGER NOT NULL REFERENCES growth_seasons(id) ON DELETE CASCADE,
+      day TEXT NOT NULL,
+      source TEXT NOT NULL CHECK (source IN ('challenge','review','task')),
+      title TEXT NOT NULL,
+      points INTEGER NOT NULL CHECK (points > 0),
+      previous INTEGER,
+      level INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_growth_rank_events_day ON growth_rank_events(season_id, day, source, id, points);
     CREATE TABLE IF NOT EXISTS growth_season_diary_days (
       day TEXT PRIMARY KEY,
       season_id INTEGER NOT NULL REFERENCES growth_seasons(id) ON DELETE CASCADE
@@ -367,6 +376,24 @@ export function initDatabase(): void {
         DROP TABLE growth_season_rank;
         ALTER TABLE growth_season_rank_new RENAME TO growth_season_rank;
       `);
+    }
+    const capabilityColumns = db.pragma("table_info(growth_capabilities)") as { name: string }[];
+    if (!capabilityColumns.some(column => column.name === "insights_json")) {
+      db.exec("ALTER TABLE growth_capabilities ADD COLUMN insights_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (capabilityColumns.some(column => column.name === "status")) {
+      db.exec("DROP INDEX IF EXISTS idx_growth_capabilities_domain");
+      db.exec("ALTER TABLE growth_capabilities DROP COLUMN status");
+      db.exec("CREATE INDEX idx_growth_capabilities_domain ON growth_capabilities(domain_id, sort_order)");
+    }
+    for (const column of ["half_life", "portability"]) {
+      if (capabilityColumns.some(item => item.name === column)) {
+        db.exec(`ALTER TABLE growth_capabilities DROP COLUMN ${column}`);
+      }
+    }
+    // Legacy free-form capability notes are intentionally not imported.
+    if (capabilityColumns.some(column => column.name === "notes")) {
+      db.exec("ALTER TABLE growth_capabilities DROP COLUMN notes");
     }
     // Seasons carry a name and a quarter, nothing else: the theme colour and the
     // cover photo were dropped once the hero stopped using them. Existing
@@ -1000,9 +1027,6 @@ function assertDateKey(value: string | null): void {
 
 // ---- Growth (养成) ----
 
-const GROWTH_HALF_LIVES: GrowthHalfLife[] = ["long", "mid", "short"];
-const GROWTH_PORTABILITIES: GrowthPortability[] = ["high", "low"];
-const GROWTH_STATUSES: GrowthStatus[] = ["active", "observe", "archived"];
 const GROWTH_EVIDENCE_KINDS: GrowthEvidenceKind[] = ["artifact", "feedback", "metric", "usage"];
 
 interface GrowthDomainRow {
@@ -1020,13 +1044,10 @@ interface GrowthCapabilityRow {
   domain_id: number;
   name: string;
   level: number;
-  half_life: GrowthHalfLife;
-  portability: GrowthPortability;
-  status: GrowthStatus;
   target_level: number | null;
   target_date: string | null;
   evidence_definition: string;
-  notes: string;
+  insights_json: string;
   last_evidence_at: string | null;
   last_reviewed_at: string | null;
   evidence_count?: number;
@@ -1070,13 +1091,10 @@ function toGrowthCapability(row: GrowthCapabilityRow): GrowthCapability {
     domainId: row.domain_id,
     name: row.name,
     level: row.level,
-    halfLife: row.half_life,
-    portability: row.portability,
-    status: row.status,
     targetLevel: row.target_level,
     targetDate: row.target_date,
     evidenceDefinition: row.evidence_definition,
-    notes: row.notes,
+    insights: JSON.parse(row.insights_json) as GrowthInsight[],
     lastEvidenceAt: row.last_evidence_at,
     lastReviewedAt: row.last_reviewed_at,
     evidenceCount: row.evidence_count ?? 0,
@@ -1327,7 +1345,7 @@ function getGrowthDomainOrThrow(id: number): GrowthDomain {
   const row = db.prepare(`
     SELECT d.*,
       (SELECT COUNT(*) FROM growth_capabilities c
-        WHERE c.domain_id = d.id AND c.status != 'archived') AS capability_count
+        WHERE c.domain_id = d.id) AS capability_count
     FROM growth_domains d
     WHERE d.id = ?
   `).get(id) as GrowthDomainRow | undefined;
@@ -1372,18 +1390,19 @@ export function getGrowthState(): GrowthState {
   // again when a new quarter creates its season before any event is credited).
   if (seasonCreated || !growthRankBackfilled) {
     backfillOpenSeasonRank();
+    backfillRankEvents();
     growthRankBackfilled = true;
   }
   const domainRows = db.prepare(`
     SELECT d.*,
       (SELECT COUNT(*) FROM growth_capabilities c
-        WHERE c.domain_id = d.id AND c.status != 'archived') AS capability_count
+        WHERE c.domain_id = d.id) AS capability_count
     FROM growth_domains d
     ORDER BY d.sort_order ASC, d.id ASC
   `).all() as GrowthDomainRow[];
   const capabilityRows = db.prepare(`
     ${GROWTH_CAPABILITY_SELECT}
-    ORDER BY c.status ASC, c.sort_order ASC, c.id ASC
+    ORDER BY c.sort_order ASC, c.id ASC
   `).all() as GrowthCapabilityRow[];
   const seasonRows = db.prepare(
     `${GROWTH_SEASON_SELECT} ORDER BY s.closed_at IS NOT NULL, s.start_date DESC, s.id DESC`,
@@ -1457,8 +1476,6 @@ export function createGrowthCapability(input: GrowthCapabilityInput): GrowthCapa
   const name = normalizeGrowthName(input.name);
   const domainId = assertGrowthId(input.domainId, "domain id");
   const level = assertGrowthInt(input.level, 1, 6, "level");
-  const halfLife = assertGrowthEnum(input.halfLife, GROWTH_HALF_LIVES, "half life");
-  const portability = assertGrowthEnum(input.portability, GROWTH_PORTABILITIES, "portability");
   const targetLevel = input.targetLevel === null || input.targetLevel === undefined
     ? null
     : assertGrowthInt(input.targetLevel, 1, 6, "target level");
@@ -1473,19 +1490,17 @@ export function createGrowthCapability(input: GrowthCapabilityInput): GrowthCapa
   db.transaction(() => {
     id = db.prepare(`
       INSERT INTO growth_capabilities
-        (domain_id, name, level, half_life, portability,
-         target_level, target_date, evidence_definition, notes, sort_order)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (domain_id, name, level,
+         target_level, target_date, evidence_definition, insights_json, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       domainId,
       name,
       level,
-      halfLife,
-      portability,
       targetLevel,
       input.targetDate ?? null,
       String(input.evidenceDefinition ?? "").trim(),
-      String(input.notes ?? "").trim(),
+      "[]",
       next.next,
     ).lastInsertRowid as number;
     // Every capability starts with a snapshot so the curve has a first point.
@@ -1494,6 +1509,20 @@ export function createGrowthCapability(input: GrowthCapabilityInput): GrowthCapa
     ).run(id, level);
   })();
   return getGrowthCapabilityOrThrow(id);
+}
+
+function serializeInsights(entries: GrowthInsight[]): string {
+  if (!Array.isArray(entries)) throw new Error("Invalid insights");
+  const ids = new Set<string>();
+  return JSON.stringify(entries.map(({ id, date, title, body, pinned }) => {
+    if (typeof id !== "string" || !id || ids.has(id) || typeof date !== "string" ||
+        typeof title !== "string" || typeof body !== "string" || !body.trim()) {
+      throw new Error("Invalid insight");
+    }
+    assertDateKey(date);
+    ids.add(id);
+    return { id, date, title, body, ...(pinned === true ? { pinned: true } : {}) };
+  }).sort((a, b) => b.date.localeCompare(a.date)));
 }
 
 export function updateGrowthCapability(
@@ -1510,15 +1539,6 @@ export function updateGrowthCapability(
     if (!domain) throw new Error(`Growth domain not found: ${domainId}`);
   }
   const name = patch.name !== undefined ? normalizeGrowthName(patch.name) : row.name;
-  const halfLife = patch.halfLife !== undefined
-    ? assertGrowthEnum(patch.halfLife, GROWTH_HALF_LIVES, "half life")
-    : row.half_life;
-  const portability = patch.portability !== undefined
-    ? assertGrowthEnum(patch.portability, GROWTH_PORTABILITIES, "portability")
-    : row.portability;
-  const status = patch.status !== undefined
-    ? assertGrowthEnum(patch.status, GROWTH_STATUSES, "status")
-    : row.status;
   const targetLevel = patch.targetLevel !== undefined
     ? patch.targetLevel === null ? null : assertGrowthInt(patch.targetLevel, 1, 6, "target level")
     : row.target_level;
@@ -1527,17 +1547,20 @@ export function updateGrowthCapability(
   const evidenceDefinition = patch.evidenceDefinition !== undefined
     ? String(patch.evidenceDefinition).trim()
     : row.evidence_definition;
-  const notes = patch.notes !== undefined ? String(patch.notes).trim() : row.notes;
+  if (patch.expectedInsights && serializeInsights(patch.expectedInsights) !== row.insights_json) {
+    throw new Error("Insights changed");
+  }
+  const insights = patch.insights === undefined ? row.insights_json : serializeInsights(patch.insights);
 
   db.prepare(`
     UPDATE growth_capabilities SET
-      domain_id = ?, name = ?, half_life = ?, portability = ?, status = ?,
-      target_level = ?, target_date = ?, evidence_definition = ?, notes = ?,
+      domain_id = ?, name = ?,
+      target_level = ?, target_date = ?, evidence_definition = ?, insights_json = ?,
       updated_at = datetime('now')
     WHERE id = ?
   `).run(
-    domainId, name, halfLife, portability, status, targetLevel, targetDate,
-    evidenceDefinition, notes, capabilityId,
+    domainId, name, targetLevel, targetDate,
+    evidenceDefinition, insights, capabilityId,
   );
   return getGrowthCapabilityOrThrow(capabilityId);
 }
@@ -1584,7 +1607,7 @@ export function reviewGrowthCapability(
       "INSERT INTO growth_snapshots (capability_id, level, note) VALUES (?, ?, ?)",
     ).run(capabilityId, level, String(input.note ?? "").trim()).lastInsertRowid as number;
     if (level > row.level) {
-      addSeasonRankPoints(findScoringSeason(growthTodayKey()), "review_points", SEASON_POINTS.review);
+      addSeasonRankPoints("review", SEASON_POINTS.review, row.name, null, row.level, level);
     }
   })();
   return {
@@ -1714,16 +1737,118 @@ function findScoringSeason(day: string, seasonId?: number): number | null {
   return row?.id ?? null;
 }
 
+const insertRankEvent = `INSERT INTO growth_rank_events
+  (season_id, day, source, title, points, previous, level)
+  VALUES (@seasonId, @day, @source, @title, @points, @previous, @level)`;
+
 function addSeasonRankPoints(
-  seasonId: number | null,
-  column: "challenge_points" | "review_points" | "task_points",
-  points: number,
+  source: RankEvent["source"], points: number, title: string, linked: number | null = null,
+  previous: number | null = null, level: number | null = null, day = growthTodayKey(),
 ): void {
+  const seasonId = findScoringSeason(day, linked ?? undefined);
   if (seasonId === null) return;
+  const column = `${source}_points`;
+  db.prepare(insertRankEvent).run({ seasonId, day, source, title, points, previous, level });
   db.prepare(`
     INSERT INTO growth_season_rank (season_id, ${column}) VALUES (?, ?)
     ON CONFLICT(season_id) DO UPDATE SET ${column} = ${column} + excluded.${column}
   `).run(seasonId, points);
+}
+
+// Older databases only have totals. Recover a source only when the complete
+// surviving set reconciles. Reviews cannot be inferred from level snapshots.
+function backfillRankEvents() {
+  const insert = db.prepare(insertRankEvent);
+  const exists = db.prepare("SELECT 1 FROM growth_rank_events WHERE season_id = ? AND source = ? LIMIT 1");
+  const seasons = db.prepare(`${GROWTH_SEASON_SELECT} WHERE r.season_id IS NOT NULL`).all() as GrowthSeasonRow[];
+  db.transaction(() => {
+    for (const season of seasons) {
+      const { id: seasonId, start_date: start, end_date: end } = season;
+      for (const source of ["challenge", "task"] as const) {
+        const total = season[`${source}_points`];
+        if (!total || exists.get(seasonId, source)) continue;
+        const candidates = (source === "task"
+          ? db.prepare(`SELECT date(first_completed_at,'localtime') AS day, title, NULL AS level
+              FROM growth_tasks WHERE date(first_completed_at,'localtime') BETWEEN ? AND ?
+              ORDER BY first_completed_at, id`).all(start, end)
+          : db.prepare(`SELECT resolved_on AS day, title, difficulty_level AS level FROM growth_challenges
+              WHERE season_id = ? AND status = 'passed' AND resolved_on BETWEEN ? AND ? ORDER BY id`)
+              .all(seasonId, start, end)) as { day: string; title: string; level: number | null }[];
+        const events = candidates.map(({ day, title, level }) => ({
+          seasonId, day, title, source, previous: null, level: null,
+          points: level === null ? SEASON_POINTS.task : challengeSeasonPoints(level),
+        }));
+        if (events.reduce((sum, e) => sum + e.points, 0) === total) {
+          for (const event of events) insert.run(event);
+        }
+      }
+    }
+  })();
+}
+
+export function getRankActivity(query: RankActivityQuery): RankActivityPage {
+  const seasonId = assertGrowthId(query.seasonId, "season id");
+  const source = query.source === null ? null :
+    assertGrowthEnum(query.source, ["challenge", "review", "task", "diary"], "rank source");
+  const page = assertGrowthInt(query.page, 0, 10000000, "activity page");
+  const detail = query.detailDay;
+  if (detail !== undefined && (typeof detail !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(detail))) {
+    throw new Error("Invalid activity day");
+  }
+  const rank = getGrowthSeasonOrThrow(seasonId).rank;
+  // Task points are fixed. Use the day/source index directly for large task
+  // groups instead of sorting or materializing a window over every task.
+  const limit = detail ? 20 : 3;
+  if (detail && source === "task") {
+    const where = "FROM growth_rank_events WHERE season_id = ? AND day = ? AND source = 'task'";
+    const stats = db.prepare(`SELECT COUNT(*) AS size, SUM(points) AS points ${where}`)
+      .get(seasonId, detail) as { size: number; points: number };
+    const entries = db.prepare(`SELECT day, source, title, points, previous, level, 1 AS count
+      ${where} ORDER BY id DESC LIMIT ? OFFSET ?`).all(seasonId, detail, limit, page * limit) as
+      RankActivityPage["days"][number]["rows"];
+    return {
+      pages: Math.ceil(stats.size / limit),
+      partial: false,
+      days: stats.size ? [{ day: detail, ...stats, promotions: [], rows: entries }] : [],
+    };
+  }
+  const params = { seasonId, source };
+  // A quarter has at most 92 days. Only fetch titles for the current page.
+  const events = `WITH events AS (
+    SELECT id, day, source, points FROM growth_rank_events WHERE season_id = @seasonId
+    UNION ALL SELECT 0, day, 'diary', ${SEASON_POINTS.diary}
+    FROM growth_season_diary_days WHERE season_id = @seasonId
+  )`;
+  const summary = db.prepare(`${events}
+    SELECT day, SUM(points) AS total,
+      SUM(CASE WHEN @source IS NULL OR source = @source THEN points ELSE 0 END) AS points
+    FROM events GROUP BY day ORDER BY day`).all(params) as { day: string; total: number; points: number }[];
+  const partial = !!rank && summary.reduce((n, d) => n + d.total, 0) !== seasonRankTotal(rank);
+  let cumulative = 0;
+  const days = summary.map(({ day, total, points }) => {
+    const before = cumulative;
+    cumulative += total;
+    const promotions = partial || source ? [] : SEASON_RANKS
+      .filter(r => before < r.minimum && r.minimum <= cumulative).map(r => r.key);
+    return { day, points, promotions };
+  }).filter(d => d.points > 0 && (!detail || d.day === detail)).reverse();
+  const rows = db.prepare(`${events}, visible AS (
+      SELECT day, source, SUM(points) AS points, COUNT(*) AS count,
+        COUNT(*) OVER () AS size, MAX(id) AS latest
+      FROM events WHERE day = @day AND (@source IS NULL OR source = @source)
+      GROUP BY CASE WHEN source = 'task' THEN -1 ELSE id END
+      ORDER BY latest DESC LIMIT @limit OFFSET @offset
+    )
+    SELECT v.day, v.source, v.points, v.count, v.size, COALESCE(e.title, '') AS title, e.previous, e.level
+    FROM visible v LEFT JOIN growth_rank_events e ON e.id = v.latest AND v.count = 1
+    ORDER BY v.latest DESC`);
+  const selected = detail ? days : days.slice(page * 7, page * 7 + 7);
+  const result = selected.map(day => {
+    const records = rows.all({ ...params, day: day.day, limit, offset: detail ? page * limit : 0 }) as
+      (RankActivityPage["days"][number]["rows"][number] & { size: number })[];
+    return { ...day, size: records[0]?.size ?? 0, rows: records.map(({ size, ...event }) => event) };
+  });
+  return { partial, days: result, pages: detail ? Math.ceil((result[0]?.size ?? 0) / limit) : Math.ceil(days.length / 7) };
 }
 
 export function getGrowthDiaryRankWindow() {
@@ -2198,8 +2323,8 @@ export function resolveGrowthChallenge(
     `).run(status, reflection, today, challengeId);
 
     if (status === "passed" && row.season_id !== null) {
-      addSeasonRankPoints(findScoringSeason(today, row.season_id), "challenge_points",
-        challengeSeasonPoints(row.difficulty_level));
+      addSeasonRankPoints("challenge", challengeSeasonPoints(row.difficulty_level), row.title,
+        row.season_id, null, null, today);
     }
 
     if (status !== "passed" || row.capability_id === null) return;
@@ -2608,7 +2733,7 @@ export function completeGrowthTask(id: number): GrowthTask {
       WHERE id = ? AND completed_at IS NULL AND first_completed_at IS NULL`).run(taskId);
     db.prepare("UPDATE growth_tasks SET completed_at = datetime('now') WHERE id = ? AND completed_at IS NULL")
       .run(taskId);
-    if (first.changes) addSeasonRankPoints(findScoringSeason(growthTodayKey()), "task_points", SEASON_POINTS.task);
+    if (first.changes) addSeasonRankPoints("task", SEASON_POINTS.task, getGrowthTaskOrThrow(taskId).title);
   })();
   return getGrowthTaskOrThrow(taskId);
 }
@@ -2819,13 +2944,13 @@ export function exportGrowthBackup(): GrowthBackup {
   const domainRows = db.prepare(`
     SELECT d.*,
       (SELECT COUNT(*) FROM growth_capabilities c
-        WHERE c.domain_id = d.id AND c.status != 'archived') AS capability_count
+        WHERE c.domain_id = d.id) AS capability_count
     FROM growth_domains d
     ORDER BY d.sort_order ASC, d.id ASC
   `).all() as GrowthDomainRow[];
   const capabilityRows = db.prepare(`
     ${GROWTH_CAPABILITY_SELECT}
-    ORDER BY c.status ASC, c.sort_order ASC, c.id ASC
+    ORDER BY c.sort_order ASC, c.id ASC
   `).all() as GrowthCapabilityRow[];
   const evidenceRows = db.prepare("SELECT * FROM growth_evidence ORDER BY id ASC").all() as
     GrowthEvidenceRow[];
@@ -2855,6 +2980,8 @@ export function exportGrowthBackup(): GrowthBackup {
   `).all() as GrowthChronicleEntryRow[];
   const artifactMedia = getGrowthMediaRowsByOwner("artifact");
 
+  const rankEvents = db.prepare(`SELECT day, source, title, points, previous, level
+    FROM growth_rank_events WHERE season_id = ? ORDER BY id`);
   const diaryDates = new Map<number, string[]>();
   const creditedDays = db.prepare("SELECT season_id, day FROM growth_season_diary_days ORDER BY day")
     .all() as { season_id: number; day: string }[];
@@ -2876,6 +3003,7 @@ export function exportGrowthBackup(): GrowthBackup {
     seasons: seasonRows.map((row) => ({
       ...toGrowthSeason(row),
       rankDiaryDates: diaryDates.get(row.id) ?? [],
+      rankEvents: rankEvents.all(row.id) as RankEvent[],
     })),
     challenges: challengeRows.map(toGrowthChallenge),
     artifacts: artifactRows.map((row) => toGrowthArtifact(row, artifactMedia.get(row.id) ?? [])),
@@ -2895,7 +3023,9 @@ export function importGrowthBackup(
   bundle: GrowthBackup,
   coverMap: Record<string, string> = {},
 ): GrowthBackupCounts {
-  return restoreGrowthRows(db, bundle, coverMap);
+  const counts = restoreGrowthRows(db, bundle, coverMap);
+  growthRankBackfilled = false;
+  return counts;
 }
 
 /** Exercise the real importer against the current growth schema, never the live rows. */
@@ -2978,21 +3108,18 @@ function restoreGrowthRows(
       sortByDomain.set(domainId, sortOrder + 1);
       const id = db.prepare(`
         INSERT INTO growth_capabilities
-          (domain_id, name, level, half_life, portability, status,
-           target_level, target_date, evidence_definition, notes,
+          (domain_id, name, level,
+           target_level, target_date, evidence_definition, insights_json,
            last_evidence_at, last_reviewed_at, sort_order, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         domainId,
         backupText(cap.name).trim() || "未命名能力",
         backupInt(cap.level, "capability level", 1, 6),
-        backupEnum(cap.halfLife, GROWTH_HALF_LIVES, "half life"),
-        backupEnum(cap.portability, GROWTH_PORTABILITIES, "portability"),
-        backupEnum(cap.status, GROWTH_STATUSES, "capability status"),
         backupNullableInt(cap.targetLevel, "target level", 1, 6),
         backupNullableText(cap.targetDate),
         backupText(cap.evidenceDefinition),
-        backupText(cap.notes),
+        serializeInsights(cap.insights ?? []),
         backupNullableText(cap.lastEvidenceAt),
         backupNullableText(cap.lastReviewedAt),
         sortOrder,
@@ -3039,6 +3166,21 @@ function restoreGrowthRows(
           backupInt(season.rank.taskPoints, "season task points", 0, Number.MAX_SAFE_INTEGER),
           finalTier,
         );
+        const events = season.rankEvents ?? [];
+        if (!Array.isArray(events)) throw new Error("GROWTH_IMPORT_INVALID:rank events");
+        const insertEvent = db.prepare(insertRankEvent);
+        const remaining = { challenge: season.rank.challengePoints, task: season.rank.taskPoints, review: season.rank.reviewPoints };
+        for (const event of events) {
+          const source = backupEnum(event.source, ["challenge", "review", "task"] as const, "rank source");
+          const points = backupInt(event.points, "rank points", 1, Number.MAX_SAFE_INTEGER);
+          remaining[source] -= points;
+          if (remaining[source] < 0 || typeof event.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(event.day)) {
+            throw new Error("GROWTH_IMPORT_INVALID:rank event");
+          }
+          insertEvent.run({ seasonId: id, day: event.day, source, title: backupText(event.title), points,
+            previous: backupNullableInt(event.previous, "previous level", 1, 6),
+            level: backupNullableInt(event.level, "level", 1, 6) });
+        }
         const dates = season.rankDiaryDates ?? [];
         if (!Array.isArray(dates) || dates.length * SEASON_POINTS.diary !== season.rank.diaryPoints) {
           throw new Error("GROWTH_IMPORT_INVALID:season diary points");

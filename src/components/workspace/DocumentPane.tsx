@@ -14,6 +14,8 @@ import { usePdfDocuments } from "../pdf/PdfDocumentsProvider";
 import { relKey } from "../pdf/types";
 import { toRelativePath } from "../useCollections";
 import type { EmbedOpenTarget } from "../embeds/model";
+import { relativePathInsideVault } from "../../lib/paths";
+import Breadcrumbs, { type Breadcrumb } from "../Breadcrumbs";
 import Button from "../Button";
 import DiaryRenameModal from "../DiaryRenameModal";
 import Spinner from "../Spinner";
@@ -52,8 +54,8 @@ export default function DocumentPane({
   const { t } = useT();
   const showToast = useToast();
   const pdf = usePdfDocuments();
-  const { note, pdfCols } = useLibraryData();
-  const { state, openDoc, updateDoc, closeDoc, openInSplit, closeSplit, setLibrary, showModule } = useWorkspace();
+  const { note, visitLibrary, vaults } = useLibraryData();
+  const { state, openDoc, updateDoc, closeDoc, openInSplit, closeSplit, showModule } = useWorkspace();
   // A diary tab is any note in the current diary store, even if it was opened
   // via a wikilink or restored without `origin: "diary"`.
   const diaryNote = tab.kind === "note" && isDiaryNoteTab(tab, state.diaryVaultPath)
@@ -91,40 +93,64 @@ export default function DocumentPane({
     };
   }, [adjacent, closeDoc, diaryNote, openDoc, showModule]);
 
-  // Jump to the collection that owns this document (or "all" when it belongs
-  // to none) and drop the tab. The library is normally already synced to the
-  // document's vault/repo; the guards keep a cold or mid-switch library from
-  // writing a selection into the wrong one.
-  const backToLibrary = () => {
-    // Diary entries are opened from the growth diary archive, not the note
-    // library; return to the archive page rather than selecting the vault.
+  // The back arrow closes the tab and restores its collection. A breadcrumb
+  // only navigates, leaving the document and any split mounted.
+  const visitParent = (restoreCollection: boolean) => {
     if (diaryTab) {
-      closeDoc(tab.id);
       window.dispatchEvent(new Event("growth:open-diary"));
       showModule("growth");
       return;
     }
-    if (tab.kind === "canvas") {
-      setLibrary({ kind: "canvas", vaultPath: tab.vaultPath });
-      closeDoc(tab.id);
-      showModule("library");
-      return;
-    }
-    if (tab.kind === "note") {
-      setLibrary({ kind: "note", vaultPath: tab.vaultPath });
-      if (normalizePath(note.vaultPath) === normalizePath(tab.vaultPath) && note.initialLoadDone) {
-        note.setSearchQuery("");
-        note.selectCollection(note.findCollectionForNote(tab.path));
-      }
+    if (tab.kind === "pdf") {
+      visitLibrary({ kind: "pdf", repoPath: tab.repoPath }, restoreCollection ? tab.relPath : undefined);
     } else {
-      setLibrary({ kind: "pdf", repoPath: tab.repoPath });
-      if (normalizePath(pdf.repoPath) === normalizePath(tab.repoPath) && pdfCols.loaded) {
-        pdfCols.selectCollection(pdfCols.findCollectionForPath(tab.relPath));
-      }
+      visitLibrary({ kind: tab.kind, vaultPath: tab.vaultPath }, restoreCollection ? tab.path : undefined);
     }
-    closeDoc(tab.id);
-    showModule("library");
   };
+
+  const backToLibrary = () => {
+    closeDoc(tab.id);
+    visitParent(true);
+  };
+
+  const parents: Breadcrumb[] = [];
+  if (diaryTab) {
+    parents.push({
+      label: t["nav.growth"],
+      onClick: () => {
+        window.dispatchEvent(new Event("growth:open-today"));
+        showModule("growth");
+      },
+    });
+  }
+  const rootLabel = diaryTab ? t["growth.view.diary"]
+    : tab.kind === "pdf" ? t["library.pdfLibrary"]
+    : tab.kind === "canvas" ? t["canvas.section"]
+    : vaults.find((vault) => normalizePath(vault.path) === normalizePath(tab.vaultPath))?.name || t["settings.catVaults"];
+  parents.push({ label: rootLabel, onClick: () => visitParent(false) });
+  const root = tab.kind === "pdf" ? tab.repoPath : tab.vaultPath;
+  const relative = tab.kind === "pdf" ? tab.relPath : relativePathInsideVault(tab.path, root);
+  const parts = relative?.split(/[\\/]/).filter(Boolean) ?? [];
+  if (!diaryTab && !parts.some((part) => part === "." || part === "..")) {
+    // Revealing the immediate child opens the requested directory in Explorer.
+    const base = root.replace(/[\\/]+$/, "");
+    parts.slice(0, -1).forEach((label, index) => {
+      const child = [base, ...parts.slice(0, index + 2)].join("/");
+      parents.push({
+        label,
+        hint: t["workspace.revealFolder"].replace("{path}", child.slice(0, child.lastIndexOf("/"))),
+        onClick: () => { void window.desktop.showItemInFolder(child); },
+      });
+    });
+  }
+  const documentTitle = (current: string) => (
+    <Breadcrumbs
+      parents={parents}
+      current={current}
+      path={diaryTab ? undefined : tab.kind === "pdf" ? [root, tab.relPath].join("/") : tab.path}
+      suffix={diaryName}
+    />
+  );
 
   const toggleSplit = () => {
     if (splitOpen) closeSplit();
@@ -142,7 +168,7 @@ export default function DocumentPane({
     // The file already moved on disk; keep the tab and this vault's collection
     // entries pointing at the new path/title.
     const handleNoteRenamed = (newPath: string, newTitle: string) => {
-      if (normalizePath(note.vaultPath) === normalizePath(tab.vaultPath) && note.initialLoadDone) {
+      if (normalizePath(note.vaultPath) === normalizePath(tab.vaultPath) && note.initialLoadDone.current) {
         note.updateNotePaths(
           toRelativePath(tab.path, tab.vaultPath),
           toRelativePath(newPath, tab.vaultPath),
@@ -166,7 +192,7 @@ export default function DocumentPane({
             onBackToLibrary={backToLibrary}
             backLabel={diaryTab ? t["workspace.backToDiary"] : undefined}
             diaryNeighbors={diaryNeighbors}
-            diaryName={diaryNote ? diaryName : undefined}
+            toolbarTitle={documentTitle(tab.title)}
             onRenameDiary={diaryNote && diaryDate ? () => setRenameDate(diaryDate) : undefined}
             isDiary={diaryTab}
             onNoteGone={close}
@@ -213,6 +239,7 @@ export default function DocumentPane({
             key={tab.id}
             vaultPath={tab.vaultPath}
             canvasPath={tab.path}
+            toolbarTitle={documentTitle(tab.title)}
             title={tab.title}
             focused={focused}
             toolbarScope={toolbarScope}
@@ -275,6 +302,7 @@ export default function DocumentPane({
         <PdfReader
           key={tab.id}
           doc={doc}
+          toolbarTitle={documentTitle(doc.title)}
           active={visible}
           focused={focused}
           toolbarScope={toolbarScope}

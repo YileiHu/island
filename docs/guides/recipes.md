@@ -158,9 +158,9 @@ npm run verify      # tsc + docs 检查
 
 ## 13. 新增详情 / 写作弹窗
 
-1. **先判档**（见 [UI kit](ui-kit.md)「Modal 的三种容器」）：确认/单输入/短表单 → `sm/md`；多短字段表单 → `lg`；阅读正文或长文写作 → `layout="document"`。不要用 `lg` + `max-h-[62vh]` 硬撑文档型。
-2. 文档型：`<Modal layout="document">`，面板自动铺满窗口（四边 64px）、固定标题/页脚、只滚正文；页面不要再包滚动容器或 `ScrollFade`。
+1. **先判档**（见 [UI kit](ui-kit.md)「Modal 的三种容器」）：确认/单输入/短表单 → `sm/md`；多短字段表单 → `lg`；自绘媒体舞台 → `variant="media"`。
+2. 长文详情采用模块内独立页面，工具栏提供返回和上下文操作。
 3. 内容外层 `mx-auto w-full max-w-[1400px]`；正文列 `max-w-[800px]`（公告 960），避免 1800px 行长。
-4. 单栏/双栏：用 `useElementSize` 量**正文容器**，阈值参考 900（能力 / 挑战）、880（作品）、820（年度）；不要用 viewport 媒体查询。
+4. 单栏/双栏：用 `useElementSize` 量**正文容器**，养成详情页共用 840px 阈值；不要用 viewport 媒体查询。
 5. 写作型 `closeOnBackdrop={false}`，长文本 `min-h-[34vh]`；本轮不做脏检查/写预览分栏。
 6. `npm run docs` + `npm run verify`；手测 900/1200/1920、125%/150% 缩放、头尾固定、分栏切换与堆叠子弹窗。

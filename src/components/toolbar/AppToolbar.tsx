@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { MoreHorizontal, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { useToolbar, type ToolbarContribution } from "./ToolbarProvider";
 import { DropdownMenu } from "../DropdownMenu";
 import Button from "../Button";
@@ -9,21 +9,20 @@ import { useT } from "../../i18n";
 interface Props {
   scopeKey: string;
   fallback?: ToolbarContribution;
-  sidebar?: { collapsed: boolean; onToggle: () => void };
   writingFocus?: { active: boolean; toggle: () => void };
 }
 
 /** Search, the active mode switch and the primary action never move. */
 type Overflow = "none" | "controls" | "actions" | "both";
 
-export default function AppToolbar({ scopeKey, fallback, sidebar: moduleSidebar, writingFocus }: Props) {
+export default function AppToolbar({ scopeKey, fallback, writingFocus }: Props) {
   const { t, lang } = useT();
+  const documentScope = scopeKey.startsWith("doc:");
   const contribution = useToolbar(scopeKey);
   const base = contribution ?? fallback;
   const model = writingFocus?.active && base
-    ? { ...base, hideSidebar: true, controls: undefined, actions: undefined }
+    ? { ...base, controls: undefined, actions: undefined }
     : base;
-  const sidebar = model?.hideSidebar ? undefined : moduleSidebar;
   const barRef = useRef<HTMLDivElement>(null);
   const leftRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
@@ -39,7 +38,7 @@ export default function AppToolbar({ scopeKey, fallback, sidebar: moduleSidebar,
   // Library sources share a scope. Switching source or search mode can change
   // which groups exist even when the toolbar width stays exactly the same.
   const layout = [
-    sidebar, model?.tabs, model?.search, model?.controls, model?.actions, model?.trailing, writingFocus,
+    model?.tabs, model?.search, model?.controls, model?.actions, model?.trailing, writingFocus,
   ].map(Boolean).join();
 
   useEffect(() => {
@@ -74,7 +73,7 @@ export default function AppToolbar({ scopeKey, fallback, sidebar: moduleSidebar,
       // nested title shrinks and expands as buttons move out of the row.
       if (child.tagName === "H1") return sum + 192;
       return sum + (child.scrollWidth || child.getBoundingClientRect().width);
-    }, 0) + Math.max(0, children.length - 1) * 8;
+    }, 0) + Math.max(0, children.length - 1) * (documentScope ? 4 : 8);
     const search = searchRef.current;
     const left = search && leftElement
       ? parseFloat(getComputedStyle(leftElement).minWidth)
@@ -82,7 +81,7 @@ export default function AppToolbar({ scopeKey, fallback, sidebar: moduleSidebar,
     const searchMin = search ? parseFloat(getComputedStyle(search).minWidth) + 8 : 0;
     const scope = search && tabsRef.current ? tabsRef.current.offsetWidth + 8 : 0;
     const trailing = trailingRef.current?.offsetWidth ?? 0;
-    const reserved = 24 + (sidebar ? 40 : 0) + left + searchMin + scope + (trailing ? trailing + 8 : 0);
+    const reserved = 32 + left + searchMin + scope + (trailing ? trailing + 8 : 0);
     if (overflow !== "none") {
       if (measuredWidth.current.bar === widthNow && measuredWidth.current.reserved === reserved) return;
       setMoreOpen(false);
@@ -107,7 +106,7 @@ export default function AppToolbar({ scopeKey, fallback, sidebar: moduleSidebar,
     } else {
       setOverflow("both");
     }
-  }, [overflow, width, model, sidebar, scopeKey]);
+  }, [overflow, width, model, scopeKey, documentScope]);
 
   if (!model) return null;
 
@@ -134,21 +133,9 @@ export default function AppToolbar({ scopeKey, fallback, sidebar: moduleSidebar,
   return (
     <div
       ref={barRef}
-      className="relative z-10 h-11 flex-shrink-0 flex items-center gap-2 pl-2 pr-4 border-b border-strong/40 toolbar-band"
+      className="relative z-10 h-11 flex-shrink-0 flex items-center gap-2 px-4 border-b border-strong/40 toolbar-band"
     >
-      {sidebar && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={sidebar.onToggle}
-          aria-expanded={!sidebar.collapsed}
-          aria-label={sidebar.collapsed ? t["collections.expandSidebar"] : t["collections.collapseSidebar"]}
-          title={sidebar.collapsed ? t["collections.expandSidebar"] : t["collections.collapseSidebar"]}
-        >
-          {sidebar.collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-        </Button>
-      )}
-      <div ref={leftRef} className={`flex-1 flex items-center gap-2 [&>h1]:text-section [&>h1]:font-semibold [&>h1]:text-primary ${model.search ? "min-w-40" : "min-w-0"}`}>
+      <div ref={leftRef} className={`flex-1 flex items-center ${documentScope ? "gap-1" : "gap-2"} [&>h1]:text-section [&>h1]:font-semibold [&>h1]:text-primary ${model.search ? "min-w-40" : "min-w-0"}`}>
         {model.title}
         {model.subtitle}
         {!model.search && tabs}

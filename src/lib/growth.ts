@@ -96,21 +96,15 @@ export function capabilityGap(cap: GrowthCapability): number | null {
   return cap.targetLevel === null ? null : cap.targetLevel - cap.level;
 }
 
-export function isActive(cap: GrowthCapability): boolean {
-  return cap.status === "active";
-}
-
 export interface DomainAggregate {
   domainId: number;
   /** Mean level centre of the evidenced members; null when none has evidence. */
   score: number | null;
-  /** Active capabilities in the domain, evidenced or not. */
+  /** Capabilities in the domain, evidenced or not. */
   count: number;
 }
 
 export interface DomainAggregateOptions {
-  /** Include observe/archived members; the frozen year radar does. */
-  includeInactive?: boolean;
   /** Require some evidence; the live overview does, the frozen radar does not. */
   requireEvidence?: boolean;
 }
@@ -121,10 +115,8 @@ export function domainAggregates(
   now = Date.now(),
   options: DomainAggregateOptions = {},
 ): DomainAggregate[] {
-  const membersSource =
-    options.includeInactive === true ? capabilities : capabilities.filter(isActive);
   return domains.map((domain) => {
-    const members = membersSource.filter((cap) => cap.domainId === domain.id);
+    const members = capabilities.filter((cap) => cap.domainId === domain.id);
     let sum = 0;
     let rated = 0;
     for (const cap of members) {
@@ -203,20 +195,6 @@ export function capabilitiesAtYearEnd(
       ...capability,
       level: latest.get(capability.id)?.level ?? capability.level,
     }));
-}
-
-/** Share of capability points sitting in "carry it with you" quadrants (P4 清档视图). */
-export function portableShare(capabilities: GrowthCapability[]): number | null {
-  const active = capabilities.filter(isActive);
-  if (active.length === 0) return null;
-  let total = 0;
-  let portable = 0;
-  for (const cap of active) {
-    const score = levelScore(cap.level);
-    total += score;
-    if (cap.portability === "high" && cap.halfLife === "long") portable += score;
-  }
-  return total === 0 ? null : portable / total;
 }
 
 /** L3 needs one passed challenge, L4 two, L5 three. */

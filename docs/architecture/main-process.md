@@ -115,6 +115,7 @@
 - **watcher**：日记 watcher 不加入 `watchedVaults` 的 focus 重扫循环；`rescanAndNotify` 对日记根只发 private notify，绝不扫描。递归 watcher 事件按解析路径过滤排除根；Linux 逐目录 fallback 跳过排除根与私有目录。
 - **索引清理**：`purgeNotesInsidePath(root)` 用归一化路径前缀删除所有归属行，弥补 `purgeVaultNotes` 只按 `vault_path` 删除、父库 `ON CONFLICT(path)` 改写归属的漏洞。
 
+- **积分动态**：`growth:rank-activity` 校验赛季、来源、页码与明细日期，由 SQLite 聚合日期与任务，分页后再取标题。日记分只查已计分日期，日志不随 `growth:state` 全量返回。
 - **赛季积分**：`growth:state` 和赛季结算可刷新未计分日期。解锁时只读取计分区间内尚未获分的日记，锁定时只使用已有活动元数据。SQLite 仅保存计分日期和赛季 ID。
 
 ## 安卓同步

@@ -11,13 +11,14 @@ interface EmptyProps {
   vault: DiaryVault;
   /** Unlock retry from the page that owns the current data refresh. */
   onUnlock: () => void;
+  lockedMessage?: React.ComponentProps<typeof VaultLockedEmptyState>["message"];
 }
 
 /**
  * Setup / missing / not-private / locked states shared by both diary pages.
  * Configuration lives in Settings → Diary; this page only navigates there.
  */
-export function GrowthDiaryVaultEmpty({ vault, onUnlock }: EmptyProps) {
+export function GrowthDiaryVaultEmpty({ vault, onUnlock, lockedMessage }: EmptyProps) {
   const { t } = useT();
   const workspace = useWorkspace();
   const openDiarySettings = () => {
@@ -28,6 +29,7 @@ export function GrowthDiaryVaultEmpty({ vault, onUnlock }: EmptyProps) {
   if (vault.locked) {
     return (
       <VaultLockedEmptyState
+        message={lockedMessage}
         vaultName={t["growth.view.diary"]}
         onUnlock={onUnlock}
       />

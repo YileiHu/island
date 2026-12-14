@@ -22,10 +22,11 @@
 | `mobile_task_receipts` | 手机任务操作回执 | 操作 ID 主键；与任务同一事务写入，保存任务 ID 与版本，不保存任务正文 |
 | `pdf_documents` | PDF 索引 | `path` UNIQUE；`repo_path` + `rel_path`；封面字段（`cover_path`/`cover_version`/`cover_custom`/`cover_dirty`） |
 | `growth_domains` | 养成领域（注意力分配容器） | `name` UNIQUE；`weight` 是预算意图，不参与能力分；`theme` 是领域专属色（标签调色板键，默认 `violet`）；能力存在时禁止删除（`ON DELETE RESTRICT`） |
-| `growth_capabilities` | 养成能力（等级 + 证据） | `level` 1–6 为 CHECK；`half_life` / `portability` / `status` 枚举；`target_level` 可空；`last_evidence_at` / `last_reviewed_at` 是 UTC 时间戳 |
+| `growth_capabilities` | 养成能力（等级 + 证据） | `level` 1–6 为 CHECK；移除半衰期、可携带性与能力状态；`target_level` 可空；`last_evidence_at` / `last_reviewed_at` 是 UTC 时间戳 |
 | `growth_evidence` | 能力证据 | `kind` = `artifact`/`feedback`/`metric`/`usage`；`happened_on` 本地日期；能力删除级联 |
 | `growth_snapshots` | 校准快照（只增不改） | 每次 `reviewGrowthCapability` 或过期挑战通过时写一条；能力删除级联 |
 | `growth_seasons` | 养成赛季（一个自然季度） | `start_date`/`end_date` 必须是整季区间（1/1–3/31 … 10/1–12/31），当前季度的行由 `ensureCurrentGrowthSeason()` 自动创建，不能手动新建；`closed_at` 为空即进行中，结算写入 `outcome`；没有主题色与封面列；赛季只能改名与结算，界面上不提供删除（`growth:delete-season` 已移除），需要清理由改数据完成 |
+| `growth_rank_events` | 赛季加分事件 | 挑战通过、校验上调、任务首次完成与累计分在同一事务写入。按赛季、日期、来源索引，保留得分时标题和校验等级变化，源对象删除后仍可回顾，随赛季级联删除。日记沿用计分日期。v5 备份的可选 `rankEvents` 按赛季导入并校验来源总分上限。 |
 | `growth_season_rank` | 赛季分源累计与冻结段位 | 与赛季一对一，结算写入 `final_tier`。启动时在事务内更新旧表约束，保留累计积分和已冻结的段位；旧表或旧 v5 备份缺 `finalTier` 时写 null。挑战、校验、首次任务完成在各自事务内累计。 |
 | `growth_season_diary_days` | 已计分日记日期 | 本地日期主键，归属赛季，同一天最多一笔。备份只传日期及赛季归属。 |
 | `growth_challenges` | 挑战（Boss 战） | `status` = `open`/`passed`/`failed`/`abandoned`；`difficulty_level` 1–6（C–SSS，结算时按难度计分）；`sort_order` 是赛季内手动顺序（列表拖拽写回，0 起）；定义字段 `description`（概述）/ `criteria`（通过标准）；2.0.0 schema 不含 `goal`；`body` 是随时可编辑的 Markdown「过程」；`reflection` 是结算后的复盘；已结算行锁能力/赛季/难度，过程 / 复盘仍可更新；能力删除级联，赛季删除置空 |
@@ -61,7 +62,7 @@
 
 | 键 | 值 | 用途 |
 |---|---|---|
-| `vault_paths` | JSON `VaultEntry[]`（`path`/`name`/`private` 提示） | 笔记库列表；**不包含日记仓库**；主进程缓存并在写入时失效，读取时防御性剔除日记根 |
+| `vault_paths` | JSON `VaultEntry[]`（`path`、`name`、可选图标 ID `icon` 和私密提示 `private`） | 笔记库列表；**不包含日记仓库**；主进程缓存并在写入时失效，读取时防御性剔除日记根 |
 | `window_bounds` | JSON `{x,y,width,height,maximized}` | 窗口位置/大小恢复 |
 | `workspace_v1` | JSON `PersistedWorkspace` | 完整工作区快照（标签/激活文档/分屏/模块/资料库）；冷启动只取标签与资料库，托盘重建窗口恢复全部 |
 | `note_tabs_<vault>` | JSON | 旧版按库保存的标签，hydrate 时迁移并入 `workspace_v1` |
@@ -92,6 +93,10 @@
 | `userData/pdf-covers/*.jpg` | PDF 封面缓存 | 只由主进程维护 |
 | `userData/growth-covers/*` | 养成媒体图（赛季封面 / 作品画廊） | 只由主进程写入；文件名由主进程生成；`growth_media` 记录归属与顺序；导出时以 data URL 嵌入 JSON；启动时回收无引用文件 |
 | `userData/growth-backups/*.json` | 养成导入前的自动备份 | 用实际导入逻辑在内存 SQLite 校验，通过并完成写盘后才替换；可用同一个导入入口恢复 |
+
+### 能力心得
+
+`growth_capabilities.insights_json` 保存按日期倒序的心得数组（id、date、兼容旧标题 title、纯文本 body、可选 pinned），通过能力更新通道写入并检查旧值。原能力 notes 列移除，不转成心得。养成备份的能力对象包含 insights，旧备份缺失时按空数组处理。任务备注不变。
 
 ### 养成备份与替换
 

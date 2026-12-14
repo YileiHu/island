@@ -3,7 +3,7 @@ import ItemRow from "../ItemRow";
 import { useT } from "../../i18n";
 import { daysUntil, shortDateRange } from "../../lib/dates";
 import type { GrowthSeason } from "../../shared/models";
-import { seasonPrestige, PRESTIGE_STAR_STEP, seasonRankDisplayIndex, seasonRankTotal } from "../../shared/seasonRank";
+import { seasonPrestige, seasonRankDisplayIndex, seasonRankTotal } from "../../shared/seasonRank";
 import GrowthRankBadge from "./GrowthRankBadge";
 import GrowthRankProgress, { GrowthRankStatus } from "./GrowthRankProgress";
 
@@ -77,18 +77,7 @@ export default function GrowthSeasonRankSummary({
             <span className="text-muted">{state}</span>
           </span>
           {!settled && rank && (
-            <span className="mt-1 block">
-              <GrowthRankProgress
-                points={points}
-                current={index}
-                compact
-                lane={
-                  prestige.star > 0
-                    ? { value: prestige.into, max: PRESTIGE_STAR_STEP }
-                    : undefined
-                }
-              />
-            </span>
+            <GrowthRankProgress key={season.id} points={points} current={index} compact />
           )}
           {rank ? (
             <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-caption tabular-nums text-tertiary">

@@ -1,8 +1,6 @@
 interface Props {
   /** Which edge this fade covers; place it first/last in the scroll container. */
-  side: "top" | "bottom" | "left" | "right";
-  /** Whether content is hidden past that edge; driven by the edge hook. */
-  visible: boolean;
+  side: "top" | "bottom";
 }
 
 /**
@@ -15,11 +13,6 @@ interface Props {
  * pinned). Lists and inset wells inside a dialog use a normal scrollbar
  * instead — do not nest edge fades there.
  */
-export default function ScrollFade({ side, visible }: Props) {
-  return (
-    <div
-      aria-hidden
-      className={`scroll-fade-${side} ${visible ? "opacity-100" : "opacity-0"}`}
-    />
-  );
+export default function ScrollFade({ side }: Props) {
+  return <div aria-hidden className={side === "top" ? "scroll-fade-top" : "scroll-fade-bottom"} />;
 }

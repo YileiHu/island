@@ -7,8 +7,8 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**143**（invoke 133 / event 10）
-- main 处理器：**133**
+- Renderer 方法：**144**（invoke 134 / event 10）
+- main 处理器：**134**
 - main 推送事件：**10**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
@@ -112,6 +112,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
 | `getGrowthState` | `growth:state` | renderer → main | — | ✓ |
+| `getRankActivity` | `growth:rank-activity` | renderer → main | query: RankActivityQuery | ✓ |
 | `createGrowthDomain` | `growth:create-domain` | renderer → main | name: string, weight: number, theme?: string | ✓ |
 | `updateGrowthDomain` | `growth:update-domain` | renderer → main | id: number, patch: { name?: string; weight?: number; theme?: string } | ✓ |
 | `createGrowthCapability` | `growth:create-capability` | renderer → main | input: GrowthCapabilityInput | ✓ |

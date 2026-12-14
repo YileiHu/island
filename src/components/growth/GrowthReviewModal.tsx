@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { SkeletonRows } from "../Skeleton";
 import Modal from "../Modal";
 import Button from "../Button";
 import Input, { Textarea } from "../Input";
@@ -21,6 +22,7 @@ import {
 import {
   EVIDENCE_KINDS,
   EVIDENCE_KIND_KEYS,
+  LEVEL_HINT_KEYS,
   LEVEL_VALUE_OPTIONS,
 } from "./labels";
 import GrowthGradeMark from "./GrowthGradeMark";
@@ -53,6 +55,7 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
     setNote("");
     setNewTitle("");
     setNewKind("feedback");
+    setEvidence([]);
     setLoading(true);
     let cancelled = false;
     window.desktop
@@ -66,7 +69,9 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
   const hasFreshEvidence = evidence.some(
     (row) => !capability?.lastReviewedAt || row.createdAt > capability.lastReviewedAt,
   );
-  const canRaise = evidence.length > 0 && hasFreshEvidence;
+  const canRaise = !loading && hasFreshEvidence;
+  const nextLevel = currentLevel + 1;
+  const hasNext = nextLevel <= LEVEL_VALUE_OPTIONS.length;
   const passedChallenges = capability ? passedChallengeCount(challenges, capability.id) : 0;
   const challengeGateOk = (target: number) =>
     target < 3 || passedChallenges >= requiredChallengeCount(target);
@@ -131,7 +136,6 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
       onClose={onClose}
       title={capability ? t["growth.reviewTitle"].replace("{name}", capability.name) : t["growth.review"]}
       size="lg"
-      layout="dialog"
       position="center"
       footer={
         <>
@@ -145,110 +149,116 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
       }
     >
       {capability && (
-        <div className="space-y-4">
-            <div className="space-y-1.5">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="text-caption text-muted">{t["growth.level"]}</span>
-                <span className="flex items-baseline gap-1 text-caption tabular-nums text-faint">
-                  <GrowthGradeMark level={Number(level)} size="sm" showName />
-                  <span>· {levelScore(Number(level))}</span>
-                </span>
-              </div>
-              <SegmentedToggle
-                value={level}
-                options={LEVEL_VALUE_OPTIONS.map((option) => {
-                  const value = Number(option.value);
-                  // Same rules the DB enforces: one level per review, evidence
-                  // first, and a passed challenge for every level above L2.
-                  return {
-                    ...option,
-                    disabled:
-                      value > currentLevel + 1 ||
-                      (value > currentLevel && (!canRaise || !challengeGateOk(value))),
-                  };
-                })}
-                onChange={setLevel}
-                stretch
-                className="w-full"
-              />
-              <p className="text-caption text-faint">{t["growth.reviewHint"]}</p>
-              {Number(level) >= 3 && (
-                <p className="text-caption text-faint">
-                  {t["growth.reviewChallengeCount"]
-                    .replace("{count}", String(passedChallenges))
-                    .replace("{need}", String(requiredChallengeCount(Number(level))))}
-                  {challengeGateOk(Number(level)) ? "" : ` · ${t["growth.reviewChallengeRequired"]}`}
-                </p>
-              )}
+        <div className="space-y-6">
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="flex items-baseline gap-2 text-caption text-tertiary">
+                {t["growth.board.current"]}
+                <GrowthGradeMark level={currentLevel} size="md" showName />
+              </span>
+              <span className="flex items-baseline gap-2 text-caption text-tertiary">
+                {t["growth.reviewResult"]}
+                <GrowthGradeMark level={Number(level)} size="md" showName />
+                <span className="tabular-nums">{t["growth.rank.points"].replace("{points}", String(levelScore(Number(level))))}</span>
+              </span>
             </div>
-
-            <div className="space-y-3 pt-2">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-control font-semibold text-secondary">
-                  {t["growth.evidence"]} · {t["growth.evidenceCountShort"].replace("{count}", String(evidence.length))}
-                </span>
-                {!canRaise && (
-                  <span className="text-caption text-[var(--accent-text)]">
-                    {t["growth.reviewEvidenceRequired"]}
+            <SegmentedToggle
+              value={level}
+              options={LEVEL_VALUE_OPTIONS.map((option) => {
+                const value = Number(option.value);
+                // Same rules the DB enforces: one level per review, evidence
+                // first, and a passed challenge for every level above L2.
+                return {
+                  ...option,
+                  disabled:
+                    value > currentLevel + 1 ||
+                    (value > currentLevel && (!canRaise || !challengeGateOk(value))),
+                };
+              })}
+              onChange={setLevel}
+              stretch
+              className="w-full"
+            />
+            <p className="text-control leading-relaxed text-secondary">{t[LEVEL_HINT_KEYS[Number(level) - 1]]}</p>
+            {hasNext && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-tertiary">
+                <span>{t["growth.nextLevel"]} · {LEVEL_VALUE_OPTIONS[currentLevel].label}</span>
+                {!loading && (
+                  <span className={canRaise ? "text-secondary" : "text-[var(--accent-text)]"}>
+                    {canRaise ? t["growth.reviewEvidenceReady"] : t["growth.reviewEvidenceRequired"]}
+                  </span>
+                )}
+                {nextLevel >= 3 && (
+                  <span className={challengeGateOk(nextLevel) ? "text-secondary" : "text-[var(--accent-text)]"}>
+                    {t["growth.reviewChallengeCount"]
+                      .replace("{count}", String(passedChallenges))
+                      .replace("{need}", String(requiredChallengeCount(nextLevel)))}
                   </span>
                 )}
               </div>
-              {loading ? (
-                <p className="text-caption text-faint">{t["growth.loading"]}</p>
-              ) : evidence.length === 0 ? (
-                <p className="text-caption text-faint">{t["growth.emptyEvidence"]}</p>
-              ) : (
-                <ul className="space-y-1">
-                  {evidence.slice(0, 6).map((row) => (
-                    <li key={row.id} className="flex items-center gap-2 text-caption text-secondary">
-                      <span className="text-faint">{t[EVIDENCE_KIND_KEYS[row.kind]]}</span>
-                      <span className="min-w-0 flex-1 truncate">{row.title}</span>
-                      <span className="text-faint tabular-nums">{row.happenedOn ?? localDateFromStamp(row.createdAt)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="flex items-center gap-2 pt-1">
-                <Input
-                  className="min-w-0 flex-1"
-                  value={newTitle}
-                  placeholder={t["growth.evidenceTitlePlaceholder"]}
-                  aria-label={t["growth.evidenceTitle"]}
-                  onChange={(event) => setNewTitle(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.nativeEvent.isComposing && !event.repeat) {
-                      event.preventDefault();
-                      void addEvidence();
-                    }
-                  }}
-                />
-                <SelectButton
-                  value={newKind}
-                  options={kindOptions}
-                  onChange={(value) => setNewKind(value as GrowthEvidenceKind)}
-                  className="w-32 flex-shrink-0"
-                />
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy || !newTitle.trim()}
-                  onClick={() => void addEvidence()}
-                >
-                  {t["growth.addEvidence"]}
-                </Button>
-              </div>
+            )}
+          </section>
+          <section className="space-y-2">
+            <div className="flex items-baseline gap-2">
+              <span className="text-control font-semibold text-secondary">{t["growth.evidence"]}</span>
+              {!loading && <span className="text-caption text-tertiary">{t["growth.evidenceCountShort"].replace("{count}", String(evidence.length))}</span>}
             </div>
-
-            <label className="block space-y-1">
-              <span className="block text-caption text-muted">{t["growth.reviewNote"]}</span>
-              <Textarea
-                className="w-full"
-                rows={2}
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
+            {loading ? (
+              <SkeletonRows count={2} />
+            ) : evidence.length === 0 ? (
+              <p className="text-caption text-faint">{t["growth.emptyEvidence"]}</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {evidence.slice(0, 6).map((row) => (
+                  <li key={row.id} className="flex items-center gap-2 text-caption text-secondary">
+                    <span className="w-16 shrink-0 text-tertiary">{t[EVIDENCE_KIND_KEYS[row.kind]]}</span>
+                    <span className="min-w-0 flex-1 truncate">{row.title}</span>
+                    <span className="shrink-0 text-tertiary tabular-nums">{row.happenedOn ?? localDateFromStamp(row.createdAt)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <SelectButton
+                value={newKind}
+                options={kindOptions}
+                onChange={(value) => setNewKind(value as GrowthEvidenceKind)}
+                className="w-28 flex-shrink-0"
               />
-            </label>
-          </div>
+              <Input
+                className="min-w-[min(100%,160px)] flex-1"
+                value={newTitle}
+                placeholder={t["growth.evidenceTitlePlaceholder"]}
+                aria-label={t["growth.evidenceTitle"]}
+                onChange={(event) => setNewTitle(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing && !event.repeat) {
+                    event.preventDefault();
+                    void addEvidence();
+                  }
+                }}
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy || !newTitle.trim()}
+                onClick={() => void addEvidence()}
+              >
+                {t["growth.addEvidence"]}
+              </Button>
+            </div>
+          </section>
+
+          <label className="block space-y-2">
+            <span className="block text-control font-semibold text-secondary">{t["growth.reviewNote"]}</span>
+            <Textarea
+              className="w-full"
+              rows={3}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </label>
+        </div>
       )}
     </Modal>
   );

@@ -1,12 +1,11 @@
-import { useState } from "react";
 import { useT } from "../../i18n";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useDragClickGuard } from "../../lib/useDragClickGuard";
 import { CollectionIcon } from "../../lib/collectionIcons";
 import type { MenuItem } from "../ContextMenu";
 import NavItem from "../NavItem";
-import CollectionIconPicker from "./CollectionIconPicker";
-import { FolderInput, Pencil, Shapes, Trash2 } from "lucide-react";
+import { useIconPicker } from "../../lib/useIconPicker";
+import { FolderInput, Pencil, Trash2 } from "lucide-react";
 import { CSS } from "@dnd-kit/utilities";
 
 export interface GroupNavRowSortable {
@@ -55,14 +54,10 @@ export default function GroupNavRow({
   const { t } = useT();
   const { onContextMenu } = useContextMenu();
   const clickGuard = useDragClickGuard(sortable?.isDragging ?? false);
-  const [iconOpen, setIconOpen] = useState(false);
+  const { menuItem, picker } = useIconPicker();
 
   const menuItems: MenuItem[] = [
-    {
-      label: t["collections.chooseIcon"],
-      icon: <Shapes size={14} />,
-      onClick: () => setIconOpen(true),
-    },
+    menuItem(icon, onSetIcon),
     { label: t["menu.rename"], icon: <Pencil size={14} />, onClick: onRename },
     { label: t["menu.delete"], icon: <Trash2 size={14} />, danger: true, onClick: onDelete },
   ];
@@ -92,15 +87,7 @@ export default function GroupNavRow({
         label={highlight ? <span className="font-semibold text-[var(--accent-text)]">{name}</span> : name}
         trailing={count}
       />
-      <CollectionIconPicker
-        open={iconOpen}
-        value={icon}
-        onPick={(next) => {
-          onSetIcon(next);
-          setIconOpen(false);
-        }}
-        onClose={() => setIconOpen(false)}
-      />
+      {picker}
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, ChevronRight, Database, Keyboard, LayoutGrid, Palette, RotateCcw, Search, SlidersHorizontal, SquarePen, Wrench } from "lucide-react";
+import { Check, Database, Keyboard, LayoutGrid, Palette, PartyPopper, RotateCcw, Search, SlidersHorizontal, SquarePen, Wrench } from "lucide-react";
 import { useT } from "../i18n";
 import { useTheme } from "../theme/ThemeProvider";
 import { DEFAULT_THEME_ID } from "../shared/themes";
@@ -15,6 +15,7 @@ import { useToolbarContribution, type ToolbarContribution } from "./toolbar/Tool
 import Button from "./Button";
 import CollapsibleSidebar from "./CollapsibleSidebar";
 import { ModuleSidebar } from "./AppSidebarSlot";
+import Breadcrumbs from "./Breadcrumbs";
 import NavItem from "./NavItem";
 import { SidebarNavigation } from "./Sidebar";
 import ConfirmDialog from "./ConfirmDialog";
@@ -128,18 +129,23 @@ export default function Settings({ active, vaults }: { active: boolean; vaults: 
   const label = groups.flatMap((group) => group.items).find((entry) => entry.key === category)?.label;
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: (
-      <h1 className="flex min-w-0 items-center gap-2">
-        <span className="shrink-0 text-body font-normal text-tertiary">{t["nav.settings"]}</span>
-        <ChevronRight size={13} className="shrink-0 text-muted" aria-hidden />
-        <span className="truncate" title={label}>{label}</span>
-      </h1>
+      <Breadcrumbs
+        parents={[{ label: t["nav.settings"], onClick: () => setCategory("general") }]}
+        current={label ?? t["settings.catGeneral"]}
+      />
     ),
     subtitle: saved && (
       <span role="status" className="flex items-center gap-1 whitespace-nowrap text-caption text-success">
         <Check size={14} aria-hidden />{t["settings.saved"]}
       </span>
     ),
-  }), [label, saved, t]);
+    trailing: (
+      <Button variant="ghost" size="sm" onClick={() => showModule("changelog")}>
+        <PartyPopper size={15} />
+        {t["changelog.title"]}
+      </Button>
+    ),
+  }), [label, saved, showModule, t]);
 
   useToolbarContribution("module:settings", toolbar);
 

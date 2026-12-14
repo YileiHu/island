@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { useT } from "../../i18n";
+import { useT } from "../i18n";
 import {
   COLLECTION_ICON_GROUPS,
   DEFAULT_COLLECTION_ICON,
   type CollectionIconPreset,
-} from "../../lib/collectionIcons";
-import FloatingTooltip from "../FloatingTooltip";
-import Modal from "../Modal";
+} from "../lib/collectionIcons";
+import FloatingTooltip from "./FloatingTooltip";
+import Modal from "./Modal";
 
 interface TipState {
   label: string;
