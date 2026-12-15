@@ -21,6 +21,7 @@ interface Props {
     CSSProperties,
     | "fontFamily"
     | "filter"
+    | "textShadow"
     | "fontSize"
     | "fontWeight"
     | "lineHeight"
@@ -33,7 +34,7 @@ interface Props {
 }
 
 /**
- * The growth module's display title. Orbitron, Glow Sans SC, the tier
+ * The growth module's display title. Cinzel, Source Han Serif CN, the tier
  * typography and the glyph-shaped glow always ship as one unit; only the
  * designated growth titles (season cards/hero, diary and chronicle years,
  * capability / artifact / challenge detail headers) use it.

@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
-import { BookOpen, FileText, Frame, Link2 } from "lucide-react";
+import TargetIcon from "../TargetIcon";
 import { Handle, NodeResizer, Position, type Node, type NodeProps } from "@xyflow/react";
 import {
   MAX_NODE_HEIGHT,
@@ -30,23 +30,6 @@ export interface BoardNodeData extends Record<string, unknown> {
 }
 
 export type BoardFlowNode = Node<BoardNodeData, "board">;
-
-function TargetIcon({
-  node,
-  size = 13,
-  className = "text-muted",
-}: {
-  node: CanvasNode;
-  size?: number;
-  className?: string;
-}) {
-  const kind = node.target?.kind;
-  if (kind === "note") return <FileText size={size} className={`flex-shrink-0 ${className}`} />;
-  if (kind === "pdf") return <BookOpen size={size} className={`flex-shrink-0 ${className}`} />;
-  if (kind === "canvas") return <Frame size={size} className={`flex-shrink-0 ${className}`} />;
-  if (kind === "url") return <Link2 size={size} className={`flex-shrink-0 ${className}`} />;
-  return null;
-}
 
 function BoardNode({ data, selected, dragging }: NodeProps<BoardFlowNode>) {
   const { node } = data;

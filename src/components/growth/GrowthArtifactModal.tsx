@@ -175,7 +175,6 @@ export default function GrowthArtifactModal({
         title: clean,
         kind,
         // The link field is gone from the form; keep an existing link intact.
-        url: artifact?.url ?? "",
         note,
         body,
         cover: cover || images[0] || "",

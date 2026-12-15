@@ -18,7 +18,7 @@
 - 状态：`accent` / `danger` / `success` / `warning` / `info`；前景 `on-accent` / `on-danger`
 - 装饰（主题 fx）：`--fx-image` / `--fx-size` / `--fx-repeat`（页面图案与柔光图层）、`--chrome-tint`（大面 tint，默认主色，`chrome: "neutral"` 时为 muted 灰）、`--fx-blur`；默认 `none` / `0`，只有共享层消费
 - 界面字号沿用 `meta` 11（紧凑徽章）、`caption` 12（日期与计数）、`control` 13（说明和紧凑控件）、`body` 14（列表与表单正文）、`section` 16（区块标题）。月份用 `text-lg` 18，详情标题用 `text-xl` 20，设置和版本标题用 `text-2xl` 24，日记标题用 `text-3xl` 30。养成展示字沿用 `GrowthDisplayTitle`。
-- 正文用常规字重 400，标签和中等强调用 500，标题用 600。中英混排使用系统界面字体，数字列、日期与进度加 `tabular-nums`。同一行的不同字号按基线对齐，图标、按钮和徽章按中心对齐。阅读与编辑共享正文字体，代码独立用等宽字体。
+- 正文用常规字重 400，标签和中等强调用 500，标题用 600。中英混排使用系统界面字体，数字列、日期与进度加 `tabular-nums`。同一行的不同字号按基线对齐，图标、按钮和徽章按中心对齐。阅读、编辑与界面共用 `--font-sans`，代码用 `--font-mono`（Cascadia Code 优先），养成展示字用 `--font-display`（Cinzel + 思源宋体）。`font-serif` 仅用于应用标识。
 - 间距按 4px 步进。图标与文字相距 4–8px，关联控件相距 8–12px，区块内部留 12–16px，章节间留 24–32px。紧凑行高与点击热区沿用控件规格。资料库、养成总览、设置与更新日志的水平留白用 `clamp(16px,3%,44px)`，列表限宽 `max-w-6xl`，展示区限宽 `max-w-screen-2xl`，阅读区跟随正文宽度设置。
 - 列表（正文，编辑与阅读共用）：`--md-list-indent`（22px 缩进步长兼 marker 槽宽）、`--md-list-gap`、`--md-list-dot-1/2/3`（5 / 4.5 / 3.5px）。marker 用 CSS 形状而非字体字符：无序实心 → 空心 → 小实心圆（`--accent-2`）；有序是正文同号的等宽数字（`--accent-2`、右对齐、1–99 两位），不加底块；todo 13px 方框、`radius 2px`，勾选填 `--accent`，勾用 SVG mask 居中、文字转 `--c-muted`
 - 圆角：`chip` / `control` / `card`
@@ -31,7 +31,7 @@
 
 - **禁止**硬编码 `gray-*`、`red-*`、`#hex` 等；主色用 `bg-[var(--accent)]`、`text-[var(--accent-text)]`、`bg-[var(--accent-muted)]`，状态色用语义 token。副色 `--accent-2` 只做装饰（没定义时等于主色），不参与选中/激活/焦点语义。
 - 两套模式共用 token；主题差异在 `src/shared/themes.ts` 的数据里，**不在组件里写 `themeId` 特例**（需要"某主题特殊"时先改数据/共享层，不写分支）。单模式主题（仅深色 / 仅浅色）由 `resolveAppearance` 锁定模式，组件只读 `resolvedMode`。
-- 颜色数据（标签/资源/任务徽标）用 `src/lib/colors.ts` 的 `resolveTagColor` / `TAG_COLORS` / `hashColor` / `PALETTE`，选择菜单用 `ColorPicker.tsx`。
+- 颜色数据（标签/资源/任务徽标）用 `src/lib/colors.ts` 的 `resolveTagColor` / `TAG_COLORS` / `hashColor` / `PALETTE`，选择菜单用 `ColorPicker.tsx`。旧色值经 `findTagColor` 对应到同色系的新选项，自动配色沿用前四个色位。能力等级和赛季段位保留独立色板。
 
 ## 区域分层
 
@@ -70,11 +70,12 @@
 | 全局搜索 | `GlobalSearch` 挂在主窗口的养成与资料库 Provider 内，复用 `Modal`、`SearchInput`、`ChipTabs`、`ItemRow` 和 `SearchHighlight`。资料库局部筛选统一用 `AppToolbar` 的 `search` 配置。 |
 | 资料库/复合 | `CollectionDetail`、`DragPreview` |
 | 搜索命中 | `SearchHighlight` 对标题或摘要中的关键词做字面匹配，以主题强调色标出结果。 |
+| 搜索结果行 | `SearchResultRow` 复用 `ItemRow` 和 `SearchHighlight` 展示图标、标题、路径或摘要。全局搜索与白板目标选择共用 `useSearchNavigation` 处理分类切换、方向键与回车。 |
 | 专注写作 | `WritingFocusButton` 配合 `useWritingFocus`，只响应当前文档或今天页的快捷键。 |
 | 滑杆 | `Slider` 在拖动中预览，释放提交。设置页由 `settings/controls` 继续导出。 |
 
 - **选值一律 `SelectButton`**：不要用 `Button` + `DropdownMenu` 手拼下拉；`DropdownMenu` 只做自定义动作 / 排序菜单，允许使用它的文件登记在 `scripts/ai/lib/reuse.mjs`，新文件会被 `docs:check` 拦下。
-- **`SectionCard` 的 header 与底色**：`tintColor` 默认只染 header（`PaletteColor.tint` 本来就是 header wash）；`tintScope="full"` 让整卡铺一层淡领域色，只用于详情摘要卡（如能力概览），列表卡仍用 header-only；`showHeader={false}` 去掉标题栏、由正文首行承担标题。`accent` 是单卡激活强调（边框 / 标题 / header）。
+- **`SectionCard` 的标题与底色**：外框用 `rounded-control`，44px 标题栏用 `--font-display`，计数保留界面字体。`tintColor` 默认只染标题栏，右侧铺 6% 透明度的枝叶纹，位置不随标题长度变化。无配色时无纹样。`tintScope="full"` 用于整卡淡色摘要，`showHeader={false}` 隐藏标题栏。`accent` 仍用于单卡激活强调。
 - `SegmentedToggle` 放在卡片外，卡片标题栏与正文均禁用。用 `label` 常显筛选范围，文字混合主题强调色与弱化文字色。全页独立筛选优先使用工具栏的 `trailing` 槽位，搜索范围紧邻搜索框，区块筛选放在相应列表上方的卡片外区域。`SegmentedToggle` 与 `ChipTabs` 的选中色块在选项间滑动，减少动态效果时立即定位。
 - `DropdownMenu` / `SelectButton` 的菜单由 `DropdownMenu` 按视口剩余高度自动封顶并滚动（与 `ContextMenu` 同一套「放得下→翻转→两侧都不够→取空间大的一侧滚动」逻辑）；长选项用 `min-w-0 break-words` 换行，调用点不要手写 `max-h-*` / `truncate`。`matchWidth` 时菜单宽度跟随触发器；菜单项由 `DropdownMenuItem` 统一行高。
 
@@ -183,11 +184,11 @@
 | variant | 语义 | 例子 |
 |---|---|---|
 | `neutral` | 类型 / 元数据 | 证据类型、任务关联能力 |
-| `outline` | 中性描边标签（极淡 tint 底） | 半衰期、可迁移性、作品类型 |
+| `outline` | 淡墨标签 | 半衰期、可迁移性、作品类型 |
 
 - `palette` 只表达身份色（集合 / 标签 / 预测类型），必须来自 `colors.ts`；**不要和 `variant` 同时传**。
 - 字号与高度：所有 `Badge` 固定 `h-5`（20px）/ `text-meta`，不再提供任何尺寸 prop；领域标签也不单独放大。
-- `outline` 不是纯透明：固定 `border border-strong/40` + 极淡 `bg-tint/[0.05]`，所以在任何父背景上都有可辨识的浅底；`neutral` 则是更实的 `bg-hover/50`。
+- `Badge` 用 `src/assets/badge-brush.svg` 遮罩底色，左浓右淡，文字和图标不裁切。`outline` 比 `neutral` 更淡。雷达图顶点沿用 20px 高度，字号随图宽变化。
 - 符号属于内容和文案：需要 `◆` / `▲` 时直接写进 children，不要为它加专用结构。
 - 交互：`Badge` 只读，不接受点击；需要点击筛选/跳转时用 `ChipTabs` 或专用 Chip/Button，不要给 Badge 加 `onClick`。
 - 可删除的已选标签由 `TagInput` 复合实现，不复制这套结构。
@@ -205,11 +206,10 @@
 | `palette` | 固定语义色板（等级等） | 能力等级 chip，光晕随等级色加深 |
 
 - `intensity`：0–1，控制背景透明度/光晕强度；默认 0.35。等级 chip 用 0.16（C）→ 0.8（SSS）递增。
-- `palette`：`{ name, bar }`（通常直接传 `TagColorOption`），边框/底色/光晕改用该色板，覆盖 `tone`；只用于等级这类固定语义色，不当作任意分类标签。
-- `borderWidth`：默认 1px；能力等级徽章传 1.5px，避免 1px 发丝边在 Windows 125% / 150% 缩放下被光栅化成上粗下细。
-- `muted`：无光晕、虚线、透明底、50% 透明度；用于 C0「还没有证据」。
+- `palette`：`{ name, bar }`（通常直接传 `TagColorOption`），笔触底色和光晕改用该色板，覆盖 `tone`；只用于等级这类固定语义色，不当作任意分类标签。
+- `muted`：淡墨、无光晕、50% 透明度；用于 C0「还没有证据」。
 - 尺寸与 `Badge` 一致：固定 `h-5`（20px）/ `text-meta`，没有 size prop。
-- 同一区域不要堆多个 glow；等级 chip 在列表行 / 详情 meta 单条出现。能力等级图例 / 目标 / 快照等文本上下文使用 `GrowthGradeMark` 的裸字（SSS 为白色发光）；能力详情顶部用 `hero`（64px）裸字；只有 chip 语境才用 h-5 徽章。领域 badge 用 `GrowthDomainBadge`（雷达与能力摘要共用）。
+- 同一区域不要堆多个 glow；等级 chip 在列表行 / 详情 meta 单条出现。能力等级图例 / 目标 / 快照等文本上下文使用 `GrowthGradeMark` 的裸字（SSS 为白色发光）；能力详情顶部用 `hero`（64px）裸字；只有 chip 语境才用 h-5 徽章。领域标签用 `GrowthDomainBadge`，雷达与能力摘要共用展示字体和领域色笔触。
 
 ## 设置控件（`src/components/settings/controls.tsx`）
 

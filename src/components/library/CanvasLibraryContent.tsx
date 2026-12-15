@@ -10,6 +10,7 @@ import Badge from "../Badge";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { canvasDocId, makeCanvasDoc, normalizePath } from "../../lib/workspace/types";
 import { relativePathInsideVault } from "../useCollections";
+import { hashColor } from "../../lib/colors";
 import { buildColorMenuItem } from "../ColorPicker";
 import type { MenuItem } from "../ContextMenu";
 import type { CanvasFile } from "../../shared/models";
@@ -276,9 +277,7 @@ export default function CanvasLibraryContent() {
       },
       buildColorMenuItem(t, {
         label: t["collections.groupColor"],
-        autoLabel: t["collections.colorAuto"],
-        autoSource: group.name,
-        current: group.color,
+        current: group.color || hashColor(group.name).bar,
         onSelect: (color) => setGroupColor(group.id, color),
       }),
       {

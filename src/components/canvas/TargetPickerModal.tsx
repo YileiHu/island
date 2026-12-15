@@ -1,14 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
-import { BookOpen, FileText, Frame, Link2 } from "lucide-react";
-import TideLoader from "../TideLoader";
+import { useEffect, useMemo, useRef, useId, useState } from "react";
+import { BookOpen, FileText, Frame, Link2, Search } from "lucide-react";
+import ChipTabs from "../ChipTabs";
+import EmptyState from "../EmptyState";
+import SearchResultRow from "../SearchResultRow";
+import { SkeletonRows } from "../Skeleton";
+import { useSearchNavigation } from "../../lib/useSearchNavigation";
+import { searchScore, searchTerms } from "../../shared/search";
 import { useT } from "../../i18n";
 import type { CanvasTarget } from "../../lib/canvas/model";
 import { normalizeTargetUrl } from "../../lib/canvas/targets";
-import { normalizePath } from "../../lib/workspace/types";
+import { normalizePath, toRelativePath } from "../../lib/paths";
 import type { CanvasFile, NoteBrief, PdfDocument } from "../../shared/models";
 import Button from "../Button";
 import SearchInput from "../SearchInput";
-import Input from "../Input";
 import Modal from "../Modal";
 
 type Tab = "note" | "pdf" | "canvas" | "url";
@@ -29,7 +33,9 @@ const TABS: { id: Tab; icon: typeof FileText; labelKey: "canvas.pickNote" | "can
 
 export default function TargetPickerModal({ vaultPath, currentCanvasPath, onPick, onClose }: Props) {
   const { t } = useT();
-  const [tab, setTab] = useState<Tab>("note");
+  const input = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const [tab, setTab] = useState<Tab | null>(null);
   const [query, setQuery] = useState("");
   const [notes, setNotes] = useState<NoteBrief[]>([]);
   const [pdfs, setPdfs] = useState<PdfDocument[]>([]);
@@ -67,20 +73,46 @@ export default function TargetPickerModal({ vaultPath, currentCanvasPath, onPick
     };
   }, [currentCanvasPath, vaultPath]);
 
-  const needle = query.trim().toLowerCase();
+  const terms = useMemo(() => searchTerms(query), [query]);
+  const groups = useMemo(() => {
+    if (tab === "url" || failed) return [];
+    return TABS.flatMap(({ id, icon, labelKey }) => {
+      if (id === "url" || (tab && tab !== id)) return [];
+      const matches: { key: string; title: string; detail: string; score: number; target: CanvasTarget }[] = [];
+      function add(key: string, title: string, detail: string, target: CanvasTarget) {
+        const score = searchScore(terms, title, detail);
+        if (score >= 0) matches.push({ key: id + ":" + key, title, detail, score, target });
+      }
+      if (id === "note") {
+        for (const { path, title } of notes) {
+          add(path, title, toRelativePath(path, vaultPath), { kind: "note", path, title });
+        }
+      } else if (id === "pdf") {
+        for (const { repoPath, relPath, title } of pdfs) {
+          add(repoPath + "|" + relPath, title, relPath, { kind: "pdf", repoPath, relPath, title });
+        }
+      } else {
+        for (const { path, title } of canvases) {
+          add(path, title, toRelativePath(path, vaultPath), { kind: "canvas", path, title });
+        }
+      }
+      if (!matches.length) return [];
+      matches.sort((a, b) => a.score - b.score);
+      return [{ id, icon, labelKey, total: matches.length, rows: tab ? matches : matches.slice(0, 4) }];
+    }).sort((a, b) => a.rows[0].score - b.rows[0].score);
+  }, [tab, terms, notes, pdfs, canvases, vaultPath, failed]);
 
-  const visibleNotes = useMemo(
-    () => notes.filter((note) => !needle || note.title.toLowerCase().includes(needle) || note.path.toLowerCase().includes(needle)),
-    [needle, notes],
+  const rows = groups.flatMap(group => group.rows);
+  const prefix = listId + "-hit-";
+  const { positions, current, activeId, onKeyDown, reset } = useSearchNavigation(
+    rows, prefix, TABS.map(item => item.id), tab, choose, row => onPick(row.target),
   );
-  const visiblePdfs = useMemo(
-    () => pdfs.filter((pdf) => !needle || pdf.title.toLowerCase().includes(needle) || pdf.relPath.toLowerCase().includes(needle)),
-    [needle, pdfs],
-  );
-  const visibleCanvases = useMemo(
-    () => canvases.filter((file) => !needle || file.title.toLowerCase().includes(needle)),
-    [canvases, needle],
-  );
+  function choose(next: Tab | null) {
+    setTab(next);
+    setUrlError(false);
+    reset();
+    input.current?.focus();
+  }
 
   const submitUrl = () => {
     const normalized = normalizeTargetUrl(url);
@@ -91,112 +123,74 @@ export default function TargetPickerModal({ vaultPath, currentCanvasPath, onPick
     onPick({ kind: "url", url: normalized });
   };
 
-  const rows = tab === "note"
-    ? visibleNotes.map((note) => ({
-      key: note.path,
-      label: note.title,
-      hint: note.path,
-      onSelect: () => onPick({ kind: "note", path: note.path, title: note.title }),
-    }))
-    : tab === "pdf"
-      ? visiblePdfs.map((pdf) => ({
-        key: `${pdf.repoPath}|${pdf.relPath}`,
-        label: pdf.title,
-        hint: pdf.relPath,
-        onSelect: () => onPick({ kind: "pdf", repoPath: pdf.repoPath, relPath: pdf.relPath, title: pdf.title }),
-      }))
-      : tab === "canvas"
-        ? visibleCanvases.map((file) => ({
-          key: file.path,
-          label: file.title,
-          hint: file.path,
-          onSelect: () => onPick({ kind: "canvas", path: file.path, title: file.title }),
-        }))
-        : [];
-
+  const linking = tab === "url";
   return (
-    <Modal
-      open
-      onClose={onClose}
-      position="center"
-      size="md"
-      title={t["canvas.pickTargetTitle"]}
-      icon={Link2}
+    <Modal open onClose={onClose} title={t["canvas.pickTargetTitle"]} width="680px" initialFocusRef={input}
+      footer={linking ? (
+        <Button variant="primary" size="sm" onClick={submitUrl}>{t["canvas.linkUrl"]}</Button>
+      ) : <span className="text-caption text-muted">{t["canvas.pickKeys"]}</span>}
     >
-      <div className="flex items-center gap-1 mb-3">
-        {TABS.map(({ id, icon: Icon, labelKey }) => (
-          <Button
-            key={id}
-            variant={tab === id ? "secondary" : "ghost"}
-            size="xs"
-            onClick={() => { setTab(id); setQuery(""); setUrlError(false); }}
-          >
-            <Icon size={12} />
-            {t[labelKey]}
-          </Button>
-        ))}
+      <div className="flex flex-col gap-3">
+        <SearchInput
+          ref={input}
+          icon={linking ? Link2 : Search}
+          value={linking ? url : query}
+          spellCheck={false}
+          placeholder={linking ? t["canvas.urlPlaceholder"] : t["canvas.pickSearch"]}
+          aria-label={linking ? t["canvas.pickUrl"] : t["canvas.pickSearch"]}
+          role={linking ? undefined : "combobox"}
+          aria-expanded={linking ? undefined : true}
+          aria-controls={linking ? undefined : listId}
+          aria-activedescendant={activeId}
+          aria-invalid={urlError || undefined}
+          onChange={text => {
+            if (linking) {
+              setUrl(text);
+              setUrlError(false);
+            } else {
+              setQuery(text);
+              reset();
+            }
+          }}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return;
+            if (linking && event.key === "Enter") {
+              event.preventDefault();
+              submitUrl();
+            } else if (!linking || event.key === "Tab") {
+              onKeyDown(event);
+            }
+          }}
+        />
+        <ChipTabs collapse items={TABS.map(({ id, labelKey }) => ({ key: id, label: t[labelKey] }))}
+          value={tab} allLabel={t["growth.activity.all"]} onChange={choose} />
+        {linking ? (
+          urlError && <p role="alert" className="text-caption text-danger">{t["canvas.urlInvalid"]}</p>
+        ) : (
+          <div id={listId} role="listbox" aria-label={t["canvas.pickTargetTitle"]} aria-busy={loading}
+            className="h-[min(42vh,400px)] overflow-y-auto space-y-3">
+            {groups.map(({ id, icon, labelKey, total, rows: items }) => (
+              <div key={id} role="group" aria-label={t[labelKey]}>
+                <div className="flex items-center justify-between px-2 pb-1 text-caption text-muted">
+                  <span>{t[labelKey]}<span className="ml-2 tabular-nums">{total}</span></span>
+                  {total > items.length && (
+                    <Button variant="ghost" size="xs" onClick={() => choose(id)}>{t["global.more"]}</Button>
+                  )}
+                </div>
+                {items.map(row => (
+                  <SearchResultRow key={row.key} id={prefix + positions.get(row.key)} icon={icon}
+                    title={row.title} detail={row.detail} terms={terms} active={current?.key === row.key}
+                    onSelect={() => onPick(row.target)} />
+                ))}
+              </div>
+            ))}
+            {!rows.length && (loading ? <SkeletonRows /> : (
+              <EmptyState size="card" icon={<Search size={20} />}
+                text={failed ? t["canvas.pickLoadFailed"] : t["canvas.pickEmpty"]} />
+            ))}
+          </div>
+        )}
       </div>
-
-      {tab === "url" ? (
-        <div className="space-y-2">
-          <Input
-            autoFocus
-            value={url}
-            spellCheck={false}
-            placeholder={t["canvas.urlPlaceholder"]}
-            onChange={(event) => { setUrl(event.target.value); setUrlError(false); }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                submitUrl();
-              }
-            }}
-            className="w-full"
-          />
-          {urlError && <p className="text-caption text-danger">{t["canvas.urlInvalid"]}</p>}
-          <div className="flex justify-end">
-            <Button variant="primary" size="sm" onClick={submitUrl}>
-              {t["canvas.linkUrl"]}
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <SearchInput
-            autoFocus
-            value={query}
-            spellCheck={false}
-            placeholder={t["canvas.pickSearch"]}
-            onChange={setQuery}
-            wrapperClassName="w-full mb-2"
-          />
-          <div className="max-h-72 overflow-y-auto -mx-1">
-            {loading ? (
-              <TideLoader scene="dialog" className="py-8" />
-            ) : failed ? (
-              <p className="px-3 py-6 text-center text-caption text-danger">
-                {t["canvas.pickLoadFailed"]}
-              </p>
-            ) : rows.length === 0 ? (
-              <p className="px-3 py-6 text-center text-caption text-muted">
-                {t["canvas.pickEmpty"]}
-              </p>
-            ) : (
-              rows.map((row) => (
-                <button
-                  key={row.key}
-                  type="button"
-                  onClick={row.onSelect}
-                  className="w-full rounded-chip px-2.5 py-2 text-left hover:bg-hover/60 cursor-pointer"
-                >
-                  <span className="block truncate text-body text-primary">{row.label}</span>
-                  <span className="mt-1 block truncate text-caption text-tertiary">{row.hint}</span>
-                </button>
-              ))
-            )}
-          </div>
-        </>
-      )}
     </Modal>
   );
 }

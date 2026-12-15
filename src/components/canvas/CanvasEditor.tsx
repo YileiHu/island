@@ -43,7 +43,7 @@ import RenameModal, { RenameButton } from "../RenameModal";
 import ConfirmDialog from "../ConfirmDialog";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
-import { AUTO_SWATCH_COLOR, buildColorMenuItem } from "../ColorPicker";
+import { buildColorMenuItem } from "../ColorPicker";
 import type { MenuItem } from "../ContextMenu";
 import Button from "../Button";
 import EmptyState from "../EmptyState";
@@ -799,9 +799,6 @@ export default function CanvasEditor({
     () => (doc && selectedEdgeIds.size === 1 ? findEdge(doc, [...selectedEdgeIds][0]) ?? null : null),
     [doc, selectedEdgeIds],
   );
-  const edgeAutoSource = selectedEdge && doc
-    ? findNode(doc, selectedEdge.source)?.text || selectedEdge.source
-    : "";
 
   const hasDetailTarget = selectedNode !== null || selectedEdge !== null || selectedFrame !== null;
   const detailVisible = detailOpen && hasDetailTarget;
@@ -854,9 +851,7 @@ export default function CanvasEditor({
         },
         buildColorMenuItem(t, {
           label: t["canvas.frameColor"],
-          autoLabel: t["collections.colorAuto"],
-          autoSource: group.name || group.id,
-          autoBar: AUTO_SWATCH_COLOR,
+          clearable: true,
           current: group.color,
           onSelect: (color) => {
             const latest = docRef.current;
@@ -935,9 +930,7 @@ export default function CanvasEditor({
       });
       items.push(buildColorMenuItem(t, {
         label: t["canvas.cardColor"],
-        autoLabel: t["collections.colorAuto"],
-        autoSource: node.text || node.id,
-        autoBar: AUTO_SWATCH_COLOR,
+        clearable: true,
         current: node.color,
         onSelect: (color) => patchNode(id, { color }),
       }));
@@ -1002,13 +995,10 @@ export default function CanvasEditor({
       setSelectedEdgeIds(new Set([id]));
     }
     const edgeIds = wasSelected ? [...selectedEdgeIds] : [id];
-    const sourceNode = findNode(current, edge.source);
     const items: MenuItem[] = [
       buildColorMenuItem(t, {
         label: t["canvas.edgeColor"],
-        autoLabel: t["collections.colorAuto"],
-        autoSource: sourceNode?.text || edge.source,
-        autoBar: AUTO_SWATCH_COLOR,
+        clearable: true,
         current: edge.color,
         onSelect: (color) => {
           const latest = docRef.current;
@@ -1268,7 +1258,6 @@ export default function CanvasEditor({
             <EdgeDetailPanel
               key={selectedEdge.id}
               edge={selectedEdge}
-              autoSource={edgeAutoSource}
               onChangeLabel={(label) => patchEdge(selectedEdge.id, { label })}
               onChangeColor={(color) => patchEdge(selectedEdge.id, { color })}
               onChangeWidth={(strokeWidth) => patchEdge(selectedEdge.id, { strokeWidth })}

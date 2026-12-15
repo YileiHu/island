@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 import { CalendarDays, CheckSquare, Command, FileText, Globe, LayoutDashboard, Search, Target, type LucideIcon } from "lucide-react";
 import { useT } from "../i18n";
 import { useSettings } from "../lib/settings";
@@ -15,9 +15,9 @@ import { useLibraryData } from "./library/LibraryDataProvider";
 import Button from "./Button";
 import ChipTabs from "./ChipTabs";
 import EmptyState from "./EmptyState";
-import ItemRow from "./ItemRow";
+import { useSearchNavigation } from "../lib/useSearchNavigation";
 import Modal from "./Modal";
-import SearchHighlight from "./SearchHighlight";
+import SearchResultRow from "./SearchResultRow";
 import SearchInput from "./SearchInput";
 import SelectButton from "./SelectButton";
 import SegmentedToggle from "./SegmentedToggle";
@@ -62,7 +62,6 @@ function SearchPanel({ input, close }: { input: RefObject<HTMLInputElement | nul
   const [value, setValue] = useState("");
   const [composing, setComposing] = useState(false);
   const [scope, setScope] = useState<Category | null>(null);
-  const [selected, setSelected] = useState("");
   const { raw, query, bodyQuery, commands } = useSearchInput(value, composing);
   const filter = commands ? "actions" : scope;
   const wantsNotes = !filter || filter === "note";
@@ -182,16 +181,13 @@ function SearchPanel({ input, close }: { input: RefObject<HTMLInputElement | nul
   }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, files, resources, needWeb, names, bodies, growth, pdf.documents, vaults, openDoc, toast, t, limit]);
 
   const rows = groups.flatMap(group => group.rows);
-  const positions = new Map(rows.map((row, i) => [row.key, i]));
-  const index = positions.get(selected) ?? 0;
-  const current = rows[index];
-  useEffect(() => {
-    document.getElementById("global-hit-" + index)?.scrollIntoView({ block: "nearest" });
-  }, [index, current?.key, groups.length]);
+  const { positions, current, activeId, onKeyDown, reset } = useSearchNavigation(
+    rows, "global-hit-", categories, filter, choose, activate,
+  );
   function choose(next: Category | null) {
     if (commands && next !== "actions") setValue(raw);
     setScope(next);
-    setSelected("");
+    reset();
     input.current?.focus();
   }
   function activate(row: Result) {
@@ -203,33 +199,19 @@ function SearchPanel({ input, close }: { input: RefObject<HTMLInputElement | nul
     <div className="flex flex-col gap-3">
       <SearchInput ref={input} value={value} maxLength={256} placeholder={t["global.placeholder"]}
         aria-label={t["global.title"]} role="combobox" aria-expanded aria-controls="global-results"
-        aria-activedescendant={current ? "global-hit-" + index : undefined}
-        onChange={text => { setValue(text); setSelected(""); }}
+        aria-activedescendant={activeId}
+        onChange={text => { setValue(text); reset(); }}
         onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
-        onKeyDown={event => {
-          if (event.nativeEvent.isComposing || composing || event.ctrlKey || event.altKey || event.metaKey) return;
-          if (event.key === "Tab") {
-            event.preventDefault();
-            const options = [null, ...categories];
-            choose(options[(options.indexOf(filter) + (event.shiftKey ? -1 : 1) + options.length) % options.length]);
-          } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            event.preventDefault();
-            const delta = event.key === "ArrowDown" ? 1 : -1;
-            if (rows.length) setSelected(rows[(index + rows.length + delta) % rows.length].key);
-          } else if (event.key === "Enter" && current) {
-            event.preventDefault();
-            activate(current);
-          }
-        }} />
+        onKeyDown={event => { if (!composing) onKeyDown(event); }} />
       <ChipTabs collapse items={categories.map(key => ({ key, label: labels[key] }))} value={filter}
         allLabel={t["growth.activity.all"]} onChange={choose} />
       {filter === "note" && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SelectButton variant="pill" className="max-w-56" value={vault} emptyLabel={t["global.allVaults"]}
             options={vaults.filter(v => !v.private).map(v => ({ value: v.path, label: v.name, title: v.path }))}
-            onChange={next => { setVault(next); setSelected(""); input.current?.focus(); }} />
+            onChange={next => { setVault(next); reset(); input.current?.focus(); }} />
           <SegmentedToggle value={field} label={t["vault.searchScope"]}
-            onChange={next => { setField(next); setSelected(""); input.current?.focus(); }}
+            onChange={next => { setField(next); reset(); input.current?.focus(); }}
             options={[
               { value: "all", label: t["growth.activity.all"] },
               { value: "title", label: t["vault.scopeTitle"] },
@@ -250,16 +232,9 @@ function SearchPanel({ input, close }: { input: RefObject<HTMLInputElement | nul
               const Icon = row.key === "today" ? CalendarDays : icons[row.type];
               const active = row.key === current?.key;
               return (
-                <ItemRow key={row.key} id={"global-hit-" + positions.get(row.key)} role="option" tabIndex={-1}
-                  tooltip={row.detail || row.title} aria-selected={active} selected={active} onPrimaryClick={() => activate(row)}
-                  leading={<Icon size={16} className="shrink-0 text-muted" />}
-                  title={<>
-                    <span className="block truncate"><SearchHighlight text={row.title} terms={terms} /></span>
-                    {row.detail && <span className="block truncate text-caption text-muted">
-                      <SearchHighlight text={row.detail.slice(0, 300)} terms={terms} />
-                    </span>}
-                  </>}
-                  trailing={(row.label || key === "recent") && <span className="text-caption text-muted">{row.label ?? labels[row.type]}</span>}
+                <SearchResultRow key={row.key} id={"global-hit-" + positions.get(row.key)}
+                  icon={Icon} title={row.title} detail={row.detail} terms={terms} active={active}
+                  onSelect={() => activate(row)} label={row.label ?? (key === "recent" ? labels[row.type] : undefined)}
                 />
               );
             })}

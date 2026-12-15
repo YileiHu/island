@@ -1,22 +1,7 @@
-/**
- * Display-title typography for the growth module: Orbitron covers Latin and
- * digits, Glow Sans SC covers CJK (Orbitron has no CJK glyphs) — its squared
- * geometry matches Orbitron — and the interface sans catches anything neither
- * covers (arrows, some symbols). Unlike `GRADE_MARK_FONT_FAMILY`, the fallback
- * is not the heavier Arial Black, so an unsupported symbol stays in the same
- * face as the surrounding text.
- *
- * Glowing titles use GrowthDisplayTitle. The season hero has its own serif pair.
- */
-export const DISPLAY_TITLE_FONT_FAMILY =
-  '"Grade Display", "Glow Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+export const DISPLAY_TITLE_FONT_FAMILY = "var(--font-display)";
 
-// Engraved serif pair: Cinzel for Latin and digits, Source Han Serif CN for CJK.
-// The season hero wears it alongside the metalwork; the today page's diary title
-// uses the same pair as the day's editorial headline (without the hero shadow).
-export const ENGRAVED_FONT = '"Cinzel", "Source Han Serif CN", serif';
 export const seasonTitleStyle = {
-  fontFamily: ENGRAVED_FONT,
+  fontFamily: DISPLAY_TITLE_FONT_FAMILY,
   textShadow: "0 1px 2px light-dark(rgb(var(--c-overlay) / 0.12), rgb(var(--c-overlay) / 0.48))",
 };
 
@@ -46,19 +31,19 @@ const DISPLAY_TITLE_TIERS: Record<DisplayTitleTier, DisplayTitleTierSpec> = {
     className: "text-[20px] font-semibold leading-tight tabular-nums",
     core: 5,
     halo: 10,
-    haloAlpha: 0.45,
+    haloAlpha: 0.2,
   },
   l: {
     className: "text-[32px] font-semibold leading-[1.1] tabular-nums",
     core: 6,
     halo: 12,
-    haloAlpha: 0.45,
+    haloAlpha: 0.2,
   },
   xl: {
-    className: "text-[64px] font-black leading-none tracking-[0.04em] tabular-nums",
+    className: "text-[64px] font-bold leading-none tracking-[0.02em] tabular-nums",
     core: 7,
     halo: 15,
-    haloAlpha: 0.3,
+    haloAlpha: 0.15,
   },
 };
 
@@ -72,11 +57,11 @@ export function displayTitleStyle(
   tier: DisplayTitleTier,
 ): {
   fontFamily: string;
-  filter: string;
+  textShadow: string;
 } {
   const { core, halo, haloAlpha } = DISPLAY_TITLE_TIERS[tier];
   return {
-    fontFamily: DISPLAY_TITLE_FONT_FAMILY,
-    filter: `drop-shadow(0 0 ${core}px color-mix(in srgb, ${glowColor} 78%, transparent)) drop-shadow(0 0 ${halo}px color-mix(in srgb, ${glowColor} ${Math.round(haloAlpha * 100)}%, transparent))`,
+    ...seasonTitleStyle,
+    textShadow: `${seasonTitleStyle.textShadow}, 0 0 ${core}px color-mix(in srgb, ${glowColor} 36%, transparent), 0 0 ${halo}px color-mix(in srgb, ${glowColor} ${Math.round(haloAlpha * 100)}%, transparent)`,
   };
 }

@@ -10,8 +10,6 @@ import {
   LocateFixed,
   Lock,
   Pencil,
-  Sunrise,
-  Sunset,
   Star,
   Trash2,
 } from "lucide-react";
@@ -49,7 +47,9 @@ import type { MenuItem } from "../ContextMenu";
 import type { DiaryEntrySummary, GrowthTask, GrowthTasksPayload } from "../../shared/models";
 import GrowthDiaryHeatmap from "./GrowthDiaryHeatmap";
 import { GrowthDiaryVaultEmpty } from "./GrowthDiaryVault";
-import GrowthDisplayTitle from "./GrowthDisplayTitle";
+import { YearHero } from "./CapabilityHeading";
+import { ChapterMark } from "./GrowthSectionHeading";
+import { seasonTitleStyle } from "./displayTitle";
 import { useDiaryVault } from "../../lib/diaryVault";
 import useDiaryMarks from "../../lib/useDiaryMarks";
 import useDiaryNames from "../../lib/useDiaryNames";
@@ -660,16 +660,9 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
       className="h-full overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable]"
     >
       <div className="mx-auto flex w-full max-w-6xl flex-col">
-        <header className="flex flex-wrap items-end justify-between gap-3 pb-6">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
-            <GrowthDisplayTitle
-              as="h2"
-              tier="l"
-              glowColor="var(--accent)"
-              className="text-primary"
-            >
-              {visibleYear}
-            </GrowthDisplayTitle>
+        <div className="pb-6">
+          <YearHero year={visibleYear} />
+          <div className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1 text-center">
             {!showError ? (
               <span className="text-control tabular-nums text-secondary">
                 {displayReady
@@ -688,7 +681,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
               </span>
             )}
           </div>
-        </header>
+        </div>
 
         {showError ? (
           <EmptyState
@@ -759,11 +752,9 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
                       ? { contentVisibility: "auto", containIntrinsicSize: "320px" }
                       : undefined}
                   >
-                    <h3 className="mb-2 flex items-baseline gap-2 px-2 text-lg font-semibold text-primary">
-                      {Number(month.slice(5)) <= 6
-                        ? <Sunrise aria-hidden size={17} className="self-center text-[var(--accent-text)]" />
-                        : <Sunset aria-hidden size={17} className="self-center text-[var(--accent-text)]" />}
-                      {monthLabel(month, lang)}
+                    <h3 className="mb-2 flex items-center gap-2.5 px-2 text-[var(--accent-text)]">
+                      <ChapterMark />
+                      <span className="text-lg font-semibold text-primary" style={seasonTitleStyle}>{monthLabel(month, lang)}</span>
                       <span className="text-caption font-normal tabular-nums text-tertiary">{items.length}</span>
                     </h3>
                     <ul>
@@ -790,13 +781,13 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
                               }
                               leading={(
                                 <span className="flex w-16 shrink-0 items-baseline gap-2 tabular-nums">
-                                  <span className="text-section font-semibold text-secondary">{entry.date.slice(-2)}</span>
+                                  <time dateTime={entry.date} className="text-section font-semibold text-secondary" style={seasonTitleStyle}>{entry.date.slice(-2)}</time>
                                   <span className="text-caption text-tertiary">{weekdayShort(entry.date, lang)}</span>
                                 </span>
                               )}
                               title={(
                                 <>
-                                  <span className={titleClass}>{name || excerpt || entry.title}</span>
+                                  <span className={titleClass} style={name ? seasonTitleStyle : undefined}>{name || excerpt || entry.title}</span>
                                   {name && excerpt && (
                                     <span className="mt-0.5 block truncate text-caption text-tertiary">{excerpt}</span>
                                   )}

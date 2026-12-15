@@ -23,6 +23,7 @@ import { dateKey, localDateTimeFromStamp } from "../../lib/dates";
 import { noteBaseMenuItems } from "../../lib/noteMenu";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeNoteDoc, noteDocId, noteKey } from "../../lib/workspace/types";
+import { hashColor } from "../../lib/colors";
 import { buildColorMenuItem } from "../ColorPicker";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import LibraryTitle, { LibraryCreateButton } from "./LibraryTitle";
@@ -317,9 +318,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       },
       buildColorMenuItem(t, {
         label: t["collections.groupColor"],
-        autoLabel: t["collections.colorAuto"],
-        autoSource: group.name,
-        current: group.color,
+        current: group.color || hashColor(group.name).bar,
         onSelect: (color) => handleSetGroupColor(selectedCollectionId, group.id, color),
       }),
       {

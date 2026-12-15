@@ -1,3 +1,4 @@
+import { TAG_COLORS } from "../lib/colors";
 import { useState } from "react";
 import { useT } from "../i18n";
 import PromptModal from "./PromptModal";
@@ -11,7 +12,7 @@ interface Props {
 
 export default function CreateGroupModal({ title, onSave, onClose }: Props) {
   const { t } = useT();
-  const [color, setColor] = useState("");
+  const [color, setColor] = useState(TAG_COLORS[0].bar);
 
   return (
     <PromptModal
@@ -21,7 +22,7 @@ export default function CreateGroupModal({ title, onSave, onClose }: Props) {
       onSubmit={(name) => onSave(name, color)}
       onClose={onClose}
     >
-      {(name) => <ColorSwatchPicker name={name} value={color} onChange={setColor} />}
+      <ColorSwatchPicker value={color} onChange={setColor} />
     </PromptModal>
   );
 }

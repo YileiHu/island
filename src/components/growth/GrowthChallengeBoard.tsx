@@ -15,7 +15,7 @@ import Button from "../Button";
 import DashedCard from "../DashedCard";
 import ItemRow from "../ItemRow";
 import { useElementSize } from "../useElementSize";
-import GrowthSectionHeading from "./GrowthSectionHeading";
+import { ChronicleHeading } from "./GrowthSectionHeading";
 import SelectButton from "../SelectButton";
 import SortableList from "../SortableList";
 import { useToolbarContribution } from "../toolbar/ToolbarProvider";
@@ -72,7 +72,7 @@ function SeasonSummary({ text }: { text: string }) {
 
   return (
     <section className="mt-6 max-w-[760px]">
-      <GrowthSectionHeading title={t["growth.seasonOutcomeLabel"]} />
+      <ChronicleHeading title={t["growth.seasonOutcomeLabel"]} />
       <p
         ref={body}
         className={`whitespace-pre-wrap break-words text-body leading-relaxed text-secondary ${expanded ? "" : "line-clamp-4"}`}
@@ -327,7 +327,7 @@ export default function GrowthChallengeBoard({
     <>
       {activeSeason && (
         <section ref={listRef}>
-          <GrowthSectionHeading
+          <ChronicleHeading
             title={t["growth.challenges"]}
             count={
               <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -458,7 +458,7 @@ export default function GrowthChallengeBoard({
 
       {activeSeason && (
         <section>
-          <GrowthSectionHeading title={t["growth.artifacts"]} count={seasonArtifacts.length} />
+          <ChronicleHeading title={t["growth.artifacts"]} count={seasonArtifacts.length} />
 
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-x-6 gap-y-8">
             {seasonArtifacts.length === 0 ? (

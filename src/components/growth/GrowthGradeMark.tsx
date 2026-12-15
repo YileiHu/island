@@ -2,13 +2,14 @@ import { useT } from "../../i18n";
 import {
   SSS_FILL,
   SSS_LETTER,
-  SSS_RAINBOW_CONIC,
+  SSS_RAINBOW_STOPS,
   SSS_TEXT_SHADOW,
   gradeColor,
 } from "../../lib/colors";
 import { levelGrade, levelIndex } from "../../lib/growth";
+import Badge from "../Badge";
 import GlowBadge from "../GlowBadge";
-import { displayTitleStyle, displayTitleTierClass } from "./displayTitle";
+import { DISPLAY_TITLE_FONT_FAMILY, displayTitleStyle, displayTitleTierClass } from "./displayTitle";
 import { LEVEL_NAME_KEYS } from "./labels";
 
 /**
@@ -16,10 +17,9 @@ import { LEVEL_NAME_KEYS } from "./labels";
  * <text>, so it cannot render this component; import these tokens there so
  * the letters keep the same weight and rhythm.
  */
-export const GRADE_MARK_FONT_FAMILY =
-  '"Grade Display", "Orbitron", "Arial Black", "Segoe UI Black", sans-serif';
-export const GRADE_MARK_FONT_WEIGHT = 900;
-export const GRADE_MARK_TRACKING = "0.04em";
+export const GRADE_MARK_FONT_FAMILY = DISPLAY_TITLE_FONT_FAMILY;
+export const GRADE_MARK_FONT_WEIGHT = 700;
+export const GRADE_MARK_TRACKING = "0.02em";
 
 /** Higher grades glow stronger; C is a quiet tint, SSS is the strongest. */
 const GRADE_GLOW = [0.16, 0.27, 0.38, 0.5, 0.64, 0.8] as const;
@@ -27,6 +27,9 @@ const GRADE_GLOW = [0.16, 0.27, 0.38, 0.5, 0.64, 0.8] as const;
 function gradeGlowIntensity(level: number): number {
   return GRADE_GLOW[levelIndex(level)];
 }
+
+// Keep the grade typography, including SSS, quiet in supporting text.
+export const quietGrade = "text-secondary [&>span]:!text-inherit [&>span]:![text-shadow:none]";
 
 type GradeMarkVariant = "text" | "chip" | "hero";
 type GradeMarkSize = "sm" | "md";
@@ -54,14 +57,15 @@ const NAME_SIZE: Record<GradeMarkSize, string> = {
   md: "text-body",
 };
 
+const rainbowBrush = `linear-gradient(105deg, ${SSS_RAINBOW_STOPS.map(
+  ([offset, color]) => `color-mix(in srgb, ${color} 76%, ${SSS_LETTER}) ${offset}`,
+).join(", ")})`;
+
 /**
  * One grade letter, three forms:
  * - `text`    — naked letter for inline copy / legends;
- * - `chip`    — the shared h-5 `GlowBadge` (SSS uses a black + rainbow chip);
+ * - `chip`    — the shared h-5 `GlowBadge` (SSS uses a rainbow brush);
  * - `hero`    — 64px naked letter for the capability detail header.
- *
- * SSS uses white glow in the naked forms; its chip keeps the black + rainbow
- * treatment so 10px text stays readable.
  */
 export default function GrowthGradeMark({
   level,
@@ -96,28 +100,21 @@ export default function GrowthGradeMark({
   if (variant === "chip") {
     if (grade === "SSS") {
       return (
-        <span
-          className={`inline-flex h-5 flex-shrink-0 rounded-chip ${className}`}
-          style={{ backgroundImage: SSS_RAINBOW_CONIC, padding: 1.5 }}
+        <Badge
+          className={`shrink-0 ${className}`}
+          style={{
+            color: SSS_FILL,
+            backgroundColor: SSS_LETTER,
+            backgroundImage: rainbowBrush,
+          }}
           title={label}
           aria-label={label}
         >
-          <span
-            className="inline-flex h-full items-center justify-center rounded-chip px-1.5 text-meta font-medium leading-none"
-            style={{ backgroundColor: SSS_FILL, color: SSS_LETTER }}
-          >
-            <span
-              style={{
-                fontFamily: GRADE_MARK_FONT_FAMILY,
-                fontWeight: GRADE_MARK_FONT_WEIGHT,
-                letterSpacing: GRADE_MARK_TRACKING,
-              }}
-            >
-              {grade}
-            </span>
-            {showName && <span className="ml-1 font-normal">{name}</span>}
+          <span style={{ fontFamily: GRADE_MARK_FONT_FAMILY, fontWeight: GRADE_MARK_FONT_WEIGHT, letterSpacing: GRADE_MARK_TRACKING }}>
+            {grade}
           </span>
-        </span>
+          {showName && <span className="font-normal">{name}</span>}
+        </Badge>
       );
     }
 
@@ -125,7 +122,6 @@ export default function GrowthGradeMark({
       <GlowBadge
         palette={palette}
         intensity={gradeGlowIntensity(level)}
-        borderWidth={1.5}
         title={label}
         className={className}
       >
@@ -138,8 +134,8 @@ export default function GrowthGradeMark({
   const hero = variant === "hero";
   const sovereign = grade === "SSS";
   const letter = sovereign ? sovereignStyle : gradeStyle;
-  const markStyle = hero
-    ? { color: letter.color, ...displayTitleStyle(sovereign ? SSS_LETTER : palette.bar, "xl") }
+  const markStyle = hero && !sovereign
+    ? { ...letter, ...displayTitleStyle(palette.bar, "xl") }
     : letter;
   return (
     <span

@@ -5,7 +5,8 @@ import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
 import Input from "../Input";
 import ItemRow from "../ItemRow";
-import GrowthSectionHeading from "./GrowthSectionHeading";
+import { ChronicleHeading } from "./GrowthSectionHeading";
+import { seasonTitleStyle } from "./displayTitle";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { dateKey } from "../../lib/dates";
@@ -105,7 +106,7 @@ export default function GrowthTasksCard({
     return (
       <section key={key} className="space-y-1">
         <div className="flex items-center gap-2 px-2">
-          <span className={`text-control font-semibold ${key === "overdue" ? "text-danger" : key === "today" ? "text-[var(--accent-text)]" : "text-secondary"}`}>
+          <span style={seasonTitleStyle} className={`text-control font-semibold ${key === "overdue" ? "text-danger" : key === "today" ? "text-[var(--accent-text)]" : "text-secondary"}`}>
             {t[`growth.tasks.group.${key}`]}
           </span>
           <span className="tabular-nums text-caption text-tertiary">{items.length}</span>
@@ -117,7 +118,7 @@ export default function GrowthTasksCard({
 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <GrowthSectionHeading title={t["growth.tasks.pending"]} count={tasks.open.length} />
+      <ChronicleHeading title={t["growth.tasks.pending"]} count={tasks.open.length} />
       <Input
         className="w-full min-w-0"
         value={title}
@@ -160,7 +161,7 @@ export default function GrowthTasksCard({
                       {completedOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                     </span>
                   }
-                  title={<span className="text-caption text-muted">{t["growth.tasks.completed"]}</span>}
+                  title={<span className="text-control font-semibold text-muted" style={seasonTitleStyle}>{t["growth.tasks.completed"]}</span>}
                   meta={
                     <span className="text-caption tabular-nums text-faint">
                       {tasks.completed.length}

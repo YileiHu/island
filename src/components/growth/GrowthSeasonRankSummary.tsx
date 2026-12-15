@@ -4,6 +4,8 @@ import { useT } from "../../i18n";
 import { daysUntil, shortDateRange } from "../../lib/dates";
 import type { GrowthSeason } from "../../shared/models";
 import { seasonPrestige, seasonRankDisplayIndex, seasonRankTotal } from "../../shared/seasonRank";
+import { seasonRankColor } from "../../lib/colors";
+import { seasonTitleStyle } from "./displayTitle";
 import GrowthRankBadge from "./GrowthRankBadge";
 import GrowthRankProgress, { GrowthRankStatus } from "./GrowthRankProgress";
 
@@ -67,7 +69,7 @@ export default function GrowthSeasonRankSummary({
       }
       title={
         <span className="flex min-w-0 flex-col gap-1">
-          <span className="truncate font-semibold text-primary" title={season.title}>
+          <span className="truncate text-section font-semibold text-primary" style={seasonTitleStyle} title={season.title}>
             {season.title}
           </span>
           <span className="flex flex-wrap items-baseline gap-x-2 text-caption">
@@ -79,7 +81,7 @@ export default function GrowthSeasonRankSummary({
           )}
           {rank ? (
             <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-caption tabular-nums text-tertiary">
-              <span className="tabular-nums text-secondary">
+              <span className="font-semibold tabular-nums" style={{ ...seasonTitleStyle, color: seasonRankColor(index).name }}>
                 {t["growth.rank.points"].replace("{points}", String(points))}
               </span>
               {showNext && !settled && (

@@ -30,7 +30,7 @@
 | `growth_season_rank` | 赛季分源累计与冻结段位 | 与赛季一对一，结算写入 `final_tier`。启动时在事务内更新旧表约束，保留累计积分和已冻结的段位；旧表或旧 v5 备份缺 `finalTier` 时写 null。挑战、校验、首次任务完成在各自事务内累计。 |
 | `growth_season_diary_days` | 已计分日记日期 | 本地日期主键，归属赛季，同一天最多一笔。备份只传日期及赛季归属。 |
 | `growth_challenges` | 挑战（Boss 战） | `status` = `open`/`passed`/`failed`/`abandoned`；`difficulty_level` 1–6（C–SSS，结算时按难度计分）；`sort_order` 是赛季内手动顺序（列表拖拽写回，0 起）；定义字段 `description`（概述）/ `criteria`（通过标准）；2.0.0 schema 不含 `goal`；`body` 是随时可编辑的 Markdown「过程」；`reflection` 是结算后的复盘；已结算行锁能力/赛季/难度，过程 / 复盘仍可更新；能力删除级联，赛季删除置空 |
-| `growth_artifacts` | 作品（可携带证明） | `kind` = `demo`（游戏 Demo）/`doc`/`software`/`release`（大版本更新）/`other`；`note` 是一句话介绍，`body` 是 Markdown 作品说明；`created_on` / `ended_on` 是本地日历起止日期（结束可空）；`url` 是历史链接列，表单不再编辑但详情仍可打开；封面与多图画廊的事实源是 `growth_media`（不提供自由裁剪）；能力删除级联；挑战删除后 `challenge_id` 置空 |
+| `growth_artifacts` | 作品（可携带证明） | `kind` = `demo`（游戏 Demo）/`doc`/`software`/`release`（大版本更新）/`other`；`note` 是一句话介绍，`body` 是 Markdown 作品说明；`created_on` / `ended_on` 是本地日历起止日期（结束可空）；旧库残留的 `url` 列不再读写，备份导入忽略此字段；封面与多图画廊的事实源是 `growth_media`（不提供自由裁剪）；能力删除级联；挑战删除后 `challenge_id` 置空 |
 | `growth_tasks` | 任务（唯一有日期的行动） | `scheduled_date` / `due_date` 本地日期闭区间；`completed_at` 为空即未完成；`first_completed_at` 记录首次完成，重新打开任务时保留；`capability_id` / `challenge_id` 可空（能力 / 挑战删除时 `SET NULL`），挂挑战时能力必须与挑战一致（挑战补齐空能力）；任务完成不改能力分 |
 | `growth_annual_notes` | 年度总结 | `year` UNIQUE（按年 upsert）；`summary`（一段文字） |
 | `growth_chronicle_entries` | 编年史大事 | `entry_month`（`YYYY-MM`，只到月）+ `text`（一句话纯文字）；按 `entry_month DESC, created_at DESC` 读取 |

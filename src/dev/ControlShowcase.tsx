@@ -773,12 +773,11 @@ function RowGallery() {
             <GrowthDomainBadge
               key={palette.key}
               color={palette.name}
-              className="text-caption"
             >
               {label}
             </GrowthDomainBadge>
           ))}
-          <GrowthDomainBadge className="text-caption">未分组</GrowthDomainBadge>
+          <GrowthDomainBadge>未分组</GrowthDomainBadge>
         </div>
         <p className="mt-3 text-meta text-faint">
           雷达与能力摘要共用的领域 chip：边框 / 文字走领域色，底为 surface；中性回退用于无领域。
@@ -1198,10 +1197,11 @@ function OverlayGallery() {
 // ---------------------------------------------------------------------------
 
 function DisplayTitleGallery() {
+  const { t } = useT();
   return (
     <Section
       title="Display title"
-      note="GrowthDisplayTitle 只接受 S / L / XL 三档；字体（Orbitron + Glow Sans SC）、档位排版和字形荧光不可拆。指定位置：S = 今天海报卡 / 作品详情 / 挑战详情；L = 赛季海报 / 能力详情名字 / 日记年份；XL = 编年史年份 / 能力详情等级字标。规则见 docs/architecture/growth.md。"
+      note="GrowthDisplayTitle 只接受 S / L / XL 三档；字体（Cinzel + 思源宋体）、档位排版和字形荧光不可拆。指定位置：S = 今天海报卡 / 作品详情 / 挑战详情；L = 能力详情名字 / 日记年份；XL = 编年史年份 / 能力详情等级字标。规则见 docs/architecture/growth.md。"
     >
       <div className="grid gap-4 lg:grid-cols-2">
         <Sample
@@ -1317,7 +1317,7 @@ function DisplayTitleGallery() {
                 glowColor="rgb(var(--c-primary))"
                 className="text-primary"
               >
-                至高天
+                {t["growth.levelName.6"]}
               </GrowthDisplayTitle>
             </div>
           </div>

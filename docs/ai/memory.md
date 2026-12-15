@@ -1,10 +1,10 @@
 # 项目记忆
 
-> 最后核对：v2.3.0（2026-12-14）。
+> 最后核对：v2.3.1（2026-12-15）。
 
 ## 1. 当前状态
 
-- 版本 `2.2.2`：Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3；安卓同步任务、日记和照片。UI 手动验收。
+- 版本 `2.3.1`：Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3；安卓同步任务、日记和照片。UI 手动验收。
 - 渲染层无 Node，DB / 文件走 `window.desktop` IPC。跨进程模型只在 `src/shared/models.ts`，`electron/database.ts` 映射为 camelCase + boolean。
 - 编辑器：Markdown 源码是唯一持久化；阅读 markdown-it、编辑 CodeMirror 6 decoration；块编辑走 `BlockSession` / container spec。frontmatter 在阅读与编辑视图都是只读卡片。
 - 笔记、PDF、白板、网页共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd`。每项最多属于一个收藏集。
@@ -47,8 +47,7 @@
 - **D-157** 日记改日期：右键「修改日期」移文件，拒绝覆盖已有日期；星标 / 名称随日期迁移。
 - **D-158** 日记标签工具栏：上一篇 / 下一篇用 `diary:adjacent` 跨年找最近非空条目并切换标签。
 - **D-159** 日记工具栏补充日记（`diary:dates` 禁用已有日期）；标签页日期后显示名称并加重命名；取消命名移入重命名弹窗。
-- **D-160** 品牌改名 Island（A 档）：只改展示名；`appId`、package name 保留。
-- **D-161** 内部契约中性化（B 档）：`window.desktop`、按功能命名的协议（`vault-file` / `pdf-cover` / `pdf-doc` / `pdf-asset` / `growth-cover`）、按模块命名的 DOM 事件、`.canvas-*` / `data-*` / markdown rule / 字体名去品牌；appId 保留。
+- **D-160 / D-161** 展示名改 Island，桥接用 `window.desktop`，协议、事件、样式、Markdown 规则与字体去品牌。身份后续见 D-164/165。
 - **D-162** 库内元数据只使用 `.vault-meta/`；2.0.0 起不再读取 `.prism`。
 - **D-163** 应用数据固定 userData `%APPDATA%\island`（开发版 `island-dev`），DB `app.db`，环境变量 `ISLAND_*`，备份 format `growth-backup`；2.0.0 起不迁移旧 profile/旧键。
 - **D-164** 内部身份：package name / `app.setName` → `island`；Windows 登录项键为 `island`；不再清理旧 `prism` 项。
@@ -101,17 +100,19 @@
 - **D-216** 全局搜索仅查普通库，Worker 只读。
 - **D-217** 资料库漏斗筛选，Ctrl+F 归编辑器。
 - **D-203 / D-218** 赛季目标、晋级时间线、来源分数筛选与按日分页。
+- **D-220** 界面与正文用系统字体，代码等宽，养成标题与等级用 Cinzel + 思源宋体。
+- **D-221** 能力星盘、分组名册、侧栏心得翻页。
+- **D-222** 编年史下半部采用年鉴布局。
+- 白板选目标复用全局搜索的结果行与键盘导航。
 
 ## 4. 历史决策
 - 查[索引](decisions-index.md)，按词搜[归档](decisions-archive.md)，勿通读。
 
 ## 5. 进行中 / 待办
-
 - 可选后续：编辑器/白板冒烟，评估固定 md smoke test 的 esbuild 依赖。
 
 ## 6. 更新协议
-
-- **小改**（调色、局部布局、单组件行为、普通 bugfix）：只改代码，不动文档。
+- **小改**不动文档。
 - **契约变化**（IPC/DB/设置/快捷键/主题/i18n）：`npm run docs` + `npm run docs:check`。
 - **功能/重构**：更新架构文档，最近决策加一行，旧结论移出索引、原文留档。
 - **发布**：更新 changelog 与版本；刷新「最后核对」；`npm run release:win`。

@@ -1,4 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
+import Badge from "../Badge";
+import { DISPLAY_TITLE_FONT_FAMILY } from "./displayTitle";
 
 interface Props {
   /** Domain palette `name` colour; omit for the neutral fallback. */
@@ -9,11 +11,9 @@ interface Props {
   title?: string;
   /** Radar hover raises the chip to the elevated surface. */
   elevated?: boolean;
-  /** Mix the domain colour into the background at this percentage. */
-  tintPercent?: number;
 }
 
-/** Rounded domain chip shared by the radar and the capability summary. */
+/** Brush-stroke domain label shared by the radar and the capability summary. */
 export default function GrowthDomainBadge({
   color,
   children,
@@ -21,28 +21,25 @@ export default function GrowthDomainBadge({
   style,
   title,
   elevated = false,
-  tintPercent,
 }: Props) {
-  const tint =
-    tintPercent !== undefined && color
-      ? `color-mix(in srgb, ${color} ${tintPercent}%, transparent)`
-      : undefined;
+  // An opaque surface keeps the radar's leader lines behind the lettering.
+  const surface = elevated ? "rgb(var(--c-elevated))" : "rgb(var(--c-surface))";
   return (
-    <span
+    <Badge
+      variant="outline"
       title={title}
-      className={`whitespace-nowrap rounded-chip border px-2 py-1 leading-none transition-colors ${
-        elevated ? "bg-elevated" : "bg-surface"
-      } ${
-        color ? "" : "border-strong/40 text-secondary"
-      } ${className}`}
+      className={`transition-colors ${className}`}
       style={{
-        lineHeight: 1,
-        ...(color ? { borderColor: color, color } : {}),
-        ...(tint ? { backgroundColor: tint } : {}),
+        fontFamily: DISPLAY_TITLE_FONT_FAMILY,
+        fontWeight: 600,
+        color,
+        backgroundColor: color
+          ? `color-mix(in srgb, ${color} ${elevated ? 22 : 12}%, ${surface})`
+          : surface,
         ...style,
       }}
     >
-      {children}
-    </span>
+      <span className="truncate">{children}</span>
+    </Badge>
   );
 }

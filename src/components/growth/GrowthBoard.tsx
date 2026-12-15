@@ -17,7 +17,8 @@ import { useElementSize } from "../useElementSize";
 import ChipTabs from "../ChipTabs";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
-import GrowthSectionHeading from "./GrowthSectionHeading";
+import CapabilityHeading from "./CapabilityHeading";
+import { seasonTitleStyle } from "./displayTitle";
 import { useToolbarContribution } from "../toolbar/ToolbarProvider";
 import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import GrowthDomainDistribution from "./GrowthDomainDistribution";
@@ -80,10 +81,12 @@ export default function GrowthBoard({
   const wide = width >= 860;
   const overview = filterDomainId === null;
   const [listRef, { width: listWidth }] = useElementSize<HTMLDivElement>();
-  // The header and ItemRow metadata use the same tracks, including after a resize.
-  const columns = listWidth < 360
-    ? "grid grid-cols-[3rem_3rem] items-center text-center text-caption"
-    : "grid grid-cols-[4rem_4rem] items-center text-center text-caption";
+  const paired = overview && listWidth >= 720;
+  // Keep both halves of the fixed header aligned with the rows in every domain.
+  const registerGrid = paired ? "grid grid-cols-2 gap-x-8" : "grid grid-cols-1";
+  const columns = paired || listWidth < 480
+    ? "grid shrink-0 grid-cols-[3rem_3rem] items-center text-center text-caption"
+    : "grid shrink-0 grid-cols-[4rem_4rem] items-center text-center text-caption";
   const [lens, setLens] = useState<CapabilityLens>("all");
   const menuActions = {
     splitMenu,
@@ -121,12 +124,6 @@ export default function GrowthBoard({
   );
 
 
-  // Weights are relative and need not sum to 1 (the domain modal says so), so
-  // the allocation bar normalizes them instead of clipping the tail.
-  const weightTotal = useMemo(
-    () => domains.reduce((total, domain) => total + domain.weight, 0) || 1,
-    [domains],
-  );
   const capabilityToolbar = useMemo(
     () => ({
       subtitle: (
@@ -183,16 +180,21 @@ export default function GrowthBoard({
   const capabilityList = (
     <section className={`flex min-h-0 min-w-0 flex-col ${wide ? "flex-1" : "shrink-0"}`}>
       <div className={wide ? "shrink-0 overflow-hidden pr-2 [scrollbar-gutter:stable]" : "shrink-0"}>
-        <GrowthSectionHeading title={t["growth.view.capabilities"]}>
-          <span className={`${columns} mr-2.5 text-tertiary`}>
-            <span>{t["growth.board.current"]}</span>
-            <span>{t["growth.target"]}</span>
-          </span>
-        </GrowthSectionHeading>
+        <CapabilityHeading title={t["growth.board.register"]} />
+        {visible.length > 0 && (
+          <div className={`${registerGrid} mb-1 px-0.5`}>
+            {Array.from({ length: paired ? 2 : 1 }, (_, index) => (
+              <span key={index} className={`${columns} mr-2 justify-self-end text-tertiary`}>
+                <span>{t["growth.board.current"]}</span>
+                <span>{t["growth.target"]}</span>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
       <div
         ref={listRef}
-        className={`motion-stagger space-y-4 ${wide ? "min-h-0 flex-1 overflow-y-auto pb-3 pr-2 [scrollbar-gutter:stable]" : ""}`}
+        className={`motion-stagger space-y-6 ${wide ? "min-h-0 flex-1 overflow-y-auto pb-3 pr-2 [scrollbar-gutter:stable]" : ""}`}
       >
         {visible.length === 0 ? (
           <EmptyState
@@ -206,22 +208,19 @@ export default function GrowthBoard({
         ) : (
           domainGroups.map(({ domain, rows }) => (
             <div key={domain.id}>
-              <h3 className="flex min-w-0 items-center gap-2 pb-1.5 pl-1 text-control font-semibold text-secondary">
+              <h3 className="flex min-w-0 items-center gap-2 pb-1.5 pl-1 text-body font-semibold text-secondary">
                 <span
                   aria-hidden
-                  className="size-1.5 shrink-0 rounded-full"
+                  className="size-1.5 shrink-0 rotate-45"
                   style={{ backgroundColor: tagColor(domain.theme as TagColorKey).bar }}
                 />
-                <span className="truncate" title={domain.name}>{domain.name}</span>
+                <span className="truncate" style={seasonTitleStyle} title={domain.name}>{domain.name}</span>
                 <span className="text-caption font-normal tabular-nums text-tertiary">{rows.length}</span>
+                <span aria-hidden className="ml-1 h-px flex-1 bg-gradient-to-r from-strong/70 to-transparent" />
               </h3>
-              <ul
-                aria-label={domain.name}
-                className="min-w-0 rounded-control p-0.5 ring-1 ring-inset ring-tint/[0.06]"
-                style={{ backgroundColor: "var(--c-card)" }}
-              >
+              <ul aria-label={domain.name} className={`${registerGrid} min-w-0 gap-y-1 p-0.5`}>
                 {rows.map((cap) => (
-                  <li key={cap.id} className="rounded-control even:bg-hover/30">
+                  <li key={cap.id} className="min-w-0">
                     <CapabilityRow
                       capability={cap}
                       columns={columns}
@@ -240,8 +239,7 @@ export default function GrowthBoard({
 
   return (
     <div ref={boardRef} className={`mx-auto flex h-full w-full max-w-screen-2xl flex-col gap-6 px-[clamp(16px,2.5%,36px)] py-5 [scrollbar-gutter:stable] ${wide ? "overflow-hidden" : "overflow-y-auto"}`}>
-      <div className="shrink-0 space-y-3">
-
+      <div className="shrink-0">
         <ChipTabs
           ariaLabel={t["growth.domains"]}
           allLabel={t["growth.view.overview"]}
@@ -254,7 +252,7 @@ export default function GrowthBoard({
               label: domain.name,
               meta: `${Math.round(domain.weight * 100)}%`,
               tone: {
-                background: `color-mix(in srgb, ${palette.bar} 20%, transparent)`,
+                background: palette.bg,
                 color: palette.name,
               },
             };
@@ -272,37 +270,15 @@ export default function GrowthBoard({
           }
         />
 
-        <div
-          className="flex h-1 w-full overflow-hidden rounded-chip bg-elevated/50"
-          role="img"
-          aria-label={t["growth.board.weightBar"]}
-        >
-          {domains.map((domain) => {
-            const dimmed = filterDomainId !== null && filterDomainId !== domain.id;
-            return (
-              <span
-                key={`weight-${domain.id}`}
-                title={`${domain.name} · ${Math.round(domain.weight * 100)}%`}
-                className="transition-opacity"
-                style={{
-                  width: `${(domain.weight / weightTotal) * 100}%`,
-                  backgroundColor: tagColor(domain.theme as TagColorKey).bar,
-                  opacity: dimmed ? 0.22 : 1,
-                }}
-              />
-            );
-          })}
-        </div>
       </div>
 
       <div className={`flex ${wide ? "min-h-0 flex-1" : "shrink-0 flex-col-reverse"} ${wide ? "gap-[clamp(32px,4%,64px)]" : "gap-6"}`}>
-        <div className={`flex min-w-0 flex-col ${wide ? "min-h-0 w-[clamp(320px,39%,520px)] shrink-0 overflow-y-auto" : ""}`}>
+        <div className={`flex min-w-0 flex-col ${wide ? "min-h-0 w-[clamp(320px,42%,520px)] shrink-0 overflow-y-auto" : ""}`}>
           <GrowthDomainDistribution
             domains={domains}
             capabilities={capabilities}
             domain={overview ? undefined : shownDomains[0]}
             onOpen={onOpen}
-            onOverview={() => onFilterDomain(null)}
           />
         </div>
         {!wide && <div aria-hidden className="mx-3 h-px shrink-0 bg-strong/60" />}
@@ -387,7 +363,7 @@ function CapabilityRow({
   ].filter(Boolean).join(" · ");
   const grade = (
     <span ref={gradeRef} className="inline-flex justify-self-center">
-      <GrowthGradeMark level={capability.level} size="md" />
+      <GrowthGradeMark level={capability.level} variant="chip" />
     </span>
   );
 
@@ -404,7 +380,7 @@ function CapabilityRow({
       meta={(
         <span className={columns}>
           {grade}
-          <span className={target ? "font-medium text-secondary" : "text-faint"}>{target ?? "—"}</span>
+          <span className={target ? "font-semibold text-secondary" : "text-faint"} style={seasonTitleStyle}>{target ?? "—"}</span>
         </span>
       )}
     />

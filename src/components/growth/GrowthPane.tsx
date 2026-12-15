@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { Columns3, ExternalLink, Flag, Gauge, Pencil, Sprout } from "lucide-react";
+import { Columns3, Flag, Gauge, Pencil, Sprout } from "lucide-react";
 import type { GrowthTab, PaneProps } from "../../lib/workspace/types";
 import { createSessionSlot } from "../../lib/workspace/sessions";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
@@ -30,6 +30,7 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
     setReviewTarget, setResolveTarget, visit,
   } = useGrowth();
   const { selected, challenge, artifact } = resolveGrowthTab(data, tab);
+  const capabilityLevel = data?.capabilities.find(item => item.id === (challenge ?? artifact)?.capabilityId)?.level;
   const linked = artifact && challenges.find((item) => item.id === artifact.challengeId);
   const seasonId = challenge?.seasonId ?? linked?.seasonId ?? null;
   const parent = tab.detailKind === "capability" ? "capabilities" : "challenges";
@@ -48,11 +49,6 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
       ),
       trailing: (
         <>
-          {artifact?.url.trim() && (
-            <Button variant="ghost" size="xs" onClick={() => void window.desktop.openUrl(artifact.url)}>
-              <ExternalLink size={14} />{t["growth.artifactOpenLink"]}
-            </Button>
-          )}
           {(selected || challenge || artifact) && (
             <Button variant="ghost" size="xs" onClick={() => {
               if (selected) setCapabilityModal({ open: true, capability: selected });
@@ -138,6 +134,7 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
         )}
         {challenge && (
           <GrowthChallengeDetail
+            capabilityLevel={capabilityLevel}
             challenge={challenge}
             artifacts={artifacts}
             tasks={[...tasks.open, ...tasks.completed]}
@@ -157,7 +154,7 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
           />
         )}
         {artifact && (
-          <GrowthArtifactDetail artifact={artifact} challenges={challenges} seasons={seasons}
+          <GrowthArtifactDetail capabilityLevel={capabilityLevel} artifact={artifact} challenges={challenges} seasons={seasons}
             onOpenChallenge={openChallenge} onOpenCapability={openCapabilityById} />
         )}
       </div>

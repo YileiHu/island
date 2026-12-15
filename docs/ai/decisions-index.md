@@ -55,7 +55,10 @@
 - D-090 `ScrollFade` 只用于整个 modal 正文区。
 - D-097 主题作者模型：主题数据在 `src/shared/themes.ts`，组件不写主题特例。
 - D-106 虚线占位统一 `DashedCard`。
-- D-109 / D-112 / D-114 等级字母使用 `GrowthGradeMark` / Orbitron；C–SS 配色整体下移一档，SSS 黑底 + 彩虹；text / display 是裸字。
+- D-109 / D-112 / D-114 等级字母使用 `GrowthGradeMark`；C–SS 配色整体下移一档，SSS 黑底 + 彩虹；text / hero 是裸字。
+- D-222 编年史上半部恢复原布局，年度大事按月串联，作品元信息在标题下方，全部视图保留连续赛季徽章墙。
+- D-221 能力总览用固定半径星盘、常显等级释义和无底板名册。详情仅领域徽章用领域色，心得移到侧栏逐条翻阅，校准用月桂并列对照。
+- D-220 界面与 Markdown 共用 Sans，代码 Mono，养成展示字统一为 Cinzel + 思源宋体，等级与雷达共用 700 字重、0.02em 字距。
 - D-123 / D-127 / D-128 图片槽统一原生滚动条 / `.image-tile`；底板用 `SectionCard`（2026-12 起，`.surface-inset` 已删除）。
 - D-148 图片控件不在图片上叠按钮；更换 / 移除放在图片下方控制栏。
 - D-191 资料库创建入口常驻；侧栏折叠与分屏焦点见 [渲染层](../architecture/renderer.md)。

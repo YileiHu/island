@@ -9,12 +9,16 @@ import {
   Bold,
   ExternalLink,
   StickyNote,
-  X,
+  Link2,
+  RefreshCw,
+  Unlink,
 } from "lucide-react";
 import { useT } from "../../i18n";
 import type { CanvasNode, CanvasTextAlign, CanvasVerticalAlign } from "../../lib/canvas/model";
 import { targetTitle } from "../../lib/canvas/targets";
-import { AUTO_SWATCH_COLOR, ColorSwatchPicker } from "../ColorPicker";
+import CanvasDetailPanel, { CanvasColorField } from "./CanvasDetailPanel";
+import TargetIcon from "./TargetIcon";
+import SegmentedToggle from "../SegmentedToggle";
 import Button from "../Button";
 import { Textarea } from "../Input";
 
@@ -70,40 +74,30 @@ export default function NodeDetailPanel({
   };
 
   return (
-    <div className="panel-floating">
-      <div className="flex items-center gap-1.5 px-2.5 h-8 border-b border-line/50 flex-shrink-0">
-        <StickyNote size={13} className="text-muted flex-shrink-0" />
-        <span className="text-caption font-medium text-secondary flex-1 truncate">
-          {t["canvas.nodeDetail"]}
-        </span>
-        <Button variant="ghost" size="icon-xs" onClick={onClose} title={t["editor.closeTab"]}>
-          <X size={13} />
-        </Button>
+    <CanvasDetailPanel icon={StickyNote} title={t["canvas.nodeDetail"]} onClose={onClose}>
+      <div>
+        <label className="field-label">{t["canvas.text"]}</label>
+        <Textarea
+          value={text}
+          rows={3}
+          spellCheck={false}
+          placeholder={t["canvas.textPlaceholder"]}
+          onChange={(event) => setText(event.target.value)}
+          onBlur={commitText}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
+          }}
+          className="w-full resize-none"
+        />
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
-        <div>
-          <label className="field-label">{t["canvas.text"]}</label>
-          <Textarea
-            value={text}
-            rows={2}
-            spellCheck={false}
-            placeholder={t["canvas.textPlaceholder"]}
-            onChange={(event) => setText(event.target.value)}
-            onBlur={commitText}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                event.currentTarget.blur();
-              }
-            }}
-            className="w-full resize-none"
-          />
-        </div>
-
-        <div>
-          <label className="field-label">{t["canvas.textStyle"]}</label>
-          <div className="flex items-center gap-1">
+      <div>
+        <label className="field-label">{t["canvas.textStyle"]}</label>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 justify-items-center [&>button]:max-w-full">
             <Button
               variant="ghost"
               size="icon-sm"
@@ -131,7 +125,8 @@ export default function NodeDetailPanel({
             >
               <AlignRight size={15} />
             </Button>
-            <span className="mx-0.5 h-4 w-px bg-line/60" />
+          </div>
+          <div className="grid grid-cols-3 justify-items-center [&>button]:max-w-full">
             <Button
               variant="ghost"
               size="icon-sm"
@@ -160,84 +155,96 @@ export default function NodeDetailPanel({
               <AlignVerticalJustifyEnd size={15} />
             </Button>
           </div>
-          <div className="mt-1 flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              active={node.bold}
-              onClick={() => onChangeBold(!node.bold)}
-              title={t["canvas.bold"]}
-            >
-              <Bold size={15} />
-            </Button>
-            <span className="mx-0.5 h-4 w-px bg-line/60" />
-            {FONT_SIZE_OPTIONS.map((size) => (
-              <Button
-                key={size}
-                variant="ghost"
-                size="xs"
-                active={node.fontSize === size}
-                onClick={() => onChangeFontSize(size)}
-                title={`${t["canvas.fontSize"]} ${size}px`}
-              >
-                {size}
-              </Button>
-            ))}
-          </div>
         </div>
-
-        <div>
-          <label className="field-label">{t["canvas.target"]}</label>
-          {node.target ? (
-            <div className="space-y-1.5">
-              <p className="text-caption text-secondary break-all">{targetTitle(node.target)}</p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Button variant="secondary" size="xs" onClick={onOpenTarget}>
-                  <ExternalLink size={12} />
-                  {t["canvas.openTargetShort"]}
-                </Button>
-                <Button variant="ghost" size="xs" onClick={onChangeTarget}>
-                  {t["canvas.changeTargetShort"]}
-                </Button>
-                <Button variant="ghost" size="xs" onClick={onUnlinkTarget}>
-                  {t["canvas.unlinkTarget"]}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              <p className="text-caption text-faint">{t["canvas.noTarget"]}</p>
-              <Button variant="secondary" size="xs" onClick={onChangeTarget}>
-                <ExternalLink size={12} />
-                {t["canvas.linkTarget"]}
-              </Button>
-            </div>
-          )}
-        </div>
-
-        <div>
-          <label className="field-label">{t["canvas.color"]}</label>
-          <ColorSwatchPicker
-            name={node.text || node.id}
-            value={node.color}
-            autoBar={AUTO_SWATCH_COLOR}
-            onChange={onChangeColor}
-          />
-        </div>
-
-        <div>
-          <label className="field-label">{t["canvas.notes"]}</label>
-          <Textarea
-            value={notes}
-            rows={4}
-            spellCheck={false}
-            placeholder={t["canvas.notesPlaceholder"]}
-            onChange={(event) => setNotes(event.target.value)}
-            onBlur={commitNotes}
-            className="w-full resize-none text-caption"
+        <div className="mt-1.5 flex items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            active={node.bold}
+            onClick={() => onChangeBold(!node.bold)}
+            title={t["canvas.bold"]}
+          >
+            <Bold size={15} />
+          </Button>
+          <SegmentedToggle
+            value={String(node.fontSize)}
+            onChange={(size) => onChangeFontSize(Number(size))}
+            className="min-w-0 flex-1 [&>button]:px-0"
+            options={FONT_SIZE_OPTIONS.map((size) => ({
+              value: String(size),
+              label: String(size),
+              title: `${t["canvas.fontSize"]} ${size}px`,
+            }))}
           />
         </div>
       </div>
-    </div>
+
+      <CanvasColorField value={node.color} onChange={onChangeColor} />
+
+      <div>
+        <div className="mb-1.5 flex min-h-6 items-center gap-1">
+          <span className="flex-1 text-caption font-medium text-tertiary">{t["canvas.target"]}</span>
+          {node.target && (
+            <>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                title={t["canvas.changeTarget"]}
+                aria-label={t["canvas.changeTarget"]}
+                onClick={onChangeTarget}
+              >
+                <RefreshCw size={13} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                title={t["canvas.unlinkTarget"]}
+                aria-label={t["canvas.unlinkTarget"]}
+                onClick={onUnlinkTarget}
+              >
+                <Unlink size={13} />
+              </Button>
+            </>
+          )}
+        </div>
+        {node.target ? (
+          <Button
+            variant="secondary"
+            size="xs"
+            className="min-h-9 w-full !gap-2 text-left"
+            title={targetTitle(node.target)}
+            aria-label={t["canvas.openTarget"] + " " + targetTitle(node.target)}
+            onClick={onOpenTarget}
+          >
+            <TargetIcon node={node} size={15} className="text-accent" />
+            <span className="line-clamp-2 min-w-0 flex-1 break-all">{targetTitle(node.target)}</span>
+            <ExternalLink size={13} className="shrink-0 text-muted" />
+          </Button>
+        ) : (
+          <Button
+            variant="secondary"
+            size="xs"
+            className="min-h-9 w-full border-dashed !gap-2"
+            onClick={onChangeTarget}
+          >
+            <Link2 size={15} />
+            {t["canvas.linkTarget"]}
+          </Button>
+        )}
+      </div>
+
+      <div>
+        <label className="field-label">{t["canvas.notes"]}</label>
+        <Textarea
+          value={notes}
+          rows={4}
+          spellCheck={false}
+          placeholder={t["canvas.notesPlaceholder"]}
+          onChange={(event) => setNotes(event.target.value)}
+          onBlur={commitNotes}
+          className="w-full resize-none text-caption"
+        />
+      </div>
+    </CanvasDetailPanel>
   );
 }

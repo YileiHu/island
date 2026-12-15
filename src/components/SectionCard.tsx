@@ -1,6 +1,7 @@
 import type { HTMLAttributes, ReactNode, Ref } from "react";
 import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 import type { PaletteColor } from "../lib/colors";
+import foliage from "../assets/card-foliage.svg";
 import Button from "./Button";
 
 interface Props {
@@ -64,7 +65,7 @@ export default function SectionCard({
     <div
       ref={cardRef}
       style={{ ...(fullTint ? { backgroundColor: fullTint } : {}), ...style }}
-      className={`border rounded-card bg-[var(--c-card)] overflow-hidden transition-colors ${
+      className={`border rounded-control bg-[var(--c-card)] overflow-hidden transition-colors ${
         overlay
           ? "shadow-drag border-[var(--accent)]"
           : accent
@@ -78,11 +79,21 @@ export default function SectionCard({
           ref={headerRef}
           onClick={headerClickToggles ? onToggle : undefined}
           onContextMenu={onHeaderContextMenu}
-          className={`flex items-center gap-2 px-3 h-10 flex-shrink-0 ${
+          className={`relative isolate flex items-center gap-2 px-3 h-11 flex-shrink-0 ${
             headerClickToggles && onToggle ? "cursor-pointer" : ""
           } ${accent ? "bg-[var(--accent-muted)]" : ""}`}
           style={tintColor ? { backgroundColor: tintColor.tint } : undefined}
         >
+          {tintColor && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-[62%] max-w-[310px] opacity-[0.06]"
+              style={{
+                backgroundImage: `linear-gradient(to right, transparent, ${tintColor.name} 75%)`,
+                mask: `url("${foliage}") right center / auto 100% repeat-x`,
+              }}
+            />
+          )}
           {onToggle && (
             <Button
               variant="ghost"
@@ -101,8 +112,8 @@ export default function SectionCard({
             />
           )}
           <span
-            className={`text-body font-semibold truncate min-w-0 ${tintColor || accent ? "" : "text-primary"}`}
-            style={headerColor ? { color: headerColor } : undefined}
+            className="min-w-0 truncate text-section font-semibold tracking-[0.04em] text-primary"
+            style={{ fontFamily: "var(--font-display)", color: headerColor }}
           >
             {title}
           </span>

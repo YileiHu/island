@@ -391,7 +391,7 @@ export function useBlockToolbar(
     const itemControls = items.map((item) => item.children ? (
       <SelectButton key={item.label} value={String(item.children.findIndex((child) => child.checked))}
         placeholder={item.label} ariaLabel={item.label} variant="pill"
-        className="w-28 shrink-0" keyboard
+        className="w-32 shrink-0" keyboard
         options={item.children.map((child, index) => ({ value: String(index), label: child.label, icon: child.icon }))}
         onChange={(value) => item.children?.[Number(value)]?.onClick?.()} />
     ) : (

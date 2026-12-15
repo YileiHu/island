@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { DISPLAY_TITLE_FONT_FAMILY } from "./displayTitle";
 import FloatingTooltip from "../FloatingTooltip";
 import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
@@ -79,15 +80,15 @@ export default function GrowthSeasonTimeline({
           <span
             key={label.key}
             className="pointer-events-none absolute top-0 -translate-x-1/2 whitespace-nowrap text-caption tabular-nums text-tertiary"
-            style={{ left: label.center }}
+            style={{ left: label.center, fontFamily: DISPLAY_TITLE_FONT_FAMILY }}
           >
             {label.text}
           </span>
         ))}
-        <div className="relative h-0.5 rounded-full bg-tint/20">
+        <div className="relative h-px bg-strong/70">
           <span
             aria-hidden
-            className="absolute inset-y-0 left-0 rounded-full bg-tint"
+            className="absolute inset-y-0 left-0 bg-[var(--accent-text)]"
             style={{ width: `${progress * 100}%` }}
           />
           {groups.map((group, index) => {
@@ -112,7 +113,7 @@ export default function GrowthSeasonTimeline({
                 style={{ left: left - start, width: start + end }}
               >
                 <span
-                  className="pointer-events-none absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-1 ring-base"
+                  className="pointer-events-none absolute top-1/2 size-[7px] -translate-x-1/2 -translate-y-1/2 rotate-45 ring-1 ring-base"
                   style={{ left: start, backgroundColor: group.color }}
                 />
                 {hovered === group.date && (
@@ -129,7 +130,7 @@ export default function GrowthSeasonTimeline({
             );
           })}
         </div>
-        <div className="mt-2 flex justify-between text-caption tabular-nums text-tertiary">
+        <div className="mt-2 flex justify-between text-caption tabular-nums text-tertiary" style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY }}>
           <span>{shortDateKey(startDate)}</span>
           <span>{shortDateKey(endDate)}</span>
         </div>

@@ -2,11 +2,12 @@ import { useMemo } from "react";
 import { useT } from "../../i18n";
 import { LEVEL_GRADES, capabilityDisplay, domainRadarAxes, levelScore } from "../../lib/growth";
 import { tagColor, type TagColorKey } from "../../lib/colors";
-import Button from "../Button";
-import GrowthGradeMark from "./GrowthGradeMark";
+import GrowthGradeMark, { quietGrade } from "./GrowthGradeMark";
 import type { GrowthCapability, GrowthDomain } from "../../shared/models";
 import { LEVEL_HINT_KEYS, LEVEL_NAME_KEYS } from "./labels";
-import GrowthSectionHeading from "./GrowthSectionHeading";
+import CapabilityHeading from "./CapabilityHeading";
+import EmptyState from "../EmptyState";
+import { DISPLAY_TITLE_FONT_FAMILY } from "./displayTitle";
 import GrowthRadar from "./GrowthRadar";
 
 interface Props {
@@ -14,10 +15,9 @@ interface Props {
   capabilities: GrowthCapability[];
   domain?: GrowthDomain;
   onOpen: (capability: GrowthCapability) => void;
-  onOverview: () => void;
 }
 
-export default function GrowthDomainDistribution({ domains, capabilities, domain, onOpen, onOverview }: Props) {
+export default function GrowthDomainDistribution({ domains, capabilities, domain, onOpen }: Props) {
   const { t } = useT();
   const palette = domain ? tagColor(domain.theme as TagColorKey) : undefined;
   // List filters never narrow the radar.
@@ -32,25 +32,16 @@ export default function GrowthDomainDistribution({ domains, capabilities, domain
   }, [domains, capabilities, domain]);
 
   return (
-    <section className="growth-card-in flex min-w-0 flex-col grow shrink-0">
-      <GrowthSectionHeading title={domain ? t["growth.domainRadar.title"] : t["growth.overview.domains"]}>
-        <Button variant="ghost" size="xs" className={domain ? undefined : "invisible"} onClick={onOverview}>
-          {t["growth.view.overview"]}
-        </Button>
-      </GrowthSectionHeading>
-      {/* The section fills its column; `my-auto` centers the radar + legend group
-          when there is spare height and collapses to 0 when the content is
-          taller (safe for short windows, unlike justify-center). The radar
-          keeps its natural square and the legend sits directly underneath, so
-          neither floats in its own flexible box. */}
-      <div className="my-auto">
-        <div className="mx-auto aspect-square w-full max-w-[436px]">
-          {domain && axes.length < 3 ? (
-            <p className="grid h-full place-items-center text-center text-caption text-muted">
-              {t["growth.domainRadar.needThree"]}
-            </p>
+    <section className="growth-card-in min-w-0 shrink-0">
+      <CapabilityHeading title={domain?.name ?? t["growth.overview.domains"]} />
+      <div className="mx-auto max-w-[480px]">
+        <div className="w-full">
+          {axes.length < 3 ? (
+            <EmptyState size="card" text={domain ? t["growth.domainRadar.needThree"] : t["growth.board.needDomains"]} />
           ) : (
+            <div className="aspect-square">
               <GrowthRadar
+                stableRadius
                 axes={axes}
                 color={palette?.bar}
                 chipColor={palette?.name}
@@ -60,23 +51,25 @@ export default function GrowthDomainDistribution({ domains, capabilities, domain
                   if (target) onOpen(target);
                 } : undefined}
               />
+            </div>
           )}
         </div>
-        <ul className="mx-auto mt-4 max-w-[560px] shrink-0 space-y-3">
+        <h3 className="mt-3 text-center text-caption font-medium tracking-widest text-tertiary" style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY }}>
+          {t["growth.board.grades"]}
+        </h3>
+        <ol className="mx-auto mt-2 max-w-md space-y-2 text-caption leading-relaxed">
           {LEVEL_GRADES.map((grade, index) => (
-            <li key={grade} className="flex items-center gap-3 text-caption">
-              {/* Grade letter with its name stacked underneath, so the
-                  description gets the rest of the row without table rules. */}
-              <span className="flex w-16 flex-shrink-0 flex-col items-center gap-0.5">
-                <GrowthGradeMark level={index + 1} size="md" />
-                <span className="whitespace-nowrap tabular-nums text-secondary">
+            <li key={grade} className="grid grid-cols-[2rem_minmax(0,1fr)] items-baseline gap-2">
+              <GrowthGradeMark level={index + 1} className={`${quietGrade} justify-self-center`} />
+              <p className="text-tertiary [text-wrap:pretty]">
+                <span className="mr-2 font-medium text-secondary" style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY }}>
                   {t[LEVEL_NAME_KEYS[index]]}
                 </span>
-              </span>
-              <span className="min-w-0 leading-relaxed text-muted">{t[LEVEL_HINT_KEYS[index]]}</span>
+                {t[LEVEL_HINT_KEYS[index]]}
+              </p>
             </li>
           ))}
-        </ul>
+        </ol>
       </div>
     </section>
   );

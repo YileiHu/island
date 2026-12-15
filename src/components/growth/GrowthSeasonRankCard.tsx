@@ -9,7 +9,8 @@ import { splitSeasonTitle } from "../../lib/growth";
 import { daysUntil } from "../../lib/dates";
 import type { GrowthSeason } from "../../shared/models";
 import { SEASON_RANKS, seasonRankDisplayIndex, seasonRankTotal, seasonPrestige } from "../../shared/seasonRank";
-import { ENGRAVED_FONT, seasonTitleStyle } from "./displayTitle";
+import { seasonTitleStyle } from "./displayTitle";
+import { ChapterMark } from "./GrowthSectionHeading";
 import GrowthRankBadge from "./GrowthRankBadge";
 import GrowthRankGuideModal from "./GrowthRankGuideModal";
 import GrowthRankProgress, { GrowthRankStatus } from "./GrowthRankProgress";
@@ -80,11 +81,12 @@ export default function GrowthSeasonRankCard({
         )}
         <div className="w-full min-w-0">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-section font-bold tracking-widest text-primary" style={{ fontFamily: ENGRAVED_FONT }}>
-              {code}
-            </span>
-            <span className="whitespace-nowrap text-control font-medium tabular-nums text-secondary">
-              {quarter}
+            <span className="inline-flex items-center gap-2.5 whitespace-nowrap tabular-nums" style={seasonTitleStyle}>
+              <span className="text-section font-bold tracking-widest text-primary" style={{ color: rank ? palette.name : undefined }}>
+                {code}
+              </span>
+              <ChapterMark />
+              <span className="text-control font-semibold tracking-wide text-secondary">{quarter}</span>
             </span>
             {import.meta.env.DEV && rank && (
               <span className="flex items-center gap-1 text-caption text-muted">

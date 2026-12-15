@@ -1,10 +1,10 @@
 import { Sparkle } from "lucide-react";
-import { memo, useId, useMemo } from "react";
+import { useId } from "react";
 import { useT } from "../../i18n";
 import { SEASON_RANK_COLORS, seasonRankColor, type SeasonRankColor } from "../../lib/colors";
 import { PRESTIGE_STAR_STEP, SEASON_RANKS, seasonPrestige, seasonRankIndex } from "../../shared/seasonRank";
 import { useElementSize } from "../useElementSize";
-import { ENGRAVED_FONT, seasonTitleStyle } from "./displayTitle";
+import { DISPLAY_TITLE_FONT_FAMILY, seasonTitleStyle } from "./displayTitle";
 
 const maxPoints = SEASON_RANKS[SEASON_RANKS.length - 1].minimum + PRESTIGE_STAR_STEP;
 const checkpoints = [...SEASON_RANKS, { key: null, minimum: maxPoints }];
@@ -12,11 +12,10 @@ const bands = SEASON_RANKS.map(({ minimum }, index) => ({
   start: minimum / maxPoints,
   end: checkpoints[index + 1].minimum / maxPoints,
 }));
-const rankFill = ({ name, bar }: SeasonRankColor) => `color-mix(in srgb, ${name} 58%, ${bar})`;
 const highlight = "light-dark(rgb(var(--c-surface)), rgb(var(--c-tint)))";
 const obsidian = (light: number) =>
   `color-mix(in srgb, light-dark(rgb(var(--c-strong)), rgb(var(--c-primary))) ${light}%, rgb(var(--c-overlay)))`;
-// Age the badge gold with pewter so the setting stays quieter than the stones.
+// Age the badge gold with pewter so the setting stays quieter than the enamel.
 const gilt = `color-mix(in srgb, ${SEASON_RANK_COLORS.gold.bar} 42%, ${SEASON_RANK_COLORS.silver.bar})`;
 const burnish = `color-mix(in srgb, ${gilt} 52%, ${highlight})`;
 const patina = `color-mix(in srgb, ${gilt} 56%, ${obsidian(9)})`;
@@ -29,75 +28,6 @@ const compactSheen = `linear-gradient(78deg,
   transparent 55%,
   color-mix(in srgb, ${highlight} 50%, transparent) 60%,
   transparent 77%)`;
-
-// Stagger small groups of faces, with only two groups catching a bright glint.
-const facetCycles = [
-  { seconds: 6.7, delay: 1.2, peak: 0.68 },
-  { seconds: 4.9, delay: 3.5, peak: 0.36 },
-  { seconds: 7.6, delay: 0.6, peak: 0.42 },
-  { seconds: 5.3, delay: 2.1, peak: 0.38 },
-  { seconds: 7.9, delay: 5.8, peak: 0.72 },
-  { seconds: 6.1, delay: 4.7, peak: 0.4 },
-  { seconds: 4.4, delay: 0.9, peak: 0.34 },
-  { seconds: 7.2, delay: 3.2, peak: 0.44 },
-];
-const staticTones = [0.04, 0.32, 0.24, 0.46];
-
-// Build a strip of irregular crystals. Adjacent cells share their slanted
-// edges. Coordinates depend only on the cell index, never on the score.
-function crystalPaths(width: number) {
-  const paths = Array<string>(staticTones.length + facetCycles.length).fill("");
-  let top = 0;
-  let bottom = 0;
-  for (let i = 0; Math.min(top, bottom) < width; i++) {
-    const nextTop = top + Math.round(26 + 10 * Math.sin(i * 2.39));
-    const nextBottom = nextTop + Math.round(8 * Math.cos(i * 1.73));
-    const y = 6 + Math.round(3 * Math.cos(i * 2.7));
-    const left = top + (bottom - top) * y / 12;
-    const right = nextTop + (nextBottom - nextTop) * y / 12;
-    const center = `${Math.round(left + (right - left) * (0.5 + 0.24 * Math.sin(i * 4.1)))} ${y}`;
-    const corners = [`${top} 0`, `${nextTop} 0`, `${nextBottom} 12`, `${bottom} 12`];
-    // Keep the pattern stable on resize without lighting every nth face together.
-    const seed = Math.sin((i + 1) * 7.31) * 10000;
-    const group = Math.floor((seed - Math.floor(seed)) * facetCycles.length);
-    const tones = [staticTones.length + group, i % 3, 2 + i % 2, (i * 3 + 1) % 4];
-    tones.forEach((tone, j) => {
-      paths[tone] += `M${corners[j]}L${center}L${corners[(j + 1) % 4]}Z`;
-    });
-    top = nextTop;
-    bottom = nextBottom;
-  }
-  return paths;
-}
-
-const RankCrystal = memo(function RankCrystal({ width, active }: { width: number; active: boolean }) {
-  const paths = useMemo(() => crystalPaths(width), [width]);
-  return (
-    <g opacity=".32">
-      {paths.map((d, i) => {
-        if (!d) return null;
-        const cycle = facetCycles[i - staticTones.length];
-        if (!cycle) {
-          return <path key={i} d={d} fill={i < 2 ? highlight : "rgb(var(--c-overlay))"} opacity={staticTones[i]} />;
-        }
-        return (
-          <path
-            key={i}
-            d={d}
-            fill={highlight}
-            fillOpacity={cycle.peak}
-            opacity={0.62}
-            className={active ? "motion-safe:animate-[growth-rank-facet_7s_ease-in-out_infinite] [[inert]_&]:[animation-play-state:paused]" : undefined}
-            style={active ? {
-              animationDuration: `${cycle.seconds}s`,
-              animationDelay: `-${cycle.delay}s`,
-            } : undefined}
-          />
-        );
-      })}
-    </g>
-  );
-});
 
 function RailMaterials({ id }: { id: string }) {
   return (
@@ -124,7 +54,7 @@ function RailMaterials({ id }: { id: string }) {
         <stop offset=".81" stopColor={burnish} stopOpacity=".28" />
         <stop offset="1" stopColor={recess} stopOpacity=".55" />
       </linearGradient>
-      {/* Keep the brushed grain off the animated facets and moving jewel. */}
+      {/* Keep the brushed grain off the enamel and moving jewel. */}
       <filter id={`${id}-brushed`} x="0" y="-20%" width="100%" height="160%" colorInterpolationFilters="sRGB">
         <feTurbulence type="fractalNoise" baseFrequency=".09 .68" numOctaves="2" seed="7" />
         <feColorMatrix type="saturate" values="0" />
@@ -138,14 +68,20 @@ function RailMaterials({ id }: { id: string }) {
         <stop offset=".85" stopColor={obsidian(17)} />
         <stop offset="1" stopColor={obsidian(11)} />
       </linearGradient>
-      <linearGradient id={`${id}-glass`} x2="0" y2="1">
-        <stop stopColor={obsidian(3)} stopOpacity=".68" />
-        <stop offset=".14" stopColor={obsidian(3)} stopOpacity=".23" />
-        <stop offset=".28" stopColor={highlight} stopOpacity=".23" />
-        <stop offset=".46" stopColor={highlight} stopOpacity=".04" />
-        <stop offset=".64" stopColor={obsidian(4)} stopOpacity=".09" />
-        <stop offset=".83" stopColor={highlight} stopOpacity=".17" />
-        <stop offset="1" stopColor={obsidian(4)} stopOpacity=".43" />
+      {/* A fixed pitch keeps the engraving still as the score advances. */}
+      <pattern id={`${id}-engraving`} patternUnits="userSpaceOnUse" width="32" height="12">
+        <path d="M0 6 Q8 6 16 2 Q24 6 32 6 Q24 6 16 10 Q8 6 0 6Z"
+          fill="none" stroke={highlight} strokeOpacity=".24" strokeWidth=".8" />
+        <path d="M10 6 Q15 5 16 3 Q17 5 22 6 Q17 7 16 9 Q15 7 10 6Z"
+          fill={highlight} opacity=".17" />
+      </pattern>
+      <linearGradient id={`${id}-enamel`} x2="0" y2="1">
+        <stop stopColor={obsidian(3)} stopOpacity=".54" />
+        <stop offset=".18" stopColor={obsidian(3)} stopOpacity=".12" />
+        <stop offset=".32" stopColor={highlight} stopOpacity=".16" />
+        <stop offset=".56" stopColor={highlight} stopOpacity="0" />
+        <stop offset=".84" stopColor={highlight} stopOpacity=".1" />
+        <stop offset="1" stopColor={obsidian(4)} stopOpacity=".4" />
       </linearGradient>
       <linearGradient id={`${id}-metal`} x1=".14" x2=".76" y2=".86">
         <stop stopColor={patina} />
@@ -196,13 +132,13 @@ function RailOrnaments({ id }: { id: string }) {
         <ellipse rx="6" ry="10" fill={`url(#${id}-shadow)`} />
         <use href={`#${id}-star`} fill={metal} />
       </g>
-      <path id={`${id}-claw`} d="M-6 -10 Q-2 -11 0 -14 Q2 -11 6 -10 C2 -9 2 -6 0 -3 C-2 -6 -2 -9 -6 -10Z" fill={metal} />
-      <g id={`${id}-clasp`}>
-        <ellipse rx="6" ry="15" fill={`url(#${id}-shadow)`} />
-        <g filter={`url(#${id}-relief)`}>
-          <use href={`#${id}-claw`} />
-          <use href={`#${id}-claw`} transform="scale(1 -1)" />
-        </g>
+      <g id={`${id}-mark`}>
+        <path d="M-4 0 0 -4 4 0 0 4Z" fill={metal} stroke={recess} strokeWidth=".75" />
+        <path d="M-2 0 0 -2 2 0 0 2Z" fill={recess} />
+      </g>
+      <g id={`${id}-tick`}>
+        <use href={`#${id}-mark`} y="-9" />
+        <use href={`#${id}-mark`} y="9" />
       </g>
     </defs>
   );
@@ -215,7 +151,7 @@ interface RailProps {
   active: boolean;
 }
 
-function ScoreJewel({ id, position, palette }: { id: string; position: string; palette: SeasonRankColor }) {
+function ScoreJewel({ id, position, palette, active }: Omit<RailProps, "width"> & { id: string }) {
   return (
     <g className="motion-safe:transition-transform motion-safe:duration-500" style={{ transform: `translateX(${position})` }}>
       <defs>
@@ -245,18 +181,19 @@ function ScoreJewel({ id, position, palette }: { id: string; position: string; p
         <path d="M0 -15 Q17 0 0 15 Q-17 0 0 -15Z" fill={`url(#${id}-seat)`} />
       </g>
       <path d="M0 -12.5 Q14 0 0 12.5 Q-14 0 0 -12.5Z" fill={`url(#${id}-stone)`} />
-      <ellipse transform="translate(-2.2 -4) rotate(28)" rx="2.8" ry="5.8" fill={`url(#${id}-glint)`} />
-      <use href={`#${id}-star`} transform="translate(-2.5 -4.5) scale(.4)" fill={highlight} opacity=".8" />
+      <g className={active ? "motion-safe:animate-[growth-rank-facet_7s_ease-in-out_infinite] [[inert]_&]:[animation-play-state:paused]" : undefined}>
+        <ellipse transform="translate(-2.2 -4) rotate(28)" rx="2.8" ry="5.8" fill={`url(#${id}-glint)`} />
+        <use href={`#${id}-star`} transform="translate(-2.5 -4.5) scale(.4)" fill={highlight} opacity=".8" />
+      </g>
     </g>
   );
 }
 
-function SeasonRail({ position, width, palette, active }: RailProps) {
+function SeasonRail({ position, palette, active }: RailProps) {
   const id = useId();
-  const crystalWidth = Math.ceil(width / 128) * 128;
   // No viewBox: the rail and its score use percentages, the fittings stay in CSS pixels.
   return (
-    <svg aria-hidden className="pointer-events-none block w-full overflow-visible [filter:drop-shadow(0_0_4px_rgb(var(--c-overlay)/0.32))]" height="44">
+    <svg aria-hidden className="pointer-events-none block w-full overflow-visible" height="44">
       <RailMaterials id={id} />
       <RailOrnaments id={id} />
       <defs>
@@ -266,26 +203,23 @@ function SeasonRail({ position, width, palette, active }: RailProps) {
       </defs>
       <g transform="translate(0 22)">
         <g filter={`url(#${id}-brushed)`}>
-          <rect width="100%" y="-12" height="24" fill={`url(#${id}-rim)`} />
-          <rect width="100%" y="-12" height="24" fill={`url(#${id}-reflection)`} />
+          <rect width="100%" y="-10" height="20" fill={`url(#${id}-rim)`} />
+          <rect width="100%" y="-10" height="20" fill={`url(#${id}-reflection)`} />
           <rect width="100%" y="-6" height="12" fill={`url(#${id}-channel)`} />
         </g>
         <g transform="translate(0 -6)" clipPath={`url(#${id}-earned)`}>
-          {bands.map(({ start, end }, index) => (
-            <rect key={start} x={`${start * 100}%`} width={`${(end - start) * 100}%`} height="12"
-              fill={rankFill(seasonRankColor(index))} />
-          ))}
-          {crystalWidth > 0 && <RankCrystal width={crystalWidth} active={active} />}
-          <rect width="100%" height="12" fill={`url(#${id}-glass)`} />
+          <rect width="100%" height="12" fill={palette.bar} />
+          <rect width="100%" height="12" fill={`url(#${id}-engraving)`} />
+          <rect width="100%" height="12" fill={`url(#${id}-enamel)`} />
         </g>
         {bands.slice(1).map(({ start }) => (
-          <use key={start} x={`${start * 100}%`} href={`#${id}-clasp`} />
+          <use key={start} x={`${start * 100}%`} href={`#${id}-tick`} />
         ))}
         <use href={`#${id}-finial`} filter={`url(#${id}-relief)`} />
         <g filter={`url(#${id}-relief)`}>
           <use href={`#${id}-finial`} transform="scale(-1 1)" x="-100%" />
         </g>
-        <ScoreJewel id={id} position={position} palette={palette} />
+        <ScoreJewel id={id} position={position} palette={palette} active={active} />
       </g>
     </svg>
   );
@@ -295,6 +229,7 @@ function SeasonRail({ position, width, palette, active }: RailProps) {
 function CompactRail({ position, width, palette, active }: RailProps) {
   const clipId = useId();
   const halfGap = 1 / Math.max(1, width);
+  const fill = `color-mix(in srgb, ${palette.name} 58%, ${palette.bar})`;
   const edge = `color-mix(in srgb, ${palette.name} 35%, ${palette.glow})`;
   return (
     <>
@@ -321,7 +256,7 @@ function CompactRail({ position, width, palette, active }: RailProps) {
           className="relative block h-full overflow-hidden rounded-r-sm motion-safe:transition-[width] motion-safe:duration-500"
           style={{
             width: position,
-            backgroundImage: `linear-gradient(100deg, ${palette.name}, ${rankFill(palette)} 65%, ${edge})`,
+            backgroundImage: `linear-gradient(100deg, ${palette.name}, ${fill} 65%, ${edge})`,
             boxShadow: `inset 0 1px color-mix(in srgb, ${highlight} 26%, transparent), inset 0 -1px rgb(var(--c-overlay) / 0.12)`,
           }}
         >
@@ -405,7 +340,7 @@ export default function GrowthRankProgress({
       </span>
       {!compact && (
         <span className="relative mt-1 block text-meta font-medium tabular-nums"
-          style={{ fontFamily: ENGRAVED_FONT, height: `${labelRows * 2.25}rem` }}>
+          style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY, height: `${labelRows * 2.25}rem` }}>
           {checkpoints.map(({ key, minimum }, index) => {
             const selected = index === current;
             const earned = reached >= minimum;

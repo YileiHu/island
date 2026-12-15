@@ -49,6 +49,8 @@ export default {
       },
       // Existing font-serif is reserved for editorial titles and covers.
       fontFamily: {
+        sans: ["var(--font-sans)"],
+        mono: ["var(--font-mono)"],
         serif: ["Georgia", '"Noto Serif CJK SC"', '"Source Han Serif SC"', '"Songti SC"', '"STSong"', "serif"],
       },
       fontSize: {

@@ -141,6 +141,7 @@
 - 快捷键：`Ctrl+A` 全选（卡片+容器）、`F2`/`Enter` 编辑单选、`Escape` 退出绘制/清空选择、`Ctrl+S` 保存。
 - 卡片文本：双击进入 textarea，失焦提交、`Escape` 取消；`NodeDetailPanel` 的文本字段按 `Enter` 提交、`Shift+Enter` 换行，备注是多行输入、失焦提交。
 - 目标：`TargetPickerModal` 选笔记/PDF/白板/URL；`applyTarget` 在卡片文本为空时用 `targetTitle` 自动填标题；Alt+点击卡片或详情面板按钮打开目标。
+- 目标选择默认按标题和相对路径分组搜索当前库笔记、其他白板和 PDF，每组先列四项，切换分类保留关键词。链接单独输入，Enter 校验并关联。
 
 ## 资料库层
 

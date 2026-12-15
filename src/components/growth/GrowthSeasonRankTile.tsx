@@ -16,7 +16,8 @@ import {
   seasonQuarterRange,
   type SeasonQuarter,
 } from "../../shared/seasonQuarter";
-import { DISPLAY_TITLE_FONT_FAMILY } from "./displayTitle";
+import ChronicleRule from "./ChronicleRule";
+import { DISPLAY_TITLE_FONT_FAMILY, seasonTitleStyle } from "./displayTitle";
 import GrowthDisplayTitle from "./GrowthDisplayTitle";
 import GrowthRankBadge from "./GrowthRankBadge";
 import emptyBadge from "./assets/rank-empty.png";
@@ -45,6 +46,7 @@ const SCORE_ROW_BOX = "flex min-h-[25px] min-w-0 items-center justify-center gap
 function SeasonTileFrame({
   code,
   badge,
+  accent,
   score,
   name,
   title,
@@ -54,7 +56,8 @@ function SeasonTileFrame({
   ariaLabel,
 }: {
   code: string;
-  badge: ReactNode;
+  badge?: ReactNode;
+  accent?: string;
   score: ReactNode;
   name: string;
   title?: string;
@@ -79,22 +82,41 @@ function SeasonTileFrame({
       aria-label={ariaLabel}
       onClick={onOpen}
       onKeyDown={activate}
-      className={`flex h-full w-full flex-col items-center justify-center gap-2 rounded-card p-3 text-center ${
+      className={`flex h-full w-full min-w-0 flex-col items-center gap-1 rounded-card px-3 py-4 text-center ${
         onOpen
           ? "transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
           : ""
       }`}
     >
       <span
-        className={`text-caption font-medium tabular-nums tracking-[0.08em] ${faint ? "text-faint" : "text-muted"}`}
-        style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY }}
+        className={`flex w-full max-w-[160px] items-center gap-2 text-body font-semibold tabular-nums tracking-[0.08em] ${
+          faint ? "text-faint" : "text-secondary"
+        }`}
+        style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY, color: accent }}
       >
-        {code}
+        <ChronicleRule />
+        <span className="min-w-0 truncate">{code}</span>
+        <ChronicleRule mirror />
       </span>
-      {badge}
+      <span
+        className={`${BADGE_BOX} pointer-events-none`}
+        style={accent ? {
+          backgroundImage: `radial-gradient(closest-side, color-mix(in srgb, ${accent} 18%, transparent), transparent)`,
+        } : undefined}
+      >
+        {badge ?? (
+          <img
+            src={emptyBadge}
+            alt=""
+            className={`block aspect-square w-full select-none object-contain ${faint ? "opacity-45" : ""}`}
+            draggable={false}
+          />
+        )}
+      </span>
       <span className={SCORE_ROW_BOX}>{score}</span>
       <span
-        className={`line-clamp-2 min-h-[2lh] w-full break-words text-body font-semibold leading-snug ${
+        style={faint ? undefined : seasonTitleStyle}
+        className={`mt-1 line-clamp-2 min-h-[2lh] w-full break-words text-body font-semibold leading-snug ${
           faint ? "text-faint" : "text-primary"
         }`}
         title={title}
@@ -128,14 +150,6 @@ export function GrowthSeasonSlotPlaceholder({
   return (
     <SeasonTileFrame
       code={seasonQuarterCode(quarter)}
-      badge={
-        <img
-          src={emptyBadge}
-          alt=""
-          className={`block aspect-square select-none object-contain opacity-45 ${BADGE_BOX}`}
-          draggable={false}
-        />
-      }
       score={<span className="text-caption text-faint">—</span>}
       name={t[ended ? "growth.chronicle.seasonPast" : "growth.chronicle.seasonPending"]}
       dates={shortDateRange(range.startDate, range.endDate).range}
@@ -144,13 +158,7 @@ export function GrowthSeasonSlotPlaceholder({
   );
 }
 
-/**
- * Season archive tile used by the Chronicle grids. Everything stacks on one
- * centred axis — code, badge, score, name, dates — so a grid of them reads as a
- * column of trophies rather than five rows of unrelated text. No card of its
- * own: the chronicle already puts the whole grid on one raised surface, and a
- * tinted tile inside it was a second frame around the same thing.
- */
+/** Single-year quarters and the all-years wall share the same frameless layout. */
 export default function GrowthSeasonRankTile({
   season,
   ordinal,
@@ -175,21 +183,10 @@ export default function GrowthSeasonRankTile({
   return (
     <SeasonTileFrame
       code={code}
+      accent={rank ? palette.name : undefined}
       ariaLabel={`${t["growth.chronicle.openSeason"]} · ${season.title}`}
       onOpen={onOpen}
-      badge={
-        rank ? (
-          <GrowthRankBadge index={index} className={BADGE_BOX} />
-        ) : (
-          // No rank yet: the empty frame, not a trophy stand-in.
-          <img
-            src={emptyBadge}
-            alt=""
-            className={`block aspect-square select-none object-contain ${BADGE_BOX}`}
-            draggable={false}
-          />
-        )
-      }
+      badge={rank ? <GrowthRankBadge index={index} className="w-full" /> : undefined}
       score={
         rank ? (
           <>
@@ -206,7 +203,7 @@ export default function GrowthSeasonRankTile({
               as="span"
               tier="s"
               glowColor={palette.glow}
-              className="text-primary"
+              style={{ color: palette.name }}
             >
               {stars > 0 ? stars : points}
             </GrowthDisplayTitle>

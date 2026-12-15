@@ -1,18 +1,19 @@
 import { lazy, Suspense, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
-import { ArrowUpRight, Plus, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import TideLoader from "../TideLoader";
 import Button from "../Button";
-import Badge from "../Badge";
 import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
-import SectionCard from "../SectionCard";
+import { gradeColor } from "../../lib/colors";
+import { levelGrade } from "../../lib/growth";
+import Badge from "../Badge";
+import { seasonTitleStyle } from "./displayTitle";
 import GrowthSectionHeading from "./GrowthSectionHeading";
 import type { MarkdownEditorHandle } from "../MarkdownEditorField";
 import { useT } from "../../i18n";
 import { useTabGuard } from "../../lib/workspace/sessions";
 import { useToast } from "../../lib/toast";
-import GrowthGradeMark from "./GrowthGradeMark";
-import GrowthDetailLayout, { GrowthDetailHeading } from "./GrowthDetailLayout";
+import GrowthDetailLayout, { GrowthDetailHeading, RelatedCard, GrowthDetailFacts, DetailFact, LinkedCapabilityFact } from "./GrowthDetailLayout";
 import RelatedArtifacts from "./RelatedArtifacts";
 import GrowthChallengeEditor from "./GrowthChallengeEditor";
 import { localDateFromStamp } from "../../lib/dates";
@@ -34,6 +35,7 @@ const GrowthMarkdown = lazy(() => import("./GrowthMarkdown"));
 export type ChallengeLeaveGuard = (leave: () => void) => void;
 
 interface Props {
+  capabilityLevel?: number;
   guard?: Ref<ChallengeLeaveGuard>;
   challenge: GrowthChallenge;
   /** All works, filtered here to the ones this challenge produced. */
@@ -59,6 +61,7 @@ function Paragraph({ children }: { children: ReactNode }) {
 }
 
 export default function GrowthChallengeDetail({
+  capabilityLevel,
   guard,
   challenge,
   artifacts,
@@ -167,77 +170,47 @@ export default function GrowthChallengeDetail({
     ),
   ];
   const isSettled = challenge.status !== "open";
+  const criteria = challenge.criteria.trim() && (
+    <section>
+      <GrowthSectionHeading title={t["growth.challengeCriteria"]} />
+      <Paragraph>{challenge.criteria}</Paragraph>
+    </section>
+  );
+
+  const gradePalette = gradeColor(levelGrade(challenge.difficultyLevel));
+  const facts = (
+    <GrowthDetailFacts>
+      <LinkedCapabilityFact item={challenge} level={capabilityLevel} onOpen={onOpenCapability} />
+      {challenge.seasonTitle && (
+        <DetailFact label={t["growth.challengeSeason"]}>
+          <span className="min-w-0">{challenge.seasonTitle}</span>
+        </DetailFact>
+      )}
+      <DetailFact label={t["growth.challengeCreatedOn"]}>
+        <time style={seasonTitleStyle}>{localDateFromStamp(challenge.createdAt)}</time>
+      </DetailFact>
+      {challenge.resolvedOn && (
+        <DetailFact label={t["growth.challengeResolvedOn"]}>
+          <time style={seasonTitleStyle}>{challenge.resolvedOn}</time>
+        </DetailFact>
+      )}
+    </GrowthDetailFacts>
+  );
+
   const heading = (
-    <GrowthDetailHeading title={challenge.title} intro={challenge.description}>
-      <div className="flex flex-wrap items-center gap-1.5">
+    <GrowthDetailHeading
+      level={challenge.difficultyLevel}
+      gradePalette={gradePalette}
+      label={t["growth.challengeDifficulty"]}
+      title={challenge.title}
+      badge={(
         <Badge variant="outline" className="flex items-center gap-1">
           <ChallengeStatusIcon value={challenge.status} />
           {t[CHALLENGE_STATUS_KEYS[challenge.status]]}
         </Badge>
-        <GrowthGradeMark
-          level={challenge.difficultyLevel}
-          variant="chip"
-          title={t["growth.challengeDifficulty"]}
-        />
-      </div>
-    </GrowthDetailHeading>
-  );
-
-  const criteria = challenge.criteria.trim() && (
-    <div className="space-y-1 border-l-2 border-accent/50 pl-3">
-      <span className="block text-caption font-medium text-secondary">
-        {t["growth.challengeCriteria"]}
-      </span>
-      <Paragraph>{challenge.criteria}</Paragraph>
-    </div>
-  );
-
-  const facts = (
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-4">
-      {challenge.capabilityName && (
-        <div className="min-w-0">
-          <dt className="field-label">{t["growth.challengeCapability"]}</dt>
-          <dd className="flex min-w-0 items-center gap-1">
-            <span className="break-words text-control text-secondary">
-              {challenge.capabilityName}
-            </span>
-            {challenge.capabilityId !== null && (
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                title={t["growth.openCapability"]}
-                aria-label={t["growth.openCapability"]}
-                onClick={() => onOpenCapability(challenge.capabilityId!)}
-              >
-                <ArrowUpRight size={12} />
-              </Button>
-            )}
-          </dd>
-        </div>
       )}
-      {challenge.seasonTitle && (
-        <div className="min-w-0">
-          <dt className="field-label">{t["growth.challengeSeason"]}</dt>
-          <dd className="break-words text-control text-secondary">
-            {challenge.seasonTitle}
-          </dd>
-        </div>
-      )}
-      <div className="min-w-0">
-        <dt className="field-label">{t["growth.challengeCreatedOn"]}</dt>
-        <dd className="text-control tabular-nums text-secondary">
-          {localDateFromStamp(challenge.createdAt)}
-        </dd>
-      </div>
-      {challenge.resolvedOn && (
-        <div className="min-w-0">
-          <dt className="field-label">{t["growth.challengeResolvedOn"]}</dt>
-          <dd className="text-control tabular-nums text-secondary">
-            {challenge.resolvedOn}
-          </dd>
-        </div>
-      )}
-    </dl>
+      details={facts}
+    />
   );
 
   const processEditAction = !processEditing ? (
@@ -274,7 +247,7 @@ export default function GrowthChallengeDetail({
       <GrowthMarkdown content={challenge.body} />
     </Suspense>
   ) : (
-    <p className="text-caption text-faint">{t["growth.challengeProcessEmpty"]}</p>
+    <EmptyState size="card" text={t["growth.challengeProcessEmpty"]} />
   );
 
   const reflectionEditAction = !reflectionEditing ? (
@@ -305,7 +278,7 @@ export default function GrowthChallengeDetail({
   const reflectionBody = challenge.reflection.trim() ? (
     <Paragraph>{challenge.reflection}</Paragraph>
   ) : (
-    <p className="text-caption text-faint">{t["growth.challengeReflectionEmpty"]}</p>
+    <EmptyState size="card" text={t["growth.challengeReflectionEmpty"]} />
   );
 
   const processSection = (
@@ -362,23 +335,14 @@ export default function GrowthChallengeDetail({
 
   const completed = challengeTasks.filter((task) => task.completedAt !== null).length;
   const taskSection = (
-    <SectionCard
+    <RelatedCard
       title={t["growth.challenge.tasks"]}
       count={challengeTasks.length ? `${completed} / ${challengeTasks.length}` : 0}
-      headerActions={
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          title={t["growth.challenge.addTask"]}
-          aria-label={t["growth.challenge.addTask"]}
-          onClick={() =>
-            onNewTask({ capabilityId: challenge.capabilityId, challengeId: challenge.id })
-          }
-        >
-          <Plus size={14} />
-        </Button>
-      }
-      bodyClassName="p-2"
+      palette={gradePalette}
+      add={{
+        label: t["growth.challenge.addTask"],
+        onClick: () => onNewTask({ capabilityId: challenge.capabilityId, challengeId: challenge.id }),
+      }}
     >
       {challengeTasks.length === 0 ? (
         <EmptyState size="card" text={t["growth.challenge.noTasks"]} />
@@ -397,7 +361,7 @@ export default function GrowthChallengeDetail({
           ))}
         </div>
       )}
-    </SectionCard>
+    </RelatedCard>
   );
 
   return (
@@ -406,15 +370,22 @@ export default function GrowthChallengeDetail({
         heading={heading}
         aside={(
           <>
-            {facts}
             {taskSection}
-            <RelatedArtifacts title={t["growth.challengeArtifacts"]} items={linked} onOpen={onOpenArtifact} onCreate={onNewArtifact} />
+            <RelatedArtifacts palette={gradePalette} title={t["growth.challengeArtifacts"]} items={linked} onOpen={onOpenArtifact} onCreate={onNewArtifact} />
           </>
         )}
       >
-        {criteria}
-        {processSection}
-        {reflectionSection}
+        <div className="space-y-6 [&_h2]:[font-family:var(--font-display)]">
+          {challenge.description.trim() && (
+            <section>
+              <GrowthSectionHeading title={t["growth.challengeDescription"]} />
+              <Paragraph>{challenge.description}</Paragraph>
+            </section>
+          )}
+          {criteria}
+          {processSection}
+          {reflectionSection}
+        </div>
       </GrowthDetailLayout>
       <ConfirmDialog
         open={pendingLeave !== null}

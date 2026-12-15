@@ -134,7 +134,7 @@ export default function PdfCover({ doc, onGenerated }: Props) {
       ) : status === "error" ? (
         <div className="flex h-full w-full flex-col justify-between rounded-chip border-l-4 border-[var(--accent-border)] bg-[var(--accent-muted)] p-4 shadow-sm">
           <BookOpen size={22} strokeWidth={1.5} className="text-[var(--accent-text)]" />
-          <span className="line-clamp-4 break-words font-serif text-lg font-semibold leading-snug text-primary">{doc.title}</span>
+          <span className="line-clamp-4 break-words text-lg font-semibold leading-snug text-primary">{doc.title}</span>
         </div>
       ) : (
         <Skeleton className="absolute inset-0 rounded-none" />

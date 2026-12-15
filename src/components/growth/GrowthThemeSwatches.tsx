@@ -1,3 +1,4 @@
+import { useT } from "../../i18n";
 import { TAG_COLORS, type TagColorKey } from "../../lib/colors";
 
 interface Props {
@@ -9,6 +10,7 @@ interface Props {
 
 /** One palette swatch row shared by the season and domain forms. */
 export default function GrowthThemeSwatches({ value, onChange, size = "md" }: Props) {
+  const { t } = useT();
   return (
     // The selected swatch draws a 2px ring with a 2px offset (4px outside its
     // box) and hover scales it; without padding the modal body's scrollport
@@ -21,7 +23,8 @@ export default function GrowthThemeSwatches({ value, onChange, size = "md" }: Pr
             key={color.key}
             type="button"
             aria-pressed={active}
-            aria-label={color.key}
+            aria-label={t[`tagColor.${color.key}`]}
+            title={t[`tagColor.${color.key}`]}
             onClick={() => onChange(color.key)}
             className={`${size === "md" ? "h-6 w-6" : "h-5 w-5"} flex-shrink-0 rounded-full transition-transform focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
               active

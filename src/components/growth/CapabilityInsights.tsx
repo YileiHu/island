@@ -1,39 +1,41 @@
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pin, Plus, Quote, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
+import type { PaletteColor } from "../../lib/colors";
 import { dateKey, parseDateKey } from "../../lib/dates";
 import type { GrowthInsight as Insight } from "../../shared/models";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
 import DateField from "../DateField";
+import EmptyState from "../EmptyState";
 import { Textarea } from "../Input";
 import { useContextMenu } from "../../lib/useContextMenu";
 import Modal from "../Modal";
-import GrowthSectionHeading from "./GrowthSectionHeading";
-
+import SectionCard from "../SectionCard";
 
 export function insightLabel(row: Insight) {
   return row.title || row.body.trim().split("\n", 1)[0].slice(0, 100);
 }
 
 interface Props {
+  palette: PaletteColor;
   entries: Insight[];
   editing: Insight | null;
   onEdit: (row: Insight | null) => void;
   onSave: (entries: Insight[]) => Promise<boolean>;
 }
 
-export default function CapabilityInsights({ entries, editing, onEdit, onSave }: Props) {
+export default function CapabilityInsights({ palette, entries, editing, onEdit, onSave }: Props) {
   const { t } = useT();
   const { onContextMenu } = useContextMenu();
-  const [seed] = useState(() => Math.random());
-  const [offset, setOffset] = useState(0);
-  const pinned = entries.filter(row => row.pinned);
-  const pool = pinned.length ? pinned : entries.slice(1);
-  const pick = pool[Math.floor(seed * pool.length)];
-  const latest = entries.find(row => row !== pick);
-  const order = [pick, latest, ...entries.filter(row => row !== pick && row !== latest)].filter((item): item is Insight => item !== undefined);
-  const [all, setAll] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const order = [...entries.filter(row => row.pinned), ...entries.filter(row => !row.pinned)];
+  const index = Math.max(0, order.findIndex(row => row.id === selectedId));
+  const row = order[index];
+  const canFlip = order.length > 1;
+  const flip = (step: number) => {
+    if (canFlip) setSelectedId(order[(index + step + order.length) % order.length].id);
+  };
   const [remove, setRemove] = useState<Insight | null>(null);
   const [busy, setBusy] = useState(false);
   const persist = async (rows: Insight[]) => {
@@ -48,50 +50,75 @@ export default function CapabilityInsights({ entries, editing, onEdit, onSave }:
   };
   return (
     <section>
-      <GrowthSectionHeading title={t["growth.insights"]} count={entries.length}>
-        {!all && entries.length > 2 && (
-          <Button variant="ghost" size="xs" onClick={() => setOffset((offset + 2) % entries.length)}>
-            {t["growth.insightShuffle"]}
-          </Button>
+      <SectionCard
+        icon={Quote}
+        title={t["growth.insights"]}
+        count={canFlip ? `${index + 1} / ${order.length}` : order.length}
+        tintColor={{ ...palette, tint: palette.bg }}
+        tintScope="full"
+        bodyClassName="p-2"
+        headerActions={(
+          <>
+            {canFlip && (
+              <>
+                <Button variant="ghost" size="icon-xs" title={t["growth.insightPrevious"]}
+                  aria-label={t["growth.insightPrevious"]} onClick={() => flip(-1)}>
+                  <ChevronLeft size={14} />
+                </Button>
+                <Button variant="ghost" size="icon-xs" title={t["growth.insightNext"]}
+                  aria-label={t["growth.insightNext"]} onClick={() => flip(1)}>
+                  <ChevronRight size={14} />
+                </Button>
+              </>
+            )}
+            <Button variant="ghost" size="icon-xs" title={t["growth.insightNew"]}
+              aria-label={t["growth.insightNew"]} onClick={() => onEdit({
+                id: crypto.randomUUID(), date: dateKey(new Date()), title: "", body: "",
+              })}>
+              <Plus size={14} />
+            </Button>
+          </>
         )}
-        <Button variant="ghost" size="xs" onClick={() => onEdit({
-          id: crypto.randomUUID(), date: dateKey(new Date()), title: "", body: "",
-        })}>
-          <Plus size={14} />{t["growth.insightNew"]}
-        </Button>
-      </GrowthSectionHeading>
-      {!entries.length && <p className="text-caption text-muted">{t["growth.insightHint"]}</p>}
-      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,max(248px,45%)),1fr))]">
-        {(all ? entries : order.slice(0, 2).map((_, i) => order[(i + offset) % order.length])).map(row => (
+      >
+        {!row ? <EmptyState size="card" text={t["growth.insightHint"]} /> : (
           <article
-            key={row.id} role="button" tabIndex={0}
-            className="flex min-w-0 cursor-pointer flex-col rounded-card border border-tint/[0.06] bg-[var(--c-card)] px-5 py-4 transition-colors first:bg-[var(--accent-muted)] hover:border-strong"
+            role="button"
+            tabIndex={0}
+            aria-live="polite"
+            aria-atomic="true"
+            className="flex h-40 min-w-0 cursor-pointer flex-col gap-2 rounded-control px-2 py-2 transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+            style={{ color: palette.name }}
             onClick={() => onEdit(row)}
             onKeyDown={event => {
+              if (canFlip && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+                event.preventDefault();
+                event.stopPropagation();
+                flip(event.key === "ArrowLeft" ? -1 : 1);
+                return;
+              }
               if (event.key !== "Enter" && event.key !== " ") return;
               event.preventDefault();
               onEdit(row);
             }}
             onContextMenu={event => onContextMenu(event, [
               { label: row.pinned ? t["growth.insightUnpin"] : t["growth.insightPin"],
-                onClick: () => { setOffset(0); void persist(entries.map(item => item === row ? { ...row, pinned: !row.pinned } : item)); } },
+                onClick: () => {
+                  setSelectedId(row.id);
+                  void persist(entries.map(item => item === row ? { ...row, pinned: !row.pinned } : item));
+                } },
               { label: t["menu.delete"], icon: <Trash2 size={14} />, danger: true, onClick: () => setRemove(row) },
             ])}
           >
-            <span aria-hidden className="h-6 font-serif text-5xl leading-none text-[var(--accent-text)] opacity-60">“</span>
-            <p className="mt-1 line-clamp-4 whitespace-pre-wrap break-words font-serif text-[16px] leading-relaxed text-primary">{row.body}</p>
-            <div className="mt-auto flex items-baseline justify-between gap-2 pt-4 text-caption text-tertiary">
-              <span className="truncate">{row.pinned ? t["growth.insightPinned"] : row.title || (row === entries[0] ? t["growth.insightLatest"] : "")}</span>
-              <time className="shrink-0 tabular-nums">{row.date}</time>
+            <p className="my-auto line-clamp-4 whitespace-pre-wrap break-words text-[16px] font-medium leading-relaxed text-primary">{row.body}</p>
+            <div className="flex items-center gap-2 text-caption">
+              {row.pinned && <Pin aria-hidden size={13} className="shrink-0" />}
+              {row.pinned ? t["growth.insightPinned"] : row === entries[0] ? t["growth.insightLatest"] : null}
+              {row.title && <span className="truncate text-secondary" title={row.title}>{row.title}</span>}
+              <time dateTime={row.date} className="ml-auto shrink-0 tabular-nums text-secondary">{row.date}</time>
             </div>
           </article>
-        ))}
-      </div>
-      {entries.length > 2 && (
-        <Button variant="ghost" size="xs" className="mt-2" onClick={() => setAll(!all)}>
-          {all ? t["growth.insightLess"] : t["growth.insightAll"]}
-        </Button>
-      )}
+        )}
+      </SectionCard>
       {editing && <InsightEditor key={editing.id} initial={editing} busy={busy}
         existing={entries.some(row => row.id === editing.id)}
         onClose={() => onEdit(null)}
@@ -99,13 +126,16 @@ export default function CapabilityInsights({ entries, editing, onEdit, onSave }:
           const rows = entries.some(item => item.id === row.id)
             ? entries.map(item => item.id === row.id ? row : item)
             : [row, ...entries];
-          if (await persist(rows)) { setOffset(0); onEdit(null); }
+          if (await persist(rows)) { setSelectedId(row.id); onEdit(null); }
         }}
       />}
       <ConfirmDialog open={!!remove} message={t["growth.insightDelete"]}
         onClose={() => setRemove(null)}
         onConfirm={async () => {
-          if (remove && await persist(entries.filter(row => row.id !== remove.id))) setRemove(null);
+          if (remove && await persist(entries.filter(item => item.id !== remove.id))) {
+            setSelectedId(order[index + 1]?.id ?? order[index - 1]?.id ?? null);
+            setRemove(null);
+          }
         }}
       />
     </section>

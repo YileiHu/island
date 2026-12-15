@@ -1,5 +1,5 @@
 import { Compartment, EditorSelection, EditorState, Extension, Prec } from "@codemirror/state";
-import { EditorView, dropCursor, highlightActiveLine, keymap } from "@codemirror/view";
+import { EditorView, dropCursor, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
 import { HighlightStyle, bracketMatching, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
@@ -73,10 +73,6 @@ const editorTheme = EditorView.theme({
     backgroundColor: "transparent",
     border: "none",
     color: "rgb(var(--c-faint))",
-  },
-  "&.cm-focused .cm-line.cm-activeLine": {
-    backgroundColor: "rgb(var(--accent-rgb) / 0.045)",
-    boxShadow: "-3px 0 0 rgb(var(--accent-rgb) / 0.42)",
   },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--accent)" },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content::selection, .cm-content ::selection": {
@@ -207,7 +203,6 @@ export function buildExtensions(hooks: LivePreviewHooks & {
     // multi-line highlights align strictly with visible text instead of
     // extending over the hidden line-start syntax ("- ", "> ", "## ")
     dropCursor(),
-    highlightActiveLine(),
     EditorState.allowMultipleSelections.of(true),
     bracketMatching(),
     indentCompartment.of(indentUnit.of(" ".repeat(options.indentWidth))),

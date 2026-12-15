@@ -11,9 +11,9 @@ import ChipTabs from "../ChipTabs";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
 import { SkeletonRows } from "../Skeleton";
-import { GrowthTimelineNode } from "./GrowthDetailLayout";
+import { GrowthTimelineLabel, GrowthTimelineNode } from "./GrowthDetailLayout";
 import GrowthSeasonTimeline from "./GrowthSeasonTimeline";
-import GrowthSectionHeading from "./GrowthSectionHeading";
+import { ChronicleHeading } from "./GrowthSectionHeading";
 
 const labels = {
   challenge: "growth.rank.sourceChallenges",
@@ -83,7 +83,7 @@ export default function GrowthRankActivity({ season, rank }: { season: GrowthSea
   };
   return (
     <section className="min-w-0">
-      <GrowthSectionHeading title={title}>
+      <ChronicleHeading title={title}>
         {view && (
           <Button variant="ghost" size="xs" onClick={() => {
             nextTop.current = view.parentTop;
@@ -92,7 +92,7 @@ export default function GrowthRankActivity({ season, rank }: { season: GrowthSea
             <ChevronLeft size={14} />{t["growth.activity.back"]}
           </Button>
         )}
-      </GrowthSectionHeading>
+      </ChronicleHeading>
       <GrowthSeasonTimeline startDate={startDate} endDate={endDate} settled={season.closedAt !== null}
         events={result?.timeline ?? []} />
       <ChipTabs<RankSource>
@@ -115,9 +115,11 @@ export default function GrowthRankActivity({ season, rank }: { season: GrowthSea
           <ol className="pl-1" inert={busy}>
             {result.days.map((day, index) => (
               <li key={day.day}>
-                <GrowthTimelineNode index={index} count={result.days.length}>
-                  <div className="flex h-8 items-center justify-between px-2 text-control font-medium tabular-nums">
-                    <time dateTime={day.day} title={day.day}>{day.day.slice(5).replace("-", ".")}</time>
+                <GrowthTimelineNode index={index} count={result.days.length} dotColor={palette.name}>
+                  <div className="flex h-8 items-center justify-between gap-3 px-2 text-control font-semibold tabular-nums">
+                    <GrowthTimelineLabel>
+                      <time dateTime={day.day} title={day.day}>{day.day.slice(5).replace("-", ".")}</time>
+                    </GrowthTimelineLabel>
                     <span style={{ color: palette.name }}>+{day.points}</span>
                   </div>
                   {day.promotions.map(tier => (

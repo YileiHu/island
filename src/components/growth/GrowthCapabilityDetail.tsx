@@ -9,7 +9,6 @@ import GlowBadge from "../GlowBadge";
 import ItemRow from "../ItemRow";
 import EmptyState from "../EmptyState";
 import RetryNotice from "../RetryNotice";
-import SectionCard from "../SectionCard";
 import GrowthSectionHeading from "./GrowthSectionHeading";
 import { SkeletonRows } from "../Skeleton";
 import { useT } from "../../i18n";
@@ -25,9 +24,9 @@ import type {
   GrowthTask,
   GrowthTasksPayload,
 } from "../../shared/models";
-import { capabilityDisplay, capabilityGap, levelGrade } from "../../lib/growth";
-import GrowthGradeMark from "./GrowthGradeMark";
-import GrowthDisplayTitle from "./GrowthDisplayTitle";
+import { capabilityDisplay, capabilityGap, LEVEL_GRADES, levelGrade, levelIndex } from "../../lib/growth";
+import { seasonTitleStyle } from "./displayTitle";
+import GrowthGradeMark, { quietGrade } from "./GrowthGradeMark";
 import GrowthDomainBadge from "./GrowthDomainBadge";
 import {
   gradeColor,
@@ -39,8 +38,9 @@ import {
   CHALLENGE_STATUS_KEYS,
   EVIDENCE_KIND_KEYS,
   LEVEL_HINT_KEYS,
+  LEVEL_NAME_KEYS,
 } from "./labels";
-import GrowthDetailLayout, { GrowthTimelineNode } from "./GrowthDetailLayout";
+import GrowthDetailLayout, { GrowthDetailHeading, GrowthDetailFacts, DetailFact, RelatedCard, GrowthTimelineLabel, GrowthTimelineNode } from "./GrowthDetailLayout";
 import CapabilityInsights, { insightLabel } from "./CapabilityInsights";
 import RelatedArtifacts from "./RelatedArtifacts";
 import GrowthTaskRow from "./GrowthTaskRow";
@@ -152,32 +152,31 @@ export default function GrowthCapabilityDetail({
     .sort((a, b) => (b.resolvedOn ?? "").localeCompare(a.resolvedOn ?? ""));
   const visibleChallenges = [...openChallenges, ...resolvedChallenges];
   const standards = (
-    <section>
-      <GrowthSectionHeading title={t["growth.levelStandards"]} />
-      {capability.evidenceDefinition && (
-        <div className="mb-5 space-y-1.5">
-          <span className="block text-control font-semibold text-primary">{t["growth.evidenceDefinition"]}</span>
-          <p className="whitespace-pre-wrap break-words text-body font-medium leading-relaxed text-primary">
-            {capability.evidenceDefinition}
-          </p>
-        </div>
-      )}
-      <div className="grid gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))]">
+    <>
+      <div className="grid gap-x-6 gap-y-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))]">
         {[capability.level, capability.level + 1].map((level) => {
           const hint = LEVEL_HINT_KEYS[level - 1];
           if (!hint) return null;
           return (
-            <div key={level} className={level === capability.level ? undefined : "border-l border-line pl-5"}>
-              <div className="flex items-baseline gap-2 text-caption text-tertiary">
-                {level === capability.level ? t["growth.board.current"] : t["growth.nextLevel"]}
-                <GrowthGradeMark level={level} showName />
+            <div key={level}>
+              <div className="flex flex-wrap items-baseline gap-2 text-caption text-tertiary">
+                {level === capability.level ? t["growth.currentLevel"] : t["growth.nextLevel"]}
+                <GrowthGradeMark level={level} className={quietGrade} showName />
               </div>
-              <p className="mt-1.5 text-control leading-relaxed text-secondary">{t[hint]}</p>
+              <p className="mt-1 text-caption leading-relaxed text-secondary">{t[hint]}</p>
             </div>
           );
         })}
       </div>
-    </section>
+      {capability.evidenceDefinition.trim() && (
+        <section>
+          <GrowthSectionHeading title={t["growth.levelStandards"]} />
+          <p className="whitespace-pre-wrap break-words text-body font-medium leading-relaxed text-primary">
+            {capability.evidenceDefinition}
+          </p>
+        </section>
+      )}
+    </>
   );
 
   type Event = { date: string } & (
@@ -239,9 +238,9 @@ export default function GrowthCapabilityDetail({
             <span className="flex flex-col gap-1">
               <span className="flex flex-wrap items-baseline gap-2">
                 {previous != null && previous !== row.level && (
-                  <><GrowthGradeMark level={previous} />→</>
+                  <><GrowthGradeMark level={previous} className={quietGrade} />→</>
                 )}
-                <GrowthGradeMark level={row.level} size="md" showName />
+                <GrowthGradeMark level={row.level} className={quietGrade} size="md" showName />
                 <time className="ml-auto text-caption tabular-nums text-tertiary">
                   {formatStamp(row.takenAt).slice(11)}
                 </time>
@@ -288,75 +287,84 @@ export default function GrowthCapabilityDetail({
   const grade = levelGrade(capability.level);
   const gradePalette = gradeColor(grade);
   const domainPalette = domain ? tagColor(domain.theme as TagColorKey) : undefined;
-  const summaryHeader = (
-    <div className="flex min-w-0 flex-[1_1_26rem] items-center gap-5">
-      <span ref={gradeRef} className="inline-flex shrink-0">
-        <GrowthGradeMark level={capability.level} variant="hero" />
-      </span>
-      <div className="min-w-0 space-y-2.5">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <GrowthDisplayTitle
-            as="h2"
-            tier="l"
-            glowColor={`color-mix(in srgb, ${gradePalette.bar} 28%, transparent)`}
-            className="min-w-0 max-w-full break-words text-primary"
-            title={capability.name}
-          >
-            {capability.name}
-          </GrowthDisplayTitle>
-          <span className="whitespace-nowrap text-control font-medium tabular-nums text-secondary">
-            {t["growth.rank.points"].replace("{points}", String(display.score))}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <GrowthDomainBadge color={domainPalette?.name} title={domain?.name} className="max-w-full truncate text-caption">
+  const summary = (
+    <GrowthDetailHeading
+      level={capability.level}
+      gradeRef={gradeRef}
+      gradePalette={gradePalette}
+      label={t[LEVEL_NAME_KEYS[levelIndex(capability.level)]]}
+      title={capability.name}
+      badge={(
+        <>
+          <GrowthDomainBadge color={domainPalette?.name} title={domain?.name} className="max-w-full">
             {domain?.name ?? t["growth.capability.summary"]}
           </GrowthDomainBadge>
           {display.stale && (
-            <GlowBadge tone="warning" intensity={0.45} borderWidth={1.5}>
+            <GlowBadge tone="warning" intensity={0.45}>
               {t["growth.staleShort"]}
             </GlowBadge>
           )}
-        </div>
-      </div>
-    </div>
-  );
-
-  const summary = (
-    <header className="flex flex-wrap items-center justify-between gap-x-10 gap-y-5">
-      {summaryHeader}
-      <div className="max-w-full space-y-1.5">
-        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-control text-tertiary">
-          <span className="inline-flex items-baseline gap-2">
-            {t["growth.target"]}
-            {capability.targetLevel === null
-              ? t["growth.targetNone"]
-              : <GrowthGradeMark level={capability.targetLevel} size="md" showName />}
-          </span>
-          {gap !== null && (
-            <span className="inline-flex items-baseline gap-1.5">
-              {t["growth.gap"]}
-              <span className="font-medium tabular-nums text-primary">{gap > 0 ? `+${gap}` : gap}</span>
-            </span>
-          )}
-        </div>
-        {capability.targetLevel !== null && capability.targetDate && (
-          <div className="flex items-baseline gap-2 text-caption text-tertiary">
-            {t["growth.targetDate"]}
-            <time className="tabular-nums text-secondary">{capability.targetDate}</time>
-          </div>
-        )}
-      </div>
-    </header>
+        </>
+      )}
+      details={(
+        <>
+          <ol className="grid grid-cols-6 gap-1.5" aria-label={t["growth.level"]}>
+            {LEVEL_GRADES.map((letter, index) => {
+              const level = index + 1;
+              const current = level === capability.level;
+              const target = level === capability.targetLevel;
+              return (
+                <li key={letter} aria-current={current || undefined} className="flex flex-col items-center gap-2">
+                  <span className="flex h-5 items-center">
+                    <GrowthGradeMark
+                      level={level}
+                      variant={current ? "chip" : "text"}
+                      className={current ? undefined : quietGrade}
+                      title={current ? t["growth.board.current"] : target ? t["growth.target"] : undefined}
+                    />
+                  </span>
+                  <span
+                    aria-hidden
+                    className="flex h-1 w-full items-center justify-center rounded-full bg-strong/50"
+                    style={{ backgroundColor: level <= capability.level ? gradePalette.name : undefined }}
+                  >
+                    {target && (
+                      <span
+                        title={t["growth.target"]}
+                        className="size-2.5 rotate-45 border-2 border-[var(--c-card)] bg-primary"
+                      />
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          <GrowthDetailFacts>
+            <DetailFact label={t["growth.target"]}>
+              {capability.targetLevel === null
+                ? t["growth.targetNone"]
+                : <GrowthGradeMark level={capability.targetLevel} className={quietGrade} size="md" showName />}
+            </DetailFact>
+            {gap !== null && (
+              <DetailFact label={t["growth.gap"]}>{gap > 0 ? `+${gap}` : gap}</DetailFact>
+            )}
+            {capability.targetLevel !== null && capability.targetDate && (
+              <DetailFact label={t["growth.targetDate"]}>
+                <time style={seasonTitleStyle}>{capability.targetDate}</time>
+              </DetailFact>
+            )}
+          </GrowthDetailFacts>
+        </>
+      )}
+    >
+        <span className="text-section font-semibold tabular-nums" style={{ ...seasonTitleStyle, color: gradePalette.name }}>
+          {t["growth.rank.points"].replace("{points}", String(display.score))}
+        </span>
+    </GrowthDetailHeading>
   );
 
   const challengesList = (
-    <SectionCard
-      title={t["growth.capability.challenges"]}
-      count={relatedChallenges.length}
-      className="flex min-h-0 min-w-0 flex-col"
-      bodyClassName="px-2 pb-2"
-    >
+    <RelatedCard title={t["growth.capability.challenges"]} count={relatedChallenges.length} palette={gradePalette}>
       {visibleChallenges.length === 0 ? (
         <EmptyState size="card" text={t["growth.capability.noChallenges"]} />
       ) : (
@@ -369,7 +377,7 @@ export default function GrowthCapabilityDetail({
               leading={
                 <GrowthGradeMark
                   level={challenge.difficultyLevel}
-                  variant="chip"
+                  className={`${quietGrade} w-8 justify-center`}
                   title={t["growth.challengeDifficulty"]}
                 />
               }
@@ -390,26 +398,15 @@ export default function GrowthCapabilityDetail({
           ))}
         </div>
       )}
-    </SectionCard>
+    </RelatedCard>
   );
 
   const tasksList = (
-    <SectionCard
+    <RelatedCard
       title={t["growth.tasks.related"]}
       count={relatedCount ? `${relatedDone.length} / ${relatedCount}` : 0}
-      className="flex min-h-0 min-w-0 flex-col"
-      bodyClassName="px-2 pb-2"
-      headerActions={
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          title={t["growth.tasks.new"]}
-          aria-label={t["growth.tasks.new"]}
-          onClick={() => onNewTask({ capabilityId: capability.id })}
-        >
-          <Plus size={14} />
-        </Button>
-      }
+      palette={gradePalette}
+      add={{ label: t["growth.tasks.new"], onClick: () => onNewTask({ capabilityId: capability.id }) }}
     >
       {relatedCount === 0 ? (
         <EmptyState size="card" text={t["growth.tasks.relatedEmpty"]} />
@@ -428,7 +425,7 @@ export default function GrowthCapabilityDetail({
           ))}
         </div>
       )}
-    </SectionCard>
+    </RelatedCard>
   );
 
   const timeline = (
@@ -458,10 +455,10 @@ export default function GrowthCapabilityDetail({
                 {startsYear && (
                   <div className="relative pb-1 pl-5 pt-2 text-caption font-medium tabular-nums text-secondary">
                     {i > 0 && <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-strong/70" />}
-                    {year}
+                    <GrowthTimelineLabel>{year}</GrowthTimelineLabel>
                   </div>
                 )}
-                <GrowthTimelineNode index={i} count={events.length}>
+                <GrowthTimelineNode index={i} count={events.length} dotColor={gradePalette.name}>
                   {eventRow(event)}
                 </GrowthTimelineNode>
               </li>
@@ -478,17 +475,18 @@ export default function GrowthCapabilityDetail({
         heading={summary}
         aside={(
           <>
+            <CapabilityInsights key={capabilityId} palette={gradePalette} entries={capability.insights} editing={editing} onEdit={setEditing} onSave={saveInsights} />
             {challengesList}
             {tasksList}
-            <RelatedArtifacts title={t["growth.artifacts"]} items={works} onOpen={onOpenArtifact} onCreate={onNewArtifact} />
+            <RelatedArtifacts title={t["growth.artifacts"]} items={works} palette={gradePalette}
+              onOpen={onOpenArtifact} onCreate={onNewArtifact} />
           </>
         )}
       >
         {failed && (
           <RetryNotice message={t["growth.historyFailed"]} onRetry={() => { setLoading(true); setAttempt((value) => value + 1); }} />
         )}
-        <div className="space-y-8">
-          <CapabilityInsights entries={capability.insights} editing={editing} onEdit={setEditing} onSave={saveInsights} />
+        <div className="space-y-6 [&_h2]:[font-family:var(--font-display)]">
           {standards}
           {timeline}
         </div>

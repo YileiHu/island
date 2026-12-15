@@ -1,9 +1,10 @@
 import type { CSSProperties, ReactNode } from "react";
+import Badge from "./Badge";
 
 export interface GlowBadgePalette {
   /** Readable text colour (e.g. the tag palette's `name`). */
   name: string;
-  /** Base colour for border/background/glow (e.g. the tag palette's `bar`). */
+  /** Base colour for background/glow (e.g. the tag palette's `bar`). */
   bar: string;
 }
 
@@ -13,12 +14,10 @@ interface GlowBadgeProps {
   tone?: "accent" | "warning";
   /** 0..1; controls background alpha and glow radius. Defaults to 0.35. */
   intensity?: number;
-  /** “Nothing backs this yet”: dashed border, transparent, 50% opacity. */
+  /** “Nothing backs this yet”: faded ink without glow. */
   muted?: boolean;
   /** Category colour; overrides `tone`. Reserved for fixed scales such as grades. */
   palette?: GlowBadgePalette;
-  /** Border weight; defaults to the 1px class. Grade chips use 1.5px. */
-  borderWidth?: number;
   title?: string;
   className?: string;
 }
@@ -26,12 +25,10 @@ interface GlowBadgeProps {
 const TONES = {
   accent: {
     text: "var(--accent-text)",
-    border: "var(--accent-border)",
     rgb: "var(--accent-rgb)",
   },
   warning: {
     text: "rgb(var(--warning))",
-    border: "rgb(var(--warning) / 0.4)",
     rgb: "var(--warning)",
   },
 } as const;
@@ -42,57 +39,34 @@ export default function GlowBadge({
   intensity = 0.35,
   muted = false,
   palette,
-  borderWidth,
   title,
   className = "",
 }: GlowBadgeProps) {
   const toneColors = TONES[tone];
   const strength = Number.isFinite(intensity) ? Math.max(0, Math.min(1, intensity)) : 0.35;
-  const baseStyle: CSSProperties = palette
-    ? muted
-      ? {
-          color: palette.name,
-          opacity: 0.5,
-          borderColor: `color-mix(in srgb, ${palette.name} 42%, transparent)`,
-          borderStyle: "dashed",
-          backgroundColor: "transparent",
-          boxShadow: "none",
-        }
-      : {
-          color: palette.name,
-          borderColor: `color-mix(in srgb, ${palette.name} 42%, transparent)`,
-          backgroundColor: `color-mix(in srgb, ${palette.bar} ${(6 + strength * 25).toFixed(1)}%, transparent)`,
-          boxShadow: `0 0 ${2 + strength * 11}px color-mix(in srgb, ${palette.bar} ${(5 + strength * 50).toFixed(1)}%, transparent)`,
-        }
-    : muted
-      ? {
-          color: toneColors.text,
-          opacity: 0.5,
-          borderColor: toneColors.border,
-          borderStyle: "dashed",
-          backgroundColor: "transparent",
-          boxShadow: "none",
-        }
-      : {
-          color: toneColors.text,
-          borderColor: toneColors.border,
-          backgroundColor: `rgb(${toneColors.rgb} / ${0.06 + strength * 0.25})`,
-          boxShadow: `0 0 ${2 + strength * 11}px rgb(${toneColors.rgb} / ${
-            0.05 + strength * 0.5
-          })`,
-        };
-  const style: CSSProperties = borderWidth === undefined
-    ? baseStyle
-    : { ...baseStyle, borderWidth };
+  const ink = palette?.name ?? toneColors.text;
+  const tint = palette?.bar ?? `rgb(${toneColors.rgb})`;
+  const style: CSSProperties = {
+    color: ink,
+    ...(muted ? {
+      opacity: 0.5,
+      backgroundColor: "color-mix(in srgb, currentColor 10%, transparent)",
+      backgroundImage: "none",
+    } : {
+      backgroundColor: `color-mix(in srgb, ${tint} ${12 + strength * 14}%, transparent)`,
+      filter: `drop-shadow(0 0 ${1 + strength * 4}px color-mix(in srgb, ${tint} ${5 + strength * 24}%, transparent))`,
+    }),
+  };
 
   return (
-    <span
-      className={`inline-flex h-5 flex-shrink-0 items-center justify-center gap-1 align-middle whitespace-nowrap rounded-chip border px-1.5 text-meta font-medium leading-none tabular-nums transition-[box-shadow,background-color,border-color,color] duration-200 ${className}`}
+    <Badge
+      variant="outline"
+      className={`shrink-0 transition-[filter,color] duration-200 ${className}`}
       style={style}
       title={title}
       aria-label={title}
     >
       {children}
-    </span>
+    </Badge>
   );
 }

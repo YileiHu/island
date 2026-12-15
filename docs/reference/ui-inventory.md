@@ -19,7 +19,7 @@
 | [CollapsibleSidebar.tsx](../../src/components/CollapsibleSidebar.tsx) | `CollapsibleSidebar` |
 | [CollectionDetail.tsx](../../src/components/CollectionDetail.tsx) | `CollectionDetail`, `NoteInfo` |
 | [CollectionIconPicker.tsx](../../src/components/CollectionIconPicker.tsx) | `CollectionIconPicker` |
-| [ColorPicker.tsx](../../src/components/ColorPicker.tsx) | `AUTO_SWATCH_COLOR`, `ColorSwatchPicker`, `buildColorMenuItem` |
+| [ColorPicker.tsx](../../src/components/ColorPicker.tsx) | `ColorSwatchPicker`, `buildColorMenuItem` |
 | [ConfirmDialog.tsx](../../src/components/ConfirmDialog.tsx) | `ConfirmDialog` |
 | [ContextMenu.tsx](../../src/components/ContextMenu.tsx) | `ContextMenu`, `MenuItem` |
 | [CreateCollectionModal.tsx](../../src/components/CreateCollectionModal.tsx) | `CreateCollectionModal` |
@@ -55,6 +55,7 @@
 | [ScrollFade.tsx](../../src/components/ScrollFade.tsx) | `ScrollFade` |
 | [SearchHighlight.tsx](../../src/components/SearchHighlight.tsx) | `SearchHighlight` |
 | [SearchInput.tsx](../../src/components/SearchInput.tsx) | `SearchInput` |
+| [SearchResultRow.tsx](../../src/components/SearchResultRow.tsx) | `SearchResultRow` |
 | [SectionCard.tsx](../../src/components/SectionCard.tsx) | `SectionCard` |
 | [SegmentedToggle.tsx](../../src/components/SegmentedToggle.tsx) | `SegmentedOption`, `SegmentedToggle` |
 | [SelectButton.tsx](../../src/components/SelectButton.tsx) | `SelectButton`, `SelectGroup`, `SelectOption` |
@@ -96,7 +97,7 @@
 | [capabilityGroups.ts](../../src/lib/capabilityGroups.ts) | `CapabilityOptionGroup`, `capabilityGroupsByDomain` |
 | [collectionIcons.tsx](../../src/lib/collectionIcons.tsx) | `COLLECTION_ICON_GROUPS`, `CollectionIcon`, `CollectionIconGroup`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON`, `DEFAULT_VAULT_ICON`, `findCollectionIcon` |
 | [collectionOps.ts](../../src/lib/collectionOps.ts) | `deleteById`, `insertAt`, `moveItem`, `renameById` |
-| [colors.ts](../../src/lib/colors.ts) | `GENESIS_COLOR`, `GRADE_COLOR_KEYS`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_CONIC`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor` |
+| [colors.ts](../../src/lib/colors.ts) | `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor` |
 | [dates.ts](../../src/lib/dates.ts) | `addDays`, `dateKey`, `dateKeySpan`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange` |
 | [diaryCache.ts](../../src/lib/diaryCache.ts) | `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView` |
 | [diaryVault.ts](../../src/lib/diaryVault.ts) | `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState` |
@@ -139,6 +140,7 @@
 | [useImageZoom.ts](../../src/lib/useImageZoom.ts) | `ImageZoomAnchor`, `ImageZoomOptions`, `ImageZoomSize`, `useImageZoom` |
 | [useMultiSelect.ts](../../src/lib/useMultiSelect.ts) | `MultiSelect`, `MultiSelectOptions`, `useMultiSelect` |
 | [useScrollEdges.ts](../../src/lib/useScrollEdges.ts) | `ScrollEdges`, `useScrollEdges` |
+| [useSearchNavigation.ts](../../src/lib/useSearchNavigation.ts) | `useSearchNavigation` |
 | [useShortcuts.ts](../../src/lib/useShortcuts.ts) | `shortcutTitle`, `useGlobalShortcuts` |
 | [useSlidingThumb.ts](../../src/lib/useSlidingThumb.ts) | `useSlidingThumb` |
 | [useTidePhase.ts](../../src/lib/useTidePhase.ts) | `useTidePhase` |
@@ -202,7 +204,7 @@
 - Markdown / 编辑器：`--md-body` `--md-body-dark` `--md-body-light` `--md-bold` `--md-bold-dark` `--md-bold-light` `--md-code-bg` `--md-code-comment` `--md-code-fg` `--md-code-function` `--md-code-keyword` `--md-code-number` `--md-code-property` `--md-code-string` `--md-h1` `--md-h1-dark` `--md-h1-light` `--md-h2` `--md-h2-dark` `--md-h2-light` `--md-h3` `--md-h3-dark` `--md-h3-light` `--md-h4` `--md-h4-dark` `--md-h4-light` `--md-h5` `--md-h5-dark` `--md-h5-light` `--md-h6` `--md-h6-dark` `--md-h6-light` `--md-list-dot-1` `--md-list-dot-2` `--md-list-dot-3` `--md-list-gap` `--md-list-indent` `--md-mark-bg`
 - 内容排版：`--content-font-size` `--content-line-height` `--content-width`
 - 滚动条：`--scrollbar-thumb` `--scrollbar-thumb-hover`
-- 其他：`--callout-rgb` `--danger` `--ease-in` `--ease-out` `--emphasis` `--emphasis-line` `--field-bg` `--field-border` `--field-border-width` `--field-focus-border` `--fx-blur` `--fx-hover-border` `--fx-hover-image` `--fx-hover-opacity` `--fx-hover-size` `--fx-image` `--fx-repeat` `--fx-size` `--info` `--on-accent` `--on-danger` `--primary-button-hover-text` `--primary-button-text` `--radius-card` `--radius-chip` `--radius-control` `--radius-pill` `--radius-segment` `--slider-progress` `--success` `--theme-md-body` `--theme-md-bold` `--theme-md-h1` `--theme-md-h2` `--theme-md-h3` `--warning`
+- 其他：`--callout-rgb` `--danger` `--ease-in` `--ease-out` `--emphasis` `--emphasis-line` `--field-bg` `--field-border` `--field-border-width` `--field-focus-border` `--font-display` `--font-mono` `--font-sans` `--fx-blur` `--fx-hover-border` `--fx-hover-image` `--fx-hover-opacity` `--fx-hover-size` `--fx-image` `--fx-repeat` `--fx-size` `--info` `--on-accent` `--on-danger` `--primary-button-hover-text` `--primary-button-text` `--radius-card` `--radius-chip` `--radius-control` `--radius-pill` `--radius-segment` `--slider-progress` `--success` `--theme-md-body` `--theme-md-bold` `--theme-md-h1` `--theme-md-h2` `--theme-md-h3` `--warning`
 
 ## 共用样式类
 

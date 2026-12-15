@@ -562,7 +562,6 @@ export interface GrowthArtifact {
   challengeId: number | null;
   title: string;
   kind: GrowthArtifactKind;
-  url: string;
   /** One-line intro shown on the showcase card (legacy column name: note). */
   note: string;
   /** Long-form Markdown work description. */
@@ -628,7 +627,6 @@ export interface GrowthArtifactInput {
   challengeId: number | null;
   title: string;
   kind: GrowthArtifactKind;
-  url: string;
   note: string;
   body?: string;
   cover?: string;
@@ -642,7 +640,6 @@ export interface GrowthArtifactPatch {
   challengeId?: number | null;
   title?: string;
   kind?: GrowthArtifactKind;
-  url?: string;
   note?: string;
   body?: string;
   cover?: string;

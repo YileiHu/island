@@ -1,0 +1,30 @@
+import type { LucideIcon } from "lucide-react";
+import ItemRow from "./ItemRow";
+import SearchHighlight from "./SearchHighlight";
+
+interface Props {
+  id: string;
+  icon: LucideIcon;
+  title: string;
+  detail: string;
+  terms: string[];
+  active: boolean;
+  onSelect: () => void;
+  label?: string;
+}
+
+export default function SearchResultRow({ id, icon: Icon, title, detail, terms, active, onSelect, label }: Props) {
+  return (
+    <ItemRow id={id} role="option" tabIndex={-1}
+      tooltip={detail || title} aria-selected={active} selected={active} onPrimaryClick={onSelect}
+      leading={<Icon size={16} className="shrink-0 text-muted" />}
+      title={<>
+        <span className="block truncate"><SearchHighlight text={title} terms={terms} /></span>
+        {detail && <span className="block truncate text-caption text-muted">
+          <SearchHighlight text={detail.slice(0, 300)} terms={terms} />
+        </span>}
+      </>}
+      trailing={label && <span className="text-caption text-muted">{label}</span>}
+    />
+  );
+}

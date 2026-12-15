@@ -18,7 +18,9 @@ import { openEmbedTarget } from "../../lib/openDocument";
 import { dateKey } from "../../lib/dates";
 import { clearDiaryArchiveCache } from "../../lib/diaryCache";
 import { useElementSize } from "../useElementSize";
-import { ENGRAVED_FONT } from "./displayTitle";
+import { seasonTitleStyle } from "./displayTitle";
+import GrowthDisplayTitle from "./GrowthDisplayTitle";
+import ChronicleRule from "./ChronicleRule";
 import type {
   GrowthSeason,
   GrowthTask,
@@ -344,21 +346,19 @@ export default function GrowthTodayView({
           ? canWrite ? "h-[72%] min-h-[380px] shrink-0" : "min-h-[350px] shrink-0"
           : "min-h-0 flex-1"}`}>
           <header className="mx-auto w-full max-w-[var(--content-width)] shrink-0 px-[clamp(16px,6%,40px)] pt-6">
-            <div className="flex min-h-8 items-center justify-between gap-2">
-              <time dateTime={today} className="inline-flex items-center gap-2 text-control font-medium tabular-nums tracking-wide text-[var(--accent-text)]">
-                <SunIcon aria-hidden size={17} strokeWidth={1.6} />
+            <div className="flex min-h-8 items-center gap-3 text-[var(--accent-text)]">
+              <time dateTime={today} className="inline-flex min-w-0 items-center gap-2 text-control font-semibold tabular-nums tracking-wide" style={seasonTitleStyle}>
+                <SunIcon aria-hidden className="shrink-0" size={17} strokeWidth={1.6} />
                 {date}
               </time>
+              <ChronicleRule mirror />
               {canWrite && <WritingFocusButton active={focused} onToggle={toggleFocus} />}
             </div>
             <div className="mt-1 flex items-center gap-1">
-              <h2
-                className="mr-1 truncate text-3xl font-semibold leading-snug text-primary"
-                style={{ fontFamily: ENGRAVED_FONT }}
-                title={title}
-              >
+              <GrowthDisplayTitle as="h2" tier="l" glowColor="var(--accent-muted)"
+                className="mr-1 min-w-0 truncate py-1 text-primary" title={title}>
                 {title}
-              </h2>
+              </GrowthDisplayTitle>
               {diaryReady && todayPath && (
                 <>
                   <Button
@@ -400,6 +400,10 @@ export default function GrowthTodayView({
             onChanged={onChanged}
           />
           <div className="shrink-0">
+            <div aria-hidden className="mb-1 flex items-center gap-1 text-tertiary">
+              <ChronicleRule />
+              <ChronicleRule mirror />
+            </div>
             <GrowthSeasonRankSummary
               season={currentSeason}
               showNext

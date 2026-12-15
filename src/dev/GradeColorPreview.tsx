@@ -1,5 +1,6 @@
 // Dev-only preview of the grade marks and radar dots.
 import { useId } from "react";
+import { useT } from "../i18n";
 import GrowthGradeMark from "../components/growth/GrowthGradeMark";
 import { LEVEL_GRADES } from "../lib/growth";
 import { SSS_FILL, SSS_LETTER, SSS_RAINBOW_STOPS } from "../lib/colors";
@@ -16,7 +17,7 @@ function SectionLabel({ title, hint }: { title: string; hint: string }) {
 function SssRadarDot() {
   const rainbowId = `sss-dot-${useId().replace(/:/g, "")}`;
   return (
-    <svg width="40" height="40" viewBox="0 0 40 40" role="img" aria-label="至高天雷达顶点">
+    <svg width="40" height="40" viewBox="0 0 40 40" role="img" aria-label="SSS 雷达顶点">
       <defs>
         <linearGradient id={rainbowId} x1="0" y1="0" x2="1" y2="1">
           {SSS_RAINBOW_STOPS.map(([offset, color]) => (
@@ -39,6 +40,7 @@ function SssRadarDot() {
 }
 
 export default function GradeColorPreview() {
+  const { t } = useT();
   return (
     <div className="space-y-6">
       <section>
@@ -61,7 +63,7 @@ export default function GradeColorPreview() {
       <section>
         <SectionLabel
           title="chip · 六档"
-          hint="h-5 GlowBadge；SSS 黑底 + 1.5px 彩虹外框"
+          hint="h-5 GlowBadge；SSS 彩虹笔触与深色字母"
         />
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {LEVEL_GRADES.map((_grade, index) => (
@@ -72,7 +74,7 @@ export default function GradeColorPreview() {
 
       <section>
         <SectionLabel
-          title="SSS 至高天 · 特殊承载"
+          title={`SSS ${t["growth.levelName.6"]}`}
           hint="白字光晕与雷达彩虹环"
         />
         <div className="mt-3 grid gap-5 sm:grid-cols-2">
@@ -88,7 +90,7 @@ export default function GradeColorPreview() {
       </section>
 
       <p className="text-meta text-faint">
-        字体 Orbitron（SIL OFL 1.1）+ 900 字重；text / hero 是裸字，chip 用共享
+        字体 Cinzel（SIL OFL 1.1）+ 700 字重；text / hero 是裸字，chip 用共享
         GlowBadge；size 只影响 text。
       </p>
     </div>

@@ -70,7 +70,7 @@
 - `CollectionDetail.tsx` — `CollectionDetail`, `NoteInfo`
 - `CollectionIconPicker.tsx` — `CollectionIconPicker`
 - `collectionTypes.ts` — `CollectionData`
-- `ColorPicker.tsx` — `AUTO_SWATCH_COLOR`, `ColorSwatchPicker`, `buildColorMenuItem`
+- `ColorPicker.tsx` — `ColorSwatchPicker`, `buildColorMenuItem`
 - `ConfirmDialog.tsx` — `ConfirmDialog`
 - `ContextMenu.tsx` — `ContextMenu`, `MenuItem`
 - `CreateCollectionModal.tsx` — `CreateCollectionModal`
@@ -106,6 +106,7 @@
 - `ScrollFade.tsx` — `ScrollFade`
 - `SearchHighlight.tsx` — `SearchHighlight`
 - `SearchInput.tsx` — `SearchInput`
+- `SearchResultRow.tsx` — `SearchResultRow`
 - `SectionCard.tsx` — `SectionCard`
 - `SegmentedToggle.tsx` — `SegmentedOption`, `SegmentedToggle`
 - `SelectButton.tsx` — `SelectButton`, `SelectGroup`, `SelectOption`
@@ -132,6 +133,7 @@
 ## `src/components/canvas/`
 
 - `BoardFlow.tsx` — `BoardFlow`, `BoardInsertPosition`, `FocusRequest`
+- `CanvasDetailPanel.tsx` — `CanvasColorField`, `CanvasDetailPanel`
 - `CanvasEditor.tsx` — `CanvasEditor`
 - `CreateCanvasModal.tsx` — `CreateCanvasModal`
 - `EdgeDetailPanel.tsx` — `EDGE_WIDTH_LABEL_KEYS`, `EdgeDetailPanel`
@@ -139,6 +141,7 @@
 - `NodeDetailPanel.tsx` — `NodeDetailPanel`
 - `PresetBar.tsx` — `PresetBar`
 - `SelectionToolbar.tsx` — `SelectionToolbar`
+- `TargetIcon.tsx` — `TargetIcon`
 - `TargetPickerModal.tsx` — `TargetPickerModal`
 - `useCanvasLibrary.ts` — `notifyCanvasChanged`, `useCanvasLibrary`
 
@@ -218,8 +221,12 @@
 
 ## `src/components/growth/`
 
+- `ArtifactFrame.tsx` — `ArtifactFrame`
+- `ArtifactGallery.tsx` — `ArtifactGallery`
+- `CapabilityHeading.tsx` — `CapabilityHeading`, `CapabilityLaurels`, `YearHero`
 - `CapabilityInsights.tsx` — `CapabilityInsights`, `insightLabel`
-- `displayTitle.ts` — `DISPLAY_TITLE_FONT_FAMILY`, `DisplayTitleTier`, `ENGRAVED_FONT`, `displayTitleStyle`, `displayTitleTierClass`, `seasonTitleStyle`
+- `ChronicleRule.tsx` — `ChronicleRule`
+- `displayTitle.ts` — `DISPLAY_TITLE_FONT_FAMILY`, `DisplayTitleTier`, `displayTitleStyle`, `displayTitleTierClass`, `seasonTitleStyle`
 - `GrowthAnnualModal.tsx` — `GrowthAnnualModal`
 - `GrowthArtifactBodyModal.tsx` — `GrowthArtifactBodyModal`
 - `GrowthArtifactCard.tsx` — `GrowthArtifactCard`
@@ -237,7 +244,7 @@
 - `GrowthChronicleEntryModal.tsx` — `GrowthChronicleEntryModal`
 - `GrowthChronicleView.tsx` — `GrowthChronicleView`
 - `GrowthCurveChart.tsx` — `GrowthCurveChart`, `Props`
-- `GrowthDetailLayout.tsx` — `GrowthColumns`, `GrowthDetailHeading`, `GrowthDetailLayout`, `GrowthTimelineNode`
+- `GrowthDetailLayout.tsx` — `DetailFact`, `GrowthColumns`, `GrowthDetailFacts`, `GrowthDetailHeading`, `GrowthDetailLayout`, `GrowthTimelineLabel`, `GrowthTimelineNode`, `LinkedCapabilityFact`, `RelatedCard`
 - `GrowthDiaryArchive.tsx` — `GrowthDiaryArchive`
 - `GrowthDiaryHeatmap.tsx` — `GrowthDiaryHeatmap`
 - `GrowthDiaryVault.tsx` — `GrowthDiaryVaultEmpty`
@@ -247,7 +254,7 @@
 - `GrowthDomainModal.tsx` — `GrowthDomainModal`
 - `GrowthEmptyGuide.tsx` — `GrowthEmptyGuide`
 - `GrowthEvidenceModal.tsx` — `GrowthEvidenceModal`
-- `GrowthGradeMark.tsx` — `GRADE_MARK_FONT_FAMILY`, `GRADE_MARK_FONT_WEIGHT`, `GRADE_MARK_TRACKING`, `GrowthGradeMark`
+- `GrowthGradeMark.tsx` — `GRADE_MARK_FONT_FAMILY`, `GRADE_MARK_FONT_WEIGHT`, `GRADE_MARK_TRACKING`, `GrowthGradeMark`, `quietGrade`
 - `GrowthMarkdown.tsx` — `GrowthMarkdown`
 - `GrowthPane.tsx` — `GrowthPane`
 - `GrowthProvider.tsx` — `GrowthProvider`, `useGrowth`
@@ -264,7 +271,7 @@
 - `GrowthSeasonRankTile.tsx` — `GrowthSeasonRankTile`, `GrowthSeasonSlotPlaceholder`
 - `GrowthSeasonStars.tsx` — `GrowthSeasonStars`
 - `GrowthSeasonTimeline.tsx` — `GrowthSeasonTimeline`
-- `GrowthSectionHeading.tsx` — `GrowthSectionHeading`
+- `GrowthSectionHeading.tsx` — `ChapterMark`, `ChronicleHeading`, `GrowthSectionHeading`
 - `GrowthSidebar.tsx` — `GrowthSidebar`
 - `GrowthTaskModal.tsx` — `GrowthTaskModal`
 - `GrowthTaskRow.tsx` — `GrowthTaskRow`
@@ -273,7 +280,8 @@
 - `GrowthTodayView.tsx` — `GrowthTodayView`
 - `GrowthView.tsx` — `GrowthView`
 - `labels.ts` — `ARTIFACT_KIND_KEYS`, `CHALLENGE_LEVEL_HINT_KEYS`, `CHALLENGE_STATUS_KEYS`, `EVIDENCE_KINDS`, `EVIDENCE_KIND_KEYS`, `LEVEL_HINT_KEYS`, `LEVEL_NAME_KEYS`, `LEVEL_VALUE_OPTIONS`
-- `RelatedArtifacts.tsx` — `RelatedArtifacts`
+- `LaurelBranch.tsx` — `LaurelBranch`
+- `RelatedArtifacts.tsx` — `ArtifactRows`, `RelatedArtifacts`
 - `types.ts` — `GrowthArtifactDefaults`, `GrowthTaskDefaults`
 - `useGrowthImagesDraft.ts` — `MAX_ARTIFACT_IMAGES`, `useGrowthImagesDraft`
 - `useGrowthTaskActions.ts` — `GrowthTaskToggleAction`, `useGrowthTaskActions`
@@ -382,7 +390,7 @@
 - `capabilityGroups.ts` — `CapabilityOptionGroup`, `capabilityGroupsByDomain`
 - `collectionIcons.tsx` — `COLLECTION_ICON_GROUPS`, `CollectionIcon`, `CollectionIconGroup`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON`, `DEFAULT_VAULT_ICON`, `findCollectionIcon`
 - `collectionOps.ts` — `deleteById`, `insertAt`, `moveItem`, `renameById`
-- `colors.ts` — `GENESIS_COLOR`, `GRADE_COLOR_KEYS`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_CONIC`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor`
+- `colors.ts` — `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor`
 - `dates.ts` — `addDays`, `dateKey`, `dateKeySpan`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange`
 - `diaryCache.ts` — `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView`
 - `diaryVault.ts` — `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState`
@@ -425,6 +433,7 @@
 - `useImageZoom.ts` — `ImageZoomAnchor`, `ImageZoomOptions`, `ImageZoomSize`, `useImageZoom`
 - `useMultiSelect.ts` — `MultiSelect`, `MultiSelectOptions`, `useMultiSelect`
 - `useScrollEdges.ts` — `ScrollEdges`, `useScrollEdges`
+- `useSearchNavigation.ts` — `useSearchNavigation`
 - `useShortcuts.ts` — `shortcutTitle`, `useGlobalShortcuts`
 - `useSlidingThumb.ts` — `useSlidingThumb`
 - `useTidePhase.ts` — `useTidePhase`

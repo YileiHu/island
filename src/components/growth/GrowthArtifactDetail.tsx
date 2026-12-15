@@ -1,21 +1,23 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense } from "react";
 import { ArrowUpRight } from "lucide-react";
 import TideLoader from "../TideLoader";
 import Button from "../Button";
-import Badge from "../Badge";
-import ImageGallery from "../ImageGallery";
-import ImageViewer from "../ImageViewer";
 import { useT } from "../../i18n";
 import { growthCoverUrl } from "../../lib/growth";
 import { dateKeySpan, localDateFromStamp } from "../../lib/dates";
 import type { GrowthArtifact, GrowthChallenge, GrowthSeason } from "../../shared/models";
 import { ARTIFACT_KIND_KEYS } from "./labels";
-import GrowthDetailLayout, { GrowthDetailHeading } from "./GrowthDetailLayout";
-import GrowthSectionHeading from "./GrowthSectionHeading";
+import { GrowthDetailFacts, DetailFact, LinkedCapabilityFact } from "./GrowthDetailLayout";
+import ArtifactGallery from "./ArtifactGallery";
+import { CapabilityLaurels } from "./CapabilityHeading";
+import GrowthDisplayTitle from "./GrowthDisplayTitle";
+import { ChronicleHeading } from "./GrowthSectionHeading";
+import { seasonTitleStyle } from "./displayTitle";
 
 const GrowthMarkdown = lazy(() => import("./GrowthMarkdown"));
 
 interface Props {
+  capabilityLevel?: number;
   artifact: GrowthArtifact;
   challenges: GrowthChallenge[];
   seasons: GrowthSeason[];
@@ -24,10 +26,10 @@ interface Props {
 }
 
 export default function GrowthArtifactDetail({
+  capabilityLevel,
   artifact, challenges, seasons, onOpenChallenge, onOpenCapability,
 }: Props) {
   const { t } = useT();
-  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const challenge = artifact.challengeId === null
     ? null
     : challenges.find((item) => item.id === artifact.challengeId) ?? null;
@@ -47,98 +49,67 @@ export default function GrowthArtifactDetail({
           .replace("{days}", String(span))
       : `${startDate} – ${endDate}`
     : startDate;
-  const galleryImages =
-    artifact.images.length > 0
-      ? artifact.images
-      : [artifact.cover].filter((name) => name !== "");
+  // Preserve gallery order even when the chosen cover is not the first image.
+  const galleryImages = artifact.cover && !artifact.images.includes(artifact.cover)
+    ? [artifact.cover, ...artifact.images]
+    : artifact.images;
+  const coverIndex = Math.max(0, galleryImages.indexOf(artifact.cover));
   const viewerImages = galleryImages.map((name, index) => ({
     src: growthCoverUrl(name),
     alt: `${artifact.title} ${index + 1}`,
   }));
   const metaGrid = (
-    <dl className="space-y-4">
-      <div className="min-w-0">
-        <dt className="field-label">{t["growth.artifactDate"]}</dt>
-        <dd className="text-control tabular-nums text-secondary">{dateRange}</dd>
-      </div>
-      {artifact.capabilityName && (
-        <div className="min-w-0">
-          <dt className="field-label">{t["growth.challengeCapability"]}</dt>
-          <dd className="flex items-center gap-1 break-words text-control text-secondary">
-            <span className="min-w-0">{artifact.capabilityName}</span>
-            {artifact.capabilityId !== null && (
-              <Button variant="ghost" size="icon-xs" title={t["growth.openCapability"]}
-                aria-label={t["growth.openCapability"]} onClick={() => onOpenCapability(artifact.capabilityId!)}>
-                <ArrowUpRight size={14} />
-              </Button>
-            )}
-          </dd>
-        </div>
-      )}
-      {seasonTitle && (
-        <div className="min-w-0">
-          <dt className="field-label">{t["growth.season.switcher"]}</dt>
-          <dd className="break-words text-control text-secondary">
-            {seasonTitle}
-          </dd>
-        </div>
-      )}
+    <GrowthDetailFacts>
+      <DetailFact label={t["growth.artifactKind"]}>{t[ARTIFACT_KIND_KEYS[artifact.kind]]}</DetailFact>
+      <DetailFact label={t["growth.artifactDate"]}>
+        <span style={seasonTitleStyle}>{dateRange}</span>
+      </DetailFact>
+      <LinkedCapabilityFact item={artifact} level={capabilityLevel} onOpen={onOpenCapability} />
       {challenge && (
-        <div className="min-w-0">
-          <dt className="field-label">{t["growth.artifactChallenge"]}</dt>
-          <dd className="flex items-center gap-1 break-words text-control text-secondary">
-            <span className="min-w-0">{challenge.title}</span>
-            <Button variant="ghost" size="icon-xs" title={t["growth.challengeDetailTitle"]}
-              aria-label={t["growth.challengeDetailTitle"]} onClick={() => onOpenChallenge(challenge)}>
-              <ArrowUpRight size={14} />
-            </Button>
-          </dd>
-        </div>
+        <DetailFact label={t["growth.artifactChallenge"]}>
+          <span className="min-w-0">{challenge.title}</span>
+          <Button variant="ghost" size="icon-xs" title={t["growth.challengeDetailTitle"]}
+            aria-label={t["growth.challengeDetailTitle"]} onClick={() => onOpenChallenge(challenge)}>
+            <ArrowUpRight size={14} />
+          </Button>
+        </DetailFact>
       )}
-    </dl>
+      {seasonTitle && <DetailFact label={t["growth.season.switcher"]}>{seasonTitle}</DetailFact>}
+    </GrowthDetailFacts>
   );
 
   return (
-    <>
-      <GrowthDetailLayout
-        heading={(
-          <GrowthDetailHeading title={artifact.title} intro={artifact.note}>
-            <Badge variant="outline">{t[ARTIFACT_KIND_KEYS[artifact.kind]]}</Badge>
-          </GrowthDetailHeading>
-        )}
-        aside={metaGrid}
-      >
-        {viewerImages.length > 0 && (
-          <section>
-            <GrowthSectionHeading title={t["growth.artifactImages"]} count={viewerImages.length} />
-            <ImageGallery
-              images={viewerImages}
-              onImageClick={setViewerIndex}
-            />
-          </section>
-        )}
-        {artifact.body.trim() ? (
-          <section aria-label={t["growth.artifactBody"]} className="max-w-[800px]">
-            <Suspense
-              fallback={
-                <TideLoader scene="dialog" className="py-2" label={t["growth.loading"]} />
-              }
-            >
-              <GrowthMarkdown content={artifact.body} />
-            </Suspense>
-          </section>
-        ) : (
-          <p className="text-caption text-faint">{t["growth.artifactNeedsContent"]}</p>
-        )}
-      </GrowthDetailLayout>
-      <ImageViewer
-        open={viewerIndex !== null}
-        images={viewerImages}
-        index={viewerIndex ?? 0}
-        onIndexChange={setViewerIndex}
-        onClose={() => setViewerIndex(null)}
-        title={t["growth.artifactViewImage"]}
-      />
-    </>
+    <article className="mx-auto max-w-[1120px] space-y-6">
+      <h2 className="mx-auto flex max-w-[800px] justify-center text-center">
+        <CapabilityLaurels>
+          <GrowthDisplayTitle as="span" tier="l" glowColor="var(--accent-muted)" className="min-w-0 break-words px-2 text-primary">
+            {artifact.title}
+          </GrowthDisplayTitle>
+        </CapabilityLaurels>
+      </h2>
+      {viewerImages.length > 0 && (
+        <ArtifactGallery
+          key={JSON.stringify([artifact.id, artifact.cover, galleryImages])}
+          images={viewerImages}
+          initialIndex={coverIndex}
+        />
+      )}
+      {artifact.note.trim() && (
+        <p className="mx-auto max-w-[680px] whitespace-pre-wrap break-words text-center text-body leading-relaxed text-secondary">
+          {artifact.note}
+        </p>
+      )}
+      {metaGrid}
+      {artifact.body.trim() ? (
+        <section className="mx-auto min-w-0 max-w-[800px]">
+          <ChronicleHeading title={t["growth.artifactBody"]} />
+          <Suspense fallback={<TideLoader scene="dialog" className="py-2" label={t["growth.loading"]} />}>
+            <GrowthMarkdown content={artifact.body} />
+          </Suspense>
+        </section>
+      ) : !artifact.note.trim() && (
+        <p className="text-center text-caption text-faint">{t["growth.artifactNeedsContent"]}</p>
+      )}
+    </article>
   );
 }

@@ -268,7 +268,6 @@ export function initDatabase(): void {
       challenge_id INTEGER,
       title TEXT NOT NULL,
       kind TEXT NOT NULL DEFAULT 'other' CHECK (kind IN ('demo','doc','software','release','other')),
-      url TEXT NOT NULL DEFAULT '',
       note TEXT NOT NULL DEFAULT '',
       body TEXT NOT NULL DEFAULT '',
       created_on TEXT,
@@ -1104,7 +1103,6 @@ interface GrowthArtifactRow {
   challenge_id: number | null;
   title: string;
   kind: GrowthArtifactKind;
-  url: string;
   note: string;
   body: string;
   created_on: string | null;
@@ -1195,7 +1193,6 @@ function toGrowthArtifact(row: GrowthArtifactRow, media: GrowthMediaRow[] = []):
     challengeId: row.challenge_id,
     title: row.title,
     kind: row.kind,
-    url: row.url,
     note: row.note,
     body: row.body,
     cover: coverRow?.file ?? "",
@@ -1216,7 +1213,8 @@ const GROWTH_CHALLENGE_SELECT = `
 `;
 
 const GROWTH_ARTIFACT_SELECT = `
-  SELECT a.*, cap.name AS capability_name
+  SELECT a.id, a.capability_id, a.challenge_id, a.title, a.kind, a.note, a.body,
+         a.created_on, a.ended_on, a.created_at, cap.name AS capability_name
   FROM growth_artifacts a
   LEFT JOIN growth_capabilities cap ON cap.id = a.capability_id
 `;
@@ -2318,14 +2316,13 @@ export function createGrowthArtifact(input: GrowthArtifactInput): GrowthArtifact
   const id = db.transaction(() => {
     const artifactId = db.prepare(`
       INSERT INTO growth_artifacts
-        (capability_id, challenge_id, title, kind, url, note, body, created_on, ended_on)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (capability_id, challenge_id, title, kind, note, body, created_on, ended_on)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       capabilityId,
       challengeId,
       title,
       kind,
-      String(input.url ?? "").trim(),
       String(input.note ?? "").trim(),
       String(input.body ?? "").trim(),
       input.createdOn ?? null,
@@ -2346,9 +2343,7 @@ export function createGrowthArtifact(input: GrowthArtifactInput): GrowthArtifact
 
 export function updateGrowthArtifact(id: number, patch: GrowthArtifactPatch): GrowthArtifact {
   const artifactId = assertGrowthId(id, "artifact id");
-  const row = db.prepare("SELECT * FROM growth_artifacts WHERE id = ?").get(artifactId) as
-    GrowthArtifactRow | undefined;
-  if (!row) throw new Error(`Growth artifact not found: ${artifactId}`);
+  const row = getGrowthArtifactRowOrThrow(artifactId);
   const title = patch.title !== undefined ? normalizeGrowthName(patch.title) : row.title;
   const kind = patch.kind !== undefined
     ? assertGrowthEnum(patch.kind, GROWTH_ARTIFACT_KINDS, "artifact kind")
@@ -2388,7 +2383,7 @@ export function updateGrowthArtifact(id: number, patch: GrowthArtifactPatch): Gr
   db.transaction(() => {
     db.prepare(`
       UPDATE growth_artifacts
-      SET capability_id = ?, challenge_id = ?, title = ?, kind = ?, url = ?, note = ?,
+      SET capability_id = ?, challenge_id = ?, title = ?, kind = ?, note = ?,
           body = ?, created_on = ?, ended_on = ?
       WHERE id = ?
     `).run(
@@ -2396,7 +2391,6 @@ export function updateGrowthArtifact(id: number, patch: GrowthArtifactPatch): Gr
       challengeId,
       title,
       kind,
-      patch.url !== undefined ? String(patch.url).trim() : row.url,
       patch.note !== undefined ? String(patch.note).trim() : row.note,
       patch.body !== undefined ? String(patch.body).trim() : row.body,
       createdOn ?? null,
@@ -2415,10 +2409,15 @@ export function updateGrowthArtifact(id: number, patch: GrowthArtifactPatch): Gr
   return getGrowthArtifactOrThrow(artifactId);
 }
 
-function getGrowthArtifactOrThrow(id: number): GrowthArtifact {
+function getGrowthArtifactRowOrThrow(id: number): GrowthArtifactRow {
   const row = db.prepare(`${GROWTH_ARTIFACT_SELECT} WHERE a.id = ?`).get(id) as
     GrowthArtifactRow | undefined;
   if (!row) throw new Error(`Growth artifact not found: ${id}`);
+  return row;
+}
+
+function getGrowthArtifactOrThrow(id: number): GrowthArtifact {
+  const row = getGrowthArtifactRowOrThrow(id);
   return toGrowthArtifact(row, getGrowthMediaRows("artifact", row.id));
 }
 
@@ -3174,15 +3173,14 @@ function restoreGrowthRows(
       const gallery = resolveArtifactGallery(mappedCover, mappedImages);
       const id = db.prepare(`
         INSERT INTO growth_artifacts
-          (capability_id, challenge_id, title, kind, url, note, body,
+          (capability_id, challenge_id, title, kind, note, body,
            created_on, ended_on, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         backupRef(capabilities, artifact.capabilityId, "artifact capability"),
         backupRef(challenges, artifact.challengeId, "artifact challenge"),
         backupText(artifact.title).trim() || "未命名作品",
         backupArtifactKind(artifact.kind),
-        backupText(artifact.url),
         backupText(artifact.note),
         backupText(artifact.body),
         backupNullableText(artifact.createdOn),

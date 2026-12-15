@@ -189,7 +189,7 @@ export default function GrowthCapabilityModal({
           </label>
         </div>
         <label className="block space-y-1">
-          <span className="block text-caption text-muted">{t["growth.evidenceDefinition"]}</span>
+          <span className="block text-caption text-muted">{t["growth.levelStandards"]}</span>
           <Textarea
             className="w-full"
             rows={3}

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="164" height="44" viewBox="0 0 164 44">
+<defs>
+<g id="sprig">
+<path fill="none" stroke="currentColor" stroke-width="1.6" d="M0 0Q18 -4 29 -22"/>
+<path d="M7 -2Q14 -18 19 -14Q19 -7 7 -2M14 -5Q25 -2 31 -10Q21 -12 14 -5M22 -12Q20 -25 26 -26Q31 -25 22 -12M28 -20Q32 -32 43 -31Q39 -23 28 -20"/>
+</g>
+</defs>
+<path fill="none" stroke="currentColor" stroke-width="2" d="M0 22Q41 -14 82 22T164 22"/>
+<use href="#sprig" transform="translate(0 22) scale(1 -1)"/>
+<use href="#sprig" transform="translate(82 22) scale(-1 -1)"/>
+<use href="#sprig" transform="translate(82 22)"/>
+<use href="#sprig" transform="translate(164 22) scale(-1 1)"/>
+<path d="M14 12Q4 -1 0 5Q1 11 14 12M68 12Q77 -1 82 5Q80 11 68 12M96 32Q86 45 82 39Q84 33 96 32M150 32Q160 45 164 39Q162 33 150 32"/>
+</svg>

@@ -43,6 +43,8 @@ interface Props {
    * container flash a scrollbar for one frame).
    */
   fallbackSize?: number;
+  /** Keep the same plot scale when switching between overview and domains. */
+  stableRadius?: boolean;
   /** Stroke colour, defaults to the accent token. */
   color?: string;
   /** Tints the label chips (border + text); neutral when omitted. */
@@ -108,6 +110,7 @@ interface ChipLayout {
 export default function GrowthRadar({
   axes,
   fallbackSize = 320,
+  stableRadius = false,
   color = "var(--accent)",
   chipColor,
   replayKey,
@@ -137,38 +140,44 @@ export default function GrowthRadar({
     Math.min(MAX_BOX, Math.min(measured.width || fallbackSize, measured.height || fallbackSize)),
   );
   const center = box / 2;
+  // In a wide chronicle pane, side labels can use the space outside the square.
+  const halfWidth = stableRadius ? Math.max(center, measured.width / 2) : center;
   const ringCount = 6;
   const chipFont = box >= 300 ? 12 : box >= 240 ? 11 : 10;
-  const chipHeight = chipFont * 1.5 + 11;
+  const chipHeight = 20; // Badge h-5
   // A short lead line on tiny cards: every pixel of label band counts there.
   const chipLead = box < 240 ? 8 : CHIP_LEAD;
   const labelSignature = axes.map((axis) => `${axis.id}:${axis.label}`).join("|");
 
-  // Chips first, then the radius they need. The polygon used to be a fixed
-  // fraction of the square, which only worked while the card was wider than
-  // the square — in a narrow window the labels spilled out of the card.
   const { radius, chips } = useMemo<{ radius: number; chips: ChipLayout[] }>(() => {
-    // Without chips the label band is free: keep 20px for the vertex dot's halo
-    // and the grade letter above it, hand the rest to the polygon.
-    const baseRadius = box * (box < 240 ? 0.32 : 0.38);
+    // Reserve room for two characters and an ellipsis on the sides.
+    const chipPadding = 20;
+    const labelWidth = Math.min(4 * chipFont, Math.max(3 * chipFont, box * 0.11));
+    const labelBand = chipPadding + labelWidth + chipLead + CHIP_EDGE_PAD + 1;
     // Floor: below this the rings and the dots collapse into each other.
     const minRadius = Math.max(16, box * 0.12);
+    const verticalBand = chipLead + chipHeight + CHIP_EDGE_PAD + chipFont;
+    const baseRadius = stableRadius
+      ? Math.max(minRadius, Math.min(halfWidth - labelBand, center - verticalBand))
+      : box * (box < 240 ? 0.32 : 0.38);
     if (axes.length < 3) return { radius: baseRadius, chips: [] };
 
+    // Skip impossible widths before the iterative collision pass.
+    const maxChars = Math.ceil(box / (chipFont * 0.76));
     const items = axes.map((axis, index) => ({
       id: axis.id,
       index,
       full: [...axis.label],
-      chars: [...axis.label],
+      chars: [...axis.label].slice(0, maxChars),
       angle: -Math.PI / 2 + (index * 2 * Math.PI) / axes.length,
     }));
 
     const measureWidth = (chars: string[], truncated: boolean) =>
       chars.reduce(
-        (sum, char) => sum + ((char.codePointAt(0) ?? 0) >= 0x2e80 ? chipFont : chipFont * 0.56),
+        (sum, char) => sum + ((char.codePointAt(0) ?? 0) >= 0x2e80 ? chipFont : chipFont * 0.76),
         0,
       ) +
-      chipFont * 1.5 +
+      chipPadding +
       (truncated ? chipFont : 0);
 
     const layout = (radiusNow: number): ChipLayout[] =>
@@ -218,7 +227,7 @@ export default function GrowthRadar({
     // Sub-pixel slack: the fit solve below stops once it is within half a pixel,
     // so an exact comparison would report a chip 0.2px past the edge as "out".
     const insideBox = (chip: ChipLayout) =>
-      Math.abs(chip.x - center) + chip.width / 2 <= center - CHIP_EDGE_PAD + 0.5 &&
+      Math.abs(chip.x - center) + chip.width / 2 <= halfWidth - CHIP_EDGE_PAD + 0.5 &&
       Math.abs(chip.y - center) + chipHeight / 2 <= center - CHIP_EDGE_PAD + 0.5;
 
     /** Largest radius that keeps every chip rectangle inside the square.
@@ -252,9 +261,10 @@ export default function GrowthRadar({
     };
 
     let radiusNow = baseRadius;
-    let guard = 0;
-    while (guard < 96) {
-      guard += 1;
+    // A fixed plot may need to shorten every label. Each pass removes a
+    // character or exits, so long capability names cannot exhaust a fixed cap.
+    let remaining = stableRadius ? items.reduce((n, item) => n + item.chars.length, 1) : 96;
+    while (remaining-- > 0) {
       const boxes = layout(radiusNow);
       // Resolve collisions before touching the radius: a collision never gets
       // better by shrinking the chart, only the labels can give way.
@@ -263,7 +273,7 @@ export default function GrowthRadar({
         shorten(collision);
         continue;
       }
-      const fittedRaw = radiusThatFits(boxes);
+      const fittedRaw = stableRadius ? baseRadius : radiusThatFits(boxes);
       const fitted = Number.isFinite(fittedRaw)
         ? Math.max(minRadius, Math.min(baseRadius, fittedRaw))
         : baseRadius;
@@ -287,7 +297,7 @@ export default function GrowthRadar({
     }
 
     return { radius: radiusNow, chips: layout(radiusNow) };
-  }, [axes.length, labelSignature, box, center, chipFont, chipHeight]);
+  }, [axes.length, labelSignature, box, center, halfWidth, chipFont, chipHeight, chipLead, stableRadius]);
 
   if (axes.length < 3) return null;
 
@@ -309,7 +319,7 @@ export default function GrowthRadar({
   const hoveredLevel = hoveredAxis ? scoreLevel(hoveredAxis.score) : null;
 
   const hoveredPoint =
-    hovered === null
+    hovered === null || !hoveredAxis
       ? null
       : polar(
           hovered,
@@ -348,6 +358,20 @@ export default function GrowthRadar({
             </linearGradient>
           </defs>
 
+          {/* The fixed-scale capability plot reserves a band before its labels. */}
+          {stableRadius && radius >= 48 && (
+            <g aria-hidden pointerEvents="none" transform={`translate(${center} ${center})`}
+              fill="none" stroke="rgb(var(--c-strong))">
+              <circle r={radius + 3} strokeOpacity={0.55} />
+              <circle r={radius + 8} strokeOpacity={0.35} />
+              {Array.from({ length: 48 }, (_, i) => (
+                <line key={i} transform={`rotate(${i * 7.5})`}
+                  y1={radius + (i % 4 ? 6 : 3)} y2={radius + 8}
+                  strokeOpacity={i % 4 ? 0.45 : 0.85} />
+              ))}
+            </g>
+          )}
+
           {Array.from({ length: ringCount }, (_, index) => (index + 1) / ringCount).map((fraction, index) => {
             const outer = index === ringCount - 1;
             return (
@@ -376,8 +400,8 @@ export default function GrowthRadar({
                 y1={center}
                 x2={center + x}
                 y2={center + y}
-                stroke={AXIS_STROKE}
-                strokeWidth={1}
+                stroke={stableRadius && hovered === index ? color : AXIS_STROKE}
+                strokeWidth={stableRadius && hovered === index ? 1.5 : 1}
               />
             );
           })}
@@ -418,18 +442,29 @@ export default function GrowthRadar({
           <polygon
             points={polygonPoints(animatedAxes.map((axis) => axis.score))}
             fill={color}
-            fillOpacity={0.22}
+            fillOpacity={stableRadius ? 0.14 : 0.22}
             stroke={color}
             strokeWidth={1.5}
             strokeLinejoin="round"
           />
 
+          {stableRadius && axes.map((axis, index) => {
+            const [x, y] = polar(index, axes.length, radius);
+            return (
+              <rect key={axis.id} x={-2} y={-2} width={4} height={4}
+                transform={`translate(${center + x} ${center + y}) rotate(45)`}
+                fill={hovered === index ? color : "rgb(var(--c-tertiary))"} />
+            );
+          })}
           {animatedAxes.map((axis, index) => {
             if (!axes[index].score) return null;
             const [x, y] = polar(index, axes.length, radius * fractionOf(axis.score));
-            const palette = gradePalette(axes[index].score);
-            if (!palette) return null;
+            const grade = gradePalette(axes[index].score);
+            if (!grade) return null;
             const active = hovered === index;
+            const palette = stableRadius && !active && grade.grade !== "SSS"
+              ? { ...grade, bar: color, name: chipColor ?? "var(--accent-text)" }
+              : grade;
             const sovereign = palette.grade === "SSS";
             const dotStroke = sovereign ? `url(#${rainbowId})` : palette.name;
             return (
@@ -500,18 +535,12 @@ export default function GrowthRadar({
         {chips.map((chip) => {
           const axis = axes[chip.index];
           const axisColor = axis?.color ?? chipColor;
-          const tintPercent =
-            !axis?.color && axisColor
-              ? hovered === chip.index
-                ? 20
-                : 10
-              : undefined;
           return (
             <span
               key={`chip-${chip.id}`}
               onMouseEnter={() => setHovered(chip.index)}
               onMouseLeave={() => setHovered(null)}
-              className="absolute -translate-x-1/2 -translate-y-1/2 cursor-default"
+              className="absolute flex w-max -translate-x-1/2 -translate-y-1/2 cursor-default"
               style={{
                 left: `${(chip.x / box) * 100}%`,
                 top: `${(chip.y / box) * 100}%`,
@@ -524,10 +553,9 @@ export default function GrowthRadar({
               }}
             >
               <GrowthDomainBadge
-                color={axisColor}
+                color={stableRadius && hovered !== chip.index ? undefined : axisColor}
                 elevated={hovered === chip.index}
-                tintPercent={tintPercent}
-                style={{ fontSize: chipFont }}
+                style={{ fontSize: chipFont, maxWidth: chip.width }}
               >
                 {chip.text}
               </GrowthDomainBadge>

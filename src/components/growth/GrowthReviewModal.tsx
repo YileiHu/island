@@ -26,6 +26,21 @@ import {
   LEVEL_VALUE_OPTIONS,
 } from "./labels";
 import GrowthGradeMark from "./GrowthGradeMark";
+import { CapabilityLaurels } from "./CapabilityHeading";
+import { ArrowRight } from "lucide-react";
+
+function ReviewGrade({ label, level }: { label: string; level: number }) {
+  const { t } = useT();
+  return (
+    <span className="flex min-w-0 flex-col items-center gap-1">
+      {label}
+      <CapabilityLaurels>
+        <GrowthGradeMark level={level} size="md" showName className="min-w-0 flex-wrap justify-center" />
+      </CapabilityLaurels>
+      <span className="tabular-nums">{t["growth.rank.points"].replace("{points}", String(levelScore(level)))}</span>
+    </span>
+  );
+}
 
 interface Props {
   open: boolean;
@@ -151,16 +166,10 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
       {capability && (
         <div className="space-y-6">
           <section className="space-y-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="flex items-baseline gap-2 text-caption text-tertiary">
-                {t["growth.board.current"]}
-                <GrowthGradeMark level={currentLevel} size="md" showName />
-              </span>
-              <span className="flex items-baseline gap-2 text-caption text-tertiary">
-                {t["growth.reviewResult"]}
-                <GrowthGradeMark level={Number(level)} size="md" showName />
-                <span className="tabular-nums">{t["growth.rank.points"].replace("{points}", String(levelScore(Number(level))))}</span>
-              </span>
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center text-caption text-tertiary">
+              <ReviewGrade label={t["growth.board.current"]} level={currentLevel} />
+              <ArrowRight size={16} aria-hidden />
+              <ReviewGrade label={t["growth.reviewResult"]} level={Number(level)} />
             </div>
             <SegmentedToggle
               value={level}
