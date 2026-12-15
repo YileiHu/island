@@ -16,9 +16,9 @@ import {
   seasonQuarterRange,
   type SeasonQuarter,
 } from "../../shared/seasonQuarter";
-import ChronicleRule from "./ChronicleRule";
-import { DISPLAY_TITLE_FONT_FAMILY, seasonTitleStyle } from "./displayTitle";
-import GrowthDisplayTitle from "./GrowthDisplayTitle";
+import DiamondRule from "../DiamondRule";
+import { DISPLAY_TITLE_FONT_FAMILY, seasonTitleStyle } from "../../lib/displayTitle";
+import DisplayTitle from "../DisplayTitle";
 import GrowthRankBadge from "./GrowthRankBadge";
 import emptyBadge from "./assets/rank-empty.png";
 
@@ -94,9 +94,9 @@ function SeasonTileFrame({
         }`}
         style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY, color: accent }}
       >
-        <ChronicleRule />
+        <DiamondRule />
         <span className="min-w-0 truncate">{code}</span>
-        <ChronicleRule mirror />
+        <DiamondRule mirror />
       </span>
       <span
         className={`${BADGE_BOX} pointer-events-none`}
@@ -199,14 +199,14 @@ export default function GrowthSeasonRankTile({
                 style={{ color: palette.name }}
               />
             )}
-            <GrowthDisplayTitle
+            <DisplayTitle
               as="span"
               tier="s"
               glowColor={palette.glow}
               style={{ color: palette.name }}
             >
               {stars > 0 ? stars : points}
-            </GrowthDisplayTitle>
+            </DisplayTitle>
           </>
         ) : (
           <span className="text-caption text-muted">{t["growth.rank.noRecord"]}</span>

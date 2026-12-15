@@ -7,9 +7,9 @@ import SectionCard from "../SectionCard";
 import GrowthGradeMark from "./GrowthGradeMark";
 import LaurelBranch from "./LaurelBranch";
 import { useElementSize } from "../useElementSize";
-import ChronicleRule from "./ChronicleRule";
-import { seasonTitleStyle } from "./displayTitle";
-import GrowthDisplayTitle from "./GrowthDisplayTitle";
+import DiamondRule from "../DiamondRule";
+import { seasonTitleStyle } from "../../lib/displayTitle";
+import DisplayTitle from "../DisplayTitle";
 
 /** The page owns scrolling. Both columns grow with their contents. */
 export default function GrowthDetailLayout({ heading, children, aside }: {
@@ -49,7 +49,7 @@ export function GrowthTimelineLabel({ children }: { children: ReactNode }) {
   return (
     <span className="flex min-w-0 max-w-40 flex-1 items-center gap-2 text-body font-semibold tabular-nums text-secondary" style={seasonTitleStyle}>
       {children}
-      <ChronicleRule mirror />
+      <DiamondRule mirror />
     </span>
   );
 }
@@ -176,16 +176,16 @@ export function GrowthDetailHeading({ level, gradeRef, gradePalette, label, titl
             className="flex w-full items-center gap-3 text-body font-semibold tracking-widest"
             style={seasonTitleStyle}
           >
-            <ChronicleRule />
+            <DiamondRule />
             {label}
-            <ChronicleRule mirror />
+            <DiamondRule mirror />
           </span>
         </div>
         <div className={`flex min-w-0 max-w-full flex-col gap-2.5 ${stacked ? "items-center" : "flex-1 items-start"}`}>
           <div className={`flex max-w-full flex-wrap items-center gap-2 ${stacked ? "justify-center" : ""}`}>
             {badge}
           </div>
-          <GrowthDisplayTitle
+          <DisplayTitle
             as="h2"
             tier="l"
             glowColor={gradePalette.tint}
@@ -193,7 +193,7 @@ export function GrowthDetailHeading({ level, gradeRef, gradePalette, label, titl
             title={title}
           >
             {title}
-          </GrowthDisplayTitle>
+          </DisplayTitle>
           {children}
         </div>
         <div className={wide ? "w-[38%] max-w-[480px] space-y-3" : "w-full space-y-3"}>
@@ -201,8 +201,8 @@ export function GrowthDetailHeading({ level, gradeRef, gradePalette, label, titl
         </div>
       </header>
       <div aria-hidden className="mt-2 flex items-center gap-1" style={{ color: gradePalette.name }}>
-        <ChronicleRule />
-        <ChronicleRule mirror />
+        <DiamondRule />
+        <DiamondRule mirror />
       </div>
     </div>
   );

@@ -3,7 +3,7 @@ import { makeGrowthTab } from "../../lib/workspace/types";
 import { AppWindow, FileText, Package, Pencil, Play, Shapes, Trash2 } from "lucide-react";
 import ArtifactFrame from "./ArtifactFrame";
 import { CapabilityLaurels } from "./CapabilityHeading";
-import { seasonTitleStyle } from "./displayTitle";
+import { seasonTitleStyle } from "../../lib/displayTitle";
 import type { MenuItem } from "../ContextMenu";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useT } from "../../i18n";

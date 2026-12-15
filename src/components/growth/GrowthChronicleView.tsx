@@ -44,11 +44,12 @@ import GrowthDiaryHeatmap from "./GrowthDiaryHeatmap";
 import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import GrowthRadar, { type RadarAxis } from "./GrowthRadar";
 import GrowthSeasonRankTile, { GrowthSeasonSlotPlaceholder } from "./GrowthSeasonRankTile";
-import { ChapterMark, ChronicleHeading } from "./GrowthSectionHeading";
+import { ChapterMark } from "../DiamondRule";
+import { ChronicleHeading } from "./GrowthSectionHeading";
 import CapabilityHeading, { YearHero } from "./CapabilityHeading";
 import { GrowthTimelineNode } from "./GrowthDetailLayout";
-import { DISPLAY_TITLE_FONT_FAMILY, seasonTitleStyle } from "./displayTitle";
-import ChronicleRule from "./ChronicleRule";
+import { DISPLAY_TITLE_FONT_FAMILY, seasonTitleStyle } from "../../lib/displayTitle";
+import DiamondRule from "../DiamondRule";
 import GrowthAnnualModal from "./GrowthAnnualModal";
 import GrowthChronicleEntryModal from "./GrowthChronicleEntryModal";
 import { ARTIFACT_KIND_KEYS } from "./labels";
@@ -328,7 +329,7 @@ function ChronicleEventsCard({
                 <span className="text-caption tabular-nums text-faint">
                   {group.items.length}
                 </span>
-                <ChronicleRule mirror />
+                <DiamondRule mirror />
               </div>
               <ul className="ml-3 mt-1">
                 {group.items.map((entry, index) => (

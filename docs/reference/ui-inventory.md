@@ -28,7 +28,9 @@
 | [DashedCard.tsx](../../src/components/DashedCard.tsx) | `DashedCard` |
 | [DateCalendar.tsx](../../src/components/DateCalendar.tsx) | `DateCalendar` |
 | [DateField.tsx](../../src/components/DateField.tsx) | `DateField` |
+| [DiamondRule.tsx](../../src/components/DiamondRule.tsx) | `ChapterMark`, `DiamondRule` |
 | [DiaryRenameModal.tsx](../../src/components/DiaryRenameModal.tsx) | `DiaryRenameModal` |
+| [DisplayTitle.tsx](../../src/components/DisplayTitle.tsx) | `DisplayTitle` |
 | [DragPreview.tsx](../../src/components/DragPreview.tsx) | `DragPreview` |
 | [DropdownMenu.tsx](../../src/components/DropdownMenu.tsx) | `DropdownMenu`, `DropdownMenuDivider`, `DropdownMenuItem` |
 | [EmptyState.tsx](../../src/components/EmptyState.tsx) | `EmptyState` |
@@ -101,9 +103,10 @@
 | [dates.ts](../../src/lib/dates.ts) | `addDays`, `dateKey`, `dateKeySpan`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange` |
 | [diaryCache.ts](../../src/lib/diaryCache.ts) | `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView` |
 | [diaryVault.ts](../../src/lib/diaryVault.ts) | `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState` |
+| [displayTitle.ts](../../src/lib/displayTitle.ts) | `DISPLAY_TITLE_FONT_FAMILY`, `DisplayTitleTier`, `displayTitleStyle`, `displayTitleTierClass`, `seasonTitleStyle` |
 | [documentPreload.ts](../../src/lib/documentPreload.ts) | `documentModules`, `preloadOnHover` |
 | [format.ts](../../src/lib/format.ts) | `formatFileSize` |
-| [growth.ts](../../src/lib/growth.ts) | `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `passedChallengeCount`, `plainTextExcerpt`, `requiredChallengeCount`, `scoreLevel`, `seasonArtifacts`, `seasonOrdinalOf`, `seasonTimeline`, `splitSeasonTitle`, `yearCurve` |
+| [growth.ts](../../src/lib/growth.ts) | `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `plainTextExcerpt`, `scoreLevel`, `seasonArtifacts`, `seasonOrdinalOf`, `seasonTimeline`, `splitSeasonTitle`, `yearCurve` |
 | [librarySelection.ts](../../src/lib/librarySelection.ts) | `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection` |
 | [loadTiming.ts](../../src/lib/loadTiming.ts) | `startLoad` |
 | [modalStack.ts](../../src/lib/modalStack.ts) | `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer` |

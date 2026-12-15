@@ -10,7 +10,6 @@ import type {
   GrowthTask,
   GrowthTasksPayload,
 } from "../../shared/models";
-import { levelGrade } from "../../lib/growth";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { resolveGrowthTab } from "../../lib/workspace/tabRegistry";
 import { growthTabId, makeGrowthTab } from "../../lib/workspace/types";
@@ -362,9 +361,7 @@ function useGrowthController(active: boolean) {
         challenge={resolveTarget}
         onClose={() => setResolveTarget(null)}
         onResolved={(result) => {
-          showToast(result.capability && result.snapshot
-            ? t["growth.challengePassedToast"].replace("{name}", result.capability.name).replace("{level}", levelGrade(result.capability.level))
-            : t["growth.challengeRecordedToast"]);
+          showToast(t["growth.challengeRecordedToast"]);
           updateChallenge(result.challenge);
           openChallenge(result.challenge);
         }}
@@ -382,7 +379,6 @@ function useGrowthController(active: boolean) {
       <GrowthReviewModal
         open={reviewTarget !== null}
         capability={reviewTarget}
-        challenges={challenges}
         onClose={() => setReviewTarget(null)}
         onReviewed={bump}
       />

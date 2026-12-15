@@ -7,7 +7,7 @@ import EmptyState from "../EmptyState";
 import { gradeColor } from "../../lib/colors";
 import { levelGrade } from "../../lib/growth";
 import Badge from "../Badge";
-import { seasonTitleStyle } from "./displayTitle";
+import { seasonTitleStyle } from "../../lib/displayTitle";
 import GrowthSectionHeading from "./GrowthSectionHeading";
 import type { MarkdownEditorHandle } from "../MarkdownEditorField";
 import { useT } from "../../i18n";

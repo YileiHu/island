@@ -48,8 +48,8 @@ import type { DiaryEntrySummary, GrowthTask, GrowthTasksPayload } from "../../sh
 import GrowthDiaryHeatmap from "./GrowthDiaryHeatmap";
 import { GrowthDiaryVaultEmpty } from "./GrowthDiaryVault";
 import { YearHero } from "./CapabilityHeading";
-import { ChapterMark } from "./GrowthSectionHeading";
-import { seasonTitleStyle } from "./displayTitle";
+import { ChapterMark } from "../DiamondRule";
+import { seasonTitleStyle } from "../../lib/displayTitle";
 import { useDiaryVault } from "../../lib/diaryVault";
 import useDiaryMarks from "../../lib/useDiaryMarks";
 import useDiaryNames from "../../lib/useDiaryNames";

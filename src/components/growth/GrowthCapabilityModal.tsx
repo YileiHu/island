@@ -155,23 +155,25 @@ export default function GrowthCapabilityModal({
           </div>
         </div>
 
-        <div className="space-y-2 rounded-control bg-hover/50 p-3">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-caption text-muted">{t["growth.level"]}</span>
-            <span className="flex items-baseline gap-1 text-caption tabular-nums text-faint">
-              <GrowthGradeMark level={levelNumber} size="sm" showName />
-              <span>· {levelScore(levelNumber)}</span>
-            </span>
+        {!capability && (
+          <div className="space-y-2 rounded-control bg-hover/50 p-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-caption text-muted">{t["growth.level"]}</span>
+              <span className="flex items-baseline gap-1 text-caption tabular-nums text-faint">
+                <GrowthGradeMark level={levelNumber} size="sm" showName />
+                <span>· {levelScore(levelNumber)}</span>
+              </span>
+            </div>
+            <SegmentedToggle
+              value={level}
+              options={LEVEL_VALUE_OPTIONS}
+              onChange={setLevel}
+              stretch
+              className="w-full"
+            />
+            <p className="text-caption text-faint">{t[LEVEL_HINT_KEYS[levelNumber - 1]]}</p>
           </div>
-          <SegmentedToggle
-            value={level}
-            options={LEVEL_VALUE_OPTIONS}
-            onChange={setLevel}
-            stretch
-            className="w-full"
-          />
-          <p className="text-caption text-faint">{t[LEVEL_HINT_KEYS[levelNumber - 1]]}</p>
-        </div>
+        )}
 
         <div className="grid grid-cols-2 gap-3">
           <div className="min-w-0 space-y-1">

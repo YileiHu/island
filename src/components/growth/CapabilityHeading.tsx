@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import ChronicleRule from "./ChronicleRule";
-import GrowthDisplayTitle from "./GrowthDisplayTitle";
+import DiamondRule from "../DiamondRule";
+import DisplayTitle from "../DisplayTitle";
 import LaurelBranch from "./LaurelBranch";
 
 export function CapabilityLaurels({ children }: { children: ReactNode }) {
@@ -16,13 +16,13 @@ export function CapabilityLaurels({ children }: { children: ReactNode }) {
 export default function CapabilityHeading({ title }: { title: string }) {
   return (
     <h2 className="mb-3 flex min-w-0 items-center gap-3 text-tertiary">
-      <ChronicleRule />
+      <DiamondRule />
       <CapabilityLaurels>
-        <GrowthDisplayTitle as="span" tier="s" glowColor="var(--accent-muted)" title={title} className="truncate text-primary">
+        <DisplayTitle as="span" tier="s" glowColor="var(--accent-muted)" title={title} className="truncate text-primary">
           {title}
-        </GrowthDisplayTitle>
+        </DisplayTitle>
       </CapabilityLaurels>
-      <ChronicleRule mirror />
+      <DiamondRule mirror />
     </h2>
   );
 }
@@ -34,7 +34,7 @@ function YearOrnament({ mirror = false }: { mirror?: boolean }) {
       aria-hidden
       className={`pointer-events-none flex min-w-0 flex-1 items-center gap-2 text-[var(--accent-text)] ${mirror ? "-scale-x-100" : ""}`}
     >
-      <ChronicleRule />
+      <DiamondRule />
       <LaurelBranch />
     </span>
   );
@@ -44,7 +44,7 @@ export function YearHero({ year }: { year: number }) {
   return (
     <header className="flex min-w-0 items-center justify-center gap-1 py-2">
       <YearOrnament />
-      <GrowthDisplayTitle
+      <DisplayTitle
         key={year}
         as="h2"
         tier="xl"
@@ -52,7 +52,7 @@ export function YearHero({ year }: { year: number }) {
         className="growth-rise text-primary"
       >
         {year}
-      </GrowthDisplayTitle>
+      </DisplayTitle>
       <YearOrnament mirror />
     </header>
   );

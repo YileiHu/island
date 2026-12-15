@@ -18,9 +18,9 @@ import { openEmbedTarget } from "../../lib/openDocument";
 import { dateKey } from "../../lib/dates";
 import { clearDiaryArchiveCache } from "../../lib/diaryCache";
 import { useElementSize } from "../useElementSize";
-import { seasonTitleStyle } from "./displayTitle";
-import GrowthDisplayTitle from "./GrowthDisplayTitle";
-import ChronicleRule from "./ChronicleRule";
+import { seasonTitleStyle } from "../../lib/displayTitle";
+import DisplayTitle from "../DisplayTitle";
+import DiamondRule from "../DiamondRule";
 import type {
   GrowthSeason,
   GrowthTask,
@@ -351,14 +351,14 @@ export default function GrowthTodayView({
                 <SunIcon aria-hidden className="shrink-0" size={17} strokeWidth={1.6} />
                 {date}
               </time>
-              <ChronicleRule mirror />
+              <DiamondRule mirror />
               {canWrite && <WritingFocusButton active={focused} onToggle={toggleFocus} />}
             </div>
             <div className="mt-1 flex items-center gap-1">
-              <GrowthDisplayTitle as="h2" tier="l" glowColor="var(--accent-muted)"
+              <DisplayTitle as="h2" tier="l" glowColor="var(--accent-muted)"
                 className="mr-1 min-w-0 truncate py-1 text-primary" title={title}>
                 {title}
-              </GrowthDisplayTitle>
+              </DisplayTitle>
               {diaryReady && todayPath && (
                 <>
                   <Button
@@ -401,8 +401,8 @@ export default function GrowthTodayView({
           />
           <div className="shrink-0">
             <div aria-hidden className="mb-1 flex items-center gap-1 text-tertiary">
-              <ChronicleRule />
-              <ChronicleRule mirror />
+              <DiamondRule />
+              <DiamondRule mirror />
             </div>
             <GrowthSeasonRankSummary
               season={currentSeason}

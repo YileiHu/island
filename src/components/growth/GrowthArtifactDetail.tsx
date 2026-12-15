@@ -10,9 +10,9 @@ import { ARTIFACT_KIND_KEYS } from "./labels";
 import { GrowthDetailFacts, DetailFact, LinkedCapabilityFact } from "./GrowthDetailLayout";
 import ArtifactGallery from "./ArtifactGallery";
 import { CapabilityLaurels } from "./CapabilityHeading";
-import GrowthDisplayTitle from "./GrowthDisplayTitle";
+import DisplayTitle from "../DisplayTitle";
 import { ChronicleHeading } from "./GrowthSectionHeading";
-import { seasonTitleStyle } from "./displayTitle";
+import { seasonTitleStyle } from "../../lib/displayTitle";
 
 const GrowthMarkdown = lazy(() => import("./GrowthMarkdown"));
 
@@ -82,9 +82,9 @@ export default function GrowthArtifactDetail({
     <article className="mx-auto max-w-[1120px] space-y-6">
       <h2 className="mx-auto flex max-w-[800px] justify-center text-center">
         <CapabilityLaurels>
-          <GrowthDisplayTitle as="span" tier="l" glowColor="var(--accent-muted)" className="min-w-0 break-words px-2 text-primary">
+          <DisplayTitle as="span" tier="l" glowColor="var(--accent-muted)" className="min-w-0 break-words px-2 text-primary">
             {artifact.title}
-          </GrowthDisplayTitle>
+          </DisplayTitle>
         </CapabilityLaurels>
       </h2>
       {viewerImages.length > 0 && (

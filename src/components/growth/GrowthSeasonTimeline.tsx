@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { DISPLAY_TITLE_FONT_FAMILY } from "./displayTitle";
+import { DISPLAY_TITLE_FONT_FAMILY } from "../../lib/displayTitle";
 import FloatingTooltip from "../FloatingTooltip";
 import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";

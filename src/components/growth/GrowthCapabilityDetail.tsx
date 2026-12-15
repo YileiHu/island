@@ -25,7 +25,7 @@ import type {
   GrowthTasksPayload,
 } from "../../shared/models";
 import { capabilityDisplay, capabilityGap, LEVEL_GRADES, levelGrade, levelIndex } from "../../lib/growth";
-import { seasonTitleStyle } from "./displayTitle";
+import { seasonTitleStyle } from "../../lib/displayTitle";
 import GrowthGradeMark, { quietGrade } from "./GrowthGradeMark";
 import GrowthDomainBadge from "./GrowthDomainBadge";
 import {

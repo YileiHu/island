@@ -4,7 +4,7 @@ import { useT } from "../../i18n";
 import { SEASON_RANK_COLORS, seasonRankColor, type SeasonRankColor } from "../../lib/colors";
 import { PRESTIGE_STAR_STEP, SEASON_RANKS, seasonPrestige, seasonRankIndex } from "../../shared/seasonRank";
 import { useElementSize } from "../useElementSize";
-import { DISPLAY_TITLE_FONT_FAMILY, seasonTitleStyle } from "./displayTitle";
+import { DISPLAY_TITLE_FONT_FAMILY, seasonTitleStyle } from "../../lib/displayTitle";
 
 const maxPoints = SEASON_RANKS[SEASON_RANKS.length - 1].minimum + PRESTIGE_STAR_STEP;
 const checkpoints = [...SEASON_RANKS, { key: null, minimum: maxPoints }];

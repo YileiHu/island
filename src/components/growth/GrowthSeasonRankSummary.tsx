@@ -5,7 +5,7 @@ import { daysUntil, shortDateRange } from "../../lib/dates";
 import type { GrowthSeason } from "../../shared/models";
 import { seasonPrestige, seasonRankDisplayIndex, seasonRankTotal } from "../../shared/seasonRank";
 import { seasonRankColor } from "../../lib/colors";
-import { seasonTitleStyle } from "./displayTitle";
+import { seasonTitleStyle } from "../../lib/displayTitle";
 import GrowthRankBadge from "./GrowthRankBadge";
 import GrowthRankProgress, { GrowthRankStatus } from "./GrowthRankProgress";
 

@@ -1,38 +1,38 @@
 # 项目记忆
 
-> 最后核对：v2.3.1（2026-12-15）。
+> 最后核对：v2.3.2（2026-12-15）。
 
 ## 1. 当前状态
 
-- 版本 `2.3.1`：Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3；安卓同步任务、日记和照片。UI 手动验收。
+- 版本 `2.3.2`：Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3；安卓同步任务、日记和照片。UI 手动验收。
 - 渲染层无 Node，DB / 文件走 `window.desktop` IPC。跨进程模型只在 `src/shared/models.ts`，`electron/database.ts` 映射为 camelCase + boolean。
 - 编辑器：Markdown 源码是唯一持久化；阅读 markdown-it、编辑 CodeMirror 6 decoration；块编辑走 `BlockSession` / container spec。frontmatter 在阅读与编辑视图都是只读卡片。
 - 笔记、PDF、白板、网页共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd`。每项最多属于一个收藏集。
 - 养成：能力是唯一评分锚点；等级 C–SSS 是唯一手动声明。挑战 / 赛季 / 作品 / 任务构成主流程；预测、自知度、说明书、他评、能力前置树、置信系统均已删除。
 - 日记：独立私密仓库（`growth_diary_vault`），普通 Markdown `<vault>/<YYYY>/<YYYY-MM-DD>.md`，无 frontmatter、不进资料库 / SQLite / 养成备份；今天 / 归档两个侧栏页；编年史读取当年热力图。
-- 日记元数据：`diary-activity.json`（userData，日期 + 字数，锁定可读）；`<vault>/.vault-meta` 下的 `diary-marks.json`（星标日期）与 `diary-names.json`（展示名，用于日记工具栏、归档列表和热力图提示）；侧车仅解锁态读写。
+- 日记元数据：`diary-activity.json`（userData，日期 + 字数，锁定可读）；`<vault>/.vault-meta` 下 `diary-marks.json`（星标日期）与 `diary-names.json`（展示名，用于工具栏/归档/热力图）；侧车仅解锁态读写。
 - UI：语义 token，复用控件，`ItemRow` 行尾无操作，内容弹窗无删除。详见 `ui-kit.md`。
 - `workspace_v1` 恢复时过滤失效文件。
-- 数据：SQLite 只做索引与事务数据；收藏集 / 白板分组 / 日记星标用 `.vault-meta` sidecar；养成备份 `growth-backup` 当前 v5。
+- 数据：SQLite 只存索引与事务；收藏集 / 白板分组 / 日记星标用 `.vault-meta` sidecar；养成备份 `growth-backup` v5。
 - 外部仓库：`D:\MyDocuments\MyNotes` 是独立 git 仓库，收录 `ComputerScience/`、`GameDeveloping/`；`Life/` 被忽略，永不 `git add -f`。
 
 ## 2. 活约束 / 硬坑
 
 - `better-sqlite3` 是原生模块，升级 Electron/重装依赖后必须 `npm run rebuild`。
 - Vite 固定 5173 且 `strictPort`；换端口会让 Electron 白屏。
-- 下拉/浮层定位要按**锚点几何**封顶（下方 `top`、上方 `bottom`，`max-height` = 该侧剩余空间），菜单自身高度只用来选方向；用测量高度反推 `max-height` 会在 border-box 下差 1–2px，表现为每次打开都有细滚动条。
+- 下拉/浮层按**锚点几何**封顶（下方 `top`、上方 `bottom`，`max-height` = 该侧剩余空间），菜单自身高度只用来选方向；用测量高度反推 `max-height` 在 border-box 下差 1–2px，会每次出现细滚动条。
 - 路径比较必须走 `pathKey`/`normalizePath`；Windows/macOS 大小写不敏感。
 - 笔记保存要把真实 mtime 写进 DB，否则 watcher 会重复扫描。
 - 仅 `WorkspaceProvider.hydrate` 冷启动回日历。聚焦与托盘恢复保留现场，托盘重建用 `createWindow(true)` 传 `?restore-workspace=1`。
-- 托盘驻留/`--hidden` 启动时没有主窗口：`window-all-closed` 必须放行，否则关掉快速记录小窗会把应用一起退出。
-- `app.setLoginItemSettings` 只在打包版写（开发模式注册的是 electron.exe）；托盘图标依赖 `public/icon-16.png` 被打包。
+- 托盘驻留/`--hidden` 启动时无主窗口：`window-all-closed` 必须放行，否则关闭快速记录小窗会退出应用。
+- `app.setLoginItemSettings` 只在打包版写（开发版注册 electron.exe）；托盘图标依赖 `public/icon-16.png` 被打包。
 - 私密库锁定后关闭标签、停用索引。
 - 白板标签用 `display:none` 隐藏；React Flow 会写内联 `visibility`，祖先 visibility 方案无效。
 - 资料库 `CanvasGroup`（侧栏分组）与画布 `CanvasGroup`（内部容器）是两个类型，不要混用。
 - 编辑器块编辑必须走 `BlockSession`/container spec；直接 focus 子编辑器会破坏选区恢复。
 - `LibraryRef` 仅 `note`/`canvas` 可读 `vaultPath`。网页资源不进 `vault_paths`，无路径、扫描、watcher 或私密逻辑。
 - 新增资料库来源复用上述分组、弹窗和拖拽组件。
-- `docs/reference/*` 是生成物；改源码后跑 `npm run docs`，不要手改。`DEFAULT_SETTINGS` / `SETTING_META` 里不能写行注释（生成器按逗号切分，会把注释并进键名）。
+- `docs/reference/*` 是生成物；改源码后跑 `npm run docs`，不要手改。`DEFAULT_SETTINGS` / `SETTING_META` 里不能写行注释。
 - 发布前核对 `release/latest.yml` 与实际安装包文件名（历史上出现过不一致）。
 
 更多见 [排错](../guides/troubleshooting.md)。
@@ -49,12 +49,12 @@
 - **D-159** 日记工具栏补充日记（`diary:dates` 禁用已有日期）；标签页日期后显示名称并加重命名；取消命名移入重命名弹窗。
 - **D-160 / D-161** 展示名改 Island，桥接用 `window.desktop`，协议、事件、样式、Markdown 规则与字体去品牌。身份后续见 D-164/165。
 - **D-162** 库内元数据只使用 `.vault-meta/`；2.0.0 起不再读取 `.prism`。
-- **D-163** 应用数据固定 userData `%APPDATA%\island`（开发版 `island-dev`），DB `app.db`，环境变量 `ISLAND_*`，备份 format `growth-backup`；2.0.0 起不迁移旧 profile/旧键。
-- **D-164** 内部身份：package name / `app.setName` → `island`；Windows 登录项键为 `island`；不再清理旧 `prism` 项。
+- **D-163** 应用数据固定 userData `%APPDATA%\island`（开发版 `island-dev`），DB `app.db`，环境变量 `ISLAND_*`，备份 format `growth-backup`。
+- **D-164** 内部身份：package name / `app.setName` → `island`；Windows 登录项键为 `island`。
 - **D-165** 安装身份：`appId` → `com.island.knowledge`；旧 Prism 安装不算升级，需手动卸载；`release/latest.yml` 随新包重建。
 - **D-166** 2.0.0 基线清理：删 Prism 兼容层与 SQL schema 迁移，技能移至 `skills/`；旧 changelog 保留并在侧栏分隔。
-- **D-167** 通用图片查看器：`Modal variant="media"` + `ImageViewer` + `useImageZoom`；作品详情 / 阅读 / 编辑共用；`isActionTarget` 排除笔记图片。
-- **D-168** 单图排版：对齐 / 题注写进 `![[target|label|align|size]]`，默认居中且不写字段；宽度用卡片左右拖动手柄，图片去掉尺寸滑杆、白板保留；`clampImageSize`（≥80）与 `clampEmbedSize`（300–600）分开。
+- **D-167** 通用图片查看器：`Modal variant="media"` + `ImageViewer` + `useImageZoom`；作品详情/阅读/编辑共用；`isActionTarget` 排除笔记图片。
+- **D-168** 单图排版：对齐 / 题注写进 `![[target|label|align|size]]`，默认居中不写字段；宽度用卡片手柄，图片无尺寸滑杆、白板保留；`clampImageSize`（≥80）与 `clampEmbedSize`（300–600）独立。
 - **D-169** 表格用一份 DOM 和一个跟随选区的输入框，单元格保留 Markdown 转义、换行与原有排版；右键结构操作先提交草稿，再改结构并重开目标格。
 - **D-170** 顶层表格表头右缘拖列宽，松手用独立撤销事务写入表格后隔一空行的 `island-table` 注释；编辑与阅读共用像素值并保留自动布局兜底，结构操作同步调宽。Callout 阅读 / 编辑共享便利贴样式。
 - **D-171** 阅读与未激活编辑共用正文 / 块样式，编辑操作按焦点显示；混排嵌入原位预览，触及语法恢复源码；列表编号按结构生成，源码保留原数字。
@@ -103,7 +103,9 @@
 - **D-220** 界面与正文用系统字体，代码等宽，养成标题与等级用 Cinzel + 思源宋体。
 - **D-221** 能力星盘、分组名册、侧栏心得翻页。
 - **D-222** 编年史下半部采用年鉴布局。
+- **D-223** 等级只由校准调整；挑战过关不升级；编辑弹窗无等级选择器；B/C 不标待验证、无证据也进雷达。
 - 白板选目标复用全局搜索的结果行与键盘导航。
+- 更新公告：版本标题用 `DisplayTitle` + `DiamondRule`，重点用 `SectionCard`，明细改菱形时间线。
 
 ## 4. 历史决策
 - 查[索引](decisions-index.md)，按词搜[归档](decisions-archive.md)，勿通读。

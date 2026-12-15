@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
+import { ChapterMark } from "../DiamondRule";
 
 /** A heading in the page flow. The surrounding section owns its layout and scroll area. */
 export default function GrowthSectionHeading({
@@ -15,10 +16,6 @@ export default function GrowthSectionHeading({
       {children && <div className="ml-auto flex min-w-0 items-center gap-1 self-center">{children}</div>}
     </header>
   );
-}
-
-export function ChapterMark() {
-  return <span aria-hidden className="inline-block size-1.5 shrink-0 rotate-45 bg-[var(--accent-text)] opacity-70" />;
 }
 
 export function ChronicleHeading(props: ComponentProps<typeof GrowthSectionHeading>) {

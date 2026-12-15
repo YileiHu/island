@@ -10,15 +10,10 @@ import { useToast } from "../../lib/toast";
 import { dateKey, localDateFromStamp } from "../../lib/dates";
 import type {
   GrowthCapability,
-  GrowthChallenge,
   GrowthEvidence,
   GrowthEvidenceKind,
 } from "../../shared/models";
-import {
-  levelScore,
-  passedChallengeCount,
-  requiredChallengeCount,
-} from "../../lib/growth";
+import { levelScore } from "../../lib/growth";
 import {
   EVIDENCE_KINDS,
   EVIDENCE_KIND_KEYS,
@@ -45,12 +40,11 @@ function ReviewGrade({ label, level }: { label: string; level: number }) {
 interface Props {
   open: boolean;
   capability: GrowthCapability | null;
-  challenges: GrowthChallenge[];
   onClose: () => void;
   onReviewed: () => void;
 }
 
-export default function GrowthReviewModal({ open, capability, challenges, onClose, onReviewed }: Props) {
+export default function GrowthReviewModal({ open, capability, onClose, onReviewed }: Props) {
   const { t } = useT();
   const showToast = useToast();
   const [level, setLevel] = useState("1");
@@ -87,9 +81,6 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
   const canRaise = !loading && hasFreshEvidence;
   const nextLevel = currentLevel + 1;
   const hasNext = nextLevel <= LEVEL_VALUE_OPTIONS.length;
-  const passedChallenges = capability ? passedChallengeCount(challenges, capability.id) : 0;
-  const challengeGateOk = (target: number) =>
-    target < 3 || passedChallenges >= requiredChallengeCount(target);
 
   const kindOptions = useMemo(
     () => EVIDENCE_KINDS.map((kind) => ({ value: kind, label: t[EVIDENCE_KIND_KEYS[kind]] })),
@@ -133,8 +124,6 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
       const message = error instanceof Error ? error.message : String(error);
       if (message.includes("GROWTH_EVIDENCE_REQUIRED")) {
         showToast(t["growth.evidenceRequired"], "error");
-      } else if (message.includes("GROWTH_CHALLENGE_REQUIRED")) {
-        showToast(t["growth.challengeRequired"], "error");
       } else if (message.includes("GROWTH_LEVEL_JUMP")) {
         showToast(t["growth.levelJump"], "error");
       } else {
@@ -175,13 +164,12 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
               value={level}
               options={LEVEL_VALUE_OPTIONS.map((option) => {
                 const value = Number(option.value);
-                // Same rules the DB enforces: one level per review, evidence
-                // first, and a passed challenge for every level above L2.
+                // Same rules the DB enforces: one level per review, evidence first.
                 return {
                   ...option,
                   disabled:
                     value > currentLevel + 1 ||
-                    (value > currentLevel && (!canRaise || !challengeGateOk(value))),
+                    (value > currentLevel && !canRaise),
                 };
               })}
               onChange={setLevel}
@@ -195,13 +183,6 @@ export default function GrowthReviewModal({ open, capability, challenges, onClos
                 {!loading && (
                   <span className={canRaise ? "text-secondary" : "text-[var(--accent-text)]"}>
                     {canRaise ? t["growth.reviewEvidenceReady"] : t["growth.reviewEvidenceRequired"]}
-                  </span>
-                )}
-                {nextLevel >= 3 && (
-                  <span className={challengeGateOk(nextLevel) ? "text-secondary" : "text-[var(--accent-text)]"}>
-                    {t["growth.reviewChallengeCount"]
-                      .replace("{count}", String(passedChallenges))
-                      .replace("{need}", String(requiredChallengeCount(nextLevel)))}
                   </span>
                 )}
               </div>

@@ -79,7 +79,9 @@
 - `DashedCard.tsx` — `DashedCard`
 - `DateCalendar.tsx` — `DateCalendar`
 - `DateField.tsx` — `DateField`
+- `DiamondRule.tsx` — `ChapterMark`, `DiamondRule`
 - `DiaryRenameModal.tsx` — `DiaryRenameModal`
+- `DisplayTitle.tsx` — `DisplayTitle`
 - `DragPreview.tsx` — `DragPreview`
 - `DropdownMenu.tsx` — `DropdownMenu`, `DropdownMenuDivider`, `DropdownMenuItem`
 - `EmptyState.tsx` — `EmptyState`
@@ -225,8 +227,6 @@
 - `ArtifactGallery.tsx` — `ArtifactGallery`
 - `CapabilityHeading.tsx` — `CapabilityHeading`, `CapabilityLaurels`, `YearHero`
 - `CapabilityInsights.tsx` — `CapabilityInsights`, `insightLabel`
-- `ChronicleRule.tsx` — `ChronicleRule`
-- `displayTitle.ts` — `DISPLAY_TITLE_FONT_FAMILY`, `DisplayTitleTier`, `displayTitleStyle`, `displayTitleTierClass`, `seasonTitleStyle`
 - `GrowthAnnualModal.tsx` — `GrowthAnnualModal`
 - `GrowthArtifactBodyModal.tsx` — `GrowthArtifactBodyModal`
 - `GrowthArtifactCard.tsx` — `GrowthArtifactCard`
@@ -248,7 +248,6 @@
 - `GrowthDiaryArchive.tsx` — `GrowthDiaryArchive`
 - `GrowthDiaryHeatmap.tsx` — `GrowthDiaryHeatmap`
 - `GrowthDiaryVault.tsx` — `GrowthDiaryVaultEmpty`
-- `GrowthDisplayTitle.tsx` — `GrowthDisplayTitle`
 - `GrowthDomainBadge.tsx` — `GrowthDomainBadge`
 - `GrowthDomainDistribution.tsx` — `GrowthDomainDistribution`
 - `GrowthDomainModal.tsx` — `GrowthDomainModal`
@@ -271,7 +270,7 @@
 - `GrowthSeasonRankTile.tsx` — `GrowthSeasonRankTile`, `GrowthSeasonSlotPlaceholder`
 - `GrowthSeasonStars.tsx` — `GrowthSeasonStars`
 - `GrowthSeasonTimeline.tsx` — `GrowthSeasonTimeline`
-- `GrowthSectionHeading.tsx` — `ChapterMark`, `ChronicleHeading`, `GrowthSectionHeading`
+- `GrowthSectionHeading.tsx` — `ChronicleHeading`, `GrowthSectionHeading`
 - `GrowthSidebar.tsx` — `GrowthSidebar`
 - `GrowthTaskModal.tsx` — `GrowthTaskModal`
 - `GrowthTaskRow.tsx` — `GrowthTaskRow`
@@ -394,9 +393,10 @@
 - `dates.ts` — `addDays`, `dateKey`, `dateKeySpan`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange`
 - `diaryCache.ts` — `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView`
 - `diaryVault.ts` — `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState`
+- `displayTitle.ts` — `DISPLAY_TITLE_FONT_FAMILY`, `DisplayTitleTier`, `displayTitleStyle`, `displayTitleTierClass`, `seasonTitleStyle`
 - `documentPreload.ts` — `documentModules`, `preloadOnHover`
 - `format.ts` — `formatFileSize`
-- `growth.ts` — `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `passedChallengeCount`, `plainTextExcerpt`, `requiredChallengeCount`, `scoreLevel`, `seasonArtifacts`, `seasonOrdinalOf`, `seasonTimeline`, `splitSeasonTitle`, `yearCurve`
+- `growth.ts` — `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `plainTextExcerpt`, `scoreLevel`, `seasonArtifacts`, `seasonOrdinalOf`, `seasonTimeline`, `splitSeasonTitle`, `yearCurve`
 - `librarySelection.ts` — `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection`
 - `loadTiming.ts` — `startLoad`
 - `modalStack.ts` — `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer`

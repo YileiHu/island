@@ -1520,14 +1520,6 @@ export function reviewGrowthCapability(
     if (row.last_reviewed_at !== null && row.last_evidence_at <= row.last_reviewed_at) {
       throw new Error("GROWTH_EVIDENCE_REQUIRED");
     }
-    // L3+ is only credible with a real, externally judged challenge behind it:
-    // one passed challenge is consumed per level above L2.
-    if (level >= 3) {
-      const passed = db.prepare(
-        "SELECT COUNT(*) AS n FROM growth_challenges WHERE capability_id = ? AND status = 'passed'",
-      ).get(capabilityId) as { n: number };
-      if (passed.n < level - 2) throw new Error("GROWTH_CHALLENGE_REQUIRED");
-    }
   }
 
   let snapshotId = 0;
@@ -2226,9 +2218,8 @@ export function deleteGrowthChallenge(id: number): void {
 }
 
 /**
- * Resolve an open challenge. Passing it is the only automatic level-up path:
- * the level rises at most to the challenge difficulty, a snapshot is written
- * and the win is recorded as evidence.
+ * Resolve an open challenge. Passing it records the outcome and season points;
+ * it never changes capability levels — those only move through a review.
  */
 export function resolveGrowthChallenge(
   id: number,
@@ -2251,8 +2242,6 @@ export function resolveGrowthChallenge(
   const reflection = String(input.reflection ?? "").trim();
   const today = growthTodayKey();
 
-  let movedCapabilityId: number | null = null;
-  let snapshotId = 0;
   db.transaction(() => {
     db.prepare(`
       UPDATE growth_challenges
@@ -2264,39 +2253,9 @@ export function resolveGrowthChallenge(
       addSeasonRankPoints("challenge", challengeSeasonPoints(row.difficulty_level), row.title,
         row.season_id, null, null, today);
     }
-
-    if (status !== "passed" || row.capability_id === null) return;
-    const capRow = db.prepare(`${GROWTH_CAPABILITY_SELECT} WHERE c.id = ?`).get(row.capability_id) as
-      GrowthCapabilityRow | undefined;
-    if (!capRow) return;
-    const nextLevel = Math.min(
-      6,
-      capRow.level < row.difficulty_level ? capRow.level + 1 : capRow.level,
-    );
-    db.prepare(`
-      UPDATE growth_capabilities
-      SET level = ?,
-          last_reviewed_at = strftime('%Y-%m-%d %H:%M:%f', 'now'),
-          last_evidence_at = strftime('%Y-%m-%d %H:%M:%f', 'now'),
-          updated_at = datetime('now')
-      WHERE id = ?
-    `).run(nextLevel, row.capability_id);
-    snapshotId = db.prepare(`
-      INSERT INTO growth_snapshots (capability_id, level, note)
-      VALUES (?, ?, ?)
-    `).run(row.capability_id, nextLevel, `通过：${row.title}`).lastInsertRowid as number;
-    db.prepare(`
-      INSERT INTO growth_evidence (capability_id, kind, title, detail, url, happened_on)
-      VALUES (?, 'usage', ?, ?, '', ?)
-    `).run(row.capability_id, `通过：${row.title}`, reflection, today);
-    movedCapabilityId = row.capability_id;
   })();
 
-  return {
-    challenge: getGrowthChallengeOrThrow(challengeId),
-    capability: movedCapabilityId === null ? null : getGrowthCapabilityOrThrow(movedCapabilityId),
-    snapshot: snapshotId === 0 ? null : getGrowthSnapshotOrThrow(snapshotId),
-  };
+  return { challenge: getGrowthChallengeOrThrow(challengeId) };
 }
 
 export function createGrowthArtifact(input: GrowthArtifactInput): GrowthArtifact {

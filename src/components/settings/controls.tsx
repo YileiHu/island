@@ -3,6 +3,7 @@ import { FolderSearch } from "lucide-react";
 import Button from "../Button";
 import Input from "../Input";
 import SelectButton, { type SelectOption } from "../SelectButton";
+import DiamondRule, { ChapterMark } from "../DiamondRule";
 
 export type { SelectOption };
 
@@ -185,8 +186,19 @@ export { Slider } from "../Slider";
 export function SectionHeader({ title, description }: { title: string; description?: string }) {
   return (
     <div className="mb-6">
-      <h2 className="break-words text-2xl font-semibold leading-tight text-primary">{title}</h2>
-      {description && <p className="mt-2 max-w-prose text-body leading-relaxed text-tertiary">{description}</p>}
+      <div className="flex min-w-0 items-center gap-3 text-[var(--accent-text)]">
+        <ChapterMark />
+        <h2
+          className="min-w-0 break-words text-2xl font-semibold leading-tight tracking-[0.02em] text-primary"
+          style={{ fontFamily: "var(--font-display)" }}
+        >
+          {title}
+        </h2>
+        <span className="min-w-8 flex-1">
+          <DiamondRule mirror />
+        </span>
+      </div>
+      {description && <p className="mt-3 max-w-prose text-body leading-relaxed text-tertiary">{description}</p>}
     </div>
   );
 }

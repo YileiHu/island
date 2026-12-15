@@ -77,7 +77,7 @@ export function daysSince(value: string | null, now: number): number | null {
 export interface GrowthDisplay {
   /** Level centre, 0–100. */
   score: number;
-  /** More than 90 days without evidence (or never). */
+  /** More than 90 days without evidence (or never), for A and above only. */
   stale: boolean;
   /** No evidence has ever been recorded. */
   neverEvidenced: boolean;
@@ -87,7 +87,8 @@ export function capabilityDisplay(cap: GrowthCapability, now = Date.now()): Grow
   const days = daysSince(cap.lastEvidenceAt, now);
   return {
     score: levelScore(cap.level),
-    stale: days === null || days > 90,
+    // B and C never need verification, so they never carry the stale mark.
+    stale: cap.level >= 3 && (days === null || days > 90),
     neverEvidenced: days === null,
   };
 }
@@ -121,9 +122,10 @@ export function domainAggregates(
     let rated = 0;
     for (const cap of members) {
       const display = capabilityDisplay(cap, now);
-      // The live overview only plots members with at least one piece of
-      // evidence; a frozen year radar includes every member that existed then.
-      if (options.requireEvidence !== false && display.neverEvidenced) continue;
+      // The live overview only plots A+ members once they have evidence; B and
+      // C need no verification and always count. A frozen year radar includes
+      // every member that existed then.
+      if (options.requireEvidence !== false && display.neverEvidenced && cap.level >= 3) continue;
       sum += display.score;
       rated += 1;
     }
@@ -195,20 +197,6 @@ export function capabilitiesAtYearEnd(
       ...capability,
       level: latest.get(capability.id)?.level ?? capability.level,
     }));
-}
-
-/** L3 needs one passed challenge, L4 two, L5 three. */
-export function requiredChallengeCount(level: number): number {
-  return level >= 3 ? level - 2 : 0;
-}
-
-export function passedChallengeCount(
-  challenges: GrowthChallenge[],
-  capabilityId: number,
-): number {
-  return challenges.filter(
-    (challenge) => challenge.capabilityId === capabilityId && challenge.status === "passed",
-  ).length;
 }
 
 /**

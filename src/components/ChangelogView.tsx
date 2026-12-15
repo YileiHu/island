@@ -1,16 +1,21 @@
 import type { SystemPageProps } from "./SystemPane";
 import { Fragment, useMemo, useRef, useState } from "react";
-import { ChevronDown, GitCommit, Layers, Sparkles } from "lucide-react";
+import { ChevronDown, Layers, Sparkles } from "lucide-react";
+import Button from "./Button";
+import DisplayTitle from "./DisplayTitle";
+import DiamondRule, { ChapterMark } from "./DiamondRule";
 import GlowBadge from "./GlowBadge";
 import NavItem from "./NavItem";
 import CollapsibleSidebar from "./CollapsibleSidebar";
+import SectionCard from "./SectionCard";
 import { SidebarNavigation } from "./Sidebar";
 import { ModuleSidebar } from "./AppSidebarSlot";
 import { useToolbarContribution } from "./toolbar/ToolbarProvider";
-import changelog, { type ChangelogEntry, type ChangelogHighlight } from "../data/changelog";
+import changelog, { type ChangelogEntry } from "../data/changelog";
 import { useT } from "../i18n";
 import { tagColor } from "../lib/colors";
 import { scrollBehavior } from "../lib/motion";
+import { seasonTitleStyle } from "../lib/displayTitle";
 
 interface MajorGroup {
   major: string;
@@ -115,7 +120,12 @@ export default function ChangelogView({ active, toolbarScope, trailing }: System
                     onClick={() => selectMajor(group.major)}
                     active={activeMajor === group.major}
                     leading={<Layers size={16} />}
-                    label={`v${group.major}`}
+                    title={`v${group.major}`}
+                    label={(
+                      <span className="tracking-[0.06em]" style={seasonTitleStyle}>
+                        v{group.major}
+                      </span>
+                    )}
                     trailing={group.entries[0]?.version ?? ""}
                   />
                 </Fragment>
@@ -127,7 +137,6 @@ export default function ChangelogView({ active, toolbarScope, trailing }: System
 
       <div ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-8 [scrollbar-gutter:stable]">
         <div className="mx-auto max-w-4xl">
-
           {selectedGroup.entries.map((entry, entryIndex) => {
             const changes = entry.changes ?? [];
             const changesOpen = expanded.has(`changes:${entry.version}`);
@@ -138,15 +147,28 @@ export default function ChangelogView({ active, toolbarScope, trailing }: System
                 key={entry.version}
                 className={`scroll-mt-6 ${entryIndex > 0 ? "mt-10" : ""}`}
               >
-                <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <h2 className="text-2xl font-semibold leading-tight tabular-nums text-primary">v{entry.version}</h2>
+                <div className="mb-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+                  <ChapterMark />
+                  <DisplayTitle
+                    as="h2"
+                    tier="l"
+                    glowColor="var(--accent-muted)"
+                    className="text-primary"
+                  >
+                    v{entry.version}
+                  </DisplayTitle>
                   {isLatest && (
                     <GlowBadge tone="accent" intensity={0.55} className="gap-1">
                       <Sparkles size={12} />
                       {t["changelog.latest"]}
                     </GlowBadge>
                   )}
-                  <span className="ml-auto text-control tabular-nums text-tertiary">{entry.date}</span>
+                  <span className="min-w-8 flex-1 text-[var(--accent-text)]">
+                    <DiamondRule mirror />
+                  </span>
+                  <span className="shrink-0 text-control tabular-nums text-tertiary" style={seasonTitleStyle}>
+                    {entry.date}
+                  </span>
                 </div>
                 <p className="break-words text-body leading-7 text-secondary">{entry.summary}</p>
 
@@ -154,18 +176,57 @@ export default function ChangelogView({ active, toolbarScope, trailing }: System
                   <div className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-4">
                     {entry.highlights!.map((highlight, index) => {
                       const key = `highlight:${entry.version}:${index}`;
+                      const open = expanded.has(key);
+                      const color = tagColor(highlight.palette);
+                      const detailLabel = open
+                        ? t["changelog.hideDetails"]
+                        : t["changelog.showDetails"].replace("{count}", String(highlight.items.length));
                       return (
-                        <HighlightCard
+                        <SectionCard
                           key={key}
-                          highlight={highlight}
-                          expanded={expanded.has(key)}
-                          onToggle={() => toggleHighlightRow(
-                            entry.version,
-                            index,
-                            entry.highlights!.length,
+                          icon={highlight.icon}
+                          title={highlight.title}
+                          tintColor={color}
+                          bodyClassName="px-4 pb-4 pt-3"
+                          headerActions={(
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-expanded={open}
+                              aria-label={detailLabel}
+                              title={detailLabel}
+                              onClick={() => toggleHighlightRow(
+                                entry.version,
+                                index,
+                                entry.highlights!.length,
+                              )}
+                            >
+                              <ChevronDown
+                                size={14}
+                                className={`transition-transform ${open ? "rotate-180" : ""}`}
+                              />
+                            </Button>
                           )}
-                          itemCountLabel={itemCountLabel(highlight.items.length)}
-                        />
+                        >
+                          <p className="text-control leading-relaxed text-tertiary">{highlight.description}</p>
+                          <p className="mt-2 text-caption tabular-nums text-tertiary">
+                            {itemCountLabel(highlight.items.length)}
+                          </p>
+                          {open && (
+                            <ul className="mt-3 space-y-2">
+                              {highlight.items.map((item, i) => (
+                                <li key={i} className="flex items-start gap-2 text-control text-tertiary">
+                                  <span
+                                    aria-hidden
+                                    className="mt-[7px] size-1 shrink-0 rotate-45"
+                                    style={{ backgroundColor: color.bar }}
+                                  />
+                                  <span className="min-w-0 flex-1 break-words leading-relaxed">{item}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </SectionCard>
                       );
                     })}
                   </div>
@@ -173,13 +234,12 @@ export default function ChangelogView({ active, toolbarScope, trailing }: System
 
                 {changes.length > 0 && (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => toggle(`changes:${entry.version}`)}
+                    <Button
+                      variant="ghost"
+                      size="xs"
                       aria-expanded={changesOpen}
-                      className={`inline-flex items-center gap-1 text-caption tabular-nums text-tertiary hover:text-secondary transition-colors cursor-pointer ${
-                        featured ? "mt-3" : "mt-2"
-                      }`}
+                      onClick={() => toggle(`changes:${entry.version}`)}
+                      className={`${featured ? "mt-3" : "mt-2"} -ml-3`}
                     >
                       <ChevronDown
                         size={14}
@@ -188,16 +248,19 @@ export default function ChangelogView({ active, toolbarScope, trailing }: System
                       {changesOpen
                         ? t["changelog.hideDetails"]
                         : t["changelog.showDetails"].replace("{count}", String(changes.length))}
-                    </button>
+                    </Button>
                     {changesOpen && (
-                      <ul className="mt-4 space-y-3">
+                      <ol className="relative ml-1.5 mt-4 space-y-3 border-l border-line/60 pl-4">
                         {changes.map((change, i) => (
-                          <li key={i} className="flex items-start gap-3 text-body leading-relaxed text-secondary">
-                            <GitCommit size={14} className="mt-1 flex-shrink-0 text-tertiary" />
-                            <span className="min-w-0 flex-1 break-words">{change}</span>
+                          <li key={i} className="relative text-body leading-relaxed text-secondary">
+                            <span
+                              aria-hidden
+                              className="absolute -left-[19px] top-2 size-1.5 rotate-45 bg-[var(--accent-text)] opacity-70"
+                            />
+                            <span className="block break-words">{change}</span>
                           </li>
                         ))}
-                      </ul>
+                      </ol>
                     )}
                   </>
                 )}
@@ -206,69 +269,6 @@ export default function ChangelogView({ active, toolbarScope, trailing }: System
           })}
         </div>
       </div>
-    </div>
-  );
-}
-
-interface HighlightCardProps {
-  highlight: ChangelogHighlight;
-  expanded: boolean;
-  onToggle: () => void;
-  itemCountLabel: string;
-}
-
-function HighlightCard({ highlight, expanded, onToggle, itemCountLabel }: HighlightCardProps) {
-  const color = tagColor(highlight.palette);
-  const Icon = highlight.icon;
-  return (
-    <div
-      className={`rounded-card border bg-[var(--c-card)] ${
-        expanded
-          ? "border-[var(--accent-border)]"
-          : "card-interactive border-tint/[0.06] hover:border-strong"
-      }`}
-    >
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={expanded}
-        className="flex w-full cursor-pointer items-start gap-3 rounded-card p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-      >
-        <span
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control"
-          style={{ color: color.name, backgroundColor: color.bg }}
-        >
-          <Icon size={18} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 text-body font-semibold text-primary">
-              {highlight.title}
-            </span>
-            <ChevronDown
-              size={14}
-              className={`shrink-0 text-muted transition-transform ${expanded ? "rotate-180" : ""}`}
-            />
-          </span>
-          <span className="mt-1 block text-control leading-relaxed text-tertiary">
-            {highlight.description}
-          </span>
-          <span className="mt-2 block text-caption tabular-nums text-tertiary">{itemCountLabel}</span>
-        </span>
-      </button>
-      {expanded && (
-        <ul className="space-y-2 pb-4 pl-16 pr-4">
-          {highlight.items.map((item, i) => (
-            <li key={i} className="flex items-start gap-2 text-control text-tertiary">
-              <span
-                className="mt-2 h-1 w-1 shrink-0 rounded-full"
-                style={{ backgroundColor: color.bar }}
-              />
-              <span className="min-w-0 flex-1 break-words leading-relaxed">{item}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import Badge from "../Badge";
-import { DISPLAY_TITLE_FONT_FAMILY } from "./displayTitle";
+import { DISPLAY_TITLE_FONT_FAMILY } from "../../lib/displayTitle";
 
 interface Props {
   /** Domain palette `name` colour; omit for the neutral fallback. */

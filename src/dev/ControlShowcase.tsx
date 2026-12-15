@@ -58,7 +58,7 @@ import SectionCard from "../components/SectionCard";
 import ChallengeDetailPreview from "./ChallengeDetailPreview";
 import GradeColorPreview from "./GradeColorPreview";
 import GrowthDomainBadge from "../components/growth/GrowthDomainBadge";
-import GrowthDisplayTitle from "../components/growth/GrowthDisplayTitle";
+import DisplayTitle from "../components/DisplayTitle";
 import GrowthGradeMark from "../components/growth/GrowthGradeMark";
 import DashedCard from "../components/DashedCard";
 import EmptyState from "../components/EmptyState";
@@ -1201,7 +1201,7 @@ function DisplayTitleGallery() {
   return (
     <Section
       title="Display title"
-      note="GrowthDisplayTitle 只接受 S / L / XL 三档；字体（Cinzel + 思源宋体）、档位排版和字形荧光不可拆。指定位置：S = 今天海报卡 / 作品详情 / 挑战详情；L = 能力详情名字 / 日记年份；XL = 编年史年份 / 能力详情等级字标。规则见 docs/architecture/growth.md。"
+      note="DisplayTitle 只接受 S / L / XL 三档；字体（Cinzel + 思源宋体）、档位排版和字形荧光不可拆。指定位置：S = 今天海报卡 / 作品详情 / 挑战详情；L = 能力详情名字 / 日记年份；XL = 编年史年份 / 能力详情等级字标。规则见 docs/architecture/growth.md。"
     >
       <div className="grid gap-4 lg:grid-cols-2">
         <Sample
@@ -1209,20 +1209,20 @@ function DisplayTitleGallery() {
           description="荧光 5 / 12 · 今天海报卡、作品详情、挑战详情"
         >
           <div className="space-y-4">
-            <GrowthDisplayTitle
+            <DisplayTitle
               tier="s"
               glowColor={TAG_COLORS[0].bar}
               className="line-clamp-2 text-primary"
             >
               燕云十六声 Sprint 2026
-            </GrowthDisplayTitle>
-            <GrowthDisplayTitle
+            </DisplayTitle>
+            <DisplayTitle
               tier="s"
               glowColor={TAG_COLORS[2].bar}
               className="text-primary"
             >
               燕云十六声 · 角色设计稿
-            </GrowthDisplayTitle>
+            </DisplayTitle>
           </div>
         </Sample>
 
@@ -1231,15 +1231,15 @@ function DisplayTitleGallery() {
           description="荧光 6 / 14 · 赛季海报、能力详情名字与“-”、日记年份"
         >
           <div className="space-y-4">
-            <GrowthDisplayTitle
+            <DisplayTitle
               tier="l"
               glowColor={TAG_COLORS[1].bar}
               className="text-primary"
             >
               2026 · 春 · Sprint
-            </GrowthDisplayTitle>
+            </DisplayTitle>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <GrowthDisplayTitle
+              <DisplayTitle
                 as="span"
                 ariaHidden
                 tier="l"
@@ -1247,24 +1247,24 @@ function DisplayTitleGallery() {
                 className="select-none text-faint"
               >
                 -
-              </GrowthDisplayTitle>
-              <GrowthDisplayTitle
+              </DisplayTitle>
+              <DisplayTitle
                 tier="l"
                 glowColor={TAG_COLORS[2].bar}
                 className="text-primary"
                 style={{ color: TAG_COLORS[2].name }}
               >
                 认知设计
-              </GrowthDisplayTitle>
+              </DisplayTitle>
             </div>
-            <GrowthDisplayTitle
+            <DisplayTitle
               as="h2"
               tier="l"
               glowColor="var(--accent)"
               className="text-primary"
             >
               2026
-            </GrowthDisplayTitle>
+            </DisplayTitle>
           </div>
         </Sample>
 
@@ -1273,17 +1273,17 @@ function DisplayTitleGallery() {
           description="荧光 10 / 24 · 编年史年份、能力详情等级字标"
         >
           <div className="space-y-4">
-            <GrowthDisplayTitle
+            <DisplayTitle
               as="h2"
               tier="xl"
               glowColor="var(--accent)"
               className="growth-rise text-primary"
             >
               2026
-            </GrowthDisplayTitle>
+            </DisplayTitle>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <GrowthGradeMark level={5} variant="hero" />
-              <GrowthDisplayTitle
+              <DisplayTitle
                 as="span"
                 ariaHidden
                 tier="l"
@@ -1291,19 +1291,19 @@ function DisplayTitleGallery() {
                 className="select-none text-faint"
               >
                 -
-              </GrowthDisplayTitle>
-              <GrowthDisplayTitle
+              </DisplayTitle>
+              <DisplayTitle
                 tier="l"
                 glowColor={TAG_COLORS[2].bar}
                 className="text-primary"
                 style={{ color: TAG_COLORS[2].name }}
               >
                 认知设计
-              </GrowthDisplayTitle>
+              </DisplayTitle>
             </div>
             <div className="sss-card flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-control bg-surface p-3">
               <GrowthGradeMark level={6} variant="hero" />
-              <GrowthDisplayTitle
+              <DisplayTitle
                 as="span"
                 ariaHidden
                 tier="l"
@@ -1311,14 +1311,14 @@ function DisplayTitleGallery() {
                 className="select-none text-faint"
               >
                 -
-              </GrowthDisplayTitle>
-              <GrowthDisplayTitle
+              </DisplayTitle>
+              <DisplayTitle
                 tier="l"
                 glowColor="rgb(var(--c-primary))"
                 className="text-primary"
               >
                 {t["growth.levelName.6"]}
-              </GrowthDisplayTitle>
+              </DisplayTitle>
             </div>
           </div>
         </Sample>

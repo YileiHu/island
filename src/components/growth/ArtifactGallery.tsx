@@ -6,8 +6,8 @@ import { useDragClickGuard } from "../../lib/useDragClickGuard";
 import Button from "../Button";
 import ImageViewer, { type ViewerImage } from "../ImageViewer";
 import ArtifactFrame from "./ArtifactFrame";
-import ChronicleRule from "./ChronicleRule";
-import { seasonTitleStyle } from "./displayTitle";
+import DiamondRule from "../DiamondRule";
+import { seasonTitleStyle } from "../../lib/displayTitle";
 
 interface DeckProps {
   images: ViewerImage[];
@@ -105,11 +105,11 @@ export default function ArtifactGallery({ images, initialIndex }: { images: View
             <Button variant="ghost" size="icon-sm" aria-label={t["imageViewer.previous"]} onClick={() => move(-1)}>
               <ChevronLeft size={18} />
             </Button>
-            <ChronicleRule />
+            <DiamondRule />
             <span aria-live="polite" aria-atomic="true" className="text-control font-semibold tabular-nums tracking-wide text-secondary" style={seasonTitleStyle}>
               {String(index + 1).padStart(2, "0")} / {String(count).padStart(2, "0")}
             </span>
-            <ChronicleRule mirror />
+            <DiamondRule mirror />
             <Button variant="ghost" size="icon-sm" aria-label={t["imageViewer.next"]} onClick={() => move(1)}>
               <ChevronRight size={18} />
             </Button>

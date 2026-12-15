@@ -3,7 +3,7 @@ import {
   displayTitleStyle,
   displayTitleTierClass,
   type DisplayTitleTier,
-} from "./displayTitle";
+} from "../lib/displayTitle";
 
 type TitleTag = "h1" | "h2" | "h3" | "h4" | "span" | "div";
 
@@ -34,12 +34,13 @@ interface Props {
 }
 
 /**
- * The growth module's display title. Cinzel, Source Han Serif CN, the tier
- * typography and the glyph-shaped glow always ship as one unit; only the
- * designated growth titles (season cards/hero, diary and chronicle years,
- * capability / artifact / challenge detail headers) use it.
+ * Display title shared by growth headers and the changelog. Cinzel, Source
+ * Han Serif CN, the tier typography and the glyph-shaped glow always ship as
+ * one unit; only designated titles (season cards/hero, diary and chronicle
+ * years, capability / artifact / challenge detail headers, changelog versions)
+ * use it.
  */
-export default function GrowthDisplayTitle({
+export default function DisplayTitle({
   children,
   tier,
   glowColor,

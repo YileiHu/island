@@ -18,7 +18,7 @@ import ChipTabs from "../ChipTabs";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
 import CapabilityHeading from "./CapabilityHeading";
-import { seasonTitleStyle } from "./displayTitle";
+import { seasonTitleStyle } from "../../lib/displayTitle";
 import { useToolbarContribution } from "../toolbar/ToolbarProvider";
 import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import GrowthDomainDistribution from "./GrowthDomainDistribution";

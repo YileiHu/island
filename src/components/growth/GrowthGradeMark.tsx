@@ -9,7 +9,7 @@ import {
 import { levelGrade, levelIndex } from "../../lib/growth";
 import Badge from "../Badge";
 import GlowBadge from "../GlowBadge";
-import { DISPLAY_TITLE_FONT_FAMILY, displayTitleStyle, displayTitleTierClass } from "./displayTitle";
+import { DISPLAY_TITLE_FONT_FAMILY, displayTitleStyle, displayTitleTierClass } from "../../lib/displayTitle";
 import { LEVEL_NAME_KEYS } from "./labels";
 
 /**

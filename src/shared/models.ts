@@ -617,9 +617,6 @@ export interface GrowthResolveInput {
 
 export interface GrowthResolveResult {
   challenge: GrowthChallenge;
-  /** Present when the pass actually moved the capability. */
-  capability: GrowthCapability | null;
-  snapshot: GrowthSnapshot | null;
 }
 
 export interface GrowthArtifactInput {

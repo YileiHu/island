@@ -89,7 +89,7 @@
 | 领域 | `GrowthDomain` | `src/components/growth/GrowthBoard.tsx` |
 | 上下文链接 | `GrowthPredictionLink` / `GrowthTaskDefaults` | `src/components/growth/types.ts` |
 
-> 对象链：任务 → 挑战 → 赛季，三者都指向能力。任务首次完成计 1 赛季分但不改能力等级；只有校准与挑战过关改能力等级。详见 [养成架构](../architecture/growth.md#对象关系)。
+> 对象链：任务 → 挑战 → 赛季，三者都指向能力。任务首次完成计 1 赛季分但不改能力等级；只有校准改能力等级。详见 [养成架构](../architecture/growth.md#对象关系)。
 
 ## 编辑器
 

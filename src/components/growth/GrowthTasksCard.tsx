@@ -6,7 +6,7 @@ import EmptyState from "../EmptyState";
 import Input from "../Input";
 import ItemRow from "../ItemRow";
 import { ChronicleHeading } from "./GrowthSectionHeading";
-import { seasonTitleStyle } from "./displayTitle";
+import { seasonTitleStyle } from "../../lib/displayTitle";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { dateKey } from "../../lib/dates";

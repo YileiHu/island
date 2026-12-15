@@ -7,7 +7,7 @@ import type { GrowthCapability, GrowthDomain } from "../../shared/models";
 import { LEVEL_HINT_KEYS, LEVEL_NAME_KEYS } from "./labels";
 import CapabilityHeading from "./CapabilityHeading";
 import EmptyState from "../EmptyState";
-import { DISPLAY_TITLE_FONT_FAMILY } from "./displayTitle";
+import { DISPLAY_TITLE_FONT_FAMILY } from "../../lib/displayTitle";
 import GrowthRadar from "./GrowthRadar";
 
 interface Props {
