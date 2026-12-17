@@ -880,7 +880,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
               disabled={supplementBusy}
               onClick={() => setSupplementOpen(false)}
             >
-              {t["resources.cancel"]}
+              {t["common.cancel"]}
             </Button>
             <Button
               variant="primary"

@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CanvasFile, CanvasGroup, CanvasGroupsFile } from "../../shared/models";
 import { useDebouncedPersist } from "../../lib/useDebouncedJsonPersist";
-import { deleteById, insertAt, moveItem, renameById } from "../../lib/collectionOps";
+import { deleteById, renameById } from "../../lib/collectionOps";
 import { CANVAS_CHANGED_EVENT, type CanvasChangeDetail } from "../../lib/canvas/events";
 import { normalizePath } from "../../lib/paths";
 import { renameCanvasGroupPath } from "../../shared/collectionUniqueness";
 import { relativePathInsideVault } from "../useCollections";
 
 interface GroupsState {
+  pinned: string[];
+  collapsed: string[];
   groups: CanvasGroup[];
   paths: string[];
 }
@@ -20,32 +22,8 @@ function normalizeRel(value: string): string {
   return value.replace(/\\/g, "/").replace(/^\/+/, "").trim();
 }
 
-// Group paths win; anything left in `paths` (or untouched on disk) is
-// ungrouped. Dedupes case-insensitively because canvas paths are Windows-first.
-export function collectUngrouped(
-  groups: CanvasGroup[],
-  paths: string[],
-  fileByRel: Map<string, { rel: string }>,
-): string[] {
-  const grouped = new Set<string>();
-  for (const group of groups) {
-    for (const rel of group.paths) grouped.add(rel.toLowerCase());
-  }
-  const out: string[] = [];
-  const seen = new Set<string>();
-  const push = (rel: string) => {
-    const key = rel.toLowerCase();
-    if (grouped.has(key) || seen.has(key) || !fileByRel.has(key)) return;
-    seen.add(key);
-    out.push(rel);
-  };
-  for (const rel of paths) push(rel);
-  for (const entry of fileByRel.values()) push(entry.rel);
-  return out;
-}
-
 function sanitize(raw: CanvasGroupsFile | null): GroupsState {
-  if (!raw || typeof raw !== "object") return { groups: [], paths: [] };
+  if (!raw || typeof raw !== "object") return { groups: [], paths: [], pinned: [], collapsed: [] };
   const seen = new Set<string>();
   const takePaths = (input: unknown): string[] => {
     if (!Array.isArray(input)) return [];
@@ -67,12 +45,13 @@ function sanitize(raw: CanvasGroupsFile | null): GroupsState {
       groups.push({
         id: group.id,
         name: group.name,
+        icon: typeof group.icon === "string" ? group.icon : undefined,
         color: typeof group.color === "string" ? group.color : "",
         paths: takePaths(group.paths),
       });
     }
   }
-  return { groups, paths: takePaths(raw.paths) };
+  return { groups, paths: takePaths(raw.paths), collapsed: Array.isArray(raw.collapsed) ? raw.collapsed : [], pinned: Array.isArray(raw.pinned) ? raw.pinned.filter(p => typeof p === "string") : [] };
 }
 
 function stripFromGroups(groups: CanvasGroup[], key: string): CanvasGroup[] {
@@ -83,7 +62,7 @@ function stripFromGroups(groups: CanvasGroup[], key: string): CanvasGroup[] {
 }
 
 export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
-  const [state, setState] = useState<GroupsState>({ groups: [], paths: [] });
+  const [state, setState] = useState<GroupsState>({ groups: [], paths: [], pinned: [], collapsed: [] });
   const [loaded, setLoaded] = useState(false);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -104,6 +83,8 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
     dirtyRef.current = false;
     return window.desktop.saveCanvasGroups(target, {
       version: 1,
+      pinned: stateRef.current.pinned,
+      collapsed: stateRef.current.collapsed,
       groups: stateRef.current.groups,
       paths: stateRef.current.paths,
     });
@@ -116,7 +97,7 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
     dirtyRef.current = false;
     saveVaultRef.current = "";
     if (!vaultPath) {
-      setState({ groups: [], paths: [] });
+      setState({ groups: [], paths: [], pinned: [], collapsed: [] });
       setLoaded(true);
       return;
     }
@@ -139,7 +120,7 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
     };
     window.addEventListener(CANVAS_CHANGED_EVENT, onCanvasChanged);
     void (async () => {
-      let next: GroupsState = { groups: [], paths: [] };
+      let next: GroupsState = { groups: [], paths: [], pinned: [], collapsed: [] };
       try {
         next = sanitize(await window.desktop.loadCanvasGroups(vaultPath));
       } catch {
@@ -180,12 +161,23 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
     return map;
   }, [files, vaultPath]);
 
-  const ungroupedPaths = useMemo(
-    () => collectUngrouped(state.groups, state.paths, fileByRel),
-    [state.groups, state.paths, fileByRel],
-  );
-  const ungroupedRef = useRef<string[]>([]);
-  ungroupedRef.current = ungroupedPaths;
+  const setCollapsedSections = useCallback((collapsed: string[]) => {
+    apply({ ...stateRef.current, collapsed });
+  }, [apply]);
+
+  const toggleSection = (id: string) => {
+    const current = stateRef.current;
+    const collapsed = current.collapsed.includes(id)
+      ? current.collapsed.filter(key => key !== id) : [...current.collapsed, id];
+    setCollapsedSections(collapsed);
+  };
+
+  const togglePin = (rel: string) => {
+    const current = stateRef.current;
+    const pinned = current.pinned.includes(rel)
+      ? current.pinned.filter(path => path !== rel) : [...current.pinned, rel];
+    apply({ ...current, pinned });
+  };
 
   const createGroup = useCallback((name: string, color = "") => {
     const trimmed = name.trim();
@@ -204,48 +196,30 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
     apply({ ...current, groups: renameById(current.groups, id, trimmed) });
   }, [apply]);
 
-  const setGroupColor = useCallback((id: string, color: string) => {
+  const setCollectionIcon = useCallback((id: string, icon: string) => {
     const current = stateRef.current;
     apply({
       ...current,
       groups: current.groups.map((group) => (
-        group.id === id ? { ...group, color } : group
+        group.id === id ? { ...group, icon } : group
       )),
     });
   }, [apply]);
 
   const deleteGroup = useCallback((id: string) => {
     const current = stateRef.current;
-    apply({ ...current, groups: deleteById(current.groups, id) });
+    apply({ ...current, collapsed: current.collapsed.filter(key => key !== id), groups: deleteById(current.groups, id) });
   }, [apply]);
 
-  const reorderGroups = useCallback((from: number, to: number) => {
-    const current = stateRef.current;
-    const groups = moveItem(current.groups, from, to);
-    if (groups !== current.groups) apply({ ...current, groups });
-  }, [apply]);
-
-  const movePath = useCallback((
-    rel: string,
-    _fromGroupId: string | null,
-    toGroupId: string | null,
-    toIndex?: number,
-  ) => {
+  const movePath = useCallback((rel: string, toGroupId: string) => {
     const current = stateRef.current;
     const key = rel.toLowerCase();
-    let groups = stripFromGroups(current.groups, key);
-    let paths = current.paths.filter((entry) => entry.toLowerCase() !== key);
-    if (toGroupId === null) {
-      const list = collectUngrouped(groups, paths, fileByRel);
-      paths = insertAt(list, toIndex ?? list.length, rel);
-    } else {
-      groups = groups.map((group) => {
-        if (group.id !== toGroupId) return group;
-        return { ...group, paths: insertAt(group.paths, toIndex ?? group.paths.length, rel) };
-      });
-    }
-    apply({ groups, paths });
-  }, [apply, fileByRel]);
+    const target = current.groups.find(group => group.id === toGroupId);
+    if (!target || target.paths.some(path => path.toLowerCase() === key)) return;
+    const groups = stripFromGroups(current.groups, key).map(group => group.id === toGroupId
+      ? { ...group, paths: [...group.paths, rel] } : group);
+    apply({ ...current, groups });
+  }, [apply]);
 
   const removePath = useCallback((rel: string, groupId: string | null) => {
     if (!groupId) return;
@@ -253,27 +227,13 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
     apply({ ...current, groups: stripFromGroups(current.groups, rel.toLowerCase()) });
   }, [apply]);
 
-  const reorderPaths = useCallback((groupId: string | null, from: number, to: number) => {
-    const current = stateRef.current;
-    if (from === to) return;
-    if (groupId === null) {
-      const list = moveItem(ungroupedRef.current, from, to);
-      if (list !== ungroupedRef.current) apply({ ...current, paths: list });
-      return;
-    }
-    const groups = current.groups.map((group) => {
-      if (group.id !== groupId) return group;
-      const paths = moveItem(group.paths, from, to);
-      return paths === group.paths ? group : { ...group, paths };
-    });
-    apply({ ...current, groups });
-  }, [apply]);
-
   const removePaths = useCallback((rels: string[]) => {
     if (rels.length === 0) return;
     const keys = new Set(rels.map((rel) => rel.toLowerCase()));
     const current = stateRef.current;
     apply({
+      ...current,
+      pinned: current.pinned.filter(rel => !keys.has(rel.toLowerCase())),
       groups: current.groups.map((group) => ({
         ...group,
         paths: group.paths.filter((rel) => !keys.has(rel.toLowerCase())),
@@ -296,17 +256,14 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
 
   return {
     loaded: loaded && !!vaultPath && saveVaultRef.current === vaultPath,
-    findGroupForCanvas,
+    findGroupForCanvas, collapsed: state.collapsed, setCollapsedSections, toggleSection, togglePin, pinned: state.pinned,
     groups: state.groups,
-    ungroupedPaths,
     createGroup,
     renameGroup,
-    setGroupColor,
+    setCollectionIcon,
     deleteGroup,
-    reorderGroups,
     movePath,
     removePath,
-    reorderPaths,
     removePaths,
     resolveFile,
   };

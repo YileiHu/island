@@ -1,15 +1,9 @@
-import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useState, useRef, type ReactNode } from "react";
 import { useT } from "../i18n";
+import { ChevronRight } from "lucide-react";
+import Button from "./Button";
+import SectionAddButton, { type SectionAddAction } from "./SectionAddButton";
 import ResizeHandle from "./ResizeHandle";
-import IslandHorizon from "./IslandHorizon";
-
-interface SidebarProps {
-  children: ReactNode;
-  footer?: ReactNode;
-  // Let the body fill the remaining height instead of scrolling as one block,
-  // so an inner list can stretch to the bottom edge.
-  fill?: boolean;
-}
 
 const MIN_WIDTH = 160;
 const DEFAULT_WIDTH = 192;
@@ -26,23 +20,74 @@ function readStoredWidth(): number {
   return Number.isFinite(value) && value >= MIN_WIDTH && value <= MAX_WIDTH ? value : DEFAULT_WIDTH;
 }
 
-let sharedWidth = readStoredWidth();
-const listeners = new Set<() => void>();
+type HeadingProps = { label: string } & (
+  | { expanded: boolean; onToggle: () => void; add?: never }
+  | { expanded?: never; onToggle?: never; add?: SectionAddAction }
+);
 
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+export function SidebarSectionHeading({ label, expanded, onToggle, add }: HeadingProps) {
+  const title = (
+    <span className="min-w-0 flex-1 truncate text-left text-caption font-medium text-tertiary" data-tooltip={label}>
+      {label}
+    </span>
+  );
+  return (
+    <h2 className="flex h-7 min-w-0 shrink-0 items-center">
+      {onToggle ? (
+        <Button
+          variant="ghost"
+          size="xs"
+          className="h-full w-full !border-0 !py-0 !pr-1.5"
+          aria-expanded={expanded}
+          onClick={onToggle}
+        >
+          {title}
+          <span className="grid size-6 shrink-0 place-items-center">
+            <ChevronRight
+              size={14}
+              className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
+            />
+          </span>
+        </Button>
+      ) : (
+        <span className="flex w-full min-w-0 items-center gap-1 pl-3 pr-1.5">
+          {title}
+          {add && <SectionAddButton {...add} />}
+        </span>
+      )}
+    </h2>
+  );
 }
 
-function setSharedWidth(next: number, persist: boolean) {
-  const clamped = clampWidth(next);
-  if (clamped !== sharedWidth) {
-    sharedWidth = clamped;
-    listeners.forEach((listener) => listener());
-  }
-  if (persist) localStorage.setItem(STORAGE_KEY, String(sharedWidth));
+export function SidebarSection({ section, label, children }: {
+  section: "growth" | "library";
+  label: string;
+  children: ReactNode;
+}) {
+  const key = "ui_sidebar_collapsed_" + section;
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(key) === "1");
+  return (
+    <nav
+      aria-label={label}
+      className={section === "growth" ? "mb-3 flex shrink-0 flex-col" : "flex min-h-7 flex-col"}
+    >
+      <SidebarSectionHeading
+        label={label}
+        expanded={!collapsed}
+        onToggle={() => {
+          localStorage.setItem(key, collapsed ? "0" : "1");
+          setCollapsed(!collapsed);
+        }}
+      />
+      <div
+        inert={collapsed}
+        className="grid min-h-0 grid-cols-1 transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none"
+        style={{ gridTemplateRows: collapsed ? "0fr" : "1fr" }}
+      >
+        <div className="flex min-h-0 flex-col overflow-clip">{children}</div>
+      </div>
+    </nav>
+  );
 }
 
 /** Moves one selection surface within a single group of NavItem rows. */
@@ -121,32 +166,15 @@ export function SidebarNavigation({ children, className }: { children: ReactNode
   );
 }
 
-export default function Sidebar({ children, footer, fill = false }: SidebarProps) {
+export default function Sidebar({ children }: { children: ReactNode }) {
   const { t } = useT();
-  // All mounted sidebars (including hidden module tabs) share the same width.
-  const width = useSyncExternalStore(subscribe, () => sharedWidth);
+  const [width, setWidth] = useState(readStoredWidth);
   return (
     <aside
       className="flex-shrink-0 chrome-bg flex flex-col select-none relative group"
       style={{ width }}
     >
-      <div
-        className={`flex-1 min-h-0 py-3 px-2 ${
-          fill ? "flex flex-col overflow-hidden" : "overflow-y-auto"
-        }`}
-      >
-        {fill ? children : (
-          <div className="flex min-h-full flex-col">
-            {children}
-            <div aria-hidden className="relative min-h-0 flex-1 overflow-hidden">
-              <IslandHorizon className="absolute inset-x-0 bottom-0 max-h-full w-full opacity-40" />
-            </div>
-          </div>
-        )}
-      </div>
-      {footer && (
-        <div className="border-t border-strong/30 px-2 py-3">{footer}</div>
-      )}
+      {children}
       <ResizeHandle
         unit="px"
         label={t["collections.resizeSidebar"]}
@@ -155,8 +183,12 @@ export default function Sidebar({ children, footer, fill = false }: SidebarProps
         max={MAX_WIDTH}
         step={8}
         initial={DEFAULT_WIDTH}
-        onPreview={(next) => setSharedWidth(next, false)}
-        onChange={(next) => setSharedWidth(next, true)}
+        onPreview={setWidth}
+        onChange={(next) => {
+          const value = clampWidth(next);
+          setWidth(value);
+          localStorage.setItem(STORAGE_KEY, String(value));
+        }}
       />
     </aside>
   );

@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Copy, Search, Minus, Square, X } from "lucide-react";
 import { useT } from "../../i18n";
 import { SYSTEM_PAGES } from "../../lib/workspace/tabRegistry";
@@ -13,16 +12,10 @@ import ThemeQuickMenu from "../ThemeQuickMenu";
 // Each window glyph has different padding inside its 24-unit viewBox.
 const windowStroke = { absoluteStrokeWidth: true, strokeWidth: 1 };
 
-export default function TitleBarActions({ unreadChanges, openSearch }: { unreadChanges: boolean; openSearch: () => void }) {
+export default function TitleBarActions({ maximized, unreadChanges, openSearch }: { maximized: boolean; unreadChanges: boolean; openSearch: () => void }) {
   const { t } = useT();
   const { values } = useSettings();
   const { openDoc } = useWorkspace();
-  const [maximized, setMaximized] = useState(false);
-  useEffect(() => {
-    window.desktop.isMaximized().then(setMaximized);
-    return window.desktop.onMaximizeChange(setMaximized);
-  }, []);
-
   const maximizeLabel = maximized ? t["window.restore"] : t["window.maximize"];
   return (
     <>

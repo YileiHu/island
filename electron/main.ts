@@ -16,19 +16,6 @@ import {
   recordMobileTask,
   applyMobileTaskMutation,
   mobileTaskSnapshot,
-  addResource,
-  getResources,
-  updateResource,
-  deleteResource,
-  reorderResources,
-  searchResources,
-  moveResources,
-  getResourceCollections,
-  createResourceCollection,
-  renameResourceCollection,
-  setResourceCollectionIcon,
-  reorderResourceCollections,
-  deleteResourceCollection,
   syncVaultNotes,
   insertNote,
   renameNoteInDb,
@@ -137,6 +124,7 @@ import type {
   GlobalFileQuery,
   NoteCollectionsFile,
   PdfCollectionsFile,
+  WindowFrameState,
 } from "../src/shared/models";
 import { dedupeNoteCollections, dedupePdfCollections, renameCanvasGroupPath, renameNoteCollectionPath } from "../src/shared/collectionUniqueness";
 import {
@@ -562,6 +550,13 @@ function applyNativeAppearance(): void {
   }
 }
 
+function windowFrameState(win: BrowserWindow | null): WindowFrameState {
+  return {
+    maximized: win?.isMaximized() ?? false,
+    fullScreen: win?.isFullScreen() ?? false,
+  };
+}
+
 function createWindow(reopen = false): void {
   const isWindows = process.platform === "win32";
   const saved = loadWindowState();
@@ -602,8 +597,11 @@ function createWindow(reopen = false): void {
   awaitingFirstPaint = true;
 
   // Must be registered here — mainWindow is still null while registerIpcHandlers runs
-  win.on("maximize", () => win.webContents.send("window:maximize-change", true));
-  win.on("unmaximize", () => win.webContents.send("window:maximize-change", false));
+  const notifyFrame = () => win.webContents.send("window:frame-change", windowFrameState(win));
+  win.on("maximize", notifyFrame);
+  win.on("unmaximize", notifyFrame);
+  win.on("enter-full-screen", notifyFrame);
+  win.on("leave-full-screen", notifyFrame);
   win.on("closed", () => {
     if (pendingWorkspaceClose?.win === win) pendingWorkspaceClose = null;
     if (mainWindow === win) mainWindow = null;
@@ -725,77 +723,6 @@ function createWindow(reopen = false): void {
   // not scan the PDF library.
   // A tray-only startup has no main window and does not start PDF I/O.
   pdfRepo.restore();
-}
-
-// ---- Fetch page title ----
-
-const HTML_ENTITIES: Record<string, string> = {
-  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
-};
-
-function decodeHtmlEntities(s: string): string {
-  return s.replace(/&(#x?[0-9a-fA-F]+|\w+);/g, (m, entity: string) => {
-    if (entity.startsWith("#")) {
-      const code = entity[1]?.toLowerCase() === "x"
-        ? parseInt(entity.slice(2), 16)
-        : parseInt(entity.slice(1), 10);
-      return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
-        ? String.fromCodePoint(code)
-        : m;
-    }
-    return HTML_ENTITIES[entity] ?? m;
-  });
-}
-
-const MAX_TITLE_HTML_BYTES = 512 * 1024;
-
-function pageDescription(html: string): string {
-  let fallback = "";
-  const head = html.split(/<\/head\s*>|<body\b/i, 1)[0]
-    .replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "");
-  for (const [tag] of head.matchAll(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
-    const attrs = new Map<string, string>();
-    for (const [, name, double, single, bare] of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
-      attrs.set(name.toLowerCase(), double ?? single ?? bare);
-    }
-    const key = (attrs.get("name") ?? attrs.get("property"))?.trim().toLowerCase();
-    const value = decodeHtmlEntities(attrs.get("content") ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
-    if (key === "description" && value) return value;
-    if (key === "og:description" && value) fallback = value;
-  }
-  return fallback;
-}
-
-async function fetchPageMetadata(url: string): Promise<import("../src/shared/models").PageMetadata> {
-  const fallback = { title: url, description: "" };
-  if (!/^https?:\/\//i.test(url)) return fallback;
-  try {
-    const response = await net.fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (!response.ok || !response.body) return fallback;
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let html = "";
-    try {
-      let received = 0;
-      // Descriptions may follow the title. Stop at the end of the head or the byte cap.
-      while (received < MAX_TITLE_HTML_BYTES) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const chunk = value.subarray(0, MAX_TITLE_HTML_BYTES - received);
-        const start = Math.max(0, html.length - 12);
-        received += chunk.byteLength;
-        html += decoder.decode(chunk, { stream: true });
-        if (/<\/head>|<body\b/i.test(html.slice(start))) break;
-      }
-    } finally {
-      try { await reader.cancel(); } catch { /* ignore */ }
-    }
-    const matched = html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
-    const title = matched ? decodeHtmlEntities(matched[1]).trim() : "";
-    return { title: title || url, description: pageDescription(html) };
-  } catch {
-    return fallback;
-  }
 }
 
 // ---- Vault scanning ----
@@ -1235,7 +1162,28 @@ function exclusionRoots(excludeSelf?: string): string[] {
 
 // Resolve which root contains filePath. Longest prefix wins so a nested diary
 // root beats its parent note vault. Read/write IPC must refuse null.
-function findOwningVault(filePath: string): string | null {
+let whiteboardsPath: string | undefined;
+function whiteboardsRoot() {
+  if (!whiteboardsPath) {
+    const config = path.join(app.getPath("userData"), "whiteboards-root.txt");
+    let configured = "";
+    try {
+      if (fs.existsSync(config)) configured = fs.readFileSync(config, "utf8").trim();
+    } catch (error) {
+      console.warn("Unable to read Whiteboards directory configuration", error);
+    }
+    whiteboardsPath = path.isAbsolute(configured) ? path.resolve(configured)
+      : path.join(app.getPath("documents"), "Island", "Whiteboards");
+  }
+  return whiteboardsPath;
+}
+
+function isCanvasRoot(root: string) {
+  return normalizePathKey(root) === normalizePathKey(whiteboardsRoot());
+}
+
+function findOwningVault(filePath: string, includeWhiteboards = false): string | null {
+  if (includeWhiteboards && isPathInside(whiteboardsRoot(), filePath)) return whiteboardsRoot();
   const owned = allVaultRoots().filter((vaultPath) => isPathInside(vaultPath, filePath));
   if (owned.length === 0) return null;
   return owned.sort(
@@ -1448,10 +1396,9 @@ const attachmentGcDeps: AttachmentGcDeps = {
   isInside: isPathInside,
 };
 
-// Mind-map documents live in a vault-relative folder (default "canvases") as
-// plain JSON. The same sanitizing rules as attachments keep a bad setting from
-// escaping the vault.
+// Legacy note-vault folders are still needed for vault encryption.
 function resolveCanvasDir(vaultPath: string): string {
+  if (isCanvasRoot(vaultPath)) return whiteboardsRoot();
   const raw = (getSetting("canvas_dir") ?? "").replace(/\\/g, "/").trim();
   const segs = raw.split("/").filter((s) => s && s !== ".");
   if (segs.length === 0 || segs.includes("..") || path.isAbsolute(raw) || /^[a-zA-Z]:/.test(raw)) {
@@ -1488,8 +1435,10 @@ function renameVaultFile<T>(
 // Every canvas read/write must resolve to a .json file inside the owning
 // vault's canvas folder.
 function assertCanvasFile(filePath: string): string {
-  const vaultPath = findOwningNoteVault(filePath);
-  if (!vaultPath) throw new Error("CANVAS_OUTSIDE_VAULT");
+  const vaultPath = findOwningVault(filePath, true);
+  if (!vaultPath || !isCanvasRoot(vaultPath) || !isCanvasRoot(path.dirname(filePath)) || fs.lstatSync(filePath).isSymbolicLink()) {
+    throw new Error("CANVAS_OUTSIDE_VAULT");
+  }
   if (!filePath.toLowerCase().endsWith(".json")) throw new Error("CANVAS_INVALID");
   if (!isAllowedCanvasPath(vaultPath, filePath)) {
     throw new Error("CANVAS_OUTSIDE_VAULT");
@@ -1899,46 +1848,19 @@ function registerIpcHandlers(): void {
   ipcMain.handle("mobile-sync:pair", (_e, address: string) => mobileSync.makePairing(address));
   ipcMain.handle("mobile-sync:revoke", () => mobileSync.revoke());
 
-  // Resources (single-assignment collections; tags were migrated to collections)
-  ipcMain.handle("resources:add", (_e, url: string, title: string, notes: string, collectionId: number | null, description: string) => {
-    return addResource(url, title, notes, collectionId ?? null, typeof description === "string" ? description.slice(0, 500) : "");
-  });
-
-  ipcMain.handle("resources:list", () => getResources());
-
-  ipcMain.handle("resources:update", (_e, id: number, url: string, title: string, notes: string, collectionId: number | null, description: string) => {
-    return updateResource(id, url, title, notes, collectionId ?? null, typeof description === "string" ? description.slice(0, 500) : "");
-  });
-
-  ipcMain.handle("resources:delete", (_e, id: number) => deleteResource(id));
-
-  ipcMain.handle("resources:move-to-collection", (_e, ids: number[], collectionId: number | null) =>
-    moveResources(ids, collectionId ?? null));
-
-  ipcMain.handle("resources:search", (_e, query: string) => searchResources(query, searchResultLimit()));
-
-  ipcMain.handle("resources:reorder", (_e, orderedIds: number[]) => reorderResources(orderedIds));
-
-  ipcMain.handle("resource-collections:list", () => getResourceCollections());
-  ipcMain.handle("resource-collections:create", (_e, name: string, icon: string) => createResourceCollection(name, icon ?? ""));
-  ipcMain.handle("resource-collections:rename", (_e, id: number, name: string) => renameResourceCollection(id, name));
-  ipcMain.handle("resource-collections:set-icon", (_e, id: number, icon: string) => setResourceCollectionIcon(id, icon));
-  ipcMain.handle("resource-collections:reorder", (_e, orderedIds: number[]) => reorderResourceCollections(orderedIds));
-  ipcMain.handle("resource-collections:delete", (_e, id: number) => deleteResourceCollection(id));
-
-  ipcMain.handle("fetch:metadata", async (_e, url: string) => fetchPageMetadata(url));
-
   // Vault notes
   ipcMain.handle("vault:set-path", (_e, vaultPath: string) => ensureVaultIndex(vaultPath));
 
   // Workspace restore only needs the files represented by saved tabs.
   ipcMain.handle("vault:restore-files", async (_e, vaultPath: string, paths: string[]) => {
-    requireNoteVaultRoot(vaultPath);
+    const boards = isCanvasRoot(vaultPath);
+    if (!boards) requireNoteVaultRoot(vaultPath);
     if (isPrivateVault(vaultPath)) return [];
     const files = await Promise.all([...new Set(paths)].map(async file => {
-      const owner = findOwningNoteVault(file);
+      const owner = boards ? findOwningVault(file, true) : findOwningNoteVault(file);
       if (!owner || normalizePathKey(owner) !== normalizePathKey(vaultPath)) return null;
       const note = file.endsWith(".md");
+      if (note === boards) return null;
       if (note) {
         if (path.relative(owner, file).split(path.sep).slice(0, -1).some(part => part.startsWith("."))) return null;
       } else if (!file.toLowerCase().endsWith(".json")
@@ -1962,8 +1884,6 @@ function registerIpcHandlers(): void {
       collections: dedupeNoteCollections(
         readSidecar<NoteCollectionsFile>(vaultPath, "collections.json"),
       ),
-      // The mounted library has its own live canvas list.
-      canvases: indexFirst ? undefined : listCanvasFiles(vaultPath),
     };
   });
 
@@ -1992,14 +1912,14 @@ function registerIpcHandlers(): void {
     const excluded = exclusionRoots();
     const allowed = (root: string) => !excluded.some(parent => isPathInside(parent, root));
     const roots = registeredVaultPaths().filter(allowed)
-      .filter(root => !vaultPath || normalizePathKey(root) === normalizePathKey(vaultPath))
-      .map(root => ({ root, canvas: resolveCanvasDir(root) }));
-    if (!roots.length) return [];
-    const hits = await runFileSearch({ roots, excluded, query, content, titleOnly: titleOnly === true, limit: searchResultLimit() });
+      .filter(root => !vaultPath || normalizePathKey(root) === normalizePathKey(vaultPath));
+    const whiteboards = !vaultPath && !content && !titleOnly && allowed(whiteboardsRoot()) ? whiteboardsRoot() : undefined;
+    if (!roots.length && !whiteboards) return [];
+    const hits = await runFileSearch({ roots, whiteboards, excluded, query, content, titleOnly: titleOnly === true, limit: searchResultLimit() });
     // A vault can be removed or made private while a background query is running.
     const blocked = exclusionRoots();
     return hits.filter(hit => {
-      const owner = findOwningNoteVault(hit.path);
+      const owner = hit.kind === "canvas" ? findOwningVault(hit.path, true) : findOwningNoteVault(hit.path);
       return owner && normalizePathKey(owner) === normalizePathKey(hit.vaultPath)
         && !blocked.some(root => isPathInside(root, hit.path));
     });
@@ -2262,21 +2182,15 @@ function registerIpcHandlers(): void {
   });
 
   // Mind-map / canvas documents (plain JSON, no database index)
-  const requireNoteCanvasDir = (vaultPath: string) => {
-    const dir = resolveCanvasDir(vaultPath);
-    const owner = findOwningNoteVault(dir);
-    if (!owner || normalizePathKey(owner) !== normalizePathKey(vaultPath)) {
-      throw new Error("CANVAS_OUTSIDE_VAULT");
-    }
+  ipcMain.handle("whiteboards:root", () => whiteboardsRoot());
+
+  const requireCanvasRoot = (root: string) => {
+    if (!isCanvasRoot(root)) throw new Error("CANVAS_OUTSIDE_VAULT");
   };
 
-  ipcMain.handle("canvas:list", (_e, vaultPath: string) => {
-    // A diary store has no canvas surface; a stale library selection must not
-    // surface as an error in the hidden canvas hook.
-    if (isDiaryVaultRoot(vaultPath)) return [];
-    requireNoteVaultRoot(vaultPath);
-    requireNoteCanvasDir(vaultPath);
-    return listCanvasFiles(vaultPath);
+  ipcMain.handle("canvas:list", (_e, root: string) => {
+    requireCanvasRoot(root);
+    return listCanvasFiles(whiteboardsRoot());
   });
 
   ipcMain.handle("canvas:read", async (_e, canvasPath: string) => {
@@ -2327,8 +2241,7 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle("canvas:create", async (_e, vaultPath: string, title: string, templateJson: string) => {
-    requireNoteVaultRoot(vaultPath);
-    requireNoteCanvasDir(vaultPath);
+    requireCanvasRoot(vaultPath);
     return createCanvasFile(vaultPath, resolveCanvasDir(vaultPath), title, templateJson);
   });
 
@@ -2345,14 +2258,14 @@ function registerIpcHandlers(): void {
       counter++;
     }
     const finalTitle = counter > 1 ? `${safeName} ${counter - 1}` : safeName;
-    renameVaultFile<CanvasGroupsFile>(vaultPath, canvasPath, newPath, "canvas-groups.json", renameCanvasGroupPath);
+    renameVaultFile<CanvasGroupsFile>(vaultPath, canvasPath, newPath, "whiteboard-collections.json", renameCanvasGroupPath);
     if (isPrivate) markPrivateWrite(vaultPath);
     const stat = fs.statSync(newPath);
     return { path: newPath, title: finalTitle, modifiedAt: stat.mtimeMs };
   });
 
   // Open URL
-  ipcMain.handle("resources:open-url", (_e, url: string) => {
+  ipcMain.handle("shell:open-url", (_e, url: string) => {
     const browserPath = getSetting("browser_path");
     if (browserPath && fs.existsSync(browserPath)) {
       spawn(browserPath, [url], { detached: true, stdio: "ignore" }).unref();
@@ -2744,13 +2657,13 @@ function registerIpcHandlers(): void {
 
   // Canvas groups — one virtual "mind maps" collection per vault.
   ipcMain.handle("canvas-groups:load", (_e, vaultPath: string) => {
-    requireVaultRoot(vaultPath);
-    return readSidecar(vaultPath, "canvas-groups.json");
+    requireCanvasRoot(vaultPath);
+    return readSidecar(vaultPath, "whiteboard-collections.json");
   });
 
   ipcMain.handle("canvas-groups:save", (_e, vaultPath: string, data: any) => {
-    requireVaultRoot(vaultPath);
-    writeSidecar(vaultPath, "canvas-groups.json", data);
+    requireCanvasRoot(vaultPath);
+    writeSidecar(vaultPath, "whiteboard-collections.json", data);
   });
 
   // PDF library
@@ -2915,7 +2828,7 @@ function registerIpcHandlers(): void {
     if (pending.quit) app.quit();
     else pending.win.close();
   });
-  ipcMain.handle("window:is-maximized", () => mainWindow?.isMaximized() ?? false);
+  ipcMain.handle("window:frame-state", () => windowFrameState(mainWindow));
 
   // Dialog
   ipcMain.handle("dialog:select-directory", async () => {

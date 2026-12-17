@@ -55,7 +55,7 @@ export const DEFAULT_EMBED_LABELS: EmbedLabels = {
   loading: "Loading...",
   missing: "Target not found",
   corrupt: "File is corrupted",
-  emptyCanvas: "Empty canvas",
+  emptyCanvas: "Empty whiteboard",
   imageFailed: "Image failed to load",
   pageCount: "{count} pages",
   caption: "Caption",

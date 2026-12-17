@@ -1,11 +1,11 @@
+import { whiteboardsRoot } from "./lib/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Columns3,
   FolderOpen,
-  Library,
+  ArrowLeft,
   PanelLeftClose,
   PanelLeftOpen,
-  Sprout,
   X,
 } from "lucide-react";
 import changelog from "./data/changelog";
@@ -19,7 +19,7 @@ import DocumentWorkspace, { type PaneRegistry } from "./components/workspace/Doc
 import { LibraryDataProvider } from "./components/library/LibraryDataProvider";
 import AppToolbar from "./components/toolbar/AppToolbar";
 import { AppSidebarSlotProvider } from "./components/AppSidebarSlot";
-import SegmentedToggle from "./components/SegmentedToggle";
+import GrowthSidebar from "./components/growth/GrowthSidebar";
 import type { ToolbarContribution } from "./components/toolbar/ToolbarProvider";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Button from "./components/Button";
@@ -34,12 +34,11 @@ import { useVaultLock } from "./lib/vaultLock";
 import { useSettings } from "./lib/settings";
 import { ToastProvider } from "./lib/toast";
 import { useT } from "./i18n";
-import type { Translation } from "./i18n/zh";
 import { tabBehavior } from "./lib/workspace/tabRegistry";
 import { useTabDrop } from "./lib/workspace/useTabDrop";
 import { useWorkspace } from "./lib/workspace/WorkspaceProvider";
 import { toggleSidebarCollapsed, useSidebarCollapsed } from "./lib/sidebarState";
-import { libraryVaultPath, makeNoteDoc, makeSystemTab, normalizePath, type ModuleId } from "./lib/workspace/types";
+import { libraryVaultPath, makeNoteDoc, makeSystemTab, normalizePath } from "./lib/workspace/types";
 import { clearDiaryArchiveCache } from "./lib/diaryCache";
 import { diaryTabTitle, isDiaryNoteTab } from "./lib/diaryVault";
 import { isSameOrInsidePath } from "./lib/paths";
@@ -64,11 +63,6 @@ const tabPanes = {
   growth: GrowthPane,
   system: SystemPane,
 } satisfies PaneRegistry;
-
-const MODULES: { id: ModuleId; icon: typeof Sprout; labelKey: keyof Translation }[] = [
-  { id: "growth", icon: Sprout, labelKey: "nav.growth" },
-  { id: "library", icon: Library, labelKey: "nav.library" },
-];
 
 // `private` is a hint derived from marker files, not part of the stored list.
 function vaultsSignature(list: VaultEntry[]): string {
@@ -95,6 +89,22 @@ export default function App() {
   const { refresh: refreshSettings, values: { shortcuts } } = useSettings();
   const { onContextMenu } = useContextMenu();
   const sidebarCollapsed = useSidebarCollapsed();
+  const [frame, setFrame] = useState({ maximized: false, fullScreen: false });
+  useEffect(() => {
+    // A window event can overtake the initial query during startup.
+    let pending = true;
+    const unsubscribe = window.desktop.onWindowFrameChange(next => {
+      pending = false;
+      setFrame(next);
+    });
+    void window.desktop.getWindowFrame().then(initial => {
+      if (pending) setFrame(initial);
+    });
+    return () => {
+      pending = false;
+      unsubscribe();
+    };
+  }, []);
 
   const [vaults, setVaults] = useState<VaultEntry[]>([]);
   const vaultsRef = useRef(vaults);
@@ -214,7 +224,7 @@ export default function App() {
     if (notePath && !parsed.some((vault) => normalizePath(vault.path) === normalizePath(notePath))) {
       if (parsed.length > 0) setLibrary({ kind: "note", vaultPath: parsed[0].path });
       else if (pdf.repoPath) setLibrary({ kind: "pdf", repoPath: pdf.repoPath });
-      else setLibrary({ kind: "resources" });
+      else setLibrary({ kind: "canvas", vaultPath: whiteboardsRoot });
     }
   }, [closeVaultDocs, pdf.repoPath, setLibrary]);
 
@@ -419,34 +429,36 @@ export default function App() {
       {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
     </Button>
   );
-  const navigation = !sidebarCollapsed && (
-    <nav className="chrome-bg border-r border-line/40" style={{ background: "var(--sidebar-bg-top)" }}>
-      <div
-        className="grid h-11 grid-cols-[2rem_1fr_2rem] items-center px-2 text-control font-semibold text-secondary"
-        style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
-      >
-        {sidebarToggle}
-        <span className="inline-flex select-none items-start justify-self-center gap-1 font-serif text-lg font-normal italic leading-none tracking-tight text-primary">
-          {t["nav.brand"]}
-          <span aria-hidden className="mt-0.5 size-[5px] rounded-full bg-accent" />
-        </span>
-      </div>
-      <div className="flex h-11 items-center px-2">
-        <SegmentedToggle<ModuleId | "system">
-          stretch
-          value={activeSection}
-          options={MODULES.map(({ id, icon, labelKey }) => ({ value: id, icon, label: t[labelKey] }))}
-          onChange={id => { if (id !== "system") showModule(id); }}
-          className="[&_button]:px-1"
-        />
-      </div>
-    </nav>
+  const returnToMain = activeSystem && (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      title={t["nav.returnToMain"]}
+      aria-label={t["nav.returnToMain"]}
+      style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+      onClick={() => showModule(state.module)}
+    >
+      <ArrowLeft size={16} />
+    </Button>
+  );
+  const sidebarHeader = (
+    <div
+      className="grid h-11 shrink-0 grid-cols-[2rem_1fr_2rem] items-center px-2 text-control font-semibold text-secondary"
+      style={{ WebkitAppRegion: sidebarCollapsed ? "no-drag" : "drag" } as React.CSSProperties}
+    >
+      {sidebarToggle}
+      <span className="inline-flex select-none items-start justify-self-center gap-1 font-serif text-lg font-normal italic leading-none tracking-tight text-primary">
+        {t["nav.brand"]}
+        <span aria-hidden className="mt-0.5 size-[5px] rounded-full bg-accent" />
+      </span>
+      {returnToMain}
+    </div>
   );
 
   const fallbackToolbar: ToolbarContribution = {
     title: (
       <h1 className="truncate">
-        {t[MODULES.find((module) => module.id === state.module)?.labelKey ?? "nav.growth"]}
+        {t[state.module === "growth" ? "nav.growth" : "nav.library"]}
       </h1>
     ),
   };
@@ -456,10 +468,10 @@ export default function App() {
       <LibraryDataProvider vaults={vaults}>
         <ToastProvider>
           <div
-            className="h-screen flex flex-col app-shell text-primary select-none"
-            style={{ borderRadius: "var(--radius-control)", overflow: "hidden", boxShadow: "0 0 0 1px var(--window-ring)" }}
+            className="h-screen flex flex-col app-shell overflow-hidden text-primary select-none"
+            style={frame.maximized || frame.fullScreen ? undefined : { borderRadius: "var(--radius-control)", boxShadow: "0 0 0 1px var(--window-ring)" }}
           >
-            <AppSidebarSlotProvider navigation={navigation}>
+            <AppSidebarSlotProvider header={sidebarHeader}>
               <header
                 className="relative z-20 flex items-center h-11 app-header shrink-0"
                 style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
@@ -470,20 +482,7 @@ export default function App() {
                     style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
                   >
                     {sidebarToggle}
-                    {MODULES.map(({ id, icon: Icon, labelKey }) => (
-                      <Button
-                        key={id}
-                        variant="ghost"
-                        size="icon-sm"
-                        active={activeSection === id}
-                        aria-current={activeSection === id ? "location" : undefined}
-                        onClick={() => showModule(id)}
-                        aria-label={t[labelKey]}
-                        title={t[labelKey]}
-                      >
-                        <Icon size={16} strokeWidth={1.75} />
-                      </Button>
-                    ))}
+                    {returnToMain}
                   </nav>
                 )}
                 <TabStrip
@@ -496,7 +495,7 @@ export default function App() {
                   externalDrop={tabDrop.externalDrop}
                   onReorder={workspace.reorderDocs}
                   onTabContextMenu={handleTabContextMenu}
-                  rightActions={<TitleBarActions openSearch={openSearch} unreadChanges={unreadChanges} />}
+                  rightActions={<TitleBarActions maximized={frame.maximized} openSearch={openSearch} unreadChanges={unreadChanges} />}
                 />
               </header>
 
@@ -508,13 +507,15 @@ export default function App() {
               <GrowthProvider active={moduleActive === "growth"}>
                 <main ref={tabDrop.area} className="flex-1 overflow-hidden relative app-main">
                   <div key="growth" style={paneStyle(moduleActive === "growth")} className={moduleActive === "growth" ? "pane-enter" : ""}>
-                    <GrowthView
-                      active={moduleActive === "growth"}
-                      sidebarActive={moduleActive === "growth" || owner === "growth"}
-                    />
+                    <GrowthView active={moduleActive === "growth"} />
                   </div>
                   <div key="library" style={paneStyle(moduleActive === "library")} className={moduleActive === "library" ? "pane-enter" : ""}>
-                    <LibraryView active={moduleActive === "library"} onOpenSettings={() => openDoc(makeSystemTab("settings"))} />
+                    <LibraryView
+                      sidebarVisible={!activeSystem}
+                      libraryActive={activeSection === "library"}
+                      growthNavigation={<GrowthSidebar active={activeSection === "growth"} />}
+                      onOpenSettings={() => openDoc(makeSystemTab("settings"))}
+                    />
                   </div>
                   <div key="workspace" style={paneStyle(workspaceActive)}>
                     <DocumentWorkspace tabPanes={tabPanes} active={workspaceActive} />

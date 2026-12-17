@@ -1,3 +1,4 @@
+import { whiteboardsRoot } from "../api";
 import { startLoad } from "../loadTiming";
 import {
   createContext,
@@ -28,7 +29,7 @@ import {
 } from "./types";
 import { DirtyContext, type TabSession } from "./sessions";
 import { useTabLifecycle } from "./useTabLifecycle";
-import { clampRatio, forgetLibraries, navigate, place, renameHistory, runtime, track, type Runtime } from "./navigation";
+import { clampRatio, forgetLibraries, navigate, place, renameHistory, resolvePage, runtime, sameLibrary, track, type Runtime } from "./navigation";
 
 const WORKSPACE_KEY = "workspace_v1";
 const RESTORE_KEY = "restore_note_tabs";
@@ -57,7 +58,8 @@ interface WorkspaceContextValue {
   reopenClosed: () => void;
   cycleTab: (step: -1 | 1) => void;
   hydrate: (vaults: VaultEntry[], resume?: boolean) => Promise<void>;
-  setGrowthView: (view: GrowthViewKey) => void;
+  setGrowthView: (view: GrowthViewKey, seasonId?: number | null, replace?: boolean) => void;
+  syncCollection: (source: LibraryRef, id: string | null) => void;
   showModule: (module: ModuleId) => void;
   setLibrary: (library: LibraryRef) => void;
   openDoc: (tab: WorkspaceTab, placement?: "other") => void;
@@ -104,8 +106,8 @@ function validSplit(raw: unknown, tabs: WorkspaceTab[]): SplitState | null {
 function validLibrary(raw: unknown, vaults: VaultEntry[], pdfRepoPath: string): LibraryRef | null {
   if (!raw || typeof raw !== "object") return null;
   const ref = raw as { kind?: unknown; vaultPath?: unknown; repoPath?: unknown };
-  if (ref.kind === "resources") return { kind: "resources" };
-  if ((ref.kind === "note" || ref.kind === "canvas") && typeof ref.vaultPath === "string") {
+  if (ref.kind === "canvas") return { kind: "canvas", vaultPath: whiteboardsRoot };
+  if (ref.kind === "note" && typeof ref.vaultPath === "string") {
     const vaultPath = ref.vaultPath;
     return vaults.some((vault) => normalizePath(vault.path) === normalizePath(vaultPath))
       ? { kind: ref.kind, vaultPath }
@@ -122,13 +124,10 @@ function validLibrary(raw: unknown, vaults: VaultEntry[], pdfRepoPath: string): 
 function defaultLibrary(vaults: VaultEntry[], pdfRepoPath: string): LibraryRef {
   if (vaults.length > 0) return { kind: "note", vaultPath: vaults[0].path };
   if (pdfRepoPath) return { kind: "pdf", repoPath: pdfRepoPath };
-  // Web resources always exist, so the path-less source is the safe fallback
-  // when no note vault or PDF repository is configured.
-  return { kind: "resources" };
+  return { kind: "canvas", vaultPath: whiteboardsRoot };
 }
 
 function libraryIsSet(library: LibraryRef): boolean {
-  if (library.kind === "resources") return true;
   return library.kind === "pdf" ? library.repoPath !== "" : library.vaultPath !== "";
 }
 
@@ -201,7 +200,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const key = normalizePath(vault.path);
         if (vault.private) {
           noteMaps.set(key, new Map());
-          canvasMaps.set(key, new Map());
           return;
         }
         try {
@@ -212,19 +210,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             if (!restore) return;
             const paths = saved.flatMap(raw => {
               const tab = raw as Partial<{ kind: string; vaultPath: string; path: string }> | null;
-              return (tab?.kind === "note" || tab?.kind === "canvas")
+              return tab?.kind === "note"
                 && typeof tab.vaultPath === "string" && normalizePath(tab.vaultPath) === key
                 && typeof tab.path === "string" ? [tab.path] : [];
             });
             if (!paths.length) return;
             const files = await window.desktop.restoreVaultFiles(vault.path, paths);
-            const notes = new Map<string, string>();
-            const canvases = new Map<string, string>();
-            for (const file of files) {
-              (file.path.endsWith(".md") ? notes : canvases).set(normalizePath(file.path), file.title);
-            }
-            noteMaps.set(key, notes);
-            canvasMaps.set(key, canvases);
+            noteMaps.set(key, new Map(files.map(file => [normalizePath(file.path), file.title])));
             return;
           }
           // Legacy migrations still need the full index.
@@ -233,13 +225,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             key,
             new Map(summary.notes.map((note) => [normalizePath(note.path), note.title])),
           );
-          canvasMaps.set(
-            key,
-            new Map((summary.canvases ?? []).map((canvas) => [normalizePath(canvas.path), canvas.title])),
-          );
         } catch {
           noteMaps.set(key, new Map());
-          canvasMaps.set(key, new Map());
         }
       }));
 
@@ -259,6 +246,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
 
       await vaultsReady;
+      const root = whiteboardsRoot;
+      if (saved.some(tab => (tab as { kind?: string } | null)?.kind === "canvas")) {
+        const files = await window.desktop.listCanvases(root).catch(() => []);
+        canvasMaps.set(normalizePath(root), new Map(files.map(file => [normalizePath(file.path), file.title])));
+      }
       let tabs: WorkspaceTab[] = [];
       let restoredActiveId: string | null = null;
       let restoredModule: ModuleId = "growth";
@@ -266,10 +258,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       let restoredLibrary = defaultLibrary(vaults, pdfRepoPath);
 
       if (restore && parsed && parsed.version === 1) {
-        // Older workspaces could remember the web-resources module. It is a
-        // library source now; resume maps it back so the user lands on the same
-        // page, while a cold start still restores the persisted library only.
-        const legacyResourcesModule = parsed.module === "resources";
         tabs = dedupeTabs(
           (Array.isArray(parsed.tabs) ? parsed.tabs : [])
             .map((raw) => restoreTab(raw, { resume, noteMaps, canvasMaps, pdfRepoPath, pdfTitles, diaryVaultPath, diaryRestorePath }))
@@ -283,9 +271,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               ? activeId
               : tabs[0]?.id ?? null;
           }
-          restoredModule = legacyResourcesModule
-            ? "library"
-            : isModuleId(parsed.module) ? parsed.module : "growth";
+          restoredModule = isModuleId(parsed.module) ? parsed.module : "growth";
           // Migrate older tray snapshots that kept these pages as modules.
           if (!activeId && (parsed.module === "settings" || parsed.module === "changelog")) {
             const system = makeSystemTab(parsed.module);
@@ -296,9 +282,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           // restoring it would mount editors the user cannot see.
           restoredSplit = restoredActiveId ? validSplit(parsed.split, tabs) : null;
         }
-        restoredLibrary = legacyResourcesModule && resume
-          ? { kind: "resources" }
-          : validLibrary(parsed.library, vaults, pdfRepoPath) ?? defaultLibrary(vaults, pdfRepoPath);
+        restoredLibrary = validLibrary(parsed.library, vaults, pdfRepoPath) ?? defaultLibrary(vaults, pdfRepoPath);
       } else if (restore) {
         // One-time migration from the old per-vault / per-repo tab keys.
         for (const vault of vaults) {
@@ -394,9 +378,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     schedule(() => window.desktop.setSetting(WORKSPACE_KEY, JSON.stringify(payload)));
   }, [state, schedule]);
 
-  const setGrowthView = useCallback((growthView: GrowthViewKey) => {
-    setState(prev => prev.growthView === growthView ? prev : { ...prev, growthView });
-  }, [setState]);
+  const setGrowthView = useCallback((growthView: GrowthViewKey, seasonId: number | null = null, replace = false) => {
+    commit(prev => {
+      if (prev.growthView === growthView && prev.seasonId === seasonId) return prev;
+      const next = { ...prev, growthView, seasonId };
+      return replace ? resolvePage(next) : track(prev, next);
+    });
+  }, []);
+
+  const syncCollection = useCallback((source: LibraryRef, id: string | null) => {
+    commit(prev => {
+      if (prev.activeId || prev.module !== "library" || !sameLibrary(prev.library, source)) return prev;
+      if (!prev.restoringCollection && prev.collectionId === id) return prev;
+      const next = { ...prev, collectionId: id, restoringCollection: false };
+      return prev.collectionId === undefined || prev.restoringCollection ? resolvePage(next) : track(prev, next);
+    });
+  }, []);
 
   const showModule = useCallback((module: ModuleId) => {
     setState((prev) => ({ ...prev, module, activeId: null }));
@@ -616,6 +613,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       dirtyIds,
       hydrate,
       setGrowthView,
+      syncCollection,
       showModule,
       setLibrary,
       openDoc,
@@ -644,6 +642,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       dirtyIds,
       hydrate,
       setGrowthView,
+      syncCollection,
       showModule,
       setLibrary,
       openDoc,

@@ -70,10 +70,10 @@ export default function DateField({
         footer={
           <>
             <Button variant="secondary" size="sm" onClick={() => setOpen(false)}>
-              {t["resources.cancel"]}
+              {t["common.cancel"]}
             </Button>
             <Button variant="primary" size="sm" onClick={commit}>
-              {t["resources.save"]}
+              {t["common.save"]}
             </Button>
           </>
         }

@@ -12,13 +12,17 @@ export function clampRatio(value: unknown) {
 
 // Tab IDs refer only to open documents. Module entries retain the source
 // page so that even the first document opened from a list has a way back.
-type Page = { module: "growth"; view: GrowthViewKey }
-  | { module: "library"; library: LibraryRef };
+type Page = { module: "growth"; view: GrowthViewKey; seasonId: number | null }
+  | { module: "library"; library: LibraryRef; collectionId?: string | null };
 type Location = string | Page;
 type Trail = { entries: Location[]; cursor: number };
 const empty: Trail = { entries: [], cursor: -1 };
 export interface Runtime extends WorkspaceState {
   growthView: GrowthViewKey;
+  seasonId: number | null;
+  // undefined while the source is loading, null for the all-items page.
+  collectionId?: string | null;
+  restoringCollection?: boolean;
   recent: string[];
   splitRatio: number;
   trails: Record<PaneSide, Trail>;
@@ -26,23 +30,56 @@ export interface Runtime extends WorkspaceState {
 }
 
 export function runtime(state: WorkspaceState): Runtime {
-  return { ...state, growthView: "today", recent: [], splitRatio: SPLIT_DEFAULT_RATIO,
+  return { ...state, growthView: "today", seasonId: null, recent: [], splitRatio: SPLIT_DEFAULT_RATIO,
     trails: { left: empty, right: empty }, closed: [] };
 }
 
 function current(state: Runtime): Location {
   if (state.activeId) return state.activeId;
-  if (state.module === "growth") return { module: state.module, view: state.growthView };
-  return { module: state.module, library: state.library };
+  if (state.module === "growth") return { module: state.module, view: state.growthView, seasonId: state.seasonId };
+  return { module: state.module, library: state.library, collectionId: state.collectionId };
 }
 
 function same(a: Location | undefined, b: Location) {
   if (!a || typeof a === "string" || typeof b === "string") return a === b;
-  if (a.module === "growth") return b.module === "growth" && a.view === b.view;
-  if (b.module !== "library" || a.library.kind !== b.library.kind) return false;
-  const root = (ref: LibraryRef) => ref.kind === "resources" ? ""
-    : normalizePath(ref.kind === "pdf" ? ref.repoPath : ref.vaultPath);
-  return root(a.library) === root(b.library);
+  if (a.module === "growth") return b.module === "growth" && a.view === b.view && (a.view !== "challenges" || a.seasonId === b.seasonId);
+  if (b.module !== "library") return false;
+  return sameLibrary(a.library, b.library) && a.collectionId === b.collectionId;
+}
+
+export function sameLibrary(a: LibraryRef, b: LibraryRef) {
+  const root = (ref: LibraryRef) => normalizePath(ref.kind === "pdf" ? ref.repoPath : ref.vaultPath);
+  return a === b || (a.kind === b.kind && root(a) === root(b));
+}
+
+// Exact page match (unlike `same`, seasonId matters for every growth view) so
+// an in-place resolution can skip a no-op write.
+function samePageEntry(a: Location, b: Location): boolean {
+  if (typeof a === "string" || typeof b === "string") return a === b;
+  if (a.module !== b.module) return false;
+  if (a.module === "growth" && b.module === "growth") {
+    return a.view === b.view && a.seasonId === b.seasonId;
+  }
+  if (a.module === "library" && b.module === "library") {
+    return sameLibrary(a.library, b.library) && a.collectionId === b.collectionId;
+  }
+  return false;
+}
+
+// Resolve a delayed selection in place. A load or replay must not truncate
+// forward history: replace only the cursor entry, and only when it is still
+// the same kind of page (never overwrite a tab id or another module's page).
+export function resolvePage(state: Runtime): Runtime {
+  const side = state.split?.focused ?? "left";
+  const trail = state.trails[side];
+  if (trail.cursor < 0) return state;
+  const page = current(state);
+  const entry = trail.entries[trail.cursor];
+  if (typeof entry === "string" || typeof page === "string" || entry.module !== page.module) return state;
+  if (samePageEntry(entry, page)) return state;
+  const entries = trail.entries.slice();
+  entries[trail.cursor] = page;
+  return { ...state, trails: { ...state.trails, [side]: { ...trail, entries } } };
 }
 
 export function renameHistory(state: Runtime, id: string, nextId: string) {
@@ -85,6 +122,11 @@ function visit(trail: Trail, destination: Location): Trail {
 // The focused trail tracks the visible page, even when a module covers a
 // mounted split. A focus change alone must not visit the other pane's tab.
 export function track(prev: Runtime, next: Runtime): Runtime {
+  if (next.activeId || next.module !== "library" || !sameLibrary(prev.library, next.library)) {
+    if (next.collectionId !== undefined || next.restoringCollection) {
+      next = { ...next, collectionId: undefined, restoringCollection: false };
+    }
+  }
   const destination = current(next);
   if (next.tabs === prev.tabs && next.split === prev.split && same(current(prev), destination)
     && next.hydrated === prev.hydrated) return next;
@@ -144,9 +186,12 @@ export function navigate(state: Runtime, step: -1 | 1): Runtime {
   const side = split?.focused ?? "left";
   const trail = trails[side];
   const target = trail.entries[cursor];
-  const next = { ...state, trails: { ...trails, [side]: { ...trail, cursor } } };
+  const next = { ...state, collectionId: undefined, restoringCollection: false, trails: { ...trails, [side]: { ...trail, cursor } } };
   if (typeof target !== "string") {
     return { ...next, activeId: null, module: target.module,
+      seasonId: target.module === "growth" ? target.seasonId : state.seasonId,
+      collectionId: target.module === "library" ? target.collectionId : undefined,
+      restoringCollection: target.module === "library" && target.collectionId !== undefined,
       library: target.module === "library" ? target.library : state.library,
       growthView: target.module === "growth" ? target.view : state.growthView,
     };

@@ -14,7 +14,7 @@ import EmptyState from "../EmptyState";
 import RetryNotice from "../RetryNotice";
 import { resolveGrowthTab } from "../../lib/workspace/tabRegistry";
 import { useGrowth } from "./GrowthProvider";
-import { GROWTH_VIEW_META } from "./viewMeta";
+import { GROWTH_VIEW_META } from "../../lib/growthViewMeta";
 import GrowthArtifactDetail from "./GrowthArtifactDetail";
 import GrowthCapabilityDetail from "./GrowthCapabilityDetail";
 import GrowthChallengeDetail from "./GrowthChallengeDetail";
@@ -34,15 +34,17 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
   const capabilityLevel = data?.capabilities.find(item => item.id === (challenge ?? artifact)?.capabilityId)?.level;
   const linked = artifact && challenges.find((item) => item.id === artifact.challengeId);
   const seasonId = challenge?.seasonId ?? linked?.seasonId ?? null;
+  const season = seasons.find(item => item.id === seasonId);
   const parent = tab.detailKind === "capability" ? "capabilities" : "challenges";
   const position = useDetailPosition();
   const toolbar = useMemo(() => {
     return {
       title: (
         <Breadcrumbs
+          icon={GROWTH_VIEW_META[parent].icon}
           parents={[
-            { label: t["nav.growth"], onClick: () => visit("today") },
-            { label: t[GROWTH_VIEW_META[parent].labelKey], onClick: () => visit(parent, seasonId) },
+            { label: t[GROWTH_VIEW_META[parent].labelKey], onClick: () => visit(parent) },
+            ...(season ? [{ label: season.title, onClick: () => visit(parent, season.id) }] : []),
           ]}
           current={tab.title}
         />
@@ -74,7 +76,7 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
         </>
       ),
     };
-  }, [t, parent, visit, tab, seasonId, splitOpen, openInSplit, closeSplit,
+  }, [t, parent, visit, tab, season, splitOpen, openInSplit, closeSplit,
     selected, challenge, artifact, setCapabilityModal, editChallenge, editArtifact, setReviewTarget, setResolveTarget]);
   useToolbarContribution(toolbarScope, toolbar);
 

@@ -1,3 +1,4 @@
+import { whiteboardsRoot } from "../../lib/api";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Plus } from "lucide-react";
 import { useT } from "../../i18n";
@@ -146,7 +147,7 @@ export default function InsertModal({
 
   useEffect(() => {
     if (vaultPath === undefined || (kind !== "canvas" && kind !== "note" && kind !== "pdf")) return;
-    const root = vaultPath;
+    const root = kind === "canvas" ? whiteboardsRoot : vaultPath;
     let cancelled = false;
     setItems(null);
     setFailed(false);

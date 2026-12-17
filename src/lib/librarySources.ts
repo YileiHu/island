@@ -1,13 +1,18 @@
-import { BookOpen, Frame, Globe, Library, type LucideIcon } from "lucide-react";
-import type { Translation } from "../../i18n/zh";
+import { BookOpen, Frame, Library, type LucideIcon } from "lucide-react";
+import type { Translation } from "../i18n/zh";
+import { DEFAULT_VAULT_ICON, findCollectionIcon } from "./collectionIcons";
 
-export type LibrarySourceKind = "note" | "canvas" | "pdf" | "resources";
+export type LibrarySourceKind = "note" | "canvas" | "pdf";
+
+export function librarySourceIcon(kind: LibrarySourceKind, vaultIcon?: string) {
+  return kind === "note" ? findCollectionIcon(vaultIcon, DEFAULT_VAULT_ICON).Icon : LIBRARY_SOURCES[kind].icon;
+}
 
 export interface LibrarySourceDef {
   kind: LibrarySourceKind;
   labelKey: keyof Translation;
   icon: LucideIcon;
-  /** Singleton sources are fixed sidebar rows; note/canvas follow a vault. */
+  /** Singleton sources are fixed sidebar rows; notes follow a vault. */
   fixed: boolean;
   groupLabelKey: keyof Translation;
   allLabelKey: keyof Translation;
@@ -29,9 +34,9 @@ export const LIBRARY_SOURCES: Record<LibrarySourceKind, LibrarySourceDef> = {
     kind: "canvas",
     labelKey: "canvas.section",
     icon: Frame,
-    fixed: false,
+    fixed: true,
     groupLabelKey: "library.collections",
-    allLabelKey: "collections.allNotes",
+    allLabelKey: "canvas.all",
   },
   pdf: {
     kind: "pdf",
@@ -40,13 +45,5 @@ export const LIBRARY_SOURCES: Record<LibrarySourceKind, LibrarySourceDef> = {
     fixed: true,
     groupLabelKey: "library.collections",
     allLabelKey: "pdf.all",
-  },
-  resources: {
-    kind: "resources",
-    labelKey: "library.resourcesLibrary",
-    icon: Globe,
-    fixed: true,
-    groupLabelKey: "library.collections",
-    allLabelKey: "library.allResources",
   },
 };

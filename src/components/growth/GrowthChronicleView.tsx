@@ -35,12 +35,9 @@ import {
   growthCoverUrl,
   seasonOrdinalOf,
   seasonTimeline,
-  yearCurve,
-  type CurvePoint,
 } from "../../lib/growth";
 import { seasonQuarterOf, type SeasonQuarter } from "../../shared/seasonQuarter";
 import { readDiaryArchive, writeDiaryArchive } from "../../lib/diaryCache";
-import GrowthCurveChart from "./GrowthCurveChart";
 import GrowthDiaryHeatmap from "./GrowthDiaryHeatmap";
 import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import GrowthRadar, { type RadarAxis } from "./GrowthRadar";
@@ -59,8 +56,6 @@ const artifactDateKey = (artifact: GrowthArtifact): string =>
   artifact.createdOn ?? localDateFromStamp(artifact.createdAt);
 
 interface YearStats {
-  score: number | null;
-  delta: number | null;
   upgrades: number;
   passed: number;
   resolved: number;
@@ -215,20 +210,6 @@ function YearStatsTable({ stats, year, compact }: { stats: YearStats; year: numb
   const { t, lang } = useT();
   const number = (value: number) =>
     value.toLocaleString(lang === "zh" ? "zh-CN" : "en-US");
-  const scoreValue =
-    stats.score === null ? (
-      "—"
-    ) : (
-      <>
-        {Math.round(stats.score)}
-        {stats.delta !== null && (
-          <span className="ml-1.5 font-sans text-caption font-normal text-tertiary">
-            ({stats.delta >= 0 ? "+" : ""}
-            {stats.delta.toFixed(1)})
-          </span>
-        )}
-      </>
-    );
   const passedValue = stats.resolved === 0 ? "—" : `${stats.passed} / ${stats.resolved}`;
   const diaryEntries =
     stats.diaryEntries === null ? "—" : number(stats.diaryEntries);
@@ -244,7 +225,6 @@ function YearStatsTable({ stats, year, compact }: { stats: YearStats; year: numb
           numeral="I"
           title={t["growth.chronicle.statsGroupAbility"]}
           rows={[
-            { label: t["growth.chronicle.statsScore"], value: scoreValue },
             { label: t["growth.chronicle.statsUpgrades"], value: stats.upgrades },
             { label: t["growth.chronicle.statsPassed"], value: passedValue },
             { label: t["growth.chronicle.statsCapabilities"], value: stats.capabilityCount },
@@ -389,46 +369,6 @@ function ChronicleWorksCard({
         </ul>
       )}
     </SectionCard>
-  );
-}
-
-function ChronicleCurve({
-  selectedMonth,
-  title,
-  points,
-  seasons,
-  score,
-  delta,
-  count,
-}: {
-  selectedMonth: string | null;
-  title: string;
-  points: CurvePoint[];
-  seasons: GrowthSeason[];
-  score: number | null;
-  delta: number | null;
-  count: number;
-}) {
-  const { t } = useT();
-  return (
-    <section className="min-w-0">
-      <GrowthSectionHeading title={title} />
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-section font-semibold tabular-nums text-primary" style={seasonTitleStyle}>
-          {score === null ? "—" : Math.round(score)}
-        </span>
-        {delta !== null && (
-          <span className="text-caption tabular-nums text-secondary">
-            {delta >= 0 ? "+" : ""}
-            {delta.toFixed(1)}
-          </span>
-        )}
-        <span className="ml-auto text-caption text-faint">
-          {t["growth.chronicle.curveCount"].replace("{count}", String(count))}
-        </span>
-      </div>
-      <GrowthCurveChart selectedMonth={selectedMonth} points={points} seasons={seasons} />
-    </section>
   );
 }
 
@@ -781,19 +721,6 @@ export default function GrowthChronicleView({
     [years, t],
   );
 
-  // The all-years view is a badge wall with no curve, so the curve only ever
-  // needs the selected year.
-  const curve = useMemo(
-    () => (year === null ? [] : yearCurve(snapshots, year)),
-    [snapshots, year],
-  );
-  const latest = curve[curve.length - 1];
-  const scored = curve.filter((point) => point.score !== null);
-  const yearScore = scored[scored.length - 1]?.score ?? null;
-  const firstScore = scored[0]?.score ?? null;
-  const yearDelta =
-    yearScore !== null && firstScore !== null ? yearScore - firstScore : null;
-
   const shownSeasons = useMemo(
     () => seasons.filter((season) => seasonInYear(season, year)),
     [seasons, year],
@@ -917,8 +844,6 @@ export default function GrowthChronicleView({
     year === null
       ? null
       : {
-          score: yearScore,
-          delta: yearDelta,
           upgrades,
           passed,
           resolved,
@@ -1134,16 +1059,6 @@ export default function GrowthChronicleView({
                 />
               </section>
             )}
-
-            <ChronicleCurve
-              selectedMonth={month}
-              title={t["growth.chronicle.yearCurve"].replace("{year}", String(year))}
-              points={curve}
-              seasons={seasons}
-              score={yearScore}
-              delta={yearDelta}
-              count={latest?.count ?? 0}
-            />
 
             {months.length > 0 && (
               <div style={{ maxWidth: `${(months.length + 1) * 6}rem` }}>

@@ -6,7 +6,6 @@ import DisplayTitle from "./DisplayTitle";
 import DiamondRule, { ChapterMark } from "./DiamondRule";
 import GlowBadge from "./GlowBadge";
 import NavItem from "./NavItem";
-import CollapsibleSidebar from "./CollapsibleSidebar";
 import SectionCard from "./SectionCard";
 import { SidebarNavigation } from "./Sidebar";
 import { ModuleSidebar } from "./AppSidebarSlot";
@@ -108,31 +107,29 @@ export default function ChangelogView({ active, toolbarScope, trailing }: System
   return (
     <div className="h-full flex">
       <ModuleSidebar active={active}>
-        <CollapsibleSidebar>
-          <nav>
-            <SidebarNavigation className="grid gap-1">
-              {groups.map((group, index) => (
-                <Fragment key={group.major}>
-                  {index === baselineIndex && baselineIndex > 0 && (
-                    <div role="separator" className="my-2 border-t border-line/70" />
+        <nav>
+          <SidebarNavigation className="grid gap-1">
+            {groups.map((group, index) => (
+              <Fragment key={group.major}>
+                {index === baselineIndex && baselineIndex > 0 && (
+                  <div role="separator" className="my-2 border-t border-line/70" />
+                )}
+                <NavItem
+                  onClick={() => selectMajor(group.major)}
+                  active={activeMajor === group.major}
+                  leading={<Layers size={16} />}
+                  title={`v${group.major}`}
+                  label={(
+                    <span className="tracking-[0.06em]" style={seasonTitleStyle}>
+                      v{group.major}
+                    </span>
                   )}
-                  <NavItem
-                    onClick={() => selectMajor(group.major)}
-                    active={activeMajor === group.major}
-                    leading={<Layers size={16} />}
-                    title={`v${group.major}`}
-                    label={(
-                      <span className="tracking-[0.06em]" style={seasonTitleStyle}>
-                        v{group.major}
-                      </span>
-                    )}
-                    trailing={group.entries[0]?.version ?? ""}
-                  />
-                </Fragment>
-              ))}
-            </SidebarNavigation>
-          </nav>
-        </CollapsibleSidebar>
+                  trailing={group.entries[0]?.version ?? ""}
+                />
+              </Fragment>
+            ))}
+          </SidebarNavigation>
+        </nav>
       </ModuleSidebar>
 
       <div ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-8 [scrollbar-gutter:stable]">

@@ -6,8 +6,8 @@ import {
   ScrollText,
   type LucideIcon,
 } from "lucide-react";
-import type { Translation } from "../../i18n/zh";
-import type { GrowthViewKey } from "./types";
+import type { Translation } from "../i18n/zh";
+import type { GrowthViewKey } from "./workspace/types";
 
 /**
  * One source of truth for the growth module's view icons and labels — the

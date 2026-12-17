@@ -8,7 +8,7 @@ import { isPathInside } from "./paths";
 import type { FileQuery } from "./fileSearch";
 import { escapeLike, makeSnippet } from "./searchText";
 
-function search({ roots, excluded, query, content, titleOnly, limit }: FileQuery) {
+function search({ roots, whiteboards, excluded, query, content, titleOnly, limit }: FileQuery) {
   const db = new Database(workerData, { readonly: true, fileMustExist: true });
   try {
     const terms = searchTerms(query);
@@ -20,7 +20,7 @@ function search({ roots, excluded, query, content, titleOnly, limit }: FileQuery
     const statement = db.prepare(content
       ? "SELECT path, title, content FROM notes WHERE vault_path = ? AND " + clauses + " ORDER BY modified_at DESC LIMIT ?"
       : "SELECT path, title FROM notes WHERE vault_path = ? ORDER BY modified_at DESC");
-    for (const { root, canvas } of roots) {
+    for (const root of roots) {
       const args = content ? [root, ...params, limit - notes.length] : [root];
       const rows = statement.iterate(...args) as Iterable<{ path: string; title: string; content: string }>;
       for (const row of rows) {
@@ -29,19 +29,17 @@ function search({ roots, excluded, query, content, titleOnly, limit }: FileQuery
         notes.push({ kind: "note", vaultPath: root, path: row.path, title: row.title, score,
           snippet: content ? makeSnippet(row.content, terms) : undefined });
       }
-      if (content) {
-        if (notes.length >= limit) break;
-        continue;
-      }
-      if (titleOnly || !allowed(canvas)) continue;
-      let entries: fs.Dirent[];
-      try { entries = fs.readdirSync(canvas, { withFileTypes: true }); }
-      catch { continue; }
+      if (content && notes.length >= limit) break;
+    }
+    if (whiteboards && !content && !titleOnly && allowed(whiteboards)) {
+      let entries: fs.Dirent[] = [];
+      try { entries = fs.readdirSync(whiteboards, { withFileTypes: true }); }
+      catch { /* No whiteboards yet. */ }
       for (const entry of entries) {
         if (!entry.isFile() || !/\.json$/i.test(entry.name)) continue;
         const title = entry.name.replace(/\.json$/i, "");
         const score = searchScore(terms, title, "");
-        if (score >= 0) boards.push({ kind: "canvas", vaultPath: root, path: path.join(canvas, entry.name), title, score });
+        if (score >= 0) boards.push({ kind: "canvas", vaultPath: whiteboards, path: path.join(whiteboards, entry.name), title, score });
       }
     }
     const best = (items: GlobalFileHit[]) => items.sort((a, b) => a.score - b.score).slice(0, limit);

@@ -1,3 +1,4 @@
+import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import { preloadOnHover } from "../../lib/documentPreload";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -159,6 +160,9 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     noteCollections,
     sortedNotes,
   } = lib;
+
+  usePageScroll(selectedCollectionId ? collectionScrollRef : notesScrollRef,
+    initialLoading || vaultError || debouncedQuery ? null : JSON.stringify(["note", vaultPath, selectedCollectionId]));
 
   // Two independent selections: the flat list and the open collection never
   // share a scroll container, and each scope key exits the mode when the user
@@ -364,6 +368,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: (
       <LibraryTitle
+        kind="note"
         title={title}
         count={count}
         parent={selectedCollection ? {

@@ -224,7 +224,7 @@ export default function GeneralSection() {
         footer={
           <>
             <Button variant="secondary" size="sm" disabled={importing} onClick={() => setPreview(null)}>
-              {t["resources.cancel"]}
+              {t["common.cancel"]}
             </Button>
             <Button
               variant={preview?.hasExistingData ? "danger" : "primary"}

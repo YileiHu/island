@@ -549,7 +549,11 @@ body {
 [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-item-leading] {
   color: color-mix(in srgb, var(--accent-text) 85%, rgb(var(--c-primary)));
 }
-/* Match the module icons without changing disclosure arrows or window controls. */
+/* Keep preset collection icons and page icons on the same optical grid. */
+[data-nav-item-leading] svg.lucide {
+  width: 100%;
+  height: 100%;
+}
 [data-nav-item-leading] svg.lucide,
 .toolbar-band svg.lucide:is([width="16"], [width="15"], [width="14"]) {
   stroke-width: 1.75;
@@ -2446,50 +2450,6 @@ input[type="range"]:disabled {
   }
 }
 
-
-/* --- Chronicle curve: draw the line, fade the area, pop the dots ---------- */
-@keyframes curve-draw {
-  to { stroke-dashoffset: 0; }
-}
-.curve-draw {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: curve-draw 680ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
-}
-
-@keyframes curve-area {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-.curve-area {
-  opacity: 0;
-  animation: curve-area 500ms ease-out 100ms forwards;
-}
-
-@keyframes curve-dot {
-  from { opacity: 0; transform: scale(0.4); }
-  to   { opacity: 1; transform: none; }
-}
-.curve-dot {
-  opacity: 0;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: curve-dot 180ms ease-out forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .curve-draw {
-    animation: none !important;
-    stroke-dasharray: none;
-    stroke-dashoffset: 0;
-  }
-  .curve-area,
-  .curve-dot {
-    animation: none !important;
-    opacity: 1;
-    transform: none;
-  }
-}
 
 /* Diary heatmap: the grid appears first, then dated cells light up by week. */
 @keyframes diary-cell-in {

@@ -63,7 +63,7 @@ export default function CalloutEditorModal(props: Props) {
                 if (view) props.onInsert(view);
               }}><Plus size={14} />{t["insert.title"]}</Button>
             {nestedError && <p className="self-center text-body text-danger" role="alert">{t["blockCallout.noNesting"]}</p>}
-            <Button variant="secondary" size="sm" onClick={close}>{t["resources.cancel"]}</Button>
+            <Button variant="secondary" size="sm" onClick={close}>{t["common.cancel"]}</Button>
             <Button variant="primary" size="sm" onClick={() => finish(readBody(), false)}>{t["blockCallout.done"]}</Button>
           </>
         }

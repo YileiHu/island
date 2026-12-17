@@ -10,10 +10,10 @@ import { VaultLockProvider } from "./lib/vaultLock";
 import { WorkspaceProvider } from "./lib/workspace/WorkspaceProvider";
 import { ContextMenuProvider } from "./lib/useContextMenu";
 import App from "./App";
-import "./lib/api";
+import { loadLibraryRoots } from "./lib/api";
 import "./index.css";
 
-createRoot(document.getElementById("root")!).render(
+void loadLibraryRoots().then(() => createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
       <LangProvider>
@@ -34,4 +34,4 @@ createRoot(document.getElementById("root")!).render(
       </LangProvider>
     </ThemeProvider>
   </StrictMode>
-);
+));

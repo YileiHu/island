@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { BookOpen } from "lucide-react";
 import { DragOverlay } from "@dnd-kit/core";
 import { useT } from "../../i18n";
@@ -5,11 +6,10 @@ import DragPreview from "../DragPreview";
 import CollectionDragPreview from "./CollectionDragPreview";
 import type { LibraryDragState } from "./useLibraryDnd";
 
-// The single overlay for every library drag payload. Kept beside
-// useLibraryDnd so both sidebar hosts render the same preview chrome.
+// The sidebar stays visible even when the library content pane is hidden.
 export default function LibraryDragOverlay({ drag }: { drag: LibraryDragState }) {
   const { t } = useT();
-  return (
+  return createPortal(
     <DragOverlay dropAnimation={null}>
       {drag?.kind === "note" && (
         <DragPreview className="flex items-center gap-2 px-2 py-1.5">
@@ -43,6 +43,7 @@ export default function LibraryDragOverlay({ drag }: { drag: LibraryDragState })
           count={drag.collection.pdfPaths.length}
         />
       )}
-    </DragOverlay>
+    </DragOverlay>,
+    document.body,
   );
 }

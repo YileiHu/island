@@ -59,8 +59,6 @@ import type {
   GrowthTasksPayload,
   NoteBrief,
   PdfDocument,
-  Resource,
-  ResourceCollection,
 } from "../src/shared/models";
 
 let db: Database.Database;
@@ -83,24 +81,6 @@ export function initDatabase(): void {
   db.pragma("foreign_keys = ON");
 
   db.exec(`
-    CREATE TABLE IF NOT EXISTS resource_collections (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL UNIQUE,
-      icon TEXT NOT NULL DEFAULT '',
-      sort_order INTEGER NOT NULL DEFAULT 0
-    );
-
-    CREATE TABLE IF NOT EXISTS resources (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      url TEXT NOT NULL UNIQUE,
-      title TEXT NOT NULL DEFAULT '',
-      notes TEXT NOT NULL DEFAULT '',
-      description TEXT NOT NULL DEFAULT '',
-      sort_order INTEGER NOT NULL DEFAULT 0,
-      collection_id INTEGER REFERENCES resource_collections(id) ON DELETE SET NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
     CREATE TABLE IF NOT EXISTS notes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       vault_path TEXT NOT NULL DEFAULT '',
@@ -142,11 +122,6 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_pdf_documents_repo_rel ON pdf_documents(repo_path, rel_path COLLATE NOCASE);
     CREATE INDEX IF NOT EXISTS idx_pdf_documents_repo_title ON pdf_documents(repo_path, title COLLATE NOCASE);
   `);
-  const resourceColumns = db.pragma("table_info(resources)") as { name: string }[];
-  if (!resourceColumns.some((column) => column.name === "description")) {
-    db.exec("ALTER TABLE resources ADD COLUMN description TEXT NOT NULL DEFAULT ''");
-  }
-
   const mobileReceiptColumns = db.pragma("table_info(mobile_task_receipts)") as { name: string }[];
   if (!mobileReceiptColumns.some(({ name }) => name === "result")) {
     db.exec("ALTER TABLE mobile_task_receipts ADD COLUMN result TEXT");
@@ -352,8 +327,6 @@ export function initDatabase(): void {
 
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_notes_vault ON notes(vault_path);
-    CREATE INDEX IF NOT EXISTS idx_resources_sort ON resources(sort_order);
-    CREATE INDEX IF NOT EXISTS idx_resources_collection ON resources(collection_id);
   `);
 
   db.transaction(() => {
@@ -421,184 +394,6 @@ export function initDatabase(): void {
       snapSeason.run(range.startDate, range.endDate, season.id);
     }
   })();
-}
-
-// ---- Resource operations ----
-
-interface ResourceRow {
-  description: string;
-  id: number;
-  url: string;
-  title: string;
-  notes: string;
-  created_at: string;
-  collection_id: number | null;
-}
-
-interface ResourceCollectionRow {
-  id: number;
-  name: string;
-  icon: string;
-  sort_order: number;
-  count: number;
-}
-
-const RESOURCE_SELECT = "SELECT r.* FROM resources r";
-
-export function addResource(url: string, title: string, notes: string, collectionId: number | null, description: string): Resource {
-  const insertResource = db.prepare(
-    "INSERT INTO resources (url, title, notes, description, sort_order, collection_id) VALUES (?, ?, ?, ?, ?, ?)",
-  );
-  const id = db.transaction(() => {
-    const { next } = db.prepare("SELECT COALESCE(MIN(sort_order), 0) - 1 AS next FROM resources").get() as { next: number };
-    return insertResource.run(url, title, notes, description, next, collectionId).lastInsertRowid as number;
-  })();
-
-  return getResource(id)!;
-}
-
-export function getResources(): Resource[] {
-  const rows = db.prepare(`${RESOURCE_SELECT} ORDER BY r.sort_order ASC, r.id ASC`).all() as ResourceRow[];
-  return rows.map(rowToResource);
-}
-
-// Reorders only the given resources, leaving them in the slots they already
-// occupy in the global order so the other rows keep their relative positions.
-export function reorderResources(orderedIds: number[]): void {
-  if (orderedIds.length === 0) return;
-  db.transaction(() => {
-    const all = db.prepare("SELECT id FROM resources ORDER BY sort_order ASC, id ASC").all() as { id: number }[];
-    const wanted = new Set(orderedIds);
-    const slots: number[] = [];
-    all.forEach((row, index) => {
-      if (wanted.has(row.id)) slots.push(index);
-    });
-    if (new Set(orderedIds).size !== orderedIds.length || slots.length !== orderedIds.length) return;
-    const next = all.map((row) => row.id);
-    slots.forEach((slot, i) => { next[slot] = orderedIds[i]; });
-    const update = db.prepare("UPDATE resources SET sort_order = ? WHERE id = ?");
-    next.forEach((id, index) => update.run(index, id));
-  })();
-}
-
-export function getResource(id: number): Resource | null {
-  const row = db.prepare(`${RESOURCE_SELECT} WHERE r.id = ?`).get(id) as ResourceRow | undefined;
-  if (!row) return null;
-  return rowToResource(row);
-}
-
-export function updateResource(
-  id: number,
-  url: string,
-  title: string,
-  notes: string,
-  collectionId: number | null,
-  description: string,
-): Resource | null {
-  db.prepare("UPDATE resources SET url = ?, title = ?, notes = ?, description = ?, collection_id = ? WHERE id = ?")
-    .run(url, title, notes, description, collectionId, id);
-  return getResource(id);
-}
-
-export function deleteResource(id: number): boolean {
-  return db.prepare("DELETE FROM resources WHERE id = ?").run(id).changes > 0;
-}
-
-/** Single-assignment move: the collection id (or null = uncategorized). */
-export function moveResources(ids: number[], collectionId: number | null): number {
-  if (ids.length === 0) return 0;
-  return db.transaction(() => {
-    const update = db.prepare("UPDATE resources SET collection_id = ? WHERE id = ?");
-    let changed = 0;
-    for (const id of ids) changed += update.run(collectionId, id).changes;
-    return changed;
-  })();
-}
-
-export function getResourceCollections(): { collections: ResourceCollection[]; ungroupedCount: number } {
-  const rows = db.prepare(`
-    SELECT c.id, c.name, c.icon, c.sort_order, (
-      SELECT COUNT(*) FROM resources r WHERE r.collection_id = c.id
-    ) AS count
-    FROM resource_collections c
-    ORDER BY c.sort_order ASC, c.id ASC
-  `).all() as ResourceCollectionRow[];
-  const ungrouped = db.prepare("SELECT COUNT(*) AS count FROM resources WHERE collection_id IS NULL").get() as { count: number };
-  return {
-    collections: rows.map(rowToResourceCollection),
-    ungroupedCount: ungrouped.count,
-  };
-}
-
-export function createResourceCollection(name: string, icon = ""): ResourceCollection {
-  const trimmed = name.trim();
-  const { next } = db.prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM resource_collections").get() as { next: number };
-  const id = db.prepare("INSERT INTO resource_collections (name, icon, sort_order) VALUES (?, ?, ?)")
-    .run(trimmed, icon, next).lastInsertRowid as number;
-  return { id, name: trimmed, icon, sortOrder: next, count: 0 };
-}
-
-export function renameResourceCollection(id: number, name: string): void {
-  db.prepare("UPDATE resource_collections SET name = ? WHERE id = ?").run(name.trim(), id);
-}
-
-export function setResourceCollectionIcon(id: number, icon: string): void {
-  db.prepare("UPDATE resource_collections SET icon = ? WHERE id = ?").run(icon, id);
-}
-
-export function reorderResourceCollections(orderedIds: number[]): void {
-  if (orderedIds.length === 0) return;
-  db.transaction(() => {
-    const all = db.prepare("SELECT id FROM resource_collections ORDER BY sort_order ASC, id ASC").all() as { id: number }[];
-    const wanted = new Set(orderedIds);
-    const slots: number[] = [];
-    all.forEach((row, index) => {
-      if (wanted.has(row.id)) slots.push(index);
-    });
-    if (new Set(orderedIds).size !== orderedIds.length || slots.length !== orderedIds.length) return;
-    const next = all.map((row) => row.id);
-    slots.forEach((slot, i) => { next[slot] = orderedIds[i]; });
-    const update = db.prepare("UPDATE resource_collections SET sort_order = ? WHERE id = ?");
-    next.forEach((id, index) => update.run(index, id));
-  })();
-}
-
-/** Members fall back to uncategorized through the FK's ON DELETE SET NULL. */
-export function deleteResourceCollection(id: number): void {
-  db.prepare("DELETE FROM resource_collections WHERE id = ?").run(id);
-}
-
-export function searchResources(query: string, limit = 200): Resource[] {
-  const terms = query.split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return [];
-
-  const clauses = terms.map(() => "r.title LIKE ? ESCAPE '\\'").join(" AND ");
-  const params = terms.map((t) => `%${escapeLike(t)}%`);
-
-  const rows = db.prepare(`${RESOURCE_SELECT} WHERE ${clauses} ORDER BY r.sort_order ASC, r.id ASC LIMIT ?`).all(...params, limit) as ResourceRow[];
-  return rows.map(rowToResource);
-}
-
-function rowToResource(row: ResourceRow): Resource {
-  return {
-    id: row.id,
-    url: row.url,
-    description: row.description,
-    title: row.title,
-    notes: row.notes,
-    createdAt: row.created_at,
-    collectionId: row.collection_id,
-  };
-}
-
-function rowToResourceCollection(row: ResourceCollectionRow): ResourceCollection {
-  return {
-    id: row.id,
-    name: row.name,
-    icon: row.icon,
-    sortOrder: row.sort_order,
-    count: row.count,
-  };
 }
 
 // ---- Note operations ----
@@ -1463,7 +1258,7 @@ export function createGrowthCapability(input: GrowthCapabilityInput): GrowthCapa
       "[]",
       next.next,
     ).lastInsertRowid as number;
-    // Every capability starts with a snapshot so the curve has a first point.
+    // Every capability starts with a snapshot so calibration history has a baseline.
     db.prepare(
       "INSERT INTO growth_snapshots (capability_id, level, note) VALUES (?, ?, '')",
     ).run(id, level);
@@ -2762,9 +2557,8 @@ export function deleteGrowthChronicleEntry(id: number): void {
 }
 
 /**
- * Every snapshot, oldest first. The global curve needs the latest snapshot
- * per capability at each month end, so the renderer gets the raw rows and
- * derives it in `src/lib/growth.ts`.
+ * Every snapshot, oldest first. The chronicle uses them to freeze past-year
+ * radar levels, count level-ups and derive its year list.
  */
 export function getGrowthTimeline(): GrowthSnapshot[] {
   const rows = db.prepare(`

@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, Ellipsis } from "lucide-react";
+import { ChevronRight, Ellipsis, type LucideIcon } from "lucide-react";
 import { useT } from "../i18n";
 import { useHorizontalWheel } from "../lib/useHorizontalWheel";
 import Button from "./Button";
@@ -14,11 +14,11 @@ interface Props {
   parents: Breadcrumb[];
   current: string;
   path?: string;
-  leading?: ReactNode;
+  icon?: LucideIcon;
   renderCurrent?: (width: number) => ReactNode;
 }
 
-export default function Breadcrumbs({ parents, current, path, leading, renderCurrent }: Props) {
+export default function Breadcrumbs({ parents, current, path, icon: Icon, renderCurrent }: Props) {
   const { t } = useT();
   const ref = useRef<HTMLHeadingElement>(null);
   const [width, setWidth] = useState(0);
@@ -46,7 +46,7 @@ export default function Breadcrumbs({ parents, current, path, leading, renderCur
   }, [parents.length]);
 
   const rootWidth = Math.max(72, Math.min(144, width * 0.32));
-  const available = Math.max(0, width - rootWidth - 96);
+  const available = Math.max(0, width - rootWidth - (Icon ? 120 : 96));
   const hidden = Math.max(0, middle.length - Math.floor(available / 145));
   const expanded = !!hidden && expandedPath === full;
   const separator = <ChevronRight size={13} aria-hidden className="shrink-0 text-muted" />;
@@ -80,6 +80,7 @@ export default function Breadcrumbs({ parents, current, path, leading, renderCur
         }
       }}
     >
+      {Icon && <Icon size={16} strokeWidth={1.75} aria-hidden className="mr-1.5 shrink-0 text-[var(--accent-text)]" />}
       {parents[0] && link(parents[0], 0)}
       {hidden > 0 && (
         <>
@@ -101,8 +102,7 @@ export default function Breadcrumbs({ parents, current, path, leading, renderCur
           {middle.map((part, index) => (expanded || index >= hidden) && link(part, index + 1))}
         </span>
       )}
-      {leading}
-      <span aria-current="page" className={`min-w-0 truncate ${parents.length && !leading ? "pl-2" : ""}`}>
+      <span aria-current="page" className={`min-w-0 truncate ${parents.length ? "pl-2" : ""}`}>
         {renderCurrent ? renderCurrent(width) : current}
       </span>
     </h1>

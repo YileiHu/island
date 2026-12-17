@@ -2,14 +2,14 @@
 
 本文件按功能域回答「从哪里进、主流程怎么走、哪些不变量不能破、改这里要动哪些文件、怎么验收」。路径均为仓库内真实文件；行为细节以源码为准，标「见源码」处表示本文未给出结论。
 
-**速览**：资料库（笔记 / PDF / 白板 / 网页资源）→ 任务 → 设置 → 变更日志；按任务只读对应小节。
-**目录**：资料库-笔记 · PDF · 白板库 · 任务 · 网页资源 · 养成 · 设置 · 变更日志 / 启动屏 · 跨域不变量 · 验证
+**速览**：资料库（笔记 / PDF / 白板）→ 任务 → 设置 → 变更日志；按任务只读对应小节。
+**目录**：资料库-笔记 · PDF · 白板库 · 任务 · 养成 · 设置 · 变更日志 / 启动屏 · 跨域不变量 · 验证
 
 ## 1. 资料库-笔记
 
 **入口**
-- `src/components/library/LibraryView.tsx`：按 `workspace.library.kind`（`note` / `pdf` / `canvas` / `resources`）渲染内容区，侧栏 `LibrarySidebar` 经 `ModuleSidebar` Portal 进全高槽位（`src/components/AppSidebarSlot.tsx`）。
-- `src/components/library/LibraryDataProvider.tsx`：一次装配 `useNoteLibrary`、`usePdfDocuments`、`usePdfCollections`、`useCanvasLibrary`、`useResourceLibrary`，组件用 `useLibraryData()` 取。
+- `src/components/library/LibraryView.tsx`：按 `workspace.library.kind`（`note` / `pdf` / `canvas`）渲染内容区，侧栏 `LibrarySidebar` 经 `ModuleSidebar` Portal 进全高槽位（`src/components/AppSidebarSlot.tsx`）。
+- `src/components/library/LibraryDataProvider.tsx`：一次装配 `useNoteLibrary`、`usePdfDocuments`、`usePdfCollections`、`useCanvasLibrary`、`useCanvasGroups`，组件用 `useLibraryData()` 取。
 - 笔记内容 `NoteLibraryContent`；收藏集状态 `src/components/useCollections.ts`；收藏集详情与分组拖拽 `src/components/CollectionDetail.tsx`；共享类型 `src/components/collectionTypes.ts`。
 
 **主流程**
@@ -18,8 +18,8 @@
 3. 扫描：主进程 watcher 800ms 防抖 → `scanVaultIncremental` 按 mtime 差量 → `vault:updated` 推 `NoteListChanges`；渲染层 `mergeNoteChanges` 就地 patch（保留行对象身份），搜索态改为重新查询。
 4. 笔记库漏斗按标题筛选（`searchNotes` / `vault:search`），上限来自 `search_result_limit`。收藏集和私密库不显示该控件。正文检索统一进入全局搜索的笔记分类，可按库、标题或正文缩小范围。
 5. 收藏集：侧车文件 `.vault-meta/collections.json`（`note-collections:load/save`）；`useCollections` 提供 CRUD、分组、跨收藏集**移动**、批量移动/移出/删除；写入经 `src/lib/useDebouncedJsonPersist.ts` 防抖；删除收藏集可用 toast 的撤销快照恢复。读取时由主进程 `dedupeNoteCollections` 做唯一归属归一化。
-6. 拖拽：`LibraryView` / `DocumentSidebar` 的 `DndContext` 处理「笔记 → 侧栏收藏集」与收藏集排序；`CollectionDetail` 内是组卡片排序、笔记在「未分组/组」之间移动与组内排序，id 约定 `group-<id>` / `note-<relPath>` / `coll-<id>`。侧栏顶部的库入口不参与拖拽。
-7. 多选：所有资料库列表共用 `useMultiSelect`（`src/lib/useMultiSelect.ts`）+ `SelectModeButton` + `BatchActionBar`；`scopeKey` 管换库/换收藏集/搜索/集合时的自动退出，`keys` 管剪枝、全选与 `Shift` 区间。各来源的批量动作：笔记 = 移动到收藏集 / 移出收藏集 / 回收站（`trashFiles` 后对成功项补 `deleteNotes`，再 `removeDocs` 只关成功项的标签）；白板库 = 移出分组 / 回收站；PDF = 移动到收藏集 / 移出 / `deletePdfDocuments`；网页资源 = 移动到收藏集 / 移出（未分组）/ 删除（逐条 `resources:delete`）。
+6. 拖拽：`LibraryView` 和常驻侧栏共用的 `DndContext` 处理「笔记 → 侧栏收藏集」与收藏集排序；`CollectionDetail` 内是组卡片排序、笔记在「未分组/组」之间移动与组内排序，id 约定 `group-<id>` / `note-<relPath>` / `coll-<id>`。侧栏顶部的库入口不参与拖拽。
+7. 多选：所有资料库列表共用 `useMultiSelect`（`src/lib/useMultiSelect.ts`）+ `SelectModeButton` + `BatchActionBar`；`scopeKey` 管换库/换收藏集/搜索/集合时的自动退出，`keys` 管剪枝、全选与 `Shift` 区间。各来源的批量动作：笔记 = 移动到收藏集 / 移出收藏集 / 回收站（`trashFiles` 后对成功项补 `deleteNotes`，再 `removeDocs` 只关成功项的标签）；白板库 = 移动到分类 / 移出分类 / 回收站；PDF = 移动到收藏集 / 移出 / `deletePdfDocuments`（逐条 `resources:delete`）。
 8. 重命名/回收站：`renameNote` 改名时更新收藏集侧车。成功后 `updateNotePaths` 同步内存路径、`updateDoc` 同步标签路径和标题。单条删除先 `trashFile` 再 `deleteNotes`。
 
 **不变量**
@@ -27,11 +27,11 @@
 - 路径是库内相对路径 + 正斜杠；比较统一走 `noteKey`（大小写不敏感）。
 - 收藏集只存路径，不存内容；外部改名后仅在「同名笔记唯一」时自动重链，歧义或缺失保留 `missing` 标记（搜索期间跳过自愈）。
 - 收藏集写入被 `dataVaultPath === vaultPath` 把关：暖切换期间宁可丢弃也不写错库。
-- `last_coll_<vaultPath>` 记住选中收藏集；白板用哨兵 `__canvas__`（`CANVAS_VIEW_ID`）。
-- 仓库顺序固定为 `vault_paths` 数组顺序，只在 设置 → 仓库 里拖动调整；各笔记库与 PDF 库、网页资源库共用顶部单击入口。私密库旁的按钮可以独立锁定或解锁。切库时恢复上次的白板或笔记收藏集，数据未就绪时不展示其他库的收藏集。私密仓库锁定时，侧栏隐藏「全部笔记 / 白板 / 收藏集」导航，改为锁定提示，不显示 0 计数或空收藏集引导；PDF 与网页资源计数不受影响。
+- `last_coll_<vaultPath>` 记住选中收藏集。
+- 仓库顺序固定为 `vault_paths` 数组顺序，只在 设置 → 仓库 里拖动调整；各笔记库与 PDF 库、白板库共用顶部单击入口。私密库旁的按钮可以独立锁定或解锁。切库时恢复上次的笔记收藏集，数据未就绪时不展示其他库的收藏集。私密仓库锁定时，侧栏隐藏「全部笔记 / 收藏集」导航，改为锁定提示，不显示 0 计数或空收藏集引导；PDF 与白板计数不受影响。
 
 **常见改动点**
-- 新增收藏集操作 → `useCollections` 加 handler，再接到 `CollectionSection` 段头的 ＋（笔记/PDF 由 `LibrarySidebar` 持有弹窗，网页资源由 `ResourceCollectionList` 持有）；工具栏不再有「新建收藏集」。XOR 由 `handleMoveNote` / `handleMoveNoteDirect` 维护。
+- 新增收藏集操作 → `useCollections` 加 handler，再接到 `LibrarySidebar` 库名右侧的 ＋（笔记/PDF 共用 `SidebarSectionHeading`）；工具栏不再有「新建收藏集」。XOR 由 `handleMoveNote` / `handleMoveNoteDirect` 维护。
 - 多选/批量动作 → 复用 `useMultiSelect` + `BatchActionBar`（动作写成 `BatchAction[]`），不要在页面里重写选择状态；约定见 [ui-kit](../guides/ui-kit.md) 的「多选」。
 - 笔记平铺列表用 `ItemRow`，行高与虚拟列表估值同为 44px。标题旁显示相对目录，窄栏依次收起标签、收藏集和修改时间。收藏集用 `Badge`，颜色经 `collectionColorByName` / `resolveTagColor`。标题与正文检索复用 `SearchHighlight`。
 - 搜索语义 → 本库标题用 `searchNotes`，跨库检索见 `electron/searchWorker.ts`。
@@ -75,29 +75,7 @@
 
 ## 3. 白板库（资料库侧）
 
-**入口**
-- `src/components/library/CanvasLibraryContent.tsx`：`LibraryView` 在 `workspace.library.kind === "canvas"` 时渲染；侧栏「白板」选项卡与「全部笔记」平级。
-- 文件列表与 CRUD：`src/components/canvas/useCanvasLibrary.ts`；分组：`src/components/library/useCanvasGroups.ts`。
-
-**主流程**
-1. 白板是文件不是 DB 行：`<vault>/<canvas_dir>/*.json`（`canvas_dir` 默认 `canvases`）；项目页新建的白板也落在白板目录。2.0.0 起不再扫描旧 `Projects/` 布局。
-2. 创建/重命名/删除分别 `createCanvas` / `renameCanvas` / `trashFile`，成功后派发 `canvas:changed`（`src/lib/canvas/events.ts`），同库的列表与嵌入预览据此刷新。
-3. 分组存在 `.vault-meta/canvas-groups.json`（`loadCanvasGroups` / `saveCanvasGroups`）；删除分组后成员自动回到「未分组」。
-4. 选中状态与收藏集共用记忆槽：`last_coll_<vaultPath>` 写 `__canvas__`（`CANVAS_VIEW_ID` 定义在 `src/components/library/useNoteLibrary.ts`）。
-5. 展示复用 `CollectionDetail`，所以拖拽、折叠、右键菜单与笔记收藏集保持同一套交互。
-
-**不变量**
-- 分组路径是库内相对路径 + 正斜杠，大小写不敏感去重；「未分组」= 全部文件 − 各组路径，永远由数据推导，不落盘。
-- 删除白板时同时 `removePaths` 清分组、并关闭同路径的标签页。
-- 分组写入按库归属防抖回写（`saveVaultRef`），切库不会把旧库分组写到新库。
-- 节点/边/容器与保存冲突属于画布编辑器，见 [canvas](./canvas.md)。
-
-**常见改动点**
-- 库侧只改列表、分组、打开标签；不要把画布编辑逻辑塞回这里（链接同上）。
-- 新建白板弹窗 → `src/components/canvas/CreateCanvasModal.tsx`。
-
-**验证**
-- 新建 → 改名 → 删除后侧栏计数与分组同步；外部删掉文件后分组不残留；切库再回来分组仍在；打开白板后标签页标题跟随改名。
+白板库独立存储，按置顶、分类、未分类在同一页面展示。详见 [白板](canvas.md)。
 
 ## 4. 任务（养成模块内）
 
@@ -134,51 +112,15 @@
 - 完成/重新打开/删除；已完成列表最近 50 条；完成关联任务只更新任务状态，不产生投入记录。
 - 删除能力后任务保留、能力徽标消失；能力详情「相关任务」与能力页总览的任务卡片同步。
 
-## 5. 网页资源（资料库来源）
-
-- HTTPS 图标按需取同站 `/favicon.ico`，不带 Referrer。缺图用首字母，缺标题用域名。
-
-**入口**
-- `src/components/library/` 下的 `LibrarySidebar` 底部进入网页资源库（`LibraryRef.kind = "resources"`）。`ResourcesLibraryContent` 展示，`LibraryDataProvider` 常驻 `useResourceLibrary`。
-- `ResourceCollectionList` 复用 `GroupNavRow` / `CollectionSection` / `CollectionDialogs` 实现拖拽和右键菜单，`DocumentSidebar` 复用 `LibrarySidebar`。
-- 主进程：`resources:*`、`resource-collections:*` 通道与 `fetch:metadata`、`resources:open-url`（`electron/main.ts`）。
-
-**主流程**
-1. 加载：`getResources()` 全量 + `getResourceCollections()`（含每集总数与未分组数）；搜索（防抖）走 `searchResources(query)`，上限 `search_result_limit`。hook 在 `LibraryDataProvider` 挂载即加载，切换资料库来源不重新拉取。
-2. 新增自动补 `https://`，空标题调用 `fetchPageMetadata`。网站描述取 `description` 或 `og:description`，限 500 字符，与备注分列。修改网址清空描述，旧资源和手填标题可按需获取。`SelectButton` 可选收藏集，重复 URL 提示已存在。
-3. `resource-collections:create/rename/set-icon/reorder/delete` 管理收藏集。删除后成员转未分组。右键通过 `CollectionIconPicker` 选图标（`lib/collectionIcons` 提供 5 组 120 个预设，悬停显示名称，语义 id 兼容旧值）。侧栏与资源列表拖拽分别调用 `reorderCollection`、`reorderResources`。
-4. 归类：`resources:move-to-collection` 单列写入，天然唯一；内容区「全部」按收藏集顺序分区 + 未分组，选中收藏集后切成平铺列表。
-5. 打开：行点击与菜单都走 `window.desktop.openUrl`（`shell.openExternal`）；资源不是工作区文档，没有标签页。
-6. 来源记忆：上次来源存 `workspace_v1.library`；旧工作区 `module: "resources"` 在托盘重建窗口时迁移为「资料库 + 资源」。
-
-**不变量**
-- 网页资源是**全局唯一、无路径**的资料库来源：不进入 `vault_paths`，不参与扫描、watcher、私密仓库、侧车文件或路径安全。
-- URL 唯一；**一条资源最多属于一个收藏集**（`resources.collection_id` 单列 + `resource_collections` 外键），否则就是未分组。
-- 颜色只从 `resolveTagColor` 取，未知收藏集名用 `hashColor` 稳定派生，禁止硬编码色值。
-- 收藏集顺序由 `resource_collections.sort_order` 决定，资源全局排序由 `resources.sort_order` 决定，两者不混用。
-- `fetchPageMetadata` 失败时允许仅保存网址，保留用户输入的标题与备注。
-- 资源视图只读写 `resources` / `resource_collections`，不得写 `collections.json`、`canvas-groups.json` 或 `vault_paths`。
-- 搜索词与卡片折叠状态属于 UI 会话状态，放在 provider 内存中；选中收藏集经 `last_resource_coll` 持久化（首次读取回退旧的 `last_resource_tag` 标签名），与笔记/PDF 收藏集选择一致。
-
-**常见改动点**
-- 新增字段 → 先改 `resources` 表与 `src/shared/models.ts`，再改 `electron/preload.ts` + `electron/main.ts` 通道。
-- 收藏集图标/排序行为 → `src/lib/collectionIcons.tsx`、`GroupNavRow` 与 `useResourceLibrary.ts`（`collectionGroups` / `colorForCollection` 仅用于卡片自动色）。
-- 资料库入口/资源行 → `LibrarySidebar.tsx`；内容布局/toolbar → `ResourcesLibraryContent.tsx`。
-
-**验证**
-- 只输域名能抓到标题；重复 URL 报「已存在」；新建/改名/改色/排序/删除收藏集后列表与侧栏同步；删除收藏集后资源进未分组且未丢失。
-- 旧库首次启动：每个旧标签变成一个收藏集，多标签资源归入最靠前的标签，无标签资源未分组；重启不重复迁移、不报错。
-- 笔记库 / PDF / 白板 / 网页资源来回切换后资源搜索词、选中收藏集、折叠状态保留；资源页不产生任何库内写入；零笔记库/零 PDF/私密库锁定时资源仍可用。
-
-## 6. 养成
+## 5. 养成
 
 **入口**：`src/components/growth/GrowthView.tsx`（五个视图：今天 / 日记归档 / 能力 / 赛季 / 编年史，默认「今天」）；派生算法在 `src/lib/growth.ts`。
 
-**要点**：能力量表（等级 + 证据 + 只增快照；只有校准改等级）、挑战/赛季/作品（过关只记录结果与赛季分，不改等级；挑战按概述/通过标准定义，过程在详情页用 Markdown 随时编辑，结算时记录结果与复盘；作品按封面 + 一句话介绍 + Markdown 说明在赛季页卡片墙展示）、编年史（单年年度仪表盘：带年份与主题色描边的年度数据三组表、64px 等级字体年份、曲线 | 雷达、全宽日记热力图、限高滚动的大事 | 作品与当年赛季段位卡；「全部」只保留全局曲线与按开季年份分组的赛季段位卡；日记锁定后热力图仍以只读活动视图显示）。
+**要点**：能力量表（等级 + 证据 + 只增快照；只有校准改等级）、挑战/赛季/作品（过关只记录结果与赛季分，不改等级；挑战按概述/通过标准定义，过程在详情页用 Markdown 随时编辑，结算时记录结果与复盘；作品按封面 + 一句话介绍 + Markdown 说明在赛季页卡片墙展示）、编年史（单年年度仪表盘：带年份与主题色描边的年度数据三组表、64px 等级字体年份、雷达、全宽日记热力图、限高滚动的大事 | 作品与当年赛季段位卡；「全部」只保留按开季年份分组的赛季段位卡；日记锁定后热力图仍以只读活动视图显示）。
 
 完整主流程、不变量、文件地图与验证清单见 [养成](growth.md)。
 
-## 7. 设置
+## 6. 设置
 
 **入口**
 - `src/components/Settings.tsx`：右侧固定分类 `general` / `vaults`（笔记库、PDF、日记存储都在此页）/ `editor` / `canvas` / `appearance` / `search` / `shortcuts` / `external`；分类记忆在 localStorage `ui_settings_category`（历史值 `pdf` 迁移到 `vaults`）。从顶栏打开唯一的设置标签。定向跳转在 `makeSystemTab("settings")` 的结果上附带 `settingsTarget`（分类和可选锚点），例如日记空态直达 `settings-diary`。
@@ -212,7 +154,7 @@
 - 工作区恢复：冷启动固定养成-能力总览（标签保留、无激活文档）；关到托盘再打开保持当前页面/分屏；`--hidden` 启动后从托盘打开恢复上次现场。
 - 快捷键：「呼出主界面」在任何应用/仅托盘驻留时都能把主窗口带到前台；与快速记录冲突时录制器报冲突；被其他程序占用时显示注册失败提示；修改后无需重启即重新注册。
 
-## 8. 变更日志 / 启动屏
+## 7. 变更日志 / 启动屏
 
 **入口**
 - `src/components/ChangelogView.tsx`：顶栏设置按钮旁的公告按钮打开唯一的系统标签，数据来自 `src/data/changelog.ts`。
@@ -260,6 +202,5 @@ npm run verify   # = npm run lint（tsc --noEmit）+ npm run docs:check
 - **PDF**：换库根、外部增删、封面重建、大文件翻页、收藏集成员清理、删除到回收站。
 - **白板**：新建/改名/删除、分组增删与拖拽、切库后分组保持、打开标签标题同步。
 - **任务**：记录后不整理可直接设日期/完成；逾期/今天/未来 7 天/更晚/未安排分组正确；完成进已完成并可撤销；可关联能力；快速记录在后台可用。
-- **网页资源**：资料库侧栏固定行进入；抓标题、重复 URL、标签增删改色与排序、外部打开链接；与笔记/PDF/白板切换后筛选与折叠状态保留。
 - **设置**：改项后重启保留、越界夹取、重置（含主题与语言）、`npm run docs` 后 `docs:check` 通过。
 - **变更日志**：新版本在顶部且可展开；冷启动 splash 正常淡出。

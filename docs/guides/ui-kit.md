@@ -260,8 +260,8 @@
 
 ## 布局与外壳
 
-- `AppSidebarSlotProvider` 提供 header 下方的全高侧栏槽位 + 右列；模块用 `ModuleSidebar` portal 进去，`active` 控制显隐且保持挂载。
-- 侧栏用 `SidebarNavigation` 包住同组 `NavItem`。选中底按 `aria-current` 滑移 200 ms，减少动态效果时直接定位。顶栏激活按钮的图标复用侧栏选中图标的发光。
+- 主导航与系统页通过 `ModuleSidebar` 挂到 `AppSidebarSlotProvider`。养成与仓库各用 `SidebarSection` 独立折叠。
+- 侧栏用 `SidebarNavigation` 包住同组 `NavItem`。选中底按 `aria-current` 滑移 200 ms，减少动态效果时直接定位。
 - 模块内不要直接平铺侧栏；不要用条件渲染替换槽位内容。
 - 工具栏用 `useToolbarContribution` + `useMemo`，复用 `ToolbarControls`。组内 4px、组间 8px，无竖线，[同操作同图标](../architecture/renderer.md#工具栏)。收藏集只在侧栏段头新建。
 - 工作区标签/分屏见 [renderer](../architecture/renderer.md)。
@@ -272,7 +272,7 @@
 - **Toast**：`useToast()(msg, "error" | { type?, action?, duration? })`；写操作失败必须提示；可撤销操作用 `action`（约 5 秒）。
 - **快捷键**：在 `src/shared/shortcuts.ts` 注册动作，`useGlobalShortcuts` 分发；同时在 `ShortcutsSection.tsx` 加一行。
 - **拖拽**：一律 dnd-kit；同列表排序 `SortableList`（`direction="vertical" | "horizontal"`，横向用于可滚动图片条、标签栏等）；拖拽遮罩默认用 `DragPreview` 行样式，胶囊条传 `overlayShape="pill"`、图片瓦片传 `"card"`（卡圆角 + 裁剪），遮罩的布局 class 走 `overlayClassName`，`dropAnimation={false}` 可关闭回落动画；跨区 `DndContext` + `SortableContext`；点击与拖拽共存加 `useDragClickGuard`。
-- **资料库收藏集**：笔记 / PDF / 网页资源都只能属于一个收藏集（否则未分组）；文案与批量动作统一为「移动到收藏集 / 移出收藏集 / 删除」，不要出现「加入收藏集」。新增来源必须同时做读取归一化与写入移动语义。
+- **资料库收藏集**：笔记 / PDF都只能属于一个收藏集（否则未分组）；文案与批量动作统一为「移动到收藏集 / 移出收藏集 / 删除」，不要出现「加入收藏集」。新增来源必须同时做读取归一化与写入移动语义。
 - `RetryNotice` 用于局部读取或刷新失败，说明哪部分内容受影响并提供重试。首载整页失败用 `EmptyState` 配合重试按钮。异步列表首载 `Skeleton`；空态 `EmptyState`；刷新保留旧数据。
 - **i18n**：`useT()` + `i18n/zh.ts` / `en.ts` 双份；参数用 `.replace("{count}", …)`；禁止硬编码界面文字。
 - **主题**：`useTheme()` 读 `themeId/mode/resolvedMode/pinned/setTheme/setMode`；新增主题只在 `src/shared/themes.ts` 用 `theme()` 加数据（单模式、种子推导、覆盖、`fx` 装饰层见 [design/theme-authoring](../design/theme-authoring.md)）。

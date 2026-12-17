@@ -31,7 +31,7 @@
 
 | 想改什么 | 先读 | 主要文件 |
 |---|---|---|
-| 顶部导航、模块切换、应用外壳 | [renderer](architecture/renderer.md) | `src/App.tsx`、`src/components/AppSidebarSlot.tsx` |
+| 主导航、模块路由、应用外壳 | [renderer](architecture/renderer.md) | `src/App.tsx`、`src/components/AppSidebarSlot.tsx` |
 | 文档标签、分屏、工作区恢复 | [renderer](architecture/renderer.md) | `src/lib/workspace/WorkspaceProvider.tsx`、`src/components/workspace/DocumentWorkspace.tsx` |
 | 笔记列表、搜索、收藏集、拖拽 | [features](architecture/features.md) | `src/components/library/NoteLibraryContent.tsx`、`src/components/useCollections.ts` |
 | PDF 库、阅读器、封面、收藏集 | [features](architecture/features.md) | `src/components/library/PdfLibraryContent.tsx`、`src/components/pdf/PdfReader.tsx` |
@@ -41,7 +41,6 @@
 | 养成：今天 / 日记归档 / 编年史 | [growth-diary](architecture/growth-diary.md) | `src/components/growth/GrowthTodayView.tsx`、`GrowthDiaryArchive.tsx`、`GrowthChronicleView.tsx`、`electron/diary.ts`、`src/shared/diary.ts` |
 | 日记存储（独立私密根） | [growth-diary](architecture/growth-diary.md)、[main-process](architecture/main-process.md) | `src/components/settings/DiarySection.tsx`、`src/lib/diaryVault.ts`、`electron/main.ts` |
 | 安卓任务与日记同步 | [配套应用](../android/README.md)、[主进程](architecture/main-process.md) | `android/`、`electron/mobileSync.ts`、`electron/diarySync.ts` |
-| 网页资源、收藏集、标题抓取 | [features](architecture/features.md) | `src/components/library/ResourcesLibraryContent.tsx`、`src/components/library/useResourceLibrary.ts`、`electron/main.ts` |
 | Markdown 阅读/编辑、块容器、嵌入 | [editor](architecture/editor.md) | `src/components/editor/NoteEditor.tsx`、`src/components/editor/livePreview.ts` |
 | 设置项、设置页、快捷键 | [ui-kit](guides/ui-kit.md)、[recipes](guides/recipes.md) | `src/shared/settings.ts`、`src/components/settings/*` |
 | 找可复用控件/函数/样式 | [ui-kit](guides/ui-kit.md)、[ui-inventory](reference/ui-inventory.md) | `src/components/`、`src/lib/` |
@@ -63,7 +62,7 @@
 | [主进程](architecture/main-process.md) | IPC、vault/PDF 扫描、watcher、私密仓库、协议、窗口 |
 | [渲染层](architecture/renderer.md) | Provider、App 外壳、工作区、侧栏槽位、工具栏、异步模式 |
 | [数据模型](architecture/data-model.md) | SQLite、sidecar、设置、workspace、路径约定、事件 |
-| [功能域](architecture/features.md) | 资料库、PDF、白板库、任务、网页资源、设置 |
+| [功能域](architecture/features.md) | 资料库、PDF、白板库、任务、设置 |
 | [养成](architecture/growth.md) | 能力量表、挑战、赛季、作品、任务 |
 | [养成：今天 / 日记 / 编年史](architecture/growth-diary.md) | 日记私密存储、今天页、归档热力图与列表、单年编年史 |
 | [编辑器](architecture/editor.md) | Markdown 双管线、块会话、容器、嵌入、自动保存 |
@@ -96,7 +95,7 @@
 | [历史决策归档](ai/decisions-archive.md) | D-001–D-150 完整原文；按需 grep，不整篇读 |
 | [有效决策索引](ai/decisions-index.md) | 仍影响当前实现的决策，按主题一行一条 |
 | [术语表](ai/glossary.md) | 中文 UI 术语 ↔ 代码名 ↔ 文件 |
-| [网页资源并入资料库](design/web-resources-as-library.md) | 唯一无路径来源的合理性、备选方案与数据流 |
+| [历史：网页资源并入资料库](design/web-resources-as-library.md) | 唯一无路径来源的合理性、备选方案与数据流 |
 | [编辑器块重构](design/editor-block-refactor.md) | 历史设计依据（路径可能已变，仅作背景） |
 | [表格容器升级](design/table-container-upgrade.md) | gogoga-table 源码研究、已采纳/否决清单、容器层关系 |
 | [表格列宽元数据](design/table-column-metadata.md) | 推翻「不做列宽」的完整代价：块边界、渲染、拖拽、分阶段实施 |

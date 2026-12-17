@@ -11,7 +11,6 @@
 | 顶部 import / 协议注册 | 五个 privileged scheme 必须在 app ready 前注册 |
 | Window state | 读写 `window_bounds`、多显示器可见性校验、失焦/移动去抖保存、最大化事件 |
 | 原生颜色 | `applyNativeColorMode` 同步 `nativeTheme` 与窗口背景色 |
-| Fetch metadata | 网页资源标题与网站描述抓取，仅读取 HTTP(S) 页面头部，限时 5 秒、最多 512 KiB |
 | Vault scanning | 递归找 `.md`、mtime diff、批量读、标签提取、写索引 |
 | Vault watchers | 每个库一组 `fs.watch`；防抖扫描；失败重建；focus 安全网 |
 | 路径解析 | `findOwningVault`、`registeredVaultPaths`、`requireVaultRoot` |
@@ -86,7 +85,8 @@
 | `registeredVaultPaths()` | **只返回 `vault_paths` 笔记库**；防御性剔除当前日记根及其子树 |
 | `findOwningVault(filePath)` | 在「笔记库 ∪ 日记根」中找最长前缀的拥有者；不在任何根内返回 `null` |
 | `findOwningNoteVault(filePath)` | 先按 union 解析，再要求 owner 在笔记库注册表中 |
-| `requireNoteVaultRoot(vaultPath)` | sidecar/白板/库级 IPC 必须精确指向笔记库根 |
+| `requireNoteVaultRoot(vaultPath)` | 笔记收藏集与库级 IPC 必须精确指向笔记库根 |
+| `whiteboardsRoot()` | `whiteboards:root` 返回独立白板根。列表、创建和收藏集校验根，文件访问由 `findOwningVault(file, true)` 和 `assertCanvasFile` 限制。 |
 | `requireDiaryVaultRoot(vaultPath)` | 日记 IPC 必须精确指向当前配置日记根且已私密 |
 | `requireDiaryReady(vaultPath)` | 在上一行基础上再要求已解锁（读写/附件/回收站） |
 | `exclusionRoots(excludeSelf?)` | 私密笔记库根 + 日记根（无条件），供扫描/watcher 排除；可去掉当前根 |

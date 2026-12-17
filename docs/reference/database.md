@@ -3,7 +3,7 @@
 
 # 数据库参考
 
-SQLite 文件位于 Electron `userData/app.db`，WAL 模式。本文件直接抽取建表语句，共 **20** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
+SQLite 文件位于 Electron `userData/app.db`，WAL 模式。本文件直接抽取建表语句，共 **18** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
 
 源码：[database.ts](../../electron/database.ts)
 
@@ -17,28 +17,6 @@ challenge_points INTEGER NOT NULL DEFAULT 0,
 review_points INTEGER NOT NULL DEFAULT 0,
 task_points INTEGER NOT NULL DEFAULT 0,
 final_tier TEXT CHECK (final_tier IN ('bronze','silver','gold','emerald','diamond','rainbow','radium'))
-```
-
-### `resource_collections`
-
-```sql
-id INTEGER PRIMARY KEY AUTOINCREMENT,
-name TEXT NOT NULL UNIQUE,
-icon TEXT NOT NULL DEFAULT '',
-sort_order INTEGER NOT NULL DEFAULT 0
-```
-
-### `resources`
-
-```sql
-id INTEGER PRIMARY KEY AUTOINCREMENT,
-url TEXT NOT NULL UNIQUE,
-title TEXT NOT NULL DEFAULT '',
-notes TEXT NOT NULL DEFAULT '',
-description TEXT NOT NULL DEFAULT '',
-sort_order INTEGER NOT NULL DEFAULT 0,
-collection_id INTEGER REFERENCES resource_collections(id) ON DELETE SET NULL,
-created_at TEXT NOT NULL DEFAULT (datetime('now'))
 ```
 
 ### `notes`
@@ -285,12 +263,9 @@ UNIQUE (owner_type, owner_id, file)
 | `idx_growth_media_file` | `growth_media` | file |
 | `idx_growth_tasks_challenge` | `growth_tasks` | challenge_id |
 | `idx_notes_vault` | `notes` | vault_path |
-| `idx_resources_sort` | `resources` | sort_order |
-| `idx_resources_collection` | `resources` | collection_id |
 
 ## 迁移语句
 
-- `resources | ADD COLUMN description TEXT NOT NULL DEFAULT ''")`
 - `mobile_task_receipts | ADD COLUMN result TEXT")`
 - `growth_tasks | ADD COLUMN first_completed_at TEXT`
 - `growth_season_rank_new | RENAME TO growth_season_rank`

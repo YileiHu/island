@@ -1,8 +1,8 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { DndContext } from "@dnd-kit/core";
 import { useT } from "../../i18n";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
-import { libraryVaultPath, normalizePath, type LibraryRef } from "../../lib/workspace/types";
+import { libraryVaultPath, normalizePath } from "../../lib/workspace/types";
 import EmptyState from "../EmptyState";
 import VaultLockedEmptyState from "../vault/VaultLockedEmptyState";
 import { useVaultLock } from "../../lib/vaultLock";
@@ -12,21 +12,22 @@ import { ModuleSidebar } from "../AppSidebarSlot";
 import NoteLibraryContent from "./NoteLibraryContent";
 import PdfLibraryContent from "./PdfLibraryContent";
 import CanvasLibraryContent from "./CanvasLibraryContent";
-import ResourcesLibraryContent from "./ResourcesLibraryContent";
 import CollectionDialogs from "./CollectionDialogs";
 import { useNotePdfDialogs } from "./useNotePdfDialogs";
 import LibraryDragOverlay from "./LibraryDragOverlay";
 import { useLibraryDnd } from "./useLibraryDnd";
 
 interface Props {
-  active: boolean;
+  sidebarVisible: boolean;
+  libraryActive: boolean;
+  growthNavigation: ReactNode;
   onOpenSettings: () => void;
 }
 
-export default function LibraryView({ active, onOpenSettings }: Props) {
+export default function LibraryView({ sidebarVisible, libraryActive, growthNavigation, onOpenSettings }: Props) {
   const { t } = useT();
-  const { state: workspace, setLibrary } = useWorkspace();
-  const { vaults, note, pdf, pdfCols, pdfMode, canvasMode, resourcesMode } = useLibraryData();
+  const { state: workspace, setLibrary, showModule } = useWorkspace();
+  const { vaults, note, pdf, pdfCols, pdfMode, canvasMode } = useLibraryData();
   const vaultLock = useVaultLock();
   const noteVaultPath = note.vaultPath;
   const activeVaultPath = libraryVaultPath(workspace.library);
@@ -52,10 +53,6 @@ export default function LibraryView({ active, onOpenSettings }: Props) {
     pdfDialogProps,
   } = useNotePdfDialogs(note, pdfCols);
 
-  const selectLibrary = (library: LibraryRef) => {
-    setLibrary(library);
-  };
-
   // The vault whose data is on screen; during a warm switch this stays on the
   // previous vault until the new data commits.
   const shownVaultPath = note.shownVaultPath || noteVaultPath;
@@ -68,9 +65,6 @@ export default function LibraryView({ active, onOpenSettings }: Props) {
           onUnlock={() => vaultLock.requestUnlock(activeVaultPath, undefined, activeVaultName)}
         />
       );
-    }
-    if (resourcesMode) {
-      return <ResourcesLibraryContent />;
     }
     if (canvasMode) {
       return <CanvasLibraryContent />;
@@ -95,7 +89,7 @@ export default function LibraryView({ active, onOpenSettings }: Props) {
     );
   }, [
     activeLocked, activeVaultName, activeVaultPath, canvasMode, noteVaultPath, note, onOpenSettings,
-    pdfCols, pdfMode, resourcesMode, shownVaultPath, t, vaultLock, vaults,
+    pdfCols, pdfMode, shownVaultPath, t, vaultLock, vaults,
   ]);
 
   return (
@@ -108,14 +102,17 @@ export default function LibraryView({ active, onOpenSettings }: Props) {
       onDragCancel={dnd.handleDragCancel}
     >
       <div className="h-full flex">
-        <ModuleSidebar active={active}>
+        <ModuleSidebar active={sidebarVisible} fill>
+          {growthNavigation}
           <LibrarySidebar
             vaults={vaults}
             library={workspace.library}
             note={note}
             pdfCols={pdfCols}
             pdfAllCount={pdf.documents.length}
-            onSelectLibrary={selectLibrary}
+            onSelectLibrary={setLibrary}
+            onOpenCollections={() => showModule("library")}
+            active={libraryActive}
             onRenameNoteCollection={openNoteRename}
             onDeleteNoteCollection={openNoteDelete}
             onRenamePdfCollection={openPdfRename}
@@ -125,8 +122,6 @@ export default function LibraryView({ active, onOpenSettings }: Props) {
         <div
           key={pdfMode
             ? `pdf:${workspace.library.kind === "pdf" ? workspace.library.repoPath : ""}`
-            : resourcesMode
-              ? "resources"
               : `${canvasMode ? "canvas" : "note"}:${shownVaultPath}`}
           className="flex-1 min-w-0 flex anim-fade-in"
         >

@@ -22,7 +22,7 @@ const NavItem = forwardRef<HTMLButtonElement, NavItemProps>(function NavItem(
       aria-current={active ? "page" : undefined}
       data-tooltip-side="right"
       data-nav-item=""
-      className={`w-full min-w-0 px-3 py-2 rounded-control text-body text-left transition-colors ${
+      className={`block w-full min-w-0 px-3 py-1.5 rounded-control text-body text-left transition-colors ${
         active
           ? "bg-[var(--sidebar-item-active)] text-primary font-medium"
           : parentActive
@@ -31,15 +31,15 @@ const NavItem = forwardRef<HTMLButtonElement, NavItemProps>(function NavItem(
       } ${className}`}
       {...props}
     >
-      <span className="flex items-center gap-2.5 min-w-0">
+      <span className="flex items-center gap-2 min-w-0">
         {leading !== undefined && (
-          <span data-nav-item-leading="" className={`flex size-4 shrink-0 items-center justify-center ${parentActive ? "text-[var(--accent-text)]" : ""}`}>
+          <span data-nav-item-leading="" className={`grid size-4 shrink-0 place-items-center ${parentActive ? "text-[var(--accent-text)]" : ""}`}>
             {leading}
           </span>
         )}
         <span className="flex-1 min-w-0 truncate">{label}</span>
         {trailing !== undefined && (
-          <span className="text-caption font-normal tabular-nums text-tertiary flex-shrink-0">{trailing}</span>
+          <span className="shrink-0 text-right text-caption font-normal tabular-nums text-tertiary">{trailing}</span>
         )}
       </span>
       {footer}

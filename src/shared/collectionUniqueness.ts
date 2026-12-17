@@ -72,7 +72,7 @@ export function renameNoteCollectionPath(file: NoteCollectionsFile, oldPath: str
   return collections.every((collection, index) => collection === file.collections[index]) ? file : { ...file, collections };
 }
 
-export function renameCanvasGroupPath<T extends Pick<CanvasGroupsFile, "groups" | "paths">>(file: T, oldPath: string, newPath: string): T {
+export function renameCanvasGroupPath<T extends Pick<CanvasGroupsFile, "groups" | "paths" | "pinned">>(file: T, oldPath: string, newPath: string): T {
   const from = pathKey(oldPath);
   const paths = replacePath(file.paths, from, newPath);
   const groups = Array.isArray(file.groups) ? file.groups.map((group) => {
@@ -80,6 +80,7 @@ export function renameCanvasGroupPath<T extends Pick<CanvasGroupsFile, "groups" 
     const paths = replacePath(group.paths, from, newPath);
     return paths === group.paths ? group : { ...group, paths };
   }) : file.groups;
-  return paths === file.paths && (groups === file.groups || groups.every((group, index) => group === file.groups[index]))
-    ? file : { ...file, groups, paths };
+  const pinned = file.pinned && replacePath(file.pinned, from, newPath);
+  return pinned === file.pinned && paths === file.paths && (groups === file.groups || groups.every((group, index) => group === file.groups[index]))
+    ? file : { ...file, groups, paths, pinned };
 }

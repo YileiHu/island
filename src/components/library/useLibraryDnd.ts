@@ -32,10 +32,7 @@ interface Params {
   pdfCols: ReturnType<typeof usePdfCollections>;
 }
 
-// One DnD state machine for the library sidebar. Both the library page and the
-// workspace sidebar mount it; neither needs its own sensors, drag state or
-// overlay bookkeeping. The page additionally has the note/PDF content mounted,
-// so it is the only place where those payloads can originate.
+// Library content and the persistent sidebar share one drag context.
 export function useLibraryDnd({ vaults, note, pdfDocuments, pdfCols }: Params) {
   const { t } = useT();
   const showToast = useToast();

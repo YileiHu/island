@@ -1,3 +1,4 @@
+import { whiteboardsRoot } from "../../lib/api";
 import { useCallback, useEffect, useState } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 import {
@@ -401,7 +402,7 @@ export default function VaultsSection({ onSaved }: Props) {
         footer={
           <>
             <Button variant="secondary" size="sm" disabled={adding} onClick={closeAdd}>
-              {t["resources.cancel"]}
+              {t["common.cancel"]}
             </Button>
             <Button
               variant="primary"
@@ -516,14 +517,7 @@ export default function VaultsSection({ onSaved }: Props) {
         </SettingRow>
 
         <SettingRow label={t["settings.canvasDir"]} description={t["settings.canvasDirDesc"]}>
-          <div className="w-52">
-            <TextField
-              value={values.canvas_dir}
-              onCommit={(v) => set("canvas_dir", v.trim() || "canvases")}
-              placeholder={t["settings.canvasDirPlaceholder"]}
-              mono
-            />
-          </div>
+          <span className="break-all text-caption text-muted">{whiteboardsRoot}</span>
         </SettingRow>
       </div>
 

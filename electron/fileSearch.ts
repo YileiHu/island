@@ -5,7 +5,8 @@ import type { GlobalFileHit } from "../src/shared/models";
 import { DB_FILE } from "./userDataProfile";
 
 export interface FileQuery {
-  roots: { root: string; canvas: string }[];
+  roots: string[];
+  whiteboards?: string;
   excluded: string[];
   query: string;
   content: boolean;

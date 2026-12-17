@@ -1,3 +1,4 @@
+import Breadcrumbs from "../Breadcrumbs";
 import { useCallback, useMemo } from "react";
 import { Sprout } from "lucide-react";
 import { ToolbarCreateButton } from "../ToolbarControls";
@@ -11,23 +12,19 @@ import { capabilityPalette } from "../../lib/growth";
 import { useDiaryVault } from "../../lib/diaryVault";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeNoteDoc } from "../../lib/workspace/types";
-import GrowthSidebar from "./GrowthSidebar";
 import GrowthBoard from "./GrowthBoard";
 import GrowthChallengeBoard from "./GrowthChallengeBoard";
 import GrowthTodayView from "./GrowthTodayView";
 import GrowthDiaryArchive from "./GrowthDiaryArchive";
 import GrowthChronicleView from "./GrowthChronicleView";
-import { GROWTH_VIEW_META } from "./viewMeta";
+import { GROWTH_VIEW_META } from "../../lib/growthViewMeta";
 import { useGrowth } from "./GrowthProvider";
-import type { GrowthViewKey } from "./types";
 
 interface Props {
   active: boolean;
-  /** Use the same sidebar for the module and its workspace tabs. */
-  sidebarActive?: boolean;
 }
 
-export default function GrowthView({ active, sidebarActive = active }: Props) {
+export default function GrowthView({ active }: Props) {
   const { t } = useT();
   const diary = useDiaryVault();
   const workspace = useWorkspace();
@@ -36,12 +33,8 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     openChallenge, openCapabilityById, openArtifact, openNewArtifact, openTask, openNewTask, handleTaskToggled,
     setDeletingTask, setEvidenceTarget, setCapabilityModal, editChallenge, editArtifact, setReviewTarget,
     setResolveTarget, filterDomainId, setFilterDomainId, setDeletingArtifact, setDeletingCapability,
-    setDomainModalOpen, version, currentSeason, view, setView, challengeFocus, setChallengeFocus, visit,
+    setDomainModalOpen, version, currentSeason, view, setView, challengeFocus, setChallengeFocus,
   } = useGrowth();
-  const focused = workspace.state.tabs.find((tab) => tab.id === workspace.state.activeId);
-  const sidebarView = focused?.kind === "growth"
-    ? focused.detailKind === "capability" ? "capabilities" : "challenges"
-    : "diary";
   const openToday = useCallback(() => setView("today"), [setView]);
 
   const diaryVaultPath = diary.vaultPath;
@@ -54,11 +47,6 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
     if (!diaryReady) return;
     workspace.openDoc(makeNoteDoc(diaryVaultPath, entry.path, entry.title, "diary"));
   }, [diaryReady, diaryVaultPath, workspace]);
-
-  const openSeason = useCallback((seasonId: number | null) => {
-    setChallengeFocus(seasonId);
-    setView("challenges");
-  }, [setView, setChallengeFocus]);
 
   const capabilityColors = useMemo(
     () => capabilityPalette(domains, capabilities),
@@ -117,12 +105,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
       : view === "capabilities" ? (capabilitiesEmpty ? null : capabilityActions)
       : diaryEditorActions;
     return {
-      title: (
-        <h1 className="flex min-w-0 items-center gap-2" data-tooltip={t[viewLabelKey]}>
-          <ViewIcon size={16} className="shrink-0 text-[var(--accent-text)]" />
-          <span className="truncate">{t[viewLabelKey]}</span>
-        </h1>
-      ),
+      title: <Breadcrumbs icon={ViewIcon} parents={[]} current={t[viewLabelKey]} />,
       subtitle: current?.subtitle,
       tabs: current?.tabs,
       controls: current?.controls,
@@ -147,21 +130,6 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
 
   return (
     <div className="relative flex h-full">
-      <GrowthSidebar
-        active={sidebarActive}
-        view={active ? view : sidebarView}
-        onView={(next) => {
-          if (!active) { visit(next); return; }
-          setChallengeFocus(null);
-          // The sidebar's 能力 entry always lands on the all-domain 总览;
-          // domain chips/additional navigation narrow it afterwards.
-          if (next === "capabilities") setFilterDomainId(null);
-          setView(next);
-        }}
-        capabilityCount={capabilities.length}
-        openChallengeCount={challenges.filter((item) => item.status === "open").length}
-      />
-
       <div key={view} className="growth-view flex min-h-0 min-w-0 flex-1 flex-col">
         {loadFailed && data && (
           <RetryNotice message={t["growth.refreshFailed"]} onRetry={bump} />
@@ -187,7 +155,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
             onDeleteTask={setDeletingTask}
             onTaskToggled={handleTaskToggled}
             onChanged={bump}
-            onOpenSeason={openSeason}
+            onOpenSeason={setChallengeFocus}
           />
         ) : view === "challenges" ? (
           <GrowthChallengeBoard
@@ -223,10 +191,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
             domains={domains}
             capabilities={capabilities}
             tasks={tasks}
-            onOpenSeason={(seasonId) => {
-              setChallengeFocus(seasonId);
-              setView("challenges");
-            }}
+            onOpenSeason={setChallengeFocus}
             onOpenArtifact={openArtifact}
             onDeleteArtifact={setDeletingArtifact}
             onChanged={bump}

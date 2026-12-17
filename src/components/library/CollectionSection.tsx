@@ -1,42 +1,15 @@
 import type { ReactNode } from "react";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useT } from "../../i18n";
-import SectionAddButton from "../SectionAddButton";
 import EmptyState from "../EmptyState";
 
-/**
- * Sidebar collection section: a section header with the only
- * "new collection" entry (the toolbar no longer carries one), then the
- * sortable rows — or the empty hint when there is nothing yet.
- */
-export default function CollectionSection({
-  ids,
-  emptyText,
-  createTitle,
-  createDisabled = false,
-  onCreate,
-  children,
-}: {
-  ids: string[];
-  emptyText: string;
-  /** Tooltip for the header's + button, e.g. "New Collection" / "New PDF collection". */
-  createTitle: string;
-  /** Set while the owning store has not finished loading; a write now would be lost. */
-  createDisabled?: boolean;
-  onCreate: () => void;
-  children: ReactNode;
-}) {
+// The fixed "All" row precedes this group and never participates in sorting.
+export default function CollectionSection({ ids, children }: { ids: string[]; children: ReactNode }) {
   const { t } = useT();
   return (
-    <div className="mt-4">
-      <div className="mb-1 flex items-center justify-between gap-1 pl-3 pr-1.5">
-        <span className="min-w-0 truncate text-caption font-medium text-tertiary">
-          {t["collections.sectionTitle"]}
-        </span>
-        <SectionAddButton label={createTitle} onClick={onCreate} disabled={createDisabled} />
-      </div>
+    <div role="group" aria-label={t["collections.sectionTitle"]}>
       {ids.length === 0 ? (
-        <EmptyState size="card" text={emptyText} />
+        <EmptyState size="card" text={t["collections.emptyHint"]} />
       ) : (
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           {children}

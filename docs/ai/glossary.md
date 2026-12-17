@@ -12,7 +12,6 @@
 | 资料库分组 | `LibraryGroup` / `libraryGroups.ts` | `src/components/library/libraryGroups.ts` |
 | 分组行 / 卡片 / 对话框 | `GroupNavRow` / `SectionCard` / `CollectionDialogs` | `src/components/library/` |
 | 资料库拖拽 | `useLibraryDnd` / `LibraryDragOverlay` | `src/components/library/useLibraryDnd.ts` |
-| 网页资源 | `ResourceLibrary` / `LibraryRef.kind "resources"` / `useResourceLibrary` | `src/components/library/ResourcesLibraryContent.tsx` |
 | 设置 | `Settings` / module `settings` | `src/components/Settings.tsx` |
 | 工作区 | `WorkspaceProvider` / `WorkspaceState` | `src/lib/workspace/WorkspaceProvider.tsx` |
 | 文档标签 | `WorkspaceTab` / `TabStrip` | `src/lib/workspace/types.ts`、`src/components/TabStrip.tsx` |

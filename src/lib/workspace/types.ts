@@ -1,3 +1,4 @@
+import { whiteboardsRoot } from "../api";
 import type { SettingsTarget } from "../settingsNavigation";
 
 export type ModuleId = "growth" | "library";
@@ -82,13 +83,11 @@ export type LibraryRef =
   | { kind: "note"; vaultPath: string }
   | { kind: "canvas"; vaultPath: string }
   | { kind: "pdf"; repoPath: string }
-  // Web resources are a global singleton source: exactly one instance, no
-  // filesystem root. Mirrors the PDF library, never a registered note vault.
-  | { kind: "resources" };
+;
 
 /** The note vault a library source is rooted at; "" for path-less sources. */
 export function libraryVaultPath(library: LibraryRef): string {
-  return library.kind === "note" || library.kind === "canvas" ? library.vaultPath : "";
+  return library.kind === "note" ? library.vaultPath : "";
 }
 
 export interface SplitState {
@@ -137,8 +136,8 @@ export function makePdfDoc(repoPath: string, relPath: string, title: string): Pd
   return { id: pdfDocId(repoPath, relPath), kind: "pdf", repoPath, relPath, title };
 }
 
-export function makeCanvasDoc(vaultPath: string, canvasPath: string, title: string): CanvasDocTab {
-  return { id: canvasDocId(canvasPath), kind: "canvas", vaultPath, path: canvasPath, title };
+export function makeCanvasDoc(_vaultPath: string, canvasPath: string, title: string): CanvasDocTab {
+  return { id: canvasDocId(canvasPath), kind: "canvas", vaultPath: whiteboardsRoot, path: canvasPath, title };
 }
 
 export function initialWorkspaceState(): WorkspaceState {

@@ -14,11 +14,10 @@ import {
 } from "../lib/settingsNavigation";
 import { useToolbarContribution, type ToolbarContribution } from "./toolbar/ToolbarProvider";
 import Button from "./Button";
-import CollapsibleSidebar from "./CollapsibleSidebar";
 import { ModuleSidebar } from "./AppSidebarSlot";
 import Breadcrumbs from "./Breadcrumbs";
 import NavItem from "./NavItem";
-import { SidebarNavigation } from "./Sidebar";
+import { SidebarNavigation, SidebarSectionHeading } from "./Sidebar";
 import ConfirmDialog from "./ConfirmDialog";
 import { SectionHeader, SettingRow } from "./settings/controls";
 import GeneralSection from "./settings/GeneralSection";
@@ -139,26 +138,24 @@ export default function Settings({ active, toolbarScope, trailing, target }: Sys
   return (
     <div className="h-full flex">
       <ModuleSidebar active={active}>
-        <CollapsibleSidebar>
-          <nav aria-label={t["nav.settings"]}>
-            <SidebarNavigation className="grid gap-5 pt-2">
-              {groups.map(({ title, items }) => (
-                <div key={title} role="group" aria-label={title} className="grid min-w-0 gap-1">
-                  <h2 className="px-3 pb-1 text-caption font-medium text-tertiary">{title}</h2>
-                  {items.map(({ key, label, icon: Icon }) => (
-                    <NavItem
-                      key={key}
-                      onClick={() => setCategory(key)}
-                      active={category === key}
-                      leading={<Icon size={16} />}
-                      label={label}
-                    />
-                  ))}
-                </div>
-              ))}
-            </SidebarNavigation>
-          </nav>
-        </CollapsibleSidebar>
+        <nav aria-label={t["nav.settings"]}>
+          <SidebarNavigation className="grid gap-3">
+            {groups.map(({ title, items }) => (
+              <div key={title} role="group" aria-label={title} className="grid min-w-0 gap-1">
+                <SidebarSectionHeading label={title} />
+                {items.map(({ key, label, icon: Icon }) => (
+                  <NavItem
+                    key={key}
+                    onClick={() => setCategory(key)}
+                    active={category === key}
+                    leading={<Icon size={16} />}
+                    label={label}
+                  />
+                ))}
+              </div>
+            ))}
+          </SidebarNavigation>
+        </nav>
       </ModuleSidebar>
 
       <div key={category} className="min-w-0 flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-8 [scrollbar-gutter:stable]">

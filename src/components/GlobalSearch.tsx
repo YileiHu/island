@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type RefObject } from "react";
-import { CalendarDays, CheckSquare, Command, FileText, Globe, LayoutDashboard, Search, Target, type LucideIcon } from "lucide-react";
+import { CalendarDays, CheckSquare, Command, FileText, LayoutDashboard, Search, Target, type LucideIcon } from "lucide-react";
 import { useT } from "../i18n";
 import { useSettings } from "../lib/settings";
 import { SETTINGS_CATEGORIES, SETTINGS_LABELS } from "../lib/settingsNavigation";
@@ -23,10 +23,10 @@ import SelectButton from "./SelectButton";
 import SegmentedToggle from "./SegmentedToggle";
 import Spinner from "./Spinner";
 
-const categories = ["note", "canvas", "pdf", "web", "growth", "task", "actions"] as const;
+const categories = ["note", "canvas", "pdf", "growth", "task", "actions"] as const;
 type Category = typeof categories[number];
 const icons: Record<Category, LucideIcon> = {
-  note: FileText, canvas: LayoutDashboard, pdf: FileText, web: Globe, growth: Target, task: CheckSquare, actions: Command,
+  note: FileText, canvas: LayoutDashboard, pdf: FileText, growth: Target, task: CheckSquare, actions: Command,
 };
 interface Result {
   key: string;
@@ -55,7 +55,7 @@ export default function GlobalSearch({ open, onClose }: { open: boolean; onClose
 function SearchPanel({ input, close }: { input: RefObject<HTMLInputElement | null>; close: () => void }) {
   const { t } = useT();
   const { state, openDoc } = useWorkspace();
-  const { pdf, vaults, resourceLib } = useLibraryData();
+  const { pdf, vaults } = useLibraryData();
   const growth = useGrowth();
   const toast = useToast();
   const { values: { search_result_limit: limit } } = useSettings();
@@ -83,17 +83,13 @@ function SearchPanel({ input, close }: { input: RefObject<HTMLInputElement | nul
       .filter((tab): tab is WorkspaceTab => !!tab && tab.kind !== "system" && !(tab.kind === "note" && tab.origin === "diary"))
       .slice(0, 12);
   }, [state.recent, state.tabs, state.closed]);
-  const complete = resourceLib.loaded && !resourceLib.loadFailed && !resourceLib.debouncedQuery.trim()
-    && resourceLib.selectedCollectionId === null && resourceLib.resources.length === resourceLib.totalCount;
-  const needWeb = !!query && (!filter || filter === "web");
-  const { resources: fetched, files } = useSearchSources(recent, needWeb && !complete);
-  const resources = complete ? resourceLib.resources : fetched;
+  const { files } = useSearchSources(recent);
   const labels = {
-    note: t["insert.note"], canvas: t["insert.canvas"], pdf: t["global.pdf"], web: t["global.web"],
+    note: t["insert.note"], canvas: t["insert.canvas"], pdf: t["global.pdf"],
     growth: t["nav.growth"], task: t["settings.growthCountTasks"], actions: t["global.actions"], recent: t["global.recent"],
   };
   const waiting = composing || (!!raw && (!query || (includeNames && !names)
-    || (includeBodies && !bodies) || ((!filter || filter === "web") && !resources)))
+    || (includeBodies && !bodies)))
     || (!raw && !commands && !files);
   const terms = useMemo(() => searchTerms(query), [query]);
 
@@ -107,7 +103,9 @@ function SearchPanel({ input, close }: { input: RefObject<HTMLInputElement | nul
     };
     const file = (tab: WorkspaceTab, score: number, snippet?: string) => {
       if (tab.kind !== "note" && tab.kind !== "canvas") return;
-      const root = vaults.find(v => normalizePath(v.path) === normalizePath(tab.vaultPath));
+      const root = tab.kind === "canvas"
+        ? { path: tab.vaultPath, name: t["canvas.section"], private: false }
+        : vaults.find(v => normalizePath(v.path) === normalizePath(tab.vaultPath));
       if (!root || root.private || (vaultPath && normalizePath(vaultPath) !== normalizePath(tab.vaultPath))) return;
       const relative = toRelativePath(tab.path, root.path);
       const collection = filter === "note" ? membership.get(tab.vaultPath)?.get(normalizePath(relative)) : undefined;
@@ -139,10 +137,6 @@ function SearchPanel({ input, close }: { input: RefObject<HTMLInputElement | nul
       }
       if (!filter || filter === "pdf") for (const doc of pdf.documents) {
         add("pdf", "pdf:" + doc.id, doc.title, doc.relPath, () => openDoc(makePdfDoc(doc.repoPath, doc.relPath, doc.title)));
-      }
-      if (needWeb) for (const item of resources ?? []) {
-        add("web", "web:" + item.id, item.title || item.url, [item.url, item.description, item.notes].filter(Boolean).join(" · "),
-          () => void window.desktop.openUrl(item.url).catch(() => toast(t["global.missing"], "error")));
       }
       for (const c of growth.capabilities) add("growth", "cap:" + c.id, c.name, c.evidenceDefinition,
         () => growth.openCapabilityById(c.id), t["growth.view.capabilities"]);
@@ -178,7 +172,7 @@ function SearchPanel({ input, close }: { input: RefObject<HTMLInputElement | nul
       const count = filter ? limit : key === "recent" ? 6 : 4;
       return { key, total: list.length, rows: list.slice(0, count), more: list.length > count, capped: list.length >= limit };
     }).sort((a, b) => a.rows[0].score - b.rows[0].score);
-  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, files, resources, needWeb, names, bodies, growth, pdf.documents, vaults, openDoc, toast, t, limit]);
+  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, files, names, bodies, growth, pdf.documents, vaults, openDoc, toast, t, limit]);
 
   const rows = groups.flatMap(group => group.rows);
   const { positions, current, activeId, onKeyDown, reset } = useSearchNavigation(

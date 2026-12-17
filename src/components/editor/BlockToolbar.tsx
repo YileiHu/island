@@ -118,9 +118,9 @@ function CanvasSizePrompt({ prompt, onClose }: { prompt: ToolbarPrompt; onClose:
   );
   return (
     <Modal open size="sm" title={prompt.title} onClose={onClose} footer={<>
-      <Button variant="secondary" size="sm" onClick={onClose}>{t["resources.cancel"]}</Button>
+      <Button variant="secondary" size="sm" onClick={onClose}>{t["common.cancel"]}</Button>
       <Button variant="primary" size="sm" onClick={() => { prompt.write(String(width)); onClose(); }}>
-        {t["resources.save"]}
+        {t["common.save"]}
       </Button>
     </>}>
       <EmbedSizeSlider width={width} label={prompt.title} onChange={setWidth} />

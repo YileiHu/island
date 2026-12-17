@@ -5,6 +5,11 @@
 
 import type { GlobalShortcutAction } from "./shortcuts";
 
+export interface WindowFrameState {
+  maximized: boolean;
+  fullScreen: boolean;
+}
+
 export interface NoteRef {
   path: string;
   title: string;
@@ -14,33 +19,6 @@ export interface NoteBrief extends NoteRef {
   id: number;
   tags: string;
   modifiedAt: string;
-}
-
-export interface PageMetadata {
-  title: string;
-  description: string;
-}
-
-export interface Resource {
-  description: string;
-  id: number;
-  url: string;
-  title: string;
-  notes: string;
-  createdAt: string;
-  /** Owning collection; null means uncategorized (resources are single-assignment). */
-  collectionId: number | null;
-}
-
-/** Flat collection for the path-less web-resources library (SQLite-backed). */
-export interface ResourceCollection {
-  id: number;
-  name: string;
-  /** Preset id from lib/collectionIcons; empty falls back to the folder icon. */
-  icon: string;
-  sortOrder: number;
-  /** Total members, independent of the current search query. */
-  count: number;
 }
 
 export interface PdfDocument {
@@ -124,12 +102,11 @@ export interface NoteCollectionsFile {
   collections: NoteCollectionData[];
 }
 
-/** One IPC round-trip for the startup path: notes, collections, canvases. */
+/** One IPC round-trip for the startup path: notes and collections. */
 export interface VaultLibrarySummary {
   scanPending: boolean;
   notes: NoteBrief[];
   collections: NoteCollectionsFile | null;
-  canvases?: CanvasFile[];
 }
 
 /** Incremental note-list patch pushed by the vault watcher scan. */
@@ -156,6 +133,7 @@ export interface PdfListChanges {
 }
 
 export interface CanvasGroup {
+  icon?: string;
   id: string;
   name: string;
   color?: string;
@@ -163,6 +141,8 @@ export interface CanvasGroup {
 }
 
 export interface CanvasGroupsFile {
+  pinned?: string[];
+  collapsed?: string[];
   version: number;
   groups: CanvasGroup[];
   paths: string[];

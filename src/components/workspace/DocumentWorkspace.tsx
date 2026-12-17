@@ -6,9 +6,6 @@ import { tabBehavior } from "../../lib/workspace/tabRegistry";
 import { TabSessionContext } from "../../lib/workspace/sessions";
 import { useT } from "../../i18n";
 import ResizeHandle from "../ResizeHandle";
-import DocumentSidebar from "./DocumentSidebar";
-import { ModuleSidebar } from "../AppSidebarSlot";
-
 // Keep file-specific hooks inside DocumentPane. Non-file tabs can supply
 // their own pane without mounting the file library / diary subscriptions.
 export type PaneRegistry = {
@@ -63,7 +60,12 @@ export default function DocumentWorkspace({ active, tabPanes }: Props) {
     [activeTab, state.diaryVaultPath]);
 
   useEffect(() => {
-    if (!activeTab || syncedTabRef.current === activeTab.id) return;
+    if (!activeTab) {
+      // Returning to the same tab after visiting another vault is a new focus.
+      syncedTabRef.current = null;
+      return;
+    }
+    if (syncedTabRef.current === activeTab.id) return;
     syncedTabRef.current = activeTab.id;
     if (owner?.module === "library") setLibrary(owner.library);
   }, [activeTab, setLibrary, owner]);
@@ -86,9 +88,6 @@ export default function DocumentWorkspace({ active, tabPanes }: Props) {
     >
       {panes.length > 0 && (
         <div className="h-full flex">
-          <ModuleSidebar active={active && owner?.module === "library"}>
-            <DocumentSidebar />
-          </ModuleSidebar>
           <div className="flex-1 min-w-0 h-full flex">
             {panes.map((pane, index) => {
               const tab = state.tabs.find((entry) => entry.id === pane.id);

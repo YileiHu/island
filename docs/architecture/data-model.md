@@ -15,8 +15,6 @@
 
 | 表 | 用途 | 关键约束 |
 |---|---|---|
-| `resource_collections` | 网页资源收藏集 | `name` UNIQUE；`icon` 预设图标 id（空 = 默认文件夹）；`sort_order` 控制侧栏顺序 |
-| `resources` | 网页资源 | `description` 存网站摘要，`notes` 存个人备注。旧库按列检查补空摘要，保留原备注。`url` UNIQUE；`sort_order` 控制手动排序；`collection_id` 单列归属（`ON DELETE SET NULL` → 未分组） |
 | `notes` | 笔记索引（可重建） | `path` UNIQUE（原生分隔符）；`vault_path` 归属；`tags` 空格分隔；`modified_at` ISO |
 | `settings` | 键值设置 | `key` 主键；值一律字符串 |
 | `mobile_task_receipts` | 手机任务操作回执 | 操作 ID 主键；与任务同一事务写入，保存任务 ID 与版本，不保存任务正文 |
@@ -40,15 +38,14 @@
 
 - **笔记索引不是真实数据**：文件被删/改名后由扫描同步；丢失可重建。正文永远以 `.md` 为准。
 - **搜索**：`LIKE` 参数化查询标题/正文，不用 FTS5（对 CJK 更稳）；结果上限来自 `search_result_limit`。
-- **标签**：正文 `#tag` 与 frontmatter `tags` 合并；写库时用空格连接，读取时按空白拆分。（这是笔记正文标签，与网页资源的旧「资源标签」无关。）
-- **收藏集唯一归属**：笔记 / PDF / 网页资源在任意时刻最多属于一个收藏集，否则视为未分组。笔记与 PDF 的唯一性由读取归一化（`src/shared/collectionUniqueness.ts`，在 `vault:library-summary`、`note-collections:load`、`pdf-collections:load` 处去重）+ 写入侧「移动」语义共同保证；网页资源由 `resources.collection_id` 单列 + `resource_collections` 外键保证。
-- **资源标签表**：2.0.0 schema 只有 `resource_collections` + `resources.collection_id`，不包含旧 `tags` / `resource_tags`。
+- **标签**：正文 `#tag` 与 frontmatter `tags` 合并；写库时用空格连接，读取时按空白拆分。
+- **收藏集唯一归属**：笔记 / PDF在任意时刻最多属于一个收藏集，否则视为未分组。笔记与 PDF 的唯一性由读取归一化（`src/shared/collectionUniqueness.ts`，在 `vault:library-summary`、`note-collections:load`、`pdf-collections:load` 处去重）+ 写入侧「移动」语义共同保证。
 - **任务模型**：`growth_tasks` 是应用里唯一有日期的行动，没有状态枚举——`completed_at` 为空即未完成；`first_completed_at` 记录首次完成，重新打开任务时保留；`scheduled_date` / `due_date` 是起始/截止闭区间（只一边时视为同一天），任务在区间内只出现一次；只有超过截止日期才算逾期，起始日过去只是进行中。任务可选关联一个能力（`capability_id`）和一个挑战（`challenge_id`），后者的能力会补齐前者、冲突拒绝；挑战属于赛季，所以任务经挑战归属赛季，未挂挑战的任务不属于任何赛季。能力 / 挑战删除时任务保留、链接置空；完成不改能力分。没有项目/资料实体：文件关联由能力证据承担。
 - **事务表**：2.0.0 schema 不包含旧 GTD 表（`gtd_projects` / `gtd_tasks` / `gtd_project_links`），也不读写它们。
 - **养成（成长量表）**：领域只有权重，能力挂在唯一归属领域下（`domain_id`），不存 0–100 分——`level`（1–6 行为锚点）是唯一手动声明，展示分由等级在渲染层派生，界面把 1–6 显示为 C/B/A/S/SS/SSS。`reviewGrowthCapability` 是唯一改等级的地方：上调等级必须有 `last_evidence_at > last_reviewed_at` 的新证据，一次最多升一级；下调随时允许。`resolveGrowthChallenge` 只结算结果与赛季分，不改等级、不写快照或证据。`growth_snapshots` 只增不改，只记等级与备注；A 及以上超过 90 天没有新证据只派生「待验证」标记，B/C 不标；实时雷达计入 B/C（即使无证据），A 及以上无证据不计入。能力删除级联删证据/快照/挑战/作品；领域在能力存在时不可删。模块尚未随版本发布，schema 只保留终态，不再维护 5→6 档等历史迁移。
 - **养成（P2 已移除的每日状态与投入）**：`growth_state_entries` 与 `growth_effort` 已从 schema 与开发库中删除；主线改由赛季、挑战与任务表达，不再记录工时或每周预算。
 - **养成（内容与展示）**：挑战的 `description` / `criteria` / `reflection` / `body` 与作品的 `note` / `body` 都只是记录，不进入评分、校准或闸门；`body` 由模块私有的精简 Markdown 渲染，不执行原始 HTML。赛季封面与作品画廊统一存 `growth_media`：`owner_type` + `owner_id` 表达归属，`file` 是主进程生成的文件名，`sort_order` 保留画廊顺序，`is_cover` 选卡片/海报封面，`transform` 只用于赛季封面的裁剪。文件在 `%APPDATA%/island/growth-covers/`，经 `growth-cover://` 提供；备份以 data URL 把所有媒体文件写入 `covers`，导入后重建媒体行。
-- **养成（P4 编年史）**：`growth_annual_notes` 一年一条可选总结（`year` UNIQUE，重存覆盖，只有 `summary`）；大事记在 `growth_chronicle_entries`（`entry_month` 存 `YYYY-MM`，年份由月份推导，不重复存 year；`text` 是纯文字一句话），按月份倒序读取。2.0.0 schema 不包含旧的 `milestones` / `kept` / `dropped` / `next_focus` 列。全局成长曲线不落表：`growth:timeline` 返回全部 `growth_snapshots`（升序），渲染层按「每月末每项能力最近一条快照」求平均，只有已有快照的能力计入，新能力不会回溯拉低历史月份。单年编年史的年度数据表由 `growth_tasks`、`growth_challenges` 与 `diary:list` 现算（不落表）；日记热力图只读日记文件，不建表。单年仪表盘的领域雷达同样不落表：当前年份直接用当前能力，往年由 `capabilitiesAtYearEnd` 取该年 12/31 前的最新快照等级后交给 `domainRadarAxes` 聚合。随身资产比同样在渲染层由能力等级与「长半衰期 × 高可携带」推导，不存储。
+- **养成（P4 编年史）**：`growth_annual_notes` 一年一条可选总结（`year` UNIQUE，重存覆盖，只有 `summary`）；大事记在 `growth_chronicle_entries`（`entry_month` 存 `YYYY-MM`，年份由月份推导，不重复存 year；`text` 是纯文字一句话），按月份倒序读取。2.0.0 schema 不包含旧的 `milestones` / `kept` / `dropped` / `next_focus` 列。`growth:timeline` 返回全部 `growth_snapshots`（升序），供编年史冻结往年雷达、统计升级次数与推导年份列表。单年编年史的年度数据表由 `growth_tasks`、`growth_challenges` 与 `diary:list` 现算（不落表）；日记热力图只读日记文件，不建表。单年仪表盘的领域雷达同样不落表：当前年份直接用当前能力，往年由 `capabilitiesAtYearEnd` 取该年 12/31 前的最新快照等级后交给 `domainRadarAxes` 聚合。随身资产比同样在渲染层由能力等级与「长半衰期 × 高可携带」推导，不存储。
 - **养成日记**：日记不是 SQLite 实体，也不是 `vault_paths` 里的笔记库；设置 `growth_diary_vault` 指向一个**独立的专用私密存储**，路径 `<vault>/<YYYY>/<YYYY-MM-DD>.md`。它只从养成模块进入，主进程把该路径并入路径根注册表用于路径安全/私密锁/附件协议，但资料库、工作区仓库列表和 SQLite 索引永远看不到它；`diary:*` IPC 限定当前配置路径且必须私密。日期只由文件名决定；日记文件不带 YAML frontmatter，也没有能力/挑战/作品关联字段。空正文不进归档；`diary:*` IPC 按需读年份目录，锁定时不读内容；`diary:activity` 只返回 userData `diary-activity.json` 旁车里缓存的日期 + 字数（没有索引时仅按文件名判断存在；旁车不加密），不读正文。星标写在仓库自己的 `.vault-meta/diary-marks.json`（`{version, dates}`，只有日期，不加密；`diary:marks` / `diary:set-mark` 要求已解锁），随仓库备份。日记不进入 `growth-backup` 备份，随仓库备份。
 - **PDF 封面**：文件在 `userData/pdf-covers/<id>.jpg`；DB 只存路径/版本/自定义标记；版本号用于缓存破坏。
 - **主页表**：2.0.0 schema 不包含 `favorite_notes` / `recent_notes`；笔记文件不受影响。
@@ -67,9 +64,8 @@
 | `workspace_v1` | JSON `PersistedWorkspace` | 完整工作区快照（标签/激活文档/分屏/模块/资料库）；冷启动只取标签与资料库，托盘重建窗口恢复全部 |
 | `note_tabs_<vault>` | JSON | 旧版按库保存的标签，hydrate 时迁移并入 `workspace_v1` |
 | `pdf_tabs_<repo>` | JSON | 旧版 PDF 标签，同上 |
-| `last_coll_<vault>` | 收藏集 id 或 `__canvas__` | 每个笔记库上次选中的视图 |
+| `last_coll_<vault>` | 笔记收藏集 id | 每个笔记库上次选中的视图 |
 | `last_pdf_coll_<repoKey>` | 收藏集 id | 每个 PDF 库上次选中的收藏集 |
-| `last_resource_coll` | 收藏集 id | 网页资源库上次选中的收藏集（读取时先匹配 id，再按旧 `last_resource_tag` 的标签名回退；不存在时清空） |
 | `image_path_style` | `note` / `vault` / `name` | 粘贴/插入附件的引用风格；`VaultsSection` 直接读写 |
 | `default_notes_dir` | 路径字符串 | 新建笔记的默认目录 |
 | `browser_path` | 可执行文件路径 | 外部程序设置；`ExternalSection` 直接读写 |
@@ -85,9 +81,9 @@
 | `<diary vault>/<YYYY>/<YYYY-MM-DD>.md` | 养成日记正文 | 普通 Markdown，一天最多一个；仓库由设置 `growth_diary_vault` 指定，独立于 `vault_paths`；不进 SQLite、不进资料库、不进养成 JSON；PVD1 加密正文，必须私密 |
 | `<diary vault>/.vault-meta/diary-marks.json` | 日记星标日期 | `{version, dates}`，只含 `YYYY-MM-DD`；明文、随仓库备份；不存正文；删除日记时移除对应日期 |
 | `<vault>/<attachments_dir>/` | 图片/附件 | 默认 `attachments`；粘贴图片由 `saveAttachment` 落盘 |
-| `<vault>/<canvas_dir>/*.json` | 白板 | 默认 `canvases`；`CanvasDoc` v2；不进 SQLite |
+| `<Whiteboards>/*.json` | 白板 | 当前配置的独立目录，`CanvasDoc` v2，不进 SQLite |
 | `<vault>/.vault-meta/collections.json` | 笔记收藏集与分组 | 一条笔记**最多属于一个收藏集**（跨收藏集唯一）；收藏集内根 `notePaths` 与组路径 XOR；读取时按「先出现者优先」去重，下一次保存落盘 |
-| `<vault>/.vault-meta/canvas-groups.json` | 白板库分组 | 路径为库内相对、正斜杠、大小写不敏感去重；未分组 = 全部 − 各组 |
+| `<Whiteboards>/.vault-meta/whiteboard-collections.json` | 白板分类、折叠与置顶 | 相对路径，收藏集唯一归属，置顶独立记录 |
 | `<vault>/.vault-meta/private.json` | 私密库元数据 | 只存包裹后的 DEK；不含明文 |
 | `<pdf repo>/.vault-meta/pdf-collections.json` | PDF 收藏集 | 路径为 PDF 库相对；一条 PDF **最多属于一个收藏集**（读取时去重）；`version` + `collections` |
 | `userData/pdf-covers/*.jpg` | PDF 封面缓存 | 只由主进程维护 |
@@ -139,7 +135,7 @@ PDF 的 `pdf:get-state` 额外返回 `indexReady`，区分可展示的缓存列�
 | `vault:locked` / `vault:unlocked` | main → renderer | `vaultPath` |
 | `vault:privacy-changed` | main → renderer | 隐私状态 |
 | `vault:migration-progress` | main → renderer | `{ vaultPath, done, total }` |
-| `window:maximize-change` | main → renderer | boolean |
+| `window:frame-change` | main → renderer | WindowFrameState（最大化、全屏） |
 
 渲染层内部还使用 CustomEvent：
 

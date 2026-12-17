@@ -62,39 +62,17 @@ import type {
   PdfDocument,
   PdfListChanges,
   PdfRepoState,
-  ResourceCollection,
   VaultLibrarySummary,
   VaultMigrationProgress,
   VaultMigrationResult,
   VaultPrivacyStatus,
   AttachmentScanResult,
   AttachmentTrashResult,
+  WindowFrameState,
 } from "../src/shared/models";
 
 const api = {
-  // Resources (single-assignment collections)
-  addResource: (url: string, title: string, notes: string, collectionId: number | null, description: string) =>
-    ipcRenderer.invoke("resources:add", url, title, notes, collectionId, description),
-  getResources: () => ipcRenderer.invoke("resources:list"),
-  updateResource: (id: number, url: string, title: string, notes: string, collectionId: number | null, description: string) =>
-    ipcRenderer.invoke("resources:update", id, url, title, notes, collectionId, description),
-  deleteResource: (id: number) => ipcRenderer.invoke("resources:delete", id),
-  moveResourcesToCollection: (ids: number[], collectionId: number | null) =>
-    ipcRenderer.invoke("resources:move-to-collection", ids, collectionId) as Promise<number>,
-  searchResources: (query: string) => ipcRenderer.invoke("resources:search", query),
-  reorderResources: (orderedIds: number[]) => ipcRenderer.invoke("resources:reorder", orderedIds),
-  getResourceCollections: () => ipcRenderer.invoke("resource-collections:list"),
-  createResourceCollection: (name: string, icon = "") =>
-    ipcRenderer.invoke("resource-collections:create", name, icon) as Promise<ResourceCollection>,
-  renameResourceCollection: (id: number, name: string) =>
-    ipcRenderer.invoke("resource-collections:rename", id, name),
-  setResourceCollectionIcon: (id: number, icon: string) =>
-    ipcRenderer.invoke("resource-collections:set-icon", id, icon),
-  reorderResourceCollections: (orderedIds: number[]) =>
-    ipcRenderer.invoke("resource-collections:reorder", orderedIds),
-  deleteResourceCollection: (id: number) => ipcRenderer.invoke("resource-collections:delete", id),
-  fetchPageMetadata: (url: string): Promise<import("../src/shared/models").PageMetadata> => ipcRenderer.invoke("fetch:metadata", url),
-  openUrl: (url: string) => ipcRenderer.invoke("resources:open-url", url),
+  openUrl: (url: string) => ipcRenderer.invoke("shell:open-url", url),
 
   // Vault notes
   setVaultPath: (vaultPath: string) => ipcRenderer.invoke("vault:set-path", vaultPath),
@@ -181,6 +159,7 @@ const api = {
   },
 
   // Mind-map / canvas documents
+  getWhiteboardsRoot: () => ipcRenderer.invoke("whiteboards:root") as Promise<string>,
   listCanvases: (vaultPath: string) => ipcRenderer.invoke("canvas:list", vaultPath) as Promise<CanvasFile[]>,
   readCanvas: (canvasPath: string) => ipcRenderer.invoke("canvas:read", canvasPath) as Promise<CanvasContent>,
   saveCanvas: (canvasPath: string, json: string, expectedModifiedAt: number | null) =>
@@ -375,11 +354,11 @@ const api = {
     ipcRenderer.on("window:prepare-close", handler);
     return () => { ipcRenderer.removeListener("window:prepare-close", handler); };
   },
-  isMaximized: () => ipcRenderer.invoke("window:is-maximized"),
-  onMaximizeChange: (callback: (maximized: boolean) => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, maximized: boolean) => callback(maximized);
-    ipcRenderer.on("window:maximize-change", handler);
-    return () => { ipcRenderer.removeListener("window:maximize-change", handler); };
+  getWindowFrame: (): Promise<WindowFrameState> => ipcRenderer.invoke("window:frame-state"),
+  onWindowFrameChange: (callback: (frame: WindowFrameState) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, frame: WindowFrameState) => callback(frame);
+    ipcRenderer.on("window:frame-change", handler);
+    return () => { ipcRenderer.removeListener("window:frame-change", handler); };
   },
 };
 

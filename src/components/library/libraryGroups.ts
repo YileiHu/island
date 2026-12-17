@@ -1,6 +1,5 @@
 import type { CollectionData } from "../collectionTypes";
 import type { PdfCollectionData } from "../pdf/types";
-import type { ResourceCollection } from "../../shared/models";
 
 // Read-only view model for every group-like sidebar/card entity. The source
 // stores stay independent: this only normalizes id/name/color/count so the
@@ -30,16 +29,6 @@ export function toPdfCollectionGroups(collections: PdfCollectionData[]): Library
     name: collection.name,
     icon: collection.icon,
     count: collection.pdfPaths.length,
-    source: collection,
-  }));
-}
-
-export function toResourceCollectionGroups(collections: ResourceCollection[]): LibraryGroup<ResourceCollection>[] {
-  return collections.map((collection) => ({
-    id: String(collection.id),
-    name: collection.name,
-    icon: collection.icon,
-    count: collection.count,
     source: collection,
   }));
 }

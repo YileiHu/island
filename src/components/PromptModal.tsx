@@ -104,10 +104,10 @@ export default function PromptModal({
             </Button>
           )}
           <Button variant="secondary" size="sm" onClick={close} disabled={busy}>
-            {t["resources.cancel"]}
+            {t["common.cancel"]}
           </Button>
           <Button variant="primary" size="sm" onClick={submit} disabled={!draft.trim() || busy}>
-            {submitLabel ?? t["resources.save"]}
+            {submitLabel ?? t["common.save"]}
           </Button>
         </>
       }

@@ -1,3 +1,5 @@
+import { GROWTH_VIEW_META } from "../../lib/growthViewMeta";
+import { librarySourceIcon } from "../../lib/librarySources";
 import { documentModules } from "../../lib/documentPreload";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { useT } from "../../i18n";
@@ -11,6 +13,7 @@ import { diaryDateFromPath, isDiaryNoteTab } from "../../lib/diaryVault";
 import useDiaryAdjacent from "../../lib/useDiaryAdjacent";
 import useDiaryNames from "../../lib/useDiaryNames";
 import type { DiaryAdjacentEntry } from "../../shared/models";
+import { relativePathInsideVault } from "../../lib/paths";
 import { useLibraryData } from "../library/LibraryDataProvider";
 import { usePdfDocuments } from "../pdf/PdfDocumentsProvider";
 import { relKey } from "../pdf/types";
@@ -103,19 +106,12 @@ export default function DocumentPane({
   };
 
   const parents: Breadcrumb[] = [];
-  if (diaryTab) {
-    parents.push({
-      label: t["nav.growth"],
-      onClick: () => {
-        setGrowthView("today");
-        showModule("growth");
-      },
-    });
-  }
+  const vault = tab.kind === "note"
+    ? vaults.find(item => normalizePath(item.path) === normalizePath(tab.vaultPath)) : undefined;
   const rootLabel = diaryTab ? t["growth.view.diary"]
     : tab.kind === "pdf" ? t["library.pdfLibrary"]
     : tab.kind === "canvas" ? t["canvas.section"]
-    : vaults.find((vault) => normalizePath(vault.path) === normalizePath(tab.vaultPath))?.name || t["settings.catVaults"];
+    : vault?.name || t["settings.catVaults"];
   parents.push({ label: rootLabel, onClick: () => visitParent(false) });
   const root = tab.kind === "pdf" ? tab.repoPath : tab.vaultPath;
   // Read the unique logical owner from the same data as the library. During
@@ -138,6 +134,7 @@ export default function DocumentPane({
   if (owner) parents.push({ label: owner.name, onClick: () => visitParent(true) });
   const documentTitle = (current: string) => (
     <Breadcrumbs
+      icon={diaryTab ? GROWTH_VIEW_META.diary.icon : librarySourceIcon(tab.kind, vault?.icon)}
       parents={parents}
       current={dateParts ? [dateParts.label, diaryName].filter(Boolean).join(" · ") : current}
       path={diaryTab ? undefined : tab.kind === "pdf" ? [root, tab.relPath].join("/") : tab.path}
@@ -251,7 +248,9 @@ export default function DocumentPane({
             onRenamed={(path, title) => updateDoc(tab.id, { path, title })}
             onOpenTarget={(target) => {
               if (target.kind === "note") {
-                openDoc(makeNoteDoc(tab.vaultPath, target.path, target.title));
+                const owner = vaults.filter(vault => relativePathInsideVault(target.path, vault.path))
+                  .sort((a, b) => b.path.length - a.path.length)[0];
+                if (owner && !owner.private) openDoc(makeNoteDoc(owner.path, target.path, target.title));
                 return;
               }
               if (target.kind === "canvas") {

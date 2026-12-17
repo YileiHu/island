@@ -52,7 +52,7 @@ export default function ConfirmDialog({
       footer={
         <>
           <Button variant="secondary" size="sm" disabled={busy} onClick={onClose}>
-            {t["resources.cancel"]}
+            {t["common.cancel"]}
           </Button>
           <Button
             ref={confirmRef}

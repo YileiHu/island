@@ -1,26 +1,24 @@
 # 项目记忆
 
-> 最后核对：v2.3.3（2026-12-17）。
+> 最后核对：v2.3.4（2026-12-17）。
 
 ## 1. 当前状态
 
 - v2.3.3：Electron 43 / React 19 / TS / Vite / Tailwind / better-sqlite3；安卓同步任务、日记、照片。UI 手验。
-- 渲染层无 Node，DB / 文件走 `window.desktop` IPC。跨进程模型只在 `src/shared/models.ts`，`electron/database.ts` 映射为 camelCase + boolean。
-- 编辑器：Markdown 源码是唯一持久化；阅读 markdown-it、编辑 CodeMirror 6 decoration；块编辑走 `BlockSession` / container spec。frontmatter 在阅读与编辑视图都是只读卡片。
-- 笔记、PDF、白板、网页共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd`。每项最多属于一个收藏集。
-- 养成：能力是唯一评分锚点；等级 C–SSS 是唯一手动声明。挑战 / 赛季 / 作品 / 任务构成主流程；预测、自知度、说明书、他评、能力前置树、置信系统均已删除。
+- 渲染层只走 `window.desktop`。模型见 `src/shared/models.ts`，DB 映射在 `electron/database.ts`。
+- Markdown 源码持久化；阅读 markdown-it、编辑 CodeMirror 6、块编辑 BlockSession。frontmatter 只读。
+- 笔记、PDF共用 `GroupNavRow`，每项最多属于一个收藏集。
+- 养成：能力是唯一评分锚点；等级 C–SSS 是唯一手动声明。挑战 / 赛季 / 作品 / 任务构成主流程；预测 / 自知度 / 说明书 / 他评 / 前置树 / 置信系统均已删除。
 - 日记：独立私密仓库（`growth_diary_vault`），普通 Markdown `<vault>/<YYYY>/<YYYY-MM-DD>.md`，无 frontmatter、不进资料库 / SQLite / 养成备份；今天 / 归档两个侧栏页；编年史读取当年热力图。
 - 日记元数据：`diary-activity.json`（userData，日期 + 字数，锁定可读）；`<vault>/.vault-meta` 下 `diary-marks.json`（星标日期）与 `diary-names.json`（展示名，用于工具栏/归档/热力图）；侧车仅解锁态读写。
-- UI：语义 token，复用控件，`ItemRow` 行尾无操作，内容弹窗无删除。详见 `ui-kit.md`。
-- `workspace_v1` 恢复时过滤失效文件。
-- 数据：SQLite 只存索引与事务；收藏集 / 白板分组 / 日记星标用 `.vault-meta` sidecar；养成备份 `growth-backup` v5。
+- UI 见 `ui-kit.md`。工作区恢复过滤失效文件。SQLite 存索引与事务，收藏集、日记星标用 `.vault-meta`，养成备份 v5。
 - 独立仓库 `D:\MyDocuments\MyNotes` 收录 `ComputerScience/`、`GameDeveloping/`；`Life/` 被忽略，永不 `git add -f`。
 
 ## 2. 活约束 / 硬坑
 
 - 升级 Electron/重装依赖后须 `npm run rebuild` 重编 `better-sqlite3`。
 - Vite 固定 5173 且 `strictPort`；换端口会让 Electron 白屏。
-- 浮层按锚点定位（下方 `top`、上方 `bottom`），`max-height` 取该侧剩余空间。菜单高度只选方向，反推上限会因 border-box 差 1–2px 出现滚动条。
+- 浮层按锚点定位（下 top、上 bottom），max-height 取该侧余量，勿用菜单高度反推。
 - 路径比较必须走 `pathKey`/`normalizePath`；Windows/macOS 大小写不敏感。
 - 笔记保存要把真实 mtime 写进 DB，否则 watcher 会重复扫描。
 - 仅 `WorkspaceProvider.hydrate` 冷启动回日历。聚焦与托盘恢复保留现场，托盘重建用 `createWindow(true)` 传 `?restore-workspace=1`。
@@ -30,15 +28,20 @@
 - 白板标签用 `display:none` 隐藏；React Flow 会写内联 `visibility`，祖先 visibility 方案无效。
 - 资料库 `CanvasGroup`（侧栏分组）与画布 `CanvasGroup`（内部容器）是两个类型，不要混用。
 - 编辑器块编辑必须走 `BlockSession`/container spec；直接 focus 子编辑器会破坏选区恢复。
-- `LibraryRef` 仅 `note`/`canvas` 可读 `vaultPath`。网页资源不进 `vault_paths`，无路径、扫描、watcher 或私密逻辑。
-- 新增资料库来源复用上述分组、弹窗和拖拽组件。
-- `docs/reference/*` 是生成物；改源码后跑 `npm run docs`，不要手改。`DEFAULT_SETTINGS` / `SETTING_META` 里不能写行注释。
+- `LibraryRef` 仅 `note`/`canvas` 可读 `vaultPath`。
+- 新增来源复用上述分组、弹窗和拖拽组件。
+- `docs/reference/*` 是生成物；改源码后跑 `npm run docs`。`DEFAULT_SETTINGS` / `SETTING_META` 里不能写行注释。
 - 发布前核对 `release/latest.yml` 与实际安装包文件名（历史上出现过不一致）。
 
 更多见 [排错](../guides/troubleshooting.md)。
 
 ## 3. 最近决策
 
+- **D-233** 面包屑从侧栏入口起步，历史含收藏集与赛季。
+- **D-232** 养成与仓库共用侧栏和拖拽上下文，分区独立折叠，保留系统页导航。
+- **D-231** 移除网页资源库。独立 Whiteboards 目录改用单页分区，保留归属、置顶与折叠。
+
+- **D-230** 移除编年史能力曲线；快照保留。
 - **D-229** 侧栏和分屏共用 ResizeHandle，统一拖动反馈与键盘操作。
 - **D-228** 赛季随自然季度自动开季、结束和冻结。总结独立保存，未完成挑战可在本季续建。
 - **D-151** `PdfRepo` 独占 PDF 库运行态；扫描与监听绑定激活实例，过期任务不写索引、不清封面、不发事件。
@@ -91,7 +94,7 @@
 - **D-204** 侧栏切模块，页签按分屏、最近访问顺序回退。
 - **D-206** 工作区统一标签注册、会话与关闭检查。
 - **D-207** 能力、挑战、作品详情接入全局标签。
-- **D-208** 面包屑按收藏集或白板分组导航。
+- **D-208** 面包屑按收藏集或白板收藏集导航。
 - **D-209** 窗格导航、恢复标签、拖拽分屏。
 - **D-210** 设置、公告改用系统标签。
 - **D-211** 外壳与正文共用色板。

@@ -1,3 +1,4 @@
+import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -55,6 +56,8 @@ export default function PdfLibraryContent({
   const sortAnchorRef = useRef<HTMLButtonElement>(null);
   const gridScrollRef = useRef<HTMLDivElement>(null);
   const selectedCollection = cols.selected;
+  usePageScroll(gridScrollRef, !cols.loaded || pdf.search || !pdf.repoExists ? null
+    : JSON.stringify(["pdf", pdf.repoPath, cols.selectedId]));
   const rescan = () => { void pdf.rescan().catch(() => showToast(t["pdf.rescanFailed"], "error")); };
 
   // Drop collection membership for paths the last scan no longer returns.
@@ -178,6 +181,7 @@ export default function PdfLibraryContent({
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: (
       <LibraryTitle
+        kind="pdf"
         title={title}
         count={count}
         parent={selectedCollection ? {

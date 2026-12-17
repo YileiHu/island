@@ -1,3 +1,4 @@
+import { whiteboardsRoot } from "../../lib/api";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Layers, Frame, Lock, LockOpen } from "lucide-react";
 import { sortableInsertion } from "../../lib/sortableInsertion";
@@ -8,14 +9,12 @@ import { useVaultLock } from "../../lib/vaultLock";
 import { CollectionIcon } from "../../lib/collectionIcons";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useVaultIconPicker } from "../../lib/useIconPicker";
-import { librarySelectionKey, readLibrarySelection } from "../../lib/librarySelection";
 import EmptyState from "../EmptyState";
 import Button from "../Button";
 import NavItem from "../NavItem";
 import { SkeletonRows } from "../Skeleton";
 import CreateCollectionModal from "../CreateCollectionModal";
-import { SidebarNavigation } from "../Sidebar";
-import CollapsibleSidebar from "../CollapsibleSidebar";
+import { SidebarNavigation, SidebarSection, SidebarSectionHeading } from "../Sidebar";
 import type { VaultEntry } from "../../types";
 import type { LibraryRef } from "../../lib/workspace/types";
 import { libraryVaultPath, normalizePath } from "../../lib/workspace/types";
@@ -25,10 +24,9 @@ import type { CollectionData } from "../collectionTypes";
 import { useLibraryData } from "./LibraryDataProvider";
 import GroupNavRow from "./GroupNavRow";
 import CollectionSection from "./CollectionSection";
-import ResourceCollectionList from "./ResourceCollectionList";
 import { toNoteCollectionGroups, toPdfCollectionGroups, type LibraryGroup } from "./libraryGroups";
-import { LIBRARY_SOURCES } from "./librarySources";
-import { CANVAS_VIEW_ID, type NoteLibrary } from "./useNoteLibrary";
+import { LIBRARY_SOURCES } from "../../lib/librarySources";
+import { type NoteLibrary } from "./useNoteLibrary";
 
 function CollectionNavRow({
   name,
@@ -151,7 +149,8 @@ interface Props {
   onDeleteNoteCollection: (collection: CollectionData) => void;
   onRenamePdfCollection: (collection: PdfCollectionData) => void;
   onDeletePdfCollection: (collection: PdfCollectionData) => void;
-  onOpenCollections?: () => void;
+  active: boolean;
+  onOpenCollections: () => void;
 }
 
 export default function LibrarySidebar({
@@ -165,6 +164,7 @@ export default function LibrarySidebar({
   onDeleteNoteCollection,
   onRenamePdfCollection,
   onDeletePdfCollection,
+  active,
   onOpenCollections,
 }: Props) {
   const { t } = useT();
@@ -173,8 +173,7 @@ export default function LibrarySidebar({
   const { onContextMenu } = useContextMenu();
   const [creatingCollection, setCreatingCollection] = useState<"note" | "pdf" | null>(null);
   const pdfMode = library.kind === "pdf";
-  const resourcesMode = library.kind === "resources";
-  const { canvas, pdf, resourceLib } = useLibraryData();
+  const { canvas, canvasMode, pdf } = useLibraryData();
 
   const noteGroups = useMemo(
     () => toNoteCollectionGroups(note.collections),
@@ -201,215 +200,180 @@ export default function LibrarySidebar({
   // On a warm switch the previous vault's data stays mounted until the new
   // summary arrives. Never offer those collection actions under the new name.
   const loadingVault = (note.initialLoading && !note.shownVaultPath) || normalizePath(note.vaultPath) !== activePath;
-  const sourceLabel = pdfMode || resourcesMode
+  const sourceLabel = pdfMode
     ? t[LIBRARY_SOURCES[library.kind].labelKey]
     : currentVault?.name;
   const sourceRef = useRef<HTMLButtonElement>(null);
-  const selectionRequest = useRef(0);
 
   useEffect(() => {
     sourceRef.current?.scrollIntoView({ block: "nearest" });
-    return () => {
-      selectionRequest.current++;
-    };
-  }, [activePath, pdfMode, resourcesMode, vaults.length]);
+  }, [activePath, pdfMode, canvasMode, vaults.length]);
 
-  // A delayed last-view lookup must not override a more recent source click.
-  const openSource = async (source: LibraryRef) => {
-    const request = ++selectionRequest.current;
-    if (source.kind === "note") {
-      const lastView = await readLibrarySelection(librarySelectionKey("note", source.vaultPath));
-      if (request !== selectionRequest.current) return;
-      if (lastView === CANVAS_VIEW_ID) source = { ...source, kind: "canvas" };
-    }
+  const openSource = (source: LibraryRef) => {
     onSelectLibrary(source);
-    onOpenCollections?.();
-  };
-
-  // Collections are the web-resources grouping model, so selecting one also
-  // points the library at the resources source (the workspace sidebar uses this too).
-  const selectResourceCollection = (collectionId: number | null) => {
-    onSelectLibrary({ kind: "resources" });
-    resourceLib.setSelectedCollection(collectionId);
-    onOpenCollections?.();
+    onOpenCollections();
   };
 
   return (
-    <CollapsibleSidebar fill>
-      <div className="px-3 pb-1 text-caption font-medium text-tertiary">
-        {t["nav.library"]}
-      </div>
-      <SidebarNavigation className="max-h-[45%] shrink-0 space-y-0.5 overflow-y-auto pr-0.5">
-        {vaults.map((vault) => {
-          const selected = vault === currentVault;
-          const locked = vaultLock.isLocked(vault.path);
-          const lockAction = locked ? t["private.unlock"] : t["private.lockNow"];
-          return (
-            <div key={vault.path} className="flex items-center gap-1">
-              <NavItem
-                ref={selected ? sourceRef : undefined}
-                className="flex-1"
-                leading={<CollectionIcon icon={vaultIcons.iconFor(vault)} size={16} />}
-                onContextMenu={(event) => onContextMenu(event, [vaultIcons.itemFor(vault)])}
-                label={vault.name}
-                title={`${vault.name}\n${vault.path}`}
-                parentActive={selected}
-                aria-pressed={selected}
-                onClick={() => void openSource({ kind: "note", vaultPath: vault.path })}
-              />
-              {vaultLock.isPrivate(vault.path) && (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  title={lockAction}
-                  aria-label={`${lockAction} · ${vault.name}`}
-                  onClick={() => {
-                    if (locked) vaultLock.requestUnlock(vault.path, undefined, vault.name);
-                    else void vaultLock.lock(vault.path);
-                  }}
-                >
-                  {locked ? <Lock size={14} /> : <LockOpen size={14} />}
-                </Button>
-              )}
-            </div>
-          );
-        })}
-        <NavItem
-          ref={pdfMode ? sourceRef : undefined}
-          leading={<LIBRARY_SOURCES.pdf.icon size={16} />}
-          label={t[LIBRARY_SOURCES.pdf.labelKey]}
-          parentActive={pdfMode}
-          aria-pressed={pdfMode}
-          trailing={pdfAllCount}
-          onClick={() => void openSource({ kind: "pdf", repoPath: pdf.repoPath })}
-        />
-        <NavItem
-          ref={resourcesMode ? sourceRef : undefined}
-          leading={<LIBRARY_SOURCES.resources.icon size={16} />}
-          label={t[LIBRARY_SOURCES.resources.labelKey]}
-          parentActive={resourcesMode}
-          aria-pressed={resourcesMode}
-          trailing={resourceLib.totalCount}
-          onClick={() => void openSource({ kind: "resources" })}
-        />
-      </SidebarNavigation>
-      {vaults.length === 0 && <EmptyState size="card" text={t["library.emptyVaults"]} />}
-
-      {sourceLabel && (
-        <div className="mt-4 shrink-0 truncate px-3 pb-1 text-caption font-medium text-tertiary" data-tooltip={sourceLabel}>
-          {sourceLabel}
-        </div>
-      )}
-      <SidebarNavigation
-        key={pdfMode
-          ? `pdf:${library.kind === "pdf" ? library.repoPath : ""}`
-          : resourcesMode
-            ? "resources"
-            : `note:${note.shownVaultPath || note.vaultPath}`}
-        className="-ml-2 flex-shrink min-h-0 overflow-y-auto pl-2 pr-0.5 anim-fade-in"
+    <SidebarSection section="library" label={t["nav.library"]}>
+      {/* Size sources to their content, reserving two rows for the collection list
+          when space is tight. Whiteboards have no collection section. */}
+      <div className={sourceLabel
+        ? "grid min-h-0 grid-cols-1 grid-rows-[minmax(0,auto)_auto_minmax(4.25rem,1fr)]"
+        : "flex min-h-0 flex-col"}
       >
-        {currentVault && (
-          currentLocked ? (
-            <EmptyState
-              size="card"
-              icon={<Lock size={18} className="text-faint" />}
-              text={t["library.lockedSidebarHint"]}
+        <SidebarNavigation className="min-h-0 space-y-0.5 overflow-y-auto pr-0.5">
+          {vaults.map((vault) => {
+            const selected = vault === currentVault;
+            const locked = vaultLock.isLocked(vault.path);
+            const lockAction = locked ? t["private.unlock"] : t["private.lockNow"];
+            return (
+              <div key={vault.path} className="flex items-center gap-1">
+                <NavItem
+                  ref={selected ? sourceRef : undefined}
+                  className="flex-1"
+                  leading={<CollectionIcon icon={vaultIcons.iconFor(vault)} size={16} />}
+                  onContextMenu={(event) => onContextMenu(event, [vaultIcons.itemFor(vault)])}
+                  label={vault.name}
+                  title={`${vault.name}\n${vault.path}`}
+                  active={active && selected && (locked || loadingVault)}
+                  parentActive={active && selected && !locked && !loadingVault}
+                  aria-pressed={active && selected}
+                  onClick={() => void openSource({ kind: "note", vaultPath: vault.path })}
+                />
+                {vaultLock.isPrivate(vault.path) && (
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    title={lockAction}
+                    aria-label={`${lockAction} · ${vault.name}`}
+                    onClick={() => {
+                      if (locked) vaultLock.requestUnlock(vault.path, undefined, vault.name);
+                      else void vaultLock.lock(vault.path);
+                    }}
+                  >
+                    {locked ? <Lock size={14} /> : <LockOpen size={14} />}
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+          <NavItem
+            ref={pdfMode ? sourceRef : undefined}
+            leading={<LIBRARY_SOURCES.pdf.icon size={16} />}
+            label={t[LIBRARY_SOURCES.pdf.labelKey]}
+            parentActive={active && pdfMode}
+            aria-pressed={active && pdfMode}
+            trailing={pdfAllCount}
+            onClick={() => void openSource({ kind: "pdf", repoPath: pdf.repoPath })}
+          />
+          <NavItem
+            ref={canvasMode ? sourceRef : undefined}
+            leading={<Frame size={16} />}
+            label={t["canvas.section"]}
+            active={active && canvasMode}
+            aria-pressed={active && canvasMode}
+            trailing={canvas.files.length}
+            onClick={() => openSource({ kind: "canvas", vaultPath: whiteboardsRoot })}
+          />
+          {vaults.length === 0 && <EmptyState size="card" text={t["library.emptyVaults"]} />}
+        </SidebarNavigation>
+
+        {sourceLabel && (
+          <div className="mt-3 shrink-0">
+            <SidebarSectionHeading
+              label={sourceLabel}
+              add={pdfMode ? {
+                label: t["pdf.newCollection"],
+                onClick: () => setCreatingCollection("pdf"),
+                disabled: !pdfCols.loaded,
+              } : currentLocked || loadingVault ? undefined : {
+                label: t["collections.new"],
+                onClick: () => setCreatingCollection("note"),
+              }}
             />
-          ) : loadingVault ? (
-            <SkeletonRows count={3} />
-          ) : (
-            <>
-              <NavItem
-                onClick={() => {
-                  onSelectLibrary({ kind: "note", vaultPath: note.vaultPath });
-                  note.selectCollection(null);
-                  onOpenCollections?.();
-                }}
-                active={library.kind === "note" && note.selectedCollectionId === null}
-                className="mb-1"
-                leading={<Layers size={16} />}
-                label={t[LIBRARY_SOURCES.note.allLabelKey]}
-                trailing={note.sortedNotes.length}
+          </div>
+        )}
+        <SidebarNavigation
+          key={pdfMode
+            ? `pdf:${library.kind === "pdf" ? library.repoPath : ""}`
+              : `note:${note.shownVaultPath || note.vaultPath}`}
+          className="-ml-2 min-h-0 overflow-y-auto pl-2 pr-0.5 anim-fade-in"
+        >
+          {currentVault && (
+            currentLocked ? (
+              <EmptyState
+                size="card"
+                icon={<Lock size={18} className="text-faint" />}
+                text={t["library.lockedSidebarHint"]}
               />
-              {note.vaultPath && (
+            ) : loadingVault ? (
+              <SkeletonRows count={3} />
+            ) : (
+              <>
                 <NavItem
                   onClick={() => {
-                    note.selectCanvasView();
-                    onSelectLibrary({ kind: "canvas", vaultPath: note.vaultPath });
-                    onOpenCollections?.();
+                    onSelectLibrary({ kind: "note", vaultPath: note.vaultPath });
+                    note.selectCollection(null);
+                    onOpenCollections();
                   }}
-                  active={library.kind === "canvas"}
-                  className="mb-1"
-                  leading={<Frame size={16} />}
-                  label={t[LIBRARY_SOURCES.canvas.labelKey]}
-                  trailing={canvas.files.length}
+                  active={active && library.kind === "note" && note.selectedCollectionId === null}
+                  className="mb-0.5"
+                  leading={<Layers size={16} />}
+                  label={t[LIBRARY_SOURCES.note.allLabelKey]}
+                  trailing={note.sortedNotes.length}
                 />
-              )}
-              <CollectionSection
-                ids={noteIds}
-                emptyText={t["collections.emptyHint"]}
-                createTitle={t["collections.new"]}
-                onCreate={() => setCreatingCollection("note")}
-              >
-                {noteGroups.map((group, index) => (
-                  <NoteCollectionRow
+                <CollectionSection ids={noteIds}>
+                  {noteGroups.map((group, index) => (
+                    <NoteCollectionRow
+                      key={group.id}
+                      group={group}
+                      selected={active && library.kind === "note" && note.selectedCollectionId === group.id}
+                      index={index}
+                      onSelect={() => {
+                        onSelectLibrary({ kind: "note", vaultPath: note.vaultPath });
+                        note.selectCollection(group.id);
+                        note.setSearchQuery("");
+                        onOpenCollections();
+                      }}
+                      onRename={() => onRenameNoteCollection(group.source)}
+                      onDelete={() => onDeleteNoteCollection(group.source)}
+                      onSetIcon={(icon) => note.handleSetCollectionIcon(group.id, icon)}
+                    />
+                  ))}
+                </CollectionSection>
+              </>
+            )
+          )}
+
+          {pdfMode && (
+            <>
+              <NavItem
+                onClick={() => { pdfCols.selectCollection(null); onOpenCollections(); }}
+                active={active && pdfCols.selectedId === null}
+                className="mb-0.5"
+                leading={<Layers size={16} />}
+                label={t[LIBRARY_SOURCES.pdf.allLabelKey]}
+                trailing={pdfAllCount}
+              />
+              <CollectionSection ids={pdfIds}>
+                {pdfGroups.map((group, index) => (
+                  <PdfCollectionRow
                     key={group.id}
                     group={group}
-                    selected={library.kind === "note" && note.selectedCollectionId === group.id}
+                    selected={active && pdfCols.selectedId === group.id}
                     index={index}
-                    onSelect={() => {
-                      onSelectLibrary({ kind: "note", vaultPath: note.vaultPath });
-                      note.selectCollection(group.id);
-                      note.setSearchQuery("");
-                      onOpenCollections?.();
-                    }}
-                    onRename={() => onRenameNoteCollection(group.source)}
-                    onDelete={() => onDeleteNoteCollection(group.source)}
-                    onSetIcon={(icon) => note.handleSetCollectionIcon(group.id, icon)}
+                    onSelect={() => { pdfCols.selectCollection(group.id); onOpenCollections(); }}
+                    onRename={() => onRenamePdfCollection(group.source)}
+                    onDelete={() => onDeletePdfCollection(group.source)}
+                    onSetIcon={(icon) => pdfCols.setCollectionIcon(group.id, icon)}
                   />
                 ))}
               </CollectionSection>
             </>
-          )
-        )}
-
-        {resourcesMode && (
-          <ResourceCollectionList resourceLib={resourceLib} onSelectCollection={selectResourceCollection} />
-        )}
-
-        {pdfMode && (
-          <>
-            <NavItem
-              onClick={() => { pdfCols.selectCollection(null); onOpenCollections?.(); }}
-              active={pdfCols.selectedId === null}
-              className="mb-1"
-              leading={<Layers size={16} />}
-              label={t[LIBRARY_SOURCES.pdf.allLabelKey]}
-              trailing={pdfAllCount}
-            />
-            <CollectionSection
-              ids={pdfIds}
-              emptyText={t["collections.emptyHint"]}
-              createTitle={t["pdf.newCollection"]}
-              createDisabled={!pdfCols.loaded}
-              onCreate={() => setCreatingCollection("pdf")}
-            >
-              {pdfGroups.map((group, index) => (
-                <PdfCollectionRow
-                  key={group.id}
-                  group={group}
-                  selected={pdfCols.selectedId === group.id}
-                  index={index}
-                  onSelect={() => { pdfCols.selectCollection(group.id); onOpenCollections?.(); }}
-                  onRename={() => onRenamePdfCollection(group.source)}
-                  onDelete={() => onDeletePdfCollection(group.source)}
-                  onSetIcon={(icon) => pdfCols.setCollectionIcon(group.id, icon)}
-                />
-              ))}
-            </CollectionSection>
-          </>
-        )}
-      </SidebarNavigation>
+          )}
+        </SidebarNavigation>
+      </div>
       {/* Creation lives in the section header now; the dialogs portal out, so
           keeping them inside the sidebar subtree costs no layout. */}
       {vaultIcons.picker}
@@ -433,6 +397,6 @@ export default function LibrarySidebar({
           onClose={() => setCreatingCollection(null)}
         />
       )}
-    </CollapsibleSidebar>
+    </SidebarSection>
   );
 }

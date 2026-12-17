@@ -1,3 +1,4 @@
+import { whiteboardsRoot } from "../../lib/api";
 import { parseCanvas, type CanvasDoc } from "../../lib/canvas/model";
 import {
   CANVAS_CHANGED_EVENT,
@@ -155,11 +156,11 @@ function resolveCanvasFile(target: string, vaultPath: string, files: CanvasFile[
 }
 
 async function loadCanvas(ctx: EmbedContext, target: string): Promise<EmbedLoadResult> {
-  const files = await canvasList(ctx.vaultPath);
-  const file = resolveCanvasFile(target, ctx.vaultPath, files);
+  const files = await canvasList(whiteboardsRoot);
+  const file = resolveCanvasFile(target, whiteboardsRoot, files);
   if (!file) return { status: "missing" };
   const key = normalizePath(file.path);
-  const vaultKey = normalizePath(ctx.vaultPath);
+  const vaultKey = normalizePath(whiteboardsRoot);
   let cached = canvasDocCache.get(key);
   if (!cached) {
     const promise = (async (): Promise<EmbedLoadResult> => {

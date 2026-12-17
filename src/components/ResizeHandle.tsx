@@ -67,6 +67,7 @@ export default function ResizeHandle({ unit, onPreview, ...separator }: Props) {
   return (
     <div
       {...resizeSeparator({ ...separator, value: Math.round(value) })}
+      style={unit === "px" ? { WebkitAppRegion: "no-drag" } as React.CSSProperties : undefined}
       onPointerDown={start}
       onPointerMove={move}
       onPointerUp={finish}

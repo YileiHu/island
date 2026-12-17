@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { GlobalFileHit, GlobalFileQuery, Resource } from "../shared/models";
+import type { GlobalFileHit, GlobalFileQuery } from "../shared/models";
 import type { WorkspaceTab } from "./workspace/types";
 import { normalizePath } from "./paths";
 import { useDebouncedValue } from "./useDebouncedValue";
@@ -37,23 +37,8 @@ export function useSearchInput(value: string, composing: boolean) {
 
 // Revalidate the small recent list against current roots and private markers.
 // Never read a document body just to display an entry.
-export function useSearchSources(recent: WorkspaceTab[], fetchResources: boolean) {
-  const [resources, setResources] = useState<Resource[]>();
+export function useSearchSources(recent: WorkspaceTab[]) {
   const [files, setFiles] = useState<Set<string>>();
-  const { t } = useT();
-  const toast = useToast();
-  useEffect(() => {
-    if (!fetchResources || resources) return;
-    let stale = false;
-    window.desktop.getResources().then((items: Resource[]) => {
-      if (!stale) setResources(items);
-    }).catch(() => {
-      if (stale) return;
-      setResources([]);
-      toast(t["resources.loadFailed"], "error");
-    });
-    return () => { stale = true; };
-  }, [fetchResources, resources, t, toast]);
   useEffect(() => {
     let stale = false;
     const grouped = new Map<string, string[]>();
@@ -70,7 +55,7 @@ export function useSearchSources(recent: WorkspaceTab[], fetchResources: boolean
     });
     return () => { stale = true; };
   }, [recent]);
-  return { resources, files };
+  return { files };
 }
 
 // Resolve only the collection sidecars of vaults represented in the note results.

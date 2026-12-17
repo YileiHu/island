@@ -218,6 +218,11 @@ export function seasonTimeline(seasons: GrowthSeason[]): GrowthSeason[] {
   );
 }
 
+/** The season landing page and history replay must resolve missing IDs identically. */
+export function defaultGrowthSeason(seasons: GrowthSeason[]) {
+  return currentGrowthSeason(seasons) ?? seasonTimeline(seasons)[seasons.length - 1] ?? null;
+}
+
 /** 1-based ordinal of a season among all seasons ever opened. */
 export function seasonOrdinalOf(
   seasons: GrowthSeason[],
@@ -301,61 +306,3 @@ export function plainTextExcerpt(source: string, max = 120): string {
   return `${text.slice(0, max).trimEnd()}…`;
 }
 
-// ---- Chronicle (P4) ----
-
-export interface CurvePoint {
-  /** Local YYYY-MM. */
-  month: string;
-  /** Mean level score of every capability with a snapshot by that month end. */
-  score: number | null;
-  count: number;
-}
-
-/**
- * Month-end "where was I" curve: for each month, take the latest snapshot per
- * capability that existed by then and average the level centres. A capability
- * only joins the average after its first snapshot, so a new one never drags
- * earlier months down.
- */
-function monthEndPoints(
-  snapshots: GrowthSnapshot[],
-  months: Array<{ year: number; month: number }>,
-): CurvePoint[] {
-  return months.map(({ year, month }) => {
-    const monthEndMs = new Date(year, month + 1, 1).getTime();
-    const latest = new Map<number, { ms: number; level: number }>();
-    for (const snapshot of snapshots) {
-      const at = parseSqliteTime(snapshot.takenAt);
-      if (at === null || at >= monthEndMs) continue;
-      const previous = latest.get(snapshot.capabilityId);
-      // The caller's order is not part of the contract: keep the newest row.
-      if (!previous || at >= previous.ms) {
-        latest.set(snapshot.capabilityId, { ms: at, level: snapshot.level });
-      }
-    }
-    let total = 0;
-    for (const entry of latest.values()) total += levelScore(entry.level);
-    return {
-      month: `${year}-${String(month + 1).padStart(2, "0")}`,
-      score: latest.size === 0 ? null : total / latest.size,
-      count: latest.size,
-    };
-  });
-}
-
-/**
- * Calendar year curve, January to December. The current year stops at the
- * current month so future months are not back-filled with today's score.
- */
-export function yearCurve(
-  snapshots: GrowthSnapshot[],
-  year: number,
-  now = Date.now(),
-): CurvePoint[] {
-  const current = new Date(now);
-  if (year > current.getFullYear()) return [];
-  const lastMonth = current.getFullYear() === year ? current.getMonth() : 11;
-  const months: Array<{ year: number; month: number }> = [];
-  for (let month = 0; month <= lastMonth; month += 1) months.push({ year, month });
-  return monthEndPoints(snapshots, months);
-}

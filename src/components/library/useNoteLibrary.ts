@@ -9,10 +9,6 @@ import { librarySelectionKey, readLibrarySelection, writeLibrarySelection } from
 import type { NoteBrief, NoteListChanges } from "../../shared/models";
 import { noteKey, normalizePath } from "../../lib/workspace/types";
 
-// Sentinel stored in the per-vault `last_coll_*` setting. The whiteboard view is
-// selectable exactly like a collection, so it shares the same memory slot.
-export const CANVAS_VIEW_ID = "__canvas__";
-
 // Patch the in-memory list instead of re-reading the vault: keep unchanged
 // rows (and their object identity), drop deletions, replace/append upserts.
 function mergeNoteChanges(prev: NoteBrief[], changes: NoteListChanges): NoteBrief[] {
@@ -250,14 +246,6 @@ export function useNoteLibrary(vaultPath: string) {
     if (vaultPath) void writeLibrarySelection(librarySelectionKey("note", vaultPath), id ?? "");
   }, [setSelectedCollectionId, vaultPath]);
 
-  // Whiteboards are a view, not a collection, but they occupy the same slot in
-  // the per-vault selection memory so switching vaults restores the last view.
-  const selectCanvasView = useCallback(() => {
-    setSelectedCollectionId(null);
-    setSearchQuery("");
-    if (vaultPath) void writeLibrarySelection(librarySelectionKey("note", vaultPath), CANVAS_VIEW_ID);
-  }, [setSelectedCollectionId, vaultPath]);
-
   // Collection (root list or group) that contains an absolute note path
   const findCollectionForNote = useCallback((absPath: string) => {
     const rel = noteKey(toRelativePath(absPath, viewVaultPath));
@@ -295,7 +283,6 @@ export function useNoteLibrary(vaultPath: string) {
     searchQuery,
     setSearchQuery,
     selectCollection,
-    selectCanvasView,
     findCollectionForNote,
     loadNotes,
     reload: () => setReloadKey((key) => key + 1),

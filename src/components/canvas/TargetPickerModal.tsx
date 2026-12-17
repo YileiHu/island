@@ -10,6 +10,7 @@ import { useT } from "../../i18n";
 import type { CanvasTarget } from "../../lib/canvas/model";
 import { normalizeTargetUrl } from "../../lib/canvas/targets";
 import { normalizePath, toRelativePath } from "../../lib/paths";
+import { useLibraryData } from "../library/LibraryDataProvider";
 import type { CanvasFile, NoteBrief, PdfDocument } from "../../shared/models";
 import Button from "../Button";
 import SearchInput from "../SearchInput";
@@ -37,6 +38,7 @@ export default function TargetPickerModal({ vaultPath, currentCanvasPath, onPick
   const listId = useId();
   const [tab, setTab] = useState<Tab | null>(null);
   const [query, setQuery] = useState("");
+  const { vaults } = useLibraryData();
   const [notes, setNotes] = useState<NoteBrief[]>([]);
   const [pdfs, setPdfs] = useState<PdfDocument[]>([]);
   const [canvases, setCanvases] = useState<CanvasFile[]>([]);
@@ -50,7 +52,8 @@ export default function TargetPickerModal({ vaultPath, currentCanvasPath, onPick
     setLoading(true);
     setFailed(false);
     void Promise.all([
-      window.desktop.getNoteList(vaultPath),
+      Promise.all(vaults.filter(vault => !vault.private)
+        .map(vault => window.desktop.getNoteList(vault.path).catch(() => []))).then(rows => rows.flat()),
       window.desktop.listPdfs(),
       window.desktop.listCanvases(vaultPath),
     ])
@@ -71,7 +74,7 @@ export default function TargetPickerModal({ vaultPath, currentCanvasPath, onPick
     return () => {
       cancelled = true;
     };
-  }, [currentCanvasPath, vaultPath]);
+  }, [currentCanvasPath, vaultPath, vaults]);
 
   const terms = useMemo(() => searchTerms(query), [query]);
   const groups = useMemo(() => {

@@ -1,5 +1,5 @@
 import { SEASON_RANKS, seasonRankDisplayIndex, seasonRankTotal } from "../../shared/seasonRank";
-import { currentGrowthSeason } from "../../lib/growth";
+import { currentGrowthSeason, defaultGrowthSeason } from "../../lib/growth";
 import { createContext, useContext, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import ConfirmDialog from "../ConfirmDialog";
 import { useT } from "../../i18n";
@@ -62,7 +62,10 @@ function useGrowthController(active: boolean) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [version, setVersion] = useState(0);
   const { state: { growthView: view }, setGrowthView: setView } = workspace;
-  const [challengeFocus, setChallengeFocus] = useState<number | null>(null);
+  const challengeFocus = workspace.state.seasonId;
+  const setChallengeFocus = useCallback((id: number | null) => {
+    setView("challenges", id ?? defaultGrowthSeason(data?.seasons ?? [])?.id ?? null);
+  }, [data, setView]);
   const [filterDomainId, setFilterDomainId] = useState<number | null>(null);
   const [challengeEdit, setChallengeEdit] = useState<{
     template?: GrowthChallenge;
@@ -117,13 +120,11 @@ function useGrowthController(active: boolean) {
   }, []);
   const { openDoc, state, updateDoc, invalidateDocs, prepareClose, showModule } = workspace;
   const visit = useCallback((next: GrowthViewKey, seasonId: number | null = null) => {
-    if (next !== view || seasonId !== null) setChallengeFocus(seasonId);
-    if (next !== view) {
-      if (next === "capabilities") setFilterDomainId(null);
-      setView(next);
-    }
+    if (next !== view && next === "capabilities") setFilterDomainId(null);
+    if (next === "challenges") setChallengeFocus(seasonId);
+    else if (next !== view) setView(next);
     showModule("growth");
-  }, [showModule, view, setView]);
+  }, [showModule, view, setView, setChallengeFocus]);
   const openChallenge = useCallback((item: GrowthChallenge) => {
     openDoc(makeGrowthTab("challenge", item.id, item.createdAt, item.title));
   }, [openDoc]);
@@ -311,6 +312,11 @@ function useGrowthController(active: boolean) {
   }, [bump]);
   const seasons = data?.seasons ?? [];
   const currentSeason = currentGrowthSeason(seasons);
+  useEffect(() => {
+    if (!active || view !== "challenges" || !loaded || loadFailed) return;
+    if ((!seasons.length && challengeFocus === null) || seasons.some(item => item.id === challengeFocus)) return;
+    setView("challenges", defaultGrowthSeason(seasons)?.id ?? null, true);
+  }, [active, view, loaded, loadFailed, seasons, challengeFocus, setView]);
   useEffect(() => {
     if (!active || !currentSeason) return;
     const key = "growth.lastSeason";

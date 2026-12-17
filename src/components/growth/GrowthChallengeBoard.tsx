@@ -1,3 +1,4 @@
+import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -27,6 +28,7 @@ import { useToast } from "../../lib/toast";
 import {
   artifactDateForSeason,
   currentGrowthSeason,
+  defaultGrowthSeason,
   seasonEnded,
   plainTextExcerpt,
   seasonArtifacts as seasonArtifactsFor,
@@ -167,11 +169,11 @@ export default function GrowthChallengeBoard({
   const activeSeason = useMemo(
     () =>
       seasons.find((season) => season.id === selectedSeasonId) ??
-      currentSeason ??
-      seasonHistory[seasonHistory.length - 1] ??
-      null,
-    [seasons, selectedSeasonId, currentSeason, seasonHistory],
+      defaultGrowthSeason(seasons),
+    [seasons, selectedSeasonId],
   );
+  const scrollRef = useRef<HTMLDivElement>(null);
+  usePageScroll(scrollRef, activeSeason ? "season:" + activeSeason.id : null);
   const seasonChallenges = useMemo(
     () =>
       activeSeason ? challenges.filter((item) => item.seasonId === activeSeason.id) : challenges,
@@ -464,7 +466,7 @@ export default function GrowthChallengeBoard({
   );
 
   return (
-    <div className="mx-auto h-full w-full max-w-screen-2xl overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable]">
+    <div ref={scrollRef} className="mx-auto h-full w-full max-w-screen-2xl overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable]">
       {content ?? (
         <GrowthEmptyGuide
           center

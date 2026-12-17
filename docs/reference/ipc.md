@@ -7,33 +7,19 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**148**（invoke 136 / event 12）
-- main 处理器：**136**
+- Renderer 方法：**135**（invoke 123 / event 12）
+- main 处理器：**123**
 - main 推送事件：**12**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
 
 ## Renderer 方法
 
-### Resources (single-assignment collections)
+### API
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
-| `addResource` | `resources:add` | renderer → main | url: string, title: string, notes: string, collectionId: number \| null, description: string | ✓ |
-| `getResources` | `resources:list` | renderer → main | — | ✓ |
-| `updateResource` | `resources:update` | renderer → main | id: number, url: string, title: string, notes: string, collectionId: number \| null, description: string | ✓ |
-| `deleteResource` | `resources:delete` | renderer → main | id: number | ✓ |
-| `moveResourcesToCollection` | `resources:move-to-collection` | renderer → main | ids: number[], collectionId: number \| null | ✓ |
-| `searchResources` | `resources:search` | renderer → main | query: string | ✓ |
-| `reorderResources` | `resources:reorder` | renderer → main | orderedIds: number[] | ✓ |
-| `getResourceCollections` | `resource-collections:list` | renderer → main | — | ✓ |
-| `createResourceCollection` | `resource-collections:create` | renderer → main | name: string, icon = "" | ✓ |
-| `renameResourceCollection` | `resource-collections:rename` | renderer → main | id: number, name: string | ✓ |
-| `setResourceCollectionIcon` | `resource-collections:set-icon` | renderer → main | id: number, icon: string | ✓ |
-| `reorderResourceCollections` | `resource-collections:reorder` | renderer → main | orderedIds: number[] | ✓ |
-| `deleteResourceCollection` | `resource-collections:delete` | renderer → main | id: number | ✓ |
-| `fetchPageMetadata` | `fetch:metadata` | renderer → main | url: string | ✓ |
-| `openUrl` | `resources:open-url` | renderer → main | url: string | ✓ |
+| `openUrl` | `shell:open-url` | renderer → main | url: string | ✓ |
 
 ### Vault notes
 
@@ -84,6 +70,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
+| `getWhiteboardsRoot` | `whiteboards:root` | renderer → main | — | ✓ |
 | `listCanvases` | `canvas:list` | renderer → main | vaultPath: string | ✓ |
 | `readCanvas` | `canvas:read` | renderer → main | canvasPath: string | ✓ |
 | `saveCanvas` | `canvas:save` | renderer → main | canvasPath: string, json: string, expectedModifiedAt: number \| null | ✓ |
@@ -255,8 +242,8 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `closeWindow` | `window:close` | renderer → main | — | ✓ |
 | `finishWorkspaceClose` | `window:finish-close` | renderer → main | approved: boolean | ✓ |
 | `onPrepareWorkspaceClose` | `window:prepare-close` | main → renderer | callback: () => void | — |
-| `isMaximized` | `window:is-maximized` | renderer → main | — | ✓ |
-| `onMaximizeChange` | `window:maximize-change` | main → renderer | callback: (maximized: boolean) => void | — |
+| `getWindowFrame` | `window:frame-state` | renderer → main | — | ✓ |
+| `onWindowFrameChange` | `window:frame-change` | main → renderer | callback: (frame: WindowFrameState) => void | — |
 
 ## main 推送事件
 
@@ -272,5 +259,5 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `vault:privacy-changed` | ✓ | `onVaultPrivacyChanged` |
 | `vault:unlocked` | ✓ | `onVaultUnlocked` |
 | `vault:updated` | ✓ | `onVaultUpdated` |
-| `window:maximize-change` | ✓ | `onMaximizeChange` |
+| `window:frame-change` | ✓ | `onWindowFrameChange` |
 | `window:prepare-close` | ✓ | `onPrepareWorkspaceClose` |

@@ -61,12 +61,13 @@
 | [SearchResultRow.tsx](../../src/components/SearchResultRow.tsx) | `SearchResultRow` |
 | [SectionAddButton.tsx](../../src/components/SectionAddButton.tsx) | `SectionAddAction`, `SectionAddButton` |
 | [SectionCard.tsx](../../src/components/SectionCard.tsx) | `SectionCard` |
+| [SectionHeading.tsx](../../src/components/SectionHeading.tsx) | `SectionHeading` |
 | [SegmentedToggle.tsx](../../src/components/SegmentedToggle.tsx) | `SegmentedOption`, `SegmentedToggle` |
 | [SelectButton.tsx](../../src/components/SelectButton.tsx) | `SelectButton`, `SelectGroup`, `SelectOption` |
 | [SelectModeButton.tsx](../../src/components/SelectModeButton.tsx) | `SelectModeButton` |
 | [SelectionCheck.tsx](../../src/components/SelectionCheck.tsx) | `SelectionCheck` |
 | [Settings.tsx](../../src/components/Settings.tsx) | `Settings` |
-| [Sidebar.tsx](../../src/components/Sidebar.tsx) | `Sidebar`, `SidebarNavigation` |
+| [Sidebar.tsx](../../src/components/Sidebar.tsx) | `Sidebar`, `SidebarNavigation`, `SidebarSection`, `SidebarSectionHeading` |
 | [Skeleton.tsx](../../src/components/Skeleton.tsx) | `Skeleton`, `SkeletonRows` |
 | [Slider.tsx](../../src/components/Slider.tsx) | `Slider` |
 | [SortableList.tsx](../../src/components/SortableList.tsx) | `ExternalDrop`, `SortableList` |
@@ -89,7 +90,7 @@
 
 | 文件 | 导出 |
 |---|---|
-| [api.ts](../../src/lib/api.ts) | `isPdfScanSuperseded` |
+| [api.ts](../../src/lib/api.ts) | `isPdfScanSuperseded`, `loadLibraryRoots`, `whiteboardsRoot` |
 | [events.ts](../../src/lib/canvas/events.ts) | `CANVAS_CHANGED_EVENT`, `CANVAS_SAVED_EVENT`, `CanvasChangeDetail`, `CanvasSavedDetail`, `notifyCanvasChanged`, `notifyCanvasSaved` |
 | [geometry.ts](../../src/lib/canvas/geometry.ts) | `AlignMode`, `DistributeMode`, `alignNodes`, `bounds`, `distributeNodes` |
 | [graph.ts](../../src/lib/canvas/graph.ts) | `CanvasEdgePatch`, `CanvasGroupPatch`, `CanvasNodePatch`, `DuplicateNodesResult`, `NodeMove`, `addEdge`, `addGroup`, `addNode`, `duplicateNodes`, `findEdge`, `findGroup`, `findNode`, `hasConnection`, `removeEdges`, `removeGroups`, `removeNodes`, `updateEdge`, `updateGroup`, `updateGroups`, `updateNode`, `updateNodes` |
@@ -109,8 +110,10 @@
 | [displayTitle.ts](../../src/lib/displayTitle.ts) | `DISPLAY_TITLE_FONT_FAMILY`, `DisplayTitleTier`, `displayTitleStyle`, `displayTitleTierClass`, `seasonTitleStyle` |
 | [documentPreload.ts](../../src/lib/documentPreload.ts) | `documentModules`, `preloadOnHover` |
 | [format.ts](../../src/lib/format.ts) | `formatFileSize` |
-| [growth.ts](../../src/lib/growth.ts) | `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `currentGrowthSeason`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `plainTextExcerpt`, `scoreLevel`, `seasonArtifacts`, `seasonEnded`, `seasonOrdinalOf`, `seasonTimeline`, `splitSeasonTitle`, `yearCurve` |
+| [growth.ts](../../src/lib/growth.ts) | `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `currentGrowthSeason`, `daysSince`, `defaultGrowthSeason`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `plainTextExcerpt`, `scoreLevel`, `seasonArtifacts`, `seasonEnded`, `seasonOrdinalOf`, `seasonTimeline`, `splitSeasonTitle` |
+| [growthViewMeta.ts](../../src/lib/growthViewMeta.ts) | `GROWTH_VIEW_META` |
 | [librarySelection.ts](../../src/lib/librarySelection.ts) | `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection` |
+| [librarySources.ts](../../src/lib/librarySources.ts) | `LIBRARY_SOURCES`, `LibrarySourceDef`, `LibrarySourceKind`, `librarySourceIcon` |
 | [loadTiming.ts](../../src/lib/loadTiming.ts) | `startLoad` |
 | [modalStack.ts](../../src/lib/modalStack.ts) | `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer` |
 | [motion.ts](../../src/lib/motion.ts) | `prefersReducedMotion`, `scrollBehavior` |
@@ -154,10 +157,11 @@
 | [vaultLock.tsx](../../src/lib/vaultLock.tsx) | `VaultLockProvider`, `useVaultLock` |
 | [vaults.ts](../../src/lib/vaults.ts) | `persistVaultEntries`, `readVaultEntriesCache`, `useVaultEntries`, `writeVaultEntriesCache` |
 | [WorkspaceProvider.tsx](../../src/lib/workspace/WorkspaceProvider.tsx) | `WorkspaceProvider`, `useWorkspace` |
-| [navigation.ts](../../src/lib/workspace/navigation.ts) | `Runtime`, `SPLIT_DEFAULT_RATIO`, `SPLIT_MIN_RATIO`, `canNavigate`, `clampRatio`, `forgetLibraries`, `navigate`, `place`, `renameHistory`, `runtime`, `track` |
+| [navigation.ts](../../src/lib/workspace/navigation.ts) | `Runtime`, `SPLIT_DEFAULT_RATIO`, `SPLIT_MIN_RATIO`, `canNavigate`, `clampRatio`, `forgetLibraries`, `navigate`, `place`, `renameHistory`, `resolvePage`, `runtime`, `sameLibrary`, `track` |
 | [sessions.tsx](../../src/lib/workspace/sessions.tsx) | `CloseGuard`, `DirtyContext`, `TabSession`, `TabSessionContext`, `createSessionSlot`, `useTabGuard` |
 | [tabRegistry.ts](../../src/lib/workspace/tabRegistry.ts) | `SYSTEM_PAGES`, `TabPatch`, `resolveGrowthTab`, `restoreTab`, `tabBehavior` |
 | [types.ts](../../src/lib/workspace/types.ts) | `CanvasDocTab`, `FileTab`, `GrowthDetailKind`, `GrowthTab`, `GrowthViewKey`, `LibraryRef`, `ModuleId`, `NoteDocTab`, `PaneProps`, `PaneSide`, `PdfDocTab`, `SplitState`, `SystemPage`, `SystemTab`, `WorkspaceState`, `WorkspaceTab`, `canvasDocId`, `growthTabId`, `initialWorkspaceState`, `libraryVaultPath`, `makeCanvasDoc`, `makeGrowthTab`, `makeNoteDoc`, `makePdfDoc`, `makeSystemTab`, `normalizePath`, `noteDocId`, `noteKey`, `pdfDocId` |
+| [usePageScroll.ts](../../src/lib/workspace/usePageScroll.ts) | `usePageScroll` |
 | [useSplitMenu.tsx](../../src/lib/workspace/useSplitMenu.tsx) | `useSplitMenu` |
 | [useTabDrop.ts](../../src/lib/workspace/useTabDrop.ts) | `useTabDrop` |
 | [useTabLifecycle.tsx](../../src/lib/workspace/useTabLifecycle.tsx) | `useTabLifecycle` |
@@ -179,7 +183,6 @@
 | [components/library/useLibraryDnd.ts](../../src/components/library/useLibraryDnd.ts) | `useLibraryDnd` |
 | [components/library/useNoteLibrary.ts](../../src/components/library/useNoteLibrary.ts) | `useNoteLibrary` |
 | [components/library/useNotePdfDialogs.ts](../../src/components/library/useNotePdfDialogs.ts) | `useNotePdfDialogs` |
-| [components/library/useResourceLibrary.ts](../../src/components/library/useResourceLibrary.ts) | `useResourceLibrary` |
 | [components/pdf/PdfDocumentsProvider.tsx](../../src/components/pdf/PdfDocumentsProvider.tsx) | `usePdfDocuments` |
 | [components/pdf/usePdfCollections.ts](../../src/components/pdf/usePdfCollections.ts) | `usePdfCollections` |
 | [components/pdf/usePdfLibrary.ts](../../src/components/pdf/usePdfLibrary.ts) | `usePdfLibrary` |

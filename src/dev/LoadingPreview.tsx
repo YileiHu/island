@@ -166,7 +166,7 @@ function SaveSample() {
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 pb-5 pt-3">
         <Button size="sm" disabled={state === "saving"} className="min-w-28" onClick={() => setState("saving")}>
           {state === "saving" ? <><Spinner size={14} />{t["editor.saving"]}</>
-            : state === "saved" ? <><Check size={14} />{t["settings.saved"]}</> : t["resources.save"]}
+            : state === "saved" ? <><Check size={14} />{t["settings.saved"]}</> : t["common.save"]}
         </Button>
         <p className="text-center text-caption text-muted">{copy.saveHint}</p>
       </div>
