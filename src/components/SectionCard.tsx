@@ -23,7 +23,7 @@ interface Props {
    */
   headerClickToggles?: boolean;
   headerRef?: (node: HTMLDivElement | null) => void;
-  headerProps?: HTMLAttributes<HTMLDivElement>;
+  headerProps?: Omit<HTMLAttributes<HTMLDivElement>, "title">;
   onHeaderContextMenu?: (event: React.MouseEvent) => void;
   bodyClassName?: string;
   bodyRef?: Ref<HTMLDivElement>;

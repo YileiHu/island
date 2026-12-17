@@ -13,20 +13,6 @@ export function CapabilityLaurels({ children }: { children: ReactNode }) {
   );
 }
 
-export default function CapabilityHeading({ title }: { title: string }) {
-  return (
-    <h2 className="mb-3 flex min-w-0 items-center gap-3 text-tertiary">
-      <DiamondRule />
-      <CapabilityLaurels>
-        <DisplayTitle as="span" tier="s" glowColor="var(--accent-muted)" title={title} className="truncate text-primary">
-          {title}
-        </DisplayTitle>
-      </CapabilityLaurels>
-      <DiamondRule mirror />
-    </h2>
-  );
-}
-
 /** Mirrored branches frame the year. The rules collapse first in a split pane. */
 function YearOrnament({ mirror = false }: { mirror?: boolean }) {
   return (

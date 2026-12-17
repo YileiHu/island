@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns2,
-  Columns3,
   FolderOpen,
   Maximize2,
   TriangleAlert,
@@ -16,6 +15,7 @@ import { shortcutTitle } from "../../lib/useShortcuts";
 import { useSettings } from "../../lib/settings";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import Button from "../Button";
+import { ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
 import NumericInput from "../NumericInput";
 import { Slider } from "../Slider";
 import { getReaderState, saveReaderState } from "../../lib/pdfReaderState";
@@ -341,7 +341,7 @@ export default function PdfReader({
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: toolbarTitle,
     trailing: (
-      <div className="flex items-center gap-1">
+      <>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -352,32 +352,33 @@ export default function PdfReader({
         >
           <Columns2 size={16} />
         </Button>
-        <div className="mx-1 h-5 w-px shrink-0 bg-line/70" />
-        <Button
-          variant="ghost" size="icon-sm"
-          disabled={!numPages || currentPage <= (spread ? 2 : 1)}
-          title={shortcutTitle(t["pdf.reader.previous"], "← / PageUp")}
-          aria-label={t["pdf.reader.previous"]}
-          onClick={() => jumpToPage(currentPageRef.current - (spread ? 2 : 1))}
-        >
-          <ChevronLeft size={16} />
-        </Button>
-        <PagePosition key={doc.id} page={currentPage} total={numPages} jump={jumpToPage} />
-        <Button
-          variant="ghost" size="icon-sm"
-          disabled={!numPages || (spread ? Math.ceil(currentPage / 2) : currentPage) >= rowCount}
-          title={shortcutTitle(t["pdf.reader.next"], "→ / PageDown")}
-          aria-label={t["pdf.reader.next"]}
-          onClick={() => jumpToPage(currentPageRef.current + (spread ? 2 : 1))}
-        >
-          <ChevronRight size={16} />
-        </Button>
-      </div>
+        <ToolbarGroup>
+          <Button
+            variant="ghost" size="icon-sm"
+            disabled={!numPages || currentPage <= (spread ? 2 : 1)}
+            title={shortcutTitle(t["pdf.reader.previous"], "← / PageUp")}
+            aria-label={t["pdf.reader.previous"]}
+            onClick={() => jumpToPage(currentPageRef.current - (spread ? 2 : 1))}
+          >
+            <ChevronLeft size={16} />
+          </Button>
+          <PagePosition key={doc.id} page={currentPage} total={numPages} jump={jumpToPage} />
+          <Button
+            variant="ghost" size="icon-sm"
+            disabled={!numPages || (spread ? Math.ceil(currentPage / 2) : currentPage) >= rowCount}
+            title={shortcutTitle(t["pdf.reader.next"], "→ / PageDown")}
+            aria-label={t["pdf.reader.next"]}
+            onClick={() => jumpToPage(currentPageRef.current + (spread ? 2 : 1))}
+          >
+            <ChevronRight size={16} />
+          </Button>
+        </ToolbarGroup>
+      </>
     ),
     controls: (
       <>
         <Slider
-          className="w-44"
+          className="w-64"
           ariaLabel={t["pdf.reader.zoom"]}
           min={MIN_ZOOM * 100}
           max={MAX_ZOOM * 100}
@@ -393,21 +394,15 @@ export default function PdfReader({
     ),
     actions: (
       <>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          active={splitOpen}
-          onClick={onToggleSplit}
-          title={splitOpen ? t["workspace.closeSplit"] : t["workspace.openSplit"]}
-        >
-          <Columns3 size={16} />
-        </Button>
         <Button variant="ghost" size="icon-sm" onClick={onShowInFolder} title={t["pdf.showInFolder"]}>
           <FolderOpen size={16} />
         </Button>
-        <Button variant="ghost" size="icon-sm" onClick={onClose} title={shortcutTitle(t["editor.closeTab"], "Esc")} aria-label={t["editor.closeTab"]}>
-          <X size={16} />
-        </Button>
+        <ToolbarGroup>
+          <ToolbarSplitButton active={splitOpen} onClick={onToggleSplit} />
+          <Button variant="ghost" size="icon-sm" onClick={onClose} title={shortcutTitle(t["editor.closeTab"], "Esc")} aria-label={t["editor.closeTab"]}>
+            <X size={16} />
+          </Button>
+        </ToolbarGroup>
       </>
     ),
   }), [

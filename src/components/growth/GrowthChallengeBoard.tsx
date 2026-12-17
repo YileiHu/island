@@ -1,21 +1,20 @@
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  CheckCircle2,
+  Flag,
   ChevronDown,
   ChevronUp,
-  PackagePlus,
   Pencil,
   Plus,
-  Swords,
   Trash2,
   Trophy,
 } from "lucide-react";
 import Button from "../Button";
+import { ToolbarEditButton } from "../ToolbarControls";
 import DashedCard from "../DashedCard";
 import ItemRow from "../ItemRow";
 import { useElementSize } from "../useElementSize";
-import { ChronicleHeading } from "./GrowthSectionHeading";
+import GrowthSectionHeading from "./GrowthSectionHeading";
 import SelectButton from "../SelectButton";
 import SortableList from "../SortableList";
 import { useToolbarContribution } from "../toolbar/ToolbarProvider";
@@ -27,6 +26,8 @@ import { growthTabId, makeGrowthTab } from "../../lib/workspace/types";
 import { useToast } from "../../lib/toast";
 import {
   artifactDateForSeason,
+  currentGrowthSeason,
+  seasonEnded,
   plainTextExcerpt,
   seasonArtifacts as seasonArtifactsFor,
   seasonOrdinalOf,
@@ -36,7 +37,7 @@ import {
 import GrowthSeasonRankCard from "./GrowthSeasonRankCard";
 import { GrowthColumns } from "./GrowthDetailLayout";
 import GrowthRankActivity from "./GrowthRankActivity";
-import GrowthGradeMark from "./GrowthGradeMark";
+import GrowthGradeMark, { quietGrade } from "./GrowthGradeMark";
 import { ChallengeStatusIcon } from "./GrowthBadges";
 import GrowthArtifactCard from "./GrowthArtifactCard";
 import type {
@@ -48,7 +49,21 @@ import type { GrowthArtifactDefaults } from "./types";
 import { CHALLENGE_STATUS_KEYS } from "./labels";
 import GrowthSeasonModal from "./GrowthSeasonModal";
 
-const columns = "grid grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_4.5rem_4.5rem_5rem] items-center gap-4";
+const columns = "grid grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_4rem_4.5rem_6rem] items-center gap-4";
+
+function SeasonAdd({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <DashedCard
+      shape="card"
+      onClick={onClick}
+      label={label}
+      className="flex min-h-20 w-full items-center justify-center gap-2 px-3 py-4 text-control text-tertiary hover:text-primary"
+    >
+      <Plus size={16} />
+      {label}
+    </DashedCard>
+  );
+}
 
 function SeasonSummary({ text }: { text: string }) {
   const { t } = useT();
@@ -71,8 +86,8 @@ function SeasonSummary({ text }: { text: string }) {
   }, [text]);
 
   return (
-    <section className="mt-6 max-w-[760px]">
-      <ChronicleHeading title={t["growth.seasonOutcomeLabel"]} />
+    <section className="max-w-[760px]">
+      <GrowthSectionHeading title={t["growth.seasonOutcomeLabel"]} />
       <p
         ref={body}
         className={`whitespace-pre-wrap break-words text-body leading-relaxed text-secondary ${expanded ? "" : "line-clamp-4"}`}
@@ -103,7 +118,7 @@ interface Props {
   onSelectSeason: (id: number) => void;
   onChanged: () => void;
   onOpenChallenge: (challenge: GrowthChallenge) => void;
-  onEditChallenge: (challenge: GrowthChallenge | null, seasonId: number | null) => void;
+  onEditChallenge: (challenge: GrowthChallenge | null, capabilityId?: number | null, template?: GrowthChallenge) => void;
   onResolve: (challenge: GrowthChallenge) => void;
   onOpenArtifact: (artifact: GrowthArtifact) => void;
   onEditArtifact: (artifact: GrowthArtifact) => void;
@@ -145,7 +160,7 @@ export default function GrowthChallengeBoard({
 
   const seasonHistory = useMemo(() => seasonTimeline(seasons), [seasons]);
   const currentSeason = useMemo(
-    () => seasons.find((season) => season.closedAt === null) ?? null,
+    () => currentGrowthSeason(seasons),
     [seasons],
   );
   // Picking a season keeps its rank hero (and memory) on screen even after it ends.
@@ -199,14 +214,16 @@ export default function GrowthChallengeBoard({
   );
   const [listRef, { width: listWidth }] = useElementSize<HTMLElement>();
   const wide = listWidth >= 700;
-  const seasonSettled = activeSeason?.closedAt != null;
-  const summary = seasonSettled ? activeSeason.outcome.trim() : "";
-  const counts = { open: 0, passed: 0, failed: 0, abandoned: 0 };
+  const stacked = listWidth < 360;
+  const seasonSettled = activeSeason !== null && seasonEnded(activeSeason);
+  const summary = activeSeason?.outcome.trim() ?? "";
+  const counts = { open: 0, passed: 0, failed: 0, abandoned: 0, expired: 0 };
   for (const item of seasonChallenges) counts[item.status]++;
   const stats = [
     !seasonSettled && t["growth.challengeOpenCount"].replace("{count}", String(counts.open)),
     t["growth.challengePassedCount"].replace("{count}", String(counts.passed)),
     seasonSettled && counts.failed > 0 && t["growth.challengeFailedCount"].replace("{count}", String(counts.failed)),
+    counts.expired > 0 && t["growth.challengeExpiredCount"].replace("{count}", String(counts.expired)),
     seasonSettled && counts.abandoned > 0 && t["growth.challengeAbandonedCount"].replace("{count}", String(counts.abandoned)),
   ].filter(Boolean).join(" · ");
   const workCounts = useMemo(() => {
@@ -216,6 +233,9 @@ export default function GrowthChallengeBoard({
     }
     return result;
   }, [artifacts]);
+  const addChallenge = () => {
+    if (activeSeason && !seasonSettled) onEditChallenge(null);
+  };
   const addWork = useCallback(() => {
     onNewArtifact({ createdOn: artifactDateForSeason(activeSeason) });
   }, [onNewArtifact, activeSeason]);
@@ -258,35 +278,10 @@ export default function GrowthChallengeBoard({
       />
     ),
     actions: activeSeason && (
-      <>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          title={t["growth.editSeason"]}
-          aria-label={t["growth.editSeason"]}
-          onClick={() => setSeasonModal({ open: true, season: activeSeason })}
-        >
-          <Pencil size={16} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          title={t["growth.newArtifact"]}
-          aria-label={t["growth.newArtifact"]}
-          onClick={addWork}
-        >
-          <PackagePlus size={16} />
-        </Button>
-      </>
+      <ToolbarEditButton label={t["growth.editSeason"]}
+        onClick={() => setSeasonModal({ open: true, season: activeSeason })} />
     ),
-    // An empty challenge list already provides the creation button in its body.
-    trailing: activeSeason && seasonChallenges.length > 0 && (
-      <Button variant="primary" size="xs" onClick={() => onEditChallenge(null, activeSeason.id)}>
-        <Swords size={16} />
-        {t["growth.addChallenge"]}
-      </Button>
-    ),
-  }), [activeSeason, addWork, onEditChallenge, onSelectSeason, seasonSelectOptions, seasons.length, seasonChallenges.length, t]);
+  }), [activeSeason, onSelectSeason, seasonSelectOptions, seasons.length, t]);
   useToolbarContribution("growth:challenge-actions", seasonToolbarContribution);
 
   const removeChallenge = async () => {
@@ -304,43 +299,30 @@ export default function GrowthChallengeBoard({
     }
   };
 
-  const overview = (
-    <Fragment key={activeSeason?.id}>
-      {activeSeason ? (
-        <GrowthSeasonRankCard season={activeSeason} ordinal={seasonOrdinal} />
-      ) : (
-        // Seasons are created by the calendar, so there is no "new season"
-        // action left: this only shows while the quarter's row is on its way.
-        <GrowthEmptyGuide
-          center
-          icon={<Trophy size={24} />}
-          eyebrow={t["growth.guide.eyebrow"]}
-          title={t["growth.seasonEmpty"]}
-        />
-      )}
-
-      {summary && <SeasonSummary text={summary} />}
-    </Fragment>
-  );
-
-  const content = (
-    <>
-      {activeSeason && (
+  const content = activeSeason && (
+    <div className="space-y-8">
+      <GrowthSeasonRankCard key={activeSeason.id} season={activeSeason} ordinal={seasonOrdinal} />
+      <GrowthColumns season aside={activeSeason.rank && (
+        <GrowthRankActivity key={activeSeason.id} season={activeSeason} rank={activeSeason.rank} />
+      )}>
+        {seasonSettled && !summary && (
+          <Button variant="ghost" size="sm" onClick={() => setSeasonModal({ open: true, season: activeSeason })}>
+            <Pencil size={14} />{t["growth.writeSeasonSummary"]}
+          </Button>
+        )}
+        {summary && <SeasonSummary key={activeSeason.id} text={summary} />}
         <section ref={listRef}>
-          <ChronicleHeading
+          <GrowthSectionHeading
             title={t["growth.challenges"]}
-            count={
-              <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-                {seasonChallenges.length}
-                {seasonChallenges.length > 0 && (
-                  <span className="border-l border-line pl-3 leading-tight">{stats}</span>
-                )}
-              </span>
-            }
-          />
+            count={seasonChallenges.length}
+            add={seasonSettled ? undefined : { label: t["growth.addChallenge"], onClick: addChallenge }}
+          >
+            {seasonChallenges.length > 0 && (
+              <span className="text-caption tabular-nums text-tertiary">{stats}</span>
+            )}
+          </GrowthSectionHeading>
           {wide && seasonChallenges.length > 0 && (
             <ItemRow
-              leading={<span className="w-[14px]" />}
               title={
                 <span className={`${columns} text-caption text-tertiary`}>
                   <span>{t["growth.challengeTitle"]}</span>
@@ -353,16 +335,7 @@ export default function GrowthChallengeBoard({
             />
           )}
           {seasonChallenges.length === 0 ? (
-            <div className="flex justify-center py-6">
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => onEditChallenge(null, activeSeason.id)}
-              >
-                <Plus size={12} />
-                {t["growth.addChallenge"]}
-              </Button>
-            </div>
+            !seasonSettled && <SeasonAdd label={t["growth.addChallenge"]} onClick={addChallenge} />
           ) : (
             <SortableList
               className="motion-stagger"
@@ -376,10 +349,19 @@ export default function GrowthChallengeBoard({
                     {challenge.title}
                   </span>
                 );
-                const grade = <GrowthGradeMark level={challenge.difficultyLevel} title={t["growth.challengeDifficulty"]} />;
+                const grade = (
+                  <GrowthGradeMark level={challenge.difficultyLevel} className={quietGrade} title={t["growth.challengeDifficulty"]} />
+                );
                 const status = (
-                  <span className="text-right text-caption text-tertiary">
+                  <span className="inline-flex items-center justify-end gap-1.5 text-caption text-secondary">
+                    <ChallengeStatusIcon value={challenge.status} />
                     {t[CHALLENGE_STATUS_KEYS[challenge.status]]}
+                  </span>
+                );
+                const challengeMeta = (
+                  <span className={stacked ? "flex flex-wrap items-center gap-3" : "grid shrink-0 grid-cols-[2.5rem_6rem] items-center"}>
+                    <span className="flex justify-center">{grade}</span>
+                    {status}
                   </span>
                 );
                 return (
@@ -388,8 +370,7 @@ export default function GrowthChallengeBoard({
                     tooltip={
                       challenge.description.trim() || plainTextExcerpt(challenge.body, 100) || undefined
                     }
-                    className={wide ? "min-h-10" : "min-h-12"}
-                    leading={<ChallengeStatusIcon value={challenge.status} />}
+                    className={wide ? "min-h-10" : "min-h-14"}
                     title={wide ? (
                       <span className={columns}>
                         {title}
@@ -399,37 +380,38 @@ export default function GrowthChallengeBoard({
                         {status}
                       </span>
                     ) : (
-                      <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="flex min-w-0 flex-col gap-1">
                         {title}
-                        {(challenge.capabilityName || works > 0) && (
-                          <span className="flex min-w-0 gap-3 text-caption text-tertiary">
+                        {(stacked || challenge.capabilityName || works > 0) && (
+                          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-caption text-tertiary">
                             {challenge.capabilityName && <span className="truncate">{challenge.capabilityName}</span>}
                             {works > 0 && (
                               <span className="shrink-0 tabular-nums">
                                 {t["growth.challengeWorkCount"].replace("{count}", String(works))}
                               </span>
                             )}
+                            {stacked && challengeMeta}
                           </span>
                         )}
                       </span>
                     )}
-                    meta={!wide && (
-                      <span className="grid shrink-0 grid-cols-[2.5rem_4rem] items-center gap-1">
-                        <span className="flex justify-center">{grade}</span>
-                        {status}
-                      </span>
-                    )}
+                    meta={!wide && !stacked && challengeMeta}
                     menuItems={[
                       ...splitMenu(makeGrowthTab("challenge", challenge.id, challenge.createdAt, challenge.title)),
+                      ...(challenge.status === "expired" && currentSeason ? [{
+                        label: t["growth.continueChallenge"],
+                        icon: <Plus size={14} />,
+                        onClick: () => onEditChallenge(null, challenge.capabilityId, challenge),
+                      }] : []),
                       ...(challenge.status === "open" ? [{
                         label: t["growth.challengeResolve"],
-                        icon: <CheckCircle2 size={14} />,
+                        icon: <Flag size={14} />,
                         onClick: () => onResolve(challenge),
                       }] : []),
                       {
                         label: t["growth.edit"],
                         icon: <Pencil size={14} />,
-                        onClick: () => onEditChallenge(challenge, challenge.seasonId),
+                        onClick: () => onEditChallenge(challenge),
                       },
                       {
                         label: t["menu.delete"],
@@ -447,31 +429,25 @@ export default function GrowthChallengeBoard({
                   <GrowthGradeMark
                     level={challenge.difficultyLevel}
                     title={t["growth.challengeDifficulty"]}
-                    className="ml-auto"
+                    className={`ml-auto ${quietGrade}`}
                   />
                 </div>
               )}
             />
           )}
         </section>
-      )}
 
-      {activeSeason && (
         <section>
-          <ChronicleHeading title={t["growth.artifacts"]} count={seasonArtifacts.length} />
-
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-x-6 gap-y-8">
-            {seasonArtifacts.length === 0 ? (
-              <DashedCard
-                shape="card"
-                onClick={addWork}
-                label={t["growth.newArtifact"]}
-                className="flex aspect-[16/10] w-full items-center justify-center text-faint hover:text-secondary"
-              >
-                <Plus size={20} />
-              </DashedCard>
-            ) : (
-              seasonArtifacts.map((artifact) => (
+          <GrowthSectionHeading
+            title={t["growth.artifacts"]}
+            count={seasonArtifacts.length}
+            add={{ label: t["growth.newArtifact"], onClick: addWork }}
+          />
+          {seasonArtifacts.length === 0 ? (
+            <SeasonAdd label={t["growth.newArtifact"]} onClick={addWork} />
+          ) : (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,232px),1fr))] gap-x-5 gap-y-6">
+              {seasonArtifacts.map((artifact) => (
                 <GrowthArtifactCard
                   key={artifact.id}
                   artifact={artifact}
@@ -479,25 +455,24 @@ export default function GrowthChallengeBoard({
                   onEdit={onEditArtifact}
                   onDelete={onDeleteArtifact}
                 />
-              ))
-            )}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
-      )}
-
-    </>
+      </GrowthColumns>
+    </div>
   );
 
   return (
     <div className="mx-auto h-full w-full max-w-screen-2xl overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable]">
-      {overview}
-      <div className={summary ? "mt-8" : "mt-6"}>
-        <GrowthColumns season aside={activeSeason?.rank && (
-          <GrowthRankActivity key={activeSeason.id} season={activeSeason} rank={activeSeason.rank} />
-        )}>
-          {content}
-        </GrowthColumns>
-      </div>
+      {content ?? (
+        <GrowthEmptyGuide
+          center
+          icon={<Trophy size={24} />}
+          eyebrow={t["growth.guide.eyebrow"]}
+          title={t["growth.seasonEmpty"]}
+        />
+      )}
 
       <GrowthSeasonModal
         open={seasonModal.open}

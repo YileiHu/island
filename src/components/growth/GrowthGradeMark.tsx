@@ -140,7 +140,7 @@ export default function GrowthGradeMark({
   return (
     <span
       className={`inline-flex items-baseline gap-2 leading-none ${className}`}
-      title={title}
+      data-tooltip={title}
       aria-label={showName && !sovereign ? undefined : label}
     >
       <span

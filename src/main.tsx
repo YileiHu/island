@@ -1,4 +1,5 @@
 import { StrictMode } from "react";
+import TooltipLayer from "./components/TooltipLayer";
 import { createRoot } from "react-dom/client";
 import { LangProvider } from "./i18n";
 import { ThemeProvider } from "./theme/ThemeProvider";
@@ -16,6 +17,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
       <LangProvider>
+        <TooltipLayer />
         <SettingsProvider>
           <ToolbarProvider>
             <PdfDocumentsProvider>

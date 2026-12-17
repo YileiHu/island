@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Edit3, Globe, Link2, Plus, Trash2 } from "lucide-react";
+import { Pencil, Globe, Link2, Plus, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { useSettings } from "../../lib/settings";
 import { useToast } from "../../lib/toast";
@@ -24,7 +24,8 @@ import { SkeletonRows } from "../Skeleton";
 import SortableList from "../SortableList";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import type { MenuItem } from "../ContextMenu";
-import LibraryTitle, { LibraryCreateButton } from "./LibraryTitle";
+import { ToolbarCreateButton } from "../ToolbarControls";
+import LibraryTitle from "./LibraryTitle";
 import SearchLimitHint from "./SearchLimitHint";
 import { useLibraryData } from "./LibraryDataProvider";
 
@@ -89,7 +90,7 @@ function ResourceRowView({
   const source = r.description && `${t["resources.description"]} · ${r.description}`;
   const menuItems: MenuItem[] = [
     { label: t["menu.openInBrowser"], icon: <Link2 size={14} />, onClick: () => window.desktop.openUrl(r.url) },
-    { label: t["menu.edit"], icon: <Edit3 size={14} />, onClick: onStartEdit },
+    { label: t["menu.edit"], icon: <Pencil size={14} />, onClick: onStartEdit },
     { label: t["menu.delete"], icon: <Trash2 size={14} />, onClick: onDelete, danger: true },
   ];
 
@@ -589,7 +590,7 @@ export default function ResourcesLibraryContent() {
     ),
     search: { id: "web", value: searchQuery, onChange: setSearchQuery, placeholder: t["resources.search"] },
     trailing: (
-      <LibraryCreateButton
+      <ToolbarCreateButton
         label={t["resources.add"]}
         onClick={() => { setModalCollectionId(selectedCollectionId); setShowModal(true); }}
       />

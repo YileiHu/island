@@ -70,7 +70,7 @@ export default function GrowthArtifactCard({ artifact, onOpen, onEdit, onDelete 
               className="h-full w-full object-cover"
             />
           ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-2 bg-[var(--accent-muted)]">
+            <div className="flex h-full flex-col items-center justify-center gap-2 bg-[radial-gradient(closest-side,var(--accent-muted),transparent)] text-secondary">
               <CapabilityLaurels>
                 <span className="px-1 text-[var(--accent-text)]"><KindIcon size={26} strokeWidth={1.4} /></span>
               </CapabilityLaurels>
@@ -79,14 +79,14 @@ export default function GrowthArtifactCard({ artifact, onOpen, onEdit, onDelete 
           )}
         </ArtifactFrame>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 px-1 pt-2 text-center">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 px-1 pt-3 text-center">
         <span style={seasonTitleStyle} className="line-clamp-2 break-words text-section font-semibold leading-snug text-primary group-hover:text-[var(--accent-text)]">
           {artifact.title}
         </span>
         {blurb ? (
           <span className="line-clamp-2 break-words text-control leading-relaxed text-tertiary">{blurb}</span>
         ) : (
-          <span className="text-caption text-warning">{t["growth.artifactNeedsContent"]}</span>
+          <span className="text-caption text-muted">{t["growth.artifactNeedsContent"]}</span>
         )}
         <span className="mt-auto flex flex-wrap items-baseline justify-center gap-x-2 gap-y-1 pt-1 text-caption text-tertiary">
           {cover && <span>{kind}</span>}

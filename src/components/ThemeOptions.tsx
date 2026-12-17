@@ -21,7 +21,7 @@ function ThemeOption({ theme, label, title, active, onSelect }: OptionProps) {
     <button
       type="button"
       onClick={onSelect}
-      title={title}
+      data-tooltip={title}
       aria-label={title}
       aria-pressed={active}
       className={`group flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left transition-colors ${

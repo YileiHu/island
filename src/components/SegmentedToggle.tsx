@@ -41,7 +41,7 @@ function SegmentedTrack<T extends string>({
           <button
             key={optionValue}
             type="button"
-            title={title}
+            data-tooltip={title}
             aria-pressed={active}
             disabled={disabled}
             onClick={() => onChange(optionValue)}

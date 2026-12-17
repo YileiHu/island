@@ -139,7 +139,7 @@ export default function PdfCard({
       {...listeners}
       {...clickGuard}
       {...preloadOnHover(selecting ? null : { kind: "pdf", doc })}
-      title={doc.relPath}
+      data-tooltip={doc.relPath}
       aria-label={doc.title}
       aria-pressed={selecting ? selected : undefined}
       aria-disabled={false}

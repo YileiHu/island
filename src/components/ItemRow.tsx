@@ -75,7 +75,7 @@ export default function ItemRow({
     <div
       {...rest}
       ref={rowRef}
-      title={hasMenu && !selectable ? [tooltip, t["menu.contextHint"]].filter(Boolean).join("\n") : tooltip}
+      data-tooltip={hasMenu && !selectable ? [tooltip, t["menu.contextHint"]].filter(Boolean).join("\n") : tooltip}
       aria-haspopup={hasMenu ? "menu" : undefined}
       onClick={(event) => onPrimaryClick?.(event)}
       onContextMenu={menuItems ? (e) => openMenu(e, menuItems) : propsOnContextMenu}

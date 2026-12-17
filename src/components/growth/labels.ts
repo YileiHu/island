@@ -68,4 +68,5 @@ export const CHALLENGE_STATUS_KEYS: Record<GrowthChallengeStatus, keyof Translat
   passed: "growth.challengeStatus.passed",
   failed: "growth.challengeStatus.failed",
   abandoned: "growth.challengeStatus.abandoned",
+  expired: "growth.challengeStatus.expired",
 };

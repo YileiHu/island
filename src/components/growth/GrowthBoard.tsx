@@ -4,9 +4,7 @@ import { useGrowthMilestone } from "../../lib/useGrowthMilestone";
 import { useEffect, useMemo, useState } from "react";
 import {
   Eye,
-  FilePlus2,
   Gauge,
-  ListPlus,
   Pencil,
   Plus,
   Settings2,
@@ -17,7 +15,7 @@ import { useElementSize } from "../useElementSize";
 import ChipTabs from "../ChipTabs";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
-import CapabilityHeading from "./CapabilityHeading";
+import GrowthSectionHeading from "./GrowthSectionHeading";
 import { seasonTitleStyle } from "../../lib/displayTitle";
 import { useToolbarContribution } from "../toolbar/ToolbarProvider";
 import GrowthEmptyGuide from "./GrowthEmptyGuide";
@@ -180,7 +178,7 @@ export default function GrowthBoard({
   const capabilityList = (
     <section className={`flex min-h-0 min-w-0 flex-col ${wide ? "flex-1" : "shrink-0"}`}>
       <div className={wide ? "shrink-0 overflow-hidden pr-2 [scrollbar-gutter:stable]" : "shrink-0"}>
-        <CapabilityHeading title={t["growth.board.register"]} />
+        <GrowthSectionHeading title={t["growth.board.register"]} />
         {visible.length > 0 && (
           <div className={`${registerGrid} mb-1 px-0.5`}>
             {Array.from({ length: paired ? 2 : 1 }, (_, index) => (
@@ -214,7 +212,7 @@ export default function GrowthBoard({
                   className="size-1.5 shrink-0 rotate-45"
                   style={{ backgroundColor: tagColor(domain.theme as TagColorKey).bar }}
                 />
-                <span className="truncate" style={seasonTitleStyle} title={domain.name}>{domain.name}</span>
+                <span className="truncate" style={seasonTitleStyle} data-tooltip={domain.name}>{domain.name}</span>
                 <span className="text-caption font-normal tabular-nums text-tertiary">{rows.length}</span>
                 <span aria-hidden className="ml-1 h-px flex-1 bg-gradient-to-r from-strong/70 to-transparent" />
               </h3>
@@ -322,12 +320,12 @@ function capabilityMenuItems(
     },
     {
       label: t["growth.addEvidence"],
-      icon: <FilePlus2 size={14} />,
+      icon: <Plus size={14} />,
       onClick: () => actions.onAddEvidence(capability),
     },
     {
       label: t["growth.tasks.new"],
-      icon: <ListPlus size={14} />,
+      icon: <Plus size={14} />,
       onClick: () => actions.onNewTask(capability),
     },
     { label: "", separator: true },
@@ -375,7 +373,7 @@ function CapabilityRow({
       menuItems={menuItems}
       title={<span className="inline-flex max-w-full items-center gap-2">
         <span className="truncate font-medium">{capability.name}</span>
-        {stale && <span className="size-1.5 shrink-0 rounded-full bg-warning" title={t["growth.staleShort"]} />}
+        {stale && <span className="size-1.5 shrink-0 rounded-full bg-warning" data-tooltip={t["growth.staleShort"]} />}
       </span>}
       meta={(
         <span className={columns}>

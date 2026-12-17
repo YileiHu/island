@@ -8,7 +8,7 @@
 ## `electron/`
 
 - `attachmentGc.ts` — `ATTACHMENT_GRACE_MS`, `AttachmentGcDeps`, `scanAttachmentOrphans`, `trashAttachmentOrphans`
-- `database.ts` — `GrowthMediaOwnerType`, `NoteUpsertRow`, `PdfUpsertRow`, `VaultNote`, `addGrowthEvidence`, `addGrowthTask`, `addResource`, `applyMobileTaskMutation`, `clearCompletedGrowthTasks`, `closeGrowthSeason`, `completeGrowthTask`, `createGrowthArtifact`, `createGrowthCapability`, `createGrowthChallenge`, `createGrowthChronicleEntry`, `createGrowthDomain`, `createResourceCollection`, `deleteGrowthAnnualNote`, `deleteGrowthArtifact`, `deleteGrowthCapability`, `deleteGrowthChallenge`, `deleteGrowthChronicleEntry`, `deleteGrowthEvidence`, `deleteGrowthTask`, `deleteNotesByPaths`, `deletePdfDocuments`, `deleteResource`, `deleteResourceCollection`, `exportGrowthBackup`, `findPdfDocumentByRelPath`, `findPdfDocumentByTitle`, `getAllSettings`, `getGrowthDiaryRankWindow`, `getGrowthEvidence`, `getGrowthMediaFiles`, `getGrowthSnapshots`, `getGrowthState`, `getGrowthTasks`, `getGrowthTimeline`, `getNoteBriefsByPaths`, `getNoteList`, `getNoteMtimes`, `getPdfDocument`, `getPdfDocumentsByPaths`, `getRankActivity`, `getResource`, `getResourceCollections`, `getResources`, `getSetting`, `growthBackupCounts`, `growthHasAnyData`, `importGrowthBackup`, `initDatabase`, `insertNote`, `isGrowthMediaFileReferenced`, `listGrowthMediaFiles`, `listPdfDocuments`, `mobileTaskSnapshot`, `moveResources`, `purgeNotesInsidePath`, `purgeVaultNotes`, `recordGrowthDiaryRankDays`, `recordMobileTask`, `renameNoteInDb`, `renameResourceCollection`, `reopenGrowthTask`, `reorderGrowthChallenges`, `reorderResourceCollections`, `reorderResources`, `resetPdfCover`, `resolveGrowthChallenge`, `reviewGrowthCapability`, `saveGrowthAnnualNote`, `searchNotes`, `searchResources`, `setPdfCustomCover`, `setPdfPageCount`, `setResourceCollectionIcon`, `setSetting`, `syncPdfDocuments`, `syncVaultNotes`, `updateGrowthArtifact`, `updateGrowthCapability`, `updateGrowthChallenge`, `updateGrowthChronicleEntry`, `updateGrowthDomain`, `updateGrowthSeason`, `updateGrowthTask`, `updatePdfCover`, `updateResource`, `validateGrowthBackupRestore`
+- `database.ts` — `GrowthMediaOwnerType`, `NoteUpsertRow`, `PdfUpsertRow`, `VaultNote`, `addGrowthEvidence`, `addGrowthTask`, `addResource`, `applyMobileTaskMutation`, `clearCompletedGrowthTasks`, `completeGrowthTask`, `createGrowthArtifact`, `createGrowthCapability`, `createGrowthChallenge`, `createGrowthChronicleEntry`, `createGrowthDomain`, `createResourceCollection`, `deleteGrowthAnnualNote`, `deleteGrowthArtifact`, `deleteGrowthCapability`, `deleteGrowthChallenge`, `deleteGrowthChronicleEntry`, `deleteGrowthEvidence`, `deleteGrowthTask`, `deleteNotesByPaths`, `deletePdfDocuments`, `deleteResource`, `deleteResourceCollection`, `exportGrowthBackup`, `findPdfDocumentByRelPath`, `findPdfDocumentByTitle`, `getAllSettings`, `getGrowthDiaryRankWindow`, `getGrowthEvidence`, `getGrowthMediaFiles`, `getGrowthSnapshots`, `getGrowthState`, `getGrowthTasks`, `getGrowthTimeline`, `getNoteBriefsByPaths`, `getNoteList`, `getNoteMtimes`, `getPdfDocument`, `getPdfDocumentsByPaths`, `getRankActivity`, `getResource`, `getResourceCollections`, `getResources`, `getSetting`, `growthBackupCounts`, `growthHasAnyData`, `growthTodayKey`, `importGrowthBackup`, `initDatabase`, `insertNote`, `isGrowthMediaFileReferenced`, `listGrowthMediaFiles`, `listPdfDocuments`, `mobileTaskSnapshot`, `moveResources`, `prepareGrowthSeasons`, `purgeNotesInsidePath`, `purgeVaultNotes`, `recordGrowthDiaryRankDays`, `recordMobileTask`, `renameNoteInDb`, `renameResourceCollection`, `reopenGrowthTask`, `reorderGrowthChallenges`, `reorderResourceCollections`, `reorderResources`, `resetPdfCover`, `resolveGrowthChallenge`, `reviewGrowthCapability`, `saveGrowthAnnualNote`, `searchNotes`, `searchResources`, `setPdfCustomCover`, `setPdfPageCount`, `setResourceCollectionIcon`, `setSetting`, `settleExpiredGrowthSeasons`, `syncPdfDocuments`, `syncVaultNotes`, `updateGrowthArtifact`, `updateGrowthCapability`, `updateGrowthChallenge`, `updateGrowthChronicleEntry`, `updateGrowthDomain`, `updateGrowthSeason`, `updateGrowthTask`, `updatePdfCover`, `updateResource`, `validateGrowthBackupRestore`
 - `diary.ts` — `DiaryOpenInternal`, `forgetDiaryVaultCache`, `getAdjacentDiaryEntries`, `getDiaryActivity`, `getDiaryMarks`, `getDiaryNames`, `listDiaryDates`, `listDiaryEntries`, `listDiaryRankDays`, `looksLikeEncryptedDiary`, `moveDiaryEntry`, `openOrCreateDiary`, `readDiaryToday`, `setDiaryMark`, `setDiaryName`
 - `diarySync.ts` — `DiarySync`, `SYNC_PHOTO_LIMIT`, `checkedDiaryFile`, `diaryRecoveryPath`, `diaryRevision`, `digest`, `readDiaryBody`, `serializeDiaryWrite`, `syncedDiaryPath`
 - `documentCache.ts` — `clearDocumentCache`, `readDocument`
@@ -103,12 +103,14 @@
 - `PromptModal.tsx` — `PromptModal`
 - `RefreshBar.tsx` — `RefreshBar`
 - `RenameModal.tsx` — `RenameButton`, `RenameModal`
+- `ResizeHandle.tsx` — `ResizeHandle`
 - `RetryNotice.tsx` — `RetryNotice`
 - `SaveStatus.tsx` — `SaveProgress`, `SaveStatus`
 - `ScrollFade.tsx` — `ScrollFade`
 - `SearchHighlight.tsx` — `SearchHighlight`
 - `SearchInput.tsx` — `SearchInput`
 - `SearchResultRow.tsx` — `SearchResultRow`
+- `SectionAddButton.tsx` — `SectionAddAction`, `SectionAddButton`
 - `SectionCard.tsx` — `SectionCard`
 - `SegmentedToggle.tsx` — `SegmentedOption`, `SegmentedToggle`
 - `SelectButton.tsx` — `SelectButton`, `SelectGroup`, `SelectOption`
@@ -127,10 +129,11 @@
 - `ThemeOptions.tsx` — `ThemeOptions`
 - `ThemeQuickMenu.tsx` — `ThemeQuickMenu`
 - `TideLoader.tsx` — `Tide`, `TideLoader`
+- `ToolbarControls.tsx` — `ToolbarCreateButton`, `ToolbarEditButton`, `ToolbarGroup`, `ToolbarSplitButton`
+- `TooltipLayer.tsx` — `TooltipLayer`
 - `useCollections.ts` — `relativePathInsideVault`, `toRelativePath`, `useCollections`
 - `useElementSize.ts` — `ElementSize`, `useElementSize`
 - `useElementWidth.ts` — `useElementWidth`
-- `WritingFocusButton.tsx` — `WritingFocusButton`
 
 ## `src/components/canvas/`
 
@@ -225,7 +228,7 @@
 
 - `ArtifactFrame.tsx` — `ArtifactFrame`
 - `ArtifactGallery.tsx` — `ArtifactGallery`
-- `CapabilityHeading.tsx` — `CapabilityHeading`, `CapabilityLaurels`, `YearHero`
+- `CapabilityHeading.tsx` — `CapabilityLaurels`, `YearHero`
 - `CapabilityInsights.tsx` — `CapabilityInsights`, `insightLabel`
 - `GrowthAnnualModal.tsx` — `GrowthAnnualModal`
 - `GrowthArtifactBodyModal.tsx` — `GrowthArtifactBodyModal`
@@ -270,7 +273,7 @@
 - `GrowthSeasonRankTile.tsx` — `GrowthSeasonRankTile`, `GrowthSeasonSlotPlaceholder`
 - `GrowthSeasonStars.tsx` — `GrowthSeasonStars`
 - `GrowthSeasonTimeline.tsx` — `GrowthSeasonTimeline`
-- `GrowthSectionHeading.tsx` — `ChronicleHeading`, `GrowthSectionHeading`
+- `GrowthSectionHeading.tsx` — `GrowthSectionHeading`
 - `GrowthSidebar.tsx` — `GrowthSidebar`
 - `GrowthTaskModal.tsx` — `GrowthTaskModal`
 - `GrowthTaskRow.tsx` — `GrowthTaskRow`
@@ -296,10 +299,11 @@
 - `GroupNavRow.tsx` — `GroupNavRow`, `GroupNavRowSortable`
 - `LibraryDataProvider.tsx` — `LibraryDataProvider`, `useLibraryData`
 - `LibraryDragOverlay.tsx` — `LibraryDragOverlay`
+- `LibraryGroupActions.tsx` — `LibraryGroupActions`
 - `libraryGroups.ts` — `LibraryGroup`, `toNoteCollectionGroups`, `toPdfCollectionGroups`, `toResourceCollectionGroups`
 - `LibrarySidebar.tsx` — `LibrarySidebar`
 - `librarySources.ts` — `LIBRARY_SOURCES`, `LibrarySourceDef`, `LibrarySourceKind`
-- `LibraryTitle.tsx` — `LibraryCreateButton`, `LibraryTitle`
+- `LibraryTitle.tsx` — `LibraryTitle`
 - `LibraryView.tsx` — `LibraryView`
 - `NoteLibraryContent.tsx` — `NoteLibraryContent`
 - `PdfLibraryContent.tsx` — `PdfLibraryContent`
@@ -347,7 +351,7 @@
 
 - `AppToolbar.tsx` — `AppToolbar`
 - `TitleBarActions.tsx` — `TitleBarActions`
-- `ToolbarProvider.tsx` — `ToolbarContribution`, `ToolbarProvider`, `useToolbar`, `useToolbarContribution`, `useToolbarHidesSidebar`
+- `ToolbarProvider.tsx` — `ToolbarContribution`, `ToolbarProvider`, `useToolbar`, `useToolbarContribution`
 
 ## `src/components/vault/`
 
@@ -390,13 +394,13 @@
 - `collectionIcons.tsx` — `COLLECTION_ICON_GROUPS`, `CollectionIcon`, `CollectionIconGroup`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON`, `DEFAULT_VAULT_ICON`, `findCollectionIcon`
 - `collectionOps.ts` — `deleteById`, `insertAt`, `moveItem`, `renameById`
 - `colors.ts` — `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor`
-- `dates.ts` — `addDays`, `dateKey`, `dateKeySpan`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange`
+- `dates.ts` — `addDays`, `dateKey`, `dateKeySpan`, `dateLabel`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange`
 - `diaryCache.ts` — `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView`
 - `diaryVault.ts` — `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState`
 - `displayTitle.ts` — `DISPLAY_TITLE_FONT_FAMILY`, `DisplayTitleTier`, `displayTitleStyle`, `displayTitleTierClass`, `seasonTitleStyle`
 - `documentPreload.ts` — `documentModules`, `preloadOnHover`
 - `format.ts` — `formatFileSize`
-- `growth.ts` — `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `plainTextExcerpt`, `scoreLevel`, `seasonArtifacts`, `seasonOrdinalOf`, `seasonTimeline`, `splitSeasonTitle`, `yearCurve`
+- `growth.ts` — `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `currentGrowthSeason`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `plainTextExcerpt`, `scoreLevel`, `seasonArtifacts`, `seasonEnded`, `seasonOrdinalOf`, `seasonTimeline`, `splitSeasonTitle`, `yearCurve`
 - `librarySelection.ts` — `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection`
 - `loadTiming.ts` — `startLoad`
 - `modalStack.ts` — `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer`
@@ -438,7 +442,6 @@
 - `useSlidingThumb.ts` — `useSlidingThumb`
 - `useTidePhase.ts` — `useTidePhase`
 - `useToggleSet.ts` — `useSetToggle`
-- `useWritingFocus.ts` — `useWritingFocus`
 - `vaultLock.tsx` — `VaultLockProvider`, `useVaultLock`
 - `vaults.ts` — `persistVaultEntries`, `readVaultEntriesCache`, `useVaultEntries`, `writeVaultEntriesCache`
 

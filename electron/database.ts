@@ -1095,6 +1095,7 @@ interface GrowthChallengeRow {
   created_at: string;
   capability_name: string | null;
   season_title: string | null;
+  season_end: string | null;
 }
 
 interface GrowthArtifactRow {
@@ -1184,6 +1185,13 @@ function toGrowthChallenge(row: GrowthChallengeRow): GrowthChallenge {
   };
 }
 
+// The backup format retains the original status, including unresolved challenges.
+function liveGrowthChallenge(row: GrowthChallengeRow, today: string): GrowthChallenge {
+  const item = toGrowthChallenge(row);
+  if (item.status === "open" && row.season_end && row.season_end < today) item.status = "expired";
+  return item;
+}
+
 function toGrowthArtifact(row: GrowthArtifactRow, media: GrowthMediaRow[] = []): GrowthArtifact {
   const coverRow = media.find((entry) => entry.is_cover === 1) ?? media[0];
   return {
@@ -1206,7 +1214,7 @@ function toGrowthArtifact(row: GrowthArtifactRow, media: GrowthMediaRow[] = []):
 const GROWTH_CHALLENGE_SELECT = `
   SELECT c.*,
     cap.name AS capability_name,
-    s.title AS season_title
+    s.title AS season_title, s.end_date AS season_end
   FROM growth_challenges c
   LEFT JOIN growth_capabilities cap ON cap.id = c.capability_id
   LEFT JOIN growth_seasons s ON s.id = c.season_id
@@ -1273,7 +1281,7 @@ function growthDateKey(offsetDays = 0): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-function growthTodayKey(): string {
+export function growthTodayKey(): string {
   return growthDateKey(0);
 }
 
@@ -1317,9 +1325,21 @@ function getGrowthSnapshotOrThrow(id: number): GrowthSnapshot {
   return toGrowthSnapshot(row);
 }
 
-export function getGrowthState(): GrowthState {
-  // The quarter we are in always has a season; this is the only place that
-  // creates one, so every read of the state also crosses a quarter boundary.
+export function prepareGrowthSeasons(backup: () => void): void {
+  const today = growthTodayKey();
+  const early = db.prepare(`SELECT id FROM growth_seasons
+    WHERE start_date <= ? AND end_date >= ? AND closed_at IS NOT NULL
+    AND date(closed_at, 'localtime') <= end_date`).all(today, today) as { id: number }[];
+  if (early.length) {
+    backup();
+    db.transaction(() => {
+      for (const { id } of early) {
+        db.prepare("UPDATE growth_seasons SET closed_at = NULL WHERE id = ?").run(id);
+        db.prepare("UPDATE growth_season_rank SET final_tier = NULL WHERE season_id = ?").run(id);
+      }
+    })();
+    growthRankBackfilled = false;
+  }
   const seasonCreated = ensureCurrentGrowthSeason();
   // Upgrading from a build without rank scoring leaves passed challenges and
   // completed tasks out of the running season's totals. Derive them once (and
@@ -1329,6 +1349,9 @@ export function getGrowthState(): GrowthState {
     backfillRankEvents();
     growthRankBackfilled = true;
   }
+}
+
+export function getGrowthState(): GrowthState {
   const domainRows = db.prepare(`
     SELECT d.*,
       (SELECT COUNT(*) FROM growth_capabilities c
@@ -1343,6 +1366,7 @@ export function getGrowthState(): GrowthState {
   const seasonRows = db.prepare(
     `${GROWTH_SEASON_SELECT} ORDER BY s.closed_at IS NOT NULL, s.start_date DESC, s.id DESC`,
   ).all() as GrowthSeasonRow[];
+  const today = growthTodayKey();
   const challengeRows = db.prepare(`
     ${GROWTH_CHALLENGE_SELECT}
     ORDER BY c.sort_order ASC, c.id ASC
@@ -1363,7 +1387,7 @@ export function getGrowthState(): GrowthState {
     domains: domainRows.map(toGrowthDomain),
     capabilities: capabilityRows.map(toGrowthCapability),
     seasons: seasonRows.map(toGrowthSeason),
-    challenges: challengeRows.map(toGrowthChallenge),
+    challenges: challengeRows.map((row) => liveGrowthChallenge(row, today)),
     artifacts: artifactRows.map((row) => toGrowthArtifact(row, artifactMedia.get(row.id) ?? [])),
     annualNotes: annualRows.map(toGrowthAnnualNote),
     chronicleEntries: chronicleRows.map(toGrowthChronicleEntry),
@@ -1673,6 +1697,7 @@ function addSeasonRankPoints(
   source: RankEvent["source"], points: number, title: string, linked: number | null = null,
   previous: number | null = null, level: number | null = null, day = growthTodayKey(),
 ): void {
+  ensureCurrentGrowthSeason();
   const seasonId = findScoringSeason(day, linked ?? undefined);
   if (seasonId === null) return;
   const column = `${source}_points`;
@@ -1781,8 +1806,7 @@ export function getRankActivity(query: RankActivityQuery): RankActivityPage {
   return { partial, timeline, days: result, pages: detail ? Math.ceil((result[0]?.size ?? 0) / limit) : Math.ceil(days.length / 7) };
 }
 
-export function getGrowthDiaryRankWindow() {
-  const today = growthTodayKey();
+export function getGrowthDiaryRankWindow(today: string) {
   const ranges = db.prepare(`
     SELECT start_date AS startDate, MIN(end_date, ?) AS endDate FROM growth_seasons
     WHERE closed_at IS NULL AND start_date <= ?
@@ -1855,7 +1879,7 @@ function getGrowthChallengeOrThrow(id: number): GrowthChallenge {
   const row = db.prepare(`${GROWTH_CHALLENGE_SELECT} WHERE c.id = ?`).get(id) as
     GrowthChallengeRow | undefined;
   if (!row) throw new Error(`Growth challenge not found: ${id}`);
-  return toGrowthChallenge(row);
+  return liveGrowthChallenge(row, growthTodayKey());
 }
 
 function assertGrowthCapabilityExists(id: number): void {
@@ -1863,17 +1887,12 @@ function assertGrowthCapabilityExists(id: number): void {
   if (!row) throw new Error(`Growth capability not found: ${id}`);
 }
 
-function assertGrowthSeasonExists(id: number): void {
-  const row = db.prepare("SELECT id FROM growth_seasons WHERE id = ?").get(id);
-  if (!row) throw new Error(`Growth season not found: ${id}`);
-}
-
-/** Season poster colour: a tag-palette key, so it needs no new theme tokens. */
-const GROWTH_SEASON_THEMES = ["brick", "gold", "blue", "green", "violet", "teal", "pink", "slate"] as const;
+/** Capability domain colours use the tag palette. */
+const GROWTH_DOMAIN_THEMES = ["brick", "gold", "blue", "green", "violet", "teal", "pink", "slate"] as const;
 
 function normalizeGrowthTheme(value: unknown): string {
   const key = String(value ?? "").trim();
-  return (GROWTH_SEASON_THEMES as readonly string[]).includes(key) ? key : "violet";
+  return (GROWTH_DOMAIN_THEMES as readonly string[]).includes(key) ? key : "violet";
 }
 
 /** Cover is a generated file name served by the growth-cover scheme. */
@@ -2070,29 +2089,32 @@ export function updateGrowthSeason(id: number, patch: GrowthSeasonPatch): Growth
   const row = db.prepare("SELECT * FROM growth_seasons WHERE id = ?").get(seasonId) as
     GrowthSeasonRow | undefined;
   if (!row) throw new Error(`Growth season not found: ${seasonId}`);
-  if (patch.title !== undefined) {
-    db.prepare("UPDATE growth_seasons SET title = ? WHERE id = ?")
-      .run(normalizeGrowthName(patch.title), seasonId);
-  }
+  db.prepare("UPDATE growth_seasons SET title = ?, outcome = ? WHERE id = ?")
+    .run(patch.title === undefined ? row.title : normalizeGrowthName(patch.title),
+      patch.outcome === undefined ? row.outcome : String(patch.outcome).trim(), seasonId);
   return getGrowthSeasonOrThrow(seasonId);
 }
 
-/** Settle the season: stamps closed_at, freezes the tier and stores the outcome. */
-export function closeGrowthSeason(id: number, outcome: string): GrowthSeason {
-  const seasonId = assertGrowthId(id, "season id");
+/** Freeze only quarters whose diary window was included in this sync. */
+export function settleExpiredGrowthSeasons(today: string): void {
   db.transaction(() => {
-    const season = getGrowthSeasonOrThrow(seasonId);
-    // Settled seasons (including ones that predate rank scoring) keep their
-    // first result.
-    if (season.closedAt !== null || season.rank === null) return;
-    const result = db.prepare(`UPDATE growth_seasons SET closed_at = datetime('now'), outcome = ?
-      WHERE id = ? AND closed_at IS NULL`).run(String(outcome ?? "").trim(), seasonId);
-    if (!result.changes) return;
-    db.prepare(`INSERT INTO growth_season_rank (season_id, final_tier) VALUES (?, ?)
-      ON CONFLICT(season_id) DO UPDATE SET final_tier = excluded.final_tier`)
-      .run(seasonId, seasonRankKey(seasonRankTotal(season.rank)));
+    const rows = db.prepare(`${GROWTH_SEASON_SELECT}
+      WHERE s.closed_at IS NULL AND s.end_date < ?`).all(today) as GrowthSeasonRow[];
+    for (const row of rows) {
+      const { id, rank } = toGrowthSeason(row);
+      if (!rank) continue;
+      db.prepare("UPDATE growth_seasons SET closed_at = datetime('now') WHERE id = ?").run(id);
+      db.prepare(`INSERT INTO growth_season_rank (season_id, final_tier) VALUES (?, ?)
+        ON CONFLICT(season_id) DO UPDATE SET final_tier = excluded.final_tier`)
+        .run(id, seasonRankKey(seasonRankTotal(rank)));
+    }
   })();
-  return getGrowthSeasonOrThrow(seasonId);
+}
+
+function requireCurrentSeason(id: number): void {
+  if (findScoringSeason(growthTodayKey(), id) === null) {
+    throw new Error("GROWTH_CHALLENGE_SEASON_REQUIRED");
+  }
 }
 
 export function createGrowthChallenge(input: GrowthChallengeInput): GrowthChallenge {
@@ -2105,7 +2127,7 @@ export function createGrowthChallenge(input: GrowthChallengeInput): GrowthChalle
     ? null
     : assertGrowthId(input.seasonId, "season id");
   if (seasonId === null) throw new Error("GROWTH_CHALLENGE_SEASON_REQUIRED");
-  assertGrowthSeasonExists(seasonId);
+  requireCurrentSeason(seasonId);
   const difficulty = assertGrowthInt(input.difficultyLevel, 1, 6, "difficulty");
   const sortOrder = db.prepare(
     "SELECT COALESCE(MAX(sort_order) + 1, 0) AS next FROM growth_challenges WHERE season_id IS ?",
@@ -2150,7 +2172,10 @@ export function updateGrowthChallenge(id: number, patch: GrowthChallengePatch): 
   if (patch.seasonId !== undefined) {
     if (patch.seasonId === null) throw new Error("GROWTH_CHALLENGE_SEASON_REQUIRED");
     seasonId = assertGrowthId(patch.seasonId, "season id");
-    assertGrowthSeasonExists(seasonId);
+    if (seasonId !== row.season_id) {
+      if (row.season_id !== null) throw new Error("GROWTH_CHALLENGE_LOCKED");
+      requireCurrentSeason(seasonId);
+    }
   }
   // Open challenges must belong to a season so their points have an owner.
   // Resolved records keep their structure editable even if legacy data has no
@@ -2161,7 +2186,7 @@ export function updateGrowthChallenge(id: number, patch: GrowthChallengePatch): 
   // A resolved challenge is a record: its structure (capability / season /
   // difficulty) is locked, but the narrative can keep growing afterwards.
   if (
-    row.status !== "open" &&
+    (row.status !== "open" || (row.season_id !== null && !findScoringSeason(growthTodayKey(), row.season_id))) &&
     (capabilityId !== row.capability_id ||
       seasonId !== row.season_id ||
       difficulty !== row.difficulty_level)
@@ -2236,6 +2261,7 @@ export function resolveGrowthChallenge(
   if (!row) throw new Error(`Growth challenge not found: ${challengeId}`);
   if (row.status !== "open") throw new Error("GROWTH_CHALLENGE_RESOLVED");
   // A passed challenge without a season would have nowhere to bank its points.
+  if (row.season_id !== null) requireCurrentSeason(row.season_id);
   if (status === "passed" && row.season_id === null) {
     throw new Error("GROWTH_CHALLENGE_SEASON_REQUIRED");
   }

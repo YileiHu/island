@@ -18,7 +18,7 @@ function ColorInput({ value, onCommit, label }: { value: string; onCommit: (valu
     <label
       className="relative block h-6 cursor-pointer overflow-hidden rounded-control border border-strong transition-transform hover:scale-105 focus-within:ring-2 focus-within:ring-[var(--accent)]"
       style={{ backgroundColor: value }}
-      title={`${label} ${value}`}
+      data-tooltip={`${label} ${value}`}
     >
       <input
         type="color"

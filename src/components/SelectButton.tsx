@@ -82,7 +82,7 @@ export default function SelectButton({
       active={value === option.value}
     >
       {option.icon && <span className="shrink-0">{option.icon}</span>}
-      <span className="min-w-0 flex-1 break-words text-left" title={option.title}>{option.label}</span>
+      <span className="min-w-0 flex-1 break-words text-left" data-tooltip={option.title}>{option.label}</span>
     </DropdownMenuItem>
   );
 
@@ -101,7 +101,7 @@ export default function SelectButton({
         type="button"
         disabled={!interactive}
         aria-label={ariaLabel}
-        title={selected?.title ?? triggerLabel}
+        data-tooltip={selected?.title ?? triggerLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => { if (interactive) setOpen((prev) => !prev); }}

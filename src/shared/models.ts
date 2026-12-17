@@ -473,7 +473,7 @@ export interface GrowthTasksPayload {
 
 
 // ---- Growth: challenges, seasons, artifacts (P1) ----
-export type GrowthChallengeStatus = "open" | "passed" | "failed" | "abandoned";
+export type GrowthChallengeStatus = "open" | "expired" | "passed" | "failed" | "abandoned";
 export type GrowthArtifactKind = "demo" | "doc" | "software" | "release" | "other";
 export type GrowthSeasonRankTier = "bronze" | "silver" | "gold" | "emerald" | "diamond" | "rainbow" | "radium";
 
@@ -511,7 +511,7 @@ export interface GrowthSeasonRank {
   reviewPoints: number;
   diaryPoints: number;
   taskPoints: number;
-  /** Frozen at settlement; null while running. */
+  /** Frozen at settlement; null until the score has been reconciled. */
   finalTier: GrowthSeasonRankTier | null;
 }
 
@@ -521,7 +521,7 @@ export interface GrowthSeason {
   /** Local calendar date (YYYY-MM-DD). */
   startDate: string;
   endDate: string;
-  /** UTC timestamp when the season was settled; null while running. */
+  /** UTC timestamp when the season was settled; null until the score has been reconciled. */
   closedAt: string | null;
   outcome: string;
   /** Null for seasons settled before rank scoring was introduced. */
@@ -586,6 +586,7 @@ export interface GrowthCoverTransform {
 }
 
 export interface GrowthSeasonPatch {
+  outcome?: string;
   title?: string;
 }
 

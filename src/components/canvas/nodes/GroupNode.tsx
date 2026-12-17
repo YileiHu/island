@@ -67,7 +67,7 @@ function GroupNode({ data, selected }: NodeProps<GroupFlowNode>) {
         className={`nodrag absolute -top-6 left-1 max-w-[80%] cursor-text truncate rounded-chip px-1.5 py-0.5 text-caption ${
           group.name ? "text-secondary" : "text-faint"
         }`}
-        title={group.name || data.placeholder}
+        data-tooltip={group.name || data.placeholder}
         onDoubleClick={(event) => {
           event.stopPropagation();
           data.onRename();

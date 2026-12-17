@@ -25,11 +25,11 @@
 | `growth_capabilities` | 养成能力（等级 + 证据） | `level` 1–6 为 CHECK；移除半衰期、可携带性与能力状态；`target_level` 可空；`last_evidence_at` / `last_reviewed_at` 是 UTC 时间戳 |
 | `growth_evidence` | 能力证据 | `kind` = `artifact`/`feedback`/`metric`/`usage`；`happened_on` 本地日期；能力删除级联 |
 | `growth_snapshots` | 校准快照（只增不改） | 每次 `reviewGrowthCapability` 或过期挑战通过时写一条；能力删除级联 |
-| `growth_seasons` | 养成赛季（一个自然季度） | `start_date`/`end_date` 必须是整季区间（1/1–3/31 … 10/1–12/31），当前季度的行由 `ensureCurrentGrowthSeason()` 自动创建，不能手动新建；`closed_at` 为空即进行中，结算写入 `outcome`；没有主题色与封面列；赛季只能改名与结算，界面上不提供删除（`growth:delete-season` 已移除），需要清理由改数据完成 |
+| `growth_seasons` | 养成赛季（一个自然季度） | `start_date`/`end_date` 必须是整季区间（1/1–3/31 … 10/1–12/31），当前季度的行由 `ensureCurrentGrowthSeason()` 自动创建，不能手动新建；`end_date` 决定结束，`closed_at` 表示实际冻结时间，`outcome` 独立保存总结；没有主题色与封面列；赛季只能改名和编辑总结，界面上不提供删除（`growth:delete-season` 已移除），需要清理由改数据完成 |
 | `growth_rank_events` | 赛季加分事件 | 挑战通过、校验上调、任务首次完成与累计分在同一事务写入。按赛季、日期、来源索引，保留得分时标题和校验等级变化，源对象删除后仍可回顾，随赛季级联删除。日记沿用计分日期。v5 备份的可选 `rankEvents` 按赛季导入并校验来源总分上限。 |
 | `growth_season_rank` | 赛季分源累计与冻结段位 | 与赛季一对一，结算写入 `final_tier`。启动时在事务内更新旧表约束，保留累计积分和已冻结的段位；旧表或旧 v5 备份缺 `finalTier` 时写 null。挑战、校验、首次任务完成在各自事务内累计。 |
 | `growth_season_diary_days` | 已计分日记日期 | 本地日期主键，归属赛季，同一天最多一笔。备份只传日期及赛季归属。 |
-| `growth_challenges` | 挑战（Boss 战） | `status` = `open`/`passed`/`failed`/`abandoned`；`difficulty_level` 1–6（C–SSS，结算时按难度计分）；`sort_order` 是赛季内手动顺序（列表拖拽写回，0 起）；定义字段 `description`（概述）/ `criteria`（通过标准）；2.0.0 schema 不含 `goal`；`body` 是随时可编辑的 Markdown「过程」；`reflection` 是结算后的复盘；已结算行锁能力/赛季/难度，过程 / 复盘仍可更新；能力删除级联，赛季删除置空 |
+| `growth_challenges` | 挑战（Boss 战） | `status` = `open`/`passed`/`failed`/`abandoned`；`difficulty_level` 1–6（C–SSS，结算时按难度计分）；`sort_order` 是赛季内手动顺序（列表拖拽写回，0 起）；定义字段 `description`（概述）/ `criteria`（通过标准）；2.0.0 schema 不含 `goal`；`body` 是随时可编辑的 Markdown「过程」；`reflection` 是结算后的复盘；过季 open 行在实时模型中派生为 expired，备份仍保留 open；已归档行锁能力/赛季/难度，过程 / 复盘仍可更新；能力删除级联，赛季删除置空 |
 | `growth_artifacts` | 作品（可携带证明） | `kind` = `demo`（游戏 Demo）/`doc`/`software`/`release`（大版本更新）/`other`；`note` 是一句话介绍，`body` 是 Markdown 作品说明；`created_on` / `ended_on` 是本地日历起止日期（结束可空）；旧库残留的 `url` 列不再读写，备份导入忽略此字段；封面与多图画廊的事实源是 `growth_media`（不提供自由裁剪）；能力删除级联；挑战删除后 `challenge_id` 置空 |
 | `growth_tasks` | 任务（唯一有日期的行动） | `scheduled_date` / `due_date` 本地日期闭区间；`completed_at` 为空即未完成；`first_completed_at` 记录首次完成，重新打开任务时保留；`capability_id` / `challenge_id` 可空（能力 / 挑战删除时 `SET NULL`），挂挑战时能力必须与挑战一致（挑战补齐空能力）；任务完成不改能力分 |
 | `growth_annual_notes` | 年度总结 | `year` UNIQUE（按年 upsert）；`summary`（一段文字） |

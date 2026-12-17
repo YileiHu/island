@@ -5,12 +5,13 @@ import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
 import { seasonQuarterName, seasonQuarterOf, seasonQuarterYear } from "../../shared/seasonQuarter";
 import { seasonRankColor } from "../../lib/colors";
-import { splitSeasonTitle } from "../../lib/growth";
-import { daysUntil } from "../../lib/dates";
+import { seasonEnded, splitSeasonTitle } from "../../lib/growth";
+import { daysUntil, shortDateRange } from "../../lib/dates";
 import type { GrowthSeason } from "../../shared/models";
 import { SEASON_RANKS, seasonRankDisplayIndex, seasonRankTotal, seasonPrestige } from "../../shared/seasonRank";
 import { seasonTitleStyle } from "../../lib/displayTitle";
-import { ChapterMark } from "../DiamondRule";
+import DiamondRule, { ChapterMark } from "../DiamondRule";
+import DisplayTitle from "../DisplayTitle";
 import GrowthRankBadge from "./GrowthRankBadge";
 import GrowthRankGuideModal from "./GrowthRankGuideModal";
 import GrowthRankProgress, { GrowthRankStatus } from "./GrowthRankProgress";
@@ -34,117 +35,122 @@ export default function GrowthSeasonRankCard({
   const rank = season.rank;
   const [preview, setPreview] = useState<number | null>(null);
   const total = rank ? seasonRankTotal(rank) : 0;
-  const testing = import.meta.env.DEV && preview !== null && preview !== total;
+  const settled = seasonEnded(season);
+  const testing = import.meta.env.DEV && !settled && preview !== null && preview !== total;
   const points = testing ? preview : total;
   const index = seasonRankDisplayIndex(testing ? null : rank, points);
   const palette = seasonRankColor(index);
-  const settled = season.closedAt !== null;
   const remaining = daysUntil(season.endDate);
-  const expired = remaining !== null && remaining < 0;
-  const status = settled ? t["growth.seasonClosed"]
-    : expired ? t["growth.seasonExpired"]
+  const status = settled ? t["growth.seasonClosed"] + (season.closedAt ? "" : ` · ${t["growth.pendingScore"]}`)
     : remaining === null ? null : t["growth.seasonRemaining"].replace("{days}", String(remaining));
-  const wide = width >= 720;
-  const stacked = width < 540;
   const { code, name } = splitSeasonTitle(season.title, ordinal);
   const quarter = seasonQuarterName(seasonQuarterYear(season.startDate), seasonQuarterOf(season.startDate));
+  const period = name === quarter ? shortDateRange(season.startDate, season.endDate).range : quarter;
   const prestige = seasonPrestige(points);
+  const tier = t[`growth.rank.${SEASON_RANKS[index].key}`];
+  // Give the scale its own full row before the badge can crowd its labels.
+  const wide = width >= 800;
+  const centered = width < 460;
+  const layout = !rank || centered ? "grid-cols-1"
+    : wide ? "grid-cols-[clamp(168px,18%,208px)_minmax(0,1fr)] gap-x-8"
+    : "grid-cols-[144px_minmax(0,1fr)] gap-x-6";
 
   return (
     <section ref={cardRef}>
-      <div
-        className={`flex rounded-card ${rank ? "gap-8 px-[clamp(12px,3%,36px)] py-4" : ""} ${wide && rank ? "items-center" : "flex-col items-center"}`}>
+      <header className={`grid items-center gap-y-4 ${layout}`}>
         {rank && (
-          <div className={`flex shrink-0 flex-col items-center gap-2 ${wide ? "w-[clamp(184px,26%,244px)]" : "w-[clamp(144px,30%,184px)]"}`}>
+          <div
+            className={`flex w-full min-w-0 flex-col items-center justify-self-center ${wide ? "row-span-2" : "max-w-36"}`}
+            style={{ color: palette.name }}
+          >
             <div
               role="button"
               tabIndex={0}
-              aria-label={`${t[`growth.rank.${SEASON_RANKS[index].key}`]} · ${t["growth.rankGuide.open"]}`}
-              title={t["growth.rankGuide.open"]}
+              aria-label={`${tier} · ${t["growth.rankGuide.open"]}`}
+              data-tooltip={t["growth.rankGuide.open"]}
               onClick={() => setGuideOpen(true)}
               onKeyDown={(event) => {
                 if (event.key !== "Enter" && event.key !== " ") return;
                 event.preventDefault();
                 setGuideOpen(true);
               }}
-              className="relative w-full cursor-pointer rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60"
+              className={`w-full cursor-pointer rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60 ${centered ? "max-w-28" : ""}`}
+              style={{ backgroundImage: `radial-gradient(closest-side, ${palette.bg}, transparent)` }}
             >
               <GrowthRankBadge
                 seasonId={season.id}
                 settled={settled}
                 stars={prestige.star}
                 index={index}
-                className="relative w-full [filter:drop-shadow(0_0_8px_rgb(var(--c-overlay)/0.36))] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:scale-[1.02]"
+                className="w-full motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:scale-[1.02]"
               />
             </div>
+            <div className="mt-2 flex w-full items-center justify-center gap-2">
+              <DiamondRule />
+              <DisplayTitle as="span" tier="s" glowColor={palette.tint} className="tracking-wide">
+                {tier}
+              </DisplayTitle>
+              <DiamondRule mirror />
+            </div>
+            <GrowthSeasonStars star={prestige.star} color={palette.name} size={13} className="mt-1.5" />
           </div>
         )}
-        <div className="w-full min-w-0">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="inline-flex items-center gap-2.5 whitespace-nowrap tabular-nums" style={seasonTitleStyle}>
-              <span className="text-section font-bold tracking-widest text-primary" style={{ color: rank ? palette.name : undefined }}>
-                {code}
-              </span>
-              <ChapterMark />
-              <span className="text-control font-semibold tracking-wide text-secondary">{quarter}</span>
-            </span>
-            {import.meta.env.DEV && rank && (
-              <span className="flex items-center gap-1 text-caption text-muted">
-                {t["growth.rank.preview"]}
-                {[-10, 10].map(delta => (
-                  <Button key={delta} variant="secondary" size="xs"
-                    disabled={delta < 0 && points === 0}
-                    onClick={() => setPreview(Math.max(0, points + delta))}>
-                    {delta > 0 ? "+" : ""}{delta}
-                  </Button>
-                ))}
-              </span>
-            )}
-            <span className="ml-auto whitespace-nowrap text-control tabular-nums text-secondary">
-              {status}
-            </span>
-          </div>
 
-          <div className={`mt-3 flex ${stacked ? "flex-col gap-3" : "items-center justify-between gap-6"}`}>
-            <h3
-              style={seasonTitleStyle}
-              className={`min-w-0 break-words font-semibold leading-tight tracking-[0.05em] text-primary ${
-                width >= 1040 && name.length <= 8 ? "text-[56px]" : "text-[32px]"
-              }`}
+        <div className={`flex min-w-0 gap-x-6 gap-y-2 ${
+          centered ? "flex-col items-center text-center" : wide ? "items-end justify-between" : "flex-col"
+        }`}>
+          <div className="min-w-0 max-w-full space-y-2">
+            <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${centered ? "justify-center" : ""}`}>
+              <span className="inline-flex max-w-full items-center gap-2.5 break-words text-control font-semibold tracking-wide text-tertiary tabular-nums"
+                style={seasonTitleStyle}>
+                {name !== code && (
+                  <>
+                    <span className="min-w-0 text-body tracking-widest text-secondary">{code}</span>
+                    <ChapterMark />
+                  </>
+                )}
+                {period}
+              </span>
+              {import.meta.env.DEV && !settled && rank && (
+                <span className="flex flex-wrap items-center gap-1 text-caption text-muted">
+                  {t["growth.rank.preview"]}
+                  {[-10, 10].map(delta => (
+                    <Button key={delta} variant="secondary" size="xs"
+                      disabled={delta < 0 && points === 0}
+                      onClick={() => setPreview(Math.max(0, points + delta))}>
+                      {delta > 0 ? "+" : ""}{delta}
+                    </Button>
+                  ))}
+                </span>
+              )}
+            </div>
+            <DisplayTitle
+              as="h2"
+              tier={width < 320 ? "s" : "l"}
+              glowColor={rank ? palette.tint : "var(--accent-muted)"}
+              className="break-words tracking-wide text-primary"
             >
               {name}
-            </h3>
-            {rank ? (
-              <div className={`flex gap-y-1 ${stacked
-                ? "flex-wrap items-baseline justify-between gap-x-4"
-                : "max-w-[46%] shrink-0 flex-col items-end text-right"}`}>
-                <span className={`inline-flex flex-wrap items-center gap-2 ${stacked ? "" : "justify-end"}`}>
-                  <span className={`font-bold tracking-[0.08em] ${width >= 1040 ? "text-3xl" : "text-xl"}`}
-                    style={{ ...seasonTitleStyle, color: palette.name }}>
-                    {t[`growth.rank.${SEASON_RANKS[index].key}`]}
-                  </span>
-                  <GrowthSeasonStars star={prestige.star} color={palette.name} />
-                </span>
-                {!settled && !expired && (
-                  <span className="text-control tabular-nums text-secondary">
-                    <GrowthRankStatus points={points} />
-                  </span>
-                )}
-              </div>
-            ) : (
-              <p className="flex shrink-0 items-center gap-2 text-body text-muted">
-                <Trophy size={16} />
-                {t["growth.rank.noRecord"]}
-              </p>
+            </DisplayTitle>
+          </div>
+
+          <div className={`flex flex-wrap gap-x-4 gap-y-1 text-control tabular-nums text-tertiary ${
+            centered ? "justify-center" : wide ? "shrink-0 flex-col items-end" : ""
+          }`}>
+            {status && <span>{status}</span>}
+            {!rank ? (
+              <span className="inline-flex items-center gap-2"><Trophy size={14} />{t["growth.rank.noRecord"]}</span>
+            ) : !settled && (
+              <span className="text-secondary"><GrowthRankStatus points={points} /></span>
             )}
           </div>
-          {rank && (
-            <div className="mt-5">
-              <GrowthRankProgress key={season.id} points={points} current={index} settled={settled} />
-            </div>
-          )}
         </div>
-      </div>
+        {rank && (
+          <div className={wide ? "min-w-0" : "col-span-full min-w-0"}>
+            <GrowthRankProgress key={season.id} points={points} current={index} settled={settled} />
+          </div>
+        )}
+      </header>
       <GrowthRankGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </section>
   );

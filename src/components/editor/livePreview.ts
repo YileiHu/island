@@ -1033,7 +1033,7 @@ function buildDecorations(
           builder.markReplace(ranges, labelTo, node.to, { class: "cm-md-hidden" });
           ranges.push(Decoration.mark({
             class: "cm-md-link",
-            attributes: { "data-url": url, title: url },
+            attributes: { "data-url": url, "data-tooltip": url },
           }).range(labelFrom, labelTo));
           return false;
         }
@@ -1048,7 +1048,7 @@ function buildDecorations(
         const url = state.doc.sliceString(node.from, node.to).replace(/^<|>$/g, "");
         ranges.push(Decoration.mark({
           class: "cm-md-link",
-          attributes: { "data-url": url, title: url },
+          attributes: { "data-url": url, "data-tooltip": url },
         }).range(node.from, node.to));
         return true;
       }

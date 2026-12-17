@@ -351,10 +351,10 @@ const photoPatterns = {
     image: mode === "dark"
       ? new URL("../assets/themes/graphite-dark.png", import.meta.url)
       : new URL("../assets/themes/graphite-light.png", import.meta.url),
-    width: "min(56vw, 96vh)",
+    width: "min(60vw, 108vh)",
     ratio: 1024 / 1536,
-    opacity: mode === "dark" ? 0.74 : 0.61,
-    fadeEnd: "82%",
+    opacity: mode === "dark" ? 0.59 : 0.64,
+    fadeEnd: "68%",
   }),
   foliage: (mode: ColorModeName) => ({
     image: mode === "dark"

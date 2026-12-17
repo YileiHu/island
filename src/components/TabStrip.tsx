@@ -53,7 +53,7 @@ function TabContent({
       onAuxClick={(e) => {
         if (e.button === 1) onClose();
       }}
-      title={item.tooltip ?? item.title}
+      data-tooltip={item.tooltip ?? item.title}
       className={`group relative flex items-center pr-1 cursor-pointer select-none whitespace-nowrap flex-shrink-0 border transition-colors ${
         chrome ? "h-9 w-full rounded-t-control border-b-0 text-control" : "rounded-pill h-7 text-caption"
       } ${

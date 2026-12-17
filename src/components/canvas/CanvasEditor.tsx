@@ -12,7 +12,6 @@ import {
   AlignVerticalSpaceBetween,
   BookmarkPlus,
   BoxSelect,
-  Columns3,
   Copy,
   ExternalLink,
   Frame,
@@ -46,6 +45,7 @@ import { useToolbarContribution, type ToolbarContribution } from "../toolbar/Too
 import { buildColorMenuItem } from "../ColorPicker";
 import type { MenuItem } from "../ContextMenu";
 import Button from "../Button";
+import { ToolbarGroup, ToolbarSplitButton, ToolbarCreateButton } from "../ToolbarControls";
 import EmptyState from "../EmptyState";
 import Modal from "../Modal";
 import TideLoader from "../TideLoader";
@@ -1097,10 +1097,7 @@ export default function CanvasEditor({
         >
           <Frame size={16} />
         </Button>
-        <Button variant="primary" size="xs" onClick={() => setInsertSignal((value) => value + 1)}>
-          <Plus size={16} />
-          {t["canvas.addCard"]}
-        </Button>
+        <ToolbarCreateButton label={t["canvas.addCard"]} onClick={() => setInsertSignal((value) => value + 1)} />
       </>
     ) : undefined,
     controls: (
@@ -1122,20 +1119,12 @@ export default function CanvasEditor({
       </>
     ),
     actions: (
-      <>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          active={splitOpen}
-          onClick={onToggleSplit}
-          title={splitOpen ? t["workspace.closeSplit"] : t["workspace.openSplit"]}
-        >
-          <Columns3 size={16} />
-        </Button>
+      <ToolbarGroup>
+        <ToolbarSplitButton active={splitOpen} onClick={onToggleSplit} />
         <Button variant="ghost" size="icon-sm" onClick={onClose} title={t["editor.closeTab"]}>
           <X size={16} />
         </Button>
-      </>
+      </ToolbarGroup>
     ),
   }), [
     canvasPath, detailOpen, dirty, doc?.viewport.zoom, drawGroupMode, fitView, hasDetailTarget, toolbarTitle,

@@ -199,6 +199,14 @@ export function capabilitiesAtYearEnd(
     }));
 }
 
+export function currentGrowthSeason(seasons: GrowthSeason[], today = dateKey(new Date())) {
+  return seasons.find(({ startDate, endDate }) => startDate <= today && today <= endDate) ?? null;
+}
+
+export function seasonEnded(season: GrowthSeason): boolean {
+  return season.endDate < dateKey(new Date());
+}
+
 /**
  * Seasons oldest first. This is the order the season ordinal counts along, so
  * every view that shows `S{n}` must go through here: the stored list arrives

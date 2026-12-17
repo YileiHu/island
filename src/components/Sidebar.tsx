@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useT } from "../i18n";
-import { resizeSeparator } from "../lib/resizeSeparator";
+import ResizeHandle from "./ResizeHandle";
 import IslandHorizon from "./IslandHorizon";
 
 interface SidebarProps {
@@ -125,34 +125,9 @@ export default function Sidebar({ children, footer, fill = false }: SidebarProps
   const { t } = useT();
   // All mounted sidebars (including hidden module tabs) share the same width.
   const width = useSyncExternalStore(subscribe, () => sharedWidth);
-  const dragging = useRef(false);
-
-  const onMouseDown = useCallback((e: React.MouseEvent) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    dragging.current = true;
-  }, []);
-
-  useEffect(() => {
-    const onMouseMove = (e: MouseEvent) => {
-      if (!dragging.current) return;
-      setSharedWidth(e.clientX, false);
-    };
-    const onMouseUp = () => {
-      if (dragging.current) setSharedWidth(sharedWidth, true);
-      dragging.current = false;
-    };
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
-    return () => {
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
-    };
-  }, []);
-
   return (
     <aside
-      className="flex-shrink-0 border-r border-line/40 chrome-bg flex flex-col select-none relative group"
+      className="flex-shrink-0 chrome-bg flex flex-col select-none relative group"
       style={{ width }}
     >
       <div
@@ -172,14 +147,16 @@ export default function Sidebar({ children, footer, fill = false }: SidebarProps
       {footer && (
         <div className="border-t border-strong/30 px-2 py-3">{footer}</div>
       )}
-      <div
-        {...resizeSeparator({
-          label: t["collections.resizeSidebar"], value: width,
-          min: MIN_WIDTH, max: MAX_WIDTH, step: 8, initial: DEFAULT_WIDTH,
-          onChange: (next) => setSharedWidth(next, true),
-        })}
-        className="absolute inset-y-0 right-0 z-10 w-1.5 cursor-col-resize transition-colors hover:bg-accent/25 focus-visible:bg-accent/40 active:bg-accent/50"
-        onMouseDown={onMouseDown}
+      <ResizeHandle
+        unit="px"
+        label={t["collections.resizeSidebar"]}
+        value={width}
+        min={MIN_WIDTH}
+        max={MAX_WIDTH}
+        step={8}
+        initial={DEFAULT_WIDTH}
+        onPreview={(next) => setSharedWidth(next, false)}
+        onChange={(next) => setSharedWidth(next, true)}
       />
     </aside>
   );

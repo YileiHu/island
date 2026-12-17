@@ -54,13 +54,13 @@ export default function ChangelogView({ active, toolbarScope, trailing }: System
   const toolbar = useMemo(
     () => ({
       title: (
-        <h1 className="min-w-0 truncate" title={t["changelog.title"]}>
+        <h1 className="min-w-0 truncate" data-tooltip={t["changelog.title"]}>
           {t["changelog.title"]}
         </h1>
       ),
       trailing,
       subtitle: selectedGroup ? (
-        <span className="truncate text-caption tabular-nums text-tertiary" title={selectedRange}>
+        <span className="truncate text-caption tabular-nums text-tertiary" data-tooltip={selectedRange}>
           v{selectedGroup.major} · {selectedRange}
         </span>
       ) : undefined,

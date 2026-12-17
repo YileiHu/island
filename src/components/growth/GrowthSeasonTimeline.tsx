@@ -11,12 +11,13 @@ import { SEASON_RANKS } from "../../shared/seasonRank";
 const LABEL_GAP = 6;
 
 export default function GrowthSeasonTimeline({
-  startDate, endDate, events, settled,
+  startDate, endDate, events, settled, progressColor,
 }: {
   startDate: string;
   endDate: string;
   events: RankActivityPage["timeline"];
   settled: boolean;
+  progressColor: string;
 }) {
   const { t } = useT();
   const [hovered, setHovered] = useState<string | null>(null);
@@ -74,22 +75,26 @@ export default function GrowthSeasonTimeline({
   }, [groups, width, running, progress, today, t]);
 
   return (
-    <div role="group" aria-label={t["growth.timeline.title"]} className="mb-3 px-1">
+    <div role="group" aria-label={t["growth.timeline.title"]} className="mb-4 px-1">
       <div ref={railRef} className="relative pt-5">
         {labels.map((label) => (
           <span
             key={label.key}
             className="pointer-events-none absolute top-0 -translate-x-1/2 whitespace-nowrap text-caption tabular-nums text-tertiary"
-            style={{ left: label.center, fontFamily: DISPLAY_TITLE_FONT_FAMILY }}
+            style={{
+              left: label.center,
+              fontFamily: DISPLAY_TITLE_FONT_FAMILY,
+              color: label.key === "today" ? progressColor : undefined,
+            }}
           >
             {label.text}
           </span>
         ))}
-        <div className="relative h-px bg-strong/70">
+        <div className="relative h-px bg-faint/60">
           <span
             aria-hidden
-            className="absolute inset-y-0 left-0 bg-[var(--accent-text)]"
-            style={{ width: `${progress * 100}%` }}
+            className="absolute inset-y-0 left-0"
+            style={{ width: `${progress * 100}%`, backgroundColor: progressColor }}
           />
           {groups.map((group, index) => {
             // Split the hit area at the midpoint between consecutive promotions.

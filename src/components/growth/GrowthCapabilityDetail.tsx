@@ -2,8 +2,7 @@ import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { makeGrowthTab } from "../../lib/workspace/types";
 import { useGrowthMilestone } from "../../lib/useGrowthMilestone";
 import { useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
-import Button from "../Button";
+import { Trash2 } from "lucide-react";
 import ConfirmDialog from "../ConfirmDialog";
 import GlowBadge from "../GlowBadge";
 import ItemRow from "../ItemRow";
@@ -60,6 +59,7 @@ interface Props {
   onDeleteTask: (task: GrowthTask) => void;
   onNewTask: (defaults: GrowthTaskDefaults) => void;
   onOpenChallenge: (challenge: GrowthChallenge) => void;
+  onNewChallenge: () => void;
   onTaskToggled: (task: GrowthTask, action: "completed" | "reopened") => void;
 }
 
@@ -81,6 +81,7 @@ export default function GrowthCapabilityDetail({
   onDeleteTask,
   onNewTask,
   onOpenChallenge,
+  onNewChallenge,
   onTaskToggled,
 }: Props) {
   const { t } = useT();
@@ -213,10 +214,10 @@ export default function GrowthCapabilityDetail({
     const date = event.date.slice(5).replace("-", ".");
     const leading = (
       <span className="flex shrink-0 items-baseline gap-3 text-caption leading-5 text-tertiary">
-        <time dateTime={event.date} title={event.date} className="w-10 tabular-nums">
+        <time dateTime={event.date} data-tooltip={event.date} className="w-10 tabular-nums">
           {date}
         </time>
-        <span className="w-16 truncate" title={labels[event.kind]}>{labels[event.kind]}</span>
+        <span className="w-16 truncate" data-tooltip={labels[event.kind]}>{labels[event.kind]}</span>
       </span>
     );
     if (event.kind === "insight") {
@@ -330,7 +331,7 @@ export default function GrowthCapabilityDetail({
                   >
                     {target && (
                       <span
-                        title={t["growth.target"]}
+                        data-tooltip={t["growth.target"]}
                         className="size-2.5 rotate-45 border-2 border-[var(--c-card)] bg-primary"
                       />
                     )}
@@ -364,7 +365,12 @@ export default function GrowthCapabilityDetail({
   );
 
   const challengesList = (
-    <RelatedCard title={t["growth.capability.challenges"]} count={relatedChallenges.length} palette={gradePalette}>
+    <RelatedCard
+      title={t["growth.capability.challenges"]}
+      count={relatedChallenges.length}
+      palette={gradePalette}
+      add={{ label: t["growth.addChallenge"], onClick: onNewChallenge }}
+    >
       {visibleChallenges.length === 0 ? (
         <EmptyState size="card" text={t["growth.capability.noChallenges"]} />
       ) : (
@@ -375,11 +381,13 @@ export default function GrowthCapabilityDetail({
               menuItems={splitMenu(makeGrowthTab("challenge", challenge.id, challenge.createdAt, challenge.title))}
               onPrimaryClick={() => onOpenChallenge(challenge)}
               leading={
-                <GrowthGradeMark
-                  level={challenge.difficultyLevel}
-                  className={`${quietGrade} w-8 justify-center`}
-                  title={t["growth.challengeDifficulty"]}
-                />
+                <span className="flex w-8 shrink-0 self-center">
+                  <GrowthGradeMark
+                    level={challenge.difficultyLevel}
+                    variant="chip"
+                    title={t["growth.challengeDifficulty"]}
+                  />
+                </span>
               }
               multiline
               tooltip={challenge.title}
@@ -430,11 +438,11 @@ export default function GrowthCapabilityDetail({
 
   const timeline = (
     <section>
-      <GrowthSectionHeading title={t["growth.timelineHeading"]} count={loading || failed ? undefined : events.length}>
-        <Button variant="ghost" size="xs" onClick={onAddEvidence}>
-          <Plus size={14} />{t["growth.addEvidence"]}
-        </Button>
-      </GrowthSectionHeading>
+      <GrowthSectionHeading
+        title={t["growth.timelineHeading"]}
+        count={loading || failed ? undefined : events.length}
+        add={{ label: t["growth.addEvidence"], onClick: onAddEvidence }}
+      />
       <div className="mb-3 flex flex-wrap gap-x-4 text-caption tabular-nums text-tertiary">
         <span>{t["growth.evidence"]} · {capability.evidenceCount}</span>
         {capability.lastEvidenceAt && (

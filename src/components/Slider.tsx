@@ -43,7 +43,7 @@ export function Slider({
         style={{ "--slider-progress": `${progress}%` } as CSSProperties}
         className="min-w-0 flex-1 cursor-pointer"
       />
-      <span className="w-16 shrink-0 text-right text-caption text-tertiary tabular-nums">
+      <span className="shrink-0 whitespace-nowrap text-right text-caption text-tertiary tabular-nums">
         {format ? format(draft) : draft}
       </span>
     </div>

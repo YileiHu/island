@@ -503,7 +503,7 @@ body {
 
 
 
-/* Sidebar rows share a flat accent wash that follows the current page. */
+/* Keep the strongest tint near the icon and fade it under trailing counts. */
 [data-sidebar-navigation] {
   position: relative;
   isolation: isolate;
@@ -519,15 +519,14 @@ body {
   inset: 1px 0;
   z-index: -1;
   border-radius: inherit;
-  /* Flat hover wash, one step lighter than the selected row. */
-  background: rgb(var(--accent-rgb) / 0.08);
+  background: linear-gradient(to right, var(--accent-muted), transparent);
   opacity: 0;
   pointer-events: none;
 }
-[data-sidebar-navigation] [data-nav-item]:is(:hover, :focus-visible):not(:disabled)::before {
-  opacity: 1;
+[data-sidebar-navigation] [data-nav-item]:is(:hover, :focus-visible):not(:disabled, :active, [aria-current="page"])::before {
+  opacity: 0.55;
 }
-[data-sidebar-navigation] [data-nav-item]:active:not(:disabled)::before { opacity: 0.72; }
+[data-sidebar-navigation] [data-nav-item]:active:not(:disabled)::before { opacity: 0.85; }
 [data-sidebar-navigation] > [data-sidebar-selection] {
   position: absolute;
   z-index: -1;
@@ -535,19 +534,26 @@ body {
   border-radius: var(--radius-control);
   display: none;
   pointer-events: none;
-  background: var(--accent-muted);
+  background: linear-gradient(to right,
+    color-mix(in srgb, var(--accent-muted) 94%, var(--accent)),
+    color-mix(in srgb, var(--accent-muted) 30%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-border) 35%, transparent);
+}
+[data-sidebar-navigation] > [data-sidebar-selection]::before {
+  width: 2px;
+  height: 50%;
+  background-color: color-mix(in srgb, var(--accent) 75%, var(--accent-text));
 }
 [data-selection-positioned] > [data-sidebar-selection] { display: block; }
 [data-selection-positioned] [data-nav-item][aria-current="page"] { background-color: transparent; }
-[data-selection-positioned] [data-nav-item][aria-current="page"]::before {
-  display: none;
+[data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-item-leading] {
+  color: color-mix(in srgb, var(--accent-text) 85%, rgb(var(--c-primary)));
 }
 /* Match the module icons without changing disclosure arrows or window controls. */
 [data-nav-item-leading] svg.lucide,
 .toolbar-band svg.lucide:is([width="16"], [width="15"], [width="14"]) {
   stroke-width: 1.75;
 }
-[data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-item-leading],
 .app-header button.theme-active[data-active="true"] > svg {
   color: var(--accent-text);
 }
@@ -1927,7 +1933,7 @@ input[type="range"]:disabled {
 .cm-block-toolbar {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   max-width: 100%;
   padding: 3px;
   border: 1px solid rgb(var(--c-line));
@@ -2397,15 +2403,6 @@ input[type="range"]:disabled {
 @media (prefers-reduced-motion: reduce) {
   .growth-rise { animation: none !important; }
   .growth-check-ripple { display: none; }
-}
-
-/* A soft glint on the season score jewel. */
-@keyframes growth-rank-facet {
-  0%, 100% { opacity: 0.38; }
-  32% { opacity: 0.65; }
-  56% { opacity: 0.42; }
-  69% { opacity: 1; }
-  84% { opacity: 0.48; }
 }
 
 /* Compact rank progress only: a reflection crosses the earned portion. */

@@ -8,8 +8,6 @@ import {
 } from "react";
 
 export interface ToolbarContribution {
-  /** Temporarily hide the module sidebar and its toggle without changing user preferences. */
-  hideSidebar?: boolean;
   title?: ReactNode;
   subtitle?: ReactNode;
   /** Pinned switcher next to search (when present) or the title. */
@@ -39,7 +37,6 @@ class ToolbarStore {
     const prev = this.entries.get(key);
     if (
       prev &&
-      prev.hideSidebar === contribution.hideSidebar &&
       prev.title === contribution.title &&
       prev.subtitle === contribution.subtitle &&
       prev.tabs === contribution.tabs &&
@@ -90,11 +87,6 @@ export function useToolbarContribution(key: string, contribution: ToolbarContrib
     store.set(key, contribution);
     return () => store.remove(key, contribution);
   }, [store, key, contribution]);
-}
-
-export function useToolbarHidesSidebar(key: string): boolean {
-  const store = useToolbarStore();
-  return useSyncExternalStore(store.subscribe, () => !!store.get(key)?.hideSidebar, () => false);
 }
 
 export function useToolbar(key: string): ToolbarContribution | null {

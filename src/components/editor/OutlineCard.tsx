@@ -159,7 +159,8 @@ export default function OutlineCard({
           setCollapsedPersisted(false);
           if (narrow) setPdfNarrowOverride(true);
         }}
-        title={t["editor.outline"]}
+        aria-label={t["editor.outline"]}
+        data-tooltip={t["editor.outline"]}
         className="absolute left-3 top-3 z-20 flex items-center gap-1.5 rounded-control border border-line/40 bg-surface/80 px-2 py-1.5 text-muted shadow-popover hover:text-primary"
       >
         <ListTree size={13} />
@@ -177,7 +178,7 @@ export default function OutlineCard({
       {!pdf && (
         <div
           className={`pointer-events-auto self-start${narrow ? " cursor-not-allowed" : ""}`}
-          title={toggleLabel}
+          data-tooltip={toggleLabel}
         >
           <Button
             variant="ghost" size="icon-xs" disabled={narrow} aria-label={toggleLabel} aria-expanded={!isCollapsed}
@@ -199,7 +200,7 @@ export default function OutlineCard({
               key={item.id}
               data-outline-id={item.id}
               onClick={() => onJump(item.id)}
-              title={item.text}
+              data-tooltip={item.text}
               aria-current={active ? "location" : undefined}
               className={outlineItemClass(item.level, active, pdf)}
               style={{ paddingLeft: 8 + Math.min(item.level - 1, 3) * 10 }}
@@ -211,7 +212,8 @@ export default function OutlineCard({
       </div>}
       {pdf && <button
         onClick={() => setCollapsedPersisted(true)}
-        title={t["editor.foldCard"]}
+        aria-label={t["editor.foldCard"]}
+        data-tooltip={t["editor.foldCard"]}
         className="pointer-events-auto absolute right-0 top-0 flex h-5 w-5 items-center justify-center rounded-chip text-muted opacity-0 transition-opacity hover:text-primary group-hover:opacity-100"
       >
         <ChevronLeft size={12} />

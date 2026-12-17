@@ -17,7 +17,7 @@ export default function SaveStatus({ progress, dirty }: { progress: SaveProgress
   }
   if (progress === "saving") {
     return (
-      <span title={t["editor.saving"]} role="status" className="shrink-0 text-tertiary">
+      <span data-tooltip={t["editor.saving"]} role="status" className="shrink-0 text-tertiary">
         <Spinner size={14} />
         <span className="sr-only">{t["editor.saving"]}</span>
       </span>
@@ -25,7 +25,7 @@ export default function SaveStatus({ progress, dirty }: { progress: SaveProgress
   }
   if (dirty) {
     return (
-      <span title={t["editor.unsaved"]} className="h-2 w-2 shrink-0 rounded-full bg-accent">
+      <span data-tooltip={t["editor.unsaved"]} className="h-2 w-2 shrink-0 rounded-full bg-accent">
         <span className="sr-only">{t["editor.unsaved"]}</span>
       </span>
     );
@@ -34,7 +34,7 @@ export default function SaveStatus({ progress, dirty }: { progress: SaveProgress
   const time = progress.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const label = t["editor.savedAt"].replace("{time}", time);
   return (
-    <span title={label} className="inline-flex shrink-0 items-center gap-1 text-caption tabular-nums text-tertiary">
+    <span data-tooltip={label} className="inline-flex shrink-0 items-center gap-1 text-caption tabular-nums text-tertiary">
       <Check size={13} />
       <span aria-hidden className="whitespace-nowrap">{time}</span>
       <span className="sr-only">{label}</span>

@@ -123,7 +123,7 @@ export default function GrowthDomainModal({ open, domains, onClose, onSaved }: P
                     }}
                     type="button"
                     aria-label={t["growth.domainTheme"]}
-                    title={t["growth.domainTheme"]}
+                    data-tooltip={t["growth.domainTheme"]}
                     aria-expanded={paletteOpen}
                     aria-controls={paletteOpen ? `growth-domain-palette-${domain.id}` : undefined}
                     onClick={() =>

@@ -269,6 +269,13 @@ md.inline.ruler.before("link", "wikilink", wikilinkRule);
 md.inline.ruler.before("wikilink", "wikilink_embed", embedRule);
 md.inline.ruler.before("wikilink_embed", "tag", tagRule);
 
+// Keep Markdown link hints in the app tooltip layer without changing source text.
+md.renderer.rules.link_open = (tokens, index, options, _env, renderer) => {
+  const hint = tokens[index].attrs?.find(([key]) => key === "title");
+  if (hint) hint[0] = "data-tooltip";
+  return renderer.renderToken(tokens, index, options);
+};
+
 md.renderer.rules.wikilink = (tokens, idx) => {
   const token = tokens[idx];
   const target = String(token.attrGet("data-wikilink") ?? "");
@@ -366,7 +373,7 @@ md.renderer.rules.image = (tokens, idx, options, env) => {
   const title = token.attrGet("title");
   const cls = token.attrGet("class");
   const block = typeof cls === "string" && cls.includes("md-img-standalone") ? " md-embed-block" : "";
-  return embedPresentation(token, `<span class="md-embed-card md-embed-card-image md-embed-image${block}"><img${cls ? ` class="${escapeAttr(String(cls))}"` : ""} ${imageSource(src, env?.deferImages === true, !!block)} alt="${escapeAttr(alt)}"${title ? ` title="${escapeAttr(String(title))}"` : ""}${imageSizeAttrs(clampImageSize(size))}></span>`);
+  return embedPresentation(token, `<span class="md-embed-card md-embed-card-image md-embed-image${block}"><img${cls ? ` class="${escapeAttr(String(cls))}"` : ""} ${imageSource(src, env?.deferImages === true, !!block)} alt="${escapeAttr(alt)}"${title ? ` data-tooltip="${escapeAttr(String(title))}"` : ""}${imageSizeAttrs(clampImageSize(size))}></span>`);
 };
 
 md.renderer.rules.mdtag = (tokens, idx) => {

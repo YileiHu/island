@@ -18,7 +18,7 @@ export default function PresetBar({ presets, onContextMenu }: Props) {
           key={preset.id}
           type="button"
           draggable
-          title={`${preset.name || t["canvas.presetUntitled"]} — ${t["canvas.presetDragHint"]}`}
+          data-tooltip={`${preset.name || t["canvas.presetUntitled"]} — ${t["canvas.presetDragHint"]}`}
           aria-label={preset.name || t["canvas.presetUntitled"]}
           onDragStart={(event) => {
             event.dataTransfer.setData(PRESET_MIME, JSON.stringify(preset));

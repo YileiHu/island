@@ -23,7 +23,7 @@ export function RenameButton({ onClick }: { onClick: () => void }) {
   const label = t["menu.rename"];
   return (
     <Button variant="ghost" size="icon-sm" className="shrink-0" onClick={onClick} title={label} aria-label={label}>
-      <Pencil size={14} />
+      <Pencil size={16} />
     </Button>
   );
 }

@@ -16,6 +16,7 @@ import { useToolbarContribution, type ToolbarContribution } from "../toolbar/Too
 import LibraryTitle from "./LibraryTitle";
 import SearchLimitHint from "./SearchLimitHint";
 import Button from "../Button";
+import { ToolbarGroup } from "../ToolbarControls";
 import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import ConfirmDialog from "../ConfirmDialog";
 import { DropdownMenu, DropdownMenuItem } from "../DropdownMenu";
@@ -187,7 +188,7 @@ export default function PdfLibraryContent({
     ),
     search: pdf.repoExists ? { id: "pdf", value: pdf.search, onChange: pdf.setSearch, placeholder: t["pdf.search"] } : undefined,
     controls: pdf.repoExists && (
-      <>
+      <ToolbarGroup>
         <Button
           ref={sortAnchorRef}
           variant="ghost"
@@ -230,7 +231,7 @@ export default function PdfLibraryContent({
         >
           {pdf.sortDir === "asc" ? <ArrowUpNarrowWide size={16} /> : <ArrowDownWideNarrow size={16} />}
         </Button>
-      </>
+      </ToolbarGroup>
     ),
     trailing: pdf.repoExists && (
       <Button variant="primary" size="xs" disabled={pdf.scanning} onClick={rescan}>
@@ -239,7 +240,7 @@ export default function PdfLibraryContent({
       </Button>
     ),
     actions: pdf.repoExists && (
-      <>
+      <ToolbarGroup>
         <SelectModeButton
           active={pdfSelection.active}
           onToggle={pdfSelection.active ? pdfSelection.exit : pdfSelection.enter}
@@ -252,7 +253,7 @@ export default function PdfLibraryContent({
         >
           <FolderOpen size={16} />
         </Button>
-      </>
+      </ToolbarGroup>
     ),
   }), [
     count, pdf, pdfSelection.active, pdfSelection.enter, pdfSelection.exit,

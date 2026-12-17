@@ -53,7 +53,7 @@ export function ColorSwatchPicker({ value, clearable, onChange }: ColorSwatchPic
           type="button"
           aria-label={color.label}
           aria-pressed={color.selected}
-          title={color.label}
+          data-tooltip={color.label}
           onClick={() => onChange(color.next)}
           className="w-6 h-6 rounded-full transition-transform hover:scale-110"
           style={{

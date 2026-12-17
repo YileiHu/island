@@ -53,7 +53,7 @@ export default function DisplayTitle({
   return (
     <Tag
       className={`${displayTitleTierClass(tier)} ${className}`.trim()}
-      title={title}
+      data-tooltip={title}
       aria-hidden={ariaHidden || undefined}
       style={{ ...displayTitleStyle(glowColor, tier), ...style }}
     >

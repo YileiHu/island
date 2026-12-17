@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import Badge from "../Badge";
 import Button from "../Button";
+import { ToolbarCreateButton, ToolbarGroup } from "../ToolbarControls";
 import ChipTabs from "../ChipTabs";
 import ConfirmDialog from "../ConfirmDialog";
 import DateCalendar from "../DateCalendar";
@@ -424,10 +425,11 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     const canStar = displayReady && (yearEntries.length > 0 || starredOnly);
     const canSupplement = Boolean(vaultPath && diaryReady);
     return {
-      tabs: yearOptions.length > 0 && (
+      controls: yearOptions.length > 0 && (
         <SelectButton
           variant="pill"
-          className="w-28"
+          align="right"
+          className="w-28 shrink-0"
           value={String(effectiveArchiveYear)}
           options={yearOptions}
           onChange={(value) => {
@@ -444,13 +446,10 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
         />
       ),
       trailing: canSupplement && (
-        <Button variant="primary" size="xs" onClick={openSupplement}>
-          <CalendarPlus size={16} />
-          {t["growth.diary.supplement"]}
-        </Button>
+        <ToolbarCreateButton label={t["growth.diary.supplement"]} onClick={openSupplement} />
       ),
       actions: canStar || canLock ? (
-        <>
+        <ToolbarGroup>
           {canStar && (
             <Button
               variant="ghost"
@@ -478,7 +477,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
               <Lock size={16} />
             </Button>
           )}
-        </>
+        </ToolbarGroup>
       ) : undefined,
     };
   }, [
@@ -798,7 +797,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
                                   {isStarred && (
                                     <span
                                       className="inline-flex text-[var(--accent-text)]"
-                                      title={t["growth.diary.star"]}
+                                      data-tooltip={t["growth.diary.star"]}
                                       aria-label={t["growth.diary.star"]}
                                     >
                                       <Star size={15} fill="currentColor" />

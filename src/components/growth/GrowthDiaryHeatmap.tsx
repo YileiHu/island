@@ -233,7 +233,7 @@ export default function GrowthDiaryHeatmap({
                   <div
                     key={cell.key}
                     aria-hidden
-                    title={cell.isToday ? t["growth.view.today"] : undefined}
+                    data-tooltip={cell.isToday ? t["growth.view.today"] : undefined}
                     className={`aspect-square w-full rounded-chip ${cell.isToday ? "" : "bg-tint/[0.055]"}`}
                     style={cell.isToday ? { backgroundColor: "var(--emphasis)" } : undefined}
                   />

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { NotebookText, Pencil, Plus, Sprout, Trash2 } from "lucide-react";
 import Button from "../Button";
+import { ToolbarCreateButton, ToolbarEditButton } from "../ToolbarControls";
 import ChipTabs from "../ChipTabs";
 import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
@@ -45,8 +46,8 @@ import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import GrowthRadar, { type RadarAxis } from "./GrowthRadar";
 import GrowthSeasonRankTile, { GrowthSeasonSlotPlaceholder } from "./GrowthSeasonRankTile";
 import { ChapterMark } from "../DiamondRule";
-import { ChronicleHeading } from "./GrowthSectionHeading";
-import CapabilityHeading, { YearHero } from "./CapabilityHeading";
+import GrowthSectionHeading from "./GrowthSectionHeading";
+import { YearHero } from "./CapabilityHeading";
 import { GrowthTimelineNode } from "./GrowthDetailLayout";
 import { DISPLAY_TITLE_FONT_FAMILY, seasonTitleStyle } from "../../lib/displayTitle";
 import DiamondRule from "../DiamondRule";
@@ -411,7 +412,7 @@ function ChronicleCurve({
   const { t } = useT();
   return (
     <section className="min-w-0">
-      <ChronicleHeading title={title} />
+      <GrowthSectionHeading title={title} />
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-section font-semibold tabular-nums text-primary" style={seasonTitleStyle}>
           {score === null ? "—" : Math.round(score)}
@@ -445,7 +446,7 @@ function ChronicleRadar({
   const { t } = useT();
   return (
     <section className="flex min-w-0 flex-col">
-      <ChronicleHeading
+      <GrowthSectionHeading
         title={t["growth.overview.domains"]}
         count={frozen ? t["growth.chronicle.radarFrozen"] : t["growth.chronicle.radarLive"]}
       />
@@ -556,7 +557,7 @@ function ChronicleSeasonRanks({
   const { t } = useT();
   return (
     <section className="flex min-w-0 flex-col">
-      <ChronicleHeading title={t["growth.chronicle.seasons"]} count={seasons.length} />
+      <GrowthSectionHeading title={t["growth.chronicle.seasons"]} count={seasons.length} />
       <div className={gridClassName}>
         {quarterSlots(seasons).map((season, slot) =>
           season ? (
@@ -597,8 +598,8 @@ function SeasonBadgeWall({
   const { t } = useT();
   if (seasons.length === 0) return <EmptyState size="card" text={emptyText} />;
   return (
-    <section className="space-y-6">
-      <CapabilityHeading title={t["growth.chronicle.seasonArchive"]} />
+    <section>
+      <GrowthSectionHeading title={t["growth.chronicle.seasonArchive"]} />
       <SeasonTiles
         seasons={seasonTimeline(seasons)}
         allSeasons={allSeasons}
@@ -1023,21 +1024,10 @@ export default function GrowthChronicleView({
         />
       ),
       actions: year !== null && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          title={t["growth.chronicle.editSummary"]}
-          aria-label={t["growth.chronicle.editSummary"]}
-          onClick={() => openAnnual(year)}
-        >
-          <Pencil size={16} />
-        </Button>
+        <ToolbarEditButton label={t["growth.chronicle.editSummary"]} onClick={() => openAnnual(year)} />
       ),
       trailing: year !== null && (
-        <Button variant="primary" size="xs" onClick={() => openNewEntry(year)}>
-          <NotebookText size={16} />
-          {t["growth.chronicle.addEntry"]}
-        </Button>
+        <ToolbarCreateButton label={t["growth.chronicle.addEntry"]} onClick={() => openNewEntry(year)} />
       ),
     };
   }, [t, year, yearOptions, isBlank, timelineLoaded, openNewEntry, openAnnual]);
@@ -1112,7 +1102,7 @@ export default function GrowthChronicleView({
                       : undefined
                   }
                 >
-                  <ChronicleHeading title={t["growth.chronicle.yearSummary"]} />
+                  <GrowthSectionHeading title={t["growth.chronicle.yearSummary"]} />
                   <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-secondary">
                     {selectedNote.summary}
                   </p>

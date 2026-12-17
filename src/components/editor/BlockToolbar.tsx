@@ -380,7 +380,7 @@ export function useBlockToolbar(
       label: t[label], icon: <Icon size={16} />,
       checked: align.value === value, onClick: () => align.change(value),
     })) : [];
-    const alignmentControl = align && <div key="alignment" className="inline-flex shrink-0 gap-0.5" role="group" aria-label={align.label}>
+    const alignmentControl = align && <div key="alignment" className="inline-flex shrink-0 gap-1" role="group" aria-label={align.label}>
       {alignItems.map((item) => (
         <Button key={item.label} type="button" variant="ghost" size="icon-sm" active={item.checked}
           aria-pressed={item.checked} title={item.label} aria-label={item.label} onClick={() => runItem(item)}>

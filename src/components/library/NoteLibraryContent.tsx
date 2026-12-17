@@ -5,9 +5,6 @@ import {
   ArrowRightLeft,
   FileText,
   FolderX,
-  ListPlus,
-  Maximize2,
-  Minimize2,
   Pencil,
   Plus,
   Search,
@@ -26,11 +23,13 @@ import { makeNoteDoc, noteDocId, noteKey } from "../../lib/workspace/types";
 import { hashColor } from "../../lib/colors";
 import { buildColorMenuItem } from "../ColorPicker";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
-import LibraryTitle, { LibraryCreateButton } from "./LibraryTitle";
+import { ToolbarCreateButton } from "../ToolbarControls";
+import LibraryTitle from "./LibraryTitle";
 import SearchLimitHint from "./SearchLimitHint";
 import Badge from "../Badge";
 import SearchHighlight from "../SearchHighlight";
 import { useElementSize } from "../useElementSize";
+import LibraryGroupActions from "./LibraryGroupActions";
 import Button from "../Button";
 import RefreshBar from "../RefreshBar";
 import TideLoader, { Tide } from "../TideLoader";
@@ -374,7 +373,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       />
     ),
     search: showSearch ? { id: vaultPath, value: searchQuery, onChange: setSearchQuery, placeholder: t["vault.search"] } : undefined,
-    trailing: <LibraryCreateButton label={t["vault.newNote"]} onClick={() => setShowNewNoteModal(true)} />,
+    trailing: <ToolbarCreateButton label={t["vault.newNote"]} onClick={() => setShowNewNoteModal(true)} />,
     actions: (
       <>
         {selectedCollection ? (
@@ -389,25 +388,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           />
         )}
         {selectedCollection && (
-          <>
-            <div className="w-px h-5 bg-line/70 flex-shrink-0 mx-1" />
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setShowGroupModal(true)}
-              title={t["collections.addGroup"]}
-            >
-              <ListPlus size={16} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={handleToggleAll}
-              title={allExpanded ? t["collections.collapseAll"] : t["collections.expandAll"]}
-            >
-              {allExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-            </Button>
-          </>
+          <LibraryGroupActions expanded={allExpanded} onAdd={() => setShowGroupModal(true)} onToggle={handleToggleAll} />
         )}
       </>
     ),
@@ -561,7 +542,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           </span>
         )}
         {listSize.width >= 390 && (
-          <span className="w-24 text-right tabular-nums" title={modified || undefined}>
+          <span className="w-24 text-right tabular-nums" data-tooltip={modified || undefined}>
             {!note ? t["vault.modified"] : modified.startsWith(today) ? modified.slice(11) : modified.slice(0, 10)}
           </span>
         )}
@@ -702,7 +683,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
                             </span>
                           )}
                           {listSize.width >= 900 && note.tags && !flatSelection.active && (
-                            <span className="ml-auto max-w-[25%] truncate text-caption text-muted" title={note.tags}>
+                            <span className="ml-auto max-w-[25%] truncate text-caption text-muted" data-tooltip={note.tags}>
                               {note.tags}
                             </span>
                           )}

@@ -1,11 +1,11 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { clampRatio, SPLIT_MIN_RATIO, SPLIT_DEFAULT_RATIO } from "../../lib/workspace/navigation";
+import { Fragment, useEffect, useMemo, useRef } from "react";
+import { SPLIT_MIN_RATIO, SPLIT_DEFAULT_RATIO } from "../../lib/workspace/navigation";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import type { PaneProps, PaneSide, WorkspaceTab } from "../../lib/workspace/types";
 import { tabBehavior } from "../../lib/workspace/tabRegistry";
 import { TabSessionContext } from "../../lib/workspace/sessions";
 import { useT } from "../../i18n";
-import { resizeSeparator } from "../../lib/resizeSeparator";
+import ResizeHandle from "../ResizeHandle";
 import DocumentSidebar from "./DocumentSidebar";
 import { ModuleSidebar } from "../AppSidebarSlot";
 
@@ -18,7 +18,6 @@ export type PaneRegistry = {
 interface Props {
   tabPanes: PaneRegistry;
   active: boolean;
-  writingFocus: boolean;
 }
 
 interface PaneLayout {
@@ -26,17 +25,13 @@ interface PaneLayout {
   id: string;
 }
 
-export default function DocumentWorkspace({ active, writingFocus, tabPanes }: Props) {
+export default function DocumentWorkspace({ active, tabPanes }: Props) {
   const { t } = useT();
   const { state, setSplitRatio, focusSide, activateDoc, setLibrary, sessions, dirtyIds } = useWorkspace();
   const lastLayoutRef = useRef<PaneLayout[] | null>(null);
   const syncedTabRef = useRef<string | null>(null);
-  const panesRef = useRef<HTMLDivElement>(null);
   const leftPaneRef = useRef<HTMLDivElement>(null);
-  const ratioRef = useRef(SPLIT_DEFAULT_RATIO);
-  const draggingRef = useRef(false);
   const { splitRatio } = state;
-  const [dragging, setDragging] = useState(false);
 
   const currentLayout = useMemo<PaneLayout[] | null>(() => {
     if (state.split) {
@@ -84,41 +79,6 @@ export default function DocumentWorkspace({ active, writingFocus, tabPanes }: Pr
     if (dirtyIds.has(tab.id) || tabBehavior(tab).keepMounted) panes.push({ side: null, id: tab.id });
   }
 
-  const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    ratioRef.current = splitRatio;
-    draggingRef.current = true;
-    setDragging(true);
-    document.body.style.userSelect = "none";
-    document.body.style.cursor = "col-resize";
-  };
-
-  // Write the width straight to the DOM while dragging: re-rendering the
-  // panes (CodeMirror / the PDF canvas) on every pointer move is far too slow.
-  const resize = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!draggingRef.current || !panesRef.current || !leftPaneRef.current) return;
-    const rect = panesRef.current.getBoundingClientRect();
-    if (rect.width === 0) return;
-    const next = clampRatio((event.clientX - rect.left) / rect.width);
-    ratioRef.current = next;
-    leftPaneRef.current.style.width = `${next * 100}%`;
-  };
-
-  const endResize = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!draggingRef.current) return;
-    draggingRef.current = false;
-    setDragging(false);
-    // Commit the final width to state so later renders keep the ratio.
-    setSplitRatio(ratioRef.current);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    document.body.style.userSelect = "";
-    document.body.style.cursor = "";
-  };
-
   return (
     <div
       className={active ? "h-full relative" : "absolute inset-0 invisible"}
@@ -126,10 +86,10 @@ export default function DocumentWorkspace({ active, writingFocus, tabPanes }: Pr
     >
       {panes.length > 0 && (
         <div className="h-full flex">
-          <ModuleSidebar active={active && owner?.module === "library" && !writingFocus}>
+          <ModuleSidebar active={active && owner?.module === "library"}>
             <DocumentSidebar />
           </ModuleSidebar>
-          <div ref={panesRef} className="flex-1 min-w-0 h-full flex">
+          <div className="flex-1 min-w-0 h-full flex">
             {panes.map((pane, index) => {
               const tab = state.tabs.find((entry) => entry.id === pane.id);
               if (!tab) return null;
@@ -137,7 +97,7 @@ export default function DocumentWorkspace({ active, writingFocus, tabPanes }: Pr
               const Pane = tabPanes[tab.kind] as React.ComponentType<PaneProps<WorkspaceTab>>;
               const split = state.split !== null;
               const parked = index >= (layout?.length ?? 0);
-              const showSplit = !parked && split && !writingFocus;
+              const showSplit = !parked && split;
               const focused = state.split
                 ? state.split.focused === pane.side
                 : true;
@@ -145,23 +105,19 @@ export default function DocumentWorkspace({ active, writingFocus, tabPanes }: Pr
               return (
                 <Fragment key={tab.id}>
                   {index > 0 && showSplit && (
-                    <div
-                      {...resizeSeparator({
-                        label: t["workspace.resizeSplit"], value: Math.round(splitRatio * 100),
-                        min: SPLIT_MIN_RATIO * 100, max: (1 - SPLIT_MIN_RATIO) * 100,
-                        step: 5, initial: SPLIT_DEFAULT_RATIO * 100,
-                        onChange: (percent) => {
-                          ratioRef.current = percent / 100;
-                          setSplitRatio(ratioRef.current);
-                        },
-                      })}
-                      onPointerDown={startResize}
-                      onPointerMove={resize}
-                      onPointerUp={endResize}
-                      onPointerCancel={endResize}
-                      className={`relative z-10 w-px flex-shrink-0 cursor-col-resize touch-none after:absolute after:inset-y-0 after:-inset-x-1.5 after:transition-colors ${
-                        dragging ? "bg-accent after:bg-accent/20" : "bg-strong/60 hover:bg-accent hover:after:bg-accent/10 focus-visible:bg-accent"
-                      }`}
+                    <ResizeHandle
+                      unit="%"
+                      label={t["workspace.resizeSplit"]}
+                      value={splitRatio * 100}
+                      min={SPLIT_MIN_RATIO * 100}
+                      max={(1 - SPLIT_MIN_RATIO) * 100}
+                      step={5}
+                      initial={SPLIT_DEFAULT_RATIO * 100}
+                      onPreview={(percent) => {
+                        // Keep expensive editors and PDF canvases out of the drag render loop.
+                        if (leftPaneRef.current) leftPaneRef.current.style.width = `${percent}%`;
+                      }}
+                      onChange={(percent) => setSplitRatio(percent / 100)}
                     />
                   )}
                   <div
@@ -175,7 +131,7 @@ export default function DocumentWorkspace({ active, writingFocus, tabPanes }: Pr
                       }
                     }}
                     className={`relative min-w-0 h-full ${showSplit && index === 0 ? "flex-shrink-0" : "flex-1"} ${
-                      parked || (writingFocus && !focused) ? "hidden" : showSplit && focused ? "after:absolute after:inset-x-0 after:top-0 after:z-10 after:h-0.5 after:bg-accent after:pointer-events-none" : ""
+                      parked ? "hidden" : showSplit && focused ? "after:absolute after:inset-x-0 after:top-0 after:z-10 after:h-0.5 after:bg-accent after:pointer-events-none" : ""
                     }`}
                   >
                     <TabSessionContext.Provider value={sessions.get(tab.id)!}>
@@ -183,7 +139,7 @@ export default function DocumentWorkspace({ active, writingFocus, tabPanes }: Pr
                         tab={tab}
                         parked={parked}
                         focused={active && !parked && focused}
-                        visible={active && !parked && (!writingFocus || focused)}
+                        visible={active && !parked}
                         toolbarScope={toolbarScope}
                         splitOpen={state.split !== null}
                         onFocus={() => {

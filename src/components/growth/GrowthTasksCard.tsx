@@ -5,7 +5,7 @@ import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
 import Input from "../Input";
 import ItemRow from "../ItemRow";
-import { ChronicleHeading } from "./GrowthSectionHeading";
+import GrowthSectionHeading from "./GrowthSectionHeading";
 import { seasonTitleStyle } from "../../lib/displayTitle";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -118,7 +118,7 @@ export default function GrowthTasksCard({
 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <ChronicleHeading title={t["growth.tasks.pending"]} count={tasks.open.length} />
+      <GrowthSectionHeading title={t["growth.tasks.pending"]} count={tasks.open.length} />
       <Input
         className="w-full min-w-0"
         value={title}

@@ -10,6 +10,7 @@
 // every accent and in both modes.
 
 import { Component, StrictMode, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import TooltipLayer from "../components/TooltipLayer";
 import { createRoot } from "react-dom/client";
 import {
   Archive,
@@ -227,7 +228,7 @@ function ButtonGallery() {
                         <span
                           role="img"
                           className="text-body leading-none"
-                          title="规范不允许的组合"
+                          data-tooltip="规范不允许的组合"
                           aria-label="规范不允许的组合"
                         >
                           ❌
@@ -1431,6 +1432,7 @@ createRoot(document.getElementById("root")!).render(
     <ShowcaseErrorBoundary>
       <ThemeProvider>
         <LangProvider>
+          <TooltipLayer />
           <ToastProvider>
             <ContextMenuProvider>
               <Showcase />

@@ -7,9 +7,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**148**（invoke 137 / event 11）
-- main 处理器：**137**
-- main 推送事件：**11**
+- Renderer 方法：**148**（invoke 136 / event 12）
+- main 处理器：**136**
+- main 推送事件：**12**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
 
@@ -60,6 +60,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `getMobileSyncStatus` | `mobile-sync:status` | renderer → main | — | ✓ |
 | `createMobilePairing` | `mobile-sync:pair` | renderer → main | address: string | ✓ |
 | `revokeMobilePairing` | `mobile-sync:revoke` | renderer → main | — | ✓ |
+| `onGrowthCalendarChanged` | `growth:calendar-changed` | main → renderer | callback: () => void | — |
 | `onMobileTasksChanged` | `mobile-sync:tasks-changed` | main → renderer | callback: () => void | — |
 | `onVaultUpdated` | `vault:updated` | main → renderer | callback: (vaultPath: string, changes?: NoteListChanges) => void | — |
 
@@ -126,7 +127,6 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `deleteGrowthEvidence` | `growth:delete-evidence` | renderer → main | id: number | ✓ |
 | `listGrowthSnapshots` | `growth:list-snapshots` | renderer → main | capabilityId: number | ✓ |
 | `updateGrowthSeason` | `growth:update-season` | renderer → main | id: number, patch: GrowthSeasonPatch | ✓ |
-| `closeGrowthSeason` | `growth:close-season` | renderer → main | id: number, outcome: string | ✓ |
 | `pickGrowthCover` | `growth:pick-cover` | renderer → main | title?: string | ✓ |
 | `deleteGrowthCover` | `growth:delete-cover` | renderer → main | name: string | ✓ |
 | `createGrowthChallenge` | `growth:create-challenge` | renderer → main | input: GrowthChallengeInput | ✓ |
@@ -263,6 +263,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | 事件通道 | 是否在 preload 订阅 | 订阅方法 |
 |---|---|---|
 | `diary:vault-changed` | ✓ | `onDiaryVaultChanged` |
+| `growth:calendar-changed` | ✓ | `onGrowthCalendarChanged` |
 | `mobile-sync:tasks-changed` | ✓ | `onMobileTasksChanged` |
 | `pdf:updated` | ✓ | `onPdfUpdated` |
 | `quick-capture:saved` | ✓ | `onQuickCaptureSaved` |

@@ -43,13 +43,8 @@ export default function GrowthSeasonRankSummary({
   const rank = season.rank;
   const points = rank ? seasonRankTotal(rank) : 0;
   const index = seasonRankDisplayIndex(rank, points);
-  const settled = season.closedAt !== null;
   const days = daysUntil(season.endDate) ?? 0;
-  const state = settled
-    ? t["growth.seasonClosed"]
-    : days < 0
-      ? t["growth.seasonExpired"]
-      : t["growth.seasonRemaining"].replace("{days}", String(days));
+  const state = t["growth.seasonRemaining"].replace("{days}", String(days));
   const dates = shortDateRange(season.startDate, season.endDate);
   const prestige = seasonPrestige(points);
 
@@ -60,7 +55,7 @@ export default function GrowthSeasonRankSummary({
       onPrimaryClick={onOpen}
       leading={
         rank ? (
-          <GrowthRankBadge seasonId={season.id} settled={settled} stars={prestige.star} index={index} className="w-14 shrink-0" />
+          <GrowthRankBadge seasonId={season.id} settled={false} stars={prestige.star} index={index} className="w-14 shrink-0" />
         ) : (
           <span className="flex w-14 shrink-0 justify-center text-muted">
             <Trophy size={22} />
@@ -69,14 +64,14 @@ export default function GrowthSeasonRankSummary({
       }
       title={
         <span className="flex min-w-0 flex-col gap-1">
-          <span className="truncate text-section font-semibold text-primary" style={seasonTitleStyle} title={season.title}>
+          <span className="truncate text-section font-semibold text-primary" style={seasonTitleStyle} data-tooltip={season.title}>
             {season.title}
           </span>
           <span className="flex flex-wrap items-baseline gap-x-2 text-caption">
             <span className="whitespace-nowrap tabular-nums">{dates.range}</span>
             <span className="text-muted">{state}</span>
           </span>
-          {!settled && rank && (
+          {rank && (
             <GrowthRankProgress key={season.id} points={points} current={index} compact />
           )}
           {rank ? (
@@ -84,7 +79,7 @@ export default function GrowthSeasonRankSummary({
               <span className="font-semibold tabular-nums" style={{ ...seasonTitleStyle, color: seasonRankColor(index).name }}>
                 {t["growth.rank.points"].replace("{points}", String(points))}
               </span>
-              {showNext && !settled && (
+              {showNext && (
                 <>
                   <span aria-hidden>·</span>
                   <GrowthRankStatus points={points} />

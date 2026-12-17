@@ -80,7 +80,7 @@ function ShortcutRecorder({
           onChange(combo);
           stopRecording();
         }}
-        title={t["settings.shortcutRecording"]}
+        data-tooltip={t["settings.shortcutRecording"]}
         data-shortcut-recorder=""
         className={`${CONTROL_CLASSES} min-w-[150px] flex items-center justify-center gap-1 ${
           recording ? "accent-ring border-[var(--accent)]" : ""
@@ -135,11 +135,6 @@ export default function ShortcutsSection() {
       action: "toggleReadEdit" as const,
       label: t["settings.shortcutToggleReadEdit"],
       description: t["settings.shortcutToggleReadEditDesc"],
-    },
-    {
-      action: "writingFocus" as const,
-      label: t["growth.diary.focus"],
-      description: t["settings.shortcutWritingFocusDesc"],
     },
     {
       action: "recentTab" as const,

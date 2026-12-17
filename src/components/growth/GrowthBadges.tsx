@@ -1,4 +1,4 @@
-import { CheckCircle2, Flag, MinusCircle, XCircle } from "lucide-react";
+import { Clock, CheckCircle2, Flag, MinusCircle, XCircle } from "lucide-react";
 import type {
   GrowthChallengeStatus,
 } from "../../shared/models";
@@ -9,6 +9,8 @@ export function ChallengeStatusIcon({ value }: { value: GrowthChallengeStatus })
     <CheckCircle2 size={14} className="text-success" />
   ) : value === "failed" ? (
     <XCircle size={14} className="text-danger" />
+  ) : value === "expired" ? (
+    <Clock size={14} className="text-muted" />
   ) : value === "abandoned" ? (
     <MinusCircle size={14} className="text-faint" />
   ) : (

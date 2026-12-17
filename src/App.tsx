@@ -20,7 +20,7 @@ import { LibraryDataProvider } from "./components/library/LibraryDataProvider";
 import AppToolbar from "./components/toolbar/AppToolbar";
 import { AppSidebarSlotProvider } from "./components/AppSidebarSlot";
 import SegmentedToggle from "./components/SegmentedToggle";
-import { useToolbarHidesSidebar, type ToolbarContribution } from "./components/toolbar/ToolbarProvider";
+import type { ToolbarContribution } from "./components/toolbar/ToolbarProvider";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Button from "./components/Button";
 import TabStrip from "./components/TabStrip";
@@ -28,7 +28,6 @@ import GlobalSearch from "./components/GlobalSearch";
 import TitleBarActions from "./components/toolbar/TitleBarActions";
 import { useContextMenu } from "./lib/useContextMenu";
 import { useGlobalShortcuts } from "./lib/useShortcuts";
-import { useWritingFocus } from "./lib/useWritingFocus";
 import { prefersReducedMotion } from "./lib/motion";
 import { QUICK_CAPTURE_EVENT } from "./shared/shortcuts";
 import { useVaultLock } from "./lib/vaultLock";
@@ -323,7 +322,6 @@ export default function App() {
   const owner = focusedTab && tabBehavior(focusedTab).describe(state.diaryVaultPath).module;
   const activeSystem = focusedTab?.kind === "system" ? focusedTab.page : null;
   const diaryTabFocused = isDiaryNoteTab(focusedTab, state.diaryVaultPath);
-  const writingFocus = useWritingFocus(focusedTab?.kind === "note" ? focusedTab.path : null);
   const [unreadChanges, setUnreadChanges] = useState(() => {
     try { return !!latestVersion && localStorage.getItem(SEEN_CHANGELOG) !== latestVersion; }
     catch { return false; }
@@ -374,7 +372,7 @@ export default function App() {
     [state.tabs, state.split?.leftId, state.split?.rightId, state.diaryVaultPath, workspace.dirtyIds, t],
   );
 
-  const tabDrop = useTabDrop(state.tabs.length > 1 && !writingFocus.active, openInSplit);
+  const tabDrop = useTabDrop(state.tabs.length > 1, openInSplit);
   const handleTabContextMenu = useCallback((id: string, event: React.MouseEvent) => {
     const items: MenuItem[] = [
       { label: t["workspace.closeTab"], icon: <X size={14} />, onClick: () => { void closeDoc(id); } },
@@ -407,11 +405,8 @@ export default function App() {
     ? state.split ? `doc:${state.split.focused}` : "doc:single"
     : `module:${state.module}`;
 
-  const hideSidebar = useToolbarHidesSidebar(toolbarScope);
-  const focusMode = writingFocus.active || (!workspaceActive && hideSidebar);
-  const compact = sidebarCollapsed || focusMode;
   const toggleLabel = sidebarCollapsed ? t["collections.expandSidebar"] : t["collections.collapseSidebar"];
-  const sidebarToggle = !focusMode && (
+  const sidebarToggle = (
     <Button
       variant="ghost"
       size="icon-sm"
@@ -424,7 +419,7 @@ export default function App() {
       {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
     </Button>
   );
-  const navigation = !compact && (
+  const navigation = !sidebarCollapsed && (
     <nav className="chrome-bg border-r border-line/40" style={{ background: "var(--sidebar-bg-top)" }}>
       <div
         className="grid h-11 grid-cols-[2rem_1fr_2rem] items-center px-2 text-control font-semibold text-secondary"
@@ -469,7 +464,7 @@ export default function App() {
                 className="relative z-20 flex items-center h-11 app-header shrink-0"
                 style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
               >
-                {compact && (
+                {sidebarCollapsed && (
                   <nav
                     className="flex shrink-0 items-center gap-1 pl-2"
                     style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
@@ -507,7 +502,6 @@ export default function App() {
 
               <AppToolbar
                 scopeKey={toolbarScope}
-                writingFocus={focusedTab?.kind === "note" ? writingFocus : undefined}
                 fallback={fallbackToolbar}
               />
 
@@ -516,14 +510,14 @@ export default function App() {
                   <div key="growth" style={paneStyle(moduleActive === "growth")} className={moduleActive === "growth" ? "pane-enter" : ""}>
                     <GrowthView
                       active={moduleActive === "growth"}
-                      sidebarActive={moduleActive === "growth" || (owner === "growth" && !writingFocus.active)}
+                      sidebarActive={moduleActive === "growth" || owner === "growth"}
                     />
                   </div>
                   <div key="library" style={paneStyle(moduleActive === "library")} className={moduleActive === "library" ? "pane-enter" : ""}>
                     <LibraryView active={moduleActive === "library"} onOpenSettings={() => openDoc(makeSystemTab("settings"))} />
                   </div>
                   <div key="workspace" style={paneStyle(workspaceActive)}>
-                    <DocumentWorkspace tabPanes={tabPanes} active={workspaceActive} writingFocus={writingFocus.active} />
+                    <DocumentWorkspace tabPanes={tabPanes} active={workspaceActive} />
                   </div>
                   {tabDrop.preview && (
                     <div

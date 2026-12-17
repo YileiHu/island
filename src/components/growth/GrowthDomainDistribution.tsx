@@ -5,7 +5,7 @@ import { tagColor, type TagColorKey } from "../../lib/colors";
 import GrowthGradeMark, { quietGrade } from "./GrowthGradeMark";
 import type { GrowthCapability, GrowthDomain } from "../../shared/models";
 import { LEVEL_HINT_KEYS, LEVEL_NAME_KEYS } from "./labels";
-import CapabilityHeading from "./CapabilityHeading";
+import GrowthSectionHeading from "./GrowthSectionHeading";
 import EmptyState from "../EmptyState";
 import { DISPLAY_TITLE_FONT_FAMILY } from "../../lib/displayTitle";
 import GrowthRadar from "./GrowthRadar";
@@ -32,9 +32,9 @@ export default function GrowthDomainDistribution({ domains, capabilities, domain
   }, [domains, capabilities, domain]);
 
   return (
-    <section className="growth-card-in min-w-0 shrink-0">
-      <CapabilityHeading title={domain?.name ?? t["growth.overview.domains"]} />
-      <div className="mx-auto max-w-[480px]">
+    <section className="growth-card-in flex min-w-0 grow shrink-0 flex-col">
+      <GrowthSectionHeading title={domain?.name ?? t["growth.overview.domains"]} />
+      <div className="m-auto w-full max-w-[480px]">
         <div className="w-full">
           {axes.length < 3 ? (
             <EmptyState size="card" text={domain ? t["growth.domainRadar.needThree"] : t["growth.board.needDomains"]} />
@@ -54,23 +54,21 @@ export default function GrowthDomainDistribution({ domains, capabilities, domain
             </div>
           )}
         </div>
-        <h3 className="mt-3 text-center text-caption font-medium tracking-widest text-tertiary" style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY }}>
-          {t["growth.board.grades"]}
-        </h3>
-        <ol className="mx-auto mt-2 max-w-md space-y-2 text-caption leading-relaxed">
+      </div>
+      <section className="mb-auto mt-4">
+        <GrowthSectionHeading title={t["growth.board.grades"]} />
+        <ol className="grid grid-cols-[max-content_max-content_minmax(0,1fr)] gap-2 pl-4 text-caption leading-normal">
           {LEVEL_GRADES.map((grade, index) => (
-            <li key={grade} className="grid grid-cols-[2rem_minmax(0,1fr)] items-baseline gap-2">
-              <GrowthGradeMark level={index + 1} className={`${quietGrade} justify-self-center`} />
-              <p className="text-tertiary [text-wrap:pretty]">
-                <span className="mr-2 font-medium text-secondary" style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY }}>
-                  {t[LEVEL_NAME_KEYS[index]]}
-                </span>
-                {t[LEVEL_HINT_KEYS[index]]}
-              </p>
+            <li key={grade} className="col-span-full grid grid-cols-subgrid items-baseline">
+              <GrowthGradeMark level={index + 1} className={quietGrade} />
+              <span className="font-medium text-secondary" style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY }}>
+                {t[LEVEL_NAME_KEYS[index]]}
+              </span>
+              <p className="text-tertiary [text-wrap:pretty]">{t[LEVEL_HINT_KEYS[index]]}</p>
             </li>
           ))}
         </ol>
-      </div>
+      </section>
     </section>
   );
 }

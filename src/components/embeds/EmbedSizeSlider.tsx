@@ -19,7 +19,7 @@ export default function EmbedSizeSlider({ width, label, onChange }: Props) {
         step={EMBED_SIZE_STEP}
         value={width}
         onChange={(event) => onChange(event.currentTarget.valueAsNumber)}
-        title={label}
+        data-tooltip={label}
         aria-label={label}
         className="md-embed-size-slider"
         style={{ "--slider-progress": `${progress}%` } as CSSProperties}

@@ -34,6 +34,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
     active = false,
     className = '',
     children,
+    title,
     ...props
   },
   ref,
@@ -52,7 +53,14 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   ].filter(Boolean).join(' ');
 
   return (
-    <button ref={ref} data-active={selected ? "true" : undefined} className={classes} {...props}>
+    <button
+      ref={ref}
+      data-tooltip={title}
+      aria-label={size.startsWith("icon-") ? title : undefined}
+      data-active={selected ? "true" : undefined}
+      className={classes}
+      {...props}
+    >
       {children}
     </button>
   );

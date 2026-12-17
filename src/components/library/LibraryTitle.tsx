@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
-import { Plus } from "lucide-react";
 import Breadcrumbs, { type Breadcrumb } from "../Breadcrumbs";
-import Button from "../Button";
 
 interface Props {
   title: string;
@@ -15,14 +13,5 @@ export default function LibraryTitle({ title, count, parent }: Props) {
       <Breadcrumbs current={title} parents={parent ? [parent] : []} />
       {count !== undefined && <span className="shrink-0 text-caption text-tertiary tabular-nums">{count}</span>}
     </>
-  );
-}
-
-export function LibraryCreateButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <Button variant="primary" size="xs" onClick={onClick} title={label}>
-      <Plus size={16} />
-      {label}
-    </Button>
   );
 }

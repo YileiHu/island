@@ -15,6 +15,7 @@ export default function Badge({
   className = "",
   style,
   children,
+  title,
   ...rest
 }: BadgeProps) {
   // Only the paint is masked. Text, icons and tag removal controls stay intact.
@@ -22,6 +23,7 @@ export default function Badge({
   const wash = variant === "outline" ? 9 : 16;
   return (
     <span
+      data-tooltip={title}
       {...rest}
       className={`relative isolate inline-flex h-5 items-center justify-center gap-1 whitespace-nowrap pl-2 pr-2.5 align-middle text-meta font-medium leading-5 tabular-nums text-secondary ${className}`}
       style={{ color: palette?.name, ...contentStyle }}

@@ -11,19 +11,20 @@ interface NavItemProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const NavItem = forwardRef<HTMLButtonElement, NavItemProps>(function NavItem(
-  { active = false, parentActive = false, leading, label, trailing, footer, className = "", ...props },
+  { active = false, parentActive = false, leading, label, trailing, footer, className = "", title, ...props },
   ref,
 ) {
   return (
     <button
       ref={ref}
       type="button"
-      title={typeof label === "string" ? label : undefined}
+      data-tooltip={title ?? (typeof label === "string" ? label : undefined)}
       aria-current={active ? "page" : undefined}
+      data-tooltip-side="right"
       data-nav-item=""
       className={`w-full min-w-0 px-3 py-2 rounded-control text-body text-left transition-colors ${
         active
-          ? "bg-[var(--sidebar-item-active)] text-primary font-semibold"
+          ? "bg-[var(--sidebar-item-active)] text-primary font-medium"
           : parentActive
             ? "text-secondary font-medium hover:text-primary hover:bg-[var(--sidebar-item-hover)]"
             : "text-secondary hover:text-primary hover:bg-[var(--sidebar-item-hover)]"

@@ -1,10 +1,10 @@
 # 项目记忆
 
-> 最后核对：v2.3.2（2026-12-15）。
+> 最后核对：v2.3.3（2026-12-17）。
 
 ## 1. 当前状态
 
-- 版本 `2.3.2`：Electron 43 + React 19 + TS + Vite + Tailwind + better-sqlite3；安卓同步任务、日记和照片。UI 手动验收。
+- v2.3.3：Electron 43 / React 19 / TS / Vite / Tailwind / better-sqlite3；安卓同步任务、日记、照片。UI 手验。
 - 渲染层无 Node，DB / 文件走 `window.desktop` IPC。跨进程模型只在 `src/shared/models.ts`，`electron/database.ts` 映射为 camelCase + boolean。
 - 编辑器：Markdown 源码是唯一持久化；阅读 markdown-it、编辑 CodeMirror 6 decoration；块编辑走 `BlockSession` / container spec。frontmatter 在阅读与编辑视图都是只读卡片。
 - 笔记、PDF、白板、网页共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd`。每项最多属于一个收藏集。
@@ -14,13 +14,13 @@
 - UI：语义 token，复用控件，`ItemRow` 行尾无操作，内容弹窗无删除。详见 `ui-kit.md`。
 - `workspace_v1` 恢复时过滤失效文件。
 - 数据：SQLite 只存索引与事务；收藏集 / 白板分组 / 日记星标用 `.vault-meta` sidecar；养成备份 `growth-backup` v5。
-- 外部仓库：`D:\MyDocuments\MyNotes` 是独立 git 仓库，收录 `ComputerScience/`、`GameDeveloping/`；`Life/` 被忽略，永不 `git add -f`。
+- 独立仓库 `D:\MyDocuments\MyNotes` 收录 `ComputerScience/`、`GameDeveloping/`；`Life/` 被忽略，永不 `git add -f`。
 
 ## 2. 活约束 / 硬坑
 
-- `better-sqlite3` 是原生模块，升级 Electron/重装依赖后必须 `npm run rebuild`。
+- 升级 Electron/重装依赖后须 `npm run rebuild` 重编 `better-sqlite3`。
 - Vite 固定 5173 且 `strictPort`；换端口会让 Electron 白屏。
-- 下拉/浮层按**锚点几何**封顶（下方 `top`、上方 `bottom`，`max-height` = 该侧剩余空间），菜单自身高度只用来选方向；用测量高度反推 `max-height` 在 border-box 下差 1–2px，会每次出现细滚动条。
+- 浮层按锚点定位（下方 `top`、上方 `bottom`），`max-height` 取该侧剩余空间。菜单高度只选方向，反推上限会因 border-box 差 1–2px 出现滚动条。
 - 路径比较必须走 `pathKey`/`normalizePath`；Windows/macOS 大小写不敏感。
 - 笔记保存要把真实 mtime 写进 DB，否则 watcher 会重复扫描。
 - 仅 `WorkspaceProvider.hydrate` 冷启动回日历。聚焦与托盘恢复保留现场，托盘重建用 `createWindow(true)` 传 `?restore-workspace=1`。
@@ -38,6 +38,9 @@
 更多见 [排错](../guides/troubleshooting.md)。
 
 ## 3. 最近决策
+
+- **D-229** 侧栏和分屏共用 ResizeHandle，统一拖动反馈与键盘操作。
+- **D-228** 赛季随自然季度自动开季、结束和冻结。总结独立保存，未完成挑战可在本季续建。
 - **D-151** `PdfRepo` 独占 PDF 库运行态；扫描与监听绑定激活实例，过期任务不写索引、不清封面、不发事件。
 - **D-152** 养成替换前必须生成可恢复的备份：与导入共用格式、媒体与体积规则，内存库试恢复并确认发布成功后才替换。
 - **D-153** 实时预览装饰合并改用 `RangeSet.update`：只替换受影响窗口，复用未变化的装饰块。
@@ -67,17 +70,16 @@
 - **D-179** 笔记大纲用主题色标记当前位置，留白不足时禁止展开。阅读与编辑统一按中线跳转和跟踪。
 - **D-180** 提示块弹窗，禁止新增嵌套。
 - **D-181** 作品说明与挑战过程共用编辑区。
-- **D-182** 新建收藏集入口移到侧栏收藏集段头 ＋；分组工具栏分两段。
+- **D-182** 侧栏段头新建收藏集。
 - **D-183** 设置 → 仓库可清理未引用图片（仅一小时前、删前重扫、进回收站、排除日记）。
 - **D-184** 安卓经配对 HTTPS 同步任务（含安排日期）与日记。日记须解锁，任务按字段防冲突。
 
 - **D-185 / D-219** 挑战必挂赛季，结算冻结 `final_tier`。600 分 Genesis，700 分满条获首星。
-- **D-186** `getGrowthState` 按自然季度自动建当前赛季，禁手建/删除，编辑弹窗可改名和结算。无主题色和封面，编年史四槽缺位用空盾牌。
 - **D-189** 挑战按难度 C–SSS 计 25/40/50/75/100/150 分；取消高难度概念与标题强调；难度提示综合能力/工作量/意义。
 - **D-190** 段位徽章 = 统一底板 + 各档浮雕；段位色进 `SEASON_RANK_COLORS`。
 - **D-191** 创建常驻，统一侧栏折叠与分屏焦点。
-- **D-192** 今天页专注时临时隐藏两栏，日记锁定不影响任务。
-- **D-193** 专注写作保留分屏挂载，PDF 进度限本次会话。
+- **D-192** 日记锁定不影响任务。
+- **D-193** PDF 进度限本次会话。
 - **D-194** 单模式主题锁定显示，保留色彩偏好。动效遵循系统设置。
 - **D-195** 普通分组用标题和留白，卡片取舍见 UI 指南。
 - **D-196** 模式与主操作常驻，父级只强调图标。
@@ -104,6 +106,10 @@
 - **D-221** 能力星盘、分组名册、侧栏心得翻页。
 - **D-222** 编年史下半部采用年鉴布局。
 - **D-223** 等级只由校准调整；挑战过关不升级；编辑弹窗无等级选择器；B/C 不标待验证、无证据也进雷达。
+- **D-224** 提示每窗单例、空闲无计算，禁原生提示。
+- **D-225** 新增按页面、区块分层。
+- **D-226** 工具栏无竖线，同操作同图标。
+- **D-227** 侧栏折叠只跟随用户偏好。
 - 白板选目标复用全局搜索的结果行与键盘导航。
 - 更新公告：版本标题用 `DisplayTitle` + `DiamondRule`，重点用 `SectionCard`，明细改菱形时间线。
 
@@ -114,9 +120,9 @@
 - 可选后续：编辑器/白板冒烟，评估固定 md smoke test 的 esbuild 依赖。
 
 ## 6. 更新协议
-- **小改**不动文档。
-- **契约变化**（IPC/DB/设置/快捷键/主题/i18n）：`npm run docs` + `npm run docs:check`。
-- **功能/重构**：更新架构文档，最近决策加一行，旧结论移出索引、原文留档。
+- 小改不动文档。
+- IPC/DB/设置/快捷键/主题/i18n 变更：`npm run docs` + `npm run docs:check`。
+- 功能/重构：更新架构与最近决策，旧结论移出索引、原文留档。
 - **发布**：更新 changelog 与版本；刷新「最后核对」；`npm run release:win`。
 - **发现新坑**：补[排错](../guides/troubleshooting.md)，此处留索引。
 - **预算**：本文件 ≤10 KB；勿录流水、API、表结构或决策原文。

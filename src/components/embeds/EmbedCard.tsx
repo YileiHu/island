@@ -517,7 +517,7 @@ export default function EmbedCard({
             type="button"
             className="md-embed-open-layer"
             aria-label={labels.open}
-            title={labels.open}
+            data-tooltip={labels.open}
             onClick={(event) => {
               event.stopPropagation();
               onOpen(openTarget!);

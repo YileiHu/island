@@ -2,7 +2,7 @@ import { documentModules } from "../../lib/documentPreload";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import { dateKey } from "../../lib/dates";
+import { dateKey, dateLabel } from "../../lib/dates";
 import { tabBehavior } from "../../lib/workspace/tabRegistry";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeCanvasDoc, makeNoteDoc, makePdfDoc, normalizePath, type FileTab, type PaneProps } from "../../lib/workspace/types";
@@ -27,6 +27,13 @@ const CanvasEditor = lazy(documentModules.canvas);
 const NoteEditor = lazy(documentModules.note);
 const PdfReader = lazy(documentModules.pdf);
 
+function diaryDateParts(date: string, lang: "zh" | "en") {
+  const day = dateLabel(date, lang, { year: "numeric", month: lang === "zh" ? "long" : "short", day: "numeric" });
+  const weekday = dateLabel(date, lang, { weekday: "short" });
+  const separator = lang === "en" ? " · " : " ";
+  return { day, weekday, separator, label: day + separator + weekday };
+}
+
 export default function DocumentPane({
   tab,
   focused,
@@ -36,7 +43,7 @@ export default function DocumentPane({
   splitOpen,
   onFocus,
 }: PaneProps<FileTab>) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const showToast = useToast();
   const pdf = usePdfDocuments();
   const { note, canvas, visitLibrary, vaults, pdfCols, canvasGroups, library } = useLibraryData();
@@ -50,6 +57,7 @@ export default function DocumentPane({
   const diaryDate = diaryNote ? diaryDateFromPath(diaryNote.path) : null;
   const diaryNames = useDiaryNames(diaryNote ? state.diaryVaultPath : "", diaryTab);
   const diaryName = diaryDate ? diaryNames.names.get(diaryDate) ?? "" : "";
+  const dateParts = useMemo(() => diaryDate && diaryDateParts(diaryDate, lang), [diaryDate, lang]);
   const [renameDate, setRenameDate] = useState<string | null>(null);
   const adjacent = useDiaryAdjacent(diaryNote ? state.diaryVaultPath : "", diaryDate);
   const diaryNeighbors = useMemo(() => {
@@ -68,15 +76,15 @@ export default function DocumentPane({
     };
     return {
       previous: {
-        date: adjacent.previous?.date ?? null,
+        date: adjacent.previous ? diaryDateParts(adjacent.previous.date, lang).label : null,
         onOpen: () => openNeighbor(adjacent.previous),
       },
       next: {
-        date: adjacent.next?.date ?? null,
+        date: adjacent.next ? diaryDateParts(adjacent.next.date, lang).label : null,
         onOpen: () => openNeighbor(adjacent.next),
       },
     };
-  }, [adjacent, closeDoc, diaryNote, openDoc, showModule, setGrowthView]);
+  }, [adjacent, closeDoc, diaryNote, lang, openDoc, showModule, setGrowthView]);
 
   // Breadcrumbs and history keep the document and any split mounted.
   const visitParent = (restoreCollection: boolean) => {
@@ -131,9 +139,23 @@ export default function DocumentPane({
   const documentTitle = (current: string) => (
     <Breadcrumbs
       parents={parents}
-      current={current}
+      current={dateParts ? [dateParts.label, diaryName].filter(Boolean).join(" · ") : current}
       path={diaryTab ? undefined : tab.kind === "pdf" ? [root, tab.relPath].join("/") : tab.path}
-      suffix={diaryName}
+      renderCurrent={dateParts ? (width) => {
+        const compact = width < 300;
+        return (
+          <span className="tabular-nums">
+            {compact ? diaryDate : dateParts.day}
+            <span className="text-muted">{dateParts.separator}</span>
+            <span className="text-caption font-medium text-[var(--accent-text)]">{dateParts.weekday}</span>
+            {!compact && diaryName && (
+              <span className="text-body font-normal text-secondary">
+                <span className="mx-2 text-muted">·</span>{diaryName}
+              </span>
+            )}
+          </span>
+        );
+      } : undefined}
     />
   );
 

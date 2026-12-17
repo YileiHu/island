@@ -119,7 +119,7 @@ function SeasonTileFrame({
         className={`mt-1 line-clamp-2 min-h-[2lh] w-full break-words text-body font-semibold leading-snug ${
           faint ? "text-faint" : "text-primary"
         }`}
-        title={title}
+        data-tooltip={title}
       >
         {name}
       </span>

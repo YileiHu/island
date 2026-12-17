@@ -24,7 +24,7 @@ export default function GrowthThemeSwatches({ value, onChange, size = "md" }: Pr
             type="button"
             aria-pressed={active}
             aria-label={t[`tagColor.${color.key}`]}
-            title={t[`tagColor.${color.key}`]}
+            data-tooltip={t[`tagColor.${color.key}`]}
             onClick={() => onChange(color.key)}
             className={`${size === "md" ? "h-6 w-6" : "h-5 w-5"} flex-shrink-0 rounded-full transition-transform focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
               active

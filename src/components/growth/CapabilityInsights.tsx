@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, Pin, Plus, Quote, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pin, Quote, Trash2 } from "lucide-react";
+import SectionAddButton from "../SectionAddButton";
 import { useT } from "../../i18n";
 import type { PaletteColor } from "../../lib/colors";
 import { dateKey, parseDateKey } from "../../lib/dates";
@@ -71,12 +72,9 @@ export default function CapabilityInsights({ palette, entries, editing, onEdit, 
                 </Button>
               </>
             )}
-            <Button variant="ghost" size="icon-xs" title={t["growth.insightNew"]}
-              aria-label={t["growth.insightNew"]} onClick={() => onEdit({
+            <SectionAddButton label={t["growth.insightNew"]} onClick={() => onEdit({
                 id: crypto.randomUUID(), date: dateKey(new Date()), title: "", body: "",
-              })}>
-              <Plus size={14} />
-            </Button>
+            })} />
           </>
         )}
       >
@@ -113,7 +111,7 @@ export default function CapabilityInsights({ palette, entries, editing, onEdit, 
             <div className="flex items-center gap-2 text-caption">
               {row.pinned && <Pin aria-hidden size={13} className="shrink-0" />}
               {row.pinned ? t["growth.insightPinned"] : row === entries[0] ? t["growth.insightLatest"] : null}
-              {row.title && <span className="truncate text-secondary" title={row.title}>{row.title}</span>}
+              {row.title && <span className="truncate text-secondary" data-tooltip={row.title}>{row.title}</span>}
               <time dateTime={row.date} className="ml-auto shrink-0 tabular-nums text-secondary">{row.date}</time>
             </div>
           </article>

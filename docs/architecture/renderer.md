@@ -69,6 +69,8 @@ LibraryDataProvider
 
 ## 覆盖层
 
+- 主窗口、快速记录和控件预览各挂一个 `TooltipLayer`。文档级委托选择最近的 `data-tooltip`，首次悬浮 500ms，连续切换和键盘聚焦 80ms。只在显示时测量和观察当前锚点，空闲无定时任务、全树观察或鼠标移动跟踪。浮层通过 portal 进入 body，滚动、点击、按键和失焦时关闭。图表沿用自己的即时数据提示。入口数量与原生提示回归由 `checkTooltips` 检查。
+
 - 所有对话框（`Modal` 以及 `ConfirmDialog` / `PromptModal` / `RenameModal` / `DateField` 的二次封装）共用一个 **Modal 栈**：`src/lib/modalStack.ts`。
 - `Modal` 默认垂直居中；`position="top"` 仅作为显式特例保留，不再靠调用方遗漏 `position` 决定位置。
 - 普通 `Modal` 固定标题与页脚，高度随内容（最大 `100vh - 48px`）。正文滚动区由 Modal 提供隐藏滚动条和上下渐隐，内部列表用普通滚动条。详情导航见[养成](growth.md)。
@@ -81,7 +83,7 @@ LibraryDataProvider
 
 ## 侧栏槽位
 
-- `AppSidebarSlotProvider` 创建全高左侧槽位与右侧内容列。左列宽度由活动侧栏决定，顶部固定模块切换，右列从文档页签开始。折叠或专注时模块入口缩为顶栏左侧图标。顶栏的更新公告按钮紧邻设置按钮，未读点只显示在公告按钮上，聚焦公告标签后用 localStorage 的 `ui_seen_changelog` 记录已读版本。
+- `AppSidebarSlotProvider` 创建全高左侧槽位与右侧内容列。左列宽度由活动侧栏决定，顶部固定模块切换，右列从文档页签开始。折叠时模块入口缩为顶栏左侧图标。顶栏的更新公告按钮紧邻设置按钮，未读点只显示在公告按钮上，聚焦公告标签后用 localStorage 的 `ui_seen_changelog` 记录已读版本。
 - 每个模块用 `<ModuleSidebar active={...}>` 把侧栏 portal 进槽位；`active=false` 时 `display:none`，但组件保持挂载。
 - 只有活动模块的侧栏贡献宽度；不要在每个模块内部再包一层固定宽度侧栏。
 - 侧栏折叠状态在 `src/lib/sidebarState.ts`（`useSyncExternalStore` + localStorage），各模块与文档侧栏共用 `CollapsibleSidebar`，收起后通过 `inert` 退出键盘导航。
@@ -89,9 +91,10 @@ LibraryDataProvider
 
 ## 工具栏
 
+- 主工具栏高 44px，单行居中。后退、前进与标题区相隔 12px。标题、状态之后依次为搜索、选择器、内容操作、窗格操作、更多、常驻主操作或模式。组间 8px，组内用 `ToolbarGroup` 保持 4px。禁用竖线和页面自行叠加外边距。溢出菜单沿用组内间距和顺序。
+- 同操作同图标。复用 `ToolbarControls` 中的 `ToolbarCreateButton`（Plus）、`ToolbarEditButton`（Pencil）、`ToolbarSplitButton`（Columns3）。关闭用 X，打开文件夹用 FolderOpen，锁定用 Lock，校准用 Gauge，结算用 Flag，PDF 双页用 Columns2，分组管理复用 `LibraryGroupActions`。普通图标按钮用 ghost / icon-sm，图标 16px，操作名通过 Button title 提供提示和无障碍名称。
+
 - `ToolbarProvider` 是一个小型外部 store：`useToolbarContribution(key, contribution)` 注册，`AppToolbar` 按当前 `scopeKey` 读取。
-- 今天页专注写作时，`GrowthView` 隐藏侧栏并通过 `hideSidebar` 隐藏侧栏折叠按钮，不写入全局折叠偏好。
-- 文档专注由 `App` 按当前笔记路径调用 `useWritingFocus`。与今天页共用可配置的 `writingFocus` 快捷键，默认 Ctrl+Shift+F。专注时 `DocumentWorkspace` 隐藏另一窗格和分隔条，保留挂载、分屏比例和工作区状态。
 - `contribution` 支持 `title` / `subtitle` / `tabs` / `search` / `controls` / `actions` / `trailing`。调用方用 `useMemo` 保持对象引用稳定。
 - `tabs` 放常驻切换器。资料库通过 `search` 提供筛选值和回调，`AppToolbar` 统一显示漏斗，点击展开，Esc 或关闭按钮清空并收起。白板按名称筛选期间禁用拖拽，避免用筛选后的下标改变完整分组。`trailing` 固定在最右侧，保留主操作及当前模式，包括编辑 / 阅读、白板分组、PDF 单双页与翻页。标题过长时截断，悬停显示名称和路径。搜索框保留输入焦点，排序等次要控件用 `controls`。宽度不足时优先将能腾出空间的 `actions` 放进「…」，再考虑 `controls`。
 - 文档打开时侧栏分段控件选中所属模块，当前页签与工具栏共用背景。各库入口用 `NavItem parentActive`，选中底只跟随「全部」、白板或当前收藏集。快捷键提示用 `shortcutTitle`，可配置组合键从当前设置读取。
@@ -137,7 +140,7 @@ LibraryDataProvider
 - `diary:vault-changed` 由 `App` 唯一协调：更新 `diaryVaultPath` → `closeVaultDocs(previousPath)`（按标签 `path` 位于旧根内也关闭）→ 清 `diaryCache` → `settings.refresh()` → 派发 `vaults-changed`。
 - 激活文档会把 `library` 切到它所属的库；用户手动切换库后，直到下次激活文档才覆盖。日记和养成详情不改变资料库选择。
 - `WorkspaceProvider` 在 `workspace_v1.splitRatio` 记忆左栏占比（默认 50%，范围 25%–75%），`DocumentWorkspace` 在拖动结束或键盘调整时提交，拖动时直接改 DOM 宽度，不 setState 每一帧；模块页隐藏工作区但不卸载，阅读位置/缩放得以保留。
-- 分屏标签标出左右，当前窗格顶部显示强调线。鼠标与窗格内键盘焦点同步 `focused`，忽略 portal。侧栏与分屏共用 `resizeSeparator`，聚焦分隔条后支持左右键、Home / End，双击恢复默认宽度。
+- 分屏标签标出左右，当前窗格顶部显示强调线。鼠标与窗格内键盘焦点同步 `focused`，忽略 portal。侧栏与分屏共用 `ResizeHandle` 和 `resizeSeparator`，按像素或百分比预览，拖动结束后提交，聚焦分隔条后支持左右键、Home / End，双击恢复默认宽度。
 
 ## 文档视口
 

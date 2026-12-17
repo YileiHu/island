@@ -1,8 +1,8 @@
-export type ShortcutAction = "globalSearch" | "toggleReadEdit" | "quickCapture" | "showMain" | "writingFocus" | "recentTab" | "reverseTab" | "historyBack" | "historyForward" | "reopenClosed";
+export type ShortcutAction = "globalSearch" | "toggleReadEdit" | "quickCapture" | "showMain" | "recentTab" | "reverseTab" | "historyBack" | "historyForward" | "reopenClosed";
 
 export type ShortcutMap = Record<ShortcutAction, string>;
 
-export const SHORTCUT_ACTIONS = ["globalSearch", "toggleReadEdit", "quickCapture", "showMain", "writingFocus", "recentTab", "reverseTab", "historyBack", "historyForward", "reopenClosed"] as const;
+export const SHORTCUT_ACTIONS = ["globalSearch", "toggleReadEdit", "quickCapture", "showMain", "recentTab", "reverseTab", "historyBack", "historyForward", "reopenClosed"] as const;
 
 // Actions registered with the OS (they work while Island is unfocused or only
 // lives in the tray). Everything else is handled by the renderer keydown.
@@ -18,7 +18,6 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
   reopenClosed: "Ctrl+Shift+T",
   globalSearch: "Ctrl+K",
   toggleReadEdit: "Ctrl+E",
-  writingFocus: "Ctrl+Shift+F",
   quickCapture: "Ctrl+Shift+N",
   showMain: "Ctrl+Shift+M",
 };

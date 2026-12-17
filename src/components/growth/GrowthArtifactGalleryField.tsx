@@ -79,7 +79,7 @@ export default function GrowthArtifactGalleryField({
                 // swallows the click that ends a drag, so a plain click here
                 // only means "preview".
                 onClick={onPreview ? () => onPreview(index) : undefined}
-                title={onPreview ? t["growth.artifactViewImage"] : undefined}
+                data-tooltip={onPreview ? t["growth.artifactViewImage"] : undefined}
               >
                 <img
                   src={growthCoverUrl(name)}

@@ -260,12 +260,13 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
-function listMarkdownFiles(dir: string): string[] {
+function listMarkdownFiles(dir: string, strict = false): string[] {
   try {
     return fs.readdirSync(dir, { withFileTypes: true })
       .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith(".md"))
       .map((entry) => path.join(dir, entry.name));
-  } catch {
+  } catch (error) {
+    if (strict && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return [];
   }
 }
@@ -341,10 +342,11 @@ export async function listDiaryRankDays(
   years: number[],
   eligible: (date: string) => boolean,
   minimumChars: number,
+  lastDay: (date: string) => string,
 ): Promise<string[]> {
   assertDiaryPrivate(vaultPath);
   assertUnlocked(vaultPath);
-  const candidates = years.flatMap((year) => listMarkdownFiles(path.join(vaultPath, String(year))))
+  const candidates = years.flatMap((year) => listMarkdownFiles(path.join(vaultPath, String(year)), true))
     .flatMap((file) => {
       const date = dateFromFileName(file);
       return date && eligible(date) ? [{ file, date }] : [];
@@ -352,12 +354,12 @@ export async function listDiaryRankDays(
   if (!candidates.length) return [];
   return withVaultIO(vaultPath, async (io) => {
     const dates = await mapWithConcurrency(candidates, LIST_READ_CONCURRENCY, async ({ file, date }) => {
-      try {
-        const content = await io.text(file);
-        return content.trim().length >= minimumChars && !isDiaryBodyEmpty(content) ? date : null;
-      } catch {
-        return null;
-      }
+      const cutoff = new Date(lastDay(date) + "T00:00:00");
+      cutoff.setDate(cutoff.getDate() + 1);
+      const content = await io.text(file);
+      // A backdated file written after the quarter ended cannot earn points.
+      if ((await fs.promises.stat(file)).mtimeMs >= cutoff.getTime()) return null;
+      return content.trim().length >= minimumChars && !isDiaryBodyEmpty(content) ? date : null;
     });
     return dates.filter((date): date is string => date !== null);
   });

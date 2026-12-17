@@ -129,6 +129,11 @@ const api = {
   createMobilePairing: (address: string) =>
     ipcRenderer.invoke("mobile-sync:pair", address) as Promise<MobileSyncPairing>,
   revokeMobilePairing: () => ipcRenderer.invoke("mobile-sync:revoke") as Promise<MobileSyncStatus>,
+  onGrowthCalendarChanged: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on("growth:calendar-changed", handler);
+    return () => { ipcRenderer.removeListener("growth:calendar-changed", handler); };
+  },
   onMobileTasksChanged: (callback: () => void) => {
     const handler = () => callback();
     ipcRenderer.on("mobile-sync:tasks-changed", handler);
@@ -228,8 +233,6 @@ const api = {
     ipcRenderer.invoke("growth:list-snapshots", capabilityId) as Promise<GrowthSnapshot[]>,
   updateGrowthSeason: (id: number, patch: GrowthSeasonPatch) =>
     ipcRenderer.invoke("growth:update-season", id, patch) as Promise<GrowthSeason>,
-  closeGrowthSeason: (id: number, outcome: string) =>
-    ipcRenderer.invoke("growth:close-season", id, outcome) as Promise<GrowthSeason>,
   pickGrowthCover: (title?: string) =>
     ipcRenderer.invoke("growth:pick-cover", title) as Promise<string | null>,
   deleteGrowthCover: (name: string) => ipcRenderer.invoke("growth:delete-cover", name),

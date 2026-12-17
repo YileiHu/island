@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
-import { Plus, Sprout } from "lucide-react";
-import Button from "../Button";
+import { Sprout } from "lucide-react";
+import { ToolbarCreateButton } from "../ToolbarControls";
 import { SkeletonRows } from "../Skeleton";
 import EmptyState from "../EmptyState";
 import RetryNotice from "../RetryNotice";
@@ -117,9 +117,8 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
       : view === "capabilities" ? (capabilitiesEmpty ? null : capabilityActions)
       : diaryEditorActions;
     return {
-      hideSidebar: view === "today" && todayActions?.hideSidebar,
       title: (
-        <h1 className="flex min-w-0 items-center gap-2" title={t[viewLabelKey]}>
+        <h1 className="flex min-w-0 items-center gap-2" data-tooltip={t[viewLabelKey]}>
           <ViewIcon size={16} className="shrink-0 text-[var(--accent-text)]" />
           <span className="truncate">{t[viewLabelKey]}</span>
         </h1>
@@ -133,13 +132,10 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
           {todayActions.actions}
         </>
       ) : current?.actions,
-      trailing: view === "capabilities" && !capabilitiesEmpty ? (
+      trailing: view === "capabilities" ? (
         <>
           {current?.trailing}
-          <Button variant="primary" size="xs" className="ml-2" onClick={openNew}>
-            <Plus size={16} />
-            {t["growth.newCapability"]}
-          </Button>
+          <ToolbarCreateButton label={t["growth.newCapability"]} onClick={openNew} />
         </>
       ) : current?.trailing,
     };
@@ -152,7 +148,7 @@ export default function GrowthView({ active, sidebarActive = active }: Props) {
   return (
     <div className="relative flex h-full">
       <GrowthSidebar
-        active={sidebarActive && !(active && toolbar.hideSidebar)}
+        active={sidebarActive}
         view={active ? view : sidebarView}
         onView={(next) => {
           if (!active) { visit(next); return; }

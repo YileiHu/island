@@ -21,10 +21,11 @@ interface Props {
   open: boolean;
   /** null = create */
   challenge: GrowthChallenge | null;
+  template?: GrowthChallenge;
   capabilities: GrowthCapability[];
   domains: GrowthDomain[];
-  seasons: GrowthSeason[];
-  defaultSeasonId: number | null;
+  currentSeason: GrowthSeason | null;
+  defaultCapabilityId: number | null;
   onClose: () => void;
   onSaved: (challenge: GrowthChallenge) => void;
 }
@@ -32,10 +33,11 @@ interface Props {
 export default function GrowthChallengeModal({
   open,
   challenge,
+  template,
   capabilities,
   domains,
-  seasons,
-  defaultSeasonId,
+  currentSeason,
+  defaultCapabilityId,
   onClose,
   onSaved,
 }: Props) {
@@ -45,7 +47,7 @@ export default function GrowthChallengeModal({
   const [description, setDescription] = useState("");
   const [criteria, setCriteria] = useState("");
   const [capabilityId, setCapabilityId] = useState("");
-  const [seasonId, setSeasonId] = useState("");
+  const seasonId = challenge?.seasonId ?? currentSeason?.id ?? null;
   const [difficulty, setDifficulty] = useState("3");
   const [busy, setBusy] = useState(false);
 
@@ -55,34 +57,30 @@ export default function GrowthChallengeModal({
 
   useEffect(() => {
     if (!open) return;
-    setTitle(challenge?.title ?? "");
-    setDescription(challenge?.description ?? "");
-    setCriteria(challenge?.criteria ?? "");
-    setCapabilityId(challenge?.capabilityId ? String(challenge.capabilityId) : "");
-    setSeasonId(
-      challenge?.seasonId
-        ? String(challenge.seasonId)
-        : defaultSeasonId === null
-          ? ""
-          : String(defaultSeasonId),
+    const source = challenge ?? template;
+    setTitle(source?.title ?? "");
+    setDescription(source?.description ?? "");
+    setCriteria(source?.criteria ?? "");
+    setCapabilityId(
+      source?.capabilityId
+        ? String(source.capabilityId)
+        : defaultCapabilityId !== null
+          ? String(defaultCapabilityId)
+          : "",
     );
-    setDifficulty(challenge ? String(challenge.difficultyLevel) : "3");
-  }, [open, challenge, defaultSeasonId]);
+    setDifficulty(source ? String(source.difficultyLevel) : "3");
+  }, [open, challenge, template, defaultCapabilityId]);
 
   // New challenge: suggest "current level + 1" once a capability is picked.
   useEffect(() => {
-    if (!open || challenge) return;
+    if (!open || challenge || template) return;
     const cap = capabilities.find((item) => String(item.id) === capabilityId);
     if (cap) setDifficulty(String(Math.min(6, cap.level + 1)));
-  }, [open, challenge, capabilityId, capabilities]);
+  }, [open, challenge, template, capabilityId, capabilities]);
 
   const capabilityGroups = useMemo(
     () => capabilityGroupsByDomain(capabilities, domains),
     [capabilities, domains],
-  );
-  const seasonOptions = useMemo(
-    () => seasons.map((season) => ({ value: String(season.id), label: season.title })),
-    [seasons],
   );
   const difficultyLevel = Number(difficulty);
   const lockedLevel = challenge?.difficultyLevel ?? difficultyLevel;
@@ -90,7 +88,7 @@ export default function GrowthChallengeModal({
   const save = async () => {
     if (busy) return;
     const clean = title.trim();
-    if (!clean || (!locked && seasonId === "")) return;
+    if (!clean || (!locked && seasonId === null)) return;
     setBusy(true);
     try {
       const content = {
@@ -170,12 +168,9 @@ export default function GrowthChallengeModal({
         </div>
         <div className="min-w-0 space-y-1">
           <span className="block text-caption text-muted">{t["growth.challengeSeason"]}</span>
-          <SelectButton
-            value={seasonId}
-            options={seasonOptions}
-            onChange={setSeasonId}
-            className="w-full"
-          />
+          <span className="text-body text-secondary">
+            {challenge?.seasonTitle || currentSeason?.title || t["growth.challengeNone"]}
+          </span>
         </div>
       </div>
 
@@ -260,7 +255,7 @@ export default function GrowthChallengeModal({
           <Button
             variant="primary"
             size="sm"
-            disabled={busy || !title.trim() || (!locked && seasonId === "")}
+            disabled={busy || !title.trim() || (!locked && seasonId === null)}
             onClick={() => void save()}
           >
             {challenge ? t["growth.save"] : t["growth.create"]}

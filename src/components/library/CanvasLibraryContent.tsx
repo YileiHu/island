@@ -1,6 +1,6 @@
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FolderMinus, FolderOpen, ListPlus, Maximize2, Minimize2, Frame, Pencil, Plus, Trash2 } from "lucide-react";
+import { FolderMinus, FolderOpen, Frame, Pencil, Plus, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useContextMenu } from "../../lib/useContextMenu";
@@ -14,11 +14,12 @@ import { hashColor } from "../../lib/colors";
 import { buildColorMenuItem } from "../ColorPicker";
 import type { MenuItem } from "../ContextMenu";
 import type { CanvasFile } from "../../shared/models";
-import Button from "../Button";
+import LibraryGroupActions from "./LibraryGroupActions";
 import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
-import LibraryTitle, { LibraryCreateButton } from "./LibraryTitle";
+import { ToolbarCreateButton } from "../ToolbarControls";
+import LibraryTitle from "./LibraryTitle";
 import RenameModal from "../RenameModal";
 import SelectModeButton from "../SelectModeButton";
 import { SkeletonRows } from "../Skeleton";
@@ -100,7 +101,7 @@ export default function CanvasLibraryContent() {
       meta: modified && (
         <span className="flex shrink-0 flex-col items-end gap-1">
           {found?.path === lastEdited?.path && <Badge>{t["canvas.recentEdit"]}</Badge>}
-          <time title={modified} className="text-caption tabular-nums text-tertiary">{modified.slice(0, 10)}</time>
+          <time data-tooltip={modified} className="text-caption tabular-nums text-tertiary">{modified.slice(0, 10)}</time>
         </span>
       ),
     };
@@ -315,30 +316,14 @@ export default function CanvasLibraryContent() {
       </>
     ),
     search: note.privateVault ? undefined : { id: "canvas:" + vaultPath, value: query, onChange: setQuery, placeholder: t["canvas.filter"] },
-    trailing: <LibraryCreateButton label={t["canvas.new"]} onClick={() => setCreating(true)} />,
+    trailing: <ToolbarCreateButton label={t["canvas.new"]} onClick={() => setCreating(true)} />,
     actions: (
       <>
         <SelectModeButton
           active={canvasSelection.active}
           onToggle={canvasSelection.active ? canvasSelection.exit : canvasSelection.enter}
         />
-        <div className="w-px h-5 bg-line/70 flex-shrink-0 mx-1" />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => setShowGroupModal(true)}
-          title={t["collections.addGroup"]}
-        >
-          <ListPlus size={16} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={handleToggleAll}
-          title={allExpanded ? t["collections.collapseAll"] : t["collections.expandAll"]}
-        >
-          {allExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-        </Button>
+        <LibraryGroupActions expanded={allExpanded} onAdd={() => setShowGroupModal(true)} onToggle={handleToggleAll} />
       </>
     ),
   }), [

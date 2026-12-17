@@ -6,19 +6,19 @@ export const CONTROL_CLASSES =
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {}
 
 const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { className = "", ...props },
+  { className = "", title, ...props },
   ref,
 ) {
-  return <input ref={ref} className={`${CONTROL_CLASSES} ${className}`} {...props} />;
+  return <input ref={ref} data-tooltip={title} className={`${CONTROL_CLASSES} ${className}`} {...props} />;
 });
 
 interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {}
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function Textarea(
-  { className = "", ...props },
+  { className = "", title, ...props },
   ref,
 ) {
-  return <textarea ref={ref} className={`${CONTROL_CLASSES} leading-relaxed ${className}`} {...props} />;
+  return <textarea ref={ref} data-tooltip={title} className={`${CONTROL_CLASSES} leading-relaxed ${className}`} {...props} />;
 });
 
 export default Input;

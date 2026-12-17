@@ -64,7 +64,9 @@ import {
   deleteGrowthEvidence,
   getGrowthSnapshots,
   updateGrowthSeason,
-  closeGrowthSeason,
+  prepareGrowthSeasons,
+  settleExpiredGrowthSeasons,
+  growthTodayKey,
   createGrowthChallenge,
   updateGrowthChallenge,
   deleteGrowthChallenge,
@@ -563,11 +565,15 @@ function applyNativeAppearance(): void {
 function createWindow(reopen = false): void {
   const isWindows = process.platform === "win32";
   const saved = loadWindowState();
+  const maximizeBeforePaint = isWindows && saved?.maximized === true;
   const appearance = resolveNativeAppearance();
   const background = nativeBackgroundHex(appearance);
 
   const options: Electron.BrowserWindowConstructorOptions = {
     show: false,
+    // maximize() reveals the native window. Keep it transparent until the
+    // splash has painted at the maximized size, preserving the restore bounds.
+    ...(maximizeBeforePaint ? { opacity: 0 } : {}),
     width: saved?.width ?? 1200,
     height: saved?.height ?? 800,
     minWidth: 900,
@@ -608,15 +614,20 @@ function createWindow(reopen = false): void {
   // Windows logoff/shutdown must never be blocked by the close-to-tray handler.
   win.on("query-session-end", () => { isQuitting = true; });
   win.on("session-end", () => { isQuitting = true; });
-  // Maximizing can itself reveal a hidden window on Windows.
   const showFirstFrame = () => {
     if (mainWindow !== win || win.isDestroyed() || !awaitingFirstPaint) return;
     awaitingFirstPaint = false;
-    if (saved?.maximized) win.maximize();
+    if (maximizeBeforePaint) win.setOpacity(1);
+    else if (saved?.maximized) win.maximize();
     win.show();
     win.focus();
   };
   win.once("ready-to-show", showFirstFrame);
+  if (maximizeBeforePaint) {
+    win.maximize();
+    // A natively visible window may finish loading without a hidden-window paint.
+    win.webContents.once("did-finish-load", showFirstFrame);
+  }
   win.webContents.on("did-fail-load", (_event, code, _description, _url, isMainFrame) => {
     // Keep Chromium's error page accessible if the development server fails.
     if (isMainFrame && code !== -3) showFirstFrame();
@@ -1845,10 +1856,16 @@ const mobileSync = new MobileSyncServer({
   saveDevice: (device) => setSetting("mobile_sync_device", device?.digest ?? ""),
 });
 
-async function syncGrowthDiaryRank(): Promise<void> {
+async function syncGrowthSeasons(): Promise<void> {
+  prepareGrowthSeasons(() => {
+    const file = path.join(growthBackupsDir(), `growth-before-season-${randomUUID()}.json`);
+    publishGrowthBackup(file, prepareGrowthBackup().raw);
+  });
+  const today = growthTodayKey();
   const diary = diaryVaultStateSnapshot();
-  if (!diary.private) return;
-  const { ranges, credited } = getGrowthDiaryRankWindow();
+  if (!diary.path) return settleExpiredGrowthSeasons(today);
+  if (!diary.private) return; // Disconnected vault: retry before freezing totals.
+  const { ranges, credited } = getGrowthDiaryRankWindow(today);
   if (!ranges.length) return;
   const years = new Set<number>();
   for (const { startDate, endDate } of ranges) {
@@ -1856,20 +1873,24 @@ async function syncGrowthDiaryRank(): Promise<void> {
     const end = Math.min(2200, Number(endDate.slice(0, 4)));
     for (let year = start; year <= end; year++) years.add(year);
   }
-  const eligible = (date: string) => !credited.has(date)
-    && ranges.some(({ startDate, endDate }) => date >= startDate && date <= endDate);
+  const rangeFor = (date: string) => ranges.find(({ startDate, endDate }) =>
+    date >= startDate && date <= endDate);
+  const eligible = (date: string) => !credited.has(date) && !!rangeFor(date);
   try {
     requireDiaryVaultRoot(diary.path);
     const dates = diary.locked
       ? [...years].flatMap((year) => getDiaryActivity(diary.path, year).entries
-        .filter(({ date, chars }) => eligible(date) && chars !== null && chars >= SEASON_DIARY_MIN_CHARS)
+        .filter(({ date, chars }) => eligible(date) && rangeFor(date)?.endDate === today
+          && chars !== null && chars >= SEASON_DIARY_MIN_CHARS)
         .map(({ date }) => date))
-      : await listDiaryRankDays(diary.path, [...years], eligible, SEASON_DIARY_MIN_CHARS);
-    if (configuredDiaryVaultPath() === diary.path) recordGrowthDiaryRankDays(dates);
+      : await listDiaryRankDays(diary.path, [...years], eligible, SEASON_DIARY_MIN_CHARS,
+          (date) => rangeFor(date)!.endDate);
+    if (configuredDiaryVaultPath() !== diary.path) return;
+    recordGrowthDiaryRankDays(dates);
+    // A locked cache may be incomplete. Retry old quarters after unlocking.
+    if (!diary.locked && !diaryVaultStateSnapshot().locked) settleExpiredGrowthSeasons(today);
   } catch (error) {
-    // The archive can be disconnected or locked while the rank refresh runs.
-    if (configuredDiaryVaultPath() === diary.path && diaryVaultStateSnapshot().private
-      && diaryVaultStateSnapshot().locked === diary.locked) throw error;
+    console.warn("Season sync deferred", error);
   }
 }
 
@@ -2401,7 +2422,7 @@ function registerIpcHandlers(): void {
   // review handler is the only one that can change the level.
   ipcMain.handle("growth:rank-activity", (_e, query) => getRankActivity(query));
   ipcMain.handle("growth:state", async () => {
-    await syncGrowthDiaryRank();
+    await syncGrowthSeasons();
     return getGrowthState();
   });
   // Copy a picked image into the app data dir; the renderer stores only the
@@ -2453,10 +2474,6 @@ function registerIpcHandlers(): void {
   ipcMain.handle("growth:update-season", (_e, id: number, patch: GrowthSeasonPatch) =>
     updateGrowthSeason(Number(id), patch ?? {}),
   );
-  ipcMain.handle("growth:close-season", async (_e, id: number, outcome: string) => {
-    await syncGrowthDiaryRank();
-    return closeGrowthSeason(Number(id), String(outcome ?? ""));
-  });
   ipcMain.handle("growth:create-challenge", (_e, input: GrowthChallengeInput) =>
     createGrowthChallenge(input),
   );
@@ -3636,6 +3653,21 @@ if (!hasSingleInstanceLock) {
     setUnlockListener((vaultPath) => mainWindow?.webContents.send("vault:unlocked", vaultPath));
     // Walking away or suspending must not leave decrypted content on screen.
     powerMonitor.on("lock-screen", () => { void lockAllVaults(); });
+    const refreshSeasons = async () => {
+      await syncGrowthSeasons();
+      mainWindow?.webContents.send("growth:calendar-changed");
+    };
+    const scheduleMidnight = () => {
+      const next = new Date();
+      next.setHours(24, 0, 0, 0);
+      setTimeout(() => {
+        scheduleMidnight();
+        void refreshSeasons().catch(console.error);
+      }, Math.max(1, next.getTime() - Date.now()));
+    };
+    scheduleMidnight();
+    powerMonitor.on("resume", () => { void refreshSeasons().catch(console.error); });
+    await syncGrowthSeasons().catch(console.error);
     powerMonitor.on("suspend", () => { void lockAllVaults(); });
     // Never let the close-to-tray handler block an OS shutdown/logoff.
     powerMonitor.on("shutdown", () => { isQuitting = true; });

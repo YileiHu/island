@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { Columns3, Flag, Gauge, Pencil, Sprout } from "lucide-react";
+import { Flag, Gauge, Sprout } from "lucide-react";
 import type { GrowthTab, PaneProps } from "../../lib/workspace/types";
 import { createSessionSlot } from "../../lib/workspace/sessions";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
@@ -9,6 +9,7 @@ import { useToolbarContribution } from "../toolbar/ToolbarProvider";
 import { SkeletonRows } from "../Skeleton";
 import Breadcrumbs from "../Breadcrumbs";
 import Button from "../Button";
+import { ToolbarEditButton, ToolbarSplitButton } from "../ToolbarControls";
 import EmptyState from "../EmptyState";
 import RetryNotice from "../RetryNotice";
 import { resolveGrowthTab } from "../../lib/workspace/tabRegistry";
@@ -36,7 +37,6 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
   const parent = tab.detailKind === "capability" ? "capabilities" : "challenges";
   const position = useDetailPosition();
   const toolbar = useMemo(() => {
-    const splitLabel = t[splitOpen ? "workspace.closeSplit" : "workspace.openSplit"];
     return {
       title: (
         <Breadcrumbs
@@ -47,31 +47,30 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
           current={tab.title}
         />
       ),
-      trailing: (
+      actions: (
         <>
           {(selected || challenge || artifact) && (
-            <Button variant="ghost" size="xs" onClick={() => {
+            <ToolbarEditButton label={t["growth.edit"]} onClick={() => {
               if (selected) setCapabilityModal({ open: true, capability: selected });
-              if (challenge) editChallenge(challenge, challenge.seasonId);
+              if (challenge) editChallenge(challenge);
               if (artifact) editArtifact(artifact);
-            }}>
-              <Pencil size={14} />{t["growth.edit"]}
-            </Button>
+            }} />
           )}
+          <ToolbarSplitButton active={splitOpen} onClick={() => splitOpen ? closeSplit() : openInSplit(tab.id)} />
+        </>
+      ),
+      trailing: (selected || challenge?.status === "open") && (
+        <>
           {selected && (
             <Button variant="primary" size="xs" onClick={() => setReviewTarget(selected)}>
-              <Gauge size={14} />{t["growth.review"]}
+              <Gauge size={16} />{t["growth.review"]}
             </Button>
           )}
           {challenge?.status === "open" && (
             <Button variant="primary" size="xs" onClick={() => setResolveTarget(challenge)}>
-              <Flag size={14} />{t["growth.challengeResolve"]}
+              <Flag size={16} />{t["growth.challengeResolve"]}
             </Button>
           )}
-          <Button variant="ghost" size="icon-sm" active={splitOpen} title={splitLabel} aria-label={splitLabel}
-            onClick={() => splitOpen ? closeSplit() : openInSplit(tab.id)}>
-            <Columns3 size={15} />
-          </Button>
         </>
       ),
     };
@@ -129,6 +128,7 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
             onDeleteTask={setDeletingTask}
             onNewTask={openNewTask}
             onOpenChallenge={openChallenge}
+            onNewChallenge={() => editChallenge(null, selected.id)}
             onTaskToggled={handleTaskToggled}
           />
         )}

@@ -109,7 +109,7 @@ export default function GrowthTaskRow({
           aria-pressed={completed}
           aria-disabled={toggling}
           aria-label={toggleLabel}
-          title={toggleLabel}
+          data-tooltip={toggleLabel}
           onClick={(event) => {
             event.stopPropagation();
             if (!toggling) onToggle();

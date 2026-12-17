@@ -1,4 +1,5 @@
 import { StrictMode, useEffect, useState, type CSSProperties } from "react";
+import TooltipLayer from "./components/TooltipLayer";
 import { createRoot } from "react-dom/client";
 import { Plus, X, Zap } from "lucide-react";
 import { LangProvider, useT } from "./i18n";
@@ -54,7 +55,7 @@ function QuickCaptureApp() {
         <button
           type="button"
           onClick={() => { void window.desktop.closeQuickCapture(); }}
-          title={shortcutTitle(t["common.close"], "Esc")}
+          data-tooltip={shortcutTitle(t["common.close"], "Esc")}
           aria-label={t["common.close"]}
           className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-control text-muted transition-colors hover:bg-hover hover:text-primary"
           style={NO_DRAG_REGION}
@@ -100,6 +101,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
       <LangProvider>
+        <TooltipLayer />
         <ToastProvider>
           <QuickCaptureApp />
         </ToastProvider>

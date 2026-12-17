@@ -181,7 +181,7 @@ function BoardNode({ data, selected, dragging }: NodeProps<BoardFlowNode>) {
           }}
           onDoubleClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}
-          title={targetTitle(node.target)}
+          data-tooltip={targetTitle(node.target)}
           className="nodrag pointer-events-none absolute right-0 -top-6 z-10 flex max-w-full items-center gap-1 truncate rounded-chip border border-line/60 bg-surface px-2 py-1 text-left text-caption text-secondary opacity-0 shadow-popover transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 hover:text-primary"
         >
           <TargetIcon node={node} size={12} />

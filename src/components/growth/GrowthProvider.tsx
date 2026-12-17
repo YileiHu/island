@@ -1,3 +1,5 @@
+import { SEASON_RANKS, seasonRankDisplayIndex, seasonRankTotal } from "../../shared/seasonRank";
+import { currentGrowthSeason } from "../../lib/growth";
 import { createContext, useContext, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import ConfirmDialog from "../ConfirmDialog";
 import { useT } from "../../i18n";
@@ -63,10 +65,16 @@ function useGrowthController(active: boolean) {
   const [challengeFocus, setChallengeFocus] = useState<number | null>(null);
   const [filterDomainId, setFilterDomainId] = useState<number | null>(null);
   const [challengeEdit, setChallengeEdit] = useState<{
-    challenge: GrowthChallenge | null; seasonId: number | null;
+    template?: GrowthChallenge;
+    challenge: GrowthChallenge | null;
+    capabilityId: number | null;
   } | null>(null);
-  const editChallenge = useCallback((challenge: GrowthChallenge | null, seasonId: number | null) => {
-    setChallengeEdit({ challenge, seasonId });
+  const editChallenge = useCallback((
+    challenge: GrowthChallenge | null,
+    capabilityId: number | null = null,
+    template?: GrowthChallenge,
+  ) => {
+    setChallengeEdit({ challenge, capabilityId, template });
   }, []);
   const [resolveTarget, setResolveTarget] = useState<GrowthChallenge | null>(null);
   const [capabilityModal, setCapabilityModal] = useState<{ open: boolean; capability: GrowthCapability | null }>({
@@ -277,9 +285,13 @@ function useGrowthController(active: boolean) {
     const handler = () => bump();
     window.addEventListener("growth-changed", handler);
     const unsubscribe = window.desktop.onMobileTasksChanged(handler);
+    const calendar = window.desktop.onGrowthCalendarChanged(handler);
+    const unlocked = window.desktop.onVaultUnlocked(handler);
     return () => {
       window.removeEventListener("growth-changed", handler);
       unsubscribe();
+      calendar();
+      unlocked();
     };
   }, [bump]);
 
@@ -298,7 +310,27 @@ function useGrowthController(active: boolean) {
     bump();
   }, [bump]);
   const seasons = data?.seasons ?? [];
-  const currentSeason = seasons.find((season) => season.closedAt === null) ?? null;
+  const currentSeason = currentGrowthSeason(seasons);
+  useEffect(() => {
+    if (!active || !currentSeason) return;
+    const key = "growth.lastSeason";
+    const lastStart = localStorage.getItem(key);
+    const previous = seasons.find((item) => item.startDate === lastStart);
+    if (previous && previous.startDate < currentSeason.startDate) {
+      const details = [t["growth.seasonRecap"].replace("{title}", previous.title)];
+      if (previous.rank && previous.closedAt) {
+        const points = seasonRankTotal(previous.rank);
+        const index = seasonRankDisplayIndex(previous.rank, points);
+        details.push(t[`growth.rank.${SEASON_RANKS[index].key}`], t["growth.rank.points"].replace("{points}", String(points)));
+      }
+      showToast(details.join(" · "), {
+        type: "success",
+        action: { label: t["growth.viewRecap"], onClick: () => visit("challenges", previous.id) },
+      });
+    }
+    if (lastStart !== currentSeason.startDate) localStorage.setItem(key, currentSeason.startDate);
+  }, [currentSeason, seasons, active, showToast, t, visit]);
+
   const confirmDelete = useCallback(async () => {
     if (!deletingCapability) return;
     const target = deletingCapability;
@@ -349,10 +381,11 @@ function useGrowthController(active: boolean) {
       <GrowthChallengeModal
         open={challengeEdit !== null}
         challenge={challengeEdit?.challenge ?? null}
+        template={challengeEdit?.template}
         capabilities={capabilities}
         domains={domains}
-        seasons={seasons}
-        defaultSeasonId={challengeEdit?.seasonId ?? currentSeason?.id ?? null}
+        currentSeason={currentSeason}
+        defaultCapabilityId={challengeEdit?.capabilityId ?? null}
         onClose={() => setChallengeEdit(null)}
         onSaved={updateChallenge}
       />

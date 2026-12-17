@@ -296,7 +296,7 @@ export default function LibrarySidebar({
       {vaults.length === 0 && <EmptyState size="card" text={t["library.emptyVaults"]} />}
 
       {sourceLabel && (
-        <div className="mt-4 shrink-0 truncate px-3 pb-1 text-caption font-medium text-tertiary" title={sourceLabel}>
+        <div className="mt-4 shrink-0 truncate px-3 pb-1 text-caption font-medium text-tertiary" data-tooltip={sourceLabel}>
           {sourceLabel}
         </div>
       )}

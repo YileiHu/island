@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, Blocks, BookOpen, Brain, CalendarRange, FilePlus, Focus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
+import { Activity, Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
 import type { TagColorKey } from "../lib/colors";
 
 export interface ChangelogHighlight {
@@ -21,6 +21,52 @@ export interface ChangelogEntry {
 }
 
 const changelog: ChangelogEntry[] = [
+  {
+    version: "2.3.3",
+    date: "2026-12-17",
+    summary:
+      "这次让赛季随自然季度自动结束，不再需要手动结算；工具栏、新增入口、分隔条与悬浮提示也做了统一。写作时不再进入专注模式，专注写作已移除。",
+    highlights: [
+      {
+        icon: CalendarRange,
+        palette: "gold",
+        title: "赛季按自然季度自动结束",
+        description: "每季在季度末自动结束并冻结成绩，赛季总结可以随时补写或修改。",
+        items: [
+          "到期仍未完成的挑战显示为「未完成」并锁定结构；右键「在本赛季继续挑战」会用原来的名称、概述、标准、能力和难度新建一条挑战，原记录、过程和任务、作品留在历史赛季。",
+          "新季度第一次打开养成时提示上赛季成绩，点击「查看赛季回顾」即可回到那一季。",
+          "赛季结束后不再接收新成绩。日记仓库锁定或不可用时，日记积分先标为「待同步」，解锁后自动核对补算；补写往季日记不再加分。",
+        ],
+      },
+      {
+        icon: PanelTop,
+        palette: "blue",
+        title: "工具栏与新增入口更统一",
+        description: "主工具栏收为单行，分组之间改用留白，不再画竖线；同一种操作使用同一个图标。",
+        items: [
+          "页面级新增（新建笔记、添加挑战、添加作品等）放在工具栏右侧；区块级新增（挑战、作品、证据、能力等）放在区块标题末尾的 ＋。",
+          "新建统一用 ＋，编辑用铅笔，分屏用双栏图标；白板浮动工具栏、PDF 翻页和日记工具栏同步按 4 / 8px 留白分组。",
+        ],
+      },
+      {
+        icon: GripVertical,
+        palette: "teal",
+        title: "拖动分隔条与悬浮提示更跟手",
+        description: "侧栏和分屏共用同一条分隔条，悬浮提示也换成统一的自绘样式。",
+        items: [
+          "分隔条的命中区扩展到两侧各 6px，从按下的位置开始跟手拖动，不会跳到鼠标处；聚焦后可用 ← / →、Home / End 调整，双击恢复默认宽度。",
+          "悬停提示首次停留约半秒出现，连续浏览时更快；点击、滚动、按 Esc 或失焦即收起，不再出现系统原生的提示框。",
+        ],
+      },
+    ],
+    changes: [
+      "移除「专注写作」：写作时沿用侧栏折叠偏好和分屏布局，「今天」页保留任务区，不再通过 Ctrl+Shift+F 收起；2.3.0 更新公告中的对应条目同步移除。",
+      "主题「石墨冰」的背景从「石墨层叠」换为「极夜冰湖」：深色是月下雪山与冰面倒影，浅色是晨雾中的冰湖。",
+      "赛季段位卡重新排版：段位名使用展示字体与菱形细线，进度条改为菱形刻度；已结束的赛季不再提供手动结算入口。",
+      "编年史、能力详情和日记归档的编辑与新建按钮统一为工具栏图标，日记年份选择移入工具栏控件区。",
+      "Windows 上启动时恢复最大化的窗口，会等首屏绘制完成后再显示，避免启动瞬间的白屏闪烁。",
+    ],
+  },
   {
     version: "2.3.2",
     date: "2026-12-15",
@@ -82,7 +128,7 @@ const changelog: ChangelogEntry[] = [
     version: "2.3.0",
     date: "2026-12-14",
     summary:
-      "这次，我们重新设计了 Island 的整个工作区。左侧栏切换模块，顶部标签切换文档，工具栏显示你所在的位置。打开一份 PDF，旁边并排写笔记，两边都能独立前进和后退。想专心写一会儿，按 Ctrl+Shift+F 就能暂时收起其他内容。",
+      "这次，我们重新设计了 Island 的整个工作区。左侧栏切换模块，顶部标签切换文档，工具栏显示你所在的位置。打开一份 PDF，旁边并排写笔记，两边都能独立前进和后退。",
     highlights: [
       {
         icon: PanelTop,
@@ -148,17 +194,6 @@ const changelog: ChangelogEntry[] = [
           "首次打开列表时，先显示与内容布局一致的占位轮廓。等待较久时，潮汐动画旁会说明正在加载什么。",
           "空收藏集会提示如何移入资料，搜索没有结果时可以清除搜索条件。",
           "部分内容读取失败时，在对应区域查看原因并重试。养成页会保留上次加载的内容。",
-        ],
-      },
-      {
-        icon: Focus,
-        palette: "green",
-        title: "一键切换到专注写作",
-        description: "在笔记或今日日记里按 Ctrl+Shift+F，暂时收起侧栏和另一侧分屏。",
-        items: [
-          "再按一次即可恢复原来的分屏比例和阅读位置。",
-          "在「今天」页进入专注写作，不会改变平时的侧栏折叠偏好。",
-          "可以在设置中为「专注写作」更换快捷键。",
         ],
       },
       {

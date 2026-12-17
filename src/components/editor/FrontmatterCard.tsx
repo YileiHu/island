@@ -34,7 +34,7 @@ export default function FrontmatterCard({ data, labels, onViewSource }: Props) {
         {entries.map(([key, value]) => (
           <div key={key} className="flex gap-3 py-0.5 min-w-0">
             <span className="text-muted flex-shrink-0">{key}</span>
-            <span className="text-secondary truncate" title={formatFrontmatterValue(value)}>
+            <span className="text-secondary truncate" data-tooltip={formatFrontmatterValue(value)}>
               {formatFrontmatterValue(value)}
             </span>
           </div>

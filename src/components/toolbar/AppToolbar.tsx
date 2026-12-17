@@ -4,7 +4,7 @@ import { useToolbar, type ToolbarContribution } from "./ToolbarProvider";
 import { DropdownMenu } from "../DropdownMenu";
 import SearchInput from "../SearchInput";
 import Button from "../Button";
-import WritingFocusButton from "../WritingFocusButton";
+import { ToolbarGroup } from "../ToolbarControls";
 import { useT } from "../../i18n";
 import { canNavigate } from "../../lib/workspace/navigation";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
@@ -17,7 +17,7 @@ function HistoryButtons() {
   const { state, navigateHistory } = useWorkspace();
   const { values: { shortcuts } } = useSettings();
   return (
-    <div className="flex shrink-0 items-center">
+    <ToolbarGroup>
       {([-1, 1] as const).map(step => {
         const back = step === -1;
         const Icon = back ? ArrowLeft : ArrowRight;
@@ -31,28 +31,24 @@ function HistoryButtons() {
           </Button>
         );
       })}
-    </div>
+    </ToolbarGroup>
   );
 }
 
 interface Props {
   scopeKey: string;
   fallback?: ToolbarContribution;
-  writingFocus?: { active: boolean; toggle: () => void };
 }
 
 /** Search, the active mode switch and the primary action never move. */
 type Overflow = "none" | "controls" | "actions" | "both";
 
-export default function AppToolbar({ scopeKey, fallback, writingFocus }: Props) {
+export default function AppToolbar({ scopeKey, fallback }: Props) {
   const { t, lang } = useT();
-  const documentScope = scopeKey.startsWith("doc:");
   const contribution = useToolbar(scopeKey);
-  const base = contribution ?? fallback;
-  const model = writingFocus?.active && base
-    ? { ...base, controls: undefined, actions: undefined }
-    : base;
+  const model = contribution ?? fallback;
   const barRef = useRef<HTMLDivElement>(null);
+  const historyRef = useRef<HTMLDivElement>(null);
   const leftRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
   const filter = model?.search;
@@ -78,7 +74,7 @@ export default function AppToolbar({ scopeKey, fallback, writingFocus }: Props) 
   // Library sources share a scope. Switching source or search mode can change
   // which groups exist even when the toolbar width stays exactly the same.
   const layout = [
-    model?.tabs, model?.search, expanded, model?.controls, model?.actions, model?.trailing, writingFocus,
+    model?.tabs, model?.search, expanded, model?.controls, model?.actions, model?.trailing,
   ].map(Boolean).join();
 
   useEffect(() => {
@@ -108,20 +104,18 @@ export default function AppToolbar({ scopeKey, fallback, writingFocus }: Props) 
     // document name can truncate without sending unrelated buttons into More.
     const leftElement = leftRef.current;
     const children = Array.from(leftElement?.children ?? []);
-    const naturalLeft = children.reduce((sum, child) => {
+    const history = (historyRef.current?.offsetWidth ?? 0) + 12;
+    const left = children.reduce((sum, child) => {
       // A consistent title budget stops overflow from oscillating when a
       // nested title shrinks and expands as buttons move out of the row.
-      if (child.tagName === "H1") return sum + 192;
+      if (child.tagName === "H1") return sum + 96;
       return sum + (child.scrollWidth || child.getBoundingClientRect().width);
-    }, 0) + Math.max(0, children.length - 1) * (documentScope ? 4 : 8);
+    }, 0) + Math.max(0, children.length - 1) * 8;
     const search = searchRef.current;
-    const left = expanded && leftElement
-      ? parseFloat(getComputedStyle(leftElement).minWidth)
-      : naturalLeft;
     const searchMin = search ? parseFloat(getComputedStyle(search).minWidth) + 8 : 0;
     const scope = search && tabsRef.current ? tabsRef.current.offsetWidth + 8 : 0;
     const trailing = trailingRef.current?.offsetWidth ?? 0;
-    const reserved = 32 + left + searchMin + scope + (trailing ? trailing + 8 : 0);
+    const reserved = 32 + history + left + searchMin + scope + (trailing ? trailing + 8 : 0);
     if (overflow !== "none") {
       if (measuredWidth.current.bar === widthNow && measuredWidth.current.reserved === reserved) return;
       setMoreOpen(false);
@@ -132,21 +126,23 @@ export default function AppToolbar({ scopeKey, fallback, writingFocus }: Props) 
     const actions = actionsRef.current?.offsetWidth ?? 0;
     measuredWidth.current = { bar: widthNow, reserved };
 
-    // Include each group's leading gap; the divider adds a gap and one pixel.
+    // Each visible group takes its measured width plus one 8px gap.
     const available = widthNow - reserved;
     const controlWidth = controls ? controls + 8 : 0;
     const actionWidth = actions ? actions + 8 : 0;
-    if (controlWidth + actionWidth + (controls && actions ? 9 : 0) <= available) return;
-    const withMore = available - 40;
+    const moreWidth = 32 + 8;
+    // Replacing one icon by an equally wide menu only hides the action.
+    if (controlWidth + actionWidth <= Math.max(available, moreWidth)) return;
+    const withMore = available - moreWidth;
     // Preserve nearby controls when moving the actions actually saves space.
-    if (actionWidth > 40 && controlWidth <= withMore) {
+    if (actionWidth > moreWidth && controlWidth <= withMore) {
       setOverflow("actions");
-    } else if (controls && actionWidth <= withMore) {
+    } else if (controlWidth > moreWidth && actionWidth <= withMore) {
       setOverflow("controls");
     } else {
       setOverflow("both");
     }
-  }, [overflow, width, model, scopeKey, documentScope, expanded]);
+  }, [overflow, width, model, scopeKey, expanded]);
 
   if (!model) return null;
 
@@ -160,12 +156,12 @@ export default function AppToolbar({ scopeKey, fallback, writingFocus }: Props) 
   const overflowContent: ReactNode = (
     <>
       {overflowControls && model.controls && (
-        <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-line/40 last:border-b-0">
+        <div className="flex items-center gap-2 px-2 py-1.5 border-b border-line/40 last:border-b-0">
           {model.controls}
         </div>
       )}
       {overflowActions && model.actions && (
-        <div className="flex items-center gap-1 px-2 py-1.5">{model.actions}</div>
+        <div className="flex items-center gap-2 px-2 py-1.5">{model.actions}</div>
       )}
     </>
   );
@@ -175,8 +171,8 @@ export default function AppToolbar({ scopeKey, fallback, writingFocus }: Props) 
       ref={barRef}
       className="relative z-10 h-11 flex-shrink-0 flex items-center gap-2 px-4 border-b border-strong/25 toolbar-band"
     >
-      <div ref={leftRef} className={`flex-1 flex items-center ${documentScope ? "gap-1" : "gap-2"} [&>h1]:text-section [&>h1]:font-semibold [&>h1]:text-primary ${expanded ? "min-w-56" : "min-w-0"}`}>
-        <HistoryButtons />
+      <div ref={historyRef} className="mr-1 shrink-0"><HistoryButtons /></div>
+      <div ref={leftRef} className="flex min-w-0 grow basis-24 items-center gap-2 [&>h1]:text-section [&>h1]:font-semibold [&>h1]:text-primary">
         {model.title}
         {model.subtitle}
         {!model.search && tabs}
@@ -204,15 +200,12 @@ export default function AppToolbar({ scopeKey, fallback, writingFocus }: Props) 
       )}
       {model.search && tabs}
       {!overflowControls && model.controls && (
-        <div ref={controlsRef} className="flex items-center gap-1.5 flex-shrink-0">
+        <div ref={controlsRef} className="flex items-center gap-2 flex-shrink-0">
           {model.controls}
         </div>
       )}
-      {!overflowControls && model.controls && model.actions && !overflowActions && (
-        <div className="w-px h-5 bg-line/70 flex-shrink-0" />
-      )}
       {!overflowActions && model.actions && (
-        <div ref={actionsRef} className="flex items-center gap-1 flex-shrink-0">
+        <div ref={actionsRef} className="flex items-center gap-2 flex-shrink-0">
           {model.actions}
         </div>
       )}
@@ -235,9 +228,8 @@ export default function AppToolbar({ scopeKey, fallback, writingFocus }: Props) 
           </DropdownMenu>
         </>
       )}
-      {(model.trailing || writingFocus) && (
-        <div ref={trailingRef} className="flex flex-shrink-0 items-center gap-1">
-          {writingFocus && <WritingFocusButton active={writingFocus.active} onToggle={writingFocus.toggle} />}
+      {model.trailing && (
+        <div ref={trailingRef} className="flex flex-shrink-0 items-center gap-2">
           {model.trailing}
         </div>
       )}

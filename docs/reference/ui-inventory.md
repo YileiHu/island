@@ -52,12 +52,14 @@
 | [PromptModal.tsx](../../src/components/PromptModal.tsx) | `PromptModal` |
 | [RefreshBar.tsx](../../src/components/RefreshBar.tsx) | `RefreshBar` |
 | [RenameModal.tsx](../../src/components/RenameModal.tsx) | `RenameButton`, `RenameModal` |
+| [ResizeHandle.tsx](../../src/components/ResizeHandle.tsx) | `ResizeHandle` |
 | [RetryNotice.tsx](../../src/components/RetryNotice.tsx) | `RetryNotice` |
 | [SaveStatus.tsx](../../src/components/SaveStatus.tsx) | `SaveProgress`, `SaveStatus` |
 | [ScrollFade.tsx](../../src/components/ScrollFade.tsx) | `ScrollFade` |
 | [SearchHighlight.tsx](../../src/components/SearchHighlight.tsx) | `SearchHighlight` |
 | [SearchInput.tsx](../../src/components/SearchInput.tsx) | `SearchInput` |
 | [SearchResultRow.tsx](../../src/components/SearchResultRow.tsx) | `SearchResultRow` |
+| [SectionAddButton.tsx](../../src/components/SectionAddButton.tsx) | `SectionAddAction`, `SectionAddButton` |
 | [SectionCard.tsx](../../src/components/SectionCard.tsx) | `SectionCard` |
 | [SegmentedToggle.tsx](../../src/components/SegmentedToggle.tsx) | `SegmentedOption`, `SegmentedToggle` |
 | [SelectButton.tsx](../../src/components/SelectButton.tsx) | `SelectButton`, `SelectGroup`, `SelectOption` |
@@ -76,7 +78,8 @@
 | [ThemeOptions.tsx](../../src/components/ThemeOptions.tsx) | `ThemeOptions` |
 | [ThemeQuickMenu.tsx](../../src/components/ThemeQuickMenu.tsx) | `ThemeQuickMenu` |
 | [TideLoader.tsx](../../src/components/TideLoader.tsx) | `Tide`, `TideLoader` |
-| [WritingFocusButton.tsx](../../src/components/WritingFocusButton.tsx) | `WritingFocusButton` |
+| [ToolbarControls.tsx](../../src/components/ToolbarControls.tsx) | `ToolbarCreateButton`, `ToolbarEditButton`, `ToolbarGroup`, `ToolbarSplitButton` |
+| [TooltipLayer.tsx](../../src/components/TooltipLayer.tsx) | `TooltipLayer` |
 
 ### 设置控件（`src/components/settings/controls.tsx`）
 
@@ -100,13 +103,13 @@
 | [collectionIcons.tsx](../../src/lib/collectionIcons.tsx) | `COLLECTION_ICON_GROUPS`, `CollectionIcon`, `CollectionIconGroup`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON`, `DEFAULT_VAULT_ICON`, `findCollectionIcon` |
 | [collectionOps.ts](../../src/lib/collectionOps.ts) | `deleteById`, `insertAt`, `moveItem`, `renameById` |
 | [colors.ts](../../src/lib/colors.ts) | `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor` |
-| [dates.ts](../../src/lib/dates.ts) | `addDays`, `dateKey`, `dateKeySpan`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange` |
+| [dates.ts](../../src/lib/dates.ts) | `addDays`, `dateKey`, `dateKeySpan`, `dateLabel`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange` |
 | [diaryCache.ts](../../src/lib/diaryCache.ts) | `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView` |
 | [diaryVault.ts](../../src/lib/diaryVault.ts) | `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState` |
 | [displayTitle.ts](../../src/lib/displayTitle.ts) | `DISPLAY_TITLE_FONT_FAMILY`, `DisplayTitleTier`, `displayTitleStyle`, `displayTitleTierClass`, `seasonTitleStyle` |
 | [documentPreload.ts](../../src/lib/documentPreload.ts) | `documentModules`, `preloadOnHover` |
 | [format.ts](../../src/lib/format.ts) | `formatFileSize` |
-| [growth.ts](../../src/lib/growth.ts) | `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `plainTextExcerpt`, `scoreLevel`, `seasonArtifacts`, `seasonOrdinalOf`, `seasonTimeline`, `splitSeasonTitle`, `yearCurve` |
+| [growth.ts](../../src/lib/growth.ts) | `CurvePoint`, `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `currentGrowthSeason`, `daysSince`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `plainTextExcerpt`, `scoreLevel`, `seasonArtifacts`, `seasonEnded`, `seasonOrdinalOf`, `seasonTimeline`, `splitSeasonTitle`, `yearCurve` |
 | [librarySelection.ts](../../src/lib/librarySelection.ts) | `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection` |
 | [loadTiming.ts](../../src/lib/loadTiming.ts) | `startLoad` |
 | [modalStack.ts](../../src/lib/modalStack.ts) | `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer` |
@@ -148,7 +151,6 @@
 | [useSlidingThumb.ts](../../src/lib/useSlidingThumb.ts) | `useSlidingThumb` |
 | [useTidePhase.ts](../../src/lib/useTidePhase.ts) | `useTidePhase` |
 | [useToggleSet.ts](../../src/lib/useToggleSet.ts) | `useSetToggle` |
-| [useWritingFocus.ts](../../src/lib/useWritingFocus.ts) | `useWritingFocus` |
 | [vaultLock.tsx](../../src/lib/vaultLock.tsx) | `VaultLockProvider`, `useVaultLock` |
 | [vaults.ts](../../src/lib/vaults.ts) | `persistVaultEntries`, `readVaultEntriesCache`, `useVaultEntries`, `writeVaultEntriesCache` |
 | [WorkspaceProvider.tsx](../../src/lib/workspace/WorkspaceProvider.tsx) | `WorkspaceProvider`, `useWorkspace` |
@@ -181,7 +183,7 @@
 | [components/pdf/PdfDocumentsProvider.tsx](../../src/components/pdf/PdfDocumentsProvider.tsx) | `usePdfDocuments` |
 | [components/pdf/usePdfCollections.ts](../../src/components/pdf/usePdfCollections.ts) | `usePdfCollections` |
 | [components/pdf/usePdfLibrary.ts](../../src/components/pdf/usePdfLibrary.ts) | `usePdfLibrary` |
-| [components/toolbar/ToolbarProvider.tsx](../../src/components/toolbar/ToolbarProvider.tsx) | `useToolbar`, `useToolbarContribution`, `useToolbarHidesSidebar` |
+| [components/toolbar/ToolbarProvider.tsx](../../src/components/toolbar/ToolbarProvider.tsx) | `useToolbar`, `useToolbarContribution` |
 | [components/useCollections.ts](../../src/components/useCollections.ts) | `useCollections` |
 | [components/useElementSize.ts](../../src/components/useElementSize.ts) | `useElementSize` |
 | [components/useElementWidth.ts](../../src/components/useElementWidth.ts) | `useElementWidth` |

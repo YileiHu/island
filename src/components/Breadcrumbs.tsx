@@ -15,10 +15,10 @@ interface Props {
   current: string;
   path?: string;
   leading?: ReactNode;
-  suffix?: string;
+  renderCurrent?: (width: number) => ReactNode;
 }
 
-export default function Breadcrumbs({ parents, current, path, leading, suffix }: Props) {
+export default function Breadcrumbs({ parents, current, path, leading, renderCurrent }: Props) {
   const { t } = useT();
   const ref = useRef<HTMLHeadingElement>(null);
   const [width, setWidth] = useState(0);
@@ -68,7 +68,7 @@ export default function Breadcrumbs({ parents, current, path, leading, suffix }:
   return (
     <h1
       ref={ref}
-      title={[full, suffix].filter(Boolean).join("\n")}
+      data-tooltip={full}
       className="flex min-w-0 items-center gap-0.5"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setExpandedPath(null);
@@ -103,8 +103,7 @@ export default function Breadcrumbs({ parents, current, path, leading, suffix }:
       )}
       {leading}
       <span aria-current="page" className={`min-w-0 truncate ${parents.length && !leading ? "pl-2" : ""}`}>
-        {current}
-        {suffix && <span className="ml-2 text-body font-medium text-[var(--accent-text)]">{suffix}</span>}
+        {renderCurrent ? renderCurrent(width) : current}
       </span>
     </h1>
   );

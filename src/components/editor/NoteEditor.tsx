@@ -4,7 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { EditorState, type Text as CMText, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { indentUnit, syntaxTreeAvailable } from "@codemirror/language";
-import { BookOpen, ChevronLeft, ChevronRight, Columns3, Pencil, Plus } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Pencil, Plus } from "lucide-react";
 import { useT } from "../../i18n";
 import type { Translation } from "../../i18n/zh";
 import { useToast } from "../../lib/toast";
@@ -16,6 +16,7 @@ import { useTheme } from "../../theme/ThemeProvider";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { type MenuItem } from "../ContextMenu";
 import Button from "../Button";
+import { ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
 import { DropdownMenu, DropdownMenuItem } from "../DropdownMenu";
 import RenameModal, { RenameButton } from "../RenameModal";
 import SegmentedToggle from "../SegmentedToggle";
@@ -1449,13 +1450,13 @@ export default function NoteEditor({
       title: titleNode,
       subtitle: <SaveStatus progress={saveProgress} dirty={dirty} />,
       controls: diaryNeighbors && (
-        <span className="flex items-center gap-0.5">
+        <ToolbarGroup>
           <Button
             variant="ghost"
             size="icon-sm"
             disabled={!diaryNeighbors.previous.date}
             onClick={diaryNeighbors.previous.onOpen}
-            title={`${t["growth.diary.previous"]}${diaryNeighbors.previous.date ? ` · ${diaryNeighbors.previous.date}` : ""}`}
+            title={`${t["growth.diary.previous"]}${diaryNeighbors.previous.date ? `\n${diaryNeighbors.previous.date}` : ""}`}
             aria-label={`${t["growth.diary.previous"]}${diaryNeighbors.previous.date ? ` · ${diaryNeighbors.previous.date}` : ""}`}
           >
             <ChevronLeft size={16} />
@@ -1465,27 +1466,19 @@ export default function NoteEditor({
             size="icon-sm"
             disabled={!diaryNeighbors.next.date}
             onClick={diaryNeighbors.next.onOpen}
-            title={`${t["growth.diary.next"]}${diaryNeighbors.next.date ? ` · ${diaryNeighbors.next.date}` : ""}`}
+            title={`${t["growth.diary.next"]}${diaryNeighbors.next.date ? `\n${diaryNeighbors.next.date}` : ""}`}
             aria-label={`${t["growth.diary.next"]}${diaryNeighbors.next.date ? ` · ${diaryNeighbors.next.date}` : ""}`}
           >
             <ChevronRight size={16} />
           </Button>
-        </span>
+        </ToolbarGroup>
       ),
       actions: (
         <>
           {blockToolbar.docked}
           {insertButton}
           {!embedded && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              active={splitOpen}
-              onClick={() => onToggleSplit?.()}
-              title={splitOpen ? t["workspace.closeSplit"] : t["workspace.openSplit"]}
-            >
-              <Columns3 size={16} />
-            </Button>
+            <ToolbarSplitButton active={!!splitOpen} onClick={() => onToggleSplit?.()} />
           )}
         </>
       ),

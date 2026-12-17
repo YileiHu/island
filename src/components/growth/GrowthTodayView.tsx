@@ -1,8 +1,8 @@
+import { currentGrowthSeason } from "../../lib/growth";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { BookOpen, Lock, NotebookPen, Star, Sunrise, Sunset, Trash2 } from "lucide-react";
-import WritingFocusButton from "../WritingFocusButton";
-import { useWritingFocus } from "../../lib/useWritingFocus";
 import Button from "../Button";
+import { ToolbarGroup } from "../ToolbarControls";
 import ConfirmDialog from "../ConfirmDialog";
 import DiaryRenameModal from "../DiaryRenameModal";
 import { RenameButton } from "../RenameModal";
@@ -15,7 +15,7 @@ import { useToast } from "../../lib/toast";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { normalizePath, noteDocId } from "../../lib/workspace/types";
 import { openEmbedTarget } from "../../lib/openDocument";
-import { dateKey } from "../../lib/dates";
+import { dateKey, dateLabel } from "../../lib/dates";
 import { clearDiaryArchiveCache } from "../../lib/diaryCache";
 import { useElementSize } from "../useElementSize";
 import { seasonTitleStyle } from "../../lib/displayTitle";
@@ -46,12 +46,6 @@ interface Props {
   onTaskToggled: (task: GrowthTask, action: "completed" | "reopened") => void;
   onChanged: () => void;
   onOpenSeason: (seasonId: number | null) => void;
-}
-
-function dateLabel(date: string, lang: "zh" | "en", options: Intl.DateTimeFormatOptions) {
-  const value = new Date(`${date}T00:00:00`);
-  if (Number.isNaN(value.getTime())) return date;
-  return value.toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US", options);
 }
 
 /**
@@ -202,13 +196,11 @@ export default function GrowthTodayView({
   }, [todayPath, today, vaultPath, workspace, showToast, t, setStar, setName, refresh]);
 
   const canWrite = Boolean(diaryReady && todayPath && !todayTab);
-  const { active: focused, toggle: toggleFocus } = useWritingFocus(active && canWrite ? todayPath : null);
   const starLabel = starred.has(today) ? t["growth.diary.starRemove"] : t["growth.diary.starAdd"];
   const toolbar = useMemo<ToolbarContribution>(() => ({
-    hideSidebar: focused,
     actions: diaryReady && vaultPath ? (
-      <>
-        {todayPath && !focused && (
+      <ToolbarGroup>
+        {todayPath && (
           <Button
             variant="ghost"
             size="icon-sm"
@@ -232,12 +224,12 @@ export default function GrowthTodayView({
         >
           <Lock size={16} />
         </Button>
-      </>
+      </ToolbarGroup>
     ) : undefined,
-  }), [focused, vaultPath, diaryReady, vaultLock, showToast, t, todayPath]);
+  }), [vaultPath, diaryReady, vaultLock, showToast, t, todayPath]);
   useToolbarContribution("growth:today-actions", toolbar);
 
-  const currentSeason = seasons.find((season) => season.closedAt === null) ?? null;
+  const currentSeason = currentGrowthSeason(seasons);
 
   const renderTodayLeft = () => {
     if (!settingsReady) return <SkeletonRows count={7} className="p-2" />;
@@ -327,7 +319,7 @@ export default function GrowthTodayView({
     );
   };
 
-  const stacked = !focused && size.width < 880;
+  const stacked = size.width < 880;
   // Center across the full pane. The first track still reserves room for the date.
   const centerPrompt = settingsReady && (!diaryReady || (loaded && !canWrite));
   const date = dateLabel(today, lang, {
@@ -352,7 +344,6 @@ export default function GrowthTodayView({
                 {date}
               </time>
               <DiamondRule mirror />
-              {canWrite && <WritingFocusButton active={focused} onToggle={toggleFocus} />}
             </div>
             <div className="mt-1 flex items-center gap-1">
               <DisplayTitle as="h2" tier="l" glowColor="var(--accent-muted)"
@@ -381,7 +372,7 @@ export default function GrowthTodayView({
             {renderTodayLeft()}
           </div>
         </section>
-        <aside className={focused ? "hidden" : `relative flex shrink-0 flex-col gap-4 px-6 pb-4 pt-7 ${stacked
+        <aside className={`relative flex shrink-0 flex-col gap-4 px-6 pb-4 pt-7 ${stacked
           ? "h-[75%] min-h-[430px]"
           : "min-h-0 w-[clamp(300px,30%,400px)]"}`}>
           <span

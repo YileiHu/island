@@ -1,5 +1,6 @@
 import { useState, type ReactNode, type Ref } from "react";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import SectionAddButton, { type SectionAddAction } from "../SectionAddButton";
 import type { PaletteColor } from "../../lib/colors";
 import { useT } from "../../i18n";
 import Button from "../Button";
@@ -112,7 +113,7 @@ export function RelatedCard({ title, count, palette, add, children }: {
   title: string;
   count: number | string;
   palette: PaletteColor;
-  add?: { label: string; onClick: () => void };
+  add?: SectionAddAction;
   children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(false);
@@ -124,17 +125,7 @@ export function RelatedCard({ title, count, palette, add, children }: {
       collapsed={collapsed}
       onToggle={() => setCollapsed(value => !value)}
       bodyClassName="max-h-72 overflow-y-auto p-2"
-      headerActions={add && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          title={add.label}
-          aria-label={add.label}
-          onClick={event => { event.stopPropagation(); add.onClick(); }}
-        >
-          <Plus size={14} />
-        </Button>
-      )}
+      headerActions={add && <SectionAddButton {...add} />}
     >
       {children}
     </SectionCard>

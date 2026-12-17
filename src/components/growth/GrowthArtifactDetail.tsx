@@ -11,7 +11,7 @@ import { GrowthDetailFacts, DetailFact, LinkedCapabilityFact } from "./GrowthDet
 import ArtifactGallery from "./ArtifactGallery";
 import { CapabilityLaurels } from "./CapabilityHeading";
 import DisplayTitle from "../DisplayTitle";
-import { ChronicleHeading } from "./GrowthSectionHeading";
+import GrowthSectionHeading from "./GrowthSectionHeading";
 import { seasonTitleStyle } from "../../lib/displayTitle";
 
 const GrowthMarkdown = lazy(() => import("./GrowthMarkdown"));
@@ -102,7 +102,7 @@ export default function GrowthArtifactDetail({
       {metaGrid}
       {artifact.body.trim() ? (
         <section className="mx-auto min-w-0 max-w-[800px]">
-          <ChronicleHeading title={t["growth.artifactBody"]} />
+          <GrowthSectionHeading title={t["growth.artifactBody"]} />
           <Suspense fallback={<TideLoader scene="dialog" className="py-2" label={t["growth.loading"]} />}>
             <GrowthMarkdown content={artifact.body} />
           </Suspense>

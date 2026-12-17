@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { Plus } from "lucide-react";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useT } from "../../i18n";
-import Button from "../Button";
+import SectionAddButton from "../SectionAddButton";
 import EmptyState from "../EmptyState";
 
 /**
@@ -34,16 +33,7 @@ export default function CollectionSection({
         <span className="min-w-0 truncate text-caption font-medium text-tertiary">
           {t["collections.sectionTitle"]}
         </span>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={onCreate}
-          disabled={createDisabled}
-          title={createTitle}
-          aria-label={createTitle}
-        >
-          <Plus size={14} />
-        </Button>
+        <SectionAddButton label={createTitle} onClick={onCreate} disabled={createDisabled} />
       </div>
       {ids.length === 0 ? (
         <EmptyState size="card" text={emptyText} />

@@ -233,6 +233,94 @@ function checkSegmentedTogglePlacement() {
   return { errors };
 }
 
+// Only DOM attributes are hints. Modal/ItemRow titles are application content.
+function checkTooltips() {
+  const errors = [];
+  const entries = new Set(["src/main.tsx", "src/quickCapture.tsx", "src/dev/ControlShowcase.tsx"]);
+  for (const file of sourceFiles()) {
+    const text = read(file);
+    if (!entries.has(file) && !/title|TooltipLayer/i.test(text)) continue;
+    const { program, errors: parseErrors } = parseSync(file, text);
+    if (parseErrors.length) {
+      errors.push(file + ": could not validate tooltips: " + parseErrors[0].message);
+      continue;
+    }
+    let layers = 0;
+    const report = node => errors.push(file + ":" + lineOf(text, node.start) +
+      ": native title tooltip; use data-tooltip on DOM elements or Button title (docs/guides/ui-kit.md).");
+    const key = node => node?.name ?? node?.value;
+    const hasTitle = node => node?.type === "ObjectExpression" &&
+      node.properties.some(p => key(p.key) === "title");
+    const markup = node => {
+      if (/\stitle\s*=\s*["']|<title[ >]/i.test(node.value?.raw ?? node.value)) report(node);
+    };
+    new Visitor({
+      JSXOpeningElement(node) {
+        const name = node.name.name;
+        if (name === "TooltipLayer") layers++;
+        if (!name || !/^[a-z]/.test(name)) return;
+        if (name === "title" || node.attributes.some(a =>
+          a.name?.name?.toLowerCase() === "title" || hasTitle(a.argument))) report(node);
+      },
+      AssignmentExpression(node) {
+        const left = node.left;
+        if (left.type === "MemberExpression" && key(left.property) === "title" &&
+            left.object.name !== "document") report(node);
+      },
+      CallExpression(node) {
+        const method = key(node.callee.property);
+        if (["setAttribute", "attrSet", "attrPush"].includes(method) &&
+            (node.arguments[0]?.value === "title" || node.arguments[0]?.elements?.[0]?.value === "title")) report(node);
+        if (method === "createElement" && typeof node.arguments[0]?.value === "string" &&
+            hasTitle(node.arguments[1])) report(node);
+      },
+      Property(node) {
+        if (key(node.key) === "attributes" && hasTitle(node.value)) report(node);
+      },
+      Literal(node) { if (typeof node.value === "string") markup(node); },
+      TemplateElement: markup,
+    }).visit(program);
+    if (layers !== Number(entries.has(file))) {
+      errors.push(file + ": mount exactly one TooltipLayer at each window entry only.");
+    }
+    entries.delete(file);
+  }
+  for (const file of entries) errors.push(file + ": missing tooltip entry.");
+  return errors;
+}
+
+function checkToolbarLayout() {
+  const errors = [];
+  const slots = new Set(["controls", "actions", "trailing", "tabs"]);
+  for (const file of sourceFiles().filter(file => file.endsWith(".tsx"))) {
+    const shared = /\/(AppToolbar|ToolbarControls|SelectionToolbar|LibraryGroupActions)\.tsx$/.test(file);
+    const text = read(file);
+    if (!shared && !text.includes("useToolbarContribution")) continue;
+    const inspect = node => new Visitor({
+      JSXAttribute(attr) {
+        if (attr.name?.name !== "className") return;
+        const classes = text.slice(attr.start, attr.end);
+        if (/\b(?:w-px|divide-x|border-[lr])\b/.test(classes)) {
+          errors.push(`${file}:${lineOf(text, attr.start)}: toolbar groups use spacing, not vertical rules (docs/architecture/renderer.md).`);
+        }
+      },
+      JSXOpeningElement(el) {
+        if (el.name.name === "Columns3" && !file.endsWith("/ToolbarControls.tsx")) {
+          errors.push(`${file}:${lineOf(text, el.start)}: reuse ToolbarSplitButton for split actions.`);
+        }
+      },
+    }).visit(node);
+    const { program } = parseSync(file, text);
+    if (shared) inspect(program);
+    else new Visitor({
+      Property(node) {
+        if (slots.has(node.key.name)) inspect(node.value);
+      },
+    }).visit(program);
+  }
+  return errors;
+}
+
 export function checkReuse() {
   const style = checkStyleRules();
   const duplicates = checkDuplicateExports();
@@ -240,7 +328,7 @@ export function checkReuse() {
   const dropdowns = checkDropdownUsage();
   const segmented = checkSegmentedTogglePlacement();
   return {
-    errors: [...style.errors, ...duplicates.errors, ...docs.errors, ...dropdowns.errors, ...segmented.errors],
+    errors: [...style.errors, ...duplicates.errors, ...docs.errors, ...dropdowns.errors, ...segmented.errors, ...checkTooltips(), ...checkToolbarLayout()],
     warnings: [],
     checkedFiles: sourceFiles().length,
   };

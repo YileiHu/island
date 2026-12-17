@@ -124,7 +124,7 @@
 - **索引清理**：`purgeNotesInsidePath(root)` 用归一化路径前缀删除所有归属行，弥补 `purgeVaultNotes` 只按 `vault_path` 删除、父库 `ON CONFLICT(path)` 改写归属的漏洞。
 
 - **积分动态**：`growth:rank-activity` 校验赛季、来源、页码与明细日期，由 SQLite 聚合日期与任务，分页后再取标题。返回的 `timeline` 按整季每日总分计算晋级日期，流水总分与赛季不符时为空。日记分只查已计分日期，日志不随 `growth:state` 全量返回。
-- **赛季积分**：`growth:state` 和赛季结算可刷新未计分日期。解锁时只读取计分区间内尚未获分的日记，锁定时只使用已有活动元数据。SQLite 仅保存计分日期和赛季 ID。
+- **赛季积分**：启动、本地零点、恢复、读取 `growth:state` 时同步，跨日和恢复经 `growth:calendar-changed` 通知刷新。旧版提前结算的本季先在 growth-backups 备份再恢复。锁库只用活动元数据计当季分，断开或锁定时推迟历史冻结。解锁后按日期和文件修改时间核对未入账日记，过季补写不加分。
 
 ## 安卓同步
 

@@ -22,6 +22,7 @@ import { CollectionIcon } from "../../lib/collectionIcons";
 import { useVaultIconPicker } from "../../lib/useIconPicker";
 import Badge from "../Badge";
 import Button from "../Button";
+import SectionAddButton from "../SectionAddButton";
 import ConfirmDialog from "../ConfirmDialog";
 import type { MenuItem } from "../ContextMenu";
 import EmptyState from "../EmptyState";
@@ -295,10 +296,7 @@ export default function VaultsSection({ onSaved }: Props) {
             <span className="text-caption text-muted tabular-nums">
               {t["settings.vaultCount"].replace("{count}", String(vaults.length))}
             </span>
-            <Button variant="ghost" size="xs" onClick={() => setAddOpen(true)}>
-              <Plus size={14} />
-              {t["settings.addVault"]}
-            </Button>
+            <SectionAddButton label={t["settings.addVault"]} onClick={() => setAddOpen(true)} />
           </div>
 
           {vaults.length === 0 ? (
