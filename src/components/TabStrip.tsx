@@ -184,7 +184,7 @@ export default function TabStrip({
             itemId={(item) => item.id}
             onReorder={(from, to) => onReorder(items[from].id, to)}
             renderItem={(item) => (
-              <div style={chrome ? { width: `clamp(120px, calc((100cqw + 2px) / ${items.length} - 2px), 200px)` } : undefined}>
+              <div className="motion-fade transition-[width] duration-base" style={chrome ? { width: `clamp(120px, calc((100cqw + 2px) / ${items.length} - 2px), 200px)` } : undefined}>
                 <TabContent
                   item={item}
                   active={item.id === activeId}

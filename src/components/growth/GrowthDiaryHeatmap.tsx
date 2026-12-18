@@ -1,4 +1,6 @@
 import {
+  memo,
+  startTransition,
   useEffect,
   useMemo,
   useRef,
@@ -59,7 +61,7 @@ function fillColor(chars: number | null, maxChars: number): string {
  * empty days and locked metadata cells keep the grid shape but are not
  * focusable.
  */
-export default function GrowthDiaryHeatmap({
+function GrowthDiaryHeatmap({
   year,
   entries,
   onOpenEntry,
@@ -153,12 +155,7 @@ export default function GrowthDiaryHeatmap({
       1,
       ...entries.map((entry) => entry.chars ?? 0),
     );
-    const first = new Date(year, 0, 1);
-    const last = new Date(year, 11, 31);
-    const start = addDays(first, -((first.getDay() - weekStart + 7) % 7));
-    const end = addDays(last, (weekStart + 6 - last.getDay() + 7) % 7);
-    const weeks = Math.max(1, Math.ceil((dayDiff(start, end) + 1) / 7));
-
+    const { start, last, weeks } = calendarRange(year, weekStart);
     const monthLabels = Array.from({ length: 12 }, (_, month) => {
       const firstOfMonth = new Date(year, month, 1);
       const next = month < 11 ? new Date(year, month + 1, 1) : addDays(last, 1);
@@ -247,7 +244,7 @@ export default function GrowthDiaryHeatmap({
               const detail = isStarred
                 ? `${detailBase} · ${t["growth.diary.star"]}`
                 : detailBase;
-              const revealClass = revealed ? "diary-cell-in" : "diary-cell-pending";
+              const revealClass = revealed ? "motion-cell" : "motion-cell-pending";
               const cellStyle: CSSProperties = {
                 backgroundColor: cell.isToday
                   ? "var(--emphasis)"
@@ -320,6 +317,45 @@ export default function GrowthDiaryHeatmap({
           </span>
         </FloatingTooltip>
       )}
+    </div>
+  );
+}
+
+const MemoizedHeatmap = memo(GrowthDiaryHeatmap);
+export default GrowthDiaryHeatmap;
+
+function calendarRange(year: number, weekStart: number) {
+  const first = new Date(year, 0, 1);
+  const last = new Date(year, 11, 31);
+  const start = addDays(first, -((first.getDay() - weekStart + 7) % 7));
+  const end = addDays(last, (weekStart + 6 - last.getDay() + 7) % 7);
+  const weeks = Math.max(1, Math.ceil((dayDiff(start, end) + 1) / 7));
+  return { start, last, weeks };
+}
+
+/** The year page can paint and restore scroll before building a year's cells. */
+export function ChronicleHeatmap({ pending, ...props }: Props & { pending: boolean }) {
+  const { lang } = useT();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (pending || ready) return;
+    const idle = window.requestIdleCallback(() => {
+      startTransition(() => setReady(true));
+    }, { timeout: 350 });
+    return () => window.cancelIdleCallback(idle);
+  }, [pending, ready]);
+  if (ready && !pending) return <MemoizedHeatmap {...props} />;
+  const { weeks } = calendarRange(props.year, lang === "zh" ? 1 : 0);
+  // Same 20px month labels, 4px margin, 3px gutters and seven square rows.
+  return (
+    <div aria-busy="true" className="min-w-0 overflow-x-auto">
+      <div className="min-w-[620px] pt-6">
+        <div className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${weeks}, minmax(0, 1fr))` }}>
+          {Array.from({ length: 7 }, (_, row) => (
+            <div key={row} className="col-start-1 aspect-square" />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

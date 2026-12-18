@@ -649,9 +649,7 @@ const SHARED_CLASS_PREFIXES = [
   "segmented-",
   "theme-",
   "switch-",
-  "anim-",
-  "pane-",
-  "stagger-",
+  "motion-",
   "sidebar-",
   "scrollbar-",
 ];
@@ -682,15 +680,17 @@ export function parseTailwindTokens(text = read("tailwind.config.js")) {
   };
 }
 
-/** CSS custom-property names defined in `src/index.css` (not usages). */
-export function parseCssVarNames(text = read("src/index.css")) {
+const uiStyles = () => read("src/index.css") + "\n" + read("src/styles/motion.css");
+
+/** CSS custom-property names defined in `src/index.css` + `src/styles/motion.css` (not usages). */
+export function parseCssVarNames(text = uiStyles()) {
   const names = new Set();
   for (const match of text.matchAll(/(--[A-Za-z0-9-]+)\s*:/g)) names.add(match[1]);
   return [...names].sort();
 }
 
-/** Shared chrome/effect classes defined in `src/index.css`. */
-export function parseSharedClasses(text = read("src/index.css")) {
+/** Shared chrome/effect classes defined in `src/index.css` + `src/styles/motion.css`. */
+export function parseSharedClasses(text = uiStyles()) {
   const names = new Set();
   for (const match of text.matchAll(/^\s*\.([a-z][\w-]*)/gm)) {
     const name = match[1];
@@ -730,7 +730,7 @@ export function generateUiInventory() {
   const lines = [];
   lines.push(
     BANNER(
-      "`src/components/*.tsx`, `src/components/settings/controls.tsx`, `src/lib/**`, `src/index.css` and `tailwind.config.js`",
+      "`src/components/*.tsx`, `src/components/settings/controls.tsx`, `src/lib/**`, `src/index.css` + `src/styles/motion.css` and `tailwind.config.js`",
     ),
   );
   lines.push("# 共享控件与样式清单");
@@ -797,7 +797,7 @@ export function generateUiInventory() {
   lines.push(tokenLine("层级", tokens.zIndex));
   lines.push("");
 
-  lines.push("## CSS 变量（`src/index.css`，值随主题/模式变化）");
+  lines.push("## CSS 变量（`src/index.css` + `src/styles/motion.css`，值随主题/模式变化）");
   lines.push("");
   const grouped = new Set();
   for (const [label, predicate] of CSS_VAR_GROUPS) {

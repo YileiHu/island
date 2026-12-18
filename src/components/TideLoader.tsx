@@ -43,13 +43,16 @@ export default function TideLoader({ label, scene = "document", className = "" }
   const { t } = useT();
   const phase = useTidePhase();
   const message = label ?? t["loading.default"];
+  const text = phase === "label" ? message : phase === "preparing" ? t["loading.preparing"]
+    : phase === "waiting" ? t["loading.waiting"] : null;
   const width = scene === "module" ? 48 : scene === "dialog" ? 30 : 36;
   return (
     <div role="status" className={`flex flex-col items-center justify-center gap-3 text-center text-caption text-tertiary ${className}`}>
-      {phase === "blank" ? <div style={{ height: width * 2 / 3 }} /> : <Tide width={width} />}
+      <div style={{ height: width * 2 / 3 }}>
+        {phase !== "blank" && <div className="motion-fade"><Tide width={width} /></div>}
+      </div>
       <div className="min-h-5">
-        {phase === "label" ? message : phase === "preparing" ? t["loading.preparing"]
-          : phase === "waiting" ? t["loading.waiting"] : null}
+        {text && <span key={phase} className="motion-fade">{text}</span>}
       </div>
     </div>
   );

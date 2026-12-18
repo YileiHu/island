@@ -128,7 +128,7 @@ export default function ChipTabs<T extends string | number>({
     return () => observer.disconnect();
   }, [collapsing, total, measureSignature, moreLabel, trackRef]);
 
-  const chipClass = `${CHIP_BASE} min-w-0 flex-1 text-tertiary transition-colors duration-[120ms] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40`;
+  const chipClass = `${CHIP_BASE} min-w-0 flex-1 text-tertiary transition-colors duration-fast motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40`;
 
   const chipContent = (item: ChipTab<T>) => (
     <>
@@ -188,7 +188,7 @@ export default function ChipTabs<T extends string | number>({
             ref={thumbRef}
             data-sliding-thumb=""
             className="rounded-pill"
-            style={activeItem?.tone ? { background: activeItem.tone.background } : undefined}
+            style={activeItem?.tone ? { background: activeItem.tone.background, color: activeItem.tone.color } : undefined}
             aria-hidden
             hidden
           />

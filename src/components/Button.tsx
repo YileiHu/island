@@ -43,7 +43,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   const flatAction = variant === "primary" || variant === "danger";
   const selected = active && variant === "ghost";
   const classes = [
-    'inline-flex items-center justify-center transition-[color,background-color,border-color,transform] duration-[120ms] flex-shrink-0 active:duration-[90ms] motion-safe:enabled:active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed',
+    'inline-flex items-center justify-center transition-[color,background-color,border-color,transform] duration-fast flex-shrink-0 active:duration-press motion-safe:enabled:active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed',
     SIZE_CLASSES[size],
     VARIANT_CLASSES[variant],
     !flatAction && "theme-hover",

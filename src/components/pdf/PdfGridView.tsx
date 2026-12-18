@@ -1,3 +1,4 @@
+import { useDelayedLoading } from "../../lib/useTidePhase";
 import { useEffect, useMemo, type ReactNode, type MouseEvent, type RefObject } from "react";
 import { useElementSize } from "../useElementSize";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -80,10 +81,14 @@ export default function PdfGridView({
     virtualizer.measure();
   }, [virtualizer, columns, rowEstimate]);
 
-  if (loading && documents.length === 0) {
+  const pending = loading && documents.length === 0;
+  const showSkeleton = useDelayedLoading(pending);
+  if (pending) {
+    if (!showSkeleton) return <div aria-busy="true" />;
     return (
       <div
-        className="mx-auto grid max-w-screen-2xl"
+        aria-busy="true"
+        className="motion-fade mx-auto grid max-w-screen-2xl"
         style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${COLUMN_MIN}px), 1fr))`, gap: GAP }}
       >
         {Array.from({ length: 12 }, (_, i) => (
@@ -102,7 +107,7 @@ export default function PdfGridView({
   }
 
   return (
-    <div ref={gridRef} className="relative mx-auto max-w-screen-2xl" style={{ height: virtualizer.getTotalSize() }}>
+    <div ref={gridRef} className="motion-fade relative mx-auto max-w-screen-2xl" style={{ height: virtualizer.getTotalSize() }}>
       {virtualizer.getVirtualItems().map((virtualRow) => {
         const rowDocs = rows[virtualRow.index] ?? [];
         return (

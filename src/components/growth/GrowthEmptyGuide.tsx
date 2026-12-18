@@ -29,7 +29,7 @@ export default function GrowthEmptyGuide({
 }: Props) {
   return (
     <div
-      className={`flex w-full flex-col items-center px-6 py-6 text-center anim-fade-in ${
+      className={`flex w-full flex-col items-center px-6 py-6 text-center motion-fade ${
         center ? "min-h-full justify-center" : ""
       }`}
     >

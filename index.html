@@ -76,9 +76,7 @@
       html:not([lang="en"]) #startup [lang="en"] { display: none; }
       #startup[data-failed] * { animation: none; }
       #startup[data-leaving] { opacity: 0; pointer-events: none; -webkit-app-region: no-drag; }
-      @media (prefers-reduced-motion: no-preference) {
-        #startup { transition: opacity 200ms ease-out; }
-      }
+      html[data-motion="full"] #startup { transition: opacity var(--dur-base) var(--ease-out); }
     </style>
   </head>
   <body class="text-primary bg-base">

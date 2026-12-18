@@ -141,7 +141,7 @@ export default function Settings({ toolbarScope, trailing, target }: SystemPageP
       />
     ),
     subtitle: saved && (
-      <span role="status" className="flex items-center gap-1 whitespace-nowrap text-caption text-success">
+      <span role="status" className="motion-fade flex items-center gap-1 whitespace-nowrap text-caption text-success">
         <Check size={14} aria-hidden />{t["settings.saved"]}
       </span>
     ),
@@ -173,7 +173,7 @@ export default function Settings({ toolbarScope, trailing, target }: SystemPageP
         </nav>
       )}
 
-      <div key={category} className={`min-w-0 flex-1 overflow-y-auto py-8 pr-6 [scrollbar-gutter:stable] ${compact ? "pl-6" : ""}`}>
+      <div key={category} className={`motion-fade min-w-0 flex-1 overflow-y-auto py-8 pr-6 [scrollbar-gutter:stable] ${compact ? "pl-6" : ""}`}>
         <div className="mx-auto max-w-3xl">
           {category === "general" && <GeneralSection />}
           {category === "vaults" && (

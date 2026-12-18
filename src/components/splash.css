@@ -40,7 +40,7 @@
   0%, 100% { transform: translate(0, 0); }
   50% { transform: translate(7px, -3px); }
 }
-@media (prefers-reduced-motion: no-preference) {
+@scope (html[data-motion="full"]) {
   .island-splash .splash-horizon > circle:last-of-type { animation: splash-sun 3.2s ease-in-out infinite; }
   .island-splash .splash-horizon > g[stroke] > path:first-child { animation: splash-birds 6.4s ease-in-out infinite; }
   .island-splash .splash-horizon > g[stroke] > path:last-child {

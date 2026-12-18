@@ -33,6 +33,22 @@ export default function AppearanceSection() {
           />
         </SettingRow>
 
+        <SettingRow label={t["settings.motion"]} description={t["settings.motionDesc"]}>
+          <Select
+            value={values.motion}
+            options={[
+              { value: "system", label: t["settings.modeSystem"] },
+              { value: "on", label: t["settings.motionOn"] },
+              { value: "off", label: t["settings.motionOff"] },
+            ]}
+            onChange={(v) => set("motion", v as typeof values.motion)}
+          />
+        </SettingRow>
+
+        <SettingRow label={t["settings.transparency"]} description={t["settings.transparencyDesc"]}>
+          <Toggle checked={values.transparency_effects} onChange={(v) => set("transparency_effects", v)} />
+        </SettingRow>
+
         <SettingBlock label={(
           <span className="flex flex-wrap items-baseline justify-between gap-2">
             {t["settings.themeGrid"]}

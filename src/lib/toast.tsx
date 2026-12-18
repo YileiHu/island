@@ -42,7 +42,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastToast = useRef<ToastState>({ msg: "", type: "default" });
   if (toast) lastToast.current = toast;
-  const { mounted, exiting } = useAnimatedMount(toast !== null, 150);
+  const { mounted, exiting } = useAnimatedMount(toast !== null);
 
   const dismiss = useCallback(() => {
     if (toastTimer.current) {
@@ -77,7 +77,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {mounted && (
         <div
           key={toastSeq}
-          className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-toast flex items-center gap-2 px-4 py-2 bg-elevated border ${tone.border} rounded-control shadow-toast text-body text-primary ${exiting ? "anim-exit" : "anim-toast"}`}
+          inert={exiting}
+          data-glass-surface
+          className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-toast flex items-center gap-2 px-4 py-2 bg-elevated border ${tone.border} rounded-control shadow-toast text-body text-primary ${exiting ? "motion-exit" : "motion-toast"}`}
         >
           {Icon && <Icon size={16} className={tone.iconClass} />}
           <span>{current.msg}</span>

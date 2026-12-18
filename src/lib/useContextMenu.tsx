@@ -50,7 +50,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
     setCtx(null);
   }, []);
 
-  const { mounted, exiting } = useAnimatedMount(ctx !== null, 100);
+  const { mounted, exiting } = useAnimatedMount(ctx !== null);
   useEffect(() => {
     // Menu callbacks can retain an editor, its document and private captions.
     const discard = () => {

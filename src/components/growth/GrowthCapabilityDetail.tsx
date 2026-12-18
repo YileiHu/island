@@ -1,3 +1,4 @@
+import FlipList from "../FlipList";
 import { useObjectActions } from "../../lib/useObjectActions";
 import { useGrowthMilestone } from "../../lib/useGrowthMilestone";
 import { useEffect, useState } from "react";
@@ -418,19 +419,20 @@ export default function GrowthCapabilityDetail({
       {relatedCount === 0 ? (
         <EmptyState size="card" text={t["growth.tasks.relatedEmpty"]} />
       ) : (
-        <div>
+        <FlipList>
           {[...relatedOpen, ...relatedDone].map((task) => (
-            <GrowthTaskRow
-              key={task.id}
-              task={task}
-              showCompletedDate
-              toggling={togglingIds.has(task.id)}
-              onOpen={() => onOpenTask(task)}
-              onToggle={() => void toggle(task)}
-              onDelete={() => onDeleteTask(task)}
-            />
+            <li key={task.id} data-flip-id={task.id} data-flip-exit="">
+              <GrowthTaskRow
+                task={task}
+                showCompletedDate
+                toggling={togglingIds.has(task.id)}
+                onOpen={() => onOpenTask(task)}
+                onToggle={() => void toggle(task)}
+                onDelete={() => onDeleteTask(task)}
+              />
+            </li>
           ))}
-        </div>
+        </FlipList>
       )}
     </RelatedCard>
   );

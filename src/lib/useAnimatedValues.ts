@@ -1,73 +1,83 @@
-import { useEffect, useRef, useState } from "react";
-import { prefersReducedMotion } from "./motion";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "./useReducedMotion";
+import { motionDurationMs } from "./motion";
 
-const easeOutCubic = (t: number): number => 1 - (1 - t) ** 3;
+/** Mounted background panes accept new data without replaying it on return. */
+export const AnimatedValuesActive = createContext(true);
 
-/**
- * Interpolates a numeric vector towards `target` with requestAnimationFrame and
- * an ease-out curve. Kept dependency-free on purpose: the module only needs a
- * handful of small vector animations (radar shape, bars), and importing the d3
- * packages that happen to be installed would rely on transitive dependencies.
- *
- * The first mount animates from zero, so a chart grows into place. Later target
- * changes continue from the current frame instead of snapping; pass a changing
- * `replayKey` to restart the grow-from-zero animation (e.g. a year switch).
- */
+interface Options {
+  replayKey?: string | number;
+  initial?: "zero" | "target";
+}
+
+/** Interpolate all related values on the same frame. Change replayKey when
+ * axes change identity. Counters start at the current value, not at zero. */
 export function useAnimatedValues(
   target: number[],
-  duration = 420,
-  replayKey?: string | number,
+  { replayKey, initial = "zero" }: Options = {},
 ): number[] {
-  const reduced = prefersReducedMotion();
+  const active = useContext(AnimatedValuesActive);
+  const reduced = useReducedMotion();
+  const immediate = !active || reduced;
   const [values, setValues] = useState<number[]>(() =>
-    reduced ? [...target] : target.map(() => 0),
+    immediate || initial === "target" ? target : target.map(() => 0),
   );
-  const latestRef = useRef(values);
-  latestRef.current = values;
-  // A replay key change is rendered as zero immediately, before the effect
-  // runs, so the previous year's shape never flashes for a frame.
-  const [seenReplayKey, setSeenReplayKey] = useState(replayKey);
-  const replaying = seenReplayKey !== replayKey;
-  // Captures the target values so the effect only re-runs on an actual change.
+  const latest = useRef(values);
+  const [seenKey, setSeenKey] = useState(replayKey);
+  const replaying = seenKey !== replayKey || values.length !== target.length;
+  // A chart may skip its first entrance and still replay an explicit year change.
+  const resetToTarget = initial === "target" && replayKey === undefined;
   const key = target.join(",");
 
   useEffect(() => {
-    if (reduced) {
-      setSeenReplayKey(replayKey);
-      setValues([...target]);
+    const publish = (next: number[]) => {
+      latest.current = next;
+      setValues(next);
+    };
+    const from = replaying ? target.map(() => 0) : latest.current;
+    if (replaying) setSeenKey(replayKey);
+    if (immediate || document.hidden || document.documentElement.dataset.vtDir ||
+        (replaying && resetToTarget)) {
+      publish(target);
       return;
     }
-    const zeros = target.map(() => 0);
-    if (replaying) {
-      setSeenReplayKey(replayKey);
-      latestRef.current = zeros;
-      setValues(zeros);
+    if (target.every((value, index) => value === from[index])) {
+      if (replaying) publish(target);
+      return;
     }
-    const from = replaying
-      ? zeros
-      : latestRef.current.length === target.length
-        ? latestRef.current
-        : zeros;
-    const startedAt = performance.now();
+    const duration = motionDurationMs("emphasis");
+    if (!duration) {
+      publish(target);
+      return;
+    }
+    if (replaying) publish(from);
+    const start = performance.now();
     let frame = 0;
-
-    const tick = (now: number) => {
-      const progress = duration <= 0 ? 1 : Math.min(1, (now - startedAt) / duration);
-      const eased = easeOutCubic(progress);
-      setValues(
-        target.map((value, index) => {
-          const start = from[index] ?? value;
-          return start + (value - start) * eased;
-        }),
-      );
-      if (progress < 1) frame = requestAnimationFrame(tick);
+    const finish = () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", finish);
+      publish(target);
     };
-
+    const tick = (now: number) => {
+      const progress = Math.max(0, (now - start) / duration);
+      if (progress >= 1 || document.hidden) {
+        finish();
+        return;
+      }
+      const eased = 1 - (1 - progress) ** 3;
+      publish(target.map((value, i) => from[i] + (value - from[i]) * eased));
+      frame = requestAnimationFrame(tick);
+    };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-    // `key` already encodes the target vector.
-  }, [key, duration, replayKey, reduced]);
+    document.addEventListener("visibilitychange", finish);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", finish);
+    };
+    // key represents target contents, not the array allocated per render.
+  }, [key, replayKey, immediate, initial]);
 
-  if (reduced) return target;
-  return replaying ? target.map(() => 0) : values;
+  if (immediate) return target;
+  if (!replaying) return values;
+  return initial === "target" ? target : target.map(() => 0);
 }

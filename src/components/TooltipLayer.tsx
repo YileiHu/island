@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import FloatingTooltip from "./FloatingTooltip";
+import { animateMotion, motionDurationMs, motionEasing, prefersReducedMotion } from "../lib/motion";
 
 type Hint = { anchor: Element; text: string; dismiss: () => void };
 
@@ -101,9 +102,10 @@ export default function TooltipLayer() {
       above ? rect.top - height - gap : rect.bottom + gap;
     box.style.left = Math.round(clamp(x, innerWidth - width)) + "px";
     box.style.top = Math.round(clamp(y, innerHeight - height)) + "px";
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      box.animate([{ opacity: 0, transform: "translateY(2px)" }, { opacity: 1, transform: "none" }],
-        { duration: 100, easing: "ease-out" });
+    let entrance: Animation | undefined;
+    if (!prefersReducedMotion()) {
+      entrance = animateMotion(box, [{ opacity: 0, transform: side ? "translateX(-2px)" : above ? "translateY(2px)" : "translateY(-2px)" }, { opacity: 1, transform: "none" }],
+        { duration: motionDurationMs("fast"), easing: motionEasing("out") });
     }
 
     const describe = anchor.getAttribute("aria-label") !== hint.text && !anchor.closest('[aria-hidden="true"]');
@@ -116,6 +118,7 @@ export default function TooltipLayer() {
     });
     observer.observe(anchor);
     return () => {
+      entrance?.cancel();
       observer.disconnect();
       if (describe && anchor.getAttribute("aria-describedby") === description) {
         if (previous) anchor.setAttribute("aria-describedby", previous);

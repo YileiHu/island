@@ -45,7 +45,7 @@ function SegmentedTrack<T extends string>({
             aria-pressed={active}
             disabled={disabled}
             onClick={() => onChange(optionValue)}
-            className="segmented-option relative isolate flex h-[27px] min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-pill px-3 py-0 text-caption leading-none text-tertiary transition-colors duration-[120ms] motion-reduce:transition-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+            className="segmented-option relative isolate flex h-[27px] min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-pill px-3 py-0 text-caption leading-none text-tertiary transition-colors duration-fast motion-reduce:transition-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
           >
             {Icon && <Icon size={12} />}
             {/* Reserve the active (bold + letter-spaced) width in every state,

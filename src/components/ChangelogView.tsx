@@ -1,3 +1,4 @@
+import Collapse from "./Collapse";
 import type { SystemPageProps } from "./SystemPane";
 import { useMemo, useRef, useState } from "react";
 import { ChevronDown, Sparkles } from "lucide-react";
@@ -200,7 +201,7 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
                           <p className="mt-2 text-caption tabular-nums text-tertiary">
                             {itemCountLabel(highlight.items.length)}
                           </p>
-                          {open && (
+                          <Collapse unmountOnExit open={open}>
                             <ul className="mt-3 space-y-2">
                               {highlight.items.map((item, i) => (
                                 <li key={i} className="flex items-start gap-2 text-control text-tertiary">
@@ -213,7 +214,7 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
                                 </li>
                               ))}
                             </ul>
-                          )}
+                          </Collapse>
                         </SectionCard>
                       );
                     })}
@@ -237,7 +238,7 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
                         ? t["changelog.hideDetails"]
                         : t["changelog.showDetails"].replace("{count}", String(changes.length))}
                     </Button>
-                    {changesOpen && (
+                    <Collapse unmountOnExit open={changesOpen}>
                       <ol className="relative ml-1.5 mt-4 space-y-3 border-l border-line/60 pl-4">
                         {changes.map((change, i) => (
                           <li key={i} className="relative text-body leading-relaxed text-secondary">
@@ -249,7 +250,7 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
                           </li>
                         ))}
                       </ol>
-                    )}
+                    </Collapse>
                   </>
                 )}
               </section>

@@ -35,7 +35,7 @@ export function DropdownMenu({
   const menuRef = useRef<HTMLDivElement>(null);
   const [style, setStyle] = useState<CSSProperties>({});
   const [ready, setReady] = useState(false);
-  const { mounted, exiting } = useAnimatedMount(open, 100);
+  const { mounted, exiting } = useAnimatedMount(open);
 
   // Drop the previous session's geometry once the exit animation is over, so a
   // reopen never renders with a stale position/height before it is measured.
@@ -132,17 +132,20 @@ export function DropdownMenu({
   return createPortal(
     <>
       <div
+        inert={exiting}
         className="fixed inset-0 z-menu-backdrop"
         onClick={onClose}
         onContextMenu={(e) => { e.preventDefault(); onClose(); }}
       />
       <div
+        inert={exiting}
         ref={menuRef}
         data-menu-root=""
+        data-glass-surface
         className={`fixed z-menu bg-elevated border border-strong rounded-control shadow-popover ${
           padding === "none" ? "" : "p-1"
         } ${
-          exiting ? "anim-exit" : side === "top" ? "anim-menu-up" : "anim-menu"
+          exiting ? "motion-exit" : style.bottom !== undefined ? "motion-menu-up" : "motion-menu"
         } ${className}`}
         style={{ ...style, visibility: ready ? "visible" : "hidden" }}
         onKeyDown={keyboard ? (event) => {
@@ -179,6 +182,7 @@ export function DropdownMenuItem({ onClick, danger, active, className = "", chil
     <button
       onClick={onClick}
       data-active={active && !danger ? "true" : undefined}
+      data-menu-option=""
       className={`w-full flex items-center gap-2.5 text-left px-3 py-1.5 text-body leading-5 rounded-chip transition-colors [&>svg]:shrink-0 ${
         active && !danger
           ? "theme-active theme-hover theme-hover-accent"

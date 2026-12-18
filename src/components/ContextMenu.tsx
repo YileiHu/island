@@ -135,22 +135,18 @@ export default function ContextMenu({ items, position, onClose, exiting = false,
   };
 
   // Measure before showing to avoid a flash at the unadjusted position.
-  useEffect(() => {
-    setReady(false);
+  useLayoutEffect(() => {
     setSubmenu(null);
-    const frame = requestAnimationFrame(() => {
-      const el = menuRef.current;
-      if (!el) return;
-      // Drop any height cap left from a previous position so the natural size is measured.
-      el.style.maxHeight = "none";
-      el.style.overflowY = "visible";
-      setPlacement(placeAtPoint(position.x, position.y, el.offsetWidth, el.offsetHeight));
-      setReady(true);
-    });
-    return () => cancelAnimationFrame(frame);
+    const el = menuRef.current;
+    if (!el) return;
+    el.style.maxHeight = "none";
+    el.style.overflowY = "visible";
+    setPlacement(placeAtPoint(position.x, position.y, el.offsetWidth, el.offsetHeight));
+    setReady(true);
   }, [position.x, position.y, items]);
 
   useEffect(() => {
+    if (exiting) return;
     // Any pointer button (left/right/middle) pressed outside the menu dismisses
     // it, like a native modal menu. Capture phase so inner handlers can't
     // swallow the event; presses inside the menu (or its portaled submenu)
@@ -184,17 +180,19 @@ export default function ContextMenu({ items, position, onClose, exiting = false,
       document.removeEventListener("scroll", handleScroll, true);
       document.removeEventListener("keydown", handleKey, true);
     };
-  }, [onClose]);
+  }, [onClose, exiting]);
 
   const submenuItems = submenu ? items[submenu.index]?.children : undefined;
 
   return (
     <>
       <div
+        inert={exiting}
         ref={menuRef}
         data-menu-root=""
+        data-glass-surface
         className={`fixed z-context bg-elevated border border-strong rounded-control shadow-popover p-1 min-w-[180px] ${
-          exiting ? "anim-exit" : placement.flipY ? "anim-menu-up" : "anim-menu"
+          exiting ? "motion-exit" : placement.flipY ? "motion-menu-up" : "motion-menu"
         }`}
         style={{
           left: placement.left,
@@ -285,7 +283,8 @@ function Submenu({ items, anchor, preserveFocus, onSelect, onMouseEnter, onMouse
     <div
       ref={menuRef}
       data-menu-root=""
-      className="fixed z-context bg-elevated border border-strong rounded-control shadow-popover p-1 min-w-[160px] anim-fade-in"
+      data-glass-surface
+      className="fixed z-context bg-elevated border border-strong rounded-control shadow-popover p-1 min-w-[160px] motion-fade"
       style={{ ...placement, visibility: ready ? "visible" : "hidden" }}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}

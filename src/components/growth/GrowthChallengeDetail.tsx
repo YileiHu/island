@@ -1,3 +1,4 @@
+import FlipList from "../FlipList";
 import { lazy, Suspense, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Pencil } from "lucide-react";
 import TideLoader from "../TideLoader";
@@ -347,19 +348,20 @@ export default function GrowthChallengeDetail({
       {challengeTasks.length === 0 ? (
         <EmptyState size="card" text={t["growth.challenge.noTasks"]} />
       ) : (
-        <div>
+        <FlipList>
           {challengeTasks.map((task) => (
-            <GrowthTaskRow
-              key={task.id}
-              task={task}
-              showCompletedDate
-              toggling={togglingIds.has(task.id)}
-              onOpen={() => onOpenTask(task)}
-              onToggle={() => void toggle(task)}
-              onDelete={() => onDeleteTask(task)}
-            />
+            <li key={task.id} data-flip-id={task.id} data-flip-exit="">
+              <GrowthTaskRow
+                task={task}
+                showCompletedDate
+                toggling={togglingIds.has(task.id)}
+                onOpen={() => onOpenTask(task)}
+                onToggle={() => void toggle(task)}
+                onDelete={() => onDeleteTask(task)}
+              />
+            </li>
           ))}
-        </div>
+        </FlipList>
       )}
     </RelatedCard>
   );

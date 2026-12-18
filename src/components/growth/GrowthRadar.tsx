@@ -54,6 +54,8 @@ interface Props {
    * changes still morph from the current shape.
    */
   replayKey?: string | number;
+  /** The surrounding page already owns its entrance. */
+  enterAtTarget?: boolean;
   onAxisClick?: (id: number) => void;
   ariaLabel?: string;
 }
@@ -114,26 +116,27 @@ export default function GrowthRadar({
   color = "var(--accent)",
   chipColor,
   replayKey,
+  enterAtTarget = false,
   onAxisClick,
   ariaLabel,
 }: Props) {
   const { t } = useT();
   const rainbowId = `radar-rainbow-${useId().replace(/:/g, "")}`;
   const [hovered, setHovered] = useState<number | null>(null);
-  const [ref, measured] = useElementSize<HTMLDivElement>();
-  // Animate each axis score so the shape morphs instead of jumping.
-  const animated = useAnimatedValues(
-    axes.map((axis) => axis.score ?? 0),
-    420,
-    replayKey,
+  const [ref, measured] = useElementSize<HTMLDivElement>({ measureOnMount: enterAtTarget });
+  // Keep the solid and target polygons on a single clock. Different axes
+  // must never interpolate between unrelated capabilities at the same index.
+  const hasTarget = axes.some(axis => axis.targetScore != null);
+  const scores = axes.map(axis => axis.score ?? 0);
+  const vector = useAnimatedValues(
+    scores.concat(axes.map(axis => axis.targetScore ?? axis.score ?? 0)),
+    {
+      replayKey: JSON.stringify([replayKey, axes.map(axis => axis.id)]),
+      initial: enterAtTarget ? "target" : "zero",
+    },
   );
-  // The target polygon grows and morphs alongside the actual shape.
-  const hasTarget = axes.some((axis) => axis.targetScore != null);
-  const animatedTargets = useAnimatedValues(
-    axes.map((axis) => axis.targetScore ?? axis.score ?? 0),
-    420,
-    replayKey,
-  );
+  const animated = vector.slice(0, axes.length);
+  const animatedTargets = vector.slice(axes.length);
 
   const box = Math.max(
     150,

@@ -1,3 +1,5 @@
+import Collapse from "../components/Collapse";
+import FlipList from "../components/FlipList";
 // Dev-only control gallery for auditing UI variants.
 //
 // This entry is NOT imported by the app, so `vite build` leaves it out. While
@@ -1278,7 +1280,7 @@ function DisplayTitleGallery() {
               as="h2"
               tier="xl"
               glowColor="var(--accent)"
-              className="growth-rise text-primary"
+              className="motion-rise text-primary"
             >
               2026
             </DisplayTitle>
@@ -1373,6 +1375,44 @@ class ShowcaseErrorBoundary extends Component<{ children: ReactNode }, { error: 
   }
 }
 
+function MotionGallery() {
+  const { t } = useT();
+  const [open, setOpen] = useState(true);
+  const [reverse, setReverse] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [replay, setReplay] = useState(0);
+  const [removed, setRemoved] = useState(false);
+  const rows = ["press", "fast", "base", "slow", "emphasis"].filter(token => !removed || token !== "base");
+  return (
+    <Section title={t["settings.motion"]} note={t["settings.motionDesc"]}>
+      <Sample name="Collapse · FlipList · motion-*">
+        <div className="mb-3 flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setOpen(!open)}>{t["motion.expand"]}</Button>
+          <Button size="sm" onClick={() => setReverse(!reverse)}>{t["motion.reorder"]}</Button>
+          <Button size="sm" onClick={() => setRemoved(!removed)}>
+            {removed ? t["common.undo"] : t["common.remove"]} · base
+          </Button>
+          <Button size="sm" aria-pressed={slow} onClick={() => { setSlow(!slow); setReplay(replay + 1); }}>
+            {slow ? "0.25×" : "1×"}
+          </Button>
+          <Button size="sm" onClick={() => setReplay(replay + 1)}>{t["motion.replay"]}</Button>
+        </div>
+        <Collapse open={open}>
+          <FlipList className="space-y-2">
+            {(reverse ? rows.reverse() : rows).map(token => (
+              <li key={token} data-flip-id={token} data-flip-exit="" className="flex items-center gap-3">
+                <code className="w-36 text-caption">--dur-{token}</code>
+                <span key={replay} className="motion-rise h-3 flex-1 rounded-pill bg-accent"
+                  style={{ animationDuration: `calc(var(--dur-${token}) * ${slow ? 4 : 1})` }} />
+              </li>
+            ))}
+          </FlipList>
+        </Collapse>
+      </Sample>
+    </Section>
+  );
+}
+
 function Showcase() {
   const { resolvedMode, setMode, themeId, setTheme } = useTheme();
   const { lang, setLang } = useT();
@@ -1410,6 +1450,7 @@ function Showcase() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-12 px-6 py-8">
+        <MotionGallery />
         <LoadingPreview />
         <ButtonGallery />
         <BadgeGallery />

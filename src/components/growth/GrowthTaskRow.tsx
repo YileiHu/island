@@ -129,7 +129,7 @@ export default function GrowthTaskRow({
                 : "border-strong text-transparent group-hover/check:border-accent group-hover/check:text-[var(--accent-text)]"
           }`}>
             {toggling && !completed && (
-              <span className="growth-check-ripple pointer-events-none absolute inset-[-4px] rounded-full border border-[var(--accent)]" />
+              <span className="motion-ripple pointer-events-none absolute inset-[-4px] rounded-full border border-[var(--accent)]" />
             )}
             {toggling ? <Spinner size={12} className="motion-reduce:animate-none" /> : <Check size={12} strokeWidth={2.5} />}
           </span>

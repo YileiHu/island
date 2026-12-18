@@ -64,6 +64,7 @@
 - `Button.tsx` — `Button`
 - `ChangelogView.tsx` — `ChangelogView`
 - `ChipTabs.tsx` — `ChipTab`, `ChipTabs`
+- `Collapse.tsx` — `Collapse`
 - `CollapsibleSidebar.tsx` — `CollapsibleSidebar`
 - `CollectionDetail.tsx` — `CollectionDetail`, `NoteInfo`
 - `CollectionIconPicker.tsx` — `CollectionIconPicker`
@@ -84,6 +85,7 @@
 - `DropdownMenu.tsx` — `DropdownMenu`, `DropdownMenuDivider`, `DropdownMenuItem`
 - `EmptyState.tsx` — `EmptyState`
 - `ErrorBoundary.tsx` — `ErrorBoundary`
+- `FlipList.tsx` — `FlipList`
 - `FloatingTooltip.tsx` — `FloatingTooltip`
 - `GlowBadge.tsx` — `GlowBadge`, `GlowBadgePalette`
 - `GrowthRankBadge.tsx` — `GrowthRankBadge`
@@ -249,7 +251,7 @@
 - `GrowthChronicleView.tsx` — `GrowthChronicleView`
 - `GrowthDetailLayout.tsx` — `DetailFact`, `GrowthColumns`, `GrowthDetailFacts`, `GrowthDetailHeading`, `GrowthDetailLayout`, `GrowthTimelineLabel`, `GrowthTimelineNode`, `LinkedCapabilityFact`, `RelatedCard`
 - `GrowthDiaryArchive.tsx` — `GrowthDiaryArchive`
-- `GrowthDiaryHeatmap.tsx` — `GrowthDiaryHeatmap`
+- `GrowthDiaryHeatmap.tsx` — `ChronicleHeatmap`, `GrowthDiaryHeatmap`
 - `GrowthDiaryVault.tsx` — `GrowthDiaryVaultEmpty`
 - `GrowthDomainBadge.tsx` — `GrowthDomainBadge`
 - `GrowthDomainDistribution.tsx` — `GrowthDomainDistribution`
@@ -263,7 +265,7 @@
 - `GrowthRadar.tsx` — `GrowthRadar`, `RadarAxis`
 - `GrowthRankActivity.tsx` — `GrowthRankActivity`
 - `GrowthRankGuideModal.tsx` — `GrowthRankGuideModal`
-- `GrowthRankProgress.tsx` — `GrowthRankProgress`, `GrowthRankStatus`
+- `GrowthRankProgress.tsx` — `GrowthRankPoints`, `GrowthRankProgress`, `GrowthRankStatus`
 - `GrowthResolveModal.tsx` — `GrowthResolveModal`
 - `GrowthReviewModal.tsx` — `GrowthReviewModal`
 - `GrowthSeasonModal.tsx` — `GrowthSeasonModal`
@@ -284,6 +286,7 @@
 - `LaurelBranch.tsx` — `LaurelBranch`
 - `RelatedArtifacts.tsx` — `ArtifactRows`, `RelatedArtifacts`
 - `types.ts` — `GrowthArtifactDefaults`, `GrowthTaskDefaults`
+- `useChronicleTimeline.ts` — `useChronicleTimeline`
 - `useGrowthImagesDraft.ts` — `MAX_ARTIFACT_IMAGES`, `useGrowthImagesDraft`
 - `useGrowthTaskActions.ts` — `GrowthTaskToggleAction`, `useGrowthTaskActions`
 
@@ -400,7 +403,7 @@
 - `linkResolver.ts` — `resolveRelativeLink`
 - `loadTiming.ts` — `startLoad`
 - `modalStack.ts` — `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer`
-- `motion.ts` — `prefersReducedMotion`, `scrollBehavior`
+- `motion.ts` — `MotionDurationToken`, `MotionEasingToken`, `animateMotion`, `animateViewEntrance`, `motionDurationMs`, `motionEasing`, `prefersReducedMotion`, `scrollBehavior`, `subscribeMotion`
 - `noteImage.ts` — `imagePlaceholder`, `observeNoteImage`, `originalImage`, `supportsPreview`
 - `noteMenu.tsx` — `noteBaseMenuItems`
 - `objectLinks.ts` — `clearObjectDrag`, `draggedObject`, `menuIcon`, `objectMenu`, `objectUri`, `parseObjectUri`, `resolveTargetFile`, `startObjectDrag`
@@ -421,7 +424,7 @@
 - `themePreview.ts` — `themeAccentFill`
 - `toast.tsx` — `ToastAction`, `ToastOptions`, `ToastProvider`, `ToastType`, `useToast`
 - `useAnimatedMount.ts` — `useAnimatedMount`
-- `useAnimatedValues.ts` — `useAnimatedValues`
+- `useAnimatedValues.ts` — `AnimatedValuesActive`, `useAnimatedValues`
 - `useAutosave.ts` — `useAutosaveTimer`
 - `useContextMenu.tsx` — `ContextMenuProvider`, `useContextMenu`
 - `useDebouncedJsonPersist.ts` — `useDebouncedPersist`
@@ -430,20 +433,24 @@
 - `useDiaryMarks.ts` — `useDiaryMarks`
 - `useDiaryNames.ts` — `useDiaryNames`
 - `useDragClickGuard.ts` — `useDragClickGuard`
+- `useFlip.ts` — `useFlip`
 - `useGlobalSearch.ts` — `useFileHits`, `useNoteMembership`, `useSearchInput`, `useSearchSources`
 - `useGrowthMilestone.ts` — `useGrowthMilestone`
 - `useHorizontalWheel.ts` — `useHorizontalWheel`
 - `useIconPicker.tsx` — `useIconPicker`, `useVaultIconPicker`
 - `useImageZoom.ts` — `ImageZoomAnchor`, `ImageZoomOptions`, `ImageZoomSize`, `useImageZoom`
+- `useListOrderMotion.ts` — `useListOrderMotion`
 - `useMarkdownObjects.ts` — `useMarkdownObjects`
 - `useMultiSelect.ts` — `MultiSelect`, `MultiSelectOptions`, `useMultiSelect`
 - `useObjectActions.ts` — `ObjectActions`, `canSplitTab`, `useObjectActions`, `useObjectController`
+- `useReducedMotion.ts` — `useReducedMotion`
 - `useScrollEdges.ts` — `ScrollEdges`, `useScrollEdges`
 - `useSearchNavigation.ts` — `useSearchNavigation`
 - `useShortcuts.ts` — `shortcutTitle`, `useGlobalShortcuts`
 - `useSlidingThumb.ts` — `useSlidingThumb`
-- `useTidePhase.ts` — `useTidePhase`
+- `useTidePhase.ts` — `useDelayedLoading`, `useTidePhase`
 - `useToggleSet.ts` — `useSetToggle`
+- `useViewTransition.ts` — `useViewTransition`
 - `vaultLock.tsx` — `VaultLockProvider`, `useVaultLock`
 - `vaults.ts` — `persistVaultEntries`, `readVaultEntriesCache`, `useVaultEntries`, `writeVaultEntriesCache`
 

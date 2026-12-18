@@ -12,7 +12,7 @@ export default function PresetBar({ presets, onContextMenu }: Props) {
   if (presets.length === 0) return null;
 
   return (
-    <div className="absolute bottom-4 left-1/2 z-10 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-control border border-line/50 bg-surface/95 p-1 shadow-popover">
+    <div data-glass-surface className="absolute bottom-4 left-1/2 z-10 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-control border border-line/50 bg-surface p-1 shadow-popover">
       {presets.map((preset) => (
         <button
           key={preset.id}

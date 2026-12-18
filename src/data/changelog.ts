@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
+import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
 import type { TagColorKey } from "../lib/colors";
 
 export interface ChangelogHighlight {
@@ -21,6 +21,36 @@ export interface ChangelogEntry {
 }
 
 const changelog: ChangelogEntry[] = [
+  {
+    version: "2.4.1",
+    date: "2026-12-18",
+    summary:
+      "这次把动效收进同一套规范：时长、缓动、退场、重排和视图切换按同一节奏走，还能在设置里跟随系统或自行开关。加载与养成反馈也顺手做了收敛，短请求不再闪骨架，编年史提前预取数据。",
+    highlights: [
+      {
+        icon: Zap,
+        palette: "violet",
+        title: "统一界面动效",
+        description: "时长、缓动、退场与重排共用一套规范，切换、折叠、展开按同一节奏走，还能按系统偏好或自行开关。",
+        items: [
+          "五档时长（按压 90 / 快速 140 / 基础 200 / 缓慢 320 / 强调 500 毫秒）与缓动曲线统一到 motion.css，菜单、弹窗、折叠、列表重排和模块切换共用同一节奏；分段滑块与开关改用弹簧手感。",
+          "设置 → 主题配色新增「动态效果」（跟随系统 / 开启 / 关闭）与「透明效果」开关：前者管过渡、图表和滚动，首帧即生效、跨窗口同步；后者可关掉菜单、悬浮工具栏和通知的毛玻璃背景。",
+          "模块与主题切换改用视图过渡，养成子视图按侧栏顺序上下切换，主题整窗淡化；展开收起复用共享折叠组件，任务跨组移动与短列表重排用 FLIP 跟手过渡，拖拽仍归 dnd-kit。",
+          "菜单、下拉、弹窗和提示统一退场：关闭时立即停止交互，退场按同一档时长收起，不残留可点的浮层；虚拟列表只在顺序变化时淡化视口，滚动位置保持不变。",
+          "系统开启「减少动态效果」或手动关闭时，过渡、图表和自动重排直接跳过，只保留必要的即时反馈；关闭动效不引入额外等待。",
+        ],
+      },
+    ],
+    changes: [
+      "加载提示延后 150 毫秒出现：短请求不再闪骨架屏或刷新条；笔记库、PDF 库和养成页已有内容时，后台扫描保留旧列表，刷新失败保留内容和重试入口。",
+      "编年史在养成载入后空闲预取时间线，已有年鉴立即可用；先测容器宽度再排版，热力图按周数预留空间、延后挂载格子，切换年份不再跳动或重复播放入场。",
+      "雷达图与赛季积分以实际值起步、连续变化从当前帧接续；切到后台或隐藏页面时暂停数值插值与循环动画，回来不补播庆祝。任务写入后立即刷新，快速录入保存期间继续输入的内容会保留。",
+      "「紫罗兰」主题的云海背景换成新的深浅色插画；主题选项的选中态与悬停纹理和其他主题统一。",
+      "更新公告的条目展开改用共享折叠组件，展开与收起更顺滑。",
+      "动态效果偏好写入设置并参与重置；旧配置首次启动时按「跟随系统」处理。",
+      "本次为体验优化，无数据结构或兼容性变更，原有笔记、PDF、白板与养成数据无需迁移。",
+    ],
+  },
   {
     version: "2.4.0",
     date: "2026-12-18",

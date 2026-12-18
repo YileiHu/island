@@ -1,10 +1,7 @@
 import { useCallback, useState } from "react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import { prefersReducedMotion } from "../../lib/motion";
 import type { GrowthTask } from "../../shared/models";
-
-const RIPPLE_MS = 220;
 
 export type GrowthTaskToggleAction = "completed" | "reopened";
 
@@ -36,13 +33,7 @@ export function useGrowthTaskActions(
         if (reopening) {
           await window.desktop.reopenGrowthTask(task.id);
         } else {
-          const start = performance.now();
           await window.desktop.completeGrowthTask(task.id);
-          // The ripple and IPC run together. A slow write needs no extra delay.
-          const remaining = RIPPLE_MS - (performance.now() - start);
-          if (remaining > 0 && !prefersReducedMotion()) {
-            await new Promise((resolve) => setTimeout(resolve, remaining));
-          }
         }
         saved = true;
         refresh();

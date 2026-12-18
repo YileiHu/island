@@ -161,7 +161,7 @@ export default function OutlineCard({
         }}
         aria-label={t["editor.outline"]}
         data-tooltip={t["editor.outline"]}
-        className="absolute left-3 top-3 z-20 flex items-center gap-1.5 rounded-control border border-line/40 bg-surface/80 px-2 py-1.5 text-muted shadow-popover hover:text-primary"
+        className="motion-fade absolute left-3 top-3 z-20 flex items-center gap-1.5 rounded-control border border-line/40 bg-surface/80 px-2 py-1.5 text-muted shadow-popover hover:text-primary"
       >
         <ListTree size={13} />
       </button>
@@ -191,7 +191,7 @@ export default function OutlineCard({
       )}
       {!isCollapsed && <div
         ref={listRef}
-        className="scrollbar-none flex-1 overflow-y-auto py-1 pl-1 pr-1"
+        className="motion-fade scrollbar-none flex-1 overflow-y-auto py-1 pl-1 pr-1"
       >
         {items.map((item) => {
           const active = item.id === activeId;

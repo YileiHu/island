@@ -26,7 +26,7 @@ export default function SelectionToolbar({ count, onAlign, onDistribute, onCreat
   const canDistribute = count >= 3;
 
   return (
-    <div className="absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 overflow-x-auto rounded-control border border-line/60 bg-surface p-1 shadow-popover">
+    <div data-glass-surface className="absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 overflow-x-auto rounded-control border border-line/60 bg-surface p-1 shadow-popover">
       <span className="shrink-0 px-2 text-caption tabular-nums text-[var(--accent-text)]">
         {t["batch.selected"].replace("{count}", String(count))}
       </span>

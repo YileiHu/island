@@ -37,6 +37,8 @@ export default defineConfig({
       transformIndexHtml: {
         order: "pre",
         handler(html) {
+          const motion = readFileSync(path.resolve(__dirname, "src/motionBoot.js"), "utf8");
+          html = html.replace("<head>", () => `<head><script>${motion}</script>`);
           if (!html.includes("<!-- island-startup -->")) return html;
           const css = readFileSync(path.resolve(__dirname, "src/components/splash.css"), "utf8");
           return html

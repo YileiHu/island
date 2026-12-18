@@ -1,11 +1,13 @@
+import Collapse from "../Collapse";
 import { type queryToday } from "../../lib/objectViews";
-import { useState } from "react";
-import { CheckCircle2, ChevronDown, ChevronRight, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { CheckCircle2, ChevronRight, Trash2 } from "lucide-react";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
 import Input from "../Input";
 import ItemRow from "../ItemRow";
+import { useFlip } from "../../lib/useFlip";
 import GrowthSectionHeading from "./GrowthSectionHeading";
 import { seasonTitleStyle } from "../../lib/displayTitle";
 import { useT } from "../../i18n";
@@ -28,6 +30,50 @@ interface Props {
 
 const GROUP_KEYS = ["overdue", "today", "soon", "later", "undated"] as const;
 
+// Typing here must not measure the entire task list on every keystroke.
+function QuickAddTask({ today, onChanged }: { today: Props["result"]["today"]; onChanged: Props["onChanged"] }) {
+  const { t } = useT();
+  const showToast = useToast();
+  const [title, setTitle] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const add = async () => {
+    const clean = title.trim();
+    if (!clean || busy) return;
+    setBusy(true);
+    try {
+      await window.desktop.addGrowthTask({
+        title: clean,
+        scheduledDate: today,
+        dueDate: today,
+      });
+      setTitle(current => current === title ? "" : current);
+      onChanged();
+    } catch {
+      showToast(t["common.saveFailed"], "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Input
+      className="w-full min-w-0"
+      value={title}
+      aria-busy={busy}
+      aria-label={t["growth.tasks.quickAdd"]}
+      placeholder={t["growth.tasks.quickAdd"]}
+      onChange={(event) => setTitle(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          void add();
+        }
+      }}
+    />
+  );
+}
+
 /**
  * The task list on Today. One quick-add input is the only creation point; dates and
  * capabilities are edited in the task modal.
@@ -44,32 +90,13 @@ export default function GrowthTasksCard({
 }: Props) {
   const { t } = useT();
   const showToast = useToast();
-  const [title, setTitle] = useState("");
-  const [busy, setBusy] = useState(false);
   const [completedOpen, setCompletedOpen] = useState(false);
   const [clearingCompleted, setClearingCompleted] = useState(false);
   const { togglingIds, toggle } = useGrowthTaskActions(onChanged, onTaskToggled);
 
   const { tasks, today, buckets } = result;
-
-  const add = async () => {
-    const clean = title.trim();
-    if (!clean || busy) return;
-    setBusy(true);
-    try {
-      await window.desktop.addGrowthTask({
-        title: clean,
-        scheduledDate: today,
-        dueDate: today,
-      });
-      setTitle("");
-      onChanged();
-    } catch {
-      showToast(t["common.saveFailed"], "error");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const list = useRef<HTMLDivElement>(null);
+  useFlip(list, { grouped: true, resetKey: completedOpen });
 
   const clearCompleted = async () => {
     try {
@@ -86,7 +113,7 @@ export default function GrowthTasksCard({
   };
 
   const taskRow = (task: GrowthTask, completed = false) => (
-    <li key={task.id}>
+    <li key={task.id} data-flip-id={task.id} data-flip-exit="">
       <GrowthTaskRow
         task={task}
         palette={task.capability ? capabilityColors.get(task.capability.id) : undefined}
@@ -118,21 +145,9 @@ export default function GrowthTasksCard({
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
       <GrowthSectionHeading title={t["growth.tasks.pending"]} count={tasks.open.length} />
-      <Input
-        className="w-full min-w-0"
-        value={title}
-        aria-label={t["growth.tasks.quickAdd"]}
-        placeholder={t["growth.tasks.quickAdd"]}
-        onChange={(event) => setTitle(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            void add();
-          }
-        }}
-      />
+      <QuickAddTask today={today} onChanged={onChanged} />
 
-      <div className="motion-stagger mt-5 min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
+      <div ref={list} className="relative mt-5 min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
         {tasks.open.length === 0 ? (
           <EmptyState
             size="card"
@@ -157,7 +172,7 @@ export default function GrowthTasksCard({
                   onPrimaryClick={() => setCompletedOpen((open) => !open)}
                   leading={
                     <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center text-muted">
-                      {completedOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                      <ChevronRight size={14} className={`transition-transform ${completedOpen ? "rotate-90" : ""}`} />
                     </span>
                   }
                   title={<span className="text-control font-semibold text-muted" style={seasonTitleStyle}>{t["growth.tasks.completed"]}</span>}
@@ -178,7 +193,9 @@ export default function GrowthTasksCard({
                 <Trash2 size={14} />
               </Button>
             </div>
-            {completedOpen && <ul>{tasks.completed.map((task) => taskRow(task, true))}</ul>}
+            <Collapse unmountOnExit open={completedOpen} revealOverflow>
+              <ul>{tasks.completed.map((task) => taskRow(task, true))}</ul>
+            </Collapse>
           </section>
         )}
       </div>

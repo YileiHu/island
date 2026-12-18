@@ -1,3 +1,5 @@
+@import "./styles/motion.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -395,6 +397,16 @@ body {
   color: var(--accent-text);
   box-shadow: inset 0 0 0 1px var(--accent-border);
 }
+.theme-active:is([data-menu-option], [data-theme-option]) {
+  background-image: linear-gradient(to right, rgb(var(--accent-rgb) / 0.045), transparent);
+  transition: background-color var(--dur-fast), color var(--dur-fast), box-shadow var(--dur-fast);
+}
+.theme-active[data-menu-option] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-border) 55%, transparent);
+}
+.theme-active:is([data-menu-option], [data-theme-option]):enabled:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-border) 85%, var(--accent));
+}
 .theme-active.theme-hover-accent:hover:not(:disabled) {
   background-color: var(--accent-muted);
   color: var(--accent-text);
@@ -429,7 +441,7 @@ body {
   border-radius: inherit;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 140ms var(--ease-out);
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 .theme-hover::before {
   z-index: -1;
@@ -485,7 +497,7 @@ body {
 .tab-close {
   opacity: 0.45;
   color: rgb(var(--c-tertiary)) !important;
-  transition: opacity 140ms var(--ease-out), color 140ms var(--ease-out);
+  transition: opacity var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 .app-header .tab-close {
   opacity: 0;
@@ -525,6 +537,7 @@ body {
   opacity: 0;
   pointer-events: none;
 }
+.active-bar.theme-active::before,
 [data-sidebar-navigation] [data-nav-highlight]::before {
   content: "";
   position: absolute;
@@ -543,6 +556,7 @@ body {
 }
 [data-sidebar-navigation] [data-nav-item]:active:not(:disabled) [data-nav-highlight] { opacity: 0.85; }
 [data-sidebar-navigation] [data-nav-item][aria-current="page"] { background-color: transparent; }
+.active-bar.theme-active,
 [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-highlight] {
   opacity: 1;
   background: linear-gradient(to right,
@@ -550,6 +564,7 @@ body {
     color-mix(in srgb, var(--accent-muted) 30%, transparent));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-border) 35%, transparent);
 }
+.active-bar.theme-active::before,
 [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-highlight]::before { opacity: 1; }
 [data-sidebar-navigation] [data-nav-item]:focus-visible,
 [data-sidebar-tree] button:focus-visible {
@@ -573,19 +588,19 @@ body {
 }
 @media (prefers-reduced-motion: no-preference) {
   [data-sidebar-navigation] [data-nav-highlight] {
-    transition: opacity 120ms var(--ease-in), background 120ms var(--ease-in), box-shadow 120ms var(--ease-in);
+    transition: opacity var(--dur-fast) var(--ease-in), background var(--dur-fast) var(--ease-in), box-shadow var(--dur-fast) var(--ease-in);
   }
   [data-sidebar-navigation] [data-nav-highlight]::before {
-    transition: opacity 120ms var(--ease-in);
+    transition: opacity var(--dur-fast) var(--ease-in);
   }
   [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-highlight] {
-    transition: opacity 150ms var(--ease-out), background 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+    transition: opacity var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
   }
   [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-highlight]::before {
-    transition: opacity 150ms var(--ease-out);
+    transition: opacity var(--dur-fast) var(--ease-out);
   }
   [data-sidebar-navigation] [data-nav-item-leading] {
-    transition: color 140ms var(--ease-out);
+    transition: color var(--dur-fast) var(--ease-out);
   }
 }
 @starting-style {
@@ -673,11 +688,11 @@ body {
 /* Lift only the interactive surface. Keep captions stationary and reserve
    cast shadows for floating UI and draggable previews. */
 .card-interactive {
-  transition: transform 140ms var(--ease-out), border-color 140ms var(--ease-out);
+  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
-@media (prefers-reduced-motion: no-preference) and (hover: hover) {
-  .card-interactive:hover,
-  .group:hover .card-interactive {
+@media (hover: hover) {
+  :where(html[data-motion="full"]) .card-interactive:hover,
+  :where(html[data-motion="full"]) .group:hover .card-interactive {
     transform: translateY(-2px);
   }
 }
@@ -693,7 +708,7 @@ body {
 }
 .image-tile-zoom {
   cursor: zoom-in;
-  transition: border-color 150ms ease-out;
+  transition: border-color var(--dur-fast) var(--ease-out);
 }
 .image-tile-zoom:hover {
   border-color: rgb(var(--c-strong));
@@ -732,12 +747,6 @@ body {
   }
 }
 
-/* Glass option: only floating canvas panels for now. Menus/modals stay opaque
-   until a theme needs them, because their backgrounds differ per surface. */
-[data-fx-blur] .panel-floating {
-  background-color: color-mix(in srgb, rgb(var(--c-surface)) 88%, transparent);
-  backdrop-filter: blur(var(--fx-blur));
-}
 /* Focused fields: the edge thickens to 2px on screen via a 1px inner line in
    the same colour, so the text does not shift when a field gains focus. */
 .field-inset:focus {
@@ -783,6 +792,11 @@ body {
   background-color: rgb(var(--accent-rgb) / 0.2);
   pointer-events: none;
 }
+[data-sliding-thumb-track][role="tablist"] > [data-sliding-thumb] {
+  color: var(--accent-text);
+  background-color: var(--accent-muted);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent);
+}
 [data-sliding-thumb-track]:has(> button:disabled:is([aria-pressed="true"], [aria-selected="true"])) > [data-sliding-thumb] {
   opacity: 0.4;
 }
@@ -812,10 +826,10 @@ body {
 }
 @media (prefers-reduced-motion: no-preference) {
   .segmented-option::before {
-    transition: background-color 120ms var(--ease-out);
+    transition: background-color var(--dur-fast) var(--ease-out);
   }
   [data-sliding-thumb][data-slide] {
-    transition: transform 180ms var(--ease-out), width 180ms var(--ease-out), background-color 150ms var(--ease-out);
+    transition: transform var(--dur-base) var(--ease-spring), width var(--dur-base) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
   }
 }
 
@@ -842,86 +856,6 @@ body {
 *:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-
-/* ---- Motion tokens (Fluent/Linear-style: fast, subtle, ease-out) ---- */
-
-:root {
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in: cubic-bezier(0.4, 0, 1, 1);
-}
-
-@keyframes fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes fade-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-@keyframes pop-in {
-  from { opacity: 0; transform: scale(0.95) translateY(8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
-}
-@keyframes pop-out {
-  from { opacity: 1; transform: scale(1) translateY(0); }
-  to { opacity: 0; transform: scale(0.97) translateY(4px); }
-}
-@keyframes menu-in {
-  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes menu-up-in {
-  from { opacity: 0; transform: translateY(4px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes toast-in {
-  from { opacity: 0; transform: translate(-50%, 8px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
-}
-@keyframes bar-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-/* Scrollable lists use this variant: a translate would briefly extend the
-   scroll area and flash a scrollbar on every remount. */
-@keyframes stagger-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.anim-overlay { animation: fade-in 150ms ease-out; }
-.anim-fade-in { animation: fade-in 150ms ease-out; }
-.anim-pop { animation: pop-in 180ms var(--ease-out); }
-.anim-menu { animation: menu-in 120ms var(--ease-out); transform-origin: top center; }
-.anim-menu-up { animation: menu-up-in 120ms var(--ease-out); transform-origin: bottom center; }
-.anim-toast { animation: toast-in 200ms var(--ease-out); }
-.anim-bar { animation: bar-in 150ms var(--ease-out); }
-.anim-exit { animation: fade-out 100ms var(--ease-in) forwards; }
-.anim-exit-pop { animation: pop-out 100ms var(--ease-in) forwards; }
-
-/* Replays when the class is re-added (pane becomes visible again) */
-.pane-enter { animation: fade-in 160ms ease-out; }
-
-/* List entrance stagger — set --i per item, capped by the caller.
-   fill-mode backwards only: a forward fill would override dnd-kit's inline transforms */
-.stagger-fade {
-  animation: stagger-fade 180ms var(--ease-out) backwards;
-  animation-delay: calc(var(--i, 0) * 12ms);
-}
-
-/* Respect the OS "reduce motion" setting */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    animation-delay: 0ms !important;
-    transition-delay: 0ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
 }
 
 /* ---- Markdown note editor & reading view ---- */
@@ -1151,7 +1085,7 @@ body {
   border-radius: 2px;
   background: transparent;
   cursor: pointer;
-  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 .markdown-preview input.task-list-item-checkbox:checked,
 .cm-md-checkbox:checked {
@@ -1451,7 +1385,7 @@ body {
   line-height: 1.45;
   text-align: center;
   outline: none;
-  transition: background-color 120ms ease;
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 .md-embed-caption-input:focus {
   background: rgb(var(--accent-rgb) / 0.1);
@@ -1475,7 +1409,7 @@ body {
   cursor: ew-resize;
   opacity: 0;
   touch-action: none;
-  transition: opacity 120ms ease, background-color 120ms ease;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 .md-embed-handle.is-left {
   left: 4px;
@@ -1898,7 +1832,7 @@ input[type="range"]::-webkit-slider-thumb {
   border-radius: 50%;
   background: var(--accent);
   box-shadow: none;
-  transition: box-shadow 0.12s ease;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 input[type="range"]:hover::-webkit-slider-thumb,
 input[type="range"]:focus-visible::-webkit-slider-thumb {
@@ -1924,7 +1858,7 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 50%;
   background: var(--accent);
   box-shadow: none;
-  transition: box-shadow 0.12s ease;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 input[type="range"]:hover::-moz-range-thumb,
 input[type="range"]:focus-visible::-moz-range-thumb {
@@ -2051,6 +1985,29 @@ input[type="range"]:disabled {
 }
 .cm-block-toolbar-floating[data-placement="above"]::before { top: 100%; }
 .cm-block-toolbar-floating[data-placement="below"]::before { bottom: 100%; }
+
+/* Floating controls retain their opaque backgrounds when glass is unavailable. */
+@supports (backdrop-filter: blur(20px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    :root:not([data-opaque-overlays])[data-fx-blur] .panel-floating {
+      background-color: color-mix(in srgb, rgb(var(--c-surface)) 88%, transparent);
+      backdrop-filter: blur(var(--fx-blur));
+    }
+    :root:not([data-opaque-overlays]) [data-glass-surface] {
+      background-color: rgb(var(--c-elevated) / 82%);
+      backdrop-filter: blur(20px) saturate(120%);
+    }
+    :root:not([data-opaque-overlays])[data-mode="light"] [data-glass-surface] {
+      background-color: rgb(var(--c-elevated) / 85%);
+    }
+  }
+}
+
+/* Image navigation and the floating modal close button use Tailwind blur. */
+[data-opaque-overlays] .backdrop-blur {
+  background-color: rgb(var(--c-surface));
+  backdrop-filter: none;
+}
 .md-block-caption {
   display: block;
   max-width: 100%;
@@ -2087,7 +2044,7 @@ input[type="range"]:disabled {
   outline: 2px solid rgb(var(--accent-rgb) / 0.8);
   outline-offset: -2px;
 }
-@keyframes block-focus-breathe {
+@keyframes motion-breathe {
   0%, 100% { outline-color: rgb(var(--accent-rgb) / 0.62); }
   50% { outline-color: rgb(var(--accent-rgb) / 1); }
 }
@@ -2098,7 +2055,7 @@ input[type="range"]:disabled {
 .cm-md-embed-preview.cm-md-block-selected > .cm-md-embed-host > .md-embed-frame::after {
   outline: 2px solid rgb(var(--accent-rgb) / 0.62);
   outline-offset: -2px;
-  animation: block-focus-breathe 700ms ease-in-out;
+  animation: motion-breathe var(--dur-emphasis) var(--ease-in-out);
 }
 /* Full-bleed media can cover an inset outline on the card itself. Keep
    the ring above the card's contents and below the frame's toolbar. */
@@ -2426,7 +2383,7 @@ input[type="range"]:disabled {
   border: 1.5px solid rgb(var(--c-surface));
   background-color: var(--canvas-node-highlight, var(--accent));
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
-  transition: transform 120ms ease;
+  transition: transform var(--dur-fast) var(--ease-out);
 }
 .canvas-flow .react-flow__resize-control.canvas-resizer-handle:hover {
   transform: scale(1.25);
@@ -2450,7 +2407,7 @@ input[type="range"]:disabled {
   border-radius: 9999px;
   background: rgb(var(--c-surface));
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 .canvas-flow .react-flow__node.dragging {
   cursor: grabbing;
@@ -2470,142 +2427,4 @@ input[type="range"]:disabled {
 .canvas-flow .react-flow__node:hover .canvas-handle,
 .canvas-flow .react-flow__node.selected .canvas-handle {
   opacity: 1;
-}
-
-/* --- Growth module: restrained motion (B tier) --------------------------- */
-@keyframes growth-rise {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: none; }
-}
-.growth-rise { animation: growth-rise 220ms var(--ease-out) backwards; }
-
-@keyframes growth-check-ripple {
-  from { opacity: 0.6; transform: scale(0.4); }
-  to   { opacity: 0; transform: scale(1.65); }
-}
-.growth-check-ripple { animation: growth-check-ripple 220ms ease-out forwards; }
-
-@media (prefers-reduced-motion: reduce) {
-  .growth-rise { animation: none !important; }
-  .growth-check-ripple { display: none; }
-}
-
-/* The active page owns the entrance. The badge's inner layer stays free for promotions. */
-@keyframes season-badge-in {
-  from { opacity: 0; transform: translateY(10px) scale(.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes season-fill-in {
-  from { transform: scaleX(0); }
-}
-@keyframes season-cursor-in {
-  from { left: 0%; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .growth-view [data-season-badge] {
-    animation: season-badge-in 520ms var(--ease-out) 40ms backwards;
-  }
-  .growth-view [data-season-fill],
-  .growth-view [data-season-cursor] {
-    animation: season-cursor-in 520ms var(--ease-out) 110ms backwards;
-  }
-  .growth-view [data-season-fill] {
-    transform-origin: left;
-    animation-name: season-fill-in;
-  }
-}
-
-/* Compact rank progress only: a reflection crosses the earned portion. */
-@keyframes growth-rank-sheen {
-  0% { transform: translateX(-100%); }
-  68%, 100% { transform: translateX(100%); }
-}
-
-/* --- Growth module: staggered lists ----------------------------------- */
-@keyframes growth-rise-sm {
-  from { opacity: 0; transform: translateY(4px); }
-  to   { opacity: 1; transform: none; }
-}
-.motion-stagger > * {
-  animation: growth-rise-sm 180ms var(--ease-out) backwards;
-}
-.motion-stagger > *:nth-child(2) { animation-delay: 24ms; }
-.motion-stagger > *:nth-child(3) { animation-delay: 48ms; }
-.motion-stagger > *:nth-child(4) { animation-delay: 72ms; }
-.motion-stagger > *:nth-child(n + 5) { animation-delay: 96ms; }
-
-@media (prefers-reduced-motion: reduce) {
-  .motion-stagger > * {
-    animation: none !important;
-  }
-}
-
-
-/* Keep workspace detail panes stationary. Only sidebar pages rise. */
-.growth-view {
-  animation: fade-in 160ms ease-out;
-}
-[data-module-page="growth"] .growth-view {
-  animation: growth-rise 180ms ease-out backwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .growth-view {
-    animation: none !important;
-  }
-}
-
-
-/* Diary heatmap: the grid appears first, then dated cells light up by week. */
-@keyframes diary-cell-in {
-  from { opacity: 0; transform: scale(0.6); }
-  to   { opacity: 1; transform: none; }
-}
-.diary-cell-pending { opacity: 0; visibility: hidden; }
-.diary-cell-in {
-  animation: diary-cell-in 180ms var(--ease-out) backwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .diary-cell-pending { opacity: 1; visibility: visible; }
-  .diary-cell-in { animation: none !important; }
-}
-
-/* Hold the located row still while the eye catches up with the scroll. */
-@keyframes diary-row-locate {
-  12%, 65% {
-    background-color: color-mix(in srgb, var(--emphasis) 14%, transparent);
-    box-shadow: inset 0 0 0 1px var(--emphasis);
-  }
-  0%, 100% {
-    background-color: transparent;
-    box-shadow: inset 0 0 0 1px transparent;
-  }
-}
-.diary-row-locate {
-  animation: diary-row-locate 1.9s ease-in-out both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .diary-row-locate {
-    animation: none !important;
-    background-color: color-mix(in srgb, var(--emphasis) 14%, transparent);
-    box-shadow: inset 0 0 0 1px var(--emphasis);
-  }
-}
-
-/* Cards inside the overview's scrollable left column fade only: a translate
-   briefly grows the scroll height and flashes the column scrollbar. */
-@keyframes growth-card-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-.growth-card-in {
-  animation: growth-card-in 180ms ease-out backwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .growth-card-in {
-    animation: none !important;
-  }
 }

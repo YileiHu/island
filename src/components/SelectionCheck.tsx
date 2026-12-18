@@ -19,17 +19,15 @@ export default function SelectionCheck({ checked, className = "" }: Props) {
           : "bg-transparent border-strong/60"
       } ${className}`}
     >
-      {checked && (
-        <svg viewBox="0 0 16 16" width={11} height={11} fill="none" aria-hidden className="text-on-accent">
-          <path
-            d="M3.2 8.4l3.1 3.1 6.5-6.9"
-            stroke="currentColor"
-            strokeWidth={2.1}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      )}
+      <svg viewBox="0 0 16 16" width={11} height={11} fill="none" aria-hidden className={`text-on-accent transition-[opacity,transform] duration-fast ${checked ? "opacity-100 scale-100" : "opacity-0 scale-75"}`}>
+        <path
+          d="M3.2 8.4l3.1 3.1 6.5-6.9"
+          stroke="currentColor"
+          strokeWidth={2.1}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
     </span>
   );
 }

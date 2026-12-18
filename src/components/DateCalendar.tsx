@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { animateViewEntrance } from "../lib/motion";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useT } from "../i18n";
 import Button from "./Button";
@@ -31,6 +32,19 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
     return { year: base.getFullYear(), month: base.getMonth() };
   });
   const [view, setView] = useState<CalendarView>("days");
+
+  const grid = useRef<HTMLDivElement>(null);
+  const position = cursor.year * 12 + cursor.month;
+  const previous = useRef({ view, position });
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = { view, position };
+    if (!grid.current) return;
+    if (view !== before.view) return animateViewEntrance(grid.current, 0, 4);
+    if (position !== before.position) {
+      return animateViewEntrance(grid.current, Math.sign(position - before.position) * 8, 0);
+    }
+  }, [position, view]);
 
   // Follow external changes (quick presets) to the month they land in and
   // return to the day grid.
@@ -140,7 +154,7 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
       </div>
 
       {view === "days" && (
-        <div className="grid grid-cols-7">
+        <div ref={grid} className="grid grid-cols-7">
           {weekdays.map((name, i) => (
             <div key={`w${i}`} className="flex h-6 items-center justify-center text-caption text-tertiary">
               {name}
@@ -177,7 +191,7 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
       )}
 
       {view === "months" && (
-        <div className="grid grid-cols-3 gap-1">
+        <div ref={grid} className="grid grid-cols-3 gap-1">
           {Array.from({ length: 12 }, (_, month) => {
             const key = `${cursor.year}-${String(month + 1).padStart(2, "0")}`;
             const isSelected = value?.slice(0, 7) === key;
@@ -206,7 +220,7 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
       )}
 
       {view === "years" && (
-        <div className="grid grid-cols-3 gap-1">
+        <div ref={grid} className="grid grid-cols-3 gap-1">
           {Array.from({ length: 12 }, (_, index) => {
             const year = cursor.year + index;
             const isSelected = value?.slice(0, 4) === String(year);

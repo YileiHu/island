@@ -97,7 +97,7 @@ export default function UnlockVaultModal({ open, vaultName, onClose, onUnlock }:
         {error && (
           <p
             role="alert"
-            className="anim-fade-in flex items-start gap-2 rounded-control border border-danger/40 bg-danger/10 px-2.5 py-2 text-caption leading-relaxed text-danger"
+            className="motion-fade flex items-start gap-2 rounded-control border border-danger/40 bg-danger/10 px-2.5 py-2 text-caption leading-relaxed text-danger"
           >
             <AlertCircle size={14} className="mt-px flex-shrink-0" />
             <span className="min-w-0 break-words">{error}</span>

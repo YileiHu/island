@@ -1,3 +1,5 @@
+import { useDelayedLoading } from "../../lib/useTidePhase";
+import Collapse from "../Collapse";
 import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import { useObjectActions } from "../../lib/useObjectActions";
 import { queryCanvases } from "../../lib/objectViews";
@@ -332,57 +334,59 @@ export default function CanvasLibraryContent() {
               {!filtering && (
                 <Button variant="ghost" size="icon-xs" aria-expanded={!folded} title={title}
                   onClick={event => { event.stopPropagation(); toggleSection(id); }}>
-                  <ChevronRight size={14} className={folded ? "" : "rotate-90"} />
+                  <ChevronRight size={14} className={`transition-transform ${folded ? "" : "rotate-90"}`} />
                 </Button>
               )}
             </SectionHeading>
           </div>
         )}
-        {!folded && !keys.length && <EmptyState size="card" text={t[allPinned ? "canvas.allPinned" : "canvas.drop"]} />}
-        {!folded && <div className={boardGrid}>
-          {keys.map(rel => {
-            const file = resolveFile(rel);
-            if (!file) return null;
-            const checked = canvasSelection.selected.has(rel);
-            const origin = id === "pinned" ? canvasGroups.findGroupForCanvas(file.path)?.name : undefined;
-            const modified = localDateTimeFromStamp(new Date(file.modifiedAt).toISOString());
-            const activate = (shiftKey: boolean) => canvasSelection.active
-              ? canvasSelection.toggle(rel, { shiftKey }) : openCanvasFile(file);
-            return (
-              <BoardTile key={file.path} path={rel} disabled={canvasSelection.active || !groups.length} role="button" tabIndex={0} aria-label={file.title}
-                aria-pressed={canvasSelection.active ? checked : undefined}
-                data-tooltip={file.title}
-                className="group min-w-0 cursor-pointer select-none rounded-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-                onClick={event => activate(event.shiftKey)}
-                onKeyDown={event => {
-                  if (event.key !== "Enter" && event.key !== " ") return;
-                  event.preventDefault();
-                  if (!event.repeat) activate(event.shiftKey);
-                }}
-                onContextMenu={event => onContextMenu(event, getCanvasMenuItems(rel, file))}>
-                <div className={`image-tile card-interactive relative w-full overflow-hidden group-hover:border-strong ${checked ? "ring-2 ring-accent" : ""}`}>
-                  <CanvasThumbnail parse={canvas.parse} file={file} active={visible} />
-                  <div className="pointer-events-none absolute right-2 top-2">
-                    <OpenDocumentBadge id={canvasDocId(file.path)} />
+        <Collapse open={!folded} unmountOnExit innerClassName="overflow-clip [overflow-clip-margin:4px]">
+          {!keys.length && <EmptyState size="card" text={t[allPinned ? "canvas.allPinned" : "canvas.drop"]} />}
+          <div className={boardGrid}>
+            {keys.map(rel => {
+              const file = resolveFile(rel);
+              if (!file) return null;
+              const checked = canvasSelection.selected.has(rel);
+              const origin = id === "pinned" ? canvasGroups.findGroupForCanvas(file.path)?.name : undefined;
+              const modified = localDateTimeFromStamp(new Date(file.modifiedAt).toISOString());
+              const activate = (shiftKey: boolean) => canvasSelection.active
+                ? canvasSelection.toggle(rel, { shiftKey }) : openCanvasFile(file);
+              return (
+                <BoardTile key={file.path} path={rel} disabled={folded || canvasSelection.active || !groups.length} role="button" tabIndex={0} aria-label={file.title}
+                  aria-pressed={canvasSelection.active ? checked : undefined}
+                  data-tooltip={file.title}
+                  className="group min-w-0 cursor-pointer select-none rounded-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+                  onClick={event => activate(event.shiftKey)}
+                  onKeyDown={event => {
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    event.preventDefault();
+                    if (!event.repeat) activate(event.shiftKey);
+                  }}
+                  onContextMenu={event => onContextMenu(event, getCanvasMenuItems(rel, file))}>
+                  <div className={`image-tile card-interactive relative w-full overflow-hidden group-hover:border-strong ${checked ? "ring-2 ring-accent" : ""}`}>
+                    <CanvasThumbnail parse={canvas.parse} file={file} active={visible} />
+                    <div className="pointer-events-none absolute right-2 top-2">
+                      <OpenDocumentBadge id={canvasDocId(file.path)} />
+                    </div>
+                    {canvasSelection.active && (
+                      <div className="absolute left-2 top-2"><SelectionCheck checked={checked} /></div>
+                    )}
                   </div>
-                  {canvasSelection.active && (
-                    <div className="absolute left-2 top-2"><SelectionCheck checked={checked} /></div>
-                  )}
-                </div>
-                <div className="mt-3 px-1">
-                  <div className="truncate text-body font-medium text-primary group-hover:text-[var(--accent-text)]">{file.title}</div>
-                  <div className="mt-1 flex items-center gap-2 text-caption text-tertiary">
-                      <time className="shrink-0" data-tooltip={modified} dateTime={new Date(file.modifiedAt).toISOString()}>
-                        {modifiedLabel(file.modifiedAt, modified, now, relativeTime)}
-                      </time>
-                      {origin && <span className="truncate" data-tooltip={origin}>{origin}</span>}
-                      {file.path === lastEdited?.path && <Badge>{t["canvas.recentEdit"]}</Badge>}
+                  <div className="mt-3 px-1">
+                    <div className="truncate text-body font-medium text-primary group-hover:text-[var(--accent-text)]">{file.title}</div>
+                    <div className="mt-1 flex items-center gap-2 text-caption text-tertiary">
+                        <time className="shrink-0" data-tooltip={modified} dateTime={new Date(file.modifiedAt).toISOString()}>
+                          {modifiedLabel(file.modifiedAt, modified, now, relativeTime)}
+                        </time>
+                        {origin && <span className="truncate" data-tooltip={origin}>{origin}</span>}
+                        {file.path === lastEdited?.path && <Badge>{t["canvas.recentEdit"]}</Badge>}
+                    </div>
                   </div>
-                </div>
-              </BoardTile>
-            );
-          })}
-        </div>}
+                </BoardTile>
+              );
+            })}
+          </div>
+        </Collapse>
       </BoardDropArea>
     );
   };
@@ -414,11 +418,14 @@ export default function CanvasLibraryContent() {
   useToolbarContribution("module:library", toolbar);
 
   const loading = !canvas.loaded || !groupsLoaded;
+  const showSkeleton = useDelayedLoading(loading);
 
   return (
     <div className="h-full flex-1 min-w-0 flex flex-col overflow-hidden">
-      {loading ? (
-        <div className={`flex-1 overflow-hidden py-6 ${gridPadding}`}>
+      {loading && !showSkeleton ? (
+        <div aria-busy="true" className="flex-1" />
+      ) : loading ? (
+        <div aria-busy="true" className={`motion-fade flex-1 overflow-hidden py-6 ${gridPadding}`}>
           <div className={boardGrid}>
             {Array.from({ length: 6 }, (_, index) => (
               <div key={index}>
@@ -443,7 +450,7 @@ export default function CanvasLibraryContent() {
         </div>
       ) : (
         <div ref={collectionScrollRef} tabIndex={-1}
-          className={`min-h-0 flex-1 space-y-2 overflow-y-auto py-3 focus:outline-none [scrollbar-gutter:stable] ${gridPadding}`}>
+          className={`motion-fade min-h-0 flex-1 space-y-2 overflow-y-auto py-3 focus:outline-none [scrollbar-gutter:stable] ${gridPadding}`}>
           <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={({ active, over }) => {
             if (!over) return;
             const rel = String(active.id);
@@ -459,14 +466,12 @@ export default function CanvasLibraryContent() {
         </div>
       )}
 
-      {canvasSelection.active && (
-        <BatchActionBar
-          selectedCount={canvasSelection.count}
-          actions={canvasBatchActions}
-          onSelectAll={canvasSelection.selectAll}
-          onExit={canvasSelection.exit}
-        />
-      )}
+      <BatchActionBar
+        selectedCount={canvasSelection.active ? canvasSelection.count : 0}
+        actions={canvasBatchActions}
+        onSelectAll={canvasSelection.selectAll}
+        onExit={canvasSelection.exit}
+      />
 
       {picker}
       {categoryDialog !== null && <PromptModal open

@@ -1,7 +1,11 @@
+import { useChronicleTimeline } from "./useChronicleTimeline";
+import { useDelayedLoading } from "../../lib/useTidePhase";
+import { AnimatedValuesActive } from "../../lib/useAnimatedValues";
+import { animateViewEntrance } from "../../lib/motion";
 import { seasonCapabilities } from "../../lib/objectViews";
 import { useObjectActions } from "../../lib/useObjectActions";
 import Breadcrumbs from "../Breadcrumbs";
-import { useCallback, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { Sprout } from "lucide-react";
 import { ToolbarCreateButton, ToolbarGroup } from "../ToolbarControls";
 import { SkeletonRows } from "../Skeleton";
@@ -43,6 +47,18 @@ export default function GrowthView({ active }: Props) {
   const diaryVaultPath = diary.vaultPath;
   const diaryLocked = diary.locked;
   const diaryReady = diary.diaryReady;
+  // A subview switch rises inside the active page; activating the page itself
+  // is owned by the module transition (or the CSS fallback), so the snapshot
+  // captured by View Transitions starts from full opacity.
+  const pane = useRef<HTMLDivElement>(null);
+  const timeline = useChronicleTimeline(active && loaded && !!data, view === "chronicle", version);
+  const showSkeleton = useDelayedLoading(active && !loaded);
+  const previous = useRef(view);
+  useLayoutEffect(() => {
+    const changed = previous.current !== view;
+    previous.current = view;
+    if (changed && active && loaded && pane.current) return animateViewEntrance(pane.current, 0, 4);
+  }, [view, active, loaded]);
   // Only a readable or locked diary has a usable path for chronicle reads.
   const diaryPassPath = diaryReady || diaryLocked ? diaryVaultPath : "";
 
@@ -117,96 +133,98 @@ export default function GrowthView({ active }: Props) {
   useToolbarContribution("module:growth", toolbar);
 
   return (
-    <div className="relative flex h-full">
-      <div key={view} className={`flex min-h-0 min-w-0 flex-1 flex-col ${active && loaded && view !== "chronicle" ? "growth-view" : ""}`}>
-        {loadFailed && data && (
-          <RetryNotice message={t["growth.refreshFailed"]} onRetry={bump} />
-        )}
-        {!loaded ? (
-          <SkeletonRows count={7} className="p-2" />
-        ) : !data ? (
-          <EmptyState
-            size="module"
-            fill
-            icon={<Sprout size={32} className="text-faint" />}
-            title={t["nav.growth"]}
-            description={t["growth.loadFailed"]}
-            cta={{ label: t["vault.retry"], onClick: retry }}
-          />
-        ) : view === "today" ? (
-          <GrowthTodayView
-            active={active}
-            tasks={tasks}
-            capabilityColors={capabilityColors}
-            seasons={seasons}
-            onOpenTask={openTask}
-            onDeleteTask={setDeletingTask}
-            onTaskToggled={handleTaskToggled}
-            onChanged={bump}
-            onOpenSeason={openSeason}
-          />
-        ) : view === "challenges" ? (
-          <GrowthChallengeBoard
-            seasons={seasons}
-            challenges={challenges}
-            artifacts={artifacts}
-            selectedSeasonId={challengeFocus}
-            onSelectSeason={setChallengeFocus}
-            onChanged={bump}
-            onOpenChallenge={openChallenge}
-            onEditChallenge={editChallenge}
-            onResolve={setResolveTarget}
-            onOpenArtifact={openArtifact}
-            onEditArtifact={editArtifact}
-            onNewArtifact={openNewArtifact}
-            onDeleteArtifact={setDeletingArtifact}
-          />
-        ) : view === "diary" ? (
-          <GrowthDiaryArchive
-            active={active}
-            tasks={tasks}
-            onOpenToday={openToday}
-            onOpenTask={openTask}
-          />
-        ) : view === "chronicle" ? (
-          <GrowthChronicleView
-            active={active}
-            version={version}
-            seasons={seasons}
-            challenges={challenges}
-            artifacts={artifacts}
-            annualNotes={annualNotes}
-            chronicleEntries={chronicleEntries}
-            domains={domains}
-            capabilities={capabilities}
-            tasks={tasks}
-            onOpenSeason={openSeason}
-            onOpenArtifact={openArtifact}
-            onDeleteArtifact={setDeletingArtifact}
-            onChanged={bump}
-            diaryReady={diaryReady}
-            diaryLocked={diaryLocked}
-            diaryVaultPath={diaryPassPath}
-            onOpenDiaryEntry={openDiaryEntry}
-          />
-        ) : (
-          <GrowthBoard
-            domains={domains}
-            capabilities={capabilities}
-            seasonCapabilityIds={seasonCapabilityIds}
-            filterDomainId={filterDomainId}
-            onFilterDomain={setFilterDomainId}
-            onEditDomains={() => setDomainModalOpen(true)}
-            onOpen={openCapability}
-            onNew={openNew}
-            onEditCapability={(capability) => setCapabilityModal({ open: true, capability })}
-            onReviewCapability={setReviewTarget}
-            onAddEvidence={setEvidenceTarget}
-            onNewTask={(capability) => openNewTask({ capabilityId: capability.id })}
-            onDeleteCapability={setDeletingCapability}
-          />
-        )}
+    <AnimatedValuesActive value={active}>
+      <div className="relative flex h-full">
+        <div ref={pane} key={view} aria-busy={!loaded} className={`flex min-h-0 min-w-0 flex-1 flex-col ${active && loaded ? "motion-page" : ""}`}>
+          {loadFailed && data && (
+            <RetryNotice message={t["growth.refreshFailed"]} onRetry={bump} />
+          )}
+          {!loaded ? (
+            showSkeleton && <SkeletonRows count={7} className="p-2" />
+          ) : !data ? (
+            <EmptyState
+              size="module"
+              fill
+              icon={<Sprout size={32} className="text-faint" />}
+              title={t["nav.growth"]}
+              description={t["growth.loadFailed"]}
+              cta={{ label: t["vault.retry"], onClick: retry }}
+            />
+          ) : view === "today" ? (
+            <GrowthTodayView
+              active={active}
+              tasks={tasks}
+              capabilityColors={capabilityColors}
+              seasons={seasons}
+              onOpenTask={openTask}
+              onDeleteTask={setDeletingTask}
+              onTaskToggled={handleTaskToggled}
+              onChanged={bump}
+              onOpenSeason={openSeason}
+            />
+          ) : view === "challenges" ? (
+            <GrowthChallengeBoard
+              seasons={seasons}
+              challenges={challenges}
+              artifacts={artifacts}
+              selectedSeasonId={challengeFocus}
+              onSelectSeason={setChallengeFocus}
+              onChanged={bump}
+              onOpenChallenge={openChallenge}
+              onEditChallenge={editChallenge}
+              onResolve={setResolveTarget}
+              onOpenArtifact={openArtifact}
+              onEditArtifact={editArtifact}
+              onNewArtifact={openNewArtifact}
+              onDeleteArtifact={setDeletingArtifact}
+            />
+          ) : view === "diary" ? (
+            <GrowthDiaryArchive
+              active={active}
+              tasks={tasks}
+              onOpenToday={openToday}
+              onOpenTask={openTask}
+            />
+          ) : view === "chronicle" ? (
+            <GrowthChronicleView
+              timeline={timeline}
+              version={version}
+              seasons={seasons}
+              challenges={challenges}
+              artifacts={artifacts}
+              annualNotes={annualNotes}
+              chronicleEntries={chronicleEntries}
+              domains={domains}
+              capabilities={capabilities}
+              tasks={tasks}
+              onOpenSeason={openSeason}
+              onOpenArtifact={openArtifact}
+              onDeleteArtifact={setDeletingArtifact}
+              onChanged={bump}
+              diaryReady={diaryReady}
+              diaryLocked={diaryLocked}
+              diaryVaultPath={diaryPassPath}
+              onOpenDiaryEntry={openDiaryEntry}
+            />
+          ) : (
+            <GrowthBoard
+              domains={domains}
+              capabilities={capabilities}
+              seasonCapabilityIds={seasonCapabilityIds}
+              filterDomainId={filterDomainId}
+              onFilterDomain={setFilterDomainId}
+              onEditDomains={() => setDomainModalOpen(true)}
+              onOpen={openCapability}
+              onNew={openNew}
+              onEditCapability={(capability) => setCapabilityModal({ open: true, capability })}
+              onReviewCapability={setReviewTarget}
+              onAddEvidence={setEvidenceTarget}
+              onNewTask={(capability) => openNewTask({ capabilityId: capability.id })}
+              onDeleteCapability={setDeletingCapability}
+            />
+          )}
+        </div>
       </div>
-    </div>
+    </AnimatedValuesActive>
   );
 }

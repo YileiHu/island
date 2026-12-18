@@ -1,3 +1,4 @@
+import { useDelayedLoading } from "../../lib/useTidePhase";
 import { queryToday } from "../../lib/objectViews";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { BookOpen, Lock, NotebookPen, Star, Sunrise, Sunset, Trash2 } from "lucide-react";
@@ -76,7 +77,6 @@ export default function GrowthTodayView({
   const todayPath = diaryReady && !vaultLock.isLocked(vaultPath) && entry?.key === dayKey ? entry.path : null;
   const [loaded, setLoaded] = useState(false);
   const [todayError, setTodayError] = useState(false);
-  const [showSkeleton, setShowSkeleton] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const { starred, toggle: toggleStar, setStar } = useDiaryMarks(vaultPath, diaryReady);
   const { names, setName } = useDiaryNames(vaultPath, diaryReady);
@@ -130,15 +130,9 @@ export default function GrowthTodayView({
 
   // The home page should not flash the "no entry today" state before the
   // first read lands; the skeleton itself only appears if the read is slow.
-  const todayPending = active && diaryReady && !loaded && !todayError;
-  useEffect(() => {
-    if (!todayPending) {
-      setShowSkeleton(false);
-      return;
-    }
-    const timer = setTimeout(() => setShowSkeleton(true), 150);
-    return () => clearTimeout(timer);
-  }, [todayPending]);
+  const todayPending = active && (!settingsReady || (diaryReady && !loaded && !todayError));
+  const showSkeleton = useDelayedLoading(todayPending);
+
 
   useEffect(() => {
     if (!vaultPath) return;
@@ -233,7 +227,11 @@ export default function GrowthTodayView({
   const { currentSeason } = result;
 
   const renderTodayLeft = () => {
-    if (!settingsReady) return <SkeletonRows count={7} className="p-2" />;
+    if (!settingsReady || (diaryReady && !loaded)) {
+      return showSkeleton
+        ? <SkeletonRows count={7} className="p-2" />
+        : <div className="h-full" aria-busy="true" />;
+    }
     if (!diaryReady) {
       return (
         <GrowthDiaryVaultEmpty
@@ -246,11 +244,6 @@ export default function GrowthTodayView({
           onUnlock={() => vaultLock.requestUnlock(vaultPath, refresh)}
         />
       );
-    }
-    if (!loaded) {
-      return showSkeleton
-        ? <SkeletonRows count={7} className="p-2" />
-        : <div className="h-full" aria-busy="true" />;
     }
     if (todayError) {
       return (

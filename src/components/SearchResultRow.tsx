@@ -19,9 +19,9 @@ interface Props {
 
 export default function SearchResultRow({ id, icon: Icon, title, detail, terms, active, onSelect, label, menuItems, onDragStart }: Props) {
   return (
-    <ItemRow id={id} menuItems={menuItems} draggable={!!onDragStart} onDragStart={onDragStart} role="option" tabIndex={-1}
-      tooltip={detail || title} aria-selected={active} selected={active} onPrimaryClick={onSelect}
-      leading={<Icon size={16} className="shrink-0 text-muted" />}
+    <ItemRow id={id} className="duration-press" menuItems={menuItems} draggable={!!onDragStart} onDragStart={onDragStart} role="option" tabIndex={-1}
+      tooltip={detail || title} aria-selected={active} active={active} onPrimaryClick={onSelect}
+      leading={<Icon size={16} className={`shrink-0 ${active ? "text-[var(--accent-text)]" : "text-muted"}`} />}
       title={<>
         <span className="block truncate"><SearchHighlight text={title} terms={terms} /></span>
         {detail && <span className="block truncate text-caption text-muted">

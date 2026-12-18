@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react";
 import Button from "./Button";
 import SectionAddButton, { type SectionAddAction } from "./SectionAddButton";
 import ResizeHandle from "./ResizeHandle";
+import Collapse from "./Collapse";
 
 const MIN_WIDTH = 160;
 const DEFAULT_WIDTH = 192;
@@ -46,7 +47,7 @@ export function SidebarSectionHeading({ label, current, expanded, onToggle, add 
           <span className="grid size-6 shrink-0 place-items-center">
             <ChevronRight
               size={14}
-              className={`transition-transform duration-[120ms] ease-out motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
+              className={`transition-transform duration-fast ease-out motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
             />
           </span>
           {title}
@@ -88,13 +89,9 @@ export function SidebarSection({ section, label, current, children }: {
           }}
         />
       </div>
-      <div
-        inert={collapsed}
-        className="grid min-h-0 grid-cols-1 transition-[grid-template-rows] duration-[160ms] ease-out motion-reduce:transition-none"
-        style={{ gridTemplateRows: collapsed ? "0fr" : "1fr" }}
-      >
-        <div className="flex min-h-0 flex-col overflow-clip">{children}</div>
-      </div>
+      <Collapse open={!collapsed} className="min-h-0" innerClassName="flex min-h-0 flex-col overflow-clip">
+        {children}
+      </Collapse>
     </nav>
   );
 }

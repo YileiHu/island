@@ -1,0 +1,203 @@
+/* ---- Motion system ------------------------------------------------------
+   One shared vocabulary for every animation. Durations/easings live in the
+   tokens below; classes describe what the motion means, never which module
+   uses it; every keyframe is prefixed `motion-`. */
+:root {
+  --dur-press: 90ms;
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --dur-emphasis: 500ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: linear(0, 0.04 4%, 0.16 10%, 0.42 20%, 0.72 32%, 0.92 45%, 1.01 58%, 1.03 68%, 1.02 78%, 1.005 90%, 1);
+}
+
+@keyframes motion-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes motion-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes motion-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes motion-rise-sm {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes motion-cell-in {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes motion-ripple {
+  from { opacity: 0.6; transform: scale(0.4); }
+  to { opacity: 0; transform: scale(1.65); }
+}
+@keyframes motion-locate {
+  12%, 65% {
+    background-color: color-mix(in srgb, var(--emphasis) 14%, transparent);
+    box-shadow: inset 0 0 0 1px var(--emphasis);
+  }
+  0%, 100% {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1px transparent;
+  }
+}
+@keyframes motion-sheen {
+  0% { transform: translateX(-100%); }
+  68%, 100% { transform: translateX(100%); }
+}
+/* Component choreography: the active rank card enters as one composition. */
+@keyframes motion-emphasis-in {
+  from { opacity: 0; transform: translateY(10px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes motion-emphasis-fill {
+  from { transform: scaleX(0); }
+}
+@keyframes motion-emphasis-cursor {
+  from { left: 0%; }
+}
+
+/* Reversible presence. Transitions start at the currently painted value
+   when toggled mid-flight. Individual translate leaves toast centering and
+   other layout transforms alone. */
+.motion-fade { animation: motion-fade-in var(--dur-fast) var(--ease-out); }
+.motion-overlay, .motion-pop, .motion-menu, .motion-menu-up, .motion-bar, .motion-toast,
+.motion-exit, .motion-exit-pop {
+  transition-property: opacity, translate, scale;
+  transition-duration: var(--dur-base);
+  transition-timing-function: var(--ease-out);
+}
+.motion-menu, .motion-menu-up { transition-duration: var(--dur-fast); }
+.motion-menu { transform-origin: top center; }
+.motion-menu-up { transform-origin: bottom center; }
+.motion-exit, .motion-exit-pop {
+  opacity: 0;
+  transition-duration: var(--dur-press);
+  transition-timing-function: var(--ease-in);
+}
+.motion-exit-pop { translate: 0 2px; scale: 0.99; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .motion-overlay, .motion-pop, .motion-menu, .motion-menu-up, .motion-bar, .motion-toast {
+      opacity: 0;
+    }
+    .motion-pop { translate: 0 4px; scale: 0.98; }
+    .motion-menu { translate: 0 -4px; scale: 0.98; }
+    .motion-menu-up { translate: 0 4px; scale: 0.98; }
+    .motion-toast, .motion-bar { translate: 0 8px; }
+  }
+}
+
+/* Pages and panes. Module pages rise (or use native View Transitions when
+   supported); workspace detail panes stay still so a translate never grows
+   scroll height. Replays when the class is re-added. */
+.motion-pane { animation: motion-fade-in var(--dur-base) var(--ease-out); }
+.motion-page { animation: motion-rise var(--dur-base) var(--ease-out) backwards; }
+.motion-view { animation: motion-rise var(--dur-base) var(--ease-out) backwards; }
+@supports (view-transition-name: module-pane) {
+  .motion-page { animation: none; }
+}
+
+/* Module switch choreography: only the active pane carries
+   view-transition-name: module-pane (set in App.tsx), so chrome stays put. */
+@keyframes motion-vt-out-down { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes motion-vt-in-down { from { opacity: 0; transform: translateY(8px); } }
+@keyframes motion-vt-out-up { to { opacity: 0; transform: translateY(6px); } }
+@keyframes motion-vt-in-up { from { opacity: 0; transform: translateY(-8px); } }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+html[data-vt-dir="down"]::view-transition-old(module-pane) {
+  animation: motion-vt-out-down var(--dur-fast) var(--ease-in) both;
+}
+html[data-vt-dir="down"]::view-transition-new(module-pane) {
+  animation: motion-vt-in-down var(--dur-base) var(--ease-out) both;
+}
+html[data-vt-dir="up"]::view-transition-old(module-pane) {
+  animation: motion-vt-out-up var(--dur-fast) var(--ease-in) both;
+}
+html[data-vt-dir="up"]::view-transition-new(module-pane) {
+  animation: motion-vt-in-up var(--dur-base) var(--ease-out) both;
+}
+/* Theme changes fade the whole window once, including document panes. */
+html[data-vt-dir="theme"] .app-main > * {
+  view-transition-name: none !important;
+}
+html[data-vt-dir="theme"]::view-transition-old(root) {
+  animation: motion-fade-out var(--dur-base) var(--ease-in-out) both;
+  mix-blend-mode: normal;
+  z-index: 1;
+}
+html[data-vt-dir="theme"]::view-transition-new(root) { mix-blend-mode: normal; }
+
+/* Cards and standalone blocks */
+.motion-rise { animation: motion-rise var(--dur-base) var(--ease-out) backwards; }
+
+/* Lists: children rise in sequence, capped at five steps. fill-mode backwards
+   only so a forward fill never overrides dnd-kit's inline transforms. */
+.motion-stagger > * {
+  animation: motion-rise-sm var(--dur-base) var(--ease-out) backwards;
+}
+.motion-stagger > *:nth-child(2) { animation-delay: 24ms; }
+.motion-stagger > *:nth-child(3) { animation-delay: 48ms; }
+.motion-stagger > *:nth-child(4) { animation-delay: 72ms; }
+.motion-stagger > *:nth-child(n + 5) { animation-delay: 96ms; }
+
+/* Heatmap cells appear in week order; pending cells wait for their reveal. */
+.motion-cell-pending { opacity: 0; visibility: hidden; }
+.motion-cell { animation: motion-cell-in var(--dur-base) var(--ease-out) backwards; }
+
+/* Feedback */
+.motion-ripple { animation: motion-ripple var(--dur-base) var(--ease-out) forwards; }
+.motion-locate { animation: motion-locate 1.9s var(--ease-in-out) both; }
+
+/* Loops and choreography stay behind the reduced-motion preference. */
+@media (prefers-reduced-motion: no-preference) {
+  .motion-sheen { animation: motion-sheen 6s var(--ease-in-out) infinite; }
+  .motion-page [data-season-badge] {
+    animation: motion-emphasis-in var(--dur-emphasis) var(--ease-out) 40ms backwards;
+  }
+  .motion-page [data-season-fill],
+  .motion-page [data-season-cursor] {
+    animation: motion-emphasis-cursor var(--dur-emphasis) var(--ease-out) 110ms backwards;
+  }
+  .motion-page [data-season-fill] {
+    transform-origin: left;
+    animation-name: motion-emphasis-fill;
+  }
+}
+
+/* Only pause continuous decoration. One-shot exits must still finish. */
+:is(html[data-motion-paused], [inert]) :is(
+  .motion-sheen, .island-refresh, .island-tide-wave, .animate-spin, .motion-safe\:animate-pulse,
+  .island-splash *
+) {
+  animation-play-state: paused !important;
+}
+
+/* postcss.config.js resolves this against data-motion, including app overrides. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-delay: 0ms !important;
+    transition-delay: 0ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .motion-ripple { display: none; }
+  .motion-cell-pending { opacity: 1; visibility: visible; }
+  .motion-locate {
+    animation: none !important;
+    background-color: color-mix(in srgb, var(--emphasis) 14%, transparent);
+    box-shadow: inset 0 0 0 1px var(--emphasis);
+  }
+}

@@ -61,7 +61,7 @@ export default function GlowBadge({
   return (
     <Badge
       variant="outline"
-      className={`shrink-0 transition-[filter,color] duration-200 ${className}`}
+      className={`shrink-0 transition-[filter,color] duration-base ${className}`}
       style={style}
       title={title}
       aria-label={title}

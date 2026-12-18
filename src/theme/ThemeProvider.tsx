@@ -1,3 +1,4 @@
+import { useViewTransition } from "../lib/useViewTransition";
 import { createContext, useContext, useState, useEffect, useLayoutEffect, useCallback, useMemo, type ReactNode } from "react";
 import {
   DEFAULT_THEME_ID,
@@ -199,16 +200,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     } catch { /* ignore */ }
   }, [themeId, mode, resolvedMode, appearance]);
 
+  const transition = useViewTransition();
   const setTheme = useCallback((id: string) => {
     if (!themes.some((t) => t.id === id)) return;
-    setThemeIdState(id);
+    transition("theme", () => setThemeIdState(id));
     void window.desktop.setSetting("theme", id);
-  }, []);
+  }, [transition]);
 
   const setMode = useCallback((next: ColorMode) => {
-    setModeState(next);
+    transition("theme", () => setModeState(next));
     void window.desktop.setSetting("color_mode", next);
-  }, []);
+  }, [transition]);
 
   const theme = appearance.theme;
   const value = useMemo(

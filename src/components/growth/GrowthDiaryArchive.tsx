@@ -1,3 +1,4 @@
+import { useDelayedLoading } from "../../lib/useTidePhase";
 import { useObjectActions } from "../../lib/useObjectActions";
 import { preloadOnHover } from "../../lib/documentPreload";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
@@ -125,7 +126,6 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
   // old list under the new heading or shows the empty state while loading.
   const [entriesKey, setEntriesKey] = useState<string | null>(null);
   const [archiveError, setArchiveError] = useState(false);
-  const [showSkeleton, setShowSkeleton] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [deletingEntry, setDeletingEntry] = useState<DiaryEntrySummary | null>(null);
   const [renameTarget, setRenameTarget] = useState<DiaryEntrySummary | null>(null);
@@ -177,7 +177,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
   // flash one); a deliberate year switch shows the local skeleton immediately.
   const firstArchiveLoad = entriesKey === null;
   const contentPending = !displayReady && !showError;
-  const delayedSkeleton = contentPending && firstArchiveLoad;
+  const showSkeleton = useDelayedLoading(active && contentPending && firstArchiveLoad);
 
   useEffect(() => {
     if (!active || !settingsReady) return;
@@ -214,15 +214,6 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     active, settingsReady, diaryReady, vaultPath, effectiveArchiveYear,
     refreshTick, vaultLock.epoch,
   ]);
-
-  useEffect(() => {
-    if (!delayedSkeleton) {
-      setShowSkeleton(false);
-      return;
-    }
-    const timer = setTimeout(() => setShowSkeleton(true), 150);
-    return () => clearTimeout(timer);
-  }, [delayedSkeleton]);
 
   // The page shell survives a year switch now; restore the year's remembered
   // scroll offset (or start at the top) after the commit.
@@ -704,7 +695,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
             )}
           />
         ) : (
-          <div key={visibleYear} className="anim-fade-in">
+          <div key={visibleYear} className="motion-fade">
             <GrowthDiaryHeatmap
               year={visibleYear}
               entries={yearEntries}
@@ -770,7 +761,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
                               onPrimaryClick={() => openEntry(entry)}
                               menuItems={entryMenuItems(entry)}
                               className={
-                                focusedDate === entry.date ? "diary-row-locate min-h-12" : "min-h-12"
+                                focusedDate === entry.date ? "motion-locate min-h-12" : "min-h-12"
                               }
                               leading={(
                                 <span className="flex w-16 shrink-0 items-baseline gap-2 tabular-nums">

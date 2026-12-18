@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   DEFAULT_SETTINGS,
   SETTING_KEYS,
@@ -65,6 +65,14 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       .finally(() => { if (!cancelled) setReady(true); });
     return () => { cancelled = true; };
   }, [applyRawSettings]);
+
+  useLayoutEffect(() => {
+    if (ready) window.dispatchEvent(new CustomEvent("island-motion-setting", { detail: values.motion }));
+  }, [ready, values.motion]);
+
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute("data-opaque-overlays", !values.transparency_effects);
+  }, [values.transparency_effects]);
 
   const refresh = useCallback(async () => {
     try {

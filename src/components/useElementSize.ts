@@ -11,13 +11,20 @@ export interface ElementSize {
  * their body only while open); a `useEffect` on a `RefObject` would otherwise
  * attach the observer once, while the element was still absent.
  */
-export function useElementSize<T extends HTMLElement>(): [
+export function useElementSize<T extends HTMLElement>(
+  { measureOnMount = false }: { measureOnMount?: boolean } = {},
+): [
   (element: T | null) => void,
   ElementSize,
 ] {
   const [element, setElement] = useState<T | null>(null);
   const [size, setSize] = useState<ElementSize>({ width: 0, height: 0 });
-  const ref = useCallback((next: T | null) => setElement(next), []);
+  const ref = useCallback((next: T | null) => {
+    setElement(next);
+    // For breakpoint-sensitive layouts, commit the initial width before
+    // paint. Keep all later resizes on the existing ResizeObserver path.
+    if (next && measureOnMount) setSize({ width: next.clientWidth, height: next.clientHeight });
+  }, [measureOnMount]);
 
   useEffect(() => {
     if (!element) return;
@@ -31,9 +38,9 @@ export function useElementSize<T extends HTMLElement>(): [
       );
     });
     observer.observe(element);
-    setSize({ width: element.clientWidth, height: element.clientHeight });
+    if (!measureOnMount) setSize({ width: element.clientWidth, height: element.clientHeight });
     return () => observer.disconnect();
-  }, [element]);
+  }, [element, measureOnMount]);
 
   return [ref, size];
 }

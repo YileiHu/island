@@ -46,7 +46,7 @@ function Deck({ images, index, move, onZoom }: DeckProps) {
           const scale = [1, 0.86, 0.74][layer];
           return (
             <div key={i} aria-hidden
-              className={`pointer-events-none absolute inset-0 ${isDragging ? "" : "motion-safe:transition-[transform,opacity] motion-safe:duration-300 motion-safe:ease-out"}`}
+              className={`pointer-events-none absolute inset-0 ${isDragging ? "" : "motion-safe:transition-[transform,opacity] motion-safe:duration-slow motion-safe:ease-out"}`}
               style={{
                 zIndex: 3 - distance,
                 opacity: distance > depth ? 0 : [1, 0.4, 0.15][distance],

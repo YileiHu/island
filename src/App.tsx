@@ -28,7 +28,7 @@ import { ObjectPickerModal } from "./components/ObjectPicker";
 import TitleBarActions from "./components/toolbar/TitleBarActions";
 import { useContextMenu } from "./lib/useContextMenu";
 import { useGlobalShortcuts } from "./lib/useShortcuts";
-import { prefersReducedMotion } from "./lib/motion";
+import { motionDurationMs } from "./lib/motion";
 import { QUICK_CAPTURE_EVENT } from "./shared/shortcuts";
 import { useVaultLock } from "./lib/vaultLock";
 import { useSettings } from "./lib/settings";
@@ -72,12 +72,13 @@ function vaultsSignature(list: VaultEntry[]): string {
 function dismissSplash() {
   const splash = document.getElementById("startup");
   if (!splash || splash.hasAttribute("data-leaving")) return;
-  if (prefersReducedMotion()) {
+  const duration = motionDurationMs("base");
+  if (!duration) {
     splash.remove();
     return;
   }
   splash.setAttribute("data-leaving", "");
-  window.setTimeout(() => splash.remove(), 200);
+  window.setTimeout(() => splash.remove(), duration);
 }
 
 export default function App() {
@@ -335,9 +336,9 @@ export default function App() {
   }, [activeSystem, unreadChanges]);
   const activeSection = activeSystem ? null : owner ?? state.module;
 
-  const paneStyle = (active: boolean): React.CSSProperties =>
+  const paneStyle = (active: boolean, viewTransitionName?: string): React.CSSProperties =>
     active
-      ? { height: "100%", opacity: 1, pointerEvents: "auto" }
+      ? { height: "100%", opacity: 1, pointerEvents: "auto", ...(viewTransitionName ? { viewTransitionName } : {}) }
       : {
           position: "absolute",
           inset: 0,
@@ -480,13 +481,13 @@ export default function App() {
                     />
 
                     <main ref={tabDrop.area} className="flex-1 overflow-hidden relative app-main">
-                      <div key="growth" data-module-page="growth" style={paneStyle(moduleActive === "growth")}>
+                      <div key="growth" data-module-page="growth" inert={moduleActive !== "growth"} style={paneStyle(moduleActive === "growth", "module-pane")}>
                         <GrowthView active={moduleActive === "growth"} />
                       </div>
-                      <div key="library" data-module-page="library" style={paneStyle(moduleActive === "library")} className={moduleActive === "library" ? "pane-enter" : ""}>
+                      <div key="library" data-module-page="library" inert={moduleActive !== "library"} style={paneStyle(moduleActive === "library", "module-pane")} className={moduleActive === "library" ? "motion-page" : ""}>
                         <LibraryView onOpenSettings={() => openDoc(makeSystemTab("settings"))} />
                       </div>
-                      <div key="workspace" style={paneStyle(workspaceActive)}>
+                      <div key="workspace" style={paneStyle(workspaceActive, "module-pane")}>
                         <DocumentWorkspace tabPanes={tabPanes} active={workspaceActive} />
                       </div>
                       {tabDrop.preview && (

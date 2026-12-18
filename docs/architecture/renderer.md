@@ -58,12 +58,13 @@ LibraryDataProvider
 
 - 主窗口等到 `ready-to-show` 再显示。Vite 将 `SplashScreen` 和动画样式预渲染进 `index.html`，在 React 根节点外显示。首屏读取 `ui_appearance` 和 `ui_lang`，工作区提交 `hydrated` 后淡出，恢复失败时也会移除。托盘唤回已有窗口时不重播。
 - `IslandHorizon` 只出现在启动页与全局侧栏的剩余空间。插画从当前主题取色，不参与交互。
-- 模块、文档和弹窗等待用 `TideLoader`。与 Showcase 共用 `Tide` 和 `useTidePhase`，150 ms 显示波纹、500 ms 显示操作说明、3 秒与 8 秒更新提示，实际加载完成即卸载。笔记库和 PDF 库有旧数据时用 `RefreshBar` 显示扫描状态，列表首载沿用骨架屏。
-- 系统启用减少动态效果时，CSS 清除延迟和过渡。`lib/motion.ts` 的 `prefersReducedMotion()` 与 `scrollBehavior()` 让启动页、图表、任务、滚动及白板定位跳过动画等待。
+- 模块、文档和弹窗等待用 `TideLoader`。与 Showcase 共用 `Tide` 和 `useTidePhase`，150 ms 显示波纹、500 ms 显示操作说明、3 秒与 8 秒更新提示，实际加载完成即卸载。`useDelayedLoading` 复用首档 150 ms，供资料库和养成首载骨架屏使用。笔记库和 PDF 库已有内容时，后台扫描只展示延迟出现的 `RefreshBar`，旧数据保持可见。
+- [动效规范与手测](../guides/motion.md)。Vite 内联 motionBoot，SettingsProvider 同步 motion 设置，主窗口、快速记录、Showcase 共用 data-motion。CSS 与 Tailwind 经 PostCSS 读取同一偏好，JS 通过 motion.ts 与 useReducedMotion 读取。
+- src/styles/motion.css 定义时长、缓动和 motion-*。useViewTransition 管模块与主题快照，animateViewEntrance 管局部切换。useAnimatedMount 退场默认 press，Collapse 可按 base 收起后卸载。短列表用 FlipList，跨组任务由同一个 useFlip 计算位移。虚拟列表用 useListOrderMotion 处理同组排序，拖拽位移归 dnd-kit 管理。
 
 - 有激活文档时显示工作区，侧栏标明所属模块（日记和养成详情归养成，其他文件归资料库，系统标签不选中一级模块），顶栏标明当前标签；没有文档激活时显示当前模块。
 - 默认进入养成「今天」。聚焦日记、养成详情或普通文件只更新对应入口的选中状态，系统页清除业务高亮，保留树的展开状态和滚动位置。
-- `paneStyle(active)` 用 `position:absolute` + `visibility:hidden` + `opacity:0` + `pointer-events:none` 隐藏非活动页；`opacity:0` 让带 transition/transform 的卡片层彻底退出合成，避免切换时残留一帧。**不要改成条件渲染**，否则编辑器/PDF/画布状态会丢；每个 pane 固定 `key`，防止插入模块时 React 复用错 DOM。
+- `paneStyle(active, viewTransitionName?)` 用 `position:absolute` + `visibility:hidden` + `opacity:0` + `pointer-events:none` 隐藏非活动页；`opacity:0` 让带 transition/transform 的卡片层彻底退出合成，避免切换时残留一帧。**不要改成条件渲染**，否则编辑器/PDF/画布状态会丢；每个 pane 固定 `key`，防止插入模块时 React 复用错 DOM。激活时附加的 `viewTransitionName` 只给当前窗格。
 - 当前工具栏作用域：`module:<id>` 或 `doc:single` / `doc:<focusedSide>`。
 
 ## 全局搜索
@@ -91,7 +92,7 @@ LibraryDataProvider
 - `Modal variant="media"` 是自绘媒体舞台（目前只有 `ImageViewer` 用）：面板 `p-0`、四边 48px、正文 `overflow-hidden` 且不挂 `ScrollFade`；标题只保留为无障碍名称（`sr-only`），关闭按钮浮在右上角，把整块面板让给画面；`size` / `position` 被忽略。它仍是 Modal 栈成员，Esc / 层级 / 焦点陷阱不变，因此图片查看器叠在作品详情页上时 Esc 只关查看器。
 - `ImageViewer`（`src/components/ImageViewer.tsx`）是共享图片查看器：滚轮缩放（触控板捏合即 `ctrl+wheel`，同一条路径）、拖动平移、双击切换缩放、`+/-/0`、方向键（适应时切图、放大时平移）、多图上一张/下一张 + `1/N` 计数。滚轮必须用原生 `addEventListener("wheel", …, { passive: false })`，React 的 `onWheel` 是 passive。它只接收现成的 `src` / `alt`，不解析路径（`growthCoverUrl`、`vault-file://` 由调用方给）。
 - 栈保证：Esc 只关最上层；下层 `inert` / `aria-hidden`；容器 z-index 为 `50 + 栈深`。
-- 叠层时保留下层遮罩，上层遮罩照常 `anim-overlay` / `anim-exit` 淡入淡出：背景从一层约 60% 平滑压到两层约 84%（三层更暗），用更暗的背景换过渡，不会先亮再暗。
+- 叠层时保留下层遮罩，上层遮罩照常 `motion-overlay` / `motion-exit` 淡入淡出：背景从一层约 60% 平滑压到两层约 84%（三层更暗），用更暗的背景换过渡，不会先亮再暗。
 - 菜单、右键菜单、TagInput 下拉、拖拽预览、Toast 不进入 Modal 栈：它们是轻层，固定在 `menu` / `context` / `toast` 等更高 z-index；菜单用 capture 阶段先消费 Esc。
 - 需要叠加弹窗时直接渲染 `Modal` 即可，层级、Esc 与焦点由栈处理；不要在弹窗里再手写 document 级 Esc 监听。是否在打开子流程时关闭父弹窗由具体业务流程决定，不要为了规避层级 bug 而关闭。
 

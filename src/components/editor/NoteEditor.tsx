@@ -1509,7 +1509,7 @@ function NoteContent({
 
   if (loadFailed) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-2 anim-fade-in">
+      <div className="flex-1 flex flex-col items-center justify-center gap-2 motion-fade">
         <p className="text-body text-secondary">{t["editor.noteDeleted"]}</p>
         <Button variant="secondary" size="sm" onClick={() => onNoteGone(notePath)}>
           {embedded ? t["common.close"] : t["editor.closeTab"]}

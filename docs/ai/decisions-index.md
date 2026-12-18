@@ -55,6 +55,11 @@
 
 ## 渲染层 / UI
 
+- **D-255** [编年史](../architecture/growth-diary.md#编年史) 上层缓存时间线，先测宽再排版，日记热力图独立延后挂载。
+- **D-254** [加载与养成反馈](../guides/motion.md) 共用首载延迟，雷达与积分按对象更新，隐藏时停止循环和数值插值。
+- **D-253** [列表动效](../guides/motion.md) 任务按 ID 跨组重排，虚拟列表只过渡视口，拖拽归 dnd-kit。
+- **D-252** [动态效果偏好与手测](../guides/motion.md) 统一启动、CSS、JS，覆盖层关闭即停交互。
+- **D-251** [动效基础](../architecture/renderer.md) 共用时长、折叠与短列表重排。
 - **D-250** [跨库导航](../architecture/features.md) 按路径复用仓库快照，收藏集直接定位，搜索结果与全量笔记分离。
 
 - **D-247** [全局侧栏](../architecture/renderer.md) AppSidebar 直接常驻，设置用响应式页内目录，公告用工具栏版本选择。移除系统页返回按钮和侧栏槽位。

@@ -1,3 +1,4 @@
+import Collapse from "../Collapse";
 import { scrollPageToTop } from "../../lib/workspace/usePageScroll";
 import { whiteboardsRoot } from "../../lib/api";
 import { useEffect, useMemo, useState } from "react";
@@ -211,7 +212,7 @@ function LibraryBranch({
             <Button variant="ghost" size="icon-xs"
               className="!border-transparent !bg-transparent !transform-none before:hidden after:hidden hover:!text-primary enabled:active:!text-[var(--accent-text)]"
               aria-expanded={open} title={expandLabel} onClick={() => toggle(!open)}>
-              <ChevronRight size={14} className={`transition-transform duration-[120ms] motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
+              <ChevronRight size={14} className={`transition-transform duration-fast motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
             </Button>
           </div>
         )}
@@ -235,51 +236,53 @@ function LibraryBranch({
           </div>
         )}
       </div>
-      {open && (
-        <div role="group" aria-label={label} className="relative anim-fade-in motion-reduce:!animate-none">
-          <span aria-hidden className="pointer-events-none absolute inset-y-1 left-8 -z-10 w-px bg-line/60" />
-          {!ready ? failed ? (
-            <Button variant="ghost" size="xs" onClick={() => setRetry(n => n + 1)}>{t["vault.retry"]}</Button>
-          ) : <SkeletonRows count={2} /> : (
-            <>
-              <NavItem onClick={() => navigate(null)} active={childSelected && !current}
-                className={childClass} leading={<Layers size={14} />}
-                label={t[vault ? LIBRARY_SOURCES.note.allLabelKey : LIBRARY_SOURCES.pdf.allLabelKey]} trailing={allCount} />
-              <CollectionSection ids={groups.map(group => (vault ? "coll-" : "pdfcoll-") + group.id)}>
-                {groups.map(group => {
-                  const props = {
-                    group, selected: childSelected && current?.id === group.id,
-                    onSelect: () => navigate(group.id),
-                  };
-                  const item = group.source;
-                  // Keep the navigation identity when the preview is replaced
-                  // by its sortable button. Only the loaded store registers DnD.
-                  return (
-                    <div key={group.id} data-nav-row="">
-                      {!editable ? (
-                        <NavItem active={props.selected} className={childClass}
-                          leading={collectionMarker(group.icon, group.color)}
-                          label={group.name} trailing={group.count} onClick={props.onSelect} />
-                      ) : "notePaths" in item ? (
-                        <CollectionNavRow {...props}
-                          onSetColor={color => note.handleSetCollectionColor(group.id, color)}
-                          onRename={() => openNoteRename(item)}
-                          onDelete={() => openNoteDelete(item)}
-                          onSetIcon={icon => note.handleSetCollectionIcon(group.id, icon)} />
-                      ) : (
-                        <CollectionNavRow {...props}
-                          onSetColor={color => pdfCols.setCollectionColor(group.id, color)}
-                          onRename={() => openPdfRename(item)}
-                          onDelete={() => openPdfDelete(item)}
-                          onSetIcon={icon => pdfCols.setCollectionIcon(group.id, icon)} />
-                      )}
-                    </div>
-                  );
-                })}
-              </CollectionSection>
-            </>
-          )}
-        </div>
+      {expandable && (
+        <Collapse open={open} unmountOnExit>
+          <div role="group" aria-label={label} className="relative">
+            <span aria-hidden className="pointer-events-none absolute inset-y-1 left-8 -z-10 w-px bg-line/60" />
+            {!ready ? failed ? (
+              <Button variant="ghost" size="xs" onClick={() => setRetry(n => n + 1)}>{t["vault.retry"]}</Button>
+            ) : <SkeletonRows count={2} /> : (
+              <>
+                <NavItem onClick={() => navigate(null)} active={childSelected && !current}
+                  className={childClass} leading={<Layers size={14} />}
+                  label={t[vault ? LIBRARY_SOURCES.note.allLabelKey : LIBRARY_SOURCES.pdf.allLabelKey]} trailing={allCount} />
+                <CollectionSection ids={groups.map(group => (vault ? "coll-" : "pdfcoll-") + group.id)}>
+                  {groups.map(group => {
+                    const props = {
+                      group, selected: childSelected && current?.id === group.id,
+                      onSelect: () => navigate(group.id),
+                    };
+                    const item = group.source;
+                    // Keep the navigation identity when the preview is replaced
+                    // by its sortable button. Only the loaded store registers DnD.
+                    return (
+                      <div key={group.id} data-nav-row="">
+                        {!editable || !open ? (
+                          <NavItem active={props.selected} className={childClass}
+                            leading={collectionMarker(group.icon, group.color)}
+                            label={group.name} trailing={group.count} onClick={props.onSelect} />
+                        ) : "notePaths" in item ? (
+                          <CollectionNavRow {...props}
+                            onSetColor={color => note.handleSetCollectionColor(group.id, color)}
+                            onRename={() => openNoteRename(item)}
+                            onDelete={() => openNoteDelete(item)}
+                            onSetIcon={icon => note.handleSetCollectionIcon(group.id, icon)} />
+                        ) : (
+                          <CollectionNavRow {...props}
+                            onSetColor={color => pdfCols.setCollectionColor(group.id, color)}
+                            onRename={() => openPdfRename(item)}
+                            onDelete={() => openPdfDelete(item)}
+                            onSetIcon={icon => pdfCols.setCollectionIcon(group.id, icon)} />
+                        )}
+                      </div>
+                    );
+                  })}
+                </CollectionSection>
+              </>
+            )}
+          </div>
+        </Collapse>
       )}
       {creating && editable && (
         <CreateCollectionModal title={vault ? t["collections.new"] : t["pdf.newCollection"]}

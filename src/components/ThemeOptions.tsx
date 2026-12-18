@@ -24,9 +24,10 @@ function ThemeOption({ theme, label, title, active, onSelect }: OptionProps) {
       data-tooltip={title}
       aria-label={title}
       aria-pressed={active}
+      data-theme-option=""
       className={`group flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left transition-colors ${
         active
-          ? "bg-[var(--accent-muted)] text-[var(--accent-text)]"
+          ? "theme-active theme-hover theme-hover-accent"
           : "text-secondary hover:bg-hover"
       }`}
     >
@@ -48,7 +49,7 @@ function ThemeOption({ theme, label, title, active, onSelect }: OptionProps) {
       </span>
       <span className="min-w-0 flex-1 truncate text-caption">{label}</span>
       {active ? (
-        <Check aria-hidden size={13} strokeWidth={2.5} className="shrink-0" />
+        <Check aria-hidden size={15} strokeWidth={2.5} className="shrink-0" />
       ) : theme.modes.length === 1 ? (
         <ModeIcon aria-hidden size={13} className="shrink-0 text-tertiary" />
       ) : null}

@@ -7,7 +7,7 @@ import { seasonPrestige, seasonRankDisplayIndex, seasonRankTotal } from "../../s
 import { seasonRankColor } from "../../lib/colors";
 import { seasonTitleStyle } from "../../lib/displayTitle";
 import GrowthRankBadge from "../GrowthRankBadge";
-import GrowthRankProgress, { GrowthRankStatus } from "./GrowthRankProgress";
+import GrowthRankProgress, { GrowthRankPoints, GrowthRankStatus } from "./GrowthRankProgress";
 
 /**
  * Compact season rank row for the Today rail. Shows the mini badge, the
@@ -77,7 +77,7 @@ export default function GrowthSeasonRankSummary({
           {rank ? (
             <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-caption tabular-nums text-tertiary">
               <span className="font-semibold tabular-nums" style={{ ...seasonTitleStyle, color: seasonRankColor(index).name }}>
-                {t["growth.rank.points"].replace("{points}", String(points))}
+                <GrowthRankPoints key={season.id} points={points} withUnit />
               </span>
               {showNext && (
                 <>

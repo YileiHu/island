@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
-import { prefersReducedMotion } from "../../lib/motion";
+import { animateViewEntrance } from "../../lib/motion";
 import { DndContext } from "@dnd-kit/core";
 import { useT } from "../../i18n";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
@@ -46,19 +46,16 @@ function useLibraryEntrance(visible: boolean, ready: boolean, source: string, co
     if (!ready) return;
     const before = previous.current;
     previous.current = { source, collection };
-    if (!before || !pane.current || prefersReducedMotion()) return;
+    if (!before || !pane.current) return;
 
     const changedSource = before.source !== source;
     if (!changedSource && before.collection === collection) return;
     const sideways = !changedSource && (before.collection === null || collection === null);
-    const offset = sideways
-      ? `translateX(${collection === null ? -8 : 8}px)`
-      : `translateY(${changedSource ? 6 : 4}px)`;
-    const animation = pane.current.animate(
-      [{ opacity: 0.5, transform: offset }, { opacity: 1, transform: "none" }],
-      { duration: changedSource ? 180 : sideways ? 160 : 150, easing: "ease-out" },
+    return animateViewEntrance(
+      pane.current,
+      sideways ? (collection === null ? -8 : 8) : 0,
+      sideways ? 0 : changedSource ? 6 : 4,
     );
-    return () => animation.cancel();
   }, [visible, ready, source, collection]);
 
   return pane;

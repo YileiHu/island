@@ -104,6 +104,11 @@ function checkStyleRules() {
   for (const file of sourceFiles()) {
     const clean = stripComments(read(file));
 
+    if (file.endsWith(".tsx")) {
+      for (const match of matches(clean, /\b(?:transition-all|duration-\d+)\b/g)) {
+        errors.push(`${file}:${match.line}: use explicit transition properties and motion tokens instead of "${match.value}" (docs/guides/motion.md)`);
+      }
+    }
     for (const match of matches(clean, PALETTE_RE)) {
       errors.push(
         `${file}:${match.line}: hardcoded tailwind palette class "${match.value}"; use semantic tokens (docs/guides/ui-kit.md)`,

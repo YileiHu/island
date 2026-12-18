@@ -1,4 +1,5 @@
-import { useTidePhase } from "../../lib/useTidePhase";
+import { useListOrderMotion } from "../../lib/useListOrderMotion";
+import { useDelayedLoading } from "../../lib/useTidePhase";
 import { useObjectActions } from "../../lib/useObjectActions";
 import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import { preloadOnHover } from "../../lib/documentPreload";
@@ -164,8 +165,9 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   } = lib;
 
   const refreshing = !initialLoading && !switching && (scanning || notesLoading) && notes.length > 0;
-  const refreshPhase = useTidePhase(refreshing);
-  const switchPhase = useTidePhase(switching);
+  const showRefresh = useDelayedLoading(refreshing);
+  const showSwitch = useDelayedLoading(switching);
+  const showSkeleton = useDelayedLoading(!initialLoading && (scanning || notesLoading) && sortedNotes.length === 0);
   usePageScroll(selectedCollectionId ? collectionScrollRef : notesScrollRef,
     initialLoading || vaultError ? null : JSON.stringify(["note", vaultPath, selectedCollectionId, debouncedQuery]));
 
@@ -173,8 +175,10 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   // share a scroll container, and each scope key exits the mode when the user
   // switches away from it.
   const flatKeys = useMemo(() => sortedNotes.map((note) => note.path), [sortedNotes]);
+  const flatScope = `${vaultPath}|notes|${selectedCollectionId ?? ""}|${debouncedQuery}`;
+  useListOrderMotion(notesScrollRef, flatScope, flatKeys);
   const flatSelection = useMultiSelect({
-    scopeKey: `${vaultPath}|notes|${selectedCollectionId ?? ""}|${debouncedQuery}`,
+    scopeKey: flatScope,
     keys: flatKeys,
     containerRef: notesScrollRef,
   });
@@ -562,8 +566,8 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
 
   return (
     <div ref={listRef} className="h-full flex-1 min-w-0 flex flex-col overflow-hidden relative" aria-busy={switching || refreshing} inert={switching}>
-      {refreshing && refreshPhase !== "blank" && <RefreshBar overlay label={t["vault.scanning"]} />}
-      {switching && switchPhase !== "blank" && (
+      <RefreshBar active={showRefresh} overlay label={t["vault.scanning"]} />
+      {showSwitch && (
         <div className="absolute inset-0 z-20 flex items-start justify-center pt-10 bg-base/30">
           <div className="flex items-center gap-2 rounded-pill bg-surface border border-line px-3 py-1.5 text-caption text-secondary">
             <Tide width={18} />
@@ -613,7 +617,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       )}
       <div
         style={selectedCollectionId ? { position: "absolute", visibility: "hidden" } : undefined}
-        className="flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] pb-6 inset-0 focus:outline-none [scrollbar-gutter:stable]"
+        className="motion-fade flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] pb-6 inset-0 focus:outline-none [scrollbar-gutter:stable]"
         ref={notesScrollRef}
         tabIndex={-1}
       >
@@ -623,7 +627,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
             messageKey="vault.resultLimitHint"
           />
         )}
-        {(scanning || notesLoading) && sortedNotes.length === 0 && <SkeletonRows count={8} />}
+        {showSkeleton && <SkeletonRows count={8} />}
         {!scanning && !notesLoading && sortedNotes.length === 0 && (
           <EmptyState
             size="module"
@@ -708,23 +712,19 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
         )}
       </div>
 
-      {collectionSelection.active && (
-        <BatchActionBar
-          selectedCount={collectionSelection.count}
-          actions={collectionBatchActions}
-          onSelectAll={collectionSelection.selectAll}
-          onExit={collectionSelection.exit}
-        />
-      )}
+      <BatchActionBar
+        selectedCount={collectionSelection.active ? collectionSelection.count : 0}
+        actions={collectionBatchActions}
+        onSelectAll={collectionSelection.selectAll}
+        onExit={collectionSelection.exit}
+      />
 
-      {flatSelection.active && (
-        <BatchActionBar
-          selectedCount={flatSelection.count}
-          actions={flatBatchActions}
-          onSelectAll={flatSelection.selectAll}
-          onExit={flatSelection.exit}
-        />
-      )}
+      <BatchActionBar
+        selectedCount={flatSelection.active ? flatSelection.count : 0}
+        actions={flatBatchActions}
+        onSelectAll={flatSelection.selectAll}
+        onExit={flatSelection.exit}
+      />
 
       {renameTarget && (
         <CreateCollectionModal

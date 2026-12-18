@@ -105,7 +105,8 @@ export default function TagInput({ tags, onChange, suggestions, placeholder, col
         {showDropdown && createPortal(
           <div
             role="listbox"
-            className="fixed z-menu bg-elevated border border-strong rounded-control shadow-popover p-1"
+            data-glass-surface
+            className="motion-menu fixed z-menu bg-elevated border border-strong rounded-control shadow-popover p-1"
             style={{ top: anchor.top, left: anchor.left, width: anchor.width }}
           >
             {filtered.map((s) => (
@@ -115,7 +116,7 @@ export default function TagInput({ tags, onChange, suggestions, placeholder, col
                 role="option"
                 aria-selected={false}
                 onMouseDown={(e) => addTag(s.name, e)}
-                className="w-full text-left px-3 py-2 text-body text-secondary hover:bg-hover flex items-center justify-between rounded-chip"
+                className="w-full transition-colors text-left px-3 py-2 text-body text-secondary hover:bg-hover flex items-center justify-between rounded-chip"
               >
                 <span className="flex items-center gap-2">
                   <Tag size={12} className="text-muted" />

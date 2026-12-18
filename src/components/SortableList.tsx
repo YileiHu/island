@@ -1,4 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { motionDurationMs, motionEasing } from "../lib/motion";
+import { useReducedMotion } from "../lib/useReducedMotion";
+import { useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   DndContext,
@@ -52,16 +54,19 @@ interface Props<T> {
 function SortableRow({
   id,
   horizontal,
+  timing,
   interactiveChildren,
   children,
 }: {
   id: string;
   horizontal: boolean;
+  timing: { duration: number; easing: string } | null;
   interactiveChildren: boolean;
   children: ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
+    transition: timing,
     attributes: interactiveChildren ? { role: "group", tabIndex: -1 } : undefined,
   });
   const clickGuard = useDragClickGuard(isDragging);
@@ -97,6 +102,12 @@ export default function SortableList<T>({
   overlayClassName = "",
   dropAnimation = true,
 }: Props<T>) {
+  const reduced = useReducedMotion();
+  // dnd-kit owns displacement and its zero-duration setup frame. Share the
+  // same token timing for sibling movement and the optional overlay return.
+  const timing = useMemo(() => reduced ? null : {
+    duration: motionDurationMs("base"), easing: motionEasing("out"),
+  }, [reduced]);
   const horizontal = direction === "horizontal";
   const [activeId, setActiveId] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
@@ -133,7 +144,7 @@ export default function SortableList<T>({
       >
         <div className={`${horizontal ? "flex flex-shrink-0 " : ""}${className}`}>
           {items.map((item, index) => (
-            <SortableRow key={itemId(item)} id={itemId(item)} horizontal={horizontal} interactiveChildren={interactiveChildren}>
+            <SortableRow key={itemId(item)} id={itemId(item)} horizontal={horizontal} timing={timing} interactiveChildren={interactiveChildren}>
               {renderItem(item, index)}
             </SortableRow>
           ))}
@@ -142,7 +153,7 @@ export default function SortableList<T>({
       {/* Portal to body: a transformed ancestor becomes the containing block
           for position:fixed and would offset the overlay */}
       {createPortal(
-        <DragOverlay dropAnimation={dropAnimation ? undefined : null}>
+        <DragOverlay dropAnimation={dropAnimation ? timing : null}>
           {activeItem !== undefined && (
             <DragPreview shape={overlayShape} className={overlayClassName}>
               {renderOverlay(activeItem)}

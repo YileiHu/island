@@ -1,8 +1,9 @@
 import type { HTMLAttributes, ReactNode, Ref } from "react";
-import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
+import { ChevronRight, type LucideIcon } from "lucide-react";
 import type { PaletteColor } from "../lib/colors";
 import foliage from "../assets/card-foliage.svg";
 import Button from "./Button";
+import Collapse from "./Collapse";
 
 interface Props {
   icon?: LucideIcon;
@@ -101,7 +102,7 @@ export default function SectionCard({
               aria-expanded={!collapsed}
               onClick={(event) => { event.stopPropagation(); onToggle(); }}
             >
-              {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+              <ChevronRight size={14} className={`transition-transform ${collapsed ? "" : "rotate-90"}`} />
             </Button>
           )}
           {Icon && (
@@ -122,13 +123,7 @@ export default function SectionCard({
         </div>
       )}
       {onToggle ? (
-        <div
-          inert={collapsed}
-          className="grid transition-[grid-template-rows] duration-200 ease-out"
-          style={{ gridTemplateRows: collapsed ? "0fr" : "1fr" }}
-        >
-          <div className="overflow-hidden min-h-0">{body}</div>
-        </div>
+        <Collapse open={!collapsed}>{body}</Collapse>
       ) : (
         body
       )}

@@ -110,12 +110,12 @@ export function Toggle({
       data-on={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`switch-track flex h-5 w-9 items-center rounded-full p-px transition-colors ${
+      className={`switch-track flex h-5 w-9 items-center rounded-full p-px transition-colors duration-fast ${
         checked ? "bg-[var(--accent)]" : "bg-[var(--inset-bg)]"
       } ${disabled ? "opacity-40 cursor-not-allowed" : ""}`}
     >
       <span
-        className={`switch-thumb h-4 w-4 flex-shrink-0 rounded-full transition-transform ${
+        className={`switch-thumb h-4 w-4 flex-shrink-0 rounded-full transition-transform duration-base ease-spring ${
           checked ? "translate-x-4" : "translate-x-0"
         }`}
       />

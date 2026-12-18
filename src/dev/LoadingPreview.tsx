@@ -71,7 +71,7 @@ function SimulatedLoad({ wait, width, label }: { wait: Wait; width: number; labe
       cta={{ label: t["pdf.retry"], onClick: () => { setResult(null); setRetry(true); } }} />
   );
   if (phase === "ready" || phase === "cancelled") return (
-    <div className="pane-enter flex items-center gap-2 text-control text-secondary">
+    <div className="motion-pane flex items-center gap-2 text-control text-secondary">
       {phase === "ready" && <Check size={18} className="text-success" />}{copy[phase]}
     </div>
   );

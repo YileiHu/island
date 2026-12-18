@@ -41,7 +41,7 @@ export default function EmptyState({
   ));
   return (
     <div
-      className={`flex flex-col items-center gap-4 px-8 text-center anim-fade-in ${
+      className={`flex flex-col items-center gap-4 px-8 text-center motion-fade ${
         fill ? "h-full min-h-0 flex-1 justify-center" : "mt-20"
       }`}
     >

@@ -1,6 +1,6 @@
 # UI 组件与视觉规范
 
-> 改界面前先查本页与 `docs/reference/ui-inventory.md`（共享控件/hook/token 机械清单）；不要在组件里重新发明按钮、设置行、弹窗或颜色。
+> 改界面前先查本页与 `docs/reference/ui-inventory.md`（共享控件/hook/token 机械清单）。
 > **按需读**：语义 token · 基础控件 · 设置控件 · 覆盖层 · 外壳 / 布局 · 行为 / 命名 · 控件预览 · 验证；不要整篇通读。
 
 ## 复用与提取
@@ -8,7 +8,7 @@
 - 决策阶梯：**直接用 → 给现有件加 prop/variant → 在共享层新建**。禁止为单个页面复制一份近似控件。
 - 第二处出现就提取：逻辑/hook → `src/lib/`；跨模块视觉件 → `src/components/` 根目录；设置行/块 → `components/settings/controls.tsx`。模块内专用件放 `src/components/<module>/`，不要跨模块 import。
 - 先搜再写：`grep` 现有调用点 + `docs/reference/ui-inventory.md`；样式先找语义 token 与「共用样式类」，不要为一次性效果往 `src/index.css` 加类。
-- 新增/调整共享件：在本页补一行（`docs:check` 会检查根目录控件都被收录），跑 `npm run docs` 更新清单，再 `npm run verify`。
+- 新增/调整共享件：在本页补一行，跑 `npm run docs` 更新清单，再 `npm run verify`。
 
 ## 语义 token
 
@@ -40,8 +40,8 @@
 - `.app-main`：主区。
 - `.chrome-bg`：侧边栏从左上到右下用单层主题渐变。令牌：`--header-bg` / `--chrome-bg` / `--chrome-flat` / `--sidebar-base` / `--sidebar-bg-top` / `--sidebar-bg` / `--sidebar-item-hover` / `--sidebar-item-active`；外壳 `--c-chrome-*` 继承主区 `--c-*`，逐项覆盖。
 - `body` 用 `--c-base` 纯色作全局底色（旧的 `--aurora` 渐变已移除），外壳自身透明。
-- **装饰层**：主题可以带 `fx`（图案 / 柔光图层 / hover 方阵 / 字段聚焦纹理 / 浮动面板模糊），由 `ThemeProvider` 写成 `--fx-*` 并加 `data-fx` / `data-fx-blur` / `data-theme-hover` / `data-focus-fx`；消费点固定在 `[data-fx="pattern"] body` 与 `.app-main`、`[data-fx-blur] .panel-floating`、`[data-theme-hover]` 的 `.theme-hover*` 系列、`[data-focus-fx] .field-inset:focus`。`data-fx` 未设置时不会挂 `background-attachment: fixed`，`data-fx-blur` 未设置时不会开 `backdrop-filter`。
-- 共用效果类：`.theme-hover`（主题 hover 纹理：Button / SelectButton 触发器 / 未激活顶栏 tab / 菜单项）、`.tab-close`（tab 关闭：所有主题都无背景/边框/纹理，只保留 X，hover 变亮）、`.theme-hover-accent`（已选中项 hover：用主题强调色纹理/描边，保留自己的选中底；覆盖激活 tab、`Button active`、`DropdownMenuItem active`）、`.theme-active`（统一选中态：`accent-muted` 底 + `accent-text` + 1px `accent-border` inset；NavItem 自定义选中态）、`.theme-hover-danger`（danger 专用 hover：红色边框/点阵；配置 hover 纹理时叠红色点阵）、`.active-bar` / `.selection-bar`、`.surface-raised`、`.card-interactive`、`.image-tile` / `.image-tile-zoom`、`.field-inset`、`.accent-ring`、`.tab-fade-left/right`。
+- **装饰层**：主题可以带 `fx`（图案 / 柔光图层 / hover 方阵 / 字段聚焦纹理 / 浮动面板模糊），由 `ThemeProvider` 写成 `--fx-*` 并加 `data-fx` / `data-fx-blur` / `data-theme-hover` / `data-focus-fx`；消费点固定在 `[data-fx="pattern"] body` 与 `.app-main`、`[data-fx-blur] .panel-floating`、`[data-theme-hover]` 的 `.theme-hover*` 系列、`[data-focus-fx] .field-inset:focus`。`data-fx` 未设置时不会挂 `background-attachment: fixed`。菜单、下拉选项、浮动工具栏与 Toast 用 `[data-glass-surface]`。
+- 共用效果类：`.theme-hover`（主题 hover 纹理：Button / SelectButton 触发器 / 未激活顶栏 tab / 菜单项）、`.tab-close`（tab 关闭：所有主题都无背景/边框/纹理，只保留 X，hover 变亮）、`.theme-hover-accent`（选中项悬停保留底色，叠强调纹理/描边）、`.theme-active`（统一选中态：`accent-muted` 底 + `accent-text` + 1px `accent-border` inset；NavItem 自定义选中态）、`.theme-hover-danger`（危险项悬停红框/点阵）、`.active-bar` / `.selection-bar`、`.surface-raised`、`.card-interactive`、`.image-tile` / `.image-tile-zoom`、`.field-inset`、`.accent-ring`、`.tab-fade-left/right`。
 - 层级：`.field-inset` 用 `--field-*`，平面款：常态 1px 边 + `--field-bg`，不再加内/外阴影；`--inset-*` 只留给轨道/分组这类真正的凹槽，不要把两者混用。
 - 调宽分隔条用 `ResizeHandle`，1px 线两侧各扩展 6px 命中区。侧栏用 px，分屏用 %，`onPreview` 预览，`onChange` 提交。
 - 页面新增用工具栏 `trailing`（唯一 `primary/xs` 图文按钮），区块新增用标题末尾的 `SectionAddButton`（养成用 `add`）。空态保留入口，复用回调。
@@ -68,7 +68,7 @@
 | 列表行 | `ItemRow`（只有一种密度：`px-2 py-1.5` + `rounded-control`，hover 底色是圆角块；原先的 `list`/`dense` 两档已合并）、`NavItem`、`SortableList` |
 | 多选 | `useMultiSelect`（`src/lib/`，选择态/hook）、`SelectModeButton`（工具栏开关）、`SelectionCheck`（行/卡勾选块，纯展示）、`BatchActionBar`（通用批量条，见「多选」） |
 | 空/载入 | `EmptyState`、`DashedCard`（统一虚线占位：`shape="control"` 用于行 / 槽，`shape="card"` 用于卡片；传 `onClick` 时渲染真实按钮并带 hover / focus；虚线由 SVG 描边绘制，固定 6px 实 / 4px 空、颜色 `strong/60`，不填底色，hover 加深；挑战过程 / 复盘空块、添加行 / 添加卡与 `TagInput` 空槽共用）、`Skeleton` / `SkeletonRows`、`Spinner` |
-| 结构 | `Sidebar`、`CollapsibleSidebar`、`ScrollFade`（仅 Modal 正文区的边缘渐隐，配 `useScrollEdges`）、`SectionCard`、`ImageGallery`（水平图片条：原生横向滚动条；单张铺满，多张滑动；可选 `onImageClick` 点击放大）、`ImageViewer`（全幅图片查看器，见「覆盖层」）、`BatchActionBar` |
+| 结构 | `Sidebar`、`CollapsibleSidebar`、`Collapse`（0fr/1fr 网格折叠，`axis="cols"` 横向）、`FlipList`（短列表 FLIP，行带 `data-flip-id`）、`ScrollFade`（仅 Modal 正文区的边缘渐隐，配 `useScrollEdges`）、`SectionCard`、`ImageGallery`（水平图片条：原生横向滚动条；单张铺满，多张滑动；可选 `onImageClick` 点击放大）、`ImageViewer`（全幅图片查看器，见「覆盖层」） |
 | 标题装饰 | `DiamondRule`（渐隐细线 + 末端菱形，`mirror` 镜像；成对 `<DiamondRule /><DiamondRule mirror />` 得到居中对称分界线，单侧 `mirror` 可接在标题后向右渐隐）、`ChapterMark`（展示标题前的强调色菱形）。设置 `SectionHeader`、更新公告与养成标题共用。 |
 | 展示标题 | `DisplayTitle`（Cinzel + 思源宋体，`tier` 分 `s` / `l` / `xl`，带字形柔光；养成标题与更新公告版本号共用，`glowColor` 跟随场景）。样式常量在 `src/lib/displayTitle.ts`。 |
 | 对象选择 | `ObjectPicker` 共用搜索、分类和键盘导航，命令限全局模式。 |
@@ -125,7 +125,7 @@
 - 作用域：`scopeKey` 变化（换库、换收藏集、搜索词/范围、标签）自动退出并清空；`keys` 收缩时自动剪掉已删除项，计数永远不超过可见项。
 - 批量条：`BatchActionBar` 只负责布局与计数，动作由各模块以 `BatchAction[]` 提供（`menu` 渲染为 `Button` + `DropdownMenu`，删除入口用 `ghost-danger`，最终确认走 `ConfirmDialog`）。
 - `SelectionCheck` 是纯展示 `span`（`aria-hidden` + `pointer-events-none`）：整行/整卡承担点击，避免卡片里出现嵌套按钮。视觉**平面**：选中 = `bg-accent` + 1px `border-accent`，未选 = 透明底 + `border-strong/60`；不要加浮雕/投影（会和行底色打架）。
-- **连续选中是一整块**：列表按显示顺序用 `selectionEdgeAt(keys, index, selected)` 算出 run 边（`only` / `first` / `middle` / `last`），只有首尾行保留 8px 外圆角，中间行 `rounded-none`；左侧指示用 `.selection-bar`（`inset 3px 0 0 var(--accent)`，随行高连续），不要用逐行的 `.active-bar`（60% 高的胶囊，堆叠时会出现断条）。虚拟化列表用完整 `keys` 计算，不要用渲染窗口，否则滚动时圆角会跳。
+- **连续选中是一整块**：列表按显示顺序用 `selectionEdgeAt(keys, index, selected)` 算出 run 边（`only` / `first` / `middle` / `last`），只有首尾行保留 8px 外圆角，中间行 `rounded-none`；外框用 `.selection-bar`（1px 主题色内描边，相邻行只绘制整组外沿），不要用逐行的 `.active-bar`（60% 高的胶囊，堆叠时会出现断条）。虚拟化列表用完整 `keys` 计算，不要用渲染窗口，否则滚动时圆角会跳。
 - 被外部删掉的条目（`missing`）可以选中，但删除类动作跳过它们并单独计数。
 
 ### 数字输入的三层
@@ -240,7 +240,7 @@
 - `Modal` 支持 `headerActions`：只放**非破坏性图标动作**（如打开链接、编辑），显示在标题右侧、关闭按钮之前；标题单行截断。内容区不要重复这些动作，也不要把删除放进 `headerActions`（内容 modal 不放删除，删除走触发行的右键菜单）。
 - **内容 modal 不放删除入口**：查看 / 编辑 / 详情 / 表单弹窗内不得直接放删除按钮、删除图标或 footer `ghost-danger`；删除入口放在打开它的行 / 卡片的右键 `menuItems`（`danger: true`），最终确认走 `ConfirmDialog`。`ConfirmDialog` 自身是确认层，不受此限；modal 内的子项列表（如证据行）同样用右键菜单。
 - `Modal` 共用 `src/lib/modalStack.ts` 的对话框栈：**Esc 只关最上层**，下层自动 `inert` / `aria-hidden`，z-index 按栈深递增（仍低于菜单 `z-menu` 与 `toast`）。新增弹窗直接用 `Modal` 即可，不要再手写 document 级 Esc 或层级判断。
-- 叠层时保留下层遮罩，上层遮罩照常 `anim-overlay` 淡入、`anim-exit` 淡出：背景会从一层约 60% 平滑压到两层约 84%（三层更暗），用更暗的背景换过渡，不会出现“先亮一下再压暗”。
+- 叠层时保留下层遮罩，上层遮罩照常 `motion-overlay` 淡入、`motion-exit` 淡出：背景会从一层约 60% 平滑压到两层约 84%（三层更暗），用更暗的背景换过渡，不会出现“先亮一下再压暗”。
 - 菜单/右键菜单/下拉属于轻层，不进入 Modal 栈；它们继续用 capture 阶段处理 Esc，以便先于底层 Modal 关闭。
 
 浮层需要时 `createPortal` 到 `document.body`；不要自己算 fixed 坐标。
@@ -282,7 +282,7 @@
 ## 命名约定
 
 - 视觉枚举 prop 用 `variant`；数据驱动配色用 `palette`；单个开关保持 boolean。
-- 选中态：`active` = 导航/当前项；`selected` = 列表行多选；`checked` = 复选框/勾选；`parentActive` = 选中子项的父级（只强调文字，不叠选中块）。
+- `active` 导航/搜索（`ItemRow active`）共用渐变短线，菜单/主题用轻渐变，分段滑块用纯色，筛选滑块带细描边。`selected` 多选，`checked` 勾选，`parentActive` 仅强调父级前景。
 - 组件内局部 props 用 `interface Props`；需要导出或多类型并存时用 `XProps`。
 - 路径参数：`vaultPath` 库根、`repoPath` PDF 库根、`notePath(s)` 笔记绝对路径、`filePath(s)` 通用文件、`relPath` 库内相对路径。
 

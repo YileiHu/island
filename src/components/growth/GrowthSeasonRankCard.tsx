@@ -83,7 +83,7 @@ export default function GrowthSeasonRankCard({
                 settled={settled}
                 stars={prestige.star}
                 index={index}
-                className="w-full !animate-none motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:scale-[1.02]"
+                className="w-full !animate-none motion-safe:transition-transform motion-safe:duration-slow motion-safe:ease-out motion-safe:hover:scale-[1.02]"
               />
             </div>
             <div className="mt-2 flex w-full items-center justify-center gap-2">

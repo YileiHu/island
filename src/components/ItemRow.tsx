@@ -17,6 +17,8 @@ const SELECTION_RADIUS: Record<SelectionEdge, string> = {
 };
 
 interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
+  /** Current navigation target, independent of a multi-selection run. */
+  active?: boolean;
   selected?: boolean;
   /** Renders the selection indicator; the row still owns the click. */
   selectable?: boolean;
@@ -42,6 +44,7 @@ interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
  * block rather than dividers.
  */
 export default function ItemRow({
+  active,
   selected,
   selectable = false,
   checked = false,
@@ -92,12 +95,12 @@ export default function ItemRow({
         }
       }}
       className={`group flex gap-2 px-2 py-1.5 ${radiusClass} transition-colors ${multiline ? "items-start" : "items-center"} ${
-        selected ? "bg-[var(--accent-muted)] selection-bar" : hoverable ? "hover:bg-[var(--sidebar-item-hover)]" : ""
+        selected ? "bg-[var(--accent-muted)] selection-bar" : active ? "active-bar theme-active" : hoverable ? "hover:bg-[var(--sidebar-item-hover)]" : ""
       } ${interactive ? "cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" : ""} ${className}`}
     >
       {selectable && <SelectionCheck checked={checked} />}
       {leading}
-      <span className={`flex-1 min-w-0 text-body ${multiline ? "whitespace-pre-wrap break-words" : "truncate"} ${selected ? "text-[var(--accent-text)]" : "text-primary"}`}>
+      <span className={`flex-1 min-w-0 text-body ${multiline ? "whitespace-pre-wrap break-words" : "truncate"} ${selected || active ? "text-[var(--accent-text)]" : "text-primary"}`}>
         {title}
       </span>
       {trailing}

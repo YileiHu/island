@@ -90,7 +90,7 @@ export default function Modal({
   footer,
 }: ModalProps) {
   const { t } = useT();
-  const { mounted, exiting } = useAnimatedMount(open, 100);
+  const { mounted, exiting } = useAnimatedMount(open);
   const isMedia = variant === "media";
   const panelRef = useRef<HTMLDivElement>(null);
   const [setBodyScrollEl, bodyScrollEdges] = useScrollEdges<HTMLDivElement>();
@@ -114,6 +114,7 @@ export default function Modal({
   useLayoutEffect(() => {
     if (!open) return;
     const active = document.activeElement;
+    if (mounted && active === document.body && restoreFocusRef.current?.isConnected) return;
     // A rapid close/reopen can fire while focus is still inside this panel;
     // keep the original trigger instead of restoring to a node that is about
     // to be replaced.
@@ -299,11 +300,11 @@ export default function Modal({
       } justify-center`}
       style={{ zIndex: 50 + depth }}
       data-modal-layer={depth}
-      inert={!isTop}
+      inert={!isTop || exiting}
       aria-hidden={!isTop || undefined}
     >
       <div
-        className={`fixed inset-0 bg-overlay/60 ${exiting ? "anim-exit" : "anim-overlay"}`}
+        className={`fixed inset-0 bg-overlay/60 ${exiting ? "motion-exit" : "motion-overlay"}`}
         onClick={isTop && !exiting && closeOnBackdrop ? onClose : undefined}
       />
       <div
@@ -327,7 +328,7 @@ export default function Modal({
           isMedia ? "p-0" : "p-6"
         } focus:outline-none flex flex-col overflow-hidden ${
           isMedia ? "" : "max-h-[calc(100vh-48px)] max-w-[calc(100vw-32px)]"
-        } ${exiting ? "anim-exit-pop" : "anim-pop"}`}
+        } ${exiting ? "motion-exit-pop" : "motion-pop"}`}
         style={{
           width: panelWidth,
           ...(isMedia

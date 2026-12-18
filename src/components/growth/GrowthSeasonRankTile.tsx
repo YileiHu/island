@@ -186,7 +186,7 @@ export default function GrowthSeasonRankTile({
       accent={rank ? palette.name : undefined}
       ariaLabel={`${t["growth.chronicle.openSeason"]} · ${season.title}`}
       onOpen={onOpen}
-      badge={rank ? <GrowthRankBadge index={index} className="w-full" /> : undefined}
+      badge={rank ? <GrowthRankBadge index={index} className="w-full !animate-none" /> : undefined}
       score={
         rank ? (
           <>

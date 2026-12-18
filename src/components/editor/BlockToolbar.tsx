@@ -395,6 +395,7 @@ export function useBlockToolbar(
     );
     toolbar = (
       <div ref={bar} role="toolbar" aria-label={t["blockToolbar.title"]}
+        data-glass-surface={docked ? undefined : ""}
         className={`cm-block-toolbar ${docked ? "" : "cm-block-toolbar-floating"}`}
         data-placement={placement.side}
         style={docked ? undefined : { left: placement.x, top: placement.y, maxWidth: placement.width,

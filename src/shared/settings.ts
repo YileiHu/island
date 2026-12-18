@@ -52,6 +52,8 @@ export interface CanvasPreset {
 export const MAX_CANVAS_PRESETS = 8;
 
 export interface AppSettings {
+  motion: "system" | "on" | "off";
+  transparency_effects: boolean;
   color_mode: ColorMode;
   // Selected theme id. Registered here (not only in localStorage) so the main
   // process can paint the native window in the theme's base color before the
@@ -111,6 +113,8 @@ export interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  motion: "system",
+  transparency_effects: true,
   color_mode: "dark",
   theme: DEFAULT_THEME_ID,
   restore_note_tabs: true,
@@ -178,6 +182,8 @@ function isHexColor(value: string): boolean {
 }
 
 export const SETTING_META: Record<SettingKey, SettingMeta> = {
+  motion: { kind: "enum", options: ["system", "on", "off"] },
+  transparency_effects: { kind: "boolean" },
   color_mode: { kind: "enum", options: ["dark", "light", "system"] },
   theme: { kind: "enum", options: THEME_IDS },
   restore_note_tabs: { kind: "boolean" },

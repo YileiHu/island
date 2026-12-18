@@ -58,7 +58,7 @@ export default function GrowthRankBadge({
     <svg
       viewBox="0 0 300 300"
       aria-hidden="true"
-      className={`growth-rise block aspect-square shrink-0 select-none ${className}`}
+      className={`motion-rise block aspect-square shrink-0 select-none ${className}`}
       style={{ color: seasonRankColor(index).bar }}
     >
       <defs>

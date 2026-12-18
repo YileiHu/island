@@ -8,7 +8,7 @@ export default function RetryNotice({ message, onRetry }: {
 }) {
   const { t } = useT();
   return (
-    <div role="alert" className="flex shrink-0 items-center justify-center gap-3 px-3 py-2 text-control">
+    <div role="alert" className="motion-fade flex shrink-0 items-center justify-center gap-3 px-3 py-2 text-control">
       <span className="min-w-0 break-words text-secondary">{message}</span>
       <Button variant="secondary" size="sm" onClick={onRetry}>{t["vault.retry"]}</Button>
     </div>

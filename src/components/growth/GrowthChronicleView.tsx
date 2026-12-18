@@ -1,8 +1,8 @@
 import { artifactDateKey, entryYear, queryChronicle } from "../../lib/objectViews";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { usePageScroll } from "../../lib/workspace/usePageScroll";
-import { useTidePhase } from "../../lib/useTidePhase";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { useChronicleTimeline } from "./useChronicleTimeline";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NotebookText, Pencil, Plus, Sprout, Trash2 } from "lucide-react";
 import Button from "../Button";
 import { ToolbarCreateButton, ToolbarEditButton } from "../ToolbarControls";
@@ -13,13 +13,13 @@ import RetryNotice from "../RetryNotice";
 import ItemRow from "../ItemRow";
 import SectionCard from "../SectionCard";
 import SelectButton from "../SelectButton";
-import { Skeleton, SkeletonRows } from "../Skeleton";
+import { Skeleton } from "../Skeleton";
 import { useElementSize } from "../useElementSize";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useToast } from "../../lib/toast";
 import { useToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useT } from "../../i18n";
-import { localDateFromStamp, monthLabel } from "../../lib/dates";
+import { monthLabel } from "../../lib/dates";
 import type {
   DiaryActivityEntry,
   DiaryEntrySummary,
@@ -30,7 +30,6 @@ import type {
   GrowthChronicleEntry,
   GrowthDomain,
   GrowthSeason,
-  GrowthSnapshot,
   GrowthTasksPayload,
 } from "../../shared/models";
 import {
@@ -42,7 +41,7 @@ import {
 } from "../../lib/growth";
 import { seasonQuarterOf, type SeasonQuarter } from "../../shared/seasonQuarter";
 import { readDiaryArchive, writeDiaryArchive } from "../../lib/diaryCache";
-import GrowthDiaryHeatmap from "./GrowthDiaryHeatmap";
+import { ChronicleHeatmap } from "./GrowthDiaryHeatmap";
 import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import GrowthRadar, { type RadarAxis } from "./GrowthRadar";
 import GrowthSeasonRankTile, { GrowthSeasonSlotPlaceholder } from "./GrowthSeasonRankTile";
@@ -57,10 +56,10 @@ import GrowthChronicleEntryModal from "./GrowthChronicleEntryModal";
 import { ARTIFACT_KIND_KEYS } from "./labels";
 
 interface YearStats {
-  upgrades: number;
+  upgrades: number | null;
   passed: number;
   resolved: number;
-  capabilityCount: number;
+  capabilityCount: number | null;
   moments: number;
   artifacts: number;
   seasons: number;
@@ -71,8 +70,8 @@ interface YearStats {
 }
 
 interface Props {
-  active: boolean;
-  /** Bumped by the module root after every write, so the timeline refetches. */
+  timeline: ReturnType<typeof useChronicleTimeline>;
+  /** Also revalidate the diary index after a growth write. */
   version: number;
   seasons: GrowthSeason[];
   challenges: GrowthChallenge[];
@@ -216,9 +215,9 @@ function YearStatsTable({ stats, year, compact }: { stats: YearStats; year: numb
           numeral="I"
           title={t["growth.chronicle.statsGroupAbility"]}
           rows={[
-            { label: t["growth.chronicle.statsUpgrades"], value: stats.upgrades },
+            { label: t["growth.chronicle.statsUpgrades"], value: stats.upgrades ?? "—" },
             { label: t["growth.chronicle.statsPassed"], value: passedValue },
-            { label: t["growth.chronicle.statsCapabilities"], value: stats.capabilityCount },
+            { label: t["growth.chronicle.statsCapabilities"], value: stats.capabilityCount ?? "—" },
           ]}
         />
         <YearStatsGroup
@@ -363,7 +362,7 @@ function ChronicleWorksCard({
   );
 }
 
-function ChronicleRadar({
+const ChronicleRadar = memo(function ChronicleRadar({
   axes,
   frozen,
   year,
@@ -387,6 +386,7 @@ function ChronicleRadar({
           <div className={wide ? "absolute inset-0" : "mx-auto aspect-square w-full max-w-[480px]"}>
             <GrowthRadar
               stableRadius
+              enterAtTarget
               axes={axes}
               fallbackSize={240}
               replayKey={year}
@@ -399,11 +399,11 @@ function ChronicleRadar({
       </div>
     </section>
   );
-}
+});
 
 /** Narrow columns on purpose: the badge is the thing being compared, and a
  * 240px column left more empty air between two badges than badge. */
-const SEASON_TILE_GRID = "motion-stagger my-auto grid gap-x-2 gap-y-3";
+const SEASON_TILE_GRID = "my-auto grid gap-x-2 gap-y-3";
 /** Fills the row with as many tiles as fit — the all-years badge wall. */
 const SEASON_TILES_AUTO = `${SEASON_TILE_GRID} grid-cols-[repeat(auto-fill,minmax(min(100%,168px),1fr))]`;
 /** The year card always shows its four quarters in one row. */
@@ -472,7 +472,7 @@ function SeasonTiles({
  * them, and always show the year's four quarter slots — a season where one was
  * opened, the empty frame where it was not.
  */
-function ChronicleSeasonRanks({
+const ChronicleSeasonRanks = memo(function ChronicleSeasonRanks({
   year,
   seasons,
   allSeasons,
@@ -509,13 +509,13 @@ function ChronicleSeasonRanks({
       </div>
     </section>
   );
-}
+});
 
 /**
  * All-years view: a badge wall. No card, no year headings — the tiles already
  * carry `Sx` and their date range, so the grid only has to line the badges up.
  */
-function SeasonBadgeWall({
+const SeasonBadgeWall = memo(function SeasonBadgeWall({
   seasons,
   allSeasons,
   emptyText,
@@ -538,10 +538,10 @@ function SeasonBadgeWall({
       />
     </section>
   );
-}
+});
 
 export default function GrowthChronicleView({
-  active,
+  timeline,
   version,
   seasons,
   challenges,
@@ -563,24 +563,17 @@ export default function GrowthChronicleView({
   const { t, lang } = useT();
   const showToast = useToast();
   const { onContextMenu } = useContextMenu();
-  const [contentRef, { width }] = useElementSize<HTMLDivElement>();
+  const [contentRef, { width }] = useElementSize<HTMLDivElement>({ measureOnMount: true });
   const wide = width >= 900;
   const mid = width >= 600;
   const pairedSections = wide ? "grid grid-cols-[minmax(0,1fr)_36%] gap-8" : "flex flex-col gap-7";
-  const [snapshots, setSnapshots] = useState<GrowthSnapshot[]>([]);
-  const [timelineLoaded, setTimelineLoaded] = useState(false);
-  const [timelineFailed, setTimelineFailed] = useState(false);
-  const loadingPhase = useTidePhase(!timelineLoaded && !timelineFailed);
-  const [attempt, setAttempt] = useState(0);
-  const retryTimeline = () => {
-    setTimelineFailed(false);
-    setAttempt((value) => value + 1);
-  };
+  const { data: history, failed: timelineFailed, retry: retryTimeline } = timeline;
+  const timelineLoaded = history !== null;
   // Open on the current year; "all years" remains an explicit choice.
   const { state: { filters: { year, month: selectedMonth } }, updateFilters } = useWorkspace();
   const setYear = useCallback((year: number | null) => updateFilters({ year, month: null }), [updateFilters]);
   const scrollRef = useRef<HTMLDivElement>(null);
-  usePageScroll(scrollRef, timelineLoaded ? "chronicle:" + year : null);
+  usePageScroll(scrollRef, width > 0 && (timelineLoaded || !timelineFailed) ? "chronicle:" + year : null);
   const [annualOpen, setAnnualOpen] = useState(false);
   const [annualYear, setAnnualYear] = useState(() => new Date().getFullYear());
   const [entryModal, setEntryModal] = useState<{
@@ -590,38 +583,30 @@ export default function GrowthChronicleView({
   }>({ open: false, entry: null, year: new Date().getFullYear() });
   const [deletingAnnual, setDeletingAnnual] = useState<GrowthAnnualNote | null>(null);
   const [deletingEntry, setDeletingEntry] = useState<GrowthChronicleEntry | null>(null);
-  const [diaryEntries, setDiaryEntries] = useState<DiaryEntrySummary[]>([]);
+  const diaryKey = diaryVaultPath && year !== null ? `${diaryVaultPath}\0${year}` : null;
+  const initialDiary = useMemo(() =>
+    diaryReady && diaryVaultPath && year !== null
+      ? readDiaryArchive(diaryVaultPath, year)?.result.entries : undefined,
+    [diaryReady, diaryVaultPath, year],
+  );
+  const [diaryEntries, setDiaryEntries] = useState<DiaryEntrySummary[]>(initialDiary ?? []);
   const [diaryActivity, setDiaryActivity] = useState<DiaryActivityEntry[]>([]);
   const [diaryStatus, setDiaryStatus] = useState<
     "unavailable" | "loading" | "ready" | "locked" | "error"
-  >("unavailable");
+  >(initialDiary ? "ready" : "unavailable");
   // Vault + year the diary rows belong to. Comparing this during render stops
   // the previous year's heatmap / stats from painting after a year switch.
-  const [diaryDataKey, setDiaryDataKey] = useState<string | null>(null);
+  const [diaryDataKey, setDiaryDataKey] = useState<string | null>(initialDiary ? diaryKey : null);
 
   useEffect(() => {
-    let cancelled = false;
-    window.desktop
-      .getGrowthTimeline()
-      .then((rows) => {
-        if (cancelled) return;
-        setSnapshots(rows);
-        setTimelineLoaded(true);
-        setTimelineFailed(false);
-      })
-      .catch(() => { if (!cancelled) setTimelineFailed(true); });
-    return () => { cancelled = true; };
-  }, [version, attempt]);
-
-  useEffect(() => {
-    if (!diaryVaultPath || year === null) {
+    if (!diaryKey || year === null) {
       setDiaryEntries([]);
       setDiaryActivity([]);
       setDiaryDataKey(null);
       setDiaryStatus("unavailable");
       return;
     }
-    const key = `${diaryVaultPath}\0${year}`;
+    const key = diaryKey;
     if (!diaryReady) {
       if (!diaryLocked) {
         setDiaryEntries([]);
@@ -635,7 +620,7 @@ export default function GrowthChronicleView({
       // touches a diary body, so the heatmap works without the password.
       setDiaryEntries([]);
       setDiaryActivity([]);
-      setDiaryDataKey(null);
+      setDiaryDataKey(key);
       setDiaryStatus("loading");
       let cancelled = false;
       window.desktop
@@ -649,20 +634,20 @@ export default function GrowthChronicleView({
         .catch(() => {
           if (cancelled) return;
           setDiaryActivity([]);
-          setDiaryDataKey(null);
+          setDiaryDataKey(key);
           setDiaryStatus("error");
         });
       return () => { cancelled = true; };
     }
     setDiaryActivity([]);
-    const cached = readDiaryArchive(diaryVaultPath, year)?.result.entries ?? null;
+    const cached = readDiaryArchive(diaryVaultPath, year)?.result.entries;
     if (cached) {
       setDiaryEntries(cached);
       setDiaryDataKey(key);
       setDiaryStatus("ready");
     } else {
       setDiaryEntries([]);
-      setDiaryDataKey(null);
+      setDiaryDataKey(key);
       setDiaryStatus("loading");
     }
     let cancelled = false;
@@ -678,11 +663,11 @@ export default function GrowthChronicleView({
       .catch(() => {
         if (cancelled || cached) return;
         setDiaryEntries([]);
-        setDiaryDataKey(null);
+        setDiaryDataKey(key);
         setDiaryStatus("error");
       });
     return () => { cancelled = true; };
-  }, [diaryReady, diaryLocked, diaryVaultPath, year, version]);
+  }, [diaryKey, diaryReady, diaryLocked, diaryVaultPath, year, version]);
 
   const years = useMemo(() => {
     const found = new Set<number>();
@@ -702,9 +687,9 @@ export default function GrowthChronicleView({
       if (note.summary.trim()) found.add(note.year);
     }
     for (const entry of chronicleEntries) found.add(entryYear(entry));
-    for (const snapshot of snapshots) found.add(Number(localDateFromStamp(snapshot.takenAt).slice(0, 4)));
+    history?.years.forEach(value => found.add(value));
     return [...found].filter((value) => Number.isFinite(value) && value > 1900).sort((a, b) => b - a);
-  }, [seasons, artifacts, annualNotes, chronicleEntries, snapshots, year]);
+  }, [seasons, artifacts, annualNotes, chronicleEntries, history, year]);
 
   // Same shape as the season toolbar capsule: "all" is a real option, not an
   // empty placeholder, so the trigger never reads as muted.
@@ -731,45 +716,26 @@ export default function GrowthChronicleView({
   }, [selectedEntries, selectedArtifacts, lang]);
   const month = months.some((item) => item.key === selectedMonth) ? selectedMonth : null;
   const radarFrozen = year !== null && year < new Date().getFullYear();
+  const frozenRows = radarFrozen ? history?.rows : undefined;
   const radarAxes = useMemo(() => {
-    if (year === null) return [];
+    if (year === null || (radarFrozen && !frozenRows)) return [];
     const now = Date.now();
-    const asOfYearEnd = capabilitiesAtYearEnd(capabilities, snapshots, year, now);
+    const asOfYearEnd = frozenRows ? capabilitiesAtYearEnd(capabilities, frozenRows, year, now) : capabilities;
     return domainRadarAxes(
       domains,
       asOfYearEnd,
       now,
       radarFrozen ? { requireEvidence: false } : undefined,
     );
-  }, [year, capabilities, snapshots, domains, radarFrozen]);
-  const upgrades = useMemo(() => {
-    if (year === null) return 0;
-    let count = 0;
-    const lastLevel = new Map<number, number>();
-    for (const snapshot of snapshots) {
-      const previousLevel = lastLevel.get(snapshot.capabilityId);
-      if (
-        previousLevel !== undefined &&
-        snapshot.level > previousLevel &&
-        localDateFromStamp(snapshot.takenAt).slice(0, 4) === String(year)
-      ) {
-        count += 1;
-      }
-      lastLevel.set(snapshot.capabilityId, snapshot.level);
-    }
-    return count;
-  }, [year, snapshots]);
+  }, [year, capabilities, frozenRows, domains, radarFrozen]);
   // Derive the visible status from the live vault state and the year the rows
   // belong to, so neither a just-locked vault nor a year switch can paint the
   // previous frame's summaries while the effect catches up.
   const diaryViewStatus: typeof diaryStatus =
-    !diaryVaultPath || year === null || diaryDataKey !== `${diaryVaultPath}\0${year}`
-      ? "unavailable"
-      : diaryReady
-        ? diaryStatus
-        : diaryLocked
-          ? (diaryStatus === "ready" ? "loading" : diaryStatus)
-          : "unavailable";
+    !diaryKey || (!diaryReady && !diaryLocked) ? "unavailable"
+      : diaryDataKey !== diaryKey || diaryStatus === "unavailable" ||
+        (diaryLocked && diaryStatus === "ready") || (diaryReady && diaryStatus === "locked")
+        ? "loading" : diaryStatus;
   const diaryReadyForYear = diaryViewStatus === "ready" || diaryViewStatus === "locked";
   const diaryRows: (DiaryEntrySummary | DiaryActivityEntry)[] =
     diaryViewStatus === "ready"
@@ -779,17 +745,23 @@ export default function GrowthChronicleView({
         : [];
   // A locked vault with no activity index yet only knows which dates exist;
   // char counts stay unknown rather than showing a misleading zero.
-  const diaryChars = diaryReadyForYear && diaryRows.every((entry) => entry.chars !== null)
-    ? diaryRows.reduce((sum, entry) => sum + (entry.chars ?? 0), 0)
-    : null;
+  const diaryChars = useMemo(() => {
+    if (!diaryReadyForYear) return null;
+    let sum = 0;
+    for (const entry of diaryRows) {
+      if (entry.chars === null) return null;
+      sum += entry.chars;
+    }
+    return sum;
+  }, [diaryReadyForYear, diaryRows]);
   const yearStats: YearStats | null =
     year === null
       ? null
       : {
-          upgrades,
+          upgrades: history ? history.upgrades.get(year) ?? 0 : null,
           passed,
           resolved,
-          capabilityCount: radarAxes.reduce((sum, axis) => sum + axis.count, 0),
+          capabilityCount: radarFrozen && !history ? null : radarAxes.reduce((sum, axis) => sum + axis.count, 0),
           moments: selectedEntries.length,
           artifacts: selectedArtifacts.length,
           seasons: shownSeasons.length,
@@ -841,13 +813,12 @@ export default function GrowthChronicleView({
 
   const editingNote = annualNotes.find((note) => note.year === annualYear) ?? null;
 
-  const isBlank =
-    timelineLoaded &&
-    snapshots.length === 0 &&
+  const hasNoRecords =
     seasons.length === 0 &&
     artifacts.length === 0 &&
     annualNotes.every((note) => !note.summary.trim()) &&
     chronicleEntries.length === 0;
+  const isBlank = hasNoRecords && history?.rows.length === 0;
 
   const summaryMenu = selectedNote?.summary.trim()
     ? [
@@ -868,7 +839,7 @@ export default function GrowthChronicleView({
     : [];
 
   const toolbar = useMemo(() => {
-    if (!timelineLoaded || isBlank) return {};
+    if (isBlank || (!timelineLoaded && (timelineFailed || hasNoRecords))) return {};
     return {
       controls: (
         <SelectButton
@@ -889,42 +860,34 @@ export default function GrowthChronicleView({
         <ToolbarCreateButton label={t["growth.chronicle.addEntry"]} onClick={() => openNewEntry(year)} />
       ),
     };
-  }, [t, year, yearOptions, isBlank, timelineLoaded, openNewEntry, openAnnual, setYear]);
+  }, [t, year, yearOptions, isBlank, hasNoRecords, timelineLoaded, timelineFailed, openNewEntry, openAnnual, setYear]);
   useToolbarContribution("growth:chronicle-actions", toolbar);
 
-  if (!timelineLoaded) {
-    if (timelineFailed) {
-      return (
-        <EmptyState
-          size="module"
-          fill
-          icon={<NotebookText size={36} className="text-warning" />}
-          title={t["growth.view.chronicle"]}
-          description={t["growth.timelineFailed"]}
-          cta={{ label: t["vault.retry"], onClick: retryTimeline }}
-        />
-      );
-    }
-    // A fast timeline read should never paint a full-page skeleton.
-    if (loadingPhase === "blank") return null;
+  if (!timelineLoaded && timelineFailed) {
     return (
-      <div className="space-y-8 overflow-hidden px-[clamp(16px,3%,44px)] py-6" aria-busy>
-        <Skeleton className="h-28 w-full" />
-        <SkeletonRows count={4} />
-        <div className="grid grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((key) => <Skeleton key={key} className="aspect-square max-h-48 w-full" />)}
-        </div>
-      </div>
+      <EmptyState
+        size="module"
+        fill
+        icon={<NotebookText size={36} className="text-warning" />}
+        title={t["growth.view.chronicle"]}
+        description={t["growth.timelineFailed"]}
+        cta={{ label: t["vault.retry"], onClick: retryTimeline }}
+      />
     );
   }
 
   return (
-    <div ref={scrollRef} className={`h-full overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable] ${active ? "growth-view" : ""}`}>
+    <div ref={scrollRef} className="h-full overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable]">
       <div ref={contentRef} className="mx-auto min-h-full max-w-screen-2xl">
         {timelineFailed && (
           <RetryNotice message={t["growth.timelineFailed"]} onRetry={retryTimeline} />
         )}
-        {isBlank ? (
+        {width === 0 ? null : hasNoRecords && !timelineLoaded ? (
+          <div aria-busy className="space-y-8">
+            <Skeleton className="h-28 w-full" />
+            <Skeleton className="h-32 w-full" />
+          </div>
+        ) : isBlank ? (
           <GrowthEmptyGuide
             center
             icon={<Sprout size={24} />}
@@ -981,13 +944,19 @@ export default function GrowthChronicleView({
                 allSeasons={seasons}
                 onOpenSeason={onOpenSeason}
               />
-              <ChronicleRadar axes={radarAxes} frozen={radarFrozen} year={year} wide={wide} />
+              {radarFrozen && !history ? (
+                <div aria-busy className="min-h-0"><Skeleton className="h-full min-h-32 w-full" /></div>
+              ) : (
+                <ChronicleRadar axes={radarAxes} frozen={radarFrozen} year={year} wide={wide} />
+              )}
             </div>
 
-            {(diaryViewStatus === "ready" ||
+            {(diaryViewStatus === "loading" || diaryViewStatus === "ready" ||
               (diaryViewStatus === "locked" && diaryActivity.length > 0)) && (
               <section aria-label={t["growth.view.diary"]}>
-                <GrowthDiaryHeatmap
+                <ChronicleHeatmap
+                  key={diaryKey}
+                  pending={diaryViewStatus === "loading"}
                   year={year}
                   entries={diaryViewStatus === "ready" ? diaryEntries : diaryActivity}
                   onOpenEntry={diaryViewStatus === "ready" ? onOpenDiaryEntry : undefined}

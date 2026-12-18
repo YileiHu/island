@@ -448,7 +448,7 @@ export default function PdfReader({
           </>}
         />
       ) : (
-        <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-auto bg-tint/[0.04] [scrollbar-gutter:stable]">
+        <div ref={scrollRef} onScroll={handleScroll} className="motion-pane min-h-0 flex-1 overflow-auto bg-tint/[0.04] [scrollbar-gutter:stable]">
           <div
             className="relative min-w-full"
             style={{

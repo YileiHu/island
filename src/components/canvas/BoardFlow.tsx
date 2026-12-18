@@ -28,7 +28,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import type { CanvasBackground, CanvasPreset } from "../../shared/settings";
 import { useSettings } from "../../lib/settings";
-import { prefersReducedMotion } from "../../lib/motion";
+import { motionDurationMs } from "../../lib/motion";
 import { PRESET_MIME } from "../../lib/canvas/presets";
 import {
   DEFAULT_GROUP_HEIGHT,
@@ -437,7 +437,7 @@ function FlowInner({
     setCenter(
       focusRequest.x + focusRequest.width / 2,
       focusRequest.y + focusRequest.height / 2,
-      { zoom: 1, duration: prefersReducedMotion() ? 0 : 220 },
+      { zoom: 1, duration: motionDurationMs("base") },
     );
   }, [focusRequest, setCenter]);
 
@@ -449,7 +449,7 @@ function FlowInner({
       if (docRef.current.nodes.length === 0 && docRef.current.groups.length === 0) {
         void setViewport({ x: 0, y: 0, zoom: 1 });
       } else {
-        void fitView({ padding: 0.2, duration: prefersReducedMotion() ? 0 : 220 });
+        void fitView({ padding: 0.2, duration: motionDurationMs("base") });
       }
     });
     return () => cancelAnimationFrame(raf);

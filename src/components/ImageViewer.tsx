@@ -238,7 +238,7 @@ export default function ImageViewer({
             }
             onError={() => setFailedSrc(current.src)}
             style={zoom.style}
-            className={`absolute left-1/2 top-1/2 max-h-none max-w-none will-change-transform ${
+            className={`absolute left-1/2 top-1/2 max-h-none max-w-none transition-opacity will-change-transform ${
               natural ? "opacity-100" : "opacity-0"
             }`}
           />
@@ -287,7 +287,8 @@ export default function ImageViewer({
 
           <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
             <div
-              className="pointer-events-auto flex items-center gap-1 rounded-control border border-line bg-surface/90 px-1.5 py-1 shadow-popover backdrop-blur"
+              data-glass-surface
+              className="pointer-events-auto flex items-center gap-1 rounded-control border border-line bg-surface px-1.5 py-1 shadow-popover"
               onPointerDown={(event) => event.stopPropagation()}
               onDoubleClick={(event) => event.stopPropagation()}
             >

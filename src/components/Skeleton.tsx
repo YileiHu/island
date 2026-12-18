@@ -4,7 +4,7 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function SkeletonRows({ count = 4, className = "" }: { count?: number; className?: string }) {
   return (
-    <div className={className} aria-hidden>
+    <div className={`motion-fade ${className}`} aria-hidden>
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="flex items-center gap-3 px-3 py-3">
           <Skeleton className="w-3 h-3 rounded-full" />

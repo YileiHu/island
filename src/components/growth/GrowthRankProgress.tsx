@@ -1,3 +1,4 @@
+import { useAnimatedValues } from "../../lib/useAnimatedValues";
 import { Sparkle } from "lucide-react";
 import { useId } from "react";
 import { useT } from "../../i18n";
@@ -50,7 +51,7 @@ function SeasonRail({ reached, width, position, palette }: RailProps & { reached
       <span className="absolute h-px w-full bg-faint/60" />
       <span
         data-season-fill
-        className="absolute h-0.5 motion-safe:transition-[width] motion-safe:duration-500"
+        className="absolute h-0.5 motion-safe:transition-[width] motion-safe:duration-emphasis"
         style={{
           width: position,
           backgroundImage: "linear-gradient(to right, color-mix(in srgb, currentColor 55%, transparent), currentColor)",
@@ -73,7 +74,7 @@ function SeasonRail({ reached, width, position, palette }: RailProps & { reached
       })}
       <span
         data-season-cursor
-        className={`absolute grid -translate-x-1/2 rotate-45 place-items-center border border-current bg-base ring-base motion-safe:transition-[left] motion-safe:duration-500 ${
+        className={`absolute grid -translate-x-1/2 rotate-45 place-items-center border border-current bg-base ring-base motion-safe:transition-[left] motion-safe:duration-emphasis ${
           narrow ? "size-2.5 ring-1" : "size-3 ring-2"
         }`}
         style={{ left: position }}
@@ -112,7 +113,7 @@ function CompactRail({ position, width, palette, active }: RailProps & { active:
         style={{ clipPath: width > 0 ? `url(#${clipId})` : undefined }}
       >
         <span
-          className="relative block h-full overflow-hidden rounded-r-sm motion-safe:transition-[width] motion-safe:duration-500"
+          className="relative block h-full overflow-hidden rounded-r-sm motion-safe:transition-[width] motion-safe:duration-emphasis"
           style={{
             width: position,
             backgroundImage: `linear-gradient(100deg, ${palette.name}, ${fill} 65%, ${edge})`,
@@ -121,7 +122,7 @@ function CompactRail({ position, width, palette, active }: RailProps & { active:
         >
           {active && (
             <span
-              className="absolute inset-0 hidden opacity-30 motion-safe:block motion-safe:animate-[growth-rank-sheen_6s_ease-in-out_infinite] [[inert]_&]:[animation-play-state:paused]"
+              className="motion-sheen absolute inset-0 hidden opacity-30 motion-safe:block"
               style={{ backgroundImage: compactSheen }}
             />
           )}
@@ -129,6 +130,16 @@ function CompactRail({ position, width, palette, active }: RailProps & { active:
       </span>
     </>
   );
+}
+
+/** Isolate frame updates from the measured rail and its screen reader value. */
+export function GrowthRankPoints({ points, withUnit = false }: { points: number; withUnit?: boolean }) {
+  const { t } = useT();
+  const [value] = useAnimatedValues([points], { initial: "target" });
+  const display = value === points ? points : Math.round(value);
+  return <span aria-hidden className="tabular-nums">{withUnit
+    ? t["growth.rank.points"].replace("{points}", String(display))
+    : display}</span>;
 }
 
 /** "Distance to the next tier" line, shared by the hero and the summary cards. */
@@ -180,12 +191,12 @@ export default function GrowthRankProgress({
           <span
             ref={scoreRef}
             data-season-cursor
-            className="absolute bottom-0 flex w-max -translate-x-1/2 whitespace-nowrap motion-safe:transition-[left] motion-safe:duration-500"
+            className="absolute bottom-0 flex w-max -translate-x-1/2 whitespace-nowrap motion-safe:transition-[left] motion-safe:duration-emphasis"
             style={{ left: `clamp(${scoreInset}px, ${position}, 100% - ${scoreInset}px)` }}
           >
             <CapabilityLaurels>
               <DisplayTitle as="span" tier="s" glowColor={palette.tint} style={{ color: palette.name }}>
-                {points}
+                <GrowthRankPoints points={points} />
               </DisplayTitle>
             </CapabilityLaurels>
           </span>

@@ -32,7 +32,7 @@ export default function GrowthDomainDistribution({ domains, capabilities, domain
   }, [domains, capabilities, domain]);
 
   return (
-    <section className="growth-card-in flex min-w-0 grow shrink-0 flex-col">
+    <section className="motion-fade flex min-w-0 grow shrink-0 flex-col">
       <GrowthSectionHeading title={domain?.name ?? t["growth.overview.domains"]} />
       <div className="m-auto w-full max-w-[480px]">
         <div className="w-full">
@@ -43,6 +43,7 @@ export default function GrowthDomainDistribution({ domains, capabilities, domain
               <GrowthRadar
                 stableRadius
                 axes={axes}
+                replayKey={domain?.id ?? "domains"}
                 color={palette?.bar}
                 chipColor={palette?.name}
                 ariaLabel={domain?.name ?? t["growth.domains"]}

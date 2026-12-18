@@ -1,3 +1,5 @@
+import { useDelayedLoading } from "../../lib/useTidePhase";
+import { useListOrderMotion } from "../../lib/useListOrderMotion";
 import { useObjectActions } from "../../lib/useObjectActions";
 import { queryPdfs } from "../../lib/objectViews";
 import { usePageScroll } from "../../lib/workspace/usePageScroll";
@@ -82,9 +84,13 @@ export default function PdfLibraryContent({
     openFile(makePdfDoc(pdf.repoPath, doc.relPath, doc.title));
   };
 
+  const showRefresh = useDelayedLoading(pdf.scanning && displayed.length > 0);
+  const pdfKeys = useMemo(() => displayed.map(doc => doc.id), [displayed]);
+  const pdfScope = `pdf|${pdf.repoPath}|${selectedCollection?.id ?? ""}|${pdf.search}`;
+  useListOrderMotion(gridScrollRef, pdfScope, pdfKeys);
   const pdfSelection = useMultiSelect({
-    scopeKey: `pdf|${pdf.repoPath}|${selectedCollection?.id ?? ""}|${pdf.search}`,
-    keys: displayed.map((doc) => doc.id),
+    scopeKey: pdfScope,
+    keys: pdfKeys,
     containerRef: gridScrollRef,
   });
 
@@ -317,11 +323,11 @@ export default function PdfLibraryContent({
 
   return (
     <div className="relative h-full flex-1 min-w-0 flex flex-col overflow-hidden">
-      {pdf.scanning && displayed.length > 0 && <RefreshBar overlay label={t["settings.pdfScanning"]} />}
+      <RefreshBar active={showRefresh} overlay label={t["settings.pdfScanning"]} />
       {pdf.limitHit && (
         <SearchLimitHint limit={pdf.visible.length} messageKey="pdf.resultLimitHint" />
       )}
-      <div ref={gridScrollRef} tabIndex={-1} className="flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-6 focus:outline-none [scrollbar-gutter:stable]">
+      <div ref={gridScrollRef} tabIndex={-1} className="motion-fade flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-6 focus:outline-none [scrollbar-gutter:stable]">
         <PdfGridView
           scrollRef={gridScrollRef}
           documents={displayed}
@@ -358,14 +364,12 @@ export default function PdfLibraryContent({
         />
       </div>
 
-      {pdfSelection.active && (
-        <BatchActionBar
-          selectedCount={pdfSelection.count}
-          actions={pdfBatchActions}
-          onSelectAll={pdfSelection.selectAll}
-          onExit={pdfSelection.exit}
-        />
-      )}
+      <BatchActionBar
+        selectedCount={pdfSelection.active ? pdfSelection.count : 0}
+        actions={pdfBatchActions}
+        onSelectAll={pdfSelection.selectAll}
+        onExit={pdfSelection.exit}
+      />
 
       <ConfirmDialog
         open={deleteDocTarget !== null}

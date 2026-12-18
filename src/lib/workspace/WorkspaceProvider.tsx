@@ -1,6 +1,7 @@
 import { whiteboardsRoot } from "../api";
 import { fileLocation, fileTab } from "../objects";
 import { startLoad } from "../loadTiming";
+import { useViewTransition } from "../useViewTransition";
 import {
   createContext,
   useCallback,
@@ -36,6 +37,7 @@ import { viewFilters, type ViewFilters, clampRatio, forgetLibraries, navigate, p
 
 const RESTORE_KEY = "restore_note_tabs";
 const MODULE_IDS: ReadonlySet<string> = new Set(["growth", "library"]);
+const MODULE_ORDER: Record<ModuleId, number> = { growth: 0, library: 1 };
 
 // The workspace remembers the full session so a window recreated from the tray
 // can resume it. A cold start deliberately ignores the active document, split
@@ -185,6 +187,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const transition = useViewTransition();
   const writable = useRef(false);
   const hydratedRef = useRef(false);
   const hydratingRef = useRef(false);
@@ -351,8 +354,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const showModule = useCallback((module: ModuleId) => {
-    setState((prev) => ({ ...prev, module, activeId: null }));
-  }, []);
+    const previous = stateRef.current;
+    const changed = previous.module !== module || previous.activeId !== null;
+    const direction = previous.activeId === null && MODULE_ORDER[module] < MODULE_ORDER[previous.module]
+      ? "up"
+      : "down";
+    transition(changed ? direction : null, () => {
+      setState((prev) => prev.activeId === previous.activeId && prev.module === previous.module
+        ? { ...prev, module, activeId: null }
+        : prev);
+    });
+  }, [transition]);
 
   const setLibrary = useCallback((library: LibraryRef) => {
     setState((prev) => ({ ...prev, library }));

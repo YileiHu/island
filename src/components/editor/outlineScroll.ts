@@ -1,6 +1,5 @@
-import { prefersReducedMotion } from "../../lib/motion";
+import { motionDurationMs, prefersReducedMotion } from "../../lib/motion";
 
-const JUMP_DURATION = 240;
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", " "]);
 
 export function viewportCenter(scroller: HTMLElement) {
@@ -40,7 +39,7 @@ export function createOutlineScroll() {
     jump(scroller: HTMLElement, locate: () => JumpTarget | null, complete?: (measured: boolean) => void) {
       cancel();
       holding = true;
-      const reducedMotion = prefersReducedMotion();
+      const duration = motionDurationMs("base");
       const started = performance.now();
       let previous = 0;
 
@@ -52,7 +51,7 @@ export function createOutlineScroll() {
           refresh?.();
           return;
         }
-        const progress = reducedMotion ? 1 : Math.min(1, (now - started) / JUMP_DURATION);
+        const progress = duration <= 0 || prefersReducedMotion() ? 1 : Math.min(1, (now - started) / duration);
         const eased = 1 - (1 - progress) ** 3;
         const remainingStep = progress === 1 ? 1 : (eased - previous) / (1 - previous);
         previous = eased;
@@ -67,7 +66,7 @@ export function createOutlineScroll() {
         }
       };
 
-      if (reducedMotion) step(started);
+      if (duration <= 0) step(started);
       else jumpFrame = requestAnimationFrame(step);
     },
 

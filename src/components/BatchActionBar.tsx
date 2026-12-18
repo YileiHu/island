@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useAnimatedMount } from "../lib/useAnimatedMount";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import Button from "./Button";
 import { DropdownMenu, DropdownMenuItem } from "./DropdownMenu";
@@ -29,9 +30,10 @@ interface Props {
   onExit: () => void;
 }
 
-function BatchActionButton({ action }: { action: BatchAction }) {
+function BatchActionButton({ action, exiting }: { action: BatchAction; exiting: boolean }) {
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (exiting) setOpen(false); }, [exiting]);
   const variant = action.variant ?? "ghost";
 
   if (action.menu?.length) {
@@ -39,10 +41,10 @@ function BatchActionButton({ action }: { action: BatchAction }) {
       <div ref={anchorRef}>
         <Button variant={variant} size="xs" onClick={() => setOpen((value) => !value)}>
           {action.label}
-          <ChevronDown size={14} />
+          <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
         </Button>
         <DropdownMenu
-          open={open}
+          open={open && !exiting}
           onClose={() => setOpen(false)}
           anchorRef={anchorRef}
           side="top"
@@ -80,20 +82,29 @@ function BatchActionButton({ action }: { action: BatchAction }) {
 export default function BatchActionBar({ selectedCount, actions, onSelectAll, onExit }: Props) {
   const { t } = useT();
 
-  if (selectedCount === 0) return null;
+  const visible = selectedCount > 0;
+  const { mounted, exiting } = useAnimatedMount(visible);
+  const lastCount = useRef(selectedCount);
+  useLayoutEffect(() => {
+    if (visible) lastCount.current = selectedCount;
+  }, [visible, selectedCount]);
+  if (!mounted) return null;
+  const count = visible ? selectedCount : lastCount.current;
 
   return (
     <div
+      inert={exiting}
+      data-glass-surface
       role="toolbar"
-      aria-label={t["batch.selected"].replace("{count}", String(selectedCount))}
-      className="sticky bottom-0 left-0 right-0 flex items-center gap-3 px-4 py-2.5 bg-elevated border-t border-strong shadow-popover z-20 anim-bar"
+      aria-label={t["batch.selected"].replace("{count}", String(count))}
+      className={`sticky bottom-0 left-0 right-0 flex items-center gap-3 px-4 py-2.5 bg-elevated border-t border-strong shadow-popover z-20 ${exiting ? "motion-exit" : "motion-bar"}`}
     >
       <span className="text-body text-secondary font-medium tabular-nums" aria-live="polite">
-        {t["batch.selected"].replace("{count}", String(selectedCount))}
+        {t["batch.selected"].replace("{count}", String(count))}
       </span>
 
       {actions.map((action) => (
-        <BatchActionButton key={action.key} action={action} />
+        <BatchActionButton key={action.key} action={action} exiting={exiting} />
       ))}
 
       <span className="ml-auto flex items-center gap-1">

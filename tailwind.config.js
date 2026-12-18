@@ -60,9 +60,20 @@ export default {
         body: ["14px", { lineHeight: "1.5" }],
         section: ["16px", { lineHeight: "1.4" }],
       },
+      transitionDuration: {
+        DEFAULT: "var(--dur-fast)",
+        press: "var(--dur-press)",
+        fast: "var(--dur-fast)",
+        base: "var(--dur-base)",
+        slow: "var(--dur-slow)",
+        emphasis: "var(--dur-emphasis)",
+      },
       transitionTimingFunction: {
-        DEFAULT: "cubic-bezier(0.16, 1, 0.3, 1)",
-        out: "cubic-bezier(0.16, 1, 0.3, 1)",
+        DEFAULT: "var(--ease-out)",
+        out: "var(--ease-out)",
+        in: "var(--ease-in)",
+        "in-out": "var(--ease-in-out)",
+        spring: "var(--ease-spring)",
       },
       zIndex: {
         "menu-backdrop": "90",
