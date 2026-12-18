@@ -1,3 +1,6 @@
+import { draggedObject } from "../../lib/objectLinks";
+import { objectRegistry } from "../../lib/objects";
+import { useObjectActions } from "../../lib/useObjectActions";
 import { Fragment, useEffect, useMemo, useRef } from "react";
 import { SPLIT_MIN_RATIO, SPLIT_DEFAULT_RATIO } from "../../lib/workspace/navigation";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
@@ -24,6 +27,7 @@ interface PaneLayout {
 
 export default function DocumentWorkspace({ active, tabPanes }: Props) {
   const { t } = useT();
+  const actions = useObjectActions();
   const { state, setSplitRatio, focusSide, activateDoc, setLibrary, sessions, dirtyIds } = useWorkspace();
   const lastLayoutRef = useRef<PaneLayout[] | null>(null);
   const syncedTabRef = useRef<string | null>(null);
@@ -122,6 +126,20 @@ export default function DocumentWorkspace({ active, tabPanes }: Props) {
                   <div
                     key="content"
                     hidden={parked}
+                    onDragOver={event => {
+                      const target = draggedObject(event.dataTransfer);
+                      if (!event.defaultPrevented && target && objectRegistry[target.ref.kind].split) {
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = "copy";
+                      }
+                    }}
+                    onDrop={event => {
+                      if (event.defaultPrevented) return;
+                      const target = draggedObject(event.dataTransfer, true);
+                      if (!target || !objectRegistry[target.ref.kind].split) return;
+                      event.preventDefault();
+                      void actions.openTarget(target, !split || !focused);
+                    }}
                     ref={index === 0 ? leftPaneRef : undefined}
                     style={showSplit && index === 0 ? { width: `${splitRatio * 100}%` } : undefined}
                     onFocusCapture={(event) => {

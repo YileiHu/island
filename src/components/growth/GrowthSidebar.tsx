@@ -1,10 +1,13 @@
+import { scrollPageToTop } from "../../lib/workspace/usePageScroll";
+import { resolveGrowthTab } from "../../lib/workspace/tabRegistry";
+import { useObjectActions } from "../../lib/useObjectActions";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { useGrowth } from "./GrowthProvider";
 import NavItem from "../NavItem";
 import { SidebarNavigation, SidebarSection } from "../Sidebar";
 import { useT } from "../../i18n";
 import { GROWTH_VIEW_META } from "../../lib/growthViewMeta";
-import type { GrowthViewKey } from "./types";
+import { focusedWorkspaceTab, type GrowthViewKey } from "../../lib/workspace/types";
 
 const TodayIcon = GROWTH_VIEW_META.today.icon;
 const DiaryIcon = GROWTH_VIEW_META.diary.icon;
@@ -15,23 +18,27 @@ const ChronicleIcon = GROWTH_VIEW_META.chronicle.icon;
 export default function GrowthSidebar({ active }: { active: boolean }) {
   const { t } = useT();
   const { state } = useWorkspace();
-  const { view: page, capabilities, challenges, visit, setFilterDomainId } = useGrowth();
-  const tab = state.tabs.find(item => item.id === state.activeId);
+  const { view: page, visit, challengeFocus } = useGrowth();
+  const { snapshot } = useObjectActions();
+  const { capabilities = [], challenges = [] } = snapshot ?? {};
+  const tab = focusedWorkspaceTab(state);
   const view = !active ? null : !tab ? page : tab.kind === "growth"
     ? tab.detailKind === "capability" ? "capabilities" : "challenges"
     : "diary";
   const capabilityCount = capabilities.length;
   const openChallengeCount = challenges.filter(item => item.status === "open").length;
   const onView = (next: GrowthViewKey) => {
-    if (active && !tab) {
-      if (next === "capabilities") setFilterDomainId(null);
+    if (active && !tab && page === next) {
+      scrollPageToTop("growth");
+      return;
     }
-    visit(next);
+    const season = tab?.kind === "growth" ? resolveGrowthTab(snapshot, tab).seasonId : null;
+    visit(next, season ?? challengeFocus);
   };
 
   return (
-    <SidebarSection section="growth" label={t["nav.growth"]}>
-      <SidebarNavigation className="space-y-0.5 pr-0.5">
+    <SidebarSection section="growth" label={t["nav.growth"]} current={view ? t[GROWTH_VIEW_META[view].labelKey] : undefined}>
+      <SidebarNavigation className="pr-0.5 [&_[data-nav-item]]:h-8 [&_[data-nav-item]]:!pl-6">
         <NavItem
           active={view === "today"}
           leading={<TodayIcon size={16} />}

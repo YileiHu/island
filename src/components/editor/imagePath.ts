@@ -27,6 +27,6 @@ export async function imagePathFor(
     target = "../".repeat(from.length - i) + ref.split("/").slice(i).join("/");
   }
   // Angle brackets keep paths with spaces/parens valid in standard markdown,
-  // but wikilink embeds take the raw path
+  // but `![[...]]` embeds take the raw path
   return options.wrapAngle && /[\s()]/.test(target) ? `<${target}>` : target;
 }

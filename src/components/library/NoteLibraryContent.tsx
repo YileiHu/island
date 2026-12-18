@@ -1,7 +1,9 @@
+import { useTidePhase } from "../../lib/useTidePhase";
+import { useObjectActions } from "../../lib/useObjectActions";
 import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import { preloadOnHover } from "../../lib/documentPreload";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRightLeft,
   FileText,
@@ -21,7 +23,7 @@ import { dateKey, localDateTimeFromStamp } from "../../lib/dates";
 import { noteBaseMenuItems } from "../../lib/noteMenu";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeNoteDoc, noteDocId, noteKey } from "../../lib/workspace/types";
-import { hashColor } from "../../lib/colors";
+import { collectionColor, hashColor } from "../../lib/colors";
 import { buildColorMenuItem } from "../ColorPicker";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { ToolbarCreateButton } from "../ToolbarControls";
@@ -101,7 +103,8 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const showToast = useToast();
   const { onContextMenu } = useContextMenu();
   const splitMenu = useSplitMenu();
-  const { openDoc, updateDoc, flushTab, invalidateDocs } = useWorkspace();
+  const { openFile } = useObjectActions();
+  const { updateDoc, flushTab, invalidateDocs } = useWorkspace();
 
   const [showNewNoteModal, setShowNewNoteModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
@@ -130,7 +133,6 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     setSearchQuery,
     selectCollection,
     reload,
-    collectionColorByName,
     collections,
     selectedCollectionId,
     selectedCollection,
@@ -161,8 +163,11 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     sortedNotes,
   } = lib;
 
+  const refreshing = !initialLoading && !switching && (scanning || notesLoading) && notes.length > 0;
+  const refreshPhase = useTidePhase(refreshing);
+  const switchPhase = useTidePhase(switching);
   usePageScroll(selectedCollectionId ? collectionScrollRef : notesScrollRef,
-    initialLoading || vaultError || debouncedQuery ? null : JSON.stringify(["note", vaultPath, selectedCollectionId]));
+    initialLoading || vaultError ? null : JSON.stringify(["note", vaultPath, selectedCollectionId, debouncedQuery]));
 
   // Two independent selections: the flat list and the open collection never
   // share a scroll container, and each scope key exits the mode when the user
@@ -206,8 +211,8 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   }, [groupedViews, ungroupedNotes]);
 
   const openNote = useCallback((note: { path: string; title: string }) => {
-    openDoc(makeNoteDoc(vaultPath, note.path, note.title));
-  }, [openDoc, vaultPath]);
+    openFile(makeNoteDoc(vaultPath, note.path, note.title));
+  }, [openFile, vaultPath]);
 
   const handleCreateNote = (note: { id: number; path: string; title: string }, collectionId?: string, groupId?: string) => {
     setShowNewNoteModal(false);
@@ -373,12 +378,12 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
         count={count}
         parent={selectedCollection ? {
           label: vaultName,
-          onClick: () => { setSearchQuery(""); selectCollection(null); },
+          onClick: () => selectCollection(null),
         } : undefined}
       />
     ),
     search: showSearch ? { id: vaultPath, value: searchQuery, onChange: setSearchQuery, placeholder: t["vault.search"] } : undefined,
-    trailing: <ToolbarCreateButton label={t["vault.newNote"]} onClick={() => setShowNewNoteModal(true)} />,
+    trailing: <ToolbarCreateButton label={t["vault.newNote"]} onClick={() => !switching && setShowNewNoteModal(true)} />,
     actions: (
       <>
         {selectedCollection ? (
@@ -401,7 +406,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     allExpanded, collectionSelection.active, collectionSelection.enter,
     collectionSelection.exit, count, flatSelection.active, flatSelection.enter,
     flatSelection.exit, handleToggleAll, searchQuery, selectedCollection, showSearch, t,
-    vaultPath, title, vaultName, selectCollection, setSearchQuery,
+    vaultPath, title, vaultName, selectCollection, setSearchQuery, switching,
   ]);
 
   useToolbarContribution("module:library", toolbar);
@@ -533,15 +538,15 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   }
 
   // Header and virtual rows share the same column widths, including in split view.
-  const columns = (note?: NoteBrief, collection?: string) => {
+  const columns = (note?: NoteBrief, collection?: CollectionData) => {
     const modified = localDateTimeFromStamp(note?.modifiedAt);
     return (
       <span className="flex shrink-0 items-center gap-5 text-caption text-tertiary">
         {listSize.width >= 540 && (
           <span className="flex w-32 items-center">
             {!note ? t["library.collections"] : collection ? (
-              <Badge className="max-w-full" palette={collectionColorByName.get(collection)} title={collection}>
-                <span className="truncate">{collection}</span>
+              <Badge className="max-w-full" palette={collectionColor(collection.color)} title={collection.name}>
+                <span className="truncate">{collection.name}</span>
               </Badge>
             ) : t["collections.ungrouped"]}
           </span>
@@ -556,9 +561,9 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   };
 
   return (
-    <div ref={listRef} className="h-full flex-1 min-w-0 flex flex-col overflow-hidden relative" aria-busy={switching}>
-      {!switching && (scanning || notesLoading) && sortedNotes.length > 0 && <RefreshBar overlay label={t["vault.scanning"]} />}
-      {switching && (
+    <div ref={listRef} className="h-full flex-1 min-w-0 flex flex-col overflow-hidden relative" aria-busy={switching || refreshing} inert={switching}>
+      {refreshing && refreshPhase !== "blank" && <RefreshBar overlay label={t["vault.scanning"]} />}
+      {switching && switchPhase !== "blank" && (
         <div className="absolute inset-0 z-20 flex items-start justify-center pt-10 bg-base/30">
           <div className="flex items-center gap-2 rounded-pill bg-surface border border-line px-3 py-1.5 text-caption text-secondary">
             <Tide width={18} />
@@ -608,9 +613,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       )}
       <div
         style={selectedCollectionId ? { position: "absolute", visibility: "hidden" } : undefined}
-        className={`flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] pb-6 inset-0 focus:outline-none [scrollbar-gutter:stable] ${
-          !selectedCollectionId ? "anim-fade-in" : ""
-        }`}
+        className="flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] pb-6 inset-0 focus:outline-none [scrollbar-gutter:stable]"
         ref={notesScrollRef}
         tabIndex={-1}
       >
@@ -642,7 +645,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
               const note = sortedNotes[virtualRow.index];
               const relPath = toRelativePath(note.path, vaultPath);
               const folder = relPath.substring(0, relPath.lastIndexOf("/"));
-              const collection = noteCollections.get(noteKey(relPath))?.[0];
+              const collection = noteCollections.get(noteKey(relPath));
               const isSelected = flatSelection.isSelected(note.path);
               return (
                 <div

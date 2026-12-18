@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { Skeleton } from "../Skeleton";
+import type { MarkdownEditorHandle } from "../MarkdownEditorField";
+import { lazy, Suspense, useRef, useEffect, useMemo, useState } from "react";
 import Modal from "../Modal";
 import Button from "../Button";
 import Input, { Textarea } from "../Input";
@@ -16,6 +18,8 @@ import type {
 } from "../../shared/models";
 import GrowthGradeMark from "./GrowthGradeMark";
 import { CHALLENGE_LEVEL_HINT_KEYS, LEVEL_VALUE_OPTIONS } from "./labels";
+
+const MarkdownEditorField = lazy(() => import("../MarkdownEditorField"));
 
 interface Props {
   open: boolean;
@@ -44,6 +48,7 @@ export default function GrowthChallengeModal({
   const { t } = useT();
   const showToast = useToast();
   const [title, setTitle] = useState("");
+  const descriptionEditor = useRef<MarkdownEditorHandle>(null);
   const [description, setDescription] = useState("");
   const [criteria, setCriteria] = useState("");
   const [capabilityId, setCapabilityId] = useState("");
@@ -93,7 +98,7 @@ export default function GrowthChallengeModal({
     try {
       const content = {
         title: clean,
-        description,
+        description: descriptionEditor.current?.read() ?? description,
         criteria,
       };
       const structure = {
@@ -211,16 +216,12 @@ export default function GrowthChallengeModal({
 
       {setupBlock}
 
-      <label className="block space-y-1">
-        <span className="block text-caption text-muted">{t["growth.challengeDescription"]}</span>
-        <Textarea
-          className="w-full"
-          rows={3}
-          value={description}
-          placeholder={t["growth.challengeDescriptionPlaceholder"]}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </label>
+      <div>
+        <Suspense fallback={<Skeleton className="h-20" />}>
+          <MarkdownEditorField ref={descriptionEditor} allowObjects label={t["growth.challengeDescription"]} value={description}
+            placeholderText={t["growth.challengeDescriptionPlaceholder"]} onChange={setDescription} />
+        </Suspense>
+      </div>
     </>
   );
 

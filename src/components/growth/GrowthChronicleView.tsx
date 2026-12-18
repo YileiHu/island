@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { artifactDateKey, entryYear, queryChronicle } from "../../lib/objectViews";
+import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
+import { usePageScroll } from "../../lib/workspace/usePageScroll";
+import { useTidePhase } from "../../lib/useTidePhase";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NotebookText, Pencil, Plus, Sprout, Trash2 } from "lucide-react";
 import Button from "../Button";
 import { ToolbarCreateButton, ToolbarEditButton } from "../ToolbarControls";
@@ -15,7 +19,7 @@ import { useContextMenu } from "../../lib/useContextMenu";
 import { useToast } from "../../lib/toast";
 import { useToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useT } from "../../i18n";
-import { dateKey, localDateFromStamp, monthLabel } from "../../lib/dates";
+import { localDateFromStamp, monthLabel } from "../../lib/dates";
 import type {
   DiaryActivityEntry,
   DiaryEntrySummary,
@@ -52,9 +56,6 @@ import GrowthAnnualModal from "./GrowthAnnualModal";
 import GrowthChronicleEntryModal from "./GrowthChronicleEntryModal";
 import { ARTIFACT_KIND_KEYS } from "./labels";
 
-const artifactDateKey = (artifact: GrowthArtifact): string =>
-  artifact.createdOn ?? localDateFromStamp(artifact.createdAt);
-
 interface YearStats {
   upgrades: number;
   passed: number;
@@ -70,6 +71,7 @@ interface YearStats {
 }
 
 interface Props {
+  active: boolean;
   /** Bumped by the module root after every write, so the timeline refetches. */
   version: number;
   seasons: GrowthSeason[];
@@ -89,18 +91,7 @@ interface Props {
   /** A private diary vault exists but is locked: show activity metadata only. */
   diaryLocked?: boolean;
   diaryVaultPath?: string;
-  onOpenToday: () => void;
   onOpenDiaryEntry: (entry: DiaryEntrySummary) => void;
-}
-
-/** The year a season touches, so a season is shown in every year it spans. */
-function seasonInYear(season: GrowthSeason, year: number | null): boolean {
-  if (year === null) return true;
-  return season.startDate <= `${year}-12-31` && season.endDate >= `${year}-01-01`;
-}
-
-function entryYear(entry: GrowthChronicleEntry): number {
-  return Number(entry.month.slice(0, 4));
 }
 
 /** Entries arrive newest month first; group while preserving that order. */
@@ -550,6 +541,7 @@ function SeasonBadgeWall({
 }
 
 export default function GrowthChronicleView({
+  active,
   version,
   seasons,
   challenges,
@@ -566,7 +558,6 @@ export default function GrowthChronicleView({
   diaryReady = false,
   diaryLocked = false,
   diaryVaultPath = "",
-  onOpenToday,
   onOpenDiaryEntry,
 }: Props) {
   const { t, lang } = useT();
@@ -579,13 +570,17 @@ export default function GrowthChronicleView({
   const [snapshots, setSnapshots] = useState<GrowthSnapshot[]>([]);
   const [timelineLoaded, setTimelineLoaded] = useState(false);
   const [timelineFailed, setTimelineFailed] = useState(false);
+  const loadingPhase = useTidePhase(!timelineLoaded && !timelineFailed);
   const [attempt, setAttempt] = useState(0);
   const retryTimeline = () => {
     setTimelineFailed(false);
     setAttempt((value) => value + 1);
   };
   // Open on the current year; "all years" remains an explicit choice.
-  const [year, setYear] = useState<number | null>(new Date().getFullYear());
+  const { state: { filters: { year, month: selectedMonth } }, updateFilters } = useWorkspace();
+  const setYear = useCallback((year: number | null) => updateFilters({ year, month: null }), [updateFilters]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  usePageScroll(scrollRef, timelineLoaded ? "chronicle:" + year : null);
   const [annualOpen, setAnnualOpen] = useState(false);
   const [annualYear, setAnnualYear] = useState(() => new Date().getFullYear());
   const [entryModal, setEntryModal] = useState<{
@@ -721,28 +716,10 @@ export default function GrowthChronicleView({
     [years, t],
   );
 
-  const shownSeasons = useMemo(
-    () => seasons.filter((season) => seasonInYear(season, year)),
-    [seasons, year],
+  const { shownSeasons, selectedEntries, selectedArtifacts, selectedNote, passed, resolved, tasksDone } = useMemo(
+    () => queryChronicle({ seasons, annualNotes, chronicleEntries, artifacts, challenges }, tasks.completed, year),
+    [seasons, annualNotes, chronicleEntries, artifacts, challenges, tasks.completed, year],
   );
-  const selectedEntries = useMemo(
-    () =>
-      year === null
-        ? []
-        : chronicleEntries.filter((entry) => entry.month.startsWith(`${year}-`)),
-    [chronicleEntries, year],
-  );
-  const selectedArtifacts = useMemo(
-    () =>
-      year === null
-        ? []
-        : artifacts.filter(
-            (artifact) => artifactDateKey(artifact).slice(0, 4) === String(year),
-          ),
-    [artifacts, year],
-  );
-  const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
-  useEffect(() => setSelectedMonth(null), [year]);
   const months = useMemo(() => {
     const counts = new Map<string, number>();
     const add = (month: string) => counts.set(month, (counts.get(month) ?? 0) + 1);
@@ -753,8 +730,6 @@ export default function GrowthChronicleView({
     }));
   }, [selectedEntries, selectedArtifacts, lang]);
   const month = months.some((item) => item.key === selectedMonth) ? selectedMonth : null;
-  const selectedNote =
-    year === null ? null : annualNotes.find((note) => note.year === year) ?? null;
   const radarFrozen = year !== null && year < new Date().getFullYear();
   const radarAxes = useMemo(() => {
     if (year === null) return [];
@@ -784,39 +759,6 @@ export default function GrowthChronicleView({
     }
     return count;
   }, [year, snapshots]);
-  const passed = useMemo(
-    () =>
-      year === null
-        ? 0
-        : challenges.filter(
-            (challenge) =>
-              challenge.status === "passed" &&
-              challenge.resolvedOn?.startsWith(`${year}-`),
-          ).length,
-    [challenges, year],
-  );
-  const resolved = useMemo(
-    () =>
-      year === null
-        ? 0
-        : challenges.filter(
-            (challenge) =>
-              challenge.status !== "open" &&
-              challenge.resolvedOn?.startsWith(`${year}-`),
-          ).length,
-    [challenges, year],
-  );
-  const tasksDone = useMemo(
-    () =>
-      year === null
-        ? 0
-        : tasks.completed.filter(
-            (task) =>
-              task.completedAt !== null &&
-              localDateFromStamp(task.completedAt).startsWith(`${year}-`),
-          ).length,
-    [tasks.completed, year],
-  );
   // Derive the visible status from the live vault state and the year the rows
   // belong to, so neither a just-locked vault nor a year switch can paint the
   // previous frame's summaries while the effect catches up.
@@ -869,14 +811,6 @@ export default function GrowthChronicleView({
   const openEditEntry = useCallback((entry: GrowthChronicleEntry) => {
     setEntryModal({ open: true, entry, year: entryYear(entry) });
   }, []);
-
-  const openHeatmapEntry = (entry: DiaryEntrySummary) => {
-    if (entry.date === dateKey(new Date())) {
-      onOpenToday();
-      return;
-    }
-    onOpenDiaryEntry(entry);
-  };
 
   const confirmDeleteAnnual = async () => {
     if (!deletingAnnual) return;
@@ -955,7 +889,7 @@ export default function GrowthChronicleView({
         <ToolbarCreateButton label={t["growth.chronicle.addEntry"]} onClick={() => openNewEntry(year)} />
       ),
     };
-  }, [t, year, yearOptions, isBlank, timelineLoaded, openNewEntry, openAnnual]);
+  }, [t, year, yearOptions, isBlank, timelineLoaded, openNewEntry, openAnnual, setYear]);
   useToolbarContribution("growth:chronicle-actions", toolbar);
 
   if (!timelineLoaded) {
@@ -971,6 +905,8 @@ export default function GrowthChronicleView({
         />
       );
     }
+    // A fast timeline read should never paint a full-page skeleton.
+    if (loadingPhase === "blank") return null;
     return (
       <div className="space-y-8 overflow-hidden px-[clamp(16px,3%,44px)] py-6" aria-busy>
         <Skeleton className="h-28 w-full" />
@@ -983,7 +919,7 @@ export default function GrowthChronicleView({
   }
 
   return (
-    <div className="h-full overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable]">
+    <div ref={scrollRef} className={`h-full overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable] ${active ? "growth-view" : ""}`}>
       <div ref={contentRef} className="mx-auto min-h-full max-w-screen-2xl">
         {timelineFailed && (
           <RetryNotice message={t["growth.timelineFailed"]} onRetry={retryTimeline} />
@@ -1054,7 +990,7 @@ export default function GrowthChronicleView({
                 <GrowthDiaryHeatmap
                   year={year}
                   entries={diaryViewStatus === "ready" ? diaryEntries : diaryActivity}
-                  onOpenEntry={diaryViewStatus === "ready" ? openHeatmapEntry : undefined}
+                  onOpenEntry={diaryViewStatus === "ready" ? onOpenDiaryEntry : undefined}
                   locked={diaryViewStatus !== "ready"}
                 />
               </section>
@@ -1065,7 +1001,7 @@ export default function GrowthChronicleView({
                 <ChipTabs
                   items={months}
                   value={month}
-                  onChange={setSelectedMonth}
+                  onChange={month => updateFilters({ month })}
                   allLabel={t["growth.chronicle.all"]}
                   ariaLabel={t["growth.chronicle.entryMonth"]}
                   collapse

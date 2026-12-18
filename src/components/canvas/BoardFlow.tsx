@@ -1,3 +1,8 @@
+import { useObjectActions } from "../../lib/useObjectActions";
+import { draggedObject } from "../../lib/objectLinks";
+import { normalizePath } from "../../lib/paths";
+import { useT } from "../../i18n";
+import { useToast } from "../../lib/toast";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
@@ -116,11 +121,13 @@ interface Props {
   onEdgeContextMenu: (id: string, event: React.MouseEvent) => void;
   onPaneContextMenu: (event: React.MouseEvent, position: BoardInsertPosition) => void;
   onInsertAt: (position: BoardInsertPosition) => void;
+  canvasPath: string;
+  onDropTarget: (target: import("../../lib/canvas/model").CanvasTarget, position: BoardInsertPosition, id?: string) => void;
   onDropPreset: (preset: CanvasPreset, position: BoardInsertPosition) => void;
   onViewportChange: (viewport: CanvasViewport) => void;
 }
 
-interface Handlers {
+interface Handlers extends Pick<Props, "canvasPath" | "onDropTarget" | "onDropPreset"> {
   onSelectionChange: (nodeIds: string[], edgeIds: string[]) => void;
   onRenameGroup: (id: string) => void;
   onFocusItem: () => void;
@@ -136,7 +143,6 @@ interface Handlers {
   onEdgeContextMenu: (id: string, event: React.MouseEvent) => void;
   onPaneContextMenu: (event: React.MouseEvent, position: BoardInsertPosition) => void;
   onInsertAt: (position: BoardInsertPosition) => void;
-  onDropPreset: (preset: CanvasPreset, position: BoardInsertPosition) => void;
   onViewportChange: (viewport: CanvasViewport) => void;
 }
 
@@ -168,7 +174,7 @@ function FlowInner({
   onEdgeContextMenu,
   onPaneContextMenu,
   onInsertAt,
-  onDropPreset,
+  canvasPath, onDropTarget, onDropPreset,
   onViewportChange,
 }: Props) {
   const { values } = useSettings();
@@ -194,7 +200,7 @@ function FlowInner({
     onEdgeContextMenu,
     onPaneContextMenu,
     onInsertAt,
-    onDropPreset,
+    canvasPath, onDropTarget, onDropPreset,
     onViewportChange,
   });
   handlers.current = {
@@ -213,7 +219,7 @@ function FlowInner({
     onEdgeContextMenu,
     onPaneContextMenu,
     onInsertAt,
-    onDropPreset,
+    canvasPath, onDropTarget, onDropPreset,
     onViewportChange,
   };
 
@@ -462,13 +468,35 @@ function FlowInner({
     handlers.current.onInsertAt(position);
   }, [insertSignal, screenToFlowPosition]);
 
+  const toast = useToast();
+  const { t } = useT();
+  const actions = useObjectActions();
   const handleDragOver = useCallback((event: React.DragEvent<HTMLDivElement>) => {
-    if (!event.dataTransfer.types.includes(PRESET_MIME)) return;
+    const target = draggedObject(event.dataTransfer);
+    if (!event.dataTransfer.types.includes(PRESET_MIME) && !target) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
   }, []);
 
   const handleDrop = useCallback((event: React.DragEvent<HTMLDivElement>) => {
+    const target = draggedObject(event.dataTransfer);
+    if (target) {
+      event.preventDefault();
+      event.stopPropagation();
+      const source = draggedObject(event.dataTransfer, true);
+      if (!source) return;
+      const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+      const id = (event.target as HTMLElement).closest(".react-flow__node")?.getAttribute("data-id") ?? undefined;
+      const path = handlers.current.canvasPath;
+      void actions.lookup(source).then(async entry => {
+        if (!entry || !wrapperRef.current || path !== handlers.current.canvasPath) return;
+        if (entry.hint && normalizePath(entry.hint.path) === normalizePath(path)) return toast(t["global.missing"], "error");
+        const uri = await actions.link(entry);
+        if (uri && wrapperRef.current && path === handlers.current.canvasPath)
+          handlers.current.onDropTarget({ kind: "object", uri, title: entry.title }, position, id);
+      });
+      return;
+    }
     const raw = event.dataTransfer.getData(PRESET_MIME);
     if (!raw) return;
     event.preventDefault();
@@ -481,7 +509,7 @@ function FlowInner({
     if (!preset || typeof preset.width !== "number" || typeof preset.height !== "number") return;
     const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
     handlers.current.onDropPreset(preset, position);
-  }, [screenToFlowPosition]);
+  }, [screenToFlowPosition, toast, t, actions]);
 
   const handleDoubleClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     if (drawGroupMode) return;

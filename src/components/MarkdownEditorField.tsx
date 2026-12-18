@@ -1,3 +1,5 @@
+import { useMarkdownObjects } from "../lib/useMarkdownObjects";
+import ObjectReferences from "./ObjectReferences";
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type MouseEventHandler, type Ref, type RefObject } from "react";
 import { EditorState, Prec, Transaction, type Text } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
@@ -42,6 +44,7 @@ interface Props {
   extensions?: (onSave: () => void) => ReturnType<typeof buildExtensions>;
   onContextMenu?: MouseEventHandler<HTMLDivElement>;
   /** Hide the built-in header insert button; callers can open it via the handle. */
+  allowObjects?: boolean;
   showInsert?: boolean;
 }
 
@@ -49,6 +52,7 @@ export default function MarkdownEditorField(props: Props) {
   const { t } = useT();
   const { get } = useSettings();
   const { resolvedMode } = useTheme();
+  const objects = useMarkdownObjects(!!props.allowObjects);
   const showToast = useToast();
   const { onContextMenu } = useContextMenu();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -109,10 +113,10 @@ export default function MarkdownEditorField(props: Props) {
             standaloneMarkdown.of(true),
             ...buildExtensions({
               assetCtx: { vaultPath: "", noteDir: "" },
-              onOpenWikilink: () => {},
-              onOpenEmbed: () => {},
+              ...objects.hooks,
               onOpenLink: (url) => {
-                if (/^(https?:|mailto:)/i.test(url)) void window.desktop.openUrl(url);
+                if (/^island:/i.test(url)) objects.follow(url);
+                else if (/^(https?:|mailto:)/i.test(url)) void window.desktop.openUrl(url);
               },
               renderInline: renderInlineStandaloneMarkdown,
               blockLabels: () => ({ codeLines: (count) => t["blockCode.lines"].replace("{count}", String(count)) }),
@@ -170,7 +174,7 @@ export default function MarkdownEditorField(props: Props) {
       showToast(t["insert.positionUnavailable"], "error");
       return;
     }
-    if (item.kind !== "code" && item.kind !== "table" && item.kind !== "link") return;
+    if (item.kind !== "object" && item.kind !== "code" && item.kind !== "table" && item.kind !== "link") return;
     applyInsertContent(view, view.state.selection.main.head, item, false);
   };
 
@@ -191,7 +195,9 @@ export default function MarkdownEditorField(props: Props) {
         }}
         onContextMenu={props.onContextMenu ?? handleContextMenu} />
       {props.hint && <p className="mt-1 text-caption text-faint">{props.hint}</p>}
-      {insertionDoc && <InsertModal onInsert={insert} onClose={() => setInsertionDoc(null)} />}
+      {objects.quick && <InsertModal {...objects.quick} />}
+      {objects.enabled && <ObjectReferences root={hostRef} editor={viewRef} />}
+      {insertionDoc && <InsertModal allowObjects={objects.enabled} onInsert={insert} onClose={() => setInsertionDoc(null)} />}
     </>
   );
 }

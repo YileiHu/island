@@ -11,7 +11,7 @@ import {
   setTableColumnWidths, tableStructureFromSession, type TableStructureOp,
 } from "../blockActions";
 import { blockSession } from "../blockState";
-import type { ContainerSpec } from "./types";
+import type { BlockSpec } from "./types";
 import { deleteContainer, runContainerCommand } from "../containerCommand";
 
 const icon = (Icon: LucideIcon) => createElement(Icon, { size: 14 });
@@ -31,7 +31,7 @@ function cellAt(
   return { row, col };
 }
 
-export const tableContainer: ContainerSpec = {
+export const tableContainer: BlockSpec = {
   kind: "table",
   presentation: "align",
   container: true,

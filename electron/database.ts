@@ -1,8 +1,9 @@
+import { formatObjectUri } from "../src/shared/objectUri";
 import { escapeLike } from "./searchText";
 import Database from "better-sqlite3";
 import path from "path";
 import fs from "fs";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { app } from "electron";
 import { isPathInside } from "./paths";
 import { DB_FILE } from "./userDataProfile";
@@ -143,6 +144,7 @@ export function initDatabase(): void {
 
     CREATE TABLE IF NOT EXISTS growth_capabilities (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      uid TEXT NOT NULL,
       domain_id INTEGER NOT NULL,
       name TEXT NOT NULL,
       level INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 6),
@@ -187,6 +189,7 @@ export function initDatabase(): void {
 
     CREATE TABLE IF NOT EXISTS growth_seasons (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      uid TEXT NOT NULL,
       title TEXT NOT NULL,
       start_date TEXT NOT NULL,
       end_date TEXT NOT NULL,
@@ -217,6 +220,7 @@ export function initDatabase(): void {
 
     CREATE TABLE IF NOT EXISTS growth_challenges (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      uid TEXT NOT NULL,
       capability_id INTEGER,
       season_id INTEGER,
       title TEXT NOT NULL,
@@ -239,6 +243,7 @@ export function initDatabase(): void {
 
     CREATE TABLE IF NOT EXISTS growth_artifacts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      uid TEXT NOT NULL,
       capability_id INTEGER,
       challenge_id INTEGER,
       title TEXT NOT NULL,
@@ -254,8 +259,16 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_growth_artifacts_cap
       ON growth_artifacts(capability_id, created_at DESC);
 
+    CREATE TABLE IF NOT EXISTS object_relations (
+      left_uri TEXT NOT NULL,
+      right_uri TEXT NOT NULL,
+      PRIMARY KEY (left_uri, right_uri),
+      CHECK (left_uri < right_uri)
+    );
+
     CREATE TABLE IF NOT EXISTS growth_tasks (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      uid TEXT NOT NULL,
       title TEXT NOT NULL,
       notes TEXT NOT NULL DEFAULT '',
       capability_id INTEGER,
@@ -377,6 +390,18 @@ export function initDatabase(): void {
     // Their cover rows would otherwise keep the files alive forever; the startup
     // sweep in the main process deletes files no row references.
     db.exec("DELETE FROM growth_media WHERE owner_type = 'season'");
+    // Keep local integer foreign keys. Only the UID crosses a backup boundary.
+    for (const table of ["growth_capabilities", "growth_challenges", "growth_artifacts", "growth_tasks", "growth_seasons"]) {
+      const columns = db.pragma(`table_info(${table})`) as { name: string }[];
+      if (!columns.some(column => column.name === "uid")) {
+        db.exec(`ALTER TABLE ${table} ADD COLUMN uid TEXT NOT NULL DEFAULT ''`);
+      }
+      const assign = db.prepare(`UPDATE ${table} SET uid = ? WHERE id = ?`);
+      for (const row of db.prepare(`SELECT id FROM ${table} WHERE uid = ''`).all() as { id: number }[]) {
+        assign.run(randomUUID(), row.id);
+      }
+      db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_${table}_uid ON ${table}(uid)`);
+    }
     // Seasons are fixed quarters now. Rows created before that rule keep
     // whatever dates they were given, so snap each one to the quarter its start
     // date falls in. Idempotent: an aligned row maps to itself, so this is a
@@ -674,13 +699,6 @@ export function findPdfDocumentByRelPath(repoPath: string, relPath: string): Pdf
   return row ? toPdfDocument(row) : null;
 }
 
-export function findPdfDocumentByTitle(repoPath: string, title: string): PdfDocument | null {
-  const row = db
-    .prepare("SELECT * FROM pdf_documents WHERE repo_path = ? AND title = ? COLLATE NOCASE LIMIT 1")
-    .get(repoPath, title) as PdfDocumentRow | undefined;
-  return row ? toPdfDocument(row) : null;
-}
-
 export function updatePdfCover(id: number, coverPath: string, pageCount: number | null): number {
   db.prepare(`
     UPDATE pdf_documents
@@ -772,6 +790,7 @@ interface GrowthDomainRow {
 }
 
 interface GrowthCapabilityRow {
+  uid: string;
   id: number;
   domain_id: number;
   name: string;
@@ -820,6 +839,7 @@ function toGrowthDomain(row: GrowthDomainRow): GrowthDomain {
 function toGrowthCapability(row: GrowthCapabilityRow): GrowthCapability {
   return {
     id: row.id,
+    uid: row.uid,
     domainId: row.domain_id,
     name: row.name,
     level: row.level,
@@ -859,6 +879,7 @@ function toGrowthSnapshot(row: GrowthSnapshotRow): GrowthSnapshot {
 }
 
 interface GrowthSeasonRow {
+  uid: string;
   id: number;
   title: string;
   start_date: string;
@@ -875,6 +896,7 @@ interface GrowthSeasonRow {
 }
 
 interface GrowthChallengeRow {
+  uid: string;
   id: number;
   capability_id: number | null;
   season_id: number | null;
@@ -894,6 +916,7 @@ interface GrowthChallengeRow {
 }
 
 interface GrowthArtifactRow {
+  uid: string;
   id: number;
   capability_id: number | null;
   challenge_id: number | null;
@@ -944,6 +967,7 @@ interface GrowthChronicleEntryRow {
 function toGrowthSeason(row: GrowthSeasonRow): GrowthSeason {
   return {
     id: row.id,
+    uid: row.uid,
     title: row.title,
     startDate: row.start_date,
     endDate: row.end_date,
@@ -963,6 +987,7 @@ function toGrowthSeason(row: GrowthSeasonRow): GrowthSeason {
 function toGrowthChallenge(row: GrowthChallengeRow): GrowthChallenge {
   return {
     id: row.id,
+    uid: row.uid,
     capabilityId: row.capability_id,
     capabilityName: row.capability_name ?? "",
     seasonId: row.season_id,
@@ -991,6 +1016,7 @@ function toGrowthArtifact(row: GrowthArtifactRow, media: GrowthMediaRow[] = []):
   const coverRow = media.find((entry) => entry.is_cover === 1) ?? media[0];
   return {
     id: row.id,
+    uid: row.uid,
     capabilityId: row.capability_id,
     capabilityName: row.capability_name ?? "",
     challengeId: row.challenge_id,
@@ -1016,7 +1042,7 @@ const GROWTH_CHALLENGE_SELECT = `
 `;
 
 const GROWTH_ARTIFACT_SELECT = `
-  SELECT a.id, a.capability_id, a.challenge_id, a.title, a.kind, a.note, a.body,
+  SELECT a.id, a.uid, a.capability_id, a.challenge_id, a.title, a.kind, a.note, a.body,
          a.created_on, a.ended_on, a.created_at, cap.name AS capability_name
   FROM growth_artifacts a
   LEFT JOIN growth_capabilities cap ON cap.id = a.capability_id
@@ -1245,10 +1271,11 @@ export function createGrowthCapability(input: GrowthCapabilityInput): GrowthCapa
   db.transaction(() => {
     id = db.prepare(`
       INSERT INTO growth_capabilities
-        (domain_id, name, level,
+        (uid, domain_id, name, level,
          target_level, target_date, evidence_definition, insights_json, sort_order)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
+      randomUUID(),
       domainId,
       name,
       level,
@@ -1868,8 +1895,8 @@ function ensureGrowthSeasonFor(day: string): boolean {
   const year = seasonQuarterYear(day);
   const quarter = seasonQuarterOf(day);
   const range = seasonQuarterRange(year, quarter);
-  db.prepare("INSERT INTO growth_seasons (title, start_date, end_date) VALUES (?, ?, ?)")
-    .run(seasonQuarterName(year, quarter), range.startDate, range.endDate);
+  db.prepare("INSERT INTO growth_seasons (uid, title, start_date, end_date) VALUES (?, ?, ?, ?)")
+    .run(randomUUID(), seasonQuarterName(year, quarter), range.startDate, range.endDate);
   return true;
 }
 
@@ -1929,9 +1956,10 @@ export function createGrowthChallenge(input: GrowthChallengeInput): GrowthChalle
   ).get(seasonId) as { next: number };
   const id = db.prepare(`
     INSERT INTO growth_challenges
-      (capability_id, season_id, title, description, criteria, difficulty_level, sort_order)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+      (uid, capability_id, season_id, title, description, criteria, difficulty_level, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
+    randomUUID(),
     capabilityId,
     seasonId,
     title,
@@ -2096,9 +2124,10 @@ export function createGrowthArtifact(input: GrowthArtifactInput): GrowthArtifact
   const id = db.transaction(() => {
     const artifactId = db.prepare(`
       INSERT INTO growth_artifacts
-        (capability_id, challenge_id, title, kind, note, body, created_on, ended_on)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        (uid, capability_id, challenge_id, title, kind, note, body, created_on, ended_on)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
+      randomUUID(),
       capabilityId,
       challengeId,
       title,
@@ -2215,6 +2244,7 @@ export function deleteGrowthArtifact(id: number): string[] {
 
 // ---- Growth: tasks (P2) ----
 interface GrowthTaskRow {
+  uid: string;
   id: number;
   title: string;
   notes: string;
@@ -2239,6 +2269,7 @@ const GROWTH_TASK_SELECT = `
 function toGrowthTask(row: GrowthTaskRow): GrowthTask {
   return {
     id: row.id,
+    uid: row.uid,
     title: row.title,
     notes: row.notes,
     capability:
@@ -2298,6 +2329,32 @@ export function getGrowthTasks(completedLimit = -1): GrowthTasksPayload {
   return { open: open.map(toGrowthTask), completed: completed.map(toGrowthTask) };
 }
 
+export function relationPairs(): [string, string][] {
+  return db.prepare("SELECT left_uri, right_uri FROM object_relations").raw().all() as [string, string][];
+}
+
+export function changeRelations(pairs: [string, string][], remove = false) {
+  const statement = db.prepare(remove
+    ? "DELETE FROM object_relations WHERE left_uri = ? AND right_uri = ?"
+    : "INSERT OR IGNORE INTO object_relations (left_uri, right_uri) VALUES (?, ?)");
+  return db.transaction(() => {
+    let changed = 0;
+    for (const [a, b] of pairs) {
+      if (a === b) throw Error("SELF_RELATION");
+      changed += statement.run(...(a < b ? [a, b] : [b, a])).changes;
+    }
+    return changed;
+  })();
+}
+
+export function addRelatedTask(input: GrowthTaskInput, uri: string) {
+  return db.transaction(() => {
+    const task = addGrowthTask(input);
+    changeRelations([[uri, formatObjectUri({ kind: "task", uid: task.uid })]]);
+    return task;
+  })();
+}
+
 export function addGrowthTask(input: GrowthTaskInput): GrowthTask {
   const title = normalizeGrowthName(input.title);
   const notes = String(input.notes ?? "").trim();
@@ -2317,16 +2374,18 @@ export function addGrowthTask(input: GrowthTaskInput): GrowthTask {
   const links = normalizeGrowthTaskLinks(challengeId, capabilityId);
   capabilityId = links.capabilityId;
   const id = db.prepare(`
-    INSERT INTO growth_tasks (title, notes, capability_id, challenge_id, scheduled_date, due_date)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(title, notes, capabilityId, links.challengeId, scheduledDate, dueDate)
+    INSERT INTO growth_tasks (uid, title, notes, capability_id, challenge_id, scheduled_date, due_date)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(randomUUID(), title, notes, capabilityId, links.challengeId, scheduledDate, dueDate)
     .lastInsertRowid as number;
   return getGrowthTaskOrThrow(id);
 }
 
 export function mobileTaskSnapshot(task: GrowthTask): MobileTaskSnapshot {
-  const { id, title, scheduledDate, dueDate, completedAt } = task;
-  const revision = createHash("sha256").update(JSON.stringify(task)).digest("hex");
+  // The desktop-only identity migration must not invalidate pending Android edits.
+  const { uid: _uid, ...revisionFields } = task;
+  const { id, title, scheduledDate, dueDate, completedAt } = revisionFields;
+  const revision = createHash("sha256").update(JSON.stringify(revisionFields)).digest("hex");
   return { id, title, scheduledDate, dueDate, completedAt, revision };
 }
 
@@ -2711,7 +2770,7 @@ export function exportGrowthBackup(): GrowthBackup {
 
   return {
     format: "growth-backup",
-    version: 5,
+    version: 6,
     exportedAt: new Date().toISOString(),
     appVersion: app.getVersion(),
     domains: domainRows.map(toGrowthDomain),
@@ -2826,11 +2885,12 @@ function restoreGrowthRows(
       sortByDomain.set(domainId, sortOrder + 1);
       const id = db.prepare(`
         INSERT INTO growth_capabilities
-          (domain_id, name, level,
+          (uid, domain_id, name, level,
            target_level, target_date, evidence_definition, insights_json,
            last_evidence_at, last_reviewed_at, sort_order, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
+        cap.uid,
         domainId,
         backupText(cap.name).trim() || "未命名能力",
         backupInt(cap.level, "capability level", 1, 6),
@@ -2856,9 +2916,10 @@ function restoreGrowthRows(
       const range = seasonQuarterRange(seasonQuarterYear(startDate), seasonQuarterOf(startDate));
       const id = db.prepare(`
         INSERT INTO growth_seasons
-          (title, start_date, end_date, closed_at, outcome, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+          (uid, title, start_date, end_date, closed_at, outcome, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       `).run(
+        season.uid,
         backupText(season.title).trim() || "未命名赛季",
         range.startDate,
         range.endDate,
@@ -2923,11 +2984,12 @@ function restoreGrowthRows(
         : backupInt(challenge.sortOrder, "challenge order", 0, Number.MAX_SAFE_INTEGER);
       const id = db.prepare(`
         INSERT INTO growth_challenges
-          (capability_id, season_id, title, description, criteria,
+          (uid, capability_id, season_id, title, description, criteria,
            reflection, body, difficulty_level, status,
            resolved_on, sort_order, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
+        challenge.uid,
         backupRef(capabilities, challenge.capabilityId, "challenge capability"),
         backupRef(seasons, challenge.seasonId, "challenge season"),
         backupText(challenge.title).trim() || "未命名挑战",
@@ -2952,10 +3014,11 @@ function restoreGrowthRows(
       const gallery = resolveArtifactGallery(mappedCover, mappedImages);
       const id = db.prepare(`
         INSERT INTO growth_artifacts
-          (capability_id, challenge_id, title, kind, note, body,
+          (uid, capability_id, challenge_id, title, kind, note, body,
            created_on, ended_on, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
+        artifact.uid,
         backupRef(capabilities, artifact.capabilityId, "artifact capability"),
         backupRef(challenges, artifact.challengeId, "artifact challenge"),
         backupText(artifact.title).trim() || "未命名作品",
@@ -2981,9 +3044,10 @@ function restoreGrowthRows(
       const oldId = backupInt(task.id, "task id", 1, Number.MAX_SAFE_INTEGER);
       const id = db.prepare(`
         INSERT INTO growth_tasks
-          (title, notes, capability_id, challenge_id, scheduled_date, due_date, completed_at, first_completed_at, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          (uid, title, notes, capability_id, challenge_id, scheduled_date, due_date, completed_at, first_completed_at, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
+        task.uid,
         backupText(task.title).trim() || "未命名任务",
         backupText(task.notes),
         backupRef(capabilities, task.capability?.id, "task capability"),

@@ -1,5 +1,3 @@
-export type { GrowthViewKey } from "../../lib/workspace/types";
-
 /** Prefill for a new work, e.g. opened from a challenge or a capability. */
 export interface GrowthArtifactDefaults {
   capabilityId?: number | null;
@@ -10,6 +8,7 @@ export interface GrowthArtifactDefaults {
 
 /** Prefill for a new task, e.g. opened from a challenge or a capability. */
 export interface GrowthTaskDefaults {
+  relatedUri?: string;
   capabilityId?: number | null;
   challengeId?: number | null;
 }

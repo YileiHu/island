@@ -52,7 +52,7 @@ export default function GrowthArtifactBodyModal({ value, onCommit, onClose }: Pr
         }
       >
         <Suspense fallback={<Skeleton className="h-80" />}>
-          <MarkdownEditorField ref={editor} autoFocus focusRef={bodyFocusRef} value={draft}
+          <MarkdownEditorField allowObjects ref={editor} autoFocus focusRef={bodyFocusRef} value={draft}
             className="h-80 overflow-y-auto" showInsert={false}
             placeholderText={t["growth.artifactBodyPlaceholder"]} hint={t["growth.markdownHint"]}
             onChange={setDraft} onSave={(next) => commit(next)} />

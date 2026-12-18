@@ -8,17 +8,17 @@
 ## 1. 资料库-笔记
 
 **入口**
-- `src/components/library/LibraryView.tsx`：按 `workspace.library.kind`（`note` / `pdf` / `canvas`）渲染内容区，侧栏 `LibrarySidebar` 经 `ModuleSidebar` Portal 进全高槽位（`src/components/AppSidebarSlot.tsx`）。
+- `src/components/library/LibraryView.tsx`：按 `workspace.library.kind`（`note` / `pdf` / `canvas`）渲染内容区。`AppSidebar` 直接挂载 `LibrarySidebar`，两列共用 `LibraryDragScope`。
 - `src/components/library/LibraryDataProvider.tsx`：一次装配 `useNoteLibrary`、`usePdfDocuments`、`usePdfCollections`、`useCanvasLibrary`、`useCanvasGroups`，组件用 `useLibraryData()` 取。
 - 笔记内容 `NoteLibraryContent`；收藏集状态 `src/components/useCollections.ts`；收藏集详情与分组拖拽 `src/components/CollectionDetail.tsx`；共享类型 `src/components/collectionTypes.ts`。
 
 **主流程**
-1. 切库：`useNoteLibrary` 用 `getVaultLibrarySummary` 一次拿到 notes + collections 后同批提交（`notes` / `collections` / `dataVaultPath` / `shownVaultPath` 必须一起 set）。
-2. 冷启动走 `initialLoading` 全屏 spinner；暖切换（已有数据）保留旧库数据变暗，超过 150ms 才显示 `vault.switching`，避免快切闪烁。
-3. 扫描：主进程 watcher 800ms 防抖 → `scanVaultIncremental` 按 mtime 差量 → `vault:updated` 推 `NoteListChanges`；渲染层 `mergeNoteChanges` 就地 patch（保留行对象身份），搜索态改为重新查询。
+1. 切库：`useNoteLibrary` 以规范路径维护最近访问的 5 份仓库快照，包含完整笔记摘要、收藏集、选中项和独立的搜索结果。私密库及未完成扫描的快照在切离时清除，锁定或移除也清除。侧栏和正文共读快照，显式点击子项优先于上次选择。收藏集视图复用路径和归属索引，跳过全部笔记排序。
+2. 未命中用 `getVaultLibrarySummary` 同批提交笔记、收藏集与归属；首载用 `TideLoader`，有旧普通库时保留只读内容，150ms 后才提示切换。命中直接展示，停留 450ms 后静默校验摘要，切离取消校验，保留请求期间发生的本地修改。
+3. 扫描：主进程 watcher 800ms 防抖 → `scanVaultIncremental` 按 mtime 差量 → `vault:updated` 推 `NoteListChanges`；`mergeNoteChanges` 按所属库更新已缓存列表，保留未变行的对象身份。无差量时刷新当前库或失效对应非当前快照。搜索单独查询，禁止用筛选结果自愈收藏集。
 4. 笔记库漏斗按标题筛选（`searchNotes` / `vault:search`），上限来自 `search_result_limit`。收藏集和私密库不显示该控件。正文检索统一进入全局搜索的笔记分类，可按库、标题或正文缩小范围。
 5. 收藏集：侧车文件 `.vault-meta/collections.json`（`note-collections:load/save`）；`useCollections` 提供 CRUD、分组、跨收藏集**移动**、批量移动/移出/删除；写入经 `src/lib/useDebouncedJsonPersist.ts` 防抖；删除收藏集可用 toast 的撤销快照恢复。读取时由主进程 `dedupeNoteCollections` 做唯一归属归一化。
-6. 拖拽：`LibraryView` 和常驻侧栏共用的 `DndContext` 处理「笔记 → 侧栏收藏集」与收藏集排序；`CollectionDetail` 内是组卡片排序、笔记在「未分组/组」之间移动与组内排序，id 约定 `group-<id>` / `note-<relPath>` / `coll-<id>`。侧栏顶部的库入口不参与拖拽。
+6. 拖拽：`LibraryView` 和常驻侧栏共用的 `DndContext` 处理「笔记 → 侧栏收藏集」与收藏集排序；`CollectionDetail` 内是组卡片排序、笔记在「未分组/组」之间移动与组内排序，id 约定 `group-<id>` / `note-<relPath>` / `coll-<id>`。树形侧栏的仓库父行不参与拖拽。
 7. 多选：所有资料库列表共用 `useMultiSelect`（`src/lib/useMultiSelect.ts`）+ `SelectModeButton` + `BatchActionBar`；`scopeKey` 管换库/换收藏集/搜索/集合时的自动退出，`keys` 管剪枝、全选与 `Shift` 区间。各来源的批量动作：笔记 = 移动到收藏集 / 移出收藏集 / 回收站（`trashFiles` 后对成功项补 `deleteNotes`，再 `removeDocs` 只关成功项的标签）；白板库 = 移动到分类 / 移出分类 / 回收站；PDF = 移动到收藏集 / 移出 / `deletePdfDocuments`（逐条 `resources:delete`）。
 8. 重命名/回收站：`renameNote` 改名时更新收藏集侧车。成功后 `updateNotePaths` 同步内存路径、`updateDoc` 同步标签路径和标题。单条删除先 `trashFile` 再 `deleteNotes`。
 
@@ -33,7 +33,8 @@
 **常见改动点**
 - 新增收藏集操作 → `useCollections` 加 handler，再接到 `LibrarySidebar` 库名右侧的 ＋（笔记/PDF 共用 `SidebarSectionHeading`）；工具栏不再有「新建收藏集」。XOR 由 `handleMoveNote` / `handleMoveNoteDirect` 维护。
 - 多选/批量动作 → 复用 `useMultiSelect` + `BatchActionBar`（动作写成 `BatchAction[]`），不要在页面里重写选择状态；约定见 [ui-kit](../guides/ui-kit.md) 的「多选」。
-- 笔记平铺列表用 `ItemRow`，行高与虚拟列表估值同为 44px。标题旁显示相对目录，窄栏依次收起标签、收藏集和修改时间。收藏集用 `Badge`，颜色经 `collectionColorByName` / `resolveTagColor`。标题与正文检索复用 `SearchHighlight`。
+- 笔记平铺列表用 `ItemRow`，行高与虚拟列表估值同为 44px。标题旁显示相对目录，窄栏依次收起标签、收藏集和修改时间。收藏集用 `Badge`，按笔记相对路径取所属收藏集。标题与正文检索复用 `SearchHighlight`。
+- 笔记与 PDF 收藏集在侧栏右键菜单里选色，保存到各自收藏集的可选 `color` 字段。恢复默认会清除此字段。侧栏、拖拽预览、笔记徽章和 PDF 卡片统一经 `collectionColor(color)` 取色，默认靛青，改名不改变颜色。
 - 搜索语义 → 本库标题用 `searchNotes`，跨库检索见 `electron/searchWorker.ts`。
 
 **验证**
@@ -54,7 +55,7 @@
    - [文档视口](renderer.md#文档视口) 按行虚拟化，跳转用 `scrollToIndex`。
 5. 排序/搜索：`usePdfLibrary` 支持 title/added/modified/pages + 升降序，默认方向随字段（title 升，其余降），同分用标题自然序兜底；搜索匹配标题与相对路径，上限 `search_result_limit`。
 6. 收藏集：`<repo>/.vault-meta/pdf-collections.json`，选中项记 `last_pdf_coll_<repoPath>`；一条 PDF 最多属于一个收藏集（读取时 `dedupePdfCollections` 去重，写入走「移动」语义）；读取时校验界面所在库，切库前待保存的改动仍写回原库；库页仅在索引经完整扫描确认后调 `pruneMissing` 清掉已不存在的成员；「PDF 卡片拖到侧栏收藏集」由 `LibraryView` 的 `DndContext` 处理，拖放即移动。
-7. 嵌入：笔记里指向 PDF 的嵌入由 `src/components/embeds/loader.ts` 调 `resolvePdfEmbed`（主进程按相对路径或标题定位单行），`src/components/embeds/EmbedCard.tsx` 用 `pdfCoverUrl` 显示封面。
+7. 对象预览：`ObjectReferences` 通过对象 URI 解析 PDF，按根和绝对路径匹配当前库的文档，`EmbedCard` 用 `pdfCoverUrl` 显示封面。目标缺失时不按标题查找替代文件。
 8. 删除：卡片菜单 → `deletePdfDocuments`（回收站 + 删行 + 删封面），成功后 `removeDocs` 关标签。
 
 **不变量**
@@ -162,7 +163,7 @@
 
 **主流程**
 1. changelog 每条含 `version/date/summary`，细节二选一：`highlights`（图标 + `palette` 卡片）或 `changes`（平铺列表）；最新版本在最前，首次挂载默认全部折叠，离开再回来保留滚动位置和展开状态。
-2. 侧栏按**大版本**（0.1 / 0.2 / 0.5 / 1.0）列出，每个大版本是一页；选中后正文按倒序显示该大版本下的所有 patch 版本（如 0.1.3 / 0.1.2 / 0.1.1 / 0.1.0），切换大版本回到页顶。
+2. 工具栏按版本系列选择（如 2.3），2.0 之前的系列归入历史版本。正文倒序显示系列内的补丁版本，切换系列回到页顶。
 3. splash 固定展示 logo、`ISLAND`、`splash.tagline` 与三个跳动点。
 
 **不变量**
@@ -171,9 +172,10 @@
 
 **常见改动点**
 - 发版：加一条 entry（`summary` 必填，大功能用 `highlights`），同步 `package.json` 版本号。
+- 公告写法：按重点组织，一个重点只占一张卡片（同一主题不拆成多张，如统一对象体系与其引用、关系合为一张）；其余细节与兼容说明放 `changes`。
 
 **验证**
-- `npm run verify` 通过；打开变更日志能看到新版本并展开；侧栏可切换大版本，切走再回来保留阅读位置；冷启动看到 splash 且在数据就绪后消失。
+- `npm run verify` 通过；打开变更日志能看到新版本并展开；工具栏可切换版本，切走再回来保留阅读位置；冷启动看到 splash 且在数据就绪后消失。
 
 ## 跨域不变量
 

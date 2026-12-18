@@ -12,7 +12,7 @@ import { SEASON_RANKS, seasonRankDisplayIndex, seasonRankTotal, seasonPrestige }
 import { seasonTitleStyle } from "../../lib/displayTitle";
 import DiamondRule, { ChapterMark } from "../DiamondRule";
 import DisplayTitle from "../DisplayTitle";
-import GrowthRankBadge from "./GrowthRankBadge";
+import GrowthRankBadge from "../GrowthRankBadge";
 import GrowthRankGuideModal from "./GrowthRankGuideModal";
 import GrowthRankProgress, { GrowthRankStatus } from "./GrowthRankProgress";
 import GrowthSeasonStars from "./GrowthSeasonStars";
@@ -64,6 +64,7 @@ export default function GrowthSeasonRankCard({
             style={{ color: palette.name }}
           >
             <div
+              data-season-badge
               role="button"
               tabIndex={0}
               aria-label={`${tier} · ${t["growth.rankGuide.open"]}`}
@@ -82,7 +83,7 @@ export default function GrowthSeasonRankCard({
                 settled={settled}
                 stars={prestige.star}
                 index={index}
-                className="w-full motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:scale-[1.02]"
+                className="w-full !animate-none motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:scale-[1.02]"
               />
             </div>
             <div className="mt-2 flex w-full items-center justify-center gap-2">

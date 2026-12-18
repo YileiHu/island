@@ -1,3 +1,4 @@
+import { fileLocation, fileTab } from "../objects";
 import type { GrowthState } from "../../shared/models";
 import { BookOpen, FileText, Flag, Frame, Images, Megaphone, Radar, Settings, type LucideIcon } from "lucide-react";
 import type { Translation } from "../../i18n/zh";
@@ -9,12 +10,13 @@ import {
 } from "./types";
 
 export function resolveGrowthTab(data: GrowthState | null, tab: GrowthTab) {
-  const matches = (item: { id: number; createdAt: string }) =>
-    item.id === tab.entityId && item.createdAt === tab.createdAt;
+  const matches = (item: { uid: string }) => item.uid === tab.uid;
+  const challenge = tab.detailKind === "challenge" ? data?.challenges.find(matches) : undefined;
+  const artifact = tab.detailKind === "artifact" ? data?.artifacts.find(matches) : undefined;
+  const linked = artifact && data?.challenges.find(item => item.id === artifact.challengeId);
   return {
     selected: tab.detailKind === "capability" ? data?.capabilities.find(matches) : undefined,
-    challenge: tab.detailKind === "challenge" ? data?.challenges.find(matches) : undefined,
-    artifact: tab.detailKind === "artifact" ? data?.artifacts.find(matches) : undefined,
+    challenge, artifact, seasonId: challenge?.seasonId ?? linked?.seasonId ?? null,
   };
 }
 
@@ -25,10 +27,6 @@ export const SYSTEM_PAGES = {
 
 interface RestoreContext {
   resume: boolean;
-  noteMaps: Map<string, Map<string, string>>;
-  canvasMaps: Map<string, Map<string, string>>;
-  pdfRepoPath: string;
-  pdfTitles: Map<string, string>;
   diaryVaultPath: string;
   diaryRestorePath: string;
 }
@@ -74,16 +72,16 @@ const definitions: Definitions = {
     reopen: async tab => {
       const { selected, challenge, artifact } = resolveGrowthTab(await window.desktop.getGrowthState(), tab);
       const title = selected?.name ?? challenge?.title ?? artifact?.title;
-      return title === undefined ? null : { ...tab, title };
+      const item = selected ?? challenge ?? artifact;
+      return title === undefined || !item ? null : makeGrowthTab(tab.detailKind, title, item.uid);
     },
-    serialize: ({ kind, detailKind, entityId, createdAt, title }) => ({ kind, detailKind, entityId, createdAt, title }),
-    // GrowthProvider reconciles against the first successful snapshot. A failed
+    serialize: ({ kind, detailKind, title, uid }) => ({ kind, detailKind, title, uid }),
+    // The record controller reconciles against the first successful snapshot. A failed
     // load must not invalidate otherwise recoverable tabs.
-    restore: ({ detailKind, entityId, createdAt, title }) => {
+    restore: ({ detailKind, title, uid }) => {
       if (detailKind !== "capability" && detailKind !== "challenge" && detailKind !== "artifact") return null;
-      if (typeof entityId !== "number" || !Number.isSafeInteger(entityId) || entityId <= 0
-        || typeof createdAt !== "string" || typeof title !== "string") return null;
-      return makeGrowthTab(detailKind, entityId, createdAt, title);
+      if (typeof title !== "string" || typeof uid !== "string" || !uid) return null;
+      return makeGrowthTab(detailKind, title, uid);
     },
   },
   note: {
@@ -93,30 +91,20 @@ const definitions: Definitions = {
       ? { module: "growth", subtitle: tab.path }
       : { module: "library", library: { kind: "note", vaultPath: tab.vaultPath }, itemPath: tab.path },
     belongsToVault: inVault,
-    update: (tab, patch) => makeNoteDoc(tab.vaultPath, patch.path ?? tab.path, patch.title ?? tab.title, tab.origin),
-    serialize: ({ kind, vaultPath, path, title, origin }) => ({ kind, vaultPath, path, title, origin }),
-    restore: ({ vaultPath, path, origin }, { noteMaps, diaryVaultPath, diaryRestorePath }) => {
-      if (typeof vaultPath !== "string" || typeof path !== "string") return null;
-      if (diaryVaultPath && isSameOrInsidePath(diaryVaultPath, path)) {
-        return diaryRestorePath === diaryVaultPath
-          ? makeNoteDoc(diaryRestorePath, path, diaryTabTitle(path), "diary") : null;
-      }
-      const title = noteMaps.get(normalizePath(vaultPath))?.get(normalizePath(path));
-      return title ? makeNoteDoc(vaultPath, path, title, origin === "diary" ? "diary" : undefined) : null;
-    },
+    update: (tab, patch) => ({ ...makeNoteDoc(tab.vaultPath, patch.path ?? tab.path, patch.title ?? tab.title, tab.origin), fileRef: tab.fileRef }),
+    serialize: ({ kind, vaultPath, path, title, origin, fileRef }) => ({ kind, vaultPath, path, title, origin, fileRef }),
+    restore: ({ path, origin }, { diaryVaultPath, diaryRestorePath }) =>
+      origin === "diary" && typeof path === "string" && diaryRestorePath && diaryRestorePath === diaryVaultPath
+        && isSameOrInsidePath(diaryRestorePath, path) ? makeNoteDoc(diaryRestorePath, path, diaryTabTitle(path), "diary") : null,
   },
   canvas: {
     icon: () => Frame,
     reopen: async tab => { await window.desktop.readCanvas(tab.path); return tab; },
     describe: (tab) => ({ module: "library", library: { kind: "canvas", vaultPath: tab.vaultPath }, itemPath: tab.path }),
     belongsToVault: inVault,
-    update: (tab, patch) => makeCanvasDoc(tab.vaultPath, patch.path ?? tab.path, patch.title ?? tab.title),
-    serialize: ({ kind, vaultPath, path, title }) => ({ kind, vaultPath, path, title }),
-    restore: ({ vaultPath, path }, { canvasMaps }) => {
-      if (typeof vaultPath !== "string" || typeof path !== "string") return null;
-      const title = canvasMaps.get(normalizePath(vaultPath))?.get(normalizePath(path));
-      return title ? makeCanvasDoc(vaultPath, path, title) : null;
-    },
+    update: (tab, patch) => ({ ...makeCanvasDoc(tab.vaultPath, patch.path ?? tab.path, patch.title ?? tab.title), fileRef: tab.fileRef }),
+    serialize: ({ kind, vaultPath, path, title, fileRef }) => ({ kind, vaultPath, path, title, fileRef }),
+    restore: () => null,
   },
   pdf: {
     icon: () => BookOpen,
@@ -127,14 +115,9 @@ const definitions: Definitions = {
       return file ? { ...tab, title: file.title } : null;
     },
     describe: (tab) => ({ module: "library", library: { kind: "pdf", repoPath: tab.repoPath }, itemPath: tab.relPath }),
-    update: (tab, patch) => makePdfDoc(tab.repoPath, patch.relPath ?? tab.relPath, patch.title ?? tab.title),
-    serialize: ({ kind, repoPath, relPath, title }) => ({ kind, repoPath, relPath, title }),
-    restore: ({ repoPath, relPath }, { pdfRepoPath, pdfTitles }) => {
-      if (typeof relPath !== "string") return null;
-      if (typeof repoPath === "string" && normalizePath(repoPath) !== normalizePath(pdfRepoPath)) return null;
-      const title = pdfTitles.get(relKey(relPath));
-      return title ? makePdfDoc(pdfRepoPath, relPath, title) : null;
-    },
+    update: (tab, patch) => ({ ...makePdfDoc(tab.repoPath, patch.relPath ?? tab.relPath, patch.title ?? tab.title), fileRef: tab.fileRef }),
+    serialize: ({ kind, repoPath, relPath, title, fileRef }) => ({ kind, repoPath, relPath, title, fileRef }),
+    restore: () => null,
   },
 };
 
@@ -159,7 +142,13 @@ export function tabBehavior(tab: WorkspaceTab) {
       return source.module === "library" ? { ...source, subtitle: source.itemPath } : source;
     },
     update: (patch: TabPatch) => definition.update(tab, patch),
-    reopen: () => definition.reopen(tab),
+    reopen: async () => {
+      if (tab.kind !== "system" && tab.kind !== "growth" && tab.fileRef) {
+        const file = await window.desktop.resolveFileObject(fileLocation(tab), tab.fileRef);
+        return file ? fileTab(file) : null;
+      }
+      return definition.reopen(tab);
+    },
     serialize: () => definition.serialize(tab),
     belongsToVault: (root: string) => definition.belongsToVault?.(tab, root) ?? false,
   };

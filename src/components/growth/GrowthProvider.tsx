@@ -1,6 +1,6 @@
 import { SEASON_RANKS, seasonRankDisplayIndex, seasonRankTotal } from "../../shared/seasonRank";
 import { currentGrowthSeason, defaultGrowthSeason } from "../../lib/growth";
-import { createContext, useContext, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useCallback, useEffect, useRef, useState } from "react";
 import ConfirmDialog from "../ConfirmDialog";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -14,7 +14,7 @@ import type {
 } from "../../shared/models";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { resolveGrowthTab } from "../../lib/workspace/tabRegistry";
-import { growthTabId, makeGrowthTab } from "../../lib/workspace/types";
+import { growthTabId, type GrowthViewKey } from "../../lib/workspace/types";
 import type { Translation } from "../../i18n/zh";
 import GrowthChallengeModal from "./GrowthChallengeModal";
 import GrowthResolveModal from "./GrowthResolveModal";
@@ -27,7 +27,6 @@ import GrowthArtifactModal from "./GrowthArtifactModal";
 import type {
   GrowthArtifactDefaults,
   GrowthTaskDefaults,
-  GrowthViewKey,
 } from "./types";
 
 // The default domains are seeds, not fixed schema: names live in i18n and are
@@ -52,7 +51,7 @@ const UPGRADE_DOMAIN_KEYS: (keyof Translation)[] = [
 const DOMAIN_UPGRADE_STORAGE_KEY = "ui_growth_domains_v2";
 
 // One snapshot and one dialog host for the module and every workspace pane.
-function useGrowthController(active: boolean) {
+export function useGrowthController(active: boolean) {
   const { t } = useT();
   const showToast = useToast();
   const workspace = useWorkspace();
@@ -62,11 +61,15 @@ function useGrowthController(active: boolean) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [version, setVersion] = useState(0);
   const { state: { growthView: view }, setGrowthView: setView } = workspace;
-  const challengeFocus = workspace.state.seasonId;
+  const { seasonUid, filters } = workspace.state;
+  const challengeFocus = data?.seasons.find(item => item.uid === seasonUid)?.id ?? null;
   const setChallengeFocus = useCallback((id: number | null) => {
-    setView("challenges", id ?? defaultGrowthSeason(data?.seasons ?? [])?.id ?? null);
+    const seasons = data?.seasons ?? [];
+    const target = seasons.find(item => item.id === id) ?? defaultGrowthSeason(seasons);
+    setView("challenges", target?.uid ?? null);
   }, [data, setView]);
-  const [filterDomainId, setFilterDomainId] = useState<number | null>(null);
+  const filterDomainId = data?.domains.some(item => item.id === filters.domainId) ? filters.domainId : null;
+  const setFilterDomainId = useCallback((domainId: number | null) => workspace.updateFilters({ domainId }), [workspace.updateFilters]);
   const [challengeEdit, setChallengeEdit] = useState<{
     template?: GrowthChallenge;
     challenge: GrowthChallenge | null;
@@ -91,6 +94,7 @@ function useGrowthController(active: boolean) {
   const [taskModal, setTaskModal] = useState<{
     open: boolean;
     task: GrowthTask | null;
+    relatedUri?: string;
     capabilityId: number | null;
     challengeId: number | null;
   }>({ open: false, task: null, capabilityId: null, challengeId: null });
@@ -113,25 +117,18 @@ function useGrowthController(active: boolean) {
       task: null,
       capabilityId: defaults.capabilityId ?? null,
       challengeId: defaults.challengeId ?? null,
+      relatedUri: defaults.relatedUri,
     });
   }, []);
   const openTask = useCallback((task: GrowthTask) => {
     setTaskModal({ open: true, task, capabilityId: null, challengeId: null });
   }, []);
-  const { openDoc, state, updateDoc, invalidateDocs, prepareClose, showModule } = workspace;
+  const { state, updateDoc, invalidateDocs, prepareClose, showModule } = workspace;
   const visit = useCallback((next: GrowthViewKey, seasonId: number | null = null) => {
-    if (next !== view && next === "capabilities") setFilterDomainId(null);
     if (next === "challenges") setChallengeFocus(seasonId);
     else if (next !== view) setView(next);
     showModule("growth");
   }, [showModule, view, setView, setChallengeFocus]);
-  const openChallenge = useCallback((item: GrowthChallenge) => {
-    openDoc(makeGrowthTab("challenge", item.id, item.createdAt, item.title));
-  }, [openDoc]);
-  const openCapabilityById = useCallback((id: number) => {
-    const item = data?.capabilities.find((entry) => entry.id === id);
-    if (item) openDoc(makeGrowthTab("capability", id, item.createdAt, item.name));
-  }, [openDoc, data]);
   // Only completion needs a toast because it offers undo.
   const handleTaskToggled = useCallback(
     (task: GrowthTask, action: "completed" | "reopened") => {
@@ -156,9 +153,6 @@ function useGrowthController(active: boolean) {
   const openNewArtifact = useCallback((defaults: GrowthArtifactDefaults = {}) => {
     setArtifactEdit({ open: true, artifact: null, defaults });
   }, []);
-  const openArtifact = useCallback((artifact: GrowthArtifact) => {
-    openDoc(makeGrowthTab("artifact", artifact.id, artifact.createdAt, artifact.title));
-  }, [openDoc]);
   const editArtifact = useCallback((artifact: GrowthArtifact) => {
     setArtifactEdit({ open: true, artifact, defaults: {} });
   }, []);
@@ -178,7 +172,7 @@ function useGrowthController(active: boolean) {
     const target = deletingArtifact;
     try {
       await window.desktop.deleteGrowthArtifact(target.id);
-      invalidateDocs([growthTabId("artifact", target.id)]);
+      invalidateDocs([growthTabId("artifact", target.uid)]);
       setDeletingArtifact(null);
       bump();
     } catch {
@@ -314,9 +308,9 @@ function useGrowthController(active: boolean) {
   const currentSeason = currentGrowthSeason(seasons);
   useEffect(() => {
     if (!active || view !== "challenges" || !loaded || loadFailed) return;
-    if ((!seasons.length && challengeFocus === null) || seasons.some(item => item.id === challengeFocus)) return;
-    setView("challenges", defaultGrowthSeason(seasons)?.id ?? null, true);
-  }, [active, view, loaded, loadFailed, seasons, challengeFocus, setView]);
+    if ((!seasons.length && seasonUid === null) || seasons.some(item => item.id === challengeFocus)) return;
+    setView("challenges", defaultGrowthSeason(seasons)?.uid ?? null, true);
+  }, [active, view, loaded, loadFailed, seasons, challengeFocus, seasonUid, setView]);
   useEffect(() => {
     if (!active || !currentSeason) return;
     const key = "growth.lastSeason";
@@ -342,9 +336,9 @@ function useGrowthController(active: boolean) {
     const target = deletingCapability;
     try {
       const linked = new Set([
-        growthTabId("capability", target.id),
-        ...challenges.filter((item) => item.capabilityId === target.id).map((item) => growthTabId("challenge", item.id)),
-        ...artifacts.filter((item) => item.capabilityId === target.id).map((item) => growthTabId("artifact", item.id)),
+        growthTabId("capability", target.uid),
+        ...challenges.filter((item) => item.capabilityId === target.id).map((item) => growthTabId("challenge", item.uid)),
+        ...artifacts.filter((item) => item.capabilityId === target.id).map((item) => growthTabId("artifact", item.uid)),
       ]);
       const affected = state.tabs.filter((tab) => linked.has(tab.id)).map((tab) => tab.id);
       if (affected.length && !await prepareClose(affected)) return;
@@ -376,11 +370,11 @@ function useGrowthController(active: boolean) {
   }, [data, loadFailed, state.tabs, updateDoc, invalidateDocs]);
 
   const value = {
-    data, tasks, loaded, loadFailed, bump, retry, capabilities, challenges, artifacts, domains, seasons,
-    openChallenge, openCapabilityById, openArtifact, openNewArtifact, openTask, openNewTask, handleTaskToggled,
+    data, tasks, loaded, loadFailed, bump, retry,
+    openNewArtifact, openTask, openNewTask, handleTaskToggled,
     setDeletingTask, setEvidenceTarget, setCapabilityModal, editChallenge, editArtifact, setReviewTarget,
     setResolveTarget, updateChallenge, filterDomainId, setFilterDomainId, setDeletingArtifact, setDeletingCapability,
-    setDomainModalOpen, version, currentSeason, view, setView, challengeFocus, setChallengeFocus, visit,
+    setDomainModalOpen, version, currentSeason, view, challengeFocus, setChallengeFocus, visit,
   };
   const dialogs = (
     <>
@@ -402,7 +396,6 @@ function useGrowthController(active: boolean) {
         onResolved={(result) => {
           showToast(t["growth.challengeRecordedToast"]);
           updateChallenge(result.challenge);
-          openChallenge(result.challenge);
         }}
       />
 
@@ -440,6 +433,7 @@ function useGrowthController(active: boolean) {
       <GrowthTaskModal
         open={taskModal.open}
         task={taskModal.task}
+        relatedUri={taskModal.relatedUri}
         defaultCapabilityId={taskModal.capabilityId}
         defaultChallengeId={taskModal.challengeId}
         challenges={challenges}
@@ -489,15 +483,10 @@ function useGrowthController(active: boolean) {
   return { value, dialogs };
 }
 
-const GrowthContext = createContext<ReturnType<typeof useGrowthController>["value"] | null>(null);
-
-export function GrowthProvider({ active, children }: { active: boolean; children: ReactNode }) {
-  const { value, dialogs } = useGrowthController(active);
-  return <GrowthContext.Provider value={value}>{children}{dialogs}</GrowthContext.Provider>;
-}
+export const GrowthContext = createContext<ReturnType<typeof useGrowthController>["value"] | null>(null);
 
 export function useGrowth() {
   const value = useContext(GrowthContext);
-  if (!value) throw new Error("GrowthProvider is missing");
+  if (!value) throw new Error("GrowthContext is missing");
   return value;
 }

@@ -2,8 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { PDF_SCAN_SUPERSEDED, type PdfDocument, type PdfListChanges, type PdfRepoState } from "../src/shared/models";
 import {
-  findPdfDocumentByRelPath,
-  findPdfDocumentByTitle,
   getPdfDocument,
   getPdfDocumentsByPaths,
   getSetting,
@@ -133,17 +131,6 @@ export class PdfRepo {
   captureActivation(): () => boolean {
     const repo = this.current;
     return () => repo !== null && this.current === repo;
-  }
-
-  resolveEmbed(target: string) {
-    const root = this.activeRoot;
-    if (!root || typeof target !== "string") return null;
-    const rel = target.trim().replace(/\\/g, "/").replace(/^\/+/, "");
-    if (!rel) return null;
-    const withExt = /\.pdf$/i.test(rel) ? rel : `${rel}.pdf`;
-    return findPdfDocumentByRelPath(root, rel)
-      ?? findPdfDocumentByRelPath(root, withExt)
-      ?? findPdfDocumentByTitle(root, rel.replace(/\.pdf$/i, ""));
   }
 
   restore(): void {

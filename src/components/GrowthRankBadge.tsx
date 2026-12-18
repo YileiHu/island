@@ -1,8 +1,8 @@
-import { useGrowthMilestone } from "../../lib/useGrowthMilestone";
+import { useGrowthMilestone } from "../lib/useGrowthMilestone";
 import { useId } from "react";
-import { SEASON_RANK_COLORS, seasonRankColor } from "../../lib/colors";
-import type { GrowthSeasonRankTier } from "../../shared/models";
-import { SEASON_RANKS } from "../../shared/seasonRank";
+import { SEASON_RANK_COLORS, seasonRankColor } from "../lib/colors";
+import type { GrowthSeasonRankTier } from "../shared/models";
+import { SEASON_RANKS } from "../shared/seasonRank";
 import bronzeBadge from "./assets/rank-bronze.png";
 import silverBadge from "./assets/rank-silver.png";
 import goldBadge from "./assets/rank-gold.png";

@@ -14,7 +14,8 @@ import {
 } from "../lib/settingsNavigation";
 import { useToolbarContribution, type ToolbarContribution } from "./toolbar/ToolbarProvider";
 import Button from "./Button";
-import { ModuleSidebar } from "./AppSidebarSlot";
+import SelectButton from "./SelectButton";
+import { useElementSize } from "./useElementSize";
 import Breadcrumbs from "./Breadcrumbs";
 import NavItem from "./NavItem";
 import { SidebarNavigation, SidebarSectionHeading } from "./Sidebar";
@@ -33,10 +34,12 @@ import CanvasSection from "./settings/CanvasSection";
 
 const CATEGORY_KEY = "ui_settings_category";
 
-export default function Settings({ active, toolbarScope, trailing, target }: SystemPageProps & { target?: SettingsTarget }) {
+export default function Settings({ toolbarScope, trailing, target }: SystemPageProps & { target?: SettingsTarget }) {
   const { t, setLang } = useT();
   const { setTheme, setMode } = useTheme();
   const { reset } = useSettings();
+  const [measurePane, { width }] = useElementSize<HTMLDivElement>();
+  const compact = width < 760;
   const [category, setCategory] = useState<SettingsCategory>(() => {
     if (target) return target.category;
     try {
@@ -89,10 +92,10 @@ export default function Settings({ active, toolbarScope, trailing, target }: Sys
     flashSaved();
   };
 
-  const groups: {
+  const groups = useMemo<{
     title: string;
     items: { key: SettingsCategory; label: string; icon: typeof Database }[];
-  }[] = [
+  }[]>(() => [
     {
       title: t["settings.groupPersonal"],
       items: [
@@ -116,13 +119,25 @@ export default function Settings({ active, toolbarScope, trailing, target }: Sys
         { key: "external", label: t[SETTINGS_LABELS.external], icon: Wrench },
       ],
     },
-  ];
-  const label = groups.flatMap((group) => group.items).find((entry) => entry.key === category)?.label;
+  ], [t]);
   const toolbar = useMemo<ToolbarContribution>(() => ({
-    title: (
+    title: compact ? (
+      <>
+        <h1 className="min-w-0 truncate">{t["nav.settings"]}</h1>
+        <SelectButton
+          variant="pill" className="w-40 shrink-0" keyboard
+          value={category} ariaLabel={t["nav.settings"]}
+          groups={groups.map(({ title, items }) => ({
+            label: title,
+            options: items.map(({ key, label, icon: Icon }) => ({ value: key, label, icon: <Icon size={14} /> })),
+          }))}
+          onChange={value => { if (isSettingsCategory(value)) setCategory(value); }}
+        />
+      </>
+    ) : (
       <Breadcrumbs
         parents={[{ label: t["nav.settings"], onClick: () => setCategory("general") }]}
-        current={label ?? t["settings.catGeneral"]}
+        current={t[SETTINGS_LABELS[category]]}
       />
     ),
     subtitle: saved && (
@@ -131,14 +146,14 @@ export default function Settings({ active, toolbarScope, trailing, target }: Sys
       </span>
     ),
     trailing,
-  }), [label, saved, trailing, t]);
+  }), [compact, category, groups, saved, trailing, t]);
 
   useToolbarContribution(toolbarScope, toolbar);
 
   return (
-    <div className="h-full flex">
-      <ModuleSidebar active={active}>
-        <nav aria-label={t["nav.settings"]}>
+    <div ref={measurePane} className="mx-auto flex h-full w-full max-w-5xl gap-8">
+      {!compact && (
+        <nav aria-label={t["nav.settings"]} className="my-8 ml-6 w-40 shrink-0 overflow-y-auto">
           <SidebarNavigation className="grid gap-3">
             {groups.map(({ title, items }) => (
               <div key={title} role="group" aria-label={title} className="grid min-w-0 gap-1">
@@ -156,9 +171,9 @@ export default function Settings({ active, toolbarScope, trailing, target }: Sys
             ))}
           </SidebarNavigation>
         </nav>
-      </ModuleSidebar>
+      )}
 
-      <div key={category} className="min-w-0 flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-8 [scrollbar-gutter:stable]">
+      <div key={category} className={`min-w-0 flex-1 overflow-y-auto py-8 pr-6 [scrollbar-gutter:stable] ${compact ? "pl-6" : ""}`}>
         <div className="mx-auto max-w-3xl">
           {category === "general" && <GeneralSection />}
           {category === "vaults" && (

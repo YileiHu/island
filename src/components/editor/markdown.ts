@@ -1,3 +1,4 @@
+import { installReferences, parseReference } from "../../lib/objectMarkdown";
 import { imagePlaceholder, supportsPreview } from "../../lib/noteImage";
 import MarkdownIt from "markdown-it";
 import type { MarkdownIt as MarkdownItType, StateCore, StateInline, Token } from "markdown-it";
@@ -8,16 +9,14 @@ import { FRONTMATTER_RE } from "../../shared/frontmatter";
 import { katex } from "@mdit/plugin-katex";
 import { highlightCode } from "./codeHighlight";
 import { CALLOUT_DEFAULT_TITLES, CALLOUT_FAMILIES, CALLOUT_RE } from "./callouts";
-import { formatSizeToken, imageSizeAttrs, parseImageAlt } from "./imageSize";
+import { imageSizeAttrs, parseImageAlt } from "./imageSize";
 import { IMAGE_EXTS, assetSrc, vaultFileUrl, type AssetContext } from "./assetUrl";
 import { isShortTableCell, tableLayoutWidth } from "./tableLayout";
 import { blockLayoutPayload, parseBlockPresentation, type BlockPresentation } from "./blockLayout";
 import {
   clampImageSize,
-  detectEmbedKind,
   domainOf,
   parseEmbedSpec,
-  type EmbedKind,
   type EmbedSpec,
 } from "../embeds/model";
 
@@ -108,30 +107,7 @@ function transformCallouts(state: StateCore): void {
   }
 }
 
-// ---- Wikilink: "[[target|label]]" → clickable internal link ----
-
-function wikilinkRule(state: StateInline, silent: boolean): boolean {
-  const { src, pos } = state;
-  if (src.charCodeAt(pos) !== 0x5b || src.charCodeAt(pos + 1) !== 0x5b) return false;
-  const end = src.indexOf("]]", pos + 2);
-  if (end === -1) return false;
-  const inner = src.slice(pos + 2, end);
-  if (!inner.trim() || inner.includes("\n")) return false;
-  const pipe = inner.indexOf("|");
-  const target = (pipe === -1 ? inner : inner.slice(0, pipe)).trim();
-  const label = ((pipe === -1 ? inner : inner.slice(pipe + 1)).trim()) || target;
-  if (!target) return false;
-
-  if (!silent) {
-    const token = state.push("wikilink", "", 0);
-    token.content = label;
-    token.attrSet("data-wikilink", target);
-  }
-  state.pos = end + 2;
-  return true;
-}
-
-// ---- Embed: "![[target|label|WxH]]" → unified card (image/canvas/note/link) ----
+// ---- Embed: "![[target|label|WxH]]" → image or external URL ----
 
 function embedRule(state: StateInline, silent: boolean): boolean {
   const { src, pos } = state;
@@ -141,16 +117,12 @@ function embedRule(state: StateInline, silent: boolean): boolean {
   const inner = src.slice(pos + 3, end);
   if (!inner.trim() || inner.includes("\n")) return false;
   const spec = parseEmbedSpec(inner);
-  if (!spec.target) return false;
+  if (!spec) return false;
 
   if (!silent) {
-    const token = state.push("wikilink_embed", "", 0);
+    const token = state.push("resource_embed", "", 0);
     token.content = spec.label ?? spec.target;
     token.meta = { embed: spec };
-    token.attrSet("data-embed-target", spec.target);
-    token.attrSet("data-embed-kind", spec.kind);
-    if (spec.label) token.attrSet("data-embed-label", spec.label);
-    if (spec.size) token.attrSet("data-embed-size", formatSizeToken(spec.size));
   }
   state.pos = end + 2;
   return true;
@@ -221,16 +193,19 @@ md.core.ruler.after("callouts", "standalone_images", (state) => {
       if (end < children.length && !isSourceLineBreak(children[end])) continue;
       const line = children.slice(lineStart, end);
       lineStart = end + 1;
+      if (line.length === 1 && line[0].type === "object_reference" && line[0].content.startsWith("!") && parseReference(line[0].content)) {
+        line[0].attrSet("class", "flex justify-center");
+      }
       if (!line.every((child) =>
         child.type === "image" ||
-        child.type === "wikilink_embed" ||
+        child.type === "resource_embed" ||
         child.type === "link_open" ||
         child.type === "link_close" ||
         (child.type === "text" && !child.content.trim())
       )) continue;
       for (const child of line) {
         if (child.type === "image") child.attrJoin("class", "md-img-standalone");
-        else if (child.type === "wikilink_embed") child.attrJoin("class", "md-embed-standalone");
+        else if (child.type === "resource_embed") child.attrJoin("class", "md-embed-standalone");
       }
     }
   }
@@ -265,21 +240,15 @@ md.use(taskLists, { enabled: true, label: true });
 // Obsidian-style $...$ / $$...$$ math (KaTeX options pass through as extras)
 md.use(katex, { throwOnError: false });
 
-md.inline.ruler.before("link", "wikilink", wikilinkRule);
-md.inline.ruler.before("wikilink", "wikilink_embed", embedRule);
-md.inline.ruler.before("wikilink_embed", "tag", tagRule);
+md.inline.ruler.before("link", "resource_embed", embedRule);
+md.inline.ruler.before("resource_embed", "tag", tagRule);
+installReferences(md, "tag");
 
 // Keep Markdown link hints in the app tooltip layer without changing source text.
 md.renderer.rules.link_open = (tokens, index, options, _env, renderer) => {
   const hint = tokens[index].attrs?.find(([key]) => key === "title");
   if (hint) hint[0] = "data-tooltip";
   return renderer.renderToken(tokens, index, options);
-};
-
-md.renderer.rules.wikilink = (tokens, idx) => {
-  const token = tokens[idx];
-  const target = String(token.attrGet("data-wikilink") ?? "");
-  return `<a data-wikilink="${escapeAttr(target)}" class="wikilink">${md.utils.escapeHtml(token.content)}</a>`;
 };
 
 // ---- Local asset URLs ----
@@ -291,15 +260,6 @@ md.renderer.rules.wikilink = (tokens, idx) => {
 
 // markdown-it renders synchronously; the context is only valid during a call
 let assetCtx: AssetContext | null = null;
-
-function specOf(token: Token): EmbedSpec | null {
-  const spec = (token.meta as { embed?: EmbedSpec } | null)?.embed;
-  if (spec) return spec;
-  const target = String(token.attrGet("data-embed-target") ?? "");
-  if (!target) return null;
-  const kind = (token.attrGet("data-embed-kind") as EmbedKind | null) ?? detectEmbedKind(target);
-  return { kind, target, size: null };
-}
 
 function embedBlockClass(token: Token): string {
   const cls = token.attrGet("class");
@@ -318,9 +278,9 @@ function imageSource(src: string, deferred: boolean, block: boolean) {
   return `src="${placeholder}" data-original="${escapeAttr(src)}" decoding="async"`;
 }
 
-md.renderer.rules.wikilink_embed = (tokens, idx, _options, env) => {
+md.renderer.rules.resource_embed = (tokens, idx, _options, env) => {
   const token = tokens[idx];
-  const spec = specOf(token);
+  const spec = token.meta?.embed as EmbedSpec | undefined;
   if (!spec) return md.utils.escapeHtml(token.content);
   const cls = `md-embed-card md-embed-card-${spec.kind} md-embed-${spec.kind}${embedBlockClass(token)}`;
 
@@ -339,19 +299,8 @@ md.renderer.rules.wikilink_embed = (tokens, idx, _options, env) => {
     return embedPresentation(token, `<span class="${cls}${align}"><img ${imageSource(assetSrc(spec.target, assetCtx), env?.deferImages === true, standalone)} alt="${escapeAttr(label)}"${imageSizeAttrs(clampImageSize(spec.size))}>${caption}</span>`);
   }
 
-  if (spec.kind === "link") {
-    const label = spec.label || spec.target;
-    return embedPresentation(token, `<span class="${cls}"><a class="md-embed-link-anchor" href="${escapeAttr(spec.target)}" rel="noreferrer noopener"><span class="md-embed-link-body"><span class="md-embed-link-domain">${md.utils.escapeHtml(domainOf(spec.target))}</span><span class="md-embed-link-label">${md.utils.escapeHtml(label)}</span></span></a></span>`);
-  }
-
-  // canvas / note / pdf: the reading view mounts a React card into this placeholder
-  const attrs = [
-    `data-embed-kind="${escapeAttr(spec.kind)}"`,
-    `data-embed-target="${escapeAttr(spec.target)}"`,
-    spec.label ? `data-embed-label="${escapeAttr(spec.label)}"` : "",
-    spec.size ? `data-embed-size="${formatSizeToken(spec.size)}"` : "",
-  ].filter(Boolean).join(" ");
-  return embedPresentation(token, `<span class="md-embed-pending${embedBlockClass(token)}" ${attrs}></span>`);
+  const label = spec.label || spec.target;
+  return embedPresentation(token, `<span class="${cls}"><a class="md-embed-link-anchor" href="${escapeAttr(spec.target)}" rel="noreferrer noopener"><span class="md-embed-link-body"><span class="md-embed-link-domain">${md.utils.escapeHtml(domainOf(spec.target))}</span><span class="md-embed-link-label">${md.utils.escapeHtml(label)}</span></span></a></span>`);
 };
 
 md.renderer.rules.image = (tokens, idx, options, env) => {
@@ -500,7 +449,7 @@ export interface HeadingOutline {
 function inlinePlainText(token: Token): string {
   let out = "";
   for (const child of token.children ?? []) {
-    if (child.type === "text" || child.type === "code_inline" || child.type === "math_inline" || child.type === "wikilink" || child.type === "mdtag") {
+    if (child.type === "text" || child.type === "code_inline" || child.type === "math_inline" || child.type === "mdtag") {
       out += child.content;
     } else if (child.type === "softbreak" || child.type === "hardbreak") {
       out += " ";

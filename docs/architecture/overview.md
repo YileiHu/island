@@ -76,9 +76,9 @@ ThemeProvider
 ## 导航与外壳
 
 - 顶级导航是**模块**：养成、资料库、设置；网页资源是资料库内的一个固定来源（与 PDF 库同级），不再是独立模块。冷启动固定进入养成-能力总览，托盘恢复保留当前页面。
-- 打开文档后进入**工作区**：笔记 / 白板 / PDF 共用一条标签栏，可左右分屏；完整现场经 `workspace_v1` 持久化，冷启动只恢复标签/资料库，托盘重建窗口恢复激活文档与分屏。
+- 打开文档后进入**工作区**：笔记 / 白板 / PDF 共用一条标签栏，可左右分屏；完整现场经 `workspace_v2` 持久化，冷启动只恢复标签/资料库，托盘重建窗口恢复激活文档与分屏。
 - 模块页与工作区**同时挂载**，只切换可见性；切换标签或模块不会丢编辑器/滚动状态。工作区激活时模块页用 `visibility: hidden` 隐藏，而不是卸载。
-- 每个模块的侧栏经 `ModuleSidebar` portal 到 `AppSidebarSlotProvider` 提供的全高槽位；模块内部不要自己平铺侧栏。
+- `AppSidebar` 常驻显示养成和仓库树，页面内部的分类和版本切换由各自页面或工具栏管理。
 - 工具栏是贡献制：模块/文档向 `ToolbarProvider` 注册当前作用域的内容，`AppToolbar` 负责渲染。
 
 ## 数据归属
@@ -94,7 +94,7 @@ ThemeProvider
 | 白板库分组 | `<vault>/.vault-meta/canvas-groups.json` | 与画布内部容器不是一回事 |
 | PDF 收藏集 | `<pdf repo>/.vault-meta/pdf-collections.json` | 跟随 PDF 库根目录 |
 | 私密仓库标记 | `<vault>/.vault-meta/private.json` | 密钥包裹，不含明文 |
-| 工作区/窗口/偏好 | SQLite `settings` 表 | `workspace_v1`、`window_bounds`、`vault_paths` 等 |
+| 工作区/窗口/偏好 | SQLite `settings` 表 | `workspace_v2`、`window_bounds`、`vault_paths` 等 |
 | 语言/设置分类/侧栏折叠等 | `localStorage` | 纯 UI 状态，可丢 |
 
 ## 顶层目录

@@ -1,3 +1,8 @@
+import { invalidateNoteEmbeds } from "../embeds/loader";
+import { ObjectActions, useObjectActions } from "../../lib/useObjectActions";
+import { useVaultLock } from "../../lib/vaultLock";
+import { useMarkdownObjects } from "../../lib/useMarkdownObjects";
+import ObjectReferences from "../ObjectReferences";
 import { documentModules } from "../../lib/documentPreload";
 import { startLoad } from "../../lib/loadTiming";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +21,7 @@ import { useTheme } from "../../theme/ThemeProvider";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { type MenuItem } from "../ContextMenu";
 import Button from "../Button";
-import { ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
+import { ToolbarRelationsButton, ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
 import { DropdownMenu, DropdownMenuItem } from "../DropdownMenu";
 import RenameModal, { RenameButton } from "../RenameModal";
 import SegmentedToggle from "../SegmentedToggle";
@@ -28,17 +33,19 @@ import {
 } from "./cmExtensions";
 import CalloutEditorModal from "./CalloutEditorModal";
 import { countNestedCallouts } from "./callouts";
-import { refreshLivePreview, type EmbedLabels, type LivePreviewHooks } from "./livePreview";
+import { embedLabelsFor } from "../embeds/EmbedCard";
+import { refreshLivePreview, type LivePreviewHooks } from "./livePreview";
 import type { FrontmatterCardLabels } from "./FrontmatterCard";
 import { type BlockWidgetLabels } from "./blockRender";
 import { blockAt, calloutBlockAt, type CalloutBlockRef } from "./blockModel";
+import { referenceBlocks } from "./embedBlockModel";
 import { containerSession } from "./blockState";
 import { calloutBodyInitial, calloutEditor, commitActiveBlock, writeCallout } from "./blockSession";
 import { holdContainerDrafts } from "./containers/bind";
 import { blockMenuItems, guardBlockMenu } from "./blockMenu";
 import { inlineEmbedMenu } from "./blockToolbarActions";
 import { inlineEmbedAt } from "./embedBlockModel";
-import { serializeEmbedSpec, type EmbedOpenTarget } from "../embeds/model";
+import { serializeEmbedSpec } from "../embeds/model";
 import ImageViewer, { type ViewerImage } from "../ImageViewer";
 import { imagePathFor } from "./imagePath";
 import InsertModal from "./InsertModal";
@@ -50,7 +57,7 @@ import { useBlockToolbar } from "./BlockToolbar";
 import { editorScrollbar } from "./editorScrollbar";
 import { toggleTaskInSource } from "./taskToggle";
 import { normalizePath } from "../../lib/paths";
-import { resolveRelativeLink } from "./linkResolver";
+import { resolveRelativeLink } from "../../lib/linkResolver";
 import { shortcutTitle } from "../../lib/useShortcuts";
 import { SHORTCUT_EVENT, type ShortcutEventDetail } from "../../shared/shortcuts";
 import { splitFrontmatter } from "../../shared/frontmatter";
@@ -90,8 +97,8 @@ function insertSelectionEnd(view: EditorView): number {
   return to > from && view.state.doc.lineAt(to).from === to ? to - 1 : to;
 }
 
-function insertMenuItems(isDiary: boolean, t: Translation, choose: (kind: InsertKind) => void, allowCallout = true): MenuItem[] {
-  return insertTypes(isDiary, allowCallout).map(({ kind, label, icon: Icon }) => ({
+function insertMenuItems(t: Translation, choose: (kind: InsertKind) => void, allowCallout: boolean): MenuItem[] {
+  return insertTypes(false, allowCallout, true).map(({ kind, label, icon: Icon }) => ({
     label: t[label], icon: <Icon size={14} />, onClick: () => choose(kind),
   }));
 }
@@ -118,8 +125,7 @@ interface Props {
   isDiary?: boolean;
   onNoteGone: (path: string) => void;
   onNoteRenamed?: (newPath: string, newTitle: string) => void;
-  onOpenWikilink: (target: string) => void;
-  onOpenEmbed: (target: EmbedOpenTarget) => void;
+  onOpenNoteLink: (target: string) => void;
   /** Inline editor inside a module page: no tab chrome, no rename. */
   embedded?: boolean;
   /** Overrides the default_view setting for a new note. */
@@ -302,7 +308,21 @@ const useNoteSession = createSessionSlot<{
   scrollTop?: number;
 }>(() => ({}));
 
-export default function NoteEditor({
+export default function NoteEditor(props: Props) {
+  const actions = useObjectActions();
+  const lock = useVaultLock();
+  if (lock.isLocked(props.vaultPath)) return null;
+  const publicNote = !props.isDiary && !actions.isPrivateRoot(props.vaultPath);
+  // Scope navigation to this editor, including callout editors and portals.
+  return (
+    <ObjectActions.Provider value={publicNote ? actions : { ...actions, ...actions.privateNavigation }}>
+      <NoteContent {...props} publicNote={publicNote} />
+    </ObjectActions.Provider>
+  );
+}
+
+function NoteContent({
+  publicNote,
   vaultPath,
   notePath,
   title,
@@ -317,15 +337,25 @@ export default function NoteEditor({
   isDiary = false,
   onNoteGone,
   onNoteRenamed,
-  onOpenWikilink,
-  onOpenEmbed,
+  onOpenNoteLink,
   embedded = false,
   initialMode,
-}: Props) {
+}: Props & { publicNote: boolean }) {
   const { t } = useT();
   const editorScrollLabelRef = useRef(t["editor.scrollbar"]);
   editorScrollLabelRef.current = t["editor.scrollbar"];
   const showToast = useToast();
+  const { showRelations } = useObjectActions();
+  const objects = useMarkdownObjects(true);
+  const referenceRoot = useRef<HTMLDivElement>(null);
+  function openLink(url: string) {
+    if (/^(https?:|mailto:)/i.test(url)) { void window.desktop.openUrl(url); return; }
+    if (!/^island:/i.test(url)) {
+      if (/\.md$/i.test(url)) onOpenNoteLink(resolveRelativeLink(url, notePathRef.current));
+      return;
+    }
+    objects.follow(url);
+  }
   const { onContextMenu } = useContextMenu();
   const viewRef = useRef<EditorView | null>(null);
   const deferredEditor = useRef<(() => void) | null>(null);
@@ -468,35 +498,9 @@ export default function NoteEditor({
   const scrollAnchorRef = useRef<ScrollAnchor>({ section: -1, frac: 0, ratio: 0, token: null });
   // Read at widget-render time so a language switch updates the toolbox
   // without rebuilding the editor view
-  const embedLabelsRef = useRef<EmbedLabels>({
-    open: t["embed.open"],
-    size: t["embed.size"],
-    label: t["embed.label"],
-    loading: t["embed.loading"],
-    missing: t["embed.missing"],
-    corrupt: t["embed.corrupt"],
-    emptyCanvas: t["embed.emptyCanvas"],
-    imageFailed: t["embed.imageFailed"],
-    pageCount: t["embed.pageCount"],
-    caption: t["embed.caption"],
-    captionPlaceholder: t["embed.captionPlaceholder"],
-    widthHandle: t["embed.widthHandle"],
-  });
-  embedLabelsRef.current = {
-    open: t["embed.open"],
-    size: t["embed.size"],
-    label: t["embed.label"],
-    loading: t["embed.loading"],
-    missing: t["embed.missing"],
-    corrupt: t["embed.corrupt"],
-    emptyCanvas: t["embed.emptyCanvas"],
-    imageFailed: t["embed.imageFailed"],
-    pageCount: t["embed.pageCount"],
-    caption: t["embed.caption"],
-    captionPlaceholder: t["embed.captionPlaceholder"],
-    widthHandle: t["embed.widthHandle"],
-  };
-  const embedLabels = useMemo<EmbedLabels>(() => embedLabelsRef.current, [t]);
+  const embedLabels = useMemo(() => embedLabelsFor(t), [t]);
+  const embedLabelsRef = useRef(embedLabels);
+  embedLabelsRef.current = embedLabels;
   const blockLabelsRef = useRef<BlockWidgetLabels>({
     codeLines: (count) => `${count} lines`,
   });
@@ -525,8 +529,6 @@ export default function NoteEditor({
     () => ({ vaultPath, noteDir: notePath.replace(/\\/g, "/").split("/").slice(0, -1).join("/") }),
     [vaultPath, notePath],
   );
-  const onOpenEmbedRef = useRef(onOpenEmbed);
-  onOpenEmbedRef.current = onOpenEmbed;
 
   // The image viewer is owned here so read-mode images (plain DOM) and
   // edit-mode embed cards (separate React roots) share one dialog per pane.
@@ -669,6 +671,7 @@ export default function NoteEditor({
       .then(() => window.desktop.saveNote(savedPath, content, diaryRevisionRef.current))
       .then((saved) => {
         diaryRevisionRef.current = saved.diaryRevision ?? undefined;
+        if (publicNote) invalidateNoteEmbeds();
         if (saveInFlight.current === pending) setSaveProgress(new Date());
         return true;
       })
@@ -700,7 +703,7 @@ export default function NoteEditor({
       .finally(() => { if (saveInFlight.current === pending) saveInFlight.current = null; });
     saveInFlight.current = pending;
     return pending;
-  }, [cancelSaveTimer, copyDiaryRecovery, getSetting, onNoteGone, scheduleSaveTimer, showToast, t]);
+  }, [publicNote, cancelSaveTimer, copyDiaryRecovery, getSetting, onNoteGone, scheduleSaveTimer, showToast, t]);
 
   useEffect(() => {
     saveNowRef.current = doSave;
@@ -823,9 +826,7 @@ export default function NoteEditor({
       };
       const baseHooks: LivePreviewHooks = {
         onSave: () => saveNowRef.current(),
-        onOpenWikilink,
-        onOpenLink: (url) => void window.desktop.openUrl(url),
-        onOpenEmbed: (target) => onOpenEmbedRef.current(target),
+        onOpenLink: openLink,
         onOpenImage: openSingleViewer,
         assetCtx: assetContext,
         embedLabels: () => embedLabelsRef.current,
@@ -846,6 +847,7 @@ export default function NoteEditor({
           view, block, doc: view.state.doc, body: calloutBodyInitial(view, block),
           extensions: (onSave) => buildExtensions({
             ...baseHooks,
+            ...objects.hooks,
             frontmatterCardLabels: undefined,
             onToggleTask: undefined,
             onSave,
@@ -862,10 +864,12 @@ export default function NoteEditor({
             head: Math.min(session.head ?? session.anchor, normalizedDoc.length),
           } } : initialAnchor != null ? { selection: { anchor: initialAnchor } } : {}),
           extensions: [
+            ...(objects.enabled ? [referenceBlocks.of(objects.follow)] : []),
             ...buildExtensions({
               ...baseHooks,
               onSave: () => saveNowRef.current(),
               onPasteImage: pasteImage,
+              ...objects.hooks,
             }, {
               dark: editorOptionsRef.current.dark,
               indentWidth: editorOptionsRef.current.indentWidth,
@@ -1382,7 +1386,8 @@ export default function NoteEditor({
     if (widgetEl?.classList.contains("cm-md-embed-inline")) {
       const embed = inlineEmbedAt(view.state, pos);
       if (embed) {
-        onContextMenu(e, guardBlockMenu(view, inlineEmbedMenu(view, embed, t, showToast)), { preserveFocus: true });
+        const items = inlineEmbedMenu(view, embed, t, showToast);
+        onContextMenu(e, guardBlockMenu(view, items), { preserveFocus: true });
         return;
       }
     }
@@ -1405,7 +1410,7 @@ export default function NoteEditor({
     const selection = view.state.selection.main;
     const insert: MenuItem = {
       label: t["insert.title"], icon: <Plus size={14} />,
-      children: insertMenuItems(isDiary, t, (kind) => {
+      children: insertMenuItems(t, (kind) => {
         if (view.state.doc !== menuDoc) return;
         const anchor = selection.from <= pos && pos <= selection.to ? insertSelectionEnd(view) : pos;
         showInsertDialog(outer, view, { pos: anchor, kind });
@@ -1413,7 +1418,7 @@ export default function NoteEditor({
     };
     const items = editorContextActions(view, pos, field, t, clipboardError, insert);
     onContextMenu(e, items, { preserveFocus: true });
-  }, [isDiary, onContextMenu, showInsertDialog, showToast, t]);
+  }, [onContextMenu, showInsertDialog, showToast, t]);
 
   const blockToolbar = useBlockToolbar(mountRef, ready && mode === "edit" && focused && !calloutDraft);
 
@@ -1477,6 +1482,7 @@ export default function NoteEditor({
         <>
           {blockToolbar.docked}
           {insertButton}
+          {publicNote && ready && <ToolbarRelationsButton onClick={() => showRelations({ ref: { kind: "note", root: vaultPath, path: notePath } })} />}
           {!embedded && (
             <ToolbarSplitButton active={!!splitOpen} onClick={() => onToggleSplit?.()} />
           )}
@@ -1494,7 +1500,7 @@ export default function NoteEditor({
       ),
     };
   }, [
-    toolbarTitle, diaryNeighbors, dirty, embedded, mode, canToggleWithShortcut, settings.shortcuts.toggleReadEdit,
+    showRelations, publicNote, vaultPath, toolbarTitle, diaryNeighbors, dirty, embedded, mode, canToggleWithShortcut, settings.shortcuts.toggleReadEdit,
     notePath, onNoteRenamed, onRenameDiary, onToggleSplit, openInsert,
     ready, saveProgress, splitOpen, switchMode, t, title, blockToolbar.docked, insertMenuOpen,
   ]);
@@ -1514,7 +1520,8 @@ export default function NoteEditor({
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="flex-1 min-h-0 relative">
+      {objects.quick && <InsertModal {...objects.quick} />}
+      <div ref={referenceRoot} className="flex-1 min-h-0 relative">
         {!ready ? (
           <TideLoader className="absolute inset-0" label={isDiary ? t["loading.diary"] : t["loading.note"]} />
         ) : null}
@@ -1543,22 +1550,21 @@ export default function NoteEditor({
               initialSection={scrollAnchorRef.current.section}
               preparingEdit={preparingEdit}
               onToggleTask={handleToggleTask}
-              onOpenWikilink={onOpenWikilink}
-              onResolveRelativeLink={(href) => onOpenWikilink(resolveRelativeLink(href, notePath))}
-              onOpenEmbed={onOpenEmbed}
+              onResolveRelativeLink={(href) => onOpenNoteLink(resolveRelativeLink(href, notePath))}
+              onOpenLink={openLink}
               onOpenImage={openViewer}
-              embedLabels={embedLabels}
             />
           </Suspense>
         )}
       </div>
+      {objects.enabled && <ObjectReferences root={referenceRoot} editor={viewRef} />}
       <DropdownMenu open={insertMenuOpen} onClose={closeInsertMenu} anchorRef={insertMenuAnchor} align="right" keyboard>
-        {insertMenuItems(isDiary, t, chooseToolbarInsert).map((item) => (
+        {insertMenuItems(t, chooseToolbarInsert, true).map((item) => (
           <DropdownMenuItem key={item.label} onClick={() => item.onClick?.()}>{item.icon}{item.label}</DropdownMenuItem>
         ))}
       </DropdownMenu>
       {calloutDraft && calloutDraft.view === viewRef.current && (
-        <CalloutEditorModal
+        <CalloutEditorModal allowObjects={objects.enabled}
           title={calloutDraft.block.title}
           type={calloutDraft.block.rawType}
           body={calloutDraft.body}
@@ -1581,9 +1587,10 @@ export default function NoteEditor({
       {insertDialog && (
         <InsertModal
           vaultPath={vaultPath}
-          isDiary={isDiary}
           allowCallout={insertDialog.request.view === insertDialog.request.outer}
+          allowObjects={objects.enabled}
           initialKind={insertDialog.kind}
+          initialDisplay="preview"
           onInsert={(content) => confirmInsert(insertDialog.request, content)}
           onChooseImmediate={(kind) => openInsertKind(insertDialog.request, kind)}
           onClose={() => closeInsertDialog(insertDialog.request)}

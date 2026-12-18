@@ -1,3 +1,5 @@
+import type { DragEventHandler } from "react";
+import type { MenuItem } from "./ContextMenu";
 import type { LucideIcon } from "lucide-react";
 import ItemRow from "./ItemRow";
 import SearchHighlight from "./SearchHighlight";
@@ -11,11 +13,13 @@ interface Props {
   active: boolean;
   onSelect: () => void;
   label?: string;
+  menuItems?: MenuItem[];
+  onDragStart?: DragEventHandler<HTMLDivElement>;
 }
 
-export default function SearchResultRow({ id, icon: Icon, title, detail, terms, active, onSelect, label }: Props) {
+export default function SearchResultRow({ id, icon: Icon, title, detail, terms, active, onSelect, label, menuItems, onDragStart }: Props) {
   return (
-    <ItemRow id={id} role="option" tabIndex={-1}
+    <ItemRow id={id} menuItems={menuItems} draggable={!!onDragStart} onDragStart={onDragStart} role="option" tabIndex={-1}
       tooltip={detail || title} aria-selected={active} selected={active} onPrimaryClick={onSelect}
       leading={<Icon size={16} className="shrink-0 text-muted" />}
       title={<>

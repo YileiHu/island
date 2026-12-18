@@ -31,6 +31,7 @@ const NavItem = forwardRef<HTMLButtonElement, NavItemProps>(function NavItem(
       } ${className}`}
       {...props}
     >
+      <span aria-hidden data-nav-highlight="" />
       <span className="flex items-center gap-2 min-w-0">
         {leading !== undefined && (
           <span data-nav-item-leading="" className={`grid size-4 shrink-0 place-items-center ${parentActive ? "text-[var(--accent-text)]" : ""}`}>

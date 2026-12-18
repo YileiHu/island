@@ -1,12 +1,26 @@
 import { useT } from "../../i18n";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useDragClickGuard } from "../../lib/useDragClickGuard";
+import { buildColorMenuItem } from "../ColorPicker";
+import { collectionColor } from "../../lib/colors";
 import { CollectionIcon } from "../../lib/collectionIcons";
 import type { MenuItem } from "../ContextMenu";
 import NavItem from "../NavItem";
 import { useIconPicker } from "../../lib/useIconPicker";
 import { FolderInput, Pencil, Trash2 } from "lucide-react";
 import { CSS } from "@dnd-kit/utilities";
+
+export function collectionMarker(icon?: string, color?: string) {
+  return (
+    <span aria-hidden className="relative grid size-4 place-items-center">
+      {icon && <CollectionIcon icon={icon} size={16} />}
+      <span
+        className={`block size-2 rounded-full ${icon ? "absolute -bottom-0.5 -right-0.5 ring-1 ring-[var(--sidebar-bg)]" : ""}`}
+        style={{ backgroundColor: collectionColor(color).bar }}
+      />
+    </span>
+  );
+}
 
 export interface GroupNavRowSortable {
   setNodeRef: (node: HTMLElement | null) => void;
@@ -19,11 +33,11 @@ export interface GroupNavRowSortable {
 
 interface Props {
   name: string;
-  /** Preset id from lib/collectionIcons; empty falls back to the folder. */
+  /** Preset id from lib/collectionIcons; empty falls back to the collection color. */
   icon?: string;
+  color?: string;
   count: number;
   active: boolean;
-  index?: number;
   className?: string;
   /** A compatible note or PDF currently hovers over this collection. */
   highlight?: boolean;
@@ -31,6 +45,7 @@ interface Props {
   onSelect: () => void;
   onRename: () => void;
   onDelete: () => void;
+  onSetColor: (color: string) => void;
   onSetIcon: (icon: string) => void;
 }
 
@@ -40,15 +55,16 @@ interface Props {
 export default function GroupNavRow({
   name,
   icon,
+  color,
   count,
   active,
-  index = 0,
   className = "",
   highlight = false,
   sortable,
   onSelect,
   onRename,
   onDelete,
+  onSetColor,
   onSetIcon,
 }: Props) {
   const { t } = useT();
@@ -56,8 +72,15 @@ export default function GroupNavRow({
   const clickGuard = useDragClickGuard(sortable?.isDragging ?? false);
   const { menuItem, picker } = useIconPicker();
 
+  const colorMenu = buildColorMenuItem(t, {
+    label: t["collections.color"], current: collectionColor(color).bar, onSelect: onSetColor,
+  });
+  if (color) colorMenu.children?.push({
+    label: t["collections.resetColor"], onClick: () => onSetColor(""),
+  });
   const menuItems: MenuItem[] = [
     menuItem(icon, onSetIcon),
+    colorMenu,
     { label: t["menu.rename"], icon: <Pencil size={14} />, onClick: onRename },
     { label: t["menu.delete"], icon: <Trash2 size={14} />, danger: true, onClick: onDelete },
   ];
@@ -66,8 +89,7 @@ export default function GroupNavRow({
     transform: sortable?.transform ? CSS.Transform.toString(sortable.transform) : undefined,
     transition: sortable?.transition ?? undefined,
     opacity: sortable?.isDragging ? 0.4 : 1,
-    "--i": Math.min(index, 10),
-  } as React.CSSProperties;
+  };
 
   return (
     <>
@@ -78,12 +100,12 @@ export default function GroupNavRow({
         {...clickGuard}
         style={style}
         active={active}
-        className={`group cursor-pointer stagger-fade ${
+        className={`group cursor-pointer ${
           highlight ? "ring-2 ring-inset ring-[var(--accent)] bg-[var(--accent-muted)]" : ""
         } ${className}`}
         onClick={onSelect}
         onContextMenu={(event) => onContextMenu(event, menuItems)}
-        leading={highlight ? <FolderInput size={16} className="text-[var(--accent-text)]" /> : <CollectionIcon icon={icon} size={16} />}
+        leading={highlight ? <FolderInput size={16} className="text-[var(--accent-text)]" /> : collectionMarker(icon, color)}
         label={highlight ? <span className="font-semibold text-[var(--accent-text)]">{name}</span> : name}
         trailing={count}
       />

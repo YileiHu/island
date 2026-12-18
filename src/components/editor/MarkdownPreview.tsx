@@ -11,8 +11,6 @@ import FrontmatterCard from "./FrontmatterCard";
 import { useSettings } from "../../lib/settings";
 import { useT } from "../../i18n";
 import Button from "../Button";
-import type { EmbedOpenTarget } from "../embeds/model";
-import type { EmbedLabels } from "../embeds/EmbedCard";
 import type { ViewerImage } from "../ImageViewer";
 
 interface Props {
@@ -21,11 +19,9 @@ interface Props {
   assetContext?: AssetContext | null;
   foldScope?: string;
   onToggleTask: (taskIndex: number) => void;
-  onOpenWikilink: (target: string) => void;
   onResolveRelativeLink: (href: string) => void;
-  onOpenEmbed: (target: EmbedOpenTarget) => void;
+  onOpenLink: (url: string) => void;
   onOpenImage?: (image: ViewerImage, images: ViewerImage[], index: number) => void;
-  embedLabels: EmbedLabels;
   scrollRef?: RefObject<HTMLDivElement | null>;
   // Section index the mode-switch restore will scroll to (-1 = none). Used to
   // seed the outline highlight so it doesn't flash the first entry before the
@@ -41,13 +37,13 @@ interface HeadingFold {
   toggle: () => void;
 }
 
-export default function MarkdownPreview({ onMounted, content, assetContext, foldScope, onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, onOpenImage, embedLabels, scrollRef, initialSection, preparingEdit }: Props) {
+export default function MarkdownPreview({ onMounted, content, assetContext, foldScope, onToggleTask, onResolveRelativeLink, onOpenLink, onOpenImage, scrollRef, initialSection, preparingEdit }: Props) {
   useEffect(() => { onMounted?.(); }, [onMounted]);
   const { values } = useSettings();
   const { t } = useT();
   const containerRef = useRef<HTMLDivElement>(null);
-  const actionsRef = useRef({ onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, onOpenImage });
-  actionsRef.current = { onToggleTask, onOpenWikilink, onResolveRelativeLink, onOpenEmbed, onOpenImage };
+  const actionsRef = useRef({ onToggleTask, onResolveRelativeLink, onOpenLink, onOpenImage });
+  actionsRef.current = { onToggleTask, onResolveRelativeLink, onOpenLink, onOpenImage };
   const { html, frontmatter, outline } = useMemo(() => renderMarkdown(content, assetContext), [content, assetContext]);
   // React diffs dangerouslySetInnerHTML by object identity, so a fresh literal
   // would rewrite the container on every unrelated re-render — detaching the
@@ -190,16 +186,13 @@ export default function MarkdownPreview({ onMounted, content, assetContext, fold
     const root = containerRef.current;
     if (!root) return;
     return hydrateMarkdown(root, {
-      assetContext,
-      embedLabels,
-      onOpenWikilink: (target) => actionsRef.current.onOpenWikilink(target),
-      onOpenEmbed: (target) => actionsRef.current.onOpenEmbed(target),
+      onOpenLink: (target) => actionsRef.current.onOpenLink(target),
       onResolveRelativeLink: (href) => actionsRef.current.onResolveRelativeLink(href),
       onToggleTask: (index) => actionsRef.current.onToggleTask(index),
       onOpenImage: (image, images, index) =>
         actionsRef.current.onOpenImage?.(image, images, index),
     });
-  }, [html, assetContext, embedLabels]);
+  }, [html]);
 
   return (
     <div className="relative h-full">

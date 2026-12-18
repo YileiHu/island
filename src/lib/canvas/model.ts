@@ -1,4 +1,4 @@
-import { leafName } from "./targets";
+import { parseObjectUri } from "../../shared/objectUri";
 
 export const CANVAS_VERSION = 2;
 
@@ -41,9 +41,7 @@ export type CanvasLineStyle = (typeof LINE_STYLES)[number];
 export const DEFAULT_LINE_STYLE: CanvasLineStyle = "solid";
 
 export type CanvasTarget =
-  | { kind: "note"; path: string; title: string }
-  | { kind: "pdf"; repoPath: string; relPath: string; title: string }
-  | { kind: "canvas"; path: string; title: string }
+  | { kind: "object"; uri: string; title: string }
   | { kind: "url"; url: string };
 
 export interface CanvasNode {
@@ -262,18 +260,9 @@ export function sanitizeTarget(value: unknown): CanvasTarget | null {
   if (!value || typeof value !== "object") return null;
   const target = value as Record<string, unknown>;
   const title = stringOr(target.title);
-  if (target.kind === "note") {
-    const path = stringOr(target.path);
-    return path ? { kind: "note", path, title } : null;
-  }
-  if (target.kind === "canvas") {
-    const path = stringOr(target.path);
-    return path ? { kind: "canvas", path, title } : null;
-  }
-  if (target.kind === "pdf") {
-    const repoPath = stringOr(target.repoPath);
-    const relPath = stringOr(target.relPath);
-    return repoPath && relPath ? { kind: "pdf", repoPath, relPath, title } : null;
+  if (target.kind === "object") {
+    const uri = stringOr(target.uri);
+    return parseObjectUri(uri) ? { kind: "object", uri, title } : null;
   }
   if (target.kind === "url") {
     const url = stringOr(target.url);
@@ -393,11 +382,7 @@ function parseV2(obj: Record<string, unknown>): CanvasDoc {
   };
 }
 
-function legacyTarget(type: unknown, notePath: unknown, url: unknown): CanvasTarget | null {
-  if (type === "note") {
-    const path = stringOr(notePath);
-    return path ? { kind: "note", path, title: leafName(path) } : null;
-  }
+function legacyTarget(type: unknown, url: unknown): CanvasTarget | null {
   if (type === "link") {
     const value = stringOr(url);
     return value ? { kind: "url", url: value } : null;
@@ -430,7 +415,7 @@ function migrateV1(obj: Record<string, unknown>): CanvasDoc {
       y: numberOr(value.y, 0),
       width: clampWidth(value.width),
       height: clampHeight(value.height),
-      target: legacyTarget(value.type, value.notePath, value.url),
+      target: sanitizeTarget(value.target) ?? legacyTarget(value.type, value.url),
     });
     const parentId = stringOr(value.parentId);
     if (parentId) parentById.set(id, parentId);
@@ -497,22 +482,17 @@ export function parseCanvas(json: string): ParseResult {
     return { doc: createCanvasDoc(), migrated: false, corrupt: true };
   }
   const rawNodes = Array.isArray(obj.nodes) ? obj.nodes : [];
+  // Never expose unsupported bindings as empty editable cards.
+  if (rawNodes.some(node => node && typeof node === "object" &&
+    (node.target != null ? !sanitizeTarget(node.target) : node.type === "note" && node.notePath))) {
+    return { doc: createCanvasDoc(), migrated: false, corrupt: true };
+  }
   if (looksLikeV1(obj, rawNodes)) {
     return { doc: migrateV1(obj), migrated: true, corrupt: false };
   }
   return { doc: parseV2(obj), migrated: false, corrupt: false };
 }
 
-function serializeTarget(target: CanvasTarget): Record<string, string> {
-  if (target.kind === "url") return { kind: target.kind, url: target.url };
-  if (target.kind === "pdf") {
-    return { kind: target.kind, repoPath: target.repoPath, relPath: target.relPath, title: target.title };
-  }
-  return { kind: target.kind, path: target.path, title: target.title };
-}
-
-// Stable serialization: fixed key order, two spaces. Keeps diffs small when the
-// same board is saved repeatedly.
 export function serializeCanvas(doc: CanvasDoc): string {
   return JSON.stringify(
     {
@@ -536,7 +516,7 @@ export function serializeCanvas(doc: CanvasDoc): string {
         y: node.y,
         width: node.width,
         height: node.height,
-        target: node.target ? serializeTarget(node.target) : null,
+        target: node.target,
       })),
       groups: doc.groups.map((group) => ({
         id: group.id,

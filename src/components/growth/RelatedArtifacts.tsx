@@ -1,5 +1,5 @@
-import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
-import { makeGrowthTab } from "../../lib/workspace/types";
+import { useContext } from "react";
+import { ObjectActions } from "../../lib/useObjectActions";
 import type { GrowthArtifact } from "../../shared/models";
 import { useT } from "../../i18n";
 import { growthCoverUrl } from "../../lib/growth";
@@ -36,11 +36,11 @@ export function ArtifactRows({ items, onOpen }: {
   onOpen: (item: GrowthArtifact) => void;
 }) {
   const { t } = useT();
-  const splitMenu = useSplitMenu();
+  const actions = useContext(ObjectActions);
   return items.map((item) => (
     <ItemRow
       key={item.id}
-      menuItems={splitMenu(makeGrowthTab("artifact", item.id, item.createdAt, item.title))}
+      menuItems={actions?.recordMenu("artifact", item)}
       onPrimaryClick={() => onOpen(item)}
       tooltip={item.title}
       leading={item.cover ? (

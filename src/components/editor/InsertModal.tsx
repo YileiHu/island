@@ -1,25 +1,26 @@
-import { whiteboardsRoot } from "../../lib/api";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Plus } from "lucide-react";
+import { displays, referenceSource, type ReferenceDisplay } from "../../lib/objectMarkdown";
+import SegmentedToggle from "../SegmentedToggle";
+import { useRef, useState, type KeyboardEvent } from "react";
+import { Eye, Link2, Plus } from "lucide-react";
 import { useT } from "../../i18n";
 import { normalizeTargetUrl } from "../../lib/canvas/targets";
 import Button from "../Button";
-import DashedCard from "../DashedCard";
+import ObjectPicker, { OBJECT_PICKER_WIDTH } from "../ObjectPicker";
 import Input from "../Input";
 import ItemRow from "../ItemRow";
 import Modal from "../Modal";
-import SearchInput from "../SearchInput";
+
 import SelectButton from "../SelectButton";
 import NumericInput from "../NumericInput";
-import TideLoader from "../TideLoader";
+
 import { serializeEmbedSpec } from "../embeds/model";
 import { insertTypes, type InsertContent, type InsertDialogKind, type InsertKind } from "./insertContent";
 import { COMMON_CODE_LANGUAGES } from "./codeLanguages";
 import { CALLOUT_DEFAULT_TITLES, CALLOUT_TYPES } from "./callouts";
 import { calloutIcon } from "./calloutIcons";
 
-const EMPTY_HEIGHT = "min-h-32";
-const EMPTY_BODY = `flex ${EMPTY_HEIGHT} w-full flex-col items-center justify-center gap-2 px-4 py-6 text-center text-caption`;
+const displayIcons = { inline: Link2, preview: Eye };
+
 const GRID_ROWS = 6;
 const GRID_COLS = 8;
 
@@ -89,8 +90,8 @@ function TableSizeGrid({ value, onInsert }: { value: TableSize | null; onInsert:
 interface Props {
   /** Omit the vault for standalone Markdown fields. */
   vaultPath?: string;
-  /** Diary stores have no note index or canvas folder; hide those targets. */
-  isDiary?: boolean;
+  allowObjects?: boolean;
+  initialDisplay?: ReferenceDisplay;
   initialKind?: InsertDialogKind;
   allowCallout?: boolean;
   onInsert: (content: InsertContent) => void;
@@ -98,40 +99,22 @@ interface Props {
   onClose: () => void;
 }
 
-interface Item {
-  key: string;
-  target: string;
-  title: string;
-  hint: string;
-}
-
-function vaultRelative(filePath: string, vaultPath: string): string {
-  const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
-  const file = norm(filePath);
-  const vault = norm(vaultPath);
-  if (file.toLowerCase().startsWith(vault.toLowerCase() + "/")) {
-    return file.slice(vault.length + 1);
-  }
-  return file;
-}
-
 export default function InsertModal({
   vaultPath,
-  isDiary = false,
   allowCallout = true,
+  allowObjects = false,
+  initialDisplay = "inline",
   initialKind,
   onInsert,
   onChooseImmediate,
   onClose,
 }: Props) {
   const { t } = useT();
-  const kindOptions = insertTypes(isDiary, allowCallout, vaultPath === undefined);
-  const [kind, setKind] = useState<InsertDialogKind | null>(
-    kindOptions.some((option) => option.kind === initialKind) ? initialKind ?? null : null,
-  );
-  const [query, setQuery] = useState("");
-  const [items, setItems] = useState<Item[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const kindOptions = insertTypes(vaultPath === undefined, allowCallout, allowObjects);
+  const [display, setDisplay] = useState(initialDisplay);
+  const [selected, setKind] = useState<InsertDialogKind | null>(initialKind ?? null);
+  const kind = kindOptions.some(option => option.kind === selected) ? selected : null;
+  const input = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState("");
   const [label, setLabel] = useState("");
   const [rows, setRows] = useState("3");
@@ -141,56 +124,6 @@ export default function InsertModal({
   const [title, setTitle] = useState("");
   const validTable = Number(rows) >= 1 && Number(rows) <= 50 && Number(cols) >= 1 && Number(cols) <= 20;
 
-  useEffect(() => {
-    setQuery("");
-  }, [kind]);
-
-  useEffect(() => {
-    if (vaultPath === undefined || (kind !== "canvas" && kind !== "note" && kind !== "pdf")) return;
-    const root = kind === "canvas" ? whiteboardsRoot : vaultPath;
-    let cancelled = false;
-    setItems(null);
-    setFailed(false);
-    const load = async (): Promise<Item[]> => {
-      if (kind === "pdf") {
-        // PDFs live in their own repo; the embed target is the repo-relative path.
-        const rows = await window.desktop.listPdfs();
-        return rows.map((doc) => ({
-          key: `${doc.repoPath}|${doc.relPath}`,
-          target: doc.relPath,
-          title: doc.title,
-          hint: doc.relPath,
-        }));
-      }
-      const rows = kind === "canvas"
-        ? await window.desktop.listCanvases(root)
-        : await window.desktop.getNoteList(root);
-      return rows.map((item) => {
-        const rel = vaultRelative(item.path, root);
-        return { key: item.path, target: rel, title: item.title, hint: rel };
-      });
-    };
-    void load()
-      .then((next) => {
-        if (!cancelled) setItems(next);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setItems([]);
-          setFailed(true);
-        }
-      });
-    return () => { cancelled = true; };
-  }, [kind, vaultPath]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!items) return null;
-    if (!q) return items;
-    return items.filter((item) =>
-      item.title.toLowerCase().includes(q) || item.hint.toLowerCase().includes(q));
-  }, [items, query]);
-
   const insert = (content: InsertContent) => {
     onInsert(content);
     onClose();
@@ -199,9 +132,6 @@ export default function InsertModal({
 
   const choose = (next: InsertKind) => {
     if (next === "image" || next === "math") { onChooseImmediate?.(next); return; }
-    setItems(null);
-    setFailed(false);
-    setQuery("");
     setKind(next);
   };
 
@@ -221,18 +151,24 @@ export default function InsertModal({
     : kind === "code" ? () => insert({ kind: "code", language })
       : kind === "callout" ? () => insert({ kind: "callout", calloutType, title }) : null;
 
+  const picking = kind === "object";
   const body = (() => {
     if (!kind) return (
       <div className="grid gap-4 sm:grid-cols-2">
-        {(["block", "resource"] as const).map((group) => (
-          <section key={group}>
-            <h3 className="mb-1 px-2 text-caption text-muted">{t[group === "block" ? "insert.blockGroup" : "insert.resourceGroup"]}</h3>
+        {(["object", "block", "resource"] as const).filter(group => kindOptions.some(item => item.group === group)).map((group) => (
+          <section key={group} className={group === "object" ? "sm:col-span-2" : undefined}>
+            <h3 className="mb-1 px-2 text-caption text-muted">{t[group === "object" ? "object.group" : group === "block" ? "insert.blockGroup" : "insert.resourceGroup"]}</h3>
             {kindOptions.filter((option) => option.group === group).map(({ kind: next, label: key, icon: Icon }) => (
               <ItemRow key={next} title={t[key]} leading={<Icon size={15} />} onPrimaryClick={() => choose(next)} />
             ))}
           </section>
         ))}
       </div>
+    );
+
+    if (kind === "object") return (
+      <ObjectPicker input={input} close={onClose}
+        onReference={uri => insert({ kind: "object", syntax: referenceSource(uri, display) })} />
     );
 
     if (kind === "table") return (
@@ -303,39 +239,7 @@ export default function InsertModal({
       );
     }
 
-    if (kind !== "canvas" && kind !== "note" && kind !== "pdf") return null;
-    return (
-      <div className="flex flex-col gap-3">
-        <SearchInput value={query} onChange={setQuery} placeholder={t["insert.search"]} />
-        {!filtered ? (
-          <div className={`flex ${EMPTY_HEIGHT} items-center justify-center rounded-control border border-line/50 bg-elevated/40 py-8 text-muted`}>
-            <TideLoader scene="dialog" />
-          </div>
-        ) : filtered.length === 0 ? (
-          <DashedCard className={`${EMPTY_BODY} text-faint`}>
-            {failed ? t["insert.loadFailed"] : t["insert.empty"]}
-          </DashedCard>
-        ) : (
-          <div className="max-h-72 overflow-y-auto rounded-control border border-line/50 bg-elevated/40 p-1">
-            {filtered.map((item) => (
-              <ItemRow
-                key={item.key}
-                tooltip={item.hint}
-                onPrimaryClick={() => {
-                  insertEmbed(`![[${serializeEmbedSpec({ kind, target: item.target, size: null })}]]`);
-                }}
-                title={item.title}
-                meta={
-                  <span className="min-w-0 max-w-[45%] truncate text-caption text-faint">
-                    {item.hint}
-                  </span>
-                }
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    );
+    return null;
   })();
 
   return (
@@ -343,9 +247,26 @@ export default function InsertModal({
       open
       onClose={onClose}
       title={t[kindOptions.find((option) => option.kind === kind)?.label ?? "insert.title"]}
-      icon={Plus}
-      size="md"
-      footer={(
+      icon={picking ? undefined : Plus}
+      size={picking || !kind ? "lg" : "md"}
+      width={picking || !kind ? OBJECT_PICKER_WIDTH : undefined}
+      initialFocusRef={picking ? input : undefined}
+      footer={picking ? (
+        <>
+          <SegmentedToggle stretch value={display}
+            className="max-sm:[&_svg]:hidden max-sm:[&_button]:px-1"
+            onChange={next => {
+              setDisplay(next);
+              input.current?.focus();
+            }}
+            options={displays.map(value => ({
+              value, label: t[`object.${value}`], icon: displayIcons[value],
+            }))} />
+          <span className="text-caption text-muted">
+            {t["insert.objectKeys"]}
+          </span>
+        </>
+      ) : (
         <>
           {confirm && (
             <Button variant="primary" size="sm" onClick={confirm}

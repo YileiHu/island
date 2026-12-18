@@ -1,4 +1,4 @@
-import { currentGrowthSeason } from "../../lib/growth";
+import { queryToday } from "../../lib/objectViews";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { BookOpen, Lock, NotebookPen, Star, Sunrise, Sunset, Trash2 } from "lucide-react";
 import Button from "../Button";
@@ -14,7 +14,6 @@ import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { normalizePath, noteDocId } from "../../lib/workspace/types";
-import { openEmbedTarget } from "../../lib/openDocument";
 import { dateKey, dateLabel } from "../../lib/dates";
 import { clearDiaryArchiveCache } from "../../lib/diaryCache";
 import { useElementSize } from "../useElementSize";
@@ -72,7 +71,9 @@ export default function GrowthTodayView({
   const now = new Date();
   const today = dateKey(now);
   const SunIcon = now.getHours() < 12 ? Sunrise : Sunset;
-  const [todayPath, setTodayPath] = useState<string | null>(null);
+  const dayKey = JSON.stringify([normalizePath(vaultPath), today]);
+  const [entry, setEntry] = useState<{ key: string; path: string } | null>(null);
+  const todayPath = diaryReady && !vaultLock.isLocked(vaultPath) && entry?.key === dayKey ? entry.path : null;
   const [loaded, setLoaded] = useState(false);
   const [todayError, setTodayError] = useState(false);
   const [showSkeleton, setShowSkeleton] = useState(false);
@@ -102,7 +103,7 @@ export default function GrowthTodayView({
   useEffect(() => {
     if (!settingsReady || !active) return;
     if (!diaryReady) {
-      setTodayPath(null);
+      setEntry(null);
       setLoaded(false);
       return;
     }
@@ -111,12 +112,12 @@ export default function GrowthTodayView({
       .getDiaryToday(vaultPath, today)
       .then((result) => {
         if (cancelled) return;
-        setTodayPath(result.path);
+        setEntry(result.path ? { key: dayKey, path: result.path } : null);
         setTodayError(false);
       })
       .catch(() => {
         if (cancelled) return;
-        setTodayPath(null);
+        setEntry(null);
         setTodayError(true);
       })
       .finally(() => {
@@ -125,7 +126,7 @@ export default function GrowthTodayView({
     return () => {
       cancelled = true;
     };
-  }, [settingsReady, diaryReady, vaultPath, today, active, refreshTick, vaultLock.epoch]);
+  }, [settingsReady, diaryReady, vaultPath, today, active, refreshTick, dayKey, vaultLock.epoch]);
 
   // The home page should not flash the "no entry today" state before the
   // first read lands; the skeleton itself only appears if the read is slow.
@@ -148,14 +149,13 @@ export default function GrowthTodayView({
 
   useEffect(() => {
     if (!locked) return;
-    setTodayPath(null);
+    setEntry(null);
   }, [locked, vaultLock.epoch]);
 
   const createToday = useCallback(async () => {
     if (!vaultPath) return;
     try {
-      const result = await window.desktop.openOrCreateDiary(vaultPath, today);
-      setTodayPath(result.path);
+      await window.desktop.openOrCreateDiary(vaultPath, today);
       refresh();
     } catch {
       showToast(t["common.saveFailed"], "error");
@@ -177,7 +177,7 @@ export default function GrowthTodayView({
       await window.desktop.deleteNotes([targetPath]);
       // A tab pointed at the file would save it back into existence.
       workspace.invalidateDocs([noteDocId(targetPath)]);
-      setTodayPath(null);
+      setEntry(null);
       if (vaultPath) clearDiaryArchiveCache(vaultPath);
       showToast(t["vault.trashed"]);
       // Stars and display names are keyed by date; drop both so recreating the
@@ -229,7 +229,8 @@ export default function GrowthTodayView({
   }), [vaultPath, diaryReady, vaultLock, showToast, t, todayPath]);
   useToolbarContribution("growth:today-actions", toolbar);
 
-  const currentSeason = currentGrowthSeason(seasons);
+  const result = useMemo(() => queryToday(seasons, tasks, today), [seasons, tasks, today]);
+  const { currentSeason } = result;
 
   const renderTodayLeft = () => {
     if (!settingsReady) return <SkeletonRows count={7} className="p-2" />;
@@ -302,18 +303,12 @@ export default function GrowthTodayView({
           isDiary
           initialMode="edit"
           onNoteGone={() => {
-            setTodayPath(null);
+            setEntry(null);
             refresh();
           }}
-          onOpenWikilink={() => {
+          onOpenNoteLink={() => {
             showToast(t["editor.diaryLinksUnsupported"], "error");
           }}
-          onOpenEmbed={(target) => openEmbedTarget(
-            vaultPath,
-            target,
-            workspace.openDoc,
-            (url) => { void window.desktop.openUrl(url); },
-          )}
         />
       </Suspense>
     );
@@ -331,7 +326,7 @@ export default function GrowthTodayView({
   // Keep both the editor and the quick-add draft mounted across layout changes.
   return (
     <div ref={sizeRef} className="flex h-full min-h-0 flex-col">
-      <div className={`flex min-h-0 flex-1 ${stacked ? "flex-col overflow-y-auto" : ""}`}>
+      <div data-page-scroll="" className={`flex min-h-0 flex-1 ${stacked ? "flex-col overflow-y-auto" : ""}`}>
         <section className={`min-w-0 ${centerPrompt
           ? "grid grid-cols-1 grid-rows-[minmax(min-content,1fr)_auto_minmax(0,1fr)] overflow-y-auto"
           : "flex flex-col"} ${stacked
@@ -383,7 +378,7 @@ export default function GrowthTodayView({
             }}
           />
           <GrowthTasksCard
-            tasks={tasks}
+            result={result}
             capabilityColors={capabilityColors}
             onOpenTask={onOpenTask}
             onDeleteTask={onDeleteTask}

@@ -26,9 +26,9 @@ export function useFileHits({ query, content, vaultPath, titleOnly }: GlobalFile
   return query && result?.key === key ? result : undefined;
 }
 
-export function useSearchInput(value: string, composing: boolean) {
+export function useSearchInput(value: string, composing: boolean, allowCommands = true) {
   const text = composing ? "" : value.trim();
-  const commands = text.startsWith(">");
+  const commands = allowCommands && text.startsWith(">");
   const raw = commands ? text.slice(1).trim() : text;
   const fast = useDebouncedValue(raw, 60);
   const slow = useDebouncedValue(raw, 250);

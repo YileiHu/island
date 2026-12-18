@@ -1,5 +1,6 @@
+import { querySeason } from "../../lib/objectViews";
+import { useObjectActions } from "../../lib/useObjectActions";
 import { usePageScroll } from "../../lib/workspace/usePageScroll";
-import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Flag,
@@ -11,7 +12,7 @@ import {
   Trophy,
 } from "lucide-react";
 import Button from "../Button";
-import { ToolbarEditButton } from "../ToolbarControls";
+import { ToolbarRelationsButton, ToolbarEditButton } from "../ToolbarControls";
 import DashedCard from "../DashedCard";
 import ItemRow from "../ItemRow";
 import { useElementSize } from "../useElementSize";
@@ -23,15 +24,13 @@ import ConfirmDialog from "../ConfirmDialog";
 import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import { useT } from "../../i18n";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
-import { growthTabId, makeGrowthTab } from "../../lib/workspace/types";
+import { growthTabId } from "../../lib/workspace/types";
 import { useToast } from "../../lib/toast";
 import {
   artifactDateForSeason,
   currentGrowthSeason,
-  defaultGrowthSeason,
   seasonEnded,
   plainTextExcerpt,
-  seasonArtifacts as seasonArtifactsFor,
   seasonOrdinalOf,
   seasonTimeline,
   splitSeasonTitle,
@@ -143,9 +142,9 @@ export default function GrowthChallengeBoard({
   onNewArtifact,
   onDeleteArtifact,
 }: Props) {
+  const { showRelations, recordMenu } = useObjectActions();
   const { t } = useT();
   const showToast = useToast();
-  const splitMenu = useSplitMenu();
   const [seasonModal, setSeasonModal] = useState<{ open: boolean; season: GrowthSeason | null }>({
     open: false,
     season: null,
@@ -166,19 +165,12 @@ export default function GrowthChallengeBoard({
     [seasons],
   );
   // Picking a season keeps its rank hero (and memory) on screen even after it ends.
-  const activeSeason = useMemo(
-    () =>
-      seasons.find((season) => season.id === selectedSeasonId) ??
-      defaultGrowthSeason(seasons),
-    [seasons, selectedSeasonId],
+  const { activeSeason, seasonChallenges, seasonArtifacts } = useMemo(
+    () => querySeason({ seasons, challenges, artifacts }, selectedSeasonId),
+    [seasons, challenges, artifacts, selectedSeasonId],
   );
   const scrollRef = useRef<HTMLDivElement>(null);
-  usePageScroll(scrollRef, activeSeason ? "season:" + activeSeason.id : null);
-  const seasonChallenges = useMemo(
-    () =>
-      activeSeason ? challenges.filter((item) => item.seasonId === activeSeason.id) : challenges,
-    [challenges, activeSeason],
-  );
+  usePageScroll(scrollRef, activeSeason ? "season:" + activeSeason.uid : null);
   const orderedSeasonChallenges = useMemo(() => {
     if (!pendingOrder || activeSeason === null || pendingOrder.seasonId !== activeSeason.id) {
       return seasonChallenges;
@@ -194,10 +186,6 @@ export default function GrowthChallengeBoard({
   useEffect(() => {
     if (pendingOrder && challenges !== pendingOrder.source) setPendingOrder(null);
   }, [challenges, pendingOrder]);
-  const seasonArtifacts = useMemo(
-    () => (activeSeason ? seasonArtifactsFor(artifacts, challenges, activeSeason) : artifacts),
-    [artifacts, challenges, activeSeason],
-  );
   const seasonOrdinal = useMemo(
     () => seasonOrdinalOf(seasons, activeSeason?.id ?? null) || 1,
     [seasons, activeSeason],
@@ -280,16 +268,19 @@ export default function GrowthChallengeBoard({
       />
     ),
     actions: activeSeason && (
-      <ToolbarEditButton label={t["growth.editSeason"]}
-        onClick={() => setSeasonModal({ open: true, season: activeSeason })} />
+      <>
+        <ToolbarRelationsButton onClick={() => showRelations({ ref: { kind: "season", uid: activeSeason.uid } })} />
+        <ToolbarEditButton label={t["growth.editSeason"]}
+          onClick={() => setSeasonModal({ open: true, season: activeSeason })} />
+      </>
     ),
-  }), [activeSeason, onSelectSeason, seasonSelectOptions, seasons.length, t]);
+  }), [showRelations, activeSeason, onSelectSeason, seasonSelectOptions, seasons.length, t]);
   useToolbarContribution("growth:challenge-actions", seasonToolbarContribution);
 
   const removeChallenge = async () => {
     if (!deletingChallenge) return;
     try {
-      const id = growthTabId("challenge", deletingChallenge.id);
+      const id = growthTabId("challenge", deletingChallenge.uid);
       if (openDocumentIds.has(id) && !await prepareClose([id])) return;
       await window.desktop.deleteGrowthChallenge(deletingChallenge.id);
       invalidateDocs([id]);
@@ -370,7 +361,7 @@ export default function GrowthChallengeBoard({
                   <ItemRow
                     onPrimaryClick={() => onOpenChallenge(challenge)}
                     tooltip={
-                      challenge.description.trim() || plainTextExcerpt(challenge.body, 100) || undefined
+                      plainTextExcerpt(challenge.description, 100) || plainTextExcerpt(challenge.body, 100) || undefined
                     }
                     className={wide ? "min-h-10" : "min-h-14"}
                     title={wide ? (
@@ -399,7 +390,7 @@ export default function GrowthChallengeBoard({
                     )}
                     meta={!wide && !stacked && challengeMeta}
                     menuItems={[
-                      ...splitMenu(makeGrowthTab("challenge", challenge.id, challenge.createdAt, challenge.title)),
+                      ...recordMenu("challenge", challenge),
                       ...(challenge.status === "expired" && currentSeason ? [{
                         label: t["growth.continueChallenge"],
                         icon: <Plus size={14} />,

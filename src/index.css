@@ -513,39 +513,49 @@ body {
   isolation: isolate;
 }
 [data-sidebar-navigation] [data-nav-item]:hover:not([aria-current="page"]) { background-color: transparent; }
-[data-sidebar-navigation] [data-nav-item]::before {
-  content: "";
+/* One highlight layer per row: gradient, inset ring and accent bar fade as a
+   single surface, painted inside the button so clipping never cuts it. */
+[data-sidebar-navigation] [data-nav-highlight] {
   position: absolute;
   inset: 1px 0;
   z-index: -1;
   border-radius: inherit;
   background: linear-gradient(to right, var(--accent-muted), transparent);
+  box-shadow: inset 0 0 0 1px transparent;
   opacity: 0;
   pointer-events: none;
 }
-[data-sidebar-navigation] [data-nav-item]:is(:hover, :focus-visible):not(:disabled, :active, [aria-current="page"])::before {
+[data-sidebar-navigation] [data-nav-highlight]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 2px;
+  height: 50%;
+  transform: translateY(-50%);
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--accent) 75%, var(--accent-text));
+  opacity: 0;
+}
+[data-branch-heading]:hover > [data-nav-item]:not(:active, [aria-current="page"]) [data-nav-highlight],
+[data-sidebar-navigation] [data-nav-item]:is(:hover, :focus-visible):not(:disabled, :active, [aria-current="page"]) [data-nav-highlight] {
   opacity: 0.55;
 }
-[data-sidebar-navigation] [data-nav-item]:active:not(:disabled)::before { opacity: 0.85; }
-[data-sidebar-navigation] > [data-sidebar-selection] {
-  position: absolute;
-  z-index: -1;
-  inset: 0 auto auto 0;
-  border-radius: var(--radius-control);
-  display: none;
-  pointer-events: none;
+[data-sidebar-navigation] [data-nav-item]:active:not(:disabled) [data-nav-highlight] { opacity: 0.85; }
+[data-sidebar-navigation] [data-nav-item][aria-current="page"] { background-color: transparent; }
+[data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-highlight] {
+  opacity: 1;
   background: linear-gradient(to right,
     color-mix(in srgb, var(--accent-muted) 94%, var(--accent)),
     color-mix(in srgb, var(--accent-muted) 30%, transparent));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-border) 35%, transparent);
 }
-[data-sidebar-navigation] > [data-sidebar-selection]::before {
-  width: 2px;
-  height: 50%;
-  background-color: color-mix(in srgb, var(--accent) 75%, var(--accent-text));
+[data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-highlight]::before { opacity: 1; }
+[data-sidebar-navigation] [data-nav-item]:focus-visible,
+[data-sidebar-tree] button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
-[data-selection-positioned] > [data-sidebar-selection] { display: block; }
-[data-selection-positioned] [data-nav-item][aria-current="page"] { background-color: transparent; }
 [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-item-leading] {
   color: color-mix(in srgb, var(--accent-text) 85%, rgb(var(--c-primary)));
 }
@@ -562,11 +572,25 @@ body {
   color: var(--accent-text);
 }
 @media (prefers-reduced-motion: no-preference) {
-  [data-sidebar-navigation] [data-nav-item]::before { transition: opacity 140ms var(--ease-out); }
-  [data-sidebar-selection][data-slide] { transition: transform 200ms var(--ease-out); }
+  [data-sidebar-navigation] [data-nav-highlight] {
+    transition: opacity 120ms var(--ease-in), background 120ms var(--ease-in), box-shadow 120ms var(--ease-in);
+  }
+  [data-sidebar-navigation] [data-nav-highlight]::before {
+    transition: opacity 120ms var(--ease-in);
+  }
+  [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-highlight] {
+    transition: opacity 150ms var(--ease-out), background 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+  }
+  [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-highlight]::before {
+    transition: opacity 150ms var(--ease-out);
+  }
   [data-sidebar-navigation] [data-nav-item-leading] {
     transition: color 140ms var(--ease-out);
   }
+}
+@starting-style {
+  [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-highlight] { opacity: 0; }
+  [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-highlight]::before { opacity: 0; }
 }
 
 /* Edge fades for the horizontally scrolling tab rail. */
@@ -1340,17 +1364,6 @@ body {
   margin-left: auto;
   margin-right: 0;
 }
-.md-embed-pending {
-  display: inline-block;
-  max-width: 100%;
-  vertical-align: top;
-}
-.md-embed-pending.md-embed-block {
-  display: flex;
-  justify-content: center;
-  width: 100%;
-  margin: 1.4em 0;
-}
 .md-embed-visual {
   position: relative;
   overflow: hidden;
@@ -1514,7 +1527,7 @@ body {
   font-size: 12px;
   color: rgb(var(--c-muted));
 }
-.md-embed-note-body,
+.md-embed-text,
 .md-embed-link-body {
   display: flex;
   flex-direction: column;
@@ -1523,23 +1536,106 @@ body {
   max-width: 420px;
   padding: 10px 14px;
 }
-.md-embed-note-title {
+.md-embed-text-title {
   font-size: 13px;
   font-weight: 600;
   color: rgb(var(--c-primary));
 }
-.md-embed-note-path,
+.md-embed-text-meta,
 .md-embed-link-domain {
   font-size: 12px;
   color: rgb(var(--c-faint));
 }
-.md-embed-note-excerpt {
+.md-embed-text-excerpt {
   display: -webkit-box;
   overflow: hidden;
   font-size: 12px;
   color: rgb(var(--c-secondary));
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+}
+.md-embed-record-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.md-embed-record-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.5;
+}
+.md-embed-record-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 1.5em;
+  color: rgb(var(--c-muted));
+}
+/* Artifact reference card: a wide centered cover with the title, meta and
+   excerpt centered underneath, instead of the horizontal record row. */
+.md-embed-artifact-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 340px;
+  max-width: 100%;
+  padding: 10px;
+}
+.md-embed-artifact-cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgb(var(--c-elevated));
+}
+.md-embed-artifact-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.md-embed-artifact-text {
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  padding: 0 4px 2px;
+  text-align: center;
+}
+.md-embed-artifact-text .md-embed-record-title {
+  align-items: center;
+  justify-content: center;
+}
+/* Season reference card: rank badge on the left, title / rank / points / dates on the right. */
+.md-embed-season-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 340px;
+  max-width: 100%;
+  padding: 10px 14px;
+}
+.md-embed-season-badge {
+  flex: 0 0 56px;
+  width: 56px;
+}
+.md-embed-season-text {
+  flex: 1 1 auto;
+}
+.md-embed-season-rank {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.md-embed-canvas-heading {
+  padding: 10px 14px 6px;
 }
 .md-embed-link-anchor {
   display: block;
@@ -1557,7 +1653,7 @@ body {
   max-width: 100%;
   padding: 10px;
 }
-.md-embed-pdf-cover {
+.md-embed-cover {
   flex: 0 0 64px;
   width: 64px;
   height: 86px;
@@ -1565,12 +1661,12 @@ body {
   border-radius: 4px;
   background: rgb(var(--c-elevated));
 }
-.md-embed-pdf-cover img {
+.md-embed-cover img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.md-embed-pdf-cover-empty {
+.md-embed-cover-empty {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1642,12 +1738,6 @@ body {
 
 /* ---- Editor live preview decorations (CodeMirror) ---- */
 
-.cm-md-wikilink {
-  color: var(--accent-text);
-  border-bottom: 1px dashed rgb(var(--accent-rgb) / 0.5);
-  cursor: pointer;
-}
-.cm-md-wikilink:hover { border-bottom-style: solid; }
 .cm-md-tag {
   background: var(--accent-muted);
   color: var(--accent-text);
@@ -1973,17 +2063,15 @@ input[type="range"]:disabled {
 .cm-md-embed-preview > .md-block-caption { flex-basis: 100%; }
 .md-embed-presentation { display: block; }
 [data-block-align="left"] > .md-table-wrap,
-[data-block-align="left"].md-embed-presentation > .md-embed-block:not(.md-embed-pending) {
+[data-block-align="left"].md-embed-presentation > .md-embed-block {
   margin-left: 0;
   margin-right: auto;
 }
 [data-block-align="right"] > .md-table-wrap,
-[data-block-align="right"].md-embed-presentation > .md-embed-block:not(.md-embed-pending) {
+[data-block-align="right"].md-embed-presentation > .md-embed-block {
   margin-left: auto;
   margin-right: 0;
 }
-[data-block-align="left"].md-embed-presentation > .md-embed-pending.md-embed-block { justify-content: flex-start; }
-[data-block-align="right"].md-embed-presentation > .md-embed-pending.md-embed-block { justify-content: flex-end; }
 [data-block-align="left"] > :is(.katex-display, .cm-md-math-preview),
 [data-block-align="left"] > .cm-md-math-preview > .katex-display { text-align: left; }
 [data-block-align="right"] > :is(.katex-display, .cm-md-math-preview),
@@ -2169,14 +2257,7 @@ input[type="range"]:disabled {
   opacity: 1;
 }
 
-/* [[wikilink]] and #tag */
-.wikilink {
-  color: var(--accent-text);
-  cursor: pointer;
-  text-decoration: none;
-  border-bottom: 1px dashed rgb(var(--accent-rgb) / 0.5);
-}
-.wikilink:hover { border-bottom-style: solid; }
+/* #tag */
 .md-tag {
   display: inline-block;
   font-size: 0.85em;
@@ -2409,6 +2490,31 @@ input[type="range"]:disabled {
   .growth-check-ripple { display: none; }
 }
 
+/* The active page owns the entrance. The badge's inner layer stays free for promotions. */
+@keyframes season-badge-in {
+  from { opacity: 0; transform: translateY(10px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes season-fill-in {
+  from { transform: scaleX(0); }
+}
+@keyframes season-cursor-in {
+  from { left: 0%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .growth-view [data-season-badge] {
+    animation: season-badge-in 520ms var(--ease-out) 40ms backwards;
+  }
+  .growth-view [data-season-fill],
+  .growth-view [data-season-cursor] {
+    animation: season-cursor-in 520ms var(--ease-out) 110ms backwards;
+  }
+  .growth-view [data-season-fill] {
+    transform-origin: left;
+    animation-name: season-fill-in;
+  }
+}
+
 /* Compact rank progress only: a reflection crosses the earned portion. */
 @keyframes growth-rank-sheen {
   0% { transform: translateX(-100%); }
@@ -2435,13 +2541,12 @@ input[type="range"]:disabled {
 }
 
 
-/* The view shell only fades; lists own the vertical rise so the stagger reads. */
-@keyframes growth-view-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
+/* Keep workspace detail panes stationary. Only sidebar pages rise. */
 .growth-view {
-  animation: growth-view-in 160ms ease-out both;
+  animation: fade-in 160ms ease-out;
+}
+[data-module-page="growth"] .growth-view {
+  animation: growth-rise 180ms ease-out backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

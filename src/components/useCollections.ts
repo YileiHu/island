@@ -1,4 +1,5 @@
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { queryNotes } from "../lib/objectViews";
+import { useCallback, useMemo, useEffect, type Dispatch, type SetStateAction } from "react";
 import { type CollectionData } from "./collectionTypes";
 import type { NoteBrief } from "../shared/models";
 import { renameNoteCollectionPath } from "../shared/collectionUniqueness";
@@ -27,7 +28,21 @@ function collectionHasNote(c: CollectionData, relPath: string): boolean {
   return c.notePaths.includes(relPath) || (c.groups ?? []).some((g) => g.notePaths.includes(relPath));
 }
 
+// Snapshot arrays are immutable. Weak keys reuse indexes across visits without
+// keeping evicted vaults (or private vault data) alive.
+const pathIndexes = new WeakMap<NoteBrief[], { root: string; index: Map<string, NoteBrief> }>();
+const ownerIndexes = new WeakMap<CollectionData[], Map<string, CollectionData>>();
+const sortedLists = new WeakMap<NoteBrief[], {
+  root: string;
+  owners: Map<string, CollectionData>;
+  rows: NoteBrief[];
+}>();
+
 interface UseCollectionsOptions {
+  collections: CollectionData[];
+  setCollections: Dispatch<SetStateAction<CollectionData[]>>;
+  selectedCollectionId: string | null;
+  setSelectedCollectionId: (id: string | null) => void;
   vaultPath: string;
   dataVaultPath: string;
   notes: NoteBrief[];
@@ -37,15 +52,19 @@ interface UseCollectionsOptions {
   searching?: boolean;
 }
 
-export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, searching = false }: UseCollectionsOptions) {
+export function useCollections({
+  vaultPath, dataVaultPath, notes, loadNotes, searching = false,
+  collections, setCollections, selectedCollectionId, setSelectedCollectionId,
+}: UseCollectionsOptions) {
   const { t } = useT();
   const showToast = useToast();
-  const [collections, setCollections] = useState<CollectionData[]>([]);
-  const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
 
-  const { schedule: schedulePersist } = useDebouncedPersist({
+  const { schedule: schedulePersist, flush } = useDebouncedPersist({
     onError: () => showToast(t["common.saveFailed"], "error"),
   });
+
+  // Flush the previous vault before another vault can schedule its own save.
+  useEffect(() => flush, [dataVaultPath, flush]);
 
   const persistCollections = useCallback((colls: CollectionData[]) => {
     // Never write collections that belong to a different vault than the target.
@@ -63,13 +82,8 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
 
   const loadCollections = useCallback(async (vp: string) => {
     const data = await window.desktop.loadNoteCollections(vp) as CollectionsFile | null;
-    // Drop the legacy top-level color on read; group colors stay. The next
-    // natural save then writes the collection without it.
-    setCollections((data?.collections ?? []).map((collection) => {
-      const { color: _legacyColor, ...rest } = collection as CollectionData & { color?: string };
-      return rest;
-    }));
-  }, []);
+    setCollections(data?.collections ?? []);
+  }, [setCollections]);
 
   const updateCollection = useCallback((collId: string, fn: (c: CollectionData) => CollectionData) => {
     setCollections((prev) => {
@@ -77,7 +91,7 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
       saveCollections(updated);
       return updated;
     });
-  }, [saveCollections]);
+  }, [saveCollections, setCollections]);
 
   // ---- Collection CRUD ----
 
@@ -89,7 +103,7 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
       return updated;
     });
     setSelectedCollectionId(newColl.id);
-  }, [saveCollections]);
+  }, [saveCollections, setCollections, setSelectedCollectionId]);
 
   const handleRenameCollection = useCallback((target: CollectionData, name: string) => {
     setCollections((prev) => {
@@ -97,7 +111,7 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
       saveCollections(updated);
       return updated;
     });
-  }, [saveCollections]);
+  }, [saveCollections, setCollections]);
 
   const handleDeleteCollection = useCallback((id: string) => {
     const coll = collections.find((c) => c.id === id);
@@ -113,7 +127,7 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
         }
       },
     };
-  }, [collections, saveCollections, selectedCollectionId, vaultPath]);
+  }, [collections, saveCollections, selectedCollectionId, vaultPath, setCollections, setSelectedCollectionId]);
 
   const restoreCollections = useCallback((snapshot: CollectionData[], selectedId?: string | null) => {
     setCollections(snapshot);
@@ -122,10 +136,14 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
       setSelectedCollectionId(selectedId);
       void writeLibrarySelection(librarySelectionKey("note", vaultPath), selectedId ?? "");
     }
-  }, [saveCollections, vaultPath]);
+  }, [saveCollections, vaultPath, setCollections, setSelectedCollectionId]);
 
   const handleSetCollectionIcon = useCallback((collId: string, icon: string) => {
     updateCollection(collId, (c) => ({ ...c, icon }));
+  }, [updateCollection]);
+
+  const handleSetCollectionColor = useCallback((collId: string, color: string) => {
+    updateCollection(collId, c => ({ ...c, color: color || undefined }));
   }, [updateCollection]);
 
   const handleReorderCollections = useCallback((from: number, to: number) => {
@@ -134,7 +152,7 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
       if (updated !== prev) saveCollections(updated);
       return updated;
     });
-  }, [saveCollections]);
+  }, [saveCollections, setCollections]);
 
   // ---- Note-to-collection operations ----
   // Moving is the only way into a collection: a note belongs to at most one
@@ -167,7 +185,7 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
     showToast(wanted.size > 1
       ? t["collections.movedBatch"].replace("{count}", String(wanted.size)).replace("{name}", target.name)
       : t["collections.moved"].replace("{name}", target.name));
-  }, [collections, vaultPath, saveCollections, showToast, t]);
+  }, [collections, vaultPath, saveCollections, setCollections, showToast, t]);
 
   const handleDropNoteDirect = useCallback((collectionId: string, notePaths: string[], silent = false) => {
     const target = collections.find((c) => c.id === collectionId);
@@ -183,7 +201,7 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
       c.id === collectionId ? { ...c, notePaths: [...c.notePaths, ...newOnes] } : c);
     setCollections(updated);
     saveCollections(updated);
-  }, [collections, saveCollections, showToast, t]);
+  }, [collections, saveCollections, setCollections, showToast, t]);
 
   const handleMoveNoteDirect = useCallback((collectionId: string, relPath: string, toGroupId: string) => {
     updateCollection(collectionId, (c) => {
@@ -293,7 +311,7 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
     setCollections(updated);
     saveCollections(updated);
     showToast(t["collections.removedBatch"].replace("{count}", String(relPaths.length)));
-  }, [collections, saveCollections, showToast, t]);
+  }, [collections, saveCollections, setCollections, showToast, t]);
 
   const handleReorderNotesInGroup = useCallback((collId: string, groupId: string | null, fromIndex: number, toIndex: number) => {
     updateCollection(collId, (c) => {
@@ -323,7 +341,7 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
       if (updated !== prev) saveCollections(updated);
       return updated;
     });
-  }, [saveCollections]);
+  }, [saveCollections, setCollections]);
 
   // Remove deleted note paths from collections
   const removeNotePaths = useCallback((relPaths: string[]) => {
@@ -339,7 +357,7 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
       saveCollections(updated);
       return updated;
     });
-  }, [saveCollections]);
+  }, [saveCollections, setCollections]);
 
   // ---- Derived data ----
 
@@ -349,10 +367,13 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
   }, [collections, selectedCollectionId]);
 
   const notesByRelPath = useMemo(() => {
+    const cached = pathIndexes.get(notes);
+    if (cached?.root === vaultPath) return cached.index;
     const map = new Map<string, NoteBrief>();
     for (const n of notes) {
       map.set(noteKey(toRelativePath(n.path, vaultPath)), n);
     }
+    pathIndexes.set(notes, { root: vaultPath, index: map });
     return map;
   }, [notes, vaultPath]);
 
@@ -406,7 +427,7 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
       saveCollections(updated);
       return updated;
     });
-  }, [notes, collections, notesByRelPath, vaultPath, dataVaultPath, saveCollections, searching]);
+  }, [notes, collections, notesByRelPath, vaultPath, dataVaultPath, saveCollections, setCollections, searching]);
 
   const mapNotes = useCallback((notePaths: string[]) => {
     return notePaths.map((relPath) => {
@@ -434,41 +455,29 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
   const totalCollectionNotes = ungroupedNotes.length + groupedViews.reduce((s, g) => s + g.notes.length, 0);
 
   const noteCollections = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const c of collections) {
-      for (const np of c.notePaths) {
-        const key = noteKey(np);
-        const names = map.get(key);
-        if (names) names.push(c.name);
-        else map.set(key, [c.name]);
-      }
-      for (const g of (c.groups ?? [])) {
-        for (const np of g.notePaths) {
-          const key = noteKey(np);
-          const names = map.get(key);
-          if (names) names.push(c.name);
-          else map.set(key, [c.name]);
-        }
+    const cached = ownerIndexes.get(collections);
+    if (cached) return cached;
+    const map = new Map<string, CollectionData>();
+    for (const collection of collections) {
+      for (const path of collection.notePaths) map.set(noteKey(path), collection);
+      for (const group of collection.groups ?? []) {
+        for (const path of group.notePaths) map.set(noteKey(path), collection);
       }
     }
+    ownerIndexes.set(collections, map);
     return map;
   }, [collections]);
 
+  // The flat list is hidden in a collection. Don't sort the entire vault or
+  // populate the virtualizer's selection keys just to open a small group.
   const sortedNotes = useMemo(() => {
-    return [...notes].sort((a, b) => {
-      const aKey = noteKey(toRelativePath(a.path, vaultPath));
-      const bKey = noteKey(toRelativePath(b.path, vaultPath));
-      const aColls = noteCollections.get(aKey) ?? [];
-      const bColls = noteCollections.get(bKey) ?? [];
-      if (aColls.length === 0 && bColls.length > 0) return -1;
-      if (aColls.length > 0 && bColls.length === 0) return 1;
-      if (aColls.length > 0 && bColls.length > 0) {
-        const cmp = aColls[0].localeCompare(bColls[0]);
-        if (cmp !== 0) return cmp;
-      }
-      return a.title.localeCompare(b.title);
-    });
-  }, [notes, vaultPath, noteCollections]);
+    if (selectedCollection) return [];
+    const cached = sortedLists.get(notes);
+    if (cached?.root === vaultPath && cached.owners === noteCollections) return cached.rows;
+    const rows = queryNotes(notes, vaultPath, noteCollections);
+    if (notes.length) sortedLists.set(notes, { root: vaultPath, owners: noteCollections, rows });
+    return rows;
+  }, [notes, vaultPath, noteCollections, selectedCollection]);
 
   // ---- Batch operations ----
 
@@ -510,6 +519,7 @@ export function useCollections({ vaultPath, dataVaultPath, notes, loadNotes, sea
     handleDeleteCollection,
     restoreCollections,
     handleSetCollectionIcon,
+    handleSetCollectionColor,
     handleReorderCollections,
     // Notes in collections
     handleMoveNotesToCollection,

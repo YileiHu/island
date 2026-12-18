@@ -1,7 +1,8 @@
 import {
   lazy, Suspense, useEffect, useRef, useState,
-  type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent,
+  type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from "react";
+import type { Translation } from "../../i18n/zh";
 import { BookOpen } from "lucide-react";
 import { Tide } from "../TideLoader";
 import type { ImageSize } from "../editor/imageSize";
@@ -15,20 +16,14 @@ import {
   IMAGE_WIDTH_STEP,
   clampEmbedSize,
   clampImageSize,
-  defaultEmbedHeight,
+  CANVAS_PREVIEW_RATIO,
   snapImageWidth,
-  type EmbedOpenTarget,
   type EmbedSpec,
   type ImageAlign,
 } from "./model";
-import {
-  cachedEmbed,
-  isAsyncKind,
-  loadEmbed,
-  subscribeEmbedData,
-  type EmbedContext,
-  type EmbedLoadResult,
-} from "./loader";
+import type { EmbedLoadResult } from "./loader";
+import type { AssetContext } from "../editor/assetUrl";
+import type { FileObjectKind } from "../../shared/models";
 
 // Only the canvas preview chunk imports @xyflow/react.
 const CanvasEmbedPreview = lazy(() => import("./CanvasEmbedPreview"));
@@ -46,6 +41,23 @@ export interface EmbedLabels {
   caption?: string;
   captionPlaceholder?: string;
   widthHandle?: string;
+}
+
+export function embedLabelsFor(t: Translation): EmbedLabels {
+  return {
+    open: t["embed.open"],
+    size: t["embed.size"],
+    label: t["embed.label"],
+    loading: t["embed.loading"],
+    missing: t["embed.missing"],
+    corrupt: t["embed.corrupt"],
+    emptyCanvas: t["embed.emptyCanvas"],
+    imageFailed: t["embed.imageFailed"],
+    pageCount: t["embed.pageCount"],
+    caption: t["embed.caption"],
+    captionPlaceholder: t["embed.captionPlaceholder"],
+    widthHandle: t["embed.widthHandle"],
+  };
 }
 
 export const DEFAULT_EMBED_LABELS: EmbedLabels = {
@@ -66,15 +78,21 @@ export const DEFAULT_EMBED_LABELS: EmbedLabels = {
 export const DEFAULT_EMBED_CANVAS_WIDTH = EMBED_SIZE_MAX;
 
 export interface EmbedCardProps {
-  spec: EmbedSpec;
-  ctx: EmbedContext;
+  spec: Omit<EmbedSpec, "kind"> & { kind: EmbedSpec["kind"] | FileObjectKind };
+  ctx: AssetContext;
+  /** Object references resolve by ID and must never fall back to a path lookup. */
+  resolved?: EmbedLoadResult;
   editable: boolean;
   labels: EmbedLabels;
-  onOpen: (target: EmbedOpenTarget) => void;
+  onOpen: () => void;
   /** Clicking an image opens the shared viewer instead of the embed target. */
   onOpenImage?: (image: ViewerImage) => void;
   onSizeCommit?: (size: ImageSize | null) => void;
   onLabelCommit?: (label: string) => void;
+  /** Type icon shown before the title on object-reference previews. */
+  leading?: ReactNode;
+  /** Fallback heading for kinds without a title row (canvas references). */
+  heading?: string;
 }
 
 function StateLine({ text, error = false }: { text: string; error?: boolean }) {
@@ -105,18 +123,17 @@ function availableWidth(card: HTMLElement | null): number {
 export default function EmbedCard({
   spec,
   ctx,
+  resolved: result,
   editable,
   labels,
   onOpen,
   onOpenImage,
   onSizeCommit,
   onLabelCommit,
+  leading,
+  heading,
 }: EmbedCardProps) {
-  const asyncKind = isAsyncKind(spec.kind);
   const isImage = spec.kind === "image";
-  const [result, setResult] = useState<EmbedLoadResult | null>(
-    () => asyncKind ? cachedEmbed(ctx, spec) ?? { status: "loading" } : null,
-  );
   const [localSize, setLocalSize] = useState<ImageSize | null>(
     () => (isImage ? clampImageSize(spec.size) : clampEmbedSize(spec.size)),
   );
@@ -169,58 +186,13 @@ export default function EmbedCard({
   }, []);
 
   useEffect(() => {
-    if (!asyncKind) {
-      setResult(null);
-      return;
-    }
-    let cancelled = false;
-    let requestId = 0;
-    setResult(cachedEmbed(ctx, spec) ?? { status: "loading" });
-    const run = () => {
-      const request = ++requestId;
-      void loadEmbed(ctx, spec).then((next) => {
-        if (!cancelled && request === requestId) setResult(next);
-      });
-    };
-    // Keep the sized loading card for stable layout. Defer the file and
-    // preview work until the card is within one screen of the scrollport.
-    let unsubscribe: (() => void) | undefined;
-    const observer = new IntersectionObserver(entries => {
-      if (cancelled || unsubscribe || !entries.some(entry => entry.isIntersecting)) return;
-      observer.disconnect();
-      unsubscribe = subscribeEmbedData(run);
-      run();
-    }, { rootMargin: "600px 0px" });
-    if (frameRef.current) observer.observe(frameRef.current);
-    return () => {
-      cancelled = true;
-      observer.disconnect();
-      unsubscribe?.();
-    };
-  }, [asyncKind, spec.kind, spec.target, ctx.vaultPath, ctx.noteDir]);
-
-  useEffect(() => {
     setImgFailed(false);
     setPdfCoverFailed(false);
   }, [spec.target]);
 
   const data = result?.status === "ready" ? result.data : null;
 
-  let openTarget: EmbedOpenTarget | null = null;
-  if (spec.kind === "link") {
-    openTarget = { kind: "link", url: spec.target };
-  } else if (data?.kind === "canvas") {
-    openTarget = { kind: "canvas", path: data.canvasPath, title: data.title };
-  } else if (data?.kind === "note") {
-    openTarget = { kind: "note", path: data.path, title: data.title };
-  } else if (data?.kind === "pdf") {
-    openTarget = {
-      kind: "pdf",
-      repoPath: data.doc.repoPath,
-      relPath: data.doc.relPath,
-      title: data.doc.title,
-    };
-  }
+  const canOpen = spec.kind === "link" || !!data;
 
   const commitLabel = () => {
     if (!onLabelCommit) return;
@@ -239,7 +211,7 @@ export default function EmbedCard({
   const align: ImageAlign = spec.align ?? "center";
   const canHandle = editable && isImage && !imgFailed && Boolean(onSizeCommit);
   const canvasWidth = localSize?.width ?? DEFAULT_EMBED_CANVAS_WIDTH;
-  const canvasHeight = localSize?.height ?? defaultEmbedHeight(spec.kind, canvasWidth) ?? 400;
+  const canvasHeight = localSize?.height ?? Math.round(canvasWidth * CANVAS_PREVIEW_RATIO);
 
   const imageStyle: CSSProperties | undefined = dragWidth != null
     ? { width: dragWidth, height: "auto" }
@@ -440,10 +412,17 @@ export default function EmbedCard({
 
     if (data?.kind === "note") {
       return (
-        <div className="md-embed-note-body">
-          <span className="md-embed-note-title">{spec.label || data.title}</span>
-          <span className="md-embed-note-path">{data.path}</span>
-          {data.excerpt && <span className="md-embed-note-excerpt">{data.excerpt}</span>}
+        <div className="md-embed-text">
+          {leading ? (
+            <span className="md-embed-text-title md-embed-record-title">
+              <span className="md-embed-record-icon">{leading}</span>
+              <span className="line-clamp-2 break-words">{spec.label || data.title}</span>
+            </span>
+          ) : (
+            <span className="md-embed-text-title">{spec.label || data.title}</span>
+          )}
+          <span className="md-embed-text-meta">{data.path}</span>
+          {data.excerpt && <span className="md-embed-text-excerpt">{data.excerpt}</span>}
         </div>
       );
     }
@@ -453,7 +432,7 @@ export default function EmbedCard({
       const showCover = !pdfCoverFailed && doc.coverVersion > 0;
       return (
         <div className="md-embed-pdf-body">
-          <div className="md-embed-pdf-cover">
+          <div className="md-embed-cover">
             {showCover ? (
               <img
                 src={pdfCoverUrl(doc.id, doc.coverVersion)}
@@ -463,13 +442,20 @@ export default function EmbedCard({
                 onError={() => setPdfCoverFailed(true)}
               />
             ) : (
-              <span className="md-embed-pdf-cover-empty">
+              <span className="md-embed-cover-empty">
                 <BookOpen size={22} strokeWidth={1.4} />
               </span>
             )}
           </div>
           <div className="md-embed-pdf-meta">
-            <span className="md-embed-pdf-title">{spec.label || doc.title}</span>
+            {leading ? (
+              <span className="md-embed-pdf-title md-embed-record-title">
+                <span className="md-embed-record-icon">{leading}</span>
+                <span className="min-w-0 truncate">{spec.label || doc.title}</span>
+              </span>
+            ) : (
+              <span className="md-embed-pdf-title">{spec.label || doc.title}</span>
+            )}
             {doc.pageCount != null && (
               <span className="md-embed-pdf-sub">
                 {labels.pageCount.replace("{count}", String(doc.pageCount))}
@@ -484,8 +470,17 @@ export default function EmbedCard({
     if (spec.kind === "canvas") {
       const canvas = data?.kind === "canvas" ? data.doc : null;
       const empty = canvas && canvas.nodes.length === 0 && canvas.groups.length === 0;
+      const canvasTitle = spec.label || heading || (data?.kind === "canvas" ? data.title : "");
       return (
         <>
+          {leading && canvasTitle && (
+            <div className="md-embed-canvas-heading">
+              <span className="md-embed-text-title md-embed-record-title">
+                <span className="md-embed-record-icon">{leading}</span>
+                <span className="line-clamp-2 break-words">{canvasTitle}</span>
+              </span>
+            </div>
+          )}
           <div
             className="md-embed-visual"
             style={{ width: canvasWidth, height: canvasHeight, maxWidth: "100%" }}
@@ -500,7 +495,7 @@ export default function EmbedCard({
               </Suspense>
             )}
           </div>
-          {spec.label && <span className="md-embed-caption">{spec.label}</span>}
+          {spec.label && !leading && <span className="md-embed-caption">{spec.label}</span>}
         </>
       );
     }
@@ -512,7 +507,7 @@ export default function EmbedCard({
     <div ref={frameRef} className="md-embed-frame">
       <div className={`md-embed-card md-embed-card-${spec.kind} md-embed-${spec.kind}`}>
         {body}
-        {openTarget && (
+        {canOpen && (
           <button
             type="button"
             className="md-embed-open-layer"
@@ -520,7 +515,7 @@ export default function EmbedCard({
             data-tooltip={labels.open}
             onClick={(event) => {
               event.stopPropagation();
-              onOpen(openTarget!);
+              onOpen();
             }}
             onMouseDown={(event) => event.preventDefault()}
             onDoubleClick={(event) => event.stopPropagation()}

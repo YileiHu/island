@@ -9,7 +9,7 @@ export interface CloseGuard {
 }
 
 // Instances live as long as their tab, independent of pane mount/unmount.
-// No editor instances, DOM nodes or drafts go into workspace_v1.
+// No editor instances, DOM nodes or drafts go into workspace_v2.
 export class TabSession {
   private values = new Map<symbol, unknown>();
   guard?: CloseGuard;

@@ -1,17 +1,17 @@
+import { seasonCapabilities } from "../../lib/objectViews";
+import { useObjectActions } from "../../lib/useObjectActions";
 import Breadcrumbs from "../Breadcrumbs";
 import { useCallback, useMemo } from "react";
 import { Sprout } from "lucide-react";
-import { ToolbarCreateButton } from "../ToolbarControls";
+import { ToolbarCreateButton, ToolbarGroup } from "../ToolbarControls";
 import { SkeletonRows } from "../Skeleton";
 import EmptyState from "../EmptyState";
 import RetryNotice from "../RetryNotice";
 import { useToolbar, useToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useT } from "../../i18n";
-import type { DiaryEntrySummary, GrowthCapability } from "../../shared/models";
+import type { DiaryEntrySummary } from "../../shared/models";
 import { capabilityPalette } from "../../lib/growth";
 import { useDiaryVault } from "../../lib/diaryVault";
-import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
-import { makeNoteDoc } from "../../lib/workspace/types";
 import GrowthBoard from "./GrowthBoard";
 import GrowthChallengeBoard from "./GrowthChallengeBoard";
 import GrowthTodayView from "./GrowthTodayView";
@@ -27,15 +27,18 @@ interface Props {
 export default function GrowthView({ active }: Props) {
   const { t } = useT();
   const diary = useDiaryVault();
-  const workspace = useWorkspace();
   const {
-    data, tasks, loaded, loadFailed, bump, retry, capabilities, challenges, artifacts, domains, seasons,
-    openChallenge, openCapabilityById, openArtifact, openNewArtifact, openTask, openNewTask, handleTaskToggled,
+    snapshot: data, tasks, today: openToday, openDiary,
+    records: { openChallenge, openCapability, openArtifact, openTask, openSeason },
+  } = useObjectActions();
+  const { capabilities = [], challenges = [], artifacts = [], domains = [], seasons = [] } = data ?? {};
+  const {
+    loaded, loadFailed, bump, retry,
+    openNewArtifact, openNewTask, handleTaskToggled,
     setDeletingTask, setEvidenceTarget, setCapabilityModal, editChallenge, editArtifact, setReviewTarget,
     setResolveTarget, filterDomainId, setFilterDomainId, setDeletingArtifact, setDeletingCapability,
-    setDomainModalOpen, version, currentSeason, view, setView, challengeFocus, setChallengeFocus,
+    setDomainModalOpen, version, currentSeason, view, challengeFocus, setChallengeFocus,
   } = useGrowth();
-  const openToday = useCallback(() => setView("today"), [setView]);
 
   const diaryVaultPath = diary.vaultPath;
   const diaryLocked = diary.locked;
@@ -45,36 +48,21 @@ export default function GrowthView({ active }: Props) {
 
   const openDiaryEntry = useCallback((entry: DiaryEntrySummary) => {
     if (!diaryReady) return;
-    workspace.openDoc(makeNoteDoc(diaryVaultPath, entry.path, entry.title, "diary"));
-  }, [diaryReady, diaryVaultPath, workspace]);
+    void openDiary(diaryVaultPath, entry);
+  }, [diaryReady, diaryVaultPath, openDiary]);
 
   const capabilityColors = useMemo(
     () => capabilityPalette(domains, capabilities),
     [domains, capabilities],
   );
-  // The capability page's 本赛季 lens: capabilities any challenge of the
-  // running season points at. Null means no season is running, so the lens
-  // stays disabled.
-  const seasonCapabilityIds = useMemo(() => {
-    if (!currentSeason) return null;
-    const ids = new Set<number>();
-    for (const challenge of challenges) {
-      if (challenge.seasonId === currentSeason.id && challenge.capabilityId !== null) {
-        ids.add(challenge.capabilityId);
-      }
-    }
-    return ids;
-  }, [challenges, currentSeason]);
+  const seasonCapabilityIds = useMemo(() => seasonCapabilities(challenges, currentSeason?.id),
+    [challenges, currentSeason]);
   const annualNotes = data?.annualNotes ?? [];
   const chronicleEntries = data?.chronicleEntries ?? [];
 
   const openNew = useCallback(() => {
     setCapabilityModal({ open: true, capability: null });
   }, []);
-
-  const openCapability = useCallback((capability: GrowthCapability) => {
-    openCapabilityById(capability.id);
-  }, [openCapabilityById]);
 
   // The challenges view owns its own actions (season picker / edit season /
   // add challenge / add work) and registers them under a side key; the module
@@ -110,10 +98,10 @@ export default function GrowthView({ active }: Props) {
       tabs: current?.tabs,
       controls: current?.controls,
       actions: view === "today" && todayActions?.actions ? (
-        <>
+        <ToolbarGroup>
           {current?.actions}
           {todayActions.actions}
-        </>
+        </ToolbarGroup>
       ) : current?.actions,
       trailing: view === "capabilities" ? (
         <>
@@ -130,7 +118,7 @@ export default function GrowthView({ active }: Props) {
 
   return (
     <div className="relative flex h-full">
-      <div key={view} className="growth-view flex min-h-0 min-w-0 flex-1 flex-col">
+      <div key={view} className={`flex min-h-0 min-w-0 flex-1 flex-col ${active && loaded && view !== "chronicle" ? "growth-view" : ""}`}>
         {loadFailed && data && (
           <RetryNotice message={t["growth.refreshFailed"]} onRetry={bump} />
         )}
@@ -155,7 +143,7 @@ export default function GrowthView({ active }: Props) {
             onDeleteTask={setDeletingTask}
             onTaskToggled={handleTaskToggled}
             onChanged={bump}
-            onOpenSeason={setChallengeFocus}
+            onOpenSeason={openSeason}
           />
         ) : view === "challenges" ? (
           <GrowthChallengeBoard
@@ -182,6 +170,7 @@ export default function GrowthView({ active }: Props) {
           />
         ) : view === "chronicle" ? (
           <GrowthChronicleView
+            active={active}
             version={version}
             seasons={seasons}
             challenges={challenges}
@@ -191,14 +180,13 @@ export default function GrowthView({ active }: Props) {
             domains={domains}
             capabilities={capabilities}
             tasks={tasks}
-            onOpenSeason={setChallengeFocus}
+            onOpenSeason={openSeason}
             onOpenArtifact={openArtifact}
             onDeleteArtifact={setDeletingArtifact}
             onChanged={bump}
             diaryReady={diaryReady}
             diaryLocked={diaryLocked}
             diaryVaultPath={diaryPassPath}
-            onOpenToday={openToday}
             onOpenDiaryEntry={openDiaryEntry}
           />
         ) : (

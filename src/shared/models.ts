@@ -10,6 +10,56 @@ export interface WindowFrameState {
   fullScreen: boolean;
 }
 
+export type FileObjectKind = "note" | "pdf" | "canvas";
+export type RecordObjectKind = "capability" | "challenge" | "artifact" | "task" | "season";
+export type ObjectKind = FileObjectKind | RecordObjectKind;
+export interface FileObjectRef {
+  kind: FileObjectKind;
+  rootId: string;
+  fileId: string;
+}
+export type ObjectRef = FileObjectRef | { kind: RecordObjectKind; uid: string };
+export interface FileObjectLocation {
+  kind: FileObjectKind;
+  root: string;
+  path: string;
+}
+export interface ResolvedFileObject extends FileObjectLocation {
+  ref: FileObjectRef;
+  title: string;
+}
+export interface ObjectTarget {
+  ref: ObjectRef | FileObjectLocation;
+  hint?: FileObjectLocation;
+}
+export interface RelationEndpoint {
+  ref: ObjectRef;
+  hint?: FileObjectLocation;
+  title: string;
+}
+export type RelationSource = "parent" | "child" | "outgoing" | "incoming" | "manual";
+export interface RelationOccurrence {
+  field: "note" | "body" | "description" | "node";
+  position: string;
+  display: "inline" | "card" | "preview" | "binding";
+}
+export interface ObjectRelation {
+  other: RelationEndpoint;
+  source: RelationSource;
+  occurrences: RelationOccurrence[];
+  pair?: [string, string];
+}
+export interface RelationResult {
+  subject: RelationEndpoint;
+  rows: ObjectRelation[];
+  incomplete: boolean;
+}
+export interface ObjectSummary {
+  ref: ObjectRef;
+  title: string;
+  detail?: string;
+}
+
 export interface NoteRef {
   path: string;
   title: string;
@@ -42,6 +92,7 @@ export interface PdfCollectionData {
   id: string;
   name: string;
   icon?: string;
+  color?: string;
   pdfPaths: string[];
 }
 
@@ -95,6 +146,7 @@ export interface NoteCollectionData {
   notePaths: string[];
   groups?: NoteGroupData[];
   icon?: string;
+  color?: string;
 }
 
 export interface NoteCollectionsFile {
@@ -226,6 +278,7 @@ export interface GrowthInsight {
 }
 
 export interface GrowthCapability {
+  uid: string;
   id: number;
   domainId: number;
   name: string;
@@ -300,7 +353,7 @@ export interface GrowthBackupCounts {
  */
 export interface GrowthBackup {
   format: "growth-backup";
-  version: 5;
+  version: 6;
   exportedAt: string;
   appVersion: string;
   domains: GrowthDomain[];
@@ -375,6 +428,7 @@ export interface GrowthChronicleEntryInput {
  * schedules future work; challenges remain proof tests without dates.
  */
 export interface GrowthTask {
+  uid: string;
   id: number;
   title: string;
   notes: string;
@@ -429,6 +483,7 @@ export interface MobileDiarySnapshot {
 }
 
 export interface GrowthTaskInput {
+  relatedUri?: string;
   title: string;
   notes?: string;
   capabilityId?: number | null;
@@ -496,6 +551,7 @@ export interface GrowthSeasonRank {
 }
 
 export interface GrowthSeason {
+  uid: string;
   id: number;
   title: string;
   /** Local calendar date (YYYY-MM-DD). */
@@ -510,6 +566,7 @@ export interface GrowthSeason {
 }
 
 export interface GrowthChallenge {
+  uid: string;
   id: number;
   capabilityId: number | null;
   capabilityName: string;
@@ -535,6 +592,7 @@ export interface GrowthChallenge {
 }
 
 export interface GrowthArtifact {
+  uid: string;
   id: number;
   capabilityId: number | null;
   capabilityName: string;

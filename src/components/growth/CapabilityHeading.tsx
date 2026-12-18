@@ -31,11 +31,10 @@ export function YearHero({ year }: { year: number }) {
     <header className="flex min-w-0 items-center justify-center gap-1 py-2">
       <YearOrnament />
       <DisplayTitle
-        key={year}
         as="h2"
         tier="xl"
         glowColor="var(--accent-muted)"
-        className="growth-rise text-primary"
+        className="text-primary"
       >
         {year}
       </DisplayTitle>

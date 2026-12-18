@@ -1,7 +1,8 @@
+import { installReferences } from "./objectMarkdown";
 import MarkdownIt from "markdown-it";
 
 /**
- * Growth content is self-contained prose: no vault wikilinks, note embeds,
+ * Growth content is self-contained prose: no vault note links, note embeds,
  * math or syntax highlighting. A small markdown-it instance keeps the note
  * renderer (KaTeX + highlight.js) out of these standalone fields.
  */
@@ -10,6 +11,7 @@ const md = new MarkdownIt({
   linkify: true,
   breaks: true,
 });
+installReferences(md);
 
 // Reuse the reading view's code-block frame from index.css.
 md.renderer.rules.fence = (tokens, idx) => {

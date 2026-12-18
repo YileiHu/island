@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Columns3,
   FolderOpen,
-  ArrowLeft,
   PanelLeftClose,
   PanelLeftOpen,
   X,
@@ -11,20 +10,21 @@ import {
 import changelog from "./data/changelog";
 import SystemPane from "./components/SystemPane";
 import GrowthView from "./components/growth/GrowthView";
-import LibraryView from "./components/library/LibraryView";
+import LibraryView, { LibraryDragScope } from "./components/library/LibraryView";
 import GrowthPane from "./components/growth/GrowthPane";
-import { GrowthProvider } from "./components/growth/GrowthProvider";
+import { GrowthContext, useGrowthController } from "./components/growth/GrowthProvider";
+import { ObjectActions, useObjectController } from "./lib/useObjectActions";
+import ObjectRelations from "./components/ObjectRelations";
 import DocumentPane from "./components/workspace/DocumentPane";
 import DocumentWorkspace, { type PaneRegistry } from "./components/workspace/DocumentWorkspace";
-import { LibraryDataProvider } from "./components/library/LibraryDataProvider";
+import { LibraryDataProvider, useFileViewSource } from "./components/library/LibraryDataProvider";
 import AppToolbar from "./components/toolbar/AppToolbar";
-import { AppSidebarSlotProvider } from "./components/AppSidebarSlot";
-import GrowthSidebar from "./components/growth/GrowthSidebar";
+import AppSidebar from "./components/AppSidebar";
 import type { ToolbarContribution } from "./components/toolbar/ToolbarProvider";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Button from "./components/Button";
 import TabStrip from "./components/TabStrip";
-import GlobalSearch from "./components/GlobalSearch";
+import { ObjectPickerModal } from "./components/ObjectPicker";
 import TitleBarActions from "./components/toolbar/TitleBarActions";
 import { useContextMenu } from "./lib/useContextMenu";
 import { useGlobalShortcuts } from "./lib/useShortcuts";
@@ -38,7 +38,7 @@ import { tabBehavior } from "./lib/workspace/tabRegistry";
 import { useTabDrop } from "./lib/workspace/useTabDrop";
 import { useWorkspace } from "./lib/workspace/WorkspaceProvider";
 import { toggleSidebarCollapsed, useSidebarCollapsed } from "./lib/sidebarState";
-import { libraryVaultPath, makeNoteDoc, makeSystemTab, normalizePath } from "./lib/workspace/types";
+import { focusedWorkspaceTab, libraryVaultPath, makeNoteDoc, makeSystemTab, normalizePath } from "./lib/workspace/types";
 import { clearDiaryArchiveCache } from "./lib/diaryCache";
 import { diaryTabTitle, isDiaryNoteTab } from "./lib/diaryVault";
 import { isSameOrInsidePath } from "./lib/paths";
@@ -83,7 +83,7 @@ function dismissSplash() {
 export default function App() {
   const { t } = useT();
   const workspace = useWorkspace();
-  const { state, hydrate, showModule, setGrowthView, activateDoc, openDoc, closeDoc, closeOthers, closeAll, openInSplit, closeSplit, closeVaultDocs, closePdfDocsExcept, setLibrary, setDiaryVaultPath } = workspace;
+  const { state, hydrate, activateDoc, openDoc, closeDoc, closeOthers, closeAll, openInSplit, closeSplit, closeVaultDocs, closePdfDocsExcept, setLibrary, setDiaryVaultPath } = workspace;
   const pdf = usePdfDocuments();
   const vaultLock = useVaultLock();
   const { refresh: refreshSettings, values: { shortcuts } } = useSettings();
@@ -243,10 +243,7 @@ export default function App() {
     closePdfDocsExcept(pdf.repoPath);
   }, [closePdfDocsExcept, pdf.repoPath]);
 
-  const focusedDoc = useMemo(
-    () => (state.activeId ? state.tabs.find((tab) => tab.id === state.activeId) ?? null : null),
-    [state.activeId, state.tabs],
-  );
+  const focusedDoc = focusedWorkspaceTab(state);
 
   const shortcutVault = focusedDoc
     ? focusedDoc.kind === "note" ? focusedDoc.vaultPath : ""
@@ -325,13 +322,8 @@ export default function App() {
 
   const workspaceActive = state.activeId !== null;
   const moduleActive = workspaceActive ? null : state.module;
-  // Switching to a module leaves the split mounted in the background.
-  const focusedTab = workspaceActive && state.split
-    ? state.tabs.find((tab) => tab.id === (state.split!.focused === "left" ? state.split!.leftId : state.split!.rightId)) ?? null
-    : focusedDoc;
-  const owner = focusedTab && tabBehavior(focusedTab).describe(state.diaryVaultPath).module;
-  const activeSystem = focusedTab?.kind === "system" ? focusedTab.page : null;
-  const diaryTabFocused = isDiaryNoteTab(focusedTab, state.diaryVaultPath);
+  const owner = focusedDoc && tabBehavior(focusedDoc).describe(state.diaryVaultPath).module;
+  const activeSystem = focusedDoc?.kind === "system" ? focusedDoc.page : null;
   const [unreadChanges, setUnreadChanges] = useState(() => {
     try { return !!latestVersion && localStorage.getItem(SEEN_CHANGELOG) !== latestVersion; }
     catch { return false; }
@@ -341,14 +333,7 @@ export default function App() {
     setUnreadChanges(false);
     try { localStorage.setItem(SEEN_CHANGELOG, latestVersion); } catch { /* Session only. */ }
   }, [activeSystem, unreadChanges]);
-  const activeSection = activeSystem ? "system" : owner ?? state.module;
-
-  useEffect(() => {
-    if (!diaryTabFocused) return;
-    // Keep the growth sidebar highlighted on the diary view, including a
-    // restored diary tab on a cold start.
-    setGrowthView("diary");
-  }, [diaryTabFocused, focusedTab?.id, setGrowthView]);
+  const activeSection = activeSystem ? null : owner ?? state.module;
 
   const paneStyle = (active: boolean): React.CSSProperties =>
     active
@@ -429,18 +414,6 @@ export default function App() {
       {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
     </Button>
   );
-  const returnToMain = activeSystem && (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      title={t["nav.returnToMain"]}
-      aria-label={t["nav.returnToMain"]}
-      style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-      onClick={() => showModule(state.module)}
-    >
-      <ArrowLeft size={16} />
-    </Button>
-  );
   const sidebarHeader = (
     <div
       className="grid h-11 shrink-0 grid-cols-[2rem_1fr_2rem] items-center px-2 text-control font-semibold text-secondary"
@@ -451,7 +424,6 @@ export default function App() {
         {t["nav.brand"]}
         <span aria-hidden className="mt-0.5 size-[5px] rounded-full bg-accent" />
       </span>
-      {returnToMain}
     </div>
   );
 
@@ -471,71 +443,93 @@ export default function App() {
             className="h-screen flex flex-col app-shell overflow-hidden text-primary select-none"
             style={frame.maximized || frame.fullScreen ? undefined : { borderRadius: "var(--radius-control)", boxShadow: "0 0 0 1px var(--window-ring)" }}
           >
-            <AppSidebarSlotProvider header={sidebarHeader}>
-              <header
-                className="relative z-20 flex items-center h-11 app-header shrink-0"
-                style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
-              >
-                {sidebarCollapsed && (
-                  <nav
-                    className="flex shrink-0 items-center gap-1 pl-2"
-                    style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-                  >
-                    {sidebarToggle}
-                    {returnToMain}
-                  </nav>
-                )}
-                <TabStrip
-                  variant="chrome"
-                  items={tabItems}
-                  activeId={state.activeId}
-                  closeLabel={t["workspace.closeTab"]}
-                  onSelect={activateDoc}
-                  onClose={closeDoc}
-                  externalDrop={tabDrop.externalDrop}
-                  onReorder={workspace.reorderDocs}
-                  onTabContextMenu={handleTabContextMenu}
-                  rightActions={<TitleBarActions maximized={frame.maximized} openSearch={openSearch} unreadChanges={unreadChanges} />}
-                />
-              </header>
+            <ObjectProvider active={moduleActive === "growth"}>
+              <LibraryDragScope>
+                <div className="flex min-h-0 flex-1">
+                  <AppSidebar header={sidebarHeader} section={activeSection} />
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <header
+                      className="relative z-20 flex items-center h-11 app-header shrink-0"
+                      style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
+                    >
+                      {sidebarCollapsed && (
+                        <nav
+                          className="flex shrink-0 items-center gap-1 pl-2"
+                          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+                        >
+                          {sidebarToggle}
+                        </nav>
+                      )}
+                      <TabStrip
+                        variant="chrome"
+                        items={tabItems}
+                        activeId={state.activeId}
+                        closeLabel={t["workspace.closeTab"]}
+                        onSelect={activateDoc}
+                        onClose={closeDoc}
+                        externalDrop={tabDrop.externalDrop}
+                        onReorder={workspace.reorderDocs}
+                        onTabContextMenu={handleTabContextMenu}
+                        rightActions={<TitleBarActions maximized={frame.maximized} openSearch={openSearch} unreadChanges={unreadChanges} />}
+                      />
+                    </header>
 
-              <AppToolbar
-                scopeKey={toolbarScope}
-                fallback={fallbackToolbar}
-              />
+                    <AppToolbar
+                      scopeKey={toolbarScope}
+                      fallback={fallbackToolbar}
+                    />
 
-              <GrowthProvider active={moduleActive === "growth"}>
-                <main ref={tabDrop.area} className="flex-1 overflow-hidden relative app-main">
-                  <div key="growth" style={paneStyle(moduleActive === "growth")} className={moduleActive === "growth" ? "pane-enter" : ""}>
-                    <GrowthView active={moduleActive === "growth"} />
+                    <main ref={tabDrop.area} className="flex-1 overflow-hidden relative app-main">
+                      <div key="growth" data-module-page="growth" style={paneStyle(moduleActive === "growth")}>
+                        <GrowthView active={moduleActive === "growth"} />
+                      </div>
+                      <div key="library" data-module-page="library" style={paneStyle(moduleActive === "library")} className={moduleActive === "library" ? "pane-enter" : ""}>
+                        <LibraryView onOpenSettings={() => openDoc(makeSystemTab("settings"))} />
+                      </div>
+                      <div key="workspace" style={paneStyle(workspaceActive)}>
+                        <DocumentWorkspace tabPanes={tabPanes} active={workspaceActive} />
+                      </div>
+                      {tabDrop.preview && (
+                        <div
+                          aria-hidden
+                          className="pointer-events-none absolute inset-y-0 z-50 rounded-control border-2 border-accent bg-accent/10"
+                          style={tabDrop.preview === "left"
+                            ? { left: 0, width: state.splitRatio * 100 + "%" }
+                            : { right: 0, width: (1 - state.splitRatio) * 100 + "%" }}
+                        />
+                      )}
+                    </main>
                   </div>
-                  <div key="library" style={paneStyle(moduleActive === "library")} className={moduleActive === "library" ? "pane-enter" : ""}>
-                    <LibraryView
-                      sidebarVisible={!activeSystem}
-                      libraryActive={activeSection === "library"}
-                      growthNavigation={<GrowthSidebar active={activeSection === "growth"} />}
-                      onOpenSettings={() => openDoc(makeSystemTab("settings"))}
-                    />
-                  </div>
-                  <div key="workspace" style={paneStyle(workspaceActive)}>
-                    <DocumentWorkspace tabPanes={tabPanes} active={workspaceActive} />
-                  </div>
-                  {tabDrop.preview && (
-                    <div
-                      aria-hidden
-                      className="pointer-events-none absolute inset-y-0 z-50 rounded-control border-2 border-accent bg-accent/10"
-                      style={tabDrop.preview === "left"
-                        ? { left: 0, width: state.splitRatio * 100 + "%" }
-                        : { right: 0, width: (1 - state.splitRatio) * 100 + "%" }}
-                    />
-                  )}
-                </main>
-                <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
-              </GrowthProvider>
-            </AppSidebarSlotProvider>
+                </div>
+              </LibraryDragScope>
+              <ObjectPickerModal open={searchOpen} close={() => setSearchOpen(false)}
+                title={t["global.title"]} keys={t["global.keys"]} />
+            </ObjectProvider>
           </div>
         </ToastProvider>
       </LibraryDataProvider>
     </ErrorBoundary>
+  );
+}
+
+// The source controllers and dialogs outlive individual pages and panes.
+function ObjectProvider({ active, children }: { active: boolean; children: React.ReactNode }) {
+  const { value, dialogs } = useGrowthController(active);
+  const files = useFileViewSource();
+  const actions = useObjectController({
+    data: value.data, tasks: value.tasks,
+    openTask: value.openTask, openNewTask: value.openNewTask,
+    openSeason: id => value.visit("challenges", id),
+    today: () => value.visit("today"),
+    diary: () => value.visit("diary"),
+  }, files);
+  return (
+    <ObjectActions.Provider value={actions}>
+      <GrowthContext.Provider value={value}>
+        {children}
+        {dialogs}
+      </GrowthContext.Provider>
+      {actions.relations && <ObjectRelations key={JSON.stringify(actions.relations.ref)} target={actions.relations} />}
+    </ObjectActions.Provider>
   );
 }

@@ -19,7 +19,7 @@ import {
 import DiamondRule from "../DiamondRule";
 import { DISPLAY_TITLE_FONT_FAMILY, seasonTitleStyle } from "../../lib/displayTitle";
 import DisplayTitle from "../DisplayTitle";
-import GrowthRankBadge from "./GrowthRankBadge";
+import GrowthRankBadge from "../GrowthRankBadge";
 import emptyBadge from "./assets/rank-empty.png";
 
 /**

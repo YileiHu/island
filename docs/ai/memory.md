@@ -1,44 +1,52 @@
 # 项目记忆
 
-> 最后核对：v2.3.4（2026-12-17）。
+> 最后核对：v2.4.0（2026-12-18）。
 
 ## 1. 当前状态
 
-- v2.3.3：Electron 43 / React 19 / TS / Vite / Tailwind / better-sqlite3；安卓同步任务、日记、照片。UI 手验。
+- v2.4.0：Electron 43 / React 19 / TS / Vite / Tailwind / better-sqlite3；安卓同步任务、日记、照片。UI 手验。
 - 渲染层只走 `window.desktop`。模型见 `src/shared/models.ts`，DB 映射在 `electron/database.ts`。
 - Markdown 源码持久化；阅读 markdown-it、编辑 CodeMirror 6、块编辑 BlockSession。frontmatter 只读。
 - 笔记、PDF共用 `GroupNavRow`，每项最多属于一个收藏集。
 - 养成：能力是唯一评分锚点；等级 C–SSS 是唯一手动声明。挑战 / 赛季 / 作品 / 任务构成主流程；预测 / 自知度 / 说明书 / 他评 / 前置树 / 置信系统均已删除。
-- 日记：独立私密仓库（`growth_diary_vault`），普通 Markdown `<vault>/<YYYY>/<YYYY-MM-DD>.md`，无 frontmatter、不进资料库 / SQLite / 养成备份；今天 / 归档两个侧栏页；编年史读取当年热力图。
-- 日记元数据：`diary-activity.json`（userData，日期 + 字数，锁定可读）；`<vault>/.vault-meta` 下 `diary-marks.json`（星标日期）与 `diary-names.json`（展示名，用于工具栏/归档/热力图）；侧车仅解锁态读写。
-- UI 见 `ui-kit.md`。工作区恢复过滤失效文件。SQLite 存索引与事务，收藏集、日记星标用 `.vault-meta`，养成备份 v5。
+- [日记](../architecture/growth-diary.md)：独立私密根 `growth_diary_vault`，`<YYYY>/<YYYY-MM-DD>.md` 无 frontmatter，不进资料库、SQLite 或养成备份。锁定仅读 userData 的 `diary-activity.json`（日期、字数）。
+- UI 见 `ui-kit.md`。工作区恢复过滤失效文件。SQLite 存索引与事务，收藏集、日记星标用 `.vault-meta`，养成备份 v6。
 - 独立仓库 `D:\MyDocuments\MyNotes` 收录 `ComputerScience/`、`GameDeveloping/`；`Life/` 被忽略，永不 `git add -f`。
 
 ## 2. 活约束 / 硬坑
 
 - 升级 Electron/重装依赖后须 `npm run rebuild` 重编 `better-sqlite3`。
 - Vite 固定 5173 且 `strictPort`；换端口会让 Electron 白屏。
-- 浮层按锚点定位（下 top、上 bottom），max-height 取该侧余量，勿用菜单高度反推。
-- 路径比较必须走 `pathKey`/`normalizePath`；Windows/macOS 大小写不敏感。
+- 浮层锚定 top/bottom，max-height 取该侧余量。
+- 路径用 `pathKey`/`normalizePath`，Win/macOS 忽略大小写。
 - 笔记保存要把真实 mtime 写进 DB，否则 watcher 会重复扫描。
 - 仅 `WorkspaceProvider.hydrate` 冷启动回日历。聚焦与托盘恢复保留现场，托盘重建用 `createWindow(true)` 传 `?restore-workspace=1`。
 - 托盘驻留/`--hidden` 启动时无主窗口：`window-all-closed` 必须放行，否则关闭快速记录小窗会退出应用。
 - `app.setLoginItemSettings` 只在打包版写（开发版注册 electron.exe）；托盘图标依赖 `public/icon-16.png` 被打包。
 - 私密库锁定后关闭标签、停用索引。
 - 白板标签用 `display:none` 隐藏；React Flow 会写内联 `visibility`，祖先 visibility 方案无效。
-- 资料库 `CanvasGroup`（侧栏分组）与画布 `CanvasGroup`（内部容器）是两个类型，不要混用。
+- 勿混用同名 `CanvasGroup`（侧栏分组 / 画布容器）。
 - 编辑器块编辑必须走 `BlockSession`/container spec；直接 focus 子编辑器会破坏选区恢复。
 - `LibraryRef` 仅 `note`/`canvas` 可读 `vaultPath`。
 - 新增来源复用上述分组、弹窗和拖拽组件。
 - `docs/reference/*` 是生成物；改源码后跑 `npm run docs`。`DEFAULT_SETTINGS` / `SETTING_META` 里不能写行注释。
 - 发布前核对 `release/latest.yml` 与实际安装包文件名（历史上出现过不一致）。
 
-更多见 [排错](../guides/troubleshooting.md)。
-
 ## 3. 最近决策
 
+- **D-250** 笔记库按路径保留最近 5 份快照，侧栏与正文共读，切离私密库即清除。
+- **D-249** 文件引用仅用对象 URI，移除路径嵌入和白板绑定迁移。
+- **D-248** 日记和私密库解锁后可单向引用公共对象，无公共反链。
+- **D-247** 全局侧栏常驻，设置和公告自行管理导航。
+- **D-246** 单栏多库独立展开，箭头折叠，名称导航。
+- **D-244** 移除旧 `[[笔记]]` 行内链接；对象引用只走 `[[island://...]]`。
+- **D-243** 对象引用仅链接与预览。
+- **D-242** 独立引用复用嵌入块协议。
+
+- **D-240** 工作区 v2，白板绑定 URI。
+- **D-234–239** 统一对象查询、选择和导航。养成 UID 随 v6 备份，文件用本机身份，链接随库迁移。预览一层，反链可重建，关联独立备份。
 - **D-233** 面包屑从侧栏入口起步，历史含收藏集与赛季。
-- **D-232** 养成与仓库共用侧栏和拖拽上下文，分区独立折叠，保留系统页导航。
+- **D-232** 养成和仓库独立折叠，拖拽上下文共用。
 - **D-231** 移除网页资源库。独立 Whiteboards 目录改用单页分区，保留归属、置顶与折叠。
 
 - **D-230** 移除编年史能力曲线；快照保留。
@@ -58,7 +66,7 @@
 - **D-163** 应用数据固定 userData `%APPDATA%\island`（开发版 `island-dev`），DB `app.db`，环境变量 `ISLAND_*`，备份 format `growth-backup`。
 - **D-164** 内部身份：package name / `app.setName` → `island`；Windows 登录项键为 `island`。
 - **D-165** 安装身份：`appId` → `com.island.knowledge`；旧 Prism 安装不算升级，需手动卸载；`release/latest.yml` 随新包重建。
-- **D-166** 2.0.0 基线清理：删 Prism 兼容层与 SQL schema 迁移，技能移至 `skills/`；旧 changelog 保留并在侧栏分隔。
+- **D-166** 2.0.0 基线清理：删 Prism 兼容层与 SQL schema 迁移，技能移至 `skills/`。
 - **D-167** 通用图片查看器：`Modal variant="media"` + `ImageViewer` + `useImageZoom`；作品详情/阅读/编辑共用；`isActionTarget` 排除笔记图片。
 - **D-168** 单图排版：对齐 / 题注写进 `![[target|label|align|size]]`，默认居中不写字段；宽度用卡片手柄，图片无尺寸滑杆、白板保留；`clampImageSize`（≥80）与 `clampEmbedSize`（300–600）独立。
 - **D-169** 表格用一份 DOM 和一个跟随选区的输入框，单元格保留 Markdown 转义、换行与原有排版；右键结构操作先提交草稿，再改结构并重开目标格。
@@ -73,7 +81,6 @@
 - **D-179** 笔记大纲用主题色标记当前位置，留白不足时禁止展开。阅读与编辑统一按中线跳转和跟踪。
 - **D-180** 提示块弹窗，禁止新增嵌套。
 - **D-181** 作品说明与挑战过程共用编辑区。
-- **D-182** 侧栏段头新建收藏集。
 - **D-183** 设置 → 仓库可清理未引用图片（仅一小时前、删前重扫、进回收站、排除日记）。
 - **D-184** 安卓经配对 HTTPS 同步任务（含安排日期）与日记。日记须解锁，任务按字段防冲突。
 
@@ -120,12 +127,12 @@
 - 查[索引](decisions-index.md)，按词搜[归档](decisions-archive.md)，勿通读。
 
 ## 5. 进行中 / 待办
-- 可选后续：编辑器/白板冒烟，评估固定 md smoke test 的 esbuild 依赖。
+- 待评估编辑器与白板冒烟测试的 esbuild 依赖。
 
 ## 6. 更新协议
 - 小改不动文档。
-- IPC/DB/设置/快捷键/主题/i18n 变更：`npm run docs` + `npm run docs:check`。
-- 功能/重构：更新架构与最近决策，旧结论移出索引、原文留档。
+- 契约变更：`npm run docs` + `npm run verify`。
+- 功能/重构：更新架构与决策，旧文留档。
 - **发布**：更新 changelog 与版本；刷新「最后核对」；`npm run release:win`。
 - **发现新坑**：补[排错](../guides/troubleshooting.md)，此处留索引。
 - **预算**：本文件 ≤10 KB；勿录流水、API、表结构或决策原文。

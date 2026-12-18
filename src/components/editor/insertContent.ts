@@ -1,20 +1,19 @@
+import { writeReference } from "./embedBlockModel";
 import { syntaxTree, forceParsing } from "@codemirror/language";
 import type { EditorView } from "@codemirror/view";
-import { BookOpen, Code2, FileText, Frame, Image, Link2, MessageSquare, Sigma, Table } from "lucide-react";
+import { AtSign, Code2, Image, Link2, MessageSquare, Sigma, Table } from "lucide-react";
 import { splitFrontmatter } from "../../shared/frontmatter";
 import { blockAt } from "./blockModel";
 import { enterBlockContainer, insertBlockText, insertCallout, insertCodeBlock, insertMathBlock, insertTable } from "./blockActions";
 import { containerEntry } from "./containers/registry";
 
 const INSERT_TYPES = [
+  { kind: "object", label: "object.reference", icon: AtSign, group: "object" },
   { kind: "table", label: "menu.insertTable", icon: Table, group: "block" },
   { kind: "code", label: "menu.insertCodeBlock", icon: Code2, group: "block" },
   { kind: "callout", label: "menu.insertCallout", icon: MessageSquare, group: "block" },
   { kind: "math", label: "menu.insertMathBlock", icon: Sigma, group: "block" },
   { kind: "image", label: "insert.image", icon: Image, group: "resource" },
-  { kind: "canvas", label: "insert.canvas", icon: Frame, group: "resource" },
-  { kind: "note", label: "insert.note", icon: FileText, group: "resource" },
-  { kind: "pdf", label: "insert.pdf", icon: BookOpen, group: "resource" },
   { kind: "link", label: "insert.link", icon: Link2, group: "resource" },
 ] as const;
 
@@ -26,14 +25,18 @@ export type InsertContent =
   | { kind: "callout"; calloutType: string; title: string }
   | { kind: "math" }
   | { kind: "link"; url: string; label: string }
+  | { kind: "object"; syntax: string }
   | { kind: "embed"; syntax: string };
 
-export function insertTypes(isDiary: boolean, allowCallout = true, standalone = false) {
+export function insertTypes(standalone: boolean, allowCallout: boolean, allowObjects: boolean) {
   if (standalone) return INSERT_TYPES
-    .filter(({ kind }) => kind === "table" || kind === "code" || kind === "link")
+    .filter(({ kind }) => (allowObjects && kind === "object") || kind === "table" || kind === "code" || kind === "link")
     .map((option) => option.kind === "link" ? { ...option, label: "insert.externalLink" as const } : option);
-  return INSERT_TYPES.filter(({ kind }) => (allowCallout || kind !== "callout")
-    && (!isDiary || (kind !== "canvas" && kind !== "note")));
+  return INSERT_TYPES.filter(({ kind }) => {
+    if (kind === "callout") return allowCallout;
+    if (kind === "object") return allowObjects;
+    return true;
+  });
 }
 
 function positionAfterCurrentBlock(view: EditorView, at: number, documentRoot: boolean): number {
@@ -54,6 +57,10 @@ function positionAfterCurrentBlock(view: EditorView, at: number, documentRoot: b
 
 export function applyInsertContent(view: EditorView, at: number, item: InsertContent, documentRoot: boolean): void {
   if (item.kind === "callout" && !documentRoot) return;
+  if (item.kind === "object") {
+    writeReference(view, at, at, item.syntax);
+    return;
+  }
   const anchor = positionAfterCurrentBlock(view, at, documentRoot);
   const length = view.state.doc.length;
   view.dispatch({ selection: { anchor } });

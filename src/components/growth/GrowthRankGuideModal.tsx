@@ -5,7 +5,7 @@ import { useT } from "../../i18n";
 import type { Translation } from "../../i18n/zh";
 import { seasonRankColor } from "../../lib/colors";
 import { SEASON_RANKS } from "../../shared/seasonRank";
-import GrowthRankBadge from "./GrowthRankBadge";
+import GrowthRankBadge from "../GrowthRankBadge";
 
 const RULE_KEYS = [
   "growth.rankGuide.ruleChallenge",

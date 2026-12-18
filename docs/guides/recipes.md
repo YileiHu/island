@@ -104,7 +104,7 @@ npm run verify      # tsc + docs 检查
    - `MODULES` 加图标 + `labelKey`；
    - `main` 里加一个常驻 pane（`paneStyle(moduleActive === id)`）；
    - 工具栏 `fallback` 与 `scopeKey` 逻辑按需调整。
-3. 新组件目录 `src/components/<module>/`；如果需要侧栏，用 `<ModuleSidebar active>` portal，不要自己平铺。
+3. 新组件目录 `src/components/<module>/`。全局入口在 `AppSidebar` 组织，局部导航放在页面或工具栏。
 4. 需要在 App 外共享状态时，才加 Provider；否则局部 `useState`/hook。
 5. `i18n` 加导航与文案；`npm run lint`；手测模块切换、工作区互斥、快捷键。
 

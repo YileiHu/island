@@ -6,7 +6,7 @@ import type { GrowthSeason } from "../../shared/models";
 import { seasonPrestige, seasonRankDisplayIndex, seasonRankTotal } from "../../shared/seasonRank";
 import { seasonRankColor } from "../../lib/colors";
 import { seasonTitleStyle } from "../../lib/displayTitle";
-import GrowthRankBadge from "./GrowthRankBadge";
+import GrowthRankBadge from "../GrowthRankBadge";
 import GrowthRankProgress, { GrowthRankStatus } from "./GrowthRankProgress";
 
 /**

@@ -1,3 +1,4 @@
+import { parseReference, referencePattern } from "../../lib/objectMarkdown";
 import { EditorState, Range, RangeSet, StateEffect, StateField, type Transaction } from "@codemirror/state";
 import {
   Decoration, DecorationSet, EditorView, ViewPlugin, WidgetType, type ViewUpdate,
@@ -9,20 +10,18 @@ import type { AssetContext } from "./assetUrl";
 import { withSizeInAlt } from "./imageSize";
 import { mountEmbedCard } from "../embeds/embedMount";
 import {
-  clampEmbedSize, defaultEmbedHeight, EMBED_SIZE_MAX,
   serializeEmbedSpec,
-  type EmbedOpenTarget,
   type EmbedSpec,
 } from "../embeds/model";
 import {
-  collectEmbeds, isEmbedOnlyLine, sameEmbed,
+  collectEmbeds, isInCode, isEmbedOnlyLine, referenceLine, sameEmbed,
   type EditorEmbed,
 } from "./embedBlockModel";
 import { DEFAULT_EMBED_LABELS, type EmbedLabels } from "../embeds/EmbedCard";
 import type { ViewerImage } from "../ImageViewer";
 import { blockAt, calloutBlockRef, codeBlockRef } from "./blockModel";
 import {
-  blockSession, blockSessionField, codeFoldField, containerSession,
+  blockSessionField, codeFoldField, containerSession,
   focusedBlockField, isCodeFolded, setBlockSession, sourceSession, standaloneMarkdown, toggleCodeFold,
   type BlockSession,
 } from "./blockState";
@@ -45,9 +44,7 @@ export type { EmbedLabels };
 export const refreshLivePreview = StateEffect.define<null>();
 
 export interface LivePreviewHooks {
-  onOpenWikilink: (target: string) => void;
   onOpenLink: (url: string) => void;
-  onOpenEmbed: (target: EmbedOpenTarget) => void;
   /** Clicking an edit-mode image card opens the shared viewer. */
   onOpenImage?: (image: ViewerImage) => void;
   // Resolves vault-relative image refs to vault-file:// URLs for the
@@ -196,7 +193,7 @@ class EmbedPreviewWidget extends WidgetType {
     readonly embeds: EditorEmbed[],
     readonly labels: () => EmbedLabels,
     readonly assetCtx: AssetContext,
-    readonly onOpen: (target: EmbedOpenTarget) => void,
+    readonly onOpen: (url: string) => void,
     readonly blockRange: { from: number; to: number } | null = null,
     readonly onOpenImage?: (image: ViewerImage) => void,
     readonly presentation?: BlockPresentation,
@@ -205,9 +202,7 @@ class EmbedPreviewWidget extends WidgetType {
   override get estimatedHeight(): number {
     if (!this.blockRange || this.embeds.length !== 1) return -1;
     const { spec } = this.embeds[0];
-    if (spec.kind !== "canvas" && spec.kind !== "image") return -1;
-    const size = spec.kind === "canvas" ? clampEmbedSize(spec.size) : spec.size;
-    const height = size?.height ?? defaultEmbedHeight(spec.kind, size?.width ?? EMBED_SIZE_MAX);
+    const height = spec.kind === "image" ? spec.size?.height : undefined;
     if (!height) return -1;
     return height + 12 + (spec.label ? 29 : 0) + (this.presentation?.caption ? BLOCK_CAPTION_ESTIMATED_HEIGHT : 0);
   }
@@ -250,7 +245,7 @@ class EmbedPreviewWidget extends WidgetType {
         ctx: this.assetCtx,
         editable: true,
         labels,
-        onOpen: this.onOpen,
+        onOpen: () => this.onOpen(embed.spec.target),
         onOpenImage: this.onOpenImage,
         onSizeCommit: (size) => {
           const live = current();
@@ -337,15 +332,25 @@ function selectionIntersects(state: EditorState, from: number, to: number): bool
   return false;
 }
 
-function isInCode(state: EditorState, pos: number): boolean {
-  let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1);
-  while (node) {
-    if (node.name === "FencedCode" || node.name === "CodeBlock" || node.name === "CodeText" || node.name === "InlineCode" || node.name === "HTMLBlock") {
-      return true;
+class ReferenceWidget extends WidgetType {
+  constructor(readonly source: string, readonly start?: number) { super(); }
+  eq(other: ReferenceWidget) { return this.source === other.source && (this.start == null) === (other.start == null); }
+  toDOM() {
+    const span = document.createElement("span");
+    span.dataset.objectSource = this.source;
+    span.dataset.inlineReference = "";
+    if (parseReference(this.source)?.display === "preview") span.className = "inline-block max-w-full align-top";
+    const fallback = document.createElement("span");
+    fallback.textContent = this.source;
+    span.append(fallback);
+    if (this.start != null) {
+      span.className = "cm-md-block-widget cm-md-embed-preview";
+      span.dataset.blockKind = "embed";
+      span.dataset.blockFrom = String(this.start);
+      span.dataset.blockTo = String(this.start + this.source.length);
     }
-    node = node.parent;
+    return span;
   }
-  return false;
 }
 
 // ---- Incremental rebuild windowing ----
@@ -742,17 +747,9 @@ class DecorationsBuilder {
   }
 }
 
-// Splits "[[target|alias]]" / "![[target|alias]]" internals: how much of the
-// opening to hide so only the display text (alias or target) stays visible
-function wikilinkParts(inner: string): { target: string; hiddenHead: number } {
-  const pipe = inner.indexOf("|");
-  if (pipe === -1) return { target: inner.trim(), hiddenHead: 0 };
-  return { target: inner.slice(0, pipe).trim(), hiddenHead: pipe + 1 };
-}
-
 // Regex-based inline decorations for syntax the lezer grammar doesn't model
-// (wikilinks, ==highlight==, #tags, $math$). Embed syntax is collected
-// separately by collectEmbeds.
+// (==highlight==, #tags, $math$). Embed syntax is collected separately by
+// collectEmbeds.
 function collectRegexDecorations(
   state: EditorState,
   line: { from: number; text: string },
@@ -771,16 +768,6 @@ function collectRegexDecorations(
       apply(m, from, to);
     }
   };
-
-  // [[wikilinks]] — hide "[[target|" + "]]" so only the alias shows.
-  // (?<!!) excludes the inner "[[...]]" of an embed — the embed branch owns it
-  tryAdd(/(?<!!)\[\[([^\[\]\n]+)\]\]/g, (m, from, to) => {
-    const { target, hiddenHead } = wikilinkParts(m[1]);
-    const headTo = from + 2 + hiddenHead;
-    if (!builder.markReplace(ranges, from, headTo, { class: "cm-md-hidden" })) return;
-    builder.markReplace(ranges, to - 2, to, { class: "cm-md-hidden" });
-    ranges.push(Decoration.mark({ class: "cm-md-wikilink", attributes: { "data-wikilink": target } }).range(headTo, to - 2));
-  });
 
   // ==highlight==
   tryAdd(/==[^=\n]+==/g, (_m, from, to) => {
@@ -833,11 +820,7 @@ function buildDecorations(
   };
   const embedLabels = hooks.embedLabels?.() ?? DEFAULT_EMBED_LABELS;
   const preview: BlockPreviewContext = {
-    assetContext: hooks.assetCtx,
-    embedLabels,
-    onOpenWikilink: hooks.onOpenWikilink,
     onOpenLink: hooks.onOpenLink,
-    onOpenEmbed: hooks.onOpenEmbed,
     onOpenImage: hooks.onOpenImage,
     onToggleTask: hooks.onToggleTask,
     renderInline: hooks.renderInline,
@@ -1024,7 +1007,7 @@ function buildDecorations(
         if (node.from < windowFrom || node.to > windowTo) return false;
         if (selectionIntersects(state, node.from, node.to)) return true;
         const text = state.doc.sliceString(node.from, node.to);
-        const m = /^\[([^\]]*)\]\(((?:<[^>]*>|[^\s"']|\([^)]*\))+)/.exec(text);
+        const m = /^\[((?:\\.|[^\]\\])*)\]\(((?:<[^>]*>|[^\s"'()]|\([^)]*\))+)/.exec(text);
         if (m) {
           const labelFrom = node.from + 1;
           const labelTo = labelFrom + m[1].length;
@@ -1144,14 +1127,10 @@ function buildDecorations(
         // Image syntax (![alt](url)) always stays raw and editable — a
         // non-editable preview renders below the line instead
         if (parent?.name === "Image") return false;
-        // Wikilinks ([[...]]) parse as Link nodes — their marks are handled
-        // by the regex pass below, so don't let the grammar pass claim (and
-        // fragment) those ranges first
+        // Bracketed text like "[[x]]" is not a link: Lezer parses it as
+        // "[" + Link("[x]") + "]", so leave its brackets untouched instead of
+        // letting the grammar pass hide the inner ones.
         if (parent && parent.name === "Link") {
-          // Lezer parses "[[x]]" as "[" + Link("[x]") + "]" — detect the
-          // wikilink by the brackets surrounding the construct and leave
-          // those marks to the regex pass below, so it can decorate the
-          // whole construct at once
           const head = state.doc.sliceString(parent.from, Math.min(parent.from + 3, parent.to));
           const before = state.doc.sliceString(Math.max(0, parent.from - 1), parent.from);
           const after = state.doc.sliceString(parent.to, Math.min(state.doc.length, parent.to + 1));
@@ -1247,12 +1226,15 @@ function buildDecorations(
       ranges.push(Decoration.line({ class: classes }).range(line.from));
       continue;
     }
+    if (!standalone && referenceLine(state, line) && builder.markReplace(ranges, line.from, line.to, {
+      widget: new ReferenceWidget(line.text, line.from), block: true,
+    })) continue;
     if (info.embedOnly) {
       const layout = info.embeds.length === 1 ? blockLayoutAfter(state.doc, line.to) : undefined;
       const to = layout?.to ?? line.to;
       const replaced = to <= windowTo && builder.markReplace(ranges, line.from, to, {
         widget: new EmbedPreviewWidget(
-          info.embeds, labels, hooks.assetCtx, hooks.onOpenEmbed,
+          info.embeds, labels, hooks.assetCtx, hooks.onOpenLink,
           { from: line.from, to }, hooks.onOpenImage, layout?.data,
         ),
         block: true,
@@ -1263,9 +1245,16 @@ function buildDecorations(
       for (const embed of info.embeds) {
         if (selectionIntersects(state, embed.syntaxFrom, embed.syntaxTo)) continue;
         builder.markReplace(ranges, embed.syntaxFrom, embed.syntaxTo, {
-          widget: new EmbedPreviewWidget([embed], labels, hooks.assetCtx, hooks.onOpenEmbed, null, hooks.onOpenImage),
+          widget: new EmbedPreviewWidget([embed], labels, hooks.assetCtx, hooks.onOpenLink, null, hooks.onOpenImage),
         });
       }
+    }
+    for (const match of line.text.matchAll(referencePattern)) {
+      const from = line.from + match.index;
+      const to = from + match[0].length;
+      if (!parseReference(match[0]) || isInCode(state, from) || /(?:^|[^\\])(?:\\\\)*\\$/.test(line.text.slice(0, match.index))) continue;
+      if (state.selection.ranges.some(range => range.from < to && range.to > from)) continue;
+      builder.markReplace(ranges, from, to, { widget: new ReferenceWidget(match[0]) });
     }
     if (!standalone) collectRegexDecorations(state, line, ranges, builder);
   }
@@ -1408,20 +1397,11 @@ export function livePreview(hooks: LivePreviewHooks) {
     parseViewportOnDemand(),
     atomicRanges,
     EditorView.domEventHandlers({
-      click: (event, view) => {
+      click: (event) => {
         const target = event.target as HTMLElement | null;
         // Ctrl/Cmd+click follows links; plain click places the cursor so
         // the link text stays editable (Obsidian live preview behavior)
         if (!event.ctrlKey && !event.metaKey) return false;
-        const wikilinkEl = target?.closest?.(".cm-md-wikilink") as HTMLElement | null;
-        if (wikilinkEl) {
-          const wikilink = wikilinkEl.getAttribute("data-wikilink");
-          if (!wikilink) return false;
-          event.preventDefault();
-          hooks.onOpenWikilink(wikilink);
-          void view;
-          return true;
-        }
         const linkEl = target?.closest?.(".cm-md-link") as HTMLElement | null;
         if (linkEl) {
           const url = linkEl.getAttribute("data-url");

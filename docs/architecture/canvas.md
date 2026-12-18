@@ -21,7 +21,7 @@
 全局 Whiteboards 目录直接存放 JSON 文件。主进程读取当前 userData 下的 `whiteboards-root.txt` 绝对路径，默认使用系统文档目录下的 `Island/Whiteboards`。`whiteboards:root` 在挂载工作区前提供路径，笔记库与日记根列表不包含白板库。
 - `listCanvasFiles` 只扫描第一层。创建、列表、收藏集 IPC 校验白板根，`assertCanvasFile` 读写全局文件时仅允许根下直接的 JSON 文件。旧库目录解析保留给历史文件和加密操作。
 - 文件名来自标题：非法字符 `<>:"/\|?*` 替换为 `-`，空标题回退 `Untitled`，重名追加 ` 1`、` 2`；`canvasTitle` 去掉末尾 `.json`。
-- 私密笔记库中的白板仍叫 `.json`，但读写走 `withVaultKey` / `readEncryptedText` / `writeEncryptedFile` 加密；锁定后清空嵌入缓存。
+- 私密笔记库中的白板仍叫 `.json`，读写走 `withVaultKey` / `readEncryptedText` / `writeEncryptedFile` 加密。解锁后可用对象选择器或拖放绑定公共目标，绑定只写入加密白板，不开放白板自身的公共关系入口。锁定后清空嵌入缓存。
 
 ### CanvasDoc v2
 
@@ -44,7 +44,7 @@
 
 - JSON 解析失败、顶层不是对象/数组、或 `nodes` 存在但不是数组 → `corrupt: true`，返回空 v2 文档；`CanvasEditor.load` 把状态置为 `error`，阻塞保存，不会用空文档覆盖磁盘。
 - v1 识别在 `looksLikeV1`：`version === 1`，或存在 `rootId` / `layout`，或节点带 `parentId` / `order` / `collapsed`。
-- `migrateV1` 把 `parentId` 转成 `sourceHandle: "right"` → `targetHandle: "left"` 的连线，把 `type: "note"` + `notePath` / `type: "link"` + `url` 转成目标；v1 没有容器，`groups` 为空；返回 `migrated: true`，编辑器加载后立即置 dirty，下次自动保存写成 v2。
+- `migrateV1` 把 `parentId` 转成 `sourceHandle: "right"` → `targetHandle: "left"` 的连线，保留已迁移的对象链接并转换外部网址；v1 没有容器，`groups` 为空；返回 `migrated: true`，编辑器加载后立即置 dirty，下次自动保存写成 v2。
 - v2 清洗在 `parseV2` / `sanitize*`：非法或重复 id 重新生成；越界尺寸/字号/视口/标签位置夹取；非法枚举回退默认值；连线两端必须是存在的节点、不能自连；相同 `source|target|handles` 的重复连线丢弃；空 handle 固定为 right/left。
 - `normalizeHandle` 与「卡片所有 Handle 都声明为 source + `ConnectionMode.Loose`」配合：React Flow 才能解析到左/上/下/右任意端点。
 
@@ -84,7 +84,7 @@
 | `src/lib/canvas/geometry.ts` | `alignNodes`（left/centerX/right/top/centerY/bottom，≥2 个节点）、`distributeNodes`（水平/垂直，≥3 个节点），返回舍入后的 `NodeMove[]`（`{ id, x, y }`） |
 | `src/lib/canvas/graph.ts` | 文档增删改：节点/容器/连线的 add/update/remove、`duplicateNodes`、`hasConnection`；无变化时返回原引用 |
 | `src/lib/canvas/history.ts` | `CanvasHistory` 的 past/future，上限 100；`recordHistory` 记录变更前快照，`undoHistory`/`redoHistory` 交换 |
-| `src/lib/canvas/targets.ts` | `leafName`、`targetTitle`、`normalizeTargetUrl`（只放行 http/https/mailto） |
+| `src/lib/canvas/targets.ts` | `targetTitle`、`normalizeTargetUrl`（只放行 http/https/mailto） |
 | `src/lib/canvas/presets.ts` | `PRESET_MIME`、`presetFromNode`（只取样式和尺寸）、`newPresetId` |
 | `src/lib/canvas/events.ts` | `canvas:changed` / `canvas:saved` 的常量、detail 类型与派发函数 |
 
@@ -93,7 +93,7 @@
 - 卡片 `CanvasNode`：`id`、`text`、`notes`、`color`、`align`（left/center/right）、`valign`（top/middle/bottom）、`fontSize`（默认 14，10–48）、`bold`、`x/y/width/height`（默认 220×88，120×44 到 1200×1200）、`target`。
 - 容器 `CanvasGroup`：`id`、`name`（最长 80）、`color`、`moveContents`（默认 true）、`locked`（默认 false）、`x/y/width/height`（默认 420×280，160×100 到 6000×6000）。
 - 连线 `CanvasEdge`：`id`、`source`、`target`、`sourceHandle`/`targetHandle`、`color`、`label`、`labelPosition`（默认 0.5，0.05–0.95）、`strokeWidth`（预设 1.5/2.5/4，清洗范围 1–8）、`lineStyle`（solid/dashed）。
-- 视口 `CanvasViewport`：`x`、`y`、`zoom`；目标绑定 `CanvasTarget`：`note`（绝对路径 + 标题）、`pdf`（`repoPath` + `relPath` + 标题）、`canvas`（绝对路径 + 标题）、`url`，无目标为 `null`。
+- 视口 `CanvasViewport`：`x`、`y`、`zoom`；目标绑定 CanvasTarget 仅含 object（URI 和标题）或 url，未绑定为 null。
 - 预设 `CanvasPreset`（`src/shared/settings.ts`）：`id`、`name`、`color`、`fontSize`、`bold`、`align`、`valign`、`width`、`height`。
 
 关键约定：
@@ -120,7 +120,7 @@
 | `edges/ArrowEdge.tsx` | 连线：`getBezierPath` + 箭头 marker、标签 chip 沿贝塞尔曲线拖动（`nearestT`）、线宽/虚实/颜色 |
 | `NodeDetailPanel.tsx` / `FrameDetailPanel.tsx` / `EdgeDetailPanel.tsx` | 右侧详情面板：卡片文本/对齐/字号/目标/颜色/备注；容器名称/颜色/`moveContents`/`locked`；连线文字/颜色/粗细/线型 |
 | `SelectionToolbar.tsx` / `PresetBar.tsx` | 多选浮动工具条（对齐/分布/围绕所选建容器）；预设卡片拖拽条 |
-| `TargetPickerModal.tsx` / `CreateCanvasModal.tsx` | 目标选择（笔记/PDF/白板/URL，排除当前白板）；新建白板 |
+| `ObjectPicker.tsx` / `CreateCanvasModal.tsx` | 目标选择（笔记/PDF/白板/养成对象/URL，排除当前白板）；新建白板 |
 
 ### 交互
 
@@ -136,8 +136,10 @@
 - 历史：`applyDoc` 每次提交前 `recordHistory`；`Ctrl+Z` 撤销，`Ctrl+Shift+Z` / `Ctrl+Y` 重做；上限 100；载入/重载清空；撤销后剔除已不存在的选中 id。
 - 快捷键：`Ctrl+A` 全选（卡片+容器）、`F2`/`Enter` 编辑单选、`Escape` 退出绘制/清空选择、`Ctrl+S` 保存。
 - 卡片文本：双击进入 textarea，失焦提交、`Escape` 取消；`NodeDetailPanel` 的文本字段按 `Enter` 提交、`Shift+Enter` 换行，备注是多行输入、失焦提交。
-- 目标：`TargetPickerModal` 选笔记/PDF/白板/URL；`applyTarget` 在卡片文本为空时用 `targetTitle` 自动填标题；Alt+点击卡片或详情面板按钮打开目标。
-- 目标选择默认按标题和相对路径分组搜索各普通库笔记、其他白板和 PDF，每组先列四项，切换分类保留关键词。链接单独输入，Enter 校验并关联。
+- 目标：`ObjectPickerModal` 选笔记/PDF/白板/养成对象/URL；`applyTarget` 在卡片文本为空时用 `targetTitle` 自动填标题；Alt+点击卡片或详情面板按钮打开目标。
+- v2 新增 `{ kind: "object", uri, title }`，文件和养成目标保存严格验证的 v1 URI 和显示标题快照。普通白板选择、粘贴到选择器或拖入均可绑定。打开时依据对象身份重新查询，缺失时不按标题猜测。解除绑定不影响源记录。旧版应用不认识新目标，避免用旧版回存带新绑定的白板。
+- 目标选择复用 `ObjectPicker` 查询普通库笔记、其他白板和 PDF，支持粘贴对象 URI。外部网址单独输入。全局搜索文件拖到空白处新建卡片，拖到卡片绑定目标，沿用 `applyTarget` 与 v2 格式。笔记嵌入的白板使用独立白板根打开。PDF 按对象链接验证身份。
+- 列表、读取和关系查询均不改写白板。`parseCanvas` 遇到旧路径绑定会拒绝编辑，防止保存时丢失目标。白板文档 v1 到 v2 的格式迁移仍保留。
 
 ## 资料库层
 
@@ -148,15 +150,15 @@
 
 ## 嵌入预览
 
-笔记里用 `![[target|label|WxH]]` 嵌入白板；`InsertModal` 写入的是 白板根相对路径（`name.json`）。`detectEmbedKind`（`src/components/embeds/model.ts`）把 `.canvas` / `.json` 目标判为 `canvas`，其余按 `note`。
+笔记通过对象引用插入白板预览 `![[URI]]`，宽度和说明随引用保存。
 
-- `loadEmbed` → `loadCanvas`（`src/components/embeds/loader.ts`）：用缓存的 `listCanvases` 按规范化绝对路径或标题解析文件（允许省略 `.json`）；`readCanvas` 后 `parseCanvas`；返回 `loading` / `ready` / `missing` / `corrupt` / `error`。
-- 文档缓存按绝对路径键；`canvas:changed` 清掉该 vault 的列表与文档，`canvas:saved` 只清被保存的文档；私密库锁定调用 `clearVaultEmbedCache`，避免缓存解密内容。
-- `EmbedCard` 在接近视口时通过 `IntersectionObserver` 触发加载，只有非空画布才由 `React.lazy` 加载 `CanvasEmbedPreview`。空画布显示 `embed.emptyCanvas` 占位。
+- `ObjectReferences` 按 URI 核验目标，`loadCanvasFile` 读取已确认的路径并通过 `parseCanvas` 解析。
+- 文档缓存按绝对路径键；`canvas:changed` 清掉该 vault 的文档，`canvas:saved` 只清被保存的文档；私密库锁定调用 `clearVaultEmbedCache`，避免缓存解密内容。
+- `ObjectReferences` 在接近视口时通过 `IntersectionObserver` 触发加载，只有非空画布才由 `React.lazy` 加载 `CanvasEmbedPreview`。空画布显示 `embed.emptyCanvas` 占位。
 - 资料库缩略图与白板编辑器共用 `useCanvasLibrary` 持有的解析器。每次先读当前 JSON 和冲突时间戳，仅普通库原文相同、无需迁移且解析成功的文档可复用，最多五份。私密白板不参与。
 - `CanvasEmbedPreview` 是只读 React Flow：不拖动、不连接、不可选、不滚轮缩放；`ConnectionMode.Loose` 与编辑器一致；打开后 `fitView({ padding: 0.08, maxZoom: 1 })`，卡片尺寸变化时用 `ResizeObserver` 120ms 防抖后重新 fit。
 - 尺寸：默认宽 600（`EMBED_SIZE_MAX`），高约 0.66 倍，可调 300–600；可编辑时工具栏可改宽度和 caption。
-- 点击：`EmbedCard` 的覆盖按钮把 `{ kind: "canvas", path, title }` 交给 `DocumentPane`，由 `makeCanvasDoc` 打开精确文件；`path` 是加载器解析出的绝对路径。
+- 点击卡片由 `openTarget` 重新解析 URI 并打开白板。
 
 ## 设置与预设
 
@@ -188,7 +190,7 @@
 5. **容器是几何关系，不是父子关系**：卡片不记录所属容器；拖动时只在拖拽开始按「完全包含」计算跟随者。容器不能嵌套，`locked` 只锁容器自身，`moveContents` 只影响拖动。
 6. **mtime 是唯一冲突令牌**：`expectedModifiedAt` 比较有 0.5ms 容差；强制覆盖传 `null`。外部工具保留 mtime 的写入无法被检测。冲突时没有「合并」，只有重载或覆盖。
 7. **React Flow 与 `visibility:hidden` 不兼容**：节点会写内联 `visibility: visible`，工作区隐藏白板分支必须用 `hidden`（`display:none`），见 `DocumentPane.tsx` 的 canvas 分支；否则 minimap/节点会漏到其他模块。
-8. **目标绑定会失效**：`target` 只存路径快照（PDF 还存 `repoPath`/`relPath`），文件移动/删除后不会自动修复；`targetTitle` 用 `leafName` 兜底。打开目标时 PDF 可能提示缺失。
+8. **文件绑定会失效**：按对象身份校验文件，不能使用标题快照或同名文件代替。
 9. **懒加载边界**：`CanvasEditor` 和 `CanvasEmbedPreview` 都静态 import `@xyflow/react`，二者必须保持 `React.lazy`；从 App 或资料库同步 import 会把 React Flow 拖进首屏 chunk。
 10. **视口也会写盘**：`onMoveEnd` 更新 `doc.viewport` 并置 dirty，纯平移/缩放也会自动保存，且不进撤销历史；`BoardFlow` 只在加载时用 `key={viewKey}` 重挂，切标签不会重置视口。
 11. **corrupt 与 migrated 不同**：损坏返回空文档并阻塞保存；v1 迁移成功会置 dirty，下一次自动保存写回 v2。不要给损坏文件自动「修复并覆盖」。
@@ -222,6 +224,6 @@ UI 手测清单：
 - 收藏集：新建、改名、换图标、移入和移出，删除收藏集保留文件。核对置顶和最近编辑只在全部白板显示。
 - 卡片/连线：双击新建、双击编辑、拖拽/缩放、右键复制、对齐/分布、围绕所选建容器；连线两端/标签拖动/线型/粗细；删除节点后相关连线消失。
 - 容器：拖动带卡片、关闭 `moveContents` 后卡片留在原地、锁定后不可拖动/缩放、删除容器不删卡片。
-- 嵌入：在笔记里 `![[foo.json]]` 显示只读预览；空白白板显示占位；点击打开正确标签；保存白板后预览刷新。
+- 嵌入：在笔记里 `![[URI]]` 显示只读预览；空白白板显示占位；点击打开正确标签；保存白板后预览刷新。
 - 分屏：白板与笔记/PDF 左右分屏；切换模块后白板不穿透（minimap/节点不残留）；顶栏「适配视图」「详情面板」「分屏」按钮可用。
 - 设置：切换背景/网格/吸附/导览图；保存预设、拖入画布、重命名/删除，达到 8 个上限时报错。

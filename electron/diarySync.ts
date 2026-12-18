@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import MarkdownIt, { type Token } from "markdown-it";
+import { installReferences } from "../src/lib/objectMarkdown";
 import type { MobileDiaryBlock, MobileDiarySnapshot } from "../src/shared/models";
 import { isDiaryDate } from "../src/shared/diary";
 import { isPathInside, pathKey } from "./paths";
@@ -9,6 +10,8 @@ import { readEncryptedFile, readEncryptedText, withVaultKey, writeEncryptedFile 
 
 export const SYNC_PHOTO_LIMIT = 8 * 1024 * 1024;
 const markdown = new MarkdownIt();
+// Keep references in source-backed rich blocks. Mobile plain-text edits escape brackets.
+installReferences(markdown);
 const writes = new Map<string, Promise<unknown>>();
 const picture = /^!\[\[([^\]\r\n]+)\]\]$/;
 const photoId = /^[a-f0-9]{64}$/;

@@ -35,3 +35,8 @@ export function useSidebarCollapsed(): boolean {
   return useSyncExternalStore(subscribe, () => collapsed, () => collapsed);
 }
 
+// A collection keeps the same row while its preview button becomes editable.
+export function sidebarRow(button: HTMLElement | null): HTMLElement | null {
+  return button?.closest<HTMLElement>("[data-nav-row]") ?? button;
+}
+

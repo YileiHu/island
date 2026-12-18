@@ -64,14 +64,16 @@
 | 选择 | `SelectButton`（长列表用 `groups` 按领域分段、`emptyLabel` 提供「不关联」项；菜单按视口剩余高度自动限高滚动（`DropdownMenu` 统一处理，长选项换行不截断）、组标题吸顶；`variant="pill"` 用于工具栏，高 28px、`rounded-pill`、字号 12px、加宽）、`SegmentedToggle`（编辑/阅读、标题/正文等分段切换。整组复用搜索框的 `field-inset` 胶囊底板。选中项用主题色底和强调色文字。高 31px，含 27px 选项、上下各 1px 内边距和 1px 边框，使用 `rounded-pill` 与 `leading-none`。隐藏的粗体标签为选中态预留字宽）、`ChipTabs`（用于页内筛选。标签条与 `SegmentedToggle` 同高 31px，含 27px 选项和上下各 2px 内边距。选中项用 `rounded-pill` 和主题色底，可通过 `item.tone` 使用领域配色。各选项使用 `rounded-pill`，普通项、选中项和「更多」共用同一层悬停底色。支持「全部」、元信息、尾部动作和 `collapse`，后者离屏测量自然宽度，溢出项进「更多」菜单，可见项均分槽宽）、`ThemeOptions`（主题网格） |
 | 日期 | `DateField`（受控的 `YYYY-MM-DD` 字符串，内嵌日历 + 今天/明天/一周后/清除预设）、`DateCalendar`（月历本体，任务与养成共用） |
 | 文档状态 | `OpenDocumentBadge` 复用 `Badge`，按工作区标签 ID 显示「已打开」。用于资料库、收藏集和搜索结果，独立于多选与焦点。 |
-| 标签 | `Badge`（variant / palette，见下）、`GlowBadge`（accent/warning / palette 光晕，见下） |
+| 标签 | `Badge`（variant / palette，见下）、`GlowBadge`（accent/warning / palette 光晕，见下）、`GrowthRankBadge`（赛季段位徽章，`index` 取 `SEASON_RANKS` 序号） |
 | 列表行 | `ItemRow`（只有一种密度：`px-2 py-1.5` + `rounded-control`，hover 底色是圆角块；原先的 `list`/`dense` 两档已合并）、`NavItem`、`SortableList` |
 | 多选 | `useMultiSelect`（`src/lib/`，选择态/hook）、`SelectModeButton`（工具栏开关）、`SelectionCheck`（行/卡勾选块，纯展示）、`BatchActionBar`（通用批量条，见「多选」） |
 | 空/载入 | `EmptyState`、`DashedCard`（统一虚线占位：`shape="control"` 用于行 / 槽，`shape="card"` 用于卡片；传 `onClick` 时渲染真实按钮并带 hover / focus；虚线由 SVG 描边绘制，固定 6px 实 / 4px 空、颜色 `strong/60`，不填底色，hover 加深；挑战过程 / 复盘空块、添加行 / 添加卡与 `TagInput` 空槽共用）、`Skeleton` / `SkeletonRows`、`Spinner` |
 | 结构 | `Sidebar`、`CollapsibleSidebar`、`ScrollFade`（仅 Modal 正文区的边缘渐隐，配 `useScrollEdges`）、`SectionCard`、`ImageGallery`（水平图片条：原生横向滚动条；单张铺满，多张滑动；可选 `onImageClick` 点击放大）、`ImageViewer`（全幅图片查看器，见「覆盖层」）、`BatchActionBar` |
 | 标题装饰 | `DiamondRule`（渐隐细线 + 末端菱形，`mirror` 镜像；成对 `<DiamondRule /><DiamondRule mirror />` 得到居中对称分界线，单侧 `mirror` 可接在标题后向右渐隐）、`ChapterMark`（展示标题前的强调色菱形）。设置 `SectionHeader`、更新公告与养成标题共用。 |
 | 展示标题 | `DisplayTitle`（Cinzel + 思源宋体，`tier` 分 `s` / `l` / `xl`，带字形柔光；养成标题与更新公告版本号共用，`glowColor` 跟随场景）。样式常量在 `src/lib/displayTitle.ts`。 |
-| 全局搜索 | `GlobalSearch` 挂在主窗口的养成与资料库 Provider 内，复用 `Modal`、`SearchInput`、`ChipTabs`、`ItemRow` 和 `SearchHighlight`。资料库局部筛选统一用 `AppToolbar` 的 `search` 配置。 |
+| 对象选择 | `ObjectPicker` 共用搜索、分类和键盘导航，命令限全局模式。 |
+| 正文引用 | `ObjectReferences` 共用阅读与编辑展示，右键切换或移除。无根字段显式开启 `allowObjects`。`ToolbarRelationsButton` 打开 `ObjectRelations`，行右键解除手动关联。 |
+| 全局搜索 | `ObjectPickerModal` 挂在主窗口的 `ObjectProvider` 内，复用 `Modal`、`SearchInput`、`ChipTabs`、`ItemRow` 和 `SearchHighlight`。资料库局部筛选统一用 `AppToolbar` 的 `search` 配置。 |
 | 资料库/复合 | `CollectionDetail`、`DragPreview` |
 | 搜索命中 | `SearchHighlight` 对标题或摘要中的关键词做字面匹配，以主题强调色标出结果。 |
 | 搜索结果行 | `SearchResultRow` 复用 `ItemRow` 和 `SearchHighlight` 展示图标、标题、路径或摘要。全局搜索与白板目标选择共用 `useSearchNavigation` 处理分类切换、方向键与回车。 |
@@ -251,7 +253,7 @@
 | 文档标签条 / 窗口按钮 | `TabStrip`（`TabStripItem` 为单个标签） |
 | 文档保存反馈 | `SaveStatus` 共用未保存圆点、写入中转圈、成功时间和失败提示，放在工具栏 `subtitle`。 |
 | 主题/深浅色快捷菜单 | `ThemeQuickMenu`（2 列列表，设置页按可用宽度自适应为 1–3 列） |
-| 系统标签 | `SystemPane` 为 `Settings` 和 `ChangelogView` 提供窗格焦点、侧栏激活状态、工具栏作用域和分屏按钮。 |
+| 系统标签 | `SystemPane` 为 `Settings` 和 `ChangelogView` 提供窗格焦点、工具栏作用域和分屏按钮。 |
 | 启动画面 | `SplashScreen`、`IslandHorizon`（启动与侧栏留白共用的主题色插画） |
 | 加载提示 | `TideLoader` 用于文档、模块和弹窗，`Tide` 用于紧凑嵌入，`RefreshBar` 用于后台刷新。按钮和行内操作用 `Spinner`。 |
 | 渲染错误兜底 | `ErrorBoundary` |
@@ -260,10 +262,10 @@
 
 ## 布局与外壳
 
-- 主导航与系统页通过 `ModuleSidebar` 挂到 `AppSidebarSlotProvider`。养成与仓库各用 `SidebarSection` 独立折叠。
-- 侧栏用 `SidebarNavigation` 包住同组 `NavItem`。选中底按 `aria-current` 滑移 200 ms，减少动态效果时直接定位。
-- 模块内不要直接平铺侧栏；不要用条件渲染替换槽位内容。
-- 工具栏用 `useToolbarContribution` + `useMemo`，复用 `ToolbarControls`。组内 4px、组间 8px，无竖线，[同操作同图标](../architecture/renderer.md#工具栏)。收藏集只在侧栏段头新建。
+- `AppSidebar` 常驻，养成与仓库各用 `SidebarSection` 独立折叠。设置分类用页内目录或工具栏 `SelectButton`，公告版本用工具栏 `SelectButton`。
+- `SidebarNavigation` 包裹同组 `NavItem`，当前行用行内高亮层自绘并整层淡入淡出；聚焦用内缩描边。
+- 禁止平铺侧栏或条件替换槽位内容。
+- 工具栏用 `useToolbarContribution` + `useMemo`，复用 `ToolbarControls`。组内 4px、组间 8px，无竖线，[同操作同图标](../architecture/renderer.md#工具栏)。收藏集在侧栏展开的仓库行末用 `SectionAddButton` 新建。
 - 工作区标签/分屏见 [renderer](../architecture/renderer.md)。
 
 ## 行为约定

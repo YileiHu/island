@@ -16,6 +16,7 @@ interface Props {
   title: string;
   type: string;
   body: string;
+  allowObjects: boolean;
   extensions: (onSave: () => void) => ReturnType<typeof buildExtensions>;
   onContextMenu: MouseEventHandler<HTMLDivElement>;
   onInsert: (view: EditorView) => void;
@@ -85,7 +86,7 @@ export default function CalloutEditorModal(props: Props) {
               }}
               className="w-full min-w-0" />
           </div>
-          <MarkdownEditorField ref={editor} focusRef={bodyFocusRef} value={body}
+          <MarkdownEditorField allowObjects={props.allowObjects} ref={editor} focusRef={bodyFocusRef} value={body}
             onChange={(value) => { setBody(value); setNestedError(false); }}
             extensions={props.extensions} onContextMenu={props.onContextMenu} onSave={finish} />
         </div>

@@ -1,4 +1,5 @@
 import { ViewPlugin, type EditorView, type ViewUpdate } from "@codemirror/view";
+import { referenceBlocks } from "./embedBlockModel";
 import { blockAt } from "./blockModel";
 import {
   blockSession, focusedBlock, setFocusedBlock, sourceSession, type FocusedBlock,
@@ -235,6 +236,18 @@ function editFocusedBlock(view: EditorView, focused: FocusedBlock): void {
   if (!block) {
     view.dispatch({ effects: setFocusedBlock.of(null) });
     return;
+  }
+  if (block.kind === "embed" && block.reference) {
+    view.state.facet(referenceBlocks)[0]?.(block.reference.uri);
+    return;
+  }
+  if (block.kind === "embed" && block.embeds.length === 1) {
+    const widget = view.contentDOM.querySelector<HTMLElement>(".cm-md-block-selected[data-block-kind=embed]");
+    const opener = widget?.querySelector<HTMLElement>(".md-embed-open-layer, .md-embed-image-box img");
+    if (widget && opener && view.posAtDOM(widget) === focused.from) {
+      opener.click();
+      return;
+    }
   }
   const spec = containerSpec(block.kind);
   if (!spec.container) {

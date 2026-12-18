@@ -11,10 +11,11 @@
 - 行结构保持 snake_case + 0/1；所有 CRUD 在 `database.ts` 内映射成 `src/shared/models.ts` 的 camelCase + boolean 领域模型，渲染层看不到行结构。
 - 2.0.0 起不维护 schema 迁移：新库直接建终态表；改表结构需要单独设计重建/手动迁移，不能再依赖启动时的 `ALTER TABLE`。
 
-### 16 张表
+### 19 张表
 
 | 表 | 用途 | 关键约束 |
 |---|---|---|
+| `object_relations` | 通用手动关联 | `left_uri < right_uri`，联合主键。只存两个 v1 URI，不存路径、正文和标题。无业务级联，养成导入、重建索引不清空。 |
 | `notes` | 笔记索引（可重建） | `path` UNIQUE（原生分隔符）；`vault_path` 归属；`tags` 空格分隔；`modified_at` ISO |
 | `settings` | 键值设置 | `key` 主键；值一律字符串 |
 | `mobile_task_receipts` | 手机任务操作回执 | 操作 ID 主键；与任务同一事务写入，保存任务 ID 与版本，不保存任务正文 |
@@ -35,6 +36,9 @@
 | `growth_media` | 养成模块图片附件 | `owner_type` + `owner_id` 现在只有作品（赛季封面已删除）；`file` 是主进程生成的文件名；`sort_order` 是画廊顺序；`is_cover` 标卡片封面（每个 owner 最多一行）；`transform` 是历史封面的 `{x,y,scale}` 选区 JSON。文件在 `%APPDATA%/island/growth-covers/`，行随 owner 删除由触发器清理 |
 
 ### 语义要点
+
+- 手动关系由本机 SQLite 管理。关系窗口单独导出 `island-relations` v1 JSON，导出仅包含当前可访问的对象对。导入校验全部条目后在事务中合并去重。任一端缺失时保留键，隐藏该关系，恢复同一 UID 或随库的对象映射后重新显示。备份资料库需带上 `.vault-meta`，养成记录仍需 v6 备份。旧格式恢复生成新 UID，不按标题重连。
+- `GrowthTaskInput.relatedUri` 只用于新增任务。主进程校验来源，创建任务与写入关联同一事务。编辑任务不覆盖来源，不从通用关联反推业务外键。
 
 - **笔记索引不是真实数据**：文件被删/改名后由扫描同步；丢失可重建。正文永远以 `.md` 为准。
 - **搜索**：`LIKE` 参数化查询标题/正文，不用 FTS5（对 CJK 更稳）；结果上限来自 `search_result_limit`。
@@ -61,8 +65,8 @@
 |---|---|---|
 | `vault_paths` | JSON `VaultEntry[]`（`path`、`name`、可选图标 ID `icon` 和私密提示 `private`） | 笔记库列表；**不包含日记仓库**；主进程缓存并在写入时失效，读取时防御性剔除日记根 |
 | `window_bounds` | JSON `{x,y,width,height,maximized}` | 窗口位置/大小恢复 |
-| `workspace_v1` | JSON `PersistedWorkspace` | 完整工作区快照（标签/激活文档/分屏/模块/资料库）；冷启动只取标签与资料库，托盘重建窗口恢复全部 |
-| `note_tabs_<vault>` | JSON | 旧版按库保存的标签，hydrate 时迁移并入 `workspace_v1` |
+| `workspace_v2` | JSON `PersistedWorkspace` | 完整工作区快照（标签/激活文档/分屏/模块/资料库）；冷启动只取标签与资料库，托盘重建窗口恢复全部 |
+| `note_tabs_<vault>` | JSON | 仅在缺少 `workspace_v1` 时作为首次迁移来源，写入 `workspace_v2` |
 | `pdf_tabs_<repo>` | JSON | 旧版 PDF 标签，同上 |
 | `last_coll_<vault>` | 笔记收藏集 id | 每个笔记库上次选中的视图 |
 | `last_pdf_coll_<repoKey>` | 收藏集 id | 每个 PDF 库上次选中的收藏集 |
@@ -96,7 +100,7 @@
 
 ### 养成备份与替换
 
-手动导出和替换前的自动备份共用校验：引用图片必须完整可读（单图最多 20 MiB），最终 UTF-8 JSON 最多 60 MiB（含 Base64）。用同一导入解析器、图片解码器和恢复逻辑在内存 SQLite 试恢复；通过后才写临时文件并发布。任何备份校验或写盘失败均在写新图片、替换现有行之前中止。旧媒体留到下次启动按引用清理，不误清本次会话未保存的图片草稿。格式 v5 保存段位结果、计分日期和任务首次完成时间，兼容导入 v3/v4。日记正文另行备份。
+手动导出和替换前的自动备份共用校验：引用图片必须完整可读（单图最多 20 MiB），最终 UTF-8 JSON 最多 60 MiB（含 Base64）。用同一导入解析器、图片解码器和恢复逻辑在内存 SQLite 试恢复；通过后才写临时文件并发布。任何备份校验或写盘失败均在写新图片、替换现有行之前中止。旧媒体留到下次启动按引用清理，不误清本次会话未保存的图片草稿。格式 v6 保留 v5 的段位结果、计分日期和任务首次完成时间，增加能力、挑战、作品、赛季、任务的 uid。五张表启动时按需回填 UUID 并建立各自的唯一索引。整数主键仍用于外键和安卓任务同步。导入 v6 时拒绝缺失、格式错误或重复的 UID。导入 v3/v4/v5 时为每条记录分配新的 UID，不尝试恢复旧引用。日记正文另行备份。
 
 ### 白板 JSON
 

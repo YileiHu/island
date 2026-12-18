@@ -9,7 +9,7 @@ rating: 5
 
 # Heading 1
 
-A paragraph with **bold**, *italic*, ~~strike~~, ==highlight== and #project/tag plus a [[Wiki Target|custom label]].
+A paragraph with **bold**, *italic*, ~~strike~~, ==highlight== and #project/tag.
 
 - [ ] todo one
 - [x] todo two
@@ -73,17 +73,20 @@ const assetChecks = [
   ["local image → vault-file url", imgHtml.includes("vault-file:///asset") && imgHtml.includes("img%2Fpic.png")],
   ["image without ctx → placeholder", imgNoCtx.includes("md-img-missing")],
   ["![[img]] embed → img tag", embedImg.includes("<img") && embedImg.includes("ref=a.png")],
-  ["![[note]] embed → wikilink", embedMd.includes('data-wikilink="Some Note"')],
+  ["object preview keeps its URI", renderMarkdown("![[island://task/00000000-0000-4000-8000-000000000001?v=1]]", ctx).html.includes("data-object-source")],
+  ["external link card", renderMarkdown("![[https://example.org|Example]]", ctx).html.includes("md-embed-link-anchor")],
+  ["retired file embeds stay literal", embedMd.includes("![[Some Note]]") &&
+    ["a.pdf", "a.md", "board.json"].every(path => renderMarkdown("![[" + path + "]]", ctx).html.includes("![[" + path + "]]"))],
   ["![alt|220] width, size stripped from alt", imgSized.includes('width="220"') && imgSized.includes('alt="alt text"') && !imgSized.includes("|220")],
   ["![alt|220x140] width + height", imgSizedBoth.includes('width="220"') && imgSizedBoth.includes('height="140"') && imgSizedBoth.includes('alt="alt"')],
   ["![[img|320]] width", embedSized.includes('width="320"') && embedSized.includes('alt="a.png"')],
   ["![[img|alt|320x180]] alt + size", embedSizedAlt.includes('width="320"') && embedSizedAlt.includes('height="180"') && embedSizedAlt.includes('alt="caption"')],
   ["unsized images emit no width", !imgHtml.includes("width=") && !embedImg.includes("width=")],
   ["formatted alt rendered as text + size", imgFormattedAlt.includes('alt="bold alt"') && imgFormattedAlt.includes('width="220"')],
-  ["standalone image centered block", imgStandalone.includes("md-img-standalone")],
-  ["standalone embed centered block", embedStandalone.includes("md-img-standalone")],
-  ["inline image stays inline", !imgInline.includes("md-img-standalone")],
-  ["image before text is standalone", imgMixedLine.includes("md-img-standalone")],
+  ["standalone image centered block", imgStandalone.includes("md-embed-block")],
+  ["standalone embed centered block", embedStandalone.includes("md-embed-block")],
+  ["inline image stays inline", !imgInline.includes("md-embed-block")],
+  ["image before text is standalone", imgMixedLine.includes("md-embed-block")],
 ];
 
 let assetFail = 0;
@@ -98,7 +101,6 @@ const checks = [
   ["bold", html.includes("<strong>bold</strong>")],
   ["highlight mark", html.includes("<mark>highlight</mark>")],
   ["tag pill", html.includes('class="md-tag">#project/tag</span>')],
-  ["wikilink attrs", html.includes('data-wikilink="Wiki Target"') && html.includes(">custom label</a>")],
   ["task checkbox unchecked", (html.match(/task-list-item-checkbox/g) || []).length === 2],
   ["task checked", html.includes("checked=")],
   ["callout warning", html.includes('data-callout="warning"')],

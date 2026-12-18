@@ -1,6 +1,11 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type {
   AppLaunchState,
+  FileObjectLocation,
+  ObjectTarget,
+  RelationResult,
+  FileObjectRef,
+  ResolvedFileObject,
   CanvasContent,
   CanvasFile,
   CanvasGroupsFile,
@@ -78,6 +83,18 @@ const api = {
   setVaultPath: (vaultPath: string) => ipcRenderer.invoke("vault:set-path", vaultPath),
   unwatchVault: (vaultPath: string) => ipcRenderer.invoke("vault:unwatch-path", vaultPath),
   getNoteList: (vaultPath: string) => ipcRenderer.invoke("vault:list-brief", vaultPath) as Promise<NoteBrief[]>,
+  objectRelations: (target: ObjectTarget, rebuild: boolean) =>
+    ipcRenderer.invoke("objects:relations", target, rebuild) as Promise<RelationResult>,
+  relateObjects: (a: string, b: string, remove: boolean) =>
+    ipcRenderer.invoke("objects:relate", a, b, remove) as Promise<number>,
+  relationBackup: (operation: "export" | "import", title: string) =>
+    ipcRenderer.invoke("objects:relation-backup", operation, title) as Promise<number | null>,
+  copyObjectLink: (location: FileObjectLocation, ref?: FileObjectRef) =>
+    ipcRenderer.invoke("objects:copy-link", location, ref) as Promise<FileObjectRef | null>,
+  followObjectLink: (ref: FileObjectRef) =>
+    ipcRenderer.invoke("objects:follow-link", ref) as Promise<ResolvedFileObject | null>,
+  resolveFileObject: (location: FileObjectLocation, ref?: FileObjectRef) =>
+    ipcRenderer.invoke("objects:resolve-file", location, ref) as Promise<ResolvedFileObject | null>,
   restoreVaultFiles: (vaultPath: string, paths: string[]) =>
     ipcRenderer.invoke("vault:restore-files", vaultPath, paths) as Promise<NoteRef[]>,
   getVaultLibrarySummary: (vaultPath: string, indexFirst = false) =>
@@ -316,7 +333,6 @@ const api = {
   openPdfRepo: (repoPath: string) => ipcRenderer.invoke("pdf:open-repo", repoPath),
   rescanPdfs: () => ipcRenderer.invoke("pdf:rescan") as Promise<{ total: number; changed: number }>,
   listPdfs: () => ipcRenderer.invoke("pdf:list") as Promise<PdfDocument[]>,
-  resolvePdfEmbed: (target: string) => ipcRenderer.invoke("pdf:resolve-embed", target) as Promise<PdfDocument | null>,
   savePdfCover: (id: number, jpeg: Uint8Array, pageCount: number | null) =>
     ipcRenderer.invoke("pdf:save-cover", id, jpeg, pageCount) as Promise<{ coverVersion: number }>,
   choosePdfCover: (id: number) => ipcRenderer.invoke("pdf:choose-cover", id) as Promise<{ coverVersion: number } | null>,

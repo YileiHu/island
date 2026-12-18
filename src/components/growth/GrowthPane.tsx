@@ -1,3 +1,4 @@
+import { useObjectActions } from "../../lib/useObjectActions";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { Flag, Gauge, Sprout } from "lucide-react";
 import type { GrowthTab, PaneProps } from "../../lib/workspace/types";
@@ -9,7 +10,7 @@ import { useToolbarContribution } from "../toolbar/ToolbarProvider";
 import { SkeletonRows } from "../Skeleton";
 import Breadcrumbs from "../Breadcrumbs";
 import Button from "../Button";
-import { ToolbarEditButton, ToolbarSplitButton } from "../ToolbarControls";
+import { ToolbarRelationsButton, ToolbarEditButton, ToolbarSplitButton } from "../ToolbarControls";
 import EmptyState from "../EmptyState";
 import RetryNotice from "../RetryNotice";
 import { resolveGrowthTab } from "../../lib/workspace/tabRegistry";
@@ -22,18 +23,21 @@ import GrowthChallengeDetail from "./GrowthChallengeDetail";
 const useDetailPosition = createSessionSlot<{ top: number }>(() => ({ top: 0 }));
 
 export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focused, onFocus }: PaneProps<GrowthTab>) {
+  const {
+    snapshot: data, tasks, showRelations,
+    records: { openChallenge, openCapabilityById, openArtifact, openTask },
+  } = useObjectActions();
+  const { domains = [], challenges = [], artifacts = [], seasons = [] } = data ?? {};
   const { t } = useT();
   const { closeSplit, openInSplit } = useWorkspace();
   const {
-    data, loaded, loadFailed, retry, bump, tasks, domains, challenges, artifacts, seasons,
-    setEvidenceTarget, openArtifact, openNewArtifact, openTask, setDeletingTask, openNewTask, openChallenge,
-    handleTaskToggled, openCapabilityById, updateChallenge, setCapabilityModal, editChallenge, editArtifact,
+    loaded, loadFailed, retry, bump,
+    setEvidenceTarget, openNewArtifact, setDeletingTask, openNewTask,
+    handleTaskToggled, updateChallenge, setCapabilityModal, editChallenge, editArtifact,
     setReviewTarget, setResolveTarget, visit,
   } = useGrowth();
-  const { selected, challenge, artifact } = resolveGrowthTab(data, tab);
+  const { selected, challenge, artifact, seasonId } = resolveGrowthTab(data, tab);
   const capabilityLevel = data?.capabilities.find(item => item.id === (challenge ?? artifact)?.capabilityId)?.level;
-  const linked = artifact && challenges.find((item) => item.id === artifact.challengeId);
-  const seasonId = challenge?.seasonId ?? linked?.seasonId ?? null;
   const season = seasons.find(item => item.id === seasonId);
   const parent = tab.detailKind === "capability" ? "capabilities" : "challenges";
   const position = useDetailPosition();
@@ -58,6 +62,7 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
               if (artifact) editArtifact(artifact);
             }} />
           )}
+          {tab.uid && <ToolbarRelationsButton onClick={() => showRelations({ ref: { kind: tab.detailKind, uid: tab.uid! } })} />}
           <ToolbarSplitButton active={splitOpen} onClick={() => splitOpen ? closeSplit() : openInSplit(tab.id)} />
         </>
       ),
@@ -76,7 +81,7 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
         </>
       ),
     };
-  }, [t, parent, visit, tab, season, splitOpen, openInSplit, closeSplit,
+  }, [showRelations, t, parent, visit, tab, season, splitOpen, openInSplit, closeSplit,
     selected, challenge, artifact, setCapabilityModal, editChallenge, editArtifact, setReviewTarget, setResolveTarget]);
   useToolbarContribution(toolbarScope, toolbar);
 

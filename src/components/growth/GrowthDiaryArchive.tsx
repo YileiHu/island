@@ -1,3 +1,4 @@
+import { useObjectActions } from "../../lib/useObjectActions";
 import { preloadOnHover } from "../../lib/documentPreload";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -107,6 +108,7 @@ function weekdayShort(date: string, lang: "zh" | "en"): string {
  */
 export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenTask }: Props) {
   const { t, lang } = useT();
+  const { openDiary } = useObjectActions();
   const splitMenu = useSplitMenu();
   const showToast = useToast();
   const workspace = useWorkspace();
@@ -406,18 +408,14 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     try {
       const result = await window.desktop.openOrCreateDiary(vaultPath, supplementDate);
       setSupplementOpen(false);
-      if (supplementDate === today) {
-        onOpenToday();
-        return;
-      }
-      workspace.openDoc(makeNoteDoc(vaultPath, result.path, supplementDate, "diary"));
+      await openDiary(vaultPath, { path: result.path, date: supplementDate, title: supplementDate });
     } catch {
       showToast(t["common.saveFailed"], "error");
     } finally {
       setSupplementBusy(false);
     }
   }, [
-    onOpenToday, showToast, supplementBusy, supplementDate, supplementDates, t, today, vaultPath, workspace,
+    showToast, supplementBusy, supplementDate, supplementDates, t, vaultPath, openDiary,
   ]);
 
   const toolbar = useMemo<ToolbarContribution>(() => {
@@ -597,13 +595,8 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
   ]);
 
   const openEntry = useCallback((entry: DiaryEntrySummary) => {
-    if (!vaultPath) return;
-    if (entry.date === today) {
-      onOpenToday();
-      return;
-    }
-    workspace.openDoc(makeNoteDoc(vaultPath, entry.path, entry.title, "diary"));
-  }, [onOpenToday, today, vaultPath, workspace]);
+    if (diaryReady) void openDiary(vaultPath, entry);
+  }, [diaryReady, vaultPath, openDiary]);
 
   if (!settingsReady) {
     return <SkeletonRows count={8} className="p-3" />;
@@ -654,6 +647,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
 
   return (
     <div
+      data-page-scroll=""
       ref={scrollRef}
       onScroll={(event) => { scrollTopRef.current = event.currentTarget.scrollTop; }}
       className="h-full overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable]"

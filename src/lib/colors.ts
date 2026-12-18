@@ -77,10 +77,14 @@ const legacyKeys = new Map<string, TagColorKey>([
 ]);
 
 export function findTagColor(bar?: string | null): TagColorOption | undefined {
-  if (!bar) return undefined;
+  if (typeof bar !== "string" || !bar) return undefined;
   const hex = bar.toLowerCase();
   const legacy = legacyKeys.get(hex);
   return TAG_COLORS.find((color) => color.bar === hex || color.key === legacy);
+}
+
+export function collectionColor(bar?: string | null): TagColorOption {
+  return findTagColor(bar) ?? tagColor("blue");
 }
 
 export function tagColor(key: TagColorKey): TagColorOption {

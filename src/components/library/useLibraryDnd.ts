@@ -11,7 +11,6 @@ import {
 } from "@dnd-kit/core";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import type { VaultEntry } from "../../types";
 import type { PdfDocument } from "../../shared/models";
 import type { CollectionData } from "../collectionTypes";
 import type { PdfCollectionData } from "../pdf/types";
@@ -26,14 +25,13 @@ export type LibraryDragState =
   | null;
 
 interface Params {
-  vaults: VaultEntry[];
   note: NoteLibrary;
   pdfDocuments: PdfDocument[];
   pdfCols: ReturnType<typeof usePdfCollections>;
 }
 
 // Library content and the persistent sidebar share one drag context.
-export function useLibraryDnd({ vaults, note, pdfDocuments, pdfCols }: Params) {
+export function useLibraryDnd({ note, pdfDocuments, pdfCols }: Params) {
   const { t } = useT();
   const showToast = useToast();
   const [drag, setDrag] = useState<LibraryDragState>(null);
@@ -44,7 +42,9 @@ export function useLibraryDnd({ vaults, note, pdfDocuments, pdfCols }: Params) {
   const collisionDetection = useCallback<CollisionDetection>((args) => {
     const kind = args.active.data.current?.kind;
     if (kind === "note" || kind === "pdf-doc") return pointerWithin(args);
-    return closestCenter(args);
+    return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter(
+      container => container.data.current?.kind === kind,
+    ) });
   }, []);
 
   const handleDragStart = (event: DragStartEvent) => {

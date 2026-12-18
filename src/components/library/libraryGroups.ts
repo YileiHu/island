@@ -8,6 +8,7 @@ export interface LibraryGroup<T = unknown> {
   id: string;
   name: string;
   icon?: string;
+  color?: string;
   count: number;
   source: T;
 }
@@ -17,6 +18,7 @@ export function toNoteCollectionGroups(collections: CollectionData[]): LibraryGr
     id: collection.id,
     name: collection.name,
     icon: collection.icon,
+    color: collection.color,
     count: collection.notePaths.length
       + (collection.groups?.reduce((sum, group) => sum + group.notePaths.length, 0) ?? 0),
     source: collection,
@@ -28,6 +30,7 @@ export function toPdfCollectionGroups(collections: PdfCollectionData[]): Library
     id: collection.id,
     name: collection.name,
     icon: collection.icon,
+    color: collection.color,
     count: collection.pdfPaths.length,
     source: collection,
   }));

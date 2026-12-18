@@ -66,7 +66,7 @@ export default function GrowthChallengeEditor({
       <div className="min-h-0" inert={saving}>
         {markdown ? (
           <Suspense fallback={<Skeleton className="h-64" />}>
-            <MarkdownEditorField ref={markdown.editorRef} value={value} showInsert={false}
+            <MarkdownEditorField allowObjects ref={markdown.editorRef} value={value} showInsert={false}
               placeholderText={placeholder} autoFocus onChange={onChange}
               onDraftInput={markdown.onDraftInput}
               onSave={save} onCancel={() => { if (!saving) onCancel(); }} />

@@ -1,3 +1,7 @@
+import { useObjectActions } from "../../lib/useObjectActions";
+import { objectKey } from "../../lib/objects";
+import { parseObjectUri } from "../../lib/objectLinks";
+import { useVaultLock } from "../../lib/vaultLock";
 import type { CanvasParser } from "../../lib/canvas/parseCache";
 import { startLoad } from "../../lib/loadTiming";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -45,7 +49,7 @@ import { useToolbarContribution, type ToolbarContribution } from "../toolbar/Too
 import { buildColorMenuItem } from "../ColorPicker";
 import type { MenuItem } from "../ContextMenu";
 import Button from "../Button";
-import { ToolbarGroup, ToolbarSplitButton, ToolbarCreateButton } from "../ToolbarControls";
+import { ToolbarRelationsButton, ToolbarGroup, ToolbarSplitButton, ToolbarCreateButton } from "../ToolbarControls";
 import EmptyState from "../EmptyState";
 import Modal from "../Modal";
 import TideLoader from "../TideLoader";
@@ -115,7 +119,7 @@ import NodeDetailPanel from "./NodeDetailPanel";
 import EdgeDetailPanel, { EDGE_WIDTH_LABEL_KEYS } from "./EdgeDetailPanel";
 import FrameDetailPanel from "./FrameDetailPanel";
 import SelectionToolbar from "./SelectionToolbar";
-import TargetPickerModal from "./TargetPickerModal";
+import { ObjectPickerModal } from "../ObjectPicker";
 
 type Status = "loading" | "ready" | "missing" | "error";
 
@@ -614,24 +618,51 @@ export default function CanvasEditor({
     applyDoc(updateGroup(current, id, patch));
   }, [applyDoc]);
 
-  const applyTarget = useCallback((target: CanvasTarget) => {
+  const allowObjects = !useVaultLock().isLocked(vaultPath);
+  const { catalog, showRelations, isPrivateRoot, privateNavigation } = useObjectActions();
+  const publicBoard = allowObjects && !isPrivateRoot(vaultPath);
+  // Binding labels follow renames. Never feed derived titles back to history,
+  // node text or the serialized document.
+  const displayDoc = useMemo(() => {
+    if (!doc || !allowObjects || !doc.nodes.some(node => node.target?.kind === "object")) return doc;
+    return { ...doc, nodes: doc.nodes.map(node => {
+      const target = node.target;
+      if (target?.kind !== "object") return node;
+      const ref = parseObjectUri(target.uri);
+      const title = ref && "uid" in ref ? catalog.get(objectKey(ref))?.title ?? t["global.missing"] : target.title;
+      return title === target.title ? node : { ...node, target: { ...target, title } };
+    }) };
+  }, [doc, allowObjects, catalog, t]);
+
+  const applyTarget = useCallback((target: CanvasTarget, position?: BoardInsertPosition, nodeId?: string) => {
+    if (!allowObjects) return;
     setTargetPickerOpen(false);
     const current = docRef.current;
-    if (!current || selectedIds.size !== 1) return;
-    const id = [...selectedIds][0];
+    if (!current) return;
+    if (position && !nodeId) {
+      const node = createNode({ x: position.x - NODE_WIDTH / 2, y: position.y - NODE_HEIGHT / 2, target, text: targetTitle(target) });
+      applyDoc(addNode(current, node));
+      setSelectedIds(new Set([node.id]));
+      setSelectedEdgeIds(new Set());
+      return;
+    }
+    const id = nodeId ?? (selectedIds.size === 1 ? [...selectedIds][0] : undefined);
+    if (!id) return;
     const node = findNode(current, id);
     if (!node) return;
     const patch: CanvasNodePatch = { target };
     if (!node.text.trim()) patch.text = targetTitle(target);
     applyDoc(updateNode(current, id, patch));
-  }, [applyDoc, selectedIds]);
+  }, [applyDoc, selectedIds, allowObjects]);
 
   const openTarget = useCallback((id: string) => {
     const current = docRef.current;
     if (!current) return;
     const node = findNode(current, id);
-    if (node?.target) onOpenTarget(node.target);
-  }, [onOpenTarget]);
+    if (!allowObjects || !node?.target) return;
+    if (!publicBoard && node.target.kind === "object") void privateNavigation.openTarget(node.target.uri);
+    else onOpenTarget(node.target);
+  }, [onOpenTarget, allowObjects, publicBoard, privateNavigation]);
 
   const deleteIds = useCallback((ids: string[], edgeIds: string[]) => {
     const current = docRef.current;
@@ -1120,6 +1151,7 @@ export default function CanvasEditor({
     ),
     actions: (
       <ToolbarGroup>
+        {publicBoard && <ToolbarRelationsButton onClick={() => showRelations({ ref: { kind: "canvas", root: vaultPath, path: canvasPath } })} />}
         <ToolbarSplitButton active={splitOpen} onClick={onToggleSplit} />
         <Button variant="ghost" size="icon-sm" onClick={onClose} title={t["editor.closeTab"]}>
           <X size={16} />
@@ -1127,7 +1159,7 @@ export default function CanvasEditor({
       </ToolbarGroup>
     ),
   }), [
-    canvasPath, detailOpen, dirty, doc?.viewport.zoom, drawGroupMode, fitView, hasDetailTarget, toolbarTitle,
+    showRelations, publicBoard, vaultPath, canvasPath, detailOpen, dirty, doc?.viewport.zoom, drawGroupMode, fitView, hasDetailTarget, toolbarTitle,
     onClose, onToggleSplit, saveProgress, splitOpen, status, t, title,
   ]);
 
@@ -1173,7 +1205,7 @@ export default function CanvasEditor({
         <>
           <BoardFlow
             key={viewKey}
-            doc={doc}
+            doc={displayDoc ?? doc}
             selectedIds={selectedIds}
             selectedEdgeIds={selectedEdgeIds}
             editingId={editingId}
@@ -1198,6 +1230,8 @@ export default function CanvasEditor({
             onEdgeContextMenu={handleEdgeContextMenu}
             onPaneContextMenu={handlePaneContextMenu}
             onInsertAt={insertAt}
+            canvasPath={canvasPath}
+            onDropTarget={applyTarget}
             onDropPreset={insertPreset}
             onCreateGroup={insertGroup}
             onRenameGroup={openGroupRename}
@@ -1228,7 +1262,7 @@ export default function CanvasEditor({
 
           {detailVisible && selectedNode && (
             <NodeDetailPanel
-              node={selectedNode}
+              node={displayDoc?.nodes.find(node => node.id === selectedNode.id) ?? selectedNode}
               onChangeText={(text) => patchNode(selectedNode.id, { text })}
               onChangeNotes={(notes) => patchNode(selectedNode.id, { notes })}
               onChangeColor={(color) => patchNode(selectedNode.id, { color })}
@@ -1276,12 +1310,11 @@ export default function CanvasEditor({
             />
           )}
 
-          {targetPickerOpen && selectedNode && (
-            <TargetPickerModal
-              vaultPath={vaultPath}
-              currentCanvasPath={canvasPath}
-              onPick={applyTarget}
-              onClose={() => setTargetPickerOpen(false)}
+          {targetPickerOpen && selectedNode && allowObjects && (
+            <ObjectPickerModal open close={() => setTargetPickerOpen(false)}
+              title={t["canvas.pickTargetTitle"]} keys={t["canvas.pickKeys"]} excludeCanvas={canvasPath}
+              onReference={(uri, title) => applyTarget({ kind: "object", uri, title })}
+              onUrl={url => applyTarget({ kind: "url", url })}
             />
           )}
 

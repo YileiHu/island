@@ -1,4 +1,4 @@
-import { Captions, ExternalLink, Link2, Pencil, RotateCcw, Scaling, Trash2 } from "lucide-react";
+import { Captions, Copy, ExternalLink, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import type { EditorView } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
 import type { Translation } from "../../i18n/zh";
@@ -26,7 +26,6 @@ export interface ToolbarPrompt {
   value: string;
   write: (value: string) => void;
   clear?: () => void;
-  size?: boolean;
 }
 
 export interface ToolbarCommands {
@@ -47,7 +46,7 @@ function deleteEmbedItem(view: EditorView, embed: EditorEmbed, t: Translation): 
 
 export function inlineEmbedMenu(view: EditorView, embed: EditorEmbed, t: Translation, showToast: ShowToast): MenuItem[] {
   return [
-    { label: t["embed.copySyntax"], icon: <Link2 size={14} />, onClick: () => {
+    { label: t["embed.copySyntax"], icon: <Copy size={14} />, onClick: () => {
       void copyText(embed.syntaxRaw).then((ok) => showToast(t[ok ? "embed.copied" : "embed.copyFailed"], ok ? undefined : "error"));
     } },
     { label: t["menu.editSource"], icon: <Pencil size={14} />, onClick: () => {
@@ -60,6 +59,7 @@ export function inlineEmbedMenu(view: EditorView, embed: EditorEmbed, t: Transla
 
 export function embedOpener({ widget, node }: ToolbarTarget): HTMLElement | null {
   if (widget.dataset.blockKind !== "embed" && !widget.classList.contains("cm-md-embed-inline")) return null;
+  if (widget.hasAttribute("data-object-source")) return widget.querySelector<HTMLElement>(".md-embed-open-layer, button");
   const hosts = widget.querySelectorAll<HTMLElement>(":scope > [data-block-embed-index]");
   const host = node.closest("[data-block-embed-index]") ?? (hosts.length === 1 ? hosts[0] : null);
   return host?.querySelector<HTMLElement>(".md-embed-image-box img, .md-embed-open-layer") ?? null;
@@ -131,7 +131,7 @@ export function toolbarCommands(
     }),
   };
 
-  if (block && block.kind !== "embed" && !inline && spec) {
+  if (block && (block.kind !== "embed" || block.reference) && !inline && spec) {
     const inSession = containerSession(view.state)?.from === block.replaceFrom;
     const items = spec.menu?.({ view, ref: block, t, target: node, inSession, source: false, showToast }) ?? [];
     const allowed = block.kind === "table" ? items.filter((item) => item.commandId === "reset-columns") : items.filter((item) => !item.header);
@@ -153,16 +153,7 @@ export function toolbarCommands(
   if (embed) {
     if (embedOpener(target)) primary.push({ label: t["embed.open"], icon: <ExternalLink size={14} />,
       onClick: () => embedOpener(target)?.click() });
-    if (embed.spec.kind === "canvas") {
-      primary.push({
-        label: t["blockToolbar.size"], icon: <Scaling size={14} />,
-        onClick: () => prompts({
-          title: t["blockToolbar.size"], value: String(embed.spec.size?.width ?? ""), size: true,
-          write: (value) => writeEmbed({ size: { width: Number(value) } }),
-        }),
-      });
-    }
-    if (embed.spec.size && (embed.spec.kind === "canvas" || embed.spec.kind === "image")) {
+    if (embed.spec.size && embed.spec.kind === "image") {
       secondary.push({
         label: t["embed.resetWidth"], icon: <RotateCcw size={14} />,
         onClick: () => writeEmbed({ size: null }),
@@ -175,7 +166,7 @@ export function toolbarCommands(
       }) });
     }
     if (inline) secondary.push(...inlineEmbedMenu(view, embed, t, showToast));
-    else secondary.push({ label: t["embed.copySyntax"], icon: <Link2 size={14} />, onClick: () => copy(embed.syntaxRaw) });
+    else secondary.push({ label: t["embed.copySyntax"], icon: <Copy size={14} />, onClick: () => copy(embed.syntaxRaw) });
   }
   if (canCaption) primary.push(captionItem);
   if (block && !inline) {

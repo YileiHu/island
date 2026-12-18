@@ -1,3 +1,4 @@
+import type { FileObjectRef } from "../../shared/models";
 import { whiteboardsRoot } from "../api";
 import type { SettingsTarget } from "../settingsNavigation";
 
@@ -8,6 +9,7 @@ export type GrowthViewKey = "today" | "diary" | "capabilities" | "challenges" | 
 export type PaneSide = "left" | "right";
 
 export interface NoteDocTab {
+  fileRef?: FileObjectRef;
   id: string;
   kind: "note";
   vaultPath: string;
@@ -19,6 +21,7 @@ export interface NoteDocTab {
 }
 
 export interface PdfDocTab {
+  fileRef?: FileObjectRef;
   id: string;
   kind: "pdf";
   repoPath: string;
@@ -27,6 +30,7 @@ export interface PdfDocTab {
 }
 
 export interface CanvasDocTab {
+  fileRef?: FileObjectRef;
   id: string;
   kind: "canvas";
   vaultPath: string;
@@ -41,17 +45,16 @@ export interface GrowthTab {
   kind: "growth";
   id: string;
   detailKind: GrowthDetailKind;
-  entityId: number;
-  createdAt: string;
+  uid: string;
   title: string;
 }
 
-export function growthTabId(kind: GrowthDetailKind, id: number): string {
+export function growthTabId(kind: GrowthDetailKind, id: string): string {
   return `growth::${kind}::${id}`;
 }
 
-export function makeGrowthTab(detailKind: GrowthDetailKind, entityId: number, createdAt: string, title: string): GrowthTab {
-  return { kind: "growth", id: growthTabId(detailKind, entityId), detailKind, entityId, createdAt, title };
+export function makeGrowthTab(detailKind: GrowthDetailKind, title: string, uid: string): GrowthTab {
+  return { kind: "growth", id: growthTabId(detailKind, uid), detailKind, title, uid };
 }
 
 export type SystemPage = "settings" | "changelog";
@@ -110,6 +113,12 @@ export interface WorkspaceState {
 import { normalizePath } from "../paths";
 
 export { normalizePath, noteKey } from "../paths";
+
+export function focusedWorkspaceTab({ activeId, split, tabs }: WorkspaceState) {
+  if (!activeId) return null;
+  const id = split ? (split.focused === "left" ? split.leftId : split.rightId) : activeId;
+  return tabs.find(tab => tab.id === id) ?? null;
+}
 
 export function noteDocId(notePath: string): string {
   return `note::${normalizePath(notePath)}`;

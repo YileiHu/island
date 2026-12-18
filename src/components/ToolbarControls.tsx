@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Columns3, Pencil, Plus } from "lucide-react";
+import { Columns3, Network, Pencil, Plus } from "lucide-react";
 import { useT } from "../i18n";
 import Button from "./Button";
 
@@ -17,6 +17,15 @@ export function ToolbarCreateButton({ label, onClick }: ToolbarAction) {
     <Button variant="primary" size="xs" onClick={onClick} title={label}>
       <Plus size={16} />
       {label}
+    </Button>
+  );
+}
+
+export function ToolbarRelationsButton({ onClick }: Pick<ToolbarAction, "onClick">) {
+  const { t } = useT();
+  return (
+    <Button variant="ghost" size="icon-sm" title={t["relations.title"]} onClick={onClick}>
+      <Network size={16} />
     </Button>
   );
 }

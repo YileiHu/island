@@ -1,17 +1,18 @@
 import { createElement } from "react";
 import { Copy, type LucideIcon } from "lucide-react";
 import type { BlockRef } from "../blockModel";
-import type { EmbedBlockRef } from "../embedBlockModel";
+import { referenceCommands, type EmbedBlockRef } from "../embedBlockModel";
 import { copyText } from "../blockActions";
-import type { ContainerSpec } from "./types";
+import type { BlockSpec } from "./types";
 
 const icon = (Icon: LucideIcon) => createElement(Icon, { size: 14 });
 
 // Embeds are source-only leaves: the card itself stays interactive (open,
 // caption, size) and editing always happens on the markdown line.
-export const embedContainer: ContainerSpec = {
+export const embedContainer: BlockSpec = {
   kind: "embed",
   container: false,
+  primaryCommands: ["open", "display", "size"],
   entry(ref: BlockRef) {
     const block = ref as EmbedBlockRef;
     return {
@@ -25,6 +26,10 @@ export const embedContainer: ContainerSpec = {
   menu(ctx) {
     if (ctx.source) return [];
     const block = ctx.ref as EmbedBlockRef;
+    if (block.reference) {
+      const node = ctx.target?.closest<HTMLElement>("[data-object-source]");
+      return node ? referenceCommands.get(node)?.() ?? [] : [];
+    }
     const host = ctx.target?.closest<HTMLElement>("[data-block-embed-index]");
     const raw = block.embeds[Number(host?.dataset.blockEmbedIndex ?? (block.embeds.length === 1 ? 0 : -1))]?.syntaxRaw;
     if (!raw) return [];

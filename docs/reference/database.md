@@ -3,7 +3,7 @@
 
 # 数据库参考
 
-SQLite 文件位于 Electron `userData/app.db`，WAL 模式。本文件直接抽取建表语句，共 **18** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
+SQLite 文件位于 Electron `userData/app.db`，WAL 模式。本文件直接抽取建表语句，共 **19** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
 
 源码：[database.ts](../../electron/database.ts)
 
@@ -78,6 +78,7 @@ created_at TEXT NOT NULL DEFAULT (datetime('now'))
 
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT,
+uid TEXT NOT NULL,
 domain_id INTEGER NOT NULL,
 name TEXT NOT NULL,
 level INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 6),
@@ -122,6 +123,7 @@ FOREIGN KEY (capability_id) REFERENCES growth_capabilities(id) ON DELETE CASCADE
 
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT,
+uid TEXT NOT NULL,
 title TEXT NOT NULL,
 start_date TEXT NOT NULL,
 end_date TEXT NOT NULL,
@@ -154,6 +156,7 @@ season_id INTEGER NOT NULL REFERENCES growth_seasons(id) ON DELETE CASCADE
 
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT,
+uid TEXT NOT NULL,
 capability_id INTEGER,
 season_id INTEGER,
 title TEXT NOT NULL,
@@ -174,6 +177,7 @@ FOREIGN KEY (season_id) REFERENCES growth_seasons(id) ON DELETE SET NULL
 
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT,
+uid TEXT NOT NULL,
 capability_id INTEGER,
 challenge_id INTEGER,
 title TEXT NOT NULL,
@@ -187,10 +191,20 @@ FOREIGN KEY (capability_id) REFERENCES growth_capabilities(id) ON DELETE CASCADE
 FOREIGN KEY (challenge_id) REFERENCES growth_challenges(id) ON DELETE SET NULL
 ```
 
+### `object_relations`
+
+```sql
+left_uri TEXT NOT NULL,
+right_uri TEXT NOT NULL,
+PRIMARY KEY (left_uri, right_uri),
+CHECK (left_uri < right_uri)
+```
+
 ### `growth_tasks`
 
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT,
+uid TEXT NOT NULL,
 title TEXT NOT NULL,
 notes TEXT NOT NULL DEFAULT '',
 capability_id INTEGER,

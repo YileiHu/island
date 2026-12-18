@@ -379,7 +379,9 @@ export default function GrowthChallengeDetail({
           {challenge.description.trim() && (
             <section>
               <GrowthSectionHeading title={t["growth.challengeDescription"]} />
-              <Paragraph>{challenge.description}</Paragraph>
+              <Suspense fallback={<TideLoader scene="dialog" className="py-2" label={t["growth.loading"]} />}>
+                <GrowthMarkdown content={challenge.description} />
+              </Suspense>
             </section>
           )}
           {criteria}

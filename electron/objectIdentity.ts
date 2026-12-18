@@ -1,0 +1,269 @@
+import { createHash, randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import type { FileObjectKind, FileObjectRef, ResolvedFileObject } from "../src/shared/models";
+import { isPathInside, pathKey } from "./paths";
+import { privateMarkerPath, readSidecar, writeSidecar } from "./sidecar";
+
+// Local filesystem identities survive moves within a volume, even in read-only
+// repositories. Never infer continuity from a title or a reused pathname.
+function physicalId(file: string, directory = false): string | null {
+  try {
+    const stat = fs.lstatSync(file, { bigint: true });
+    if (directory ? !stat.isDirectory() : !stat.isFile() || stat.nlink !== 1n) return null;
+    if (!stat.ino || !stat.birthtimeNs) return null;
+    return createHash("sha256").update([stat.dev, stat.ino, stat.birthtimeNs].join(":")).digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+const aliasesFile = "whiteboard-identities.json";
+interface Aliases { version: 1; rootId: string; ids: Record<string, string> }
+
+function aliases(root: string, rootId: string): Aliases {
+  const data = readSidecar<Aliases>(root, aliasesFile);
+  if (data?.version === 1 && data.rootId === rootId && data.ids && !Array.isArray(data.ids)
+    && typeof data.ids === "object" && Object.entries(data.ids).every(([key, value]) =>
+      /^[a-f0-9]{64}$/.test(key) && typeof value === "string" && /^[a-f0-9]{64}$/.test(value))) return data;
+  return { version: 1, rootId, ids: {} };
+}
+
+// Atomic replacement changes the native file ID. Stage the next alias before
+// publishing the board, keeping the old mapping valid if replacement fails.
+export function replaceBoard(root: string, temp: string, file: string) {
+  const rootId = physicalId(root, true);
+  const before = physicalId(file);
+  const after = physicalId(temp);
+  if (!rootId || !before || !after) return fs.renameSync(temp, file);
+  const data = aliases(root, rootId);
+  data.ids[after] = data.ids[before] ?? before;
+  writeSidecar(root, aliasesFile, data);
+  try {
+    fs.renameSync(temp, file);
+  } catch (error) {
+    delete data.ids[after];
+    writeSidecar(root, aliasesFile, data);
+    throw error;
+  }
+  delete data.ids[before];
+  try { writeSidecar(root, aliasesFile, data); } catch { /* Both aliases resolve to the same ID. */ }
+}
+
+export interface Scope {
+  kind: FileObjectKind;
+  roots: string[];
+  allowed: (root: string, file: string) => boolean;
+  title: (root: string, file: string) => string | undefined;
+}
+
+function publicDirectory(root: string, dir: string) {
+  if (!isPathInside(root, dir)) return false;
+  let current = root;
+  for (const part of path.relative(root, dir).split(path.sep)) {
+    current = path.join(current, part);
+    if (part.startsWith(".") || !fs.lstatSync(current, { throwIfNoEntry: false })?.isDirectory()
+      || fs.existsSync(privateMarkerPath(current))) return false;
+  }
+  return true;
+}
+
+// Recheck immediately before exposing a relation after asynchronous work.
+export function stillPublic(scope: Scope, root: string, file: string, ref: FileObjectRef) {
+  if (!scope.roots.includes(root) || !scope.allowed(root, file) || !publicDirectory(root, path.dirname(file))) return false;
+  if (physicalId(root, true) !== ref.rootId) return false;
+  const id = physicalId(file);
+  return !!id && (ref.kind === "canvas" ? aliases(root, ref.rootId).ids[id] ?? id : id) === ref.fileId;
+}
+
+export async function resolvePublicFile(scope: Scope, hint: string, ref?: FileObjectRef): Promise<ResolvedFileObject | null> {
+  const { kind, roots, allowed, title } = scope;
+  if (typeof hint !== "string" || (ref && (kind !== ref.kind || !/^[a-f0-9]{64}$/.test(ref.fileId)
+    || !/^[a-f0-9]{64}$/.test(ref.rootId)))) return null;
+  const extension = { note: ".md", canvas: ".json", pdf: ".pdf" }[kind];
+  for (const root of roots) {
+    const rootId = physicalId(root, true);
+    if (!rootId || (ref ? rootId !== ref.rootId : !isPathInside(root, hint))) continue;
+    const ids = kind === "canvas" ? aliases(root, rootId).ids : {};
+    const inspect = (file: string, checkedDirectory = false): ResolvedFileObject | null => {
+      if (path.extname(file).toLowerCase() !== extension || !isPathInside(root, file)) return null;
+      if (kind === "canvas" && pathKey(path.dirname(file)) !== pathKey(root)) return null;
+      if (!checkedDirectory && (!allowed(root, file) || !publicDirectory(root, path.dirname(file)))) return null;
+      const key = physicalId(file);
+      if (!key) return null;
+      const fileId = ids[key] ?? key;
+      if (typeof fileId !== "string" || (ref && ref.fileId !== fileId)) return null;
+      if (!allowed(root, file) || physicalId(root, true) !== rootId) return null;
+      const name = title(root, file);
+      return name === undefined ? null : { kind, root, path: file, title: name, ref: { kind, rootId, fileId } };
+    };
+    const direct = hint && inspect(path.resolve(hint));
+    if (direct) return direct;
+    if (!ref) continue;
+    // A stale hint is never permission to reuse a replacement at the same path.
+    const pending = [root];
+    while (pending.length) {
+      const dir = pending.pop()!;
+      if (!allowed(root, dir) || !publicDirectory(root, dir)) continue;
+      const entries = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+      if (!allowed(root, dir) || !publicDirectory(root, dir)) continue;
+      let count = 0;
+      for (const entry of entries) {
+        if (++count % 128 === 0) {
+          await new Promise<void>(resolve => setImmediate(resolve));
+          if (!allowed(root, dir) || !publicDirectory(root, dir)) break;
+        }
+        if (entry.name.startsWith(".")) continue;
+        const file = path.join(dir, entry.name);
+        if (entry.isDirectory() && kind !== "canvas") pending.push(file);
+        if (entry.isFile()) {
+          const result = inspect(file, true);
+          if (result) return result;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+// Portable links are issued only on explicit copy. Workspace restoration keeps
+// its local IDs and never creates sidecars in an otherwise read-only library.
+interface LinkEntry {
+  id: string;
+  local: FileObjectRef;
+  relative: string;
+  digest: string;
+}
+interface LinkIndex { version: 1; rootId: string; entries: LinkEntry[] }
+const linkFile = "object-links.json";
+const hexId = (value: unknown) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const newId = () => randomBytes(32).toString("hex");
+
+function readLinks(root: string): LinkIndex | null {
+  const file = path.join(root, ".vault-meta", linkFile);
+  if (!fs.existsSync(file)) return null;
+  if (!fs.lstatSync(path.dirname(file)).isDirectory() || !fs.lstatSync(file).isFile()) throw Error("LINK_INDEX_INVALID");
+  const data = readSidecar<LinkIndex>(root, linkFile);
+  if (data?.version !== 1 || !hexId(data.rootId) || !Array.isArray(data.entries)
+    || !data.entries.every(e => e && hexId(e.id) && hexId(e.digest) && hexId(e.local?.rootId)
+      && hexId(e.local.fileId) && ["note", "pdf", "canvas"].includes(e.local.kind)
+      && typeof e.relative === "string" && !path.isAbsolute(e.relative)
+      && !e.relative.split(/[\\/]/).some(part => !part || part.startsWith(".")))
+    || new Set(data.entries.map(e => e.id)).size !== data.entries.length) throw Error("LINK_INDEX_INVALID");
+  return data;
+}
+
+function saveLinks(root: string, data: LinkIndex) {
+  const dir = path.join(root, ".vault-meta");
+  if (fs.existsSync(dir) && !fs.lstatSync(dir).isDirectory()) throw Error("LINK_INDEX_INVALID");
+  writeSidecar(root, linkFile, data);
+}
+
+function relativeName(root: string, file: string) {
+  return path.relative(root, file).split(path.sep).join("/");
+}
+
+async function digestFile(file: string) {
+  const hash = createHash("sha256");
+  for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+function uniqueRoot(scope: Scope, id: string) {
+  const matches = scope.roots.filter(root => {
+    if (!scope.allowed(root, root) || !publicDirectory(root, root)) return false;
+    try { return readLinks(root)?.rootId === id; } catch { return false; }
+  });
+  if (matches.length > 1) throw Error("LINK_ROOT_CONFLICT");
+  return matches[0];
+}
+
+export async function publishLink(scope: Scope, file: ResolvedFileObject) {
+  const { root, ref, kind } = file;
+  if (!scope.allowed(root, file.path) || !publicDirectory(root, path.dirname(file.path))) return null;
+  const stat = fs.statSync(file.path);
+  const digest = await digestFile(file.path);
+  const current = await resolvePublicFile(scope, file.path);
+  if (!current || current.ref.rootId !== ref.rootId || current.ref.fileId !== ref.fileId
+    || fs.statSync(file.path).mtimeMs !== stat.mtimeMs) return null;
+  const data = readLinks(root) ?? { version: 1, rootId: newId(), entries: [] };
+  uniqueRoot(scope, data.rootId);
+  const relative = relativeName(root, file.path);
+  const matches = data.entries.filter(e => e.local.kind === kind && (e.local.rootId === ref.rootId
+    ? e.local.fileId === ref.fileId : e.relative === relative && e.digest === digest));
+  if (matches.length > 1) return null;
+  const entry = matches[0] ?? { id: newId(), local: ref, relative, digest };
+  if (!matches.length) data.entries.push(entry);
+  Object.assign(entry, { local: ref, relative, digest });
+  saveLinks(root, data);
+  return { kind, rootId: data.rootId, fileId: entry.id };
+}
+
+export async function followLink(scope: Scope, ref: FileObjectRef) {
+  if (ref?.kind !== scope.kind || !hexId(ref.rootId) || !hexId(ref.fileId)) return null;
+  const root = uniqueRoot(scope, ref.rootId);
+  if (!root) return null;
+  const entry = readLinks(root)?.entries.find(e => e.id === ref.fileId && e.local.kind === scope.kind);
+  if (!entry) return null;
+  const hint = path.resolve(root, entry.relative);
+  const local = physicalId(root, true) === entry.local.rootId;
+  const single = { ...scope, roots: [root] };
+  const file = await resolvePublicFile(single, hint, local ? entry.local : undefined);
+  if (!file) return null;
+  if (local && file.path === hint) return file;
+  // A copied root alone is insufficient proof. Require the same relative
+  // location and bytes before binding to its new native file identity.
+  const before = fs.statSync(file.path);
+  const digest = await digestFile(file.path);
+  if (fs.statSync(file.path).mtimeMs !== before.mtimeMs) return null;
+  if (!local && digest !== entry.digest) return null;
+  const current = await resolvePublicFile(single, file.path);
+  if (!current || current.ref.fileId !== file.ref.fileId || current.ref.rootId !== file.ref.rootId) return null;
+  const data = readLinks(root);
+  const latest = data?.entries.find(e => e.id === entry.id);
+  if (!data || data.rootId !== ref.rootId || !latest || latest.digest !== entry.digest) return null;
+  Object.assign(latest, { local: file.ref, relative: relativeName(root, file.path), digest });
+  try { saveLinks(root, data); } catch { /* Read-only copies can still be verified on every open. */ }
+  return current;
+}
+
+// A user may edit or rename a migrated document before following a link.
+// Verify the OLD bytes before the writer replaces them. This is only needed
+// once per migrated note/board, never on the hot path for unlinked files.
+export function prepareLinkedEdit(root: string, file: string) {
+  try {
+    const data = readLinks(root);
+    if (!data || !isPathInside(root, file) || !publicDirectory(root, path.dirname(file))) return;
+    const rootId = physicalId(root, true);
+    const key = physicalId(file);
+    if (!rootId || !key) return;
+    const relative = relativeName(root, file);
+    const kind = file.toLowerCase().endsWith(".md") ? "note" : "canvas";
+    const candidates = data.entries.filter(e => e.local.kind === kind && e.local.rootId !== rootId && e.relative === relative);
+    if (!candidates.length) return;
+    const digest = createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+    const matches = candidates.filter(e => e.digest === digest);
+    if (matches.length !== 1) return;
+    const fileId = kind === "canvas" ? aliases(root, rootId).ids[key] ?? key : key;
+    matches[0].local = { kind, rootId, fileId };
+    saveLinks(root, data);
+  } catch { /* Never block normal document writes on link metadata. */ }
+}
+
+// Keep linked files portable after ordinary edits, once the native ID is known.
+export function trackLinkedFile(root: string, file: string, content?: string) {
+  try {
+    const data = readLinks(root);
+    if (!data || !publicDirectory(root, path.dirname(file))) return;
+    const rootId = physicalId(root, true);
+    const key = physicalId(file);
+    if (!rootId || !key) return;
+    const kind = file.toLowerCase().endsWith(".md") ? "note" : "canvas";
+    const fileId = kind === "canvas" ? aliases(root, rootId).ids[key] ?? key : key;
+    const entry = data.entries.find(e => e.local.kind === kind && e.local.rootId === rootId && e.local.fileId === fileId);
+    if (!entry) return;
+    entry.relative = relativeName(root, file);
+    if (content !== undefined) entry.digest = createHash("sha256").update(content).digest("hex");
+    saveLinks(root, data);
+  } catch { /* A link metadata failure must not turn a successful save into a failed one. */ }
+}

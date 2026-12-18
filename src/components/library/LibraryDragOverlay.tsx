@@ -24,6 +24,7 @@ export default function LibraryDragOverlay({ drag }: { drag: LibraryDragState })
         <CollectionDragPreview
           name={drag.collection.name}
           icon={drag.collection.icon}
+          color={drag.collection.color}
           count={drag.collection.notePaths.length
             + (drag.collection.groups?.reduce((sum, group) => sum + group.notePaths.length, 0) ?? 0)}
         />
@@ -40,6 +41,7 @@ export default function LibraryDragOverlay({ drag }: { drag: LibraryDragState })
         <CollectionDragPreview
           name={drag.collection.name}
           icon={drag.collection.icon}
+          color={drag.collection.color}
           count={drag.collection.pdfPaths.length}
         />
       )}

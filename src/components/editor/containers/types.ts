@@ -24,7 +24,7 @@ export interface ContainerMenuContext {
 
 // Per-kind metadata and behavior. Everything that used to be an if/else on
 // block.kind in the editor core should live in one of these.
-export interface ContainerSpec {
+export interface BlockSpec {
   kind: BlockRef["kind"];
   presentation?: "caption" | "align";
   primaryCommands?: readonly string[];

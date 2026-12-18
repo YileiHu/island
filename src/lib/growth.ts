@@ -1,3 +1,4 @@
+import { referencePattern } from "./objectMarkdown";
 import type {
   GrowthArtifact,
   GrowthCapability,
@@ -292,6 +293,7 @@ export function artifactDateForSeason(season: GrowthSeason | null): string {
  */
 export function plainTextExcerpt(source: string, max = 120): string {
   const text = source
+    .replace(referencePattern, " ")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`([^`]*)`/g, "$1")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")

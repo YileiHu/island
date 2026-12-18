@@ -1,14 +1,12 @@
 import type { SystemPageProps } from "./SystemPane";
-import { Fragment, useMemo, useRef, useState } from "react";
-import { ChevronDown, Layers, Sparkles } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ChevronDown, Sparkles } from "lucide-react";
 import Button from "./Button";
 import DisplayTitle from "./DisplayTitle";
 import DiamondRule, { ChapterMark } from "./DiamondRule";
 import GlowBadge from "./GlowBadge";
-import NavItem from "./NavItem";
+import SelectButton from "./SelectButton";
 import SectionCard from "./SectionCard";
-import { SidebarNavigation } from "./Sidebar";
-import { ModuleSidebar } from "./AppSidebarSlot";
 import { useToolbarContribution } from "./toolbar/ToolbarProvider";
 import changelog, { type ChangelogEntry } from "../data/changelog";
 import { useT } from "../i18n";
@@ -21,7 +19,7 @@ interface MajorGroup {
   entries: ChangelogEntry[];
 }
 
-export default function ChangelogView({ active, toolbarScope, trailing }: SystemPageProps) {
+export default function ChangelogView({ toolbarScope, trailing }: SystemPageProps) {
   const { t } = useT();
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -43,7 +41,19 @@ export default function ChangelogView({ active, toolbarScope, trailing }: System
   const [activeMajor, setActiveMajor] = useState(groups[0]?.major ?? "");
   const selectedGroup = groups.find((group) => group.major === activeMajor) ?? groups[0];
   const latestVersion = changelog[0]?.version ?? "";
-  const baselineIndex = groups.findIndex((group) => Number(group.major.split(".")[0]) < 2);
+  const versions = useMemo(() => {
+    const options = (legacy: boolean) => groups
+      .filter(group => (Number(group.major.split(".")[0]) < 2) === legacy)
+      .map(group => ({
+        value: group.major,
+        label: group === groups[0] ? `v${group.major} · ${t["changelog.latest"]}` : `v${group.major}`,
+        title: group.entries[0]?.version,
+      }));
+    return [
+      { label: t["changelog.releases"], options: options(false) },
+      { label: t["changelog.legacy"], options: options(true) },
+    ].filter(group => group.options.length);
+  }, [groups, t]);
   const selectedRange = selectedGroup
     ? selectedGroup.entries.length > 1
       ? `${selectedGroup.entries[selectedGroup.entries.length - 1].date} – ${selectedGroup.entries[0].date}`
@@ -53,27 +63,34 @@ export default function ChangelogView({ active, toolbarScope, trailing }: System
   const toolbar = useMemo(
     () => ({
       title: (
-        <h1 className="min-w-0 truncate" data-tooltip={t["changelog.title"]}>
-          {t["changelog.title"]}
-        </h1>
+        <>
+          <h1 className="min-w-0 truncate" data-tooltip={t["changelog.title"]}>
+            {t["changelog.title"]}
+          </h1>
+          {selectedGroup && (
+            <SelectButton
+              variant="pill" className="w-36 shrink-0" keyboard
+              value={selectedGroup.major} groups={versions} ariaLabel={t["changelog.releases"]}
+              onChange={major => {
+                setActiveMajor(major);
+                scrollRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() });
+              }}
+            />
+          )}
+        </>
       ),
       trailing,
       subtitle: selectedGroup ? (
         <span className="truncate text-caption tabular-nums text-tertiary" data-tooltip={selectedRange}>
-          v{selectedGroup.major} · {selectedRange}
+          {selectedRange}
         </span>
       ) : undefined,
     }),
-    [t, selectedGroup, selectedRange, trailing],
+    [t, selectedGroup, selectedRange, trailing, versions],
   );
   useToolbarContribution(toolbarScope, toolbar);
 
   if (!selectedGroup) return null;
-
-  const selectMajor = (major: string) => {
-    setActiveMajor(major);
-    scrollRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() });
-  };
 
   const toggle = (key: string) => {
     setExpanded((prev) => {
@@ -106,32 +123,6 @@ export default function ChangelogView({ active, toolbarScope, trailing }: System
 
   return (
     <div className="h-full flex">
-      <ModuleSidebar active={active}>
-        <nav>
-          <SidebarNavigation className="grid gap-1">
-            {groups.map((group, index) => (
-              <Fragment key={group.major}>
-                {index === baselineIndex && baselineIndex > 0 && (
-                  <div role="separator" className="my-2 border-t border-line/70" />
-                )}
-                <NavItem
-                  onClick={() => selectMajor(group.major)}
-                  active={activeMajor === group.major}
-                  leading={<Layers size={16} />}
-                  title={`v${group.major}`}
-                  label={(
-                    <span className="tracking-[0.06em]" style={seasonTitleStyle}>
-                      v{group.major}
-                    </span>
-                  )}
-                  trailing={group.entries[0]?.version ?? ""}
-                />
-              </Fragment>
-            ))}
-          </SidebarNavigation>
-        </nav>
-      </ModuleSidebar>
-
       <div ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-8 [scrollbar-gutter:stable]">
         <div className="mx-auto max-w-4xl">
           {selectedGroup.entries.map((entry, entryIndex) => {

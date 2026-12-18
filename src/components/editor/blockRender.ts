@@ -10,8 +10,6 @@ import {
 import { cellSourceToText, tableColumnCount, type TableModel } from "./tableModel";
 import { isShortTableCell, MAX_TABLE_COLUMN_WIDTH, MIN_TABLE_COLUMN_WIDTH, tableLayoutWidth } from "./tableLayout";
 import { setTableColumnWidths } from "./blockActions";
-import type { EmbedLabels } from "../embeds/EmbedCard";
-import type { EmbedOpenTarget } from "../embeds/model";
 import type { ViewerImage } from "../ImageViewer";
 import { hydrateMarkdown, type MarkdownHydrationOptions } from "./markdownHydration";
 import {
@@ -36,11 +34,7 @@ function loadMarkdown(): Promise<MarkdownModule> {
 }
 
 export interface BlockPreviewContext {
-  assetContext: AssetContext;
-  embedLabels: EmbedLabels;
-  onOpenWikilink: (target: string) => void;
   onOpenLink: (url: string) => void;
-  onOpenEmbed: (target: EmbedOpenTarget) => void;
   onOpenImage?: (image: ViewerImage) => void;
   onToggleTask?: (taskIndex: number) => void;
   renderInline?: (source: string) => string;
@@ -56,11 +50,7 @@ function hydrationOptions(
   preview: BlockPreviewContext,
 ): MarkdownHydrationOptions {
   return {
-    assetContext: preview.assetContext,
-    embedLabels: preview.embedLabels,
-    onOpenWikilink: preview.onOpenWikilink,
     onOpenLink: preview.onOpenLink,
-    onOpenEmbed: preview.onOpenEmbed,
     onOpenImage: preview.onOpenImage
       ? (image) => preview.onOpenImage?.(image)
       : undefined,

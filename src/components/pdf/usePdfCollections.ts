@@ -23,6 +23,7 @@ function normalizeCollection(raw: unknown): PdfCollectionData | null {
     id: c.id,
     name: c.name,
     ...(typeof c.icon === "string" && c.icon ? { icon: c.icon } : {}),
+    ...(typeof c.color === "string" && c.color ? { color: c.color } : {}),
     pdfPaths: Array.isArray(c.pdfPaths) ? c.pdfPaths.filter((p): p is string => typeof p === "string") : [],
   };
 }
@@ -101,6 +102,10 @@ export function usePdfCollections(repoPath: string, repoExists: boolean) {
 
   const renameCollection = useCallback((id: string, name: string) => {
     update((prev) => renameById(prev, id, name));
+  }, [update]);
+
+  const setCollectionColor = useCallback((id: string, color: string) => {
+    update(prev => prev.map(c => c.id === id ? { ...c, color: color || undefined } : c));
   }, [update]);
 
   const setCollectionIcon = useCallback((id: string, icon: string) => {
@@ -248,6 +253,7 @@ export function usePdfCollections(repoPath: string, repoExists: boolean) {
     renameCollection,
     deleteCollection,
     setCollectionIcon,
+    setCollectionColor,
     reorderCollections,
     movePaths,
     removePathsFromAll,

@@ -1,4 +1,5 @@
 import { whiteboardsRoot } from "../api";
+import { fileLocation, fileTab } from "../objects";
 import { startLoad } from "../loadTiming";
 import {
   createContext,
@@ -11,17 +12,18 @@ import {
   type ReactNode,
 } from "react";
 import type { VaultEntry } from "../../types";
-import { relKey } from "../../components/pdf/types";
+import { migrateWorkspace, WORKSPACE_KEY } from "./migrateWorkspace";
 import { restoreTab, tabBehavior, type TabPatch } from "./tabRegistry";
 import { useDebouncedPersist } from "../useDebouncedJsonPersist";
 import {
   initialWorkspaceState,
   makeNoteDoc,
+  makeCanvasDoc,
   makePdfDoc,
-  makeSystemTab,
   normalizePath,
   type GrowthViewKey,
   type WorkspaceTab,
+  type FileTab,
   type LibraryRef,
   type ModuleId,
   type PaneSide,
@@ -29,9 +31,9 @@ import {
 } from "./types";
 import { DirtyContext, type TabSession } from "./sessions";
 import { useTabLifecycle } from "./useTabLifecycle";
-import { clampRatio, forgetLibraries, navigate, place, renameHistory, resolvePage, runtime, sameLibrary, track, type Runtime } from "./navigation";
+import { GROWTH_VIEW_META } from "../growthViewMeta";
+import { viewFilters, type ViewFilters, clampRatio, forgetLibraries, navigate, place, renameHistory, resolvePage, runtime, sameLibrary, track, type Runtime } from "./navigation";
 
-const WORKSPACE_KEY = "workspace_v1";
 const RESTORE_KEY = "restore_note_tabs";
 const MODULE_IDS: ReadonlySet<string> = new Set(["growth", "library"]);
 
@@ -46,6 +48,26 @@ interface PersistedWorkspace {
   split?: unknown;
   splitRatio?: number;
   library?: unknown;
+  growthView?: GrowthViewKey;
+  seasonUid?: string | null;
+  filters?: Partial<ViewFilters>;
+}
+
+// A saved identity must never fall back to a replacement at the previous path.
+async function restoreIdentifiedFile(raw: unknown, renamed: Map<string, string>) {
+  if (!raw || typeof raw !== "object" || !("fileRef" in raw)) return undefined;
+  const tab = raw as FileTab;
+  if (!tab.fileRef || tab.kind !== tab.fileRef.kind || (tab.kind === "note" && tab.origin === "diary")) return null;
+  const hint = tab.kind === "pdf"
+    ? typeof tab.repoPath === "string" && typeof tab.relPath === "string" && makePdfDoc(tab.repoPath, tab.relPath, "")
+    : typeof tab.vaultPath === "string" && typeof tab.path === "string"
+      && (tab.kind === "canvas" ? makeCanvasDoc(tab.vaultPath, tab.path, "") : makeNoteDoc(tab.vaultPath, tab.path, ""));
+  if (!hint) return null;
+  const file = await window.desktop.resolveFileObject(fileLocation(hint), tab.fileRef).catch(() => null);
+  if (!file) return null;
+  const restored = fileTab(file);
+  renamed.set(hint.id, restored.id);
+  return restored;
 }
 
 interface WorkspaceContextValue {
@@ -58,7 +80,8 @@ interface WorkspaceContextValue {
   reopenClosed: () => void;
   cycleTab: (step: -1 | 1) => void;
   hydrate: (vaults: VaultEntry[], resume?: boolean) => Promise<void>;
-  setGrowthView: (view: GrowthViewKey, seasonId?: number | null, replace?: boolean) => void;
+  updateFilters: (patch: Partial<ViewFilters>) => void;
+  setGrowthView: (view: GrowthViewKey, seasonUid?: string | null, replace?: boolean) => void;
   syncCollection: (source: LibraryRef, id: string | null) => void;
   showModule: (module: ModuleId) => void;
   setLibrary: (library: LibraryRef) => void;
@@ -162,6 +185,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const writable = useRef(false);
   const hydratedRef = useRef(false);
   const hydratingRef = useRef(false);
 
@@ -184,87 +208,32 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         ? diaryState.path
         : "";
 
-      let parsed: PersistedWorkspace | null = null;
-      if (rawWorkspace) {
-        try {
-          parsed = JSON.parse(rawWorkspace) as PersistedWorkspace;
-        } catch {
-          parsed = null;
-        }
+      for (const vault of vaults) {
+        if (!vault.private) void window.desktop.setVaultPath(vault.path).catch(() => {});
       }
-
-      const saved = Array.isArray(parsed?.tabs) ? parsed.tabs : [];
-      const noteMaps = new Map<string, Map<string, string>>();
-      const canvasMaps = new Map<string, Map<string, string>>();
-      const vaultsReady = Promise.all(vaults.map(async (vault) => {
-        const key = normalizePath(vault.path);
-        if (vault.private) {
-          noteMaps.set(key, new Map());
-          return;
-        }
-        try {
-          if (!restore || parsed?.version === 1) {
-            // The full scan still arms watchers and refreshes search, but does
-            // not gate the splash screen or validation of individual tabs.
-            void window.desktop.setVaultPath(vault.path).catch(() => {});
-            if (!restore) return;
-            const paths = saved.flatMap(raw => {
-              const tab = raw as Partial<{ kind: string; vaultPath: string; path: string }> | null;
-              return tab?.kind === "note"
-                && typeof tab.vaultPath === "string" && normalizePath(tab.vaultPath) === key
-                && typeof tab.path === "string" ? [tab.path] : [];
-            });
-            if (!paths.length) return;
-            const files = await window.desktop.restoreVaultFiles(vault.path, paths);
-            noteMaps.set(key, new Map(files.map(file => [normalizePath(file.path), file.title])));
-            return;
-          }
-          // Legacy migrations still need the full index.
-          const summary = await window.desktop.getVaultLibrarySummary(vault.path);
-          noteMaps.set(
-            key,
-            new Map(summary.notes.map((note) => [normalizePath(note.path), note.title])),
-          );
-        } catch {
-          noteMaps.set(key, new Map());
-        }
-      }));
-
-      let pdfRepoPath = "";
-      let pdfTitles = new Map<string, string>();
-      try {
-        const pdfState = await window.desktop.getPdfState();
-        if (pdfState.repoPath && pdfState.exists) {
-          pdfRepoPath = pdfState.repoPath;
-          const needsPdf = restore && (parsed?.version !== 1 || saved.some(raw =>
-            (raw as { kind?: unknown } | null)?.kind === "pdf"));
-          const docs = needsPdf ? await window.desktop.listPdfs() : [];
-          pdfTitles = new Map(docs.map((doc) => [relKey(doc.relPath), doc.title]));
-        }
-      } catch {
-        // PDF repo is optional; note tabs still restore.
-      }
-
-      await vaultsReady;
-      const root = whiteboardsRoot;
-      if (saved.some(tab => (tab as { kind?: string } | null)?.kind === "canvas")) {
-        const files = await window.desktop.listCanvases(root).catch(() => []);
-        canvasMaps.set(normalizePath(root), new Map(files.map(file => [normalizePath(file.path), file.title])));
-      }
+      const pdf = await window.desktop.getPdfState().catch(() => null);
+      const pdfRepoPath = pdf?.exists ? pdf.repoPath : "";
+      const raw = rawWorkspace ?? await migrateWorkspace(vaults, pdfRepoPath, diaryVaultPath);
+      const parsed: PersistedWorkspace = JSON.parse(raw);
+      if (parsed?.version !== 2 || !Array.isArray(parsed.tabs)) throw Error("INVALID_WORKSPACE");
+      writable.current = true;
+      const saved = parsed.tabs;
       let tabs: WorkspaceTab[] = [];
       let restoredActiveId: string | null = null;
       let restoredModule: ModuleId = "growth";
       let restoredSplit: SplitState | null = null;
       let restoredLibrary = defaultLibrary(vaults, pdfRepoPath);
 
-      if (restore && parsed && parsed.version === 1) {
-        tabs = dedupeTabs(
-          (Array.isArray(parsed.tabs) ? parsed.tabs : [])
-            .map((raw) => restoreTab(raw, { resume, noteMaps, canvasMaps, pdfRepoPath, pdfTitles, diaryVaultPath, diaryRestorePath }))
-            .filter((tab): tab is WorkspaceTab => tab !== null),
-        );
+      if (restore) {
+        const renamed = new Map<string, string>();
+        const resolved = await Promise.all(saved.map(async raw => {
+          const identified = await restoreIdentifiedFile(raw, renamed);
+          return identified !== undefined ? identified
+            : restoreTab(raw, { resume, diaryVaultPath, diaryRestorePath });
+        }));
+        tabs = dedupeTabs(resolved.filter((tab): tab is WorkspaceTab => tab !== null));
         if (resume) {
-          const activeId = typeof parsed.activeId === "string" ? parsed.activeId : null;
+          const activeId = typeof parsed.activeId === "string" ? renamed.get(parsed.activeId) ?? parsed.activeId : null;
           if (activeId) {
             // A null activeId means the user was on a module page; keep it.
             restoredActiveId = tabs.some((tab) => tab.id === activeId)
@@ -272,60 +241,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               : tabs[0]?.id ?? null;
           }
           restoredModule = isModuleId(parsed.module) ? parsed.module : "growth";
-          // Migrate older tray snapshots that kept these pages as modules.
-          if (!activeId && (parsed.module === "settings" || parsed.module === "changelog")) {
-            const system = makeSystemTab(parsed.module);
-            tabs = dedupeTabs([...tabs, system]);
-            restoredActiveId = system.id;
-          }
           // A split with no active document was hidden behind a module page;
           // restoring it would mount editors the user cannot see.
-          restoredSplit = restoredActiveId ? validSplit(parsed.split, tabs) : null;
+          const split = parsed.split as Partial<SplitState> | null;
+          if (restoredActiveId && split?.leftId && split.rightId) {
+            restoredSplit = validSplit({ ...split, leftId: renamed.get(split.leftId) ?? split.leftId,
+              rightId: renamed.get(split.rightId) ?? split.rightId }, tabs);
+          }
         }
         restoredLibrary = validLibrary(parsed.library, vaults, pdfRepoPath) ?? defaultLibrary(vaults, pdfRepoPath);
-      } else if (restore) {
-        // One-time migration from the old per-vault / per-repo tab keys.
-        for (const vault of vaults) {
-          let legacy: { paths?: unknown[]; active?: unknown } | null = null;
-          try {
-            const raw = await window.desktop.getSetting(`note_tabs_${vault.path}`);
-            if (raw) legacy = JSON.parse(raw) as { paths?: unknown[]; active?: unknown };
-          } catch {
-            legacy = null;
-          }
-          const notes = noteMaps.get(normalizePath(vault.path));
-          for (const rawPath of legacy?.paths ?? []) {
-            if (typeof rawPath !== "string") continue;
-            const title = notes?.get(normalizePath(rawPath));
-            if (!title) continue;
-            const doc = makeNoteDoc(vault.path, rawPath, title);
-            tabs.push(doc);
-            if (resume && !restoredActiveId && legacy?.active === rawPath) {
-              restoredActiveId = doc.id;
-            }
-          }
-        }
-        if (pdfRepoPath) {
-          let legacy: { paths?: unknown[]; active?: unknown } | null = null;
-          try {
-            const raw = await window.desktop.getSetting(`pdf_tabs_${pdfRepoPath}`);
-            if (raw) legacy = JSON.parse(raw) as { paths?: unknown[]; active?: unknown };
-          } catch {
-            legacy = null;
-          }
-          for (const rawPath of legacy?.paths ?? []) {
-            if (typeof rawPath !== "string") continue;
-            const title = pdfTitles.get(relKey(rawPath));
-            if (!title) continue;
-            const doc = makePdfDoc(pdfRepoPath, rawPath, title);
-            tabs.push(doc);
-            if (resume && !restoredActiveId && typeof legacy?.active === "string"
-              && relKey(legacy.active) === relKey(rawPath)) {
-              restoredActiveId = doc.id;
-            }
-          }
-        }
-        tabs = dedupeTabs(tabs);
       }
 
       setState((prev) => {
@@ -345,6 +269,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           : restoredLibrary;
         return {
           ...prev,
+          ...(resume && restore && !linkedId && typeof parsed.growthView === "string"
+            && Object.prototype.hasOwnProperty.call(GROWTH_VIEW_META, parsed.growthView) ? {
+              growthView: parsed.growthView,
+              seasonUid: parsed.growthView === "challenges" && typeof parsed.seasonUid === "string" ? parsed.seasonUid : null,
+              filters: viewFilters(parsed.filters),
+            } : {}),
           splitRatio: clampRatio(parsed?.splitRatio),
           module: linkedId ? prev.module : (resume ? restoredModule : "growth"),
           tabs: merged,
@@ -355,6 +285,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           diaryVaultPath,
         };
       });
+    } catch (error) {
+      writable.current = false;
+      console.error("Workspace restore failed", error);
     } finally {
       finish();
       hydratedRef.current = true;
@@ -363,13 +296,31 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const identified = useRef(new WeakSet<WorkspaceTab>());
+  useEffect(() => {
+    for (const tab of state.tabs) {
+      if (tab.kind === "system" || tab.kind === "growth" || (tab.kind === "note" && tab.origin === "diary")
+        || tab.fileRef || identified.current.has(tab)) continue;
+      identified.current.add(tab);
+      void window.desktop.resolveFileObject(fileLocation(tab)).then(file => {
+        if (!file) return;
+        setState(prev => prev.tabs.includes(tab)
+          ? { ...prev, tabs: prev.tabs.map(item => item === tab ? { ...tab, fileRef: file.ref } : item) }
+          : prev);
+      }).catch(() => { /* Unidentified files stay session-only. */ });
+    }
+  }, [state.tabs]);
+
   const { schedule } = useDebouncedPersist({ delay: 150 });
   useEffect(() => {
-    if (!state.hydrated) return;
+    if (!state.hydrated || !writable.current) return;
     const payload: PersistedWorkspace = {
-      version: 1,
+      version: 2,
       module: state.module,
-      tabs: state.tabs.map((tab) => tabBehavior(tab).serialize()).filter(Boolean),
+      growthView: state.growthView, seasonUid: state.seasonUid, filters: state.filters,
+      tabs: state.tabs.filter(tab => tab.kind === "system" || tab.kind === "growth"
+        || (tab.kind === "note" && tab.origin === "diary") || tab.fileRef)
+        .map(tab => tabBehavior(tab).serialize()),
       activeId: state.activeId,
       split: state.split,
       splitRatio: state.splitRatio,
@@ -378,10 +329,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     schedule(() => window.desktop.setSetting(WORKSPACE_KEY, JSON.stringify(payload)));
   }, [state, schedule]);
 
-  const setGrowthView = useCallback((growthView: GrowthViewKey, seasonId: number | null = null, replace = false) => {
+  const updateFilters = useCallback((patch: Partial<ViewFilters>) => {
+    commit(prev => resolvePage({ ...prev, filters: { ...prev.filters, ...patch } }));
+  }, []);
+
+  const setGrowthView = useCallback((growthView: GrowthViewKey, seasonUid: string | null = null, replace = false) => {
     commit(prev => {
-      if (prev.growthView === growthView && prev.seasonId === seasonId) return prev;
-      const next = { ...prev, growthView, seasonId };
+      if (prev.growthView === growthView && prev.seasonUid === seasonUid) return prev;
+      const next = { ...prev, growthView, seasonUid };
       return replace ? resolvePage(next) : track(prev, next);
     });
   }, []);
@@ -483,8 +438,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           if (!prev.closed.includes(entry)) return prev;
           if (!tab) return { ...prev, closed: prev.closed.filter(item => item !== entry) };
           const tabs = [...prev.tabs];
-          tabs.splice(entry.index, 0, tab);
-          return activate({ ...prev, tabs }, tab.id);
+          if (!tabs.some(item => item.id === tab.id)) tabs.splice(entry.index, 0, tab);
+          return activate({ ...prev, tabs, closed: prev.closed.filter(item => item !== entry) }, tab.id);
         });
         if (tab) break;
       }
@@ -612,7 +567,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       sessions,
       dirtyIds,
       hydrate,
-      setGrowthView,
+      setGrowthView, updateFilters,
       syncCollection,
       showModule,
       setLibrary,
@@ -641,7 +596,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       sessions,
       dirtyIds,
       hydrate,
-      setGrowthView,
+      setGrowthView, updateFilters,
       syncCollection,
       showModule,
       setLibrary,

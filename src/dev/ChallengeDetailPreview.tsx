@@ -9,6 +9,7 @@ import type {
 
 
 const CHALLENGE: GrowthChallenge = {
+  uid: "preview-challenge",
   id: 9001,
   capabilityId: 501,
   capabilityName: "系统设计",
@@ -40,6 +41,7 @@ function task(
 ): GrowthTask {
   return {
     id,
+    uid: `preview-task-${id}`,
     title,
     notes,
     capability: { id: 501, name: "系统设计" },
@@ -66,6 +68,7 @@ const TASKS: GrowthTask[] = [
 const ARTIFACTS: GrowthArtifact[] = [
   {
     id: 9301,
+    uid: "preview-artifact-9301",
     capabilityId: 501,
     capabilityName: "系统设计",
     challengeId: CHALLENGE.id,
@@ -81,6 +84,7 @@ const ARTIFACTS: GrowthArtifact[] = [
   },
   {
     id: 9302,
+    uid: "preview-artifact-9302",
     capabilityId: 501,
     capabilityName: "系统设计",
     challengeId: CHALLENGE.id,
@@ -96,6 +100,7 @@ const ARTIFACTS: GrowthArtifact[] = [
   },
   {
     id: 9303,
+    uid: "preview-artifact-9303",
     capabilityId: 501,
     capabilityName: "系统设计",
     challengeId: CHALLENGE.id,

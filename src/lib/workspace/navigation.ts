@@ -10,16 +10,36 @@ export function clampRatio(value: unknown) {
     : SPLIT_DEFAULT_RATIO;
 }
 
+export interface ViewFilters {
+  domainId: number | null;
+  lens: "all" | "season";
+  year: number | null;
+  month: string | null;
+}
+
+export function viewFilters(raw?: Partial<ViewFilters>): ViewFilters {
+  const year = raw?.year === null || (typeof raw?.year === "number" && Number.isInteger(raw.year)
+    && raw.year > 1900 && raw.year <= 9999) ? raw.year : new Date().getFullYear();
+  return {
+    year,
+    month: year && typeof raw?.month === "string" && raw.month.startsWith(year + "-")
+      && /^\d{4}-(0[1-9]|1[0-2])$/.test(raw.month) ? raw.month : null,
+    lens: raw?.lens === "season" ? "season" : "all",
+    domainId: typeof raw?.domainId === "number" && Number.isSafeInteger(raw.domainId) && raw.domainId > 0 ? raw.domainId : null,
+  };
+}
+
 // Tab IDs refer only to open documents. Module entries retain the source
 // page so that even the first document opened from a list has a way back.
-type Page = { module: "growth"; view: GrowthViewKey; seasonId: number | null }
+type Page = { module: "growth"; view: GrowthViewKey; filters: ViewFilters; seasonUid: string | null }
   | { module: "library"; library: LibraryRef; collectionId?: string | null };
 type Location = string | Page;
 type Trail = { entries: Location[]; cursor: number };
 const empty: Trail = { entries: [], cursor: -1 };
 export interface Runtime extends WorkspaceState {
+  filters: ViewFilters;
   growthView: GrowthViewKey;
-  seasonId: number | null;
+  seasonUid: string | null;
   // undefined while the source is loading, null for the all-items page.
   collectionId?: string | null;
   restoringCollection?: boolean;
@@ -30,19 +50,19 @@ export interface Runtime extends WorkspaceState {
 }
 
 export function runtime(state: WorkspaceState): Runtime {
-  return { ...state, growthView: "today", seasonId: null, recent: [], splitRatio: SPLIT_DEFAULT_RATIO,
+  return { ...state, filters: viewFilters(), growthView: "today", seasonUid: null, recent: [], splitRatio: SPLIT_DEFAULT_RATIO,
     trails: { left: empty, right: empty }, closed: [] };
 }
 
 function current(state: Runtime): Location {
   if (state.activeId) return state.activeId;
-  if (state.module === "growth") return { module: state.module, view: state.growthView, seasonId: state.seasonId };
+  if (state.module === "growth") return { module: state.module, view: state.growthView, filters: state.filters, seasonUid: state.seasonUid };
   return { module: state.module, library: state.library, collectionId: state.collectionId };
 }
 
 function same(a: Location | undefined, b: Location) {
   if (!a || typeof a === "string" || typeof b === "string") return a === b;
-  if (a.module === "growth") return b.module === "growth" && a.view === b.view && (a.view !== "challenges" || a.seasonId === b.seasonId);
+  if (a.module === "growth") return b.module === "growth" && a.view === b.view && (a.view !== "challenges" || a.seasonUid === b.seasonUid);
   if (b.module !== "library") return false;
   return sameLibrary(a.library, b.library) && a.collectionId === b.collectionId;
 }
@@ -52,13 +72,13 @@ export function sameLibrary(a: LibraryRef, b: LibraryRef) {
   return a === b || (a.kind === b.kind && root(a) === root(b));
 }
 
-// Exact page match (unlike `same`, seasonId matters for every growth view) so
+// Exact page match (unlike `same`, seasonUid matters for every growth view) so
 // an in-place resolution can skip a no-op write.
 function samePageEntry(a: Location, b: Location): boolean {
   if (typeof a === "string" || typeof b === "string") return a === b;
   if (a.module !== b.module) return false;
   if (a.module === "growth" && b.module === "growth") {
-    return a.view === b.view && a.seasonId === b.seasonId;
+    return a.filters === b.filters && a.view === b.view && a.seasonUid === b.seasonUid;
   }
   if (a.module === "library" && b.module === "library") {
     return sameLibrary(a.library, b.library) && a.collectionId === b.collectionId;
@@ -189,7 +209,11 @@ export function navigate(state: Runtime, step: -1 | 1): Runtime {
   const next = { ...state, collectionId: undefined, restoringCollection: false, trails: { ...trails, [side]: { ...trail, cursor } } };
   if (typeof target !== "string") {
     return { ...next, activeId: null, module: target.module,
-      seasonId: target.module === "growth" ? target.seasonId : state.seasonId,
+      filters: target.module !== "growth" ? state.filters
+        : target.view === "capabilities" ? { ...state.filters, domainId: target.filters.domainId, lens: target.filters.lens }
+        : target.view === "chronicle" ? { ...state.filters, year: target.filters.year, month: target.filters.month }
+        : state.filters,
+      seasonUid: target.module === "growth" ? target.seasonUid : state.seasonUid,
       collectionId: target.module === "library" ? target.collectionId : undefined,
       restoringCollection: target.module === "library" && target.collectionId !== undefined,
       library: target.module === "library" ? target.library : state.library,

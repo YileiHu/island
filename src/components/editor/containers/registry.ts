@@ -5,11 +5,11 @@ import { codeContainer } from "./code";
 import { embedContainer } from "./embed";
 import { mathContainer } from "./math";
 import { tableContainer } from "./table";
-import type { ContainerEntry, ContainerSpec } from "./types";
+import type { ContainerEntry, BlockSpec } from "./types";
 
-const registry = new Map<BlockKind, ContainerSpec>();
+const registry = new Map<BlockKind, BlockSpec>();
 
-export function registerContainer(spec: ContainerSpec): void {
+export function registerContainer(spec: BlockSpec): void {
   registry.set(spec.kind, spec);
 }
 
@@ -19,7 +19,7 @@ registerContainer(calloutContainer);
 registerContainer(mathContainer);
 registerContainer(embedContainer);
 
-export function containerSpec(kind: BlockKind): ContainerSpec {
+export function containerSpec(kind: BlockKind): BlockSpec {
   const spec = registry.get(kind);
   if (!spec) throw new Error(`No container spec registered for "${kind}"`);
   return spec;

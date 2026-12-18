@@ -1,0 +1,288 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { useToast } from "../lib/toast";
+import { blockMenuItems } from "./editor/blockMenu";
+import { embedBlockAt, referenceCommands, writeReference } from "./editor/embedBlockModel";
+import { createPortal } from "react-dom";
+import { Eye, Link, Pencil, RotateCcw, Scaling, Trash2, type LucideIcon } from "lucide-react";
+import type { EditorView } from "@codemirror/view";
+import { useT } from "../i18n";
+import { useObjectActions } from "../lib/useObjectActions";
+import { useContextMenu } from "../lib/useContextMenu";
+import { useVaultLock } from "../lib/vaultLock";
+import { objectKey, objectKindIcon, objectKindLabel } from "../lib/objects";
+import { parseReference, referenceSource, type ReferenceDisplay } from "../lib/objectMarkdown";
+import { growthCoverUrl, levelGrade, levelScore, plainTextExcerpt } from "../lib/growth";
+import { seasonRankColor } from "../lib/colors";
+import { SEASON_RANKS, seasonRankDisplayIndex, seasonRankTotal } from "../shared/seasonRank";
+import Button from "./Button";
+import GrowthRankBadge from "./GrowthRankBadge";
+import type { MenuItem } from "./ContextMenu";
+import { normalizePath } from "../lib/paths";
+import PromptModal from "./PromptModal";
+import CanvasSizePrompt from "./embeds/CanvasSizePrompt";
+import EmbedCard, { embedLabelsFor } from "./embeds/EmbedCard";
+import { excerptOf, loadCanvasFile, subscribeEmbedData, type EmbedLoadResult } from "./embeds/loader";
+
+type ViewRef = RefObject<EditorView | null>;
+type Slot = { node: HTMLElement; source: string; id: number };
+const icon = (Icon: LucideIcon) => <Icon size={14} />;
+
+// Both markdown-it and CM own their DOM. Portals retain the host's providers,
+// including live growth data, without mounting a separate root per reference.
+export default function ObjectReferences({ root, editor }: {
+  root: RefObject<HTMLElement | null>; editor?: ViewRef;
+}) {
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const { epoch } = useVaultLock();
+  useLayoutEffect(() => {
+    const host = root.current;
+    if (!host) return;
+    let next = 0;
+    const active = new Map<HTMLElement, Slot>();
+    const selector = "[data-object-source]";
+    const update = (records?: MutationRecord[]) => {
+      let changed = false;
+      for (const node of active.keys()) {
+        if (!host.contains(node)) { active.delete(node); changed = true; }
+      }
+      function add(node: HTMLElement) {
+        if (active.has(node) || !host!.contains(node)) return;
+        const source = node.dataset.objectSource!;
+        (node.firstElementChild as HTMLElement).hidden = true;
+        active.set(node, { node, source, id: next++ });
+        changed = true;
+      }
+      function scan(node: Node) {
+        if (!(node instanceof HTMLElement)) return;
+        if (node.matches(selector)) add(node);
+        else node.querySelectorAll<HTMLElement>(selector).forEach(add);
+      }
+      if (records) records.forEach(record => record.addedNodes.forEach(scan));
+      else scan(host);
+      if (changed) setSlots([...active.values()]);
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(host, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      for (const node of active.keys()) (node.firstElementChild as HTMLElement).hidden = false;
+    };
+  }, [root]);
+  return slots.map(slot => createPortal(<Reference slot={slot} editor={editor} />, slot.node, epoch + "-" + slot.id));
+}
+
+function Reference({ slot: { node, source }, editor }: { slot: Slot; editor?: ViewRef }) {
+  const { t } = useT();
+  const actions = useObjectActions();
+  const showToast = useToast();
+  const { onContextMenu } = useContextMenu();
+  const [prompt, setPrompt] = useState<"width" | "label">();
+  const { ref, uri, display, alias, width } = parseReference(source)!;
+  const record = "uid" in ref ? actions.catalog.get(objectKey(ref)) : undefined;
+  const [file, setFile] = useState<{ title: string; path: string; root: string; excerpt?: string; preview?: EmbedLoadResult } | null>();
+  const latest = useRef(actions.isPrivateRoot);
+  latest.current = actions.isPrivateRoot;
+  useEffect(() => {
+    const target = parseReference(source)!.ref;
+    if ("uid" in target) return;
+    let revision = 0;
+    async function refresh() {
+      const request = ++revision;
+      try {
+        if ("uid" in target) return;
+        const result = await window.desktop.followObjectLink(target);
+        if (request !== revision) return;
+        if (!result || latest.current(result.root)) { setFile(null); return; }
+        const excerpt = result.kind === "note" && display === "preview"
+          ? await window.desktop.readNote(result.path).then(note => excerptOf(note.content)).catch(() => undefined)
+          : undefined;
+        const preview = result.kind === "canvas" && display === "preview"
+          ? await loadCanvasFile(result) : undefined;
+        if (request === revision) setFile(latest.current(result.root) ? null : {
+          title: result.title, root: result.root, path: result.path, excerpt, preview,
+        });
+      } catch { if (request === revision) setFile(null); }
+    }
+    let unsubscribe: (() => void) | undefined;
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      void refresh();
+      unsubscribe = subscribeEmbedData(refresh);
+      window.addEventListener("focus", refresh);
+    }, { rootMargin: "600px" });
+    observer.observe(node);
+    return () => {
+      revision++;
+      observer.disconnect();
+      unsubscribe?.();
+      window.removeEventListener("focus", refresh);
+    };
+  }, [node, source, display]);
+  useLayoutEffect(() => {
+    const view = editor?.current;
+    if (!view || display !== "preview" || !view.contentDOM.contains(node)) return;
+    const resize = new ResizeObserver(() => view.requestMeasure());
+    resize.observe(node);
+    return () => resize.disconnect();
+  }, [editor, node, display]);
+  const title = record?.title ?? file?.title;
+  const missing = !title && ("uid" in ref || file === null);
+  const kindLabel = objectKindLabel(t, ref.kind);
+  const { task, challenge, progress, capability, artifact } = record ?? {};
+  const meta = task ? [
+    task.completedAt ? t["growth.tasks.completed"] : t["growth.tasks.pending"],
+    task.dueDate ? `${t["growth.tasks.due"]} ${task.dueDate}` : "",
+    task.challenge?.title ?? task.capability?.name ?? "",
+  ] : challenge ? [
+    t[`growth.challengeStatus.${challenge.status}`],
+    progress ? `${t["growth.challenge.tasks"]} ${progress.done}/${progress.total}` : "",
+    challenge.seasonTitle,
+  ] : capability ? [
+    levelGrade(capability.level),
+    `${levelScore(capability.level)}/100`,
+  ] : artifact ? [
+    artifact.capabilityName,
+  ] : record?.detail ? [
+    record.detail,
+  ] : [kindLabel];
+  const metaLine = [...meta, alias && missing ? t["global.missing"] : ""].filter(Boolean).join(" · ");
+  const excerpt = display === "preview" && ref.kind !== "season"
+    ? file?.excerpt ?? (plainTextExcerpt(record?.detail ?? "", 240) || plainTextExcerpt(record?.body ?? "", 240)) : "";
+  const cover = artifact?.cover ? growthCoverUrl(artifact.cover) : null;
+  const season = ref.kind === "season" && "uid" in ref
+    ? actions.snapshot?.seasons.find(item => item.uid === ref.uid) : undefined;
+  const seasonRank = season?.rank ?? null;
+  const seasonPoints = seasonRank ? seasonRankTotal(seasonRank) : 0;
+  const seasonRankIndex = seasonRank ? seasonRankDisplayIndex(seasonRank, seasonPoints) : -1;
+  const view = editor?.current;
+  const editable = node.hasAttribute("data-inline-reference") && view?.contentDOM.contains(node);
+  function change(next?: ReferenceDisplay, nextWidth = width, label = alias) {
+    if (!view || !node.isConnected || !view.contentDOM.contains(node)) return;
+    const from = view.posAtDOM(node);
+    const to = from + source.length;
+    if (view.state.doc.sliceString(from, to) !== source) return;
+    const insert = next ? referenceSource(uri, next, label, nextWidth) : "";
+    writeReference(view, from, to, insert);
+    view.focus();
+  }
+  const rich = display === "preview" && (ref.kind === "canvas" || ref.kind === "pdf" || ref.kind === "note");
+  function commands(): MenuItem[] {
+    const items: MenuItem[] = actions.referenceMenu(uri, ref.kind);
+    if (items[0]) items[0].commandId = "open";
+    if (editable) {
+      if (rich && file && ref.kind === "canvas") {
+        items.push({ commandId: "size", label: t["blockToolbar.size"], icon: icon(Scaling), onClick: () => setPrompt("width") });
+        if (width) items.push({ label: t["embed.resetWidth"], icon: icon(RotateCcw), onClick: () => change(display, 0) });
+      }
+      if (rich && file) items.push({ label: t["embed.label"], icon: icon(Pencil), onClick: () => setPrompt("label") });
+      items.push({
+        commandId: "display", label: display === "inline" ? t["object.expand"] : t["object.collapse"],
+        icon: icon(display === "inline" ? Eye : Link),
+        onClick: () => change(display === "inline" ? "preview" : "inline"),
+      });
+      if (!node.dataset.blockKind) items.push({ label: t["object.remove"], icon: icon(Trash2), onClick: () => change() });
+    }
+    return items;
+  }
+  useLayoutEffect(() => {
+    if (!node.dataset.blockKind) return;
+    referenceCommands.set(node, commands);
+    return () => { referenceCommands.delete(node); };
+  });
+  function menu(event: MouseEvent) {
+    event.stopPropagation();
+    const block = editable && view && node.dataset.blockKind && embedBlockAt(view.state, view.posAtDOM(node));
+    const items = block && block.reference && view
+      ? blockMenuItems(view, block, node, t, showToast).items : commands();
+    onContextMenu(event, items, { preserveFocus: true });
+  }
+  const { pdf } = actions.files;
+  const pdfDoc = useMemo(() => {
+    if (!rich || ref.kind !== "pdf" || !file) return;
+    const root = normalizePath(file.root);
+    const path = normalizePath(file.path);
+    return pdf.documents.find(item => normalizePath(item.path) === path && normalizePath(item.repoPath) === root);
+  }, [pdf.documents, file, rich, ref.kind]);
+  if (rich && file) {
+    let resolved: EmbedLoadResult = file.preview ?? { status: "missing" };
+    if (ref.kind === "pdf") {
+      resolved = pdfDoc ? { status: "ready", data: { kind: "pdf", doc: pdfDoc } }
+        : { status: pdf.loaded ? "missing" : "loading" };
+    } else if (ref.kind === "note") {
+      resolved = { status: "ready", data: { kind: "note", path: file.path, title: file.title, excerpt: file.excerpt ?? "" } };
+    }
+    const close = () => setPrompt(undefined);
+    return <span className="cm-md-embed-host" onContextMenu={menu}>
+      <EmbedCard spec={{ kind: ref.kind, target: uri, label: alias, size: width ? { width } : null }}
+        ctx={{ vaultPath: file.root, noteDir: file.root }} resolved={resolved}
+        labels={embedLabelsFor(t)} editable={false} onOpen={() => void actions.openTarget(uri)}
+        leading={icon(objectKindIcon(ref.kind))} heading={alias || title} />
+      {prompt === "width" && <CanvasSizePrompt onClose={close} prompt={{
+        title: t["blockToolbar.size"], value: String(width ?? ""), write: value => change(display, Number(value)),
+      }} />}
+      {prompt === "label" && <PromptModal open title={t["embed.label"]} initialValue={alias}
+        onSubmit={value => change(display, width, value.trim())} onClose={close}
+        secondaryAction={alias ? { label: t["blockToolbar.clearCaption"], onClick: () => {
+          change(display, width, "");
+          close();
+        } } : undefined} />}
+    </span>;
+  }
+  if (display === "preview") {
+    const label = alias || title || (missing ? t["global.missing"] : "…");
+    const text = <>
+      <span className="md-embed-text-title md-embed-record-title">
+        {!seasonRank && <span className="md-embed-record-icon">{icon(objectKindIcon(ref.kind))}</span>}
+        <span className="line-clamp-2 break-words">{label}</span>
+      </span>
+      {seasonRank && (
+        <span className="md-embed-season-rank" style={{ color: seasonRankColor(seasonRankIndex).name }}>
+          {t[`growth.rank.${SEASON_RANKS[seasonRankIndex].key}`]}
+          <span>{t["growth.rank.points"].replace("{points}", String(seasonPoints))}</span>
+        </span>
+      )}
+      {metaLine && <span className="md-embed-text-meta">{metaLine}</span>}
+      {excerpt && <span className="md-embed-text-excerpt">{excerpt}</span>}
+    </>;
+    return (
+      <span className="cm-md-embed-host" onContextMenu={menu}>
+        <div className="md-embed-frame">
+          <div className={`md-embed-card md-embed-card-${ref.kind} md-embed-record`}>
+            {cover ? (
+              <div className="md-embed-artifact-body">
+                <span className="md-embed-artifact-cover"><img loading="lazy" src={cover} alt="" /></span>
+                <div className="md-embed-record-text md-embed-artifact-text">{text}</div>
+              </div>
+            ) : seasonRank ? (
+              <div className="md-embed-season-body">
+                <span className="md-embed-season-badge">
+                  <GrowthRankBadge index={seasonRankIndex} className="w-full" />
+                </span>
+                <div className="md-embed-record-text md-embed-season-text">{text}</div>
+              </div>
+            ) : (
+              <div className="md-embed-text">{text}</div>
+            )}
+            <button type="button" className="md-embed-open-layer" aria-label={t["embed.open"]}
+              data-tooltip={t["embed.open"]}
+              onClick={event => { event.stopPropagation(); void actions.openTarget(uri); }}
+              onMouseDown={event => event.preventDefault()}
+              onDoubleClick={event => event.stopPropagation()} />
+          </div>
+        </div>
+      </span>
+    );
+  }
+  return (
+    <Button type="button" variant="ghost" size="xs"
+      className="max-w-full !p-0 !text-body !text-accent align-baseline"
+      title={title || t["global.missing"]}
+      onMouseDown={event => event.preventDefault()}
+      onClick={event => { event.stopPropagation(); void actions.openTarget(uri); }}
+      onContextMenu={menu}>
+      <span className="max-w-full truncate">{alias || title || (missing ? t["global.missing"] : "…")}</span>
+    </Button>
+  );
+}

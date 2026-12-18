@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, useRef, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { ChevronRight } from "lucide-react";
 import Button from "./Button";
@@ -20,14 +20,14 @@ function readStoredWidth(): number {
   return Number.isFinite(value) && value >= MIN_WIDTH && value <= MAX_WIDTH ? value : DEFAULT_WIDTH;
 }
 
-type HeadingProps = { label: string } & (
+type HeadingProps = { label: string; current?: string } & (
   | { expanded: boolean; onToggle: () => void; add?: never }
   | { expanded?: never; onToggle?: never; add?: SectionAddAction }
 );
 
-export function SidebarSectionHeading({ label, expanded, onToggle, add }: HeadingProps) {
+export function SidebarSectionHeading({ label, current, expanded, onToggle, add }: HeadingProps) {
   const title = (
-    <span className="min-w-0 flex-1 truncate text-left text-caption font-medium text-tertiary" data-tooltip={label}>
+    <span className={`min-w-0 flex-1 truncate text-left font-medium ${onToggle ? "text-control text-secondary" : "text-caption text-tertiary"}`} data-tooltip={label}>
       {label}
     </span>
   );
@@ -37,17 +37,22 @@ export function SidebarSectionHeading({ label, expanded, onToggle, add }: Headin
         <Button
           variant="ghost"
           size="xs"
-          className="h-full w-full !border-0 !py-0 !pr-1.5"
+          className="h-full w-full !gap-0 !border-0 !py-0 !pl-0 !pr-2"
+          active={!!current && !expanded}
+          aria-current={current && !expanded ? "page" : undefined}
           aria-expanded={expanded}
           onClick={onToggle}
         >
-          {title}
           <span className="grid size-6 shrink-0 place-items-center">
             <ChevronRight
               size={14}
-              className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
+              className={`transition-transform duration-[120ms] ease-out motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
             />
           </span>
+          {title}
+          {!expanded && current && (
+            <span className="max-w-[55%] truncate text-caption font-normal text-[var(--accent-text)]" data-tooltip={current}>{current}</span>
+          )}
         </Button>
       ) : (
         <span className="flex w-full min-w-0 items-center gap-1 pl-3 pr-1.5">
@@ -59,9 +64,10 @@ export function SidebarSectionHeading({ label, expanded, onToggle, add }: Headin
   );
 }
 
-export function SidebarSection({ section, label, children }: {
+export function SidebarSection({ section, label, current, children }: {
   section: "growth" | "library";
   label: string;
+  current?: string;
   children: ReactNode;
 }) {
   const key = "ui_sidebar_collapsed_" + section;
@@ -69,19 +75,22 @@ export function SidebarSection({ section, label, children }: {
   return (
     <nav
       aria-label={label}
-      className={section === "growth" ? "mb-3 flex shrink-0 flex-col" : "flex min-h-7 flex-col"}
+      className="shrink-0 [&+nav]:mt-3"
     >
-      <SidebarSectionHeading
-        label={label}
-        expanded={!collapsed}
-        onToggle={() => {
-          localStorage.setItem(key, collapsed ? "0" : "1");
-          setCollapsed(!collapsed);
-        }}
-      />
+      <div className="sticky top-0 z-10 rounded-control bg-[var(--sidebar-bg-top)]">
+        <SidebarSectionHeading
+          current={current}
+          label={label}
+          expanded={!collapsed}
+          onToggle={() => {
+            localStorage.setItem(key, collapsed ? "0" : "1");
+            setCollapsed(!collapsed);
+          }}
+        />
+      </div>
       <div
         inert={collapsed}
-        className="grid min-h-0 grid-cols-1 transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none"
+        className="grid min-h-0 grid-cols-1 transition-[grid-template-rows] duration-[160ms] ease-out motion-reduce:transition-none"
         style={{ gridTemplateRows: collapsed ? "0fr" : "1fr" }}
       >
         <div className="flex min-h-0 flex-col overflow-clip">{children}</div>
@@ -90,77 +99,10 @@ export function SidebarSection({ section, label, children }: {
   );
 }
 
-/** Moves one selection surface within a single group of NavItem rows. */
+/** Wraps one group of NavItem rows; active rows paint their own highlight. */
 export function SidebarNavigation({ children, className }: { children: ReactNode; className?: string }) {
-  const groupRef = useRef<HTMLDivElement>(null);
-  const selectionRef = useRef<HTMLSpanElement>(null);
-
-  useLayoutEffect(() => {
-    const group = groupRef.current;
-    const selection = selectionRef.current;
-    if (!group || !selection) return;
-
-    let current: HTMLButtonElement | null = null;
-    const placeSelection = (allowSlide: boolean) => {
-      const next = group.clientWidth > 0
-        ? group.querySelector<HTMLButtonElement>('[data-nav-item][aria-current="page"]')
-        : null;
-      const previous = current;
-      if (next !== previous) {
-        if (previous) resize.unobserve(previous);
-        if (next) resize.observe(next);
-        current = next;
-      }
-
-      if (!next || next.offsetHeight <= 2) {
-        group.removeAttribute("data-selection-positioned");
-        return;
-      }
-
-      // Layout offsets share the scroller's content coordinates and exclude
-      // the temporary transforms on sortable rows and their wrappers.
-      let left = next.offsetLeft;
-      let top = next.offsetTop;
-      for (
-        let parent = next.offsetParent;
-        parent instanceof HTMLElement && parent !== group;
-        parent = parent.offsetParent
-      ) {
-        left += parent.offsetLeft + parent.clientLeft;
-        top += parent.offsetTop + parent.clientTop;
-      }
-      const transform = `translate(${left}px, ${top + 1}px)`;
-      const width = `${next.offsetWidth}px`;
-      const height = `${next.offsetHeight - 2}px`;
-      if (
-        transform === selection.style.transform && width === selection.style.width &&
-        height === selection.style.height && group.hasAttribute("data-selection-positioned")
-      ) return;
-
-      const slide = allowSlide && previous !== next && Boolean(
-        previous?.isConnected && group.hasAttribute("data-selection-positioned"),
-      );
-      selection.toggleAttribute("data-slide", slide);
-      selection.style.transform = transform;
-      selection.style.width = width;
-      selection.style.height = height;
-      group.setAttribute("data-selection-positioned", "");
-    };
-
-    const resize = new ResizeObserver(() => placeSelection(false));
-    const changes = new MutationObserver(() => placeSelection(true));
-    resize.observe(group);
-    changes.observe(group, { subtree: true, childList: true, attributeFilter: ["aria-current"] });
-    placeSelection(false);
-    return () => {
-      resize.disconnect();
-      changes.disconnect();
-    };
-  }, []);
-
   return (
-    <div ref={groupRef} data-sidebar-navigation="" className={className}>
-      <span ref={selectionRef} className="active-bar" data-sidebar-selection="" aria-hidden="true" />
+    <div data-sidebar-navigation="" className={className}>
       {children}
     </div>
   );

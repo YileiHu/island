@@ -1,3 +1,4 @@
+import { useObjectActions } from "../../lib/useObjectActions";
 import { useEffect, useState } from "react";
 import Modal from "../Modal";
 import Button from "../Button";
@@ -18,6 +19,7 @@ type Outcome = "passed" | "failed" | "abandoned";
 
 export default function GrowthResolveModal({ open, challenge, onClose, onResolved }: Props) {
   const { t } = useT();
+  const { records } = useObjectActions();
   const showToast = useToast();
   const [outcome, setOutcome] = useState<Outcome>("passed");
   const [reflection, setReflection] = useState("");
@@ -38,6 +40,7 @@ export default function GrowthResolveModal({ open, challenge, onClose, onResolve
         reflection,
       });
       onResolved(result);
+      records.openChallenge(result.challenge);
       onClose();
     } catch (error) {
       if (error instanceof Error && error.message.includes("GROWTH_CHALLENGE_SEASON_REQUIRED")) {

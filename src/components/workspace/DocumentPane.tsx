@@ -1,24 +1,20 @@
+import { useObjectActions } from "../../lib/useObjectActions";
 import { GROWTH_VIEW_META } from "../../lib/growthViewMeta";
 import { librarySourceIcon } from "../../lib/librarySources";
 import { documentModules } from "../../lib/documentPreload";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import { dateKey, dateLabel } from "../../lib/dates";
+import { dateLabel } from "../../lib/dates";
 import { tabBehavior } from "../../lib/workspace/tabRegistry";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
-import { makeCanvasDoc, makeNoteDoc, makePdfDoc, normalizePath, type FileTab, type PaneProps } from "../../lib/workspace/types";
-import { openEmbedTarget, openNoteWikilink } from "../../lib/openDocument";
+import { normalizePath, type FileTab, type PaneProps } from "../../lib/workspace/types";
+import { openNoteLink } from "../../lib/openDocument";
 import { diaryDateFromPath, isDiaryNoteTab } from "../../lib/diaryVault";
 import useDiaryAdjacent from "../../lib/useDiaryAdjacent";
 import useDiaryNames from "../../lib/useDiaryNames";
 import type { DiaryAdjacentEntry } from "../../shared/models";
-import { relativePathInsideVault } from "../../lib/paths";
-import { useLibraryData } from "../library/LibraryDataProvider";
-import { usePdfDocuments } from "../pdf/PdfDocumentsProvider";
 import { relKey } from "../pdf/types";
-import { toRelativePath } from "../useCollections";
-import type { EmbedOpenTarget } from "../embeds/model";
 import Breadcrumbs, { type Breadcrumb } from "../Breadcrumbs";
 import Button from "../Button";
 import DiaryRenameModal from "../DiaryRenameModal";
@@ -48,11 +44,11 @@ export default function DocumentPane({
 }: PaneProps<FileTab>) {
   const { t, lang } = useT();
   const showToast = useToast();
-  const pdf = usePdfDocuments();
-  const { note, canvas, visitLibrary, vaults, pdfCols, canvasGroups, library } = useLibraryData();
-  const { state, openDoc, updateDoc, invalidateDocs, closeDoc, openInSplit, closeSplit, showModule, setGrowthView } = useWorkspace();
+  const objectActions = useObjectActions();
+  const { pdf, canvas, visitLibrary, vaults } = objectActions.files;
+  const { state, updateDoc, invalidateDocs, closeDoc, openInSplit, closeSplit } = useWorkspace();
   // A diary tab is any note in the current diary store, even if it was opened
-  // via a wikilink or restored without `origin: "diary"`.
+  // via a note link or restored without `origin: "diary"`.
   const diaryNote = tab.kind === "note" && isDiaryNoteTab(tab, state.diaryVaultPath)
     ? tab
     : null;
@@ -68,14 +64,7 @@ export default function DocumentPane({
     const openNeighbor = async (target: DiaryAdjacentEntry | null) => {
       if (!target) return;
       if (!await closeDoc(diaryNote.id)) return;
-      // Today's entry belongs to the sidebar's Today page; a note tab for it
-      // would bypass the embedded editor and its day tasks.
-      if (target.date === dateKey(new Date())) {
-        setGrowthView("today");
-        showModule("growth");
-        return;
-      }
-      openDoc(makeNoteDoc(diaryNote.vaultPath, target.path, target.date, "diary"));
+      await objectActions.openDiary(diaryNote.vaultPath, { ...target, title: target.date });
     };
     return {
       previous: {
@@ -87,13 +76,12 @@ export default function DocumentPane({
         onOpen: () => openNeighbor(adjacent.next),
       },
     };
-  }, [adjacent, closeDoc, diaryNote, lang, openDoc, showModule, setGrowthView]);
+  }, [adjacent, closeDoc, diaryNote, lang, objectActions]);
 
   // Breadcrumbs and history keep the document and any split mounted.
   const visitParent = (restoreCollection: boolean) => {
     if (diaryTab) {
-      setGrowthView("diary");
-      showModule("growth");
+      objectActions.diary();
       return;
     }
     const parent = tabBehavior(tab).describe(state.diaryVaultPath);
@@ -114,23 +102,7 @@ export default function DocumentPane({
     : vault?.name || t["settings.catVaults"];
   parents.push({ label: rootLabel, onClick: () => visitParent(false) });
   const root = tab.kind === "pdf" ? tab.repoPath : tab.vaultPath;
-  // Read the unique logical owner from the same data as the library. During
-  // a warm switch never match a relative path against a different vault.
-  const owner = useMemo(() => {
-    if (diaryTab) return null;
-    if (tab.kind === "pdf") {
-      return pdfCols.loaded && normalizePath(pdf.repoPath) === normalizePath(tab.repoPath)
-        ? pdfCols.findCollectionForPath(tab.relPath) : null;
-    }
-    if (note.locked) return null;
-    if (tab.kind === "canvas") {
-      return canvasGroups.loaded && library.kind === "canvas" && normalizePath(library.vaultPath) === normalizePath(tab.vaultPath)
-        ? canvasGroups.findGroupForCanvas(tab.path) : null;
-    }
-    return normalizePath(note.shownVaultPath) === normalizePath(tab.vaultPath)
-      ? note.findCollectionForNote(tab.path) : null;
-  }, [tab, diaryTab, pdfCols.loaded, pdfCols.findCollectionForPath, pdf.repoPath, note.locked,
-    note.shownVaultPath, note.findCollectionForNote, library, canvasGroups.loaded, canvasGroups.findGroupForCanvas]);
+  const owner = diaryTab ? null : objectActions.files.owner(tab);
   if (owner) parents.push({ label: owner.name, onClick: () => visitParent(true) });
   const documentTitle = (current: string) => (
     <Breadcrumbs
@@ -163,22 +135,11 @@ export default function DocumentPane({
 
   const close = () => { void closeDoc(tab.id); };
 
-  const openWikilink = (vaultPath: string, target: string) =>
-    openNoteWikilink(vaultPath, target, openDoc, showToast, t);
-
   if (tab.kind === "note") {
-    const openEmbed = (target: EmbedOpenTarget) =>
-      openEmbedTarget(tab.vaultPath, target, openDoc, (url) => { void window.desktop.openUrl(url); });
     // The file already moved on disk; keep the tab and this vault's collection
     // entries pointing at the new path/title.
     const handleNoteRenamed = (newPath: string, newTitle: string) => {
-      if (normalizePath(note.vaultPath) === normalizePath(tab.vaultPath) && note.initialLoadDone.current) {
-        note.updateNotePaths(
-          toRelativePath(tab.path, tab.vaultPath),
-          toRelativePath(newPath, tab.vaultPath),
-        );
-        void note.loadNotes();
-      }
+      if (!diaryTab) objectActions.files.renamed(tab, newPath);
       updateDoc(tab.id, { path: newPath, title: newTitle });
     };
     return (
@@ -200,14 +161,13 @@ export default function DocumentPane({
             isDiary={diaryTab}
             onNoteGone={() => invalidateDocs([tab.id])}
             onNoteRenamed={diaryTab ? undefined : handleNoteRenamed}
-            onOpenWikilink={(target) => {
+            onOpenNoteLink={(target) => {
               if (diaryTab) {
                 showToast(t["editor.diaryLinksUnsupported"], "error");
                 return;
               }
-              void openWikilink(tab.vaultPath, target);
+              void openNoteLink(tab.vaultPath, target, objectActions.openFile, showToast, t);
             }}
-            onOpenEmbed={openEmbed}
           />
         </Suspense>
         {diaryNote && (
@@ -246,31 +206,7 @@ export default function DocumentPane({
             onBackToLibrary={backToLibrary}
             onClose={close}
             onRenamed={(path, title) => updateDoc(tab.id, { path, title })}
-            onOpenTarget={(target) => {
-              if (target.kind === "note") {
-                const owner = vaults.filter(vault => relativePathInsideVault(target.path, vault.path))
-                  .sort((a, b) => b.path.length - a.path.length)[0];
-                if (owner && !owner.private) openDoc(makeNoteDoc(owner.path, target.path, target.title));
-                return;
-              }
-              if (target.kind === "canvas") {
-                openDoc(makeCanvasDoc(tab.vaultPath, target.path, target.title));
-                return;
-              }
-              if (target.kind === "pdf") {
-                const current = pdf.documents.find(
-                  (entry) => relKey(entry.relPath) === relKey(target.relPath),
-                );
-                const repoPath = current?.repoPath ?? target.repoPath;
-                if (!repoPath) {
-                  showToast(t["pdf.reader.missing"], "error");
-                  return;
-                }
-                openDoc(makePdfDoc(repoPath, target.relPath, target.title));
-                return;
-              }
-              void window.desktop.openUrl(target.url);
-            }}
+            onOpenTarget={objectActions.openBinding}
           />
         </Suspense>
       </div>

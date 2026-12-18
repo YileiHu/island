@@ -1,6 +1,6 @@
 import { preloadOnHover } from "../../lib/documentPreload";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
-import { FolderOpen, ImageIcon, RotateCcw, Trash2, FolderMinus, BookOpen, PlusCircle } from "lucide-react";
+import { FolderOpen, ImageIcon, RotateCcw, Trash2, FolderMinus, PlusCircle } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { useT } from "../../i18n";
@@ -8,7 +8,7 @@ import { useToast } from "../../lib/toast";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useDragClickGuard } from "../../lib/useDragClickGuard";
 import { useReaderState } from "../../lib/pdfReaderState";
-import { resolveTagColor } from "../../lib/colors";
+import { collectionColor } from "../../lib/colors";
 import type { MenuItem } from "../ContextMenu";
 import SelectionCheck from "../SelectionCheck";
 import OpenDocumentBadge from "../OpenDocumentBadge";
@@ -94,7 +94,6 @@ export default function PdfCard({
 
   const menuItems = (): MenuItem[] => {
     const items: MenuItem[] = [
-      { label: t["pdf.open"], icon: <BookOpen size={14} />, onClick: onOpen },
       ...splitMenu(makePdfDoc(doc.repoPath, doc.relPath, doc.title)),
       { label: t["pdf.showInFolder"], icon: <FolderOpen size={14} />, onClick: onShowInFolder },
       {
@@ -195,7 +194,7 @@ export default function PdfCard({
         <div className="mt-2 flex h-6 flex-col justify-end">
           {!activeCollection && member && (
             <span className="flex items-center gap-1.5 text-caption text-tertiary">
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: resolveTagColor(member.name).bar }} />
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: collectionColor(member.color).bar }} />
               <span className="truncate">{member.name}</span>
             </span>
           )}

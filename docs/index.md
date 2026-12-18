@@ -31,7 +31,8 @@
 
 | 想改什么 | 先读 | 主要文件 |
 |---|---|---|
-| 主导航、模块路由、应用外壳 | [renderer](architecture/renderer.md) | `src/App.tsx`、`src/components/AppSidebarSlot.tsx` |
+| 主导航、模块路由、应用外壳 | [renderer](architecture/renderer.md) | `src/App.tsx`、`src/components/AppSidebar.tsx` |
+| 统一对象体系、跨分区引用与关联（分阶段设计） | [对象、内容、关系与视图](design/unified-objects.md) | [前五阶段总结与手动验收](guides/unified-objects-acceptance.md) |
 | 文档标签、分屏、工作区恢复 | [renderer](architecture/renderer.md) | `src/lib/workspace/WorkspaceProvider.tsx`、`src/components/workspace/DocumentWorkspace.tsx` |
 | 笔记列表、搜索、收藏集、拖拽 | [features](architecture/features.md) | `src/components/library/NoteLibraryContent.tsx`、`src/components/useCollections.ts` |
 | PDF 库、阅读器、封面、收藏集 | [features](architecture/features.md) | `src/components/library/PdfLibraryContent.tsx`、`src/components/pdf/PdfReader.tsx` |
@@ -60,7 +61,7 @@
 |---|---|
 | [总览](architecture/overview.md) | 产品、技术栈、进程模型、启动链、目录和不变量 |
 | [主进程](architecture/main-process.md) | IPC、vault/PDF 扫描、watcher、私密仓库、协议、窗口 |
-| [渲染层](architecture/renderer.md) | Provider、App 外壳、工作区、侧栏槽位、工具栏、异步模式 |
+| [渲染层](architecture/renderer.md) | Provider、App 外壳、工作区、全局侧栏、工具栏、异步模式 |
 | [数据模型](architecture/data-model.md) | SQLite、sidecar、设置、workspace、路径约定、事件 |
 | [功能域](architecture/features.md) | 资料库、PDF、白板库、任务、设置 |
 | [养成](architecture/growth.md) | 能力量表、挑战、赛季、作品、任务 |

@@ -1,3 +1,4 @@
+import { useObjectActions } from "../../lib/useObjectActions";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -15,7 +16,7 @@ import { shortcutTitle } from "../../lib/useShortcuts";
 import { useSettings } from "../../lib/settings";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import Button from "../Button";
-import { ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
+import { ToolbarRelationsButton, ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
 import NumericInput from "../NumericInput";
 import { Slider } from "../Slider";
 import { getReaderState, saveReaderState } from "../../lib/pdfReaderState";
@@ -104,6 +105,7 @@ export default function PdfReader({
   onClose,
   onShowInFolder,
 }: Props) {
+  const { showRelations } = useObjectActions();
   const { t } = useT();
   const { values } = useSettings();
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -398,6 +400,7 @@ export default function PdfReader({
           <FolderOpen size={16} />
         </Button>
         <ToolbarGroup>
+          <ToolbarRelationsButton onClick={() => showRelations({ ref: { kind: "pdf", root: doc.repoPath, path: doc.path } })} />
           <ToolbarSplitButton active={splitOpen} onClick={onToggleSplit} />
           <Button variant="ghost" size="icon-sm" onClick={onClose} title={shortcutTitle(t["editor.closeTab"], "Esc")} aria-label={t["editor.closeTab"]}>
             <X size={16} />
@@ -406,7 +409,7 @@ export default function PdfReader({
       </>
     ),
   }), [
-    doc.id, doc.title, doc.relPath, jumpToPage, rowCount, numPages, toolbarTitle, onClose, onShowInFolder,
+    showRelations, doc.repoPath, doc.path, doc.id, doc.title, doc.relPath, jumpToPage, rowCount, numPages, toolbarTitle, onClose, onShowInFolder,
     onToggleSplit, currentPage, splitOpen, spread, t, zoom,
   ]);
 

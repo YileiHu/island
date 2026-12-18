@@ -49,6 +49,7 @@ function SeasonRail({ reached, width, position, palette }: RailProps & { reached
       )}
       <span className="absolute h-px w-full bg-faint/60" />
       <span
+        data-season-fill
         className="absolute h-0.5 motion-safe:transition-[width] motion-safe:duration-500"
         style={{
           width: position,
@@ -71,6 +72,7 @@ function SeasonRail({ reached, width, position, palette }: RailProps & { reached
         );
       })}
       <span
+        data-season-cursor
         className={`absolute grid -translate-x-1/2 rotate-45 place-items-center border border-current bg-base ring-base motion-safe:transition-[left] motion-safe:duration-500 ${
           narrow ? "size-2.5 ring-1" : "size-3 ring-2"
         }`}
@@ -177,6 +179,7 @@ export default function GrowthRankProgress({
         <span aria-hidden className="relative mb-1 block h-8" style={{ marginInline: gutter }}>
           <span
             ref={scoreRef}
+            data-season-cursor
             className="absolute bottom-0 flex w-max -translate-x-1/2 whitespace-nowrap motion-safe:transition-[left] motion-safe:duration-500"
             style={{ left: `clamp(${scoreInset}px, ${position}, 100% - ${scoreInset}px)` }}
           >

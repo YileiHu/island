@@ -16,7 +16,7 @@
 | 工作区 | `WorkspaceProvider` / `WorkspaceState` | `src/lib/workspace/WorkspaceProvider.tsx` |
 | 文档标签 | `WorkspaceTab` / `TabStrip` | `src/lib/workspace/types.ts`、`src/components/TabStrip.tsx` |
 | 分屏 | `SplitState` / `openInSplit` | `src/lib/workspace/WorkspaceProvider.tsx` |
-| 侧栏槽位 | `AppSidebarSlotProvider` / `ModuleSidebar` | `src/components/AppSidebarSlot.tsx` |
+| 全局侧栏 | `AppSidebar` | `src/components/AppSidebar.tsx` |
 | 工具栏 | `ToolbarProvider` / `AppToolbar` | `src/components/toolbar/ToolbarProvider.tsx` |
 | 启动屏 | `SplashScreen` | `src/components/SplashScreen.tsx` |
 | 更新日志 | `ChangelogView` / `changelog.ts` | `src/components/ChangelogView.tsx`、`src/data/changelog.ts` |

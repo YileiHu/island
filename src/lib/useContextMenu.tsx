@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from "react";
 import ContextMenu, { type MenuItem } from "../components/ContextMenu";
 import { useAnimatedMount } from "./useAnimatedMount";
 
@@ -51,6 +51,15 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const { mounted, exiting } = useAnimatedMount(ctx !== null, 100);
+  useEffect(() => {
+    // Menu callbacks can retain an editor, its document and private captions.
+    const discard = () => {
+      close();
+      lastCtx.current = null;
+    };
+    window.addEventListener("vault:locked", discard);
+    return () => window.removeEventListener("vault:locked", discard);
+  }, [close]);
 
   return (
     <Ctx.Provider value={{ open, close }}>

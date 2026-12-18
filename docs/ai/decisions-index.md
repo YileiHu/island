@@ -5,6 +5,17 @@
 
 ## 编辑器 / 文档体系
 
+- **D-249** [文件引用](../architecture/editor.md) 统一用对象 URI，移除旧路径嵌入、反链解析和白板绑定迁移，保留图片、外链与标准相对链接。
+- **D-248** [私密来源单向引用](../architecture/editor.md) 复用公共对象解析。来源不登记、不参与公共关系，日记同步按富文本保护引用。
+
+- **D-243** 对象引用仅保留行内链接与预览，旧摘要按预览读取。
+- **D-242** 普通笔记独立对象引用复用[编辑器块协议](../architecture/editor.md)，保留原 Markdown 语法。
+- **D-241** [文件预览](../architecture/editor.md)共用嵌入卡片。
+- **D-240** 工作区迁至 workspace_v2，白板文件绑定迁至对象 URI。
+- **D-239** 统一对象收尾。选择弹窗、文件导航与保存刷新共用，见[验收指南](../guides/unified-objects-acceptance.md)。
+- **D-238** [视图查询](../architecture/renderer.md)与分区解耦。应用层接入记录及文件来源，工作区按 UID 恢复赛季。大事、年度总结和日记不签发公共 URI。
+- **D-237** 手动关联以排序 URI 对存 SQLite，独立合并备份；[引用索引](../architecture/main-process.md)按已保存的公开来源增量构建。相关任务和来源同事务写入。
+- **D-236** 普通笔记、作品、挑战共用 [正文引用](../architecture/editor.md)，白板 v2 用 object 目标绑定养成 UID。私密宿主暂不参与。
 - D-001 Markdown 源码是唯一持久化；markdown-it 阅读 + CM6 decoration 编辑，不引入第二份文档状态。
 - D-002 只保留一个主 EditorView / 一个活动块会话；块编辑必须走 BlockSession。
 - D-170 顶层 GFM 表格列宽随文件保存，仍读取旧 `island-table` 注释，现行写入见 D-172。
@@ -38,15 +49,22 @@
 - D-163 应用数据固定 `island` / `island-dev`、`app.db`、`ISLAND_*`、`growth-backup`；2.0.0 起不迁移旧 profile/旧键。
 - D-164 内部身份：package name / `app.setName` → `island`；Windows 登录项键为 `island`。
 - D-165 安装身份：`appId` → `com.island.knowledge`，2.0.0；旧 Prism 不自动覆盖，需手动卸载；`latest.yml` 随新包重建。
-- D-166 2.0.0 基线清理：删除 Prism 兼容层与 SQL schema 迁移；删除 AI 白板 MCP 集成与 DSH bundle，技能移至 `skills/`；旧 changelog 保留并在侧栏分隔。
+- D-166 2.0.0 基线清理：删除 Prism 兼容层与 SQL schema 迁移；删除 AI 白板 MCP 集成与 DSH bundle，技能移至 `skills/`；保留旧 changelog。
 - D-137 / D-139 / D-146 日记是独立私密仓库里的纯 Markdown，无 frontmatter，不进资料库 / 索引 / 养成 JSON。
 - D-142 / D-145 / D-149 日记归档缓存、锁定态活动索引、星标侧车。
 
 ## 渲染层 / UI
 
+- **D-250** [跨库导航](../architecture/features.md) 按路径复用仓库快照，收藏集直接定位，搜索结果与全量笔记分离。
+
+- **D-247** [全局侧栏](../architecture/renderer.md) AppSidebar 直接常驻，设置用响应式页内目录，公告用工具栏版本选择。移除系统页返回按钮和侧栏槽位。
+- **D-246** [侧栏](../architecture/renderer.md) 养成、仓库共用树形滚动区。各库独立展开，箭头折叠，名称导航。文档定位到最近可见祖先，非当前笔记库按需只读收藏集。
+
+- **D-235** 共用 ObjectPicker 与对象操作。文件链接使用随库迁移的 `.vault-meta/object-links.json`，工作区仍用本机身份。见[统一对象方案](../design/unified-objects.md)。
+- **D-234** 分区只组织视图。首批八类对象经 `src/lib/objects.ts` 导航，文件身份与数据库 UID 分开解析。见[统一对象方案](../design/unified-objects.md)。
 - **D-233** 标题与面包屑以侧栏入口为根。分窗格历史细化到笔记/PDF 收藏集和赛季，异步恢复原位更新且不截断前进记录。见 renderer.md。
 
-- **D-232** 养成与仓库共用常驻侧栏，分区独立折叠。保留模块路由与系统页专属导航，收藏集拖拽共用一个上下文。
+- **D-232** 养成与仓库共用常驻侧栏，分区独立折叠。保留模块路由，收藏集拖拽共用一个上下文。
 
 - **D-231** 移除网页资源库。独立 Whiteboards 目录改用单页分区，保留归属、置顶与折叠。
 
@@ -115,7 +133,7 @@
 - D-150 日记热力图右键菜单，含「在列表中定位」（切月 + 滚动 + `--emphasis` 呼吸高亮）。
 - D-167 通用图片查看器 `ImageViewer`（`Modal variant="media"` + `useImageZoom`），作品详情 / 阅读态 / 编辑态共用；点笔记图片不再进入块编辑。
 - D-168 单图排版三项：对齐与题注写进 `![[target|label|align|size]]`（默认居中不写字段），宽度改用卡片左右拖动手柄（居中 ×2，左/右对齐只留能动那侧），图片移除尺寸滑杆、白板保留。
-- D-182 新建收藏集入口移到侧栏收藏集段头 ＋；分组工具栏按内容 / 结构分两段。
+- D-182 分组工具栏按内容 / 结构分两段。
 - D-189 挑战按难度 C/B/A/S/SS/SSS 计 25/40/50/75/100/150 分；取消高难度分类、普通/高难标签与标题强调；难度提示综合当前能力、工作量与意义。
 - D-223 能力等级只由校准手动调整：去掉挑战过关自动升级与挑战数门槛；编辑弹窗不再显示等级选择器；B/C 不标「待验证」、无证据也计入实时雷达。
 - D-224 普通悬浮提示每窗口一个 `TooltipLayer`，复用热力图表面，空闲无计算，verify 检查原生提示回归。
@@ -126,3 +144,4 @@
 - D-228 [赛季](../architecture/growth.md) 自然季度自动结束、冻结成绩，独立保存总结，未完成挑战可续建。
 - D-229 [分隔条](../architecture/renderer.md) 侧栏和分屏共用 ResizeHandle，保留各自宽度单位。
 - D-230 移除编年史能力曲线（`GrowthCurveChart`、`yearCurve`、年末分与年内变化）；`growth_snapshots` 保留，继续供往年雷达定格、升级次数、校准历史与年份列表使用。
+- D-244 [编辑器](../architecture/editor.md) 移除旧 `[[笔记]]` 行内链接（`wikilinkRule`、实时预览装饰与点击）；对象引用统一 `[[island://...]]`，`[[` 只触发快速引用，相对 `.md` 链接走 `openNoteLink`，`![[...]]` 仍服务图片、对象预览与外链卡片。

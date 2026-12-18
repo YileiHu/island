@@ -4,12 +4,12 @@ import type { BlockRef, CalloutBlockRef } from "../blockModel";
 import { CALLOUT_DEFAULT_TITLES, CALLOUT_TYPES } from "../callouts";
 import { calloutIcon } from "../calloutIcons";
 import { setCalloutType } from "../blockActions";
-import type { ContainerSpec } from "./types";
+import type { BlockSpec } from "./types";
 import { runContainerCommand } from "../containerCommand";
 
 const icon = (Icon: LucideIcon) => createElement(Icon, { size: 14 });
 
-export const calloutContainer: ContainerSpec = {
+export const calloutContainer: BlockSpec = {
   kind: "callout",
   presentation: "caption",
   primaryCommands: ["callout-type"],

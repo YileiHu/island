@@ -1,3 +1,5 @@
+import { useObjectActions } from "../../lib/useObjectActions";
+import { queryPdfs } from "../../lib/objectViews";
 import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -49,15 +51,16 @@ export default function PdfLibraryContent({
   const { t } = useT();
   const showToast = useToast();
   const pdf = usePdfDocuments();
-  const { openDoc, invalidateDocs } = useWorkspace();
+  const { openFile } = useObjectActions();
+  const { invalidateDocs } = useWorkspace();
   const [deleteDocTarget, setDeleteDocTarget] = useState<PdfDocument | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [sortOpen, setSortOpen] = useState(false);
   const sortAnchorRef = useRef<HTMLButtonElement>(null);
   const gridScrollRef = useRef<HTMLDivElement>(null);
   const selectedCollection = cols.selected;
-  usePageScroll(gridScrollRef, !cols.loaded || pdf.search || !pdf.repoExists ? null
-    : JSON.stringify(["pdf", pdf.repoPath, cols.selectedId]));
+  usePageScroll(gridScrollRef, !cols.loaded || !pdf.repoExists ? null
+    : JSON.stringify(["pdf", pdf.repoPath, cols.selectedId, pdf.search]));
   const rescan = () => { void pdf.rescan().catch(() => showToast(t["pdf.rescanFailed"], "error")); };
 
   // Drop collection membership for paths the last scan no longer returns.
@@ -72,14 +75,11 @@ export default function PdfLibraryContent({
     }
   }, [pdf.documents, pdf.loaded, pdf.repoExists, pdf.indexReady, pdf.repoPath, cols, showToast, t]);
 
-  const displayed = useMemo(() => {
-    if (!selectedCollection) return pdf.visible;
-    const keys = new Set(selectedCollection.pdfPaths.map(relKey));
-    return pdf.visible.filter((doc) => keys.has(relKey(doc.relPath)));
-  }, [pdf.visible, selectedCollection]);
+  const displayed = useMemo(() => queryPdfs(pdf.visible, selectedCollection?.pdfPaths),
+    [pdf.visible, selectedCollection]);
 
   const openPdf = (doc: PdfDocument) => {
-    openDoc(makePdfDoc(pdf.repoPath, doc.relPath, doc.title));
+    openFile(makePdfDoc(pdf.repoPath, doc.relPath, doc.title));
   };
 
   const pdfSelection = useMultiSelect({

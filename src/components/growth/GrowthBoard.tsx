@@ -1,9 +1,10 @@
-import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
-import { makeGrowthTab } from "../../lib/workspace/types";
+import { queryCapabilities } from "../../lib/objectViews";
+import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
+import { usePageScroll } from "../../lib/workspace/usePageScroll";
+import { useObjectActions } from "../../lib/useObjectActions";
 import { useGrowthMilestone } from "../../lib/useGrowthMilestone";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
-  Eye,
   Gauge,
   Pencil,
   Plus,
@@ -74,7 +75,7 @@ export default function GrowthBoard({
   onDeleteCapability,
 }: Props) {
   const { t } = useT();
-  const splitMenu = useSplitMenu();
+  const { recordMenu } = useObjectActions();
   const [boardRef, { width }] = useElementSize<HTMLDivElement>();
   const wide = width >= 860;
   const overview = filterDomainId === null;
@@ -85,10 +86,21 @@ export default function GrowthBoard({
   const columns = paired || listWidth < 480
     ? "grid shrink-0 grid-cols-[3rem_3rem] items-center text-center text-caption"
     : "grid shrink-0 grid-cols-[4rem_4rem] items-center text-center text-caption";
-  const [lens, setLens] = useState<CapabilityLens>("all");
+  const { state: { filters: { lens } }, updateFilters } = useWorkspace();
+  const setLens = useCallback((lens: CapabilityLens) => updateFilters({ lens }), [updateFilters]);
+  const scrollKey = capabilities.length ? `capabilities:${filterDomainId}:${lens}` : null;
+  const scroller = useRef<HTMLDivElement>(null);
+  const measureBoard = useCallback((node: HTMLDivElement | null) => {
+    boardRef(node);
+    if (!wide) scroller.current = node;
+  }, [boardRef, wide]);
+  const measureList = useCallback((node: HTMLDivElement | null) => {
+    listRef(node);
+    if (wide) scroller.current = node;
+  }, [listRef, wide]);
+  usePageScroll(scroller, width && scrollKey ? scrollKey + ":" + wide : null);
   const menuActions = {
-    splitMenu,
-    onOpen,
+    recordMenu,
     onEdit: onEditCapability,
     onReview: onReviewCapability,
     onAddEvidence,
@@ -99,28 +111,17 @@ export default function GrowthBoard({
   // A running season is the season lens's only precondition; drop back to the
   // full list when the season ends or the data reloads without one.
   useEffect(() => {
-    if (seasonCapabilityIds === null) {
-      setLens((prev) => (prev === "season" ? "all" : prev));
+    if (seasonCapabilityIds === null && lens === "season") {
+      setLens("all");
     }
-  }, [seasonCapabilityIds]);
+  }, [seasonCapabilityIds, lens, setLens]);
 
   // List lenses narrow only the capability list; the radar cards always plot
   // the full domain shape.
-  const visible = useMemo(
-    () =>
-      capabilities.filter((cap) => {
-        if (lens === "season" && !(seasonCapabilityIds?.has(cap.id) ?? false)) return false;
-        if (filterDomainId !== null && cap.domainId !== filterDomainId) return false;
-        return true;
-      }),
-    [capabilities, lens, seasonCapabilityIds, filterDomainId],
+  const { visible, shownDomains, domainGroups } = useMemo(
+    () => queryCapabilities({ domains, capabilities }, filterDomainId, lens === "season" ? seasonCapabilityIds : null),
+    [domains, capabilities, filterDomainId, lens, seasonCapabilityIds],
   );
-
-  const shownDomains = useMemo(
-    () => domains.filter((domain) => filterDomainId === null || domain.id === filterDomainId),
-    [domains, filterDomainId],
-  );
-
 
   const capabilityToolbar = useMemo(
     () => ({
@@ -145,21 +146,9 @@ export default function GrowthBoard({
         />
       ),
     }),
-    [t, visible.length, lens, seasonCapabilityIds],
+    [t, visible.length, lens, seasonCapabilityIds, setLens],
   );
   useToolbarContribution("growth:capability-actions", capabilityToolbar);
-
-  // Compute before the empty state so adding the first capability keeps hook order stable.
-  const domainGroups = useMemo(
-    () =>
-      shownDomains
-        .map((domain) => ({
-          domain,
-          rows: visible.filter((cap) => cap.domainId === domain.id).sort((a, b) => b.level - a.level),
-        }))
-        .filter((group) => group.rows.length > 0),
-    [shownDomains, visible],
-  );
 
   if (capabilities.length === 0) {
     return (
@@ -191,7 +180,7 @@ export default function GrowthBoard({
         )}
       </div>
       <div
-        ref={listRef}
+        ref={measureList}
         className={`motion-stagger space-y-6 ${wide ? "min-h-0 flex-1 overflow-y-auto pb-3 pr-2 [scrollbar-gutter:stable]" : ""}`}
       >
         {visible.length === 0 ? (
@@ -236,7 +225,7 @@ export default function GrowthBoard({
   );
 
   return (
-    <div ref={boardRef} className={`mx-auto flex h-full w-full max-w-screen-2xl flex-col gap-6 px-[clamp(16px,2.5%,36px)] py-5 [scrollbar-gutter:stable] ${wide ? "overflow-hidden" : "overflow-y-auto"}`}>
+    <div ref={measureBoard} className={`mx-auto flex h-full w-full max-w-screen-2xl flex-col gap-6 px-[clamp(16px,2.5%,36px)] py-5 [scrollbar-gutter:stable] ${wide ? "overflow-hidden" : "overflow-y-auto"}`}>
       <div className="shrink-0">
         <ChipTabs
           ariaLabel={t["growth.domains"]}
@@ -291,8 +280,7 @@ function capabilityMenuItems(
   capability: GrowthCapability,
   t: Translation,
   actions: {
-    splitMenu: ReturnType<typeof useSplitMenu>;
-    onOpen: (capability: GrowthCapability) => void;
+    recordMenu: ReturnType<typeof useObjectActions>["recordMenu"];
     onEdit: (capability: GrowthCapability) => void;
     onReview: (capability: GrowthCapability) => void;
     onAddEvidence: (capability: GrowthCapability) => void;
@@ -301,12 +289,7 @@ function capabilityMenuItems(
   },
 ): MenuItem[] {
   return [
-    {
-      label: t["growth.openCapability"],
-      icon: <Eye size={14} />,
-      onClick: () => actions.onOpen(capability),
-    },
-    ...actions.splitMenu(makeGrowthTab("capability", capability.id, capability.createdAt, capability.name)),
+    ...actions.recordMenu("capability", capability),
     { label: "", separator: true },
     {
       label: t["growth.editCapability"],

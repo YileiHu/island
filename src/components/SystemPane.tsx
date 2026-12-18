@@ -6,7 +6,6 @@ import ChangelogView from "./ChangelogView";
 import Settings from "./Settings";
 
 export interface SystemPageProps {
-  active: boolean;
   toolbarScope: string;
   trailing: ReactNode;
 }
@@ -18,7 +17,7 @@ export default function SystemPane({ tab, focused, visible, onFocus, toolbarScop
     <ToolbarSplitButton active={splitOpen} disabled={!canSplit}
       onClick={() => splitOpen ? closeSplit() : openInSplit(tab.id)} />
   ), [canSplit, splitOpen, closeSplit, openInSplit, tab.id]);
-  const props = { active: focused, toolbarScope, trailing };
+  const props = { toolbarScope, trailing };
   return (
     <div className="h-full min-w-0" onPointerDownCapture={event => {
       if (visible && !focused && event.currentTarget.contains(event.target as Node)) onFocus();

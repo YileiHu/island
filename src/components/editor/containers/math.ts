@@ -1,11 +1,11 @@
 import type { BlockRef } from "../blockModel";
 import type { MathBlockRef } from "../mathModel";
-import type { ContainerSpec } from "./types";
+import type { BlockSpec } from "./types";
 import { createElement } from "react";
 import { Copy } from "lucide-react";
 import { copyText } from "../blockActions";
 
-export const mathContainer: ContainerSpec = {
+export const mathContainer: BlockSpec = {
   kind: "math",
   presentation: "align",
   primaryCommands: ["copy-tex"],

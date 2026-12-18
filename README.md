@@ -120,13 +120,3 @@ npm run electron:dev
 | `npm run release:win` | 先验证再打包，产物位于 `release/` |
 
 从 [文档索引](docs/index.md) 按任务查找代码和设计说明。修改界面前先查 [UI 规范](docs/guides/ui-kit.md) 和 [共享控件清单](docs/reference/ui-inventory.md)。开发服务器运行时可在浏览器打开 [控件预览](http://localhost:5173/showcase.html)。提交和发布流程见 [项目约定](AGENTS.md) 与 [验证和发布指南](docs/guides/verify-and-release.md)。
-
-### 附件维护
-
-[迁移脚本](scripts/migrate-attachments.mjs)和[清理脚本](scripts/prune-attachments.mjs)默认只预览。确认结果并备份仓库后，再按需追加 `--apply` 执行。可用[检查脚本](scripts/verify-attachments.mjs)核对图片引用。
-
-```bash
-node scripts/migrate-attachments.mjs "<笔记库路径>"
-node scripts/prune-attachments.mjs "<笔记库路径>"
-node scripts/verify-attachments.mjs "<笔记库路径>"
-```

@@ -532,7 +532,7 @@ export function generateSettings(data) {
     );
   }
   lines.push("");
-  lines.push("> `vault_paths`、`workspace_v1`、`last_coll_*`、`image_path_style`、`browser_path` 等运行键直接以 settings 行存取，不属于 `AppSettings` 注册表；见 `docs/architecture/data-model.md`。");
+  lines.push("> `vault_paths`、`workspace_v2`、`last_coll_*`、`image_path_style`、`browser_path` 等运行键直接以 settings 行存取，不属于 `AppSettings` 注册表；见 `docs/architecture/data-model.md`。");
   lines.push("");
   return lines.join("\n");
 }

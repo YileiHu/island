@@ -72,7 +72,8 @@ export function copyBlockItem(view: EditorView, block: BlockRef, t: Translation,
 }
 
 export function deleteBlockItem(view: EditorView, block: BlockRef, t: Translation): MenuItem | null {
-  const label = block.kind === "embed" && block.embeds.length > 1
+  const label = block.kind === "embed" && block.reference ? t["object.remove"]
+    : block.kind === "embed" && block.embeds.length > 1
     ? t["embed.deleteRow"] : containerSpec(block.kind).deleteLabel?.(t);
   return label ? { label, icon: icon(Trash2), danger: true, onClick: () => deleteContainer(view, block) } : null;
 }

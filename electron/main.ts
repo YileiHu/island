@@ -1,3 +1,6 @@
+import { clearRelationIndex, queryRelations, relationResolver } from "./relationIndex";
+import { parseObjectUri } from "../src/shared/objectUri";
+import { replaceBoard, resolvePublicFile, followLink, publishLink, prepareLinkedEdit, trackLinkedFile, type Scope } from "./objectIdentity";
 import { clearDocumentCache, readDocument } from "./documentCache";
 import { app, safeStorage, BrowserWindow, ipcMain, dialog, shell, net, Menu, screen, protocol, nativeTheme, nativeImage, powerMonitor, globalShortcut, Tray } from "electron";
 import path from "path";
@@ -13,6 +16,10 @@ import { isDiaryDate } from "../src/shared/diary";
 import { bucketGrowthTasks } from "../src/lib/taskDates";
 import {
   initDatabase,
+  addRelatedTask,
+  changeRelations,
+  relationPairs,
+  findPdfDocumentByRelPath,
   recordMobileTask,
   applyMobileTaskMutation,
   mobileTaskSnapshot,
@@ -104,6 +111,10 @@ import type {
   GrowthArtifactInput,
   GrowthArtifactPatch,
   GrowthBackup,
+  FileObjectRef,
+  FileObjectLocation,
+  FileObjectKind,
+  ObjectTarget,
   GrowthBackupExportResult,
   GrowthBackupImportResult,
   GrowthBackupPreview,
@@ -1082,6 +1093,7 @@ let diaryVaultPathCache: string | null = null;
 let diaryVaultPathLoaded = false;
 
 function invalidateVaultPathCaches(): void {
+  clearRelationIndex();
   vaultPathsCache = null;
   diaryVaultPathCache = null;
   diaryVaultPathLoaded = false;
@@ -1851,6 +1863,94 @@ function registerIpcHandlers(): void {
   // Vault notes
   ipcMain.handle("vault:set-path", (_e, vaultPath: string) => ensureVaultIndex(vaultPath));
 
+  function objectScope(location: FileObjectLocation, ref?: FileObjectRef, all = false): Scope | null {
+    if (!location || typeof location.root !== "string" || typeof location.path !== "string") return null;
+    const { kind } = location;
+    if (kind !== "note" && kind !== "canvas" && kind !== "pdf") return null;
+    const repo = pdfRepo.activeRoot;
+    const roots = kind === "pdf" ? (repo ? [repo] : []) : kind === "canvas" ? [whiteboardsRoot()] : registeredVaultPaths();
+    const allowed = (root: string, file: string) => {
+      if (exclusionRoots().some(excluded => isPathInside(excluded, file))) return false;
+      const owner = kind === "pdf" ? pdfRepo.activeRoot
+        : kind === "canvas" ? findOwningVault(file, true) : findOwningNoteVault(file);
+      return !!owner && normalizePathKey(owner) === normalizePathKey(root) && !isPrivateVault(root);
+    };
+    return {
+      kind,
+      roots: roots.filter(root => (all || ref || normalizePathKey(root) === normalizePathKey(location.root)) && allowed(root, root)),
+      allowed,
+      title: (root, file) => kind === "pdf"
+        ? findPdfDocumentByRelPath(root, path.relative(root, file).split(path.sep).join("/"))?.title
+        : kind === "canvas" ? canvasTitle(file) : path.basename(file, path.extname(file)),
+    };
+  }
+
+  function relationScope(kind: FileObjectKind) {
+    const scope = objectScope({ kind, root: "", path: "" }, undefined, true);
+    if (!scope) throw Error("OBJECT_KIND");
+    return scope;
+  }
+
+  ipcMain.handle("objects:relations", async (_event, target: ObjectTarget, rebuild: boolean) => {
+    const topology = scanTopologyVersion;
+    const scans = await Promise.allSettled(relationScope("note").roots.map(root => {
+      if (rebuild === true) vaultScanDone.delete(normalizePathKey(root));
+      return ensureVaultIndex(root);
+    }));
+    if (topology !== scanTopologyVersion) throw Error("STALE_QUERY");
+    const result = await queryRelations(target, rebuild === true, relationScope,
+      () => listCanvasFiles(whiteboardsRoot()));
+    if (scans.some(scan => scan.status === "rejected")) result.incomplete = true;
+    return result;
+  });
+
+  ipcMain.handle("objects:relate", async (_event, a: string, b: string, remove: boolean) => {
+    if (typeof remove !== "boolean" || !await relationResolver(relationScope).validPair([a, b])) throw Error("INVALID_RELATION");
+    return changeRelations([[a, b]], remove);
+  });
+
+  ipcMain.handle("objects:relation-backup", async (_event, operation: "export" | "import", title: string) => {
+    if (!mainWindow || typeof title !== "string") return null;
+    const options = { title, filters: [{ name: "JSON", extensions: ["json"] }] };
+    if (operation === "export") {
+      const result = await dialog.showSaveDialog(mainWindow, { ...options, defaultPath: "island-relations.json" });
+      if (result.canceled || !result.filePath) return null;
+      const topology = scanTopologyVersion;
+      const resolver = relationResolver(relationScope);
+      const pairs: [string, string][] = [];
+      for (const pair of relationPairs()) if (await resolver.validPair(pair)) pairs.push(pair);
+      if (topology !== scanTopologyVersion) throw Error("STALE_QUERY");
+      publishGrowthBackup(result.filePath, JSON.stringify({ format: "island-relations", version: 1, pairs }, null, 2));
+      return pairs.length;
+    }
+    if (operation !== "import") throw Error("INVALID_OPERATION");
+    const result = await dialog.showOpenDialog(mainWindow, { ...options, properties: ["openFile"] });
+    if (result.canceled || !result.filePaths.length) return null;
+    const data = JSON.parse(await fs.promises.readFile(result.filePaths[0], "utf8"));
+    if (data?.format !== "island-relations" || data.version !== 1 || !Array.isArray(data.pairs)
+      || !data.pairs.every((pair: unknown) => Array.isArray(pair) && pair.length === 2 && pair[0] !== pair[1]
+        && pair.every(uri => typeof uri === "string" && parseObjectUri(uri)))) throw Error("INVALID_BACKUP");
+    return changeRelations(data.pairs);
+  });
+
+  ipcMain.handle("objects:resolve-file", (_event, location: FileObjectLocation, ref?: FileObjectRef) => {
+    const scope = objectScope(location, ref);
+    return scope && resolvePublicFile(scope, location.path, ref);
+  });
+
+  ipcMain.handle("objects:copy-link", async (_event, location: FileObjectLocation, ref?: FileObjectRef) => {
+    const scope = objectScope(location, ref);
+    if (!scope) return null;
+    const file = await resolvePublicFile(scope, location.path, ref);
+    if (!file) return null;
+    return publishLink(objectScope(file, file.ref)!, file);
+  });
+
+  ipcMain.handle("objects:follow-link", (_event, ref: FileObjectRef) => {
+    const scope = objectScope({ kind: ref?.kind, root: "", path: "" }, ref);
+    return scope && followLink(scope, ref);
+  });
+
   // Workspace restore only needs the files represented by saved tabs.
   ipcMain.handle("vault:restore-files", async (_e, vaultPath: string, paths: string[]) => {
     const boards = isCanvasRoot(vaultPath);
@@ -1980,6 +2080,7 @@ function registerIpcHandlers(): void {
       counter++;
     }
     const finalTitle = counter > 1 ? `${safeName} ${counter - 1}` : safeName;
+    if (!isPrivate) prepareLinkedEdit(vaultPath, oldPath);
     renameVaultFile<NoteCollectionsFile>(vaultPath, oldPath, newPath, "collections.json", renameNoteCollectionPath);
     if (isPrivate) {
       markPrivateWrite(vaultPath);
@@ -1994,6 +2095,7 @@ function registerIpcHandlers(): void {
         modified_at: stat.mtime.toISOString(),
       };
     }
+    trackLinkedFile(vaultPath, newPath);
     const updated = renameNoteInDb(oldPath, newPath, finalTitle);
     if (updated) return updated;
     // Note wasn't indexed yet (e.g. created externally) — index it now
@@ -2070,7 +2172,9 @@ function registerIpcHandlers(): void {
         return { modified_at };
       });
     }
+    prepareLinkedEdit(vaultPath, filePath);
     await fs.promises.writeFile(filePath, content, "utf-8");
+    trackLinkedFile(vaultPath, filePath, content);
     // Store the file's real mtime so the watcher's incremental scan compares
     // equal and skips re-reading — no save→rescan→vault-updated loop
     const stat = await fs.promises.stat(filePath);
@@ -2231,7 +2335,9 @@ function registerIpcHandlers(): void {
     const tempPath = `${canvasPath}.${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`;
     try {
       await fs.promises.writeFile(tempPath, json, "utf-8");
-      await fs.promises.rename(tempPath, canvasPath);
+      prepareLinkedEdit(vaultPath, canvasPath);
+      replaceBoard(vaultPath, tempPath, canvasPath);
+      trackLinkedFile(vaultPath, canvasPath, json);
     } catch (error) {
       await fs.promises.unlink(tempPath).catch(() => {});
       throw error;
@@ -2258,7 +2364,9 @@ function registerIpcHandlers(): void {
       counter++;
     }
     const finalTitle = counter > 1 ? `${safeName} ${counter - 1}` : safeName;
+    if (!isPrivate) prepareLinkedEdit(vaultPath, canvasPath);
     renameVaultFile<CanvasGroupsFile>(vaultPath, canvasPath, newPath, "whiteboard-collections.json", renameCanvasGroupPath);
+    if (!isPrivate) trackLinkedFile(vaultPath, newPath);
     if (isPrivate) markPrivateWrite(vaultPath);
     const stat = fs.statSync(newPath);
     return { path: newPath, title: finalTitle, modifiedAt: stat.mtimeMs };
@@ -2321,7 +2429,13 @@ function registerIpcHandlers(): void {
 
   // Growth tasks: the only scheduled commitments in the app.
   ipcMain.handle("growth:tasks", () => getGrowthTasks());
-  ipcMain.handle("growth:add-task", (_e, input: GrowthTaskInput) => addGrowthTask(input));
+  ipcMain.handle("growth:add-task", async (_e, input: GrowthTaskInput) => {
+    if (input.relatedUri === undefined) return addGrowthTask(input);
+    const resolver = relationResolver(relationScope);
+    const source = await resolver.resolve(input.relatedUri);
+    if (!source || !resolver.allowed(source)) throw Error("OBJECT_MISSING");
+    return addRelatedTask(input, input.relatedUri);
+  });
   ipcMain.handle("growth:update-task", (_e, id: number, patch: GrowthTaskPatch) =>
     updateGrowthTask(id, patch),
   );
@@ -2686,7 +2800,6 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle("pdf:rescan", () => pdfRepo.rescan());
   ipcMain.handle("pdf:list", () => pdfRepo.list());
-  ipcMain.handle("pdf:resolve-embed", (_e, target: string) => pdfRepo.resolveEmbed(target));
 
   ipcMain.handle("pdf:save-cover", (_e, id: number, jpeg: Uint8Array, pageCount: number | null) => {
     const doc = pdfRepo.resolveDocument(id);
@@ -3018,7 +3131,7 @@ function normalizeGrowthBackup(value: unknown): GrowthBackup | null {
   const source = value as Record<string, unknown>;
   if (source.format !== GROWTH_BACKUP_FORMAT) return null;
   const version = Number(source.version);
-  if (version !== 3 && version !== 4 && version !== 5) throw new Error("GROWTH_IMPORT_VERSION");
+  if (version !== 3 && version !== 4 && version !== 5 && version !== 6) throw new Error("GROWTH_IMPORT_VERSION");
   if (typeof source.covers !== "object" || source.covers === null || Array.isArray(source.covers)) {
     return null;
   }
@@ -3035,14 +3148,20 @@ function normalizeGrowthBackup(value: unknown): GrowthBackup | null {
   ];
   if (version >= 4) required.push("chronicleEntries");
   if (!required.every((key) => Array.isArray(source[key]))) return null;
-  if (version === 3) {
-    return {
-      ...(source as unknown as GrowthBackup),
-      version: 5,
-      chronicleEntries: legacyGrowthChronicleEntries(source.annualNotes),
-    };
+  const seen = new Set<string>();
+  for (const key of ["capabilities", "seasons", "challenges", "artifacts", "tasks"]) {
+    for (const row of source[key] as Record<string, unknown>[]) {
+      if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+      // Older exports have no durable identity. Never infer one from an integer or title.
+      const uid = version < 6 ? randomUUID() : row.uid;
+      if (typeof uid !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(uid)
+        || seen.has(uid)) return null;
+      seen.add(uid);
+      row.uid = uid;
+    }
   }
-  return { ...(source as unknown as GrowthBackup), version: 5 };
+  if (version === 3) source.chronicleEntries = legacyGrowthChronicleEntries(source.annualNotes);
+  return { ...(source as unknown as GrowthBackup), version: 6 };
 }
 
 function growthBackupCoverNames(bundle: GrowthBackup): Set<string> {
@@ -3562,7 +3681,10 @@ if (!hasSingleInstanceLock) {
     // A failed sweep must not keep the app from starting.
     await gcGrowthMediaFiles().catch(() => undefined);
     setIdleMinutesProvider(() => Number(getSetting("private_lock_minutes")) || 10);
-    setLockListener((vaultPath) => mainWindow?.webContents.send("vault:locked", vaultPath));
+    setLockListener((vaultPath) => {
+      clearRelationIndex();
+      mainWindow?.webContents.send("vault:locked", vaultPath);
+    });
     setUnlockListener((vaultPath) => mainWindow?.webContents.send("vault:unlocked", vaultPath));
     // Walking away or suspending must not leave decrypted content on screen.
     powerMonitor.on("lock-screen", () => { void lockAllVaults(); });

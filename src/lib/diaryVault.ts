@@ -118,7 +118,7 @@ export function useDiaryVault(): DiaryVault {
 /**
  * A note tab belongs to the diary store when it was opened from the growth
  * archive or its absolute path is inside the configured diary root. The path
- * check also covers old/origin-less wikilink and restored tabs.
+ * check also covers old/origin-less note links and restored tabs.
  */
 export function isDiaryNoteTab(
   tab: WorkspaceTab | null | undefined,

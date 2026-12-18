@@ -56,4 +56,4 @@
 | `md_h6_light` | color | "#9c5c2e" | — | `NoteColors.tsx` |
 | `md_bold_light` | color | "#8a4358" | — | `NoteColors.tsx` |
 
-> `vault_paths`、`workspace_v1`、`last_coll_*`、`image_path_style`、`browser_path` 等运行键直接以 settings 行存取，不属于 `AppSettings` 注册表；见 `docs/architecture/data-model.md`。
+> `vault_paths`、`workspace_v2`、`last_coll_*`、`image_path_style`、`browser_path` 等运行键直接以 settings 行存取，不属于 `AppSettings` 注册表；见 `docs/architecture/data-model.md`。

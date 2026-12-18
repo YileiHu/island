@@ -22,7 +22,7 @@
 **共享的逻辑**（改一处两边都会受影响）：
 
 - `markdown.ts` 的 `renderMarkdown` / `renderInlineMarkdown`：阅读视图、`CalloutWidget`（callout 卡片正文）、`TableWidget`（单元格内联 markdown）共用。
-- `markdownHydration.ts`：阅读视图、`TableWidget`、`CalloutWidget` 共用同一套后处理（callout 图标、嵌入卡片挂载、点击分发）。
+- `markdownHydration.ts`：阅读视图、`TableWidget`、`CalloutWidget` 共用同一套后处理（callout 图标、点击分发）。
 - `callouts.ts`（类型别名/默认标题/正文前缀剥离）、`imageSize.ts`、`assetUrl.ts`、`imagePath.ts`、`taskToggle.ts`、`linkResolver.ts`。
 - `src/components/embeds/model.ts`、`src/components/embeds/EmbedCard.tsx`、`src/components/embeds/embedMount.tsx`、`src/components/embeds/loader.ts`：嵌入的解析、卡片 UI 与加载缓存。
 - `codeHighlight.ts`：markdown-it 的 `highlight` 选项与编辑态代码卡共用同一个 highlight.js core 实例。
@@ -51,14 +51,15 @@
 | 模型/解析 | `src/components/editor/mathModel.ts` | `$$` 块索引 `mathBlocksField`，增量扫描。 |
 | 模型/解析 | `src/components/editor/embedBlockModel.ts` | 单行内 `![[...]]`/`![](...)` 的收集、独占行判定。 |
 | 模型/解析 | `src/components/editor/callouts.ts` | callout 类型族、默认标题、`parseCalloutLine`、正文 `>` 前缀剥离/还原。 |
-| 模型/解析 | `src/components/editor/linkResolver.ts` | wikilink 目标解析与相对 `.md` 链接转绝对路径。 |
+| [对象引用](../design/unified-objects.md) | `useMarkdownObjects`、`objectMarkdown`、`ObjectReferences` | 普通笔记与养成正文共用解析和 React portal，编辑态按原文替换，文件预览订阅嵌入失效事件。 |
+| 模型/解析 | `src/lib/linkResolver.ts` | 把标准 `.md` 链接转成绝对路径。`openDocument.ts` 仅打开本库匹配的路径，不按标题回退或新建。 |
 | 实时预览 | `src/components/editor/livePreview.ts` | decoration StateField、增量重建窗口、块 widget 挂载、`atomicRanges`。 |
 | 实时预览 | `src/components/editor/codeHighlight.ts` | highlight.js 注册与 `highlightCode`（含大小上限）。 |
 | 实时预览 | `src/components/editor/codeLanguages.ts` | 代码块语言候选列表（不引入 highlight.js）。 |
 | 块会话 | `src/components/editor/blockActions.ts` | 结构操作与源码态操作：插入块/段落、表格行列、语言/折叠、删除块。 |
-| 块会话 | `src/components/editor/blockMenu.tsx` | 右键菜单骨架，拼装 `ContainerSpec.menu` 与公共项。 |
-| containers | `src/components/editor/containers/registry.ts` | 按 `BlockKind` 注册/查找 `ContainerSpec`。 |
-| containers | `src/components/editor/containers/types.ts` | `ContainerSpec`/`ContainerEntry`/`ContainerMenuContext` 契约。 |
+| 块会话 | `src/components/editor/blockMenu.tsx` | 右键菜单骨架，拼装 `BlockSpec.menu` 与公共项。 |
+| containers | `src/components/editor/containers/registry.ts` | 按 `BlockKind` 注册/查找 `BlockSpec`。 |
+| containers | `src/components/editor/containers/types.ts` | `BlockSpec`/`ContainerEntry`/`ContainerMenuContext` 契约。 |
 | containers | `src/components/editor/containers/bind.ts` | 所有容器字段统一的按键、焦点、auto-grow 协议。 |
 | containers | `src/components/editor/containers/code.ts` 等五个 spec | 每类块的进入目标、源码锚点、专属菜单与删除文案。 |
 | 渲染 | `src/components/editor/blockRender.ts` | code/table/callout 三类 block widget（卡片、局部编辑器、提交）。 |
@@ -68,7 +69,7 @@
 | markdown | `src/components/editor/MarkdownPreview.tsx` | 阅读视图：渲染、标题折叠、大纲高亮、滚动容器。 |
 | markdown | `src/components/editor/OutlineCard.tsx` | 浮层大纲（无底板）。 |
 | markdown | `src/components/editor/folds.ts` | 标题折叠状态（localStorage `ui_md_folds`）与折叠键生成。 |
-| hydration | `src/components/editor/markdownHydration.ts` | 渲染后处理：callout 图标、嵌入卡片挂载、链接/任务点击分发。 |
+| hydration | `src/components/editor/markdownHydration.ts` | 渲染后处理：callout 图标、链接/任务点击分发。 |
 | 工具 | `src/components/editor/taskToggle.ts` | 按序号翻转源码中的任务复选框。 |
 | 工具 | `src/components/editor/InsertModal.tsx`、`insertContent.ts` | 工具栏和右键共享插入清单、段落级落点及块会话入口。 |
 | 工具 | `src/components/editor/markdown-plugins.d.ts` | 第三方 markdown-it 插件的类型声明。 |
@@ -85,16 +86,16 @@
 |---|---|---|
 | 预处理（`md.render` 之前） | 剥离并解析 frontmatter（js-yaml，失败不报错） | `stripFrontmatter` / `FRONTMATTER_RE`；卡片 `FrontmatterCard`（阅读与编辑视图共用，受 `show_frontmatter` 设置控制） |
 | 解析 · 插件（`md.use`） | `==高亮==`、任务列表、KaTeX 的 `$...$` 与 `$$...$$`（`throwOnError: false`） | `markdown-it-mark`、`markdown-it-task-lists`（`enabled: true, label: true`）、`@mdit/plugin-katex` |
-| 解析 · 行内规则（按此优先级依次尝试） | `#tag` → `![[target\|label\|尺寸]]` 嵌入 → `[[target\|alias]]` wikilink → 标准 link | `tagRule`（`tag`）、`embedRule`（`wikilink_embed`）、`wikilinkRule`（`wikilink`），都用 `inline.ruler.before` 插在 `link` 之前 |
+| 解析 · 行内规则（按此优先级依次尝试） | 对象引用 → `#tag` → 图片和外链嵌入 → 标准 link | `tagRule`（`tag`）、`embedRule`（`resource_embed`）、`installReferences`（`object_reference`），都用 `inline.ruler.before` 插在 `link` 之前 |
 | 解析 · 块规则与 core | 关联表格列宽注释，保留行号映射 | `island_block_layout`；顶层和提示块正文表格输出 `colgroup` |
 | 解析 · core 规则（都挂在 `inline` 之后） | callout 块改写；独占行的图片/嵌入加居中 class；短表格单元格加 `md-cell-nowrap` | `transformCallouts`（`callouts`）、`standalone_images`、`table_nowrap`；三者互不依赖，都只读已解析 token |
 | 解析 · core 规则（`ruler.push`，排在 core 链末尾） | 标题 id 与大纲 | `heading_outline`（写入 `env.outline`，id 形如 `hd-N`） |
-| 渲染 · renderer 规则 | wikilink、嵌入、图片、tag 药丸、表格滚动框、代码高亮 | `wikilink` / `wikilink_embed` / `image` / `mdtag` / `table_open`+`table_close` 规则；代码高亮走 markdown-it 的 `highlight` 选项 → `highlightCode`（超过 `CODE_HIGHLIGHT_LIMIT` 只转义） |
-| 后处理（React 侧） | 标题折叠、大纲高亮、行为补挂、任务点击 | `MarkdownPreview` 的 layout effect + `OutlineCard` + `hydrateMarkdown`（callout 图标、`.md-embed-pending` → `mountEmbedCard`、wikilink/链接/任务点击分发） |
+| 渲染 · renderer 规则 | 嵌入、对象引用、图片、tag 药丸、表格滚动框、代码高亮 | `resource_embed` / `object_reference` / `image` / `mdtag` / `table_open`+`table_close` 规则；代码高亮走 markdown-it 的 `highlight` 选项 → `highlightCode`（超过 `CODE_HIGHLIGHT_LIMIT` 只转义） |
+| 后处理（React 侧） | 标题折叠、大纲高亮、行为补挂、任务点击 | `MarkdownPreview` 的 layout effect + `OutlineCard` + `hydrateMarkdown`（callout 图标、链接/任务点击分发） |
 
 图片的尺寸在这里确定：`md.renderer.rules.image` 用 `parseImageAlt` 从 alt 尾部取 `宽`/`宽x高` token，`imageSizeAttrs` 输出 `width`/`height`，本地 ref 由 `vaultFileUrl` 变成 `vault-file://`；没有 `assetContext` 时输出 `md-img-missing`。嵌入尺寸同理走 `parseEmbedSpec`/`clampEmbedSize`。
 
-要点：`renderMarkdown` 通过模块级 `assetCtx` 传上下文，**只在一次同步渲染期间有效**，不要跨调用缓存它。嵌入的 `canvas`/`note`/`pdf` 在 HTML 里只是 `.md-embed-pending` 占位，真正的卡片由 `hydrateMarkdown` 异步挂载；`image`/`link` 直接输出 HTML。任务勾选不修改 DOM，而是 `hydrateMarkdown` 算出局部序号交给 `NoteEditor.handleToggleTask`，再由 `toggleTaskInSource` 重写整篇源码。
+要点：`renderMarkdown` 通过模块级 `assetCtx` 传上下文，**只在一次同步渲染期间有效**，不要跨调用缓存它。文件对象预览由 `ObjectReferences` 解析 URI 并挂载，`image`/`link` 直接输出 HTML。任务勾选不修改 DOM，而是 `hydrateMarkdown` 算出局部序号交给 `NoteEditor.handleToggleTask`，再由 `toggleTaskInSource` 重写整篇源码。
 
 ## 5. 编辑管线
 
@@ -164,7 +165,7 @@
 
 ## 7. 容器注册表
 
-`containers/registry.ts` 注册五类 `ContainerSpec`。`entry` / `sourceAnchor` 定位容器内编辑与源码，`presentation` / `primaryCommands` 声明布局能力与浮栏主操作。`blockMenu.tsx` 和 `blockToolbarActions.tsx` 复用 `menu` 命令。修改布局或语言经 `containerCommand.ts` 提交并恢复活动字段；表格右键按指向的格操作。
+`containers/registry.ts` 注册五类 `BlockSpec`。`entry` / `sourceAnchor` 定位容器内编辑与源码，`presentation` / `primaryCommands` 声明布局能力与浮栏主操作。`blockMenu.tsx` 和 `blockToolbarActions.tsx` 复用 `menu` 命令。修改布局或语言经 `containerCommand.ts` 提交并恢复活动字段；表格右键按指向的格操作。
 
 | spec | 文件 | 分工 |
 |---|---|---|
@@ -172,25 +173,33 @@
 | table | `containers/table.ts` | 从 `[data-cell-row]`/`[data-cell-col]` 定位单元格；菜单：行列增删、对齐、删除 |
 | callout | `containers/callout.ts` | 容器入口打开普通弹窗，正文草稿在带边框的编辑区。 |
 | math | `containers/math.ts` | 进入 TeX 正文偏移；复制 TeX |
-| embed | `containers/embed.ts` | `container: false`，只有源码入口；菜单：复制语法（源码态为空） |
+| embed | `containers/embed.ts` | `container: false`，无子编辑器。图片、外链和独立对象引用共用块焦点、源码入口和浮栏。 |
 
 `containers/bind.ts` 是所有容器共用的键位/焦点协议；`ContainerField` 的 `enter`/`tab` 策略与 `nextField`/`onTab` 回调决定了上面那张键位表。
 
-新增一种块类型需要动的入口（只列位置，步骤见 [recipes](../guides/recipes.md)）：`blockState.ts` 的 `BlockKind`/`BlockTarget` → `blockModel.ts` 的 `BlockRef` 联合与 `blockAt` → 新模型文件（参照 `mathModel.ts`）→ `blockRender.ts` 或 `mathRender.ts` 的 widget → `livePreview.ts` 的 `buildDecorations`（新 replace 分支）、`computeWindow`/`renderBlockRangeAt`（增量窗口）→ 在 `src/components/editor/containers/` 新增 spec（参照 `containers/math.ts`）并在 `registry.ts` 注册 → `blockSession.ts` 的初始文本与写回函数 → i18n 文案与 `src/index.css` 卡片样式。
+新增块见 [recipes](../guides/recipes.md)。依次改 blockState、blockModel、渲染 widget、livePreview 替换与增量窗口、containers 注册、blockSession、文案与样式。
 
 ## 8. 嵌入、图片与附件
 
-链路：`saveAttachment`/`pickAttachment` 落盘 → `imagePathFor` 生成引用 → 源码里写入 `![[target]]` → 渲染时 `assetUrl.ts` 转成 `vault-file://` URL；编辑态由 `embedBlockModel` 解析同一段源码。
+普通笔记通过 `referenceBlocks` 启用引用块。顶层独占一行的预览走 `embed` 协议，`ObjectReferences` 按挂载节点提供对象命令，右键与浮栏共用。方向键聚焦，Enter 在旁插入段落，Ctrl+Enter 打开目标，移除仅影响本文。行内链接、旧混排、私密及无根宿主不升级为块。普通段落中插入或切换为预览时一次事务拆行，切回链接保留段落边界。
+
+工具栏、右键和提示块共用 `insertTypes`。所有笔记与日记统一通过「对象引用」插入文件。解锁后的私密笔记和日记可单向引用公共对象，支持快速输入、粘贴、拖放和动态预览。图片与外部链接各自独立。
+
+`NoteEditor` 按来源区分插入选项和公共关系权限。私密来源无自身公共链接和关系入口，引用与别名只存入加密正文。选择普通文件沿用目标库的链接身份登记，不写来源。跳转任务和赛季时跳过最近建议，打开公共标签仍遵循工作区导航。锁定后卸载编辑器和弹窗，清除右键菜单回调。
+
+文件内容预览由 `ObjectReferences` 先解析对象身份，再将结果交给 `EmbedCard`，避免按名称回退。PDF 在当前资料库按根和绝对路径匹配，白板按已解析路径加载并复用 `CanvasSizePrompt`。旧文件嵌入和 Wiki 链接保留为文本，不解析、不创建反链。标准相对 `.md` 链接仍按文件路径打开。
+
+
 
 - `window.desktop.saveAttachment(vaultPath, ext, bytes)` 把剪贴板图片写成 `<vault>/<attachments_dir>/<YYYY-MM-DD-HHmmss>.<ext>`，返回 vault 相对、正斜杠的 ref；私有仓库走加密分支并要求已解锁。「插入图片」直接调用 `window.desktop.pickAttachment` 打开系统文件选择器。
 - `imagePathFor` 按 `image_path_style` 设置生成 `note`（相对笔记目录，`../attachments/x.png`）、`vault`（库根相对）、`name`（仅文件名）三种引用。粘贴与插入统一得到 `![[...]]`，不是标准 `![](...)`。
 - `assetUrl.ts` 的 `assetSrc`/`vaultFileUrl` 把本地 ref 变成 `vault-file:///asset?vault=…&ref=…&dir=…&pv=…`；`bumpAssetEpoch` 在私密仓库锁定/解锁后让 URL 失效重建。
 - 阅读正文与编辑图片卡共用 [图片预览](renderer.md#文档视口)。`data-original` 供查看器打开原图。表格行内 HTML 使用原生懒加载。
 - 编辑态：`collectEmbeds` 识别 `![[...]]` 与 `![alt](src)`。独占嵌入用整行卡片；混排嵌入原位显示，选区触及才露出对应源码。卡片复用尺寸、题注、复制和删除操作。
-- 单张图片的三项排版：**对齐**（`left`/`center`/`right`，只对独占整行的 `![[...]]` 开放——`EmbedPreviewWidget` 用 `justify-content` 移动整行，阅读态用 `.md-embed-align-*` 改 margin）、**题注**（复用 label，显示在图片下方，`width:0;min-width:100%` 让它按图片宽度折行而不撑宽卡片）、**宽度**（卡片左右拖动手柄：居中时宽度按 ×2 变化、左/右对齐只保留能动的那一侧；`role="slider"` + 方向键/Home/End 保键盘可达，拖动时隐藏工具条）。默认居中且不写源码，段序固定为 `target|label|align|size`，例：`![[海边.png|图 1|right|520]]`。
-- 阅读态：`markdown.ts` 的 `embedRule`/`wikilink_embed` 规则对 `image`/`link` 直接输出 HTML，对 `canvas`/`note`/`pdf` 输出占位，再由 `hydrateMarkdown` → `mountEmbedCard` 挂独立 React root；`src/components/embeds/loader.ts` 负责解析目标、缓存与失效，打开动作通过 `EmbedOpenTarget` 交回工作区。
+- 单图语法 ![[target|label|align|size]]。仅独占行支持左右或居中对齐，默认居中省略。题注随图宽折行。居中拖动宽度变化翻倍，靠边只留可动侧手柄，支持方向键和 Home/End。
+- 阅读态：`embedRule` 只处理图片和外链卡片并直接输出 HTML。`hydrateMarkdown` 负责图片和链接交互。
 - 尺寸 token 由 `imageSize.ts` 的 `parseImageAlt`/`parseSizeToken` 解析（`宽` 或 `宽x高`），`withSizeInAlt`/`serializeEmbedSpec` 写回；渲染前图片经 `clampImageSize`（下限 80、无上限）、白板经 `clampEmbedSize`（300–600）收敛。两者不要混用：白板默认宽度就是 `EMBED_SIZE_MAX`。
-- 卡片外壳 `.md-embed-frame` 是不裁剪的定位上下文：卡片自己 `overflow:hidden` 裁图片圆角，工具条挂在 frame 上才不会被窄图截断（工具条 `left:50%` + `translateX(-50%)` 居中，可以长出卡片两侧）。工具条按钮统一用 `Button`（`ghost` / 删除用 `ghost-danger`，`size="icon-sm"`），只有「打开」是文字按钮。编辑态 `mountEmbedCard(..., { sync: true })` 用 `flushSync` 同步挂载：否则每次重建卡片会空一帧，高度塌陷看起来就是「松手闪一下」。
+- .md-embed-frame 不裁剪浮栏，内卡裁圆角。工具栏用 Button。编辑态 mountEmbedCard 使用 sync 和 flushSync 避免重建时闪烁。
 - **点图看大图**：三处共用 `ImageViewer`（交互与层级见 [renderer.md](renderer.md)「覆盖层」）。阅读态 `markdownHydration.onOpenImage` 收集整篇 `.md-embed-card-image img` 序列；编辑态 `EmbedCard.onOpenImage` 只送单张；状态归 `NoteEditor`。
 
 ## 9. 保存、CRLF、外部重载与视图切换

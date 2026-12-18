@@ -7,11 +7,8 @@ import { useToast } from "../../lib/toast";
 import Button from "../Button";
 import SelectButton from "../SelectButton";
 import PromptModal from "../PromptModal";
-import Modal from "../Modal";
 import { DropdownMenu, DropdownMenuItem } from "../DropdownMenu";
 import type { MenuItem } from "../ContextMenu";
-import EmbedSizeSlider from "../embeds/EmbedSizeSlider";
-import { EMBED_SIZE_MAX, clampEmbedSize } from "../embeds/model";
 import { holdContainerDrafts } from "./containers/bind";
 import { embedOpener, toolbarCommands, type ToolbarPrompt, type ToolbarTarget } from "./blockToolbarActions";
 
@@ -109,23 +106,6 @@ function targetOf(widget: HTMLElement, node: HTMLElement): ToolbarTarget | null 
   const editor = widget.closest<HTMLElement>(".cm-editor");
   const view = editor && EditorView.findFromDOM(editor);
   return view ? { view, widget, node } : null;
-}
-
-function CanvasSizePrompt({ prompt, onClose }: { prompt: ToolbarPrompt; onClose: () => void }) {
-  const { t } = useT();
-  const [width, setWidth] = useState(() =>
-    clampEmbedSize({ width: Number(prompt.value) || EMBED_SIZE_MAX })?.width ?? EMBED_SIZE_MAX,
-  );
-  return (
-    <Modal open size="sm" title={prompt.title} onClose={onClose} footer={<>
-      <Button variant="secondary" size="sm" onClick={onClose}>{t["common.cancel"]}</Button>
-      <Button variant="primary" size="sm" onClick={() => { prompt.write(String(width)); onClose(); }}>
-        {t["common.save"]}
-      </Button>
-    </>}>
-      <EmbedSizeSlider width={width} label={prompt.title} onChange={setWidth} />
-    </Modal>
-  );
 }
 
 export function useBlockToolbar(
@@ -456,8 +436,7 @@ export function useBlockToolbar(
   return {
     docked,
     floating: toolbar ? <>{measurement}{!docked && createPortal(toolbar, document.body)}</> : null,
-    dialog: prompt?.size ? <CanvasSizePrompt prompt={prompt} onClose={closePrompt} /> :
-      prompt ? <PromptModal open title={prompt.title} initialValue={prompt.value}
+    dialog: prompt ? <PromptModal open title={prompt.title} initialValue={prompt.value}
         onSubmit={prompt.write} onClose={closePrompt}
         secondaryAction={prompt.clear ? { label: t["blockToolbar.clearCaption"], onClick: () => {
           prompt.clear?.();

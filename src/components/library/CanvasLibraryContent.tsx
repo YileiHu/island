@@ -1,3 +1,6 @@
+import { usePageScroll } from "../../lib/workspace/usePageScroll";
+import { useObjectActions } from "../../lib/useObjectActions";
+import { queryCanvases } from "../../lib/objectViews";
 import { DndContext, PointerSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import type { HTMLAttributes, ReactNode } from "react";
 import { useDragClickGuard } from "../../lib/useDragClickGuard";
@@ -10,7 +13,7 @@ import PromptModal from "../PromptModal";
 import { whiteboardsRoot } from "../../lib/api";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Pin, PinOff, FolderMinus, FolderOpen, Frame, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, ChevronRight, Pin, PinOff, FolderMinus, FolderOpen, Frame, Pencil, Plus, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { renameCanvasFile } from "../../lib/canvas/rename";
@@ -31,7 +34,7 @@ import LibraryTitle from "./LibraryTitle";
 import RenameModal from "../RenameModal";
 import SelectModeButton from "../SelectModeButton";
 import { Skeleton } from "../Skeleton";
-import { searchTerms, searchScore } from "../../shared/search";
+import { searchTerms } from "../../shared/search";
 import { useMultiSelect } from "../../lib/useMultiSelect";
 import CreateCanvasModal from "../canvas/CreateCanvasModal";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
@@ -94,7 +97,8 @@ export default function CanvasLibraryContent() {
   const relativeTime = useMemo(() => new Intl.RelativeTimeFormat(lang, { numeric: "auto" }), [lang]);
   const showToast = useToast();
   const splitMenu = useSplitMenu();
-  const { openDoc, state, updateDoc, flushTab, invalidateDocs } = useWorkspace();
+  const { openFile } = useObjectActions();
+  const { state, updateDoc, flushTab, invalidateDocs } = useWorkspace();
   const { canvas, canvasGroups } = useLibraryData();
   const vaultPath = whiteboardsRoot;
   const { loaded: groupsLoaded, groups, collapsed, setCollapsedSections, toggleSection, pinned, togglePin, movePath, removePath, removePaths, resolveFile } = canvasGroups;
@@ -108,7 +112,7 @@ export default function CanvasLibraryContent() {
   const [deleteTarget, setDeleteTarget] = useState<CanvasFile | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const openCanvasFile = (file: CanvasFile) => {
-    openDoc(makeCanvasDoc(vaultPath, file.path, file.title));
+    openFile(makeCanvasDoc(vaultPath, file.path, file.title));
   };
 
   const lastEdited = useMemo(() => canvas.files.reduce<CanvasFile | null>(
@@ -127,14 +131,15 @@ export default function CanvasLibraryContent() {
   const terms = useMemo(() => searchTerms(query), [query]);
   const filtering = terms.length > 0;
   const collectionScrollRef = useRef<HTMLDivElement>(null);
+  usePageScroll(collectionScrollRef, canvas.loaded && groupsLoaded && !filtering && (groups.length || canvas.files.length)
+    ? "canvas:" + normalizePath(vaultPath) : null);
   const sections = useMemo(() => {
     const result: BoardSection[] = [];
-    const sorted = [...canvas.files].sort((a, b) => b.modifiedAt - a.modifiedAt);
+    const sorted = queryCanvases(canvas.files, terms);
     const fixed: string[] = [];
     const buckets = new Map<string, string[]>(groups.map(group => [group.id, []]));
     const rest: string[] = [];
     for (const file of sorted) {
-      if (filtering && searchScore(terms, file.title, "") < 0) continue;
       const rel = relativePathInsideVault(file.path, vaultPath);
       if (!rel) continue;
       const group = canvasGroups.findGroupForCanvas(file.path);
@@ -270,7 +275,7 @@ export default function CanvasLibraryContent() {
         icon: fixed ? <PinOff size={14} /> : <Pin size={14} />, onClick: () => togglePin(rel) });
     }
     const destinations = groups.filter(group => group.id !== groupId);
-    if (destinations.length) items.push({ label: t["canvas.move"], children: destinations.map(group => ({
+    if (destinations.length) items.push({ label: t["canvas.move"], icon: <ArrowRightLeft size={14} />, children: destinations.map(group => ({
       label: group.name, onClick: () => movePath(rel, group.id),
     })) });
     if (groupId) {
@@ -482,7 +487,7 @@ export default function CanvasLibraryContent() {
             const rel = relativePathInsideVault(path, vaultPath);
             if (creating && rel) movePath(rel, creating);
             if (collapsed.includes(creating || "rest")) toggleSection(creating || "rest");
-            openDoc(makeCanvasDoc(vaultPath, path, title));
+            openFile(makeCanvasDoc(vaultPath, path, title));
           }}
           onClose={() => setCreating(null)}
         />

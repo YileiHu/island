@@ -6,12 +6,12 @@ import type { BlockRef, CodeBlockRef } from "../blockModel";
 import { isCodeFolded } from "../blockState";
 import { copyText, setCodeLanguage, toggleCodeFoldAt } from "../blockActions";
 import { COMMON_CODE_LANGUAGES } from "../codeLanguages";
-import type { ContainerSpec } from "./types";
+import type { BlockSpec } from "./types";
 import { runContainerCommand } from "../containerCommand";
 
 const icon = (Icon: LucideIcon) => createElement(Icon, { size: 14 });
 
-export const codeContainer: ContainerSpec = {
+export const codeContainer: BlockSpec = {
   kind: "code",
   presentation: "caption",
   primaryCommands: ["language", "copy-code"],

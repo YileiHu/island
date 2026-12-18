@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { type queryToday } from "../../lib/objectViews";
+import { useState } from "react";
 import { CheckCircle2, ChevronDown, ChevronRight, Trash2 } from "lucide-react";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
@@ -9,15 +10,14 @@ import GrowthSectionHeading from "./GrowthSectionHeading";
 import { seasonTitleStyle } from "../../lib/displayTitle";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import { dateKey } from "../../lib/dates";
-import { bucketGrowthTasks, type GrowthTaskBuckets } from "../../lib/taskDates";
+import { type GrowthTaskBuckets } from "../../lib/taskDates";
 import type { PaletteColor } from "../../lib/colors";
-import type { GrowthTask, GrowthTasksPayload } from "../../shared/models";
+import type { GrowthTask } from "../../shared/models";
 import GrowthTaskRow from "./GrowthTaskRow";
 import { useGrowthTaskActions } from "./useGrowthTaskActions";
 
 interface Props {
-  tasks: GrowthTasksPayload;
+  result: ReturnType<typeof queryToday>;
   /** Domain colour per linked capability, so task badges match the capability page. */
   capabilityColors: Map<number, PaletteColor>;
   onOpenTask: (task: GrowthTask) => void;
@@ -35,7 +35,7 @@ const GROUP_KEYS = ["overdue", "today", "soon", "later", "undated"] as const;
  * the same here and in a capability's related list.
  */
 export default function GrowthTasksCard({
-  tasks,
+  result,
   capabilityColors,
   onOpenTask,
   onDeleteTask,
@@ -50,8 +50,7 @@ export default function GrowthTasksCard({
   const [clearingCompleted, setClearingCompleted] = useState(false);
   const { togglingIds, toggle } = useGrowthTaskActions(onChanged, onTaskToggled);
 
-  const today = dateKey(new Date());
-  const buckets = useMemo(() => bucketGrowthTasks(tasks.open, today), [tasks.open, today]);
+  const { tasks, today, buckets } = result;
 
   const add = async () => {
     const clean = title.trim();

@@ -7,8 +7,8 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**135**（invoke 123 / event 12）
-- main 处理器：**123**
+- Renderer 方法：**140**（invoke 128 / event 12）
+- main 处理器：**128**
 - main 推送事件：**12**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
@@ -28,6 +28,12 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `setVaultPath` | `vault:set-path` | renderer → main | vaultPath: string | ✓ |
 | `unwatchVault` | `vault:unwatch-path` | renderer → main | vaultPath: string | ✓ |
 | `getNoteList` | `vault:list-brief` | renderer → main | vaultPath: string | ✓ |
+| `objectRelations` | `objects:relations` | renderer → main | target: ObjectTarget, rebuild: boolean | ✓ |
+| `relateObjects` | `objects:relate` | renderer → main | a: string, b: string, remove: boolean | ✓ |
+| `relationBackup` | `objects:relation-backup` | renderer → main | operation: "export" \| "import", title: string | ✓ |
+| `copyObjectLink` | `objects:copy-link` | renderer → main | location: FileObjectLocation, ref?: FileObjectRef | ✓ |
+| `followObjectLink` | `objects:follow-link` | renderer → main | ref: FileObjectRef | ✓ |
+| `resolveFileObject` | `objects:resolve-file` | renderer → main | location: FileObjectLocation, ref?: FileObjectRef | ✓ |
 | `restoreVaultFiles` | `vault:restore-files` | renderer → main | vaultPath: string, paths: string[] | ✓ |
 | `getVaultLibrarySummary` | `vault:library-summary` | renderer → main | vaultPath: string, indexFirst = false | ✓ |
 | `searchNotes` | `vault:search` | renderer → main | vaultPath: string, query: string | ✓ |
@@ -208,7 +214,6 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `openPdfRepo` | `pdf:open-repo` | renderer → main | repoPath: string | ✓ |
 | `rescanPdfs` | `pdf:rescan` | renderer → main | — | ✓ |
 | `listPdfs` | `pdf:list` | renderer → main | — | ✓ |
-| `resolvePdfEmbed` | `pdf:resolve-embed` | renderer → main | target: string | ✓ |
 | `savePdfCover` | `pdf:save-cover` | renderer → main | id: number, jpeg: Uint8Array, pageCount: number \| null | ✓ |
 | `choosePdfCover` | `pdf:choose-cover` | renderer → main | id: number | ✓ |
 | `resetPdfCover` | `pdf:reset-cover` | renderer → main | id: number | ✓ |

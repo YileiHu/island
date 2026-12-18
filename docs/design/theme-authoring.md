@@ -211,8 +211,8 @@ danger 是动作而不是可持续选中态，**不参与 active**；`.theme-hov
 
 **字段 focus（`focus`）**：可选 `{ color, textureOpacity }`，渲染成 `--focus-border-color` / `--focus-texture-opacity`。GENESIS 使用 2px 视觉青色边框 + active 按钮同款的 3px/1px 青色方阵纹理（8%）；不画四角、不叠金色内环。其他主题没有 `focus` 时保留视觉 2px 强调色边框，不加 ring。
 
-侧栏行的 hover / 选中底由 `SidebarNavigation` 自己用 `accent` 和主题圆角绘制玻璃，不再消费 `fx`：
-未选中行悬停用更淡的玻璃面，选中底在组内滑移。
+侧栏行的 hover / 选中底由 `SidebarNavigation` 里的行自己用 `accent` 和主题圆角绘制玻璃，不再消费 `fx`：
+未选中行悬停用更淡的玻璃面，选中行（`aria-current="page"`）用满强度渐变与左侧强调条，高亮画在按钮盒子内，切换时整层淡入淡出。
 
 数值全部在 `normalizeThemeFx()` 里夹取，未知 kind / 非 hex 颜色在模块加载时直接报错。
 

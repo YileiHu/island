@@ -1,3 +1,4 @@
+import { draggedObject, parseObjectUri, type ObjectTarget } from "../../lib/objectLinks";
 import { Compartment, EditorSelection, EditorState, Extension, Prec } from "@codemirror/state";
 import { EditorView, dropCursor, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
@@ -6,6 +7,7 @@ import { search, searchKeymap } from "@codemirror/search";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { tags as t } from "@lezer/highlight";
+import { isInCode } from "./embedBlockModel";
 import { livePreview, type LivePreviewHooks } from "./livePreview";
 import { tableTab } from "./blockActions";
 import { blockSession } from "./blockState";
@@ -191,9 +193,18 @@ export interface EditorOptions {
 
 export function buildExtensions(hooks: LivePreviewHooks & {
   onSave: () => void;
+  onQuickReference?: (view: EditorView, from: number, to: number, embed: boolean) => void;
+  onObjectLink?: (source: string | ObjectTarget, alias: string) => Promise<string | undefined>;
   // Saves the attachment and returns the markdown snippet to insert, or null on failure
   onPasteImage?: (file: File) => Promise<string | null>;
 }, options: EditorOptions): Extension[] {
+  function insertLink(view: EditorView, source: string | ObjectTarget, from: number, to: number) {
+    const doc = view.state.doc;
+    void hooks.onObjectLink?.(source, doc.sliceString(from, to)).then(insert => {
+      if (!insert || !view.dom.isConnected || view.state.doc !== doc) return;
+      view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: "input.paste" });
+    });
+  }
   return [
     // Tell CM6 which surface the editor sits on so every base-theme default
     // (gutters, panels, selection fallbacks) resolves to the right variants
@@ -216,10 +227,28 @@ export function buildExtensions(hooks: LivePreviewHooks & {
     syntaxHighlighting(highlightStyle),
     editorTheme,
     livePreview(hooks),
+    EditorView.updateListener.of(update => {
+      if (!hooks.onQuickReference || !update.docChanged || update.view.composing
+        || !update.transactions.some(tr => tr.isUserEvent("input.type"))) return;
+      const { doc, selection } = update.state;
+      const { head, empty } = selection.main;
+      if (!empty || head < 2 || doc.sliceString(head - 2, head) !== "[[") return;
+      const embed = head >= 3 && doc.sliceString(head - 3, head - 2) === "!";
+      const from = head - (embed ? 3 : 2);
+      if (isInCode(update.state, head - 1) || (from && doc.sliceString(from - 1, from) === "\\")) return;
+      hooks.onQuickReference(update.view, from, head, embed);
+    }),
     // Paste an image from the clipboard: onPasteImage saves it and returns
     // the ready-to-insert Wiki embed syntax.
     EditorView.domEventHandlers({
       paste: (event, view) => {
+        const uri = event.clipboardData?.getData("text/plain").trim();
+        if (hooks.onObjectLink && uri && parseObjectUri(uri) && !isInCode(view.state, view.state.selection.main.from)) {
+          event.preventDefault();
+          const { from, to } = view.state.selection.main;
+          insertLink(view, uri, from, to);
+          return true;
+        }
         const saveImage = hooks.onPasteImage;
         const images = Array.from(event.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
         if (saveImage && images.length > 0) {
@@ -244,7 +273,20 @@ export function buildExtensions(hooks: LivePreviewHooks & {
         return false;
       },
       // Dropping image files into the editor works like pasting them
+      dragover: event => {
+        if (!hooks.onObjectLink || !event.dataTransfer || !draggedObject(event.dataTransfer)) return false;
+        event.preventDefault();
+        return true;
+      },
       drop: (event, view) => {
+        const target = event.dataTransfer && draggedObject(event.dataTransfer, true);
+        if (target) {
+          event.preventDefault();
+          event.stopPropagation();
+          const pos = view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
+          if (hooks.onObjectLink) insertLink(view, target, pos, pos);
+          return true;
+        }
         const saveImage = hooks.onPasteImage;
         const images = Array.from(event.dataTransfer?.files ?? []).filter((f) => f.type.startsWith("image/"));
         if (images.length === 0) return false;

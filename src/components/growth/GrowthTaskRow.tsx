@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { ObjectActions } from "../../lib/useObjectActions";
 import { Check, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import Spinner from "../Spinner";
 import Badge from "../Badge";
@@ -68,6 +70,7 @@ export default function GrowthTaskRow({
   onDelete,
 }: Props) {
   const { t, lang } = useT();
+  const actions = useContext(ObjectActions);
   const completed = task.completedAt !== null;
   const range = taskDateRange(task);
   const overdue = !completed && isTaskOverdue(task);
@@ -86,6 +89,7 @@ export default function GrowthTaskRow({
       onPrimaryClick={onOpen}
       tooltip={task.notes.trim() || task.title}
       menuItems={[
+        ...(actions?.taskMenu(task) ?? []),
         {
           label: t["menu.edit"],
           icon: <Pencil size={14} />,
