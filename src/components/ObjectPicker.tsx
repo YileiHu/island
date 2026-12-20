@@ -13,7 +13,7 @@ import { useFileHits, useNoteMembership, useSearchInput, useSearchSources } from
 import { normalizePath, toRelativePath } from "../lib/paths";
 import { useWorkspace } from "../lib/workspace/WorkspaceProvider";
 import { makeCanvasDoc, makeNoteDoc, makePdfDoc, makeSystemTab, type NoteDocTab, type WorkspaceTab } from "../lib/workspace/types";
-import { fileTarget, objectKey, objectKindLabel } from "../lib/objects";
+import { fileTarget, objectKey, objectKindIcon, objectKindLabel } from "../lib/objects";
 import type { FileObjectLocation, ObjectRef } from "../shared/models";
 import { searchScore, searchTerms } from "../shared/search";
 import Button from "./Button";
@@ -29,9 +29,11 @@ import Spinner from "./Spinner";
 
 export const OBJECT_PICKER_WIDTH = "680px";
 
-const categories = ["note", "canvas", "pdf", "growth", "task", "actions"] as const;
-type Category = typeof categories[number] | "url";
+const categories = ["note", "canvas", "pdf", "capability", "challenge", "artifact", "season", "task", "actions"] as const;
+type Category = typeof categories[number] | "growth" | "url";
 const icons: Record<Category, LucideIcon> = {
+  capability: objectKindIcon("capability"), challenge: objectKindIcon("challenge"),
+  artifact: objectKindIcon("artifact"), season: objectKindIcon("season"),
   note: FileText, canvas: LayoutDashboard, pdf: FileText, growth: Target, task: CheckSquare, actions: Command, url: Search,
 };
 interface Result {
@@ -41,6 +43,7 @@ interface Result {
   detail: string;
   label?: string;
   score: number;
+  locations?: { field: string; childId?: string; offset: number }[];
   action?: () => void;
   target?: ObjectTarget;
 }
@@ -49,6 +52,7 @@ interface PickerProps {
   input: RefObject<HTMLInputElement | null>;
   close: () => void;
   excludeCanvas?: string;
+  filesOnly?: boolean;
   onReference?: (uri: string, title: string) => void;
   onUrl?: (url: string) => void;
 }
@@ -72,12 +76,14 @@ export default function ObjectPicker(props: PickerProps) {
   return <PickerPanel key={epoch} {...props} />;
 }
 
-function PickerPanel({ input, close, excludeCanvas, onReference, onUrl }: PickerProps) {
+function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference, onUrl }: PickerProps) {
   const picker = !!onReference;
+  const category = (kind: Parameters<typeof objectKindIcon>[0]): Category =>
+    picker && (kind === "capability" || kind === "challenge" || kind === "artifact" || kind === "season") ? "growth" : kind;
   const listId = useId();
   const prefix = listId + "-hit-";
   const lock = useVaultLock();
-  const options: Category[] = onReference
+  const options: Category[] = filesOnly ? ["note", "canvas", "pdf"] : onReference
     ? ["note", "canvas", "pdf", "growth", "task", ...(onUrl ? ["url" as const] : [])]
     : [...categories];
   const [url, setUrl] = useState("");
@@ -137,7 +143,9 @@ function PickerPanel({ input, close, excludeCanvas, onReference, onUrl }: Picker
   }, [browseFiles, vaults, lock.epoch]);
   const labels = {
     url: t["canvas.pickUrl"], note: t["insert.note"], canvas: t["insert.canvas"], pdf: t["global.pdf"],
-    growth: t["nav.growth"], task: t["settings.growthCountTasks"], actions: t["global.actions"], recent: t["global.recent"],
+    capability: objectKindLabel(t, "capability"), challenge: objectKindLabel(t, "challenge"),
+    artifact: objectKindLabel(t, "artifact"), season: objectKindLabel(t, "season"),
+    growth: t["nav.growth"], task: t["growth.challenge.tasks"], actions: t["global.actions"], recent: t["global.recent"],
   };
   const waiting = (browseFiles && !browse) || composing || (!!raw && (!query || (includeNames && !names)
     || (includeBodies && !bodies)))
@@ -147,10 +155,11 @@ function PickerPanel({ input, close, excludeCanvas, onReference, onUrl }: Picker
   const groups = useMemo(() => {
     const hits = new Map<string, Result>();
     const add = (type: Category, key: string, title: string, detail: string, operation: ObjectTarget | (() => void),
-      label?: string, score?: number) => {
+      label?: string, score?: number, locations?: Result["locations"]) => {
+      if (filesOnly && type !== "note" && type !== "canvas" && type !== "pdf") return;
       if ((filter && filter !== type) || hits.has(key) || (picker && type === "actions")) return;
       const rank = score ?? searchScore(terms, title, detail);
-      if (rank >= 0) hits.set(key, { key, type, title, detail, ...(typeof operation === "function" ? { action: operation } : { target: operation }), label, score: rank });
+      if (rank >= 0) hits.set(key, { key, type, title, detail, ...(typeof operation === "function" ? { action: operation } : { target: operation }), label, locations, score: rank });
     };
     const navigate = (ref: ObjectRef | FileObjectLocation, hint?: FileObjectLocation) => ({ ref, hint });
     const file = (tab: WorkspaceTab, score: number, snippet?: string) => {
@@ -170,13 +179,13 @@ function PickerPanel({ input, close, excludeCanvas, onReference, onUrl }: Picker
     if (!raw && !commands) {
       for (const key of recentRecords) {
         const item = catalog.get(key);
-        if (item) add(item.ref.kind === "task" ? "task" : "growth", key, item.title, item.detail ?? "",
+        if (item) add(category(item.ref.kind), key, item.title, item.detail ?? "",
           navigate(item.ref), item.ref.kind === "season" ? t["growth.season.switcher"] : undefined, 0);
       }
       for (const tab of recent) {
         if (tab.kind === "growth") {
           const item = actions.recentRecord(tab);
-          if (item) add("growth", objectKey(item.ref), item.title, "", navigate(item.ref), objectKindLabel(t, item.ref.kind), 0);
+          if (item) add(category(item.ref.kind), objectKey(item.ref), item.title, "", navigate(item.ref), objectKindLabel(t, item.ref.kind), 0);
         } else if (tab.kind === "pdf") {
           const doc = pdf.documents.find(d => normalizePath(d.repoPath) === normalizePath(tab.repoPath)
             && normalizePath(d.relPath) === normalizePath(tab.relPath));
@@ -204,13 +213,39 @@ function PickerPanel({ input, close, excludeCanvas, onReference, onUrl }: Picker
         add("pdf", "pdf:" + doc.id, doc.title, doc.relPath, navigate({ kind: "pdf", root: doc.repoPath, path: doc.path }));
       }
     }
-    if ((query || picker) && !commands) {
-      for (const { ref, title, detail, task } of catalog.values()) {
+    if (!filesOnly && (query || picker) && !commands) {
+      for (const { ref, title, detail, task, fields } of catalog.values()) {
         if (!("uid" in ref)) continue;
         const label = ref.kind === "task"
           ? task?.completedAt ? t["growth.tasks.completed"] : task?.scheduledDate ?? undefined
           : objectKindLabel(t, ref.kind);
-        add(ref.kind === "task" ? "task" : "growth", objectKey(ref), title, detail ?? "", navigate(ref), label);
+        const type = category(ref.kind);
+        if (filter && filter !== type) continue;
+        if (picker || !terms.length || !fields) {
+          add(type, objectKey(ref), title, detail ?? "", navigate(ref), label);
+          continue;
+        }
+        const rank = searchScore(terms, title, "");
+        const remaining = terms.filter(term => !title.toLowerCase().includes(term));
+        const matches = fields.flatMap(({ field, childId, lower, text, summary }) => {
+          const offset = terms.reduce((first, term) => {
+            const index = lower.indexOf(term);
+            return index < 0 ? first : Math.min(first, index);
+          }, Infinity);
+          return Number.isFinite(offset) ? [{ field, childId, offset, text, lower, summary }] : [];
+        });
+        if (!remaining.every(term => matches.some(match => match.lower.includes(term)))) continue;
+        const best = matches.find(match => remaining.every(term => match.lower.includes(term))) ??
+          matches.find(match => remaining.some(term => match.lower.includes(term))) ?? matches[0];
+        let snippet = detail ?? "";
+        if (best) {
+          const start = Math.max(0, best.offset - 32);
+          const excerpt = best.text.slice(start, start + 120).replace(/\s+/g, " ");
+          snippet = [t[`relations.${best.field}`], best.childId?.slice(0, 8), (start ? "…" : "") + excerpt].filter(Boolean).join(" · ");
+        }
+        add(type, objectKey(ref), title, snippet, navigate(ref), label,
+          rank >= 0 ? rank : remaining.every(term => matches.some(m => m.summary && m.lower.includes(term))) ? 3 : 4,
+          matches.map(({ field, childId, offset }) => ({ field, childId, offset })));
       }
     }
     if (!picker) {
@@ -237,7 +272,7 @@ function PickerPanel({ input, close, excludeCanvas, onReference, onUrl }: Picker
       const count = filter ? limit : key === "recent" ? 6 : 4;
       return { key, total: list.length, rows: list.slice(0, count), more: list.length > count, capped: list.length >= limit };
     }).sort((a, b) => a.rows[0].score - b.rows[0].score);
-  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, recentRecords, files, names, bodies, actions, catalog, pdf.documents, vaults, openDoc, t, limit, uri, linking, browseFiles, browse, picker, excludeCanvas, canvas.files, lock]);
+  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, recentRecords, files, names, bodies, actions, catalog, pdf.documents, vaults, openDoc, t, limit, uri, linking, browseFiles, browse, picker, filesOnly, excludeCanvas, canvas.files, lock]);
 
   const rows = groups.flatMap(group => group.rows);
   const { positions, current, activeId, onKeyDown, reset } = useSearchNavigation(
@@ -273,7 +308,7 @@ function PickerPanel({ input, close, excludeCanvas, onReference, onUrl }: Picker
   }
   const parsed = parseObjectUri(uri);
   const canFollow = !!parsed && !commands && ("uid" in parsed
-    ? (!filter || filter === (parsed.kind === "task" ? "task" : "growth"))
+    ? !filesOnly && (!filter || filter === category(parsed.kind))
     : !filter || filter === parsed.kind);
   async function submitLink() {
     if (!parsed || !canFollow) return actions.report(null);

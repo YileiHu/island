@@ -37,7 +37,6 @@ import { relKey, type PdfDocument, type PdfSort } from "../pdf/types";
 
 interface Props {
   cols: ReturnType<typeof usePdfCollections>;
-  onOpenSettings: () => void;
 }
 
 interface ConfirmState {
@@ -48,7 +47,6 @@ interface ConfirmState {
 
 export default function PdfLibraryContent({
   cols,
-  onOpenSettings,
 }: Props) {
   const { t } = useT();
   const showToast = useToast();
@@ -63,6 +61,14 @@ export default function PdfLibraryContent({
   const selectedCollection = cols.selected;
   usePageScroll(gridScrollRef, !cols.loaded || !pdf.repoExists ? null
     : JSON.stringify(["pdf", pdf.repoPath, cols.selectedId, pdf.search]));
+  const importPdfs = async () => {
+    try {
+      const count = await window.desktop.importManagedPdfs();
+      if (count) showToast(t["root.imported"].replace("{count}", String(count)));
+    } catch {
+      showToast(t["root.importError"], "error");
+    }
+  };
   const rescan = () => { void pdf.rescan().catch(() => showToast(t["pdf.rescanFailed"], "error")); };
 
   // Drop collection membership for paths the last scan no longer returns.
@@ -255,6 +261,9 @@ export default function PdfLibraryContent({
           active={pdfSelection.active}
           onToggle={pdfSelection.active ? pdfSelection.exit : pdfSelection.enter}
         />
+          <Button variant="primary" size="xs" onClick={() => void importPdfs()}>
+            <FolderOpen size={14} />{t["root.importPdfs"]}
+          </Button>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -278,43 +287,18 @@ export default function PdfLibraryContent({
     );
   }
 
-  if (!pdf.repoPath) {
-    return (
-      <EmptyState
-        size="module"
-        fill
-        icon={<BookOpen size={40} strokeWidth={1.2} className="text-faint" />}
-        title={t["pdf.noRepoTitle"]}
-        description={t["pdf.noRepoDesc"]}
-        actions={<>
-          <Button variant="primary" size="sm" onClick={() => { void pdf.chooseRepo(); }}>
-            <FolderOpen size={16} />
-            {t["pdf.chooseRepo"]}
-          </Button>
-          <Button variant="secondary" size="sm" onClick={onOpenSettings}>
-            {t["pdf.goSettings"]}
-          </Button>
-        </>}
-      />
-    );
-  }
-
-  if (!pdf.repoExists) {
+  if (!pdf.repoPath || !pdf.repoExists) {
     return (
       <EmptyState
         size="module"
         fill
         icon={<AlertTriangle size={32} className="text-warning" />}
         title={t["pdf.repoMissing"]}
-        description={t["pdf.repoMissingDesc"].replace("{path}", pdf.repoPath)}
+        description={t["root.folderUnreadable"].replace("{path}", pdf.repoPath || "PDFs")}
         actions={<>
           <Button variant="primary" size="sm" onClick={rescan}>
             <RefreshCw size={15} />
             {t["pdf.retry"]}
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => { void pdf.chooseRepo(); }}>
-            <FolderOpen size={16} />
-            {t["pdf.changeRepo"]}
           </Button>
         </>}
       />

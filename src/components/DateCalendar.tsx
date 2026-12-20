@@ -70,11 +70,9 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
 
   const cells = useMemo(() => {
     const offset = (new Date(cursor.year, cursor.month, 1).getDay() - weekStart + 7) % 7;
-    const days = new Date(cursor.year, cursor.month + 1, 0).getDate();
-    const list: (number | null)[] = Array<number | null>(offset).fill(null);
-    for (let d = 1; d <= days; d += 1) list.push(d);
-    while (list.length % 7 !== 0) list.push(null);
-    return list;
+    return Array.from({ length: 42 }, (_, index) =>
+      new Date(cursor.year, cursor.month, 1 - offset + index),
+    );
   }, [cursor, weekStart]);
 
   const label = new Date(cursor.year, cursor.month, 1).toLocaleDateString(locale, {
@@ -119,25 +117,25 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
 
   return (
     <div className="select-none">
-      <div className="mb-1 flex items-center gap-1">
+      <div className="mb-2 flex items-center gap-1">
         <Button
           variant="ghost"
-          size="icon-xs"
-          aria-label={prevLabel}
+          size="icon-sm"
+          title={prevLabel}
           onClick={() => shift(-1)}
         >
           <ChevronLeft size={15} />
         </Button>
         <div className="flex flex-1 justify-center">
           {view === "years" ? (
-            <span className="px-2 py-0.5 text-control font-medium text-secondary tabular-nums">
+            <span className="px-2 py-0.5 text-body font-medium text-primary tabular-nums">
               {yearRange}
             </span>
           ) : (
             <button
               type="button"
               onClick={() => (view === "days" ? setView("months") : openYears())}
-              className="rounded-chip px-2 py-0.5 text-control font-medium tabular-nums text-secondary transition-colors hover:bg-hover hover:text-primary"
+              className="rounded-chip px-2 py-0.5 text-body font-medium tabular-nums text-primary transition-colors hover:bg-hover"
             >
               {view === "days" ? label : yearLabel}
             </button>
@@ -145,8 +143,8 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
         </div>
         <Button
           variant="ghost"
-          size="icon-xs"
-          aria-label={nextLabel}
+          size="icon-sm"
+          title={nextLabel}
           onClick={() => shift(1)}
         >
           <ChevronRight size={15} />
@@ -160,9 +158,9 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
               {name}
             </div>
           ))}
-          {cells.map((day, i) => {
-            if (day === null) return <div key={`e${i}`} className="h-8" />;
-            const key = dateKey(new Date(cursor.year, cursor.month, day));
+          {cells.map(date => {
+            const key = dateKey(date);
+            const outsideMonth = date.getMonth() !== cursor.month;
             const isSelected = key === value;
             const isToday = key === todayKey;
             const isDisabled = disabledDates?.has(key) ?? false;
@@ -171,6 +169,9 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
                 <button
                   type="button"
                   disabled={isDisabled}
+                  aria-label={key}
+                  aria-current={isToday ? "date" : undefined}
+                  aria-pressed={isSelected}
                   onClick={() => onChange(key)}
                   className={`flex h-8 w-8 items-center justify-center rounded-full text-control tabular-nums transition-colors ${
                     isDisabled
@@ -178,11 +179,13 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
                       : isSelected
                         ? "bg-[var(--accent)] font-medium text-[var(--on-accent)]"
                         : isToday
-                          ? "bg-[var(--accent-muted)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--on-accent)]"
-                          : "text-secondary hover:bg-[var(--accent-muted)] hover:text-primary"
+                          ? "relative text-[var(--accent-text)] hover:bg-[var(--accent-muted)] after:absolute after:bottom-0.5 after:size-1 after:rounded-full after:bg-current"
+                          : outsideMonth
+                            ? "text-faint hover:bg-[var(--accent-muted)] hover:text-primary"
+                            : "text-secondary hover:bg-[var(--accent-muted)] hover:text-primary"
                   }`}
                 >
-                  {day}
+                  {date.getDate()}
                 </button>
               </div>
             );

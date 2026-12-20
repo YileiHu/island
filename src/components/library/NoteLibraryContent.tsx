@@ -428,7 +428,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
         fill
         icon={<FolderX size={36} className="text-faint" />}
         title={t["vault.vaultNotFound"]}
-        description={t["vault.vaultNotFoundDesc"].replace("{path}", vaultPath)}
+        description={t["root.folderUnreadable"].replace("{path}", vaultPath)}
         actions={<Button variant="secondary" size="sm" onClick={reload}>{t["vault.retry"]}</Button>}
       />
     );

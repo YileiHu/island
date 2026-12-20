@@ -10,7 +10,7 @@ import { resolveAppearance } from "./src/shared/themes";
 import zh from "./src/i18n/zh";
 import en from "./src/i18n/en";
 
-// First launch and older appearance snapshots lack the illustration colours.
+// Fallback for the data-root picker, before a database has been opened.
 function initialPalette(mode: "dark" | "light") {
   const { variant, theme } = resolveAppearance(null, mode, false);
   return `html[data-mode="${mode}"] {
@@ -29,7 +29,7 @@ const splash = renderToStaticMarkup(createElement(SplashScreen, {
   ],
 }), { identifierPrefix: "startup-" });
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [
     react(),
     {
@@ -37,8 +37,9 @@ export default defineConfig({
       transformIndexHtml: {
         order: "pre",
         handler(html) {
+          const appearance = readFileSync(path.resolve(__dirname, "src/appearanceBoot.js"), "utf8");
           const motion = readFileSync(path.resolve(__dirname, "src/motionBoot.js"), "utf8");
-          html = html.replace("<head>", () => `<head><script>${motion}</script>`);
+          html = html.replace("<head>", () => `<head><script>${appearance}\n${motion}</script>`);
           if (!html.includes("<!-- island-startup -->")) return html;
           const css = readFileSync(path.resolve(__dirname, "src/components/splash.css"), "utf8");
           return html
@@ -53,6 +54,8 @@ export default defineConfig({
         vite: {
           build: {
             outDir: "dist-electron",
+            // Only the first production build cleans this shared directory. Preload runs second.
+            emptyOutDir: command === "build",
             rollupOptions: {
               external: ["better-sqlite3", "electron"],
             },
@@ -121,4 +124,4 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
-});
+}));

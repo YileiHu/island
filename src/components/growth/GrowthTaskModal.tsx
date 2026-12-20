@@ -112,14 +112,13 @@ export default function GrowthTaskModal({
     });
     const bySeason = new Map<string, { value: string; label: string }[]>();
     for (const challenge of visible) {
-      const label =
-        challenge.seasonTitle.trim() || t["growth.challenge.noSeason"];
+      const label = challenge.seasonTitle;
       const rows = bySeason.get(label) ?? [];
       rows.push({ value: String(challenge.id), label: challenge.title });
       bySeason.set(label, rows);
     }
     return [...bySeason.entries()].map(([label, options]) => ({ label, options }));
-  }, [challenges, capabilityId, challengeId, currentSeasonId, t]);
+  }, [challenges, capabilityId, challengeId, currentSeasonId]);
 
   const applyChallenge = (next: string) => {
     setChallengeId(next);
@@ -178,16 +177,16 @@ export default function GrowthTaskModal({
       };
       if (task) {
         await window.desktop.updateGrowthTask(task.id, {
+          ...(notes !== task.notes ? { notes, expectedNotes: task.notes } : {}),
           title,
-          notes,
           ...payloadLinks,
           ...payloadDates,
         });
       } else {
         await window.desktop.addGrowthTask({
+          notes,
           relatedUri,
           title,
-          notes,
           ...payloadLinks,
           ...payloadDates,
         });
@@ -247,7 +246,7 @@ export default function GrowthTaskModal({
           </p>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-x-3 gap-y-5">
           <label className="block min-w-0 space-y-1">
             <span className="block text-caption text-muted">{t["growth.tasks.start"]}</span>
             <DateField className="w-full" value={scheduledDate} onChange={applyStartDate} />
@@ -256,13 +255,12 @@ export default function GrowthTaskModal({
             <span className="block text-caption text-muted">{t["growth.tasks.due"]}</span>
             <DateField className="w-full" value={dueDate} onChange={applyDueDate} />
           </label>
-        </div>
 
-        <div className="space-y-3 rounded-control bg-hover/50 p-3">
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <span className="block text-caption text-muted">{t["growth.tasks.capability"]}</span>
             <SelectButton
               value={capabilityId}
+              cascade
               groups={groups}
               emptyLabel={t["growth.tasks.capabilityNone"]}
               onChange={applyCapability}
@@ -270,10 +268,11 @@ export default function GrowthTaskModal({
               placeholder={t["growth.tasks.capabilityNone"]}
             />
           </div>
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <span className="block text-caption text-muted">{t["growth.tasks.challenge"]}</span>
             <SelectButton
               value={challengeId}
+              cascade
               groups={challengeGroups}
               emptyLabel={t["growth.tasks.challengeNone"]}
               onChange={applyChallenge}
@@ -285,12 +284,7 @@ export default function GrowthTaskModal({
 
         <label className="block space-y-1">
           <span className="block text-caption text-muted">{t["growth.notes"]}</span>
-          <Textarea
-            className="w-full"
-            rows={3}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-          />
+          <Textarea className="w-full" rows={3} value={notes} onChange={event => setNotes(event.target.value)} />
         </label>
       </div>
     </Modal>

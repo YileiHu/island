@@ -9,7 +9,7 @@ import { useT } from "../i18n";
 import { useObjectActions } from "../lib/useObjectActions";
 import { useContextMenu } from "../lib/useContextMenu";
 import { useVaultLock } from "../lib/vaultLock";
-import { objectKey, objectKindIcon, objectKindLabel } from "../lib/objects";
+import { objectRegistry, objectKey, objectKindIcon, objectKindLabel } from "../lib/objects";
 import { parseReference, referenceSource, type ReferenceDisplay } from "../lib/objectMarkdown";
 import { growthCoverUrl, levelGrade, levelScore, plainTextExcerpt } from "../lib/growth";
 import { seasonRankColor } from "../lib/colors";
@@ -148,7 +148,7 @@ function Reference({ slot: { node, source }, editor }: { slot: Slot; editor?: Vi
     record.detail,
   ] : [kindLabel];
   const metaLine = [...meta, alias && missing ? t["global.missing"] : ""].filter(Boolean).join(" · ");
-  const excerpt = display === "preview" && ref.kind !== "season"
+  const excerpt = display === "preview" && objectRegistry[ref.kind].excerpt
     ? file?.excerpt ?? (plainTextExcerpt(record?.detail ?? "", 240) || plainTextExcerpt(record?.body ?? "", 240)) : "";
   const cover = artifact?.cover ? growthCoverUrl(artifact.cover) : null;
   const season = ref.kind === "season" && "uid" in ref

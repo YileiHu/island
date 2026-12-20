@@ -15,7 +15,7 @@ import Modal from "../Modal";
 import SectionCard from "../SectionCard";
 
 export function insightLabel(row: Insight) {
-  return row.title || row.body.trim().split("\n", 1)[0].slice(0, 100);
+  return row.body.trim().split("\n", 1)[0].slice(0, 100) || row.date;
 }
 
 interface Props {
@@ -23,7 +23,7 @@ interface Props {
   entries: Insight[];
   editing: Insight | null;
   onEdit: (row: Insight | null) => void;
-  onSave: (entries: Insight[]) => Promise<boolean>;
+  onSave: (entries: Insight[], expected?: Insight[]) => Promise<boolean>;
 }
 
 export default function CapabilityInsights({ palette, entries, editing, onEdit, onSave }: Props) {
@@ -39,12 +39,12 @@ export default function CapabilityInsights({ palette, entries, editing, onEdit, 
   };
   const [remove, setRemove] = useState<Insight | null>(null);
   const [busy, setBusy] = useState(false);
-  const persist = async (rows: Insight[]) => {
+  const persist = async (rows: Insight[], expected?: Insight[]) => {
     if (busy) return false;
     setBusy(true);
     try {
       rows.sort((a, b) => b.date.localeCompare(a.date));
-      return await onSave(rows);
+      return await onSave(rows, expected);
     } finally {
       setBusy(false);
     }
@@ -73,7 +73,7 @@ export default function CapabilityInsights({ palette, entries, editing, onEdit, 
               </>
             )}
             <SectionAddButton label={t["growth.insightNew"]} onClick={() => onEdit({
-                id: crypto.randomUUID(), date: dateKey(new Date()), title: "", body: "",
+                id: crypto.randomUUID(), date: dateKey(new Date()), body: "",
             })} />
           </>
         )}
@@ -111,20 +111,19 @@ export default function CapabilityInsights({ palette, entries, editing, onEdit, 
             <div className="flex items-center gap-2 text-caption">
               {row.pinned && <Pin aria-hidden size={13} className="shrink-0" />}
               {row.pinned ? t["growth.insightPinned"] : row === entries[0] ? t["growth.insightLatest"] : null}
-              {row.title && <span className="truncate text-secondary" data-tooltip={row.title}>{row.title}</span>}
               <time dateTime={row.date} className="ml-auto shrink-0 tabular-nums text-secondary">{row.date}</time>
             </div>
           </article>
         )}
       </SectionCard>
-      {editing && <InsightEditor key={editing.id} initial={editing} busy={busy}
+      {editing && <InsightEditor key={editing.id} initial={editing} entries={entries} busy={busy}
         existing={entries.some(row => row.id === editing.id)}
         onClose={() => onEdit(null)}
-        onSave={async row => {
+        onSave={async (row, expected) => {
           const rows = entries.some(item => item.id === row.id)
             ? entries.map(item => item.id === row.id ? row : item)
             : [row, ...entries];
-          if (await persist(rows)) { setSelectedId(row.id); onEdit(null); }
+          if (await persist(rows, expected)) { setSelectedId(row.id); onEdit(null); }
         }}
       />}
       <ConfirmDialog open={!!remove} message={t["growth.insightDelete"]}
@@ -140,33 +139,49 @@ export default function CapabilityInsights({ palette, entries, editing, onEdit, 
   );
 }
 
-function InsightEditor({ initial, existing, busy, onClose, onSave }: {
+function InsightEditor({ entries, initial, existing, busy, onClose, onSave }: {
+  entries: Insight[];
   initial: Insight;
   existing: boolean;
   busy: boolean;
   onClose: () => void;
-  onSave: (row: Insight) => Promise<void>;
+  onSave: (row: Insight, expected: Insight[]) => Promise<void>;
 }) {
   const { t } = useT();
+  const [expected] = useState(entries);
   const [draft, setDraft] = useState(initial);
   const [discard, setDiscard] = useState(false);
-  const dirty = draft.title !== initial.title || draft.body !== initial.body || draft.date !== initial.date;
+  const dirty = draft.body !== initial.body || draft.date !== initial.date;
+  const canSave = !busy && dirty && !!draft.body.trim() && !!parseDateKey(draft.date);
+  const save = () => {
+    if (canSave) void onSave(draft, expected);
+  };
   const close = () => {
     if (!busy) dirty ? setDiscard(true) : onClose();
   };
   return (
     <>
-      <Modal open size="md" title={existing ? t["growth.insights"] : t["growth.insightNew"]} onClose={close}
+      <Modal open size="md" position="center" icon={Quote} title={existing ? t["growth.insights"] : t["growth.insightNew"]} onClose={close}
         footer={<>
-          <Button variant="secondary" disabled={busy} onClick={close}>{t["growth.cancel"]}</Button>
-          <Button disabled={busy || !dirty || !draft.body.trim() || !parseDateKey(draft.date)}
-            onClick={() => onSave({ ...draft, title: draft.title.trim() })}>{t["growth.save"]}</Button>
+          <div className="mr-auto w-44" role="group" aria-label={t["growth.artifactDate"]} inert={busy}>
+            <DateField value={draft.date} onChange={date => setDraft({ ...draft, date })} />
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" size="sm" disabled={busy} onClick={close}>{t["growth.cancel"]}</Button>
+            <Button variant="primary" size="sm" disabled={!canSave} onClick={save}>{t["growth.save"]}</Button>
+          </div>
         </>}>
-        <div className="space-y-3 p-4">
-          {draft.title && <p className="font-medium text-secondary">{draft.title}</p>}
-          <DateField value={draft.date} onChange={date => setDraft({ ...draft, date })} />
-          <Textarea autoFocus className="w-full" rows={7} value={draft.body}
-            placeholder={t["growth.insightHint"]} onChange={e => setDraft({ ...draft, body: e.target.value })} />
+        <div className="space-y-2">
+          <Textarea autoFocus className="block w-full resize-none" rows={4} value={draft.body}
+            aria-label={t["growth.insights"]} placeholder={t["growth.insightHint"]}
+            onChange={event => setDraft({ ...draft, body: event.target.value })}
+            onKeyDown={event => {
+              if (!event.nativeEvent.isComposing && event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault();
+                event.stopPropagation();
+                save();
+              }
+            }} />
         </div>
       </Modal>
       <ConfirmDialog open={discard} title={t["growth.cardEditorDiscardTitle"]}

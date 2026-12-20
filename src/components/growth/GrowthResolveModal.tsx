@@ -2,7 +2,6 @@ import { useObjectActions } from "../../lib/useObjectActions";
 import { useEffect, useState } from "react";
 import Modal from "../Modal";
 import Button from "../Button";
-import { Textarea } from "../Input";
 import SegmentedToggle from "../SegmentedToggle";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -22,23 +21,17 @@ export default function GrowthResolveModal({ open, challenge, onClose, onResolve
   const { records } = useObjectActions();
   const showToast = useToast();
   const [outcome, setOutcome] = useState<Outcome>("passed");
-  const [reflection, setReflection] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
-    setOutcome("passed");
-    setReflection(challenge?.reflection ?? "");
-  }, [open, challenge?.id, challenge?.reflection]);
+    if (open) setOutcome("passed");
+  }, [open]);
 
   const submit = async () => {
     if (!challenge || busy) return;
     setBusy(true);
     try {
-      const result = await window.desktop.resolveGrowthChallenge(challenge.id, {
-        status: outcome,
-        reflection,
-      });
+      const result = await window.desktop.resolveGrowthChallenge(challenge.id, { status: outcome });
       onResolved(result);
       records.openChallenge(result.challenge);
       onClose();
@@ -90,17 +83,6 @@ export default function GrowthResolveModal({ open, challenge, onClose, onResolve
             className="w-full"
           />
         </div>
-
-        <label className="block space-y-1">
-          <span className="block text-caption text-muted">{t["growth.challengeReflection"]}</span>
-          <Textarea
-            className="w-full"
-            rows={8}
-            value={reflection}
-            placeholder={t["growth.challengeReflectionPlaceholder"]}
-            onChange={(event) => setReflection(event.target.value)}
-          />
-        </label>
       </div>
     </Modal>
   );

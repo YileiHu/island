@@ -7,6 +7,8 @@
 
 ## 1. 资料库-笔记
 
+完全退出后可移动整个数据目录，再启动并重新定位同一数据集。在设置中可按目录名新建、重新登记或复制导入普通文件夹。素材复制不继承对象 ID，收藏集选择跟随库 ID。只登记 Notes 直接子目录，支持修改显示名、图标和顺序。PDF 工具栏导入复制到 PDFs，封面分用户自定义与自动缓存。附件弹窗统计笔记、白板、养成和自定义封面的文件数、字节、引用、草稿、重复和跳过项，日记排除。仅允许回收未找到引用且超过一小时的笔记图片。
+
 **入口**
 - `src/components/library/LibraryView.tsx`：按 `workspace.library.kind`（`note` / `pdf` / `canvas`）渲染内容区。`AppSidebar` 直接挂载 `LibrarySidebar`，两列共用 `LibraryDragScope`。
 - `src/components/library/LibraryDataProvider.tsx`：一次装配 `useNoteLibrary`、`usePdfDocuments`、`usePdfCollections`、`useCanvasLibrary`、`useCanvasGroups`，组件用 `useLibraryData()` 取。
@@ -28,7 +30,7 @@
 - 收藏集只存路径，不存内容；外部改名后仅在「同名笔记唯一」时自动重链，歧义或缺失保留 `missing` 标记（搜索期间跳过自愈）。
 - 收藏集写入被 `dataVaultPath === vaultPath` 把关：暖切换期间宁可丢弃也不写错库。
 - `last_coll_<vaultPath>` 记住选中收藏集。
-- 仓库顺序固定为 `vault_paths` 数组顺序，只在 设置 → 仓库 里拖动调整；各笔记库与 PDF 库、白板库共用顶部单击入口。私密库旁的按钮可以独立锁定或解锁。切库时恢复上次的笔记收藏集，数据未就绪时不展示其他库的收藏集。私密仓库锁定时，侧栏隐藏「全部笔记 / 收藏集」导航，改为锁定提示，不显示 0 计数或空收藏集引导；PDF 与白板计数不受影响。
+- 仓库顺序固定为 `vault_paths` 数组顺序，在设置的笔记库列表中拖动调整；各笔记库与 PDF 库、白板库共用顶部单击入口。切库时恢复上次的笔记收藏集，数据未就绪时不展示其他库的收藏集。
 
 **常见改动点**
 - 新增收藏集操作 → `useCollections` 加 handler，再接到 `LibrarySidebar` 库名右侧的 ＋（笔记/PDF 共用 `SidebarSectionHeading`）；工具栏不再有「新建收藏集」。XOR 由 `handleMoveNote` / `handleMoveNoteDirect` 维护。
@@ -48,9 +50,9 @@
 - 收藏集 `src/components/pdf/usePdfCollections.ts`；类型与 URL 工具 `src/components/pdf/types.ts`；网格与卡片 `PdfGridView` / `PdfCard` / `PdfCover`。
 
 **主流程**
-1. 库根：设置项 `pdf_repo_path` → `getPdfState` → `listPdfs()`；`choosePdfRepo` 选目录后写设置；`rescanPdfs` 手动重扫。
+1. 数据目录下的 PDFs 是固定库根。通过 getPdfState 和 listPdfs() 读取状态和列表，rescanPdfs 手动重扫。目录不可用时检查磁盘和权限后重试。
 2. 扫描（主进程 `electron/pdfRepo.ts`）：切库、手动重扫、watcher 与窗口聚焦共用扫描入口。递归收 `.pdf`、跳过点目录，按 `modified_at` 差量 upsert；遍历不完整时**不**推断删除。只有仍属于当前库本轮激活的扫描能更新索引、清理封面和推送 `pdf:updated`。
-3. 封面：`PdfCover` 在进入可视附近后（`IntersectionObserver` + 2 并发队列）用 pdf.js 渲染首页 JPEG（宽 360），`savePdfCover` 落到 `userData/pdf-covers/<id>.jpg` 并 bump `coverVersion`；`coverDirty` 表示待重建；自定义封面走 `choosePdfCover` / `resetPdfCover`。
+3. 封面：`PdfCover` 在进入可视附近后（`IntersectionObserver` + 2 并发队列）用 pdf.js 渲染首页 JPEG（宽 360），`savePdfCover` 落到 `userData/pdf-covers/<datasetId>/<id>-<version>.jpg` 并 bump `coverVersion`；`coverDirty` 表示待重建；自定义封面走 `choosePdfCover` / `resetPdfCover`。
 4. 阅读：`PdfReader` 用 `pdfDocumentUrl`（即 `pdf-doc://doc/<id>`）流式加载，`setPdfPageCount` 回写页数。页码、缩放和双页模式按文档 id 暂存于 `src/lib/pdfReaderState.ts`，书架订阅本次会话的进度。页码就地编辑，回车或失焦跳转，Esc 取消。书签由 `src/components/pdf/pdfOutline.ts` 后台解析，不阻塞首页。
    - [文档视口](renderer.md#文档视口) 按行虚拟化，跳转用 `scrollToIndex`。
 5. 排序/搜索：`usePdfLibrary` 支持 title/added/modified/pages + 升降序，默认方向随字段（title 升，其余降），同分用标题自然序兜底；搜索匹配标题与相对路径，上限 `search_result_limit`。
@@ -60,7 +62,7 @@
 
 **不变量**
 - `pdf-doc://` 只服务 `pdf_documents` 中、且路径落在当前库根内的行（`PdfRepo.resolveDocument` 把关）；带 Range，禁止整文件读进内存。
-- `pdf-cover://cover?id=…&v=…` 只服务 `userData/pdf-covers` 下已存在的 JPEG，`v` 参与缓存失效；渲染层永远不直接读磁盘。
+- `pdf-cover://cover?id=…&v=…` 按文档 ID 读取设备缓存或 PDFs/covers 下的自定义 JPEG，`v` 参与缓存失效；渲染层永远不直接读磁盘。
 - 封面生成失败按 `(id, modifiedAt)` 记住，同一文件本会话不重复重试。
 - `acquirePdf` 按版本共享封面、预读和阅读器的加载任务，空闲限两份、25 秒，库更新淘汰。超过 64 MiB 不预读、不留空闲实例。
 - 收藏集只存库内相对路径（正斜杠），比较用 `relKey`（大小写不敏感）；一条 PDF 最多属于一个收藏集；外部改名后成员被清理，不做猜谜式重链。
@@ -117,14 +119,14 @@
 
 **入口**：`src/components/growth/GrowthView.tsx`（五个视图：今天 / 日记归档 / 能力 / 赛季 / 编年史，默认「今天」）；派生算法在 `src/lib/growth.ts`。
 
-**要点**：能力量表（等级 + 证据 + 只增快照；只有校准改等级）、挑战/赛季/作品（过关只记录结果与赛季分，不改等级；挑战按概述/通过标准定义，过程在详情页用 Markdown 随时编辑，结算时记录结果与复盘；作品按封面 + 一句话介绍 + Markdown 说明在赛季页卡片墙展示）、编年史（单年年度仪表盘：带年份与主题色描边的年度数据三组表、64px 等级字体年份、雷达、全宽日记热力图、限高滚动的大事 | 作品与当年赛季段位卡；「全部」只保留按开季年份分组的赛季段位卡；日记锁定后热力图仍以只读活动视图显示）。
+**要点**：能力量表（等级 + 证据 + 只增快照；只有校准改等级）、挑战/赛季/作品（过关只记录结果与赛季分，不改等级；挑战用概述说明内容，过程在详情页用 Markdown 随时编辑，结算时记录结果与复盘；作品按封面 + 一句话介绍 + Markdown 说明在赛季页卡片墙展示）、编年史（单年年度仪表盘：带年份与主题色描边的年度数据三组表、64px 等级字体年份、雷达、全宽日记热力图、限高滚动的大事 | 作品与当年赛季段位卡；「全部」只保留按开季年份分组的赛季段位卡；日记锁定后热力图仍以只读活动视图显示）。
 
 完整主流程、不变量、文件地图与验证清单见 [养成](growth.md)。
 
 ## 6. 设置
 
 **入口**
-- `src/components/Settings.tsx`：右侧固定分类 `general` / `vaults`（笔记库、PDF、日记存储都在此页）/ `editor` / `canvas` / `appearance` / `search` / `shortcuts` / `external`；分类记忆在 localStorage `ui_settings_category`（历史值 `pdf` 迁移到 `vaults`）。从顶栏打开唯一的设置标签。定向跳转在 `makeSystemTab("settings")` 的结果上附带 `settingsTarget`（分类和可选锚点），例如日记空态直达 `settings-diary`。
+- `src/components/Settings.tsx`：右侧固定分类 `general` / `vaults`（笔记库、PDF、日记存储都在此页）/ `editor` / `canvas` / `appearance` / `search` / `shortcuts` / `external`；分类记忆在 localStorage `ui_settings_category`。从顶栏打开唯一的设置标签。定向跳转在 `makeSystemTab("settings")` 的结果上附带 `settingsTarget`（分类和可选锚点），例如日记空态直达 `settings-diary`。
 - 分区实现都在 `src/components/settings/`，统一用 `controls.tsx` 的 `SettingRow` / `SettingBlock` / `Toggle` / `Select` / `NumberInput` / `Slider` / `SectionHeader`。
 
 **主流程**
@@ -133,14 +135,14 @@
 3. 恢复默认设置入口位于「通用」底部。确认后 `reset()` 把 `SETTING_KEYS` 全部写回 `DEFAULT_SETTINGS`，`Settings.tsx` 另外把主题恢复 `graphite`/深色、语言恢复中文。
 4. 语言：`useT().setLang`，存 localStorage `ui_lang`（`src/i18n/index.tsx`），**不在**设置注册表里。
 5. 窗口与启动（通用分区）：`close_behavior`（`quit` 退出 / `tray` 最小化到托盘）、`auto_launch`、`auto_launch_hidden`；行为都在主进程（见 [主进程](main-process.md) 的「托盘、关闭行为与开机启动」）。设置页用 `app:get-launch-state` 提示「开发模式不写启动项」「平台不支持」。
-6. 养成数据（通用分区）：导出/导入单个 `growth-backup` JSON；导入前自动备份到 `growth-backups/`，导入为替换而非合并；笔记/PDF/白板/设置/索引不参与。字段与行为见 [growth](growth.md) 的「导出/导入」。
-7. 日记存储（仓库页的「日记」区块，PDF 下方）：`DiarySection` 负责选择/更换/移除专用文件夹、设为私密、修改密码、打开文件夹；写入走 `diary:set-vault`（不是普通 `set`）。日记存储不进入 `vault_paths`、资料库或 SQLite 索引，只能私密；未配置/缺失/未加密/密钥丢失/锁定只通过状态徽章表达，加密完成前不读正文。仓库页的普通设置项（PDF 排序/缩放、锁定时间、默认目录、图片路径、附件/白板目录）采用和「通用」一致的 `SettingRow` 行布局（名称/说明在左、控件在右），宽度沿用其他设置页（Select/文本框默认 `w-52`，Slider `w-64`）。外部程序的浏览器路径卡也复用同一 `SettingBlock` 两行结构：路径文本框 + 纯幽灵图标的选择文件/测试动作，不再单独占一行提示。PDF 与日记的文件夹配置是两行 `SettingBlock`：标题/说明一行，下一行是路径框（内嵌状态/计数）+ 纯幽灵图标动作（选择/更换、打开、重新扫描/改密/解锁/移除），不再有第三行动作栏；路径框由卡片撑满，和外部程序等 `SettingBlock` 输入一致。
-8. 附件清理（仓库页「清理未引用图片」）：`AttachmentCleanupModal` 打开即调 `vault:scan-attachment-orphans`，主进程 `electron/attachmentGc.ts` 逐库扫 `attachments_dir`；引用集合由 `src/shared/attachmentRefs.ts` 提取（`![alt](src)`、`![[target|…]]` + 全文 `*.ext` token，宁可多留）。只清「1 小时前修改、且文件名没在任何笔记里出现过」的图片；日记库不参与。确认后 `vault:trash-attachment-orphans` **重新扫描**再逐条 `shell.trashItem`，成功用底部 toast 报数量。
+6. 通用分区展示数据根路径，支持在文件管理器中定位。完全退出后复制整根可备份养成和手动关联。
+7. DiarySection 显示固定日记根，支持设密、解锁、修改密码和打开文件夹。
+8. 附件统计与清理预览复用 AttachmentCleanupModal 和 attachmentGc。AttachmentService 统计笔记、白板、作品、赛季和 PDF 封面，排除日记。跨库、白板及养成记录中的文件名保护同名图片。仅列出超过一小时的候选笔记图片，重复内容不合并。用户确认后执行前重扫并比对文件身份和摘要，草稿或扫描异常阻止回收。
 
 **不变量**
 - 附件清理只进回收站、不永久删除；锁定库、有笔记读不出来、未过 1 小时宽限期的文件整体跳过（宁可漏删）。
 - 新设置项先在 `src/shared/settings.ts` 的 `AppSettings` + `DEFAULT_SETTINGS` + `SETTING_META` 注册，再写 UI；范围/枚举/颜色校验只在该文件的 `decodeSetting` / `normalizeSetting`，UI 不要重复 clamp。
-- `growth_diary_vault` 是特殊项：它是独立日记根，不是笔记库；配置必须走 `diary:set-vault`（主进程校验私密/冲突/嵌套并广播），不要用 `useSettings().set` 直接写入。`vault_paths` 读取时也会防御性剔除日记根。
+- 日记根由主进程提供，通用设置不可写。
 - 存储是字符串；`json` 类型应提供规范化函数（`JSON_NORMALIZERS`，参考 `shortcuts`、`canvas_presets`），否则原样透传。
 - 设置页不手写行布局；视觉与控件约定见 [ui-kit](../guides/ui-kit.md)，逐项键值清单见 [settings](../reference/settings.md)。
 - 语言（`ui_lang`）不在注册表，别在分区里伪造；主题 `theme` 已注册为设置项（enum，options 来自 `THEME_IDS`），但外观页仍用自定义色板网格，不走 `SettingRow` 的 `Select`。

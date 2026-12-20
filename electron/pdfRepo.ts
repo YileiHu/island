@@ -12,6 +12,8 @@ import {
 import { isPathInside, pathKey } from "./paths";
 
 interface PdfRepoOptions {
+  validateFile: (repo: string, file: string) => void;
+  requireStorage: () => void;
   isDirectory: (dir: string) => boolean;
   focusIntervals: { watched: number; unwatched: number };
   removeCover: (id: number) => void;
@@ -60,7 +62,7 @@ async function walkPdfFiles(root: string, isCurrent: () => boolean) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (!entry.name.startsWith(".")) subdirs.push(fullPath);
-      } else if (entry.name.toLowerCase().endsWith(".pdf")) {
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".pdf")) {
         stats.push(fs.promises.stat(fullPath).then(
           (stat) => { files.set(fullPath, { mtime: stat.mtime.toISOString(), size: stat.size }); },
           () => { complete = false; },
@@ -125,6 +127,7 @@ export class PdfRepo {
     const row = getPdfDocument(id);
     const root = this.activeRoot;
     if (!row || !root || pathKey(row.repoPath) !== pathKey(root) || !isPathInside(root, row.path)) return null;
+    this.options.validateFile(root, row.path);
     return { path: row.path, title: row.title, pageCount: row.pageCount };
   }
 
@@ -340,6 +343,7 @@ export class PdfRepo {
       const deleted = removed.map((row) => row.path);
       const changed = upsert.length + deleted.length;
       if (changed > 0) {
+        this.options.requireStorage();
         syncPdfDocuments(repo.root, upsert, deleted);
         for (const row of removed) this.options.removeCover(row.id);
       }

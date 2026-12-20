@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { DropdownMenu, DropdownMenuItem } from "./DropdownMenu";
+import { MenuRows, type MenuItem } from "./MenuRows";
 import { CONTROL_CLASSES } from "./Input";
 
 export interface SelectOption {
@@ -13,6 +14,7 @@ export interface SelectOption {
 }
 
 export interface SelectGroup {
+  color?: string;
   label: string;
   options: SelectOption[];
 }
@@ -23,6 +25,7 @@ interface Props {
   options?: SelectOption[];
   /** Sectioned list: long capability/project lists are grouped by domain. */
   groups?: SelectGroup[];
+  cascade?: boolean;
   /** Adds a first item that clears the value, e.g. "none". */
   emptyLabel?: string;
   onChange: (value: string) => void;
@@ -38,10 +41,36 @@ interface Props {
   variant?: "default" | "pill";
 }
 
+// Keep a single glass surface. Clip only the rows covered by the sticky heading.
+function trackGroupHeadings(list: HTMLDivElement | null) {
+  const menu = list?.closest<HTMLElement>("[data-menu-root]");
+  if (!list || !menu) return;
+  const groups = Array.from(list.children, group => ({
+    heading: group.firstElementChild as HTMLElement,
+    rows: group.lastElementChild as HTMLElement,
+  }));
+  const update = () => {
+    const offsets = groups.map(({ heading }) => heading.offsetTop);
+    groups.forEach(({ rows }, i) => {
+      rows.style.clipPath = offsets[i] ? `inset(${offsets[i]}px 0 0)` : "";
+    });
+  };
+  const observer = new ResizeObserver(update);
+  observer.observe(menu);
+  observer.observe(list);
+  menu.addEventListener("scroll", update);
+  update();
+  return () => {
+    observer.disconnect();
+    menu.removeEventListener("scroll", update);
+  };
+}
+
 export default function SelectButton({
   value,
   options,
   groups,
+  cascade = false,
   emptyLabel,
   onChange,
   placeholder,
@@ -86,6 +115,23 @@ export default function SelectButton({
     </DropdownMenuItem>
   );
 
+  const cascadeItems: MenuItem[] | undefined = cascade && groups
+    ? groups.filter(group => group.options.length).map(group => ({
+        label: group.label,
+        icon: group.color && <span className="size-2 rounded-full" style={{ backgroundColor: group.color }} />,
+        checked: group.options.some(option => option.value === value),
+        children: group.options.map(option => ({
+          label: option.label,
+          icon: option.icon,
+          checked: option.value === value,
+          onClick: () => choose(option.value),
+        })),
+      }))
+    : undefined;
+  if (cascadeItems && emptyLabel !== undefined) {
+    cascadeItems.unshift({ label: emptyLabel, checked: value === "", onClick: () => choose("") });
+  }
+  const sectioned = groups && !cascadeItems;
   const emptyItem =
     emptyLabel !== undefined ? (
       <DropdownMenuItem
@@ -124,24 +170,23 @@ export default function SelectButton({
         side={side}
         matchWidth
         keyboard={keyboard}
-        padding={groups ? "none" : "default"}
-        className={groups ? "pb-1" : ""}
+        padding={sectioned ? "none" : "default"}
+        className={sectioned ? "pb-1" : ""}
       >
-        {emptyItem && (groups ? <div className="px-1 pt-1">{emptyItem}</div> : emptyItem)}
-        {groups
-          ? groups.map((group, index) => (
-              <div key={group.label}>
-                <div
-                  className={`sticky top-0 z-10 bg-elevated px-3 pb-1 pt-3 text-caption font-medium text-tertiary ${
-                    index === 0 && emptyLabel === undefined ? "rounded-t-control" : ""
-                  }`}
-                >
+        {cascadeItems && <MenuRows items={cascadeItems} selectable exiting={!open} onClose={() => setOpen(false)} />}
+        {!cascadeItems && emptyItem && (groups ? <div className="px-1 pt-1">{emptyItem}</div> : emptyItem)}
+        {sectioned ? (
+          <div ref={list => trackGroupHeadings(list)}>
+            {groups.map(group => (
+              <div key={group.label} className="relative">
+                <div className="sticky top-0 z-10 px-3 pb-1 pt-3 text-caption font-medium text-tertiary">
                   {group.label}
                 </div>
-                <div className="px-1">{group.options.map(renderOption)}</div>
+                <div className="px-1 [&>button]:scroll-mt-9">{group.options.map(renderOption)}</div>
               </div>
-            ))
-          : (options ?? []).map(renderOption)}
+            ))}
+          </div>
+        ) : !cascadeItems && (options ?? []).map(renderOption)}
       </DropdownMenu>
     </div>
   );

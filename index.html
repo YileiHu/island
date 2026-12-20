@@ -5,43 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Island</title>
     <script>
-      // First-paint appearance: ThemeProvider mirrors the startup palette into
-      // localStorage so the window paints the active theme (including themes
-      // that only support dark) before React mounts. Falls back to the raw mode
-      // mirror on first run after the upgrade.
       (function () {
-        var mode = null;
-        var root = document.documentElement;
         try {
-          if (localStorage.getItem("ui_lang") === "en") root.lang = "en";
+          if (localStorage.getItem("ui_lang") === "en") document.documentElement.lang = "en";
         } catch (e) {}
-        try {
-          var snap = JSON.parse(localStorage.getItem("ui_appearance") || "null");
-          if (snap) {
-            if (snap.resolvedMode === "dark" || snap.resolvedMode === "light") mode = snap.resolvedMode;
-            var palette = { base: "--c-base", primary: "--c-primary", tertiary: "--c-tertiary",
-              accentText: "--accent-text", emphasis: "--emphasis" };
-            Object.keys(palette).forEach(function (key) {
-              if (typeof snap[key] === "string" && snap[key]) root.style.setProperty(palette[key], snap[key]);
-            });
-          }
-        } catch (e) {}
-        if (!mode) {
-          try {
-            var stored = localStorage.getItem("ui_mode");
-            if (stored === "light" || stored === "dark" || stored === "system") {
-              mode =
-                stored === "system"
-                  ? window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
-                    ? "dark"
-                    : "light"
-                  : stored;
-            }
-          } catch (e) {}
-        }
-        if (!mode) mode = "dark";
-        root.dataset.mode = mode;
-        root.style.colorScheme = mode;
 
         // A failed module import happens before React can show its error UI.
         function startupError(event) {

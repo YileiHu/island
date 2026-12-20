@@ -1,35 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { ChevronRight } from "lucide-react";
-import { DropdownMenuItem } from "./DropdownMenu";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { MenuRows, MARGIN, scrollStyle, keepMenuItemFromTakingFocus, type MenuItem, type Placement } from "./MenuRows";
 
-export interface MenuItem {
-  label: string;
-  commandId?: string;
-  shortcut?: string;
-  icon?: ReactNode;
-  onClick?: () => void;
-  children?: MenuItem[];
-  checked?: boolean;
-  danger?: boolean;
-  separator?: boolean;
-  // Non-interactive caption line, e.g. which cell the actions below apply to
-  header?: boolean;
-}
-
-function MenuContent({ item, items }: { item: MenuItem; items: MenuItem[] }) {
-  return (
-    <>
-      {items.some((entry) => entry.icon) && (
-        <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">{item.icon}</span>
-      )}
-      <span className="min-w-0 flex-1 break-words text-left">{item.label}</span>
-      {item.shortcut && <kbd className="ml-4 shrink-0 font-sans text-caption tabular-nums text-tertiary">{item.shortcut}</kbd>}
-      {item.checked && <span className="text-[var(--accent-text)] text-caption">✓</span>}
-      {item.children && <ChevronRight size={12} className="shrink-0 text-muted" />}
-    </>
-  );
-}
+export type { MenuItem } from "./MenuRows";
 
 interface Props {
   items: MenuItem[];
@@ -37,17 +9,6 @@ interface Props {
   onClose: () => void;
   exiting?: boolean;
   preserveFocus?: boolean;
-}
-
-const MARGIN = 8;
-const SUBMENU_GAP = 4;
-
-interface Placement {
-  left: number;
-  top: number;
-  maxHeight?: number;
-  maxWidth?: number;
-  flipY: boolean;
 }
 
 // Clamp horizontally, flip above the cursor when there is no room below, and
@@ -77,66 +38,12 @@ function placeAtPoint(x: number, y: number, width: number, height: number): Plac
   return { left, top, maxHeight, maxWidth: vw - MARGIN * 2, flipY };
 }
 
-// Place a submenu beside its row, flipping to the left and scrolling when the
-// viewport is too short to show it whole.
-function placeBeside(anchor: { left: number; top: number; right: number }, width: number, height: number): Placement {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  let left = anchor.right + SUBMENU_GAP;
-  if (left + width > vw - MARGIN) {
-    const flipped = anchor.left - width - SUBMENU_GAP;
-    left = flipped >= MARGIN ? flipped : Math.max(MARGIN, vw - width - MARGIN);
-  }
-  let top = Math.max(MARGIN, anchor.top);
-  let maxHeight: number | undefined;
-
-  if (top + height > vh - MARGIN) {
-    if (height <= vh - MARGIN * 2) {
-      top = vh - MARGIN - height;
-    } else {
-      top = MARGIN;
-      maxHeight = Math.max(0, vh - MARGIN * 2);
-    }
-  }
-  return { left, top, maxHeight, maxWidth: vw - MARGIN * 2, flipY: false };
-}
-
-function scrollStyle(placement: Placement): CSSProperties {
-  return {
-    maxHeight: placement.maxHeight,
-    maxWidth: placement.maxWidth,
-    overflowY: placement.maxHeight !== undefined ? "auto" : undefined,
-    overscrollBehavior: "contain",
-  };
-}
-
-function keepMenuItemFromTakingFocus(event: MouseEvent) {
-  if (event.button === 0 && event.target instanceof Element && event.target.closest("button")) {
-    event.preventDefault();
-  }
-}
-
 export default function ContextMenu({ items, position, onClose, exiting = false, preserveFocus = false }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [placement, setPlacement] = useState<Placement>({ left: position.x, top: position.y, flipY: false });
   const [ready, setReady] = useState(false);
-  const [submenu, setSubmenu] = useState<{ index: number; anchor: DOMRect } | null>(null);
-
-  const clearCloseTimer = () => {
-    if (closeTimer.current) {
-      clearTimeout(closeTimer.current);
-      closeTimer.current = null;
-    }
-  };
-
-  const scheduleClose = () => {
-    closeTimer.current = setTimeout(() => setSubmenu(null), 150);
-  };
-
   // Measure before showing to avoid a flash at the unadjusted position.
   useLayoutEffect(() => {
-    setSubmenu(null);
     const el = menuRef.current;
     if (!el) return;
     el.style.maxHeight = "none";
@@ -182,131 +89,25 @@ export default function ContextMenu({ items, position, onClose, exiting = false,
     };
   }, [onClose, exiting]);
 
-  const submenuItems = submenu ? items[submenu.index]?.children : undefined;
-
   return (
-    <>
-      <div
-        inert={exiting}
-        ref={menuRef}
-        data-menu-root=""
-        data-glass-surface
-        className={`fixed z-context bg-elevated border border-strong rounded-control shadow-popover p-1 min-w-[180px] ${
-          exiting ? "motion-exit" : placement.flipY ? "motion-menu-up" : "motion-menu"
-        }`}
-        style={{
-          left: placement.left,
-          top: placement.top,
-          ...scrollStyle(placement),
-          visibility: ready ? "visible" : "hidden",
-        }}
-        onClick={(e) => e.stopPropagation()}
-        onMouseDown={preserveFocus ? keepMenuItemFromTakingFocus : undefined}
-        onScroll={() => setSubmenu(null)}
-      >
-        {items.map((item, i) => {
-          if (item.separator) {
-            return <div key={i} className="my-1 h-px bg-strong" role="separator" />;
-          }
-          if (item.header) {
-            return (
-              <div key={i} className="px-2 py-1 text-caption text-muted select-none" role="presentation">
-                {item.label}
-              </div>
-            );
-          }
-          return (
-            <div
-              key={i}
-              onMouseEnter={(e) => {
-                clearCloseTimer();
-                setSubmenu(item.children ? { index: i, anchor: e.currentTarget.getBoundingClientRect() } : null);
-              }}
-              onMouseLeave={scheduleClose}
-            >
-              <DropdownMenuItem
-                onClick={() => {
-                  item.onClick?.();
-                  if (!item.children) onClose();
-                }}
-                danger={item.danger}
-              >
-                <MenuContent item={item} items={items} />
-              </DropdownMenuItem>
-            </div>
-          );
-        })}
-      </div>
-      {!exiting && submenu && submenuItems && (
-        <Submenu
-          key={submenu.index}
-          items={submenuItems}
-          anchor={submenu.anchor}
-          preserveFocus={preserveFocus}
-          onSelect={(child) => {
-            child.onClick?.();
-            onClose();
-          }}
-          onMouseEnter={clearCloseTimer}
-          onMouseLeave={scheduleClose}
-        />
-      )}
-    </>
-  );
-}
-
-interface SubmenuProps {
-  items: MenuItem[];
-  anchor: DOMRect;
-  preserveFocus: boolean;
-  onSelect: (item: MenuItem) => void;
-  onMouseEnter: () => void;
-  onMouseLeave: () => void;
-}
-
-// Rendered in a portal: the parent menu can scroll (`overflow-y: auto`), which
-// would otherwise clip a submenu that hangs off its edge.
-function Submenu({ items, anchor, preserveFocus, onSelect, onMouseEnter, onMouseLeave }: SubmenuProps) {
-  const menuRef = useRef<HTMLDivElement>(null);
-  const [placement, setPlacement] = useState<CSSProperties>({});
-  const [ready, setReady] = useState(false);
-
-  useLayoutEffect(() => {
-    const el = menuRef.current;
-    if (!el) return;
-    const next = placeBeside(anchor, el.offsetWidth, el.offsetHeight);
-    setPlacement({ left: next.left, top: next.top, ...scrollStyle(next) });
-    setReady(true);
-  }, [anchor]);
-
-  return createPortal(
     <div
+      inert={exiting}
       ref={menuRef}
       data-menu-root=""
       data-glass-surface
-      className="fixed z-context bg-elevated border border-strong rounded-control shadow-popover p-1 min-w-[160px] motion-fade"
-      style={{ ...placement, visibility: ready ? "visible" : "hidden" }}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
+      className={`fixed z-context bg-elevated border border-strong rounded-control shadow-popover p-1 min-w-[180px] ${
+        exiting ? "motion-exit" : placement.flipY ? "motion-menu-up" : "motion-menu"
+      }`}
+      style={{
+        left: placement.left,
+        top: placement.top,
+        ...scrollStyle(placement),
+        visibility: ready ? "visible" : "hidden",
+      }}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={preserveFocus ? keepMenuItemFromTakingFocus : undefined}
     >
-      {items.map((child, i) => (
-        <div key={i}>
-          {child.separator ? (
-            <div className="my-1 h-px bg-strong" role="separator" />
-          ) : child.header ? (
-            <div className="px-2 py-1 text-caption text-muted select-none" role="presentation">
-              {child.label}
-            </div>
-          ) : (
-            <DropdownMenuItem onClick={() => onSelect(child)} danger={child.danger}>
-              <MenuContent item={child} items={items} />
-            </DropdownMenuItem>
-          )}
-        </div>
-      ))}
-    </div>,
-    document.body,
+      <MenuRows exiting={exiting} key={position.x + "," + position.y} items={items} onClose={onClose} preserveFocus={preserveFocus} />
+    </div>
   );
 }

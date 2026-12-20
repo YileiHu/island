@@ -3,8 +3,7 @@
 //
 //   node scripts/dev/seed-chronicle-2026.mjs
 //
-// Targets the development profile (%APPDATA%/island-dev/app.db) unless
-// ISLAND_USER_DATA points elsewhere. It backs up
+// Close Island first. The development profile must point to IslandData-Dev. It backs up
 // the database first, then adds:
 // seasons, challenges, works, chronicle moments, completed tasks, monthly
 // snapshots and (only when the existing summary is still a template) a 2026
@@ -15,8 +14,8 @@
 // relaunches itself with ELECTRON_RUN_AS_NODE when started from plain Node.
 
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
+import { randomUUID } from "node:crypto";
+import { openDevelopmentDatabase } from "./development-db.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -38,27 +37,7 @@ if (!process.versions.electron) {
   process.exit(result.status ?? 1);
 }
 
-// Same location Electron derives in `configureUserDataProfile()`.
-const appData = process.platform === "win32"
-  ? process.env.APPDATA
-  : process.platform === "darwin"
-    ? path.join(os.homedir(), "Library", "Application Support")
-    : process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
-const userData =
-  process.env.ISLAND_USER_DATA?.trim() ||
-  path.join(appData, "island-dev");
-const dbPath = path.join(userData, "app.db");
-
-if (!fs.existsSync(dbPath)) {
-  console.error(`No development database at ${dbPath}`);
-  console.error("Run `npm run electron:dev` once so the schema and default domains exist.");
-  process.exit(1);
-}
-
-const Database = (await import("better-sqlite3")).default;
-const db = new Database(dbPath);
-db.pragma("busy_timeout = 5000");
-db.pragma("foreign_keys = ON");
+const { db, dbPath, backups } = openDevelopmentDatabase();
 
 const MARKER_TITLE = "2026 · 春";
 if (db.prepare("SELECT 1 FROM growth_seasons WHERE title = ?").get(MARKER_TITLE)) {
@@ -71,38 +50,37 @@ if (!db.prepare("SELECT 1 FROM growth_capabilities LIMIT 1").get()) {
 }
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-const backupPath = path.join(userData, `before-chronicle-2026-${stamp}.db`);
+const backupPath = path.join(backups, `before-chronicle-2026-${stamp}.db`);
 await db.backup(backupPath);
 console.log(`Backup → ${backupPath}`);
 
-/** Resolve a seeded capability by name; fall back to the first active row. */
+/** Resolve a seeded capability by name; fall back to the first row. */
 const findCapability = db.prepare(`
   SELECT id FROM growth_capabilities
-  WHERE name = ? AND status != 'archived'
-  ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, id
+  WHERE name = ? ORDER BY id
   LIMIT 1
 `);
-const firstActive = db.prepare(
-  "SELECT id FROM growth_capabilities WHERE status = 'active' ORDER BY id LIMIT 1",
+const firstCapability = db.prepare(
+  "SELECT id FROM growth_capabilities ORDER BY id LIMIT 1",
 );
 function capabilityId(name) {
-  return Number((findCapability.get(name) ?? firstActive.get()).id);
+  return Number((findCapability.get(name) ?? firstCapability.get()).id);
 }
 
 const insertSeason = db.prepare(`
-  INSERT INTO growth_seasons (title, start_date, end_date, theme, closed_at, outcome, created_at)
+  INSERT INTO growth_seasons (uid, title, start_date, end_date, closed_at, outcome, created_at)
   VALUES (?, ?, ?, ?, ?, ?, ?)
 `);
 const insertChallenge = db.prepare(`
   INSERT INTO growth_challenges
-    (capability_id, season_id, title, description, criteria, reflection, body,
+    (uid, capability_id, season_id, title, description, reflection, body,
      difficulty_level, status, resolved_on, created_at, sort_order)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 const insertArtifact = db.prepare(`
   INSERT INTO growth_artifacts
-    (capability_id, challenge_id, title, kind, url, note, body, created_on, ended_on, created_at)
-  VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?)
+    (uid, capability_id, challenge_id, title, kind, note, body, created_on, ended_on, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 const insertEntry = db.prepare(`
   INSERT INTO growth_chronicle_entries (entry_month, text, created_at, updated_at)
@@ -110,8 +88,8 @@ const insertEntry = db.prepare(`
 `);
 const insertTask = db.prepare(`
   INSERT INTO growth_tasks
-    (title, notes, capability_id, challenge_id, scheduled_date, due_date, completed_at, created_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    (uid, title, notes, capability_id, challenge_id, scheduled_date, due_date, completed_at, first_completed_at, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 const insertSnapshot = db.prepare(`
   INSERT INTO growth_snapshots (capability_id, level, note, taken_at)
@@ -122,30 +100,27 @@ const SEASONS = [
   {
     key: "spring",
     title: "2026 · 春",
-    start: "2026-01-05",
-    end: "2026-03-29",
-    theme: "green",
-    closedAt: "2026-03-29 20:00:00",
+    start: "2026-01-01",
+    end: "2026-03-31",
+    closedAt: "2026-03-31 20:00:00",
     outcome: "在阅读、写作和知识体系上完成第一轮重建。",
     createdAt: "2026-01-02 09:00:00",
   },
   {
     key: "summer",
     title: "2026 · 夏",
-    start: "2026-04-06",
-    end: "2026-06-28",
-    theme: "gold",
-    closedAt: "2026-06-28 20:00:00",
+    start: "2026-04-01",
+    end: "2026-06-30",
+    closedAt: "2026-06-30 20:00:00",
     outcome: "用实习、Demo 和公开分享验证了表达能力。",
     createdAt: "2026-04-03 09:00:00",
   },
   {
     key: "autumn",
     title: "2026 · 秋",
-    start: "2026-07-06",
-    end: "2026-09-27",
-    theme: "violet",
-    closedAt: "2026-09-27 20:00:00",
+    start: "2026-07-01",
+    end: "2026-09-30",
+    closedAt: "2026-09-30 20:00:00",
     outcome: "把项目、协作与复盘串成了一条线。",
     createdAt: "2026-07-03 09:00:00",
   },
@@ -158,7 +133,6 @@ const CHALLENGES = [
     cap: "知识体系构建",
     title: "建立个人知识地图",
     description: "把一年读过的书、课程和项目整理成一张可导航的知识地图。",
-    criteria: "输出一张覆盖 4 个领域的地图，并能用 10 分钟讲清结构。",
     reflection: "第一次把零散笔记连成结构，发现真正的缺口在「连接」而不是「收集」。",
     body: "过程：先按领域列节点，再补连接，最后做一次公开讲解。",
     difficulty: 5,
@@ -173,7 +147,6 @@ const CHALLENGES = [
     cap: "技术写作",
     title: "连续 30 天写作",
     description: "每天写一点，把表达从「想清楚」推进到「写清楚」。",
-    criteria: "30 天每天至少 300 字，最后一次复盘。",
     reflection: "第 18 天最想放弃，撑过去之后手感明显稳定了。",
     body: "每天一个主题，第二天早上回看前一天的内容。",
     difficulty: 4,
@@ -188,7 +161,6 @@ const CHALLENGES = [
     cap: "结构化阅读",
     title: "搭建阅读工作流",
     description: "让「读完就忘」变成「读完能用」。",
-    criteria: "连续 8 周每周完成一篇结构化笔记，并至少引用一次。",
     reflection: "把笔记模板从摘抄改成论证链之后，回看频率高了。",
     body: "每本书只留一页结构图，再挑一个观点写成短文。",
     difficulty: 4,
@@ -203,7 +175,6 @@ const CHALLENGES = [
     cap: "情绪命名",
     title: "情绪日志 60 天",
     description: "记录触发点，而不是只记录心情好坏。",
-    criteria: "连续 60 天每天记录一次，至少区分 3 种相近感受。",
     reflection: "坚持到第 41 天后中断，发现触发点主要是睡眠不足。",
     body: "先写事件，再写身体感受，最后写一个可执行的动作。",
     difficulty: 3,
@@ -218,7 +189,6 @@ const CHALLENGES = [
     cap: "产品思维",
     title: "发布可玩的游戏 Demo",
     description: "做一个 3 分钟能玩完、能发给别人试玩的切片。",
-    criteria: "3 分钟可玩循环 + 一次外部试玩 + 一份复盘。",
     reflection: "最花时间的不是玩法，而是让第一次打开的人知道该做什么。",
     body: "先做垂直切片，再补音效和引导；每周一次试玩。",
     difficulty: 5,
@@ -233,7 +203,6 @@ const CHALLENGES = [
     cap: "公开演讲",
     title: "完成一次公开技术分享",
     description: "把实习里做的东西讲给不在场的人听。",
-    criteria: "40 分钟分享 + 10 分钟问答，至少 3 个外部反馈。",
     reflection: "开场 30 秒说结论之后，现场明显更专注。",
     body: "先写一页纸的结论，再反推内容和例子。",
     difficulty: 4,
@@ -248,7 +217,6 @@ const CHALLENGES = [
     cap: "系统设计",
     title: "系统设计模拟 10 场",
     description: "用模拟把设计取舍练成肌肉记忆。",
-    criteria: "10 场模拟，至少 7 场达到通过标准。",
     reflection: "从「堆技术」转向「先说约束和取舍」，通过率才稳定。",
     body: "每场先写非目标和容量假设，再画组件图。",
     difficulty: 5,
@@ -263,7 +231,6 @@ const CHALLENGES = [
     cap: "力量训练",
     title: "力量训练稳定 8 周",
     description: "把训练从「有空就去」变成固定节奏。",
-    criteria: "连续 8 周每周 2 次，记录重量和主观强度。",
     reflection: "固定周一/周四之后，缺席次数明显下降。",
     body: "每次只练三个动作，先保证动作质量。",
     difficulty: 3,
@@ -278,7 +245,6 @@ const CHALLENGES = [
     cap: "睡眠规律",
     title: "戒掉睡前刷手机",
     description: "把睡前的一小时还给自己。",
-    criteria: "连续 21 天睡前 1 小时不碰手机。",
     reflection: "第 12 天破功，改成把手机放到客厅后才稳定。",
     body: "先换床头闹钟，再把充电器移出卧室。",
     difficulty: 2,
@@ -293,7 +259,6 @@ const CHALLENGES = [
     cap: "执行系统设计",
     title: "独立完成一个全栈项目",
     description: "从需求、设计到部署，完整跑一遍。",
-    criteria: "可部署、有真实用户、能演示完整链路。",
     reflection: "真正拖慢进度的是部署和错误处理，不是功能本身。",
     body: "先做最小可用版本，再补监控和错误处理。",
     difficulty: 5,
@@ -308,7 +273,6 @@ const CHALLENGES = [
     cap: "团队协作",
     title: "组织一次多人协作复盘",
     description: "让复盘从互相解释变成共同改进。",
-    criteria: "完成一次 6 人以上复盘，产出 3 条可执行改动。",
     reflection: "提前发材料之后，现场不再花时间同步背景。",
     body: "会前收事实，会上只讨论取舍和下一步。",
     difficulty: 4,
@@ -323,7 +287,6 @@ const CHALLENGES = [
     cap: "复盘习惯",
     title: "把月度复盘变成习惯",
     description: "每月留一个小时，看看哪些动作值得继续。",
-    criteria: "连续 3 个月完成复盘并写下下一步。",
     reflection: "复盘只写可改变的部分之后，执行率提高了。",
     body: "固定每月最后一个周五，先写事实再写判断。",
     difficulty: 3,
@@ -338,7 +301,6 @@ const CHALLENGES = [
     cap: "有氧耐力",
     title: "完成半程马拉松",
     description: "用 12 周训练完成一次半马。",
-    criteria: "完成一次半马，配速不低于 6:30。",
     reflection: "训练到第 10 周因膝伤放弃，决定明年再来。",
     body: "前 8 周堆有氧，后面加一次长距离。",
     difficulty: 4,
@@ -353,7 +315,6 @@ const CHALLENGES = [
     cap: "复盘习惯",
     title: "秋招复盘与方向确定",
     description: "把这一轮秋招整理成可复用的经验。",
-    criteria: "整理投递 / 面试 / 反馈，写下明年要补的两项能力。",
     reflection: "把失败样本和通过样本放在一起看，方向清楚了很多。",
     body: "先统计，再分类，最后只留三条行动。",
     difficulty: 4,
@@ -368,7 +329,6 @@ const CHALLENGES = [
     cap: "公开演讲",
     title: "年度总结演讲",
     description: "用 20 分钟把 2026 年讲成一个完整的故事。",
-    criteria: "20 分钟年度复盘 + 一页明年计划。",
     reflection: "",
     body: "准备中：先写提纲，再做一次内部试讲。",
     difficulty: 3,
@@ -506,10 +466,10 @@ db.transaction(() => {
   const seasonIds = new Map();
   for (const season of SEASONS) {
     const id = Number(insertSeason.run(
+      randomUUID(),
       season.title,
       season.start,
       season.end,
-      season.theme,
       season.closedAt,
       season.outcome,
       season.createdAt,
@@ -522,11 +482,11 @@ db.transaction(() => {
   const challengeIds = new Map();
   for (const challenge of CHALLENGES) {
     const id = Number(insertChallenge.run(
+      randomUUID(),
       capabilityId(challenge.cap),
       seasonIds.get(challenge.season),
       challenge.title,
       challenge.description,
-      challenge.criteria,
       challenge.reflection,
       challenge.body,
       challenge.difficulty,
@@ -541,6 +501,7 @@ db.transaction(() => {
 
   for (const artifact of ARTIFACTS) {
     insertArtifact.run(
+      randomUUID(),
       capabilityId(artifact.cap),
       artifact.challenge ? challengeIds.get(artifact.challenge) ?? null : null,
       artifact.title,
@@ -562,12 +523,14 @@ db.transaction(() => {
 
   for (const [title, cap, challengeKey, scheduled, due, completed] of TASKS) {
     insertTask.run(
+      randomUUID(),
       title,
       "2026 编年史演示数据",
       capabilityId(cap),
       challengeKey ? challengeIds.get(challengeKey) ?? null : null,
       scheduled,
       due,
+      `${completed} 04:00:00`,
       `${completed} 04:00:00`,
       `${scheduled} 01:00:00`,
     );

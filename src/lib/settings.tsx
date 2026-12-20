@@ -92,13 +92,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const reset = useCallback(async () => {
-    setValues(DEFAULT_SETTINGS);
-    await Promise.all(SETTING_KEYS.map((key) => window.desktop.setSetting(key, serializeSetting(key, DEFAULT_SETTINGS[key]))));
-    // An out-of-band refresh (e.g. the diary-vault coordinator reacting to the
-    // reset's own growth_diary_vault write) may have landed mid-reset; reassert
-    // the defaults after every write completed.
-    setValues(DEFAULT_SETTINGS);
-  }, []);
+    const editable = SETTING_KEYS.filter(key => !["growth_diary_vault", "pdf_repo_path", "attachments_dir"].includes(key));
+    await Promise.all(editable.map(key => window.desktop.setSetting(key, serializeSetting(key, DEFAULT_SETTINGS[key]))));
+    return refresh();
+  }, [refresh]);
 
   const get = useCallback(<K extends SettingKey>(key: K) => valuesRef.current[key], []);
 

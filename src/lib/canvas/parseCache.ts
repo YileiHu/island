@@ -18,7 +18,7 @@ export function createCanvasParser() {
       return cached.result;
     }
     const result = parseCanvas(file.json);
-    if (!result.corrupt && !result.migrated) {
+    if (!result.corrupt) {
       cache.set(key, { json: file.json, result });
       if (cache.size > 5) cache.delete(cache.keys().next().value!);
     }

@@ -1,6 +1,6 @@
 # 排错
 
-> 先看现象，再按「定位 → 常见原因 → 处理」走。改动前优先备份 `userData/app.db` 与相关文件。
+> 先看现象，再按「定位 → 常见原因 → 处理」走。改动前从托盘退出，再备份整个数据根（含隐藏文件）。
 
 ## 启动与构建
 
@@ -47,7 +47,7 @@
 
 - PDF 通过 `pdf-doc://` 流式读取，只服务 `pdf_documents` 中且位于当前库内的行；重新扫描 PDF 库。
 - `pdf-asset://` 提供 pdf.js 的 cmaps/standard fonts/wasm；打包后缺失会导致 CJK/扫描件渲染异常，检查 `pdfjs-dist` 是否被正确打包。
-- 封面问题：`userData/pdf-covers/<id>.jpg` 是否存在；`cover_version` 是否随封面更新。
+- 封面问题：`userData/pdf-covers/<datasetId>/<id>-<version>.jpg` 是否存在；`cover_version` 是否随封面更新。
 
 ### 路径被拒绝（`OUTSIDE_VAULT` / `VAULT_LOCKED`）
 
@@ -59,19 +59,19 @@
 
 ### 旧版本启动后数据异常
 
-- `initDatabase()` 只创建 2.0.0 终态 schema，不再做启动时的 `ALTER TABLE` 迁移。
+- `initDatabase()` 只在新根创建当前 schema，不再做启动时的 `ALTER TABLE` 迁移。
 - 改 schema 前备份 `app.db`（WAL 模式还需 `-wal`/`-shm`）。
 - 笔记索引可重建：删除 `notes` 行后重新扫描库；不要把笔记正文存在 DB 里当唯一副本。
 
 ### 数据库锁定 / 写入失败
 
 - 确认没有同时运行两个 Island 实例。
-- WAL 文件残留时不要只拷 `app.db`；备份整个 `userData` 目录更稳。
+- WAL 文件残留时不要只拷 `app.db`；完全退出后复制整个数据根（含 .island）。
 
-## 私密仓库
+## 日记加密
 
 - 密码错误：主进程返回 `BAD_PASSWORD`，UI 显示错误；没有找回密码的后门。
-- 迁移中断：`PVD1` magic 让已加密/未加密文件可区分，重新发起迁移会继续；不要手动改 marker。
+- 日记目录非空但缺少密钥标记时禁止重新设密。先备份整根，再从同一数据集的备份恢复 Diary 和 .vault-meta。
 - 锁定后标签被关：这是预期行为；解锁后重新打开。
 - 锁定时机：空闲分钟数（`private_lock_minutes`）、锁屏、休眠、退出；调试时不要把空闲时间设得过短。
 - 私密库不进 SQLite 索引；搜索不到是预期，不是 bug。

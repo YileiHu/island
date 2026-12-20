@@ -137,7 +137,7 @@
 | D-132 | 赛季挑战列表去掉「全部」视图已结算名字的删除线，改为名字前显示 `ChallengeStatusIcon`（通过 / 未通过 / 放弃）；进行中的行不加图标；D-107 的「去掉前置状态图标」被本决策局部取代 | 图标比删除线更直观地表达结算结果，也不影响标题可读性；进行中不显示避免每行都有噪声 | `src/components/growth/GrowthChallengeBoard.tsx`、`src/components/growth/GrowthBadges.tsx`、`docs/architecture/growth.md` |
 | D-133 | 挑战新增/编辑从文档型改为结构化 `lg` + `width="680px"`（单列、标题/页脚固定、正文滚动）；移除「目标」字段，通过标准改为自由排版纯文本：表单仍是 `Textarea`，详情改用 `Paragraph` 保留换行，删除 `criteriaLines` 自动拆列表；placeholder / hint 去掉「一行一条」；ui-kit 档位示例把挑战编辑移入结构化 | 目标与通过标准语义重叠，表单只保留后者；criteria 手写排版比逐行列表更自由；结构化弹窗符合项目的多字段短表单规范，避免每个挑战都铺满窗口 | `src/components/growth/GrowthChallengeModal.tsx`、`src/components/growth/GrowthChallengeDetail.tsx`、`src/i18n/zh.ts`、`src/i18n/en.ts`、`docs/guides/ui-kit.md`、`docs/architecture/growth.md` |
 | D-134 | 彻底删除挑战 `goal`：模型 / Input / Patch / DB 行 / create / update / 备份导入全部移除，旧库启动时 `ALTER TABLE growth_challenges DROP COLUMN goal`（best-effort，失败不动其他列）；`challengeHasContent` 不再统计 goal。挑战详情重排：弹窗标题固定「挑战详情」，左栏顶部是赛季色 full tint + 2px 描边的无标题栏基本信息卡（标题 + 状态 badge + 难度 chip、概述、关联能力 / 赛季 / 结算日期 / 归因四字段、通过标准放卡底内嵌框），过程与复盘各自独立成 `SectionCard`，复盘卡只在已结算时渲染；`seasons` 从 board 传入详情用于取赛季色 | 目标已并入通过标准，旧测试数据可丢弃，保留空列只会让备份与模型继续背着死字段；挑战内容已多到一张卡放不下，拆卡后过程 / 复盘各自滚动；未结算时没有复盘可看，隐藏整张卡比显示空态更干净；基本信息卡复用能力摘要卡的赛季色语言 | `electron/database.ts`、`src/shared/models.ts`、`src/lib/growth.ts`、`src/components/growth/GrowthChallengeDetail.tsx`、`src/components/growth/GrowthChallengeBoard.tsx`、`src/dev/ChallengeDetailPreview.tsx`、`src/i18n/zh.ts`、`src/i18n/en.ts`、`docs/architecture/growth.md`、`docs/architecture/data-model.md`、`docs/architecture/features.md` |
-| D-135 | 删除挑战 `result_note` 整字段：模型 / Patch / ResolveInput、DB 列与行映射、create / update / resolve、备份导入、结算弹窗输入、详情展示、i18n 全部移除；旧库启动时 best-effort `DROP COLUMN result_note`；过关写入的 `usage` 证据详情改用本次复盘文本。过程 / 复盘卡改为整卡编辑：新增模块私有 `GrowthCardEditor`（文本域填满卡片 + 固定底栏 + dirty 禁用保存 + 保存中 spinner），`Ctrl/⌘ + Enter` 保存、`Esc` 取消且不关闭详情；同一时间只允许一张卡编辑（另一张铅笔禁用）；关闭详情时如有未保存草稿弹 `ConfirmDialog`，卡片内取消 / Esc 直接丢弃草稿 | 结果备注与复盘语义重叠，测试数据可直接丢弃；固定 `rows` 的编辑框与拆卡后的空间不匹配，动作跟随正文滚动还会滚出视野；整卡编辑 + 固定动作栏比再叠编辑弹窗更符合就地阅读，快捷键与关闭守卫避免草稿静默丢失 | `electron/database.ts`、`src/shared/models.ts`、`src/lib/growth.ts`、`src/components/growth/GrowthResolveModal.tsx`、`src/components/growth/GrowthChallengeDetail.tsx`、`src/components/growth/GrowthChallengeEditor.tsx`、`src/dev/ChallengeDetailPreview.tsx`、`src/i18n/zh.ts`、`src/i18n/en.ts`、`docs/architecture/growth.md`、`docs/architecture/data-model.md` |
+| D-135 | 删除挑战 `result_note` 整字段：模型 / Patch / ResolveInput、DB 列与行映射、create / update / resolve、备份导入、结算弹窗输入、详情展示、i18n 全部移除；旧库启动时 best-effort `DROP COLUMN result_note`；过关写入的 `usage` 证据详情改用本次复盘文本。过程 / 复盘卡改为整卡编辑：新增模块私有 `GrowthCardEditor`（文本域填满卡片 + 固定底栏 + dirty 禁用保存 + 保存中 spinner），`Ctrl/⌘ + Enter` 保存、`Esc` 取消且不关闭详情；同一时间只允许一张卡编辑（另一张铅笔禁用）；关闭详情时如有未保存草稿弹 `ConfirmDialog`，卡片内取消 / Esc 直接丢弃草稿 | 结果备注与复盘语义重叠，测试数据可直接丢弃；固定 `rows` 的编辑框与拆卡后的空间不匹配，动作跟随正文滚动还会滚出视野；整卡编辑 + 固定动作栏比再叠编辑弹窗更符合就地阅读，快捷键与关闭守卫避免草稿静默丢失 | `electron/database.ts`、`src/shared/models.ts`、`src/lib/growth.ts`、`src/components/growth/GrowthResolveModal.tsx`、`src/components/growth/GrowthChallengeDetail.tsx`、`GrowthChallengeEditor.tsx`（D-257 后见 `src/components/growth/GrowthTextSection.tsx`）、`src/dev/ChallengeDetailPreview.tsx`、`src/i18n/zh.ts`、`src/i18n/en.ts`、`docs/architecture/growth.md`、`docs/architecture/data-model.md` |
 | D-136 | 挑战详情收口：结算入口从弹窗底部主按钮改为标题栏右侧旗标图标（编辑旁边，仅 `open` 显示，复用能力详情「编辑 + 校准」的 `ghost icon-sm` 头部动作）；过程 / 复盘空态不再用 `DashedCard`，直接在卡内显示提示文本；彻底删除归因 `attribution`（模型 / ResolveInput / DB 列 / 行映射 / resolve / 备份导入 / 详情 / 结算弹窗 / `ATTRIBUTION_KEYS` / i18n），旧库 best-effort `DROP COLUMN attribution`；基本信息卡新增「创建日期」，直接用已有 `created_at` 转本地日期 | 结算属于标题栏级动作，和编辑并列比底部按钮更稳定；空态只是提示，在独占卡片里再套虚线框显得多余；归因是早期「属性 / buff」设计，现流程不再需要且测试数据可丢；创建日期已有存储，直接展示便于回顾时间线 | `electron/database.ts`、`src/shared/models.ts`、`src/components/growth/GrowthChallengeDetail.tsx`、`src/components/growth/GrowthResolveModal.tsx`、`src/components/growth/labels.ts`、`src/dev/ChallengeDetailPreview.tsx`、`src/i18n/zh.ts`、`src/i18n/en.ts`、`docs/architecture/growth.md`、`docs/architecture/data-model.md`、`docs/architecture/features.md` |
 | D-137 | 养成日记走文件层：设置 `growth_diary_vault` 指向单独的私密仓库，文件为 `<vault>/<YYYY>/<YYYY-MM-DD>.md`；今天页左侧嵌入 `NoteEditor`、右侧复用 `GrowthTasksCard` + 紧凑赛季卡，旧日记在独立的日记页用年热力图 + 月份筛选 + 单月列表浏览，条目打开带 origin 的笔记标签，编辑器返回按钮回日记归档页。赛季/年度按日期区间推导。不新建 SQLite 表，日记不进养成 JSON 备份 | 日记是长期散文，应继续是普通、可加密、可移植的 Markdown；建表和备份 v4 会把正文锁进数据库并增加导入导出面。大量日记用年份目录而不是单目录；今天页保留写作上下文，旧日记复用完整笔记编辑器；日期推导避免再维护外键。归档只列一个月，避免全年长列表；一次性迁移工具已在使用后删除，避免长期维护解析器与附件复制 | `src/shared/settings.ts`、`src/shared/diary.ts`、`electron/diary.ts`、`electron/main.ts`、`electron/preload.ts`、`src/components/growth/GrowthTodayView.tsx`、`GrowthDiaryArchive.tsx`、`GrowthDiaryVault.tsx`、`GrowthDiaryHeatmap.tsx`、`GrowthDiarySeasonCard.tsx`、`GrowthDiaryRelatedModal.tsx`、`src/components/editor/NoteEditor.tsx`、`src/lib/openDocument.ts`、`docs/architecture/growth.md`、`docs/architecture/data-model.md`、`docs/architecture/editor.md` |
 | D-138 | 编辑视图也把 frontmatter 渲染成只读卡片：`show_frontmatter` 打开时 `FrontmatterWidget` 用块级 replace 换成与阅读视图共用的 `FrontmatterCard`；位置 0 不算进入块内，打开带 frontmatter 的笔记时初始光标落到正文第一行（只有 frontmatter 的笔记留在 0），卡片头部「源码」把光标放到开分隔符后以恢复原始 YAML，选区离开后自动回到卡片；空块或 YAML 解析失败保持源码；设置切换用 `refreshLivePreview` 全量重建装饰，不重建编辑器 | 元信息作为文本插在正文顶部既难读又打断写作节奏；只读卡片与阅读视图一致，需要改字段时仍能一键回到源码，不引入第二个元信息编辑器。光标放到正文避免第一次按键写坏不可见的元信息 | `src/components/editor/FrontmatterCard.tsx`、`FrontmatterWidget.tsx`、`livePreview.ts`、`NoteEditor.tsx`、`MarkdownPreview.tsx`、`src/shared/frontmatter.ts`、`src/i18n/zh.ts`、`src/i18n/en.ts`、`docs/architecture/editor.md` |
@@ -166,3 +166,44 @@
 - D-232 系统页曾通过侧栏槽位替换主导航，D-247 改为页内导航，保留全局树。
 - D-240、D-241、D-248 曾自动迁移白板文件绑定并保留私密笔记、日记的路径嵌入。D-249 统一文件引用后移除这些兼容分支，保留单向引用、图片附件、外链和工作区迁移。
 - D-245 仓库与收藏集共用滚动区，最多展开一个库，点击当前库折叠。D-246 改为多库独立展开，保留仓库行 ＋。
+- D-077 已结算挑战只锁能力/赛季/难度由 D-259 取代：能力与难度可修改，仅跨赛季迁移仍锁定。
+
+## D-221 至 D-225
+
+- **D-221** 能力星盘、分组名册、侧栏心得翻页。
+- **D-222** 编年史下半部采用年鉴布局。
+- **D-223** 等级只由校准调整；挑战过关不升级；编辑弹窗无等级选择器；B/C 不标待验证、无证据也进雷达。
+- **D-224** 提示每窗单例、空闲无计算，禁原生提示。
+- **D-225** 新增按页面、区块分层。
+
+## 对象关系
+
+- **D-261** [对象关系](../architecture/main-process.md)按公开范围共享内存双向索引，五类详情展开时查询，完整窗口保留来源分组。 详情折叠区由 D-262 取代。
+
+## D-269 单根收尾（2026-12-19）
+
+本机正式版已验收。移除 2.x 一次性导入和旧目录配置，3.0.0 保留作为旧数据转换版本。保留 3.x 目录搬迁和恢复。按个人单机使用要求开放确认后回收，真实换机尚未验收。旧 MyNotes 本地仓库已删除，不迁移 Git。
+
+## D-270 移除单根过渡逻辑（2026-12-19）
+
+已有根只校验当前版本。新建数据库直接建立终态表及 UID 唯一索引。业务路径与设备设置绑定当前根，日记仅在空目录初始化，移除普通库加密转换与进度事件。保留 3.x 搬迁恢复和历史文件、养成备份读取。开发脚本通过开发指针定位数据集，持有独占锁后写入。
+
+## D-271 手动移动与重新定位（2026-12-19）
+
+取代 D-269、D-270 中的内置搬迁流程。通用设置显示当前数据根并可在文件管理器中定位，移除应用内复制、暂存、恢复和专用重启参数。用户完全退出后手动移动整个目录。已有指针失联时仅允许重新定位同一数据集，未绑定时可创建或打开完整数据根。正式与开发配置继续独立。
+
+## D-272 整根备份（2026-12-19）
+
+移除通用设置的数据管理区、养成与手动关联 JSON 通道、历史版本恢复及旧赛季修正。备份由用户退出后复制整个数据目录。两套库均只使用 v2 白板，移除 v1 转换，拒绝编辑不支持的文件。仍在使用的 island-table 注释与旧收藏集色值保留读取支持。
+
+## D-273 表格与色板收尾（2026-12-19）
+
+取代 D-272 中暂留的两项兼容。两套库中已有表格注释已转为 island-block，保留原有列宽。收藏集分组、白板节点及预设一次性换用现有 TAG_COLORS 对应色值。移除旧布局读取与旧色值映射。独立的养成等级和段位配色保持不变。
+
+## D-274 数据目录 v3（2026-12-20）
+
+3.0.2 只打开版本 3。两套库分别转换，保留原身份与流水。取代 D-260 的旧复盘转换入口。挑战固定归属赛季，复盘统一 Markdown，心得标题并入正文。500 和 600 分段位键分别为 radium 和 genesis。删除回执保存 JSON null。白板要求完整连线，私密仓库仅接受单一密码封装。
+
+## D-275 启动配色（2026-12-20）
+
+创建窗口时一次解析主题和模式，通过 preload 提供首屏颜色。React 直接继承，避免在原生窗口显示后短暂切换到默认主题。同窗刷新使用该窗口最近的配色，重新启动以数据库为准。

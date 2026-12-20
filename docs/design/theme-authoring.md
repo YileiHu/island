@@ -86,12 +86,9 @@ OKLCH 换算、sRGB 色域裁剪、WCAG 对比度在 `src/shared/themeColor.ts`�
 
 ## 5. 持久化与首帧
 
-- `theme` 是注册设置项（`src/shared/settings.ts`，`enum` 的 options 来自 `THEME_IDS`），落 SQLite；
-  `localStorage` 只做首帧镜像（`ui_theme` / `ui_mode` / `ui_appearance`）。
-- `index.html` 的内联脚本先读 `ui_appearance`（`resolvedMode` + `base` 三元组），设
-  `data-mode`、`color-scheme`、`--c-base`，所以深色专属主题在系统浅色时不会先闪一帧浅色。
-- 主进程 `createWindow` / quick capture 用 `resolveAppearance` + `appearanceBaseHex` 画原生窗口；
-  `settings:set` 收到 `theme` 或 `color_mode` 时重算，锁定模式下 `nativeTheme.themeSource` 也跟随生效模式。
+- theme 和 color_mode 从 SQLite 读取，缺省时使用注册默认值。主进程通过 resolveAppearance 解析原生窗口和首屏使用的配色，主窗口取 base，快速记录取 surface。
+- preload 通过 desktop.startupAppearance 提供窗口创建时的配色。Vite 内联 src/appearanceBoot.js，先应用颜色和明暗模式，ThemeProvider 在第一次渲染时继承同一主题和模式。仅在同一窗口刷新时使用 sessionStorage 的最近配色。
+- `settings:set` 收到 `theme` 或 `color_mode` 时重算，锁定模式下 `nativeTheme.themeSource` 也跟随生效模式。
 - 默认 id 只有 `DEFAULT_THEME_ID` 一处；设置重置写入默认设置后调用 `setTheme(DEFAULT_THEME_ID)`。
 
 ## 6. CSS 变量契约
@@ -179,8 +176,8 @@ theme({
 | `silk` | 流金绸缎，按模式选用本地图片，左侧及上方渐隐至底色 | — | 右下对齐，宽 min(65vw, 115vh)，等比不重复 |
 | `foliage` | 林间叶影，按模式选用本地图片，左侧及上方渐隐至底色 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
 | `graphite` | 极夜冰湖，按模式选用本地图片，雪山与倒影向左渐隐 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
-| `clouds` | 梦境云海，按模式选用本地图片，底色渐变柔化天际线 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
-| `rose` | 花笺浮雕，按模式选用本地图片，纸纹与花枝向左上渐隐 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
+| `clouds` | 雾中薰衣草，按模式选用本地图片，底色渐变柔化花丛边缘 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
+| `rose` | 煦光沿用原主题标识，按模式选用透光亚麻窗纱与银杏叶影，向左上渐隐 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
 
 等高线使用 `drawingLayer` 的 1200 × 800 画幅和不随缩放变粗的描边，`taper` 让外半圈逐渐减弱至 15%。
 
@@ -250,8 +247,8 @@ fx 的主题为合成层付费。首帧只有 `base` 纯色，图案在 React �
 | 鼠尾草 | 林间叶影，深色为松绿月影，浅色为午后柔光 |
 | 雾岛 | 雾中群岛，深色为青蓝暮霭，浅色为银蓝晨雾 |
 | 石墨冰 | 极夜冰湖，深色为月下雪山与冰面倒影，浅色为晨雾中的冰湖 |
-| 紫罗兰 | 梦境云海，深色为暮色晚霞，浅色为粉紫晨曦 |
-| 玫瑰粉 | 花笺浮雕，深色为酒红压花，浅色为淡粉棉纸 |
+| 薰衣草 | 雾中花穗，深色为烟紫夜雾，浅色为淡紫晨雾 |
+| 煦光 | 秋日斜阳把银杏叶影投在窗纱上，深色为胡桃棕与琥珀，浅色为奶油白与蜂蜜金 |
 
 正文颜色走 `mdPalettes.ts`，用户固定色优先。
 

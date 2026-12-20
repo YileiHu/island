@@ -544,7 +544,7 @@ export function generateDatabase(data) {
   lines.push("# 数据库参考");
   lines.push("");
   lines.push(
-    `SQLite 文件位于 Electron \`userData/app.db\`，WAL 模式。本文件直接抽取建表语句，共 **${database.tables.length}** 张表；语义与迁移说明见 \`docs/architecture/data-model.md\`。`,
+    `SQLite 文件位于数据根下的 \`.island/app.db\`，WAL 模式。本文件直接抽取建表语句，共 **${database.tables.length}** 张表；语义与迁移说明见 \`docs/architecture/data-model.md\`。`,
   );
   lines.push("");
   lines.push(`源码：${safeSourceLink("electron/database.ts", "database.ts")}`);

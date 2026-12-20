@@ -49,13 +49,12 @@ npm run verify      # tsc + docs 检查
 
 1. `electron/database.ts` 的 `initDatabase()`：
    - 新表：在 `db.exec` 建表 SQL 中加 `CREATE TABLE IF NOT EXISTS`；
-   - 新列：用现有模式 `PRAGMA table_info(table)` 判断列是否存在，再 `ALTER TABLE ... ADD COLUMN`；需要回填的写 `UPDATE`。
-   - 2.0.0 起没有启动 schema 迁移；改表结构必须走单独的重建/手动迁移方案。
+   - 新列直接写入终态建表 SQL。已有根只做结构校验，变更前先设计版本和迁移方案。
 2. 如果需要索引，加 `CREATE INDEX IF NOT EXISTS`。
 3. 在 `database.ts` 加/改 CRUD；行保持 snake_case + 0/1，返回 `src/shared/models.ts` 的 camelCase + boolean。
 4. 如果 IPC 受影响：按配方 1 改 `main.ts` + `preload.ts`。
 5. `npm run docs` 更新 `reference/database.md`；在 `docs/architecture/data-model.md` 补语义/迁移说明（检查脚本要求每个表名出现）。
-6. 手测新库初始化与现有数据读取；必要时备份 `app.db` 后再试。
+6. 手测新库初始化与现有数据读取；先退出应用并备份完整数据根。
 
 ## 3. 新增设置项
 

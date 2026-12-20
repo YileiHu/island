@@ -5,11 +5,9 @@ import {
   Lock,
   LockOpen,
   ShieldCheck,
-  Trash2,
 } from "lucide-react";
 import Badge from "../Badge";
 import Button from "../Button";
-import ConfirmDialog from "../ConfirmDialog";
 import { SkeletonRows } from "../Skeleton";
 import VaultPrivacyModal, { type VaultPrivacyMode } from "../vault/VaultPrivacyModal";
 import { useT } from "../../i18n";
@@ -28,59 +26,7 @@ export default function DiarySection({ onSaved }: Props) {
   const showToast = useToast();
   const diary = useDiaryVault();
   const vaultLock = useVaultLock();
-  const [busy, setBusy] = useState(false);
   const [privacy, setPrivacy] = useState<{ mode: VaultPrivacyMode; path: string } | null>(null);
-  const [pendingPath, setPendingPath] = useState("");
-  const [removing, setRemoving] = useState(false);
-
-  const errorText = (code: string): string => {
-    switch (code) {
-      case "NOT_FOUND":
-        return t["settings.diaryErrorNotFound"];
-      case "NOT_PRIVATE":
-        return t["settings.diaryNotPrivateHint"];
-      case "CONFLICTS_NOTE_VAULT":
-        return t["settings.diaryErrorNoteVault"];
-      case "CONTAINS_NOTE_VAULT":
-        return t["settings.diaryErrorContainsVault"];
-      case "NESTED_DIARY":
-        return t["settings.diaryErrorNested"];
-      case "KEY_MISSING":
-        return t["settings.diaryErrorKeyMissing"];
-      default:
-        return t["common.saveFailed"];
-    }
-  };
-
-  const pickFolder = async () => {
-    if (busy) return;
-    const dir = await window.desktop.selectDirectory();
-    if (!dir) return;
-    setBusy(true);
-    try {
-      const result = await window.desktop.setDiaryVault(dir);
-      if (result.ok) {
-        showToast(t["settings.diarySaved"], "success");
-        onSaved();
-        return;
-      }
-      if (result.code === "NOT_PRIVATE") {
-        if (result.looksEncrypted) {
-          showToast(t["settings.diaryErrorKeyMissing"], "error");
-          return;
-        }
-        setPendingPath(dir);
-        setPrivacy({ mode: "makePrivate", path: dir });
-        return;
-      }
-      showToast(errorText(result.code), "error");
-    } catch {
-      showToast(t["common.saveFailed"], "error");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const encryptCurrent = () => {
     if (!diary.vaultPath) return;
     setPrivacy({ mode: "makePrivate", path: diary.vaultPath });
@@ -104,21 +50,10 @@ export default function DiarySection({ onSaved }: Props) {
   const handlePrivacyDone = () => {
     const target = privacy?.path;
     if (!target) return;
-    const wasPending = Boolean(pendingPath);
     void (async () => {
       try {
-        if (wasPending) {
-          const result = await window.desktop.setDiaryVault(target);
-          if (!result.ok) {
-            showToast(errorText(result.code), "error");
-            return;
-          }
-          showToast(t["settings.diarySaved"], "success");
-        } else {
-          await diary.refresh();
-          showToast(t["settings.diaryEncrypted"], "success");
-        }
-        setPendingPath("");
+        await diary.refresh();
+        showToast(t["settings.diaryEncrypted"], "success");
         onSaved();
       } catch {
         showToast(t["common.saveFailed"], "error");
@@ -128,21 +63,6 @@ export default function DiarySection({ onSaved }: Props) {
 
   const closePrivacy = () => {
     setPrivacy(null);
-    setPendingPath("");
-  };
-
-  const removeVault = async () => {
-    try {
-      const result = await window.desktop.setDiaryVault("");
-      if (!result.ok) {
-        showToast(errorText(result.code), "error");
-        return;
-      }
-      showToast(t["settings.diaryRemoved"], "success");
-      onSaved();
-    } catch {
-      showToast(t["common.saveFailed"], "error");
-    }
   };
 
   const openFolder = () => {
@@ -185,14 +105,11 @@ export default function DiarySection({ onSaved }: Props) {
       ) : (
         <SettingBlock
           label={t["settings.diaryVault"]}
-          description={t["settings.diaryVaultDesc"]}
+          description={t["root.diaryHint"]}
         >
           <FolderPathField
             value={diary.vaultPath}
-            placeholder={t["settings.folderNotSelected"]}
-            chooseLabel={diary.vaultPath ? t["settings.folderChange"] : t["settings.folderChoose"]}
-            onChoose={() => { void pickFolder(); }}
-            disabled={busy}
+            placeholder={t["settings.folderUnavailable"]}
             status={statusBadge()}
             actions={diary.vaultPath ? (
               <>
@@ -233,22 +150,12 @@ export default function DiarySection({ onSaved }: Props) {
                     variant="ghost"
                     size="icon-sm"
                     onClick={encryptCurrent}
-                    disabled={busy}
                     title={t["private.makePrivate"]}
                     aria-label={t["private.makePrivate"]}
                   >
                     <ShieldCheck size={14} />
                   </Button>
                 )}
-                <Button
-                  variant="ghost-danger"
-                  size="icon-sm"
-                  onClick={() => setRemoving(true)}
-                  title={t["settings.diaryRemove"]}
-                  aria-label={t["settings.diaryRemove"]}
-                >
-                  <Trash2 size={14} />
-                </Button>
               </>
             ) : undefined}
           />
@@ -264,13 +171,6 @@ export default function DiarySection({ onSaved }: Props) {
         onDone={handlePrivacyDone}
       />
 
-      <ConfirmDialog
-        open={removing}
-        message={t["settings.diaryRemoveConfirm"]}
-        confirmLabel={t["settings.diaryRemove"]}
-        onConfirm={removeVault}
-        onClose={() => setRemoving(false)}
-      />
     </section>
   );
 }

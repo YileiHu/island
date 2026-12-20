@@ -1,24 +1,23 @@
+import { useContext, type Ref } from "react";
+import { ObjectActions } from "../../lib/useObjectActions";
+import { useObjectRelations } from "../../lib/useObjectRelations";
+import { objectKey } from "../../lib/objects";
+import { RelationDialogs, RelationRow } from "../ObjectRelations";
+import RetryNotice from "../RetryNotice";
+import { SkeletonRows } from "../Skeleton";
+import { growthFieldBinding, GrowthTextSection, useGrowthDraftGuard, useGrowthField, type LeaveGuard } from "./GrowthTextSection";
 import FlipList from "../FlipList";
-import { lazy, Suspense, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
-import { Pencil } from "lucide-react";
-import TideLoader from "../TideLoader";
-import Button from "../Button";
-import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
-import { gradeColor } from "../../lib/colors";
+import { gradeColor, type PaletteColor } from "../../lib/colors";
 import { levelGrade } from "../../lib/growth";
 import Badge from "../Badge";
 import { seasonTitleStyle } from "../../lib/displayTitle";
-import GrowthSectionHeading from "./GrowthSectionHeading";
-import type { MarkdownEditorHandle } from "../MarkdownEditorField";
 import { useT } from "../../i18n";
-import { useTabGuard } from "../../lib/workspace/sessions";
-import { useToast } from "../../lib/toast";
 import GrowthDetailLayout, { GrowthDetailHeading, RelatedCard, GrowthDetailFacts, DetailFact, LinkedCapabilityFact } from "./GrowthDetailLayout";
 import RelatedArtifacts from "./RelatedArtifacts";
-import GrowthChallengeEditor from "./GrowthChallengeEditor";
 import { localDateFromStamp } from "../../lib/dates";
 import type {
+  ObjectRelation,
   GrowthArtifact,
   GrowthChallenge,
   GrowthTask,
@@ -31,11 +30,10 @@ import GrowthTaskRow from "./GrowthTaskRow";
 import { ChallengeStatusIcon } from "./GrowthBadges";
 import { useGrowthTaskActions } from "./useGrowthTaskActions";
 
-const GrowthMarkdown = lazy(() => import("./GrowthMarkdown"));
-
-export type ChallengeLeaveGuard = (leave: () => void) => void;
+export type ChallengeLeaveGuard = LeaveGuard;
 
 interface Props {
+  parked?: boolean;
   capabilityLevel?: number;
   guard?: Ref<ChallengeLeaveGuard>;
   challenge: GrowthChallenge;
@@ -55,13 +53,8 @@ interface Props {
   onChanged: () => void;
 }
 
-function Paragraph({ children }: { children: ReactNode }) {
-  return (
-    <p className="max-w-[800px] whitespace-pre-wrap text-body leading-[1.85] text-secondary [overflow-wrap:anywhere]">{children}</p>
-  );
-}
-
 export default function GrowthChallengeDetail({
+  parked,
   capabilityLevel,
   guard,
   challenge,
@@ -78,89 +71,13 @@ export default function GrowthChallengeDetail({
   onChanged,
 }: Props) {
   const { t } = useT();
-  const showToast = useToast();
+  const bind = growthFieldBinding(challenge, onUpdated,
+    (id, patch) => window.desktop.updateGrowthChallenge(id, patch), state => state.challenges);
+  const description = useGrowthField(bind("description"), true);
+  const body = useGrowthField(bind("body"), true);
+  const reflection = useGrowthField(bind("reflection"), true);
+  const confirmation = useGrowthDraftGuard([description, body, reflection], guard);
   const { togglingIds, toggle } = useGrowthTaskActions(onChanged, onTaskToggled);
-  const [processEditing, setProcessEditing] = useState(false);
-  const [processDraft, setProcessDraft] = useState(challenge.body);
-  const [processSaving, setProcessSaving] = useState(false);
-  const [reflectionEditing, setReflectionEditing] = useState(false);
-  const [reflectionDraft, setReflectionDraft] = useState(challenge.reflection);
-  const [reflectionSaving, setReflectionSaving] = useState(false);
-  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
-  const processEditRef = useRef<HTMLButtonElement>(null);
-  const processEditorRef = useRef<MarkdownEditorHandle>(null);
-  const reflectionEditRef = useRef<HTMLButtonElement>(null);
-
-  const revision = useRef(0);
-  const [blockEdited, setBlockEdited] = useState(false);
-  const originalBody = challenge.body.replace(/\r\n?/g, "\n");
-  const processDirty = processEditing && (blockEdited || processDraft !== originalBody);
-  const reflectionDirty = reflectionEditing && reflectionDraft !== challenge.reflection;
-
-  const exitProcessEdit = () => {
-    setBlockEdited(false);
-    setProcessEditing(false);
-    requestAnimationFrame(() => processEditRef.current?.focus());
-  };
-  const exitReflectionEdit = () => {
-    setReflectionEditing(false);
-    requestAnimationFrame(() => reflectionEditRef.current?.focus());
-  };
-  // Manual drafts stay mounted while parked. Reading a nested Markdown
-  // editor commits its block, so only do that when preparing a close.
-  const hasDraft = () => reflectionDirty || (processEditing
-    && (processEditorRef.current?.read() ?? processDraft) !== originalBody);
-  const saving = processSaving || reflectionSaving;
-  const pending = saving || processDirty || reflectionDirty;
-  useTabGuard(pending, {
-    pending: () => pending,
-    revision: () => revision.current,
-    prepare: async () => {
-      if (saving) return false;
-      if (hasDraft()) return "confirm";
-      setBlockEdited(false);
-      return true;
-    },
-  });
-  // The standalone development preview has no workspace provider.
-  useImperativeHandle(guard, () => (leave) => {
-    if (saving) return;
-    if (hasDraft()) setPendingLeave(() => leave);
-    else leave();
-  });
-
-  const saveProcess = async (body: string) => {
-    if (processSaving) return;
-    setProcessSaving(true);
-    try {
-      const updated = await window.desktop.updateGrowthChallenge(challenge.id, {
-        body,
-      });
-      onUpdated(updated);
-      exitProcessEdit();
-    } catch {
-      showToast(t["common.actionFailed"], "error");
-    } finally {
-      setProcessSaving(false);
-    }
-  };
-
-  const saveReflection = async () => {
-    if (reflectionSaving) return;
-    setReflectionSaving(true);
-    try {
-      const updated = await window.desktop.updateGrowthChallenge(challenge.id, {
-        reflection: reflectionDraft,
-      });
-      onUpdated(updated);
-      exitReflectionEdit();
-    } catch {
-      showToast(t["common.actionFailed"], "error");
-    } finally {
-      setReflectionSaving(false);
-    }
-  };
-
   const linked = artifacts.filter((artifact) => artifact.challengeId === challenge.id);
   const challengeTasks = [
     ...tasks.filter(
@@ -171,22 +88,14 @@ export default function GrowthChallengeDetail({
     ),
   ];
   const isSettled = challenge.status !== "open";
-  const criteria = challenge.criteria.trim() && (
-    <section>
-      <GrowthSectionHeading title={t["growth.challengeCriteria"]} />
-      <Paragraph>{challenge.criteria}</Paragraph>
-    </section>
-  );
-
+  const actions = useContext(ObjectActions);
   const gradePalette = gradeColor(levelGrade(challenge.difficultyLevel));
   const facts = (
     <GrowthDetailFacts>
       <LinkedCapabilityFact item={challenge} level={capabilityLevel} onOpen={onOpenCapability} />
-      {challenge.seasonTitle && (
-        <DetailFact label={t["growth.challengeSeason"]}>
-          <span className="min-w-0">{challenge.seasonTitle}</span>
-        </DetailFact>
-      )}
+      <DetailFact label={t["growth.challengeSeason"]}>
+        <span className="min-w-0">{challenge.seasonTitle}</span>
+      </DetailFact>
       <DetailFact label={t["growth.challengeCreatedOn"]}>
         <time style={seasonTitleStyle}>{localDateFromStamp(challenge.createdAt)}</time>
       </DetailFact>
@@ -213,126 +122,6 @@ export default function GrowthChallengeDetail({
       details={facts}
     />
   );
-
-  const processEditAction = !processEditing ? (
-    <Button
-      ref={processEditRef}
-      variant="ghost"
-      size="icon-xs"
-      disabled={reflectionEditing}
-      title={
-        reflectionEditing
-          ? t["growth.cardEditorBusy"]
-          : t["growth.challengeProcessEdit"]
-      }
-      aria-label={
-        reflectionEditing
-          ? t["growth.cardEditorBusy"]
-          : t["growth.challengeProcessEdit"]
-      }
-      onClick={() => {
-        setProcessDraft(originalBody);
-        setProcessEditing(true);
-      }}
-    >
-      <Pencil size={12} />
-    </Button>
-  ) : undefined;
-
-  const processBody = challenge.body.trim() ? (
-    <Suspense
-      fallback={
-        <TideLoader scene="dialog" className="py-2" label={t["growth.loading"]} />
-      }
-    >
-      <GrowthMarkdown content={challenge.body} />
-    </Suspense>
-  ) : (
-    <EmptyState size="card" text={t["growth.challengeProcessEmpty"]} />
-  );
-
-  const reflectionEditAction = !reflectionEditing ? (
-    <Button
-      ref={reflectionEditRef}
-      variant="ghost"
-      size="icon-xs"
-      disabled={processEditing}
-      title={
-        processEditing
-          ? t["growth.cardEditorBusy"]
-          : t["growth.challengeReflectionEdit"]
-      }
-      aria-label={
-        processEditing
-          ? t["growth.cardEditorBusy"]
-          : t["growth.challengeReflectionEdit"]
-      }
-      onClick={() => {
-        setReflectionDraft(challenge.reflection);
-        setReflectionEditing(true);
-      }}
-    >
-      <Pencil size={12} />
-    </Button>
-  ) : undefined;
-
-  const reflectionBody = challenge.reflection.trim() ? (
-    <Paragraph>{challenge.reflection}</Paragraph>
-  ) : (
-    <EmptyState size="card" text={t["growth.challengeReflectionEmpty"]} />
-  );
-
-  const processSection = (
-    <section>
-      <GrowthSectionHeading title={t["growth.challengeProcess"]}>
-        {processEditAction}
-      </GrowthSectionHeading>
-      {processEditing ? (
-        <GrowthChallengeEditor
-          value={processDraft}
-          placeholder={t["growth.challengeProcessPlaceholder"]}
-          dirty={processDirty}
-          saving={processSaving}
-          minHeightClassName="min-h-[240px]"
-          markdown={{ editorRef: processEditorRef, onDraftInput: () => {
-            revision.current++;
-            setBlockEdited(true);
-          } }}
-          onChange={(text) => {
-            revision.current++;
-            setBlockEdited(false);
-            setProcessDraft(text);
-          }}
-          onSave={(body) => void saveProcess(body)}
-          onCancel={exitProcessEdit}
-        />
-      ) : (
-        processBody
-      )}
-    </section>
-  );
-
-  const reflectionSection = isSettled ? (
-    <section>
-      <GrowthSectionHeading title={t["growth.challengeReflection"]}>
-        {reflectionEditAction}
-      </GrowthSectionHeading>
-      {reflectionEditing ? (
-        <GrowthChallengeEditor
-          value={reflectionDraft}
-          placeholder={t["growth.challengeReflectionPlaceholder"]}
-          dirty={reflectionDirty}
-          saving={reflectionSaving}
-          minHeightClassName="min-h-[180px]"
-          onChange={(text) => { revision.current++; setReflectionDraft(text); }}
-          onSave={() => void saveReflection()}
-          onCancel={exitReflectionEdit}
-        />
-      ) : (
-        reflectionBody
-      )}
-    </section>
-  ) : null;
 
   const completed = challengeTasks.filter((task) => task.completedAt !== null).length;
   const taskSection = (
@@ -373,33 +162,47 @@ export default function GrowthChallengeDetail({
         aside={(
           <>
             {taskSection}
+            {!parked && actions && <ChallengeMaterials key={JSON.stringify([actions.relationScope, challenge.uid])}
+              uid={challenge.uid} palette={gradePalette} />}
             <RelatedArtifacts palette={gradePalette} title={t["growth.challengeArtifacts"]} items={linked} onOpen={onOpenArtifact} onCreate={onNewArtifact} />
           </>
         )}
       >
         <div className="space-y-6 [&_h2]:[font-family:var(--font-display)]">
-          {challenge.description.trim() && (
-            <section>
-              <GrowthSectionHeading title={t["growth.challengeDescription"]} />
-              <Suspense fallback={<TideLoader scene="dialog" className="py-2" label={t["growth.loading"]} />}>
-                <GrowthMarkdown content={challenge.description} />
-              </Suspense>
-            </section>
-          )}
-          {criteria}
-          {processSection}
-          {reflectionSection}
+          <GrowthTextSection field={description} title={t["growth.challengeDescription"]}
+            edit={t["growth.descriptionEdit"]} placeholder={t["growth.challengeDescriptionPlaceholder"]} />
+          <GrowthTextSection field={body} title={t["growth.challengeProcess"]} edit={t["growth.challengeProcessEdit"]}
+            placeholder={t["growth.challengeProcessPlaceholder"]} empty={t["growth.challengeProcessEmpty"]} />
+          {isSettled && <GrowthTextSection field={reflection} title={t["growth.challengeReflection"]}
+            edit={t["growth.challengeReflectionEdit"]} placeholder={t["growth.challengeReflectionPlaceholder"]}
+            empty={t["growth.challengeReflectionEmpty"]} />}
         </div>
       </GrowthDetailLayout>
-      <ConfirmDialog
-        open={pendingLeave !== null}
-        title={t["growth.cardEditorDiscardTitle"]}
-        message={t["growth.cardEditorDiscardMessage"]}
-        confirmLabel={t["growth.cardEditorDiscardConfirm"]}
-        variant="default"
-        onConfirm={() => { setPendingLeave(null); pendingLeave?.(); }}
-        onClose={() => setPendingLeave(null)}
-      />
+      {confirmation}
     </>
   );
+}
+
+function ChallengeMaterials({ uid, palette }: { uid: string; palette: PaletteColor }) {
+  const { t } = useT();
+  const relations = useObjectRelations({ ref: { kind: "challenge", uid } });
+  const { result, failed, pending, refresh, setPicking, setUnlink } = relations;
+  const materials = new Map<string, ObjectRelation>();
+  for (const row of result?.rows ?? []) {
+    if (!row.other.hint || (row.source !== "manual" && row.source !== "outgoing")) continue;
+    const key = objectKey(row.other.ref);
+    // Keep the manual pair available for unlinking even when the text also cites this file.
+    if (row.pair || !materials.has(key)) materials.set(key, row);
+  }
+  return <>
+    <RelatedCard title={t["relations.materials"]} palette={palette} count={result ? materials.size : ""}
+      add={{ label: t["relations.addMaterial"], disabled: !result, onClick: () => setPicking(true) }}>
+      {!result && pending && <SkeletonRows />}
+      {(failed || result?.incomplete) && <RetryNotice message={t[failed ? "relations.failed" : "relations.partial"]}
+        onRetry={() => void refresh()} />}
+      {result && !result.incomplete && !materials.size && <EmptyState size="card" text={t["relations.noMaterials"]} />}
+      {Array.from(materials, ([key, item]) => <RelationRow key={key} item={item} setUnlink={setUnlink} compact />)}
+    </RelatedCard>
+    <RelationDialogs relations={relations} filesOnly />
+  </>;
 }

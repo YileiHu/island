@@ -38,7 +38,7 @@ function compareDocs(sort: PdfSort, dir: PdfSortDir, a: PdfDocument, b: PdfDocum
 }
 
 export function usePdfLibrary(active: boolean) {
-  const { values, ready, set: setSetting } = useSettings();
+  const { values, ready } = useSettings();
   const [repoPath, setRepoPath] = useState("");
   const [repoExists, setRepoExists] = useState(false);
   const [indexReady, setIndexReady] = useState(false);
@@ -120,13 +120,6 @@ export function usePdfLibrary(active: boolean) {
     [applyChanges, load],
   );
 
-  const chooseRepo = useCallback(async () => {
-    const dir = await window.desktop.choosePdfRepo();
-    if (!dir) return;
-    setSearch("");
-    setSetting("pdf_repo_path", dir);
-  }, [setSetting]);
-
   const rescan = useCallback(async () => {
     if (scanning) return;
     setScanning(true);
@@ -191,7 +184,6 @@ export function usePdfLibrary(active: boolean) {
     visible,
     limitHit,
     reload: load,
-    chooseRepo,
     rescan,
     removeDocuments,
     patchDocument,

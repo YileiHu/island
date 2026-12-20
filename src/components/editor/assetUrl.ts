@@ -1,3 +1,6 @@
+import { managedDiaryRoot } from "../../lib/api";
+import { normalizePath } from "../../lib/paths";
+
 // Local asset URLs live on disk inside the vault, which the renderer can't
 // fetch directly — they go through the vault-file:// protocol
 // (electron/main.ts), which resolves the ref against the note's folder and
@@ -19,7 +22,8 @@ export function bumpAssetEpoch(): void {
 }
 
 export function vaultFileUrl(vaultPath: string, ref: string, noteDir: string): string {
-  return `vault-file:///asset?vault=${encodeURIComponent(vaultPath)}&ref=${encodeURIComponent(ref)}&dir=${encodeURIComponent(noteDir)}&pv=${assetEpoch}`;
+  const scheme = managedDiaryRoot && normalizePath(vaultPath) === normalizePath(managedDiaryRoot) ? "diary-file" : "vault-file";
+  return `${scheme}:///asset?vault=${encodeURIComponent(vaultPath)}&ref=${encodeURIComponent(ref)}&dir=${encodeURIComponent(noteDir)}&pv=${assetEpoch}`;
 }
 
 // Remote and inline assets load as-is; everything else is vault-local.

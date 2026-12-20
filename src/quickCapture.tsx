@@ -8,7 +8,7 @@ import { ThemeProvider } from "./theme/ThemeProvider";
 import { ToastProvider, useToast } from "./lib/toast";
 import Button from "./components/Button";
 import Input from "./components/Input";
-import "./lib/api";
+import { loadLibraryRoots } from "./lib/api";
 import "./index.css";
 
 const DRAG_REGION = { WebkitAppRegion: "drag" } as CSSProperties;
@@ -97,7 +97,7 @@ function QuickCaptureApp() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
+void loadLibraryRoots().then(() => createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
       <LangProvider>
@@ -108,4 +108,4 @@ createRoot(document.getElementById("root")!).render(
       </LangProvider>
     </ThemeProvider>
   </StrictMode>
-);
+));

@@ -6,7 +6,7 @@
 
 ## 适用场景与相关文档
 
-- 修改白板 JSON 格式、版本迁移、保存或冲突处理。
+- 修改白板 JSON 格式、版本校验、保存或冲突处理。
 - 修改画布交互：选择、拖动、容器、连线、对齐、撤销。
 - 修改资料库「白板」视图、收藏集与置顶。
 - 修改笔记里的白板嵌入预览。
@@ -16,9 +16,11 @@
 
 ## 文件位置与格式
 
+数据根内固定 Whiteboards。独立附件入口只接受已核验的白板根，存入 attachments。白板标签与节点引用沿用对象 URI，副本首次编辑前校验旧摘要，原子保存后更新本机别名与摘要。
+
 ### 存放位置
 
-全局 Whiteboards 目录直接存放 JSON 文件。主进程读取当前 userData 下的 `whiteboards-root.txt` 绝对路径，默认使用系统文档目录下的 `Island/Whiteboards`。`whiteboards:root` 在挂载工作区前提供路径，笔记库与日记根列表不包含白板库。
+白板 JSON 统一存放在数据根的 Whiteboards 目录，由主进程启动时绑定。
 - `listCanvasFiles` 只扫描第一层。创建、列表、收藏集 IPC 校验白板根，`assertCanvasFile` 读写全局文件时仅允许根下直接的 JSON 文件。旧库目录解析保留给历史文件和加密操作。
 - 文件名来自标题：非法字符 `<>:"/\|?*` 替换为 `-`，空标题回退 `Untitled`，重名追加 ` 1`、` 2`；`canvasTitle` 去掉末尾 `.json`。
 - 私密笔记库中的白板仍叫 `.json`，读写走 `withVaultKey` / `readEncryptedText` / `writeEncryptedFile` 加密。解锁后可用对象选择器或拖放绑定公共目标，绑定只写入加密白板，不开放白板自身的公共关系入口。锁定后清空嵌入缓存。
@@ -40,11 +42,9 @@
 
 ### 解析、迁移与损坏
 
-`parseCanvas` 返回 `{ doc, migrated, corrupt }`：
+`parseCanvas` 返回 `{ doc, corrupt }`：
 
-- JSON 解析失败、顶层不是对象/数组、或 `nodes` 存在但不是数组 → `corrupt: true`，返回空 v2 文档；`CanvasEditor.load` 把状态置为 `error`，阻塞保存，不会用空文档覆盖磁盘。
-- v1 识别在 `looksLikeV1`：`version === 1`，或存在 `rootId` / `layout`，或节点带 `parentId` / `order` / `collapsed`。
-- `migrateV1` 把 `parentId` 转成 `sourceHandle: "right"` → `targetHandle: "left"` 的连线，保留已迁移的对象链接并转换外部网址；v1 没有容器，`groups` 为空；返回 `migrated: true`，编辑器加载后立即置 dirty，下次自动保存写成 v2。
+- 只读取 version 为 2、kind 为 canvas、nodes 为数组的白板。格式不支持或解析失败时标记 corrupt 并阻塞保存，避免覆盖原件。
 - v2 清洗在 `parseV2` / `sanitize*`：非法或重复 id 重新生成；越界尺寸/字号/视口/标签位置夹取；非法枚举回退默认值；连线两端必须是存在的节点、不能自连；相同 `source|target|handles` 的重复连线丢弃；空 handle 固定为 right/left。
 - `normalizeHandle` 与「卡片所有 Handle 都声明为 source + `ConnectionMode.Loose`」配合：React Flow 才能解析到左/上/下/右任意端点。
 
@@ -80,7 +80,7 @@
 
 | 文件 | 职责 |
 |---|---|
-| `src/lib/canvas/model.ts` | 常量、类型、`createNode`/`createGroup`/`createCanvasDoc`、`cloneCanvas`、清洗与夹取、`parseCanvas`/`migrateV1`/`serializeCanvas` |
+| `src/lib/canvas/model.ts` | 常量、类型、`createNode`/`createGroup`/`createCanvasDoc`、`cloneCanvas`、清洗与夹取、`parseCanvas`/`serializeCanvas` |
 | `src/lib/canvas/geometry.ts` | `alignNodes`（left/centerX/right/top/centerY/bottom，≥2 个节点）、`distributeNodes`（水平/垂直，≥3 个节点），返回舍入后的 `NodeMove[]`（`{ id, x, y }`） |
 | `src/lib/canvas/graph.ts` | 文档增删改：节点/容器/连线的 add/update/remove、`duplicateNodes`、`hasConnection`；无变化时返回原引用 |
 | `src/lib/canvas/history.ts` | `CanvasHistory` 的 past/future，上限 100；`recordHistory` 记录变更前快照，`undoHistory`/`redoHistory` 交换 |
@@ -139,7 +139,7 @@
 - 目标：`ObjectPickerModal` 选笔记/PDF/白板/养成对象/URL；`applyTarget` 在卡片文本为空时用 `targetTitle` 自动填标题；Alt+点击卡片或详情面板按钮打开目标。
 - v2 新增 `{ kind: "object", uri, title }`，文件和养成目标保存严格验证的 v1 URI 和显示标题快照。普通白板选择、粘贴到选择器或拖入均可绑定。打开时依据对象身份重新查询，缺失时不按标题猜测。解除绑定不影响源记录。旧版应用不认识新目标，避免用旧版回存带新绑定的白板。
 - 目标选择复用 `ObjectPicker` 查询普通库笔记、其他白板和 PDF，支持粘贴对象 URI。外部网址单独输入。全局搜索文件拖到空白处新建卡片，拖到卡片绑定目标，沿用 `applyTarget` 与 v2 格式。笔记嵌入的白板使用独立白板根打开。PDF 按对象链接验证身份。
-- 列表、读取和关系查询均不改写白板。`parseCanvas` 遇到旧路径绑定会拒绝编辑，防止保存时丢失目标。白板文档 v1 到 v2 的格式迁移仍保留。
+- 列表、读取和关系查询均不改写白板。`parseCanvas` 遇到旧路径绑定会拒绝编辑，防止保存时丢失目标。
 
 ## 资料库层
 
@@ -155,7 +155,7 @@
 - `ObjectReferences` 按 URI 核验目标，`loadCanvasFile` 读取已确认的路径并通过 `parseCanvas` 解析。
 - 文档缓存按绝对路径键；`canvas:changed` 清掉该 vault 的文档，`canvas:saved` 只清被保存的文档；私密库锁定调用 `clearVaultEmbedCache`，避免缓存解密内容。
 - `ObjectReferences` 在接近视口时通过 `IntersectionObserver` 触发加载，只有非空画布才由 `React.lazy` 加载 `CanvasEmbedPreview`。空画布显示 `embed.emptyCanvas` 占位。
-- 资料库缩略图与白板编辑器共用 `useCanvasLibrary` 持有的解析器。每次先读当前 JSON 和冲突时间戳，仅普通库原文相同、无需迁移且解析成功的文档可复用，最多五份。私密白板不参与。
+- 资料库缩略图与白板编辑器共用 `useCanvasLibrary` 持有的解析器。每次先读当前 JSON 和冲突时间戳，仅普通库原文相同、解析成功的文档可复用，最多五份。
 - `CanvasEmbedPreview` 是只读 React Flow：不拖动、不连接、不可选、不滚轮缩放；`ConnectionMode.Loose` 与编辑器一致；打开后 `fitView({ padding: 0.08, maxZoom: 1 })`，卡片尺寸变化时用 `ResizeObserver` 120ms 防抖后重新 fit。
 - 尺寸：默认宽 600（`EMBED_SIZE_MAX`），高约 0.66 倍，可调 300–600；可编辑时工具栏可改宽度和 caption。
 - 点击卡片由 `openTarget` 重新解析 URI 并打开白板。
@@ -193,7 +193,7 @@
 8. **文件绑定会失效**：按对象身份校验文件，不能使用标题快照或同名文件代替。
 9. **懒加载边界**：`CanvasEditor` 和 `CanvasEmbedPreview` 都静态 import `@xyflow/react`，二者必须保持 `React.lazy`；从 App 或资料库同步 import 会把 React Flow 拖进首屏 chunk。
 10. **视口也会写盘**：`onMoveEnd` 更新 `doc.viewport` 并置 dirty，纯平移/缩放也会自动保存，且不进撤销历史；`BoardFlow` 只在加载时用 `key={viewKey}` 重挂，切标签不会重置视口。
-11. **corrupt 与 migrated 不同**：损坏返回空文档并阻塞保存；v1 迁移成功会置 dirty，下一次自动保存写回 v2。不要给损坏文件自动「修复并覆盖」。
+11. **版本与损坏保护**：非 v2 或损坏文件拒绝编辑，不自动重写。
 12. **卸载保存与重命名竞态**：标签关闭时用旧 `canvasPath` 和原 mtime 补一次保存，冲突或文件已不在时结果被忽略；重命名打开中的白板会改 `tab.path` 并触发编辑器重新 load，防抖窗口里的改动可能写到旧路径且错误被吞掉（见源码）。
 13. **私密库缓存**：白板 JSON 加密存储；`clearVaultEmbedCache` 必须在锁定时清掉已解析文档与摘录；不要把明文 `CanvasDoc` 放全局缓存。
 
@@ -227,3 +227,5 @@ UI 手测清单：
 - 嵌入：在笔记里 `![[URI]]` 显示只读预览；空白白板显示占位；点击打开正确标签；保存白板后预览刷新。
 - 分屏：白板与笔记/PDF 左右分屏；切换模块后白板不穿透（minimap/节点不残留）；顶栏「适配视图」「详情面板」「分屏」按钮可用。
 - 设置：切换背景/网格/吸附/导览图；保存预设、拖入画布、重命名/删除，达到 8 个上限时报错。
+
+连线必须有 sourceHandle 和 targetHandle。无法完整读取连线时标记文件损坏，禁止覆盖原文。

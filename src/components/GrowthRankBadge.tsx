@@ -8,8 +8,8 @@ import silverBadge from "./assets/rank-silver.png";
 import goldBadge from "./assets/rank-gold.png";
 import emeraldBadge from "./assets/rank-emerald.png";
 import diamondBadge from "./assets/rank-diamond-island.png";
-import bellflowerBadge from "./assets/rank-genesis.png";
-import obsidianBadge from "./assets/rank-radium-obsidian.png";
+import bellflowerBadge from "./assets/rank-radium.png";
+import obsidianBadge from "./assets/rank-genesis.png";
 
 // All tiers are composited onto the same rank-empty.png relief before export.
 // Trace just inside its bevel in 300-unit coordinates. The relief stays at 1:1.
@@ -22,8 +22,8 @@ const artwork: Record<GrowthSeasonRankTier, { src: string; scale: number; motif:
   gold: { src: goldBadge, scale: 1.035, motif: "M0 18 A12 12 0 0 1 24 18 M4 18 A8 8 0 0 1 20 18 M0 6 Q6 6 12 0 Q18 6 24 6" },
   emerald: { src: emeraldBadge, scale: 1.1, motif: "M0 4 12 0 24 4 V12 L12 16 0 12Z M12 16V24" },
   diamond: { src: diamondBadge, scale: 1.09, motif: "M12 0 24 12 12 24 0 12Z M0 12H24 M12 0V24" },
-  rainbow: { src: bellflowerBadge, scale: 1.085, motif: "M6 3V9 M3 6H9 M18 16V20 M16 18H20 M5 20H6 M20 6H21" },
-  radium: { src: obsidianBadge, scale: 1.09, motif: "M0 5H8L16 13H24 M5 24V15H10L16 21V24 M5 0V5 M16 0V4" },
+  radium: { src: bellflowerBadge, scale: 1.085, motif: "M6 3V9 M3 6H9 M18 16V20 M16 18H20 M5 20H6 M20 6H21" },
+  genesis: { src: obsidianBadge, scale: 1.09, motif: "M0 5H8L16 13H24 M5 24V15H10L16 21V24 M5 0V5 M16 0V4" },
 };
 
 // Match the rim's midtones in sRGB. Each row sums to one so neutral plate pixels stay neutral.
@@ -51,7 +51,7 @@ export default function GrowthRankBadge({
   const tier = SEASON_RANKS[index].key;
   const { src, scale, motif } = artwork[tier];
   const grade = centerGrade[tier];
-  const gradeRim = tier === "radium";
+  const gradeRim = tier === "genesis";
   const offset = tier === "gold" ? -2.5 : 0;
   const centerTransform = `translate(${150 + offset} 138) scale(${scale}) translate(-150 -138)`;
   const artworkSvg = (
@@ -95,7 +95,7 @@ export default function GrowthRankBadge({
         )}
         <use id={`${id}-center`} href={`#${id}-art`}
           transform={centerTransform} />
-        {tier === "rainbow" && (
+        {tier === "radium" && (
           <>
             {/* Keep the iridescence in the polished mid-highs, leaving the white glints intact. */}
             <filter id={`${id}-polish`} colorInterpolationFilters="sRGB">
@@ -108,7 +108,7 @@ export default function GrowthRankBadge({
               <use href={`#${id}-center`} filter={`url(#${id}-polish)`} />
             </mask>
             <linearGradient id={`${id}-sheen`} x1="0" y1="0" x2=".38" y2=".32" spreadMethod="reflect">
-              <stop stopColor={SEASON_RANK_COLORS.radium.bar} />
+              <stop stopColor={SEASON_RANK_COLORS.genesis.bar} />
               <stop offset=".42" stopColor={SEASON_RANK_COLORS.diamond.bar} />
               <stop offset=".7" stopColor="currentColor" stopOpacity=".3" />
               <stop offset="1" stopColor={SEASON_RANK_COLORS.gold.bar} stopOpacity=".55" />
@@ -130,7 +130,7 @@ export default function GrowthRankBadge({
         <mask id={`${id}-plate`}>
           <use href={`#${id}-center`} filter={`url(#${id}-tone)`} />
           {/* Obsidian shares the plate's neutral tones. Exclude the figure from the tint and grain. */}
-          {tier === "radium" && (
+          {tier === "genesis" && (
             <path transform={centerTransform}
               d="M150 63 L142 69 144 88 127 93 117 103 99 107 84 102 74 108 86 115 121 114 134 107 139 118 133 134 140 162 137 175 143 200 142 214 150 231 159 214 158 200 164 175 161 162 168 134 162 118 167 107 181 114 215 115 226 108 216 102 201 107 183 103 173 93 156 88 159 69Z" />
           )}
@@ -142,7 +142,7 @@ export default function GrowthRankBadge({
       <use href={`#${id}-art`} filter={gradeRim ? `url(#${id}-grade)` : undefined} />
       <g clipPath={`url(#${id}-inset)`}>
         <use href={`#${id}-center`} filter={grade ? `url(#${id}-grade)` : undefined} />
-        {tier === "rainbow" && (
+        {tier === "radium" && (
           <path d={inset} mask={`url(#${id}-petals)`} fill={`url(#${id}-sheen)`} opacity=".26" />
         )}
         <g mask={`url(#${id}-plate)`}>

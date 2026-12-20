@@ -76,8 +76,8 @@ export interface CanvasEdge {
   id: string;
   source: string;
   target: string;
-  sourceHandle?: string | null;
-  targetHandle?: string | null;
+  sourceHandle: string;
+  targetHandle: string;
   color?: string;
   label: string;
   labelPosition: number;
@@ -103,7 +103,6 @@ export interface CanvasDoc {
 
 export interface ParseResult {
   doc: CanvasDoc;
-  migrated: boolean;
   corrupt: boolean;
 }
 
@@ -313,10 +312,6 @@ function sanitizeGroup(value: unknown, seenIds: Set<string>): CanvasGroup | null
   };
 }
 
-export function normalizeHandle(value: unknown): string | null {
-  return typeof value === "string" && value ? value : null;
-}
-
 function sanitizeEdge(
   value: unknown,
   nodeIds: Set<string>,
@@ -329,11 +324,9 @@ function sanitizeEdge(
   const target = stringOr(edge.target);
   if (!source || !target || source === target) return null;
   if (!nodeIds.has(source) || !nodeIds.has(target)) return null;
-  // Older migrations stored null handles; pin them to the right/left points so
-  // React Flow can always resolve both ends.
-  const sourceHandle = normalizeHandle(edge.sourceHandle) ?? "right";
-  const targetHandle = normalizeHandle(edge.targetHandle) ?? "left";
-  const key = `${source}|${target}|${sourceHandle ?? ""}|${targetHandle ?? ""}`;
+  const { sourceHandle, targetHandle } = edge;
+  if (typeof sourceHandle !== "string" || !sourceHandle || typeof targetHandle !== "string" || !targetHandle) return null;
+  const key = `${source}|${target}|${sourceHandle}|${targetHandle}`;
   if (seenKeys.has(key)) return null;
   seenKeys.add(key);
   let id = stringOr(edge.id);
@@ -353,7 +346,7 @@ function sanitizeEdge(
   };
 }
 
-function parseV2(obj: Record<string, unknown>): CanvasDoc {
+function parseV2(obj: Record<string, unknown>): CanvasDoc | null {
   const seenIds = new Set<string>();
   const rawNodes = Array.isArray(obj.nodes) ? obj.nodes : [];
   const nodes = rawNodes
@@ -371,6 +364,7 @@ function parseV2(obj: Record<string, unknown>): CanvasDoc {
   const edges = rawEdges
     .map((item) => sanitizeEdge(item, nodeIds, edgeIds, edgeKeys))
     .filter((edge): edge is CanvasEdge => edge !== null);
+  if (edges.length !== rawEdges.length) return null;
   return {
     version: CANVAS_VERSION,
     kind: "canvas",
@@ -382,115 +376,28 @@ function parseV2(obj: Record<string, unknown>): CanvasDoc {
   };
 }
 
-function legacyTarget(type: unknown, url: unknown): CanvasTarget | null {
-  if (type === "link") {
-    const value = stringOr(url);
-    return value ? { kind: "url", url: value } : null;
-  }
-  return null;
-}
-
-function migrateV1(obj: Record<string, unknown>): CanvasDoc {
-  const rawNodes = Array.isArray(obj.nodes) ? obj.nodes : [];
-  const seen = new Set<string>();
-  const nodes: CanvasNode[] = [];
-  const parentById = new Map<string, string>();
-
-  for (const item of rawNodes) {
-    if (!item || typeof item !== "object") continue;
-    const value = item as Record<string, unknown>;
-    let id = stringOr(value.id);
-    if (!id || seen.has(id)) id = newCanvasId();
-    seen.add(id);
-    nodes.push({
-      id,
-      text: stringOr(value.text),
-      notes: stringOr(value.notes),
-      color: stringOr(value.color),
-      align: sanitizeAlign(value.align),
-      valign: sanitizeVAlign(value.valign),
-      fontSize: clampFontSize(value.fontSize),
-      bold: value.bold === true,
-      x: numberOr(value.x, 0),
-      y: numberOr(value.y, 0),
-      width: clampWidth(value.width),
-      height: clampHeight(value.height),
-      target: sanitizeTarget(value.target) ?? legacyTarget(value.type, value.url),
-    });
-    const parentId = stringOr(value.parentId);
-    if (parentId) parentById.set(id, parentId);
-  }
-
-  const nodeIds = new Set(nodes.map((node) => node.id));
-  const edgeIds = new Set<string>();
-  const edgeKeys = new Set<string>();
-  const edges: CanvasEdge[] = [];
-  for (const [id, parentId] of parentById) {
-    if (parentId === id || !nodeIds.has(parentId)) continue;
-    const key = `${parentId}|${id}|right|left`;
-    if (edgeKeys.has(key)) continue;
-    edgeKeys.add(key);
-    let edgeId = `e_${id}`;
-    if (edgeIds.has(edgeId)) edgeId = newEdgeId();
-    edgeIds.add(edgeId);
-    edges.push({
-      id: edgeId,
-      source: parentId,
-      target: id,
-      sourceHandle: "right",
-      targetHandle: "left",
-      color: "",
-      label: "",
-      labelPosition: DEFAULT_EDGE_LABEL_POSITION,
-      strokeWidth: DEFAULT_EDGE_WIDTH,
-      lineStyle: DEFAULT_LINE_STYLE,
-    });
-  }
-
-  return {
-    version: CANVAS_VERSION,
-    kind: "canvas",
-    viewport: sanitizeViewport(obj.viewport),
-    nodes,
-    groups: [],
-    edges,
-    ink: Array.isArray(obj.ink) ? obj.ink : [],
-  };
-}
-
-function looksLikeV1(obj: Record<string, unknown>, rawNodes: unknown[]): boolean {
-  if (obj.version === 1) return true;
-  if ("rootId" in obj || "layout" in obj) return true;
-  return rawNodes.some((item) =>
-    item !== null
-    && typeof item === "object"
-    && ("parentId" in (item as object) || "order" in (item as object) || "collapsed" in (item as object)));
-}
-
 export function parseCanvas(json: string): ParseResult {
   let raw: unknown;
   try {
     raw = JSON.parse(json);
   } catch {
-    return { doc: createCanvasDoc(), migrated: false, corrupt: true };
+    return { doc: createCanvasDoc(), corrupt: true };
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return { doc: createCanvasDoc(), migrated: false, corrupt: true };
+    return { doc: createCanvasDoc(), corrupt: true };
   }
   const obj = raw as Record<string, unknown>;
-  if (obj.nodes !== undefined && !Array.isArray(obj.nodes)) {
-    return { doc: createCanvasDoc(), migrated: false, corrupt: true };
+  if (obj.version !== CANVAS_VERSION || obj.kind !== "canvas" || !Array.isArray(obj.nodes)) {
+    return { doc: createCanvasDoc(), corrupt: true };
   }
-  const rawNodes = Array.isArray(obj.nodes) ? obj.nodes : [];
+  const rawNodes = obj.nodes;
   // Never expose unsupported bindings as empty editable cards.
   if (rawNodes.some(node => node && typeof node === "object" &&
     (node.target != null ? !sanitizeTarget(node.target) : node.type === "note" && node.notePath))) {
-    return { doc: createCanvasDoc(), migrated: false, corrupt: true };
+    return { doc: createCanvasDoc(), corrupt: true };
   }
-  if (looksLikeV1(obj, rawNodes)) {
-    return { doc: migrateV1(obj), migrated: true, corrupt: false };
-  }
-  return { doc: parseV2(obj), migrated: false, corrupt: false };
+  const doc = parseV2(obj);
+  return doc ? { doc, corrupt: false } : { doc: createCanvasDoc(), corrupt: true };
 }
 
 export function serializeCanvas(doc: CanvasDoc): string {
@@ -533,8 +440,8 @@ export function serializeCanvas(doc: CanvasDoc): string {
         id: edge.id,
         source: edge.source,
         target: edge.target,
-        sourceHandle: edge.sourceHandle ?? null,
-        targetHandle: edge.targetHandle ?? null,
+        sourceHandle: edge.sourceHandle,
+        targetHandle: edge.targetHandle,
         color: edge.color ?? "",
         label: edge.label,
         labelPosition: edge.labelPosition,

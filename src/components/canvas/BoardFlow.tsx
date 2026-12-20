@@ -281,8 +281,8 @@ function FlowInner({
         id: edge.id,
         source: edge.source,
         target: edge.target,
-        sourceHandle: edge.sourceHandle || "right",
-        targetHandle: edge.targetHandle || "left",
+        sourceHandle: edge.sourceHandle,
+        targetHandle: edge.targetHandle,
         type: "arrow",
         selected,
         data: {
@@ -418,12 +418,13 @@ function FlowInner({
 
   const isValidConnection = useCallback((connection: Connection | Edge) => {
     const { source, target, sourceHandle, targetHandle } = connection;
+    if (!sourceHandle || !targetHandle) return false;
     if (source === target) return false;
     return !docRef.current.edges.some((edge) =>
       edge.source === source
       && edge.target === target
-      && (edge.sourceHandle ?? null) === (sourceHandle ?? null)
-      && (edge.targetHandle ?? null) === (targetHandle ?? null));
+      && edge.sourceHandle === (sourceHandle ?? null)
+      && edge.targetHandle === (targetHandle ?? null));
   }, []);
 
   const handleConnect = useCallback((connection: Connection) => {

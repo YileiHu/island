@@ -14,12 +14,9 @@ export const referencePattern = /!?\[\[island:[^\[\]\r\n]*\]\]/gi;
 
 export function parseReference(source: string) {
   const embedded = source.startsWith("!");
-  const [uri, label, mode, size, ...extra] = source.slice(embedded ? 3 : 2, -2).split("|");
+  const [uri, label, pixels, ...extra] = source.slice(embedded ? 3 : 2, -2).split("|");
   const ref = parseObjectUri(uri);
-  if (!ref || extra.length || (!embedded && mode !== undefined)) return;
-  // Older embeds put a literal preview flag before the optional canvas width.
-  if (mode !== "preview" && size !== undefined) return;
-  const pixels = mode === "preview" ? size : mode;
+  if (!ref || extra.length || (!embedded && pixels !== undefined)) return;
   if (pixels !== undefined && (ref.kind !== "canvas" || !/^[1-9]\d{0,3}$/.test(pixels))) return;
   const width = pixels ? Number(pixels) : undefined;
   const display: ReferenceDisplay = embedded ? "preview" : "inline";

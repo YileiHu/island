@@ -335,8 +335,8 @@ const photoPatterns = {
       : new URL("../assets/themes/rose-light.png", import.meta.url),
     width: "min(60vw, 108vh)",
     ratio: 1024 / 1536,
-    opacity: mode === "dark" ? 0.64 : 0.36,
-    fadeEnd: "48%",
+    opacity: mode === "dark" ? 0.54 : 0.38,
+    fadeEnd: "64%",
   }),
   clouds: (mode: ColorModeName) => ({
     image: mode === "dark"

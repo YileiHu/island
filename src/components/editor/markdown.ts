@@ -333,15 +333,13 @@ md.renderer.rules.mdtag = (tokens, idx) => {
 // disabled. The block parser leaves comments inside code fences alone.
 md.block.ruler.before("paragraph", "island_block_layout", (state, start, _end, silent) => {
   const line = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]);
-  const legacy = line.startsWith("<!-- island-table:");
-  const payload = blockLayoutPayload(line, state.level === 0);
+  const payload = blockLayoutPayload(line);
   if (payload == null) return false;
   if (!silent) {
     state.line = start + 1;
     const token = state.push("island_block_layout", "", 0);
     token.map = [start, start + 1];
     token.content = payload;
-    token.meta = { legacy };
   }
   return true;
 });
@@ -366,7 +364,6 @@ md.core.ruler.after("standalone_images", "island_block_layout", (state) => {
     const quoteDepth = (line: string) => /^(?:[\t ]*>)*[\t ]*/.exec(line)?.[0].split(">").length;
     if (quoteDepth(lines[end]) !== quoteDepth(lines[end + 1])) return;
     const presentation = parseBlockPresentation(record.content);
-    if (record.meta?.legacy && first.type !== "table_open") return;
     if (first.type === "paragraph_open") {
       const children = tokens[start + 1]?.children ?? [];
       let lineStart = children.length;

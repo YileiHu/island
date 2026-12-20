@@ -17,7 +17,7 @@ const IMAGE_TOKEN_RE = /[^\s"'`<>()[\]{}|*]+\.(?:png|jpe?g|gif|webp|svg|bmp|avif
 
 // Remote and protocol targets are not vault files. An unknown scheme falls
 // through to the name gate instead, which only ever keeps files.
-const REMOTE_RE = /^(?:https?|data|blob|mailto|file|vault-file|growth-cover|pdf-[a-z]+|app):/i;
+const REMOTE_RE = /^(?:https?|data|blob|mailto|file|vault-file|diary-file|growth-cover|pdf-[a-z]+|app):/i;
 
 export interface NoteImageReferences {
   /** Local targets found in image syntax, deduped. */

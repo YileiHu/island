@@ -230,7 +230,7 @@ export default function CanvasEditor({
       docRef.current = parsed.doc;
       setDoc(parsed.doc);
       setStatus(parsed.corrupt ? "error" : "ready");
-      markDirty(parsed.migrated);
+      markDirty(false);
       setSaveProgress(null);
       setEditingId(null);
       setSelectedIds(new Set([...session.nodes].filter((id) => findNode(parsed.doc, id) || findGroup(parsed.doc, id))));
@@ -576,6 +576,7 @@ export default function CanvasEditor({
     const current = docRef.current;
     if (!current) return;
     if (connection.source === connection.target) return;
+    if (!connection.sourceHandle || !connection.targetHandle) return;
     if (hasConnection(current, connection.source, connection.target, connection.sourceHandle, connection.targetHandle)) return;
     applyDoc(addEdge(current, {
       id: newEdgeId(),

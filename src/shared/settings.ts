@@ -55,7 +55,7 @@ export interface AppSettings {
   motion: "system" | "on" | "off";
   transparency_effects: boolean;
   color_mode: ColorMode;
-  // Selected theme id. Registered here (not only in localStorage) so the main
+  // Selected theme id. Registered here so the main
   // process can paint the native window in the theme's base color before the
   // renderer mounts.
   theme: string;

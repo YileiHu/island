@@ -98,12 +98,12 @@ export const MD_PALETTES: Record<string, ThemeMdPalette> = {
   },
   rose: {
     dark: {
-      h1: "#7aa8a8", h2: "#a0a87a", h3: "#a08ac0", bold: "#e69bad",
-      body: "#f1e0e5",
+      h1: "#ffd096", h2: "#edb48b", h3: "#dbc2a7", bold: "#ffdfb5",
+      body: "#f3eade",
     },
     light: {
-      h1: "#4a6b6b", h2: "#65704a", h3: "#665878", bold: "#943952",
-      body: "#271b21",
+      h1: "#85491c", h2: "#865138", h3: "#71583f", bold: "#79421c",
+      body: "#30271f",
     },
   },
 };

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 // The installed build uses %APPDATA%\island; development uses %APPDATA%\island-dev.
-// 2.0.0 is the baseline: there is no migration from older profile names.
+// The profile stores device state and the pointer to the business data root.
 const USER_DATA_DIR = "island";
 const DEV_USER_DATA_DIR = "island-dev";
 

@@ -33,13 +33,6 @@ export default function PdfSection() {
     };
   }, []);
 
-  const handleChoose = async () => {
-    const dir = await window.desktop.choosePdfRepo();
-    if (!dir) return;
-    if (dir !== repoPath) repoRevision.current++;
-    set("pdf_repo_path", dir);
-  };
-
   const handleOpen = async () => {
     if (!repoPath) return;
     try {
@@ -75,9 +68,7 @@ export default function PdfSection() {
       <SettingBlock label={t["settings.pdfRepo"]} description={t["settings.pdfRepoDesc"]}>
         <FolderPathField
           value={repoPath}
-          placeholder={t["settings.folderNotSelected"]}
-          chooseLabel={repoPath ? t["settings.folderChange"] : t["settings.folderChoose"]}
-          onChoose={() => { void handleChoose(); }}
+          placeholder={t["settings.folderUnavailable"]}
           status={scanning
             ? t["settings.pdfScanning"]
             : count !== null

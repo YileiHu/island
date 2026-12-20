@@ -6,7 +6,7 @@ export const MAX_ARTIFACT_IMAGES = 6;
 
 /**
  * Owns the artifact gallery lifecycle: files picked in this session are
- * removed on cancel, and every replaced/removed file is cleaned up after save.
+ * removed on cancel. Managed roots retain previously saved files for review.
  */
 export default function useGrowthImagesDraft({
   open,
@@ -18,7 +18,6 @@ export default function useGrowthImagesDraft({
   pickTitle: string;
 }) {
   const [images, setImages] = useState<string[]>([]);
-  const initialRef = useRef<string[]>([]);
   const pickedRef = useRef<Set<string>>(new Set());
   const key = initialImages.join("|");
 
@@ -26,7 +25,6 @@ export default function useGrowthImagesDraft({
     if (!open) return;
     const next = [...initialImages];
     setImages(next);
-    initialRef.current = next;
     pickedRef.current = new Set();
     // `key` captures the initial list without depending on array identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -46,9 +44,15 @@ export default function useGrowthImagesDraft({
 
   const add = useCallback(async (): Promise<string | null> => {
     if (images.length >= MAX_ARTIFACT_IMAGES) return null;
+    const session = pickedRef.current;
     const name = await window.desktop.pickGrowthCover(pickTitle);
     if (!name) return null;
-    pickedRef.current.add(name);
+    // A native picker may finish after cancel, save or unmount.
+    if (session !== pickedRef.current) {
+      void window.desktop.deleteGrowthCover(name).catch(() => undefined);
+      return null;
+    }
+    session.add(name);
     setImages((previous) => (previous.length >= MAX_ARTIFACT_IMAGES ? previous : [...previous, name]));
     return name;
   }, [images.length, pickTitle]);
@@ -66,12 +70,11 @@ export default function useGrowthImagesDraft({
   const commitAfterSave = useCallback((saved: string[]) => {
     const keep = new Set(saved);
     const drop = new Set(
-      [...initialRef.current, ...pickedRef.current].filter((name) => name && !keep.has(name)),
+      [...pickedRef.current].filter((name) => name && !keep.has(name)),
     );
     for (const name of drop) {
       void window.desktop.deleteGrowthCover(name).catch(() => undefined);
     }
-    initialRef.current = [...saved];
     pickedRef.current = new Set();
   }, []);
 

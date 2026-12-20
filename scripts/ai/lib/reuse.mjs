@@ -29,6 +29,7 @@ const COLOR_DATA_FILES = new Map([
 // selection must go through SelectButton; only these files build a custom menu,
 // each for a reason that is not "choose a value from a list".
 const DROPDOWN_MENU_FILES = new Map([
+  ["src/components/DateField.tsx", "anchored calendar grid and date presets"],
   ["src/components/SelectButton.tsx", "standard select trigger"],
   ["src/components/ContextMenu.tsx", "right-click menu items"],
   ["src/components/BatchActionBar.tsx", "batch action menu"],

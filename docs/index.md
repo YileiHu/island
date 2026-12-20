@@ -33,6 +33,8 @@
 |---|---|---|
 | 主导航、模块路由、应用外壳 | [renderer](architecture/renderer.md) | `src/App.tsx`、`src/components/AppSidebar.tsx` |
 | 统一对象体系、跨分区引用与关联（分阶段设计） | [对象、内容、关系与视图](design/unified-objects.md) | [前五阶段总结与手动验收](guides/unified-objects-acceptance.md) |
+| 统一数据目录、旧库迁移、复制换机 | [单一数据目录重构方案](design/single-data-root.md) | [阶段 0 基线](design/single-data-root-baseline.md)、阶段 1–4 开发手验 |
+| 对象重构后的编辑、搜索、关联与历史兼容优化 | [对象编辑与工作流实施计划](design/object-workflows.md) | 按任务编号领取，先看依赖、验收与交接规则 |
 | 文档标签、分屏、工作区恢复 | [renderer](architecture/renderer.md) | `src/lib/workspace/WorkspaceProvider.tsx`、`src/components/workspace/DocumentWorkspace.tsx` |
 | 笔记列表、搜索、收藏集、拖拽 | [features](architecture/features.md) | `src/components/library/NoteLibraryContent.tsx`、`src/components/useCollections.ts` |
 | PDF 库、阅读器、封面、收藏集 | [features](architecture/features.md) | `src/components/library/PdfLibraryContent.tsx`、`src/components/pdf/PdfReader.tsx` |

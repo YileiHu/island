@@ -1,5 +1,6 @@
+import { bindTab, needsLink, portableTab, restorePortableTab } from "./portableWorkspace";
 import { whiteboardsRoot } from "../api";
-import { fileLocation, fileTab } from "../objects";
+import { fileLocation } from "../objects";
 import { startLoad } from "../loadTiming";
 import { useViewTransition } from "../useViewTransition";
 import {
@@ -13,18 +14,13 @@ import {
   type ReactNode,
 } from "react";
 import type { VaultEntry } from "../../types";
-import { migrateWorkspace, WORKSPACE_KEY } from "./migrateWorkspace";
-import { restoreTab, tabBehavior, type TabPatch } from "./tabRegistry";
+import { tabBehavior, type TabPatch } from "./tabRegistry";
 import { useDebouncedPersist } from "../useDebouncedJsonPersist";
 import {
   initialWorkspaceState,
-  makeNoteDoc,
-  makeCanvasDoc,
-  makePdfDoc,
   normalizePath,
   type GrowthViewKey,
   type WorkspaceTab,
-  type FileTab,
   type LibraryRef,
   type ModuleId,
   type PaneSide,
@@ -53,23 +49,6 @@ interface PersistedWorkspace {
   growthView?: GrowthViewKey;
   seasonUid?: string | null;
   filters?: Partial<ViewFilters>;
-}
-
-// A saved identity must never fall back to a replacement at the previous path.
-async function restoreIdentifiedFile(raw: unknown, renamed: Map<string, string>) {
-  if (!raw || typeof raw !== "object" || !("fileRef" in raw)) return undefined;
-  const tab = raw as FileTab;
-  if (!tab.fileRef || tab.kind !== tab.fileRef.kind || (tab.kind === "note" && tab.origin === "diary")) return null;
-  const hint = tab.kind === "pdf"
-    ? typeof tab.repoPath === "string" && typeof tab.relPath === "string" && makePdfDoc(tab.repoPath, tab.relPath, "")
-    : typeof tab.vaultPath === "string" && typeof tab.path === "string"
-      && (tab.kind === "canvas" ? makeCanvasDoc(tab.vaultPath, tab.path, "") : makeNoteDoc(tab.vaultPath, tab.path, ""));
-  if (!hint) return null;
-  const file = await window.desktop.resolveFileObject(fileLocation(hint), tab.fileRef).catch(() => null);
-  if (!file) return null;
-  const restored = fileTab(file);
-  renamed.set(hint.id, restored.id);
-  return restored;
 }
 
 interface WorkspaceContextValue {
@@ -105,7 +84,6 @@ interface WorkspaceContextValue {
   closeVaultDocs: (vaultPath: string) => void;
   closePdfDocsExcept: (repoPath: string) => void;
   /** Runtime diary-root changes; the path itself is not persisted. */
-  setDiaryVaultPath: (vaultPath: string) => void;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -198,7 +176,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const finish = startLoad("workspace.restore");
     try {
       const [rawWorkspace, rawRestore, diaryState] = await Promise.all([
-        window.desktop.getSetting(WORKSPACE_KEY),
+        window.desktop.getSetting("workspace_v3"),
         window.desktop.getSetting(RESTORE_KEY),
         window.desktop.getDiaryVaultState().catch(() => null),
       ]);
@@ -216,9 +194,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       const pdf = await window.desktop.getPdfState().catch(() => null);
       const pdfRepoPath = pdf?.exists ? pdf.repoPath : "";
-      const raw = rawWorkspace ?? await migrateWorkspace(vaults, pdfRepoPath, diaryVaultPath);
+      const raw = rawWorkspace ?? JSON.stringify({ version: 3, tabs: [] });
       const parsed: PersistedWorkspace = JSON.parse(raw);
-      if (parsed?.version !== 2 || !Array.isArray(parsed.tabs)) throw Error("INVALID_WORKSPACE");
+      if (parsed?.version !== 3 || !Array.isArray(parsed.tabs)) throw Error("INVALID_WORKSPACE");
       writable.current = true;
       const saved = parsed.tabs;
       let tabs: WorkspaceTab[] = [];
@@ -229,10 +207,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
       if (restore) {
         const renamed = new Map<string, string>();
-        const resolved = await Promise.all(saved.map(async raw => {
-          const identified = await restoreIdentifiedFile(raw, renamed);
-          return identified !== undefined ? identified
-            : restoreTab(raw, { resume, diaryVaultPath, diaryRestorePath });
+        const resolved = await Promise.all(saved.map(async (raw, index) => {
+          const tab = await restorePortableTab(raw, { resume, diaryVaultPath, diaryRestorePath }).catch(() => {
+            writable.current = false;
+            return null;
+          });
+          if (tab) renamed.set(String(index), tab.id);
+          return tab;
         }));
         tabs = dedupeTabs(resolved.filter((tab): tab is WorkspaceTab => tab !== null));
         if (resume) {
@@ -317,19 +298,30 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { schedule } = useDebouncedPersist({ delay: 150 });
   useEffect(() => {
     if (!state.hydrated || !writable.current) return;
+    const tabs = state.tabs.filter(tab => tab.kind === "system" || tab.kind === "growth"
+      || (tab.kind === "note" && tab.origin === "diary") || tab.fileRef);
+    const id = (key: string) => String(tabs.findIndex(tab => tab.id === key));
     const payload: PersistedWorkspace = {
-      version: 2,
+      version: 3,
       module: state.module,
       growthView: state.growthView, seasonUid: state.seasonUid, filters: state.filters,
-      tabs: state.tabs.filter(tab => tab.kind === "system" || tab.kind === "growth"
-        || (tab.kind === "note" && tab.origin === "diary") || tab.fileRef)
-        .map(tab => tabBehavior(tab).serialize()),
-      activeId: state.activeId,
-      split: state.split,
+      tabs: tabs.map(portableTab),
+      activeId: state.activeId && id(state.activeId),
+      split: state.split && { ...state.split, leftId: id(state.split.leftId), rightId: id(state.split.rightId) },
       splitRatio: state.splitRatio,
       library: state.library,
     };
-    schedule(() => window.desktop.setSetting(WORKSPACE_KEY, JSON.stringify(payload)));
+    const pending = tabs.filter(needsLink);
+    if (pending.length) {
+      let stale = false;
+      void Promise.allSettled(pending.map(bindTab)).then(results => {
+        if (stale || results.some(result => result.status === "rejected")) return;
+        payload.tabs = tabs.map(portableTab);
+        schedule(() => window.desktop.setSetting("workspace_v3", JSON.stringify(payload)));
+      });
+      return () => { stale = true; };
+    }
+    schedule(() => window.desktop.setSetting("workspace_v3", JSON.stringify(payload)));
   }, [state, schedule]);
 
   const updateFilters = useCallback((patch: Partial<ViewFilters>) => {
@@ -554,12 +546,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     removeDocs(ids);
   }, [removeDocs]);
 
-  const setDiaryVaultPath = useCallback((diaryVaultPath: string) => {
-    setState((prev) => (
-      prev.diaryVaultPath === diaryVaultPath ? prev : { ...prev, diaryVaultPath }
-    ));
-  }, []);
-
   const closePdfDocsExcept = useCallback((repoPath: string) => {
     const key = normalizePath(repoPath);
     commit(prev => forgetLibraries(prev, ref => ref.kind === "pdf" && normalizePath(ref.repoPath) !== key));
@@ -599,7 +585,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       focusSide,
       closeVaultDocs,
       closePdfDocsExcept,
-      setDiaryVaultPath,
     }),
     [
       state,
@@ -628,7 +613,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       focusSide,
       closeVaultDocs,
       closePdfDocsExcept,
-      setDiaryVaultPath,
     ],
   );
 

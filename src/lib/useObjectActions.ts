@@ -43,12 +43,14 @@ export function useObjectController(source: {
   const { t } = useT();
   const toast = useToast();
   const [relations, showRelations] = useState<ObjectTarget | null>(null);
+  const relationScope = JSON.stringify([epoch, files.pdf.repoPath, state.diaryVaultPath,
+    files.vaults.map(v => [v.path, v.private])]);
   const valid = useRef(0);
   useLayoutEffect(() => {
     clearObjectDrag();
     showRelations(null);
     return () => { valid.current++; };
-  }, [epoch]);
+  }, [relationScope]);
   // Tasks and seasons have no tabs. Keep only their stable keys in memory.
   const [recentRecords, setRecentRecords] = useState<string[]>([]);
   function remember(key: string) {
@@ -67,7 +69,10 @@ export function useObjectController(source: {
     },
   };
   function report(error: unknown, fallback = t["global.missing"]) {
-    toast(String(error).includes("LINK_ROOT_CONFLICT") ? t["object.conflict"] : fallback, "error");
+    const message = String(error);
+    toast(message.includes("LINK_ROOT_CONFLICT") ? t["object.conflict"]
+      : message.includes("LINK_INDEX_INVALID") ? t["object.invalidIndex"]
+      : message.includes("LINK_FILE_CONFLICT") ? t["object.fileConflict"] : fallback, "error");
   }
   async function lookup(target: ObjectTarget | string) {
     const revision = valid.current;
@@ -190,7 +195,7 @@ export function useObjectController(source: {
     files, records, snapshot: source.data, tasks: source.tasks,
     isPrivateRoot, openFile, openDiary, openBinding, recentRecord, recordMenu, taskMenu,
     newTask: () => source.openNewTask(), today: source.today, diary: source.diary,
-    relations, showRelations, relatedTask, lookup, openTarget, referenceMenu, privateNavigation,
+    relationScope, relations, showRelations, relatedTask, lookup, openTarget, referenceMenu, privateNavigation,
     link, copy, menu, catalog, recentRecords, report,
   };
 }

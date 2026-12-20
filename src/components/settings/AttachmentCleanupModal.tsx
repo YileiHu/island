@@ -1,3 +1,4 @@
+import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Eraser, FileImage } from "lucide-react";
 import { useT } from "../../i18n";
@@ -5,6 +6,7 @@ import { formatFileSize } from "../../lib/format";
 import { normalizePath } from "../../lib/paths";
 import type { AttachmentScanResult, AttachmentTrashResult } from "../../shared/models";
 import type { VaultEntry } from "../../types";
+import ConfirmDialog from "../ConfirmDialog";
 import Button from "../Button";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
@@ -28,8 +30,10 @@ type Phase = "scanning" | "ready" | "error";
  */
 export default function AttachmentCleanupModal({ open, vaults, onClose, onTrashed }: Props) {
   const { t } = useT();
+  const { dirtyIds } = useWorkspace();
   const [phase, setPhase] = useState<Phase>("scanning");
   const [scan, setScan] = useState<AttachmentScanResult | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   // A scan can outlive the dialog (close during the walk); late results are dropped.
@@ -55,7 +59,8 @@ export default function AttachmentCleanupModal({ open, vaults, onClose, onTrashe
   }, []);
 
   useEffect(() => {
-    if (open) void runScan();
+    if (open) { setScan(null); void runScan(); }
+    else setConfirming(false);
   }, [open, runScan]);
 
   const vaultNames = useMemo(() => {
@@ -76,7 +81,7 @@ export default function AttachmentCleanupModal({ open, vaults, onClose, onTrashe
   const recentCount = scan ? scan.vaults.reduce((sum, vault) => sum + vault.skippedRecent, 0) : 0;
 
   const confirm = useCallback(async () => {
-    if (!scan || busy || scan.totalFiles === 0) return;
+    if (!scan?.canTrash || dirtyIds.size || busy || scan.totalFiles === 0) return;
     const paths = scan.vaults.flatMap((vault) => vault.files.map((file) => file.path));
     setBusy(true);
     setFailed(false);
@@ -85,109 +90,137 @@ export default function AttachmentCleanupModal({ open, vaults, onClose, onTrashe
       onTrashed(result);
       onClose();
     } catch {
+      await runScan();
       setFailed(true);
     } finally {
       setBusy(false);
     }
-  }, [scan, busy, onTrashed, onClose]);
+  }, [scan, busy, onTrashed, onClose, dirtyIds, runScan]);
 
   const hasFiles = Boolean(scan && scan.totalFiles > 0);
 
   return (
-    <Modal
-      open={open}
-      onClose={busy ? () => undefined : onClose}
-      title={t["attachments.gcTitle"]}
-      icon={Eraser}
-      size="lg"
-      closeOnBackdrop={!busy}
-      closeOnEscape={!busy}
-      footer={
-        <>
-          <Button variant="secondary" size="sm" disabled={busy} onClick={onClose}>
-            {t["attachments.cancel"]}
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            disabled={!hasFiles || busy || phase !== "ready"}
-            onClick={() => { void confirm(); }}
-          >
-            {busy && <Spinner size={14} />}
-            {t["attachments.gcConfirm"].replace("{count}", String(scan?.totalFiles ?? 0))}
-          </Button>
-        </>
-      }
-    >
-      {phase === "scanning" && (
-        <TideLoader scene="dialog" className="py-10" label={t["attachments.gcScanning"]} />
-      )}
+    <>
+      <Modal
+        open={open}
+        onClose={busy ? () => undefined : onClose}
+        title={t["root.cleanup"]}
+        icon={Eraser}
+        size="lg"
+        closeOnBackdrop={!busy}
+        closeOnEscape={!busy}
+        footer={
+          <>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={onClose}>
+              {t["attachments.cancel"]}
+            </Button>
+            {scan?.canTrash && <Button
+              variant="danger"
+              size="sm"
+              disabled={dirtyIds.size > 0 || !hasFiles || busy || phase !== "ready"}
+              onClick={() => setConfirming(true)}
+            >
+              {busy && <Spinner size={14} />}
+              {t["attachments.gcConfirm"].replace("{count}", String(scan?.totalFiles ?? 0))}
+            </Button>}
+          </>
+        }
+      >
+        {phase === "scanning" && (
+          <TideLoader scene="dialog" className="py-10" label={t["attachments.gcScanning"]} />
+        )}
 
-      {phase === "error" && (
-        <div className="flex flex-col items-center gap-3 py-8">
-          <p className="text-body text-danger">{t["attachments.gcScanFailed"]}</p>
-          <Button variant="secondary" size="sm" onClick={() => { void runScan(); }}>
-            {t["attachments.gcRetry"]}
-          </Button>
-        </div>
-      )}
-
-      {phase === "ready" && scan && !hasFiles && (
-        <EmptyState size="card" text={t["attachments.gcEmpty"]} />
-      )}
-
-      {phase === "ready" && scan && hasFiles && (
-        <div className="space-y-4">
-          <p className="text-body text-secondary">
-            {t["attachments.gcSummary"]
-              .replace("{count}", String(scan.totalFiles))
-              .replace("{size}", formatFileSize(scan.totalBytes))}
-          </p>
-
-          {groups.map((vault) => (
-            <div key={vault.vaultPath} className="space-y-1">
-              <p className="px-2 text-caption text-muted">
-                {vaultName(vault.vaultPath)}
-                {" · "}
-                {t["attachments.gcNoteCount"].replace("{count}", String(vault.noteCount))}
-              </p>
-              {vault.files.map((file) => (
-                <ItemRow
-                  key={file.path}
-                  leading={<span className="flex-shrink-0 text-muted"><FileImage size={14} /></span>}
-                  title={file.name}
-                  tooltip={file.relPath}
-                  trailing={
-                    <span className="flex-shrink-0 text-caption tabular-nums text-muted">
-                      {formatFileSize(file.size)}
-                    </span>
-                  }
-                />
-              ))}
-            </div>
-          ))}
-
-          <div className="space-y-1 px-2">
-            {recentCount > 0 && (
-              <p className="text-caption text-faint">
-                {t["attachments.gcSkippedRecent"].replace("{count}", String(recentCount))}
-              </p>
-            )}
-            {lockedCount > 0 && (
-              <p className="text-caption text-faint">
-                {t["attachments.gcSkippedLocked"].replace("{count}", String(lockedCount))}
-              </p>
-            )}
-            {unreadableCount > 0 && (
-              <p className="text-caption text-faint">
-                {t["attachments.gcSkippedUnreadable"].replace("{count}", String(unreadableCount))}
-              </p>
-            )}
-            <p className="text-caption text-faint">{t["attachments.gcHint"]}</p>
-            {failed && <p className="text-caption text-danger">{t["attachments.gcFailed"]}</p>}
+        {phase === "error" && (
+          <div className="flex flex-col items-center gap-3 py-8">
+            <p className="text-body text-danger">{t["attachments.gcScanFailed"]}</p>
+            <Button variant="secondary" size="sm" onClick={() => { void runScan(); }}>
+              {t["attachments.gcRetry"]}
+            </Button>
           </div>
-        </div>
-      )}
-    </Modal>
+        )}
+
+        {phase === "ready" && scan?.usage && (
+          <div className="mb-4 space-y-2">
+            <p className="text-body text-secondary">{scan.canTrash ? t["attachments.gcHint"] : t["root.preview"]}</p>
+            {scan.usage.map(row => (
+              <ItemRow key={row.folder} title={row.folder}
+                meta={t["root.usage"].replace("{files}", String(row.files))
+                  .replace("{refs}", String(row.referenced)).replace("{drafts}", String(row.drafts))
+                  .replace("{duplicates}", String(row.duplicates)).replace("{skipped}", String(row.skipped))}
+                trailing={<span className="text-caption text-muted">{formatFileSize(row.bytes)}</span>}
+              />
+            ))}
+            {unreadableCount > 0 && <p className="text-caption text-muted">
+              {t["attachments.gcSkippedUnreadable"].replace("{count}", String(unreadableCount))}
+            </p>}
+          </div>
+        )}
+
+        {phase === "ready" && scan && !hasFiles && !scan.usage && (
+          <EmptyState size="card" text={t["attachments.gcEmpty"]} />
+        )}
+
+        {phase === "ready" && scan && hasFiles && (
+          <div className="space-y-4">
+            <p className="text-body text-secondary">
+              {t["attachments.gcSummary"]
+                .replace("{count}", String(scan.totalFiles))
+                .replace("{size}", formatFileSize(scan.totalBytes))}
+            </p>
+
+            {groups.map((vault) => (
+              <div key={vault.vaultPath} className="space-y-1">
+                <p className="px-2 text-caption text-muted">
+                  {vaultName(vault.vaultPath)}
+                  {" · "}
+                  {t["attachments.gcNoteCount"].replace("{count}", String(vault.noteCount))}
+                </p>
+                {vault.files.map((file) => (
+                  <ItemRow
+                    key={file.path}
+                    leading={<span className="flex-shrink-0 text-muted"><FileImage size={14} /></span>}
+                    title={file.name}
+                    tooltip={file.relPath}
+                    trailing={
+                      <span className="flex-shrink-0 text-caption tabular-nums text-muted">
+                        {formatFileSize(file.size)}
+                      </span>
+                    }
+                  />
+                ))}
+              </div>
+            ))}
+
+            <div className="space-y-1 px-2">
+              {recentCount > 0 && (
+                <p className="text-caption text-faint">
+                  {t["attachments.gcSkippedRecent"].replace("{count}", String(recentCount))}
+                </p>
+              )}
+              {lockedCount > 0 && (
+                <p className="text-caption text-faint">
+                  {t["attachments.gcSkippedLocked"].replace("{count}", String(lockedCount))}
+                </p>
+              )}
+              {unreadableCount > 0 && (
+                <p className="text-caption text-faint">
+                  {t["attachments.gcSkippedUnreadable"].replace("{count}", String(unreadableCount))}
+                </p>
+              )}
+              {!scan.usage && <p className="text-caption text-faint">{t["attachments.gcHint"]}</p>}
+              {failed && <p className="text-caption text-danger">{t["attachments.gcFailed"]}</p>}
+            </div>
+          </div>
+        )}
+      </Modal>
+      <ConfirmDialog
+        open={open && confirming && !dirtyIds.size}
+        title={t["root.cleanup"]}
+        message={t["attachments.gcVerify"].replace("{count}", String(scan?.totalFiles ?? 0))}
+        confirmLabel={t["attachments.gcConfirm"].replace("{count}", String(scan?.totalFiles ?? 0))}
+        onConfirm={confirm}
+        onClose={() => setConfirming(false)}
+      />
+    </>
   );
 }

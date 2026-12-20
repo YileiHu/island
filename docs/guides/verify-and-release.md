@@ -56,7 +56,7 @@ node scripts/md-smoke-test.mjs
 1. **写 changelog**：`src/data/changelog.ts` 顶部加新版本（`version`、`date`、`summary`、`highlights` 或 `changes`）。
 2. **改版本**：`package.json` 的 `version` 与 changelog 首条一致；`npm run docs:check` 会校验。
 3. **跑验证**：`npm run verify`。
-4. **打包**：`npm run release:win`（内部先 verify，再 `vite build && electron-builder`）。
+4. 生产构建先由主进程构建清空 dist-electron，随后 preload 写入同一目录并保留主进程和搜索线程的产物。**打包**：`npm run release:win`（内部先 verify，再 `vite build && electron-builder`）。
 5. **检查产物**：`release/` 下应有 `Island-Setup-<version>.exe`、`.blockmap`、`latest.yml`；`artifactName` 固定为连字符格式，确保 `latest.yml` 的 `files[].url` 与实际文件名一致。
 6. **安装冒烟**：在干净目录安装；启动后依次打开笔记库、笔记、PDF、白板、养成、设置，确认无白屏/报错。2.0.0 起 `appId` 是 `com.island.knowledge`，旧版安装不再兼容，直接全新安装。
 7. **提交**：`git status` → `git diff` → `git add`；提交信息沿用现有风格：`Release vX.Y.Z with <主题>`，功能提交用 `Add ...` / `Polish ...`。
@@ -66,8 +66,8 @@ node scripts/md-smoke-test.mjs
 ## 回滚
 
 - 代码：`git revert <commit>` 或切回上一个 release commit。
-- 安装包：`release/` 保留历史版本，可重新分发旧安装包；不要删除用户 `userData/app.db`。
-- 2.0.0 起没有启动 schema 迁移；回滚代码前先备份 `app.db`（含 `-wal`/`-shm`）。
+- 安装包：`release/` 保留历史版本，可重新分发旧安装包；不要删除用户 `.island/app.db`。
+- 2.0.0 起没有启动 schema 迁移；回滚代码前完全退出并备份整个数据根及其中的 `.island/app.db`（含 `-wal`/`-shm`）。
 
 ## 常用诊断
 

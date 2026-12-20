@@ -1,6 +1,8 @@
+import type { RootAction, RootState } from "../src/shared/models";
 import { contextBridge, ipcRenderer } from "electron";
 import type {
   AppLaunchState,
+  StartupAppearance,
   FileObjectLocation,
   ObjectTarget,
   RelationResult,
@@ -19,8 +21,6 @@ import type {
   DiaryNamesResult,
   DiaryOpenResult,
   DiaryTodayResult,
-  DiaryVaultChange,
-  DiaryVaultConfigResult,
   DiaryVaultState,
   GlobalShortcutStatus,
   GrowthAnnualNote,
@@ -28,9 +28,6 @@ import type {
   GrowthArtifact,
   GrowthArtifactInput,
   GrowthArtifactPatch,
-  GrowthBackupExportResult,
-  GrowthBackupImportResult,
-  GrowthBackupPreview,
   GrowthCapability,
   GrowthCapabilityInput,
   GrowthCapabilityPatch,
@@ -68,27 +65,38 @@ import type {
   PdfListChanges,
   PdfRepoState,
   VaultLibrarySummary,
-  VaultMigrationProgress,
-  VaultMigrationResult,
   VaultPrivacyStatus,
   AttachmentScanResult,
   AttachmentTrashResult,
   WindowFrameState,
 } from "../src/shared/models";
 
+const appearancePrefix = "--island-appearance=";
+const appearanceArg = process.argv.find(arg => arg.startsWith(appearancePrefix));
+const startupAppearance: StartupAppearance | undefined = appearanceArg
+  ? JSON.parse(decodeURIComponent(appearanceArg.slice(appearancePrefix.length)))
+  : undefined;
+
 const api = {
+  startupAppearance,
+  createManagedVault: (name: string, copy: boolean) => ipcRenderer.invoke("vault:create-managed", name, copy) as Promise<string | null>,
+  importManagedPdfs: () => ipcRenderer.invoke("pdf:import-managed") as Promise<number>,
+  dataRoot: (action: RootAction) => ipcRenderer.invoke("data-root:startup", action) as Promise<RootState>,
   openUrl: (url: string) => ipcRenderer.invoke("shell:open-url", url),
 
   // Vault notes
   setVaultPath: (vaultPath: string) => ipcRenderer.invoke("vault:set-path", vaultPath),
   unwatchVault: (vaultPath: string) => ipcRenderer.invoke("vault:unwatch-path", vaultPath),
   getNoteList: (vaultPath: string) => ipcRenderer.invoke("vault:list-brief", vaultPath) as Promise<NoteBrief[]>,
+  onRelationsChanged: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on("objects:relations-changed", handler);
+    return () => { ipcRenderer.removeListener("objects:relations-changed", handler); };
+  },
   objectRelations: (target: ObjectTarget, rebuild: boolean) =>
     ipcRenderer.invoke("objects:relations", target, rebuild) as Promise<RelationResult>,
   relateObjects: (a: string, b: string, remove: boolean) =>
     ipcRenderer.invoke("objects:relate", a, b, remove) as Promise<number>,
-  relationBackup: (operation: "export" | "import", title: string) =>
-    ipcRenderer.invoke("objects:relation-backup", operation, title) as Promise<number | null>,
   copyObjectLink: (location: FileObjectLocation, ref?: FileObjectRef) =>
     ipcRenderer.invoke("objects:copy-link", location, ref) as Promise<FileObjectRef | null>,
   followObjectLink: (ref: FileObjectRef) =>
@@ -149,9 +157,7 @@ const api = {
   lockVault: (vaultPath: string) => ipcRenderer.invoke("vault:lock", vaultPath),
   touchVaults: () => ipcRenderer.invoke("vault:touch"),
   makeVaultPrivate: (vaultPath: string, password: string) =>
-    ipcRenderer.invoke("vault:make-private", vaultPath, password) as Promise<VaultMigrationResult & { resumed: boolean }>,
-  makeVaultPublic: (vaultPath: string) =>
-    ipcRenderer.invoke("vault:make-public", vaultPath) as Promise<{ files: number }>,
+    ipcRenderer.invoke("vault:make-private", vaultPath, password) as Promise<void>,
   changeVaultPassword: (vaultPath: string, currentPassword: string, newPassword: string) =>
     ipcRenderer.invoke("vault:change-password", vaultPath, currentPassword, newPassword),
   onVaultLocked: (callback: (vaultPath: string) => void) => {
@@ -168,11 +174,6 @@ const api = {
     const handler = (_e: Electron.IpcRendererEvent, status: VaultPrivacyStatus) => callback(status);
     ipcRenderer.on("vault:privacy-changed", handler);
     return () => { ipcRenderer.removeListener("vault:privacy-changed", handler); };
-  },
-  onVaultMigrationProgress: (callback: (progress: VaultMigrationProgress) => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, progress: VaultMigrationProgress) => callback(progress);
-    ipcRenderer.on("vault:migration-progress", handler);
-    return () => { ipcRenderer.removeListener("vault:migration-progress", handler); };
   },
 
   // Mind-map / canvas documents
@@ -247,12 +248,6 @@ const api = {
     ipcRenderer.invoke("growth:update-artifact", id, patch) as Promise<GrowthArtifact>,
   deleteGrowthArtifact: (id: number) => ipcRenderer.invoke("growth:delete-artifact", id),
   getGrowthTimeline: () => ipcRenderer.invoke("growth:timeline") as Promise<GrowthSnapshot[]>,
-  exportGrowthData: (title: string) =>
-    ipcRenderer.invoke("growth:export-data", title) as Promise<GrowthBackupExportResult>,
-  previewGrowthImport: (title: string) =>
-    ipcRenderer.invoke("growth:preview-import", title) as Promise<GrowthBackupPreview | null>,
-  commitGrowthImport: (token: string) =>
-    ipcRenderer.invoke("growth:commit-import", token) as Promise<GrowthBackupImportResult>,
   saveGrowthAnnualNote: (input: GrowthAnnualNoteInput) =>
     ipcRenderer.invoke("growth:save-annual", input) as Promise<GrowthAnnualNote>,
   deleteGrowthAnnualNote: (year: number) => ipcRenderer.invoke("growth:delete-annual", year),
@@ -290,13 +285,6 @@ const api = {
     ipcRenderer.invoke("diary:open-or-create", vaultPath, date) as Promise<DiaryOpenResult>,
   getDiaryVaultState: () =>
     ipcRenderer.invoke("diary:vault-state") as Promise<DiaryVaultState>,
-  setDiaryVault: (vaultPath: string) =>
-    ipcRenderer.invoke("diary:set-vault", vaultPath) as Promise<DiaryVaultConfigResult>,
-  onDiaryVaultChanged: (callback: (change: DiaryVaultChange) => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, change: DiaryVaultChange) => callback(change);
-    ipcRenderer.on("diary:vault-changed", handler);
-    return () => { ipcRenderer.removeListener("diary:vault-changed", handler); };
-  },
 
   // Global shortcuts
   getGlobalShortcutStatus: () =>
@@ -329,7 +317,6 @@ const api = {
 
   // PDF library
   getPdfState: () => ipcRenderer.invoke("pdf:get-state") as Promise<PdfRepoState>,
-  choosePdfRepo: () => ipcRenderer.invoke("pdf:choose-repo") as Promise<string | null>,
   openPdfRepo: (repoPath: string) => ipcRenderer.invoke("pdf:open-repo", repoPath),
   rescanPdfs: () => ipcRenderer.invoke("pdf:rescan") as Promise<{ total: number; changed: number }>,
   listPdfs: () => ipcRenderer.invoke("pdf:list") as Promise<PdfDocument[]>,
@@ -378,6 +365,7 @@ const api = {
   },
 };
 
-contextBridge.exposeInMainWorld("desktop", api);
+contextBridge.exposeInMainWorld("desktop", process.argv.includes("--island-startup")
+  ? { dataRoot: api.dataRoot } : api);
 
 export type DesktopAPI = typeof api;

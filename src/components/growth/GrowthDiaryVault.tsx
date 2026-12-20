@@ -52,31 +52,15 @@ export function GrowthDiaryVaultEmpty({ vault, onUnlock, lockedMessage }: EmptyP
     );
   }
 
-  if (vault.notPrivate) {
-    return (
-      <EmptyState
-        size="module"
-        fill
-        icon={<NotebookPen size={32} className="text-faint" />}
-        title={t["growth.diary.notPrivate"]}
-        description={t["growth.diary.notPrivateHint"]}
-        actions={(
-          <Button variant="primary" size="sm" onClick={openDiarySettings}>
-            {t["growth.diary.openSettings"]}
-          </Button>
-        )}
-      />
-    );
-  }
-
+  const unavailable = vault.vaultMissing || !vault.vaultPath;
   return (
     <EmptyState
       size="module"
       fill
       icon={<NotebookPen size={32} className="text-faint" />}
-      title={vault.vaultMissing ? t["growth.diary.vaultMissing"] : t["growth.diary.noVault"]}
-      description={t["growth.diary.noVaultHint"]}
-      actions={(
+      title={unavailable ? t["growth.diary.vaultMissing"] : t["growth.diary.notPrivate"]}
+      description={unavailable ? t["growth.diary.vaultMissingHint"] : t["growth.diary.notPrivateHint"]}
+      actions={unavailable ? undefined : (
         <Button variant="primary" size="sm" onClick={openDiarySettings}>
           {t["growth.diary.openSettings"]}
         </Button>

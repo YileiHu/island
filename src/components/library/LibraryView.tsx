@@ -61,7 +61,7 @@ function useLibraryEntrance(visible: boolean, ready: boolean, source: string, co
   return pane;
 }
 
-export default function LibraryView({ onOpenSettings }: { onOpenSettings: () => void }) {
+export default function LibraryView() {
   const { t } = useT();
   const { state: workspace } = useWorkspace();
   const { vaults, note, pdf, pdfCols, pdfMode, canvasMode, canvas, canvasGroups, pendingVisit } = useLibraryData();
@@ -119,10 +119,10 @@ export default function LibraryView({ onOpenSettings }: { onOpenSettings: () => 
       );
     }
     return (
-      <PdfLibraryContent cols={pdfCols} onOpenSettings={onOpenSettings} />
+      <PdfLibraryContent cols={pdfCols} />
     );
   }, [
-    activeLocked, activeVaultName, activeVaultPath, canvasMode, noteVaultPath, note, onOpenSettings,
+    activeLocked, activeVaultName, activeVaultPath, canvasMode, noteVaultPath, note,
     pdfCols, pdfMode, shownVaultPath, t, vaultLock, vaults,
   ]);
 

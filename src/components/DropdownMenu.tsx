@@ -1,4 +1,4 @@
-import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type RefObject, type CSSProperties } from "react";
+import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useAnimatedMount } from "../lib/useAnimatedMount";
 
@@ -148,17 +148,7 @@ export function DropdownMenu({
           exiting ? "motion-exit" : style.bottom !== undefined ? "motion-menu-up" : "motion-menu"
         } ${className}`}
         style={{ ...style, visibility: ready ? "visible" : "hidden" }}
-        onKeyDown={keyboard ? (event) => {
-          const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not([disabled])"));
-          const at = options.indexOf(document.activeElement as HTMLButtonElement);
-          const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
-            : event.key === "ArrowDown" ? (at + 1) % options.length
-              : event.key === "ArrowUp" ? (at - 1 + options.length) % options.length : -1;
-          if (!options[next]) return;
-          event.preventDefault();
-          event.stopPropagation();
-          options[next].focus();
-        } : undefined}
+        onKeyDown={keyboard ? navigateMenu : undefined}
       >
         {children}
       </div>
@@ -169,8 +159,20 @@ export function DropdownMenu({
 
 /* ---- DropdownMenuItem ---- */
 
+export function navigateMenu(event: ReactKeyboardEvent<HTMLDivElement>) {
+  const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not([disabled])"));
+  const at = options.indexOf(document.activeElement as HTMLButtonElement);
+  const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
+    : event.key === "ArrowDown" ? (at + 1) % options.length
+      : event.key === "ArrowUp" ? (at - 1 + options.length) % options.length : -1;
+  if (!options[next]) return;
+  event.preventDefault();
+  event.stopPropagation();
+  options[next].focus();
+}
+
 interface DropdownMenuItemProps {
-  onClick: () => void;
+  onClick: React.MouseEventHandler<HTMLButtonElement>;
   danger?: boolean;
   active?: boolean;
   className?: string;

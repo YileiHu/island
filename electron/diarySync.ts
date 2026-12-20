@@ -110,7 +110,11 @@ export function checkedDiaryFile(root: string, file: string, owner: (candidate: 
   if (!owner(file)) throw new Error("BAD_PATH");
   const realRoot = fs.realpathSync(root);
   let parent = file;
-  while (!fs.existsSync(parent)) parent = path.dirname(parent);
+  while (!fs.existsSync(parent)) {
+    const next = path.dirname(parent);
+    if (next === parent || !isPathInside(root,next)) throw new Error("BAD_PATH");
+    parent = next;
+  }
   if (!isPathInside(realRoot, fs.realpathSync(parent))) throw new Error("BAD_PATH");
   return file;
 }

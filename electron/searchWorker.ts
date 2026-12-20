@@ -4,12 +4,14 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import type { GlobalFileHit } from "../src/shared/models";
 import { searchTerms, searchScore } from "../src/shared/search";
+import { RootPaths } from "./rootPaths";
 import { isPathInside } from "./paths";
 import type { FileQuery } from "./fileSearch";
 import { escapeLike, makeSnippet } from "./searchText";
 
 function search({ roots, whiteboards, excluded, query, content, titleOnly, limit }: FileQuery) {
-  const db = new Database(workerData, { readonly: true, fileMustExist: true });
+  const paths = new RootPaths(workerData.root);
+  const db = new Database(workerData.file, { readonly: true, fileMustExist: true });
   try {
     const terms = searchTerms(query);
     const allowed = (file: string) => !excluded.some(root => isPathInside(root, file));
@@ -21,11 +23,14 @@ function search({ roots, whiteboards, excluded, query, content, titleOnly, limit
       ? "SELECT path, title, content FROM notes WHERE vault_path = ? AND " + clauses + " ORDER BY modified_at DESC LIMIT ?"
       : "SELECT path, title FROM notes WHERE vault_path = ? ORDER BY modified_at DESC");
     for (const root of roots) {
-      const args = content ? [root, ...params, limit - notes.length] : [root];
+      const key = paths.relative(root);
+      const args = content ? [key, ...params, limit - notes.length] : [key];
       const rows = statement.iterate(...args) as Iterable<{ path: string; title: string; content: string }>;
       for (const row of rows) {
-        const score = content ? 4 : searchScore(terms, row.title, titleOnly ? "" : row.path.slice(root.length).replace(/\\/g, "/"));
-        if (score < 0 || !allowed(row.path) || !isPathInside(root, row.path)) continue;
+        const score = content ? 4 : searchScore(terms, row.title, titleOnly ? "" : row.path.slice(key.length).replace(/\\/g, "/"));
+        if (score < 0) continue;
+        row.path = paths.resolve(row.path);
+        if (!allowed(row.path) || !isPathInside(root, row.path)) continue;
         notes.push({ kind: "note", vaultPath: root, path: row.path, title: row.title, score,
           snippet: content ? makeSnippet(row.content, terms) : undefined });
       }

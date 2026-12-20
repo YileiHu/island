@@ -61,8 +61,8 @@
 | 按钮 | `Button`（5 型见下）；尺寸 `xs` / `sm` / `icon-xs` / `icon-sm` |
 | 输入 | `Input`（导出 `CONTROL_CLASSES`）、`Textarea`、`SearchInput`、`TagInput`（输入 + 建议下拉 + **固定高度的已选槽**：空槽是虚线占位、有标签是实线托盘，点槽聚焦输入）、`NumericInput`（数字：普通文本框 + 字符过滤 + `suffix` / `invalid`，**禁止** `type="number"` 的原生上下按钮）、`NumberInput`（`number \| null` + 失焦解析、`min`/`max` clamp、`allowEmpty`；表单和弹窗用这个） |
 | Markdown 正文 | `MarkdownEditorField`（带边框的实时预览编辑区，插入项按正文环境决定） |
-| 选择 | `SelectButton`（长列表用 `groups` 按领域分段、`emptyLabel` 提供「不关联」项；菜单按视口剩余高度自动限高滚动（`DropdownMenu` 统一处理，长选项换行不截断）、组标题吸顶；`variant="pill"` 用于工具栏，高 28px、`rounded-pill`、字号 12px、加宽）、`SegmentedToggle`（编辑/阅读、标题/正文等分段切换。整组复用搜索框的 `field-inset` 胶囊底板。选中项用主题色底和强调色文字。高 31px，含 27px 选项、上下各 1px 内边距和 1px 边框，使用 `rounded-pill` 与 `leading-none`。隐藏的粗体标签为选中态预留字宽）、`ChipTabs`（用于页内筛选。标签条与 `SegmentedToggle` 同高 31px，含 27px 选项和上下各 2px 内边距。选中项用 `rounded-pill` 和主题色底，可通过 `item.tone` 使用领域配色。各选项使用 `rounded-pill`，普通项、选中项和「更多」共用同一层悬停底色。支持「全部」、元信息、尾部动作和 `collapse`，后者离屏测量自然宽度，溢出项进「更多」菜单，可见项均分槽宽）、`ThemeOptions`（主题网格） |
-| 日期 | `DateField`（受控的 `YYYY-MM-DD` 字符串，内嵌日历 + 今天/明天/一周后/清除预设）、`DateCalendar`（月历本体，任务与养成共用） |
+| 选择 | `SelectButton`（`groups` 分段，加 `cascade` 与右键菜单共用 `MenuRows`、`emptyLabel` 提供「不关联」项；菜单按视口剩余高度自动限高滚动（`DropdownMenu` 统一处理，长选项换行不截断）、组标题吸顶；`variant="pill"` 用于工具栏，高 28px、`rounded-pill`、字号 12px、加宽）、`SegmentedToggle`（编辑/阅读、标题/正文等分段切换。整组复用搜索框的 `field-inset` 胶囊底板。选中项用主题色底和强调色文字。高 31px，含 27px 选项、上下各 1px 内边距和 1px 边框，使用 `rounded-pill` 与 `leading-none`。隐藏的粗体标签为选中态预留字宽）、`ChipTabs`（用于页内筛选。标签条与 `SegmentedToggle` 同高 31px，含 27px 选项和上下各 2px 内边距。选中项用 `rounded-pill` 和主题色底，可通过 `item.tone` 使用领域配色。各选项使用 `rounded-pill`，普通项、选中项和「更多」共用同一层悬停底色。支持「全部」、元信息、尾部动作和 `collapse`，后者离屏测量自然宽度，溢出项进「更多」菜单，可见项均分槽宽）、`ThemeOptions`（主题网格） |
+| 日期 | `DateField`（受控的 `YYYY-MM-DD` 字符串，浮层日历与快捷日期即选即填，Esc 取消）、`DateCalendar`（月历本体，任务与养成共用） |
 | 文档状态 | `OpenDocumentBadge` 复用 `Badge`，按工作区标签 ID 显示「已打开」。用于资料库、收藏集和搜索结果，独立于多选与焦点。 |
 | 标签 | `Badge`（variant / palette，见下）、`GlowBadge`（accent/warning / palette 光晕，见下）、`GrowthRankBadge`（赛季段位徽章，`index` 取 `SEASON_RANKS` 序号） |
 | 列表行 | `ItemRow`（只有一种密度：`px-2 py-1.5` + `rounded-control`，hover 底色是圆角块；原先的 `list`/`dense` 两档已合并）、`NavItem`、`SortableList` |
@@ -72,7 +72,7 @@
 | 标题装饰 | `DiamondRule`（渐隐细线 + 末端菱形，`mirror` 镜像；成对 `<DiamondRule /><DiamondRule mirror />` 得到居中对称分界线，单侧 `mirror` 可接在标题后向右渐隐）、`ChapterMark`（展示标题前的强调色菱形）。设置 `SectionHeader`、更新公告与养成标题共用。 |
 | 展示标题 | `DisplayTitle`（Cinzel + 思源宋体，`tier` 分 `s` / `l` / `xl`，带字形柔光；养成标题与更新公告版本号共用，`glowColor` 跟随场景）。样式常量在 `src/lib/displayTitle.ts`。 |
 | 对象选择 | `ObjectPicker` 共用搜索、分类和键盘导航，命令限全局模式。 |
-| 正文引用 | `ObjectReferences` 共用阅读与编辑展示，右键切换或移除。无根字段显式开启 `allowObjects`。`ToolbarRelationsButton` 打开 `ObjectRelations`，行右键解除手动关联。 |
+| 正文引用 | `ObjectReferences` 共用阅读与编辑展示，右键切换或移除。无根字段显式开启 `allowObjects`。`ToolbarRelationsButton` 打开 `ObjectRelations`，行右键解除手动关联。挑战参考资料复用 `RelatedCard` 和 `RelationRow`，选择器通过 `filesOnly` 限定资料类型。 |
 | 全局搜索 | `ObjectPickerModal` 挂在主窗口的 `ObjectProvider` 内，复用 `Modal`、`SearchInput`、`ChipTabs`、`ItemRow` 和 `SearchHighlight`。资料库局部筛选统一用 `AppToolbar` 的 `search` 配置。 |
 | 资料库/复合 | `CollectionDetail`、`DragPreview` |
 | 搜索命中 | `SearchHighlight` 对标题或摘要中的关键词做字面匹配，以主题强调色标出结果。 |

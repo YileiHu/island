@@ -1,11 +1,7 @@
-// Private vault support: per-vault data key wrapped by a password-derived key,
-// per-file AES-256-GCM, in-memory unlock sessions with idle relock, and the
-// filesystem helpers used to encrypt/decrypt an existing vault in place.
-//
+// Diary encryption with password-wrapped keys and idle session locking.
 // On-disk file format (all multi-byte fields big-endian-free, fixed order):
 //   "PVD1" | version(1) | nonce(12) | tag(16) | ciphertext
-// The magic makes legacy plaintext detectable, so an interrupted migration can
-// still be opened and resumed. Filenames stay plaintext by design.
+// Filenames remain plaintext.
 
 import crypto from "crypto";
 import fs from "fs";
@@ -33,7 +29,7 @@ const scryptAsync = promisify(crypto.scrypt) as (
 ) => Promise<Buffer>;
 
 export interface VaultMetaWrap {
-  type: "password" | "recovery";
+  type: "password";
   nonce: string;
   tag: string;
   ct: string;
@@ -46,6 +42,7 @@ export interface VaultMeta {
 }
 
 interface VaultSession {
+  marker: string;
   dek: Buffer;
   ops: number;
   lastActive: number;
@@ -58,7 +55,6 @@ interface AssetCacheEntry {
   data: Buffer;
 }
 
-export type ProgressFn = (done: number, total: number) => void;
 
 const sessions = new Map<string, VaultSession>();
 const assetCache = new Map<string, AssetCacheEntry>();
@@ -71,7 +67,7 @@ export function normalizeVaultPath(vaultPath: string): string {
   return pathKey(vaultPath);
 }
 
-export function markerPath(vaultPath: string): string {
+function markerPath(vaultPath: string): string {
   return privateMarkerPath(vaultPath);
 }
 
@@ -110,7 +106,7 @@ function writeMetaAtomic(vaultPath: string, meta: VaultMeta): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}.tmp`;
   try {
-    fs.writeFileSync(temp, JSON.stringify(meta, null, 2), "utf-8");
+    fs.writeFileSync(temp, JSON.stringify(meta, null, 2), { flag:"wx", mode:0o600, flush:true });
     fs.renameSync(temp, file);
   } catch (error) {
     try { fs.unlinkSync(temp); } catch { /* ignore */ }
@@ -148,9 +144,8 @@ function unwrapKey(kek: Buffer, wrap: VaultMetaWrap): Buffer {
 }
 
 function passwordWrap(meta: VaultMeta): VaultMetaWrap {
-  const wrap = meta.wraps.find((entry) => entry.type === "password");
-  if (!wrap) throw new Error("CRYPTO_INVALID");
-  return wrap;
+  if (meta.wraps.length !== 1 || meta.wraps[0]?.type !== "password") throw new Error("CRYPTO_INVALID");
+  return meta.wraps[0];
 }
 
 // ---- Session lifecycle ----
@@ -170,11 +165,19 @@ function armIdleTimer(vaultPath: string, session: VaultSession): void {
   }, minutes * 60_000);
 }
 
-export function isUnlocked(vaultPath: string): boolean {
-  return sessions.has(normalizeVaultPath(vaultPath));
+function markerVersion(vaultPath: string) {
+  return crypto.createHash("sha256").update(fs.readFileSync(markerPath(vaultPath))).digest("hex");
 }
 
-export async function unlockVault(vaultPath: string, password: string): Promise<void> {
+// A late password prompt must not reopen a diary after a lock or suspend.
+let lockEpoch = 0;
+export function isUnlocked(vaultPath: string): boolean {
+  const session = sessions.get(normalizeVaultPath(vaultPath));
+  if (!session || session.locking) return false;
+  try { return session.marker === markerVersion(vaultPath); } catch { return false; }
+}
+
+async function unwrapVaultKey(vaultPath: string, password: string): Promise<Buffer> {
   const meta = readMetaRaw(vaultPath);
   let dek: Buffer;
   try {
@@ -187,13 +190,27 @@ export async function unlockVault(vaultPath: string, password: string): Promise<
   } catch {
     throw new Error("BAD_PASSWORD");
   }
+  return dek;
+}
+
+export async function unlockVault(vaultPath: string, password: string): Promise<void> {
+  const epoch = lockEpoch;
+  const marker = markerVersion(vaultPath);
+  const dek = await unwrapVaultKey(vaultPath, password);
+  try {
+    if (epoch !== lockEpoch || marker !== markerVersion(vaultPath)) throw Error("VAULT_LOCKED");
+  } catch (error) { dek.fill(0); throw error; }
   const key = normalizeVaultPath(vaultPath);
   const existing = sessions.get(key);
+  if (existing?.locking || existing?.ops) {
+    dek.fill(0);
+    throw Error("VAULT_BUSY");
+  }
   if (existing) {
     existing.dek.fill(0);
     if (existing.timer) clearTimeout(existing.timer);
   }
-  const session: VaultSession = { dek, ops: 0, lastActive: Date.now(), timer: null, locking: false };
+  const session: VaultSession = { marker, dek, ops: 0, lastActive: Date.now(), timer: null, locking: false };
   sessions.set(key, session);
   armIdleTimer(vaultPath, session);
   unlockListener(vaultPath);
@@ -216,12 +233,14 @@ export async function dropSession(vaultPath: string): Promise<void> {
 }
 
 export async function lockVault(vaultPath: string): Promise<void> {
+  lockEpoch++;
   if (!sessions.has(normalizeVaultPath(vaultPath))) return;
   await dropSession(vaultPath);
   lockListener(vaultPath);
 }
 
 export async function lockAllVaults(): Promise<void> {
+  lockEpoch++;
   // Sessions are keyed by normalized path, which is a fine lock-event payload —
   // the renderer matches vault paths case- and separator-insensitively.
   for (const key of Array.from(sessions.keys())) {
@@ -238,13 +257,15 @@ export async function withVaultKey<T>(
   fn: (dek: Buffer) => Promise<T> | T,
 ): Promise<T> {
   const session = sessions.get(normalizeVaultPath(vaultPath));
-  if (!session || session.locking) throw new Error("VAULT_LOCKED");
+  if (!session || !isUnlocked(vaultPath)) throw new Error("VAULT_LOCKED");
   session.ops += 1;
   session.lastActive = Date.now();
   armIdleTimer(vaultPath, session);
   const dek = Buffer.from(session.dek);
   try {
-    return await fn(dek);
+    const result = await fn(dek);
+    if (!isUnlocked(vaultPath)) throw Error("VAULT_LOCKED");
+    return result;
   } finally {
     dek.fill(0);
     session.ops -= 1;
@@ -277,11 +298,9 @@ export function isEncryptedFileHeader(filePath: string): boolean {
   let fd: number | null = null;
   try {
     fd = fs.openSync(filePath, "r");
-    const header = Buffer.alloc(MAGIC.length + 1);
+    const header = Buffer.alloc(HEADER_LEN);
     const read = fs.readSync(fd, header, 0, header.length, 0);
     return isEncrypted(read === header.length ? header : header.subarray(0, read));
-  } catch {
-    return false;
   } finally {
     if (fd !== null) {
       try { fs.closeSync(fd); } catch { /* ignore */ }
@@ -302,10 +321,8 @@ export function encryptBuffer(dek: Buffer, data: Buffer): Buffer {
   ]);
 }
 
-// Plaintext (legacy) input is returned as-is so a partially migrated vault
-// remains readable; callers that rewrite the content will re-encrypt it.
 export function decryptBuffer(dek: Buffer, data: Buffer): Buffer {
-  if (!isEncrypted(data)) return data;
+  if (!isEncrypted(data)) throw new Error("INVALID_PRIVATE_FILE");
   const nonce = data.subarray(MAGIC.length + 1, MAGIC.length + 1 + NONCE_LEN);
   const tag = data.subarray(MAGIC.length + 1 + NONCE_LEN, HEADER_LEN);
   const ct = data.subarray(HEADER_LEN);
@@ -322,7 +339,7 @@ function writeFileAtomicSync(filePath: string, data: Buffer): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const temp = `${filePath}.${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}.tmp`;
   try {
-    fs.writeFileSync(temp, data);
+    fs.writeFileSync(temp, data, { flag:"wx", mode:0o600, flush:true });
     fs.renameSync(temp, filePath);
   } catch (error) {
     try { fs.unlinkSync(temp); } catch { /* ignore */ }
@@ -330,8 +347,17 @@ function writeFileAtomicSync(filePath: string, data: Buffer): void {
   }
 }
 
+let managedFileGuard: (file: string) => void;
+
+export function guardManagedPrivateFiles(check: (file: string) => void) {
+  managedFileGuard = check;
+}
+
 export async function readEncryptedFile(filePath: string, dek: Buffer): Promise<Buffer> {
-  return decryptBuffer(dek, await fs.promises.readFile(filePath));
+  managedFileGuard(filePath);
+  const bytes = await fs.promises.readFile(filePath);
+  managedFileGuard(filePath);
+  return decryptBuffer(dek, bytes);
 }
 
 export async function readEncryptedText(filePath: string, dek: Buffer): Promise<string> {
@@ -343,6 +369,7 @@ export async function writeEncryptedFile(
   dek: Buffer,
   data: Buffer | string,
 ): Promise<{ modified_at: string; mtimeMs: number }> {
+  managedFileGuard(filePath);
   const plain = typeof data === "string" ? Buffer.from(data, "utf-8") : data;
   writeFileAtomicSync(filePath, encryptBuffer(dek, plain));
   const stat = await fs.promises.stat(filePath);
@@ -380,7 +407,7 @@ export async function readAssetBytes(filePath: string, dek: Buffer): Promise<Buf
   const stat = await fs.promises.stat(filePath);
   const cached = cacheGet(filePath, stat.mtimeMs);
   if (cached) return cached;
-  const data = decryptBuffer(dek, await fs.promises.readFile(filePath));
+  const data = await readEncryptedFile(filePath, dek);
   cachePut(filePath, stat.mtimeMs, data);
   return data;
 }
@@ -427,135 +454,19 @@ export function listNoteFiles(
   return notes;
 }
 
-export interface MigrationTargets {
-  paths: string[];
-}
-
-export function collectMigrationTargets(
-  vaultPath: string,
-  attachmentsRelDir: string,
-  canvasDir: string,
-  excludedRoots: string[] = [],
-): MigrationTargets {
-  const paths = new Set<string>();
-  const addDir = (dir: string, onlyMarkdown: boolean, onlyJson: boolean) => {
-    const queue: string[] = [dir];
-    while (queue.length > 0) {
-      const current = queue.shift()!;
-      let entries: fs.Dirent[];
-      try { entries = fs.readdirSync(current, { withFileTypes: true }); } catch { continue; }
-      for (const entry of entries) {
-        const full = path.join(current, entry.name);
-        if (entry.isDirectory()) {
-          if (entry.name.startsWith(".")) continue;
-          if (isExcludedRoot(full, excludedRoots)) continue;
-          if (isPrivateVault(full)) continue;
-          queue.push(full);
-        } else if (entry.isFile()) {
-          const lower = entry.name.toLowerCase();
-          if (onlyMarkdown && !lower.endsWith(".md")) continue;
-          if (onlyJson && !lower.endsWith(".json")) continue;
-          paths.add(full);
-        }
-      }
-    }
-  };
-  addDir(vaultPath, true, false);
-  addDir(path.join(vaultPath, ...attachmentsRelDir.split("/")), false, false);
-  addDir(canvasDir, false, true);
-  return { paths: Array.from(paths) };
-}
-
-// ---- Key lifecycle operations ----
-
-export async function makeVaultPrivate(
-  vaultPath: string,
-  password: string,
-  attachmentsRelDir: string,
-  canvasDir: string,
-  excludedRoots: string[],
-  onProgress: ProgressFn,
-): Promise<{ files: number; resumed: boolean }> {
-  const resumed = isPrivateVault(vaultPath);
-  let meta: VaultMeta;
-  let dek: Buffer;
-  if (resumed) {
-    // Resume after an interrupted conversion: unlock with the same password
-    // and encrypt whatever is still plaintext.
-    meta = readMetaRaw(vaultPath);
-    const kek = await deriveKek(password, meta.kdf);
-    try {
-      dek = unwrapKey(kek, passwordWrap(meta));
-    } finally {
-      kek.fill(0);
-    }
-  } else {
-    const salt = crypto.randomBytes(SALT_LEN);
-    dek = crypto.randomBytes(KEY_LEN);
-    const kdf = { name: KDF.name, N: KDF.N, r: KDF.r, p: KDF.p, salt: salt.toString("base64") };
-    const kek = await deriveKek(password, kdf);
-    try {
-      meta = { version: 1, kdf, wraps: [wrapKey(kek, dek)] };
-    } finally {
-      kek.fill(0);
-    }
-    // Marker first: readers tolerate legacy plaintext, so a crash mid-way
-    // still leaves the vault openable and the conversion resumable.
-    writeMetaAtomic(vaultPath, meta);
-  }
-
+export async function initializeDiary(vaultPath: string, password: string): Promise<void> {
+  if (isPrivateVault(vaultPath)) throw new Error("DIARY_ALREADY_PRIVATE");
+  const kdf = { name: KDF.name, N: KDF.N, r: KDF.r, p: KDF.p, salt: crypto.randomBytes(SALT_LEN).toString("base64") };
+  const kek = await deriveKek(password, kdf);
+  const dek = crypto.randomBytes(KEY_LEN);
   try {
-    const targets = collectMigrationTargets(vaultPath, attachmentsRelDir, canvasDir, excludedRoots);
-    let done = 0;
-    let files = 0;
-    for (const file of targets.paths) {
-      done += 1;
-      try {
-        const data = await fs.promises.readFile(file);
-        if (!isEncrypted(data)) {
-          writeFileAtomicSync(file, encryptBuffer(dek, data));
-          files += 1;
-        }
-      } catch {
-        // Leave unreadable files untouched; the migration can be retried.
-      }
-      onProgress(done, targets.paths.length);
-    }
-    return { files, resumed };
+    // Recheck after the async derivation. Never replace a key or adopt existing files.
+    if (fs.readdirSync(vaultPath).length) throw new Error("DIARY_KEY_MISSING");
+    writeMetaAtomic(vaultPath, { version: 1, kdf, wraps: [wrapKey(kek, dek)] });
   } finally {
+    kek.fill(0);
     dek.fill(0);
   }
-}
-
-export async function makeVaultPublic(
-  vaultPath: string,
-  attachmentsRelDir: string,
-  canvasDir: string,
-  excludedRoots: string[],
-  onProgress: ProgressFn,
-): Promise<{ files: number }> {
-  return withVaultKey(vaultPath, async (dek) => {
-    const targets = collectMigrationTargets(vaultPath, attachmentsRelDir, canvasDir, excludedRoots);
-    let done = 0;
-    let files = 0;
-    for (const file of targets.paths) {
-      done += 1;
-      try {
-        const data = await fs.promises.readFile(file);
-        if (isEncrypted(data)) {
-          writeFileAtomicSync(file, decryptBuffer(dek, data));
-          files += 1;
-        }
-      } catch {
-        // Corrupt file: abort the whole conversion rather than silently
-        // leaving a broken note behind.
-        throw new Error("CRYPTO_INVALID");
-      }
-      onProgress(done, targets.paths.length);
-    }
-    fs.rmSync(markerPath(vaultPath), { force: true });
-    return { files };
-  });
 }
 
 export async function changeVaultPassword(
@@ -580,12 +491,14 @@ export async function changeVaultPassword(
     const kdf = { name: KDF.name, N: KDF.N, r: KDF.r, p: KDF.p, salt: salt.toString("base64") };
     const newKek = await deriveKek(newPassword, kdf);
     try {
-      const others = meta.wraps.filter((entry) => entry.type !== "password");
+      if (JSON.stringify(readMetaRaw(vaultPath)) !== JSON.stringify(meta)) throw Error("DIARY_KEY_CHANGED");
       writeMetaAtomic(vaultPath, {
         version: 1,
         kdf,
-        wraps: [wrapKey(newKek, dek), ...others],
+        wraps: [wrapKey(newKek, dek)],
       });
+      const session = sessions.get(normalizeVaultPath(vaultPath));
+      if (session && session.dek.equals(dek)) session.marker = markerVersion(vaultPath);
     } finally {
       newKek.fill(0);
     }

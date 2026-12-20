@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { KeyRound, LockKeyhole, ShieldCheck, ShieldOff } from "lucide-react";
+import { KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
 import { useT } from "../../i18n";
 import Button from "../Button";
 import Input from "../Input";
 import Modal from "../Modal";
 import Spinner from "../Spinner";
 
-export type VaultPrivacyMode = "makePrivate" | "changePassword" | "makePublic";
+export type VaultPrivacyMode = "makePrivate" | "changePassword";
 
 interface Props {
   open: boolean;
@@ -32,7 +32,6 @@ export default function VaultPrivacyModal({
   const [confirm, setConfirm] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -42,17 +41,8 @@ export default function VaultPrivacyModal({
     setConfirm("");
     setCurrentPassword("");
     setBusy(false);
-    setProgress(null);
     setError("");
   }, [open, mode]);
-
-  useEffect(() => {
-    if (!open) return;
-    return window.desktop.onVaultMigrationProgress((update) => {
-      if (update.vaultPath !== vaultPath) return;
-      setProgress({ done: update.done, total: update.total });
-    });
-  }, [open, vaultPath]);
 
   const validateNewPassword = (): string => {
     if (password.length < MIN_PASSWORD_LENGTH) return t["private.passwordTooShort"];
@@ -62,18 +52,6 @@ export default function VaultPrivacyModal({
 
   const submit = async () => {
     if (busy) return;
-    if (mode === "makePublic") {
-      setBusy(true);
-      try {
-        await window.desktop.makeVaultPublic(vaultPath);
-        onDone();
-        onClose();
-      } catch (e) {
-        setError(`${t["private.makePublicFailed"]} (${String(e).includes("CRYPTO_INVALID") ? "CRYPTO_INVALID" : String(e)})`);
-        setBusy(false);
-      }
-      return;
-    }
     const invalid = validateNewPassword();
     if (invalid) {
       setError(invalid);
@@ -99,11 +77,8 @@ export default function VaultPrivacyModal({
   };
 
   const title = mode === "makePrivate"
-    ? t["private.makePrivateTitle"]
-    : mode === "changePassword"
-      ? t["private.changePasswordTitle"]
-      : t["private.makePublic"];
-  const Icon = mode === "makePrivate" ? ShieldCheck : mode === "changePassword" ? KeyRound : ShieldOff;
+    ? t["private.makePrivateTitle"] : t["private.changePasswordTitle"];
+  const Icon = mode === "makePrivate" ? ShieldCheck : KeyRound;
 
   return (
     <Modal
@@ -114,7 +89,7 @@ export default function VaultPrivacyModal({
       size="sm"
       closeOnBackdrop={!busy}
       closeOnEscape={!busy}
-      initialFocusRef={mode === "makePublic" ? undefined : inputRef}
+      initialFocusRef={inputRef}
     >
       {mode === "makePrivate" && (
         <div className="mb-4 rounded-control border border-warning/40 bg-warning/10 px-3 py-2.5 text-caption text-secondary leading-relaxed">
@@ -123,11 +98,6 @@ export default function VaultPrivacyModal({
         </div>
       )}
 
-      {mode === "makePublic" && (
-        <p className="text-body text-secondary mb-4 leading-relaxed">
-          {t["private.makePublicConfirm"].replace("{name}", vaultName)}
-        </p>
-      )}
 
       {mode === "changePassword" && (
         <>
@@ -144,7 +114,6 @@ export default function VaultPrivacyModal({
         </>
       )}
 
-      {mode !== "makePublic" && (
         <>
           <label className="block text-caption text-tertiary mb-1.5">
             {mode === "changePassword" ? t["private.newPassword"] : t["private.password"]}
@@ -171,15 +140,7 @@ export default function VaultPrivacyModal({
             />
           )}
         </>
-      )}
 
-      {busy && progress && progress.total > 0 && (
-        <p className="mt-3 text-caption text-tertiary">
-          {(mode === "makePrivate" ? t["private.encrypting"] : t["private.decrypting"])
-            .replace("{done}", String(progress.done))
-            .replace("{total}", String(progress.total))}
-        </p>
-      )}
       {error && <p className="mt-3 text-caption text-danger break-words">{error}</p>}
 
       <div className="flex justify-end gap-2 mt-5">
@@ -187,12 +148,12 @@ export default function VaultPrivacyModal({
           {t["private.cancel"]}
         </Button>
         <Button
-          variant={mode === "makePublic" ? "danger" : "primary"}
+          variant="primary"
           size="sm"
           onClick={() => { void submit(); }}
-          disabled={busy || (mode === "makePublic" ? false : !password)}
+          disabled={busy || !password}
         >
-          {busy ? <Spinner size={14} /> : mode === "makePublic" ? t["private.makePublic"] : t["private.done"]}
+          {busy ? <Spinner size={14} /> : t["private.done"]}
         </Button>
       </div>
     </Modal>

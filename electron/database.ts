@@ -1,15 +1,11 @@
+import type { ManagedSettings } from "./managedSettings";
+import { growthMarkdown, growthText } from "../src/shared/growthText";
 import { formatObjectUri } from "../src/shared/objectUri";
 import { escapeLike } from "./searchText";
 import Database from "better-sqlite3";
-import path from "path";
-import fs from "fs";
 import { createHash, randomUUID } from "node:crypto";
-import { app } from "electron";
-import { isPathInside } from "./paths";
-import { DB_FILE } from "./userDataProfile";
 import { challengeSeasonPoints, SEASON_POINTS, SEASON_RANKS, seasonRankKey, seasonRankTotal } from "../src/shared/seasonRank";
 import {
-  isSeasonQuarterRange,
   seasonQuarterName,
   seasonQuarterOf,
   seasonQuarterRange,
@@ -22,8 +18,6 @@ import type {
   GrowthArtifactInput,
   GrowthArtifactKind,
   GrowthArtifactPatch,
-  GrowthBackup,
-  GrowthBackupCounts,
   GrowthCapability,
   GrowthCapabilityInput,
   GrowthCapabilityPatch,
@@ -63,21 +57,44 @@ import type {
 } from "../src/shared/models";
 
 let db: Database.Database;
-/** One correction per process: rows created before rank scoring never banked points. */
-let growthRankBackfilled = false;
-
 const GROWTH_SEASON_RANK_SCHEMA = `
     CREATE TABLE IF NOT EXISTS growth_season_rank (
       season_id INTEGER PRIMARY KEY REFERENCES growth_seasons(id) ON DELETE CASCADE,
       challenge_points INTEGER NOT NULL DEFAULT 0,
       review_points INTEGER NOT NULL DEFAULT 0,
       task_points INTEGER NOT NULL DEFAULT 0,
-      final_tier TEXT CHECK (final_tier IN ('bronze','silver','gold','emerald','diamond','rainbow','radium'))
+      final_tier TEXT CHECK (final_tier IN ('bronze','silver','gold','emerald','diamond','radium','genesis'))
     );`;
 
-export function initDatabase(): void {
-  const dbPath = path.join(app.getPath("userData"), DB_FILE);
-  db = new Database(dbPath);
+export const ROOT_SCHEMA = 3;
+
+function schemaDigest() {
+  const rows = db.prepare("SELECT type,name,sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY type,name").all();
+  return createHash("sha256").update(JSON.stringify(rows)).digest("hex");
+}
+
+export function closeDatabase(checkpoint = true) {
+  boundSettings = undefined;
+  if (!db?.open) return;
+  if (checkpoint && db.pragma("wal_checkpoint(TRUNCATE)", { simple: true }) !== 0) {
+    throw new Error("DATABASE_BUSY");
+  }
+  db.close();
+}
+
+export function initDatabase(dbPath: string, mode: "create" | "existing", datasetId: string): void {
+  db = new Database(dbPath, { fileMustExist: true });
+  if (mode === "existing") {
+    const identity = db.prepare("SELECT dataset_id, schema_version, digest FROM root_identity WHERE id=1").get() as
+      { dataset_id: string; schema_version: number; digest: string } | undefined;
+    if (!identity || identity.dataset_id !== datasetId || identity.schema_version !== ROOT_SCHEMA ||
+        identity.digest !== schemaDigest() || db.pragma("integrity_check", { simple: true }) !== "ok" ||
+        (db.pragma("foreign_key_check") as unknown[]).length || db.pragma("journal_mode", { simple: true }) !== "wal") {
+      throw new Error("INVALID_ROOT_DATABASE");
+    }
+    db.pragma("foreign_keys = ON");
+    return;
+  }
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
 
@@ -95,7 +112,7 @@ export function initDatabase(): void {
 
     CREATE TABLE IF NOT EXISTS mobile_task_receipts (
       operation_id TEXT PRIMARY KEY,
-      result TEXT
+      result TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS settings (
@@ -123,13 +140,8 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_pdf_documents_repo_rel ON pdf_documents(repo_path, rel_path COLLATE NOCASE);
     CREATE INDEX IF NOT EXISTS idx_pdf_documents_repo_title ON pdf_documents(repo_path, title COLLATE NOCASE);
   `);
-  const mobileReceiptColumns = db.pragma("table_info(mobile_task_receipts)") as { name: string }[];
-  if (!mobileReceiptColumns.some(({ name }) => name === "result")) {
-    db.exec("ALTER TABLE mobile_task_receipts ADD COLUMN result TEXT");
-  }
-
   // Growth (养成): capability scale, evidence and append-only snapshots.
-  // Levels are behavioural anchors rated 1..5; review is the only path that
+  // Levels are behavioural anchors rated 1..6; review is the only path that
   // changes the level, and raising it requires evidence recorded after the
   // previous review.
   db.exec(`
@@ -222,10 +234,9 @@ export function initDatabase(): void {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       uid TEXT NOT NULL,
       capability_id INTEGER,
-      season_id INTEGER,
+      season_id INTEGER NOT NULL,
       title TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
-      criteria TEXT NOT NULL DEFAULT '',
       reflection TEXT NOT NULL DEFAULT '',
       body TEXT NOT NULL DEFAULT '',
       difficulty_level INTEGER NOT NULL DEFAULT 3 CHECK (difficulty_level BETWEEN 1 AND 6),
@@ -234,7 +245,7 @@ export function initDatabase(): void {
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (capability_id) REFERENCES growth_capabilities(id) ON DELETE CASCADE,
-      FOREIGN KEY (season_id) REFERENCES growth_seasons(id) ON DELETE SET NULL
+      FOREIGN KEY (season_id) REFERENCES growth_seasons(id) ON DELETE RESTRICT
     );
     CREATE INDEX IF NOT EXISTS idx_growth_challenges_cap
       ON growth_challenges(capability_id, status);
@@ -342,83 +353,35 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_notes_vault ON notes(vault_path);
   `);
 
-  db.transaction(() => {
-    const taskColumns = db.pragma("table_info(growth_tasks)") as { name: string }[];
-    if (!taskColumns.some(({ name }) => name === "first_completed_at")) {
-      db.exec(`ALTER TABLE growth_tasks ADD COLUMN first_completed_at TEXT;
-        UPDATE growth_tasks SET first_completed_at = completed_at WHERE completed_at IS NOT NULL;`);
-    }
-    const rankSchema = db.prepare(`SELECT sql FROM sqlite_schema
-      WHERE type = 'table' AND name = 'growth_season_rank'`).pluck().get() as string;
-    if (!rankSchema.includes("'emerald'")) {
-      const rankColumns = db.pragma("table_info(growth_season_rank)") as { name: string }[];
-      const savedTier = rankColumns.some(({ name }) => name === "final_tier") ? "final_tier" : "NULL";
-      // SQLite cannot expand an existing CHECK in place. Copy the rows and keep their saved tier keys.
-      db.exec(`
-        ${GROWTH_SEASON_RANK_SCHEMA.replace("IF NOT EXISTS growth_season_rank", "growth_season_rank_new")}
-        INSERT INTO growth_season_rank_new (season_id, challenge_points, review_points, task_points, final_tier)
-        SELECT season_id, challenge_points, review_points, task_points, ${savedTier} FROM growth_season_rank;
-        DROP TABLE growth_season_rank;
-        ALTER TABLE growth_season_rank_new RENAME TO growth_season_rank;
-      `);
-    }
-    const capabilityColumns = db.pragma("table_info(growth_capabilities)") as { name: string }[];
-    if (!capabilityColumns.some(column => column.name === "insights_json")) {
-      db.exec("ALTER TABLE growth_capabilities ADD COLUMN insights_json TEXT NOT NULL DEFAULT '[]'");
-    }
-    if (capabilityColumns.some(column => column.name === "status")) {
-      db.exec("DROP INDEX IF EXISTS idx_growth_capabilities_domain");
-      db.exec("ALTER TABLE growth_capabilities DROP COLUMN status");
-      db.exec("CREATE INDEX idx_growth_capabilities_domain ON growth_capabilities(domain_id, sort_order)");
-    }
-    for (const column of ["half_life", "portability"]) {
-      if (capabilityColumns.some(item => item.name === column)) {
-        db.exec(`ALTER TABLE growth_capabilities DROP COLUMN ${column}`);
-      }
-    }
-    // Legacy free-form capability notes are intentionally not imported.
-    if (capabilityColumns.some(column => column.name === "notes")) {
-      db.exec("ALTER TABLE growth_capabilities DROP COLUMN notes");
-    }
-    // Seasons carry a name and a quarter, nothing else: the theme colour and the
-    // cover photo were dropped once the hero stopped using them. Existing
-    // databases keep the column until this runs.
-    const seasonColumns = db.pragma("table_info(growth_seasons)") as { name: string }[];
-    if (seasonColumns.some(({ name }) => name === "theme")) {
-      db.exec("ALTER TABLE growth_seasons DROP COLUMN theme");
-    }
-    // Their cover rows would otherwise keep the files alive forever; the startup
-    // sweep in the main process deletes files no row references.
-    db.exec("DELETE FROM growth_media WHERE owner_type = 'season'");
-    // Keep local integer foreign keys. Only the UID crosses a backup boundary.
-    for (const table of ["growth_capabilities", "growth_challenges", "growth_artifacts", "growth_tasks", "growth_seasons"]) {
-      const columns = db.pragma(`table_info(${table})`) as { name: string }[];
-      if (!columns.some(column => column.name === "uid")) {
-        db.exec(`ALTER TABLE ${table} ADD COLUMN uid TEXT NOT NULL DEFAULT ''`);
-      }
-      const assign = db.prepare(`UPDATE ${table} SET uid = ? WHERE id = ?`);
-      for (const row of db.prepare(`SELECT id FROM ${table} WHERE uid = ''`).all() as { id: number }[]) {
-        assign.run(randomUUID(), row.id);
-      }
-      db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_${table}_uid ON ${table}(uid)`);
-    }
-    // Seasons are fixed quarters now. Rows created before that rule keep
-    // whatever dates they were given, so snap each one to the quarter its start
-    // date falls in. Idempotent: an aligned row maps to itself, so this is a
-    // no-op on every later start. Stored points live in growth_season_rank and
-    // are never recomputed from these dates, so settled seasons keep their score.
-    const seasonDates = db.prepare("SELECT id, start_date, end_date FROM growth_seasons")
-      .all() as { id: number; start_date: string; end_date: string }[];
-    const snapSeason = db.prepare("UPDATE growth_seasons SET start_date = ?, end_date = ? WHERE id = ?");
-    for (const season of seasonDates) {
-      if (isSeasonQuarterRange(season.start_date, season.end_date)) continue;
-      const range = seasonQuarterRange(
-        seasonQuarterYear(season.start_date),
-        seasonQuarterOf(season.start_date),
+  for (const table of ["growth_capabilities", "growth_challenges", "growth_artifacts", "growth_tasks", "growth_seasons"]) {
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_${table}_uid ON ${table}(uid)`);
+  }
+  if (mode === "create") {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS root_identity (
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        dataset_id TEXT NOT NULL,
+        schema_version INTEGER NOT NULL,
+        digest TEXT NOT NULL
       );
-      snapSeason.run(range.startDate, range.endDate, season.id);
+    `);
+    db.prepare("INSERT INTO root_identity VALUES(1,?,?,?)").run(datasetId, ROOT_SCHEMA, schemaDigest());
+  }
+}
+
+// Connection-local only. Mobile sync and cascading writes must also
+// invalidate the graph. A rolled back write costs at most one extra rebuild.
+export function watchRelationWrites(invalidate: () => void) {
+  db.function("invalidate_relations", () => { invalidate(); return null; });
+  for (const table of ["notes", "pdf_documents", "object_relations", "growth_capabilities",
+    "growth_challenges", "growth_artifacts", "growth_tasks", "growth_seasons"]) {
+    for (const action of ["INSERT", "UPDATE", "DELETE"]) {
+      const event = table === "pdf_documents" && action === "UPDATE"
+        ? "UPDATE OF repo_path, path, rel_path, title, modified_at" : action;
+      db.exec(`CREATE TEMP TRIGGER relations_${table}_${action} AFTER ${event} ON main.${table}
+        BEGIN SELECT invalidate_relations(); END`);
     }
-  })();
+  }
 }
 
 // ---- Note operations ----
@@ -441,13 +404,27 @@ export interface NoteUpsertRow {
   modified_at: string;
 }
 
+function indexPath(file: string) {
+  return requireManagedSettings().root.relative(file);
+}
+
+function runtimePath(file: string) {
+  return requireManagedSettings().root.resolve(file);
+}
+
+function runtimeNote(row: VaultNote): VaultNote {
+  return { ...row, vault_path: runtimePath(row.vault_path), path: runtimePath(row.path) };
+}
+
 export function getNoteMtimes(vaultPath: string): { path: string; modified_at: string }[] {
-  return db.prepare("SELECT path, modified_at FROM notes WHERE vault_path = ?").all(vaultPath) as { path: string; modified_at: string }[];
+  const rows = db.prepare("SELECT path, modified_at FROM notes WHERE vault_path = ?").all(indexPath(vaultPath)) as { path: string; modified_at: string }[];
+  return rows.map(row => ({ ...row, path: runtimePath(row.path) }));
 }
 
 const SYNC_CHUNK = 500;
 
 export function syncVaultNotes(vaultPath: string, upsert: NoteUpsertRow[], deletePaths: string[]): void {
+  const vaultKey = indexPath(vaultPath);
   // ON CONFLICT keeps the row id stable, unlike INSERT OR REPLACE
   const upsertStmt = db.prepare(`
     INSERT INTO notes (vault_path, path, title, content, tags, modified_at)
@@ -466,13 +443,13 @@ export function syncVaultNotes(vaultPath: string, upsert: NoteUpsertRow[], delet
     const chunk = upsert.slice(i, i + SYNC_CHUNK);
     db.transaction(() => {
       for (const n of chunk) {
-        upsertStmt.run({ vaultPath, path: n.path, title: n.title, content: n.content, tags: n.tags, modifiedAt: n.modified_at });
+        upsertStmt.run({ vaultPath: vaultKey, path: indexPath(n.path), title: n.title, content: n.content, tags: n.tags, modifiedAt: n.modified_at });
       }
     })();
   }
   if (deletePaths.length > 0) {
     db.transaction(() => {
-      for (const p of deletePaths) deleteStmt.run(vaultPath, p);
+      for (const p of deletePaths) deleteStmt.run(vaultKey, indexPath(p));
     })();
   }
 }
@@ -488,7 +465,7 @@ interface NoteBriefRow {
 function toNoteBrief(row: NoteBriefRow): NoteBrief {
   return {
     id: row.id,
-    path: row.path,
+    path: runtimePath(row.path),
     title: row.title,
     tags: row.tags,
     modifiedAt: row.modified_at,
@@ -496,7 +473,7 @@ function toNoteBrief(row: NoteBriefRow): NoteBrief {
 }
 
 export function getNoteList(vaultPath: string): NoteBrief[] {
-  const rows = db.prepare("SELECT id, path, title, tags, modified_at FROM notes WHERE vault_path = ? ORDER BY modified_at DESC").all(vaultPath) as NoteBriefRow[];
+  const rows = db.prepare("SELECT id, path, title, tags, modified_at FROM notes WHERE vault_path = ? ORDER BY modified_at DESC").all(indexPath(vaultPath)) as NoteBriefRow[];
   return rows.map(toNoteBrief);
 }
 
@@ -510,7 +487,7 @@ export function getNoteBriefsByPaths(vaultPath: string, paths: string[]): NoteBr
     const placeholders = chunk.map(() => "?").join(",");
     const rows = db.prepare(
       `SELECT id, path, title, tags, modified_at FROM notes WHERE vault_path = ? AND path IN (${placeholders})`,
-    ).all(vaultPath, ...chunk) as NoteBriefRow[];
+    ).all(indexPath(vaultPath), ...chunk.map(indexPath)) as NoteBriefRow[];
     out.push(...rows.map(toNoteBrief));
   }
   return out;
@@ -528,7 +505,7 @@ export function searchNotes(vaultPath: string, query: string, limit = 200): Note
     WHERE vault_path = ? AND ${clauses}
     ORDER BY modified_at DESC
     LIMIT ?
-  `).all(vaultPath, ...params, limit) as NoteBriefRow[];
+  `).all(indexPath(vaultPath), ...params, limit) as NoteBriefRow[];
   return rows.map(toNoteBrief);
 }
 
@@ -536,15 +513,15 @@ export function insertNote(note: NoteUpsertRow & { vault_path: string }): VaultN
   const stmt = db.prepare(
     "INSERT INTO notes (vault_path, path, title, content, tags, modified_at) VALUES (?, ?, ?, ?, ?, ?)",
   );
-  const result = stmt.run(note.vault_path, note.path, note.title, note.content, note.tags, note.modified_at);
+  const result = stmt.run(indexPath(note.vault_path), indexPath(note.path), note.title, note.content, note.tags, note.modified_at);
   const id = result.lastInsertRowid as number;
-  return db.prepare("SELECT * FROM notes WHERE id = ?").get(id) as VaultNote;
+  return runtimeNote(db.prepare("SELECT * FROM notes WHERE id = ?").get(id) as VaultNote);
 }
 
 export function renameNoteInDb(oldPath: string, newPath: string, newTitle: string): VaultNote | null {
-  const changes = db.prepare("UPDATE notes SET path = ?, title = ? WHERE path = ?").run(newPath, newTitle, oldPath).changes;
+  const changes = db.prepare("UPDATE notes SET path = ?, title = ? WHERE path = ?").run(indexPath(newPath), newTitle, indexPath(oldPath)).changes;
   if (changes === 0) return null;
-  return db.prepare("SELECT * FROM notes WHERE path = ?").get(newPath) as VaultNote;
+  return runtimeNote(db.prepare("SELECT * FROM notes WHERE path = ?").get(indexPath(newPath)) as VaultNote);
 }
 
 export function deleteNotesByPaths(paths: string[]): void {
@@ -555,31 +532,9 @@ export function deleteNotesByPaths(paths: string[]): void {
     for (let i = 0; i < paths.length; i += CHUNK) {
       const chunk = paths.slice(i, i + CHUNK);
       const placeholders = chunk.map(() => "?").join(",");
-      db.prepare(`DELETE FROM notes WHERE path IN (${placeholders})`).run(...chunk);
+      db.prepare(`DELETE FROM notes WHERE path IN (${placeholders})`).run(...chunk.map(indexPath));
     }
   })();
-}
-
-// Forget everything indexed for a vault that just became private: note rows.
-export function purgeVaultNotes(vaultPath: string): void {
-  db.transaction(() => {
-    db.prepare("DELETE FROM notes WHERE vault_path = ?").run(vaultPath);
-  })();
-}
-
-/**
- * Delete every indexed path inside `root`, regardless of which vault row owns
- * it. A parent-vault scan can rewrite nested diary rows to the parent via
- * `syncVaultNotes`' ON CONFLICT(path); those survive `purgeVaultNotes(root)`.
- */
-export function purgeNotesInsidePath(root: string): number {
-  if (!root) return 0;
-  const rows = db.prepare("SELECT path FROM notes").all() as { path: string }[];
-  const paths = rows
-    .map((row) => row.path)
-    .filter((notePath) => isPathInside(root, notePath));
-  deleteNotesByPaths(paths);
-  return paths.length;
 }
 
 // ---- PDF operations ----
@@ -603,8 +558,8 @@ interface PdfDocumentRow {
 function toPdfDocument(row: PdfDocumentRow): PdfDocument {
   return {
     id: row.id,
-    repoPath: row.repo_path,
-    path: row.path,
+    repoPath: runtimePath(row.repo_path),
+    path: runtimePath(row.path),
     relPath: row.rel_path,
     title: row.title,
     pageCount: row.page_count,
@@ -627,6 +582,7 @@ export interface PdfUpsertRow {
 }
 
 export function syncPdfDocuments(repoPath: string, upsert: PdfUpsertRow[], deletePaths: string[]): void {
+  const repoKey = indexPath(repoPath);
   // ON CONFLICT keeps id/cover metadata stable. Only files whose mtime changed
   // reach this list, so invalidating the auto cover here is safe.
   const upsertStmt = db.prepare(`
@@ -649,8 +605,8 @@ export function syncPdfDocuments(repoPath: string, upsert: PdfUpsertRow[], delet
     db.transaction(() => {
       for (const d of chunk) {
         upsertStmt.run({
-          repoPath,
-          path: d.path,
+          repoPath: repoKey,
+          path: indexPath(d.path),
           relPath: d.rel_path,
           title: d.title,
           fileSize: d.file_size,
@@ -661,13 +617,13 @@ export function syncPdfDocuments(repoPath: string, upsert: PdfUpsertRow[], delet
   }
   if (deletePaths.length > 0) {
     db.transaction(() => {
-      for (const p of deletePaths) deleteStmt.run(repoPath, p);
+      for (const p of deletePaths) deleteStmt.run(repoKey, indexPath(p));
     })();
   }
 }
 
 export function listPdfDocuments(repoPath: string): PdfDocument[] {
-  const rows = db.prepare("SELECT * FROM pdf_documents WHERE repo_path = ? ORDER BY title COLLATE NOCASE ASC").all(repoPath) as PdfDocumentRow[];
+  const rows = db.prepare("SELECT * FROM pdf_documents WHERE repo_path = ? ORDER BY title COLLATE NOCASE ASC").all(indexPath(repoPath)) as PdfDocumentRow[];
   return rows.map(toPdfDocument);
 }
 
@@ -679,7 +635,7 @@ export function getPdfDocumentsByPaths(repoPath: string, paths: string[]): PdfDo
     const placeholders = chunk.map(() => "?").join(",");
     const rows = db.prepare(
       `SELECT * FROM pdf_documents WHERE repo_path = ? AND path IN (${placeholders})`,
-    ).all(repoPath, ...chunk) as PdfDocumentRow[];
+    ).all(indexPath(repoPath), ...chunk.map(indexPath)) as PdfDocumentRow[];
     out.push(...rows.map(toPdfDocument));
   }
   return out;
@@ -695,7 +651,7 @@ export function getPdfDocument(id: number): PdfDocument | null {
 export function findPdfDocumentByRelPath(repoPath: string, relPath: string): PdfDocument | null {
   const row = db
     .prepare("SELECT * FROM pdf_documents WHERE repo_path = ? AND rel_path = ? COLLATE NOCASE LIMIT 1")
-    .get(repoPath, relPath) as PdfDocumentRow | undefined;
+    .get(indexPath(repoPath), relPath) as PdfDocumentRow | undefined;
   return row ? toPdfDocument(row) : null;
 }
 
@@ -746,18 +702,48 @@ export function deletePdfDocuments(ids: number[]): void {
 
 // ---- Settings ----
 
-export function getSetting(key: string): string | null {
+let boundSettings: ManagedSettings | undefined;
+
+function requireManagedSettings() {
+  if (!boundSettings) throw Error("ROOT_UNAVAILABLE");
+  return boundSettings;
+}
+
+export function bindManagedSettings(settings: ManagedSettings) {
+  boundSettings = settings;
+}
+
+function storedSetting(key: string): string | null {
   const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
   return row ? row.value : null;
 }
 
+function registry() { return storedSetting("vault_paths") || "[]"; }
+
+export function getSetting(key: string): string | null {
+  const managed = requireManagedSettings();
+  const override = managed.override(key);
+  if (override !== undefined) return override;
+  const value = storedSetting(managed.storageKey(key, registry));
+  if (!value) return value;
+  return key === "vault_paths" ? managed.runtime(value) : managed.convert(key, value, registry, false);
+}
+
 export function setSetting(key: string, value: string): void {
+  const managed = requireManagedSettings();
+  if (managed.save(key, value)) return;
+  value = key === "vault_paths" ? managed.serialize(value, registry()) : managed.convert(key, value, registry, true);
+  key = managed.storageKey(key, registry);
   db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(key, value);
 }
 
 export function getAllSettings(): Record<string, string> {
   const rows = db.prepare("SELECT key, value FROM settings").all() as { key: string; value: string }[];
-  return Object.fromEntries(rows.map((row) => [row.key, row.value]));
+  const managed = requireManagedSettings();
+  const values = Object.fromEntries(rows.filter(row => managed.override(row.key) === undefined)
+    .map(row => [row.key, managed.convert(row.key, row.value, registry, false)]));
+  if (values.vault_paths) values.vault_paths = managed.runtime(values.vault_paths);
+  return { ...values, ...managed.overrides() };
 }
 
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -899,10 +885,9 @@ interface GrowthChallengeRow {
   uid: string;
   id: number;
   capability_id: number | null;
-  season_id: number | null;
+  season_id: number;
   title: string;
   description: string;
-  criteria: string;
   reflection: string;
   body: string;
   difficulty_level: number;
@@ -911,8 +896,8 @@ interface GrowthChallengeRow {
   sort_order: number;
   created_at: string;
   capability_name: string | null;
-  season_title: string | null;
-  season_end: string | null;
+  season_title: string;
+  season_end: string;
 }
 
 interface GrowthArtifactRow {
@@ -991,10 +976,9 @@ function toGrowthChallenge(row: GrowthChallengeRow): GrowthChallenge {
     capabilityId: row.capability_id,
     capabilityName: row.capability_name ?? "",
     seasonId: row.season_id,
-    seasonTitle: row.season_title ?? "",
+    seasonTitle: row.season_title,
     title: row.title,
     description: row.description,
-    criteria: row.criteria,
     reflection: row.reflection,
     body: row.body,
     difficultyLevel: row.difficulty_level,
@@ -1005,10 +989,10 @@ function toGrowthChallenge(row: GrowthChallengeRow): GrowthChallenge {
   };
 }
 
-// The backup format retains the original status, including unresolved challenges.
+// Expiry is derived at read time.
 function liveGrowthChallenge(row: GrowthChallengeRow, today: string): GrowthChallenge {
   const item = toGrowthChallenge(row);
-  if (item.status === "open" && row.season_end && row.season_end < today) item.status = "expired";
+  if (item.status === "open" && row.season_end < today) item.status = "expired";
   return item;
 }
 
@@ -1038,7 +1022,7 @@ const GROWTH_CHALLENGE_SELECT = `
     s.title AS season_title, s.end_date AS season_end
   FROM growth_challenges c
   LEFT JOIN growth_capabilities cap ON cap.id = c.capability_id
-  LEFT JOIN growth_seasons s ON s.id = c.season_id
+  JOIN growth_seasons s ON s.id = c.season_id
 `;
 
 const GROWTH_ARTIFACT_SELECT = `
@@ -1144,32 +1128,6 @@ function getGrowthSnapshotOrThrow(id: number): GrowthSnapshot {
     GrowthSnapshotRow | undefined;
   if (!row) throw new Error(`Growth snapshot not found: ${id}`);
   return toGrowthSnapshot(row);
-}
-
-export function prepareGrowthSeasons(backup: () => void): void {
-  const today = growthTodayKey();
-  const early = db.prepare(`SELECT id FROM growth_seasons
-    WHERE start_date <= ? AND end_date >= ? AND closed_at IS NOT NULL
-    AND date(closed_at, 'localtime') <= end_date`).all(today, today) as { id: number }[];
-  if (early.length) {
-    backup();
-    db.transaction(() => {
-      for (const { id } of early) {
-        db.prepare("UPDATE growth_seasons SET closed_at = NULL WHERE id = ?").run(id);
-        db.prepare("UPDATE growth_season_rank SET final_tier = NULL WHERE season_id = ?").run(id);
-      }
-    })();
-    growthRankBackfilled = false;
-  }
-  const seasonCreated = ensureCurrentGrowthSeason();
-  // Upgrading from a build without rank scoring leaves passed challenges and
-  // completed tasks out of the running season's totals. Derive them once (and
-  // again when a new quarter creates its season before any event is credited).
-  if (seasonCreated || !growthRankBackfilled) {
-    backfillOpenSeasonRank();
-    backfillRankEvents();
-    growthRankBackfilled = true;
-  }
 }
 
 export function getGrowthState(): GrowthState {
@@ -1296,14 +1254,14 @@ export function createGrowthCapability(input: GrowthCapabilityInput): GrowthCapa
 function serializeInsights(entries: GrowthInsight[]): string {
   if (!Array.isArray(entries)) throw new Error("Invalid insights");
   const ids = new Set<string>();
-  return JSON.stringify(entries.map(({ id, date, title, body, pinned }) => {
+  return JSON.stringify(entries.map(({ id, date, body, pinned }) => {
     if (typeof id !== "string" || !id || ids.has(id) || typeof date !== "string" ||
-        typeof title !== "string" || typeof body !== "string" || !body.trim()) {
+        typeof body !== "string" || !body.trim()) {
       throw new Error("Invalid insight");
     }
     assertDateKey(date);
     ids.add(id);
-    return { id, date, title, body, ...(pinned === true ? { pinned: true } : {}) };
+    return { id, date, body, ...(pinned === true ? { pinned: true } : {}) };
   }).sort((a, b) => b.date.localeCompare(a.date)));
 }
 
@@ -1329,7 +1287,7 @@ export function updateGrowthCapability(
   const evidenceDefinition = patch.evidenceDefinition !== undefined
     ? String(patch.evidenceDefinition).trim()
     : row.evidence_definition;
-  if (patch.expectedInsights && serializeInsights(patch.expectedInsights) !== row.insights_json) {
+  if (patch.expectedInsights && serializeInsights(patch.expectedInsights) !== serializeInsights(JSON.parse(row.insights_json))) {
     throw new Error("Insights changed");
   }
   const insights = patch.insights === undefined ? row.insights_json : serializeInsights(patch.insights);
@@ -1530,37 +1488,6 @@ function addSeasonRankPoints(
   `).run(seasonId, points);
 }
 
-// Older databases only have totals. Recover a source only when the complete
-// surviving set reconciles. Reviews cannot be inferred from level snapshots.
-function backfillRankEvents() {
-  const insert = db.prepare(insertRankEvent);
-  const exists = db.prepare("SELECT 1 FROM growth_rank_events WHERE season_id = ? AND source = ? LIMIT 1");
-  const seasons = db.prepare(`${GROWTH_SEASON_SELECT} WHERE r.season_id IS NOT NULL`).all() as GrowthSeasonRow[];
-  db.transaction(() => {
-    for (const season of seasons) {
-      const { id: seasonId, start_date: start, end_date: end } = season;
-      for (const source of ["challenge", "task"] as const) {
-        const total = season[`${source}_points`];
-        if (!total || exists.get(seasonId, source)) continue;
-        const candidates = (source === "task"
-          ? db.prepare(`SELECT date(first_completed_at,'localtime') AS day, title, NULL AS level
-              FROM growth_tasks WHERE date(first_completed_at,'localtime') BETWEEN ? AND ?
-              ORDER BY first_completed_at, id`).all(start, end)
-          : db.prepare(`SELECT resolved_on AS day, title, difficulty_level AS level FROM growth_challenges
-              WHERE season_id = ? AND status = 'passed' AND resolved_on BETWEEN ? AND ? ORDER BY id`)
-              .all(seasonId, start, end)) as { day: string; title: string; level: number | null }[];
-        const events = candidates.map(({ day, title, level }) => ({
-          seasonId, day, title, source, previous: null, level: null,
-          points: level === null ? SEASON_POINTS.task : challengeSeasonPoints(level),
-        }));
-        if (events.reduce((sum, e) => sum + e.points, 0) === total) {
-          for (const event of events) insert.run(event);
-        }
-      }
-    }
-  })();
-}
-
 export function getRankActivity(query: RankActivityQuery): RankActivityPage {
   const seasonId = assertGrowthId(query.seasonId, "season id");
   const source = query.source === null ? null :
@@ -1653,50 +1580,6 @@ export function recordGrowthDiaryRankDays(days: string[]): void {
   })();
 }
 
-/**
- * Rank points are written when a challenge is passed or a task is first
- * completed. Databases created before rank scoring existed never fired those
- * writes, so derive the open season's challenge/task totals from the events
- * already in the tables. MAX keeps points that are already banked (including
- * events deleted since) and makes the pass safe to repeat.
- */
-function backfillOpenSeasonRank(): void {
-  const seasons = db.prepare(`
-    SELECT id, start_date, end_date FROM growth_seasons WHERE closed_at IS NULL
-  `).all() as { id: number; start_date: string; end_date: string }[];
-  if (seasons.length === 0) return;
-  const passed = db.prepare(`
-    SELECT difficulty_level FROM growth_challenges
-    WHERE season_id = ? AND status = 'passed'
-      AND resolved_on IS NOT NULL AND resolved_on >= ? AND resolved_on <= ?
-  `);
-  const completed = db.prepare(`
-    SELECT COUNT(*) AS n FROM growth_tasks
-    WHERE first_completed_at IS NOT NULL
-      AND date(first_completed_at, 'localtime') BETWEEN ? AND ?
-  `);
-  const upsert = db.prepare(`
-    INSERT INTO growth_season_rank (season_id, challenge_points, task_points)
-    VALUES (?, ?, ?)
-    ON CONFLICT(season_id) DO UPDATE SET
-      challenge_points = MAX(challenge_points, excluded.challenge_points),
-      task_points = MAX(task_points, excluded.task_points)
-    WHERE excluded.challenge_points > challenge_points
-       OR excluded.task_points > task_points
-  `);
-  db.transaction(() => {
-    for (const season of seasons) {
-      const challengePoints = (
-        passed.all(season.id, season.start_date, season.end_date) as { difficulty_level: number }[]
-      ).reduce((sum, row) => sum + challengeSeasonPoints(row.difficulty_level), 0);
-      const taskPoints = (completed.get(season.start_date, season.end_date) as { n: number }).n
-        * SEASON_POINTS.task;
-      if (challengePoints === 0 && taskPoints === 0) continue;
-      upsert.run(season.id, challengePoints, taskPoints);
-    }
-  })();
-}
-
 function getGrowthChallengeOrThrow(id: number): GrowthChallenge {
   const row = db.prepare(`${GROWTH_CHALLENGE_SELECT} WHERE c.id = ?`).get(id) as
     GrowthChallengeRow | undefined;
@@ -1737,7 +1620,7 @@ function normalizeGrowthArtifactImages(value: unknown): string[] {
   return result;
 }
 
-/** Keep the cover inside the gallery when a backup names both. */
+/** Keep the cover inside the gallery when both are supplied. */
 function resolveArtifactGallery(
   coverRaw: unknown,
   imagesRaw: unknown,
@@ -1866,11 +1749,11 @@ export function getGrowthMediaFiles(
   return getGrowthMediaRows(ownerType, ownerId).map((row) => row.file);
 }
 
-/** Every referenced media file, used by backup attachment and startup GC. */
-export function listGrowthMediaFiles(): string[] {
-  return (db.prepare("SELECT DISTINCT file FROM growth_media ORDER BY file ASC").all() as {
-    file: string;
-  }[]).map((row) => row.file);
+export function mediaOwner(file: string): GrowthMediaOwnerType | undefined {
+  const rows = db.prepare("SELECT DISTINCT owner_type FROM growth_media WHERE file = ?").all(file) as
+    { owner_type: GrowthMediaOwnerType }[];
+  if (rows.length > 1) throw new Error("AMBIGUOUS_MEDIA");
+  return rows[0]?.owner_type;
 }
 
 /** A saved image must not be unlinked while any owner still references it. */
@@ -1882,27 +1765,18 @@ export function isGrowthMediaFileReferenced(file: string): boolean {
   );
 }
 
-/**
- * Seasons are calendar quarters, so the quarter we are in always has one — the
- * app creates it on demand instead of asking for a start date. Returns true when
- * a row was created.
- */
-function ensureGrowthSeasonFor(day: string): boolean {
+/** Create the current calendar quarter on demand. */
+export function ensureCurrentGrowthSeason(): void {
+  const day = growthTodayKey();
   const covering = db.prepare(
     "SELECT 1 FROM growth_seasons WHERE start_date <= ? AND end_date >= ? LIMIT 1",
   ).get(day, day);
-  if (covering) return false;
+  if (covering) return;
   const year = seasonQuarterYear(day);
   const quarter = seasonQuarterOf(day);
   const range = seasonQuarterRange(year, quarter);
   db.prepare("INSERT INTO growth_seasons (uid, title, start_date, end_date) VALUES (?, ?, ?, ?)")
     .run(randomUUID(), seasonQuarterName(year, quarter), range.startDate, range.endDate);
-  return true;
-}
-
-/** A season exists for the current quarter before anything reads the state. */
-function ensureCurrentGrowthSeason(): boolean {
-  return ensureGrowthSeasonFor(growthTodayKey());
 }
 
 /** Seasons are named, not scheduled: the quarter itself is the date. */
@@ -1952,23 +1826,28 @@ export function createGrowthChallenge(input: GrowthChallengeInput): GrowthChalle
   requireCurrentSeason(seasonId);
   const difficulty = assertGrowthInt(input.difficultyLevel, 1, 6, "difficulty");
   const sortOrder = db.prepare(
-    "SELECT COALESCE(MAX(sort_order) + 1, 0) AS next FROM growth_challenges WHERE season_id IS ?",
+    "SELECT COALESCE(MAX(sort_order) + 1, 0) AS next FROM growth_challenges WHERE season_id = ?",
   ).get(seasonId) as { next: number };
   const id = db.prepare(`
     INSERT INTO growth_challenges
-      (uid, capability_id, season_id, title, description, criteria, difficulty_level, sort_order)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      (uid, capability_id, season_id, title, description, difficulty_level, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(
     randomUUID(),
     capabilityId,
     seasonId,
     title,
-    String(input.description ?? "").trim(),
-    String(input.criteria ?? "").trim(),
+    growthMarkdown(String(input.description ?? "")),
     difficulty,
     sortOrder.next,
   ).lastInsertRowid as number;
   return getGrowthChallengeOrThrow(id);
+}
+
+function checkGrowthText(current: string, expected?: string) {
+  if (expected !== undefined && growthText(current) !== growthText(expected)) {
+    throw new Error("GROWTH_TEXT_CONFLICT");
+  }
 }
 
 export function updateGrowthChallenge(id: number, patch: GrowthChallengePatch): GrowthChallenge {
@@ -1977,12 +1856,14 @@ export function updateGrowthChallenge(id: number, patch: GrowthChallengePatch): 
     GrowthChallengeRow | undefined;
   if (!row) throw new Error(`Growth challenge not found: ${challengeId}`);
   const title = patch.title !== undefined ? normalizeGrowthName(patch.title) : row.title;
+  checkGrowthText(row.description, patch.expected?.description);
+  checkGrowthText(row.body, patch.expected?.body);
+  checkGrowthText(row.reflection, patch.expected?.reflection);
   const description = patch.description !== undefined
-    ? String(patch.description).trim()
+    ? growthMarkdown(String(patch.description))
     : row.description;
-  const criteria = patch.criteria !== undefined ? String(patch.criteria).trim() : row.criteria;
-  const reflection = patch.reflection !== undefined ? String(patch.reflection).trim() : row.reflection;
-  const body = patch.body !== undefined ? String(patch.body).trim() : row.body;
+  const reflection = patch.reflection !== undefined ? growthMarkdown(String(patch.reflection)) : row.reflection;
+  const body = patch.body !== undefined ? growthMarkdown(String(patch.body)) : row.body;
   const difficulty = patch.difficultyLevel !== undefined
     ? assertGrowthInt(patch.difficultyLevel, 1, 6, "difficulty")
     : row.difficulty_level;
@@ -1991,54 +1872,20 @@ export function updateGrowthChallenge(id: number, patch: GrowthChallengePatch): 
     capabilityId = patch.capabilityId === null ? null : assertGrowthId(patch.capabilityId, "capability id");
     if (capabilityId !== null) assertGrowthCapabilityExists(capabilityId);
   }
-  let seasonId = row.season_id;
-  if (patch.seasonId !== undefined) {
-    if (patch.seasonId === null) throw new Error("GROWTH_CHALLENGE_SEASON_REQUIRED");
-    seasonId = assertGrowthId(patch.seasonId, "season id");
-    if (seasonId !== row.season_id) {
-      if (row.season_id !== null) throw new Error("GROWTH_CHALLENGE_LOCKED");
-      requireCurrentSeason(seasonId);
-    }
-  }
-  // Open challenges must belong to a season so their points have an owner.
-  // Resolved records keep their structure editable even if legacy data has no
-  // season link.
-  if (seasonId === null && row.status === "open") {
-    throw new Error("GROWTH_CHALLENGE_SEASON_REQUIRED");
-  }
-  // A resolved challenge is a record: its structure (capability / season /
-  // difficulty) is locked, but the narrative can keep growing afterwards.
-  if (
-    (row.status !== "open" || (row.season_id !== null && !findScoringSeason(growthTodayKey(), row.season_id))) &&
-    (capabilityId !== row.capability_id ||
-      seasonId !== row.season_id ||
-      difficulty !== row.difficulty_level)
-  ) {
-    throw new Error("GROWTH_CHALLENGE_LOCKED");
-  }
-  // Moving to another season appends the challenge to that season's path;
-  // keeping the same season preserves the user's drag order.
-  const sortOrder = seasonId === row.season_id
-    ? row.sort_order
-    : (db.prepare(
-        "SELECT COALESCE(MAX(sort_order) + 1, 0) AS next FROM growth_challenges WHERE season_id IS ?",
-      ).get(seasonId) as { next: number }).next;
+  if (patch.seasonId !== undefined && patch.seasonId !== row.season_id) throw new Error("GROWTH_CHALLENGE_LOCKED");
   db.prepare(`
     UPDATE growth_challenges
-    SET capability_id = ?, season_id = ?, title = ?, description = ?,
-        criteria = ?, reflection = ?, body = ?,
-        difficulty_level = ?, sort_order = ?
+    SET capability_id = ?, title = ?, description = ?,
+        reflection = ?, body = ?,
+        difficulty_level = ?
     WHERE id = ?
   `).run(
     capabilityId,
-    seasonId,
     title,
     description,
-    criteria,
     reflection,
     body,
     difficulty,
-    sortOrder,
     challengeId,
   );
   return getGrowthChallengeOrThrow(challengeId);
@@ -2083,12 +1930,10 @@ export function resolveGrowthChallenge(
     GrowthChallengeRow | undefined;
   if (!row) throw new Error(`Growth challenge not found: ${challengeId}`);
   if (row.status !== "open") throw new Error("GROWTH_CHALLENGE_RESOLVED");
-  // A passed challenge without a season would have nowhere to bank its points.
-  if (row.season_id !== null) requireCurrentSeason(row.season_id);
-  if (status === "passed" && row.season_id === null) {
-    throw new Error("GROWTH_CHALLENGE_SEASON_REQUIRED");
-  }
-  const reflection = String(input.reflection ?? "").trim();
+  requireCurrentSeason(row.season_id);
+  // Reflection is edited on the detail page after resolving; only overwrite it
+  // when the caller explicitly supplies one.
+  const reflection = input.reflection !== undefined ? growthMarkdown(String(input.reflection)) : row.reflection;
   const today = growthTodayKey();
 
   db.transaction(() => {
@@ -2098,7 +1943,7 @@ export function resolveGrowthChallenge(
       WHERE id = ?
     `).run(status, reflection, today, challengeId);
 
-    if (status === "passed" && row.season_id !== null) {
+    if (status === "passed") {
       addSeasonRankPoints("challenge", challengeSeasonPoints(row.difficulty_level), row.title,
         row.season_id, null, null, today);
     }
@@ -2133,7 +1978,7 @@ export function createGrowthArtifact(input: GrowthArtifactInput): GrowthArtifact
       title,
       kind,
       String(input.note ?? "").trim(),
-      String(input.body ?? "").trim(),
+      growthMarkdown(String(input.body ?? "")),
       input.createdOn ?? null,
       input.endedOn ?? null,
     ).lastInsertRowid as number;
@@ -2153,6 +1998,8 @@ export function createGrowthArtifact(input: GrowthArtifactInput): GrowthArtifact
 export function updateGrowthArtifact(id: number, patch: GrowthArtifactPatch): GrowthArtifact {
   const artifactId = assertGrowthId(id, "artifact id");
   const row = getGrowthArtifactRowOrThrow(artifactId);
+  checkGrowthText(row.note, patch.expected?.note);
+  checkGrowthText(row.body, patch.expected?.body);
   const title = patch.title !== undefined ? normalizeGrowthName(patch.title) : row.title;
   const kind = patch.kind !== undefined
     ? assertGrowthEnum(patch.kind, GROWTH_ARTIFACT_KINDS, "artifact kind")
@@ -2175,20 +2022,6 @@ export function updateGrowthArtifact(id: number, patch: GrowthArtifactPatch): Gr
   assertDateKey(createdOn ?? null);
   const endedOn = patch.endedOn !== undefined ? patch.endedOn : row.ended_on;
   assertDateKey(endedOn ?? null);
-  const currentMedia = getGrowthMediaRows("artifact", artifactId);
-  const currentCoverRow = currentMedia.find((entry) => entry.is_cover === 1) ?? currentMedia[0];
-  const currentGallery = {
-    images: currentMedia.map((entry) => entry.file),
-    cover: currentCoverRow?.file ?? "",
-  };
-  const gallery = resolveArtifactGallery(
-    patch.cover !== undefined
-      ? patch.cover
-      : patch.images !== undefined
-        ? ""
-        : currentGallery.cover,
-    patch.images !== undefined ? patch.images : currentGallery.images,
-  );
   db.transaction(() => {
     db.prepare(`
       UPDATE growth_artifacts
@@ -2201,19 +2034,21 @@ export function updateGrowthArtifact(id: number, patch: GrowthArtifactPatch): Gr
       title,
       kind,
       patch.note !== undefined ? String(patch.note).trim() : row.note,
-      patch.body !== undefined ? String(patch.body).trim() : row.body,
+      patch.body !== undefined ? growthMarkdown(String(patch.body)) : row.body,
       createdOn ?? null,
       endedOn ?? null,
       artifactId,
     );
-    syncGrowthMedia(
-      "artifact",
-      artifactId,
-      gallery.images.map((file) => ({
-        file,
-        isCover: file === gallery.cover,
-      })),
-    );
+    if (patch.images === undefined && patch.cover === undefined) return;
+    const media = getGrowthMediaRows("artifact", artifactId);
+    const previousCover = (media.find(entry => entry.is_cover === 1) ?? media[0])?.file ?? "";
+    const images = patch.images ?? media.map(entry => entry.file);
+    const cover = patch.cover ?? (images.includes(previousCover) ? previousCover : "");
+    const gallery = resolveArtifactGallery(cover, images);
+    syncGrowthMedia("artifact", artifactId, gallery.images.map(file => ({
+      file,
+      isCover: file === gallery.cover,
+    })));
   })();
   return getGrowthArtifactOrThrow(artifactId);
 }
@@ -2333,24 +2168,18 @@ export function relationPairs(): [string, string][] {
   return db.prepare("SELECT left_uri, right_uri FROM object_relations").raw().all() as [string, string][];
 }
 
-export function changeRelations(pairs: [string, string][], remove = false) {
+export function changeRelation(a: string, b: string, remove = false) {
+  if (a === b) throw Error("SELF_RELATION");
   const statement = db.prepare(remove
     ? "DELETE FROM object_relations WHERE left_uri = ? AND right_uri = ?"
     : "INSERT OR IGNORE INTO object_relations (left_uri, right_uri) VALUES (?, ?)");
-  return db.transaction(() => {
-    let changed = 0;
-    for (const [a, b] of pairs) {
-      if (a === b) throw Error("SELF_RELATION");
-      changed += statement.run(...(a < b ? [a, b] : [b, a])).changes;
-    }
-    return changed;
-  })();
+  return statement.run(...(a < b ? [a, b] : [b, a])).changes;
 }
 
 export function addRelatedTask(input: GrowthTaskInput, uri: string) {
   return db.transaction(() => {
     const task = addGrowthTask(input);
-    changeRelations([[uri, formatObjectUri({ kind: "task", uid: task.uid })]]);
+    changeRelation(uri, formatObjectUri({ kind: "task", uid: task.uid }));
     return task;
   })();
 }
@@ -2389,9 +2218,9 @@ export function mobileTaskSnapshot(task: GrowthTask): MobileTaskSnapshot {
   return { id, title, scheduledDate, dueDate, completedAt, revision };
 }
 
-function mobileTaskReceipt(operation: string): { result: string | null } | undefined {
+function mobileTaskReceipt(operation: string): { result: string } | undefined {
   return db.prepare("SELECT result FROM mobile_task_receipts WHERE operation_id = ?")
-    .get(operation) as { result: string | null } | undefined;
+    .get(operation) as { result: string } | undefined;
 }
 
 function storeMobileTaskReceipt(operation: string, task: MobileTaskReceipt | null): void {
@@ -2402,7 +2231,7 @@ function storeMobileTaskReceipt(operation: string, task: MobileTaskReceipt | nul
 export function recordMobileTask(operation: string, title: string, completed: boolean, scheduledDate?: string) {
   return db.transaction(() => {
     const receipt = mobileTaskReceipt(operation);
-    if (receipt) return { changed: false, task: receipt.result ? JSON.parse(receipt.result) as MobileTaskReceipt : null };
+    if (receipt) return { changed: false, task: JSON.parse(receipt.result) as MobileTaskReceipt | null };
     const created = addGrowthTask({ title, scheduledDate });
     const task = mobileTaskSnapshot(completed ? completeGrowthTask(created.id) : created);
     const result = { id: task.id, revision: task.revision };
@@ -2414,7 +2243,7 @@ export function recordMobileTask(operation: string, title: string, completed: bo
 export function applyMobileTaskMutation(input: MobileTaskMutation) {
   return db.transaction(() => {
     const receipt = mobileTaskReceipt(input.operation);
-    if (receipt) return { applied: true, changed: false, task: receipt.result ? JSON.parse(receipt.result) as MobileTaskReceipt : null };
+    if (receipt) return { applied: true, changed: false, task: JSON.parse(receipt.result) as MobileTaskReceipt | null };
     const row = db.prepare(`${GROWTH_TASK_SELECT} WHERE t.id = ?`).get(input.id) as GrowthTaskRow | undefined;
     const current = row ? mobileTaskSnapshot(toGrowthTask(row)) : null;
     if (!current) {
@@ -2463,6 +2292,7 @@ export function updateGrowthTask(id: number, patch: GrowthTaskPatch): GrowthTask
     values.push(normalizeGrowthName(patch.title));
   }
   if (patch.notes !== undefined) {
+    checkGrowthText(current.notes, patch.expectedNotes);
     sets.push("notes = ?");
     values.push(String(patch.notes));
   }
@@ -2625,500 +2455,4 @@ export function getGrowthTimeline(): GrowthSnapshot[] {
     ORDER BY taken_at ASC, id ASC
   `).all() as GrowthSnapshotRow[];
   return rows.map(toGrowthSnapshot);
-}
-
-// ---- Growth: portable backup (export / import) ----
-
-function backupText(value: unknown): string {
-  return value === null || value === undefined ? "" : String(value);
-}
-
-function backupNullableText(value: unknown): string | null {
-  return value === null || value === undefined ? null : String(value);
-}
-
-function backupInt(value: unknown, field: string, min: number, max: number): number {
-  const parsed = Math.floor(Number(value));
-  if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
-    throw new Error(`GROWTH_IMPORT_INVALID:${field}`);
-  }
-  return parsed;
-}
-
-function backupMonth(value: unknown): string {
-  const text = backupText(value);
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(text)) {
-    throw new Error("GROWTH_IMPORT_INVALID:chronicle month");
-  }
-  const year = Number(text.slice(0, 4));
-  if (year < 1970 || year > 2200) {
-    throw new Error("GROWTH_IMPORT_INVALID:chronicle month");
-  }
-  return text;
-}
-
-function backupNullableInt(value: unknown, field: string, min: number, max: number): number | null {
-  return value === null || value === undefined ? null : backupInt(value, field, min, max);
-}
-
-function backupEnum<T extends string>(
-  value: unknown,
-  allowed: readonly T[],
-  field: string,
-): T {
-  const text = String(value);
-  if (!allowed.includes(text as T)) throw new Error(`GROWTH_IMPORT_INVALID:${field}`);
-  return text as T;
-}
-
-/** Retired artifact kinds from older backups map onto the consolidated set. */
-function backupArtifactKind(value: unknown): GrowthArtifactKind {
-  const text = String(value);
-  if (text === "article") return "doc";
-  if (text === "repo") return "software";
-  return backupEnum(text, GROWTH_ARTIFACT_KINDS, "artifact kind");
-}
-
-function backupRef(
-  map: Map<number, number>,
-  value: unknown,
-  field: string,
-): number | null {
-  if (value === null || value === undefined) return null;
-  const oldId = backupInt(value, field, 1, Number.MAX_SAFE_INTEGER);
-  const mapped = map.get(oldId);
-  if (mapped === undefined) throw new Error(`GROWTH_IMPORT_INVALID:${field}`);
-  return mapped;
-}
-
-function backupCounts(bundle: GrowthBackup): GrowthBackupCounts {
-  return {
-    domains: bundle.domains.length,
-    capabilities: bundle.capabilities.length,
-    evidence: bundle.evidence.length,
-    snapshots: bundle.snapshots.length,
-    seasons: bundle.seasons.length,
-    challenges: bundle.challenges.length,
-    artifacts: bundle.artifacts.length,
-    tasks: bundle.tasks.length,
-    annualNotes: bundle.annualNotes.length,
-    chronicleEntries: bundle.chronicleEntries.length,
-    covers: Object.keys(bundle.covers ?? {}).length,
-  };
-}
-
-export function growthBackupCounts(bundle: GrowthBackup): GrowthBackupCounts {
-  return backupCounts(bundle);
-}
-
-/** Cheap "is there anything to overwrite?" probe for the import preview. */
-export function growthHasAnyData(): boolean {
-  return Boolean(db.prepare("SELECT 1 FROM growth_domains LIMIT 1").get());
-}
-
-/** All growth rows, not the UI's time-windowed `growth:state` slice. */
-export function exportGrowthBackup(): GrowthBackup {
-  const domainRows = db.prepare(`
-    SELECT d.*,
-      (SELECT COUNT(*) FROM growth_capabilities c
-        WHERE c.domain_id = d.id) AS capability_count
-    FROM growth_domains d
-    ORDER BY d.sort_order ASC, d.id ASC
-  `).all() as GrowthDomainRow[];
-  const capabilityRows = db.prepare(`
-    ${GROWTH_CAPABILITY_SELECT}
-    ORDER BY c.sort_order ASC, c.id ASC
-  `).all() as GrowthCapabilityRow[];
-  const evidenceRows = db.prepare("SELECT * FROM growth_evidence ORDER BY id ASC").all() as
-    GrowthEvidenceRow[];
-  const snapshotRows = db.prepare("SELECT * FROM growth_snapshots ORDER BY id ASC").all() as
-    GrowthSnapshotRow[];
-  const seasonRows = db.prepare(
-    `${GROWTH_SEASON_SELECT} ORDER BY s.start_date ASC, s.id ASC`,
-  ).all() as GrowthSeasonRow[];
-  const challengeRows = db.prepare(`
-    ${GROWTH_CHALLENGE_SELECT}
-    ORDER BY c.sort_order ASC, c.id ASC
-  `).all() as GrowthChallengeRow[];
-  const artifactRows = db.prepare(`
-    ${GROWTH_ARTIFACT_SELECT}
-    ORDER BY a.id ASC
-  `).all() as GrowthArtifactRow[];
-  const taskRows = db.prepare(`
-    ${GROWTH_TASK_SELECT}
-    ORDER BY t.id ASC
-  `).all() as GrowthTaskRow[];
-  const annualRows = db.prepare(
-    "SELECT * FROM growth_annual_notes ORDER BY year ASC",
-  ).all() as GrowthAnnualNoteRow[];
-  const chronicleRows = db.prepare(`
-    SELECT * FROM growth_chronicle_entries
-    ORDER BY entry_month ASC, created_at ASC, id ASC
-  `).all() as GrowthChronicleEntryRow[];
-  const artifactMedia = getGrowthMediaRowsByOwner("artifact");
-
-  const rankEvents = db.prepare(`SELECT day, source, title, points, previous, level
-    FROM growth_rank_events WHERE season_id = ? ORDER BY id`);
-  const diaryDates = new Map<number, string[]>();
-  const creditedDays = db.prepare("SELECT season_id, day FROM growth_season_diary_days ORDER BY day")
-    .all() as { season_id: number; day: string }[];
-  for (const { season_id, day } of creditedDays) {
-    const dates = diaryDates.get(season_id);
-    if (dates) dates.push(day);
-    else diaryDates.set(season_id, [day]);
-  }
-
-  return {
-    format: "growth-backup",
-    version: 6,
-    exportedAt: new Date().toISOString(),
-    appVersion: app.getVersion(),
-    domains: domainRows.map(toGrowthDomain),
-    capabilities: capabilityRows.map(toGrowthCapability),
-    evidence: evidenceRows.map(toGrowthEvidence),
-    snapshots: snapshotRows.map(toGrowthSnapshot),
-    seasons: seasonRows.map((row) => ({
-      ...toGrowthSeason(row),
-      rankDiaryDates: diaryDates.get(row.id) ?? [],
-      rankEvents: rankEvents.all(row.id) as RankEvent[],
-    })),
-    challenges: challengeRows.map(toGrowthChallenge),
-    artifacts: artifactRows.map((row) => toGrowthArtifact(row, artifactMedia.get(row.id) ?? [])),
-    tasks: taskRows.map((row) => ({ ...toGrowthTask(row), firstCompletedAt: row.first_completed_at })),
-    annualNotes: annualRows.map(toGrowthAnnualNote),
-    chronicleEntries: chronicleRows.map(toGrowthChronicleEntry),
-    covers: {},
-  };
-}
-
-/**
- * Replace every growth row with the backup, remapping ids. The caller writes
- * cover files first and passes the old->new name map. Everything runs in one
- * transaction; a bad file leaves the existing data untouched.
- */
-export function importGrowthBackup(
-  bundle: GrowthBackup,
-  coverMap: Record<string, string> = {},
-): GrowthBackupCounts {
-  const counts = restoreGrowthRows(db, bundle, coverMap);
-  growthRankBackfilled = false;
-  return counts;
-}
-
-/** Exercise the real importer against the current growth schema, never the live rows. */
-export function validateGrowthBackupRestore(bundle: GrowthBackup, coverMap: Record<string, string>): void {
-  // Compare per-owner membership too: a global filename set cannot detect a
-  // missing association when another record shares the same image. Only
-  // artifacts own images now — seasons lost their cover photo.
-  const artifacts = getGrowthMediaRowsByOwner("artifact");
-  for (const artifact of bundle.artifacts) {
-    const files = artifacts.get(artifact.id) ?? [];
-    if (files.length > MAX_GROWTH_ARTIFACT_IMAGES || files.length !== artifact.images.length
-      || files.some((row, index) => row.file !== artifact.images[index])) {
-      throw new Error("GROWTH_IMPORT_INVALID:artifact media");
-    }
-    artifacts.delete(artifact.id);
-  }
-  if (artifacts.size) throw new Error("GROWTH_IMPORT_INVALID:orphan media");
-
-  const scratch = new Database(":memory:");
-  try {
-    scratch.pragma("foreign_keys = ON");
-    const schema = db.prepare(`
-      SELECT sql FROM sqlite_master
-      WHERE tbl_name GLOB 'growth_*' AND sql IS NOT NULL
-        AND type IN ('table', 'index', 'trigger')
-      ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 ELSE 2 END
-    `).all() as { sql: string }[];
-    for (const { sql } of schema) scratch.exec(sql);
-    restoreGrowthRows(scratch, bundle, coverMap);
-  } finally {
-    scratch.close();
-  }
-}
-
-function restoreGrowthRows(
-  db: Database.Database,
-  bundle: GrowthBackup,
-  coverMap: Record<string, string>,
-): GrowthBackupCounts {
-  const domains = new Map<number, number>();
-  const capabilities = new Map<number, number>();
-  const seasons = new Map<number, number>();
-  const challenges = new Map<number, number>();
-  const tasks = new Map<number, number>();
-
-  db.transaction(() => {
-    db.exec(`
-      DELETE FROM growth_media;
-      DELETE FROM growth_snapshots;
-      DELETE FROM growth_evidence;
-      DELETE FROM growth_artifacts;
-      DELETE FROM growth_challenges;
-      DELETE FROM growth_tasks;
-      DELETE FROM growth_annual_notes;
-      DELETE FROM growth_chronicle_entries;
-      DELETE FROM growth_capabilities;
-      DELETE FROM growth_seasons;
-      DELETE FROM growth_domains;
-    `);
-
-    bundle.domains.forEach((domain, index) => {
-      const oldId = backupInt(domain.id, "domain id", 1, Number.MAX_SAFE_INTEGER);
-      if (domains.has(oldId)) throw new Error("GROWTH_IMPORT_INVALID:duplicate domain");
-      const name = backupText(domain.name).trim();
-      if (!name) throw new Error("GROWTH_IMPORT_INVALID:domain name");
-      const weight = Math.min(1, Math.max(0.01, Number(domain.weight) || 0.15));
-      const id = db.prepare(
-        "INSERT INTO growth_domains (name, weight, theme, sort_order) VALUES (?, ?, ?, ?)",
-      ).run(name, weight, normalizeGrowthTheme(domain.theme), index).lastInsertRowid as number;
-      domains.set(oldId, id);
-    });
-
-    const sortByDomain = new Map<number, number>();
-    for (const cap of bundle.capabilities) {
-      const oldId = backupInt(cap.id, "capability id", 1, Number.MAX_SAFE_INTEGER);
-      if (capabilities.has(oldId)) throw new Error("GROWTH_IMPORT_INVALID:duplicate capability");
-      const domainId = backupRef(domains, cap.domainId, "capability domain");
-      if (domainId === null) throw new Error("GROWTH_IMPORT_INVALID:capability domain");
-      const sortOrder = sortByDomain.get(domainId) ?? 0;
-      sortByDomain.set(domainId, sortOrder + 1);
-      const id = db.prepare(`
-        INSERT INTO growth_capabilities
-          (uid, domain_id, name, level,
-           target_level, target_date, evidence_definition, insights_json,
-           last_evidence_at, last_reviewed_at, sort_order, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        cap.uid,
-        domainId,
-        backupText(cap.name).trim() || "未命名能力",
-        backupInt(cap.level, "capability level", 1, 6),
-        backupNullableInt(cap.targetLevel, "target level", 1, 6),
-        backupNullableText(cap.targetDate),
-        backupText(cap.evidenceDefinition),
-        serializeInsights(cap.insights ?? []),
-        backupNullableText(cap.lastEvidenceAt),
-        backupNullableText(cap.lastReviewedAt),
-        sortOrder,
-        backupText(cap.createdAt) || new Date().toISOString(),
-        backupText(cap.updatedAt) || new Date().toISOString(),
-      ).lastInsertRowid as number;
-      capabilities.set(oldId, id);
-    }
-
-    for (const season of bundle.seasons) {
-      const oldId = backupInt(season.id, "season id", 1, Number.MAX_SAFE_INTEGER);
-      if (seasons.has(oldId)) throw new Error("GROWTH_IMPORT_INVALID:duplicate season");
-      // Seasons are quarters now; an older bundle's free-form range snaps to the
-      // quarter its start date falls in, exactly like the startup migration.
-      const startDate = backupText(season.startDate);
-      const range = seasonQuarterRange(seasonQuarterYear(startDate), seasonQuarterOf(startDate));
-      const id = db.prepare(`
-        INSERT INTO growth_seasons
-          (uid, title, start_date, end_date, closed_at, outcome, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        season.uid,
-        backupText(season.title).trim() || "未命名赛季",
-        range.startDate,
-        range.endDate,
-        backupNullableText(season.closedAt),
-        backupText(season.outcome),
-        backupText(season.createdAt) || new Date().toISOString(),
-      ).lastInsertRowid as number;
-      seasons.set(oldId, id);
-      if (season.rank) {
-        const finalTier = season.rank.finalTier == null
-          ? null
-          : backupEnum(
-              season.rank.finalTier,
-              SEASON_RANKS.map((rank) => rank.key),
-              "season final tier",
-            );
-        db.prepare(`INSERT INTO growth_season_rank
-            (season_id, challenge_points, review_points, task_points, final_tier)
-          VALUES (?, ?, ?, ?, ?)`).run(
-          id,
-          backupInt(season.rank.challengePoints, "season challenge points", 0, Number.MAX_SAFE_INTEGER),
-          backupInt(season.rank.reviewPoints, "season review points", 0, Number.MAX_SAFE_INTEGER),
-          backupInt(season.rank.taskPoints, "season task points", 0, Number.MAX_SAFE_INTEGER),
-          finalTier,
-        );
-        const events = season.rankEvents ?? [];
-        if (!Array.isArray(events)) throw new Error("GROWTH_IMPORT_INVALID:rank events");
-        const insertEvent = db.prepare(insertRankEvent);
-        const remaining = { challenge: season.rank.challengePoints, task: season.rank.taskPoints, review: season.rank.reviewPoints };
-        for (const event of events) {
-          const source = backupEnum(event.source, ["challenge", "review", "task"] as const, "rank source");
-          const points = backupInt(event.points, "rank points", 1, Number.MAX_SAFE_INTEGER);
-          remaining[source] -= points;
-          if (remaining[source] < 0 || typeof event.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(event.day)) {
-            throw new Error("GROWTH_IMPORT_INVALID:rank event");
-          }
-          insertEvent.run({ seasonId: id, day: event.day, source, title: backupText(event.title), points,
-            previous: backupNullableInt(event.previous, "previous level", 1, 6),
-            level: backupNullableInt(event.level, "level", 1, 6) });
-        }
-        const dates = season.rankDiaryDates ?? [];
-        if (!Array.isArray(dates) || dates.length * SEASON_POINTS.diary !== season.rank.diaryPoints) {
-          throw new Error("GROWTH_IMPORT_INVALID:season diary points");
-        }
-        const insertDay = db.prepare("INSERT INTO growth_season_diary_days (day, season_id) VALUES (?, ?)");
-        for (const day of dates) {
-          if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) {
-            throw new Error("GROWTH_IMPORT_INVALID:season diary day");
-          }
-          insertDay.run(day, id);
-        }
-      }
-    }
-
-    for (const [index, challenge] of bundle.challenges.entries()) {
-      const oldId = backupInt(challenge.id, "challenge id", 1, Number.MAX_SAFE_INTEGER);
-      if (challenges.has(oldId)) throw new Error("GROWTH_IMPORT_INVALID:duplicate challenge");
-      // Backups written before drag sorting have no sortOrder: their array
-      // order is the order they were exported in.
-      const sortOrder = challenge.sortOrder === undefined || challenge.sortOrder === null
-        ? index
-        : backupInt(challenge.sortOrder, "challenge order", 0, Number.MAX_SAFE_INTEGER);
-      const id = db.prepare(`
-        INSERT INTO growth_challenges
-          (uid, capability_id, season_id, title, description, criteria,
-           reflection, body, difficulty_level, status,
-           resolved_on, sort_order, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        challenge.uid,
-        backupRef(capabilities, challenge.capabilityId, "challenge capability"),
-        backupRef(seasons, challenge.seasonId, "challenge season"),
-        backupText(challenge.title).trim() || "未命名挑战",
-        backupText(challenge.description),
-        backupText(challenge.criteria),
-        backupText(challenge.reflection),
-        backupText(challenge.body),
-        backupInt(challenge.difficultyLevel, "challenge difficulty", 1, 6),
-        backupEnum(challenge.status, GROWTH_CHALLENGE_STATUSES, "challenge status"),
-        backupNullableText(challenge.resolvedOn),
-        sortOrder,
-        backupText(challenge.createdAt) || new Date().toISOString(),
-      ).lastInsertRowid as number;
-      challenges.set(oldId, id);
-    }
-
-    for (const artifact of bundle.artifacts) {
-      const mappedCover = artifact.cover ? coverMap[artifact.cover] ?? "" : "";
-      const mappedImages = Array.isArray(artifact.images)
-        ? artifact.images.map((name) => (name ? coverMap[name] ?? "" : "")).filter(Boolean)
-        : [];
-      const gallery = resolveArtifactGallery(mappedCover, mappedImages);
-      const id = db.prepare(`
-        INSERT INTO growth_artifacts
-          (uid, capability_id, challenge_id, title, kind, note, body,
-           created_on, ended_on, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        artifact.uid,
-        backupRef(capabilities, artifact.capabilityId, "artifact capability"),
-        backupRef(challenges, artifact.challengeId, "artifact challenge"),
-        backupText(artifact.title).trim() || "未命名作品",
-        backupArtifactKind(artifact.kind),
-        backupText(artifact.note),
-        backupText(artifact.body),
-        backupNullableText(artifact.createdOn),
-        backupNullableText(artifact.endedOn),
-        backupText(artifact.createdAt) || new Date().toISOString(),
-      ).lastInsertRowid as number;
-      syncGrowthMedia(
-        "artifact",
-        id,
-        gallery.images.map((file) => ({
-          file,
-          isCover: file === gallery.cover,
-        })),
-        db,
-      );
-    }
-
-    for (const task of bundle.tasks) {
-      const oldId = backupInt(task.id, "task id", 1, Number.MAX_SAFE_INTEGER);
-      const id = db.prepare(`
-        INSERT INTO growth_tasks
-          (uid, title, notes, capability_id, challenge_id, scheduled_date, due_date, completed_at, first_completed_at, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        task.uid,
-        backupText(task.title).trim() || "未命名任务",
-        backupText(task.notes),
-        backupRef(capabilities, task.capability?.id, "task capability"),
-        backupRef(challenges, task.challenge?.id, "task challenge"),
-        backupNullableText(task.scheduledDate),
-        backupNullableText(task.dueDate),
-        backupNullableText(task.completedAt),
-        backupNullableText(task.firstCompletedAt ?? task.completedAt),
-        backupText(task.createdAt) || new Date().toISOString(),
-      ).lastInsertRowid as number;
-      tasks.set(oldId, id);
-    }
-
-    for (const note of bundle.annualNotes) {
-      const year = backupInt(note.year, "annual year", 1970, 2200);
-      db.prepare(`
-        INSERT INTO growth_annual_notes (year, summary, updated_at)
-        VALUES (?, ?, ?)
-      `).run(
-        year,
-        backupText(note.summary),
-        backupText(note.updatedAt) || new Date().toISOString(),
-      );
-    }
-
-    for (const entry of bundle.chronicleEntries) {
-      const text = backupText(entry.text).trim();
-      if (!text) throw new Error("GROWTH_IMPORT_INVALID:chronicle text");
-      db.prepare(`
-        INSERT INTO growth_chronicle_entries (entry_month, text, created_at, updated_at)
-        VALUES (?, ?, ?, ?)
-      `).run(
-        backupMonth(entry.month),
-        text,
-        backupText(entry.createdAt) || new Date().toISOString(),
-        backupText(entry.updatedAt) || new Date().toISOString(),
-      );
-    }
-
-    for (const row of bundle.evidence) {
-      const capabilityId = backupRef(capabilities, row.capabilityId, "evidence capability");
-      if (capabilityId === null) throw new Error("GROWTH_IMPORT_INVALID:evidence capability");
-      db.prepare(`
-        INSERT INTO growth_evidence
-          (capability_id, kind, title, detail, url, happened_on, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        capabilityId,
-        backupEnum(row.kind, GROWTH_EVIDENCE_KINDS, "evidence kind"),
-        backupText(row.title).trim() || "未命名证据",
-        backupText(row.detail),
-        backupText(row.url),
-        backupNullableText(row.happenedOn),
-        backupText(row.createdAt) || new Date().toISOString(),
-      );
-    }
-
-    for (const row of bundle.snapshots) {
-      const capabilityId = backupRef(capabilities, row.capabilityId, "snapshot capability");
-      if (capabilityId === null) throw new Error("GROWTH_IMPORT_INVALID:snapshot capability");
-      db.prepare(`
-        INSERT INTO growth_snapshots (capability_id, level, note, taken_at)
-        VALUES (?, ?, ?, ?)
-      `).run(
-        capabilityId,
-        backupInt(row.level, "snapshot level", 1, 6),
-        backupText(row.note),
-        backupText(row.takenAt) || new Date().toISOString(),
-      );
-    }
-  })();
-
-  return backupCounts(bundle);
 }

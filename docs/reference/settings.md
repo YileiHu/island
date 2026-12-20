@@ -18,7 +18,7 @@
 | `auto_launch` | boolean | false | — | `GeneralSection.tsx` |
 | `auto_launch_hidden` | boolean | true | — | `GeneralSection.tsx` |
 | `private_lock_minutes` | number | 10 | min 1 / max 120 / step 1 | `VaultsSection.tsx` |
-| `attachments_dir` | string | "attachments" | — | `VaultsSection.tsx` |
+| `attachments_dir` | string | "attachments" | — | — |
 | `autosave_delay` | number | 1000 | min 300 / max 3000 / step 100 | `EditorSection.tsx` |
 | `default_view` | enum | "read" | read / edit | `EditorSection.tsx` |
 | `indent_width` | number | 4 | min 2 / max 8 / step 2 | `EditorSection.tsx` |
@@ -29,7 +29,7 @@
 | `show_frontmatter` | boolean | true | — | `AppearanceSection.tsx` |
 | `search_result_limit` | number | 200 | min 50 / max 1000 / step 50 | `SearchSection.tsx` |
 | `pdf_repo_path` | string | "" | — | `PdfSection.tsx` |
-| `growth_diary_vault` | string | "" | — | `VaultsSection.tsx` |
+| `growth_diary_vault` | string | "" | — | — |
 | `mobile_sync_enabled` | boolean | false | — | `MobileSyncSection.tsx` |
 | `pdf_default_sort` | enum | "title" | title / added / modified / pages | `PdfSection.tsx` |
 | `pdf_default_zoom` | number | 50 | min 10 / max 200 / step 10 | `PdfSection.tsx` |

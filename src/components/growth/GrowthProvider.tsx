@@ -14,7 +14,8 @@ import type {
 } from "../../shared/models";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { resolveGrowthTab } from "../../lib/workspace/tabRegistry";
-import { growthTabId, type GrowthViewKey } from "../../lib/workspace/types";
+import type { LeaveGuard } from "./GrowthTextSection";
+import { makeGrowthTab, growthTabId, type GrowthViewKey } from "../../lib/workspace/types";
 import type { Translation } from "../../i18n/zh";
 import GrowthChallengeModal from "./GrowthChallengeModal";
 import GrowthResolveModal from "./GrowthResolveModal";
@@ -71,18 +72,19 @@ export function useGrowthController(active: boolean) {
   const filterDomainId = data?.domains.some(item => item.id === filters.domainId) ? filters.domainId : null;
   const setFilterDomainId = useCallback((domainId: number | null) => workspace.updateFilters({ domainId }), [workspace.updateFilters]);
   const [challengeEdit, setChallengeEdit] = useState<{
+    open: boolean;
     template?: GrowthChallenge;
     challenge: GrowthChallenge | null;
     capabilityId: number | null;
-  } | null>(null);
+  }>({ open: false, challenge: null, capabilityId: null });
   const editChallenge = useCallback((
     challenge: GrowthChallenge | null,
     capabilityId: number | null = null,
     template?: GrowthChallenge,
   ) => {
-    setChallengeEdit({ challenge, capabilityId, template });
+    setChallengeEdit({ open: true, challenge, capabilityId, template });
   }, []);
-  const [resolveTarget, setResolveTarget] = useState<GrowthChallenge | null>(null);
+  const [resolveTarget, showResolve] = useState<GrowthChallenge | null>(null);
   const [capabilityModal, setCapabilityModal] = useState<{ open: boolean; capability: GrowthCapability | null }>({
     open: false,
     capability: null,
@@ -105,6 +107,13 @@ export function useGrowthController(active: boolean) {
     artifact: GrowthArtifact | null;
     defaults: GrowthArtifactDefaults;
   }>({ open: false, artifact: null, defaults: {} });
+  const challengeGuards = useRef(new Map<string, LeaveGuard>());
+  const setResolveTarget = useCallback((challenge: GrowthChallenge) => {
+    const guard = challengeGuards.current.get(challenge.uid);
+    if (guard) guard(() => showResolve(challenge));
+    else showResolve(challenge);
+  }, []);
+
   const seededRef = useRef(false);
 
   const bump = useCallback(() => setVersion((value) => value + 1), []);
@@ -159,27 +168,34 @@ export function useGrowthController(active: boolean) {
   const closeArtifactEdit = useCallback(() => {
     setArtifactEdit({ open: false, artifact: null, defaults: {} });
   }, []);
-  const handleArtifactSaved = useCallback((saved: GrowthArtifact) => {
+  const updateArtifact = useCallback((saved: GrowthArtifact) => {
     setData((prev) => prev && ({
-      ...prev, artifacts: prev.artifacts.map((item) => item.id === saved.id ? saved : item),
+      ...prev, artifacts: prev.artifacts.some(item => item.uid === saved.uid)
+        ? prev.artifacts.map(item => item.uid === saved.uid ? saved : item)
+        : [...prev.artifacts, saved],
     }));
-    closeArtifactEdit();
     bump();
-  }, [bump, closeArtifactEdit]);
+  }, [bump]);
+  const handleArtifactSaved = (saved: GrowthArtifact) => {
+    updateArtifact(saved);
+    if (!artifactEdit.artifact) workspace.openDoc(makeGrowthTab("artifact", saved.title, saved.uid));
+  };
 
   const confirmDeleteArtifact = useCallback(async () => {
     if (!deletingArtifact) return;
     const target = deletingArtifact;
     try {
+      const id = growthTabId("artifact", target.uid);
+      if (workspace.openDocumentIds.has(id) && !await prepareClose([id])) return;
       await window.desktop.deleteGrowthArtifact(target.id);
-      invalidateDocs([growthTabId("artifact", target.uid)]);
+      invalidateDocs([id]);
       setDeletingArtifact(null);
       bump();
     } catch {
       showToast(t["common.deleteFailed"], "error");
       throw new Error("delete failed");
     }
-  }, [deletingArtifact, bump, showToast, t, invalidateDocs]);
+  }, [deletingArtifact, bump, showToast, t, invalidateDocs, prepareClose, workspace.openDocumentIds]);
 
   const confirmDeleteTask = useCallback(async () => {
     if (!deletingTask) return;
@@ -300,10 +316,16 @@ export function useGrowthController(active: boolean) {
   const artifacts = data?.artifacts ?? [];
   const updateChallenge = useCallback((updated: GrowthChallenge) => {
     setData((prev) => prev && ({
-      ...prev, challenges: prev.challenges.map((item) => item.id === updated.id ? updated : item),
+      ...prev, challenges: prev.challenges.some(item => item.uid === updated.uid)
+        ? prev.challenges.map(item => item.uid === updated.uid ? updated : item)
+        : [...prev.challenges, updated],
     }));
     bump();
   }, [bump]);
+  const handleChallengeSaved = (saved: GrowthChallenge) => {
+    updateChallenge(saved);
+    if (!challengeEdit.challenge) workspace.openDoc(makeGrowthTab("challenge", saved.title, saved.uid));
+  };
   const seasons = data?.seasons ?? [];
   const currentSeason = currentGrowthSeason(seasons);
   useEffect(() => {
@@ -373,26 +395,26 @@ export function useGrowthController(active: boolean) {
     data, tasks, loaded, loadFailed, bump, retry,
     openNewArtifact, openTask, openNewTask, handleTaskToggled,
     setDeletingTask, setEvidenceTarget, setCapabilityModal, editChallenge, editArtifact, setReviewTarget,
-    setResolveTarget, updateChallenge, filterDomainId, setFilterDomainId, setDeletingArtifact, setDeletingCapability,
+    setResolveTarget, challengeGuards, updateArtifact, updateChallenge, filterDomainId, setFilterDomainId, setDeletingArtifact, setDeletingCapability,
     setDomainModalOpen, version, currentSeason, view, challengeFocus, setChallengeFocus, visit,
   };
   const dialogs = (
     <>
       <GrowthChallengeModal
-        open={challengeEdit !== null}
-        challenge={challengeEdit?.challenge ?? null}
-        template={challengeEdit?.template}
+        open={challengeEdit.open}
+        challenge={challengeEdit.challenge}
+        template={challengeEdit.template}
         capabilities={capabilities}
         domains={domains}
         currentSeason={currentSeason}
-        defaultCapabilityId={challengeEdit?.capabilityId ?? null}
-        onClose={() => setChallengeEdit(null)}
-        onSaved={updateChallenge}
+        defaultCapabilityId={challengeEdit.capabilityId}
+        onClose={() => setChallengeEdit(current => ({ ...current, open: false }))}
+        onSaved={handleChallengeSaved}
       />
       <GrowthResolveModal
         open={resolveTarget !== null}
         challenge={resolveTarget}
-        onClose={() => setResolveTarget(null)}
+        onClose={() => showResolve(null)}
         onResolved={(result) => {
           showToast(t["growth.challengeRecordedToast"]);
           updateChallenge(result.challenge);

@@ -33,7 +33,7 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
   const {
     loaded, loadFailed, retry, bump,
     setEvidenceTarget, openNewArtifact, setDeletingTask, openNewTask,
-    handleTaskToggled, updateChallenge, setCapabilityModal, editChallenge, editArtifact,
+    handleTaskToggled, updateChallenge, updateArtifact, challengeGuards, setCapabilityModal, editChallenge, editArtifact,
     setReviewTarget, setResolveTarget, visit,
   } = useGrowth();
   const { selected, challenge, artifact, seasonId } = resolveGrowthTab(data, tab);
@@ -140,7 +140,12 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
           />
         )}
         {challenge && (
-          <GrowthChallengeDetail
+          <GrowthChallengeDetail parked={parked}
+            key={challenge.uid}
+            guard={(guard) => {
+              if (guard) challengeGuards.current.set(challenge.uid, guard);
+              else challengeGuards.current.delete(challenge.uid);
+            }}
             capabilityLevel={capabilityLevel}
             challenge={challenge}
             artifacts={artifacts}
@@ -161,7 +166,7 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
           />
         )}
         {artifact && (
-          <GrowthArtifactDetail capabilityLevel={capabilityLevel} artifact={artifact} challenges={challenges} seasons={seasons}
+          <GrowthArtifactDetail key={artifact.uid} onUpdated={updateArtifact} capabilityLevel={capabilityLevel} artifact={artifact} challenges={challenges} seasons={seasons}
             onOpenChallenge={openChallenge} onOpenCapability={openCapabilityById} />
         )}
       </div>

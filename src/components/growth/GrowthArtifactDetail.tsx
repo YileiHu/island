@@ -1,6 +1,5 @@
-import { lazy, Suspense } from "react";
+import { growthFieldBinding, GrowthTextSection, useGrowthDraftGuard, useGrowthField } from "./GrowthTextSection";
 import { ArrowUpRight } from "lucide-react";
-import TideLoader from "../TideLoader";
 import Button from "../Button";
 import { useT } from "../../i18n";
 import { growthCoverUrl } from "../../lib/growth";
@@ -11,14 +10,12 @@ import { GrowthDetailFacts, DetailFact, LinkedCapabilityFact } from "./GrowthDet
 import ArtifactGallery from "./ArtifactGallery";
 import { CapabilityLaurels } from "./CapabilityHeading";
 import DisplayTitle from "../DisplayTitle";
-import GrowthSectionHeading from "./GrowthSectionHeading";
 import { seasonTitleStyle } from "../../lib/displayTitle";
-
-const GrowthMarkdown = lazy(() => import("./GrowthMarkdown"));
 
 interface Props {
   capabilityLevel?: number;
   artifact: GrowthArtifact;
+  onUpdated: (item: GrowthArtifact) => void;
   challenges: GrowthChallenge[];
   seasons: GrowthSeason[];
   onOpenChallenge: (item: GrowthChallenge) => void;
@@ -27,9 +24,14 @@ interface Props {
 
 export default function GrowthArtifactDetail({
   capabilityLevel,
-  artifact, challenges, seasons, onOpenChallenge, onOpenCapability,
+  artifact, onUpdated, challenges, seasons, onOpenChallenge, onOpenCapability,
 }: Props) {
   const { t } = useT();
+  const bind = growthFieldBinding(artifact, onUpdated,
+    (id, patch) => window.desktop.updateGrowthArtifact(id, patch), state => state.artifacts);
+  const note = useGrowthField(bind("note"), false);
+  const body = useGrowthField(bind("body"), true);
+  useGrowthDraftGuard([note, body]);
   const challenge = artifact.challengeId === null
     ? null
     : challenges.find((item) => item.id === artifact.challengeId) ?? null;
@@ -94,22 +96,13 @@ export default function GrowthArtifactDetail({
           initialIndex={coverIndex}
         />
       )}
-      {artifact.note.trim() && (
-        <p className="mx-auto max-w-[680px] whitespace-pre-wrap break-words text-center text-body leading-relaxed text-secondary">
-          {artifact.note}
-        </p>
-      )}
       {metaGrid}
-      {artifact.body.trim() ? (
-        <section className="mx-auto min-w-0 max-w-[800px]">
-          <GrowthSectionHeading title={t["growth.artifactBody"]} />
-          <Suspense fallback={<TideLoader scene="dialog" className="py-2" label={t["growth.loading"]} />}>
-            <GrowthMarkdown content={artifact.body} />
-          </Suspense>
-        </section>
-      ) : !artifact.note.trim() && (
-        <p className="text-center text-caption text-faint">{t["growth.artifactNeedsContent"]}</p>
-      )}
+      <div className="mx-auto max-w-[800px] space-y-6">
+        <GrowthTextSection field={note} title={t["growth.artifactIntro"]} edit={t["growth.introEdit"]}
+          placeholder={t["growth.artifactIntroPlaceholder"]} />
+        <GrowthTextSection field={body} title={t["growth.artifactBody"]} edit={t["growth.bodyEdit"]}
+          placeholder={t["growth.artifactBodyPlaceholder"]} />
+      </div>
     </article>
   );
 }

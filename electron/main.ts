@@ -1,6 +1,11 @@
-import { clearRelationIndex, queryRelations, relationResolver } from "./relationIndex";
-import { parseObjectUri } from "../src/shared/objectUri";
-import { replaceBoard, resolvePublicFile, followLink, publishLink, prepareLinkedEdit, trackLinkedFile, type Scope } from "./objectIdentity";
+import { isImageFileName } from "../src/shared/attachmentRefs";
+import { AttachmentService } from "./attachmentService";
+import { ManagedSettings } from "./managedSettings";
+import { copyLibrary, copyPdfs } from "./materialImport";
+import { DataRoot, readPointer } from "./dataRoot";
+import type { RootAction, RootState } from "../src/shared/models";
+import { clearRelationIndex, invalidateRelations, relationScopeRevision, queryRelations, relationResolver } from "./relationIndex";
+import { physicalId, replaceDocument, resolvePublicFile, followLink, publishLink, prepareLinkedEdit, trackLinkedFile, type Scope } from "./objectIdentity";
 import { clearDocumentCache, readDocument } from "./documentCache";
 import { app, safeStorage, BrowserWindow, ipcMain, dialog, shell, net, Menu, screen, protocol, nativeTheme, nativeImage, powerMonitor, globalShortcut, Tray } from "electron";
 import path from "path";
@@ -15,10 +20,9 @@ import { DiarySync, diaryRecoveryPath, diaryRevision, readDiaryBody, serializeDi
 import { isDiaryDate } from "../src/shared/diary";
 import { bucketGrowthTasks } from "../src/lib/taskDates";
 import {
-  initDatabase,
+  bindManagedSettings, closeDatabase, watchRelationWrites,
   addRelatedTask,
-  changeRelations,
-  relationPairs,
+  changeRelation,
   findPdfDocumentByRelPath,
   recordMobileTask,
   applyMobileTaskMutation,
@@ -35,8 +39,6 @@ import {
   setSetting,
   getAllSettings,
   type VaultNote,
-  purgeVaultNotes,
-  purgeNotesInsidePath,
   getPdfDocument,
   updatePdfCover,
   setPdfCustomCover,
@@ -58,7 +60,7 @@ import {
   deleteGrowthEvidence,
   getGrowthSnapshots,
   updateGrowthSeason,
-  prepareGrowthSeasons,
+  ensureCurrentGrowthSeason,
   settleExpiredGrowthSeasons,
   growthTodayKey,
   createGrowthChallenge,
@@ -75,12 +77,7 @@ import {
   updateGrowthChronicleEntry,
   deleteGrowthChronicleEntry,
   getGrowthTimeline,
-  exportGrowthBackup,
-  importGrowthBackup,
-  validateGrowthBackupRestore,
-  growthBackupCounts,
-  growthHasAnyData,
-  listGrowthMediaFiles,
+  mediaOwner,
   isGrowthMediaFileReferenced,
   getGrowthTasks,
   addGrowthTask,
@@ -90,7 +87,7 @@ import {
   deleteGrowthTask,
   clearCompletedGrowthTasks,
 } from "./database";
-import { GROWTH_BACKUP_UNSAFE, PDF_SCAN_SUPERSEDED } from "../src/shared/models";
+import { PDF_SCAN_SUPERSEDED } from "../src/shared/models";
 import type {
   AppLaunchState,
   AttachmentScanResult,
@@ -104,25 +101,18 @@ import type {
   DiaryMarksResult,
   DiaryMoveResult,
   DiaryNamesResult,
-  DiaryVaultChange,
-  DiaryVaultConfigResult,
   DiaryVaultState,
   GrowthAnnualNoteInput,
   GrowthArtifactInput,
   GrowthArtifactPatch,
-  GrowthBackup,
   FileObjectRef,
   FileObjectLocation,
   FileObjectKind,
   ObjectTarget,
-  GrowthBackupExportResult,
-  GrowthBackupImportResult,
-  GrowthBackupPreview,
   GrowthCapabilityInput,
   GrowthCapabilityPatch,
   GrowthChallengeInput,
   GrowthChallengePatch,
-  GrowthChronicleEntry,
   GrowthChronicleEntryInput,
   GrowthEvidenceInput,
   GrowthResolveInput,
@@ -152,8 +142,8 @@ import {
   type SettingKey,
 } from "../src/shared/settings";
 import {
-  DEFAULT_THEME_ID,
   appearanceBaseHex,
+  startupPalette,
   appearanceSurfaceHex,
   findTheme,
   resolveAppearance,
@@ -166,11 +156,10 @@ import {
   dropSession,
   isPrivateVault,
   isUnlocked,
-  listNoteFiles,
+  guardManagedPrivateFiles, listNoteFiles,
   lockAllVaults,
   lockVault,
-  makeVaultPrivate,
-  makeVaultPublic,
+  initializeDiary,
   privacyStatus,
   readAssetBytes,
   readEncryptedText,
@@ -184,20 +173,18 @@ import {
   writeEncryptedFile,
   normalizeVaultPath,
 } from "./privateVault";
-import { readSidecar, writeSidecar } from "./sidecar";
+import { guardSidecars, readSidecar, writeSidecar } from "./sidecar";
 import { scanAttachmentOrphans, trashAttachmentOrphans, type AttachmentGcDeps } from "./attachmentGc";
-import { runFileSearch } from "./fileSearch";
+import { closeFileSearch, configureFileSearch, runFileSearch } from "./fileSearch";
 import { prepareOverrideUserDataDir, prepareUserDataDir } from "./userDataProfile";
 import {
-  forgetDiaryVaultCache,
   getAdjacentDiaryEntries,
   getDiaryActivity,
-  getDiaryMarks,
+  configureDiaryActivity, getDiaryMarks,
   getDiaryNames,
   listDiaryDates,
   listDiaryEntries,
   listDiaryRankDays,
-  looksLikeEncryptedDiary,
   moveDiaryEntry,
   openOrCreateDiary,
   readDiaryToday,
@@ -345,6 +332,7 @@ function applyAutoLaunch(): void {
 }
 
 function revealMainWindow(): void {
+  if (isQuitting || stopping || lost || !activeRoot || !managedSettings) return;
   if (!mainWindow || mainWindow.isDestroyed()) {
     // The app already ran (tray/hidden startup): resume the persisted
     // workspace instead of treating this as a cold start.
@@ -362,6 +350,7 @@ function revealMainWindow(): void {
 function launchState(): AppLaunchState {
   return {
     packaged: app.isPackaged,
+    dataRoot: requireStorage().root,
     loginItemSupported: loginItemSupported(),
     hiddenStartSupported: hiddenStartSupported(),
   };
@@ -411,6 +400,7 @@ function showQuickCaptureWindow(): void {
     backgroundColor: appearanceSurfaceHex(appearance),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
+      additionalArguments: [appearanceArgument(appearance)],
       contextIsolation: true,
       nodeIntegration: false,
     },
@@ -434,11 +424,10 @@ function showQuickCaptureWindow(): void {
     win.focus();
   });
 
-  const mode = appearance.mode;
   if (process.env.NODE_ENV === "development" || process.argv.includes("--dev")) {
-    void win.loadURL(`http://localhost:5173/quick-capture.html?mode=${mode}`);
+    void win.loadURL("http://localhost:5173/quick-capture.html");
   } else {
-    void win.loadFile(path.join(__dirname, "../dist/quick-capture.html"), { query: { mode } });
+    void win.loadFile(path.join(__dirname, "../dist/quick-capture.html"));
   }
 }
 
@@ -477,6 +466,7 @@ function applyGlobalShortcuts(): void {
 // Must run before app ready — lets <img src="vault-file://..."> work from the
 // renderer for markdown note images (the renderer can't fetch file:// directly)
 protocol.registerSchemesAsPrivileged([
+  { scheme: "diary-file", privileges: { supportFetchAPI: true, stream: true } },
   { scheme: "vault-file", privileges: { supportFetchAPI: true, stream: true } },
   { scheme: "pdf-cover", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
   { scheme: "pdf-doc", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
@@ -522,23 +512,24 @@ function isVisibleOnSomeDisplay(s: WindowState): boolean {
 // resolution lives in shared/themes so both processes agree on it; a dark-only
 // theme pins the native surface dark even while the system is light, otherwise
 // startup and window borders would flash the wrong palette.
-function resolveColorScheme(mode: string | null): "dark" | "light" | "system" {
-  return mode === "light" || mode === "dark" ? mode : "system";
-}
-
-function resolveNativeAppearance(): ResolvedAppearance {
-  const scheme = resolveColorScheme(getSetting("color_mode"));
+function resolveNativeAppearance() {
+  const scheme = readAppSetting("color_mode");
   // themeSource drives shouldUseDarkColors, so apply the setting before asking
   // the OS; a pinned (single-mode) theme then overrides it.
   nativeTheme.themeSource = scheme;
   const appearance = resolveAppearance(
-    getSetting("theme") ?? DEFAULT_THEME_ID,
+    readAppSetting("theme"),
     scheme,
     nativeTheme.shouldUseDarkColors,
   );
   // A pinned theme owns the mode: native menus and scrollbars must match it.
   if (appearance.pinned) nativeTheme.themeSource = appearance.mode;
-  return appearance;
+  return { ...appearance, scheme };
+}
+
+function appearanceArgument(appearance: ReturnType<typeof resolveNativeAppearance>) {
+  const snapshot = startupPalette(appearance, appearance.scheme);
+  return "--island-appearance=" + encodeURIComponent(JSON.stringify(snapshot));
 }
 
 function nativeBackgroundHex(appearance: ResolvedAppearance): string {
@@ -591,6 +582,7 @@ function createWindow(reopen = false): void {
       : { backgroundColor: background }),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
+      additionalArguments: [appearanceArgument(appearance)],
       contextIsolation: true,
       nodeIntegration: false,
       // Hidden-to-tray windows stay alive; Chromium's throttling keeps their
@@ -793,8 +785,7 @@ async function scanVaultIncremental(vaultPath: string, excludedRoots: string[] =
   // 1. Walk directory with async I/O — collect paths + mtimes
   async function walk(dir: string): Promise<Map<string, string>> {
     const result = new Map<string, string>();
-    let entries: fs.Dirent[];
-    try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return result; }
+    const entries = await fs.promises.readdir(dir, { withFileTypes: true });
 
     const subdirs: string[] = [];
     const statPromises: Promise<void>[] = [];
@@ -809,11 +800,13 @@ async function scanVaultIncremental(vaultPath: string, excludedRoots: string[] =
         ) {
           subdirs.push(fullPath);
         }
-      } else if (entry.name.endsWith(".md")) {
+      } else if (entry.isFile() && entry.name.endsWith(".md")) {
         statPromises.push(
           fs.promises.stat(fullPath).then(
-            (stat) => { result.set(fullPath, stat.mtime.toISOString()); },
-            () => {},
+            (stat) => {
+              if (stat.nlink !== 1) throw Error("ROOT_LINK");
+              result.set(fullPath, stat.mtime.toISOString());
+            },
           ),
         );
       }
@@ -850,19 +843,14 @@ async function scanVaultIncremental(vaultPath: string, excludedRoots: string[] =
     const batch = toProcess.slice(i, i + BATCH_SIZE);
     const batchResults = await Promise.all(
       batch.map(async ({ filePath, mtime }) => {
-        try {
-          const content = await fs.promises.readFile(filePath, "utf-8");
-          const title = path.basename(filePath).replace(/\.md$/, "");
-          const tags = Array.from(extractTags(content)).join(" ");
-          return { path: filePath, title, content, tags, modified_at: mtime };
-        } catch {
-          return null;
-        }
+        if (!findOwningNoteVault(filePath)) throw Error("OUTSIDE_VAULT");
+        const content = await fs.promises.readFile(filePath, "utf-8");
+        const title = path.basename(filePath).replace(/\.md$/, "");
+        const tags = Array.from(extractTags(content)).join(" ");
+        return { path: filePath, title, content, tags, modified_at: mtime };
       }),
     );
-    for (const item of batchResults) {
-      if (item) upsert.push(item);
-    }
+    upsert.push(...batchResults);
   }
 
   // 5. Files in this vault's DB rows but gone from disk
@@ -881,8 +869,17 @@ function isSamePath(a: string, b: string): boolean {
   return process.platform === "linux" ? a === b : a.toLowerCase() === b.toLowerCase();
 }
 
+function overlapsInternal(file: string) {
+  if (!activeRoot) return false;
+  const internal = path.join(activeRoot.root, ".island");
+  return isPathInside(internal, file) || isPathInside(file, internal);
+}
+
 function isValidVaultDir(vaultPath: string): boolean {
+  if (overlapsInternal(vaultPath)) return false;
   try {
+    if (!activeRoot) return false;
+    activeRoot.relative(vaultPath);
     return fs.statSync(vaultPath).isDirectory();
   } catch {
     return false;
@@ -903,6 +900,31 @@ const vaultScanInFlight = new Map<string, Promise<number>>();
 // Bumped when the diary root / privacy topology changes. In-flight scans that
 // started under the previous topology must not write their rows back.
 let scanTopologyVersion = 0;
+let relationNotice: NodeJS.Timeout | undefined;
+function relationsChanged() {
+  invalidateRelations();
+  if (relationNotice) return;
+  relationNotice = setTimeout(() => {
+    relationNotice = undefined;
+    mainWindow?.webContents.send("objects:relations-changed");
+  }, 80);
+}
+
+// Whiteboards live outside the note watcher. Watch only after the first query.
+let boardWatcher: fs.FSWatcher | undefined;
+function watchRelationBoards(root: string) {
+  if (boardWatcher || !fs.existsSync(root)) return;
+  try {
+    boardWatcher = fs.watch(root, { persistent: false }, (_event, name) => {
+      if (!name || /\.json$/i.test(name)) relationsChanged();
+    });
+    boardWatcher.on("error", () => {
+      boardWatcher?.close();
+      boardWatcher = undefined;
+      relationsChanged();
+    });
+  } catch { /* App saves still invalidate directly. */ }
+}
 
 // The fs watcher is the primary change channel. A healthy watcher only needs
 // an occasional safety-net scan; a missing one (unplugged drive, network share,
@@ -935,7 +957,11 @@ function scheduleVaultScan(vaultPath: string): void {
   }, 800);
 }
 
-async function rescanAndNotify(vaultPath: string): Promise<void> {
+function rescanAndNotify(vaultPath: string) {
+  if (!stopping && !lost) return tracked(runRescan(vaultPath));
+}
+
+async function runRescan(vaultPath: string): Promise<void> {
   try {
     if (!isValidVaultDir(vaultPath)) return;
     // Re-arm a dead watcher (e.g. after the drive was unplugged and came back)
@@ -961,6 +987,8 @@ async function rescanAndNotify(vaultPath: string): Promise<void> {
     if (topology !== scanTopologyVersion || isDiaryVaultRoot(vaultPath)) return;
     // Only notify when the index actually changed (e.g. ignore .vault-meta/collections.json writes)
     if (upsert.length === 0 && deletePaths.length === 0) return;
+    requireStorage();
+    requireNoteVaultRoot(vaultPath);
     syncVaultNotes(vaultPath, upsert, deletePaths);
     const changes = {
       upserted: getNoteBriefsByPaths(vaultPath, upsert.map((note) => note.path)),
@@ -1103,7 +1131,7 @@ function configuredDiaryVaultPath(): string {
   if (!diaryVaultPathLoaded) {
     const raw = (getSetting("growth_diary_vault") ?? "").trim();
     // A relative/empty setting must never become a root (pathKey("") = cwd).
-    diaryVaultPathCache = raw && path.isAbsolute(raw) ? raw : "";
+    diaryVaultPathCache = raw && path.isAbsolute(raw) && !overlapsInternal(raw) ? raw : "";
     diaryVaultPathLoaded = true;
   }
   return diaryVaultPathCache ?? "";
@@ -1123,18 +1151,16 @@ function isInsideDiaryVault(vaultPath: string): boolean {
 function registeredVaultPaths(): string[] {
   if (vaultPathsCache) return vaultPathsCache;
   let paths: string[] = [];
-  try {
+  {
     const raw = getSetting("vault_paths");
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
         paths = parsed
           .map((v: { path?: string }) => v?.path)
-          .filter((p): p is string => Boolean(p));
+          .filter((p): p is string => typeof p === "string" && !!p && !overlapsInternal(p));
       }
     }
-  } catch {
-    paths = [];
   }
   const diaryPath = configuredDiaryVaultPath();
   vaultPathsCache = diaryPath
@@ -1176,17 +1202,7 @@ function exclusionRoots(excludeSelf?: string): string[] {
 // root beats its parent note vault. Read/write IPC must refuse null.
 let whiteboardsPath: string | undefined;
 function whiteboardsRoot() {
-  if (!whiteboardsPath) {
-    const config = path.join(app.getPath("userData"), "whiteboards-root.txt");
-    let configured = "";
-    try {
-      if (fs.existsSync(config)) configured = fs.readFileSync(config, "utf8").trim();
-    } catch (error) {
-      console.warn("Unable to read Whiteboards directory configuration", error);
-    }
-    whiteboardsPath = path.isAbsolute(configured) ? path.resolve(configured)
-      : path.join(app.getPath("documents"), "Island", "Whiteboards");
-  }
+  if (!whiteboardsPath) throw Error("ROOT_UNAVAILABLE");
   return whiteboardsPath;
 }
 
@@ -1195,12 +1211,25 @@ function isCanvasRoot(root: string) {
 }
 
 function findOwningVault(filePath: string, includeWhiteboards = false): string | null {
-  if (includeWhiteboards && isPathInside(whiteboardsRoot(), filePath)) return whiteboardsRoot();
-  const owned = allVaultRoots().filter((vaultPath) => isPathInside(vaultPath, filePath));
-  if (owned.length === 0) return null;
-  return owned.sort(
-    (a, b) => normalizeVaultPath(b).length - normalizeVaultPath(a).length,
-  )[0];
+  if (!activeRoot || overlapsInternal(filePath) || !isPathInside(activeRoot.root, filePath)) return null;
+  try { activeRoot.relative(filePath); } catch { return null; }
+  const owner = includeWhiteboards && isPathInside(whiteboardsRoot(), filePath)
+    ? whiteboardsRoot()
+    : allVaultRoots().filter(root => isPathInside(root, filePath))
+      .sort((a, b) => normalizeVaultPath(b).length - normalizeVaultPath(a).length)[0];
+  if (!owner) return null;
+  if (!isDiaryVaultRoot(owner)) {
+    const parts = path.relative(owner, filePath).split(path.sep);
+    if (parts.some(part => part.startsWith("."))) return null;
+    let dir = owner;
+    for (const part of parts) {
+      const marker = path.join(dir, ".vault-meta", "private.json");
+      activeRoot.relative(marker);
+      if (fs.lstatSync(marker, { throwIfNoEntry: false })) return null;
+      dir = path.join(dir, part);
+    }
+  }
+  return owner;
 }
 
 function findOwningNoteVault(filePath: string): string | null {
@@ -1219,7 +1248,7 @@ function requireUnlocked(vaultPath: string): void {
 /** Note-library root used by collections/canvas/library IPC. */
 function requireNoteVaultRoot(vaultPath: string): void {
   const owner = findOwningNoteVault(vaultPath);
-  if (!owner || normalizePathKey(owner) !== normalizePathKey(vaultPath)) {
+  if (!owner || normalizePathKey(owner) !== normalizePathKey(vaultPath) || isPrivateVault(owner)) {
     throw new Error("OUTSIDE_VAULT");
   }
 }
@@ -1230,6 +1259,7 @@ function requireDiaryVaultRoot(vaultPath: string): void {
   if (!diaryPath || normalizePathKey(diaryPath) !== normalizePathKey(vaultPath)) {
     throw new Error("DIARY_VAULT_NOT_CONFIGURED");
   }
+  requireStorage().resolve("Diary/.vault-meta/private.json");
   if (!isPrivateVault(diaryPath)) throw new Error("DIARY_VAULT_NOT_PRIVATE");
 }
 
@@ -1245,26 +1275,8 @@ function syntheticNoteId(filePath: string): number {
   return hash >= 0 ? -(hash + 1) : hash;
 }
 
-function setVaultPrivateFlag(vaultPath: string, isPrivateVaultFlag: boolean): void {
-  let entries: { path: string; [key: string]: unknown }[] = [];
-  try {
-    const raw = getSetting("vault_paths");
-    const parsed = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(parsed)) entries = parsed;
-  } catch { return; }
-  const key = normalizeVaultPath(vaultPath);
-  const next = entries.map((entry) => {
-    if (!entry || typeof entry.path !== "string" || normalizeVaultPath(entry.path) !== key) return entry;
-    if (isPrivateVaultFlag) return { ...entry, private: true };
-    const { private: _omit, ...rest } = entry;
-    return rest;
-  });
-  setSetting("vault_paths", JSON.stringify(next));
-  invalidateVaultPathCaches();
-}
-
 function privacyStatuses(): { path: string; private: boolean; locked: boolean }[] {
-  return allVaultRoots().map((vaultPath) => ({ path: vaultPath, ...privacyStatus(vaultPath) }));
+  return [configuredDiaryVaultPath()].map((vaultPath) => ({ path: vaultPath, ...privacyStatus(vaultPath) }));
 }
 
 // Watcher-driven notifications for private vaults: file contents stay
@@ -1309,25 +1321,24 @@ function requireVaultRoot(vaultPath: string): void {
 
 // ---- PDF library ----
 
-function pdfCoverDir(): string {
-  const dir = path.join(app.getPath("userData"), "pdf-covers");
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
-function pdfCoverFile(id: number): string {
-  return path.join(pdfCoverDir(), `${id}.jpg`);
+function pdfCoverFile(id: number, custom = false, version = 0): string {
+  return attachments.cover(id, custom, version);
 }
 
 function removePdfCoverFile(id: number): void {
-  try { fs.unlinkSync(pdfCoverFile(id)); } catch { /* already gone */ }
+  try { fs.unlinkSync(pdfCoverFile(id, true)); } catch { /* already gone */ }
 }
 
 const pdfRepo = new PdfRepo({
+  validateFile: (repo, file) => attachments.validatePdf(repo, file),
+  requireStorage,
   isDirectory: isValidVaultDir,
   focusIntervals: { watched: FOCUS_SAFETY_INTERVAL, unwatched: FOCUS_SCAN_INTERVAL },
-  removeCover: removePdfCoverFile,
-  notify: (repo, changes) => { mainWindow?.webContents.send("pdf:updated", repo, changes); },
+  removeCover: () => { /* Retain custom covers until explicitly reset. */ },
+  notify: (repo, changes) => {
+    if (!changes) relationsChanged();
+    mainWindow?.webContents.send("pdf:updated", repo, changes);
+  },
 });
 
 // ---- IPC Handlers ----
@@ -1352,7 +1363,7 @@ const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
 function attachmentTarget(vaultPath: string, safeExt: string): { filePath: string; ref: string } {
   const relDir = resolveAttachmentsDir();
-  const dir = path.join(vaultPath, ...relDir.split("/"));
+  const dir = attachments.attachments(vaultPath);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -1372,7 +1383,7 @@ function attachmentTarget(vaultPath: string, safeExt: string): { filePath: strin
 // vault-relative ref (forward slashes).
 function persistAttachment(vaultPath: string, safeExt: string, data: Buffer): string {
   const { filePath, ref } = attachmentTarget(vaultPath, safeExt);
-  fs.writeFileSync(filePath, data);
+  fs.writeFileSync(filePath, data, { flag: "wx" });
   return ref;
 }
 
@@ -1388,7 +1399,7 @@ function persistPrivateAttachment(vaultPath: string, safeExt: string, data: Buff
 // Absolute attachment folder of one vault, resolved from the same sanitized
 // relative setting the paste/save path uses.
 function attachmentsDirOf(vaultPath: string): string {
-  return path.join(vaultPath, ...resolveAttachmentsDir().split("/"));
+  return attachments.attachments(vaultPath, false);
 }
 
 // The cleaner only ever touches files this function names, so the folder
@@ -1403,25 +1414,10 @@ const attachmentGcDeps: AttachmentGcDeps = {
       ? withVaultKey(vaultPath, (dek) => readEncryptedText(notePath, dek))
       : fs.promises.readFile(notePath, "utf-8")
   ),
-  trash: (filePath) => shell.trashItem(filePath),
+  trash: (filePath) => { requireStorage(); return shell.trashItem(filePath); },
   pathKey: normalizePathKey,
   isInside: isPathInside,
 };
-
-// Legacy note-vault folders are still needed for vault encryption.
-function resolveCanvasDir(vaultPath: string): string {
-  if (isCanvasRoot(vaultPath)) return whiteboardsRoot();
-  const raw = (getSetting("canvas_dir") ?? "").replace(/\\/g, "/").trim();
-  const segs = raw.split("/").filter((s) => s && s !== ".");
-  if (segs.length === 0 || segs.includes("..") || path.isAbsolute(raw) || /^[a-zA-Z]:/.test(raw)) {
-    return path.join(vaultPath, "canvases");
-  }
-  return path.join(vaultPath, ...segs);
-}
-
-function isAllowedCanvasPath(vaultPath: string, filePath: string): boolean {
-  return isPathInside(resolveCanvasDir(vaultPath), filePath);
-}
 
 function canvasTitle(filePath: string): string {
   return path.basename(filePath).replace(/\.json$/i, "");
@@ -1432,6 +1428,7 @@ function renameVaultFile<T>(
   renamePath: (file: T, from: string, to: string) => T,
 ): void {
   if (newPath === oldPath) return;
+  requireStorage().relative(newPath);
   const file = readSidecar<T>(vaultPath, sidecar);
   const relative = (filePath: string) => path.relative(vaultPath, filePath).replace(/\\/g, "/");
   const updated = file && renamePath(file, relative(oldPath), relative(newPath));
@@ -1444,40 +1441,29 @@ function renameVaultFile<T>(
   }
 }
 
-// Every canvas read/write must resolve to a .json file inside the owning
-// vault's canvas folder.
+// Whiteboards are direct JSON children of the managed Whiteboards directory.
 function assertCanvasFile(filePath: string): string {
   const vaultPath = findOwningVault(filePath, true);
   if (!vaultPath || !isCanvasRoot(vaultPath) || !isCanvasRoot(path.dirname(filePath)) || fs.lstatSync(filePath).isSymbolicLink()) {
     throw new Error("CANVAS_OUTSIDE_VAULT");
   }
   if (!filePath.toLowerCase().endsWith(".json")) throw new Error("CANVAS_INVALID");
-  if (!isAllowedCanvasPath(vaultPath, filePath)) {
-    throw new Error("CANVAS_OUTSIDE_VAULT");
-  }
   return vaultPath;
 }
 
-function listCanvasFiles(vaultPath: string): CanvasFile[] {
-  const files = new Map<string, CanvasFile>();
-  const addDir = (dir: string) => {
-    if (!fs.existsSync(dir)) return;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (!entry.isFile() || !entry.name.toLowerCase().endsWith(".json")) continue;
-      const filePath = path.join(dir, entry.name);
-      files.set(normalizePathKey(filePath), {
-        path: filePath,
-        title: canvasTitle(filePath),
-        modifiedAt: fs.statSync(filePath).mtimeMs,
-      });
-    }
-  };
-
-  addDir(resolveCanvasDir(vaultPath));
-  return Array.from(files.values()).sort((a, b) => b.modifiedAt - a.modifiedAt);
+function listCanvasFiles(): CanvasFile[] {
+  const dir = whiteboardsRoot();
+  const files: CanvasFile[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || entry.name.startsWith(".") || !entry.name.toLowerCase().endsWith(".json")) continue;
+    const filePath = path.join(dir, entry.name);
+    files.push({ path: filePath, title: canvasTitle(filePath), modifiedAt: fs.statSync(filePath).mtimeMs });
+  }
+  return files.sort((a, b) => b.modifiedAt - a.modifiedAt);
 }
 
 function uniqueCanvasName(dir: string, title: string): { path: string; title: string } {
+  if (title.trim().startsWith(".")) throw new Error("INVALID_NAME");
   const safeName = title.trim().replace(/[<>:"/\\|?*]/g, "-") || "Untitled";
   let fileName = `${safeName}.json`;
   let filePath = path.join(dir, fileName);
@@ -1493,6 +1479,7 @@ function uniqueCanvasName(dir: string, title: string): { path: string; title: st
 // Index a vault at most once per app run; concurrent callers share the scan.
 // Private vaults are never indexed, so this only counts their files.
 async function ensureVaultIndex(vaultPath: string): Promise<number> {
+  requireNoteVaultRoot(vaultPath);
   // The diary root is a private-only store and never enters the note index.
   if (isDiaryVaultRoot(vaultPath)) {
     throw new Error("DIARY_VAULT_NOT_LIBRARY");
@@ -1518,6 +1505,8 @@ async function ensureVaultIndex(vaultPath: string): Promise<number> {
     const topology = scanTopologyVersion;
     const { upsert, deletePaths, totalCount } = await scanVaultIncremental(vaultPath, exclusionRoots());
     if (topology !== scanTopologyVersion || isDiaryVaultRoot(vaultPath)) return totalCount;
+    requireStorage();
+    requireNoteVaultRoot(vaultPath);
     syncVaultNotes(vaultPath, upsert, deletePaths);
     vaultScanDone.set(key, totalCount);
     return totalCount;
@@ -1538,6 +1527,7 @@ async function createNoteFile(
   const isPrivate = isPrivateVault(vaultPath);
   if (isPrivate) requireUnlocked(vaultPath);
   if (!isPathInside(vaultPath, targetDir)) throw new Error("NOTE_OUTSIDE_VAULT");
+  if (title.trim().startsWith(".")) throw new Error("INVALID_NAME");
   const safeName = title.trim().replace(/[<>:"/\\|?*]/g, "-") || "Untitled";
   if (!fs.existsSync(targetDir)) fs.mkdirSync(targetDir, { recursive: true });
   let fileName = `${safeName}.md`;
@@ -1548,6 +1538,7 @@ async function createNoteFile(
     filePath = path.join(targetDir, fileName);
     counter++;
   }
+  requireStorage().relative(filePath);
   const finalTitle = counter > 1 ? `${safeName} ${counter - 1}` : safeName;
   const content = `# ${finalTitle}\n\n`;
   if (isPrivate) {
@@ -1565,8 +1556,8 @@ async function createNoteFile(
       };
     });
   }
-  const now = new Date().toISOString();
-  fs.writeFileSync(filePath, content, "utf-8");
+  fs.writeFileSync(filePath, content, { flag: "wx", flush: true });
+  const now = fs.statSync(filePath).mtime.toISOString();
   const tags = Array.from(extractTags(content)).join(" ");
   const note = insertNote({
     vault_path: vaultPath,
@@ -1586,26 +1577,11 @@ async function createNoteFile(
   return note;
 }
 
-async function createCanvasFile(
-  vaultPath: string,
-  dir: string,
-  title: string,
-  templateJson: string,
-): Promise<CanvasFile> {
-  if (!isPathInside(vaultPath, dir)) throw new Error("CANVAS_OUTSIDE_VAULT");
-  if (isPrivateVault(vaultPath)) {
-    requireUnlocked(vaultPath);
-    markPrivateWrite(vaultPath);
-    return withVaultKey(vaultPath, async (dek) => {
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      const target = uniqueCanvasName(dir, title);
-      const { mtimeMs } = await writeEncryptedFile(target.path, dek, templateJson);
-      return { path: target.path, title: target.title, modifiedAt: mtimeMs };
-    });
-  }
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+function createCanvasFile(title: string, templateJson: string): CanvasFile {
+  const dir = whiteboardsRoot();
   const target = uniqueCanvasName(dir, title);
-  fs.writeFileSync(target.path, templateJson, "utf-8");
+  requireStorage().relative(target.path);
+  fs.writeFileSync(target.path, templateJson, { encoding: "utf-8", flag: "wx" });
   const stat = fs.statSync(target.path);
   return { path: target.path, title: target.title, modifiedAt: stat.mtimeMs };
 }
@@ -1624,7 +1600,7 @@ function diaryVaultStateSnapshot(vaultPath = configuredDiaryVaultPath()): DiaryV
     exists,
     private: privateFlag,
     locked: privateFlag && !isUnlocked(target),
-    looksEncrypted: exists && !privateFlag && looksLikeEncryptedDiary(target),
+    looksEncrypted: exists && !privateFlag && fs.readdirSync(target).length > 0,
   };
 }
 
@@ -1644,115 +1620,6 @@ function clearScanStateForPath(vaultPath: string): void {
   unwatchVault(vaultPath);
 }
 
-function detachDiaryPath(vaultPath: string): void {
-  if (!vaultPath) return;
-  clearScanStateForPath(vaultPath);
-  purgeVaultNotes(vaultPath);
-  purgeNotesInsidePath(vaultPath);
-  forgetDiaryVaultCache(vaultPath);
-  // The detached store is no longer reachable from the UI; do not keep its
-  // decrypted key alive in the main process.
-  void dropSession(vaultPath).catch(() => { /* already locked */ });
-  if (diaryWatchedPath && normalizeVaultPath(diaryWatchedPath) === normalizeVaultPath(vaultPath)) {
-    diaryWatchedPath = null;
-  }
-}
-
-function applyDiaryVaultSetting(raw: string): DiaryVaultConfigResult {
-  const next = String(raw ?? "").trim();
-  const previousPath = configuredDiaryVaultPath();
-
-  if (!next) {
-    if (previousPath) detachDiaryPath(previousPath);
-    setSetting("growth_diary_vault", "");
-    invalidateVaultPathCaches();
-    scanTopologyVersion += 1;
-    rewatchAllWatchedVaults();
-    syncDiaryWatcher();
-    const state = diaryVaultStateSnapshot();
-    if (previousPath) {
-      mainWindow?.webContents.send("diary:vault-changed", { previousPath, state } satisfies DiaryVaultChange);
-    }
-    return { ok: true, state };
-  }
-
-  if (!path.isAbsolute(next) || !isValidVaultDir(next)) {
-    return { ok: false, code: "NOT_FOUND", looksEncrypted: false };
-  }
-
-  const nextKey = normalizeVaultPath(next);
-  const noteVaults = registeredVaultPaths();
-  if (noteVaults.some((vaultPath) => normalizeVaultPath(vaultPath) === nextKey)) {
-    return { ok: false, code: "CONFLICTS_NOTE_VAULT", looksEncrypted: false };
-  }
-  if (noteVaults.some((vaultPath) => isPathInside(next, vaultPath))) {
-    return { ok: false, code: "CONTAINS_NOTE_VAULT", looksEncrypted: false };
-  }
-  if (
-    previousPath
-    && nextKey !== normalizeVaultPath(previousPath)
-    && (isPathInside(previousPath, next) || isPathInside(next, previousPath))
-  ) {
-    return { ok: false, code: "NESTED_DIARY", looksEncrypted: false };
-  }
-  if (!isPrivateVault(next)) {
-    return {
-      ok: false,
-      code: "NOT_PRIVATE",
-      looksEncrypted: looksLikeEncryptedDiary(next),
-    };
-  }
-
-  setSetting("growth_diary_vault", next);
-  invalidateVaultPathCaches();
-  scanTopologyVersion += 1;
-
-  const samePath = Boolean(previousPath && normalizeVaultPath(previousPath) === nextKey);
-  if (!samePath) {
-    if (previousPath) detachDiaryPath(previousPath);
-    // A folder can arrive with stale rows (it used to be a note vault or a
-    // parent scan attributed its children to itself); start the diary index
-    // clean. Re-selecting the same path must not wipe the activity sidecar.
-    clearScanStateForPath(next);
-    purgeVaultNotes(next);
-    purgeNotesInsidePath(next);
-    forgetDiaryVaultCache(next);
-  }
-  rewatchAllWatchedVaults();
-  syncDiaryWatcher();
-
-  const state = diaryVaultStateSnapshot();
-  mainWindow?.webContents.send("diary:vault-changed", { previousPath, state } satisfies DiaryVaultChange);
-  return { ok: true, state };
-}
-
-function reconcileDiaryVaultRegistry(): void {
-  const diaryPath = configuredDiaryVaultPath();
-  if (!diaryPath) return;
-  try {
-    const raw = getSetting("vault_paths");
-    const parsed = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(parsed)) {
-      const next = parsed.filter((entry: unknown) => {
-        const candidate = (entry as { path?: unknown } | null)?.path;
-        return !(typeof candidate === "string" && isPathInside(diaryPath, candidate));
-      });
-      if (next.length !== parsed.length) {
-        setSetting("vault_paths", JSON.stringify(next));
-      }
-    }
-  } catch {
-    // A malformed list must not block startup; other guards filter at read time.
-  }
-  invalidateVaultPathCaches();
-  scanTopologyVersion += 1;
-  // Purge note-index rows and scan caches, but keep the diary activity sidecar
-  // and any live session: this path is still the configured store.
-  clearScanStateForPath(diaryPath);
-  purgeVaultNotes(diaryPath);
-  purgeNotesInsidePath(diaryPath);
-}
-
 function diaryOwnsFile(root: string, file: string): boolean {
   const owner = findOwningVault(file);
   return owner !== null && normalizePathKey(owner) === normalizePathKey(root);
@@ -1761,19 +1628,27 @@ function diaryOwnsFile(root: string, file: string): boolean {
 const mobileSync = new MobileSyncServer({
   diary: new DiarySync({
     root: () => {
+      requireStorage();
       const root = configuredDiaryVaultPath();
       requireDiaryReady(root);
       return root;
     },
     owns: diaryOwnsFile,
     attachments: resolveAttachmentsDir,
-    resolvePhoto: (root, ref, file) => resolveVaultAsset(root, ref, path.dirname(file)),
+    resolvePhoto: async (root, ref, file) => {
+      const target = await resolveVaultAsset(root, ref, path.dirname(file));
+      requireDiaryReady(root);
+      if (!target || !isPathInside(attachments.attachments(root, false), target)
+        || !isImageFileName(target)) return null;
+      return target;
+    },
     changed: (root) => {
       markPrivateWrite(root);
       mainWindow?.webContents.send("vault:updated", root);
     },
   }),
   tasks: () => {
+    requireStorage();
     const { open, completed } = getGrowthTasks(50);
     const project = (items: typeof open) => items.map(mobileTaskSnapshot);
     const grouped = bucketGrowthTasks(open);
@@ -1790,11 +1665,13 @@ const mobileSync = new MobileSyncServer({
     };
   },
   addTask: (operation, title, completed, scheduledDate) => {
+    requireStorage();
     const { changed, task } = recordMobileTask(operation, title, completed, scheduledDate);
     if (changed) mainWindow?.webContents.send("mobile-sync:tasks-changed");
     return task;
   },
   changeTask: (input) => {
+    requireStorage();
     const result = applyMobileTaskMutation(input);
     if (result.changed) mainWindow?.webContents.send("mobile-sync:tasks-changed");
     return result;
@@ -1818,13 +1695,10 @@ const mobileSync = new MobileSyncServer({
 });
 
 async function syncGrowthSeasons(): Promise<void> {
-  prepareGrowthSeasons(() => {
-    const file = path.join(growthBackupsDir(), `growth-before-season-${randomUUID()}.json`);
-    publishGrowthBackup(file, prepareGrowthBackup().raw);
-  });
+  ensureCurrentGrowthSeason();
   const today = growthTodayKey();
   const diary = diaryVaultStateSnapshot();
-  if (!diary.path) return settleExpiredGrowthSeasons(today);
+  if (!diary.path || (diary.exists && !diary.private && !diary.looksEncrypted)) return settleExpiredGrowthSeasons(today);
   if (!diary.private) return; // Disconnected vault: retry before freezing totals.
   const { ranges, credited } = getGrowthDiaryRankWindow(today);
   if (!ranges.length) return;
@@ -1855,12 +1729,56 @@ async function syncGrowthSeasons(): Promise<void> {
   }
 }
 
+const businessIpc = ipcMain;
 function registerIpcHandlers(): void {
+  const ipcMain = {
+    handle(channel: string, listener: Parameters<typeof businessIpc.handle>[1]) {
+      businessIpc.handle(channel, (event, ...args) => {
+        if (!channel.startsWith("window:")) {
+          const root = requireStorage();
+          if (["vault:make-private", "vault:change-password", "vault:unlock", "vault:lock"].includes(channel)) {
+            if (args[0] !== configuredDiaryVaultPath()) throw new Error("DIARY_ONLY");
+            root.resolve("Diary/.vault-meta/private.json");
+            if (channel !== "vault:make-private") requireDiaryVaultRoot(args[0]);
+            else if (isPrivateVault(args[0])) throw new Error("DIARY_ALREADY_PRIVATE");
+          }
+          if (channel === "vault:save-note" || channel === "vault:read-note") {
+            const file = args[0];
+            const owner = findOwningVault(file);
+            if (!owner || !file.endsWith(".md") || path.relative(owner, file).split(path.sep).some(part => part.startsWith("."))) {
+              throw new Error("INVALID_NOTE");
+            }
+            if (isDiaryVaultRoot(owner)) {
+              const date = path.basename(file, ".md");
+              if (!isDiaryDate(date) || normalizePathKey(file) !== normalizePathKey(syncedDiaryPath(owner, date))) throw new Error("INVALID_DIARY");
+            }
+          }
+        }
+        return tracked(Promise.resolve(listener(event, ...args)));
+      });
+    },
+  };
   ipcMain.handle("mobile-sync:status", () => mobileSync.status());
   ipcMain.handle("mobile-sync:pair", (_e, address: string) => mobileSync.makePairing(address));
   ipcMain.handle("mobile-sync:revoke", () => mobileSync.revoke());
 
   // Vault notes
+  ipcMain.handle("vault:create-managed", async (_e, name: string, copy: boolean) => {
+    if (!activeRoot || !managedSettings || !mainWindow || typeof name !== "string") throw new Error("INVALID_LIBRARY");
+    const target = managedSettings.library(name.trim());
+    if (copy) {
+      const result = await dialog.showOpenDialog(mainWindow, { properties: ["openDirectory"] });
+      if (result.canceled) return null;
+      await copyLibrary(activeRoot, result.filePaths[0], target);
+    } else if (!fs.existsSync(target)) {
+      fs.mkdirSync(target);
+    } else if (!fs.statSync(target).isDirectory() || registeredVaultPaths().some(p => normalizePathKey(p) === normalizePathKey(target))) {
+      throw new Error("LIBRARY_EXISTS");
+    }
+    attachments.attachments(target);
+    return target;
+  });
+
   ipcMain.handle("vault:set-path", (_e, vaultPath: string) => ensureVaultIndex(vaultPath));
 
   function objectScope(location: FileObjectLocation, ref?: FileObjectRef, all = false): Scope | null {
@@ -1871,6 +1789,9 @@ function registerIpcHandlers(): void {
     const roots = kind === "pdf" ? (repo ? [repo] : []) : kind === "canvas" ? [whiteboardsRoot()] : registeredVaultPaths();
     const allowed = (root: string, file: string) => {
       if (exclusionRoots().some(excluded => isPathInside(excluded, file))) return false;
+      if (kind === "pdf") {
+        try { attachments.validatePdf(root, file === root ? undefined : file); } catch { return false; }
+      }
       const owner = kind === "pdf" ? pdfRepo.activeRoot
         : kind === "canvas" ? findOwningVault(file, true) : findOwningNoteVault(file);
       return !!owner && normalizePathKey(owner) === normalizePathKey(root) && !isPrivateVault(root);
@@ -1893,44 +1814,30 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle("objects:relations", async (_event, target: ObjectTarget, rebuild: boolean) => {
     const topology = scanTopologyVersion;
+    const access = relationScopeRevision();
+    const started = performance.now();
+    if (relationScope("canvas").roots.length) watchRelationBoards(whiteboardsRoot());
     const scans = await Promise.allSettled(relationScope("note").roots.map(root => {
       if (rebuild === true) vaultScanDone.delete(normalizePathKey(root));
       return ensureVaultIndex(root);
     }));
-    if (topology !== scanTopologyVersion) throw Error("STALE_QUERY");
+    if (access !== relationScopeRevision() || topology !== scanTopologyVersion) throw Error("STALE_QUERY");
     const result = await queryRelations(target, rebuild === true, relationScope,
-      () => listCanvasFiles(whiteboardsRoot()));
-    if (scans.some(scan => scan.status === "rejected")) result.incomplete = true;
+      () => listCanvasFiles());
+    if (access !== relationScopeRevision() || topology !== scanTopologyVersion) throw Error("STALE_QUERY");
+    if (process.env.ISLAND_RELATION_STATS) console.info("[relations] request", {
+      rebuild, ms: performance.now() - started,
+    });
+    if (scans.some(scan => scan.status === "rejected")) {
+      result.incomplete = true;
+      invalidateRelations();
+    }
     return result;
   });
 
   ipcMain.handle("objects:relate", async (_event, a: string, b: string, remove: boolean) => {
     if (typeof remove !== "boolean" || !await relationResolver(relationScope).validPair([a, b])) throw Error("INVALID_RELATION");
-    return changeRelations([[a, b]], remove);
-  });
-
-  ipcMain.handle("objects:relation-backup", async (_event, operation: "export" | "import", title: string) => {
-    if (!mainWindow || typeof title !== "string") return null;
-    const options = { title, filters: [{ name: "JSON", extensions: ["json"] }] };
-    if (operation === "export") {
-      const result = await dialog.showSaveDialog(mainWindow, { ...options, defaultPath: "island-relations.json" });
-      if (result.canceled || !result.filePath) return null;
-      const topology = scanTopologyVersion;
-      const resolver = relationResolver(relationScope);
-      const pairs: [string, string][] = [];
-      for (const pair of relationPairs()) if (await resolver.validPair(pair)) pairs.push(pair);
-      if (topology !== scanTopologyVersion) throw Error("STALE_QUERY");
-      publishGrowthBackup(result.filePath, JSON.stringify({ format: "island-relations", version: 1, pairs }, null, 2));
-      return pairs.length;
-    }
-    if (operation !== "import") throw Error("INVALID_OPERATION");
-    const result = await dialog.showOpenDialog(mainWindow, { ...options, properties: ["openFile"] });
-    if (result.canceled || !result.filePaths.length) return null;
-    const data = JSON.parse(await fs.promises.readFile(result.filePaths[0], "utf8"));
-    if (data?.format !== "island-relations" || data.version !== 1 || !Array.isArray(data.pairs)
-      || !data.pairs.every((pair: unknown) => Array.isArray(pair) && pair.length === 2 && pair[0] !== pair[1]
-        && pair.every(uri => typeof uri === "string" && parseObjectUri(uri)))) throw Error("INVALID_BACKUP");
-    return changeRelations(data.pairs);
+    return changeRelation(a, b, remove);
   });
 
   ipcMain.handle("objects:resolve-file", (_event, location: FileObjectLocation, ref?: FileObjectRef) => {
@@ -1964,7 +1871,7 @@ function registerIpcHandlers(): void {
       if (note) {
         if (path.relative(owner, file).split(path.sep).slice(0, -1).some(part => part.startsWith("."))) return null;
       } else if (!file.toLowerCase().endsWith(".json")
-        || normalizePathKey(path.dirname(file)) !== normalizePathKey(resolveCanvasDir(owner))) return null;
+        || !isCanvasRoot(path.dirname(file))) return null;
       const stat = await fs.promises.lstat(file).catch(() => null);
       return stat?.isFile() ? { path: file, title: note ? path.basename(file, ".md") : canvasTitle(file) } : null;
     }));
@@ -1992,6 +1899,7 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle("vault:list-brief", async (_e, vaultPath: string) => {
+    requireNoteVaultRoot(vaultPath);
     // Link resolution and embed caches need a final list. The visible library
     // can use the earlier snapshot via indexFirst while this scan is pending.
     const pending = vaultScanInFlight.get(normalizePathKey(vaultPath));
@@ -2028,6 +1936,7 @@ function registerIpcHandlers(): void {
   // Search never touches private vaults — no index, no plaintext, no titles.
   ipcMain.handle("vault:search", (_e, vaultPath: string, query: string) => {
     if (isDiaryVaultRoot(vaultPath)) throw new Error("DIARY_VAULT_NOT_LIBRARY");
+    requireNoteVaultRoot(vaultPath);
     if (isPrivateVault(vaultPath)) return [];
     return searchNotes(vaultPath, query, searchResultLimit());
   });
@@ -2036,6 +1945,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle("vault:delete-notes", (_e, paths: string[]) => {
     for (const p of paths) {
       const owner = findOwningVault(p);
+      if (!owner || isDiaryVaultRoot(owner)) throw new Error("INVALID_NOTE");
       if (owner) {
         if (isDiaryVaultRoot(owner)) requireDiaryReady(owner);
         else requireUnlocked(owner);
@@ -2061,6 +1971,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle("vault:rename-note", async (_e, vaultPath: string, oldPath: string, newTitle: string) => {
     if (isDiaryVaultRoot(vaultPath)) throw new Error("DIARY_VAULT_NO_NOTES");
     requireNoteVaultRoot(vaultPath);
+    if (!oldPath.endsWith(".md") || path.relative(vaultPath, oldPath).split(path.sep).some(part => part.startsWith("."))) throw new Error("INVALID_NOTE");
     const oldOwner = findOwningVault(oldPath);
     if (
       !oldOwner
@@ -2071,6 +1982,7 @@ function registerIpcHandlers(): void {
     }
     const isPrivate = isPrivateVault(vaultPath);
     if (isPrivate) requireUnlocked(vaultPath);
+    if (newTitle.trim().startsWith(".")) throw new Error("INVALID_NAME");
     const safeName = newTitle.trim().replace(/[<>:"/\\|?*]/g, "-") || "Untitled";
     const dir = path.dirname(oldPath);
     let newPath = path.join(dir, `${safeName}.md`);
@@ -2080,6 +1992,7 @@ function registerIpcHandlers(): void {
       counter++;
     }
     const finalTitle = counter > 1 ? `${safeName} ${counter - 1}` : safeName;
+    requireStorage().relative(newPath);
     if (!isPrivate) prepareLinkedEdit(vaultPath, oldPath);
     renameVaultFile<NoteCollectionsFile>(vaultPath, oldPath, newPath, "collections.json", renameNoteCollectionPath);
     if (isPrivate) {
@@ -2115,7 +2028,7 @@ function registerIpcHandlers(): void {
     const vaultPath = findOwningVault(filePath);
     if (!vaultPath) throw new Error("NOTE_OUTSIDE_VAULT");
     if (isDiaryVaultRoot(vaultPath)) requireDiaryReady(vaultPath);
-    if (isPrivateVault(vaultPath)) {
+    if (isDiaryVaultRoot(vaultPath) || isPrivateVault(vaultPath)) {
       return withVaultKey(vaultPath, async (dek) => {
         const content = await readEncryptedText(filePath, dek);
         const stat = await fs.promises.stat(filePath);
@@ -2172,14 +2085,40 @@ function registerIpcHandlers(): void {
         return { modified_at };
       });
     }
-    prepareLinkedEdit(vaultPath, filePath);
-    await fs.promises.writeFile(filePath, content, "utf-8");
+    {
+      const root = requireStorage();
+      requireNoteVaultRoot(vaultPath);
+      const before = fs.statSync(filePath, { bigint: true });
+      const temp = path.join(path.dirname(filePath), ".island-save-" + randomUUID() + ".tmp");
+      const handle = await fs.promises.open(temp, "wx", Number(before.mode & 0o777n));
+      try {
+        try {
+          await handle.writeFile(content, "utf8");
+          await handle.sync();
+        } finally { await handle.close(); }
+        requireStorage();
+        if (findOwningNoteVault(filePath) !== vaultPath || isPrivateVault(vaultPath)) throw Error("NOTE_OUTSIDE_VAULT");
+        root.relative(temp);
+        const current = fs.statSync(filePath, { bigint: true });
+        if (current.dev !== before.dev || current.ino !== before.ino || current.ctimeNs !== before.ctimeNs) {
+          throw Error("DOCUMENT_CHANGED_DURING_SAVE");
+        }
+        prepareLinkedEdit(vaultPath, filePath);
+        replaceDocument(vaultPath, temp, filePath);
+      } catch (error) {
+        root.check();
+        root.relative(temp);
+        await fs.promises.unlink(temp).catch(() => {});
+        throw error;
+      }
+    }
     trackLinkedFile(vaultPath, filePath, content);
     // Store the file's real mtime so the watcher's incremental scan compares
     // equal and skips re-reading — no save→rescan→vault-updated loop
     const stat = await fs.promises.stat(filePath);
     const modified_at = stat.mtime.toISOString();
     const tags = Array.from(extractTags(content)).join(" ");
+    requireStorage();
     syncVaultNotes(vaultPath, [{
       path: filePath,
       title: path.basename(filePath).replace(/\.md$/i, ""),
@@ -2205,16 +2144,23 @@ function registerIpcHandlers(): void {
     return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   });
 
+  function requireAttachmentOwner(vaultPath: string) {
+    const owner = findOwningVault(vaultPath, true);
+    if (!owner || normalizePathKey(owner) !== normalizePathKey(vaultPath)) throw new Error("INVALID_OWNER");
+    if (isDiaryVaultRoot(owner)) requireDiaryReady(owner);
+    else if (!isCanvasRoot(owner)) requireNoteVaultRoot(owner);
+  }
+
   // Pasted editor images → <vault>/<attachments_dir>/<YYYY-MM-DD-HHmmss>.<ext>.
   // Space-free names keep standard ![](path) links clean (no <> wrapping).
   // Returns the vault-relative ref (forward slashes).
   ipcMain.handle("vault:save-attachment", async (_e, vaultPath: string, ext: string, data: Uint8Array) => {
-    if (!findOwningVault(vaultPath)) throw new Error("NOTE_OUTSIDE_VAULT");
-    if (isDiaryVaultRoot(vaultPath)) requireDiaryReady(vaultPath);
+    requireAttachmentOwner(vaultPath);
     const safeExt = ext.toLowerCase().replace(/[^a-z0-9]/g, "");
     if (!ASSET_MIME[safeExt]) throw new Error("UNSUPPORTED_TYPE");
+    if (data.byteLength > MAX_ATTACHMENT_BYTES) throw new Error("FILE_TOO_LARGE");
     const bytes = Buffer.from(data);
-    if (isPrivateVault(vaultPath)) {
+    if (isDiaryVaultRoot(vaultPath) || isPrivateVault(vaultPath)) {
       requireUnlocked(vaultPath);
       return persistPrivateAttachment(vaultPath, safeExt, bytes);
     }
@@ -2224,8 +2170,7 @@ function registerIpcHandlers(): void {
   // "Insert image" picks a file from disk and copies it into the vault, so the
   // note gets the same ![[...]] ref a paste would produce.
   ipcMain.handle("vault:pick-attachment", async (_e, vaultPath: string) => {
-    if (!findOwningVault(vaultPath)) throw new Error("NOTE_OUTSIDE_VAULT");
-    if (isDiaryVaultRoot(vaultPath)) requireDiaryReady(vaultPath);
+    requireAttachmentOwner(vaultPath);
     if (isPrivateVault(vaultPath)) requireUnlocked(vaultPath);
     if (!mainWindow) return null;
     const imageExts = Object.keys(ASSET_MIME).filter((ext) => ASSET_MIME[ext].startsWith("image/"));
@@ -2241,31 +2186,61 @@ function registerIpcHandlers(): void {
     const stat = await fs.promises.stat(source);
     if (stat.size > MAX_ATTACHMENT_BYTES) throw new Error("FILE_TOO_LARGE");
     const bytes = await fs.promises.readFile(source);
-    if (isPrivateVault(vaultPath)) return persistPrivateAttachment(vaultPath, ext, bytes);
+    requireAttachmentOwner(vaultPath);
+    if (isDiaryVaultRoot(vaultPath) || isPrivateVault(vaultPath)) return persistPrivateAttachment(vaultPath, ext, bytes);
     return persistAttachment(vaultPath, ext, bytes);
   });
 
   // One-click cleanup of images no note references any more. This pass only
   // reports; the diary store is excluded (private root, no library index).
-  ipcMain.handle("vault:scan-attachment-orphans", async () => {
+  let preview = new Map<string, string>();
+  async function scanManagedAttachments() {
+    if (!attachments || !activeRoot) throw Error("ROOT_UNAVAILABLE");
     const vaults: AttachmentVaultScan[] = [];
-    for (const vaultPath of registeredVaultPaths()) {
+    const roots = registeredVaultPaths();
+    const inventory = await attachments.inventory(roots, mediaOwner,
+      new Set(pdfRepo.list().filter(doc => doc.coverCustom).map(doc => doc.id + ".jpg")),
+      JSON.stringify([getGrowthState(), getGrowthTasks()]));
+    for (const vaultPath of roots) {
       if (isDiaryVaultRoot(vaultPath) || !isValidVaultDir(vaultPath)) continue;
-      vaults.push(await scanAttachmentOrphans(attachmentGcDeps, vaultPath));
+      if (inventory.incomplete) {
+        vaults.push({ vaultPath, files: [], skippedRecent: 0, noteCount: 0, skipped: "unreadable" });
+        continue;
+      }
+      const scan = await scanAttachmentOrphans(attachmentGcDeps, vaultPath);
+      scan.files = scan.files.filter(file => inventory.snapshots.has(file.path));
+      vaults.push(scan);
     }
-    return {
+    const result = {
+      canTrash: !inventory.incomplete && !attachments.drafts.size && !vaults.some(v => v.skipped),
       vaults,
+      usage: inventory.usage,
       totalFiles: vaults.reduce((sum, vault) => sum + vault.files.length, 0),
       totalBytes: vaults.reduce(
         (sum, vault) => sum + vault.files.reduce((bytes, file) => bytes + file.size, 0),
         0,
       ),
     } satisfies AttachmentScanResult;
+    return { result, snapshots: inventory.snapshots };
+  }
+  ipcMain.handle("vault:scan-attachment-orphans", async () => {
+    preview.clear();
+    const { result, snapshots } = await scanManagedAttachments();
+    preview = new Map(result.vaults.flatMap(v => v.files.map(f => [f.path, snapshots.get(f.path)!] as const)));
+    return result;
   });
 
   // Deletion re-scans each owning vault inside `trashAttachmentOrphans`, so a
   // note edited after the preview keeps its images.
   ipcMain.handle("vault:trash-attachment-orphans", async (_e, paths: string[]) => {
+    if (_e.sender !== mainWindow?.webContents) throw new Error("UNAUTHORIZED");
+    const prior = preview;
+    preview = new Map();
+    const { result: fresh, snapshots } = await scanManagedAttachments();
+    const eligible = new Set(fresh.vaults.flatMap(v => v.files.map(f => f.path)));
+    if (!fresh.canTrash || !Array.isArray(paths) || paths.some(file => !eligible.has(file) || !prior.has(file) || prior.get(file) !== snapshots.get(file))) {
+      throw Error("ATTACHMENT_PREVIEW_CHANGED");
+    }
     const byVault = new Map<string, string[]>();
     for (const filePath of Array.isArray(paths) ? paths : []) {
       const owner = findOwningNoteVault(filePath);
@@ -2277,7 +2252,21 @@ function registerIpcHandlers(): void {
     const total: AttachmentTrashResult = { trashed: 0, failed: 0, freedBytes: 0 };
     for (const [vaultPath, list] of byVault) {
       requireUnlocked(vaultPath);
-      const result = await trashAttachmentOrphans(attachmentGcDeps, vaultPath, list);
+      const result = await trashAttachmentOrphans({
+        ...attachmentGcDeps,
+        trash: async file => {
+          requireStorage();
+          requireNoteVaultRoot(vaultPath);
+          if (!activeRoot) throw Error("ROOT_UNAVAILABLE");
+          activeRoot.relative(file);
+          const stat = fs.lstatSync(file);
+          const id = physicalId(file);
+          if (!id || attachments.drafts.size || !prior.get(file)?.startsWith([id, stat.size, stat.mtimeMs, ""].join(":"))) {
+            throw Error("ATTACHMENT_PREVIEW_CHANGED");
+          }
+          await attachmentGcDeps.trash(file);
+        },
+      }, vaultPath, list);
       total.trashed += result.trashed;
       total.failed += result.failed;
       total.freedBytes += result.freedBytes;
@@ -2289,41 +2278,22 @@ function registerIpcHandlers(): void {
   ipcMain.handle("whiteboards:root", () => whiteboardsRoot());
 
   const requireCanvasRoot = (root: string) => {
-    if (!isCanvasRoot(root)) throw new Error("CANVAS_OUTSIDE_VAULT");
+    if (!isCanvasRoot(root) || !findOwningVault(root, true)) throw new Error("CANVAS_OUTSIDE_VAULT");
   };
 
   ipcMain.handle("canvas:list", (_e, root: string) => {
     requireCanvasRoot(root);
-    return listCanvasFiles(whiteboardsRoot());
+    return listCanvasFiles();
   });
 
   ipcMain.handle("canvas:read", async (_e, canvasPath: string) => {
-    const vaultPath = assertCanvasFile(canvasPath);
-    if (isPrivateVault(vaultPath)) {
-      return withVaultKey(vaultPath, async (dek) => {
-        const json = await readEncryptedText(canvasPath, dek);
-        const stat = await fs.promises.stat(canvasPath);
-        return { path: canvasPath, title: canvasTitle(canvasPath), json, modifiedAt: stat.mtimeMs };
-      });
-    }
+    assertCanvasFile(canvasPath);
     const { text: json, stat } = await readDocument(canvasPath, normalizePathKey(canvasPath));
     return { path: canvasPath, title: canvasTitle(canvasPath), json, modifiedAt: stat.mtimeMs, cacheable: true };
   });
 
   ipcMain.handle("canvas:save", async (_e, canvasPath: string, json: string, expectedModifiedAt: number | null) => {
     const vaultPath = assertCanvasFile(canvasPath);
-    if (isPrivateVault(vaultPath)) {
-      if (!fs.existsSync(canvasPath)) throw new Error("CANVAS_MISSING");
-      return withVaultKey(vaultPath, async (dek) => {
-        const stat = await fs.promises.stat(canvasPath);
-        if (expectedModifiedAt !== null && Math.abs(stat.mtimeMs - expectedModifiedAt) > 0.5) {
-          return { conflict: true, modifiedAt: stat.mtimeMs } satisfies CanvasSaveResult;
-        }
-        markPrivateWrite(vaultPath);
-        const { mtimeMs } = await writeEncryptedFile(canvasPath, dek, json);
-        return { modifiedAt: mtimeMs } satisfies CanvasSaveResult;
-      });
-    }
     if (!fs.existsSync(canvasPath)) throw new Error("CANVAS_MISSING");
     const stat = await fs.promises.stat(canvasPath);
     if (expectedModifiedAt !== null && Math.abs(stat.mtimeMs - expectedModifiedAt) > 0.5) {
@@ -2332,30 +2302,40 @@ function registerIpcHandlers(): void {
     // Write to a unique sibling temp file first so a crash mid-write cannot
     // leave a truncated document behind, and two saves racing (autosave plus
     // an unmount flush) never write the same temp path.
-    const tempPath = `${canvasPath}.${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`;
+    const tempPath = canvasPath + "." + randomUUID() + ".tmp";
     try {
-      await fs.promises.writeFile(tempPath, json, "utf-8");
+      await fs.promises.writeFile(tempPath, json, {flag:"wx", flush:true});
+      requireStorage().relative(tempPath);
+      assertCanvasFile(canvasPath);
+      const current = fs.statSync(canvasPath);
+      if (stat.ino !== current.ino || stat.ctimeMs !== current.ctimeMs) {
+        await fs.promises.unlink(tempPath);
+        return {conflict:true, modifiedAt:current.mtimeMs} satisfies CanvasSaveResult;
+      }
       prepareLinkedEdit(vaultPath, canvasPath);
-      replaceBoard(vaultPath, tempPath, canvasPath);
+      replaceDocument(vaultPath, tempPath, canvasPath);
+      relationsChanged();
       trackLinkedFile(vaultPath, canvasPath, json);
     } catch (error) {
-      await fs.promises.unlink(tempPath).catch(() => {});
+      requireStorage().relative(tempPath);
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") await fs.promises.unlink(tempPath).catch(() => {});
       throw error;
     }
-    const next = await fs.promises.stat(canvasPath);
+    const next = fs.statSync(canvasPath);
     return { modifiedAt: next.mtimeMs } satisfies CanvasSaveResult;
   });
 
   ipcMain.handle("canvas:create", async (_e, vaultPath: string, title: string, templateJson: string) => {
     requireCanvasRoot(vaultPath);
-    return createCanvasFile(vaultPath, resolveCanvasDir(vaultPath), title, templateJson);
+    const created = createCanvasFile(title, templateJson);
+    relationsChanged();
+    return created;
   });
 
   ipcMain.handle("canvas:rename", (_e, canvasPath: string, newTitle: string) => {
     const vaultPath = assertCanvasFile(canvasPath);
-    const isPrivate = isPrivateVault(vaultPath);
-    if (isPrivate) requireUnlocked(vaultPath);
     const dir = path.dirname(canvasPath);
+    if (newTitle.trim().startsWith(".")) throw new Error("INVALID_NAME");
     const safeName = newTitle.trim().replace(/[<>:"/\\|?*]/g, "-") || "Untitled";
     let newPath = path.join(dir, `${safeName}.json`);
     let counter = 1;
@@ -2364,10 +2344,11 @@ function registerIpcHandlers(): void {
       counter++;
     }
     const finalTitle = counter > 1 ? `${safeName} ${counter - 1}` : safeName;
-    if (!isPrivate) prepareLinkedEdit(vaultPath, canvasPath);
+    requireStorage().relative(newPath);
+    prepareLinkedEdit(vaultPath, canvasPath);
     renameVaultFile<CanvasGroupsFile>(vaultPath, canvasPath, newPath, "whiteboard-collections.json", renameCanvasGroupPath);
-    if (!isPrivate) trackLinkedFile(vaultPath, newPath);
-    if (isPrivate) markPrivateWrite(vaultPath);
+    trackLinkedFile(vaultPath, newPath);
+    relationsChanged();
     const stat = fs.statSync(newPath);
     return { path: newPath, title: finalTitle, modifiedAt: stat.mtimeMs };
   });
@@ -2383,16 +2364,20 @@ function registerIpcHandlers(): void {
   });
 
   // Settings
-  ipcMain.handle("settings:get", (_e, key: string) => getSetting(key));
+  ipcMain.handle("settings:get", (_e, key: string) => key === "mobile_sync_device" ? null : getSetting(key));
   ipcMain.handle("settings:set", async (_e, key: string, value: string) => {
-    if (key === "mobile_sync_device") throw new Error("SETTING_READ_ONLY");
-    if (key === "growth_diary_vault") {
-      // The dedicated IPC is the normal path; this keeps SettingsProvider.reset
-      // and any legacy caller on the same validated lifecycle.
-      const result = applyDiaryVaultSetting(value);
-      if (!result.ok) throw new Error(result.code);
-      return;
+    if (typeof key !== "string" || typeof value !== "string") throw new Error("INVALID_SETTING");
+    if (key === "default_notes_dir" && value && value.split(/[\\/]/).some(part => !part || part.startsWith(".") || part.includes(":"))) {
+      throw new Error("INVALID_LIBRARY_FOLDER");
     }
+    if (key === "vault_paths") {
+      const entries = JSON.parse(value);
+      if (!Array.isArray(entries) || entries.some(entry => typeof entry?.path !== "string" || overlapsInternal(entry.path))) {
+        throw new Error("INVALID_VAULT");
+      }
+    }
+    if (["growth_diary_vault", "pdf_repo_path", "attachments_dir", "canvas_dir"].includes(key)) throw new Error("FIXED_ROOT");
+    if (key === "mobile_sync_device") throw new Error("SETTING_READ_ONLY");
     let nextValue = value;
     if (key === "vault_paths") {
       const diaryPath = configuredDiaryVaultPath();
@@ -2408,22 +2393,22 @@ function registerIpcHandlers(): void {
     }
     setSetting(key, nextValue);
     if (key === "mobile_sync_enabled") await mobileSync.enable(nextValue === "true");
-    if (key === "vault_paths") invalidateVaultPathCaches();
-    // Repo changes must re-arm the watcher and rescan; do it after persisting
-    // so a crash mid-scan still leaves the user's choice saved.
-    if (key === "pdf_repo_path") pdfRepo.onSettingChanged();
+    if (key === "vault_paths") { scanTopologyVersion++; invalidateVaultPathCaches(); }
     if (key === "private_lock_minutes") refreshIdleTimers();
     if (key === "shortcuts") applyGlobalShortcuts();
     if (key === "auto_launch" || key === "auto_launch_hidden") applyAutoLaunch();
     if (key === "close_behavior" || key === "auto_launch" || key === "auto_launch_hidden") syncTray();
     if (key === "color_mode" || key === "theme") applyNativeAppearance();
   });
-  ipcMain.handle("settings:get-all", () => getAllSettings());
+  ipcMain.handle("settings:get-all", () => {
+    const { mobile_sync_device: _device, ...settings } = getAllSettings();
+    return settings;
+  });
   ipcMain.handle("app:get-launch-state", (): AppLaunchState => launchState());
   nativeTheme.on("updated", () => {
-    if (resolveColorScheme(getSetting("color_mode")) !== "system") return;
+    if (readAppSetting("color_mode") !== "system") return;
     // A pinned theme ignores the OS appearance; reacting would fight themeSource.
-    if (findTheme(getSetting("theme") ?? DEFAULT_THEME_ID).modes.length === 1) return;
+    if (findTheme(readAppSetting("theme")).modes.length === 1) return;
     applyNativeAppearance();
   });
 
@@ -2452,14 +2437,16 @@ function registerIpcHandlers(): void {
     await syncGrowthSeasons();
     return getGrowthState();
   });
-  // Copy a picked image into the app data dir; the renderer stores only the
-  // generated file name on the season row.
+  // The renderer holds only the generated filename until the artifact is saved.
   ipcMain.handle("growth:pick-cover", (_e, title?: string) =>
     pickImageTo(growthCoversDir, {
       title: typeof title === "string" && title.trim() ? title.trim() : "Select Image",
       maxBytes: 60 * 1024 * 1024,
       maxWidth: 2400,
       jpegQuality: 82,
+    }).then(name => {
+      if (name) attachments.drafts.add(name);
+      return name;
     }),
   );
   ipcMain.handle("growth:delete-cover", (_e, name: string) =>
@@ -2516,26 +2503,28 @@ function registerIpcHandlers(): void {
   ipcMain.handle("growth:resolve-challenge", (_e, id: number, input: GrowthResolveInput) =>
     resolveGrowthChallenge(Number(id), input),
   );
+  function saveArtifact(input: GrowthArtifactPatch, write: () => ReturnType<typeof createGrowthArtifact>) {
+    const names = new Set([input.cover, ...(input.images ?? [])]);
+    for (const file of names) {
+      if (!file) continue;
+      if ((!attachments.drafts.has(file) && mediaOwner(file) !== "artifact") ||
+          !fs.statSync(attachments.media(file, "artifact")).isFile()) throw new Error("UNKNOWN_MEDIA");
+    }
+    const saved = write();
+    for (const file of saved.images) attachments.drafts.delete(file);
+    return saved;
+  }
   ipcMain.handle("growth:create-artifact", (_e, input: GrowthArtifactInput) =>
-    createGrowthArtifact(input),
+    saveArtifact(input, () => createGrowthArtifact(input)),
   );
   ipcMain.handle("growth:update-artifact", (_e, id: number, patch: GrowthArtifactPatch) =>
-    updateGrowthArtifact(Number(id), patch ?? {}),
+    saveArtifact(patch ?? {}, () => updateGrowthArtifact(Number(id), patch ?? {})),
   );
   ipcMain.handle("growth:delete-artifact", async (_e, id: number) => {
     const files = deleteGrowthArtifact(Number(id));
     await deleteGrowthMediaFiles(files);
   });
   ipcMain.handle("growth:timeline", () => getGrowthTimeline());
-  ipcMain.handle("growth:export-data", (_e, title: string) =>
-    exportGrowthBackupFile(String(title ?? "")),
-  );
-  ipcMain.handle("growth:preview-import", (_e, title: string) =>
-    previewGrowthImport(String(title ?? "")),
-  );
-  ipcMain.handle("growth:commit-import", (_e, token: string) =>
-    commitGrowthImport(String(token)),
-  );
   ipcMain.handle("growth:save-annual", (_e, input: GrowthAnnualNoteInput) =>
     saveGrowthAnnualNote(input),
   );
@@ -2561,9 +2550,6 @@ function registerIpcHandlers(): void {
     syncDiaryWatcher();
     return diaryVaultStateSnapshot();
   });
-  ipcMain.handle("diary:set-vault", (_e, vaultPath: string) =>
-    applyDiaryVaultSetting(String(vaultPath ?? "")),
-  );
   ipcMain.handle("diary:today", async (_e, vaultPath: string, date: string) => {
     requireDiaryVaultRoot(vaultPath);
     return readDiaryToday(vaultPath, String(date ?? ""));
@@ -2684,72 +2670,15 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle("vault:touch", () => touchAllVaults());
 
-  const migrationProgress = (vaultPath: string) => (done: number, total: number) => {
-    mainWindow?.webContents.send("vault:migration-progress", { vaultPath, done, total });
-  };
-
-  // Nested private vaults keep their own keys — skip them when (en|de)crypting
-  // this vault so their files are never mixed into this vault's format.
-  const nestedPrivateRoots = (vaultPath: string) => {
-    const self = normalizeVaultPath(vaultPath);
-    return exclusionRoots().filter((root) => normalizeVaultPath(root) !== self);
-  };
-
   ipcMain.handle("vault:make-private", async (_e, vaultPath: string, password: string) => {
     if (!isValidVaultDir(vaultPath)) throw new Error("VAULT_NOT_FOUND");
-    const diaryPath = configuredDiaryVaultPath();
-    if (diaryPath && isPathInside(diaryPath, vaultPath) && !isDiaryVaultRoot(vaultPath)) {
-      throw new Error("DIARY_VAULT_SUBDIR");
-    }
-    if (
-      isDiaryVaultRoot(vaultPath)
-      && !isPrivateVault(vaultPath)
-      && looksLikeEncryptedDiary(vaultPath)
-    ) {
-      throw new Error("DIARY_KEY_MISSING");
-    }
-    const result = await makeVaultPrivate(
-      vaultPath,
-      String(password ?? ""),
-      resolveAttachmentsDir(),
-      resolveCanvasDir(vaultPath),
-      nestedPrivateRoots(vaultPath),
-      migrationProgress(vaultPath),
-    );
-    clearDocumentCache();
-    purgeVaultNotes(vaultPath);
-    purgeNotesInsidePath(vaultPath);
-    setVaultPrivateFlag(vaultPath, true);
+    await initializeDiary(vaultPath, String(password ?? ""));
     await dropSession(vaultPath);
+    clearRelationIndex();
     scanTopologyVersion += 1;
     rewatchAllWatchedVaults();
     syncDiaryWatcher();
     mainWindow?.webContents.send("vault:privacy-changed", { path: vaultPath, ...privacyStatus(vaultPath) });
-    return result;
-  });
-
-  ipcMain.handle("vault:make-public", async (_e, vaultPath: string) => {
-    // Never decrypt the diary store or a folder inside it.
-    if (isInsideDiaryVault(vaultPath)) throw new Error("DIARY_VAULT_IMMUTABLE");
-    if (!isPrivateVault(vaultPath)) throw new Error("NOT_PRIVATE");
-    const result = await makeVaultPublic(
-      vaultPath,
-      resolveAttachmentsDir(),
-      resolveCanvasDir(vaultPath),
-      nestedPrivateRoots(vaultPath),
-      migrationProgress(vaultPath),
-    );
-    await dropSession(vaultPath);
-    setVaultPrivateFlag(vaultPath, false);
-    scanTopologyVersion += 1;
-    // Contents are readable again — rebuild the search index.
-    const { upsert, deletePaths } = await scanVaultIncremental(vaultPath, exclusionRoots());
-    syncVaultNotes(vaultPath, upsert, deletePaths);
-    rewatchAllWatchedVaults();
-    syncDiaryWatcher();
-    mainWindow?.webContents.send("vault:privacy-changed", { path: vaultPath, ...privacyStatus(vaultPath) });
-    mainWindow?.webContents.send("vault:updated", vaultPath);
-    return result;
   });
 
   ipcMain.handle("vault:change-password", async (_e, vaultPath: string, currentPassword: string, newPassword: string) => {
@@ -2783,17 +2712,20 @@ function registerIpcHandlers(): void {
   // PDF library
   ipcMain.handle("pdf:get-state", () => pdfRepo.getState());
 
-  ipcMain.handle("pdf:choose-repo", async () => {
-    if (!mainWindow) return null;
-    const result = await dialog.showOpenDialog(mainWindow, {
-      properties: ["openDirectory"],
-      title: "Select PDF Folder",
+  ipcMain.handle("pdf:import-managed", async () => {
+    if (!activeRoot || !mainWindow) throw new Error("NO_ROOT");
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      properties: ["openFile", "multiSelections"], filters: [{ name: "PDF", extensions: ["pdf"] }],
     });
-    return result.canceled ? null : result.filePaths[0];
+    if (picked.canceled) return 0;
+    const count = await copyPdfs(activeRoot, picked.filePaths);
+    await pdfRepo.rescan();
+    return count;
   });
 
   ipcMain.handle("pdf:open-repo", async (_e, repoPath: string) => {
     const repo = (repoPath || pdfRepo.configuredPath).trim();
+    attachments.validatePdf(repo);
     if (!repo || !isValidVaultDir(repo)) return;
     await shell.openPath(path.resolve(repo));
   });
@@ -2804,9 +2736,11 @@ function registerIpcHandlers(): void {
   ipcMain.handle("pdf:save-cover", (_e, id: number, jpeg: Uint8Array, pageCount: number | null) => {
     const doc = pdfRepo.resolveDocument(id);
     if (!doc) throw new Error("PDF_NOT_FOUND");
-    const file = pdfCoverFile(id);
+    const row = getPdfDocument(id);
+    if (row?.coverCustom) return { coverVersion: row.coverVersion };
+    const file = pdfCoverFile(id, false, (row?.coverVersion ?? 0) + 1);
     fs.writeFileSync(file, Buffer.from(jpeg));
-    return { coverVersion: updatePdfCover(id, file, pageCount) };
+    return { coverVersion: updatePdfCover(id, "auto", pageCount) };
   });
 
   ipcMain.handle("pdf:choose-cover", async (_e, id: number) => {
@@ -2822,14 +2756,19 @@ function registerIpcHandlers(): void {
     const image = nativeImage.createFromPath(result.filePaths[0]);
     if (image.isEmpty()) return null;
     const resized = image.resize({ width: 480 });
-    const file = pdfCoverFile(id);
-    fs.writeFileSync(file, resized.toJPEG(85));
-    return { coverVersion: setPdfCustomCover(id, file) };
+    const file = pdfCoverFile(id, true);
+    const temporary = file + "." + randomUUID() + ".tmp";
+    fs.writeFileSync(temporary, resized.toJPEG(85), {flag:"wx",flush:true});
+    const relative = requireStorage().relative(file);
+    fs.renameSync(temporary,file);
+    return { coverVersion: setPdfCustomCover(id, relative) };
   });
 
   ipcMain.handle("pdf:reset-cover", (_e, id: number) => {
     if (!pdfRepo.resolveDocument(id)) throw new Error("PDF_NOT_FOUND");
-    return { coverVersion: resetPdfCover(id) };
+    const coverVersion = resetPdfCover(id);
+    removePdfCoverFile(id);
+    return { coverVersion };
   });
 
   ipcMain.handle("pdf:set-page-count", (_e, id: number, pageCount: number) => {
@@ -2882,6 +2821,7 @@ function registerIpcHandlers(): void {
     // previous repo when the active one changes.
     const repo = (repoPath || pdfRepo.activeRoot || "").trim();
     if (!repo) throw new Error("PDF_REPO_NOT_SET");
+    attachments.validatePdf(repo);
     writeSidecar(repo, "pdf-collections.json", data);
   });
 
@@ -2891,8 +2831,17 @@ function registerIpcHandlers(): void {
   });
 
   const requireTrashAllowed = (filePath: string) => {
-    const owner = findOwningVault(filePath);
-    if (owner && isDiaryVaultRoot(owner)) requireDiaryReady(owner);
+    const owner = findOwningVault(filePath, true);
+    if (!owner || !fs.lstatSync(filePath).isFile()) throw new Error("INVALID_TRASH_TARGET");
+    if (isCanvasRoot(owner)) assertCanvasFile(filePath);
+    else if (!filePath.endsWith(".md") || path.relative(owner, filePath).split(path.sep).some(part => part.startsWith("."))) {
+      throw new Error("INVALID_TRASH_TARGET");
+    }
+    if (isDiaryVaultRoot(owner)) {
+      requireDiaryReady(owner);
+      const date = path.basename(filePath, ".md");
+      if (!isDiaryDate(date) || normalizePathKey(filePath) !== normalizePathKey(syncedDiaryPath(owner, date))) throw new Error("INVALID_DIARY");
+    }
   };
 
   ipcMain.handle("shell:trash-file", async (_e, filePath: string) => {
@@ -3008,11 +2957,11 @@ async function findAssetByBasename(
 // vaults and known media extensions are served.
 async function resolveVaultAsset(vault: string, ref: string, dir: string): Promise<string | null> {
   const cleanRef = ref.replace(/^[\\/]+/, "");
-  const inside = (p: string) => isPathInside(vault, p);
+  const inside = (p: string) => isPathInside(vault, p) && !!findOwningVault(p, true);
   const candidates = [
     dir ? path.join(path.isAbsolute(dir) ? dir : path.join(vault, dir), cleanRef) : null,
     path.join(vault, cleanRef),
-  ].filter((p): p is string => Boolean(p));
+  ].filter((p): p is string => typeof p === "string" && !!p && !overlapsInternal(p));
   const exact = candidates.find((p) => {
     try { return inside(p) && fs.statSync(p).isFile(); } catch { return false; }
   });
@@ -3023,26 +2972,33 @@ async function resolveVaultAsset(vault: string, ref: string, dir: string): Promi
 
 async function resolveAssetRequest(src: string) {
   const url = new URL(src);
-  if (url.protocol !== "vault-file:") return new Response("forbidden", { status: 403 });
+  const diaryProtocol = url.protocol === "diary-file:";
+  if (!diaryProtocol && url.protocol !== "vault-file:") return new Response("forbidden", { status: 403 });
   // searchParams already percent-decodes — decoding again would throw on
   // filenames containing a literal "%"
   const vault = url.searchParams.get("vault") ?? "";
   const ref = url.searchParams.get("ref") ?? "";
   const dir = url.searchParams.get("dir") ?? "";
-  const owner = vault ? findOwningVault(vault) : null;
-  if (!vault || !ref || !owner) {
+  const owner = vault ? findOwningVault(vault, true) : null;
+  if (!vault || !ref || !owner || normalizePathKey(vault) !== normalizePathKey(owner)) {
     return new Response("forbidden", { status: 403 });
   }
   const ext = path.extname(ref).replace(".", "").toLowerCase();
   const mime = ASSET_MIME[ext];
   if (!mime) return new Response("unsupported type", { status: 415 });
 
+  if (isDiaryVaultRoot(owner) !== diaryProtocol) return new Response("forbidden", { status: 403 });
+  if (isDiaryVaultRoot(owner)) requireDiaryReady(owner);
   const target = await resolveVaultAsset(vault, ref, dir);
   if (!target) return new Response("not found", { status: 404 });
 
   // The requested vault must actually own the resolved target. This blocks
   // a parent-vault request from reaching a nested diary asset.
-  const targetOwner = findOwningVault(target);
+  const targetOwner = findOwningVault(target, true);
+  if (targetOwner && isDiaryVaultRoot(targetOwner)) {
+    requireDiaryReady(targetOwner);
+    if (attachments && !isPathInside(attachments.attachments(targetOwner, false), target)) return new Response("forbidden", { status: 403 });
+  }
   if (!targetOwner || normalizePathKey(targetOwner) !== normalizePathKey(owner)) {
     return new Response("forbidden", { status: 403 });
   }
@@ -3050,15 +3006,17 @@ async function resolveAssetRequest(src: string) {
 }
 
 function registerAssetProtocol(): void {
-  protocol.handle("vault-file", async (request) => {
+  const serve = async (request: Request) => {
     try {
+      requireStorage();
       const asset = await resolveAssetRequest(request.url);
       if (asset instanceof Response) return asset;
       const { target, targetOwner, mime } = asset;
 
-      if (isPrivateVault(targetOwner)) {
+      if (isDiaryVaultRoot(targetOwner) || isPrivateVault(targetOwner)) {
         if (!isUnlocked(targetOwner)) return new Response("locked", { status: 423 });
         const data = await withVaultKey(targetOwner, (dek) => readAssetBytes(target!, dek));
+        if (isDiaryVaultRoot(targetOwner)) requireDiaryReady(targetOwner);
         // Decrypted bytes must never sit in Chromium's disk cache after a lock.
         return new Response(new Uint8Array(data), {
           headers: { "content-type": mime, "cache-control": "no-store" },
@@ -3066,303 +3024,22 @@ function registerAssetProtocol(): void {
       }
 
       const data = await fs.promises.readFile(target);
-      return new Response(new Uint8Array(data), { headers: { "content-type": mime } });
+      requireStorage();
+      if (findOwningVault(target, true) !== targetOwner || isPrivateVault(targetOwner)) {
+        return new Response("forbidden", { status: 403 });
+      }
+      return new Response(new Uint8Array(data), { headers: { "content-type": mime, "cache-control": "no-store" } });
     } catch {
       return new Response("error", { status: 500 });
     }
-  });
-}
-
-// Seasons can carry a theme photo. Growth data lives in SQLite, not in a vault,
-// so covers are copied into the app data dir and served from a dedicated
-// scheme. File names are generated here, which keeps path traversal impossible.
-function growthCoversDir(): string {
-  const dir = path.join(app.getPath("userData"), "growth-covers");
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
-// ---- Growth: JSON backup (portable, ignores vault/PDF files) ----
-const GROWTH_BACKUP_FORMAT = "growth-backup";
-const MAX_GROWTH_BACKUP_BYTES = 60 * 1024 * 1024;
-const MAX_GROWTH_BACKUP_COVER_BYTES = 20 * 1024 * 1024;
-
-interface PendingGrowthImport {
-  token: string;
-  bundle: GrowthBackup;
-  fileName: string;
-}
-
-let pendingGrowthImport: PendingGrowthImport | null = null;
-
-/**
- * v3 annual pages kept up to three undated milestones. Importing an old file
- * turns each into a December moment so the text is not lost; v4 files carry
- * explicit month-level entries.
- */
-function legacyGrowthChronicleEntries(annualNotes: unknown): GrowthChronicleEntry[] {
-  if (!Array.isArray(annualNotes)) return [];
-  const entries: GrowthChronicleEntry[] = [];
-  for (const value of annualNotes) {
-    if (!value || typeof value !== "object") continue;
-    const note = value as Record<string, unknown>;
-    const year = Number(note.year);
-    if (!Number.isInteger(year) || year < 1970 || year > 2200) continue;
-    const milestones = Array.isArray(note.milestones) ? note.milestones : [];
-    const updatedAt = typeof note.updatedAt === "string" ? note.updatedAt : "";
-    for (const milestone of milestones) {
-      const text = typeof milestone === "string" ? milestone.trim() : "";
-      if (!text) continue;
-      entries.push({
-        id: entries.length + 1,
-        month: `${year}-12`,
-        text,
-        createdAt: updatedAt || new Date().toISOString(),
-        updatedAt: updatedAt || new Date().toISOString(),
-      });
-    }
-  }
-  return entries;
-}
-
-/** Validate an import and normalize older files into the current shape. */
-function normalizeGrowthBackup(value: unknown): GrowthBackup | null {
-  if (!value || typeof value !== "object") return null;
-  const source = value as Record<string, unknown>;
-  if (source.format !== GROWTH_BACKUP_FORMAT) return null;
-  const version = Number(source.version);
-  if (version !== 3 && version !== 4 && version !== 5 && version !== 6) throw new Error("GROWTH_IMPORT_VERSION");
-  if (typeof source.covers !== "object" || source.covers === null || Array.isArray(source.covers)) {
-    return null;
-  }
-  const required = [
-    "domains",
-    "capabilities",
-    "evidence",
-    "snapshots",
-    "seasons",
-    "challenges",
-    "artifacts",
-    "tasks",
-    "annualNotes",
-  ];
-  if (version >= 4) required.push("chronicleEntries");
-  if (!required.every((key) => Array.isArray(source[key]))) return null;
-  const seen = new Set<string>();
-  for (const key of ["capabilities", "seasons", "challenges", "artifacts", "tasks"]) {
-    for (const row of source[key] as Record<string, unknown>[]) {
-      if (!row || typeof row !== "object" || Array.isArray(row)) return null;
-      // Older exports have no durable identity. Never infer one from an integer or title.
-      const uid = version < 6 ? randomUUID() : row.uid;
-      if (typeof uid !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(uid)
-        || seen.has(uid)) return null;
-      seen.add(uid);
-      row.uid = uid;
-    }
-  }
-  if (version === 3) source.chronicleEntries = legacyGrowthChronicleEntries(source.annualNotes);
-  return { ...(source as unknown as GrowthBackup), version: 6 };
-}
-
-function growthBackupCoverNames(bundle: GrowthBackup): Set<string> {
-  const names = new Set<string>();
-  for (const artifact of bundle.artifacts) {
-    if (artifact.cover) names.add(artifact.cover);
-    for (const image of artifact.images ?? []) if (image) names.add(image);
-  }
-  return names;
-}
-
-/** Build a complete export and prove the exact JSON can be restored. */
-function prepareGrowthBackup(): { bundle: GrowthBackup; raw: string } {
-  const bundle = exportGrowthBackup();
-  const mediaNames = listGrowthMediaFiles();
-  const expectedNames = growthBackupCoverNames(bundle);
-  if (mediaNames.length !== expectedNames.size || mediaNames.some((name) => !expectedNames.has(name))) {
-    throw new Error(`${GROWTH_BACKUP_UNSAFE}:media references`);
-  }
-
-  const coversDir = path.join(app.getPath("userData"), "growth-covers");
-  let bytes = Buffer.byteLength(JSON.stringify(bundle, null, 2), "utf8");
-  if (bytes > MAX_GROWTH_BACKUP_BYTES) throw new Error("GROWTH_IMPORT_TOO_LARGE");
-  for (const [index, name] of mediaNames.entries()) {
-    const mime = ASSET_MIME[path.extname(name).slice(1).toLowerCase()];
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.includes("..") || !mime?.startsWith("image/")) {
-      throw new Error(`${GROWTH_BACKUP_UNSAFE}:media filename`);
-    }
-    const file = path.join(coversDir, name);
-    const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.size === 0 || stat.size > MAX_GROWTH_BACKUP_COVER_BYTES) {
-      throw new Error(`${GROWTH_BACKUP_UNSAFE}:media size`);
-    }
-    const prefix = `data:${mime};base64,`;
-    // Include the encoded payload and its JSON entry, not just raw file size.
-    const entryOverhead = Buffer.byteLength(`\n    ${JSON.stringify(name)}: "${prefix}"`, "utf8")
-      + (index === 0 ? 3 : 1); // first entry adds the closing line; later ones add a comma
-    if (bytes + entryOverhead + 4 * Math.ceil(stat.size / 3) > MAX_GROWTH_BACKUP_BYTES) {
-      throw new Error("GROWTH_IMPORT_TOO_LARGE");
-    }
-    const data = fs.readFileSync(file);
-    if (data.length !== stat.size) throw new Error(`${GROWTH_BACKUP_UNSAFE}:media changed`);
-    const encoded = data.toString("base64");
-    bundle.covers[name] = prefix + encoded;
-    bytes += entryOverhead + encoded.length;
-  }
-
-  const raw = JSON.stringify(bundle, null, 2);
-  const restored = parseGrowthBackup(raw);
-  const coverMap: Record<string, string> = Object.create(null);
-  for (const [name, dataUrl] of Object.entries(restored.covers)) {
-    decodeGrowthBackupCover(dataUrl);
-    coverMap[name] = name;
-  }
-  validateGrowthBackupRestore(restored, coverMap);
-  return { bundle, raw };
-}
-
-/** No final backup filename is published before the full payload is written. */
-function publishGrowthBackup(filePath: string, raw: string): void {
-  const temporary = path.join(path.dirname(filePath), `.growth-backup-${randomUUID()}.tmp`);
-  const fd = fs.openSync(temporary, "wx", 0o600);
-  try {
-    try {
-      fs.writeFileSync(fd, raw, "utf8");
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
-    }
-    fs.renameSync(temporary, filePath);
-  } catch (error) {
-    try { fs.unlinkSync(temporary); } catch { /* best-effort cleanup of our temp file */ }
-    throw error;
-  }
-  // Node cannot open directories for fsync on Windows. The file itself is
-  // flushed before rename on every platform.
-  if (process.platform !== "win32") {
-    const directory = fs.openSync(path.dirname(filePath), "r");
-    try { fs.fsyncSync(directory); } finally { fs.closeSync(directory); }
-  }
-}
-
-function growthBackupsDir(): string {
-  const dir = path.join(app.getPath("userData"), "growth-backups");
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
-async function exportGrowthBackupFile(title: string): Promise<GrowthBackupExportResult> {
-  if (!mainWindow) return { canceled: true };
-  const result = await dialog.showSaveDialog(mainWindow, {
-    title: title || undefined,
-    defaultPath: `growth-backup-${new Date().toISOString().slice(0, 10)}.json`,
-    filters: [{ name: "JSON", extensions: ["json"] }],
-  });
-  if (result.canceled || !result.filePath) return { canceled: true };
-  try {
-    const { bundle, raw } = prepareGrowthBackup();
-    publishGrowthBackup(result.filePath, raw);
-    return {
-      canceled: false,
-      fileName: path.basename(result.filePath),
-      counts: growthBackupCounts(bundle),
-    };
-  } catch (error) {
-    throw new Error(`${GROWTH_BACKUP_UNSAFE}: ${String(error)}`);
-  }
-}
-
-function decodeGrowthBackupCover(dataUrl: string): { ext: string; buffer: Buffer } {
-  if (typeof dataUrl !== "string") throw new Error("GROWTH_IMPORT_INVALID:cover");
-  const match = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/i.exec(dataUrl);
-  if (!match) throw new Error("GROWTH_IMPORT_INVALID:cover");
-  const mime = match[1].toLowerCase();
-  const ext = Object.entries(ASSET_MIME).find(([, value]) => value === mime)?.[0];
-  if (!ext || !mime.startsWith("image/")) throw new Error("GROWTH_IMPORT_INVALID:cover");
-  const buffer = Buffer.from(match[2], "base64");
-  if (buffer.length === 0 || buffer.length > MAX_GROWTH_BACKUP_COVER_BYTES) {
-    throw new Error("GROWTH_IMPORT_INVALID:cover");
-  }
-  return { ext, buffer };
-}
-
-function parseGrowthBackup(raw: string): GrowthBackup {
-  if (Buffer.byteLength(raw, "utf8") > MAX_GROWTH_BACKUP_BYTES) throw new Error("GROWTH_IMPORT_TOO_LARGE");
-  let value: unknown;
-  try { value = JSON.parse(raw); } catch { throw new Error("GROWTH_IMPORT_INVALID"); }
-  const bundle = normalizeGrowthBackup(value);
-  if (!bundle) throw new Error("GROWTH_IMPORT_INVALID");
-  return bundle;
-}
-
-async function previewGrowthImport(title: string): Promise<GrowthBackupPreview | null> {
-  if (!mainWindow) return null;
-  const result = await dialog.showOpenDialog(mainWindow, {
-    title: title || undefined,
-    properties: ["openFile"],
-    filters: [{ name: "JSON", extensions: ["json"] }],
-  });
-  const filePath = result.canceled ? null : result.filePaths[0];
-  if (!filePath) return null;
-  const stat = await fs.promises.stat(filePath);
-  if (stat.size > MAX_GROWTH_BACKUP_BYTES) throw new Error("GROWTH_IMPORT_TOO_LARGE");
-  const bundle = parseGrowthBackup(await fs.promises.readFile(filePath, "utf8"));
-  const counts = growthBackupCounts(bundle);
-  const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  pendingGrowthImport = { token, bundle, fileName: path.basename(filePath) };
-  return {
-    token,
-    fileName: path.basename(filePath),
-    exportedAt: typeof bundle.exportedAt === "string" ? bundle.exportedAt : "",
-    appVersion: typeof bundle.appVersion === "string" ? bundle.appVersion : "",
-    counts,
-    hasExistingData: growthHasAnyData(),
   };
+  protocol.handle("vault-file", serve);
+  protocol.handle("diary-file", serve);
 }
 
-async function commitGrowthImport(token: string): Promise<GrowthBackupImportResult> {
-  const pending = pendingGrowthImport;
-  if (!pending || pending.token !== token) throw new Error("GROWTH_IMPORT_EXPIRED");
-
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const backupFileName = `growth-before-import-${stamp}-${randomUUID()}.json`;
-  try {
-    // Keep snapshot, publication and replacement in one main-process turn.
-    // No other growth IPC can write between the snapshot and the commit.
-    const current = prepareGrowthBackup();
-    publishGrowthBackup(path.join(growthBackupsDir(), backupFileName), current.raw);
-  } catch (error) {
-    throw new Error(`${GROWTH_BACKUP_UNSAFE}: ${String(error)}`);
-  }
-
-  const coverMap: Record<string, string> = Object.create(null);
-  const written: string[] = [];
-  let counts: GrowthBackupImportResult["counts"];
-  try {
-    for (const [oldName, dataUrl] of Object.entries(pending.bundle.covers)) {
-      const { ext, buffer } = decodeGrowthBackupCover(dataUrl);
-      const newName = `growth-import-${randomUUID()}.${ext}`;
-      const file = path.join(growthCoversDir(), newName);
-      const fd = fs.openSync(file, "wx");
-      written.push(file);
-      try {
-        fs.writeFileSync(fd, buffer);
-        fs.fsyncSync(fd);
-      } finally {
-        fs.closeSync(fd);
-      }
-      coverMap[oldName] = newName;
-    }
-    counts = importGrowthBackup(pending.bundle, coverMap);
-  } catch (error) {
-    for (const file of written) {
-      try { fs.unlinkSync(file); } catch { /* startup GC can collect leftovers */ }
-    }
-    throw error;
-  }
-  pendingGrowthImport = null;
-  // Defer orphan cleanup to the next startup. This leaves old images intact
-  // across an interrupted replacement and avoids collecting unsaved drafts.
-  return { counts, backupFileName };
+// Gallery images and season covers use separate folders.
+function growthCoversDir(): string {
+  return attachments.growth();
 }
 
 interface PickImageOptions {
@@ -3426,11 +3103,13 @@ async function pickImageTo(
   if (stat.size > (options.maxBytes ?? MAX_ATTACHMENT_BYTES)) throw new Error("FILE_TOO_LARGE");
   const compressed = await compressedCopy(source, stat, options);
   if (compressed) {
-    await fs.promises.writeFile(path.join(targetDir(), compressed.name), compressed.buffer);
+    requireStorage();
+    await fs.promises.writeFile(path.join(targetDir(), compressed.name), compressed.buffer, {flag:"wx",flush:true});
     return compressed.name;
   }
   const name = `img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  await fs.promises.copyFile(source, path.join(targetDir(), name));
+  requireStorage();
+  await fs.promises.copyFile(source, path.join(targetDir(), name), fs.constants.COPYFILE_EXCL);
   return name;
 }
 
@@ -3441,8 +3120,8 @@ async function pickImageTo(
  */
 async function deleteGrowthCover(name: string): Promise<void> {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.includes("..")) return;
-  if (isGrowthMediaFileReferenced(name)) return;
-  await fs.promises.unlink(path.join(growthCoversDir(), name)).catch(() => undefined);
+  if (!attachments.drafts.delete(name) || isGrowthMediaFileReferenced(name)) return;
+  await fs.promises.unlink(attachments.media(name, "artifact")).catch(() => undefined);
 }
 
 async function deleteGrowthMediaFiles(files: string[]): Promise<void> {
@@ -3452,31 +3131,10 @@ async function deleteGrowthMediaFiles(files: string[]): Promise<void> {
   }
 }
 
-/**
- * One startup sweep for files left behind by a crash, a failed import or an
- * owner deleted through a cascade. It must not run while dialogs are open:
- * newly picked files are drafts and are not in growth_media yet.
- */
-async function gcGrowthMediaFiles(): Promise<void> {
-  const referenced = new Set(listGrowthMediaFiles());
-  let entries: fs.Dirent[];
-  try {
-    entries = await fs.promises.readdir(growthCoversDir(), { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    if (!entry.isFile() || referenced.has(entry.name)) continue;
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(entry.name) || entry.name.includes("..")) {
-      continue;
-    }
-    await fs.promises.unlink(path.join(growthCoversDir(), entry.name)).catch(() => undefined);
-  }
-}
-
 function registerGrowthCoverProtocol(): void {
   protocol.handle("growth-cover", async (request) => {
     try {
+      requireStorage();
       const raw = request.url.replace(/^growth-cover:\/*/, "").split(/[?#]/)[0];
       const name = decodeURIComponent(raw);
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.includes("..")) {
@@ -3484,9 +3142,11 @@ function registerGrowthCoverProtocol(): void {
       }
       const mime = ASSET_MIME[path.extname(name).slice(1).toLowerCase()];
       if (!mime || !mime.startsWith("image/")) return new Response("unsupported", { status: 415 });
-      const data = await fs.promises.readFile(path.join(growthCoversDir(), name));
+      const owner = mediaOwner(name);
+      if (!owner && !attachments.drafts.has(name)) return new Response("not found", { status: 404 });
+      const data = await fs.promises.readFile(attachments.media(name, owner ?? "artifact"));
       return new Response(new Uint8Array(data), {
-        headers: { "content-type": mime, "cache-control": "public, max-age=86400" },
+        headers: { "content-type": mime, "cache-control": "no-store" },
       });
     } catch {
       return new Response("not found", { status: 404 });
@@ -3508,6 +3168,7 @@ function pdfCorsHeaders(): Record<string, string> {
 function registerPdfProtocol(): void {
   protocol.handle("pdf-doc", async (request) => {
     try {
+      requireStorage();
       if (request.method === "OPTIONS") {
         return new Response(null, { status: 204, headers: pdfCorsHeaders() });
       }
@@ -3573,22 +3234,23 @@ function registerPdfProtocol(): void {
 }
 
 // pdf-cover://cover?id=<docId>&v=<version> — serves cached PDF cover JPEGs.
-// Only rows in pdf_documents and files under userData/pdf-covers are reachable.
+// Resolve custom covers in PDFs and generated covers in the device cache.
 function registerCoverProtocol(): void {
   protocol.handle("pdf-cover", async (request) => {
     try {
+      requireStorage();
       const url = new URL(request.url);
       const id = Number(url.searchParams.get("id"));
       if (!Number.isInteger(id) || id <= 0) return new Response("bad request", { status: 400 });
       const row = getPdfDocument(id);
-      if (!row || !row.coverPath) return new Response("not found", { status: 404 });
-      const file = pdfCoverFile(id);
+      if (!row || !row.coverPath || !pdfRepo.resolveDocument(id)) return new Response("not found", { status: 404 });
+      const file = pdfCoverFile(id, row.coverCustom, row.coverVersion);
       if (!fs.existsSync(file)) return new Response("not found", { status: 404 });
       const data = await fs.promises.readFile(file);
       return new Response(new Uint8Array(data), {
         headers: {
           "content-type": "image/jpeg",
-          "cache-control": "public, max-age=31536000, immutable",
+          "cache-control": "no-store",
         },
       });
     } catch {
@@ -3634,8 +3296,7 @@ function registerPdfjsAssetProtocol(): void {
 // ---- Data profiles ----
 
 // The installed build uses %APPDATA%\island; development uses %APPDATA%\island-dev.
-// 2.0.0 is the baseline: older profiles are not migrated. ISLAND_USER_DATA pins
-// a throwaway profile for tests.
+// ISLAND_USER_DATA overrides the device profile for isolated testing.
 function configureUserDataProfile(): void {
   // Internal identity follows the product name; the Windows login-item key and
   // default names derive from app.getName(). The userData path is pinned below.
@@ -3648,38 +3309,195 @@ function configureUserDataProfile(): void {
 }
 configureUserDataProfile();
 
+let activeRoot: DataRoot | undefined;
+let managedSettings: ManagedSettings | undefined;
+let attachments: AttachmentService;
+let startupWindow: BrowserWindow | undefined;
+let rootMonitor: NodeJS.Timeout | undefined;
+let midnight: NodeJS.Timeout | undefined;
+let stopping = false;
+let lost = false;
+const inFlight = new Set<Promise<unknown>>();
+
+function tracked<T>(job: Promise<T>) {
+  inFlight.add(job);
+  const done = () => inFlight.delete(job);
+  job.then(done, done);
+  return job;
+}
+
+function stopSources() {
+  clearTimeout(midnight);
+  clearInterval(rootMonitor);
+  globalShortcut.unregisterAll();
+  for (const vaultPath of Array.from(watchedVaults)) unwatchVault(vaultPath);
+  if (diaryWatchedPath) unwatchVault(diaryWatchedPath);
+  for (const timer of [...watcherRebuildTimers.values(), ...privateNotifyTimers.values()]) clearTimeout(timer);
+  if (vaultScanTimer) clearTimeout(vaultScanTimer);
+  boardWatcher?.close();
+  pdfRepo.dispose();
+}
+
+function requireStorage() {
+  if (!activeRoot || lost || stopping) throw new Error("ROOT_UNAVAILABLE");
+  try {
+    activeRoot.check();
+    return activeRoot;
+  } catch (error) {
+    lost = true;
+    stopSources();
+    void mobileSync.enable(false);
+    dialog.showErrorBox("Island", nativeLabels()["root.missing"]);
+    throw error;
+  }
+}
+
+async function selectDatabase(): Promise<string> {
+  const profile = app.getPath("userData");
+  let state: RootState = "choose";
+  let pointer: ReturnType<typeof readPointer> = null;
+  function attempt(dir: string, create: boolean) {
+    let candidate: DataRoot | undefined;
+    try {
+      candidate = new DataRoot(dir, profile);
+      const file = candidate.open(create, app.getVersion(), pointer?.id);
+      activeRoot = candidate;
+      return file;
+    } catch {
+      closeDatabase(false);
+      candidate?.release();
+      state = pointer ? "missing" : "failed";
+    }
+  }
+
+  function retry() {
+    try {
+      pointer ??= readPointer(profile);
+      if (pointer) return attempt(pointer.root, false);
+      state = "choose";
+    } catch {
+      state = "invalid";
+    }
+  }
+
+  const ready = retry();
+  if (ready) return ready;
+  return new Promise<string>((resolve) => {
+    const win = startupWindow = new BrowserWindow({
+      width: 740, height: 600, minWidth: 440, minHeight: 320, show: !startedHidden,
+      webPreferences: { preload: path.join(__dirname, "preload.js"), additionalArguments: ["--island-startup"] },
+    });
+    let busy = false;
+    win.on("close", (event) => {
+      if (!isQuitting && (busy || activeRoot)) event.preventDefault();
+    });
+    win.on("closed", () => { if (!isQuitting && !activeRoot) app.quit(); });
+    if (startedHidden) {
+      tray = new Tray(trayIcon());
+      tray.on("click", () => win.show());
+      tray.setContextMenu(Menu.buildFromTemplate([
+        { label: nativeLabels()["tray.show"], click: () => win.show() },
+        { label: nativeLabels()["tray.quit"], click: () => app.quit() },
+      ]));
+    }
+    function start(file: string) {
+      state = "starting";
+      ipcMain.removeHandler("data-root:startup");
+      destroyTray();
+      resolve(file);
+    }
+    ipcMain.handle("data-root:startup", async (event, action: RootAction): Promise<RootState> => {
+      if (event.sender !== win.webContents || busy || action === "status") return state;
+      if (action === "quit") { setImmediate(() => app.quit()); return state; }
+      busy = true;
+      try {
+        let file: string | undefined;
+        if (action === "retry") file = retry();
+        else if ((state === "missing" && action === "relocate") ||
+          ((state === "choose" || state === "failed") && (action === "create" || action === "open"))) {
+          const result = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
+          if (!result.canceled && !win.isDestroyed()) file = attempt(result.filePaths[0], action === "create");
+        }
+        if (file) start(file);
+        return state;
+      } finally { busy = false; }
+    });
+    if (process.env.NODE_ENV === "development" || process.argv.includes("--dev")) {
+      void win.loadURL("http://localhost:5173/?data-root=1");
+    } else {
+      void win.loadFile(path.join(__dirname, "../dist/index.html"), { query: { "data-root": "1" } });
+    }
+  });
+}
+
+async function shutdown() {
+  stopping = true;
+  stopSources();
+  destroyTray();
+  await mobileSync.enable(false);
+  await closeFileSearch();
+  while (inFlight.size) await Promise.allSettled([...inFlight]);
+  await Promise.allSettled([...vaultScanInFlight.values()]);
+  await lockAllVaults();
+  activeRoot?.check();
+  closeDatabase();
+  activeRoot?.release();
+  activeRoot = undefined;
+  managedSettings = undefined;
+}
+
 // ---- App lifecycle ----
 
-// A packaged app can be started twice (login item + manual launch). One
-// instance owns the tray and global shortcut; the second one reports back and
-// quits. Development is exempt so `electron:dev` never fights the installed
-// build over the lock.
-const hasSingleInstanceLock = app.isPackaged ? app.requestSingleInstanceLock() : true;
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!hasSingleInstanceLock) {
   app.quit();
 } else {
-  if (app.isPackaged) {
-    app.on("second-instance", (_event, argv) => {
-      // A hidden login-start relaunch must not steal focus.
-      if (argv.includes("--hidden")) return;
-      revealMainWindow();
-    });
-  }
+  let showOnReady = false;
+  let reopenAfterShutdown = false;
+  let readyForWindows = false;
+  app.on("second-instance", (_event, argv) => {
+    // A hidden login-start relaunch must not steal focus.
+    if (argv.includes("--hidden")) return;
+    if (stopping) {
+      reopenAfterShutdown = true;
+      return;
+    }
+    if (isQuitting) return;
+    if (startupWindow && !startupWindow.isDestroyed()) { startupWindow.show(); return; }
+    if (!readyForWindows) {
+      showOnReady = true;
+      return;
+    }
+    revealMainWindow();
+  });
 
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
-    initDatabase();
-    // The diary vault is a dedicated store, not a registered note vault. Do
-    // this before any renderer can read vault_paths or start a scan.
-    try {
-      reconcileDiaryVaultRegistry();
-    } catch {
-      // A failed reconciliation must not block IPC/window setup.
+    const database = await selectDatabase();
+    if (!activeRoot) throw Error("ROOT_UNAVAILABLE");
+    configureFileSearch(database, activeRoot.root);
+    {
+      const root = activeRoot;
+      whiteboardsPath = root.resolve("Whiteboards");
+      managedSettings = new ManagedSettings(root, app.getPath("userData"));
+      bindManagedSettings(managedSettings);
+      // Refuse a broken registry before any startup writes or pointer change.
+      getSetting("vault_paths");
+      attachments = new AttachmentService(root, app.getPath("userData"));
+      guardSidecars(file => root.relative(file));
+      guardManagedPrivateFiles(file => {
+        root.check();
+        const diary = configuredDiaryVaultPath();
+        requireDiaryReady(diary);
+        if (!diaryOwnsFile(diary, file)) throw new Error("INVALID_DIARY");
+      });
+      configureDiaryActivity(() => root.resolve("Diary/.vault-meta/diary-activity.json"), file => {
+        if (!root.relative(file).startsWith("Diary/")) throw new Error("INVALID_DIARY");
+      });
     }
-    // Finish the orphan sweep before any window can pick a new draft file.
-    // A failed sweep must not keep the app from starting.
-    await gcGrowthMediaFiles().catch(() => undefined);
+    requireStorage();
+    watchRelationWrites(relationsChanged);
     setIdleMinutesProvider(() => Number(getSetting("private_lock_minutes")) || 10);
     setLockListener((vaultPath) => {
       clearRelationIndex();
@@ -3688,21 +3506,24 @@ if (!hasSingleInstanceLock) {
     setUnlockListener((vaultPath) => mainWindow?.webContents.send("vault:unlocked", vaultPath));
     // Walking away or suspending must not leave decrypted content on screen.
     powerMonitor.on("lock-screen", () => { void lockAllVaults(); });
-    const refreshSeasons = async () => {
+    const refreshSeasons = () => tracked((async () => {
+      requireStorage();
       await syncGrowthSeasons();
       mainWindow?.webContents.send("growth:calendar-changed");
-    };
+    })());
     const scheduleMidnight = () => {
       const next = new Date();
       next.setHours(24, 0, 0, 0);
-      setTimeout(() => {
+      midnight = setTimeout(() => {
         scheduleMidnight();
         void refreshSeasons().catch(console.error);
       }, Math.max(1, next.getTime() - Date.now()));
     };
     scheduleMidnight();
     powerMonitor.on("resume", () => { void refreshSeasons().catch(console.error); });
-    await syncGrowthSeasons().catch(console.error);
+    await tracked(syncGrowthSeasons()).catch(console.error);
+    if (stopping || isQuitting) return;
+    requireStorage();
     powerMonitor.on("suspend", () => { void lockAllVaults(); });
     // Never let the close-to-tray handler block an OS shutdown/logoff.
     powerMonitor.on("shutdown", () => { isQuitting = true; });
@@ -3712,17 +3533,28 @@ if (!hasSingleInstanceLock) {
     registerPdfProtocol();
     registerPdfjsAssetProtocol();
     registerIpcHandlers();
-    if (getSetting("mobile_sync_enabled") === "true") void mobileSync.enable(true);
+    if (getSetting("mobile_sync_enabled") === "true") await mobileSync.enable(true);
+    if (stopping || isQuitting) return;
     // Heal the login item (path/args) so a reinstalled/moved build keeps
     // starting at login exactly as the settings say.
     applyAutoLaunch();
     // Hidden startup deliberately creates no window: no renderer, no vault
     // watchers, no PDF scan. The tray and hotkey bring it back on demand.
-    if (!startedHidden) createWindow();
+    if (!startedHidden || showOnReady || startupWindow?.isVisible()) createWindow();
     syncTray();
     applyGlobalShortcuts();
 
     app.on("activate", () => revealMainWindow());
+    activeRoot.commit();
+    startupWindow?.destroy();
+    startupWindow = undefined;
+    readyForWindows = true;
+    rootMonitor = setInterval(() => {
+      try { requireStorage(); } catch { /* frozen until restart */ }
+    }, 2000);
+  }).catch(() => {
+    dialog.showErrorBox("Island", nativeLabels()["root.failed"]);
+    app.quit();
   });
 
   app.on("before-quit", () => {
@@ -3737,14 +3569,34 @@ if (!hasSingleInstanceLock) {
     app.quit();
   });
 
-  app.on("will-quit", () => {
-    void mobileSync.enable(false);
-    destroyTray();
-    globalShortcut.unregisterAll();
-    for (const vaultPath of Array.from(watchedVaults)) unwatchVault(vaultPath);
-    if (diaryWatchedPath) unwatchVault(diaryWatchedPath);
-    pdfRepo.dispose();
-    // Zero every session key (process memory disappears right after anyway).
-    void lockAllVaults();
+  app.on("will-quit", (event) => {
+    event.preventDefault();
+    if (stopping) return;
+    const finish = async () => {
+      try {
+        await shutdown();
+        // All windows have closed and storage has been released. Do not
+        // re-enter the cancellable quit sequence from its own callback.
+        setImmediate(() => {
+          try {
+            if (reopenAfterShutdown) {
+              app.relaunch({ args: process.argv.slice(1).filter(arg => arg !== "--hidden") });
+            }
+          } catch (error) {
+            console.error("Failed to relaunch Island", error);
+          } finally {
+            app.exit(0);
+          }
+        });
+      } catch {
+        const t = nativeLabels();
+        const { response } = await dialog.showMessageBox({
+          type: "error", message: t["root.shutdown"], buttons: [t["root.retry"], t["root.quit"]], cancelId: 0,
+        });
+        if (!response) return void finish();
+        app.exit(1);
+      }
+    };
+    void finish();
   });
 }

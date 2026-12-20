@@ -1,37 +1,17 @@
 import { StrictMode } from "react";
 import TooltipLayer from "./components/TooltipLayer";
 import { createRoot } from "react-dom/client";
+import DataRootStartup from "./DataRootStartup";
 import { LangProvider } from "./i18n";
-import { ThemeProvider } from "./theme/ThemeProvider";
-import { SettingsProvider } from "./lib/settings";
-import { ToolbarProvider } from "./components/toolbar/ToolbarProvider";
-import { PdfDocumentsProvider } from "./components/pdf/PdfDocumentsProvider";
-import { VaultLockProvider } from "./lib/vaultLock";
-import { WorkspaceProvider } from "./lib/workspace/WorkspaceProvider";
-import { ContextMenuProvider } from "./lib/useContextMenu";
-import App from "./App";
-import { loadLibraryRoots } from "./lib/api";
 import "./index.css";
 
-void loadLibraryRoots().then(() => createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ThemeProvider>
-      <LangProvider>
-        <TooltipLayer />
-        <SettingsProvider>
-          <ToolbarProvider>
-            <PdfDocumentsProvider>
-              <VaultLockProvider>
-                <WorkspaceProvider>
-                  <ContextMenuProvider>
-                    <App />
-                  </ContextMenuProvider>
-                </WorkspaceProvider>
-              </VaultLockProvider>
-            </PdfDocumentsProvider>
-          </ToolbarProvider>
-        </SettingsProvider>
-      </LangProvider>
-    </ThemeProvider>
-  </StrictMode>
-));
+async function mount() {
+  const overlays = <TooltipLayer />;
+  const startup = new URLSearchParams(location.search).has("data-root");
+  const content = startup
+    ? <LangProvider>{overlays}<DataRootStartup /></LangProvider>
+    : await (await import("./workspaceEntry")).workspaceEntry(overlays);
+  createRoot(document.getElementById("root")!).render(startup ? content : <StrictMode>{content}</StrictMode>);
+}
+
+void mount();

@@ -1,3 +1,4 @@
+import type { ColorModeName, ModeSetting } from "./themes";
 // IPC-facing domain models shared by the Electron main process and the
 // renderer. Keep this file type-only: database rows are mapped to these
 // shapes at the IPC boundary so the renderer never sees snake_case columns
@@ -39,7 +40,8 @@ export interface RelationEndpoint {
 }
 export type RelationSource = "parent" | "child" | "outgoing" | "incoming" | "manual";
 export interface RelationOccurrence {
-  field: "note" | "body" | "description" | "node";
+  field: "note" | "body" | "description" | "node" | "reflection";
+  childId?: string;
   position: string;
   display: "inline" | "card" | "preview" | "binding";
 }
@@ -109,10 +111,19 @@ export interface GlobalShortcutState {
 // OS-level registration result keyed by the global shortcut actions.
 export type GlobalShortcutStatus = Record<GlobalShortcutAction, GlobalShortcutState>;
 
+/** Native window, inline splash and React share this first-paint palette. */
+export interface StartupAppearance {
+  themeId: string;
+  mode: ModeSetting;
+  resolvedMode: ColorModeName;
+  colors: Record<string, string>;
+}
+
 // Capabilities behind the "close behavior / launch at login" settings. The
 // renderer uses it to disable unsupported rows and to explain that login items
 // are only written by packaged builds.
 export interface AppLaunchState {
+  dataRoot: string;
   packaged: boolean;
   loginItemSupported: boolean;
   hiddenStartSupported: boolean;
@@ -206,17 +217,6 @@ export interface VaultPrivacyStatus {
   locked: boolean;
 }
 
-export interface VaultMigrationProgress {
-  vaultPath: string;
-  done: number;
-  total: number;
-}
-
-export interface VaultMigrationResult {
-  vaultPath: string;
-  files: number;
-}
-
 /** One image in a vault's attachment folder that no note references. */
 export interface AttachmentOrphanFile {
   path: string;
@@ -241,7 +241,19 @@ export interface AttachmentVaultScan {
   skipped: AttachmentSkipReason;
 }
 
+export interface AttachmentUsage {
+  folder: string;
+  files: number;
+  bytes: number;
+  referenced: number;
+  drafts: number;
+  duplicates: number;
+  skipped: number;
+}
+
 export interface AttachmentScanResult {
+  canTrash: boolean;
+  usage?: AttachmentUsage[];
   vaults: AttachmentVaultScan[];
   totalFiles: number;
   totalBytes: number;
@@ -273,7 +285,6 @@ export interface GrowthInsight {
   pinned?: boolean;
   id: string;
   date: string;
-  title: string;
   body: string;
 }
 
@@ -327,66 +338,6 @@ export interface GrowthState {
   annualNotes: GrowthAnnualNote[];
   /** Chronicle moments, newest month first. */
   chronicleEntries: GrowthChronicleEntry[];
-}
-
-// ---- Growth: portable backup (export / import) ----
-export const GROWTH_BACKUP_UNSAFE = "GROWTH_BACKUP_UNSAFE";
-
-export interface GrowthBackupCounts {
-  domains: number;
-  capabilities: number;
-  evidence: number;
-  snapshots: number;
-  seasons: number;
-  challenges: number;
-  artifacts: number;
-  tasks: number;
-  annualNotes: number;
-  chronicleEntries: number;
-  covers: number;
-}
-
-/**
- * Single-file growth backup. Covers are data URLs keyed by their original
- * generated file name; every other id keeps its local meaning until import,
- * which remaps ids to the destination database.
- */
-export interface GrowthBackup {
-  format: "growth-backup";
-  version: 6;
-  exportedAt: string;
-  appVersion: string;
-  domains: GrowthDomain[];
-  capabilities: GrowthCapability[];
-  evidence: GrowthEvidence[];
-  snapshots: GrowthSnapshot[];
-  seasons: (GrowthSeason & { rankDiaryDates?: string[]; rankEvents?: RankEvent[] })[];
-  challenges: GrowthChallenge[];
-  artifacts: GrowthArtifact[];
-  tasks: (GrowthTask & { firstCompletedAt?: string | null })[];
-  annualNotes: GrowthAnnualNote[];
-  chronicleEntries: GrowthChronicleEntry[];
-  covers: Record<string, string>;
-}
-
-export interface GrowthBackupExportResult {
-  canceled: boolean;
-  fileName?: string;
-  counts?: GrowthBackupCounts;
-}
-
-export interface GrowthBackupPreview {
-  token: string;
-  fileName: string;
-  exportedAt: string;
-  appVersion: string;
-  counts: GrowthBackupCounts;
-  hasExistingData: boolean;
-}
-
-export interface GrowthBackupImportResult {
-  counts: GrowthBackupCounts;
-  backupFileName: string;
 }
 
 // ---- Growth: chronicle (P4) ----
@@ -493,6 +444,7 @@ export interface GrowthTaskInput {
 }
 
 export interface GrowthTaskPatch {
+  expectedNotes?: string;
   title?: string;
   notes?: string;
   capabilityId?: number | null;
@@ -510,7 +462,7 @@ export interface GrowthTasksPayload {
 // ---- Growth: challenges, seasons, artifacts (P1) ----
 export type GrowthChallengeStatus = "open" | "expired" | "passed" | "failed" | "abandoned";
 export type GrowthArtifactKind = "demo" | "doc" | "software" | "release" | "other";
-export type GrowthSeasonRankTier = "bronze" | "silver" | "gold" | "emerald" | "diamond" | "rainbow" | "radium";
+export type GrowthSeasonRankTier = "bronze" | "silver" | "gold" | "emerald" | "diamond" | "radium" | "genesis";
 
 export type RankSource = "challenge" | "review" | "task" | "diary";
 export interface RankEvent {
@@ -570,13 +522,11 @@ export interface GrowthChallenge {
   id: number;
   capabilityId: number | null;
   capabilityName: string;
-  seasonId: number | null;
+  seasonId: number;
   seasonTitle: string;
   title: string;
   /** One-line overview shown in the list and at the top of the detail. */
   description: string;
-  /** Free-form definition of done. */
-  criteria: string;
   /** Retrospective: what was learned, what to change next time. */
   reflection: string;
   /** Long-form process record, edited from the detail page. */
@@ -634,16 +584,15 @@ export interface GrowthChallengeInput {
   seasonId: number;
   title: string;
   description: string;
-  criteria?: string;
   difficultyLevel: number;
 }
 
 export interface GrowthChallengePatch {
+  expected?: Partial<Pick<GrowthChallenge, "body" | "description" | "reflection">>;
   capabilityId?: number | null;
-  seasonId?: number | null;
+  seasonId?: number;
   title?: string;
   description?: string;
-  criteria?: string;
   reflection?: string;
   body?: string;
   difficultyLevel?: number;
@@ -672,6 +621,7 @@ export interface GrowthArtifactInput {
 }
 
 export interface GrowthArtifactPatch {
+  expected?: Partial<Pick<GrowthArtifact, "body" | "note">>;
   capabilityId?: number | null;
   challengeId?: number | null;
   title?: string;
@@ -818,24 +768,6 @@ export interface DiaryVaultState {
   looksEncrypted: boolean;
 }
 
-export type DiaryVaultErrorCode =
-  | "NOT_FOUND"
-  | "NOT_PRIVATE"
-  | "CONFLICTS_NOTE_VAULT"
-  | "CONTAINS_NOTE_VAULT"
-  | "NESTED_DIARY"
-  | "KEY_MISSING";
-
-export type DiaryVaultConfigResult =
-  | { ok: true; state: DiaryVaultState }
-  | { ok: false; code: DiaryVaultErrorCode; looksEncrypted: boolean };
-
-export interface DiaryVaultChange {
-  previousPath: string;
-  state: DiaryVaultState;
-}
-
-
 export interface GlobalFileQuery {
   query: string;
   content: boolean;
@@ -851,3 +783,6 @@ export interface GlobalFileHit {
   snippet?: string;
   score: number;
 }
+
+export type RootAction = "status" | "create" | "open" | "retry" | "relocate" | "quit";
+export type RootState = "choose" | "invalid" | "missing" | "failed" | "starting";

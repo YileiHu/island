@@ -3,6 +3,7 @@ import { createContext, useContext, useState, useEffect, useLayoutEffect, useCal
 import {
   DEFAULT_THEME_ID,
   resolveAppearance,
+  startupPalette,
   themes,
   type ColorModeName,
   type ResolvedAppearance,
@@ -10,7 +11,7 @@ import {
 } from "../shared/themes";
 import { rgbTriplet } from "../shared/themeColor";
 import { FX_VAR_KEYS, renderThemeFx } from "../shared/themeEffects";
-import { DEFAULT_SETTINGS, decodeSetting, type ColorMode } from "../shared/settings";
+import { decodeSetting, type ColorMode } from "../shared/settings";
 
 const ThemeContext = createContext<{
   theme: ThemeDef;
@@ -34,34 +35,12 @@ const ThemeContext = createContext<{
   setMode: () => {},
 });
 
-const THEME_STORAGE_KEY = "ui_theme";
-const MODE_STORAGE_KEY = "ui_mode";
 // Variables carrying the active theme's note heading/bold palette. The
 // stylesheet aliases --md-h{1..6} / --md-bold to these while `md_colors_fixed`
 // is off (the default).
 const THEME_MD_KEYS = [
   "--theme-md-h1", "--theme-md-h2", "--theme-md-h3", "--theme-md-bold", "--theme-md-body",
 ] as const;
-// First-paint mirror: index.html reads this snapshot before React mounts so a
-// dark-only theme never flashes the system's light palette.
-const APPEARANCE_STORAGE_KEY = "ui_appearance";
-
-function readStoredTheme(): string {
-  try {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    return saved && themes.some((t) => t.id === saved) ? saved : DEFAULT_THEME_ID;
-  } catch {
-    return DEFAULT_THEME_ID;
-  }
-}
-
-function readStoredMode(): ColorMode {
-  try {
-    return decodeSetting("color_mode", localStorage.getItem(MODE_STORAGE_KEY));
-  } catch {
-    return DEFAULT_SETTINGS.color_mode;
-  }
-}
 
 function applyAppearance(appearance: ResolvedAppearance): void {
   const { theme, variant, mode } = appearance;
@@ -129,8 +108,8 @@ function applyAppearance(appearance: ResolvedAppearance): void {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [themeId, setThemeIdState] = useState(readStoredTheme);
-  const [mode, setModeState] = useState<ColorMode>(readStoredMode);
+  const [themeId, setThemeIdState] = useState(() => decodeSetting("theme", document.documentElement.dataset.theme ?? null));
+  const [mode, setModeState] = useState<ColorMode>(() => decodeSetting("color_mode", document.documentElement.dataset.scheme ?? null));
   const [systemDark, setSystemDark] = useState(
     () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true,
   );
@@ -150,55 +129,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => query.removeEventListener("change", onChange);
   }, []);
 
-  // The DB is the durable home for both keys (main reads them before creating
-  // the window); localStorage is only a first-paint mirror.
-  useEffect(() => {
-    void window.desktop.getSetting("theme").then((raw) => {
-      if (raw === null) {
-        // First run after the upgrade — seed the DB from the first-paint mirror
-        void window.desktop.setSetting("theme", readStoredTheme());
-        return;
-      }
-      const stored = decodeSetting("theme", raw);
-      setThemeIdState((current) => (current === stored ? current : stored));
-    });
-  }, []);
-
-  useEffect(() => {
-    void window.desktop.getSetting("color_mode").then((raw) => {
-      if (raw === null) {
-        void window.desktop.setSetting("color_mode", readStoredMode());
-        return;
-      }
-      const stored = decodeSetting("color_mode", raw);
-      setModeState((current) => (current === stored ? current : stored));
-    });
-  }, []);
-
   useLayoutEffect(() => {
     applyAppearance(appearance);
-  }, [appearance]);
-
-  useEffect(() => {
+    document.documentElement.dataset.scheme = mode;
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, themeId);
-      localStorage.setItem(MODE_STORAGE_KEY, mode);
-      localStorage.setItem(
-        APPEARANCE_STORAGE_KEY,
-        // Only the colours needed by the inline startup screen.
-        JSON.stringify({
-          themeId,
-          mode,
-          resolvedMode,
-          base: appearance.variant.surfaces.base,
-          primary: appearance.variant.surfaces.primary,
-          tertiary: appearance.variant.surfaces.tertiary,
-          accentText: appearance.variant.primaryText,
-          emphasis: appearance.theme.emphasis,
-        }),
-      );
-    } catch { /* ignore */ }
-  }, [themeId, mode, resolvedMode, appearance]);
+      sessionStorage.setItem("island_appearance", JSON.stringify(startupPalette(appearance, mode)));
+    } catch { /* the current window still has its native startup palette */ }
+  }, [appearance, mode]);
 
   const transition = useViewTransition();
   const setTheme = useCallback((id: string) => {

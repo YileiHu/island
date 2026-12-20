@@ -1,6 +1,4 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { FolderSearch } from "lucide-react";
-import Button from "../Button";
 import Input from "../Input";
 import SelectButton, { type SelectOption } from "../SelectButton";
 import DiamondRule, { ChapterMark } from "../DiamondRule";
@@ -51,17 +49,11 @@ export function SettingBlock({ label, description, children }: SettingProps) {
 export function FolderPathField({
   value,
   placeholder,
-  chooseLabel,
-  onChoose,
-  disabled = false,
   status,
   actions,
 }: {
   value: string;
   placeholder: string;
-  chooseLabel: string;
-  onChoose: () => void;
-  disabled?: boolean;
   status?: ReactNode;
   actions?: ReactNode;
 }) {
@@ -74,16 +66,6 @@ export function FolderPathField({
         {status && <span className="flex-shrink-0 text-caption text-muted">{status}</span>}
       </div>
       <div className="flex flex-shrink-0 items-center gap-0.5">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={onChoose}
-          disabled={disabled}
-          title={chooseLabel}
-          aria-label={chooseLabel}
-        >
-          <FolderSearch size={14} />
-        </Button>
         {actions}
       </div>
     </div>

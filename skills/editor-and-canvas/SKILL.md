@@ -46,9 +46,9 @@ user-invocable: true
 
 ## 白板：核心不变量
 
-1. 文件是 `<vault>/<canvas_dir>/*.json`，`CanvasDoc` v2；不进 SQLite。
+1. 文件是 `Whiteboards/*.json`，`CanvasDoc` v2；不进 SQLite。
 2. 路径为库内相对 / 绝对 JSON，保存带 `expectedModifiedAt`，冲突必须让用户选择。
-3. 资料库分组（`.vault-meta/canvas-groups.json`）与画布内部容器（`CanvasGroup` in `lib/canvas/model.ts`）是两个概念。
+3. 资料库分组（`.vault-meta/whiteboard-collections.json`）与画布内部容器（`CanvasGroup` in `lib/canvas/model.ts`）是两个概念。
 4. 未分组 = 全部导图 − 各组；删除分组后成员回未分组。
 5. React Flow 会写内联 `visibility`；标签隐藏用 `display:none`，不要改 ancestry visibility。
 6. 节点 / 边的目标引用可能失效；打开时按当前库重新解析。

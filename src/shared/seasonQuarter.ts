@@ -1,6 +1,6 @@
 /**
  * Seasons are fixed calendar quarters: four per year, three months each. The
- * database keeps `start_date` / `end_date` (so every existing query, backup and
+ * database keeps `start_date` / `end_date` (so every existing query and
  * snapshot still works), and this module is the only place that decides which
  * quarter a date belongs to and what that quarter's exact range is.
  */

@@ -3,7 +3,7 @@
 
 # 数据库参考
 
-SQLite 文件位于 Electron `userData/app.db`，WAL 模式。本文件直接抽取建表语句，共 **19** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
+SQLite 文件位于数据根下的 `.island/app.db`，WAL 模式。本文件直接抽取建表语句，共 **20** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
 
 源码：[database.ts](../../electron/database.ts)
 
@@ -16,7 +16,7 @@ season_id INTEGER PRIMARY KEY REFERENCES growth_seasons(id) ON DELETE CASCADE,
 challenge_points INTEGER NOT NULL DEFAULT 0,
 review_points INTEGER NOT NULL DEFAULT 0,
 task_points INTEGER NOT NULL DEFAULT 0,
-final_tier TEXT CHECK (final_tier IN ('bronze','silver','gold','emerald','diamond','rainbow','radium'))
+final_tier TEXT CHECK (final_tier IN ('bronze','silver','gold','emerald','diamond','radium','genesis'))
 ```
 
 ### `notes`
@@ -35,7 +35,7 @@ modified_at TEXT NOT NULL
 
 ```sql
 operation_id TEXT PRIMARY KEY,
-result TEXT
+result TEXT NOT NULL
 ```
 
 ### `settings`
@@ -158,10 +158,9 @@ season_id INTEGER NOT NULL REFERENCES growth_seasons(id) ON DELETE CASCADE
 id INTEGER PRIMARY KEY AUTOINCREMENT,
 uid TEXT NOT NULL,
 capability_id INTEGER,
-season_id INTEGER,
+season_id INTEGER NOT NULL,
 title TEXT NOT NULL,
 description TEXT NOT NULL DEFAULT '',
-criteria TEXT NOT NULL DEFAULT '',
 reflection TEXT NOT NULL DEFAULT '',
 body TEXT NOT NULL DEFAULT '',
 difficulty_level INTEGER NOT NULL DEFAULT 3 CHECK (difficulty_level BETWEEN 1 AND 6),
@@ -170,7 +169,7 @@ resolved_on TEXT,
 sort_order INTEGER NOT NULL DEFAULT 0,
 created_at TEXT NOT NULL DEFAULT (datetime('now')),
 FOREIGN KEY (capability_id) REFERENCES growth_capabilities(id) ON DELETE CASCADE,
-FOREIGN KEY (season_id) REFERENCES growth_seasons(id) ON DELETE SET NULL
+FOREIGN KEY (season_id) REFERENCES growth_seasons(id) ON DELETE RESTRICT
 ```
 
 ### `growth_artifacts`
@@ -251,6 +250,15 @@ created_at TEXT NOT NULL DEFAULT (datetime('now')),
 UNIQUE (owner_type, owner_id, file)
 ```
 
+### `root_identity`
+
+```sql
+id INTEGER PRIMARY KEY CHECK(id = 1),
+dataset_id TEXT NOT NULL,
+schema_version INTEGER NOT NULL,
+digest TEXT NOT NULL
+```
+
 ## 索引
 
 | 索引 | 表 | 列 |
@@ -280,11 +288,4 @@ UNIQUE (owner_type, owner_id, file)
 
 ## 迁移语句
 
-- `mobile_task_receipts | ADD COLUMN result TEXT")`
-- `growth_tasks | ADD COLUMN first_completed_at TEXT`
-- `growth_season_rank_new | RENAME TO growth_season_rank`
-- `growth_capabilities | ADD COLUMN insights_json TEXT NOT NULL DEFAULT '[]'")`
-- `growth_capabilities | DROP COLUMN status")`
-- `growth_capabilities | DROP COLUMN ${column}`)`
-- `growth_capabilities | DROP COLUMN notes")`
-- `growth_seasons | DROP COLUMN theme")`
+（无）

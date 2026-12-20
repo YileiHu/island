@@ -187,12 +187,12 @@ export function hasConnection(
   doc: CanvasDoc,
   source: string,
   target: string,
-  sourceHandle: string | null,
-  targetHandle: string | null,
+  sourceHandle: string,
+  targetHandle: string,
 ): boolean {
   return doc.edges.some((edge) =>
     edge.source === source
     && edge.target === target
-    && (edge.sourceHandle ?? null) === sourceHandle
-    && (edge.targetHandle ?? null) === targetHandle);
+    && edge.sourceHandle === sourceHandle
+    && edge.targetHandle === targetHandle);
 }

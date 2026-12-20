@@ -51,7 +51,7 @@
 | 模型/解析 | `src/components/editor/mathModel.ts` | `$$` 块索引 `mathBlocksField`，增量扫描。 |
 | 模型/解析 | `src/components/editor/embedBlockModel.ts` | 单行内 `![[...]]`/`![](...)` 的收集、独占行判定。 |
 | 模型/解析 | `src/components/editor/callouts.ts` | callout 类型族、默认标题、`parseCalloutLine`、正文 `>` 前缀剥离/还原。 |
-| [对象引用](../design/unified-objects.md) | `useMarkdownObjects`、`objectMarkdown`、`ObjectReferences` | 普通笔记与养成正文共用解析和 React portal，编辑态按原文替换，文件预览订阅嵌入失效事件。 |
+| [对象引用](../design/unified-objects.md) | `useMarkdownObjects`、`objectMarkdown`、`ObjectReferences` | 普通笔记与养成正文共用解析和 React portal，嵌入由前缀 ! 表示，白板宽度直接写在别名后，不接受额外的 preview 字段，编辑态按原文替换，文件预览订阅嵌入失效事件。 |
 | 模型/解析 | `src/lib/linkResolver.ts` | 把标准 `.md` 链接转成绝对路径。`openDocument.ts` 仅打开本库匹配的路径，不按标题回退或新建。 |
 | 实时预览 | `src/components/editor/livePreview.ts` | decoration StateField、增量重建窗口、块 widget 挂载、`atomicRanges`。 |
 | 实时预览 | `src/components/editor/codeHighlight.ts` | highlight.js 注册与 `highlightCode`（含大小上限）。 |
@@ -124,7 +124,7 @@
 
 ## 6. 块会话生命周期
 
-**块布局**：`blockLayout.ts` 统一解析表格、独立公式、代码、Callout 和独占一行的嵌入附带的 `island-block` 注释。注释与块隔一空行，随块选中、复制和删除。Callout 正文通过原有写回机制保留 `>` 前缀。`align`、`caption` 和 `w` 仅保存已设字段，缺失时使用默认布局。顶层表格继续读取旧 `island-table`，修改布局时合并。独占一行的 Wiki 图片沿用引用内的对齐和题注。阅读解析仍禁用原始 HTML。
+**块布局**：`blockLayout.ts` 统一解析表格、独立公式、代码、Callout 和独占一行的嵌入附带的 `island-block` 注释。注释与块隔一空行，随块选中、复制和删除。Callout 正文通过原有写回机制保留 `>` 前缀。`align`、`caption` 和 `w` 仅保存已设字段，缺失时使用默认布局。表格列宽统一写入 island-block 的 w 数组。独占一行的 Wiki 图片沿用引用内的对齐和题注。阅读解析仍禁用原始 HTML。
 
 **阅读与编辑外观**：共用正文尺寸、属性卡、代码语言角标、表格换行规则、行内样式和提示卡类型图标。代码行数进右键菜单，公式输入区仅在编辑时展开，块焦点用内描边。编辑器按语法树显示列表编号、引用边线和分隔线，选择进入标记时恢复源码。
 
@@ -223,7 +223,7 @@
 6. **块是黑盒**：`focusedBlockKeydown` 吞掉可打印字符与 `Tab`；块边界 Backspace/Delete 第一次只聚焦、第二次才删；删除统一走 `deleteBlockSource`（会连带吃掉相邻换行），不要自己拼 `from`/`to`。
 7. **方向键不能进入隐藏源码**：`atomicRanges` 只覆盖整块 replace；渲染态表格的 `tableTab` 返回 `true` 但不移动光标；块内移动由 `focusAdjacentBlock`/`moveOutOfBlock` 负责。
 8. **提示块禁止新增嵌套提示块**：编辑页隐藏对应插入项，写回与主编辑器源码变更校验嵌套结构，保留既有内容。代码围栏中的示例按代码处理。
-9. **粘贴/插入图片产出 `![[target]]`**（不是 `![]()`）；ref 是库内正斜杠相对路径，显示时才转 `vault-file://`；私有仓库未解锁会 toast 失败，别吞异常。
+9. **粘贴/插入图片产出 `![[target]]`**（不是 `![]()`）；ref 是库内正斜杠相对路径，显示时才转 `vault-file://`（开发单根日记用 `diary-file://`）；私有仓库未解锁会 toast 失败，别吞异常。
 10. **React 严格模式**：`MarkdownPreview` 在折叠 effect 清理时还原节点，折叠按钮用 portal 挂载。`mountEmbedCard` 用 rAF 延后 `createRoot`（react#37804），`NoteEditor` 的建视图 effect 用 `cancelled` 防泄漏。
 11. **块级 decoration 必须来自 StateField**（`decorationsField`），不能由 ViewPlugin 动态给出；ViewPlugin 只做 `parseViewportOnDemand`、聚焦高亮这类无 block decoration 的事。
 12. **外部重载不写回**：`Transaction.remote` 的 update 不排自动保存；有 dirty 或容器会话时 watcher 更新被忽略；会话字段遇到 remote 事务直接清空。

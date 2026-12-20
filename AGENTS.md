@@ -43,7 +43,7 @@ npm run release:win      # verify + electron:build
 - **设置项先在 `src/shared/settings.ts` 注册**，再写 `components/settings/<Section>.tsx` 的 UI。
 - **异步列表**：首载无数据用 `Skeleton`，已加载且为空用 `EmptyState`，刷新时保留旧数据。
 - **文档维护**：小改（调色、局部布局、单组件行为）不动文档；IPC/DB/settings/快捷键/主题/i18n 契约变化跑 `npm run docs`；整块功能/重构更新架构文档，并在 `docs/ai/memory.md`「最近决策」加一行；被取代的历史留在 `decisions-archive.md`，速查表同步 `decisions-index.md`。`docs/reference/*` 是生成物，不手改。
-- **外部仓库**：`D:\MyDocuments\MyNotes` 是独立 git 仓库（`master`，远端 `https://github.com/YileiHu/MyNotes`，私有），收录 `ComputerScience/`、`GameDeveloping/`；`Life/` 被 `.gitignore` 排除，永远不要 `git add -f` `Life/` 下的内容。
+- **单一数据目录**：正式版使用 D:\MyDocuments\IslandData，开发版使用 D:\MyDocuments\IslandData-Dev。两套目录独立，禁止自动合并或加入 Git。移动目录前完全退出，移动后重新定位同一数据集。无内置搬迁或旧版导入器。
 
 ## 阅读路由
 

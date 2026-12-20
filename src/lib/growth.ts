@@ -1,4 +1,4 @@
-import { referencePattern } from "./objectMarkdown";
+import { parseReference, referencePattern } from "./objectMarkdown";
 import type {
   GrowthArtifact,
   GrowthCapability,
@@ -293,7 +293,7 @@ export function artifactDateForSeason(season: GrowthSeason | null): string {
  */
 export function plainTextExcerpt(source: string, max = 120): string {
   const text = source
-    .replace(referencePattern, " ")
+    .replace(referencePattern, source => parseReference(source)?.alias || " ")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`([^`]*)`/g, "$1")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
@@ -308,3 +308,17 @@ export function plainTextExcerpt(source: string, max = 120): string {
   return `${text.slice(0, max).trimEnd()}…`;
 }
 
+
+/** Form values are scalars or an ordered gallery of file names. */
+export function changedGrowthFields<T extends object>(base: T, values: Partial<T>): Partial<T> {
+  const patch: Partial<T> = {};
+  for (const key of Object.keys(values) as (keyof T)[]) {
+    const value = values[key];
+    const before = base[key];
+    if (Array.isArray(value) && Array.isArray(before)
+      ? value.length === before.length && value.every((item, i) => item === before[i])
+      : value === before) continue;
+    patch[key] = value;
+  }
+  return patch;
+}

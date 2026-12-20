@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { CalendarDays } from "lucide-react";
-import Modal from "./Modal";
+import { useRef, useState } from "react";
+import { CalendarDays, ChevronDown } from "lucide-react";
+import { DropdownMenu } from "./DropdownMenu";
 import Button from "./Button";
 import DateCalendar from "./DateCalendar";
 import { CONTROL_CLASSES } from "./Input";
@@ -27,13 +27,9 @@ export default function DateField({
   className = "",
   allowClear = true,
 }: Props) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(value);
-
-  useEffect(() => {
-    if (open) setDraft(value);
-  }, [open, value]);
+  const anchorRef = useRef<HTMLButtonElement>(null);
 
   const today = new Date();
   const presets = [
@@ -43,55 +39,72 @@ export default function DateField({
   ];
   if (allowClear) presets.push({ label: t["date.clear"], value: "" });
 
-  const commit = () => {
-    onChange(draft);
+  const close = () => {
+    anchorRef.current?.focus({ preventScroll: true });
     setOpen(false);
+  };
+
+  const choose = (date: string) => {
+    close();
+    onChange(date);
   };
 
   return (
     <>
       <button
+        ref={anchorRef}
         type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
         onClick={() => setOpen(true)}
-        className={`${CONTROL_CLASSES} flex w-full items-center gap-2 text-left ${className}`}
+        className={`theme-hover ${CONTROL_CLASSES} flex w-full items-center gap-2 text-left tabular-nums hover:border-strong ${className}`}
       >
         <CalendarDays size={14} className="flex-shrink-0 text-faint" />
         <span className={`min-w-0 flex-1 truncate ${value ? "text-primary" : "text-muted"}`}>
           {value || placeholder || t["date.placeholder"]}
         </span>
+        <ChevronDown size={14} className="shrink-0 text-muted" />
       </button>
 
-      <Modal
+      <DropdownMenu
         open={open}
-        onClose={() => setOpen(false)}
-        title={t["date.pick"]}
-        icon={CalendarDays}
-        size="sm"
-        footer={
-          <>
-            <Button variant="secondary" size="sm" onClick={() => setOpen(false)}>
-              {t["common.cancel"]}
-            </Button>
-            <Button variant="primary" size="sm" onClick={commit}>
-              {t["common.save"]}
-            </Button>
-          </>
-        }
+        anchorRef={anchorRef}
+        onClose={close}
+        keyboard
+        padding="none"
+        className="w-80 max-w-[calc(100vw-1rem)]"
       >
-        <DateCalendar value={draft || null} onChange={setDraft} />
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {presets.map((preset) => (
-            <Button
-              key={preset.label}
-              variant="secondary"
-              size="xs"
-              onClick={() => setDraft(preset.value)}
-            >
-              {preset.label}
-            </Button>
-          ))}
+        <div
+          role="dialog"
+          aria-label={t["date.pick"]}
+          className="p-4"
+          onKeyDown={event => {
+            if (event.key === "Tab") {
+              event.preventDefault();
+              close();
+            }
+          }}
+        >
+          {/* Header plus weekdays and six weeks, even in shorter months. */}
+          <div className="min-h-64">
+            <DateCalendar value={value || null} onChange={choose} />
+          </div>
+          <div className={`mt-3 grid gap-2 ${
+            !allowClear ? "grid-cols-3" : lang === "en" ? "grid-cols-2" : "grid-cols-2 min-[332px]:grid-cols-4"
+          }`}>
+            {presets.map(preset => (
+              <Button
+                key={preset.label}
+                variant={preset.value ? "secondary" : "ghost"}
+                size="xs"
+                onClick={() => choose(preset.value)}
+              >
+                {preset.label}
+              </Button>
+            ))}
+          </div>
         </div>
-      </Modal>
+      </DropdownMenu>
     </>
   );
 }

@@ -7,9 +7,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**140**（invoke 128 / event 12）
-- main 处理器：**128**
-- main 推送事件：**12**
+- Renderer 方法：**135**（invoke 124 / event 11）
+- main 处理器：**124**
+- main 推送事件：**11**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
 
@@ -19,6 +19,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
+| `createManagedVault` | `vault:create-managed` | renderer → main | name: string, copy: boolean | ✓ |
+| `importManagedPdfs` | `pdf:import-managed` | renderer → main | — | ✓ |
+| `dataRoot` | `data-root:startup` | renderer → main | action: RootAction | ✓ |
 | `openUrl` | `shell:open-url` | renderer → main | url: string | ✓ |
 
 ### Vault notes
@@ -28,9 +31,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `setVaultPath` | `vault:set-path` | renderer → main | vaultPath: string | ✓ |
 | `unwatchVault` | `vault:unwatch-path` | renderer → main | vaultPath: string | ✓ |
 | `getNoteList` | `vault:list-brief` | renderer → main | vaultPath: string | ✓ |
+| `onRelationsChanged` | `objects:relations-changed` | main → renderer | callback: () => void | — |
 | `objectRelations` | `objects:relations` | renderer → main | target: ObjectTarget, rebuild: boolean | ✓ |
 | `relateObjects` | `objects:relate` | renderer → main | a: string, b: string, remove: boolean | ✓ |
-| `relationBackup` | `objects:relation-backup` | renderer → main | operation: "export" \| "import", title: string | ✓ |
 | `copyObjectLink` | `objects:copy-link` | renderer → main | location: FileObjectLocation, ref?: FileObjectRef | ✓ |
 | `followObjectLink` | `objects:follow-link` | renderer → main | ref: FileObjectRef | ✓ |
 | `resolveFileObject` | `objects:resolve-file` | renderer → main | location: FileObjectLocation, ref?: FileObjectRef | ✓ |
@@ -65,12 +68,10 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `lockVault` | `vault:lock` | renderer → main | vaultPath: string | ✓ |
 | `touchVaults` | `vault:touch` | renderer → main | — | ✓ |
 | `makeVaultPrivate` | `vault:make-private` | renderer → main | vaultPath: string, password: string | ✓ |
-| `makeVaultPublic` | `vault:make-public` | renderer → main | vaultPath: string | ✓ |
 | `changeVaultPassword` | `vault:change-password` | renderer → main | vaultPath: string, currentPassword: string, newPassword: string | ✓ |
 | `onVaultLocked` | `vault:locked` | main → renderer | callback: (vaultPath: string) => void | — |
 | `onVaultUnlocked` | `vault:unlocked` | main → renderer | callback: (vaultPath: string) => void | — |
 | `onVaultPrivacyChanged` | `vault:privacy-changed` | main → renderer | callback: (status: VaultPrivacyStatus) => void | — |
-| `onVaultMigrationProgress` | `vault:migration-progress` | main → renderer | callback: (progress: VaultMigrationProgress) => void | — |
 
 ### Mind-map / canvas documents
 
@@ -131,9 +132,6 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `updateGrowthArtifact` | `growth:update-artifact` | renderer → main | id: number, patch: GrowthArtifactPatch | ✓ |
 | `deleteGrowthArtifact` | `growth:delete-artifact` | renderer → main | id: number | ✓ |
 | `getGrowthTimeline` | `growth:timeline` | renderer → main | — | ✓ |
-| `exportGrowthData` | `growth:export-data` | renderer → main | title: string | ✓ |
-| `previewGrowthImport` | `growth:preview-import` | renderer → main | title: string | ✓ |
-| `commitGrowthImport` | `growth:commit-import` | renderer → main | token: string | ✓ |
 | `saveGrowthAnnualNote` | `growth:save-annual` | renderer → main | input: GrowthAnnualNoteInput | ✓ |
 | `deleteGrowthAnnualNote` | `growth:delete-annual` | renderer → main | year: number | ✓ |
 | `createGrowthChronicleEntry` | `growth:create-chronicle-entry` | renderer → main | input: GrowthChronicleEntryInput | ✓ |
@@ -166,8 +164,6 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `moveDiaryEntry` | `diary:move-entry` | renderer → main | vaultPath: string, fromDate: string, toDate: string | ✓ |
 | `openOrCreateDiary` | `diary:open-or-create` | renderer → main | vaultPath: string, date: string | ✓ |
 | `getDiaryVaultState` | `diary:vault-state` | renderer → main | — | ✓ |
-| `setDiaryVault` | `diary:set-vault` | renderer → main | vaultPath: string | ✓ |
-| `onDiaryVaultChanged` | `diary:vault-changed` | main → renderer | callback: (change: DiaryVaultChange) => void | — |
 
 ### Global shortcuts
 
@@ -210,7 +206,6 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
 | `getPdfState` | `pdf:get-state` | renderer → main | — | ✓ |
-| `choosePdfRepo` | `pdf:choose-repo` | renderer → main | — | ✓ |
 | `openPdfRepo` | `pdf:open-repo` | renderer → main | repoPath: string | ✓ |
 | `rescanPdfs` | `pdf:rescan` | renderer → main | — | ✓ |
 | `listPdfs` | `pdf:list` | renderer → main | — | ✓ |
@@ -254,13 +249,12 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 | 事件通道 | 是否在 preload 订阅 | 订阅方法 |
 |---|---|---|
-| `diary:vault-changed` | ✓ | `onDiaryVaultChanged` |
 | `growth:calendar-changed` | ✓ | `onGrowthCalendarChanged` |
 | `mobile-sync:tasks-changed` | ✓ | `onMobileTasksChanged` |
+| `objects:relations-changed` | ✓ | `onRelationsChanged` |
 | `pdf:updated` | ✓ | `onPdfUpdated` |
 | `quick-capture:saved` | ✓ | `onQuickCaptureSaved` |
 | `vault:locked` | ✓ | `onVaultLocked` |
-| `vault:migration-progress` | ✓ | `onVaultMigrationProgress` |
 | `vault:privacy-changed` | ✓ | `onVaultPrivacyChanged` |
 | `vault:unlocked` | ✓ | `onVaultUnlocked` |
 | `vault:updated` | ✓ | `onVaultUpdated` |

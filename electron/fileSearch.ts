@@ -1,8 +1,23 @@
-import { app } from "electron";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 import type { GlobalFileHit } from "../src/shared/models";
-import { DB_FILE } from "./userDataProfile";
+let databasePath: { file: string; root: string } | undefined;
+const workers = new Set<Worker>();
+
+export function configureFileSearch(file: string, root: string) {
+  databasePath = { file, root };
+}
+
+export async function closeFileSearch() {
+  databasePath = undefined;
+  clearTimeout(idle);
+  worker = undefined;
+  running?.resolve([]);
+  running = undefined;
+  for (const job of pending) job.resolve([]);
+  pending = [];
+  await Promise.all([...workers].map(instance => instance.terminate()));
+}
 
 export interface FileQuery {
   roots: string[];
@@ -40,8 +55,10 @@ function pump() {
   try {
     if (!worker) {
       const instance = new Worker(path.join(__dirname, "searchWorker.js"), {
-        workerData: path.join(app.getPath("userData"), DB_FILE),
+        workerData: databasePath,
       });
+      workers.add(instance);
+      instance.once("exit", () => workers.delete(instance));
       worker = instance;
       instance.unref();
       instance.on("message", (hits: GlobalFileHit[] | null) => {
@@ -70,6 +87,7 @@ function pump() {
 }
 
 export function runFileSearch(request: FileQuery) {
+  if (!databasePath) return Promise.resolve([]);
   return new Promise<GlobalFileHit[]>((resolve, reject) => {
     // Preserve a pending title pass only for the same query's later body pass.
     pending = pending.filter(job => {

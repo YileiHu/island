@@ -95,6 +95,7 @@ function taskMutation(input: Record<string, unknown>): MobileTaskMutation {
 }
 
 export class MobileSyncServer {
+  private requests = new Set<Promise<void>>();
   private server: https.Server | null = null;
   private identity: Identity | null = null;
   private pairing: { code: string; expiresAt: number } | null = null;
@@ -123,6 +124,7 @@ export class MobileSyncServer {
         if (server) {
           server.closeAllConnections();
           await new Promise<void>((resolve) => server.close(() => resolve()));
+          await Promise.allSettled([...this.requests]);
         }
         return;
       }
@@ -151,7 +153,12 @@ export class MobileSyncServer {
         const server = https.createServer({
           key: this.identity.private, cert: this.identity.cert, minVersion: "TLSv1.2",
           requestTimeout: 30_000, headersTimeout: 10_000, keepAliveTimeout: 3_000,
-        }, (request, response) => { void this.handle(request, response); });
+        }, (request, response) => {
+          const task = this.handle(request, response);
+          this.requests.add(task);
+          const done = () => this.requests.delete(task);
+          task.then(done, done);
+        });
         server.maxConnections = 12;
         server.setTimeout(35_000);
         await new Promise<void>((resolve, reject) => {

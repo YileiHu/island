@@ -64,23 +64,10 @@ export function hashColor(s: string): PaletteColor {
   return PALETTE[Math.abs(hash) % PALETTE.length];
 }
 
-// Older collections persist the swatch hex rather than the domain key.
-const legacyKeys = new Map<string, TagColorKey>([
-  ["#c75b4a", "brick"],
-  ["#c4a43e", "gold"],
-  ["#5b7fa5", "blue"],
-  ["#6b8e5a", "green"],
-  ["#8a6fb0", "violet"],
-  ["#4f8f87", "teal"],
-  ["#b06a8e", "pink"],
-  ["#6f7f95", "slate"],
-]);
-
 export function findTagColor(bar?: string | null): TagColorOption | undefined {
   if (typeof bar !== "string" || !bar) return undefined;
   const hex = bar.toLowerCase();
-  const legacy = legacyKeys.get(hex);
-  return TAG_COLORS.find((color) => color.bar === hex || color.key === legacy);
+  return TAG_COLORS.find((color) => color.bar === hex);
 }
 
 export function collectionColor(bar?: string | null): TagColorOption {
@@ -116,9 +103,6 @@ export interface SeasonRankColor extends PaletteColor {
  * progress rail agree with the picture: Bronze copper, Silver warm pewter, Gold,
  * Emerald, Diamond white crystal, Radium rose violet, Genesis aquamarine.
  *
- * `rainbow` is a legacy key — the artwork and this accent are violet, and the
- * rainbow treatment stays reserved for the SSS grade, so don't "fix" it into an
- * actual rainbow.
  *
  * `bar` must stay readable on both a light card and the dark plate inside the
  * badge frame; that is why Diamond carries a pale ice blue rather than pure
@@ -148,8 +132,8 @@ export const SEASON_RANK_COLORS: Record<GrowthSeasonRankTier, SeasonRankColor> =
     [169, 198, 221],
     "light-dark(#8ea9bf, #e8f2fb)",
   ),
-  rainbow: seasonRankAccent("#916387", "light-dark(#754e6e, #c596bf)", [145, 99, 135]),
-  radium: { ...GENESIS_COLOR, glow: GENESIS_COLOR.bar },
+  radium: seasonRankAccent("#916387", "light-dark(#754e6e, #c596bf)", [145, 99, 135]),
+  genesis: { ...GENESIS_COLOR, glow: GENESIS_COLOR.bar },
 };
 
 /** Accent for the tier at `index` in `SEASON_RANKS`; out of range clamps to Bronze. */

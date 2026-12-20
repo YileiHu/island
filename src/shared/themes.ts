@@ -20,6 +20,7 @@ import {
   rgbTriplet,
   shiftLightness,
 } from "./themeColor";
+import type { StartupAppearance } from "./models";
 import { normalizeThemeFx, type ThemeFx } from "./themeEffects";
 import { MD_PALETTES, type ThemeMdPalette } from "./mdPalettes";
 
@@ -352,32 +353,35 @@ export const themes: readonly ThemeDef[] = [
   theme({
     mode: "both",
     id: "violet",
-    name: "紫罗兰",
-    nameEn: "Violet",
-    accent: "#9976cf",
-    emphasis: "#cf839e",
-    neutral: { hue: 288, chroma: 0.021 },
+    name: "薰衣草",
+    nameEn: "Lavender",
+    accent: "#907cc4",
+    emphasis: "#bf88ae",
+    neutral: { hue: 285, chroma: 0.019 },
     darkBase: 0.178,
     fx: {
       pattern: { kind: "clouds" },
     },
-    dark: { primaryText: "#d8c3fa" },
-    light: { primaryText: "#60398b" },
+    dark: { primaryText: "#d4c9f4" },
+    light: { primaryText: "#584184" },
   }),
   theme({
     mode: "both",
     id: "rose",
-    name: "玫瑰粉",
-    nameEn: "Rose",
-    accent: "#ce758e",
-    emphasis: "#509995",
-    neutral: { hue: 341, chroma: 0.014 },
+    name: "煦光",
+    nameEn: "Sunveil",
+    accent: "#d99450",
+    emphasis: "#b97a5b",
+    neutral: {
+      dark: { hue: 56, chroma: 0.013 },
+      light: { hue: 76, chroma: 0.012 },
+    },
     darkBase: 0.185,
     fx: {
       pattern: { kind: "rose" },
     },
-    dark: { primaryText: "#f5bccb" },
-    light: { primaryText: "#893951" },
+    dark: { primaryText: "#ffd49e" },
+    light: { primaryText: "#83481e" },
   }),
 ];
 
@@ -433,4 +437,19 @@ export function appearanceBaseHex(appearance: ResolvedAppearance): string {
 /** Native window surface colour for an appearance (`#rrggbb`). */
 export function appearanceSurfaceHex(appearance: ResolvedAppearance): string {
   return channelsHex(appearance.variant.surfaces.surface);
+}
+
+/** Minimal palette for the native-to-renderer handoff and same-window reloads. */
+export function startupPalette({ theme, variant, mode }: ResolvedAppearance, scheme: ModeSetting): StartupAppearance {
+  return {
+    themeId: theme.id, mode: scheme, resolvedMode: mode,
+    colors: {
+      "--c-base": variant.surfaces.base,
+      "--c-surface": variant.surfaces.surface,
+      "--c-primary": variant.surfaces.primary,
+      "--c-tertiary": variant.surfaces.tertiary,
+      "--accent-text": variant.primaryText,
+      "--emphasis": theme.emphasis,
+    },
+  };
 }

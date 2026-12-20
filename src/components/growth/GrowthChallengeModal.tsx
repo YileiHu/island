@@ -1,11 +1,10 @@
-import { Skeleton } from "../Skeleton";
-import type { MarkdownEditorHandle } from "../MarkdownEditorField";
-import { lazy, Suspense, useRef, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Modal from "../Modal";
 import Button from "../Button";
-import Input, { Textarea } from "../Input";
+import Input from "../Input";
 import SelectButton from "../SelectButton";
 import SegmentedToggle from "../SegmentedToggle";
+import { changedGrowthFields } from "../../lib/growth";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { capabilityGroupsByDomain } from "../../lib/capabilityGroups";
@@ -16,10 +15,7 @@ import type {
   GrowthDomain,
   GrowthSeason,
 } from "../../shared/models";
-import GrowthGradeMark from "./GrowthGradeMark";
 import { CHALLENGE_LEVEL_HINT_KEYS, LEVEL_VALUE_OPTIONS } from "./labels";
-
-const MarkdownEditorField = lazy(() => import("../MarkdownEditorField"));
 
 interface Props {
   open: boolean;
@@ -48,24 +44,14 @@ export default function GrowthChallengeModal({
   const { t } = useT();
   const showToast = useToast();
   const [title, setTitle] = useState("");
-  const descriptionEditor = useRef<MarkdownEditorHandle>(null);
-  const [description, setDescription] = useState("");
-  const [criteria, setCriteria] = useState("");
   const [capabilityId, setCapabilityId] = useState("");
-  const seasonId = challenge?.seasonId ?? currentSeason?.id ?? null;
   const [difficulty, setDifficulty] = useState("3");
   const [busy, setBusy] = useState(false);
-
-  // A settled challenge is a record: its structure is locked, but the story
-  // can keep growing (this is why content stays editable).
-  const locked = challenge !== null && challenge.status !== "open";
 
   useEffect(() => {
     if (!open) return;
     const source = challenge ?? template;
     setTitle(source?.title ?? "");
-    setDescription(source?.description ?? "");
-    setCriteria(source?.criteria ?? "");
     setCapabilityId(
       source?.capabilityId
         ? String(source.capabilityId)
@@ -87,38 +73,35 @@ export default function GrowthChallengeModal({
     () => capabilityGroupsByDomain(capabilities, domains),
     [capabilities, domains],
   );
+  const seasonId = currentSeason?.id ?? null;
   const difficultyLevel = Number(difficulty);
-  const lockedLevel = challenge?.difficultyLevel ?? difficultyLevel;
 
   const save = async () => {
     if (busy) return;
     const clean = title.trim();
-    if (!clean || (!locked && seasonId === null)) return;
+    if (!clean || (challenge === null && seasonId === null)) return;
     setBusy(true);
     try {
       const content = {
         title: clean,
-        description: descriptionEditor.current?.read() ?? description,
-        criteria,
-      };
-      const structure = {
         difficultyLevel: Number(difficulty),
         capabilityId: capabilityId === "" ? null : Number(capabilityId),
-        seasonId: Number(seasonId),
       };
-      const saved = challenge
-        ? await window.desktop.updateGrowthChallenge(
-            challenge.id,
-            locked ? content : { ...content, ...structure },
-          )
-        : await window.desktop.createGrowthChallenge({ ...content, ...structure });
-      onSaved(saved);
+      if (challenge) {
+        const patch = changedGrowthFields(challenge, content);
+        if (Object.keys(patch).length) onSaved(await window.desktop.updateGrowthChallenge(challenge.id, patch));
+      } else {
+        if (seasonId === null) return;
+        onSaved(await window.desktop.createGrowthChallenge({
+          ...content,
+          seasonId,
+          description: template?.description ?? "",
+        }));
+      }
       onClose();
     } catch (error) {
       if (error instanceof Error && error.message.includes("GROWTH_CHALLENGE_SEASON_REQUIRED")) {
         showToast(t["growth.challengeSeasonRequired"], "error");
-      } else if (error instanceof Error && error.message.includes("GROWTH_CHALLENGE_LOCKED")) {
-        showToast(t["growth.challengeLocked"], "error");
       } else {
         showToast(t["common.actionFailed"], "error");
       }
@@ -127,55 +110,29 @@ export default function GrowthChallengeModal({
     }
   };
 
-  const setupBlock = locked ? (
-    <div className="grid grid-cols-2 gap-x-6 gap-y-3">
-      <div className="min-w-0 space-y-1">
-        <span className="block text-caption text-muted">{t["growth.challengeCapability"]}</span>
-        <span className="block truncate text-body text-secondary">
-          {challenge?.capabilityName || t["growth.challengeNone"]}
-        </span>
-      </div>
-      <div className="min-w-0 space-y-1">
-        <span className="block text-caption text-muted">{t["growth.challengeSeason"]}</span>
-        <span className="block truncate text-body text-secondary">
-          {challenge?.seasonTitle || t["growth.challengeNone"]}
-        </span>
-      </div>
-      <div className="min-w-0 space-y-1">
-        <span className="block text-caption text-muted">{t["growth.challengeDifficulty"]}</span>
-        <span className="block">
-          <GrowthGradeMark level={Number(difficulty)} size="md" />
-        </span>
-      </div>
-      <div className="min-w-0 space-y-1">
-        <span className="block text-caption text-muted">{t["growth.rank.challengeTier"]}</span>
-        <span className="block truncate text-body text-secondary">
-          {t["growth.rank.points"].replace(
-            "{points}",
-            String(challengeSeasonPoints(lockedLevel)),
-          )}
-        </span>
-      </div>
-      <p className="col-span-2 text-caption text-tertiary">{t["growth.challengeLockedHint"]}</p>
-    </div>
-  ) : (
+  const basicFields = (
     <>
       <div className="grid grid-cols-2 gap-3">
+        <label className="block min-w-0 space-y-1">
+          <span className="block text-caption text-muted">{t["growth.challengeTitle"]}</span>
+          <Input
+            className="w-full"
+            autoFocus
+            value={title}
+            placeholder={t["growth.challengeTitlePlaceholder"]}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+        </label>
         <div className="min-w-0 space-y-1">
           <span className="block text-caption text-muted">{t["growth.challengeCapability"]}</span>
           <SelectButton
             value={capabilityId}
+            cascade
             groups={capabilityGroups}
             emptyLabel={t["growth.challengeNone"]}
             onChange={setCapabilityId}
             className="w-full"
           />
-        </div>
-        <div className="min-w-0 space-y-1">
-          <span className="block text-caption text-muted">{t["growth.challengeSeason"]}</span>
-          <span className="text-body text-secondary">
-            {challenge?.seasonTitle || currentSeason?.title || t["growth.challengeNone"]}
-          </span>
         </div>
       </div>
 
@@ -201,44 +158,6 @@ export default function GrowthChallengeModal({
     </>
   );
 
-  const basicFields = (
-    <>
-      <label className="block space-y-1">
-        <span className="block text-caption text-muted">{t["growth.challengeTitle"]}</span>
-        <Input
-          className="w-full"
-          autoFocus
-          value={title}
-          placeholder={t["growth.challengeTitlePlaceholder"]}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </label>
-
-      {setupBlock}
-
-      <div>
-        <Suspense fallback={<Skeleton className="h-20" />}>
-          <MarkdownEditorField ref={descriptionEditor} allowObjects label={t["growth.challengeDescription"]} value={description}
-            placeholderText={t["growth.challengeDescriptionPlaceholder"]} onChange={setDescription} />
-        </Suspense>
-      </div>
-    </>
-  );
-
-  const writingFields = (
-    <label className="block space-y-1">
-      <span className="block text-caption text-muted">{t["growth.challengeCriteria"]}</span>
-      <Textarea
-        className="w-full"
-        rows={8}
-        value={criteria}
-        placeholder={t["growth.challengeCriteriaPlaceholder"]}
-        onChange={(event) => setCriteria(event.target.value)}
-      />
-      <p className="text-caption text-faint">{t["growth.challengeCriteriaHint"]}</p>
-    </label>
-  );
-
   return (
     <Modal
       open={open}
@@ -256,7 +175,7 @@ export default function GrowthChallengeModal({
           <Button
             variant="primary"
             size="sm"
-            disabled={busy || !title.trim() || (!locked && seasonId === null)}
+            disabled={busy || !title.trim() || (challenge === null && seasonId === null)}
             onClick={() => void save()}
           >
             {challenge ? t["growth.save"] : t["growth.create"]}
@@ -266,7 +185,6 @@ export default function GrowthChallengeModal({
     >
       <div className="w-full space-y-4">
         {basicFields}
-        {writingFields}
       </div>
     </Modal>
   );

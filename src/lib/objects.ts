@@ -9,18 +9,19 @@ import type {
 import { toRelativePath } from "./paths";
 import { makeCanvasDoc, makeGrowthTab, makeNoteDoc, makePdfDoc, type FileTab, type WorkspaceTab } from "./workspace/types";
 
-// Only advertise actions implemented today. Search categories and sidebar
-// sections are presentation choices, not object kinds.
+import { plainTextExcerpt } from "./growth";
+import { recordFields } from "../shared/recordFields";
+
 export const objectRegistry = {
-  note: { opens: "tab", split: true, editor: "markdown" },
-  pdf: { opens: "tab", split: true, editor: "reader" },
-  canvas: { opens: "tab", split: true, editor: "canvas" },
-  capability: { opens: "tab", split: true, editor: "detail" },
-  challenge: { opens: "tab", split: true, editor: "detail" },
-  artifact: { opens: "tab", split: true, editor: "detail" },
-  task: { opens: "dialog", split: false, editor: "form" },
-  season: { opens: "view", split: false, editor: "season" },
-} as const satisfies Record<ObjectKind, { opens: string; split: boolean; editor: string }>;
+  note: { split: true, excerpt: true },
+  pdf: { split: true, excerpt: true },
+  canvas: { split: true, excerpt: true },
+  capability: { split: true, excerpt: true },
+  challenge: { split: true, excerpt: true },
+  artifact: { split: true, excerpt: true },
+  task: { split: false, excerpt: true },
+  season: { split: false, excerpt: false },
+} as const satisfies Record<ObjectKind, { split: boolean; excerpt: boolean }>;
 
 export function fileLocation(tab: FileTab): FileObjectLocation {
   return tab.kind === "pdf"
@@ -46,7 +47,15 @@ interface Navigation {
   openSeason: (id: number) => void;
 }
 
+function catalogContent(item: Parameters<typeof recordFields>[0]) {
+  const fields = recordFields(item);
+  const summary = fields.find(f => f.summary);
+  return { detail: summary?.format === "markdown" ? plainTextExcerpt(summary.text, 180) : summary?.text.slice(0, 180),
+    fields: fields.filter(f => f.searchable && f.text).map(f => ({ ...f, lower: f.text.toLowerCase() })) };
+}
+
 interface Entry extends ObjectSummary {
+  fields?: ReturnType<typeof catalogContent>["fields"];
   hint?: FileObjectLocation;
   open: (nav: Navigation, placement?: "other") => void;
   task?: GrowthTask;
@@ -72,21 +81,19 @@ export function recordCatalog(data: GrowthState | null, tasks: GrowthTasksPayloa
     const items = kind === "capability" ? data?.capabilities : kind === "challenge" ? data?.challenges : data?.artifacts;
     for (const item of items ?? []) {
       const title = "name" in item ? item.name : item.title;
-      const detail = "name" in item ? item.evidenceDefinition : "criteria" in item
-        ? [item.description, item.criteria].filter(Boolean).join(" · ") : item.note;
-      const preview = "name" in item ? { capability: item } : "criteria" in item
+      const preview = "name" in item ? { capability: item } : "description" in item
         ? { challenge: item, progress: progress.get(item.id) } : { artifact: item };
-      add({ ref: { kind, uid: item.uid }, title, detail, ...preview, body: "body" in item ? item.body : undefined, open: (nav, placement) =>
+      add({ ref: { kind, uid: item.uid }, title, ...catalogContent(item), ...preview, body: "body" in item ? item.body : undefined, open: (nav, placement) =>
         nav.openDoc(makeGrowthTab(kind, title, item.uid), placement) });
     }
   }
   for (const item of data?.seasons ?? []) {
     add({ ref: { kind: "season", uid: item.uid }, title: item.title,
-      detail: item.startDate + " – " + item.endDate, open: nav => nav.openSeason(item.id) });
+      ...catalogContent(item), open: nav => nav.openSeason(item.id) });
   }
   for (const list of [tasks.open, tasks.completed]) for (const task of list) {
     add({ ref: { kind: "task", uid: task.uid }, title: task.title,
-      detail: task.notes, task, open: nav => nav.openTask(task) });
+      ...catalogContent(task), task, open: nav => nav.openTask(task) });
   }
   return entries;
 }
@@ -129,7 +136,7 @@ export function objectKindIcon(kind: ObjectKind) {
 export function objectKindLabel(t: Translation, kind: ObjectKind) {
   return {
     challenge: t["growth.challenges"], capability: t["growth.view.capabilities"], artifact: t["growth.artifacts"],
-    season: t["growth.season.switcher"], task: t["settings.growthCountTasks"],
+    season: t["growth.season.switcher"], task: t["growth.challenge.tasks"],
     note: t["insert.note"], pdf: t["global.pdf"], canvas: t["insert.canvas"],
   }[kind];
 }

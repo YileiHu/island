@@ -156,7 +156,7 @@ export default function GrowthCapabilityModal({
         </div>
 
         {!capability && (
-          <div className="space-y-2 rounded-control bg-hover/50 p-3">
+          <div className="space-y-1">
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-caption text-muted">{t["growth.level"]}</span>
               <span className="flex items-baseline gap-1 text-caption tabular-nums text-faint">

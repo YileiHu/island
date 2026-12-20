@@ -38,8 +38,7 @@ import { tabBehavior } from "./lib/workspace/tabRegistry";
 import { useTabDrop } from "./lib/workspace/useTabDrop";
 import { useWorkspace } from "./lib/workspace/WorkspaceProvider";
 import { toggleSidebarCollapsed, useSidebarCollapsed } from "./lib/sidebarState";
-import { focusedWorkspaceTab, libraryVaultPath, makeNoteDoc, makeSystemTab, normalizePath } from "./lib/workspace/types";
-import { clearDiaryArchiveCache } from "./lib/diaryCache";
+import { focusedWorkspaceTab, libraryVaultPath, makeNoteDoc, normalizePath } from "./lib/workspace/types";
 import { diaryTabTitle, isDiaryNoteTab } from "./lib/diaryVault";
 import { isSameOrInsidePath } from "./lib/paths";
 import { noteBaseMenuItems } from "./lib/noteMenu";
@@ -84,10 +83,10 @@ function dismissSplash() {
 export default function App() {
   const { t } = useT();
   const workspace = useWorkspace();
-  const { state, hydrate, activateDoc, openDoc, closeDoc, closeOthers, closeAll, openInSplit, closeSplit, closeVaultDocs, closePdfDocsExcept, setLibrary, setDiaryVaultPath } = workspace;
+  const { state, hydrate, activateDoc, openDoc, closeDoc, closeOthers, closeAll, openInSplit, closeSplit, closeVaultDocs, closePdfDocsExcept, setLibrary } = workspace;
   const pdf = usePdfDocuments();
   const vaultLock = useVaultLock();
-  const { refresh: refreshSettings, values: { shortcuts } } = useSettings();
+  const { values: { shortcuts } } = useSettings();
   const { onContextMenu } = useContextMenu();
   const sidebarCollapsed = useSidebarCollapsed();
   const [frame, setFrame] = useState({ maximized: false, fullScreen: false });
@@ -174,24 +173,6 @@ export default function App() {
     return () => { cancelled = true; };
   }, [hydrate]);
 
-  // The diary store is configured out of band (Settings → Diary). Main emits
-  // one event after it has persisted/validated; this is the single place that
-  // updates the workspace root, closes stale tabs, drops cached previews and
-  // refreshes the settings snapshot.
-  useEffect(() => {
-    return window.desktop.onDiaryVaultChanged((change) => {
-      setDiaryVaultPath(change.state.path);
-      if (
-        change.previousPath
-        && normalizePath(change.previousPath) !== normalizePath(change.state.path)
-      ) {
-        closeVaultDocs(change.previousPath);
-        clearDiaryArchiveCache(change.previousPath);
-      }
-      void refreshSettings();
-      window.dispatchEvent(new Event("vaults-changed"));
-    });
-  }, [closeVaultDocs, refreshSettings, setDiaryVaultPath]);
 
   // Keep the vault list in sync with Settings, stop watchers for removed
   // vaults and drop their document tabs.
@@ -485,7 +466,7 @@ export default function App() {
                         <GrowthView active={moduleActive === "growth"} />
                       </div>
                       <div key="library" data-module-page="library" inert={moduleActive !== "library"} style={paneStyle(moduleActive === "library", "module-pane")} className={moduleActive === "library" ? "motion-page" : ""}>
-                        <LibraryView onOpenSettings={() => openDoc(makeSystemTab("settings"))} />
+                        <LibraryView />
                       </div>
                       <div key="workspace" style={paneStyle(workspaceActive, "module-pane")}>
                         <DocumentWorkspace tabPanes={tabPanes} active={workspaceActive} />
@@ -530,7 +511,7 @@ function ObjectProvider({ active, children }: { active: boolean; children: React
         {children}
         {dialogs}
       </GrowthContext.Provider>
-      {actions.relations && <ObjectRelations key={JSON.stringify(actions.relations.ref)} target={actions.relations} />}
+      {actions.relations && <ObjectRelations key={JSON.stringify([actions.relationScope, actions.relations.ref])} target={actions.relations} />}
     </ObjectActions.Provider>
   );
 }

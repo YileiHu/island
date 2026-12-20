@@ -21,11 +21,22 @@
 
 ## 数据目录与开发隔离
 
-- 打包版启动最早期把 `userData` 显式指到 `%APPDATA%\island`，保存 `app.db`、`pdf-covers/`、`growth-covers/`、`growth-backups/` 以及 localStorage / 缓存。
-- 开发版（`app.isPackaged === false`）用 `%APPDATA%\island-dev`；两套数据互不影响，可同时运行（开发版不抢单实例锁）。
-- 2.0.0 是数据基线：不读取、不迁移旧版 profile。
+### 单根启动与重新定位
+
+在业务 IPC 注册前绑定 ManagedSettings、AttachmentService 和旁车检查。vault:create-managed 仅接收名称和复制意图，系统选择器取得来源，暂存后发布到 Notes 直接子目录。拒绝链接、密文、私密标记、Git 仓库及来源与数据根交叠。pdf:import-managed 仅复制选中的 PDF，重名加序号。拒绝旧选根、改路径、普通库加解密和私密列表操作，日记图片走 diary-file，普通 vault-file 即使已解锁也拒绝日记。
+
+测试使用独立空 `ISLAND_USER_DATA`。无指针时可创建空根或打开已有根。失联只允许重试、同 ID 重新定位和退出。启动窗口只暴露 data-root:startup，目录来自系统选择器，隐藏启动由临时托盘唤起。
+
+`electron/dataRoot.ts` 校验路径，单独的 .island/session.lock 由 SQLite 独占事务持有，进程结束后残留文件不代表占用。业务库与搜索 Worker 共用注入路径。成功初始化后才原子写指针。白板目录为 Whiteboards，禁用启动媒体清理。运行中定期及业务 IPC、索引提交前复核锁文件、业务库及模块目录身份。带非空 WAL 或回滚日志的副本仅允许本机原指针路径和 ID 恢复，失联停止服务，恢复需重启。
+
+设置 → 通用通过 app:get-launch-state 读取 dataRoot，使用 shell:show-item-in-folder 显示当前目录。要移动数据，先从托盘完全退出，再手动移动完整目录，启动后选择重新定位。保留原路径可用的副本时应用仍使用原路径。不同数据集 ID 不允许重新定位。
+
+退出沿用工作区保存确认，在 will-quit 停止定时器、监听和手机服务，等待请求、扫描、搜索线程与私密锁，执行 WAL checkpoint、关闭连接、最后释放根锁。清理成功后清空活动根和设置引用，下一轮事件循环用 app.exit(0) 结束进程。退出清理期间收到的前台启动请求合并为一次重新启动，不再创建旧窗口。失败可重试或异常退出，异常退出不能作为复制依据。
+
+- 正式版使用 %APPDATA%\island 保存指针、设备配置、手机凭据和缓存。数据库在根内 .island/app.db。
+- 开发版（`app.isPackaged === false`）用 `%APPDATA%\island-dev`；两套数据互不影响，可同时运行（按 profile 申请单实例锁）。
+- 3.0.1 不再读取 2.x profile 中的业务库。
 - `ISLAND_USER_DATA=<绝对路径>` 可覆盖任意模式的 profile，用于并行多套测试数据；目录不存在会自动创建。
-- 隔离的是应用数据；vault 里的笔记、PDF、白板与 `.vault-meta` 侧车仍按 vault 路径共享——测试时让开发版使用独立的测试 vault，不要指向日常 vault。
 
 ## IPC 约定
 
@@ -46,7 +57,7 @@
 
 ### 扫描
 
-`vault:library-summary` 的 `indexFirst` 用于已挂载的资料库。普通库可先读取 SQLite 摘要和收藏集，白板由独立列表加载。`scanPending` 表示还要通过 `vault:set-path` 等待本轮扫描，随后刷新列表或当前搜索。旧版工作区迁移仍等待完整摘要。相对链接和对象选择使用的 `vault:list-brief` 会等待正在进行的首次扫描。
+`vault:library-summary` 的 `indexFirst` 用于已挂载的资料库。普通库可先读取 SQLite 摘要和收藏集，白板由独立列表加载。`scanPending` 表示还要通过 `vault:set-path` 等待本轮扫描，随后刷新列表或当前搜索。相对链接和对象选择使用的 `vault:list-brief` 会等待正在进行的首次扫描。
 
 `electron/documentCache.ts` 合并普通笔记和白板的同版本读取。每次访问先核对文件身份、大小、修改与状态变化时间。原文按最近使用顺序淘汰，最多 35 项、估算 32 MiB。移除库或转为私密时清空。私密库与日记解密读取绕过该缓存，悬停预读不返回文件正文。
 
@@ -81,9 +92,13 @@
 
 ### 对象关系
 
-`objects:relations` 通过 [relationIndex.ts](../../electron/relationIndex.ts) 合并业务外键、内容引用和手动关系。正文仅提取对象 URI 和普通笔记的标准相对 `.md` 链接，白板仅提取对象绑定。打开或刷新时检查公开库索引，按文件修改时间和养成字段摘要增量解析，删除的来源不进入下一份缓存。强制重建重新扫描笔记库、读取普通白板和养成 Markdown。仅在内存保留解析结果，锁定和根变更清空缓存并丢弃旧请求。返回前复核文件身份、路径归属和私密标记。
+`objects:relations` 通过 [relationIndex.ts](../../electron/relationIndex.ts) 合并业务外键、内容引用和手动关系。养成引用按共享 recordFields 的 references 选择，心得缓存键含来源 URI、字段和条目 ID。正文仅提取对象 URI 和普通笔记的标准相对 `.md` 链接，白板仅提取对象绑定。打开或刷新时检查公开库索引，按文件修改时间和养成字段摘要增量解析，删除的来源不进入下一份缓存。强制重建重新扫描笔记库、读取普通白板和养成 Markdown。同一公开范围内共享一个在途构建和一份按对象键双向查找的内存索引。热查询只取当前对象的关系，返回前复核文件身份、路径归属和私密标记。普通变更使整张关系图失效，保留语法缓存。锁定、私密切换和换根清空缓存并丢弃旧请求。部分失败不复用残缺图，可重试。
 
-`objects:relate` 校验双端，`objects:relation-backup` 通过系统文件选择器导出或合并。存储见[数据模型](data-model.md)。浏览反链用本机身份，创建手动关联才签发可迁移链接。
+`watchRelationWrites` 在当前 SQLite 连接上为笔记、PDF、养成对象和手动关联注册临时触发器，覆盖同步和级联写入。回调只使内存索引失效并合并安排 `objects:relations-changed` 通知，不在写事务内查询。白板保存、创建、重命名主动失效，另在首次查询后监听白板目录的 JSON 变化。监听不可用或外部修改未改变时间戳时，可用关系窗口的重建恢复。
+
+手验性能时在开发启动前设置 `ISLAND_RELATION_STATS=1`，用同一测试库依次冷开、重开、切换对象、保存后再开。主进程 `[relations]` 日志中 request 为含笔记索引准备的耗时，query 的 reused 包括共享在途构建，build 的 sources、reads、parsed 为来源数、直接读取笔记和白板正文的次数、重新解析次数。reads 不含身份校验、旁车、摘要和笔记库扫描的 I/O。
+
+`objects:relate` 校验双端后写入或解除一条手动关联。存储见[数据模型](data-model.md)。浏览反链用本机身份，创建手动关联才签发可迁移链接。
 
 ### 公开文件身份
 
@@ -115,28 +130,27 @@
 
 实现：`electron/privateVault.ts`；状态 UI：`src/lib/vaultLock.tsx`、`src/components/vault/*`。
 
-- **标记文件**：`<vault>/.vault-meta/private.json` 是唯一权威；`vault_paths` 里的 `private` 只是提示。
+- **标记文件**：仅 Diary/.vault-meta/private.json 记录日记加密信息。
 - **文件格式**：`PVD1 | version | nonce | tag | ciphertext`；AES-256-GCM；文件名保持明文。
 - **密钥**：每库一个 DEK，由密码经 scrypt（N=32768,r=8,p=1）派生的 KEK 包裹；可有多条 wrap（密码/恢复密钥）。
 - **会话**：解锁后 DEK 只在主进程内存；空闲计时器到期、锁屏、休眠、退出都会清零；密文图片禁止进入 Chromium 磁盘缓存（`cache-control: no-store`）。
-- **迁移**：`make-private` 逐文件加密并写 marker，中断后可恢复；`make-public` 反向解密；`change-password` 只重包 DEK，不重写文件。
+- **初始化**：仅空 Diary 允许设置密码。修改密码只重新包裹 DEK，不改写日记文件。
 - **索引**：私密库不写入 `notes` 表；文件列表与 synthetic id 由主进程临时提供。
-- **事件**：`vault:privacy-changed`、`vault:locked`、`vault:unlocked`、`vault:migration-progress`；渲染层锁定时关闭该库文档标签。
+- **事件**：`vault:privacy-changed`、`vault:locked`、`vault:unlocked`；渲染层锁定时关闭该库文档标签。
 
 ## 日记存储（专用私密根）
 
 日记仓库不是笔记库：它不在 `vault_paths`，不建 SQLite 索引，不出现在资料库/工作区仓库列表。主进程只在路径根层面把它并入 union。
 
-- **配置**：唯一写入口 `diary:set-vault`（`settings:set("growth_diary_vault")` 只作 reset 兜底）。校验：绝对路径、目录存在、不等于/不包含已注册笔记库、不与旧日记根互相嵌套、必须 `isPrivateVault`；失败返回 `DiaryVaultConfigResult`（`NOT_FOUND` / `NOT_PRIVATE` / `CONFLICTS_NOTE_VAULT` / `CONTAINS_NOTE_VAULT` / `NESTED_DIARY` / `KEY_MISSING`）。
-- **生命周期**：成功后清缓存、递增 `scanTopologyVersion`、停旧 watcher、按路径前缀 purge 旧索引、清理 `diary.ts` 年份/activity 缓存、重挂排除集变化后的 watcher、启动独立日记 watcher，广播 `diary:vault-changed { previousPath, state }`；渲染层唯一协调器负责关旧标签、清 `diaryCache`、刷新设置与 `vaults-changed`。
-- **启动迁移**：`initDatabase()` 之后、`registerIpcHandlers()`/`createWindow()` 之前，把日记路径从 `vault_paths` 移除并 `purgeVaultNotes` + `purgeNotesInsidePath`（父库改写归属的行）。
-- **守卫**：`vault:make-public` 对日记根/子树直接拒绝；`vault:make-private` 对日记根子目录拒绝，对“有 PVD1 密文但无 marker”的日记根抛 `DIARY_KEY_MISSING`；`vault:create-note` / `rename-note` / 库级列表/搜索拒绝日记根；`read-note`/`save-note`/附件/删除/回收站对日记 owner 先 `requireDiaryReady`。
-- **状态 IPC**：`diary:vault-state` 返回 `{ path, exists, private, locked, looksEncrypted }` 并按需懒启动 watcher；`looksEncrypted` 只抽 5 个日期文件的 PVD1 文件头，用于避免对丢失 marker 的密文目录重新建密钥。
+- **配置**：Diary 由当前数据根定位，禁止修改路径。
+- **守卫**：仅日记根可初始化密码，对“目录非空但无 marker”的日记根抛 `DIARY_KEY_MISSING`；`vault:create-note` / `rename-note` / 库级列表/搜索拒绝日记根；`read-note`/`save-note`/附件/删除/回收站对日记 owner 先 `requireDiaryReady`。
+- **状态 IPC**：`diary:vault-state` 返回 `{ path, exists, private, locked, looksEncrypted }` 并按需懒启动 watcher；`looksEncrypted` 在缺少标记时检查目录是否非空，用于避免对丢失 marker 的密文目录重新建密钥。
 - **watcher**：日记 watcher 不加入 `watchedVaults` 的 focus 重扫循环；`rescanAndNotify` 对日记根只发 private notify，绝不扫描。递归 watcher 事件按解析路径过滤排除根；Linux 逐目录 fallback 跳过排除根与私有目录。
 - **索引清理**：`purgeNotesInsidePath(root)` 用归一化路径前缀删除所有归属行，弥补 `purgeVaultNotes` 只按 `vault_path` 删除、父库 `ON CONFLICT(path)` 改写归属的漏洞。
 
+- `growth:update-challenge` 和 `growth:update-artifact` 的补丁可携带 `expected`。详情保存传入该段开始编辑时的文本，SQLite 同步写入前按 LF 对比，冲突返回 `GROWTH_TEXT_CONFLICT`，不修改记录。
 - **积分动态**：`growth:rank-activity` 校验赛季、来源、页码与明细日期，由 SQLite 聚合日期与任务，分页后再取标题。返回的 `timeline` 按整季每日总分计算晋级日期，流水总分与赛季不符时为空。日记分只查已计分日期，日志不随 `growth:state` 全量返回。
-- **赛季积分**：启动、本地零点、恢复、读取 `growth:state` 时同步，跨日和恢复经 `growth:calendar-changed` 通知刷新。旧版提前结算的本季先在 growth-backups 备份再恢复。锁库只用活动元数据计当季分，断开或锁定时推迟历史冻结。解锁后按日期和文件修改时间核对未入账日记，过季补写不加分。
+- **赛季积分**：启动、本地零点、恢复、读取 `growth:state` 时同步，跨日和恢复经 `growth:calendar-changed` 通知刷新。锁库只用活动元数据计当季分，断开或锁定时推迟历史冻结。解锁后按日期和文件修改时间核对未入账日记，过季补写不加分。
 
 ## 安卓同步
 
@@ -152,7 +166,7 @@
 - 同一激活最多一轮遍历在跑；在途变更合并为补扫，手动重扫也会刷新逐目录 watcher 覆盖。应用内删除成功后，使当前扫描的旧快照失效，再对账。
 - 扫描只认 `.pdf`，跳过点目录；遍历不完整时仍可更新已读到的文件，但不推断删除。`pdf:updated` 带差量时合并，无差量时重读库状态和列表；`pdf:get-state.indexReady` 为真时才允许按索引缺项清理收藏集。切库前待保存的收藏集仍写回原库。
 - 行保存 `repo_path`、绝对 `path`、POSIX 相对 `rel_path`、标题、大小、mtime、页面数、封面字段。
-- 封面文件在 `userData/pdf-covers/<id>.jpg`；自定义封面用 `nativeImage` 缩放后写 JPEG；重置只改 DB 标记。
+- 封面文件在 `userData/pdf-covers/<datasetId>/<id>-<version>.jpg`；自定义封面存入 PDFs/covers，用 `nativeImage` 缩放后写 JPEG；重置只改 DB 标记。
 - 删除 PDF 时先 `shell.trashItem`，成功后删行与封面文件；逐项返回结果，不因单个失败中断整批。
 - PDF 预览先经 `objects:follow-link` 核验身份，再匹配当前库文档。
 
@@ -162,9 +176,9 @@
 |---|---|---|
 | `vault-file` | Markdown 图片/媒体 | 只服务 union 根；媒体扩展名白名单；解析顺序 note-relative → vault 根 → basename 扫描；按最终 `target` 反推 owner 并要求与请求 vault 一致；私密库需解锁且 `no-store` |
 | `pdf-doc` | PDF 流式读取 | 只服务 `pdf_documents` 中且位于当前库内的行；支持 HTTP Range；CORS |
-| `pdf-cover` | PDF 封面 | 只服务 `pdf_documents` 行与 `userData/pdf-covers` 下的文件；不可变缓存 |
+| `pdf-cover` | PDF 封面 | 只服务 `pdf_documents` 行与 `userData/pdf-covers` 下的文件 和 PDFs/covers；no-store |
 | `pdf-asset` | pdf.js 的 cmaps / standard fonts / wasm | 从打包的 `pdfjs-dist` 读取；kind 白名单 + `basename` 校验防穿越 |
-| `growth-cover` | 养成封面 / 作品画廊 | 只服务 `userData/growth-covers` 下由主进程生成的文件名；`basename` 白名单 + 禁止 `..`；仅图片 MIME |
+| `growth-cover` | 养成封面 / 作品画廊 | 只服务 `Growth/attachments` 下由主进程生成的文件名；`basename` 白名单 + 禁止 `..`；仅图片 MIME |
 
 ## 窗口与原生状态
 
@@ -206,11 +220,11 @@
 
 - 自动：`npm run verify`（类型 + 文档契约）。
 - 手测：新增/移除笔记库后列表与 watcher 是否更新；重命名/外部修改笔记；私密库解锁/锁定/重启；PDF 扫描、封面、嵌入；图片在阅读/编辑模式的显示；窗口关闭重启后的位置与分屏恢复。
-- 日记：配置/更换/移除后 `vault_paths`、`notes` 表、watcher 与 `diary-activity.json` 是否清理；父笔记库扫描是否跳过日记子树；公开目录被拒绝、`make-public` 被拒绝、marker 丢失进入阻断态；日记图片在锁定/父库请求下的协议行为。
+- 日记锁定、标记缺失和跨库访问都应阻止读取正文与图片。
 
 ## 可迁移对象链接
 
-`objects:copy-link` 先根据当前公开范围解析本机身份，再按需写入根目录 `.vault-meta/object-links.json` v1。随机根 ID 与文件 ID 只用于可迁移 URI。每项保存本机引用、相对路径及 SHA-256，保留原始文件格式。工作区恢复仍用本机身份，普通打开不签发链接。多个已登记根携带同一 ID 时拒绝解析。生成新链接需可写，计算摘要会读取整个目标文件。
+`objects:copy-link` 先根据当前公开范围解析本机身份，再按需写入根目录 `.vault-meta/object-links.json` v1。随机根 ID 与文件 ID 只用于可迁移 URI。每项保存本机引用、相对路径及 SHA-256，保留原始文件格式。默认模式工作区恢复仍用本机身份。单根模式在首次持久化文件标签时也签发链接，普通索引不计算摘要。素材导入跳过对象旁车，整根复制保留。单根笔记和白板均在同目录写临时文件并原子替换，分别用 note-identities.json 和 whiteboard-identities.json 延续本机身份。路径被新对象复用时，旧条目标记 displaced，禁止在另一设备按原位置重绑。多个已登记根携带同一 ID 时拒绝解析。生成新链接需可写，计算摘要会读取整个目标文件。
 
 `objects:follow-link` 只接受当前允许的根，路径仍经过对象解析器校验。同根按物理身份寻找，原地替换不按同名回退。整根迁移时要求相对路径与内容摘要一致，成功后重新绑定。已链接笔记、白板在应用内改名或保存前检查是否首次迁入，完成后更新映射。旁车失效不阻塞原文件保存，迁移前应重新复制链接确认可用。换机复制库时务必包含元数据目录，原机与新机并行编辑的映射不自动合并。
 

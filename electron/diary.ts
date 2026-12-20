@@ -1,16 +1,14 @@
 import fs from "fs";
 import path from "path";
-import { app } from "electron";
 import {
   diaryFileName,
   diaryPreview,
   isDiaryBodyEmpty,
   isDiaryDate,
 } from "../src/shared/diary";
-import { isPathInside, pathKey } from "./paths";
+import { isPathInside } from "./paths";
 import { readSidecar, writeSidecar } from "./sidecar";
 import {
-  isEncryptedFileHeader,
   isPrivateVault,
   isUnlocked,
   readEncryptedText,
@@ -47,28 +45,26 @@ function assertDiaryPrivate(vaultPath: string): void {
 }
 
 async function withVaultIO<T>(vaultPath: string, fn: (io: VaultIO) => Promise<T>): Promise<T> {
+  assertDiaryPrivate(vaultPath);
   assertUnlocked(vaultPath);
-  if (isPrivateVault(vaultPath)) {
-    return withVaultKey(vaultPath, async (dek) => fn({
-      text: (filePath) => readEncryptedText(filePath, dek),
-      writeText: async (filePath, content) => {
-        await writeEncryptedFile(filePath, dek, content);
-      },
-    }));
-  }
-  return fn({
-    text: (filePath) => fs.promises.readFile(filePath, "utf-8"),
-    writeText: async (filePath, content) => {
-      await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
-      await fs.promises.writeFile(filePath, content, "utf-8");
+  return withVaultKey(vaultPath, async (dek) => fn({
+    text: (filePath) => {
+      checkDiaryFile(filePath);
+      return readEncryptedText(filePath, dek);
     },
-  });
+    writeText: async (filePath, content) => {
+      checkDiaryFile(filePath);
+      await writeEncryptedFile(filePath, dek, content);
+    },
+  }));
 }
 
 function diaryFilePath(vaultPath: string, date: string): string {
   const yearDir = path.join(vaultPath, date.slice(0, 4));
   if (!isPathInside(vaultPath, yearDir)) throw new Error("DIARY_PATH_INVALID");
-  return path.join(yearDir, diaryFileName(date));
+  const file = path.join(yearDir, diaryFileName(date));
+  checkDiaryFile(file);
+  return file;
 }
 
 function dateFromFileName(filePath: string): string | null {
@@ -81,8 +77,15 @@ type DiaryActivityFile = Record<string, Record<string, DiaryActivityYear>>;
 
 let diaryActivityCache: DiaryActivityFile | null = null;
 
-function diaryActivityPath(): string {
-  return path.join(app.getPath("userData"), "diary-activity.json");
+const diaryCacheKey = "Diary";
+let diaryActivityPath: () => string;
+let checkDiaryFile: (file: string) => void;
+
+export function configureDiaryActivity(resolve: () => string, check: (file: string) => void) {
+  checkDiaryFile = check;
+  diaryActivityPath = resolve;
+  yearsCache.clear();
+  diaryActivityCache = null;
 }
 
 function loadDiaryActivity(): DiaryActivityFile {
@@ -111,12 +114,11 @@ function saveDiaryActivity(): void {
 
 /** Persist date + body length only; previews and bodies never enter this cache. */
 function recordDiaryActivity(
-  vaultPath: string,
   year: number,
   entries: DiaryEntrySummary[],
 ): void {
   const cache = loadDiaryActivity();
-  const key = pathKey(vaultPath);
+  const key = diaryCacheKey;
   const yearMap: DiaryActivityYear = {};
   for (const entry of entries) yearMap[entry.date] = entry.chars;
   cache[key] = { ...(cache[key] ?? {}), [String(year)]: yearMap };
@@ -134,7 +136,7 @@ export function getDiaryActivity(vaultPath: string, year: number): DiaryActivity
   if (!Number.isInteger(safeYear) || safeYear < 1970 || safeYear > 2200) {
     throw new Error("DIARY_YEAR_INVALID");
   }
-  const cached = loadDiaryActivity()[pathKey(vaultPath)]?.[String(safeYear)];
+  const cached = loadDiaryActivity()[diaryCacheKey]?.[String(safeYear)];
   if (cached && typeof cached === "object" && !Array.isArray(cached)) {
     const entries = Object.entries(cached)
       .filter(([date, chars]) =>
@@ -172,40 +174,6 @@ const YEARS_CACHE_TTL_MS = 2000;
 const LIST_READ_CONCURRENCY = 8;
 const yearsCache = new Map<string, { mtimeMs: number; at: number; years: number[] }>();
 
-/**
- * The marker may be missing while the date files are still PVD1 ciphertext
- * (e.g. `.vault-meta` was deleted). Never create a fresh key in that state.
- */
-export function looksLikeEncryptedDiary(vaultPath: string): boolean {
-  let entries: fs.Dirent[] = [];
-  try { entries = fs.readdirSync(vaultPath, { withFileTypes: true }); } catch { return false; }
-  const years = entries
-    .filter((entry) => entry.isDirectory() && /^\d{4}$/.test(entry.name))
-    .map((entry) => entry.name)
-    .sort();
-  let sampled = 0;
-  for (const year of years) {
-    for (const file of listMarkdownFiles(path.join(vaultPath, year))) {
-      if (!dateFromFileName(file)) continue;
-      sampled += 1;
-      if (isEncryptedFileHeader(file)) return true;
-      if (sampled >= 5) return false;
-    }
-  }
-  return false;
-}
-
-/** Drop per-vault caches when the diary vault is detached or replaced. */
-export function forgetDiaryVaultCache(vaultPath: string): void {
-  const key = pathKey(vaultPath);
-  yearsCache.delete(key);
-  const cache = loadDiaryActivity();
-  if (cache[key]) {
-    delete cache[key];
-    saveDiaryActivity();
-  }
-}
-
 function listYears(vaultPath: string): number[] {
   let mtimeMs = 0;
   try {
@@ -213,7 +181,7 @@ function listYears(vaultPath: string): number[] {
   } catch {
     return [];
   }
-  const key = pathKey(vaultPath);
+  const key = diaryCacheKey;
   const now = Date.now();
   const cached = yearsCache.get(key);
   // The vault root changes when a year folder is added / removed; the short
@@ -262,6 +230,7 @@ async function mapWithConcurrency<T, R>(
 
 function listMarkdownFiles(dir: string, strict = false): string[] {
   try {
+    checkDiaryFile(dir);
     return fs.readdirSync(dir, { withFileTypes: true })
       .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith(".md"))
       .map((entry) => path.join(dir, entry.name));
@@ -332,7 +301,7 @@ export async function listDiaryEntries(vaultPath: string, year: number): Promise
     }
   }
   entries.sort(compareEntries);
-  recordDiaryActivity(vaultPath, year, entries);
+  recordDiaryActivity(year, entries);
   return { year, years, entries };
 }
 
@@ -466,10 +435,10 @@ export async function openOrCreateDiary(vaultPath: string, date: string): Promis
   assertUnlocked(vaultPath);
   if (!isDiaryDate(date)) throw new Error("DIARY_DATE_INVALID");
   const filePath = diaryFilePath(vaultPath, date);
-  try {
-    if (fs.statSync(filePath).isFile()) return { path: filePath, created: false, content: "" };
-  } catch {
-    // Missing: fall through and create it.
+  const existing = fs.lstatSync(filePath, { throwIfNoEntry:false });
+  if (existing) {
+    if (!existing.isFile()) throw Error("DIARY_PATH_INVALID");
+    return { path: filePath, created: false, content: "" };
   }
   const content = "";
   await withVaultIO(vaultPath, async (io) => {
@@ -495,32 +464,24 @@ export async function moveDiaryEntry(
   if (fromDate === toDate) throw new Error("DIARY_DATE_UNCHANGED");
   const fromPath = diaryFilePath(vaultPath, fromDate);
   const toPath = diaryFilePath(vaultPath, toDate);
-  let sourceExists = false;
-  try { sourceExists = fs.statSync(fromPath).isFile(); } catch { /* missing */ }
-  if (!sourceExists) throw new Error("DIARY_SOURCE_MISSING");
-  let targetExists = false;
-  try { targetExists = fs.statSync(toPath).isFile(); } catch { /* free */ }
-  if (targetExists) throw new Error("DIARY_DATE_TAKEN");
-
-  let content = "";
+  const source = fs.lstatSync(fromPath, { bigint:true, throwIfNoEntry:false });
+  if (!source?.isFile()) throw Error("DIARY_SOURCE_MISSING");
   await withVaultIO(vaultPath, async (io) => {
-    content = await io.text(fromPath);
-    await io.writeText(toPath, content);
+    const content = await io.text(fromPath);
+    checkDiaryFile(fromPath);
+    checkDiaryFile(toPath);
+    assertDiaryPrivate(vaultPath);
+    assertUnlocked(vaultPath);
+    const current = fs.lstatSync(fromPath,{bigint:true});
+    if (source.ino !== current.ino || source.dev !== current.dev || source.ctimeNs !== current.ctimeNs) throw Error("DIARY_SYNC_CONFLICT");
+    fs.mkdirSync(path.dirname(toPath),{recursive:true});
+    if (fs.lstatSync(toPath,{throwIfNoEntry:false})) throw Error("DIARY_DATE_TAKEN");
+    // The date is not part of the encrypted payload. Move the original bytes
+    // atomically instead of writing a second entry then unlinking the source.
+    fs.renameSync(fromPath,toPath);
+    moveDiaryDateMetadata(vaultPath,fromDate,toDate,content.trim().length);
   });
-  try {
-    await fs.promises.unlink(fromPath);
-  } catch (error) {
-    // Never leave two entries behind if the old file cannot be removed.
-    try { await fs.promises.unlink(toPath); } catch { /* best effort */ }
-    throw error;
-  }
-  // Moving across years can leave the old year folder empty.
-  if (fromDate.slice(0, 4) !== toDate.slice(0, 4)) {
-    try { fs.rmdirSync(path.dirname(fromPath)); } catch { /* not empty / missing */ }
-  }
-
-  moveDiaryDateMetadata(vaultPath, fromDate, toDate, content.trim().length);
-  yearsCache.delete(pathKey(vaultPath));
+  yearsCache.delete(diaryCacheKey);
   return { path: toPath, date: toDate };
 }
 
@@ -661,7 +622,7 @@ function moveDiaryDateMetadata(
   // update a year that already has an index; otherwise the file listing is the
   // source of truth, and a one-day index would hide the rest of that year.
   const cache = loadDiaryActivity();
-  const vaultCache = cache[pathKey(vaultPath)];
+  const vaultCache = cache[diaryCacheKey];
   if (!vaultCache) return;
   const fromYear = String(fromDate.slice(0, 4));
   const toYear = String(toDate.slice(0, 4));

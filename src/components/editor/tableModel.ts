@@ -299,7 +299,7 @@ export function tableModelAt(state: EditorState, node: SyntaxNode): TableModel |
     const cell = rows[1].cells[i];
     alignments.push(cell ? alignmentOf(cell.text) : "default");
   }
-  const metadata = state.facet(standaloneMarkdown) ? undefined : blockLayoutAfter(state.doc, lastLine.to, true);
+  const metadata = state.facet(standaloneMarkdown) ? undefined : blockLayoutAfter(state.doc, lastLine.to);
   const layout = metadata ? {
     ...metadata,
     widths: metadata.data.w?.length === colCount ? metadata.data.w : null,

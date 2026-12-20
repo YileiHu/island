@@ -59,11 +59,9 @@ export function useDiaryVaultState(): {
     const onRefresh = () => { void refresh(); };
     window.addEventListener("focus", onRefresh);
     window.addEventListener("vaults-changed", onRefresh);
-    const unsubscribe = window.desktop.onDiaryVaultChanged(() => { void refresh(); });
     return () => {
       window.removeEventListener("focus", onRefresh);
       window.removeEventListener("vaults-changed", onRefresh);
-      unsubscribe();
     };
   }, [refresh]);
 

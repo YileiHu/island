@@ -79,8 +79,8 @@ function PreviewInner({ doc }: { doc: CanvasDoc }) {
         id: edge.id,
         source: edge.source,
         target: edge.target,
-        sourceHandle: edge.sourceHandle || "right",
-        targetHandle: edge.targetHandle || "left",
+        sourceHandle: edge.sourceHandle,
+        targetHandle: edge.targetHandle,
         type: "arrow",
         selected: false,
         data: {

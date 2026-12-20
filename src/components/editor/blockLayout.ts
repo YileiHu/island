@@ -18,10 +18,8 @@ export interface BlockLayout {
   data: BlockPresentation;
 }
 
-export function blockLayoutPayload(line: string, legacy = false): string | null {
-  return /^ {0,3}<!-- island-block:[ \t]*(.*?)[ \t]*-->[ \t]*$/.exec(line)?.[1]
-    ?? (legacy ? /^ {0,3}<!-- island-table:[ \t]*(.*?)[ \t]*-->[ \t]*$/.exec(line)?.[1] : null)
-    ?? null;
+export function blockLayoutPayload(line: string): string | null {
+  return /^ {0,3}<!-- island-block:[ \t]*(.*?)[ \t]*-->[ \t]*$/.exec(line)?.[1] ?? null;
 }
 
 export function parseBlockPresentation(payload: string): BlockPresentation {
@@ -37,11 +35,11 @@ export function parseBlockPresentation(payload: string): BlockPresentation {
   }
 }
 
-export function blockLayoutAfter(doc: Text, contentEnd: number, legacy = false): BlockLayout | undefined {
+export function blockLayoutAfter(doc: Text, contentEnd: number): BlockLayout | undefined {
   const line = doc.lineAt(contentEnd);
   if (line.number + 2 > doc.lines || doc.line(line.number + 1).text.trim()) return;
   const record = doc.line(line.number + 2);
-  const payload = blockLayoutPayload(record.text, legacy);
+  const payload = blockLayoutPayload(record.text);
   if (payload != null) return { from: record.from, to: record.to, contentEnd, data: parseBlockPresentation(payload) };
 }
 
@@ -50,7 +48,7 @@ export function blockLayoutProbe(doc: Text, pos: number): number | null {
   const preceding = line.number - (line.text.trim() ? 2 : 1);
   if (preceding < 1) return null;
   const end = doc.line(preceding).to;
-  return blockLayoutAfter(doc, end, true) ? end : null;
+  return blockLayoutAfter(doc, end) ? end : null;
 }
 
 export function blockPresentationChange(

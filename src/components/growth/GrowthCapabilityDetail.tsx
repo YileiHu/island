@@ -96,9 +96,9 @@ export default function GrowthCapabilityDetail({
   const [attempt, setAttempt] = useState(0);
   const capabilityId = capability.id;
   const [editing, setEditing] = useState<GrowthInsight | null>(null);
-  const saveInsights = async (insights: GrowthInsight[]) => {
+  const saveInsights = async (insights: GrowthInsight[], expectedInsights = capability.insights) => {
     try {
-      await window.desktop.updateGrowthCapability(capabilityId, { insights, expectedInsights: capability.insights });
+      await window.desktop.updateGrowthCapability(capabilityId, { insights, expectedInsights });
       onChanged();
       return true;
     } catch {

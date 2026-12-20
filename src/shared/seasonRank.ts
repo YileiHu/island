@@ -6,8 +6,8 @@ export const SEASON_RANKS = [
   { key: "gold", minimum: 200 },
   { key: "emerald", minimum: 300 },
   { key: "diamond", minimum: 400 },
-  { key: "rainbow", minimum: 500 },
-  { key: "radium", minimum: 600 },
+  { key: "radium", minimum: 500 },
+  { key: "genesis", minimum: 600 },
 ] as const;
 
 export const SEASON_POINTS = { review: 10, diary: 5, task: 1 };

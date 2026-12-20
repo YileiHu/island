@@ -35,6 +35,7 @@ export function LangProvider({ children }: { children: ReactNode }) {
   const setLang = useCallback((next: Lang) => {
     setLangState(next);
     localStorage.setItem(LANG_STORAGE_KEY, next);
+    if (window.desktop?.setSetting) void window.desktop.setSetting(LANG_STORAGE_KEY, next);
   }, []);
 
   const value = useMemo(

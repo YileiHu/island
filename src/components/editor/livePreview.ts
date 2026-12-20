@@ -458,7 +458,7 @@ function needsFullRebuild(startState: EditorState, tr: Transaction): boolean {
     const newWindow = lineWindowForRange(tr.state, fromB, toB);
     const isStructural = (text: string): boolean => {
       const trimmed = text.trim();
-      return trimmed.startsWith("```") || trimmed.startsWith("~~~") || blockLayoutPayload(trimmed, true) != null
+      return trimmed.startsWith("```") || trimmed.startsWith("~~~") || blockLayoutPayload(trimmed) != null
         || trimmed === "$$" || trimmed === "---";
     };
     if (

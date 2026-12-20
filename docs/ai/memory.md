@@ -1,17 +1,17 @@
 # 项目记忆
 
-> 最后核对：v2.4.1（2026-12-18）。
+> 最后核对：v3.0.2（2026-12-20）。
 
 ## 1. 当前状态
 
-- v2.4.1：Electron 43 / React 19 / TS / Vite / Tailwind / better-sqlite3；安卓同步任务、日记、照片。UI 手验。
+- v3.0.2：Electron 43 / React 19 / TS / Vite / Tailwind / better-sqlite3；安卓同步任务、日记、照片。UI 手验。
 - 渲染层只走 `window.desktop`。模型见 `src/shared/models.ts`，DB 映射在 `electron/database.ts`。
 - Markdown 源码持久化；阅读 markdown-it、编辑 CodeMirror 6、块编辑 BlockSession。frontmatter 只读。
 - 笔记、PDF共用 `GroupNavRow`，每项最多属于一个收藏集。
-- 养成：能力是唯一评分锚点；等级 C–SSS 是唯一手动声明。挑战 / 赛季 / 作品 / 任务构成主流程；预测 / 自知度 / 说明书 / 他评 / 前置树 / 置信系统均已删除。
-- [日记](../architecture/growth-diary.md)：独立私密根 `growth_diary_vault`，`<YYYY>/<YYYY-MM-DD>.md` 无 frontmatter，不进资料库、SQLite 或养成备份。锁定仅读 userData 的 `diary-activity.json`（日期、字数）。
-- UI 见 `ui-kit.md`。工作区恢复过滤失效文件。SQLite 存索引与事务，收藏集、日记星标用 `.vault-meta`，养成备份 v6。
-- 独立仓库 `D:\MyDocuments\MyNotes` 收录 `ComputerScience/`、`GameDeveloping/`；`Life/` 被忽略，永不 `git add -f`。
+- 养成：能力是唯一评分锚点，等级 C–SSS 手动声明。挑战/赛季/作品/任务为主线。
+- [日记](../architecture/growth-diary.md)独立加密，按日期存 Markdown，不进资料库或 SQLite。锁定只读活动摘要。
+- UI 见 ui-kit.md。工作区过滤失效文件。整根备份。
+- 正式版 IslandData、开发版 IslandData-Dev 独立。
 
 ## 2. 活约束 / 硬坑
 
@@ -23,7 +23,7 @@
 - 仅 `WorkspaceProvider.hydrate` 冷启动回日历。聚焦与托盘恢复保留现场，托盘重建用 `createWindow(true)` 传 `?restore-workspace=1`。
 - 托盘驻留/`--hidden` 启动时无主窗口：`window-all-closed` 必须放行，否则关闭快速记录小窗会退出应用。
 - `app.setLoginItemSettings` 只在打包版写（开发版注册 electron.exe）；托盘图标依赖 `public/icon-16.png` 被打包。
-- 私密库锁定后关闭标签、停用索引。
+- 仅日记加密。
 - 白板标签用 `display:none` 隐藏；React Flow 会写内联 `visibility`，祖先 visibility 方案无效。
 - 勿混用同名 `CanvasGroup`（侧栏分组 / 画布容器）。
 - 编辑器块编辑必须走 `BlockSession`/container spec；直接 focus 子编辑器会破坏选区恢复。
@@ -34,10 +34,22 @@
 
 ## 3. 最近决策
 
+- **D-275** 原生窗口、首屏与 React 共用启动配色。
+- **D-274** 数据目录 v3，复盘统一 Markdown，心得只存正文，段位键与名称一致。
+- **D-273** 统一使用 island-block 和当前收藏集色板。
+- **D-272** 移除局部 JSON 导入导出，白板只读写 v2。
+- **D-271** 退出后手动移动整根，重新定位限定同一数据集。
+- **D-270** 单根业务路径必需绑定，建库只建终态结构，日记只在空目录初始化。
+- **D-263–269** 正式与开发分根，保留附件回收，跨盘待手验。
+- **D-262** [对象关系](../architecture/renderer.md)统一用工具栏窗口，挑战另列参考资料。沿用 D-261 的共享双向索引。
+- **D-259** 挑战创建/编辑同弹窗，新建不填概述
+- **D-258** 移除挑战通过标准。
+- **D-257** 作品与挑战分段保存，标签保护草稿。
+- **D-256** 共用二级菜单。
 - **D-255** 编年史预取与首帧布局。
 - **D-254** 加载与养成动效。
 - **D-251–253** [动效规范](../guides/motion.md)。
-- **D-250** 笔记库按路径保留最近 5 份快照，侧栏与正文共读，切离私密库即清除。
+- **D-250** 笔记库快照缓存与私密库清理。
 - **D-249** 文件引用仅用对象 URI，移除路径嵌入和白板绑定迁移。
 - **D-248** 日记和私密库解锁后可单向引用公共对象，无公共反链。
 - **D-247** 全局侧栏常驻，设置和公告自行管理导航。
@@ -114,13 +126,6 @@
 - **D-217** 资料库漏斗筛选，Ctrl+F 归编辑器。
 - **D-203 / D-218** 赛季目标、晋级时间线、来源分数筛选与按日分页。
 - **D-220** 界面与正文用系统字体，代码等宽，养成标题与等级用 Cinzel + 思源宋体。
-- **D-221** 能力星盘、分组名册、侧栏心得翻页。
-- **D-222** 编年史下半部采用年鉴布局。
-- **D-223** 等级只由校准调整；挑战过关不升级；编辑弹窗无等级选择器；B/C 不标待验证、无证据也进雷达。
-- **D-224** 提示每窗单例、空闲无计算，禁原生提示。
-- **D-225** 新增按页面、区块分层。
-- **D-226** 工具栏无竖线，同操作同图标。
-- **D-227** 侧栏折叠只跟随用户偏好。
 - 白板选目标复用全局搜索的结果行与键盘导航。
 - 更新公告：版本标题用 `DisplayTitle` + `DiamondRule`，重点用 `SectionCard`，明细改菱形时间线。
 
@@ -131,9 +136,8 @@
 - 待评估编辑器与白板冒烟测试的 esbuild 依赖。
 
 ## 6. 更新协议
-- 小改不动文档。
-- 契约变更：`npm run docs` + `npm run verify`。
+- 小改免文档，契约变更：`npm run docs` + `npm run verify`。
 - 功能/重构：更新架构与决策，旧文留档。
 - **发布**：更新 changelog 与版本；刷新「最后核对」；`npm run release:win`。
 - **发现新坑**：补[排错](../guides/troubleshooting.md)，此处留索引。
-- **预算**：本文件 ≤10 KB；勿录流水、API、表结构或决策原文。
+- 预算 ≤10 KB，只记要点。

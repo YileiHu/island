@@ -179,7 +179,7 @@ export default function Settings({ toolbarScope, trailing, target }: SystemPageP
           {category === "vaults" && (
             <div className="space-y-10">
               <div>
-                <SectionHeader title={t["settings.catVaults"]} description={t["settings.vaultsDesc"]} />
+                <SectionHeader title={t["settings.catVaults"]} description={t["root.vaultsDesc"]} />
                 <VaultsSection onSaved={flashSaved} />
               </div>
               <div>
