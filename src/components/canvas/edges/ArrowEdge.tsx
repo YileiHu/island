@@ -1,21 +1,24 @@
-import { memo, useRef, useState } from "react";
+import EdgeEnds from "../../EdgeEnds";
+import { canvasLabelClass, canvasTintBackground } from "../canvasLabel";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
-  Position,
-  getBezierPath,
   useReactFlow,
+  useStore,
+  type ConnectionLineComponentProps,
   type Edge,
   type EdgeProps,
 } from "@xyflow/react";
-import { DEFAULT_EDGE_WIDTH, type CanvasLineStyle } from "../../../lib/canvas/model";
+import { useSettings } from "../../../lib/settings";
+import { isStep, normalizeEdgeStyle, type CanvasEdge, type CanvasEdgeStyle } from "../../../lib/canvas/model";
+import type { Obstacle } from "../../../lib/canvas/edgeRouting";
+import RouteHandles, { type RouteChange } from "./RouteHandles";
+import { dashPattern, edgeGeometry, measureEdge } from "../../../lib/canvas/edgeGeometry";
 
 export interface ArrowEdgeData extends Record<string, unknown> {
-  color?: string;
-  label: string;
-  labelPosition: number;
-  strokeWidth: number;
-  lineStyle: CanvasLineStyle;
+  edge: CanvasEdge;
+  onRoute?: (patch: RouteChange) => void;
   onMove: (position: number) => void;
   onSelect: () => void;
   onContextMenu: (event: React.MouseEvent) => void;
@@ -23,59 +26,43 @@ export interface ArrowEdgeData extends Record<string, unknown> {
 
 export type ArrowFlowEdge = Edge<ArrowEdgeData, "arrow">;
 
-const CURVATURE = 0.3;
-const SAMPLES = 64;
 const DRAG_THRESHOLD = 3;
 
-interface Point {
-  x: number;
-  y: number;
-}
-
-function controlOffset(distance: number): number {
-  return distance >= 0 ? 0.5 * distance : CURVATURE * 25 * Math.sqrt(-distance);
-}
-
-// Mirrors the control-point math getBezierPath uses so the label lands on the
-// same curve it draws.
-function controlPoint(pos: Position, x1: number, y1: number, x2: number, y2: number): Point {
-  switch (pos) {
-    case Position.Left:
-      return { x: x1 - controlOffset(x1 - x2), y: y1 };
-    case Position.Right:
-      return { x: x1 + controlOffset(x2 - x1), y: y1 };
-    case Position.Top:
-      return { x: x1, y: y1 - controlOffset(y1 - y2) };
-    default:
-      return { x: x1, y: y1 + controlOffset(y2 - y1) };
-  }
-}
-
-function bezierPoint(p0: Point, p1: Point, p2: Point, p3: Point, t: number): Point {
-  const mt = 1 - t;
-  const a = mt * mt * mt;
-  const b = 3 * mt * mt * t;
-  const c = 3 * mt * t * t;
-  const d = t * t * t;
-  return {
-    x: a * p0.x + b * p1.x + c * p2.x + d * p3.x,
-    y: a * p0.y + b * p1.y + c * p2.y + d * p3.y,
-  };
-}
-
-function nearestT(p0: Point, p1: Point, p2: Point, p3: Point, pointer: Point): number {
-  let best = 0.5;
-  let bestDistance = Number.POSITIVE_INFINITY;
-  for (let i = 0; i <= SAMPLES; i += 1) {
-    const t = i / SAMPLES;
-    const point = bezierPoint(p0, p1, p2, p3, t);
-    const distance = (point.x - pointer.x) ** 2 + (point.y - pointer.y) ** 2;
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = t;
+function useObstacles(style: CanvasEdgeStyle, source?: string, target?: string) {
+  const enabled = isStep(style.pathType) && style.avoidNodes;
+  const nodes = useStore((state) => enabled ? state.nodes : null);
+  return useMemo(() => {
+    if (!nodes) return;
+    const boxes: Obstacle[] = [], terminals: Obstacle[] = [];
+    for (const node of nodes) {
+      if (node.type !== "board" || node.hidden) continue;
+      const { x, y } = node.position;
+      const terminal = node.id === source || node.id === target;
+      const pad = terminal ? 8 : 16;
+      (terminal ? terminals : boxes).push({
+        left: x - pad, top: y - pad,
+        right: x + (node.measured?.width ?? node.width ?? 0) + pad,
+        bottom: y + (node.measured?.height ?? node.height ?? 0) + pad,
+      });
     }
-  }
-  return best;
+    return { boxes, terminals };
+  }, [nodes, source, target]);
+}
+
+export function ConnectionPreview({ fromX, fromY, toX, toY, fromPosition, toPosition, fromNode, toNode }: ConnectionLineComponentProps) {
+  const { values: { canvas_edge_style: style } } = useSettings();
+  const obstacles = useObstacles(style, fromNode.id, toNode?.id);
+  const { path, ends, scale } = edgeGeometry(
+    { x: fromX, y: fromY }, { x: toX, y: toY }, fromPosition, toPosition, style, style.strokeWidth, obstacles,
+  );
+  const width = style.strokeWidth * scale;
+  return (
+    <>
+      <path d={path} fill="none" stroke="var(--accent)" strokeWidth={width}
+        strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dashPattern("dashed", width)} />
+      <EdgeEnds ends={ends} stroke="var(--accent)" preview />
+    </>
+  );
 }
 
 function ArrowEdge({
@@ -86,45 +73,41 @@ function ArrowEdge({
   targetY,
   sourcePosition,
   targetPosition,
-  markerEnd,
   data,
   selected,
 }: EdgeProps<ArrowFlowEdge>) {
   const { screenToFlowPosition } = useReactFlow();
-  const [path] = getBezierPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-    curvature: CURVATURE,
-  });
-
-  const label = data?.label ?? "";
+  const edge = data?.edge;
+  const [draft, setDraft] = useState<RouteChange | null>(null);
+  useEffect(() => {
+    if (!selected) setDraft(null);
+  }, [selected]);
+  const style = edge ? (draft && selected ? { ...edge, ...draft } : edge) : normalizeEdgeStyle({});
+  const obstacles = useObstacles(style, edge?.source, edge?.target);
+  const width = style.strokeWidth + (selected ? 1.25 : 0);
+  const stroke = selected ? "var(--accent)" : style.color || "rgb(var(--c-muted))";
+  const geometry = useMemo(() => edgeGeometry(
+    { x: sourceX, y: sourceY }, { x: targetX, y: targetY },
+    sourcePosition, targetPosition, style, width, obstacles,
+  ), [sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, style, width, obstacles]);
+  const { path, ends, scale } = geometry;
+  const label = edge?.label ?? "";
+  const hasLabel = label.trim() !== "";
+  const metric = useMemo(() => hasLabel ? measureEdge(geometry) : null, [hasLabel, geometry]);
   const [dragT, setDragT] = useState<number | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; moved: boolean } | null>(null);
   const dragTRef = useRef(0.5);
 
-  const start = { x: sourceX, y: sourceY };
-  const end = { x: targetX, y: targetY };
-  const sourceControl = controlPoint(sourcePosition, sourceX, sourceY, targetX, targetY);
-  const targetControl = controlPoint(targetPosition, targetX, targetY, sourceX, sourceY);
-  const t = dragT ?? data?.labelPosition ?? 0.5;
-  const labelPoint = bezierPoint(start, sourceControl, targetControl, end, t);
-  const hasLabel = label.trim() !== "";
+  const labelPoint = metric?.pointAt(dragT ?? edge?.labelPosition ?? 0.5);
+  const editing = selected && data?.onRoute && (isStep(style.pathType) || style.pathType === "arc");
+  const liftLabel = editing && labelPoint && geometry.handles.some((p) =>
+    Math.abs(p.x - labelPoint.x) < 92 && Math.abs(p.y - labelPoint.y) < 24);
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = { startX: event.clientX, startY: event.clientY, moved: false };
   };
-
-  const width = (data?.strokeWidth ?? DEFAULT_EDGE_WIDTH) + (selected ? 1.25 : 0);
-  const dashed = data?.lineStyle === "dashed";
-  const chipBackground = data?.color
-    ? `color-mix(in srgb, ${data.color} 14%, rgb(var(--c-surface)))`
-    : undefined;
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
@@ -134,7 +117,8 @@ function ArrowEdge({
       drag.moved = true;
     }
     const pointer = screenToFlowPosition({ x: event.clientX, y: event.clientY });
-    const next = nearestT(start, sourceControl, targetControl, end, pointer);
+    if (!metric) return;
+    const next = metric.nearest(pointer);
     dragTRef.current = next;
     setDragT(next);
   };
@@ -153,29 +137,30 @@ function ArrowEdge({
 
   return (
     <>
-      {/* A surface-coloured gap separates crossings without rerouting the graph. */}
-      <path d={path} fill="none" stroke="rgb(var(--c-base))" strokeWidth={width + 4}
-        strokeLinecap="round" pointerEvents="none" aria-hidden />
       <BaseEdge
         id={id}
         path={path}
-        markerEnd={markerEnd}
         interactionWidth={20}
         style={{
-          stroke: selected ? "var(--accent)" : data?.color || "rgb(var(--c-muted))",
-          strokeWidth: width,
+          stroke,
+          strokeWidth: width * scale,
           strokeLinecap: "round",
-          strokeDasharray: dashed ? "6 4" : undefined,
+          strokeLinejoin: "round",
+          strokeDasharray: dashPattern(style.lineStyle, width * scale),
         }}
       />
+      <EdgeEnds ends={ends} stroke={stroke} />
       <EdgeLabelRenderer>
-        {hasLabel && (
+        {editing && data?.onRoute && (
+          <RouteHandles geometry={geometry} source={{ x: sourceX, y: sourceY }} preview={setDraft} commit={data.onRoute} />
+        )}
+        {labelPoint && (
           <div
-            className={`nodrag nopan absolute select-none touch-none rounded-chip border bg-surface px-1.5 py-0.5 text-caption shadow-popover cursor-grab active:cursor-grabbing ${selected ? "border-[var(--accent)] text-primary" : "border-line/60 text-secondary"}`}
+            className={`nodrag nopan absolute touch-none cursor-grab active:cursor-grabbing ${canvasLabelClass(selected)}`}
             style={{
-              transform: `translate(-50%, -50%) translate(${labelPoint.x}px, ${labelPoint.y}px)`,
+              transform: `translate(-50%, -50%) translate(${labelPoint.x}px, ${labelPoint.y - (liftLabel ? 26 : 0)}px)`,
               pointerEvents: "all",
-              backgroundColor: chipBackground,
+              backgroundColor: canvasTintBackground(style.color),
             }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}

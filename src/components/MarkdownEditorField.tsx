@@ -163,9 +163,8 @@ export default function MarkdownEditorField(props: Props) {
       onContextMenu(event, clipboard, { preserveFocus: true });
       return;
     }
-    const menu = blockMenuItems(view, block, target, t, showToast);
-    const items = field ? [...clipboard, { label: "", separator: true }, ...menu.items] : menu.items;
-    onContextMenu(event, items, { onClose: menu.onClose, preserveFocus: true });
+    const menu = blockMenuItems(view, block, target, t, showToast, field ? clipboard : []);
+    onContextMenu(event, menu.items, { onClose: menu.onClose, preserveFocus: true });
   };
 
   const insert = (item: InsertContent) => {

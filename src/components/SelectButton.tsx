@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { DropdownMenu, DropdownMenuItem } from "./DropdownMenu";
+import { DropdownMenu, DropdownMenuDivider, DropdownMenuItem } from "./DropdownMenu";
 import { MenuRows, type MenuItem } from "./MenuRows";
 import { CONTROL_CLASSES } from "./Input";
 
@@ -9,8 +9,10 @@ export interface SelectOption {
   label: string;
   /** Extra context for names that can collide, such as vault paths. */
   title?: string;
-  /** Optional leading icon in the menu list; the trigger stays text-only. */
+  /** Leading menu icon, also used by icon-only triggers. */
   icon?: ReactNode;
+  /** Start a new section without a heading in a flat list. */
+  dividerBefore?: boolean;
 }
 
 export interface SelectGroup {
@@ -32,6 +34,8 @@ interface Props {
   placeholder?: string;
   /** Replaces the trigger's accessible name, which is otherwise just the value. */
   ariaLabel?: string;
+  /** Show the selected icon, falling back to the label when absent. */
+  iconOnly?: boolean;
   className?: string;
   disabled?: boolean;
   align?: "left" | "right";
@@ -75,6 +79,7 @@ export default function SelectButton({
   onChange,
   placeholder,
   ariaLabel,
+  iconOnly = false,
   className = "",
   disabled = false,
   align,
@@ -146,7 +151,7 @@ export default function SelectButton({
       <button
         type="button"
         disabled={!interactive}
-        aria-label={ariaLabel}
+        aria-label={iconOnly ? [ariaLabel, triggerLabel].filter(Boolean).join(" · ") : ariaLabel}
         data-tooltip={selected?.title ?? triggerLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -157,9 +162,13 @@ export default function SelectButton({
             : `theme-hover ${CONTROL_CLASSES} w-full flex items-center justify-between gap-3 text-left hover:border-strong`
         }
       >
-        <span className={`truncate ${muted ? "text-muted" : "text-primary"}`}>
-          {triggerLabel}
-        </span>
+        {iconOnly && selected?.icon ? (
+          <span className="flex min-w-0 flex-1 justify-center text-primary">{selected.icon}</span>
+        ) : (
+          <span className={`truncate ${muted ? "text-muted" : "text-primary"}`}>
+            {triggerLabel}
+          </span>
+        )}
         <ChevronDown size={variant === "pill" ? 12 : 14} className="text-muted flex-shrink-0" />
       </button>
       <DropdownMenu
@@ -168,7 +177,7 @@ export default function SelectButton({
         anchorRef={anchorRef}
         align={align}
         side={side}
-        matchWidth
+        matchWidth={!iconOnly}
         keyboard={keyboard}
         padding={sectioned ? "none" : "default"}
         className={sectioned ? "pb-1" : ""}
@@ -186,7 +195,14 @@ export default function SelectButton({
               </div>
             ))}
           </div>
-        ) : !cascadeItems && (options ?? []).map(renderOption)}
+        ) : !cascadeItems && options?.map((option, index) =>
+          index > 0 && option.dividerBefore ? (
+            <Fragment key={option.value}>
+              <DropdownMenuDivider />
+              {renderOption(option)}
+            </Fragment>
+          ) : renderOption(option)
+        )}
       </DropdownMenu>
     </div>
   );

@@ -3,7 +3,6 @@ import SegmentedToggle from "../SegmentedToggle";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Eye, Link2, Plus } from "lucide-react";
 import { useT } from "../../i18n";
-import { normalizeTargetUrl } from "../../lib/canvas/targets";
 import Button from "../Button";
 import ObjectPicker, { OBJECT_PICKER_WIDTH } from "../ObjectPicker";
 import Input from "../Input";
@@ -18,6 +17,22 @@ import { insertTypes, type InsertContent, type InsertDialogKind, type InsertKind
 import { COMMON_CODE_LANGUAGES } from "./codeLanguages";
 import { CALLOUT_DEFAULT_TITLES, CALLOUT_TYPES } from "./callouts";
 import { calloutIcon } from "./calloutIcons";
+
+// Only allow schemes the OS can hand off safely; anything else (javascript:,
+// file:, data:) is rejected before it reaches shell.openExternal.
+function normalizeTargetUrl(raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`;
+  try {
+    const url = new URL(withScheme);
+    return url.protocol === "http:" || url.protocol === "https:" || url.protocol === "mailto:"
+      ? withScheme
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 const displayIcons = { inline: Link2, preview: Eye };
 

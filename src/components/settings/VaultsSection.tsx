@@ -1,3 +1,4 @@
+import { menuSeparator } from "../../lib/menuGroups";
 import { Breakdown, DataDirectory, StorageOverview, useStorageUsage } from "./StorageOverview";
 import PdfSection from "./PdfSection";
 import DiarySection from "./DiarySection";
@@ -8,7 +9,7 @@ import {
   FolderOpen,
   Pencil,
   Plus,
-  Trash2,
+  FolderMinus,
 } from "lucide-react";
 import { useT } from "../../i18n";
 import { formatFileSize } from "../../lib/format";
@@ -38,7 +39,6 @@ interface Props {
   onSaved: () => void;
 }
 
-const MENU_SEPARATOR: MenuItem = { label: "", separator: true };
 
 // Same reason as the vault list cache: this page unmounts on category
 // switches, and these two keys are outside the settings registry.
@@ -279,23 +279,23 @@ export default function VaultsSection({ onSaved, visible }: Props) {
                 renderItem={(vault) => {
                   const info = libraries.get(normalizePath(vault.path));
                   const menuItems: MenuItem[] = [
-                    vaultIcons.itemFor(vault),
                     {
                       label: t["storage.edit"],
                       icon: <Pencil size={14} />,
                       onClick: () => setRenameTarget(vault),
                     },
+                    vaultIcons.itemFor(vault),
                     {
                       label: t["menu.showInExplorer"],
                       icon: <FolderOpen size={14} />,
                       onClick: () => { void window.desktop.showItemInFolder(vault.path); },
                     },
-                    MENU_SEPARATOR,
+                    menuSeparator,
                   ];
                   menuItems.push(
                     {
                       label: t["settings.removeVault"],
-                      icon: <Trash2 size={14} />,
+                      icon: <FolderMinus size={14} />,
                       danger: true,
                       onClick: () => setRemovingVault(vault),
                     },

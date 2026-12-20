@@ -1,3 +1,4 @@
+import { menuSeparator } from "./lib/menuGroups";
 import { useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { House, Plus, NotebookPen, Settings, Power } from "lucide-react";
@@ -25,11 +26,11 @@ function TrayMenu({ progress }: { progress: TrayProgress | null }) {
 
   const run = (action: TrayAction) => () => { void window.desktop.trayAction(action); };
   const items: MenuItem[] = [
-    { label: "", separator: true },
+    menuSeparator,
     { label: t["tray.main"], icon: <House size={15} />, onClick: run("show") },
     { label: t["growth.tasks.new"], icon: <Plus size={15} />, onClick: run("task") },
     { label: t["tray.diary"], icon: <NotebookPen size={15} />, onClick: run("today") },
-    { label: "", separator: true },
+    menuSeparator,
     { label: t["nav.settings"], icon: <Settings size={15} />, onClick: run("settings") },
     { label: t["tray.quit"], icon: <Power size={15} />, onClick: run("quit") },
   ];

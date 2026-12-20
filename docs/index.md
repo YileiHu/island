@@ -45,6 +45,7 @@
 | 日记存储（独立私密根） | [growth-diary](architecture/growth-diary.md)、[main-process](architecture/main-process.md) | `src/components/settings/DiarySection.tsx`、`src/lib/diaryVault.ts`、`electron/main.ts` |
 | 安卓任务与日记同步 | [配套应用](../android/README.md)、[主进程](architecture/main-process.md) | `android/`、`electron/mobileSync.ts`、`electron/diarySync.ts` |
 | Markdown 阅读/编辑、块容器、嵌入 | [editor](architecture/editor.md) | `src/components/editor/NoteEditor.tsx`、`src/components/editor/livePreview.ts` |
+| 右键菜单、动作排序与图标 | [右键菜单规范](guides/context-menus.md) | `src/lib/menuGroups.ts`、`src/lib/useObjectActions.ts`、`src/components/MenuRows.tsx` |
 | 设置项、设置页、快捷键 | [ui-kit](guides/ui-kit.md)、[recipes](guides/recipes.md) | `src/shared/settings.ts`、`src/components/settings/*` |
 | 找可复用控件/函数/样式 | [ui-kit](guides/ui-kit.md)、[ui-inventory](reference/ui-inventory.md) | `src/components/`、`src/lib/` |
 | 关闭行为、托盘、开机启动 | [main-process](architecture/main-process.md) | `electron/main.ts`、`src/components/settings/GeneralSection.tsx` |
@@ -99,7 +100,7 @@
 | [历史决策归档](ai/decisions-archive.md) | D-001–D-150 完整原文；按需 grep，不整篇读 |
 | [有效决策索引](ai/decisions-index.md) | 仍影响当前实现的决策，按主题一行一条 |
 | [术语表](ai/glossary.md) | 中文 UI 术语 ↔ 代码名 ↔ 文件 |
-| [历史：网页资源并入资料库](design/web-resources-as-library.md) | 唯一无路径来源的合理性、备选方案与数据流 |
+| [历史：网页资源并入资料库](design/web-resources-as-library.md) | 该功能已移除（D-231），仅供追溯旧设计 |
 | [编辑器块重构](design/editor-block-refactor.md) | 历史设计依据（路径可能已变，仅作背景） |
 | [表格容器升级](design/table-container-upgrade.md) | gogoga-table 源码研究、已采纳/否决清单、容器层关系 |
 | [表格列宽元数据](design/table-column-metadata.md) | 推翻「不做列宽」的完整代价：块边界、渲染、拖拽、分阶段实施 |

@@ -22,7 +22,7 @@ import type {
 } from "../src/shared/models";
 
 /** Images younger than this are left alone on the first pass. */
-export const ATTACHMENT_GRACE_MS = 60 * 60 * 1000;
+export const ATTACHMENT_GRACE_MS = 5 * 60 * 1000;
 
 export interface AttachmentGcDeps {
   /** Absolute attachment folder of a vault. */

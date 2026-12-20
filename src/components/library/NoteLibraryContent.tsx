@@ -1,3 +1,5 @@
+import { collectionMenuItems } from "../../lib/collectionMenu";
+import { menuGroups, menuSeparator } from "../../lib/menuGroups";
 import { useListOrderMotion } from "../../lib/useListOrderMotion";
 import { useDelayedLoading } from "../../lib/useTidePhase";
 import { useObjectActions } from "../../lib/useObjectActions";
@@ -6,7 +8,7 @@ import { preloadOnHover } from "../../lib/documentPreload";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowRightLeft,
+  TextCursorInput,
   FileText,
   FolderX,
   Pencil,
@@ -257,42 +259,19 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       collection.notePaths.some((path) => noteKey(path) === relKey)
       || (collection.groups ?? []).some((group) => group.notePaths.some((path) => noteKey(path) === relKey))
     ));
-    // Single assignment: the menu is a move picker, not an "add" list. The
-    // current collection is excluded when the menu is opened from inside it.
-    const moveTargets = collections.filter((collection) => collection.id !== collectionContext?.collectionId);
-    const moveToCollectionSubmenu: MenuItem[] = moveTargets.length > 0
-      ? moveTargets.map((collection) => ({
-          label: collection.name,
-          checked: owners.some((owner) => owner.id === collection.id),
-          onClick: () => handleMoveNotesToCollection(collection.id, [relPath]),
-        }))
-      : [{ label: t["collections.none"], onClick: () => {} }];
-
-    const items: MenuItem[] = noteBaseMenuItems(note, {
-      showInExplorer: t["menu.showInExplorer"],
-    });
-
-    items.unshift(...splitMenu(makeNoteDoc(vaultPath, note.path, note.title)));
-    items.push({
-      label: t["collections.moveTo"],
-      icon: <ArrowRightLeft size={14} />,
-      children: moveToCollectionSubmenu,
-    });
-
-    if (collectionContext) {
-      items.push({
-        label: t["menu.removeFromCollection"],
-        icon: <Trash2 size={14} />,
-        onClick: collectionContext.onRemove,
-      });
-    }
-
-    items.push(
-      {
-        label: t["menu.rename"],
-        icon: <Pencil size={14} />,
-        onClick: () => setRenameNoteTarget(note as NoteBrief),
-      },
+    const { navigation, links } = splitMenu(makeNoteDoc(vaultPath, note.path, note.title));
+    const organize: MenuItem[] = [
+      { label: t["menu.rename"], icon: <TextCursorInput size={14} />, onClick: () => setRenameNoteTarget(note as NoteBrief) },
+      ...collectionMenuItems(t, {
+        collections, owners, activeId: collectionContext?.collectionId,
+        move: id => handleMoveNotesToCollection(id, [relPath]),
+        remove: collectionContext?.onRemove,
+      }),
+    ];
+    return menuGroups(navigation, organize, [
+      ...links,
+      ...noteBaseMenuItems(note, { showInExplorer: t["menu.showInExplorer"] }),
+    ], [
       {
         label: t["menu.moveToTrash"],
         icon: <Trash2 size={14} />,
@@ -314,9 +293,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           },
         }),
       },
-    );
-
-    return items;
+    ]);
   };
 
   const getGroupContextMenuItems = (groupId: string): MenuItem[] => {
@@ -324,15 +301,16 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     if (!group || !selectedCollectionId) return [];
     return [
       {
-        label: t["collections.rename"],
-        icon: <Pencil size={14} />,
+        label: t["menu.rename"],
+        icon: <TextCursorInput size={14} />,
         onClick: () => setRenameGroupTarget({ id: group.id, name: group.name }),
       },
       buildColorMenuItem(t, {
-        label: t["collections.groupColor"],
+        label: t["menu.changeColor"],
         current: group.color || hashColor(group.name).bar,
         onSelect: (color) => handleSetGroupColor(selectedCollectionId, group.id, color),
       }),
+      menuSeparator,
       {
         label: t["collections.deleteGroup"],
         icon: <Trash2 size={14} />,
@@ -429,7 +407,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
         icon={<FolderX size={36} className="text-faint" />}
         title={t["vault.vaultNotFound"]}
         description={t["root.folderUnreadable"].replace("{path}", vaultPath)}
-        actions={<Button variant="secondary" size="sm" onClick={reload}>{t["vault.retry"]}</Button>}
+        actions={<Button variant="soft" size="sm" onClick={reload}>{t["vault.retry"]}</Button>}
       />
     );
   }
@@ -568,7 +546,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     <div ref={listRef} className="h-full flex-1 min-w-0 flex flex-col overflow-hidden relative" aria-busy={switching || refreshing} inert={switching}>
       <RefreshBar active={showRefresh} overlay label={t["vault.scanning"]} />
       {showSwitch && (
-        <div className="absolute inset-0 z-20 flex items-start justify-center pt-10 bg-base/30">
+        <div data-vault-switching className="absolute inset-0 z-20 flex items-start justify-center pt-10 bg-base/30">
           <div className="flex items-center gap-2 rounded-pill bg-surface border border-line px-3 py-1.5 text-caption text-secondary">
             <Tide width={18} />
             {t["vault.switching"]}

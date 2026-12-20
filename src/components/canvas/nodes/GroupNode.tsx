@@ -50,7 +50,7 @@ function GroupNode({ data, selected }: NodeProps<GroupFlowNode>) {
         }}
       />
       <div
-        className="pointer-events-none absolute inset-0 rounded-xl border-2 transition-shadow"
+        className="pointer-events-none absolute inset-0 rounded-card border-2 transition-shadow"
         style={{
           borderColor: selected
             ? "var(--accent)"

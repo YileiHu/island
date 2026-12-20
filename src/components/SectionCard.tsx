@@ -65,7 +65,7 @@ export default function SectionCard({
   return (
     <div
       ref={cardRef}
-      style={{ ...(fullTint ? { backgroundColor: fullTint } : {}), ...style }}
+      style={{ ...(fullTint ? { backgroundImage: `linear-gradient(${fullTint}, ${fullTint})` } : {}), ...style }}
       className={`border rounded-control bg-[var(--c-card)] overflow-hidden transition-colors ${
         overlay
           ? "shadow-drag border-[var(--accent)]"

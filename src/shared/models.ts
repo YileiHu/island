@@ -43,7 +43,7 @@ export interface RelationOccurrence {
   field: "note" | "body" | "description" | "node" | "reflection";
   childId?: string;
   position: string;
-  display: "inline" | "card" | "preview" | "binding";
+  display: "inline" | "card" | "preview";
 }
 export interface ObjectRelation {
   other: RelationEndpoint;
@@ -462,7 +462,6 @@ export interface MobileDiarySnapshot {
 }
 
 export interface GrowthTaskInput {
-  relatedUri?: string;
   title: string;
   notes?: string;
   capabilityId?: number | null;

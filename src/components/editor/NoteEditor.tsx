@@ -1396,14 +1396,9 @@ function NoteContent({
     const clipboardError = () => showToast(t["menu.clipboardFailed"], "error");
 
     if (block) {
-      const menu = blockMenuItems(view, block, target, t, showToast);
-      const items = field ? [
-        ...menu.items.filter((item) => item.header),
-        ...editorContextActions(view, pos, field, t, clipboardError),
-        { label: "", separator: true },
-        ...menu.items.filter((item) => !item.header && !item.separator),
-      ] : menu.items;
-      onContextMenu(e, items, { onClose: menu.onClose, preserveFocus: true });
+      const clipboard = field ? editorContextActions(view, pos, field, t, clipboardError) : [];
+      const menu = blockMenuItems(view, block, target, t, showToast, clipboard);
+      onContextMenu(e, menu.items, { onClose: menu.onClose, preserveFocus: true });
       return;
     }
 
@@ -1511,7 +1506,7 @@ function NoteContent({
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-2 motion-fade">
         <p className="text-body text-secondary">{t["editor.noteDeleted"]}</p>
-        <Button variant="secondary" size="sm" onClick={() => onNoteGone(notePath)}>
+        <Button variant="soft" size="sm" onClick={() => onNoteGone(notePath)}>
           {embedded ? t["common.close"] : t["editor.closeTab"]}
         </Button>
       </div>

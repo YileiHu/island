@@ -15,8 +15,9 @@ import { tagColor } from "../lib/colors";
 import { scrollBehavior } from "../lib/motion";
 import { seasonTitleStyle } from "../lib/displayTitle";
 
-interface MajorGroup {
+interface ReleaseGroup {
   major: string;
+  version: string;
   entries: ChangelogEntry[];
 }
 
@@ -25,36 +26,28 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // One page per major release; the four-part patch versions inside it stay
-  // stacked so 0.1.0 → 0.1.3 read as one chapter.
-  const groups = useMemo<MajorGroup[]>(() => {
-    const map = new Map<string, ChangelogEntry[]>();
+  // Each major.minor page contains all its patches in changelog order.
+  const groups = useMemo(() => {
+    const map = new Map<string, ReleaseGroup>();
     for (const entry of changelog) {
       const [major, minor] = entry.version.split(".");
-      const key = `${major}.${minor}`;
-      const list = map.get(key) ?? [];
-      list.push(entry);
-      map.set(key, list);
+      const version = `${major}.${minor}`;
+      const group = map.get(version);
+      if (group) group.entries.push(entry);
+      else map.set(version, { major, version, entries: [entry] });
     }
-    return Array.from(map, ([major, entries]) => ({ major, entries }));
+    return Array.from(map.values());
   }, []);
 
-  const [activeMajor, setActiveMajor] = useState(groups[0]?.major ?? "");
-  const selectedGroup = groups.find((group) => group.major === activeMajor) ?? groups[0];
+  const [activeVersion, setActiveVersion] = useState(groups[0]?.version ?? "");
+  const selectedGroup = groups.find((group) => group.version === activeVersion) ?? groups[0];
   const latestVersion = changelog[0]?.version ?? "";
-  const versions = useMemo(() => {
-    const options = (legacy: boolean) => groups
-      .filter(group => (Number(group.major.split(".")[0]) < 2) === legacy)
-      .map(group => ({
-        value: group.major,
-        label: group === groups[0] ? `v${group.major} · ${t["changelog.latest"]}` : `v${group.major}`,
-        title: group.entries[0]?.version,
-      }));
-    return [
-      { label: t["changelog.releases"], options: options(false) },
-      { label: t["changelog.legacy"], options: options(true) },
-    ].filter(group => group.options.length);
-  }, [groups, t]);
+  const versions = useMemo(() => groups.map((group, index) => ({
+    value: group.version,
+    label: index === 0 ? `v${group.version} · ${t["changelog.latest"]}` : `v${group.version}`,
+    title: group.entries[0]?.version,
+    dividerBefore: index > 0 && group.major !== groups[index - 1].major,
+  })), [groups, t]);
   const selectedRange = selectedGroup
     ? selectedGroup.entries.length > 1
       ? `${selectedGroup.entries[selectedGroup.entries.length - 1].date} – ${selectedGroup.entries[0].date}`
@@ -64,23 +57,25 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
   const toolbar = useMemo(
     () => ({
       title: (
+        <h1 className="min-w-0 truncate" data-tooltip={t["changelog.title"]}>
+          {t["changelog.title"]}
+        </h1>
+      ),
+      trailing: (
         <>
-          <h1 className="min-w-0 truncate" data-tooltip={t["changelog.title"]}>
-            {t["changelog.title"]}
-          </h1>
           {selectedGroup && (
             <SelectButton
-              variant="pill" className="w-36 shrink-0" keyboard
-              value={selectedGroup.major} groups={versions} ariaLabel={t["changelog.releases"]}
-              onChange={major => {
-                setActiveMajor(major);
+              variant="pill" className="w-36 shrink-0" align="right" keyboard
+              value={selectedGroup.version} options={versions} ariaLabel={t["changelog.releases"]}
+              onChange={version => {
+                setActiveVersion(version);
                 scrollRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() });
               }}
             />
           )}
+          {trailing}
         </>
       ),
-      trailing,
       subtitle: selectedGroup ? (
         <span className="truncate text-caption tabular-nums text-tertiary" data-tooltip={selectedRange}>
           {selectedRange}

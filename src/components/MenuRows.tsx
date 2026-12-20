@@ -226,12 +226,13 @@ function Submenu({ items, anchor, keyboard, selectable, onBack, preserveFocus, o
     if (!ready || !el) return;
     const selected = el.querySelector<HTMLButtonElement>("button[data-active]");
     if (selected) el.scrollTop = selected.offsetTop - (el.clientHeight - selected.offsetHeight) / 2;
-    if (keyboard) (selected ?? el.querySelector("button"))?.focus();
+    if (keyboard) (selected ?? el.querySelector("button") ?? el).focus({ preventScroll: true });
   }, [keyboard, ready]);
 
   return createPortal(
     <div
       ref={menuRef}
+      tabIndex={-1}
       data-menu-root=""
       data-glass-surface
       className="fixed z-context bg-elevated border border-strong rounded-control shadow-popover p-1 min-w-[160px] motion-fade"

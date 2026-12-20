@@ -2,7 +2,7 @@ import type { BlockRef } from "../blockModel";
 import type { MathBlockRef } from "../mathModel";
 import type { BlockSpec } from "./types";
 import { createElement } from "react";
-import { Copy } from "lucide-react";
+import { Sigma } from "lucide-react";
 import { copyText } from "../blockActions";
 
 export const mathContainer: BlockSpec = {
@@ -25,7 +25,7 @@ export const mathContainer: BlockSpec = {
     return [{
       commandId: "copy-tex",
       label: ctx.t["blockToolbar.copyTex"],
-      icon: createElement(Copy, { size: 14 }),
+      icon: createElement(Sigma, { size: 14 }),
       onClick: () => {
         const field = ctx.target?.closest(".cm-md-math-block")?.querySelector<HTMLTextAreaElement>(".cm-md-math-editor");
         void copyText(field?.value ?? block.tex).then((ok) =>

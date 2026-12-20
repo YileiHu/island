@@ -70,9 +70,11 @@ export class AttachmentService {
           if (boards) {
             const doc = JSON.parse(text);
             const parsed = parseCanvas(text);
-            if (doc.kind !== "canvas" || doc.version !== 2 || parsed.corrupt ||
+            if (doc.kind !== "canvas" || parsed.corrupt ||
               !Array.isArray(doc.nodes) || doc.nodes.length !== parsed.doc.nodes.length) incomplete = true;
-            for (const name of collectImageReferences(JSON.stringify(doc.nodes)).names) names.add(name);
+            for (const node of parsed.doc.nodes) {
+              if (node.kind === "image") names.add(path.basename(node.src).toLowerCase());
+            }
           }
           for (const name of collectImageReferences(text).names) names.add(name);
         }

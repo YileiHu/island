@@ -1,16 +1,18 @@
+import { menuGroups } from "../lib/menuGroups";
+import { parseObjectUri } from "../shared/objectUri";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useToast } from "../lib/toast";
 import { blockMenuItems } from "./editor/blockMenu";
 import { embedBlockAt, referenceCommands, writeReference } from "./editor/embedBlockModel";
 import { createPortal } from "react-dom";
-import { Eye, Link, Pencil, RotateCcw, Scaling, Trash2, type LucideIcon } from "lucide-react";
+import { Eye, Link, Pencil, RotateCcw, Scaling, Unlink, type LucideIcon } from "lucide-react";
 import type { EditorView } from "@codemirror/view";
 import { useT } from "../i18n";
 import { useObjectActions } from "../lib/useObjectActions";
 import { useContextMenu } from "../lib/useContextMenu";
 import { useVaultLock } from "../lib/vaultLock";
 import { objectRegistry, objectKey, objectKindIcon, objectKindLabel } from "../lib/objects";
-import { parseReference, referenceSource, type ReferenceDisplay } from "../lib/objectMarkdown";
+import { excerptOf, parseReference, referenceSource, type ReferenceDisplay } from "../lib/objectMarkdown";
 import { growthCoverUrl, levelGrade, levelScore, plainTextExcerpt } from "../lib/growth";
 import { seasonRankColor } from "../lib/colors";
 import { SEASON_RANKS, seasonRankDisplayIndex, seasonRankTotal } from "../shared/seasonRank";
@@ -21,7 +23,7 @@ import { normalizePath } from "../lib/paths";
 import PromptModal from "./PromptModal";
 import CanvasSizePrompt from "./embeds/CanvasSizePrompt";
 import EmbedCard, { embedLabelsFor } from "./embeds/EmbedCard";
-import { excerptOf, loadCanvasFile, subscribeEmbedData, type EmbedLoadResult } from "./embeds/loader";
+import { loadCanvasFile, subscribeEmbedData, type EmbedLoadResult } from "./embeds/loader";
 
 type ViewRef = RefObject<EditorView | null>;
 type Slot = { node: HTMLElement; source: string; id: number };
@@ -69,22 +71,35 @@ export default function ObjectReferences({ root, editor }: {
       for (const node of active.keys()) (node.firstElementChild as HTMLElement).hidden = false;
     };
   }, [root]);
-  return slots.map(slot => createPortal(<Reference slot={slot} editor={editor} />, slot.node, epoch + "-" + slot.id));
+  return slots.map(slot => createPortal(<Reference node={slot.node} source={slot.source} editor={editor} />, slot.node, epoch + "-" + slot.id));
 }
 
-function Reference({ slot: { node, source }, editor }: { slot: Slot; editor?: ViewRef }) {
+export function ObjectCard({ uri }: { uri: string }) {
+  const [node, mount] = useState<HTMLDivElement | null>(null);
+  const { epoch } = useVaultLock();
+  return <div ref={mount} inert className="markdown-preview cm-md-embed-preview w-max !p-0">
+    {node && <Reference key={epoch + uri} node={node} boardUri={uri} />}
+  </div>;
+}
+
+function Reference({ node, source = "", editor, boardUri }: {
+  node: HTMLElement; source?: string; editor?: ViewRef; boardUri?: string;
+}) {
   const { t } = useT();
   const actions = useObjectActions();
   const showToast = useToast();
   const { onContextMenu } = useContextMenu();
   const [prompt, setPrompt] = useState<"width" | "label">();
-  const { ref, uri, display, alias, width } = parseReference(source)!;
+  const board = !!boardUri;
+  const { ref, uri, display, alias, width } = useMemo(() => boardUri
+    ? { ref: parseObjectUri(boardUri)!, uri: boardUri, display: "preview" as const, alias: "", width: undefined }
+    : parseReference(source)!, [boardUri, source]);
   const record = "uid" in ref ? actions.catalog.get(objectKey(ref)) : undefined;
   const [file, setFile] = useState<{ title: string; path: string; root: string; excerpt?: string; preview?: EmbedLoadResult } | null>();
   const latest = useRef(actions.isPrivateRoot);
   latest.current = actions.isPrivateRoot;
   useEffect(() => {
-    const target = parseReference(source)!.ref;
+    const target = ref;
     if ("uid" in target) return;
     let revision = 0;
     async function refresh() {
@@ -119,7 +134,7 @@ function Reference({ slot: { node, source }, editor }: { slot: Slot; editor?: Vi
       unsubscribe?.();
       window.removeEventListener("focus", refresh);
     };
-  }, [node, source, display]);
+  }, [node, ref, display]);
   useLayoutEffect(() => {
     const view = editor?.current;
     if (!view || display !== "preview" || !view.contentDOM.contains(node)) return;
@@ -169,8 +184,8 @@ function Reference({ slot: { node, source }, editor }: { slot: Slot; editor?: Vi
   }
   const rich = display === "preview" && (ref.kind === "canvas" || ref.kind === "pdf" || ref.kind === "note");
   function commands(): MenuItem[] {
-    const items: MenuItem[] = actions.referenceMenu(uri, ref.kind);
-    if (items[0]) items[0].commandId = "open";
+    const { navigation, links } = actions.referenceMenu(uri, ref.kind);
+    const items: MenuItem[] = [];
     if (editable) {
       if (rich && file && ref.kind === "canvas") {
         items.push({ commandId: "size", label: t["blockToolbar.size"], icon: icon(Scaling), onClick: () => setPrompt("width") });
@@ -182,12 +197,13 @@ function Reference({ slot: { node, source }, editor }: { slot: Slot; editor?: Vi
         icon: icon(display === "inline" ? Eye : Link),
         onClick: () => change(display === "inline" ? "preview" : "inline"),
       });
-      if (!node.dataset.blockKind) items.push({ label: t["object.remove"], icon: icon(Trash2), onClick: () => change() });
     }
-    return items;
+    return menuGroups(navigation, items, links, editable && !node.dataset.blockKind ? [
+      { label: t["object.remove"], icon: icon(Unlink), danger: true, onClick: () => change() },
+    ] : []);
   }
   useLayoutEffect(() => {
-    if (!node.dataset.blockKind) return;
+    if (board || !node.dataset.blockKind) return;
     referenceCommands.set(node, commands);
     return () => { referenceCommands.delete(node); };
   });
@@ -216,7 +232,7 @@ function Reference({ slot: { node, source }, editor }: { slot: Slot; editor?: Vi
     const close = () => setPrompt(undefined);
     return <span className="cm-md-embed-host" onContextMenu={menu}>
       <EmbedCard spec={{ kind: ref.kind, target: uri, label: alias, size: width ? { width } : null }}
-        ctx={{ vaultPath: file.root, noteDir: file.root }} resolved={resolved}
+        ctx={{ vaultPath: file.root, noteDir: file.root }} resolved={resolved} insideBoard={board}
         labels={embedLabelsFor(t)} editable={false} onOpen={() => void actions.openTarget(uri)}
         leading={icon(objectKindIcon(ref.kind))} heading={alias || title} />
       {prompt === "width" && <CanvasSizePrompt onClose={close} prompt={{

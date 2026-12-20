@@ -1,3 +1,4 @@
+import { menuGroups } from "../lib/menuGroups";
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Network, Plus, RefreshCw, Unlink } from "lucide-react";
 import { useT } from "../i18n";
@@ -45,9 +46,6 @@ export default function ObjectRelations({ target }: { target: ObjectTarget }) {
           onClick={() => void refresh(true)}>
           <RefreshCw size={16} />
         </Button>
-      }
-      footer={
-        <Button size="sm" disabled={!result} onClick={() => result && void actions.relatedTask(result.subject)}>{t["relations.task"]}</Button>
       }>
       <div className="space-y-4"
         onPaste={event => {
@@ -140,8 +138,7 @@ export function RelationRow({ item, setUnlink, compact }: {
   function occurrenceText(item: ObjectRelation["occurrences"][number]) {
     const { field, position, display } = item;
     const location = field === "node" ? position : t["relations.line"].replace("{line}", position);
-    const form = display === "binding" ? t["relations.binding"]
-      : display === "inline" ? t["object.inline"] : t["object.preview"];
+    const form = display === "inline" ? t["object.inline"] : t["object.preview"];
     return [t[`relations.${field}`], item.childId, location, form].filter(Boolean).join(" · ");
   }
 
@@ -180,9 +177,9 @@ export function RelationRow({ item, setUnlink, compact }: {
         )}
       </>}
       trailing={!compact && <Badge variant="outline" className="mt-0.5 shrink-0">{objectKindLabel(t, other.ref.kind)}</Badge>}
-      menuItems={[
-        ...actions.menu(other, open),
-        ...(item.pair ? [{ label: t["relations.unlink"], icon: <Unlink size={14} />, danger: true, onClick: () => setUnlink(item) }] : []),
-      ]} />
+      menuItems={menuGroups(
+        actions.menu(other, open),
+        item.pair ? [{ label: t["relations.unlink"], icon: <Unlink size={14} />, danger: true, onClick: () => setUnlink(item) }] : [],
+      )} />
   );
 }

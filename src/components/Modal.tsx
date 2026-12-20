@@ -101,7 +101,7 @@ export default function Modal({
   const isTopRef = useRef(isTop);
   isTopRef.current = isTop;
   // Keep the covered dialog's backdrop and fade the new top backdrop in. The
-  // background gets darker (two layers are ~84%) but the covered panel dims
+  // background gets darker but the covered panel dims
   // smoothly and the background never brightens first.
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -304,6 +304,7 @@ export default function Modal({
       aria-hidden={!isTop || undefined}
     >
       <div
+        data-modal-backdrop
         className={`fixed inset-0 bg-overlay/60 ${exiting ? "motion-exit" : "motion-overlay"}`}
         onClick={isTop && !exiting && closeOnBackdrop ? onClose : undefined}
       />

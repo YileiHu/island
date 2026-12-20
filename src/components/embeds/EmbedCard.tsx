@@ -5,6 +5,7 @@ import {
 import type { Translation } from "../../i18n/zh";
 import { BookOpen } from "lucide-react";
 import { Tide } from "../TideLoader";
+import { miniature } from "../CanvasMiniature";
 import type { ImageSize } from "../editor/imageSize";
 import { imagePlaceholder, observeNoteImage, supportsPreview } from "../../lib/noteImage";
 import { assetSrc } from "../editor/assetUrl";
@@ -93,6 +94,8 @@ export interface EmbedCardProps {
   leading?: ReactNode;
   /** Fallback heading for kinds without a title row (canvas references). */
   heading?: string;
+  /** Avoid recursive boards and nested React Flow handles inside a node. */
+  insideBoard?: boolean;
 }
 
 function StateLine({ text, error = false }: { text: string; error?: boolean }) {
@@ -132,6 +135,7 @@ export default function EmbedCard({
   onLabelCommit,
   leading,
   heading,
+  insideBoard,
 }: EmbedCardProps) {
   const isImage = spec.kind === "image";
   const [localSize, setLocalSize] = useState<ImageSize | null>(
@@ -489,6 +493,8 @@ export default function EmbedCard({
               <LoadingLine text={labels.loading} />
             ) : empty ? (
               <StateLine text={labels.emptyCanvas} />
+            ) : insideBoard ? (
+              miniature({ doc: canvas, corrupt: false })
             ) : (
               <Suspense fallback={<LoadingLine text={labels.loading} />}>
                 <CanvasEmbedPreview doc={canvas} />

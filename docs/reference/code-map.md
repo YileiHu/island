@@ -9,7 +9,7 @@
 
 - `attachmentGc.ts` — `ATTACHMENT_GRACE_MS`, `AttachmentGcDeps`, `scanAttachmentOrphans`, `trashAttachmentOrphans`
 - `attachmentService.ts` — `AttachmentService`
-- `database.ts` — `GrowthMediaOwnerType`, `NoteUpsertRow`, `PdfUpsertRow`, `ROOT_SCHEMA`, `VaultNote`, `addGrowthEvidence`, `addGrowthTask`, `addRelatedTask`, `applyMobileTaskMutation`, `bindManagedSettings`, `changeRelation`, `clearCompletedGrowthTasks`, `closeDatabase`, `completeGrowthTask`, `createGrowthArtifact`, `createGrowthCapability`, `createGrowthChallenge`, `createGrowthChronicleEntry`, `createGrowthDomain`, `deleteGrowthAnnualNote`, `deleteGrowthArtifact`, `deleteGrowthCapability`, `deleteGrowthChallenge`, `deleteGrowthChronicleEntry`, `deleteGrowthEvidence`, `deleteGrowthTask`, `deleteNotesByPaths`, `deletePdfDocuments`, `ensureCurrentGrowthSeason`, `findPdfDocumentByRelPath`, `getAllSettings`, `getGrowthDiaryRankWindow`, `getGrowthEvidence`, `getGrowthMediaFiles`, `getGrowthSnapshots`, `getGrowthState`, `getGrowthTasks`, `getGrowthTimeline`, `getNoteBriefsByPaths`, `getNoteList`, `getNoteMtimes`, `getPdfDocument`, `getPdfDocumentsByPaths`, `getRankActivity`, `getSetting`, `growthTodayKey`, `initDatabase`, `insertNote`, `isGrowthMediaFileReferenced`, `listPdfDocuments`, `mediaOwner`, `mobileTaskSnapshot`, `recordGrowthDiaryRankDays`, `recordMobileTask`, `relationPairs`, `renameNoteInDb`, `reopenGrowthTask`, `reorderGrowthChallenges`, `resetPdfCover`, `resolveGrowthChallenge`, `reviewGrowthCapability`, `saveGrowthAnnualNote`, `searchNotes`, `setPdfCustomCover`, `setPdfPageCount`, `setSetting`, `settleExpiredGrowthSeasons`, `syncPdfDocuments`, `syncVaultNotes`, `updateGrowthArtifact`, `updateGrowthCapability`, `updateGrowthChallenge`, `updateGrowthChronicleEntry`, `updateGrowthDomain`, `updateGrowthSeason`, `updateGrowthTask`, `updatePdfCover`, `watchRelationWrites`
+- `database.ts` — `GrowthMediaOwnerType`, `NoteUpsertRow`, `PdfUpsertRow`, `ROOT_SCHEMA`, `VaultNote`, `addGrowthEvidence`, `addGrowthTask`, `applyMobileTaskMutation`, `bindManagedSettings`, `changeRelation`, `clearCompletedGrowthTasks`, `closeDatabase`, `completeGrowthTask`, `createGrowthArtifact`, `createGrowthCapability`, `createGrowthChallenge`, `createGrowthChronicleEntry`, `createGrowthDomain`, `deleteGrowthAnnualNote`, `deleteGrowthArtifact`, `deleteGrowthCapability`, `deleteGrowthChallenge`, `deleteGrowthChronicleEntry`, `deleteGrowthEvidence`, `deleteGrowthTask`, `deleteNotesByPaths`, `deletePdfDocuments`, `ensureCurrentGrowthSeason`, `findPdfDocumentByRelPath`, `getAllSettings`, `getGrowthDiaryRankWindow`, `getGrowthEvidence`, `getGrowthMediaFiles`, `getGrowthSnapshots`, `getGrowthState`, `getGrowthTasks`, `getGrowthTimeline`, `getNoteBriefsByPaths`, `getNoteList`, `getNoteMtimes`, `getPdfDocument`, `getPdfDocumentsByPaths`, `getRankActivity`, `getSetting`, `growthTodayKey`, `initDatabase`, `insertNote`, `isGrowthMediaFileReferenced`, `listPdfDocuments`, `mediaOwner`, `mobileTaskSnapshot`, `recordGrowthDiaryRankDays`, `recordMobileTask`, `relationPairs`, `renameNoteInDb`, `reopenGrowthTask`, `reorderGrowthChallenges`, `resetPdfCover`, `resolveGrowthChallenge`, `reviewGrowthCapability`, `saveGrowthAnnualNote`, `searchNotes`, `setPdfCustomCover`, `setPdfPageCount`, `setSetting`, `settleExpiredGrowthSeasons`, `syncPdfDocuments`, `syncVaultNotes`, `updateGrowthArtifact`, `updateGrowthCapability`, `updateGrowthChallenge`, `updateGrowthChronicleEntry`, `updateGrowthDomain`, `updateGrowthSeason`, `updateGrowthTask`, `updatePdfCover`, `watchRelationWrites`
 - `dataRoot.ts` — `DataRoot`, `readPointer`
 - `diary.ts` — `DiaryOpenInternal`, `configureDiaryActivity`, `getAdjacentDiaryEntries`, `getDiaryActivity`, `getDiaryMarks`, `getDiaryNames`, `listDiaryDates`, `listDiaryEntries`, `listDiaryRankDays`, `moveDiaryEntry`, `openOrCreateDiary`, `readDiaryToday`, `setDiaryMark`, `setDiaryName`
 - `diarySync.ts` — `DiarySync`, `SYNC_PHOTO_LIMIT`, `checkedDiaryFile`, `diaryRecoveryPath`, `diaryRevision`, `digest`, `readDiaryBody`, `serializeDiaryWrite`, `syncedDiaryPath`
@@ -71,6 +71,7 @@
 - `BatchActionBar.tsx` — `BatchAction`, `BatchActionBar`, `BatchActionMenuItem`
 - `Breadcrumbs.tsx` — `Breadcrumb`, `Breadcrumbs`
 - `Button.tsx` — `Button`
+- `CanvasMiniature.tsx` — `miniature`
 - `ChangelogView.tsx` — `ChangelogView`
 - `ChipTabs.tsx` — `ChipTab`, `ChipTabs`
 - `Collapse.tsx` — `Collapse`
@@ -92,6 +93,7 @@
 - `DisplayTitle.tsx` — `DisplayTitle`
 - `DragPreview.tsx` — `DragPreview`
 - `DropdownMenu.tsx` — `DropdownMenu`, `DropdownMenuDivider`, `DropdownMenuItem`, `navigateMenu`
+- `EdgeEnds.tsx` — `EdgeEnds`
 - `EmptyState.tsx` — `EmptyState`
 - `ErrorBoundary.tsx` — `ErrorBoundary`
 - `FlipList.tsx` — `FlipList`
@@ -110,7 +112,7 @@
 - `NumberInput.tsx` — `NumberInput`
 - `NumericInput.tsx` — `NumericInput`
 - `ObjectPicker.tsx` — `OBJECT_PICKER_WIDTH`, `ObjectPicker`, `ObjectPickerModal`
-- `ObjectReferences.tsx` — `ObjectReferences`
+- `ObjectReferences.tsx` — `ObjectCard`, `ObjectReferences`
 - `ObjectRelations.tsx` — `ObjectRelations`, `RelationDialogs`, `RelationRow`
 - `OpenDocumentBadge.tsx` — `OpenDocumentBadge`
 - `PromptModal.tsx` — `PromptModal`
@@ -154,27 +156,29 @@
 - `BoardFlow.tsx` — `BoardFlow`, `BoardInsertPosition`, `FocusRequest`
 - `CanvasDetailPanel.tsx` — `CanvasColorField`, `CanvasDetailPanel`
 - `CanvasEditor.tsx` — `CanvasEditor`
+- `CanvasGridControls.tsx` — `CanvasGridControls`
+- `canvasLabel.ts` — `canvasLabelClass`, `canvasTintBackground`
 - `CreateCanvasModal.tsx` — `CreateCanvasModal`
-- `EdgeDetailPanel.tsx` — `EDGE_WIDTH_LABEL_KEYS`, `EdgeDetailPanel`
+- `EdgeDetailPanel.tsx` — `EDGE_WIDTH_LABEL_KEYS`, `EdgeDetailPanel`, `LINE_STYLE_KEYS`
 - `FrameDetailPanel.tsx` — `FrameDetailPanel`
 - `NodeDetailPanel.tsx` — `NodeDetailPanel`
 - `PresetBar.tsx` — `PresetBar`
 - `SelectionToolbar.tsx` — `SelectionToolbar`
-- `TargetIcon.tsx` — `TargetIcon`
 - `useCanvasLibrary.ts` — `notifyCanvasChanged`, `useCanvasLibrary`
 
 ## `src/components/canvas/edges/`
 
-- `ArrowEdge.tsx` — `ArrowEdgeData`, `ArrowFlowEdge`
+- `ArrowEdge.tsx` — `ArrowEdgeData`, `ArrowFlowEdge`, `ConnectionPreview`
+- `RouteHandles.tsx` — `RouteChange`, `RouteHandles`
 
 ## `src/components/canvas/nodes/`
 
-- `BoardNode.tsx` — `BoardFlowNode`, `BoardNodeData`, `NodeBounds`
+- `BoardNode.tsx` — `BoardFlowNode`, `BoardNodeData`, `NodeBounds`, `boardNodeDimensions`
 - `GroupNode.tsx` — `GroupFlowNode`, `GroupFlowNodeData`
 
 ## `src/components/editor/`
 
-- `assetUrl.ts` — `AssetContext`, `IMAGE_EXTS`, `assetSrc`, `bumpAssetEpoch`, `vaultFileUrl`
+- `assetUrl.ts`
 - `blockActions.ts` — `TableStructureOp`, `copyText`, `deleteBlockSource`, `enterBlockContainer`, `enterBlockSource`, `exitBlockEdit`, `insertBlockText`, `insertCallout`, `insertCodeBlock`, `insertMathBlock`, `insertTable`, `setCalloutType`, `setCodeLanguage`, `setTableColumnWidths`, `tableDeleteColumn`, `tableDeleteRow`, `tableInsertColumn`, `tableInsertRow`, `tableSetAlignment`, `tableStructureFromSession`, `tableTab`, `toggleCodeFoldAt`
 - `blockFocus.ts` — `blockBoundaryKeydown`, `focusAdjacentBlock`, `focusedBlockHighlighter`, `focusedBlockKeydown`, `sourceSessionEscape`
 - `blockLayout.ts` — `BLOCK_CAPTION_ESTIMATED_HEIGHT`, `BlockLayout`, `BlockPresentation`, `blockLayoutAfter`, `blockLayoutPayload`, `blockLayoutProbe`, `blockPresentationChange`, `parseBlockPresentation`, `renderBlockPresentation`
@@ -234,7 +238,7 @@
 - `EmbedCard.tsx` — `DEFAULT_EMBED_CANVAS_WIDTH`, `DEFAULT_EMBED_LABELS`, `EmbedCard`, `EmbedCardProps`, `EmbedLabels`, `embedLabelsFor`
 - `embedMount.tsx` — `mountEmbedCard`
 - `EmbedSizeSlider.tsx` — `EmbedSizeSlider`
-- `loader.ts` — `EmbedData`, `EmbedLoadResult`, `clearVaultEmbedCache`, `excerptOf`, `invalidateNoteEmbeds`, `loadCanvasFile`, `subscribeEmbedData`
+- `loader.ts` — `EmbedData`, `EmbedLoadResult`, `clearVaultEmbedCache`, `invalidateNoteEmbeds`, `loadCanvasFile`, `subscribeEmbedData`
 - `model.ts` — `CANVAS_PREVIEW_RATIO`, `EMBED_SIZE_MAX`, `EMBED_SIZE_MIN`, `EMBED_SIZE_STEP`, `EmbedSpec`, `IMAGE_WIDTH_MIN`, `IMAGE_WIDTH_STEP`, `ImageAlign`, `clampEmbedSize`, `clampImageSize`, `domainOf`, `parseEmbedSpec`, `parseMarkdownImage`, `serializeEmbedSpec`, `snapImageWidth`
 
 ## `src/components/growth/`
@@ -302,7 +306,7 @@
 ## `src/components/library/`
 
 - `CanvasLibraryContent.tsx` — `CanvasLibraryContent`
-- `CanvasThumbnail.tsx` — `CanvasThumbnail`
+- `CanvasThumbnail.tsx` — `CanvasThumbnail`, `PreviewCache`
 - `CollectionDialogs.tsx` — `CollectionDialogTarget`, `CollectionDialogs`, `useCollectionDialogs`
 - `CollectionDragPreview.tsx` — `CollectionDragPreview`
 - `CollectionSection.tsx` — `CollectionSection`
@@ -311,11 +315,13 @@
 - `LibraryDragOverlay.tsx` — `LibraryDragOverlay`
 - `LibraryGroupActions.tsx` — `LibraryGroupActions`
 - `libraryGroups.ts` — `LibraryGroup`, `toNoteCollectionGroups`, `toPdfCollectionGroups`
+- `libraryPreview.tsx` — `libraryPreview`
 - `LibrarySidebar.tsx` — `LibrarySidebar`
 - `LibraryTitle.tsx` — `LibraryTitle`
 - `LibraryView.tsx` — `LibraryDragScope`, `LibraryView`
 - `NoteLibraryContent.tsx` — `NoteLibraryContent`
 - `PdfLibraryContent.tsx` — `PdfLibraryContent`
+- `previewQueue.ts` — `schedulePreview`
 - `SearchLimitHint.tsx` — `SearchLimitHint`
 - `useCanvasGroups.ts` — `useCanvasGroups`
 - `useLibraryDnd.ts` — `LibraryDragState`, `useLibraryDnd`
@@ -340,7 +346,6 @@
 
 - `AppearanceSection.tsx` — `AppearanceSection`
 - `AttachmentCleanupModal.tsx` — `AttachmentCleanupModal`
-- `CanvasSection.tsx` — `CanvasSection`
 - `controls.tsx` — `FolderPathField`, `SectionHeader`, `Select`, `SettingBlock`, `SettingRow`, `Slider`, `TextField`, `Toggle`
 - `DiarySection.tsx` — `DiarySection`
 - `EditorSection.tsx` — `EditorSection`
@@ -397,8 +402,10 @@
 ## `src/lib/`
 
 - `api.ts` — `isPdfScanSuperseded`, `loadLibraryRoots`, `managedDiaryRoot`, `whiteboardsRoot`
+- `assetUrl.ts` — `AssetContext`, `IMAGE_EXTS`, `assetSrc`, `bumpAssetEpoch`, `vaultFileUrl`
 - `capabilityGroups.ts` — `CapabilityOptionGroup`, `capabilityGroupsByDomain`
 - `collectionIcons.tsx` — `COLLECTION_ICON_GROUPS`, `CollectionIcon`, `CollectionIconGroup`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON`, `DEFAULT_VAULT_ICON`, `findCollectionIcon`
+- `collectionMenu.tsx` — `collectionMenuItems`
 - `collectionOps.ts` — `deleteById`, `insertAt`, `moveItem`, `renameById`
 - `colors.ts` — `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `collectionColor`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor`
 - `dates.ts` — `addDays`, `dateKey`, `dateKeySpan`, `dateLabel`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange`
@@ -413,17 +420,19 @@
 - `librarySources.ts` — `LIBRARY_SOURCES`, `LibrarySourceDef`, `LibrarySourceKind`, `librarySourceIcon`
 - `linkResolver.ts` — `resolveRelativeLink`
 - `loadTiming.ts` — `startLoad`
+- `menuGroups.ts` — `menuGroups`, `menuSeparator`
 - `modalStack.ts` — `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer`
 - `motion.ts` — `MotionDurationToken`, `MotionEasingToken`, `animateMotion`, `animateViewEntrance`, `motionDurationMs`, `motionEasing`, `prefersReducedMotion`, `scrollBehavior`, `subscribeMotion`
 - `noteImage.ts` — `imagePlaceholder`, `observeNoteImage`, `originalImage`, `supportsPreview`
 - `noteMenu.tsx` — `noteBaseMenuItems`
 - `objectLinks.ts` — `clearObjectDrag`, `draggedObject`, `menuIcon`, `objectMenu`, `objectUri`, `parseObjectUri`, `resolveTargetFile`, `startObjectDrag`
-- `objectMarkdown.ts` — `ReferenceDisplay`, `displays`, `installReferences`, `parseReference`, `referencePattern`, `referenceSource`
+- `objectMarkdown.ts` — `ReferenceDisplay`, `displays`, `excerptOf`, `installReferences`, `parseReference`, `referencePattern`, `referenceSource`
 - `objects.ts` — `fileLocation`, `fileRequest`, `fileTab`, `fileTarget`, `objectKey`, `objectKindIcon`, `objectKindLabel`, `objectRegistry`, `recordCatalog`, `resolveObject`
 - `objectViews.ts` — `FileViewSource`, `artifactDateKey`, `entryYear`, `queryCanvases`, `queryCapabilities`, `queryChronicle`, `queryNotes`, `queryPdfs`, `querySeason`, `queryToday`, `seasonCapabilities`
 - `openDocument.ts` — `openNoteLink`
 - `paths.ts` — `isSameOrInsidePath`, `normalizePath`, `noteKey`, `pathLeafName`, `relativePathInsideVault`, `toRelativePath`
 - `pdfReaderState.ts` — `getReaderState`, `saveReaderState`, `useReaderState`
+- `readClipboard.ts` — `readClipboard`
 - `resizeSeparator.ts` — `resizeSeparator`
 - `selectionEdge.ts` — `SelectionEdge`, `selectionEdgeAt`
 - `settings.tsx` — `SettingsProvider`, `useSettings`
@@ -468,15 +477,18 @@
 
 ## `src/lib/canvas/`
 
+- `cardSize.ts` — `cardSize`, `cardTypography`, `updateSizedNode`
+- `clipboard.ts` — `clearCanvasClipboard`, `readCanvasFragment`, `writeCanvasClipboard`
+- `edgeGeometry.ts` — `dashPattern`, `edgeGeometry`, `endShape`, `measureEdge`
+- `edgeRouting.ts` — `Obstacle`, `avoidCards`, `manualRoute`, `moveCorner`, `quadraticMidpoint`, `stepPath`
 - `events.ts` — `CANVAS_CHANGED_EVENT`, `CANVAS_SAVED_EVENT`, `CanvasChangeDetail`, `CanvasSavedDetail`, `notifyCanvasChanged`, `notifyCanvasSaved`
-- `geometry.ts` — `AlignMode`, `DistributeMode`, `alignNodes`, `bounds`, `distributeNodes`
-- `graph.ts` — `CanvasEdgePatch`, `CanvasGroupPatch`, `CanvasNodePatch`, `DuplicateNodesResult`, `NodeMove`, `addEdge`, `addGroup`, `addNode`, `duplicateNodes`, `findEdge`, `findGroup`, `findNode`, `hasConnection`, `removeEdges`, `removeGroups`, `removeNodes`, `updateEdge`, `updateGroup`, `updateGroups`, `updateNode`, `updateNodes`
+- `geometry.ts` — `AlignMode`, `DistributeMode`, `alignNodes`, `bounds`, `containsCard`, `distributeNodes`
+- `graph.ts` — `CanvasEdgePatch`, `CanvasFragment`, `CanvasGroupPatch`, `CanvasNodePatch`, `NodeMove`, `addEdge`, `addGroup`, `addNode`, `copySelection`, `findEdge`, `findGroup`, `findNode`, `hasConnection`, `insertFragment`, `removeEdges`, `removeGroups`, `removeNodes`, `updateEdge`, `updateGroup`, `updateGroups`, `updateNode`, `updateNodes`
 - `history.ts` — `CanvasHistory`, `emptyHistory`, `recordHistory`, `redoHistory`, `undoHistory`
-- `model.ts` — `CANVAS_VERSION`, `CanvasDoc`, `CanvasEdge`, `CanvasEdgeWidth`, `CanvasGroup`, `CanvasLineStyle`, `CanvasNode`, `CanvasTarget`, `CanvasTextAlign`, `CanvasVerticalAlign`, `CanvasViewport`, `DEFAULT_EDGE_LABEL_POSITION`, `DEFAULT_EDGE_WIDTH`, `DEFAULT_FONT_SIZE`, `DEFAULT_GROUP_HEIGHT`, `DEFAULT_GROUP_WIDTH`, `DEFAULT_LINE_STYLE`, `EDGE_WIDTHS`, `LINE_STYLES`, `MAX_EDGE_LABEL_POSITION`, `MAX_EDGE_WIDTH`, `MAX_FONT_SIZE`, `MAX_GROUP_HEIGHT`, `MAX_GROUP_WIDTH`, `MAX_NODE_HEIGHT`, `MAX_NODE_WIDTH`, `MIN_EDGE_LABEL_POSITION`, `MIN_EDGE_WIDTH`, `MIN_FONT_SIZE`, `MIN_GROUP_HEIGHT`, `MIN_GROUP_WIDTH`, `MIN_NODE_HEIGHT`, `MIN_NODE_WIDTH`, `NODE_HEIGHT`, `NODE_WIDTH`, `ParseResult`, `TEXT_ALIGNS`, `TEXT_VALIGNS`, `clamp`, `clampFontSize`, `clampGroupHeight`, `clampGroupWidth`, `clampHeight`, `clampWidth`, `cloneCanvas`, `createCanvasDoc`, `createGroup`, `createNode`, `newCanvasId`, `newEdgeId`, `newGroupId`, `numberOr`, `parseCanvas`, `sanitizeAlign`, `sanitizeEdgeWidth`, `sanitizeLabelPosition`, `sanitizeLineStyle`, `sanitizeTarget`, `sanitizeVAlign`, `sanitizeViewport`, `serializeCanvas`, `stringOr`
+- `model.ts` — `Bend`, `CANVAS_VERSION`, `CanvasDoc`, `CanvasEdge`, `CanvasEdgeStyle`, `CanvasEdgeWidth`, `CanvasGroup`, `CanvasLineStyle`, `CanvasNode`, `CanvasTarget`, `CanvasTextAlign`, `CanvasVerticalAlign`, `CanvasViewport`, `DEFAULT_ARC`, `DEFAULT_EDGE_LABEL_POSITION`, `DEFAULT_EDGE_WIDTH`, `DEFAULT_FONT_SIZE`, `DEFAULT_GROUP_HEIGHT`, `DEFAULT_GROUP_WIDTH`, `DEFAULT_LINE_STYLE`, `EDGE_ENDS`, `EDGE_PATHS`, `EDGE_WIDTHS`, `EdgeEnd`, `ImageNode`, `LINE_STYLES`, `MAX_EDGE_BENDS`, `MAX_EDGE_LABEL_POSITION`, `MAX_EDGE_WIDTH`, `MAX_FONT_SIZE`, `MAX_GROUP_HEIGHT`, `MAX_GROUP_WIDTH`, `MAX_NODE_HEIGHT`, `MAX_NODE_WIDTH`, `MIN_EDGE_LABEL_POSITION`, `MIN_EDGE_WIDTH`, `MIN_FONT_SIZE`, `MIN_GROUP_HEIGHT`, `MIN_GROUP_WIDTH`, `MIN_NODE_HEIGHT`, `MIN_NODE_WIDTH`, `NODE_HEIGHT`, `NODE_WIDTH`, `ObjectNode`, `ParseResult`, `TEXT_ALIGNS`, `TEXT_VALIGNS`, `TextNode`, `clamp`, `clampFontSize`, `clampGroupHeight`, `clampGroupWidth`, `clampHeight`, `clampWidth`, `cloneCanvas`, `createCanvasDoc`, `createGroup`, `createNode`, `isBoardImage`, `isStep`, `newCanvasId`, `newEdgeId`, `newGroupId`, `normalizeEdgeStyle`, `numberOr`, `parseCanvas`, `sanitizeAlign`, `sanitizeEdgeWidth`, `sanitizeLabelPosition`, `sanitizeLineStyle`, `sanitizeTarget`, `sanitizeVAlign`, `sanitizeViewport`, `serializeCanvas`, `stringOr`
 - `parseCache.ts` — `CanvasParser`, `createCanvasParser`
 - `presets.ts` — `PRESET_MIME`, `newPresetId`, `presetFromNode`
 - `rename.ts` — `renameCanvasFile`
-- `targets.ts` — `normalizeTargetUrl`, `targetTitle`
 
 ## `src/lib/workspace/`
 
@@ -505,11 +517,11 @@
 - `search.ts` — `searchScore`, `searchTerms`
 - `seasonQuarter.ts` — `SEASON_QUARTERS`, `SeasonQuarter`, `isSeasonQuarterRange`, `seasonQuarterCode`, `seasonQuarterName`, `seasonQuarterOf`, `seasonQuarterRange`, `seasonQuarterYear`
 - `seasonRank.ts` — `CHALLENGE_POINTS`, `PRESTIGE_STAR_STEP`, `SEASON_DIARY_MIN_CHARS`, `SEASON_POINTS`, `SEASON_RANKS`, `SeasonPrestige`, `challengeSeasonPoints`, `seasonPrestige`, `seasonRankDisplayIndex`, `seasonRankIndex`, `seasonRankKey`, `seasonRankTotal`
-- `settings.ts` — `AppSettings`, `CanvasBackground`, `CanvasMinimapPosition`, `CanvasPreset`, `CloseBehavior`, `ColorMode`, `DEFAULT_SETTINGS`, `MAX_CANVAS_PRESETS`, `NumberRange`, `SETTING_KEYS`, `SETTING_META`, `SettingKey`, `SettingMeta`, `decodeSetting`, `normalizeCanvasPresets`, `normalizeSetting`, `serializeSetting`
+- `settings.ts` — `AppSettings`, `CanvasBackground`, `CanvasPreset`, `CloseBehavior`, `ColorMode`, `DEFAULT_SETTINGS`, `MAX_CANVAS_PRESETS`, `NumberRange`, `SETTING_KEYS`, `SETTING_META`, `SettingKey`, `SettingMeta`, `decodeSetting`, `normalizeCanvasPresets`, `normalizeSetting`, `serializeSetting`
 - `shortcuts.ts` — `DEFAULT_SHORTCUTS`, `GLOBAL_SHORTCUT_ACTIONS`, `GlobalShortcutAction`, `SHORTCUT_ACTIONS`, `SHORTCUT_EVENT`, `ShortcutAction`, `ShortcutEventDetail`, `ShortcutMap`, `formatShortcut`, `isReservedShortcut`, `isValidShortcut`, `normalizeShortcuts`, `shortcutFromEvent`
 - `themeColor.ts` — `Oklch`, `hexToOklch`, `isHexColor`, `oklchToHex`, `parseHex`, `rgbTriplet`, `rgbaFromHex`, `shiftLightness`
 - `themeEffects.ts` — `BloomSpec`, `FX_VAR_KEYS`, `HighlightSpec`, `PatternKind`, `PatternLayer`, `PatternSpec`, `ThemeFx`, `normalizeThemeFx`, `patternLayer`, `renderThemeFx`
-- `themeEngravings.ts` — `taper`
+- `themeEngravings.ts` — `arcLightSvg`, `taper`
 - `themes.ts` — `ColorModeName`, `DEFAULT_RADIUS`, `DEFAULT_THEME_ID`, `ModeSetting`, `NeutralSeed`, `ResolvedAppearance`, `SurfacePalette`, `THEME_IDS`, `ThemeDef`, `ThemeRadius`, `ThemeRamp`, `ThemeSeed`, `ThemeVariant`, `appearanceBaseHex`, `findTheme`, `resolveAppearance`, `startupPalette`, `theme`, `themeVariant`, `themes`
 
 ## `src/theme/`

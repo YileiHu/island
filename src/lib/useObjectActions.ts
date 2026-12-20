@@ -1,4 +1,5 @@
-import type { CanvasTarget } from "./canvas/model";
+import { menuGroups } from "./menuGroups";
+import type { MenuItem } from "../components/MenuRows";
 import { normalizePath, relativePathInsideVault } from "./paths";
 import { dateKey } from "./dates";
 import { diaryDateFromPath } from "./diaryVault";
@@ -6,7 +7,7 @@ import type { FileViewSource } from "./objectViews";
 import { makeNoteDoc, type FileTab, growthTabId, type GrowthDetailKind, type GrowthTab } from "./workspace/types";
 import { resolveGrowthTab } from "./workspace/tabRegistry";
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link2, Network, Plus } from "lucide-react";
+import { Link2, Network } from "lucide-react";
 import { useT } from "../i18n";
 import { fileTarget, objectKey, recordCatalog, resolveObject, objectRegistry } from "./objects";
 import { clearObjectDrag, menuIcon, objectMenu, objectUri, type ObjectTarget } from "./objectLinks";
@@ -31,7 +32,7 @@ export function useObjectController(source: {
   data: GrowthState | null;
   tasks: GrowthTasksPayload;
   openTask: (task: GrowthTask) => void;
-  openNewTask: (defaults?: { relatedUri: string }) => void;
+  openNewTask: () => void;
   openSeason: (id?: number) => void;
   today: () => void;
   diary: () => void;
@@ -116,22 +117,18 @@ export function useObjectController(source: {
       toast(t["blockToolbar.copied"], "success");
     } catch { toast(t["embed.copyFailed"], "error"); }
   }
-  async function relatedTask(target: ObjectTarget) {
-    const uri = await link(target);
-    if (!uri) return;
-    showRelations(null);
-    source.openNewTask({ relatedUri: uri });
-  }
-  function relationMenu(target: ObjectTarget, close?: () => void) {
-    return [
-      { label: t["relations.title"], icon: menuIcon(Network), onClick: () => { close?.(); showRelations(target); } },
-      { label: t["relations.task"], icon: menuIcon(Plus), onClick: () => { close?.(); void relatedTask(target); } },
-    ];
+  function relationMenuItem(target: ObjectTarget, close?: () => void) {
+    return { label: t["relations.title"], icon: menuIcon(Network), onClick: () => { close?.(); showRelations(target); } };
   }
   const menuLabels = { open: t["embed.open"], split: t["workspace.openSplit"], copy: t["object.copy"] };
-  function menu(target: ObjectTarget, open: (other: boolean) => void = other => void openTarget(target, other), canSplit = !!state.activeId, close?: () => void) {
-    return [...objectMenu(target.ref.kind, menuLabels,
-      open, () => void copy(target), canSplit), ...relationMenu(target, close)];
+  function menuSections(target: ObjectTarget, open: (other: boolean) => void = other => void openTarget(target, other), canSplit = !!state.activeId, close?: () => void) {
+    const { navigation, links } = objectMenu(target.ref.kind, menuLabels,
+      open, () => void copy(target), canSplit);
+    return { navigation, links: [...links, relationMenuItem(target, close)] };
+  }
+  function menu(...args: Parameters<typeof menuSections>) {
+    const { navigation, links } = menuSections(...args);
+    return menuGroups(navigation, links);
   }
   function isPrivateRoot(root: string) {
     return lock.isPrivate(root) || files.vaults.some(v => v.private && normalizePath(v.path) === normalizePath(root));
@@ -156,22 +153,19 @@ export function useObjectController(source: {
     else openDoc(makeNoteDoc(vault.path, entry.path, entry.title, "diary"));
   }
 
-  function openBinding(target: CanvasTarget) {
-    if (target.kind === "object") void openTarget(target.uri);
-    else void window.desktop.openUrl(target.url);
-  }
 
   function recentRecord(tab: GrowthTab) {
     const { selected, challenge, artifact } = resolveGrowthTab(source.data, tab);
     const item = selected ?? challenge ?? artifact;
     return item && catalog.get(objectKey({ kind: tab.detailKind, uid: item.uid }));
   }
-  function recordMenu(kind: GrowthDetailKind, item: { uid: string }) {
-    return menu({ ref: { kind, uid: item.uid } }, undefined, canSplitTab(openDocumentIds, growthTabId(kind, item.uid)));
+  function recordMenu(kind: GrowthDetailKind, item: { uid: string }, actions: MenuItem[] = [], remove?: MenuItem) {
+    const { navigation, links } = menuSections({ ref: { kind, uid: item.uid } }, undefined, canSplitTab(openDocumentIds, growthTabId(kind, item.uid)));
+    return menuGroups(navigation, actions, links, remove ? [remove] : []);
   }
   function taskMenu(task: GrowthTask) {
     const target: ObjectTarget = { ref: { kind: "task", uid: task.uid } };
-    return [...relationMenu(target), { label: menuLabels.copy, icon: menuIcon(Link2), onClick: () => void copy(target) }];
+    return [{ label: menuLabels.copy, icon: menuIcon(Link2), onClick: () => void copy(target) }, relationMenuItem(target)];
   }
   function openRecord(kind: GrowthDetailKind | "task" | "season", item: { uid: string }) {
     void openTarget({ ref: { kind, uid: item.uid } });
@@ -193,9 +187,9 @@ export function useObjectController(source: {
   };
   return {
     files, records, snapshot: source.data, tasks: source.tasks,
-    isPrivateRoot, openFile, openDiary, openBinding, recentRecord, recordMenu, taskMenu,
+    isPrivateRoot, openFile, openDiary, recentRecord, recordMenu, taskMenu,
     newTask: () => source.openNewTask(), today: source.today, diary: source.diary,
-    relationScope, relations, showRelations, relatedTask, lookup, openTarget, referenceMenu, privateNavigation,
-    link, copy, menu, catalog, recentRecords, report,
+    relationScope, relations, showRelations, lookup, openTarget, referenceMenu, privateNavigation,
+    link, copy, menu, menuSections, catalog, recentRecords, report,
   };
 }

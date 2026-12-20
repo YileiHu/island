@@ -1,3 +1,4 @@
+import { menuGroups, menuSeparator } from "../../lib/menuGroups";
 import { useDelayedLoading } from "../../lib/useTidePhase";
 import Collapse from "../Collapse";
 import { usePageScroll } from "../../lib/workspace/usePageScroll";
@@ -15,7 +16,7 @@ import PromptModal from "../PromptModal";
 import { whiteboardsRoot } from "../../lib/api";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightLeft, ChevronRight, Pin, PinOff, FolderMinus, FolderOpen, Frame, Pencil, Plus, Trash2 } from "lucide-react";
+import { TextCursorInput, ArrowRightLeft, ChevronRight, Pin, PinOff, FolderMinus, FolderOpen, Frame, Pencil, Plus, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { renameCanvasFile } from "../../lib/canvas/rename";
@@ -41,7 +42,7 @@ import { useMultiSelect } from "../../lib/useMultiSelect";
 import CreateCanvasModal from "../canvas/CreateCanvasModal";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useLibraryData } from "./LibraryDataProvider";
-import CanvasThumbnail from "./CanvasThumbnail";
+import CanvasThumbnail, { type PreviewCache } from "./CanvasThumbnail";
 import { daysUntil, localDateTimeFromStamp } from "../../lib/dates";
 
 interface ConfirmState {
@@ -102,6 +103,7 @@ export default function CanvasLibraryContent() {
   const { openFile } = useObjectActions();
   const { state, updateDoc, flushTab, invalidateDocs } = useWorkspace();
   const { canvas, canvasGroups } = useLibraryData();
+  const previews = useMemo<PreviewCache>(() => new Map(), [canvas.parse]);
   const vaultPath = whiteboardsRoot;
   const { loaded: groupsLoaded, groups, collapsed, setCollapsedSections, toggleSection, pinned, togglePin, movePath, removePath, removePaths, resolveFile } = canvasGroups;
 
@@ -194,7 +196,7 @@ export default function CanvasLibraryContent() {
     }
     canvasBatchActions.push({
       key: "delete",
-      label: t["canvas.delete"],
+      label: t["menu.moveToTrash"],
       variant: "ghost-danger",
       onClick: () => {
         const targets = selectedPaths.flatMap((rel) => {
@@ -208,7 +210,7 @@ export default function CanvasLibraryContent() {
         }
         setConfirm({
           message: t["vault.batchDeleteConfirm"].replace("{count}", String(targets.length)),
-          confirmLabel: t["canvas.delete"],
+          confirmLabel: t["menu.moveToTrash"],
           onConfirm: async () => {
             const removed: CanvasFile[] = [];
             let failed = 0;
@@ -270,12 +272,13 @@ export default function CanvasLibraryContent() {
 
   const getCanvasMenuItems = (rel: string, file: CanvasFile): MenuItem[] => {
     const groupId = canvasGroups.findGroupForCanvas(file.path)?.id ?? null;
-    const items: MenuItem[] = [];
-    {
-      const fixed = pinned.includes(rel);
-      items.push({ label: t[fixed ? "canvas.unpin" : "canvas.pin"],
-        icon: fixed ? <PinOff size={14} /> : <Pin size={14} />, onClick: () => togglePin(rel) });
-    }
+    const { navigation, links } = splitMenu(makeCanvasDoc(vaultPath, file.path, file.title));
+    const fixed = pinned.includes(rel);
+    const items: MenuItem[] = [
+      { label: t[fixed ? "canvas.unpin" : "canvas.pin"],
+        icon: fixed ? <PinOff size={14} /> : <Pin size={14} />, onClick: () => togglePin(rel) },
+      { label: t["menu.rename"], icon: <TextCursorInput size={14} />, onClick: () => setRenameTarget(file) },
+    ];
     const destinations = groups.filter(group => group.id !== groupId);
     if (destinations.length) items.push({ label: t["canvas.move"], icon: <ArrowRightLeft size={14} />, children: destinations.map(group => ({
       label: group.name, onClick: () => movePath(rel, group.id),
@@ -287,34 +290,30 @@ export default function CanvasLibraryContent() {
         onClick: () => removePath(rel, groupId),
       });
     }
-    items.unshift(...splitMenu(makeCanvasDoc(vaultPath, file.path, file.title)));
-    items.push(
+    return menuGroups(navigation, items, [
+      ...links,
       {
-        label: t["canvas.rename"],
-        icon: <Pencil size={14} />,
-        onClick: () => setRenameTarget(file),
-      },
-      {
-        label: t["canvas.showInFolder"],
+        label: t["menu.showInExplorer"],
         icon: <FolderOpen size={14} />,
         onClick: () => { void window.desktop.showItemInFolder(file.path); },
       },
+    ], [
       {
-        label: t["canvas.delete"],
+        label: t["menu.moveToTrash"],
         icon: <Trash2 size={14} />,
         danger: true,
         onClick: () => setDeleteTarget(file),
       },
-    );
-    return items;
+    ]);
   };
 
   const renderGrid = ({ id, title, keys, category, icon, folded }: BoardSection) => {
     const allPinned = category && !keys.length && groups.find(group => group.id === category)?.paths
       .some(rel => pinned.includes(rel) && resolveFile(rel));
     const menu: MenuItem[] = category ? [
+      { label: t["menu.rename"], icon: <TextCursorInput size={14} />, onClick: () => setCategoryDialog(category) },
       menuItem(icon, value => canvasGroups.setCollectionIcon(category, value)),
-      { label: t["menu.rename"], icon: <Pencil size={14} />, onClick: () => setCategoryDialog(category) },
+      menuSeparator,
       { label: t["canvas.deleteCategory"], icon: <Trash2 size={14} />, danger: true, onClick: () => setDeleting(category) },
     ] : [];
     return (
@@ -364,7 +363,7 @@ export default function CanvasLibraryContent() {
                   }}
                   onContextMenu={event => onContextMenu(event, getCanvasMenuItems(rel, file))}>
                   <div className={`image-tile card-interactive relative w-full overflow-hidden group-hover:border-strong ${checked ? "ring-2 ring-accent" : ""}`}>
-                    <CanvasThumbnail parse={canvas.parse} file={file} active={visible} />
+                    <CanvasThumbnail cache={previews} parse={canvas.parse} file={file} active={visible} />
                     <div className="pointer-events-none absolute right-2 top-2">
                       <OpenDocumentBadge id={canvasDocId(file.path)} />
                     </div>
@@ -511,7 +510,7 @@ export default function CanvasLibraryContent() {
       <ConfirmDialog
         open={deleteTarget !== null}
         message={t["canvas.deleteConfirm"].replace("{name}", deleteTarget?.title ?? "")}
-        confirmLabel={t["canvas.delete"]}
+        confirmLabel={t["menu.moveToTrash"]}
         onConfirm={handleDeleteCanvas}
         onClose={() => setDeleteTarget(null)}
       />

@@ -1,19 +1,22 @@
+import { bounds, containsCard } from "./geometry";
 import {
   cloneCanvas,
   newCanvasId,
   newEdgeId,
+  newGroupId,
   type CanvasDoc,
   type CanvasEdge,
   type CanvasGroup,
   type CanvasNode,
+  type TextNode,
 } from "./model";
 
 export type CanvasNodePatch = Partial<
   Pick<
-    CanvasNode,
-    "text" | "notes" | "color" | "align" | "valign" | "fontSize" | "bold" | "x" | "y" | "width" | "height" | "target"
+    TextNode,
+    "text" | "notes" | "color" | "align" | "valign" | "fontSize" | "bold" | "x" | "y" | "width" | "height" | "manualMinHeight"
   >
->;
+> & { caption?: string };
 
 export function findNode(doc: CanvasDoc, id: string): CanvasNode | undefined {
   return doc.nodes.find((node) => node.id === id);
@@ -36,7 +39,7 @@ export function addNode(doc: CanvasDoc, node: CanvasNode): CanvasDoc {
 export function updateNode(doc: CanvasDoc, id: string, patch: CanvasNodePatch): CanvasDoc {
   const next = cloneCanvas(doc);
   const node = findNode(next, id);
-  if (!node) return doc;
+  if (!node || "target" in patch) return doc;
   Object.assign(node, patch);
   return next;
 }
@@ -59,42 +62,39 @@ export function updateNodes(doc: CanvasDoc, patches: NodeMove[]): CanvasDoc {
   return changed ? next : doc;
 }
 
-export interface DuplicateNodesResult {
-  doc: CanvasDoc;
-  ids: string[];
+export type CanvasFragment = Pick<CanvasDoc, "nodes" | "groups" | "edges">;
+
+export function copySelection(doc: CanvasDoc, ids: ReadonlySet<string>): CanvasFragment | null {
+  if (!ids.size) return null;
+  const groups = doc.groups.filter(group => ids.has(group.id));
+  const carrying = groups.filter(group => group.moveContents);
+  const nodes = doc.nodes.filter(node => ids.has(node.id) || carrying.some(group => containsCard(group, node)));
+  if (!nodes.length && !groups.length) return null;
+  const included = new Set(nodes.map(node => node.id));
+  const edges = doc.edges.filter(edge => included.has(edge.source) && included.has(edge.target));
+  return structuredClone({ nodes, groups, edges });
 }
 
-// Copies the given nodes to their dropped positions, keeping the originals in
-// place. Only edges whose both ends are being copied are duplicated.
-export function duplicateNodes(doc: CanvasDoc, moves: NodeMove[]): DuplicateNodesResult | null {
-  const positions = new Map(moves.map((move) => [move.id, move]));
-  const originals = doc.nodes.filter((node) => positions.has(node.id));
-  if (originals.length === 0) return null;
+// No anchor means Duplicate. A paste instead centers the entire fragment as a unit.
+export function insertFragment(doc: CanvasDoc, fragment: CanvasFragment, anchor?: { x: number; y: number }) {
+  const { nodes, groups, edges } = structuredClone(fragment);
+  const box = bounds([...nodes, ...groups]);
+  const dx = anchor ? Math.round(anchor.x - (box.minX + box.maxX) / 2) : 24;
+  const dy = anchor ? Math.round(anchor.y - (box.minY + box.maxY) / 2) : 24;
+  const ids = new Map(nodes.map(node => [node.id, newCanvasId()]));
   const next = cloneCanvas(doc);
-  const idMap = new Map<string, string>();
-  const copies = originals.map((node) => {
-    const move = positions.get(node.id)!;
-    const copy: CanvasNode = {
-      ...node,
-      id: newCanvasId(),
-      x: move.x,
-      y: move.y,
-      target: node.target ? { ...node.target } : null,
-    };
-    idMap.set(node.id, copy.id);
-    return copy;
-  });
-  const copiedEdges = doc.edges
-    .filter((edge) => idMap.has(edge.source) && idMap.has(edge.target))
-    .map((edge) => ({
-      ...edge,
-      id: newEdgeId(),
-      source: idMap.get(edge.source)!,
-      target: idMap.get(edge.target)!,
-    }));
-  next.nodes.push(...copies);
-  next.edges.push(...copiedEdges);
-  return { doc: next, ids: copies.map((copy) => copy.id) };
+  for (const node of nodes) {
+    next.nodes.push({ ...node, id: ids.get(node.id)!, x: node.x + dx, y: node.y + dy });
+  }
+  for (const group of groups) {
+    const id = newGroupId();
+    ids.set(group.id, id);
+    next.groups.push({ ...group, id, x: group.x + dx, y: group.y + dy });
+  }
+  for (const edge of edges) {
+    next.edges.push({ ...edge, id: newEdgeId(), source: ids.get(edge.source)!, target: ids.get(edge.target)! });
+  }
+  return { doc: next, ids: new Set(ids.values()) };
 }
 
 export function removeNodes(doc: CanvasDoc, ids: Set<string>): CanvasDoc {
@@ -106,7 +106,6 @@ export function removeNodes(doc: CanvasDoc, ids: Set<string>): CanvasDoc {
     ...cloneCanvas(doc),
     nodes: remaining.map((node) => ({
       ...node,
-      target: node.target ? { ...node.target } : null,
     })),
     edges: doc.edges
       .filter((edge) => remainingIds.has(edge.source) && remainingIds.has(edge.target))
@@ -164,7 +163,7 @@ export function addEdge(doc: CanvasDoc, edge: CanvasEdge): CanvasDoc {
 export type CanvasEdgePatch = Partial<
   Pick<
     CanvasEdge,
-    "color" | "sourceHandle" | "targetHandle" | "label" | "labelPosition" | "strokeWidth" | "lineStyle"
+    "arc" | "avoidNodes" | "bends" | "pathType" | "sourceEnd" | "targetEnd" | "color" | "sourceHandle" | "targetHandle" | "label" | "labelPosition" | "strokeWidth" | "lineStyle"
   >
 >;
 

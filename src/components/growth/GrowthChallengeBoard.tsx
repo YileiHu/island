@@ -389,8 +389,12 @@ export default function GrowthChallengeBoard({
                       </span>
                     )}
                     meta={!wide && !stacked && challengeMeta}
-                    menuItems={[
-                      ...recordMenu("challenge", challenge),
+                    menuItems={recordMenu("challenge", challenge, [
+                      {
+                        label: t["menu.edit"],
+                        icon: <Pencil size={14} />,
+                        onClick: () => onEditChallenge(challenge),
+                      },
                       ...(challenge.status === "expired" && currentSeason ? [{
                         label: t["growth.continueChallenge"],
                         icon: <Plus size={14} />,
@@ -401,18 +405,12 @@ export default function GrowthChallengeBoard({
                         icon: <Flag size={14} />,
                         onClick: () => onResolve(challenge),
                       }] : []),
-                      {
-                        label: t["growth.edit"],
-                        icon: <Pencil size={14} />,
-                        onClick: () => onEditChallenge(challenge),
-                      },
-                      {
-                        label: t["menu.delete"],
-                        icon: <Trash2 size={14} />,
-                        danger: true,
-                        onClick: () => setDeletingChallenge(challenge),
-                      },
-                    ]}
+                    ], {
+                      label: t["menu.delete"],
+                      icon: <Trash2 size={14} />,
+                      danger: true,
+                      onClick: () => setDeletingChallenge(challenge),
+                    })}
                   />
                 );
               }}

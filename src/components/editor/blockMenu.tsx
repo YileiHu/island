@@ -1,6 +1,7 @@
+import { menuGroups } from "../../lib/menuGroups";
 import type { EditorView } from "@codemirror/view";
 import {
-  ClipboardCopy, Code2, SquarePen, Trash2, type LucideIcon,
+  ClipboardCopy, Code2, SquarePen, Trash2, Unlink, type LucideIcon,
 } from "lucide-react";
 import type { Translation } from "../../i18n/zh";
 import type { MenuItem } from "../ContextMenu";
@@ -19,7 +20,6 @@ type ShowToast = (
 ) => void;
 
 const icon = (Icon: LucideIcon) => <Icon size={14} />;
-const separator: MenuItem = { label: "", separator: true };
 
 function intersects(
   session: { from: number; to: number } | null,
@@ -75,7 +75,7 @@ export function deleteBlockItem(view: EditorView, block: BlockRef, t: Translatio
   const label = block.kind === "embed" && block.reference ? t["object.remove"]
     : block.kind === "embed" && block.embeds.length > 1
     ? t["embed.deleteRow"] : containerSpec(block.kind).deleteLabel?.(t);
-  return label ? { label, icon: icon(Trash2), danger: true, onClick: () => deleteContainer(view, block) } : null;
+  return label ? { label, icon: icon(block.kind === "embed" && block.reference ? Unlink : Trash2), danger: true, onClick: () => deleteContainer(view, block) } : null;
 }
 
 // The cell the menu's actions apply to is outlined while the menu is open, so
@@ -138,27 +138,30 @@ export function blockMenuItems(
   target: HTMLElement | null,
   t: Translation,
   showToast: ShowToast,
+  clipboard: MenuItem[] = [],
 ): BlockMenu {
   const container = containerSession(view.state);
   const inSession = intersects(container, block.replaceFrom, block.replaceTo);
   const source = isBlockSourceEditing(view.state, block.replaceFrom, block.replaceTo);
   const spec = containerSpec(block.kind);
-  const items: MenuItem[] = [];
+  const common: MenuItem[] = [];
   if (!source && !inSession && spec.container
-    && (block.kind !== "callout" || view.state.facet(calloutEditor))) items.push(editBlockItem(view, block, target, t));
-  if (!source) items.push(editSourceItem(view, block, t));
-  items.push(copyBlockItem(view, block, t, showToast));
+    && (block.kind !== "callout" || view.state.facet(calloutEditor))) common.push(editBlockItem(view, block, target, t));
+  if (!source) common.push(editSourceItem(view, block, t));
+  common.push(copyBlockItem(view, block, t, showToast));
 
   const section = (!inSession || spec.menuInSession) ? spec.menu?.({
     view, ref: block, t, target, source, inSession, showToast,
   }) ?? [] : [];
-  items.unshift(...section.filter((item) => item.header));
-  items.push(...section.filter((item) => !item.header));
-
-  if (!source && !spec.ownsDelete) {
-    const remove = deleteBlockItem(view, block, t);
-    if (remove) items.push(separator, remove);
-  }
+  const commands = section.filter(item => !item.header);
+  const remove = !source && !spec.ownsDelete ? deleteBlockItem(view, block, t) : null;
+  const reference = block.kind === "embed" && block.reference;
+  const items = menuGroups(
+    section.filter(item => item.header),
+    clipboard,
+    ...(reference ? [commands, common] : [common, commands]),
+    remove ? [remove] : [],
+  );
 
   const cell = source ? null : tableTargetCell(view, target, inSession);
   if (cell) markTargetCell(target, cell.row, cell.col);

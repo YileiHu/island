@@ -224,7 +224,7 @@ export default function ShortcutsSection() {
 
         <div className="flex justify-end">
           <Button
-            variant="secondary"
+            variant="soft"
             size="sm"
             disabled={allDefault}
             onClick={() => { set("shortcuts", { ...DEFAULT_SHORTCUTS }); set("double_shift_search", true); }}

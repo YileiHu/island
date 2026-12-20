@@ -1,3 +1,4 @@
+import { menuGroups } from "../../lib/menuGroups";
 import { useContext } from "react";
 import { ObjectActions } from "../../lib/useObjectActions";
 import { Check, Pencil, RotateCcw, Trash2 } from "lucide-react";
@@ -88,8 +89,7 @@ export default function GrowthTaskRow({
     <ItemRow
       onPrimaryClick={onOpen}
       tooltip={task.notes.trim() || task.title}
-      menuItems={[
-        ...(actions?.taskMenu(task) ?? []),
+      menuItems={menuGroups([
         {
           label: t["menu.edit"],
           icon: <Pencil size={14} />,
@@ -100,13 +100,14 @@ export default function GrowthTaskRow({
           icon: completed ? <RotateCcw size={14} /> : <Check size={14} />,
           onClick: onToggle,
         },
+      ], actions?.taskMenu(task) ?? [], [
         {
           label: t["menu.delete"],
           icon: <Trash2 size={14} />,
           danger: true,
           onClick: onDelete,
         },
-      ]}
+      ])}
       leading={
         <button
           type="button"

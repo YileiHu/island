@@ -1,3 +1,4 @@
+import { clearCanvasClipboard } from "./canvas/clipboard";
 import {
   createContext,
   useCallback,
@@ -92,6 +93,7 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handleLocked = (vaultPath: string) => {
       patchStatus(vaultPath, { locked: true });
+      clearCanvasClipboard(vaultPath);
       clearVaultEmbedCache(vaultPath);
       // Diary summaries hold previews; never leave them in renderer memory
       // after a private vault locks.
@@ -113,6 +115,7 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
       setStatuses((prev) => prev.some((entry) => normalizePath(entry.path) === key)
         ? prev.map((entry) => (normalizePath(entry.path) === key ? status : entry))
         : [...prev, status]);
+      clearCanvasClipboard(status.path);
       clearVaultEmbedCache(status.path);
       bumpAssetEpoch();
       setEpoch((value) => value + 1);

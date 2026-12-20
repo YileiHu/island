@@ -137,7 +137,7 @@ export default function GrowthView({ active }: Props) {
       <div className="relative flex h-full">
         <div ref={pane} key={view} aria-busy={!loaded} className={`flex min-h-0 min-w-0 flex-1 flex-col ${active && loaded ? "motion-page" : ""}`}>
           {loadFailed && data && (
-            <RetryNotice message={t["growth.refreshFailed"]} onRetry={bump} />
+            <RetryNotice variant="soft" message={t["growth.refreshFailed"]} onRetry={bump} />
           )}
           {!loaded ? (
             showSkeleton && <SkeletonRows count={7} className="p-2" />

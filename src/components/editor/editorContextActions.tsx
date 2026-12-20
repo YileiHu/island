@@ -1,30 +1,13 @@
+import { menuSeparator } from "../../lib/menuGroups";
+import { readClipboard } from "../../lib/readClipboard";
 import { redo, redoDepth, selectAll, undo, undoDepth } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
-import { Clipboard, ClipboardType, Copy, Redo2, Scan, Scissors, Undo2 } from "lucide-react";
+import { Clipboard, ClipboardType, Copy, Redo2, BoxSelect, Scissors, Undo2 } from "lucide-react";
 import type { Translation } from "../../i18n/zh";
 import type { MenuItem } from "../ContextMenu";
 import { copyText } from "./blockActions";
 import { commitActiveBlock } from "./blockSession";
 
-const separator: MenuItem = { label: "", separator: true };
-
-async function readClipboard(): Promise<DataTransfer> {
-  const data = new DataTransfer();
-  try {
-    for (const item of await navigator.clipboard.read()) {
-      const image = item.types.find((type) => type.startsWith("image/"));
-      if (image) {
-        const blob = await item.getType(image);
-        const extension = image.slice("image/".length).split("+")[0];
-        data.items.add(new File([blob], `clipboard.${extension}`, { type: image }));
-      }
-      if (item.types.includes("text/plain")) data.setData("text/plain", await (await item.getType("text/plain")).text());
-    }
-  } catch {
-    data.setData("text/plain", await navigator.clipboard.readText());
-  }
-  return data;
-}
 
 export function editorContextActions(
   view: EditorView, pos: number, field: HTMLTextAreaElement | null,
@@ -90,6 +73,7 @@ export function editorContextActions(
       if (valid()) { redo(view); view.focus(); }
     } });
   }
+  if (actions.length) actions.push(menuSeparator);
   if (text) actions.push(
     { label: t["menu.cut"], shortcut: "Ctrl+X", icon: <Scissors size={14} />, onClick: async () => {
       if (!valid()) return;
@@ -102,11 +86,11 @@ export function editorContextActions(
   );
   actions.push({ label: t["menu.paste"], shortcut: "Ctrl+V", icon: <Clipboard size={14} />, onClick: () => void paste(false) });
   if (!field) actions.push({ label: t["menu.pastePlain"], icon: <ClipboardType size={14} />, onClick: () => void paste(true) });
-  actions.push({ label: t["menu.selectAll"], shortcut: "Ctrl+A", icon: <Scan size={14} />, onClick: () => {
+  actions.push({ label: t["menu.selectAll"], shortcut: "Ctrl+A", icon: <BoxSelect size={14} />, onClick: () => {
     if (!valid()) return;
     if (field) { field.focus({ preventScroll: true }); field.select(); }
     else { selectAll(view); view.focus(); }
   } });
-  if (insert) actions.push(separator, insert);
+  if (insert) actions.push(menuSeparator, insert);
   return actions;
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { Check, Database, Keyboard, LayoutGrid, Palette, RotateCcw, Search, SlidersHorizontal, SquarePen, Wrench } from "lucide-react";
+import { Check, Database, Keyboard, Palette, RotateCcw, Search, SlidersHorizontal, SquarePen, Wrench } from "lucide-react";
 import { useT } from "../i18n";
 import { useTheme } from "../theme/ThemeProvider";
 import { DEFAULT_THEME_ID } from "../shared/themes";
@@ -28,7 +28,6 @@ import AppearanceSection from "./settings/AppearanceSection";
 import SearchSection from "./settings/SearchSection";
 import ExternalSection from "./settings/ExternalSection";
 import ShortcutsSection from "./settings/ShortcutsSection";
-import CanvasSection from "./settings/CanvasSection";
 
 const CATEGORY_KEY = "ui_settings_category";
 
@@ -106,7 +105,6 @@ export default function Settings({ toolbarScope, trailing, target, visible }: Sy
       items: [
         { key: "vaults", label: t[SETTINGS_LABELS.vaults], icon: Database },
         { key: "editor", label: t[SETTINGS_LABELS.editor], icon: SquarePen },
-        { key: "canvas", label: t[SETTINGS_LABELS.canvas], icon: LayoutGrid },
         { key: "search", label: t[SETTINGS_LABELS.search], icon: Search },
       ],
     },
@@ -181,7 +179,6 @@ export default function Settings({ toolbarScope, trailing, target, visible }: Sy
             </div>
           )}
           {category === "editor" && <EditorSection />}
-          {category === "canvas" && <CanvasSection />}
           {category === "appearance" && <AppearanceSection />}
           {category === "search" && <SearchSection />}
           {category === "shortcuts" && <ShortcutsSection />}
@@ -190,7 +187,7 @@ export default function Settings({ toolbarScope, trailing, target, visible }: Sy
           {category === "general" && (
             <div className="mt-10 border-t border-line pt-5">
               <SettingRow label={t["settings.reset"]} description={t["settings.resetDesc"]}>
-                <Button variant="secondary" size="sm" onClick={() => setConfirmReset(true)}>
+                <Button variant="soft" size="sm" onClick={() => setConfirmReset(true)}>
                   <RotateCcw size={14} />
                   {t["settings.reset"]}
                 </Button>

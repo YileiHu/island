@@ -2,7 +2,6 @@ export type SettingsCategory =
   | "general"
   | "vaults"
   | "editor"
-  | "canvas"
   | "appearance"
   | "search"
   | "external"
@@ -12,7 +11,6 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   "general",
   "vaults",
   "editor",
-  "canvas",
   "appearance",
   "search",
   "external",
@@ -28,6 +26,6 @@ export function isSettingsCategory(value: unknown): value is SettingsCategory {
 export const SETTINGS_LABELS = {
   general: "settings.catGeneral", appearance: "settings.catAppearance",
   vaults: "settings.catLibrary", editor: "settings.catEditor",
-  canvas: "settings.catCanvas", search: "settings.catSearch",
+  search: "settings.catSearch",
   shortcuts: "settings.catShortcuts", external: "settings.catExternal",
 } as const satisfies Record<SettingsCategory, string>;

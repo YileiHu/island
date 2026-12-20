@@ -1,4 +1,3 @@
-import { referencePattern } from "../../lib/objectMarkdown";
 import { whiteboardsRoot } from "../../lib/api";
 import { parseCanvas, type CanvasDoc } from "../../lib/canvas/model";
 import {
@@ -111,25 +110,4 @@ export async function loadCanvasFile(file: { path: string; title: string }): Pro
     });
   }
   return cached.promise;
-}
-
-export function excerptOf(content: string): string {
-  const body = content
-    .replace(/^﻿/, "")
-    .replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "");
-  return body
-    .replace(referencePattern, "")
-    .split(/\r?\n/)
-    .map((line) => line.replace(/^#{1,6}\s+/, "").trim())
-    .filter((line) => line && !/^(```|~~~)/.test(line))
-    .join(" ")
-    .replace(/!\[\[[^\]]*\]\]/g, "")
-    .replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, "$2")
-    .replace(/\[\[([^\]]*)\]\]/g, "$1")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[#>*_~`]+/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 160);
 }

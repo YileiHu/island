@@ -44,7 +44,7 @@ export function GrowthDiaryVaultEmpty({ vault, onUnlock, lockedMessage }: EmptyP
         title={t["growth.diary.keyMissing"]}
         description={t["growth.diary.keyMissingHint"]}
         actions={(
-          <Button variant="secondary" size="sm" onClick={openDiarySettings}>
+          <Button variant="soft" size="sm" onClick={openDiarySettings}>
             {t["growth.diary.openSettings"]}
           </Button>
         )}

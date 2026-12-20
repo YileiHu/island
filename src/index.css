@@ -121,8 +121,8 @@
   /* Fields are their own layer: in dark mode they recess into the surface, in
      light mode they are the raised (white) layer on a tinted card. Keeping the
      pair separate means tinting cards never bleeds into tracks or switches. */
-  --field-bg: rgb(var(--c-overlay) / 0.28);
-  --field-border: rgb(var(--c-strong) / 0.55);
+  --field-bg: color-mix(in srgb, rgb(var(--c-surface)) 72%, rgb(var(--c-overlay)));
+  --field-border: color-mix(in srgb, rgb(var(--c-strong)) 55%, var(--field-bg));
   --field-border-width: 1px;
   --field-focus-border: var(--accent);
   /* Keep the two top bands close in value. Tab fades use the same header
@@ -1138,7 +1138,6 @@ body {
 .markdown-preview pre.md-code,
 .cm-md-code-card {
   position: relative;
-  background: var(--md-code-bg);
   border: 1px solid rgb(var(--c-line) / 0.6);
   border-radius: var(--radius-card);
   padding: 16px 18px;
@@ -1174,7 +1173,7 @@ body {
   overflow-x: auto;
   border: 1px solid rgb(var(--c-line));
   border-radius: 10px;
-  background: rgb(var(--c-surface) / 0.25);
+  background: rgb(var(--c-surface));
 }
 .markdown-preview table {
   border-collapse: collapse;
@@ -1261,8 +1260,12 @@ body {
 }
 
 /* ---- Unified embeds (image / canvas / note / pdf / link) ---- */
+/* Board surfaces and selection outlines follow the note embed silhouette. */
 .md-embed-card,
-.md-embed-frame {
+.md-embed-frame,
+:is(.canvas-flow, .embed-visual-frame) .react-flow__viewport .rounded-card,
+.canvas-flow .react-flow__selection,
+.canvas-flow .react-flow__nodesselection-rect {
   border-radius: 10px;
 }
 .md-embed-card {
@@ -1663,7 +1666,6 @@ body {
   overflow-y: hidden;
   border: 1px solid rgb(var(--c-line));
   border-radius: 8px;
-  background: var(--md-code-bg);
 }
 .markdown-preview p.katex-block .katex-display {
   margin: 0;
@@ -1871,7 +1873,7 @@ input[type="range"]:disabled {
 
 /* Fenced code blocks in the editor: continuous tinted block, monospace */
 .cm-line.cm-md-codeblock {
-  background: rgb(var(--c-tint) / 0.055);
+  background: color-mix(in srgb, rgb(var(--c-tint)) 5.5%, rgb(var(--c-base)));
   font-family: var(--font-mono);
   font-size: 13px;
   padding: 0 14px;
@@ -1879,7 +1881,7 @@ input[type="range"]:disabled {
 
 /* Explicit block-edit source state: background only, no live-preview effects */
 .cm-line.cm-md-block-edit {
-  background: rgb(var(--c-tint) / 0.08);
+  background: color-mix(in srgb, rgb(var(--c-tint)) 8%, rgb(var(--c-base)));
 }
 
 /* Container sub-editors: block chrome stays, only content becomes editable */
@@ -1986,9 +1988,43 @@ input[type="range"]:disabled {
 .cm-block-toolbar-floating[data-placement="above"]::before { top: 100%; }
 .cm-block-toolbar-floating[data-placement="below"]::before { bottom: 100%; }
 
-/* Floating controls retain their opaque backgrounds when glass is unavailable. */
-@supports (backdrop-filter: blur(20px)) {
-  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+/* Keep the theme's code tint over a solid base when transparency is off. */
+.markdown-preview pre.md-code,
+.markdown-preview p.katex-block,
+.cm-md-code-card,
+.cm-md-math-block {
+  background: linear-gradient(var(--md-code-bg), var(--md-code-bg)), rgb(var(--c-base));
+}
+:is(.markdown-preview, .cm-md-embed-preview, .cm-md-embed-inline) .md-embed-card {
+  background-color: rgb(var(--c-surface));
+}
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  :root:not([data-opaque-overlays]):not([data-mode="light"]) {
+    --field-bg: rgb(var(--c-overlay) / 0.28);
+    --field-border: rgb(var(--c-strong) / 0.55);
+  }
+  :root:not([data-opaque-overlays]) .md-table-wrap,
+  :root:not([data-opaque-overlays]) :is(.markdown-preview, .cm-md-embed-preview, .cm-md-embed-inline) .md-embed-card {
+    background-color: rgb(var(--c-surface) / 0.5);
+  }
+  :root:not([data-opaque-overlays]) :is(.markdown-preview pre.md-code, .markdown-preview p.katex-block, .cm-md-code-card, .cm-md-math-block) {
+    background: var(--md-code-bg);
+  }
+  :root:not([data-opaque-overlays]) .cm-line.cm-md-codeblock {
+    background: rgb(var(--c-tint) / 0.055);
+  }
+  :root:not([data-opaque-overlays]) .cm-line.cm-md-block-edit {
+    background: rgb(var(--c-tint) / 0.08);
+  }
+
+  @supports (backdrop-filter: blur(20px)) {
+    /* Only the first modal blurs the window, even when dialogs stack. */
+    :root:not([data-opaque-overlays]) [data-modal-layer="0"] > [data-modal-backdrop] {
+      background-color: rgb(var(--c-overlay) / 0.42);
+    }
+    :root:not([data-opaque-overlays]) :is([data-modal-layer="0"] > [data-modal-backdrop], [data-vault-switching]) {
+      backdrop-filter: blur(8px);
+    }
     :root:not([data-opaque-overlays])[data-fx-blur] .panel-floating {
       background-color: color-mix(in srgb, rgb(var(--c-surface)) 88%, transparent);
       backdrop-filter: blur(var(--fx-blur));
@@ -2084,7 +2120,6 @@ input[type="range"]:disabled {
 .cm-md-math-block {
   border: 1px solid rgb(var(--c-line));
   border-radius: 8px;
-  background: var(--md-code-bg);
   overflow: hidden;
 }
 .cm-md-math-preview {
@@ -2324,6 +2359,21 @@ input[type="range"]:disabled {
    React Flow ships its own palette and control chrome. Everything is scoped to
    .canvas-flow so no other surface picks up these defaults, and colors come
    only from the shared semantic tokens. */
+@container (max-width: 940px) {
+  .canvas-multiselect { bottom: 4rem; }
+}
+@container (max-width: 830px) {
+  .canvas-multiselect { top: 1rem; bottom: auto; max-width: calc(100% - 144px); }
+}
+/* In hand mode a drag may start over a card or a connector. */
+.canvas-flow[data-tool="pan"] .react-flow__viewport,
+.canvas-flow[data-tool="pan"] .react-flow__viewport * {
+  pointer-events: none !important;
+}
+.canvas-flow[data-tool="pan"] .react-flow__pane { cursor: grab; }
+.canvas-flow[data-tool="pan"] .react-flow__pane:active { cursor: grabbing; }
+.canvas-flow[data-tool="text"] .react-flow__pane,
+.canvas-flow[data-tool="frame"] .react-flow__pane { cursor: crosshair; }
 .canvas-flow .react-flow__attribution {
   display: none;
 }
@@ -2391,12 +2441,10 @@ input[type="range"]:disabled {
 .canvas-flow .react-flow__selection {
   background: rgb(var(--accent-rgb) / 0.08);
   border: 1px solid var(--accent);
-  border-radius: 6px;
 }
 .canvas-flow .react-flow__nodesselection-rect {
   background: rgb(var(--accent-rgb) / 0.06);
   border: 1px dashed var(--accent);
-  border-radius: 6px;
 }
 .canvas-flow .canvas-handle {
   width: 9px;

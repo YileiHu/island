@@ -7,7 +7,7 @@
 
 ## 1. 资料库-笔记
 
-完全退出后可移动整个数据目录，再启动并重新定位同一数据集。在设置中可按目录名新建、重新登记或复制导入普通文件夹。素材复制不继承对象 ID，收藏集选择跟随库 ID。只登记 Notes 直接子目录，支持修改显示名、图标和顺序。PDF 工具栏导入复制到 PDFs，封面分用户自定义与自动缓存。附件弹窗统计笔记、白板、养成和自定义封面的文件数、字节、引用、草稿、重复和跳过项，日记排除。仅允许回收未找到引用且超过一小时的笔记图片。
+完全退出后可移动整个数据目录，再启动并重新定位同一数据集。在设置中可按目录名新建、重新登记或复制导入普通文件夹。素材复制不继承对象 ID，收藏集选择跟随库 ID。只登记 Notes 直接子目录，支持修改显示名、图标和顺序。PDF 工具栏导入复制到 PDFs，封面分用户自定义与自动缓存。附件弹窗统计笔记、白板、养成和自定义封面的文件数、字节、引用、草稿、重复和跳过项，日记排除。仅允许回收未找到引用且距上次修改超过 5 分钟的笔记图片。
 
 **入口**
 - `src/components/library/LibraryView.tsx`：按 `workspace.library.kind`（`note` / `pdf` / `canvas`）渲染内容区。`AppSidebar` 直接挂载 `LibrarySidebar`，两列共用 `LibraryDragScope`。
@@ -21,7 +21,7 @@
 4. 笔记库漏斗按标题筛选（`searchNotes` / `vault:search`），上限来自 `search_result_limit`。收藏集和私密库不显示该控件。正文检索统一进入全局搜索的笔记分类，可按库、标题或正文缩小范围。
 5. 收藏集：侧车文件 `.vault-meta/collections.json`（`note-collections:load/save`）；`useCollections` 提供 CRUD、分组、跨收藏集**移动**、批量移动/移出/删除；写入经 `src/lib/useDebouncedJsonPersist.ts` 防抖；删除收藏集可用 toast 的撤销快照恢复。读取时由主进程 `dedupeNoteCollections` 做唯一归属归一化。
 6. 拖拽：`LibraryView` 和常驻侧栏共用的 `DndContext` 处理「笔记 → 侧栏收藏集」与收藏集排序；`CollectionDetail` 内是组卡片排序、笔记在「未分组/组」之间移动与组内排序，id 约定 `group-<id>` / `note-<relPath>` / `coll-<id>`。树形侧栏的仓库父行不参与拖拽。
-7. 多选：所有资料库列表共用 `useMultiSelect`（`src/lib/useMultiSelect.ts`）+ `SelectModeButton` + `BatchActionBar`；`scopeKey` 管换库/换收藏集/搜索/集合时的自动退出，`keys` 管剪枝、全选与 `Shift` 区间。各来源的批量动作：笔记 = 移动到收藏集 / 移出收藏集 / 回收站（`trashFiles` 后对成功项补 `deleteNotes`，再 `removeDocs` 只关成功项的标签）；白板库 = 移动到分类 / 移出分类 / 回收站；PDF = 移动到收藏集 / 移出 / `deletePdfDocuments`（逐条 `resources:delete`）。
+7. 多选：所有资料库列表共用 `useMultiSelect`（`src/lib/useMultiSelect.ts`）+ `SelectModeButton` + `BatchActionBar`；`scopeKey` 管换库/换收藏集/搜索/集合时的自动退出，`keys` 管剪枝、全选与 `Shift` 区间。各来源的批量动作：笔记 = 移动到收藏集 / 移出收藏集 / 回收站（`trashFiles` 后对成功项补 `deleteNotes`，再 `removeDocs` 只关成功项的标签）；白板库 = 移动到分类 / 移出分类 / 回收站；PDF = 移动到收藏集 / 移出 / `deletePdfDocuments`（`pdf:delete-documents`）。
 8. 重命名/回收站：`renameNote` 改名时更新收藏集侧车。成功后 `updateNotePaths` 同步内存路径、`updateDoc` 同步标签路径和标题。单条删除先 `trashFile` 再 `deleteNotes`。
 
 **不变量**
@@ -134,10 +134,10 @@
 5. 窗口与启动（通用分区）：`close_behavior`（`quit` 退出 / `tray` 最小化到托盘）、`auto_launch`、`auto_launch_hidden`；行为都在主进程（见 [主进程](main-process.md) 的「托盘、关闭行为与开机启动」）。设置页用 `app:get-launch-state` 提示「开发模式不写启动项」「平台不支持」。
 6. 数据管理沿用 `vaults` 和 `settings-diary`。依次展示数据目录及整根备份说明、空间分布、笔记库和存储偏好（含 PDF 与日记）。附件是总量的子集。移出只取消登记。编辑显示名和图标不改目录名。
 7. DiarySection 显示固定日记根，支持设密、解锁、修改密码和打开文件夹。
-8. 附件统计与清理预览复用 AttachmentCleanupModal 和 attachmentGc。AttachmentService 统计笔记、白板、作品、赛季和 PDF 封面，排除日记。跨库、白板及养成记录中的文件名保护同名图片。仅列出超过一小时的候选笔记图片，重复内容不合并。用户确认后执行前重扫并比对文件身份和摘要，草稿或扫描异常阻止回收。
+8. 附件统计与清理预览复用 AttachmentCleanupModal 和 attachmentGc。AttachmentService 统计笔记、白板、作品、赛季和 PDF 封面，排除日记。跨库、白板及养成记录中的文件名保护同名图片。仅列出距上次修改超过 5 分钟的候选笔记图片，重复内容不合并。用户确认后执行前重扫并比对文件身份和摘要，草稿或扫描异常阻止回收。
 
 **不变量**
-- 附件清理只进回收站、不永久删除；锁定库、有笔记读不出来、未过 1 小时宽限期的文件整体跳过（宁可漏删）。
+- 附件清理只进回收站、不永久删除；锁定库、有笔记读不出来、未过 5 分钟宽限期的文件整体跳过（宁可漏删）。
 - 新设置项先在 `src/shared/settings.ts` 的 `AppSettings` + `DEFAULT_SETTINGS` + `SETTING_META` 注册，再写 UI；范围/枚举/颜色校验只在该文件的 `decodeSetting` / `normalizeSetting`，UI 不要重复 clamp。
 - 日记根由主进程提供，通用设置不可写。
 - 存储是字符串；`json` 类型应提供规范化函数（`JSON_NORMALIZERS`，参考 `shortcuts`、`canvas_presets`），否则原样透传。

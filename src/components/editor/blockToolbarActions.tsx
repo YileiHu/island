@@ -1,4 +1,4 @@
-import { Captions, Copy, ExternalLink, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { Captions, Code2, Copy, ExternalLink, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import type { EditorView } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
 import type { Translation } from "../../i18n/zh";
@@ -49,7 +49,7 @@ export function inlineEmbedMenu(view: EditorView, embed: EditorEmbed, t: Transla
     { label: t["embed.copySyntax"], icon: <Copy size={14} />, onClick: () => {
       void copyText(embed.syntaxRaw).then((ok) => showToast(t[ok ? "embed.copied" : "embed.copyFailed"], ok ? undefined : "error"));
     } },
-    { label: t["menu.editSource"], icon: <Pencil size={14} />, onClick: () => {
+    { label: t["menu.editSource"], icon: <Code2 size={14} />, onClick: () => {
       view.dispatch({ selection: { anchor: embed.from }, scrollIntoView: true });
       view.focus();
     } },
@@ -134,7 +134,7 @@ export function toolbarCommands(
   if (block && (block.kind !== "embed" || block.reference) && !inline && spec) {
     const inSession = containerSession(view.state)?.from === block.replaceFrom;
     const items = spec.menu?.({ view, ref: block, t, target: node, inSession, source: false, showToast }) ?? [];
-    const allowed = block.kind === "table" ? items.filter((item) => item.commandId === "reset-columns") : items.filter((item) => !item.header);
+    const allowed = block.kind === "table" ? items.filter((item) => item.commandId === "reset-columns") : items.filter((item) => !item.header && !item.separator);
     for (const item of allowed) {
       (item.commandId && spec.primaryCommands?.includes(item.commandId) ? primary : secondary).push(item);
     }

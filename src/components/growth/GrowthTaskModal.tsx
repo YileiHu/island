@@ -19,7 +19,6 @@ interface Props {
   open: boolean;
   /** null means "create a new task". */
   task: GrowthTask | null;
-  relatedUri?: string;
   defaultCapabilityId: number | null;
   defaultChallengeId: number | null;
   /** Current-season challenges plus the task's own (the modal adds the rest). */
@@ -39,7 +38,6 @@ interface Props {
 export default function GrowthTaskModal({
   open,
   task,
-  relatedUri,
   defaultCapabilityId,
   defaultChallengeId,
   challenges,
@@ -185,7 +183,6 @@ export default function GrowthTaskModal({
       } else {
         await window.desktop.addGrowthTask({
           notes,
-          relatedUri,
           title,
           ...payloadLinks,
           ...payloadDates,
@@ -228,7 +225,6 @@ export default function GrowthTaskModal({
       }
     >
       <div className="space-y-5">
-        {relatedUri && <p className="text-caption text-muted">{t["relations.taskHint"]}</p>}
         <label className="block space-y-1">
           <span className="block text-caption text-muted">{t["growth.tasks.title"]}</span>
           <Input

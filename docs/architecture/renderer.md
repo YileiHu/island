@@ -6,7 +6,7 @@
 
 ## 对象关系
 
-普通笔记、PDF、白板、养成详情和赛季工具栏提供「对象关系」，任务行和全局搜索结果也可右键打开。共享 `ObjectRelations` 按来源分组，行内显示原文字段、行号或白板节点 ID。单击打开，右键可分屏、查看对方关系、创建相关任务；只有「相关对象」里的手动关系能右键解除。正文引用仍回原文编辑。窗口内的加号复用 `ObjectPicker`，支持搜索及粘贴对象链接。
+普通笔记、PDF、白板、养成详情和赛季工具栏提供「对象关系」，任务行和全局搜索结果也可右键打开。共享 `ObjectRelations` 按来源分组，行内显示原文字段、行号或白板节点 ID。单击打开，右键可分屏、查看对方关系；只有「相关对象」里的手动关系能右键解除。正文引用仍回原文编辑。窗口内的加号复用 `ObjectPicker`，支持搜索及粘贴对象链接。
 
 挑战「参考资料」用 `RelatedCard` 合并手动关联和正文引用的笔记、PDF、白板，按对象去重。与窗口共用 `useObjectRelations` 和关系行，停放时卸载，权限变化时重置。
 
@@ -73,10 +73,10 @@ LibraryDataProvider
 
 - 全局搜索按能力、挑战、作品、赛季、任务分类。recordCatalog 从共享 recordFields 生成快照，标题优先于摘要和正文，同一对象显示最佳字段片段并在内存保留其他字段命中。选择和插入仅匹配标题、摘要。
 - 笔记、PDF、白板在专用标签编辑或阅读，能力、挑战、作品开详情标签。任务开表单，赛季定位视图。useObjectActions 和 objectLinks 处理八类对象的打开、复制与关系，菜单和 DocumentWorkspace 拖放按 objectRegistry.split 限前六类，ObjectReferences 按 excerpt 选择摘要，赛季使用专用预览。打开仍校验可见性，搜索只定位到对象。
-- 全局搜索、白板绑定和添加关联共用 `ObjectPickerModal`，与 `InsertModal` 内嵌的 `ObjectPicker` 使用相同查询，按权限变化重新挂载。引用场景禁用命令，空输入按最近优先浏览文件。编辑器固定文件类型，笔记限定当前库。白板排除当前画布，网址独立校验。
+- 全局搜索、白板绑定和添加关联共用 `ObjectPickerModal`，与 `InsertModal` 内嵌的 `ObjectPicker` 使用相同查询，按权限变化重新挂载。引用场景禁用命令，空输入按最近优先浏览文件。编辑器固定文件类型，笔记限定当前库。白板仅绑定对象，排除当前画布。
 - `App` 在页面之外组合 `useGrowthController` 和 `useFileViewSource`。`useObjectActions` 提供记录快照、任务、文件来源与打开动作。`ObjectPicker` 和 `DocumentPane` 不读取分区 Context。文件来源适配器负责核对当前根、查收藏集与同步改名，业务弹窗由 `GrowthContext` 连接。跨类型视图可直接复用 [objectViews](../../src/lib/objectViews.ts) 的纯查询，筛选不改写引用、归属或 UID。
 - 能力领域与范围、编年史年月按当前窗格的历史项原位更新。赛季按 UID 定位。托盘重建读取可选的 `growthView`、`seasonUid`、`filters`，旧快照缺字段沿用默认值。滚动偏移与前进后退栈只在当前窗口保留，搜索词与日记内容不写入筛选。
-- `useObjectActions` 统一解析、打开、复制和菜单，`useSplitMenu` 为已有菜单追加公共动作。全局搜索支持粘贴 v1 URI 后 Enter 打开。内部拖放用 `objectLinks.ts` 的会话令牌，外部只收到标题。普通文档窗格可接收支持分屏的对象，正文及画布优先消费。
+- `useObjectActions` 统一解析、打开、复制和菜单，`useSplitMenu` 返回导航和链接两组，按分屏条件和私密权限过滤。笔记与 PDF 复用 `collectionMenuItems`。全局搜索支持粘贴 v1 URI 后 Enter 打开。内部拖放用 `objectLinks.ts` 的会话令牌，外部只收到标题。普通文档窗格可接收支持分屏的对象，正文及画布优先消费。
 
 - [统一对象入口](../../src/lib/objects.ts) 提供八类对象的能力、摘要、解析及导航。查询时用已有快照按 UID 建立记录目录，文件命中只在选中时经 IPC 校验。分区名称只用于结果分组。系统设置和新建任务等命令保留独立执行路径。
 - 能力、挑战、作品只按 UID 恢复，任务走弹窗，赛季选中对应视图。公共文件标签以 fileRef 核验，路径仅作查找提示及窗格 ID，改名后重映射分屏和活动标签。
@@ -206,7 +206,7 @@ LibraryDataProvider
 - **三态列表**：首载无数据 → `Skeleton` / `SkeletonRows`；已加载为空 → `EmptyState`；刷新时保留旧数据，不闪空。
 - **笔记库切换**：侧栏与正文共用 [按库快照](features.md)。命中时直接选择目标收藏集，未命中才保留旧普通库的只读视图。切库与后台刷新分别使用 `useTidePhase` 延迟提示，二者互斥；按库隔离异步响应和写入。
 - **写操作失败**：必须 `useToast()(msg, "error")`；可撤销操作使用 toast `action`（约 5 秒）。
-- **右键菜单**：`useContextMenu()` + `MenuItem[]`；不要自己写浮层定位。
+- **右键菜单**：`useContextMenu()` + `MenuItem[]`；用 `menuGroups` 组合非空组，见[右键菜单规范](../guides/context-menus.md)。
 - **拖拽**：统一 dnd-kit；同列表排序用 `SortableList`（`direction` 纵向 / 横向），跨区用 `DndContext` + `SortableContext`；点击与拖拽共存用 `useDragClickGuard`。标签栏与图片画廊共用它，标签只保留激活态、关闭 / 中键 / 右键与 chrome 样式。
 - **深链**：`window.dispatchEvent(new CustomEvent("workspace:open-note", { detail }))`；`App` 在库列表就绪前后都能处理。
 - **错误边界**：`App` 外层 `ErrorBoundary`；模块级错误不要静默吞掉。

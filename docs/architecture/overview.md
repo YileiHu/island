@@ -4,7 +4,7 @@
 
 ## Island 是什么
 
-本地优先的个人知识管理桌面应用：笔记库、PDF 库、白板库、网页资源与养成（含任务）集中在单窗口里。笔记是普通 `.md` 文件；白板是笔记库里的 `.json` 文件；PDF 留在原文件夹；SQLite 只做索引与事务数据。
+本地优先的个人知识管理桌面应用：笔记库、PDF 库、白板库与养成（含任务）集中在单窗口里。笔记是普通 `.md` 文件；白板保存在 `Whiteboards` 目录下的 `.json` 文件中，PDF 保存在 `PDFs` 目录；SQLite 只做索引与事务数据。
 
 | 层 | 技术 |
 |---|---|
@@ -71,11 +71,11 @@ ThemeProvider
 
 - `SettingsProvider` 启动时一次 `getAllSettings()` 批量载入；`set()` 写回 `settings:set` 并广播 `settings-saved`。
 - `App` 读取 `vault_paths` 设置、查询日记状态、调用 `WorkspaceProvider.hydrate()` 恢复标签与上次资料库（托盘重建窗口时恢复完整现场）；完成前显示启动屏。
-- `App` 内部再挂 `LibraryDataProvider`（笔记/PDF/白板/网页资源四类来源数据）与 `ToastProvider`。
+- `App` 内部再挂 `LibraryDataProvider`（笔记、PDF、白板三类来源数据）与 `ToastProvider`。
 
 ## 导航与外壳
 
-- 顶级导航是**模块**：养成、资料库、设置；网页资源是资料库内的一个固定来源（与 PDF 库同级），不再是独立模块。冷启动固定进入养成-能力总览，托盘恢复保留当前页面。
+- 顶级导航是**模块**：养成、资料库、设置。冷启动进入日历，托盘恢复保留当前页面。
 - 打开文档后进入**工作区**：笔记 / 白板 / PDF 共用一条标签栏，可左右分屏；完整现场经 `workspace_v3` 持久化，冷启动只恢复标签/资料库，托盘重建窗口恢复激活文档与分屏。
 - 模块页与工作区**同时挂载**，只切换可见性；切换标签或模块不会丢编辑器/滚动状态。工作区激活时模块页用 `visibility: hidden` 隐藏，而不是卸载。
 - `AppSidebar` 常驻显示养成和仓库树，页面内部的分类和版本切换由各自页面或工具栏管理。
@@ -85,7 +85,7 @@ ThemeProvider
 
 | 数据 | 位置 | 说明 |
 |---|---|---|
-| 网页资源、标签、任务、笔记索引、PDF 索引、设置 | SQLite `.island/app.db` | 表结构见 [数据库参考](../reference/database.md) |
+| 任务、笔记索引、PDF 索引、设置 | SQLite `.island/app.db` | 表结构见 [数据库参考](../reference/database.md) |
 | 笔记正文 | `<vault>/**/*.md` | 唯一真实来源；SQLite 只是可重建索引 |
 | 笔记附件 | `<vault>/<attachments_dir>/` | 默认 `attachments` |
 | 白板 | `Whiteboards/*.json` | 不进 SQLite |

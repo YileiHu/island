@@ -22,7 +22,6 @@ import { isDiaryDate } from "../src/shared/diary";
 import { bucketGrowthTasks } from "../src/lib/taskDates";
 import {
   bindManagedSettings, closeDatabase, watchRelationWrites,
-  addRelatedTask,
   changeRelation,
   findPdfDocumentByRelPath,
   recordMobileTask,
@@ -1358,7 +1357,7 @@ function resolveAttachmentsDir(): string {
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
 function attachmentTarget(vaultPath: string, safeExt: string): { filePath: string; ref: string } {
-  const relDir = resolveAttachmentsDir();
+  const relDir = isCanvasRoot(vaultPath) ? "attachments" : resolveAttachmentsDir();
   const dir = attachments.attachments(vaultPath);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   const now = new Date();
@@ -2414,13 +2413,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
 
   // Growth tasks: the only scheduled commitments in the app.
   ipcMain.handle("growth:tasks", () => getGrowthTasks());
-  ipcMain.handle("growth:add-task", async (_e, input: GrowthTaskInput) => {
-    if (input.relatedUri === undefined) return addGrowthTask(input);
-    const resolver = relationResolver(relationScope);
-    const source = await resolver.resolve(input.relatedUri);
-    if (!source || !resolver.allowed(source)) throw Error("OBJECT_MISSING");
-    return addRelatedTask(input, input.relatedUri);
-  });
+  ipcMain.handle("growth:add-task", (_e, input: GrowthTaskInput) => addGrowthTask(input));
   ipcMain.handle("growth:update-task", (_e, id: number, patch: GrowthTaskPatch) =>
     updateGrowthTask(id, patch),
   );
@@ -2985,6 +2978,7 @@ async function resolveVaultAsset(vault: string, ref: string, dir: string): Promi
     try { return inside(p) && fs.statSync(p).isFile(); } catch { return false; }
   });
   if (exact) return exact;
+  if (isCanvasRoot(vault)) return null;
   const found = await findAssetByBasename(vault, path.basename(cleanRef), exclusionRoots());
   return found && inside(found) ? found : null;
 }

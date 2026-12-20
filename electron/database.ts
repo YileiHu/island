@@ -1,6 +1,5 @@
 import type { ManagedSettings } from "./managedSettings";
 import { growthMarkdown, growthText } from "../src/shared/growthText";
-import { formatObjectUri } from "../src/shared/objectUri";
 import { escapeLike } from "./searchText";
 import Database from "better-sqlite3";
 import { createHash, randomUUID } from "node:crypto";
@@ -2174,14 +2173,6 @@ export function changeRelation(a: string, b: string, remove = false) {
     ? "DELETE FROM object_relations WHERE left_uri = ? AND right_uri = ?"
     : "INSERT OR IGNORE INTO object_relations (left_uri, right_uri) VALUES (?, ?)");
   return statement.run(...(a < b ? [a, b] : [b, a])).changes;
-}
-
-export function addRelatedTask(input: GrowthTaskInput, uri: string) {
-  return db.transaction(() => {
-    const task = addGrowthTask(input);
-    changeRelation(uri, formatObjectUri({ kind: "task", uid: task.uid }));
-    return task;
-  })();
 }
 
 export function addGrowthTask(input: GrowthTaskInput): GrowthTask {

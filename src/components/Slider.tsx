@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 // Slider previews while dragging and persists on release/keyup. The displayed
 // value tracks the draft so the label updates during the drag.
@@ -10,6 +10,7 @@ export function Slider({
   format,
   ariaLabel,
   className = "w-64",
+  onPreview,
   onChange,
 }: {
   value: number;
@@ -18,12 +19,14 @@ export function Slider({
   step: number;
   ariaLabel?: string;
   className?: string;
-  format?: (value: number) => string;
+  format?: (value: number) => ReactNode;
+  onPreview?: (value: number | null) => void;
   onChange: (value: number) => void;
 }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   const commit = () => {
+    onPreview?.(null);
     if (draft !== value) onChange(draft);
   };
   const progress = max > min ? ((draft - min) / (max - min)) * 100 : 0;
@@ -36,16 +39,20 @@ export function Slider({
         max={max}
         step={step}
         value={draft}
-        onChange={(e) => setDraft(Number(e.target.value))}
+        onChange={(e) => {
+          const next = Number(e.target.value);
+          setDraft(next);
+          onPreview?.(next);
+        }}
         onPointerUp={commit}
         onKeyUp={commit}
         onBlur={commit}
         style={{ "--slider-progress": `${progress}%` } as CSSProperties}
         className="min-w-0 flex-1 cursor-pointer"
       />
-      <span className="shrink-0 whitespace-nowrap text-right text-caption text-tertiary tabular-nums">
+      <div className="shrink-0 whitespace-nowrap text-right text-caption text-tertiary tabular-nums">
         {format ? format(draft) : draft}
-      </span>
+      </div>
     </div>
   );
 }

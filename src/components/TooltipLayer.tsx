@@ -137,7 +137,7 @@ export default function TooltipLayer() {
       className="fixed w-max overflow-hidden text-primary [overflow-wrap:anywhere]"
       style={{ zIndex: 100, whiteSpace: "pre-wrap", maxWidth: "min(320px, 100vw - 16px)", maxHeight: "calc(100vh - 16px)" }}
     >
-      {keys ? (
+      {hint.anchor.hasAttribute("data-tooltip-plain") ? hint.text : keys ? (
         <span className="flex items-center justify-between gap-4">
           <span>{label}</span><span className="text-faint">{keys}</span>
         </span>

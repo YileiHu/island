@@ -13,7 +13,7 @@ user-invocable: true
 
 ## 60 秒定位
 
-本地优先的个人知识管理桌面应用：Electron 43 + React 19 + TS + Vite + better-sqlite3。笔记库、PDF 库、白板库、网页资源、养成共用一个窗口；笔记与日记是普通 `.md`，白板是库内 `.json`，SQLite 只做索引与事务数据。
+本地优先的个人知识管理桌面应用：Electron 43 + React 19 + TS + Vite + better-sqlite3。笔记库、PDF 库、白板库和养成共用一个窗口；笔记与日记是普通 `.md`，白板保存在 `Whiteboards/*.json`，SQLite 只做索引与事务数据。
 
 - 主进程 `electron/main.ts`，preload `electron/preload.ts`，DB `electron/database.ts`；渲染层只经 `window.desktop`。
 - 渲染入口 `src/main.tsx` → Provider 链 → `src/App.tsx`；编辑器与白板是最复杂的子系统。

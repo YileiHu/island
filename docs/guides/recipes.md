@@ -135,7 +135,7 @@ npm run verify      # tsc + docs 检查
 1. `src/lib/canvas/model.ts`：加类型/字段、默认值、迁移/规范化、序列化。
 2. `src/components/canvas/CanvasEditor.tsx` / `BoardFlow.tsx`：`nodeTypes`/`edgeTypes`、创建/删除/复制、选择与历史。
 3. `src/components/canvas/nodes/` 或 `edges/`：渲染组件；必要时加详情面板。
-4. 设置（默认尺寸/颜色/预设）放 `src/shared/settings.ts` + `CanvasSection.tsx`。
+4. 设置注册在 `src/shared/settings.ts`，网格与吸附入口见 `CanvasGridControls.tsx`，预设见 `PresetBar.tsx`。
 5. 嵌入预览/目标解析受影响时改 `embeds/*`、`targets.ts`。
 6. `npm run verify`；手测保存/重开、冲突、分组、嵌入。
 

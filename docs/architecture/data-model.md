@@ -41,7 +41,7 @@
 ### 语义要点
 
 - 手动关系随数据根内的 SQLite 一起保存。任一端缺失时隐藏关系，恢复同一 UID 或文件身份后重新显示。
-- `GrowthTaskInput.relatedUri` 只用于新增任务。主进程校验来源，创建任务与写入关联同一事务。编辑任务不覆盖来源，不从通用关联反推业务外键。
+- 任务保存后可通过「对象关系」手动关联其他对象。编辑任务保留这些关联，能力和挑战归属独立保存。
 
 - **笔记索引不是真实数据**：文件被删/改名后由扫描同步；丢失可重建。正文永远以 `.md` 为准。
 - **搜索**：`LIKE` 参数化查询标题/正文，不用 FTS5（对 CJK 更稳）；结果上限来自 `search_result_limit`。
@@ -89,7 +89,7 @@
 | `<diary vault>/<YYYY>/<YYYY-MM-DD>.md` | 养成日记正文 | 普通 Markdown，一天最多一个；仓库固定为数据目录中的 Diary，独立于 `vault_paths`；不进 SQLite、不进资料库、不进养成 JSON；PVD1 加密正文，必须私密 |
 | `<diary vault>/.vault-meta/diary-marks.json` | 日记星标日期 | `{version, dates}`，只含 `YYYY-MM-DD`；明文、随仓库备份；不存正文；删除日记时移除对应日期 |
 | `<vault>/<attachments_dir>/` | 图片/附件 | 默认 `attachments`；粘贴图片由 `saveAttachment` 落盘 |
-| `<Whiteboards>/*.json` | 白板 | 当前配置的独立目录，`CanvasDoc` v2，不进 SQLite |
+| `<Whiteboards>/*.json` | 白板 | 当前配置的独立目录，`CanvasDoc` v3，不进 SQLite |
 | `<vault>/.vault-meta/collections.json` | 笔记收藏集与分组 | 一条笔记**最多属于一个收藏集**（跨收藏集唯一）；收藏集内根 `notePaths` 与组路径 XOR；读取时按「先出现者优先」去重，下一次保存落盘 |
 | `<Whiteboards>/.vault-meta/whiteboard-collections.json` | 白板分类、折叠与置顶 | 相对路径，收藏集唯一归属，置顶独立记录 |
 | `<vault>/.vault-meta/private.json` | 私密库元数据 | 只存包裹后的 DEK；不含明文 |
@@ -109,14 +109,14 @@
 
 ### 白板 JSON
 
-`src/lib/canvas/model.ts` 定义 `CanvasDoc` v2：
+`src/lib/canvas/model.ts` 定义 `CanvasDoc` v3：
 
 ```
-{ version: 2, kind: "canvas", viewport: {x,y,zoom},
+{ version: 3, kind: "canvas", viewport: {x,y,zoom},
   nodes: CanvasNode[], groups: CanvasGroup[], edges: CanvasEdge[], ink: [] }
 ```
 
-- 仅读取 v2，遇到不支持的版本或损坏的连线时禁止覆盖；保存时带 `expectedModifiedAt` 做 mtime 冲突检测。
+- 仅读取 v3，遇到不支持的版本或损坏的连线时禁止覆盖；保存时带 `expectedModifiedAt` 做 mtime 冲突检测。
 - 注意：这里的 `CanvasGroup` 是画布内部容器；`src/shared/models.ts` 的 `CanvasGroup` 是资料库侧栏分组，两者不要混用。
 - 详细字段与冲突语义见 [白板](canvas.md)。
 

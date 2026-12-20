@@ -8,7 +8,6 @@ export interface GrowthArtifactDefaults {
 
 /** Prefill for a new task, e.g. opened from a challenge or a capability. */
 export interface GrowthTaskDefaults {
-  relatedUri?: string;
   capabilityId?: number | null;
   challengeId?: number | null;
 }

@@ -81,7 +81,7 @@ export function DataDirectory() {
               .then(() => toast(t["blockToolbar.copied"], "success")).catch(() => toast(t["blockCode.copyFailed"], "error"))}>
             <Copy size={15} />
           </Button>
-          <Button variant="secondary" size="sm" disabled={!root} onClick={() => root && void window.desktop
+          <Button variant="soft" size="sm" disabled={!root} onClick={() => root && void window.desktop
             .showItemInFolder(root).catch(() => toast(t["root.revealFailed"], "error"))}>
             <FolderOpen size={15} />{t["root.reveal"]}
           </Button>
@@ -239,7 +239,7 @@ export function StorageOverview({ usage, busy, error, refresh, cleanup, names }:
       </SettingBlock>
       <SettingRow label={t["storage.attachmentsTitle"]} description={usage
         ? t["storage.attachmentSize"].replace("{size}", formatFileSize(usage.attachmentBytes)) : t["root.cleanupHint"]}>
-        <Button variant="secondary" size="sm" onClick={cleanup}>{t["root.cleanup"]}</Button>
+        <Button variant="soft" size="sm" onClick={cleanup}>{t["root.cleanup"]}</Button>
       </SettingRow>
     </section>
   );

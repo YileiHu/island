@@ -4,19 +4,21 @@ import { useT } from "../../i18n";
 
 interface Props {
   presets: CanvasPreset[];
+  onInsert: (preset: CanvasPreset) => void;
   onContextMenu: (preset: CanvasPreset, event: React.MouseEvent) => void;
 }
 
-export default function PresetBar({ presets, onContextMenu }: Props) {
+export default function PresetBar({ presets, onInsert, onContextMenu }: Props) {
   const { t } = useT();
   if (presets.length === 0) return null;
 
   return (
-    <div data-glass-surface className="absolute bottom-4 left-1/2 z-10 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-control border border-line/50 bg-surface p-1 shadow-popover">
+    <div data-glass-surface className="pointer-events-auto absolute left-full top-1/2 z-20 ml-2 flex max-h-full w-44 -translate-y-1/2 flex-col gap-1 overflow-y-auto rounded-control border border-line/50 bg-surface p-1 shadow-popover">
       {presets.map((preset) => (
         <button
           key={preset.id}
           type="button"
+          onClick={() => onInsert(preset)}
           draggable
           data-tooltip={`${preset.name || t["canvas.presetUntitled"]} — ${t["canvas.presetDragHint"]}`}
           aria-label={preset.name || t["canvas.presetUntitled"]}

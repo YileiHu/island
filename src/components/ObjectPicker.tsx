@@ -1,11 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { CalendarDays, CheckSquare, Command, FileText, LayoutDashboard, Search, Target, type LucideIcon } from "lucide-react";
+import { CalendarDays, Command, Search } from "lucide-react";
 import { useT } from "../i18n";
 import { useSettings } from "../lib/settings";
 import { SETTINGS_CATEGORIES, SETTINGS_LABELS } from "../lib/settingsNavigation";
 import { useVaultLock } from "../lib/vaultLock";
 import { whiteboardsRoot } from "../lib/api";
-import { normalizeTargetUrl } from "../lib/canvas/targets";
 import { useObjectActions } from "../lib/useObjectActions";
 import { parseObjectUri, startObjectDrag, type ObjectTarget } from "../lib/objectLinks";
 import { SkeletonRows } from "./Skeleton";
@@ -14,7 +13,7 @@ import { normalizePath, toRelativePath } from "../lib/paths";
 import { useWorkspace } from "../lib/workspace/WorkspaceProvider";
 import { makeCanvasDoc, makeNoteDoc, makePdfDoc, makeSystemTab, type NoteDocTab, type WorkspaceTab } from "../lib/workspace/types";
 import { fileTarget, objectKey, objectKindIcon, objectKindLabel } from "../lib/objects";
-import type { FileObjectLocation, ObjectRef } from "../shared/models";
+import type { FileObjectLocation, ObjectKind, ObjectRef } from "../shared/models";
 import { searchScore, searchTerms } from "../shared/search";
 import Button from "./Button";
 import Modal from "./Modal";
@@ -29,13 +28,11 @@ import Spinner from "./Spinner";
 
 export const OBJECT_PICKER_WIDTH = "680px";
 
-const categories = ["note", "canvas", "pdf", "capability", "challenge", "artifact", "season", "task", "actions"] as const;
-type Category = typeof categories[number] | "growth" | "url";
-const icons: Record<Category, LucideIcon> = {
-  capability: objectKindIcon("capability"), challenge: objectKindIcon("challenge"),
-  artifact: objectKindIcon("artifact"), season: objectKindIcon("season"),
-  note: FileText, canvas: LayoutDashboard, pdf: FileText, growth: Target, task: CheckSquare, actions: Command, url: Search,
-};
+type Category = ObjectKind | "actions";
+const fileCategories = ["note", "canvas", "pdf"] as const;
+const objectCategories = [...fileCategories, "capability", "challenge", "artifact", "season", "task"] as const;
+const searchCategories = [...objectCategories, "actions"] as const;
+
 interface Result {
   key: string;
   type: Category;
@@ -54,7 +51,6 @@ interface PickerProps {
   excludeCanvas?: string;
   filesOnly?: boolean;
   onReference?: (uri: string, title: string) => void;
-  onUrl?: (url: string) => void;
 }
 
 type ModalProps = Omit<PickerProps, "input"> & { open: boolean; title: string; keys?: string };
@@ -76,18 +72,12 @@ export default function ObjectPicker(props: PickerProps) {
   return <PickerPanel key={epoch} {...props} />;
 }
 
-function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference, onUrl }: PickerProps) {
+function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference }: PickerProps) {
   const picker = !!onReference;
-  const category = (kind: Parameters<typeof objectKindIcon>[0]): Category =>
-    picker && (kind === "capability" || kind === "challenge" || kind === "artifact" || kind === "season") ? "growth" : kind;
   const listId = useId();
   const prefix = listId + "-hit-";
   const lock = useVaultLock();
-  const options: Category[] = filesOnly ? ["note", "canvas", "pdf"] : onReference
-    ? ["note", "canvas", "pdf", "growth", "task", ...(onUrl ? ["url" as const] : [])]
-    : [...categories];
-  const [url, setUrl] = useState("");
-  const [urlError, setUrlError] = useState(false);
+  const options: readonly Category[] = filesOnly ? fileCategories : picker ? objectCategories : searchCategories;
   const actions = useObjectActions();
   const { catalog, recentRecords } = actions;
   const { t } = useT();
@@ -97,9 +87,8 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference, onUr
   const [value, setValue] = useState("");
   const [composing, setComposing] = useState(false);
   const [scope, setScope] = useState<Category | null>(null);
-  const { raw, query, bodyQuery, commands } = useSearchInput(scope === "url" ? "" : value, composing, !picker);
+  const { raw, query, bodyQuery, commands } = useSearchInput(value, composing, !picker);
   const filter = commands ? "actions" : scope;
-  const linking = filter === "url";
   const uri = /^island:/i.test(raw) ? raw : "";
   const revision = useRef(0);
   const wantsNotes = !filter || filter === "note";
@@ -124,7 +113,7 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference, onUr
   }, [state.recent, state.tabs, state.closed]);
   const { files } = useSearchSources(recent);
   const [browse, setBrowse] = useState<NoteDocTab[]>();
-  const browseFiles = picker && !raw && !linking;
+  const browseFiles = picker && !raw;
   useEffect(() => {
     if (!browseFiles) return;
     let stale = false;
@@ -141,12 +130,11 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference, onUr
     });
     return () => { stale = true; };
   }, [browseFiles, vaults, lock.epoch]);
-  const labels = {
-    url: t["canvas.pickUrl"], note: t["insert.note"], canvas: t["insert.canvas"], pdf: t["global.pdf"],
-    capability: objectKindLabel(t, "capability"), challenge: objectKindLabel(t, "challenge"),
-    artifact: objectKindLabel(t, "artifact"), season: objectKindLabel(t, "season"),
-    growth: t["nav.growth"], task: t["growth.challenge.tasks"], actions: t["global.actions"], recent: t["global.recent"],
-  };
+  function categoryLabel(key: Category | "recent") {
+    if (key === "recent") return t["global.recent"];
+    if (key === "actions") return t["global.actions"];
+    return objectKindLabel(t, key);
+  }
   const waiting = (browseFiles && !browse) || composing || (!!raw && (!query || (includeNames && !names)
     || (includeBodies && !bodies)))
     || (!raw && !commands && !files);
@@ -156,8 +144,7 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference, onUr
     const hits = new Map<string, Result>();
     const add = (type: Category, key: string, title: string, detail: string, operation: ObjectTarget | (() => void),
       label?: string, score?: number, locations?: Result["locations"]) => {
-      if (filesOnly && type !== "note" && type !== "canvas" && type !== "pdf") return;
-      if ((filter && filter !== type) || hits.has(key) || (picker && type === "actions")) return;
+      if ((filter && filter !== type) || hits.has(key) || !options.includes(type)) return;
       const rank = score ?? searchScore(terms, title, detail);
       if (rank >= 0) hits.set(key, { key, type, title, detail, ...(typeof operation === "function" ? { action: operation } : { target: operation }), label, locations, score: rank });
     };
@@ -175,17 +162,17 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference, onUr
       add(tab.kind, tab.id, tab.title, snippet ? source + " · " + snippet : source + " / " + relative, fileTarget(tab), snippet ? t["global.body"] : undefined, score);
     };
     if (composing || (raw && !query)) return [];
-    if (uri || linking) return [];
+    if (uri) return [];
     if (!raw && !commands) {
       for (const key of recentRecords) {
         const item = catalog.get(key);
-        if (item) add(category(item.ref.kind), key, item.title, item.detail ?? "",
-          navigate(item.ref), item.ref.kind === "season" ? t["growth.season.switcher"] : undefined, 0);
+        if (item) add(item.ref.kind, key, item.title, item.detail ?? "",
+          navigate(item.ref), item.ref.kind === "season" ? objectKindLabel(t, item.ref.kind) : undefined, 0);
       }
       for (const tab of recent) {
         if (tab.kind === "growth") {
           const item = actions.recentRecord(tab);
-          if (item) add(category(item.ref.kind), objectKey(item.ref), item.title, "", navigate(item.ref), objectKindLabel(t, item.ref.kind), 0);
+          if (item) add(item.ref.kind, objectKey(item.ref), item.title, "", navigate(item.ref), objectKindLabel(t, item.ref.kind), 0);
         } else if (tab.kind === "pdf") {
           const doc = pdf.documents.find(d => normalizePath(d.repoPath) === normalizePath(tab.repoPath)
             && normalizePath(d.relPath) === normalizePath(tab.relPath));
@@ -219,7 +206,7 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference, onUr
         const label = ref.kind === "task"
           ? task?.completedAt ? t["growth.tasks.completed"] : task?.scheduledDate ?? undefined
           : objectKindLabel(t, ref.kind);
-        const type = category(ref.kind);
+        const type = ref.kind;
         if (filter && filter !== type) continue;
         if (picker || !terms.length || !fields) {
           add(type, objectKey(ref), title, detail ?? "", navigate(ref), label);
@@ -272,7 +259,7 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference, onUr
       const count = filter ? limit : key === "recent" ? 6 : 4;
       return { key, total: list.length, rows: list.slice(0, count), more: list.length > count, capped: list.length >= limit };
     }).sort((a, b) => a.rows[0].score - b.rows[0].score);
-  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, recentRecords, files, names, bodies, actions, catalog, pdf.documents, vaults, openDoc, t, limit, uri, linking, browseFiles, browse, picker, filesOnly, excludeCanvas, canvas.files, lock]);
+  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, recentRecords, files, names, bodies, actions, catalog, pdf.documents, vaults, openDoc, t, limit, uri, browseFiles, browse, picker, filesOnly, options, excludeCanvas, canvas.files, lock]);
 
   const rows = groups.flatMap(group => group.rows);
   const { positions, current, activeId, onKeyDown, reset } = useSearchNavigation(
@@ -280,15 +267,9 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference, onUr
   );
   function choose(next: Category | null) {
     if (commands && next !== "actions") setValue(raw);
-    setUrlError(false);
     setScope(next);
     reset();
     input.current?.focus();
-  }
-  function submitUrl() {
-    const normalized = normalizeTargetUrl(url);
-    if (normalized) onUrl?.(normalized);
-    else setUrlError(true);
   }
   async function activate(row: Result, other = false) {
     if (row.action) { close(); row.action(); return; }
@@ -307,9 +288,7 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference, onUr
     });
   }
   const parsed = parseObjectUri(uri);
-  const canFollow = !!parsed && !commands && ("uid" in parsed
-    ? !filesOnly && (!filter || filter === category(parsed.kind))
-    : !filter || filter === parsed.kind);
+  const canFollow = !!parsed && !commands && options.includes(parsed.kind) && (!filter || filter === parsed.kind);
   async function submitLink() {
     if (!parsed || !canFollow) return actions.report(null);
     if (onReference) {
@@ -323,28 +302,23 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference, onUr
     void actions.openTarget(uri);
     close();
   }
-  const placeholder = linking ? t["canvas.urlPlaceholder"] : picker ? t["insert.search"] : t["global.placeholder"];
+  const placeholder = picker ? t["insert.search"] : t["global.placeholder"];
   return (
     <div className="flex flex-col gap-3">
-      <SearchInput ref={input} autoFocus={picker} value={linking ? url : value} maxLength={linking ? undefined : 256} placeholder={placeholder}
-        aria-label={placeholder} role={linking ? undefined : "combobox"} aria-expanded={!linking} aria-controls={listId}
+      <SearchInput ref={input} autoFocus={picker} value={value} maxLength={256} placeholder={placeholder}
+        aria-label={placeholder} role="combobox" aria-expanded={true} aria-controls={listId}
         aria-activedescendant={activeId}
-        onChange={text => { if (linking) { setUrl(text); setUrlError(false); } else setValue(text); reset(); }}
+        onChange={text => { setValue(text); reset(); }}
         onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
         onKeyDown={event => {
           if (composing || event.nativeEvent.isComposing) return;
-          if (event.key === "Enter" && (linking || uri)) {
+          if (event.key === "Enter" && uri) {
             event.preventDefault();
-            if (linking) submitUrl();
-            else void submitLink();
+            void submitLink();
           } else onKeyDown(event);
         }} />
-      <ChipTabs collapse items={options.map(key => ({ key, label: labels[key] }))} value={filter}
+      <ChipTabs collapse items={options.map(key => ({ key, label: categoryLabel(key) }))} value={filter}
         allLabel={t["growth.activity.all"]} onChange={choose} />
-      {linking && <div className="flex items-center justify-end gap-2">
-        {urlError && <span role="alert" className="text-caption text-danger">{t["canvas.urlInvalid"]}</span>}
-        <Button size="sm" onClick={submitUrl}>{t["canvas.linkUrl"]}</Button>
-      </div>}
       {filter === "note" && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SelectButton variant="pill" className="max-w-56" value={vault} emptyLabel={t["global.allVaults"]}
@@ -359,17 +333,17 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference, onUr
             ]} />
         </div>
       )}
-      <div hidden={linking} id={listId} role="listbox" aria-label={t["global.title"]} aria-busy={waiting}
+      <div id={listId} role="listbox" aria-label={t["global.title"]} aria-busy={waiting}
         className="h-[min(42vh,400px)] overflow-y-auto space-y-3">
         {groups.map(({ key, rows: items, more, capped, total }) => (
-          <div key={key} role="group" aria-label={labels[key]}>
+          <div key={key} role="group" aria-label={categoryLabel(key)}>
             <div className="flex items-center justify-between px-2 pb-1 text-caption text-muted">
-              <span>{labels[key]}{raw && <span className="ml-2 tabular-nums">{Math.min(total, limit)}{capped && "+"}</span>}</span>
+              <span>{categoryLabel(key)}{raw && <span className="ml-2 tabular-nums">{Math.min(total, limit)}{capped && "+"}</span>}</span>
               {more && !filter && key !== "recent" &&
                 <Button variant="ghost" size="xs" onClick={() => choose(key)}>{t["global.more"]}</Button>}
             </div>
             {items.map(row => {
-              const Icon = row.key === "today" ? CalendarDays : icons[row.type];
+              const Icon = row.type === "actions" ? (row.key === "today" ? CalendarDays : Command) : objectKindIcon(row.type);
               const active = row.key === current?.key;
               return (
                 <SearchResultRow key={row.key} id={prefix + positions.get(row.key)}
@@ -379,7 +353,7 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference, onUr
                     startObjectDrag(event.dataTransfer, row.target!, row.title);
                     requestAnimationFrame(close);
                   } : undefined}
-                  onSelect={() => activate(row)} label={row.label ?? (key === "recent" ? labels[row.type] : undefined)}
+                  onSelect={() => activate(row)} label={row.label ?? (key === "recent" ? categoryLabel(row.type) : undefined)}
                 />
               );
             })}

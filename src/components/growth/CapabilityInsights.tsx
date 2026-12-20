@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, Pin, Quote, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pin, PinOff, Quote, Trash2 } from "lucide-react";
 import SectionAddButton from "../SectionAddButton";
 import { useT } from "../../i18n";
 import type { PaletteColor } from "../../lib/colors";
@@ -100,6 +100,7 @@ export default function CapabilityInsights({ palette, entries, editing, onEdit, 
             }}
             onContextMenu={event => onContextMenu(event, [
               { label: row.pinned ? t["growth.insightUnpin"] : t["growth.insightPin"],
+                icon: row.pinned ? <PinOff size={14} /> : <Pin size={14} />,
                 onClick: () => {
                   setSelectedId(row.id);
                   void persist(entries.map(item => item === row ? { ...row, pinned: !row.pinned } : item));

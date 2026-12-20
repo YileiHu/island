@@ -1,6 +1,6 @@
 import { parseObjectUri } from "../../shared/objectUri";
 
-export const CANVAS_VERSION = 2;
+export const CANVAS_VERSION = 3;
 
 export const NODE_WIDTH = 220;
 export const NODE_HEIGHT = 88;
@@ -36,28 +36,51 @@ export const DEFAULT_EDGE_WIDTH: CanvasEdgeWidth = 1.5;
 export const MIN_EDGE_WIDTH = 1;
 export const MAX_EDGE_WIDTH = 8;
 
-export const LINE_STYLES = ["solid", "dashed"] as const;
+export const LINE_STYLES = ["solid", "dashed", "dotted", "dashDot"] as const;
 export type CanvasLineStyle = (typeof LINE_STYLES)[number];
 export const DEFAULT_LINE_STYLE: CanvasLineStyle = "solid";
 
-export type CanvasTarget =
-  | { kind: "object"; uri: string; title: string }
-  | { kind: "url"; url: string };
+export type CanvasTarget = { kind: "object"; uri: string; title: string };
 
-export interface CanvasNode {
+interface NodeBase {
   id: string;
-  text: string;
   notes: string;
   color: string;
-  align: CanvasTextAlign;
-  valign: CanvasVerticalAlign;
-  fontSize: number;
-  bold: boolean;
   x: number;
   y: number;
   width: number;
   height: number;
-  target: CanvasTarget | null;
+}
+
+export interface TextNode extends NodeBase {
+  kind: "text";
+  text: string;
+  align: CanvasTextAlign;
+  valign: CanvasVerticalAlign;
+  fontSize: number;
+  bold: boolean;
+  manualMinHeight: number | null;
+}
+
+export interface ObjectNode extends NodeBase {
+  kind: "object";
+  readonly target: CanvasTarget;
+  display: "preview";
+  caption: string;
+}
+
+export interface ImageNode extends NodeBase {
+  kind: "image";
+  target: null;
+  src: string;
+  caption: string;
+}
+
+export type CanvasNode = TextNode | ObjectNode | ImageNode;
+
+
+export function isBoardImage(src: string) {
+  return /^attachments\/[\w-]+\.(png|jpg|jpeg|gif|webp|svg|bmp|avif|ico)$/i.test(src);
 }
 
 export interface CanvasGroup {
@@ -72,17 +95,35 @@ export interface CanvasGroup {
   height: number;
 }
 
-export interface CanvasEdge {
+export const EDGE_PATHS = ["straight", "step", "rounded", "bezier", "arc"] as const;
+export const DEFAULT_ARC = 0.2;
+export const MAX_EDGE_BENDS = 128;
+export type Bend = { x: number; y: number };
+export function isStep(path: CanvasEdgeStyle["pathType"]) {
+  return path === "step" || path === "rounded";
+}
+export const EDGE_ENDS = ["none", "triangle", "hollowTriangle", "arrow", "circle", "hollowCircle", "diamond", "hollowDiamond", "bar"] as const;
+export type EdgeEnd = (typeof EDGE_ENDS)[number];
+export interface CanvasEdgeStyle {
+  arc: number;
+  avoidNodes: boolean;
+  pathType: (typeof EDGE_PATHS)[number];
+  sourceEnd: EdgeEnd;
+  targetEnd: EdgeEnd;
+  color?: string;
+  strokeWidth: number;
+  lineStyle: CanvasLineStyle;
+}
+
+export interface CanvasEdge extends CanvasEdgeStyle {
+  bends?: Bend[];
   id: string;
   source: string;
   target: string;
   sourceHandle: string;
   targetHandle: string;
-  color?: string;
   label: string;
   labelPosition: number;
-  strokeWidth: number;
-  lineStyle: CanvasLineStyle;
 }
 
 export interface CanvasViewport {
@@ -92,7 +133,7 @@ export interface CanvasViewport {
 }
 
 export interface CanvasDoc {
-  version: 2;
+  version: typeof CANVAS_VERSION;
   kind: "canvas";
   viewport: CanvasViewport;
   nodes: CanvasNode[];
@@ -145,8 +186,9 @@ export function createGroup(patch: Partial<CanvasGroup> = {}): CanvasGroup {
   };
 }
 
-export function createNode(patch: Partial<CanvasNode> = {}): CanvasNode {
+export function createNode(patch: Partial<TextNode> = {}): TextNode {
   return {
+    kind: "text",
     id: newCanvasId(),
     text: "",
     notes: "",
@@ -157,9 +199,9 @@ export function createNode(patch: Partial<CanvasNode> = {}): CanvasNode {
     bold: false,
     x: 0,
     y: 0,
-    width: NODE_WIDTH,
-    height: NODE_HEIGHT,
-    target: null,
+    width: MIN_NODE_WIDTH,
+    height: MIN_NODE_HEIGHT,
+    manualMinHeight: patch.width != null || patch.height != null ? patch.height ?? MIN_NODE_HEIGHT : null,
     ...patch,
   };
 }
@@ -180,12 +222,9 @@ export function cloneCanvas(doc: CanvasDoc): CanvasDoc {
   return {
     ...doc,
     viewport: { ...doc.viewport },
-    nodes: doc.nodes.map((node) => ({
-      ...node,
-      target: node.target ? { ...node.target } : null,
-    })),
+    nodes: doc.nodes.map(node => ({ ...node })),
     groups: doc.groups.map((group) => ({ ...group })),
-    edges: doc.edges.map((edge) => ({ ...edge })),
+    edges: doc.edges.map((edge) => ({ ...edge, bends: edge.bends?.map((point) => ({ ...point })) })),
     ink: doc.ink.map((item) => (item && typeof item === "object" ? { ...(item as object) } : item)),
   };
 }
@@ -246,6 +285,20 @@ export function sanitizeLineStyle(value: unknown): CanvasLineStyle {
   return (LINE_STYLES as readonly unknown[]).includes(value) ? value as CanvasLineStyle : DEFAULT_LINE_STYLE;
 }
 
+export function normalizeEdgeStyle(value: unknown): CanvasEdgeStyle {
+  const style = (value && typeof value === "object" ? value : {}) as Partial<CanvasEdgeStyle>;
+  return {
+    arc: clamp(numberOr(style.arc, DEFAULT_ARC), -1, 1),
+    avoidNodes: style.avoidNodes === true,
+    pathType: EDGE_PATHS.find((item) => item === style.pathType) ?? "bezier",
+    sourceEnd: EDGE_ENDS.find((item) => item === style.sourceEnd) ?? "none",
+    targetEnd: EDGE_ENDS.find((item) => item === style.targetEnd) ?? "triangle",
+    color: stringOr(style.color),
+    strokeWidth: sanitizeEdgeWidth(style.strokeWidth),
+    lineStyle: sanitizeLineStyle(style.lineStyle),
+  };
+}
+
 export function sanitizeViewport(value: unknown): CanvasViewport {
   const viewport = value && typeof value === "object" ? value as Record<string, unknown> : {};
   return {
@@ -263,33 +316,39 @@ export function sanitizeTarget(value: unknown): CanvasTarget | null {
     const uri = stringOr(target.uri);
     return parseObjectUri(uri) ? { kind: "object", uri, title } : null;
   }
-  if (target.kind === "url") {
-    const url = stringOr(target.url);
-    return url ? { kind: "url", url } : null;
-  }
   return null;
 }
 
 function sanitizeNode(value: unknown, seen: Set<string>): CanvasNode | null {
   if (!value || typeof value !== "object") return null;
   const node = value as Record<string, unknown>;
+  const height = clampHeight(node.height);
   let id = stringOr(node.id);
   if (!id || seen.has(id)) id = newCanvasId();
   seen.add(id);
+  const base = {
+    id, height, width: clampWidth(node.width),
+    x: numberOr(node.x, 0), y: numberOr(node.y, 0),
+    notes: stringOr(node.notes), color: stringOr(node.color),
+  };
+  const caption = stringOr(node.caption);
+  if (node.kind === "object") {
+    const target = sanitizeTarget(node.target);
+    if (!target || (node.display !== "preview" && node.display !== "card")) return null;
+    return { ...base, kind: "object", target, caption, display: "preview" };
+  }
+  if (node.kind === "image") {
+    if (node.target != null || typeof node.src !== "string" || !isBoardImage(node.src)) return null;
+    return { ...base, kind: "image", target: null, caption, src: node.src };
+  }
+  if (node.kind !== "text" || node.target != null) return null;
   return {
-    id,
-    text: stringOr(node.text),
-    notes: stringOr(node.notes),
-    color: stringOr(node.color),
+    ...base, kind: "text", text: stringOr(node.text),
     align: sanitizeAlign(node.align),
     valign: sanitizeVAlign(node.valign),
     fontSize: clampFontSize(node.fontSize),
     bold: node.bold === true,
-    x: numberOr(node.x, 0),
-    y: numberOr(node.y, 0),
-    width: clampWidth(node.width),
-    height: clampHeight(node.height),
-    target: sanitizeTarget(node.target),
+    manualMinHeight: node.manualMinHeight === null ? null : Math.min(height, clampHeight(node.manualMinHeight, height)),
   };
 }
 
@@ -338,20 +397,22 @@ function sanitizeEdge(
     target,
     sourceHandle,
     targetHandle,
-    color: stringOr(edge.color),
+    ...normalizeEdgeStyle(edge),
+    bends: Array.isArray(edge.bends) && edge.bends.length > 0 && edge.bends.length <= MAX_EDGE_BENDS
+      && edge.bends.every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y))
+      ? edge.bends.map(({ x, y }) => ({ x, y })) : undefined,
     label: stringOr(edge.label),
     labelPosition: sanitizeLabelPosition(edge.labelPosition),
-    strokeWidth: sanitizeEdgeWidth(edge.strokeWidth),
-    lineStyle: sanitizeLineStyle(edge.lineStyle),
   };
 }
 
-function parseV2(obj: Record<string, unknown>): CanvasDoc | null {
+function parseV3(obj: Record<string, unknown>): CanvasDoc | null {
   const seenIds = new Set<string>();
   const rawNodes = Array.isArray(obj.nodes) ? obj.nodes : [];
   const nodes = rawNodes
     .map((item) => sanitizeNode(item, seenIds))
     .filter((node): node is CanvasNode => node !== null);
+  if (nodes.length !== rawNodes.length) return null;
   const nodeIds = new Set(nodes.map((node) => node.id));
   const groupSeen = new Set(nodeIds);
   const rawGroups = Array.isArray(obj.groups) ? obj.groups : [];
@@ -390,13 +451,7 @@ export function parseCanvas(json: string): ParseResult {
   if (obj.version !== CANVAS_VERSION || obj.kind !== "canvas" || !Array.isArray(obj.nodes)) {
     return { doc: createCanvasDoc(), corrupt: true };
   }
-  const rawNodes = obj.nodes;
-  // Never expose unsupported bindings as empty editable cards.
-  if (rawNodes.some(node => node && typeof node === "object" &&
-    (node.target != null ? !sanitizeTarget(node.target) : node.type === "note" && node.notePath))) {
-    return { doc: createCanvasDoc(), corrupt: true };
-  }
-  const doc = parseV2(obj);
+  const doc = parseV3(obj);
   return doc ? { doc, corrupt: false } : { doc: createCanvasDoc(), corrupt: true };
 }
 
@@ -410,21 +465,7 @@ export function serializeCanvas(doc: CanvasDoc): string {
         y: doc.viewport.y,
         zoom: doc.viewport.zoom,
       },
-      nodes: doc.nodes.map((node) => ({
-        id: node.id,
-        text: node.text,
-        notes: node.notes,
-        color: node.color,
-        align: node.align,
-        valign: node.valign,
-        fontSize: node.fontSize,
-        bold: node.bold,
-        x: node.x,
-        y: node.y,
-        width: node.width,
-        height: node.height,
-        target: node.target,
-      })),
+      nodes: doc.nodes,
       groups: doc.groups.map((group) => ({
         id: group.id,
         name: group.name,
@@ -442,11 +483,10 @@ export function serializeCanvas(doc: CanvasDoc): string {
         target: edge.target,
         sourceHandle: edge.sourceHandle,
         targetHandle: edge.targetHandle,
-        color: edge.color ?? "",
+        ...normalizeEdgeStyle(edge),
+        bends: edge.bends,
         label: edge.label,
         labelPosition: edge.labelPosition,
-        strokeWidth: edge.strokeWidth,
-        lineStyle: edge.lineStyle,
       })),
       ink: doc.ink,
     },

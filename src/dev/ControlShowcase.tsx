@@ -127,6 +127,7 @@ function Sample({
 const BUTTON_VARIANTS = [
   "primary",
   "secondary",
+  "soft",
   "danger",
   "ghost",
   "ghost-danger",
@@ -140,6 +141,7 @@ type ShowcaseIconSize = (typeof BUTTON_ICON_SIZES)[number];
 const ICON_SIZES_BY_VARIANT: Record<ShowcaseVariant, readonly ShowcaseIconSize[]> = {
   primary: [],
   secondary: [],
+  soft: [],
   danger: [],
   ghost: BUTTON_ICON_SIZES,
   "ghost-danger": ["icon-sm"],

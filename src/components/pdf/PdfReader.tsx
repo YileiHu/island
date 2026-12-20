@@ -438,7 +438,7 @@ export default function PdfReader({
             <Button variant="primary" size="sm" onClick={() => setAttempt(value => value + 1)}>
               {t["pdf.retry"]}
             </Button>
-            <Button variant="secondary" size="sm" onClick={onShowInFolder}>
+            <Button variant="soft" size="sm" onClick={onShowInFolder}>
               <FolderOpen size={14} />
               {t["pdf.showInFolder"]}
             </Button>

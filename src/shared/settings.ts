@@ -5,6 +5,8 @@
 import { DEFAULT_SHORTCUTS, normalizeShortcuts, type ShortcutMap } from "./shortcuts";
 import { DEFAULT_THEME_ID, THEME_IDS } from "./themes";
 import {
+  normalizeEdgeStyle,
+  type CanvasEdgeStyle,
   DEFAULT_FONT_SIZE,
   MAX_FONT_SIZE,
   MAX_NODE_HEIGHT,
@@ -21,13 +23,6 @@ import {
 } from "../lib/canvas/model";
 
 export type ColorMode = "dark" | "light" | "system";
-
-export type CanvasMinimapPosition =
-  | "off"
-  | "top-left"
-  | "top-right"
-  | "bottom-left"
-  | "bottom-right";
 
 export type CanvasBackground = "dots" | "lines" | "cross" | "none";
 
@@ -86,8 +81,9 @@ export interface AppSettings {
   pdf_default_zoom: number;
   double_shift_search: boolean;
   shortcuts: ShortcutMap;
+  canvas_edge_style: CanvasEdgeStyle;
   canvas_presets: CanvasPreset[];
-  canvas_minimap_position: CanvasMinimapPosition;
+  canvas_show_minimap: boolean;
   canvas_background: CanvasBackground;
   canvas_grid_size: number;
   canvas_snap_to_grid: boolean;
@@ -139,8 +135,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pdf_default_zoom: 50,
   double_shift_search: true,
   shortcuts: { ...DEFAULT_SHORTCUTS },
+  canvas_edge_style: normalizeEdgeStyle({}),
   canvas_presets: [],
-  canvas_minimap_position: "bottom-right",
+  canvas_show_minimap: true,
   canvas_background: "dots",
   canvas_grid_size: 22,
   canvas_snap_to_grid: false,
@@ -208,11 +205,9 @@ export const SETTING_META: Record<SettingKey, SettingMeta> = {
   pdf_default_zoom: { kind: "number", range: { min: 10, max: 200, step: 10 } },
   double_shift_search: { kind: "boolean" },
   shortcuts: { kind: "json" },
+  canvas_edge_style: { kind: "json" },
   canvas_presets: { kind: "json" },
-  canvas_minimap_position: {
-    kind: "enum",
-    options: ["off", "top-left", "top-right", "bottom-left", "bottom-right"],
-  },
+  canvas_show_minimap: { kind: "boolean" },
   canvas_background: { kind: "enum", options: ["dots", "lines", "cross", "none"] },
   canvas_grid_size: { kind: "number", range: { min: 10, max: 60, step: 2 } },
   canvas_snap_to_grid: { kind: "boolean" },
@@ -278,6 +273,7 @@ export function normalizeCanvasPresets(value: unknown): CanvasPreset[] {
 
 const JSON_NORMALIZERS: Partial<Record<SettingKey, (value: unknown) => unknown>> = {
   shortcuts: normalizeShortcuts,
+  canvas_edge_style: normalizeEdgeStyle,
   canvas_presets: normalizeCanvasPresets,
 };
 

@@ -5,7 +5,7 @@
 
 注册表在 `src/shared/settings.ts`：默认值、校验与编解码都从这里出发。新增设置项后重新运行 `npm run docs`。
 
-共 **48** 个注册项。
+共 **49** 个注册项。
 
 | 键 | 类型 | 默认值 | 范围 / 选项 | 设置界面 |
 |---|---|---|---|---|
@@ -35,11 +35,12 @@
 | `pdf_default_zoom` | number | 50 | min 10 / max 200 / step 10 | `PdfSection.tsx` |
 | `double_shift_search` | boolean | true | — | `ShortcutsSection.tsx` |
 | `shortcuts` | json | { ...DEFAULT_SHORTCUTS } | — | `ShortcutsSection.tsx` |
+| `canvas_edge_style` | json | normalizeEdgeStyle({}) | — | — |
 | `canvas_presets` | json | [] | — | — |
-| `canvas_minimap_position` | enum | "bottom-right" | off / top-left / top-right / bottom-left / bottom-right | `CanvasSection.tsx` |
-| `canvas_background` | enum | "dots" | dots / lines / cross / none | `CanvasSection.tsx` |
-| `canvas_grid_size` | number | 22 | min 10 / max 60 / step 2 | `CanvasSection.tsx` |
-| `canvas_snap_to_grid` | boolean | false | — | `CanvasSection.tsx` |
+| `canvas_show_minimap` | boolean | true | — | — |
+| `canvas_background` | enum | "dots" | dots / lines / cross / none | — |
+| `canvas_grid_size` | number | 22 | min 10 / max 60 / step 2 | — |
+| `canvas_snap_to_grid` | boolean | false | — | — |
 | `md_colors_fixed` | boolean | false | — | `NoteColors.tsx` |
 | `md_body_dark` | color | "#e8e8eb" | — | `NoteColors.tsx` |
 | `md_h1_dark` | color | "#e58080" | — | `NoteColors.tsx` |

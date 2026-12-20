@@ -1,5 +1,5 @@
 import type { CanvasPreset } from "../../shared/settings";
-import type { CanvasNode } from "./model";
+import type { TextNode } from "./model";
 
 export const PRESET_MIME = "application/x-canvas-preset";
 
@@ -11,7 +11,7 @@ export function newPresetId(): string {
   return `p_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function presetFromNode(node: CanvasNode, name: string): CanvasPreset {
+export function presetFromNode(node: TextNode, name: string): CanvasPreset {
   return {
     id: newPresetId(),
     name,

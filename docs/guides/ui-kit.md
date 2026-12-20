@@ -70,14 +70,15 @@
 | 结构 | `Sidebar`、`CollapsibleSidebar`、`Collapse`（0fr/1fr 网格折叠，`axis="cols"` 横向）、`FlipList`（短列表 FLIP，行带 `data-flip-id`）、`ScrollFade`（仅 Modal 正文区的边缘渐隐，配 `useScrollEdges`）、`SectionCard`、`ImageGallery`（水平图片条：原生横向滚动条；单张铺满，多张滑动；可选 `onImageClick` 点击放大）、`ImageViewer`（全幅图片查看器，见「覆盖层」） |
 | 标题装饰 | `DiamondRule`（渐隐细线 + 末端菱形，`mirror` 镜像；成对 `<DiamondRule /><DiamondRule mirror />` 得到居中对称分界线，单侧 `mirror` 可接在标题后向右渐隐）、`ChapterMark`（展示标题前的强调色菱形）。设置 `SectionHeader`、更新公告与养成标题共用。 |
 | 展示标题 | `DisplayTitle`（Cinzel + 思源宋体，`tier` 分 `s` / `l` / `xl`，带字形柔光；养成标题与更新公告版本号共用，`glowColor` 跟随场景）。样式常量在 `src/lib/displayTitle.ts`。 |
-| 对象选择 | `ObjectPicker` 共用搜索、分类和键盘导航，命令限全局模式。 |
-| 正文引用 | `ObjectReferences` 共用阅读与编辑展示，右键切换或移除。无根字段显式开启 `allowObjects`。`ToolbarRelationsButton` 打开 `ObjectRelations`，行右键解除手动关联。挑战参考资料复用 `RelatedCard` 和 `RelationRow`，选择器通过 `filesOnly` 限定资料类型。 |
-| 全局搜索 | `ObjectPickerModal` 挂在主窗口的 `ObjectProvider` 内，复用 `Modal`、`SearchInput`、`ChipTabs`、`ItemRow` 和 `SearchHighlight`。资料库局部筛选统一用 `AppToolbar` 的 `search` 配置。 |
+| 对象选择 | `ObjectPicker` 共用搜索、分类和键盘导航，命令限全局模式。`ObjectCard` 复用笔记卡片，`CanvasMiniature` 共用白板缩略图，`EdgeEnds` 共用连线端点。 |
+| 正文引用 | `ObjectReferences` 共用读写展示，右键切换或移除。无根字段开启 `allowObjects`。`ToolbarRelationsButton` 打开 `ObjectRelations`，行右键解绑。挑战参考用 `RelatedCard`、`RelationRow` 和 `filesOnly`。 |
+| 全局搜索 | `ObjectPickerModal` 在 `ObjectProvider` 内复用 `Modal`、`SearchInput`、`ChipTabs`、`ItemRow`、`SearchHighlight`。库内筛选用 `AppToolbar` 的 `search`。 |
 | 资料库/复合 | `CollectionDetail`、`DragPreview` |
 | 搜索命中 | `SearchHighlight` 对标题或摘要中的关键词做字面匹配，以主题强调色标出结果。 |
 | 搜索结果行 | `SearchResultRow` 复用 `ItemRow` 和 `SearchHighlight` 展示图标、标题、路径或摘要。全局搜索与白板目标选择共用 `useSearchNavigation` 处理分类切换、方向键与回车。 |
 | 滑杆 | `Slider` 在拖动中预览，释放提交。设置页由 `settings/controls` 继续导出。 |
 
+- `SelectButton iconOnly` 收起仅显图标，菜单按内容定宽。
 - **选值一律 `SelectButton`**：不要用 `Button` + `DropdownMenu` 手拼下拉；`DropdownMenu` 只做自定义动作 / 排序菜单，允许使用它的文件登记在 `scripts/ai/lib/reuse.mjs`，新文件会被 `docs:check` 拦下。
 - **`SectionCard` 的标题与底色**：外框用 `rounded-control`，44px 标题栏用 `--font-display`，计数保留界面字体。`tintColor` 默认只染标题栏，右侧铺 6% 透明度的枝叶纹，位置不随标题长度变化。无配色时无纹样。`tintScope="full"` 用于整卡淡色摘要，`showHeader={false}` 隐藏标题栏。`accent` 仍用于单卡激活强调。
 - `SegmentedToggle` 放在卡片外，卡片标题栏与正文均禁用。用 `label` 常显筛选范围，文字混合主题强调色与弱化文字色。全页独立筛选优先使用工具栏的 `trailing` 槽位，搜索范围紧邻搜索框，区块筛选放在相应列表上方的卡片外区域。`SegmentedToggle` 与 `ChipTabs` 的选中色块在选项间滑动，减少动态效果时立即定位。
@@ -142,12 +143,13 @@
 | `primary` | 主操作 | 弹窗确认/保存、空态 CTA、表单唯一提交、解锁/创建 | 取消/关闭、工具栏普通图标、同一区域多个并列 |
 
 > 主按钮和危险按钮是平面版：`primary` 用 `accent-muted` 底 + `accent-border` 边，`danger` 用实心 `danger` 底；两者都不加 `surface-raised*` 阴影/高光，也不叠 `.theme-hover` 纹理。主按钮文字仍用 `--primary-button-text`，悬停时可通过 `primaryButtonHoverText` 覆盖。
-| `secondary` | 次操作（描边） | 弹窗「取消/返回」、表单备用路径、设置页「选择/更改」 | 图标工具栏、纯链接、同一弹窗第二个主操作 |
+| `soft` | 中性实底，弱描边 | 直接放在页面背景上的次操作，如设置重置、页面空态重试 | 弹窗、卡片、纯图标 |
+| `secondary` | 次操作（描边） | 弹窗「取消/返回」、卡片内次操作 | 图标工具栏、纯链接、同一弹窗第二个主操作 |
 | `ghost` | 工具操作 | 工具栏图标、切换/筛选（`active`）、面板头关闭、内联链接式动作 | 弹窗底部取消、最终危险确认 |
 | `danger` | 危险确认 | 最终确认：`ConfirmDialog` 或自定义确认弹窗 | 入口按钮、行内删除、批量条触发 |
 | `ghost-danger` | 危险入口 | 行/卡/批量条的删除入口（不在内容 modal 内），后面必须接确认 | 最终确认、非破坏性「清除」 |
 
-选型顺序：破坏性？→ 最终确认 `danger`，否则 `ghost-danger`；非破坏 → 主操作 `primary`（每个可见区域最多 1 个）→ 弹窗/表单/设置里的次操作 `secondary` → 其余 `ghost`。
+选型顺序：破坏性？→ 最终确认 `danger`，否则 `ghost-danger`；非破坏 → 主操作 `primary`（每个可见区域最多 1 个）→ 页面背景上的次操作 `soft`，弹窗和卡片内的次操作 `secondary` → 其余 `ghost`。
 
 
 ### 尺寸与形状
@@ -168,6 +170,7 @@
 |---|---|---|---|
 | `primary` | ✓ | — | — |
 | `secondary` | ✓ | — | — |
+| `soft` | ✓ | — | — |
 | `ghost` | ✓ | ✓ | ✓ |
 | `danger` | ✓ | — | — |
 | `ghost-danger` | ✓ | — | ✓ |
@@ -175,7 +178,7 @@
 - 状态：default / hover / disabled 由 variant 定义；`active` 只用于 `ghost`（工具栏切换/持久选中），`danger` / `ghost-danger` 是动作，不能持续选中。内置主题未配置 `fx.hover`，悬停时只保留原有填充。
 - loading 不单独做 variant：主/危险操作里放 `Spinner`，不要让按钮在异步中静默。
 - 业务组件不要手写 `<button>` 做图标/文字操作，用 `Button`；原生 `<button>` 只允许基础控件实现、窗口 chrome、编辑器嵌入工具栏和自绘复合控件（行 / chip / checkbox / 色板）。
-- `secondary` 不做纯图标；纯图标用 `ghost`，危险图标用 `ghost-danger`。
+- `secondary` 和 `soft` 不做纯图标；纯图标用 `ghost`，危险图标用 `ghost-danger`。
 - `primary` 要有文字标签；一个可见区域最多一个。
 - 图标按钮带 `aria-label` + `title`。
 - 破坏性操作必须走确认：`ghost-danger` 触发 → `danger` 确认；不要把 `danger` 直接当入口。内容 modal 内不放删除入口（见「弹窗」一节）。
@@ -229,7 +232,7 @@
 | 单输入弹窗 | `PromptModal`，用于 `RenameModal`、`CreateCollectionModal`、`CreateGroupModal` 和 `CreateNoteModal`。标题旁用 `RenameButton`，日记用 `DiaryRenameModal` 支持取消命名。 |
 | 确认 | `ConfirmDialog` |
 | 下拉菜单 | `DropdownMenu` / `DropdownMenuItem` / `DropdownMenuDivider` |
-| 右键菜单 | `ContextMenu` + `useContextMenu()`（`MenuItem[]`）。选择图标时，收藏集用 `useIconPicker`，笔记库用 `useVaultIconPicker`，共用 `CollectionIconPicker` 和 `CollectionIcon`。 |
+| [右键菜单](context-menus.md) | 用 `menuGroups` 组合导航、业务操作、引用和危险项，遵循链接中的命名与图标表。`ContextMenu` + `useContextMenu()`（`MenuItem[]`）。选择图标时，收藏集用 `useIconPicker`，笔记库用 `useVaultIconPicker`，共用 `CollectionIconPicker` 和 `CollectionIcon`。 |
 | 颜色选择 | `ColorSwatchPicker` / `buildColorMenuItem` |
 | 悬浮提示 | 每窗一个 `TooltipLayer`，复用 `FloatingTooltip`。Button 用 `title`，DOM 仅用 `data-tooltip`，快捷键用 `shortcutTitle`。图表自行定位。 |
 

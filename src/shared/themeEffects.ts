@@ -6,7 +6,7 @@
 // patterns are pure generators: a new look is a new kind (one function + one
 // line in the docs), not a new stylesheet.
 
-import { taper } from "./themeEngravings";
+import { arcLightSvg, taper } from "./themeEngravings";
 import { isHexColor, rgbaFromHex } from "./themeColor";
 import type { ColorModeName } from "./themes";
 
@@ -317,17 +317,13 @@ function highlightTile(spec: HighlightSpec, accent: string): { image: string; si
   return { image: svgUrl(svg), size: `${pitch}px ${pitch}px` };
 }
 
-// Keep each photo at or below native size at QHD. Opacity controls the
-// base-colour veil, so a higher value gives quieter highlights.
+// Bottom-right artwork. Raster photos use a base-colour veil, while
+// transparent drawings can fade directly into the page.
 const photoPatterns = {
-  pulse: (mode: ColorModeName) => ({
-    image: mode === "dark"
-      ? new URL("../assets/themes/pulse-dark.png", import.meta.url)
-      : new URL("../assets/themes/pulse-light.png", import.meta.url),
-    width: "min(60vw, 108vh)",
-    ratio: 1024 / 1536,
-    opacity: mode === "dark" ? 0.61 : 0.52,
-    fadeEnd: "68%",
+  arcLight: (mode: ColorModeName, accent: string): PatternLayer => ({
+    images: [svgUrl(arcLightSvg(mode, accent))],
+    sizes: ["min(60vw, 108vh) auto"],
+    repeats: ["no-repeat"],
   }),
   dunes: (mode: ColorModeName) => ({
     image: mode === "dark"
@@ -401,7 +397,9 @@ function isPhoto(spec: NonNullable<ThemeFx["pattern"]>): spec is { kind: keyof t
 export function patternLayer(spec: ThemeFx["pattern"], accent: string, mode: ColorModeName): PatternLayer | null {
   if (!spec) return null;
   if (isPhoto(spec)) {
-    const { image, width, ratio, opacity, fadeEnd } = photoPatterns[spec.kind](mode);
+    const artwork = photoPatterns[spec.kind](mode, accent);
+    if ("images" in artwork) return artwork;
+    const { image, width, ratio, opacity, fadeEnd } = artwork;
     const size = `${width} calc(${width} * ${ratio})`;
     const base = "rgb(var(--c-base))";
     const veil = `rgb(var(--c-base) / ${opacity})`;

@@ -13,7 +13,7 @@ export function useIconPicker() {
   const { t } = useT();
   const [target, setTarget] = useState<{ value?: string; pick: (id: string) => void } | null>(null);
   const menuItem = (value: string | undefined, pick: (id: string) => void): MenuItem => ({
-    label: t["collections.chooseIcon"],
+    label: t["menu.changeIcon"],
     icon: <Shapes size={14} />,
     onClick: () => setTarget({ value, pick }),
   });

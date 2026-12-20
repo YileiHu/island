@@ -1,3 +1,4 @@
+import { menuSeparator } from "../../lib/menuGroups";
 import { queryCapabilities } from "../../lib/objectViews";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { usePageScroll } from "../../lib/workspace/usePageScroll";
@@ -5,6 +6,8 @@ import { useObjectActions } from "../../lib/useObjectActions";
 import { useGrowthMilestone } from "../../lib/useGrowthMilestone";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
+  FilePlus2,
+  ListPlus,
   Gauge,
   Pencil,
   Plus,
@@ -288,11 +291,9 @@ function capabilityMenuItems(
     onDelete: (capability: GrowthCapability) => void;
   },
 ): MenuItem[] {
-  return [
-    ...actions.recordMenu("capability", capability),
-    { label: "", separator: true },
+  return actions.recordMenu("capability", capability, [
     {
-      label: t["growth.editCapability"],
+      label: t["menu.edit"],
       icon: <Pencil size={14} />,
       onClick: () => actions.onEdit(capability),
     },
@@ -301,24 +302,23 @@ function capabilityMenuItems(
       icon: <Gauge size={14} />,
       onClick: () => actions.onReview(capability),
     },
+    menuSeparator,
     {
       label: t["growth.addEvidence"],
-      icon: <Plus size={14} />,
+      icon: <FilePlus2 size={14} />,
       onClick: () => actions.onAddEvidence(capability),
     },
     {
       label: t["growth.tasks.new"],
-      icon: <Plus size={14} />,
+      icon: <ListPlus size={14} />,
       onClick: () => actions.onNewTask(capability),
     },
-    { label: "", separator: true },
-    {
-      label: t["menu.delete"],
-      icon: <Trash2 size={14} />,
-      danger: true,
-      onClick: () => actions.onDelete(capability),
-    },
-  ];
+  ], {
+    label: t["menu.delete"],
+    icon: <Trash2 size={14} />,
+    danger: true,
+    onClick: () => actions.onDelete(capability),
+  });
 }
 
 function CapabilityRow({

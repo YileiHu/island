@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type Ref, useEffect, useState } from "react";
 import {
   AlignCenter,
   AlignLeft,
@@ -6,18 +6,16 @@ import {
   AlignVerticalJustifyCenter,
   AlignVerticalJustifyEnd,
   AlignVerticalJustifyStart,
+  AtSign,
   Bold,
-  ExternalLink,
+  Image,
   StickyNote,
-  Link2,
-  RefreshCw,
-  Unlink,
 } from "lucide-react";
 import { useT } from "../../i18n";
+import { parseObjectUri } from "../../lib/objectLinks";
+import { objectKindIcon, objectKindLabel } from "../../lib/objects";
 import type { CanvasNode, CanvasTextAlign, CanvasVerticalAlign } from "../../lib/canvas/model";
-import { targetTitle } from "../../lib/canvas/targets";
 import CanvasDetailPanel, { CanvasColorField } from "./CanvasDetailPanel";
-import TargetIcon from "./TargetIcon";
 import SegmentedToggle from "../SegmentedToggle";
 import Button from "../Button";
 import { Textarea } from "../Input";
@@ -26,63 +24,73 @@ const FONT_SIZE_OPTIONS = [12, 14, 18, 24] as const;
 
 interface Props {
   node: CanvasNode;
+  notesRef: Ref<HTMLTextAreaElement>;
   onChangeText: (text: string) => void;
+  onPreviewText: (node: CanvasNode, text: string) => void;
+  onEndPreview: () => void;
   onChangeNotes: (notes: string) => void;
   onChangeColor: (color: string) => void;
   onChangeAlign: (align: CanvasTextAlign) => void;
   onChangeVAlign: (valign: CanvasVerticalAlign) => void;
   onChangeFontSize: (size: number) => void;
   onChangeBold: (bold: boolean) => void;
-  onChangeTarget: () => void;
-  onOpenTarget: () => void;
-  onUnlinkTarget: () => void;
   onClose: () => void;
 }
 
 export default function NodeDetailPanel({
   node,
+  notesRef,
   onChangeText,
+  onPreviewText,
+  onEndPreview,
   onChangeNotes,
   onChangeColor,
   onChangeAlign,
   onChangeVAlign,
   onChangeFontSize,
   onChangeBold,
-  onChangeTarget,
-  onOpenTarget,
-  onUnlinkTarget,
   onClose,
 }: Props) {
   const { t } = useT();
-  const [text, setText] = useState(node.text);
+  const ref = node.kind === "object" ? parseObjectUri(node.target.uri) : null;
+  const typeInfo = node.kind === "text" ? { icon: StickyNote, typeLabel: t["canvas.text"] }
+    : node.kind === "image" ? { icon: Image, typeLabel: t["insert.image"] }
+    : ref ? { icon: objectKindIcon(ref.kind), typeLabel: objectKindLabel(t, ref.kind) }
+    : { icon: AtSign, typeLabel: t["object.group"] };
+  const content = node.kind === "text" ? node.text : node.caption;
+  const [text, setText] = useState(content);
   const [notes, setNotes] = useState(node.notes);
 
   useEffect(() => {
-    setText(node.text);
-  }, [node.text]);
+    setText(content);
+  }, [content]);
 
   useEffect(() => {
     setNotes(node.notes);
   }, [node.notes]);
 
   const commitText = () => {
+    onEndPreview();
     const next = text.trim();
-    if (next !== node.text) onChangeText(next);
+    if (next !== content) onChangeText(next);
   };
   const commitNotes = () => {
     if (notes !== node.notes) onChangeNotes(notes);
   };
 
   return (
-    <CanvasDetailPanel icon={StickyNote} title={t["canvas.nodeDetail"]} onClose={onClose}>
+    <CanvasDetailPanel {...typeInfo} title={t["canvas.nodeDetail"]} onClose={onClose}>
       <div>
-        <label className="field-label">{t["canvas.text"]}</label>
+        <label className="field-label">{node.kind === "text" ? t["canvas.text"] : t["embed.caption"]}</label>
         <Textarea
           value={text}
           rows={3}
           spellCheck={false}
-          placeholder={t["canvas.textPlaceholder"]}
-          onChange={(event) => setText(event.target.value)}
+          placeholder={node.kind === "text" ? t["canvas.textPlaceholder"] : ""}
+          onChange={(event) => {
+            setText(event.target.value);
+            if (node.kind === "text") onPreviewText(node, event.target.value);
+          }}
           onBlur={commitText}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
@@ -94,7 +102,7 @@ export default function NodeDetailPanel({
         />
       </div>
 
-      <div>
+      {node.kind === "text" && <div>
         <label className="field-label">{t["canvas.textStyle"]}</label>
         <div className="grid grid-cols-2 gap-3">
           <div className="grid grid-cols-3 justify-items-center [&>button]:max-w-full">
@@ -177,65 +185,15 @@ export default function NodeDetailPanel({
             }))}
           />
         </div>
-      </div>
+      </div>}
 
       <CanvasColorField value={node.color} onChange={onChangeColor} />
 
       <div>
-        <div className="mb-1.5 flex min-h-6 items-center gap-1">
-          <span className="flex-1 text-caption font-medium text-tertiary">{t["canvas.target"]}</span>
-          {node.target && (
-            <>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                title={t["canvas.changeTarget"]}
-                aria-label={t["canvas.changeTarget"]}
-                onClick={onChangeTarget}
-              >
-                <RefreshCw size={13} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                title={t["canvas.unlinkTarget"]}
-                aria-label={t["canvas.unlinkTarget"]}
-                onClick={onUnlinkTarget}
-              >
-                <Unlink size={13} />
-              </Button>
-            </>
-          )}
-        </div>
-        {node.target ? (
-          <Button
-            variant="secondary"
-            size="xs"
-            className="min-h-9 w-full !gap-2 text-left"
-            title={targetTitle(node.target)}
-            aria-label={t["canvas.openTarget"] + " " + targetTitle(node.target)}
-            onClick={onOpenTarget}
-          >
-            <TargetIcon node={node} size={15} className="text-accent" />
-            <span className="line-clamp-2 min-w-0 flex-1 break-all">{targetTitle(node.target)}</span>
-            <ExternalLink size={13} className="shrink-0 text-muted" />
-          </Button>
-        ) : (
-          <Button
-            variant="secondary"
-            size="xs"
-            className="min-h-9 w-full border-dashed !gap-2"
-            onClick={onChangeTarget}
-          >
-            <Link2 size={15} />
-            {t["canvas.linkTarget"]}
-          </Button>
-        )}
-      </div>
-
-      <div>
         <label className="field-label">{t["canvas.notes"]}</label>
         <Textarea
+          ref={notesRef}
+          aria-label={t["canvas.notes"]}
           value={notes}
           rows={4}
           spellCheck={false}

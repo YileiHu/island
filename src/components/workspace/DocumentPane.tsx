@@ -206,7 +206,6 @@ export default function DocumentPane({
             onBackToLibrary={backToLibrary}
             onClose={close}
             onRenamed={(path, title) => updateDoc(tab.id, { path, title })}
-            onOpenTarget={objectActions.openBinding}
           />
         </Suspense>
       </div>
@@ -223,7 +222,7 @@ export default function DocumentPane({
         ) : (
           <>
             <p className="text-body text-secondary">{t["pdf.reader.missing"]}</p>
-            <Button variant="secondary" size="sm" onClick={close}>
+            <Button variant="soft" size="sm" onClick={close}>
               {t["editor.closeTab"]}
             </Button>
           </>

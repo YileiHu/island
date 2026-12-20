@@ -1,3 +1,4 @@
+import { menuGroups, menuSeparator } from "../../lib/menuGroups";
 import { useDelayedLoading } from "../../lib/useTidePhase";
 import { useObjectActions } from "../../lib/useObjectActions";
 import { preloadOnHover } from "../../lib/documentPreload";
@@ -11,7 +12,7 @@ import {
   ListTodo,
   LocateFixed,
   Lock,
-  Pencil,
+  TextCursorInput,
   Star,
   Trash2,
 } from "lucide-react";
@@ -456,11 +457,12 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
   const entryMenuItems = useCallback((entry: DiaryEntrySummary): MenuItem[] => {
     const isStarred = starred.has(entry.date);
     const hasTasks = tasksOnDate(tasks, entry.date).length > 0;
-    return [
-      ...(entry.date === today ? [] : splitMenu(makeNoteDoc(vaultPath, entry.path, entry.title, "diary"))),
+    const navigation = entry.date === today ? []
+      : splitMenu(makeNoteDoc(vaultPath, entry.path, entry.title, "diary")).navigation;
+    return menuGroups(navigation, [
       {
         label: t["menu.rename"],
-        icon: <Pencil size={14} />,
+        icon: <TextCursorInput size={14} />,
         onClick: () => setRenameTarget(entry),
       },
       {
@@ -485,16 +487,14 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
             onClick: () => setTaskDay(entry.date),
           }]
         : []),
-      { label: "", separator: true },
-      ...noteBaseMenuItems(entry, { showInExplorer: t["menu.showInExplorer"] }),
-      { label: "", separator: true },
+    ], noteBaseMenuItems(entry, { showInExplorer: t["menu.showInExplorer"] }), [
       {
         label: t["menu.moveToTrash"],
         icon: <Trash2 size={14} />,
         danger: true,
         onClick: () => setDeletingEntry(entry),
       },
-    ];
+    ]);
   }, [t, starred, setStar, tasks, splitMenu, today, vaultPath]);
 
   // The locate action only makes sense from the heatmap; a list row is already
@@ -505,7 +505,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
       icon: <LocateFixed size={14} />,
       onClick: () => selectEntryInList(entry),
     },
-    { label: "", separator: true },
+    menuSeparator,
     ...entryMenuItems(entry),
   ], [entryMenuItems, selectEntryInList, t]);
 
@@ -650,7 +650,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
             size="module"
             icon={<BookOpen size={32} className="text-faint" />}
             title={t["growth.diary.loadFailed"]}
-            actions={<Button variant="secondary" size="sm" onClick={refresh}>{t["growth.diary.retry"]}</Button>}
+            actions={<Button variant="soft" size="sm" onClick={refresh}>{t["growth.diary.retry"]}</Button>}
           />
         ) : contentPending ? (
           showBlockingSkeleton ? (

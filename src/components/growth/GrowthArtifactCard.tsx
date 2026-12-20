@@ -30,15 +30,11 @@ export default function GrowthArtifactCard({ artifact, onOpen, onEdit, onDelete 
   const kind = t[ARTIFACT_KIND_KEYS[artifact.kind]];
   const blurb = artifact.note.trim() || plainTextExcerpt(artifact.body, 110);
   const date = artifact.createdOn ?? localDateFromStamp(artifact.createdAt);
-  const menuItems: MenuItem[] = [
-    ...recordMenu("artifact", artifact),
-    {
-      label: t["growth.editArtifact"],
-      icon: <Pencil size={14} />,
-      onClick: () => onEdit(artifact),
-    },
-  ];
-  menuItems.push({
+  const menuItems: MenuItem[] = recordMenu("artifact", artifact, [{
+    label: t["menu.edit"],
+    icon: <Pencil size={14} />,
+    onClick: () => onEdit(artifact),
+  }], {
     label: t["menu.delete"],
     icon: <Trash2 size={14} />,
     danger: true,

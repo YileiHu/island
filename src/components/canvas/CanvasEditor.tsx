@@ -1,5 +1,12 @@
+import { menuSeparator } from "../../lib/menuGroups";
+import { shortcutTitle } from "../../lib/useShortcuts";
+import { Hand, MousePointer2, StickyNote, Bookmark, ImagePlus, AtSign } from "lucide-react";
+import { normalizePath } from "../../lib/paths";
+import { vaultFileUrl } from "../editor/assetUrl";
+import ImageViewer from "../ImageViewer";
+import { isBoardImage, newCanvasId, type TextNode } from "../../lib/canvas/model";
+import type { ElementSize } from "../useElementSize";
 import { useObjectActions } from "../../lib/useObjectActions";
-import { objectKey } from "../../lib/objects";
 import { parseObjectUri } from "../../lib/objectLinks";
 import { useVaultLock } from "../../lib/vaultLock";
 import type { CanvasParser } from "../../lib/canvas/parseCache";
@@ -14,12 +21,19 @@ import {
   AlignStartHorizontal,
   AlignStartVertical,
   AlignVerticalSpaceBetween,
+  ArrowLeftFromLine,
+  ArrowRightToLine,
+  ArrowRightLeft,
+  ExternalLink,
+  Route,
+  TextCursorInput,
   BookmarkPlus,
   BoxSelect,
+  Clipboard,
   Copy,
-  ExternalLink,
+  CopyPlus,
+  Scissors,
   Frame,
-  Link2,
   Maximize2,
   PanelRight,
   Pencil,
@@ -27,7 +41,6 @@ import {
   Spline,
   Trash2,
   TriangleAlert,
-  Unlink,
   Weight,
   X,
 } from "lucide-react";
@@ -49,19 +62,23 @@ import { useToolbarContribution, type ToolbarContribution } from "../toolbar/Too
 import { buildColorMenuItem } from "../ColorPicker";
 import type { MenuItem } from "../ContextMenu";
 import Button from "../Button";
-import { ToolbarRelationsButton, ToolbarGroup, ToolbarSplitButton, ToolbarCreateButton } from "../ToolbarControls";
+import { ToolbarRelationsButton, ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
 import EmptyState from "../EmptyState";
 import Modal from "../Modal";
 import TideLoader from "../TideLoader";
 import SaveStatus, { type SaveProgress } from "../SaveStatus";
 import {
   DEFAULT_EDGE_LABEL_POSITION,
-  DEFAULT_EDGE_WIDTH,
+  MAX_EDGE_BENDS,
+  normalizeEdgeStyle,
   DEFAULT_GROUP_HEIGHT,
   DEFAULT_GROUP_WIDTH,
-  DEFAULT_LINE_STYLE,
+  EDGE_PATHS,
+  EDGE_ENDS,
   EDGE_WIDTHS,
   LINE_STYLES,
+  MIN_NODE_HEIGHT,
+  MIN_NODE_WIDTH,
   NODE_HEIGHT,
   NODE_WIDTH,
   clampGroupHeight,
@@ -81,7 +98,9 @@ import {
   addEdge,
   addGroup,
   addNode,
-  duplicateNodes,
+  copySelection,
+  insertFragment,
+  type CanvasFragment,
   findEdge,
   findGroup,
   findNode,
@@ -92,13 +111,15 @@ import {
   updateEdge,
   updateGroup,
   updateGroups,
-  updateNode,
   updateNodes,
   type CanvasEdgePatch,
   type CanvasGroupPatch,
   type CanvasNodePatch,
   type NodeMove,
 } from "../../lib/canvas/graph";
+import { readClipboard } from "../../lib/readClipboard";
+import { readCanvasFragment, writeCanvasClipboard } from "../../lib/canvas/clipboard";
+import { cardSize, updateSizedNode } from "../../lib/canvas/cardSize";
 import {
   emptyHistory,
   recordHistory,
@@ -106,7 +127,6 @@ import {
   undoHistory,
   type CanvasHistory,
 } from "../../lib/canvas/history";
-import { targetTitle } from "../../lib/canvas/targets";
 import {
   alignNodes,
   distributeNodes,
@@ -116,7 +136,7 @@ import {
 import BoardFlow, { type BoardInsertPosition, type FocusRequest } from "./BoardFlow";
 import type { NodeBounds } from "./nodes/BoardNode";
 import NodeDetailPanel from "./NodeDetailPanel";
-import EdgeDetailPanel, { EDGE_WIDTH_LABEL_KEYS } from "./EdgeDetailPanel";
+import EdgeDetailPanel, { EDGE_WIDTH_LABEL_KEYS, LINE_STYLE_KEYS } from "./EdgeDetailPanel";
 import FrameDetailPanel from "./FrameDetailPanel";
 import SelectionToolbar from "./SelectionToolbar";
 import { ObjectPickerModal } from "../ObjectPicker";
@@ -136,7 +156,6 @@ interface Props {
   onBackToLibrary: () => void;
   onClose: () => void;
   onRenamed: (path: string, title: string) => void;
-  onOpenTarget: (target: CanvasTarget) => void;
 }
 
 function sameSet(previous: Set<string>, next: string[]): boolean {
@@ -161,7 +180,6 @@ export default function CanvasEditor({
   onBackToLibrary,
   onClose,
   onRenamed,
-  onOpenTarget,
 }: Props) {
   const { t } = useT();
   const showToast = useToast();
@@ -170,6 +188,7 @@ export default function CanvasEditor({
 
   const session = useCanvasSession();
   const [status, setStatus] = useState<Status>("loading");
+  const [gridPreview, setGridPreview] = useState<number | null>(null);
   const [doc, setDoc] = useState<CanvasDoc | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saveProgress, setSaveProgress] = useState<SaveProgress>(null);
@@ -179,15 +198,44 @@ export default function CanvasEditor({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<Set<string>>(() => new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<CanvasNode | null>(null);
+  const previewText = useCallback((node: CanvasNode, text: string) => {
+    if (node.kind === "text") setPreview({ ...node, text, ...cardSize(node, text) });
+  }, []);
+  const [notesRequest, setNotesRequest] = useState<string | null>(null);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
   const [detailOpen, setDetailOpen] = useState(session.detailOpen);
   useEffect(() => {
     if (status === "ready") Object.assign(session, { nodes: selectedIds, edges: selectedEdgeIds, detailOpen });
   }, [status, selectedIds, selectedEdgeIds, detailOpen, session]);
-  const [targetPickerOpen, setTargetPickerOpen] = useState(false);
-  const [presetForSave, setPresetForSave] = useState<CanvasNode | null>(null);
+  const [picker, setPicker] = useState<BoardInsertPosition>();
+  const [image, setImage] = useState<string>();
+  const activePath = useRef(canvasPath);
+  useEffect(() => {
+    activePath.current = canvasPath;
+    setPicker(undefined);
+    setImage(undefined);
+    return () => { activePath.current = ""; };
+  }, [canvasPath]);
+  const [presetForSave, setPresetForSave] = useState<TextNode | null>(null);
   const [presetForRename, setPresetForRename] = useState<CanvasPreset | null>(null);
   const [presetForDelete, setPresetForDelete] = useState<CanvasPreset | null>(null);
-  const [drawGroupMode, setDrawGroupMode] = useState(false);
+  const [tool, setTool] = useState<"select" | "pan" | "text" | "frame">("select");
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const chooseTool = (next: typeof tool) => {
+    setPresetsOpen(false);
+    setTool(next);
+    rootRef.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (!presetsOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!toolsRef.current?.contains(event.target as Node)) setPresetsOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss, true);
+    return () => document.removeEventListener("pointerdown", dismiss, true);
+  }, [presetsOpen]);
   const [groupForRename, setGroupForRename] = useState<CanvasGroup | null>(null);
   const [fitSignal, setFitSignal] = useState(0);
   const [insertSignal, setInsertSignal] = useState(0);
@@ -380,11 +428,12 @@ export default function CanvasEditor({
   const insertAt = useCallback((position: BoardInsertPosition) => {
     const current = docRef.current;
     if (!current) return;
-    const cascade = (insertCountRef.current % 5) * 24;
+    setTool("select");
+    const cascade = tool === "text" ? 0 : (insertCountRef.current % 5) * 24;
     insertCountRef.current += 1;
     const node = createNode({
-      x: Math.round(position.x - NODE_WIDTH / 2 + cascade),
-      y: Math.round(position.y - NODE_HEIGHT / 2 + cascade),
+      x: Math.round(position.x - MIN_NODE_WIDTH / 2 + cascade),
+      y: Math.round(position.y - MIN_NODE_HEIGHT / 2 + cascade),
     });
     const next = addNode(current, node);
     applyDoc(next);
@@ -393,7 +442,7 @@ export default function CanvasEditor({
     setEditingId(node.id);
     setDetailOpen(true);
     requestFocus(next, node.id);
-  }, [applyDoc, requestFocus]);
+  }, [applyDoc, requestFocus, tool]);
 
   const insertPreset = useCallback((preset: CanvasPreset, position: BoardInsertPosition) => {
     const current = docRef.current;
@@ -429,7 +478,7 @@ export default function CanvasEditor({
     setSelectedIds(new Set([group.id]));
     setSelectedEdgeIds(new Set());
     setEditingId(null);
-    setDrawGroupMode(false);
+    setTool("select");
   }, [applyDoc]);
 
   const insertGroupAt = useCallback((position: BoardInsertPosition) => {
@@ -479,7 +528,7 @@ export default function CanvasEditor({
     applyDoc(updateGroup(current, group.id, { name: trimmed }));
   }, [applyDoc]);
 
-  const savePreset = useCallback((node: CanvasNode, name: string) => {
+  const savePreset = useCallback((node: TextNode, name: string) => {
     setSetting("canvas_presets", [...values.canvas_presets, presetFromNode(node, name)]);
   }, [setSetting, values.canvas_presets]);
 
@@ -494,7 +543,7 @@ export default function CanvasEditor({
     openContextMenu(event, [
       {
         label: t["menu.rename"],
-        icon: <Pencil size={14} />,
+        icon: <TextCursorInput size={14} />,
         onClick: () => setPresetForRename(preset),
       },
       {
@@ -512,8 +561,8 @@ export default function CanvasEditor({
     if (!current) return;
     const node = findNode(current, id);
     const nextText = text.trim();
-    if (!node || node.text === nextText) return;
-    applyDoc(updateNode(current, id, { text: nextText }));
+    if (node?.kind !== "text" || node.text === nextText) return;
+    applyDoc(updateSizedNode(current, id, { text: nextText }));
   }, [applyDoc]);
 
   const moveEdgeLabel = useCallback((id: string, position: number) => {
@@ -538,18 +587,33 @@ export default function CanvasEditor({
     if (next !== current) applyDoc(next);
   }, [applyDoc]);
 
-  const duplicateOne = useCallback((id: string) => {
+  const insertCopy = useCallback((fragment: CanvasFragment, position?: BoardInsertPosition) => {
     const current = docRef.current;
     if (!current) return;
-    const node = findNode(current, id);
-    if (!node) return;
-    const result = duplicateNodes(current, [{ id, x: node.x + 24, y: node.y + 24 }]);
-    if (!result) return;
+    const result = insertFragment(current, fragment, position);
     applyDoc(result.doc);
-    setSelectedIds(new Set(result.ids));
+    setSelectedIds(result.ids);
     setSelectedEdgeIds(new Set());
     setEditingId(null);
+    setTool("select");
   }, [applyDoc]);
+
+  // Async previews can change size without a user edit. Keep geometry current
+  // for alignment, grouping and the next save, without creating undo entries.
+  const measureObjects = useCallback((sizes: ReadonlyMap<string, ElementSize>) => {
+    const current = docRef.current;
+    if (!current) return;
+    let changed = false;
+    const nodes = current.nodes.map(node => {
+      const size = node.kind === "object" && sizes.get(node.id);
+      if (!size || (node.width === size.width && node.height === size.height)) return node;
+      changed = true;
+      return { ...node, ...size };
+    });
+    if (!changed) return;
+    docRef.current = { ...current, nodes };
+    setDoc(docRef.current);
+  }, []);
 
   const resizeEnd = useCallback((id: string, bounds: NodeBounds) => {
     const current = docRef.current;
@@ -560,7 +624,12 @@ export default function CanvasEditor({
         node.x === bounds.x && node.y === bounds.y
         && node.width === bounds.width && node.height === bounds.height
       ) return;
-      applyDoc(updateNode(current, id, bounds));
+      if (node.kind === "object") return;
+      if (node.kind === "image") return applyDoc(updateSizedNode(current, id, bounds));
+      const manualMinHeight = bounds.height === node.height
+        ? node.manualMinHeight ?? MIN_NODE_HEIGHT
+        : bounds.height;
+      applyDoc(updateSizedNode(current, id, { ...bounds, manualMinHeight }));
       return;
     }
     const group = findGroup(current, id);
@@ -586,27 +655,33 @@ export default function CanvasEditor({
       targetHandle: connection.targetHandle,
       label: "",
       labelPosition: DEFAULT_EDGE_LABEL_POSITION,
-      strokeWidth: DEFAULT_EDGE_WIDTH,
-      lineStyle: DEFAULT_LINE_STYLE,
+      ...values.canvas_edge_style,
     }));
-  }, [applyDoc]);
+  }, [applyDoc, values.canvas_edge_style]);
 
   const patchNode = useCallback((id: string, patch: CanvasNodePatch) => {
     const current = docRef.current;
     if (!current) return;
-    applyDoc(updateNode(current, id, patch));
+    applyDoc(updateSizedNode(current, id, patch));
   }, [applyDoc]);
 
   const patchEdge = useCallback((id: string, patch: CanvasEdgePatch) => {
     const current = docRef.current;
     if (!current) return;
+    if (patch.bends && patch.bends.length > MAX_EDGE_BENDS) {
+      showToast(t["canvas.tooManyBends"], "error");
+      return;
+    }
     const edge = findEdge(current, id);
     if (!edge) return;
     const unchanged = (Object.keys(patch) as (keyof CanvasEdgePatch)[])
       .every((key) => edge[key] === patch[key]);
     if (unchanged) return;
     applyDoc(updateEdge(current, id, patch));
-  }, [applyDoc]);
+    if (Object.keys(patch).some((key) => key in values.canvas_edge_style)) {
+      setSetting("canvas_edge_style", normalizeEdgeStyle({ ...edge, ...patch }));
+    }
+  }, [applyDoc, setSetting, values.canvas_edge_style, showToast, t]);
 
   const patchFrame = useCallback((id: string, patch: CanvasGroupPatch) => {
     const current = docRef.current;
@@ -620,50 +695,148 @@ export default function CanvasEditor({
   }, [applyDoc]);
 
   const allowObjects = !useVaultLock().isLocked(vaultPath);
-  const { catalog, showRelations, isPrivateRoot, privateNavigation } = useObjectActions();
+  const { lookup, showRelations, isPrivateRoot, openTarget: openObject, privateNavigation } = useObjectActions();
   const publicBoard = allowObjects && !isPrivateRoot(vaultPath);
-  // Binding labels follow renames. Never feed derived titles back to history,
-  // node text or the serialized document.
-  const displayDoc = useMemo(() => {
-    if (!doc || !allowObjects || !doc.nodes.some(node => node.target?.kind === "object")) return doc;
-    return { ...doc, nodes: doc.nodes.map(node => {
-      const target = node.target;
-      if (target?.kind !== "object") return node;
-      const ref = parseObjectUri(target.uri);
-      const title = ref && "uid" in ref ? catalog.get(objectKey(ref))?.title ?? t["global.missing"] : target.title;
-      return title === target.title ? node : { ...node, target: { ...target, title } };
-    }) };
-  }, [doc, allowObjects, catalog, t]);
+  // Repeated pastes at the same viewport center should stay individually selectable.
+  const place = useCallback((position: BoardInsertPosition, width: number, height: number) => {
+    let x = Math.round(position.x - width / 2);
+    let y = Math.round(position.y - height / 2);
+    const nodes = docRef.current?.nodes ?? [];
+    for (let i = 0; i < 12 && nodes.some(node => Math.abs(node.x - x) < 8 && Math.abs(node.y - y) < 8); i++) {
+      x += 28;
+      y += 28;
+    }
+    return { x, y };
+  }, []);
 
-  const applyTarget = useCallback((target: CanvasTarget, position?: BoardInsertPosition, nodeId?: string) => {
-    if (!allowObjects) return;
-    setTargetPickerOpen(false);
+  const placeObject = useCallback((target: CanvasTarget, position: BoardInsertPosition) => {
+    setPicker(undefined);
     const current = docRef.current;
-    if (!current) return;
-    if (position && !nodeId) {
-      const node = createNode({ x: position.x - NODE_WIDTH / 2, y: position.y - NODE_HEIGHT / 2, target, text: targetTitle(target) });
-      applyDoc(addNode(current, node));
+    if (!allowObjects || !current) return;
+    const id = newCanvasId();
+    applyDoc(addNode(current, {
+      id, kind: "object", display: "preview", target, caption: "", notes: "", color: "",
+      width: NODE_WIDTH, height: NODE_HEIGHT, ...place(position, NODE_WIDTH, NODE_HEIGHT),
+    }));
+    setSelectedIds(new Set([id]));
+    setSelectedEdgeIds(new Set());
+  }, [applyDoc, allowObjects, place]);
+
+  const center = useCallback(() => {
+    const view = docRef.current?.viewport ?? { x: 0, y: 0, zoom: 1 };
+    const pane = rootRef.current?.querySelector(".react-flow") ?? rootRef.current;
+    return {
+      x: ((pane?.clientWidth ?? 0) / 2 - view.x) / view.zoom,
+      y: ((pane?.clientHeight ?? 0) / 2 - view.y) / view.zoom,
+    };
+  }, []);
+
+  const insertImages = useCallback(async (position: BoardInsertPosition, files?: File[]) => {
+    const nodes: CanvasNode[] = [];
+    for (const file of files ?? [null]) {
+      try {
+        if (canvasPath !== activePath.current) return;
+        const ext = file?.type === "image/x-icon" ? "ico"
+          : file?.type.split("/")[1]?.split("+")[0] || file?.name.split(".").pop() || "";
+        if (file && file.size > 25 * 1024 * 1024) throw Error("FILE_TOO_LARGE");
+        if (file && !isBoardImage("attachments/image." + ext)) throw Error("INVALID_IMAGE");
+        const src = file
+          ? await window.desktop.saveAttachment(vaultPath, ext, await file.arrayBuffer())
+          : await window.desktop.pickAttachment(vaultPath);
+        if (!src) return;
+        if (!isBoardImage(src)) throw Error("INVALID_IMAGE");
+        const bitmap = new Image();
+        bitmap.src = vaultFileUrl(vaultPath, src, vaultPath);
+        await bitmap.decode();
+        const scale = Math.min(480 / bitmap.naturalWidth, 360 / bitmap.naturalHeight, 1);
+        const width = Math.max(120, Math.round(bitmap.naturalWidth * scale));
+        const height = Math.max(44, Math.round(bitmap.naturalHeight * scale));
+        nodes.push({
+          kind: "image", src, id: newCanvasId(), width, height, target: null,
+          ...place({ x: position.x + nodes.length * 32, y: position.y + nodes.length * 32 }, width, height),
+          color: "", notes: "", caption: "",
+        });
+      } catch {
+        showToast(t["image.failed"], "error");
+      }
+    }
+    const current = docRef.current;
+    if (!current || !nodes.length || canvasPath !== activePath.current) return;
+    applyDoc({ ...current, nodes: [...current.nodes, ...nodes] });
+    setSelectedIds(new Set(nodes.map(node => node.id)));
+    setSelectedEdgeIds(new Set());
+  }, [canvasPath, vaultPath, showToast, t, applyDoc, place]);
+
+  const pastePointRef = useRef<(() => BoardInsertPosition | null) | null>(null);
+  const lastPaste = useRef<{ point: BoardInsertPosition; count: number; path: string; source: string } | null>(null);
+
+  const pasteData = useCallback(async (data: DataTransfer, point: BoardInsertPosition) => {
+    if (!allowObjects || status !== "ready" || activePath.current !== canvasPath) return;
+    const snapshot = readCanvasFragment(data, vaultPath);
+    if (snapshot === "unavailable") return showToast(t["canvas.clipboardUnavailable"], "error");
+    const files = Array.from(data.files).filter(file => file.type.startsWith("image/"));
+    const text = data.getData("text/plain").replace(/\r\n?/g, "\n");
+    const uri = text.trim();
+    if (!snapshot && !files.length && !uri) return;
+    const source = snapshot?.token ?? (files.length ? files.map(file => file.name + file.size).join() : text);
+    const last = lastPaste.current;
+    const count = last && last.path === canvasPath && last.source === source
+      && last.point.x === point.x && last.point.y === point.y ? last.count + 1 : 0;
+    lastPaste.current = { point, count, path: canvasPath, source };
+    const position = { x: point.x + count * 24, y: point.y + count * 24 };
+    const resolveLink = async (link: string) => {
+      const entry = await lookup(link);
+      if (!entry || activePath.current !== canvasPath) return;
+      if (entry.hint && normalizePath(entry.hint.path) === normalizePath(canvasPath)) {
+        showToast(t["canvas.selfPaste"], "error");
+        return;
+      }
+      return entry;
+    };
+    if (snapshot) {
+      const { fragment } = snapshot;
+      // A board referenced on the source board may itself be the destination.
+      if (snapshot.board !== normalizePath(canvasPath)) {
+        const links = new Set(fragment.nodes.flatMap(node =>
+          node.kind === "object" && parseObjectUri(node.target.uri)?.kind === "canvas" ? [node.target.uri] : []));
+        for (const link of links) {
+          if (!await resolveLink(link)) return;
+        }
+      }
+      insertCopy(fragment, position);
+    } else if (files.length) {
+      await insertImages(position, files);
+    } else if (parseObjectUri(uri)) {
+      const entry = await resolveLink(uri);
+      if (!entry) return;
+      placeObject({ kind: "object", uri, title: entry.title }, position);
+    } else {
+      const current = docRef.current;
+      if (!current) return;
+      const node = createNode({ text });
+      const size = cardSize(node);
+      applyDoc(addNode(current, { ...node, ...size, ...place(position, size.width, size.height) }));
       setSelectedIds(new Set([node.id]));
       setSelectedEdgeIds(new Set());
-      return;
     }
-    const id = nodeId ?? (selectedIds.size === 1 ? [...selectedIds][0] : undefined);
-    if (!id) return;
-    const node = findNode(current, id);
-    if (!node) return;
-    const patch: CanvasNodePatch = { target };
-    if (!node.text.trim()) patch.text = targetTitle(target);
-    applyDoc(updateNode(current, id, patch));
-  }, [applyDoc, selectedIds, allowObjects]);
+    setTool("select");
+  }, [allowObjects, status, canvasPath, vaultPath, showToast, t, lookup, insertCopy, insertImages, placeObject, applyDoc, place]);
+
+  function paste(event: React.ClipboardEvent<HTMLDivElement>) {
+    if (status !== "ready" || !event.currentTarget.contains(event.target as Node)
+      || (event.target as HTMLElement).closest("input, textarea, select, [contenteditable=true]")) return;
+    event.preventDefault();
+    void pasteData(event.clipboardData, pastePointRef.current?.() ?? center());
+  }
 
   const openTarget = useCallback((id: string) => {
     const current = docRef.current;
     if (!current) return;
     const node = findNode(current, id);
-    if (!allowObjects || !node?.target) return;
-    if (!publicBoard && node.target.kind === "object") void privateNavigation.openTarget(node.target.uri);
-    else onOpenTarget(node.target);
-  }, [onOpenTarget, allowObjects, publicBoard, privateNavigation]);
+    if (!allowObjects || node?.kind !== "object") return;
+    if (!publicBoard) void privateNavigation.openTarget(node.target.uri);
+    else void openObject(node.target.uri);
+  }, [openObject, allowObjects, publicBoard, privateNavigation]);
 
   const deleteIds = useCallback((ids: string[], edgeIds: string[]) => {
     const current = docRef.current;
@@ -682,6 +855,39 @@ export default function CanvasEditor({
     setEditingId(null);
   }, [applyDoc]);
 
+  const selectionCommand = useCallback(async (action: "copy" | "cut" | "duplicate", ids: string[]) => {
+    const current = docRef.current;
+    if (!current || !allowObjects || status !== "ready" || activePath.current !== canvasPath) return;
+    const fragment = copySelection(current, new Set(ids));
+    if (!fragment) return;
+    if (action === "duplicate") return insertCopy(fragment);
+    try {
+      const written = await writeCanvasClipboard(vaultPath, canvasPath, fragment, publicBoard);
+      if (action !== "cut" || !written || activePath.current !== canvasPath) return;
+      // Clipboard managers can strip HTML, leaving only plain text. Do not
+      // delete the source unless the paste path can recover this exact graph.
+      const saved = readCanvasFragment(await readClipboard(true), vaultPath);
+      if (activePath.current !== canvasPath) return;
+      if (!saved || saved === "unavailable" || saved.fragment !== fragment) {
+        return showToast(t["canvas.clipboardFailed"], "error");
+      }
+      // Never remove a newer edit while waiting for OS clipboard access.
+      if (docRef.current !== current) return showToast(t["canvas.cutChanged"], "error");
+      deleteIds([...fragment.nodes, ...fragment.groups].map(item => item.id), []);
+    } catch {
+      showToast(t["canvas.clipboardFailed"], "error");
+    }
+  }, [allowObjects, status, canvasPath, vaultPath, publicBoard, showToast, t, insertCopy, deleteIds]);
+
+  const duplicateBound = Object.values(values.shortcuts).includes("Ctrl+D");
+  const selectionMenu = useCallback((ids: string[]): MenuItem[] => [
+    { label: t["menu.cut"], shortcut: "Ctrl+X", icon: <Scissors size={14} />, onClick: () => selectionCommand("cut", ids) },
+    { label: t["menu.copy"], shortcut: "Ctrl+C", icon: <Copy size={14} />, onClick: () => selectionCommand("copy", ids) },
+    { label: t["canvas.duplicateCard"], shortcut: duplicateBound ? undefined : "Ctrl+D", icon: <CopyPlus size={14} />,
+      onClick: () => selectionCommand("duplicate", ids) },
+    menuSeparator,
+  ], [duplicateBound, selectionCommand, t]);
+
   const deleteSelection = useCallback(() => {
     deleteIds([...selectedIds], [...selectedEdgeIds]);
   }, [deleteIds, selectedEdgeIds, selectedIds]);
@@ -697,6 +903,14 @@ export default function CanvasEditor({
   }, []);
 
   const applyHistoryDoc = useCallback((next: CanvasDoc) => {
+    lastPaste.current = null;
+    // Undo restores edits, not stale bounds captured before a preview loaded.
+    const live = new Map(docRef.current?.nodes.map(node => [node.id, node]));
+    next = { ...next, nodes: next.nodes.map(node => {
+      const current = live.get(node.id);
+      if (node.kind !== "object" || current?.kind !== "object" || current.target.uri !== node.target.uri) return node;
+      return { ...node, width: current.width, height: current.height };
+    }) };
     revisionRef.current += 1;
     docRef.current = next;
     setDoc(next);
@@ -731,11 +945,14 @@ export default function CanvasEditor({
   }, [applyHistoryDoc]);
 
   const startEdit = useCallback((id: string) => {
+    const node = docRef.current && findNode(docRef.current, id);
+    if (node?.kind === "object") return openTarget(id);
+    if (node?.kind === "image") return setImage(vaultFileUrl(vaultPath, node.src, vaultPath));
     setEditingId(id);
     setSelectedIds(new Set([id]));
     setSelectedEdgeIds(new Set());
     setDetailOpen(true);
-  }, []);
+  }, [openTarget, vaultPath]);
 
   const fitView = useCallback(() => setFitSignal((value) => value + 1), []);
 
@@ -751,11 +968,26 @@ export default function CanvasEditor({
     startEdit(id);
   };
 
+  const insertObject = () => {
+    chooseTool("select");
+    setPicker(center());
+  };
+  const pickImage = () => {
+    chooseTool("select");
+    void insertImages(center());
+  };
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
-    if (target.closest("input, textarea, select, [contenteditable='true']")) return;
+    if (!event.currentTarget.contains(target) || target.closest("input, textarea, select, [contenteditable='true']")) return;
     const modifier = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
+    if (modifier && !event.altKey && !event.shiftKey && !event.nativeEvent.isComposing
+      && (key === "c" || key === "x" || (key === "d" && !duplicateBound)) && selectedIds.size) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) void selectionCommand(key === "c" ? "copy" : key === "x" ? "cut" : "duplicate", [...selectedIds]);
+      return;
+    }
     if (modifier && key === "s") {
       event.preventDefault();
       event.stopPropagation();
@@ -783,6 +1015,18 @@ export default function CanvasEditor({
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
 
+    if (status === "ready" && !event.nativeEvent.isComposing && !event.shiftKey && !event.repeat && !editingId) {
+      const commands: Record<string, () => void> = {
+        v: () => chooseTool("select"), h: () => chooseTool("pan"),
+        t: () => chooseTool("text"), f: () => chooseTool("frame"),
+        o: insertObject, i: pickImage,
+      };
+      if (Object.prototype.hasOwnProperty.call(commands, key)) {
+        event.preventDefault();
+        commands[key]();
+        return;
+      }
+    }
     switch (event.key) {
       case "Delete":
       case "Backspace":
@@ -803,8 +1047,8 @@ export default function CanvasEditor({
         }
         break;
       case "Escape":
-        if (drawGroupMode) {
-          setDrawGroupMode(false);
+        if (tool !== "select" || presetsOpen) {
+          chooseTool("select");
           break;
         }
         setSelectedIds(new Set());
@@ -834,6 +1078,16 @@ export default function CanvasEditor({
 
   const hasDetailTarget = selectedNode !== null || selectedEdge !== null || selectedFrame !== null;
   const detailVisible = detailOpen && hasDetailTarget;
+  useEffect(() => {
+    if (!notesRequest) return;
+    if (selectedNode?.id === notesRequest) notesRef.current?.focus();
+    setNotesRequest(null);
+  }, [notesRequest, selectedNode?.id]);
+
+  // Undo, reload and selection changes can unmount an input without a blur.
+  useEffect(() => {
+    setPreview(null);
+  }, [editingId, selectedNode?.id, viewKey, detailVisible]);
 
   const alignIds = useCallback((ids: string[], mode: AlignMode) => {
     const current = docRef.current;
@@ -876,9 +1130,10 @@ export default function CanvasEditor({
       const ids = wasSelected ? [...selectedIds] : [id];
       const edgeIds = wasSelected ? [...selectedEdgeIds] : [];
       openContextMenu(event, [
+        ...selectionMenu(ids),
         {
           label: t["canvas.renameGroup"],
-          icon: <Pencil size={14} />,
+          icon: <TextCursorInput size={14} />,
           onClick: () => setGroupForRename({ ...group }),
         },
         buildColorMenuItem(t, {
@@ -891,13 +1146,14 @@ export default function CanvasEditor({
             applyDoc(updateGroup(latest, id, { color }));
           },
         }),
+        menuSeparator,
         {
           label: ids.length + edgeIds.length > 1 ? t["canvas.deleteSelected"] : t["canvas.deleteGroup"],
           icon: <Trash2 size={14} />,
           danger: true,
           onClick: () => deleteIds(ids, edgeIds),
         },
-      ]);
+      ], { preserveFocus: true });
       return;
     }
     const node = findNode(current, id);
@@ -915,58 +1171,25 @@ export default function CanvasEditor({
     const multi = nodeIds.length > 1;
 
     const items: MenuItem[] = [
+      ...selectionMenu(selectionIds),
       {
-        label: t["canvas.editText"],
-        icon: <Pencil size={14} />,
+        label: node.kind === "text" ? t["canvas.editText"] : t["embed.open"],
+        icon: node.kind === "text" ? <Pencil size={14} /> : <ExternalLink size={14} />,
         onClick: () => startEdit(id),
       },
     ];
-    if (node.target) {
-      items.push(
-        {
-          label: t["canvas.openTarget"],
-          icon: <ExternalLink size={14} />,
-          onClick: () => openTarget(id),
-        },
-        {
-          label: t["canvas.changeTarget"],
-          icon: <Link2 size={14} />,
-          onClick: () => {
-            setSelectedIds(new Set([id]));
-            setSelectedEdgeIds(new Set());
-            setTargetPickerOpen(true);
-          },
-        },
-        {
-          label: t["canvas.unlinkTarget"],
-          icon: <Unlink size={14} />,
-          onClick: () => patchNode(id, { target: null }),
-        },
-      );
-    } else {
-      items.push({
-        label: t["canvas.linkTarget"],
-        icon: <Link2 size={14} />,
-        onClick: () => {
-          setSelectedIds(new Set([id]));
-          setSelectedEdgeIds(new Set());
-          setTargetPickerOpen(true);
-        },
-      });
-    }
     if (!multi) {
-      items.push({
-        label: t["canvas.duplicateCard"],
-        icon: <Copy size={14} />,
-        onClick: () => duplicateOne(id),
-      });
       items.push(buildColorMenuItem(t, {
         label: t["canvas.cardColor"],
         clearable: true,
         current: node.color,
         onSelect: (color) => patchNode(id, { color }),
       }));
-      items.push({
+      if (node.kind === "text") items.push({
+        label: t["canvas.fitContent"],
+        icon: <Maximize2 size={14} />,
+        onClick: () => patchNode(id, { manualMinHeight: null }),
+      }, {
         label: t["canvas.savePreset"],
         icon: <BookmarkPlus size={14} />,
         onClick: () => {
@@ -1002,7 +1225,7 @@ export default function CanvasEditor({
         ],
       });
     }
-    items.push({
+    items.push(menuSeparator, {
       label: selectionIds.length + edgeIds.length > 1
         ? t["canvas.deleteSelected"]
         : t["canvas.deleteCard"],
@@ -1010,9 +1233,9 @@ export default function CanvasEditor({
       danger: true,
       onClick: () => deleteIds(selectionIds, edgeIds),
     });
-    openContextMenu(event, items);
+    openContextMenu(event, items, { preserveFocus: true });
   }, [
-    alignIds, applyDoc, deleteIds, distributeIds, duplicateOne, openContextMenu, openTarget, patchNode,
+    alignIds, applyDoc, deleteIds, distributeIds, selectionMenu, openContextMenu, patchNode,
     showToast, selectedEdgeIds, selectedIds, startEdit, t, values.canvas_presets,
   ]);
 
@@ -1032,11 +1255,7 @@ export default function CanvasEditor({
         label: t["canvas.edgeColor"],
         clearable: true,
         current: edge.color,
-        onSelect: (color) => {
-          const latest = docRef.current;
-          if (!latest) return;
-          applyDoc(updateEdge(latest, id, { color }));
-        },
+        onSelect: (color) => patchEdge(id, { color }),
       }),
       {
         label: t["canvas.strokeWidth"],
@@ -1051,11 +1270,36 @@ export default function CanvasEditor({
         label: t["canvas.lineStyle"],
         icon: <Spline size={14} />,
         children: LINE_STYLES.map((style) => ({
-          label: style === "solid" ? t["canvas.lineSolid"] : t["canvas.lineDashed"],
+          label: t[LINE_STYLE_KEYS[style]],
           checked: edge.lineStyle === style,
           onClick: () => patchEdge(id, { lineStyle: style }),
         })),
       },
+      {
+        label: t["canvas.edgePath"],
+        icon: <Route size={14} />,
+        children: EDGE_PATHS.map((pathType) => ({
+          label: t[`canvas.edge.${pathType}`],
+          checked: edge.pathType === pathType,
+          onClick: () => patchEdge(id, { pathType }),
+        })),
+      },
+      menuSeparator,
+      ...(["sourceEnd", "targetEnd"] as const).map((key) => ({
+        label: t[`canvas.${key}`],
+        icon: key === "sourceEnd" ? <ArrowLeftFromLine size={14} /> : <ArrowRightToLine size={14} />,
+        children: EDGE_ENDS.map((value) => ({
+          label: t[`canvas.edge.${value}`],
+          checked: edge[key] === value,
+          onClick: () => patchEdge(id, { [key]: value }),
+        })),
+      })),
+      ...(edge.sourceEnd === edge.targetEnd ? [] : [{
+        label: t["canvas.swapEnds"],
+        icon: <ArrowRightLeft size={14} />,
+        onClick: () => patchEdge(id, { sourceEnd: edge.targetEnd, targetEnd: edge.sourceEnd }),
+      }]),
+      menuSeparator,
       {
         label: edgeIds.length > 1 ? t["canvas.deleteSelected"] : t["canvas.deleteEdge"],
         icon: <Trash2 size={14} />,
@@ -1064,7 +1308,7 @@ export default function CanvasEditor({
       },
     ];
     openContextMenu(event, items);
-  }, [applyDoc, deleteIds, openContextMenu, patchEdge, selectedEdgeIds, t]);
+  }, [deleteIds, openContextMenu, patchEdge, selectedEdgeIds, t]);
 
   const handlePaneContextMenu = useCallback((
     event: React.MouseEvent,
@@ -1075,17 +1319,26 @@ export default function CanvasEditor({
     const edgeIds = [...selectedEdgeIds];
     const items: MenuItem[] = [
       {
+        label: t["menu.paste"], shortcut: "Ctrl+V", icon: <Clipboard size={14} />,
+        onClick: () => readClipboard(true).then(data => pasteData(data, position))
+          .catch(() => showToast(t["menu.clipboardFailed"], "error")),
+      },
+      menuSeparator,
+      {
         label: t["canvas.addCard"],
         icon: <Plus size={14} />,
         onClick: () => insertAt(position),
       },
+      { label: t["canvas.insertObject"], icon: <AtSign size={14} />, onClick: () => setPicker(position) },
+      { label: t["canvas.insertImage"], icon: <ImagePlus size={14} />, onClick: () => void insertImages(position) },
       {
         label: t["canvas.addGroup"],
         icon: <Frame size={14} />,
         onClick: () => insertGroupAt(position),
       },
+      menuSeparator,
       {
-        label: t["canvas.selectAll"],
+        label: t["menu.selectAll"], shortcut: "Ctrl+A",
         icon: <BoxSelect size={14} />,
         onClick: selectAll,
       },
@@ -1096,16 +1349,16 @@ export default function CanvasEditor({
       },
     ];
     if (nodeIds.length + edgeIds.length > 0) {
-      items.push({
+      items.push(menuSeparator, {
         label: t["canvas.deleteSelected"],
         icon: <Trash2 size={14} />,
         danger: true,
         onClick: () => deleteIds(nodeIds, edgeIds),
       });
     }
-    openContextMenu(event, items);
+    openContextMenu(event, items, { preserveFocus: true });
   }, [
-    deleteIds, fitView, insertAt, insertGroupAt, openContextMenu, selectAll, selectedEdgeIds,
+    pasteData, showToast, deleteIds, fitView, insertImages, insertAt, insertGroupAt, openContextMenu, selectAll, selectedEdgeIds,
     selectedIds, t,
   ]);
 
@@ -1117,39 +1370,6 @@ export default function CanvasEditor({
       </>
     ),
     subtitle: <SaveStatus progress={saveProgress} dirty={dirty} />,
-    trailing: status === "ready" ? (
-      <>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          active={drawGroupMode}
-          aria-pressed={drawGroupMode}
-          onClick={() => setDrawGroupMode((value) => !value)}
-          title={t["canvas.addGroup"]}
-        >
-          <Frame size={16} />
-        </Button>
-        <ToolbarCreateButton label={t["canvas.addCard"]} onClick={() => setInsertSignal((value) => value + 1)} />
-      </>
-    ) : undefined,
-    controls: (
-      <>
-        <Button variant="ghost" size="xs" onClick={fitView} title={t["canvas.fitView"]} aria-label={t["canvas.fitView"]}>
-          <Maximize2 size={16} />
-          <span className="min-w-9 tabular-nums">{Math.round((doc?.viewport.zoom ?? 1) * 100)}%</span>
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          disabled={!hasDetailTarget}
-          active={detailOpen && hasDetailTarget}
-          onClick={() => setDetailOpen((open) => !open)}
-          title={t["canvas.details"]}
-        >
-          <PanelRight size={16} />
-        </Button>
-      </>
-    ),
     actions: (
       <ToolbarGroup>
         {publicBoard && <ToolbarRelationsButton onClick={() => showRelations({ ref: { kind: "canvas", root: vaultPath, path: canvasPath } })} />}
@@ -1160,7 +1380,7 @@ export default function CanvasEditor({
       </ToolbarGroup>
     ),
   }), [
-    showRelations, publicBoard, vaultPath, canvasPath, detailOpen, dirty, doc?.viewport.zoom, drawGroupMode, fitView, hasDetailTarget, toolbarTitle,
+    showRelations, publicBoard, vaultPath, canvasPath, dirty, toolbarTitle,
     onClose, onToggleSplit, saveProgress, splitOpen, status, t, title,
   ]);
 
@@ -1168,7 +1388,7 @@ export default function CanvasEditor({
 
   const handleMouseDown = (event: React.MouseEvent) => {
     const target = event.target as HTMLElement;
-    if (target.closest("input, textarea, select, [contenteditable='true']")) return;
+    if (!event.currentTarget.contains(target) || target.closest("input, textarea, select, [contenteditable='true']")) return;
     rootRef.current?.focus();
   };
 
@@ -1177,9 +1397,10 @@ export default function CanvasEditor({
       ref={rootRef}
       tabIndex={-1}
       role="application"
+      onPaste={paste}
       onKeyDown={handleKeyDown}
       onMouseDown={handleMouseDown}
-      className="relative h-full w-full outline-none"
+      className="relative h-full w-full bg-base outline-none [container-type:inline-size]"
     >
       {status === "loading" && (
         <TideLoader className="h-full" label={t["canvas.loading"]} />
@@ -1192,7 +1413,7 @@ export default function CanvasEditor({
           icon={<TriangleAlert size={26} className="text-warning" />}
           description={status === "missing" ? t["canvas.missing"] : t["canvas.loadFailed"]}
           actions={<>
-            <Button variant="secondary" size="sm" onClick={onBackToLibrary}>
+            <Button variant="soft" size="sm" onClick={onBackToLibrary}>
               {t["workspace.backToLibrary"]}
             </Button>
             <Button variant="ghost" size="sm" onClick={onClose}>
@@ -1205,44 +1426,97 @@ export default function CanvasEditor({
       {status === "ready" && doc && (
         <>
           <BoardFlow
+            pastePointRef={pastePointRef}
+            gridPreview={gridPreview}
             key={viewKey}
-            doc={displayDoc ?? doc}
+            doc={doc}
             selectedIds={selectedIds}
             selectedEdgeIds={selectedEdgeIds}
             editingId={editingId}
+            preview={preview}
+            onPreviewText={previewText}
             placeholder={t["canvas.textPlaceholder"]}
             groupPlaceholder={t["canvas.groupDefault"]}
-            drawGroupMode={drawGroupMode}
+            tool={tool}
+            onFit={fitView}
+            onGridPreview={setGridPreview}
             focusRequest={focusRequest}
             fitSignal={fitSignal}
             insertSignal={insertSignal}
             showMiniMap={!detailVisible}
             onSelectionChange={handleSelectionChange}
             onFocusItem={() => setDetailOpen(true)}
+            onOpenNotes={(id) => {
+              handleSelectionChange([id], []);
+              setNotesRequest(id);
+            }}
             onStartEdit={startEdit}
-            onCommitText={commitText}
-            onCancelEdit={() => setEditingId(null)}
+            onCommitText={(id, text) => { setPreview(null); commitText(id, text); }}
+            onCancelEdit={() => { setPreview(null); setEditingId(null); }}
             onOpenTarget={openTarget}
             onMoveMany={moveMany}
             onResizeEnd={resizeEnd}
+            onMeasureObjects={measureObjects}
             onConnect={connect}
             onMoveEdgeLabel={moveEdgeLabel}
+            onPatchEdge={patchEdge}
             onNodeContextMenu={handleNodeContextMenu}
             onEdgeContextMenu={handleEdgeContextMenu}
             onPaneContextMenu={handlePaneContextMenu}
             onInsertAt={insertAt}
             canvasPath={canvasPath}
-            onDropTarget={applyTarget}
+            onImages={insertImages}
+            onDropTarget={placeObject}
             onDropPreset={insertPreset}
             onCreateGroup={insertGroup}
             onRenameGroup={openGroupRename}
             onViewportChange={handleViewportChange}
           />
-          {selectedNodes.length < 2 && !drawGroupMode && (
-            <PresetBar presets={values.canvas_presets} onContextMenu={handlePresetContextMenu} />
+          <div ref={toolsRef} className="absolute top-4 bottom-16 left-4 z-20 flex w-fit items-center pointer-events-none">
+            <div data-glass-surface role="group" aria-label={t["canvas.section"]}
+              className="pointer-events-auto flex max-h-full w-fit flex-col items-center gap-1 overflow-y-auto rounded-control border border-line/60 bg-surface p-1 shadow-popover [&>button]:shrink-0">
+              <Button variant="ghost" size="icon-sm" active={tool === "select"} aria-pressed={tool === "select"}
+                title={shortcutTitle(t["canvas.selectMode"], "V")} onClick={() => chooseTool("select")}>
+                <MousePointer2 size={17} />
+              </Button>
+              <Button variant="ghost" size="icon-sm" active={tool === "pan"} aria-pressed={tool === "pan"}
+                title={shortcutTitle(t["canvas.panMode"], "H")} onClick={() => chooseTool("pan")}>
+                <Hand size={17} />
+              </Button>
+              <Button variant="ghost" size="icon-sm" active={tool === "text"} aria-pressed={tool === "text"}
+                title={shortcutTitle(t["canvas.addCard"], "T")} onClick={() => chooseTool(tool === "text" ? "select" : "text")}>
+                <StickyNote size={17} />
+              </Button>
+              <Button variant="ghost" size="icon-sm" title={shortcutTitle(t["canvas.insertObject"], "O")} onClick={insertObject}>
+                <AtSign size={17} />
+              </Button>
+              <Button variant="ghost" size="icon-sm" title={shortcutTitle(t["canvas.insertImage"], "I")} onClick={pickImage}>
+                <ImagePlus size={17} />
+              </Button>
+              <Button variant="ghost" size="icon-sm" active={tool === "frame"} aria-pressed={tool === "frame"}
+                title={shortcutTitle(t["canvas.addGroup"], "F")} onClick={() => chooseTool(tool === "frame" ? "select" : "frame")}>
+                <Frame size={17} />
+              </Button>
+              {values.canvas_presets.length > 0 && (
+                <Button variant="ghost" size="icon-sm" active={presetsOpen} aria-expanded={presetsOpen}
+                  title={t["canvas.presets"]} onClick={() => { chooseTool("select"); setPresetsOpen(!presetsOpen); }}>
+                  <Bookmark size={17} />
+                </Button>
+              )}
+            </div>
+            {presetsOpen && <PresetBar presets={values.canvas_presets}
+              onInsert={preset => { setPresetsOpen(false); insertPreset(preset, center()); }}
+              onContextMenu={handlePresetContextMenu} />}
+          </div>
+          {hasDetailTarget && !detailVisible && (
+            <div data-glass-surface className="absolute right-4 top-4 z-10 rounded-control border border-line/60 bg-surface p-1 shadow-popover">
+              <Button variant="ghost" size="icon-sm" onClick={() => setDetailOpen(true)} title={t["canvas.details"]}>
+                <PanelRight size={16} />
+              </Button>
+            </div>
           )}
 
-          {!drawGroupMode && doc.nodes.length === 0 && doc.groups.length === 0 && (
+          {tool === "select" && doc.nodes.length === 0 && doc.groups.length === 0 && (
             <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
               <div className="flex max-w-full flex-col items-center gap-2 px-6 text-center">
                 <Frame size={34} strokeWidth={1.4} className="mb-2 text-[var(--accent-text)]" />
@@ -1263,17 +1537,18 @@ export default function CanvasEditor({
 
           {detailVisible && selectedNode && (
             <NodeDetailPanel
-              node={displayDoc?.nodes.find(node => node.id === selectedNode.id) ?? selectedNode}
-              onChangeText={(text) => patchNode(selectedNode.id, { text })}
+              key={selectedNode.id}
+              notesRef={notesRef}
+              onPreviewText={previewText}
+              onEndPreview={() => setPreview(null)}
+              node={selectedNode}
+              onChangeText={(text) => patchNode(selectedNode.id, selectedNode.kind === "text" ? { text } : { caption: text })}
               onChangeNotes={(notes) => patchNode(selectedNode.id, { notes })}
               onChangeColor={(color) => patchNode(selectedNode.id, { color })}
               onChangeAlign={(align) => patchNode(selectedNode.id, { align })}
               onChangeVAlign={(valign) => patchNode(selectedNode.id, { valign })}
               onChangeFontSize={(fontSize) => patchNode(selectedNode.id, { fontSize })}
               onChangeBold={(bold) => patchNode(selectedNode.id, { bold })}
-              onChangeTarget={() => setTargetPickerOpen(true)}
-              onOpenTarget={() => openTarget(selectedNode.id)}
-              onUnlinkTarget={() => patchNode(selectedNode.id, { target: null })}
               onClose={() => setDetailOpen(false)}
             />
           )}
@@ -1282,10 +1557,7 @@ export default function CanvasEditor({
             <EdgeDetailPanel
               key={selectedEdge.id}
               edge={selectedEdge}
-              onChangeLabel={(label) => patchEdge(selectedEdge.id, { label })}
-              onChangeColor={(color) => patchEdge(selectedEdge.id, { color })}
-              onChangeWidth={(strokeWidth) => patchEdge(selectedEdge.id, { strokeWidth })}
-              onChangeLineStyle={(lineStyle) => patchEdge(selectedEdge.id, { lineStyle })}
+              onPatch={(patch) => patchEdge(selectedEdge.id, patch)}
               onClose={() => setDetailOpen(false)}
             />
           )}
@@ -1311,11 +1583,12 @@ export default function CanvasEditor({
             />
           )}
 
-          {targetPickerOpen && selectedNode && allowObjects && (
-            <ObjectPickerModal open close={() => setTargetPickerOpen(false)}
-              title={t["canvas.pickTargetTitle"]} keys={t["canvas.pickKeys"]} excludeCanvas={canvasPath}
-              onReference={(uri, title) => applyTarget({ kind: "object", uri, title })}
-              onUrl={url => applyTarget({ kind: "url", url })}
+          {image && <ImageViewer open images={[{ src: image }]} index={0} onIndexChange={() => {}} onClose={() => setImage(undefined)} />}
+          {picker && allowObjects && (
+            <ObjectPickerModal open close={() => setPicker(undefined)}
+              title={t["canvas.insertObject"]}
+              keys={t["insert.objectKeys"]} excludeCanvas={canvasPath}
+              onReference={(uri, title) => placeObject({ kind: "object", uri, title }, picker)}
             />
           )}
 

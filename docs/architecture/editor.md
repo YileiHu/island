@@ -135,7 +135,7 @@
 进入方式：
 
 - **单击卡片**：代码/表格 widget 通过 `activateBlockFromDom` 定位字段并开启块会话；单击提示块打开普通编辑弹窗，链接和嵌入仍执行各自的动作。
-- **右键**：按所属视图用 `blockMenuItems` 或 `editorContextActions` 构建菜单。顶栏、正文右键和提示块编辑页共用插入清单。选择期间保留草稿，确认后在捕获处所属段落后插入。
+- **右键**：按所属视图用 `blockMenuItems` 或 `editorContextActions` 构建菜单。正文与嵌入式 Markdown 字段共享块标题、选区命令、块操作和删除的[分组规则](../guides/context-menus.md)。块浮栏跳过菜单分隔线。顶栏、正文右键和提示块编辑页共用插入清单。选择期间保留草稿，确认后在捕获处所属段落后插入。
 - **方向键**：`focusAdjacentBlock` / `blockBoundaryKeydown` 先选中块；Ctrl/Cmd+Enter 进入编辑，Enter 在旁边插入段落。
 - **浮栏**：`BlockToolbar.tsx` 按悬停、选中与编辑状态定位块，依次尝试上方、下方或页头。题注和大小弹窗打开时保留草稿。
 

@@ -1,3 +1,4 @@
+import { menuSeparator } from "../../lib/menuGroups";
 import { useT } from "../../i18n";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useDragClickGuard } from "../../lib/useDragClickGuard";
@@ -7,7 +8,7 @@ import { CollectionIcon } from "../../lib/collectionIcons";
 import type { MenuItem } from "../ContextMenu";
 import NavItem from "../NavItem";
 import { useIconPicker } from "../../lib/useIconPicker";
-import { FolderInput, Pencil, Trash2 } from "lucide-react";
+import { FolderInput, TextCursorInput, Trash2 } from "lucide-react";
 import { CSS } from "@dnd-kit/utilities";
 
 export function collectionMarker(icon?: string, color?: string) {
@@ -73,16 +74,17 @@ export default function GroupNavRow({
   const { menuItem, picker } = useIconPicker();
 
   const colorMenu = buildColorMenuItem(t, {
-    label: t["collections.color"], current: collectionColor(color).bar, onSelect: onSetColor,
+    label: t["menu.changeColor"], current: collectionColor(color).bar, onSelect: onSetColor,
   });
   if (color) colorMenu.children?.push({
     label: t["collections.resetColor"], onClick: () => onSetColor(""),
   });
   const menuItems: MenuItem[] = [
+    { label: t["menu.rename"], icon: <TextCursorInput size={14} />, onClick: onRename },
     menuItem(icon, onSetIcon),
     colorMenu,
-    { label: t["menu.rename"], icon: <Pencil size={14} />, onClick: onRename },
-    { label: t["menu.delete"], icon: <Trash2 size={14} />, danger: true, onClick: onDelete },
+    menuSeparator,
+    { label: t["collections.delete"], icon: <Trash2 size={14} />, danger: true, onClick: onDelete },
   ];
 
   const style = {

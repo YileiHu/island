@@ -1,13 +1,14 @@
+import CanvasGridControls from "./CanvasGridControls";
+import type { ElementSize } from "../useElementSize";
 import { useObjectActions } from "../../lib/useObjectActions";
 import { draggedObject } from "../../lib/objectLinks";
 import { normalizePath } from "../../lib/paths";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
   Background,
   BackgroundVariant,
-  MarkerType,
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
@@ -29,16 +30,19 @@ import "@xyflow/react/dist/style.css";
 import type { CanvasBackground, CanvasPreset } from "../../shared/settings";
 import { useSettings } from "../../lib/settings";
 import { motionDurationMs } from "../../lib/motion";
+import { containsCard } from "../../lib/canvas/geometry";
+import type { CanvasEdgePatch } from "../../lib/canvas/graph";
 import { PRESET_MIME } from "../../lib/canvas/presets";
 import {
   DEFAULT_GROUP_HEIGHT,
   DEFAULT_GROUP_WIDTH,
   type CanvasDoc,
+  type CanvasNode,
   type CanvasViewport,
 } from "../../lib/canvas/model";
-import BoardNode, { type BoardFlowNode, type NodeBounds } from "./nodes/BoardNode";
+import BoardNode, { boardNodeDimensions, type BoardFlowNode, type NodeBounds } from "./nodes/BoardNode";
 import GroupNode, { type GroupFlowNode } from "./nodes/GroupNode";
-import ArrowEdge, { type ArrowFlowEdge } from "./edges/ArrowEdge";
+import ArrowEdge, { ConnectionPreview, type ArrowFlowEdge } from "./edges/ArrowEdge";
 
 const nodeTypes = { board: BoardNode, frame: GroupNode } satisfies NodeTypes;
 
@@ -52,11 +56,10 @@ const BG_VARIANT: Record<Exclude<CanvasBackground, "none">, BackgroundVariant> =
 };
 
 // Subscribe only this overlay to live zoom, keeping nodes out of the pan loop.
-function BoardBackdrop({ savedZoom }: { savedZoom: number }) {
+function BoardBackdrop({ grid }: { grid: number }) {
   const zoom = useStore((state) => state.transform[2]);
   const { values } = useSettings();
   const kind = values.canvas_background;
-  const grid = values.canvas_grid_size;
   // Thin the visible pattern in powers of two, still aligned to the snap grid.
   const stride = 2 ** Math.max(0, Math.ceil(Math.log2(12 / (grid * zoom))));
   return (
@@ -69,11 +72,6 @@ function BoardBackdrop({ savedZoom }: { savedZoom: number }) {
           lineWidth={0.8}
           color={kind === "lines" ? "rgb(var(--c-strong) / 0.26)" : "rgb(var(--c-strong) / 0.64)"}
         />
-      )}
-      {Math.round(zoom * 100) !== Math.round(savedZoom * 100) && (
-        <span className="pointer-events-none absolute bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-pill bg-surface px-3 py-1 text-caption font-medium tabular-nums text-primary shadow-popover">
-          {Math.round(zoom * 100)}%
-        </span>
       )}
     </>
   );
@@ -94,21 +92,29 @@ export interface BoardInsertPosition {
 }
 
 interface Props {
+  pastePointRef: React.Ref<() => BoardInsertPosition | null>;
   doc: CanvasDoc;
+  onMeasureObjects: (sizes: ReadonlyMap<string, ElementSize>) => void;
   selectedIds: Set<string>;
   selectedEdgeIds: Set<string>;
   editingId: string | null;
+  preview: CanvasNode | null;
+  onPreviewText: (node: CanvasNode, text: string) => void;
   placeholder: string;
   focusRequest: FocusRequest | null;
   fitSignal: number;
   insertSignal: number;
   showMiniMap: boolean;
+  tool: "select" | "pan" | "text" | "frame";
+  onFit: () => void;
+  onGridPreview: (value: number | null) => void;
+  gridPreview: number | null;
   groupPlaceholder: string;
-  drawGroupMode: boolean;
   onCreateGroup: (bounds: NodeBounds) => void;
   onRenameGroup: (id: string) => void;
   onSelectionChange: (nodeIds: string[], edgeIds: string[]) => void;
   onFocusItem: () => void;
+  onOpenNotes: (id: string) => void;
   onStartEdit: (id: string) => void;
   onCommitText: (id: string, text: string) => void;
   onCancelEdit: () => void;
@@ -116,21 +122,24 @@ interface Props {
   onMoveMany: (moves: { id: string; x: number; y: number }[]) => void;
   onResizeEnd: (id: string, bounds: NodeBounds) => void;
   onConnect: (connection: Connection) => void;
+  onPatchEdge: (id: string, patch: CanvasEdgePatch) => void;
   onMoveEdgeLabel: (id: string, position: number) => void;
   onNodeContextMenu: (id: string, event: React.MouseEvent) => void;
   onEdgeContextMenu: (id: string, event: React.MouseEvent) => void;
   onPaneContextMenu: (event: React.MouseEvent, position: BoardInsertPosition) => void;
   onInsertAt: (position: BoardInsertPosition) => void;
   canvasPath: string;
-  onDropTarget: (target: import("../../lib/canvas/model").CanvasTarget, position: BoardInsertPosition, id?: string) => void;
+  onDropTarget: (target: import("../../lib/canvas/model").CanvasTarget, position: BoardInsertPosition) => void;
+  onImages: (position: BoardInsertPosition, files: File[]) => void;
   onDropPreset: (preset: CanvasPreset, position: BoardInsertPosition) => void;
   onViewportChange: (viewport: CanvasViewport) => void;
 }
 
-interface Handlers extends Pick<Props, "canvasPath" | "onDropTarget" | "onDropPreset"> {
+interface Handlers extends Pick<Props, "onPatchEdge" | "canvasPath" | "onDropTarget" | "onDropPreset" | "onImages"> {
   onSelectionChange: (nodeIds: string[], edgeIds: string[]) => void;
   onRenameGroup: (id: string) => void;
   onFocusItem: () => void;
+  onOpenNotes: (id: string) => void;
   onStartEdit: (id: string) => void;
   onCommitText: (id: string, text: string) => void;
   onCancelEdit: () => void;
@@ -147,21 +156,27 @@ interface Handlers extends Pick<Props, "canvasPath" | "onDropTarget" | "onDropPr
 }
 
 function FlowInner({
+  pastePointRef,
   doc,
+  onMeasureObjects,
   selectedIds,
   selectedEdgeIds,
   editingId,
+  preview,
+  onPreviewText,
   placeholder,
   focusRequest,
   fitSignal,
   insertSignal,
   showMiniMap,
+  gridPreview,
   groupPlaceholder,
-  drawGroupMode,
+  tool, onFit, onGridPreview,
   onCreateGroup,
   onRenameGroup,
   onSelectionChange,
   onFocusItem,
+  onOpenNotes,
   onStartEdit,
   onCommitText,
   onCancelEdit,
@@ -169,18 +184,25 @@ function FlowInner({
   onMoveMany,
   onResizeEnd,
   onConnect,
-  onMoveEdgeLabel,
+  onPatchEdge, onMoveEdgeLabel,
   onNodeContextMenu,
   onEdgeContextMenu,
   onPaneContextMenu,
   onInsertAt,
-  canvasPath, onDropTarget, onDropPreset,
+  canvasPath, onDropTarget, onDropPreset, onImages,
   onViewportChange,
 }: Props) {
   const { values } = useSettings();
-  const minimapPosition = values.canvas_minimap_position;
+  const drawGroupMode = tool === "frame";
+  const pan = tool === "pan";
+  const wide = useStore(state => state.width >= 510);
   const { fitView, setCenter, setViewport, getNodes, screenToFlowPosition } = useReactFlow();
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const pointer = useRef<BoardInsertPosition | null>(null);
+  useImperativeHandle(pastePointRef, () => () => {
+    const point = pointer.current;
+    return point ? screenToFlowPosition(point) : null;
+  }, [screenToFlowPosition]);
   const docRef = useRef(doc);
   docRef.current = doc;
 
@@ -188,6 +210,7 @@ function FlowInner({
     onSelectionChange,
     onRenameGroup,
     onFocusItem,
+    onOpenNotes,
     onStartEdit,
     onCommitText,
     onCancelEdit,
@@ -195,18 +218,19 @@ function FlowInner({
     onMoveMany,
     onResizeEnd,
     onConnect,
-    onMoveEdgeLabel,
+    onPatchEdge, onMoveEdgeLabel,
     onNodeContextMenu,
     onEdgeContextMenu,
     onPaneContextMenu,
     onInsertAt,
-    canvasPath, onDropTarget, onDropPreset,
+    canvasPath, onDropTarget, onDropPreset, onImages,
     onViewportChange,
   });
   handlers.current = {
     onSelectionChange,
     onRenameGroup,
     onFocusItem,
+    onOpenNotes,
     onStartEdit,
     onCommitText,
     onCancelEdit,
@@ -214,12 +238,12 @@ function FlowInner({
     onMoveMany,
     onResizeEnd,
     onConnect,
-    onMoveEdgeLabel,
+    onPatchEdge, onMoveEdgeLabel,
     onNodeContextMenu,
     onEdgeContextMenu,
     onPaneContextMenu,
     onInsertAt,
-    canvasPath, onDropTarget, onDropPreset,
+    canvasPath, onDropTarget, onDropPreset, onImages,
     onViewportChange,
   };
 
@@ -252,16 +276,14 @@ function FlowInner({
       type: "board",
       position: { x: node.x, y: node.y },
       selected: selectedIds.has(node.id),
-      style: { width: node.width, height: node.height },
-      // Dimensions are known from the model. Supplying them keeps React Flow from
-      // resetting measurement (and handle bounds) whenever we rebuild node
-      // objects, which otherwise breaks an immediate drag with error #015.
-      measured: { width: node.width, height: node.height },
+      ...boardNodeDimensions(node),
       data: {
         node,
         editing: node.id === editingId,
-        resizable: selectedIds.size === 1 && selectedIds.has(node.id) && node.id !== editingId,
+        onPreviewText,
+        resizable: node.kind !== "object" && selectedIds.size === 1 && selectedIds.has(node.id) && node.id !== editingId,
         placeholder,
+        onOpenNotes: () => handlers.current.onOpenNotes(node.id),
         onStartEdit: () => handlers.current.onStartEdit(node.id),
         onCommitText: (text: string) => handlers.current.onCommitText(node.id, text),
         onCancelEdit: () => handlers.current.onCancelEdit(),
@@ -270,13 +292,11 @@ function FlowInner({
       },
     }));
     return [...groupNodes, ...cardNodes];
-  }, [doc, selectedIds, editingId, placeholder, groupPlaceholder]);
+  }, [doc, selectedIds, editingId, placeholder, groupPlaceholder, onPreviewText]);
 
   const baseEdges = useMemo<ArrowFlowEdge[]>(() => {
     return doc.edges.map((edge) => {
-      const color = edge.color || "";
       const selected = selectedEdgeIds.has(edge.id);
-      const markerSize = Math.round(10 + 3 * edge.strokeWidth + (selected ? 3 : 0));
       return {
         id: edge.id,
         source: edge.source,
@@ -286,11 +306,8 @@ function FlowInner({
         type: "arrow",
         selected,
         data: {
-          color,
-          label: edge.label,
-          labelPosition: edge.labelPosition,
-          strokeWidth: edge.strokeWidth,
-          lineStyle: edge.lineStyle,
+          edge,
+          onRoute: (patch) => handlers.current.onPatchEdge(edge.id, patch),
           onMove: (position: number) => handlers.current.onMoveEdgeLabel(edge.id, position),
           onSelect: () => {
             handlers.current.onFocusItem();
@@ -300,21 +317,38 @@ function FlowInner({
             handlers.current.onEdgeContextMenu(edge.id, event);
           },
         },
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          markerUnits: "userSpaceOnUse",
-          width: markerSize,
-          height: markerSize,
-          color: selected ? "var(--accent)" : color || "rgb(var(--c-muted))",
-        },
       };
     });
   }, [doc, selectedEdgeIds]);
 
   const [nodes, setNodes] = useState<CanvasFlowNode[]>(baseNodes);
+  const visibleNodes = useMemo(() => {
+    if (!preview) return nodes;
+    const size = { width: preview.width, height: preview.height };
+    return nodes.map(node => {
+      if (node.type !== "board" || node.id !== preview.id) return node;
+      return {
+        ...node,
+        style: size,
+        measured: size,
+        data: node.data.editing ? node.data : { ...node.data, node: preview },
+      };
+    });
+  }, [nodes, preview]);
 
   useEffect(() => {
-    setNodes(baseNodes);
+    // A preview can finish loading mid-drag. Keep live positions until drop.
+    if (!dragStartRef.current) {
+      setNodes(baseNodes);
+      return;
+    }
+    setNodes(previous => {
+      const live = new Map(previous.map(node => [node.id, node]));
+      return baseNodes.map(node => {
+        const current = live.get(node.id);
+        return current ? { ...node, position: current.position, dragging: current.dragging } : node;
+      });
+    });
   }, [baseNodes]);
 
   const selectedIdsRef = useRef(selectedIds);
@@ -326,17 +360,23 @@ function FlowInner({
   // translate React Flow's select changes back into node / edge id updates.
   const handleNodesChange = useCallback((changes: NodeChange<CanvasFlowNode>[]) => {
     setNodes((prev) => applyNodeChanges(changes, prev));
+    const sizes = new Map<string, ElementSize>();
     let next: Set<string> | null = null;
     for (const change of changes) {
+      if (change.type === "dimensions" && change.dimensions && !change.resizing) {
+        const { width, height } = change.dimensions;
+        if (width > 0 && height > 0) sizes.set(change.id, { width, height });
+      }
       if (change.type !== "select") continue;
       if (!next) next = new Set(selectedIdsRef.current);
       if (change.selected) next.add(change.id);
       else next.delete(change.id);
     }
+    if (sizes.size) onMeasureObjects(sizes);
     if (!next) return;
     selectedIdsRef.current = next;
     handlers.current.onSelectionChange([...next], [...selectedEdgeIdsRef.current]);
-  }, []);
+  }, [onMeasureObjects]);
 
   const handleEdgesChange = useCallback((changes: EdgeChange<ArrowFlowEdge>[]) => {
     let next: Set<string> | null = null;
@@ -373,11 +413,7 @@ function FlowInner({
     const followers: { id: string; x: number; y: number }[] = [];
     for (const card of current.nodes) {
       if (draggedIds.has(card.id)) continue;
-      const inside = groups.some((group) =>
-        card.x >= group.x
-        && card.y >= group.y
-        && card.x + card.width <= group.x + group.width
-        && card.y + card.height <= group.y + group.height);
+      const inside = groups.some(group => containsCard(group, card));
       if (inside) followers.push({ id: card.id, x: card.x, y: card.y });
     }
     followRef.current = followers.length > 0 ? followers : null;
@@ -474,7 +510,7 @@ function FlowInner({
   const actions = useObjectActions();
   const handleDragOver = useCallback((event: React.DragEvent<HTMLDivElement>) => {
     const target = draggedObject(event.dataTransfer);
-    if (!event.dataTransfer.types.includes(PRESET_MIME) && !target) return;
+    if (!event.dataTransfer.types.includes("Files") && !event.dataTransfer.types.includes(PRESET_MIME) && !target) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
   }, []);
@@ -487,15 +523,20 @@ function FlowInner({
       const source = draggedObject(event.dataTransfer, true);
       if (!source) return;
       const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
-      const id = (event.target as HTMLElement).closest(".react-flow__node")?.getAttribute("data-id") ?? undefined;
       const path = handlers.current.canvasPath;
       void actions.lookup(source).then(async entry => {
         if (!entry || !wrapperRef.current || path !== handlers.current.canvasPath) return;
         if (entry.hint && normalizePath(entry.hint.path) === normalizePath(path)) return toast(t["global.missing"], "error");
         const uri = await actions.link(entry);
         if (uri && wrapperRef.current && path === handlers.current.canvasPath)
-          handlers.current.onDropTarget({ kind: "object", uri, title: entry.title }, position, id);
+          handlers.current.onDropTarget({ kind: "object", uri, title: entry.title }, position);
       });
+      return;
+    }
+    if (event.dataTransfer.files.length) {
+      event.preventDefault();
+      event.stopPropagation();
+      handlers.current.onImages(screenToFlowPosition({ x: event.clientX, y: event.clientY }), Array.from(event.dataTransfer.files));
       return;
     }
     const raw = event.dataTransfer.getData(PRESET_MIME);
@@ -513,14 +554,14 @@ function FlowInner({
   }, [screenToFlowPosition, toast, t, actions]);
 
   const handleDoubleClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
-    if (drawGroupMode) return;
+    if (tool !== "select") return;
     const target = event.target as HTMLElement;
     if (target.closest(".react-flow__node") || target.closest(".react-flow__edge")) return;
     if (target.closest(".react-flow__edgelabel-renderer")) return;
     if (!target.closest(".react-flow__pane")) return;
     const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
     handlers.current.onInsertAt(position);
-  }, [drawGroupMode, screenToFlowPosition]);
+  }, [tool, screenToFlowPosition]);
 
   // Frame drawing is a modal gesture: swallow the pane pointer-down and track
   // the pointer on the window so the rectangle survives leaving the wrapper.
@@ -582,7 +623,10 @@ function FlowInner({
   return (
     <div
       ref={wrapperRef}
+      data-tool={tool}
       className={`canvas-flow w-full h-full${drawGroupMode ? " cursor-crosshair" : ""}`}
+      onPointerMoveCapture={event => { pointer.current = { x: event.clientX, y: event.clientY }; }}
+      onPointerLeave={() => { pointer.current = null; }}
       onPointerDownCapture={handleDrawPointerDown}
       onDoubleClick={handleDoubleClick}
       onDragOver={handleDragOver}
@@ -592,7 +636,7 @@ function FlowInner({
         style={values.canvas_background === "none" ? undefined : {
           backgroundImage: "radial-gradient(ellipse at 50% 42%, rgb(var(--accent-rgb) / 0.035), transparent 72%)",
         }}
-        nodes={nodes}
+        nodes={visibleNodes}
         edges={baseEdges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
@@ -603,19 +647,20 @@ function FlowInner({
         snapGrid={[values.canvas_grid_size, values.canvas_grid_size]}
         zIndexMode="manual"
         elevateNodesOnSelect={false}
-        nodesConnectable
+        nodesConnectable={!pan}
+        nodesDraggable={!pan}
         connectionMode={ConnectionMode.Loose}
         connectionRadius={18}
-        connectionLineStyle={{ stroke: "var(--accent)", strokeWidth: 2, strokeDasharray: "6 4" }}
+        connectionLineComponent={ConnectionPreview}
         isValidConnection={isValidConnection}
         onConnect={handleConnect}
-        elementsSelectable
+        elementsSelectable={!pan}
         nodesFocusable={false}
         edgesFocusable={false}
         deleteKeyCode={null}
-        selectionOnDrag
+        selectionOnDrag={tool === "select"}
         selectionMode={SelectionMode.Partial}
-        panOnDrag={[2]}
+        panOnDrag={pan ? [0, 1, 2] : [1, 2]}
         selectionKeyCode={null}
         multiSelectionKeyCode={["Shift", "Meta", "Control"]}
         zoomOnDoubleClick={false}
@@ -627,23 +672,30 @@ function FlowInner({
         onNodeClick={() => handlers.current.onFocusItem()}
         onEdgeClick={() => handlers.current.onFocusItem()}
         onMoveEnd={handleMoveEnd}
+        onSelectionContextMenu={(event, nodes) => {
+          if (nodes.length) handlers.current.onNodeContextMenu(nodes[0].id, event);
+        }}
         onNodeContextMenu={(event, node) => {
           if (node.id === editingId) return;
           handlers.current.onNodeContextMenu(node.id, event);
         }}
         onEdgeContextMenu={(event, edge) => handlers.current.onEdgeContextMenu(edge.id, event)}
-        onPaneClick={() => handlers.current.onSelectionChange([], [])}
+        onPaneClick={event => {
+          if (tool === "text") {
+            handlers.current.onInsertAt(screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+          } else if (!pan) handlers.current.onSelectionChange([], []);
+        }}
         onPaneContextMenu={(event) => {
           const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
           handlers.current.onPaneContextMenu(event as React.MouseEvent, position);
         }}
         proOptions={{ hideAttribution: true }}
       >
-        <BoardBackdrop savedZoom={doc.viewport.zoom} />
+        <BoardBackdrop grid={gridPreview ?? values.canvas_grid_size} />
         {drawRect && (
           <ViewportPortal>
             <div
-              className="pointer-events-none absolute rounded-xl border-2 border-dashed"
+              className="pointer-events-none absolute rounded-card border-2 border-dashed"
               style={{
                 transform: `translate(${drawRect.x}px, ${drawRect.y}px)`,
                 width: drawRect.width,
@@ -654,9 +706,10 @@ function FlowInner({
             />
           </ViewportPortal>
         )}
-        {showMiniMap && minimapPosition !== "off" && (
+        {showMiniMap && values.canvas_show_minimap && (
           <MiniMap
-            position={minimapPosition}
+            position="bottom-right"
+            style={wide ? undefined : { bottom: 50, width: 128, height: 90 }}
             pannable
             zoomable
             nodeColor={(node) => {
@@ -667,7 +720,7 @@ function FlowInner({
               }
               if (node.selected) return "var(--accent)";
               const data = node.data as BoardFlowNode["data"];
-              return data.node.color || "rgb(var(--c-strong))";
+              return (data.node.kind !== "image" && data.node.color) || "rgb(var(--c-strong))";
             }}
           />
         )}
@@ -680,6 +733,7 @@ export default function BoardFlow(props: Props) {
   return (
     <ReactFlowProvider>
       <FlowInner {...props} />
+      <CanvasGridControls onPreview={props.onGridPreview} onFit={props.onFit} />
     </ReactFlowProvider>
   );
 }

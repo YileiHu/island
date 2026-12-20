@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import {
-  ChevronsDownUp, ChevronsUpDown, Copy, Languages, type LucideIcon,
+  ChevronsDownUp, ChevronsUpDown, FileCode2, Languages, type LucideIcon,
 } from "lucide-react";
 import type { BlockRef, CodeBlockRef } from "../blockModel";
 import { isCodeFolded } from "../blockState";
@@ -55,7 +55,7 @@ export const codeContainer: BlockSpec = {
       {
         commandId: "copy-code",
         label: ctx.t["blockCode.copy"],
-        icon: icon(Copy),
+        icon: icon(FileCode2),
         onClick: () => {
           void copyText(input?.value ?? block.code).then((ok) => {
             ctx.showToast(ok ? ctx.t["blockCode.copied"] : ctx.t["blockCode.copyFailed"], ok ? undefined : "error");

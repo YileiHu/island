@@ -5,7 +5,7 @@ import { parseCanvas } from "./model";
 export type CanvasParser = (file: CanvasContent) => ReturnType<typeof parseCanvas>;
 
 // Scoped to the mounted library. Always read the current file first, including
-// its conflict stamp. Only immutable, canonical v2 snapshots can be reused.
+// its conflict stamp. Only immutable, canonical v3 snapshots can be reused.
 export function createCanvasParser() {
   const cache = new Map<string, { json: string; result: ReturnType<typeof parseCanvas> }>();
   const parse: CanvasParser = file => {

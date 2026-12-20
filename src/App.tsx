@@ -1,3 +1,4 @@
+import { menuGroups } from "./lib/menuGroups";
 import { whiteboardsRoot } from "./lib/api";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
@@ -6,6 +7,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   X,
+  CopyX, ListX, History, PanelRightClose,
 } from "lucide-react";
 import changelog from "./data/changelog";
 import SystemPane from "./components/SystemPane";
@@ -339,29 +341,33 @@ export default function App() {
 
   const tabDrop = useTabDrop(state.tabs.length > 1, openInSplit);
   const handleTabContextMenu = useCallback((id: string, event: React.MouseEvent) => {
-    const items: MenuItem[] = [
+    const closing: MenuItem[] = [
       { label: t["workspace.closeTab"], icon: <X size={14} />, onClick: () => { void closeDoc(id); } },
-      { label: t["workspace.closeOthers"], onClick: () => closeOthers(id) },
-      { label: t["workspace.closeAll"], onClick: closeAll },
+      { label: t["workspace.closeOthers"], icon: <CopyX size={14} />, onClick: () => closeOthers(id) },
+      { label: t["workspace.closeAll"], icon: <ListX size={14} />, onClick: closeAll },
     ];
-    if (state.closed.length) items.push({ label: t["workspace.reopenClosed"], shortcut: shortcuts.reopenClosed, onClick: workspace.reopenClosed });
+    const restore: MenuItem[] = [];
+    if (state.closed.length) restore.push({ label: t["workspace.reopenClosed"], icon: <History size={14} />, shortcut: shortcuts.reopenClosed, onClick: workspace.reopenClosed });
+    const split: MenuItem[] = [];
     if (state.tabs.length > 1) {
-      items.push({ label: t["workspace.openSplit"], icon: <Columns3 size={14} />, onClick: () => openInSplit(id) });
+      split.push({ label: t["workspace.openSplit"], icon: <Columns3 size={14} />, onClick: () => openInSplit(id) });
     }
     if (state.split) {
-      items.push({ label: t["workspace.closeSplit"], onClick: closeSplit });
+      split.push({ label: t["workspace.closeSplit"], icon: <PanelRightClose size={14} />, onClick: closeSplit });
     }
+    const location: MenuItem[] = [];
     const tab = state.tabs.find((item) => item.id === id);
     if (tab?.kind === "canvas" || (tab?.kind === "note" && !isDiaryNoteTab(tab, state.diaryVaultPath))) {
-      items.push(...noteBaseMenuItems(tab, { showInExplorer: t["menu.showInExplorer"] }));
+      location.push(...noteBaseMenuItems(tab, { showInExplorer: t["menu.showInExplorer"] }));
     } else if (tab?.kind === "pdf" && normalizePath(tab.repoPath) === normalizePath(pdf.repoPath)) {
       const doc = pdf.documents.find((item) => relKey(item.relPath) === relKey(tab.relPath));
-      if (doc) items.push({
-        label: t["pdf.showInFolder"],
+      if (doc) location.push({
+        label: t["menu.showInExplorer"],
         icon: <FolderOpen size={14} />,
         onClick: () => { void window.desktop.showPdfInFolder(doc.id); },
       });
     }
+    const items = menuGroups(split, location, closing, restore);
     onContextMenu(event, items);
   }, [t, closeDoc, closeOthers, closeAll, openInSplit, state.split, closeSplit, onContextMenu,
     state.tabs, state.closed.length, workspace.reopenClosed, shortcuts.reopenClosed, state.diaryVaultPath, pdf.repoPath, pdf.documents]);

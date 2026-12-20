@@ -5,6 +5,17 @@
 
 ## 编辑器 / 文档体系
 
+- **D-289** [白板](../architecture/canvas.md) 资料库内容缩略图按可见范围加载，限制缓存、附件和摘要读取。
+- **D-288** [白板](../architecture/canvas.md) 剪贴板限同库，私密内容不写系统剪贴板，锁库清快照。
+- **D-287** 白板对象仅独立放置，文字不关联对象，对象节点不可换绑。
+- **D-286** 白板对象只显示笔记预览，尺寸由共用卡片决定，React Flow 实测宽高用于布局。
+- **D-285** 白板左侧创建，左下视图，右下导览图可隐藏。
+- **D-284** 白板只读写 v3，文字、对象、图片独立成节点。对象复用笔记卡片，图片归白板附件。
+- **D-283** 白板仅引用 Island 对象，移除网址绑定。笔记保留外链。
+- **D-282** [白板工具栏](../architecture/canvas.md) 集中调整背景、网格和导览图，磁铁独立切换吸附，移除白板设置分类。
+- **D-281** [白板卡片](../architecture/canvas.md) 默认适应内容，旧卡片与预设保留尺寸，右键可恢复自适应。
+- **D-280** [白板路径](../architecture/canvas.md) 支持弧高、手动拐点与卡片避障。
+- **D-279** [白板连线](../architecture/canvas.md) 路径、端点与线型独立，交换端点不改变节点关系。
 - **D-249** [文件引用](../architecture/editor.md) 统一用对象 URI，移除旧路径嵌入、反链解析和白板绑定迁移，保留图片、外链与标准相对链接。
 - **D-248** [私密来源单向引用](../architecture/editor.md) 复用公共对象解析。来源不登记、不参与公共关系，日记同步按富文本保护引用。
 
@@ -73,6 +84,7 @@
 
 ## 渲染层 / UI
 
+- **D-290** [右键菜单](../guides/context-menus.md)共用 `menuGroups`，对象导航与链接分开，移出与移入回收站区分图标。
 - **D-262** [对象关系](../architecture/renderer.md)统一用工具栏窗口，挑战另列参考资料。沿用 D-261 的共享双向索引。
 - **D-256** [二级菜单](../architecture/renderer.md#异步与交互模式) 右键菜单与养成级联选择共用 MenuRows。
 - **D-255** [编年史](../architecture/growth-diary.md#编年史) 上层缓存时间线，先测宽再排版，日记热力图独立延后挂载。
@@ -94,14 +106,14 @@
 - **D-231** 移除网页资源库。独立 Whiteboards 目录改用单页分区，保留归属、置顶与折叠。
 
 
-- D-030 / D-031 笔记 / PDF / 网页资源共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd` 等抽象。
+- D-031 笔记与 PDF 共用 `LibraryGroup`、`GroupNavRow`、`SectionCard`、`CollectionDialogs`、`useLibraryDnd` 等抽象。
 - D-045 禁止原生 `type="number"`；数值字段用 `NumberInput` / `NumericInput`。
 - D-051 / D-052 Modal 对话框栈；默认居中；Esc / 焦点行为统一。
 - D-053 / D-061 / D-075 复用优先；共享控件新增 variant / size 先审核；控件映射有机械闸门。
 - D-055 / D-056 Button 固定 5 个 variant × 4 个 size。
 - D-072 / D-078 `ItemRow` 行尾不放操作；内容 modal 内不放删除入口。
 - D-085 列表多选统一 `useMultiSelect` + `SelectModeButton` + `BatchActionBar`。
-- D-086 / D-087 笔记 / PDF / 网页资源收藏集单一归属。
+- D-086 / D-087 笔记与 PDF 的收藏集单一归属。
 - D-090 `ScrollFade` 只用于整个 modal 正文区。
 - D-097 主题作者模型：主题数据在 `src/shared/themes.ts`，组件不写主题特例。
 - D-106 虚线占位统一 `DashedCard`。
@@ -117,7 +129,6 @@
 - D-194 [单模式主题](../design/theme-authoring.md)保留用户色彩偏好。[外壳](../architecture/renderer.md)的灯塔插画与动态效果跟随主题和系统设置。
 - D-195 [卡片与容器](../guides/ui-kit.md)保留交互、滚动和重点摘要边界。其余分组使用标题与留白，后续见 [UI 分组清单](../design/ui-polish.md)。
 - D-196 [导航与工具栏](../architecture/renderer.md)固定模式与主操作，父级只强调图标。
-- D-197 [网页资源](../architecture/features.md)网站描述与个人备注独立，旧库按需抓取。
 - D-198 [仓库侧栏](../architecture/renderer.md)统一库入口与库内导航，私密库保留独立锁定操作。
 - D-199 [能力总览](../architecture/growth.md)按领域分组，名称、当前等级、目标和状态分列，单领域保留等级条。
 - D-201 [能力心得](../architecture/data-model.md) 替代旧能力备注，随养成备份保存。

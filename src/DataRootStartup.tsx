@@ -28,12 +28,12 @@ export default function DataRootStartup() {
       <div className="flex flex-wrap gap-2">
         {choices && <>
           <Button variant="primary" disabled={busy} onClick={() => run("create")}>{t["root.create"]}</Button>
-          <Button variant="secondary" disabled={busy} onClick={() => run("open")}>{t["root.open"]}</Button>
+          <Button variant="soft" disabled={busy} onClick={() => run("open")}>{t["root.open"]}</Button>
         </>}
         {(state === "missing" || state === "invalid") &&
           <Button variant="primary" disabled={busy} onClick={() => run("retry")}>{t["root.retry"]}</Button>}
         {state === "missing" &&
-          <Button variant="secondary" disabled={busy} onClick={() => run("relocate")}>{t["root.relocate"]}</Button>}
+          <Button variant="soft" disabled={busy} onClick={() => run("relocate")}>{t["root.relocate"]}</Button>}
         <Button variant="ghost" disabled={busy || state === "starting"} onClick={() => run("quit")}>{t["root.quit"]}</Button>
       </div>
     </main>

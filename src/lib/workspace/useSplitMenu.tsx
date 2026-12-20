@@ -13,16 +13,16 @@ export function useSplitMenu() {
   const { openDoc, openDocumentIds } = useWorkspace();
   const actions = useObjectActions();
   const lock = useVaultLock();
-  return useCallback((tab: FileTab): MenuItem[] => {
+  return useCallback((tab: FileTab): { navigation: MenuItem[]; links: MenuItem[] } => {
     const canSplit = canSplitTab(openDocumentIds, tab.id);
     const restricted = (tab.kind === "note" && tab.origin === "diary")
       || (tab.kind !== "pdf" && actions.isPrivateRoot(tab.vaultPath));
-    if (!restricted) return actions.menu(fileTarget(tab), undefined, canSplit);
-    if (!canSplit || lock.isLocked(tab.vaultPath)) return [];
-    return [{
+    if (!restricted) return actions.menuSections(fileTarget(tab), undefined, canSplit);
+    if (!canSplit || lock.isLocked(tab.vaultPath)) return { navigation: [], links: [] };
+    return { links: [], navigation: [{
       label: t["workspace.openSplit"],
       icon: <Columns3 size={14} />,
       onClick: () => openDoc(tab, "other"),
-    }];
+    }] };
   }, [openDoc, openDocumentIds, t, actions, lock]);
 }

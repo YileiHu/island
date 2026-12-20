@@ -96,7 +96,6 @@ export function useGrowthController(active: boolean) {
   const [taskModal, setTaskModal] = useState<{
     open: boolean;
     task: GrowthTask | null;
-    relatedUri?: string;
     capabilityId: number | null;
     challengeId: number | null;
   }>({ open: false, task: null, capabilityId: null, challengeId: null });
@@ -126,7 +125,6 @@ export function useGrowthController(active: boolean) {
       task: null,
       capabilityId: defaults.capabilityId ?? null,
       challengeId: defaults.challengeId ?? null,
-      relatedUri: defaults.relatedUri,
     });
   }, []);
   const openTask = useCallback((task: GrowthTask) => {
@@ -453,7 +451,6 @@ export function useGrowthController(active: boolean) {
       <GrowthTaskModal
         open={taskModal.open}
         task={taskModal.task}
-        relatedUri={taskModal.relatedUri}
         defaultCapabilityId={taskModal.capabilityId}
         defaultChallengeId={taskModal.challengeId}
         challenges={challenges}

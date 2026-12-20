@@ -1,4 +1,4 @@
-import { Check, ImagePlus, Trash2 } from "lucide-react";
+import { ImageIcon, ImagePlus, ImageMinus } from "lucide-react";
 import Button from "../Button";
 import SectionCard from "../SectionCard";
 import SortableList from "../SortableList";
@@ -37,13 +37,13 @@ export default function GrowthArtifactGalleryField({
     if (cover !== name) {
       items.push({
         label: t["growth.artifactSetCover"],
-        icon: <Check size={14} />,
+        icon: <ImageIcon size={14} />,
         onClick: () => onSetCover(name),
       });
     }
     items.push({
       label: t["growth.artifactRemoveImage"],
-      icon: <Trash2 size={14} />,
+      icon: <ImageMinus size={14} />,
       danger: true,
       onClick: () => onRemove(name),
     });

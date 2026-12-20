@@ -118,7 +118,7 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
   return (
     <div ref={scroll} onMouseDown={focused ? undefined : onFocus}
       className="motion-pane h-full min-w-0 overflow-y-auto [scrollbar-gutter:stable]">
-      {loadFailed && <RetryNotice message={t["growth.refreshFailed"]} onRetry={bump} />}
+      {loadFailed && <RetryNotice variant="soft" message={t["growth.refreshFailed"]} onRetry={bump} />}
       <div className="mx-auto w-full max-w-[1440px] px-[clamp(16px,3%,48px)] py-6">
         {selected && (
           <GrowthCapabilityDetail

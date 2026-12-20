@@ -252,7 +252,7 @@ export default function GrowthTodayView({
           fill
           icon={<NotebookPen size={32} className="text-faint" />}
           title={t["growth.diary.loadFailed"]}
-          actions={<Button variant="secondary" size="sm" onClick={refresh}>{t["growth.diary.retry"]}</Button>}
+          actions={<Button variant="soft" size="sm" onClick={refresh}>{t["growth.diary.retry"]}</Button>}
         />
       );
     }

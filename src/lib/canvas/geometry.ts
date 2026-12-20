@@ -1,4 +1,4 @@
-import type { CanvasNode } from "./model";
+import type { CanvasGroup, CanvasNode } from "./model";
 import type { NodeMove } from "./graph";
 
 export type AlignMode = "left" | "centerX" | "right" | "top" | "centerY" | "bottom";
@@ -9,6 +9,12 @@ interface Bounds {
   maxX: number;
   minY: number;
   maxY: number;
+}
+
+export function containsCard(group: CanvasGroup, card: CanvasNode) {
+  return card.x >= group.x && card.y >= group.y
+    && card.x + card.width <= group.x + group.width
+    && card.y + card.height <= group.y + group.height;
 }
 
 export function bounds(nodes: ReadonlyArray<Pick<CanvasNode, "x" | "y" | "width" | "height">>): Bounds {

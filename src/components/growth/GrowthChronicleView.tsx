@@ -261,7 +261,7 @@ function ChronicleEventsCard({
   const groups = useMemo(() => monthGroups(entries), [entries]);
   const entryMenu = (entry: GrowthChronicleEntry) => [
     {
-      label: t["growth.chronicle.editEntry"],
+      label: t["menu.edit"],
       icon: <Pencil size={14} />,
       onClick: () => onEditEntry(entry),
     },
@@ -823,7 +823,7 @@ export default function GrowthChronicleView({
   const summaryMenu = selectedNote?.summary.trim()
     ? [
         {
-          label: t["growth.chronicle.editSummary"],
+          label: t["menu.edit"],
           icon: <Pencil size={14} />,
           onClick: () => {
             if (year !== null) openAnnual(year);
@@ -880,7 +880,7 @@ export default function GrowthChronicleView({
     <div ref={scrollRef} className="h-full overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable]">
       <div ref={contentRef} className="mx-auto min-h-full max-w-screen-2xl">
         {timelineFailed && (
-          <RetryNotice message={t["growth.timelineFailed"]} onRetry={retryTimeline} />
+          <RetryNotice variant="soft" message={t["growth.timelineFailed"]} onRetry={retryTimeline} />
         )}
         {width === 0 ? null : hasNoRecords && !timelineLoaded ? (
           <div aria-busy className="space-y-8">

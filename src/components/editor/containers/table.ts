@@ -1,3 +1,4 @@
+import { menuSeparator } from "../../../lib/menuGroups";
 import { createElement } from "react";
 import {
   AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine,
@@ -103,6 +104,7 @@ export const tableContainer: BlockSpec = {
         ),
       });
     }
+    if (removeItems.length) removeItems.push(menuSeparator);
     removeItems.push({
       label: t["blockTable.deleteTable"],
       icon: icon(Trash2),
@@ -168,6 +170,7 @@ export const tableContainer: BlockSpec = {
       }] : []),
       // Only the destructive-to-the-whole-block item carries red; row/column
       // edits are ordinary and undoable.
+      menuSeparator,
       { label: t["blockTable.delete"], icon: icon(Trash2), children: removeItems },
     ];
   },

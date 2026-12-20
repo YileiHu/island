@@ -49,9 +49,11 @@ export const menuIcon = (Icon: LucideIcon) => createElement(Icon, { size: 14 });
 
 export function objectMenu(kind: ObjectKind, labels: { open: string; split: string; copy: string },
   open: (other: boolean) => void, copy: () => void, canSplit: boolean) {
-  return [
-    { label: labels.open, icon: menuIcon(ExternalLink), onClick: () => open(false) },
-    ...(canSplit && objectRegistry[kind].split ? [{ label: labels.split, icon: menuIcon(Columns3), onClick: () => open(true) }] : []),
-    { label: labels.copy, icon: menuIcon(Link2), onClick: copy },
-  ];
+  return {
+    navigation: [
+      { commandId: "open", label: labels.open, icon: menuIcon(ExternalLink), onClick: () => open(false) },
+      ...(canSplit && objectRegistry[kind].split ? [{ label: labels.split, icon: menuIcon(Columns3), onClick: () => open(true) }] : []),
+    ],
+    links: [{ label: labels.copy, icon: menuIcon(Link2), onClick: copy }],
+  };
 }

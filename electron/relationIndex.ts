@@ -52,10 +52,9 @@ function boardHits(source: string) {
   const { doc, corrupt } = parseCanvas(source);
   if (corrupt) throw Error("INVALID_BOARD");
   const hits: Hit[] = [];
-  for (const { id, target } of doc.nodes) {
-    if (!target || target.kind === "url") continue;
-    const at: RelationOccurrence = { field: "node", position: id, display: "binding" };
-    hits.push({ at, uri: target.uri });
+  for (const node of doc.nodes) {
+    if (node.kind !== "object") continue;
+    hits.push({ uri: node.target.uri, at: { field: "node", position: node.id, display: node.display } });
   }
   return hits;
 }
@@ -145,7 +144,7 @@ export function relationResolver(scope: ScopeFor) {
     const right = await resolve(b);
     return !!left && !!right && objectKey(left.ref) !== objectKey(right.ref) && allowed(scope, left) && allowed(scope, right);
   }
-  return { catalog, resolve, validPair, allowed: (item: RelationEndpoint) => allowed(scope, item) };
+  return { catalog, resolve, validPair };
 }
 
 function allowed(scope: ScopeFor, item: RelationEndpoint) {

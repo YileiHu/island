@@ -14,6 +14,7 @@
 | [BatchActionBar.tsx](../../src/components/BatchActionBar.tsx) | `BatchAction`, `BatchActionBar`, `BatchActionMenuItem` |
 | [Breadcrumbs.tsx](../../src/components/Breadcrumbs.tsx) | `Breadcrumb`, `Breadcrumbs` |
 | [Button.tsx](../../src/components/Button.tsx) | `Button` |
+| [CanvasMiniature.tsx](../../src/components/CanvasMiniature.tsx) | `miniature` |
 | [ChangelogView.tsx](../../src/components/ChangelogView.tsx) | `ChangelogView` |
 | [ChipTabs.tsx](../../src/components/ChipTabs.tsx) | `ChipTab`, `ChipTabs` |
 | [Collapse.tsx](../../src/components/Collapse.tsx) | `Collapse` |
@@ -34,6 +35,7 @@
 | [DisplayTitle.tsx](../../src/components/DisplayTitle.tsx) | `DisplayTitle` |
 | [DragPreview.tsx](../../src/components/DragPreview.tsx) | `DragPreview` |
 | [DropdownMenu.tsx](../../src/components/DropdownMenu.tsx) | `DropdownMenu`, `DropdownMenuDivider`, `DropdownMenuItem`, `navigateMenu` |
+| [EdgeEnds.tsx](../../src/components/EdgeEnds.tsx) | `EdgeEnds` |
 | [EmptyState.tsx](../../src/components/EmptyState.tsx) | `EmptyState` |
 | [ErrorBoundary.tsx](../../src/components/ErrorBoundary.tsx) | `ErrorBoundary` |
 | [FlipList.tsx](../../src/components/FlipList.tsx) | `FlipList` |
@@ -52,7 +54,7 @@
 | [NumberInput.tsx](../../src/components/NumberInput.tsx) | `NumberInput` |
 | [NumericInput.tsx](../../src/components/NumericInput.tsx) | `NumericInput` |
 | [ObjectPicker.tsx](../../src/components/ObjectPicker.tsx) | `OBJECT_PICKER_WIDTH`, `ObjectPicker`, `ObjectPickerModal` |
-| [ObjectReferences.tsx](../../src/components/ObjectReferences.tsx) | `ObjectReferences` |
+| [ObjectReferences.tsx](../../src/components/ObjectReferences.tsx) | `ObjectCard`, `ObjectReferences` |
 | [ObjectRelations.tsx](../../src/components/ObjectRelations.tsx) | `ObjectRelations`, `RelationDialogs`, `RelationRow` |
 | [OpenDocumentBadge.tsx](../../src/components/OpenDocumentBadge.tsx) | `OpenDocumentBadge` |
 | [PromptModal.tsx](../../src/components/PromptModal.tsx) | `PromptModal` |
@@ -97,17 +99,22 @@
 | 文件 | 导出 |
 |---|---|
 | [api.ts](../../src/lib/api.ts) | `isPdfScanSuperseded`, `loadLibraryRoots`, `managedDiaryRoot`, `whiteboardsRoot` |
+| [assetUrl.ts](../../src/lib/assetUrl.ts) | `AssetContext`, `IMAGE_EXTS`, `assetSrc`, `bumpAssetEpoch`, `vaultFileUrl` |
+| [cardSize.ts](../../src/lib/canvas/cardSize.ts) | `cardSize`, `cardTypography`, `updateSizedNode` |
+| [clipboard.ts](../../src/lib/canvas/clipboard.ts) | `clearCanvasClipboard`, `readCanvasFragment`, `writeCanvasClipboard` |
+| [edgeGeometry.ts](../../src/lib/canvas/edgeGeometry.ts) | `dashPattern`, `edgeGeometry`, `endShape`, `measureEdge` |
+| [edgeRouting.ts](../../src/lib/canvas/edgeRouting.ts) | `Obstacle`, `avoidCards`, `manualRoute`, `moveCorner`, `quadraticMidpoint`, `stepPath` |
 | [events.ts](../../src/lib/canvas/events.ts) | `CANVAS_CHANGED_EVENT`, `CANVAS_SAVED_EVENT`, `CanvasChangeDetail`, `CanvasSavedDetail`, `notifyCanvasChanged`, `notifyCanvasSaved` |
-| [geometry.ts](../../src/lib/canvas/geometry.ts) | `AlignMode`, `DistributeMode`, `alignNodes`, `bounds`, `distributeNodes` |
-| [graph.ts](../../src/lib/canvas/graph.ts) | `CanvasEdgePatch`, `CanvasGroupPatch`, `CanvasNodePatch`, `DuplicateNodesResult`, `NodeMove`, `addEdge`, `addGroup`, `addNode`, `duplicateNodes`, `findEdge`, `findGroup`, `findNode`, `hasConnection`, `removeEdges`, `removeGroups`, `removeNodes`, `updateEdge`, `updateGroup`, `updateGroups`, `updateNode`, `updateNodes` |
+| [geometry.ts](../../src/lib/canvas/geometry.ts) | `AlignMode`, `DistributeMode`, `alignNodes`, `bounds`, `containsCard`, `distributeNodes` |
+| [graph.ts](../../src/lib/canvas/graph.ts) | `CanvasEdgePatch`, `CanvasFragment`, `CanvasGroupPatch`, `CanvasNodePatch`, `NodeMove`, `addEdge`, `addGroup`, `addNode`, `copySelection`, `findEdge`, `findGroup`, `findNode`, `hasConnection`, `insertFragment`, `removeEdges`, `removeGroups`, `removeNodes`, `updateEdge`, `updateGroup`, `updateGroups`, `updateNode`, `updateNodes` |
 | [history.ts](../../src/lib/canvas/history.ts) | `CanvasHistory`, `emptyHistory`, `recordHistory`, `redoHistory`, `undoHistory` |
-| [model.ts](../../src/lib/canvas/model.ts) | `CANVAS_VERSION`, `CanvasDoc`, `CanvasEdge`, `CanvasEdgeWidth`, `CanvasGroup`, `CanvasLineStyle`, `CanvasNode`, `CanvasTarget`, `CanvasTextAlign`, `CanvasVerticalAlign`, `CanvasViewport`, `DEFAULT_EDGE_LABEL_POSITION`, `DEFAULT_EDGE_WIDTH`, `DEFAULT_FONT_SIZE`, `DEFAULT_GROUP_HEIGHT`, `DEFAULT_GROUP_WIDTH`, `DEFAULT_LINE_STYLE`, `EDGE_WIDTHS`, `LINE_STYLES`, `MAX_EDGE_LABEL_POSITION`, `MAX_EDGE_WIDTH`, `MAX_FONT_SIZE`, `MAX_GROUP_HEIGHT`, `MAX_GROUP_WIDTH`, `MAX_NODE_HEIGHT`, `MAX_NODE_WIDTH`, `MIN_EDGE_LABEL_POSITION`, `MIN_EDGE_WIDTH`, `MIN_FONT_SIZE`, `MIN_GROUP_HEIGHT`, `MIN_GROUP_WIDTH`, `MIN_NODE_HEIGHT`, `MIN_NODE_WIDTH`, `NODE_HEIGHT`, `NODE_WIDTH`, `ParseResult`, `TEXT_ALIGNS`, `TEXT_VALIGNS`, `clamp`, `clampFontSize`, `clampGroupHeight`, `clampGroupWidth`, `clampHeight`, `clampWidth`, `cloneCanvas`, `createCanvasDoc`, `createGroup`, `createNode`, `newCanvasId`, `newEdgeId`, `newGroupId`, `numberOr`, `parseCanvas`, `sanitizeAlign`, `sanitizeEdgeWidth`, `sanitizeLabelPosition`, `sanitizeLineStyle`, `sanitizeTarget`, `sanitizeVAlign`, `sanitizeViewport`, `serializeCanvas`, `stringOr` |
+| [model.ts](../../src/lib/canvas/model.ts) | `Bend`, `CANVAS_VERSION`, `CanvasDoc`, `CanvasEdge`, `CanvasEdgeStyle`, `CanvasEdgeWidth`, `CanvasGroup`, `CanvasLineStyle`, `CanvasNode`, `CanvasTarget`, `CanvasTextAlign`, `CanvasVerticalAlign`, `CanvasViewport`, `DEFAULT_ARC`, `DEFAULT_EDGE_LABEL_POSITION`, `DEFAULT_EDGE_WIDTH`, `DEFAULT_FONT_SIZE`, `DEFAULT_GROUP_HEIGHT`, `DEFAULT_GROUP_WIDTH`, `DEFAULT_LINE_STYLE`, `EDGE_ENDS`, `EDGE_PATHS`, `EDGE_WIDTHS`, `EdgeEnd`, `ImageNode`, `LINE_STYLES`, `MAX_EDGE_BENDS`, `MAX_EDGE_LABEL_POSITION`, `MAX_EDGE_WIDTH`, `MAX_FONT_SIZE`, `MAX_GROUP_HEIGHT`, `MAX_GROUP_WIDTH`, `MAX_NODE_HEIGHT`, `MAX_NODE_WIDTH`, `MIN_EDGE_LABEL_POSITION`, `MIN_EDGE_WIDTH`, `MIN_FONT_SIZE`, `MIN_GROUP_HEIGHT`, `MIN_GROUP_WIDTH`, `MIN_NODE_HEIGHT`, `MIN_NODE_WIDTH`, `NODE_HEIGHT`, `NODE_WIDTH`, `ObjectNode`, `ParseResult`, `TEXT_ALIGNS`, `TEXT_VALIGNS`, `TextNode`, `clamp`, `clampFontSize`, `clampGroupHeight`, `clampGroupWidth`, `clampHeight`, `clampWidth`, `cloneCanvas`, `createCanvasDoc`, `createGroup`, `createNode`, `isBoardImage`, `isStep`, `newCanvasId`, `newEdgeId`, `newGroupId`, `normalizeEdgeStyle`, `numberOr`, `parseCanvas`, `sanitizeAlign`, `sanitizeEdgeWidth`, `sanitizeLabelPosition`, `sanitizeLineStyle`, `sanitizeTarget`, `sanitizeVAlign`, `sanitizeViewport`, `serializeCanvas`, `stringOr` |
 | [parseCache.ts](../../src/lib/canvas/parseCache.ts) | `CanvasParser`, `createCanvasParser` |
 | [presets.ts](../../src/lib/canvas/presets.ts) | `PRESET_MIME`, `newPresetId`, `presetFromNode` |
 | [rename.ts](../../src/lib/canvas/rename.ts) | `renameCanvasFile` |
-| [targets.ts](../../src/lib/canvas/targets.ts) | `normalizeTargetUrl`, `targetTitle` |
 | [capabilityGroups.ts](../../src/lib/capabilityGroups.ts) | `CapabilityOptionGroup`, `capabilityGroupsByDomain` |
 | [collectionIcons.tsx](../../src/lib/collectionIcons.tsx) | `COLLECTION_ICON_GROUPS`, `CollectionIcon`, `CollectionIconGroup`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON`, `DEFAULT_VAULT_ICON`, `findCollectionIcon` |
+| [collectionMenu.tsx](../../src/lib/collectionMenu.tsx) | `collectionMenuItems` |
 | [collectionOps.ts](../../src/lib/collectionOps.ts) | `deleteById`, `insertAt`, `moveItem`, `renameById` |
 | [colors.ts](../../src/lib/colors.ts) | `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `collectionColor`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor` |
 | [dates.ts](../../src/lib/dates.ts) | `addDays`, `dateKey`, `dateKeySpan`, `dateLabel`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange` |
@@ -122,17 +129,19 @@
 | [librarySources.ts](../../src/lib/librarySources.ts) | `LIBRARY_SOURCES`, `LibrarySourceDef`, `LibrarySourceKind`, `librarySourceIcon` |
 | [linkResolver.ts](../../src/lib/linkResolver.ts) | `resolveRelativeLink` |
 | [loadTiming.ts](../../src/lib/loadTiming.ts) | `startLoad` |
+| [menuGroups.ts](../../src/lib/menuGroups.ts) | `menuGroups`, `menuSeparator` |
 | [modalStack.ts](../../src/lib/modalStack.ts) | `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer` |
 | [motion.ts](../../src/lib/motion.ts) | `MotionDurationToken`, `MotionEasingToken`, `animateMotion`, `animateViewEntrance`, `motionDurationMs`, `motionEasing`, `prefersReducedMotion`, `scrollBehavior`, `subscribeMotion` |
 | [noteImage.ts](../../src/lib/noteImage.ts) | `imagePlaceholder`, `observeNoteImage`, `originalImage`, `supportsPreview` |
 | [noteMenu.tsx](../../src/lib/noteMenu.tsx) | `noteBaseMenuItems` |
 | [objectLinks.ts](../../src/lib/objectLinks.ts) | `clearObjectDrag`, `draggedObject`, `menuIcon`, `objectMenu`, `objectUri`, `parseObjectUri`, `resolveTargetFile`, `startObjectDrag` |
-| [objectMarkdown.ts](../../src/lib/objectMarkdown.ts) | `ReferenceDisplay`, `displays`, `installReferences`, `parseReference`, `referencePattern`, `referenceSource` |
+| [objectMarkdown.ts](../../src/lib/objectMarkdown.ts) | `ReferenceDisplay`, `displays`, `excerptOf`, `installReferences`, `parseReference`, `referencePattern`, `referenceSource` |
 | [objectViews.ts](../../src/lib/objectViews.ts) | `FileViewSource`, `artifactDateKey`, `entryYear`, `queryCanvases`, `queryCapabilities`, `queryChronicle`, `queryNotes`, `queryPdfs`, `querySeason`, `queryToday`, `seasonCapabilities` |
 | [objects.ts](../../src/lib/objects.ts) | `fileLocation`, `fileRequest`, `fileTab`, `fileTarget`, `objectKey`, `objectKindIcon`, `objectKindLabel`, `objectRegistry`, `recordCatalog`, `resolveObject` |
 | [openDocument.ts](../../src/lib/openDocument.ts) | `openNoteLink` |
 | [paths.ts](../../src/lib/paths.ts) | `isSameOrInsidePath`, `normalizePath`, `noteKey`, `pathLeafName`, `relativePathInsideVault`, `toRelativePath` |
 | [pdfReaderState.ts](../../src/lib/pdfReaderState.ts) | `getReaderState`, `saveReaderState`, `useReaderState` |
+| [readClipboard.ts](../../src/lib/readClipboard.ts) | `readClipboard` |
 | [resizeSeparator.ts](../../src/lib/resizeSeparator.ts) | `resizeSeparator` |
 | [selectionEdge.ts](../../src/lib/selectionEdge.ts) | `SelectionEdge`, `selectionEdgeAt` |
 | [settings.tsx](../../src/lib/settings.tsx) | `SettingsProvider`, `useSettings` |

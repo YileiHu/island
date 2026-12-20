@@ -1,7 +1,6 @@
 import { memo, useEffect, useMemo, useRef } from "react";
 import {
   ConnectionMode,
-  MarkerType,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
@@ -10,7 +9,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { CanvasDoc } from "../../lib/canvas/model";
-import BoardNode, { type BoardFlowNode } from "../canvas/nodes/BoardNode";
+import BoardNode, { boardNodeDimensions, type BoardFlowNode } from "../canvas/nodes/BoardNode";
 import GroupNode, { type GroupFlowNode } from "../canvas/nodes/GroupNode";
 import ArrowEdge, { type ArrowFlowEdge } from "../canvas/edges/ArrowEdge";
 
@@ -52,8 +51,7 @@ function PreviewInner({ doc }: { doc: CanvasDoc }) {
       type: "board",
       position: { x: node.x, y: node.y },
       selected: false,
-      style: { width: node.width, height: node.height },
-      measured: { width: node.width, height: node.height },
+      ...boardNodeDimensions(node),
       draggable: false,
       connectable: false,
       data: {
@@ -73,8 +71,6 @@ function PreviewInner({ doc }: { doc: CanvasDoc }) {
 
   const edges = useMemo<ArrowFlowEdge[]>(() => {
     return doc.edges.map((edge) => {
-      const color = edge.color || "";
-      const markerSize = Math.round(12 + 4 * edge.strokeWidth);
       return {
         id: edge.id,
         source: edge.source,
@@ -84,21 +80,10 @@ function PreviewInner({ doc }: { doc: CanvasDoc }) {
         type: "arrow",
         selected: false,
         data: {
-          color,
-          label: edge.label,
-          labelPosition: edge.labelPosition,
-          strokeWidth: edge.strokeWidth,
-          lineStyle: edge.lineStyle,
+          edge,
           onMove: noop,
           onSelect: noop,
           onContextMenu: noop,
-        },
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          markerUnits: "userSpaceOnUse",
-          width: markerSize,
-          height: markerSize,
-          color: color || "rgb(var(--c-strong))",
         },
       };
     });
@@ -134,6 +119,11 @@ function PreviewInner({ doc }: { doc: CanvasDoc }) {
     <div ref={wrapperRef} className="embed-visual-frame w-full h-full">
       <ReactFlow
         nodes={nodes}
+        onNodesChange={changes => {
+          if (changes.some(change => change.type === "dimensions")) {
+            void fitView({ padding: 0.08, maxZoom: 1 });
+          }
+        }}
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}

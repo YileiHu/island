@@ -1,6 +1,8 @@
+import { collectionMenuItems } from "../../lib/collectionMenu";
+import { menuGroups } from "../../lib/menuGroups";
 import { preloadOnHover } from "../../lib/documentPreload";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
-import { FolderOpen, ImageIcon, RotateCcw, Trash2, FolderMinus, PlusCircle } from "lucide-react";
+import { FolderOpen, ImageIcon, RotateCcw, Trash2 } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { useT } from "../../i18n";
@@ -93,34 +95,24 @@ export default function PdfCard({
   };
 
   const menuItems = (): MenuItem[] => {
-    const items: MenuItem[] = [
-      ...splitMenu(makePdfDoc(doc.repoPath, doc.relPath, doc.title)),
-      { label: t["pdf.showInFolder"], icon: <FolderOpen size={14} />, onClick: onShowInFolder },
-      {
-        label: t["collections.moveTo"],
-        icon: <PlusCircle size={14} />,
-        children: collections.length > 0
-          ? collections.map((c) => ({
-              label: c.name,
-              checked: memberCollections.some((m) => m.id === c.id),
-              onClick: () => onMoveToCollection(c.id),
-            }))
-          : [{ label: t["collections.none"] }],
-      },
+    const { navigation, links } = splitMenu(makePdfDoc(doc.repoPath, doc.relPath, doc.title));
+    const items = collectionMenuItems(t, {
+      collections, owners: memberCollections, activeId: activeCollection?.id,
+      move: onMoveToCollection,
+      remove: activeCollection ? onRemoveFromCollection : undefined,
+    });
+    const cover: MenuItem[] = [
       { label: t["pdf.changeCover"], icon: <ImageIcon size={14} />, onClick: () => { void handleChooseCover(); } },
     ];
     if (doc.coverCustom || doc.coverDirty) {
-      items.push({ label: t["pdf.resetCover"], icon: <RotateCcw size={14} />, onClick: () => { void handleResetCover(); } });
+      cover.push({ label: t["pdf.resetCover"], icon: <RotateCcw size={14} />, onClick: () => { void handleResetCover(); } });
     }
-    if (activeCollection) {
-      items.push({
-        label: t["pdf.removeFromCollection"],
-        icon: <FolderMinus size={14} />,
-        onClick: onRemoveFromCollection,
-      });
-    }
-    items.push({ label: t["pdf.trash"], icon: <Trash2 size={14} />, onClick: onDelete, danger: true });
-    return items;
+    return menuGroups(navigation, items, cover, [
+      ...links,
+      { label: t["menu.showInExplorer"], icon: <FolderOpen size={14} />, onClick: onShowInFolder },
+    ], [
+      { label: t["menu.moveToTrash"], icon: <Trash2 size={14} />, onClick: onDelete, danger: true },
+    ]);
   };
 
   const session = useReaderState(doc.id);
