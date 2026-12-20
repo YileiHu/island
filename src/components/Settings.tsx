@@ -23,18 +23,16 @@ import ConfirmDialog from "./ConfirmDialog";
 import { SectionHeader, SettingRow } from "./settings/controls";
 import GeneralSection from "./settings/GeneralSection";
 import VaultsSection from "./settings/VaultsSection";
-import DiarySection from "./settings/DiarySection";
 import EditorSection from "./settings/EditorSection";
 import AppearanceSection from "./settings/AppearanceSection";
 import SearchSection from "./settings/SearchSection";
 import ExternalSection from "./settings/ExternalSection";
 import ShortcutsSection from "./settings/ShortcutsSection";
-import PdfSection from "./settings/PdfSection";
 import CanvasSection from "./settings/CanvasSection";
 
 const CATEGORY_KEY = "ui_settings_category";
 
-export default function Settings({ toolbarScope, trailing, target }: SystemPageProps & { target?: SettingsTarget }) {
+export default function Settings({ toolbarScope, trailing, target, visible }: SystemPageProps & { target?: SettingsTarget; visible: boolean }) {
   const { t, setLang } = useT();
   const { setTheme, setMode } = useTheme();
   const { reset } = useSettings();
@@ -177,19 +175,9 @@ export default function Settings({ toolbarScope, trailing, target }: SystemPageP
         <div className="mx-auto max-w-3xl">
           {category === "general" && <GeneralSection />}
           {category === "vaults" && (
-            <div className="space-y-10">
-              <div>
-                <SectionHeader title={t["settings.catVaults"]} description={t["root.vaultsDesc"]} />
-                <VaultsSection onSaved={flashSaved} />
-              </div>
-              <div>
-                <SectionHeader title={t["settings.catPdf"]} description={t["settings.pdfDesc"]} />
-                <PdfSection />
-              </div>
-              <div id="settings-diary" className="scroll-mt-8">
-                <SectionHeader title={t["settings.catDiary"]} description={t["settings.diaryDesc"]} />
-                <DiarySection onSaved={flashSaved} />
-              </div>
+            <div>
+              <SectionHeader title={t["settings.catLibrary"]} description={t["storage.desc"]} />
+              <VaultsSection visible={visible} onSaved={flashSaved} />
             </div>
           )}
           {category === "editor" && <EditorSection />}

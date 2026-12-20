@@ -1,13 +1,12 @@
 # UI 组件与视觉规范
 
-> 改界面前先查本页与 `docs/reference/ui-inventory.md`（共享控件/hook/token 机械清单）。
-> **按需读**：语义 token · 基础控件 · 设置控件 · 覆盖层 · 外壳 / 布局 · 行为 / 命名 · 控件预览 · 验证；不要整篇通读。
+> 改 UI 前按需查本页、`docs/reference/ui-inventory.md` 和调用点。
 
 ## 复用与提取
 
-- 决策阶梯：**直接用 → 给现有件加 prop/variant → 在共享层新建**。禁止为单个页面复制一份近似控件。
+- 优先复用，其次扩展，最后新建。禁止复制近似控件。
 - 第二处出现就提取：逻辑/hook → `src/lib/`；跨模块视觉件 → `src/components/` 根目录；设置行/块 → `components/settings/controls.tsx`。模块内专用件放 `src/components/<module>/`，不要跨模块 import。
-- 先搜再写：`grep` 现有调用点 + `docs/reference/ui-inventory.md`；样式先找语义 token 与「共用样式类」，不要为一次性效果往 `src/index.css` 加类。
+- 复用语义 token 和共用样式，`src/index.css` 不加一次性类。
 - 新增/调整共享件：在本页补一行，跑 `npm run docs` 更新清单，再 `npm run verify`。
 
 ## 语义 token
@@ -218,11 +217,9 @@
 
 ## 设置控件（`src/components/settings/controls.tsx`）
 
-- 行布局：`SettingRow`（左标签/描述，右控件）。
-- 块布局：`SettingBlock`（标签/描述在上，控件在下）。
-- 控件：`Toggle`（支持 `disabled`）、`Select`、`TextField`、`Slider`；数值字段用共用的 `NumberInput`（`src/components/NumberInput.tsx`），不要在设置里另写 clamp。
-- 分区标题：`SectionHeader`。
-- 设置页不要手写行布局；新增设置先看 [recipes](recipes.md) 的「新增设置项」。
+- `SectionHeader` 分区，标签与控件左右排用 `SettingRow`，上下排用 `SettingBlock`。
+- `Toggle`（可禁用）、`Select`、`TextField`、`Slider`。数字用 `NumberInput`，不另写 clamp。
+- 新设置见 [recipes](recipes.md)。
 
 ## 覆盖层
 

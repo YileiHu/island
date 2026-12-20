@@ -1,5 +1,5 @@
 import { whiteboardsRoot } from "./lib/api";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   Columns3,
   FolderOpen,
@@ -29,7 +29,6 @@ import TitleBarActions from "./components/toolbar/TitleBarActions";
 import { useContextMenu } from "./lib/useContextMenu";
 import { useGlobalShortcuts } from "./lib/useShortcuts";
 import { motionDurationMs } from "./lib/motion";
-import { QUICK_CAPTURE_EVENT } from "./shared/shortcuts";
 import { useVaultLock } from "./lib/vaultLock";
 import { useSettings } from "./lib/settings";
 import { ToastProvider } from "./lib/toast";
@@ -38,7 +37,7 @@ import { tabBehavior } from "./lib/workspace/tabRegistry";
 import { useTabDrop } from "./lib/workspace/useTabDrop";
 import { useWorkspace } from "./lib/workspace/WorkspaceProvider";
 import { toggleSidebarCollapsed, useSidebarCollapsed } from "./lib/sidebarState";
-import { focusedWorkspaceTab, libraryVaultPath, makeNoteDoc, normalizePath } from "./lib/workspace/types";
+import { focusedWorkspaceTab, libraryVaultPath, makeNoteDoc, makeSystemTab, normalizePath } from "./lib/workspace/types";
 import { diaryTabTitle, isDiaryNoteTab } from "./lib/diaryVault";
 import { isSameOrInsidePath } from "./lib/paths";
 import { noteBaseMenuItems } from "./lib/noteMenu";
@@ -117,17 +116,6 @@ export default function App() {
   useEffect(() => {
     if (state.hydrated) dismissSplash();
   }, [state.hydrated]);
-
-  useEffect(() => {
-    const open = () => { void window.desktop.openQuickCapture(); };
-    window.addEventListener(QUICK_CAPTURE_EVENT, open);
-    return () => window.removeEventListener(QUICK_CAPTURE_EVENT, open);
-  }, []);
-
-  // A task saved from the separate capture window refreshes the growth module.
-  useEffect(() => window.desktop.onQuickCaptureSaved(() => {
-    window.dispatchEvent(new Event("growth-changed"));
-  }), []);
 
   // A vault lock closes its document tabs — the files are unreadable again.
   useEffect(() => {
@@ -497,6 +485,18 @@ export default function App() {
 // The source controllers and dialogs outlive individual pages and panes.
 function ObjectProvider({ active, children }: { active: boolean; children: React.ReactNode }) {
   const { value, dialogs } = useGrowthController(active);
+  const { state: { hydrated }, openDoc } = useWorkspace();
+  const navigateFromTray = useEffectEvent((destination: import("./shared/models").TrayDestination) => {
+    if (destination === "task") value.openNewTask();
+    if (destination === "today") value.visit("today");
+    if (destination === "settings") openDoc(makeSystemTab("settings"));
+  });
+  useEffect(() => {
+    if (!hydrated) return;
+    const unsubscribe = window.desktop.onTrayDestination(destination => navigateFromTray(destination));
+    void window.desktop.trayWorkspaceReady();
+    return unsubscribe;
+  }, [hydrated]);
   const files = useFileViewSource();
   const actions = useObjectController({
     data: value.data, tasks: value.tasks,

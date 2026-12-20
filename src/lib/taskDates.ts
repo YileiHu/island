@@ -1,5 +1,5 @@
-import { addDays, dateKey, parseDateKey } from "./dates";
-import type { GrowthTask } from "../shared/models";
+import { addDays, dateKey, localDateFromStamp, parseDateKey } from "./dates";
+import type { GrowthTask, GrowthTasksPayload } from "../shared/models";
 
 export interface TaskRange {
   /** Inclusive local YYYY-MM-DD. */
@@ -34,6 +34,28 @@ export function isTaskActiveOn(
 ): boolean {
   const range = taskDateRange(task);
   return !!range && range.start <= date && date <= range.end;
+}
+
+/**
+ * Tasks that touch one calendar day: open tasks whose date range covers it and
+ * completed tasks that were finished that day. Open tasks come first so the
+ * day-tasks modal can group them without re-sorting.
+ */
+export function tasksOnDate(tasks: GrowthTasksPayload, date: string): GrowthTask[] {
+  const seen = new Set<number>();
+  const result: GrowthTask[] = [];
+  const add = (task: GrowthTask) => {
+    if (seen.has(task.id)) return;
+    seen.add(task.id);
+    result.push(task);
+  };
+  for (const task of tasks.open) {
+    if (isTaskActiveOn(task, date)) add(task);
+  }
+  for (const task of tasks.completed) {
+    if (isTaskActiveOn(task, date) || localDateFromStamp(task.completedAt) === date) add(task);
+  }
+  return result;
 }
 
 /** Only a range whose end has passed is overdue; a past start is in progress. */

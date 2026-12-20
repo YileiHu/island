@@ -1,14 +1,14 @@
 # 项目记忆
 
-> 最后核对：v3.0.2（2026-12-20）。
+> 最后核对：v3.0.3（2026-12-20）。
 
 ## 1. 当前状态
 
-- v3.0.2：Electron 43 / React 19 / TS / Vite / Tailwind / better-sqlite3；安卓同步任务、日记、照片。UI 手验。
+- v3.0.3：Electron 43 / React 19 / TS / Vite / Tailwind / better-sqlite3；安卓同步任务、日记、照片。UI 手验。
 - 渲染层只走 `window.desktop`。模型见 `src/shared/models.ts`，DB 映射在 `electron/database.ts`。
 - Markdown 源码持久化；阅读 markdown-it、编辑 CodeMirror 6、块编辑 BlockSession。frontmatter 只读。
 - 笔记、PDF共用 `GroupNavRow`，每项最多属于一个收藏集。
-- 养成：能力是唯一评分锚点，等级 C–SSS 手动声明。挑战/赛季/作品/任务为主线。
+- 养成只给能力评分，等级 C–SSS 手动声明。
 - [日记](../architecture/growth-diary.md)独立加密，按日期存 Markdown，不进资料库或 SQLite。锁定只读活动摘要。
 - UI 见 ui-kit.md。工作区过滤失效文件。整根备份。
 - 正式版 IslandData、开发版 IslandData-Dev 独立。
@@ -20,20 +20,22 @@
 - 浮层锚定 top/bottom，max-height 取该侧余量。
 - 路径用 `pathKey`/`normalizePath`，Win/macOS 忽略大小写。
 - 笔记保存要把真实 mtime 写进 DB，否则 watcher 会重复扫描。
-- 仅 `WorkspaceProvider.hydrate` 冷启动回日历。聚焦与托盘恢复保留现场，托盘重建用 `createWindow(true)` 传 `?restore-workspace=1`。
-- 托盘驻留/`--hidden` 启动时无主窗口：`window-all-closed` 必须放行，否则关闭快速记录小窗会退出应用。
-- `app.setLoginItemSettings` 只在打包版写（开发版注册 electron.exe）；托盘图标依赖 `public/icon-16.png` 被打包。
-- 仅日记加密。
+- 仅冷启动回日历，聚焦保留现场，托盘重建用 `createWindow(true)` 传 `?restore-workspace=1`。
+- 仅托盘驻留时，关闭菜单不退出。
+- 仅打包版写 `app.setLoginItemSettings`，托盘用 `public/icon-16.png`。
 - 白板标签用 `display:none` 隐藏；React Flow 会写内联 `visibility`，祖先 visibility 方案无效。
 - 勿混用同名 `CanvasGroup`（侧栏分组 / 画布容器）。
 - 编辑器块编辑必须走 `BlockSession`/container spec；直接 focus 子编辑器会破坏选区恢复。
 - `LibraryRef` 仅 `note`/`canvas` 可读 `vaultPath`。
 - 新增来源复用上述分组、弹窗和拖拽组件。
 - `docs/reference/*` 是生成物；改源码后跑 `npm run docs`。`DEFAULT_SETTINGS` / `SETTING_META` 里不能写行注释。
-- 发布前核对 `release/latest.yml` 与实际安装包文件名（历史上出现过不一致）。
+- 发布核对 `release/latest.yml` 和安装包名。
 
 ## 3. 最近决策
 
+- **D-278** 移除快速记录。
+- **D-277** 托盘复用右键菜单。
+- **D-276** 数据管理按需统计，锁定排除日记。
 - **D-275** 原生窗口、首屏与 React 共用启动配色。
 - **D-274** 数据目录 v3，复盘统一 Markdown，心得只存正文，段位键与名称一致。
 - **D-273** 统一使用 island-block 和当前收藏集色板。

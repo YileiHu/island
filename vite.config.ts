@@ -89,7 +89,7 @@ export default defineConfig(({ command }) => ({
     rollupOptions: {
       input: {
         main: path.resolve(__dirname, "index.html"),
-        quickCapture: path.resolve(__dirname, "quick-capture.html"),
+        tray: path.resolve(__dirname, "tray.html"),
       },
       output: {
         // Keep the heavy document stacks out of the initial chunk. Each is

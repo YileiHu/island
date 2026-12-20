@@ -320,6 +320,24 @@ function highlightTile(spec: HighlightSpec, accent: string): { image: string; si
 // Keep each photo at or below native size at QHD. Opacity controls the
 // base-colour veil, so a higher value gives quieter highlights.
 const photoPatterns = {
+  pulse: (mode: ColorModeName) => ({
+    image: mode === "dark"
+      ? new URL("../assets/themes/pulse-dark.png", import.meta.url)
+      : new URL("../assets/themes/pulse-light.png", import.meta.url),
+    width: "min(60vw, 108vh)",
+    ratio: 1024 / 1536,
+    opacity: mode === "dark" ? 0.61 : 0.52,
+    fadeEnd: "68%",
+  }),
+  dunes: (mode: ColorModeName) => ({
+    image: mode === "dark"
+      ? new URL("../assets/themes/dunes-dark.png", import.meta.url)
+      : new URL("../assets/themes/dunes-light.png", import.meta.url),
+    width: "min(60vw, 108vh)",
+    ratio: 1024 / 1536,
+    opacity: mode === "dark" ? 0.56 : 0.43,
+    fadeEnd: "68%",
+  }),
   mist: (mode: ColorModeName) => ({
     image: mode === "dark"
       ? new URL("../assets/themes/mist-dark.png", import.meta.url)
@@ -335,8 +353,8 @@ const photoPatterns = {
       : new URL("../assets/themes/rose-light.png", import.meta.url),
     width: "min(60vw, 108vh)",
     ratio: 1024 / 1536,
-    opacity: mode === "dark" ? 0.54 : 0.38,
-    fadeEnd: "64%",
+    opacity: mode === "dark" ? 0.6 : 0.46,
+    fadeEnd: "68%",
   }),
   clouds: (mode: ColorModeName) => ({
     image: mode === "dark"

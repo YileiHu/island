@@ -7,6 +7,7 @@ import { normalizePath } from "../../lib/paths";
 import type { AttachmentScanResult, AttachmentTrashResult } from "../../shared/models";
 import type { VaultEntry } from "../../types";
 import ConfirmDialog from "../ConfirmDialog";
+import { StorageBar } from "./StorageBar";
 import Button from "../Button";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
@@ -97,6 +98,11 @@ export default function AttachmentCleanupModal({ open, vaults, onClose, onTrashe
     }
   }, [scan, busy, onTrashed, onClose, dirtyIds, runScan]);
 
+  const totals = scan?.usage?.reduce((sum, row) => ({
+    bytes: sum.bytes + row.bytes, duplicates: sum.duplicates + row.duplicates,
+    duplicateBytes: sum.duplicateBytes + row.duplicateBytes,
+  }), { bytes: 0, duplicates: 0, duplicateBytes: 0 });
+
   const hasFiles = Boolean(scan && scan.totalFiles > 0);
 
   return (
@@ -142,11 +148,18 @@ export default function AttachmentCleanupModal({ open, vaults, onClose, onTrashe
         {phase === "ready" && scan?.usage && (
           <div className="mb-4 space-y-2">
             <p className="text-body text-secondary">{scan.canTrash ? t["attachments.gcHint"] : t["root.preview"]}</p>
+            {totals && <p className="text-control text-secondary">
+              {t["storage.duplicate"].replace("{size}", formatFileSize(totals.bytes))
+                .replace("{count}", String(totals.duplicates)).replace("{bytes}", formatFileSize(totals.duplicateBytes))}
+            </p>}
             {scan.usage.map(row => (
-              <ItemRow key={row.folder} title={row.folder}
-                meta={t["root.usage"].replace("{files}", String(row.files))
+              <ItemRow key={row.folder} multiline title={<span className="block break-all">
+                {row.folder}
+                <span className="block text-caption text-muted">{t["root.usage"].replace("{files}", String(row.files))
                   .replace("{refs}", String(row.referenced)).replace("{drafts}", String(row.drafts))
-                  .replace("{duplicates}", String(row.duplicates)).replace("{skipped}", String(row.skipped))}
+                  .replace("{duplicates}", String(row.duplicates)).replace("{skipped}", String(row.skipped))}</span>
+                <StorageBar bytes={row.bytes} total={totals?.bytes ?? 0} />
+              </span>}
                 trailing={<span className="text-caption text-muted">{formatFileSize(row.bytes)}</span>}
               />
             ))}

@@ -242,7 +242,7 @@ function checkSegmentedTogglePlacement() {
 // Only DOM attributes are hints. Modal/ItemRow titles are application content.
 function checkTooltips() {
   const errors = [];
-  const entries = new Set(["src/main.tsx", "src/quickCapture.tsx", "src/dev/ControlShowcase.tsx"]);
+  const entries = new Set(["src/main.tsx", "src/dev/ControlShowcase.tsx"]);
   for (const file of sourceFiles()) {
     const text = read(file);
     if (!entries.has(file) && !/title|TooltipLayer/i.test(text)) continue;

@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { useWorkspace } from "./workspace/WorkspaceProvider";
 import { useSettings } from "./settings";
 import {
-  QUICK_CAPTURE_EVENT,
   SHORTCUT_ACTIONS,
   SHORTCUT_EVENT,
   shortcutFromEvent,
@@ -75,15 +74,6 @@ export function useGlobalShortcuts(activeTab: string, isVaultTab: boolean, openS
       // Bringing the main window forward only matters while Island is unfocused;
       // main's OS-level registration owns that. Leave the in-app key untouched.
       if (action === "showMain") return;
-      // Quick capture is app-wide, not vault-scoped. The OS-level shortcut in
-      // main is the primary path; this in-app fallback keeps it working when
-      // that registration was unavailable.
-      if (action === "quickCapture") {
-        e.preventDefault();
-        e.stopPropagation();
-        window.dispatchEvent(new Event(QUICK_CAPTURE_EVENT));
-        return;
-      }
       // Non-vault tabs have no target for these actions; leave the event
       // untouched so the settings recorder still receives it.
       if (!isVaultTab) return;

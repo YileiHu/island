@@ -3,6 +3,8 @@ import { MenuRows, MARGIN, scrollStyle, keepMenuItemFromTakingFocus, type MenuIt
 
 export type { MenuItem } from "./MenuRows";
 
+export const contextMenuClass = "bg-elevated border border-strong rounded-control shadow-popover p-1 min-w-[180px]";
+
 interface Props {
   items: MenuItem[];
   position: { x: number; y: number };
@@ -95,7 +97,7 @@ export default function ContextMenu({ items, position, onClose, exiting = false,
       ref={menuRef}
       data-menu-root=""
       data-glass-surface
-      className={`fixed z-context bg-elevated border border-strong rounded-control shadow-popover p-1 min-w-[180px] ${
+      className={`fixed z-context ${contextMenuClass} ${
         exiting ? "motion-exit" : placement.flipY ? "motion-menu-up" : "motion-menu"
       }`}
       style={{

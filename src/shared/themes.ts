@@ -307,6 +307,57 @@ export const themes: readonly ThemeDef[] = [
   }),
   theme({
     mode: "both",
+    id: "vermilion",
+    name: "脉冲",
+    nameEn: "Pulse",
+    accent: "#c65343",
+    emphasis: "#568b87",
+    neutral: {
+      dark: { hue: 32, chroma: 0.007 },
+      light: { hue: 78, chroma: 0.018 },
+    },
+    darkBase: 0.15,
+    fx: {
+      pattern: { kind: "pulse" },
+    },
+    dark: { primaryText: "#ffb4a2" },
+    light: { primaryText: "#8b3225" },
+  }),
+  theme({
+    mode: "both",
+    id: "rose",
+    name: "绯霞",
+    nameEn: "Rosé Dusk",
+    accent: "#c47d8d",
+    emphasis: "#60958f",
+    neutral: {
+      dark: { hue: 355, chroma: 0.016 },
+      light: { hue: 5, chroma: 0.018 },
+    },
+    darkBase: 0.185,
+    fx: {
+      pattern: { kind: "rose" },
+    },
+    dark: { primaryText: "#f1bdc8" },
+    light: { primaryText: "#803c50" },
+  }),
+  theme({
+    mode: "both",
+    id: "violet",
+    name: "薰衣草",
+    nameEn: "Lavender",
+    accent: "#907cc4",
+    emphasis: "#bf88ae",
+    neutral: { hue: 285, chroma: 0.019 },
+    darkBase: 0.178,
+    fx: {
+      pattern: { kind: "clouds" },
+    },
+    dark: { primaryText: "#d4c9f4" },
+    light: { primaryText: "#584184" },
+  }),
+  theme({
+    mode: "both",
     id: "sage",
     name: "鼠尾草",
     nameEn: "Sage",
@@ -352,36 +403,26 @@ export const themes: readonly ThemeDef[] = [
   }),
   theme({
     mode: "both",
-    id: "violet",
-    name: "薰衣草",
-    nameEn: "Lavender",
-    accent: "#907cc4",
-    emphasis: "#bf88ae",
-    neutral: { hue: 285, chroma: 0.019 },
-    darkBase: 0.178,
+    id: "monochrome",
+    name: "墨白",
+    nameEn: "Monochrome",
+    accent: "#757575",
+    neutral: { chroma: 0 },
+    darkBase: 0.115,
     fx: {
-      pattern: { kind: "clouds" },
+      pattern: { kind: "dunes" },
     },
-    dark: { primaryText: "#d4c9f4" },
-    light: { primaryText: "#584184" },
-  }),
-  theme({
-    mode: "both",
-    id: "rose",
-    name: "煦光",
-    nameEn: "Sunveil",
-    accent: "#d99450",
-    emphasis: "#b97a5b",
-    neutral: {
-      dark: { hue: 56, chroma: 0.013 },
-      light: { hue: 76, chroma: 0.012 },
+    dark: {
+      primaryText: "#ffffff",
+      primaryMuted: rgbaFromHex("#ffffff", 0.11),
+      primaryBorder: rgbaFromHex("#ffffff", 0.24),
     },
-    darkBase: 0.185,
-    fx: {
-      pattern: { kind: "rose" },
+    light: {
+      primaryText: "#111111",
+      primaryMuted: rgbaFromHex("#000000", 0.08),
+      primaryBorder: rgbaFromHex("#000000", 0.22),
+      surfaces: { base: "247 247 247", surface: "252 252 252", elevated: "255 255 255" },
     },
-    dark: { primaryText: "#ffd49e" },
-    light: { primaryText: "#83481e" },
   }),
 ];
 
@@ -432,11 +473,6 @@ function channelsHex(value: string): string {
 /** Native window base colour for an appearance (`#rrggbb`). */
 export function appearanceBaseHex(appearance: ResolvedAppearance): string {
   return channelsHex(appearance.variant.surfaces.base);
-}
-
-/** Native window surface colour for an appearance (`#rrggbb`). */
-export function appearanceSurfaceHex(appearance: ResolvedAppearance): string {
-  return channelsHex(appearance.variant.surfaces.surface);
 }
 
 /** Minimal palette for the native-to-renderer handoff and same-window reloads. */

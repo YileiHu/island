@@ -2,14 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathKey } from "./paths";
 
+export function validRootSegment(part: string) {
+  return !(!part || /[\\:\x00-\x1f<>|?*"]|[. ]$|%[\da-f]{2}/i.test(part) ||
+    /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(part));
+}
+
 export class RootPaths {
   constructor(readonly root: string) {}
 
   resolve(relative: string) {
     let current = this.root;
     for (const part of relative.split("/")) {
-      if (!part || /[\\:\x00-\x1f<>|?*"]|[. ]$|%[\da-f]{2}/i.test(part) ||
-          /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(part)) throw new Error("INVALID_SEGMENT");
+      if (!validRootSegment(part)) throw new Error("INVALID_SEGMENT");
       current = path.join(current, part);
       const entry = fs.lstatSync(current, { throwIfNoEntry: false });
       if (entry && (entry.isSymbolicLink() || (entry.isFile() && entry.nlink !== 1) ||

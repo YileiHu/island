@@ -123,7 +123,7 @@ export default function ShortcutsSection() {
       .then((status) => { if (!cancelled) setGlobalStatus(status); })
       .catch(() => { /* the warning is optional */ });
     return () => { cancelled = true; };
-  }, [shortcuts.quickCapture, shortcuts.showMain]);
+  }, [shortcuts.showMain]);
 
   const update = (action: ShortcutAction, combo: string) => {
     set("shortcuts", { ...shortcuts, [action]: combo });
@@ -160,11 +160,6 @@ export default function ShortcutsSection() {
       action: "reopenClosed" as const,
       label: t["workspace.reopenClosed"],
       description: t["workspace.reopenClosedDesc"],
-    },
-    {
-      action: "quickCapture" as const,
-      label: t["settings.shortcutQuickCapture"],
-      description: t["settings.shortcutQuickCaptureDesc"],
     },
     {
       action: "showMain" as const,

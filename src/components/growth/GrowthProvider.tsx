@@ -294,12 +294,10 @@ export function useGrowthController(active: boolean) {
 
   useEffect(() => {
     const handler = () => bump();
-    window.addEventListener("growth-changed", handler);
     const unsubscribe = window.desktop.onMobileTasksChanged(handler);
     const calendar = window.desktop.onGrowthCalendarChanged(handler);
     const unlocked = window.desktop.onVaultUnlocked(handler);
     return () => {
-      window.removeEventListener("growth-changed", handler);
       unsubscribe();
       calendar();
       unlocked();

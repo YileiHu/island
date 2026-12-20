@@ -32,7 +32,7 @@ export type CanvasMinimapPosition =
 export type CanvasBackground = "dots" | "lines" | "cross" | "none";
 
 // What the title-bar close button (and Alt+F4) does. "tray" hides the window
-// and keeps the app running so the global capture shortcut stays available.
+// and keeps the app running so the show-main shortcut stays available.
 export type CloseBehavior = "quit" | "tray";
 
 // Card style presets dragged from the canvas slot bar. Only style and size are

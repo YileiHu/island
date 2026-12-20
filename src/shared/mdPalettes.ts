@@ -98,12 +98,33 @@ export const MD_PALETTES: Record<string, ThemeMdPalette> = {
   },
   rose: {
     dark: {
-      h1: "#ffd096", h2: "#edb48b", h3: "#dbc2a7", bold: "#ffdfb5",
-      body: "#f3eade",
+      h1: "#afa2cc", h2: "#89ada9", h3: "#c19c76", bold: "#e6a1b3",
+      body: "#f1e2e6",
     },
     light: {
-      h1: "#85491c", h2: "#865138", h3: "#71583f", bold: "#79421c",
-      body: "#30271f",
+      h1: "#645382", h2: "#406b68", h3: "#805c38", bold: "#923f59",
+      body: "#302127",
+    },
+  },
+  // A neutral lightness scale replaces the hue separation used above.
+  monochrome: {
+    dark: {
+      h1: "#f5f5f5", h2: "#c8c8c8", h3: "#ababab", bold: "#ffffff",
+      body: "#dedede",
+    },
+    light: {
+      h1: "#101010", h2: "#474747", h3: "#636363", bold: "#000000",
+      body: "#303030",
+    },
+  },
+  vermilion: {
+    dark: {
+      h1: "#cead75", h2: "#84aca1", h3: "#939fc0", bold: "#ed9781",
+      body: "#eee6db",
+    },
+    light: {
+      h1: "#795922", h2: "#37685e", h3: "#505e80", bold: "#983625",
+      body: "#2c2621",
     },
   },
 };

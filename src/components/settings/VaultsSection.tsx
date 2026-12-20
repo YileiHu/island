@@ -1,5 +1,8 @@
-import { whiteboardsRoot } from "../../lib/api";
-import { useCallback, useEffect, useState } from "react";
+import { Breakdown, DataDirectory, StorageOverview, useStorageUsage } from "./StorageOverview";
+import PdfSection from "./PdfSection";
+import DiarySection from "./DiarySection";
+import CollectionIconPicker from "../CollectionIconPicker";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 import {
   FolderOpen,
@@ -23,15 +26,15 @@ import EmptyState from "../EmptyState";
 import Input from "../Input";
 import ItemRow from "../ItemRow";
 import Modal from "../Modal";
-import RenameModal from "../RenameModal";
 import { SkeletonRows } from "../Skeleton";
 import SortableList from "../SortableList";
 import { type VaultEntry } from "../../types";
-import { Select, SettingRow, Slider, TextField } from "./controls";
+import { SectionHeader, Select, SettingBlock, SettingRow, Slider, TextField } from "./controls";
 import AttachmentCleanupModal from "./AttachmentCleanupModal";
 import type { AttachmentTrashResult } from "../../shared/models";
 
 interface Props {
+  visible: boolean;
   onSaved: () => void;
 }
 
@@ -51,7 +54,7 @@ function parseVaults(raw: string | null): VaultEntry[] {
   }
 }
 
-export default function VaultsSection({ onSaved }: Props) {
+export default function VaultsSection({ onSaved, visible }: Props) {
   const { t } = useT();
   const showToast = useToast();
   const { values, set } = useSettings();
@@ -59,11 +62,19 @@ export default function VaultsSection({ onSaved }: Props) {
   const [vaults, setVaultsState] = useState<VaultEntry[]>(() => readVaultEntriesCache() ?? []);
   const [loaded, setLoaded] = useState(() => readVaultEntriesCache() !== null);
   const [addOpen, setAddOpen] = useState(false);
+  const meter = useStorageUsage(visible);
+  const libraries = useMemo(() => new Map(meter.usage?.libraries.map(row => [normalizePath(row.path), row])), [meter.usage]);
+  const registered = useMemo(() => new Map(vaults.map(v => [normalizePath(v.path), v.name])), [vaults]);
+  const available = [...libraries.values()].filter(row => row.eligible && !registered.has(normalizePath(row.path)))
+    .sort((a,b) => a.directory.localeCompare(b.directory));
+  const [mode, setMode] = useState<"new" | "register" | "copy">();
   const [newName, setNewName] = useState("");
   const [addError, setAddError] = useState("");
   const [adding, setAdding] = useState(false);
   const [removingVault, setRemovingVault] = useState<VaultEntry | null>(null);
   const [renameTarget, setRenameTarget] = useState<VaultEntry | null>(null);
+  const [picking, setPicking] = useState(false);
+  const editingUsage = renameTarget && libraries.get(normalizePath(renameTarget.path));
   const [defaultNotesDir, setDefaultNotesDir] = useState(() => extrasCache?.defaultNotesDir ?? "");
   const [imagePathStyle, setImagePathStyle] = useState(() => extrasCache?.imagePathStyle ?? "note");
   const [cleanupOpen, setCleanupOpen] = useState(false);
@@ -138,28 +149,33 @@ export default function VaultsSection({ onSaved }: Props) {
   };
 
   const resetAddForm = () => {
+    setMode(undefined);
     setNewName("");
     setAddError("");
   };
 
   const closeAdd = () => {
+    if (adding) return;
     setAddOpen(false);
     resetAddForm();
   };
 
-  const handleAddVault = async (copy = false) => {
-    if (!loaded || adding) return;
-    const name = newName.trim();
+  const handleAddVault = async (directory?: string) => {
+    if (!loaded || adding || !mode) return;
+    const name = directory ?? newName.trim();
     if (!name) return;
     setAdding(true);
     setAddError("");
     try {
-      const path = await window.desktop.createManagedVault(name, copy);
+      const path = await window.desktop.createManagedVault(name, mode);
       if (!path) return;
       await saveVaults([...vaults, { name, path }]);
-      closeAdd();
+      setAddOpen(false);
+      resetAddForm();
+      void meter.refresh();
     } catch {
       setAddError(t["root.libraryError"]);
+      void meter.refresh();
     } finally {
       setAdding(false);
     }
@@ -169,10 +185,11 @@ export default function VaultsSection({ onSaved }: Props) {
     const trimmed = name.trim();
     if (!trimmed) return;
     const next = vaults.map((entry) =>
-      normalizePath(entry.path) === normalizePath(vault.path) ? { ...entry, name: trimmed } : entry,
+      normalizePath(entry.path) === normalizePath(vault.path) ? { ...entry, name: trimmed, icon: vault.icon } : entry,
     );
     try {
       await saveVaults(next);
+      setRenameTarget(null);
     } catch {
       showToast(t["settings.vaultRenameFailed"], "error");
     }
@@ -216,6 +233,7 @@ export default function VaultsSection({ onSaved }: Props) {
   };
 
   const handleAttachmentsTrashed = (result: AttachmentTrashResult) => {
+    if (result.trashed) void meter.refresh();
     if (result.trashed === 0 && result.failed === 0) {
       showToast(t["attachments.gcEmpty"], "info");
       return;
@@ -239,142 +257,153 @@ export default function VaultsSection({ onSaved }: Props) {
 
   return (
     <section>
+      <DataDirectory />
+      <StorageOverview {...meter} cleanup={() => setCleanupOpen(true)} names={registered} />
       {vaultIcons.picker}
-      {!loaded && <SkeletonRows count={2} />}
-      {loaded && (
-        <div className="rounded-control border border-line/50 bg-surface p-1">
-          <div className="flex items-center justify-between gap-3 px-2 py-1">
-            <span className="text-caption text-muted tabular-nums">
-              {t["settings.vaultCount"].replace("{count}", String(vaults.length))}
-            </span>
-            <SectionAddButton label={t["settings.addVault"]} onClick={() => setAddOpen(true)} />
+      <div className="mt-10">
+        <SectionHeader title={t["storage.notes"]} />
+        {!loaded && <SkeletonRows count={2} />}
+        {loaded && (
+          <div className="space-y-3">
+            <SettingRow label={t["settings.vaultCount"].replace("{count}", String(vaults.length))}
+              description={t["root.vaultsDesc"]}>
+              <SectionAddButton label={t["settings.addVault"]} onClick={() => setAddOpen(true)} />
+            </SettingRow>
+            {vaults.length === 0 ? (
+              <EmptyState size="card" text={t["settings.noVaults"]} />
+            ) : (
+              <SortableList
+                items={vaults}
+                itemId={(vault) => vault.path}
+                onReorder={(from, to) => { void handleReorder(from, to); }}
+                renderItem={(vault) => {
+                  const info = libraries.get(normalizePath(vault.path));
+                  const menuItems: MenuItem[] = [
+                    vaultIcons.itemFor(vault),
+                    {
+                      label: t["storage.edit"],
+                      icon: <Pencil size={14} />,
+                      onClick: () => setRenameTarget(vault),
+                    },
+                    {
+                      label: t["menu.showInExplorer"],
+                      icon: <FolderOpen size={14} />,
+                      onClick: () => { void window.desktop.showItemInFolder(vault.path); },
+                    },
+                    MENU_SEPARATOR,
+                  ];
+                  menuItems.push(
+                    {
+                      label: t["settings.removeVault"],
+                      icon: <Trash2 size={14} />,
+                      danger: true,
+                      onClick: () => setRemovingVault(vault),
+                    },
+                  );
+                  return (
+                    <ItemRow
+                      leading={<CollectionIcon icon={vaultIcons.iconFor(vault)} className="shrink-0 text-muted" />}
+                      title={vault.name}
+                      trailing={info && <span className="flex gap-2 text-caption tabular-nums text-muted">
+                        {t["storage.count"].replace("{count}", String(info.notes))}
+                        <span className="w-20 text-right">{formatFileSize(info.bytes)}</span>
+                      </span>}
+                      tooltip={`${vault.name}\n${vault.path}`}
+                      onPrimaryClick={() => setRenameTarget(vault)}
+                      menuItems={menuItems}
+                    />
+                  );
+                }}
+                renderOverlay={(vault) => (
+                  <div className="flex items-center gap-2 px-3 py-1.5">
+                    <CollectionIcon icon={vaultIcons.iconFor(vault)} className="shrink-0 text-muted" />
+                    <span className="min-w-0 truncate text-body text-primary">{vault.name}</span>
+                  </div>
+                )}
+              />
+            )}
+            {available.length > 0 && <ItemRow title={t["storage.available"].replace("{count}", String(available.length))
+              .replace("{size}", formatFileSize(available.reduce((sum, row) => sum + row.bytes, 0)))}
+              leading={<FolderOpen size={15} />} onPrimaryClick={() => { setMode("register"); setAddOpen(true); }} />}
           </div>
+        )}
+      </div>
 
-          {vaults.length === 0 ? (
-            <EmptyState size="card" text={t["settings.noVaults"]} />
-          ) : (
-            <SortableList
-              items={vaults}
-              itemId={(vault) => vault.path}
-              onReorder={(from, to) => { void handleReorder(from, to); }}
-              renderItem={(vault) => {
-                const menuItems: MenuItem[] = [
-                  vaultIcons.itemFor(vault),
-                  {
-                    label: t["menu.rename"],
-                    icon: <Pencil size={14} />,
-                    onClick: () => setRenameTarget(vault),
-                  },
-                  {
-                    label: t["menu.showInExplorer"],
-                    icon: <FolderOpen size={14} />,
-                    onClick: () => { void window.desktop.showItemInFolder(vault.path); },
-                  },
-                  MENU_SEPARATOR,
-                ];
-                menuItems.push(
-                  {
-                    label: t["settings.removeVault"],
-                    icon: <Trash2 size={14} />,
-                    danger: true,
-                    onClick: () => setRemovingVault(vault),
-                  },
-                );
-                return (
-                  <ItemRow
-                    leading={<CollectionIcon icon={vaultIcons.iconFor(vault)} className="shrink-0 text-muted" />}
-                    title={
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="min-w-0 truncate font-medium text-primary">{vault.name}</span>
-                        <span className="min-w-0 flex-1 truncate text-caption text-muted">{vault.path}</span>
-                      </span>
-                    }
-                    tooltip={`${vault.name}\n${vault.path}`}
-                    onPrimaryClick={() => setRenameTarget(vault)}
-                    menuItems={menuItems}
-                  />
-                );
-              }}
-              renderOverlay={(vault) => (
-                <div className="flex items-center gap-2 px-3 py-1.5">
-                  <CollectionIcon icon={vaultIcons.iconFor(vault)} className="shrink-0 text-muted" />
-                  <span className="min-w-0 truncate text-body text-primary">{vault.name}</span>
-                </div>
-              )}
-            />
-          )}
-        </div>
-      )}
-      <p className="px-1 pt-2 text-caption text-faint">{t["settings.diarySettingsHint"]}</p>
-
-      <Modal
-        open={addOpen}
-        onClose={closeAdd}
-        title={t["settings.addVault"]}
-        icon={Plus}
-        size="md"
-        scrollFade={false}
-        closeOnBackdrop={!adding}
-        closeOnEscape={!adding}
-        footer={
-          <>
-            <Button variant="secondary" size="sm" disabled={adding} onClick={closeAdd}>
-              {t["common.cancel"]}
-            </Button>
-            <Button variant="secondary" size="sm" disabled={adding || !newName.trim()} onClick={() => void handleAddVault(true)}>
-              {t["root.copyLibrary"]}
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={adding || !newName.trim()}
-              onClick={() => { void handleAddVault(); }}
-            >
-              {t["settings.addVault"]}
-            </Button>
-          </>
-        }
-      >
+      <Modal open={addOpen} onClose={closeAdd} title={t["settings.addVault"]} icon={Plus}
+        size="md" closeOnBackdrop={!adding} closeOnEscape={!adding}
+        footer={<>
+          <Button variant="secondary" size="sm" disabled={adding} onClick={mode ? resetAddForm : closeAdd}>
+            {mode ? t["storage.back"] : t["common.cancel"]}
+          </Button>
+          {(mode === "new" || mode === "copy") &&
+            <Button size="sm" disabled={adding || !newName.trim()} onClick={() => void handleAddVault()}>
+              {mode === "copy" ? t["root.copyLibrary"] : t["storage.new"]}
+            </Button>}
+        </>}>
         <div className="space-y-3">
-          <label className="block space-y-1">
-            <span className="block text-caption text-muted">{t["settings.vaultName"]}</span>
-            <Input
-              value={newName}
-              onChange={(e) => { setNewName(e.target.value); setAddError(""); }}
-              placeholder={t["settings.vaultNamePlaceholder"]}
-              autoFocus
-              className="w-full"
-            />
-          </label>
-          <p className="text-caption text-secondary">{t["root.libraryHint"]}</p>
+          {!mode && (["new", "register", "copy"] as const).map(action => (
+            <ItemRow key={action} multiline onPrimaryClick={() => setMode(action)}
+              title={<span className="space-y-1">
+                <span className="block font-medium">{action === "copy" ? t["root.copyLibrary"] : t[`storage.${action}`]}</span>
+                <span className="block text-caption text-muted">{t[`storage.${action}Hint`]}</span>
+              </span>} />
+          ))}
+          {mode === "register" && (
+            <SettingBlock label={t["storage.register"]} description={t["storage.registerHint"]}>
+              {available.map(row => <ItemRow key={row.path} title={row.directory}
+                trailing={<span className="text-caption text-muted">{formatFileSize(row.bytes)}</span>}
+                onPrimaryClick={adding ? undefined : () => void handleAddVault(row.directory)} />)}
+              {!available.length && (meter.busy ? <SkeletonRows count={2} /> :
+                <EmptyState size="card" text={meter.error ? t["storage.error"] : t["storage.none"]} />)}
+              <Button variant="ghost" size="xs" disabled={meter.busy || adding} onClick={() => void meter.refresh()}>
+                {t["storage.refresh"]}
+              </Button>
+            </SettingBlock>
+          )}
+          {(mode === "new" || mode === "copy") &&
+            <SettingBlock label={t["storage.folder"]} description={t[`storage.${mode}Hint`]}>
+              <Input value={newName} disabled={adding} aria-label={t["storage.folder"]}
+                onChange={e => { setNewName(e.target.value); setAddError(""); }}
+                onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void handleAddVault(); }}
+                placeholder={t["settings.vaultNamePlaceholder"]} autoFocus className="w-full" />
+            </SettingBlock>}
           {addError && <p className="text-caption text-danger">{addError}</p>}
         </div>
       </Modal>
 
-      <RenameModal
-        open={renameTarget !== null}
-        initialValue={renameTarget?.name ?? ""}
-        title={t["menu.rename"]}
-        icon={Pencil}
-        placeholder={t["settings.vaultNamePlaceholder"]}
-        onSubmit={async (name) => {
-          if (renameTarget) await handleRenameVault(renameTarget, name);
-        }}
-        onClose={() => setRenameTarget(null)}
-      />
+      {renameTarget && <Modal open title={t["storage.edit"]} icon={Pencil} size="md" onClose={() => setRenameTarget(null)}
+        footer={<>
+          <Button variant="secondary" size="sm" onClick={() => setRenameTarget(null)}>{t["common.cancel"]}</Button>
+          <Button size="sm" disabled={!renameTarget.name.trim()} onClick={() => void handleRenameVault(renameTarget, renameTarget.name)}>
+            {t["common.save"]}
+          </Button>
+        </>}>
+        <SettingBlock label={t["settings.vaultName"]}>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" size="icon-sm" title={t["collections.chooseIcon"]}
+              aria-label={t["collections.chooseIcon"]} onClick={() => setPicking(true)}>
+              <CollectionIcon icon={vaultIcons.iconFor(renameTarget)} />
+            </Button>
+            <Input autoFocus className="min-w-0 flex-1" value={renameTarget.name} aria-label={t["settings.vaultName"]}
+              onChange={e => setRenameTarget({ ...renameTarget, name: e.target.value })}
+              onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void handleRenameVault(renameTarget, renameTarget.name); }} />
+          </div>
+        </SettingBlock>
+        <SettingBlock label={<span className="select-text break-all">{renameTarget.path}</span>}>
+          <Button variant="ghost" size="xs" onClick={() => void window.desktop.showItemInFolder(renameTarget.path)}>
+            <FolderOpen size={14} />{t["menu.showInExplorer"]}
+          </Button>
+        </SettingBlock>
+        {editingUsage ? <SettingBlock label={formatFileSize(editingUsage.bytes)}>
+          <Breakdown bucket={editingUsage} />
+        </SettingBlock> : meter.busy ? <SkeletonRows count={2} /> : <EmptyState size="card" text={t["storage.missing"]} />}
+      </Modal>}
+      <CollectionIconPicker open={picking && !!renameTarget} value={renameTarget ? vaultIcons.iconFor(renameTarget) : undefined}
+        onPick={icon => { if (renameTarget) setRenameTarget({ ...renameTarget, icon }); setPicking(false); }}
+        onClose={() => setPicking(false)} />
 
-      <div className="mt-4 space-y-3">
-        <SettingRow label={t["private.lockAfter"]} description={t["private.lockAfterDesc"]}>
-          <Slider
-            value={values.private_lock_minutes}
-            min={1}
-            max={120}
-            step={1}
-            format={(v) => t["private.minutes"].replace("{count}", String(v))}
-            onChange={(v) => set("private_lock_minutes", v)}
-          />
-        </SettingRow>
-
+      <div className="mt-10 space-y-3">
+        <SectionHeader title={t["storage.prefs"]} />
         <SettingRow label={t["settings.defaultNotesDir"]} description={t["settings.defaultNotesDirDesc"]}>
           <div className="w-52">
             <TextField
@@ -398,18 +427,15 @@ export default function VaultsSection({ onSaved }: Props) {
         </SettingRow>
 
 
-        <SettingRow
-          label={t["root.cleanup"]}
-          description={t["root.cleanupHint"]}
-        >
-          <Button variant="secondary" size="sm" onClick={() => setCleanupOpen(true)}>
-            {t["settings.attachmentCleanupAction"]}
-          </Button>
-        </SettingRow>
-
-        <SettingRow label={t["settings.canvasDir"]} description={t["settings.canvasDirDesc"]}>
-          <span className="break-all text-caption text-muted">{whiteboardsRoot}</span>
-        </SettingRow>
+        <PdfSection />
+        <div id="settings-diary" className="scroll-mt-8">
+          <DiarySection onSaved={onSaved} />
+          <SettingRow label={t["private.lockAfter"]} description={t["private.lockAfterDesc"]}>
+            <Slider value={values.private_lock_minutes} min={1} max={120} step={1}
+              format={(v) => t["private.minutes"].replace("{count}", String(v))}
+              onChange={(v) => set("private_lock_minutes", v)} />
+          </SettingRow>
+        </div>
       </div>
 
       <AttachmentCleanupModal

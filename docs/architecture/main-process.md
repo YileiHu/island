@@ -23,7 +23,9 @@
 
 ### 单根启动与重新定位
 
-在业务 IPC 注册前绑定 ManagedSettings、AttachmentService 和旁车检查。vault:create-managed 仅接收名称和复制意图，系统选择器取得来源，暂存后发布到 Notes 直接子目录。拒绝链接、密文、私密标记、Git 仓库及来源与数据根交叠。pdf:import-managed 仅复制选中的 PDF，重名加序号。拒绝旧选根、改路径、普通库加解密和私密列表操作，日记图片走 diary-file，普通 vault-file 即使已解锁也拒绝日记。
+在业务 IPC 注册前绑定 ManagedSettings、AttachmentService 和旁车检查。vault:create-managed 接收目录名与 new / register / copy 模式（新建、登记、复制），系统选择器取得来源，暂存后发布到 Notes 直接子目录。拒绝链接、密文、私密标记、Git 仓库及来源与数据根交叠。pdf:import-managed 仅复制选中的 PDF，重名加序号。拒绝旧选根、改路径、普通库加解密和私密列表操作，日记图片走 diary-file，普通 vault-file 即使已解锁也拒绝日记。
+
+`data-root:usage` 仅扫描当前根，按需异步读取文件元信息，每批最多 4 项。跳过链接及不可访问项并标记不完整。结果在主进程缓存 5 分钟，导入、清理后失效，可手动刷新。锁定时排除 Diary，解锁后仅展示汇总。附件引用和重复内容分析只在附件管理流程执行。
 
 测试使用独立空 `ISLAND_USER_DATA`。无指针时可创建空根或打开已有根。失联只允许重试、同 ID 重新定位和退出。启动窗口只暴露 data-root:startup，目录来自系统选择器，隐藏启动由临时托盘唤起。
 
@@ -191,12 +193,13 @@
 
 - 设置 `close_behavior`：`quit`（默认）关窗即退出；`tray` 关窗只隐藏主窗口（`close` 处理器 `preventDefault` + `hide()`），渲染进程保留换取秒开。托盘创建失败时 `close` 不拦截，退化为退出。
 - 真正关闭窗口时，待保存的工作区标签通过 `beforeunload` 暂停关闭。主进程收到 `will-prevent-unload` 后用 `window:prepare-close` 请求保存，只有原主窗口发回 `window:finish-close` 且同意才继续原关窗或退出操作。取消退出不关闭移动同步；隐藏到托盘不触发保存确认。
-- 托盘按需创建（`syncTray`）：`close_behavior === "tray"`、本次以 `--hidden` 启动、或开启了 `auto_launch` + `auto_launch_hidden` 时存在；`will-quit` 销毁。菜单只有「显示 Island / 快速记录 / 退出 Island」；Windows/Linux 左键切换主窗口，macOS 点击弹菜单。
-- 原生托盘文案没有 `useT()`：主进程从 `src/i18n/zh.ts` / `en.ts` 取 `tray.*`，按 `app.getLocale()` 选择（非英文回落中文），双份对齐仍由 `docs:check` 保证。
-- 全局快捷键由 `applyGlobalShortcuts` 统一注册（`GLOBAL_SHORTCUT_ACTIONS`）：`quickCapture` 打开快速记录小窗，`showMain` 调 `revealMainWindow()`（无主窗口时按需创建）。注册结果经 `shortcuts:get-global-status` 给设置页做「注册失败」提示；`shortcuts` 设置变化时整体重新注册。渲染层只兜底 `quickCapture`（`QUICK_CAPTURE_EVENT`），`showMain` 是纯主进程行为。
+- 托盘按需创建（`syncTray`）：`close_behavior === "tray"`、本次以 `--hidden` 启动、或开启了 `auto_launch` + `auto_launch_hidden` 时存在；`will-quit` 销毁。Windows/Linux 左键切换主窗口，macOS 点击弹菜单。
+- Windows 右键和 macOS 点击按需创建透明托盘窗（tray.html / src/tray.tsx），复用右键菜单样式、MenuRows、应用主题和语言。按点击位置所在屏幕的工作区定位，失焦、Esc 或执行操作后销毁。今日任务进度沿用日记的 tasksOnDate，只向托盘传已完成数与总数。
+- 显示主窗口和退出直接由主进程处理。新建任务、今日日记（养成「今天」）、设置等工作区恢复并订阅后再发送 tray:destination。Linux 和自定义菜单加载失败时用原生五项菜单，数据目录初始化前仅提供显示和退出。原生文案按系统语言选择。
+- 全局快捷键由 `applyGlobalShortcuts` 统一注册（`GLOBAL_SHORTCUT_ACTIONS`）：`showMain` 调 `revealMainWindow()`（无主窗口时按需创建）。注册结果经 `shortcuts:get-global-status` 给设置页做「注册失败」提示；`shortcuts` 设置变化时整体重新注册。
 - 开机启动：`applyAutoLaunch` 调 `app.setLoginItemSettings`；只在 `app.isPackaged` 时写系统启动项（开发模式会注册 electron.exe），每次启动自愈路径/参数。`auto_launch_hidden` 仅在 Windows 生效，通过登录项 `args: ["--hidden"]` 传入。应用名是 `island`，Windows 登录项键名随之是 `island`。
 - `--hidden` 启动**不创建主窗口**：没有渲染进程、没有 vault watcher、不扫 PDF 库；vault watcher 本来就由渲染层 `vault:set-path` 触发，PDF 库由 `pdfRepo.restore()` 在第一次创建主窗口时恢复。主窗口由托盘 / 第二实例 / `app:activate` 经 `revealMainWindow` 按需创建；此时 `createWindow(true)` 在 URL 上带 `?restore-workspace=1`，渲染层恢复上次工作区；正常冷启动不带该参数，固定进入养成-能力总览。
-- `window-all-closed` 只在「没有托盘且不是隐藏启动」时退出：否则关闭快速记录小窗会把仅托盘驻留的实例一起关掉。
+- `window-all-closed` 只在「没有托盘且不是隐藏启动」时退出：关闭托盘菜单不影响后台驻留。
 - 「关闭即退出」优先于托盘存在：主窗口 `closed` 且 `close_behavior === "quit"` 时直接 `app.quit()`（macOS 保持关窗不退出）。`powerMonitor` 的 `shutdown`、窗口 `query-session-end` / `session-end` 会先置 `isQuitting`，避免关机被托盘逻辑拦住。
 - 单实例：仅打包版 `app.requestSingleInstanceLock()`；第二实例带 `--hidden` 忽略，否则 `revealMainWindow()`。开发模式跳过，避免 `electron:dev` 与已安装版抢锁。
 - 渲染层用 `app:get-launch-state` 拿 `packaged` / `loginItemSupported` / `hiddenStartSupported`，据此禁用设置行并提示。

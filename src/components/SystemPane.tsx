@@ -23,7 +23,7 @@ export default function SystemPane({ tab, focused, visible, onFocus, toolbarScop
       if (visible && !focused && event.currentTarget.contains(event.target as Node)) onFocus();
     }}>
       {tab.page === "settings"
-        ? <Settings {...props} target={tab.settingsTarget} />
+        ? <Settings {...props} visible={visible} target={tab.settingsTarget} />
         : <ChangelogView {...props} />}
     </div>
   );

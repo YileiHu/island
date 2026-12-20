@@ -22,7 +22,7 @@
 | [CollectionIconPicker.tsx](../../src/components/CollectionIconPicker.tsx) | `CollectionIconPicker` |
 | [ColorPicker.tsx](../../src/components/ColorPicker.tsx) | `ColorSwatchPicker`, `buildColorMenuItem` |
 | [ConfirmDialog.tsx](../../src/components/ConfirmDialog.tsx) | `ConfirmDialog` |
-| [ContextMenu.tsx](../../src/components/ContextMenu.tsx) | `ContextMenu` |
+| [ContextMenu.tsx](../../src/components/ContextMenu.tsx) | `ContextMenu`, `contextMenuClass` |
 | [CreateCollectionModal.tsx](../../src/components/CreateCollectionModal.tsx) | `CreateCollectionModal` |
 | [CreateGroupModal.tsx](../../src/components/CreateGroupModal.tsx) | `CreateGroupModal` |
 | [CreateNoteModal.tsx](../../src/components/CreateNoteModal.tsx) | `CreateNoteModal` |
@@ -140,7 +140,7 @@
 | [sidebarState.ts](../../src/lib/sidebarState.ts) | `setSidebarCollapsed`, `sidebarRow`, `toggleSidebarCollapsed`, `useSidebarCollapsed` |
 | [sortableInsertion.ts](../../src/lib/sortableInsertion.ts) | `sortableInsertion` |
 | [standaloneMarkdown.ts](../../src/lib/standaloneMarkdown.ts) | `renderInlineStandaloneMarkdown`, `renderStandaloneMarkdown` |
-| [taskDates.ts](../../src/lib/taskDates.ts) | `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `isTaskActiveOn`, `isTaskOverdue`, `taskDateRange` |
+| [taskDates.ts](../../src/lib/taskDates.ts) | `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `isTaskActiveOn`, `isTaskOverdue`, `taskDateRange`, `tasksOnDate` |
 | [themePreview.ts](../../src/lib/themePreview.ts) | `themeAccentFill` |
 | [toast.tsx](../../src/lib/toast.tsx) | `ToastAction`, `ToastOptions`, `ToastProvider`, `ToastType`, `useToast` |
 | [useAnimatedMount.ts](../../src/lib/useAnimatedMount.ts) | `useAnimatedMount` |
@@ -207,6 +207,7 @@
 | [components/pdf/PdfDocumentsProvider.tsx](../../src/components/pdf/PdfDocumentsProvider.tsx) | `usePdfDocuments` |
 | [components/pdf/usePdfCollections.ts](../../src/components/pdf/usePdfCollections.ts) | `usePdfCollections` |
 | [components/pdf/usePdfLibrary.ts](../../src/components/pdf/usePdfLibrary.ts) | `usePdfLibrary` |
+| [components/settings/StorageOverview.tsx](../../src/components/settings/StorageOverview.tsx) | `useStorageUsage` |
 | [components/toolbar/ToolbarProvider.tsx](../../src/components/toolbar/ToolbarProvider.tsx) | `useToolbar`, `useToolbarContribution` |
 | [components/useCollections.ts](../../src/components/useCollections.ts) | `useCollections` |
 | [components/useElementSize.ts](../../src/components/useElementSize.ts) | `useElementSize` |

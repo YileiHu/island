@@ -2,8 +2,9 @@ import { isImageFileName } from "../src/shared/attachmentRefs";
 import { AttachmentService } from "./attachmentService";
 import { ManagedSettings } from "./managedSettings";
 import { copyLibrary, copyPdfs } from "./materialImport";
+import { storageMeter } from "./storageUsage";
 import { DataRoot, readPointer } from "./dataRoot";
-import type { RootAction, RootState } from "../src/shared/models";
+import type { RootAction, RootState, TrayAction, TrayDestination, TrayProgress } from "../src/shared/models";
 import { clearRelationIndex, invalidateRelations, relationScopeRevision, queryRelations, relationResolver } from "./relationIndex";
 import { physicalId, replaceDocument, resolvePublicFile, followLink, publishLink, prepareLinkedEdit, trackLinkedFile, type Scope } from "./objectIdentity";
 import { clearDocumentCache, readDocument } from "./documentCache";
@@ -87,6 +88,8 @@ import {
   deleteGrowthTask,
   clearCompletedGrowthTasks,
 } from "./database";
+import { tasksOnDate } from "../src/lib/taskDates";
+import { dateKey } from "../src/lib/dates";
 import { PDF_SCAN_SUPERSEDED } from "../src/shared/models";
 import type {
   AppLaunchState,
@@ -144,7 +147,6 @@ import {
 import {
   appearanceBaseHex,
   startupPalette,
-  appearanceSurfaceHex,
   findTheme,
   resolveAppearance,
   type ResolvedAppearance,
@@ -195,12 +197,9 @@ import { SEASON_DIARY_MIN_CHARS } from "../src/shared/seasonRank";
 
 let mainWindow: BrowserWindow | null = null;
 let awaitingFirstPaint = false;
-let quickCaptureWindow: BrowserWindow | null = null;
-let quickCaptureReady = false;
 
 // OS-level registration state, surfaced to the shortcuts settings page.
-let registeredGlobalShortcuts: GlobalShortcutStatus = {
-  quickCapture: { shortcut: "", registered: false },
+const registeredGlobalShortcuts: GlobalShortcutStatus = {
   showMain: { shortcut: "", registered: false },
 };
 
@@ -262,25 +261,90 @@ function trayIcon() {
   return icon;
 }
 
+function runTrayAction(action: TrayAction) {
+  switch (action) {
+    case "dismiss": return;
+    case "show": return revealMainWindow();
+    case "quit": isQuitting = true; app.quit(); return;
+    case "task":
+    case "today":
+    case "settings":
+      pendingDestination = action;
+      revealMainWindow();
+      flushTrayDestination();
+  }
+}
+
 function trayMenu(): Menu {
   const labels = nativeLabels();
   return Menu.buildFromTemplate([
-    { label: labels["tray.show"], click: () => revealMainWindow() },
-    { label: labels["tray.quickCapture"], click: () => showQuickCaptureWindow() },
+    { label: labels["tray.main"], click: () => runTrayAction("show") },
+    { label: labels["growth.tasks.new"], click: () => runTrayAction("task") },
+    { label: labels["tray.diary"], click: () => runTrayAction("today") },
     { type: "separator" },
-    { label: labels["tray.quit"], click: () => { isQuitting = true; app.quit(); } },
+    { label: labels["nav.settings"], click: () => runTrayAction("settings") },
+    { label: labels["tray.quit"], click: () => runTrayAction("quit") },
   ]);
 }
 
-function ensureTray(): void {
-  if (tray) {
-    tray.setContextMenu(trayMenu());
-    return;
+let trayPopup: BrowserWindow | null = null;
+let trayAnchor: Electron.Point;
+let workspaceReady = false;
+let pendingDestination: TrayDestination | null = null;
+
+function flushTrayDestination() {
+  if (!workspaceReady || !pendingDestination || !mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send("tray:destination", pendingDestination);
+  pendingDestination = null;
+}
+
+function openTrayMenu() {
+  if (!tray || stopping || isQuitting) return;
+  trayPopup?.destroy();
+  const point = screen.getCursorScreenPoint();
+  const area = screen.getDisplayNearestPoint(point).workArea;
+  trayAnchor = point;
+  // Only the outer gutter is transparent, preserving the menu corners and shadow.
+  const width = Math.min(228, area.width);
+  const x = Math.max(area.x, Math.min(point.x - Math.floor(width / 2), area.x + area.width - width));
+  const win = trayPopup = new BrowserWindow({
+    x, y: area.y, width, height: Math.min(420, area.height),
+    frame: false, show: false, resizable: false, hasShadow: false, transparent: true,
+    alwaysOnTop: true, skipTaskbar: true, fullscreenable: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      additionalArguments: ["--island-tray", appearanceArgument(resolveNativeAppearance())],
+    },
+  });
+  const fallback = () => {
+    if (win !== trayPopup || win.isDestroyed()) return;
+    win.destroy();
+    tray?.popUpContextMenu(trayMenu());
+  };
+  const timeout = setTimeout(fallback, 5000);
+  win.once("closed", () => {
+    clearTimeout(timeout);
+    if (trayPopup === win) trayPopup = null;
+  });
+  win.once("blur", () => { if (!win.isDestroyed()) win.destroy(); });
+  win.webContents.once("render-process-gone", fallback);
+  win.once("show", () => clearTimeout(timeout));
+
+  if (process.env.NODE_ENV === "development" || process.argv.includes("--dev")) {
+    void win.loadURL("http://localhost:5173/tray.html").catch(fallback);
+  } else {
+    void win.loadFile(path.join(__dirname, "../dist/tray.html")).catch(fallback);
   }
+}
+
+function ensureTray(): void {
+  if (tray) return;
   try {
     const created = new Tray(trayIcon());
     created.setToolTip("Island");
-    created.setContextMenu(trayMenu());
+    if (process.platform === "linux") created.setContextMenu(trayMenu());
+    else created.on("right-click", openTrayMenu);
+    if (process.platform === "darwin") created.on("click", openTrayMenu);
     if (process.platform !== "darwin") {
       // macOS shows the context menu on click; Windows/Linux toggle the window.
       created.on("click", () => {
@@ -297,6 +361,7 @@ function ensureTray(): void {
 }
 
 function destroyTray(): void {
+  trayPopup?.destroy();
   tray?.destroy();
   tray = null;
 }
@@ -356,85 +421,9 @@ function launchState(): AppLaunchState {
   };
 }
 
-function closeQuickCaptureWindow(): void {
-  const win = quickCaptureWindow;
-  quickCaptureWindow = null;
-  quickCaptureReady = false;
-  if (win && !win.isDestroyed()) win.close();
-}
-
-// The global shortcut must not show the main window. It opens a small,
-// frameless, always-on-top capture popup instead; closing/saving it leaves the
-// main app exactly where it was.
-function showQuickCaptureWindow(): void {
-  if (quickCaptureWindow && !quickCaptureWindow.isDestroyed()) {
-    if (!quickCaptureReady) return;
-    quickCaptureWindow.show();
-    quickCaptureWindow.focus();
-    return;
-  }
-
-  const appearance = resolveNativeAppearance();
-  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  const width = 560;
-  // Header + hint + one inline input row; anything taller leaves dead space.
-  const height = 120;
-  const x = Math.round(display.workArea.x + (display.workArea.width - width) / 2);
-  const y = Math.round(display.workArea.y + (display.workArea.height - height) / 2);
-
-  const win = new BrowserWindow({
-    x,
-    y,
-    width,
-    height,
-    title: "Island Quick Capture",
-    frame: false,
-    show: false,
-    resizable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    skipTaskbar: true,
-    alwaysOnTop: true,
-    autoHideMenuBar: true,
-    backgroundColor: appearanceSurfaceHex(appearance),
-    webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
-      additionalArguments: [appearanceArgument(appearance)],
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-  });
-  quickCaptureWindow = win;
-  quickCaptureReady = false;
-  win.setAlwaysOnTop(true, "floating");
-
-  win.on("blur", () => {
-    if (quickCaptureWindow === win) closeQuickCaptureWindow();
-  });
-  win.on("closed", () => {
-    if (quickCaptureWindow !== win) return;
-    quickCaptureWindow = null;
-    quickCaptureReady = false;
-  });
-  win.once("ready-to-show", () => {
-    if (quickCaptureWindow !== win || win.isDestroyed()) return;
-    quickCaptureReady = true;
-    win.show();
-    win.focus();
-  });
-
-  if (process.env.NODE_ENV === "development" || process.argv.includes("--dev")) {
-    void win.loadURL("http://localhost:5173/quick-capture.html");
-  } else {
-    void win.loadFile(path.join(__dirname, "../dist/quick-capture.html"));
-  }
-}
-
 // Global actions register with the OS so they also work while Island is
 // unfocused or only lives in the tray. Everything else stays renderer-side.
 const GLOBAL_SHORTCUT_HANDLERS: Record<GlobalShortcutAction, () => void> = {
-  quickCapture: () => showQuickCaptureWindow(),
   showMain: () => revealMainWindow(),
 };
 
@@ -598,6 +587,10 @@ function createWindow(reopen = false): void {
   mainWindow = new BrowserWindow(options);
   const win = mainWindow;
   awaitingFirstPaint = true;
+  workspaceReady = false;
+  win.webContents.on("did-start-navigation", details => {
+    if (details.isMainFrame && !details.isSameDocument) workspaceReady = false;
+  });
 
   // Must be registered here — mainWindow is still null while registerIpcHandlers runs
   const notifyFrame = () => win.webContents.send("window:frame-change", windowFrameState(win));
@@ -607,7 +600,10 @@ function createWindow(reopen = false): void {
   win.on("leave-full-screen", notifyFrame);
   win.on("closed", () => {
     if (pendingWorkspaceClose?.win === win) pendingWorkspaceClose = null;
-    if (mainWindow === win) mainWindow = null;
+    if (mainWindow === win) {
+      mainWindow = null;
+      pendingDestination = null;
+    }
     if (isQuitting || process.platform === "darwin") return;
     // "关闭即退出" must win even when a tray exists for hidden login startup.
     if (readAppSetting("close_behavior") === "quit") app.quit();
@@ -1730,7 +1726,7 @@ async function syncGrowthSeasons(): Promise<void> {
 }
 
 const businessIpc = ipcMain;
-function registerIpcHandlers(): void {
+function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   const ipcMain = {
     handle(channel: string, listener: Parameters<typeof businessIpc.handle>[1]) {
       businessIpc.handle(channel, (event, ...args) => {
@@ -1763,18 +1759,21 @@ function registerIpcHandlers(): void {
   ipcMain.handle("mobile-sync:revoke", () => mobileSync.revoke());
 
   // Vault notes
-  ipcMain.handle("vault:create-managed", async (_e, name: string, copy: boolean) => {
+  ipcMain.handle("data-root:usage", (_e, refresh: boolean) => meter.read(refresh === true));
+  ipcMain.handle("vault:create-managed", async (_e, name: string, mode: "new" | "register" | "copy") => {
     if (!activeRoot || !managedSettings || !mainWindow || typeof name !== "string") throw new Error("INVALID_LIBRARY");
     const target = managedSettings.library(name.trim());
-    if (copy) {
+    if (registeredVaultPaths().some(p => normalizePathKey(p) === normalizePathKey(target))) throw Error("LIBRARY_EXISTS");
+    if (mode === "copy") {
       const result = await dialog.showOpenDialog(mainWindow, { properties: ["openDirectory"] });
       if (result.canceled) return null;
       await copyLibrary(activeRoot, result.filePaths[0], target);
-    } else if (!fs.existsSync(target)) {
+    } else if (mode === "new") {
       fs.mkdirSync(target);
-    } else if (!fs.statSync(target).isDirectory() || registeredVaultPaths().some(p => normalizePathKey(p) === normalizePathKey(target))) {
+    } else if (mode !== "register" || !fs.statSync(target).isDirectory()) {
       throw new Error("LIBRARY_EXISTS");
     }
+    meter.invalidate();
     attachments.attachments(target);
     return target;
   });
@@ -2271,6 +2270,7 @@ function registerIpcHandlers(): void {
       total.failed += result.failed;
       total.freedBytes += result.freedBytes;
     }
+    if (total.trashed) meter.invalidate();
     return total;
   });
 
@@ -2640,22 +2640,40 @@ function registerIpcHandlers(): void {
     return { path: result.path, created: result.created };
   });
   // Global shortcuts: registration state feeds the "could not register"
-  // warning in the shortcuts settings. The capture popup itself is opened by
-  // the OS shortcut or by the renderer fallback below.
+  // warning in the shortcuts settings.
   ipcMain.handle("shortcuts:get-global-status", (): GlobalShortcutStatus => ({
     ...registeredGlobalShortcuts,
   }));
-  ipcMain.handle("quick-capture:open", () => showQuickCaptureWindow());
-  // Let the invoke reply reach the popup before destroying its window.
-  ipcMain.handle("quick-capture:close", () => {
-    setImmediate(() => closeQuickCaptureWindow());
+  ipcMain.handle("tray:progress", (event): TrayProgress => {
+    if (event.sender !== trayPopup?.webContents) throw new Error("UNAUTHORIZED");
+    const tasks = tasksOnDate(getGrowthTasks(), dateKey(new Date()));
+    return { done: tasks.filter(task => task.completedAt !== null).length, total: tasks.length };
   });
-  ipcMain.handle("quick-capture:submit", () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send("quick-capture:saved");
-    }
-    setImmediate(() => closeQuickCaptureWindow());
+  ipcMain.handle("tray:ready", (event, measured: number) => {
+    const win = trayPopup;
+    if (!win || event.sender !== win.webContents || !Number.isFinite(measured) || measured <= 0) return;
+    const point = trayAnchor;
+    const area = screen.getDisplayNearestPoint(point).workArea;
+    const height = Math.min(area.height, Math.ceil(measured));
+    const y = point.y + height <= area.y + area.height ? point.y : point.y - height;
+    win.setBounds({ ...win.getBounds(), height, y: Math.max(area.y, Math.min(y, area.y + area.height - height)) });
+    win.show();
+    win.focus();
   });
+  ipcMain.handle("tray:workspace-ready", event => {
+    if (event.sender !== mainWindow?.webContents) return;
+    workspaceReady = true;
+    flushTrayDestination();
+  });
+  ipcMain.handle("tray:action", (event, action: TrayAction) => {
+    if (event.sender !== trayPopup?.webContents) return;
+    const win = trayPopup;
+    setImmediate(() => {
+      if (!win.isDestroyed()) win.destroy();
+      runTrayAction(action);
+    });
+  });
+
 
   // Private vaults
   ipcMain.handle("vault:privacy-statuses", () => privacyStatuses());
@@ -2719,6 +2737,7 @@ function registerIpcHandlers(): void {
     });
     if (picked.canceled) return 0;
     const count = await copyPdfs(activeRoot, picked.filePaths);
+    meter.invalidate();
     await pdfRepo.rescan();
     return count;
   });
@@ -3496,14 +3515,23 @@ if (!hasSingleInstanceLock) {
         if (!root.relative(file).startsWith("Diary/")) throw new Error("INVALID_DIARY");
       });
     }
-    requireStorage();
+    const meter = storageMeter(requireStorage(), () => {
+      const diary = configuredDiaryVaultPath();
+      if (!diary || !isUnlocked(diary)) return true;
+      requireDiaryReady(diary);
+      return false;
+    }, () => stopping || lost);
     watchRelationWrites(relationsChanged);
     setIdleMinutesProvider(() => Number(getSetting("private_lock_minutes")) || 10);
     setLockListener((vaultPath) => {
+      meter.invalidate();
       clearRelationIndex();
       mainWindow?.webContents.send("vault:locked", vaultPath);
     });
-    setUnlockListener((vaultPath) => mainWindow?.webContents.send("vault:unlocked", vaultPath));
+    setUnlockListener((vaultPath) => {
+      meter.invalidate();
+      mainWindow?.webContents.send("vault:unlocked", vaultPath);
+    });
     // Walking away or suspending must not leave decrypted content on screen.
     powerMonitor.on("lock-screen", () => { void lockAllVaults(); });
     const refreshSeasons = () => tracked((async () => {
@@ -3532,7 +3560,7 @@ if (!hasSingleInstanceLock) {
     registerCoverProtocol();
     registerPdfProtocol();
     registerPdfjsAssetProtocol();
-    registerIpcHandlers();
+    registerIpcHandlers(meter);
     if (getSetting("mobile_sync_enabled") === "true") await mobileSync.enable(true);
     if (stopping || isQuitting) return;
     // Heal the login item (path/args) so a reinstalled/moved build keeps
@@ -3561,8 +3589,7 @@ if (!hasSingleInstanceLock) {
     isQuitting = true;
   });
 
-  // Closing the capture popup is the last window in a tray-only session; that
-  // must keep the app (and its hotkey) alive.
+  // Dismissing the tray menu must keep a tray-only session alive.
   app.on("window-all-closed", () => {
     if (isQuitting || process.platform === "darwin") return;
     if (tray || startedHidden) return;

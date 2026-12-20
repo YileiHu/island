@@ -64,7 +64,10 @@ export default function PdfLibraryContent({
   const importPdfs = async () => {
     try {
       const count = await window.desktop.importManagedPdfs();
-      if (count) showToast(t["root.imported"].replace("{count}", String(count)));
+      if (count) {
+        window.dispatchEvent(new Event("managed-pdfs-imported"));
+        showToast(t["root.imported"].replace("{count}", String(count)));
+      }
     } catch {
       showToast(t["root.importError"], "error");
     }

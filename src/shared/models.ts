@@ -241,7 +241,35 @@ export interface AttachmentVaultScan {
   skipped: AttachmentSkipReason;
 }
 
+export type StorageGroup = "notes" | "pdf" | "boards" | "growth" | "diary" | "app" | "other";
+export type StoragePart = "markdown" | "images" | "attachments" | "metadata" | "documents" | "covers"
+  | "canvases" | "media" | "database" | "encrypted" | "misc";
+
+export interface StorageBucket {
+  bytes: number;
+  files: number;
+  parts: Partial<Record<StoragePart, number>>;
+}
+
+export interface StorageLibrary extends StorageBucket {
+  path: string;
+  directory: string;
+  notes: number;
+  eligible: boolean;
+}
+
+export interface StorageUsage {
+  groups: Record<StorageGroup, StorageBucket>;
+  libraries: StorageLibrary[];
+  free: number | null;
+  measuredAt: number;
+  partial: boolean;
+  diaryLocked: boolean;
+  attachmentBytes: number;
+}
+
 export interface AttachmentUsage {
+  duplicateBytes: number;
   folder: string;
   files: number;
   bytes: number;
@@ -786,3 +814,7 @@ export interface GlobalFileHit {
 
 export type RootAction = "status" | "create" | "open" | "retry" | "relocate" | "quit";
 export type RootState = "choose" | "invalid" | "missing" | "failed" | "starting";
+
+export type TrayDestination = "task" | "today" | "settings";
+export type TrayAction = TrayDestination | "show" | "quit" | "dismiss";
+export interface TrayProgress { done: number; total: number }

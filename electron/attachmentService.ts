@@ -90,7 +90,7 @@ export class AttachmentService {
     const folders = [...vaults.map(dir => this.root.relative(dir) + "/attachments"),
       "Whiteboards/attachments", "PDFs/covers", "Growth/attachments/works", "Growth/attachments/seasons"];
     for (const folder of folders) {
-      const usage: AttachmentUsage = { folder, files: 0, bytes: 0, referenced: 0, drafts: 0, duplicates: 0, skipped: 0 };
+      const usage: AttachmentUsage = { folder, duplicateBytes: 0, files: 0, bytes: 0, referenced: 0, drafts: 0, duplicates: 0, skipped: 0 };
       result.push(usage);
       const dir = this.root.resolve(folder);
       if (!fs.existsSync(dir)) continue;
@@ -116,7 +116,7 @@ export class AttachmentService {
           if (folder.startsWith("Notes/") && !referenced && Date.now() - stat.mtimeMs >= ATTACHMENT_GRACE_MS) {
             snapshots.set(file, [id, stat.size, stat.mtimeMs, digest].join(":"));
           }
-          if (hashes.has(digest)) usage.duplicates++;
+          if (hashes.has(digest)) { usage.duplicates++; usage.duplicateBytes += stat.size; }
           hashes.add(digest);
         }
       } catch { usage.skipped++; incomplete = true; }

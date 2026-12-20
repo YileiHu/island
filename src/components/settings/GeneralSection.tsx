@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { useT, langOptions } from "../../i18n";
 import { useSettings } from "../../lib/settings";
-import { useToast } from "../../lib/toast";
-import Button from "../Button";
 import type { AppLaunchState } from "../../shared/models";
 import type { CloseBehavior } from "../../shared/settings";
 import { SectionHeader, Select, SettingRow, Toggle } from "./controls";
@@ -10,11 +8,9 @@ import { SectionHeader, Select, SettingRow, Toggle } from "./controls";
 export default function GeneralSection() {
   const { t, lang, setLang } = useT();
   const { values, set } = useSettings();
-  const showToast = useToast();
   // Capabilities of the running build: login items are only written by packaged
   // builds, and hidden login startup is Windows-only. Unknown → keep the rows
   // enabled (the hints are optional polish).
-  const [launchFailed, setLaunchFailed] = useState(false);
   const [launch, setLaunch] = useState<AppLaunchState | null>(null);
 
   useEffect(() => {
@@ -22,7 +18,7 @@ export default function GeneralSection() {
     window.desktop
       .getLaunchState()
       .then((state) => { if (!cancelled) setLaunch(state); })
-      .catch(() => { if (!cancelled) setLaunchFailed(true); });
+      .catch(() => { /* keep the capability defaults */ });
     return () => { cancelled = true; };
   }, []);
 
@@ -35,15 +31,6 @@ export default function GeneralSection() {
       <SectionHeader title={t["settings.general"]} description={t["settings.generalDesc"]} />
 
       <div className="space-y-3">
-        <SettingRow label={t["root.title"]} description={
-          launchFailed ? t["root.revealFailed"] : <span className="select-text break-all">{launch?.dataRoot}</span>
-        }>
-          <Button variant="secondary" disabled={!launch?.dataRoot} onClick={() => {
-            if (launch) void window.desktop.showItemInFolder(launch.dataRoot).catch(() => showToast(t["root.revealFailed"], "error"));
-          }}>
-            {t["root.reveal"]}
-          </Button>
-        </SettingRow>
         <SettingRow label={t["settings.language"]} description={t["settings.languageDesc"]}>
           <Select
             value={lang}

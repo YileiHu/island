@@ -39,7 +39,7 @@
 | 笔记列表、搜索、收藏集、拖拽 | [features](architecture/features.md) | `src/components/library/NoteLibraryContent.tsx`、`src/components/useCollections.ts` |
 | PDF 库、阅读器、封面、收藏集 | [features](architecture/features.md) | `src/components/library/PdfLibraryContent.tsx`、`src/components/pdf/PdfReader.tsx` |
 | 白板库、画布、节点/边/容器 | [canvas](architecture/canvas.md) | `src/components/canvas/CanvasEditor.tsx`、`src/lib/canvas/model.ts` |
-| 任务：日期、分组、完成、快速记录 | [features](architecture/features.md) | `src/components/growth/GrowthTasksCard.tsx`、`src/lib/taskDates.ts`、`electron/database.ts` |
+| 任务：日期、分组、完成、新建 | [features](architecture/features.md) | `src/components/growth/GrowthTasksCard.tsx`、`src/lib/taskDates.ts`、`electron/database.ts` |
 | 养成：能力量表 / 挑战 / 赛季 / 作品 | [growth](architecture/growth.md) | `src/components/growth/GrowthView.tsx`、`src/lib/growth.ts`、`electron/database.ts` |
 | 养成：今天 / 日记归档 / 编年史 | [growth-diary](architecture/growth-diary.md) | `src/components/growth/GrowthTodayView.tsx`、`GrowthDiaryArchive.tsx`、`GrowthChronicleView.tsx`、`electron/diary.ts`、`src/shared/diary.ts` |
 | 日记存储（独立私密根） | [growth-diary](architecture/growth-diary.md)、[main-process](architecture/main-process.md) | `src/components/settings/DiarySection.tsx`、`src/lib/diaryVault.ts`、`electron/main.ts` |

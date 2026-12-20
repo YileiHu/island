@@ -1,7 +1,8 @@
-import type { RootAction, RootState } from "../src/shared/models";
+import type { RootAction, RootState, TrayAction, TrayDestination, TrayProgress } from "../src/shared/models";
 import { contextBridge, ipcRenderer } from "electron";
 import type {
   AppLaunchState,
+  StorageUsage,
   StartupAppearance,
   FileObjectLocation,
   ObjectTarget,
@@ -79,7 +80,8 @@ const startupAppearance: StartupAppearance | undefined = appearanceArg
 
 const api = {
   startupAppearance,
-  createManagedVault: (name: string, copy: boolean) => ipcRenderer.invoke("vault:create-managed", name, copy) as Promise<string | null>,
+  storageUsage: (refresh = false) => ipcRenderer.invoke("data-root:usage", refresh) as Promise<StorageUsage>,
+  createManagedVault: (name: string, mode: "new" | "register" | "copy") => ipcRenderer.invoke("vault:create-managed", name, mode) as Promise<string | null>,
   importManagedPdfs: () => ipcRenderer.invoke("pdf:import-managed") as Promise<number>,
   dataRoot: (action: RootAction) => ipcRenderer.invoke("data-root:startup", action) as Promise<RootState>,
   openUrl: (url: string) => ipcRenderer.invoke("shell:open-url", url),
@@ -290,16 +292,6 @@ const api = {
   getGlobalShortcutStatus: () =>
     ipcRenderer.invoke("shortcuts:get-global-status") as Promise<GlobalShortcutStatus>,
 
-  // Quick capture
-  openQuickCapture: () => ipcRenderer.invoke("quick-capture:open"),
-  closeQuickCapture: () => ipcRenderer.invoke("quick-capture:close"),
-  quickCaptureSaved: () => ipcRenderer.invoke("quick-capture:submit"),
-  onQuickCaptureSaved: (callback: () => void) => {
-    const handler = () => callback();
-    ipcRenderer.on("quick-capture:saved", handler);
-    return () => { ipcRenderer.removeListener("quick-capture:saved", handler); };
-  },
-
   // Dialog
   selectDirectory: () => ipcRenderer.invoke("dialog:select-directory"),
   selectFile: () => ipcRenderer.invoke("dialog:select-file"),
@@ -352,6 +344,15 @@ const api = {
   maximizeWindow: () => ipcRenderer.invoke("window:maximize"),
   closeWindow: () => ipcRenderer.invoke("window:close"),
   finishWorkspaceClose: (approved: boolean) => ipcRenderer.invoke("window:finish-close", approved),
+  trayProgress: () => ipcRenderer.invoke("tray:progress") as Promise<TrayProgress>,
+  trayReady: (height: number) => ipcRenderer.invoke("tray:ready", height),
+  trayAction: (action: TrayAction) => ipcRenderer.invoke("tray:action", action),
+  trayWorkspaceReady: () => ipcRenderer.invoke("tray:workspace-ready"),
+  onTrayDestination: (callback: (destination: TrayDestination) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, destination: TrayDestination) => callback(destination);
+    ipcRenderer.on("tray:destination", handler);
+    return () => { ipcRenderer.removeListener("tray:destination", handler); };
+  },
   onPrepareWorkspaceClose: (callback: () => void) => {
     const handler = () => callback();
     ipcRenderer.on("window:prepare-close", handler);
@@ -366,6 +367,9 @@ const api = {
 };
 
 contextBridge.exposeInMainWorld("desktop", process.argv.includes("--island-startup")
-  ? { dataRoot: api.dataRoot } : api);
+  ? { dataRoot: api.dataRoot }
+  : process.argv.includes("--island-tray")
+    ? { startupAppearance, trayProgress: api.trayProgress, trayReady: api.trayReady, trayAction: api.trayAction }
+    : api);
 
 export type DesktopAPI = typeof api;

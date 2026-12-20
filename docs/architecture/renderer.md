@@ -58,10 +58,10 @@ LibraryDataProvider
 </LibraryDragScope>
 ```
 
-- 主窗口等到 `ready-to-show` 再显示。Vite 将 `SplashScreen` 和动画样式预渲染进 `index.html`，在 React 根节点外显示。主窗口和快速记录窗口从 preload 继承原生窗口的主题和明暗模式，React 首次渲染直接使用该配色。启动页读取 ui_lang，工作区提交 `hydrated` 后淡出，恢复失败时也会移除。托盘唤回已有窗口时不重播。
+- 主窗口等到 `ready-to-show` 再显示。Vite 将 `SplashScreen` 和动画样式预渲染进 `index.html`，在 React 根节点外显示。主窗口和托盘菜单从 preload 继承原生窗口的主题和明暗模式，React 首次渲染直接使用该配色。启动页读取 ui_lang，工作区提交 `hydrated` 后淡出，恢复失败时也会移除。托盘唤回已有窗口时不重播。
 - `IslandHorizon` 只出现在启动页与全局侧栏的剩余空间。插画从当前主题取色，不参与交互。
 - 模块、文档和弹窗等待用 `TideLoader`。与 Showcase 共用 `Tide` 和 `useTidePhase`，150 ms 显示波纹、500 ms 显示操作说明、3 秒与 8 秒更新提示，实际加载完成即卸载。`useDelayedLoading` 复用首档 150 ms，供资料库和养成首载骨架屏使用。笔记库和 PDF 库已有内容时，后台扫描只展示延迟出现的 `RefreshBar`，旧数据保持可见。
-- [动效规范与手测](../guides/motion.md)。Vite 内联 motionBoot，SettingsProvider 同步 motion 设置，主窗口、快速记录、Showcase 共用 data-motion。CSS 与 Tailwind 经 PostCSS 读取同一偏好，JS 通过 motion.ts 与 useReducedMotion 读取。
+- [动效规范与手测](../guides/motion.md)。Vite 内联 motionBoot，SettingsProvider 同步 motion 设置，主窗口、托盘菜单、Showcase 共用 data-motion。CSS 与 Tailwind 经 PostCSS 读取同一偏好，JS 通过 motion.ts 与 useReducedMotion 读取。
 - src/styles/motion.css 定义时长、缓动和 motion-*。useViewTransition 管模块与主题快照，animateViewEntrance 管局部切换。useAnimatedMount 退场默认 press，Collapse 可按 base 收起后卸载。短列表用 FlipList，跨组任务由同一个 useFlip 计算位移。虚拟列表用 useListOrderMotion 处理同组排序，拖拽位移归 dnd-kit 管理。
 
 - 有激活文档时显示工作区，侧栏标明所属模块（日记和养成详情归养成，其他文件归资料库，系统标签不选中一级模块），顶栏标明当前标签；没有文档激活时显示当前模块。
@@ -88,7 +88,7 @@ LibraryDataProvider
 
 ## 覆盖层
 
-- 主窗口、快速记录和控件预览各挂一个 `TooltipLayer`。文档级委托选择最近的 `data-tooltip`，首次悬浮 500ms，连续切换和键盘聚焦 80ms。只在显示时测量和观察当前锚点，空闲无定时任务、全树观察或鼠标移动跟踪。浮层通过 portal 进入 body，滚动、点击、按键和失焦时关闭。图表沿用自己的即时数据提示。入口数量与原生提示回归由 `checkTooltips` 检查。
+- 主窗口和控件预览各挂一个 `TooltipLayer`。文档级委托选择最近的 `data-tooltip`，首次悬浮 500ms，连续切换和键盘聚焦 80ms。只在显示时测量和观察当前锚点，空闲无定时任务、全树观察或鼠标移动跟踪。浮层通过 portal 进入 body，滚动、点击、按键和失焦时关闭。图表沿用自己的即时数据提示。入口数量与原生提示回归由 `checkTooltips` 检查。
 
 - 所有对话框（`Modal` 以及 `ConfirmDialog` / `PromptModal` / `RenameModal` / `DateField` 的二次封装）共用一个 **Modal 栈**：`src/lib/modalStack.ts`。
 - `Modal` 默认垂直居中；`position="top"` 仅作为显式特例保留，不再靠调用方遗漏 `position` 决定位置。

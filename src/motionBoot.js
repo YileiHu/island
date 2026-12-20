@@ -1,4 +1,4 @@
-// Inlined before first paint in the main window, quick capture and showcase.
+// Inlined before first paint in the main window, tray menu and showcase.
 (() => {
   const system = matchMedia("(prefers-reduced-motion: reduce)");
   const root = document.documentElement;

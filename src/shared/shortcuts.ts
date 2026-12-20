@@ -1,12 +1,12 @@
-export type ShortcutAction = "globalSearch" | "toggleReadEdit" | "quickCapture" | "showMain" | "recentTab" | "reverseTab" | "historyBack" | "historyForward" | "reopenClosed";
+export type ShortcutAction = "globalSearch" | "toggleReadEdit" | "showMain" | "recentTab" | "reverseTab" | "historyBack" | "historyForward" | "reopenClosed";
 
 export type ShortcutMap = Record<ShortcutAction, string>;
 
-export const SHORTCUT_ACTIONS = ["globalSearch", "toggleReadEdit", "quickCapture", "showMain", "recentTab", "reverseTab", "historyBack", "historyForward", "reopenClosed"] as const;
+export const SHORTCUT_ACTIONS = ["globalSearch", "toggleReadEdit", "showMain", "recentTab", "reverseTab", "historyBack", "historyForward", "reopenClosed"] as const;
 
 // Actions registered with the OS (they work while Island is unfocused or only
 // lives in the tray). Everything else is handled by the renderer keydown.
-export const GLOBAL_SHORTCUT_ACTIONS = ["quickCapture", "showMain"] as const;
+export const GLOBAL_SHORTCUT_ACTIONS = ["showMain"] as const;
 
 export type GlobalShortcutAction = (typeof GLOBAL_SHORTCUT_ACTIONS)[number];
 
@@ -18,14 +18,10 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
   reopenClosed: "Ctrl+Shift+T",
   globalSearch: "Ctrl+K",
   toggleReadEdit: "Ctrl+E",
-  quickCapture: "Ctrl+Shift+N",
   showMain: "Ctrl+Shift+M",
 };
 
 export const SHORTCUT_EVENT = "app:shortcut";
-
-/** Renderer-only fallback used when the OS-level global shortcut is unavailable. */
-export const QUICK_CAPTURE_EVENT = "quick-capture:open";
 
 export interface ShortcutEventDetail {
   action: ShortcutAction;

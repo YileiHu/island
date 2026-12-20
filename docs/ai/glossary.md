@@ -68,10 +68,6 @@
 | 日记文件 | `<vault>/<YYYY>/<YYYY-MM-DD>.md` | `electron/diary.ts` |
 | 日记热力图 | `GrowthDiaryHeatmap` | `src/components/growth/GrowthDiaryHeatmap.tsx` |
 | 星标日记 | 按日期标记的日记；`<diary vault>/.vault-meta/diary-marks.json`，`diary:marks` / `diary:set-mark` | `electron/diary.ts`、`src/lib/useDiaryMarks.ts` |
-| 全局快速记录 | `quickCapture` / `quick-capture:open` / `quick-capture.html` | `src/quickCapture.tsx`、`electron/main.ts` |
-| 快速记录小窗 | `showQuickCaptureWindow` / `quick-capture.html` | `electron/main.ts`、`src/quickCapture.tsx` |
-
-> 设置里的快捷键行叫「全局快速记录」，指同一个功能；小窗 UI 标题用「快速记录任务」，文档指代界面时称「快速记录小窗」。不再用「全局捕获」「快速捕获」「收集箱」。代码标识符保持 `quickCapture`（对应英文 Quick capture），不与中文逐字绑定。
 
 ## 养成（对象关系）
 

@@ -7,8 +7,8 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**135**（invoke 124 / event 11）
-- main 处理器：**124**
+- Renderer 方法：**137**（invoke 126 / event 11）
+- main 处理器：**126**
 - main 推送事件：**11**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
@@ -19,7 +19,8 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
-| `createManagedVault` | `vault:create-managed` | renderer → main | name: string, copy: boolean | ✓ |
+| `storageUsage` | `data-root:usage` | renderer → main | refresh = false | ✓ |
+| `createManagedVault` | `vault:create-managed` | renderer → main | name: string, mode: "new" \| "register" \| "copy" | ✓ |
 | `importManagedPdfs` | `pdf:import-managed` | renderer → main | — | ✓ |
 | `dataRoot` | `data-root:startup` | renderer → main | action: RootAction | ✓ |
 | `openUrl` | `shell:open-url` | renderer → main | url: string | ✓ |
@@ -171,15 +172,6 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 |---|---|---|---|---|
 | `getGlobalShortcutStatus` | `shortcuts:get-global-status` | renderer → main | — | ✓ |
 
-### Quick capture
-
-| Renderer 方法 | 通道 | 方向 | 参数 | main handler |
-|---|---|---|---|---|
-| `openQuickCapture` | `quick-capture:open` | renderer → main | — | ✓ |
-| `closeQuickCapture` | `quick-capture:close` | renderer → main | — | ✓ |
-| `quickCaptureSaved` | `quick-capture:submit` | renderer → main | — | ✓ |
-| `onQuickCaptureSaved` | `quick-capture:saved` | main → renderer | callback: () => void | — |
-
 ### Dialog
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
@@ -241,6 +233,11 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `maximizeWindow` | `window:maximize` | renderer → main | — | ✓ |
 | `closeWindow` | `window:close` | renderer → main | — | ✓ |
 | `finishWorkspaceClose` | `window:finish-close` | renderer → main | approved: boolean | ✓ |
+| `trayProgress` | `tray:progress` | renderer → main | — | ✓ |
+| `trayReady` | `tray:ready` | renderer → main | height: number | ✓ |
+| `trayAction` | `tray:action` | renderer → main | action: TrayAction | ✓ |
+| `trayWorkspaceReady` | `tray:workspace-ready` | renderer → main | — | ✓ |
+| `onTrayDestination` | `tray:destination` | main → renderer | callback: (destination: TrayDestination) => void | — |
 | `onPrepareWorkspaceClose` | `window:prepare-close` | main → renderer | callback: () => void | — |
 | `getWindowFrame` | `window:frame-state` | renderer → main | — | ✓ |
 | `onWindowFrameChange` | `window:frame-change` | main → renderer | callback: (frame: WindowFrameState) => void | — |
@@ -253,7 +250,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `mobile-sync:tasks-changed` | ✓ | `onMobileTasksChanged` |
 | `objects:relations-changed` | ✓ | `onRelationsChanged` |
 | `pdf:updated` | ✓ | `onPdfUpdated` |
-| `quick-capture:saved` | ✓ | `onQuickCaptureSaved` |
+| `tray:destination` | ✓ | `onTrayDestination` |
 | `vault:locked` | ✓ | `onVaultLocked` |
 | `vault:privacy-changed` | ✓ | `onVaultPrivacyChanged` |
 | `vault:unlocked` | ✓ | `onVaultUnlocked` |

@@ -47,7 +47,7 @@ Renderer (React SPA, no Node)              Main Process (Node.js)
    - `registerIpcHandlers()`；
    - `applyAutoLaunch()` 自愈登录项；非 `--hidden` 启动时 `createWindow()`（冷启动，恢复窗口位置/大小/最大化状态，设置背景色避免闪白）；托盘/第二实例/`app:activate` 重建窗口时 `createWindow(true)`，渲染层 URL 带 `?restore-workspace=1`；
    - `syncTray()`：按设置决定是否创建托盘；`--hidden` 启动没有主窗口、没有渲染进程；
-   - 注册全局快捷键（快速记录小窗 / 呼出主界面）；
+   - 注册全局快捷键（呼出主界面）；
    - PDF 库延后到第一次创建主窗口时才恢复并异步扫描。
 3. `will-quit`：销毁托盘、停止所有 vault watcher、停止 PDF watcher、清零日记会话密钥。
 
