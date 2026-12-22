@@ -304,6 +304,7 @@ export default function PdfLibraryContent({
           loading={pdf.scanning}
           selecting={pdfSelection.active}
           selectedIds={pdfSelection.selected}
+          itemKeys={pdfKeys}
           onToggleSelect={(doc, event) => pdfSelection.toggle(doc.id, { shiftKey: event.shiftKey })}
           emptyState={
             <EmptyState

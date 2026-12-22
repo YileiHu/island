@@ -1,4 +1,5 @@
 import { useDelayedLoading } from "../../lib/useTidePhase";
+import { selectionEdgeAt } from "../../lib/selectionEdge";
 import { useEffect, useMemo, type ReactNode, type RefObject } from "react";
 import { useElementSize } from "../useElementSize";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -24,6 +25,7 @@ interface Props {
   emptyState: ReactNode;
   selecting: boolean;
   selectedIds: ReadonlySet<number>;
+  itemKeys: readonly number[];
   onOpen: (doc: PdfDocument) => void;
   onToggleSelect: (doc: PdfDocument, event: { shiftKey: boolean }) => void;
   onMoveToCollection: (doc: PdfDocument, collectionId: string) => void;
@@ -42,6 +44,7 @@ export default function PdfGridView({
   emptyState,
   selecting,
   selectedIds,
+  itemKeys,
   onOpen,
   onToggleSelect,
   onMoveToCollection,
@@ -132,6 +135,7 @@ export default function PdfGridView({
                     activeCollection={activeCollection}
                     selecting={selecting}
                     selected={selectedIds.has(doc.id)}
+                    selectionEdge={listCells ? selectionEdgeAt(itemKeys, virtualRow.index, selectedIds) ?? undefined : undefined}
                     onOpen={() => onOpen(doc)}
                     onToggleSelect={(event) => onToggleSelect(doc, event)}
                     onMoveToCollection={(collId) => onMoveToCollection(doc, collId)}

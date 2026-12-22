@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { formatFileSize } from "../../lib/format";
+import { invalidResourceName, propertyErrorKey } from "../../lib/resourceName";
 import { Copy, FolderOpen } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -35,7 +36,7 @@ export function PropertyDialog({ target, kind, filename, file, reveal, title, on
   target?: ObjectTarget;
   file: { filePath: string | null; bytes: number; createdAt: string | null; modifiedAt: string | null; format?: string };
   reveal: () => Promise<unknown>;
-  kind: FileObjectKind | "image" | "video"; filename: string; title: string; onTitle: (value: string) => void;
+  kind: FileObjectKind | "image" | "video" | "audio"; filename: string; title: string; onTitle: (value: string) => void;
   children: ReactNode; facts: Fact[]; actions?: ReactNode; dirty: boolean; missing?: boolean;
   close: () => void; save: () => Promise<boolean>;
 }) {
@@ -54,18 +55,14 @@ export function PropertyDialog({ target, kind, filename, file, reveal, title, on
     [t["properties.modified"], time(file.modifiedAt)],
     ...facts,
   ];
-  const invalid = !missing && title + ext !== filename && (!title.trim() || title !== title.trim() || title.startsWith(".") ||
-    /[\\/:*?"<>|]/.test(title) || title.length + ext.length > 255);
+  const invalid = !missing && title + ext !== filename && invalidResourceName(title, ext);
   async function submit() {
     if (busy || invalid || !dirty) return;
     setBusy(true);
     try {
       if (await save()) close();
     } catch (error) {
-      const code = String(error);
-      toast(t[code.includes("RESOURCE_CONFLICT") ? "properties.conflict" : code.includes("RESOURCE_BUSY") ? "properties.busy"
-        : code.includes("GALLERY_NEW_REQUIRED") ? "properties.version" : code.includes("INVALID_NAME") ? "properties.invalid"
-        : code.includes("PARTIAL_SAVE") ? "properties.partial" : "properties.unavailable"], "error");
+      toast(t[propertyErrorKey(error)], "error");
     } finally { setBusy(false); }
   }
   const split = Math.max(path?.lastIndexOf("/") ?? -1, path?.lastIndexOf("\\") ?? -1) + 1;

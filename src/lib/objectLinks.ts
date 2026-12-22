@@ -1,5 +1,6 @@
 import { createElement } from "react";
-import { Columns3, ExternalLink, Info, Link2, type LucideIcon } from "lucide-react";
+import { Columns3, ExternalLink, Info, Link2, TextCursorInput, type LucideIcon } from "lucide-react";
+import type { Translation } from "../i18n/zh";
 import type { ObjectKind, ObjectTarget } from "../shared/models";
 import { formatObjectUri } from "../shared/objectUri";
 import { fileRequest, objectRegistry, resolveTargetFile } from "./objects";
@@ -47,6 +48,10 @@ export function draggedObject(data: DataTransfer, drop = false) {
 }
 
 export const menuIcon = (Icon: LucideIcon) => createElement(Icon, { size: 14 });
+
+export function renameMenuItem(t: Translation, onClick: () => void) {
+  return { label: t["menu.rename"], icon: menuIcon(TextCursorInput), onClick };
+}
 
 export function objectMenu(kind: ObjectKind, labels: { open: string; split: string; copy: string; properties: string },
   open: (other: boolean) => void, copy: () => void, canSplit: boolean) {

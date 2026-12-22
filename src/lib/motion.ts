@@ -28,6 +28,18 @@ export function motionDurationMs(token: MotionDurationToken): number {
   return raw.endsWith("ms") ? value : value * 1000;
 }
 
+export function dismissSplash() {
+  const splash = document.getElementById("startup");
+  if (!splash || splash.hasAttribute("data-leaving")) return;
+  const duration = motionDurationMs("base");
+  if (!duration) {
+    splash.remove();
+    return;
+  }
+  splash.setAttribute("data-leaving", "");
+  window.setTimeout(() => splash.remove(), duration);
+}
+
 /** Resolve an easing token for WAAPI options so JS and CSS share one curve. */
 export function motionEasing(token: MotionEasingToken): string {
   if (typeof window === "undefined") return "ease-out";

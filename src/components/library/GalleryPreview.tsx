@@ -1,4 +1,5 @@
-import { ImageOff, Video } from "lucide-react";
+import { ImageOff, Music, Video } from "lucide-react";
+import AudioCover from "../AudioCover";
 import { memo, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { mediaOriginal, thumbnail } from "../../lib/mediaAccess";
@@ -18,7 +19,7 @@ const small = galleryThumbnailSizes[0];
 const largest = galleryThumbnailSizes[galleryThumbnailSizes.length - 1];
 
 function requiredEdge(item: GalleryTile, box: Props["box"], crop: boolean, dpr: number, ratio: number) {
-  if (!box || item.kind === "video") return small;
+  if (!box || item.kind !== "image") return small;
   const fit = crop ? Math.max : Math.min;
   const width = fit(box.width, box.height * ratio);
   const source = item.width && item.height ? Math.max(item.width, item.height) : largest;
@@ -78,6 +79,16 @@ function GalleryPreview({ view, item, inView, crop = false, box, dpr = 1 }: Prop
   const { t } = useT();
   const [loaded, setLoaded] = useState<{ tier: number; edge: number; ratio: number }>();
   const [failed, setFailed] = useState(0);
+  // A refreshed catalog can include newly restored originals with the same ID.
+  const [attempt, setAttempt] = useState(0);
+  const previous = useRef(item);
+  useEffect(() => {
+    if (previous.current !== item && failed) {
+      setAttempt(value => value + 1);
+      setFailed(0);
+    }
+    previous.current = item;
+  }, [item, failed]);
   const ratio = loaded?.ratio ?? (item.width && item.height ? item.width / item.height : 1);
   const need = requiredEdge(item, box, crop, dpr, ratio);
   const tier = galleryThumbnailSizes.find(value => value >= need) ?? largest;
@@ -90,12 +101,19 @@ function GalleryPreview({ view, item, inView, crop = false, box, dpr = 1 }: Prop
   const { canvas, ready } = useOriginalPreview(mediaOriginal(view, item.id), fallback ? tier : 0);
   const fit = `image-tile-zoom h-full w-full ${crop ? "object-cover" : "object-contain"}`;
   const showCanvas = ready > (loaded?.edge ?? 0);
+  if (item.kind === "audio") return <AudioCover view={view} id={item.id} className={fit}
+    loading={inView ? "eager" : "lazy"} fallback={
+    <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-secondary">
+      <Music className="h-1/3 max-h-12 w-1/3" />
+      {box && box.height >= 110 && <span className="w-full truncate px-3 text-center text-caption">{item.title}</span>}
+    </div>
+  } />;
   return <>
     {!loaded && !!failed && !showCanvas && <div className="flex h-full flex-col items-center justify-center gap-2 text-caption text-tertiary">
       {item.kind === "video" ? <Video /> : <ImageOff />}{t["gallery.previewFailed"]}
     </div>}
     {(upgrade ? [current, tier] : [current]).map(size =>
-      <img key={size} className={showCanvas || size !== current || (!loaded && failed) ? "hidden" : fit}
+      <img key={attempt + ":" + size} className={showCanvas || size !== current || (!loaded && failed) ? "hidden" : fit}
         draggable={false} alt="" decoding="async" loading={inView ? "eager" : "lazy"}
         fetchPriority={inView ? "auto" : "low"}
         src={thumbnail(view, item.id, item.kind === "video" ? undefined : size)}

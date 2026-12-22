@@ -1816,7 +1816,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   protocol.handle("gallery-media", request => previews.serve(request, rangedFile));
   ipcMain.handle("gallery:media", async (event, session: string, command: GalleryCommand, dropped: string[]) => {
     if (!mainWindow || !session) throw Error("INVALID_GALLERY_REQUEST");
-    if (["play", "copyImage", "saveOriginal", "files", "folder"].includes(command.op) && manager.manage("status").session !== session)
+    if (["play", "copyImage", "saveOriginal", "files", "folder", "repair"].includes(command.op) && manager.manage("status").session !== session)
       throw Error("INVALID_GALLERY_REQUEST");
     if (command.op === "reveal") {
       const { asset } = await manager.media(session, { op: "asset", id: command.id }, []);
@@ -1870,7 +1870,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       return {};
     }
     let files: string[] = [];
-    if (command.op === "files" || command.op === "folder") {
+    if (command.op === "files" || command.op === "folder" || command.op === "repair") {
       if (selectingGallery) throw Error("GALLERY_BUSY");
       selectingGallery = true;
       try {

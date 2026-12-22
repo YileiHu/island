@@ -1,6 +1,10 @@
 import type { FileHandle } from "node:fs/promises";
 
-export const galleryFormats = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "mp4", "m4v", "mov", "webm"];
+export const audioTypes = {
+  mp3: "audio/mpeg", wav: "audio/wav", flac: "audio/flac", m4a: "audio/mp4",
+  ogg: "audio/ogg", opus: "audio/ogg",
+};
+export const galleryFormats = [...Object.keys(audioTypes), "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "mp4", "m4v", "mov", "webm"];
 type Metadata = { width?: number; height?: number; captured?: string; duration?: number };
 
 // Only read the EXIF date of capture. Do not substitute the editing software's timestamp.
@@ -244,13 +248,66 @@ async function webmTrack(file: FileHandle, track: { payload: number; end: number
   }
 }
 
+// Skip ID3 artwork without loading the tag. Prefer the Xing/Info frame count for VBR.
+async function mp3Duration(file: FileHandle, bytes: number, header: Buffer) {
+  let start = 0;
+  if (header.toString("latin1", 0, 3) === "ID3") {
+    const size = header.subarray(6, 10);
+    if (size.some(n => n > 127)) throw Error("WRONG_FORMAT");
+    start = 10 + size.reduce((sum, n) => sum * 128 + n, 0);
+    if (header[3] === 4 && (header[5] & 16)) start += 10;
+  }
+  const b = Buffer.alloc(64);
+  const { bytesRead } = await file.read(b, 0, b.length, start);
+  const version = (b[1] >> 3) & 3;
+  const rate = [44100, 48000, 32000][(b[2] >> 2) & 3] / (version === 3 ? 1 : version === 2 ? 2 : 4);
+  const kbps = (version === 3 ? [0,32,40,48,56,64,80,96,112,128,160,192,224,256,320]
+    : [0,8,16,24,32,40,48,56,64,80,96,112,128,144,160])[b[2] >> 4];
+  if (bytesRead < 4 || b[0] !== 255 || (b[1] & 0xe6) !== 0xe2 || version === 1 || !rate || !kbps ||
+      bytes - start < Math.floor((version === 3 ? 144000 : 72000) * kbps / rate)) throw Error("WRONG_FORMAT");
+  const mono = b[3] >> 6 === 3;
+  const at = 4 + (version === 3 ? mono ? 17 : 32 : mono ? 9 : 17);
+  if (["Xing", "Info"].includes(b.toString("latin1", at, at + 4)) && (b.readUInt32BE(at + 4) & 1))
+    return Math.round(b.readUInt32BE(at + 8) * (version === 3 ? 1152 : 576) * 1000 / rate);
+  return Math.round((bytes - start) * 8 / kbps);
+}
+
 export async function readMedia(file: FileHandle, format: string, bytes: number, mtime: number) {
   const b = Buffer.alloc(Math.min(bytes, format === "jpg" || format === "jpeg" ? 512 * 1024 : 64));
   if (bytes < 12 || (await file.read(b, 0, b.length, 0)).bytesRead !== b.length) throw Error("SHORT_FILE");
   const tag = (start: number, len = 4) => b.toString("latin1", start, start + len);
   const meta: Metadata = {};
   const video = ["mov", "mp4", "m4v", "webm"].includes(format);
-  if (["jpg", "jpeg"].includes(format) && b.readUIntBE(0, 3) === 0xffd8ff) jpeg(b, meta);
+  if (format === "mp3") meta.duration = await mp3Duration(file, bytes, b);
+  else if (format === "wav" && tag(0) === "RIFF" && tag(8) === "WAVE" && b.length >= 44) {
+    const data = b.indexOf("data", 20);
+    const rate = b.readUInt32LE(28);
+    if (tag(12) === "fmt " && data >= 0 && data + 8 <= b.length && rate)
+      meta.duration = Math.round(b.readUInt32LE(data + 4) * 1000 / rate);
+  } else if (format === "flac" && tag(0) === "fLaC" && b.length >= 42 && (b[4] & 127) === 0) {
+    const rate = b.readUIntBE(18, 3) >> 4;
+    if (rate) meta.duration = Math.round((b.readUIntBE(21, 5) % 2 ** 36) * 1000 / rate);
+  } else if (format === "m4a" && tag(4) === "ftyp") {
+    const track: Metadata = {};
+    try { await movie(file, bytes, track); } catch { /* Optional duration. */ }
+    meta.duration = track.duration;
+  } else if (["ogg", "opus"].includes(format) && tag(0) === "OggS") {
+    const packet = 27 + b[26];
+    const opus = tag(packet, 8) === "OpusHead";
+    if ((!opus && !(format === "ogg" && tag(packet, 7) === "\x01vorbis")) || packet + 16 > b.length)
+      throw Error("WRONG_FORMAT");
+    const rate = opus ? 48000 : b.readUInt32LE(packet + 12);
+    const skip = opus ? b.readUInt16LE(packet + 10) : 0;
+    // The final page contains the stream's end position in samples.
+    const tail = Buffer.alloc(Math.min(bytes, 65536));
+    const { bytesRead } = await file.read(tail, 0, tail.length, bytes - tail.length);
+    const end = tail.lastIndexOf("OggS");
+    if (rate && end >= 0 && end + 27 <= bytesRead && (tail[end + 5] & 4) &&
+        tail.readUInt32LE(end + 14) === b.readUInt32LE(14)) {
+      const samples = Number(tail.readBigInt64LE(end + 6)) - skip;
+      if (Number.isSafeInteger(samples) && samples > 0) meta.duration = Math.round(samples * 1000 / rate);
+    }
+  } else if (["jpg", "jpeg"].includes(format) && b.readUIntBE(0, 3) === 0xffd8ff) jpeg(b, meta);
   else if (format === "png" && b.readBigUInt64BE() === 0x89504e470d0a1a0an && tag(12) === "IHDR") {
     meta.width = b.readUInt32BE(16);
     meta.height = b.readUInt32BE(20);
@@ -270,6 +327,6 @@ export async function readMedia(file: FileHandle, format: string, bytes: number,
 
   const fallback = mtime > 0 && mtime <= Date.now() + 86400000 ? new Date(mtime).toISOString() : null;
   const captured = meta.captured ?? fallback;
-  return { ...meta, captured, kind: video ? "video" : "image",
+  return { ...meta, captured, kind: video || Object.prototype.hasOwnProperty.call(audioTypes, format) ? "video" : "image",
     source: meta.captured ? (video ? "video" : "exif") : fallback ? "mtime" : "unknown" };
 }

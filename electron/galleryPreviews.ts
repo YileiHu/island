@@ -1,10 +1,12 @@
 import { nativeImage, shell } from "electron";
 import { galleryThumbnailSizes } from "../src/shared/galleryThumbnails";
 import type { Gallery } from "./gallery";
+import { audioTypes } from "./galleryMetadata";
 
 const types = new Map(Object.entries({
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif",
   heic: "image/heic", heif: "image/heif", avif: "image/avif",
+  ...audioTypes,
   mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm",
 }));
 
@@ -14,6 +16,15 @@ type ServeRange = (request: Request, file: string, size: number, mime: string,
 type Resource = ReturnType<Gallery["resource"]>;
 type Preview = { bytes: Uint8Array<ArrayBuffer>; mime: string; size: number };
 type Pending = { controller: AbortController; users: number; result: Promise<Preview> };
+
+async function albumCover(file: string, signal: AbortSignal) {
+  const { parseFile, selectCover } = await import("music-metadata/node");
+  const { common } = await parseFile(file, { signal, duration: false, maxMemoryAllocation: 16 * 1024 * 1024 });
+  signal.throwIfAborted();
+  const picture = selectCover(common.picture);
+  if (!picture || picture.data.byteLength > 16 * 1024 * 1024) throw Error("PREVIEW_UNAVAILABLE");
+  return nativeImage.createFromBuffer(Buffer.from(picture.data));
+}
 
 export class GalleryPreviews {
   private cache = new Map<string, Preview>();
@@ -27,7 +38,7 @@ export class GalleryPreviews {
 
   async play(view: string, id: string) {
     const item = this.gallery.resource(view, id);
-    if (item.kind !== "video" || !types.get(item.format)?.startsWith("video/") || await shell.openPath(item.file))
+    if ((item.kind !== "video" && item.kind !== "audio") || !types.get(item.format)?.startsWith(item.kind + "/") || await shell.openPath(item.file))
       throw Error("PLAYER_FAILED");
     return {};
   }
@@ -93,7 +104,8 @@ export class GalleryPreviews {
       if (queued && this.gallery.resource(view, id, true).stamp !== item.stamp) throw Error("RESOURCE_CHANGED");
       const cached = this.cache.get(key);
       if (cached && cached.size >= size) return cached;
-      const image = await nativeImage.createThumbnailFromPath(item.file, { width: size, height: size });
+      const image = item.kind === "audio" ? await albumCover(item.file, signal)
+        : await nativeImage.createThumbnailFromPath(item.file, { width: size, height: size });
       signal.throwIfAborted();
       const latest = this.gallery.resource(view, id, true);
       if (latest.stamp !== item.stamp || image.isEmpty()) throw Error("PREVIEW_UNAVAILABLE");

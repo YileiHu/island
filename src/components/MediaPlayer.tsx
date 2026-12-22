@@ -2,11 +2,12 @@ import { useMediaControls } from "../lib/useMediaViewer";
 import { menuIcon } from "../lib/objectLinks";
 import type { MenuItem } from "./ContextMenu";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ExternalLink, Maximize, Minimize, Pause, Play, Video, Volume2, VolumeX } from "lucide-react";
+import { ExternalLink, Maximize, Minimize, Music, Pause, Play, Video, Volume2, VolumeX } from "lucide-react";
 import { useT } from "../i18n";
 import { formatMediaTime, thumbnail } from "../lib/mediaAccess";
 import { useToast } from "../lib/toast";
 import Button from "./Button";
+import AudioCover from "./AudioCover";
 import EmptyState from "./EmptyState";
 import type { ViewerProps } from "./GalleryViewer";
 import MediaViewerStage from "./MediaViewerStage";
@@ -15,7 +16,13 @@ import { Slider } from "./Slider";
 
 const rates = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(rate => ({ value: String(rate), label: rate + "×" }));
 
-interface VideoProps extends ViewerProps {
+interface PlayerProps extends ViewerProps {
+  repeatOne: boolean;
+  setRepeatOne: (value: boolean) => void;
+  preferences: { current: { volume: number; muted: boolean; rate: number } };
+  autoStart: boolean;
+  advance: () => void;
+  onReplay: () => void;
   src: string;
   menuItems?: MenuItem[];
   active: boolean;
@@ -25,8 +32,9 @@ interface VideoProps extends ViewerProps {
   onHiddenChange: (hidden: boolean) => void;
 }
 
-export default function VideoViewer({ view, session, item, index, total, jump, src, active,
-  menuItems, fullscreen, toggleFullscreen, onStageReady, onHiddenChange }: VideoProps) {
+export default function MediaPlayer({ view, session, item, index, total, jump, src, active,
+  repeatOne, setRepeatOne, preferences, autoStart, advance, onReplay,
+  menuItems, fullscreen, toggleFullscreen, onStageReady, onHiddenChange }: PlayerProps) {
   const { t } = useT();
   const toast = useToast();
   const stage = useRef<HTMLDivElement>(null);
@@ -34,7 +42,8 @@ export default function VideoViewer({ view, session, item, index, total, jump, s
   const click = useRef<number | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const poster = thumbnail(view, item.id);
+  const audio = item.kind === "audio";
+  const poster = audio ? undefined : thumbnail(view, item.id);
   const [duration, setDuration] = useState(0);
   const [time, setTime] = useState(0);
   const seeking = useRef(false);
@@ -42,7 +51,7 @@ export default function VideoViewer({ view, session, item, index, total, jump, s
   const [muted, setMuted] = useState(false);
   const [rate, setRate] = useState(1);
 
-  const controls = useMediaControls(stage, { fullscreen, toggleFullscreen }, (playing || fullscreen) && !failed, active, src, menuItems);
+  const controls = useMediaControls(stage, { fullscreen, toggleFullscreen }, !audio && (playing || fullscreen) && !failed, active, src, menuItems);
   const { reveal, hide, screenLabel } = controls;
   const [boost, setBoost] = useState(false);
   const held = useRef<{ key: string; timer: number; prior?: number } | null>(null);
@@ -81,14 +90,22 @@ export default function VideoViewer({ view, session, item, index, total, jump, s
   useLayoutEffect(() => {
     const video = element.current;
     if (!video) return;
+    const prefs = preferences.current;
+    video.volume = prefs.volume;
+    video.muted = prefs.muted;
+    video.defaultPlaybackRate = prefs.rate;
     video.src = src;
+    video.playbackRate = prefs.rate;
+    setVolume(prefs.volume);
+    setMuted(prefs.muted);
+    setRate(prefs.rate);
     return () => {
       window.clearTimeout(click.current);
       video.pause();
       video.removeAttribute("src");
       video.load();
     };
-  }, [src]);
+  }, [src, preferences]);
 
   useLayoutEffect(() => {
     if (!active) {
@@ -101,6 +118,7 @@ export default function VideoViewer({ view, session, item, index, total, jump, s
 
   useLayoutEffect(() => {
     if (!active) return;
+    if (!poster) { onStageReady(); return; }
     // Metadata alone does not mean the poster can be painted.
     const image = new Image();
     image.onload = image.onerror = onStageReady;
@@ -192,7 +210,9 @@ export default function VideoViewer({ view, session, item, index, total, jump, s
       }} onPointerCancel={reveal} onFocus={event => {
         if (event.target !== stage.current) reveal();
       }}>
-      <video ref={element} className={failed ? "hidden" : "h-full w-full object-contain"} preload="metadata"
+      <video ref={element} loop={repeatOne} autoPlay={active && autoStart}
+        onEnded={() => { if (active && !repeatOne) advance(); }}
+        className={failed ? "hidden" : audio ? "h-full w-full opacity-0" : "h-full w-full object-contain"} preload="metadata"
         poster={poster} onLoadedData={onStageReady}
         onClick={() => {
           stage.current?.focus();
@@ -203,16 +223,36 @@ export default function VideoViewer({ view, session, item, index, total, jump, s
           window.clearTimeout(click.current);
           void toggleFullscreen();
         }}
-        onPlay={() => { setPlaying(true); reveal(); }}
+        onPlay={({ currentTarget }) => {
+          if (!active) { currentTarget.pause(); return; }
+          onReplay();
+          setPlaying(true);
+          reveal();
+        }}
         onPause={() => setPlaying(false)}
         onDurationChange={({ currentTarget: video }) => setDuration(Number.isFinite(video.duration) ? video.duration : 0)}
         onTimeUpdate={event => { if (!seeking.current) setTime(event.currentTarget.currentTime); }}
-        onVolumeChange={({ currentTarget: video }) => { setMuted(video.muted); setVolume(video.volume); }}
+        onVolumeChange={({ currentTarget: video }) => {
+          if (!active) return;
+          preferences.current.muted = video.muted;
+          preferences.current.volume = video.volume;
+          setMuted(video.muted);
+          setVolume(video.volume);
+        }}
         onRateChange={event => {
-          if (held.current?.prior === undefined) setRate(event.currentTarget.playbackRate);
+          if (active && held.current?.prior === undefined) {
+            preferences.current.rate = event.currentTarget.playbackRate;
+            setRate(event.currentTarget.playbackRate);
+          }
         }}
         onError={() => { setFailed(true); onStageReady(); }} />
-      {!hide && (
+      {audio && !failed && <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 px-8">
+        <AudioCover view={view} id={item.id} size={768}
+          className="aspect-square max-h-[55%] max-w-full rounded-control object-contain"
+          fallback={<Music className="text-secondary" size={64} />} />
+        <span className="max-w-full truncate text-primary">{item.title}</span>
+      </div>}
+      {!hide && !audio && (
         <div className="pointer-events-none absolute left-3 right-14 top-3 flex">
           <span data-glass-surface className="truncate rounded-control border border-line bg-surface px-3 py-1 text-caption text-secondary shadow-popover">
             {item.title}
@@ -229,10 +269,10 @@ export default function VideoViewer({ view, session, item, index, total, jump, s
       {boost && <div role="status" className="pointer-events-none absolute inset-x-0 top-14 flex justify-center">
         <span data-glass-surface className="rounded-control bg-surface px-3 py-1 text-caption text-primary shadow-popover">{t["media.boost"]}</span>
       </div>}
-      {failed && <EmptyState size="module" fill text={t["gallery.unsupported"]} icon={<Video />} />}
+      {failed && <EmptyState size="module" fill text={t["gallery.unsupported"]} icon={audio ? <Music /> : <Video />} />}
       <MediaViewerStage index={index} total={total} go={go} hidden={hide}
         progress={!failed && duration > 0 && (
-          <VideoProgress src={src} time={time} duration={duration} active={active && !hide}
+          <PlaybackProgress src={audio ? undefined : src} time={time} duration={duration} active={active && !hide}
             preview={value => { seeking.current = value !== null; }} seek={seek} />
         )}>
         {!failed && <>
@@ -252,6 +292,9 @@ export default function VideoViewer({ view, session, item, index, total, jump, s
             </div>
           </div>
           <div className="flex-1" />
+          <SelectButton variant="pill" className="w-32 shrink-0" side="top" keyboard ariaLabel={t["media.mode"]}
+            options={[{ value: "sequence", label: t["media.sequence"] }, { value: "repeatOne", label: t["media.repeatOne"] }]}
+            value={repeatOne ? "repeatOne" : "sequence"} onChange={value => setRepeatOne(value === "repeatOne")} />
           <SelectButton variant="pill" className="w-28 shrink-0" side="top" keyboard disabled={boost} ariaLabel={t["media.rate"]}
             options={rates} value={String(rate)} onChange={value => {
               if (element.current) element.current.playbackRate = Number(value);
@@ -268,8 +311,8 @@ export default function VideoViewer({ view, session, item, index, total, jump, s
   );
 }
 
-function VideoProgress({ src, time, duration, active, preview, seek }: {
-  src: string; time: number; duration: number; active: boolean;
+function PlaybackProgress({ src, time, duration, active, preview, seek }: {
+  src?: string; time: number; duration: number; active: boolean;
   preview: (value: number | null) => void; seek: (value: number) => void;
 }) {
   const { t } = useT();
@@ -294,7 +337,7 @@ function VideoProgress({ src, time, duration, active, preview, seek }: {
       {active && point && <div data-glass-surface data-media-preview aria-hidden="true"
         style={{ left: `clamp(5rem, ${point.x}px, 100% - 5rem)` }}
         className="pointer-events-none absolute bottom-full mb-2 w-40 -translate-x-1/2 overflow-hidden rounded-control border border-line bg-surface text-center text-caption tabular-nums shadow-popover">
-        <PreviewFrame src={src} time={point.time} />
+        {src && <PreviewFrame src={src} time={point.time} />}
         {formatMediaTime(point.time)}
       </div>}
     </div>

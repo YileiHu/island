@@ -5,11 +5,13 @@ import { groups, readOrder, sorts } from "./galleryLayout";
 import LibrarySortMenu from "./LibrarySortMenu";
 import { Copy, Download, Play, Calendar, CalendarDays, CalendarRange, Eye,
   Rows3, ChevronLeft, ChevronRight,
-  FolderOpen, Images, Star, StarOff, Unplug } from "lucide-react";
+  FolderOpen, Images, Star, StarOff, Unplug, Trash2, FileSearch } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { collectionBatchActions, collectionMenuItems } from "../../lib/collectionMenu";
-import { menuIcon } from "../../lib/objectLinks";
+import { menuIcon, renameMenuItem } from "../../lib/objectLinks";
+import { invalidResourceName, mediaStem, propertyErrorKey } from "../../lib/resourceName";
+import RenameModal from "../RenameModal";
 import { menuGroups } from "../../lib/menuGroups";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { useMultiSelect } from "../../lib/useMultiSelect";
@@ -19,6 +21,7 @@ import { makeSystemTab } from "../../lib/workspace/types";
 import type { GalleryTile, GalleryChange, GalleryFilter, GalleryQuery, GallerySort, GalleryTimeline } from "../../shared/models";
 import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import Button from "../Button";
+import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
 
 import GalleryConnectionActions from "../GalleryConnectionActions";
@@ -224,6 +227,8 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
   const [error, setError] = useState(false);
   const [index, setIndex] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [trash, setTrash] = useState<string[]>([]);
+  const [rename, setRename] = useState<GalleryTile>();
   const [bind, size] = useElementSize<HTMLDivElement>({ measureOnMount: true });
   const narrow = size.width < 760;
   const scroll = useRef<HTMLDivElement>(null);
@@ -296,7 +301,7 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
     } finally { setBusy(false); }
   }, [busy, selection.clear, mutate]);
 
-  const filters = useMemo(() => (["all", "image", "video"] as const)
+  const filters = useMemo(() => (["all", "image", "playable"] as const)
     .map(value => ({ value, label: t[`gallery.${value}`] })), [t]);
   const monthFormat = useMemo(() => new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en",
     { year: "numeric", month: "long", timeZone: "UTC" }), [lang]);
@@ -325,15 +330,17 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
           starredOnly={query.starredOnly} onStarredOnly={() => void load({ ...query, starredOnly: !query.starredOnly, page: 1 })} />
       </ToolbarGroup>,
       actions: <ToolbarGroup>
+        <Button variant="ghost" size="icon-sm" title={t["gallery.manageIssues"]} aria-label={t["gallery.manageIssues"]}
+          onClick={manage}><FileSearch size={16} /></Button>
         <SelectModeButton active={selection.active} onToggle={selection.active ? selection.exit : selection.enter} disabled={!selection.active && !count} />
         {inBackground ? <ImportTaskButton running={blocked} present={() => present()} /> : <ImportMenu toolbar disabled={blocked} choose={mode => media(mode, selected ?? undefined)} />}
       </ToolbarGroup>,
       trailing: narrow
-        ? <SelectButton className="w-24" variant="pill" options={filters} value={query.filter} onChange={value => filter(value as GalleryFilter)} />
+        ? <SelectButton className={lang === "zh" ? "w-24" : "w-36"} variant="pill" options={filters} value={query.filter} onChange={value => filter(value as GalleryFilter)} />
         : <SegmentedToggle options={filters} value={query.filter} onChange={filter} />,
     };
   }, [search, inBackground, present, blocked, media, count, filters, load, selected, selectCollection, narrow, query, selection.active, selection.enter, selection.exit, t,
-    mode, display, sortBy, reorder, group, preference]);
+    mode, display, sortBy, reorder, group, preference, manage]);
   useToolbarContribution("module:library", toolbar);
   const targets = useMemo(() => gallery.collections.filter(item => item.id !== selected?.id), [gallery.collections, selected]);
 
@@ -374,9 +381,18 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
         ? () => batch({ kind: "move", category: "" }) : undefined),
     { key: "star", label: t["gallery.star"], icon: Star, onClick: () => batch({ kind: "star", value: true }) },
     { key: "unstar", icon: StarOff, label: t["gallery.unstar"], onClick: () => batch({ kind: "star", value: false }) },
+    { key: "trash", icon: Trash2, label: t["menu.moveToTrash"], variant: "ghost-danger",
+      onClick: () => setTrash([...selection.selected]) },
   ];
   const offset = (page - 1) * limit;
   const current = index === null ? undefined : data.assets[index - offset];
+  const findNext = async (from: number) => {
+    const next = data.assets.findIndex((item, i) => offset + i > from && item.kind !== "image");
+    if (next >= 0) return offset + next;
+    if (page >= data.pages) return;
+    if (query.filter === "playable") return offset + limit;
+    return (await window.desktop.galleryMedia(session, { op: "nextPlayable", query })).nextIndex;
+  };
   const closeViewer = () => { sequence.current++; setIndex(null); };
   function menu(item: GalleryTile, i?: number) {
     const close = i === undefined ? closeViewer : undefined;
@@ -388,14 +404,16 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
       void window.desktop.galleryMedia(session, { op, view, id: item.id }).catch(() =>
         notify(t[op === "saveOriginal" ? "media.saveHint" : "gallery.operationFailed"], "error"));
     };
-    const media: MenuItem[] = [
-      ...(i === undefined ? [] : [{ label: t["gallery.view"], icon: menuIcon(item.kind === "video" ? Play : Eye),
-        onClick: () => jump(offset + i) }]),
+    const navigation: MenuItem[] = i === undefined ? [] : [
+      { label: t["gallery.view"], icon: menuIcon(item.kind !== "image" ? Play : Eye), onClick: () => jump(offset + i) },
+    ];
+    const organize: MenuItem[] = [
       {
         label: t[item.starred ? "gallery.unstar" : "gallery.star"],
         icon: menuIcon(item.starred ? StarOff : Star),
         onClick: () => action({ kind: "star", value: !item.starred }),
       },
+      renameMenuItem(t, () => { close?.(); setRename(item); }),
     ];
     const membership = collectionMenuItems(t, {
       collections: targets, owners: item.collection ? [{ id: item.collection }] : [],
@@ -403,13 +421,16 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
       remove: item.collection ? () => action({ kind: "move", category: "" }) : undefined,
     });
     const target = { ref: { kind: "media" as const, galleryId, assetId: item.id } };
-    const files: MenuItem[] = [];
     if (i === undefined) {
-      if (item.kind === "image") files.push({ label: t["media.copyImage"], icon: menuIcon(Copy), onClick: () => exportItem("copyImage") });
-      files.push({ label: t["media.saveAs"], icon: menuIcon(Download), onClick: () => exportItem("saveOriginal") },
+      if (item.kind === "image") navigation.push({ label: t["media.copyImage"], icon: menuIcon(Copy), onClick: () => exportItem("copyImage") });
+      navigation.push({ label: t["media.saveAs"], icon: menuIcon(Download), onClick: () => exportItem("saveOriginal") },
         { label: t["root.reveal"], icon: menuIcon(FolderOpen), onClick: () => exportItem("reveal") });
     }
-    return menuGroups(files, media, membership, objects.menuSections(target, undefined, undefined, close).links);
+    return menuGroups(navigation, [...organize, ...membership], objects.menuSections(target, undefined, undefined, close).links,
+      [{ label: t["menu.moveToTrash"], icon: menuIcon(Trash2), danger: true, onClick: () => {
+        close?.();
+        setTrash([item.id]);
+      } }]);
   }
 
   return <div ref={bind} className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden"
@@ -423,7 +444,7 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
         actions={!filtered && !blocked && !inBackground
           ? <ImportMenu disabled={blocked} choose={mode => media(mode, selected ?? undefined)} /> : undefined} /> :
         <GalleryGrid query={loadedQuery} sortBy={sortBy} onWidth={setGridWidth} viewing={current?.id} mode={mode} display={display} group={loadedQuery.group ?? "month"}
-          galleryId={galleryId} scroll={scroll} view={view} items={data.assets} selection={selection}
+          galleryId={galleryId} scroll={scroll} view={view} items={data.assets} itemKeys={keys} selection={selection}
           targets={targets} monthLabel={monthLabel} destination={destination} onMonth={setVisibleMonth}
           open={i => jump(offset + i)} menu={menu} />}
     </div>
@@ -443,7 +464,42 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
     </>}
     <BatchActionBar active={!switching && selection.active} selectedCount={selection.count} actions={actions} selectAllLabel={pages > 1 ? t["batch.selectPage"] : undefined} onSelectAll={selection.selectAll}
       onDeselectAll={selection.allSelected ? selection.clear : undefined} onExit={selection.exit} />
+    {rename && <RenameModal open initialValue={mediaStem(rename)} description={t["gallery.renameHint"]}
+      onClose={() => setRename(undefined)} onSubmit={async name => {
+        if (name === mediaStem(rename)) return true;
+        try {
+          const { asset } = await window.desktop.galleryMedia(session, { op: "asset", id: rename.id });
+          if (!asset || asset.title !== rename.title) throw Error("RESOURCE_CONFLICT");
+          if (asset.missing) throw Error("RESOURCE_BUSY");
+          const ext = asset.filename.slice(asset.filename.lastIndexOf("."));
+          if (invalidResourceName(name, ext)) throw Error("INVALID_NAME");
+          await window.desktop.galleryMedia(session, { op: "edit", asset: { ...asset, title: name + ext } });
+          selection.exit();
+          return true;
+        } catch (error) {
+          notify(t[propertyErrorKey(error)], "error");
+          return false;
+        }
+      }} />}
+    <ConfirmDialog open={trash.length > 0} confirmLabel={t["menu.moveToTrash"]}
+      message={(trash.length === 1 ? t["vault.trashConfirm"].replace("{name}", () => data.assets.find(a => a.id === trash[0])?.title ?? "")
+        : t["vault.batchDeleteConfirm"].replace("{count}", String(trash.length))) + " " + t["gallery.trashHint"]}
+      onClose={() => setTrash([])} onConfirm={async () => {
+        setBusy(true);
+        try {
+          const { completed = [] } = await window.desktop.galleryMedia(session, { op: "trash", ids: trash });
+          if (completed.length) {
+            selection.exit();
+            notify(t["batch.deleted"].replace("{count}", String(completed.length)));
+          }
+          if (completed.length < trash.length)
+            notify(t["gallery.trashFailed"].replace("{count}", String(trash.length - completed.length)), "error");
+        } catch (error) {
+          notify(t[String(error).includes("IMPORT_BUSY") ? "gallery.taskBusy" : "gallery.operationFailed"], "error");
+        }
+        finally { setBusy(false); }
+      }} />
     {current && index !== null && <GalleryViewer media={{ session, view, item: current }} index={index} total={total} jump={jump}
-      menuItems={menu(current)} close={closeViewer} />}
+      findNext={findNext} menuItems={menu(current)} close={closeViewer} />}
   </div>;
 }

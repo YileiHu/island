@@ -193,7 +193,7 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
     if (uri) return [];
     if (filter === "media") {
       for (const item of mediaRows ?? []) add("media", objectKey(item.ref), item.title,
-        [t[item.kind === "image" ? "gallery.image" : "gallery.video"], item.captured?.slice(0, 10)].filter(Boolean).join(" · "),
+        [t[`gallery.${item.kind}`], item.captured?.slice(0, 10)].filter(Boolean).join(" · "),
         navigate(item.ref), undefined, 0);
     }
     if (!raw && !commands && filter !== "media") {

@@ -10,6 +10,7 @@
 | 文件 | 导出 |
 |---|---|
 | [AppSidebar.tsx](../../src/components/AppSidebar.tsx) | `AppSidebar` |
+| [AudioCover.tsx](../../src/components/AudioCover.tsx) | `AudioCover` |
 | [Badge.tsx](../../src/components/Badge.tsx) | `Badge` |
 | [BatchActionBar.tsx](../../src/components/BatchActionBar.tsx) | `BatchAction`, `BatchActionBar`, `BatchActionMenuItem` |
 | [Breadcrumbs.tsx](../../src/components/Breadcrumbs.tsx) | `Breadcrumb`, `Breadcrumbs` |
@@ -53,6 +54,7 @@
 | [IslandHorizon.tsx](../../src/components/IslandHorizon.tsx) | `IslandHorizon` |
 | [ItemRow.tsx](../../src/components/ItemRow.tsx) | `ItemRow` |
 | [MarkdownEditorField.tsx](../../src/components/MarkdownEditorField.tsx) | `MarkdownEditorField`, `MarkdownEditorHandle` |
+| [MediaPlayer.tsx](../../src/components/MediaPlayer.tsx) | `MediaPlayer` |
 | [MediaViewerStage.tsx](../../src/components/MediaViewerStage.tsx) | `MediaViewerStage` |
 | [MenuRows.tsx](../../src/components/MenuRows.tsx) | `MARGIN`, `MenuItem`, `MenuRows`, `Placement`, `keepMenuItemFromTakingFocus`, `menuColumns`, `scrollStyle` |
 | [Modal.tsx](../../src/components/Modal.tsx) | `Modal` |
@@ -96,7 +98,6 @@
 | [TideLoader.tsx](../../src/components/TideLoader.tsx) | `Tide`, `TideLoader` |
 | [ToolbarControls.tsx](../../src/components/ToolbarControls.tsx) | `ToolbarCreateButton`, `ToolbarEditButton`, `ToolbarFileActions`, `ToolbarGroup`, `ToolbarPropertiesButton`, `ToolbarSplitButton` |
 | [TooltipLayer.tsx](../../src/components/TooltipLayer.tsx) | `TooltipLayer` |
-| [VideoViewer.tsx](../../src/components/VideoViewer.tsx) | `VideoViewer` |
 
 ### 设置控件（`src/components/settings/controls.tsx`）
 
@@ -140,10 +141,10 @@
 | [mediaAccess.ts](../../src/lib/mediaAccess.ts) | `formatMediaTime`, `mediaOriginal`, `thumbnail`, `useMediaAccess`, `useMediaRevision` |
 | [menuGroups.ts](../../src/lib/menuGroups.ts) | `menuGroups`, `menuSeparator` |
 | [modalStack.ts](../../src/lib/modalStack.ts) | `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer` |
-| [motion.ts](../../src/lib/motion.ts) | `MotionDurationToken`, `MotionEasingToken`, `animateMotion`, `animateViewEntrance`, `motionDurationMs`, `motionEasing`, `prefersReducedMotion`, `scrollBehavior`, `subscribeMotion` |
+| [motion.ts](../../src/lib/motion.ts) | `MotionDurationToken`, `MotionEasingToken`, `animateMotion`, `animateViewEntrance`, `dismissSplash`, `motionDurationMs`, `motionEasing`, `prefersReducedMotion`, `scrollBehavior`, `subscribeMotion` |
 | [noteImage.ts](../../src/lib/noteImage.ts) | `imagePlaceholder`, `observeNoteImage`, `originalImage`, `supportsPreview` |
 | [noteMenu.tsx](../../src/lib/noteMenu.tsx) | `noteBaseMenuItems` |
-| [objectLinks.ts](../../src/lib/objectLinks.ts) | `PropertiesIcon`, `clearObjectDrag`, `draggedObject`, `menuIcon`, `objectMenu`, `objectUri`, `parseObjectUri`, `startObjectDrag` |
+| [objectLinks.ts](../../src/lib/objectLinks.ts) | `PropertiesIcon`, `clearObjectDrag`, `draggedObject`, `menuIcon`, `objectMenu`, `objectUri`, `parseObjectUri`, `renameMenuItem`, `startObjectDrag` |
 | [objectMarkdown.ts](../../src/lib/objectMarkdown.ts) | `ReferenceDisplay`, `displays`, `excerptOf`, `installReferences`, `parseReference`, `referencePattern`, `referenceSource` |
 | [objectPreviews.ts](../../src/lib/objectPreviews.ts) | `clearPreviewRequests`, `followPreviewLink`, `loadNoteExcerpt` |
 | [objectViews.ts](../../src/lib/objectViews.ts) | `FileViewSource`, `artifactDateKey`, `entryYear`, `queryCanvases`, `queryCapabilities`, `queryChronicle`, `queryNotes`, `queryPdfs`, `querySeason`, `queryToday`, `seasonCapabilities` |
@@ -154,6 +155,7 @@
 | [pendingRequests.ts](../../src/lib/pendingRequests.ts) | `sharePending` |
 | [readClipboard.ts](../../src/lib/readClipboard.ts) | `readClipboard` |
 | [resizeSeparator.ts](../../src/lib/resizeSeparator.ts) | `resizeSeparator` |
+| [resourceName.ts](../../src/lib/resourceName.ts) | `invalidResourceName`, `mediaStem`, `propertyErrorKey` |
 | [selectionEdge.ts](../../src/lib/selectionEdge.ts) | `SelectionEdge`, `selectionEdgeAt` |
 | [settings.tsx](../../src/lib/settings.tsx) | `SettingsProvider`, `useSettings` |
 | [settingsNavigation.ts](../../src/lib/settingsNavigation.ts) | `SETTINGS_CATEGORIES`, `SETTINGS_LABELS`, `SettingsCategory`, `SettingsTarget`, `isSettingsCategory` |

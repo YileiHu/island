@@ -16,9 +16,9 @@
 - `documentCache.ts` — `clearDocumentCache`, `readDocument`
 - `fileSearch.ts` — `FileQuery`, `closeFileSearch`, `configureFileSearch`, `runFileSearch`
 - `gallery.ts` — `Gallery`
-- `galleryCatalog.ts` — `GALLERY_APPLICATION`, `GALLERY_VERSION`, `batch`, `browse`, `catalog`, `catalogSchema`, `editAsset`, `fileKey`, `galleryAsset`, `gallerySearch`, `importDestination`, `locate`, `organize`, `originalPath`, `prepareImport`, `recoverRename`, `schemaForVersion`
+- `galleryCatalog.ts` — `GALLERY_APPLICATION`, `GALLERY_VERSION`, `batch`, `browse`, `catalog`, `catalogSchema`, `editAsset`, `fileKey`, `galleryAsset`, `gallerySearch`, `importDestination`, `locate`, `mediaKind`, `nextPlayable`, `organize`, `originalPath`, `prepareImport`, `recoverRename`, `reserved`, `schemaForVersion`
 - `galleryImport.ts` — `GalleryImport`
-- `galleryMetadata.ts` — `galleryFormats`, `readMedia`
+- `galleryMetadata.ts` — `audioTypes`, `galleryFormats`, `readMedia`
 - `galleryPreviews.ts` — `GalleryPreviews`
 - `main.ts`
 - `managedSettings.ts` — `ManagedSettings`, `deviceKeys`
@@ -72,6 +72,7 @@
 ## `src/components/`
 
 - `AppSidebar.tsx` — `AppSidebar`
+- `AudioCover.tsx` — `AudioCover`
 - `Badge.tsx` — `Badge`
 - `BatchActionBar.tsx` — `BatchAction`, `BatchActionBar`, `BatchActionMenuItem`
 - `Breadcrumbs.tsx` — `Breadcrumb`, `Breadcrumbs`
@@ -116,6 +117,7 @@
 - `IslandHorizon.tsx` — `IslandHorizon`
 - `ItemRow.tsx` — `ItemRow`
 - `MarkdownEditorField.tsx` — `MarkdownEditorField`, `MarkdownEditorHandle`
+- `MediaPlayer.tsx` — `MediaPlayer`
 - `MediaViewerStage.tsx` — `MediaViewerStage`
 - `MenuRows.tsx` — `MARGIN`, `MenuItem`, `MenuRows`, `Placement`, `keepMenuItemFromTakingFocus`, `menuColumns`, `scrollStyle`
 - `Modal.tsx` — `Modal`
@@ -162,7 +164,6 @@
 - `useCollections.ts` — `relativePathInsideVault`, `toRelativePath`, `useCollections`
 - `useElementSize.ts` — `ElementSize`, `useElementSize`
 - `useElementWidth.ts` — `useElementWidth`
-- `VideoViewer.tsx` — `VideoViewer`
 
 ## `src/components/canvas/`
 
@@ -450,10 +451,10 @@
 - `mediaAccess.ts` — `formatMediaTime`, `mediaOriginal`, `thumbnail`, `useMediaAccess`, `useMediaRevision`
 - `menuGroups.ts` — `menuGroups`, `menuSeparator`
 - `modalStack.ts` — `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer`
-- `motion.ts` — `MotionDurationToken`, `MotionEasingToken`, `animateMotion`, `animateViewEntrance`, `motionDurationMs`, `motionEasing`, `prefersReducedMotion`, `scrollBehavior`, `subscribeMotion`
+- `motion.ts` — `MotionDurationToken`, `MotionEasingToken`, `animateMotion`, `animateViewEntrance`, `dismissSplash`, `motionDurationMs`, `motionEasing`, `prefersReducedMotion`, `scrollBehavior`, `subscribeMotion`
 - `noteImage.ts` — `imagePlaceholder`, `observeNoteImage`, `originalImage`, `supportsPreview`
 - `noteMenu.tsx` — `noteBaseMenuItems`
-- `objectLinks.ts` — `PropertiesIcon`, `clearObjectDrag`, `draggedObject`, `menuIcon`, `objectMenu`, `objectUri`, `parseObjectUri`, `startObjectDrag`
+- `objectLinks.ts` — `PropertiesIcon`, `clearObjectDrag`, `draggedObject`, `menuIcon`, `objectMenu`, `objectUri`, `parseObjectUri`, `renameMenuItem`, `startObjectDrag`
 - `objectMarkdown.ts` — `ReferenceDisplay`, `displays`, `excerptOf`, `installReferences`, `parseReference`, `referencePattern`, `referenceSource`
 - `objectPreviews.ts` — `clearPreviewRequests`, `followPreviewLink`, `loadNoteExcerpt`
 - `objects.ts` — `fileLocation`, `fileRequest`, `fileTab`, `fileTarget`, `objectKey`, `objectKindIcon`, `objectKindLabel`, `objectRegistry`, `recordCatalog`, `resolveObject`, `resolveTargetFile`
@@ -464,6 +465,7 @@
 - `pendingRequests.ts` — `sharePending`
 - `readClipboard.ts` — `readClipboard`
 - `resizeSeparator.ts` — `resizeSeparator`
+- `resourceName.ts` — `invalidResourceName`, `mediaStem`, `propertyErrorKey`
 - `selectionEdge.ts` — `SelectionEdge`, `selectionEdgeAt`
 - `settings.tsx` — `SettingsProvider`, `useSettings`
 - `settingsNavigation.ts` — `SETTINGS_CATEGORIES`, `SETTINGS_LABELS`, `SettingsCategory`, `SettingsTarget`, `isSettingsCategory`

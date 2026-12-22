@@ -9,7 +9,6 @@ import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { useLibraryData } from "./LibraryDataProvider";
 import { useEffect, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  TextCursorInput,
   FileText,
   FolderX,
   Pencil,
@@ -49,6 +48,7 @@ import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import SelectModeButton from "../SelectModeButton";
 import { useMultiSelect } from "../../lib/useMultiSelect";
 import { selectionEdgeAt } from "../../lib/selectionEdge";
+import { renameMenuItem } from "../../lib/objectLinks";
 import CollectionDetail from "../CollectionDetail";
 import CreateCollectionModal from "../CreateCollectionModal";
 import CreateGroupModal from "../CreateGroupModal";
@@ -273,7 +273,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     ));
     const { navigation, links } = splitMenu(makeNoteDoc(vaultPath, note.path, note.title));
     const organize: MenuItem[] = [
-      { label: t["menu.rename"], icon: <TextCursorInput size={14} />, onClick: () => setRenameNoteTarget(note as NoteBrief) },
+      renameMenuItem(t, () => setRenameNoteTarget(note as NoteBrief)),
       ...collectionMenuItems(t, {
         collections, owners, activeId: collectionContext?.collectionId,
         move: id => handleMoveNotesToCollection(id, [relPath]),
@@ -309,11 +309,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     const group = selectedCollection?.groups?.find((candidate) => candidate.id === groupId);
     if (!group || !selectedCollectionId) return [];
     return [
-      {
-        label: t["menu.rename"],
-        icon: <TextCursorInput size={14} />,
-        onClick: () => setRenameGroupTarget({ id: group.id, name: group.name }),
-      },
+      renameMenuItem(t, () => setRenameGroupTarget({ id: group.id, name: group.name })),
       buildColorMenuItem(t, {
         label: t["menu.changeColor"],
         current: group.color || hashColor(group.name).bar,

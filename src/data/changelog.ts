@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
+import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Music, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
 import type { TagColorKey } from "../lib/colors";
 
 export interface ChangelogHighlight {
@@ -21,6 +21,35 @@ export interface ChangelogEntry {
 }
 
 const changelog: ChangelogEntry[] = [
+  {
+    version: "3.2.1",
+    date: "2026-12-22",
+    summary: "图库现在可以收纳音乐和录音，音频与视频也能按当前列表顺序连续播放。遇到原件缺失时，可以从备份补回文件，保留原有的收藏集、星标和引用。",
+    highlights: [
+      {
+        icon: Music,
+        palette: "violet",
+        title: "在图库里听音乐和录音",
+        description: "选择「音视频」筛选项，就能一起浏览音频和视频。",
+        items: [
+          "支持导入 MP3、WAV、FLAC、M4A、Ogg Vorbis 和 Ogg Opus 音频。",
+          "图库、文档引用和播放器都会显示音频文件中内嵌的专辑封面。",
+          "顺序播放会按当前筛选和排序自动翻页，跳过图片，播完最后一项后停止。想反复听一段录音，可以切换到「单项循环」。",
+        ],
+      },
+      {
+        icon: Images,
+        palette: "blue",
+        title: "找回缺失的原件",
+        description: "从图库工具栏进入「核验原件与处理异常」，可以逐项修复，也可以多选后批量匹配备份。",
+        items: [
+          "重新导入内容相同的文件也能补回缺失原件。导入结果会单独列出修复数量。",
+          "确定不再需要的缺失记录可以单独移除，磁盘上的文件不受影响。",
+          "右键点击图库中的素材可将原件移入系统回收站。删除后，图库记录会一并移除，已有引用会失效。从回收站还原文件无法恢复图库记录。",
+        ],
+      },
+    ],
+  },
   {
     version: "3.2.0",
     date: "2026-12-22",

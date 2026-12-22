@@ -1,14 +1,16 @@
 import fs from "node:fs";
+import { shell } from "electron";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
-import type { GalleryFailure, GalleryProgress } from "../src/shared/models";
-import { originalPath, fileKey as key, importDestination, prepareImport } from "./galleryCatalog";
+import type { GalleryCommand, GalleryFailure, GalleryProgress } from "../src/shared/models";
+import { originalPath, fileKey as key, importDestination, prepareImport, reserved } from "./galleryCatalog";
 import { galleryFormats, readMedia } from "./galleryMetadata";
 import { isPathInside, pathKey } from "./paths";
 import { sourceStat, RootPaths } from "./rootPaths";
 
 type Source = { name: string; file: string; bytes: number; mtimeNs: bigint; key: string; format: string };
+type Original = { id: string; relative: string; bytes: number; digest: string; format: string };
 
 
 function reasonOf(error: unknown): GalleryFailure["reason"] {
@@ -56,9 +58,9 @@ export class GalleryImport {
     this.check();
   }
 
-  private fail(name: string, error: unknown) {
+  private fail(name: string, error: unknown, assetId?: string) {
     const reason = reasonOf(error);
-    this.failures.push({ name, reason });
+    this.failures.push({ name, reason, assetId });
     this.progress!.failed++;
     return reason;
   }
@@ -69,8 +71,9 @@ export class GalleryImport {
     return { rows: this.failures.slice((page - 1) * 50, page * 50), pages };
   }
 
+  private maintaining = false;
   get active() {
-    return !!this.progress && ["ready", "scanning", "copying", "verifying"].includes(this.progress.phase);
+    return this.maintaining || (!!this.progress && ["ready", "scanning", "copying", "verifying"].includes(this.progress.phase));
   }
 
   private begin(task: GalleryProgress["task"]): GalleryProgress {
@@ -79,7 +82,7 @@ export class GalleryImport {
     this.failures = [];
     this.sources = [];
     return this.progress = { job: randomUUID(), task, phase: task === "verify" ? "verifying" : "scanning",
-      total: 0, bytes: 0, free: 0, processed: 0, importedBytes: 0, imported: 0, duplicates: 0, failed: 0,
+      total: 0, bytes: 0, free: 0, processed: 0, importedBytes: 0, imported: 0, repaired: 0, duplicates: 0, failed: 0,
       skipped: 0, skippedBy: { hidden: 0, link: 0, unsupported: 0 } };
   }
 
@@ -103,7 +106,7 @@ export class GalleryImport {
           } catch (error) {
             if (this.cancelled) break;
             this.check();
-            this.fail(row.original + " · " + row.relative, error);
+            this.fail(row.original + " · " + row.relative, error, row.id);
           }
           cursor = row.id;
           p.processed++;
@@ -115,6 +118,112 @@ export class GalleryImport {
       p.phase = "cancelled";
       throw error;
     }
+  }
+
+  private requireAbsent(row: Original) {
+    const file = originalPath(this.paths, row.relative);
+    if (fs.lstatSync(file, { throwIfNoEntry: false })) throw Error("RESOURCE_CONFLICT");
+  }
+
+  private async remove(row: Original, trash: boolean) {
+    const version = this.db.pragma("user_version", { simple: true });
+    if (version === 3 && this.db.prepare("SELECT 1 FROM pending_rename").get()) throw Error("RESOURCE_BUSY");
+    if (trash) {
+      const file = originalPath(this.paths, row.relative);
+      const before = fs.lstatSync(file, { bigint: true });
+      if (await this.hash(file, row.bytes) !== row.digest) throw Error("DIGEST_CHANGED");
+      this.guard();
+      const now = fs.lstatSync(originalPath(this.paths, row.relative), { bigint: true });
+      if (key(now) !== key(before) || now.mtimeNs !== before.mtimeNs || now.size !== before.size || now.nlink !== 1n)
+        throw Error("RESOURCE_CHANGED");
+      await shell.trashItem(file);
+    }
+    this.guard();
+    this.requireAbsent(row);
+    this.db.transaction(() => {
+      if (version === 1) this.db.prepare("UPDATE collections SET cover=NULL WHERE cover=?").run(row.id);
+      this.db.prepare("DELETE FROM resources WHERE asset_id=?").run(row.id);
+      this.db.prepare("DELETE FROM assets WHERE id=?").run(row.id);
+    })();
+  }
+
+  // A user-selected file already under Originals can be linked in place. External
+  // backups are copied to the recorded path, keeping the ID and all references.
+  private async repair(file: string, wanted: Map<string, Original>) {
+    const local = isPathInside(this.paths.root, file);
+    const relative = local ? this.paths.relative(file) : "";
+    const inspect = () => local ? fs.lstatSync(originalPath(this.paths, relative), { bigint: true })
+      : sourceStat(file, this.excluded);
+    const before = inspect();
+    if (!before.isFile() || before.nlink !== 1n || !before.size) throw Error("UNSAFE_SOURCE");
+    const input = await fs.promises.open(file, "r");
+    try {
+      const verify = (stat: fs.BigIntStats) => {
+        if (key(stat) !== key(before) || stat.nlink !== 1n || stat.mtimeNs !== before.mtimeNs || stat.size !== before.size)
+          throw Error("SOURCE_CHANGED");
+      };
+      verify(await input.stat({ bigint: true }));
+      const digest = await this.readSource(input, Number(before.size));
+      this.guard();
+      verify(inspect());
+      const row = digest && wanted.get(digest);
+      if (!row || row.bytes !== Number(before.size)) throw Error("DIGEST_CHANGED");
+      if (local && pathKey(file) === pathKey(originalPath(this.paths, row.relative))) return row;
+      this.requireAbsent(row);
+      if (local) {
+        if (path.extname(relative).toLowerCase() !== "." + row.format || reserved(this.db, relative))
+          throw Error("RESOURCE_CONFLICT");
+        this.db.transaction(() => {
+          this.db.prepare("UPDATE resources SET relative=? WHERE asset_id=?").run(relative, row.id);
+          if (this.db.pragma("user_version", { simple: true }) === 3)
+            this.db.prepare("UPDATE assets SET title=? WHERE id=?").run(path.posix.basename(relative), row.id);
+        })();
+      } else {
+        await this.publish(input, row.relative, row.bytes, digest, verify, false);
+      }
+      return row;
+    } finally { await input.close(); }
+  }
+
+  async maintain(command: Extract<GalleryCommand, { op: "trash" | "repair" | "forget" }>, files: string[]) {
+    const { ids, op } = command;
+    if (this.active) throw Error("IMPORT_BUSY");
+    if (!Array.isArray(ids) || !ids.length || ids.length > 120 ||
+        !ids.every(id => typeof id === "string") || new Set(ids).size !== ids.length) throw Error("INVALID_SELECTION");
+    if (command.op !== "trash") {
+      const missing = new Set(this.failures.filter(row => row.reason === "missing").map(row => row.assetId));
+      if (this.progress?.task !== "verify" || this.progress.job !== command.job || !ids.every(id => missing.has(id)))
+        throw Error("STALE_REPORT");
+    }
+    const read = this.db.prepare("SELECT asset_id id,relative,bytes,digest,format FROM resources WHERE asset_id=?");
+    const rows = ids.map(id => read.get(id) as Original | undefined).filter((r): r is Original => !!r);
+    const wanted = new Map(rows.map(row => [row.digest, row]));
+    const completed: string[] = [];
+    this.maintaining = true;
+    this.cancelled = false;
+    try {
+      for (const item of op === "repair" ? files : rows) {
+        if (this.cancelled || !wanted.size) break;
+        this.guard();
+        try {
+          const row = typeof item === "string" ? await this.repair(item, wanted) : item;
+          if (op !== "repair") await this.remove(row, op === "trash");
+          completed.push(row.id);
+          wanted.delete(row.digest);
+        } catch (error) {
+          this.check();
+          if (reasonOf(error) === "database") break;
+        }
+      }
+      if (completed.length) {
+        this.revision++;
+        if (this.progress?.task === "verify") {
+          this.failures = this.failures.filter(row => !row.assetId || !completed.includes(row.assetId));
+          this.progress.failed = this.failures.length;
+        }
+      }
+      return completed;
+    } finally { this.maintaining = false; }
   }
 
   async plan(selected: string[]) {
@@ -191,7 +300,7 @@ export class GalleryImport {
         try {
           const result = await this.copy(source, collection);
           p[result]++;
-          if (result === "imported") {
+          if (result !== "duplicates") {
             p.importedBytes += source.bytes;
             this.revision++;
           }
@@ -266,7 +375,49 @@ export class GalleryImport {
     fs.unlinkSync(file);
   }
 
-  private async copy(source: Source, collection?: string): Promise<"imported" | "duplicates"> {
+  private async publish(input: fs.promises.FileHandle, relative: string, bytes: number, digest: string,
+    verify: (stat: fs.BigIntStats) => void, registerImport: boolean) {
+    const destination = originalPath(this.paths, relative);
+    const disk = await fs.promises.statfs(this.paths.root);
+    this.guard();
+    if (disk.bavail * disk.bsize < bytes) throw Object.assign(Error("SPACE"), { code: "ENOSPC" });
+    originalPath(this.paths, relative);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    this.guard();
+    const stage = randomUUID();
+    const temp = path.posix.dirname(relative) + "/." + stage + ".part";
+    const staging = this.paths.resolve(temp);
+    const output = await fs.promises.open(staging, "wx");
+    let published = false;
+    let fileKey = "";
+    try {
+      try {
+        fileKey = key(await output.stat({ bigint: true }));
+        this.guard();
+        if (registerImport) this.db.prepare(`INSERT INTO pending_imports VALUES (?,?,?,?)
+          ON CONFLICT(digest) DO UPDATE SET stage=excluded.stage,file_key=excluded.file_key`)
+          .run(digest, relative, stage, fileKey);
+        await this.readSource(input, bytes, output);
+        verify(await input.stat({ bigint: true }));
+        await output.sync();
+      } finally { await output.close(); }
+      this.guard();
+      if (await this.hash(this.paths.resolve(temp), bytes) !== digest) throw Error("COPY_CHANGED");
+      this.guard();
+      if (key(fs.lstatSync(this.paths.resolve(temp), { bigint: true })) !== fileKey) throw Error("STAGE_CHANGED");
+      if (fs.lstatSync(originalPath(this.paths, relative), { throwIfNoEntry: false })) throw Error("RESOURCE_CONFLICT");
+      fs.renameSync(staging, destination);
+      published = true;
+    } finally {
+      if (!published) {
+        this.check();
+        this.clearStage(relative, stage, fileKey);
+        if (registerImport) this.db.prepare("DELETE FROM pending_imports WHERE digest=? AND stage=? AND file_key=?").run(digest, stage, fileKey);
+      }
+    }
+  }
+
+  private async copy(source: Source, collection?: string): Promise<"imported" | "duplicates" | "repaired"> {
     const { file, bytes, mtimeNs, format } = source;
     const mtime = Number(mtimeNs / 1000000n);
     const verify = (stat: fs.BigIntStats) => {
@@ -281,9 +432,16 @@ export class GalleryImport {
       const digest = (await this.readSource(input, bytes))!;
       verify(await input.stat({ bigint: true }));
       this.guard();
-      const prior = this.db.prepare("SELECT relative FROM resources WHERE digest=?").pluck().get(digest) as string | undefined;
+      const prior = this.db.prepare("SELECT relative,bytes FROM resources WHERE digest=?").get(digest) as
+        { relative: string; bytes: number } | undefined;
       if (prior) {
-        if (await this.hash(originalPath(this.paths, prior), bytes) !== digest) throw Error("DIGEST_CHANGED");
+        const original = originalPath(this.paths, prior.relative);
+        if (prior.bytes !== bytes) throw Error("SIZE_CHANGED");
+        if (!fs.lstatSync(original, { throwIfNoEntry: false })) {
+          await this.publish(input, prior.relative, bytes, digest, verify, false);
+          return "repaired";
+        }
+        if (await this.hash(original, bytes) !== digest) throw Error("DIGEST_CHANGED");
         return "duplicates";
       }
 
@@ -305,43 +463,7 @@ export class GalleryImport {
       if (fs.existsSync(destination)) {
         if (!pending || await this.hash(destination, bytes) !== digest) throw Error("RESOURCE_CONFLICT");
       } else {
-        const disk = await fs.promises.statfs(this.paths.root);
-        this.guard();
-        if (disk.bavail * disk.bsize < bytes) throw Object.assign(Error("SPACE"), { code: "ENOSPC" });
-        originalPath(this.paths, relative);
-        fs.mkdirSync(path.dirname(destination), { recursive: true });
-        this.guard();
-        const stage = randomUUID();
-        const temp = path.posix.dirname(relative) + "/." + stage + ".part";
-        const staging = this.paths.resolve(temp);
-        const output = await fs.promises.open(staging, "wx");
-        let published = false;
-        let fileKey = "";
-        try {
-          try {
-            fileKey = key(await output.stat({ bigint: true }));
-            this.guard();
-            this.db.prepare(`INSERT INTO pending_imports VALUES (?,?,?,?)
-              ON CONFLICT(digest) DO UPDATE SET stage=excluded.stage,file_key=excluded.file_key`)
-              .run(digest, relative, stage, fileKey);
-            await this.readSource(input, bytes, output);
-            verify(await input.stat({ bigint: true }));
-            await output.sync();
-          } finally { await output.close(); }
-          this.guard();
-          if (await this.hash(this.paths.resolve(temp), bytes) !== digest) throw Error("COPY_CHANGED");
-          this.guard();
-          if (key(fs.lstatSync(this.paths.resolve(temp), { bigint: true })) !== fileKey) throw Error("STAGE_CHANGED");
-          if (fs.existsSync(originalPath(this.paths, relative))) throw Error("RESOURCE_CONFLICT");
-          fs.renameSync(staging, destination);
-          published = true;
-        } finally {
-          if (!published) {
-            this.check();
-            this.clearStage(relative, stage, fileKey);
-            this.db.prepare("DELETE FROM pending_imports WHERE digest=? AND stage=? AND file_key=?").run(digest, stage, fileKey);
-          }
-        }
+        await this.publish(input, relative, bytes, digest, verify, true);
       }
       this.guard();
       const id = randomUUID();

@@ -4,7 +4,7 @@
 
 ## 1. 当前状态
 
-- v3.2.0：Electron 43 / React 19 / TS / Vite / Tailwind / better-sqlite3。白板 v3。UI 手验。
+- v3.2.1：Electron 43 / React 19 / TS / Vite / Tailwind / better-sqlite3。白板 v3。UI 手验。
 - 渲染层仅用 `window.desktop`。模型 `src/shared/models.ts`，DB 映射 `electron/database.ts`。
 - Markdown 落盘，markdown-it 阅读、CodeMirror 6 编辑、BlockSession 管块，frontmatter 只读。
 - 笔记/PDF/图库共用 `GroupNavRow`，唯一归属。
@@ -32,8 +32,10 @@
 
 ## 3. 最近决策
 
-- **D-313** PDF/图库共享浏览与导入。
-- **D-312** 侧栏定向导入。
+- **D-316** 顺播、单项循环、封面。
+- **D-315** 原件回收与缺失清理分开确认。
+- **D-314** 音视频共用播放器。
+- **D-312–313** PDF/图库共享浏览、定向导入。
 - **D-311** 资源/任务内嵌关系。
 - **D-310** 浮层与内容分级叠色。
 - **D-309** 查看器全屏、菜单、旋转、视频预览与加速。
@@ -104,14 +106,14 @@
 - **D-165** 安装身份：`appId` → `com.island.knowledge`；旧 Prism 安装不算升级，需手动卸载；`release/latest.yml` 随新包重建。
 - **D-166** 2.0.0 基线清理：删 Prism 兼容层与 SQL schema 迁移，技能移至 `skills/`。
 - **D-167** 作品、阅读、编辑共用 `ImageViewer`；`isActionTarget` 排除笔记图片。
-- **D-168** 单图排版：对齐 / 题注写进 `![[target|label|align|size]]`，默认居中不写字段；宽度用卡片手柄，图片无尺寸滑杆、白板保留；`clampImageSize`（≥80）与 `clampEmbedSize`（300–600）独立。
+- **D-168** 单图对齐/题注用 `![[target|label|align|size]]`，居中省略；卡片手柄调宽，仅白板有滑杆；`clampImageSize`（≥80）与 `clampEmbedSize`（300–600）独立。
 - **D-169** 表格用一份 DOM 和一个跟随选区的输入框，单元格保留 Markdown 转义、换行与原有排版；右键结构操作先提交草稿，再改结构并重开目标格。
-- **D-170** 顶层表格表头右缘拖列宽，松手用独立撤销事务写入表格后隔一空行的 `island-table` 注释；编辑与阅读共用像素值并保留自动布局兜底，结构操作同步调宽。Callout 阅读 / 编辑共享便利贴样式。
+- **D-170** 顶层表头右缘拖列宽，松手独立撤销，表后隔空行写 `island-table` 注释；读写共用像素宽，自动布局兜底，结构同步调宽。Callout 读写共用便利贴样式。
 - **D-171** 阅读与未激活编辑共用正文 / 块样式，编辑操作按焦点显示；混排嵌入原位预览，触及语法恢复源码；列表编号按结构生成。
 - **D-172** 编辑态容器共用浮栏与块命令；块对齐、题注和表格列宽存到相邻 `island-block` 注释，兼容旧表格列宽与 Wiki 图片布局语法。
 - **D-173** 正文右键与顶栏共用插入清单，支持剪贴板操作。
 - **D-174** 今天与过往日记、普通笔记、白板均从标题旁铅笔重命名。日记写展示名侧车，笔记和白板改文件名并迁移分组路径。
-- **D-175** 列表样式统一：marker 用 CSS 手绘，阅读与实时预览共用 `--md-list-*`；无序取 `--accent-2`，有序为正文同号等宽数字（无底块、右对齐），todo 保留原生 `<input>` 只换外观。
+- **D-175** CSS 列表标记，阅读/实时预览共用 `--md-list-*`；无序取 `--accent-2`，有序同号等宽数字（无底、靠右），todo 原生 `<input>` 只换外观。
 - **D-176** `applyAppearance` 从 `mdPalettes.ts` 写 `--theme-md-*`。`--md-*` 默认跟主题，开 `md_colors_fixed` 后用手选色。
 - **D-177** `mdPalette.body` 默认 `--c-primary`，可固定 `md_body_dark/light`。标题三色避开加粗和正文。双色板需 `ThemeDef.duotone`。
 - **D-179** 笔记大纲用主题色标记当前位置，留白不足时禁止展开。阅读与编辑统一按中线跳转和跟踪。

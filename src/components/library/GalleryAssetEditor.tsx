@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Star } from "lucide-react";
 import { useT } from "../../i18n";
 import { formatMediaTime } from "../../lib/mediaAccess";
+import { mediaStem } from "../../lib/resourceName";
 import type { GalleryAsset, GalleryCategory, MediaRef } from "../../shared/models";
 import Button from "../Button";
 import DateField from "../DateField";
@@ -24,7 +25,7 @@ export default function GalleryAssetEditor({ media, initial, categories, session
   const dateSource = t[`gallery.source.${asset.source}`];
   const { filename, width, height, duration, original, missing } = initial;
   const suffix = filename.slice(filename.lastIndexOf("."));
-  const name = asset.title.endsWith(suffix) ? asset.title.slice(0, -suffix.length) : asset.title;
+  const name = mediaStem(asset);
   const submit = async () => {
     await window.desktop.galleryMedia(session, { op: "edit", asset });
     return true;

@@ -99,6 +99,9 @@
 
 ## 渲染层 / UI
 
+- **D-316** [音视频播放](../architecture/features.md#外置图库浏览) 顺序播放跳过图片，单项循环，音频封面按需读取。
+- **D-315** [图库异常管理](../architecture/data-model.md#图库数据库) 同内容补回缺失原件，系统回收成功才移除记录。
+- **D-314** [图库音频](../architecture/features.md#外置图库浏览) v3 按格式区分音视频，共用播放器。
 - **D-313** [资源浏览](../architecture/features.md#资源浏览) PDF 与图库共享视图、缩放、导入与选择范围。
 - **D-312** [侧栏菜单](../architecture/renderer.md#全局侧栏) 跨库操作绑定导航与目标，PDF 和图库按发起位置确认导入。
 - **D-311** [对象关系](../architecture/renderer.md) 资源属性与任务详情内嵌关系页，能力、挑战、作品和赛季保留独立窗口，挑战另列参考资料。

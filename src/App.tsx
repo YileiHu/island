@@ -32,7 +32,7 @@ import { ObjectPickerModal } from "./components/ObjectPicker";
 import TitleBarActions from "./components/toolbar/TitleBarActions";
 import { useContextMenu } from "./lib/useContextMenu";
 import { useGlobalShortcuts } from "./lib/useShortcuts";
-import { motionDurationMs } from "./lib/motion";
+import { dismissSplash } from "./lib/motion";
 import { useVaultLock } from "./lib/vaultLock";
 import { useSettings } from "./lib/settings";
 import { ToastProvider } from "./lib/toast";
@@ -67,18 +67,6 @@ const tabPanes = {
 // `private` is a hint derived from marker files, not part of the stored list.
 function vaultsSignature(list: VaultEntry[]): string {
   return JSON.stringify(list.map((vault) => [normalizePath(vault.path), vault.name, vault.icon]));
-}
-
-function dismissSplash() {
-  const splash = document.getElementById("startup");
-  if (!splash || splash.hasAttribute("data-leaving")) return;
-  const duration = motionDurationMs("base");
-  if (!duration) {
-    splash.remove();
-    return;
-  }
-  splash.setAttribute("data-leaving", "");
-  window.setTimeout(() => splash.remove(), duration);
 }
 
 export default function App() {

@@ -2,8 +2,10 @@ import { collectionMenuItems } from "../../lib/collectionMenu";
 import { menuGroups } from "../../lib/menuGroups";
 import { preloadOnHover } from "../../lib/documentPreload";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
-import { TextCursorInput, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
+import { renameMenuItem } from "../../lib/objectLinks";
 import ItemRow from "../ItemRow";
+import type { SelectionEdge } from "../../lib/selectionEdge";
 import { useDraggable } from "@dnd-kit/core";
 import { useT } from "../../i18n";
 import { useContextMenu } from "../../lib/useContextMenu";
@@ -27,6 +29,7 @@ interface Props {
   activeCollection: PdfCollectionData | null;
   selecting: boolean;
   selected: boolean;
+  selectionEdge?: SelectionEdge;
   onOpen: () => void;
   onToggleSelect: (event: { shiftKey: boolean }) => void;
   onMoveToCollection: (collectionId: string) => void;
@@ -43,6 +46,7 @@ export default function PdfCard({
   activeCollection,
   selecting,
   selected,
+  selectionEdge,
   onOpen,
   onToggleSelect,
   onMoveToCollection,
@@ -72,7 +76,7 @@ export default function PdfCard({
       remove: memberCollections.length ? onRemoveFromCollection : undefined,
     });
     return menuGroups(navigation, [
-      { label: t["menu.rename"], icon: <TextCursorInput size={14} />, onClick: onRename }, ...items,
+      renameMenuItem(t, onRename), ...items,
     ], links, [
       { label: t["menu.moveToTrash"], icon: <Trash2 size={14} />, onClick: onDelete, danger: true },
     ]);
@@ -104,7 +108,7 @@ export default function PdfCard({
   const activate = (event: { shiftKey: boolean }) => selecting ? onToggleSelect(event) : onOpen();
   const hover = preloadOnHover(selecting ? null : { kind: "pdf", doc });
   if (listCells) return <ItemRow rowRef={setNodeRef} {...attributes} {...listeners} {...clickGuard} {...hover}
-    aria-disabled={false} selectable={selecting} checked={selected} selected={selected}
+    aria-disabled={false} selectable={selecting} checked={selected} selected={selected} selectionEdge={selectionEdge}
     title={doc.title} tooltip={doc.relPath} onPrimaryClick={activate} menuItems={menuItems()}
     className={isDragging ? "opacity-40" : ""}
     leading={<div className="relative shrink-0 overflow-hidden rounded-control" style={{ height: display.scale, width: display.scale * .75 }}>{cover}</div>}

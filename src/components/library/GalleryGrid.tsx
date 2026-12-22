@@ -8,6 +8,8 @@ import { useT } from "../../i18n";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { clearObjectDrag, startObjectDrag } from "../../lib/objectLinks";
 import type { MultiSelect } from "../../lib/useMultiSelect";
+import { selectionEdgeAt } from "../../lib/selectionEdge";
+import { mediaStem } from "../../lib/resourceName";
 import type { GalleryTile, GalleryGroup, GallerySort, GalleryQuery } from "../../shared/models";
 import type { MenuItem } from "../ContextMenu";
 import CollectionLabel from "../CollectionLabel";
@@ -31,6 +33,7 @@ interface GridProps {
   view: string;
   scroll: RefObject<HTMLDivElement | null>;
   items: GalleryTile[];
+  itemKeys: readonly string[];
   targets: { id: string; name: string; color?: string }[];
   selection: MultiSelect<string>;
   monthLabel: (month: string) => string;
@@ -40,14 +43,7 @@ interface GridProps {
   menu: (item: GalleryTile, index: number) => MenuItem[];
 }
 
-// Tile captions hide the media extension; the full filename stays in tooltips.
-function tileTitle(item: GalleryTile) {
-  const suffix = `.${item.format}`;
-  return item.title.length > suffix.length && item.title.toLowerCase().endsWith(suffix.toLowerCase())
-    ? item.title.slice(0, -suffix.length) : item.title;
-}
-
-export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, group, scroll, view, galleryId, items, selection, targets, monthLabel, destination, onMonth, open, menu }: GridProps) {
+export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, group, scroll, view, galleryId, items, itemKeys, selection, targets, monthLabel, destination, onMonth, open, menu }: GridProps) {
   const target = (assetId: string) => ({ ref: { kind: "media" as const, galleryId, assetId } });
   const { t } = useT();
   const { onContextMenu } = useContextMenu();
@@ -58,6 +54,7 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
   const labels = useMemo(() => new Map(targets.map(target => [target.id, target])), [targets]);
   const layout = useMemo(() => arrange(items, Math.max(1, size.width), mode, display, group,
     item => !!item.collection && labels.has(item.collection)), [items, size.width, mode, display, group, labels]);
+  const groupStarts = useMemo(() => new Set(layout.headings.map(h => h.start)), [layout]);
   // Window by vertical bounds; tall tiles may span many adjacent rows.
   const [top, setTop] = useState(0);
   const [dpr, setDpr] = useState(window.devicePixelRatio);
@@ -204,19 +201,20 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
             onDragStart: (event: React.DragEvent<HTMLDivElement>) => startObjectDrag(event.dataTransfer, target(item.id), item.title),
           };
           const star = item.starred && <Star size={14} fill="currentColor" className="shrink-0 text-[var(--accent-text)]" />;
-          const video = item.kind === "video" && <>
-            <Play size={12} fill="currentColor" />{item.duration ? formatMediaTime(item.duration / 1000) : t["gallery.video"]}
+          const playback = item.kind !== "image" && <>
+            <Play size={12} fill="currentColor" />{item.duration ? formatMediaTime(item.duration / 1000) : t[`gallery.${item.kind}`]}
           </>;
           const dimensions = item.width && item.height ? `${item.width}×${item.height}` : "—";
           if (mode === "list") {
             const info = [item.format.toUpperCase(), dimensions, formatFileSize(item.bytes)].join(" · ");
             return <ItemRow key={item.id} {...common} className="absolute" selectable={selection.active}
+              selectionEdge={selectionEdgeAt(itemKeys, i, selection.selected, groupStarts) ?? undefined}
               checked={checked} selected={checked} title={item.title} menuItems={menu(item, i)}
               onPrimaryClick={event => activate(event.shiftKey)} onKeyDown={navigate}
               tooltip={`${item.title}\n${info}\n${t["gallery.importedAt"]} · ${item.importedAt}`}
               leading={<div style={{ width: display.scale, height: display.scale }} className="relative shrink-0 overflow-hidden rounded-control">
                 <GalleryPreview key={view} view={view} item={item} inView={inView} />
-                {item.kind === "video" && <Play size={13} className="absolute bottom-0 right-0 rounded-chip bg-surface/90" />}
+                {item.kind !== "image" && <Play size={13} className="absolute bottom-0 right-0 rounded-chip bg-surface/90" />}
               </div>}
               trailing={<>
                 <span className="w-4 shrink-0">{star}</span>
@@ -251,9 +249,9 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
               </div>
               {selection.active && <CoverSelection checked={checked} />}
               {star && !(selection.active && small) && <span className="absolute right-2 top-2 rounded-pill bg-surface/90 p-1">{star}</span>}
-              {video && <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-pill bg-surface/90 px-2 py-1 text-caption tabular-nums text-primary">{small ? <Play size={12} fill="currentColor" /> : video}</span>}
+              {playback && <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-pill bg-surface/90 px-2 py-1 text-caption tabular-nums text-primary">{small ? <Play size={12} fill="currentColor" /> : playback}</span>}
             </div>
-            {display.titles && <div className="mt-2 truncate text-control text-secondary group-hover:text-primary">{tileTitle(item)}</div>}
+            {display.titles && <div className="mt-2 truncate text-control text-secondary group-hover:text-primary">{mediaStem(item)}</div>}
             {(display.pixels || display.bytes) && <div className="mt-1 truncate text-caption tabular-nums text-tertiary">
               {[display.pixels && dimensions, display.bytes && formatFileSize(item.bytes)].filter(Boolean).join(" · ")}
             </div>}

@@ -6,7 +6,8 @@ import { useToast } from "../lib/toast";
 import { blockMenuItems } from "./editor/blockMenu";
 import { embedBlockAt, referenceCommands, writeReference } from "./editor/embedBlockModel";
 import { createPortal } from "react-dom";
-import { Eye, Link, Pencil, RotateCcw, Scaling, Unlink, type LucideIcon } from "lucide-react";
+import { Eye, Link, Music, Pencil, RotateCcw, Scaling, Unlink, type LucideIcon } from "lucide-react";
+import AudioCover from "./AudioCover";
 import type { EditorView } from "@codemirror/view";
 import { useT } from "../i18n";
 import { useObjectActions } from "../lib/useObjectActions";
@@ -288,10 +289,11 @@ function Reference({ node, source = "", editor, boardUri }: {
             style={ref.kind === "media" ? { width: width ?? 320 } : undefined}>
             {media ? (
               <div className="md-embed-artifact-body !w-full">
-                {failedToken === media.token ? <span className="text-caption text-muted">{t["gallery.previewFailed"]}</span>
+                {media.kind === "audio" ? <AudioCover view={media.token} id={media.ref.assetId} className="max-h-72 w-full object-contain"
+                  fallback={<Music className="text-secondary" />} /> : failedToken === media.token ? <span className="text-caption text-muted">{t["gallery.previewFailed"]}</span>
                   : <img className="max-h-72 w-full object-contain" src={thumbnail(media.token, media.ref.assetId)}
                       alt={label} draggable={false} onError={() => setFailedToken(media.token)} />}
-                <span className="line-clamp-2 break-words text-control">{t[media.kind === "video" ? "gallery.video" : "gallery.image"]} · {label}</span>
+                <span className="line-clamp-2 break-words text-control">{t[`gallery.${media.kind}`]} · {label}</span>
               </div>
             ) : cover ? (
               <div className="md-embed-artifact-body">

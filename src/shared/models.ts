@@ -31,7 +31,7 @@ export type ObjectLinkRef = PortableFileObjectRef | RecordObjectRef | MediaRef;
 export interface MediaSummary {
   ref: MediaRef;
   title: string;
-  kind: "image" | "video";
+  kind: "image" | "video" | "audio";
   captured: string | null;
   duration: number | null;
 }
@@ -865,7 +865,7 @@ export interface GalleryAsset {
   id: string;
   title: string;
   description: string;
-  kind: "image" | "video";
+  kind: "image" | "video" | "audio";
   original: string;
   captured: string | null;
   source: "exif" | "video" | "mtime" | "manual" | "unknown";
@@ -884,7 +884,7 @@ export interface GalleryCatalog {
   categories: GalleryCategory[];
   total: number;
 }
-export type GalleryFilter = "all" | "image" | "video";
+export type GalleryFilter = "all" | "image" | "playable";
 export type GallerySort = "captured" | "imported" | "name" | "bytes" | "pixels";
 export type GalleryGroup = "none" | "year" | "month" | "day";
 export interface GalleryQuery {
@@ -917,10 +917,13 @@ export type GalleryChange =
   | { kind: "star"; value: boolean }
   | { kind: "move"; category: string };
 export type GalleryCommand =
+  | { op: "trash"; ids: string[] }
+  | { op: "repair" | "forget"; job: string; ids: string[] }
   | { op: "locate"; ref: MediaRef; order?: Pick<GalleryQuery, "group" | "sort" | "ascending"> }
   | { op: "view" }
   | { op: "leave"; view: string }
   | { op: "browse"; query: GalleryQuery }
+  | { op: "nextPlayable"; query: GalleryQuery }
   | { op: "batch"; ids: string[]; change: GalleryChange }
   | { op: "play"; id: string; view: string }
   | { op: "copyImage" | "saveOriginal"; id: string; view: string }
@@ -936,10 +939,12 @@ export type GalleryCommand =
   | { op: "remove"; id: string }
   | { op: "edit"; asset: GalleryAsset };
 export interface GalleryFailure {
+  assetId?: string;
   name: string;
   reason: "unsafe" | "missing" | "changed" | "format" | "size" | "digest" | "conflict" | "space" | "access" | "database" | "io";
 }
 export interface GalleryProgress {
+  repaired: number;
   task: "import" | "verify";
   processed: number;
   importedBytes: number;
@@ -957,11 +962,13 @@ export interface GalleryProgress {
   failed: number;
 }
 export interface GalleryResult {
+  completed?: string[];
   failures?: { rows: GalleryFailure[]; pages: number };
   catalog?: GalleryCatalog;
   createdId?: string;
   view?: string;
   timeline?: GalleryTimeline;
+  nextIndex?: number;
   asset?: GalleryAsset;
   progress?: GalleryProgress;
 }

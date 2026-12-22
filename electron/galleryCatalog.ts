@@ -3,9 +3,12 @@ import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { GalleryAsset, GalleryCategory, GalleryCommand, GalleryQuery, GalleryTimeline, GalleryChange } from "../src/shared/models";
 import path from "node:path";
-import { galleryFormats } from "./galleryMetadata";
+import { audioTypes, galleryFormats } from "./galleryMetadata";
 import { validRootSegment, type RootPaths } from "./rootPaths";
 
+// v3 stores playable media as video. Derive the public kind from the fixed format allowlist.
+const audioFormats = Object.keys(audioTypes).map(format => "'" + format + "'").join(",");
+export const mediaKind = "CASE WHEN format IN (" + audioFormats + ") THEN 'audio' ELSE kind END";
 export const GALLERY_VERSION = 3;
 export const GALLERY_APPLICATION = 0x4953474c; // ISGL
 const v2Schema = [
@@ -78,7 +81,7 @@ export function catalog(db: Database.Database) {
 
 export function galleryAsset(db: Database.Database, paths: RootPaths, id: string): GalleryAsset {
   if (typeof id !== "string") throw Error("INVALID_ASSET");
-  const row = db.prepare(`SELECT a.id,a.title,a.description,a.imported_at importedAt,a.kind,a.captured,a.source,a.starred,
+  const row = db.prepare(`SELECT a.id,a.title,a.description,a.imported_at importedAt,${mediaKind} AS kind,a.captured,a.source,a.starred,
     c.id collection,r.original,r.relative,r.bytes,r.format,r.width,r.height,r.duration_ms duration
     FROM assets a JOIN resources r ON a.id=r.asset_id
     LEFT JOIN collections c ON c.id=a.collection_id
@@ -144,7 +147,7 @@ export function gallerySearch(text: string) {
 // Reuse only the last month histogram on the same connection. Writes invalidate it.
 const histograms = new WeakMap<Database.Database, { key: string; months: GalleryTimeline["months"] }>();
 
-export function browse(db: Database.Database, query: GalleryQuery): GalleryTimeline {
+function browseScope(db: Database.Database, query: GalleryQuery) {
   const revision = changes(db);
   const categories = readCategories(db, revision);
   const { filter, starredOnly, category, month } = query;
@@ -159,7 +162,8 @@ export function browse(db: Database.Database, query: GalleryQuery): GalleryTimel
     params.push(category);
   }
   if (starredOnly) clauses.push("starred=1");
-  if (filter === "image" || filter === "video") { clauses.push("kind=?"); params.push(filter); }
+  if (filter === "playable") clauses.push("kind='video'");
+  else if (filter === "image") clauses.push("kind='image'");
   else if (filter !== "all") throw Error("INVALID_FILTER");
   const { terms, condition } = gallerySearch(query.search ?? "");
   if (condition) {
@@ -174,13 +178,31 @@ export function browse(db: Database.Database, query: GalleryQuery): GalleryTimel
   histograms.set(db, { key, months });
   if (month === "unknown") clauses.push("captured IS NULL");
   else if (month) { clauses.push("captured>=? AND captured<?"); params.push(month, month + "Z"); }
+  return { categories, months, params, where: where(), order: orderBy(query) };
+}
+
+export function nextPlayable(db: Database.Database, query: GalleryQuery) {
+  const { where, order, params } = browseScope(db, query);
+  const offset = query.page * limit;
+  if (!Number.isSafeInteger(offset) || offset < limit) throw Error("INVALID_QUERY");
+  // Preserve positions in the mixed list. Only filter images after ranking.
+  const row = db.prepare(`SELECT position FROM (
+    SELECT kind, row_number() OVER (ORDER BY ${order}) - 1 AS position
+    FROM assets JOIN resources ON asset_id=assets.id${where}
+  ) WHERE position >= ? AND kind='video' ORDER BY position LIMIT 1`).get(...params, offset) as { position: number } | undefined;
+  return row?.position;
+}
+
+export function browse(db: Database.Database, query: GalleryQuery): GalleryTimeline {
+  const { categories, months, params, where, order } = browseScope(db, query);
+  const { month } = query;
   const total = months.reduce((sum, row) => sum + (!month || row.month === month ? row.count : 0), 0);
   const pages = Math.max(1, Math.ceil(total / limit));
   const page = Math.min(pages, Math.max(1, query.page));
-  const rows = db.prepare(`SELECT id,title,kind,captured,starred,collection_id collection, imported_at importedAt,
+  const rows = db.prepare(`SELECT id,title,${mediaKind} AS kind,captured,starred,collection_id collection, imported_at importedAt,
     width,height,bytes,format,duration_ms duration
-    FROM assets JOIN resources ON asset_id=assets.id${where()}
-    ORDER BY ${orderBy(query)} LIMIT ? OFFSET ?`)
+    FROM assets JOIN resources ON asset_id=assets.id${where}
+    ORDER BY ${order} LIMIT ? OFFSET ?`)
     .all(...params, limit, (page - 1) * limit) as (Omit<GalleryTimeline["assets"][number], "starred"> & { starred: number })[];
   return { categories, months, total, pages, page, limit, assets: rows.map(row => ({ ...row, starred: row.starred === 1 })) };
 }
@@ -213,7 +235,7 @@ export function fileKey(stat: fs.BigIntStats) {
   return stat.dev + ":" + stat.ino + ":" + stat.birthtimeNs;
 }
 
-function reserved(db: Database.Database, relative: string, except = "") {
+export function reserved(db: Database.Database, relative: string, except = "") {
   return db.prepare('SELECT 1 FROM resources WHERE relative=? COLLATE NOCASE AND asset_id<>? UNION ALL SELECT 1 FROM pending_imports WHERE relative=? COLLATE NOCASE LIMIT 1')
     .get(relative, except, relative);
 }

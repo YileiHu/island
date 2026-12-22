@@ -6,7 +6,7 @@ import { mediaOriginal, useMediaAccess } from "../lib/mediaAccess";
 import type { MediaRef, GalleryTile } from "../shared/models";
 import MediaViewerStage from "./MediaViewerStage";
 import TideLoader from "./TideLoader";
-import VideoViewer from "./VideoViewer";
+import MediaPlayer from "./MediaPlayer";
 import ImageViewer from "./ImageViewer";
 import type { MenuItem } from "./ContextMenu";
 import { useMediaFullscreen } from "../lib/useMediaViewer";
@@ -30,14 +30,26 @@ export function MediaObjectViewer({ target, close }: { target: { items: MediaRef
   useLayoutEffect(() => {
     if (item === null && total === 1) { close(); toast(t["gallery.referenceMissing"], "error"); }
   }, [item, t, toast, close, total]);
-  return <GalleryViewer index={index} total={total} jump={jump} close={close}
+  const findNext = async (from: number, signal: AbortSignal) => {
+    for (let i = from + 1; i < total && !signal.aborted; i++) {
+      const preview = await window.desktop.acquireMedia(target.items[i], true);
+      if (!preview) continue;
+      await window.desktop.releaseMedia(preview.token);
+      if (preview.kind !== "image") return i;
+    }
+  };
+  return <GalleryViewer index={index} total={total} jump={jump} close={close} findNext={findNext}
     menuItems={item ? actions.menuSections({ ref }, undefined, undefined, close).links : undefined}
     media={item && { session: item.session, view: item.token,
       item: { id: ref.assetId, title: item.title, kind: item.kind } }} />;
 }
 
 type Media = Pick<ViewerProps, "session" | "view" | "item">;
-type GalleryProps = Omit<ViewerProps, keyof Media> & { menuItems?: MenuItem[]; media: Media | null | undefined };
+type GalleryProps = Omit<ViewerProps, keyof Media> & {
+  menuItems?: MenuItem[];
+  media: Media | null | undefined;
+  findNext: (from: number, signal: AbortSignal) => Promise<number | undefined>;
+};
 
 function source(media: Media) {
   return mediaOriginal(media.view, media.item.id);
@@ -45,13 +57,36 @@ function source(media: Media) {
 
 // Keep the modal and fullscreen target mounted even while a reference grant
 // is pending. Only the last painted stage and the requested stage can coexist.
-export function GalleryViewer({ media, menuItems, index, total, jump, close }: GalleryProps) {
+export function GalleryViewer({ media, menuItems, index, total, jump: navigate, close, findNext }: GalleryProps) {
   const { t } = useT();
+  const toast = useToast();
+  const [repeatOne, setRepeatOne] = useState(false);
+  const [autoIndex, setAutoIndex] = useState<number>();
+  const pending = useRef<AbortController | null>(null);
+  const preferences = useRef({ volume: 1, muted: false, rate: 1 });
+  const jump = (position: number) => {
+    pending.current?.abort();
+    setAutoIndex(undefined);
+    navigate(position);
+  };
+  const advance = async () => {
+    pending.current?.abort();
+    const controller = pending.current = new AbortController();
+    try {
+      const next = await findNext(index, controller.signal);
+      if (controller.signal.aborted || next === undefined || next <= index || next >= total) return;
+      setAutoIndex(next);
+      navigate(next);
+    } catch {
+      if (!controller.signal.aborted) toast(t["gallery.operationFailed"], "error");
+    }
+  };
   const screen = useMediaFullscreen();
   const { frame, fullscreen, toggleFullscreen } = screen;
   const [hidden, setHidden] = useState(false);
   const [painted, setPainted] = useState<{ media: Media; index: number }>();
   const src = media && source(media);
+  useLayoutEffect(() => () => pending.current?.abort(), [src, repeatOne]);
   const previous = painted && source(painted.media) !== src && media !== null ? painted : undefined;
   const switching = !!previous;
   const ready = useCallback(() => {
@@ -86,7 +121,9 @@ export function GalleryViewer({ media, menuItems, index, total, jump, close }: G
             sequence={{ start: position, total }} index={position} onIndexChange={jump} onClose={close}
             onStageReady={onStageReady} />
         ) : (
-          <VideoViewer {...entry} menuItems={menuItems} index={position} total={total} jump={jump} close={close} src={url}
+          <MediaPlayer {...entry} menuItems={menuItems} index={position} total={total} jump={jump} close={close} src={url}
+            repeatOne={repeatOne} setRepeatOne={setRepeatOne} preferences={preferences}
+            autoStart={autoIndex === position} advance={advance} onReplay={() => pending.current?.abort()}
             active={active} fullscreen={fullscreen} toggleFullscreen={toggleFullscreen}
             onStageReady={onStageReady} onHiddenChange={setHidden} />
         )}

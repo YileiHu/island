@@ -16,7 +16,8 @@ import PromptModal from "../PromptModal";
 import { whiteboardsRoot } from "../../lib/api";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { TextCursorInput, ArrowRightLeft, ChevronRight, Pin, PinOff, FolderInput, FolderMinus, Frame, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, ChevronRight, Pin, PinOff, FolderInput, FolderMinus, Frame, Pencil, Plus, Trash2 } from "lucide-react";
+import { renameMenuItem } from "../../lib/objectLinks";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { renameCanvasFile } from "../../lib/canvas/rename";
@@ -286,7 +287,7 @@ export default function CanvasLibraryContent() {
     const items: MenuItem[] = [
       { label: t[fixed ? "canvas.unpin" : "canvas.pin"],
         icon: fixed ? <PinOff size={14} /> : <Pin size={14} />, onClick: () => togglePin(rel) },
-      { label: t["menu.rename"], icon: <TextCursorInput size={14} />, onClick: () => setRenameTarget(file) },
+      renameMenuItem(t, () => setRenameTarget(file)),
     ];
     const destinations = groups.filter(group => group.id !== groupId);
     if (destinations.length) items.push({ label: t["canvas.move"], icon: <ArrowRightLeft size={14} />, children: destinations.map(group => ({
@@ -313,7 +314,7 @@ export default function CanvasLibraryContent() {
     const allPinned = category && !keys.length && groups.find(group => group.id === category)?.paths
       .some(rel => pinned.includes(rel) && resolveFile(rel));
     const menu: MenuItem[] = category ? [
-      { label: t["menu.rename"], icon: <TextCursorInput size={14} />, onClick: () => setCategoryDialog(category) },
+      renameMenuItem(t, () => setCategoryDialog(category)),
       menuItem(icon, value => canvasGroups.setCollectionIcon(category, value)),
       menuSeparator,
       { label: t["canvas.deleteCategory"], icon: <Trash2 size={14} />, danger: true, onClick: () => setDeleting(category) },

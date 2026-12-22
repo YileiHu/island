@@ -51,7 +51,7 @@ export function useGalleryTask(session: string) {
     finally { if (current.current === session && command.op !== "cancel") setBusy(false); }
   }, [call, session, t, toast]);
 
-  return { call, execute, progress, phase, running, busy, blocked };
+  return { call, execute, progress, phase, running, busy, blocked, setProgress };
 }
 
 // The library provider owns presentation across grid and collection changes.

@@ -5,7 +5,7 @@ import Database from "better-sqlite3";
 import type { GalleryAction, GalleryIssue, GalleryState } from "../src/shared/models";
 import { isPathInside, pathKey } from "./paths";
 import { atomicJson, RootPaths } from "./rootPaths";
-import { GALLERY_APPLICATION, GALLERY_VERSION, batch, browse, gallerySearch, galleryAsset, editAsset, recoverRename, locate, catalog, catalogSchema, schemaForVersion, organize, originalPath } from "./galleryCatalog";
+import { GALLERY_APPLICATION, GALLERY_VERSION, mediaKind, batch, browse, nextPlayable, gallerySearch, galleryAsset, editAsset, recoverRename, locate, catalog, catalogSchema, schemaForVersion, organize, originalPath } from "./galleryCatalog";
 import { galleryFormats, readMedia } from "./galleryMetadata";
 import { GalleryImport } from "./galleryImport";
 import type { GalleryCommand, GalleryResult, MediaAccess, MediaRef, MediaSummary } from "../src/shared/models";
@@ -350,6 +350,17 @@ export class Gallery {
     const { db, paths } = this.active!;
     const importer = this.importer ??= new GalleryImport(db, paths, this.excluded, check);
     switch (command.op) {
+      case "trash": case "forget": case "repair": {
+        if (command.op === "repair" && !files.length) return {};
+        const completed = await importer.maintain(command, files);
+        check();
+        if (completed.length) {
+          const ids = new Set(completed);
+          for (const [token, grant] of this.grants) if (ids.has(grant.assetId)) this.release(token);
+          this.changed();
+        }
+        return { completed, progress: importer.progress };
+      }
       case "view":
         this.view?.abort.abort();
         this.view = { id: randomUUID(), session, abort: new AbortController() };
@@ -361,6 +372,7 @@ export class Gallery {
         }
         return {};
       case "browse": return { timeline: browse(db, command.query) };
+      case "nextPlayable": return { nextIndex: nextPlayable(db, command.query) };
       case "locate":
         if (!this.resolve(command.ref)) throw Error("MEDIA_OFFLINE");
         return { timeline: locate(db, command.ref.assetId, command.order) };
@@ -404,7 +416,7 @@ export class Gallery {
 
   private summaries(where: string, params: (string | number)[]): MediaSummary[] {
     const current = this.active!;
-    const rows = current.db.prepare(`SELECT a.id,a.title,a.kind,a.captured,r.duration_ms duration
+    const rows = current.db.prepare(`SELECT a.id,a.title,${mediaKind} AS kind,a.captured,r.duration_ms duration
       FROM assets a JOIN resources r ON a.id=r.asset_id ${where}`).all(...params) as
       (Omit<MediaSummary, "ref"> & { id: string })[];
     return rows.map(({ id, ...item }) => ({ ...item,
@@ -460,7 +472,7 @@ export class Gallery {
   }
 
   private readResource(current: ReturnType<typeof connect>, id: string) {
-    const row = current.db.prepare(`SELECT relative,bytes,format,digest,a.kind FROM resources r
+    const row = current.db.prepare(`SELECT relative,bytes,format,digest,${mediaKind} AS kind FROM resources r
       JOIN assets a ON a.id=r.asset_id WHERE r.asset_id=?`).get(id) as
       { relative: string; bytes: number; format: string; digest: string; kind: string } | undefined;
     if (!row || !galleryFormats.includes(row.format) || !row.relative.toLowerCase().endsWith("." + row.format)) throw Error("INVALID_RESOURCE");

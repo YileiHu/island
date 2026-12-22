@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Button from "./components/Button";
 import { useT } from "./i18n";
+import { dismissSplash } from "./lib/motion";
 import type { RootAction, RootState } from "./shared/models";
 
 export default function DataRootStartup() {
@@ -19,7 +20,10 @@ export default function DataRootStartup() {
     }
   }
 
-  useEffect(() => { void run("status"); }, []);
+  useEffect(() => {
+    dismissSplash();
+    void run("status");
+  }, []);
   const choices = state === "choose" || state === "failed";
   return (
     <main className="flex h-screen flex-col gap-5 overflow-y-auto bg-base px-10 py-8 text-primary">

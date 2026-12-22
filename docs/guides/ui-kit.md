@@ -93,7 +93,7 @@
 |---|---|---|---|
 | **快速** | 确认、单输入、≤4 个短字段 | `sm` 400 / `md` 520（未传 420） | 任务、预估、补实际、结算、赛季结束、证据、Prompt / Rename / Confirm |
 | **结构化** | 多字段但以短输入为主，填完即走 | `lg` 600（必要时 `width="680px"`） | 能力编辑、赛季编辑、挑战编辑、校准、资源新增/编辑、作品添加/编辑 |
-| **媒体** | 自绘舞台 | `variant="media"` | `ImageViewer`、`VideoViewer`、`GalleryViewer` 共用 `MediaViewerStage`、`useMediaFullscreen`、`useMediaControls` |
+| **媒体** | 自绘舞台 | `variant="media"` | `ImageViewer`、`MediaPlayer`、`GalleryViewer` 共用 `MediaViewerStage`、`useMediaFullscreen`、`useMediaControls`。图库、引用和播放器用 `AudioCover` 显示内嵌封面或音符占位 |
 
 能力、挑战、作品详情使用模块内独立页，复用 `GrowthDetailLayout`，长正文随页面滚动。表单和确认操作继续使用弹窗。
 
