@@ -1,3 +1,4 @@
+import type { useGalleryCollections } from "./useGalleryCollections";
 import { useCallback, useState } from "react";
 import {
   PointerSensor,
@@ -11,7 +12,7 @@ import {
 } from "@dnd-kit/core";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import type { PdfDocument } from "../../shared/models";
+import type { GalleryCategory, PdfDocument } from "../../shared/models";
 import type { CollectionData } from "../collectionTypes";
 import type { PdfCollectionData } from "../pdf/types";
 import type { NoteLibrary } from "./useNoteLibrary";
@@ -22,16 +23,18 @@ export type LibraryDragState =
   | { kind: "note-collection"; collection: CollectionData }
   | { kind: "pdf-doc"; title: string }
   | { kind: "pdf-collection"; collection: PdfCollectionData }
+  | { kind: "gallery-collection"; collection: GalleryCategory }
   | null;
 
 interface Params {
+  gallery: ReturnType<typeof useGalleryCollections>;
   note: NoteLibrary;
   pdfDocuments: PdfDocument[];
   pdfCols: ReturnType<typeof usePdfCollections>;
 }
 
 // Library content and the persistent sidebar share one drag context.
-export function useLibraryDnd({ note, pdfDocuments, pdfCols }: Params) {
+export function useLibraryDnd({ gallery, note, pdfDocuments, pdfCols }: Params) {
   const { t } = useT();
   const showToast = useToast();
   const [drag, setDrag] = useState<LibraryDragState>(null);
@@ -58,6 +61,9 @@ export function useLibraryDnd({ note, pdfDocuments, pdfCols }: Params) {
     } else if (data?.kind === "pdf-doc") {
       const doc = pdfDocuments.find((entry) => entry.id === data.id);
       if (doc) setDrag({ kind: "pdf-doc", title: doc.title });
+    } else if (data?.kind === "gallery-collection") {
+      const collection = gallery.collections.find(entry => entry.id === data.id);
+      if (collection) setDrag({ kind: "gallery-collection", collection });
     } else if (data?.kind === "pdf-collection") {
       const collection = pdfCols.collections.find((entry) => entry.id === data.id);
       if (collection) setDrag({ kind: "pdf-collection", collection });
@@ -94,11 +100,13 @@ export function useLibraryDnd({ note, pdfDocuments, pdfCols }: Params) {
       }
       return;
     }
-    if (data?.kind === "pdf-collection") {
-      if (!overId.startsWith("pdfcoll-") || active.id === over.id) return;
-      const from = pdfCols.collections.findIndex((entry) => `pdfcoll-${entry.id}` === active.id);
-      const to = pdfCols.collections.findIndex((entry) => `pdfcoll-${entry.id}` === overId);
-      if (from !== -1 && to !== -1) pdfCols.reorderCollections(from, to);
+    if (data?.kind === "pdf-collection" || data?.kind === "gallery-collection") {
+      const store = data.kind === "gallery-collection" ? gallery : pdfCols;
+      const prefix = store === gallery ? "gallerycoll-" : "pdfcoll-";
+      if (!overId.startsWith(prefix) || active.id === over.id) return;
+      const from = store.collections.findIndex(entry => prefix + entry.id === active.id);
+      const to = store.collections.findIndex(entry => prefix + entry.id === overId);
+      if (from !== -1 && to !== -1) store.reorderCollections(from, to);
     }
   };
 

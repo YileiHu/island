@@ -24,7 +24,7 @@ export default function ArtifactFrame({ children }: { children: ReactNode }) {
           <path d="M.5 32V13L13 .5H32" />
         </svg>
       ))}
-      <div className="aspect-[16/10] w-full overflow-hidden bg-elevated motion-safe:[&>img]:transition-transform motion-safe:[&>img]:duration-slow motion-safe:group-hover:[&>img]:scale-[1.025]" style={{ clipPath: coverClip }}>
+      <div className="aspect-[16/10] w-full overflow-hidden bg-[var(--content-card-bg)] motion-safe:[&>img]:transition-transform motion-safe:[&>img]:duration-slow motion-safe:group-hover:[&>img]:scale-[1.025]" style={{ clipPath: coverClip }}>
         {children}
       </div>
     </div>

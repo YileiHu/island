@@ -16,7 +16,7 @@ import PromptModal from "../PromptModal";
 import { whiteboardsRoot } from "../../lib/api";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { TextCursorInput, ArrowRightLeft, ChevronRight, Pin, PinOff, FolderMinus, FolderOpen, Frame, Pencil, Plus, Trash2 } from "lucide-react";
+import { TextCursorInput, ArrowRightLeft, ChevronRight, Pin, PinOff, FolderInput, FolderMinus, Frame, Pencil, Plus, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { renameCanvasFile } from "../../lib/canvas/rename";
@@ -102,13 +102,20 @@ export default function CanvasLibraryContent() {
   const splitMenu = useSplitMenu();
   const { openFile } = useObjectActions();
   const { state, updateDoc, flushTab, invalidateDocs } = useWorkspace();
-  const { canvas, canvasGroups } = useLibraryData();
+  const { canvas, canvasGroups, command, consumed } = useLibraryData();
   const previews = useMemo<PreviewCache>(() => new Map(), [canvas.parse]);
   const vaultPath = whiteboardsRoot;
   const { loaded: groupsLoaded, groups, collapsed, setCollapsedSections, toggleSection, pinned, togglePin, movePath, removePath, removePaths, resolveFile } = canvasGroups;
 
   const [creating, setCreating] = useState<string | null>(null);
   const [categoryDialog, setCategoryDialog] = useState<string | null>(null);
+  useEffect(() => {
+    if (!groupsLoaded || !canvas.loaded) return;
+    if (command?.op === "board") setCreating("");
+    else if (command?.op === "group") setCategoryDialog("");
+    else return;
+    consumed();
+  }, [command, consumed, groupsLoaded, canvas.loaded]);
   const [deleting, setDeleting] = useState<string | null>(null);
   const { menuItem, picker } = useIconPicker();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -171,11 +178,11 @@ export default function CanvasLibraryContent() {
   });
 
   const canvasBatchActions: BatchAction[] = [];
-  if (canvasSelection.count > 0) {
+  if (canvasSelection.active) {
     const selectedPaths = Array.from(canvasSelection.selected);
     const anyGrouped = selectedPaths.some((rel) => groups.some((group) => group.paths.includes(rel)));
     if (groups.length) canvasBatchActions.push({
-      key: "move", label: t["canvas.move"],
+      key: "move", icon: FolderInput, label: t["canvas.move"],
       menu: groups.map(group => ({ key: group.id, label: group.name, onClick: () => {
         for (const rel of selectedPaths) movePath(rel, group.id);
         canvasSelection.clear();
@@ -184,6 +191,7 @@ export default function CanvasLibraryContent() {
     if (anyGrouped) {
       canvasBatchActions.push({
         key: "removeFromGroup",
+        icon: FolderMinus,
         label: t["canvas.remove"],
         onClick: () => {
           for (const rel of selectedPaths) {
@@ -196,6 +204,7 @@ export default function CanvasLibraryContent() {
     }
     canvasBatchActions.push({
       key: "delete",
+      icon: Trash2,
       label: t["menu.moveToTrash"],
       variant: "ghost-danger",
       onClick: () => {
@@ -233,7 +242,7 @@ export default function CanvasLibraryContent() {
             }
             if (failed > 0) showToast(t["batch.deleteFailed"].replace("{count}", String(failed)), "error");
             if (skipped > 0) showToast(t["batch.deleteFailed"].replace("{count}", String(skipped)), "error");
-            canvasSelection.exit();
+            canvasSelection.clear();
           },
         });
       },
@@ -290,14 +299,7 @@ export default function CanvasLibraryContent() {
         onClick: () => removePath(rel, groupId),
       });
     }
-    return menuGroups(navigation, items, [
-      ...links,
-      {
-        label: t["menu.showInExplorer"],
-        icon: <FolderOpen size={14} />,
-        onClick: () => { void window.desktop.showItemInFolder(file.path); },
-      },
-    ], [
+    return menuGroups(navigation, items, links, [
       {
         label: t["menu.moveToTrash"],
         icon: <Trash2 size={14} />,
@@ -420,7 +422,7 @@ export default function CanvasLibraryContent() {
   const showSkeleton = useDelayedLoading(loading);
 
   return (
-    <div className="h-full flex-1 min-w-0 flex flex-col overflow-hidden">
+    <div className="relative h-full flex-1 min-w-0 flex flex-col overflow-hidden">
       {loading && !showSkeleton ? (
         <div aria-busy="true" className="flex-1" />
       ) : loading ? (
@@ -449,7 +451,7 @@ export default function CanvasLibraryContent() {
         </div>
       ) : (
         <div ref={collectionScrollRef} tabIndex={-1}
-          className={`motion-fade min-h-0 flex-1 space-y-2 overflow-y-auto py-3 focus:outline-none [scrollbar-gutter:stable] ${gridPadding}`}>
+          className={`motion-fade min-h-0 flex-1 space-y-2 overflow-y-auto py-3 focus:outline-none [scrollbar-gutter:stable] ${gridPadding} ${canvasSelection.active ? "!pb-16 scroll-pb-16" : ""}`}>
           <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={({ active, over }) => {
             if (!over) return;
             const rel = String(active.id);
@@ -466,9 +468,10 @@ export default function CanvasLibraryContent() {
       )}
 
       <BatchActionBar
-        selectedCount={canvasSelection.active ? canvasSelection.count : 0}
+        active={canvasSelection.active} selectedCount={canvasSelection.count}
         actions={canvasBatchActions}
         onSelectAll={canvasSelection.selectAll}
+        onDeselectAll={canvasSelection.allSelected ? canvasSelection.clear : undefined}
         onExit={canvasSelection.exit}
       />
 

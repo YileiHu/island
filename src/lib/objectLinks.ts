@@ -1,21 +1,22 @@
 import { createElement } from "react";
-import { Columns3, ExternalLink, Link2, type LucideIcon } from "lucide-react";
+import { Columns3, ExternalLink, Info, Link2, type LucideIcon } from "lucide-react";
 import type { ObjectKind, ObjectTarget } from "../shared/models";
 import { formatObjectUri } from "../shared/objectUri";
-import { fileRequest, objectRegistry } from "./objects";
+import { fileRequest, objectRegistry, resolveTargetFile } from "./objects";
 
 export type { ObjectTarget } from "../shared/models";
 export { parseObjectUri } from "../shared/objectUri";
+export const PropertiesIcon = Info;
 
 export async function objectUri({ ref, hint }: ObjectTarget) {
+  if (ref.kind === "media") {
+    const media = await window.desktop.resolveMedia(ref);
+    if (!media) throw Error("MEDIA_OFFLINE");
+    return formatObjectUri(media.ref);
+  }
   const id = "uid" in ref ? ref : await window.desktop.copyObjectLink(...fileRequest(ref, hint));
   if (!id) throw Error("LINK_MISSING");
   return formatObjectUri(id);
-}
-
-export async function resolveTargetFile({ ref, hint }: ObjectTarget) {
-  if ("uid" in ref) return null;
-  return window.desktop.resolveFileObject(...fileRequest(ref, hint));
 }
 
 // Do not serialize paths or accept a forged payload. Only the originating
@@ -47,11 +48,12 @@ export function draggedObject(data: DataTransfer, drop = false) {
 
 export const menuIcon = (Icon: LucideIcon) => createElement(Icon, { size: 14 });
 
-export function objectMenu(kind: ObjectKind, labels: { open: string; split: string; copy: string },
+export function objectMenu(kind: ObjectKind, labels: { open: string; split: string; copy: string; properties: string },
   open: (other: boolean) => void, copy: () => void, canSplit: boolean) {
   return {
     navigation: [
-      { commandId: "open", label: labels.open, icon: menuIcon(ExternalLink), onClick: () => open(false) },
+      { commandId: "open", label: kind === "task" ? labels.properties : labels.open,
+        icon: menuIcon(kind === "task" ? PropertiesIcon : ExternalLink), onClick: () => open(false) },
       ...(canSplit && objectRegistry[kind].split ? [{ label: labels.split, icon: menuIcon(Columns3), onClick: () => open(true) }] : []),
     ],
     links: [{ label: labels.copy, icon: menuIcon(Link2), onClick: copy }],

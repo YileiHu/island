@@ -6,7 +6,8 @@ import { useObjectActions } from "../../lib/useObjectActions";
 import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import { preloadOnHover } from "../../lib/documentPreload";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLibraryData } from "./LibraryDataProvider";
+import { useEffect, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   TextCursorInput,
   FileText,
@@ -14,6 +15,8 @@ import {
   Pencil,
   Plus,
   Search,
+  FolderInput,
+  FolderMinus,
   Trash2,
 } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -23,16 +26,15 @@ import { useContextMenu } from "../../lib/useContextMenu";
 import { useSetToggle } from "../../lib/useToggleSet";
 import { useDragClickGuard } from "../../lib/useDragClickGuard";
 import { dateKey, localDateTimeFromStamp } from "../../lib/dates";
-import { noteBaseMenuItems } from "../../lib/noteMenu";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeNoteDoc, noteDocId, noteKey } from "../../lib/workspace/types";
-import { collectionColor, hashColor } from "../../lib/colors";
+import { hashColor } from "../../lib/colors";
 import { buildColorMenuItem } from "../ColorPicker";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { ToolbarCreateButton } from "../ToolbarControls";
 import LibraryTitle from "./LibraryTitle";
 import SearchLimitHint from "./SearchLimitHint";
-import Badge from "../Badge";
+import CollectionLabel from "../CollectionLabel";
 import SearchHighlight from "../SearchHighlight";
 import { useElementSize } from "../useElementSize";
 import LibraryGroupActions from "./LibraryGroupActions";
@@ -110,6 +112,16 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const { updateDoc, flushTab, invalidateDocs } = useWorkspace();
 
   const [showNewNoteModal, setShowNewNoteModal] = useState(false);
+  const { command, consumed, library } = useLibraryData();
+  useEffect(() => {
+    if (command?.op !== "note" || library.kind !== "note" || lib.dataVaultPath !== library.vaultPath) return;
+    consumed();
+    if (command.id && lib.selectedCollectionId !== command.id) {
+      showToast(t["sidebar.unavailable"], "error");
+      return;
+    }
+    setShowNewNoteModal(true);
+  }, [command, consumed, library, lib.dataVaultPath, lib.selectedCollectionId, showToast, t]);
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [renameTarget, setRenameTarget] = useState<CollectionData | null>(null);
   const [renameGroupTarget, setRenameGroupTarget] = useState<{ id: string; name: string } | null>(null);
@@ -268,10 +280,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
         remove: collectionContext?.onRemove,
       }),
     ];
-    return menuGroups(navigation, organize, [
-      ...links,
-      ...noteBaseMenuItems(note, { showInExplorer: t["menu.showInExplorer"] }),
-    ], [
+    return menuGroups(navigation, organize, links, [
       {
         label: t["menu.moveToTrash"],
         icon: <Trash2 size={14} />,
@@ -413,12 +422,12 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   }
 
   const flatBatchActions: BatchAction[] = [];
-  if (flatSelection.count > 0) {
+  if (flatSelection.active) {
     if (collections.length > 0) {
       flatBatchActions.push({
         key: "moveToCollection",
+        icon: FolderInput,
         label: t["collections.moveTo"],
-        variant: "primary",
         menu: collections.map((collection) => ({
           key: collection.id,
           label: collection.name,
@@ -434,6 +443,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     }
     flatBatchActions.push({
       key: "removeFromCollection",
+      icon: FolderMinus,
       label: t["collections.removeFrom"],
       onClick: () => {
         handleBatchRemoveFromAnyCollection(
@@ -444,6 +454,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     });
     flatBatchActions.push({
       key: "delete",
+      icon: Trash2,
       label: t["batch.delete"],
       variant: "ghost-danger",
       onClick: () => {
@@ -455,7 +466,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           onConfirm: async () => {
             const { succeeded } = await onConfirm();
             invalidateDocs(succeeded.map(noteDocId));
-            flatSelection.exit();
+            flatSelection.clear();
           },
         });
       },
@@ -463,13 +474,13 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   }
 
   const collectionBatchActions: BatchAction[] = [];
-  if (collectionSelection.count > 0 && selectedCollectionId) {
+  if (collectionSelection.active && selectedCollectionId) {
     const moveTargets = collections.filter((collection) => collection.id !== selectedCollectionId);
     if (moveTargets.length > 0) {
       collectionBatchActions.push({
         key: "moveToCollection",
+        icon: FolderInput,
         label: t["collections.moveTo"],
-        variant: "primary",
         menu: moveTargets.map((collection) => ({
           key: collection.id,
           label: collection.name,
@@ -482,6 +493,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     }
     collectionBatchActions.push({
       key: "removeFromCollection",
+      icon: FolderMinus,
       label: t["collections.removeFrom"],
       onClick: () => {
         handleBatchRemoveFromAnyCollection(Array.from(collectionSelection.selected));
@@ -490,6 +502,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     });
     collectionBatchActions.push({
       key: "delete",
+      icon: Trash2,
       label: t["batch.delete"],
       variant: "ghost-danger",
       onClick: () => {
@@ -511,7 +524,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           onConfirm: async () => {
             const { succeeded } = await onConfirm();
             invalidateDocs(succeeded.map(noteDocId));
-            collectionSelection.exit();
+            collectionSelection.clear();
             if (skipped > 0) showToast(t["batch.deleteFailed"].replace("{count}", String(skipped)), "error");
           },
         });
@@ -527,9 +540,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
         {listSize.width >= 540 && (
           <span className="flex w-32 items-center">
             {!note ? t["library.collections"] : collection ? (
-              <Badge className="max-w-full" palette={collectionColor(collection.color)} title={collection.name}>
-                <span className="truncate">{collection.name}</span>
-              </Badge>
+              <CollectionLabel collection={collection} />
             ) : t["collections.ungrouped"]}
           </span>
         )}
@@ -595,7 +606,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       )}
       <div
         style={selectedCollectionId ? { position: "absolute", visibility: "hidden" } : undefined}
-        className="motion-fade flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] pb-6 inset-0 focus:outline-none [scrollbar-gutter:stable]"
+        className={`motion-fade flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] pb-6 inset-0 focus:outline-none [scrollbar-gutter:stable] ${flatSelection.active ? "!pb-16 scroll-pb-16" : ""}`}
         ref={notesScrollRef}
         tabIndex={-1}
       >
@@ -691,16 +702,18 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       </div>
 
       <BatchActionBar
-        selectedCount={collectionSelection.active ? collectionSelection.count : 0}
+        active={collectionSelection.active} selectedCount={collectionSelection.count}
         actions={collectionBatchActions}
         onSelectAll={collectionSelection.selectAll}
+        onDeselectAll={collectionSelection.allSelected ? collectionSelection.clear : undefined}
         onExit={collectionSelection.exit}
       />
 
       <BatchActionBar
-        selectedCount={flatSelection.active ? flatSelection.count : 0}
+        active={flatSelection.active} selectedCount={flatSelection.count}
         actions={flatBatchActions}
         onSelectAll={flatSelection.selectAll}
+        onDeselectAll={flatSelection.allSelected ? flatSelection.clear : undefined}
         onExit={flatSelection.exit}
       />
 

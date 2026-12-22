@@ -1,4 +1,4 @@
-import { RootPaths } from "./rootPaths";
+import { atomicJson, RootPaths } from "./rootPaths";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -14,12 +14,6 @@ const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 
 function stat(file: string) {
   return fs.lstatSync(file, { throwIfNoEntry: false });
-}
-
-function atomicJson(file: string, value: unknown) {
-  const temp = file + "." + randomUUID();
-  fs.writeFileSync(temp, JSON.stringify(value), { flag: "wx", flush: true, mode: 0o600 });
-  fs.renameSync(temp, file);
 }
 
 export function readPointer(profile: string) {

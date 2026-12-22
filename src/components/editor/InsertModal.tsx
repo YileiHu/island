@@ -264,7 +264,7 @@ export default function InsertModal({
       title={t[kindOptions.find((option) => option.kind === kind)?.label ?? "insert.title"]}
       icon={picking ? undefined : Plus}
       size={picking || !kind ? "lg" : "md"}
-      width={picking || !kind ? OBJECT_PICKER_WIDTH : undefined}
+      width={picking ? OBJECT_PICKER_WIDTH : !kind ? "680px" : undefined}
       initialFocusRef={picking ? input : undefined}
       footer={picking ? (
         <>

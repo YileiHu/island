@@ -73,7 +73,7 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
   // even if the user switches vaults during the debounce window.
   const saveVaultRef = useRef("");
 
-  const { schedule: schedulePersist, flush: flushPending } = useDebouncedPersist({
+  const { schedule: schedulePersist, settle, flush: flushPending } = useDebouncedPersist({
     onError: () => { dirtyRef.current = true; },
   });
 
@@ -256,6 +256,13 @@ export function useCanvasGroups(vaultPath: string, files: CanvasFile[]) {
 
   return {
     loaded: loaded && !!vaultPath && saveVaultRef.current === vaultPath,
+    flushCollections: settle,
+    syncProperties: (file: CanvasGroupsFile) => {
+      const next = sanitize(file);
+      stateRef.current = next;
+      dirtyRef.current = false;
+      setState(next);
+    },
     findGroupForCanvas, collapsed: state.collapsed, setCollapsedSections, toggleSection, togglePin, pinned: state.pinned,
     groups: state.groups,
     createGroup,

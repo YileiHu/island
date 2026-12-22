@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { AlignCenter, AlignLeft, AlignRight, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, ChevronLeft, MoreHorizontal } from "lucide-react";
 import { EditorView } from "@codemirror/view";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -8,7 +8,7 @@ import Button from "../Button";
 import SelectButton from "../SelectButton";
 import PromptModal from "../PromptModal";
 import { DropdownMenu, DropdownMenuItem } from "../DropdownMenu";
-import type { MenuItem } from "../ContextMenu";
+import { menuColumns, type MenuItem } from "../MenuRows";
 import { holdContainerDrafts } from "./containers/bind";
 import { embedOpener, toolbarCommands, type ToolbarPrompt, type ToolbarTarget } from "./blockToolbarActions";
 
@@ -384,6 +384,8 @@ export function useBlockToolbar(
       <MoreHorizontal size={16} />
     </Button>;
     const overflow = items.filter((_, index) => displayed && !displayed.includes(index + alignmentSlots));
+    const menuItems = group?.children ?? overflow;
+    const columns = menuColumns(menuItems);
     if (align && displayed && !displayed.includes(0)) {
       overflow.unshift({ label: align.label, children: alignItems });
     }
@@ -424,10 +426,10 @@ export function useBlockToolbar(
             setGroup(null);
             requestAnimationFrame(() => menu?.querySelector<HTMLButtonElement>("button")?.focus());
           }}><ChevronLeft size={14} /><span ref={groupBack}>{group.label}</span></DropdownMenuItem>}
-          {(group?.children ?? overflow).map((item) =>
-            <DropdownMenuItem key={item.label} active={item.checked} danger={item.danger}
+          {menuItems.map((item) =>
+            <DropdownMenuItem key={item.label} {...columns(item)} danger={item.danger}
               onClick={() => item.children ? setGroup(item) : runItem(item)}>
-              {item.icon}<span className="flex-1">{item.label}</span>{item.children && <ChevronRight size={14} />}
+              <span className="flex-1">{item.label}</span>
             </DropdownMenuItem>)}
         </DropdownMenu>
       </div>

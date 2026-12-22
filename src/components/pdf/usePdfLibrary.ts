@@ -7,11 +7,12 @@ import type { PdfSort, PdfSortDir } from "./types";
 
 // Natural order per field: titles read A→Z, dates and page counts read
 // newest/largest first.
-const DEFAULT_DIR: Record<PdfSort, PdfSortDir> = {
+export const PDF_SORT_DIRECTION: Record<PdfSort, PdfSortDir> = {
   title: "asc",
   added: "desc",
   modified: "desc",
   pages: "desc",
+  bytes: "desc",
 };
 
 function compareTitle(a: PdfDocument, b: PdfDocument): number {
@@ -24,6 +25,8 @@ function compareField(sort: PdfSort, a: PdfDocument, b: PdfDocument): number {
       return a.addedAt.localeCompare(b.addedAt);
     case "modified":
       return a.modifiedAt.localeCompare(b.modifiedAt);
+    case "bytes":
+      return a.fileSize - b.fileSize;
     case "pages":
       return (a.pageCount ?? -1) - (b.pageCount ?? -1);
     default:
@@ -47,7 +50,7 @@ export function usePdfLibrary(active: boolean) {
   const [scanning, setScanning] = useState(false);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<PdfSort>(values.pdf_default_sort);
-  const [sortDir, setSortDir] = useState<PdfSortDir>(DEFAULT_DIR[values.pdf_default_sort]);
+  const [sortDir, setSortDir] = useState<PdfSortDir>(PDF_SORT_DIRECTION[values.pdf_default_sort]);
   const sortTouched = useRef(false);
   const loadedRepoRef = useRef<string | null>(null);
   const loadSequence = useRef(0);
@@ -57,7 +60,7 @@ export function usePdfLibrary(active: boolean) {
   useEffect(() => {
     if (ready && !sortTouched.current) {
       setSort(values.pdf_default_sort);
-      setSortDir(DEFAULT_DIR[values.pdf_default_sort]);
+      setSortDir(PDF_SORT_DIRECTION[values.pdf_default_sort]);
     }
   }, [ready, values.pdf_default_sort]);
 
@@ -146,14 +149,14 @@ export function usePdfLibrary(active: boolean) {
   const changeSort = useCallback((next: PdfSort) => {
     sortTouched.current = true;
     setSort(next);
-    setSortDir(DEFAULT_DIR[next]);
+    setSortDir(PDF_SORT_DIRECTION[next]);
   }, []);
 
   const toggleSortDir = useCallback(() => {
     setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
   }, []);
 
-  const { visible, limitHit } = useMemo(() => {
+  const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
     let list = documents;
     if (query) {
@@ -164,9 +167,8 @@ export function usePdfLibrary(active: boolean) {
       );
     }
     const sorted = [...list].sort((a, b) => compareDocs(sort, sortDir, a, b));
-    const limit = Math.max(1, Math.floor(values.search_result_limit));
-    return { visible: sorted.slice(0, limit), limitHit: sorted.length > limit };
-  }, [documents, search, sort, sortDir, values.search_result_limit]);
+    return sorted;
+  }, [documents, search, sort, sortDir]);
 
   return {
     repoPath,
@@ -182,7 +184,7 @@ export function usePdfLibrary(active: boolean) {
     setSort: changeSort,
     toggleSortDir,
     visible,
-    limitHit,
+    searchLimit: values.search_result_limit,
     reload: load,
     rescan,
     removeDocuments,

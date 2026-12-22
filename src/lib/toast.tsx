@@ -79,6 +79,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           key={toastSeq}
           inert={exiting}
           data-glass-surface
+          data-glass-border={current.type === "default" ? undefined : "tone"}
           className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-toast flex items-center gap-2 px-4 py-2 bg-elevated border ${tone.border} rounded-control shadow-toast text-body text-primary ${exiting ? "motion-exit" : "motion-toast"}`}
         >
           {Icon && <Icon size={16} className={tone.iconClass} />}

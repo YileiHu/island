@@ -135,7 +135,8 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
             <button
               type="button"
               onClick={() => (view === "days" ? setView("months") : openYears())}
-              className="rounded-chip px-2 py-0.5 text-body font-medium tabular-nums text-primary transition-colors hover:bg-hover"
+              data-state-layer
+              className="rounded-chip px-2 py-0.5 text-body font-medium tabular-nums text-primary transition-colors"
             >
               {view === "days" ? label : yearLabel}
             </button>

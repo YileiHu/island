@@ -17,6 +17,7 @@ import { followLink, resolvePublicFile, stillPublic, type Scope } from "./object
 import { pathKey } from "./paths";
 
 type ScopeFor = (kind: FileObjectKind) => Scope;
+type MediaEndpoint = (ref: import("../src/shared/models").MediaRef) => RelationEndpoint | null;
 type Hit = { at: RelationOccurrence; uri?: string; relative?: string };
 const markdown = new MarkdownIt({ html: false });
 installReferences(markdown);
@@ -66,10 +67,11 @@ let generation = 0;
 let scopeRevision = 0;
 export function relationScopeRevision() { return scopeRevision; }
 
-export function clearRelationIndex() {
+export function clearRelationIndex(reason?: "gallery") {
   scopeRevision++;
   invalidateRelations();
-  cache.clear();
+  // Gallery visibility changes endpoints, never the syntax of host documents.
+  if (reason !== "gallery") cache.clear();
 }
 
 type Graph = Map<string, { subject: RelationEndpoint; rows: Map<string, ObjectRelation> }>;
@@ -126,12 +128,13 @@ function endpoint(file: ResolvedFileObject | null): RelationEndpoint | null {
   return file && { ref: file.ref, title: file.title, hint: { kind: file.kind, root: file.root, path: file.path } };
 }
 
-export function relationResolver(scope: ScopeFor) {
+export function relationResolver(scope: ScopeFor, media: MediaEndpoint) {
   const catalog = records();
   const pending = new Map<string, Promise<RelationEndpoint | null>>();
   async function lookup(uri: string) {
     const ref = typeof uri === "string" && parseObjectUri(uri);
     if (!ref) return null;
+    if (ref.kind === "media") return media(ref);
     if ("uid" in ref) return catalog.byUri.get(uri) ?? null;
     return endpoint(await followLink(scope(ref.kind), ref));
   }
@@ -140,27 +143,40 @@ export function relationResolver(scope: ScopeFor) {
     return pending.get(uri)!;
   }
   async function validPair([a,b]: [string, string]) {
+    const access = scopeRevision;
+    const revision = generation;
     const left = await resolve(a);
     const right = await resolve(b);
-    return !!left && !!right && objectKey(left.ref) !== objectKey(right.ref) && allowed(scope, left) && allowed(scope, right);
+    if (!left || !right || access !== scopeRevision || objectKey(left.ref) === objectKey(right.ref)) return false;
+    // A record can disappear while following the file at the other end.
+    if (generation !== revision && ("uid" in left.ref || "uid" in right.ref)) {
+      const latest = records().byUri;
+      if (("uid" in left.ref && !latest.has(a)) || ("uid" in right.ref && !latest.has(b))) return false;
+    }
+    return allowed(scope, left, media) && allowed(scope, right, media);
   }
   return { catalog, resolve, validPair };
 }
 
-function allowed(scope: ScopeFor, item: RelationEndpoint) {
+function allowed(scope: ScopeFor, item: RelationEndpoint, media: MediaEndpoint) {
+  if (item.ref.kind === "media") return !!media(item.ref);
   if (!item.hint) return true;
   const { root, path, kind } = item.hint;
   const current = scope(kind);
   return !("uid" in item.ref) && stillPublic(current, root, path, item.ref);
 }
 
-function scopeKey(scope: ScopeFor) {
-  return JSON.stringify([scope("note").roots, scope("canvas").roots, scope("pdf").roots]);
+// Enumerate roots once per phase. Scope.allowed still checks current ownership
+// and privacy on each file, including the final stillPublic checks.
+function queryScope(scope: ScopeFor) {
+  const scopes = { note: scope("note"), canvas: scope("canvas"), pdf: scope("pdf") };
+  const signature = JSON.stringify([scopes.note.roots, scopes.canvas.roots, scopes.pdf.roots]);
+  return { signature, get: (kind: FileObjectKind) => scopes[kind] };
 }
 
 export async function queryRelations(target: ObjectTarget, rebuild: boolean, scope: ScopeFor,
-  boards: () => CanvasFile[]): Promise<RelationResult> {
-  const signature = scopeKey(scope);
+  boards: () => CanvasFile[], media: MediaEndpoint): Promise<RelationResult> {
+  const { signature, get } = queryScope(scope);
   if (rebuild || signature !== visibility) {
     invalidateRelations();
     cache.clear();
@@ -169,7 +185,7 @@ export async function queryRelations(target: ObjectTarget, rebuild: boolean, sco
   const revision = generation;
   const started = performance.now();
   const reused = !!current;
-  const job = current ??= buildGraph(scope, boards, revision).catch(error => {
+  const job = current ??= buildGraph(get, boards, revision, media).catch(error => {
     if (revision === generation) current = undefined;
     throw error;
   });
@@ -177,23 +193,26 @@ export async function queryRelations(target: ObjectTarget, rebuild: boolean, sco
   if (incomplete && current === job) current = undefined;
   if (revision !== generation) throw Error("STALE_QUERY");
   const ref = target.ref;
-  const subject = "uid" in ref ? graph.get(objectKey(ref))?.subject :
+  const subject = ref.kind === "media" ? media(ref) : "uid" in ref ? graph.get(objectKey(ref))?.subject :
     endpoint(await resolvePublicFile(scope(ref.kind), "path" in ref ? ref.path : target.hint?.path ?? "",
       "path" in ref ? undefined : ref));
-  if (revision !== generation || signature !== scopeKey(scope)) throw Error("STALE_QUERY");
-  if (!subject || !allowed(scope, subject)) throw Error("OBJECT_MISSING");
+  if (revision !== generation) throw Error("STALE_QUERY");
+  const final = queryScope(scope);
+  if (signature !== final.signature) throw Error("STALE_QUERY");
+  if (!subject || !allowed(final.get, subject, media)) throw Error("OBJECT_MISSING");
   const rows = [...(graph.get(objectKey(subject.ref))?.rows.values() ?? [])]
-    .filter(row => allowed(scope, row.other));
+    .filter(row => allowed(final.get, row.other, media));
+  if (revision !== generation) throw Error("STALE_QUERY");
   if (process.env.ISLAND_RELATION_STATS) console.info("[relations] query", {
     reused, rows: rows.length, ms: performance.now() - started,
   });
   return { subject, rows, incomplete };
 }
 
-async function buildGraph(scope: ScopeFor, boards: () => CanvasFile[], revision: number) {
+async function buildGraph(scope: ScopeFor, boards: () => CanvasFile[], revision: number, media: MediaEndpoint) {
   const started = performance.now();
   let reads = 0, parsed = 0;
-  const { catalog, resolve } = relationResolver(scope);
+  const { catalog, resolve } = relationResolver(scope, media);
   const graph: Graph = new Map();
   function bucket(subject: RelationEndpoint) {
     const key = objectKey(subject.ref);

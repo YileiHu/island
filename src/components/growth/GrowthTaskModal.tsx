@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
-import Modal from "../Modal";
-import Button from "../Button";
+import { useMemo, useState } from "react";
+import { CheckSquare } from "lucide-react";
+import Badge from "../Badge";
+import ObjectInfoDialog, { ObjectFacts, ObjectFieldGrid } from "../ObjectInfoDialog";
+import { SettingBlock } from "../settings/controls";
 import Input, { Textarea } from "../Input";
 import DateField from "../DateField";
 import SelectButton from "../SelectButton";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import { dateKey, localDateFromStamp } from "../../lib/dates";
+import { dateKey } from "../../lib/dates";
 import { capabilityGroupsByDomain } from "../../lib/capabilityGroups";
 import type {
   GrowthCapability,
@@ -35,8 +37,12 @@ interface Props {
  * of a challenge. Editing works for open and completed tasks alike; completion
  * itself is a row action (checkbox / right-click menu), never a footer button.
  */
-export default function GrowthTaskModal({
-  open,
+export default function GrowthTaskModal(props: Props) {
+  if (!props.open) return null;
+  return <TaskForm key={props.task?.uid ?? "new"} {...props} />;
+}
+
+function TaskForm({
   task,
   defaultCapabilityId,
   defaultChallengeId,
@@ -47,44 +53,19 @@ export default function GrowthTaskModal({
   onClose,
   onSaved,
 }: Props) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const showToast = useToast();
-  const [title, setTitle] = useState("");
-  const [notes, setNotes] = useState("");
-  const [capabilityId, setCapabilityId] = useState("");
-  const [challengeId, setChallengeId] = useState("");
-  const [scheduledDate, setScheduledDate] = useState("");
-  const [dueDate, setDueDate] = useState("");
+  // Mount one draft per task. An existing undated task must stay undated.
+  const today = dateKey(new Date());
+  const initialCapability = task ? task.capability?.id : defaultCapabilityId;
+  const initialChallenge = task ? task.challenge?.id : defaultChallengeId;
+  const [title, setTitle] = useState(task?.title ?? "");
+  const [notes, setNotes] = useState(task?.notes ?? "");
+  const [capabilityId, setCapabilityId] = useState(String(initialCapability ?? ""));
+  const [challengeId, setChallengeId] = useState(String(initialChallenge ?? ""));
+  const [scheduledDate, setScheduledDate] = useState(task ? task.scheduledDate ?? "" : today);
+  const [dueDate, setDueDate] = useState(task ? task.dueDate ?? "" : today);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    // A new task is planned for today until the dates are changed; an existing
-    // task keeps its stored pair (including a deliberately undated one).
-    const today = dateKey(new Date());
-    setTitle(task?.title ?? "");
-    setNotes(task?.notes ?? "");
-    setCapabilityId(
-      task
-        ? task.capability === null
-          ? ""
-          : String(task.capability.id)
-        : defaultCapabilityId === null
-          ? ""
-          : String(defaultCapabilityId),
-    );
-    setChallengeId(
-      task
-        ? task.challenge === null
-          ? ""
-          : String(task.challenge.id)
-        : defaultChallengeId === null
-          ? ""
-          : String(defaultChallengeId),
-    );
-    setScheduledDate(task ? (task.scheduledDate ?? "") : today);
-    setDueDate(task ? (task.dueDate ?? "") : today);
-  }, [open, task, defaultCapabilityId, defaultChallengeId]);
 
   const groups = useMemo(
     () => capabilityGroupsByDomain(capabilities, domains),
@@ -202,58 +183,27 @@ export default function GrowthTaskModal({
     }
   };
 
+  const dirty = !task || title !== task.title || notes !== task.notes ||
+    scheduledDate !== (task.scheduledDate ?? "") || dueDate !== (task.dueDate ?? "") ||
+    capabilityId !== String(task.capability?.id ?? "") || challengeId !== String(task.challenge?.id ?? "");
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={task ? t["growth.tasks.edit"] : t["growth.tasks.new"]}
-      size="md"
-      footer={
-        <>
-          <Button variant="secondary" size="sm" onClick={onClose}>
-            {t["growth.cancel"]}
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={busy || !title.trim()}
-            onClick={() => void save()}
-          >
-            {t["growth.save"]}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-5">
-        <label className="block space-y-1">
-          <span className="block text-caption text-muted">{t["growth.tasks.title"]}</span>
-          <Input
-            className="w-full"
-            autoFocus
-            value={title}
-            placeholder={t["growth.tasks.titlePlaceholder"]}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </label>
-
-        {task?.completedAt && (
-          <p className="text-caption text-faint">
-            {t["growth.tasks.completedAt"].replace("{date}", localDateFromStamp(task.completedAt))}
-          </p>
-        )}
-
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-x-3 gap-y-5">
-          <label className="block min-w-0 space-y-1">
-            <span className="block text-caption text-muted">{t["growth.tasks.start"]}</span>
+    <ObjectInfoDialog creating={!task} title={t[task ? "properties.open" : "growth.tasks.new"]} icon={!task ? CheckSquare : undefined}
+      target={task ? { ref: { kind: "task", uid: task.uid } } : undefined}
+      actions={task && <Badge variant="outline">{t[task.completedAt ? "growth.tasks.completed" : "growth.tasks.open"]}</Badge>}
+      close={onClose} busy={busy} invalid={!title.trim()} dirty={dirty} save={save}>
+      <div>
+        <SettingBlock label={t["growth.tasks.title"]}>
+          <Input className="w-full" autoFocus value={title} aria-label={t["growth.tasks.title"]}
+            placeholder={t["growth.tasks.titlePlaceholder"]} onChange={event => setTitle(event.target.value)} />
+        </SettingBlock>
+        <ObjectFieldGrid>
+          <SettingBlock label={t["growth.tasks.start"]}>
             <DateField className="w-full" value={scheduledDate} onChange={applyStartDate} />
-          </label>
-          <label className="block min-w-0 space-y-1">
-            <span className="block text-caption text-muted">{t["growth.tasks.due"]}</span>
+          </SettingBlock>
+          <SettingBlock label={t["growth.tasks.due"]}>
             <DateField className="w-full" value={dueDate} onChange={applyDueDate} />
-          </label>
-
-          <div className="min-w-0 space-y-1">
-            <span className="block text-caption text-muted">{t["growth.tasks.capability"]}</span>
+          </SettingBlock>
+          <SettingBlock label={t["growth.tasks.capability"]}>
             <SelectButton
               value={capabilityId}
               cascade
@@ -263,9 +213,8 @@ export default function GrowthTaskModal({
               className="w-full"
               placeholder={t["growth.tasks.capabilityNone"]}
             />
-          </div>
-          <div className="min-w-0 space-y-1">
-            <span className="block text-caption text-muted">{t["growth.tasks.challenge"]}</span>
+          </SettingBlock>
+          <SettingBlock label={t["growth.tasks.challenge"]}>
             <SelectButton
               value={challengeId}
               cascade
@@ -275,14 +224,18 @@ export default function GrowthTaskModal({
               className="w-full"
               placeholder={t["growth.tasks.challengeNone"]}
             />
-          </div>
-        </div>
+          </SettingBlock>
+        </ObjectFieldGrid>
 
-        <label className="block space-y-1">
-          <span className="block text-caption text-muted">{t["growth.notes"]}</span>
-          <Textarea className="w-full" rows={3} value={notes} onChange={event => setNotes(event.target.value)} />
-        </label>
+        <SettingBlock label={t["growth.notes"]}>
+          <Textarea className="block w-full" rows={3} value={notes} aria-label={t["growth.notes"]}
+            onChange={event => setNotes(event.target.value)} />
+        </SettingBlock>
       </div>
-    </Modal>
+      {task && <ObjectFacts title={t["growth.tasks.info"]} facts={[
+        [t["properties.created"], new Date(task.createdAt).toLocaleString(lang)],
+        [t["growth.tasks.finished"], task.completedAt ? new Date(task.completedAt).toLocaleString(lang) : "—"],
+      ]} />}
+    </ObjectInfoDialog>
   );
 }

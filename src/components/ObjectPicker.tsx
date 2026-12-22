@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { CalendarDays, Command, Search } from "lucide-react";
+import { CalendarDays, Command, LayoutGrid, Search } from "lucide-react";
 import { useT } from "../i18n";
 import { useSettings } from "../lib/settings";
 import { SETTINGS_CATEGORIES, SETTINGS_LABELS } from "../lib/settingsNavigation";
@@ -13,11 +13,14 @@ import { normalizePath, toRelativePath } from "../lib/paths";
 import { useWorkspace } from "../lib/workspace/WorkspaceProvider";
 import { makeCanvasDoc, makeNoteDoc, makePdfDoc, makeSystemTab, type NoteDocTab, type WorkspaceTab } from "../lib/workspace/types";
 import { fileTarget, objectKey, objectKindIcon, objectKindLabel } from "../lib/objects";
-import type { FileObjectLocation, ObjectKind, ObjectRef } from "../shared/models";
+import type { ObjectKind, MediaSummary } from "../shared/models";
+import { useMediaRevision } from "../lib/mediaAccess";
 import { searchScore, searchTerms } from "../shared/search";
 import Button from "./Button";
 import Modal from "./Modal";
-import ChipTabs from "./ChipTabs";
+import NavItem from "./NavItem";
+import { SidebarNavigation, SidebarSectionHeading } from "./Sidebar";
+import { useElementSize } from "./useElementSize";
 import EmptyState from "./EmptyState";
 import { useSearchNavigation } from "../lib/useSearchNavigation";
 import SearchResultRow from "./SearchResultRow";
@@ -26,12 +29,14 @@ import SelectButton from "./SelectButton";
 import SegmentedToggle from "./SegmentedToggle";
 import Spinner from "./Spinner";
 
-export const OBJECT_PICKER_WIDTH = "680px";
+export const OBJECT_PICKER_WIDTH = "clamp(640px, 70vw, 760px)";
 
 type Category = ObjectKind | "actions";
-const fileCategories = ["note", "canvas", "pdf"] as const;
-const objectCategories = [...fileCategories, "capability", "challenge", "artifact", "season", "task"] as const;
-const searchCategories = [...objectCategories, "actions"] as const;
+const fileGroups = [{ label: "global.library", kinds: ["note", "canvas", "pdf", "media"] }] as const;
+const objectGroups = [...fileGroups,
+  { label: "nav.growth", kinds: ["capability", "challenge", "artifact", "season", "task"] },
+] as const;
+const searchGroups = [...objectGroups, { label: "global.system", kinds: ["actions"] }] as const;
 
 interface Result {
   key: string;
@@ -46,6 +51,7 @@ interface Result {
 }
 
 interface PickerProps {
+  active?: boolean;
   input: RefObject<HTMLInputElement | null>;
   close: () => void;
   excludeCanvas?: string;
@@ -53,31 +59,35 @@ interface PickerProps {
   onReference?: (uri: string, title: string) => void;
 }
 
-type ModalProps = Omit<PickerProps, "input"> & { open: boolean; title: string; keys?: string };
+type ModalProps = Omit<PickerProps, "input" | "active"> & { open: boolean; title: string; keys?: string };
 
 export function ObjectPickerModal({ open, title, keys, ...picker }: ModalProps) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <Modal open={open} onClose={picker.close} title={title} size="lg" width={keys ? OBJECT_PICKER_WIDTH : undefined}
+    <Modal open={open} onClose={picker.close} title={title} size="lg" width={OBJECT_PICKER_WIDTH}
       initialFocusRef={input} footer={keys && <span className="text-caption text-muted">{keys}</span>}>
       <div inert={!open}>
-        <ObjectPicker input={input} {...picker} />
+        <ObjectPicker active={open} input={input} {...picker} />
       </div>
     </Modal>
   );
 }
 
 export default function ObjectPicker(props: PickerProps) {
-  const { epoch } = useVaultLock();
-  return <PickerPanel key={epoch} {...props} />;
+  const { relationScope } = useObjectActions();
+  return <PickerPanel key={relationScope} {...props} />;
 }
 
-function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference }: PickerProps) {
+function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, onReference }: PickerProps) {
   const picker = !!onReference;
   const listId = useId();
   const prefix = listId + "-hit-";
   const lock = useVaultLock();
-  const options: readonly Category[] = filesOnly ? fileCategories : picker ? objectCategories : searchCategories;
+  const categories = filesOnly ? fileGroups : picker ? objectGroups : searchGroups;
+  const options = useMemo(() => categories.flatMap<Category>(group => group.kinds), [categories]);
+  const [measure, { width, height }] = useElementSize<HTMLDivElement>({ measureOnMount: true });
+  const compact = width > 0 && width < 600;
+  const activeType = useRef<HTMLButtonElement>(null);
   const actions = useObjectActions();
   const { catalog, recentRecords } = actions;
   const { t } = useT();
@@ -89,13 +99,15 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference }: Pi
   const [scope, setScope] = useState<Category | null>(null);
   const { raw, query, bodyQuery, commands } = useSearchInput(value, composing, !picker);
   const filter = commands ? "actions" : scope;
+  useLayoutEffect(() => {
+    if (active) activeType.current?.scrollIntoView({ block: "nearest" });
+  }, [active, compact, filter, height]);
   const uri = /^island:/i.test(raw) ? raw : "";
   const revision = useRef(0);
   const wantsNotes = !filter || filter === "note";
   const [vault, setVault] = useState("");
   const [field, setField] = useState<"all" | "title" | "content">("all");
   const vaultPath = filter === "note" ? vault || undefined : undefined;
-  useLayoutEffect(() => () => { revision.current++; }, [value, filter, composing, vaultPath, field]);
   const includeNames = !uri && (filter === "note" ? field !== "content" : !filter || filter === "canvas");
   const includeBodies = !uri && wantsNotes && (filter !== "note" || field !== "title");
   const names = useFileHits({ query: includeNames ? query : "", content: false, vaultPath,
@@ -113,7 +125,23 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference }: Pi
   }, [state.recent, state.tabs, state.closed]);
   const { files } = useSearchSources(recent);
   const [browse, setBrowse] = useState<NoteDocTab[]>();
-  const browseFiles = picker && !raw;
+  const browseFiles = picker && !raw && filter !== "media";
+  const mediaActive = active && filter === "media" && !uri && !composing;
+  const mediaRevision = useMediaRevision(mediaActive);
+  useLayoutEffect(() => () => { revision.current++; },
+    [active, value, filter, composing, vaultPath, field, excludeCanvas, filesOnly, mediaActive && mediaRevision]);
+  const [mediaResult, setMediaResult] = useState<{ query: string; revision: number; rows: MediaSummary[] }>();
+  const mediaRows = mediaActive && mediaResult?.query === query && mediaResult.revision === mediaRevision ? mediaResult.rows : undefined;
+  useEffect(() => {
+    if (!mediaActive) { setMediaResult(undefined); return; }
+    let stale = false;
+    const timer = window.setTimeout(() => {
+      void window.desktop.searchMedia(query, limit).catch(() => []).then(rows => {
+        if (!stale) setMediaResult({ query, revision: mediaRevision, rows });
+      });
+    }, 100);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [mediaActive, query, limit, mediaRevision]);
   useEffect(() => {
     if (!browseFiles) return;
     let stale = false;
@@ -135,7 +163,7 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference }: Pi
     if (key === "actions") return t["global.actions"];
     return objectKindLabel(t, key);
   }
-  const waiting = (browseFiles && !browse) || composing || (!!raw && (!query || (includeNames && !names)
+  const waiting = filter === "media" ? mediaActive && !mediaRows : (browseFiles && !browse) || composing || (!!raw && (!query || (includeNames && !names)
     || (includeBodies && !bodies)))
     || (!raw && !commands && !files);
   const terms = useMemo(() => searchTerms(query), [query]);
@@ -148,7 +176,7 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference }: Pi
       const rank = score ?? searchScore(terms, title, detail);
       if (rank >= 0) hits.set(key, { key, type, title, detail, ...(typeof operation === "function" ? { action: operation } : { target: operation }), label, locations, score: rank });
     };
-    const navigate = (ref: ObjectRef | FileObjectLocation, hint?: FileObjectLocation) => ({ ref, hint });
+    const navigate = (ref: ObjectTarget["ref"]): ObjectTarget => ({ ref });
     const file = (tab: WorkspaceTab, score: number, snippet?: string) => {
       if (tab.kind !== "note" && tab.kind !== "canvas") return;
       const root = tab.kind === "canvas"
@@ -163,7 +191,12 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference }: Pi
     };
     if (composing || (raw && !query)) return [];
     if (uri) return [];
-    if (!raw && !commands) {
+    if (filter === "media") {
+      for (const item of mediaRows ?? []) add("media", objectKey(item.ref), item.title,
+        [t[item.kind === "image" ? "gallery.image" : "gallery.video"], item.captured?.slice(0, 10)].filter(Boolean).join(" · "),
+        navigate(item.ref), undefined, 0);
+    }
+    if (!raw && !commands && filter !== "media") {
       for (const key of recentRecords) {
         const item = catalog.get(key);
         if (item) add(item.ref.kind, key, item.title, item.detail ?? "",
@@ -191,7 +224,7 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference }: Pi
         add("pdf", tab.id, tab.title, tab.relPath, fileTarget(tab), undefined, 2);
       }
     }
-    if (query && !commands) {
+    if (query && !commands && filter !== "media") {
       for (const hit of [...(names?.hits ?? []), ...(bodies?.hits ?? [])]) {
         const make = hit.kind === "canvas" ? makeCanvasDoc : makeNoteDoc;
         file(make(hit.vaultPath, hit.path, hit.title), hit.score, hit.snippet);
@@ -200,15 +233,14 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference }: Pi
         add("pdf", "pdf:" + doc.id, doc.title, doc.relPath, navigate({ kind: "pdf", root: doc.repoPath, path: doc.path }));
       }
     }
-    if (!filesOnly && (query || picker) && !commands) {
+    if (!filesOnly && (query || picker) && !commands && filter !== "media") {
       for (const { ref, title, detail, task, fields } of catalog.values()) {
-        if (!("uid" in ref)) continue;
         const label = ref.kind === "task"
           ? task?.completedAt ? t["growth.tasks.completed"] : task?.scheduledDate ?? undefined
           : objectKindLabel(t, ref.kind);
         const type = ref.kind;
         if (filter && filter !== type) continue;
-        if (picker || !terms.length || !fields) {
+        if (picker || !terms.length) {
           add(type, objectKey(ref), title, detail ?? "", navigate(ref), label);
           continue;
         }
@@ -249,7 +281,7 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference }: Pi
 
     const buckets = new Map<Category | "recent", Result[]>();
     for (const hit of hits.values()) {
-      const key = !raw && hit.type !== "actions" && !picker ? "recent" : hit.type;
+      const key = !raw && hit.type !== "actions" && hit.type !== "media" && !picker ? "recent" : hit.type;
       const list = buckets.get(key) ?? [];
       list.push(hit);
       buckets.set(key, list);
@@ -259,7 +291,7 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference }: Pi
       const count = filter ? limit : key === "recent" ? 6 : 4;
       return { key, total: list.length, rows: list.slice(0, count), more: list.length > count, capped: list.length >= limit };
     }).sort((a, b) => a.rows[0].score - b.rows[0].score);
-  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, recentRecords, files, names, bodies, actions, catalog, pdf.documents, vaults, openDoc, t, limit, uri, browseFiles, browse, picker, filesOnly, options, excludeCanvas, canvas.files, lock]);
+  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, recentRecords, files, names, bodies, actions, catalog, pdf.documents, vaults, openDoc, t, limit, uri, browseFiles, browse, picker, filesOnly, options, excludeCanvas, canvas.files, lock, mediaRows]);
 
   const rows = groups.flatMap(group => group.rows);
   const { positions, current, activeId, onKeyDown, reset } = useSearchNavigation(
@@ -271,99 +303,138 @@ function PickerPanel({ input, close, excludeCanvas, filesOnly, onReference }: Pi
     reset();
     input.current?.focus();
   }
-  async function activate(row: Result, other = false) {
-    if (row.action) { close(); row.action(); return; }
-    const target = row.target;
-    if (!target) return;
-    const current = ++revision.current;
-    if (onReference) {
-      const link = await actions.link(target);
-      if (link && current === revision.current) onReference(link, row.title);
-      return;
-    }
-    await actions.openTarget(target, other, () => {
-      if (current !== revision.current) return false;
+  function openSelection(target: ObjectTarget | string, other = false) {
+    const request = ++revision.current;
+    return actions.openTarget(target, other, () => {
+      if (request !== revision.current) return false;
       close();
       return true;
     });
   }
+  async function activate(row: Result, other = false) {
+    if (!active) return;
+    if (row.action) { close(); row.action(); return; }
+    const target = row.target;
+    if (!target) return;
+    if (!onReference) return openSelection(target, other);
+    const current = ++revision.current;
+    const link = await actions.link(target);
+    if (link && current === revision.current) onReference(link, row.title);
+  }
   const parsed = parseObjectUri(uri);
   const canFollow = !!parsed && !commands && options.includes(parsed.kind) && (!filter || filter === parsed.kind);
   async function submitLink() {
+    if (!active) return;
     if (!parsed || !canFollow) return actions.report(null);
     if (onReference) {
       const current = ++revision.current;
       const entry = await actions.lookup(uri);
+      if (current !== revision.current) return;
       if (excludeCanvas && entry?.hint && normalizePath(entry.hint.path) === normalizePath(excludeCanvas)) return actions.report(null);
       const title = entry?.title;
-      if (title && current === revision.current) onReference(uri, title);
+      if (title) onReference(uri, title);
       return;
     }
-    void actions.openTarget(uri);
-    close();
+    return openSelection(uri);
   }
   const placeholder = picker ? t["insert.search"] : t["global.placeholder"];
+  const typeGroups = categories.map(group => ({
+    label: t[group.label],
+    options: group.kinds.map(value => {
+      const Icon = value === "actions" ? Command : objectKindIcon(value);
+      return { value, label: categoryLabel(value), icon: <Icon size={16} /> };
+    }),
+  }));
   return (
-    <div className="flex flex-col gap-3">
-      <SearchInput ref={input} autoFocus={picker} value={value} maxLength={256} placeholder={placeholder}
-        aria-label={placeholder} role="combobox" aria-expanded={true} aria-controls={listId}
-        aria-activedescendant={activeId}
-        onChange={text => { setValue(text); reset(); }}
-        onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
-        onKeyDown={event => {
-          if (composing || event.nativeEvent.isComposing) return;
-          if (event.key === "Enter" && uri) {
-            event.preventDefault();
-            void submitLink();
-          } else onKeyDown(event);
-        }} />
-      <ChipTabs collapse items={options.map(key => ({ key, label: categoryLabel(key) }))} value={filter}
-        allLabel={t["growth.activity.all"]} onChange={choose} />
-      {filter === "note" && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <SelectButton variant="pill" className="max-w-56" value={vault} emptyLabel={t["global.allVaults"]}
-            options={vaults.filter(v => !v.private && !lock.isPrivate(v.path)).map(v => ({ value: v.path, label: v.name, title: v.path }))}
-            onChange={next => { setVault(next); reset(); input.current?.focus(); }} />
-          <SegmentedToggle value={field} label={t["vault.searchScope"]}
-            onChange={next => { setField(next); reset(); input.current?.focus(); }}
-            options={[
-              { value: "all", label: t["growth.activity.all"] },
-              { value: "title", label: t["vault.scopeTitle"] },
-              { value: "content", label: t["vault.scopeContent"] },
-            ]} />
-        </div>
-      )}
-      <div id={listId} role="listbox" aria-label={t["global.title"]} aria-busy={waiting}
-        className="h-[min(42vh,400px)] overflow-y-auto space-y-3">
-        {groups.map(({ key, rows: items, more, capped, total }) => (
-          <div key={key} role="group" aria-label={categoryLabel(key)}>
-            <div className="flex items-center justify-between px-2 pb-1 text-caption text-muted">
-              <span>{categoryLabel(key)}{raw && <span className="ml-2 tabular-nums">{Math.min(total, limit)}{capped && "+"}</span>}</span>
-              {more && !filter && key !== "recent" &&
-                <Button variant="ghost" size="xs" onClick={() => choose(key)}>{t["global.more"]}</Button>}
+    <div ref={measure} className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        {compact && (
+          <SelectButton variant="pill" className="w-36 shrink-0" keyboard
+            groups={typeGroups} emptyLabel={t["global.allTypes"]} value={filter ?? ""}
+            onChange={value => choose(options.find(kind => kind === value) ?? null)} />
+        )}
+        <SearchInput ref={input} wrapperClassName="min-w-0 flex-1" autoFocus={picker} value={value} maxLength={256} placeholder={placeholder}
+          aria-label={placeholder} role="combobox" aria-expanded={true} aria-controls={listId}
+          aria-activedescendant={activeId}
+          onChange={text => { setValue(text); reset(); }}
+          onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
+          onKeyDown={event => {
+            if (composing || event.nativeEvent.isComposing) return;
+            if (event.key === "Enter" && uri) {
+              event.preventDefault();
+              void submitLink();
+            } else onKeyDown(event);
+          }} />
+      </div>
+      {/* Let navigation set the natural height without resizing the dialog on each search. */}
+      <div className="flex min-h-[min(50vh,440px)] max-h-[calc(100vh-260px)] gap-4">
+        {!compact && (
+          <nav aria-label={t["global.allTypes"]} className="w-36 shrink-0 overflow-y-auto">
+            <SidebarNavigation className="grid gap-3">
+              <NavItem ref={filter === null ? activeType : undefined} active={filter === null}
+                leading={<LayoutGrid size={16} />} label={t["growth.activity.all"]}
+                onClick={() => choose(null)} />
+              {typeGroups.map(group => (
+                <div key={group.label} role="group" aria-label={group.label} className="grid min-w-0 gap-1">
+                  <SidebarSectionHeading label={group.label} />
+                  {group.options.map(({ value, label, icon }) => (
+                    <NavItem key={value} ref={filter === value ? activeType : undefined} active={filter === value}
+                      leading={icon} label={label} onClick={() => choose(value)} />
+                  ))}
+                </div>
+              ))}
+            </SidebarNavigation>
+          </nav>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-3 [contain:size]">
+          {filter === "note" && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <SelectButton variant="pill" className="min-w-44 max-w-56" value={vault} emptyLabel={t["global.allVaults"]}
+                options={vaults.filter(v => !v.private && !lock.isPrivate(v.path)).map(v => ({ value: v.path, label: v.name, title: v.path }))}
+                onChange={next => { setVault(next); reset(); input.current?.focus(); }} />
+              <SegmentedToggle value={field} label={t["vault.searchScope"]}
+                onChange={next => { setField(next); reset(); input.current?.focus(); }}
+                options={[
+                  { value: "all", label: t["growth.activity.all"] },
+                  { value: "title", label: t["vault.scopeTitle"] },
+                  { value: "content", label: t["vault.scopeContent"] },
+                ]} />
             </div>
-            {items.map(row => {
-              const Icon = row.type === "actions" ? (row.key === "today" ? CalendarDays : Command) : objectKindIcon(row.type);
-              const active = row.key === current?.key;
-              return (
-                <SearchResultRow key={row.key} id={prefix + positions.get(row.key)}
-                  icon={Icon} title={row.title} detail={row.detail} terms={terms} active={active}
-                  menuItems={!picker && row.target ? actions.menu(row.target, other => void activate(row, other), undefined, close) : undefined}
-                  onDragStart={!picker && row.target ? event => {
-                    startObjectDrag(event.dataTransfer, row.target!, row.title);
-                    requestAnimationFrame(close);
-                  } : undefined}
-                  onSelect={() => activate(row)} label={row.label ?? (key === "recent" ? categoryLabel(row.type) : undefined)}
-                />
-              );
-            })}
-            {filter && capped && <div className="text-caption text-muted">{t["global.partial"]}</div>}
+          )}
+          <div id={listId} role="listbox" aria-label={t["global.title"]} aria-busy={waiting}
+            className="min-h-0 flex-1 overflow-y-auto space-y-3">
+            {groups.map(({ key, rows: items, more, capped, total }) => (
+              <div key={key} role="group" aria-label={categoryLabel(key)}>
+                <div className="flex items-center justify-between px-2 pb-1 text-caption text-muted">
+                  <span>{categoryLabel(key)}{raw && <span className="ml-2 tabular-nums">{Math.min(total, limit)}{capped && "+"}</span>}</span>
+                  {more && !filter && key !== "recent" &&
+                    <Button variant="ghost" size="xs" onClick={() => choose(key)}>{t["global.more"]}</Button>}
+                </div>
+                {items.map(row => {
+                  const Icon = row.type === "actions" ? (row.key === "today" ? CalendarDays : Command) : objectKindIcon(row.type);
+                  const active = row.key === current?.key;
+                  return (
+                    <SearchResultRow key={row.key} id={prefix + positions.get(row.key)}
+                      icon={Icon} title={row.title} detail={row.detail} terms={terms} active={active}
+                      menuItems={!picker && row.target ? actions.menu(row.target, other => void activate(row, other), undefined, close) : undefined}
+                      onDragStart={!picker && row.target ? event => {
+                        startObjectDrag(event.dataTransfer, row.target!, row.title);
+                        requestAnimationFrame(close);
+                      } : undefined}
+                      onSelect={() => activate(row)} label={row.label ?? (key === "recent" ? categoryLabel(row.type) : undefined)}
+                    />
+                  );
+                })}
+                {filter && capped && <div className="text-caption text-muted">{t["global.partial"]}</div>}
+              </div>
+            ))}
+            {waiting && !rows.length && <SkeletonRows />}
+            {waiting && !!rows.length && <div className="flex justify-center py-3"><Spinner /></div>}
+            {!waiting && !rows.length && <EmptyState size="card" icon={<Search size={20} />}
+              text={canFollow ? (picker ? t["object.select"] : t["object.enter"]) : filter === "media" && !uri
+                ? t["gallery.searchEmpty"] : raw || picker ? t["global.empty"] : t["global.noRecent"]} />}
           </div>
-        ))}
-        {waiting && !rows.length && <SkeletonRows />}
-        {waiting && !!rows.length && <div className="flex justify-center py-3"><Spinner /></div>}
-        {!waiting && !rows.length && <EmptyState size="card" icon={<Search size={20} />}
-          text={canFollow ? (picker ? t["object.select"] : t["object.enter"]) : raw || picker ? t["global.empty"] : t["global.noRecent"]} />}
+        </div>
       </div>
     </div>
   );

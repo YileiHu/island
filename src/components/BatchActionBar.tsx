@@ -1,8 +1,9 @@
-import { ChevronDown } from "lucide-react";
+import { ListChecks, ListX, X, type LucideIcon } from "lucide-react";
 import { useAnimatedMount } from "../lib/useAnimatedMount";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
 import Button from "./Button";
+import { ToolbarGroup } from "./ToolbarControls";
 import { DropdownMenu, DropdownMenuItem } from "./DropdownMenu";
 
 export interface BatchActionMenuItem {
@@ -15,36 +16,39 @@ export interface BatchActionMenuItem {
 export interface BatchAction {
   key: string;
   label: string;
-  icon?: ReactNode;
+  icon: LucideIcon;
   /** `ghost-danger` is the delete entry point; it must be confirmed by the caller. */
-  variant?: "primary" | "ghost" | "ghost-danger";
+  variant?: "ghost" | "ghost-danger";
   onClick?: () => void;
   menu?: BatchActionMenuItem[];
 }
 
 interface Props {
+  active: boolean;
   selectedCount: number;
   actions: BatchAction[];
+  selectAllLabel?: string;
   onSelectAll?: () => void;
+  onDeselectAll?: () => void;
   /** Leaves selection mode (the toolbar switch and Esc do the same). */
   onExit: () => void;
 }
 
-function BatchActionButton({ action, exiting }: { action: BatchAction; exiting: boolean }) {
+function BatchActionButton({ action, disabled }: { action: BatchAction; disabled: boolean }) {
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { if (exiting) setOpen(false); }, [exiting]);
+  useLayoutEffect(() => { if (disabled) setOpen(false); }, [disabled]);
+  const Icon = action.icon;
   const variant = action.variant ?? "ghost";
 
   if (action.menu?.length) {
     return (
       <div ref={anchorRef}>
-        <Button variant={variant} size="xs" onClick={() => setOpen((value) => !value)}>
-          {action.label}
-          <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+        <Button variant={variant} disabled={disabled} size="icon-sm" title={action.label} active={open} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+          <Icon size={16} />
         </Button>
         <DropdownMenu
-          open={open && !exiting}
+          open={open && !disabled}
           onClose={() => setOpen(false)}
           anchorRef={anchorRef}
           side="top"
@@ -67,9 +71,8 @@ function BatchActionButton({ action, exiting }: { action: BatchAction; exiting: 
   }
 
   return (
-    <Button variant={variant} size="xs" onClick={action.onClick}>
-      {action.icon}
-      {action.label}
+    <Button variant={variant} disabled={disabled} size="icon-sm" title={action.label} onClick={action.onClick}>
+      <Icon size={16} />
     </Button>
   );
 }
@@ -79,44 +82,47 @@ function BatchActionButton({ action, exiting }: { action: BatchAction; exiting: 
  * count / select-all / exit affordances; each module supplies the actions and
  * their confirmations (see docs/guides/ui-kit.md).
  */
-export default function BatchActionBar({ selectedCount, actions, onSelectAll, onExit }: Props) {
+export default function BatchActionBar({ active, selectedCount, actions, selectAllLabel, onSelectAll, onDeselectAll, onExit }: Props) {
   const { t } = useT();
 
-  const visible = selectedCount > 0;
-  const { mounted, exiting } = useAnimatedMount(visible);
+  const { mounted, exiting } = useAnimatedMount(active);
   const lastCount = useRef(selectedCount);
   useLayoutEffect(() => {
-    if (visible) lastCount.current = selectedCount;
-  }, [visible, selectedCount]);
+    if (active) lastCount.current = selectedCount;
+  }, [active, selectedCount]);
   if (!mounted) return null;
-  const count = visible ? selectedCount : lastCount.current;
+  const count = active ? selectedCount : lastCount.current;
+
+  const label = t["batch.selected"].replace("{count}", String(count));
 
   return (
     <div
       inert={exiting}
       data-glass-surface
       role="toolbar"
-      aria-label={t["batch.selected"].replace("{count}", String(count))}
-      className={`sticky bottom-0 left-0 right-0 flex items-center gap-3 px-4 py-2.5 bg-elevated border-t border-strong shadow-popover z-20 ${exiting ? "motion-exit" : "motion-bar"}`}
+      aria-label={label}
+      className={`absolute inset-x-3 bottom-3 z-20 mx-auto flex w-fit max-w-[calc(100%-24px)] flex-wrap items-center justify-center gap-1 rounded-control border border-line/60 bg-surface p-1 shadow-popover ${exiting ? "motion-exit" : "motion-bar"}`}
     >
-      <span className="text-body text-secondary font-medium tabular-nums" aria-live="polite">
-        {t["batch.selected"].replace("{count}", String(count))}
-      </span>
-
-      {actions.map((action) => (
-        <BatchActionButton key={action.key} action={action} exiting={exiting} />
-      ))}
-
-      <span className="ml-auto flex items-center gap-1">
+      <ToolbarGroup>
+        <span className="whitespace-nowrap px-2 text-caption font-medium tabular-nums text-secondary" aria-live="polite">{label}</span>
         {onSelectAll && (
-          <Button variant="ghost" size="xs" onClick={onSelectAll}>
-            {t["batch.selectAll"]}
+          <Button variant="ghost" size="icon-sm"
+            title={onDeselectAll ? t["batch.deselectAll"] : selectAllLabel ?? t["batch.selectAll"]}
+            onClick={onDeselectAll ?? onSelectAll}>
+            {onDeselectAll ? <ListX size={16} /> : <ListChecks size={16} />}
           </Button>
         )}
-        <Button variant="ghost" size="xs" onClick={onExit}>
-          {t["batch.cancelSelect"]}
-        </Button>
-      </span>
+      </ToolbarGroup>
+
+      <div className="flex min-w-0 flex-wrap items-center justify-center gap-1 empty:hidden">
+        {actions.map((action) => (
+          <BatchActionButton key={action.key} action={action} disabled={exiting || selectedCount === 0} />
+        ))}
+      </div>
+
+      <Button variant="ghost" size="icon-sm" title={t["batch.cancelSelect"]} onClick={onExit}>
+        <X size={16} />
+      </Button>
     </div>
   );
 }

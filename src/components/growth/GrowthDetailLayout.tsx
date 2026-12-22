@@ -60,8 +60,8 @@ export function GrowthTimelineNode({ index, count, dotColor, children }: {
 }) {
   return (
     <div className="relative pb-2 pl-3">
-      {index > 0 && <span aria-hidden className="absolute left-0 top-0 h-4 w-px bg-strong/70" />}
-      {index < count - 1 && <span aria-hidden className="absolute bottom-0 left-0 top-4 w-px bg-strong/70" />}
+      {index > 0 && <span aria-hidden className="absolute left-0 top-0 h-4 w-px bg-[var(--stroke-default)]" />}
+      {index < count - 1 && <span aria-hidden className="absolute bottom-0 left-0 top-4 w-px bg-[var(--stroke-default)]" />}
       <span aria-hidden className={`absolute -left-[3px] top-[13px] size-[7px] bg-[var(--accent)] ${dotColor ? "rotate-45" : "rounded-full"}`} style={{ backgroundColor: dotColor }} />
       {children}
     </div>

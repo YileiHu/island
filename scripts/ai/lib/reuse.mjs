@@ -39,7 +39,10 @@ const DROPDOWN_MENU_FILES = new Map([
   ["src/components/toolbar/AppToolbar.tsx", "toolbar overflow menu"],
   ["src/components/editor/BlockToolbar.tsx", "container command overflow menu"],
   ["src/components/editor/NoteEditor.tsx", "note toolbar insert command menu"],
-  ["src/components/library/PdfLibraryContent.tsx", "icon sort menu"],
+  ["src/components/library/LibrarySortMenu.tsx", "shared PDF and gallery sort field and direction commands"],
+  ["src/components/library/GalleryLibrary.tsx", "gallery month navigation"],
+  ["src/components/library/LibraryViewControls.tsx", "shared library layout and display commands"],
+  ["src/components/library/LibraryImport.tsx", "shared PDF and gallery file and folder import commands"],
   ["src/dev/ControlShowcase.tsx", "control showcase demo"],
 ]);
 

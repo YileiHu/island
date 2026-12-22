@@ -45,6 +45,21 @@
 
 ## 主进程 / 数据
 
+- **D-306** [文件属性](../architecture/features.md#文件属性) 统一笔记、PDF、白板及图库。图库 v3 保留真实文件名和原有媒体 ID。
+- **D-305** [图库工具栏](../architecture/features.md#外置图库浏览) 底栏分页与分档缩放，表头排序，按收藏集保存偏好。
+- **D-304** [图库布局](../architecture/features.md#外置图库浏览) 按库与收藏集记忆，排序在分页前完成。
+- **D-303** [图库 v2](../architecture/data-model.md#图库数据库) 移除收藏集封面，保留 v1 精确校验，空 v2 库升级见 D-306。
+- **D-302** [媒体切换](../architecture/features.md#外置图库浏览) GalleryViewer 持有弹窗和全屏，切项保留上一画面至新内容就绪。
+- **D-301** [媒体查看器](../architecture/features.md#外置图库浏览) 图视频共用悬浮栏，视频快捷键限查看器内。
+- **D-300** [图库入口](../architecture/features.md#外置图库浏览) 在图库导入和编辑，设置负责连接、核验、备份说明。换库保留原连接至新登记成功。
+- **D-299** [图库正式 v1](../architecture/data-model.md#图库数据库) 仅 ISGL，替代 D-294–298 中的图库格式与升级流程。原件一对一，导入时间独立，按需核验。
+- **D-298** [图库 v4](../architecture/data-model.md#图库数据库) 取消二级分组，显式备份升级，保留父收藏集。导航与 PDF 共用，全部媒体为固定子项。
+- **D-297** [媒体引用](../design/object-media-plan.md#5-附件与媒体引用) 跳过 M1。v2 URI 只存图库与媒体 ID，显式检索，按会话临时授权，断开保留引用。普通附件独立。
+- **D-296** [图库浏览](../architecture/renderer.md#资料库数据)独立资料库入口，v3 时间索引、分页虚拟网格与页面令牌。资源按媒体 ID 即时授权，退出时释放。
+- **D-295** [图库 v2](../architecture/data-model.md#图库数据库)显式备份升级，独立会话锁与短事务。复制前估算、按摘要验证、逐项发布，旧分组规则由 D-298 取代。
+- **D-294** [外置图库](../architecture/main-process.md#外置图库)是单主根专属例外。独立 SQLite 持有唯一身份，本机仅登记一个活动库，换机整库复制、显式打开。
+- **D-293** [O3 实测](../design/object-media-plan.md)保留目录，按可见范围合并在途预览，建图与返回前分别枚举根，逐文件复核权限。
+- **D-291** [公开文件身份](../architecture/main-process.md#公开文件身份)按本机解析与 v1 链接分型，路径只辅助定位，失败不跨域回退。
 - **D-278** 移除全局快速记录小窗，托盘「新建任务」沿用主窗口任务表单。
 - **D-277** [托盘菜单](../architecture/main-process.md)按需创建，复用右键菜单和按日任务统计，工作区恢复后执行跳转。
 - **D-276** 数据管理按需统计目录，日记锁定时排除，附件引用单独扫描。
@@ -84,8 +99,15 @@
 
 ## 渲染层 / UI
 
+- **D-313** [资源浏览](../architecture/features.md#资源浏览) PDF 与图库共享视图、缩放、导入与选择范围。
+- **D-312** [侧栏菜单](../architecture/renderer.md#全局侧栏) 跨库操作绑定导航与目标，PDF 和图库按发起位置确认导入。
+- **D-311** [对象关系](../architecture/renderer.md) 资源属性与任务详情内嵌关系页，能力、挑战、作品和赛季保留独立窗口，挑战另列参考资料。
+- **D-310** [透明材质](../design/surface-materials.md) 浮层模糊，卡片与笔记块叠色，固定外壳独立。
+- **D-308** [图库缩放](../architecture/features.md#外置图库浏览) 网格与等高各四档，网格按双列变化。可见图片按显示像素升级预览。
+- **D-307** [图库年月导航](../architecture/features.md#外置图库浏览) 复用月份统计定位目标页和首项，保留每页 120 项。
+
+- **D-292** [对象导航](../architecture/renderer.md#全局搜索) 与查找分离，按最新快照打开，私密入口不记任务与赛季最近记录。
 - **D-290** [右键菜单](../guides/context-menus.md)共用 `menuGroups`，对象导航与链接分开，移出与移入回收站区分图标。
-- **D-262** [对象关系](../architecture/renderer.md)统一用工具栏窗口，挑战另列参考资料。沿用 D-261 的共享双向索引。
 - **D-256** [二级菜单](../architecture/renderer.md#异步与交互模式) 右键菜单与养成级联选择共用 MenuRows。
 - **D-255** [编年史](../architecture/growth-diary.md#编年史) 上层缓存时间线，先测宽再排版，日记热力图独立延后挂载。
 - **D-254** [加载与养成反馈](../guides/motion.md) 共用首载延迟，雷达与积分按对象更新，隐藏时停止循环和数值插值。
@@ -97,8 +119,8 @@
 - **D-247** [全局侧栏](../architecture/renderer.md) AppSidebar 直接常驻，设置用响应式页内目录，公告用工具栏版本选择。移除系统页返回按钮和侧栏槽位。
 - **D-246** [侧栏](../architecture/renderer.md) 养成、仓库共用树形滚动区。各库独立展开，箭头折叠，名称导航。文档定位到最近可见祖先，非当前笔记库按需只读收藏集。
 
-- **D-235** 共用 ObjectPicker 与对象操作。文件链接使用随库迁移的 `.vault-meta/object-links.json`，工作区仍用本机身份。见[统一对象方案](../design/unified-objects.md)。
-- **D-234** 分区只组织视图。首批八类对象经 `src/lib/objects.ts` 导航，文件身份与数据库 UID 分开解析。见[统一对象方案](../design/unified-objects.md)。
+- **D-235** 共用 ObjectPicker 与对象操作。文件链接使用随库迁移的 `.vault-meta/object-links.json`，工作区持久化已由 D-265 改用 URI。见[统一对象方案](../design/unified-objects.md)。
+- **D-234** 分区只组织视图。八类对象现按 D-292 分离查找和导航，文件身份与数据库 UID 分开解析。见[统一对象方案](../design/unified-objects.md)。
 - **D-233** 标题与面包屑以侧栏入口为根。分窗格历史细化到笔记/PDF 收藏集和赛季，异步恢复原位更新且不截断前进记录。见 renderer.md。
 
 - **D-232** 养成与仓库共用常驻侧栏，分区独立折叠。保留模块路由，收藏集拖拽共用一个上下文。

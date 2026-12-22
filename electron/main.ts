@@ -1,16 +1,23 @@
 import { isImageFileName } from "../src/shared/attachmentRefs";
 import { AttachmentService } from "./attachmentService";
 import { ManagedSettings } from "./managedSettings";
-import { copyLibrary, copyPdfs } from "./materialImport";
+import { copyLibrary, copyPdfs, droppedPdfSources, listPdfSources, preparePdfSources } from "./materialImport";
 import { storageMeter } from "./storageUsage";
 import { DataRoot, readPointer } from "./dataRoot";
+import { Gallery } from "./gallery";
+import { GalleryPreviews } from "./galleryPreviews";
+import { galleryFormats } from "./galleryMetadata";
+import type { GalleryCommand } from "../src/shared/models";
+import { validRootSegment, rejectGallery } from "./rootPaths";
 import type { RootAction, RootState, TrayAction, TrayDestination, TrayProgress } from "../src/shared/models";
 import { clearRelationIndex, invalidateRelations, relationScopeRevision, queryRelations, relationResolver } from "./relationIndex";
 import { physicalId, replaceDocument, resolvePublicFile, followLink, publishLink, prepareLinkedEdit, trackLinkedFile, type Scope } from "./objectIdentity";
 import { clearDocumentCache, readDocument } from "./documentCache";
-import { app, safeStorage, BrowserWindow, ipcMain, dialog, shell, net, Menu, screen, protocol, nativeTheme, nativeImage, powerMonitor, globalShortcut, Tray } from "electron";
+import { pipeline } from "node:stream/promises";
+import { app, clipboard, safeStorage, BrowserWindow, ipcMain, dialog, shell, net, Menu, screen, protocol, nativeTheme, nativeImage, powerMonitor, globalShortcut, Tray } from "electron";
 import path from "path";
 import fs from "fs";
+import { pathToFileURL } from "node:url";
 import { isPathInside, pathKey as normalizePathKey } from "./paths";
 import { PdfRepo } from "./pdfRepo";
 import { Readable } from "stream";
@@ -39,7 +46,7 @@ import {
   setSetting,
   getAllSettings,
   type VaultNote,
-  getPdfDocument,
+  getPdfDocument, renamePdfInDb,
   updatePdfCover,
   setPdfCustomCover,
   resetPdfCover,
@@ -107,7 +114,8 @@ import type {
   GrowthAnnualNoteInput,
   GrowthArtifactInput,
   GrowthArtifactPatch,
-  FileObjectRef,
+  LocalFileObjectRef,
+  PortableFileObjectRef,
   FileObjectLocation,
   FileObjectKind,
   ObjectTarget,
@@ -129,7 +137,7 @@ import type {
   PdfCollectionsFile,
   WindowFrameState,
 } from "../src/shared/models";
-import { dedupeNoteCollections, dedupePdfCollections, renameCanvasGroupPath, renameNoteCollectionPath } from "../src/shared/collectionUniqueness";
+import { dedupeNoteCollections, dedupePdfCollections, renamePdfCollectionPath, renameCanvasGroupPath, renameNoteCollectionPath } from "../src/shared/collectionUniqueness";
 import {
   DEFAULT_SHORTCUTS,
   GLOBAL_SHORTCUT_ACTIONS,
@@ -454,6 +462,7 @@ function applyGlobalShortcuts(): void {
 // Must run before app ready — lets <img src="vault-file://..."> work from the
 // renderer for markdown note images (the renderer can't fetch file:// directly)
 protocol.registerSchemesAsPrivileged([
+  { scheme: "gallery-media", privileges: { standard: true, secure: true, stream: true } },
   { scheme: "diary-file", privileges: { supportFetchAPI: true, stream: true } },
   { scheme: "vault-file", privileges: { supportFetchAPI: true, stream: true } },
   { scheme: "pdf-cover", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
@@ -587,8 +596,14 @@ function createWindow(reopen = false): void {
   const win = mainWindow;
   awaitingFirstPaint = true;
   workspaceReady = false;
+  win.webContents.on("render-process-gone", () => {
+    if (mainWindow === win) gallery?.clearAccess();
+  });
   win.webContents.on("did-start-navigation", details => {
-    if (details.isMainFrame && !details.isSameDocument) workspaceReady = false;
+    if (details.isMainFrame && !details.isSameDocument) {
+      gallery?.clearAccess();
+      workspaceReady = false;
+    }
   });
 
   // Must be registered here — mainWindow is still null while registerIpcHandlers runs
@@ -598,6 +613,7 @@ function createWindow(reopen = false): void {
   win.on("enter-full-screen", notifyFrame);
   win.on("leave-full-screen", notifyFrame);
   win.on("closed", () => {
+    gallery?.clearAccess();
     if (pendingWorkspaceClose?.win === win) pendingWorkspaceClose = null;
     if (mainWindow === win) {
       mainWindow = null;
@@ -1552,6 +1568,7 @@ async function createNoteFile(
     });
   }
   fs.writeFileSync(filePath, content, { flag: "wx", flush: true });
+  trackLinkedFile(vaultPath, filePath);
   const now = fs.statSync(filePath).mtime.toISOString();
   const tags = Array.from(extractTags(content)).join(" ");
   const note = insertNote({
@@ -1577,6 +1594,7 @@ function createCanvasFile(title: string, templateJson: string): CanvasFile {
   const target = uniqueCanvasName(dir, title);
   requireStorage().relative(target.path);
   fs.writeFileSync(target.path, templateJson, { encoding: "utf-8", flag: "wx" });
+  trackLinkedFile(dir, target.path);
   const stat = fs.statSync(target.path);
   return { path: target.path, title: target.title, modifiedAt: stat.mtimeMs };
 }
@@ -1725,10 +1743,24 @@ async function syncGrowthSeasons(): Promise<void> {
 }
 
 const businessIpc = ipcMain;
+function requireMainFrame(event: Electron.IpcMainInvokeEvent) {
+  const frame = event.senderFrame;
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents ||
+      !frame || frame !== event.sender.mainFrame) throw Error("INVALID_GALLERY_REQUEST");
+  const url = new URL(frame.url);
+  url.hash = "";
+  url.search = "";
+  const development = !app.isPackaged && (process.env.NODE_ENV === "development" || process.argv.includes("--dev"));
+  const entry = development ? "http://localhost:5173/" : pathToFileURL(path.join(__dirname, "../dist/index.html")).href;
+  if (url.href !== entry) throw Error("INVALID_GALLERY_REQUEST");
+  return mainWindow;
+}
+
 function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   const ipcMain = {
     handle(channel: string, listener: Parameters<typeof businessIpc.handle>[1]) {
       businessIpc.handle(channel, (event, ...args) => {
+        if (channel.startsWith("gallery:")) requireMainFrame(event);
         if (!channel.startsWith("window:")) {
           const root = requireStorage();
           if (["vault:make-private", "vault:change-password", "vault:unlock", "vault:lock"].includes(channel)) {
@@ -1759,6 +1791,121 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
 
   // Vault notes
   ipcMain.handle("data-root:usage", (_e, refresh: boolean) => meter.read(refresh === true));
+  const profile = app.getPath("userData");
+  const appData = app.getPath("appData");
+  const manager = gallery = new Gallery(profile, app.isPackaged, [
+    requireStorage().root, profile, path.join(appData, "island"), path.join(appData, "island-dev"),
+    "D:/MyDocuments/IslandData", "D:/MyDocuments/IslandData-Dev",
+  ], () => {
+    clearRelationIndex("gallery");
+    if (!stopping) {
+      relationsChanged();
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("gallery:changed");
+    }
+  });
+  const mediaEndpoint = (ref: import("../src/shared/models").MediaRef) => {
+    const found = manager.resolve(ref, false);
+    return found && { ref: found.ref, title: found.title };
+  };
+  ipcMain.handle("gallery:resolve", (_event, ref) => manager.resolve(ref));
+  ipcMain.handle("gallery:search", (_event, text, limit) => manager.search(text, limit));
+  ipcMain.handle("gallery:acquire", (_event, ref, preview) => manager.acquire(ref, preview));
+  ipcMain.handle("gallery:release", (_event, token) => manager.release(token));
+  let selectingGallery = false;
+  const previews = new GalleryPreviews(manager);
+  protocol.handle("gallery-media", request => previews.serve(request, rangedFile));
+  ipcMain.handle("gallery:media", async (event, session: string, command: GalleryCommand, dropped: string[]) => {
+    if (!mainWindow || !session) throw Error("INVALID_GALLERY_REQUEST");
+    if (["play", "copyImage", "saveOriginal", "files", "folder"].includes(command.op) && manager.manage("status").session !== session)
+      throw Error("INVALID_GALLERY_REQUEST");
+    if (command.op === "reveal") {
+      const { asset } = await manager.media(session, { op: "asset", id: command.id }, []);
+      if (!asset?.filePath || asset.missing || manager.manage("status").session !== session) throw Error("MEDIA_OFFLINE");
+      shell.showItemInFolder(asset.filePath);
+      return {};
+    }
+    if (command.op === "play") return previews.play(command.view, command.id);
+    if (command.op === "copyImage" || command.op === "saveOriginal") {
+      const { view, id } = command;
+      const item = manager.exportResource(view, id);
+      if (command.op === "copyImage") {
+        if (item.kind !== "image" || item.bytes > 64 * 1024 * 1024) throw Error("INVALID_IMAGE");
+        const fd = openCheckedOriginal(item.file, item.stat);
+        const stream = fs.createReadStream(item.file, { fd, signal: item.signal, end: item.bytes - 1 });
+        const image = nativeImage.createFromBuffer(Buffer.concat(await stream.toArray()));
+        if (image.isEmpty() || manager.exportResource(view, id).stamp !== item.stamp) throw Error("INVALID_IMAGE");
+        clipboard.writeImage(image);
+        return {};
+      }
+      const result = await dialog.showSaveDialog(mainWindow, {
+        defaultPath: path.basename(item.file), filters: [{ name: item.format.toUpperCase(), extensions: [item.format] }],
+      });
+      if (result.canceled || !result.filePath) return {};
+      const name = path.basename(result.filePath);
+      const dir = fs.realpathSync(path.dirname(result.filePath));
+      rejectGallery(dir, true);
+      const file = path.join(dir, name);
+      if (!validRootSegment(name) || path.extname(name).toLowerCase() !== "." + item.format ||
+          overlapsInternal(file) || manager.exportResource(view, id).stamp !== item.stamp) throw Error("INVALID_EXPORT");
+      const fd = openCheckedOriginal(item.file, item.stat);
+      const input = fs.createReadStream(item.file, { fd, end: item.bytes - 1 });
+      // Publish only to a new file. A cancelled export must never remove an
+      // existing destination, or a replacement created after the stream closed.
+      const output = fs.createWriteStream(file, { flags: "wx" });
+      let created: fs.BigIntStats | undefined;
+      output.once("open", destination => {
+        try { created = fs.fstatSync(destination, { bigint: true }); }
+        catch (error) { output.destroy(error as Error); }
+      });
+      try {
+        await pipeline(input, output, { signal: item.signal });
+        if (output.bytesWritten !== item.bytes || manager.exportResource(view, id).stamp !== item.stamp)
+          throw Error("RESOURCE_CHANGED");
+      } catch (error) {
+        const partial = await fs.promises.lstat(file, { bigint: true }).catch(() => null);
+        if (created && created.ino && partial?.dev === created.dev && partial.ino === created.ino &&
+            partial.size === BigInt(output.bytesWritten)) await fs.promises.unlink(file).catch(() => {});
+        throw error;
+      }
+      return {};
+    }
+    let files: string[] = [];
+    if (command.op === "files" || command.op === "folder") {
+      if (selectingGallery) throw Error("GALLERY_BUSY");
+      selectingGallery = true;
+      try {
+        const result = await dialog.showOpenDialog(mainWindow, command.op === "folder"
+          ? { properties: ["openDirectory"] }
+          : { properties: ["openFile", "multiSelections"], filters: [{ name: "Island", extensions: galleryFormats }] });
+        requireStorage();
+        requireMainFrame(event);
+        if (!result.canceled) files = result.filePaths;
+      } finally { selectingGallery = false; }
+    } else if (command.op === "drop") {
+      if (!Array.isArray(dropped) || !dropped.every(file => typeof file === "string")) throw Error("INVALID_DROP");
+      files = dropped;
+    }
+    return manager.media(session, command, files);
+  });
+  ipcMain.handle("gallery:manage", async (event, action) => {
+    if (!mainWindow || !["status", "create", "open", "disconnect", "reconnect", "relocate", "switchCreate", "switchOpen"].includes(action))
+      throw Error("INVALID_GALLERY_REQUEST");
+    if (action === "status") return manager.manage("status");
+    if (selectingGallery) return { ...manager.manage("status"), actionIssue: "taskBusy" };
+    if (["create", "open", "relocate", "switchCreate", "switchOpen"].includes(action)) {
+      selectingGallery = true;
+      try {
+        const result = await dialog.showOpenDialog(mainWindow, { properties: ["openDirectory"] });
+        requireStorage();
+        requireMainFrame(event);
+        if (result.canceled) return { ...manager.manage("status"), cancelled: true };
+        return manager.manage(action, result.filePaths[0]);
+      } finally {
+        selectingGallery = false;
+      }
+    }
+    return manager.manage(action);
+  });
   ipcMain.handle("vault:create-managed", async (_e, name: string, mode: "new" | "register" | "copy") => {
     if (!activeRoot || !managedSettings || !mainWindow || typeof name !== "string") throw new Error("INVALID_LIBRARY");
     const target = managedSettings.library(name.trim());
@@ -1777,9 +1924,17 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     return target;
   });
 
-  ipcMain.handle("vault:set-path", (_e, vaultPath: string) => ensureVaultIndex(vaultPath));
+  ipcMain.handle("vault:set-path", async (_e, vaultPath: string, refresh?: boolean) => {
+    if (refresh === true) {
+      requireNoteVaultRoot(vaultPath);
+      vaultScanDone.delete(normalizePathKey(vaultPath));
+    }
+    const count = await ensureVaultIndex(vaultPath);
+    if (refresh === true) mainWindow?.webContents.send("vault:updated", vaultPath);
+    return count;
+  });
 
-  function objectScope(location: FileObjectLocation, ref?: FileObjectRef, all = false): Scope | null {
+  function objectScope(location: FileObjectLocation, allRoots = false): Scope | null {
     if (!location || typeof location.root !== "string" || typeof location.path !== "string") return null;
     const { kind } = location;
     if (kind !== "note" && kind !== "canvas" && kind !== "pdf") return null;
@@ -1796,7 +1951,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     };
     return {
       kind,
-      roots: roots.filter(root => (all || ref || normalizePathKey(root) === normalizePathKey(location.root)) && allowed(root, root)),
+      roots: roots.filter(root => (allRoots || normalizePathKey(root) === normalizePathKey(location.root)) && allowed(root, root)),
       allowed,
       title: (root, file) => kind === "pdf"
         ? findPdfDocumentByRelPath(root, path.relative(root, file).split(path.sep).join("/"))?.title
@@ -1805,7 +1960,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   }
 
   function relationScope(kind: FileObjectKind) {
-    const scope = objectScope({ kind, root: "", path: "" }, undefined, true);
+    const scope = objectScope({ kind, root: "", path: "" }, true);
     if (!scope) throw Error("OBJECT_KIND");
     return scope;
   }
@@ -1821,7 +1976,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     }));
     if (access !== relationScopeRevision() || topology !== scanTopologyVersion) throw Error("STALE_QUERY");
     const result = await queryRelations(target, rebuild === true, relationScope,
-      () => listCanvasFiles());
+      () => listCanvasFiles(), mediaEndpoint);
     if (access !== relationScopeRevision() || topology !== scanTopologyVersion) throw Error("STALE_QUERY");
     if (process.env.ISLAND_RELATION_STATS) console.info("[relations] request", {
       rebuild, ms: performance.now() - started,
@@ -1834,25 +1989,28 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   });
 
   ipcMain.handle("objects:relate", async (_event, a: string, b: string, remove: boolean) => {
-    if (typeof remove !== "boolean" || !await relationResolver(relationScope).validPair([a, b])) throw Error("INVALID_RELATION");
+    if (typeof remove !== "boolean" || !await relationResolver(relationScope, mediaEndpoint).validPair([a, b])) throw Error("INVALID_RELATION");
     return changeRelation(a, b, remove);
   });
 
-  ipcMain.handle("objects:resolve-file", (_event, location: FileObjectLocation, ref?: FileObjectRef) => {
-    const scope = objectScope(location, ref);
+  function resolveLocalFile(location: FileObjectLocation, ref?: LocalFileObjectRef) {
+    // A location alone is scoped to its root. An identified file can outlive its hint.
+    const scope = objectScope(location, ref !== undefined);
     return scope && resolvePublicFile(scope, location.path, ref);
-  });
+  }
 
-  ipcMain.handle("objects:copy-link", async (_event, location: FileObjectLocation, ref?: FileObjectRef) => {
-    const scope = objectScope(location, ref);
-    if (!scope) return null;
-    const file = await resolvePublicFile(scope, location.path, ref);
+  ipcMain.handle("objects:resolve-file", (_event, location: FileObjectLocation, ref?: LocalFileObjectRef) =>
+    resolveLocalFile(location, ref));
+
+  ipcMain.handle("objects:copy-link", async (_event, location: FileObjectLocation, ref?: LocalFileObjectRef) => {
+    const file = await resolveLocalFile(location, ref);
     if (!file) return null;
-    return publishLink(objectScope(file, file.ref)!, file);
+    const scope = objectScope(file, true);
+    return scope && publishLink(scope, file);
   });
 
-  ipcMain.handle("objects:follow-link", (_event, ref: FileObjectRef) => {
-    const scope = objectScope({ kind: ref?.kind, root: "", path: "" }, ref);
+  ipcMain.handle("objects:follow-link", (_event, ref: PortableFileObjectRef) => {
+    const scope = objectScope({ kind: ref?.kind, root: "", path: "" }, true);
     return scope && followLink(scope, ref);
   });
 
@@ -2721,18 +2879,99 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   });
 
   // PDF library
+  ipcMain.handle("resource:stat", (_e, location: FileObjectLocation) => {
+    const { root, kind } = location;
+    const file = path.normalize(location.path);
+    if (kind === "note") {
+      requireNoteVaultRoot(root);
+      requireUnlocked(root);
+      const owner = findOwningNoteVault(file);
+      if (!owner || normalizePathKey(owner) !== normalizePathKey(root) || !file.endsWith(".md") ||
+          path.relative(root, file).split(path.sep).some(segment => segment.startsWith("."))) throw Error("INVALID_NOTE");
+    } else if (kind === "canvas") {
+      if (normalizePathKey(assertCanvasFile(file)) !== normalizePathKey(root)) throw Error("INVALID_CANVAS");
+    } else if (kind === "pdf" && pdfRepo.activeRoot && normalizePathKey(root) === normalizePathKey(pdfRepo.activeRoot)) {
+      const doc = findPdfDocumentByRelPath(root, path.relative(root, file).split(path.sep).join("/"));
+      if (!doc || !pdfRepo.resolveDocument(doc.id) || normalizePathKey(doc.path) !== normalizePathKey(file)) throw Error("PDF_NOT_FOUND");
+    } else throw Error("INVALID_RESOURCE");
+    requireStorage().relative(file);
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.nlink !== 1) throw Error("INVALID_RESOURCE");
+    const tags = kind === "note" && !isPrivateVault(root) ? getNoteBriefsByPaths(root, [file])[0]?.tags : undefined;
+    return { bytes: stat.size, createdAt: stat.birthtime.toISOString(), modifiedAt: stat.mtime.toISOString(), tags };
+  });
+
+  ipcMain.handle("pdf:rename", (_e, id: number, expected: string, name: string) => {
+    const doc = pdfRepo.resolveDocument(id);
+    const root = pdfRepo.activeRoot;
+    if (!doc || !root || !isSamePath(path.normalize(expected), doc.path)) throw Error("PDF_NOT_FOUND");
+    if (typeof name !== "string" || !validRootSegment(name) || name.includes("/") || name.startsWith(".") ||
+        name.trim() !== name) throw Error("INVALID_NAME");
+    const file = path.join(path.dirname(doc.path), name + path.extname(doc.path));
+    const rel = path.relative(root, file).split(path.sep).join("/");
+    requireStorage().relative(doc.path);
+    requireStorage().relative(file);
+    if (doc.path === file) return getPdfDocument(id);
+    if (fs.existsSync(file) && !isSamePath(file, doc.path)) throw Error("RESOURCE_CONFLICT");
+    prepareLinkedEdit(root, doc.path);
+    pdfRepo.invalidateScanForPath(doc.path);
+    const move = (from: string, to: string) =>
+      renameVaultFile<PdfCollectionsFile>(root, from, to, "pdf-collections.json", renamePdfCollectionPath);
+    move(doc.path, file);
+    try {
+      renamePdfInDb(id, doc.path, file, rel, name);
+    } catch (error) {
+      move(file, doc.path);
+      throw error;
+    }
+    trackLinkedFile(root, file);
+    relationsChanged();
+    mainWindow?.webContents.send("pdf:updated", root);
+    return getPdfDocument(id);
+  });
+
   ipcMain.handle("pdf:get-state", () => pdfRepo.getState());
 
-  ipcMain.handle("pdf:import-managed", async () => {
-    if (!activeRoot || !mainWindow) throw new Error("NO_ROOT");
-    const picked = await dialog.showOpenDialog(mainWindow, {
-      properties: ["openFile", "multiSelections"], filters: [{ name: "PDF", extensions: ["pdf"] }],
+  // Only the native picker can supply paths. Confirmation consumes a single-use plan.
+  let pdfPlan: { token: string; root: NonNullable<typeof activeRoot>; files: Awaited<ReturnType<typeof preparePdfSources>> } | undefined;
+  ipcMain.handle("pdf:prepare-import", async (event, mode: "files" | "folder" | "drop", dropped: string[]) => {
+    requireMainFrame(event);
+    const root = activeRoot;
+    if (!root || !mainWindow) throw new Error("NO_ROOT");
+    pdfPlan = undefined;
+    let sources: string[];
+    if (mode === "drop") sources = await droppedPdfSources(root, dropped);
+    else {
+      if (mode !== "files" && mode !== "folder") throw Error("INVALID_SOURCE");
+      const picked = await dialog.showOpenDialog(mainWindow, mode === "folder"
+        ? { properties: ["openDirectory"] }
+        : { properties: ["openFile", "multiSelections"], filters: [{ name: "PDF", extensions: ["pdf"] }] });
+      if (picked.canceled) return null;
+      sources = mode === "folder" ? await listPdfSources(root, picked.filePaths[0]) : picked.filePaths;
+    }
+    requireMainFrame(event);
+    const files = await preparePdfSources(root, sources);
+    if (root !== activeRoot) throw Error("STALE_PLAN");
+    const token = randomUUID();
+    if (files.length) pdfPlan = { token, root, files };
+    return { token, count: files.length };
+  });
+
+  ipcMain.handle("pdf:import-managed", async (event, token: string, cancel: boolean) => {
+    const owner = requireMainFrame(event);
+    const plan = pdfPlan;
+    if (!plan || plan.token !== token || plan.root !== activeRoot) throw Error("STALE_PLAN");
+    pdfPlan = undefined;
+    if (cancel) return [];
+    let last = 0;
+    const imported = await copyPdfs(plan.root, plan.files, processed => {
+      if (processed !== plan.files.length && Date.now() - last < 100) return;
+      last = Date.now();
+      if (owner === mainWindow && !owner.isDestroyed()) owner.webContents.send("pdf:import-progress", token, processed);
     });
-    if (picked.canceled) return 0;
-    const count = await copyPdfs(activeRoot, picked.filePaths);
     meter.invalidate();
     await pdfRepo.rescan();
-    return count;
+    return imported;
   });
 
   ipcMain.handle("pdf:open-repo", async (_e, repoPath: string) => {
@@ -2755,22 +2994,31 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     return { coverVersion: updatePdfCover(id, "auto", pageCount) };
   });
 
-  ipcMain.handle("pdf:choose-cover", async (_e, id: number) => {
-    const doc = pdfRepo.resolveDocument(id);
-    if (!doc || !mainWindow) return null;
-    const isCurrent = pdfRepo.captureActivation();
+  let pickedCover: { id: number; token: string; bytes: Buffer; current: () => boolean } | undefined;
+  const pickCover = async (id: number) => {
+    if (!pdfRepo.resolveDocument(id) || !mainWindow) return null;
+    const current = pdfRepo.captureActivation();
     const result = await dialog.showOpenDialog(mainWindow, {
       properties: ["openFile"],
       title: "Select Cover Image",
       filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "bmp"] }],
     });
-    if (result.canceled || result.filePaths.length === 0 || !isCurrent() || !pdfRepo.resolveDocument(id)) return null;
+    if (result.canceled || !result.filePaths.length || !current() || !pdfRepo.resolveDocument(id)) return null;
     const image = nativeImage.createFromPath(result.filePaths[0]);
-    if (image.isEmpty()) return null;
-    const resized = image.resize({ width: 480 });
+    if (image.isEmpty()) throw Error("INVALID_COVER");
+    const token = randomUUID();
+    pickedCover = { id, token, current, bytes: image.resize({ width: 480 }).toJPEG(85) };
+    return token;
+  };
+  ipcMain.handle("pdf:pick-cover", (_e, id: number) => pickCover(id));
+  ipcMain.handle("pdf:choose-cover", async (_e, id: number, draft?: string) => {
+    const token = draft ?? await pickCover(id);
+    if (!token) return null;
+    if (!pickedCover || pickedCover.token !== token || pickedCover.id !== id ||
+        !pickedCover.current() || !pdfRepo.resolveDocument(id)) throw Error("INVALID_COVER");
     const file = pdfCoverFile(id, true);
     const temporary = file + "." + randomUUID() + ".tmp";
-    fs.writeFileSync(temporary, resized.toJPEG(85), {flag:"wx",flush:true});
+    fs.writeFileSync(temporary, pickedCover.bytes, {flag:"wx",flush:true});
     const relative = requireStorage().relative(file);
     fs.renameSync(temporary,file);
     return { coverVersion: setPdfCustomCover(id, relative) };
@@ -3176,8 +3424,70 @@ function pdfCorsHeaders(): Record<string, string> {
   };
 }
 
-// pdf-doc://doc/<docId> — streams a PDF from disk with HTTP range support so
-// pdf.js can page through large files without loading them into memory.
+function openCheckedOriginal(file: string, expected: fs.BigIntStats) {
+  const fd = fs.openSync(file, "r");
+  try {
+    const actual = fs.fstatSync(fd, { bigint: true });
+    if (!actual.isFile() || actual.nlink !== 1n || actual.dev !== expected.dev || actual.ino !== expected.ino ||
+        actual.size !== expected.size || actual.mtimeNs !== expected.mtimeNs) throw Error("RESOURCE_CHANGED");
+  } catch (error) {
+    fs.closeSync(fd);
+    throw error;
+  }
+  return fd;
+}
+
+// The caller owns authorization. Keep the queue byte-bounded even for large videos.
+function rangedFile(request: Request, file: string, size: number, mime: string, extra: Record<string, string>,
+  signal?: AbortSignal, expected?: fs.BigIntStats) {
+  let start = 0;
+  let end = size - 1;
+  let partial = false;
+  const range = request.headers.get("range");
+  if (range) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+    if (!match || (match[1] === "" && match[2] === "")) {
+      return new Response("range not satisfiable", {
+        status: 416,
+        headers: { ...extra, "content-range": `bytes */${size}` },
+      });
+    }
+    if (match[1] === "") {
+      start = Math.max(0, size - Number(match[2]));
+    } else {
+      start = Number(match[1]);
+      if (match[2] !== "") end = Math.min(size - 1, Number(match[2]));
+    }
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) {
+      return new Response("range not satisfiable", {
+        status: 416,
+        headers: { ...extra, "content-range": `bytes */${size}` },
+      });
+    }
+    partial = true;
+  }
+
+  const headers: Record<string, string> = {
+    ...extra,
+    "content-type": mime,
+    "accept-ranges": "bytes",
+    "cache-control": "no-store",
+    "content-length": String(end - start + 1),
+  };
+  if (partial) headers["content-range"] = `bytes ${start}-${end}/${size}`;
+
+  // Pin the checked gallery file before handing it to the asynchronous stream.
+  let fd: number | undefined;
+  if (expected) {
+    signal?.throwIfAborted();
+    fd = openCheckedOriginal(file, expected);
+  }
+  const stream = Readable.toWeb(fs.createReadStream(file, { start, end, signal, fd }), {
+    strategy: { highWaterMark: 512 * 1024, size: chunk => chunk.byteLength },
+  }) as unknown as ReadableStream<Uint8Array>;
+  return new Response(stream, { status: partial ? 206 : 200, headers });
+}
+
 function registerPdfProtocol(): void {
   protocol.handle("pdf-doc", async (request) => {
     try {
@@ -3202,44 +3512,7 @@ function registerPdfProtocol(): void {
         });
       }
 
-      let start = 0;
-      let end = size - 1;
-      let partial = false;
-      const range = request.headers.get("range");
-      if (range) {
-        const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
-        if (!match || (match[1] === "" && match[2] === "")) {
-          return new Response("range not satisfiable", {
-            status: 416,
-            headers: { ...pdfCorsHeaders(), "content-range": `bytes */${size}` },
-          });
-        }
-        if (match[1] === "") {
-          start = Math.max(0, size - Number(match[2]));
-        } else {
-          start = Number(match[1]);
-          if (match[2] !== "") end = Math.min(size - 1, Number(match[2]));
-        }
-        if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) {
-          return new Response("range not satisfiable", {
-            status: 416,
-            headers: { ...pdfCorsHeaders(), "content-range": `bytes */${size}` },
-          });
-        }
-        partial = true;
-      }
-
-      const headers: Record<string, string> = {
-        ...pdfCorsHeaders(),
-        "content-type": "application/pdf",
-        "accept-ranges": "bytes",
-        "cache-control": "no-store",
-        "content-length": String(end - start + 1),
-      };
-      if (partial) headers["content-range"] = `bytes ${start}-${end}/${size}`;
-
-      const stream = Readable.toWeb(fs.createReadStream(doc.path, { start, end })) as unknown as ReadableStream<Uint8Array>;
-      return new Response(stream, { status: partial ? 206 : 200, headers });
+      return rangedFile(request, doc.path, size, "application/pdf", pdfCorsHeaders());
     } catch {
       return new Response("error", { status: 500, headers: pdfCorsHeaders() });
     }
@@ -3323,6 +3596,7 @@ function configureUserDataProfile(): void {
 configureUserDataProfile();
 
 let activeRoot: DataRoot | undefined;
+let gallery: Gallery | undefined;
 let managedSettings: ManagedSettings | undefined;
 let attachments: AttachmentService;
 let startupWindow: BrowserWindow | undefined;
@@ -3358,6 +3632,7 @@ function requireStorage() {
     return activeRoot;
   } catch (error) {
     lost = true;
+    gallery?.close();
     stopSources();
     void mobileSync.enable(false);
     dialog.showErrorBox("Island", nativeLabels()["root.missing"]);
@@ -3369,10 +3644,11 @@ async function selectDatabase(): Promise<string> {
   const profile = app.getPath("userData");
   let state: RootState = "choose";
   let pointer: ReturnType<typeof readPointer> = null;
-  function attempt(dir: string, create: boolean) {
+  function attempt(dir: string, create: boolean, selected = false) {
     let candidate: DataRoot | undefined;
     try {
       candidate = new DataRoot(dir, profile);
+      if (selected) rejectGallery(candidate.root, true);
       const file = candidate.open(create, app.getVersion(), pointer?.id);
       activeRoot = candidate;
       return file;
@@ -3429,7 +3705,7 @@ async function selectDatabase(): Promise<string> {
         else if ((state === "missing" && action === "relocate") ||
           ((state === "choose" || state === "failed") && (action === "create" || action === "open"))) {
           const result = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
-          if (!result.canceled && !win.isDestroyed()) file = attempt(result.filePaths[0], action === "create");
+          if (!result.canceled && !win.isDestroyed()) file = attempt(result.filePaths[0], action === "create", true);
         }
         if (file) start(file);
         return state;
@@ -3445,11 +3721,13 @@ async function selectDatabase(): Promise<string> {
 
 async function shutdown() {
   stopping = true;
+  gallery?.cancelImport();
   stopSources();
   destroyTray();
   await mobileSync.enable(false);
   await closeFileSearch();
   while (inFlight.size) await Promise.allSettled([...inFlight]);
+  gallery?.close();
   await Promise.allSettled([...vaultScanInFlight.values()]);
   await lockAllVaults();
   activeRoot?.check();

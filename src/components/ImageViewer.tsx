@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useMediaControls, useMediaFullscreen, type MediaScreen } from "../lib/useMediaViewer";
+import type { MenuItem } from "./ContextMenu";
+import { menuIcon } from "../lib/objectLinks";
+import { Maximize, Minimize, RotateCw, RotateCcw, Square, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import MediaViewerStage from "./MediaViewerStage";
 import Modal from "./Modal";
 import Button from "./Button";
 import TideLoader from "./TideLoader";
@@ -15,12 +19,19 @@ export interface ViewerImage {
 export interface ImageViewerProps {
   open: boolean;
   images: ViewerImage[];
+  /** A paged caller supplies only the loaded window, with a global controlled index. */
+  sequence?: { start: number; total: number };
   /** Controlled index; single-image callers pass 0. */
   index: number;
   onIndexChange: (index: number) => void;
   onClose: () => void;
   /** Defaults to the shared "View image" label. */
   title?: string;
+  /** GalleryViewer owns the dialog and retains the outgoing stage until ready. */
+  screen?: MediaScreen;
+  active?: boolean;
+  menuItems?: MenuItem[];
+  onStageReady?: () => void;
 }
 
 interface NaturalSize {
@@ -46,19 +57,22 @@ const KEY_PAN_STEP = 40;
 export default function ImageViewer({
   open,
   images,
+  sequence,
   index,
   onIndexChange,
   onClose,
   title,
+  screen, active = true, menuItems,
+  onStageReady,
 }: ImageViewerProps) {
   const { t } = useT();
   const hintId = useId();
   // Callers collapse their index to 0 (or drop the image list) the moment they
   // close, but the dialog keeps rendering through its exit animation — so keep
   // showing whatever was last open instead of snapping to the first picture.
-  const lastViewRef = useRef({ images, index });
-  if (open) lastViewRef.current = { images, index };
-  const view = open ? { images, index } : lastViewRef.current;
+  const lastViewRef = useRef({ images, index, sequence });
+  if (open) lastViewRef.current = { images, index, sequence };
+  const view = open ? { images, index, sequence } : lastViewRef.current;
 
   // A fresh open starts fitted; closing must not disturb the picture that is
   // still fading out, so `open` feeds the reset key only on its rising edge.
@@ -67,11 +81,11 @@ export default function ImageViewer({
   if (open && !wasOpenRef.current) openKeyRef.current += 1;
   wasOpenRef.current = open;
 
-  const total = view.images.length;
+  const total = view.sequence?.total ?? view.images.length;
   const safeIndex = total === 0 ? 0 : Math.min(Math.max(view.index, 0), total - 1);
-  const current = view.images[safeIndex];
+  const current = view.images[safeIndex - (view.sequence?.start ?? 0)];
 
-  const [bindStageSize, size] = useElementSize<HTMLDivElement>();
+  const [bindStageSize, size] = useElementSize<HTMLDivElement>({ measureOnMount: !!onStageReady });
   const stageElRef = useRef<HTMLDivElement | null>(null);
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
 
@@ -82,10 +96,21 @@ export default function ImageViewer({
   const natural = loaded && loaded.src === current?.src ? loaded : null;
   const failed = failedSrc !== null && failedSrc === current?.src;
 
+  useLayoutEffect(() => {
+    if (failed || (natural && size.width && size.height)) onStageReady?.();
+  }, [natural, failed, size, onStageReady]);
+
+  const local = useMediaFullscreen(!screen && open);
+  const display = screen ?? local;
+  const key = `${current?.src ?? ""}#${safeIndex}#${openKeyRef.current}`;
+  const controls = useMediaControls(stageElRef, display, display.fullscreen, active && open, key, menuItems);
+  const [angle, setAngle] = useState(0);
+  useLayoutEffect(() => setAngle(0), [key]);
+  const rotate = (delta: number) => setAngle(value => (value + delta + 360) % 360);
   const zoom = useImageZoom({
     viewport: size,
-    image: natural,
-    resetKey: `${current?.src ?? ""}#${safeIndex}#${openKeyRef.current}`,
+    image: natural && angle % 180 ? { width: natural.height, height: natural.width } : natural,
+    resetKey: key + "#" + angle,
   });
 
   const bindStage = useCallback(
@@ -121,7 +146,7 @@ export default function ImageViewer({
   const dragRef = useRef<DragState | null>(null);
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || controls.menuOpen) return;
     if ((event.target as Element).closest("button")) return;
     if (!zoom.isZoomed) return;
     event.currentTarget.focus();
@@ -159,7 +184,21 @@ export default function ImageViewer({
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === "Escape" && display.fullscreen && !controls.menuOpen) {
+      event.preventDefault();
+      void display.toggleFullscreen();
+      return;
+    }
+    if (controls.menuOpen || event.metaKey || event.ctrlKey || event.altKey) return;
+    controls.reveal();
+    if (event.key.toLowerCase() === "f" || event.key === "1" || event.key.toLowerCase() === "r") {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (event.key === "1") zoom.actualSize();
+      else if (event.key.toLowerCase() === "r") rotate(event.shiftKey ? -90 : 90);
+      else void display.toggleFullscreen();
+      return;
+    }
     if (event.key === "+" || event.key === "=") {
       event.preventDefault();
       zoom.zoomBy(1.25);
@@ -192,155 +231,122 @@ export default function ImageViewer({
 
   if (!current) return null;
 
-  const showNav = total > 1;
-  // `.theme-hover` (added by ghost Buttons) forces `position: relative`, so the
-  // floating chrome lives on a wrapper instead of the Button itself.
-  const navClass =
-    "absolute top-1/2 z-10 -translate-y-1/2 rounded-control border border-line bg-surface/90 shadow-popover backdrop-blur";
+  const stage = (
+    <div ref={local.frame} className="relative flex h-full min-h-0 flex-col bg-base">
+      <div
+        ref={bindStage}
+        role="region"
+        aria-label={t["imageViewer.stage"]}
+        aria-describedby={hintId}
+        tabIndex={0}
+        onContextMenu={controls.onContextMenu}
+        onPointerMoveCapture={controls.reveal}
+        onPointerDownCapture={controls.reveal}
+        onFocus={controls.reveal}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onDoubleClick={onDoubleClick}
+        onKeyDown={onKeyDown}
+        onDragStart={(event) => event.preventDefault()}
+        className={`relative min-h-0 flex-1 touch-none select-none overflow-hidden focus:outline-none ${
+          controls.hide ? "cursor-none" : zoom.isZoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
+        }`}
+      >
+        <img
+          src={current.src}
+          alt={current.alt ?? ""}
+          draggable={false}
+          onLoad={(event) =>
+            setLoaded({
+              src: current.src,
+              width: event.currentTarget.naturalWidth,
+              height: event.currentTarget.naturalHeight,
+            })
+          }
+          onError={() => setFailedSrc(current.src)}
+          style={{ ...zoom.style, width: natural?.width, height: natural?.height,
+            transform: `${zoom.style.transform} rotate(${angle}deg)` }}
+          className={`absolute left-1/2 top-1/2 max-h-none max-w-none ${onStageReady ? "" : "transition-opacity"} will-change-transform ${
+            natural ? "opacity-100" : "opacity-0"
+          }`}
+        />
 
+        {!natural && !failed && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-muted">
+            <TideLoader />
+          </div>
+        )}
+        {failed && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-caption text-muted">
+            {t["imageViewer.loadFailed"]}
+          </div>
+        )}
+
+        {controls.menu([
+          { label: t["media.actual"], icon: menuIcon(Square), shortcut: "1", onClick: zoom.actualSize },
+          { label: t["imageViewer.reset"], icon: menuIcon(Maximize2), shortcut: "0", onClick: zoom.reset },
+          { label: t["media.clockwise"], icon: menuIcon(RotateCw), shortcut: "R", onClick: () => rotate(90) },
+          { label: t["media.counterclockwise"], icon: menuIcon(RotateCcw), shortcut: "Shift+R", onClick: () => rotate(-90) },
+        ])}
+        <MediaViewerStage hidden={controls.hide} index={safeIndex} total={total} go={go}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title={t["imageViewer.zoomOut"]}
+            aria-label={t["imageViewer.zoomOut"]}
+            onClick={() => zoom.zoomBy(1 / 1.25)}
+          >
+            <ZoomOut size={16} />
+          </Button>
+          <span className="min-w-12 text-center text-caption tabular-nums text-secondary">
+            {zoom.percent}%
+          </span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title={t["imageViewer.zoomIn"]}
+            aria-label={t["imageViewer.zoomIn"]}
+            onClick={() => zoom.zoomBy(1.25)}
+          >
+            <ZoomIn size={16} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title={t["imageViewer.reset"]}
+            aria-label={t["imageViewer.reset"]}
+            onClick={zoom.reset}
+          >
+            <Maximize2 size={16} />
+          </Button>
+          <Button variant="ghost" size="icon-sm" title={t["media.actual"]} aria-label={t["media.actual"]}
+            onClick={zoom.actualSize}>1:1</Button>
+          <Button variant="ghost" size="icon-sm" title={t["media.clockwise"]} aria-label={t["media.clockwise"]}
+            onClick={() => rotate(90)}><RotateCw size={16} /></Button>
+          <Button variant="ghost" size="icon-sm" title={controls.screenLabel} aria-label={controls.screenLabel}
+            onClick={display.toggleFullscreen}>{display.fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}</Button>
+        </MediaViewerStage>
+
+        <span id={hintId} className="sr-only">
+          {t["imageViewer.hint"]}
+        </span>
+      </div>
+    </div>
+  );
+  if (onStageReady) return stage;
   return (
     <Modal
       open={open}
       onClose={onClose}
       title={title ?? t["imageViewer.title"]}
       variant="media"
+      closeOnEscape={!local.fullscreen}
       scrollFade={false}
       initialFocusRef={stageElRef}
     >
-      <div className="relative flex h-full min-h-0 flex-col bg-base">
-        <div
-          ref={bindStage}
-          role="region"
-          aria-label={t["imageViewer.stage"]}
-          aria-describedby={hintId}
-          tabIndex={0}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-          onDoubleClick={onDoubleClick}
-          onKeyDown={onKeyDown}
-          onDragStart={(event) => event.preventDefault()}
-          className={`relative min-h-0 flex-1 touch-none select-none overflow-hidden focus:outline-none ${
-            zoom.isZoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
-          }`}
-        >
-          <img
-            src={current.src}
-            alt={current.alt ?? ""}
-            draggable={false}
-            onLoad={(event) =>
-              setLoaded({
-                src: current.src,
-                width: event.currentTarget.naturalWidth,
-                height: event.currentTarget.naturalHeight,
-              })
-            }
-            onError={() => setFailedSrc(current.src)}
-            style={zoom.style}
-            className={`absolute left-1/2 top-1/2 max-h-none max-w-none transition-opacity will-change-transform ${
-              natural ? "opacity-100" : "opacity-0"
-            }`}
-          />
-
-          {!natural && !failed && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-muted">
-              <TideLoader />
-            </div>
-          )}
-          {failed && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-caption text-muted">
-              {t["imageViewer.loadFailed"]}
-            </div>
-          )}
-
-          {showNav && (
-            <>
-              <div className={`${navClass} left-3`}>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title={t["imageViewer.previous"]}
-                  aria-label={t["imageViewer.previous"]}
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onDoubleClick={(event) => event.stopPropagation()}
-                  onClick={() => go(-1)}
-                >
-                  <ChevronLeft size={18} />
-                </Button>
-              </div>
-              <div className={`${navClass} right-3`}>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title={t["imageViewer.next"]}
-                  aria-label={t["imageViewer.next"]}
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onDoubleClick={(event) => event.stopPropagation()}
-                  onClick={() => go(1)}
-                >
-                  <ChevronRight size={18} />
-                </Button>
-              </div>
-            </>
-          )}
-
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-            <div
-              data-glass-surface
-              className="pointer-events-auto flex items-center gap-1 rounded-control border border-line bg-surface px-1.5 py-1 shadow-popover"
-              onPointerDown={(event) => event.stopPropagation()}
-              onDoubleClick={(event) => event.stopPropagation()}
-            >
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title={t["imageViewer.zoomOut"]}
-                aria-label={t["imageViewer.zoomOut"]}
-                onClick={() => zoom.zoomBy(1 / 1.25)}
-              >
-                <ZoomOut size={16} />
-              </Button>
-              <span className="min-w-12 text-center text-caption tabular-nums text-secondary">
-                {zoom.percent}%
-              </span>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title={t["imageViewer.zoomIn"]}
-                aria-label={t["imageViewer.zoomIn"]}
-                onClick={() => zoom.zoomBy(1.25)}
-              >
-                <ZoomIn size={16} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title={t["imageViewer.reset"]}
-                aria-label={t["imageViewer.reset"]}
-                onClick={zoom.reset}
-              >
-                <Maximize2 size={16} />
-              </Button>
-              {showNav && (
-                <span
-                  aria-live="polite"
-                  aria-atomic="true"
-                  className="ml-1 min-w-10 text-center text-caption tabular-nums text-secondary"
-                >
-                  {t["imageViewer.counter"]
-                    .replace("{current}", String(safeIndex + 1))
-                    .replace("{total}", String(total))}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <span id={hintId} className="sr-only">
-            {t["imageViewer.hint"]}
-          </span>
-        </div>
-      </div>
+      {stage}
     </Modal>
   );
 }

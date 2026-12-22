@@ -1,6 +1,7 @@
 import Collapse from "../Collapse";
 import { type queryToday } from "../../lib/objectViews";
-import { useRef, useState } from "react";
+import { useGrowth } from "./GrowthProvider";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ChevronRight, Trash2 } from "lucide-react";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
@@ -34,6 +35,13 @@ const GROUP_KEYS = ["overdue", "today", "soon", "later", "undated"] as const;
 function QuickAddTask({ today, onChanged }: { today: Props["result"]["today"]; onChanged: Props["onChanged"] }) {
   const { t } = useT();
   const showToast = useToast();
+  const { quickCapture, setQuickCapture } = useGrowth();
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!quickCapture) return;
+    input.current?.focus();
+    setQuickCapture(false);
+  }, [quickCapture, setQuickCapture]);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -57,7 +65,7 @@ function QuickAddTask({ today, onChanged }: { today: Props["result"]["today"]; o
   };
 
   return (
-    <Input
+    <Input ref={input}
       className="w-full min-w-0"
       value={title}
       aria-busy={busy}

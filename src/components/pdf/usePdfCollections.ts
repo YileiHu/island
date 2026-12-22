@@ -38,7 +38,7 @@ export function usePdfCollections(repoPath: string, repoExists: boolean) {
 
   const selectionKey = librarySelectionKey("pdf", repoPath);
 
-  const { schedule: schedulePersist, flush: flushPersist } = useDebouncedPersist({
+  const { schedule: schedulePersist, settle, flush: flushPersist } = useDebouncedPersist({
     onError: () => showToast(t["pdf.saveFailed"], "error"),
   });
 
@@ -244,6 +244,7 @@ export function usePdfCollections(repoPath: string, repoExists: boolean) {
 
   return {
     collections: loaded ? collections : [],
+    flushCollections: settle, setCollections,
     selectedId: loaded ? selectedId : null,
     selected: loaded ? selected : null,
     loaded,

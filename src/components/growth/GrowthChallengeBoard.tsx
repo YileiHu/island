@@ -12,7 +12,7 @@ import {
   Trophy,
 } from "lucide-react";
 import Button from "../Button";
-import { ToolbarRelationsButton, ToolbarEditButton } from "../ToolbarControls";
+import { ToolbarPropertiesButton, ToolbarEditButton } from "../ToolbarControls";
 import DashedCard from "../DashedCard";
 import ItemRow from "../ItemRow";
 import { useElementSize } from "../useElementSize";
@@ -142,7 +142,7 @@ export default function GrowthChallengeBoard({
   onNewArtifact,
   onDeleteArtifact,
 }: Props) {
-  const { showRelations, recordMenu } = useObjectActions();
+  const { recordMenu } = useObjectActions();
   const { t } = useT();
   const showToast = useToast();
   const [seasonModal, setSeasonModal] = useState<{ open: boolean; season: GrowthSeason | null }>({
@@ -269,12 +269,12 @@ export default function GrowthChallengeBoard({
     ),
     actions: activeSeason && (
       <>
-        <ToolbarRelationsButton onClick={() => showRelations({ ref: { kind: "season", uid: activeSeason.uid } })} />
+        <ToolbarPropertiesButton target={{ ref: { kind: "season", uid: activeSeason.uid } }} />
         <ToolbarEditButton label={t["growth.editSeason"]}
           onClick={() => setSeasonModal({ open: true, season: activeSeason })} />
       </>
     ),
-  }), [showRelations, activeSeason, onSelectSeason, seasonSelectOptions, seasons.length, t]);
+  }), [activeSeason, onSelectSeason, seasonSelectOptions, seasons.length, t]);
   useToolbarContribution("growth:challenge-actions", seasonToolbarContribution);
 
   const removeChallenge = async () => {

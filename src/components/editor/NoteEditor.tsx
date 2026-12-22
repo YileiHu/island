@@ -21,7 +21,7 @@ import { useTheme } from "../../theme/ThemeProvider";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { type MenuItem } from "../ContextMenu";
 import Button from "../Button";
-import { ToolbarRelationsButton, ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
+import { ToolbarFileActions, ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
 import { DropdownMenu, DropdownMenuItem } from "../DropdownMenu";
 import RenameModal, { RenameButton } from "../RenameModal";
 import SegmentedToggle from "../SegmentedToggle";
@@ -345,7 +345,6 @@ function NoteContent({
   const editorScrollLabelRef = useRef(t["editor.scrollbar"]);
   editorScrollLabelRef.current = t["editor.scrollbar"];
   const showToast = useToast();
-  const { showRelations } = useObjectActions();
   const objects = useMarkdownObjects(true);
   const referenceRoot = useRef<HTMLDivElement>(null);
   function openLink(url: string) {
@@ -1477,7 +1476,7 @@ function NoteContent({
         <>
           {blockToolbar.docked}
           {insertButton}
-          {publicNote && ready && <ToolbarRelationsButton onClick={() => showRelations({ ref: { kind: "note", root: vaultPath, path: notePath } })} />}
+          {publicNote && ready && <ToolbarFileActions location={{ kind: "note", root: vaultPath, path: notePath }} />}
           {!embedded && (
             <ToolbarSplitButton active={!!splitOpen} onClick={() => onToggleSplit?.()} />
           )}
@@ -1495,7 +1494,7 @@ function NoteContent({
       ),
     };
   }, [
-    showRelations, publicNote, vaultPath, toolbarTitle, diaryNeighbors, dirty, embedded, mode, canToggleWithShortcut, settings.shortcuts.toggleReadEdit,
+    publicNote, vaultPath, toolbarTitle, diaryNeighbors, dirty, embedded, mode, canToggleWithShortcut, settings.shortcuts.toggleReadEdit,
     notePath, onNoteRenamed, onRenameDiary, onToggleSplit, openInsert,
     ready, saveProgress, splitOpen, switchMode, t, title, blockToolbar.docked, insertMenuOpen,
   ]);

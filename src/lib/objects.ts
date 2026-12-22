@@ -1,18 +1,19 @@
-import { CalendarDays, CheckSquare, FileText, Layers, LayoutDashboard, Target, Trophy, type LucideIcon } from "lucide-react";
+import { CalendarDays, CheckSquare, FileText, Images, Layers, LayoutDashboard, Target, Trophy, type LucideIcon } from "lucide-react";
 import { objectKey, parseObjectUri } from "../shared/objectUri";
 export { objectKey } from "../shared/objectUri";
 import type { Translation } from "../i18n/zh";
 import type {
-  FileObjectLocation, FileObjectRef, GrowthState, GrowthTask, GrowthTasksPayload,
-  ObjectKind, ObjectTarget, ObjectSummary, ResolvedFileObject,
+  FileObjectLocation, LocalFileObjectRef, GrowthState, GrowthTask, GrowthTasksPayload,
+  ObjectKind, ObjectTarget, ObjectSummary, RecordObjectRef, ResolvedFileObject,
 } from "../shared/models";
 import { toRelativePath } from "./paths";
-import { makeCanvasDoc, makeGrowthTab, makeNoteDoc, makePdfDoc, type FileTab, type WorkspaceTab } from "./workspace/types";
+import { makeCanvasDoc, makeNoteDoc, makePdfDoc, type FileTab } from "./workspace/types";
 
 import { plainTextExcerpt } from "./growth";
 import { recordFields } from "../shared/recordFields";
 
 export const objectRegistry = {
+  media: { split: false, excerpt: false },
   note: { split: true, excerpt: true },
   pdf: { split: true, excerpt: true },
   canvas: { split: true, excerpt: true },
@@ -41,12 +42,6 @@ export function fileTab(file: ResolvedFileObject): FileTab {
   return { ...tab, fileRef: file.ref };
 }
 
-interface Navigation {
-  openDoc: (tab: WorkspaceTab, placement?: "other") => void;
-  openTask: (task: GrowthTask) => void;
-  openSeason: (id: number) => void;
-}
-
 function catalogContent(item: Parameters<typeof recordFields>[0]) {
   const fields = recordFields(item);
   const summary = fields.find(f => f.summary);
@@ -54,10 +49,10 @@ function catalogContent(item: Parameters<typeof recordFields>[0]) {
     fields: fields.filter(f => f.searchable && f.text).map(f => ({ ...f, lower: f.text.toLowerCase() })) };
 }
 
-interface Entry extends ObjectSummary {
-  fields?: ReturnType<typeof catalogContent>["fields"];
-  hint?: FileObjectLocation;
-  open: (nav: Navigation, placement?: "other") => void;
+interface RecordEntry extends ObjectSummary {
+  ref: RecordObjectRef;
+  fields: ReturnType<typeof catalogContent>["fields"];
+  season?: GrowthState["seasons"][number];
   task?: GrowthTask;
   capability?: GrowthState["capabilities"][number];
   challenge?: GrowthState["challenges"][number];
@@ -67,8 +62,8 @@ interface Entry extends ObjectSummary {
 }
 
 export function recordCatalog(data: GrowthState | null, tasks: GrowthTasksPayload) {
-  const entries = new Map<string, Entry>();
-  const add = (entry: Entry) => entries.set(objectKey(entry.ref), entry);
+  const entries = new Map<string, RecordEntry>();
+  const add = (entry: RecordEntry) => entries.set(objectKey(entry.ref), entry);
   const progress = new Map<number, { done: number; total: number }>();
   for (const list of [tasks.open, tasks.completed]) for (const task of list) {
     if (!task.challenge) continue;
@@ -83,48 +78,47 @@ export function recordCatalog(data: GrowthState | null, tasks: GrowthTasksPayloa
       const title = "name" in item ? item.name : item.title;
       const preview = "name" in item ? { capability: item } : "description" in item
         ? { challenge: item, progress: progress.get(item.id) } : { artifact: item };
-      add({ ref: { kind, uid: item.uid }, title, ...catalogContent(item), ...preview, body: "body" in item ? item.body : undefined, open: (nav, placement) =>
-        nav.openDoc(makeGrowthTab(kind, title, item.uid), placement) });
+      add({ ref: { kind, uid: item.uid }, title, ...catalogContent(item), ...preview,
+        body: "body" in item ? item.body : undefined });
     }
   }
   for (const item of data?.seasons ?? []) {
     add({ ref: { kind: "season", uid: item.uid }, title: item.title,
-      ...catalogContent(item), open: nav => nav.openSeason(item.id) });
+      ...catalogContent(item), season: item });
   }
   for (const list of [tasks.open, tasks.completed]) for (const task of list) {
     add({ ref: { kind: "task", uid: task.uid }, title: task.title,
-      ...catalogContent(task), task, open: nav => nav.openTask(task) });
+      ...catalogContent(task), task });
   }
   return entries;
 }
 
-export function fileRequest(ref: FileObjectRef | FileObjectLocation, hint?: FileObjectLocation):
-  [FileObjectLocation, FileObjectRef?] {
+export function fileRequest(ref: LocalFileObjectRef | FileObjectLocation, hint?: FileObjectLocation):
+  [FileObjectLocation, LocalFileObjectRef?] {
   return "path" in ref ? [ref] : [hint ?? { kind: ref.kind, root: "", path: "" }, ref];
 }
 
+export async function resolveTargetFile({ ref, hint }: ObjectTarget) {
+  if ("uid" in ref || ref.kind === "media") return null;
+  return window.desktop.resolveFileObject(...fileRequest(ref, hint));
+}
+
 // Only resolve a file hit when selected. No stat or IPC per search result.
-export async function resolveObject(
-  target: ObjectTarget | string, catalog: ReturnType<typeof recordCatalog>,
-): Promise<Entry | null> {
+export async function resolveObject(target: ObjectTarget | string) {
   // File IDs in a URI belong to the portable sidecar. In-memory targets use
   // native file IDs. Never try one namespace after the other fails.
-  let file: ResolvedFileObject | null;
   if (typeof target === "string") {
     const ref = parseObjectUri(target);
-    if (!ref) return null;
-    if ("uid" in ref) return catalog.get(objectKey(ref)) ?? null;
-    file = await window.desktop.followObjectLink(ref);
-  } else {
-    if ("uid" in target.ref) return catalog.get(objectKey(target.ref)) ?? null;
-    file = await window.desktop.resolveFileObject(...fileRequest(target.ref, target.hint));
+    if (!ref || "uid" in ref) return ref;
+    if (ref.kind === "media") return window.desktop.resolveMedia(ref);
+    return window.desktop.followObjectLink(ref);
   }
-  if (!file) return null;
-  return { ref: file.ref, hint: { kind: file.kind, root: file.root, path: file.path }, title: file.title, detail: toRelativePath(file.path, file.root),
-    open: (nav, placement) => nav.openDoc(fileTab(file), placement) };
+  if (target.ref.kind === "media") return window.desktop.resolveMedia(target.ref);
+  return "uid" in target.ref ? target.ref : resolveTargetFile(target);
 }
 
 const objectKindIcons: Record<ObjectKind, LucideIcon> = {
+  media: Images,
   note: FileText, pdf: FileText, canvas: LayoutDashboard, task: CheckSquare,
   season: CalendarDays, capability: Layers, challenge: Target, artifact: Trophy,
 };
@@ -135,6 +129,7 @@ export function objectKindIcon(kind: ObjectKind) {
 
 export function objectKindLabel(t: Translation, kind: ObjectKind) {
   return {
+    media: t["gallery.library"],
     challenge: t["growth.challenges"], capability: t["growth.view.capabilities"], artifact: t["growth.artifacts"],
     season: t["growth.season.switcher"], task: t["growth.challenge.tasks"],
     note: t["insert.note"], pdf: t["global.pdf"], canvas: t["insert.canvas"],

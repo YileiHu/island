@@ -59,7 +59,7 @@ export function useCollections({
   const { t } = useT();
   const showToast = useToast();
 
-  const { schedule: schedulePersist, flush } = useDebouncedPersist({
+  const { schedule: schedulePersist, settle, flush } = useDebouncedPersist({
     onError: () => showToast(t["common.saveFailed"], "error"),
   });
 
@@ -512,7 +512,7 @@ export function useCollections({
     setCollections,
     selectedCollectionId,
     setSelectedCollectionId,
-    loadCollections,
+    loadCollections, flushCollections: settle,
     // CRUD
     handleCreateCollection,
     handleRenameCollection,

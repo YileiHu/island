@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight } from "lucide-react";
-import { DropdownMenuItem, navigateMenu } from "./DropdownMenu";
+import { DropdownMenuDivider, DropdownMenuItem, navigateMenu } from "./DropdownMenu";
 
 export interface MenuItem {
   label: string;
@@ -17,16 +16,23 @@ export interface MenuItem {
   header?: boolean;
 }
 
-function MenuContent({ item, items }: { item: MenuItem; items: MenuItem[] }) {
+export function menuColumns(items: MenuItem[]) {
+  const hasIcons = items.some(item => item.icon);
+  const reserveCheck = items.some(item => item.checked !== undefined);
+  const alignArrows = hasIcons && reserveCheck && items.some(item => item.children);
+  return (item: MenuItem) => ({
+    icon: hasIcons ? item.icon ?? null : undefined,
+    active: item.checked,
+    submenu: item.children ? true : alignArrows ? false : undefined,
+    reserveCheck,
+  });
+}
+
+function MenuContent({ item }: { item: MenuItem }) {
   return (
     <>
-      {items.some((entry) => entry.icon) && (
-        <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">{item.icon}</span>
-      )}
       <span className="min-w-0 flex-1 break-words text-left">{item.label}</span>
       {item.shortcut && <kbd className="ml-4 shrink-0 font-sans text-caption tabular-nums text-tertiary">{item.shortcut}</kbd>}
-      {item.checked && <span className="text-[var(--accent-text)] text-caption">✓</span>}
-      {item.children && <ChevronRight size={12} className="shrink-0 text-muted" />}
     </>
   );
 }
@@ -39,7 +45,6 @@ export interface Placement {
   top: number;
   maxHeight?: number;
   maxWidth?: number;
-  flipY: boolean;
 }
 
 // Place a submenu beside its row, flipping to the left and scrolling when the
@@ -63,7 +68,7 @@ function placeBeside(anchor: { left: number; top: number; right: number }, width
       maxHeight = Math.max(0, vh - MARGIN * 2);
     }
   }
-  return { left, top, maxHeight, maxWidth: vw - MARGIN * 2, flipY: false };
+  return { left, top, maxHeight, maxWidth: vw - MARGIN * 2 };
 }
 
 export function scrollStyle(placement: Placement): CSSProperties {
@@ -86,11 +91,13 @@ interface MenuRowsProps {
   items: MenuItem[];
   onClose: () => void;
   preserveFocus?: boolean;
-  selectable?: boolean;
   exiting?: boolean;
+  /** Multi-toggle menus keep open so several options can be changed in one visit. */
+  closeOnSelect?: boolean;
 }
 
-export function MenuRows({ exiting, items, onClose, preserveFocus = false, selectable = false }: MenuRowsProps) {
+export function MenuRows({ exiting, items, onClose, preserveFocus = false, closeOnSelect = true }: MenuRowsProps) {
+  const columns = menuColumns(items);
   const list = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [submenu, setSubmenu] = useState<{ index: number; row: HTMLElement; anchor: DOMRect; keyboard: boolean } | null>(null);
@@ -124,7 +131,7 @@ export function MenuRows({ exiting, items, onClose, preserveFocus = false, selec
     <div ref={list}>
       {items.map((item, i) => {
         if (item.separator) {
-          return <div key={i} className="my-1 h-px bg-strong" role="separator" />;
+          return <DropdownMenuDivider key={i} className="my-1" />;
         }
         if (item.header) {
           return (
@@ -155,12 +162,12 @@ export function MenuRows({ exiting, items, onClose, preserveFocus = false, selec
               onClick={event => {
                 item.onClick?.();
                 if (item.children) show(i, event.currentTarget.parentElement!, event.detail === 0);
-                else onClose();
+                else if (closeOnSelect) onClose();
               }}
-              active={selectable && item.checked}
+              {...columns(item)}
               danger={item.danger}
             >
-              <MenuContent item={item} items={items} />
+              <MenuContent item={item} />
             </DropdownMenuItem>
           </div>
         );
@@ -171,7 +178,6 @@ export function MenuRows({ exiting, items, onClose, preserveFocus = false, selec
           items={children}
           anchor={submenu.anchor}
           keyboard={submenu.keyboard}
-          selectable={selectable}
           onBack={() => {
             submenu.row.querySelector("button")?.focus();
             close();
@@ -193,7 +199,6 @@ interface SubmenuProps {
   items: MenuItem[];
   anchor: DOMRect;
   keyboard: boolean;
-  selectable: boolean;
   onBack: () => void;
   preserveFocus: boolean;
   onSelect: (item: MenuItem) => void;
@@ -203,7 +208,8 @@ interface SubmenuProps {
 
 // Rendered in a portal: the parent menu can scroll (`overflow-y: auto`), which
 // would otherwise clip a submenu that hangs off its edge.
-function Submenu({ items, anchor, keyboard, selectable, onBack, preserveFocus, onSelect, onMouseEnter, onMouseLeave }: SubmenuProps) {
+function Submenu({ items, anchor, keyboard, onBack, preserveFocus, onSelect, onMouseEnter, onMouseLeave }: SubmenuProps) {
+  const columns = menuColumns(items);
   const menuRef = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<CSSProperties>({});
   const [ready, setReady] = useState(false);
@@ -252,19 +258,19 @@ function Submenu({ items, anchor, keyboard, selectable, onBack, preserveFocus, o
       {items.map((child, i) => (
         <div key={i}>
           {child.separator ? (
-            <div className="my-1 h-px bg-strong" role="separator" />
+            <DropdownMenuDivider className="my-1" />
           ) : child.header ? (
             <div className="px-2 py-1 text-caption text-muted select-none" role="presentation">
               {child.label}
             </div>
           ) : (
-            <DropdownMenuItem onClick={() => onSelect(child)} active={selectable && child.checked} danger={child.danger}>
-              <MenuContent item={child} items={items} />
+            <DropdownMenuItem onClick={() => onSelect(child)} {...columns(child)} danger={child.danger}>
+              <MenuContent item={child} />
             </DropdownMenuItem>
           )}
         </div>
       ))}
     </div>,
-    document.body,
+    document.fullscreenElement ?? document.body,
   );
 }

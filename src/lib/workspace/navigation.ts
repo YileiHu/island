@@ -68,7 +68,7 @@ function same(a: Location | undefined, b: Location) {
 }
 
 export function sameLibrary(a: LibraryRef, b: LibraryRef) {
-  const root = (ref: LibraryRef) => normalizePath(ref.kind === "pdf" ? ref.repoPath : ref.vaultPath);
+  const root = (ref: LibraryRef) => ref.kind === "gallery" ? "" : normalizePath(ref.kind === "pdf" ? ref.repoPath : ref.vaultPath);
   return a === b || (a.kind === b.kind && root(a) === root(b));
 }
 

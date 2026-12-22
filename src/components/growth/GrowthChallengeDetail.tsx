@@ -189,7 +189,7 @@ function ChallengeMaterials({ uid, palette }: { uid: string; palette: PaletteCol
   const { result, failed, pending, refresh, setPicking, setUnlink } = relations;
   const materials = new Map<string, ObjectRelation>();
   for (const row of result?.rows ?? []) {
-    if (!row.other.hint || (row.source !== "manual" && row.source !== "outgoing")) continue;
+    if ((!row.other.hint && row.other.ref.kind !== "media") || (row.source !== "manual" && row.source !== "outgoing")) continue;
     const key = objectKey(row.other.ref);
     // Keep the manual pair available for unlinking even when the text also cites this file.
     if (row.pair || !materials.has(key)) materials.set(key, row);

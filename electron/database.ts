@@ -640,6 +640,11 @@ export function getPdfDocumentsByPaths(repoPath: string, paths: string[]): PdfDo
   return out;
 }
 
+export function renamePdfInDb(id: number, from: string, to: string, relPath: string, title: string) {
+  if (!db.prepare("UPDATE pdf_documents SET path=?,rel_path=?,title=? WHERE id=? AND path=?")
+    .run(indexPath(to), relPath, title, id, indexPath(from)).changes) throw Error("PDF_NOT_FOUND");
+}
+
 export function getPdfDocument(id: number): PdfDocument | null {
   const row = db.prepare("SELECT * FROM pdf_documents WHERE id = ?").get(id) as PdfDocumentRow | undefined;
   return row ? toPdfDocument(row) : null;

@@ -84,7 +84,8 @@ export default function CapabilityInsights({ palette, entries, editing, onEdit, 
             tabIndex={0}
             aria-live="polite"
             aria-atomic="true"
-            className="flex h-40 min-w-0 cursor-pointer flex-col gap-2 rounded-control px-2 py-2 transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+            data-state-layer
+            className="flex h-40 min-w-0 cursor-pointer flex-col gap-2 rounded-control px-2 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
             style={{ color: palette.name }}
             onClick={() => onEdit(row)}
             onKeyDown={event => {

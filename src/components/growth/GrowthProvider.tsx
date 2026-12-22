@@ -60,6 +60,7 @@ export function useGrowthController(active: boolean) {
   const [tasks, setTasks] = useState<GrowthTasksPayload>({ open: [], completed: [] });
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [quickCapture, setQuickCapture] = useState(false);
   const [version, setVersion] = useState(0);
   const { state: { growthView: view }, setGrowthView: setView } = workspace;
   const { seasonUid, filters } = workspace.state;
@@ -306,6 +307,10 @@ export function useGrowthController(active: boolean) {
     if (active) bump();
   }, [active, bump]);
 
+  useEffect(() => {
+    if (!active || view !== "today" || loadFailed) setQuickCapture(false);
+  }, [active, view, loadFailed]);
+
   const domains = data?.domains ?? [];
   const capabilities = data?.capabilities ?? [];
   const challenges = data?.challenges ?? [];
@@ -389,6 +394,11 @@ export function useGrowthController(active: boolean) {
 
   const value = {
     data, tasks, loaded, loadFailed, bump, retry,
+    quickCapture, setQuickCapture,
+    captureTask: () => showModule("growth", () => {
+      if (view !== "today") setView("today");
+      setQuickCapture(true);
+    }),
     openNewArtifact, openTask, openNewTask, handleTaskToggled,
     setDeletingTask, setEvidenceTarget, setCapabilityModal, editChallenge, editArtifact, setReviewTarget,
     setResolveTarget, challengeGuards, updateArtifact, updateChallenge, filterDomainId, setFilterDomainId, setDeletingArtifact, setDeletingCapability,

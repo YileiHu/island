@@ -10,7 +10,7 @@ import { useToolbarContribution } from "../toolbar/ToolbarProvider";
 import { SkeletonRows } from "../Skeleton";
 import Breadcrumbs from "../Breadcrumbs";
 import Button from "../Button";
-import { ToolbarRelationsButton, ToolbarEditButton, ToolbarSplitButton } from "../ToolbarControls";
+import { ToolbarPropertiesButton, ToolbarEditButton, ToolbarSplitButton } from "../ToolbarControls";
 import EmptyState from "../EmptyState";
 import RetryNotice from "../RetryNotice";
 import { resolveGrowthTab } from "../../lib/workspace/tabRegistry";
@@ -24,7 +24,7 @@ const useDetailPosition = createSessionSlot<{ top: number }>(() => ({ top: 0 }))
 
 export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focused, onFocus }: PaneProps<GrowthTab>) {
   const {
-    snapshot: data, tasks, showRelations,
+    snapshot: data, tasks,
     records: { openChallenge, openCapabilityById, openArtifact, openTask },
   } = useObjectActions();
   const { domains = [], challenges = [], artifacts = [], seasons = [] } = data ?? {};
@@ -62,7 +62,7 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
               if (artifact) editArtifact(artifact);
             }} />
           )}
-          {tab.uid && <ToolbarRelationsButton onClick={() => showRelations({ ref: { kind: tab.detailKind, uid: tab.uid! } })} />}
+          {tab.uid && <ToolbarPropertiesButton target={{ ref: { kind: tab.detailKind, uid: tab.uid } }} />}
           <ToolbarSplitButton active={splitOpen} onClick={() => splitOpen ? closeSplit() : openInSplit(tab.id)} />
         </>
       ),
@@ -81,7 +81,7 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
         </>
       ),
     };
-  }, [showRelations, t, parent, visit, tab, season, splitOpen, openInSplit, closeSplit,
+  }, [t, parent, visit, tab, season, splitOpen, openInSplit, closeSplit,
     selected, challenge, artifact, setCapabilityModal, editChallenge, editArtifact, setReviewTarget, setResolveTarget]);
   useToolbarContribution(toolbarScope, toolbar);
 

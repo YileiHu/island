@@ -1,28 +1,28 @@
-import type { FileObjectRef } from "../../shared/models";
-import { formatObjectUri, parseObjectUri } from "../../shared/objectUri";
+import type { LocalFileObjectRef } from "../../shared/models";
+import { parseObjectUri } from "../../shared/objectUri";
 import { isDiaryDate } from "../../shared/diary";
 import { diaryDateFromPath } from "../diaryVault";
-import { fileLocation, fileTab } from "../objects";
+import { objectUri } from "../objectLinks";
+import { fileTarget, fileTab } from "../objects";
 import { restoreTab, tabBehavior } from "./tabRegistry";
 import type { FileTab, WorkspaceTab } from "./types";
 
 // Runtime identity and portable identity have the same shape but different domains.
-const links = new WeakMap<FileObjectRef, string>();
+const links = new WeakMap<LocalFileObjectRef, string>();
 
-export function needsLink(tab: WorkspaceTab): tab is FileTab & { fileRef: FileObjectRef } {
+export function needsLink(tab: WorkspaceTab): tab is FileTab & { fileRef: LocalFileObjectRef } {
   return tab.kind !== "growth" && tab.kind !== "system" && !(tab.kind === "note" && tab.origin === "diary")
     && !!tab.fileRef && !links.has(tab.fileRef);
 }
 
-const pending = new WeakMap<FileObjectRef, Promise<void>>();
+const pending = new WeakMap<LocalFileObjectRef, Promise<void>>();
 
-export function bindTab(tab: FileTab & { fileRef: FileObjectRef }) {
+export function bindTab(tab: FileTab & { fileRef: LocalFileObjectRef }) {
   const ref = tab.fileRef;
   const existing = pending.get(ref);
   if (existing) return existing;
-  const request = window.desktop.copyObjectLink(fileLocation(tab), ref).then(link => {
-    if (!link) throw Error("UNRESOLVED_TAB");
-    links.set(ref, formatObjectUri(link));
+  const request = objectUri(fileTarget(tab)).then(uri => {
+    links.set(ref, uri);
   }).finally(() => pending.delete(ref));
   pending.set(ref, request);
   return request;
@@ -39,7 +39,7 @@ export async function restorePortableTab(raw: unknown, context: Parameters<typeo
   if (!raw || typeof raw !== "object") return null;
   if ("uri" in raw && typeof raw.uri === "string") {
     const ref = parseObjectUri(raw.uri);
-    if (!ref || "uid" in ref) return null;
+    if (!ref || !("fileId" in ref)) return null;
     const file = await window.desktop.followObjectLink(ref);
     if (!file) return null;
     links.set(file.ref, raw.uri);

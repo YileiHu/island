@@ -24,6 +24,7 @@ export interface MultiSelect<K extends string | number> {
   active: boolean;
   selected: ReadonlySet<K>;
   count: number;
+  allSelected: boolean;
   /** Enter selection mode (clears any previous selection, focuses the list). */
   enter: () => void;
   /** Leave selection mode and drop the selection. */
@@ -133,7 +134,6 @@ export function useMultiSelect<K extends string | number>({
         else changed = true;
       }
       if (!changed) return prev;
-      if (next.size === 0 && prev.active) return emptyState<K>();
       return { ...prev, selected: next, anchor: prev.anchor !== null && valid.has(prev.anchor) ? prev.anchor : null };
     });
   }, [keys]);
@@ -171,6 +171,7 @@ export function useMultiSelect<K extends string | number>({
     active: state.active,
     selected: state.selected,
     count: state.selected.size,
+    allSelected: keys.length > 0 && state.selected.size === keys.length && keys.every(isSelected),
     enter,
     exit,
     toggle,

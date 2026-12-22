@@ -84,3 +84,9 @@ export function renameCanvasGroupPath<T extends Pick<CanvasGroupsFile, "groups" 
   return pinned === file.pinned && paths === file.paths && (groups === file.groups || groups.every((group, index) => group === file.groups[index]))
     ? file : { ...file, groups, paths, pinned };
 }
+
+export function renamePdfCollectionPath(file: PdfCollectionsFile, oldPath: string, newPath: string): PdfCollectionsFile {
+  return { ...file, collections: file.collections.map(c => ({
+    ...c, pdfPaths: replacePath(c.pdfPaths, pathKey(oldPath), newPath),
+  })) };
+}

@@ -62,7 +62,7 @@ import { useToolbarContribution, type ToolbarContribution } from "../toolbar/Too
 import { buildColorMenuItem } from "../ColorPicker";
 import type { MenuItem } from "../ContextMenu";
 import Button from "../Button";
-import { ToolbarRelationsButton, ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
+import { ToolbarFileActions, ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
 import EmptyState from "../EmptyState";
 import Modal from "../Modal";
 import TideLoader from "../TideLoader";
@@ -695,7 +695,7 @@ export default function CanvasEditor({
   }, [applyDoc]);
 
   const allowObjects = !useVaultLock().isLocked(vaultPath);
-  const { lookup, showRelations, isPrivateRoot, openTarget: openObject, privateNavigation } = useObjectActions();
+  const { lookup, isPrivateRoot, openTarget: openObject, privateNavigation } = useObjectActions();
   const publicBoard = allowObjects && !isPrivateRoot(vaultPath);
   // Repeated pastes at the same viewport center should stay individually selectable.
   const place = useCallback((position: BoardInsertPosition, width: number, height: number) => {
@@ -710,6 +710,7 @@ export default function CanvasEditor({
   }, []);
 
   const placeObject = useCallback((target: CanvasTarget, position: BoardInsertPosition) => {
+    if (parseObjectUri(target.uri)?.kind === "media") target = { ...target, title: "" };
     setPicker(undefined);
     const current = docRef.current;
     if (!allowObjects || !current) return;
@@ -1372,7 +1373,7 @@ export default function CanvasEditor({
     subtitle: <SaveStatus progress={saveProgress} dirty={dirty} />,
     actions: (
       <ToolbarGroup>
-        {publicBoard && <ToolbarRelationsButton onClick={() => showRelations({ ref: { kind: "canvas", root: vaultPath, path: canvasPath } })} />}
+        {publicBoard && <ToolbarFileActions location={{ kind: "canvas", root: vaultPath, path: canvasPath }} />}
         <ToolbarSplitButton active={splitOpen} onClick={onToggleSplit} />
         <Button variant="ghost" size="icon-sm" onClick={onClose} title={t["editor.closeTab"]}>
           <X size={16} />
@@ -1380,7 +1381,7 @@ export default function CanvasEditor({
       </ToolbarGroup>
     ),
   }), [
-    showRelations, publicBoard, vaultPath, canvasPath, dirty, toolbarTitle,
+    publicBoard, vaultPath, canvasPath, dirty, toolbarTitle,
     onClose, onToggleSplit, saveProgress, splitOpen, status, t, title,
   ]);
 
@@ -1509,11 +1510,10 @@ export default function CanvasEditor({
               onContextMenu={handlePresetContextMenu} />}
           </div>
           {hasDetailTarget && !detailVisible && (
-            <div data-glass-surface className="absolute right-4 top-4 z-10 rounded-control border border-line/60 bg-surface p-1 shadow-popover">
-              <Button variant="ghost" size="icon-sm" onClick={() => setDetailOpen(true)} title={t["canvas.details"]}>
-                <PanelRight size={16} />
-              </Button>
-            </div>
+            <Button variant="soft" size="icon-sm" className="!absolute right-4 top-4 z-10"
+              onClick={() => setDetailOpen(true)} title={t["canvas.details"]} aria-label={t["canvas.details"]}>
+              <PanelRight size={16} />
+            </Button>
           )}
 
           {tool === "select" && doc.nodes.length === 0 && doc.groups.length === 0 && (

@@ -90,7 +90,7 @@
 关键数据形状（只列关键字段）：
 
 - 节点用 kind 区分 text、object、image，均有独立 ID、几何、颜色和备注。未知节点或非法图片路径禁止回存。
-- 对象节点必须有 target。display 固定为 preview，读取旧 card 时自动转为预览。ObjectCard 沿用笔记的 Reference、EmbedCard 和正文排版，按内容自然定宽高，禁用手动拉伸。嵌套白板仅在预览画面内使用静态缩略图，避免循环嵌套。caption 仅在本白板显示。
+- 对象节点必须有 target。display 固定为 preview，读取旧 card 时自动转为预览。ObjectCard 沿用笔记的 Reference、EmbedCard 和正文排版，按内容自然定宽高，禁用手动拉伸。嵌套白板仅在预览画面内使用静态缩略图，避免循环嵌套。caption 仅在本白板显示。图库媒体用 v2 URI，放置时 title 留空，在线按需取缩略图，双击进入查看器。旧版可能丢弃未知 URI 节点，含媒体的白板请勿用旧版保存。
 - 图片节点保存 src 和 caption。选图、粘贴和拖放均复制到 Whiteboards/attachments，双击打开 ImageViewer。删除节点保留文件供其他引用和撤销使用。
 - 文字卡片 TextNode：`id`、`text`、`notes`、`color`、`align`（left/center/right）、`valign`（top/middle/bottom）、`fontSize`（默认 14，10–48）、`bold`、`x/y/width/height`（120×44 到 1200×1200）、`manualMinHeight`。
 - 新文字卡片的 `manualMinHeight` 为 null，宽度随内容在 120–420 之间变化，超过后换行增高。拖动手柄后固定宽度，纵向拖动设置最小高度，内容仍可撑高至 1200。预设保留原尺寸。右键「适应内容」恢复自动宽高。
@@ -161,7 +161,7 @@
 笔记通过对象引用插入白板预览 `![[URI]]`，宽度和说明随引用保存。
 
 - `ObjectReferences` 按 URI 核验目标，`loadCanvasFile` 读取已确认的路径并通过 `parseCanvas` 解析。
-- 文档缓存按绝对路径键；`canvas:changed` 清掉该 vault 的文档，`canvas:saved` 只清被保存的文档；私密库锁定调用 `clearVaultEmbedCache`，避免缓存解密内容。
+- 嵌入缓存按绝对路径和本机身份匹配，失败仅移除本次请求。窗口聚焦时清空后刷新，`canvas:changed` 清该库，`canvas:saved` 仅清被保存的文档。
 - `ObjectReferences` 在接近视口时通过 `IntersectionObserver` 触发加载，只有非空画布才由 `React.lazy` 加载 `CanvasEmbedPreview`。空画布显示 `embed.emptyCanvas` 占位。
 - 资料库缩略图与白板编辑器共用 `useCanvasLibrary` 持有的解析器。每次先读当前 JSON 和冲突时间戳，仅普通库原文相同、解析成功的文档可复用，最多五份。
 - `CanvasEmbedPreview` 是只读 React Flow：不拖动、不连接、不可选、不滚轮缩放；`ConnectionMode.Loose` 与编辑器一致；打开后 `fitView({ padding: 0.08, maxZoom: 1 })`，卡片尺寸变化时用 `ResizeObserver` 120ms 防抖后重新 fit。
@@ -206,7 +206,7 @@
 10. **视口也会写盘**：`onMoveEnd` 更新 `doc.viewport` 并置 dirty，纯平移/缩放也会自动保存，且不进撤销历史；`BoardFlow` 只在加载时用 `key={viewKey}` 重挂，切标签不会重置视口。
 11. **版本与损坏保护**：非 v3 或损坏文件拒绝编辑，不自动重写。
 12. **卸载保存与重命名竞态**：标签关闭时用旧 `canvasPath` 和原 mtime 补一次保存，冲突或文件已不在时结果被忽略；重命名打开中的白板会改 `tab.path` 并触发编辑器重新 load，防抖窗口里的改动可能写到旧路径且错误被吞掉（见源码）。
-13. **私密库缓存**：白板 JSON 加密存储；`clearVaultEmbedCache` 必须在锁定时清掉已解析文档与摘录；不要把明文 `CanvasDoc` 放全局缓存。
+13. **私密边界**：独立白板根存普通 JSON，日记不进入白板库。锁定或切换私密状态时 `clearVaultEmbedCache` 使相关缓存失效。
 
 ## 改动地图
 

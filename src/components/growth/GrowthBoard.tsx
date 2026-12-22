@@ -271,7 +271,7 @@ export default function GrowthBoard({
             onOpen={onOpen}
           />
         </div>
-        {!wide && <div aria-hidden className="mx-3 h-px shrink-0 bg-strong/60" />}
+        {!wide && <div aria-hidden className="mx-3 h-px shrink-0 bg-[var(--stroke-default)]" />}
         {capabilityList}
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type CSSProperties } from "react";
+import { Check, ChevronRight } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useAnimatedMount } from "../lib/useAnimatedMount";
 
@@ -29,7 +30,7 @@ export function DropdownMenu({
   matchWidth = false,
   keyboard = false,
   padding = "default",
-  className = "",
+  className = "min-w-[160px]",
   children,
 }: DropdownMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
@@ -153,7 +154,8 @@ export function DropdownMenu({
         {children}
       </div>
     </>,
-    document.body,
+    // Fullscreen elements sit above portals attached to the body.
+    document.fullscreenElement?.contains(anchorRef.current) ? document.fullscreenElement : document.body,
   );
 }
 
@@ -175,31 +177,45 @@ interface DropdownMenuItemProps {
   onClick: React.MouseEventHandler<HTMLButtonElement>;
   danger?: boolean;
   active?: boolean;
+  /** null reserves the icon column for a row without its own icon. */
+  icon?: ReactNode;
+  reserveCheck?: boolean;
+  /** false reserves the arrow column for adjacent submenu rows. */
+  submenu?: boolean;
   className?: string;
   children: ReactNode;
 }
 
-export function DropdownMenuItem({ onClick, danger, active, className = "", children }: DropdownMenuItemProps) {
+export function DropdownMenuItem({ onClick, danger, active, icon, reserveCheck, submenu, className = "", children }: DropdownMenuItemProps) {
+  const hasIcons = icon !== undefined;
+  const check = (reserveCheck || active !== undefined) && (
+    <Check aria-hidden size={15} className={`${hasIcons ? "ml-auto" : ""} ${active && !danger ? "text-[var(--accent-text)]" : "invisible"}`} />
+  );
   return (
     <button
       onClick={onClick}
       data-active={active && !danger ? "true" : undefined}
       data-menu-option=""
+      aria-pressed={danger ? undefined : active}
+      data-state-layer={!danger ? "" : undefined}
       className={`w-full flex items-center gap-2.5 text-left px-3 py-1.5 text-body leading-5 rounded-chip transition-colors [&>svg]:shrink-0 ${
-        active && !danger
-          ? "theme-active theme-hover theme-hover-accent"
-          : danger
-            ? "theme-hover theme-hover-danger text-danger hover:bg-danger/10"
-            : "theme-hover text-secondary hover:bg-hover"
+        danger
+          ? "theme-hover theme-hover-danger text-danger hover:bg-danger/10"
+          : "theme-hover text-secondary"
       } ${className}`}
     >
+      {hasIcons ? <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">{icon}</span> : check}
       {children}
+      {hasIcons && check}
+      {submenu !== undefined && <ChevronRight aria-hidden size={12} className={submenu ? "text-muted" : "invisible"} />}
     </button>
   );
 }
 
 /* ---- DropdownMenuDivider ---- */
 
-export function DropdownMenuDivider() {
-  return <div className="h-px bg-strong mx-2 my-1" />;
+export function DropdownMenuDivider({ className = "mx-2 my-1" }: { className?: string }) {
+  // At fractional display scales a 1px fill can span one or two device rows
+  // depending on its Y position. A border snaps the line width independently.
+  return <div role="separator" className={`border-t border-[color:var(--stroke-default)] ${className}`} />;
 }

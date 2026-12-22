@@ -463,7 +463,7 @@ export default function GrowthCapabilityDetail({
               <li key={`${event.kind}-${event.row.id}`} className="relative">
                 {startsYear && (
                   <div className="relative pb-1 pl-5 pt-2 text-caption font-medium tabular-nums text-secondary">
-                    {i > 0 && <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-strong/70" />}
+                    {i > 0 && <span aria-hidden className="absolute inset-y-0 left-0 w-px bg-[var(--stroke-default)]" />}
                     <GrowthTimelineLabel>{year}</GrowthTimelineLabel>
                   </div>
                 )}

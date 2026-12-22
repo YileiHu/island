@@ -1,6 +1,6 @@
 import { useReactFlow, useStore } from "@xyflow/react";
 import { useEffect, useRef, useState } from "react";
-import { Grid3X3, Magnet, Minus, Plus, Maximize2 } from "lucide-react";
+import { Grid3X3, Magnet, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { useT } from "../../i18n";
 import { useSettings } from "../../lib/settings";
 import { SETTING_META, type CanvasBackground } from "../../shared/settings";
@@ -32,8 +32,8 @@ export default function CanvasGridControls({ onPreview, onFit }: { onFit: () => 
   if (meta.kind !== "number") return null;
   return (
     <div data-glass-surface className="absolute bottom-4 left-4 z-10 flex max-w-[calc(100%-32px)] items-center gap-1 overflow-x-auto rounded-control border border-line/60 bg-surface p-1 shadow-popover">
-      <Button variant="ghost" size="icon-sm" disabled={percent <= 20} title={t["imageViewer.zoomOut"]} onClick={() => void zoomOut()}>
-        <Minus size={15} />
+      <Button variant="ghost" size="icon-sm" disabled={percent <= 20} title={t["imageViewer.zoomOut"]} aria-label={t["imageViewer.zoomOut"]} onClick={() => void zoomOut()}>
+        <ZoomOut size={16} />
       </Button>
       <SelectButton
         variant="pill" side="top" className="shrink-0 tabular-nums [&>button]:h-8" ariaLabel={t["canvas.zoom"]}
@@ -41,8 +41,8 @@ export default function CanvasGridControls({ onPreview, onFit }: { onFit: () => 
         options={[20, 50, 75, 100, 125, 150, 200, 250].map(n => ({ value: String(n), label: n + "%" }))}
         onChange={value => void zoomTo(Number(value) / 100)}
       />
-      <Button variant="ghost" size="icon-sm" disabled={percent >= 250} title={t["imageViewer.zoomIn"]} onClick={() => void zoomIn()}>
-        <Plus size={15} />
+      <Button variant="ghost" size="icon-sm" disabled={percent >= 250} title={t["imageViewer.zoomIn"]} aria-label={t["imageViewer.zoomIn"]} onClick={() => void zoomIn()}>
+        <ZoomIn size={16} />
       </Button>
       <Button variant="ghost" size="icon-sm" title={t["canvas.fitView"]} onClick={onFit}>
         <Maximize2 size={16} />

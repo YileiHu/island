@@ -21,6 +21,7 @@ export default function FloatingTooltip({ ref, id, className = "", style, childr
       id={id}
       role={id ? "tooltip" : undefined}
       aria-hidden={id ? undefined : true}
+      data-glass-surface
       className={`pointer-events-none z-10 whitespace-nowrap rounded-control border border-strong/60 bg-surface px-3 py-1.5 text-caption shadow-popover ${className}`}
       style={style}
     >

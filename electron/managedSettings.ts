@@ -3,6 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { DataRoot } from "./dataRoot";
 import { pathKey } from "./paths";
+import { atomicJson } from "./rootPaths";
 
 export const deviceKeys = new Set(["window_bounds", "browser_path", "auto_launch", "auto_launch_hidden",
   "mobile_sync_device", "mobile_sync_enabled"]);
@@ -49,9 +50,7 @@ export class ManagedSettings {
     if (Object.prototype.hasOwnProperty.call(this.fixed, key)) throw new Error("FIXED_ROOT");
     if (!deviceKeys.has(key)) return false;
     const next = { ...this.device, [key]: value };
-    const temp = this.deviceFile + "." + randomUUID();
-    fs.writeFileSync(temp, JSON.stringify({ ...next, datasetId: this.root.datasetId }), { mode: 0o600, flag: "wx", flush: true });
-    fs.renameSync(temp, this.deviceFile);
+    atomicJson(this.deviceFile, { ...next, datasetId: this.root.datasetId });
     this.device = next;
     return true;
   }

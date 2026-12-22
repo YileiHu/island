@@ -90,6 +90,7 @@ export default function SelectButton({
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
   const allOptions = groups ? groups.flatMap((group) => group.options) : (options ?? []);
+  const hasIcons = allOptions.some(option => option.icon);
   const selected = allOptions.find((option) => option.value === value);
   const muted = value === "" || selected === undefined;
   const triggerLabel =
@@ -113,9 +114,9 @@ export default function SelectButton({
     <DropdownMenuItem
       key={option.value}
       onClick={() => choose(option.value)}
+      icon={hasIcons ? option.icon ?? null : undefined}
       active={value === option.value}
     >
-      {option.icon && <span className="shrink-0">{option.icon}</span>}
       <span className="min-w-0 flex-1 break-words text-left" data-tooltip={option.title}>{option.label}</span>
     </DropdownMenuItem>
   );
@@ -141,6 +142,7 @@ export default function SelectButton({
     emptyLabel !== undefined ? (
       <DropdownMenuItem
         onClick={() => choose("")}
+        icon={hasIcons ? null : undefined}
         active={value === ""}
       >
         <span className="min-w-0 flex-1 break-words text-left">{emptyLabel}</span>
@@ -180,9 +182,9 @@ export default function SelectButton({
         matchWidth={!iconOnly}
         keyboard={keyboard}
         padding={sectioned ? "none" : "default"}
-        className={sectioned ? "pb-1" : ""}
+        className={sectioned ? "min-w-[180px] pb-1" : undefined}
       >
-        {cascadeItems && <MenuRows items={cascadeItems} selectable exiting={!open} onClose={() => setOpen(false)} />}
+        {cascadeItems && <MenuRows items={cascadeItems} exiting={!open} onClose={() => setOpen(false)} />}
         {!cascadeItems && emptyItem && (groups ? <div className="px-1 pt-1">{emptyItem}</div> : emptyItem)}
         {sectioned ? (
           <div ref={list => trackGroupHeadings(list)}>

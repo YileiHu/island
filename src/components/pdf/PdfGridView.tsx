@@ -1,16 +1,22 @@
 import { useDelayedLoading } from "../../lib/useTidePhase";
-import { useEffect, useMemo, type ReactNode, type MouseEvent, type RefObject } from "react";
+import { useEffect, useMemo, type ReactNode, type RefObject } from "react";
 import { useElementSize } from "../useElementSize";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Skeleton } from "../Skeleton";
+import { Skeleton, SkeletonRows } from "../Skeleton";
+import type { ComponentProps } from "react";
 import PdfCard from "./PdfCard";
 import { relKey, type PdfCollectionData, type PdfDocument } from "./types";
 
 const COLUMN_MIN = 164;
-const GAP = 24;
+const GAP = 12;
 
 interface Props {
+  columns: number;
+  onWidth: (width: number) => void;
+  listCells?: ComponentProps<typeof PdfCard>["listCells"];
+  display: ComponentProps<typeof PdfCard>["display"];
   scrollRef: RefObject<HTMLDivElement | null>;
+  owners: ReadonlyMap<string, PdfCollectionData>;
   documents: PdfDocument[];
   collections: PdfCollectionData[];
   activeCollection: PdfCollectionData | null;
@@ -19,17 +25,17 @@ interface Props {
   selecting: boolean;
   selectedIds: ReadonlySet<number>;
   onOpen: (doc: PdfDocument) => void;
-  onToggleSelect: (doc: PdfDocument, event: MouseEvent<HTMLDivElement>) => void;
+  onToggleSelect: (doc: PdfDocument, event: { shiftKey: boolean }) => void;
   onMoveToCollection: (doc: PdfDocument, collectionId: string) => void;
   onRemoveFromCollection: (doc: PdfDocument) => void;
+  onRename: (doc: PdfDocument) => void;
   onDelete: (doc: PdfDocument) => void;
-  onShowInFolder: (doc: PdfDocument) => void;
   onDocUpdated: (doc: PdfDocument, patch: Partial<PdfDocument>) => void;
 }
 
 export default function PdfGridView({
   scrollRef,
-  documents,
+  columns, onWidth, listCells, display, owners, documents,
   collections,
   activeCollection,
   loading,
@@ -40,17 +46,15 @@ export default function PdfGridView({
   onToggleSelect,
   onMoveToCollection,
   onRemoveFromCollection,
+  onRename,
   onDelete,
-  onShowInFolder,
   onDocUpdated,
 }: Props) {
   const [gridRef, { width }] = useElementSize<HTMLDivElement>();
 
-  // Column count follows the same auto-fill rule as the non-virtualized grid,
-  // so row chunking matches what CSS would have produced.
-  const columns = Math.max(1, Math.floor((width + GAP) / (COLUMN_MIN + GAP)));
+  useEffect(() => { if (width) onWidth(width); }, [width, onWidth]);
   const columnWidth = width > 0 ? (width - GAP * (columns - 1)) / columns : COLUMN_MIN;
-  const rowEstimate = Math.round((columnWidth * 4) / 3 + 98 + GAP);
+  const rowEstimate = listCells ? display.scale + 12 : Math.round((columnWidth * 4) / 3 + 98 + GAP);
 
   const rows = useMemo(() => {
     const out: PdfDocument[][] = [];
@@ -59,16 +63,6 @@ export default function PdfGridView({
     }
     return out;
   }, [documents, columns]);
-
-  // Membership used to be recomputed per card per render; build it once.
-  const memberships = useMemo(() => {
-    const map = new Map<number, PdfCollectionData[]>();
-    for (const doc of documents) {
-      const key = relKey(doc.relPath);
-      map.set(doc.id, collections.filter((c) => c.pdfPaths.some((p) => relKey(p) === key)));
-    }
-    return map;
-  }, [documents, collections]);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -85,6 +79,7 @@ export default function PdfGridView({
   const showSkeleton = useDelayedLoading(pending);
   if (pending) {
     if (!showSkeleton) return <div aria-busy="true" />;
+    if (listCells) return <SkeletonRows count={8} />;
     return (
       <div
         aria-busy="true"
@@ -107,7 +102,7 @@ export default function PdfGridView({
   }
 
   return (
-    <div ref={gridRef} className="motion-fade relative mx-auto max-w-screen-2xl" style={{ height: virtualizer.getTotalSize() }}>
+    <div ref={gridRef} className={`motion-fade relative ${listCells ? "" : "mx-auto max-w-screen-2xl"}`} style={{ height: virtualizer.getTotalSize() }}>
       {virtualizer.getVirtualItems().map((virtualRow) => {
         const rowDocs = rows[virtualRow.index] ?? [];
         return (
@@ -121,7 +116,7 @@ export default function PdfGridView({
               left: 0,
               width: "100%",
               transform: `translateY(${virtualRow.start}px)`,
-              paddingBottom: GAP,
+              paddingBottom: listCells ? 0 : GAP,
             }}
           >
             <div
@@ -131,9 +126,9 @@ export default function PdfGridView({
               {rowDocs.map((doc) => (
                 <div key={doc.id}>
                   <PdfCard
-                    doc={doc}
+                    listCells={listCells} display={display} doc={doc}
                     collections={collections}
-                    memberCollections={memberships.get(doc.id) ?? []}
+                    memberCollections={[owners.get(relKey(doc.relPath))].filter((c): c is PdfCollectionData => !!c)}
                     activeCollection={activeCollection}
                     selecting={selecting}
                     selected={selectedIds.has(doc.id)}
@@ -141,8 +136,8 @@ export default function PdfGridView({
                     onToggleSelect={(event) => onToggleSelect(doc, event)}
                     onMoveToCollection={(collId) => onMoveToCollection(doc, collId)}
                     onRemoveFromCollection={() => onRemoveFromCollection(doc)}
+                    onRename={() => onRename(doc)}
                     onDelete={() => onDelete(doc)}
-                    onShowInFolder={() => onShowInFolder(doc)}
                     onDocUpdated={(patch) => onDocUpdated(doc, patch)}
                   />
                 </div>

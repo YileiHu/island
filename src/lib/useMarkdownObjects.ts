@@ -5,6 +5,7 @@ import type { Text } from "@codemirror/state";
 import { ObjectActions } from "./useObjectActions";
 import type { ObjectTarget } from "./objectLinks";
 import { referenceSource } from "./objectMarkdown";
+import { parseObjectUri } from "../shared/objectUri";
 import type { InsertContent } from "../components/editor/insertContent";
 import { useT } from "../i18n";
 import { useToast } from "./toast";
@@ -28,7 +29,7 @@ export function useMarkdownObjects(allowed: boolean) {
     if (!current.current.enabled) return;
     const uri = typeof source === "string" ? source : await current.current.actions?.link(source);
     if (!uri || (typeof source === "string" && !await current.current.actions?.lookup(uri)) || !current.current.enabled) return;
-    return referenceSource(uri, "inline", alias);
+    return referenceSource(uri, parseObjectUri(uri)?.kind === "media" && !alias ? "preview" : "inline", alias);
   }
   function onQuickReference(view: EditorView, from: number, to: number, embed: boolean) {
     if (current.current.enabled) setTrigger({ view, doc: view.state.doc, from, to, embed });

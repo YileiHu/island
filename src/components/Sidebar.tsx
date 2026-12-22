@@ -1,3 +1,7 @@
+import { useContextMenu } from "../lib/useContextMenu";
+import { useSidebarAction } from "../lib/sidebarState";
+import type { MenuItem } from "./ContextMenu";
+import { menuGroups } from "../lib/menuGroups";
 import { useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { ChevronRight } from "lucide-react";
@@ -21,12 +25,13 @@ function readStoredWidth(): number {
   return Number.isFinite(value) && value >= MIN_WIDTH && value <= MAX_WIDTH ? value : DEFAULT_WIDTH;
 }
 
-type HeadingProps = { label: string; current?: string } & (
+type HeadingProps = { menu?: MenuItem[]; label: string; current?: string } & (
   | { expanded: boolean; onToggle: () => void; add?: never }
   | { expanded?: never; onToggle?: never; add?: SectionAddAction }
 );
 
-export function SidebarSectionHeading({ label, current, expanded, onToggle, add }: HeadingProps) {
+export function SidebarSectionHeading({ menu, label, current, expanded, onToggle, add }: HeadingProps) {
+  const { onContextMenu } = useContextMenu();
   const title = (
     <span className={`min-w-0 flex-1 truncate text-left font-medium ${onToggle ? "text-control text-secondary" : "text-caption text-tertiary"}`} data-tooltip={label}>
       {label}
@@ -38,10 +43,11 @@ export function SidebarSectionHeading({ label, current, expanded, onToggle, add 
         <Button
           variant="ghost"
           size="xs"
-          className="h-full w-full !gap-0 !border-0 !py-0 !pl-0 !pr-2"
+          className="data-[menu-open]:bg-[var(--sidebar-item-hover)] h-full w-full !gap-0 !border-0 !py-0 !pl-0 !pr-2"
           active={!!current && !expanded}
           aria-current={current && !expanded ? "page" : undefined}
           aria-expanded={expanded}
+          onContextMenu={menu?.length ? event => onContextMenu(event, menu) : undefined}
           onClick={onToggle}
         >
           <span className="grid size-6 shrink-0 place-items-center">
@@ -65,7 +71,8 @@ export function SidebarSectionHeading({ label, current, expanded, onToggle, add 
   );
 }
 
-export function SidebarSection({ section, label, current, children }: {
+export function SidebarSection({ section, label, current, children, menu = [] }: {
+  menu?: MenuItem[];
   section: "growth" | "library";
   label: string;
   current?: string;
@@ -73,6 +80,15 @@ export function SidebarSection({ section, label, current, children }: {
 }) {
   const key = "ui_sidebar_collapsed_" + section;
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(key) === "1");
+  const { t } = useT();
+  const collapse = (next: boolean) => {
+    localStorage.setItem(key, next ? "1" : "0");
+    setCollapsed(next);
+  };
+  useSidebarAction(action => {
+    if (action === "expand" || action === "collapse") collapse(action === "collapse");
+    if (section === "library" && action === "expandLibraries") collapse(false);
+  });
   return (
     <nav
       aria-label={label}
@@ -83,10 +99,12 @@ export function SidebarSection({ section, label, current, children }: {
           current={current}
           label={label}
           expanded={!collapsed}
-          onToggle={() => {
-            localStorage.setItem(key, collapsed ? "0" : "1");
-            setCollapsed(!collapsed);
-          }}
+          menu={section === "growth" ? menuGroups(menu, [{
+            label: t[collapsed ? "sidebar.expandGrowth" : "sidebar.collapseGrowth"],
+            icon: <ChevronRight size={14} className={collapsed ? "" : "rotate-90"} />,
+            onClick: () => collapse(!collapsed),
+          }]) : menu}
+          onToggle={() => collapse(!collapsed)}
         />
       </div>
       <Collapse open={!collapsed} className="min-h-0" innerClassName="flex min-h-0 flex-col overflow-clip">
@@ -108,6 +126,12 @@ export function SidebarNavigation({ children, className }: { children: ReactNode
 export default function Sidebar({ children }: { children: ReactNode }) {
   const { t } = useT();
   const [width, setWidth] = useState(readStoredWidth);
+  useSidebarAction(action => {
+    if (action === "resetWidth") {
+      localStorage.removeItem(STORAGE_KEY);
+      setWidth(DEFAULT_WIDTH);
+    }
+  });
   return (
     <aside
       className="flex-shrink-0 chrome-bg flex flex-col select-none relative group"

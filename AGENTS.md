@@ -45,6 +45,8 @@ npm run release:win      # verify + electron:build
 - **文档维护**：小改（调色、局部布局、单组件行为）不动文档；IPC/DB/settings/快捷键/主题/i18n 契约变化跑 `npm run docs`；整块功能/重构更新架构文档，并在 `docs/ai/memory.md`「最近决策」加一行；被取代的历史留在 `decisions-archive.md`，速查表同步 `decisions-index.md`。`docs/reference/*` 是生成物，不手改。
 - **单一数据目录**：正式版使用 D:\MyDocuments\IslandData，开发版使用 D:\MyDocuments\IslandData-Dev。两套目录独立，禁止自动合并或加入 Git。移动目录前完全退出，移动后重新定位同一数据集。无内置搬迁或旧版导入器。
 
+- **图库专属例外**：仅外置图库可另设一个显式授权根。独立数据库与原件随根备份，登记与缓存按本机环境隔离。不得纳入普通协议、笔记库、日记、白板或附件回收。开发仅用临时图库或测试副本。
+
 ## 阅读路由
 
 完整任务路由只在 `docs/index.md`（不要在这里重复维护）。常用入口：

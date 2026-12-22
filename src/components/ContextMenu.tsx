@@ -1,3 +1,4 @@
+import { navigateMenu } from "./DropdownMenu";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MenuRows, MARGIN, scrollStyle, keepMenuItemFromTakingFocus, type MenuItem, type Placement } from "./MenuRows";
 
@@ -11,6 +12,7 @@ interface Props {
   onClose: () => void;
   exiting?: boolean;
   preserveFocus?: boolean;
+  keyboard?: boolean;
 }
 
 // Clamp horizontally, flip above the cursor when there is no room below, and
@@ -23,26 +25,23 @@ function placeAtPoint(x: number, y: number, width: number, height: number): Plac
   const roomAbove = y - MARGIN;
   let top = y;
   let maxHeight: number | undefined;
-  let flipY = false;
 
   if (height > roomBelow) {
     if (height <= roomAbove) {
       top = y - height;
-      flipY = true;
     } else if (roomAbove > roomBelow) {
       top = MARGIN;
       maxHeight = Math.max(0, roomAbove);
-      flipY = true;
     } else {
       maxHeight = Math.max(0, roomBelow);
     }
   }
-  return { left, top, maxHeight, maxWidth: vw - MARGIN * 2, flipY };
+  return { left, top, maxHeight, maxWidth: vw - MARGIN * 2 };
 }
 
-export default function ContextMenu({ items, position, onClose, exiting = false, preserveFocus = false }: Props) {
+export default function ContextMenu({ keyboard, items, position, onClose, exiting = false, preserveFocus = false }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
-  const [placement, setPlacement] = useState<Placement>({ left: position.x, top: position.y, flipY: false });
+  const [placement, setPlacement] = useState<Placement>({ left: position.x, top: position.y });
   const [ready, setReady] = useState(false);
   // Measure before showing to avoid a flash at the unadjusted position.
   useLayoutEffect(() => {
@@ -53,6 +52,10 @@ export default function ContextMenu({ items, position, onClose, exiting = false,
     setPlacement(placeAtPoint(position.x, position.y, el.offsetWidth, el.offsetHeight));
     setReady(true);
   }, [position.x, position.y, items]);
+
+  useLayoutEffect(() => {
+    if (ready && keyboard && !exiting) menuRef.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, [ready, keyboard, exiting, items]);
 
   useEffect(() => {
     if (exiting) return;
@@ -96,10 +99,9 @@ export default function ContextMenu({ items, position, onClose, exiting = false,
       inert={exiting}
       ref={menuRef}
       data-menu-root=""
+      onKeyDown={keyboard ? navigateMenu : undefined}
       data-glass-surface
-      className={`fixed z-context ${contextMenuClass} ${
-        exiting ? "motion-exit" : placement.flipY ? "motion-menu-up" : "motion-menu"
-      }`}
+      className={`fixed z-context ${contextMenuClass} ${exiting ? "motion-exit" : "motion-overlay duration-fast"}`}
       style={{
         left: placement.left,
         top: placement.top,

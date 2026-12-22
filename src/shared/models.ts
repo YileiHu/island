@@ -13,20 +13,36 @@ export interface WindowFrameState {
 
 export type FileObjectKind = "note" | "pdf" | "canvas";
 export type RecordObjectKind = "capability" | "challenge" | "artifact" | "task" | "season";
-export type ObjectKind = FileObjectKind | RecordObjectKind;
-export interface FileObjectRef {
+export type ObjectKind = FileObjectKind | RecordObjectKind | "media";
+// Compile-time only. IPC and v1 sidecars carry exactly kind/rootId/fileId.
+declare const fileIdentity: unique symbol;
+interface FileIdentity<Domain extends "local" | "portable"> {
+  readonly [fileIdentity]: Domain;
   kind: FileObjectKind;
   rootId: string;
   fileId: string;
 }
-export type ObjectRef = FileObjectRef | { kind: RecordObjectKind; uid: string };
+export type LocalFileObjectRef = FileIdentity<"local">;
+export type PortableFileObjectRef = FileIdentity<"portable">;
+export interface RecordObjectRef { kind: RecordObjectKind; uid: string }
+export interface MediaRef { kind: "media"; galleryId: string; assetId: string }
+export type ObjectRef = LocalFileObjectRef | RecordObjectRef | MediaRef;
+export type ObjectLinkRef = PortableFileObjectRef | RecordObjectRef | MediaRef;
+export interface MediaSummary {
+  ref: MediaRef;
+  title: string;
+  kind: "image" | "video";
+  captured: string | null;
+  duration: number | null;
+}
+export interface MediaAccess extends MediaSummary { token: string; session: string }
 export interface FileObjectLocation {
   kind: FileObjectKind;
   root: string;
   path: string;
 }
 export interface ResolvedFileObject extends FileObjectLocation {
-  ref: FileObjectRef;
+  ref: LocalFileObjectRef;
   title: string;
 }
 export interface ObjectTarget {
@@ -72,6 +88,15 @@ export interface NoteBrief extends NoteRef {
   tags: string;
   modifiedAt: string;
 }
+
+export interface ResourceStat {
+  bytes: number;
+  createdAt: string;
+  modifiedAt: string;
+  tags?: string;
+}
+
+export interface PdfImportPlan { token: string; count: number }
 
 export interface PdfDocument {
   id: number;
@@ -812,6 +837,134 @@ export interface GlobalFileHit {
 }
 
 export type RootAction = "status" | "create" | "open" | "retry" | "relocate" | "quit";
+
+export type GalleryAction = "status" | "create" | "open" | "disconnect" | "reconnect" | "relocate" | "switchCreate" | "switchOpen";
+export type GalleryIssue = "taskBusy" | "sameGallery" | "offline" | "unsafe" | "nonempty" | "missing" | "invalid" | "version"
+  | "unclean" | "locked" | "wrong" | "duplicate" | "registration" | "access";
+export interface GalleryState {
+  taskActive?: boolean;
+  cancelled?: boolean;
+  actionIssue?: GalleryIssue;
+  importRevision?: number;
+  session?: string;
+  registration: { root: string; galleryId: string } | null;
+  connected: boolean;
+  issue?: GalleryIssue;
+}
+export interface GalleryAsset {
+  filePath: string | null;
+  createdAt: string | null;
+  modifiedAt: string | null;
+  filename: string;
+  bytes: number;
+  format: string;
+  width: number | null;
+  height: number | null;
+  duration: number | null;
+  importedAt: string;
+  id: string;
+  title: string;
+  description: string;
+  kind: "image" | "video";
+  original: string;
+  captured: string | null;
+  source: "exif" | "video" | "mtime" | "manual" | "unknown";
+  starred: boolean;
+  collection: string | null;
+  missing: boolean;
+}
+export interface GalleryCategory {
+  id: string;
+  name: string;
+  icon?: string;
+  color?: string;
+  count: number;
+}
+export interface GalleryCatalog {
+  categories: GalleryCategory[];
+  total: number;
+}
+export type GalleryFilter = "all" | "image" | "video";
+export type GallerySort = "captured" | "imported" | "name" | "bytes" | "pixels";
+export type GalleryGroup = "none" | "year" | "month" | "day";
+export interface GalleryQuery {
+  search?: string;
+  sort?: GallerySort;
+  group?: GalleryGroup;
+  ascending?: boolean;
+  filter: GalleryFilter;
+  starredOnly: boolean;
+  category: string;
+  month: string;
+  page: number;
+}
+export interface GalleryTile extends Pick<GalleryAsset, "id" | "title" | "kind" | "captured" | "starred" | "collection"> {
+  width: number | null;
+  height: number | null;
+  bytes: number;
+  format: string;
+  importedAt: string;
+  duration: number | null;
+}
+export interface GalleryTimeline extends GalleryCatalog {
+  page: number;
+  pages: number;
+  assets: GalleryTile[];
+  months: { month: string; count: number }[];
+  limit: number;
+}
+export type GalleryChange =
+  | { kind: "star"; value: boolean }
+  | { kind: "move"; category: string };
+export type GalleryCommand =
+  | { op: "locate"; ref: MediaRef; order?: Pick<GalleryQuery, "group" | "sort" | "ascending"> }
+  | { op: "view" }
+  | { op: "leave"; view: string }
+  | { op: "browse"; query: GalleryQuery }
+  | { op: "batch"; ids: string[]; change: GalleryChange }
+  | { op: "play"; id: string; view: string }
+  | { op: "copyImage" | "saveOriginal"; id: string; view: string }
+  | { op: "verify" | "files" | "folder" | "drop" | "progress" }
+  | { op: "failures"; job: string; page: number }
+  | { op: "start" | "cancel"; job: string; collection?: string }
+  | { op: "reveal"; id: string }
+  | { op: "asset"; id: string }
+  | { op: "catalog" }
+  | { op: "category"; name: string; id?: string }
+  | { op: "style"; id: string; field: "icon" | "color"; value: string }
+  | { op: "reorder"; ids: string[] }
+  | { op: "remove"; id: string }
+  | { op: "edit"; asset: GalleryAsset };
+export interface GalleryFailure {
+  name: string;
+  reason: "unsafe" | "missing" | "changed" | "format" | "size" | "digest" | "conflict" | "space" | "access" | "database" | "io";
+}
+export interface GalleryProgress {
+  task: "import" | "verify";
+  processed: number;
+  importedBytes: number;
+  /** Estimated fraction of source bytes processed across hashing, copying and verification. */
+  importFraction?: number;
+  skippedBy: { hidden: number; link: number; unsupported: number };
+  job: string;
+  phase: "scanning" | "verifying" | "ready" | "copying" | "done" | "cancelled" | "space" | "stopped";
+  total: number;
+  bytes: number;
+  free: number;
+  imported: number;
+  duplicates: number;
+  skipped: number;
+  failed: number;
+}
+export interface GalleryResult {
+  failures?: { rows: GalleryFailure[]; pages: number };
+  catalog?: GalleryCatalog;
+  createdId?: string;
+  view?: string;
+  timeline?: GalleryTimeline;
+  asset?: GalleryAsset;
+  progress?: GalleryProgress;
+}
 export type RootState = "choose" | "invalid" | "missing" | "failed" | "starting";
 
 export type TrayDestination = "task" | "today" | "settings";

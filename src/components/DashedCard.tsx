@@ -32,7 +32,7 @@ export default function DashedCard({
     "relative",
     shape === "card" ? "rounded-card" : "rounded-control",
     onClick
-      ? "group/dashed cursor-pointer hover:bg-hover/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60"
+      ? "group/dashed cursor-pointer hover:bg-[var(--state-hover-subtle)] active:bg-[var(--state-pressed)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60"
       : "",
     className,
   ]

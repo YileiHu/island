@@ -1,13 +1,20 @@
 import type { RootAction, RootState, TrayAction, TrayDestination, TrayProgress } from "../src/shared/models";
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type {
   AppLaunchState,
   StorageUsage,
+  GalleryAction,
+  GalleryCommand,
+  MediaRef, MediaSummary, MediaAccess,
+  GalleryResult,
+  GalleryState,
   StartupAppearance,
+  ResourceStat,
   FileObjectLocation,
   ObjectTarget,
   RelationResult,
-  FileObjectRef,
+  LocalFileObjectRef,
+  PortableFileObjectRef,
   ResolvedFileObject,
   CanvasContent,
   CanvasFile,
@@ -62,7 +69,7 @@ import type {
   MobileSyncStatus,
   MobileSyncPairing,
   NoteListChanges,
-  PdfDocument,
+  PdfCollectionsFile, PdfDocument,
   PdfListChanges,
   PdfRepoState,
   VaultLibrarySummary,
@@ -81,13 +88,33 @@ const startupAppearance: StartupAppearance | undefined = appearanceArg
 const api = {
   startupAppearance,
   storageUsage: (refresh = false) => ipcRenderer.invoke("data-root:usage", refresh) as Promise<StorageUsage>,
+  gallery: (action: GalleryAction) => ipcRenderer.invoke("gallery:manage", action) as Promise<GalleryState>,
+  resolveMedia: (ref: MediaRef) => ipcRenderer.invoke("gallery:resolve", ref) as Promise<MediaSummary | null>,
+  searchMedia: (query: string, limit: number) => ipcRenderer.invoke("gallery:search", query, limit) as Promise<MediaSummary[]>,
+  acquireMedia: (ref: MediaRef, preview: boolean) => ipcRenderer.invoke("gallery:acquire", ref, preview) as Promise<MediaAccess | null>,
+  releaseMedia: (token: string) => ipcRenderer.invoke("gallery:release", token) as Promise<void>,
+  onGalleryChanged: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on("gallery:changed", handler);
+    return () => { ipcRenderer.removeListener("gallery:changed", handler); };
+  },
+  galleryMedia: (session: string, command: GalleryCommand, dropped: File[] = []) =>
+    ipcRenderer.invoke("gallery:media", session, command, command.op === "drop" ? droppedPaths(dropped) : []) as Promise<GalleryResult>,
   createManagedVault: (name: string, mode: "new" | "register" | "copy") => ipcRenderer.invoke("vault:create-managed", name, mode) as Promise<string | null>,
-  importManagedPdfs: () => ipcRenderer.invoke("pdf:import-managed") as Promise<number>,
+  onPdfImportProgress: (callback: (token: string, processed: number) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, token: string, processed: number) => callback(token, processed);
+    ipcRenderer.on("pdf:import-progress", handler);
+    return () => ipcRenderer.removeListener("pdf:import-progress", handler);
+  },
+  preparePdfImport: (mode: "files" | "folder" | "drop", dropped: File[] = []) =>
+    ipcRenderer.invoke("pdf:prepare-import", mode, mode === "drop" ? droppedPaths(dropped) : []) as Promise<import("../src/shared/models").PdfImportPlan | null>,
+  importManagedPdfs: (token: string, cancel = false) =>
+    ipcRenderer.invoke("pdf:import-managed", token, cancel) as Promise<string[]>,
   dataRoot: (action: RootAction) => ipcRenderer.invoke("data-root:startup", action) as Promise<RootState>,
   openUrl: (url: string) => ipcRenderer.invoke("shell:open-url", url),
 
   // Vault notes
-  setVaultPath: (vaultPath: string) => ipcRenderer.invoke("vault:set-path", vaultPath),
+  setVaultPath: (vaultPath: string, refresh?: boolean) => ipcRenderer.invoke("vault:set-path", vaultPath, refresh),
   unwatchVault: (vaultPath: string) => ipcRenderer.invoke("vault:unwatch-path", vaultPath),
   getNoteList: (vaultPath: string) => ipcRenderer.invoke("vault:list-brief", vaultPath) as Promise<NoteBrief[]>,
   onRelationsChanged: (callback: () => void) => {
@@ -99,11 +126,11 @@ const api = {
     ipcRenderer.invoke("objects:relations", target, rebuild) as Promise<RelationResult>,
   relateObjects: (a: string, b: string, remove: boolean) =>
     ipcRenderer.invoke("objects:relate", a, b, remove) as Promise<number>,
-  copyObjectLink: (location: FileObjectLocation, ref?: FileObjectRef) =>
-    ipcRenderer.invoke("objects:copy-link", location, ref) as Promise<FileObjectRef | null>,
-  followObjectLink: (ref: FileObjectRef) =>
+  copyObjectLink: (location: FileObjectLocation, ref?: LocalFileObjectRef) =>
+    ipcRenderer.invoke("objects:copy-link", location, ref) as Promise<PortableFileObjectRef | null>,
+  followObjectLink: (ref: PortableFileObjectRef) =>
     ipcRenderer.invoke("objects:follow-link", ref) as Promise<ResolvedFileObject | null>,
-  resolveFileObject: (location: FileObjectLocation, ref?: FileObjectRef) =>
+  resolveFileObject: (location: FileObjectLocation, ref?: LocalFileObjectRef) =>
     ipcRenderer.invoke("objects:resolve-file", location, ref) as Promise<ResolvedFileObject | null>,
   restoreVaultFiles: (vaultPath: string, paths: string[]) =>
     ipcRenderer.invoke("vault:restore-files", vaultPath, paths) as Promise<NoteRef[]>,
@@ -311,10 +338,13 @@ const api = {
   getPdfState: () => ipcRenderer.invoke("pdf:get-state") as Promise<PdfRepoState>,
   openPdfRepo: (repoPath: string) => ipcRenderer.invoke("pdf:open-repo", repoPath),
   rescanPdfs: () => ipcRenderer.invoke("pdf:rescan") as Promise<{ total: number; changed: number }>,
+  resourceStat: (location: FileObjectLocation) => ipcRenderer.invoke("resource:stat", location) as Promise<ResourceStat>,
+  renamePdf: (id: number, expected: string, name: string) => ipcRenderer.invoke("pdf:rename", id, expected, name) as Promise<PdfDocument>,
+  pickPdfCover: (id: number) => ipcRenderer.invoke("pdf:pick-cover", id) as Promise<string | null>,
   listPdfs: () => ipcRenderer.invoke("pdf:list") as Promise<PdfDocument[]>,
   savePdfCover: (id: number, jpeg: Uint8Array, pageCount: number | null) =>
     ipcRenderer.invoke("pdf:save-cover", id, jpeg, pageCount) as Promise<{ coverVersion: number }>,
-  choosePdfCover: (id: number) => ipcRenderer.invoke("pdf:choose-cover", id) as Promise<{ coverVersion: number } | null>,
+  choosePdfCover: (id: number, token?: string) => ipcRenderer.invoke("pdf:choose-cover", id, token) as Promise<{ coverVersion: number } | null>,
   resetPdfCover: (id: number) => ipcRenderer.invoke("pdf:reset-cover", id) as Promise<{ coverVersion: number }>,
   setPdfPageCount: (id: number, pageCount: number) => ipcRenderer.invoke("pdf:set-page-count", id, pageCount),
   deletePdfDocuments: (ids: number[]) => ipcRenderer.invoke("pdf:delete-documents", ids) as Promise<{
@@ -322,7 +352,7 @@ const api = {
     allSuccess: boolean;
   }>,
   showPdfInFolder: (id: number) => ipcRenderer.invoke("pdf:show-in-folder", id),
-  loadPdfCollections: (expectedRepoPath?: string) => ipcRenderer.invoke("pdf-collections:load", expectedRepoPath),
+  loadPdfCollections: (expectedRepoPath?: string) => ipcRenderer.invoke("pdf-collections:load", expectedRepoPath) as Promise<PdfCollectionsFile | null>,
   savePdfCollections: (repoPath: string, data: any) => ipcRenderer.invoke("pdf-collections:save", repoPath, data),
   onPdfUpdated: (callback: (repoPath: string, changes?: PdfListChanges) => void) => {
     const handler = (_e: Electron.IpcRendererEvent, repoPath: string, changes?: PdfListChanges) =>
@@ -373,3 +403,7 @@ contextBridge.exposeInMainWorld("desktop", process.argv.includes("--island-start
     : api);
 
 export type DesktopAPI = typeof api;
+
+function droppedPaths(files: File[]) {
+  return Array.isArray(files) ? Array.from(files, file => webUtils.getPathForFile(file)).filter(Boolean) : [];
+}

@@ -1,14 +1,14 @@
-import { menuGroups } from "../lib/menuGroups";
 import { useState } from "react";
-import { ChevronDown, ChevronRight, Network, Plus, RefreshCw, Unlink } from "lucide-react";
+import { Plus, RefreshCw, Unlink } from "lucide-react";
+import { PropertiesIcon } from "../lib/objectLinks";
 import { useT } from "../i18n";
 import type { ObjectRelation, ObjectTarget, RelationSource } from "../shared/models";
-import { parseObjectUri } from "../lib/objectLinks";
+import { tagColor } from "../lib/colors";
+import { menuGroups } from "../lib/menuGroups";
 import { toRelativePath } from "../lib/paths";
 import { objectKey, objectKindIcon, objectKindLabel } from "../lib/objects";
 import { useObjectActions } from "../lib/useObjectActions";
 import { useObjectRelations } from "../lib/useObjectRelations";
-import Badge from "./Badge";
 import Button from "./Button";
 import ConfirmDialog from "./ConfirmDialog";
 import DashedCard from "./DashedCard";
@@ -27,94 +27,78 @@ export default function ObjectRelations({ target }: { target: ObjectTarget }) {
   const actions = useObjectActions();
   const { t } = useT();
   const relations = useObjectRelations(target);
-  const { result, failed, pending, refresh, setPicking, setUnlink, relate } = relations;
-  const [collapsed, setCollapsed] = useState<Partial<Record<RelationSource, boolean>>>({});
   const close = () => actions.showRelations(null);
+  return <Modal open onClose={close} icon={PropertiesIcon} title={relations.result?.subject.title || t["properties.open"]} size="lg"
+    headerActions={<RelationRebuildButton relations={relations} />}>
+    <div className="space-y-4" onPaste={relations.onPaste}>
+      {relations.result && <div className="flex flex-wrap items-baseline gap-x-2">
+        <h3 className="text-section font-semibold text-primary">{t["relations.title"]}</h3>
+        <span className="text-caption tabular-nums text-tertiary">
+          {t["relations.total"].replace("{count}", String(relations.result.rows.length))}
+        </span>
+      </div>}
+      <ObjectRelationsPanel relations={relations} leave={next => { close(); next(); }} />
+    </div>
+  </Modal>;
+}
 
-  const SubjectIcon = result ? objectKindIcon(result.subject.ref.kind) : Network;
-  const summary = result
-    ? sections.map(source => ({ source, count: result.rows.filter(item => item.source === source).length }))
-      .filter(item => item.count > 0)
-      .map(item => `${t[`relations.${item.source}`]} ${item.count}`)
-      .join(" · ")
-    : "";
+type Leave = (next: () => void) => void;
+type Relations = ReturnType<typeof useObjectRelations>;
 
+export function RelationRebuildButton({ relations }: { relations: Relations }) {
+  const { t } = useT();
+  if (!relations.result) return null;
+  return (
+    <Button variant="ghost" size="icon-sm" disabled={relations.pending}
+      title={t["relations.rebuild"]} onClick={() => void relations.refresh(true)}>
+      {relations.pending ? <Spinner /> : <RefreshCw size={16} />}
+    </Button>
+  );
+}
+
+export function ObjectRelationsPanel({ relations, leave }: { relations: Relations; leave: Leave }) {
+  const { t } = useT();
+  const { result, failed, pending, refresh, setPicking, setUnlink } = relations;
+  const [collapsed, setCollapsed] = useState<Partial<Record<RelationSource, boolean>>>({});
+  const add = () => setPicking(true);
   return <>
-    <Modal open onClose={close} icon={Network} title={t["relations.title"]} size="lg" width="680px"
-      headerActions={
-        <Button variant="ghost" size="icon-sm" disabled={pending} title={t["relations.rebuild"]}
-          onClick={() => void refresh(true)}>
-          <RefreshCw size={16} />
-        </Button>
-      }>
-      <div className="space-y-4"
-        onPaste={event => {
-          const uri = event.clipboardData.getData("text/plain").trim();
-          if (parseObjectUri(uri)) { event.preventDefault(); void relate(uri); }
-        }}>
-        {failed && <RetryNotice message={t["relations.failed"]} onRetry={() => void refresh()} />}
-        {!result && pending && <SkeletonRows />}
-        {result && <>
-          <SectionCard showHeader={false} title={t["relations.title"]} bodyClassName="p-3">
-            <div className="flex items-center gap-3">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-hover text-tertiary">
-                <SubjectIcon size={16} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="break-words text-body font-medium text-primary">{result.subject.title}</div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-tertiary">
-                  <Badge variant="outline">{objectKindLabel(t, result.subject.ref.kind)}</Badge>
-                  <span className="tabular-nums">{t["relations.total"].replace("{count}", String(result.rows.length))}</span>
-                  {summary && <span className="tabular-nums">{summary}</span>}
-                </div>
-              </div>
-              {pending && <Spinner />}
-            </div>
-          </SectionCard>
-          {result.incomplete && <RetryNotice message={t["relations.partial"]} onRetry={() => void refresh()} />}
-          <div className="space-y-4">
-            {sections.map(source => {
-              const rows = result.rows.filter(item => item.source === source);
-              if (!rows.length && source !== "manual") return null;
-              const isCollapsed = !!collapsed[source];
-              return <section key={source}>
-                <div className="flex items-center gap-1 px-2 pb-1">
-                  <Button variant="ghost" size="icon-xs" aria-expanded={!isCollapsed}
-                    title={isCollapsed ? t["relations.expandGroup"] : t["relations.collapseGroup"]}
-                    onClick={() => setCollapsed(prev => ({ ...prev, [source]: !isCollapsed }))}>
-                    {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-                  </Button>
-                  <h3 className="min-w-0 truncate text-control font-medium text-secondary">
-                    {t[`relations.${source}`]}
-                  </h3>
-                  <span className="shrink-0 text-caption tabular-nums text-tertiary">{rows.length}</span>
-                  {source === "manual" && (
-                    <span className="ml-auto">
-                      <SectionAddButton label={t["relations.add"]} onClick={() => setPicking(true)} />
-                    </span>
-                  )}
-                </div>
-                {!isCollapsed && (rows.length ? rows.map(item => <RelationRow key={objectKey(item.other.ref)} item={item} setUnlink={setUnlink} />) : (
-                  <DashedCard shape="control" onClick={() => setPicking(true)} label={t["relations.emptyAdd"]} className="w-full">
-                    <span className="flex w-full items-center justify-center gap-1.5 px-3 py-3 text-control text-tertiary">
-                      <Plus size={14} />
-                      {t["relations.emptyAdd"]}
-                    </span>
-                  </DashedCard>
-                ))}
-              </section>;
-            })}
-          </div>
-          <p className="px-2 text-caption text-muted">{t["relations.hint"]}</p>
-        </>}
-      </div>
-    </Modal>
+    <div className="space-y-3">
+      {failed && <RetryNotice message={t["relations.failed"]} onRetry={() => void refresh()} />}
+      {!result && pending && <SkeletonRows />}
+      {result && <>
+        {result.incomplete && <RetryNotice message={t["relations.partial"]} onRetry={() => void refresh()} />}
+        {sections.map(source => {
+          const rows = result.rows.filter(item => item.source === source);
+          const manual = source === "manual";
+          if (!rows.length && !manual) return null;
+          return (
+            <SectionCard key={source} title={t[`relations.${source}`]} count={rows.length}
+              tintColor={manual ? tagColor("teal") : undefined}
+              collapsed={collapsed[source]}
+              onToggle={() => setCollapsed(prev => ({ ...prev, [source]: !prev[source] }))}
+              headerActions={manual && <SectionAddButton label={t["relations.add"]} onClick={add} />}
+              bodyClassName={manual ? "px-3 py-2" : "px-3 pb-2"}>
+              {rows.length ? rows.map(item => (
+                <RelationRow key={objectKey(item.other.ref)} item={item} setUnlink={setUnlink} leave={leave} />
+              )) : (
+                <DashedCard shape="control" onClick={add} label={t["relations.emptyAdd"]} className="w-full">
+                  <span className="flex w-full items-center justify-center gap-2 px-3 py-2 text-control text-tertiary">
+                    <Plus size={14} />
+                    {t["relations.emptyAdd"]}
+                  </span>
+                </DashedCard>
+              )}
+            </SectionCard>
+          );
+        })}
+      </>}
+    </div>
     <RelationDialogs relations={relations} />
   </>;
 }
 
 export function RelationDialogs({ relations, filesOnly }: {
-  relations: ReturnType<typeof useObjectRelations>;
+  relations: Relations;
   filesOnly?: boolean;
 }) {
   const { t } = useT();
@@ -128,57 +112,61 @@ export function RelationDialogs({ relations, filesOnly }: {
   </>;
 }
 
-export function RelationRow({ item, setUnlink, compact }: {
+export function RelationRow({ item, setUnlink, compact, leave }: {
+  leave?: Leave;
   item: ObjectRelation;
   setUnlink: (item: ObjectRelation) => void;
   compact?: boolean;
 }) {
   const actions = useObjectActions();
-  const { t } = useT();
-  function occurrenceText(item: ObjectRelation["occurrences"][number]) {
-    const { field, position, display } = item;
-    const location = field === "node" ? position : t["relations.line"].replace("{line}", position);
-    const form = display === "inline" ? t["object.inline"] : t["object.preview"];
-    return [t[`relations.${field}`], item.childId, location, form].filter(Boolean).join(" · ");
-  }
-
+  const { t, lang } = useT();
   const { other, occurrences } = item;
   const Icon = objectKindIcon(other.ref.kind);
   const path = other.hint ? toRelativePath(other.hint.path, other.hint.root) : "";
+  const kind = objectKindLabel(t, other.ref.kind);
+  function occurrenceSummary() {
+    const locations = new Map<string, string[]>();
+    for (const { field, position, display, childId } of occurrences) {
+      const form = display === "inline" ? t["object.inline"] : t["object.preview"];
+      const label = [t[`relations.${field}`], childId, form].filter(Boolean).join(" · ");
+      const location = field === "node" ? position : t["relations.line"].replace("{line}", position);
+      const group = locations.get(label);
+      if (group) group.push(location);
+      else locations.set(label, [location]);
+    }
+    return Array.from(locations, ([label, positions]) => (
+      <span key={label}>{label} · {positions.join(lang === "zh" ? "、" : ", ")}</span>
+    ));
+  }
   const open = (split = false) => {
-    actions.showRelations(null);
-    void actions.openTarget(other, split);
+    const navigate = () => void actions.openTarget(other, split);
+    if (leave) leave(navigate);
+    else navigate();
   };
   return (
     <ItemRow multiline={!compact} onPrimaryClick={() => open()}
-      tooltip={compact && path ? path : other.title}
+      tooltip={path || other.title}
       leading={
-        <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-control bg-hover text-tertiary">
-          <Icon size={14} />
+        <span className="grid h-5 shrink-0 place-items-center text-tertiary">
+          <Icon size={16} />
         </span>
       }
       title={compact ? <>
         <span className="block truncate font-medium">{other.title}</span>
         <span className="block truncate text-caption text-tertiary">
-          {[objectKindLabel(t, other.ref.kind), path].filter(Boolean).join(" · ")}
+          {[kind, path].filter(Boolean).join(" · ")}
         </span>
       </> : <>
-        <span className="block break-words font-medium">{other.title}</span>
-        {path && <span className="mt-0.5 block truncate text-caption text-muted">{path}</span>}
+        <span className="block font-medium [overflow-wrap:anywhere]">{other.title}</span>
         {occurrences.length > 0 && (
-          <span className="mt-1 flex flex-col gap-0.5">
-            {occurrences.map((occurrence, index) => (
-              <span key={index} className="flex items-start gap-1.5 text-caption tabular-nums text-muted">
-                <span aria-hidden className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-[var(--accent)]" />
-                <span className="min-w-0 break-words">{occurrenceText(occurrence)}</span>
-              </span>
-            ))}
+          <span className="mt-1 flex flex-col gap-1 text-caption tabular-nums text-tertiary [overflow-wrap:anywhere]">
+            {occurrenceSummary()}
           </span>
         )}
       </>}
-      trailing={!compact && <Badge variant="outline" className="mt-0.5 shrink-0">{objectKindLabel(t, other.ref.kind)}</Badge>}
+      trailing={!compact && <span className="shrink-0 text-caption leading-5 text-tertiary">{kind}</span>}
       menuItems={menuGroups(
-        actions.menu(other, open),
+        actions.menu(other, open, undefined, undefined, leave),
         item.pair ? [{ label: t["relations.unlink"], icon: <Unlink size={14} />, danger: true, onClick: () => setUnlink(item) }] : [],
       )} />
   );

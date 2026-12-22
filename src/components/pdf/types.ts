@@ -2,7 +2,7 @@ import { normalizePath } from "../../lib/paths";
 
 export type { PdfDocument, PdfCollectionData, PdfCollectionsFile } from "../../shared/models";
 
-export type PdfSort = "title" | "added" | "modified" | "pages";
+export type PdfSort = "title" | "added" | "modified" | "pages" | "bytes";
 export type PdfSortDir = "asc" | "desc";
 
 // Collection paths are repo-relative with forward slashes; comparisons are

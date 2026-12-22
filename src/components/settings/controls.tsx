@@ -52,7 +52,7 @@ export function FolderPathField({
   status,
   actions,
 }: {
-  value: string;
+  value: ReactNode;
   placeholder: string;
   status?: ReactNode;
   actions?: ReactNode;

@@ -9,6 +9,7 @@ interface ContextMenuOptions {
   // Pointer activation keeps the caller's editor or field focused until the
   // command runs. Useful when focusout would commit a transient draft.
   preserveFocus?: boolean;
+  keyboard?: boolean;
 }
 
 interface CtxState extends ContextMenuOptions {
@@ -22,6 +23,7 @@ interface CtxValue {
   close: () => void;
 }
 
+let sidebarMenuId = 0;
 const Ctx = createContext<CtxValue | null>(null);
 
 export function ContextMenuProvider({ children }: { children: ReactNode }) {
@@ -70,6 +72,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
           position={{ x: lastCtx.current.x, y: lastCtx.current.y }}
           onClose={close}
           preserveFocus={lastCtx.current.preserveFocus}
+          keyboard={lastCtx.current.keyboard}
           exiting={exiting}
         />
       )}
@@ -84,7 +87,22 @@ export function useContextMenu() {
   const onContextMenu = useCallback(
     (e: React.MouseEvent, items: MenuItem[], options?: ContextMenuOptions) => {
       e.preventDefault();
-      context.open({ x: e.clientX, y: e.clientY, items, ...options });
+      const row = e.currentTarget;
+      if (row instanceof HTMLElement && row.closest("[data-sidebar-tree]")) {
+        const keyboard = e.button === 0;
+        const rect = row.getBoundingClientRect();
+        const token = String(++sidebarMenuId);
+        row.dataset.menuOpen = token;
+        context.open({
+          x: keyboard ? rect.left + 16 : e.clientX, y: keyboard ? rect.bottom : e.clientY,
+          items, ...options, keyboard,
+          onClose: () => {
+            if (row.dataset.menuOpen === token) delete row.dataset.menuOpen;
+            if (keyboard && row.isConnected) row.focus({ preventScroll: true });
+            options?.onClose?.();
+          },
+        });
+      } else context.open({ x: e.clientX, y: e.clientY, items, ...options });
     },
     [context],
   );

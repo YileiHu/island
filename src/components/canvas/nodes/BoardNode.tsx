@@ -223,9 +223,9 @@ function BoardNode({ data, selected, dragging }: NodeProps<BoardFlowNode>) {
       {showNotes && (
         <Button
           type="button"
-          variant="secondary"
+          variant="soft"
           size="icon-xs"
-          className="nodrag nopan !absolute right-1 top-1 z-10 bg-surface shadow-popover hover:!bg-hover"
+          className="nodrag nopan !absolute right-1 top-1 z-10"
           title={notes}
           data-tooltip-plain=""
           aria-label={t["canvas.notes"]}

@@ -1,6 +1,9 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { parseObjectUri } from "./objectLinks";
+import { type ClipboardEvent, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
 import type { ObjectRelation, ObjectTarget, RelationResult } from "../shared/models";
+import { sharePending } from "./pendingRequests";
+import { useMediaRevision } from "./mediaAccess";
 import { useToast } from "./toast";
 import { useObjectActions } from "./useObjectActions";
 
@@ -15,13 +18,8 @@ function notify(except?: () => void) {
 
 function requestRelations(scope: string, target: ObjectTarget, rebuild: boolean) {
   const key = JSON.stringify([scope, target.ref]);
-  const pending = pendingRequests.get(key);
-  if (pending && !rebuild) return pending;
-  const job = window.desktop.objectRelations(target, rebuild).finally(() => {
-    if (pendingRequests.get(key) === job) pendingRequests.delete(key);
-  });
-  pendingRequests.set(key, job);
-  return job;
+  if (rebuild) pendingRequests.delete(key);
+  return sharePending(pendingRequests, key, () => window.desktop.objectRelations(target, rebuild));
 }
 
 // Callers key the mounted view by target and visibility scope.
@@ -31,6 +29,7 @@ export function useObjectRelations(target: ObjectTarget) {
   const { t } = useT();
   const toast = useToast();
   const revision = useRef(0);
+  const selection = useRef(0);
   const subject = useRef(target);
   const [result, setResult] = useState<RelationResult>();
   const [failed, setFailed] = useState(false);
@@ -64,6 +63,7 @@ export function useObjectRelations(target: ObjectTarget) {
     unsubscribe ??= window.desktop.onRelationsChanged(() => notify());
     return () => {
       revision.current++;
+      selection.current++;
       listeners.delete(refresh);
       if (!listeners.size) {
         unsubscribe?.();
@@ -72,32 +72,61 @@ export function useObjectRelations(target: ObjectTarget) {
     };
   }, [refresh]);
 
-  const [picking, setPicking] = useState(false);
+  const [picking, showPicker] = useState(false);
+  function setPicking(open: boolean) {
+    selection.current++;
+    showPicker(open);
+  }
   const [unlink, setUnlink] = useState<ObjectRelation>();
+  const hasMedia = target.ref.kind === "media" || !!result?.rows.some(row => row.other.ref.kind === "media");
+  useMediaRevision(hasMedia);
+  useLayoutEffect(() => {
+    return window.desktop.onGalleryChanged(() => {
+      revision.current++;
+      pendingRequests.clear();
+      if (!hasMedia) return;
+      setResult(undefined);
+      setUnlink(undefined);
+    });
+  }, [hasMedia]);
 
   async function relate(uri: string) {
     if (!result) return;
+    // Signing a file can outlive the picker. Cancel before dispatching a write.
+    const request = ++selection.current;
     const source = await actions.link(result.subject);
-    if (!source) return;
+    if (!source || request !== selection.current) return;
     if (source === uri) return toast(t["relations.self"], "error");
     try {
       const changed = await window.desktop.relateObjects(source, uri, false);
+      if (request !== selection.current) return;
       if (!changed) toast(t["relations.duplicate"], "error");
       setPicking(false);
       await refresh();
-    } catch { toast(t["relations.failed"], "error"); }
+    } catch {
+      if (request === selection.current) toast(t["relations.failed"], "error");
+    }
   }
 
   async function remove() {
     if (!unlink?.pair) return;
     try {
       await window.desktop.relateObjects(...unlink.pair, true);
-      await refresh();
+      if (listeners.has(refresh)) await refresh();
     } catch (error) {
-      toast(t["relations.failed"], "error");
+      if (listeners.has(refresh)) toast(t["relations.failed"], "error");
       throw error;
     }
   }
 
-  return { result, failed, pending, refresh, picking, setPicking, unlink, setUnlink, relate, remove };
+  function onPaste(event: ClipboardEvent<HTMLElement>) {
+    // Picker and confirmation portals must handle their own input.
+    if (picking || unlink || !event.currentTarget.contains(event.target as Node)) return;
+    const uri = event.clipboardData.getData("text/plain").trim();
+    if (!parseObjectUri(uri)) return;
+    event.preventDefault();
+    void relate(uri);
+  }
+
+  return { result, failed, pending, refresh, onPaste, picking, setPicking, unlink, setUnlink, relate, remove };
 }

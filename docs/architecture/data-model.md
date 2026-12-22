@@ -4,6 +4,19 @@
 >
 > **目录**：SQLite · settings 非注册表键 · 文件与 sidecar · 路径约定 · 事件与跨窗口同步 · localStorage · 改动地图 · 验证
 
+## 图库数据库
+
+图库自选磁盘，原件归 Originals，数据库归 .vault-meta/gallery.sqlite。gallery_identity 唯一行保存 gallery_id。profile 的 gallery.json（开发版 gallery-dev.json）原子记录路径、ID 及本机文件身份，换机不需要这些记录。主库不保存图库业务数据。
+
+- 新建仅限空目录。正式格式由 `electron/galleryCatalog.ts` 一次定义。SQLite 文件头与打开后的 PRAGMA 均须匹配 `application_id = 0x4953474c`（ISGL）。新库使用 `user_version = 3`。v1、v2 沿用各自结构读取，不批量改名。无媒体记录和待导入记录的 v2 在首次确认导入时更新为 v3，保留收藏集。其他旧库不支持导入和原件改名。连接时按版本校验固定 DDL、完整性、外键与图库 UUID。其他格式拒绝打开，不迁移、不覆盖。
+- `assets` 使用随机 UUID，保存标题、说明、类型、星标、单一收藏集、拍摄日期及来源。独立的 `imported_at` 保存首次写入的 UTC 时间。修改日期、重试或遇到重复项均不改已有导入时间。
+- v3 用真实文件名，扩展名保留，assets.title 含扩展名，resources.original 始终为导入时名称。原件仅在同目录改名。pending_rename 在改名前记录目标和磁盘身份，更新路径、属性及删除意图同事务提交。中断后按登记身份回退，冲突时停止。媒体 URI 的版本和双 ID 保持不变。
+- `resources` 以 `asset_id` 为主键，每项一份原件，记录唯一相对路径、原名、格式、大小、可选尺寸与时长、全库唯一 SHA-256。`pending_imports` 以摘要登记目标路径、暂存标识和文件身份。
+- `collections` 仅一级，记录名称、顺序、图标、颜色。移动替换归属，移出或删除收藏集只清归属。时间线默认按拍摄日期和稳定 ID 倒序，浏览时联查资源尺寸、格式和字节数。可按拍摄年、月、日分组或不分组，组内按拍摄时间、导入时间、标题、字节数或像素总数排序后分页，空值排末尾，另建类型、星标、收藏集前缀索引。收藏集和月份统计按连接缓存，写入失效。
+- 空文件 `.vault-meta/gallery.lock` 通过 SQLite 独占事务做会话互斥，仅该锁连接使用内存回滚日志。业务库 `gallery.sqlite` 仍用磁盘日志和短事务。仅已登记的同路径、同物理身份重连允许 SQLite 处理回滚日志。已有的 `gallery.lock-journal` 还要求锁文件存在且为空，日志是普通文件，均通过路径与链接校验。其它带日志的副本、未知版本、损坏和缺库均拒绝，勿自行删除日志。复核时发现外部 SQLite 提交（data_version 改变）即断开。打开时拒绝缺少原件记录或暂存与已提交资源路径、摘要冲突的数据库。磁盘原件缺失仍保留分类。中断重试沿用已登记扩展名并重验格式与内容。
+
+完全退出所有实例（含托盘），单独复制含隐藏目录的完整图库，在新机打开已有图库。主目录备份不含图库。只复制 Originals 或只保留数据库都不能恢复最新整理成果。中断创建时保留现场，必要时恢复干净整库备份。
+
 ## SQLite
 
 - 正式版和开发版各自使用 `.island/app.db`。仅创建新根时建立 `root_identity`，单行 id=1，dataset_id 对应清单随机 UUID，schema_version=3，digest 记录 SQLite schema 定义的 SHA-256。打开已有根要求表结构摘要、版本、身份、完整性与外键检查通过，不执行旧建表和升级逻辑。当前拒绝其他版本，尚无升级器。
@@ -18,7 +31,7 @@
 
 | 表 | 用途 | 关键约束 |
 |---|---|---|
-| `object_relations` | 通用手动关联 | `left_uri < right_uri`，联合主键。只存两个 v1 URI，不存路径、正文和标题。无业务级联，重建索引不清空。 |
+| `object_relations` | 通用手动关联 | `left_uri < right_uri`，联合主键。只存两个 URI（媒体 v2，其余 v1），不存路径、正文和标题。无业务级联，重建索引不清空。 |
 | `notes` | 笔记索引（可重建） | `path` UNIQUE（原生分隔符）；`vault_path` 归属；`tags` 空格分隔；`modified_at` ISO |
 | `settings` | 键值设置 | `key` 主键；值一律字符串 |
 | `mobile_task_receipts` | 手机任务操作回执 | 操作 ID 主键；与任务同一事务写入，保存任务 ID 与版本，不保存任务正文 |

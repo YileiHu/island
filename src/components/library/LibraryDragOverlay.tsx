@@ -37,12 +37,12 @@ export default function LibraryDragOverlay({ drag }: { drag: LibraryDragState })
           <div className="px-2 py-1.5 text-caption text-primary truncate">{drag.title}</div>
         </DragPreview>
       )}
-      {drag?.kind === "pdf-collection" && (
+      {(drag?.kind === "pdf-collection" || drag?.kind === "gallery-collection") && (
         <CollectionDragPreview
           name={drag.collection.name}
           icon={drag.collection.icon}
           color={drag.collection.color}
-          count={drag.collection.pdfPaths.length}
+          count={drag.kind === "gallery-collection" ? drag.collection.count : drag.collection.pdfPaths.length}
         />
       )}
     </DragOverlay>,

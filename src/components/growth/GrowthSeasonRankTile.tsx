@@ -82,9 +82,10 @@ function SeasonTileFrame({
       aria-label={ariaLabel}
       onClick={onOpen}
       onKeyDown={activate}
+      data-state-layer={onOpen ? "" : undefined}
       className={`flex h-full w-full min-w-0 flex-col items-center gap-1 rounded-card px-3 py-4 text-center ${
         onOpen
-          ? "transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+          ? "transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
           : ""
       }`}
     >

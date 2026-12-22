@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import type { CollectionData } from "../collectionTypes";
@@ -17,6 +18,11 @@ export function useNotePdfDialogs(
   const showToast = useToast();
   const noteDialogs = useCollectionDialogs<CollectionData>();
   const pdfDialogs = useCollectionDialogs<PdfCollectionData>();
+
+  useLayoutEffect(() => {
+    noteDialogs.closeRename();
+    noteDialogs.closeDelete();
+  }, [note.dataVaultPath]);
 
   const openNoteRename = (collection: CollectionData) => {
     noteDialogs.openRename({ id: collection.id, name: collection.name, data: collection });

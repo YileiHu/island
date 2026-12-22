@@ -1,5 +1,11 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { sidebarRow } from "../lib/sidebarState";
+import { ChevronsDownUp, ChevronsUpDown, RotateCcw, PanelLeftClose, Settings } from "lucide-react";
+import { useT } from "../i18n";
+import { useContextMenu } from "../lib/useContextMenu";
+import { useWorkspace } from "../lib/workspace/WorkspaceProvider";
+import { makeSystemTab } from "../lib/workspace/types";
+import { menuGroups } from "../lib/menuGroups";
+import { changeSidebar, setSidebarCollapsed, sidebarRow } from "../lib/sidebarState";
 import type { ModuleId } from "../lib/workspace/types";
 import CollapsibleSidebar from "./CollapsibleSidebar";
 import IslandHorizon from "./IslandHorizon";
@@ -31,6 +37,13 @@ function revealRow(row: HTMLElement | null, scroller: HTMLElement) {
 }
 
 function navigateTree(event: KeyboardEvent<HTMLDivElement>, scroller: HTMLElement | null) {
+  if ((event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) &&
+      event.target instanceof HTMLElement && event.target.matches("h2 button, [data-nav-item]") && event.currentTarget.contains(event.target)) {
+    event.preventDefault();
+    event.stopPropagation();
+    event.target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    return;
+  }
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return;
   const tree = event.currentTarget;
   const button = event.target;
@@ -67,6 +80,16 @@ function navigateTree(event: KeyboardEvent<HTMLDivElement>, scroller: HTMLElemen
 }
 
 export default function AppSidebar({ header, section }: { header: ReactNode; section: ModuleId | null }) {
+  const { t } = useT();
+  const { openDoc } = useWorkspace();
+  const { onContextMenu } = useContextMenu();
+  const background = menuGroups([
+    { label: t["collections.expandAll"], icon: <ChevronsUpDown size={14} />, onClick: () => changeSidebar("expand") },
+    { label: t["collections.collapseAll"], icon: <ChevronsDownUp size={14} />, onClick: () => changeSidebar("collapse") },
+  ], [
+    { label: t["sidebar.resetWidth"], icon: <RotateCcw size={14} />, onClick: () => changeSidebar("resetWidth") },
+    { label: t["collections.collapseSidebar"], icon: <PanelLeftClose size={14} />, onClick: () => setSidebarCollapsed(true) },
+  ], [{ label: t["nav.settings"], icon: <Settings size={14} />, onClick: () => openDoc(makeSystemTab("settings")) }]);
   const tree = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -91,7 +114,7 @@ export default function AppSidebar({ header, section }: { header: ReactNode; sec
         <div ref={tree} data-sidebar-tree="" className="flex min-h-full flex-col" onKeyDown={event => navigateTree(event, scroll.current)}>
           <GrowthSidebar active={section === "growth"} />
           <LibrarySidebar active={section === "library"} />
-          <div aria-hidden className="relative min-h-0 flex-1 overflow-hidden">
+          <div aria-hidden onContextMenu={event => onContextMenu(event, background)} className="relative min-h-0 flex-1 overflow-hidden">
             <IslandHorizon className="absolute inset-x-0 bottom-0 max-h-full w-full opacity-40" />
           </div>
         </div>

@@ -1,39 +1,49 @@
 # 项目记忆
 
-> 最后核对：v3.1.0（2026-12-20）。
+> 核对：2026-12-22
 
 ## 1. 当前状态
 
-- v3.1.0：Electron 43 / React 19 / TS / Vite / Tailwind / better-sqlite3。白板仅支持 v3。UI 手验。
-- 渲染层只走 `window.desktop`。模型 `src/shared/models.ts`，DB 映射 `electron/database.ts`。
-- Markdown 源码持久化；阅读 markdown-it、编辑 CodeMirror 6、块编辑 BlockSession。frontmatter 只读。
-- 笔记、PDF共用 `GroupNavRow`，每项最多属于一个收藏集。
-- 养成只给能力评分，等级 C–SSS 手动声明。
+- v3.2.0：Electron 43 / React 19 / TS / Vite / Tailwind / better-sqlite3。白板 v3。UI 手验。
+- 渲染层仅用 `window.desktop`。模型 `src/shared/models.ts`，DB 映射 `electron/database.ts`。
+- Markdown 落盘，markdown-it 阅读、CodeMirror 6 编辑、BlockSession 管块，frontmatter 只读。
+- 笔记/PDF/图库共用 `GroupNavRow`，唯一归属。
+- 仅能力手评 C–SSS。
 - [日记](../architecture/growth-diary.md)独立加密，按日期存 Markdown，不进资料库或 SQLite。锁定只读活动摘要。
-- UI 见 ui-kit.md。工作区过滤失效文件。整根备份。
-- 正式版 IslandData、开发版 IslandData-Dev 独立。
+- 工作区过滤失效文件。主根分环境整根备份，图库另备，开发仅用副本。
 
 ## 2. 活约束 / 硬坑
 
-- 升级 Electron/重装依赖后须 `npm run rebuild` 重编 `better-sqlite3`。
-- Vite 固定 5173 + `strictPort`，换端口会白屏。
-- 浮层锚定 top/bottom，max-height 取该侧余量。
+- Electron 升级或重装依赖后 `npm run rebuild`。
+- Vite 5173 + `strictPort`，换端口白屏。
+- 浮层 max-height 取锚定侧余量。
 - 路径用 `pathKey`/`normalizePath`，Win/macOS 忽略大小写。
-- 笔记保存写真实 mtime 入 DB，防 watcher 重扫。
-- 仅冷启动回日历，聚焦保留现场，托盘重建用 `createWindow(true)` 传 `?restore-workspace=1`。
-- 仅托盘驻留时，关闭菜单不退出。
-- 仅打包版写 `app.setLoginItemSettings`，托盘用 `public/icon-16.png`。
-- React Flow 内联 `visibility`，白板标签须用 `display:none` 隐藏。
-- 勿混用同名 `CanvasGroup`（侧栏分组 / 画布容器）。
-- 块编辑走 `BlockSession`/container spec，直接 focus 子编辑器会破坏选区恢复。
+- 笔记存真实 mtime 防重扫。
+- 冷启动回日历，聚焦保留现场，托盘重建 `createWindow(true)` 传 `?restore-workspace=1`。
+- 仅托盘驻留时关菜单不退出。
+- 打包版才写 `app.setLoginItemSettings`，托盘用 `public/icon-16.png`。
+- React Flow 内联 `visibility`，白板标签用 `display:none`。
+- 区分侧栏与画布的 `CanvasGroup`。
+- 块编辑走 `BlockSession`/container spec，子编辑器直聚焦破坏选区恢复。
 - `LibraryRef` 仅 `note`/`canvas` 可读 `vaultPath`。
-- 新增来源复用上述分组、弹窗和拖拽组件。
-- `docs/reference/*` 是生成物；改源码后跑 `npm run docs`。`DEFAULT_SETTINGS` / `SETTING_META` 里不能写行注释。
+- 新来源复用分组/弹窗/拖拽。
+- `docs/reference/*` 由 `npm run docs` 生成。`DEFAULT_SETTINGS` / `SETTING_META` 禁行注释。
 - 发布核对 `release/latest.yml` 和安装包名。
 
 ## 3. 最近决策
 
-- **D-290** [右键菜单](../guides/context-menus.md)按导航、业务操作、引用、危险项分组。
+- **D-313** PDF/图库共享浏览与导入。
+- **D-312** 侧栏定向导入。
+- **D-311** 资源/任务内嵌关系。
+- **D-310** 浮层与内容分级叠色。
+- **D-309** 查看器全屏、菜单、旋转、视频预览与加速。
+- **D-308** 图库四档缩放，按需高清。
+- **D-306–307** 文件属性，图库 v3 真实文件名、按月跳页。
+- **D-301–305** 媒体共享弹窗/悬浮栏，记忆布局。
+- **D-299–300** ISGL 单层收藏集，空态直连，右键编辑，设置核验。
+- **D-297** M2 媒体引用待验，取消 M1。
+- **D-291–293** [O1–O3](../design/object-media-plan.md) 身份、导航、预览已复审待验。
+- **D-290** [右键](../guides/context-menus.md)分导航、操作、引用、危险项。
 - **D-289** 白板库懒加载内容缩略图。
 - **D-288** 白板限同库粘贴。
 - **D-287** 仅独立放置对象，禁止换绑。
@@ -93,7 +103,7 @@
 - **D-164** 内部身份：package name / `app.setName` → `island`；Windows 登录项键为 `island`。
 - **D-165** 安装身份：`appId` → `com.island.knowledge`；旧 Prism 安装不算升级，需手动卸载；`release/latest.yml` 随新包重建。
 - **D-166** 2.0.0 基线清理：删 Prism 兼容层与 SQL schema 迁移，技能移至 `skills/`。
-- **D-167** 通用图片查看器：`Modal variant="media"` + `ImageViewer` + `useImageZoom`；作品详情/阅读/编辑共用；`isActionTarget` 排除笔记图片。
+- **D-167** 作品、阅读、编辑共用 `ImageViewer`；`isActionTarget` 排除笔记图片。
 - **D-168** 单图排版：对齐 / 题注写进 `![[target|label|align|size]]`，默认居中不写字段；宽度用卡片手柄，图片无尺寸滑杆、白板保留；`clampImageSize`（≥80）与 `clampEmbedSize`（300–600）独立。
 - **D-169** 表格用一份 DOM 和一个跟随选区的输入框，单元格保留 Markdown 转义、换行与原有排版；右键结构操作先提交草稿，再改结构并重开目标格。
 - **D-170** 顶层表格表头右缘拖列宽，松手用独立撤销事务写入表格后隔一空行的 `island-table` 注释；编辑与阅读共用像素值并保留自动布局兜底，结构操作同步调宽。Callout 阅读 / 编辑共享便利贴样式。
@@ -139,14 +149,10 @@
 - 更新公告：版本标题用 `DisplayTitle` + `DiamondRule`，重点用 `SectionCard`，明细改菱形时间线。
 
 ## 4. 历史决策
-- 查[索引](decisions-index.md)，按词搜[归档](decisions-archive.md)，勿通读。
+- 查[索引](decisions-index.md)，只搜[归档](decisions-archive.md)。
 
 ## 5. 进行中 / 待办
 - 待评估编辑器与白板冒烟测试的 esbuild 依赖。
 
 ## 6. 更新协议
-- 小改免文档，契约变更：`npm run docs` + `npm run verify`。
-- 功能/重构：更新架构与决策，旧文留档。
-- **发布**：更新 changelog 与版本；刷新「最后核对」；`npm run release:win`。
-- **发现新坑**：补[排错](../guides/troubleshooting.md)，此处留索引。
-- 预算 ≤10 KB，只记要点。
+- 按[矩阵](../index.md#维护矩阵)更新，发布核对日期，新坑留索引。

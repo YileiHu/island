@@ -11,12 +11,13 @@ import { useLibraryData } from "./LibraryDataProvider";
 import NoteLibraryContent from "./NoteLibraryContent";
 import PdfLibraryContent from "./PdfLibraryContent";
 import CanvasLibraryContent from "./CanvasLibraryContent";
+import GalleryLibrary from "./GalleryLibrary";
 import LibraryDragOverlay from "./LibraryDragOverlay";
 import { useLibraryDnd } from "./useLibraryDnd";
 
 export function LibraryDragScope({ children }: { children: ReactNode }) {
-  const { note, pdf, pdfCols } = useLibraryData();
-  const dnd = useLibraryDnd({ note, pdfDocuments: pdf.documents, pdfCols });
+  const { note, gallery, pdf, pdfCols } = useLibraryData();
+  const dnd = useLibraryDnd({ gallery, note, pdfDocuments: pdf.documents, pdfCols });
   return (
     <DndContext
       sensors={dnd.sensors}
@@ -64,7 +65,7 @@ function useLibraryEntrance(visible: boolean, ready: boolean, source: string, co
 export default function LibraryView() {
   const { t } = useT();
   const { state: workspace } = useWorkspace();
-  const { vaults, note, pdf, pdfCols, pdfMode, canvasMode, canvas, canvasGroups, pendingVisit } = useLibraryData();
+  const { vaults, note, gallery, pdf, pdfCols, pdfMode, canvasMode, canvas, canvasGroups, pendingVisit } = useLibraryData();
   const vaultLock = useVaultLock();
   const noteVaultPath = note.vaultPath;
   const activeVaultPath = libraryVaultPath(workspace.library);
@@ -78,17 +79,17 @@ export default function LibraryView() {
   // The vault whose data is on screen; during a warm switch this stays on the
   // previous vault until the new data commits.
   const shownVaultPath = note.shownVaultPath || noteVaultPath;
-  const source = workspace.library.kind === "pdf"
+  const source = workspace.library.kind === "gallery" ? "gallery" : workspace.library.kind === "pdf"
     ? `pdf:${workspace.library.repoPath}`
     : `${canvasMode ? "canvas" : "note"}:${shownVaultPath}`;
-  const ready = canvasMode ? canvas.loaded && canvasGroups.loaded
+  const ready = source === "gallery" ? gallery.loaded : canvasMode ? canvas.loaded && canvasGroups.loaded
     : pdfMode ? pdf.loaded && (!pdf.repoExists || pdfCols.loaded)
     : !note.switching && !note.initialLoading;
   const pane = useLibraryEntrance(
     workspace.module === "library" && workspace.activeId === null,
     activeLocked || (ready && !pendingVisit && !workspace.restoringCollection),
     source,
-    canvasMode || activeLocked ? null : pdfMode ? pdfCols.selectedId : note.selectedCollectionId,
+    source === "gallery" ? gallery.selectedId : canvasMode || activeLocked ? null : pdfMode ? pdfCols.selectedId : note.selectedCollectionId,
   );
 
   const content = useMemo(() => {
@@ -132,7 +133,9 @@ export default function LibraryView() {
       ref={pane}
       className="h-full min-w-0 flex"
     >
-      {content}
+      {source === "gallery"
+        ? workspace.module === "library" && !workspace.activeId && <GalleryLibrary />
+        : content}
     </div>
   );
 }

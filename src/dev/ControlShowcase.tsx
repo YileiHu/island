@@ -29,6 +29,7 @@ import {
   Plus,
   Sparkles,
   Tag,
+  FolderInput,
   Trash2,
   X,
 } from "lucide-react";
@@ -130,6 +131,7 @@ const BUTTON_VARIANTS = [
   "soft",
   "danger",
   "ghost",
+  "plain",
   "ghost-danger",
 ] as const;
 const BUTTON_TEXT_SIZES = ["xs", "sm"] as const;
@@ -141,9 +143,10 @@ type ShowcaseIconSize = (typeof BUTTON_ICON_SIZES)[number];
 const ICON_SIZES_BY_VARIANT: Record<ShowcaseVariant, readonly ShowcaseIconSize[]> = {
   primary: [],
   secondary: [],
-  soft: [],
+  soft: BUTTON_ICON_SIZES,
   danger: [],
   ghost: BUTTON_ICON_SIZES,
+  plain: [],
   "ghost-danger": ["icon-sm"],
 };
 
@@ -708,12 +711,12 @@ function RowGallery() {
             </div>
           </div>
 
-          <div className="relative overflow-hidden rounded-control border border-line/60">
-            <BatchActionBar
+          <div className="relative min-h-24 overflow-hidden rounded-control border border-line/60">
+            <BatchActionBar active
               selectedCount={2}
               actions={[
-                { key: "demo", label: "批量动作", variant: "primary", onClick: () => {} },
-                { key: "delete", label: "移入回收站", variant: "ghost-danger", onClick: () => {} },
+                { key: "demo", icon: FolderInput, label: "移入收藏集", onClick: () => {} },
+                { key: "delete", icon: Trash2, label: "移入回收站", variant: "ghost-danger", onClick: () => {} },
               ]}
               onSelectAll={() => {}}
               onExit={() => {}}

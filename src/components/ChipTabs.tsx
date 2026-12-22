@@ -73,6 +73,8 @@ export default function ChipTabs<T extends string | number>({
   const hiddenStart = visibleCount - (hasAll ? 1 : 0);
   const itemIndex = items.findIndex((item) => item.key === value);
   const activeItem = items[itemIndex];
+  const hiddenItems = collapsing ? items.slice(hiddenStart) : [];
+  const menuHasDots = hiddenItems.some(item => item.dot);
   const activeInMenu = collapsing && itemIndex >= 0 && itemIndex >= hiddenStart;
   const measureSignature = JSON.stringify([
     allLabel,
@@ -257,9 +259,10 @@ export default function ChipTabs<T extends string | number>({
 
       {collapsing && (
         <DropdownMenu open={moreOpen} onClose={() => setMoreOpen(false)} anchorRef={moreRef}>
-          {items.slice(hiddenStart).map((item) => (
+          {hiddenItems.map((item) => (
             <DropdownMenuItem
               key={String(item.key)}
+              icon={menuHasDots ? item.dot ? <span className="size-1.5 rounded-full" style={{ backgroundColor: item.dot }} /> : null : undefined}
               active={item.key === value}
               onClick={() => {
                 onChange(item.key);
@@ -267,13 +270,6 @@ export default function ChipTabs<T extends string | number>({
               }}
             >
               <span className="flex min-w-0 items-center gap-2">
-                {item.dot && (
-                  <span
-                    aria-hidden
-                    className="h-1.5 w-1.5 flex-shrink-0 rounded-full"
-                    style={{ backgroundColor: item.dot }}
-                  />
-                )}
                 <span className="truncate">{item.label}</span>
                 {item.meta && <span className="ml-1 text-caption text-faint">{item.meta}</span>}
               </span>

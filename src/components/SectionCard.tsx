@@ -65,13 +65,15 @@ export default function SectionCard({
   return (
     <div
       ref={cardRef}
+      data-glass-surface={overlay ? "drag" : undefined}
+      data-glass-border={overlay ? "accent" : undefined}
       style={{ ...(fullTint ? { backgroundImage: `linear-gradient(${fullTint}, ${fullTint})` } : {}), ...style }}
-      className={`border rounded-control bg-[var(--c-card)] overflow-hidden transition-colors ${
+      className={`border rounded-control bg-[var(--content-card-bg)] overflow-hidden transition-colors ${
         overlay
           ? "shadow-drag border-[var(--accent)]"
           : accent
             ? "border-[var(--accent-border)]"
-            : "border-tint/[0.06]"
+            : "border-[color:var(--stroke-subtle)]"
       } ${className}`}
     >
       {showHeader && (
@@ -80,6 +82,7 @@ export default function SectionCard({
           ref={headerRef}
           onClick={headerClickToggles ? onToggle : undefined}
           onContextMenu={onHeaderContextMenu}
+          data-card-toggle={headerClickToggles && onToggle ? "" : undefined}
           className={`relative isolate flex items-center gap-2 px-3 h-11 flex-shrink-0 ${
             headerClickToggles && onToggle ? "cursor-pointer" : ""
           } ${accent ? "bg-[var(--accent-muted)]" : ""}`}
@@ -99,6 +102,7 @@ export default function SectionCard({
             <Button
               variant="ghost"
               size="icon-xs"
+              aria-label={typeof title === "string" ? title : undefined}
               aria-expanded={!collapsed}
               onClick={(event) => { event.stopPropagation(); onToggle(); }}
             >

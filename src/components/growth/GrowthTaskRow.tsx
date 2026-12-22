@@ -1,7 +1,8 @@
 import { menuGroups } from "../../lib/menuGroups";
 import { useContext } from "react";
 import { ObjectActions } from "../../lib/useObjectActions";
-import { Check, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { Check, RotateCcw, Trash2 } from "lucide-react";
+import { PropertiesIcon } from "../../lib/objectLinks";
 import Spinner from "../Spinner";
 import Badge from "../Badge";
 import ItemRow from "../ItemRow";
@@ -91,8 +92,8 @@ export default function GrowthTaskRow({
       tooltip={task.notes.trim() || task.title}
       menuItems={menuGroups([
         {
-          label: t["menu.edit"],
-          icon: <Pencil size={14} />,
+          label: t["properties.open"],
+          icon: <PropertiesIcon size={14} />,
           onClick: onOpen,
         },
         {

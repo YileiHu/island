@@ -1,8 +1,8 @@
-export type ShortcutAction = "globalSearch" | "toggleReadEdit" | "showMain" | "recentTab" | "reverseTab" | "historyBack" | "historyForward" | "reopenClosed";
+export type ShortcutAction = "globalSearch" | "toggleReadEdit" | "showMain" | "recentTab" | "reverseTab" | "historyBack" | "historyForward" | "reopenClosed" | "properties";
 
 export type ShortcutMap = Record<ShortcutAction, string>;
 
-export const SHORTCUT_ACTIONS = ["globalSearch", "toggleReadEdit", "showMain", "recentTab", "reverseTab", "historyBack", "historyForward", "reopenClosed"] as const;
+export const SHORTCUT_ACTIONS = ["globalSearch", "toggleReadEdit", "showMain", "recentTab", "reverseTab", "historyBack", "historyForward", "reopenClosed", "properties"] as const;
 
 // Actions registered with the OS (they work while Island is unfocused or only
 // lives in the tray). Everything else is handled by the renderer keydown.
@@ -16,6 +16,7 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
   historyBack: "Alt+ArrowLeft",
   historyForward: "Alt+ArrowRight",
   reopenClosed: "Ctrl+Shift+T",
+  properties: "Alt+Enter",
   globalSearch: "Ctrl+K",
   toggleReadEdit: "Ctrl+E",
   showMain: "Ctrl+Shift+M",
@@ -37,11 +38,11 @@ const RESERVED = new Set([
   "Ctrl+F", "Ctrl+A", "Ctrl+C", "Ctrl+V", "Ctrl+X", "Ctrl+Z", "Ctrl+Y",
   "Ctrl+S", "Ctrl+B", "Ctrl+I", "Ctrl+R", "Ctrl+W", "Ctrl+Q",
   "Ctrl+Shift+Z", "Ctrl+Shift+R",
-  "Alt+F4", "Alt+Tab", "Alt+Shift+Tab",
+  "Ctrl+Enter", "Ctrl+Shift+Enter", "Alt+F4", "Alt+Tab", "Alt+Shift+Tab",
   "Ctrl+ArrowLeft", "Ctrl+ArrowRight", "Ctrl+Shift+ArrowLeft", "Ctrl+Shift+ArrowRight",
 ]);
 
-const KEY_PATTERN = /^(?:Tab|ArrowLeft|ArrowRight|[A-Z0-9]|F(?:[1-9]|1[0-2]))$/;
+const KEY_PATTERN = /^(?:Tab|Enter|ArrowLeft|ArrowRight|[A-Z0-9]|F(?:[1-9]|1[0-2]))$/;
 
 function normalizeKey(key: string): string | null {
   if (/^[a-z]$/i.test(key)) return key.toUpperCase();

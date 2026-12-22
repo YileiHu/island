@@ -114,9 +114,10 @@ export default function TagInput({ tags, onChange, suggestions, placeholder, col
                 key={s.name}
                 type="button"
                 role="option"
+                data-state-layer
                 aria-selected={false}
                 onMouseDown={(e) => addTag(s.name, e)}
-                className="w-full transition-colors text-left px-3 py-2 text-body text-secondary hover:bg-hover flex items-center justify-between rounded-chip"
+                className="w-full transition-colors text-left px-3 py-2 text-body text-secondary flex items-center justify-between rounded-chip"
               >
                 <span className="flex items-center gap-2">
                   <Tag size={12} className="text-muted" />
@@ -135,7 +136,7 @@ export default function TagInput({ tags, onChange, suggestions, placeholder, col
       {hasTags ? (
         <div
           onClick={() => inputRef.current?.focus()}
-          className="mt-2 flex min-h-[2.5rem] flex-wrap items-center gap-1.5 rounded-control border border-line bg-tint/[0.04] px-2.5 py-1.5"
+          className="mt-2 flex min-h-[2.5rem] flex-wrap items-center gap-1.5 rounded-control border border-[color:var(--stroke-default)] bg-[var(--state-hover-subtle)] px-2.5 py-1.5"
         >
           {tags.map((tag) => {
             const c = colorForTag(tag);

@@ -4,7 +4,7 @@ import PromptModal from "./PromptModal";
 interface Props {
   title: string;
   initialName?: string;
-  onSave: (name: string) => void;
+  onSave: (name: string) => void | boolean | Promise<void | boolean>;
   onClose: () => void;
 }
 

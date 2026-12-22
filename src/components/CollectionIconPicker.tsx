@@ -40,11 +40,12 @@ export default function CollectionIconPicker({
                     aria-pressed={active}
                     aria-label={preset.label[lang]}
                     data-tooltip={preset.label[lang]}
+                    data-state-layer={active ? undefined : ""}
                     onClick={() => onPick(id)}
                     className={`flex aspect-square w-full items-center justify-center rounded-control border transition-colors cursor-pointer ${
                       active
                         ? "accent-ring border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--accent-text)]"
-                        : "border-line text-secondary hover:bg-elevated/60 hover:text-primary"
+                        : "border-line text-secondary hover:text-primary"
                     }`}
                   >
                     <Icon size={18} />

@@ -633,9 +633,6 @@ function FlowInner({
       onDrop={handleDrop}
     >
       <ReactFlow
-        style={values.canvas_background === "none" ? undefined : {
-          backgroundImage: "radial-gradient(ellipse at 50% 42%, rgb(var(--accent-rgb) / 0.035), transparent 72%)",
-        }}
         nodes={visibleNodes}
         edges={baseEdges}
         nodeTypes={nodeTypes}

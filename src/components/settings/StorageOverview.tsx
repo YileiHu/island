@@ -62,11 +62,39 @@ export function useStorageUsage(visible: boolean) {
   return { usage, busy, error, refresh };
 }
 
-export function DataDirectory() {
+export function DirectoryActions({ root, compact = false, offline = false }: {
+  root?: string; compact?: boolean; offline?: boolean;
+}) {
   const { t } = useT();
   const toast = useToast();
-  const [root, setRoot] = useState<string>();
+  return <>
+    <Button variant="ghost" size="icon-sm" disabled={!root} title={t["menu.copy"]} aria-label={t["menu.copy"]}
+      onClick={() => root && void navigator.clipboard.writeText(root)
+        .then(() => toast(t["blockToolbar.copied"], "success")).catch(() => toast(t["blockCode.copyFailed"], "error"))}>
+      <Copy size={15} />
+    </Button>
+    {!offline && <Button variant={compact ? "ghost" : "soft"} size={compact ? "icon-sm" : "sm"}
+      title={compact ? t["root.reveal"] : undefined} aria-label={t["root.reveal"]} disabled={!root}
+      onClick={() => root && void window.desktop.showItemInFolder(root).catch(() => toast(t["root.revealFailed"], "error"))}>
+      <FolderOpen size={15} />{!compact && t["root.reveal"]}
+    </Button>}
+  </>;
+}
+
+export function BackupGuide({ text }: { text: string }) {
+  const { t } = useT();
   const [expanded, setExpanded] = useState(false);
+  return <>
+    <Button variant="ghost" size="xs" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}{t["storage.backup"]}
+    </Button>
+    {expanded && <p className="py-2 text-control leading-relaxed text-secondary">{text}</p>}
+  </>;
+}
+
+export function DataDirectory() {
+  const { t } = useT();
+  const [root, setRoot] = useState<string>();
   useEffect(() => {
     void window.desktop.getLaunchState().then(state => setRoot(state.dataRoot)).catch(() => setRoot(""));
   }, []);
@@ -76,21 +104,10 @@ export function DataDirectory() {
         root === undefined ? null : <span className="select-text break-all">{root || t["root.revealFailed"]}</span>
       }>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon-sm" disabled={!root} title={t["menu.copy"]} aria-label={t["menu.copy"]}
-            onClick={() => root && void navigator.clipboard.writeText(root)
-              .then(() => toast(t["blockToolbar.copied"], "success")).catch(() => toast(t["blockCode.copyFailed"], "error"))}>
-            <Copy size={15} />
-          </Button>
-          <Button variant="soft" size="sm" disabled={!root} onClick={() => root && void window.desktop
-            .showItemInFolder(root).catch(() => toast(t["root.revealFailed"], "error"))}>
-            <FolderOpen size={15} />{t["root.reveal"]}
-          </Button>
+          <DirectoryActions root={root} />
         </div>
       </SettingRow>
-      <Button variant="ghost" size="xs" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}{t["storage.backup"]}
-      </Button>
-      {expanded && <p className="py-2 text-control leading-relaxed text-secondary">{t["storage.guide"]}</p>}
+      <BackupGuide text={t["storage.guide"]} />
     </div>
   );
 }

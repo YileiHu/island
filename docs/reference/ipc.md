@@ -7,9 +7,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**137**（invoke 126 / event 11）
-- main 处理器：**126**
-- main 推送事件：**11**
+- Renderer 方法：**149**（invoke 136 / event 13）
+- main 处理器：**136**
+- main 推送事件：**13**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
 
@@ -20,8 +20,17 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
 | `storageUsage` | `data-root:usage` | renderer → main | refresh = false | ✓ |
+| `gallery` | `gallery:manage` | renderer → main | action: GalleryAction | ✓ |
+| `resolveMedia` | `gallery:resolve` | renderer → main | ref: MediaRef | ✓ |
+| `searchMedia` | `gallery:search` | renderer → main | query: string, limit: number | ✓ |
+| `acquireMedia` | `gallery:acquire` | renderer → main | ref: MediaRef, preview: boolean | ✓ |
+| `releaseMedia` | `gallery:release` | renderer → main | token: string | ✓ |
+| `onGalleryChanged` | `gallery:changed` | main → renderer | callback: () => void | — |
+| `galleryMedia` | `gallery:media` | renderer → main | session: string, command: GalleryCommand, dropped: File[] = [] | ✓ |
 | `createManagedVault` | `vault:create-managed` | renderer → main | name: string, mode: "new" \| "register" \| "copy" | ✓ |
-| `importManagedPdfs` | `pdf:import-managed` | renderer → main | — | ✓ |
+| `onPdfImportProgress` | `pdf:import-progress` | main → renderer | callback: (token: string, processed: number) => void | — |
+| `preparePdfImport` | `pdf:prepare-import` | renderer → main | mode: "files" \| "folder" \| "drop", dropped: File[] = [] | ✓ |
+| `importManagedPdfs` | `pdf:import-managed` | renderer → main | token: string, cancel = false | ✓ |
 | `dataRoot` | `data-root:startup` | renderer → main | action: RootAction | ✓ |
 | `openUrl` | `shell:open-url` | renderer → main | url: string | ✓ |
 
@@ -29,15 +38,15 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
-| `setVaultPath` | `vault:set-path` | renderer → main | vaultPath: string | ✓ |
+| `setVaultPath` | `vault:set-path` | renderer → main | vaultPath: string, refresh?: boolean | ✓ |
 | `unwatchVault` | `vault:unwatch-path` | renderer → main | vaultPath: string | ✓ |
 | `getNoteList` | `vault:list-brief` | renderer → main | vaultPath: string | ✓ |
 | `onRelationsChanged` | `objects:relations-changed` | main → renderer | callback: () => void | — |
 | `objectRelations` | `objects:relations` | renderer → main | target: ObjectTarget, rebuild: boolean | ✓ |
 | `relateObjects` | `objects:relate` | renderer → main | a: string, b: string, remove: boolean | ✓ |
-| `copyObjectLink` | `objects:copy-link` | renderer → main | location: FileObjectLocation, ref?: FileObjectRef | ✓ |
-| `followObjectLink` | `objects:follow-link` | renderer → main | ref: FileObjectRef | ✓ |
-| `resolveFileObject` | `objects:resolve-file` | renderer → main | location: FileObjectLocation, ref?: FileObjectRef | ✓ |
+| `copyObjectLink` | `objects:copy-link` | renderer → main | location: FileObjectLocation, ref?: LocalFileObjectRef | ✓ |
+| `followObjectLink` | `objects:follow-link` | renderer → main | ref: PortableFileObjectRef | ✓ |
+| `resolveFileObject` | `objects:resolve-file` | renderer → main | location: FileObjectLocation, ref?: LocalFileObjectRef | ✓ |
 | `restoreVaultFiles` | `vault:restore-files` | renderer → main | vaultPath: string, paths: string[] | ✓ |
 | `getVaultLibrarySummary` | `vault:library-summary` | renderer → main | vaultPath: string, indexFirst = false | ✓ |
 | `searchNotes` | `vault:search` | renderer → main | vaultPath: string, query: string | ✓ |
@@ -200,9 +209,12 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `getPdfState` | `pdf:get-state` | renderer → main | — | ✓ |
 | `openPdfRepo` | `pdf:open-repo` | renderer → main | repoPath: string | ✓ |
 | `rescanPdfs` | `pdf:rescan` | renderer → main | — | ✓ |
+| `resourceStat` | `resource:stat` | renderer → main | location: FileObjectLocation | ✓ |
+| `renamePdf` | `pdf:rename` | renderer → main | id: number, expected: string, name: string | ✓ |
+| `pickPdfCover` | `pdf:pick-cover` | renderer → main | id: number | ✓ |
 | `listPdfs` | `pdf:list` | renderer → main | — | ✓ |
 | `savePdfCover` | `pdf:save-cover` | renderer → main | id: number, jpeg: Uint8Array, pageCount: number \| null | ✓ |
-| `choosePdfCover` | `pdf:choose-cover` | renderer → main | id: number | ✓ |
+| `choosePdfCover` | `pdf:choose-cover` | renderer → main | id: number, token?: string | ✓ |
 | `resetPdfCover` | `pdf:reset-cover` | renderer → main | id: number | ✓ |
 | `setPdfPageCount` | `pdf:set-page-count` | renderer → main | id: number, pageCount: number | ✓ |
 | `deletePdfDocuments` | `pdf:delete-documents` | renderer → main | ids: number[] | ✓ |
@@ -246,9 +258,11 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 | 事件通道 | 是否在 preload 订阅 | 订阅方法 |
 |---|---|---|
+| `gallery:changed` | ✓ | `onGalleryChanged` |
 | `growth:calendar-changed` | ✓ | `onGrowthCalendarChanged` |
 | `mobile-sync:tasks-changed` | ✓ | `onMobileTasksChanged` |
 | `objects:relations-changed` | ✓ | `onRelationsChanged` |
+| `pdf:import-progress` | ✓ | `onPdfImportProgress` |
 | `pdf:updated` | ✓ | `onPdfUpdated` |
 | `tray:destination` | ✓ | `onTrayDestination` |
 | `vault:locked` | ✓ | `onVaultLocked` |

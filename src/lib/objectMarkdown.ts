@@ -17,7 +17,7 @@ export function parseReference(source: string) {
   const [uri, label, pixels, ...extra] = source.slice(embedded ? 3 : 2, -2).split("|");
   const ref = parseObjectUri(uri);
   if (!ref || extra.length || (!embedded && pixels !== undefined)) return;
-  if (pixels !== undefined && (ref.kind !== "canvas" || !/^[1-9]\d{0,3}$/.test(pixels))) return;
+  if (pixels !== undefined && ((ref.kind !== "canvas" && ref.kind !== "media") || !/^[1-9]\d{0,3}$/.test(pixels))) return;
   const width = pixels ? Number(pixels) : undefined;
   const display: ReferenceDisplay = embedded ? "preview" : "inline";
   try { return { uri, ref, display, width, alias: decodeURIComponent(label ?? "") }; }

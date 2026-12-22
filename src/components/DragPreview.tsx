@@ -18,6 +18,8 @@ export default function DragPreview({ children, className = "", shape = "row" }:
     shape === "pill" ? "rounded-pill" : shape === "card" ? "rounded-card overflow-hidden" : "rounded-control";
   return (
     <div
+      data-glass-surface="drag"
+      data-glass-border="accent"
       className={`border-2 border-[var(--accent)] bg-elevated shadow-drag ${radius} ${className}`}
     >
       {children}

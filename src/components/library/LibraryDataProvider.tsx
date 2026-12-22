@@ -1,7 +1,14 @@
+import { useT } from "../../i18n";
+import { useToast } from "../../lib/toast";
+import { useLibraryImports } from "./LibraryImport";
+import { renamePdfCollectionPath } from "../../shared/collectionUniqueness";
+import type { PdfDocument } from "../../shared/models";
+import { pdfDocId } from "../../lib/workspace/types";
+import { useGalleryCollections } from "./useGalleryCollections";
 import { toRelativePath } from "../../lib/paths";
 import type { FileViewSource } from "../../lib/objectViews";
 import { whiteboardsRoot } from "../../lib/api";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { VaultEntry } from "../../types";
 import { libraryVaultPath, normalizePath, type LibraryRef } from "../../lib/workspace/types";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
@@ -17,11 +24,22 @@ interface LibraryVisit {
   collectionId?: string | null;
 }
 
+type LibraryCommand =
+  | { op: "note" | "collection" | "rename" | "delete"; id?: string }
+  | { op: "color" | "icon"; id: string; value: string }
+  | { op: "board" | "group" }
+  | { op: "files" | "folder" };
+
 interface LibraryData {
+  request: (target: LibraryRef, command: LibraryCommand) => void;
+  command: LibraryCommand | null;
+  consumed: () => void;
+  imports: ReturnType<typeof useLibraryImports>;
   vaults: VaultEntry[];
   library: LibraryRef;
   pendingVisit: LibraryVisit | null;
   visitLibrary: (target: LibraryRef, documentPath?: string, collectionId?: string | null) => void;
+  gallery: ReturnType<typeof useGalleryCollections>;
   pdfMode: boolean;
   canvasMode: boolean;
   note: NoteLibrary;
@@ -36,6 +54,7 @@ const LibraryDataContext = createContext<LibraryData | null>(null);
 export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]; children: ReactNode }) {
   const { state, setLibrary, showModule, syncCollection } = useWorkspace();
   const pdf = usePdfDocuments();
+  const gallery = useGalleryCollections(state.module === "library" && !state.activeId && state.library.kind === "gallery");
   const targetPath = libraryVaultPath(state.library);
   const [lastVault, setLastVault] = useState(targetPath);
   const noteVaultPath = vaults.find(v => normalizePath(v.path) === normalizePath(targetPath || lastVault))?.path
@@ -52,6 +71,7 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
   }, [state.library.kind, libraryRepoPath, pdf.repoPath, setLibrary]);
 
   const pdfCols = usePdfCollections(pdf.repoPath, pdf.repoExists);
+  const imports = useLibraryImports(pdf, pdfCols, gallery);
   const canvas = useCanvasLibrary(whiteboardsRoot);
   const canvasGroups = useCanvasGroups(whiteboardsRoot, canvas.files);
   const pdfMode = state.library.kind === "pdf";
@@ -69,10 +89,16 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
     : state.restoringCollection ? state.collectionId
     : pendingVisit && !pendingVisit.documentPath ? pendingVisit.collectionId ?? null : undefined;
   const note = useNoteLibrary(noteVaultPath, vaults, requestedId);
-  const visitLibrary = useCallback((target: LibraryRef, documentPath?: string, collectionId?: string | null) => {
-    setPending({ target, documentPath, collectionId });
-    setLibrary(target);
-    showModule("library");
+  // Publish the target and the command in the same view-transition update.
+  const [queued, setQueued] = useState<{ target: LibraryRef; command: LibraryCommand }>();
+  const consumed = useCallback(() => setQueued(undefined), []);
+  const visitLibrary = useCallback((target: LibraryRef, documentPath?: string, collectionId?: string | null,
+    command?: LibraryCommand) => {
+    showModule("library", () => {
+      setQueued(command ? { target, command } : undefined);
+      setPending({ target, documentPath, collectionId });
+      setLibrary(target);
+    });
   }, [setLibrary, showModule]);
 
   useLayoutEffect(() => {
@@ -81,6 +107,8 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
     if (state.activeId || state.module !== "library" || target.kind === "canvas") {
       return;
     }
+    const isGallery = target.kind === "gallery";
+    const store = isGallery ? gallery : pdfCols;
     const isNote = target.kind === "note";
     if (isNote) {
       if (normalizePath(noteVaultPath) !== normalizePath(target.vaultPath)) return;
@@ -89,33 +117,69 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
         return;
       }
       if (normalizePath(note.dataVaultPath) !== normalizePath(target.vaultPath) || note.switching) return;
-    } else if (normalizePath(pdf.repoPath) !== normalizePath(target.repoPath) || !pdfCols.loaded) return;
+    } else if (!store.loaded || (!isGallery && normalizePath(pdf.repoPath) !== normalizePath(target.repoPath))) return;
 
-    const selected = isNote ? note.selectedCollectionId : pdfCols.selectedId;
+    const selected = isNote ? note.selectedCollectionId : store.selectedId;
     let id = selected;
     if (state.restoringCollection || pendingVisit) {
-      const path = pendingVisit?.documentPath;
+      const path = isGallery ? undefined : pendingVisit?.documentPath;
       const requested = state.restoringCollection ? state.collectionId
         : !path ? pendingVisit?.collectionId : isNote ? note.findCollectionForNote(path)?.id : pdfCols.findCollectionForPath(path)?.id;
-      const collections = isNote ? note.collections : pdfCols.collections;
+      const collections = isNote ? note.collections : store.collections;
       id = requested && collections.some(item => item.id === requested) ? requested : null;
       if (isNote) note.selectCollection(id);
       else {
-        pdf.setSearch("");
-        if (selected !== id) pdfCols.selectCollection(id);
+        if (!isGallery) pdf.setSearch("");
+        if (selected !== id) store.selectCollection(id);
       }
       if (pendingVisit) setPending(null);
     }
     if (state.restoringCollection || state.collectionId !== id) syncCollection(target, id);
   }, [state.library, state.activeId, state.module, state.collectionId, state.restoringCollection,
-    pending, pendingVisit, noteVaultPath, note, pdf, pdfCols, syncCollection]);
+    pending, pendingVisit, noteVaultPath, note, pdf, pdfCols, gallery, syncCollection]);
+
+  const { t } = useT();
+  const toast = useToast();
+  const serial = useRef(0);
+  useLayoutEffect(() => {
+    serial.current++;
+  }, [state.activeId, state.library, state.module, state.collectionId, vaults]);
+  const request = useCallback(async (target: LibraryRef, command: LibraryCommand) => {
+    const current = ++serial.current;
+    const id = "id" in command ? command.id : undefined;
+    if (target.kind === "note" && normalizePath(target.vaultPath) !== normalizePath(note.dataVaultPath)) {
+      // A preview may be stale. Check before leaving the current document, then load a fresh store.
+      try {
+        const data = await window.desktop.loadNoteCollections(target.vaultPath);
+        if (current !== serial.current) return;
+        if (id && !data?.collections.some(item => item.id === id)) {
+          toast(t["sidebar.unavailable"], "error");
+          return;
+        }
+        note.invalidateInactive(target.vaultPath);
+      } catch {
+        if (current === serial.current) toast(t["sidebar.unavailable"], "error");
+        return;
+      }
+    }
+    visitLibrary(target, undefined, id ?? null, command);
+  }, [visitLibrary, note.dataVaultPath, note.invalidateInactive, toast, t]);
+  const relevant = queued && state.library === queued.target && !state.activeId && state.module === "library";
+  const unavailable = state.library.kind === "note" ? note.locked || note.vaultError ||
+    normalizePath(noteVaultPath) !== normalizePath(state.library.vaultPath)
+    : state.library.kind === "gallery" && (gallery.failure || (!!gallery.state && !gallery.session));
+  useEffect(() => {
+    if (queued && (!relevant || unavailable)) consumed();
+  }, [queued, relevant, unavailable, consumed]);
+  const command = relevant && !unavailable && !pendingVisit ? queued.command : null;
 
   const value = useMemo<LibraryData>(
     () => ({
-      vaults,
+      vaults, imports, command, consumed, request,
       library: state.library,
       pendingVisit,
       visitLibrary,
+      gallery,
       pdfMode,
       canvasMode,
       note,
@@ -124,10 +188,10 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
       canvas,
       canvasGroups,
     }),
-    [vaults, state.library, pendingVisit, visitLibrary, pdfMode, canvasMode, note, pdf, pdfCols, canvas, canvasGroups],
+    [command, consumed, request, imports, vaults, state.library, pendingVisit, visitLibrary, gallery, pdfMode, canvasMode, note, pdf, pdfCols, canvas, canvasGroups],
   );
 
-  return <LibraryDataContext.Provider value={value}>{children}</LibraryDataContext.Provider>;
+  return <LibraryDataContext.Provider value={value}>{children}{imports.dialogs}</LibraryDataContext.Provider>;
 }
 
 export function useLibraryData(): LibraryData {
@@ -163,5 +227,19 @@ export function useFileViewSource(): FileViewSource {
       note.updateNotePaths(toRelativePath(tab.path, tab.vaultPath), toRelativePath(path, tab.vaultPath));
       void note.loadNotes();
     },
+  };
+}
+
+export function useRenamePdf() {
+  const { pdfCols, pdf } = useLibraryData();
+  const { updateDoc } = useWorkspace();
+  return async (doc: PdfDocument, name: string) => {
+    await pdfCols.flushCollections();
+    const result = await window.desktop.renamePdf(doc.id, doc.path, name);
+    updateDoc(pdfDocId(doc.repoPath, doc.relPath), { title: result.title, relPath: result.relPath });
+    pdfCols.setCollections(prev => renamePdfCollectionPath({ collections: prev }, doc.relPath, result.relPath).collections);
+    pdf.patchDocument(doc.id, result);
+    window.dispatchEvent(new Event("project-links:changed"));
+    return result;
   };
 }

@@ -20,6 +20,7 @@ export function useDebouncedPersist({
 }: Options = {}) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingRef = useRef<(() => Promise<unknown>) | null>(null);
+  const inFlight = useRef<Promise<unknown> | null>(null);
   const lastErrorAt = useRef(0);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
@@ -32,9 +33,13 @@ export function useDebouncedPersist({
     const pending = pendingRef.current;
     if (!pending) return;
     pendingRef.current = null;
-    void pending().then(
-      () => { lastErrorAt.current = 0; },
+    const writing = pending();
+    inFlight.current = writing;
+    void writing.then(
+      () => { if (inFlight.current === writing) inFlight.current = null; lastErrorAt.current = 0; },
       () => {
+        if (inFlight.current !== writing) return;
+        inFlight.current = null;
         // Keep the snapshot retryable unless a newer edit replaced it.
         pendingRef.current ??= pending;
         const now = Date.now();
@@ -62,5 +67,11 @@ export function useDebouncedPersist({
     };
   }, [flush]);
 
-  return { schedule, flush };
+  // Reads preceding a rename must see the last durable collection snapshot.
+  const settle = useCallback(async () => {
+    flush();
+    await inFlight.current;
+  }, [flush]);
+
+  return { schedule, flush, settle };
 }

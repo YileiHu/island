@@ -29,9 +29,8 @@ const CONTENT_SELECTOR = ".markdown-preview, .cm-content, [data-pdf-page]";
 // the sole horizontal cue, so narrow cards keep as much text width as possible.
 // No row carries a background: the card has no panel, and a filled row would
 // put the panel back one row at a time.
-function outlineItemClass(level: number, active: boolean, pdf: boolean): string {
+function outlineItemClass(level: number, active: boolean): string {
   const base = "pointer-events-auto block w-full text-left pr-1.5 rounded-chip truncate transition-colors";
-  if (pdf && active) return `${base} active-bar text-primary`;
   const typography = level === 1 ? "mt-1.5 first:mt-0 py-[5px] text-control font-semibold"
     : level === 2 ? "py-1 text-caption font-medium" : "py-[3px] text-caption";
   const color = active ? "text-[var(--accent-text)]"
@@ -65,9 +64,8 @@ export default function OutlineCard({
   const [narrow, setNarrow] = useState(false);
   const [pdfNarrowOverride, setPdfNarrowOverride] = useState(false);
   const hasItems = items.length > 0;
-  const noteHasItems = !pdf && hasItems;
+  const toggleDisabled = narrow && !pdf;
   const isCollapsed = collapsed || (narrow && !pdfNarrowOverride);
-  const skipReveal = pdf ? collapsed : isCollapsed;
   const rootRef = useRef<HTMLElement | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -116,7 +114,7 @@ export default function OutlineCard({
     // Zooming a PDF changes the page width without resizing the pane.
     if (probe) observer.observe(probe);
     let mountObserver: MutationObserver | undefined;
-    if (!probe && !pdf) {
+    if (!probe) {
       mountObserver = new MutationObserver(() => {
         const mounted = host.querySelector<HTMLElement>(CONTENT_SELECTOR);
         if (!mounted) return;
@@ -130,14 +128,14 @@ export default function OutlineCard({
       observer.disconnect();
       mountObserver?.disconnect();
     };
-  }, [noteHasItems, pdf, values.content_width]);
+  }, [hasItems, pdf, values.content_width]);
 
   // Keep the active entry visible inside the outline's own scroll box. Only
   // nudges when it leaves the viewport, so scrolling the note doesn't fight
   // with the user reading the outline. Layout effect so a mode switch (which
   // remounts this card) positions the list before the first paint.
   useLayoutEffect(() => {
-    if (!activeId || skipReveal) return;
+    if (!activeId || isCollapsed) return;
     const list = listRef.current;
     if (!list) return;
     const el = Array.from(list.querySelectorAll<HTMLElement>("[data-outline-id]"))
@@ -147,48 +145,32 @@ export default function OutlineCard({
     const elRect = el.getBoundingClientRect();
     if (elRect.top < listRect.top) list.scrollTop -= listRect.top - elRect.top;
     else if (elRect.bottom > listRect.bottom) list.scrollTop += elRect.bottom - listRect.bottom;
-  }, [activeId, skipReveal, noteHasItems]);
+  }, [activeId, isCollapsed, hasItems]);
 
   if (!hasItems) return null;
 
-  if (pdf && isCollapsed) {
-    return (
-      <button
-        ref={(node) => { rootRef.current = node; }}
-        onClick={() => {
-          setCollapsedPersisted(false);
-          if (narrow) setPdfNarrowOverride(true);
-        }}
-        aria-label={t["editor.outline"]}
-        data-tooltip={t["editor.outline"]}
-        className="motion-fade absolute left-3 top-3 z-20 flex items-center gap-1.5 rounded-control border border-line/40 bg-surface/80 px-2 py-1.5 text-muted shadow-popover hover:text-primary"
-      >
-        <ListTree size={13} />
-      </button>
-    );
-  }
-
-  const toggleLabel = narrow ? t["editor.outlineUnavailable"] : t[isCollapsed ? "editor.outline" : "editor.foldCard"];
+  const toggleLabel = toggleDisabled ? t["editor.outlineUnavailable"] : t[isCollapsed ? "editor.outline" : "editor.foldCard"];
 
   return (
     <div
       ref={(node) => { rootRef.current = node; }}
-      className={`pointer-events-none absolute left-3 top-3 bottom-6 z-20 flex w-52 flex-col${pdf ? " group" : ""}`}
+      className="pointer-events-none absolute left-3 top-3 bottom-6 z-20 flex w-52 flex-col"
     >
-      {!pdf && (
-        <div
-          className={`pointer-events-auto self-start${narrow ? " cursor-not-allowed" : ""}`}
-          data-tooltip={toggleLabel}
+      <div
+        className={`pointer-events-auto self-start${toggleDisabled ? " cursor-not-allowed" : ""}`}
+        data-tooltip={toggleLabel}
+      >
+        <Button
+          variant="ghost" size="icon-xs" disabled={toggleDisabled} aria-label={toggleLabel} aria-expanded={!isCollapsed}
+          className={toggleDisabled ? "pointer-events-none" : undefined}
+          onClick={() => {
+            setCollapsedPersisted(!isCollapsed);
+            if (pdf && narrow) setPdfNarrowOverride(isCollapsed);
+          }}
         >
-          <Button
-            variant="ghost" size="icon-xs" disabled={narrow} aria-label={toggleLabel} aria-expanded={!isCollapsed}
-            className={narrow ? "pointer-events-none" : undefined}
-            onClick={() => setCollapsedPersisted(!collapsed)}
-          >
-            {isCollapsed ? <ListTree size={13} /> : <ChevronLeft size={13} />}
-          </Button>
-        </div>
-      )}
+          {isCollapsed ? <ListTree size={13} /> : <ChevronLeft size={13} />}
+        </Button>
+      </div>
       {!isCollapsed && <div
         ref={listRef}
         className="motion-fade scrollbar-none flex-1 overflow-y-auto py-1 pl-1 pr-1"
@@ -202,7 +184,7 @@ export default function OutlineCard({
               onClick={() => onJump(item.id)}
               data-tooltip={item.text}
               aria-current={active ? "location" : undefined}
-              className={outlineItemClass(item.level, active, pdf)}
+              className={outlineItemClass(item.level, active)}
               style={{ paddingLeft: 8 + Math.min(item.level - 1, 3) * 10 }}
             >
               {item.text}
@@ -210,14 +192,6 @@ export default function OutlineCard({
           );
         })}
       </div>}
-      {pdf && <button
-        onClick={() => setCollapsedPersisted(true)}
-        aria-label={t["editor.foldCard"]}
-        data-tooltip={t["editor.foldCard"]}
-        className="pointer-events-auto absolute right-0 top-0 flex h-5 w-5 items-center justify-center rounded-chip text-muted opacity-0 transition-opacity hover:text-primary group-hover:opacity-100"
-      >
-        <ChevronLeft size={12} />
-      </button>}
     </div>
   );
 }

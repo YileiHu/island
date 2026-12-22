@@ -22,7 +22,7 @@ export default function FrontmatterCard({ data, labels, onViewSource }: Props) {
   if (entries.length === 0) return null;
   return (
     <div className="pb-3">
-      <div className="rounded-control border border-line/50 bg-surface px-4 py-2.5 text-caption overflow-hidden">
+      <div className="rounded-control border border-[color:var(--stroke-subtle)] bg-[var(--content-card-bg)] px-4 py-2.5 text-caption overflow-hidden">
         <div className="mb-1 flex h-5 items-center justify-between gap-3">
           <span className="text-faint">{labels.title}</span>
           {onViewSource && labels.viewSource && (

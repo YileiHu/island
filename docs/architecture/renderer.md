@@ -6,9 +6,9 @@
 
 ## 对象关系
 
-普通笔记、PDF、白板、养成详情和赛季工具栏提供「对象关系」，任务行和全局搜索结果也可右键打开。共享 `ObjectRelations` 按来源分组，行内显示原文字段、行号或白板节点 ID。单击打开，右键可分屏、查看对方关系；只有「相关对象」里的手动关系能右键解除。正文引用仍回原文编辑。窗口内的加号复用 `ObjectPicker`，支持搜索及粘贴对象链接。
+统一从「属性」进入。公共资源和已有任务可切换基本信息与对象关系，能力、挑战、作品和赛季只显示对象关系。共用 `ObjectRelationsPanel`，按来源分组，行内显示原文字段、行号或白板节点 ID。单击打开，右键可分屏、查看对方关系；只有「相关对象」里的手动关系能右键解除。正文引用仍回原文编辑。窗口内的加号复用 `ObjectPicker`，支持搜索及粘贴对象链接。
 
-挑战「参考资料」用 `RelatedCard` 合并手动关联和正文引用的笔记、PDF、白板，按对象去重。与窗口共用 `useObjectRelations` 和关系行，停放时卸载，权限变化时重置。
+挑战「参考资料」用 `RelatedCard` 合并手动关联和正文引用的笔记、PDF、白板和媒体，按对象去重。与窗口共用 `useObjectRelations` 和关系行，停放时卸载，权限变化时重置。
 
 ## Provider 链
 
@@ -71,23 +71,27 @@ LibraryDataProvider
 
 ## 全局搜索
 
+- [对象目录](../../src/lib/objects.ts) 与查找结果不保存打开函数。`lookup` 只给出身份、标题和可选位置。`openTarget` 在入口确认后按类型和 UID 复查最新目录，文件复用已核验结果。私密入口不记任务、赛季最近记录。
+- `relationScope` 随锁定、换根及笔记库可见性变化。旧请求失效，选择器及引用预览重新取数。权限和文件身份由主进程校验。
+- [预览](../../src/lib/objectPreviews.ts)按范围与 URI 合并在途解析，按范围、本机身份和路径合并笔记摘要。刷新清空在途表，完成即移除，旧请求不清新请求。
 - 全局搜索按能力、挑战、作品、赛季、任务分类。recordCatalog 从共享 recordFields 生成快照，标题优先于摘要和正文，同一对象显示最佳字段片段并在内存保留其他字段命中。选择和插入仅匹配标题、摘要。
-- 笔记、PDF、白板在专用标签编辑或阅读，能力、挑战、作品开详情标签。任务开表单，赛季定位视图。useObjectActions 和 objectLinks 处理八类对象的打开、复制与关系，菜单和 DocumentWorkspace 拖放按 objectRegistry.split 限前六类，ObjectReferences 按 excerpt 选择摘要，赛季使用专用预览。打开仍校验可见性，搜索只定位到对象。
+- 笔记、PDF、白板在专用标签编辑或阅读，能力、挑战、作品开详情标签。任务开表单，赛季定位视图。菜单和 DocumentWorkspace 拖放按 objectRegistry.split 限前六类，ObjectReferences 按 excerpt 选择摘要，赛季使用专用预览。打开仍校验可见性，搜索只定位到对象。
 - 全局搜索、白板绑定和添加关联共用 `ObjectPickerModal`，与 `InsertModal` 内嵌的 `ObjectPicker` 使用相同查询，按权限变化重新挂载。引用场景禁用命令，空输入按最近优先浏览文件。编辑器固定文件类型，笔记限定当前库。白板仅绑定对象，排除当前画布。
 - `App` 在页面之外组合 `useGrowthController` 和 `useFileViewSource`。`useObjectActions` 提供记录快照、任务、文件来源与打开动作。`ObjectPicker` 和 `DocumentPane` 不读取分区 Context。文件来源适配器负责核对当前根、查收藏集与同步改名，业务弹窗由 `GrowthContext` 连接。跨类型视图可直接复用 [objectViews](../../src/lib/objectViews.ts) 的纯查询，筛选不改写引用、归属或 UID。
 - 能力领域与范围、编年史年月按当前窗格的历史项原位更新。赛季按 UID 定位。托盘重建读取可选的 `growthView`、`seasonUid`、`filters`，旧快照缺字段沿用默认值。滚动偏移与前进后退栈只在当前窗口保留，搜索词与日记内容不写入筛选。
-- `useObjectActions` 统一解析、打开、复制和菜单，`useSplitMenu` 返回导航和链接两组，按分屏条件和私密权限过滤。笔记与 PDF 复用 `collectionMenuItems`。全局搜索支持粘贴 v1 URI 后 Enter 打开。内部拖放用 `objectLinks.ts` 的会话令牌，外部只收到标题。普通文档窗格可接收支持分屏的对象，正文及画布优先消费。
+- `useObjectActions` 统一解析、打开、复制和菜单。`useSplitMenu` 按分屏和权限过滤。笔记、PDF、图库共用 `collectionMenuItems`。搜索支持 URI 回车打开。媒体仅显式选图库检索，用 GalleryViewer，不分屏、不记最近。`objectLinks.ts` 拖放用会话令牌，外部仅标题。正文及画布优先接收，文档窗格仅接收可分屏对象。
 
-- [统一对象入口](../../src/lib/objects.ts) 提供八类对象的能力、摘要、解析及导航。查询时用已有快照按 UID 建立记录目录，文件命中只在选中时经 IPC 校验。分区名称只用于结果分组。系统设置和新建任务等命令保留独立执行路径。
+- 养成目录按 UID 建立，文件命中选中后才经 IPC 核验。分区名仅用于分组，系统设置和新建任务等命令独立执行。
 - 能力、挑战、作品只按 UID 恢复，任务走弹窗，赛季选中对应视图。公共文件标签以 fileRef 核验，路径仅作查找提示及窗格 ID，改名后重映射分屏和活动标签。
 
 - 主窗口顶栏、双击 Shift（可关闭）或可配置的 Ctrl+K 打开 `ObjectPickerModal`。Ctrl+F 保留给 CodeMirror 编辑器查找，主窗口不拦截。快捷键录制、组合键、输入法组词、其他模态和菜单期间不触发手势。
 - 空查询复用工作区最近与关闭标签，文件经 `restoreVaultFiles` 复核。搜索词不落盘。Tab / Shift+Tab 切换类型，方向键选择，Enter 打开，Esc 关闭。输入 > 仅查操作和设置分类。笔记分类按需显示普通笔记库和全部 / 标题 / 正文选择，命中后读取对应库的收藏集与分组。
 - 复用资料库和养成快照。60ms 后查询文件标题和路径，250ms 后补笔记正文。按类型分组，标题优先，路径去重，后到结果保留键盘选中项。
-- 打开文件走工作区，赛季沿用养成的选中状态，任务沿用原编辑弹窗。手测窄窗口、中英文输入、分屏、已关闭标签、私密库、快速改词和无结果。
+- 打开文件走工作区，赛季沿用养成的选中状态，任务打开属性。手测窄窗口、中英文输入、分屏、已关闭标签、私密库、快速改词和无结果。
 
 ## 覆盖层
 
+- [材质分层](../design/surface-materials.md) 由 `transparency_effects` 与系统偏好共同控制。
 - 主窗口和控件预览各挂一个 `TooltipLayer`。文档级委托选择最近的 `data-tooltip`，首次悬浮 500ms，连续切换和键盘聚焦 80ms。只在显示时测量和观察当前锚点，空闲无定时任务、全树观察或鼠标移动跟踪。浮层通过 portal 进入 body，滚动、点击、按键和失焦时关闭。图表沿用自己的即时数据提示。入口数量与原生提示回归由 `checkTooltips` 检查。
 
 - 所有对话框（`Modal` 以及 `ConfirmDialog` / `PromptModal` / `RenameModal` / `DateField` 的二次封装）共用一个 **Modal 栈**：`src/lib/modalStack.ts`。
@@ -101,6 +105,9 @@ LibraryDataProvider
 - 需要叠加弹窗时直接渲染 `Modal` 即可，层级、Esc 与焦点由栈处理；不要在弹窗里再手写 document 级 Esc 监听。是否在打开子流程时关闭父弹窗由具体业务流程决定，不要为了规避层级 bug 而关闭。
 
 ## 全局侧栏
+
+- 右键只标出目标，菜单键和 Shift+F10 从焦点行打开。分区与底部空白通过 sidebarState 广播展开、折叠及宽度重置。库的「设置」直达数据管理对应区块。
+- 跨库命令先核对预览目标，再由 LibraryDataProvider 在 showModule 过渡回调内同步提交来源与命令。仅本次导航且库与收藏集匹配时执行，切换目标或锁定后丢弃。预览行复用 GroupNavRow，不注册拖放。
 
 - App 直接挂载一个全高 `AppSidebar`，与右侧内容列并排。CollapsibleSidebar 内的固定标题和导航共享背景、宽度及贯穿全高的 ResizeHandle。标题允许拖动窗口，按钮和调宽区域排除拖动。顶栏的更新公告按钮紧邻设置按钮，未读点只显示在公告按钮上，聚焦公告标签后用 localStorage 的 `ui_seen_changelog` 记录已读版本。
 - GrowthSidebar 与 LibrarySidebar 共用一棵常驻树。两个 SidebarSection 独立折叠，localStorage 的 ui_sidebar_collapsed_growth / ui_sidebar_collapsed_library 记忆状态。分区折叠时内容保持挂载并置为 inert。LibraryDragScope 让侧栏和资料库正文共用拖拽上下文，收藏集弹窗由 LibrarySidebar 管理。
@@ -170,7 +177,7 @@ LibraryDataProvider
 
 ## 资料库数据
 
-`LibraryDataProvider` 聚合四种来源：
+`LibraryDataProvider` 聚合三种来源：
 
 - `note`：`useNoteLibrary(vaultPath)` + `useCollections`；
 - `pdf`：`usePdfDocuments` + `usePdfCollections`；
@@ -178,10 +185,10 @@ LibraryDataProvider
 
 它额外维护：
 
-- 切到 PDF/白板时保留上一个笔记库路径，切回来不用重扫；
+- 切到 PDF/白板/图库时保留上一个笔记库路径，切回来不用重扫；
 - PDF 库路径与当前 `library` 不一致时纠正；
 
-`LibraryView` 按 `library.kind` 渲染笔记、PDF 或独立白板库。白板分类只在内容区显示。
+图库与 PDF 共用侧栏分支和收藏集导航，`LibraryView` 按需挂载[图库](features.md#外置图库浏览)。白板分类仅在内容区显示。
 
 ### 资料库共用层
 

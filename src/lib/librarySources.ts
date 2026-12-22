@@ -1,8 +1,8 @@
-import { BookOpen, Frame, Library, type LucideIcon } from "lucide-react";
+import { BookOpen, Frame, Images, Library, type LucideIcon } from "lucide-react";
 import type { Translation } from "../i18n/zh";
 import { DEFAULT_VAULT_ICON, findCollectionIcon } from "./collectionIcons";
 
-export type LibrarySourceKind = "note" | "canvas" | "pdf";
+export type LibrarySourceKind = "note" | "canvas" | "pdf" | "gallery";
 
 export function librarySourceIcon(kind: LibrarySourceKind, vaultIcon?: string) {
   return kind === "note" ? findCollectionIcon(vaultIcon, DEFAULT_VAULT_ICON).Icon : LIBRARY_SOURCES[kind].icon;
@@ -22,6 +22,10 @@ export interface LibrarySourceDef {
 // behaviour (loading, search, opening) in source-specific hooks/components;
 // this registry only removes label/icon/key switches from the shared UI.
 export const LIBRARY_SOURCES: Record<LibrarySourceKind, LibrarySourceDef> = {
+  gallery: {
+    kind: "gallery", labelKey: "gallery.library", icon: Images, fixed: true,
+    groupLabelKey: "library.collections", allLabelKey: "gallery.allMedia",
+  },
   note: {
     kind: "note",
     labelKey: "nav.library",

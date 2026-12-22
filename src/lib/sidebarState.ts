@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "ui_sidebar_collapsed";
 
@@ -40,3 +40,19 @@ export function sidebarRow(button: HTMLElement | null): HTMLElement | null {
   return button?.closest<HTMLElement>("[data-nav-row]") ?? button;
 }
 
+
+type SidebarAction = "expand" | "collapse" | "expandLibraries" | "collapseLibraries" | "resetWidth";
+const actions = new Set<(action: SidebarAction) => void>();
+
+export function changeSidebar(action: SidebarAction) {
+  actions.forEach(handle => handle(action));
+}
+
+export function useSidebarAction(handle: (action: SidebarAction) => void) {
+  const run = useEffectEvent(handle);
+  useEffect(() => {
+    const listener = (action: SidebarAction) => run(action);
+    actions.add(listener);
+    return () => { actions.delete(listener); };
+  }, []);
+}

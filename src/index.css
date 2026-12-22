@@ -397,14 +397,11 @@ body {
   color: var(--accent-text);
   box-shadow: inset 0 0 0 1px var(--accent-border);
 }
-.theme-active:is([data-menu-option], [data-theme-option]) {
+.theme-active[data-theme-option] {
   background-image: linear-gradient(to right, rgb(var(--accent-rgb) / 0.045), transparent);
   transition: background-color var(--dur-fast), color var(--dur-fast), box-shadow var(--dur-fast);
 }
-.theme-active[data-menu-option] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-border) 55%, transparent);
-}
-.theme-active:is([data-menu-option], [data-theme-option]):enabled:hover {
+.theme-active[data-theme-option]:enabled:hover {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-border) 85%, var(--accent));
 }
 .theme-active.theme-hover-accent:hover:not(:disabled) {
@@ -551,7 +548,7 @@ body {
   opacity: 0;
 }
 [data-branch-heading]:hover > [data-nav-item]:not(:active, [aria-current="page"]) [data-nav-highlight],
-[data-sidebar-navigation] [data-nav-item]:is(:hover, :focus-visible):not(:disabled, :active, [aria-current="page"]) [data-nav-highlight] {
+[data-sidebar-navigation] [data-nav-item]:is(:hover, :focus-visible, [data-menu-open]):not(:disabled, :active, [aria-current="page"]) [data-nav-highlight] {
   opacity: 0.55;
 }
 [data-sidebar-navigation] [data-nav-item]:active:not(:disabled) [data-nav-highlight] { opacity: 0.85; }
@@ -685,6 +682,34 @@ body {
   background-color: var(--raised-bg);
   box-shadow: var(--raised-shadow), inset 0 1px 0 var(--raised-highlight);
 }
+/* Standalone actions keep a legible plate over artwork without live blur. */
+[data-button-variant="soft"] {
+  --raised-highlight: transparent;
+  --raised-shadow: 0 1px 2px rgb(var(--c-overlay) / 0.14);
+}
+[data-mode="light"] [data-button-variant="soft"] {
+  --raised-shadow: 0 1px 2px rgb(var(--c-overlay) / 0.08);
+}
+[data-button-variant="soft"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+[data-button-variant="soft"]:enabled:hover::before {
+  background-color: var(--state-hover);
+}
+[data-button-variant="soft"]:enabled:active::before {
+  background-color: var(--state-pressed);
+  transition-duration: var(--dur-press);
+}
+[data-button-variant="soft"]:enabled:active {
+  box-shadow: none;
+}
+
 /* Lift only the interactive surface. Keep captions stationary and reserve
    cast shadows for floating UI and draggable previews. */
 .card-interactive {
@@ -701,9 +726,9 @@ body {
    zoom affordance. */
 .image-tile {
   aspect-ratio: 16 / 10;
-  border: 1px solid rgb(var(--c-strong) / 0.4);
+  border: 1px solid var(--stroke-subtle);
   border-radius: var(--radius-control);
-  background-color: rgb(var(--c-elevated));
+  background-color: var(--content-card-bg);
   object-fit: cover;
 }
 .image-tile-zoom {
@@ -711,7 +736,7 @@ body {
   transition: border-color var(--dur-fast) var(--ease-out);
 }
 .image-tile-zoom:hover {
-  border-color: rgb(var(--c-strong));
+  border-color: var(--stroke-strong);
 }
 .image-tile-zoom:focus-visible {
   outline: none;
@@ -1171,9 +1196,9 @@ body {
   max-width: 100%;
   margin: 1lh auto;
   overflow-x: auto;
-  border: 1px solid rgb(var(--c-line));
+  border: 1px solid var(--stroke-strong);
   border-radius: 10px;
-  background: rgb(var(--c-surface));
+  background: var(--content-block-bg);
 }
 .markdown-preview table {
   border-collapse: collapse;
@@ -1188,7 +1213,7 @@ body {
   padding: 7px 14px;
   /* Minimum row height so empty columns still read as columns */
   height: 1.9em;
-  border-bottom: 1px solid rgb(var(--c-line));
+  border-bottom: 1px solid var(--stroke-default);
   text-align: left;
   vertical-align: top;
 }
@@ -1208,14 +1233,14 @@ body {
   background: linear-gradient(
     to bottom,
     transparent,
-    rgb(var(--c-line) / 0.85) 18%,
-    rgb(var(--c-line) / 0.85) 82%,
+    var(--stroke-subtle) 18%,
+    var(--stroke-subtle) 82%,
     transparent
   );
   pointer-events: none;
 }
 .markdown-preview th {
-  background: rgb(var(--c-tint) / 0.05);
+  background: rgb(var(--c-tint) / 0.06);
   /* Same ink as the body: a table header is a label, not a heading, so it
      takes the note's text colour (and its theme cast) instead of a --md-h*.
      Hierarchy comes from the 600 weight plus the lifted background. */
@@ -1226,7 +1251,9 @@ body {
 .markdown-preview td.md-cell-nowrap { white-space: nowrap; }
 .markdown-preview tbody tr:last-child td { border-bottom: none; }
 .markdown-preview tbody tr:nth-child(even) { background: rgb(var(--c-tint) / 0.02); }
-.markdown-preview tbody tr:hover { background: rgb(var(--c-tint) / 0.04); }
+.markdown-preview tbody tr:hover { background: rgb(var(--c-tint) / 0.05); }
+[data-mode="light"] .markdown-preview th { background: var(--state-hover); }
+[data-mode="light"] .markdown-preview tbody tr:hover { background: rgb(var(--c-tint) / 0.04); }
 .markdown-preview hr {
   border: none;
   border-top: 1px solid rgb(var(--c-strong));
@@ -1272,8 +1299,8 @@ body {
   position: relative;
   display: inline-block;
   max-width: 100%;
-  border: 1px solid rgb(var(--c-line));
-  background: rgb(var(--c-surface) / 0.5);
+  border: 1px solid var(--stroke-default);
+  background: var(--content-block-bg);
   overflow: hidden;
   vertical-align: top;
   margin: 0.3em 0;
@@ -1970,7 +1997,7 @@ input[type="range"]:disabled {
   border-radius: var(--radius-control);
   background: rgb(var(--c-elevated));
 }
-.cm-block-toolbar:not(:hover):not(:focus-within):not(:has([aria-expanded="true"])) {
+.cm-block-toolbar:not([data-glass-surface]):not(:hover):not(:focus-within):not(:has([aria-expanded="true"])) {
   opacity: 0.72;
 }
 .cm-block-toolbar-floating {
@@ -1988,24 +2015,109 @@ input[type="range"]:disabled {
 .cm-block-toolbar-floating[data-placement="above"]::before { top: 100%; }
 .cm-block-toolbar-floating[data-placement="below"]::before { bottom: 100%; }
 
+/* Surface roles are opaque by default. State layers blend into the local
+   surface, including when backdrop transparency is disabled. */
+:root {
+  --glass-bg: rgb(var(--c-elevated));
+  --glass-border: var(--stroke-strong);
+  --glass-blur: 20px;
+  --modal-bg: rgb(var(--c-surface));
+  --modal-backdrop: rgb(var(--c-overlay) / 0.60);
+  --content-card-bg: var(--c-card);
+  --content-block-bg: rgb(var(--c-surface));
+  --state-hover-subtle: rgb(var(--c-tint) / 0.04);
+  --state-hover: rgb(var(--c-tint) / 0.08);
+  --state-pressed: rgb(var(--c-tint) / 0.12);
+  --stroke-subtle: rgb(var(--c-tint) / 0.07);
+  --stroke-default: rgb(var(--c-tint) / 0.10);
+  --stroke-strong: rgb(var(--c-tint) / 0.14);
+}
+:root[data-mode="light"] {
+  --state-hover-subtle: rgb(var(--c-tint) / 0.03);
+  --state-hover: rgb(var(--c-tint) / 0.05);
+  --state-pressed: rgb(var(--c-tint) / 0.08);
+  --stroke-subtle: rgb(var(--c-tint) / 0.08);
+  --stroke-strong: rgb(var(--c-tint) / 0.12);
+}
+
+/* Portals live outside the shell. Keep fixed chrome and docked editor
+   tools on their original control palette, including in split panes. */
+@scope (:root) to (.app-header, .chrome-bg, .toolbar-band, .cm-block-toolbar:not([data-glass-surface])) {
+  [data-button-variant="secondary"],
+  .field-inset:not(:focus, [aria-invalid="true"]) {
+    border-color: var(--stroke-default);
+  }
+  :is([data-button-variant="secondary"], .field-inset):enabled:hover:not(:focus, [aria-invalid="true"]) {
+    border-color: var(--stroke-strong);
+  }
+  :is([data-button-variant="ghost"], [data-button-variant="secondary"]):enabled:hover:not([data-active], [data-glass-surface]),
+  [data-state-layer]:not(:disabled, [aria-disabled="true"]):hover,
+  .segmented-option[aria-pressed="false"]:enabled:hover::before,
+  .chip-tabs-option[aria-selected="false"]:enabled:hover {
+    background-color: var(--state-hover);
+  }
+  :is([data-button-variant="ghost"], [data-button-variant="secondary"]):enabled:active:not([data-active], [data-glass-surface]),
+  [data-state-layer]:not(:disabled, [aria-disabled="true"]):active,
+  .segmented-option[aria-pressed="false"]:enabled:active::before,
+  .chip-tabs-option[aria-selected="false"]:enabled:active {
+    background-color: var(--state-pressed);
+  }
+  button.field-inset:enabled:hover {
+    background-image: linear-gradient(var(--state-hover), var(--state-hover));
+  }
+  button.field-inset:enabled:active {
+    background-image: linear-gradient(var(--state-pressed), var(--state-pressed));
+  }
+  :is(.theme-active, .selection-bar):not(:disabled):is(:hover, :active) {
+    background-color: color-mix(in srgb, var(--accent-muted) 94%, var(--accent));
+  }
+  :scope[data-mode="light"] .theme-hover-danger:enabled:hover {
+    background-color: rgb(var(--danger) / 0.08);
+  }
+  .theme-hover-danger:enabled:active {
+    background-color: rgb(var(--danger) / 0.16);
+  }
+  :scope[data-mode="light"] .theme-hover-danger:enabled:active {
+    background-color: rgb(var(--danger) / 0.12);
+  }
+  /* Keep the group colour and decoration visible through the state layer. */
+  [data-card-toggle]:hover {
+    background-image: linear-gradient(var(--state-hover-subtle), var(--state-hover-subtle));
+  }
+  [data-card-toggle]:active {
+    background-image: linear-gradient(var(--state-pressed), var(--state-pressed));
+  }
+}
+
 /* Keep the theme's code tint over a solid base when transparency is off. */
 .markdown-preview pre.md-code,
 .markdown-preview p.katex-block,
 .cm-md-code-card,
 .cm-md-math-block {
+  border-color: var(--stroke-default);
   background: linear-gradient(var(--md-code-bg), var(--md-code-bg)), rgb(var(--c-base));
 }
-:is(.markdown-preview, .cm-md-embed-preview, .cm-md-embed-inline) .md-embed-card {
-  background-color: rgb(var(--c-surface));
-}
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  :root:not([data-opaque-overlays]) [data-button-variant="soft"] {
+    --raised-bg: rgb(var(--c-elevated) / 0.88);
+  }
+  :root:not([data-opaque-overlays])[data-mode="light"] [data-button-variant="soft"] {
+    --raised-bg: rgb(var(--c-elevated) / 0.92);
+  }
   :root:not([data-opaque-overlays]):not([data-mode="light"]) {
     --field-bg: rgb(var(--c-overlay) / 0.28);
     --field-border: rgb(var(--c-strong) / 0.55);
   }
-  :root:not([data-opaque-overlays]) .md-table-wrap,
-  :root:not([data-opaque-overlays]) :is(.markdown-preview, .cm-md-embed-preview, .cm-md-embed-inline) .md-embed-card {
-    background-color: rgb(var(--c-surface) / 0.5);
+  :root:not([data-opaque-overlays]) {
+    --content-card-bg: color-mix(in srgb, var(--c-card) 80%, transparent);
+    --content-block-bg: rgb(var(--c-surface) / 0.55);
+  }
+  :root:not([data-opaque-overlays])[data-mode="light"] {
+    --content-card-bg: color-mix(in srgb, var(--c-card) 85%, transparent);
+    --content-block-bg: rgb(var(--c-surface) / 0.65);
+  }
+  :root:not([data-opaque-overlays]) :is(.callout-content, .md-embed-card) :is(.md-table-wrap, .md-embed-card) {
+    background-color: color-mix(in srgb, var(--content-block-bg) 60%, transparent);
   }
   :root:not([data-opaque-overlays]) :is(.markdown-preview pre.md-code, .markdown-preview p.katex-block, .cm-md-code-card, .cm-md-math-block) {
     background: var(--md-code-bg);
@@ -2018,32 +2130,46 @@ input[type="range"]:disabled {
   }
 
   @supports (backdrop-filter: blur(20px)) {
-    /* Only the first modal blurs the window, even when dialogs stack. */
-    :root:not([data-opaque-overlays]) [data-modal-layer="0"] > [data-modal-backdrop] {
-      background-color: rgb(var(--c-overlay) / 0.42);
+    :root:not([data-opaque-overlays]) {
+      --glass-bg: rgb(var(--c-elevated) / 0.82);
+      --modal-bg: rgb(var(--c-surface) / 0.97);
+      --modal-backdrop: rgb(var(--c-overlay) / 0.42);
     }
+    :root:not([data-opaque-overlays])[data-mode="light"] {
+      --glass-bg: rgb(var(--c-elevated) / 0.85);
+      --modal-backdrop: rgb(var(--c-overlay) / 0.32);
+    }
+    /* Only the bottom layer samples the window. */
     :root:not([data-opaque-overlays]) :is([data-modal-layer="0"] > [data-modal-backdrop], [data-vault-switching]) {
       backdrop-filter: blur(8px);
     }
+    :root:not([data-opaque-overlays]) :is([data-glass-surface], .panel-floating) {
+      background-color: var(--glass-bg);
+      backdrop-filter: blur(var(--glass-blur)) saturate(120%);
+    }
     :root:not([data-opaque-overlays])[data-fx-blur] .panel-floating {
-      background-color: color-mix(in srgb, rgb(var(--c-surface)) 88%, transparent);
-      backdrop-filter: blur(var(--fx-blur));
+      --glass-blur: var(--fx-blur);
     }
-    :root:not([data-opaque-overlays]) [data-glass-surface] {
-      background-color: rgb(var(--c-elevated) / 82%);
-      backdrop-filter: blur(20px) saturate(120%);
+    :root:not([data-opaque-overlays]) [data-glass-surface="drag"] {
+      --glass-bg: rgb(var(--c-elevated) / 0.94);
     }
-    :root:not([data-opaque-overlays])[data-mode="light"] [data-glass-surface] {
-      background-color: rgb(var(--c-elevated) / 85%);
+    :root:not([data-opaque-overlays]) :is([data-glass-surface]:not([data-glass-border]), .panel-floating) {
+      border-color: var(--glass-border);
     }
   }
 }
 
-/* Image navigation and the floating modal close button use Tailwind blur. */
-[data-opaque-overlays] .backdrop-blur {
-  background-color: rgb(var(--c-surface));
-  backdrop-filter: none;
+[data-modal-layer] > [data-modal-backdrop] {
+  background-color: var(--modal-backdrop);
 }
+[data-modal-layer] > [role="dialog"] {
+  border-color: var(--stroke-strong);
+}
+/* Media, writing and reading panels keep their solid canvas. */
+[data-modal-panel="form"]:not(:has(textarea, .cm-editor, .markdown-preview)) {
+  background-color: var(--modal-bg);
+}
+
 .md-block-caption {
   display: block;
   max-width: 100%;
@@ -2118,7 +2244,7 @@ input[type="range"]:disabled {
 /* Display math is a card in both the static and editing states, matching
    code blocks; only the mode-specific outline is added on top. */
 .cm-md-math-block {
-  border: 1px solid rgb(var(--c-line));
+  border: 1px solid var(--stroke-default);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -2266,7 +2392,7 @@ input[type="range"]:disabled {
   --callout-rgb: var(--accent-rgb);
   border: 2px solid rgb(var(--callout-rgb) / 0.26);
   background: linear-gradient(rgb(var(--callout-rgb) / 0.12), rgb(var(--callout-rgb) / 0.045)),
-    rgb(var(--c-surface));
+    var(--content-block-bg);
   box-shadow: var(--raised-shadow);
   border-radius: var(--radius-control) var(--radius-control) var(--radius-chip) var(--radius-chip);
   margin: 1lh 0;
@@ -2385,12 +2511,12 @@ input[type="range"]:disabled {
 }
 .canvas-flow .react-flow__controls-button {
   background: rgb(var(--c-surface));
-  border-bottom: 1px solid rgb(var(--c-line));
+  border-bottom: 1px solid var(--stroke-default);
   color: rgb(var(--c-secondary));
   fill: rgb(var(--c-secondary));
 }
 .canvas-flow .react-flow__controls-button:hover {
-  background: rgb(var(--c-hover));
+  background: linear-gradient(var(--state-hover), var(--state-hover)), rgb(var(--c-surface));
 }
 .canvas-flow .react-flow__controls-button svg {
   fill: currentColor;

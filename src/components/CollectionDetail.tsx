@@ -453,7 +453,7 @@ export default function CollectionDetail({
       onDragStart={handleDragStart}
       onDragEnd={disableDrag ? undefined : handleDragEnd}
     >
-      <div ref={scrollRef} tabIndex={-1} className="flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-6 focus:outline-none [scrollbar-gutter:stable]">
+      <div ref={scrollRef} tabIndex={-1} className={`flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-6 focus:outline-none [scrollbar-gutter:stable] ${selecting ? "!pb-16 scroll-pb-16" : ""}`}>
         <div className="mx-auto max-w-6xl">
           {/* Group cards */}
           <SortableContext items={groupIds} strategy={verticalListSortingStrategy}>

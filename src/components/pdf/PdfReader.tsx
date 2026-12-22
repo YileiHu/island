@@ -1,4 +1,3 @@
-import { useObjectActions } from "../../lib/useObjectActions";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -10,13 +9,15 @@ import {
   Maximize2,
   TriangleAlert,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { useT } from "../../i18n";
 import { shortcutTitle } from "../../lib/useShortcuts";
 import { useSettings } from "../../lib/settings";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import Button from "../Button";
-import { ToolbarRelationsButton, ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
+import { ToolbarFileActions, ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
 import NumericInput from "../NumericInput";
 import { Slider } from "../Slider";
 import { getReaderState, saveReaderState } from "../../lib/pdfReaderState";
@@ -105,7 +106,6 @@ export default function PdfReader({
   onClose,
   onShowInFolder,
 }: Props) {
-  const { showRelations } = useObjectActions();
   const { t } = useT();
   const { values } = useSettings();
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -379,6 +379,14 @@ export default function PdfReader({
     ),
     controls: (
       <>
+        <Button
+          variant="ghost" size="icon-sm"
+          disabled={zoom <= MIN_ZOOM}
+          title={t["imageViewer.zoomOut"]} aria-label={t["imageViewer.zoomOut"]}
+          onClick={() => setZoom(clampZoom(zoom - ZOOM_STEP_PERCENT / 100))}
+        >
+          <ZoomOut size={16} />
+        </Button>
         <Slider
           className="w-64"
           ariaLabel={t["pdf.reader.zoom"]}
@@ -389,7 +397,15 @@ export default function PdfReader({
           onChange={(value) => setZoom(value / 100)}
           format={(value) => `${value}%`}
         />
-        <Button variant="ghost" size="icon-sm" onClick={() => setZoom(1)} title={t["pdf.reader.fitWidth"]}>
+        <Button
+          variant="ghost" size="icon-sm"
+          disabled={zoom >= MAX_ZOOM}
+          title={t["imageViewer.zoomIn"]} aria-label={t["imageViewer.zoomIn"]}
+          onClick={() => setZoom(clampZoom(zoom + ZOOM_STEP_PERCENT / 100))}
+        >
+          <ZoomIn size={16} />
+        </Button>
+        <Button variant="ghost" size="icon-sm" onClick={() => setZoom(1)} title={t["pdf.reader.fitWidth"]} aria-label={t["pdf.reader.fitWidth"]}>
           <Maximize2 size={16} />
         </Button>
       </>
@@ -400,7 +416,7 @@ export default function PdfReader({
           <FolderOpen size={16} />
         </Button>
         <ToolbarGroup>
-          <ToolbarRelationsButton onClick={() => showRelations({ ref: { kind: "pdf", root: doc.repoPath, path: doc.path } })} />
+          <ToolbarFileActions location={{ kind: "pdf", root: doc.repoPath, path: doc.path }} />
           <ToolbarSplitButton active={splitOpen} onClick={onToggleSplit} />
           <Button variant="ghost" size="icon-sm" onClick={onClose} title={shortcutTitle(t["editor.closeTab"], "Esc")} aria-label={t["editor.closeTab"]}>
             <X size={16} />
@@ -409,7 +425,7 @@ export default function PdfReader({
       </>
     ),
   }), [
-    showRelations, doc.repoPath, doc.path, doc.id, doc.title, doc.relPath, jumpToPage, rowCount, numPages, toolbarTitle, onClose, onShowInFolder,
+    doc.repoPath, doc.path, doc.id, doc.title, doc.relPath, jumpToPage, rowCount, numPages, toolbarTitle, onClose, onShowInFolder,
     onToggleSplit, currentPage, splitOpen, spread, t, zoom,
   ]);
 

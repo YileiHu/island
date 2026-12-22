@@ -7,32 +7,31 @@ import { whiteboardsRoot } from "../../lib/api";
 import { vaultFileUrl } from "../../lib/assetUrl";
 import { dashPattern, edgeGeometry } from "../../lib/canvas/edgeGeometry";
 import type { CanvasNode, ParseResult } from "../../lib/canvas/model";
+import { followPreviewLink } from "../../lib/objectPreviews";
 import { excerptOf } from "../../lib/objectMarkdown";
 import { objectKindIcon } from "../../lib/objects";
 import { useObjectActions } from "../../lib/useObjectActions";
-import { useVaultLock } from "../../lib/vaultLock";
 import { parseObjectUri } from "../../shared/objectUri";
 import { schedulePreview } from "./previewQueue";
 
 function NoteExcerpt({ uri }: { uri: string }) {
-  const { epoch } = useVaultLock();
-  const { isPrivateRoot } = useObjectActions();
+  const { relationScope, isPrivateRoot } = useObjectActions();
   const check = useRef(isPrivateRoot);
   check.current = isPrivateRoot;
-  const [snippet, setSnippet] = useState<{ text: string; root: string; epoch: number }>();
+  const [snippet, setSnippet] = useState<{ text: string; root: string; relationScope: string }>();
   useEffect(() => {
     const ref = parseObjectUri(uri);
     if (ref?.kind !== "note") return;
     return schedulePreview(async cancelled => {
-      const file = await window.desktop.followObjectLink(ref);
+      const file = await followPreviewLink(relationScope, ref);
       if (cancelled() || file?.kind !== "note" || check.current(file.root)) return;
       const note = await window.desktop.readNote(file.path);
       if (!cancelled() && !check.current(file.root)) {
-        setSnippet({ text: excerptOf(note.content.slice(0, 8192)), root: file.root, epoch });
+        setSnippet({ text: excerptOf(note.content.slice(0, 8192)), root: file.root, relationScope });
       }
     });
-  }, [uri, epoch]);
-  return snippet?.epoch === epoch && !isPrivateRoot(snippet.root)
+  }, [uri, relationScope]);
+  return snippet?.relationScope === relationScope && !isPrivateRoot(snippet.root)
     ? <div className="text-secondary">{snippet.text}</div> : null;
 }
 

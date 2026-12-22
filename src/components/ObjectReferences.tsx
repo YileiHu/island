@@ -1,5 +1,6 @@
 import { menuGroups } from "../lib/menuGroups";
 import { parseObjectUri } from "../shared/objectUri";
+import { thumbnail, useMediaAccess } from "../lib/mediaAccess";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useToast } from "../lib/toast";
 import { blockMenuItems } from "./editor/blockMenu";
@@ -10,9 +11,9 @@ import type { EditorView } from "@codemirror/view";
 import { useT } from "../i18n";
 import { useObjectActions } from "../lib/useObjectActions";
 import { useContextMenu } from "../lib/useContextMenu";
-import { useVaultLock } from "../lib/vaultLock";
 import { objectRegistry, objectKey, objectKindIcon, objectKindLabel } from "../lib/objects";
-import { excerptOf, parseReference, referenceSource, type ReferenceDisplay } from "../lib/objectMarkdown";
+import { followPreviewLink, loadNoteExcerpt } from "../lib/objectPreviews";
+import { parseReference, referenceSource, type ReferenceDisplay } from "../lib/objectMarkdown";
 import { growthCoverUrl, levelGrade, levelScore, plainTextExcerpt } from "../lib/growth";
 import { seasonRankColor } from "../lib/colors";
 import { SEASON_RANKS, seasonRankDisplayIndex, seasonRankTotal } from "../shared/seasonRank";
@@ -35,7 +36,7 @@ export default function ObjectReferences({ root, editor }: {
   root: RefObject<HTMLElement | null>; editor?: ViewRef;
 }) {
   const [slots, setSlots] = useState<Slot[]>([]);
-  const { epoch } = useVaultLock();
+  const { relationScope } = useObjectActions();
   useLayoutEffect(() => {
     const host = root.current;
     if (!host) return;
@@ -71,14 +72,14 @@ export default function ObjectReferences({ root, editor }: {
       for (const node of active.keys()) (node.firstElementChild as HTMLElement).hidden = false;
     };
   }, [root]);
-  return slots.map(slot => createPortal(<Reference node={slot.node} source={slot.source} editor={editor} />, slot.node, epoch + "-" + slot.id));
+  return slots.map(slot => createPortal(<Reference node={slot.node} source={slot.source} editor={editor} />, slot.node, relationScope + "-" + slot.id));
 }
 
 export function ObjectCard({ uri }: { uri: string }) {
   const [node, mount] = useState<HTMLDivElement | null>(null);
-  const { epoch } = useVaultLock();
+  const { relationScope } = useObjectActions();
   return <div ref={mount} inert className="markdown-preview cm-md-embed-preview w-max !p-0">
-    {node && <Reference key={epoch + uri} node={node} boardUri={uri} />}
+    {node && <Reference key={relationScope + uri} node={node} boardUri={uri} />}
   </div>;
 }
 
@@ -91,26 +92,44 @@ function Reference({ node, source = "", editor, boardUri }: {
   const { onContextMenu } = useContextMenu();
   const [prompt, setPrompt] = useState<"width" | "label">();
   const board = !!boardUri;
+  function openReference() {
+    const host = node.closest(".markdown-preview");
+    if (host && !board && ref.kind === "media" && display === "preview") {
+      const items = [];
+      let index = -1;
+      for (const slot of host.querySelectorAll<HTMLElement>("[data-object-source]")) {
+        const entry = parseReference(slot.dataset.objectSource ?? "");
+        if (entry?.display !== "preview" || entry.ref.kind !== "media") continue;
+        if (slot === node) index = items.length;
+        items.push(entry.ref);
+      }
+      if (index >= 0) return actions.showMedia({ items, index });
+    }
+    void actions.openTarget(uri);
+  }
   const { ref, uri, display, alias, width } = useMemo(() => boardUri
     ? { ref: parseObjectUri(boardUri)!, uri: boardUri, display: "preview" as const, alias: "", width: undefined }
     : parseReference(source)!, [boardUri, source]);
   const record = "uid" in ref ? actions.catalog.get(objectKey(ref)) : undefined;
+  const media = useMediaAccess(ref.kind === "media" ? ref : undefined, node);
+  const [failedToken, setFailedToken] = useState<string>();
   const [file, setFile] = useState<{ title: string; path: string; root: string; excerpt?: string; preview?: EmbedLoadResult } | null>();
+  const { relationScope } = actions;
   const latest = useRef(actions.isPrivateRoot);
   latest.current = actions.isPrivateRoot;
   useEffect(() => {
     const target = ref;
-    if ("uid" in target) return;
+    if ("uid" in target || target.kind === "media") return;
     let revision = 0;
     async function refresh() {
       const request = ++revision;
       try {
-        if ("uid" in target) return;
-        const result = await window.desktop.followObjectLink(target);
+        if ("uid" in target || target.kind === "media") return;
+        const result = await followPreviewLink(relationScope, target);
         if (request !== revision) return;
         if (!result || latest.current(result.root)) { setFile(null); return; }
         const excerpt = result.kind === "note" && display === "preview"
-          ? await window.desktop.readNote(result.path).then(note => excerptOf(note.content)).catch(() => undefined)
+          ? await loadNoteExcerpt(relationScope, result).catch(() => undefined)
           : undefined;
         const preview = result.kind === "canvas" && display === "preview"
           ? await loadCanvasFile(result) : undefined;
@@ -125,16 +144,14 @@ function Reference({ node, source = "", editor, boardUri }: {
       observer.disconnect();
       void refresh();
       unsubscribe = subscribeEmbedData(refresh);
-      window.addEventListener("focus", refresh);
     }, { rootMargin: "600px" });
     observer.observe(node);
     return () => {
       revision++;
       observer.disconnect();
       unsubscribe?.();
-      window.removeEventListener("focus", refresh);
     };
-  }, [node, ref, display]);
+  }, [node, ref, display, relationScope]);
   useLayoutEffect(() => {
     const view = editor?.current;
     if (!view || display !== "preview" || !view.contentDOM.contains(node)) return;
@@ -142,8 +159,9 @@ function Reference({ node, source = "", editor, boardUri }: {
     resize.observe(node);
     return () => resize.disconnect();
   }, [editor, node, display]);
-  const title = record?.title ?? file?.title;
-  const missing = !title && ("uid" in ref || file === null);
+  const title = media?.title ?? record?.title ?? file?.title;
+  const missing = !title && ("uid" in ref || file === null || media === null);
+  const unresolved = ref.kind === "media" ? t["gallery.referenceMissing"] : t["global.missing"];
   const kindLabel = objectKindLabel(t, ref.kind);
   const { task, challenge, progress, capability, artifact } = record ?? {};
   const meta = task ? [
@@ -162,13 +180,11 @@ function Reference({ node, source = "", editor, boardUri }: {
   ] : record?.detail ? [
     record.detail,
   ] : [kindLabel];
-  const metaLine = [...meta, alias && missing ? t["global.missing"] : ""].filter(Boolean).join(" · ");
+  const metaLine = [...meta, alias && missing ? unresolved : ""].filter(Boolean).join(" · ");
   const excerpt = display === "preview" && objectRegistry[ref.kind].excerpt
     ? file?.excerpt ?? (plainTextExcerpt(record?.detail ?? "", 240) || plainTextExcerpt(record?.body ?? "", 240)) : "";
   const cover = artifact?.cover ? growthCoverUrl(artifact.cover) : null;
-  const season = ref.kind === "season" && "uid" in ref
-    ? actions.snapshot?.seasons.find(item => item.uid === ref.uid) : undefined;
-  const seasonRank = season?.rank ?? null;
+  const seasonRank = record?.season?.rank ?? null;
   const seasonPoints = seasonRank ? seasonRankTotal(seasonRank) : 0;
   const seasonRankIndex = seasonRank ? seasonRankDisplayIndex(seasonRank, seasonPoints) : -1;
   const view = editor?.current;
@@ -187,11 +203,11 @@ function Reference({ node, source = "", editor, boardUri }: {
     const { navigation, links } = actions.referenceMenu(uri, ref.kind);
     const items: MenuItem[] = [];
     if (editable) {
-      if (rich && file && ref.kind === "canvas") {
+      if ((rich && file && ref.kind === "canvas") || (display === "preview" && ref.kind === "media")) {
         items.push({ commandId: "size", label: t["blockToolbar.size"], icon: icon(Scaling), onClick: () => setPrompt("width") });
         if (width) items.push({ label: t["embed.resetWidth"], icon: icon(RotateCcw), onClick: () => change(display, 0) });
       }
-      if (rich && file) items.push({ label: t["embed.label"], icon: icon(Pencil), onClick: () => setPrompt("label") });
+      if ((rich && file) || ref.kind === "media") items.push({ label: t["embed.label"], icon: icon(Pencil), onClick: () => setPrompt("label") });
       items.push({
         commandId: "display", label: display === "inline" ? t["object.expand"] : t["object.collapse"],
         icon: icon(display === "inline" ? Eye : Link),
@@ -221,6 +237,18 @@ function Reference({ node, source = "", editor, boardUri }: {
     const path = normalizePath(file.path);
     return pdf.documents.find(item => normalizePath(item.path) === path && normalizePath(item.repoPath) === root);
   }, [pdf.documents, file, rich, ref.kind]);
+  const close = () => setPrompt(undefined);
+  const prompts = <>
+    {prompt === "width" && <CanvasSizePrompt onClose={close} prompt={{
+      title: t["blockToolbar.size"], value: String(width ?? ""), write: value => change(display, Number(value)),
+    }} />}
+    {prompt === "label" && <PromptModal open title={t["embed.label"]} initialValue={alias}
+      onSubmit={value => change(display, width, value.trim())} onClose={close}
+      secondaryAction={alias ? { label: t["blockToolbar.clearCaption"], onClick: () => {
+        change(display, width, "");
+        close();
+      } } : undefined} />}
+  </>;
   if (rich && file) {
     let resolved: EmbedLoadResult = file.preview ?? { status: "missing" };
     if (ref.kind === "pdf") {
@@ -229,25 +257,16 @@ function Reference({ node, source = "", editor, boardUri }: {
     } else if (ref.kind === "note") {
       resolved = { status: "ready", data: { kind: "note", path: file.path, title: file.title, excerpt: file.excerpt ?? "" } };
     }
-    const close = () => setPrompt(undefined);
     return <span className="cm-md-embed-host" onContextMenu={menu}>
       <EmbedCard spec={{ kind: ref.kind, target: uri, label: alias, size: width ? { width } : null }}
         ctx={{ vaultPath: file.root, noteDir: file.root }} resolved={resolved} insideBoard={board}
         labels={embedLabelsFor(t)} editable={false} onOpen={() => void actions.openTarget(uri)}
         leading={icon(objectKindIcon(ref.kind))} heading={alias || title} />
-      {prompt === "width" && <CanvasSizePrompt onClose={close} prompt={{
-        title: t["blockToolbar.size"], value: String(width ?? ""), write: value => change(display, Number(value)),
-      }} />}
-      {prompt === "label" && <PromptModal open title={t["embed.label"]} initialValue={alias}
-        onSubmit={value => change(display, width, value.trim())} onClose={close}
-        secondaryAction={alias ? { label: t["blockToolbar.clearCaption"], onClick: () => {
-          change(display, width, "");
-          close();
-        } } : undefined} />}
+      {prompts}
     </span>;
   }
   if (display === "preview") {
-    const label = alias || title || (missing ? t["global.missing"] : "…");
+    const label = alias || title || (missing ? unresolved : "…");
     const text = <>
       <span className="md-embed-text-title md-embed-record-title">
         {!seasonRank && <span className="md-embed-record-icon">{icon(objectKindIcon(ref.kind))}</span>}
@@ -265,8 +284,16 @@ function Reference({ node, source = "", editor, boardUri }: {
     return (
       <span className="cm-md-embed-host" onContextMenu={menu}>
         <div className="md-embed-frame">
-          <div className={`md-embed-card md-embed-card-${ref.kind} md-embed-record`}>
-            {cover ? (
+          <div className={`md-embed-card md-embed-card-${ref.kind} md-embed-record`}
+            style={ref.kind === "media" ? { width: width ?? 320 } : undefined}>
+            {media ? (
+              <div className="md-embed-artifact-body !w-full">
+                {failedToken === media.token ? <span className="text-caption text-muted">{t["gallery.previewFailed"]}</span>
+                  : <img className="max-h-72 w-full object-contain" src={thumbnail(media.token, media.ref.assetId)}
+                      alt={label} draggable={false} onError={() => setFailedToken(media.token)} />}
+                <span className="line-clamp-2 break-words text-control">{t[media.kind === "video" ? "gallery.video" : "gallery.image"]} · {label}</span>
+              </div>
+            ) : cover ? (
               <div className="md-embed-artifact-body">
                 <span className="md-embed-artifact-cover"><img loading="lazy" src={cover} alt="" /></span>
                 <div className="md-embed-record-text md-embed-artifact-text">{text}</div>
@@ -283,22 +310,23 @@ function Reference({ node, source = "", editor, boardUri }: {
             )}
             <button type="button" className="md-embed-open-layer" aria-label={t["embed.open"]}
               data-tooltip={t["embed.open"]}
-              onClick={event => { event.stopPropagation(); void actions.openTarget(uri); }}
+              onClick={event => { event.stopPropagation(); openReference(); }}
               onMouseDown={event => event.preventDefault()}
               onDoubleClick={event => event.stopPropagation()} />
           </div>
         </div>
+        {prompts}
       </span>
     );
   }
   return (
-    <Button type="button" variant="ghost" size="xs"
+    <><Button type="button" variant="ghost" size="xs"
       className="max-w-full !p-0 !text-body !text-accent align-baseline"
-      title={title || t["global.missing"]}
+      title={title || unresolved}
       onMouseDown={event => event.preventDefault()}
       onClick={event => { event.stopPropagation(); void actions.openTarget(uri); }}
       onContextMenu={menu}>
-      <span className="max-w-full truncate">{alias || title || (missing ? t["global.missing"] : "…")}</span>
-    </Button>
+      <span className="max-w-full truncate">{alias || title || (missing ? unresolved : "…")}{alias && missing && ref.kind === "media" && " · " + unresolved}</span>
+    </Button>{prompts}</>
   );
 }

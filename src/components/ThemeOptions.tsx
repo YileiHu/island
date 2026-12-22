@@ -25,10 +25,11 @@ function ThemeOption({ theme, label, title, active, onSelect }: OptionProps) {
       aria-label={title}
       aria-pressed={active}
       data-theme-option=""
+      data-state-layer={active ? undefined : ""}
       className={`group flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left transition-colors ${
         active
           ? "theme-active theme-hover theme-hover-accent"
-          : "text-secondary hover:bg-hover"
+          : "text-secondary"
       }`}
     >
       <span

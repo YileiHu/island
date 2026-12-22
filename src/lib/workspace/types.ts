@@ -1,4 +1,4 @@
-import type { FileObjectRef } from "../../shared/models";
+import type { LocalFileObjectRef } from "../../shared/models";
 import { whiteboardsRoot } from "../api";
 import type { SettingsTarget } from "../settingsNavigation";
 
@@ -9,7 +9,7 @@ export type GrowthViewKey = "today" | "diary" | "capabilities" | "challenges" | 
 export type PaneSide = "left" | "right";
 
 export interface NoteDocTab {
-  fileRef?: FileObjectRef;
+  fileRef?: LocalFileObjectRef;
   id: string;
   kind: "note";
   vaultPath: string;
@@ -21,7 +21,7 @@ export interface NoteDocTab {
 }
 
 export interface PdfDocTab {
-  fileRef?: FileObjectRef;
+  fileRef?: LocalFileObjectRef;
   id: string;
   kind: "pdf";
   repoPath: string;
@@ -30,7 +30,7 @@ export interface PdfDocTab {
 }
 
 export interface CanvasDocTab {
-  fileRef?: FileObjectRef;
+  fileRef?: LocalFileObjectRef;
   id: string;
   kind: "canvas";
   vaultPath: string;
@@ -83,6 +83,7 @@ export interface PaneProps<T extends WorkspaceTab> {
 }
 
 export type LibraryRef =
+  | { kind: "gallery" }
   | { kind: "note"; vaultPath: string }
   | { kind: "canvas"; vaultPath: string }
   | { kind: "pdf"; repoPath: string }

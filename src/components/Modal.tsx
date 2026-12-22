@@ -61,6 +61,7 @@ interface ModalProps {
   initialFocusRef?: RefObject<HTMLElement | null>;
   /** Non-destructive icon actions shown next to the title, before the close button. */
   headerActions?: ReactNode;
+  mediaControlsHidden?: boolean;
   /** Simple forms can opt out of the edge fades entirely. */
   scrollFade?: boolean;
   children: ReactNode;
@@ -85,6 +86,7 @@ export default function Modal({
   closeOnEscape = true,
   initialFocusRef,
   headerActions,
+  mediaControlsHidden = false,
   scrollFade = true,
   children,
   footer,
@@ -237,15 +239,17 @@ export default function Modal({
       isMedia ? (
         // The media stage floats its chrome over the picture so the artwork
         // gets the whole panel; the title stays for the accessible name only.
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-end gap-1 px-3 pt-3">
+        <div className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-end gap-1 px-3 pt-3 transition-opacity ${
+          mediaControlsHidden ? "opacity-0 focus-within:opacity-100 [&>*]:pointer-events-none" : ""
+        }`}>
           <h2 id={titleId} className="sr-only">{title}</h2>
           {headerActions ? (
             <div className="pointer-events-auto flex items-center gap-1">{headerActions}</div>
           ) : null}
           <Button
-            variant="ghost"
+            variant="soft"
             size="icon-sm"
-            className="pointer-events-auto rounded-control border border-line bg-surface/90 shadow-popover backdrop-blur"
+            className="pointer-events-auto"
             onClick={onClose}
             title={t["common.close"]}
             aria-label={t["common.close"]}
@@ -310,6 +314,7 @@ export default function Modal({
       />
       <div
         ref={panelRef}
+        data-modal-panel={isMedia ? "media" : "form"}
         role="dialog"
         aria-modal={isTop}
         aria-labelledby={title !== undefined ? titleId : undefined}

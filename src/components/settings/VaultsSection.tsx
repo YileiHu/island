@@ -1,5 +1,6 @@
 import { menuSeparator } from "../../lib/menuGroups";
 import { Breakdown, DataDirectory, StorageOverview, useStorageUsage } from "./StorageOverview";
+import GallerySettings from "./GallerySettings";
 import PdfSection from "./PdfSection";
 import DiarySection from "./DiarySection";
 import CollectionIconPicker from "../CollectionIconPicker";
@@ -259,8 +260,9 @@ export default function VaultsSection({ onSaved, visible }: Props) {
     <section>
       <DataDirectory />
       <StorageOverview {...meter} cleanup={() => setCleanupOpen(true)} names={registered} />
+      {visible && <GallerySettings />}
       {vaultIcons.picker}
-      <div className="mt-10">
+      <div id="settings-notes" className="mt-10 scroll-mt-8">
         <SectionHeader title={t["storage.notes"]} />
         {!loaded && <SkeletonRows count={2} />}
         {loaded && (
@@ -427,7 +429,7 @@ export default function VaultsSection({ onSaved, visible }: Props) {
         </SettingRow>
 
 
-        <PdfSection />
+        <div id="settings-pdf" className="scroll-mt-8"><PdfSection /></div>
         <div id="settings-diary" className="scroll-mt-8">
           <DiarySection onSaved={onSaved} />
           <SettingRow label={t["private.lockAfter"]} description={t["private.lockAfterDesc"]}>

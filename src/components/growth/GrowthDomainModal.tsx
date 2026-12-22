@@ -125,11 +125,12 @@ export default function GrowthDomainModal({ open, domains, onClose, onSaved }: P
                     aria-label={t["growth.domainTheme"]}
                     data-tooltip={t["growth.domainTheme"]}
                     aria-expanded={paletteOpen}
+                    data-state-layer
                     aria-controls={paletteOpen ? `growth-domain-palette-${domain.id}` : undefined}
                     onClick={() =>
                       setPaletteFor((previous) => (previous === domain.id ? null : domain.id))
                     }
-                    className="inline-flex h-8 w-11 items-center justify-center gap-1 rounded-control p-1 text-muted transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                    className="inline-flex h-8 w-11 items-center justify-center gap-1 rounded-control p-1 text-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                   >
                     <span
                       className="h-5 w-5 flex-shrink-0 rounded-full ring-1 ring-strong/40"

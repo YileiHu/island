@@ -21,7 +21,7 @@ function overlayOpen(): boolean {
 }
 
 // Capture app bindings before CodeMirror. Ctrl+F stays with the editor.
-export function useGlobalShortcuts(activeTab: string, isVaultTab: boolean, openSearch: () => void) {
+export function useGlobalShortcuts(activeTab: string, isVaultTab: boolean, openSearch: () => void, properties?: () => void) {
   const { values } = useSettings();
   const shortcuts = values.shortcuts;
   const { navigateHistory, cycleTab, reopenClosed } = useWorkspace();
@@ -62,6 +62,13 @@ export function useGlobalShortcuts(activeTab: string, isVaultTab: boolean, openS
       // when focus is inside a nested Markdown editor.
       if (action !== "historyBack" && action !== "historyForward"
         && e.target instanceof Element && e.target.closest("[data-subeditor]")) return;
+      if (action === "properties") {
+        if (!properties) return;
+        e.preventDefault();
+        e.stopPropagation();
+        properties();
+        return;
+      }
       if (action === "recentTab" || action === "reverseTab" || action === "historyBack"
         || action === "historyForward" || action === "reopenClosed") {
         e.preventDefault();
@@ -104,5 +111,5 @@ export function useGlobalShortcuts(activeTab: string, isVaultTab: boolean, openS
       window.removeEventListener("compositionstart", reset, true);
       window.removeEventListener("keydown", handler, true);
     };
-  }, [values.double_shift_search, openSearch, shortcuts, activeTab, isVaultTab, navigateHistory, cycleTab, reopenClosed]);
+  }, [values.double_shift_search, openSearch, properties, shortcuts, activeTab, isVaultTab, navigateHistory, cycleTab, reopenClosed]);
 }

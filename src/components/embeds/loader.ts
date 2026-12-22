@@ -1,3 +1,4 @@
+import { clearPreviewRequests } from "../../lib/objectPreviews";
 import { whiteboardsRoot } from "../../lib/api";
 import { parseCanvas, type CanvasDoc } from "../../lib/canvas/model";
 import {
@@ -7,7 +8,8 @@ import {
   type CanvasSavedDetail,
 } from "../../lib/canvas/events";
 import { normalizePath } from "../../lib/workspace/types";
-import type { PdfDocument } from "../../shared/models";
+import type { PdfDocument, ResolvedFileObject } from "../../shared/models";
+import { objectKey } from "../../shared/objectUri";
 
 export type EmbedData =
   | { kind: "canvas"; title: string; doc: CanvasDoc }
@@ -22,6 +24,7 @@ export type EmbedLoadResult =
   | { status: "error" };
 
 interface CachedDoc {
+  identity: string;
   vaultKey: string;
   promise: Promise<EmbedLoadResult>;
 }
@@ -32,6 +35,7 @@ const listeners = new Set<() => void>();
 let wired = false;
 
 function notify(): void {
+  clearPreviewRequests();
   for (const listener of [...listeners]) {
     try { listener(); } catch { /* a stale card must not break the others */ }
   }
@@ -46,6 +50,11 @@ function dropVaultEntries(vaultKey: string): void {
 function wireInvalidation(): void {
   if (wired) return;
   wired = true;
+  window.addEventListener("focus", () => {
+    // External edits may preserve the file identity without a canvas save event.
+    canvasDocCache.clear();
+    notify();
+  });
   window.addEventListener(CANVAS_CHANGED_EVENT, (event) => {
     const detail = (event as CustomEvent<CanvasChangeDetail>).detail;
     if (!detail?.vaultPath) return;
@@ -83,11 +92,12 @@ export function subscribeEmbedData(listener: () => void): () => void {
   return () => { listeners.delete(listener); };
 }
 
-export async function loadCanvasFile(file: { path: string; title: string }): Promise<EmbedLoadResult> {
+export async function loadCanvasFile(file: ResolvedFileObject): Promise<EmbedLoadResult> {
   const key = normalizePath(file.path);
   const vaultKey = normalizePath(whiteboardsRoot);
+  const identity = objectKey(file.ref);
   let cached = canvasDocCache.get(key);
-  if (!cached) {
+  if (cached?.identity !== identity) {
     const promise = (async (): Promise<EmbedLoadResult> => {
       try {
         const content = await window.desktop.readCanvas(file.path);
@@ -103,10 +113,10 @@ export async function loadCanvasFile(file: { path: string; title: string }): Pro
         return { status: "error" };
       }
     })();
-    cached = { vaultKey, promise };
+    cached = { identity, vaultKey, promise };
     canvasDocCache.set(key, cached);
     promise.then((result) => {
-      if (result.status !== "ready") canvasDocCache.delete(key);
+      if (result.status !== "ready" && canvasDocCache.get(key)?.promise === promise) canvasDocCache.delete(key);
     });
   }
   return cached.promise;

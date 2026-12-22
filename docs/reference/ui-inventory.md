@@ -21,6 +21,7 @@
 | [CollapsibleSidebar.tsx](../../src/components/CollapsibleSidebar.tsx) | `CollapsibleSidebar` |
 | [CollectionDetail.tsx](../../src/components/CollectionDetail.tsx) | `CollectionDetail`, `NoteInfo` |
 | [CollectionIconPicker.tsx](../../src/components/CollectionIconPicker.tsx) | `CollectionIconPicker` |
+| [CollectionLabel.tsx](../../src/components/CollectionLabel.tsx) | `CollectionLabel` |
 | [ColorPicker.tsx](../../src/components/ColorPicker.tsx) | `ColorSwatchPicker`, `buildColorMenuItem` |
 | [ConfirmDialog.tsx](../../src/components/ConfirmDialog.tsx) | `ConfirmDialog` |
 | [ContextMenu.tsx](../../src/components/ContextMenu.tsx) | `ContextMenu`, `contextMenuClass` |
@@ -40,22 +41,28 @@
 | [ErrorBoundary.tsx](../../src/components/ErrorBoundary.tsx) | `ErrorBoundary` |
 | [FlipList.tsx](../../src/components/FlipList.tsx) | `FlipList` |
 | [FloatingTooltip.tsx](../../src/components/FloatingTooltip.tsx) | `FloatingTooltip` |
+| [GalleryConnectionActions.tsx](../../src/components/GalleryConnectionActions.tsx) | `GalleryConnectionActions` |
+| [GalleryTask.tsx](../../src/components/GalleryTask.tsx) | `GalleryTask`, `GalleryVerification` |
+| [GalleryViewer.tsx](../../src/components/GalleryViewer.tsx) | `GalleryViewer`, `MediaObjectViewer`, `ViewerProps` |
 | [GlowBadge.tsx](../../src/components/GlowBadge.tsx) | `GlowBadge`, `GlowBadgePalette` |
 | [GrowthRankBadge.tsx](../../src/components/GrowthRankBadge.tsx) | `GrowthRankBadge` |
 | [ImageGallery.tsx](../../src/components/ImageGallery.tsx) | `ImageGallery` |
 | [ImageViewer.tsx](../../src/components/ImageViewer.tsx) | `ImageViewer`, `ImageViewerProps`, `ViewerImage` |
+| [ImportProgress.tsx](../../src/components/ImportProgress.tsx) | `ImportProgress` |
 | [Input.tsx](../../src/components/Input.tsx) | `CONTROL_CLASSES`, `Input`, `Textarea` |
 | [IslandHorizon.tsx](../../src/components/IslandHorizon.tsx) | `IslandHorizon` |
 | [ItemRow.tsx](../../src/components/ItemRow.tsx) | `ItemRow` |
 | [MarkdownEditorField.tsx](../../src/components/MarkdownEditorField.tsx) | `MarkdownEditorField`, `MarkdownEditorHandle` |
-| [MenuRows.tsx](../../src/components/MenuRows.tsx) | `MARGIN`, `MenuItem`, `MenuRows`, `Placement`, `keepMenuItemFromTakingFocus`, `scrollStyle` |
+| [MediaViewerStage.tsx](../../src/components/MediaViewerStage.tsx) | `MediaViewerStage` |
+| [MenuRows.tsx](../../src/components/MenuRows.tsx) | `MARGIN`, `MenuItem`, `MenuRows`, `Placement`, `keepMenuItemFromTakingFocus`, `menuColumns`, `scrollStyle` |
 | [Modal.tsx](../../src/components/Modal.tsx) | `Modal` |
 | [NavItem.tsx](../../src/components/NavItem.tsx) | `NavItem` |
 | [NumberInput.tsx](../../src/components/NumberInput.tsx) | `NumberInput` |
 | [NumericInput.tsx](../../src/components/NumericInput.tsx) | `NumericInput` |
+| [ObjectInfoDialog.tsx](../../src/components/ObjectInfoDialog.tsx) | `Fact`, `ObjectFacts`, `ObjectFieldGrid`, `ObjectInfoDialog` |
 | [ObjectPicker.tsx](../../src/components/ObjectPicker.tsx) | `OBJECT_PICKER_WIDTH`, `ObjectPicker`, `ObjectPickerModal` |
 | [ObjectReferences.tsx](../../src/components/ObjectReferences.tsx) | `ObjectCard`, `ObjectReferences` |
-| [ObjectRelations.tsx](../../src/components/ObjectRelations.tsx) | `ObjectRelations`, `RelationDialogs`, `RelationRow` |
+| [ObjectRelations.tsx](../../src/components/ObjectRelations.tsx) | `ObjectRelations`, `ObjectRelationsPanel`, `RelationDialogs`, `RelationRebuildButton`, `RelationRow` |
 | [OpenDocumentBadge.tsx](../../src/components/OpenDocumentBadge.tsx) | `OpenDocumentBadge` |
 | [PromptModal.tsx](../../src/components/PromptModal.tsx) | `PromptModal` |
 | [RefreshBar.tsx](../../src/components/RefreshBar.tsx) | `RefreshBar` |
@@ -73,7 +80,7 @@
 | [SegmentedToggle.tsx](../../src/components/SegmentedToggle.tsx) | `SegmentedOption`, `SegmentedToggle` |
 | [SelectButton.tsx](../../src/components/SelectButton.tsx) | `SelectButton`, `SelectGroup`, `SelectOption` |
 | [SelectModeButton.tsx](../../src/components/SelectModeButton.tsx) | `SelectModeButton` |
-| [SelectionCheck.tsx](../../src/components/SelectionCheck.tsx) | `SelectionCheck` |
+| [SelectionCheck.tsx](../../src/components/SelectionCheck.tsx) | `CoverSelection`, `SELECTED_COVER_CLASSES`, `SelectionCheck` |
 | [Settings.tsx](../../src/components/Settings.tsx) | `Settings` |
 | [Sidebar.tsx](../../src/components/Sidebar.tsx) | `Sidebar`, `SidebarNavigation`, `SidebarSection`, `SidebarSectionHeading` |
 | [Skeleton.tsx](../../src/components/Skeleton.tsx) | `Skeleton`, `SkeletonRows` |
@@ -87,8 +94,9 @@
 | [ThemeOptions.tsx](../../src/components/ThemeOptions.tsx) | `ThemeOptions` |
 | [ThemeQuickMenu.tsx](../../src/components/ThemeQuickMenu.tsx) | `ThemeQuickMenu` |
 | [TideLoader.tsx](../../src/components/TideLoader.tsx) | `Tide`, `TideLoader` |
-| [ToolbarControls.tsx](../../src/components/ToolbarControls.tsx) | `ToolbarCreateButton`, `ToolbarEditButton`, `ToolbarGroup`, `ToolbarRelationsButton`, `ToolbarSplitButton` |
+| [ToolbarControls.tsx](../../src/components/ToolbarControls.tsx) | `ToolbarCreateButton`, `ToolbarEditButton`, `ToolbarFileActions`, `ToolbarGroup`, `ToolbarPropertiesButton`, `ToolbarSplitButton` |
 | [TooltipLayer.tsx](../../src/components/TooltipLayer.tsx) | `TooltipLayer` |
+| [VideoViewer.tsx](../../src/components/VideoViewer.tsx) | `VideoViewer` |
 
 ### 设置控件（`src/components/settings/controls.tsx`）
 
@@ -114,7 +122,7 @@
 | [rename.ts](../../src/lib/canvas/rename.ts) | `renameCanvasFile` |
 | [capabilityGroups.ts](../../src/lib/capabilityGroups.ts) | `CapabilityOptionGroup`, `capabilityGroupsByDomain` |
 | [collectionIcons.tsx](../../src/lib/collectionIcons.tsx) | `COLLECTION_ICON_GROUPS`, `CollectionIcon`, `CollectionIconGroup`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON`, `DEFAULT_VAULT_ICON`, `findCollectionIcon` |
-| [collectionMenu.tsx](../../src/lib/collectionMenu.tsx) | `collectionMenuItems` |
+| [collectionMenu.tsx](../../src/lib/collectionMenu.tsx) | `collectionBatchActions`, `collectionMenuItems` |
 | [collectionOps.ts](../../src/lib/collectionOps.ts) | `deleteById`, `insertAt`, `moveItem`, `renameById` |
 | [colors.ts](../../src/lib/colors.ts) | `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `collectionColor`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor` |
 | [dates.ts](../../src/lib/dates.ts) | `addDays`, `dateKey`, `dateKeySpan`, `dateLabel`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange` |
@@ -129,24 +137,27 @@
 | [librarySources.ts](../../src/lib/librarySources.ts) | `LIBRARY_SOURCES`, `LibrarySourceDef`, `LibrarySourceKind`, `librarySourceIcon` |
 | [linkResolver.ts](../../src/lib/linkResolver.ts) | `resolveRelativeLink` |
 | [loadTiming.ts](../../src/lib/loadTiming.ts) | `startLoad` |
+| [mediaAccess.ts](../../src/lib/mediaAccess.ts) | `formatMediaTime`, `mediaOriginal`, `thumbnail`, `useMediaAccess`, `useMediaRevision` |
 | [menuGroups.ts](../../src/lib/menuGroups.ts) | `menuGroups`, `menuSeparator` |
 | [modalStack.ts](../../src/lib/modalStack.ts) | `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer` |
 | [motion.ts](../../src/lib/motion.ts) | `MotionDurationToken`, `MotionEasingToken`, `animateMotion`, `animateViewEntrance`, `motionDurationMs`, `motionEasing`, `prefersReducedMotion`, `scrollBehavior`, `subscribeMotion` |
 | [noteImage.ts](../../src/lib/noteImage.ts) | `imagePlaceholder`, `observeNoteImage`, `originalImage`, `supportsPreview` |
 | [noteMenu.tsx](../../src/lib/noteMenu.tsx) | `noteBaseMenuItems` |
-| [objectLinks.ts](../../src/lib/objectLinks.ts) | `clearObjectDrag`, `draggedObject`, `menuIcon`, `objectMenu`, `objectUri`, `parseObjectUri`, `resolveTargetFile`, `startObjectDrag` |
+| [objectLinks.ts](../../src/lib/objectLinks.ts) | `PropertiesIcon`, `clearObjectDrag`, `draggedObject`, `menuIcon`, `objectMenu`, `objectUri`, `parseObjectUri`, `startObjectDrag` |
 | [objectMarkdown.ts](../../src/lib/objectMarkdown.ts) | `ReferenceDisplay`, `displays`, `excerptOf`, `installReferences`, `parseReference`, `referencePattern`, `referenceSource` |
+| [objectPreviews.ts](../../src/lib/objectPreviews.ts) | `clearPreviewRequests`, `followPreviewLink`, `loadNoteExcerpt` |
 | [objectViews.ts](../../src/lib/objectViews.ts) | `FileViewSource`, `artifactDateKey`, `entryYear`, `queryCanvases`, `queryCapabilities`, `queryChronicle`, `queryNotes`, `queryPdfs`, `querySeason`, `queryToday`, `seasonCapabilities` |
-| [objects.ts](../../src/lib/objects.ts) | `fileLocation`, `fileRequest`, `fileTab`, `fileTarget`, `objectKey`, `objectKindIcon`, `objectKindLabel`, `objectRegistry`, `recordCatalog`, `resolveObject` |
+| [objects.ts](../../src/lib/objects.ts) | `fileLocation`, `fileRequest`, `fileTab`, `fileTarget`, `objectKey`, `objectKindIcon`, `objectKindLabel`, `objectRegistry`, `recordCatalog`, `resolveObject`, `resolveTargetFile` |
 | [openDocument.ts](../../src/lib/openDocument.ts) | `openNoteLink` |
 | [paths.ts](../../src/lib/paths.ts) | `isSameOrInsidePath`, `normalizePath`, `noteKey`, `pathLeafName`, `relativePathInsideVault`, `toRelativePath` |
 | [pdfReaderState.ts](../../src/lib/pdfReaderState.ts) | `getReaderState`, `saveReaderState`, `useReaderState` |
+| [pendingRequests.ts](../../src/lib/pendingRequests.ts) | `sharePending` |
 | [readClipboard.ts](../../src/lib/readClipboard.ts) | `readClipboard` |
 | [resizeSeparator.ts](../../src/lib/resizeSeparator.ts) | `resizeSeparator` |
 | [selectionEdge.ts](../../src/lib/selectionEdge.ts) | `SelectionEdge`, `selectionEdgeAt` |
 | [settings.tsx](../../src/lib/settings.tsx) | `SettingsProvider`, `useSettings` |
 | [settingsNavigation.ts](../../src/lib/settingsNavigation.ts) | `SETTINGS_CATEGORIES`, `SETTINGS_LABELS`, `SettingsCategory`, `SettingsTarget`, `isSettingsCategory` |
-| [sidebarState.ts](../../src/lib/sidebarState.ts) | `setSidebarCollapsed`, `sidebarRow`, `toggleSidebarCollapsed`, `useSidebarCollapsed` |
+| [sidebarState.ts](../../src/lib/sidebarState.ts) | `changeSidebar`, `setSidebarCollapsed`, `sidebarRow`, `toggleSidebarCollapsed`, `useSidebarAction`, `useSidebarCollapsed` |
 | [sortableInsertion.ts](../../src/lib/sortableInsertion.ts) | `sortableInsertion` |
 | [standaloneMarkdown.ts](../../src/lib/standaloneMarkdown.ts) | `renderInlineStandaloneMarkdown`, `renderStandaloneMarkdown` |
 | [taskDates.ts](../../src/lib/taskDates.ts) | `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `isTaskActiveOn`, `isTaskOverdue`, `taskDateRange`, `tasksOnDate` |
@@ -163,6 +174,8 @@
 | [useDiaryNames.ts](../../src/lib/useDiaryNames.ts) | `useDiaryNames` |
 | [useDragClickGuard.ts](../../src/lib/useDragClickGuard.ts) | `useDragClickGuard` |
 | [useFlip.ts](../../src/lib/useFlip.ts) | `useFlip` |
+| [useGalleryConnection.ts](../../src/lib/useGalleryConnection.ts) | `useGalleryConnection` |
+| [useGalleryTask.ts](../../src/lib/useGalleryTask.ts) | `MediaCall`, `useGalleryImport`, `useGalleryTask` |
 | [useGlobalSearch.ts](../../src/lib/useGlobalSearch.ts) | `useFileHits`, `useNoteMembership`, `useSearchInput`, `useSearchSources` |
 | [useGrowthMilestone.ts](../../src/lib/useGrowthMilestone.ts) | `useGrowthMilestone` |
 | [useHorizontalWheel.ts](../../src/lib/useHorizontalWheel.ts) | `useHorizontalWheel` |
@@ -170,6 +183,7 @@
 | [useImageZoom.ts](../../src/lib/useImageZoom.ts) | `ImageZoomAnchor`, `ImageZoomOptions`, `ImageZoomSize`, `useImageZoom` |
 | [useListOrderMotion.ts](../../src/lib/useListOrderMotion.ts) | `useListOrderMotion` |
 | [useMarkdownObjects.ts](../../src/lib/useMarkdownObjects.ts) | `useMarkdownObjects` |
+| [useMediaViewer.tsx](../../src/lib/useMediaViewer.tsx) | `MediaScreen`, `useMediaControls`, `useMediaFullscreen` |
 | [useMultiSelect.ts](../../src/lib/useMultiSelect.ts) | `MultiSelect`, `MultiSelectOptions`, `useMultiSelect` |
 | [useObjectActions.ts](../../src/lib/useObjectActions.ts) | `ObjectActions`, `canSplitTab`, `useObjectActions`, `useObjectController` |
 | [useObjectRelations.ts](../../src/lib/useObjectRelations.ts) | `useObjectRelations` |
@@ -208,8 +222,12 @@
 | [components/growth/useGrowthImagesDraft.ts](../../src/components/growth/useGrowthImagesDraft.ts) | `useGrowthImagesDraft` |
 | [components/growth/useGrowthTaskActions.ts](../../src/components/growth/useGrowthTaskActions.ts) | `useGrowthTaskActions` |
 | [components/library/CollectionDialogs.tsx](../../src/components/library/CollectionDialogs.tsx) | `useCollectionDialogs` |
-| [components/library/LibraryDataProvider.tsx](../../src/components/library/LibraryDataProvider.tsx) | `useFileViewSource`, `useLibraryData` |
+| [components/library/LibraryDataProvider.tsx](../../src/components/library/LibraryDataProvider.tsx) | `useFileViewSource`, `useLibraryData`, `useRenamePdf` |
+| [components/library/LibraryImport.tsx](../../src/components/library/LibraryImport.tsx) | `useImportItems`, `useLibraryImports`, `useMenuAnchor` |
+| [components/library/LibraryList.tsx](../../src/components/library/LibraryList.tsx) | `useSortHeading` |
+| [components/library/LibraryViewControls.tsx](../../src/components/library/LibraryViewControls.tsx) | `useLayoutPreference` |
 | [components/library/useCanvasGroups.ts](../../src/components/library/useCanvasGroups.ts) | `useCanvasGroups` |
+| [components/library/useGalleryCollections.ts](../../src/components/library/useGalleryCollections.ts) | `useGalleryCollections` |
 | [components/library/useLibraryDnd.ts](../../src/components/library/useLibraryDnd.ts) | `useLibraryDnd` |
 | [components/library/useNoteLibrary.ts](../../src/components/library/useNoteLibrary.ts) | `useNoteLibrary` |
 | [components/library/useNotePdfDialogs.ts](../../src/components/library/useNotePdfDialogs.ts) | `useNotePdfDialogs` |
@@ -241,12 +259,12 @@
 - 外壳 / 侧栏：`--chrome-bg` `--chrome-flat` `--chrome-tint` `--header-bg` `--header-fade` `--ring-subtle` `--sidebar-base` `--sidebar-bg` `--sidebar-bg-top` `--sidebar-item-active` `--sidebar-item-hover` `--window-ring`
 - 凹槽 / 凸起：`--inset-bg` `--inset-border` `--raised-bg` `--raised-highlight` `--raised-shadow`
 - Markdown / 编辑器：`--md-body` `--md-body-dark` `--md-body-light` `--md-bold` `--md-bold-dark` `--md-bold-light` `--md-code-bg` `--md-code-comment` `--md-code-fg` `--md-code-function` `--md-code-keyword` `--md-code-number` `--md-code-property` `--md-code-string` `--md-h1` `--md-h1-dark` `--md-h1-light` `--md-h2` `--md-h2-dark` `--md-h2-light` `--md-h3` `--md-h3-dark` `--md-h3-light` `--md-h4` `--md-h4-dark` `--md-h4-light` `--md-h5` `--md-h5-dark` `--md-h5-light` `--md-h6` `--md-h6-dark` `--md-h6-light` `--md-list-dot-1` `--md-list-dot-2` `--md-list-dot-3` `--md-list-gap` `--md-list-indent` `--md-mark-bg`
-- 内容排版：`--content-font-size` `--content-line-height` `--content-width`
+- 内容排版：`--content-block-bg` `--content-card-bg` `--content-font-size` `--content-line-height` `--content-width`
 - 滚动条：`--scrollbar-thumb` `--scrollbar-thumb-hover`
-- 其他：`--callout-rgb` `--danger` `--dur-base` `--dur-emphasis` `--dur-fast` `--dur-press` `--dur-slow` `--ease-in` `--ease-in-out` `--ease-out` `--ease-spring` `--emphasis` `--emphasis-line` `--field-bg` `--field-border` `--field-border-width` `--field-focus-border` `--font-display` `--font-mono` `--font-sans` `--fx-blur` `--fx-hover-border` `--fx-hover-image` `--fx-hover-opacity` `--fx-hover-size` `--fx-image` `--fx-repeat` `--fx-size` `--info` `--on-accent` `--on-danger` `--primary-button-hover-text` `--primary-button-text` `--radius-card` `--radius-chip` `--radius-control` `--radius-pill` `--radius-segment` `--slider-progress` `--success` `--theme-md-body` `--theme-md-bold` `--theme-md-h1` `--theme-md-h2` `--theme-md-h3` `--warning`
+- 其他：`--callout-rgb` `--danger` `--dur-base` `--dur-emphasis` `--dur-fast` `--dur-press` `--dur-slow` `--ease-in` `--ease-in-out` `--ease-out` `--ease-spring` `--emphasis` `--emphasis-line` `--field-bg` `--field-border` `--field-border-width` `--field-focus-border` `--font-display` `--font-mono` `--font-sans` `--fx-blur` `--fx-hover-border` `--fx-hover-image` `--fx-hover-opacity` `--fx-hover-size` `--fx-image` `--fx-repeat` `--fx-size` `--glass-bg` `--glass-blur` `--glass-border` `--info` `--modal-backdrop` `--modal-bg` `--on-accent` `--on-danger` `--primary-button-hover-text` `--primary-button-text` `--radius-card` `--radius-chip` `--radius-control` `--radius-pill` `--radius-segment` `--slider-progress` `--state-hover` `--state-hover-subtle` `--state-pressed` `--stroke-default` `--stroke-strong` `--stroke-subtle` `--success` `--theme-md-body` `--theme-md-bold` `--theme-md-h1` `--theme-md-h2` `--theme-md-h3` `--warning`
 
 ## 共用样式类
 
-`.accent-ring` `.active-bar` `.app-header` `.app-main` `.app-shell` `.card-interactive` `.chrome-bg` `.field-inset` `.field-label` `.image-tile` `.image-tile-zoom` `.motion-cell` `.motion-cell-pending` `.motion-exit` `.motion-exit-pop` `.motion-fade` `.motion-locate` `.motion-menu` `.motion-menu-up` `.motion-overlay` `.motion-page` `.motion-pane` `.motion-pop` `.motion-ripple` `.motion-rise` `.motion-sheen` `.motion-stagger` `.motion-toast` `.motion-view` `.panel-floating` `.scrollbar-none` `.segmented-option` `.surface-raised` `.switch-thumb` `.switch-track` `.tab-close` `.tab-fade-left` `.tab-fade-right` `.theme-active` `.theme-hover` `.theme-hover-accent` `.toolbar-band`
+`.accent-ring` `.active-bar` `.app-header` `.app-main` `.app-shell` `.card-interactive` `.chrome-bg` `.field-inset` `.field-label` `.image-tile` `.image-tile-zoom` `.motion-cell` `.motion-cell-pending` `.motion-exit` `.motion-exit-pop` `.motion-fade` `.motion-locate` `.motion-menu` `.motion-menu-up` `.motion-overlay` `.motion-page` `.motion-pane` `.motion-pop` `.motion-ripple` `.motion-rise` `.motion-sheen` `.motion-stagger` `.motion-toast` `.motion-view` `.panel-floating` `.scrollbar-none` `.segmented-option` `.surface-raised` `.switch-thumb` `.switch-track` `.tab-close` `.tab-fade-left` `.tab-fade-right` `.theme-active` `.theme-hover` `.theme-hover-accent` `.theme-hover-danger` `.toolbar-band`
 
 > 编辑器/白板专用的 `.cm-*`、`.md-*`、`.canvas-*` 类不在本清单内，见 [编辑器](../architecture/editor.md) 与 [白板](../architecture/canvas.md)。

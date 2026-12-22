@@ -33,6 +33,7 @@ export interface GroupNavRowSortable {
 }
 
 interface Props {
+  create?: MenuItem;
   name: string;
   /** Preset id from lib/collectionIcons; empty falls back to the collection color. */
   icon?: string;
@@ -55,6 +56,7 @@ interface Props {
 // handle and click guard identical across sources.
 export default function GroupNavRow({
   name,
+  create,
   icon,
   color,
   count,
@@ -80,6 +82,7 @@ export default function GroupNavRow({
     label: t["collections.resetColor"], onClick: () => onSetColor(""),
   });
   const menuItems: MenuItem[] = [
+    ...(create ? [create, menuSeparator] : []),
     { label: t["menu.rename"], icon: <TextCursorInput size={14} />, onClick: onRename },
     menuItem(icon, onSetIcon),
     colorMenu,

@@ -217,8 +217,8 @@ export function useImageZoom({ viewport, image, resetKey }: ImageZoomOptions) {
     minScale,
     maxScale,
     isZoomed: view.scale > fitScale + FIT_EPSILON,
-    /** 100% means "fits the stage", matching what the user sees on open. */
-    percent: Math.round((view.scale / (fitScale || 1)) * 100),
+    actualSize: () => commit(1, 0, 0),
+    percent: Math.round(view.scale * 100),
     style,
     zoomTo,
     zoomBy,

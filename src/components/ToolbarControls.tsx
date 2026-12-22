@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
-import { Columns3, Network, Pencil, Plus } from "lucide-react";
+import type { FileObjectLocation, ObjectTarget } from "../shared/models";
+import { PropertiesIcon } from "../lib/objectLinks";
+import { useObjectActions } from "../lib/useObjectActions";
+import { Columns3, Pencil, Plus } from "lucide-react";
 import { useT } from "../i18n";
 import Button from "./Button";
 
@@ -21,11 +24,16 @@ export function ToolbarCreateButton({ label, onClick }: ToolbarAction) {
   );
 }
 
-export function ToolbarRelationsButton({ onClick }: Pick<ToolbarAction, "onClick">) {
+export function ToolbarFileActions({ location }: { location: FileObjectLocation }) {
+  return <ToolbarPropertiesButton target={{ ref: location }} />;
+}
+
+export function ToolbarPropertiesButton({ target }: { target: ObjectTarget }) {
   const { t } = useT();
+  const actions = useObjectActions();
   return (
-    <Button variant="ghost" size="icon-sm" title={t["relations.title"]} onClick={onClick}>
-      <Network size={16} />
+    <Button variant="ghost" size="icon-sm" title={t["properties.open"]} onClick={() => void actions.openProperties(target)}>
+      <PropertiesIcon size={16} />
     </Button>
   );
 }

@@ -162,6 +162,11 @@ export default function ShortcutsSection() {
       description: t["workspace.reopenClosedDesc"],
     },
     {
+      action: "properties" as const,
+      label: t["properties.open"],
+      description: t["properties.shortcut"],
+    },
+    {
       action: "showMain" as const,
       label: t["settings.shortcutShowMain"],
       description: t["settings.shortcutShowMainDesc"],

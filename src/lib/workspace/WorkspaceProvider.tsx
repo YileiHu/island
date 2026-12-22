@@ -64,7 +64,7 @@ interface WorkspaceContextValue {
   updateFilters: (patch: Partial<ViewFilters>) => void;
   setGrowthView: (view: GrowthViewKey, seasonUid?: string | null, replace?: boolean) => void;
   syncCollection: (source: LibraryRef, id: string | null) => void;
-  showModule: (module: ModuleId) => void;
+  showModule: (module: ModuleId, onEnter?: () => void) => void;
   setLibrary: (library: LibraryRef) => void;
   openDoc: (tab: WorkspaceTab, placement?: "other") => void;
   activateDoc: (id: string) => void;
@@ -109,6 +109,7 @@ function validSplit(raw: unknown, tabs: WorkspaceTab[]): SplitState | null {
 function validLibrary(raw: unknown, vaults: VaultEntry[], pdfRepoPath: string): LibraryRef | null {
   if (!raw || typeof raw !== "object") return null;
   const ref = raw as { kind?: unknown; vaultPath?: unknown; repoPath?: unknown };
+  if (ref.kind === "gallery") return { kind: "gallery" };
   if (ref.kind === "canvas") return { kind: "canvas", vaultPath: whiteboardsRoot };
   if (ref.kind === "note" && typeof ref.vaultPath === "string") {
     const vaultPath = ref.vaultPath;
@@ -131,7 +132,7 @@ function defaultLibrary(vaults: VaultEntry[], pdfRepoPath: string): LibraryRef {
 }
 
 function libraryIsSet(library: LibraryRef): boolean {
-  return library.kind === "pdf" ? library.repoPath !== "" : library.vaultPath !== "";
+  return library.kind === "gallery" || (library.kind === "pdf" ? library.repoPath !== "" : library.vaultPath !== "");
 }
 
 function dedupeTabs(tabs: WorkspaceTab[]): WorkspaceTab[] {
@@ -345,13 +346,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const showModule = useCallback((module: ModuleId) => {
+  const showModule = useCallback((module: ModuleId, onEnter?: () => void) => {
     const previous = stateRef.current;
     const changed = previous.module !== module || previous.activeId !== null;
     const direction = previous.activeId === null && MODULE_ORDER[module] < MODULE_ORDER[previous.module]
       ? "up"
       : "down";
     transition(changed ? direction : null, () => {
+      if (stateRef.current.activeId !== previous.activeId || stateRef.current.module !== previous.module) return;
+      onEnter?.();
       setState((prev) => prev.activeId === previous.activeId && prev.module === previous.module
         ? { ...prev, module, activeId: null }
         : prev);

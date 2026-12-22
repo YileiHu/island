@@ -1,17 +1,16 @@
 import { useDelayedLoading } from "../../lib/useTidePhase";
 import { useListOrderMotion } from "../../lib/useListOrderMotion";
 import { useObjectActions } from "../../lib/useObjectActions";
+import { collectionBatchActions } from "../../lib/collectionMenu";
 import { queryPdfs } from "../../lib/objectViews";
 import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
-  ArrowDownWideNarrow,
-  ArrowUpDown,
-  ArrowUpNarrowWide,
   BookOpen,
   FolderOpen,
   RefreshCw,
+  Trash2,
 } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -24,12 +23,20 @@ import Button from "../Button";
 import { ToolbarGroup } from "../ToolbarControls";
 import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import ConfirmDialog from "../ConfirmDialog";
-import { DropdownMenu, DropdownMenuItem } from "../DropdownMenu";
+import RenameModal from "../RenameModal";
+import { ImportMenu, ImportTaskButton, libraryFileDrop } from "./LibraryImport";
+import { useLibraryData, useRenamePdf } from "./LibraryDataProvider";
+import { LibraryViewControls, useLayoutPreference } from "./LibraryViewControls";
+import { LibraryListHeader, listCells, useSortHeading } from "./LibraryList";
+import LibraryScale from "./LibraryScale";
+import { columnCount } from "./galleryLayout";
+import LibrarySortMenu from "./LibrarySortMenu";
 import EmptyState from "../EmptyState";
 import SelectModeButton from "../SelectModeButton";
 import RefreshBar from "../RefreshBar";
 import TideLoader from "../TideLoader";
 import { useMultiSelect } from "../../lib/useMultiSelect";
+import { PDF_SORT_DIRECTION } from "../pdf/usePdfLibrary";
 import PdfGridView from "../pdf/PdfGridView";
 import { usePdfDocuments } from "../pdf/PdfDocumentsProvider";
 import type { usePdfCollections } from "../pdf/usePdfCollections";
@@ -51,32 +58,31 @@ export default function PdfLibraryContent({
   const { t } = useT();
   const showToast = useToast();
   const pdf = usePdfDocuments();
+  const heading = useSortHeading<PdfSort>(pdf.sort, pdf.sortDir === "asc",
+    key => key === pdf.sort ? pdf.toggleSortDir() : pdf.setSort(key),
+    key => PDF_SORT_DIRECTION[key] === "asc");
   const { openFile } = useObjectActions();
   const { invalidateDocs } = useWorkspace();
+  const renamePdf = useRenamePdf();
+  const [renameTarget, setRenameTarget] = useState<PdfDocument | null>(null);
   const [deleteDocTarget, setDeleteDocTarget] = useState<PdfDocument | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
-  const [sortOpen, setSortOpen] = useState(false);
-  const sortAnchorRef = useRef<HTMLButtonElement>(null);
   const gridScrollRef = useRef<HTMLDivElement>(null);
   const selectedCollection = cols.selected;
+  const preference = useLayoutPreference(`pdf:layout:${pdf.repoPath}:${cols.selectedId ?? ""}`, true);
+  const { mode, display } = preference;
+  const [width, setWidth] = useState(0);
+  const columns = mode === "list" ? 1 : columnCount(width, mode, false, display.scale);
   usePageScroll(gridScrollRef, !cols.loaded || !pdf.repoExists ? null
     : JSON.stringify(["pdf", pdf.repoPath, cols.selectedId, pdf.search]));
-  const importPdfs = async () => {
-    try {
-      const count = await window.desktop.importManagedPdfs();
-      if (count) {
-        window.dispatchEvent(new Event("managed-pdfs-imported"));
-        showToast(t["root.imported"].replace("{count}", String(count)));
-      }
-    } catch {
-      showToast(t["root.importError"], "error");
-    }
-  };
+  const { imports } = useLibraryData();
+  const importMenu = (toolbar = false) => <ImportMenu toolbar={toolbar} disabled={imports.busy || !cols.loaded}
+    choose={mode => void imports.prepare(mode, selectedCollection ?? undefined)} />;
   const rescan = () => { void pdf.rescan().catch(() => showToast(t["pdf.rescanFailed"], "error")); };
 
   // Drop collection membership for paths the last scan no longer returns.
   useEffect(() => {
-    if (!pdf.loaded || !pdf.repoExists || !pdf.indexReady || !cols.loaded) return;
+    if (imports.busy || !pdf.loaded || !pdf.repoExists || !pdf.indexReady || !cols.loaded) return;
     if (pdf.documents.length === 0) return;
     if (relKey(pdf.documents[0].repoPath) !== relKey(pdf.repoPath)) return;
     const valid = new Set(pdf.documents.map((doc) => relKey(doc.relPath)));
@@ -84,10 +90,20 @@ export default function PdfLibraryContent({
     if (removed > 0) {
       showToast(t["pdf.collectionRemovedMissing"].replace("{count}", String(removed)));
     }
-  }, [pdf.documents, pdf.loaded, pdf.repoExists, pdf.indexReady, pdf.repoPath, cols, showToast, t]);
+  }, [imports.busy, pdf.documents, pdf.loaded, pdf.repoExists, pdf.indexReady, pdf.repoPath, cols, showToast, t]);
 
-  const displayed = useMemo(() => queryPdfs(pdf.visible, selectedCollection?.pdfPaths),
+  const matches = useMemo(() => queryPdfs(pdf.visible, selectedCollection?.pdfPaths),
     [pdf.visible, selectedCollection]);
+
+  const limitHit = !!pdf.search.trim() && matches.length > pdf.searchLimit;
+  const displayed = useMemo(() => limitHit ? matches.slice(0, pdf.searchLimit) : matches,
+    [matches, limitHit, pdf.searchLimit]);
+  const owners = useMemo(() => {
+    const map = new Map<string, typeof cols.collections[number]>();
+    for (const collection of cols.collections)
+      for (const path of collection.pdfPaths) map.set(relKey(path), collection);
+    return map;
+  }, [cols.collections]);
 
   const openPdf = (doc: PdfDocument) => {
     openFile(makePdfDoc(pdf.repoPath, doc.relPath, doc.title));
@@ -104,41 +120,23 @@ export default function PdfLibraryContent({
   });
 
   const pdfBatchActions: BatchAction[] = [];
-  if (pdfSelection.count > 0) {
+  if (pdfSelection.active) {
     const moveTargets = cols.collections.filter((collection) => collection.id !== selectedCollection?.id);
-    if (moveTargets.length > 0) {
-      pdfBatchActions.push({
-        key: "moveToCollection",
-        label: t["collections.moveTo"],
-        variant: "primary",
-        menu: moveTargets.map((collection) => ({
-          key: collection.id,
-          label: collection.name,
-          onClick: () => {
-            const relPaths = displayed
-              .filter((doc) => pdfSelection.isSelected(doc.id))
-              .map((doc) => doc.relPath);
-            cols.movePaths(collection.id, relPaths);
-            showToast(t["collections.movedBatch"].replace("{count}", String(relPaths.length)).replace("{name}", collection.name));
-            pdfSelection.clear();
-          },
-        })),
-      });
-    }
-    pdfBatchActions.push({
-      key: "removeFromCollection",
-      label: t["collections.removeFrom"],
-      onClick: () => {
-        const relPaths = displayed
-          .filter((doc) => pdfSelection.isSelected(doc.id))
-          .map((doc) => doc.relPath);
-        cols.removePathsFromAll(relPaths);
-        showToast(t["collections.removedBatch"].replace("{count}", String(relPaths.length)));
-        pdfSelection.clear();
-      },
-    });
+    const selected = displayed.filter(doc => pdfSelection.isSelected(doc.id));
+    const assigned = selected.filter(doc => owners.has(relKey(doc.relPath)));
+    pdfBatchActions.push(...collectionBatchActions(t, moveTargets, collection => {
+      const paths = selected.filter(doc => owners.get(relKey(doc.relPath))?.id !== collection.id).map(doc => doc.relPath);
+      if (paths.length) cols.movePaths(collection.id, paths);
+      showToast(t["collections.movedBatch"].replace("{count}", String(paths.length)).replace("{name}", collection.name));
+      pdfSelection.clear();
+    }, assigned.length ? () => {
+      cols.removePathsFromAll(assigned.map(doc => doc.relPath));
+      showToast(t["collections.removedBatch"].replace("{count}", String(assigned.length)));
+      pdfSelection.clear();
+    } : undefined));
     pdfBatchActions.push({
       key: "delete",
+      icon: Trash2,
       label: t["pdf.trash"],
       variant: "ghost-danger",
       onClick: () => {
@@ -165,7 +163,7 @@ export default function PdfLibraryContent({
             } catch (error) {
               showToast(t["pdf.deleteFailed"].replace("{error}", String(error)), "error");
             }
-            pdfSelection.exit();
+            pdfSelection.clear();
           },
         });
       },
@@ -191,7 +189,7 @@ export default function PdfLibraryContent({
   };
 
   const title = selectedCollection ? selectedCollection.name : t["pdf.all"];
-  const count = selectedCollection ? selectedCollection.pdfPaths.length : pdf.documents.length;
+  const count = matches.length;
 
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: (
@@ -208,65 +206,26 @@ export default function PdfLibraryContent({
     search: pdf.repoExists ? { id: "pdf", value: pdf.search, onChange: pdf.setSearch, placeholder: t["pdf.search"] } : undefined,
     controls: pdf.repoExists && (
       <ToolbarGroup>
-        <Button
-          ref={sortAnchorRef}
-          variant="ghost"
-          size="icon-sm"
-          active={sortOpen}
-          onClick={() => setSortOpen((value) => !value)}
-          title={t["pdf.sortLabel"]}
-        >
-          <ArrowUpDown size={16} />
-        </Button>
-        <DropdownMenu
-          open={sortOpen}
-          onClose={() => setSortOpen(false)}
-          anchorRef={sortAnchorRef}
-          align="right"
-        >
-          {[
+        <LibrarySortMenu<PdfSort> title={t["pdf.sortLabel"]} value={pdf.sort} ascending={pdf.sortDir === "asc"}
+          onSort={pdf.setSort} onDirection={pdf.toggleSortDir} options={[
             { value: "title", label: t["pdf.sortTitle"] },
             { value: "added", label: t["pdf.sortAdded"] },
             { value: "modified", label: t["pdf.sortModified"] },
             { value: "pages", label: t["pdf.sortPages"] },
-          ].map((option) => (
-            <DropdownMenuItem
-              key={option.value}
-              active={pdf.sort === option.value}
-              onClick={() => {
-                pdf.setSort(option.value as PdfSort);
-                setSortOpen(false);
-              }}
-            >
-              {option.label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenu>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={pdf.toggleSortDir}
-          title={pdf.sortDir === "asc" ? t["pdf.sortAsc"] : t["pdf.sortDesc"]}
-        >
-          {pdf.sortDir === "asc" ? <ArrowUpNarrowWide size={16} /> : <ArrowDownWideNarrow size={16} />}
-        </Button>
+            { value: "bytes", label: t["gallery.layout.bytes"] },
+          ]} />
+        <LibraryViewControls inCollection={!!selectedCollection} preference={preference} />
       </ToolbarGroup>
-    ),
-    trailing: pdf.repoExists && (
-      <Button variant="primary" size="xs" disabled={pdf.scanning} onClick={rescan}>
-        <RefreshCw size={16} className={pdf.scanning ? "animate-spin" : ""} />
-        {t["pdf.rescan"]}
-      </Button>
     ),
     actions: pdf.repoExists && (
       <ToolbarGroup>
         <SelectModeButton
-          active={pdfSelection.active}
+          active={pdfSelection.active} disabled={!pdfSelection.active && !count}
           onToggle={pdfSelection.active ? pdfSelection.exit : pdfSelection.enter}
         />
-          <Button variant="primary" size="xs" onClick={() => void importPdfs()}>
-            <FolderOpen size={14} />{t["root.importPdfs"]}
-          </Button>
+        <Button variant="ghost" size="icon-sm" disabled={pdf.scanning} onClick={rescan} title={t["pdf.rescan"]}>
+          <RefreshCw size={16} className={pdf.scanning ? "animate-spin" : ""} />
+        </Button>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -275,11 +234,12 @@ export default function PdfLibraryContent({
         >
           <FolderOpen size={16} />
         </Button>
+        {imports.background ? <ImportTaskButton running={imports.busy} present={imports.present} /> : importMenu(true)}
       </ToolbarGroup>
     ),
   }), [
-    count, pdf, pdfSelection.active, pdfSelection.enter, pdfSelection.exit,
-    sortOpen, t, title, cols.selectCollection, selectedCollection,
+    count, preference, selectedCollection, pdf, imports, cols.loaded, pdfSelection.active, pdfSelection.enter, pdfSelection.exit,
+    t, title, cols.selectCollection, selectedCollection,
   ]);
 
   useToolbarContribution("module:library", toolbar);
@@ -308,16 +268,37 @@ export default function PdfLibraryContent({
     );
   }
 
+  const coverWidth = display.scale * .75;
+  const cells = mode === "list" ? listCells(
+    (["progress", "pages", "bytes", "modified", "collection"] as const).filter(key =>
+      key === "collection" ? display.labels && !selectedCollection : display[key]),
+    width, coverWidth, pdfSelection.active,
+  ) : undefined;
+
   return (
-    <div className="relative h-full flex-1 min-w-0 flex flex-col overflow-hidden">
+    <div className="relative h-full flex-1 min-w-0 flex flex-col overflow-hidden"
+      {...libraryFileDrop(imports.busy || !cols.loaded, files => void imports.prepare("drop", selectedCollection ?? undefined, files))}>
       <RefreshBar active={showRefresh} overlay label={t["settings.pdfScanning"]} />
-      {pdf.limitHit && (
-        <SearchLimitHint limit={pdf.visible.length} messageKey="pdf.resultLimitHint" />
+      {limitHit && (
+        <SearchLimitHint limit={displayed.length} messageKey="pdf.resultLimitHint" />
       )}
-      <div ref={gridScrollRef} tabIndex={-1} className="motion-fade flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-6 focus:outline-none [scrollbar-gutter:stable]">
+      {cells && displayed.length > 0 && <LibraryListHeader
+        selecting={pdfSelection.active} coverWidth={coverWidth} title={heading("title", t["pdf.sortTitle"])}>
+        {cells(key => {
+          switch (key) {
+            case "progress": return t["properties.progress"];
+            case "pages": return heading(key, t["pdf.sortPages"], true);
+            case "bytes": return heading(key, t["gallery.layout.bytes"], true);
+            case "modified": return heading(key, t["pdf.sortModified"]);
+            case "collection": return t["gallery.layout.collection"];
+          }
+        }, true)}
+      </LibraryListHeader>}
+      <div ref={gridScrollRef} tabIndex={-1} className={`motion-fade flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] ${cells ? "pt-1" : "pt-6"} pb-16 scroll-pb-16 focus:outline-none [scrollbar-gutter:stable]`}>
         <PdfGridView
           scrollRef={gridScrollRef}
-          documents={displayed}
+          columns={columns} onWidth={setWidth} listCells={cells} display={display}
+          owners={owners} documents={displayed}
           collections={cols.collections}
           activeCollection={selectedCollection}
           loading={pdf.scanning}
@@ -326,13 +307,14 @@ export default function PdfLibraryContent({
           onToggleSelect={(doc, event) => pdfSelection.toggle(doc.id, { shiftKey: event.shiftKey })}
           emptyState={
             <EmptyState
-              size="module"
+              size="module" fill
               icon={<BookOpen size={36} strokeWidth={1.4} className="text-[var(--accent-text)]" />}
               title={title}
               description={pdf.search.trim() ? t["pdf.emptySearch"] : selectedCollection ? t["pdf.emptyCollection"] : t["pdf.emptyRepo"]}
               cta={pdf.search.trim()
                 ? { label: t["library.clearSearch"], onClick: () => pdf.setSearch("") }
-                : selectedCollection ? undefined : { label: t["pdf.rescan"], onClick: rescan, icon: <RefreshCw size={14} /> }}
+                : undefined}
+              actions={pdf.search.trim() ? undefined : importMenu()}
             />
           }
           onOpen={openPdf}
@@ -343,21 +325,34 @@ export default function PdfLibraryContent({
             showToast(t["collections.moved"].replace("{name}", target.name));
           }}
           onRemoveFromCollection={(doc) => {
-            if (selectedCollection) cols.removePath(selectedCollection.id, doc.relPath);
+            cols.removePathsFromAll([doc.relPath]);
           }}
+          onRename={setRenameTarget}
           onDelete={setDeleteDocTarget}
-          onShowInFolder={(doc) => { void window.desktop.showPdfInFolder(doc.id); }}
           onDocUpdated={(doc, patch) => pdf.patchDocument(doc.id, patch)}
         />
       </div>
 
+      {!pdfSelection.active && displayed.length > 0 && <LibraryScale width={width} mode={mode}
+        display={display} commit={scale => preference.change({ scale })} />}
       <BatchActionBar
-        selectedCount={pdfSelection.active ? pdfSelection.count : 0}
+        active={pdfSelection.active} selectedCount={pdfSelection.count}
         actions={pdfBatchActions}
+        selectAllLabel={limitHit ? t["batch.selectShown"] : undefined}
         onSelectAll={pdfSelection.selectAll}
+        onDeselectAll={pdfSelection.allSelected ? pdfSelection.clear : undefined}
         onExit={pdfSelection.exit}
       />
 
+      <RenameModal open={!!renameTarget} initialValue={renameTarget?.title ?? ""} onClose={() => setRenameTarget(null)}
+        description={t["menu.renameFileHint"]} onSubmit={async name => {
+          if (!renameTarget) return false;
+          try { await renamePdf(renameTarget, name); return true; }
+          catch (error) {
+            showToast(t[String(error).includes("RESOURCE_CONFLICT") ? "properties.conflict" : "properties.unavailable"], "error");
+            return false;
+          }
+        }} />
       <ConfirmDialog
         open={deleteDocTarget !== null}
         message={t["pdf.trashConfirm"].replace("{name}", deleteDocTarget?.title ?? "")}

@@ -218,8 +218,7 @@ danger 是动作而不是可持续选中态，**不参与 active**；`.theme-hov
 **渲染管线**：`renderThemeFx(fx, accent, mode)` 产出 CSS 变量（SVG 走 ASCII base64 data URI，等高线
 约 17 KB，只在切主题时算一次），`ThemeProvider` 先清空 `FX_VAR_KEYS` 再写入，所以切回普通主题
 不会残留图案。`data-fx="pattern"` 才让 `body` / `.app-main` 挂上图案（固定定位、与窗口对齐，
-只出现在页面画布与留白，面板自身不透明），`data-fx-blur` 才开 `backdrop-filter`，避免没用
-fx 的主题为合成层付费。首帧只有 `base` 纯色，图案在 React 挂载后生效——不把十几 KB 的 data URI
+内容卡片可透出少量底纹）。`data-fx-blur` 只覆盖浮动面板的默认模糊半径。首帧只有 `base` 纯色，图案在 React 挂载后生效——不把十几 KB 的 data URI
 塞进 localStorage 快照。
 
 **消费点**（共享层，只有这些）：
@@ -231,7 +230,7 @@ fx 的主题为合成层付费。首帧只有 `base` 纯色，图案在 React �
 | `.field-inset:focus` 的外框/方阵纹理 | `--focus-border-color` / `--focus-texture-opacity`（`data-focus-fx`） | 无外框/纹理，保留原 focus 环 |
 | chrome 顶缘高光 | 已移除（header / 侧栏 / 工具栏都不再画） | — |
 | `.theme-hover` / `.theme-hover-accent` 的 `::before` / `::after`（Button / 顶栏 tab / 菜单项） | `--fx-hover-image` / `--fx-hover-size` / `--fx-hover-opacity` / `--fx-hover-border`（`data-theme-hover` 控制 hover 底色） | 无纹理、透明边，元素走原 hover |
-| `.panel-floating` 毛玻璃 | `--fx-blur` | 无 backdrop-filter |
+| `.panel-floating` 毛玻璃 | `--fx-blur` | 跟随 [透明材质](surface-materials.md) |
 
 **扩展规则**：新效果 = 在 `themeEffects.ts` 加一个生成器 + 一张 kinds 表项 + 必要时给共享类加
 一个消费点；**不要**让主题传任意 CSS（`fx` 是类型化白名单），也不要新增 `themeId ===` 分支。

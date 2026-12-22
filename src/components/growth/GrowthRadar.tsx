@@ -568,6 +568,7 @@ export default function GrowthRadar({
 
         {hoveredAxis && hoveredPoint && (
           <div
+            data-glass-surface
             className="pointer-events-none absolute z-10 -translate-x-1/2 whitespace-nowrap rounded-control border border-strong/60 bg-surface px-2 py-1 text-caption shadow-popover"
             style={{
               left: `${((center + hoveredPoint[0]) / box) * 100}%`,

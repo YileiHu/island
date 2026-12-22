@@ -1,3 +1,5 @@
+export const SELECTED_COVER_CLASSES = "bg-[var(--accent-muted)] ring-2 ring-accent";
+
 interface Props {
   checked: boolean;
   className?: string;
@@ -30,4 +32,8 @@ export default function SelectionCheck({ checked, className = "" }: Props) {
       </svg>
     </span>
   );
+}
+
+export function CoverSelection({ checked }: { checked: boolean }) {
+  return <div className="absolute left-2 top-2 z-10 rounded-chip bg-surface"><SelectionCheck checked={checked} /></div>;
 }

@@ -1,9 +1,10 @@
+import ResourceProperties, { type ResourceTarget } from "./components/library/ResourceProperties";
 import { menuGroups } from "./lib/menuGroups";
+import { PropertiesIcon } from "./lib/objectLinks";
 import { whiteboardsRoot } from "./lib/api";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   Columns3,
-  FolderOpen,
   PanelLeftClose,
   PanelLeftOpen,
   X,
@@ -17,6 +18,7 @@ import GrowthPane from "./components/growth/GrowthPane";
 import { GrowthContext, useGrowthController } from "./components/growth/GrowthProvider";
 import { ObjectActions, useObjectController } from "./lib/useObjectActions";
 import ObjectRelations from "./components/ObjectRelations";
+import { MediaObjectViewer } from "./components/GalleryViewer";
 import DocumentPane from "./components/workspace/DocumentPane";
 import DocumentWorkspace, { type PaneRegistry } from "./components/workspace/DocumentWorkspace";
 import { LibraryDataProvider, useFileViewSource } from "./components/library/LibraryDataProvider";
@@ -42,8 +44,6 @@ import { toggleSidebarCollapsed, useSidebarCollapsed } from "./lib/sidebarState"
 import { focusedWorkspaceTab, libraryVaultPath, makeNoteDoc, makeSystemTab, normalizePath } from "./lib/workspace/types";
 import { diaryTabTitle, isDiaryNoteTab } from "./lib/diaryVault";
 import { isSameOrInsidePath } from "./lib/paths";
-import { noteBaseMenuItems } from "./lib/noteMenu";
-import { relKey } from "./components/pdf/types";
 import { usePdfDocuments } from "./components/pdf/PdfDocumentsProvider";
 import { type VaultEntry } from "./types";
 import { type MenuItem } from "./components/ContextMenu";
@@ -87,6 +87,9 @@ export default function App() {
   const { state, hydrate, activateDoc, openDoc, closeDoc, closeOthers, closeAll, openInSplit, closeSplit, closeVaultDocs, closePdfDocsExcept, setLibrary } = workspace;
   const pdf = usePdfDocuments();
   const vaultLock = useVaultLock();
+  const [properties, setProperties] = useState<ResourceTarget | null>(null);
+  const dismissProperties = useCallback(() => setProperties(null), []);
+  useEffect(() => { setProperties(null); }, [vaultLock.epoch]);
   const { values: { shortcuts } } = useSettings();
   const { onContextMenu } = useContextMenu();
   const sidebarCollapsed = useSidebarCollapsed();
@@ -234,7 +237,10 @@ export default function App() {
     };
   }, []);
   const openSearch = useCallback(() => setSearchOpen(true), []);
-  useGlobalShortcuts(shortcutVault, shortcutVault !== "", openSearch);
+  const file = focusedDoc && (focusedDoc.kind === "canvas" || focusedDoc.kind === "pdf" ||
+    (focusedDoc.kind === "note" && !isDiaryNoteTab(focusedDoc, state.diaryVaultPath))) ? focusedDoc : null;
+  const openProperties = useCallback(() => setProperties(file), [file]);
+  useGlobalShortcuts(shortcutVault, shortcutVault !== "", openSearch, file ? openProperties : undefined);
 
   const openLinkedNote = useCallback((detail: { path: string; title?: string }) => {
     const diaryPath = state.diaryVaultPath;
@@ -357,20 +363,13 @@ export default function App() {
     }
     const location: MenuItem[] = [];
     const tab = state.tabs.find((item) => item.id === id);
-    if (tab?.kind === "canvas" || (tab?.kind === "note" && !isDiaryNoteTab(tab, state.diaryVaultPath))) {
-      location.push(...noteBaseMenuItems(tab, { showInExplorer: t["menu.showInExplorer"] }));
-    } else if (tab?.kind === "pdf" && normalizePath(tab.repoPath) === normalizePath(pdf.repoPath)) {
-      const doc = pdf.documents.find((item) => relKey(item.relPath) === relKey(tab.relPath));
-      if (doc) location.push({
-        label: t["menu.showInExplorer"],
-        icon: <FolderOpen size={14} />,
-        onClick: () => { void window.desktop.showPdfInFolder(doc.id); },
-      });
+    if (tab && (tab.kind === "pdf" || tab.kind === "canvas" || (tab.kind === "note" && !isDiaryNoteTab(tab, state.diaryVaultPath)))) {
+      location.push({ label: t["properties.open"], shortcut: shortcuts.properties, icon: <PropertiesIcon size={14} />, onClick: () => setProperties(tab) });
     }
     const items = menuGroups(split, location, closing, restore);
     onContextMenu(event, items);
   }, [t, closeDoc, closeOthers, closeAll, openInSplit, state.split, closeSplit, onContextMenu,
-    state.tabs, state.closed.length, workspace.reopenClosed, shortcuts.reopenClosed, state.diaryVaultPath, pdf.repoPath, pdf.documents]);
+    state.tabs, state.closed.length, workspace.reopenClosed, shortcuts.reopenClosed, shortcuts.properties, state.diaryVaultPath]);
 
   const toolbarScope = workspaceActive
     ? state.split ? `doc:${state.split.focused}` : "doc:single"
@@ -413,13 +412,13 @@ export default function App() {
 
   return (
     <ErrorBoundary onError={dismissSplash}>
-      <LibraryDataProvider vaults={vaults}>
-        <ToastProvider>
+      <ToastProvider>
+        <LibraryDataProvider vaults={vaults}>
           <div
             className="h-screen flex flex-col app-shell overflow-hidden text-primary select-none"
             style={frame.maximized || frame.fullScreen ? undefined : { borderRadius: "var(--radius-control)", boxShadow: "0 0 0 1px var(--window-ring)" }}
           >
-            <ObjectProvider active={moduleActive === "growth"}>
+            <ObjectProvider active={moduleActive === "growth"} showProperties={setProperties}>
               <LibraryDragScope>
                 <div className="flex min-h-0 flex-1">
                   <AppSidebar header={sidebarHeader} section={activeSection} />
@@ -480,16 +479,17 @@ export default function App() {
               </LibraryDragScope>
               <ObjectPickerModal open={searchOpen} close={() => setSearchOpen(false)}
                 title={t["global.title"]} keys={t["global.keys"]} />
+              {properties && <ResourceProperties key={JSON.stringify(properties)} target={properties} close={dismissProperties} />}
             </ObjectProvider>
           </div>
-        </ToastProvider>
-      </LibraryDataProvider>
+        </LibraryDataProvider>
+      </ToastProvider>
     </ErrorBoundary>
   );
 }
 
 // The source controllers and dialogs outlive individual pages and panes.
-function ObjectProvider({ active, children }: { active: boolean; children: React.ReactNode }) {
+function ObjectProvider({ active, children, showProperties }: { showProperties: (target: ResourceTarget) => void; active: boolean; children: React.ReactNode }) {
   const { value, dialogs } = useGrowthController(active);
   const { state: { hydrated }, openDoc } = useWorkspace();
   const navigateFromTray = useEffectEvent((destination: import("./shared/models").TrayDestination) => {
@@ -505,7 +505,7 @@ function ObjectProvider({ active, children }: { active: boolean; children: React
   }, [hydrated]);
   const files = useFileViewSource();
   const actions = useObjectController({
-    data: value.data, tasks: value.tasks,
+    properties: showProperties, data: value.data, tasks: value.tasks,
     openTask: value.openTask, openNewTask: value.openNewTask,
     openSeason: id => value.visit("challenges", id),
     today: () => value.visit("today"),
@@ -518,6 +518,7 @@ function ObjectProvider({ active, children }: { active: boolean; children: React
         {dialogs}
       </GrowthContext.Provider>
       {actions.relations && <ObjectRelations key={JSON.stringify([actions.relationScope, actions.relations.ref])} target={actions.relations} />}
+      {actions.media && <MediaObjectViewer target={actions.media} close={() => actions.showMedia(null)} />}
     </ObjectActions.Provider>
   );
 }
