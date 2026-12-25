@@ -240,7 +240,7 @@ export const COLLECTION_ICON_GROUPS: readonly CollectionIconGroup[] = [
     icons: [
       { id: "palette", Icon: Palette, label: { zh: "配色", en: "Palette" } },
       { id: "image", Icon: ImageIcon, label: { zh: "图片", en: "Image" } },
-      { id: "images", Icon: Images, label: { zh: "图库", en: "Gallery" } },
+      { id: "images", Icon: Images, label: { zh: "媒体库", en: "Media Library" } },
       { id: "camera", Icon: Camera, label: { zh: "摄影", en: "Camera" } },
       { id: "music", Icon: Music, label: { zh: "音乐", en: "Music" } },
       { id: "film", Icon: Film, label: { zh: "影视", en: "Film" } },

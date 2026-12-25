@@ -442,16 +442,18 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     );
   }
 
-  if(page.failed && page.rows.length===0)return <EmptyState fill size="module" title={t["maintenance.partial"]} cta={{label:t["vault.retry"],onClick:catalog.reload}}/>;
+  if(page.failed && page.rows.length===0)return <EmptyState fill size="module"
+    icon={<DataIssueIndicator reason="incomplete" iconOnly size={32} />} title={t["issue.incomplete"]}
+    description={t["maintenance.partialHint"]} cta={{label:t["vault.retry"],onClick:catalog.reload}}/>;
   if (vaultError) {
     return (
       <EmptyState
         size="module"
         fill
-        icon={<DataIssueIndicator reason={lib.vaultFailure} iconOnly size={28} />}
+        icon={<DataIssueIndicator reason={lib.vaultFailure} iconOnly size={32} />}
         title={t[`issue.${lib.vaultFailure}`]}
         description={t["root.folderUnreadable"].replace("{path}", vaultPath)}
-        actions={<Button variant="soft" size="sm" onClick={reload}>{t["vault.retry"]}</Button>}
+        cta={{ label: t["vault.retry"], onClick: reload }}
       />
     );
   }
@@ -604,6 +606,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       )}
       {selectedCollection && selectedCollectionId && (
         <CollectionDetail
+          title={selectedCollection.name}
           groups={groupedViews}
           ungroupedNotes={ungroupedNotes}
           collapsedGroups={collapsedGroups}
@@ -660,10 +663,11 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
         {!page.loading && !scanning && !notesLoading && visibleNotes.length === 0 && (
           <EmptyState
             size="module"
+            fill
             icon={searchQuery
-              ? <Search size={36} strokeWidth={1.4} className="text-tertiary" />
-              : <FileText size={36} strokeWidth={1.4} className="text-[var(--accent-text)]" />}
-            title={t["collections.allNotes"]}
+              ? <Search size={32} className="text-faint" />
+              : <FileText size={32} className="text-faint" />}
+            title={title}
             description={searchQuery ? t["global.empty"] : t["vault.emptyVault"]}
             cta={
               searchQuery

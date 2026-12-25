@@ -45,11 +45,13 @@
 
 ## 主进程 / 数据
 
+- **D-337** [资料库异常检查](../architecture/main-process.md#资料库异常检查) 解析反馈（`library:feedback`）记录 PDF/白板不可解析与版本不支持，读取戳校验、成功读取清除；四库共用 `IssueFilePlaceholder` 与归一化类别显示，解析类异常详情给专用提示。
+- **D-335** [UI 规范](../guides/ui-kit.md#行为约定) 页面级空态统一 `EmptyState size="module" fill`：32px `text-faint` 图标（错误态语义色）、20px 标题、14px 说明、单个 `primary sm` 主操作；移除 `GrowthEmptyGuide`；空态按钮文案对齐工具栏主按钮，共享「前往设置」。
 - **D-334** [资料库 v5](../architecture/data-model.md#资料库-v5) 移除旧组织兼容层（旧收藏集/白板分组 IPC、`organization.ts` 投影、`organizationEditor`、旁车检查与去重函数），渲染层统一经 `library:summary/list/command`；DDL 删除 `library_pins`、`legacy_id` 与 `library_legacy`，v4→v5 仅由一次性脚本 `scripts/dev/migrate-v4-v5.mjs` 完成。
 - **D-332** [资料库共用层](../architecture/renderer.md#资料库共用层) 四库菜单与视觉一致性（M5/M6）：菜单顺序统一、文件定位只走属性面板、回收站/归属文案统一；`SectionHeading` 对齐 `SectionCard` 44px 标题基线，卡片标题与元信息、内边距节奏统一。
 - **D-331** [异步与交互模式](../architecture/renderer.md#异步与交互模式) 四库交互一致性（M3/M4）：空搜索统一、搜索刷新保留旧结果、排序偏好按库与收藏集记忆、筛选期禁拖、Enter/Space 去重与焦点高亮常量复用。
 - **D-330** [异步列表](../architecture/renderer.md#异步与交互模式) 统一 `useCachedQuery` 缓存：按范围保留旧值后台刷新，筛选变化不重挂载视图，仅首载显示骨架。
-- **D-329** [异常文件页](../architecture/features.md#异常展示与处理) ObjectPicker 式来源分栏与总览下钻，详情弹窗以文件为中心，图库并入同一页面，原因筛选多选下拉，多选限当前来源。
+- **D-329** [异常文件页](../architecture/features.md#异常展示与处理) ObjectPicker 式来源分栏与总览下钻，详情弹窗以文件为中心，媒体库并入同一页面，原因筛选多选下拉，多选限当前来源。
 - **D-328** [资料库-PDF](../architecture/features.md#资源浏览) 收藏集分组对齐白板：整行折叠与空态、整段拖放高亮、改名保留图标颜色、分组与未分组 ＋ 导入 PDF；折叠重查保留旧数据。
 - **D-327** [资料库工具栏](../architecture/renderer.md#资料库数据) 四库主入口统一 trailing `ToolbarCreateButton`，分组管理统一 `LibraryGroupActions`，收藏集内隐藏搜索，空态禁用多选，白板补父级面包屑。
 - **D-326** [资料库侧栏](../architecture/renderer.md#资料库数据) 白板收藏集并入 LibraryBranch：展开/全部白板、拖动排序（catalog reorder）、右键新建白板、统一重命名/删除弹窗。
@@ -57,19 +59,19 @@
 - **D-324** [开发根原地升级](../architecture/data-model.md#资料库-v5) 统一正常与续跑校验。启动按物理身份复用绑定，保留异常。取代 D-321 中开发根仅转换副本的约定。
 - **D-323** [资料库 v4](../architecture/data-model.md#资料库-v5) 主库回收凭据按项复验，旧请求不得作用于重用路径。
 
-- **D-306** [文件属性](../architecture/features.md#文件属性) 统一笔记、PDF、白板及图库。图库 v3 保留真实文件名和原有媒体 ID。
-- **D-305** [图库工具栏](../architecture/features.md#外置图库浏览) 底栏分页与分档缩放，表头排序，按收藏集保存偏好。
-- **D-304** [图库布局](../architecture/features.md#外置图库浏览) 按库与收藏集记忆，排序在分页前完成。
-- **D-303** [图库 v2](../architecture/data-model.md#图库数据库) 移除收藏集封面，保留 v1 精确校验，空 v2 库升级见 D-306。
-- **D-302** [媒体切换](../architecture/features.md#外置图库浏览) GalleryViewer 持有弹窗和全屏，切项保留上一画面至新内容就绪。
-- **D-301** [媒体查看器](../architecture/features.md#外置图库浏览) 图视频共用悬浮栏，视频快捷键限查看器内。
-- **D-300** [图库入口](../architecture/features.md#外置图库浏览) 在图库导入和编辑，设置负责连接、核验、备份说明。换库保留原连接至新登记成功。
-- **D-299** [图库正式 v1](../architecture/data-model.md#图库数据库) 仅 ISGL，替代 D-294–298 中的图库格式与升级流程。原件一对一，导入时间独立，按需核验。
-- **D-298** [图库 v4](../architecture/data-model.md#图库数据库) 取消二级分组，显式备份升级，保留父收藏集。导航与 PDF 共用，全部媒体为固定子项。
-- **D-297** [媒体引用](../design/object-media-plan.md#5-附件与媒体引用) 跳过 M1。v2 URI 只存图库与媒体 ID，显式检索，按会话临时授权，断开保留引用。普通附件独立。
-- **D-296** [图库浏览](../architecture/renderer.md#资料库数据)独立资料库入口，v3 时间索引、分页虚拟网格与页面令牌。资源按媒体 ID 即时授权，退出时释放。
-- **D-295** [图库 v2](../architecture/data-model.md#图库数据库)显式备份升级，独立会话锁与短事务。复制前估算、按摘要验证、逐项发布，旧分组规则由 D-298 取代。
-- **D-294** [外置图库](../architecture/main-process.md#外置图库)是单主根专属例外。独立 SQLite 持有唯一身份，本机仅登记一个活动库，换机整库复制、显式打开。
+- **D-306** [文件属性](../architecture/features.md#文件属性) 统一笔记、PDF、白板及媒体库。媒体库 v3 保留真实文件名和原有媒体 ID。
+- **D-305** [媒体库工具栏](../architecture/features.md#外置媒体库浏览) 底栏分页与分档缩放，表头排序，按收藏集保存偏好。
+- **D-304** [媒体库布局](../architecture/features.md#外置媒体库浏览) 按库与收藏集记忆，排序在分页前完成。
+- **D-303** [媒体库 v2](../architecture/data-model.md#媒体库数据库) 移除收藏集封面，保留 v1 精确校验，空 v2 库升级见 D-306。
+- **D-302** [媒体切换](../architecture/features.md#外置媒体库浏览) GalleryViewer 持有弹窗和全屏，切项保留上一画面至新内容就绪。
+- **D-301** [媒体查看器](../architecture/features.md#外置媒体库浏览) 图视频共用悬浮栏，视频快捷键限查看器内。
+- **D-300** [媒体库入口](../architecture/features.md#外置媒体库浏览) 在媒体库导入和编辑，设置负责连接、核验、备份说明。换库保留原连接至新登记成功。
+- **D-299** [媒体库正式 v1](../architecture/data-model.md#媒体库数据库) 仅 ISGL，替代 D-294–298 中的媒体库格式与升级流程。原件一对一，导入时间独立，按需核验。
+- **D-298** [媒体库 v4](../architecture/data-model.md#媒体库数据库) 取消二级分组，显式备份升级，保留父收藏集。导航与 PDF 共用，全部媒体为固定子项。
+- **D-297** [媒体引用](../design/object-media-plan.md#5-附件与媒体引用) 跳过 M1。v2 URI 只存媒体库与媒体 ID，显式检索，按会话临时授权，断开保留引用。普通附件独立。
+- **D-296** [媒体库浏览](../architecture/renderer.md#资料库数据)独立资料库入口，v3 时间索引、分页虚拟网格与页面令牌。资源按媒体 ID 即时授权，退出时释放。
+- **D-295** [媒体库 v2](../architecture/data-model.md#媒体库数据库)显式备份升级，独立会话锁与短事务。复制前估算、按摘要验证、逐项发布，旧分组规则由 D-298 取代。
+- **D-294** [外置媒体库](../architecture/main-process.md#外置媒体库)是单主根专属例外。独立 SQLite 持有唯一身份，本机仅登记一个活动库，换机整库复制、显式打开。
 - **D-293** [O3 实测](../design/object-media-plan.md)保留目录，按可见范围合并在途预览，建图与返回前分别枚举根，逐文件复核权限。
 - **D-291** [公开文件身份](../architecture/main-process.md#公开文件身份)按本机解析与 v1 链接分型，路径只辅助定位，失败不跨域回退。
 - **D-278** 移除全局快速记录小窗，托盘「新建任务」沿用主窗口任务表单。
@@ -111,23 +113,27 @@
 
 ## 渲染层 / UI
 
+- **D-339** [资料库 v5](../architecture/features.md#资料库-v5) 异常文件页来源状态：不可用/未核验来源改为左栏条目 + 区块状态卡（原因 + 建议 + 单操作），移除顶部汇总横幅与通用 `RetryNotice`；私有笔记库不参与检查。
+- **D-338** [资料库 v5](../architecture/features.md#资料库-v5) 异常文件页降噪：单来源隐藏行内归属、来源路径放标题下；行改为文件名 + 主异常原因 / 路径 · 归属两行；总览末尾「查看该来源全部 N 项」下钻；原因筛选按处理方向分组，详情按建议、路径、候选、归属、事实排序；重查结果移到顶部操作区旁并短暂显示；窄窗来源栏改顶部 `ChipTabs`。
+- **D-336** [媒体库命名](../architecture/features.md#外置媒体库浏览) 原「图库」更名「媒体库」（英文 Media Library）：媒体库同时收纳图片、视频和音频；仅改界面文案、更新公告与文档，代码、格式和通道沿用 gallery / ISGL。
+
 - **D-322** 各编辑会话保有独立组织版本。回收与退役统一由主进程完成，旧组织旁车禁写。
 - **D-321** [资料库 v4](../architecture/features.md#资料库-v5) 主库统一登记、分库核对和异常处理。
 - **D-320** [异常交互](../architecture/features.md#异常展示与处理) 来源状态和文件异常分开，复查后按来源处理。
 
 - **D-319** [数据维护](../architecture/features.md#数据维护) 外部缺失保留归属，确认后重链或移除，旁车异常禁止覆盖。
 
-- **D-318** [原件维护](../architecture/main-process.md#外置图库) 图库按项复查、处理异常，设置手动全量核验，已知异常与历史摘要分开保存。
-- **D-316** [音视频播放](../architecture/features.md#外置图库浏览) 顺序播放跳过图片，单项循环，音频封面按需读取。
-- **D-317** [图库选择](../architecture/main-process.md#外置图库) 按容器分页，按当前搜索结果跳转月份。
-- **D-315** [图库异常管理](../architecture/data-model.md#图库数据库) 同内容补回缺失原件，系统回收成功才移除记录。
-- **D-314** [图库音频](../architecture/features.md#外置图库浏览) v3 按格式区分音视频，共用播放器。
-- **D-313** [资源浏览](../architecture/features.md#资源浏览) PDF 与图库共享视图、缩放、导入与选择范围。
-- **D-312** [侧栏菜单](../architecture/renderer.md#全局侧栏) 跨库操作绑定导航与目标，PDF 和图库按发起位置确认导入。
+- **D-318** [原件维护](../architecture/main-process.md#外置媒体库) 媒体库按项复查、处理异常，设置手动全量核验，已知异常与历史摘要分开保存。
+- **D-316** [音视频播放](../architecture/features.md#外置媒体库浏览) 顺序播放跳过图片，单项循环，音频封面按需读取。
+- **D-317** [媒体库选择](../architecture/main-process.md#外置媒体库) 按容器分页，按当前搜索结果跳转月份。
+- **D-315** [媒体库异常管理](../architecture/data-model.md#媒体库数据库) 同内容补回缺失原件，系统回收成功才移除记录。
+- **D-314** [媒体库音频](../architecture/features.md#外置媒体库浏览) v3 按格式区分音视频，共用播放器。
+- **D-313** [资源浏览](../architecture/features.md#资源浏览) PDF 与媒体库共享视图、缩放、导入与选择范围。
+- **D-312** [侧栏菜单](../architecture/renderer.md#全局侧栏) 跨库操作绑定导航与目标，PDF 和媒体库按发起位置确认导入。
 - **D-311** [对象关系](../architecture/renderer.md) 资源属性与任务详情内嵌关系页，能力、挑战、作品和赛季保留独立窗口，挑战另列参考资料。
 - **D-310** [透明材质](../design/surface-materials.md) 浮层模糊，卡片与笔记块叠色，固定外壳独立。
-- **D-308** [图库缩放](../architecture/features.md#外置图库浏览) 网格与等高各四档，网格按双列变化。可见图片按显示像素升级预览。
-- **D-307** [图库年月导航](../architecture/features.md#外置图库浏览) 复用月份统计定位目标页和首项，保留每页 120 项。
+- **D-308** [媒体库缩放](../architecture/features.md#外置媒体库浏览) 网格与等高各四档，网格按双列变化。可见图片按显示像素升级预览。
+- **D-307** [媒体库年月导航](../architecture/features.md#外置媒体库浏览) 复用月份统计定位目标页和首项，保留每页 120 项。
 
 - **D-292** [对象导航](../architecture/renderer.md#全局搜索) 与查找分离，按最新快照打开，私密入口不记任务与赛季最近记录。
 - **D-290** [右键菜单](../guides/context-menus.md)共用 `menuGroups`，对象导航与链接分开，移出与移入回收站区分图标。

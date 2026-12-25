@@ -21,7 +21,6 @@ import { formatFileSize } from "../../lib/format";
 import { type PdfCollectionData, type PdfDocument } from "./types";
 
 interface Props {
-  origin?: string;
   listCells?: (render: (key: "progress" | "pages" | "bytes" | "modified" | "collection") => React.ReactNode) => React.ReactNode;
   display: { scale: number; pages: boolean; modified: boolean; bytes: boolean; labels: boolean };
   doc: PdfDocument;
@@ -43,7 +42,7 @@ interface Props {
 }
 
 export default function PdfCard({
-  listCells, display, doc, origin,
+  listCells, display, doc,
   collections,
   memberCollections,
   activeCollection,
@@ -171,10 +170,9 @@ export default function PdfCard({
         <div data-tooltip={doc.title} className="line-clamp-2 h-[2.8em] break-words text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">
           {doc.title}
         </div>
-        {(metadata || origin) && (
+        {metadata && (
           <div className="mt-1 flex items-center gap-2 text-caption tabular-nums text-tertiary">
-            {metadata && <span className="min-w-0 truncate">{metadata}</span>}
-            {origin && <span className="min-w-0 truncate" data-tooltip={origin}>{origin}</span>}
+            <span className="min-w-0 truncate">{metadata}</span>
           </div>
         )}
         <div className="mt-1">

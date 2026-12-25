@@ -1,5 +1,5 @@
 import { type DragEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, Files, FolderOpen, Upload } from "lucide-react";
+import { ChevronDown, Files, FolderOpen, Plus, Upload } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useGalleryImport } from "../../lib/useGalleryTask";
@@ -26,22 +26,23 @@ export function useImportItems() {
   ], [t]);
 }
 
-export function ImportMenu({ disabled, choose, toolbar = false }: {
-  disabled: boolean; choose: ImportAction; toolbar?: boolean;
+export function ImportMenu({ disabled, choose, toolbar = false, label }: {
+  disabled: boolean; choose: ImportAction; toolbar?: boolean; label?: string;
 }) {
   const { t } = useT();
+  const text = label ?? t["gallery.import"];
   const items = useImportItems();
   const { anchor, open, close, toggle } = useMenuAnchor();
   useEffect(() => { if (disabled) close(); }, [disabled, close]);
   return <span className="inline-flex" ref={anchor}>
     {toolbar ? (
-      <Button variant="ghost" size="icon-sm" disabled={disabled} title={t["gallery.import"]} aria-label={t["gallery.import"]}
+      <Button variant="ghost" size="icon-sm" disabled={disabled} title={text} aria-label={text}
         aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
         <Upload size={16} />
       </Button>
     ) : (
       <Button size="sm" disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
-        <FolderOpen size={14} />{t["gallery.import"]}<ChevronDown size={13} />
+        <Plus size={14} />{text}<ChevronDown size={13} />
       </Button>
     )}
     <DropdownMenu open={open} onClose={close} anchorRef={anchor} align="right" keyboard>

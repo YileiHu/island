@@ -989,7 +989,7 @@ export interface GalleryProgress {
   failed: number;
 }
 export interface GalleryResult {
-  issues?: { total:number; rows: Required<GalleryFailure>[]; page: number; pages: number };
+  issues?: { total:number; rows: (Required<GalleryFailure> & { collectionName: string; collectionColor?: string })[]; page: number; pages: number };
   completed?: string[];
   unresolved?: GalleryFailure[];
   failures?: { rows: GalleryFailure[]; pages: number };
@@ -1020,6 +1020,8 @@ export interface CatalogNode {
 export interface CatalogSource extends CollectionScope {
   session:string;
   repoId: string; datasetId: string; state: CatalogState; count: number; issues: number;
+  /** Last scan failure code while `state` is `incomplete`; never shown verbatim. */
+  error?: string;
   organizationRev: number; catalogRev: number; nodes: CatalogNode[];
 }
 interface CatalogEntry {

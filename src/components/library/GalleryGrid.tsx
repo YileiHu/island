@@ -2,7 +2,9 @@ import { LibraryListHeader, listCells, useSortHeading } from "./LibraryList";
 import { arrange, listColumns, type Layout, type Display } from "./galleryLayout";
 import ItemRow from "../ItemRow";
 import { formatFileSize } from "../../lib/format";
-import DataIssueIndicator from "../DataIssueIndicator";
+import { issueDisplayReason } from "../../lib/dataIssues";
+import IssueFilePlaceholder from "../IssueFilePlaceholder";
+import { IssueDot } from "../DataIssueIndicator";
 import { Play, Star } from "lucide-react";
 import { useCallback, useEffect, useRef, useLayoutEffect, useMemo, useState, type RefObject } from "react";
 import { useT } from "../../i18n";
@@ -200,7 +202,7 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
             });
             focus(nearest);
           };
-          const issue = item.issue && t[`issue.${item.issue}`];
+          const issue = item.issue && t[`issue.${issueDisplayReason(item.issue)}`];
           const caption = issue ? item.title + " · " + issue : item.title;
           const common = {
             "data-gallery-index": i, "aria-label": caption,
@@ -220,11 +222,18 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
             const info = [item.format.toUpperCase(), dimensions, formatFileSize(item.bytes)].join(" · ");
             return <ItemRow key={item.id} {...common} className="absolute" selectable={selection.active}
               selectionEdge={selectionEdgeAt(itemKeys, i, selection.selected, groupStarts) ?? undefined}
-              checked={checked} selected={checked} title={caption} menuItems={menu(item, i)}
+              checked={checked} selected={checked}
+              title={item.issue ? (
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <IssueDot />
+                  <span className="truncate">{caption}</span>
+                </span>
+              ) : caption}
+              menuItems={menu(item, i)}
               onPrimaryClick={event => activate(event.shiftKey)} onKeyDown={navigate}
               tooltip={`${caption}\n${info}\n${t["gallery.importedAt"]} · ${item.importedAt}`}
-              leading={<div style={{ width: display.scale, height: display.scale }} className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-control">
-                {item.issue ? <DataIssueIndicator reason={item.issue} iconOnly size={18} /> : <>
+              leading={<div style={{ width: display.scale, height: display.scale }} className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-control bg-[var(--content-card-bg)] ${item.issue ? "issue-tile-outline" : "border border-line"}`}>
+                {item.issue ? <IssueFilePlaceholder reason={item.issue} showLabel={false} iconSize={18} /> : <>
                   <GalleryPreview key={view} view={view} item={item} inView={inView} />
                   {item.kind !== "image" && <Play size={13} className="absolute bottom-0 right-0 rounded-chip bg-surface/90" />}
                 </>}
@@ -256,18 +265,21 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
               } else navigate(event);
             }}>
             <div style={{ height: box.height }} className={`card-interactive relative overflow-hidden rounded-control bg-[var(--content-card-bg)] ${checked ? SELECTED_COVER_CLASSES : ""}`}>
-              <div className={`image-tile h-full w-full overflow-hidden ${checked ? "!border-0" : "group-hover:border-strong"}`}>
-                {issue ? <div className="flex h-full flex-col items-center justify-center gap-2 px-2 text-caption text-secondary">
-                  <DataIssueIndicator reason={item.issue!} iconOnly size={20} />
-                  {!small && <span className="max-w-full truncate">{issue}</span>}
-                </div> : <GalleryPreview key={view} view={view} item={item} inView={inView} crop={mode === "grid" && display.crop}
+              <div className={item.issue
+                ? `issue-tile-outline flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-control ${checked ? "!border-0" : ""}`
+                : `image-tile h-full w-full overflow-hidden ${checked ? "!border-0" : "group-hover:border-strong"}`}>
+                {issue ? <IssueFilePlaceholder reason={item.issue!} iconSize={20} showLabel={!small} />
+                  : <GalleryPreview key={view} view={view} item={item} inView={inView} crop={mode === "grid" && display.crop}
                   dpr={dpr} box={settled && inView ? box : undefined} />}
               </div>
               {selection.active && <CoverSelection checked={checked} />}
               {star && !(selection.active && small) && <span className="absolute right-2 top-2 rounded-pill bg-surface/90 p-1">{star}</span>}
               {playback && <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-pill bg-surface/90 px-2 py-1 text-caption tabular-nums text-primary">{small ? <Play size={12} fill="currentColor" /> : playback}</span>}
             </div>
-            {display.titles && <div className="mt-3 truncate px-1 text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">{mediaStem(item)}</div>}
+            {display.titles && <div className="mt-3 flex min-w-0 items-center gap-1.5 px-1">
+              {item.issue && <IssueDot />}
+              <span className="min-w-0 truncate text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">{mediaStem(item)}</span>
+            </div>}
             {(display.pixels || display.bytes) && <div className="mt-1 truncate px-1 text-caption tabular-nums text-tertiary">
               {[display.pixels && dimensions, display.bytes && formatFileSize(item.bytes)].filter(Boolean).join(" · ")}
             </div>}

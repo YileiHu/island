@@ -251,7 +251,7 @@ export default function GrowthTodayView({
           fill
           icon={<NotebookPen size={32} className="text-faint" />}
           title={t["growth.diary.loadFailed"]}
-          actions={<Button variant="soft" size="sm" onClick={refresh}>{t["growth.diary.retry"]}</Button>}
+          cta={{ label: t["growth.diary.retry"], onClick: refresh }}
         />
       );
     }
@@ -274,11 +274,7 @@ export default function GrowthTodayView({
           fill
           icon={<BookOpen size={32} className="text-faint" />}
           title={t["growth.diary.openTabNotice"]}
-          actions={(
-            <Button variant="primary" size="sm" onClick={() => workspace.activateDoc(todayTab.id)}>
-              {t["growth.diary.activateTab"]}
-            </Button>
-          )}
+          cta={{ label: t["growth.diary.activateTab"], onClick: () => workspace.activateDoc(todayTab.id) }}
         />
       );
     }

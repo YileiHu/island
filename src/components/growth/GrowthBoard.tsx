@@ -22,7 +22,6 @@ import ItemRow from "../ItemRow";
 import GrowthSectionHeading from "./GrowthSectionHeading";
 import { seasonTitleStyle } from "../../lib/displayTitle";
 import { useToolbarContribution } from "../toolbar/ToolbarProvider";
-import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import GrowthDomainDistribution from "./GrowthDomainDistribution";
 import Button from "../Button";
 import SegmentedToggle from "../SegmentedToggle";
@@ -155,13 +154,14 @@ export default function GrowthBoard({
 
   if (capabilities.length === 0) {
     return (
-      <div className="h-full overflow-y-auto p-4">
-        <GrowthEmptyGuide
-          center
-          icon={<Sprout size={24} />}
-          eyebrow={t["growth.guide.eyebrow"]}
+      <div className="flex h-full flex-col">
+        <EmptyState
+          size="module"
+          fill
+          icon={<Sprout size={32} className="text-faint" />}
           title={t["growth.guide.boardTitle"]}
-          primary={{ label: t["growth.newCapability"], onClick: onNew, icon: <Plus size={12} /> }}
+          description={t["growth.guide.boardHint"]}
+          cta={{ label: t["growth.newCapability"], onClick: onNew, icon: <Plus size={14} /> }}
         />
       </div>
     );

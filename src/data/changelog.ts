@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Music, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
+import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FileQuestion, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Music, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
 import type { TagColorKey } from "../lib/colors";
 
 export interface ChangelogHighlight {
@@ -22,19 +22,58 @@ export interface ChangelogEntry {
 
 const changelog: ChangelogEntry[] = [
   {
+    version: "4.0.1",
+    date: "2026-12-25",
+    summary: "异常文件页与异常占位样式完成一轮降噪，复查、筛选和来源状态更清楚；各模块空态统一，属性面板归属改为收藏集与分组两级选择。",
+    highlights: [
+      {
+        icon: FileQuestion,
+        palette: "gold",
+        title: "优化异常文件复查",
+        description: "异常文件页按来源和原因重新组织，异常占位与提示改为更克制的样式，异常文件较多时也能看清重点。",
+        items: [
+          "不可用或未核验的来源改为左侧条目与区块状态卡，直接显示原因、建议和单个处理操作；窄窗口时来源栏改为顶部标签。",
+          "原因筛选按处理方向分组，总览末尾可以下钻查看该来源的全部异常；重查结果在顶部短暂显示后自动消失。",
+          "PDF、白板、媒体库和笔记库共用统一的异常占位与图标，异常文件标题前显示红点，占位卡片使用低饱和红虚线框。",
+        ],
+      },
+      {
+        icon: LayoutDashboard,
+        palette: "blue",
+        title: "统一页面空态与引导",
+        description: "各模块的空态和首次引导使用同一套版式，空态主操作与工具栏按钮保持一致。",
+        items: [
+          "今天、日记、能力、编年史、白板、媒体库、PDF、笔记库与空收藏集统一为模块级空态：图标、标题、说明与单个主操作。",
+          "首次使用引导并入空态，移除独立的引导页；错误态保留重试或前往设置。",
+          "空态按钮文案与工具栏主按钮一致，例如「导入 PDF」「导入媒体」「记录大事」「重新扫描」。",
+        ],
+      },
+    ],
+    changes: [
+      "资料库异常页：移除顶部汇总横幅与通用重试条，不可用或未核验来源改为左栏条目与区块状态卡；私有笔记库不再参与资料库检查。",
+      "资料库异常页：行内改为文件名 + 主异常原因与路径 · 归属两行；单来源隐藏归属并显示来源根路径；详情按建议、路径、候选、归属与事实排序。",
+      "异常样式：去掉红色警告三角与大面积红字，改用中性图标与文字；异常页与侧栏入口图标改为文件问号；异常占位边框使用 1.5px 低饱和红虚线，悬停时保持红色。",
+      "PDF 列表模式：异常行缩略图图标居中，标题前显示红点，标题下方显示异常原因；PDF 封面/阅读器与白板解析失败会记入异常文件。",
+      "属性面板归属改为「收藏集 + 分组」两级选择：先选收藏集，存在分组时再选分组，默认归到收藏集根，未分组可以随时清空。",
+      "PDF、白板卡片统一显示收藏集徽章，移除「父 / 子」拼接文本；异常页总览拆分收藏集与分组列；笔记库缺失笔记与收藏集详情缺失笔记标题前显示红点。",
+      "修复：媒体库异常记录缺失收藏集颜色；来源检查失败未显示具体错误；异常占位在悬停时边框变灰。",
+      "「图库」在界面、设置与提示中的文案统一为「媒体库」，原有媒体库数据、原件与引用保持不变。",
+    ],
+  },
+  {
     version: "4.0.0",
     date: "2026-12-25",
-    summary: "Island 4.0.0 进入 v5。笔记、PDF、白板和图库统一使用同一套资料库组织方式，异常文件可以集中复查。此版本仅支持 v5 数据目录，不再兼容旧版数据。",
+    summary: "Island 4.0.0 进入 v5。笔记、PDF、白板和媒体库统一使用同一套资料库组织方式，异常文件可以集中复查。此版本仅支持 v5 数据目录，不再兼容旧版数据。",
     highlights: [
       {
         icon: FolderKanban,
         palette: "blue",
         title: "四类资料库统一整理",
-        description: "笔记、PDF、白板和图库现在共享收藏集、分组、排序、拖放和批量操作的使用方式。",
+        description: "笔记、PDF、白板和媒体库现在共享收藏集、分组、排序、拖放和批量操作的使用方式。",
         items: [
           "收藏集是统一的一级入口，收藏集内按分组或未分组浏览内容。每个文件在同一时刻只属于一个收藏集。",
           "四类资料库共用搜索、筛选、排序、视图和加载状态，切换范围时保留已显示内容并在后台刷新。",
-          "白板、PDF 和图库的属性、对象关系、导入与组织入口保持一致，减少在不同资料库之间切换时的学习成本。",
+          "白板、PDF 和媒体库的属性、对象关系、导入与组织入口保持一致，减少在不同资料库之间切换时的学习成本。",
         ],
       },
       {
@@ -45,7 +84,7 @@ const changelog: ChangelogEntry[] = [
         items: [
           "从资料库统一查看异常文件，按来源和原因筛选，重新连接磁盘或补回文件后可以复查结果。",
           "缺失记录与磁盘上的文件分开处理，移除异常记录不会删除原件；移入系统回收站也会明确提示引用影响。",
-          "设置中的图库核验与资料库异常页各自负责对应范围，避免把外置图库问题混入普通数据目录。",
+          "设置中的媒体库核验与资料库异常页各自负责对应范围，避免把外置媒体库问题混入普通数据目录。",
         ],
       },
       {
@@ -64,6 +103,7 @@ const changelog: ChangelogEntry[] = [
       "数据目录升级为 v5：移除旧版收藏集/分组旁车读取、旧收藏集接口与兼容投影，收藏集与分组统一由目录命令维护。",
       "旧版 v4 数据需先运行一次性迁移脚本完成升级；脚本会先备份数据库与清单到数据目录的 .island/backups。",
       "升级后旧版程序无法打开数据目录，请保留迁移备份。",
+      "「图库」更名为「媒体库」：媒体库同时收纳图片、视频和音频，界面文案、设置与提示统一使用「媒体库」。已有媒体库数据、原件与引用保持不变。",
     ],
   },
   {

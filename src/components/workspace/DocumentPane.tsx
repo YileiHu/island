@@ -88,10 +88,6 @@ export default function DocumentPane({
     if (parent.module === "library") visitLibrary(parent.library, restoreCollection ? parent.itemPath : undefined);
   };
 
-  const backToLibrary = async () => {
-    if (!await closeDoc(tab.id)) return;
-    visitParent(true);
-  };
 
   const parents: Breadcrumb[] = [];
   const vault = tab.kind === "note"
@@ -203,7 +199,6 @@ export default function DocumentPane({
             toolbarScope={toolbarScope}
             splitOpen={splitOpen}
             onToggleSplit={toggleSplit}
-            onBackToLibrary={backToLibrary}
             onClose={close}
             onRenamed={(path, title) => updateDoc(tab.id, { path, title })}
           />
@@ -243,7 +238,6 @@ export default function DocumentPane({
           toolbarScope={toolbarScope}
           splitOpen={splitOpen}
           onToggleSplit={toggleSplit}
-          onBackToLibrary={backToLibrary}
           onClose={close}
           onShowInFolder={() => { void window.desktop.showPdfInFolder(doc.id); }}
         />

@@ -6,10 +6,11 @@ import { useSortPreference } from "../../lib/librarySort";
 import Collapse from "../Collapse";
 import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import { useObjectActions } from "../../lib/useObjectActions";
-import {useCatalogActions,useCatalogRows} from "./useCatalog";
+import {catalogOwnerParts,useCatalogActions,useCatalogRows} from "./useCatalog";
 import {useIssueDialogs} from "./CatalogIssues";
-import DataIssueIndicator from "../DataIssueIndicator";
-import { issueTone } from "../../lib/dataIssues";
+import CollectionLabel from "../CollectionLabel";
+import DataIssueIndicator, { IssueDot } from "../DataIssueIndicator";
+import IssueFilePlaceholder from "../IssueFilePlaceholder";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import type { HTMLAttributes, ReactNode } from "react";
 import { useDragClickGuard } from "../../lib/useDragClickGuard";
@@ -20,7 +21,7 @@ import LibraryGroupActions from "./LibraryGroupActions";
 import PromptModal from "../PromptModal";
 import { whiteboardsRoot } from "../../lib/api";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
-import { FolderInput, FolderMinus, Frame, Pencil, Plus, Trash2 } from "lucide-react";
+import { FolderInput, FolderMinus, Frame, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { collectionMenuItems } from "../../lib/collectionMenu";
 import { renameMenuItem } from "../../lib/objectLinks";
 import { useT } from "../../i18n";
@@ -124,7 +125,8 @@ export default function CanvasLibraryContent() {
   const {loaded:groupsLoaded,resolveFile}=canvasGroups;
   const source=catalog.source("canvas"),current=catalog.canvasId;
   const sortPref = useSortPreference<CanvasSort>(`canvas:sort:${source?.repoId ?? ""}:${current ?? ""}`, CANVAS_SORTS, CANVAS_SORT_DIRECTION, "modified");
-  const {run,label}=useCatalogActions(source);
+  const {run}=useCatalogActions(source);
+  const currentName=current?source?.nodes.find(n=>n.id===current)?.name:undefined;
   const canvasCollections = useMemo(() => (source?.nodes ?? []).filter(n => !n.parentId).map(n => ({ id: n.id, name: n.name })), [source]);
   const issues=useIssueDialogs(source);
   const groups=useMemo(()=>source?.nodes.filter(n=>!!current && n.parentId===current)??[],[source,current]);
@@ -356,7 +358,10 @@ export default function CanvasLibraryContent() {
             {keys.map(rel => {
               const row=byPath.get(rel);
               if(!row)return null;
-              const origin = !current ? label(row.owner):undefined;
+              const ownerCollection = !current ? catalogOwnerParts(source, row.owner).collection : undefined;
+              const collectionBadge = ownerCollection
+                ? <CollectionLabel collection={{ name: ownerCollection.name, color: ownerCollection.color }} />
+                : undefined;
               if(row.availability!=="present"){
                 const reason=row.reasons[0]??"incomplete";
                 const modified=row.modifiedAt ? localDateTimeFromStamp(new Date(row.modifiedAt).toISOString()) : null;
@@ -372,20 +377,20 @@ export default function CanvasLibraryContent() {
                       if (!event.repeat && !event.nativeEvent.isComposing) inspect();
                     }}
                     onContextMenu={event => onContextMenu(event, issues.menus(row))}>
-                    <div className="image-tile card-interactive relative flex w-full items-center justify-center overflow-hidden group-hover:border-strong">
-                      <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center">
-                        <DataIssueIndicator reason={reason} iconOnly size={24} />
-                        <span className={`line-clamp-2 break-words text-caption ${issueTone(reason)}`}>{t[`issue.${reason}`]}</span>
-                      </div>
+                    <div className="card-interactive issue-tile-outline relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-control bg-[var(--content-card-bg)]">
+                      <IssueFilePlaceholder reason={reason} />
                     </div>
                     <div className="mt-3 px-1">
-                      <div className="truncate text-body font-medium text-primary group-hover:text-[var(--accent-text)]">{row.title}</div>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <IssueDot />
+                        <div className="min-w-0 truncate text-body font-medium text-primary group-hover:text-[var(--accent-text)]">{row.title}</div>
+                      </div>
                       <div className="mt-1 flex items-center gap-2 text-caption tabular-nums text-tertiary">
                         {modified && row.modifiedAt && <time className="shrink-0" data-tooltip={modified} dateTime={row.modifiedAt}>
                           {modifiedLabel(Date.parse(row.modifiedAt), modified, now, relativeTime)}
                         </time>}
-                        {origin && <span className="truncate" data-tooltip={origin}>{origin}</span>}
                       </div>
+                      {collectionBadge && <div className="mt-1">{collectionBadge}</div>}
                     </div>
                   </div>
                 );
@@ -422,9 +427,9 @@ export default function CanvasLibraryContent() {
                         <time className="shrink-0" data-tooltip={modified} dateTime={new Date(file.modifiedAt).toISOString()}>
                           {modifiedLabel(file.modifiedAt, modified, now, relativeTime)}
                         </time>
-                        {origin && <span className="truncate" data-tooltip={origin}>{origin}</span>}
                         {file.path === lastEdited?.path && <Badge>{t["canvas.recentEdit"]}</Badge>}
                     </div>
+                    {collectionBadge && <div className="mt-1">{collectionBadge}</div>}
                   </div>
                 </BoardTile>
               );
@@ -436,7 +441,7 @@ export default function CanvasLibraryContent() {
   };
 
   const toolbar = useMemo<ToolbarContribution>(() => ({
-    title: <LibraryTitle kind="canvas" title={current?label(current):t["canvas.section"]} count={total}
+    title: <LibraryTitle kind="canvas" title={currentName??t["canvas.section"]} count={total}
       parent={current ? { label: t["canvas.section"], onClick: () => catalog.setCollection(undefined) } : undefined} />,
     search: current ? undefined : { id: "canvas:" + vaultPath, value: query, onChange: setQuery, placeholder: t["canvas.filter"] },
     controls: (
@@ -468,7 +473,7 @@ export default function CanvasLibraryContent() {
       </>
     ),
   }), [
-    current,source,total, vaultPath, query, allExpanded, foldableIds, setCollapsedSections, canvasSelection.active, canvasSelection.enter,
+    current,currentName,source,total, vaultPath, query, allExpanded, foldableIds, setCollapsedSections, canvasSelection.active, canvasSelection.enter,
     canvasSelection.exit, groupsLoaded, t, catalog.setCollection, sortPref.sort, sortPref.ascending, sortPref.setSort, sortPref.setDirection,
   ]);
 
@@ -481,12 +486,13 @@ export default function CanvasLibraryContent() {
     <div className="relative h-full flex-1 min-w-0 flex flex-col overflow-hidden">
       {issues.dialogs}
       {(queryFailed || source?.state==="incomplete") && total===0?<EmptyState fill size="module" title={t["issue.incomplete"]}
+        icon={<DataIssueIndicator reason="incomplete" iconOnly size={32} />}
         cta={{label:t["maintenance.retry"],onClick:()=>{catalog.reload();if(source)void window.desktop.catalogRecheck(source.repoId).catch(()=>{});}}}/>
         : canvas.failed ? <EmptyState fill size="module" title={t["issue.offline"]}
-        icon={<DataIssueIndicator reason="offline" iconOnly size={28} />}
+        icon={<DataIssueIndicator reason="offline" iconOnly size={32} />}
         cta={{ label: t["maintenance.retry"], onClick: () => void canvas.refresh() }} />
         : canvasGroups.failed ? <EmptyState fill size="module" title={t["maintenance.groupsFailed"]}
-        icon={<DataIssueIndicator reason={canvasGroups.failure ?? "unreadable"} size={28} />}
+        icon={<DataIssueIndicator reason={canvasGroups.failure ?? "unreadable"} iconOnly size={32} />}
         cta={{ label: t["maintenance.retry"], onClick: canvasGroups.retry }} /> : loading && !showSkeleton ? (
         <div aria-busy="true" className="flex-1" />
       ) : loading ? (
@@ -501,18 +507,19 @@ export default function CanvasLibraryContent() {
           </div>
         </div>
       ) : filtering && !total ? (
-        <EmptyState size="module" description={t["global.empty"]}
+        <EmptyState size="module" fill icon={<Search size={32} className="text-faint" />}
+          title={currentName??t["canvas.section"]}
+          description={t["global.empty"]}
           cta={{ label: t["library.clearSearch"], onClick: () => setQuery("") }} />
       ) : !total && !groups.length ? (
-        <div className="flex-1">
-          <EmptyState
-            size="module"
-            icon={<Frame size={36} strokeWidth={1.4} className="text-[var(--accent-text)]" />}
-            title={t["canvas.section"]}
-            description={t["canvas.emptyLibrary"]}
-            cta={{ label: t["canvas.new"], onClick: () => setCreating(""), icon: <Plus size={14} /> }}
-          />
-        </div>
+        <EmptyState
+          size="module"
+          fill
+          icon={<Frame size={32} className="text-faint" />}
+          title={t["canvas.section"]}
+          description={t["canvas.emptyLibrary"]}
+          cta={{ label: t["canvas.new"], onClick: () => setCreating(""), icon: <Plus size={14} /> }}
+        />
       ) : (
         <div ref={collectionScrollRef} tabIndex={-1}
           className={`motion-fade min-h-0 flex-1 overflow-y-auto pb-6 pt-6 focus:outline-none [scrollbar-gutter:stable] ${gridPadding} ${canvasSelection.active ? "!pb-16 scroll-pb-16" : ""}`}>

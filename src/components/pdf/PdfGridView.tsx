@@ -61,7 +61,6 @@ function PdfDropRow({ index, sectionId, dropNode, start, paddingBottom, measure,
 }
 interface Props {
   sections:PdfSection[];
-  origin:(doc:PdfDocument)=>string|undefined;
   columns: number;
   onWidth: (width: number) => void;
   listCells?: ComponentProps<typeof PdfCard>["listCells"];
@@ -89,7 +88,7 @@ interface Props {
 
 export default function PdfGridView({
   scrollRef,
-  columns, onWidth, listCells, display, owners, documents,sections,origin,
+  columns, onWidth, listCells, display, owners, documents,sections,
   collections,
   activeCollection,
   loading,
@@ -207,7 +206,7 @@ export default function PdfGridView({
             >
               {rowDocs.map((doc) => "placeholder" in doc ? <div key={doc.key}>{doc.placeholder}</div> : (
                 <div key={doc.id}>
-                  <PdfCard origin={origin(doc)}
+                  <PdfCard
                     listCells={listCells} display={display} doc={doc}
                     collections={collections}
                     memberCollections={[owners.get(relKey(doc.relPath))].filter((c): c is PdfCollectionData => !!c)}

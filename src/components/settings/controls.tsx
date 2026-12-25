@@ -177,7 +177,9 @@ export function TextField({
 
 export { Slider } from "../Slider";
 
-export function SectionHeader({ title, description }: { title: string; description?: string }) {
+export function SectionHeader({ title, description, count, actions }: {
+  title: string; description?: string; count?: ReactNode; actions?: ReactNode;
+}) {
   return (
     <div className="mb-6">
       <div className="flex min-w-0 items-center gap-3 text-[var(--accent-text)]">
@@ -188,9 +190,11 @@ export function SectionHeader({ title, description }: { title: string; descripti
         >
           {title}
         </h2>
+        {count != null && <span className="shrink-0 text-caption tabular-nums text-tertiary">{count}</span>}
         <span className="min-w-8 flex-1">
           <DiamondRule mirror />
         </span>
+        {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
       </div>
       {description && <p className="mt-3 max-w-prose text-body leading-relaxed text-tertiary">{description}</p>}
     </div>

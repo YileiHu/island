@@ -23,7 +23,7 @@ export default function VaultLockedEmptyState({ vaultName, onUnlock, message }: 
     <EmptyState
       size="module"
       fill
-      icon={<LockKeyhole size={32} strokeWidth={1.4} className="text-faint" />}
+      icon={<LockKeyhole size={32} className="text-faint" />}
       title={message?.title ?? t["private.lockedTitle"]}
       description={message?.description ?? (
         name

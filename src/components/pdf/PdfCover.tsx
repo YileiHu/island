@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen } from "lucide-react";
 import { Skeleton } from "../Skeleton";
+import IssueFilePlaceholder from "../IssueFilePlaceholder";
+import type { DataIssueReason } from "../../shared/models";
 import { renderFirstPageJpeg } from "./pdfjs";
 import { pdfCoverUrl, type PdfDocument } from "./types";
 
@@ -9,26 +10,44 @@ interface CoverResult {
   pageCount: number;
 }
 
+type CoverOutcome = CoverResult | { reason: DataIssueReason };
+
 interface Job {
   doc: PdfDocument;
-  resolve: (result: CoverResult | null) => void;
+  resolve: (result: CoverOutcome) => void;
 }
 
 const queue: Job[] = [];
 // A cover that fails twice in one session stays failed; the list re-generates
 // them after an external change (modified_at differs).
-const failed = new Map<number, string>();
+const failed = new Map<number, { stamp: string; reason: DataIssueReason }>();
 let active = 0;
 const MAX_CONCURRENT = 2;
 
-async function generateCover(doc: PdfDocument): Promise<CoverResult | null> {
+function parseFailureReason(error: unknown): "invalid" | "unsupported" | "unreadable" {
+  const name = (error as { name?: string } | null)?.name;
+  return name === "PasswordException" ? "unsupported" : name === "InvalidPDFException" ? "invalid" : "unreadable";
+}
+
+async function generateCover(doc: PdfDocument): Promise<CoverOutcome> {
+  let stamp: string | undefined;
+  let rendered;
   try {
-    const stamp=await window.desktop.catalogPdfRead(doc.path,doc.modifiedAt);
-    const cover = await renderFirstPageJpeg(doc, 360);
-    const result = await window.desktop.savePdfCover(doc.id, cover.jpeg, cover.pageCount,stamp,doc.coverVersion);
-    return { version: result.coverVersion, pageCount: cover.pageCount };
+    stamp = await window.desktop.catalogPdfRead(doc.path, doc.modifiedAt);
+    rendered = await renderFirstPageJpeg(doc, 360);
+  } catch (error) {
+    const reason = parseFailureReason(error);
+    if (stamp) void window.desktop.catalogFeedback(doc.path, stamp, reason).catch(() => {});
+    return { reason };
+  }
+  if (!stamp) return { reason: "unreadable" };
+  try {
+    const result = await window.desktop.savePdfCover(doc.id, rendered.jpeg, rendered.pageCount, stamp, doc.coverVersion);
+    void window.desktop.catalogFeedback(doc.path, stamp, null).catch(() => {});
+    return { version: result.coverVersion, pageCount: rendered.pageCount };
   } catch {
-    return null;
+    // Failing to store the cover cache says nothing about the PDF itself.
+    return { reason: "unreadable" };
   }
 }
 
@@ -45,7 +64,7 @@ function pump() {
   }
 }
 
-function requestCover(doc: PdfDocument): Promise<CoverResult | null> {
+function requestCover(doc: PdfDocument): Promise<CoverOutcome> {
   return new Promise((resolve) => {
     queue.push({ doc, resolve });
     pump();
@@ -59,9 +78,14 @@ interface Props {
 
 type Status = "idle" | "loading" | "ready" | "error";
 
+function rememberedFailure(doc: PdfDocument) {
+  const entry = failed.get(doc.id);
+  return entry?.stamp === doc.modifiedAt ? entry : undefined;
+}
+
 function initialStatus(doc: PdfDocument): Status {
   if (!doc.coverPath || doc.coverDirty) {
-    return failed.get(doc.id) === doc.modifiedAt ? "error" : "idle";
+    return rememberedFailure(doc) ? "error" : "idle";
   }
   return "ready";
 }
@@ -70,6 +94,7 @@ export default function PdfCover({ doc, onGenerated }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [version, setVersion] = useState(doc.coverVersion);
   const [status, setStatus] = useState<Status>(() => initialStatus(doc));
+  const [reason, setReason] = useState<DataIssueReason>(() => rememberedFailure(doc)?.reason ?? "unreadable");
   const retriedRef = useRef(false);
   const generatedRef = useRef(onGenerated);
   generatedRef.current = onGenerated;
@@ -78,6 +103,7 @@ export default function PdfCover({ doc, onGenerated }: Props) {
     setVersion(doc.coverVersion);
     retriedRef.current = false;
     setStatus(initialStatus(doc));
+    setReason(rememberedFailure(doc)?.reason ?? "unreadable");
   }, [doc.id, doc.coverVersion, doc.coverDirty, doc.coverPath, doc.modifiedAt]);
 
   // Do not cancel our own in-flight request on the idle → loading render.
@@ -86,7 +112,9 @@ export default function PdfCover({ doc, onGenerated }: Props) {
     if (!needsCover) return;
     const host = hostRef.current;
     if (!host) return;
-    if (failed.get(doc.id) === doc.modifiedAt) {
+    const remembered = rememberedFailure(doc);
+    if (remembered) {
+      setReason(remembered.reason);
       setStatus("error");
       return;
     }
@@ -97,8 +125,9 @@ export default function PdfCover({ doc, onGenerated }: Props) {
       setStatus("loading");
       void requestCover(doc).then((result) => {
         if (cancelled) return;
-        if (result === null) {
-          failed.set(doc.id, doc.modifiedAt);
+        if ("reason" in result) {
+          failed.set(doc.id, { stamp: doc.modifiedAt, reason: result.reason });
+          setReason(result.reason);
           setStatus("error");
           return;
         }
@@ -133,9 +162,8 @@ export default function PdfCover({ doc, onGenerated }: Props) {
           }}
         />
       ) : status === "error" ? (
-        <div className="flex h-full w-full flex-col justify-between rounded-chip border-l-4 border-[var(--accent-border)] bg-[var(--accent-muted)] p-4 shadow-sm">
-          <BookOpen size={22} strokeWidth={1.5} className="text-[var(--accent-text)]" />
-          <span className="line-clamp-4 break-words text-lg font-semibold leading-snug text-primary">{doc.title}</span>
+        <div className="issue-tile-outline flex h-full w-full items-center justify-center overflow-hidden rounded-chip bg-[var(--content-card-bg)]">
+          <IssueFilePlaceholder reason={reason} iconSize={22} />
         </div>
       ) : (
         <Skeleton className="absolute inset-0 rounded-none" />

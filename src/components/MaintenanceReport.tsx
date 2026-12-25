@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import type { LucideIcon } from "lucide-react";
 import { FileWarning, Trash2, Link2, RefreshCw, Info } from "lucide-react";
 import { useT } from "../i18n";
 import { menuGroups } from "../lib/menuGroups";
@@ -11,10 +12,12 @@ import SelectModeButton from "./SelectModeButton";
 import ItemRow from "./ItemRow";
 import Modal from "./Modal";
 import PageControls from "./PageControls";
-import DataIssueIndicator, { DataIssueDetails } from "./DataIssueIndicator";
+import DataIssueIndicator, { DataIssueDetails, IssueHint } from "./DataIssueIndicator";
 import { FolderPathField, SettingBlock } from "./settings/controls";
 
 export interface ReportRow extends MaintenanceIssue {
+  title?: string;
+  icon?: LucideIcon;
   detail?: string;
   candidate?: string;
   remove?: () => void;
@@ -39,15 +42,13 @@ export function useIssueMenu() {
 
 export function ReportDetails({ row, close }: { row: ReportRow; close: () => void }) {
   const { t } = useT();
-  return <DataIssueDetails reason={row.reason} onClose={close}
+  return <DataIssueDetails reason={row.reason} title={row.title ?? row.name} icon={row.icon} onClose={close}
     recheck={row.retry && (() => { close(); row.retry?.(); })}
     actions={row.relink && <Button size="sm" onClick={() => { close(); row.relink?.(); }}>{t["maintenance.relink"]}</Button>}>
+    <IssueHint reason={row.reason} hint={t[row.scope !== undefined ? (row.remove ? "maintenance.restore" : "maintenance.scopeFailed") : "maintenance.inspectHint"]}/>
     <SettingBlock label={row.detail || t["properties.path"]}><FolderPathField value={row.name} placeholder="—" /></SettingBlock>
     {row.candidate && <SettingBlock label={t["maintenance.candidate"]}>
       <FolderPathField value={row.candidate} placeholder="—" /></SettingBlock>}
-    <p className="text-control leading-relaxed text-secondary">
-      {t[row.scope !== undefined ? (row.remove ? "maintenance.restore" : "maintenance.scopeFailed") : "maintenance.inspectHint"]}
-    </p>
   </DataIssueDetails>;
 }
 

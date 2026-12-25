@@ -63,27 +63,27 @@
 | 选择 | `SelectButton`（`groups` 分段，加 `cascade` 与右键菜单共用 `MenuRows`、`emptyLabel` 提供「不关联」项；菜单按视口剩余高度自动限高滚动（`DropdownMenu` 统一处理，长选项换行不截断）、组标题吸顶；`variant="pill"` 用于工具栏，高 28px、`rounded-pill`、字号 12px、加宽）、`SegmentedToggle`（编辑/阅读、标题/正文等分段切换。整组复用搜索框的 `field-inset` 胶囊底板。选中项用主题色底和强调色文字。高 31px，含 27px 选项、上下各 1px 内边距和 1px 边框，使用 `rounded-pill` 与 `leading-none`。隐藏的粗体标签为选中态预留字宽）、`ChipTabs`（用于页内筛选。标签条与 `SegmentedToggle` 同高 31px，含 27px 选项和上下各 2px 内边距。选中项用 `rounded-pill` 和主题色底，可通过 `item.tone` 使用领域配色。各选项使用 `rounded-pill`，普通项、选中项和「更多」共用同一层悬停底色。支持「全部」、元信息、尾部动作和 `collapse`，后者离屏测量自然宽度，溢出项进「更多」菜单，可见项均分槽宽）、`ThemeOptions`（主题网格） |
 | 日期 | `DateField`（受控的 `YYYY-MM-DD` 字符串，浮层日历与快捷日期即选即填，Esc 取消）、`DateCalendar`（月历本体，任务与养成共用） |
 | 文档状态 | `OpenDocumentBadge` 复用 `Badge`，按工作区标签 ID 显示「已打开」。用于资料库、收藏集和搜索结果，独立于多选与焦点。 |
-| 标签 | `Badge`（variant / palette，见下）、`GlowBadge`（accent/warning / palette 光晕，见下）、`GrowthRankBadge`（赛季段位徽章，`index` 取 `SEASON_RANKS` 序号）、`CollectionLabel`（笔记、PDF、图库共用的收藏集 Badge） |
+| 标签 | `Badge`（variant / palette，见下）、`GlowBadge`（accent/warning / palette 光晕，见下）、`GrowthRankBadge`（赛季段位徽章，`index` 取 `SEASON_RANKS` 序号）、`CollectionLabel`（笔记、PDF、媒体库共用收藏集 Badge） |
 | 列表行 | `ItemRow`（统一 `px-2 py-1.5` + `rounded-control`，悬停显示圆角底色）、`NavItem`、`SortableList` |
 | 多选 | `useMultiSelect`（`src/lib/`，选择态/hook）、`SelectModeButton`（工具栏开关）、`SelectionCheck`（行/卡勾选块，纯展示）、`BatchActionBar`（通用批量条，见「多选」） |
 | 空/载入 | `EmptyState`、`DashedCard`（统一虚线占位：`shape="control"` 用于行 / 槽，`shape="card"` 用于卡片；传 `onClick` 时渲染真实按钮并带 hover / focus；虚线由 SVG 描边绘制，固定 6px 实 / 4px 空、颜色 `strong/60`，不填底色，hover 加深；挑战过程 / 复盘空块、添加行 / 添加卡与 `TagInput` 空槽共用）、`Skeleton` / `SkeletonRows`、`Spinner` |
 | 结构 | `Sidebar`、`CollapsibleSidebar`、`Collapse`（0fr/1fr 网格折叠，`axis="cols"` 横向）、`FlipList`（短列表 FLIP，行带 `data-flip-id`）、`ScrollFade`（仅 Modal 正文区的边缘渐隐，配 `useScrollEdges`）、`SectionCard`、`ImageGallery`（水平图片条：原生横向滚动条；单张铺满，多张滑动；可选 `onImageClick` 点击放大）、`ImageViewer`（全幅图片查看器，见「覆盖层」） |
 | 标题装饰 | `DiamondRule` 渐隐线配菱形，左右用默认与 mirror。标题前用 `ChapterMark`。设置、公告、养成共用。 |
 | 展示标题 | `DisplayTitle`（Cinzel + 思源宋体，`tier` 分 `s` / `l` / `xl`，带字形柔光；养成标题与更新公告版本号共用，`glowColor` 跟随场景）。样式常量在 `src/lib/displayTitle.ts`。 |
-| 图库连接 | `GalleryConnectionActions`、`useGalleryConnection` 管连接，`GalleryTask` 管导入。与 PDF 共用 `ImportMenu`、`ImportProgress`、`LibraryViewControls`、`LibraryScale`、`DirectoryActions`、`BackupGuide`。 |
+| 媒体库连接 | `GalleryConnectionActions`、`useGalleryConnection` 管连接，`GalleryTask` 管导入。与 PDF 共用 `ImportMenu`、`ImportProgress`、`LibraryViewControls`、`LibraryScale`、`DirectoryActions`、`BackupGuide`。 |
 | 对象信息 | 资源与任务共用 `ObjectInfoDialog`、`ObjectFieldGrid`、`ObjectFacts` 和 `ObjectRelationsPanel`。 |
 | 对象选择 | `ObjectPicker` 共用搜索、分类和键盘导航，命令限全局模式。`ObjectCard` 复用笔记卡片，`CanvasMiniature` 共用白板缩略图，`EdgeEnds` 共用连线端点。 |
-| 图库选择 | `MediaPickerGrid` 按容器分页，共用 `PageControls`、`MonthJump`。 |
+| 媒体库选择 | `MediaPickerGrid` 按容器分页，共用 `PageControls`、`MonthJump`。 |
 | 正文引用 | `ObjectReferences` 共用读写展示，右键切换或移除。无根字段开启 `allowObjects`。`ToolbarPropertiesButton` 统一打开属性，行右键解绑。挑战参考用 `RelatedCard`、`RelationRow` 和 `filesOnly`。 |
 | 全局搜索 | `ObjectPickerModal` 复用 `Modal`、`SearchInput` 和 `SearchResultRow`。类型用 `NavItem`，正文不足 600px 用分组 `SelectButton`。库内筛选用 `AppToolbar` 的 `search`。 |
-| 资料库/复合 | `CollectionDetail`、`DragPreview`。异常页使用 `CatalogIssues`、`MaintenanceReport`、`DataIssueIndicator`、`DataIssueDetails`。 |
+| 资料库/复合 | `CollectionDetail`/`DragPreview`/`CatalogIssues`/`MaintenanceReport`/`DataIssueIndicator`/`DataIssueDetails`/`IssueHint`/`IssueFilePlaceholder`。 |
 | 搜索结果行 | `SearchResultRow` 复用 `ItemRow` 和 `SearchHighlight` 展示图标、标题、路径或摘要，主题色高亮字面命中。全局搜索与白板目标选择共用 `useSearchNavigation` 处理分类切换、方向键与回车。 |
 | 滑杆 | `Slider` 拖动预览，释放提交。设置页由 `settings/controls` 继续导出。 |
 
 - `SelectButton iconOnly` 收起仅显图标，菜单按内容定宽。
 - **选值一律 `SelectButton`**（多选用 `multiple` + `values` / `onChangeMany`，菜单展开并打勾，`emptyLabel` 清空）：不要用 `Button` + `DropdownMenu` 手拼下拉；`DropdownMenu` 只做自定义动作 / 排序菜单，允许文件登记在 `scripts/ai/lib/reuse.mjs`，新文件会被 `docs:check` 拦下。
 - **`SectionCard` 的标题与底色**：外框用 `rounded-control`，44px 标题栏用 `--font-display`，计数保留界面字体。`tintColor` 默认只染标题栏，右侧铺 6% 透明度枝叶纹，不随标题长度变化；无配色无纹样。`tintScope="full"` 用于整卡淡色摘要，`showHeader={false}` 隐藏标题栏。`accent` 仍用于单卡激活强调。
-- `SegmentedToggle` 放在卡片外，卡片标题栏与正文均禁用。用 `label` 常显筛选范围，文字混合主题强调色与弱化文字色。全页独立筛选优先放工具栏 `trailing` 槽位，搜索范围紧邻搜索框，区块筛选放在相应列表上方的卡片外区域。`SegmentedToggle` 与 `ChipTabs` 的选中色块在选项间滑动，减少动态效果时立即定位。
+- `SegmentedToggle` 放在卡片外，卡片标题栏与正文均禁用。用 `label` 常显筛选范围，文字混合主题强调色与弱化文字色。全页筛选优先放工具栏 `trailing`，搜索范围紧邻搜索框，区块筛选放在相应列表上方的卡片外区域。`SegmentedToggle` 与 `ChipTabs` 的选中色块在选项间滑动，减少动态效果时立即定位。
 - `DropdownMenu` / `SelectButton` 的菜单由 `DropdownMenu` 按视口剩余高度封顶并滚动（与 `ContextMenu` 同一套「放得下→翻转→两侧都不够→取空间大的一侧滚动」逻辑）；长选项用 `min-w-0 break-words` 换行，调用点不要手写 `max-h-*` / `truncate`。`matchWidth` 时菜单宽度跟随触发器；菜单项由 `DropdownMenuItem` 统一行高。
 
 ### Modal 的三种容器
@@ -94,7 +94,7 @@
 |---|---|---|---|
 | **快速** | 确认、单输入、≤4 个短字段 | `sm` 400 / `md` 520（未传 420） | 任务、预估、补实际、结算、赛季结束、证据、Prompt / Rename / Confirm |
 | **结构化** | 多字段但以短输入为主，填完即走 | `lg` 600（必要时 `width="680px"`） | 能力编辑、赛季编辑、挑战编辑、校准、资源新增/编辑、作品添加/编辑 |
-| **媒体** | 自绘舞台 | `variant="media"` | `ImageViewer`、`MediaPlayer`、`GalleryViewer` 共用 `MediaViewerStage`、`useMediaFullscreen`、`useMediaControls`。图库、引用和播放器用 `AudioCover` 显示内嵌封面或音符占位 |
+| **媒体** | 自绘舞台 | `variant="media"` | `ImageViewer`、`MediaPlayer`、`GalleryViewer` 共用 `MediaViewerStage`、`useMediaFullscreen`、`useMediaControls`。媒体库、引用和播放器用 `AudioCover` 显示封面或音符占位 |
 
 能力、挑战、作品详情使用模块内独立页，复用 `GrowthDetailLayout`，长正文随页面滚动。表单和确认操作继续使用弹窗。
 
@@ -275,7 +275,7 @@
 - **快捷键**：在 `src/shared/shortcuts.ts` 注册动作，`useGlobalShortcuts` 分发；同时在 `ShortcutsSection.tsx` 加一行。
 - **拖拽**：一律 dnd-kit；同列表排序 `SortableList`（`direction="vertical" | "horizontal"`，横向用于可滚动图片条、标签栏）；拖拽遮罩默认用 `DragPreview` 行样式，胶囊条 `overlayShape="pill"`、图片瓦片 `"card"`（卡圆角 + 裁剪），布局 class 走 `overlayClassName`，`dropAnimation={false}` 关回落动画；跨区 `DndContext` + `SortableContext`；点击与拖拽共存加 `useDragClickGuard`。资料库拖放高亮、选中封面与焦点环复用 `SelectionCheck.tsx` 的 `DROP_TARGET_CLASSES` / `DROP_TARGET_INSET_CLASSES` / `SELECTED_COVER_CLASSES` / `CARD_FOCUS_CLASSES`。
 - **资料库收藏集**：笔记 / PDF都只能属于一个收藏集（否则未分组）；文案与批量动作统一为「移动到收藏集 / 移出收藏集 / 删除」，不要出现「加入收藏集」。新增来源必须同时做读取归一化与写入移动语义。
-- `RetryNotice` 用于局部读取或刷新失败，说明哪部分内容受影响并提供重试。首载整页失败用 `EmptyState` 配合重试按钮。异步列表首载 `Skeleton`；空态 `EmptyState`；刷新保留旧数据。
+- `RetryNotice` 用于局部读取或刷新失败，说明影响并提供重试。异步列表首载 `Skeleton`；空态 `EmptyState`；刷新保留旧数据。页面级空态见 [renderer](../architecture/renderer.md#异步与交互模式)。
 - **i18n**：`useT()` + `i18n/zh.ts` / `en.ts` 双份；参数用 `.replace("{count}", …)`；禁止硬编码界面文字。
 - **主题**：`useTheme()` 读 `themeId/mode/resolvedMode/pinned/setTheme/setMode`；新增主题只在 `src/shared/themes.ts` 用 `theme()` 加数据（单模式、种子推导、覆盖、`fx` 装饰层见 [design/theme-authoring](../design/theme-authoring.md)）。
 

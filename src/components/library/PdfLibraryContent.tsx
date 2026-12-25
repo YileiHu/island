@@ -103,7 +103,7 @@ export default function PdfLibraryContent({
   const {imports,catalog}=useLibraryData();
   const importItems = useImportItems();
   const source=catalog.source("pdf");
-  const {run,label}=useCatalogActions(source);
+  const {run}=useCatalogActions(source);
   const issues=useIssueDialogs(source);
   const {onContextMenu}=useContextMenu();
   const [editing,setEditing]=useState<string>();
@@ -145,7 +145,7 @@ export default function PdfLibraryContent({
     const doc=files.get(relKey(row.relative));
     if(row.availability==="present" && doc)displayed.push(doc);
   }
-  const importMenu = (toolbar = false) => <ImportMenu toolbar={toolbar} disabled={imports.busy || !cols.loaded}
+  const importMenu = (toolbar = false) => <ImportMenu toolbar={toolbar} label={t["root.importPdfs"]} disabled={imports.busy || !cols.loaded}
     choose={mode => void imports.prepare(mode, selectedCollection ?? undefined)} />;
   const rescan = () => { void pdf.rescan().catch(error => showToast(t[error?.message === "PDF_SCAN_INCOMPLETE" ? "maintenance.partial" : "pdf.rescanFailed"], "error")); };
 
@@ -346,20 +346,16 @@ export default function PdfLibraryContent({
       <EmptyState
         size="module"
         fill
-        icon={<DataIssueIndicator reason="offline" iconOnly size={28} />}
+        icon={<DataIssueIndicator reason="offline" iconOnly size={32} />}
         title={t["pdf.repoMissing"]}
         description={t["root.folderUnreadable"].replace("{path}", pdf.repoPath || "PDFs")}
-        actions={<>
-          <Button variant="primary" size="sm" onClick={rescan}>
-            <RefreshCw size={15} />
-            {t["pdf.retry"]}
-          </Button>
-        </>}
+        cta={{ label: t["pdf.rescan"], onClick: rescan, icon: <RefreshCw size={14} /> }}
       />
     );
   }
 
-  if((queryFailed || source?.state==="incomplete") && rows.length===0)return <EmptyState fill size="module" title={t["issue.incomplete"]}
+  if((queryFailed || source?.state==="incomplete") && rows.length===0)return <EmptyState fill size="module"
+    icon={<DataIssueIndicator reason="incomplete" iconOnly size={32} />} title={t["issue.incomplete"]}
     cta={{label:t["maintenance.retry"],onClick:()=>{catalog.reload();rescan();}}}/>;
   const coverWidth = display.scale * .75;
   const cells = mode === "list" ? listCells(
@@ -399,7 +395,6 @@ export default function PdfLibraryContent({
       const doc=files.get(relKey(row.relative));
       if(row.availability==="present" && doc)items.push(doc);
       else items.push({key:row.key.resourceId,placeholder:<PdfIssuePlaceholder row={row} display={display} listCells={cells}
-        origin={!current ? label(row.owner) : undefined}
         collection={owners.get(relKey(row.relative))} activeCollection={!!selectedCollection}
         menuItems={issues.menus(row)} onInspect={()=>issues.inspect(row)} />});
     }
@@ -440,7 +435,6 @@ export default function PdfLibraryContent({
           scrollRef={gridScrollRef}
           columns={columns} onWidth={setWidth} listCells={cells} display={display}
           owners={owners} documents={displayed} sections={sections}
-          origin={doc=>{const row=entries.get(relKey(doc.relPath));return !current?label(row?.owner??null):undefined;}}
           collections={cols.collections}
           activeCollection={selectedCollection}
           loading={pdf.scanning||catalogLoading}
@@ -452,7 +446,7 @@ export default function PdfLibraryContent({
           emptyState={
             <EmptyState
               size="module" fill
-              icon={<BookOpen size={36} strokeWidth={1.4} className="text-[var(--accent-text)]" />}
+              icon={<BookOpen size={32} className="text-faint" />}
               title={title}
               description={pdf.search.trim() ? t["global.empty"] : selectedCollection ? t["pdf.emptyCollection"] : t["pdf.emptyRepo"]}
               cta={pdf.search.trim()

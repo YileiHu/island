@@ -12,14 +12,19 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import { ObjectFacts } from "../components/ObjectInfoDialog";
 import Button from "../components/Button";
 import MaintenanceReport from "../components/MaintenanceReport";
-import { DataIssueDetails } from "../components/DataIssueIndicator";
+import { DataIssueDetails, IssueHint } from "../components/DataIssueIndicator";
 import { FolderPathField, SettingBlock } from "../components/settings/controls";
+import CollectionLabel from "../components/CollectionLabel";
+import { useLibraryData } from "../components/library/LibraryDataProvider";
 import { librarySourceIcon } from "./librarySources";
 
-type Item = Pick<GalleryTile, "id" | "issue" | "title">;
+type Item = Pick<GalleryTile, "id" | "issue" | "title"> & {
+  collectionName?: string; collectionColor?: string;
+};
 
 export function useGalleryMaintenance(session: string, selection: { exit: () => void; isSelected: (id: string) => boolean; toggle: (id: string) => void }) {
   const { t, lang } = useT();
+  const { gallery } = useLibraryData();
   const toast = useToast();
   const [failures, setFailures] = useState<GalleryFailure[]>([]);
   const [busy, setBusy] = useState(false);
@@ -87,12 +92,15 @@ export function useGalleryMaintenance(session: string, selection: { exit: () => 
     return menuGroups(leading, items, links);
   }
   const path = asset?.filePath;
+  const category = asset?.collection ? gallery.collections.find(item => item.id === asset.collection) : undefined;
+  const collectionLabel = category ? { name: category.name, color: category.color }
+    : detail?.collectionName ? { name: detail.collectionName, color: detail.collectionColor } : undefined;
   const dialogs = <>
     {!!failures.length && <MaintenanceReport rows={failures.map(row => {
       const id = row.assetId;
       return { ...row, retry: id ? () => {
         void run("recheck", [id], failures.filter(item => item !== row));
-      } : undefined };
+      } : undefined, title: row.name, icon: librarySourceIcon("gallery") };
     })} onClose={() => setFailures([])} />}
     {detail?.issue && <DataIssueDetails reason={detail.issue} title={detail.title} icon={librarySourceIcon("gallery")} onClose={() => setDetail(undefined)} busy={busy}
       recheck={() => void run("recheck", [detail.id])} actions={(canReveal(detail) || detail.issue === "missing") && <>
@@ -100,6 +108,7 @@ export function useGalleryMaintenance(session: string, selection: { exit: () => 
         {detail.issue === "missing" && <Button variant="primary" size="sm" disabled={busy}
           onClick={() => void run("repair", [detail.id])}>{t["gallery.repair"]}</Button>}
       </>}>
+        <IssueHint reason={detail.issue} hint={t[detail.issue === "missing" ? "gallery.repairHint" : canReveal(detail) ? "gallery.changedHint" : "gallery.accessHint"]}/>
         <SettingBlock label={t["properties.path"]}>
           <FolderPathField placeholder="—" value={path ?? detail.title}
             actions={path && <Button variant="ghost" size="icon-sm" disabled={busy} title={t["properties.copy"]}
@@ -107,6 +116,10 @@ export function useGalleryMaintenance(session: string, selection: { exit: () => 
                 .then(() => toast(t["properties.copied"]))
                 .catch(() => toast(t["menu.clipboardFailed"], "error"))}><Copy size={16} /></Button>} />
         </SettingBlock>
+        {(asset || detail.collectionName) && <SettingBlock label={t["properties.owner"]}>
+          {collectionLabel ? <CollectionLabel collection={collectionLabel}/>
+            : <span className="text-body text-tertiary">{t["catalog.outside"]}</span>}
+        </SettingBlock>}
         {asset && <ObjectFacts title={t["properties.facts"]} facts={[
           [t["properties.type"], `${asset.format.toUpperCase()} ${t[`gallery.${asset.kind}`]}`],
           [t["gallery.recordedBytes"], formatFileSize(asset.bytes)],
@@ -115,9 +128,6 @@ export function useGalleryMaintenance(session: string, selection: { exit: () => 
           [t["properties.original"], asset.original !== asset.filename ? asset.original : null],
           [t["gallery.importedAt"], new Date(asset.importedAt).toLocaleString(lang)],
         ]} />}
-        <p className="text-control leading-relaxed text-secondary">
-          {t[detail.issue === "missing" ? "gallery.repairHint" : canReveal(detail) ? "gallery.changedHint" : "gallery.accessHint"]}
-        </p>
     </DataIssueDetails>}
     <ConfirmDialog open={forget.length > 0} title={t["gallery.forget"]} confirmLabel={t["gallery.forget"]}
       message={t["gallery.forgetConfirm"].replace("{count}", String(forget.length))}

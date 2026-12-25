@@ -32,7 +32,7 @@
 | 想改什么 | 先读 | 主要文件 |
 |---|---|---|
 | 主导航、模块路由、应用外壳 | [renderer](architecture/renderer.md) | `src/App.tsx`、`src/components/AppSidebar.tsx` |
-| 对象系统轻量化、外置图库与附件边界 | [最终实施计划](design/object-media-plan.md)、[图库授权](architecture/main-process.md#外置图库) | [图库格式与备份](architecture/data-model.md#图库数据库)，[首次导入验收](design/object-media-plan.md#首次导入与验收)，图库入口 `electron/gallery.ts` |
+| 对象系统轻量化、外置媒体库与附件边界 | [最终实施计划](design/object-media-plan.md)、[媒体库授权](architecture/main-process.md#外置媒体库) | [媒体库格式与备份](architecture/data-model.md#媒体库数据库)，[首次导入验收](design/object-media-plan.md#首次导入与验收)，媒体库入口 `electron/gallery.ts` |
 | 对象身份、能力与视图的现状和改进顺序 | [对象系统设计复核](design/object-system-review.md) | v3.1.0 代码基线、同类产品对照、分步验收 |
 | 统一对象体系、跨分区引用与关联（原分阶段设计） | [对象、内容、关系与视图](design/unified-objects.md) | [前五阶段总结与手动验收](guides/unified-objects-acceptance.md) |
 | 统一数据目录、旧库迁移、复制换机 | [单一数据目录重构方案](design/single-data-root.md) | [阶段 0 基线](design/single-data-root-baseline.md)、阶段 1–4 开发手验 |

@@ -5,7 +5,7 @@ import { GALLERY_SORT_DIRECTION, groups, readOrder, sorts } from "./galleryLayou
 import LibrarySortMenu from "./LibrarySortMenu";
 import { Copy, Download, Play, Calendar, CalendarDays, CalendarRange, Eye,
   Rows3,
-  Images, Star, StarOff, Unplug, Trash2 } from "lucide-react";
+  Images, Star, StarOff, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { collectionBatchActions, collectionMenuItems } from "../../lib/collectionMenu";
@@ -25,6 +25,7 @@ import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
+import DataIssueIndicator from "../DataIssueIndicator";
 
 import GalleryConnectionActions from "../GalleryConnectionActions";
 import MonthJump from "../MonthJump";
@@ -69,18 +70,19 @@ export default function GalleryLibrary() {
   if (!session || !galleryId) {
     const offline = !!state.registration;
     const broken = state.issue === "registration";
-    return <div className="flex-1"><EmptyState size="module" fill icon={offline ? <Unplug /> : <Images />}
+    return <div className="flex h-full min-w-0 flex-1 flex-col"><EmptyState size="module" fill icon={offline ? <DataIssueIndicator reason={broken ? "invalid" : "offline"} iconOnly size={32} /> : <Images size={32} className="text-faint" />}
       title={offline ? t["gallery.unavailable"] : t["gallery.library"]}
       description={<>
         {state.registration && <span className="mb-1 block select-text break-all">{state.registration.root}</span>}
         {state.issue ? t[`gallery.${state.issue}`] : t["gallery.intro"]}
       </>}
-      actions={<div className="flex flex-col items-center gap-2">
+      actions={<>
         {!broken && <GalleryConnectionActions connection={gallery.connection} mode={offline ? "offline" : "new"} />}
-        {(offline || broken) && <Button variant="ghost" disabled={!!gallery.connection.pending} onClick={manage}>{t["nav.settings"]}</Button>}
-      </div>} /></div>;
+        {(offline || broken) && <Button variant="ghost" disabled={!!gallery.connection.pending} onClick={manage}>{t["settings.open"]}</Button>}
+      </>} /></div>;
   }
-  if (gallery.failure) return <EmptyState size="module" fill text={t["gallery.operationFailed"]}
+  if (gallery.failure) return <EmptyState size="module" fill icon={<DataIssueIndicator reason="unreadable" iconOnly size={32} />}
+    title={t["gallery.loadFailedTitle"]} description={t["gallery.operationFailed"]}
     cta={{ label: t["gallery.retry"], onClick: gallery.retry }} />;
   if (!loaded || locateMedia) return <SkeletonRows count={5} />;
   return <Browser key={session} session={session} galleryId={galleryId}
@@ -264,8 +266,9 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
   useToolbarContribution("module:library", toolbar);
   const targets = useMemo(() => gallery.collections.filter(item => item.id !== selected?.id), [gallery.collections, selected]);
 
-  if (error && !data) return <EmptyState size="module" fill text={t["gallery.operationFailed"]}
-    cta={{ label: t[view ? "gallery.retry" : "nav.settings"], onClick: view ? () => void load(initialQuery) : manage }} />;
+  if (error && !data) return <EmptyState size="module" fill icon={<DataIssueIndicator reason="unreadable" iconOnly size={32} />}
+    title={t["gallery.loadFailedTitle"]} description={t["gallery.operationFailed"]}
+    cta={{ label: t[view ? "gallery.retry" : "settings.open"], onClick: view ? () => void load(initialQuery) : manage }} />;
   if (!data || !view) return <SkeletonRows count={5} />;
   const { pages, page, limit, total } = data;
   const searching = !!query.search;
@@ -360,12 +363,12 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
     <div inert={switching || maintenance.busy} aria-busy={switching || maintenance.busy} className="flex min-h-0 min-w-0 flex-1 flex-col pb-3">
       {maintenance.busy && <p role="status" className="text-center text-caption text-secondary">{t["gallery.maintaining"]}</p>}
       {!total ? <EmptyState size="module" fill title={selected?.name ?? t["gallery.allMedia"]}
-        icon={<Images size={36} strokeWidth={1.4} className="text-[var(--accent-text)]" />} description={searching ? t["global.empty"] : filtered ? t["gallery.noMatches"] : selected ? t["gallery.emptyCollection"] : t["gallery.emptyLibrary"]}
+        icon={<Images size={32} className="text-faint" />} description={searching ? t["global.empty"] : filtered ? t["gallery.noMatches"] : selected ? t["gallery.emptyCollection"] : t["gallery.emptyLibrary"]}
         cta={searching ? { label: t["library.clearSearch"], onClick: clearSearch }
           : filtered ? { label: t["gallery.clear"], onClick: () => { setSearch(""); void load({ ...initialQuery, sort: query.sort, group: query.group, ascending: query.ascending }); } }
           : undefined}
-        actions={!filtered && !blocked && !inBackground
-          ? <ImportMenu disabled={blocked} choose={mode => media(mode, selected ?? undefined)} /> : undefined} /> :
+        actions={!filtered
+          ? <ImportMenu label={t["gallery.importMedia"]} disabled={blocked} choose={mode => media(mode, selected ?? undefined)} /> : undefined} /> :
         <GalleryGrid query={loadedQuery} sortBy={sortBy} onWidth={setGridWidth} viewing={current?.id} mode={mode} display={display} group={loadedQuery.group ?? "month"}
           dragDisabled={!!search.trim() || loadedQuery.month !== "" || loadedQuery.filter !== "all" || loadedQuery.starredOnly}
           galleryId={galleryId} scroll={scroll} view={view} items={data.assets} itemKeys={keys} selection={selection}

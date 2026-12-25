@@ -112,7 +112,7 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
 
   if (!loaded) return <SkeletonRows count={7} className="p-2" />;
   if (!data) return (
-    <EmptyState size="module" fill icon={<Sprout size={32} />} title={t["nav.growth"]}
+    <EmptyState size="module" fill icon={<Sprout size={32} className="text-faint" />} title={t["nav.growth"]}
       description={t["growth.loadFailed"]} cta={{ label: t["vault.retry"], onClick: retry }} />
   );
   return (

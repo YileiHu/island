@@ -42,7 +42,6 @@ import {
 import { seasonQuarterOf, type SeasonQuarter } from "../../shared/seasonQuarter";
 import { readDiaryArchive, writeDiaryArchive } from "../../lib/diaryCache";
 import { ChronicleHeatmap } from "./GrowthDiaryHeatmap";
-import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import GrowthRadar, { type RadarAxis } from "./GrowthRadar";
 import GrowthSeasonRankTile, { GrowthSeasonSlotPlaceholder } from "./GrowthSeasonRankTile";
 import { ChapterMark } from "../DiamondRule";
@@ -285,8 +284,8 @@ function ChronicleEventsCard({
       ) : groups.length === 0 ? (
         <div className="flex h-full min-h-[120px] items-center justify-center p-2">
           <Button variant="secondary" size="sm" onClick={onAddEntry}>
-            <Plus size={13} />
-            {t["growth.chronicle.addFirstEntry"]}
+            <Plus size={14} />
+            {t["growth.chronicle.addEntry"]}
           </Button>
         </div>
       ) : (
@@ -868,7 +867,7 @@ export default function GrowthChronicleView({
       <EmptyState
         size="module"
         fill
-        icon={<NotebookText size={36} className="text-warning" />}
+        icon={<NotebookText size={32} className="text-warning" />}
         title={t["growth.view.chronicle"]}
         description={t["growth.timelineFailed"]}
         cta={{ label: t["vault.retry"], onClick: retryTimeline }}
@@ -878,7 +877,7 @@ export default function GrowthChronicleView({
 
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable]">
-      <div ref={contentRef} className="mx-auto min-h-full max-w-screen-2xl">
+      <div ref={contentRef} className={`mx-auto min-h-full max-w-screen-2xl ${isBlank ? "flex flex-col" : ""}`}>
         {timelineFailed && (
           <RetryNotice variant="soft" message={t["growth.timelineFailed"]} onRetry={retryTimeline} />
         )}
@@ -888,13 +887,14 @@ export default function GrowthChronicleView({
             <Skeleton className="h-32 w-full" />
           </div>
         ) : isBlank ? (
-          <GrowthEmptyGuide
-            center
-            icon={<Sprout size={24} />}
-            eyebrow={t["growth.guide.eyebrow"]}
+          <EmptyState
+            size="module"
+            fill
+            icon={<Sprout size={32} className="text-faint" />}
             title={t["growth.guide.chronicleTitle"]}
-            primary={{
-              label: t["growth.chronicle.addFirstEntry"],
+            description={t["growth.guide.chronicleHint"]}
+            cta={{
+              label: t["growth.chronicle.addEntry"],
               onClick: () => {
                 const targetYear = year ?? new Date().getFullYear();
                 setYear(targetYear);

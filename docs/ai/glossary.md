@@ -8,6 +8,7 @@
 |---|---|---|
 | 仓库 / 资料库 | `LibraryView` / module `library` | `src/components/library/LibraryView.tsx` |
 | 养成 / 成长 | `GrowthView` / module `growth` | `src/components/growth/GrowthView.tsx` |
+| 媒体库（原图库） | `gallery` / `galleryId` / `ISGL` | `electron/gallery.ts`、`src/components/library/GalleryLibrary.tsx` |
 | 资料库来源 | `LibraryRef`（`note` / `canvas` / `pdf`） | `src/lib/workspace/types.ts` |
 | 资料库分组 | `LibraryGroup` / `libraryGroups.ts` | `src/components/library/libraryGroups.ts` |
 | 分组行 / 卡片 / 对话框 | `GroupNavRow` / `SectionCard` / `CollectionDialogs` | `src/components/library/` |

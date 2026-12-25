@@ -1,9 +1,10 @@
 import { preloadOnHover } from "../lib/documentPreload";
 import { useCallback, useLayoutEffect, useRef, useState, useMemo, type ReactNode } from "react";
-import DataIssueIndicator from "./DataIssueIndicator";
+import DataIssueIndicator, { IssueDot } from "./DataIssueIndicator";
 import { sortableInsertion } from "../lib/sortableInsertion";
 import DragPreview from "./DragPreview";
 import EmptyState from "./EmptyState";
+import { FileText } from "lucide-react";
 import { noteDocId } from "../lib/workspace/types";
 import OpenDocumentBadge from "./OpenDocumentBadge";
 import ItemRow from "./ItemRow";
@@ -51,6 +52,7 @@ interface GroupView {
 }
 
 interface Props {
+  title?: string;
   groups: GroupView[];
   revealGroup?: { id: string | null } | null;
   ungroupedNotes: NoteInfo[];
@@ -261,7 +263,7 @@ function SortableNoteRow({
         event.stopPropagation();
         onNoteContextMenu(event, note, groupId);
       }}
-      title={note.title}
+      title={note.missing ? <span className="flex min-w-0 items-center gap-1.5"><IssueDot /><span className="truncate">{note.title}</span></span> : note.title}
     />
   );
 }
@@ -287,6 +289,7 @@ function DragOverlayGroup({ group, color }: { group: GroupView; color: PaletteCo
 // ---- Main Component ----
 
 export default function CollectionDetail({
+  title,
   groups,
   revealGroup,
   ungroupedNotes,
@@ -429,8 +432,14 @@ export default function CollectionDetail({
   const totalNotes = ungroupedNotes.length + groups.reduce((s, g) => s + g.notes.length, 0);
   if (totalNotes === 0 && groups.length === 0) {
     return (
-      <div className="flex-1">
-        <EmptyState size="module" text={t["collections.noNotes"]} />
+      <div className="flex h-full flex-col">
+        <EmptyState
+          size="module"
+          fill
+          icon={<FileText size={32} className="text-faint" />}
+          title={title}
+          description={t["collections.noNotes"]}
+        />
       </div>
     );
   }

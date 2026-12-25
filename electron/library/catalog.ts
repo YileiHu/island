@@ -33,6 +33,7 @@ export class Catalog {
   readonly session=randomUUID();
   private sources:Repository[]=[];
   private states=new Map<string,CatalogState>();
+  private errors=new Map<string,string>();
   private epoch=new Map<string,number>();
   private scans=new Map<string,Promise<number>>();
   private again=new Set<string>();
@@ -206,6 +207,7 @@ export class Catalog {
     this.checked.clear();
     this.scanned.clear();
     this.states.clear();
+    this.errors.clear();
     this.sources=this.db.transaction(()=>repositories(this.db,this.root,true))();
     const registered=new Set(this.sources.map(r=>r.repoId));
     this.db.transaction(()=>{
@@ -260,7 +262,8 @@ export class Catalog {
         LEFT JOIN totals ON totals.id=collection_id WHERE repo_id=? GROUP BY collection_id ORDER BY position,collection_id`)
         .all(r.repoId,r.repoId) as CatalogSource["nodes"];
       out.push({session:this.session,kind:r.kind,root:r.root,repoId:r.repoId,datasetId:this.root.datasetId,...info,nodes,
-        state:this.states.get(r.repoId)??"checking"});
+        state:this.states.get(r.repoId)??"checking",
+        error:this.states.get(r.repoId)==="incomplete"?this.errors.get(r.repoId):undefined});
     }
     return out;
   }
@@ -379,12 +382,16 @@ export class Catalog {
         if(changes.length)this.scanned.set(id,fresh);
         for(const row of rows)this.checked.delete(row.id);
         this.dirty.delete(id);
+        this.errors.delete(id);
         this.states.set(id,"ready");
         if(first||changes.length) this.notify();
       } while(this.again.has(id) && !this.closed);
       return applied;
     }).catch(error=>{
-      if(this.sources.includes(r))this.states.set(id,"incomplete");
+      if(this.sources.includes(r)){
+        this.states.set(id,"incomplete");
+        this.errors.set(id,error instanceof Error?error.message:String(error));
+      }
       for(const [resource,repo] of this.checked)if(repo===r)this.checked.delete(resource);
       if(!this.closed)this.notify();throw error;
     }).finally(()=>{this.scans.delete(id);});

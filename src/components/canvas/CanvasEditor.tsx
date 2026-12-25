@@ -156,7 +156,6 @@ interface Props {
   splitOpen: boolean;
   onToggleSplit: () => void;
   toolbarTitle: React.ReactNode;
-  onBackToLibrary: () => void;
   onClose: () => void;
   onRenamed: (path: string, title: string) => void;
 }
@@ -180,7 +179,6 @@ export default function CanvasEditor({
   splitOpen,
   onToggleSplit,
   toolbarTitle,
-  onBackToLibrary,
   onClose,
   onRenamed,
 }: Props) {
@@ -1437,9 +1435,6 @@ export default function CanvasEditor({
           description={status === "missing" ? t["canvas.missing"] : t["canvas.loadFailed"]}
           actions={<>
             {!dirty && <Button size="sm" onClick={() => void load()}>{t["maintenance.recheck"]}</Button>}
-            <Button variant="soft" size="sm" onClick={onBackToLibrary}>
-              {t["workspace.backToLibrary"]}
-            </Button>
             <Button variant="ghost" size="sm" onClick={onClose}>
               {t["editor.closeTab"]}
             </Button>

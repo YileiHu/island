@@ -649,7 +649,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
             size="module"
             icon={<BookOpen size={32} className="text-faint" />}
             title={t["growth.diary.loadFailed"]}
-            actions={<Button variant="soft" size="sm" onClick={refresh}>{t["growth.diary.retry"]}</Button>}
+            cta={{ label: t["growth.diary.retry"], onClick: refresh }}
           />
         ) : contentPending ? (
           showBlockingSkeleton ? (
@@ -665,11 +665,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
             icon={<BookOpen size={32} className="text-faint" />}
             title={t["growth.diary.archiveEmpty"]}
             description={t["growth.diary.archiveEmptyHint"]}
-            actions={(
-              <Button variant="primary" size="sm" onClick={onOpenToday}>
-                {t["growth.diary.goToday"]}
-              </Button>
-            )}
+            cta={{ label: t["growth.diary.goToday"], onClick: onOpenToday }}
           />
         ) : (
           <div key={visibleYear} className="motion-fade">

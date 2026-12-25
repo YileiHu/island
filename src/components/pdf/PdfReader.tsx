@@ -38,7 +38,6 @@ interface Props {
   splitOpen: boolean;
   onToggleSplit: () => void;
   toolbarTitle: React.ReactNode;
-  onBackToLibrary: () => void;
   onClose: () => void;
   onShowInFolder: () => void;
 }
@@ -102,7 +101,6 @@ export default function PdfReader({
   splitOpen,
   onToggleSplit,
   toolbarTitle,
-  onBackToLibrary,
   onClose,
   onShowInFolder,
 }: Props) {
@@ -459,9 +457,6 @@ export default function PdfReader({
             <Button variant="soft" size="sm" onClick={onShowInFolder}>
               <FolderOpen size={14} />
               {t["pdf.showInFolder"]}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={onBackToLibrary}>
-              {t["workspace.backToLibrary"]}
             </Button>
           </>}
         />

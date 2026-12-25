@@ -66,6 +66,7 @@ import DisplayTitle from "../components/DisplayTitle";
 import GrowthGradeMark from "../components/growth/GrowthGradeMark";
 import DashedCard from "../components/DashedCard";
 import EmptyState from "../components/EmptyState";
+import { IssueHint } from "../components/DataIssueIndicator";
 import { Skeleton, SkeletonRows } from "../components/Skeleton";
 import Spinner from "../components/Spinner";
 import Modal from "../components/Modal";
@@ -823,6 +824,12 @@ function RowGallery() {
               description="撑满父容器并垂直居中。"
             />
           </div>
+        </div>
+      </Sample>
+
+      <Sample name="IssueHint · 异常原因与建议">
+        <div className="max-w-xl">
+          <IssueHint reason="missing" extraReasons={["changed"]} hint="可将文件恢复到原路径后重新检查。" />
         </div>
       </Sample>
 

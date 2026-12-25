@@ -30,7 +30,7 @@
 | [CreateGroupModal.tsx](../../src/components/CreateGroupModal.tsx) | `CreateGroupModal` |
 | [CreateNoteModal.tsx](../../src/components/CreateNoteModal.tsx) | `CreateNoteModal` |
 | [DashedCard.tsx](../../src/components/DashedCard.tsx) | `DashedCard` |
-| [DataIssueIndicator.tsx](../../src/components/DataIssueIndicator.tsx) | `DataIssueDetails`, `DataIssueIndicator` |
+| [DataIssueIndicator.tsx](../../src/components/DataIssueIndicator.tsx) | `DataIssueDetails`, `DataIssueIndicator`, `IssueDot`, `IssueHint` |
 | [DateCalendar.tsx](../../src/components/DateCalendar.tsx) | `DateCalendar` |
 | [DateField.tsx](../../src/components/DateField.tsx) | `DateField` |
 | [DiamondRule.tsx](../../src/components/DiamondRule.tsx) | `ChapterMark`, `DiamondRule` |
@@ -53,6 +53,7 @@
 | [ImportProgress.tsx](../../src/components/ImportProgress.tsx) | `ImportProgress` |
 | [Input.tsx](../../src/components/Input.tsx) | `CONTROL_CLASSES`, `Input`, `Textarea` |
 | [IslandHorizon.tsx](../../src/components/IslandHorizon.tsx) | `IslandHorizon` |
+| [IssueFilePlaceholder.tsx](../../src/components/IssueFilePlaceholder.tsx) | `IssueFilePlaceholder` |
 | [ItemRow.tsx](../../src/components/ItemRow.tsx) | `ItemRow` |
 | [MaintenanceReport.tsx](../../src/components/MaintenanceReport.tsx) | `MaintenanceReport`, `ReportDetails`, `ReportRow`, `useIssueMenu` |
 | [MarkdownEditorField.tsx](../../src/components/MarkdownEditorField.tsx) | `MarkdownEditorField`, `MarkdownEditorHandle` |
@@ -131,7 +132,7 @@
 | [collectionMenu.tsx](../../src/lib/collectionMenu.tsx) | `collectionBatchActions`, `collectionMenuItems` |
 | [collectionOps.ts](../../src/lib/collectionOps.ts) | `deleteById`, `insertAt`, `moveItem`, `renameById` |
 | [colors.ts](../../src/lib/colors.ts) | `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `collectionColor`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor` |
-| [dataIssues.ts](../../src/lib/dataIssues.ts) | `issueKind`, `issueTone`, `readIssue` |
+| [dataIssues.ts](../../src/lib/dataIssues.ts) | `issueDisplayReason`, `issueKind`, `issueTone`, `readIssue` |
 | [dates.ts](../../src/lib/dates.ts) | `addDays`, `dateKey`, `dateKeySpan`, `dateLabel`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange` |
 | [diaryCache.ts](../../src/lib/diaryCache.ts) | `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView` |
 | [diaryVault.ts](../../src/lib/diaryVault.ts) | `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState` |

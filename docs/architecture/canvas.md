@@ -90,7 +90,7 @@
 关键数据形状（只列关键字段）：
 
 - 节点用 kind 区分 text、object、image，均有独立 ID、几何、颜色和备注。未知节点或非法图片路径禁止回存。
-- 对象节点必须有 target。display 固定为 preview，读取旧 card 时自动转为预览。ObjectCard 沿用笔记的 Reference、EmbedCard 和正文排版，按内容自然定宽高，禁用手动拉伸。嵌套白板仅在预览画面内使用静态缩略图，避免循环嵌套。caption 仅在本白板显示。图库媒体用 v2 URI，放置时 title 留空，在线按需取缩略图，双击进入查看器。旧版可能丢弃未知 URI 节点，含媒体的白板请勿用旧版保存。
+- 对象节点必须有 target。display 固定为 preview，读取旧 card 时自动转为预览。ObjectCard 沿用笔记的 Reference、EmbedCard 和正文排版，按内容自然定宽高，禁用手动拉伸。嵌套白板仅在预览画面内使用静态缩略图，避免循环嵌套。caption 仅在本白板显示。媒体库里的媒体用 v2 URI，放置时 title 留空，在线按需取缩略图，双击进入查看器。旧版可能丢弃未知 URI 节点，含媒体的白板请勿用旧版保存。
 - 图片节点保存 src 和 caption。选图、粘贴和拖放均复制到 Whiteboards/attachments，双击打开 ImageViewer。删除节点保留文件供其他引用和撤销使用。
 - 文字卡片 TextNode：`id`、`text`、`notes`、`color`、`align`（left/center/right）、`valign`（top/middle/bottom）、`fontSize`（默认 14，10–48）、`bold`、`x/y/width/height`（120×44 到 1200×1200）、`manualMinHeight`。
 - 新文字卡片的 `manualMinHeight` 为 null，宽度随内容在 120–420 之间变化，超过后换行增高。拖动手柄后固定宽度，纵向拖动设置最小高度，内容仍可撑高至 1200。预设保留原尺寸。右键「适应内容」恢复自动宽高。

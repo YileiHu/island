@@ -60,7 +60,8 @@ export function useGallerySettings(visible: boolean) {
     title={label("disconnect")} aria-label={label("disconnect")} onClick={() => setDialog("disconnect")}>
     <Unplug size={15} />
   </Button>;
-  const error = issue && <p role="alert" className="text-control text-secondary">{t[`gallery.${issue}`]}</p>;
+  const issueColor = issue === "taskBusy" ? "text-secondary" : "text-danger";
+  const error = issue && <p role="alert" className={`text-control ${issueColor}`}>{t[`gallery.${issue}`]}</p>;
   const location = <div id="settings-gallery" className="scroll-mt-8">
     {!state ? <SkeletonRows count={1} /> : <>
       {registration ? <SettingBlock label={t["gallery.location"]} description={t["gallery.independent"]}>
@@ -74,7 +75,7 @@ export function useGallerySettings(visible: boolean) {
             </Button>}
             {disconnect}
           </>} />
-        {!session && <SettingRow label={t["gallery.restore"]} description={issue && <span role="alert">{t[`gallery.${issue}`]}</span>}>
+        {!session && <SettingRow label={t["gallery.restore"]} description={issue && <span role="alert" className={issueColor}>{t[`gallery.${issue}`]}</span>}>
           <GalleryConnectionActions connection={connection} mode="offline" />
         </SettingRow>}
       </SettingBlock> : issue === "registration" ?

@@ -102,7 +102,7 @@
 - `CreateGroupModal.tsx` — `CreateGroupModal`
 - `CreateNoteModal.tsx` — `CreateNoteModal`
 - `DashedCard.tsx` — `DashedCard`
-- `DataIssueIndicator.tsx` — `DataIssueDetails`, `DataIssueIndicator`
+- `DataIssueIndicator.tsx` — `DataIssueDetails`, `DataIssueIndicator`, `IssueDot`, `IssueHint`
 - `DateCalendar.tsx` — `DateCalendar`
 - `DateField.tsx` — `DateField`
 - `DiamondRule.tsx` — `ChapterMark`, `DiamondRule`
@@ -125,6 +125,7 @@
 - `ImportProgress.tsx` — `ImportProgress`
 - `Input.tsx` — `CONTROL_CLASSES`, `Input`, `Textarea`
 - `IslandHorizon.tsx` — `IslandHorizon`
+- `IssueFilePlaceholder.tsx` — `IssueFilePlaceholder`
 - `ItemRow.tsx` — `ItemRow`
 - `MaintenanceReport.tsx` — `MaintenanceReport`, `ReportDetails`, `ReportRow`, `useIssueMenu`
 - `MarkdownEditorField.tsx` — `MarkdownEditorField`, `MarkdownEditorHandle`
@@ -296,7 +297,6 @@
 - `GrowthDomainBadge.tsx` — `GrowthDomainBadge`
 - `GrowthDomainDistribution.tsx` — `GrowthDomainDistribution`
 - `GrowthDomainModal.tsx` — `GrowthDomainModal`
-- `GrowthEmptyGuide.tsx` — `GrowthEmptyGuide`
 - `GrowthEvidenceModal.tsx` — `GrowthEvidenceModal`
 - `GrowthGradeMark.tsx` — `GRADE_MARK_FONT_FAMILY`, `GRADE_MARK_FONT_WEIGHT`, `GRADE_MARK_TRACKING`, `GrowthGradeMark`, `quietGrade`
 - `GrowthMarkdown.tsx` — `GrowthMarkdown`
@@ -365,7 +365,7 @@
 - `ResourcePropertyFields.tsx` — `OwnerField`, `PropertyDialog`, `PropertyLabel`
 - `SearchLimitHint.tsx` — `SearchLimitHint`
 - `useCanvasGroups.ts` — `useCanvasGroups`
-- `useCatalog.ts` — `useCatalog`, `useCatalogActions`, `useCatalogRows`
+- `useCatalog.ts` — `catalogOwnerParts`, `useCatalog`, `useCatalogActions`, `useCatalogRows`
 - `useGalleryCollections.ts` — `useGalleryCollections`
 - `useLibraryDnd.ts` — `LibraryDragState`, `useLibraryDnd`
 - `useNoteLibrary.ts` — `NoteLibrary`, `noteOwner`, `useNoteLibrary`
@@ -453,7 +453,7 @@
 - `collectionMenu.tsx` — `collectionBatchActions`, `collectionMenuItems`
 - `collectionOps.ts` — `deleteById`, `insertAt`, `moveItem`, `renameById`
 - `colors.ts` — `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `collectionColor`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor`
-- `dataIssues.ts` — `issueKind`, `issueTone`, `readIssue`
+- `dataIssues.ts` — `issueDisplayReason`, `issueKind`, `issueTone`, `readIssue`
 - `dates.ts` — `addDays`, `dateKey`, `dateKeySpan`, `dateLabel`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange`
 - `diaryCache.ts` — `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView`
 - `diaryVault.ts` — `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState`

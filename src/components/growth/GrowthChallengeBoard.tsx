@@ -12,6 +12,7 @@ import {
   Trophy,
 } from "lucide-react";
 import Button from "../Button";
+import EmptyState from "../EmptyState";
 import { ToolbarPropertiesButton, ToolbarEditButton } from "../ToolbarControls";
 import DashedCard from "../DashedCard";
 import ItemRow from "../ItemRow";
@@ -21,7 +22,6 @@ import SelectButton from "../SelectButton";
 import SortableList from "../SortableList";
 import { useToolbarContribution } from "../toolbar/ToolbarProvider";
 import ConfirmDialog from "../ConfirmDialog";
-import GrowthEmptyGuide from "./GrowthEmptyGuide";
 import { useT } from "../../i18n";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { growthTabId } from "../../lib/workspace/types";
@@ -457,12 +457,15 @@ export default function GrowthChallengeBoard({
   return (
     <div ref={scrollRef} className="mx-auto h-full w-full max-w-screen-2xl overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable]">
       {content ?? (
-        <GrowthEmptyGuide
-          center
-          icon={<Trophy size={24} />}
-          eyebrow={t["growth.guide.eyebrow"]}
-          title={t["growth.seasonEmpty"]}
-        />
+        <div className="flex h-full flex-col">
+          <EmptyState
+            size="module"
+            fill
+            icon={<Trophy size={32} className="text-faint" />}
+            title={t["growth.seasonEmpty"]}
+            description={t["growth.seasonEmptyHint"]}
+          />
+        </div>
       )}
 
       <GrowthSeasonModal

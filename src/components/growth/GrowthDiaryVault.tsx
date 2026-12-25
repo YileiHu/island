@@ -1,5 +1,4 @@
 import { NotebookPen } from "lucide-react";
-import Button from "../Button";
 import EmptyState from "../EmptyState";
 import VaultLockedEmptyState from "../vault/VaultLockedEmptyState";
 import { useT } from "../../i18n";
@@ -43,11 +42,7 @@ export function GrowthDiaryVaultEmpty({ vault, onUnlock, lockedMessage }: EmptyP
         icon={<NotebookPen size={32} className="text-faint" />}
         title={t["growth.diary.keyMissing"]}
         description={t["growth.diary.keyMissingHint"]}
-        actions={(
-          <Button variant="soft" size="sm" onClick={openDiarySettings}>
-            {t["growth.diary.openSettings"]}
-          </Button>
-        )}
+        cta={{ label: t["settings.open"], onClick: openDiarySettings }}
       />
     );
   }
@@ -60,11 +55,7 @@ export function GrowthDiaryVaultEmpty({ vault, onUnlock, lockedMessage }: EmptyP
       icon={<NotebookPen size={32} className="text-faint" />}
       title={unavailable ? t["growth.diary.vaultMissing"] : t["growth.diary.notPrivate"]}
       description={unavailable ? t["growth.diary.vaultMissingHint"] : t["growth.diary.notPrivateHint"]}
-      actions={unavailable ? undefined : (
-        <Button variant="primary" size="sm" onClick={openDiarySettings}>
-          {t["growth.diary.openSettings"]}
-        </Button>
-      )}
+      cta={unavailable ? undefined : { label: t["settings.open"], onClick: openDiarySettings }}
     />
   );
 }

@@ -9,7 +9,7 @@ import { PropertiesIcon } from "../../lib/objectLinks";
 import { normalizePath, pathLeafName, toRelativePath } from "../../lib/paths";
 import { renameCanvasFile } from "../../lib/canvas/rename";
 import { getReaderState } from "../../lib/pdfReaderState";
-import type { GalleryAsset, GalleryCategory, MediaRef, PdfDocument, ResourceStat } from "../../shared/models";
+import type { CatalogNode, GalleryAsset, GalleryCategory, MediaRef, PdfDocument, ResourceStat } from "../../shared/models";
 import { useLibraryData, useRenamePdf } from "./LibraryDataProvider";
 import { OwnerField, PropertyDialog, PropertyLabel } from "./ResourcePropertyFields";
 import GalleryAssetEditor from "./GalleryAssetEditor";
@@ -22,11 +22,10 @@ import { SettingBlock } from "../settings/controls";
 
 export type ResourceTarget = FileTab | MediaRef;
 type Library = ReturnType<typeof useLibraryData>;
-type Owner = { id: string; name: string; color?: string; icon?: string };
 interface FileInfo {
   tab: FileTab;
   stat: ResourceStat;
-  options: Owner[];
+  nodes: CatalogNode[];
   owner: string;
   identity:string;
   revision:number;
@@ -57,9 +56,9 @@ async function load(target: ResourceTarget, stores: Library): Promise<MediaInfo 
   if(!source)throw Error("INVALID_LIBRARY");
   const [row]=(await api.catalogList({repoId:source.repoId,relative:rel})).rows;
   if(!row || row.availability!=="present")throw Error("RESOURCE_CONFLICT");
-  const options=source.nodes.map(n=>({...n,name:n.parentId?source.nodes.find(x=>x.id===n.parentId)?.name+" / "+n.name:n.name}));
+  const nodes=source.nodes;
   const pdf=target.kind==="pdf"?stores.pdf.documents.find(doc=>matches(doc.path,path)):undefined;
-  return {tab:target,stat,pdf,options,owner:row.owner??"",identity:row.key.resourceId,
+  return {tab:target,stat,pdf,nodes,owner:row.owner??"",identity:row.key.resourceId,
     revision:row.revision,organizationRev:source.organizationRev};
 }
 
@@ -179,11 +178,22 @@ function FileProperties({ initial, close }: { initial: FileInfo; close: () => vo
   const target = tab.kind !== "pdf" && isPrivateRoot(root) ? undefined : fileTarget(
     tab.kind === "pdf" ? { ...tab, relPath: toRelativePath(current, root) } : { ...tab, path: current },
   );
+  const collections = initial.nodes.filter(n => !n.parentId);
+  const ownerNode = initial.nodes.find(n => n.id === owner);
+  const selectedCollectionId = ownerNode ? ownerNode.parentId ?? ownerNode.id : "";
+  const groups = selectedCollectionId ? initial.nodes.filter(n => n.parentId === selectedCollectionId) : [];
+  const selectedGroupId = ownerNode?.parentId ? owner : "";
   return <PropertyDialog target={target} kind={tab.kind} filename={filename} file={{ ...stat, filePath: current }}
     reveal={() => (doc ? api.showPdfInFolder(doc.id) : api.showItemInFolder(current))}
     title={name} onTitle={setName} dirty={dirty} save={save} close={close} facts={facts}>
     <ObjectFieldGrid>
-      <OwnerField value={owner} options={initial.options} change={setOwner} />
+      <OwnerField label={t["properties.owner"]} emptyLabel={t["catalog.outside"]}
+        value={selectedCollectionId} options={collections} change={next => setOwner(next)} />
+      {selectedCollectionId && groups.length > 0 && (
+        <OwnerField label={t["catalog.group"]} emptyLabel={t["properties.none"]}
+          value={selectedGroupId} options={groups}
+          change={nextGroup => setOwner(nextGroup || selectedCollectionId)} />
+      )}
       {doc && <SettingBlock label={<PropertyLabel label={t["properties.cover"]} hint={coverHint} />}>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" size="sm" onClick={async () => {

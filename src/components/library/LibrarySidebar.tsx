@@ -10,7 +10,7 @@ import { useToast } from "../../lib/toast";
 import { changeSidebar, useSidebarAction } from "../../lib/sidebarState";
 import { menuGroups } from "../../lib/menuGroups";
 import type { MenuItem } from "../ContextMenu";
-import { ChevronsDownUp, ChevronsUpDown, FilePlus2, FolderOpen, FolderPlus, Plus, RefreshCw, Settings, Upload, ChevronRight, Layers, Lock, LockOpen, FileWarning } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, FilePlus2, FolderOpen, FolderPlus, Plus, RefreshCw, Settings, Upload, ChevronRight, Layers, Lock, LockOpen, FileQuestion } from "lucide-react";
 import { sortableInsertion } from "../../lib/sortableInsertion";
 import { useDndContext, useDroppable } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
@@ -19,7 +19,6 @@ import { useVaultLock } from "../../lib/vaultLock";
 import { CollectionIcon } from "../../lib/collectionIcons";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useVaultIconPicker } from "../../lib/useIconPicker";
-import EmptyState from "../EmptyState";
 import Button from "../Button";
 import SectionAddButton from "../SectionAddButton";
 import NavItem from "../NavItem";
@@ -208,7 +207,9 @@ function LibraryBranch({
       window.removeEventListener("drop", reset);
     };
   }, [isGallery, overHeading, mediaOver]);
-  const expandable = !locked && (isCanvas || !!vault || (isGallery ? !gallery.state || !!gallery.session : pdf.repoExists));
+  // Keep the gallery's "All media" child visible before a gallery is
+  // connected. It opens the connection empty state in the main pane.
+  const expandable = !locked && (isCanvas || !!vault || (isGallery ? true : pdf.repoExists));
   const open = expandable && (expanded || (peek && dragging));
   const toggle = (next: boolean) => {
     localStorage.setItem(key, next ? "1" : "0");
@@ -268,8 +269,9 @@ function LibraryBranch({
     if (!vault) return store.selected;
     return live ? note.selectedCollection : null;
   }, [selected, locked, isCanvas, catalog.canvasId, targetPath, pendingVisit, groups, vault, notes, path, live, note.selectedCollection, store.selected, pdfCols]);
-  const ready = vault ? !!notes : isCanvas ? !!canvasSource : store.loaded;
-  const childSelected = selected && open && ready && (editable || !!documentPath || !!pendingVisit);
+  const ready = vault ? !!notes : isCanvas ? !!canvasSource : isGallery ? !!gallery.state : store.loaded;
+  const childSelected = selected && open && ready && (editable || !!documentPath || !!pendingVisit
+    || (isGallery && !gallery.session && !current));
   // A click on the vault name restores a selection that may still be loading.
   // Do not briefly paint the parent while waiting for that child.
   const waiting = open && !documentPath && !editable && !failed && !(vault && note.vaultError);
@@ -298,7 +300,7 @@ function LibraryBranch({
       else { toggle(true); setCreating(true); }
     },
   };
-  const canCreate = expandable && (!!vault || isGallery || editable);
+  const canCreate = expandable && (!!vault || editable || (isGallery && !!gallery.session));
   const create = canCreate ? [...createItems(), createCollection] : [];
   const refresh = async () => {
     try {
@@ -574,7 +576,7 @@ export default function LibrarySidebar({ active }: { active: boolean }) {
   return (
     <SidebarSection menu={menu} section="library" label={t["nav.library"]} current={active ? current : undefined}>
       <SidebarNavigation className="pr-0.5">
-        {(issues>0 || catalog.showIssues) && <NavItem className="h-8 !pl-6" leading={<FileWarning size={16} aria-hidden/>}
+        {(issues>0 || catalog.showIssues) && <NavItem className="h-8 !pl-6" leading={<FileQuestion size={16} aria-hidden/>}
           label={t["catalog.issues"]} trailing={issues} active={active && catalog.showIssues}
           onClick={()=>{showModule("library",()=>{setLibrary(library);catalog.openIssues();});}}/>}
         <LibraryBranch {...dialogs} vaultIcons={vaultIcons} source={{ kind: "canvas", vaultPath: whiteboardsRoot }}
@@ -589,7 +591,6 @@ export default function LibrarySidebar({ active }: { active: boolean }) {
             source={{ kind: "note", vaultPath: item.path }} selected={active && !catalog.showIssues && vault === item}
             documentPath={vault === item ? doc?.itemPath : undefined} />
         ))}
-        {vaults.length === 0 && <EmptyState size="card" text={t["library.emptyVaults"]} />}
       </SidebarNavigation>
       {vaultIcons.picker}
       <CollectionDialogs {...noteDialogProps} />

@@ -1,10 +1,11 @@
+import { NotebookPen } from "lucide-react";
 import CatalogIssues from "./CatalogIssues";
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { animateViewEntrance } from "../../lib/motion";
 import { DndContext } from "@dnd-kit/core";
 import { useT } from "../../i18n";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
-import { libraryVaultPath, normalizePath } from "../../lib/workspace/types";
+import { libraryVaultPath, makeSystemTab, normalizePath } from "../../lib/workspace/types";
 import EmptyState from "../EmptyState";
 import VaultLockedEmptyState from "../vault/VaultLockedEmptyState";
 import { useVaultLock } from "../../lib/vaultLock";
@@ -65,7 +66,7 @@ function useLibraryEntrance(visible: boolean, ready: boolean, source: string, co
 
 export default function LibraryView() {
   const { t } = useT();
-  const { state: workspace } = useWorkspace();
+  const { state: workspace, openDoc } = useWorkspace();
   const { catalog,vaults, note, gallery, pdf, pdfCols, pdfMode, canvasMode, canvas, canvasGroups, pendingVisit } = useLibraryData();
   const vaultLock = useVaultLock();
   const noteVaultPath = note.vaultPath;
@@ -108,9 +109,17 @@ export default function LibraryView() {
     if (!pdfMode) {
       if (!noteVaultPath) {
         return (
-          <div className="h-full flex-1 flex items-center justify-center">
-            <EmptyState size="module" text={t["library.emptyVaults"]} />
-          </div>
+          <EmptyState
+            size="module"
+            fill
+            icon={<NotebookPen size={32} className="text-faint" />}
+            title={t["library.emptyVaultsTitle"]}
+            description={t["library.emptyVaults"]}
+            cta={{
+              label: t["settings.open"],
+              onClick: () => openDoc({ ...makeSystemTab("settings"), settingsTarget: { category: "vaults" } }),
+            }}
+          />
         );
       }
       return (

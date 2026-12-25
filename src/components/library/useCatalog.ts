@@ -100,6 +100,12 @@ export function useCatalogRows(source:CatalogSource|undefined,query:Omit<Catalog
     loading:!!source && !failed && !view,refreshing:!!stale && !active,failed,retry:()=>retry(n=>n+1)};
 }
 
+export function catalogOwnerParts(source:CatalogSource|undefined,id:string|null|undefined) {
+  const node=id?source?.nodes.find(n=>n.id===id):undefined;
+  const parent=node?.parentId?source?.nodes.find(n=>n.id===node.parentId):undefined;
+  return {collection:parent??node,group:parent?node?.name:undefined};
+}
+
 export function useCatalogActions(s?:CatalogSource) {
   const toast=useToast(),{t}=useT();
   const run=async(action:CatalogCommand["action"],rows:CatalogRow[]=[],params:Partial<Pick<CatalogCommand,"node"|"parent"|"name"|"icon"|"color"|"ticket"|"order">>={})=>{
@@ -118,10 +124,5 @@ export function useCatalogActions(s?:CatalogSource) {
     try {await window.desktop.catalogRecheck(s.repoId);return true;}
     catch {toast(t["maintenance.partial"],"error");return false;}
   };
-  const label=(id:string|null)=>{
-    const node=s?.nodes.find(n=>n.id===id);
-    const parent=s?.nodes.find(n=>n.id===node?.parentId);
-    return node?(parent?parent.name+" / ":"")+node.name:t["catalog.outside"];
-  };
-  return {run,recheck,label};
+  return {run,recheck};
 }

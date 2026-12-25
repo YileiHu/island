@@ -79,23 +79,23 @@ export class GalleryHealth {
   private *resources(ids:string[]) {
     for(let start=0;start<ids.length;start+=500) {
       const batch=ids.slice(start,start+500);
-      const statement=this.db.prepare(`SELECT r.asset_id assetId,r.relative,coalesce(c.name,'') collectionName
+      const statement=this.db.prepare(`SELECT r.asset_id assetId,r.relative,coalesce(c.name,'') collectionName,c.color collectionColor
         FROM resources r JOIN assets a ON a.id=r.asset_id LEFT JOIN collections c ON c.id=a.collection_id
         WHERE r.asset_id IN (${batch.map(()=>"?").join(",")})`);
-      yield* statement.iterate(...batch) as Iterable<{assetId:string;relative:string;collectionName:string}>;
+      yield* statement.iterate(...batch) as Iterable<{assetId:string;relative:string;collectionName:string;collectionColor:string|null}>;
     }
   }
 
   page(requested: number,search="",filter: string[] = []): GalleryResult["issues"] {
     if (!Number.isSafeInteger(requested) || requested < 1 || typeof search!=="string"
         || !Array.isArray(filter) || filter.length>16 || filter.some(reason=>typeof reason!=="string")) throw Error("INVALID_PAGE");
-    const matches:Required<GalleryFailure>[]=[];
+    const matches:NonNullable<GalleryResult["issues"]>["rows"]=[];
     const query=search.trim().toLowerCase();
     const kinds=new Set(filter);
     const ids=[...this.known.keys()].filter(id=>!kinds.size || kinds.has(issueKind(this.known.get(id)!)));
-    for(const {assetId,relative:name,collectionName} of this.resources(ids)) {
+    for(const {assetId,relative:name,collectionName,collectionColor} of this.resources(ids)) {
       if(name.toLowerCase().includes(query) || collectionName.toLowerCase().includes(query))
-        matches.push({assetId,name,reason:this.known.get(assetId)!});
+        matches.push({assetId,name,reason:this.known.get(assetId)!,collectionName,...(collectionColor?{collectionColor}:{})});
     }
     matches.sort((a,b)=>a.name.localeCompare(b.name)||a.assetId.localeCompare(b.assetId));
     const pages=Math.max(1,Math.ceil(matches.length/50)),page=Math.min(requested,pages);

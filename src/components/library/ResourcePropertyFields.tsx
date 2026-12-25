@@ -20,13 +20,13 @@ export function PropertyLabel({ label, hint }: { label: string; hint: string }) 
   </span>;
 }
 
-export function OwnerField({ value, options, change, group }: {
+export function OwnerField({ value, options, change, group, label, emptyLabel }: {
   value: string; options: { id: string; name: string; color?: string; icon?: string }[];
-  change: (value: string) => void; group?: boolean;
+  change: (value: string) => void; group?: boolean; label?: string; emptyLabel?: string;
 }) {
   const { t } = useT();
-  return <SettingBlock label={t[group ? "properties.group" : "properties.owner"]}>
-    <SelectButton className="w-full" value={value} onChange={change} emptyLabel={t["properties.none"]}
+  return <SettingBlock label={label ?? t[group ? "properties.group" : "properties.owner"]}>
+    <SelectButton className="w-full" value={value} onChange={change} emptyLabel={emptyLabel ?? t["properties.none"]}
       options={options.map(item => ({ value: item.id, label: item.name,
         icon: <span style={{ color: collectionColor(item.color).bar }}><CollectionIcon icon={item.icon} /></span> }))} />
   </SettingBlock>;

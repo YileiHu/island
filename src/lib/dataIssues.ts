@@ -1,12 +1,17 @@
-import type { DataIssueKind, DataIssueReason, MaintenanceFailure, SourceState } from "../shared/models";
+import type { DataIssueReason } from "../shared/models";
 
-export function issueKind(reason: DataIssueReason): DataIssueKind | SourceState | MaintenanceFailure {
+export function issueKind(reason: DataIssueReason): DataIssueReason {
   switch (reason) {
     case "access": case "io": return "unreadable";
     case "size": case "digest": return "changed";
     case "format": return "invalid";
     default: return reason;
   }
+}
+
+/** Compact surfaces use the normalized category. Details can still show the raw reason. */
+export function issueDisplayReason(reason: DataIssueReason): DataIssueReason {
+  return issueKind(reason);
 }
 
 export function readIssue(error: unknown): DataIssueReason {
@@ -22,10 +27,7 @@ export function readIssue(error: unknown): DataIssueReason {
   return "unreadable";
 }
 
-export function issueTone(reason: DataIssueReason) {
-  switch (issueKind(reason)) {
-    case "unreferenced": case "offline": case "locked": case "incomplete": case "unsupported":
-      return "text-secondary";
-    default: return "text-danger";
-  }
+/** Issue surfaces stay monochrome; semantic color is reserved for blocking errors and destructive actions. */
+export function issueTone(_reason: DataIssueReason) {
+  return "text-tertiary";
 }

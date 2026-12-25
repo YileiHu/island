@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { useT } from "../../i18n";
-import { issueTone } from "../../lib/dataIssues";
 import { formatFileSize } from "../../lib/format";
 import { useContextMenu } from "../../lib/useContextMenu";
 import type { CatalogRow } from "../../shared/models";
 import type { MenuItem } from "../ContextMenu";
 import CollectionLabel from "../CollectionLabel";
-import DataIssueIndicator from "../DataIssueIndicator";
+import IssueFilePlaceholder from "../IssueFilePlaceholder";
+import DataIssueIndicator, { IssueDot } from "../DataIssueIndicator";
 import ItemRow from "../ItemRow";
 import { CARD_FOCUS_CLASSES } from "../SelectionCheck";
 import type { PdfCollectionData } from "./types";
@@ -17,7 +17,6 @@ interface Props {
   row: CatalogRow;
   display: { scale: number; pages: boolean; modified: boolean; bytes: boolean; labels: boolean };
   listCells?: ListCells;
-  origin?: string;
   collection?: PdfCollectionData;
   activeCollection: boolean;
   menuItems: MenuItem[];
@@ -30,7 +29,7 @@ interface Props {
  * ones, with the issue icon and label centered in the cover slot.
  */
 export default function PdfIssuePlaceholder({
-  row, display, listCells, origin, collection, activeCollection, menuItems, onInspect,
+  row, display, listCells, collection, activeCollection, menuItems, onInspect,
 }: Props) {
   const { t } = useT();
   const { onContextMenu } = useContextMenu();
@@ -44,18 +43,21 @@ export default function PdfIssuePlaceholder({
     return (
       <ItemRow
         title={(
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate">{row.title}</span>
-            <span className="shrink-0"><DataIssueIndicator reason={reason} /></span>
+          <span className="flex min-w-0 flex-col items-start gap-0.5">
+            <span className="flex min-w-0 max-w-full items-center gap-1.5">
+              <IssueDot />
+              <span className="truncate">{row.title}</span>
+            </span>
+            <DataIssueIndicator reason={reason} />
           </span>
         )}
         tooltip={row.relative}
         onPrimaryClick={onInspect}
         menuItems={menuItems}
         leading={(
-          <div className="flex shrink-0 items-center justify-center overflow-hidden rounded-control border border-line bg-[var(--content-card-bg)]"
+          <div className="issue-tile-outline flex shrink-0 items-center justify-center overflow-hidden rounded-control bg-[var(--content-card-bg)]"
             style={{ height: display.scale, width: display.scale * 0.75 }}>
-            <DataIssueIndicator reason={reason} iconOnly size={Math.max(14, Math.round(display.scale * 0.34))} />
+            <IssueFilePlaceholder reason={reason} showLabel={false} iconSize={Math.max(14, Math.round(display.scale * 0.34))} />
           </div>
         )}
         trailing={listCells(key => {
@@ -92,20 +94,19 @@ export default function PdfIssuePlaceholder({
       }}
       onContextMenu={event => onContextMenu(event, menuItems)}
     >
-      <div className="card-interactive relative flex aspect-[3/4] items-center justify-center overflow-hidden rounded-control border border-line bg-[var(--content-card-bg)] group-hover:border-strong">
-        <div className="flex flex-col items-center justify-center gap-2 px-3 text-center">
-          <DataIssueIndicator reason={reason} iconOnly size={24} />
-          <span className={`line-clamp-2 break-words text-caption ${issueTone(reason)}`}>{t[`issue.${reason}`]}</span>
-        </div>
+      <div className="card-interactive issue-tile-outline relative flex aspect-[3/4] items-center justify-center overflow-hidden rounded-control bg-[var(--content-card-bg)]">
+        <IssueFilePlaceholder reason={reason} />
       </div>
       <div className="mt-3 px-1">
-        <div data-tooltip={row.title} className="line-clamp-2 h-[2.8em] break-words text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">
-          {row.title}
+        <div data-tooltip={row.title} className="flex items-start gap-1.5">
+          <IssueDot className="mt-[0.45em]" />
+          <div className="line-clamp-2 min-w-0 flex-1 break-words text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">
+            {row.title}
+          </div>
         </div>
-        {(metadata || origin) && (
+        {metadata && (
           <div className="mt-1 flex items-center gap-2 text-caption tabular-nums text-tertiary">
-            {metadata && <span className="min-w-0 truncate">{metadata}</span>}
-            {origin && <span className="min-w-0 truncate" data-tooltip={origin}>{origin}</span>}
+            <span className="min-w-0 truncate">{metadata}</span>
           </div>
         )}
         {collectionLabel && <div className="mt-1">{collectionLabel}</div>}

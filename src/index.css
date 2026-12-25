@@ -770,6 +770,15 @@ body {
     font-weight: 500;
     color: rgb(var(--c-tertiary));
   }
+
+  /* Muted dashed frame for missing or broken catalog files; thicker width also
+     lengthens the dashes so the placeholder reads as a quiet outline. */
+  .issue-tile-outline {
+    border: 1.5px dashed color-mix(in srgb, rgb(var(--danger)) 42%, rgb(var(--c-strong)));
+  }
+  .group:hover .issue-tile-outline {
+    border-color: color-mix(in srgb, rgb(var(--danger)) 58%, rgb(var(--c-strong)));
+  }
 }
 
 /* Focused fields: the edge thickens to 2px on screen via a 1px inner line in
@@ -1490,6 +1499,9 @@ body {
   padding: 18px 24px;
   font-size: 12px;
   color: rgb(var(--c-muted));
+}
+.md-embed-state-error {
+  color: rgb(var(--c-danger));
 }
 .md-embed-text,
 .md-embed-link-body {
