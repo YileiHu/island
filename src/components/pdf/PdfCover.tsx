@@ -23,8 +23,9 @@ const MAX_CONCURRENT = 2;
 
 async function generateCover(doc: PdfDocument): Promise<CoverResult | null> {
   try {
+    const stamp=await window.desktop.catalogPdfRead(doc.path,doc.modifiedAt);
     const cover = await renderFirstPageJpeg(doc, 360);
-    const result = await window.desktop.savePdfCover(doc.id, cover.jpeg, cover.pageCount);
+    const result = await window.desktop.savePdfCover(doc.id, cover.jpeg, cover.pageCount,stamp,doc.coverVersion);
     return { version: result.coverVersion, pageCount: cover.pageCount };
   } catch {
     return null;

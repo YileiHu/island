@@ -6,9 +6,11 @@
 
 ## 图库数据库
 
-图库工具栏可跳转设置中的原件核验。核验清单按页显示异常，只有缺失项可点行修复、右键移除记录或多选处理。修复按内容匹配，外部备份复制回原路径，图库归档目录内未登记的同格式原件就地关联，v3 标题跟随文件名。重新导入相同内容也会补回缺失原件，保留 ID、收藏集、星标与引用，导入结果单列修复数量。已有文件异常时保留现场，不覆盖。
+图库的已知异常和上次完整核验摘要保存在本机 profile 中，文件名由环境登记文件名、图库 UUID 与 .health.json 组成。只缓存异常媒体 ID、原因、核验时间和统计，按物理身份校验，缓存缺失或不匹配时重新积累。迁移或换机后应重新核验。缓存不属于图库业务数据，也不能授权修改文件。
 
-图库网格、列表及查看器右键可将原件移入系统回收站，多选只处理本页。确认后移除成功项的记录，已有引用失效。回收站只能还原文件，无法恢复整理信息。核验清单中的移除操作只清理仍缺失的记录，不动磁盘文件。
+缺失项按内容匹配，外部备份复制回原路径，图库归档目录内未登记的同格式原件就地关联，v3 标题跟随文件名。重新导入相同内容也会补回缺失原件，保留 ID、收藏集、星标与引用，导入结果单列修复数量。已有文件异常时保留现场，不覆盖。
+
+图库网格、列表及查看器右键可将原件移入系统回收站，多选只处理本页。确认后移除成功项的记录，已有引用失效。回收站只能还原文件，无法恢复整理信息。异常原件的移除操作只清理仍缺失的记录，不动磁盘文件。
 
 图库 v3 的 assets.kind 用 video 存放可播放媒体。音视频筛选、分页和月统计按该字段合并查询。主进程按 resources.format 和 audioTypes 白名单区分 audio 与 video，列表项、详情、引用与原件授权保留具体类型。无需迁移。
 
@@ -25,15 +27,26 @@
 
 ## SQLite
 
-- 正式版和开发版各自使用 `.island/app.db`。仅创建新根时建立 `root_identity`，单行 id=1，dataset_id 对应清单随机 UUID，schema_version=3，digest 记录 SQLite schema 定义的 SHA-256。打开已有根要求表结构摘要、版本、身份、完整性与外键检查通过，不执行旧建表和升级逻辑。当前拒绝其他版本，尚无升级器。
-- `.island/manifest.json` 含 format=island、version=3、id、createdBy 和 status。创建时先写 incomplete，关库重开核对后原子替换为 ready。本机 data-root.json 只存 root 和 id。旧数据盘点见[阶段 0 基线](../design/single-data-root-baseline.md)。
+现存 PDF 即便没有旧索引，也在转换事务内分配数字 ID 并绑定。只有旁车且实体缺失时延后绑定。主库列表返回与会话、资源 ID 和修订关联的 trashStamp，回收前逐项核对，缺失或存疑登记使旧确认失效。日记仍独立授权。
+
+- 正式版和开发版各自使用 `.island/app.db`。仅创建新根时建立 `root_identity`，单行 id=1，dataset_id 对应清单随机 UUID，schema_version=5，digest 记录 SQLite schema 定义的 SHA-256。打开已有根要求表结构摘要、版本、身份、完整性与外键检查通过，不执行旧建表和升级逻辑。普通入口拒绝旧版；本机 v4→v5 由一次性脚本 `scripts/dev/migrate-v4-v5.mjs` 完成。
+- `.island/manifest.json` 含 format=island、version=5、id、createdBy 和 status。创建时先写 incomplete，关库重开核对后原子替换为 ready。本机 data-root.json 只存 root 和 id。旧数据盘点见[阶段 0 基线](../design/single-data-root-baseline.md)。
 
 - 文件：数据根下的 `.island/app.db`（打包版；开发版 profile 见[主进程 · 数据目录与开发隔离](main-process.md#数据目录与开发隔离)）；`journal_mode = WAL`，`foreign_keys = ON`。
 - 初始化：`electron/database.ts` 的 `initDatabase()` 仅在创建新根时建立当前 schema 和 UID 唯一索引；不包含增量迁移。
 - 行结构保持 snake_case + 0/1；所有 CRUD 在 `database.ts` 内映射成 `src/shared/models.ts` 的 camelCase + boolean 领域模型，渲染层看不到行结构。
-- 2.0.0 起不维护 schema 迁移：新库直接建终态表；改表结构需要单独设计重建/手动迁移，不能再依赖启动时的 `ALTER TABLE`。
+- 2.0.0 起不维护 schema 迁移：新库直接建终态表；改表结构需要单独设计重建/手动迁移，不能再依赖启动时的 `ALTER TABLE`。v4→v5 仅通过一次性脚本执行，脚本校验 v4 摘要、备份 `.island/app.db` 与清单、在单事务内改写并更新 `root_identity` 与 `manifest.json`。
 
-### 19 张表
+### 资料库 v5
+
+- `library_repositories` 保存库键、扫描世代及组织与查询版本。`library_resources` 保存资源身份、业务与内容修订、退役事实。`library_local_files` 只绑定活动资源的库内路径、物理身份和有效版本摘要。`library_issues` 按资源与原因去重。
+- `library_collections` 以父键表示一层子组。`library_memberships` 用资源主键保证唯一归属。v5 删除历史 `library_pins` 表及 `library_collections.legacy_id` / `library_legacy` 索引；`library_pdf_bindings` 连接原数字 ID，缺失保留关联。
+- `library_operations` 保存命令回执和文件意图，未判明的结果留待复查。新建与转换共用 [DDL](../../electron/library/schema.ts)。
+- 本机 v4→v5 一次性脚本 `scripts/dev/migrate-v4-v5.mjs` 需在完全退出应用后按数据根执行：验证 v4 摘要与 `library_pins` 为空，转换 `last_coll_*` / `last_pdf_coll_*` 设置值（旧 `legacy_id` 映射为 `collection_id`，失效值删除），删除旧表/列/索引并记录 `library_migrations`。运行版不包含迁移器。
+- `library_migrations.mapping_digest` 记录一次性转换的映射与计数摘要，仅供核对，不参与运行时校验；已有 ready 根不重复转换或改写旧回执。
+- 资料库模块使用主进程同一连接，查询与映射见 `electron/library/operations.ts`。失去主库且无整根备份时，目录不能还原最新归属或退役记录。
+
+### 其他业务表
 
 | 表 | 用途 | 关键约束 |
 |---|---|---|
@@ -65,7 +78,7 @@
 - **笔记索引不是真实数据**：文件被删/改名后由扫描同步；丢失可重建。正文永远以 `.md` 为准。
 - **搜索**：`LIKE` 参数化查询标题/正文，不用 FTS5（对 CJK 更稳）；结果上限来自 `search_result_limit`。
 - **标签**：正文 `#tag` 与 frontmatter `tags` 合并；写库时用空格连接，读取时按空白拆分。
-- **收藏集唯一归属**：笔记 / PDF在任意时刻最多属于一个收藏集，否则视为未分组。笔记与 PDF 的唯一性由读取归一化（`src/shared/collectionUniqueness.ts`，在 `vault:library-summary`、`note-collections:load`、`pdf-collections:load` 处去重）+ 写入侧「移动」语义共同保证。
+- **收藏集唯一归属**：笔记 / PDF在任意时刻最多属于一个收藏集，否则视为未分组。唯一性由 `library_memberships.resource_id` 主键与 `library:command` 的「移动」语义保证，渲染层只读取 catalog 投影。
 - **任务模型**：`growth_tasks` 是应用里唯一有日期的行动，没有状态枚举——`completed_at` 为空即未完成；`first_completed_at` 记录首次完成，重新打开任务时保留；`scheduled_date` / `due_date` 是起始/截止闭区间（只一边时视为同一天），任务在区间内只出现一次；只有超过截止日期才算逾期，起始日过去只是进行中。任务可选关联一个能力（`capability_id`）和一个挑战（`challenge_id`），后者的能力会补齐前者、冲突拒绝；挑战属于赛季，所以任务经挑战归属赛季，未挂挑战的任务不属于任何赛季。能力 / 挑战删除时任务保留、链接置空；完成不改能力分。没有项目/资料实体：文件关联由能力证据承担。
 - **养成（成长量表）**：领域只有权重，能力挂在唯一归属领域下（`domain_id`），不存 0–100 分——`level`（1–6 行为锚点）是唯一手动声明，展示分由等级在渲染层派生，界面把 1–6 显示为 C/B/A/S/SS/SSS。`reviewGrowthCapability` 是唯一改等级的地方：上调等级必须有 `last_evidence_at > last_reviewed_at` 的新证据，一次最多升一级；下调随时允许。`resolveGrowthChallenge` 只结算结果与赛季分，不改等级、不写快照或证据。`growth_snapshots` 只增不改，只记等级与备注；A 及以上超过 90 天没有新证据只派生「待验证」标记，B/C 不标；实时雷达计入 B/C（即使无证据），A 及以上无证据不计入。能力删除级联删证据/快照/挑战/作品；领域在能力存在时不可删。模块尚未随版本发布，schema 只保留终态，不再维护 5→6 档等历史迁移。
 - **养成（P2 已移除的每日状态与投入）**：`growth_state_entries` 与 `growth_effort` 已从 schema 与开发库中删除；主线改由赛季、挑战与任务表达，不再记录工时或每周预算。
@@ -109,10 +122,10 @@
 | `<diary vault>/.vault-meta/diary-marks.json` | 日记星标日期 | `{version, dates}`，只含 `YYYY-MM-DD`；明文、随仓库备份；不存正文；删除日记时移除对应日期 |
 | `<vault>/<attachments_dir>/` | 图片/附件 | 默认 `attachments`；粘贴图片由 `saveAttachment` 落盘 |
 | `<Whiteboards>/*.json` | 白板 | 当前配置的独立目录，`CanvasDoc` v3，不进 SQLite |
-| `<vault>/.vault-meta/collections.json` | 笔记收藏集与分组 | 一条笔记**最多属于一个收藏集**（跨收藏集唯一）；收藏集内根 `notePaths` 与组路径 XOR；读取时按「先出现者优先」去重，下一次保存落盘 |
-| `<Whiteboards>/.vault-meta/whiteboard-collections.json` | 白板分类、折叠与置顶 | 相对路径，收藏集唯一归属，置顶独立记录 |
+| `<vault>/.vault-meta/collections.json` | 历史笔记收藏集旁车 | v4 起不再读写，仅作旧版数据留存；现行归属在 `library_collections` / `library_memberships` |
+| `<Whiteboards>/.vault-meta/whiteboard-collections.json` | 历史白板分类旁车 | v4 起不再读写，仅作旧版数据留存 |
 | `<vault>/.vault-meta/private.json` | 私密库元数据 | 只存包裹后的 DEK；不含明文 |
-| `<pdf repo>/.vault-meta/pdf-collections.json` | PDF 收藏集 | 路径为 PDF 库相对；一条 PDF **最多属于一个收藏集**（读取时去重）；`version` + `collections` |
+| `<pdf repo>/.vault-meta/pdf-collections.json` | 历史 PDF 收藏集旁车 | v4 起不再读写，仅作旧版数据留存 |
 | `userData/pdf-covers/<datasetId>/*.jpg` | PDF 封面缓存 | 只由主进程维护 |
 | `Growth/attachments/*` | 养成媒体图（赛季封面 / 作品画廊） | 只由主进程写入；文件名由主进程生成；`growth_media` 记录归属与顺序；导出时以 data URL 嵌入 JSON；启动时回收无引用文件 |
 
@@ -136,7 +149,7 @@
 ```
 
 - 仅读取 v3，遇到不支持的版本或损坏的连线时禁止覆盖；保存时带 `expectedModifiedAt` 做 mtime 冲突检测。
-- 注意：这里的 `CanvasGroup` 是画布内部容器；`src/shared/models.ts` 的 `CanvasGroup` 是资料库侧栏分组，两者不要混用。
+- 注意：这里的 `CanvasGroup` 是画布内部容器；资料库侧栏分组是 `CatalogNode`（`library_collections`），两者不要混用。
 - 详细字段与冲突语义见 [白板](canvas.md)。
 
 ## 路径约定
@@ -154,7 +167,7 @@
 
 ## 事件与跨窗口同步
 
-PDF 的 `pdf:get-state` 额外返回 `indexReady`，区分可展示的缓存列表与已完整扫描的索引；收藏集只在后者确认路径缺失。`pdf-collections:load` 可携带预期库根，切库后拒绝过期读取，已有无参调用仍按活动根读取。
+PDF 的 `pdf:get-state` 额外返回 `indexReady`，区分可展示的缓存列表与已完整扫描的索引；收藏集成员与缺失判断统一来自 catalog 摘要与列表查询。
 
 | 通道 | 方向 | 载荷 |
 |---|---|---|
@@ -182,7 +195,7 @@ PDF 的 `pdf:get-state` 额外返回 `indexReady`，区分可展示的缓存列�
 |---|---|
 | 表/列/schema | `electron/database.ts`；[recipes](../guides/recipes.md) 的「新增表/列」 |
 | 设置键 | `src/shared/settings.ts`；[设置参考](../reference/settings.md) |
-| 收藏集/分组格式 | `src/components/useCollections.ts`、`src/components/collectionTypes.ts` |
+| 收藏集/分组格式 | `electron/library/operations.ts`、`src/lib/useCatalogOrganization.ts`、`src/components/useCollections.ts` |
 | 白板格式/冲突 | `src/lib/canvas/model.ts`、`electron/main.ts` 的 `canvas:*` |
 | 工作区持久化 | `src/lib/workspace/WorkspaceProvider.tsx`、`src/lib/workspace/types.ts` |
 | 私密库标记/加密 | `electron/privateVault.ts`；[主进程](main-process.md) |
@@ -191,3 +204,7 @@ PDF 的 `pdf:get-state` 额外返回 `indexReady`，区分可展示的缓存列�
 
 - 自动：`npm run verify`（schema 表名会与本文档交叉检查）。
 - 手测：新库初始化；笔记增删改后索引与搜索；收藏集拖拽后重启；白板保存冲突；私密库锁定/解锁；PDF 重新扫描与封面。
+
+### 收藏与分组的损坏保护
+
+三种组织 JSON 已是历史 v3 旁车，现行 v4/v5 主库不读取、也不改写。对象别名和日记旁车仍按各自契约维护。

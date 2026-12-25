@@ -1,3 +1,6 @@
+import { list as catalogList, command as catalogCommand, inspect as catalogInspect } from "./library/operations";
+import type {CatalogCommand,CatalogQuery} from "../src/shared/models";
+import { Catalog } from "./library/catalog";
 import { isImageFileName } from "../src/shared/attachmentRefs";
 import { AttachmentService } from "./attachmentService";
 import { ManagedSettings } from "./managedSettings";
@@ -9,7 +12,7 @@ import { GalleryPreviews } from "./galleryPreviews";
 import { galleryFormats } from "./galleryMetadata";
 import type { GalleryCommand } from "../src/shared/models";
 import { validRootSegment, rejectGallery } from "./rootPaths";
-import type { RootAction, RootState, TrayAction, TrayDestination, TrayProgress } from "../src/shared/models";
+import type { RootAction, RootState, RootStartupStatus, TrayAction, TrayDestination, TrayProgress } from "../src/shared/models";
 import { clearRelationIndex, invalidateRelations, relationScopeRevision, queryRelations, relationResolver } from "./relationIndex";
 import { physicalId, replaceDocument, resolvePublicFile, followLink, publishLink, prepareLinkedEdit, trackLinkedFile, type Scope } from "./objectIdentity";
 import { clearDocumentCache, readDocument } from "./documentCache";
@@ -37,7 +40,6 @@ import {
   syncVaultNotes,
   insertNote,
   renameNoteInDb,
-  deleteNotesByPaths,
   getNoteMtimes,
   getNoteList,
   getNoteBriefsByPaths,
@@ -46,12 +48,11 @@ import {
   setSetting,
   getAllSettings,
   type VaultNote,
-  getPdfDocument, renamePdfInDb,
+  getPdfDocument,
   updatePdfCover,
   setPdfCustomCover,
   resetPdfCover,
   setPdfPageCount,
-  deletePdfDocuments,
   getGrowthState,
   getRankActivity,
   getGrowthDiaryRankWindow,
@@ -131,13 +132,9 @@ import type {
   GrowthTaskInput,
   GrowthTaskPatch,
   NoteBrief,
-  CanvasGroupsFile,
   GlobalFileQuery,
-  NoteCollectionsFile,
-  PdfCollectionsFile,
   WindowFrameState,
 } from "../src/shared/models";
-import { dedupeNoteCollections, dedupePdfCollections, renamePdfCollectionPath, renameCanvasGroupPath, renameNoteCollectionPath } from "../src/shared/collectionUniqueness";
 import {
   DEFAULT_SHORTCUTS,
   GLOBAL_SHORTCUT_ACTIONS,
@@ -182,7 +179,7 @@ import {
   writeEncryptedFile,
   normalizeVaultPath,
 } from "./privateVault";
-import { guardSidecars, readSidecar, writeSidecar } from "./sidecar";
+import { guardSidecars } from "./sidecar";
 import { scanAttachmentOrphans, trashAttachmentOrphans, type AttachmentGcDeps } from "./attachmentGc";
 import { closeFileSearch, configureFileSearch, runFileSearch } from "./fileSearch";
 import { prepareOverrideUserDataDir, prepareUserDataDir } from "./userDataProfile";
@@ -701,6 +698,7 @@ function createWindow(reopen = false): void {
       rescanAndNotify(vp);
     }
     pdfRepo.onFocus();
+    void catalog?.all();
   });
 
   // The app removes the application menu on Windows/Linux, which also removes
@@ -786,7 +784,7 @@ function extractTags(content: string): Set<string> {
 }
 
 async function scanVaultIncremental(vaultPath: string, excludedRoots: string[] = []): Promise<{
-  upsert: { path: string; title: string; content: string; tags: string; modified_at: string }[];
+  upsert: { readStamp:string; path: string; title: string; content: string; tags: string; modified_at: string }[];
   deletePaths: string[];
   totalCount: number;
 }> {
@@ -806,12 +804,13 @@ async function scanVaultIncremental(vaultPath: string, excludedRoots: string[] =
       if (entry.isDirectory()) {
         if (
           !entry.name.startsWith(".")
+          && !(dir===vaultPath && entry.name.toLowerCase()==="attachments")
           && !excluded.has(normalizeVaultPath(fullPath))
           && !isPrivateVault(fullPath)
         ) {
           subdirs.push(fullPath);
         }
-      } else if (entry.isFile() && entry.name.endsWith(".md")) {
+      } else if (entry.isFile() && !entry.name.startsWith(".") && entry.name.endsWith(".md")) {
         statPromises.push(
           fs.promises.stat(fullPath).then(
             (stat) => {
@@ -842,23 +841,23 @@ async function scanVaultIncremental(vaultPath: string, excludedRoots: string[] =
   // 3. Collect files that need processing (no content read yet)
   const toProcess: { filePath: string; mtime: string }[] = [];
   for (const [filePath, mtime] of diskFiles) {
-    if (dbMap.get(filePath) !== mtime) {
+    if (dbMap.get(filePath) !== mtime && catalog.allowed(filePath)) {
       toProcess.push({ filePath, mtime });
     }
   }
 
   // 4. Read content in parallel batches
-  const BATCH_SIZE = 30;
-  const upsert: { path: string; title: string; content: string; tags: string; modified_at: string }[] = [];
+  const BATCH_SIZE = 4;
+  const upsert: { readStamp:string; path: string; title: string; content: string; tags: string; modified_at: string }[] = [];
   for (let i = 0; i < toProcess.length; i += BATCH_SIZE) {
     const batch = toProcess.slice(i, i + BATCH_SIZE);
     const batchResults = await Promise.all(
       batch.map(async ({ filePath, mtime }) => {
         if (!findOwningNoteVault(filePath)) throw Error("OUTSIDE_VAULT");
-        const content = await fs.promises.readFile(filePath, "utf-8");
+        const {text:content,readStamp}=await readRegistered(filePath,true);
         const title = path.basename(filePath).replace(/\.md$/, "");
         const tags = Array.from(extractTags(content)).join(" ");
-        return { path: filePath, title, content, tags, modified_at: mtime };
+        return { readStamp,path: filePath, title, content, tags, modified_at: mtime };
       }),
     );
     upsert.push(...batchResults);
@@ -871,6 +870,11 @@ async function scanVaultIncremental(vaultPath: string, excludedRoots: string[] =
   }
 
   return { upsert, deletePaths, totalCount: diskFiles.size };
+}
+
+function currentNoteIndexRow(row:{path:string;readStamp:string;modified_at:string}) {
+  try {return catalog.readStamp(row.path)===row.readStamp && fs.statSync(row.path).mtime.toISOString()===row.modified_at;}
+  catch {return false;}
 }
 
 // Case-insensitive filesystems (Windows, default macOS) treat "Note.md" and
@@ -927,7 +931,11 @@ function watchRelationBoards(root: string) {
   if (boardWatcher || !fs.existsSync(root)) return;
   try {
     boardWatcher = fs.watch(root, { persistent: false }, (_event, name) => {
-      if (!name || /\.json$/i.test(name)) relationsChanged();
+      if (!name || /\.json$/i.test(name)) {
+        relationsChanged();
+        if(name)catalog.markDirty(root,name);
+        void catalog.scan(root,!name).catch(()=>{});
+      }
     });
     boardWatcher.on("error", () => {
       boardWatcher?.close();
@@ -993,6 +1001,7 @@ async function runRescan(vaultPath: string): Promise<void> {
       await initial;
       if (topology !== scanTopologyVersion || !isValidVaultDir(vaultPath)) return;
     }
+    await catalog.scan(vaultPath);
     const { upsert, deletePaths } = await scanVaultIncremental(vaultPath, exclusionRoots());
     // A diary/privacy change mid-scan invalidates this result.
     if (topology !== scanTopologyVersion || isDiaryVaultRoot(vaultPath)) return;
@@ -1000,10 +1009,13 @@ async function runRescan(vaultPath: string): Promise<void> {
     if (upsert.length === 0 && deletePaths.length === 0) return;
     requireStorage();
     requireNoteVaultRoot(vaultPath);
-    syncVaultNotes(vaultPath, upsert, deletePaths);
+    const accepted=upsert.filter(currentNoteIndexRow);
+    const deleted=deletePaths.filter(file=>!fs.existsSync(file));
+    if(!accepted.length && !deleted.length)return;
+    syncVaultNotes(vaultPath,accepted,deleted);
     const changes = {
-      upserted: getNoteBriefsByPaths(vaultPath, upsert.map((note) => note.path)),
-      deleted: deletePaths,
+      upserted: getNoteBriefsByPaths(vaultPath,accepted.map(note=>note.path)),
+      deleted,
     };
     mainWindow?.webContents.send("vault:updated", vaultPath, changes);
   } catch { /* watcher-triggered scans are best-effort */ }
@@ -1043,6 +1055,7 @@ function watchVault(vaultPath: string): void {
       return;
     }
     if (filename && !filename.toLowerCase().endsWith(".md")) return;
+    if(filename)catalog.markDirty(vaultPath,filename);
     scheduleVaultScan(vaultPath);
   };
   const onError = () => handleWatcherError(vaultPath);
@@ -1341,11 +1354,12 @@ function removePdfCoverFile(id: number): void {
 }
 
 const pdfRepo = new PdfRepo({
-  validateFile: (repo, file) => attachments.validatePdf(repo, file),
+  dirty:(dir,name)=>catalog.markDirty(dir,name),
+  reconcile: dir => catalog.scan(dir),
+  validateFile: (repo, file) => { attachments.validatePdf(repo, file); catalog.requireFile(file); },
   requireStorage,
   isDirectory: isValidVaultDir,
   focusIntervals: { watched: FOCUS_SAFETY_INTERVAL, unwatched: FOCUS_SCAN_INTERVAL },
-  removeCover: () => { /* Retain custom covers until explicitly reset. */ },
   notify: (repo, changes) => {
     if (!changes) relationsChanged();
     mainWindow?.webContents.send("pdf:updated", repo, changes);
@@ -1434,22 +1448,10 @@ function canvasTitle(filePath: string): string {
   return path.basename(filePath).replace(/\.json$/i, "");
 }
 
-function renameVaultFile<T>(
-  vaultPath: string, oldPath: string, newPath: string, sidecar: string,
-  renamePath: (file: T, from: string, to: string) => T,
-): void {
-  if (newPath === oldPath) return;
+function renameVaultFile(oldPath:string,newPath:string) {
+  if (oldPath===newPath) return;
   requireStorage().relative(newPath);
-  const file = readSidecar<T>(vaultPath, sidecar);
-  const relative = (filePath: string) => path.relative(vaultPath, filePath).replace(/\\/g, "/");
-  const updated = file && renamePath(file, relative(oldPath), relative(newPath));
-  fs.renameSync(oldPath, newPath);
-  try {
-    if (updated && updated !== file) writeSidecar(vaultPath, sidecar, updated);
-  } catch (error) {
-    fs.renameSync(newPath, oldPath);
-    throw error;
-  }
+  recordWrite(oldPath,"rename",()=>fs.renameSync(oldPath,newPath),newPath);
 }
 
 // Whiteboards are direct JSON children of the managed Whiteboards directory.
@@ -1468,6 +1470,7 @@ function listCanvasFiles(): CanvasFile[] {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (!entry.isFile() || entry.name.startsWith(".") || !entry.name.toLowerCase().endsWith(".json")) continue;
     const filePath = path.join(dir, entry.name);
+    if (!catalog.allowed(filePath)) continue;
     files.push({ path: filePath, title: canvasTitle(filePath), modifiedAt: fs.statSync(filePath).mtimeMs });
   }
   return files.sort((a, b) => b.modifiedAt - a.modifiedAt);
@@ -1489,7 +1492,7 @@ function uniqueCanvasName(dir: string, title: string): { path: string; title: st
 
 // Index a vault at most once per app run; concurrent callers share the scan.
 // Private vaults are never indexed, so this only counts their files.
-async function ensureVaultIndex(vaultPath: string): Promise<number> {
+async function ensureVaultIndex(vaultPath: string, alreadyScanned=false): Promise<number> {
   requireNoteVaultRoot(vaultPath);
   // The diary root is a private-only store and never enters the note index.
   if (isDiaryVaultRoot(vaultPath)) {
@@ -1514,11 +1517,12 @@ async function ensureVaultIndex(vaultPath: string): Promise<number> {
   if (cached !== undefined) return cached;
   const scan = (async () => {
     const topology = scanTopologyVersion;
+    if(!alreadyScanned) await catalog.scan(vaultPath);
     const { upsert, deletePaths, totalCount } = await scanVaultIncremental(vaultPath, exclusionRoots());
     if (topology !== scanTopologyVersion || isDiaryVaultRoot(vaultPath)) return totalCount;
     requireStorage();
     requireNoteVaultRoot(vaultPath);
-    syncVaultNotes(vaultPath, upsert, deletePaths);
+    syncVaultNotes(vaultPath, upsert.filter(currentNoteIndexRow), deletePaths.filter(file=>!fs.existsSync(file)));
     vaultScanDone.set(key, totalCount);
     return totalCount;
   })();
@@ -1567,7 +1571,7 @@ async function createNoteFile(
       };
     });
   }
-  fs.writeFileSync(filePath, content, { flag: "wx", flush: true });
+  recordWrite(filePath,"create",()=>fs.writeFileSync(filePath, content, { flag: "wx", flush: true }),filePath,content);
   trackLinkedFile(vaultPath, filePath);
   const now = fs.statSync(filePath).mtime.toISOString();
   const tags = Array.from(extractTags(content)).join(" ");
@@ -1593,7 +1597,7 @@ function createCanvasFile(title: string, templateJson: string): CanvasFile {
   const dir = whiteboardsRoot();
   const target = uniqueCanvasName(dir, title);
   requireStorage().relative(target.path);
-  fs.writeFileSync(target.path, templateJson, { encoding: "utf-8", flag: "wx" });
+  recordWrite(target.path,"create",()=>fs.writeFileSync(target.path,templateJson,{flag:"wx",flush:true}),target.path,templateJson);
   trackLinkedFile(dir, target.path);
   const stat = fs.statSync(target.path);
   return { path: target.path, title: target.title, modifiedAt: stat.mtimeMs };
@@ -1760,7 +1764,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   const ipcMain = {
     handle(channel: string, listener: Parameters<typeof businessIpc.handle>[1]) {
       businessIpc.handle(channel, (event, ...args) => {
-        if (channel.startsWith("gallery:")) requireMainFrame(event);
+        if (/^(gallery|library):/.test(channel)) requireMainFrame(event);
         if (!channel.startsWith("window:")) {
           const root = requireStorage();
           if (["vault:make-private", "vault:change-password", "vault:unlock", "vault:lock"].includes(channel)) {
@@ -1785,6 +1789,48 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       });
     },
   };
+  ipcMain.handle("library:pdf-read",async(event,file:string,modified:string)=>{
+    requireMainFrame(event);
+    const {repo,row}=await catalog.prepare(file);
+    requireMainFrame(event);
+    if(repo.kind!=="pdf" || row.modified!==modified)throw Error("STALE_READ");
+    return catalog.readStamp(file);
+  });
+  ipcMain.handle("library:feedback",(event,file:string,stamp:string,reason:"invalid"|"unsupported"|"unreadable"|null)=>{
+    requireMainFrame(event);
+    if(![null,"invalid","unsupported","unreadable"].includes(reason))throw Error("INVALID_REASON");
+    const {repo}=catalog.requireFile(file);
+    if(repo.kind!=="canvas" && repo.kind!=="pdf")throw Error("DENIED");
+    catalog.feedback(file,stamp,reason);
+  });
+  ipcMain.handle("library:summary",()=>catalog.summaries());
+  ipcMain.handle("library:list",(_e,q:CatalogQuery)=>catalogList(catalog,q));
+  ipcMain.handle("library:command",async (_e,input:CatalogCommand)=>{
+    const result=await catalogCommand(catalog,input);
+    if(result.ok && result.changed.length && (input.action==="relink" || input.action==="acceptReplacement")) {
+      const repo=catalog.repo(input.repoId);
+      if(repo.kind==="pdf")mainWindow?.webContents.send("pdf:updated",repo.root);
+      if(repo.kind==="note") {
+        vaultScanDone.delete(normalizePathKey(repo.root));
+        scheduleVaultScan(repo.root);
+      }
+    }
+    return result;
+  });
+  ipcMain.handle("library:inspect",(_e,repoId:string,id:string)=>catalogInspect(catalog,repoId,id));
+  ipcMain.handle("library:recheck",async (_e,repoId:string)=>{
+    const repo=catalog.repo(repoId);
+    await catalog.scan(repo.root,true);
+    const summaries=catalog.summaries();
+    if(summaries.find(s=>s.repoId===repoId)?.state==="ready") {
+      if(repo.kind==="note") {
+        vaultScanDone.delete(normalizePathKey(repo.root));
+        await ensureVaultIndex(repo.root,true);
+        mainWindow?.webContents.send("vault:updated",repo.root);
+      } else if(repo.kind==="pdf") mainWindow?.webContents.send("pdf:updated",repo.root);
+    }
+    return catalog.summaries();
+  });
   ipcMain.handle("mobile-sync:status", () => mobileSync.status());
   ipcMain.handle("mobile-sync:pair", (_e, address: string) => mobileSync.makePairing(address));
   ipcMain.handle("mobile-sync:revoke", () => mobileSync.revoke());
@@ -1802,13 +1848,15 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       relationsChanged();
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("gallery:changed");
     }
+  }, () => {
+    if (!stopping && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("gallery:health");
   });
   const mediaEndpoint = (ref: import("../src/shared/models").MediaRef) => {
     const found = manager.resolve(ref, false);
     return found && { ref: found.ref, title: found.title };
   };
   ipcMain.handle("gallery:resolve", (_event, ref) => manager.resolve(ref));
-  ipcMain.handle("gallery:search", (_event, text, limit) => manager.search(text, limit));
+  ipcMain.handle("gallery:search", (_event, text, page, limit) => manager.search(text, page, limit));
   ipcMain.handle("gallery:acquire", (_event, ref, preview) => manager.acquire(ref, preview));
   ipcMain.handle("gallery:release", (_event, token) => manager.release(token));
   let selectingGallery = false;
@@ -1820,7 +1868,9 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       throw Error("INVALID_GALLERY_REQUEST");
     if (command.op === "reveal") {
       const { asset } = await manager.media(session, { op: "asset", id: command.id }, []);
-      if (!asset?.filePath || asset.missing || manager.manage("status").session !== session) throw Error("MEDIA_OFFLINE");
+      if (!asset?.filePath || manager.manage("status").session !== session) throw Error("MEDIA_OFFLINE");
+      const stat = fs.lstatSync(asset.filePath);
+      if (!stat.isFile() || stat.nlink !== 1) throw Error("MEDIA_OFFLINE");
       shell.showItemInFolder(asset.filePath);
       return {};
     }
@@ -1941,9 +1991,15 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     const repo = pdfRepo.activeRoot;
     const roots = kind === "pdf" ? (repo ? [repo] : []) : kind === "canvas" ? [whiteboardsRoot()] : registeredVaultPaths();
     const allowed = (root: string, file: string) => {
+      if(!isPathInside(root,file))return false;
+      let directory=file===root;
+      if(!directory) {
+        try { directory=fs.lstatSync(file).isDirectory(); } catch {return false;}
+        if(!directory && !catalog.allowed(file))return false;
+      }
       if (exclusionRoots().some(excluded => isPathInside(excluded, file))) return false;
       if (kind === "pdf") {
-        try { attachments.validatePdf(root, file === root ? undefined : file); } catch { return false; }
+        try { attachments.validatePdf(root, directory ? undefined : file); } catch { return false; }
       }
       const owner = kind === "pdf" ? pdfRepo.activeRoot
         : kind === "canvas" ? findOwningVault(file, true) : findOwningNoteVault(file);
@@ -2028,6 +2084,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
         if (path.relative(owner, file).split(path.sep).slice(0, -1).some(part => part.startsWith("."))) return null;
       } else if (!file.toLowerCase().endsWith(".json")
         || !isCanvasRoot(path.dirname(file))) return null;
+      if(!await catalog.prepare(file).catch(()=>null))return null;
       const stat = await fs.promises.lstat(file).catch(() => null);
       return stat?.isFile() ? { path: file, title: note ? path.basename(file, ".md") : canvasTitle(file) } : null;
     }));
@@ -2042,11 +2099,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     if (isPrivateVault(vaultPath)) requireUnlocked(vaultPath);
     return {
       scanPending,
-      notes: isPrivateVault(vaultPath) ? privateNoteBriefs(vaultPath) : getNoteList(vaultPath),
-      // Single-assignment collections: dedupe legacy duplicates on the way out.
-      collections: dedupeNoteCollections(
-        readSidecar<NoteCollectionsFile>(vaultPath, "collections.json"),
-      ),
+      notes: isPrivateVault(vaultPath) ? privateNoteBriefs(vaultPath) : getNoteList(vaultPath).filter(n=>catalog.allowed(n.path)),
     };
   });
 
@@ -2065,7 +2118,8 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       requireUnlocked(vaultPath);
       return privateNoteBriefs(vaultPath);
     }
-    return getNoteList(vaultPath);
+    await catalog.waitFor(vaultPath);
+    return getNoteList(vaultPath).filter(n=>catalog.allowed(n.path));
   });
 
   ipcMain.handle("vault:search-files", async (_e, request: GlobalFileQuery) => {
@@ -2083,6 +2137,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     // A vault can be removed or made private while a background query is running.
     const blocked = exclusionRoots();
     return hits.filter(hit => {
+      if (!catalog.allowed(hit.path)) return false;
       const owner = hit.kind === "canvas" ? findOwningVault(hit.path, true) : findOwningNoteVault(hit.path);
       return owner && normalizePathKey(owner) === normalizePathKey(hit.vaultPath)
         && !blocked.some(root => isPathInside(root, hit.path));
@@ -2094,21 +2149,9 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     if (isDiaryVaultRoot(vaultPath)) throw new Error("DIARY_VAULT_NOT_LIBRARY");
     requireNoteVaultRoot(vaultPath);
     if (isPrivateVault(vaultPath)) return [];
-    return searchNotes(vaultPath, query, searchResultLimit());
+    return searchNotes(vaultPath, query, searchResultLimit()).filter(n=>catalog.allowed(n.path));
   });
 
-
-  ipcMain.handle("vault:delete-notes", (_e, paths: string[]) => {
-    for (const p of paths) {
-      const owner = findOwningVault(p);
-      if (!owner || isDiaryVaultRoot(owner)) throw new Error("INVALID_NOTE");
-      if (owner) {
-        if (isDiaryVaultRoot(owner)) requireDiaryReady(owner);
-        else requireUnlocked(owner);
-      }
-    }
-    deleteNotesByPaths(paths);
-  });
 
   ipcMain.handle("vault:create-note", async (_e, vaultPath: string, title: string) => {
     if (isDiaryVaultRoot(vaultPath)) throw new Error("DIARY_VAULT_NO_NOTES");
@@ -2150,7 +2193,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     const finalTitle = counter > 1 ? `${safeName} ${counter - 1}` : safeName;
     requireStorage().relative(newPath);
     if (!isPrivate) prepareLinkedEdit(vaultPath, oldPath);
-    renameVaultFile<NoteCollectionsFile>(vaultPath, oldPath, newPath, "collections.json", renameNoteCollectionPath);
+    renameVaultFile(oldPath,newPath);
     if (isPrivate) {
       markPrivateWrite(vaultPath);
       const stat = await fs.promises.stat(newPath);
@@ -2177,6 +2220,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   ipcMain.handle("vault:preload-file", async (_e, file: string) => {
     const owner = file.endsWith(".md") ? findOwningNoteVault(file) : assertCanvasFile(file);
     if (!owner || isPrivateVault(owner)) return;
+    catalog.requireFile(file);
     await readDocument(file, normalizePathKey(file), true);
   });
 
@@ -2201,8 +2245,10 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
         };
       });
     }
-    const { text: content, stat } = await readDocument(filePath, normalizePathKey(filePath));
+    await catalog.prepare(filePath);
+    const { text: content, stat,readStamp } = await readRegistered(filePath,true);
     return {
+      libraryRevision:readStamp,
       path: filePath,
       title: path.basename(filePath).replace(/\.md$/i, ""),
       content,
@@ -2210,7 +2256,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     };
   });
 
-  ipcMain.handle("vault:save-note", async (_e, filePath: string, content: string, expectedDiaryRevision?: string) => {
+  ipcMain.handle("vault:save-note", async (_e, filePath: string, content: string, expectedDiaryRevision?: string, libraryRevision?:string) => {
     const vaultPath = findOwningVault(filePath);
     if (!vaultPath) throw new Error("NOTE_OUTSIDE_VAULT");
     if (isDiaryVaultRoot(vaultPath)) {
@@ -2244,6 +2290,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     {
       const root = requireStorage();
       requireNoteVaultRoot(vaultPath);
+      if (catalog.readStamp(filePath)!==libraryRevision) throw Error("DOCUMENT_CHANGED_DURING_SAVE");
       const before = fs.statSync(filePath, { bigint: true });
       const temp = path.join(path.dirname(filePath), ".island-save-" + randomUUID() + ".tmp");
       const handle = await fs.promises.open(temp, "wx", Number(before.mode & 0o777n));
@@ -2260,7 +2307,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
           throw Error("DOCUMENT_CHANGED_DURING_SAVE");
         }
         prepareLinkedEdit(vaultPath, filePath);
-        replaceDocument(vaultPath, temp, filePath);
+        recordWrite(filePath,"save",()=>replaceDocument(vaultPath,temp,filePath),filePath,content,temp);
       } catch (error) {
         root.check();
         root.relative(temp);
@@ -2271,7 +2318,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     trackLinkedFile(vaultPath, filePath, content);
     // Store the file's real mtime so the watcher's incremental scan compares
     // equal and skips re-reading — no save→rescan→vault-updated loop
-    const stat = await fs.promises.stat(filePath);
+    const stat = fs.statSync(filePath);
     const modified_at = stat.mtime.toISOString();
     const tags = Array.from(extractTags(content)).join(" ");
     requireStorage();
@@ -2282,7 +2329,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       tags,
       modified_at,
     }], []);
-    return { modified_at };
+    return { modified_at,libraryRevision:catalog.readStamp(filePath) };
   });
 
   // Ordinary raster images only. Keep private bytes on the no-store
@@ -2438,23 +2485,33 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     if (!isCanvasRoot(root) || !findOwningVault(root, true)) throw new Error("CANVAS_OUTSIDE_VAULT");
   };
 
-  ipcMain.handle("canvas:list", (_e, root: string) => {
+  ipcMain.handle("canvas:list", async (_e, root: string) => {
     requireCanvasRoot(root);
+    await catalog.waitFor(root);
     return listCanvasFiles();
   });
 
   ipcMain.handle("canvas:read", async (_e, canvasPath: string) => {
     assertCanvasFile(canvasPath);
-    const { text: json, stat } = await readDocument(canvasPath, normalizePathKey(canvasPath));
-    return { path: canvasPath, title: canvasTitle(canvasPath), json, modifiedAt: stat.mtimeMs, cacheable: true };
+    await catalog.prepare(canvasPath);
+    const { text: json, stat,readStamp } = await readRegistered(canvasPath,false);
+    return { readStamp,path: canvasPath, title: canvasTitle(canvasPath), json, modifiedAt: stat.mtimeMs, cacheable: true };
   });
 
-  ipcMain.handle("canvas:save", async (_e, canvasPath: string, json: string, expectedModifiedAt: number | null) => {
+  ipcMain.handle("canvas:save", async (_e, canvasPath: string, json: string, expectedModifiedAt: number | null, stamp?:string) => {
     const vaultPath = assertCanvasFile(canvasPath);
     if (!fs.existsSync(canvasPath)) throw new Error("CANVAS_MISSING");
     const stat = await fs.promises.stat(canvasPath);
-    if (expectedModifiedAt !== null && Math.abs(stat.mtimeMs - expectedModifiedAt) > 0.5) {
-      return { conflict: true, modifiedAt: stat.mtimeMs } satisfies CanvasSaveResult;
+    if (expectedModifiedAt !== null) {
+      const conflict = { conflict: true, modifiedAt: stat.mtimeMs } satisfies CanvasSaveResult;
+      if (Math.abs(stat.mtimeMs - expectedModifiedAt) > 0.5) return conflict;
+      try {
+        if (catalog.readStamp(canvasPath) !== stamp) return conflict;
+      } catch (error) {
+        // A size change can precede the watcher even within the same millisecond.
+        if (error instanceof Error && error.message === "STALE_READ") return conflict;
+        throw error;
+      }
     }
     // Write to a unique sibling temp file first so a crash mid-write cannot
     // leave a truncated document behind, and two saves racing (autosave plus
@@ -2470,7 +2527,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
         return {conflict:true, modifiedAt:current.mtimeMs} satisfies CanvasSaveResult;
       }
       prepareLinkedEdit(vaultPath, canvasPath);
-      replaceDocument(vaultPath, tempPath, canvasPath);
+      recordWrite(canvasPath,"save",()=>replaceDocument(vaultPath,tempPath,canvasPath),canvasPath,json,tempPath);
       relationsChanged();
       trackLinkedFile(vaultPath, canvasPath, json);
     } catch (error) {
@@ -2479,7 +2536,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       throw error;
     }
     const next = fs.statSync(canvasPath);
-    return { modifiedAt: next.mtimeMs } satisfies CanvasSaveResult;
+    return { modifiedAt: next.mtimeMs,readStamp:catalog.readStamp(canvasPath) } satisfies CanvasSaveResult;
   });
 
   ipcMain.handle("canvas:create", async (_e, vaultPath: string, title: string, templateJson: string) => {
@@ -2503,7 +2560,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     const finalTitle = counter > 1 ? `${safeName} ${counter - 1}` : safeName;
     requireStorage().relative(newPath);
     prepareLinkedEdit(vaultPath, canvasPath);
-    renameVaultFile<CanvasGroupsFile>(vaultPath, canvasPath, newPath, "whiteboard-collections.json", renameCanvasGroupPath);
+    renameVaultFile(canvasPath,newPath);
     trackLinkedFile(vaultPath, newPath);
     relationsChanged();
     const stat = fs.statSync(newPath);
@@ -2550,7 +2607,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     }
     setSetting(key, nextValue);
     if (key === "mobile_sync_enabled") await mobileSync.enable(nextValue === "true");
-    if (key === "vault_paths") { scanTopologyVersion++; invalidateVaultPathCaches(); }
+    if (key === "vault_paths") { scanTopologyVersion++; invalidateVaultPathCaches(); catalog.refresh(); void catalog.all(); }
     if (key === "private_lock_minutes") refreshIdleTimers();
     if (key === "shortcuts") applyGlobalShortcuts();
     if (key === "auto_launch" || key === "auto_launch_hidden") applyAutoLaunch();
@@ -2854,30 +2911,6 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     await changeVaultPassword(vaultPath, String(currentPassword ?? ""), String(newPassword ?? ""));
   });
 
-  // Note collections
-  ipcMain.handle("note-collections:load", (_e, vaultPath: string) => {
-    requireVaultRoot(vaultPath);
-    return dedupeNoteCollections(
-      readSidecar<NoteCollectionsFile>(vaultPath, "collections.json"),
-    );
-  });
-
-  ipcMain.handle("note-collections:save", (_e, vaultPath: string, data: any) => {
-    requireVaultRoot(vaultPath);
-    writeSidecar(vaultPath, "collections.json", data);
-  });
-
-  // Canvas groups — one virtual "mind maps" collection per vault.
-  ipcMain.handle("canvas-groups:load", (_e, vaultPath: string) => {
-    requireCanvasRoot(vaultPath);
-    return readSidecar(vaultPath, "whiteboard-collections.json");
-  });
-
-  ipcMain.handle("canvas-groups:save", (_e, vaultPath: string, data: any) => {
-    requireCanvasRoot(vaultPath);
-    writeSidecar(vaultPath, "whiteboard-collections.json", data);
-  });
-
   // PDF library
   ipcMain.handle("resource:stat", (_e, location: FileObjectLocation) => {
     const { root, kind } = location;
@@ -2894,6 +2927,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       const doc = findPdfDocumentByRelPath(root, path.relative(root, file).split(path.sep).join("/"));
       if (!doc || !pdfRepo.resolveDocument(doc.id) || normalizePathKey(doc.path) !== normalizePathKey(file)) throw Error("PDF_NOT_FOUND");
     } else throw Error("INVALID_RESOURCE");
+    catalog.requireFile(file);
     requireStorage().relative(file);
     const stat = fs.lstatSync(file);
     if (!stat.isFile() || stat.nlink !== 1) throw Error("INVALID_RESOURCE");
@@ -2915,26 +2949,20 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     if (fs.existsSync(file) && !isSamePath(file, doc.path)) throw Error("RESOURCE_CONFLICT");
     prepareLinkedEdit(root, doc.path);
     pdfRepo.invalidateScanForPath(doc.path);
-    const move = (from: string, to: string) =>
-      renameVaultFile<PdfCollectionsFile>(root, from, to, "pdf-collections.json", renamePdfCollectionPath);
-    move(doc.path, file);
-    try {
-      renamePdfInDb(id, doc.path, file, rel, name);
-    } catch (error) {
-      move(file, doc.path);
-      throw error;
-    }
+    renameVaultFile(doc.path,file);
     trackLinkedFile(root, file);
     relationsChanged();
     mainWindow?.webContents.send("pdf:updated", root);
-    return getPdfDocument(id);
+    // The catalog binding has already moved the document row; never fail a
+    // completed rename just because the refreshed row could not be read back.
+    return getPdfDocument(id) ?? { ...doc, path: file, relPath: rel, title: name };
   });
 
   ipcMain.handle("pdf:get-state", () => pdfRepo.getState());
 
   // Only the native picker can supply paths. Confirmation consumes a single-use plan.
-  let pdfPlan: { token: string; root: NonNullable<typeof activeRoot>; files: Awaited<ReturnType<typeof preparePdfSources>> } | undefined;
-  ipcMain.handle("pdf:prepare-import", async (event, mode: "files" | "folder" | "drop", dropped: string[]) => {
+  let pdfPlan: { token: string; root: NonNullable<typeof activeRoot>; files: Awaited<ReturnType<typeof preparePdfSources>>; destination?:string; parent?:string|null } | undefined;
+  ipcMain.handle("pdf:prepare-import", async (event, mode: "files" | "folder" | "drop", dropped: string[],destination?:string) => {
     requireMainFrame(event);
     const root = activeRoot;
     if (!root || !mainWindow) throw new Error("NO_ROOT");
@@ -2953,7 +2981,9 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     const files = await preparePdfSources(root, sources);
     if (root !== activeRoot) throw Error("STALE_PLAN");
     const token = randomUUID();
-    if (files.length) pdfPlan = { token, root, files };
+    const target=catalog.summaries().find(s=>s.kind==="pdf")?.nodes.find(n=>n.id===destination);
+    if(destination && !target) throw Error("STALE_PLAN");
+    if (files.length) pdfPlan = { token, root, files,destination,parent:target?.parentId };
     return { token, count: files.length };
   });
 
@@ -2962,16 +2992,37 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     const plan = pdfPlan;
     if (!plan || plan.token !== token || plan.root !== activeRoot) throw Error("STALE_PLAN");
     pdfPlan = undefined;
-    if (cancel) return [];
+    if (cancel) return {paths:[],unassigned:[]};
     let last = 0;
-    const imported = await copyPdfs(plan.root, plan.files, processed => {
+    const current=()=>catalog.summaries().find(s=>s.kind==="pdf");
+    const sourceAtStart=current();
+    const valid=()=>{
+      if(plan.root!==activeRoot || owner.isDestroyed() || owner!==mainWindow || !sourceAtStart)return false;
+      const repo=catalog.repo(sourceAtStart.repoId);
+      return catalog.ready(repo) && (!plan.destination || !!catalog.db.prepare(
+        "SELECT 1 FROM library_collections WHERE repo_id=? AND collection_id=? AND parent_id IS ?"
+      ).get(repo.repoId,plan.destination,plan.parent??null));
+    };
+    if(!valid())throw Error("STALE_PLAN");
+    const imported = await catalog.duringImport(()=>copyPdfs(plan.root, plan.files, processed => {
       if (processed !== plan.files.length && Date.now() - last < 100) return;
       last = Date.now();
       if (owner === mainWindow && !owner.isDestroyed()) owner.webContents.send("pdf:import-progress", token, processed);
-    });
+    },valid,file=>!!catalog.locate(file).row));
     meter.invalidate();
     await pdfRepo.rescan();
-    return imported;
+    if(plan.destination && imported.length) {
+      const s=current();
+      if(!s || !valid()) return {paths:imported,unassigned:imported};
+      const targets=imported.map(name=>{
+        const {row}=catalog.requireFile(path.join(s.root,name));
+        return {id:row.id,revision:row.revision};
+      });
+      const result=await catalogCommand(catalog,{action:"move",node:plan.destination,datasetId:s.datasetId,repoId:s.repoId,
+        session:s.session,organizationRev:s.organizationRev,operationId:randomUUID(),targets});
+      if(!result.ok)return {paths:imported,unassigned:imported};
+    }
+    return {paths:imported,unassigned:[]};
   });
 
   ipcMain.handle("pdf:open-repo", async (_e, repoPath: string) => {
@@ -2982,21 +3033,27 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   });
 
   ipcMain.handle("pdf:rescan", () => pdfRepo.rescan());
-  ipcMain.handle("pdf:list", () => pdfRepo.list());
+  ipcMain.handle("pdf:list", async () => {
+    if(pdfRepo.activeRoot)await catalog.waitFor(pdfRepo.activeRoot);
+    return pdfRepo.list();
+  });
 
-  ipcMain.handle("pdf:save-cover", (_e, id: number, jpeg: Uint8Array, pageCount: number | null) => {
+  ipcMain.handle("pdf:save-cover", (_e, id: number, jpeg: Uint8Array, pageCount: number | null, stamp:string, version:number) => {
     const doc = pdfRepo.resolveDocument(id);
     if (!doc) throw new Error("PDF_NOT_FOUND");
     const row = getPdfDocument(id);
-    if (row?.coverCustom) return { coverVersion: row.coverVersion };
+    if (!row || row.coverVersion!==version || catalog.readStamp(doc.path)!==stamp)throw Error("STALE_COVER");
+    if (row.coverCustom) return { coverVersion: row.coverVersion };
     const file = pdfCoverFile(id, false, (row?.coverVersion ?? 0) + 1);
     fs.writeFileSync(file, Buffer.from(jpeg));
-    return { coverVersion: updatePdfCover(id, "auto", pageCount) };
+    return { coverVersion: catalog.pdfUpdate(doc.path,()=>updatePdfCover(id, "auto", pageCount),false) };
   });
 
-  let pickedCover: { id: number; token: string; bytes: Buffer; current: () => boolean } | undefined;
+  let pickedCover: { id: number; stamp:string; token: string; bytes: Buffer; current: () => boolean } | undefined;
   const pickCover = async (id: number) => {
-    if (!pdfRepo.resolveDocument(id) || !mainWindow) return null;
+    const doc=pdfRepo.resolveDocument(id);
+    if (!doc || !mainWindow) return null;
+    const stamp=catalog.readStamp(doc.path);
     const current = pdfRepo.captureActivation();
     const result = await dialog.showOpenDialog(mainWindow, {
       properties: ["openFile"],
@@ -3007,7 +3064,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     const image = nativeImage.createFromPath(result.filePaths[0]);
     if (image.isEmpty()) throw Error("INVALID_COVER");
     const token = randomUUID();
-    pickedCover = { id, token, current, bytes: image.resize({ width: 480 }).toJPEG(85) };
+    pickedCover = { id, stamp, token, current, bytes: image.resize({ width: 480 }).toJPEG(85) };
     return token;
   };
   ipcMain.handle("pdf:pick-cover", (_e, id: number) => pickCover(id));
@@ -3016,41 +3073,46 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     if (!token) return null;
     if (!pickedCover || pickedCover.token !== token || pickedCover.id !== id ||
         !pickedCover.current() || !pdfRepo.resolveDocument(id)) throw Error("INVALID_COVER");
+    const doc=pdfRepo.resolveDocument(id);
+    if(!doc || catalog.readStamp(doc.path)!==pickedCover.stamp)throw Error("STALE_COVER");
     const file = pdfCoverFile(id, true);
     const temporary = file + "." + randomUUID() + ".tmp";
     fs.writeFileSync(temporary, pickedCover.bytes, {flag:"wx",flush:true});
     const relative = requireStorage().relative(file);
     fs.renameSync(temporary,file);
-    return { coverVersion: setPdfCustomCover(id, relative) };
+    pickedCover=undefined;
+    return { coverVersion: catalog.pdfUpdate(doc.path,()=>setPdfCustomCover(id, relative)) };
   });
 
   ipcMain.handle("pdf:reset-cover", (_e, id: number) => {
-    if (!pdfRepo.resolveDocument(id)) throw new Error("PDF_NOT_FOUND");
-    const coverVersion = resetPdfCover(id);
+    const doc=pdfRepo.resolveDocument(id);
+    if (!doc) throw new Error("PDF_NOT_FOUND");
+    const coverVersion = catalog.pdfUpdate(doc.path,()=>resetPdfCover(id));
     removePdfCoverFile(id);
     return { coverVersion };
   });
 
-  ipcMain.handle("pdf:set-page-count", (_e, id: number, pageCount: number) => {
-    if (!pdfRepo.resolveDocument(id) || !Number.isFinite(pageCount) || pageCount < 0) return;
-    setPdfPageCount(id, Math.floor(pageCount));
+  ipcMain.handle("pdf:set-page-count", (_e, id: number, pageCount: number,stamp:string) => {
+    const doc=pdfRepo.resolveDocument(id);
+    if (!doc || doc.pageCount===pageCount || !Number.isSafeInteger(pageCount) || pageCount < 0 || catalog.readStamp(doc.path)!==stamp) return;
+    catalog.pdfUpdate(doc.path,()=>setPdfPageCount(id,pageCount),false);
   });
 
-  ipcMain.handle("pdf:delete-documents", async (_e, ids: number[]) => {
+  ipcMain.handle("pdf:delete-documents", async (_e, ids: number[], stamps:string[]) => {
     const results: { id: number; success: boolean; error?: string }[] = [];
     const isCurrent = pdfRepo.captureActivation();
-    for (const id of ids) {
+    for (const [index,id] of ids.entries()) {
       // Finish bookkeeping for a completed trash request, but never send
       // the next file to the trash after the user changes repositories.
-      const doc = isCurrent() ? pdfRepo.resolveDocument(id) : null;
+      let doc;
+      try {doc = isCurrent() ? pdfRepo.resolveDocument(id) : null;} catch {doc=null;}
       if (!doc) {
         results.push({ id, success: false, error: "PDF_NOT_FOUND" });
         continue;
       }
       try {
-        await shell.trashItem(doc.path);
+        await trashResource(doc.path,stamps?.[index]);
         pdfRepo.invalidateScanForPath(doc.path);
-        deletePdfDocuments([id]);
         removePdfCoverFile(id);
         results.push({ id, success: true });
       } catch (e: any) {
@@ -3065,28 +3127,14 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     if (doc) shell.showItemInFolder(doc.path);
   });
 
-  ipcMain.handle("pdf-collections:load", (_e, expectedRepoPath?: string) => {
-    const repo = pdfRepo.activeRoot;
-    if (expectedRepoPath !== undefined && (
-      !repo || typeof expectedRepoPath !== "string" || normalizePathKey(expectedRepoPath) !== normalizePathKey(repo)
-    )) throw new Error(PDF_SCAN_SUPERSEDED);
-    if (!repo) return null;
-    return dedupePdfCollections(
-      readSidecar<PdfCollectionsFile>(repo, "pdf-collections.json"),
-    );
-  });
-
-  ipcMain.handle("pdf-collections:save", (_e, repoPath: string, data: any) => {
-    // Use the caller's repo: the renderer may still be finishing a save for the
-    // previous repo when the active one changes.
-    const repo = (repoPath || pdfRepo.activeRoot || "").trim();
-    if (!repo) throw new Error("PDF_REPO_NOT_SET");
-    attachments.validatePdf(repo);
-    writeSidecar(repo, "pdf-collections.json", data);
-  });
-
   // Shell
   ipcMain.handle("shell:show-item-in-folder", (_e, filePath: string) => {
+    const root=requireStorage();
+    if(normalizePathKey(root.root)!==normalizePathKey(filePath)) {
+      root.relative(filePath);
+      const stat=fs.lstatSync(filePath);
+      if(!stat.isDirectory())catalog.requireFile(filePath);
+    }
     shell.showItemInFolder(filePath);
   });
 
@@ -3104,11 +3152,11 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     }
   };
 
-  ipcMain.handle("shell:trash-file", async (_e, filePath: string) => {
+  ipcMain.handle("shell:trash-file", async (_e, filePath: string, stamp?:string) => {
     try {
       await serializeDiaryWrite(filePath, () => {
         requireTrashAllowed(filePath);
-        return shell.trashItem(filePath);
+        return trashResource(filePath,stamp);
       });
       return { success: true };
     } catch (e: any) {
@@ -3116,13 +3164,13 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     }
   });
 
-  ipcMain.handle("shell:trash-files", async (_e, filePaths: string[]) => {
+  ipcMain.handle("shell:trash-files", async (_e, filePaths: string[], stamps:string[]) => {
     const results: { path: string; success: boolean; error?: string }[] = [];
-    for (const fp of filePaths) {
+    for (const [index,fp] of filePaths.entries()) {
       try {
         await serializeDiaryWrite(fp, () => {
           requireTrashAllowed(fp);
-          return shell.trashItem(fp);
+          return trashResource(fp,stamps?.[index]);
         });
         results.push({ path: fp, success: true });
       } catch (e: any) {
@@ -3198,6 +3246,7 @@ async function findAssetByBasename(
       if (entry.isDirectory()) {
         if (
           !entry.name.startsWith(".")
+          && !(dir===vaultPath && entry.name.toLowerCase()==="attachments")
           && !excluded.has(normalizeVaultPath(full))
           && !isPrivateVault(full)
         ) {
@@ -3596,6 +3645,38 @@ function configureUserDataProfile(): void {
 configureUserDataProfile();
 
 let activeRoot: DataRoot | undefined;
+let catalog: Catalog;
+async function readRegistered(file:string,note:boolean) {
+  const readStamp=catalog.readStamp(file);
+  try {
+    const result=await readDocument(file,normalizePathKey(file));
+    if(catalog.readStamp(file)!==readStamp)throw Error("DOCUMENT_CHANGED_DURING_READ");
+    if(note)catalog.feedback(file,readStamp,null);
+    return {...result,readStamp};
+  } catch(error) {
+    if(["EIO","EPERM","EACCES"].includes((error as NodeJS.ErrnoException).code??"")) {
+      try {catalog.feedback(file,readStamp,"unreadable");} catch { /* source invalidated */ }
+    }
+    throw error;
+  }
+}
+function recordWrite(file:string, kind:"create"|"save"|"rename", write:()=>void, to=file, content?:string, temp?:string) {
+  const finish=catalog.intent(file,kind,to,content,temp);
+  try { write(); } catch(error) { finish(false); throw error; }
+  finish(true);
+}
+async function trashResource(file:string,stamp?:string) {
+  if (isDiaryVaultRoot(findOwningVault(file) ?? "")) {
+    if(stamp!==undefined)throw Error("INVALID_DIARY");
+    return shell.trashItem(file);
+  }
+  const {row}=catalog.requireFile(file);
+  if(!stamp || stamp!==catalog.trashStamp(row.id,row.revision) ||
+    catalog.db.prepare("SELECT 1 FROM library_issues WHERE resource_id=?").get(row.id))throw Error("STALE_FILE");
+  const finish=catalog.intent(file,"trash");
+  try { await shell.trashItem(file); } catch(error) { finish(false); throw error; }
+  finish(true);
+}
 let gallery: Gallery | undefined;
 let managedSettings: ManagedSettings | undefined;
 let attachments: AttachmentService;
@@ -3648,14 +3729,17 @@ async function selectDatabase(): Promise<string> {
     let candidate: DataRoot | undefined;
     try {
       candidate = new DataRoot(dir, profile);
-      if (selected) rejectGallery(candidate.root, true);
+      rejectGallery(candidate.root, true);
       const file = candidate.open(create, app.getVersion(), pointer?.id);
       activeRoot = candidate;
       return file;
-    } catch {
+    } catch (error) {
       closeDatabase(false);
       candidate?.release();
-      state = pointer ? "missing" : "failed";
+      const codes: Record<string, RootState> = {
+        UNFINISHED_ROOT:"unfinished", UNSUPPORTED_ROOT:"unsupported", UNCLEAN_COPY:"unclean",
+      };
+      state = codes[(error as Error).message] ?? (pointer ? "missing" : "failed");
     }
   }
 
@@ -3695,20 +3779,21 @@ async function selectDatabase(): Promise<string> {
       destroyTray();
       resolve(file);
     }
-    ipcMain.handle("data-root:startup", async (event, action: RootAction): Promise<RootState> => {
-      if (event.sender !== win.webContents || busy || action === "status") return state;
-      if (action === "quit") { setImmediate(() => app.quit()); return state; }
+    ipcMain.handle("data-root:startup", async (event, action: RootAction): Promise<RootStartupStatus> => {
+      const status=()=>({state,registered:!!pointer});
+      if (event.sender !== win.webContents || busy || action === "status") return status();
+      if (action === "quit") { setImmediate(() => app.quit()); return status(); }
       busy = true;
       try {
         let file: string | undefined;
         if (action === "retry") file = retry();
-        else if ((state === "missing" && action === "relocate") ||
-          ((state === "choose" || state === "failed") && (action === "create" || action === "open"))) {
+        else if ((pointer && state!=="invalid" && action === "relocate") ||
+          ((!pointer && state !== "invalid") && (action === "create" || action === "open"))) {
           const result = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
           if (!result.canceled && !win.isDestroyed()) file = attempt(result.filePaths[0], action === "create", true);
         }
         if (file) start(file);
-        return state;
+        return status();
       } finally { busy = false; }
     });
     if (process.env.NODE_ENV === "development" || process.argv.includes("--dev")) {
@@ -3721,6 +3806,7 @@ async function selectDatabase(): Promise<string> {
 
 async function shutdown() {
   stopping = true;
+  catalog?.stopScanning();
   gallery?.cancelImport();
   stopSources();
   destroyTray();
@@ -3730,6 +3816,7 @@ async function shutdown() {
   gallery?.close();
   await Promise.allSettled([...vaultScanInFlight.values()]);
   await lockAllVaults();
+  await catalog?.close();
   activeRoot?.check();
   closeDatabase();
   activeRoot?.release();
@@ -3787,6 +3874,21 @@ if (!hasSingleInstanceLock) {
         if (!root.relative(file).startsWith("Diary/")) throw new Error("INVALID_DIARY");
       });
     }
+    catalog = new Catalog(activeRoot, r => {
+      requireStorage();
+      if (r.kind === "note") {
+        requireNoteVaultRoot(r.root);
+        if (isPrivateVault(r.root)) throw Error("PRIVATE_LIBRARY");
+      } else if (r.kind === "canvas") {
+        if (!isCanvasRoot(r.root) || !findOwningVault(r.root,true)) throw Error("INVALID_LIBRARY");
+      } else attachments.validatePdf(r.root);
+    }, () => {
+      clearRelationIndex();
+      mainWindow?.webContents.send("library:changed");
+    });
+    await catalog.recover();
+
+    watchRelationBoards(whiteboardsRoot());
     const meter = storageMeter(requireStorage(), () => {
       const diary = configuredDiaryVaultPath();
       if (!diary || !isUnlocked(diary)) return true;
@@ -3821,6 +3923,8 @@ if (!hasSingleInstanceLock) {
     };
     scheduleMidnight();
     powerMonitor.on("resume", () => { void refreshSeasons().catch(console.error); });
+    activeRoot.commit();
+    void tracked(catalog.all()).catch(console.error);
     await tracked(syncGrowthSeasons()).catch(console.error);
     if (stopping || isQuitting) return;
     requireStorage();
@@ -3839,13 +3943,12 @@ if (!hasSingleInstanceLock) {
     // starting at login exactly as the settings say.
     applyAutoLaunch();
     // Hidden startup deliberately creates no window: no renderer, no vault
-    // watchers, no PDF scan. The tray and hotkey bring it back on demand.
+    // watchers. Catalog reconciliation runs independently of the window.
     if (!startedHidden || showOnReady || startupWindow?.isVisible()) createWindow();
     syncTray();
     applyGlobalShortcuts();
 
     app.on("activate", () => revealMainWindow());
-    activeRoot.commit();
     startupWindow?.destroy();
     startupWindow = undefined;
     readyForWindows = true;

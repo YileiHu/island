@@ -65,7 +65,6 @@ export function PropertyDialog({ target, kind, filename, file, reveal, title, on
       toast(t[propertyErrorKey(error)], "error");
     } finally { setBusy(false); }
   }
-  const split = Math.max(path?.lastIndexOf("/") ?? -1, path?.lastIndexOf("\\") ?? -1) + 1;
   return (
     <ObjectInfoDialog title={filename} target={target} actions={actions}
       busy={busy} invalid={invalid} dirty={dirty} close={close} save={submit}>
@@ -84,12 +83,7 @@ export function PropertyDialog({ target, kind, filename, file, reveal, title, on
       <ObjectFacts title={t["properties.facts"]} facts={details} />
       <div className="space-y-1">
         <div className="text-caption text-tertiary">{t["properties.path"]}</div>
-        <FolderPathField placeholder="—" value={path && (
-          <span className="flex select-text" data-tooltip={path}>
-            <span className="truncate">{path.slice(0, split)}</span>
-            <span className="max-w-[65%] shrink-0 truncate">{path.slice(split)}</span>
-          </span>
-        )}
+        <FolderPathField placeholder="—" value={path ?? ""}
           actions={path && <>
             <Button size="icon-sm" variant="ghost" disabled={missing} title={t["menu.showInExplorer"]}
               onClick={() => void reveal().catch(() => toast(t["properties.revealFailed"], "error"))}><FolderOpen size={15} /></Button>

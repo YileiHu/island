@@ -45,9 +45,6 @@ export function writeSidecar(root: string, name: string, data: unknown): void {
   const tmp = `${file}.${randomUUID()}.tmp`;
   checkFile?.(file);
   checkFile?.(tmp);
-  if (checkFile && fs.lstatSync(file, { throwIfNoEntry: false })) {
-    JSON.parse(fs.readFileSync(file, "utf8"));
-  }
   const fd = fs.openSync(tmp, "wx", 0o600);
   try {
     try {

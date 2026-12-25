@@ -17,14 +17,15 @@ export function collectionMenuItems(t: Translation, actions: CollectionActions):
   const targets = collections.filter(({ id }) =>
     id !== activeId && !owners.some(owner => owner.id === id),
   );
-  const items: MenuItem[] = [{
+  const items: MenuItem[] = [];
+  if (targets.length) items.push({
     label: t["collections.moveTo"],
     icon: <ArrowRightLeft size={14} />,
-    children: targets.length ? targets.map(({ id, name }) => ({
+    children: targets.map(({ id, name }) => ({
       label: name,
       onClick: () => move(id),
-    })) : [{ label: t["menu.noMoveTargets"], header: true }],
-  }];
+    })),
+  });
   if (remove) items.push({
     label: t["collections.removeFrom"],
     icon: <FolderMinus size={14} />,

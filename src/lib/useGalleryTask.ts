@@ -36,8 +36,9 @@ export function useGalleryTask(session: string) {
       } catch { /* The parent handles disconnection. */ }
     };
     void poll();
+    const off = window.desktop.onGalleryHealth(poll);
     const timer = (busy || running) ? window.setInterval(poll, 500) : undefined;
-    return () => { active = false; window.clearInterval(timer); };
+    return () => { active = false; off(); window.clearInterval(timer); };
   }, [call, busy, running, phase]);
 
   const execute = useCallback(async (command: GalleryCommand, files?: File[]) => {
@@ -51,7 +52,7 @@ export function useGalleryTask(session: string) {
     finally { if (current.current === session && command.op !== "cancel") setBusy(false); }
   }, [call, session, t, toast]);
 
-  return { call, execute, progress, phase, running, busy, blocked, setProgress };
+  return { call, execute, progress, phase, running, busy, blocked };
 }
 
 // The library provider owns presentation across grid and collection changes.

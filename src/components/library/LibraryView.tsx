@@ -1,3 +1,4 @@
+import CatalogIssues from "./CatalogIssues";
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { animateViewEntrance } from "../../lib/motion";
 import { DndContext } from "@dnd-kit/core";
@@ -65,7 +66,7 @@ function useLibraryEntrance(visible: boolean, ready: boolean, source: string, co
 export default function LibraryView() {
   const { t } = useT();
   const { state: workspace } = useWorkspace();
-  const { vaults, note, gallery, pdf, pdfCols, pdfMode, canvasMode, canvas, canvasGroups, pendingVisit } = useLibraryData();
+  const { catalog,vaults, note, gallery, pdf, pdfCols, pdfMode, canvasMode, canvas, canvasGroups, pendingVisit } = useLibraryData();
   const vaultLock = useVaultLock();
   const noteVaultPath = note.vaultPath;
   const activeVaultPath = libraryVaultPath(workspace.library);
@@ -82,8 +83,8 @@ export default function LibraryView() {
   const source = workspace.library.kind === "gallery" ? "gallery" : workspace.library.kind === "pdf"
     ? `pdf:${workspace.library.repoPath}`
     : `${canvasMode ? "canvas" : "note"}:${shownVaultPath}`;
-  const ready = source === "gallery" ? gallery.loaded : canvasMode ? canvas.loaded && canvasGroups.loaded
-    : pdfMode ? pdf.loaded && (!pdf.repoExists || pdfCols.loaded)
+  const ready = source === "gallery" ? gallery.loaded : canvasMode ? canvas.loaded && (canvas.failed || canvasGroups.failed || canvasGroups.loaded)
+    : pdfMode ? pdf.loaded && (!pdf.repoExists || pdfCols.failed || pdfCols.loaded)
     : !note.switching && !note.initialLoading;
   const pane = useLibraryEntrance(
     workspace.module === "library" && workspace.activeId === null,
@@ -133,7 +134,7 @@ export default function LibraryView() {
       ref={pane}
       className="h-full min-w-0 flex"
     >
-      {source === "gallery"
+      {catalog.showIssues ? <CatalogIssues/> : source === "gallery"
         ? workspace.module === "library" && !workspace.activeId && <GalleryLibrary />
         : content}
     </div>

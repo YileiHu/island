@@ -1,8 +1,13 @@
 import type { GalleryGroup, GalleryQuery, GallerySort, GalleryTile } from "../../shared/models";
+import { SECTION_HEADING_HEIGHT, SECTION_HEADING_SPACE } from "../SectionHeading";
 
 export const layouts = ["grid", "justified", "list"] as const;
 export type Layout = typeof layouts[number];
 export const sorts: GallerySort[] = ["captured", "imported", "name", "pixels", "bytes"];
+// Names read A→Z; dates and sizes read newest/largest first.
+export const GALLERY_SORT_DIRECTION: Record<GallerySort, "asc" | "desc"> = {
+  captured: "desc", imported: "desc", name: "asc", pixels: "desc", bytes: "desc",
+};
 export const groups: GalleryGroup[] = ["none", "year", "month", "day"];
 export const listColumns = ["format", "duration", "pixels", "bytes", "captured", "imported", "collection"] as const;
 export type ListColumn = typeof listColumns[number];
@@ -105,7 +110,7 @@ export function arrange(items: GalleryTile[], width: number, mode: Layout, displ
     const { width, height, kind } = items[i];
     return width && height ? width / height : kind === "video" ? 16 / 9 : 1;
   };
-  const extra = (i: number) => (display.titles ? 30 : 0) + (display.labels && hasLabel(items[i]) ? 24 : 0)
+  const extra = (i: number) => (display.titles ? 32 : 0) + (display.labels && hasLabel(items[i]) ? 24 : 0)
     + (display.bytes || display.pixels ? 22 : 0);
   let y = 0;
   for (let start = 0; start < items.length;) {
@@ -113,11 +118,11 @@ export function arrange(items: GalleryTile[], width: number, mode: Layout, displ
     let end = start + 1;
     while (end < items.length && date(end) === label) end++;
     if (label) {
-      // More air above a group than below it; SectionHeading is 24px tall
-      // with a 12px bottom margin.
+      // More air above a group than below it; SectionHeading shares the
+      // 44px height and 12px bottom margin of the SectionCard header.
       if (y > 0) y += 12;
       headings.push({ date: label, y, count: end - start, start });
-      y += 36;
+      y += SECTION_HEADING_HEIGHT + SECTION_HEADING_SPACE;
     }
     if (mode === "list") {
       for (let i = start; i < end; i++) {

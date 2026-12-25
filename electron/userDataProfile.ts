@@ -8,8 +8,12 @@ const DEV_USER_DATA_DIR = "island-dev";
 
 export const DB_FILE = "app.db";
 
+export function profilePath(appData:string, isPackaged:boolean) {
+  return path.join(appData, isPackaged ? USER_DATA_DIR : DEV_USER_DATA_DIR);
+}
+
 export function prepareUserDataDir(appData: string, isPackaged: boolean): string {
-  const dir = path.join(appData, isPackaged ? USER_DATA_DIR : DEV_USER_DATA_DIR);
+  const dir = profilePath(appData,isPackaged);
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }

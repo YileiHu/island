@@ -168,7 +168,6 @@ export default function GrowthTodayView({
       if (!result.success) {
         throw new Error(result.error ?? "");
       }
-      await window.desktop.deleteNotes([targetPath]);
       // A tab pointed at the file would save it back into existence.
       workspace.invalidateDocs([noteDocId(targetPath)]);
       setEntry(null);

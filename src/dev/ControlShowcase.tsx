@@ -716,7 +716,7 @@ function RowGallery() {
               selectedCount={2}
               actions={[
                 { key: "demo", icon: FolderInput, label: "移入收藏集", onClick: () => {} },
-                { key: "delete", icon: Trash2, label: "移入回收站", variant: "ghost-danger", onClick: () => {} },
+                { key: "delete", icon: Trash2, label: "移入系统回收站", variant: "ghost-danger", onClick: () => {} },
               ]}
               onSelectAll={() => {}}
               onExit={() => {}}

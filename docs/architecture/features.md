@@ -7,7 +7,7 @@
 
 ## 1. 资料库-笔记
 
-完全退出后可移动整个数据目录，再启动并重新定位同一数据集。在设置中可按目录名新建、重新登记或复制导入普通文件夹。素材复制不继承对象 ID，收藏集选择跟随库 ID。只登记 Notes 直接子目录，支持修改显示名、图标和顺序。PDF 和图库从侧栏、工具栏与空态共用 ImportMenu 的文件及文件夹操作，目标固定为发起时的收藏集，库级入口默认未分组。PDF 递归收集后确认数量及目标，复制到 PDFs，仅将成功路径移入目标，封面分用户自定义与自动缓存。附件弹窗统计笔记、白板、养成和自定义封面的文件数、字节、引用、草稿、重复和跳过项，日记排除。仅允许回收未找到引用且距上次修改超过 5 分钟的笔记图片。
+完全退出后可移动整个数据目录，再启动并重新定位同一数据集。设置中可按目录名新建、登记或复制导入文件夹。素材复制不继承对象 ID，收藏集选择跟随库 ID。只登记 Notes 直接子目录，支持修改显示名、图标和顺序。PDF 和图库从侧栏、工具栏与空态共用 ImportMenu 的文件及文件夹操作，目标固定为发起时的收藏集，库级入口默认未分组。PDF 递归收集并确认数量及目标，复制到 PDFs，仅成功路径移入目标，封面分自定义与自动缓存。附件弹窗统计笔记、白板、养成和自定义封面的文件数、字节、引用、草稿、重复和跳过项，日记排除。仅允许回收未找到引用且距上次修改超过 5 分钟的笔记图片。
 
 **入口**
 - `src/components/library/LibraryView.tsx`：按 `workspace.library.kind`（`note` / `pdf` / `canvas`）渲染内容区。`AppSidebar` 直接挂载 `LibrarySidebar`，两列共用 `LibraryDragScope`。
@@ -15,32 +15,32 @@
 - 笔记内容 `NoteLibraryContent`；收藏集状态 `src/components/useCollections.ts`；收藏集详情与分组拖拽 `src/components/CollectionDetail.tsx`；共享类型 `src/components/collectionTypes.ts`。
 
 **主流程**
-1. 切库：`useNoteLibrary` 以规范路径维护最近访问的 5 份仓库快照，包含完整笔记摘要、收藏集、选中项和独立的搜索结果。私密库及未完成扫描的快照在切离时清除，锁定或移除也清除。侧栏和正文共读快照，显式点击子项优先于上次选择。收藏集视图复用路径和归属索引，跳过全部笔记排序。
-2. 未命中用 `getVaultLibrarySummary` 同批提交笔记、收藏集与归属；首载用 `TideLoader`，有旧普通库时保留只读内容，150ms 后才提示切换。命中直接展示，停留 450ms 后静默校验摘要，切离取消校验，保留请求期间发生的本地修改。
-3. 扫描：主进程 watcher 800ms 防抖 → `scanVaultIncremental` 按 mtime 差量 → `vault:updated` 推 `NoteListChanges`；`mergeNoteChanges` 按所属库更新已缓存列表，保留未变行的对象身份。无差量时刷新当前库或失效对应非当前快照。搜索单独查询，禁止用筛选结果自愈收藏集。
+1. 切库：`useNoteLibrary` 按规范路径维护最近访问的 5 份仓库快照，包含完整笔记摘要、选中项与独立搜索结果。私密库及未完成扫描的快照在切离时清除，锁定或移除也清除。侧栏与正文共读快照，显式点击子项优先于上次选择。收藏集树与成员由 catalog 的 `library:summary` / `library:list` 派生，不进入快照。
+2. 未命中用 `getVaultLibrarySummary` 取笔记摘要与扫描状态；首载用 `TideLoader`，有旧普通库时保留只读内容，150ms 后才提示切换。命中直接展示，停留 450ms 后静默校验摘要，切离取消校验，保留请求期间的本地修改。
+3. 扫描：主进程 watcher 800ms 防抖 → `scanVaultIncremental` 按 mtime 差量 → `vault:updated` 推 `NoteListChanges`；`mergeNoteChanges` 按所属库更新已缓存列表，保留未变行对象身份。无差量时刷新当前库或失效对应非当前快照。搜索单独查询，禁止用筛选结果自愈收藏集。
 4. 笔记库漏斗按标题筛选（`searchNotes` / `vault:search`），上限来自 `search_result_limit`。收藏集和私密库不显示该控件。正文检索统一进入全局搜索的笔记分类，可按库、标题或正文缩小范围。
-5. 收藏集：侧车文件 `.vault-meta/collections.json`（`note-collections:load/save`）；`useCollections` 提供 CRUD、分组、跨收藏集**移动**、批量移动/移出/删除；写入经 `src/lib/useDebouncedJsonPersist.ts` 防抖；删除收藏集可用 toast 的撤销快照恢复。读取时由主进程 `dedupeNoteCollections` 做唯一归属归一化。
-6. 拖拽：`LibraryView` 和常驻侧栏共用的 `DndContext` 处理「笔记 → 侧栏收藏集」与收藏集排序；`CollectionDetail` 内是组卡片排序、笔记在「未分组/组」之间移动与组内排序，id 约定 `group-<id>` / `note-<relPath>` / `coll-<id>`。树形侧栏的仓库父行不参与拖拽。
-7. 多选：所有资料库列表共用 `useMultiSelect`（`src/lib/useMultiSelect.ts`）+ `SelectModeButton` + `BatchActionBar`；`scopeKey` 管换库/换收藏集/搜索/集合时的自动退出，`keys` 管剪枝、全选与 `Shift` 区间。各来源的批量动作：笔记 = 移动到收藏集 / 移出收藏集 / 回收站（`trashFiles` 后对成功项补 `deleteNotes`，再 `removeDocs` 只关成功项的标签）；白板库 = 移动到分类 / 移出分类 / 回收站；PDF = 移动到收藏集 / 移出 / `deletePdfDocuments`（`pdf:delete-documents`）。
-8. 重命名/回收站：`renameNote` 改名时更新收藏集侧车。成功后 `updateNotePaths` 同步内存路径、`updateDoc` 同步标签路径和标题。单条删除先 `trashFile` 再 `deleteNotes`。
+5. 收藏集：由 `useCatalogOrganization` 从 catalog 摘要与成员投影成 `NoteCollectionData[]`；`useCollections` 提供 CRUD、分组、跨收藏集**移动**、批量移动/移出/删除，全部经 `library:command` 写入（含 `position` 排序）。删除收藏集可用 toast 撤销，撤销按快照经命令重建。唯一归属由 `library_memberships` 主键与「移动」语义保证。
+6. 拖拽：`LibraryView` 和常驻侧栏共用的 `DndContext` 处理「笔记 → 侧栏收藏集」与收藏集排序；`CollectionDetail` 内是组卡片排序、笔记在「未分组/组」之间移动与组内排序，id 约定 `group-<id>` / `note-<relPath>` / `coll-<id>`。树形侧栏仓库父行不参与拖拽。
+7. 多选：所有资料库列表共用 `useMultiSelect`（`src/lib/useMultiSelect.ts`）+ `SelectModeButton` + `BatchActionBar`；`scopeKey` 管换库/换收藏集/搜索/集合时的自动退出（筛选即时生效），`keys` 管剪枝、全选与 `Shift` 区间。各来源批量动作：笔记 = 移动到收藏集 / 移出收藏集 / 回收站（`trashFiles` 后对成功项补 `deleteNotes`，再 `removeDocs` 只关成功项的标签）；白板库 = 移动到分类 / 移出分类 / 回收站；PDF = 移动到收藏集 / 移出 / `deletePdfDocuments`（`pdf:delete-documents`）。
+8. 重命名/回收站：`renameNote` 改名时由主进程同步 catalog 路径。成功后 `updateNotePaths` 触发组织数据刷新、`updateDoc` 同步标签路径和标题。单条删除先 `trashFile` 再 `deleteNotes`。
 
 **不变量**
-- 单个收藏集内：一条笔记要么在根 `notePaths`，要么在恰好一个分组；**跨收藏集唯一**——一条笔记最多属于一个收藏集，否则视为未分类（读取时按「先出现者优先」去重，见 `src/shared/collectionUniqueness.ts`）。「移动到收藏集」会先从所有其它收藏集/分组移除。
+- 单个收藏集内：一条笔记要么在根 `notePaths`，要么在恰好一个分组；**跨收藏集唯一**——一条笔记最多属于一个收藏集，否则视为未分类。归属由 `library_memberships` 主键与 `move` 命令保证。
 - 路径是库内相对路径 + 正斜杠；比较统一走 `noteKey`（大小写不敏感）。
-- 收藏集只存路径，不存内容；外部改名后仅在「同名笔记唯一」时自动重链，歧义或缺失保留 `missing` 标记（搜索期间跳过自愈）。
+- 收藏集只存路径，不存内容；应用内改名同步路径，外部移动后保留失效成员，唯一同名仅供确认。
 - 收藏集写入被 `dataVaultPath === vaultPath` 把关：暖切换期间宁可丢弃也不写错库。
-- `last_coll_<vaultPath>` 记住选中收藏集。
-- 仓库顺序固定为 `vault_paths` 数组顺序，在设置的笔记库列表中拖动调整；各笔记库与 PDF 库、白板库共用顶部单击入口。切库时恢复上次的笔记收藏集，数据未就绪时不展示其他库的收藏集。
+- `last_coll_<vaultPath>` 经设置键映射记住选中收藏集（值为 `collection_id`）。
+- 仓库顺序固定为 `vault_paths` 数组顺序，在设置笔记库列表中拖动调整；各库共用顶部单击入口。切库时恢复上次笔记收藏集，数据未就绪时不展示其他库收藏集。
 
 **常见改动点**
-- 新增收藏集操作 → `useCollections` 加 handler，再接到 `LibrarySidebar` 库名右侧的 ＋（笔记/PDF 共用 `SidebarSectionHeading`）；工具栏不再有「新建收藏集」。XOR 由 `handleMoveNote` / `handleMoveNoteDirect` 维护。
+- 新增收藏集操作 → `useCollections` 加 handler，再接到 `LibrarySidebar` 库名右侧的 ＋（笔记/PDF 共用 `SidebarSectionHeading`）；工具栏无「新建收藏集」。XOR 由 `handleMoveNote` / `handleMoveNoteDirect` 维护。
 - 多选/批量动作 → 复用 `useMultiSelect` + `BatchActionBar`（动作写成 `BatchAction[]`），不要在页面里重写选择状态；约定见 [ui-kit](../guides/ui-kit.md) 的「多选」。
-- 笔记平铺列表用 `ItemRow`，行高与虚拟列表估值同为 44px。标题旁显示相对目录，窄栏依次收起标签、收藏集和修改时间。收藏集用 `Badge`，按笔记相对路径取所属收藏集。标题与正文检索复用 `SearchHighlight`。
-- 笔记与 PDF 收藏集在侧栏右键菜单里选色，保存到各自收藏集的可选 `color` 字段。恢复默认会清除此字段。侧栏、拖拽预览、笔记徽章和 PDF 卡片统一经 `collectionColor(color)` 取色，默认靛青，改名不改变颜色。
-- 搜索语义 → 本库标题用 `searchNotes`，跨库检索见 `electron/searchWorker.ts`。
+- 笔记平铺列表用 `ItemRow`，行高与虚拟列表估值同为 44px。标题旁显示相对目录，窄栏依次收起标签、收藏集与修改时间。收藏集用 `Badge`，按相对路径取所属收藏集。标题与正文检索复用 `SearchHighlight`。
+- 笔记与 PDF 收藏集在侧栏右键菜单选色，保存到各自收藏集的可选 `color` 字段；恢复默认清除此字段。侧栏、拖拽预览、笔记徽章与 PDF 卡片统一经 `collectionColor(color)` 取色，默认靛青，改名不变色。
+- 搜索语义 → 本库经 catalog 列表查询匹配标题、路径与分组名，跨库见 `electron/searchWorker.ts`；筛选结果禁拖拽，卡片与行统一 Enter / Space 打开。
 
 **验证**
-- 两个 vault 来回切，确认无残留笔记、无错库写入；外部改名后收藏集不出现「缺失」；跨组/跨收藏集拖拽与批量回收站后重开仍在原位（被删的除外）。
+- 两个 vault 来回切，无残留笔记、无错库写入；外部改名后收藏集不出现「缺失」；跨组/跨收藏集拖拽与批量回收站后重开仍在原位（被删的除外）。
 
 ## 2. 资料库-PDF
 
@@ -50,13 +50,13 @@
 - 收藏集 `src/components/pdf/usePdfCollections.ts`；类型与 URL 工具 `src/components/pdf/types.ts`；网格与卡片 `PdfGridView` / `PdfCard` / `PdfCover`。
 
 **主流程**
-1. 数据目录下的 PDFs 是固定库根。通过 getPdfState 和 listPdfs() 读取状态和列表，rescanPdfs 手动重扫。目录不可用时检查磁盘和权限后重试。
+1. 数据目录下的 PDFs 是固定库根。经 getPdfState 与 listPdfs() 读取状态和列表，rescanPdfs 手动重扫；目录不可用时检查磁盘和权限后重试。
 2. 扫描（主进程 `electron/pdfRepo.ts`）：切库、手动重扫、watcher 与窗口聚焦共用扫描入口。递归收 `.pdf`、跳过点目录，按 `modified_at` 差量 upsert；遍历不完整时**不**推断删除。只有仍属于当前库本轮激活的扫描能更新索引、清理封面和推送 `pdf:updated`。
 3. 封面：`PdfCover` 在进入可视附近后（`IntersectionObserver` + 2 并发队列）用 pdf.js 渲染首页 JPEG（宽 360），`savePdfCover` 落到 `userData/pdf-covers/<datasetId>/<id>-<version>.jpg` 并 bump `coverVersion`；`coverDirty` 表示待重建；自定义封面走 `choosePdfCover` / `resetPdfCover`。
 4. 阅读：`PdfReader` 用 `pdfDocumentUrl`（即 `pdf-doc://doc/<id>`）流式加载，`setPdfPageCount` 回写页数。页码、缩放和双页模式按文档 id 暂存于 `src/lib/pdfReaderState.ts`，书架订阅本次会话的进度。页码就地编辑，回车或失焦跳转，Esc 取消。书签由 `src/components/pdf/pdfOutline.ts` 后台解析，不阻塞首页。
    - [文档视口](renderer.md#文档视口) 按行虚拟化，跳转用 `scrollToIndex`。
-5. 排序/搜索：`usePdfLibrary` 支持 title/added/modified/pages + 升降序，默认方向随字段（title 升，其余降），同分用标题自然序兜底；搜索匹配标题与相对路径，上限 `search_result_limit`。
-6. 收藏集：`<repo>/.vault-meta/pdf-collections.json`，选中项记 `last_pdf_coll_<repoPath>`；一条 PDF 最多属于一个收藏集（读取时 `dedupePdfCollections` 去重，写入走「移动」语义）；读取时校验界面所在库，切库前待保存的改动仍写回原库；库页仅在索引经完整扫描确认后调 `pruneMissing` 清掉已不存在的成员；「PDF 卡片拖到侧栏收藏集」由 `LibraryView` 的 `DndContext` 处理，拖放即移动。
+5. 排序/搜索：catalog 列表查询支持 title/added/modified/pages/bytes 与升降序（title 升，其余降）；排序由 `useSortPreference` 按库与收藏集记忆，未记忆回落设置 `pdf_default_sort`。搜索仅全库显示，进收藏集清空；筛选期间禁拖。
+6. 收藏集：由 `usePdfCollections` 经 `useCatalogOrganization` 从 catalog 投影，选中项记 `last_pdf_coll_<repoPath>`（值为 `collection_id`）；一条 PDF 最多属于一个收藏集（`library_memberships` 主键 + `move` 语义）；读取时按当前 PDF 库根匹配 catalog 来源；索引刷新保留缺失成员；「PDF 卡片拖到侧栏收藏集」由 `LibraryView` 的 `DndContext` 处理，拖放即移动。
 7. 对象预览：`ObjectReferences` 通过对象 URI 解析 PDF，按根和绝对路径匹配当前库的文档，`EmbedCard` 用 `pdfCoverUrl` 显示封面。目标缺失时不按标题查找替代文件。
 8. 删除：卡片菜单 → `deletePdfDocuments`（回收站 + 删行 + 删封面），成功后 `removeDocs` 关标签。
 
@@ -65,20 +65,20 @@
 - `pdf-cover://cover?id=…&v=…` 按文档 ID 读取设备缓存或 PDFs/covers 下的自定义 JPEG，`v` 参与缓存失效；渲染层永远不直接读磁盘。
 - 封面生成失败按 `(id, modifiedAt)` 记住，同一文件本会话不重复重试。
 - `acquirePdf` 按版本共享封面、预读和阅读器的加载任务，空闲限两份、25 秒，库更新淘汰。超过 64 MiB 不预读、不留空闲实例。
-- 收藏集只存库内相对路径（正斜杠），比较用 `relKey`（大小写不敏感）；一条 PDF 最多属于一个收藏集；外部改名后成员被清理，不做猜谜式重链。
+- 收藏集只存库内相对路径（正斜杠），比较用 `relKey`（大小写不敏感）；一条 PDF 最多属于一个收藏集；外部改名后保留失效成员。
 
 **常见改动点**
-- 排序字段/方向 → `src/components/pdf/types.ts` 的 `PdfSort` + `usePdfLibrary` 的 `DEFAULT_DIR` / `compareField`。
+- 排序字段/方向 → `src/components/pdf/types.ts` 的 `PdfSort` / `PDF_SORT_DIRECTION` + `src/lib/librarySort.ts` 的 `useSortPreference`。
 - 封面尺寸、并发、触发距离 → `PdfCover.tsx` + `src/components/pdf/pdfjs.ts`；落盘在 `electron/main.ts` 的 `pdf:save-cover`。
 - 协议与路径校验 → `electron/main.ts` 的 `registerPdfProtocol` / `registerCoverProtocol`，不要绕过 `PdfRepo.resolveDocument`。
-- pdf.js 的字体/CMap/wasm 资源走 `pdf-asset://`，具体映射见源码 `registerPdfjsAssetProtocol`。
+- pdf.js 字体/CMap/wasm 资源走 `pdf-asset://`，映射见 `registerPdfjsAssetProtocol`。
 
 **验证**
-- 换库根后旧列表不残留；外部增删 PDF 后网格自动更新且封面按需重建；大文件能翻页（Range 生效）；收藏集成员在文件被删后自动清理。
+- 换库根后旧列表不残留；外部增删 PDF 后网格自动更新且封面按需重建；大文件能翻页（Range 生效）；外部删除后仍能检查收藏记录。
 
 ## 3. 白板库（资料库侧）
 
-白板库独立存储，按置顶、分类、未分类在同一页面展示。详见 [白板](canvas.md)。
+白板库独立存储，按收藏集内分组与未分组展示。工具栏提供排序（标题 / 修改时间 / 添加时间，自然方向，按收藏集记忆）；按名称筛选禁拖，拖拽走统一浮层，分组区块整块接收。详见 [白板](canvas.md)。
 
 ## 文件属性
 
@@ -86,7 +86,7 @@
 
 ## 资源浏览
 
-PDF 与图库共用 LibraryViewControls、LibraryScale、CoverSelection、collectionBatchActions 和拖放入口。按库、收藏集和布局记忆显示选项及尺寸。PDF 保持纵向封面，列表复用 ItemRow，两种布局均按行虚拟化。普通浏览不限条数，搜索在收藏集内计数后才截断。图库库内搜索沿用媒体检索的多词条件，月份统计与分页使用相同过滤。全选只覆盖当前显示结果或当前页，切换范围退出多选，排序保留当前结果中仍存在的选择。
+PDF 与图库共用 LibraryViewControls、LibraryScale、CoverSelection、collectionBatchActions 和拖放入口。按库、收藏集和布局记忆选项与尺寸。PDF 保持纵向封面，列表复用 ItemRow，两种布局按行虚拟化。普通浏览不限条数，搜索只在全库视图显示，进收藏集清空；空搜索统一「无匹配结果」+「清除搜索」，刷新保留旧结果，仅首载显示骨架；换排序字段取自然方向并回顶。图库库内搜索沿用媒体检索多词条件，月份统计与分页用相同过滤。全选只覆盖当前显示结果或当前页，切换范围退出多选，排序保留仍可见选择。PDF 收藏集分组与白板一致：标题整行折叠（空分组显示拖入提示，全折叠保留列表头与缩放条），分组可重命名/换图标/删除，改名保留图标颜色，拖放覆盖整个分组（含未分组），标题 ＋ 直接导入 PDF。
 
 两库导入都锁定发起时的目标，复制中可转后台，从工具栏查看进度或结果。PDF 按处理文件数报告进度，同一批拖入的重叠路径去重，同名文件仍自动编号。图库沿用内容去重与字节进度。
 
@@ -100,11 +100,13 @@ MediaPlayer 默认顺序播放。自然播完后按当前筛选及排序跨页�
 
 图库和对象引用经 GalleryViewer 打开 ImageViewer 或 MediaPlayer，共用 MediaViewerStage 导航与悬浮工具栏。音视频沿用 gallery-media 协议和原生解码，视频播放时闲置 2.5 秒隐藏控件。单击或空格播放暂停，双击或 F 切换全屏，Esc 先退出全屏。左右方向键跳转 5 秒，上下调整音量，M 静音，PageUp / PageDown 切换媒体。滑杆聚焦时优先调节滑杆。GalleryViewer 持有固定的弹窗和全屏容器。切换时暂停旧媒体，保留上一画面，等新舞台就绪后释放旧内容。获取授权后最多等待 900 毫秒，超时显示新媒体的加载状态。关闭时释放媒体源。
 
-图库与 PDF 共用 LibraryBranch、GroupNavRow、CollectionSection、CollectionDialogs、LibraryTitle 和工作区收藏集导航。箭头仅展开，库名恢复上次选择，固定「全部媒体」子项和收藏集面包屑可回到全库。useGalleryCollections 按 galleryId 在本机记忆选择，展开或进入时按会话加载摘要。收藏集可拖动排序，媒体沿用 objectLinks 拖拽令牌，校验图库 ID 后移动。新建后进入，删除只解除归属。媒体最多属于一个收藏集，无二级分组。
+图库、PDF 与白板共用 LibraryBranch、GroupNavRow、CollectionSection、CollectionDialogs、LibraryTitle 和工作区收藏集导航。箭头仅展开，库名恢复上次选择，固定「全部」子项与面包屑可回全库。白板顶层收藏集同分支：折叠、排序、接收白板拖放，右键新建白板；二级分组只在内容区显示。useGalleryCollections 按 galleryId 本机记忆选择，展开或进入时按会话加载摘要。收藏集可拖动排序，媒体沿用 objectLinks 令牌，校验图库 ID 后移动。新建后进入，删除只解除归属。媒体最多属一个收藏集，无二级分组。
 
-仅图库当前页挂载 GalleryLibrary，离页释放页面令牌。全库和收藏集内均可组合筛选媒体类型和「仅看星标」。全部媒体中已归属的卡片与 PDF 共用 CollectionLabel，进入收藏集后隐藏归属标识。清除筛选保留收藏集。工具栏与空态复用 ImportMenu 调起文件或文件夹选择，图库正文可接收文件拖放。选择来源后由 GalleryTask 单层弹窗确认，扫描用不定进度，复制按读取、复制与回读的字节量估算进度。后台运行时可从工具栏查看进度和结果。新媒体归发起导入时的收藏集，重复项不改变归属。未连接时可直接新建或打开，离线可重连、重新定位或前往 settings-gallery。图库属性由 GalleryAssetEditor 编辑。设置 → 数据管理 → 图库可核验全部已登记原件。扫描和核验共用进度、取消和分页面板。全局搜索和对象选择器仅在显式选择图库或输入媒体 URI 时查询。
+图库只在当前页挂载，离页释放令牌。全库和收藏集均可按类型、星标筛选。全库卡片用 CollectionLabel 标明归属。工具栏、空态用 ImportMenu，支持拖放。GalleryTask 确认导入，后台进度与结果从工具栏查看。重复项保留归属。离线可重连、重新定位或打开 settings-gallery。属性用 GalleryAssetEditor。全局搜索和对象选择器仅在选定图库或输入媒体 URI 时查询。
 
-GalleryGrid 每页最多 120 项。galleryLayout 计算网格、等高和列表的可见范围，按纵向边界虚拟化。布局、排序、分组、列表列和各视图的显示选项按图库和收藏集保存在本机。切换到名称、大小或分辨率排序时取消时间分组，可重新指定分组。列表固定表头与行共用列宽，窄窗暂时隐藏次要列。工具栏提供排序、分组、视图、显示选项（含仅看星标）、多选与导入，图标按钮同组排列，分组、视图与导入为图标按钮下拉菜单；分页与挡位缩放各为底部悬浮栏（左下分页、右下缩放），多选时由批量栏接管。网格按目标宽度合并相同列数的档位。切换布局保留本页选区，调节大小尽量保留可见项目。滚动不换页，页码按钮、月份跳转和查看器跨页才请求另一页。排序、分组或筛选变化从第一页开始。多选、Shift 范围和全选限当前页。图片复用 ImageViewer，sequence 将当前图片映射到全局序号。跨页只请求目标页，关闭或重新选择当前页项目时丢弃迟到响应。视频切换时停止并释放来源。退出图库撤销页面令牌。
+设置 → 数据管理 → 数据维护的「原件完整性核验」弹窗手动核验全库，离开页面继续。历史与当前异常分开显示。已知异常在网格和列表标记，侧栏按需显示「异常原件」。单击查看建议，右键或多选复查。仅缺失项可匹配备份或确认移除记录。见[原件维护](main-process.md#外置图库)。
+
+GalleryGrid 每页最多 120 项。galleryLayout 计算网格、等高和列表可见范围，按纵向边界虚拟化。布局、排序、分组、列表列与各视图显示选项按图库和收藏集存本机。换排序字段取自然方向（标题升，日期与大小降）；切到名称、大小或分辨率排序时取消时间分组，可重新指定；筛选或搜索期间禁拖。列表固定表头与行共用列宽，窄窗暂时隐藏次要列。工具栏提供排序、分组、视图、显示选项（含仅看星标）、多选与导入；分页与挡位缩放各为底部悬浮栏（左下分页、右下缩放），多选时批量栏接管。网格按目标宽度合并相同列数档位。切换布局保留本页选区，调节大小尽量保留可见项。滚动不换页，页码按钮、月份跳转和查看器跨页才请求另一页。排序、分组或筛选变化从第一页开始。多选、Shift 范围和全选限当前页。图片复用 ImageViewer，sequence 将当前图片映射到全局序号。跨页只请求目标页，关闭或重选当前页项目时丢弃迟到响应。视频切换时停止并释放来源。退出图库撤销页面令牌。
 
 图片和视频共用全屏舞台（F 切换，Esc 先退全屏），闲置时隐藏控件。右键菜单按来源授权，图库网格与查看器共用管理操作，普通附件不继承图库权限。图片 1 键按原始尺寸显示，0 适应窗口，R / Shift+R 临时旋转，换图复位。视频悬停进度条按需创建静音预览，离开即释放。播放时短按左右键跳转 5 秒，按住 350 毫秒临时 3× 播放，松开、暂停或失焦恢复。
 
@@ -162,7 +164,7 @@ GalleryGrid 每页最多 120 项。galleryLayout 计算网格、等高和列表�
 3. 恢复默认设置入口位于「通用」底部。确认后 `reset()` 把 `SETTING_KEYS` 全部写回 `DEFAULT_SETTINGS`，`Settings.tsx` 另外把主题恢复 `graphite`/深色、语言恢复中文。
 4. 语言：`useT().setLang`，存 localStorage `ui_lang`（`src/i18n/index.tsx`），**不在**设置注册表里。
 5. 窗口与启动（通用分区）：`close_behavior`（`quit` 退出 / `tray` 最小化到托盘）、`auto_launch`、`auto_launch_hidden`；行为都在主进程（见 [主进程](main-process.md) 的「托盘、关闭行为与开机启动」）。设置页用 `app:get-launch-state` 提示「开发模式不写启动项」「平台不支持」。
-6. 数据管理沿用 `vaults` 和 `settings-diary`。依次展示数据目录及整根备份说明、空间分布、[外置图库](main-process.md#外置图库)、笔记库和存储偏好（含 PDF 与日记）。图库单独登记，重置设置不清除授权。图库区块仅管理位置、连接、原件核验和备份说明。更换图库先校验目标，断开需确认。收藏集管理在资料库侧栏，未开放原件删除。附件是主目录总量的子集。移出笔记库只取消登记。编辑显示名和图标不改目录名。
+6. 数据管理沿用 `vaults` 和 `settings-diary`。依次展示数据目录及整根备份说明、空间分布、[外置图库](main-process.md#外置图库)、笔记库和存储偏好（含 PDF 与日记）。图库单独登记，重置设置不清除授权。图库区块仅管理位置、连接和备份说明；数据维护两行（附件与封面、图库原件完整性）分别打开操作弹窗。更换图库先校验目标，断开需确认。收藏集在资料库侧栏管理。附件是主目录总量的子集。移出笔记库只取消登记。编辑显示名和图标不改目录名。
 7. DiarySection 显示固定日记根，支持设密、解锁、修改密码和打开文件夹。
 8. 附件统计与清理预览复用 AttachmentCleanupModal 和 attachmentGc。AttachmentService 统计笔记、白板、作品、赛季和 PDF 封面，排除日记。跨库、白板及养成记录中的文件名保护同名图片。仅列出距上次修改超过 5 分钟的候选笔记图片，重复内容不合并。用户确认后执行前重扫并比对文件身份和摘要，草稿或扫描异常阻止回收。
 
@@ -230,8 +232,31 @@ npm run verify   # = npm run lint（tsc --noEmit）+ npm run docs:check
 手测清单（UI 一律人工验收，不做自动化）：
 
 - **笔记库**：两个 vault 来回切无残留；外部增删笔记自动更新；拖拽入收藏集/跨组移动；批量回收站；搜索标题与正文都命中。
-- **PDF**：换库根、外部增删、封面重建、大文件翻页、收藏集成员清理、删除到回收站。
+- **PDF**：换库根、外部增删、封面重建、大文件翻页、失效成员确认、删除到回收站。
 - **白板**：新建/改名/删除、分组增删与拖拽、切库后分组保持、打开标签标题同步。
 - **任务**：记录后不整理可直接设日期/完成；逾期/今天/未来 7 天/更晚/未安排分组正确；完成进已完成并可撤销；可关联能力。
 - **设置**：改项后重启保留、越界夹取、重置（含主题与语言）、`npm run docs` 后 `docs:check` 通过。
 - **变更日志**：新版本在顶部且可展开；冷启动 splash 正常淡出。
+
+## 数据维护
+
+设置 → 数据管理 → 数据维护 → 收藏集与白板分组。按已登记笔记库、PDF、白板逐库刷新检查收藏、子组与分组路径；失败库单列，其余继续。检查只刷新索引，不写整理信息，恢复原路径后重查即可。
+同库只有一个同名候选且尚未归类时，点击行查看详情，核对路径后确认重新关联。右键移除失效记录须确认，不删文件。应用内重命名、主动删除保留显式流程。图库的复查、匹配备份、移除记录按项报告失败，失败选择在当前页保留。
+手验用测试副本，覆盖空库、跨页、同名冲突、已归属候选、外部还原、检查后改分组、部分不可读、深浅色与键盘。白板分组读取失败时应能重试且不覆盖原文。PDF 重扫不完整时不得显示成功。
+
+### 异常展示与处理
+
+- `DataIssueKind` 区分缺失、不可读、不安全、变化、结构异常、版本不支持、失效引用和未引用。离线、锁定属于来源状态，检查未完成属于任务结果。`src/lib/dataIssues.ts` 归一化读取错误和图库细分原因，`issue.*` 提供双语文案。
+- 异常文件页只在有已知异常或正停留该页时出现。左栏列出各来源异常数，右侧分组：总览每来源最多 5 条并标截断，单来源分页 50 条，原因可多选，多选与批量限当前来源。图库异常与目录来源共用页面、行和以文件为中心的详情弹窗。主操作重查，完成后显示已恢复与剩余数。
+- 笔记收藏内直接标记。PDF 用完整文档索引，白板用完整文件列表比对分组，最多预览两项，可打开所属库报告。禁止用筛选结果判断缺失。读取失败提示重试。只在打开时解析白板，版本不兼容仍禁止覆盖。
+- 点击失效成员先重查再打开详情。右键或批量条移除均须确认，详情可确认同名候选。报告按页选择，复查覆盖所选来源，移除限同一来源。图库仍按摘要恢复原件。附件未引用仅表示清理候选。日记仅在原有访问范围内展示读取失败。
+
+## 资料库 v5
+
+早期章节旁车仅描述旧版。普通启动只接受完整 v5 根；旧根需完全退出后用一次性脚本 `scripts/dev/migrate-v4-v5.mjs` 升级，见[资料库 v5 数据模型](data-model.md#资料库-v5)。
+
+`electron/library/catalog.ts` 先按目录身份和操作证据恢复未完成写入，再分库扫描。目录、文件身份、大小与时间一致且无变更事件时复用摘要。更换目录按路径和内容核对。同目录同名替换须确认。启动保留已知异常，扫描完成才允许处理。图库独立存储，日记独立解锁。
+
+渲染层经 `window.desktop` 查询摘要、列表和异常。`useCatalogRows` 为 PDF 和白板按滚动位置请求分段数据，异常页用 `useCachedQuery` 分页并保留旧值。组织读写统一由 `src/lib/useCatalogOrganization.ts` 驱动（`library:summary` / `library:list` / `library:command`）。旧组织 IPC、`organization.ts` 投影与 `organizationEditor` 已移除。更换原件和重连均须重新核对确认时的文件身份，解析反馈不能授予文件操作权限。
+
+异常资源统一从异常页复查，组织写入用目录命令和修订校验。

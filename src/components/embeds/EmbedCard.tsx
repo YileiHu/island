@@ -36,6 +36,8 @@ export interface EmbedLabels {
   loading: string;
   missing: string;
   corrupt: string;
+  unreadable?: string;
+  unsupported?: string;
   emptyCanvas: string;
   imageFailed: string;
   pageCount: string;
@@ -50,8 +52,10 @@ export function embedLabelsFor(t: Translation): EmbedLabels {
     size: t["embed.size"],
     label: t["embed.label"],
     loading: t["embed.loading"],
-    missing: t["embed.missing"],
-    corrupt: t["embed.corrupt"],
+    missing: t["issue.brokenRef"],
+    corrupt: t["issue.invalid"],
+    unreadable: t["issue.unreadable"],
+    unsupported: t["issue.unsupported"],
     emptyCanvas: t["embed.emptyCanvas"],
     imageFailed: t["embed.imageFailed"],
     pageCount: t["embed.pageCount"],
@@ -411,8 +415,9 @@ export default function EmbedCard({
     if ((!result || result.status === "loading") && spec.kind !== "canvas") {
       return <LoadingLine text={labels.loading} />;
     }
-    if (result?.status === "missing" || result?.status === "error") return <StateLine text={labels.missing} error />;
-    if (result?.status === "corrupt") return <StateLine text={labels.corrupt} error />;
+    if (result?.status === "error") return <StateLine text={labels.unreadable ?? labels.imageFailed} error />;
+    if (result?.status === "missing") return <StateLine text={labels.missing} error />;
+    if (result?.status === "corrupt") return <StateLine text={result.unsupported ? labels.unsupported ?? labels.corrupt : labels.corrupt} error />;
 
     if (data?.kind === "note") {
       return (

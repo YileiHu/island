@@ -1,3 +1,4 @@
+import { ArrowLeftRight, Unplug } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import { useGalleryConnection } from "../../lib/useGalleryConnection";
@@ -10,9 +11,9 @@ import { GalleryVerification } from "../GalleryTask";
 import Modal from "../Modal";
 import { SkeletonRows } from "../Skeleton";
 import { BackupGuide, DirectoryActions } from "./StorageOverview";
-import { FolderPathField, SectionHeader, SettingBlock, SettingRow } from "./controls";
+import { FolderPathField, SettingBlock, SettingRow } from "./controls";
 
-export default function GallerySettings() {
+export function useGallerySettings(visible: boolean) {
   const { t } = useT();
   const [state, setState] = useState<GalleryState>();
   const [dialog, setDialog] = useState<"switch" | "disconnect">();
@@ -23,7 +24,7 @@ export default function GallerySettings() {
   const blocked = !!pending || !!state?.taskActive || taskBusy;
 
   useEffect(() => {
-    if (pending) return;
+    if (!visible || pending) return;
     let alive = true;
     let checking = false;
     const refresh = async () => {
@@ -39,45 +40,50 @@ export default function GallerySettings() {
     void refresh();
     const timer = session ? window.setInterval(refresh, 5000) : undefined;
     const off = window.desktop.onGalleryChanged(refresh);
+    const offHealth = window.desktop.onGalleryHealth(refresh);
     window.addEventListener("focus", refresh);
     return () => {
       alive = false;
       off();
+      offHealth();
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
     };
-  }, [pending, session, taskBusy]);
+  }, [visible, pending, session, taskBusy]);
 
   useEffect(() => {
     setDialog(undefined);
     setTaskBusy(false);
   }, [session]);
 
+  const disconnect = <Button variant="ghost-danger" size="icon-sm" disabled={blocked}
+    title={label("disconnect")} aria-label={label("disconnect")} onClick={() => setDialog("disconnect")}>
+    <Unplug size={15} />
+  </Button>;
   const error = issue && <p role="alert" className="text-control text-secondary">{t[`gallery.${issue}`]}</p>;
-  return <div id="settings-gallery" className="mt-10 scroll-mt-8">
-    <SectionHeader title={t["gallery.library"]} />
+  const location = <div id="settings-gallery" className="scroll-mt-8">
     {!state ? <SkeletonRows count={1} /> : <>
       {registration ? <SettingBlock label={t["gallery.location"]} description={t["gallery.independent"]}>
         <FolderPathField value={registration.root} placeholder=""
           status={<Badge role="status">{session ? t["gallery.online"] : t["gallery.disconnected"]}</Badge>}
-          actions={<DirectoryActions root={registration.root} compact offline={!session} />} />
+          actions={<>
+            <DirectoryActions root={registration.root} offline={!session} />
+            {session && <Button variant="ghost" size="icon-sm" disabled={blocked}
+              title={t["gallery.switch"]} aria-label={t["gallery.switch"]} onClick={() => setDialog("switch")}>
+              <ArrowLeftRight size={15} />
+            </Button>}
+            {disconnect}
+          </>} />
         {!session && <SettingRow label={t["gallery.restore"]} description={issue && <span role="alert">{t[`gallery.${issue}`]}</span>}>
           <GalleryConnectionActions connection={connection} mode="offline" />
         </SettingRow>}
-      </SettingBlock> : issue === "registration" ? error : <>
+      </SettingBlock> : issue === "registration" ?
+        <SettingRow label={t["gallery.connection"]} description={error}>{disconnect}</SettingRow> : <>
         <SettingRow label={t["gallery.location"]} description={t["gallery.intro"]}>
           <GalleryConnectionActions connection={connection} mode="new" />
         </SettingRow>
         {error}
       </>}
-      {session && <GalleryVerification key={session} session={session} disabled={!!pending} onBusy={setTaskBusy} />}
-      {(registration || issue === "registration") &&
-        <SettingRow label={t["gallery.connection"]} description={t["gallery.disconnectHint"]}>
-          <div className="flex flex-wrap items-center gap-2">
-            {session && <Button variant="soft" disabled={blocked} onClick={() => setDialog("switch")}>{t["gallery.switch"]}</Button>}
-            <Button variant="ghost-danger" disabled={blocked} onClick={() => setDialog("disconnect")}>{label("disconnect")}</Button>
-          </div>
-        </SettingRow>}
       <BackupGuide text={t["gallery.guide"]} />
     </>}
     {dialog === "switch" && session && <Modal open size="sm" title={t["gallery.switch"]}
@@ -90,4 +96,7 @@ export default function GallerySettings() {
       message={t["gallery.disconnectConfirm"]} confirmLabel={t["gallery.disconnect"]}
       onConfirm={() => run("disconnect")} onClose={() => setDialog(undefined)} />
   </div>;
+  const verification = state && session && <GalleryVerification key={session} state={state}
+    session={session} disabled={!!pending} onBusy={setTaskBusy} />;
+  return { location, verification };
 }

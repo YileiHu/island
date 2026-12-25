@@ -1,6 +1,6 @@
 import { preloadOnHover } from "../lib/documentPreload";
 import { useCallback, useLayoutEffect, useRef, useState, useMemo, type ReactNode } from "react";
-import { AlertTriangle } from "lucide-react";
+import DataIssueIndicator from "./DataIssueIndicator";
 import { sortableInsertion } from "../lib/sortableInsertion";
 import DragPreview from "./DragPreview";
 import EmptyState from "./EmptyState";
@@ -27,8 +27,9 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { resolveTagColor, type PaletteColor } from "../lib/colors";
 import { selectionEdgeAt, type SelectionEdge } from "../lib/selectionEdge";
+import { DROP_TARGET_INSET_CLASSES } from "./SelectionCheck";
 import { useDragClickGuard } from "../lib/useDragClickGuard";
-import type { NoteRef } from "../shared/models";
+import type { CatalogIssue, NoteRef } from "../shared/models";
 
 const EMPTY_SELECTION: ReadonlySet<string> = new Set();
 
@@ -36,6 +37,7 @@ export interface NoteInfo extends NoteRef {
   kind?: "note" | "canvas";
   relPath: string;
   missing: boolean;
+  reason?: CatalogIssue | "incomplete";
   documentId?: string;
   leading?: ReactNode;
   meta?: ReactNode;
@@ -149,7 +151,7 @@ function SortableGroupCard({
       style={style}
       className={`mb-4 ${isOver && !isDragging && active
         ? parseNoteRelPath(String(active.id))
-          ? "ring-2 ring-inset ring-[var(--accent)]"
+          ? DROP_TARGET_INSET_CLASSES
           : sortableInsertion(activeIndex, overIndex)
         : ""}`}
       overlay={isOverlay}
@@ -209,7 +211,6 @@ function SortableNoteRow({
   onOpenNote: (note: NoteInfo) => void;
   onToggleItem?: (relPath: string, event: React.MouseEvent<HTMLDivElement>) => void;
 }) {
-  const { t } = useT();
   const {
     attributes,
     listeners,
@@ -221,7 +222,7 @@ function SortableNoteRow({
     activeIndex,
     overIndex,
     active,
-  } = useSortable({ id: makeNoteId(note.relPath) });
+  } = useSortable({ id: makeNoteId(note.relPath), disabled: note.missing });
   const insertion = isOver && !isDragging && active && parseNoteRelPath(String(active.id))
     ? sortableInsertion(activeIndex, overIndex)
     : "";
@@ -243,36 +244,24 @@ function SortableNoteRow({
       {...clickGuard}
       {...preloadOnHover(selecting || note.missing ? null : { kind: note.kind ?? "note", path: note.path })}
       selected={selected}
-      selectable={selecting}
+      selectable={selecting && !note.missing}
       checked={selected}
       selectionEdge={selectionEdge}
-      className={`${insertion} ${note.missing ? "opacity-50" : ""}`}
+      className={insertion}
       leading={note.leading}
       trailing={!note.missing && <OpenDocumentBadge id={note.documentId ?? noteDocId(note.path)} />}
-      meta={note.meta}
+      meta={note.missing ? <DataIssueIndicator reason={note.reason??"missing"} /> : note.meta}
       tooltip={note.relPath}
       onPrimaryClick={(event) => {
-        if (selecting) onToggleItem?.(note.relPath, event as React.MouseEvent<HTMLDivElement>);
-        else if (!note.missing) onOpenNote(note);
+        if (selecting && !note.missing) onToggleItem?.(note.relPath, event as React.MouseEvent<HTMLDivElement>);
+        else onOpenNote(note);
       }}
       onContextMenu={(event) => {
         event.preventDefault();
         event.stopPropagation();
         onNoteContextMenu(event, note, groupId);
       }}
-      title={
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className={`min-w-0 truncate ${note.missing ? "line-through" : ""}`}>
-            {note.title}
-          </span>
-          {note.missing && (
-            <span className="ml-1.5 inline-flex flex-shrink-0 items-center gap-0.5 text-caption text-warning">
-              <AlertTriangle size={10} />
-              {t["collections.missing"]}
-            </span>
-          )}
-        </span>
-      }
+      title={note.title}
     />
   );
 }
@@ -452,6 +441,7 @@ export default function CollectionDetail({
       collisionDetection={closestCenter}
       onDragStart={handleDragStart}
       onDragEnd={disableDrag ? undefined : handleDragEnd}
+      onDragCancel={() => setActiveDrag(null)}
     >
       <div ref={scrollRef} tabIndex={-1} className={`flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-6 focus:outline-none [scrollbar-gutter:stable] ${selecting ? "!pb-16 scroll-pb-16" : ""}`}>
         <div className="mx-auto max-w-6xl">
@@ -480,11 +470,7 @@ export default function CollectionDetail({
           {ungroupedNotes.length > 0 && (
             <SectionCard
               className="mb-4"
-              title={(
-                <span className="text-secondary uppercase tracking-wide">
-                  {t["collections.ungrouped"]}
-                </span>
-              )}
+              title={t["collections.ungrouped"]}
               count={ungroupedNotes.length}
               collapsed={ungroupedCollapsed}
               onToggle={onToggleUngrouped}

@@ -5,10 +5,11 @@ import Database from "better-sqlite3";
 import type { GalleryAction, GalleryIssue, GalleryState } from "../src/shared/models";
 import { isPathInside, pathKey } from "./paths";
 import { atomicJson, RootPaths } from "./rootPaths";
-import { GALLERY_APPLICATION, GALLERY_VERSION, mediaKind, batch, browse, nextPlayable, gallerySearch, galleryAsset, editAsset, recoverRename, locate, catalog, catalogSchema, schemaForVersion, organize, originalPath } from "./galleryCatalog";
+import { GALLERY_APPLICATION, GALLERY_VERSION, mediaKind, batch, browse, nextPlayable, pickerScope, galleryAsset, editAsset, recoverRename, locate, catalog, catalogSchema, schemaForVersion, organize, originalPath, digestOriginal } from "./galleryCatalog";
 import { galleryFormats, readMedia } from "./galleryMetadata";
-import { GalleryImport } from "./galleryImport";
-import type { GalleryCommand, GalleryResult, MediaAccess, MediaRef, MediaSummary } from "../src/shared/models";
+import { GalleryImport, reasonOf } from "./galleryImport";
+import { GalleryHealth } from "./galleryHealth";
+import type { GalleryCommand, GalleryResult, MediaAccess, MediaRef, MediaSearchPage, MediaSummary } from "../src/shared/models";
 
 const database = ".vault-meta/gallery.sqlite";
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/;
@@ -190,8 +191,10 @@ export class Gallery {
   private pointer: string;
   private localIdentity?: string;
   private importer?: GalleryImport;
+  private health?: GalleryHealth;
 
-  constructor(profile: string, packaged: boolean, private excluded: string[], private changed: () => void) {
+  constructor(profile: string, packaged: boolean, private excluded: string[], private changed: () => void,
+    private healthChanged: () => void) {
     this.pointer = path.join(profile, packaged ? "gallery.json" : "gallery-dev.json");
   }
 
@@ -205,8 +208,11 @@ export class Gallery {
 
   private releaseSession() {
     this.clearAccess();
+    this.verified.clear();
     this.importer?.cancel();
     this.importer = undefined;
+    this.health?.close();
+    this.health = undefined;
     this.active?.db.close();
     this.active?.lease.lock.close();
     this.active = undefined;
@@ -286,6 +292,8 @@ export class Gallery {
     this.releaseSession();
     this.localIdentity = next.identity;
     this.active = next;
+    this.health = new GalleryHealth(next.db, this.pointer + "." + next.registration.galleryId + ".health.json",
+      next.identity, this.healthChanged);
     this.registration = next.registration;
     this.issue = undefined;
     this.changed();
@@ -338,6 +346,8 @@ export class Gallery {
       else this.issue = issueOf(error);
     }
     return { registration: this.registration, connected: !!this.active, issue: this.issue, actionIssue,
+      issueCount: this.health?.count, lastVerification: this.health?.last, healthRevision: this.health?.revision,
+      healthSaveFailed: this.health?.saveFailed,
       session: this.active?.session, taskActive: !!this.importer?.active,
       importRevision: this.importer?.revision };
   }
@@ -348,18 +358,23 @@ export class Gallery {
     };
     check();
     const { db, paths } = this.active!;
-    const importer = this.importer ??= new GalleryImport(db, paths, this.excluded, check);
+    const health = this.health!;
+    const importer = this.importer ??= new GalleryImport(db, paths, this.excluded, check, health);
+    const timeline = (result: NonNullable<GalleryResult["timeline"]>) => ({
+      timeline: { ...result, assets: result.assets.map(item => ({ ...item, issue: health.reason(item.id) })) },
+    });
     switch (command.op) {
-      case "trash": case "forget": case "repair": {
+      case "issues": return { issues: health.page(command.page,command.search,command.reason) };
+      case "trash": case "forget": case "repair": case "recheck": {
         if (command.op === "repair" && !files.length) return {};
-        const completed = await importer.maintain(command, files);
+        const { completed, unresolved } = await importer.maintain(command, files);
         check();
         if (completed.length) {
           const ids = new Set(completed);
           for (const [token, grant] of this.grants) if (ids.has(grant.assetId)) this.release(token);
           this.changed();
         }
-        return { completed, progress: importer.progress };
+        return { completed, unresolved, progress: importer.progress };
       }
       case "view":
         this.view?.abort.abort();
@@ -371,16 +386,17 @@ export class Gallery {
           this.view = undefined;
         }
         return {};
-      case "browse": return { timeline: browse(db, command.query) };
+      case "browse": return timeline(browse(db, command.query));
       case "nextPlayable": return { nextIndex: nextPlayable(db, command.query) };
       case "locate":
         if (!this.resolve(command.ref)) throw Error("MEDIA_OFFLINE");
-        return { timeline: locate(db, command.ref.assetId, command.order) };
+        return timeline(locate(db, command.ref.assetId, command.order));
       case "catalog": return { catalog: catalog(db) };
       case "batch": batch(db, command.ids, command.change); return { catalog: catalog(db) };
-      case "asset": return { asset: galleryAsset(db, paths, command.id) };
+      case "asset": return { asset: galleryAsset(db, paths, command.id, error => health.record(command.id, reasonOf(error))) };
       case "category": case "remove": case "edit": case "style": case "reorder": {
         if (command.op === "remove" && importer.target === command.id) throw Error("IMPORT_BUSY");
+        if (command.op === "edit") await this.verifyResource(this.active!, command.asset.id);
         const createdId = command.op === "edit" ? editAsset(db, paths, command.asset, importer.active) : organize(db, command);
         if (command.op === "edit") this.changed();
         return { createdId, catalog: catalog(db) };
@@ -401,6 +417,7 @@ export class Gallery {
 
   private view?: { id: string; session: string; abort: AbortController };
   private grants = new Map<string, { session: string; abort: AbortController; assetId: string; preview: boolean }>();
+  private verified = new Map<string, string>();
 
   clearAccess() {
     this.view?.abort.abort();
@@ -423,12 +440,17 @@ export class Gallery {
       ref: { kind: "media", galleryId: current.registration.galleryId, assetId: id } }));
   }
 
-  search(text: string, limit: number) {
-    if (typeof text !== "string" || text.length > 512 || !Number.isSafeInteger(limit) || limit < 1 ||
-        !this.manage("status").connected) return [];
-    const { terms, condition } = gallerySearch(text);
-    const filter = condition ? "WHERE " + condition : "";
-    return this.summaries(filter + " ORDER BY a.captured DESC,a.id DESC LIMIT ?", [...terms, Math.min(limit, 200)]);
+  search(text: string, requested: number, limit: number): MediaSearchPage {
+    if (typeof text !== "string" || !Number.isSafeInteger(requested) || requested < 1 ||
+        !Number.isSafeInteger(limit) || limit < 1 || limit > 60) throw Error("INVALID_QUERY");
+    if (!this.manage("status").connected || !this.active)
+      return { rows: [], total: 0, page: 1, pages: 1, months: [], limit };
+    const { filter, terms, total, months } = pickerScope(this.active.db, text);
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(requested, pages);
+    const rows = this.summaries(filter + " ORDER BY a.captured DESC,a.id DESC LIMIT ? OFFSET ?",
+      [...terms, limit, (page - 1) * limit]);
+    return { rows, page, pages, total, months, limit };
   }
 
   resolve(ref: MediaRef, registered = true): MediaSummary | null {
@@ -440,7 +462,7 @@ export class Gallery {
     return this.summaries("WHERE a.id=?", [ref.assetId])[0] ?? null;
   }
 
-  acquire(ref: MediaRef, preview: boolean): MediaAccess | null {
+  async acquire(ref: MediaRef, preview: boolean): Promise<MediaAccess | null> {
     const item = this.resolve(ref);
     if (!item || !this.active || typeof preview !== "boolean") return null;
     const token = randomUUID();
@@ -448,7 +470,7 @@ export class Gallery {
     try {
       // resolve() just checked the session synchronously. Protocol requests
       // still validate both the grant and the root on each subsequent read.
-      this.readResource(this.active, ref.assetId);
+      await this.verifyResource(this.active, ref.assetId);
       this.grants.set(token, { session, assetId: ref.assetId, preview, abort: new AbortController() });
       return { ...item, token, session };
     } catch {
@@ -471,14 +493,38 @@ export class Gallery {
     return { ...this.readResource(current, id), signal: abort.signal };
   }
 
+  async verify(view: string, id: string, thumbnail = false) {
+    this.resource(view, id, thumbnail);
+    const current = this.active;
+    if (!current) throw Error("STALE_GALLERY");
+    await this.verifyResource(current, id);
+  }
+
   private readResource(current: ReturnType<typeof connect>, id: string) {
     const row = current.db.prepare(`SELECT relative,bytes,format,digest,${mediaKind} AS kind FROM resources r
       JOIN assets a ON a.id=r.asset_id WHERE r.asset_id=?`).get(id) as
       { relative: string; bytes: number; format: string; digest: string; kind: string } | undefined;
     if (!row || !galleryFormats.includes(row.format) || !row.relative.toLowerCase().endsWith("." + row.format)) throw Error("INVALID_RESOURCE");
-    const file = originalPath(current.paths, row.relative);
-    const stat = fs.lstatSync(file, { bigint: true });
-    if (!stat.isFile() || stat.nlink !== 1n || Number(stat.size) !== row.bytes || !stat.size) throw Error("RESOURCE_CHANGED");
-    return { ...row, file, stat, stamp: [stat.dev, stat.ino, stat.mtimeNs].join(":") };
+    try {
+      const file = originalPath(current.paths, row.relative);
+      const stat = fs.lstatSync(file, { bigint: true });
+      if (!stat.isFile() || stat.nlink !== 1n) throw Error("INVALID_RESOURCE");
+      if (Number(stat.size) !== row.bytes || !stat.size) throw Error("SIZE_CHANGED");
+      fs.accessSync(file, fs.constants.R_OK);
+      return { ...row, file, stat, stamp: [stat.dev, stat.ino, stat.mtimeNs].join(":") };
+    } catch (error) {
+      this.health?.record(id, reasonOf(error));
+      throw error;
+    }
+  }
+
+  private async verifyResource(current: ReturnType<typeof connect>, id: string) {
+    const resource = this.readResource(current, id);
+    const stamp = [resource.stat.dev, resource.stat.ino, resource.stat.size, resource.stat.mtimeNs, resource.stat.ctimeNs].join(":");
+    if (this.verified.get(id) !== stamp) {
+      if (digestOriginal(resource.file, resource.bytes) !== resource.digest) throw Error("DIGEST_CHANGED");
+      this.verified.set(id, stamp);
+    }
+    return resource;
   }
 }

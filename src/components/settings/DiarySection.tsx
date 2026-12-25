@@ -1,6 +1,6 @@
+import { DirectoryActions } from "./StorageOverview";
 import { useState } from "react";
 import {
-  FolderOpen,
   KeyRound,
   Lock,
   LockOpen,
@@ -113,16 +113,7 @@ export default function DiarySection({ onSaved }: Props) {
             status={statusBadge()}
             actions={diary.vaultPath ? (
               <>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={openFolder}
-                  disabled={!diary.state?.exists}
-                  title={t["settings.folderOpen"]}
-                  aria-label={t["settings.folderOpen"]}
-                >
-                  <FolderOpen size={14} />
-                </Button>
+                <DirectoryActions root={diary.vaultPath} onOpen={openFolder} openDisabled={!diary.state?.exists} />
                 {diary.diaryReady && (
                   <Button
                     variant="ghost"

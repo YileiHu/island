@@ -2,6 +2,7 @@ import { LibraryListHeader, listCells, useSortHeading } from "./LibraryList";
 import { arrange, listColumns, type Layout, type Display } from "./galleryLayout";
 import ItemRow from "../ItemRow";
 import { formatFileSize } from "../../lib/format";
+import DataIssueIndicator from "../DataIssueIndicator";
 import { Play, Star } from "lucide-react";
 import { useCallback, useEffect, useRef, useLayoutEffect, useMemo, useState, type RefObject } from "react";
 import { useT } from "../../i18n";
@@ -13,8 +14,8 @@ import { mediaStem } from "../../lib/resourceName";
 import type { GalleryTile, GalleryGroup, GallerySort, GalleryQuery } from "../../shared/models";
 import type { MenuItem } from "../ContextMenu";
 import CollectionLabel from "../CollectionLabel";
-import SectionHeading from "../SectionHeading";
-import { CoverSelection, SELECTED_COVER_CLASSES } from "../SelectionCheck";
+import SectionHeading, { SECTION_HEADING_HEIGHT, SECTION_HEADING_SPACE } from "../SectionHeading";
+import { CARD_FOCUS_CLASSES, CoverSelection, SELECTED_COVER_CLASSES } from "../SelectionCheck";
 import { useElementSize } from "../useElementSize";
 
 import { formatMediaTime } from "../../lib/mediaAccess";
@@ -34,6 +35,8 @@ interface GridProps {
   scroll: RefObject<HTMLDivElement | null>;
   items: GalleryTile[];
   itemKeys: readonly string[];
+  /** Filtered results are a view; dragging from them must not change ownership. */
+  dragDisabled?: boolean;
   targets: { id: string; name: string; color?: string }[];
   selection: MultiSelect<string>;
   monthLabel: (month: string) => string;
@@ -43,13 +46,16 @@ interface GridProps {
   menu: (item: GalleryTile, index: number) => MenuItem[];
 }
 
-export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, group, scroll, view, galleryId, items, itemKeys, selection, targets, monthLabel, destination, onMonth, open, menu }: GridProps) {
+export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, group, scroll, view, galleryId, items, itemKeys, selection, dragDisabled: filterDragDisabled = false, targets, monthLabel, destination, onMonth, open, menu }: GridProps) {
   const target = (assetId: string) => ({ ref: { kind: "media" as const, galleryId, assetId } });
   const { t } = useT();
   const { onContextMenu } = useContextMenu();
   const [measure, size] = useElementSize<HTMLDivElement>({ measureOnMount: true });
   useLayoutEffect(() => { if (size.width) onWidth(size.width); }, [size.width, onWidth]);
   const cells = listCells(listColumns.filter(key => display.columns.includes(key) && !(key === "collection" && query.category)), size.width, display.scale, selection.active);
+  // Dragging a card to a collection changes ownership; filtered results are a
+  // view, so keep them read-only until filters are cleared.
+  const dragDisabled = selection.active || filterDragDisabled || !!query.search || query.month !== "" || query.filter !== "all" || query.starredOnly;
   const heading = useSortHeading(query.sort, query.ascending, sortBy);
   const labels = useMemo(() => new Map(targets.map(target => [target.id, target])), [targets]);
   const layout = useMemo(() => arrange(items, Math.max(1, size.width), mode, display, group,
@@ -159,14 +165,14 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
         }, true)}
     </LibraryListHeader>}
     <div ref={bind} data-page-scroll="" tabIndex={-1} onScroll={event => remember(event.currentTarget.scrollTop)}
-      className={`min-h-0 flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] ${mode === "list" ? "pt-1" : "pt-4"} ${size.width < 480 ? "pb-28 scroll-pb-28" : "pb-16 scroll-pb-16"} focus:outline-none [overflow-anchor:none] [scrollbar-gutter:stable]`}>
+      className={`min-h-0 flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] ${mode === "list" ? "pt-1" : "pt-6"} ${size.width < 480 ? "pb-28 scroll-pb-28" : "pb-16 scroll-pb-16"} focus:outline-none [overflow-anchor:none] [scrollbar-gutter:stable]`}>
       <div className="relative w-full" style={{ height: layout.height + 8 }}>
         {highlight && layout.boxes[highlight.index] && <div key={highlight.serial} aria-hidden
           className="motion-locate pointer-events-none absolute z-10 rounded-control"
           style={{ left: layout.boxes[highlight.index].x, top: layout.boxes[highlight.index].y,
             width: layout.boxes[highlight.index].width, height: layout.boxes[highlight.index].height }}
           onAnimationEnd={() => setHighlight(undefined)} />}
-        {layout.headings.map(({ date, y, count }) => visible(y, y + 36) &&
+        {layout.headings.map(({ date, y, count }) => visible(y, y + SECTION_HEADING_HEIGHT + SECTION_HEADING_SPACE) &&
           <div key={date} style={{ top: y }} className="absolute inset-x-0">
             <SectionHeading title={date === "unknown" || group === "month" ? monthLabel(date) : date} count={count} />
           </div>)}
@@ -194,14 +200,19 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
             });
             focus(nearest);
           };
+          const issue = item.issue && t[`issue.${item.issue}`];
+          const caption = issue ? item.title + " · " + issue : item.title;
           const common = {
-            "data-gallery-index": i, "aria-label": item.title,
+            "data-gallery-index": i, "aria-label": caption,
             style: { left: box.x, top: box.y, width: box.width },
-            draggable: !selection.active, onDragEnd: clearObjectDrag,
-            onDragStart: (event: React.DragEvent<HTMLDivElement>) => startObjectDrag(event.dataTransfer, target(item.id), item.title),
+            draggable: !dragDisabled,
+            ...(dragDisabled ? {} : {
+              onDragEnd: clearObjectDrag,
+              onDragStart: (event: React.DragEvent<HTMLDivElement>) => startObjectDrag(event.dataTransfer, target(item.id), item.title),
+            }),
           };
           const star = item.starred && <Star size={14} fill="currentColor" className="shrink-0 text-[var(--accent-text)]" />;
-          const playback = item.kind !== "image" && <>
+          const playback = !issue && item.kind !== "image" && <>
             <Play size={12} fill="currentColor" />{item.duration ? formatMediaTime(item.duration / 1000) : t[`gallery.${item.kind}`]}
           </>;
           const dimensions = item.width && item.height ? `${item.width}×${item.height}` : "—";
@@ -209,12 +220,14 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
             const info = [item.format.toUpperCase(), dimensions, formatFileSize(item.bytes)].join(" · ");
             return <ItemRow key={item.id} {...common} className="absolute" selectable={selection.active}
               selectionEdge={selectionEdgeAt(itemKeys, i, selection.selected, groupStarts) ?? undefined}
-              checked={checked} selected={checked} title={item.title} menuItems={menu(item, i)}
+              checked={checked} selected={checked} title={caption} menuItems={menu(item, i)}
               onPrimaryClick={event => activate(event.shiftKey)} onKeyDown={navigate}
-              tooltip={`${item.title}\n${info}\n${t["gallery.importedAt"]} · ${item.importedAt}`}
-              leading={<div style={{ width: display.scale, height: display.scale }} className="relative shrink-0 overflow-hidden rounded-control">
-                <GalleryPreview key={view} view={view} item={item} inView={inView} />
-                {item.kind !== "image" && <Play size={13} className="absolute bottom-0 right-0 rounded-chip bg-surface/90" />}
+              tooltip={`${caption}\n${info}\n${t["gallery.importedAt"]} · ${item.importedAt}`}
+              leading={<div style={{ width: display.scale, height: display.scale }} className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-control">
+                {item.issue ? <DataIssueIndicator reason={item.issue} iconOnly size={18} /> : <>
+                  <GalleryPreview key={view} view={view} item={item} inView={inView} />
+                  {item.kind !== "image" && <Play size={13} className="absolute bottom-0 right-0 rounded-chip bg-surface/90" />}
+                </>}
               </div>}
               trailing={<>
                 <span className="w-4 shrink-0">{star}</span>
@@ -233,29 +246,32 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
           }
           const small = box.width < 88 || box.height < 64;
           return <div key={item.id} {...common} role="button" tabIndex={0}
-            aria-pressed={selection.active ? checked : undefined} data-tooltip={item.title}
-            className="group absolute min-w-0 cursor-pointer select-none rounded-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+            aria-pressed={selection.active ? checked : undefined} data-tooltip={caption}
+            className={`group absolute min-w-0 cursor-pointer select-none rounded-control ${CARD_FOCUS_CLASSES}`}
             onClick={event => activate(event.shiftKey)} onContextMenu={event => onContextMenu(event, menu(item, i))}
             onKeyDown={event => {
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                if (!event.repeat) activate(event.shiftKey);
+                if (!event.repeat && !event.nativeEvent.isComposing) activate(event.shiftKey);
               } else navigate(event);
             }}>
             <div style={{ height: box.height }} className={`card-interactive relative overflow-hidden rounded-control bg-[var(--content-card-bg)] ${checked ? SELECTED_COVER_CLASSES : ""}`}>
               <div className={`image-tile h-full w-full overflow-hidden ${checked ? "!border-0" : "group-hover:border-strong"}`}>
-                <GalleryPreview key={view} view={view} item={item} inView={inView} crop={mode === "grid" && display.crop}
-                  dpr={dpr} box={settled && inView ? box : undefined} />
+                {issue ? <div className="flex h-full flex-col items-center justify-center gap-2 px-2 text-caption text-secondary">
+                  <DataIssueIndicator reason={item.issue!} iconOnly size={20} />
+                  {!small && <span className="max-w-full truncate">{issue}</span>}
+                </div> : <GalleryPreview key={view} view={view} item={item} inView={inView} crop={mode === "grid" && display.crop}
+                  dpr={dpr} box={settled && inView ? box : undefined} />}
               </div>
               {selection.active && <CoverSelection checked={checked} />}
               {star && !(selection.active && small) && <span className="absolute right-2 top-2 rounded-pill bg-surface/90 p-1">{star}</span>}
               {playback && <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-pill bg-surface/90 px-2 py-1 text-caption tabular-nums text-primary">{small ? <Play size={12} fill="currentColor" /> : playback}</span>}
             </div>
-            {display.titles && <div className="mt-2 truncate text-control text-secondary group-hover:text-primary">{mediaStem(item)}</div>}
-            {(display.pixels || display.bytes) && <div className="mt-1 truncate text-caption tabular-nums text-tertiary">
+            {display.titles && <div className="mt-3 truncate px-1 text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">{mediaStem(item)}</div>}
+            {(display.pixels || display.bytes) && <div className="mt-1 truncate px-1 text-caption tabular-nums text-tertiary">
               {[display.pixels && dimensions, display.bytes && formatFileSize(item.bytes)].filter(Boolean).join(" · ")}
             </div>}
-            {display.labels && collection && <div className="mt-1 flex"><CollectionLabel collection={collection} /></div>}
+            {display.labels && collection && <div className="mt-1 flex px-1"><CollectionLabel collection={collection} /></div>}
           </div>;
         })}
       </div>

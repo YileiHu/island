@@ -7,11 +7,11 @@ import {
   Columns2,
   FolderOpen,
   Maximize2,
-  TriangleAlert,
   X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import DataIssueIndicator from "../DataIssueIndicator";
 import { useT } from "../../i18n";
 import { shortcutTitle } from "../../lib/useShortcuts";
 import { useSettings } from "../../lib/settings";
@@ -137,6 +137,7 @@ export default function PdfReader({
 
   useEffect(() => {
     let cancelled = false;
+    let stamp:string|undefined;
     let lease: ReturnType<typeof acquirePdf> | undefined;
     const finish = startLoad("pdf.open");
     renderTiming.current = startLoad("pdf.firstRender");
@@ -157,6 +158,8 @@ export default function PdfReader({
 
     void (async () => {
       try {
+        stamp=await window.desktop.catalogPdfRead(doc.path,doc.modifiedAt);
+        if(cancelled)return;
         lease = acquirePdf(doc);
         const proxy = await lease.promise;
         if (cancelled) return;
@@ -167,8 +170,9 @@ export default function PdfReader({
         setBaseWidth(viewport.width);
         setNumPages(proxy.numPages);
         setPdf(proxy);
+        void window.desktop.catalogFeedback(doc.path,stamp,null).catch(()=>{});
         finish();
-        void window.desktop.setPdfPageCount(doc.id, proxy.numPages);
+        void window.desktop.setPdfPageCount(doc.id, proxy.numPages,stamp).catch(()=>{});
         // Bookmarks resolve lazily in the background — a missing outline must
         // never delay the first page
         void loadPdfOutline(proxy)
@@ -178,6 +182,8 @@ export default function PdfReader({
         if (cancelled) return;
         lease?.release(true);
         const failure = reason as { name?: string; status?: number; missing?: boolean } | null;
+        if(stamp && (failure?.name==="InvalidPDFException" || failure?.name==="PasswordException"))
+          void window.desktop.catalogFeedback(doc.path,stamp,failure.name==="PasswordException"?"unsupported":"invalid").catch(()=>{});
         if (failure?.name === "PasswordException") setError("pdf.reader.password");
         else if (failure?.name === "InvalidPDFException") setError("pdf.reader.invalid");
         else if (failure?.missing || failure?.status === 404) setError("pdf.reader.missing");
@@ -411,21 +417,16 @@ export default function PdfReader({
       </>
     ),
     actions: (
-      <>
-        <Button variant="ghost" size="icon-sm" onClick={onShowInFolder} title={t["pdf.showInFolder"]}>
-          <FolderOpen size={16} />
+      <ToolbarGroup>
+        <ToolbarFileActions location={{ kind: "pdf", root: doc.repoPath, path: doc.path }} />
+        <ToolbarSplitButton active={splitOpen} onClick={onToggleSplit} />
+        <Button variant="ghost" size="icon-sm" onClick={onClose} title={shortcutTitle(t["editor.closeTab"], "Esc")} aria-label={t["editor.closeTab"]}>
+          <X size={16} />
         </Button>
-        <ToolbarGroup>
-          <ToolbarFileActions location={{ kind: "pdf", root: doc.repoPath, path: doc.path }} />
-          <ToolbarSplitButton active={splitOpen} onClick={onToggleSplit} />
-          <Button variant="ghost" size="icon-sm" onClick={onClose} title={shortcutTitle(t["editor.closeTab"], "Esc")} aria-label={t["editor.closeTab"]}>
-            <X size={16} />
-          </Button>
-        </ToolbarGroup>
-      </>
+      </ToolbarGroup>
     ),
   }), [
-    doc.repoPath, doc.path, doc.id, doc.title, doc.relPath, jumpToPage, rowCount, numPages, toolbarTitle, onClose, onShowInFolder,
+    doc.repoPath, doc.path, doc.id, doc.title, doc.relPath, jumpToPage, rowCount, numPages, toolbarTitle, onClose,
     onToggleSplit, currentPage, splitOpen, spread, t, zoom,
   ]);
 
@@ -448,11 +449,12 @@ export default function PdfReader({
         <EmptyState
           size="module"
           fill
-          icon={<TriangleAlert size={28} className="text-warning" />}
+          icon={<DataIssueIndicator size={28} reason={error === "pdf.reader.missing" ? "missing"
+            : error === "pdf.reader.invalid" ? "invalid" : error === "pdf.reader.password" ? "locked" : "unreadable"} />}
           description={t[error]}
           actions={<>
             <Button variant="primary" size="sm" onClick={() => setAttempt(value => value + 1)}>
-              {t["pdf.retry"]}
+              {t["maintenance.recheck"]}
             </Button>
             <Button variant="soft" size="sm" onClick={onShowInFolder}>
               <FolderOpen size={14} />

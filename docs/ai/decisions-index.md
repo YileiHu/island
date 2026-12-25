@@ -45,6 +45,18 @@
 
 ## 主进程 / 数据
 
+- **D-334** [资料库 v5](../architecture/data-model.md#资料库-v5) 移除旧组织兼容层（旧收藏集/白板分组 IPC、`organization.ts` 投影、`organizationEditor`、旁车检查与去重函数），渲染层统一经 `library:summary/list/command`；DDL 删除 `library_pins`、`legacy_id` 与 `library_legacy`，v4→v5 仅由一次性脚本 `scripts/dev/migrate-v4-v5.mjs` 完成。
+- **D-332** [资料库共用层](../architecture/renderer.md#资料库共用层) 四库菜单与视觉一致性（M5/M6）：菜单顺序统一、文件定位只走属性面板、回收站/归属文案统一；`SectionHeading` 对齐 `SectionCard` 44px 标题基线，卡片标题与元信息、内边距节奏统一。
+- **D-331** [异步与交互模式](../architecture/renderer.md#异步与交互模式) 四库交互一致性（M3/M4）：空搜索统一、搜索刷新保留旧结果、排序偏好按库与收藏集记忆、筛选期禁拖、Enter/Space 去重与焦点高亮常量复用。
+- **D-330** [异步列表](../architecture/renderer.md#异步与交互模式) 统一 `useCachedQuery` 缓存：按范围保留旧值后台刷新，筛选变化不重挂载视图，仅首载显示骨架。
+- **D-329** [异常文件页](../architecture/features.md#异常展示与处理) ObjectPicker 式来源分栏与总览下钻，详情弹窗以文件为中心，图库并入同一页面，原因筛选多选下拉，多选限当前来源。
+- **D-328** [资料库-PDF](../architecture/features.md#资源浏览) 收藏集分组对齐白板：整行折叠与空态、整段拖放高亮、改名保留图标颜色、分组与未分组 ＋ 导入 PDF；折叠重查保留旧数据。
+- **D-327** [资料库工具栏](../architecture/renderer.md#资料库数据) 四库主入口统一 trailing `ToolbarCreateButton`，分组管理统一 `LibraryGroupActions`，收藏集内隐藏搜索，空态禁用多选，白板补父级面包屑。
+- **D-326** [资料库侧栏](../architecture/renderer.md#资料库数据) 白板收藏集并入 LibraryBranch：展开/全部白板、拖动排序（catalog reorder）、右键新建白板、统一重命名/删除弹窗。
+- **D-325** [资料库异常检查](../architecture/main-process.md#资料库异常检查) 统一使用 Catalog 异常页和命令，移除旧收藏关系检查 IPC 与设置入口，v3 旁车只作转换输入。
+- **D-324** [开发根原地升级](../architecture/data-model.md#资料库-v5) 统一正常与续跑校验。启动按物理身份复用绑定，保留异常。取代 D-321 中开发根仅转换副本的约定。
+- **D-323** [资料库 v4](../architecture/data-model.md#资料库-v5) 主库回收凭据按项复验，旧请求不得作用于重用路径。
+
 - **D-306** [文件属性](../architecture/features.md#文件属性) 统一笔记、PDF、白板及图库。图库 v3 保留真实文件名和原有媒体 ID。
 - **D-305** [图库工具栏](../architecture/features.md#外置图库浏览) 底栏分页与分档缩放，表头排序，按收藏集保存偏好。
 - **D-304** [图库布局](../architecture/features.md#外置图库浏览) 按库与收藏集记忆，排序在分页前完成。
@@ -99,7 +111,15 @@
 
 ## 渲染层 / UI
 
+- **D-322** 各编辑会话保有独立组织版本。回收与退役统一由主进程完成，旧组织旁车禁写。
+- **D-321** [资料库 v4](../architecture/features.md#资料库-v5) 主库统一登记、分库核对和异常处理。
+- **D-320** [异常交互](../architecture/features.md#异常展示与处理) 来源状态和文件异常分开，复查后按来源处理。
+
+- **D-319** [数据维护](../architecture/features.md#数据维护) 外部缺失保留归属，确认后重链或移除，旁车异常禁止覆盖。
+
+- **D-318** [原件维护](../architecture/main-process.md#外置图库) 图库按项复查、处理异常，设置手动全量核验，已知异常与历史摘要分开保存。
 - **D-316** [音视频播放](../architecture/features.md#外置图库浏览) 顺序播放跳过图片，单项循环，音频封面按需读取。
+- **D-317** [图库选择](../architecture/main-process.md#外置图库) 按容器分页，按当前搜索结果跳转月份。
 - **D-315** [图库异常管理](../architecture/data-model.md#图库数据库) 同内容补回缺失原件，系统回收成功才移除记录。
 - **D-314** [图库音频](../architecture/features.md#外置图库浏览) v3 按格式区分音视频，共用播放器。
 - **D-313** [资源浏览](../architecture/features.md#资源浏览) PDF 与图库共享视图、缩放、导入与选择范围。

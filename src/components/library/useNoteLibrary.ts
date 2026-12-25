@@ -1,3 +1,4 @@
+import { readIssue } from "../../lib/dataIssues";
 import { startLoad } from "../../lib/loadTiming";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import type { VaultEntry } from "../../types";
@@ -9,6 +10,8 @@ import { librarySelectionKey, readLibrarySelection, writeLibrarySelection } from
 import type { CollectionData } from "../collectionTypes";
 import type { NoteBrief, NoteListChanges } from "../../shared/models";
 import { noteKey, normalizePath } from "../../lib/workspace/types";
+import { buildNoteCollections, useCatalogOrganization } from "../../lib/useCatalogOrganization";
+import type { useCatalog } from "./useCatalog";
 
 // Patch the in-memory list instead of re-reading the vault: keep unchanged
 // rows (and their object identity), drop deletions, replace/append upserts.
@@ -35,10 +38,8 @@ interface VaultSnapshot {
   path: string;
   privateVault: boolean;
   notes: NoteBrief[];
-  collections: CollectionData[];
   selectedId: string | null;
   query: string;
-  results?: NoteBrief[];
   scanPending: boolean;
 }
 
@@ -70,13 +71,19 @@ function sameNotes(a: NoteBrief[], b: NoteBrief[]) {
   });
 }
 
-export function useNoteLibrary(vaultPath: string, vaults: VaultEntry[], requestedId?: string | null) {
+export function useNoteLibrary(
+  vaultPath: string,
+  vaults: VaultEntry[],
+  requestedId: string | null | undefined,
+  catalog: ReturnType<typeof useCatalog>,
+) {
   const { values: settings } = useSettings();
   const { isPrivate, isLocked, epoch } = useVaultLock();
   const privateVault = isPrivate(vaultPath);
   const locked = isLocked(vaultPath);
   const key = normalizePath(vaultPath);
   const [stores, setStores] = useState<Snapshots>(() => new Map());
+  const [vaultFailure, setVaultFailure] = useState<ReturnType<typeof readIssue>>("offline");
   const [failedVault, setFailedVault] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [lastKey, setLastKey] = useState("");
@@ -99,9 +106,19 @@ export function useNoteLibrary(vaultPath: string, vaults: VaultEntry[], requeste
   const shownVaultPath = view?.path ?? "";
   const viewVaultPath = shownVaultPath || vaultPath;
   const dataVaultPath = active?.path ?? "";
-  const collections = view?.collections ?? emptyCollections;
+
+  // The catalog owns collection trees and memberships for every active note
+  // repo; the per-vault store only caches the note list and view state.
+  const source = catalog.source("note", viewVaultPath);
+  const org = useCatalogOrganization(source, !!viewVaultPath && !locked, catalog.reload);
+  const collections = useMemo(
+    () => source ? buildNoteCollections(source.nodes, org.rows) : emptyCollections,
+    [source, source?.nodes, org.rows],
+  );
+  const orgLoaded = !viewVaultPath || (!!source && org.loaded) || org.failed || (catalog.loaded && !source);
   const selectedId = active && requestedId !== undefined ? requestedId : view?.selectedId;
-  const selectedCollectionId = selectedId && collections.some(c => c.id === selectedId) ? selectedId : null;
+  const selectedCollectionId = selectedId && (orgLoaded ? collections.some(c => c.id === selectedId) : true)
+    ? selectedId : null;
   const searchQuery = selectedCollectionId || (active && requestedId !== undefined) ? "" : view?.query ?? "";
 
   // Keep only the current private store. Revisit order, not watcher activity,
@@ -128,31 +145,20 @@ export function useNoteLibrary(vaultPath: string, vaults: VaultEntry[], requeste
     if (ready) setLastKey(key);
   }, [key, ready, registered, isLocked, isPrivate]);
 
-  const cachedCollections = useCallback((path: string) => {
-    const store = stores.get(normalizePath(path));
-    return store && !store.privateVault && !isPrivate(path) ? store.collections : null;
-  }, [stores, isPrivate]);
-
   // A document in a different vault can be renamed without opening its
-  // library. Main has already updated both the index and the sidecar.
+  // library. Main has already updated the index and the catalog binding.
   const invalidateInactive = useCallback((path: string) => {
     const id = normalizePath(path);
     if (id !== liveKey.current) setStores(prev => withoutVault(prev, id));
   }, []);
 
-  const setCollections = useCallback((value: SetStateAction<CollectionData[]>) => {
-    setStores(prev => updateVault(prev, key, store => {
-      const next = typeof value === "function" ? value(store.collections) : value;
-      return next === store.collections ? store : { ...store, collections: next };
-    }));
-  }, [key]);
   const setSelectedCollectionId = useCallback((selectedId: string | null) => {
     setStores(prev => updateVault(prev, key, store => store.selectedId === selectedId && !store.query
-      ? store : { ...store, selectedId, query: "", results: undefined }));
+      ? store : { ...store, selectedId, query: "" }));
   }, [key]);
   const setSearchQuery = useCallback((query: string) => {
     setStores(prev => updateVault(prev, key, store => store.query === query ? store
-      : { ...store, query, results: query.trim() ? store.results : undefined }));
+      : { ...store, query }));
   }, [key]);
   const selectCollection = useCallback((id: string | null) => {
     if (!dataVaultPath) return;
@@ -200,24 +206,19 @@ export function useNoteLibrary(vaultPath: string, vaults: VaultEntry[], requeste
         ]);
         finish();
         if (cancelled) return;
-        const collections = summary.collections?.collections ?? [];
-        const selectedId = remembered && collections.some(c => c.id === remembered) ? remembered : null;
+        const selectedId = remembered ?? null;
         const notes = summary.notes;
         const scanPending = !!summary.scanPending;
         const unchanged = version === updateVersion.current;
         setStores(prev => {
           const current = prev.get(key);
           if (!cached || !current) {
-            return new Map(prev).set(key, { path: vaultPath, privateVault, notes, collections,
-              selectedId, query: "", scanPending });
+            return new Map(prev).set(key, { path: vaultPath, privateVault, notes, selectedId, query: "", scanPending });
           }
-          // Never roll back edits or watcher patches made during validation.
+          // Never roll back watcher patches made during validation.
           const replaceNotes = unchanged && current.notes === cached.notes && !sameNotes(current.notes, notes);
-          const replaceCollections = current.collections === cached.collections
-            && JSON.stringify(current.collections) !== JSON.stringify(collections);
-          if (!replaceNotes && !replaceCollections && current.scanPending === scanPending) return prev;
-          return new Map(prev).set(key, { ...current, scanPending,
-            notes: replaceNotes ? notes : current.notes, collections: replaceCollections ? collections : current.collections });
+          if (!replaceNotes && current.scanPending === scanPending) return prev;
+          return new Map(prev).set(key, { ...current, scanPending, notes: replaceNotes ? notes : current.notes });
         });
         if (scanPending) await window.desktop.setVaultPath(vaultPath);
         if (cancelled) return;
@@ -225,8 +226,9 @@ export function useNoteLibrary(vaultPath: string, vaults: VaultEntry[], requeste
           await loadNotes();
           if (!cancelled) setStores(prev => updateVault(prev, key, store => ({ ...store, scanPending: false })));
         }
-      } catch {
+      } catch (error) {
         if (cancelled) return;
+        setVaultFailure(readIssue(error));
         setFailedVault(key);
         setStores(prev => withoutVault(prev, key));
       }
@@ -258,38 +260,21 @@ export function useNoteLibrary(vaultPath: string, vaults: VaultEntry[], requeste
   const input = useMemo(() => searchQuery.trim() ? { key, query: searchQuery } : null, [key, searchQuery]);
   const debounced = useDebouncedValue(input);
   const debouncedQuery = debounced?.key === key && input ? debounced.query : "";
-  const [searching, setSearching] = useState(false);
-  useEffect(() => {
-    if (!dataVaultPath || !debouncedQuery.trim() || privateVault) {
-      setSearching(false);
-      return;
-    }
-    let stale = false;
-    setSearching(true);
-    void window.desktop.searchNotes(dataVaultPath, debouncedQuery).catch(() => []).then(results => {
-      if (stale) return;
-      setStores(prev => updateVault(prev, key, store => store.query === debouncedQuery
-        ? { ...store, results } : store));
-      setSearching(false);
-    });
-    return () => { stale = true; };
-  }, [dataVaultPath, key, debouncedQuery, privateVault, active?.notes]);
-  const notes = (searchQuery.trim() && view?.results) || view?.notes || emptyNotes;
+  const notes = view?.notes || emptyNotes;
   const scanning = !!active?.scanPending;
-  const initialLoading = !!vaultPath && !locked && !vaultError && (!view || (scanning && !notes.length));
+  const initialLoading = !!vaultPath && !locked && !vaultError && (!view || !orgLoaded || (scanning && !notes.length));
   const collectionsApi = useCollections({
-    vaultPath: viewVaultPath, dataVaultPath, notes, loadNotes,
-    searching: !!searchQuery.trim() || scanning,
-    collections, setCollections, selectedCollectionId, setSelectedCollectionId,
+    vaultPath: viewVaultPath, dataVaultPath, notes, loadNotes, source, org,
+    collections, selectedCollectionId, setSelectedCollectionId,
   });
   const findCollectionForNote = useCallback((absPath: string) => noteOwner(collections, viewVaultPath, absPath),
     [collections, viewVaultPath]);
 
   return {
     vaultPath: viewVaultPath, notes, privateVault, locked, settings, scanning, switching,
-    shownVaultPath, dataVaultPath, notesLoading: loadingKey === key || searching,
-    initialLoading, vaultError, debouncedQuery, searchQuery, setSearchQuery, selectCollection,
-    cachedCollections, invalidateInactive,
+    shownVaultPath, dataVaultPath, notesLoading: loadingKey === key,
+    initialLoading, vaultError, vaultFailure, debouncedQuery, searchQuery, setSearchQuery, selectCollection,
+    orgLoaded, invalidateInactive,
     findCollectionForNote, loadNotes, reload: () => setReloadKey(n => n + 1),
     ...collectionsApi,
   };

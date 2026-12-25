@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Frame } from "lucide-react";
 import { DragOverlay } from "@dnd-kit/core";
 import { useT } from "../../i18n";
 import DragPreview from "../DragPreview";
@@ -37,12 +37,20 @@ export default function LibraryDragOverlay({ drag }: { drag: LibraryDragState })
           <div className="px-2 py-1.5 text-caption text-primary truncate">{drag.title}</div>
         </DragPreview>
       )}
-      {(drag?.kind === "pdf-collection" || drag?.kind === "gallery-collection") && (
+      {drag?.kind === "canvas-file" && (
+        <DragPreview className="w-36 overflow-hidden">
+          <div className="aspect-[16/10] flex items-center justify-center bg-surface text-faint">
+            <Frame size={26} strokeWidth={1.3} />
+          </div>
+          <div className="px-2 py-1.5 text-caption text-primary truncate">{drag.title}</div>
+        </DragPreview>
+      )}
+      {(drag?.kind === "pdf-collection" || drag?.kind === "gallery-collection" || drag?.kind === "canvas-collection") && (
         <CollectionDragPreview
           name={drag.collection.name}
           icon={drag.collection.icon}
           color={drag.collection.color}
-          count={drag.kind === "gallery-collection" ? drag.collection.count : drag.collection.pdfPaths.length}
+          count={"count" in drag.collection ? drag.collection.count : drag.collection.pdfPaths.length}
         />
       )}
     </DragOverlay>,

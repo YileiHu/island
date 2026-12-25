@@ -40,8 +40,18 @@ export function SettingBlock({ label, description, children }: SettingProps) {
   );
 }
 
+function PathValue({ value }: { value: string }) {
+  const split = Math.max(value.lastIndexOf("/"), value.lastIndexOf("\\")) + 1;
+  const dir = value.slice(0, split);
+  const leaf = value.slice(split);
+  return <span className="flex select-text" data-tooltip={value}>
+    {dir && <span className="truncate">{dir}</span>}
+    <span className={`truncate ${dir ? "max-w-[65%] shrink-0" : ""}`}>{leaf}</span>
+  </span>;
+}
+
 /**
- * Folder-path row shared by the PDF and diary settings cards: read-only path
+ * Folder-path row shared by directory settings: read-only path
  * field with a trailing status, followed by ghost icon-only actions. The title
  * and description live in the surrounding SettingBlock, so this is the second
  * (and last) line of the card.
@@ -61,7 +71,9 @@ export function FolderPathField({
     <div className="flex items-center gap-2">
       <div className="field-inset flex-1 min-w-0 flex items-center gap-2 px-3 py-1.5 rounded-control border text-body text-secondary">
         <span className="min-w-0 flex-1 truncate font-mono">
-          {value || <span className="text-faint">{placeholder}</span>}
+          {typeof value === "string" && value
+            ? <PathValue value={value} />
+            : value || <span className="text-faint">{placeholder}</span>}
         </span>
         {status && <span className="flex-shrink-0 text-caption text-muted">{status}</span>}
       </div>

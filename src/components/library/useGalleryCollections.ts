@@ -38,13 +38,7 @@ export function useGalleryCollections(visible: boolean) {
   }, [key]);
 
   useEffect(() => {
-    // A disconnected or replaced library must not briefly expose cached names
-    // on the next expand. Inactive branches never initiate a connection.
-    if (!enabled) return window.desktop.onGalleryChanged(() => {
-      setState(undefined);
-      setSnapshot(undefined);
-      setFailure(false);
-    });
+    // Keep health counts current while catalog details remain lazy.
     let alive = true;
     let checking = false;
     let changed = false;
@@ -54,6 +48,7 @@ export function useGalleryCollections(visible: boolean) {
       try {
         const next = await window.desktop.gallery("status");
         if (alive) setState(previous => previous && previous.session === next.session &&
+          previous.healthRevision === next.healthRevision && previous.taskActive === next.taskActive &&
           previous.importRevision === next.importRevision && previous.issue === next.issue &&
           previous.registration?.galleryId === next.registration?.galleryId ? previous : next);
       } catch {
@@ -75,8 +70,12 @@ export function useGalleryCollections(visible: boolean) {
       else refresh();
     });
     const timer = window.setInterval(refresh, 4000);
+    const offHealth = window.desktop.onGalleryHealth(() => {
+      if (checking) changed = true;
+      else refresh();
+    });
     window.addEventListener("focus", refresh);
-    return () => { alive = false; off(); clearInterval(timer); window.removeEventListener("focus", refresh); };
+    return () => { alive = false; off(); offHealth(); clearInterval(timer); window.removeEventListener("focus", refresh); };
   }, [enabled]);
 
   useEffect(() => {

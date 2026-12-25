@@ -21,13 +21,13 @@
 
 ## 数据目录与开发隔离
 
-resource:stat 按类型验证文件归属。PDF 改名保留 ID，更新旁车和索引，作废旧扫描。
+resource:stat 按类型验证文件归属。PDF 改名保留 ID，更新绑定、对象线索和索引，作废旧扫描。
 
 PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主窗口并沿用目录递归和源文件复核。pdf:import-progress 按计划令牌报告已处理的文件数。
 
 ### 外置图库
 
-`gallery:media` 的 trash、repair、forget 与导入及核验互斥。trash 逐项核对原件摘要和身份，调用 shell.trashItem 后复核路径已空，事务删除资源与媒体。中断可能留下缺失记录，重新核验处理。repair 与 forget 仅接受当前核验任务报告中的缺失 ID。前者用系统选择器按摘要匹配，沿用原件路径校验或导入暂存、读回校验流程，后者提交前复查路径仍空。操作按项返回成功 ID，撤销对应引用授权并广播变化。
+`gallery:media` 的 trash、repair、forget、recheck 与导入及核验互斥。trash 核对摘要和身份后调用 shell.trashItem，复核路径已空再事务删除记录。repair 按选定文件摘要匹配，原路径空缺才重新关联或复制并读回校验。forget 提交前复查路径仍空。recheck 只核验本次选定的 ID。以上均按当前会话查表，不依赖核验任务。成功后清除相应异常、撤销对应引用授权并广播变化。
 
 引用定位与浏览共用排序，默认倒序用索引计数。图库浏览和媒体检索共用 gallerySearch，绑定查询参数，月统计缓存键包含检索词。
 
@@ -40,7 +40,7 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 `electron/gallery.ts` 复用 RootPaths 逐段检查固定路径，拒绝根链接、元数据或原件目录链接、数据库和日志链接、文件硬链接，以及与主根和 profile 的交叠。日记、笔记、白板和 PDF 均在主根内。选择主根与递归复制笔记库也检查图库标记。图库不进入 findOwningVault、普通文件协议、附件服务、存储统计或公共索引。连接时不遍历 Originals。gallery:media 按每次连接的随机会话令牌授权，换库、断开或身份变化后拒绝旧请求。来源限系统选择器或 preload 经 webUtils.getPathForFile 解析的拖入文件。
 
 - electron/galleryImport.ts 仅遍历明确选择的来源，跳过链接与隐藏子项，拒绝主根、图库、私密目录和受保护路径。候选和异常留在主进程，进度仅传统计与状态。确认后逐项检查来源身份、摘要和剩余空间，重复项复核库内原件。每次只复制一个文件。
-- `gallery:media` 的 verify 与扫描、待确认和复制互斥，按媒体 ID 每批读取 100 条记录，逐项检查原件路径、文件身份、大小与 SHA-256，不修改文件。failures 按任务 ID 每页取 50 条名称和原因，不传绝对路径和底层异常。新任务或断开时释放清单。
+- verify 每批取 100 条，检查原件路径、身份、大小与 SHA-256。仅全量完成才更新历史摘要，停止时保留已查结果。读取和属性查询发现的原件异常也交给 GalleryHealth，预览解码失败不计入。`gallery:health` 通知刷新，issues 每页返回 50 个 ID、相对路径和原因。failures 只供当次导入使用。
 - 复制时锁定目标收藏集的删除操作。重复项复核成功后保留原归属。磁盘空间不足或数据库写入失败停止本批，已提交项保留。取消或失败时仅清理身份匹配且尚未发布的临时文件及对应暂存记录。
 - 目标使用 Originals 下年月或 Unknown 及源文件名，同目录重名加序号，已登记的缺失文件和未完成导入仍占用路径。先登记暂存身份，再复制、刷盘、读回核验、同目录改名，最后事务发布媒体和资源记录。取消保留已提交项。重选同内容时只清理身份相符的暂存文件，已发布未入表的原件须匹配摘要才补记。异常退出可能留下无法确认归属的 .part，禁止全盘自动清理。
 - electron/galleryMetadata.ts 有界读取格式头、JPEG EXIF、MP4/MOV 的 mvhd 与 tkhd、WebM 的 Info 与 Tracks，日期缺失用文件修改时间，再回退 Unknown。容器时间及修改时间按 UTC 归档，EXIF 保留拍摄地墙钟日期。尺寸、时长可空，解析失败不拒收。只做格式初筛，不保证完整解码。用户修正日期不移动原件。连接库时后台为缺少尺寸或时长的视频补读头部，有更新才通知刷新。
@@ -49,7 +49,7 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 
 `gallery:media` 的 catalog 返回一级收藏集和计数，不签发页面令牌。asset 按 ID 返回已校验的原件路径及文件时间，缺失时仍可编辑元数据。新建、改名、样式、排序、删除和移动在会话内事务提交。
 
-`gallery:resolve/search` 按双 ID 解析或显式检索，最多返回 200 项。`gallery:acquire` 签发绑定会话和单项的随机令牌，正文只取缩略图，打开查看器才读原件。`gallery:release`、主窗口重载、断开或换库撤销相应授权并中止流。`gallery:changed` 通知更新预览和关系。换库废弃在途查询，保留宿主语法缓存。关系建图仅解析活动库中被引用的媒体，不主动连接，不索引图库目录。日记不生成公开反链。
+`gallery:resolve` 按双 ID 解析。`gallery:search` 按拍摄时间、ID 降序分页（每页 1–60 项），返回匹配总数和月份统计，复用图库浏览的连接级缓存，写入后失效。`gallery:acquire` 签发绑定会话和单项的随机令牌，正文只取缩略图，打开查看器才读原件。`gallery:release`、主窗口重载、断开或换库撤销相应授权并中止流。`gallery:changed` 通知更新预览和关系。换库废弃在途查询，保留宿主语法缓存。关系建图仅解析活动库中被引用的媒体，不主动连接，不索引图库目录。日记不生成公开反链。
 
 仅支持可信本地磁盘。系统锁只约束同一物理库，不能协调不同电脑的副本。不得边运行边复制、同步或替换目录。备份与异常恢复见[数据模型](data-model.md#图库数据库)。
 
@@ -74,7 +74,7 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 
 ## IPC 约定
 
-- 通道命名 `域:动作`：`vault:*`、`pdf:*`、`growth:*`、`note-collections:*`、`canvas-groups:*`、`settings:*`、`window:*`。
+- 通道命名 `域:动作`：`vault:*`、`pdf:*`、`growth:*`、`library:*`、`settings:*`、`window:*`。
 - 新通道必须同时改两处：`electron/main.ts` 的 `registerIpcHandlers()` + `electron/preload.ts` 的 `api`；渲染层只经 `window.desktop`。
 - 参数在边界收窄：字符串 `String(...)`、数字校验、数组判空；路径必须先过 `findOwningVault` / `requireVaultRoot`。
 - 返回值使用 `src/shared/models.ts` 的领域模型；不要让 DB 行结构漏到渲染层。
@@ -119,7 +119,7 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 ### 一致性
 
 - `saveNote` 写入**真实文件 mtime** 到 DB，watcher 随后的扫描不会误判为变化。
-- 点目录写入（如 `.vault-meta/collections.json`）不会触发笔记索引更新。
+- 点目录写入（如 `.vault-meta/object-links.json`）不会触发笔记索引更新。
 - 扫描失败按「尽力而为」处理，不推断删除；PDF 扫描用 `complete` 标记避免不完整遍历导致误删。
 
 ## 路径安全
@@ -200,7 +200,7 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 - `PdfRepo`（`electron/pdfRepo.ts`）管理 `pdf_repo_path` 对应的活动库、watcher 和定时器；`main.ts` 负责 IPC、窗口事件和协议。仅首次创建主窗口后启用扫描。
 - 扫描和 watcher 都绑定到库的本轮激活。切库、清空目录设置或退出时停旧监听、取消旧请求；已发出的磁盘读取可结束，不再继续遍历，结果不能写索引、清封面、发通知或重挂 watcher。切库先通知界面切换根，扫描提交后再刷新列表。
 - 同一激活最多一轮遍历在跑；在途变更合并为补扫，手动重扫也会刷新逐目录 watcher 覆盖。应用内删除成功后，使当前扫描的旧快照失效，再对账。
-- 扫描只认 `.pdf`，跳过点目录；遍历不完整时仍可更新已读到的文件，但不推断删除。`pdf:updated` 带差量时合并，无差量时重读库状态和列表；`pdf:get-state.indexReady` 为真时才允许按索引缺项清理收藏集。切库前待保存的收藏集仍写回原库。
+- 扫描只认 `.pdf`，跳过点目录；遍历不完整时仍可更新已读到的文件，但不推断删除。`pdf:updated` 带差量时合并，无差量时重读库状态和列表；`pdf:rescan` 返回 complete，未完成时提示用户，重扫不清理收藏集。切库前待保存的收藏集仍写回原库。
 - 行保存 `repo_path`、绝对 `path`、POSIX 相对 `rel_path`、标题、大小、mtime、页面数、封面字段。
 - 封面文件在 `userData/pdf-covers/<datasetId>/<id>-<version>.jpg`；自定义封面存入 PDFs/covers，用 `nativeImage` 缩放后写 JPEG；重置只改 DB 标记。
 - 删除 PDF 时先 `shell.trashItem`，成功后删行与封面文件；逐项返回结果，不因单个失败中断整批。
@@ -268,3 +268,7 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 ## 全局搜索
 
 `vault:search-files` 接收搜索词、正文开关、仅标题开关和可选的笔记库路径。指定路径只能缩小已注册普通库的查询范围。主进程从已注册普通笔记库生成范围，排除私密库及日记，返回前再次检查。`electron/fileSearch.ts` 按需启动独立入口 `searchWorker.js`，串行处理查询，合并过期排队请求，空闲 15 秒释放。Worker 只读打开现有 SQLite，标题阶段读取笔记标题、路径与白板目录文件名，正文阶段复用 LIKE 转义和摘要逻辑。无新增索引，不解析白板 JSON。
+
+## 资料库异常检查
+
+`library:recheck` 重新扫描指定资料库并刷新摘要，异常页按来源分页读取 `library:inspect` 和 `library:list`。`library:command` 统一处理移除缺失资源、重新关联和组织移动，命令带数据集、会话、组织修订、资源修订与 operationId。`Catalog.recover` 在启动扫描前处理 prepared，歧义结果保存为 needsReview 并限制目标。目录核对与业务写入通过世代隔离。笔记、白板及 PDF 派生结果按会话、身份、内容修订和文件时间校验，图库独立复查。

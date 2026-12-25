@@ -8,15 +8,16 @@ import { originalPath, fileKey as key, importDestination, prepareImport, reserve
 import { galleryFormats, readMedia } from "./galleryMetadata";
 import { isPathInside, pathKey } from "./paths";
 import { sourceStat, RootPaths } from "./rootPaths";
+import type { GalleryHealth } from "./galleryHealth";
 
 type Source = { name: string; file: string; bytes: number; mtimeNs: bigint; key: string; format: string };
 type Original = { id: string; relative: string; bytes: number; digest: string; format: string };
 
 
-function reasonOf(error: unknown): GalleryFailure["reason"] {
+export function reasonOf(error: unknown): GalleryFailure["reason"] {
   const code = (error as NodeJS.ErrnoException)?.code ?? (error instanceof Error ? error.message : "");
   switch (code) {
-    case "UNSAFE_SOURCE": case "OVERLAP": case "INVALID_RESOURCE": return "unsafe";
+    case "ROOT_LINK": case "INVALID_SEGMENT": case "UNSAFE_SOURCE": case "OVERLAP": case "INVALID_RESOURCE": return "unsafe";
     case "ENOENT": return "missing";
     case "EACCES": case "EPERM": case "EROFS": return "access";
     case "SOURCE_CHANGED": case "RESOURCE_CHANGED": case "SHORT_READ": return "changed";
@@ -40,7 +41,8 @@ export class GalleryImport {
   private currentWork = 0;
   private excluded: string[];
 
-  constructor(private db: Database.Database, private paths: RootPaths, excluded: string[], private check: () => void) {
+  constructor(private db: Database.Database, private paths: RootPaths, excluded: string[], private check: () => void,
+    private health: GalleryHealth) {
     this.excluded = [...excluded, paths.root];
   }
 
@@ -86,37 +88,56 @@ export class GalleryImport {
       skipped: 0, skippedBy: { hidden: 0, link: 0, unsupported: 0 } };
   }
 
+  private async checkOriginal(row: Omit<Original, "format">) {
+    try {
+      const file = originalPath(this.paths, row.relative);
+      const { digest, stat } = await this.hash(file, row.bytes);
+      if (digest !== row.digest) throw Error("DIGEST_CHANGED");
+      this.health.record(row.id);
+      return { file, before: stat };
+    } catch (error) {
+      this.guard();
+      this.health.record(row.id, reasonOf(error));
+      throw error;
+    }
+  }
+
   async verify() {
     const p = this.begin("verify");
+    this.health.startVerification();
     try {
-      p.total = this.db.prepare("SELECT count(*) FROM resources").pluck().get() as number;
-      const batch = this.db.prepare(`SELECT asset_id id,relative,original,bytes,digest FROM resources
+      const scope = this.db.prepare("SELECT count(*) total,coalesce(sum(bytes),0) bytes FROM resources").get() as
+        { total: number; bytes: number };
+      p.total = scope.total;
+      p.bytes = scope.bytes;
+      p.verifiedBytes = 0;
+      this.completedBytes = 0;
+      const batch = this.db.prepare(`SELECT asset_id id,relative,bytes,digest FROM resources
         WHERE asset_id > ? ORDER BY asset_id LIMIT 100`);
       let cursor = "";
       while (p.processed < p.total && !this.cancelled) {
         this.guard();
-        const rows = batch.all(cursor) as { id: string; relative: string; original: string; bytes: number; digest: string }[];
+        const rows = batch.all(cursor) as Omit<Original, "format">[];
         if (!rows.length) throw Error("INVALID_RESOURCE");
         for (const row of rows) {
           if (this.cancelled) break;
           this.guard();
-          try {
-            const file = originalPath(this.paths, row.relative);
-            if (await this.hash(file, row.bytes) !== row.digest) throw Error("DIGEST_CHANGED");
-          } catch (error) {
-            if (this.cancelled) break;
-            this.check();
-            this.fail(row.original + " · " + row.relative, error, row.id);
-          }
+          try { await this.checkOriginal(row); }
+          catch { this.guard(); p.failed++; }
+          this.completedBytes += row.bytes;
+          p.verificationFraction = p.bytes ? this.completedBytes / p.bytes : 0;
           cursor = row.id;
           p.processed++;
         }
         await new Promise<void>(resolve => setImmediate(resolve));
       }
-      p.phase = this.cancelled ? "cancelled" : "done";
+      this.guard();
+      p.phase = "done";
+      this.health.flush({ ...scope, completedAt: Date.now(), failed: p.failed });
     } catch (error) {
       p.phase = "cancelled";
-      throw error;
+      this.health.flush();
+      if (!this.cancelled) throw error;
     }
   }
 
@@ -129,9 +150,7 @@ export class GalleryImport {
     const version = this.db.pragma("user_version", { simple: true });
     if (version === 3 && this.db.prepare("SELECT 1 FROM pending_rename").get()) throw Error("RESOURCE_BUSY");
     if (trash) {
-      const file = originalPath(this.paths, row.relative);
-      const before = fs.lstatSync(file, { bigint: true });
-      if (await this.hash(file, row.bytes) !== row.digest) throw Error("DIGEST_CHANGED");
+      const { file, before } = await this.checkOriginal(row);
       this.guard();
       const now = fs.lstatSync(originalPath(this.paths, row.relative), { bigint: true });
       if (key(now) !== key(before) || now.mtimeNs !== before.mtimeNs || now.size !== before.size || now.nlink !== 1n)
@@ -140,11 +159,13 @@ export class GalleryImport {
     }
     this.guard();
     this.requireAbsent(row);
-    this.db.transaction(() => {
+    this.db.transaction(() => this.forgetRecord(row,version))();
+  }
+
+  private forgetRecord(row:Original,version:unknown) {
       if (version === 1) this.db.prepare("UPDATE collections SET cover=NULL WHERE cover=?").run(row.id);
       this.db.prepare("DELETE FROM resources WHERE asset_id=?").run(row.id);
       this.db.prepare("DELETE FROM assets WHERE id=?").run(row.id);
-    })();
   }
 
   // A user-selected file already under Originals can be linked in place. External
@@ -185,20 +206,32 @@ export class GalleryImport {
     } finally { await input.close(); }
   }
 
-  async maintain(command: Extract<GalleryCommand, { op: "trash" | "repair" | "forget" }>, files: string[]) {
+  async maintain(command: Extract<GalleryCommand, { op: "trash" | "repair" | "forget" | "recheck" }>, files: string[]) {
     const { ids, op } = command;
     if (this.active) throw Error("IMPORT_BUSY");
     if (!Array.isArray(ids) || !ids.length || ids.length > 120 ||
         !ids.every(id => typeof id === "string") || new Set(ids).size !== ids.length) throw Error("INVALID_SELECTION");
-    if (command.op !== "trash") {
-      const missing = new Set(this.failures.filter(row => row.reason === "missing").map(row => row.assetId));
-      if (this.progress?.task !== "verify" || this.progress.job !== command.job || !ids.every(id => missing.has(id)))
-        throw Error("STALE_REPORT");
-    }
     const read = this.db.prepare("SELECT asset_id id,relative,bytes,digest,format FROM resources WHERE asset_id=?");
     const rows = ids.map(id => read.get(id) as Original | undefined).filter((r): r is Original => !!r);
+    if (op==="forget") {
+      this.guard();
+      const version=this.db.pragma("user_version",{simple:true});
+      if (rows.length!==ids.length || (version===3 && this.db.prepare("SELECT 1 FROM pending_rename").get()))
+        throw Error("RESOURCE_CHANGED");
+      this.db.transaction(()=>{
+        for(const row of rows) {
+          if(this.health.reason(row.id)!=="missing")throw Error("RESOURCE_CHANGED");
+          this.requireAbsent(row);
+        }
+        for(const row of rows)this.forgetRecord(row,version);
+      })();
+      for(const id of ids)this.health.record(id);
+      this.revision++;
+      return {completed:ids,unresolved:[]};
+    }
     const wanted = new Map(rows.map(row => [row.digest, row]));
     const completed: string[] = [];
+    const unresolved: GalleryFailure[] = [];
     this.maintaining = true;
     this.cancelled = false;
     try {
@@ -207,22 +240,25 @@ export class GalleryImport {
         this.guard();
         try {
           const row = typeof item === "string" ? await this.repair(item, wanted) : item;
-          if (op !== "repair") await this.remove(row, op === "trash");
+          if (op === "recheck") await this.checkOriginal(row);
+          else if (op !== "repair") await this.remove(row, op === "trash");
+          this.health.record(row.id);
           completed.push(row.id);
           wanted.delete(row.digest);
         } catch (error) {
           this.check();
-          if (reasonOf(error) === "database") break;
+          const reason = reasonOf(error);
+          unresolved.push(typeof item === "string" ? { name: path.basename(item), reason }
+            : { assetId: item.id, name: item.relative, reason });
+          if (reason === "database") break;
         }
       }
-      if (completed.length) {
-        this.revision++;
-        if (this.progress?.task === "verify") {
-          this.failures = this.failures.filter(row => !row.assetId || !completed.includes(row.assetId));
-          this.progress.failed = this.failures.length;
-        }
+      if (completed.length) this.revision++;
+      const reported = new Set(unresolved.map(row => row.assetId));
+      for (const row of wanted.values()) {
+        if (!reported.has(row.id)) unresolved.push({ assetId: row.id, name: row.relative, reason: "unmatched" });
       }
-      return completed;
+      return { completed, unresolved };
     } finally { this.maintaining = false; }
   }
 
@@ -340,6 +376,10 @@ export class GalleryImport {
       else hash!.update(chunk);
       offset += bytesRead;
       const p = this.progress;
+        if (p?.phase === "verifying" && p.bytes) {
+          p.verifiedBytes = (p.verifiedBytes ?? 0) + bytesRead;
+          p.verificationFraction = (this.completedBytes + offset) / p.bytes;
+        }
       if (p?.phase === "copying" && p.bytes) {
         // Each new original is read, copied, then read back. Never count it as imported before commit.
         this.currentWork += bytesRead;
@@ -362,7 +402,7 @@ export class GalleryImport {
       const after = fs.lstatSync(file, { bigint: true });
       if (after.nlink !== 1n || key(after) !== key(stat) || after.size !== stat.size || after.mtimeNs !== stat.mtimeNs)
         throw Error("RESOURCE_CHANGED");
-      return digest;
+      return { digest, stat };
     } finally { await input.close(); }
   }
 
@@ -402,7 +442,7 @@ export class GalleryImport {
         await output.sync();
       } finally { await output.close(); }
       this.guard();
-      if (await this.hash(this.paths.resolve(temp), bytes) !== digest) throw Error("COPY_CHANGED");
+      if ((await this.hash(this.paths.resolve(temp), bytes)).digest !== digest) throw Error("COPY_CHANGED");
       this.guard();
       if (key(fs.lstatSync(this.paths.resolve(temp), { bigint: true })) !== fileKey) throw Error("STAGE_CHANGED");
       if (fs.lstatSync(originalPath(this.paths, relative), { throwIfNoEntry: false })) throw Error("RESOURCE_CONFLICT");
@@ -432,16 +472,17 @@ export class GalleryImport {
       const digest = (await this.readSource(input, bytes))!;
       verify(await input.stat({ bigint: true }));
       this.guard();
-      const prior = this.db.prepare("SELECT relative,bytes FROM resources WHERE digest=?").get(digest) as
-        { relative: string; bytes: number } | undefined;
+      const prior = this.db.prepare("SELECT asset_id id,relative,bytes FROM resources WHERE digest=?").get(digest) as
+        { id: string; relative: string; bytes: number } | undefined;
       if (prior) {
         const original = originalPath(this.paths, prior.relative);
         if (prior.bytes !== bytes) throw Error("SIZE_CHANGED");
         if (!fs.lstatSync(original, { throwIfNoEntry: false })) {
           await this.publish(input, prior.relative, bytes, digest, verify, false);
+          this.health.record(prior.id);
           return "repaired";
         }
-        if (await this.hash(original, bytes) !== digest) throw Error("DIGEST_CHANGED");
+        await this.checkOriginal({ ...prior, digest });
         return "duplicates";
       }
 
@@ -461,7 +502,7 @@ export class GalleryImport {
       if (pending) this.clearStage(relative, pending.stage, pending.fileKey);
       // A previous interruption may have published the complete file just before DB commit.
       if (fs.existsSync(destination)) {
-        if (!pending || await this.hash(destination, bytes) !== digest) throw Error("RESOURCE_CONFLICT");
+        if (!pending || (await this.hash(destination, bytes)).digest !== digest) throw Error("RESOURCE_CONFLICT");
       } else {
         await this.publish(input, relative, bytes, digest, verify, true);
       }

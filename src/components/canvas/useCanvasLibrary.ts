@@ -16,6 +16,7 @@ export type { CanvasChangeDetail } from "../../lib/canvas/events";
 
 export function useCanvasLibrary(vaultPath: string) {
   const [files, setFiles] = useState<CanvasFile[]>([]);
+  const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const requestRef = useRef(0);
   const [parser] = useState(createCanvasParser);
@@ -30,21 +31,23 @@ export function useCanvasLibrary(vaultPath: string) {
   }, [parser]);
 
   const refresh = useCallback(async () => {
+    const request = ++requestRef.current;
     if (!vaultPath) {
       setFiles([]);
       setLoaded(true);
       return;
     }
-    const request = ++requestRef.current;
+    setFailed(false);
     try {
       const next = await window.desktop.listCanvases(vaultPath);
       if (request === requestRef.current) {
+        setFailed(false);
         setFiles(next);
         setLoaded(true);
       }
     } catch {
       if (request === requestRef.current) {
-        setFiles([]);
+        setFailed(true);
         setLoaded(true);
       }
     }
@@ -53,6 +56,7 @@ export function useCanvasLibrary(vaultPath: string) {
   useEffect(() => {
     setLoaded(false);
     void refresh();
+    return ()=>{requestRef.current++;};
   }, [refresh]);
 
   useEffect(() => {
@@ -82,10 +86,19 @@ export function useCanvasLibrary(vaultPath: string) {
     return file;
   }, [vaultPath]);
 
-  const remove = useCallback(async (file: CanvasFile) => {
-    await window.desktop.trashFile(file.path);
+  const remove = useCallback(async (file: CanvasFile & {trashStamp:string}) => {
+    const result=await window.desktop.trashFile(file.path,file.trashStamp);
+    if(!result.success)throw Error(result.error || "TRASH_FAILED");
     notifyCanvasChanged(vaultPath, { deleted: file.path });
   }, [vaultPath]);
 
-  return { files, loaded, refresh, create, remove, parse: parser.parse };
+  const removeMany=useCallback(async (targets:(CanvasFile & {trashStamp:string})[])=>{
+    const result=await window.desktop.trashFiles(targets.map(file=>file.path),targets.map(file=>file.trashStamp));
+    const succeeded=new Set<string>();
+    for(const row of result.results)if(row.success)succeeded.add(row.path);
+    if(succeeded.size)notifyCanvasChanged(vaultPath);
+    return targets.filter(file=>succeeded.has(file.path));
+  },[vaultPath]);
+
+  return { files, failed, loaded, refresh, create, remove, removeMany, parse: parser.parse };
 }

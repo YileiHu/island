@@ -20,10 +20,10 @@ type ImportAction = (mode: Mode) => void;
 
 export function useImportItems() {
   const { t } = useT();
-  return (choose: ImportAction): MenuItem[] => [
+  return useCallback((choose: ImportAction): MenuItem[] => [
     { label: t["gallery.files"], icon: <Files size={14} />, onClick: () => choose("files") },
     { label: t["gallery.folder"], icon: <FolderOpen size={14} />, onClick: () => choose("folder") },
-  ];
+  ], [t]);
 }
 
 export function ImportMenu({ disabled, choose, toolbar = false }: {
@@ -96,7 +96,7 @@ export function useLibraryImports(pdf: ReturnType<typeof usePdfDocuments>, cols:
     setPlan(undefined);
     setBusy(true);
     try {
-      const picked = await window.desktop.preparePdfImport(mode, files);
+      const picked = await window.desktop.preparePdfImport(mode, files,target?.id);
       if (!picked) return;
       if (!picked.count) return toast(t["pdf.importEmpty"]);
       setResult("");
@@ -116,7 +116,7 @@ export function useLibraryImports(pdf: ReturnType<typeof usePdfDocuments>, cols:
   const confirm = async () => {
     if (!plan || busy || consumed.current === plan.token) return;
     const { repo, target, token } = plan;
-    if (repo !== pdf.repoPath || (target && !cols.collections.some(item => item.id === target.id))) {
+    if (repo !== pdf.repoPath) {
       toast(t["sidebar.unavailable"], "error");
       return;
     }
@@ -126,13 +126,12 @@ export function useLibraryImports(pdf: ReturnType<typeof usePdfDocuments>, cols:
       if (job === token) setProcessed(count);
     });
     try {
-      const paths = await window.desktop.importManagedPdfs(token);
+      const {paths,unassigned} = await window.desktop.importManagedPdfs(token);
       if (!paths.length) return setResult(t["root.importError"]);
       await pdf.reload();
-      const next = latest.current;
-      if (target && (next.pdf.repoPath !== repo || !next.cols.movePaths(target.id, paths))) {
-        setResult(t["sidebar.unavailable"]);
-      } else if (paths.length !== plan.count) {
+      if (target) cols.retry();
+      if(unassigned.length)setResult(t["catalog.unassigned"].replace("{count}",String(unassigned.length)).replace("{skipped}",String(plan.count-paths.length)));
+      else if (paths.length !== plan.count) {
         setResult(t["pdf.importPartial"].replace("{count}", String(paths.length))
           .replace("{failed}", String(plan.count - paths.length)));
       } else setResult(t["root.imported"].replace("{count}", String(paths.length)));

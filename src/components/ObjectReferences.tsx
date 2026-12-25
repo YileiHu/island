@@ -162,7 +162,7 @@ function Reference({ node, source = "", editor, boardUri }: {
   }, [editor, node, display]);
   const title = media?.title ?? record?.title ?? file?.title;
   const missing = !title && ("uid" in ref || file === null || media === null);
-  const unresolved = ref.kind === "media" ? t["gallery.referenceMissing"] : t["global.missing"];
+  const unresolved = ref.kind === "media" ? t["gallery.referenceMissing"] : t["issue.brokenRef"];
   const kindLabel = objectKindLabel(t, ref.kind);
   const { task, challenge, progress, capability, artifact } = record ?? {};
   const meta = task ? [
@@ -328,7 +328,7 @@ function Reference({ node, source = "", editor, boardUri }: {
       onMouseDown={event => event.preventDefault()}
       onClick={event => { event.stopPropagation(); void actions.openTarget(uri); }}
       onContextMenu={menu}>
-      <span className="max-w-full truncate">{alias || title || (missing ? unresolved : "…")}{alias && missing && ref.kind === "media" && " · " + unresolved}</span>
+      <span className="max-w-full truncate">{alias || title || (missing ? unresolved : "…")}{alias && missing && " · " + unresolved}</span>
     </Button>{prompts}</>
   );
 }

@@ -1,7 +1,7 @@
 import { menuSeparator } from "../../lib/menuGroups";
 import { Breakdown, DataDirectory, StorageOverview, useStorageUsage } from "./StorageOverview";
-import GallerySettings from "./GallerySettings";
-import PdfSection from "./PdfSection";
+import { useGallerySettings } from "./GallerySettings";
+import { PdfDirectory, PdfPreferences } from "./PdfSection";
 import DiarySection from "./DiarySection";
 import CollectionIconPicker from "../CollectionIconPicker";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -63,6 +63,7 @@ export default function VaultsSection({ onSaved, visible }: Props) {
   const [vaults, setVaultsState] = useState<VaultEntry[]>(() => readVaultEntriesCache() ?? []);
   const [loaded, setLoaded] = useState(() => readVaultEntriesCache() !== null);
   const [addOpen, setAddOpen] = useState(false);
+  const gallery = useGallerySettings(visible);
   const meter = useStorageUsage(visible);
   const libraries = useMemo(() => new Map(meter.usage?.libraries.map(row => [normalizePath(row.path), row])), [meter.usage]);
   const registered = useMemo(() => new Map(vaults.map(v => [normalizePath(v.path), v.name])), [vaults]);
@@ -258,9 +259,18 @@ export default function VaultsSection({ onSaved, visible }: Props) {
 
   return (
     <section>
-      <DataDirectory />
-      <StorageOverview {...meter} cleanup={() => setCleanupOpen(true)} names={registered} />
-      {visible && <GallerySettings />}
+      <StorageOverview {...meter} names={registered} />
+      <div className="mt-10 space-y-3">
+        <SectionHeader title={t["storage.locations"]} description={t["storage.desc"]} />
+        <DataDirectory />
+        <div id="settings-pdf" className="scroll-mt-8"><PdfDirectory /></div>
+        <div id="settings-diary" className="scroll-mt-8"><DiarySection onSaved={onSaved} /></div>
+        {visible && gallery.location}
+        <SettingBlock label={t["settings.defaultNotesDir"]} description={t["settings.defaultNotesDirDesc"]}>
+          <TextField mono value={defaultNotesDir} onCommit={commitDefaultNotesDir}
+            placeholder={t["settings.defaultNotesDirPlaceholder"]} />
+        </SettingBlock>
+      </div>
       {vaultIcons.picker}
       <div id="settings-notes" className="mt-10 scroll-mt-8">
         <SectionHeader title={t["storage.notes"]} />
@@ -406,16 +416,6 @@ export default function VaultsSection({ onSaved, visible }: Props) {
 
       <div className="mt-10 space-y-3">
         <SectionHeader title={t["storage.prefs"]} />
-        <SettingRow label={t["settings.defaultNotesDir"]} description={t["settings.defaultNotesDirDesc"]}>
-          <div className="w-52">
-            <TextField
-              value={defaultNotesDir}
-              onCommit={commitDefaultNotesDir}
-              placeholder={t["settings.defaultNotesDirPlaceholder"]}
-            />
-          </div>
-        </SettingRow>
-
         <SettingRow label={t["settings.imagePathStyle"]} description={t["settings.imagePathStyleDesc"]}>
           <Select
             value={imagePathStyle}
@@ -427,17 +427,21 @@ export default function VaultsSection({ onSaved, visible }: Props) {
             onChange={commitImagePathStyle}
           />
         </SettingRow>
+        <PdfPreferences />
+        <SettingRow label={t["private.lockAfter"]} description={t["private.lockAfterDesc"]}>
+          <Slider value={values.private_lock_minutes} min={1} max={120} step={1}
+            format={(v) => t["private.minutes"].replace("{count}", String(v))}
+            onChange={(v) => set("private_lock_minutes", v)} />
+        </SettingRow>
+      </div>
 
-
-        <div id="settings-pdf" className="scroll-mt-8"><PdfSection /></div>
-        <div id="settings-diary" className="scroll-mt-8">
-          <DiarySection onSaved={onSaved} />
-          <SettingRow label={t["private.lockAfter"]} description={t["private.lockAfterDesc"]}>
-            <Slider value={values.private_lock_minutes} min={1} max={120} step={1}
-              format={(v) => t["private.minutes"].replace("{count}", String(v))}
-              onChange={(v) => set("private_lock_minutes", v)} />
-          </SettingRow>
-        </div>
+      <div className="mt-10 space-y-3">
+        <SectionHeader title={t["storage.maintenance"]} />
+        <SettingRow label={t["storage.attachmentsTitle"]} description={meter.usage
+          ? t["storage.attachmentSize"].replace("{size}", formatFileSize(meter.usage.attachmentBytes)) : t["root.cleanupHint"]}>
+          <Button variant="soft" size="sm" onClick={() => setCleanupOpen(true)}>{t["root.cleanup"]}</Button>
+        </SettingRow>
+        {visible && gallery.verification}
       </div>
 
       <AttachmentCleanupModal

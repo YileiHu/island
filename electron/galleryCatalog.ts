@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { GalleryAsset, GalleryCategory, GalleryCommand, GalleryQuery, GalleryTimeline, GalleryChange } from "../src/shared/models";
 import path from "node:path";
@@ -79,7 +79,7 @@ export function catalog(db: Database.Database) {
   return { categories: readCategories(db), total: db.prepare("SELECT count(*) FROM assets").pluck().get() as number };
 }
 
-export function galleryAsset(db: Database.Database, paths: RootPaths, id: string): GalleryAsset {
+export function galleryAsset(db: Database.Database, paths: RootPaths, id: string, unavailable?: (error: unknown) => void): GalleryAsset {
   if (typeof id !== "string") throw Error("INVALID_ASSET");
   const row = db.prepare(`SELECT a.id,a.title,a.description,a.imported_at importedAt,${mediaKind} AS kind,a.captured,a.source,a.starred,
     c.id collection,r.original,r.relative,r.bytes,r.format,r.width,r.height,r.duration_ms duration
@@ -90,17 +90,31 @@ export function galleryAsset(db: Database.Database, paths: RootPaths, id: string
   if (!row) throw Error("MISSING_ASSET");
   const { starred, relative, ...item } = row;
   let missing = true;
+  let actualBytes: number | undefined;
   let filePath = null, createdAt = null, modifiedAt = null;
   try {
     filePath = originalPath(paths, relative);
     const stat = fs.lstatSync(filePath);
-    missing = !stat.isFile() || stat.nlink !== 1 || stat.size !== row.bytes;
-    if (!missing) {
-      createdAt = stat.birthtime.toISOString();
-      modifiedAt = stat.mtime.toISOString();
-    }
-  } catch { /* Metadata remains editable when an original is unavailable. */ }
-  return { ...item, filePath, createdAt, modifiedAt, filename: path.posix.basename(relative), starred: starred === 1, missing };
+    if (!stat.isFile() || stat.nlink !== 1) throw Error("INVALID_RESOURCE");
+    actualBytes = stat.size;
+    if (stat.size !== row.bytes) throw Error("SIZE_CHANGED");
+    fs.accessSync(filePath, fs.constants.R_OK);
+    missing = false;
+    createdAt = stat.birthtime.toISOString();
+    modifiedAt = stat.mtime.toISOString();
+  } catch (error) { unavailable?.(error); }
+  return { ...item, actualBytes, filePath, createdAt, modifiedAt, filename: path.posix.basename(relative), starred: starred === 1, missing };
+}
+
+export function digestOriginal(file: string, expectedBytes: number) {
+  const before = fs.lstatSync(file, { bigint: true });
+  if (!before.isFile() || before.nlink !== 1n || before.size !== BigInt(expectedBytes) || !before.size)
+    throw Error("SIZE_CHANGED");
+  const digest = createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+  const after = fs.lstatSync(file, { bigint: true });
+  if (after.dev !== before.dev || after.ino !== before.ino || after.size !== before.size ||
+      after.mtimeNs !== before.mtimeNs || after.ctimeNs !== before.ctimeNs) throw Error("RESOURCE_CHANGED");
+  return digest;
 }
 
 const limit = 120;
@@ -137,11 +151,18 @@ export function locate(db: Database.Database, id: string, order: Order = {}) {
     : db.prepare("SELECT count(*) FROM assets WHERE (captured,id) > (?,?)").pluck().get(row.captured, id);
   return browse(db, { filter: "all", starredOnly: false, category: "", month: "", page: Math.floor(Number(before) / limit) + 1 });
 }
-export function gallerySearch(text: string) {
+function gallerySearch(text: string) {
   if (typeof text !== "string" || text.length > 512) throw Error("INVALID_QUERY");
   const terms = text.trim() ? text.trim().toLowerCase().split(/\s+/).slice(0, 12) : [];
   const fields = "lower(title || ' ' || original || ' ' || description || ' ' || coalesce(captured,''))";
   return { terms, condition: terms.map(() => "instr(" + fields + ", ?) > 0").join(" AND ") };
+}
+
+export function pickerScope(db: Database.Database, text: string) {
+  const { where, params, months } = browseScope(db, {
+    search: text, page: 1, filter: "all", category: "", starredOnly: false, month: "",
+  });
+  return { filter: where, terms: params, months, total: months.reduce((sum, row) => sum + row.count, 0) };
 }
 
 // Reuse only the last month histogram on the same connection. Writes invalidate it.

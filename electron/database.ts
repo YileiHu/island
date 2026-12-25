@@ -65,9 +65,11 @@ const GROWTH_SEASON_RANK_SCHEMA = `
       final_tier TEXT CHECK (final_tier IN ('bronze','silver','gold','emerald','diamond','radium','genesis'))
     );`;
 
-export const ROOT_SCHEMA = 3;
+import { createCatalog } from "./library/schema";
+export const ROOT_SCHEMA = 5;
+export function catalogConnection() { return db; }
 
-function schemaDigest() {
+export function schemaDigest(db: Database.Database) {
   const rows = db.prepare("SELECT type,name,sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY type,name").all();
   return createHash("sha256").update(JSON.stringify(rows)).digest("hex");
 }
@@ -83,17 +85,32 @@ export function closeDatabase(checkpoint = true) {
 
 export function initDatabase(dbPath: string, mode: "create" | "existing", datasetId: string): void {
   db = new Database(dbPath, { fileMustExist: true });
-  if (mode === "existing") {
+  if (mode === "existing") return validateDatabase(db, datasetId, ROOT_SCHEMA);
+  createRootSchema(db, datasetId);
+}
+
+export function validateDatabase(db: Database.Database, datasetId: string, version: number) {
     const identity = db.prepare("SELECT dataset_id, schema_version, digest FROM root_identity WHERE id=1").get() as
       { dataset_id: string; schema_version: number; digest: string } | undefined;
-    if (!identity || identity.dataset_id !== datasetId || identity.schema_version !== ROOT_SCHEMA ||
-        identity.digest !== schemaDigest() || db.pragma("integrity_check", { simple: true }) !== "ok" ||
+    if (!identity || identity.dataset_id !== datasetId || identity.schema_version !== version || version !== ROOT_SCHEMA ||
+        identity.digest !== schemaDigest(db) || identity.digest !== targetDigest() || db.pragma("integrity_check", { simple: true }) !== "ok" ||
         (db.pragma("foreign_key_check") as unknown[]).length || db.pragma("journal_mode", { simple: true }) !== "wal") {
       throw new Error("INVALID_ROOT_DATABASE");
     }
     db.pragma("foreign_keys = ON");
-    return;
-  }
+}
+
+let expectedDigest: string | undefined;
+export function targetDigest() {
+  if (expectedDigest) return expectedDigest;
+  const sample = new Database(":memory:");
+  try {
+    createRootSchema(sample, "schema");
+    return expectedDigest = schemaDigest(sample);
+  } finally { sample.close(); }
+}
+
+function createRootSchema(db: Database.Database, datasetId: string) {
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
 
@@ -355,7 +372,8 @@ export function initDatabase(dbPath: string, mode: "create" | "existing", datase
   for (const table of ["growth_capabilities", "growth_challenges", "growth_artifacts", "growth_tasks", "growth_seasons"]) {
     db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_${table}_uid ON ${table}(uid)`);
   }
-  if (mode === "create") {
+  {
+    createCatalog(db);
     db.exec(`
       CREATE TABLE IF NOT EXISTS root_identity (
         id INTEGER PRIMARY KEY CHECK(id = 1),
@@ -364,7 +382,7 @@ export function initDatabase(dbPath: string, mode: "create" | "existing", datase
         digest TEXT NOT NULL
       );
     `);
-    db.prepare("INSERT INTO root_identity VALUES(1,?,?,?)").run(datasetId, ROOT_SCHEMA, schemaDigest());
+    db.prepare("INSERT INTO root_identity VALUES(1,?,?,?)").run(datasetId, ROOT_SCHEMA, schemaDigest(db));
   }
 }
 
@@ -518,22 +536,18 @@ export function insertNote(note: NoteUpsertRow & { vault_path: string }): VaultN
 }
 
 export function renameNoteInDb(oldPath: string, newPath: string, newTitle: string): VaultNote | null {
-  const changes = db.prepare("UPDATE notes SET path = ?, title = ? WHERE path = ?").run(indexPath(newPath), newTitle, indexPath(oldPath)).changes;
-  if (changes === 0) return null;
-  return runtimeNote(db.prepare("SELECT * FROM notes WHERE path = ?").get(indexPath(newPath)) as VaultNote);
-}
-
-export function deleteNotesByPaths(paths: string[]): void {
-  if (paths.length === 0) return;
-  // Stay well under SQLite's default 999 bind-variable limit
-  const CHUNK = 500;
-  db.transaction(() => {
-    for (let i = 0; i < paths.length; i += CHUNK) {
-      const chunk = paths.slice(i, i + CHUNK);
-      const placeholders = chunk.map(() => "?").join(",");
-      db.prepare(`DELETE FROM notes WHERE path IN (${placeholders})`).run(...chunk.map(indexPath));
-    }
-  })();
+  const to = indexPath(newPath);
+  db.prepare("UPDATE notes SET path = ?, title = ? WHERE path = ?").run(to, newTitle, indexPath(oldPath));
+  // The catalog rename binding runs first and may already have moved the row
+  // to the new path, so look it up by its new path instead of trusting the
+  // UPDATE count; only a note absent from both paths returns null.
+  const row = db.prepare("SELECT * FROM notes WHERE path = ?").get(to) as VaultNote | undefined;
+  if (!row) return null;
+  if (row.title !== newTitle) {
+    db.prepare("UPDATE notes SET title = ? WHERE id = ?").run(newTitle, row.id);
+    row.title = newTitle;
+  }
+  return runtimeNote(row);
 }
 
 // ---- PDF operations ----
@@ -572,81 +586,18 @@ function toPdfDocument(row: PdfDocumentRow): PdfDocument {
   };
 }
 
-export interface PdfUpsertRow {
-  path: string;
-  rel_path: string;
-  title: string;
-  file_size: number;
-  modified_at: string;
-}
-
-export function syncPdfDocuments(repoPath: string, upsert: PdfUpsertRow[], deletePaths: string[]): void {
-  const repoKey = indexPath(repoPath);
-  // ON CONFLICT keeps id/cover metadata stable. Only files whose mtime changed
-  // reach this list, so invalidating the auto cover here is safe.
-  const upsertStmt = db.prepare(`
-    INSERT INTO pdf_documents (repo_path, path, rel_path, title, file_size, modified_at)
-    VALUES (@repoPath, @path, @relPath, @title, @fileSize, @modifiedAt)
-    ON CONFLICT(path) DO UPDATE SET
-      repo_path = excluded.repo_path,
-      rel_path = excluded.rel_path,
-      title = excluded.title,
-      file_size = excluded.file_size,
-      modified_at = excluded.modified_at,
-      cover_dirty = CASE WHEN pdf_documents.cover_custom = 1 THEN 0 ELSE 1 END,
-      cover_version = CASE WHEN pdf_documents.cover_custom = 1
-        THEN pdf_documents.cover_version ELSE pdf_documents.cover_version + 1 END
-  `);
-  const deleteStmt = db.prepare("DELETE FROM pdf_documents WHERE repo_path = ? AND path = ?");
-
-  for (let i = 0; i < upsert.length; i += SYNC_CHUNK) {
-    const chunk = upsert.slice(i, i + SYNC_CHUNK);
-    db.transaction(() => {
-      for (const d of chunk) {
-        upsertStmt.run({
-          repoPath: repoKey,
-          path: indexPath(d.path),
-          relPath: d.rel_path,
-          title: d.title,
-          fileSize: d.file_size,
-          modifiedAt: d.modified_at,
-        });
-      }
-    })();
-  }
-  if (deletePaths.length > 0) {
-    db.transaction(() => {
-      for (const p of deletePaths) deleteStmt.run(repoKey, indexPath(p));
-    })();
-  }
-}
-
 export function listPdfDocuments(repoPath: string): PdfDocument[] {
-  const rows = db.prepare("SELECT * FROM pdf_documents WHERE repo_path = ? ORDER BY title COLLATE NOCASE ASC").all(indexPath(repoPath)) as PdfDocumentRow[];
+  const rows = db.prepare("SELECT * FROM pdf_documents WHERE id IN (SELECT pdf_id FROM library_pdf_bindings JOIN library_local_files USING(resource_id) WHERE availability='present') AND repo_path = ? ORDER BY title COLLATE NOCASE ASC").all(indexPath(repoPath)) as PdfDocumentRow[];
   return rows.map(toPdfDocument);
 }
 
-export function getPdfDocumentsByPaths(repoPath: string, paths: string[]): PdfDocument[] {
-  if (paths.length === 0) return [];
-  const out: PdfDocument[] = [];
-  for (let i = 0; i < paths.length; i += SYNC_CHUNK) {
-    const chunk = paths.slice(i, i + SYNC_CHUNK);
-    const placeholders = chunk.map(() => "?").join(",");
-    const rows = db.prepare(
-      `SELECT * FROM pdf_documents WHERE repo_path = ? AND path IN (${placeholders})`,
-    ).all(indexPath(repoPath), ...chunk.map(indexPath)) as PdfDocumentRow[];
-    out.push(...rows.map(toPdfDocument));
-  }
-  return out;
-}
-
-export function renamePdfInDb(id: number, from: string, to: string, relPath: string, title: string) {
-  if (!db.prepare("UPDATE pdf_documents SET path=?,rel_path=?,title=? WHERE id=? AND path=?")
-    .run(indexPath(to), relPath, title, id, indexPath(from)).changes) throw Error("PDF_NOT_FOUND");
+export function countPdfDocuments(repoPath:string): number {
+  return Number(db.prepare(`SELECT count(*) FROM pdf_documents d JOIN library_pdf_bindings b ON d.id=b.pdf_id
+    JOIN library_local_files f USING(resource_id) WHERE d.repo_path=? AND f.availability='present'`).pluck().get(indexPath(repoPath)));
 }
 
 export function getPdfDocument(id: number): PdfDocument | null {
-  const row = db.prepare("SELECT * FROM pdf_documents WHERE id = ?").get(id) as PdfDocumentRow | undefined;
+  const row = db.prepare("SELECT * FROM pdf_documents WHERE id IN (SELECT pdf_id FROM library_pdf_bindings JOIN library_local_files USING(resource_id) WHERE availability='present') AND id = ?").get(id) as PdfDocumentRow | undefined;
   return row ? toPdfDocument(row) : null;
 }
 
@@ -654,7 +605,7 @@ export function getPdfDocument(id: number): PdfDocument | null {
 // whole library.
 export function findPdfDocumentByRelPath(repoPath: string, relPath: string): PdfDocument | null {
   const row = db
-    .prepare("SELECT * FROM pdf_documents WHERE repo_path = ? AND rel_path = ? COLLATE NOCASE LIMIT 1")
+    .prepare("SELECT * FROM pdf_documents WHERE id IN (SELECT pdf_id FROM library_pdf_bindings JOIN library_local_files USING(resource_id) WHERE availability='present') AND repo_path = ? AND rel_path = ? COLLATE NOCASE LIMIT 1")
     .get(indexPath(repoPath), relPath) as PdfDocumentRow | undefined;
   return row ? toPdfDocument(row) : null;
 }
@@ -695,15 +646,6 @@ export function setPdfPageCount(id: number, pageCount: number): void {
   db.prepare("UPDATE pdf_documents SET page_count = ? WHERE id = ?").run(pageCount, id);
 }
 
-export function deletePdfDocuments(ids: number[]): void {
-  if (ids.length === 0) return;
-  for (let i = 0; i < ids.length; i += SYNC_CHUNK) {
-    const chunk = ids.slice(i, i + SYNC_CHUNK);
-    const placeholders = chunk.map(() => "?").join(",");
-    db.prepare(`DELETE FROM pdf_documents WHERE id IN (${placeholders})`).run(...chunk);
-  }
-}
-
 // ---- Settings ----
 
 let boundSettings: ManagedSettings | undefined;
@@ -728,7 +670,8 @@ export function getSetting(key: string): string | null {
   const managed = requireManagedSettings();
   const override = managed.override(key);
   if (override !== undefined) return override;
-  const value = storedSetting(managed.storageKey(key, registry));
+  const storedKey = managed.storageKey(key, registry);
+  const value = storedSetting(storedKey);
   if (!value) return value;
   return key === "vault_paths" ? managed.runtime(value) : managed.convert(key, value, registry, false);
 }

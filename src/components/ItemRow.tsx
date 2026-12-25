@@ -92,7 +92,7 @@ export default function ItemRow({
         if (!interactive || e.defaultPrevented || e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          onPrimaryClick(e);
+          if (!e.repeat && !e.nativeEvent.isComposing) onPrimaryClick(e);
         }
       }}
       className={`group flex gap-2 px-2 py-1.5 ${radiusClass} transition-colors ${multiline ? "items-start" : "items-center"} ${

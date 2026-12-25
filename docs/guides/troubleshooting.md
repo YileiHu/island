@@ -102,7 +102,7 @@
 
 - 白板标签切换后画布空白/不可见：画布标签用 `display:none` 隐藏（React Flow 会写内联 `visibility: visible`，祖先 visibility 无效）；不要改成 visibility 方案。
 - 保存冲突：文件被外部修改后保存返回 conflict；选择重新加载或覆盖，不要静默丢弃。
-- 分组异常：资料库分组在 `.vault-meta/canvas-groups.json`；未分组 = 全部 − 各组；删除分组后成员回未分组。
+- 分组异常：资料库分组与归属存主库 `library_collections` / `library_memberships`（经 catalog 摘要与列表读取）；未分组 = 全部 − 各组；删除分组后成员回到父收藏集根（未分组）。
 - 节点目标失效：笔记/PDF/白板被移动或删除后，目标只保留标题/路径；打开时按当前库重新解析。
 - AI 画完在 Island 里看不到：Island 不监听白板目录；切到「资料库 → 白板」或重启 Island 后列表才刷新。
 - 写入报 `VAULT_PRIVATE`：目标是私密（加密）仓库，桥接不会解密，改用公开仓库或直接在 Island 内编辑。

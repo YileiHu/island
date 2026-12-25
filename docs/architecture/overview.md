@@ -90,9 +90,9 @@ ThemeProvider
 | 笔记附件 | `<vault>/<attachments_dir>/` | 默认 `attachments` |
 | 白板 | `Whiteboards/*.json` | 不进 SQLite |
 | PDF | PDFs/ | 导入副本，保留源文件 |
-| 收藏集/分组 | `<vault>/.vault-meta/collections.json` | 原子写；损坏时备份 `.bak` |
-| 白板库分组 | `Whiteboards/.vault-meta/whiteboard-collections.json` | 与画布内部容器不是一回事 |
-| PDF 收藏集 | `<pdf repo>/.vault-meta/pdf-collections.json` | 跟随 PDF 库根目录 |
+| 收藏集/分组 | SQLite `library_collections` / `library_memberships` | 经 catalog 命令写入；旧 `.vault-meta/collections.json` 不再读写 |
+| 白板库分组 | SQLite `library_collections` / `library_memberships` | 与画布内部容器不是一回事；旧 `whiteboard-collections.json` 不再读写 |
+| PDF 收藏集 | SQLite `library_collections` / `library_memberships` | 跟随 PDF 库根；旧 `pdf-collections.json` 不再读写 |
 | 日记标记 | `Diary/.vault-meta/private.json` | 密钥包裹，不含明文 |
 | 工作区/窗口/偏好 | SQLite `settings` 表 | `workspace_v3`、`vault_paths` 等；窗口位置写入本机 device-settings.json |
 | 语言/设置分类/侧栏折叠等 | `localStorage` | 纯 UI 状态，可丢 |

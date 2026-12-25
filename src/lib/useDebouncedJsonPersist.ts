@@ -4,7 +4,7 @@ interface Options {
   /** Debounce window before a scheduled save runs. */
   delay?: number;
   /** Called when a save rejects; failures within errorThrottleMs are suppressed. */
-  onError?: () => void;
+  onError?: () => boolean | void;
   errorThrottleMs?: number;
 }
 
@@ -19,7 +19,7 @@ export function useDebouncedPersist({
   errorThrottleMs = 4000,
 }: Options = {}) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingRef = useRef<(() => Promise<unknown>) | null>(null);
+  const pendingRef = useRef<{ save: () => Promise<unknown>; onError?: () => boolean | void } | null>(null);
   const inFlight = useRef<Promise<unknown> | null>(null);
   const lastErrorAt = useRef(0);
   const onErrorRef = useRef(onError);
@@ -33,7 +33,7 @@ export function useDebouncedPersist({
     const pending = pendingRef.current;
     if (!pending) return;
     pendingRef.current = null;
-    const writing = pending();
+    const writing = inFlight.current ? inFlight.current.then(pending.save) : pending.save();
     inFlight.current = writing;
     void writing.then(
       () => { if (inFlight.current === writing) inFlight.current = null; lastErrorAt.current = 0; },
@@ -41,7 +41,8 @@ export function useDebouncedPersist({
         if (inFlight.current !== writing) return;
         inFlight.current = null;
         // Keep the snapshot retryable unless a newer edit replaced it.
-        pendingRef.current ??= pending;
+        const retry = pending.onError?.() !== false;
+        if (retry) pendingRef.current ??= pending;
         const now = Date.now();
         if (now - lastErrorAt.current < errorThrottleMs) return;
         lastErrorAt.current = now;
@@ -50,8 +51,8 @@ export function useDebouncedPersist({
     );
   }, [errorThrottleMs]);
 
-  const schedule = useCallback((save: () => Promise<unknown>) => {
-    pendingRef.current = save;
+  const schedule = useCallback((save: () => Promise<unknown>, onSaveError?: () => void) => {
+    pendingRef.current = { save, onError: onSaveError };
     if (timerRef.current !== null) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
       timerRef.current = null;

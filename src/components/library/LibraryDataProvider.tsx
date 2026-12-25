@@ -1,7 +1,7 @@
+import {useCatalog} from "./useCatalog";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useLibraryImports } from "./LibraryImport";
-import { renamePdfCollectionPath } from "../../shared/collectionUniqueness";
 import type { PdfDocument } from "../../shared/models";
 import { pdfDocId } from "../../lib/workspace/types";
 import { useGalleryCollections } from "./useGalleryCollections";
@@ -27,10 +27,12 @@ interface LibraryVisit {
 type LibraryCommand =
   | { op: "note" | "collection" | "rename" | "delete"; id?: string }
   | { op: "color" | "icon"; id: string; value: string }
-  | { op: "board" | "group" }
+  | { op: "board"; id?: string }
+  | { op: "group" }
   | { op: "files" | "folder" };
 
 interface LibraryData {
+  catalog:ReturnType<typeof useCatalog>;
   request: (target: LibraryRef, command: LibraryCommand) => void;
   command: LibraryCommand | null;
   consumed: () => void;
@@ -40,6 +42,7 @@ interface LibraryData {
   pendingVisit: LibraryVisit | null;
   visitLibrary: (target: LibraryRef, documentPath?: string, collectionId?: string | null) => void;
   gallery: ReturnType<typeof useGalleryCollections>;
+  viewingIssues: boolean;
   pdfMode: boolean;
   canvasMode: boolean;
   note: NoteLibrary;
@@ -55,6 +58,9 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
   const { state, setLibrary, showModule, syncCollection } = useWorkspace();
   const pdf = usePdfDocuments();
   const gallery = useGalleryCollections(state.module === "library" && !state.activeId && state.library.kind === "gallery");
+  const viewingIssues = state.library.kind === "gallery" && !!state.library.issuesFor && state.library.issuesFor === gallery.galleryId;
+  const catalog=useCatalog(state.library,state.module==="library" && !state.activeId,viewingIssues,
+    ()=>setLibrary({kind:"gallery"}));
   const targetPath = libraryVaultPath(state.library);
   const [lastVault, setLastVault] = useState(targetPath);
   const noteVaultPath = vaults.find(v => normalizePath(v.path) === normalizePath(targetPath || lastVault))?.path
@@ -70,10 +76,18 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
     setLibrary({ kind: "pdf", repoPath: pdf.repoPath });
   }, [state.library.kind, libraryRepoPath, pdf.repoPath, setLibrary]);
 
-  const pdfCols = usePdfCollections(pdf.repoPath, pdf.repoExists);
+  const pdfCols = usePdfCollections(pdf.repoPath, pdf.repoExists, catalog);
   const imports = useLibraryImports(pdf, pdfCols, gallery);
   const canvas = useCanvasLibrary(whiteboardsRoot);
-  const canvasGroups = useCanvasGroups(whiteboardsRoot, canvas.files);
+  const canvasGroups = useCanvasGroups(whiteboardsRoot, canvas.files, catalog.source("canvas"), catalog.loaded, catalog.reload);
+  const pdfSource = catalog.source("pdf");
+  const canvasSource = catalog.source("canvas");
+  useEffect(() => {
+    if (pdfSource?.state === "ready") void pdf.reload();
+  }, [pdfSource?.repoId, pdfSource?.catalogRev, pdfSource?.state, pdf.reload]);
+  useEffect(() => {
+    if (canvasSource?.state === "ready") void canvas.refresh();
+  }, [canvasSource?.repoId, canvasSource?.catalogRev, canvasSource?.state, canvas.refresh]);
   const pdfMode = state.library.kind === "pdf";
   const canvasMode = state.library.kind === "canvas";
 
@@ -88,7 +102,7 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
   const requestedId = state.library.kind !== "note" ? undefined
     : state.restoringCollection ? state.collectionId
     : pendingVisit && !pendingVisit.documentPath ? pendingVisit.collectionId ?? null : undefined;
-  const note = useNoteLibrary(noteVaultPath, vaults, requestedId);
+  const note = useNoteLibrary(noteVaultPath, vaults, requestedId, catalog);
   // Publish the target and the command in the same view-transition update.
   const [queued, setQueued] = useState<{ target: LibraryRef; command: LibraryCommand }>();
   const consumed = useCallback(() => setQueued(undefined), []);
@@ -104,10 +118,23 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
   useLayoutEffect(() => {
     const target = state.library;
     if (pending && !pendingVisit) setPending(null);
-    if (state.activeId || state.module !== "library" || target.kind === "canvas") {
+    if (state.activeId || state.module !== "library") return;
+    if(target.kind==="canvas") {
+      const source=catalog.source("canvas");
+      if(!source)return;
+      if(state.restoringCollection) {
+        const id=source.nodes.find(n=>!n.parentId && n.id===state.collectionId)?.id;
+        catalog.setCollection(id);
+        syncCollection(target,id??null);
+      } else if(state.collectionId!==(catalog.canvasId??null))syncCollection(target,catalog.canvasId??null);
       return;
     }
     const isGallery = target.kind === "gallery";
+    if (target.kind === "pdf" && (pdfCols.failed || (pdf.loaded && !pdf.repoExists))) {
+      if (pendingVisit) setPending(null);
+      if (state.restoringCollection) syncCollection(target, state.collectionId ?? null);
+      return;
+    }
     const store = isGallery ? gallery : pdfCols;
     const isNote = target.kind === "note";
     if (isNote) {
@@ -116,7 +143,7 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
         if (pendingVisit) setPending(null);
         return;
       }
-      if (normalizePath(note.dataVaultPath) !== normalizePath(target.vaultPath) || note.switching) return;
+      if (normalizePath(note.dataVaultPath) !== normalizePath(target.vaultPath) || note.switching || !note.orgLoaded) return;
     } else if (!store.loaded || (!isGallery && normalizePath(pdf.repoPath) !== normalizePath(target.repoPath))) return;
 
     const selected = isNote ? note.selectedCollectionId : store.selectedId;
@@ -136,7 +163,7 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
     }
     if (state.restoringCollection || state.collectionId !== id) syncCollection(target, id);
   }, [state.library, state.activeId, state.module, state.collectionId, state.restoringCollection,
-    pending, pendingVisit, noteVaultPath, note, pdf, pdfCols, gallery, syncCollection]);
+    catalog.canvasId,catalog.tick,pending, pendingVisit, noteVaultPath, note, pdf, pdfCols, gallery, syncCollection]);
 
   const { t } = useT();
   const toast = useToast();
@@ -148,19 +175,14 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
     const current = ++serial.current;
     const id = "id" in command ? command.id : undefined;
     if (target.kind === "note" && normalizePath(target.vaultPath) !== normalizePath(note.dataVaultPath)) {
-      // A preview may be stale. Check before leaving the current document, then load a fresh store.
-      try {
-        const data = await window.desktop.loadNoteCollections(target.vaultPath);
-        if (current !== serial.current) return;
-        if (id && !data?.collections.some(item => item.id === id)) {
-          toast(t["sidebar.unavailable"], "error");
-          return;
-        }
-        note.invalidateInactive(target.vaultPath);
-      } catch {
-        if (current === serial.current) toast(t["sidebar.unavailable"], "error");
+      // A preview may be stale. Check the catalog tree before leaving the current document.
+      const source = catalog.source("note", target.vaultPath);
+      if (current !== serial.current) return;
+      if (!source || (id && !source.nodes.some(item => item.id === id))) {
+        toast(t["sidebar.unavailable"], "error");
         return;
       }
+      note.invalidateInactive(target.vaultPath);
     }
     visitLibrary(target, undefined, id ?? null, command);
   }, [visitLibrary, note.dataVaultPath, note.invalidateInactive, toast, t]);
@@ -175,10 +197,10 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
 
   const value = useMemo<LibraryData>(
     () => ({
-      vaults, imports, command, consumed, request,
+      catalog,vaults, imports, command, consumed, request,
       library: state.library,
       pendingVisit,
-      visitLibrary,
+      visitLibrary, viewingIssues,
       gallery,
       pdfMode,
       canvasMode,
@@ -188,7 +210,7 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
       canvas,
       canvasGroups,
     }),
-    [command, consumed, request, imports, vaults, state.library, pendingVisit, visitLibrary, gallery, pdfMode, canvasMode, note, pdf, pdfCols, canvas, canvasGroups],
+    [catalog,command, consumed, request, imports, vaults, state.library, pendingVisit, visitLibrary, viewingIssues, gallery, pdfMode, canvasMode, note, pdf, pdfCols, canvas, canvasGroups],
   );
 
   return <LibraryDataContext.Provider value={value}>{children}{imports.dialogs}</LibraryDataContext.Provider>;
@@ -224,22 +246,23 @@ export function useFileViewSource(): FileViewSource {
         note.invalidateInactive(tab.vaultPath);
         return;
       }
-      note.updateNotePaths(toRelativePath(tab.path, tab.vaultPath), toRelativePath(path, tab.vaultPath));
       void note.loadNotes();
     },
   };
 }
 
 export function useRenamePdf() {
-  const { pdfCols, pdf } = useLibraryData();
+  const { pdf } = useLibraryData();
   const { updateDoc } = useWorkspace();
   return async (doc: PdfDocument, name: string) => {
-    await pdfCols.flushCollections();
     const result = await window.desktop.renamePdf(doc.id, doc.path, name);
-    updateDoc(pdfDocId(doc.repoPath, doc.relPath), { title: result.title, relPath: result.relPath });
-    pdfCols.setCollections(prev => renamePdfCollectionPath({ collections: prev }, doc.relPath, result.relPath).collections);
-    pdf.patchDocument(doc.id, result);
-    window.dispatchEvent(new Event("project-links:changed"));
+    // The file is already renamed once this resolves; keep cached-row updates
+    // out of the caller's failure path (a reload repairs them anyway).
+    try {
+      updateDoc(pdfDocId(doc.repoPath, doc.relPath), { title: result.title, relPath: result.relPath });
+      pdf.patchDocument(doc.id, result);
+      window.dispatchEvent(new Event("project-links:changed"));
+    } catch { /* catalog/pdf reload repairs the cached row */ }
     return result;
   };
 }

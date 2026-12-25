@@ -10,6 +10,7 @@ import NavItem from "../NavItem";
 import { useIconPicker } from "../../lib/useIconPicker";
 import { FolderInput, TextCursorInput, Trash2 } from "lucide-react";
 import { CSS } from "@dnd-kit/utilities";
+import { DROP_TARGET_INSET_CLASSES } from "../SelectionCheck";
 
 export function collectionMarker(icon?: string, color?: string) {
   return (
@@ -106,7 +107,7 @@ export default function GroupNavRow({
         style={style}
         active={active}
         className={`group cursor-pointer ${
-          highlight ? "ring-2 ring-inset ring-[var(--accent)] bg-[var(--accent-muted)]" : ""
+          highlight ? DROP_TARGET_INSET_CLASSES : ""
         } ${className}`}
         onClick={onSelect}
         onContextMenu={(event) => onContextMenu(event, menuItems)}

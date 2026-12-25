@@ -83,7 +83,7 @@ export interface PaneProps<T extends WorkspaceTab> {
 }
 
 export type LibraryRef =
-  | { kind: "gallery" }
+  | { kind: "gallery"; issuesFor?: string }
   | { kind: "note"; vaultPath: string }
   | { kind: "canvas"; vaultPath: string }
   | { kind: "pdf"; repoPath: string }

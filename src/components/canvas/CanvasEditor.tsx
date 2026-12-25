@@ -1,3 +1,6 @@
+import DataIssueIndicator from "../DataIssueIndicator";
+import { readIssue } from "../../lib/dataIssues";
+import type { DataIssueReason } from "../../shared/models";
 import { menuSeparator } from "../../lib/menuGroups";
 import { shortcutTitle } from "../../lib/useShortcuts";
 import { Hand, MousePointer2, StickyNote, Bookmark, ImagePlus, AtSign } from "lucide-react";
@@ -187,6 +190,7 @@ export default function CanvasEditor({
   const { onContextMenu: openContextMenu } = useContextMenu();
 
   const session = useCanvasSession();
+  const [failure, setFailure] = useState<DataIssueReason>("unreadable");
   const [status, setStatus] = useState<Status>("loading");
   const [gridPreview, setGridPreview] = useState<number | null>(null);
   const [doc, setDoc] = useState<CanvasDoc | null>(null);
@@ -264,19 +268,27 @@ export default function CanvasEditor({
     setDirty(value);
   }, []);
 
+  const readStampRef=useRef<string|undefined>(undefined);
+  const readGeneration=useRef(0);
   const load = useCallback(async () => {
+    const generation=++readGeneration.current;
     setStatus("loading");
     conflictRef.current = false;
     setConflict(false);
     try {
       const finish = startLoad("canvas.readAndParse");
       const content = await window.desktop.readCanvas(canvasPath);
+      if(!mountedRef.current || generation!==readGeneration.current)return;
       const parsed = parse(content);
+      if(content.readStamp)void window.desktop.catalogFeedback(canvasPath,content.readStamp,
+        parsed.corrupt?(parsed.unsupported?"unsupported":"invalid"):null).catch(()=>{});
       finish();
+      readStampRef.current=content.readStamp;
       modifiedAtRef.current = content.modifiedAt;
       historyRef.current = emptyHistory();
       docRef.current = parsed.doc;
       setDoc(parsed.doc);
+      if (parsed.corrupt) setFailure(parsed.unsupported ? "unsupported" : "invalid");
       setStatus(parsed.corrupt ? "error" : "ready");
       markDirty(false);
       setSaveProgress(null);
@@ -285,8 +297,10 @@ export default function CanvasEditor({
       setSelectedEdgeIds(new Set(parsed.doc.edges.filter((edge) => session.edges.has(edge.id)).map((edge) => edge.id)));
       setViewKey((key) => key + 1);
     } catch (error) {
-      const message = String(error);
-      setStatus(/ENOENT|no such file|CANVAS_MISSING/i.test(message) ? "missing" : "error");
+      if(!mountedRef.current || generation!==readGeneration.current)return;
+      const reason = readIssue(error);
+      setFailure(reason);
+      setStatus(reason === "missing" ? "missing" : "error");
     }
   }, [canvasPath, markDirty, parse]);
 
@@ -328,14 +342,18 @@ export default function CanvasEditor({
     conflictRef.current = false;
     const revision = revisionRef.current;
     setSaveProgress("saving");
-    const pending = window.desktop.saveCanvas(canvasPath, serializeCanvas(current), force ? null : modifiedAtRef.current)
+    const generation=readGeneration.current;
+    const stillActive=()=>mountedRef.current && generation===readGeneration.current && activePath.current===canvasPath;
+    const pending = window.desktop.saveCanvas(canvasPath, serializeCanvas(current), force ? null : modifiedAtRef.current,readStampRef.current)
       .then((result) => {
+        if(!stillActive())return false;
         if ("conflict" in result) {
           setSaveProgress("failed");
           conflictRef.current = true;
           setConflict(true);
           return false;
         }
+        readStampRef.current=result.readStamp;
         modifiedAtRef.current = result.modifiedAt;
         notifyCanvasSaved(vaultPath, canvasPath, result.modifiedAt);
         if (revisionRef.current === revision) markDirty(false);
@@ -343,6 +361,7 @@ export default function CanvasEditor({
         return true;
       })
       .catch((error: unknown) => {
+        if(!stillActive())return false;
         setSaveProgress("failed");
         if (/ENOENT|no such file|CANVAS_MISSING/i.test(String(error))) {
           setStatus("missing");
@@ -354,7 +373,7 @@ export default function CanvasEditor({
       })
       .finally(() => {
         saveInFlight.current = null;
-        const retry = pendingSaveRef.current && dirtyRef.current && mountedRef.current;
+        const retry = pendingSaveRef.current && dirtyRef.current && stillActive() && !conflictRef.current;
         pendingSaveRef.current = false;
         if (retry) void doSave(false);
       });
@@ -387,16 +406,19 @@ export default function CanvasEditor({
 
   const renameCanvas = async (name: string) => {
     if (name === title) return true;
+    let next: Awaited<ReturnType<typeof renameCanvasFile>>;
     try {
       if (!await flushCanvas()) return false;
-      const next = await renameCanvasFile(vaultPath, canvasPath, name);
-      onRenamed(next.path, next.title);
-      showToast(t["vault.renamed"].replace("{name}", next.title));
-      return true;
+      next = await renameCanvasFile(vaultPath, canvasPath, name);
     } catch {
       showToast(t["canvas.renameFailed"], "error");
       return false;
     }
+    // The file has already moved on disk; follow-up UI work must never be
+    // reported as a failed rename.
+    onRenamed(next.path, next.title);
+    showToast(t["vault.renamed"].replace("{name}", next.title));
+    return true;
   };
 
   const requestFocus = useCallback((target: CanvasDoc, id: string) => {
@@ -1411,9 +1433,10 @@ export default function CanvasEditor({
         <EmptyState
           size="module"
           fill
-          icon={<TriangleAlert size={26} className="text-warning" />}
+          icon={<DataIssueIndicator size={28} reason={status === "missing" ? "missing" : failure} />}
           description={status === "missing" ? t["canvas.missing"] : t["canvas.loadFailed"]}
           actions={<>
+            {!dirty && <Button size="sm" onClick={() => void load()}>{t["maintenance.recheck"]}</Button>}
             <Button variant="soft" size="sm" onClick={onBackToLibrary}>
               {t["workspace.backToLibrary"]}
             </Button>

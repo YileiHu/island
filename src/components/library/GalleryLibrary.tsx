@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LibraryIconSelect, LibraryViewControls, useLayoutPreference } from "./LibraryViewControls";
 import LibraryScale from "./LibraryScale";
-import { groups, readOrder, sorts } from "./galleryLayout";
+import { GALLERY_SORT_DIRECTION, groups, readOrder, sorts } from "./galleryLayout";
 import LibrarySortMenu from "./LibrarySortMenu";
 import { Copy, Download, Play, Calendar, CalendarDays, CalendarRange, Eye,
-  Rows3, ChevronLeft, ChevronRight,
-  FolderOpen, Images, Star, StarOff, Unplug, Trash2, FileSearch } from "lucide-react";
+  Rows3,
+  Images, Star, StarOff, Unplug, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { collectionBatchActions, collectionMenuItems } from "../../lib/collectionMenu";
 import { menuIcon, renameMenuItem } from "../../lib/objectLinks";
 import { invalidResourceName, mediaStem, propertyErrorKey } from "../../lib/resourceName";
 import RenameModal from "../RenameModal";
+import PageControls from "../PageControls";
 import { menuGroups } from "../../lib/menuGroups";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { useMultiSelect } from "../../lib/useMultiSelect";
+import { useGalleryMaintenance } from "../../lib/useGalleryMaintenance";
 import { useObjectActions } from "../../lib/useObjectActions";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeSystemTab } from "../../lib/workspace/types";
@@ -25,13 +27,16 @@ import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
 
 import GalleryConnectionActions from "../GalleryConnectionActions";
-import { DropdownMenu } from "../DropdownMenu";
+import MonthJump from "../MonthJump";
+import { monthOffset, useGalleryMonthLabel } from "../../lib/galleryMonths";
 import { MenuRows, type MenuItem } from "../MenuRows";
-import { ImportTaskButton, libraryFileDrop, ImportMenu, useMenuAnchor } from "./LibraryImport";
+import { ImportTaskButton, libraryFileDrop, ImportMenu, useImportItems, useMenuAnchor } from "./LibraryImport";
+import { ToolbarCreateButton } from "../ToolbarControls";
 import SelectButton from "../SelectButton";
 import SelectModeButton from "../SelectModeButton";
 import SegmentedToggle from "../SegmentedToggle";
 import { SkeletonRows } from "../Skeleton";
+import Spinner from "../Spinner";
 import { ToolbarGroup } from "../ToolbarControls";
 import { useToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useElementSize } from "../useElementSize";
@@ -84,100 +89,6 @@ export default function GalleryLibrary() {
 
 const groupIcons = { none: Rows3, year: Calendar, month: CalendarRange, day: CalendarDays };
 
-function MonthJump({ months, current, label, compact, jump }: {
-  months: GalleryTimeline["months"];
-  current: string;
-  label: (month: string) => string;
-  compact: boolean;
-  jump: (month: string) => void;
-}) {
-  const { t, lang } = useT();
-  const anchor = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const [year, setYear] = useState("");
-  const selectedYear = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const frame = requestAnimationFrame(() => selectedYear.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [open]);
-  const { years, counts } = useMemo(() => {
-    const counts = new Map(months.map(row => [row.month, row.count]));
-    // The catalog returns newest first, independent of the grid direction.
-    const years = [...new Set(months.filter(row => row.month !== "unknown").map(row => row.month.slice(0, 4)))];
-    return { years, counts };
-  }, [months]);
-  const locale = lang === "zh" ? "zh-CN" : "en";
-  const shortMonths = useMemo(() => {
-    const format = new Intl.DateTimeFormat(locale, { month: "short" });
-    return Array.from({ length: 12 }, (_, i) => format.format(new Date(2000, i, 1)));
-  }, [locale]);
-  const unknown = counts.get("unknown");
-  const cells = Array.from({ length: 12 }, (_, index) => {
-    const key = year + "-" + String(index + 1).padStart(2, "0");
-    return { key, count: counts.get(key) ?? 0, index };
-  });
-  const peak = Math.max(1, ...cells.map(cell => cell.count));
-  const close = () => {
-    setOpen(false);
-    anchor.current?.focus({ preventScroll: true });
-  };
-  const choose = (key: string) => {
-    close();
-    jump(key);
-  };
-  const title = t["gallery.jumpMonth"] + " · " + label(current);
-  return <>
-    <Button ref={anchor} variant="ghost" size={compact ? "icon-sm" : "xs"} active={open}
-      title={title} aria-label={title} aria-haspopup="dialog" aria-expanded={open}
-      onClick={() => {
-        setYear(current === "unknown" ? years[0] ?? "" : current.slice(0, 4));
-        setOpen(true);
-      }}>
-      <CalendarDays size={15} />{!compact && label(current)}
-    </Button>
-    <DropdownMenu open={open} anchorRef={anchor} onClose={close} side="top" keyboard
-      className="w-96 max-w-[calc(100vw-1rem)]">
-      <div role="dialog" aria-label={t["gallery.jumpMonth"]} className="p-2 tabular-nums"
-        onKeyDown={event => {
-          if (event.key !== "Tab") return;
-          const buttons = event.currentTarget.querySelectorAll('button:enabled:not([tabindex="-1"])');
-          if (event.target === buttons[event.shiftKey ? 0 : buttons.length - 1]) {
-            event.preventDefault();
-            close();
-          }
-        }}>
-        {years.length > 0 && <div className="flex gap-3">
-          <div className="flex max-h-56 shrink-0 flex-col gap-1 overflow-y-auto">
-            {years.map(value => <Button key={value} variant="ghost" size="xs" active={year === value}
-              ref={year === value ? selectedYear : undefined} tabIndex={year === value ? 0 : -1}
-              aria-pressed={year === value} onClick={() => setYear(value)}>{value}</Button>)}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="mb-2 flex h-7 items-center justify-between px-1">
-              <span className="text-section font-medium text-primary">{year}</span>
-              <span className="text-caption text-secondary">{cells.reduce((sum, cell) => sum + cell.count, 0).toLocaleString(locale)}</span>
-            </div>
-            <div className="grid grid-cols-4 gap-1.5">
-              {cells.map(({ key, count, index }) => <Button key={key} variant="ghost" size="xs"
-                disabled={!count} aria-current={current === key ? "date" : undefined}
-                className={`h-14 min-w-0 flex-col !gap-0 !px-0 enabled:hover:!border-strong ${current === key ? "!border-accent" : ""}`}
-                style={count ? { backgroundColor: `rgb(var(--accent-rgb) / ${0.04 + 0.18 * Math.sqrt(count / peak)})` } : undefined}
-                onClick={() => choose(key)}>
-                <span className="text-control text-primary">{shortMonths[index]}</span>
-                <span className="text-caption text-secondary">{count || "—"}</span>
-              </Button>)}
-            </div>
-          </div>
-        </div>}
-        {unknown && <Button variant="ghost" size="xs" active={current === "unknown"}
-          className="mt-2 w-full !justify-between" onClick={() => choose("unknown")}>
-          {t["gallery.source.unknown"]}<span>{unknown.toLocaleString(locale)}</span>
-        </Button>}
-      </div>
-    </DropdownMenu>
-  </>;
-}
 
 function SortMenu({ query, sortBy, direction }: {
   query: GalleryQuery; sortBy: (value: GallerySort) => void; direction: (ascending: boolean) => void;
@@ -195,7 +106,7 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
 }) {
   const { gallery } = useLibraryData();
   const { selected, selectCollection, mutate } = gallery;
-  const revision = [gallery.state?.importRevision, gallery.revision].join(":");
+  const revision = [gallery.state?.importRevision, gallery.state?.healthRevision, gallery.revision].join(":");
   const category = selected?.id ?? "";
   const objects = useObjectActions();
   const notify = useToast();
@@ -205,7 +116,9 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
   const [gridWidth, setGridWidth] = useState(0);
   const { mode, display } = preference;
   const { imports: { task, media } } = useLibraryData();
+  const importItems = useImportItems();
   const { blocked, present } = task;
+  const verifying = task.phase === "verifying";
   const inBackground = task.mode === "background";
   const locate = useRef(requested);
   const { t, lang } = useT();
@@ -234,7 +147,8 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
   const scroll = useRef<HTMLDivElement>(null);
   const sequence = useRef(0);
   const keys = useMemo(() => switching ? [] : data?.assets.map(item => item.id) ?? [], [data, switching]);
-  const selection = useMultiSelect({ keys, scopeKey: JSON.stringify([category, query.filter, query.starredOnly, query.month, query.search, query.page]), containerRef: scroll });
+  const selection = useMultiSelect({ keys, scopeKey: JSON.stringify([category, query.filter, query.starredOnly, query.month, search.trim(), query.page]), containerRef: scroll });
+  const maintenance = useGalleryMaintenance(session, selection);
 
   const load = useCallback(async (next: GalleryQuery, open: number | null = null, locate?: string, month?: string) => {
     const seq = ++sequence.current;
@@ -303,23 +217,26 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
 
   const filters = useMemo(() => (["all", "image", "playable"] as const)
     .map(value => ({ value, label: t[`gallery.${value}`] })), [t]);
-  const monthFormat = useMemo(() => new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en",
-    { year: "numeric", month: "long", timeZone: "UTC" }), [lang]);
-  const monthLabel = useCallback((value: string) => !/^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? t["gallery.source.unknown"]
-    : monthFormat.format(new Date(value + "-01T00:00:00Z")), [monthFormat, t]);
+  const monthLabel = useGalleryMonthLabel();
   const months = useMemo(() => data?.months ?? [], [data]);
   const reorder = useCallback((patch: Partial<GalleryQuery>) => void load({ ...query, ...patch, page: selection.active ? query.page : 1 }), [load, query, selection.active]);
   const sortBy = useCallback((sort: GallerySort) => {
     if (sort === query.sort) return reorder({ ascending: !query.ascending });
-    reorder({ sort, group: sort === "captured" || sort === "imported" ? query.group : "none" });
+    reorder({ sort, ascending: GALLERY_SORT_DIRECTION[sort] === "asc", group: sort === "captured" || sort === "imported" ? query.group : "none" });
   }, [query, reorder]);
+  const changeSearch = useCallback((value: string) => {
+    const next = value.slice(0, 512);
+    setSearch(next);
+    // Clearing the box should return to the full list without waiting for debounce.
+    if (!next.trim() && query.search) void load({ ...query, search: "", page: 1 });
+  }, [load, query]);
   const group = query.group ?? "month";
   const toolbar = useMemo(() => {
     const filter = (value: GalleryFilter) => void load({ ...query, filter: value, page: 1 });
     return {
       title: <LibraryTitle kind="gallery" title={selected?.name ?? t["gallery.allMedia"]} count={count}
         parent={selected ? { label: t["gallery.library"], onClick: () => selectCollection(null) } : undefined} />,
-      search: { id: "gallery", value: search, onChange: (value: string) => setSearch(value.slice(0, 512)),
+      search: selected ? undefined : { id: "gallery", value: search, onChange: changeSearch,
         placeholder: t["gallery.searchPlaceholder"] },
       controls: <ToolbarGroup>
         <SortMenu query={query} sortBy={sortBy} direction={ascending => reorder({ ascending })} />
@@ -330,34 +247,35 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
           starredOnly={query.starredOnly} onStarredOnly={() => void load({ ...query, starredOnly: !query.starredOnly, page: 1 })} />
       </ToolbarGroup>,
       actions: <ToolbarGroup>
-        <Button variant="ghost" size="icon-sm" title={t["gallery.manageIssues"]} aria-label={t["gallery.manageIssues"]}
-          onClick={manage}><FileSearch size={16} /></Button>
         <SelectModeButton active={selection.active} onToggle={selection.active ? selection.exit : selection.enter} disabled={!selection.active && !count} />
-        {inBackground ? <ImportTaskButton running={blocked} present={() => present()} /> : <ImportMenu toolbar disabled={blocked} choose={mode => media(mode, selected ?? undefined)} />}
       </ToolbarGroup>,
-      trailing: narrow
-        ? <SelectButton className={lang === "zh" ? "w-24" : "w-36"} variant="pill" options={filters} value={query.filter} onChange={value => filter(value as GalleryFilter)} />
-        : <SegmentedToggle options={filters} value={query.filter} onChange={filter} />,
+      trailing: <>
+        {narrow
+          ? <SelectButton className={lang === "zh" ? "w-24" : "w-36"} variant="pill" options={filters} value={query.filter} onChange={value => filter(value as GalleryFilter)} />
+          : <SegmentedToggle options={filters} value={query.filter} onChange={filter} />}
+        {verifying ? <Button size="xs" variant="soft" onClick={manage}><Spinner />{t["gallery.phase.verifying"]}</Button>
+          : inBackground ? <ImportTaskButton running={blocked} present={() => present()} />
+          : <ToolbarCreateButton label={t["gallery.importMedia"]} disabled={blocked}
+              menu={importItems(mode => media(mode, selected ?? undefined))} />}
+      </>,
     };
-  }, [search, inBackground, present, blocked, media, count, filters, load, selected, selectCollection, narrow, query, selection.active, selection.enter, selection.exit, t,
-    mode, display, sortBy, reorder, group, preference, manage]);
+  }, [search, inBackground, present, blocked, media, importItems, count, filters, load, selected, selectCollection, narrow, query, selection.active, selection.enter, selection.exit, t,
+    mode, display, sortBy, reorder, group, preference, verifying, manage, changeSearch]);
   useToolbarContribution("module:library", toolbar);
   const targets = useMemo(() => gallery.collections.filter(item => item.id !== selected?.id), [gallery.collections, selected]);
 
-  if (error) return <EmptyState size="module" fill text={t["gallery.operationFailed"]}
+  if (error && !data) return <EmptyState size="module" fill text={t["gallery.operationFailed"]}
     cta={{ label: t[view ? "gallery.retry" : "nav.settings"], onClick: view ? () => void load(initialQuery) : manage }} />;
   if (!data || !view) return <SkeletonRows count={5} />;
   const { pages, page, limit, total } = data;
-  const filtered = !!query.search || query.month !== "" || query.filter !== "all" || query.starredOnly;
+  const searching = !!query.search;
+  const filtered = searching || query.month !== "" || query.filter !== "all" || query.starredOnly;
+  const clearSearch = () => { setSearch(""); void load({ ...query, search: "", page: 1 }); };
   const changePage = (page: number) => void load({ ...query, page });
   const canJump = !switching && months.length > 0 && (months.length > 1 || pages > 1)
     && (group === "month" || group === "day" || (query.sort ?? "captured") === "captured");
   const jumpMonth = (month: string) => {
-    // Match orderBy: capture groups follow the direction, NULLs always come last.
-    const before = months.reduce((sum, row) => {
-      const earlier = month === "unknown" || (query.ascending ? row.month < month : row.month > month);
-      return earlier && row.month !== "unknown" ? sum + row.count : sum;
-    }, 0);
+    const before = monthOffset(months, month, query.ascending);
     const target = Math.floor(before / limit) + 1;
     if (target !== page) void load({ ...query, page: target }, null, undefined, month);
     else {
@@ -375,15 +293,18 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
     else void load({ ...query, page: targetPage }, next);
   };
   const batch = (change: GalleryChange) => void update([...selection.selected], change);
+  const picked = data.assets.filter(item => selection.isSelected(item.id));
   const actions: BatchAction[] = [
     ...collectionBatchActions(t, targets, item => batch({ kind: "move", category: item.id }),
       data.assets.some(item => item.collection && selection.selected.has(item.id))
         ? () => batch({ kind: "move", category: "" }) : undefined),
     { key: "star", label: t["gallery.star"], icon: Star, onClick: () => batch({ kind: "star", value: true }) },
     { key: "unstar", icon: StarOff, label: t["gallery.unstar"], onClick: () => batch({ kind: "star", value: false }) },
-    { key: "trash", icon: Trash2, label: t["menu.moveToTrash"], variant: "ghost-danger",
-      onClick: () => setTrash([...selection.selected]) },
   ];
+  if (picked.some(item => item.issue)) {
+    actions.push(...maintenance.actions(picked.map(item => item.id), picked.every(item => item.issue === "missing")));
+  } else actions.push({ key: "trash", icon: Trash2, label: t["menu.moveToTrash"], variant: "ghost-danger",
+    onClick: () => setTrash([...selection.selected]) });
   const offset = (page - 1) * limit;
   const current = index === null ? undefined : data.assets[index - offset];
   const findNext = async (from: number) => {
@@ -396,37 +317,37 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
   const closeViewer = () => { sequence.current++; setIndex(null); };
   function menu(item: GalleryTile, i?: number) {
     const close = i === undefined ? closeViewer : undefined;
+    const target = { ref: { kind: "media" as const, galleryId, assetId: item.id } };
+    const links = objects.menuSections(target, undefined, undefined, close).links;
     const action = (change: GalleryChange) => {
       close?.();
       void update([item.id], change);
     };
-    const exportItem = (op: "copyImage" | "saveOriginal" | "reveal") => {
+    const exportItem = (op: "copyImage" | "saveOriginal") => {
       void window.desktop.galleryMedia(session, { op, view, id: item.id }).catch(() =>
         notify(t[op === "saveOriginal" ? "media.saveHint" : "gallery.operationFailed"], "error"));
     };
     const navigation: MenuItem[] = i === undefined ? [] : [
       { label: t["gallery.view"], icon: menuIcon(item.kind !== "image" ? Play : Eye), onClick: () => jump(offset + i) },
     ];
-    const organize: MenuItem[] = [
-      {
-        label: t[item.starred ? "gallery.unstar" : "gallery.star"],
-        icon: menuIcon(item.starred ? StarOff : Star),
-        onClick: () => action({ kind: "star", value: !item.starred }),
-      },
-      renameMenuItem(t, () => { close?.(); setRename(item); }),
-    ];
+    const common: MenuItem[] = [];
+    if (i === undefined) {
+      if (item.kind === "image") common.push({ label: t["media.copyImage"], icon: menuIcon(Copy), onClick: () => exportItem("copyImage") });
+      common.push({ label: t["media.saveAs"], icon: menuIcon(Download), onClick: () => exportItem("saveOriginal") });
+    }
+    common.push({
+      label: t[item.starred ? "gallery.unstar" : "gallery.star"],
+      icon: menuIcon(item.starred ? StarOff : Star),
+      onClick: () => action({ kind: "star", value: !item.starred }),
+    });
+    if (!item.issue) common.push(renameMenuItem(t, () => { close?.(); setRename(item); }));
     const membership = collectionMenuItems(t, {
       collections: targets, owners: item.collection ? [{ id: item.collection }] : [],
       move: category => action({ kind: "move", category }),
       remove: item.collection ? () => action({ kind: "move", category: "" }) : undefined,
     });
-    const target = { ref: { kind: "media" as const, galleryId, assetId: item.id } };
-    if (i === undefined) {
-      if (item.kind === "image") navigation.push({ label: t["media.copyImage"], icon: menuIcon(Copy), onClick: () => exportItem("copyImage") });
-      navigation.push({ label: t["media.saveAs"], icon: menuIcon(Download), onClick: () => exportItem("saveOriginal") },
-        { label: t["root.reveal"], icon: menuIcon(FolderOpen), onClick: () => exportItem("reveal") });
-    }
-    return menuGroups(navigation, [...organize, ...membership], objects.menuSections(target, undefined, undefined, close).links,
+    if (item.issue) return maintenance.menu(item, links, close, [...common, ...membership]);
+    return menuGroups(navigation, common, membership, links,
       [{ label: t["menu.moveToTrash"], icon: menuIcon(Trash2), danger: true, onClick: () => {
         close?.();
         setTrash([item.id]);
@@ -436,33 +357,33 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
   return <div ref={bind} className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden"
     {...libraryFileDrop(blocked, files => media("drop", selected ?? undefined, files))}>
 
-    <div inert={switching} aria-busy={switching} className="flex min-h-0 min-w-0 flex-1 flex-col pb-3">
+    <div inert={switching || maintenance.busy} aria-busy={switching || maintenance.busy} className="flex min-h-0 min-w-0 flex-1 flex-col pb-3">
+      {maintenance.busy && <p role="status" className="text-center text-caption text-secondary">{t["gallery.maintaining"]}</p>}
       {!total ? <EmptyState size="module" fill title={selected?.name ?? t["gallery.allMedia"]}
-        icon={<Images size={36} strokeWidth={1.4} className="text-[var(--accent-text)]" />} description={filtered ? t["gallery.noMatches"] : selected ? t["gallery.emptyCollection"] : t["gallery.emptyLibrary"]}
-        cta={filtered ? { label: t["gallery.clear"], onClick: () => { setSearch(""); void load({ ...initialQuery, sort: query.sort, group: query.group, ascending: query.ascending }); } }
+        icon={<Images size={36} strokeWidth={1.4} className="text-[var(--accent-text)]" />} description={searching ? t["global.empty"] : filtered ? t["gallery.noMatches"] : selected ? t["gallery.emptyCollection"] : t["gallery.emptyLibrary"]}
+        cta={searching ? { label: t["library.clearSearch"], onClick: clearSearch }
+          : filtered ? { label: t["gallery.clear"], onClick: () => { setSearch(""); void load({ ...initialQuery, sort: query.sort, group: query.group, ascending: query.ascending }); } }
           : undefined}
         actions={!filtered && !blocked && !inBackground
           ? <ImportMenu disabled={blocked} choose={mode => media(mode, selected ?? undefined)} /> : undefined} /> :
         <GalleryGrid query={loadedQuery} sortBy={sortBy} onWidth={setGridWidth} viewing={current?.id} mode={mode} display={display} group={loadedQuery.group ?? "month"}
+          dragDisabled={!!search.trim() || loadedQuery.month !== "" || loadedQuery.filter !== "all" || loadedQuery.starredOnly}
           galleryId={galleryId} scroll={scroll} view={view} items={data.assets} itemKeys={keys} selection={selection}
           targets={targets} monthLabel={monthLabel} destination={destination} onMonth={setVisibleMonth}
-          open={i => jump(offset + i)} menu={menu} />}
+          open={i => data.assets[i].issue ? maintenance.inspect(data.assets[i]) : jump(offset + i)} menu={menu} />}
     </div>
     {!selection.active && total > 0 && <>
       {(pages > 1 || canJump) && <div data-glass-surface
         className={`absolute ${size.width < 480 ? "bottom-16" : "bottom-3"} left-4 z-10 flex items-center gap-1 rounded-control border border-line/60 bg-surface p-1 text-caption tabular-nums text-secondary shadow-popover`}>
-        {pages > 1 && <>
-        <Button variant="ghost" size="icon-sm" aria-label={t["pdf.reader.previous"]} disabled={page <= 1} onClick={() => changePage(page - 1)}><ChevronLeft size={16} /></Button>
-        <span className="min-w-12 px-1 text-center">{page} / {pages}</span>
-        <Button variant="ghost" size="icon-sm" aria-label={t["pdf.reader.next"]} disabled={page >= pages} onClick={() => changePage(page + 1)}><ChevronRight size={16} /></Button>
-        </>}
+        <PageControls page={page} pages={pages} onChange={changePage} />
         {canJump && <MonthJump months={months} current={visibleMonth || months[0].month} label={monthLabel}
           compact={size.width < 600} jump={jumpMonth} />}
       </div>}
       <LibraryScale key={prefKey + mode} width={gridWidth} mode={mode} display={display}
         commit={scale => preference.change({ scale })} />
     </>}
-    <BatchActionBar active={!switching && selection.active} selectedCount={selection.count} actions={actions} selectAllLabel={pages > 1 ? t["batch.selectPage"] : undefined} onSelectAll={selection.selectAll}
+    {maintenance.dialogs}
+    <BatchActionBar active={!switching && !maintenance.busy && selection.active} selectedCount={selection.count} actions={actions} selectAllLabel={pages > 1 ? t["batch.selectPage"] : undefined} onSelectAll={selection.selectAll}
       onDeselectAll={selection.allSelected ? selection.clear : undefined} onExit={selection.exit} />
     {rename && <RenameModal open initialValue={mediaStem(rename)} description={t["gallery.renameHint"]}
       onClose={() => setRename(undefined)} onSubmit={async name => {
@@ -474,12 +395,13 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
           const ext = asset.filename.slice(asset.filename.lastIndexOf("."));
           if (invalidResourceName(name, ext)) throw Error("INVALID_NAME");
           await window.desktop.galleryMedia(session, { op: "edit", asset: { ...asset, title: name + ext } });
-          selection.exit();
-          return true;
         } catch (error) {
           notify(t[propertyErrorKey(error)], "error");
           return false;
         }
+        // The asset is already renamed; exiting selection is UI follow-up.
+        selection.exit();
+        return true;
       }} />}
     <ConfirmDialog open={trash.length > 0} confirmLabel={t["menu.moveToTrash"]}
       message={(trash.length === 1 ? t["vault.trashConfirm"].replace("{name}", () => data.assets.find(a => a.id === trash[0])?.title ?? "")
@@ -487,9 +409,9 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
       onClose={() => setTrash([])} onConfirm={async () => {
         setBusy(true);
         try {
-          const { completed = [] } = await window.desktop.galleryMedia(session, { op: "trash", ids: trash });
+          const { completed = [], unresolved = [] } = await window.desktop.galleryMedia(session, { op: "trash", ids: trash });
+          maintenance.finish(trash, completed, unresolved);
           if (completed.length) {
-            selection.exit();
             notify(t["batch.deleted"].replace("{count}", String(completed.length)));
           }
           if (completed.length < trash.length)

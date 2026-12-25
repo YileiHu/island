@@ -1,5 +1,6 @@
+import { DirectoryActions } from "./StorageOverview";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FolderOpen, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useSettings } from "../../lib/settings";
@@ -8,10 +9,10 @@ import type { AppSettings } from "../../shared/settings";
 import Button from "../Button";
 import { FolderPathField, Select, SettingBlock, SettingRow, Slider } from "./controls";
 
-export default function PdfSection() {
+export function PdfDirectory() {
   const { t } = useT();
   const showToast = useToast();
-  const { values, set } = useSettings();
+  const { values } = useSettings();
   const [count, setCount] = useState<number | null>(null);
   const [scanning, setScanning] = useState(false);
   const repoPath = values.pdf_repo_path;
@@ -49,6 +50,7 @@ export default function PdfSection() {
     try {
       const result = await window.desktop.rescanPdfs();
       if (revision !== repoRevision.current) return;
+      if (!result.complete) { showToast(t["maintenance.partial"], "error"); return; }
       showToast(
         t["settings.pdfScanResult"]
           .replace("{total}", String(result.total))
@@ -76,16 +78,7 @@ export default function PdfSection() {
               : undefined}
           actions={(
             <>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={handleOpen}
-                disabled={!repoPath}
-                title={t["settings.folderOpen"]}
-                aria-label={t["settings.folderOpen"]}
-              >
-                <FolderOpen size={14} />
-              </Button>
+              <DirectoryActions root={repoPath} onOpen={handleOpen} />
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -100,34 +93,37 @@ export default function PdfSection() {
           )}
         />
       </SettingBlock>
-
-      <div className="mt-3">
-        <SettingRow label={t["settings.pdfDefaultSort"]} description={t["settings.pdfDefaultSortDesc"]}>
-          <Select
-            value={values.pdf_default_sort}
-            options={[
-              { value: "title", label: t["pdf.sortTitle"] },
-              { value: "added", label: t["pdf.sortAdded"] },
-              { value: "modified", label: t["pdf.sortModified"] },
-              { value: "pages", label: t["pdf.sortPages"] },
-            ]}
-            onChange={(v) => set("pdf_default_sort", v as AppSettings["pdf_default_sort"])}
-          />
-        </SettingRow>
-      </div>
-
-      <div className="mt-3">
-        <SettingRow label={t["settings.pdfDefaultZoom"]} description={t["settings.pdfDefaultZoomDesc"]}>
-          <Slider
-            value={values.pdf_default_zoom}
-            min={10}
-            max={200}
-            step={10}
-            format={(v) => `${v}%`}
-            onChange={(v) => set("pdf_default_zoom", v)}
-          />
-        </SettingRow>
-      </div>
     </section>
+  );
+}
+
+export function PdfPreferences() {
+  const { t } = useT();
+  const { values, set } = useSettings();
+  return (
+    <>
+      <SettingRow label={t["settings.pdfDefaultSort"]} description={t["settings.pdfDefaultSortDesc"]}>
+        <Select
+          value={values.pdf_default_sort}
+          options={[
+            { value: "title", label: t["pdf.sortTitle"] },
+            { value: "added", label: t["pdf.sortAdded"] },
+            { value: "modified", label: t["pdf.sortModified"] },
+            { value: "pages", label: t["pdf.sortPages"] },
+          ]}
+          onChange={(v) => set("pdf_default_sort", v as AppSettings["pdf_default_sort"])}
+        />
+      </SettingRow>
+      <SettingRow label={t["settings.pdfDefaultZoom"]} description={t["settings.pdfDefaultZoomDesc"]}>
+        <Slider
+          value={values.pdf_default_zoom}
+          min={10}
+          max={200}
+          step={10}
+          format={(v) => `${v}%`}
+          onChange={(v) => set("pdf_default_zoom", v)}
+        />
+      </SettingRow>
+    </>
   );
 }

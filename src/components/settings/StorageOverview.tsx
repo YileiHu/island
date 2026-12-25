@@ -12,7 +12,7 @@ import { ChapterMark } from "../DiamondRule";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
 import { SkeletonRows } from "../Skeleton";
-import { SectionHeader, SettingBlock, SettingRow } from "./controls";
+import { FolderPathField, SectionHeader, SettingBlock } from "./controls";
 
 const colors: Record<StorageGroup, string> = {
   notes: "var(--accent)",
@@ -62,21 +62,22 @@ export function useStorageUsage(visible: boolean) {
   return { usage, busy, error, refresh };
 }
 
-export function DirectoryActions({ root, compact = false, offline = false }: {
-  root?: string; compact?: boolean; offline?: boolean;
+export function DirectoryActions({ root, offline = false, onOpen, openDisabled }: {
+  root?: string; offline?: boolean; onOpen?: () => void; openDisabled?: boolean;
 }) {
   const { t } = useT();
   const toast = useToast();
+  const openLabel = onOpen ? t["settings.folderOpen"] : t["root.reveal"];
   return <>
     <Button variant="ghost" size="icon-sm" disabled={!root} title={t["menu.copy"]} aria-label={t["menu.copy"]}
       onClick={() => root && void navigator.clipboard.writeText(root)
         .then(() => toast(t["blockToolbar.copied"], "success")).catch(() => toast(t["blockCode.copyFailed"], "error"))}>
       <Copy size={15} />
     </Button>
-    {!offline && <Button variant={compact ? "ghost" : "soft"} size={compact ? "icon-sm" : "sm"}
-      title={compact ? t["root.reveal"] : undefined} aria-label={t["root.reveal"]} disabled={!root}
-      onClick={() => root && void window.desktop.showItemInFolder(root).catch(() => toast(t["root.revealFailed"], "error"))}>
-      <FolderOpen size={15} />{!compact && t["root.reveal"]}
+    {!offline && <Button variant="ghost" size="icon-sm"
+      title={openLabel} aria-label={openLabel} disabled={!root || openDisabled}
+      onClick={onOpen ?? (() => root && void window.desktop.showItemInFolder(root).catch(() => toast(t["root.revealFailed"], "error")))}>
+      <FolderOpen size={15} />
     </Button>}
   </>;
 }
@@ -100,13 +101,11 @@ export function DataDirectory() {
   }, []);
   return (
     <div>
-      <SettingRow label={t["root.title"]} description={
-        root === undefined ? null : <span className="select-text break-all">{root || t["root.revealFailed"]}</span>
-      }>
-        <div className="flex items-center gap-2">
-          <DirectoryActions root={root} />
-        </div>
-      </SettingRow>
+      <SettingBlock label={t["root.title"]}>
+        <FolderPathField value={root}
+          placeholder={root === undefined ? "" : t["root.revealFailed"]}
+          actions={<DirectoryActions root={root} />} />
+      </SettingBlock>
       <BackupGuide text={t["storage.guide"]} />
     </div>
   );
@@ -162,9 +161,9 @@ function LibraryUsage({ usage, names }: { usage: StorageUsage; names: ReadonlyMa
   );
 }
 
-type OverviewProps = ReturnType<typeof useStorageUsage> & { cleanup: () => void; names: ReadonlyMap<string, string> };
+type OverviewProps = ReturnType<typeof useStorageUsage> & { names: ReadonlyMap<string, string> };
 
-export function StorageOverview({ usage, busy, error, refresh, cleanup, names }: OverviewProps) {
+export function StorageOverview({ usage, busy, error, refresh, names }: OverviewProps) {
   const { t, lang } = useT();
   const [open, setOpen] = useState<StorageGroup>();
   const [hover, setHover] = useState<StorageGroup>();
@@ -175,7 +174,7 @@ export function StorageOverview({ usage, busy, error, refresh, cleanup, names }:
   const percent = (size: number) => (bytes ? size / bytes : 0).toLocaleString(lang, { style: "percent", maximumFractionDigits: 1 });
   const count = (n: number) => t["storage.files"].replace("{count}", n.toLocaleString(lang));
   return (
-    <section className="mt-10 space-y-3">
+    <section className="space-y-3">
       <SectionHeader title={t["storage.usage"]} description={t["storage.scope"]} />
       <SettingBlock label={
         <span className="flex flex-wrap items-center justify-between gap-2">
@@ -254,10 +253,6 @@ export function StorageOverview({ usage, busy, error, refresh, cleanup, names }:
           </div>
         )}
       </SettingBlock>
-      <SettingRow label={t["storage.attachmentsTitle"]} description={usage
-        ? t["storage.attachmentSize"].replace("{size}", formatFileSize(usage.attachmentBytes)) : t["root.cleanupHint"]}>
-        <Button variant="soft" size="sm" onClick={cleanup}>{t["root.cleanup"]}</Button>
-      </SettingRow>
     </section>
   );
 }

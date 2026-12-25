@@ -8,12 +8,12 @@ import { whiteboardsRoot } from "../lib/api";
 import { useObjectActions } from "../lib/useObjectActions";
 import { parseObjectUri, startObjectDrag, type ObjectTarget } from "../lib/objectLinks";
 import { SkeletonRows } from "./Skeleton";
-import { useFileHits, useNoteMembership, useSearchInput, useSearchSources } from "../lib/useGlobalSearch";
+import { useFileHits, useMediaSearch, useNoteMembership, useSearchInput, useSearchSources } from "../lib/useGlobalSearch";
 import { normalizePath, toRelativePath } from "../lib/paths";
 import { useWorkspace } from "../lib/workspace/WorkspaceProvider";
 import { makeCanvasDoc, makeNoteDoc, makePdfDoc, makeSystemTab, type NoteDocTab, type WorkspaceTab } from "../lib/workspace/types";
 import { fileTarget, objectKey, objectKindIcon, objectKindLabel } from "../lib/objects";
-import type { ObjectKind, MediaSummary } from "../shared/models";
+import type { ObjectKind } from "../shared/models";
 import { useMediaRevision } from "../lib/mediaAccess";
 import { searchScore, searchTerms } from "../shared/search";
 import Button from "./Button";
@@ -24,6 +24,10 @@ import { useElementSize } from "./useElementSize";
 import EmptyState from "./EmptyState";
 import { useSearchNavigation } from "../lib/useSearchNavigation";
 import SearchResultRow from "./SearchResultRow";
+import MediaPickerGrid from "./MediaPickerGrid";
+import PageControls from "./PageControls";
+import MonthJump from "./MonthJump";
+import { monthOffset, useGalleryMonthLabel } from "../lib/galleryMonths";
 import SearchInput from "./SearchInput";
 import SelectButton from "./SelectButton";
 import SegmentedToggle from "./SegmentedToggle";
@@ -87,6 +91,8 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
   const options = useMemo(() => categories.flatMap<Category>(group => group.kinds), [categories]);
   const [measure, { width, height }] = useElementSize<HTMLDivElement>({ measureOnMount: true });
   const compact = width > 0 && width < 600;
+  const [measureResults, { width: resultsWidth, height: resultsHeight }] = useElementSize<HTMLDivElement>({ measureOnMount: true });
+  const monthLabel = useGalleryMonthLabel();
   const activeType = useRef<HTMLButtonElement>(null);
   const actions = useObjectActions();
   const { catalog, recentRecords } = actions;
@@ -128,20 +134,12 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
   const browseFiles = picker && !raw && filter !== "media";
   const mediaActive = active && filter === "media" && !uri && !composing;
   const mediaRevision = useMediaRevision(mediaActive);
+  const media = useMediaSearch(mediaActive && (!raw || !!query), query, mediaRevision, resultsWidth, resultsHeight);
+  const { data: mediaPage, switching } = media;
+  const mediaRows = mediaPage?.rows;
   useLayoutEffect(() => () => { revision.current++; },
-    [active, value, filter, composing, vaultPath, field, excludeCanvas, filesOnly, mediaActive && mediaRevision]);
-  const [mediaResult, setMediaResult] = useState<{ query: string; revision: number; rows: MediaSummary[] }>();
-  const mediaRows = mediaActive && mediaResult?.query === query && mediaResult.revision === mediaRevision ? mediaResult.rows : undefined;
-  useEffect(() => {
-    if (!mediaActive) { setMediaResult(undefined); return; }
-    let stale = false;
-    const timer = window.setTimeout(() => {
-      void window.desktop.searchMedia(query, limit).catch(() => []).then(rows => {
-        if (!stale) setMediaResult({ query, revision: mediaRevision, rows });
-      });
-    }, 100);
-    return () => { stale = true; clearTimeout(timer); };
-  }, [mediaActive, query, limit, mediaRevision]);
+    [active, value, filter, composing, vaultPath, field, excludeCanvas, filesOnly, mediaActive && mediaRevision, mediaPage?.page]);
+  const mediaByKey = useMemo(() => new Map(mediaRows?.map(item => [objectKey(item.ref), item])), [mediaRows]);
   useEffect(() => {
     if (!browseFiles) return;
     let stale = false;
@@ -192,9 +190,7 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
     if (composing || (raw && !query)) return [];
     if (uri) return [];
     if (filter === "media") {
-      for (const item of mediaRows ?? []) add("media", objectKey(item.ref), item.title,
-        [t[`gallery.${item.kind}`], item.captured?.slice(0, 10)].filter(Boolean).join(" · "),
-        navigate(item.ref), undefined, 0);
+      for (const [key, item] of mediaByKey) add("media", key, item.title, "", navigate(item.ref), undefined, 0);
     }
     if (!raw && !commands && filter !== "media") {
       for (const key of recentRecords) {
@@ -288,15 +284,50 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
     }
     return Array.from(buckets, ([key, list]) => {
       list.sort((a, b) => a.score - b.score);
-      const count = filter ? limit : key === "recent" ? 6 : 4;
-      return { key, total: list.length, rows: list.slice(0, count), more: list.length > count, capped: list.length >= limit };
+      const count = key === "media" ? list.length : filter ? limit : key === "recent" ? 6 : 4;
+      return { key, total: list.length, rows: list.slice(0, count), more: list.length > count, capped: key !== "media" && list.length >= limit };
     }).sort((a, b) => a.rows[0].score - b.rows[0].score);
-  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, recentRecords, files, names, bodies, actions, catalog, pdf.documents, vaults, openDoc, t, limit, uri, browseFiles, browse, picker, filesOnly, options, excludeCanvas, canvas.files, lock, mediaRows]);
+  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, recentRecords, files, names, bodies, actions, catalog, pdf.documents, vaults, openDoc, t, limit, uri, browseFiles, browse, picker, filesOnly, options, excludeCanvas, canvas.files, lock, mediaByKey]);
 
   const rows = groups.flatMap(group => group.rows);
-  const { positions, current, activeId, onKeyDown, reset } = useSearchNavigation(
-    rows, prefix, options, filter, choose, activate,
+  const columns = filter === "media" ? media.columns : 1;
+  const { positions, current, activeId, onKeyDown, reset, selectKey } = useSearchNavigation(
+    rows, prefix, options, filter, choose, activate, columns,
   );
+  const mediaIndex = current ? positions.get(current.key) ?? 0 : 0;
+  const pageStart = mediaPage ? (mediaPage.page - 1) * mediaPage.limit : 0;
+  const currentMonth = mediaRows?.[mediaIndex]?.captured?.slice(0, 7) ?? "unknown";
+  useLayoutEffect(() => {
+    if (mediaPage && !switching) media.remember(pageStart + mediaIndex);
+  }, [mediaIndex, pageStart, mediaPage, switching]);
+  useLayoutEffect(() => {
+    if (!mediaPage) return;
+    const item = mediaPage.rows[media.index ?? 0];
+    selectKey(item ? objectKey(item.ref) : "");
+    document.getElementById(listId)?.scrollTo(0, 0);
+  }, [listId, mediaPage, media.index, selectKey]);
+
+  function seekMedia(offset: number) {
+    if (switching || !mediaPage || offset < 0 || offset >= mediaPage.total) return;
+    const item = mediaPage.rows[offset - pageStart];
+    if (item) selectKey(objectKey(item.ref));
+    else media.seek(offset);
+    input.current?.focus();
+  }
+  function turnPage(page: number) {
+    if (mediaPage) seekMedia((page - 1) * mediaPage.limit);
+  }
+  function drag(row: Result) {
+    if (picker || !row.target) return;
+    const target = row.target;
+    return (event: React.DragEvent<HTMLDivElement>) => {
+      startObjectDrag(event.dataTransfer, target, row.title);
+      requestAnimationFrame(close);
+    };
+  }
+  function menu(row: Result) {
+    return !picker && row.target ? actions.menu(row.target, other => void activate(row, other), undefined, close) : undefined;
+  }
   function choose(next: Category | null) {
     if (commands && next !== "actions") setValue(raw);
     setScope(next);
@@ -312,7 +343,7 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
     });
   }
   async function activate(row: Result, other = false) {
-    if (!active) return;
+    if (!active || switching) return;
     if (row.action) { close(); row.action(); return; }
     const target = row.target;
     if (!target) return;
@@ -356,18 +387,24 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
         <SearchInput ref={input} wrapperClassName="min-w-0 flex-1" autoFocus={picker} value={value} maxLength={256} placeholder={placeholder}
           aria-label={placeholder} role="combobox" aria-expanded={true} aria-controls={listId}
           aria-activedescendant={activeId}
+          onPointerDown={filter === "media" ? reset : undefined}
           onChange={text => { setValue(text); reset(); }}
           onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
           onKeyDown={event => {
             if (composing || event.nativeEvent.isComposing) return;
-            if (event.key === "Enter" && uri) {
+            if (mediaPage && mediaPage.pages > 1 && (event.key === "PageDown" || event.key === "PageUp") &&
+              !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+              event.preventDefault();
+              turnPage(mediaPage.page + (event.key === "PageDown" ? 1 : -1));
+            } else if (event.key === "Enter" && uri) {
               event.preventDefault();
               void submitLink();
             } else onKeyDown(event);
           }} />
       </div>
-      {/* Let navigation set the natural height without resizing the dialog on each search. */}
-      <div className="flex min-h-[min(50vh,440px)] max-h-[calc(100vh-260px)] gap-4">
+      {/* Reserve space for the insert dialog's wrapping footer on short screens.
+          Shrink the result area before the modal starts scrolling over the pager. */}
+      <div className="flex min-h-[min(50vh,440px,calc(100vh-310px))] max-h-[calc(100vh-310px)] gap-4">
         {!compact && (
           <nav aria-label={t["global.allTypes"]} className="w-36 shrink-0 overflow-y-auto">
             <SidebarNavigation className="grid gap-3">
@@ -401,26 +438,29 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
                 ]} />
             </div>
           )}
-          <div id={listId} role="listbox" aria-label={t["global.title"]} aria-busy={waiting}
-            className="min-h-0 flex-1 overflow-y-auto space-y-3">
+          {filter === "media" && <div className="flex h-4 shrink-0 items-center gap-2 px-1 text-caption text-muted">
+            {categoryLabel("media")}<span className="tabular-nums">{mediaPage?.total}</span>
+          </div>}
+          <div ref={measureResults} id={listId} role="listbox" aria-label={t["global.title"]} aria-busy={waiting || switching} inert={switching}
+            className={`min-h-0 flex-1 space-y-3 ${mediaRows?.length ? "overflow-hidden" : "overflow-y-auto"}`}>
             {groups.map(({ key, rows: items, more, capped, total }) => (
-              <div key={key} role="group" aria-label={categoryLabel(key)}>
-                <div className="flex items-center justify-between px-2 pb-1 text-caption text-muted">
+              <div key={key} role="group" aria-label={categoryLabel(key)} className={key === "media" ? "h-full" : undefined}>
+                {key !== "media" && <div className="flex items-center justify-between px-2 pb-1 text-caption text-muted">
                   <span>{categoryLabel(key)}{raw && <span className="ml-2 tabular-nums">{Math.min(total, limit)}{capped && "+"}</span>}</span>
                   {more && !filter && key !== "recent" &&
                     <Button variant="ghost" size="xs" onClick={() => choose(key)}>{t["global.more"]}</Button>}
-                </div>
-                {items.map(row => {
+                </div>}
+                {key === "media" && mediaRows ? (
+                  <MediaPickerGrid items={items.map(row => mediaByKey.get(row.key)!)} columns={columns} lines={media.lines} prefix={prefix} activeId={activeId}
+                    onSelect={index => activate(items[index])} menu={index => menu(items[index])}
+                    drag={index => drag(items[index])} />
+                ) : items.map(row => {
                   const Icon = row.type === "actions" ? (row.key === "today" ? CalendarDays : Command) : objectKindIcon(row.type);
                   const active = row.key === current?.key;
                   return (
                     <SearchResultRow key={row.key} id={prefix + positions.get(row.key)}
                       icon={Icon} title={row.title} detail={row.detail} terms={terms} active={active}
-                      menuItems={!picker && row.target ? actions.menu(row.target, other => void activate(row, other), undefined, close) : undefined}
-                      onDragStart={!picker && row.target ? event => {
-                        startObjectDrag(event.dataTransfer, row.target!, row.title);
-                        requestAnimationFrame(close);
-                      } : undefined}
+                      menuItems={menu(row)} onDragStart={drag(row)}
                       onSelect={() => activate(row)} label={row.label ?? (key === "recent" ? categoryLabel(row.type) : undefined)}
                     />
                   );
@@ -434,6 +474,15 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
               text={canFollow ? (picker ? t["object.select"] : t["object.enter"]) : filter === "media" && !uri
                 ? t["gallery.searchEmpty"] : raw || picker ? t["global.empty"] : t["global.noRecent"]} />}
           </div>
+          {filter === "media" && <div className="flex min-h-10 shrink-0 items-center gap-1 p-1 text-caption tabular-nums text-secondary">
+            {mediaPage && <>
+              <PageControls page={mediaPage.page} pages={mediaPage.pages} disabled={switching} onChange={turnPage} />
+              <span className="flex-1" />
+              {mediaPage.months.length > 0 && (mediaPage.months.length > 1 || mediaPage.pages > 1) &&
+                <MonthJump months={mediaPage.months} current={currentMonth} label={monthLabel}
+                  compact={resultsWidth < 310} jump={month => seekMedia(monthOffset(mediaPage.months, month))} />}
+            </>}
+          </div>}
         </div>
       </div>
     </div>

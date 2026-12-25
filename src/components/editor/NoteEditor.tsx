@@ -1,3 +1,6 @@
+import DataIssueIndicator from "../DataIssueIndicator";
+import { readIssue } from "../../lib/dataIssues";
+import type { DataIssueReason } from "../../shared/models";
 import { invalidateNoteEmbeds } from "../embeds/loader";
 import { ObjectActions, useObjectActions } from "../../lib/useObjectActions";
 import { useVaultLock } from "../../lib/vaultLock";
@@ -472,7 +475,8 @@ function NoteContent({
     setMode(initialMode ?? session.mode ?? getSetting("default_view"));
   }, [notePath, settingsReady, getSetting, initialMode]);
   const [ready, setReady] = useState(false);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadFailed, setLoadFailed] = useState<DataIssueReason>();
+  const [readAttempt, setReadAttempt] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [saveProgress, setSaveProgress] = useState<SaveProgress>(null);
   const [docText, setDocText] = useState("");
@@ -484,6 +488,7 @@ function NoteContent({
 
   const mountRef = useRef<HTMLDivElement>(null);
   const crlfRef = useRef(false);
+  const libraryRevisionRef=useRef<string | undefined>(undefined);
   const diaryRevisionRef = useRef<string | undefined>(undefined);
   const dirtyRef = useRef(false);
   const revision = useRef(0);
@@ -667,15 +672,20 @@ function NoteContent({
     setDirty(false);
     setSaveProgress("saving");
     const pending = (saveInFlight.current ?? Promise.resolve())
-      .then(() => window.desktop.saveNote(savedPath, content, diaryRevisionRef.current))
+      .then(() => {
+        if(notePathRef.current!==savedPath)throw Error("DOCUMENT_CHANGED_DURING_SAVE");
+        return window.desktop.saveNote(savedPath, content, diaryRevisionRef.current,libraryRevisionRef.current);
+      })
       .then((saved) => {
+        if(notePathRef.current!==savedPath)return false;
+        libraryRevisionRef.current=saved.libraryRevision;
         diaryRevisionRef.current = saved.diaryRevision ?? undefined;
         if (publicNote) invalidateNoteEmbeds();
         if (saveInFlight.current === pending) setSaveProgress(new Date());
         return true;
       })
       .catch((error: unknown) => {
-        if (saveInFlight.current !== pending) return false;
+        if (saveInFlight.current !== pending || notePathRef.current!==savedPath) return false;
         setSaveProgress("failed");
         dirtyRef.current = true;
         setDirty(true);
@@ -758,7 +768,7 @@ function NoteContent({
     setReady(false);
     setPreviewPath("");
     previewTiming.current = mode === "read" ? startLoad("note.preview") : null;
-    setLoadFailed(false);
+    setLoadFailed(undefined);
     setSaveProgress(null);
     setDirty(false);
     dirtyRef.current = false;
@@ -771,13 +781,14 @@ function NoteContent({
         const finish = startLoad("note.read");
         note = await window.desktop.readNote(notePath);
         finish();
-      } catch {
+      } catch (error) {
         if (cancelled) return;
-        setLoadFailed(true);
+        setLoadFailed(readIssue(error));
         return;
       }
       if (cancelled || !mountRef.current) return;
       crlfRef.current = note.content.includes("\r\n");
+      libraryRevisionRef.current=note.libraryRevision;
       diaryRevisionRef.current = note.diaryRevision ?? undefined;
       if (typeof note.diaryRecovery === "string") {
         showToast(t["editor.diarySyncRecovery"], {
@@ -951,7 +962,7 @@ function NoteContent({
       viewRef.current = null;
       cancelSaveTimer();
     };
-  }, [cancelSaveTimer, editOutlineScroll, notePath, scheduleSave]);
+  }, [cancelSaveTimer, editOutlineScroll, notePath, scheduleSave, readAttempt]);
 
   // Editor scheme/indent/wrap follow the live settings without a rebuild
   useEffect(() => {
@@ -978,7 +989,7 @@ function NoteContent({
 
   useEffect(() => {
     let sequence = 0;
-    return window.desktop.onVaultUpdated((changedVault, changes) => {
+    const stop=window.desktop.onVaultUpdated((changedVault, changes) => {
       if (norm(changedVault) !== norm(vaultPath) || dirtyRef.current || saveInFlight.current || renamingFile.current) return;
       if (changes && !changes.upserted.some(item => norm(item.path) === norm(notePathRef.current))) return;
       const request = ++sequence;
@@ -987,11 +998,12 @@ function NoteContent({
       if (!view || containerSession(view.state)) return;
       void (async () => {
         try {
-          const note = await window.desktop.readNote(notePathRef.current);
+          const note = await window.desktop.readNote(notePath);
           const incoming = note.content.replace(/\r\n/g, "\n");
-          if (request !== sequence || revision.current !== before || dirtyRef.current || saveInFlight.current
+          if (request !== sequence || notePathRef.current!==notePath || revision.current !== before || dirtyRef.current || saveInFlight.current
             || renamingFile.current || viewRef.current !== view || containerSession(view.state)) return;
           crlfRef.current = note.content.includes("\r\n");
+          libraryRevisionRef.current=note.libraryRevision;
           diaryRevisionRef.current = note.diaryRevision ?? undefined;
           if (incoming !== view.state.doc.toString()) {
             view.dispatch({
@@ -1006,6 +1018,7 @@ function NoteContent({
         } catch { /* note vanished externally; deletion handled on next save */ }
       })();
     });
+    return ()=>{sequence++;stop();};
   }, [vaultPath, notePath, ensureEditor]);
 
   // ---- Mode switching: restore the viewport to the same region ----
@@ -1271,24 +1284,29 @@ function NoteContent({
     if (!view || !onNoteRenamed) return false;
     renamingFile.current = true;
     try {
-      if (containerSession(view.state)) {
-        commitActiveBlock(view, false, true);
+      let result: Awaited<ReturnType<typeof window.desktop.renameNote>>;
+      try {
         if (containerSession(view.state)) {
-          showToast(t["common.saveFailed"], "error");
-          return false;
+          commitActiveBlock(view, false, true);
+          if (containerSession(view.state)) {
+            showToast(t["common.saveFailed"], "error");
+            return false;
+          }
         }
+        do {
+          if (!await saveNowRef.current() || viewRef.current !== view) return false;
+        } while (dirtyRef.current);
+        result = await window.desktop.renameNote(vaultPath, notePath, nextTitle);
+      } catch {
+        showToast(t["vault.renameFailed"], "error");
+        return false;
       }
-      do {
-        if (!await saveNowRef.current() || viewRef.current !== view) return false;
-      } while (dirtyRef.current);
-      const result = await window.desktop.renameNote(vaultPath, notePath, nextTitle);
+      // The file has already moved on disk; follow-up UI work must never be
+      // reported as a failed rename.
       onNoteRenamed(result.path, result.title);
       window.dispatchEvent(new Event("project-links:changed"));
       showToast(t["vault.renamed"].replace("{name}", result.title));
       return true;
-    } catch {
-      showToast(t["vault.renameFailed"], "error");
-      return false;
     } finally {
       renamingFile.current = false;
     }
@@ -1504,7 +1522,8 @@ function NoteContent({
   if (loadFailed) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-2 motion-fade">
-        <p className="text-body text-secondary">{t["editor.noteDeleted"]}</p>
+        <DataIssueIndicator reason={loadFailed} size={18} />
+        <Button size="sm" onClick={() => setReadAttempt(n => n + 1)}>{t["maintenance.recheck"]}</Button>
         <Button variant="soft" size="sm" onClick={() => onNoteGone(notePath)}>
           {embedded ? t["common.close"] : t["editor.closeTab"]}
         </Button>

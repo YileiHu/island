@@ -518,7 +518,6 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
         showToast(t["vault.deleteFailed"].replace("{error}", result.error ?? ""), "error");
         throw new Error("trash failed");
       }
-      await window.desktop.deleteNotes([target.path]);
       workspace.invalidateDocs([noteDocId(target.path)]);
       setDeletingEntry(null);
       showToast(t["vault.trashed"]);

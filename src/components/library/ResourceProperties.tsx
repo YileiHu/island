@@ -18,7 +18,7 @@ import Badge from "../Badge";
 import Button from "../Button";
 import Modal from "../Modal";
 import { SkeletonRows } from "../Skeleton";
-import { SettingBlock, SettingRow, Toggle } from "../settings/controls";
+import { SettingBlock } from "../settings/controls";
 
 export type ResourceTarget = FileTab | MediaRef;
 type Library = ReturnType<typeof useLibraryData>;
@@ -28,7 +28,9 @@ interface FileInfo {
   stat: ResourceStat;
   options: Owner[];
   owner: string;
-  pinned: boolean;
+  identity:string;
+  revision:number;
+  organizationRev:number;
   pdf?: PdfDocument;
 }
 type MediaInfo = { ref: MediaRef; asset: GalleryAsset; categories: GalleryCategory[]; session: string };
@@ -50,26 +52,15 @@ async function load(target: ResourceTarget, stores: Library): Promise<MediaInfo 
   const location = fileLocation(target);
   const { root, path } = location;
   const rel = toRelativePath(path, root);
-  const owns = (paths: string[] = []) => paths.some(p => matches(p, rel));
-  const stat = await api.resourceStat(location);
-  const info = { tab: target, stat, pinned: false };
-  if (target.kind === "pdf") {
-    await stores.pdfCols.flushCollections();
-    const pdf = stores.pdf.documents.find(doc => matches(doc.path, path));
-    if (!pdf) throw Error("PDF_NOT_FOUND");
-    const options = (await api.loadPdfCollections(root))?.collections ?? [];
-    return { ...info, pdf, options, owner: options.find(c => owns(c.pdfPaths))?.id ?? "" };
-  }
-  if (target.kind === "canvas") {
-    await stores.canvasGroups.flushCollections();
-    const file = await api.loadCanvasGroups(root);
-    const options = file?.groups ?? [];
-    return { ...info, options, owner: options.find(c => owns(c.paths))?.id ?? "", pinned: owns(file?.pinned) };
-  }
-  await stores.note.flushCollections();
-  const options = (await api.loadNoteCollections(root))?.collections ?? [];
-  const owner = options.find(c => owns(c.notePaths) || c.groups?.some(g => owns(g.notePaths)))?.id ?? "";
-  return { ...info, options, owner };
+  const stat=await api.resourceStat(location);
+  const source=(await api.catalogSummary()).find(s=>s.kind===target.kind && matches(s.root,root));
+  if(!source)throw Error("INVALID_LIBRARY");
+  const [row]=(await api.catalogList({repoId:source.repoId,relative:rel})).rows;
+  if(!row || row.availability!=="present")throw Error("RESOURCE_CONFLICT");
+  const options=source.nodes.map(n=>({...n,name:n.parentId?source.nodes.find(x=>x.id===n.parentId)?.name+" / "+n.name:n.name}));
+  const pdf=target.kind==="pdf"?stores.pdf.documents.find(doc=>matches(doc.path,path)):undefined;
+  return {tab:target,stat,pdf,options,owner:row.owner??"",identity:row.key.resourceId,
+    revision:row.revision,organizationRev:source.organizationRev};
 }
 
 export default function ResourceProperties({ target, close }: { target: ResourceTarget; close: () => void }) {
@@ -103,7 +94,7 @@ export default function ResourceProperties({ target, close }: { target: Resource
 function FileProperties({ initial, close }: { initial: FileInfo; close: () => void }) {
   const { t, lang } = useT();
   const toast = useToast();
-  const { note, pdf, pdfCols, canvasGroups } = useLibraryData();
+  const { note, pdf, catalog } = useLibraryData();
   const { isPrivateRoot } = useObjectActions();
   const renamePdf = useRenamePdf();
   const { flushTab, updateDoc } = useWorkspace();
@@ -114,11 +105,10 @@ function FileProperties({ initial, close }: { initial: FileInfo; close: () => vo
   const stem = filename.slice(0, filename.lastIndexOf("."));
   const [name, setName] = useState(stem);
   const [owner, setOwner] = useState(initial.owner);
-  const [pinned, setPinned] = useState(initial.pinned);
   const [cover, setCover] = useState("");
   const api = window.desktop;
   const activeNote = matches(note.dataVaultPath, root);
-  const dirty = name !== stem || owner !== initial.owner || pinned !== initial.pinned || !!cover;
+  const dirty = name !== stem || owner !== initial.owner || !!cover;
   const reader = doc && getReaderState(doc.id);
   const time = (stamp: string) => new Date(stamp).toLocaleString(lang);
   const facts: Fact[] = [
@@ -144,48 +134,30 @@ function FileProperties({ initial, close }: { initial: FileInfo; close: () => vo
         next = result.path;
         updateDoc(activeId, { title: result.title, path: next });
       } else {
+        const oldRelPath = toRelativePath(current, root);
         const result = await api.renameNote(root, current, name);
         next = result.path;
         updateDoc(activeId, { title: result.title, path: next });
+        if (activeNote) note.updateNotePaths(oldRelPath, toRelativePath(next, root));
         window.dispatchEvent(new Event("project-links:changed"));
       }
       setCurrent(next);
       setName(pathLeafName(next).slice(0, pathLeafName(next).lastIndexOf(".")));
     }
     const rel = toRelativePath(next, root);
-    const remove = (paths: string[]) => paths.filter(p => !matches(p, rel));
-    const assign = (paths: string[], id: string) => id === owner ? [...remove(paths), rel] : remove(paths);
-    const check = (options: Owner[]) => {
-      if (owner && !options.some(item => item.id === owner)) throw Error("MISSING_CATEGORY");
-    };
     try {
-      if (tab.kind === "note") {
-        const file = await api.loadNoteCollections(root);
-        const options = file?.collections ?? [];
-        if (owner !== initial.owner) {
-          check(options);
-          const collections = options.map(c => ({ ...c, notePaths: assign(c.notePaths, c.id),
-            groups: c.groups?.map(g => ({ ...g, notePaths: remove(g.notePaths) })) }));
-          await api.saveNoteCollections(root, { version: 1, collections });
-          if (activeNote) note.setCollections(collections);
-        } else if (activeNote) note.setCollections(options);
-      } else if (tab.kind === "canvas") {
-        await canvasGroups.flushCollections();
-        const file = await api.loadCanvasGroups(root) ?? { version: 1, groups: [], paths: [] };
-        check(file.groups);
-        if (owner !== initial.owner) file.groups = file.groups.map(g => ({ ...g, paths: assign(g.paths, g.id) }));
-        if (pinned !== initial.pinned) file.pinned = [...remove(file.pinned ?? []), ...(pinned ? [rel] : [])];
-        if (owner !== initial.owner || pinned !== initial.pinned) await api.saveCanvasGroups(root, file);
-        canvasGroups.syncProperties(file);
-      } else if (doc) {
-        const file = await api.loadPdfCollections(root);
-        let collections = file?.collections ?? [];
-        if (owner !== initial.owner) {
-          check(collections);
-          collections = collections.map(c => ({ ...c, pdfPaths: assign(c.pdfPaths, c.id) }));
-          await api.savePdfCollections(root, { version: 1, collections });
-        }
-        pdfCols.setCollections(collections);
+      if(owner!==initial.owner) {
+        const source=(await api.catalogSummary()).find(s=>s.kind===tab.kind && matches(s.root,root));
+        if(!source || source.organizationRev!==initial.organizationRev)throw Error("STALE_MEMBERSHIP");
+        const [row]=(await api.catalogList({repoId:source.repoId,relative:rel})).rows;
+        if(!row || row.key.resourceId!==initial.identity || row.revision!==initial.revision+Number(next!==path))throw Error("RESOURCE_CONFLICT");
+        const result=await api.catalogCommand({session:source.session,action:"move",operationId:crypto.randomUUID(),repoId:source.repoId,
+          datasetId:source.datasetId,organizationRev:source.organizationRev,targets:[{id:initial.identity,revision:row.revision}],
+          node:owner||undefined});
+        if(!result.ok)throw Error("STALE_MEMBERSHIP");
+        catalog.reload();
+      }
+      if (doc) {
         if (cover === "reset") await api.resetPdfCover(doc.id);
         else if (cover && !await api.choosePdfCover(doc.id, cover)) throw Error("INVALID_COVER");
       }
@@ -211,7 +183,7 @@ function FileProperties({ initial, close }: { initial: FileInfo; close: () => vo
     reveal={() => (doc ? api.showPdfInFolder(doc.id) : api.showItemInFolder(current))}
     title={name} onTitle={setName} dirty={dirty} save={save} close={close} facts={facts}>
     <ObjectFieldGrid>
-      <OwnerField value={owner} options={initial.options} change={setOwner} group={tab.kind === "canvas"} />
+      <OwnerField value={owner} options={initial.options} change={setOwner} />
       {doc && <SettingBlock label={<PropertyLabel label={t["properties.cover"]} hint={coverHint} />}>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" size="sm" onClick={async () => {
@@ -231,8 +203,5 @@ function FileProperties({ initial, close }: { initial: FileInfo; close: () => vo
         {stat.tags.split(/\s+/).filter(Boolean).map(tag => <Badge key={tag} variant="outline" className="max-w-full"><span className="truncate" data-tooltip={tag}>{tag}</span></Badge>)}
       </div>
     </SettingBlock>}
-    {tab.kind === "canvas" && <SettingRow label={t["canvas.pinned"]}>
-      <Toggle checked={pinned} onChange={setPinned} />
-    </SettingRow>}
   </PropertyDialog>;
 }

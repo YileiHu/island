@@ -1,5 +1,7 @@
 # 渲染层
 
+资料库以 [v5 说明](features.md#资料库-v5) 为准。异常页由 `useCatalog` 管理，按来源分栏，总览下钻后分页。收藏集与分组的读取和写入统一经 `useCatalogOrganization`（`library:summary` / `library:list` / `library:command`），各 hook 只维护自己的命令修订基线。白板收藏选择同步工作区导航。
+
 > 入口：`src/main.tsx`、`src/App.tsx`。视觉组件规范见 [UI kit](../guides/ui-kit.md)。
 >
 > **目录**：Provider 链 · App 外壳 · 覆盖层 · 全局侧栏 · 工具栏 · 工作区 · 资料库数据 · 异步与交互模式 · 常见改动点 · 验证
@@ -124,7 +126,7 @@ LibraryDataProvider
 
 - `ToolbarProvider` 是一个小型外部 store：`useToolbarContribution(key, contribution)` 注册，`AppToolbar` 按当前 `scopeKey` 读取。
 - `contribution` 支持 `title` / `subtitle` / `tabs` / `search` / `controls` / `actions` / `trailing`。调用方用 `useMemo` 保持对象引用稳定。
-- `tabs` 放常驻切换器。资料库通过 `search` 提供筛选值和回调，`AppToolbar` 统一显示漏斗，点击展开，Esc 或关闭按钮清空并收起。白板按名称筛选期间禁用拖拽，避免用筛选后的下标改变完整分组。`trailing` 固定在最右侧，保留主操作及当前模式，包括编辑 / 阅读、白板分组、PDF 单双页与翻页。标题过长时截断，悬停显示名称和路径。搜索框保留输入焦点，排序等次要控件用 `controls`。宽度不足时优先将能腾出空间的 `actions` 放进「…」，再考虑 `controls`。
+- `tabs` 放常驻切换器。资料库通过 `search` 提供筛选值和回调，`AppToolbar` 统一显示漏斗，点击展开，Esc 或关闭按钮清空并收起。四个库的搜索只在全库视图显示（笔记另排除私密库），进入收藏集时隐藏并清空查询。白板按名称筛选期间禁用拖拽，避免用筛选后的下标改变完整分组。`trailing` 固定在最右侧，保留主操作及当前模式：笔记/白板的「新建」、PDF/图库的导入统一用 `ToolbarCreateButton`，图库类型筛选并列其后。标题过长时截断，悬停显示名称和路径。搜索框保留输入焦点，排序等次要控件用 `controls`；分组管理统一用 `LibraryGroupActions`。宽度不足时优先将能腾出空间的 `actions` 放进「…」，再考虑 `controls`。
 - 文档打开时侧栏树标出所属位置，当前页签与工具栏共用背景。展开时库入口用 `NavItem parentActive`，选中底跟随「全部」或当前收藏集。收起、锁定或进入白板时高亮库入口。快捷键提示用 `shortcutTitle`，可配置组合键从当前设置读取。
 - 工作区、收藏集与设置复用 `Breadcrumbs`。文档标题由 `DocumentPane` 传到各编辑器。库名经 `LibraryDataProvider.visitLibrary` 等待目标库就绪再清除筛选，中间层显示所属收藏集（白板显示分组），无归属则省略。点击进入收藏集或展开并滚动到白板分组；物理路径仅用于悬停提示，标签右键可定位文件。标题图标与侧栏共用 growthViewMeta 和 librarySources。日记从「日记」起步，能力从「能力」起步，挑战和关联作品在「赛季」下显示可点击的具体赛季。共用工具栏在面包屑左侧提供后退和前进。两者与面包屑都保留标签。
 - 笔记、日记和白板在工具栏副标题共用 `SaveStatus`。写入结果与 dirty 分开，写入期间再编辑，旧写入成功后仍显示未保存。
@@ -179,28 +181,30 @@ LibraryDataProvider
 
 `LibraryDataProvider` 聚合三种来源：
 
-- `note`：`useNoteLibrary(vaultPath)` + `useCollections`；
-- `pdf`：`usePdfDocuments` + `usePdfCollections`；
-- `canvas`：`useCanvasLibrary` + `useCanvasGroups`；
+- `note`：`useNoteLibrary(vaultPath, vaults, requestedId, catalog)` + `useCollections`（经 `useCatalogOrganization`）；
+- `pdf`：`usePdfDocuments` + `usePdfCollections`（经 `useCatalogOrganization`）；
+- `canvas`：`useCanvasLibrary` + `useCanvasGroups`（只读 catalog 归属）；
 
 它额外维护：
 
 - 切到 PDF/白板/图库时保留上一个笔记库路径，切回来不用重扫；
 - PDF 库路径与当前 `library` 不一致时纠正；
 
-图库与 PDF 共用侧栏分支和收藏集导航，`LibraryView` 按需挂载[图库](features.md#外置图库浏览)。白板分类仅在内容区显示。
+图库、PDF 与白板共用侧栏分支和收藏集导航，`LibraryView` 按需挂载[图库](features.md#外置图库浏览)。白板顶层收藏集走同一分支（含「全部白板」、排序、拖放与右键新建白板），白板二级分组仅在内容区显示。
 
 ### 资料库共用层
 
 三类仓库的数据源保持独立，但分组相关的展示与交互共用一层：
 
-- `libraryGroups.ts`：把笔记收藏集、PDF 收藏集适配成 `LibraryGroup { id, name, color, count, source }`；`GroupNavRow` / 分组卡 / 拖拽预览只消费这个视图模型。
+- `libraryGroups.ts`：把笔记收藏集、PDF 收藏集与白板目录节点适配成 `LibraryGroup { id, name, color, count, source }`；`GroupNavRow` / 分组卡 / 拖拽预览只消费这个视图模型。
 - `librarySources.ts`：来源的标签、图标、分组标题、全部行文案等静态元数据；侧栏不再散落 `kind` 分支文案。
 - `SidebarSectionHeading` 统一分区、库名和设置组标题。库名右侧提供新建收藏集入口。「全部」位于 `CollectionSection` 之前，不参与收藏集排序。笔记和 PDF 共用排序与空态。
 - `GroupNavRow`：侧栏分组行的唯一实现（彩色圆点、计数、选中、右键菜单、拖拽把手、拖放高亮）；`CollectionNavRow` 复用它。
-- `SectionCard`：笔记分组的卡片外壳（头部、chevron、tint、计数、折叠、拖拽/右键透传）。
+- `SectionCard` / `SectionHeading`：分组标题共用同一基线（44px 高、展示字体 `text-section font-semibold tracking-[0.04em]`、`text-caption tabular-nums text-tertiary` 计数、标题前 `icon-xs` 折叠按钮、长标题截断并带 tooltip）；`SectionCard` 是笔记分组的卡片外壳（头部、chevron、tint、计数、折叠、拖拽/右键透传），`SectionHeading` 用于 PDF/白板/图库月份等页面流标题，`SECTION_HEADING_HEIGHT` / `SECTION_HEADING_SPACE` 供虚拟列表估算。
+- 四库页面水平留白统一 `px-[clamp(16px,3%,44px)]`；网格首行 `pt-6`、列表 `pt-1`，默认 `pb-6`，底部浮层（缩放/多选）存在时 `pb-16`（图库窄屏 `pb-28`）。卡片封面 `rounded-control`，标题 `mt-3 px-1 text-body font-medium leading-[1.4]` 单行截断或两行 `line-clamp-2`，元信息 `mt-1 text-caption tabular-nums text-tertiary`。
+- 右键菜单统一「导航、组织、属性、危险操作」顺序；「移动到收藏集」复用 `collectionMenuItems`，只列一级收藏集（分组归属走拖拽），「移出收藏集」只在收藏集内出现；文件定位只走属性面板（异常详情修复与无属性弹窗的日记条目例外）；进入系统回收站统一写「移入系统回收站」，仅取消归属写「仅移除归属」，确认复用 `ConfirmDialog`。
 - `CollectionDialogs`：收藏集的重命名与删除对话框；`useNotePdfDialogs` 统一笔记/PDF 的选中、删除撤销与 toast，`LibraryView` 持有一份。
-- `useLibraryDnd` + `LibraryDragOverlay`：vault 排序、收藏集排序、笔记/PDF 拖入收藏集、拖拽浮层的唯一状态机；由 LibraryView 挂载一次，预览通过 portal 显示在正文之外。拖入收藏集是**移动**语义（单归属）。
+- `useLibraryDnd` + `LibraryDragOverlay`：vault 排序、收藏集排序、笔记/PDF/白板拖入收藏集与分组、拖拽浮层的唯一状态机；由 LibraryView 挂载一次，预览通过 portal 显示在正文之外。拖入收藏集是**移动**语义（单归属）。拖拽源统一降为 `opacity-40`，悬停高亮共用 `SelectionCheck.tsx` 的 `DROP_TARGET_CLASSES` / `DROP_TARGET_INSET_CLASSES`；筛选或搜索期间禁用会改变归属的拖拽，取消时清理浮层。
 - `LibraryTitle` / `SearchLimitHint`：工具栏标题与搜索上限提示的共用展示。
 - `lib/librarySelection.ts`：分组选择记忆的 key 构造与读写；笔记/PDF 保持旧 key。
 
@@ -210,11 +214,13 @@ LibraryDataProvider
 
 - `ContextMenu` 和 `SelectButton cascade` 通过 `MenuRows` 共用二级菜单。一级菜单分别按指针和触发器定位，二级菜单独立挂到 body，按父行位置翻转和限高。鼠标跨行切换延迟 150ms，点击或右方向键直接展开，左方向键回到父行。普通分组选择保留吸顶标题。
 
-- **三态列表**：首载无数据 → `Skeleton` / `SkeletonRows`；已加载为空 → `EmptyState`；刷新时保留旧数据，不闪空。
+- **三态列表**：首载无数据 → `Skeleton` / `SkeletonRows`；已加载为空 → `EmptyState`；刷新时保留旧数据，不闪空。笔记、PDF、白板和图库已有内容时请求失败仍保留旧列表。
+- **列表查询缓存**：跨筛选 / 分页 / 切换来源的列表用 `src/lib/useCachedQuery.ts`（`createQueryCache` + `useCachedQuery`）按查询键缓存、按范围保留最后一次结果；新键加载期间显示旧数据并标 `refreshing`，只有首次加载才显示骨架；筛选变化不要用 `key` 重挂载视图，分页在视图内按筛选签名同步重置。`useCatalogRows` 遵循同一语义：`loading` 仅表示尚无任何视图，旧结果保留期间只标 `refreshing`。排序偏好的本机记忆统一用 `src/lib/librarySort.ts` 的 `useSortPreference`（按库 + 收藏集，字段切换取自然方向）。
 - **笔记库切换**：侧栏与正文共用 [按库快照](features.md)。命中时直接选择目标收藏集，未命中才保留旧普通库的只读视图。切库与后台刷新分别使用 `useTidePhase` 延迟提示，二者互斥；按库隔离异步响应和写入。
 - **写操作失败**：必须 `useToast()(msg, "error")`；可撤销操作使用 toast `action`（约 5 秒）。
 - **右键菜单**：`useContextMenu()` + `MenuItem[]`；用 `menuGroups` 组合非空组，见[右键菜单规范](../guides/context-menus.md)。
 - **拖拽**：统一 dnd-kit；同列表排序用 `SortableList`（`direction` 纵向 / 横向），跨区用 `DndContext` + `SortableContext`；点击与拖拽共存用 `useDragClickGuard`。标签栏与图片画廊共用它，标签只保留激活态、关闭 / 中键 / 右键与 chrome 样式。
+- **键盘与焦点**：可打开卡片和列表行统一 Enter / Space 触发（忽略长按重复与输入法组合），焦点环用 `CARD_FOCUS_CLASSES` 或 `ItemRow` 内嵌焦点环，多选态用 `aria-pressed` 表达。
 - **深链**：`window.dispatchEvent(new CustomEvent("workspace:open-note", { detail }))`；`App` 在库列表就绪前后都能处理。
 - **错误边界**：`App` 外层 `ErrorBoundary`；模块级错误不要静默吞掉。
 

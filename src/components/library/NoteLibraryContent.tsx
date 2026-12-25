@@ -1,3 +1,6 @@
+import {useCatalogRows} from "./useCatalog";
+import {useIssueDialogs} from "./CatalogIssues";
+import DataIssueIndicator from "../DataIssueIndicator";
 import { collectionMenuItems } from "../../lib/collectionMenu";
 import { menuGroups, menuSeparator } from "../../lib/menuGroups";
 import { useListOrderMotion } from "../../lib/useListOrderMotion";
@@ -10,7 +13,7 @@ import { useLibraryData } from "./LibraryDataProvider";
 import { useEffect, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   FileText,
-  FolderX,
+  RefreshCw,
   Pencil,
   Plus,
   Search,
@@ -32,7 +35,6 @@ import { buildColorMenuItem } from "../ColorPicker";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { ToolbarCreateButton } from "../ToolbarControls";
 import LibraryTitle from "./LibraryTitle";
-import SearchLimitHint from "./SearchLimitHint";
 import CollectionLabel from "../CollectionLabel";
 import SearchHighlight from "../SearchHighlight";
 import { useElementSize } from "../useElementSize";
@@ -77,24 +79,27 @@ function DraggableNoteRow({
   notePath,
   noteTitle,
   dragPaths,
+  disabled = false,
   children,
 }: {
   notePath: string;
   noteTitle: string;
   dragPaths: string[];
+  /** Search results are a view; dragging from them would change ownership. */
+  disabled?: boolean;
   children: ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `vnote:${notePath}`,
     data: { kind: "note", paths: dragPaths, title: noteTitle },
+    disabled,
   });
   const clickGuard = useDragClickGuard(isDragging);
 
   return (
     <div
       ref={setNodeRef}
-      {...attributes}
-      {...listeners}
+      {...(disabled ? {} : { ...attributes, ...listeners })}
       {...clickGuard}
       className={isDragging ? "opacity-40" : undefined}
     >
@@ -112,7 +117,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const { updateDoc, flushTab, invalidateDocs } = useWorkspace();
 
   const [showNewNoteModal, setShowNewNoteModal] = useState(false);
-  const { command, consumed, library } = useLibraryData();
+  const { catalog,command, consumed, library } = useLibraryData();
   useEffect(() => {
     if (command?.op !== "note" || library.kind !== "note" || lib.dataVaultPath !== library.vaultPath) return;
     consumed();
@@ -125,7 +130,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [renameTarget, setRenameTarget] = useState<CollectionData | null>(null);
   const [renameGroupTarget, setRenameGroupTarget] = useState<{ id: string; name: string } | null>(null);
-  const [renameNoteTarget, setRenameNoteTarget] = useState<NoteBrief | null>(null);
+  const [renameNoteTarget, setRenameNoteTarget] = useState<Pick<NoteBrief,"path"|"title"> | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [ungroupedCollapsed, setUngroupedCollapsed] = useState(false);
@@ -137,7 +142,6 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     vaultPath,
     notes,
     privateVault,
-    settings,
     scanning,
     switching,
     notesLoading,
@@ -171,25 +175,49 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     updateNotePaths,
     removeNotePaths,
     handleBatchDelete,
-    groupedViews,
-    ungroupedNotes,
+    groupedViews:projectedGroups,
+    ungroupedNotes:projectedRoot,
     totalCollectionNotes,
     noteCollections,
-    sortedNotes,
   } = lib;
 
+  const source=catalog.source("note",vaultPath);
+  const issues=useIssueDialogs(source);
+  const page=useCatalogRows(source,{collectionId:selectedCollectionId??undefined,search:debouncedQuery,sort:"title"},
+    catalog.tick,selectedCollectionId?undefined:notesScrollRef);
+  // Keep the editor's optimistic order, but take availability only from the scoped catalog.
+  const members=useMemo(()=>new Map(page.rows.map(row=>[noteKey(row.relative),row])),[page.rows]);
+  const trashStamps=(paths:string[])=>paths.map(path=>members.get(noteKey(toRelativePath(path,vaultPath)))?.trashStamp??"");
+  const {groupedViews,ungroupedNotes}=useMemo(()=>{
+    const resolve=(item:typeof projectedRoot[number])=>{
+      const row=members.get(noteKey(item.relPath));
+      if(!row && source?.state==="checking")return {...item,path:item.path,missing:false};
+      return {...item,title:row?.title??item.title,path:row?.availability==="present"?row.locator:item.path,
+        missing:row?.availability!=="present",reason:row?.reasons[0]??"incomplete" as const};
+    };
+    return {groupedViews:projectedGroups.map(group=>({...group,notes:group.notes.map(resolve)})),
+      ungroupedNotes:projectedRoot.map(resolve)};
+  },[projectedGroups,projectedRoot,members]);
+  const tags=useMemo(()=>new Map(notes.map(n=>[noteKey(n.path),n.tags])),[notes]);
+  const visibleNotes=useMemo(()=>page.rows.map(row=>row.availability==="present" && !row.reasons.length
+    ? {key:row.key,path:row.locator,title:row.title,tags:tags.get(noteKey(row.locator)),modifiedAt:row.modifiedAt??""}
+    : row),[page.rows,tags]);
+  const recheckCatalog = useCallback(() => {
+    if (!source) return;
+    void window.desktop.catalogRecheck(source.repoId).then(() => catalog.reload(), () => catalog.reload());
+  }, [catalog.reload, source?.repoId]);
   const refreshing = !initialLoading && !switching && (scanning || notesLoading) && notes.length > 0;
   const showRefresh = useDelayedLoading(refreshing);
   const showSwitch = useDelayedLoading(switching);
-  const showSkeleton = useDelayedLoading(!initialLoading && (scanning || notesLoading) && sortedNotes.length === 0);
+  const showSkeleton = useDelayedLoading(!initialLoading && (scanning || notesLoading) && visibleNotes.length === 0);
   usePageScroll(selectedCollectionId ? collectionScrollRef : notesScrollRef,
     initialLoading || vaultError ? null : JSON.stringify(["note", vaultPath, selectedCollectionId, debouncedQuery]));
 
   // Two independent selections: the flat list and the open collection never
   // share a scroll container, and each scope key exits the mode when the user
   // switches away from it.
-  const flatKeys = useMemo(() => sortedNotes.map((note) => note.path), [sortedNotes]);
-  const flatScope = `${vaultPath}|notes|${selectedCollectionId ?? ""}|${debouncedQuery}`;
+  const flatKeys=useMemo(()=>visibleNotes.flatMap(n=>"path" in n?[n.path]:[]),[visibleNotes]);
+  const flatScope = `${vaultPath}|notes|${selectedCollectionId ?? ""}|${searchQuery.trim()}`;
   useListOrderMotion(notesScrollRef, flatScope, flatKeys);
   const flatSelection = useMultiSelect({
     scopeKey: flatScope,
@@ -199,16 +227,17 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   // A run of selected rows is drawn as one block: only its first/last row keeps
   // the outer radius.
   const flatEdges = useMemo(
-    () => flatKeys.map((_, index) => selectionEdgeAt(flatKeys, index, flatSelection.selected)),
+    () => new Map(flatKeys.map((key, index) => [key,selectionEdgeAt(flatKeys, index, flatSelection.selected)])),
     [flatKeys, flatSelection.selected],
   );
 
   const collectionKeys = useMemo(
     () => [
-      ...groupedViews.flatMap((group) => group.notes.map((note) => note.relPath)),
-      ...ungroupedNotes.map((note) => note.relPath),
+      ...groupedViews.flatMap((group) => collapsedGroups.has(group.id) ? [] :
+        group.notes.filter(note=>!note.missing).map((note) => note.relPath)),
+      ...(ungroupedCollapsed ? [] : ungroupedNotes.filter(note=>!note.missing).map((note) => note.relPath)),
     ],
-    [groupedViews, ungroupedNotes],
+    [groupedViews, ungroupedNotes, collapsedGroups, ungroupedCollapsed],
   );
 
   const collectionSelection = useMultiSelect({
@@ -247,18 +276,25 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     if (!renameNoteTarget) return;
     const oldPath = renameNoteTarget.path;
     const oldRelPath = toRelativePath(oldPath, vaultPath);
+    let result: Awaited<ReturnType<typeof window.desktop.renameNote>>;
     try {
       if (!await flushTab(noteDocId(oldPath))) return;
-      const result = await window.desktop.renameNote(vaultPath, oldPath, newTitle);
+      result = await window.desktop.renameNote(vaultPath, oldPath, newTitle);
+    } catch {
+      showToast(t["vault.renameFailed"], "error");
+      setRenameNoteTarget(null);
+      return;
+    }
+    try {
+      // The rename already succeeded on disk; follow-up UI work is not a rename failure.
       updateNotePaths(oldRelPath, toRelativePath(result.path, vaultPath));
       updateDoc(noteDocId(oldPath), { path: result.path, title: result.title });
       window.dispatchEvent(new Event("project-links:changed"));
       showToast(t["vault.renamed"].replace("{name}", result.title));
       void lib.loadNotes();
-    } catch {
-      showToast(t["vault.renameFailed"], "error");
+    } finally {
+      setRenameNoteTarget(null);
     }
-    setRenameNoteTarget(null);
   };
 
   const getContextMenuItems = (
@@ -273,7 +309,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     ));
     const { navigation, links } = splitMenu(makeNoteDoc(vaultPath, note.path, note.title));
     const organize: MenuItem[] = [
-      renameMenuItem(t, () => setRenameNoteTarget(note as NoteBrief)),
+      renameMenuItem(t, () => setRenameNoteTarget(note)),
       ...collectionMenuItems(t, {
         collections, owners, activeId: collectionContext?.collectionId,
         move: id => handleMoveNotesToCollection(id, [relPath]),
@@ -289,9 +325,8 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           message: t["vault.trashConfirm"].replace("{name}", note.title),
           confirmLabel: t["menu.moveToTrash"],
           onConfirm: async () => {
-            const result = await window.desktop.trashFile(note.path);
+            const result = await window.desktop.trashFile(note.path,members.get(noteKey(relPath))?.trashStamp??"");
             if (result.success) {
-              await window.desktop.deleteNotes([note.path]);
               removeNotePaths([relPath]);
               invalidateDocs([noteDocId(note.path)]);
               showToast(t["vault.trashed"]);
@@ -336,7 +371,8 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const today = dateKey(new Date());
   const titleTerms = debouncedQuery.trim().split(/\s+/).filter(Boolean);
   const rowVirtualizer = useVirtualizer({
-    count: sortedNotes.length,
+    count: visibleNotes.length,
+    getItemKey:index=>visibleNotes[index].key.resourceId,
     getScrollElement: () => notesScrollRef.current,
     estimateSize: () => 44,
     overscan: 5,
@@ -355,7 +391,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
 
   const title = selectedCollection ? selectedCollection.name : vaultName;
   const showSearch = !selectedCollection && !privateVault;
-  const count = selectedCollection ? totalCollectionNotes : sortedNotes.length;
+  const count = selectedCollection ? totalCollectionNotes : page.total;
 
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: (
@@ -376,11 +412,13 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
         {selectedCollection ? (
           <SelectModeButton
             active={collectionSelection.active}
+            disabled={!collectionSelection.active && !count}
             onToggle={collectionSelection.active ? collectionSelection.exit : collectionSelection.enter}
           />
         ) : (
           <SelectModeButton
             active={flatSelection.active}
+            disabled={!flatSelection.active && !count}
             onToggle={flatSelection.active ? flatSelection.exit : flatSelection.enter}
           />
         )}
@@ -404,13 +442,14 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     );
   }
 
+  if(page.failed && page.rows.length===0)return <EmptyState fill size="module" title={t["maintenance.partial"]} cta={{label:t["vault.retry"],onClick:catalog.reload}}/>;
   if (vaultError) {
     return (
       <EmptyState
         size="module"
         fill
-        icon={<FolderX size={36} className="text-faint" />}
-        title={t["vault.vaultNotFound"]}
+        icon={<DataIssueIndicator reason={lib.vaultFailure} iconOnly size={28} />}
+        title={t[`issue.${lib.vaultFailure}`]}
         description={t["root.folderUnreadable"].replace("{path}", vaultPath)}
         actions={<Button variant="soft" size="sm" onClick={reload}>{t["vault.retry"]}</Button>}
       />
@@ -455,7 +494,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       variant: "ghost-danger",
       onClick: () => {
         const paths = Array.from(flatSelection.selected);
-        const { onConfirm } = handleBatchDelete(paths);
+        const { onConfirm } = handleBatchDelete(paths,trashStamps(paths));
         setConfirm({
           message: t["vault.batchDeleteConfirm"].replace("{count}", String(paths.length)),
           confirmLabel: t["batch.delete"],
@@ -470,7 +509,10 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   }
 
   const collectionBatchActions: BatchAction[] = [];
-  if (collectionSelection.active && selectedCollectionId) {
+  if (collectionSelection.active && Array.from(collectionSelection.selected).some(rel => collectionNotesByRelPath.get(rel)?.missing)) {
+    collectionBatchActions.push({ key: "check", label: t["maintenance.recheck"], icon: RefreshCw,
+      onClick: () => { collectionSelection.exit(); recheckCatalog(); } });
+  } else if (collectionSelection.active && selectedCollectionId) {
     const moveTargets = collections.filter((collection) => collection.id !== selectedCollectionId);
     if (moveTargets.length > 0) {
       collectionBatchActions.push({
@@ -513,7 +555,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           showToast(t["batch.deleteFailed"].replace("{count}", String(skipped)), "error");
           return;
         }
-        const { onConfirm } = handleBatchDelete(paths);
+        const { onConfirm } = handleBatchDelete(paths,trashStamps(paths));
         setConfirm({
           message: t["vault.batchDeleteConfirm"].replace("{count}", String(paths.length)),
           confirmLabel: t["batch.delete"],
@@ -529,7 +571,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   }
 
   // Header and virtual rows share the same column widths, including in split view.
-  const columns = (note?: NoteBrief, collection?: CollectionData) => {
+  const columns = (note?: Pick<NoteBrief,"modifiedAt">, collection?: CollectionData) => {
     const modified = localDateTimeFromStamp(note?.modifiedAt);
     return (
       <span className="flex shrink-0 items-center gap-5 text-caption text-tertiary">
@@ -575,16 +617,23 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           onRemoveNote={(relPath, groupId) => handleRemoveNote(selectedCollectionId, relPath, groupId)}
           onReorderNotes={(groupId, from, to) =>
             handleReorderNotesInGroup(selectedCollectionId, groupId, from, to)}
-          onNoteContextMenu={(event, note, groupId) => onContextMenu(event, getContextMenuItems(
-            note as unknown as { path: string; title: string },
+          onNoteContextMenu={(event, note, groupId) => {
+            const row=members.get(noteKey(note.relPath));
+            if(note.missing)return row?onContextMenu(event,issues.menus(row)):recheckCatalog();
+            onContextMenu(event,getContextMenuItems(
+            note,
             {
               collectionId: selectedCollectionId,
               groupId,
               relPath: note.relPath,
               onRemove: () => handleRemoveNote(selectedCollectionId, note.relPath, groupId),
             },
-          ))}
-          onOpenNote={openNote}
+          ));}}
+          onOpenNote={item => {
+            const row=members.get(noteKey(item.relPath));
+            if(item.missing)return row?issues.inspect(row):recheckCatalog();
+            openNote(item);
+          }}
           scrollRef={collectionScrollRef}
           selecting={collectionSelection.active}
           selectedKeys={collectionSelection.selected}
@@ -592,7 +641,8 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
         />
       )}
 
-      {!selectedCollectionId && sortedNotes.length > 0 && listSize.width >= 390 && (
+      {issues.dialogs}
+      {!selectedCollectionId && visibleNotes.length > 0 && listSize.width >= 390 && (
         <div className="shrink-0 overflow-hidden px-[clamp(16px,3%,44px)] [scrollbar-gutter:stable]">
           <div className="mx-auto flex h-10 max-w-6xl items-center justify-between px-2 text-caption font-medium tabular-nums text-tertiary">
             <span>{t["vault.scopeTitle"]}</span>
@@ -602,25 +652,19 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       )}
       <div
         style={selectedCollectionId ? { position: "absolute", visibility: "hidden" } : undefined}
-        className={`motion-fade flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] pb-6 inset-0 focus:outline-none [scrollbar-gutter:stable] ${flatSelection.active ? "!pb-16 scroll-pb-16" : ""}`}
+        className={`motion-fade flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] pb-6 pt-1 inset-0 focus:outline-none [scrollbar-gutter:stable] ${flatSelection.active ? "!pb-16 scroll-pb-16" : ""}`}
         ref={notesScrollRef}
         tabIndex={-1}
       >
-        {debouncedQuery.trim() && notes.length >= settings.search_result_limit && (
-          <SearchLimitHint
-            limit={settings.search_result_limit}
-            messageKey="vault.resultLimitHint"
-          />
-        )}
-        {showSkeleton && <SkeletonRows count={8} />}
-        {!scanning && !notesLoading && sortedNotes.length === 0 && (
+        {(showSkeleton || page.loading) && visibleNotes.length === 0 && <SkeletonRows count={8} />}
+        {!page.loading && !scanning && !notesLoading && visibleNotes.length === 0 && (
           <EmptyState
             size="module"
             icon={searchQuery
               ? <Search size={36} strokeWidth={1.4} className="text-tertiary" />
               : <FileText size={36} strokeWidth={1.4} className="text-[var(--accent-text)]" />}
             title={t["collections.allNotes"]}
-            description={searchQuery ? t["vault.emptySearch"] : t["vault.emptyVault"]}
+            description={searchQuery ? t["global.empty"] : t["vault.emptyVault"]}
             cta={
               searchQuery
                 ? { label: t["library.clearSearch"], onClick: () => setSearchQuery("") }
@@ -628,17 +672,19 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
             }
           />
         )}
-        {sortedNotes.length > 0 && (
+        {visibleNotes.length > 0 && (
           <div className="mx-auto max-w-6xl" style={{ height: `${rowVirtualizer.getTotalSize()}px`, position: "relative" }}>
             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-              const note = sortedNotes[virtualRow.index];
+              const note=visibleNotes[virtualRow.index];
+              if("relative" in note)return <div key={note.key.resourceId} data-index={virtualRow.index} ref={rowVirtualizer.measureElement}
+                style={{position:"absolute",top:0,left:0,width:"100%",transform:"translateY("+virtualRow.start+"px)"}}>{issues.rowView(note)}</div>;
               const relPath = toRelativePath(note.path, vaultPath);
               const folder = relPath.substring(0, relPath.lastIndexOf("/"));
               const collection = noteCollections.get(noteKey(relPath));
               const isSelected = flatSelection.isSelected(note.path);
               return (
                 <div
-                  key={note.path}
+                  key={note.key.resourceId}
                   data-index={virtualRow.index}
                   ref={rowVirtualizer.measureElement}
                   style={{
@@ -651,6 +697,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
                     noteTitle={note.title}
                     dragPaths={flatSelection.selected.size > 0 && flatSelection.isSelected(note.path)
                       ? Array.from(flatSelection.selected) : [relPath]}
+                    disabled={!!searchQuery.trim()}
                   >
                     <ItemRow
                       // Match estimateSize in both modes so selected rows have no fractional seams.
@@ -664,7 +711,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
                       selected={isSelected}
                       selectable={flatSelection.active}
                       checked={isSelected}
-                      selectionEdge={flatEdges[virtualRow.index] ?? undefined}
+                      selectionEdge={flatEdges.get(note.path) ?? undefined}
                       tooltip={note.path}
                       leading={!flatSelection.active && (
                         <FileText size={16} className="shrink-0 text-muted group-hover:text-[var(--accent-text)]" />
@@ -700,6 +747,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       <BatchActionBar
         active={collectionSelection.active} selectedCount={collectionSelection.count}
         actions={collectionBatchActions}
+        selectAllLabel={undefined}
         onSelectAll={collectionSelection.selectAll}
         onDeselectAll={collectionSelection.allSelected ? collectionSelection.clear : undefined}
         onExit={collectionSelection.exit}
@@ -708,6 +756,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       <BatchActionBar
         active={flatSelection.active} selectedCount={flatSelection.count}
         actions={flatBatchActions}
+        selectAllLabel={page.hasMore ? t["batch.selectShown"] : undefined}
         onSelectAll={flatSelection.selectAll}
         onDeselectAll={flatSelection.allSelected ? flatSelection.clear : undefined}
         onExit={flatSelection.exit}

@@ -1,4 +1,10 @@
 export const SELECTED_COVER_CLASSES = "bg-[var(--accent-muted)] ring-2 ring-accent";
+/** Hover highlight for a drop target that fills a block (group section, card). */
+export const DROP_TARGET_CLASSES = SELECTED_COVER_CLASSES;
+/** Same highlight for a drop target inside an inset row (sidebar collection). */
+export const DROP_TARGET_INSET_CLASSES = "bg-[var(--accent-muted)] ring-2 ring-inset ring-accent";
+/** Shared keyboard focus ring for openable cards. */
+export const CARD_FOCUS_CLASSES = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent";
 
 interface Props {
   checked: boolean;

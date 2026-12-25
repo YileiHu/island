@@ -17,7 +17,7 @@ export default function LibraryTitle({ kind, title, count, parent }: Props) {
   return (
     <>
       <Breadcrumbs icon={librarySourceIcon(kind, vault?.icon)} current={title} parents={parent ? [parent] : []} />
-      {count !== undefined && <span className="shrink-0 text-caption text-tertiary tabular-nums">{count}</span>}
+      {count !== undefined && <span className="shrink-0 text-caption tabular-nums text-tertiary">{count}</span>}
     </>
   );
 }

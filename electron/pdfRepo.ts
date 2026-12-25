@@ -3,24 +3,23 @@ import path from "node:path";
 import { PDF_SCAN_SUPERSEDED, type PdfDocument, type PdfListChanges, type PdfRepoState } from "../src/shared/models";
 import {
   getPdfDocument,
-  getPdfDocumentsByPaths,
+  countPdfDocuments,
   getSetting,
   listPdfDocuments,
-  syncPdfDocuments,
-  type PdfUpsertRow,
 } from "./database";
 import { isPathInside, pathKey } from "./paths";
 
 interface PdfRepoOptions {
+  dirty:(root:string,relative:string)=>void;
+  reconcile: (dir:string)=>Promise<number>;
   validateFile: (repo: string, file: string) => void;
   requireStorage: () => void;
   isDirectory: (dir: string) => boolean;
   focusIntervals: { watched: number; unwatched: number };
-  removeCover: (id: number) => void;
   notify: (repoPath: string, changes?: PdfListChanges) => void;
 }
 
-type ScanResult = { total: number; changed: number };
+type ScanResult = import("../src/shared/models").IndexScanResult;
 
 interface Activation {
   readonly root: string;
@@ -41,58 +40,6 @@ interface Activation {
 
 const SCAN_DEBOUNCE_MS = 800;
 const WATCHER_REBUILD_MS = 2000;
-
-// A missing subtree or failed stat does not prove that any file was deleted.
-async function walkPdfFiles(root: string, isCurrent: () => boolean) {
-  const files = new Map<string, { mtime: string; size: number }>();
-  let complete = true;
-
-  async function walk(dir: string): Promise<void> {
-    if (!isCurrent()) return;
-    let entries: fs.Dirent[];
-    try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch {
-      complete = false;
-      return;
-    }
-
-    if (!isCurrent()) return;
-    const subdirs: string[] = [];
-    const stats: Promise<void>[] = [];
-    for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (!entry.name.startsWith(".")) subdirs.push(fullPath);
-      } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".pdf")) {
-        stats.push(fs.promises.stat(fullPath).then(
-          (stat) => { files.set(fullPath, { mtime: stat.mtime.toISOString(), size: stat.size }); },
-          () => { complete = false; },
-        ));
-      }
-    }
-    await Promise.all(stats);
-    await Promise.all(subdirs.map(walk));
-  }
-
-  await walk(root);
-  return { files, complete };
-}
-
-function diffPdfIndex(root: string, { files, complete }: Awaited<ReturnType<typeof walkPdfFiles>>, rows: PdfDocument[]) {
-  const mtimes = new Map(rows.map((row) => [row.path, row.modifiedAt]));
-  const upsert: PdfUpsertRow[] = [];
-  for (const [filePath, info] of files) {
-    if (mtimes.get(filePath) === info.mtime) continue;
-    upsert.push({
-      path: filePath,
-      rel_path: path.relative(root, filePath).split(path.sep).join("/"),
-      title: path.basename(filePath).replace(/\.pdf$/i, ""),
-      file_size: info.size,
-      modified_at: info.mtime,
-    });
-  }
-  const removed = complete ? rows.filter((row) => !files.has(row.path)) : [];
-  return { upsert, removed };
-}
 
 /** Owns the active PDF root and all work tied to that activation. */
 export class PdfRepo {
@@ -115,12 +62,14 @@ export class PdfRepo {
     const exists = Boolean(repoPath && this.options.isDirectory(repoPath));
     const root = exists ? path.resolve(repoPath) : null;
     const indexReady = Boolean(root && this.current?.root === root && this.current.indexReady);
-    return { repoPath, exists, count: root ? listPdfDocuments(root).length : 0, indexReady };
+    return { repoPath, exists, count: root ? countPdfDocuments(root) : 0, indexReady };
   }
 
   list() {
     const root = this.activeRoot;
-    return root ? listPdfDocuments(root) : [];
+    return root ? listPdfDocuments(root).filter(row=>{
+      try {this.options.validateFile(root,row.path);return true;} catch {return false;}
+    }) : [];
   }
 
   resolveDocument(id: number) {
@@ -157,7 +106,7 @@ export class PdfRepo {
   async rescan(): Promise<ScanResult> {
     if (this.disposed) throw new Error(PDF_SCAN_SUPERSEDED);
     const repo = this.started ? this.activateConfiguredRoot() : null;
-    if (!repo) return { total: 0, changed: 0 };
+    if (!repo) return { total: 0, changed: 0, complete: false };
     if (repo.manualFollowUp) return repo.manualFollowUp;
     // Manual refresh also repairs the coverage of per-directory fallback
     // watchers. If a walk is already underway, wait for one fresh walk.
@@ -259,7 +208,10 @@ export class PdfRepo {
     };
     const addWatcher = (dir: string, recursive: boolean) => {
       try {
-        const watcher = fs.watch(dir, { recursive }, onChange);
+        const watcher = fs.watch(dir, { recursive }, (event,name)=>{
+          if(isLive() && name?.toLowerCase().endsWith(".pdf"))this.options.dirty(repo.root,path.relative(repo.root,path.join(dir,name)));
+          onChange(event,name);
+        });
         watcher.on("error", onError);
         watchers.push(watcher);
       } catch { /* focus can retry if no watcher was installed */ }
@@ -329,35 +281,17 @@ export class PdfRepo {
         this.closeWatchers(repo);
         if (repo.fullRefresh) this.options.notify(repo.root);
         repo.fullRefresh = false;
-        return { total: 0, changed: 0 };
+        return { total: 0, changed: 0, complete: false };
       }
       this.watch(repo);
       const indexVersion = repo.indexVersion;
-      const snapshot = await walkPdfFiles(repo.root, () => this.current === repo && repo.indexVersion === indexVersion);
-      // Activation identity also rejects A -> B -> A, even when roots match.
-      if (this.current !== repo) throw new Error(PDF_SCAN_SUPERSEDED);
-      if (repo.indexVersion !== indexVersion) continue;
-
-      // No await between checking ownership, diffing and committing the snapshot.
-      const { upsert, removed } = diffPdfIndex(repo.root, snapshot, listPdfDocuments(repo.root));
-      const deleted = removed.map((row) => row.path);
-      const changed = upsert.length + deleted.length;
-      if (changed > 0) {
-        this.options.requireStorage();
-        syncPdfDocuments(repo.root, upsert, deleted);
-        for (const row of removed) this.options.removeCover(row.id);
-      }
-      const indexReadinessChanged = repo.indexReady !== snapshot.complete;
-      repo.indexReady = snapshot.complete;
-      if (repo.fullRefresh || indexReadinessChanged) this.options.notify(repo.root);
-      else if (changed > 0) {
-        this.options.notify(repo.root, {
-          upserted: getPdfDocumentsByPaths(repo.root, upsert.map((row) => row.path)),
-          deleted,
-        });
-      }
-      repo.fullRefresh = false;
-      return { total: snapshot.files.size, changed };
+      const changed=await this.options.reconcile(repo.root);
+      if (this.current!==repo) throw Error(PDF_SCAN_SUPERSEDED);
+      if (repo.indexVersion!==indexVersion) continue;
+      if (repo.fullRefresh || !repo.indexReady || changed) this.options.notify(repo.root);
+      repo.indexReady=true;
+      repo.fullRefresh=false;
+      return {total:countPdfDocuments(repo.root),changed,complete:true};
     }
   }
 }

@@ -36,6 +36,12 @@ export interface MediaSummary {
   duration: number | null;
 }
 export interface MediaAccess extends MediaSummary { token: string; session: string }
+export interface MediaSearchPage extends Pick<GalleryTimeline, "months" | "limit"> {
+  rows: MediaSummary[];
+  total: number;
+  page: number;
+  pages: number;
+}
 export interface FileObjectLocation {
   kind: FileObjectKind;
   root: string;
@@ -114,18 +120,22 @@ export interface PdfDocument {
   addedAt: string;
 }
 
-/** One PDF collection in the repo's `.vault-meta/pdf-collections.json` sidecar. */
+/** One PDF collection projected from the catalog for the library UI. */
 export interface PdfCollectionData {
   id: string;
   name: string;
   icon?: string;
   color?: string;
   pdfPaths: string[];
+  groups?: PdfCollectionGroupData[];
 }
 
-export interface PdfCollectionsFile {
-  version?: number;
-  collections: PdfCollectionData[];
+export interface PdfCollectionGroupData {
+  id: string;
+  name: string;
+  icon?: string;
+  color?: string;
+  pdfPaths: string[];
 }
 
 export interface GlobalShortcutState {
@@ -161,18 +171,20 @@ export interface CanvasFile {
 }
 
 export interface CanvasContent extends CanvasFile {
+  readStamp?:string;
   json: string;
   cacheable?: boolean;
 }
 
 export type CanvasSaveResult =
-  | { modifiedAt: number }
+  | { modifiedAt: number; readStamp:string }
   | { conflict: true; modifiedAt: number };
 
 export interface NoteGroupData {
   id: string;
   name: string;
   notePaths: string[];
+  icon?: string;
   color?: string;
 }
 
@@ -185,16 +197,10 @@ export interface NoteCollectionData {
   color?: string;
 }
 
-export interface NoteCollectionsFile {
-  version?: number;
-  collections: NoteCollectionData[];
-}
-
-/** One IPC round-trip for the startup path: notes and collections. */
+/** One IPC round-trip for the startup path: notes and scan state. */
 export interface VaultLibrarySummary {
   scanPending: boolean;
   notes: NoteBrief[];
-  collections: NoteCollectionsFile | null;
 }
 
 /** Incremental note-list patch pushed by the vault watcher scan. */
@@ -218,22 +224,6 @@ export interface PdfRepoState {
 export interface PdfListChanges {
   upserted: PdfDocument[];
   deleted: string[];
-}
-
-export interface CanvasGroup {
-  icon?: string;
-  id: string;
-  name: string;
-  color?: string;
-  paths: string[];
-}
-
-export interface CanvasGroupsFile {
-  pinned?: string[];
-  collapsed?: string[];
-  version: number;
-  groups: CanvasGroup[];
-  paths: string[];
 }
 
 export interface VaultPrivacyStatus {
@@ -842,6 +832,10 @@ export type GalleryAction = "status" | "create" | "open" | "disconnect" | "recon
 export type GalleryIssue = "taskBusy" | "sameGallery" | "offline" | "unsafe" | "nonempty" | "missing" | "invalid" | "version"
   | "unclean" | "locked" | "wrong" | "duplicate" | "registration" | "access";
 export interface GalleryState {
+  issueCount?: number;
+  healthRevision?: number;
+  lastVerification?: GalleryVerificationSummary;
+  healthSaveFailed?: boolean;
   taskActive?: boolean;
   cancelled?: boolean;
   actionIssue?: GalleryIssue;
@@ -852,6 +846,7 @@ export interface GalleryState {
   issue?: GalleryIssue;
 }
 export interface GalleryAsset {
+  actualBytes?: number;
   filePath: string | null;
   createdAt: string | null;
   modifiedAt: string | null;
@@ -899,6 +894,7 @@ export interface GalleryQuery {
   page: number;
 }
 export interface GalleryTile extends Pick<GalleryAsset, "id" | "title" | "kind" | "captured" | "starred" | "collection"> {
+  issue?: GalleryFailure["reason"];
   width: number | null;
   height: number | null;
   bytes: number;
@@ -918,7 +914,8 @@ export type GalleryChange =
   | { kind: "move"; category: string };
 export type GalleryCommand =
   | { op: "trash"; ids: string[] }
-  | { op: "repair" | "forget"; job: string; ids: string[] }
+  | { op: "repair" | "forget" | "recheck"; ids: string[] }
+  | { op: "issues"; page: number; search?:string; reason?:string[] }
   | { op: "locate"; ref: MediaRef; order?: Pick<GalleryQuery, "group" | "sort" | "ascending"> }
   | { op: "view" }
   | { op: "leave"; view: string }
@@ -938,12 +935,42 @@ export type GalleryCommand =
   | { op: "reorder"; ids: string[] }
   | { op: "remove"; id: string }
   | { op: "edit"; asset: GalleryAsset };
+export interface IndexScanResult {
+  total: number;
+  changed: number;
+  complete: boolean;
+}
+
+export interface CollectionScope {
+  kind: "note" | "pdf" | "canvas";
+  root: string;
+}
+
+// Observation, source availability and task outcome have different lifetimes.
+export type DataIssueKind = "missing" | "unreadable" | "unsafe" | "changed" | "invalid" | "unsupported" | "brokenRef" | "unreferenced";
+export type SourceState = "offline" | "locked";
+export type MaintenanceFailure = "conflict" | "space" | "database" | "unmatched" | "incomplete";
+export type DataIssueReason = DataIssueKind | SourceState | MaintenanceFailure | "access" | "io" | "format" | "size" | "digest";
+
+export interface MaintenanceIssue {
+  name: string;
+  reason: DataIssueReason;
+}
+
 export interface GalleryFailure {
   assetId?: string;
   name: string;
-  reason: "unsafe" | "missing" | "changed" | "format" | "size" | "digest" | "conflict" | "space" | "access" | "database" | "io";
+  reason: Extract<DataIssueReason, "missing" | "unsafe" | "changed" | "access" | "io" | "format" | "size" | "digest" | "conflict" | "space" | "database" | "unmatched">;
+}
+export interface GalleryVerificationSummary {
+  completedAt: number;
+  total: number;
+  bytes: number;
+  failed: number;
 }
 export interface GalleryProgress {
+  verifiedBytes?: number;
+  verificationFraction?: number;
   repaired: number;
   task: "import" | "verify";
   processed: number;
@@ -962,7 +989,9 @@ export interface GalleryProgress {
   failed: number;
 }
 export interface GalleryResult {
+  issues?: { total:number; rows: Required<GalleryFailure>[]; page: number; pages: number };
   completed?: string[];
+  unresolved?: GalleryFailure[];
   failures?: { rows: GalleryFailure[]; pages: number };
   catalog?: GalleryCatalog;
   createdId?: string;
@@ -972,8 +1001,61 @@ export interface GalleryResult {
   asset?: GalleryAsset;
   progress?: GalleryProgress;
 }
-export type RootState = "choose" | "invalid" | "missing" | "failed" | "starting";
+export interface RootStartupStatus {state:RootState; registered:boolean}
+export type RootState = "unfinished" | "unsupported" | "unclean" | "choose" | "invalid" | "missing" | "failed" | "starting";
 
 export type TrayDestination = "task" | "today" | "settings";
 export type TrayAction = TrayDestination | "show" | "quit" | "dismiss";
 export interface TrayProgress { done: number; total: number }
+
+// Library IDs never substitute for file IDs in an object URI.
+export type LibraryKind = CollectionScope["kind"];
+export type ResourceKey = { domain: "library"; datasetId: string; resourceId: string }
+  | { domain: "gallery"; galleryId: string; assetId: string };
+export type CatalogState = SourceState | "ready" | "checking" | "detached" | "incomplete";
+export type CatalogIssue = Extract<DataIssueReason, "missing" | "changed" | "unreadable" | "unsupported" | "invalid">;
+export interface CatalogNode {
+  id: string; parentId: string | null; name: string; icon?: string; color?: string; count: number;
+}
+export interface CatalogSource extends CollectionScope {
+  session:string;
+  repoId: string; datasetId: string; state: CatalogState; count: number; issues: number;
+  organizationRev: number; catalogRev: number; nodes: CatalogNode[];
+}
+interface CatalogEntry {
+  key: Extract<ResourceKey, {domain:"library"}>; repoId: string; kind: LibraryKind;
+  title: string; relative: string; owner: string | null;
+  /** Manual position inside the owning collection or group; null when unassigned. */
+  memberPosition: number | null;
+  trashStamp: string;
+  revision: number; contentRev: number; modifiedAt: string | null; addedAt: string | null;
+  bytes: number | null; pages: number | null; reasons: CatalogIssue[];
+}
+export type CatalogRow = CatalogEntry & (
+  | { availability: "present"; locator: string; capabilities: ("open" | "move")[] }
+  | { availability: "missing" | "suspect" | "unreadable" | "unknown"; capabilities: ("inspect" | "recheck" | "removeMissing" | "relink")[] }
+);
+export interface CatalogQuery {
+  repoId: string; relative?:string; collectionId?: string; issues?: boolean; page?:number; reason?: CatalogIssue[];
+  search?: string; sort?: "title" | "modified" | "added" | "bytes" | "pages";
+  descending?: boolean; cursor?: string; limit?: number; collapsed?: string[];
+}
+export interface CatalogPage {
+  rows: CatalogRow[]; total: number; cursor?: string; catalogRev: number;
+  sections: {id: string; count: number}[];
+}
+export interface CatalogCommand {
+  session:string;
+  operationId: string; repoId: string; datasetId: string; organizationRev: number;
+  targets: {id: string; revision: number}[];
+  action: "move" | "create" | "edit" | "dissolve" | "reorder" | "removeMissing" | "relink" | "acceptReplacement";
+  node?: string; parent?: string; name?: string; icon?: string; color?: string; ticket?: string;
+  /** Zero-based insertion index inside `node` (action: "move"); omitted appends at the end. */
+  position?: number;
+  /** Sibling collection ids in the desired order (action: "reorder"). */
+  order?: string[];
+}
+export type CatalogResult = {ok:true; changed:string[]; organizationRev:number} |
+  {ok:false; error:"unsupported" | "denied" | "stale" | "conflict" | "incomplete"};
+
+export interface PdfImportResult {paths:string[];unassigned:string[]}

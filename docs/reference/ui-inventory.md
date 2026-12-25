@@ -30,6 +30,7 @@
 | [CreateGroupModal.tsx](../../src/components/CreateGroupModal.tsx) | `CreateGroupModal` |
 | [CreateNoteModal.tsx](../../src/components/CreateNoteModal.tsx) | `CreateNoteModal` |
 | [DashedCard.tsx](../../src/components/DashedCard.tsx) | `DashedCard` |
+| [DataIssueIndicator.tsx](../../src/components/DataIssueIndicator.tsx) | `DataIssueDetails`, `DataIssueIndicator` |
 | [DateCalendar.tsx](../../src/components/DateCalendar.tsx) | `DateCalendar` |
 | [DateField.tsx](../../src/components/DateField.tsx) | `DateField` |
 | [DiamondRule.tsx](../../src/components/DiamondRule.tsx) | `ChapterMark`, `DiamondRule` |
@@ -53,11 +54,14 @@
 | [Input.tsx](../../src/components/Input.tsx) | `CONTROL_CLASSES`, `Input`, `Textarea` |
 | [IslandHorizon.tsx](../../src/components/IslandHorizon.tsx) | `IslandHorizon` |
 | [ItemRow.tsx](../../src/components/ItemRow.tsx) | `ItemRow` |
+| [MaintenanceReport.tsx](../../src/components/MaintenanceReport.tsx) | `MaintenanceReport`, `ReportDetails`, `ReportRow`, `useIssueMenu` |
 | [MarkdownEditorField.tsx](../../src/components/MarkdownEditorField.tsx) | `MarkdownEditorField`, `MarkdownEditorHandle` |
+| [MediaPickerGrid.tsx](../../src/components/MediaPickerGrid.tsx) | `MediaPickerGrid` |
 | [MediaPlayer.tsx](../../src/components/MediaPlayer.tsx) | `MediaPlayer` |
 | [MediaViewerStage.tsx](../../src/components/MediaViewerStage.tsx) | `MediaViewerStage` |
 | [MenuRows.tsx](../../src/components/MenuRows.tsx) | `MARGIN`, `MenuItem`, `MenuRows`, `Placement`, `keepMenuItemFromTakingFocus`, `menuColumns`, `scrollStyle` |
 | [Modal.tsx](../../src/components/Modal.tsx) | `Modal` |
+| [MonthJump.tsx](../../src/components/MonthJump.tsx) | `MonthJump` |
 | [NavItem.tsx](../../src/components/NavItem.tsx) | `NavItem` |
 | [NumberInput.tsx](../../src/components/NumberInput.tsx) | `NumberInput` |
 | [NumericInput.tsx](../../src/components/NumericInput.tsx) | `NumericInput` |
@@ -66,6 +70,7 @@
 | [ObjectReferences.tsx](../../src/components/ObjectReferences.tsx) | `ObjectCard`, `ObjectReferences` |
 | [ObjectRelations.tsx](../../src/components/ObjectRelations.tsx) | `ObjectRelations`, `ObjectRelationsPanel`, `RelationDialogs`, `RelationRebuildButton`, `RelationRow` |
 | [OpenDocumentBadge.tsx](../../src/components/OpenDocumentBadge.tsx) | `OpenDocumentBadge` |
+| [PageControls.tsx](../../src/components/PageControls.tsx) | `PageControls` |
 | [PromptModal.tsx](../../src/components/PromptModal.tsx) | `PromptModal` |
 | [RefreshBar.tsx](../../src/components/RefreshBar.tsx) | `RefreshBar` |
 | [RenameModal.tsx](../../src/components/RenameModal.tsx) | `RenameButton`, `RenameModal` |
@@ -78,11 +83,11 @@
 | [SearchResultRow.tsx](../../src/components/SearchResultRow.tsx) | `SearchResultRow` |
 | [SectionAddButton.tsx](../../src/components/SectionAddButton.tsx) | `SectionAddAction`, `SectionAddButton` |
 | [SectionCard.tsx](../../src/components/SectionCard.tsx) | `SectionCard` |
-| [SectionHeading.tsx](../../src/components/SectionHeading.tsx) | `SectionHeading` |
+| [SectionHeading.tsx](../../src/components/SectionHeading.tsx) | `SECTION_HEADING_HEIGHT`, `SECTION_HEADING_SPACE`, `SectionHeading` |
 | [SegmentedToggle.tsx](../../src/components/SegmentedToggle.tsx) | `SegmentedOption`, `SegmentedToggle` |
 | [SelectButton.tsx](../../src/components/SelectButton.tsx) | `SelectButton`, `SelectGroup`, `SelectOption` |
 | [SelectModeButton.tsx](../../src/components/SelectModeButton.tsx) | `SelectModeButton` |
-| [SelectionCheck.tsx](../../src/components/SelectionCheck.tsx) | `CoverSelection`, `SELECTED_COVER_CLASSES`, `SelectionCheck` |
+| [SelectionCheck.tsx](../../src/components/SelectionCheck.tsx) | `CARD_FOCUS_CLASSES`, `CoverSelection`, `DROP_TARGET_CLASSES`, `DROP_TARGET_INSET_CLASSES`, `SELECTED_COVER_CLASSES`, `SelectionCheck` |
 | [Settings.tsx](../../src/components/Settings.tsx) | `Settings` |
 | [Sidebar.tsx](../../src/components/Sidebar.tsx) | `Sidebar`, `SidebarNavigation`, `SidebarSection`, `SidebarSectionHeading` |
 | [Skeleton.tsx](../../src/components/Skeleton.tsx) | `Skeleton`, `SkeletonRows` |
@@ -126,15 +131,18 @@
 | [collectionMenu.tsx](../../src/lib/collectionMenu.tsx) | `collectionBatchActions`, `collectionMenuItems` |
 | [collectionOps.ts](../../src/lib/collectionOps.ts) | `deleteById`, `insertAt`, `moveItem`, `renameById` |
 | [colors.ts](../../src/lib/colors.ts) | `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `collectionColor`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor` |
+| [dataIssues.ts](../../src/lib/dataIssues.ts) | `issueKind`, `issueTone`, `readIssue` |
 | [dates.ts](../../src/lib/dates.ts) | `addDays`, `dateKey`, `dateKeySpan`, `dateLabel`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange` |
 | [diaryCache.ts](../../src/lib/diaryCache.ts) | `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView` |
 | [diaryVault.ts](../../src/lib/diaryVault.ts) | `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState` |
 | [displayTitle.ts](../../src/lib/displayTitle.ts) | `DISPLAY_TITLE_FONT_FAMILY`, `DisplayTitleTier`, `displayTitleStyle`, `displayTitleTierClass`, `seasonTitleStyle` |
 | [documentPreload.ts](../../src/lib/documentPreload.ts) | `documentModules`, `preloadOnHover` |
 | [format.ts](../../src/lib/format.ts) | `formatFileSize` |
+| [galleryMonths.ts](../../src/lib/galleryMonths.ts) | `monthOffset`, `useGalleryMonthLabel` |
 | [growth.ts](../../src/lib/growth.ts) | `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `changedGrowthFields`, `currentGrowthSeason`, `daysSince`, `defaultGrowthSeason`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `plainTextExcerpt`, `scoreLevel`, `seasonArtifacts`, `seasonEnded`, `seasonOrdinalOf`, `seasonTimeline`, `splitSeasonTitle` |
 | [growthViewMeta.ts](../../src/lib/growthViewMeta.ts) | `GROWTH_VIEW_META` |
 | [librarySelection.ts](../../src/lib/librarySelection.ts) | `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection` |
+| [librarySort.ts](../../src/lib/librarySort.ts) | `SortDirection`, `SortPreference`, `readSortPreference`, `useSortPreference` |
 | [librarySources.ts](../../src/lib/librarySources.ts) | `LIBRARY_SOURCES`, `LibrarySourceDef`, `LibrarySourceKind`, `librarySourceIcon` |
 | [linkResolver.ts](../../src/lib/linkResolver.ts) | `resolveRelativeLink` |
 | [loadTiming.ts](../../src/lib/loadTiming.ts) | `startLoad` |
@@ -168,6 +176,8 @@
 | [useAnimatedMount.ts](../../src/lib/useAnimatedMount.ts) | `useAnimatedMount` |
 | [useAnimatedValues.ts](../../src/lib/useAnimatedValues.ts) | `AnimatedValuesActive`, `useAnimatedValues` |
 | [useAutosave.ts](../../src/lib/useAutosave.ts) | `useAutosaveTimer` |
+| [useCachedQuery.ts](../../src/lib/useCachedQuery.ts) | `CachedQueryEntry`, `CachedQueryResult`, `CachedQueryStore`, `cacheQuery`, `createQueryCache`, `useCachedQuery` |
+| [useCatalogOrganization.ts](../../src/lib/useCatalogOrganization.ts) | `CatalogAction`, `CatalogOrganization`, `CatalogParams`, `buildNoteCollections`, `buildPdfCollections`, `restoreCollections`, `useCatalogOrganization`, `usePreviewCollections` |
 | [useContextMenu.tsx](../../src/lib/useContextMenu.tsx) | `ContextMenuProvider`, `useContextMenu` |
 | [useDebouncedJsonPersist.ts](../../src/lib/useDebouncedJsonPersist.ts) | `useDebouncedPersist` |
 | [useDebouncedValue.ts](../../src/lib/useDebouncedValue.ts) | `useDebouncedValue` |
@@ -177,8 +187,9 @@
 | [useDragClickGuard.ts](../../src/lib/useDragClickGuard.ts) | `useDragClickGuard` |
 | [useFlip.ts](../../src/lib/useFlip.ts) | `useFlip` |
 | [useGalleryConnection.ts](../../src/lib/useGalleryConnection.ts) | `useGalleryConnection` |
+| [useGalleryMaintenance.tsx](../../src/lib/useGalleryMaintenance.tsx) | `useGalleryMaintenance` |
 | [useGalleryTask.ts](../../src/lib/useGalleryTask.ts) | `MediaCall`, `useGalleryImport`, `useGalleryTask` |
-| [useGlobalSearch.ts](../../src/lib/useGlobalSearch.ts) | `useFileHits`, `useNoteMembership`, `useSearchInput`, `useSearchSources` |
+| [useGlobalSearch.ts](../../src/lib/useGlobalSearch.ts) | `useFileHits`, `useMediaSearch`, `useNoteMembership`, `useSearchInput`, `useSearchSources` |
 | [useGrowthMilestone.ts](../../src/lib/useGrowthMilestone.ts) | `useGrowthMilestone` |
 | [useHorizontalWheel.ts](../../src/lib/useHorizontalWheel.ts) | `useHorizontalWheel` |
 | [useIconPicker.tsx](../../src/lib/useIconPicker.tsx) | `useIconPicker`, `useVaultIconPicker` |
@@ -216,6 +227,7 @@
 
 | 文件 | Hook |
 |---|---|
+| [components/MaintenanceReport.tsx](../../src/components/MaintenanceReport.tsx) | `useIssueMenu` |
 | [components/canvas/useCanvasLibrary.ts](../../src/components/canvas/useCanvasLibrary.ts) | `useCanvasLibrary` |
 | [components/editor/BlockToolbar.tsx](../../src/components/editor/BlockToolbar.tsx) | `useBlockToolbar` |
 | [components/growth/GrowthProvider.tsx](../../src/components/growth/GrowthProvider.tsx) | `useGrowth`, `useGrowthController` |
@@ -223,12 +235,14 @@
 | [components/growth/useChronicleTimeline.ts](../../src/components/growth/useChronicleTimeline.ts) | `useChronicleTimeline` |
 | [components/growth/useGrowthImagesDraft.ts](../../src/components/growth/useGrowthImagesDraft.ts) | `useGrowthImagesDraft` |
 | [components/growth/useGrowthTaskActions.ts](../../src/components/growth/useGrowthTaskActions.ts) | `useGrowthTaskActions` |
+| [components/library/CatalogIssues.tsx](../../src/components/library/CatalogIssues.tsx) | `useIssueDialogs` |
 | [components/library/CollectionDialogs.tsx](../../src/components/library/CollectionDialogs.tsx) | `useCollectionDialogs` |
 | [components/library/LibraryDataProvider.tsx](../../src/components/library/LibraryDataProvider.tsx) | `useFileViewSource`, `useLibraryData`, `useRenamePdf` |
 | [components/library/LibraryImport.tsx](../../src/components/library/LibraryImport.tsx) | `useImportItems`, `useLibraryImports`, `useMenuAnchor` |
 | [components/library/LibraryList.tsx](../../src/components/library/LibraryList.tsx) | `useSortHeading` |
 | [components/library/LibraryViewControls.tsx](../../src/components/library/LibraryViewControls.tsx) | `useLayoutPreference` |
 | [components/library/useCanvasGroups.ts](../../src/components/library/useCanvasGroups.ts) | `useCanvasGroups` |
+| [components/library/useCatalog.ts](../../src/components/library/useCatalog.ts) | `useCatalog`, `useCatalogActions`, `useCatalogRows` |
 | [components/library/useGalleryCollections.ts](../../src/components/library/useGalleryCollections.ts) | `useGalleryCollections` |
 | [components/library/useLibraryDnd.ts](../../src/components/library/useLibraryDnd.ts) | `useLibraryDnd` |
 | [components/library/useNoteLibrary.ts](../../src/components/library/useNoteLibrary.ts) | `useNoteLibrary` |
@@ -236,6 +250,7 @@
 | [components/pdf/PdfDocumentsProvider.tsx](../../src/components/pdf/PdfDocumentsProvider.tsx) | `usePdfDocuments` |
 | [components/pdf/usePdfCollections.ts](../../src/components/pdf/usePdfCollections.ts) | `usePdfCollections` |
 | [components/pdf/usePdfLibrary.ts](../../src/components/pdf/usePdfLibrary.ts) | `usePdfLibrary` |
+| [components/settings/GallerySettings.tsx](../../src/components/settings/GallerySettings.tsx) | `useGallerySettings` |
 | [components/settings/StorageOverview.tsx](../../src/components/settings/StorageOverview.tsx) | `useStorageUsage` |
 | [components/toolbar/ToolbarProvider.tsx](../../src/components/toolbar/ToolbarProvider.tsx) | `useToolbar`, `useToolbarContribution` |
 | [components/useCollections.ts](../../src/components/useCollections.ts) | `useCollections` |

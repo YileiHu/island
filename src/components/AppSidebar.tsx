@@ -110,7 +110,7 @@ export default function AppSidebar({ header, section }: { header: ReactNode; sec
   return (
     <CollapsibleSidebar>
       {header}
-      <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
+      <div ref={scroll} className="mt-3 min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         <div ref={tree} data-sidebar-tree="" className="flex min-h-full flex-col" onKeyDown={event => navigateTree(event, scroll.current)}>
           <GrowthSidebar active={section === "growth"} />
           <LibrarySidebar active={section === "library"} />

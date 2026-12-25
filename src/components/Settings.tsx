@@ -20,7 +20,7 @@ import Breadcrumbs from "./Breadcrumbs";
 import NavItem from "./NavItem";
 import { SidebarNavigation, SidebarSectionHeading } from "./Sidebar";
 import ConfirmDialog from "./ConfirmDialog";
-import { SectionHeader, SettingRow } from "./settings/controls";
+import { SettingRow } from "./settings/controls";
 import GeneralSection from "./settings/GeneralSection";
 import VaultsSection from "./settings/VaultsSection";
 import EditorSection from "./settings/EditorSection";
@@ -173,10 +173,7 @@ export default function Settings({ toolbarScope, trailing, target, visible }: Sy
         <div className="mx-auto max-w-3xl">
           {category === "general" && <GeneralSection />}
           {category === "vaults" && (
-            <div>
-              <SectionHeader title={t["settings.catLibrary"]} description={t["storage.desc"]} />
-              <VaultsSection visible={visible} onSaved={flashSaved} />
-            </div>
+            <VaultsSection visible={visible} onSaved={flashSaved} />
           )}
           {category === "editor" && <EditorSection />}
           {category === "appearance" && <AppearanceSection />}

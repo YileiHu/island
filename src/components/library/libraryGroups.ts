@@ -1,3 +1,4 @@
+import type { CatalogNode } from "../../shared/models";
 import type { CollectionData } from "../collectionTypes";
 import type { PdfCollectionData } from "../pdf/types";
 
@@ -22,6 +23,17 @@ export function toNoteCollectionGroups(collections: CollectionData[]): LibraryGr
     count: collection.notePaths.length
       + (collection.groups?.reduce((sum, group) => sum + group.notePaths.length, 0) ?? 0),
     source: collection,
+  }));
+}
+
+export function toCanvasCollectionGroups(nodes: CatalogNode[]): LibraryGroup<CatalogNode>[] {
+  return nodes.filter((node) => !node.parentId).map((node) => ({
+    id: node.id,
+    name: node.name,
+    icon: node.icon,
+    color: node.color,
+    count: node.count,
+    source: node,
   }));
 }
 

@@ -1,9 +1,18 @@
 import { normalizePath } from "../../lib/paths";
 
-export type { PdfDocument, PdfCollectionData, PdfCollectionsFile } from "../../shared/models";
+export type { PdfDocument, PdfCollectionData } from "../../shared/models";
 
 export type PdfSort = "title" | "added" | "modified" | "pages" | "bytes";
 export type PdfSortDir = "asc" | "desc";
+
+// Natural order per field: titles read A→Z, dates and sizes read newest/largest first.
+export const PDF_SORT_DIRECTION: Record<PdfSort, PdfSortDir> = {
+  title: "asc",
+  added: "desc",
+  modified: "desc",
+  pages: "desc",
+  bytes: "desc",
+};
 
 // Collection paths are repo-relative with forward slashes; comparisons are
 // case-insensitive because Windows paths are.

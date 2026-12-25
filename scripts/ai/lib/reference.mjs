@@ -324,9 +324,9 @@ function dedent(text) {
   return lines.map((line) => line.slice(min)).join("\n").trim();
 }
 
-export function parseDatabase(text = read(SOURCES.database)) {
+export function parseDatabase(text = read(SOURCES.database) + "\n" + read("electron/library/schema.ts")) {
   const tables = [];
-  const tableRe = /CREATE TABLE IF NOT EXISTS\s+(\w+)/g;
+  const tableRe = /CREATE TABLE (?:IF NOT EXISTS )?\s*(\w+)/g;
   for (const match of text.matchAll(tableRe)) {
     const open = text.indexOf("(", match.index + match[0].length);
     const end = matchBracket(text, open);
@@ -338,7 +338,7 @@ export function parseDatabase(text = read(SOURCES.database)) {
   }
 
   const indexes = [...text.matchAll(
-    /CREATE INDEX IF NOT EXISTS\s+(\w+)\s+ON\s+(\w+)\s*\(([^)]*)\)/g,
+    /CREATE (?:UNIQUE )?INDEX (?:IF NOT EXISTS )?\s*(\w+)\s+ON\s+(\w+)\s*\(([^;]*)\);/g,
   )].map((m) => ({ name: m[1], table: m[2], columns: m[3].replace(/\s+/g, " ").trim() }));
 
   const alterations = [];
@@ -540,7 +540,7 @@ export function generateSettings(data) {
 export function generateDatabase(data) {
   const { database } = data;
   const lines = [];
-  lines.push(BANNER("`electron/database.ts`"));
+  lines.push(BANNER("`electron/database.ts` and `electron/library/schema.ts`"));
   lines.push("# 数据库参考");
   lines.push("");
   lines.push(

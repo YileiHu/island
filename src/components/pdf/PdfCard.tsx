@@ -13,7 +13,7 @@ import { useDragClickGuard } from "../../lib/useDragClickGuard";
 import { useReaderState } from "../../lib/pdfReaderState";
 import CollectionLabel from "../CollectionLabel";
 import type { MenuItem } from "../ContextMenu";
-import { CoverSelection, SELECTED_COVER_CLASSES } from "../SelectionCheck";
+import { CARD_FOCUS_CLASSES, CoverSelection, SELECTED_COVER_CLASSES } from "../SelectionCheck";
 import OpenDocumentBadge from "../OpenDocumentBadge";
 import { makePdfDoc, pdfDocId } from "../../lib/workspace/types";
 import PdfCover from "./PdfCover";
@@ -21,6 +21,7 @@ import { formatFileSize } from "../../lib/format";
 import { type PdfCollectionData, type PdfDocument } from "./types";
 
 interface Props {
+  origin?: string;
   listCells?: (render: (key: "progress" | "pages" | "bytes" | "modified" | "collection") => React.ReactNode) => React.ReactNode;
   display: { scale: number; pages: boolean; modified: boolean; bytes: boolean; labels: boolean };
   doc: PdfDocument;
@@ -29,6 +30,8 @@ interface Props {
   activeCollection: PdfCollectionData | null;
   selecting: boolean;
   selected: boolean;
+  /** Filtered results keep their order stable; dragging would change ownership. */
+  dragDisabled?: boolean;
   selectionEdge?: SelectionEdge;
   onOpen: () => void;
   onToggleSelect: (event: { shiftKey: boolean }) => void;
@@ -40,12 +43,13 @@ interface Props {
 }
 
 export default function PdfCard({
-  listCells, display, doc,
+  listCells, display, doc, origin,
   collections,
   memberCollections,
   activeCollection,
   selecting,
   selected,
+  dragDisabled = false,
   selectionEdge,
   onOpen,
   onToggleSelect,
@@ -64,7 +68,7 @@ export default function PdfCard({
   const { setNodeRef, attributes, listeners, isDragging } = useDraggable({
     id: `pdfdoc-${doc.id}`,
     data: { kind: "pdf-doc", id: doc.id, relPath: doc.relPath },
-    disabled: selecting,
+    disabled: selecting || dragDisabled,
   });
   const clickGuard = useDragClickGuard(isDragging);
 
@@ -73,7 +77,7 @@ export default function PdfCard({
     const items = collectionMenuItems(t, {
       collections, owners: memberCollections, activeId: activeCollection?.id,
       move: onMoveToCollection,
-      remove: memberCollections.length ? onRemoveFromCollection : undefined,
+      remove: activeCollection && memberCollections.length ? onRemoveFromCollection : undefined,
     });
     return menuGroups(navigation, [
       renameMenuItem(t, onRename), ...items,
@@ -142,14 +146,14 @@ export default function PdfCard({
       aria-pressed={selecting ? selected : undefined}
       aria-disabled={false}
       onKeyDown={(event) => {
-        if (event.key === "Enter" || (selecting && event.key === " ")) {
+        if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          if (!event.repeat) activate(event);
+          if (!event.repeat && !event.nativeEvent.isComposing) activate(event);
         } else {
           listeners?.onKeyDown?.(event);
         }
       }}
-      className={`group relative cursor-pointer select-none rounded-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${isDragging ? "opacity-40" : ""}`}
+      className={`group relative cursor-pointer select-none rounded-control ${CARD_FOCUS_CLASSES} ${isDragging ? "opacity-40" : ""}`}
       onClick={activate}
       onContextMenu={(e) => onContextMenu(e, menuItems())}
     >
@@ -164,10 +168,15 @@ export default function PdfCard({
       </div>
 
       <div className="mt-3 px-1">
-        <div className="line-clamp-2 h-[2.8em] break-words text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">
+        <div data-tooltip={doc.title} className="line-clamp-2 h-[2.8em] break-words text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">
           {doc.title}
         </div>
-        {metadata && <div className="mt-1 truncate text-caption tabular-nums text-tertiary">{metadata}</div>}
+        {(metadata || origin) && (
+          <div className="mt-1 flex items-center gap-2 text-caption tabular-nums text-tertiary">
+            {metadata && <span className="min-w-0 truncate">{metadata}</span>}
+            {origin && <span className="min-w-0 truncate" data-tooltip={origin}>{origin}</span>}
+          </div>
+        )}
         <div className="mt-1">
           {label}
           {page > 1 && (

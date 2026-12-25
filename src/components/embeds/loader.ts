@@ -20,7 +20,7 @@ export type EmbedLoadResult =
   | { status: "loading" }
   | { status: "ready"; data: EmbedData }
   | { status: "missing" }
-  | { status: "corrupt" }
+  | { status: "corrupt"; unsupported?: boolean }
   | { status: "error" };
 
 interface CachedDoc {
@@ -69,6 +69,7 @@ function wireInvalidation(): void {
     notify();
   });
   // Vault rescans mean note files may have been added, renamed or deleted
+  window.desktop.onCatalogChanged(()=>{canvasDocCache.clear();notify();});
   window.desktop.onVaultUpdated(notify);
   window.desktop.onPdfUpdated(notify);
 }
@@ -102,7 +103,7 @@ export async function loadCanvasFile(file: ResolvedFileObject): Promise<EmbedLoa
       try {
         const content = await window.desktop.readCanvas(file.path);
         const parsed = parseCanvas(content.json);
-        if (parsed.corrupt) return { status: "corrupt" };
+        if (parsed.corrupt) return { status: "corrupt", unsupported: parsed.unsupported };
         return {
           status: "ready",
           data: { kind: "canvas", title: content.title || file.title, doc: parsed.doc },

@@ -68,22 +68,23 @@
 | 多选 | `useMultiSelect`（`src/lib/`，选择态/hook）、`SelectModeButton`（工具栏开关）、`SelectionCheck`（行/卡勾选块，纯展示）、`BatchActionBar`（通用批量条，见「多选」） |
 | 空/载入 | `EmptyState`、`DashedCard`（统一虚线占位：`shape="control"` 用于行 / 槽，`shape="card"` 用于卡片；传 `onClick` 时渲染真实按钮并带 hover / focus；虚线由 SVG 描边绘制，固定 6px 实 / 4px 空、颜色 `strong/60`，不填底色，hover 加深；挑战过程 / 复盘空块、添加行 / 添加卡与 `TagInput` 空槽共用）、`Skeleton` / `SkeletonRows`、`Spinner` |
 | 结构 | `Sidebar`、`CollapsibleSidebar`、`Collapse`（0fr/1fr 网格折叠，`axis="cols"` 横向）、`FlipList`（短列表 FLIP，行带 `data-flip-id`）、`ScrollFade`（仅 Modal 正文区的边缘渐隐，配 `useScrollEdges`）、`SectionCard`、`ImageGallery`（水平图片条：原生横向滚动条；单张铺满，多张滑动；可选 `onImageClick` 点击放大）、`ImageViewer`（全幅图片查看器，见「覆盖层」） |
-| 标题装饰 | `DiamondRule`（渐隐细线 + 末端菱形，`mirror` 镜像；成对 `<DiamondRule /><DiamondRule mirror />` 得到居中对称分界线，单侧 `mirror` 可接在标题后向右渐隐）、`ChapterMark`（展示标题前的强调色菱形）。设置 `SectionHeader`、更新公告与养成标题共用。 |
+| 标题装饰 | `DiamondRule` 渐隐线配菱形，左右用默认与 mirror。标题前用 `ChapterMark`。设置、公告、养成共用。 |
 | 展示标题 | `DisplayTitle`（Cinzel + 思源宋体，`tier` 分 `s` / `l` / `xl`，带字形柔光；养成标题与更新公告版本号共用，`glowColor` 跟随场景）。样式常量在 `src/lib/displayTitle.ts`。 |
-| 图库连接 | `GalleryConnectionActions` 与 `useGalleryConnection` 共用新建、打开、重连、定位、切换的按钮与反馈。`GalleryTask` 处理导入。PDF/图库共用 `ImportMenu`、`ImportProgress`、`LibraryViewControls`、`LibraryScale`。设置内复用 `DirectoryActions`、`BackupGuide`。 |
+| 图库连接 | `GalleryConnectionActions`、`useGalleryConnection` 管连接，`GalleryTask` 管导入。与 PDF 共用 `ImportMenu`、`ImportProgress`、`LibraryViewControls`、`LibraryScale`、`DirectoryActions`、`BackupGuide`。 |
 | 对象信息 | 资源与任务共用 `ObjectInfoDialog`、`ObjectFieldGrid`、`ObjectFacts` 和 `ObjectRelationsPanel`。 |
 | 对象选择 | `ObjectPicker` 共用搜索、分类和键盘导航，命令限全局模式。`ObjectCard` 复用笔记卡片，`CanvasMiniature` 共用白板缩略图，`EdgeEnds` 共用连线端点。 |
+| 图库选择 | `MediaPickerGrid` 按容器分页，共用 `PageControls`、`MonthJump`。 |
 | 正文引用 | `ObjectReferences` 共用读写展示，右键切换或移除。无根字段开启 `allowObjects`。`ToolbarPropertiesButton` 统一打开属性，行右键解绑。挑战参考用 `RelatedCard`、`RelationRow` 和 `filesOnly`。 |
 | 全局搜索 | `ObjectPickerModal` 复用 `Modal`、`SearchInput` 和 `SearchResultRow`。类型用 `NavItem`，正文不足 600px 用分组 `SelectButton`。库内筛选用 `AppToolbar` 的 `search`。 |
-| 资料库/复合 | `CollectionDetail`、`DragPreview` |
+| 资料库/复合 | `CollectionDetail`、`DragPreview`。异常页使用 `CatalogIssues`、`MaintenanceReport`、`DataIssueIndicator`、`DataIssueDetails`。 |
 | 搜索结果行 | `SearchResultRow` 复用 `ItemRow` 和 `SearchHighlight` 展示图标、标题、路径或摘要，主题色高亮字面命中。全局搜索与白板目标选择共用 `useSearchNavigation` 处理分类切换、方向键与回车。 |
 | 滑杆 | `Slider` 拖动预览，释放提交。设置页由 `settings/controls` 继续导出。 |
 
 - `SelectButton iconOnly` 收起仅显图标，菜单按内容定宽。
-- **选值一律 `SelectButton`**：不要用 `Button` + `DropdownMenu` 手拼下拉；`DropdownMenu` 只做自定义动作 / 排序菜单，允许使用它的文件登记在 `scripts/ai/lib/reuse.mjs`，新文件会被 `docs:check` 拦下。
-- **`SectionCard` 的标题与底色**：外框用 `rounded-control`，44px 标题栏用 `--font-display`，计数保留界面字体。`tintColor` 默认只染标题栏，右侧铺 6% 透明度的枝叶纹，位置不随标题长度变化。无配色时无纹样。`tintScope="full"` 用于整卡淡色摘要，`showHeader={false}` 隐藏标题栏。`accent` 仍用于单卡激活强调。
-- `SegmentedToggle` 放在卡片外，卡片标题栏与正文均禁用。用 `label` 常显筛选范围，文字混合主题强调色与弱化文字色。全页独立筛选优先使用工具栏的 `trailing` 槽位，搜索范围紧邻搜索框，区块筛选放在相应列表上方的卡片外区域。`SegmentedToggle` 与 `ChipTabs` 的选中色块在选项间滑动，减少动态效果时立即定位。
-- `DropdownMenu` / `SelectButton` 的菜单由 `DropdownMenu` 按视口剩余高度自动封顶并滚动（与 `ContextMenu` 同一套「放得下→翻转→两侧都不够→取空间大的一侧滚动」逻辑）；长选项用 `min-w-0 break-words` 换行，调用点不要手写 `max-h-*` / `truncate`。`matchWidth` 时菜单宽度跟随触发器；菜单项由 `DropdownMenuItem` 统一行高。
+- **选值一律 `SelectButton`**（多选用 `multiple` + `values` / `onChangeMany`，菜单展开并打勾，`emptyLabel` 清空）：不要用 `Button` + `DropdownMenu` 手拼下拉；`DropdownMenu` 只做自定义动作 / 排序菜单，允许文件登记在 `scripts/ai/lib/reuse.mjs`，新文件会被 `docs:check` 拦下。
+- **`SectionCard` 的标题与底色**：外框用 `rounded-control`，44px 标题栏用 `--font-display`，计数保留界面字体。`tintColor` 默认只染标题栏，右侧铺 6% 透明度枝叶纹，不随标题长度变化；无配色无纹样。`tintScope="full"` 用于整卡淡色摘要，`showHeader={false}` 隐藏标题栏。`accent` 仍用于单卡激活强调。
+- `SegmentedToggle` 放在卡片外，卡片标题栏与正文均禁用。用 `label` 常显筛选范围，文字混合主题强调色与弱化文字色。全页独立筛选优先放工具栏 `trailing` 槽位，搜索范围紧邻搜索框，区块筛选放在相应列表上方的卡片外区域。`SegmentedToggle` 与 `ChipTabs` 的选中色块在选项间滑动，减少动态效果时立即定位。
+- `DropdownMenu` / `SelectButton` 的菜单由 `DropdownMenu` 按视口剩余高度封顶并滚动（与 `ContextMenu` 同一套「放得下→翻转→两侧都不够→取空间大的一侧滚动」逻辑）；长选项用 `min-w-0 break-words` 换行，调用点不要手写 `max-h-*` / `truncate`。`matchWidth` 时菜单宽度跟随触发器；菜单项由 `DropdownMenuItem` 统一行高。
 
 ### Modal 的三种容器
 
@@ -235,11 +236,11 @@
 | 颜色选择 | `ColorSwatchPicker` / `buildColorMenuItem` |
 | 悬浮提示 | 每窗一个 `TooltipLayer`，复用 `FloatingTooltip`。Button 用 `title`，DOM 仅用 `data-tooltip`，快捷键用 `shortcutTitle`。图表自行定位。 |
 
-- 弹窗页脚右对齐，取消在左，确认或保存在右，辅助动作靠左。Tab 在当前层可见控件间循环，输入法选词时 Enter 不触发表单提交。长文阅读列上限 800px。`Modal` 默认**垂直居中**；`position="top"` 只作为显式特例保留，新增弹窗不要依赖默认值碰运气。
-- `Modal` 支持 `headerActions`：只放**非破坏性图标动作**（如打开链接、编辑），显示在标题右侧、关闭按钮之前；标题单行截断。内容区不要重复这些动作，也不要把删除放进 `headerActions`（内容 modal 不放删除，删除走触发行的右键菜单）。
-- **内容 modal 不放删除入口**：查看 / 编辑 / 详情 / 表单弹窗内不得直接放删除按钮、删除图标或 footer `ghost-danger`；删除入口放在打开它的行 / 卡片的右键 `menuItems`（`danger: true`），最终确认走 `ConfirmDialog`。`ConfirmDialog` 自身是确认层，不受此限；modal 内的子项列表（如证据行）同样用右键菜单。
-- `Modal` 共用 `src/lib/modalStack.ts` 的对话框栈：**Esc 只关最上层**，下层自动 `inert` / `aria-hidden`，z-index 按栈深递增（仍低于菜单 `z-menu` 与 `toast`）。新增弹窗直接用 `Modal` 即可，不要再手写 document 级 Esc 或层级判断。
-- 叠层时保留下层遮罩，上层遮罩照常 `motion-overlay` 淡入、`motion-exit` 淡出：背景会从一层约 60% 平滑压到两层约 84%（三层更暗），用更暗的背景换过渡，不会出现“先亮一下再压暗”。
+- 弹窗页脚右对齐，取消在左，确认或保存在右，辅助动作靠左。**右上角已有叉号，页脚不重复放「关闭」**（纯展示或单主操作只留主操作，防误关流程才留「取消」）。Tab 在当前层可见控件间循环，输入法选词时 Enter 不触发表单提交。长文阅读列上限 800px。`Modal` 默认**垂直居中**；`position="top"` 只作为显式特例保留，新增弹窗勿依赖默认值。
+- `Modal` 支持 `headerActions`：只放**非破坏性图标动作**（如打开链接、编辑），显示在标题右侧、关闭前；标题单行截断。内容区不要重复这些动作；删除不放 `headerActions`（见下条）。
+- **内容 modal 不放删除入口**：查看 / 编辑 / 详情 / 表单弹窗内不得直接放删除按钮、删除图标或 footer `ghost-danger`；删除入口放打开它的行 / 卡片右键 `menuItems`（`danger: true`），最终确认走 `ConfirmDialog`。`ConfirmDialog` 自身是确认层，不受此限；modal 内的子项列表（如证据行）同样用右键菜单。
+- `Modal` 共用 `src/lib/modalStack.ts` 的对话框栈：**Esc 只关最上层**，下层自动 `inert` / `aria-hidden`，z-index 按栈深递增（仍低于菜单 `z-menu` 与 `toast`）。新增弹窗直接用 `Modal`，不要再手写 document 级 Esc 或层级判断。
+- 叠层时保留下层遮罩，上层遮罩照常 `motion-overlay` 淡入、`motion-exit` 淡出：背景会从一层约 60% 平滑压到两层约 84%（三层更暗），用更暗背景换过渡，不会出现“先亮后暗”。
 - 菜单/右键菜单/下拉属于轻层，不进入 Modal 栈；它们继续用 capture 阶段处理 Esc，以便先于底层 Modal 关闭。
 
 浮层需要时 `createPortal` 到 `document.body`；不要自己算 fixed 坐标。
@@ -272,7 +273,7 @@
 - **设置**：先在 `src/shared/settings.ts` 注册，再 `useSettings().values/set/reset`；UI 放 `components/settings/<Section>.tsx`。
 - **Toast**：`useToast()(msg, "error" | { type?, action?, duration? })`；写操作失败必须提示；可撤销操作用 `action`（约 5 秒）。
 - **快捷键**：在 `src/shared/shortcuts.ts` 注册动作，`useGlobalShortcuts` 分发；同时在 `ShortcutsSection.tsx` 加一行。
-- **拖拽**：一律 dnd-kit；同列表排序 `SortableList`（`direction="vertical" | "horizontal"`，横向用于可滚动图片条、标签栏等）；拖拽遮罩默认用 `DragPreview` 行样式，胶囊条传 `overlayShape="pill"`、图片瓦片传 `"card"`（卡圆角 + 裁剪），遮罩的布局 class 走 `overlayClassName`，`dropAnimation={false}` 可关闭回落动画；跨区 `DndContext` + `SortableContext`；点击与拖拽共存加 `useDragClickGuard`。
+- **拖拽**：一律 dnd-kit；同列表排序 `SortableList`（`direction="vertical" | "horizontal"`，横向用于可滚动图片条、标签栏）；拖拽遮罩默认用 `DragPreview` 行样式，胶囊条 `overlayShape="pill"`、图片瓦片 `"card"`（卡圆角 + 裁剪），布局 class 走 `overlayClassName`，`dropAnimation={false}` 关回落动画；跨区 `DndContext` + `SortableContext`；点击与拖拽共存加 `useDragClickGuard`。资料库拖放高亮、选中封面与焦点环复用 `SelectionCheck.tsx` 的 `DROP_TARGET_CLASSES` / `DROP_TARGET_INSET_CLASSES` / `SELECTED_COVER_CLASSES` / `CARD_FOCUS_CLASSES`。
 - **资料库收藏集**：笔记 / PDF都只能属于一个收藏集（否则未分组）；文案与批量动作统一为「移动到收藏集 / 移出收藏集 / 删除」，不要出现「加入收藏集」。新增来源必须同时做读取归一化与写入移动语义。
 - `RetryNotice` 用于局部读取或刷新失败，说明哪部分内容受影响并提供重试。首载整页失败用 `EmptyState` 配合重试按钮。异步列表首载 `Skeleton`；空态 `EmptyState`；刷新保留旧数据。
 - **i18n**：`useT()` + `i18n/zh.ts` / `en.ts` 双份；参数用 `.replace("{count}", …)`；禁止硬编码界面文字。

@@ -1,3 +1,5 @@
+import {useLibraryData} from "./LibraryDataProvider";
+import {useCatalogActions} from "./useCatalog";
 import type { useGalleryCollections } from "./useGalleryCollections";
 import { useCallback, useState } from "react";
 import {
@@ -23,7 +25,9 @@ export type LibraryDragState =
   | { kind: "note-collection"; collection: CollectionData }
   | { kind: "pdf-doc"; title: string }
   | { kind: "pdf-collection"; collection: PdfCollectionData }
+  | { kind: "canvas-file"; title: string }
   | { kind: "gallery-collection"; collection: GalleryCategory }
+  | { kind: "canvas-collection"; collection: { name: string; icon?: string; color?: string; count: number } }
   | null;
 
 interface Params {
@@ -37,6 +41,9 @@ interface Params {
 export function useLibraryDnd({ gallery, note, pdfDocuments, pdfCols }: Params) {
   const { t } = useT();
   const showToast = useToast();
+  const {catalog}=useLibraryData();
+  const pdf=catalog.source("pdf"), canvas=catalog.source("canvas");
+  const pdfActions=useCatalogActions(pdf),boardActions=useCatalogActions(canvas);
   const [drag, setDrag] = useState<LibraryDragState>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -44,7 +51,12 @@ export function useLibraryDnd({ gallery, note, pdfDocuments, pdfCols }: Params) 
 
   const collisionDetection = useCallback<CollisionDetection>((args) => {
     const kind = args.active.data.current?.kind;
-    if (kind === "note" || kind === "pdf-doc") return pointerWithin(args);
+    if(kind==="canvas-file" || kind==="pdf-doc") {
+      const target=kind==="canvas-file"?"canvas-target":"pdf-target";
+      return pointerWithin({...args,droppableContainers:args.droppableContainers.filter(x=>
+        x.data.current?.kind===target || (kind==="pdf-doc" && x.data.current?.kind==="pdf-collection"))});
+    }
+    if(kind==="note")return pointerWithin(args);
     return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter(
       container => container.data.current?.kind === kind,
     ) });
@@ -61,12 +73,19 @@ export function useLibraryDnd({ gallery, note, pdfDocuments, pdfCols }: Params) 
     } else if (data?.kind === "pdf-doc") {
       const doc = pdfDocuments.find((entry) => entry.id === data.id);
       if (doc) setDrag({ kind: "pdf-doc", title: doc.title });
+    } else if (data?.kind === "canvas-file") {
+      setDrag({ kind: "canvas-file", title: String(data.title ?? "") });
     } else if (data?.kind === "gallery-collection") {
       const collection = gallery.collections.find(entry => entry.id === data.id);
       if (collection) setDrag({ kind: "gallery-collection", collection });
     } else if (data?.kind === "pdf-collection") {
       const collection = pdfCols.collections.find((entry) => entry.id === data.id);
       if (collection) setDrag({ kind: "pdf-collection", collection });
+    } else if (data?.kind === "canvas-collection") {
+      const node = canvas?.nodes.find((entry) => entry.id === data.id && !entry.parentId);
+      if (node) setDrag({ kind: "canvas-collection", collection: {
+        name: node.name, icon: node.icon, color: node.color, count: node.count,
+      } });
     }
   };
 
@@ -90,14 +109,17 @@ export function useLibraryDnd({ gallery, note, pdfDocuments, pdfCols }: Params) 
       if (from !== -1 && to !== -1) note.handleReorderCollections(from, to);
       return;
     }
-    if (data?.kind === "pdf-doc") {
-      if (!overId.startsWith("pdfcoll-")) return;
-      const doc = pdfDocuments.find((entry) => entry.id === data.id);
-      const collection = pdfCols.collections.find((entry) => entry.id === overId.slice(8));
-      if (doc && collection) {
-        pdfCols.movePaths(collection.id, [doc.relPath]);
-        showToast(t["collections.moved"].replace("{name}", collection.name));
-      }
+    if(data?.kind==="pdf-doc" || data?.kind==="canvas-file") {
+      const board=data.kind==="canvas-file";
+      const source=board?canvas:pdf;
+      const relative=board?data.relative:data.relPath;
+      const node=over.data.current?.node??(overId.startsWith("pdfcoll-")?overId.slice(8):undefined);
+      if(!source || !node || !relative || !source.nodes.some(x=>x.id===node))return;
+      void window.desktop.catalogList({repoId:source.repoId,relative}).then(async page=>{
+        const row=page.rows[0];
+        if(!row || row.availability!=="present")throw Error("STALE");
+        await (board?boardActions:pdfActions).run("move",[row],{node});
+      }).catch(()=>showToast(t["maintenance.stale"],"error"));
       return;
     }
     if (data?.kind === "pdf-collection" || data?.kind === "gallery-collection") {
@@ -107,6 +129,19 @@ export function useLibraryDnd({ gallery, note, pdfDocuments, pdfCols }: Params) 
       const from = store.collections.findIndex(entry => prefix + entry.id === active.id);
       const to = store.collections.findIndex(entry => prefix + entry.id === overId);
       if (from !== -1 && to !== -1) store.reorderCollections(from, to);
+      return;
+    }
+    if (data?.kind === "canvas-collection") {
+      const prefix = "canvascoll-";
+      if (!overId.startsWith(prefix) || active.id === over.id) return;
+      const ids = (canvas?.nodes ?? []).filter(entry => !entry.parentId).map(entry => entry.id);
+      const from = ids.indexOf(String(data.id));
+      const to = ids.indexOf(overId.slice(prefix.length));
+      if (from === -1 || to === -1 || from === to) return;
+      const next = [...ids];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      void boardActions.run("reorder", [], { order: next });
     }
   };
 

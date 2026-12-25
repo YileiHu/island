@@ -143,6 +143,7 @@ export interface CanvasDoc {
 }
 
 export interface ParseResult {
+  unsupported?: boolean;
   doc: CanvasDoc;
   corrupt: boolean;
 }
@@ -448,6 +449,9 @@ export function parseCanvas(json: string): ParseResult {
     return { doc: createCanvasDoc(), corrupt: true };
   }
   const obj = raw as Record<string, unknown>;
+  if (obj.kind === "canvas" && typeof obj.version === "number" && obj.version !== CANVAS_VERSION) {
+    return { doc: createCanvasDoc(), corrupt: true, unsupported: true };
+  }
   if (obj.version !== CANVAS_VERSION || obj.kind !== "canvas" || !Array.isArray(obj.nodes)) {
     return { doc: createCanvasDoc(), corrupt: true };
   }

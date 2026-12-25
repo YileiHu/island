@@ -94,7 +94,7 @@ export function SidebarSection({ section, label, current, children, menu = [] }:
       aria-label={label}
       className="shrink-0 [&+nav]:mt-3"
     >
-      <div className="sticky top-0 z-10 rounded-control bg-[var(--sidebar-bg-top)]">
+      <div className="sticky top-0 z-10 bg-[var(--sidebar-bg-top)]">
         <SidebarSectionHeading
           current={current}
           label={label}

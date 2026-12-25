@@ -39,7 +39,7 @@
 |---|---|---|
 | 白板 / 思维导图 | `canvas` / `CanvasDoc` | `src/lib/canvas/model.ts` |
 | 白板库 | `useCanvasLibrary` / `CanvasLibraryContent` | `src/components/library/CanvasLibraryContent.tsx` |
-| 白板库分组 | `CanvasGroupsFile` / `CanvasGroup`（`shared/models.ts`） | `.vault-meta/canvas-groups.json`、`src/components/library/useCanvasGroups.ts` |
+| 白板库分组 | `CatalogNode`（`shared/models.ts`） | `library:summary`、`src/components/library/useCanvasGroups.ts`、`src/lib/useCatalogOrganization.ts` |
 | 画布内部容器 | `CanvasGroup`（`lib/canvas/model.ts`） | `src/lib/canvas/model.ts`、`src/components/canvas/nodes/GroupNode.tsx` |
 | 卡片 / 节点 | `CanvasNode` / `BoardNode` | `src/lib/canvas/model.ts`、`src/components/canvas/nodes/BoardNode.tsx` |
 | 连线 | `CanvasEdge` / `ArrowEdge` | `src/components/canvas/edges/ArrowEdge.tsx` |

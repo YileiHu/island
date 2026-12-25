@@ -37,7 +37,7 @@ export class GalleryPreviews {
   constructor(private gallery: Gallery) {}
 
   async play(view: string, id: string) {
-    const item = this.gallery.resource(view, id);
+      const item = this.gallery.resource(view, id);
     if ((item.kind !== "video" && item.kind !== "audio") || !types.get(item.format)?.startsWith(item.kind + "/") || await shell.openPath(item.file))
       throw Error("PLAYER_FAILED");
     return {};
@@ -147,6 +147,7 @@ export class GalleryPreviews {
       const [, mode, tier, id] = parts;
       const size = tier ? galleryThumbnailSizes.find(value => String(value) === tier) : 360;
       if (!size || (tier && mode !== "thumb")) throw Error("INVALID_URL");
+      await this.gallery.verify(url.hostname, id, mode === "thumb");
       const item = this.gallery.resource(url.hostname, id, mode === "thumb");
       const mime = types.get(item.format);
       if (!mime) throw Error("INVALID_TYPE");

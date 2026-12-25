@@ -30,7 +30,7 @@ export async function copyLibrary(root: DataRoot, source: string, target: string
           pathKey(fs.realpathSync.native(file)) !== pathKey(file)) throw new Error("UNSAFE_IMPORT");
       // A material copy owns new objects. Only whole-root copies preserve identity.
       if (path.basename(dir).toLowerCase() === ".vault-meta"
-        && /^(object-links|whiteboard-identities|note-identities)\.json$/i.test(entry.name)) continue;
+        && /^(collections|object-links|whiteboard-identities|note-identities)\.json$/i.test(entry.name)) continue;
       const output = path.join(dest, entry.name);
       root.relative(output);
       if (entry.isDirectory()) {
@@ -97,11 +97,13 @@ export async function preparePdfSources(root: DataRoot, sources: string[]) {
   return files;
 }
 
-export async function copyPdfs(root: DataRoot, sources: Awaited<ReturnType<typeof preparePdfSources>>, progress: (processed: number) => void) {
+export async function copyPdfs(root: DataRoot, sources: Awaited<ReturnType<typeof preparePdfSources>>, progress: (processed: number) => void,
+  valid:()=>boolean,reserved:(file:string)=>boolean) {
   let processed = 0;
   const imported: string[] = [];
   for (const { file, stat } of sources) {
     root.check();
+    if(!valid())break;
     try {
       const current = sourceStat(file, [root.root]);
       if (current.dev !== stat.dev || current.ino !== stat.ino || current.size !== stat.size ||
@@ -109,7 +111,7 @@ export async function copyPdfs(root: DataRoot, sources: Awaited<ReturnType<typeo
       const { name, ext } = path.parse(file);
       let n = 1;
       let target = root.resolve("PDFs/" + path.basename(file));
-      while (fs.existsSync(target)) target = root.resolve("PDFs/" + name + " " + (++n) + ext);
+      while (fs.existsSync(target) || reserved(target)) target = root.resolve("PDFs/" + name + " " + (++n) + ext);
       await fs.promises.copyFile(file, target, fs.constants.COPYFILE_EXCL);
       imported.push(path.basename(target));
     } catch (error) {

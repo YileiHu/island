@@ -1,6 +1,7 @@
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Eraser, FileImage } from "lucide-react";
+import DataIssueIndicator from "../DataIssueIndicator";
+import { Eraser } from "lucide-react";
 import { useT } from "../../i18n";
 import { formatFileSize } from "../../lib/format";
 import { normalizePath } from "../../lib/paths";
@@ -191,7 +192,7 @@ export default function AttachmentCleanupModal({ open, vaults, onClose, onTrashe
                 {vault.files.map((file) => (
                   <ItemRow
                     key={file.path}
-                    leading={<span className="flex-shrink-0 text-muted"><FileImage size={14} /></span>}
+                    meta={<DataIssueIndicator reason="unreferenced" />}
                     title={file.name}
                     tooltip={file.relPath}
                     trailing={

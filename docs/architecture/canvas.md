@@ -8,7 +8,7 @@
 
 - 修改白板 JSON 格式、版本校验、保存或冲突处理。
 - 修改画布交互：选择、拖动、容器、连线、对齐、撤销。
-- 修改资料库「白板」视图、收藏集与置顶。
+- 修改资料库「白板」视图、收藏集与内容区分组。
 - 修改笔记里的白板嵌入预览。
 - 修改白板设置或卡片预设。
 
@@ -51,7 +51,7 @@
 ### 时间戳与保存冲突
 
 - `CanvasFile.modifiedAt` / `CanvasContent.modifiedAt` 仅用作冲突令牌。工具栏 `SaveStatus` 展示本地写入进度与成功时间。
-- `canvas:save` 的 `expectedModifiedAt` 为 `null` 表示强制覆盖；否则与磁盘 mtime 比较，差值超过 0.5ms 就返回 `{ conflict: true, modifiedAt }`，不写入。
+- `canvas:save` 的 `expectedModifiedAt` 为 `null` 表示强制覆盖；否则校验读取凭据并与磁盘 mtime 比较，差值超过 0.5ms 就返回 `{ conflict: true, modifiedAt }`，不写入。
 - 写入先落到同目录唯一临时文件再 `rename`，避免半截文件；私密库走加密写入。
 - `CanvasEditor.doSave` 成功后更新 `modifiedAtRef` 并 `notifyCanvasSaved`；失败若匹配 `CANVAS_MISSING` 进入 `missing` 状态。
 - 冲突弹窗只给两个选择：重新加载磁盘版本（丢弃本地）或覆盖保存。
@@ -64,15 +64,15 @@
 | 维度 | 白板收藏集 | 画布内部容器 |
 |---|---|---|
 | 类型 | `CanvasGroup`，`src/shared/models.ts` | `CanvasGroup`，`src/lib/canvas/model.ts` |
-| 持久化 | `.vault-meta/whiteboard-collections.json`（`CanvasGroupsFile`） | 每个白板 JSON 的 `groups` 数组 |
+| 持久化 | v5 主库登记，旧 JSON 不再读取 | 每个白板 JSON 的 `groups` 数组 |
 | 字段 | `id`、`name`、`color?`、`paths` | `id`、`name`、`color`、`moveContents`、`locked`、`x/y/width/height` |
-| 用途 | 资料库「白板」视图的侧栏收藏集，管文件归属 | 画布上的可视框，管卡片/连线布局 |
-| 操作 | `useCanvasGroups`、`CanvasLibraryContent`、`CollectionDetail` | `CanvasEditor`、`BoardFlow`、`GroupNode`、`FrameDetailPanel` |
-| 关系 | 扁平列表；一个路径最多属于一个收藏集 | 纯几何包含；不嵌套，也没有父子字段 |
+| 用途 | 资料库「白板」视图的侧栏收藏集与内容区二级分组，管文件归属 | 画布上的可视框，管卡片/连线布局 |
+| 操作 | `LibraryBranch`、`CanvasLibraryContent`、`useCanvasGroups`（只读兼容） | `CanvasEditor`、`BoardFlow`、`GroupNode`、`FrameDetailPanel` |
+| 关系 | 目录节点两层（收藏集 → 分组）；一个路径最多属于一个收藏集 | 纯几何包含；不嵌套，也没有父子字段 |
 
-- 白板收藏集文件形状：`{ version: 1, groups, paths, pinned }`，`pinned` 是独立的置顶路径列表。
+- 白板收藏集 v5 存主库 `library_collections` / `library_memberships`；旧 `.vault-meta/whiteboard-collections.json` 已不读取。
 - 画布内部容器在 React Flow 里 `type: "frame"`、`zIndex: -1`、不可连线；UI 文案叫「容器」，`FrameDetailPanel` 的 `frame` 就是它。
-- 两者互不转换：重命名/删除白板收藏集不会改白板 JSON；移动/删除容器也不会改 `.vault-meta/whiteboard-collections.json`。
+- 两者互不转换：重命名/删除白板收藏集不会改白板 JSON；移动/删除容器也不会改主库归属或旧旁车。
 
 ## 模型层
 
@@ -150,7 +150,7 @@
 
 ## 资料库层
 
-白板是独立来源。侧栏仅提供入口，内容页按置顶、各分类和未分类排列 16:10 缩略图，各区按修改时间降序。置顶只显示一次，取消后恢复原分类。无分类时隐藏未分类标题。
+白板是独立来源。侧栏仅提供入口，内容页按收藏集内的各分组和未分组排列 16:10 缩略图，各区按修改时间降序。无分组时隐藏未分组标题。
 - `CanvasLibraryContent` 支持折叠、区块新增、右键分类管理、批量移动和拖放。搜索临时展开匹配区块。原有收藏集直接作为分类，`collapsed` 记录折叠区块，删除分类保留文件。
 - `canvas:changed` 通知资料库列表和嵌入缓存。保存后 `canvas:saved` 携带真实修改时间，列表只更新对应白板。打开的编辑器靠保存时的 mtime 冲突发现外部修改。
 - 资料库的 `CanvasThumbnail` 只为可见卡片读取文件，按路径和修改时间缓存最近 24 份静态预览。白板和笔记摘要合计最多并发 3 项。离屏时取消排队任务并卸载预览。
@@ -195,9 +195,9 @@
 ## 不变量与坑
 
 1. **JSON 是唯一持久化**：白板不进 SQLite，列表靠目录扫描；不要给白板加数据库索引或假设有 `id` 主键。`listCanvasFiles` 的非递归扫描意味着更深层子目录里的 JSON 不会被发现。
-2. **路径一律 vault-relative + 正斜杠**：写进 `.vault-meta/whiteboard-collections.json` 的必须是 `foo.json` 这种形式，不能是绝对路径；比较/去重先 `normalizePath`（小写）或 `toLowerCase`，否则 Windows 大小写会产生重复成员。
-3. **两个 `CanvasGroup` 不能混用**：白板收藏集有 `paths`、存在 sidecar；画布容器有坐标/锁定、存在白板 JSON。在不经过类型检查的边界（JSON、props 透传）用错会静默错。
-4. **分组不变式**：分组路径优先于根 `paths`；未分组是「全部文件 − 所有组引用」的推导结果，不是独立存储。移动前必须先 `stripFromGroups`，删除分组后成员自动回未分组。
+2. **路径一律 vault-relative + 正斜杠**：写入 `library_memberships` 的成员路径必须是 `foo.json` 这种形式，不能是绝对路径；比较/去重先 `normalizePath`（小写）或 `toLowerCase`，否则 Windows 大小写会产生重复成员。
+3. **两个 `CanvasGroup` 不能混用**：资料库白板分组是 `CatalogNode`（`library_collections` / `library_memberships`），画布内部容器 `CanvasGroup` 有坐标/锁定、存在白板 JSON。在不经过类型检查的边界（JSON、props 透传）用错会静默错。
+4. **分组不变式**：归属由 `library_memberships` 单归属维护；未分组是「全部文件 − 所有组引用」的推导结果，不是独立存储。删除分组时成员回到父收藏集根（未分组）。
 5. **容器是几何关系，不是父子关系**：卡片不记录所属容器；拖动时只在拖拽开始按「完全包含」计算跟随者。容器不能嵌套，`locked` 只锁容器自身，`moveContents` 只影响拖动。
 6. **mtime 是唯一冲突令牌**：`expectedModifiedAt` 比较有 0.5ms 容差；强制覆盖传 `null`。外部工具保留 mtime 的写入无法被检测。冲突时没有「合并」，只有重载或覆盖。
 7. **React Flow 与 `visibility:hidden` 不兼容**：节点会写内联 `visibility: visible`，工作区隐藏白板分支必须用 `hidden`（`display:none`），见 `DocumentPane.tsx` 的 canvas 分支；否则 minimap/节点会漏到其他模块。
@@ -219,7 +219,7 @@
 | 连线/箭头/标签 | `edges/ArrowEdge.tsx`、`EdgeDetailPanel.tsx`、`CanvasEdge` 模型 |
 | 对齐/分布/复制/删除 | `src/lib/canvas/geometry.ts`、`src/lib/canvas/graph.ts`、`src/lib/canvas/clipboard.ts`、`SelectionToolbar.tsx`、`CanvasEditor.tsx` |
 | 撤销/重做 | `src/lib/canvas/history.ts`、`CanvasEditor.tsx`（`applyDoc`/`applyHistoryDoc`） |
-| 白板收藏集/置顶/事件 | `useCanvasGroups.ts`、`CanvasLibraryContent.tsx`、`LibrarySidebar.tsx`、`events.ts` |
+| 白板收藏集/事件 | `useCanvasGroups.ts`、`CanvasLibraryContent.tsx`、`LibrarySidebar.tsx`（`LibraryBranch`）、`events.ts` |
 | 嵌入预览 | `src/components/embeds/loader.ts`、`EmbedCard.tsx`、`CanvasEmbedPreview.tsx` |
 | 设置/预设/标签与分屏 | `src/shared/settings.ts`、`CanvasGridControls.tsx`、`PresetBar.tsx`、`workspace/types.ts`、`DocumentPane.tsx` |
 
@@ -232,7 +232,7 @@ UI 手测清单：
 - 新建白板 → 打开标签 → 重命名 → 分组里的路径与标签标题同步；删除 → 文件进回收站、标签关闭、分组引用消失。
 - 新建白板 → 文件落在 Whiteboards → 白板库列表可见、可打开/保存/重命名。
 - 打开白板改内容，等自动保存；用外部编辑器改同一文件后再改一次，应弹冲突；分别试「重新加载」和「覆盖保存」。
-- 收藏集：新建、改名、换图标、移入和移出，删除收藏集保留文件。核对置顶和最近编辑只在全部白板显示。
+- 收藏集：新建、改名、换图标、移入和移出，删除收藏集保留文件。核对最近编辑只在全部白板显示。
 - 卡片/连线：双击新建、双击编辑、拖拽/缩放、右键复制、对齐/分布、围绕所选建容器；连线两端/标签拖动/线型/粗细；删除节点后相关连线消失。
 - 容器：拖动带卡片、关闭 `moveContents` 后卡片留在原地、锁定后不可拖动/缩放、删除容器不删卡片。
 - 嵌入：在笔记里 `![[URI]]` 显示只读预览；空白白板显示占位；点击打开正确标签；保存白板后预览刷新。

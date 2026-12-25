@@ -7,9 +7,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**149**（invoke 136 / event 13）
+- Renderer 方法：**151**（invoke 136 / event 15）
 - main 处理器：**136**
-- main 推送事件：**13**
+- main 推送事件：**15**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
 
@@ -19,17 +19,26 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
+| `catalogPdfRead` | `library:pdf-read` | renderer → main | file:string,modified:string | ✓ |
+| `catalogFeedback` | `library:feedback` | renderer → main | file:string,stamp:string,reason:"invalid"\|"unsupported"\|"unreadable"\|null | ✓ |
+| `catalogSummary` | `library:summary` | renderer → main | — | ✓ |
+| `catalogList` | `library:list` | renderer → main | query:CatalogQuery | ✓ |
+| `catalogCommand` | `library:command` | renderer → main | input:CatalogCommand | ✓ |
+| `catalogInspect` | `library:inspect` | renderer → main | repoId:string,id:string | ✓ |
+| `catalogRecheck` | `library:recheck` | renderer → main | repoId:string | ✓ |
+| `onCatalogChanged` | `library:changed` | main → renderer | callback:()=>void | — |
 | `storageUsage` | `data-root:usage` | renderer → main | refresh = false | ✓ |
 | `gallery` | `gallery:manage` | renderer → main | action: GalleryAction | ✓ |
 | `resolveMedia` | `gallery:resolve` | renderer → main | ref: MediaRef | ✓ |
-| `searchMedia` | `gallery:search` | renderer → main | query: string, limit: number | ✓ |
+| `searchMedia` | `gallery:search` | renderer → main | query: string, page: number, limit: number | ✓ |
 | `acquireMedia` | `gallery:acquire` | renderer → main | ref: MediaRef, preview: boolean | ✓ |
 | `releaseMedia` | `gallery:release` | renderer → main | token: string | ✓ |
+| `onGalleryHealth` | `gallery:health` | main → renderer | callback: () => void | — |
 | `onGalleryChanged` | `gallery:changed` | main → renderer | callback: () => void | — |
 | `galleryMedia` | `gallery:media` | renderer → main | session: string, command: GalleryCommand, dropped: File[] = [] | ✓ |
 | `createManagedVault` | `vault:create-managed` | renderer → main | name: string, mode: "new" \| "register" \| "copy" | ✓ |
 | `onPdfImportProgress` | `pdf:import-progress` | main → renderer | callback: (token: string, processed: number) => void | — |
-| `preparePdfImport` | `pdf:prepare-import` | renderer → main | mode: "files" \| "folder" \| "drop", dropped: File[] = [] | ✓ |
+| `preparePdfImport` | `pdf:prepare-import` | renderer → main | mode: "files" \| "folder" \| "drop", dropped: File[] = [],destination?:string | ✓ |
 | `importManagedPdfs` | `pdf:import-managed` | renderer → main | token: string, cancel = false | ✓ |
 | `dataRoot` | `data-root:startup` | renderer → main | action: RootAction | ✓ |
 | `openUrl` | `shell:open-url` | renderer → main | url: string | ✓ |
@@ -51,11 +60,10 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `getVaultLibrarySummary` | `vault:library-summary` | renderer → main | vaultPath: string, indexFirst = false | ✓ |
 | `searchNotes` | `vault:search` | renderer → main | vaultPath: string, query: string | ✓ |
 | `searchFiles` | `vault:search-files` | renderer → main | request: GlobalFileQuery | ✓ |
-| `deleteNotes` | `vault:delete-notes` | renderer → main | notePaths: string[] | ✓ |
 | `readImagePreviewSource` | `vault:read-image-preview-source` | renderer → main | src: string | ✓ |
 | `preloadFile` | `vault:preload-file` | renderer → main | file: string | ✓ |
 | `readNote` | `vault:read-note` | renderer → main | notePath: string | ✓ |
-| `saveNote` | `vault:save-note` | renderer → main | notePath: string, content: string, expectedDiaryRevision?: string | ✓ |
+| `saveNote` | `vault:save-note` | renderer → main | notePath: string, content: string, expectedDiaryRevision?: string, libraryRevision?:string | ✓ |
 | `saveAttachment` | `vault:save-attachment` | renderer → main | vaultPath: string, ext: string, data: ArrayBuffer | ✓ |
 | `pickAttachment` | `vault:pick-attachment` | renderer → main | vaultPath: string | ✓ |
 | `scanAttachmentOrphans` | `vault:scan-attachment-orphans` | renderer → main | — | ✓ |
@@ -90,7 +98,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `getWhiteboardsRoot` | `whiteboards:root` | renderer → main | — | ✓ |
 | `listCanvases` | `canvas:list` | renderer → main | vaultPath: string | ✓ |
 | `readCanvas` | `canvas:read` | renderer → main | canvasPath: string | ✓ |
-| `saveCanvas` | `canvas:save` | renderer → main | canvasPath: string, json: string, expectedModifiedAt: number \| null | ✓ |
+| `saveCanvas` | `canvas:save` | renderer → main | canvasPath: string, json: string, expectedModifiedAt: number \| null, stamp?:string | ✓ |
 | `createCanvas` | `canvas:create` | renderer → main | vaultPath: string, title: string, templateJson: string | ✓ |
 | `renameCanvas` | `canvas:rename` | renderer → main | canvasPath: string, title: string | ✓ |
 
@@ -188,20 +196,6 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `selectDirectory` | `dialog:select-directory` | renderer → main | — | ✓ |
 | `selectFile` | `dialog:select-file` | renderer → main | — | ✓ |
 
-### Note collections
-
-| Renderer 方法 | 通道 | 方向 | 参数 | main handler |
-|---|---|---|---|---|
-| `loadNoteCollections` | `note-collections:load` | renderer → main | vaultPath: string | ✓ |
-| `saveNoteCollections` | `note-collections:save` | renderer → main | vaultPath: string, data: any | ✓ |
-
-### Canvas groups
-
-| Renderer 方法 | 通道 | 方向 | 参数 | main handler |
-|---|---|---|---|---|
-| `loadCanvasGroups` | `canvas-groups:load` | renderer → main | vaultPath: string | ✓ |
-| `saveCanvasGroups` | `canvas-groups:save` | renderer → main | vaultPath: string, data: CanvasGroupsFile | ✓ |
-
 ### PDF library
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
@@ -213,14 +207,12 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `renamePdf` | `pdf:rename` | renderer → main | id: number, expected: string, name: string | ✓ |
 | `pickPdfCover` | `pdf:pick-cover` | renderer → main | id: number | ✓ |
 | `listPdfs` | `pdf:list` | renderer → main | — | ✓ |
-| `savePdfCover` | `pdf:save-cover` | renderer → main | id: number, jpeg: Uint8Array, pageCount: number \| null | ✓ |
+| `savePdfCover` | `pdf:save-cover` | renderer → main | id: number, jpeg: Uint8Array, pageCount: number \| null,stamp:string,version:number | ✓ |
 | `choosePdfCover` | `pdf:choose-cover` | renderer → main | id: number, token?: string | ✓ |
 | `resetPdfCover` | `pdf:reset-cover` | renderer → main | id: number | ✓ |
-| `setPdfPageCount` | `pdf:set-page-count` | renderer → main | id: number, pageCount: number | ✓ |
-| `deletePdfDocuments` | `pdf:delete-documents` | renderer → main | ids: number[] | ✓ |
+| `setPdfPageCount` | `pdf:set-page-count` | renderer → main | id: number, pageCount: number,stamp:string | ✓ |
+| `deletePdfDocuments` | `pdf:delete-documents` | renderer → main | ids: number[], stamps:string[] | ✓ |
 | `showPdfInFolder` | `pdf:show-in-folder` | renderer → main | id: number | ✓ |
-| `loadPdfCollections` | `pdf-collections:load` | renderer → main | expectedRepoPath?: string | ✓ |
-| `savePdfCollections` | `pdf-collections:save` | renderer → main | repoPath: string, data: any | ✓ |
 | `onPdfUpdated` | `pdf:updated` | main → renderer | callback: (repoPath: string, changes?: PdfListChanges) => void | — |
 
 ### Shell
@@ -228,8 +220,8 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
 | `showItemInFolder` | `shell:show-item-in-folder` | renderer → main | filePath: string | ✓ |
-| `trashFile` | `shell:trash-file` | renderer → main | filePath: string | ✓ |
-| `trashFiles` | `shell:trash-files` | renderer → main | filePaths: string[] | ✓ |
+| `trashFile` | `shell:trash-file` | renderer → main | filePath: string, stamp?:string | ✓ |
+| `trashFiles` | `shell:trash-files` | renderer → main | filePaths: string[], stamps:string[] | ✓ |
 
 ### App
 
@@ -259,7 +251,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | 事件通道 | 是否在 preload 订阅 | 订阅方法 |
 |---|---|---|
 | `gallery:changed` | ✓ | `onGalleryChanged` |
+| `gallery:health` | ✓ | `onGalleryHealth` |
 | `growth:calendar-changed` | ✓ | `onGrowthCalendarChanged` |
+| `library:changed` | ✓ | `onCatalogChanged` |
 | `mobile-sync:tasks-changed` | ✓ | `onMobileTasksChanged` |
 | `objects:relations-changed` | ✓ | `onRelationsChanged` |
 | `pdf:import-progress` | ✓ | `onPdfImportProgress` |

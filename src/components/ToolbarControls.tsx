@@ -1,10 +1,12 @@
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { FileObjectLocation, ObjectTarget } from "../shared/models";
 import { PropertiesIcon } from "../lib/objectLinks";
 import { useObjectActions } from "../lib/useObjectActions";
-import { Columns3, Pencil, Plus } from "lucide-react";
+import { ChevronDown, Columns3, Pencil, Plus } from "lucide-react";
 import { useT } from "../i18n";
 import Button from "./Button";
+import { DropdownMenu } from "./DropdownMenu";
+import { MenuRows, type MenuItem } from "./MenuRows";
 
 export function ToolbarGroup({ children }: { children: ReactNode }) {
   return <div className="flex shrink-0 items-center gap-1 empty:hidden">{children}</div>;
@@ -12,15 +14,38 @@ export function ToolbarGroup({ children }: { children: ReactNode }) {
 
 interface ToolbarAction {
   label: string;
-  onClick: () => void;
+  onClick?: () => void;
 }
 
-export function ToolbarCreateButton({ label, onClick }: ToolbarAction) {
+export function ToolbarCreateButton({ label, onClick, menu, disabled }: ToolbarAction & {
+  /** When present the primary button opens this menu instead of running onClick. */
+  menu?: MenuItem[];
+  disabled?: boolean;
+}) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  useEffect(() => { if (disabled) close(); }, [disabled, close]);
+  if (!menu?.length) {
+    return (
+      <Button variant="primary" size="xs" onClick={onClick} disabled={disabled} title={label}>
+        <Plus size={16} />
+        {label}
+      </Button>
+    );
+  }
   return (
-    <Button variant="primary" size="xs" onClick={onClick} title={label}>
-      <Plus size={16} />
-      {label}
-    </Button>
+    <>
+      <Button ref={anchor} variant="primary" size="xs" disabled={disabled} title={label}
+        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+        <Plus size={16} />
+        {label}
+        <ChevronDown size={13} />
+      </Button>
+      <DropdownMenu open={open} onClose={close} anchorRef={anchor} align="right" keyboard>
+        <MenuRows items={menu} onClose={close} />
+      </DropdownMenu>
+    </>
   );
 }
 
