@@ -4,13 +4,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
 import Button from "./Button";
 import { ToolbarGroup } from "./ToolbarControls";
-import { DropdownMenu, DropdownMenuItem } from "./DropdownMenu";
-
-export interface BatchActionMenuItem {
-  key: string;
-  label: string;
-  onClick: () => void;
-}
+import { DropdownMenu } from "./DropdownMenu";
+import { MenuRows, type MenuItem } from "./MenuRows";
 
 /** One button in the batch bar; `menu` turns it into a split-less dropdown. */
 export interface BatchAction {
@@ -20,7 +15,7 @@ export interface BatchAction {
   /** `ghost-danger` is the delete entry point; it must be confirmed by the caller. */
   variant?: "ghost" | "ghost-danger";
   onClick?: () => void;
-  menu?: BatchActionMenuItem[];
+  menu?: MenuItem[];
 }
 
 interface Props {
@@ -54,17 +49,7 @@ function BatchActionButton({ action, disabled }: { action: BatchAction; disabled
           side="top"
           className="min-w-[180px]"
         >
-          {action.menu.map((item) => (
-            <DropdownMenuItem
-              key={item.key}
-              onClick={() => {
-                setOpen(false);
-                item.onClick();
-              }}
-            >
-              {item.label}
-            </DropdownMenuItem>
-          ))}
+          <MenuRows items={action.menu} exiting={!open} onClose={() => setOpen(false)} />
         </DropdownMenu>
       </div>
     );

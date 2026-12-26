@@ -1,3 +1,4 @@
+import type { DiaryRecoveryMode } from "../src/shared/models";
 import { list as catalogList, command as catalogCommand, inspect as catalogInspect } from "./library/operations";
 import type {DocumentAddress,ResolvedFileObject,CatalogCommand,CatalogQuery} from "../src/shared/models";
 import { DiaryAccess } from "./diaryAccess";
@@ -1326,6 +1327,7 @@ function diaryVaultStateSnapshot(vaultPath = configuredDiaryVaultPath()): DiaryV
     path: target,
     exists,
     private: privateFlag,
+    recoveryEnabled: privateFlag ? diaryAccess?.recoveryEnabled() : undefined,
     locked: privateFlag && !isUnlocked(target),
     looksEncrypted: exists && !privateFlag && fs.readdirSync(target).length > 0,
   };
@@ -2568,11 +2570,36 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   ipcMain.handle("diary:unlock", (_e,password:string) => diaryAccess.unlock(password));
   ipcMain.handle("diary:lock", () => diaryAccess.lock());
   ipcMain.handle("diary:touch", () => diaryAccess.touch());
-  ipcMain.handle("diary:initialize", async (_e,password:string) => {
-    await diaryAccess.initialize(password);
+  function notifyDiaryPrivacy() {
     syncDiaryWatcher();
     const path=configuredDiaryVaultPath();
     mainWindow?.webContents.send("diary:privacy-changed", {path,...privacyStatus(path)});
+  }
+  ipcMain.handle("diary:initialize", async (_e,password:string) => {
+    await diaryAccess.initialize(password);
+    notifyDiaryPrivacy();
+  });
+  ipcMain.handle("diary:verify-recovery", (_e, code:string) => diaryAccess.verify(code));
+  ipcMain.handle("diary:prepare-recovery", (_e, mode:DiaryRecoveryMode, credential:string, next:string) =>
+    diaryAccess.prepare(mode, credential, next));
+  ipcMain.handle("diary:cancel-recovery", (_e, code:string) => diaryAccess.cancel(code));
+  ipcMain.handle("diary:confirm-recovery", (_e, code:string) => {
+    diaryAccess.confirm(code);
+    notifyDiaryPrivacy();
+  });
+  ipcMain.handle("diary:export-recovery", async (_e, code:string) => {
+    diaryAccess.validatePreview(code);
+    if (!mainWindow) return false;
+    const result = await dialog.showSaveDialog(mainWindow, {
+      defaultPath: "Island-Diary-Recovery.txt", filters: [{ name: "TXT", extensions: ["txt"] }],
+    });
+    if (result.canceled || !result.filePath) return false;
+    diaryAccess.validatePreview(code);
+    const dir = fs.realpathSync.native(path.dirname(result.filePath));
+    if (isPathInside(fs.realpathSync.native(requireStorage().root), dir) ||
+        !/^[^:]+\.txt$/i.test(path.basename(result.filePath))) throw Error("UNSAFE_EXPORT");
+    fs.writeFileSync(path.join(dir, path.basename(result.filePath)), code + "\n", { flag:"wx", mode:0o600, flush:true });
+    return true;
   });
   ipcMain.handle("diary:change-password", (_e,current:string,next:string) => diaryAccess.changePassword(current,next));
 
@@ -3418,7 +3445,8 @@ async function selectDatabase(): Promise<string> {
       closeDatabase(false);
       candidate?.release();
       const codes: Record<string, RootState> = {
-        UNFINISHED_ROOT:"unfinished", UNSUPPORTED_ROOT:"unsupported", UNCLEAN_COPY:"unclean",
+        UNFINISHED_ROOT: "unfinished", UNSUPPORTED_ROOT: "unsupported", UNCLEAN_COPY: "unclean",
+        WRONG_DATASET: "mismatch",
       };
       const cause = error as NodeJS.ErrnoException;
       state = codes[cause.message.split(" ")[0]] ?? (pointer && cause.code === "ENOENT" ? "missing" : "failed");
@@ -3439,9 +3467,15 @@ async function selectDatabase(): Promise<string> {
   const ready = retry();
   if (ready) return ready;
   return new Promise<string>((resolve) => {
+    // The user's theme settings live in the database we couldn't open.
+    const appearance = resolveAppearance(null, "system", nativeTheme.shouldUseDarkColors);
     const win = startupWindow = new BrowserWindow({
       width: 740, height: 600, minWidth: 440, minHeight: 320, show: !startedHidden,
-      webPreferences: { preload: path.join(__dirname, "preload.js"), additionalArguments: ["--island-startup"] },
+      backgroundColor: nativeBackgroundHex(appearance),
+      webPreferences: {
+        preload: path.join(__dirname, "preload.js"),
+        additionalArguments: ["--island-startup", appearanceArgument({ ...appearance, scheme: "system" })],
+      },
     });
     let busy = false;
     win.on("close", (event) => {
@@ -3463,8 +3497,11 @@ async function selectDatabase(): Promise<string> {
       resolve(file);
     }
     ipcMain.handle("data-root:startup", async (event, action: RootAction): Promise<RootStartupStatus> => {
-      const status=()=>({state,registered:!!pointer});
-      if (event.sender !== win.webContents || busy || action === "status") return status();
+      if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) {
+        throw new Error("INVALID_STARTUP_SENDER");
+      }
+      const status = (): RootStartupStatus => ({ state, registeredPath: pointer?.root ?? null });
+      if (busy || action === "status") return status();
       if (action === "quit") { setImmediate(() => app.quit()); return status(); }
       busy = true;
       try {
@@ -3605,7 +3642,12 @@ if (!hasSingleInstanceLock) {
       mainWindow?.webContents.send("diary:unlocked", "diary");
     });
     // Walking away or suspending must not leave decrypted content on screen.
-    powerMonitor.on("lock-screen", () => { void lockAllVaults(); });
+    const lockForSystem = () => {
+      // An already locked diary may still have a recovery preview on screen.
+      mainWindow?.webContents.send("diary:dismiss-credentials");
+      void lockAllVaults();
+    };
+    powerMonitor.on("lock-screen", lockForSystem);
     const refreshSeasons = () => tracked((async () => {
       requireStorage();
       await syncGrowthSeasons();
@@ -3629,7 +3671,7 @@ if (!hasSingleInstanceLock) {
     await tracked(syncGrowthSeasons()).catch(console.error);
     if (stopping || isQuitting) return;
     requireStorage();
-    powerMonitor.on("suspend", () => { void lockAllVaults(); });
+    powerMonitor.on("suspend", lockForSystem);
     // Never let the close-to-tray handler block an OS shutdown/logoff.
     powerMonitor.on("shutdown", () => { isQuitting = true; });
     registerAssetProtocol();

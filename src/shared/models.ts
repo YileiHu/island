@@ -808,7 +808,10 @@ export interface DiaryDatesResult {
  * `exists`/`private`/`locked` describe the configured path; `looksEncrypted`
  * protects against re-encrypting a vault whose `.vault-meta/private.json` is lost.
  */
+export type DiaryRecoveryMode = "create" | "enable" | "reset";
+
 export interface DiaryVaultState {
+  recoveryEnabled?: boolean;
   path: string;
   exists: boolean;
   private: boolean;
@@ -1014,10 +1017,14 @@ export interface GalleryResult {
   timeline?: GalleryTimeline;
   nextIndex?: number;
   asset?: GalleryAsset;
+  assetIssue?: GalleryFailure["reason"];
   progress?: GalleryProgress;
 }
-export interface RootStartupStatus {state:RootState; registered:boolean}
-export type RootState = "unfinished" | "unsupported" | "unclean" | "choose" | "invalid" | "missing" | "failed" | "starting";
+export interface RootStartupStatus {
+  state: RootState;
+  registeredPath: string | null;
+}
+export type RootState = "unfinished" | "unsupported" | "unclean" | "choose" | "invalid" | "missing" | "mismatch" | "failed" | "starting";
 
 export type TrayDestination = "task" | "today" | "settings";
 export type TrayAction = TrayDestination | "show" | "quit" | "dismiss";

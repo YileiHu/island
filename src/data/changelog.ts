@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FileQuestion, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Music, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, ShieldCheck, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
+import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FileQuestion, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, KeyRound, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Music, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, ShieldCheck, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
 import type { TagColorKey } from "../lib/colors";
 
 export interface ChangelogHighlight {
@@ -21,6 +21,79 @@ export interface ChangelogEntry {
 }
 
 const changelog: ChangelogEntry[] = [
+  {
+    version: "4.0.4",
+    date: "2026-12-26",
+    summary: "日记新增离线恢复密钥与找回流程，异常文件总览和资源属性弹窗完成统一，收藏集图标库大幅扩充，数据目录启动页与页内目录重新整理。",
+    highlights: [
+      {
+        icon: KeyRound,
+        palette: "blue",
+        title: "为日记增加恢复密钥",
+        description: "忘记日记密码时，可以用离线保存的恢复密钥重设密码；密钥只在生成时显示一次。",
+        items: [
+          "首次为日记设置密码时可以保存恢复密钥，也可以暂时跳过；已有加密日记可在「设置 → 数据管理 → 日记」验证当前密码后生成或重新生成密钥。",
+          "解锁弹窗提供「忘记密码？」，输入恢复密钥验证后即可重设密码，并同时生成一份新的恢复密钥，原密码和原密钥随即失效。",
+          "恢复密钥只在生成时显示，可复制或保存为数据根以外的文本文件；确认保存后才会生效，取消、锁定或系统锁屏都不会留下待确认状态。",
+          "解锁、设密、改密和找回共用一个弹窗，密码输入支持显示切换和大写锁定提示；设置页集中展示日记密码、恢复密钥、立即锁定按钮和自动锁定时间。",
+        ],
+      },
+      {
+        icon: FileQuestion,
+        palette: "violet",
+        title: "统一异常文件与属性弹窗",
+        description: "异常文件总览改为共用表头，文件与任务的属性弹窗使用同一套版式，异常资源也能直接打开属性查看。",
+        items: [
+          "异常文件总览共用一个表头，来源随行显示，窄窗口下来源替代行内目录；不可用或未核验的来源集中在列表上方提示，「查看全部」行标明所属来源。",
+          "笔记、PDF、白板、媒体和任务的属性弹窗共用 PropertyShell：标题栏放页签，名称下显示收藏集与分组，路径可定位和复制并高亮匹配位置的差异，详细信息默认折叠并显示摘要。",
+          "缺失、变化或不可读的资源在属性弹窗中只读展示，保留原有的重新关联、接受替换和修复动作；恢复或修复成功后可直接从提示打开属性。",
+        ],
+      },
+      {
+        icon: Palette,
+        palette: "gold",
+        title: "扩充收藏集图标与标记",
+        description: "收藏集图标库补充学习、旅行和个人生活等分类，图标选择器支持分类导航和搜索。",
+        items: [
+          "新增学习与研究、旅行与探索、个人与日常等分类，共补充数十个图标；选择器在宽窗口使用左侧分类目录，窄窗口改用下拉分类，并支持按中英文名称搜索。",
+          "搜索结果唯一时按 Enter 直接选中；新建笔记库不再内嵌展开图标网格，改为在弹窗中选取图标。",
+          "侧栏、拖拽预览、移动菜单、批量移动和属性选择统一使用 CollectionMarker：有图标时在右下角显示色点，无图标时只显示色点。",
+        ],
+      },
+      {
+        icon: House,
+        palette: "teal",
+        title: "重做数据目录启动页",
+        description: "数据目录打不开时，启动页说明原因、给出下一步操作，并显示原数据目录位置。",
+        items: [
+          "启动页改为居中布局，按未完成、格式不支持、副本不完整、目录失联、不匹配等状态分别显示标题与处理建议，并保留原数据目录路径。",
+          "重新定位到其他数据集时提示「所选目录与原数据不匹配」并保留原登记；重试没有进展时给出明确提示，可随时退出应用。",
+          "独立启动窗口默认跟随系统明暗，不再读取库内主题；数据目录接口只接受主框架的请求。",
+        ],
+      },
+      {
+        icon: PanelTop,
+        palette: "slate",
+        title: "整理更新公告与设置目录",
+        description: "更新公告和设置页共用一套页内目录：宽窗口左侧目录吸顶，窄窗口改用工具栏下拉。",
+        items: [
+          "更新公告左侧目录按大版本分组列出各系列及条目数，选中后回到页顶；窄窗口在工具栏标题旁改用下拉选择版本。",
+          "设置页目录在滚动时吸顶，切换分类后正文回到顶部；两个页面共用同一宽度断点，标签页重新显示时不再闪现窄版布局。",
+        ],
+      },
+    ],
+    changes: [
+      "修改日记密码仍保留已有恢复密钥；没有设置恢复密钥的日记库只能使用原密码解锁。",
+      "异常文件右键菜单与列表点击统一为「打开属性」；修复成功提示可打开修复后的资源属性。",
+      "媒体库异常属性补充记录大小与实际大小对比；PDF 属性在名称旁显示页数与阅读进度，自定义封面改为行内设置行。",
+      "新建笔记和各类属性中的收藏集、分组选择统一使用 CollectionField，选项带收藏集图标和色点。",
+      "笔记、PDF、白板和媒体库的批量「移动到收藏集 / 移出收藏集」共用同一套动作定义，菜单项带收藏集图标。",
+      "启动页失败不再笼统归为目录异常，改为按状态区分，请求失败时显示「暂时无法检查数据目录」；重试与重新定位期间禁用其他按钮并显示进度。",
+      "设置页与更新公告移除各自的内层滚动容器，改为整页滚动并保留滚动条槽位。",
+      "任务属性标题与资源属性统一，名称输入框使用段标题字号，任务信息卡片默认折叠并显示创建日期摘要。",
+      "PDF 卡片标题不再固定两行高度，卡片标题基线微调。",
+    ],
+  },
   {
     version: "4.0.3",
     date: "2026-12-26",

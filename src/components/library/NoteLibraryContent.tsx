@@ -3,7 +3,7 @@ import { libraryId } from "../../lib/api";
 import {useCatalogRows} from "./useCatalog";
 import {useIssueDialogs} from "./CatalogIssues";
 import DataIssueIndicator from "../DataIssueIndicator";
-import { collectionMenuItems } from "../../lib/collectionMenu";
+import { collectionBatchActions, collectionMenuItems } from "../../lib/collectionMenu";
 import { menuGroups, menuSeparator } from "../../lib/menuGroups";
 import { useListOrderMotion } from "../../lib/useListOrderMotion";
 import { useDelayedLoading } from "../../lib/useTidePhase";
@@ -20,8 +20,6 @@ import {
   Pencil,
   Plus,
   Search,
-  FolderInput,
-  FolderMinus,
   Trash2,
 } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -479,35 +477,14 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
 
   const flatBatchActions: BatchAction[] = [];
   if (flatSelection.active) {
-    if (collections.length > 0) {
-      flatBatchActions.push({
-        key: "moveToCollection",
-        icon: FolderInput,
-        label: t["collections.moveTo"],
-        menu: collections.map((collection) => ({
-          key: collection.id,
-          label: collection.name,
-          onClick: () => {
-            handleMoveNotesToCollection(
-              collection.id,
-              Array.from(flatSelection.selected).map((path) => toRelativePath(path, vaultPath)),
-            );
-            flatSelection.clear();
-          },
-        })),
-      });
-    }
-    flatBatchActions.push({
-      key: "removeFromCollection",
-      icon: FolderMinus,
-      label: t["collections.removeFrom"],
-      onClick: () => {
-        handleBatchRemoveFromAnyCollection(
-          Array.from(flatSelection.selected).map((path) => toRelativePath(path, vaultPath)),
-        );
-        flatSelection.clear();
-      },
-    });
+    const selectedPaths = () => Array.from(flatSelection.selected).map(path => toRelativePath(path, vaultPath));
+    flatBatchActions.push(...collectionBatchActions(t, collections, collection => {
+      handleMoveNotesToCollection(collection.id, selectedPaths());
+      flatSelection.clear();
+    }, () => {
+      handleBatchRemoveFromAnyCollection(selectedPaths());
+      flatSelection.clear();
+    }));
     flatBatchActions.push({
       key: "delete",
       icon: Trash2,
@@ -529,37 +506,20 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     });
   }
 
-  const collectionBatchActions: BatchAction[] = [];
+  const selectedBatchActions: BatchAction[] = [];
   if (collectionSelection.active && Array.from(collectionSelection.selected).some(rel => collectionNotesByRelPath.get(rel)?.missing)) {
-    collectionBatchActions.push({ key: "check", label: t["maintenance.recheck"], icon: RefreshCw,
+    selectedBatchActions.push({ key: "check", label: t["maintenance.recheck"], icon: RefreshCw,
       onClick: () => { collectionSelection.exit(); recheckCatalog(); } });
   } else if (collectionSelection.active && selectedCollectionId) {
     const moveTargets = collections.filter((collection) => collection.id !== selectedCollectionId);
-    if (moveTargets.length > 0) {
-      collectionBatchActions.push({
-        key: "moveToCollection",
-        icon: FolderInput,
-        label: t["collections.moveTo"],
-        menu: moveTargets.map((collection) => ({
-          key: collection.id,
-          label: collection.name,
-          onClick: () => {
-            handleMoveNotesToCollection(collection.id, Array.from(collectionSelection.selected));
-            collectionSelection.clear();
-          },
-        })),
-      });
-    }
-    collectionBatchActions.push({
-      key: "removeFromCollection",
-      icon: FolderMinus,
-      label: t["collections.removeFrom"],
-      onClick: () => {
-        handleBatchRemoveFromAnyCollection(Array.from(collectionSelection.selected));
-        collectionSelection.clear();
-      },
-    });
-    collectionBatchActions.push({
+    selectedBatchActions.push(...collectionBatchActions(t, moveTargets, collection => {
+      handleMoveNotesToCollection(collection.id, Array.from(collectionSelection.selected));
+      collectionSelection.clear();
+    }, () => {
+      handleBatchRemoveFromAnyCollection(Array.from(collectionSelection.selected));
+      collectionSelection.clear();
+    }));
+    selectedBatchActions.push({
       key: "delete",
       icon: Trash2,
       label: t["batch.delete"],
@@ -769,7 +729,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
 
       <BatchActionBar
         active={!switching && collectionSelection.active} selectedCount={collectionSelection.count}
-        actions={collectionBatchActions}
+        actions={selectedBatchActions}
         selectAllLabel={undefined}
         onSelectAll={collectionSelection.selectAll}
         onDeselectAll={collectionSelection.allSelected ? collectionSelection.clear : undefined}

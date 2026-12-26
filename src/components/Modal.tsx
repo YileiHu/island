@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { X, type LucideIcon } from "lucide-react";
 import Button from "./Button";
 import ScrollFade from "./ScrollFade";
+import { useDelayedLoading } from "../lib/useTidePhase";
 import { useAnimatedMount } from "../lib/useAnimatedMount";
 import { useScrollEdges } from "../lib/useScrollEdges";
 import {
@@ -61,6 +62,10 @@ interface ModalProps {
   initialFocusRef?: RefObject<HTMLElement | null>;
   /** Non-destructive icon actions shown next to the title, before the close button. */
   headerActions?: ReactNode;
+  /** Keep navigation beside the title when it fits, otherwise wrap it below. */
+  headerTabs?: ReactNode;
+  /** Capture focus and dismissal while the final panel is being prepared. */
+  pending?: boolean;
   mediaControlsHidden?: boolean;
   /** Simple forms can opt out of the edge fades entirely. */
   scrollFade?: boolean;
@@ -86,6 +91,8 @@ export default function Modal({
   closeOnEscape = true,
   initialFocusRef,
   headerActions,
+  headerTabs,
+  pending = false,
   mediaControlsHidden = false,
   scrollFade = true,
   children,
@@ -94,6 +101,7 @@ export default function Modal({
   const { t } = useT();
   const { mounted, exiting } = useAnimatedMount(open);
   const isMedia = variant === "media";
+  const showProgress = useDelayedLoading(pending && open);
   const panelRef = useRef<HTMLDivElement>(null);
   const [setBodyScrollEl, bodyScrollEdges] = useScrollEdges<HTMLDivElement>();
   const restoreFocusRef = useRef<HTMLElement | null>(null);
@@ -234,7 +242,7 @@ export default function Modal({
   const panelWidth = width ?? (isMedia ? MEDIA_WIDTH : size ? SIZE_WIDTHS[size] : "420px");
   const topAligned = position === "top" && !isMedia;
 
-  const header =
+  const header = pending ? <h2 className="sr-only" id={titleId}>{title}</h2> :
     title !== undefined ? (
       isMedia ? (
         // The media stage floats its chrome over the picture so the artwork
@@ -258,15 +266,18 @@ export default function Modal({
           </Button>
         </div>
       ) : (
-        <div className="mb-5 flex shrink-0 items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            {Icon && <Icon size={18} className="flex-shrink-0 text-[var(--accent-text)]" />}
-            <h2
-              id={titleId}
-              className="min-w-0 truncate font-semibold text-primary text-section"
-            >
-              {title}
-            </h2>
+        <div className={`mb-5 flex shrink-0 justify-between gap-3 ${headerTabs ? "items-start" : "items-center"}`}>
+          <div className={headerTabs ? "flex min-w-0 flex-1 flex-wrap items-center gap-3" : "contents"}>
+            <div className={`flex min-w-0 items-center gap-2 ${headerTabs ? "min-h-8 flex-auto" : "flex-1"}`}>
+              {Icon && <Icon size={18} className="flex-shrink-0 text-[var(--accent-text)]" />}
+              <h2
+                id={titleId}
+                className="min-w-0 truncate font-semibold text-primary text-section"
+              >
+                {title}
+              </h2>
+            </div>
+            {headerTabs}
           </div>
           <div className="flex flex-shrink-0 items-center gap-1">
             {headerActions}
@@ -308,13 +319,13 @@ export default function Modal({
       aria-hidden={!isTop || undefined}
     >
       <div
-        data-modal-backdrop
-        className={`fixed inset-0 bg-overlay/60 ${exiting ? "motion-exit" : "motion-overlay"}`}
+        data-modal-backdrop={pending ? undefined : true}
+        className={pending ? `fixed inset-0 ${showProgress ? "bg-surface/80 motion-overlay" : ""}` : `fixed inset-0 bg-overlay/60 ${exiting ? "motion-exit" : "motion-overlay"}`}
         onClick={isTop && !exiting && closeOnBackdrop ? onClose : undefined}
       />
       <div
         ref={panelRef}
-        data-modal-panel={isMedia ? "media" : "form"}
+        data-modal-panel={pending ? undefined : isMedia ? "media" : "form"}
         role="dialog"
         aria-modal={isTop}
         aria-labelledby={title !== undefined ? titleId : undefined}
@@ -330,13 +341,14 @@ export default function Modal({
           }
         }}
         onKeyDown={handleKeyDown}
-        className={`relative bg-surface border border-strong rounded-card shadow-modal ${
+        aria-busy={pending || undefined}
+        className={pending ? "relative max-w-[calc(100vw-32px)] focus:outline-none" : `relative bg-surface border border-strong rounded-card shadow-modal ${
           isMedia ? "p-0" : "p-6"
         } focus:outline-none flex flex-col overflow-hidden ${
           isMedia ? "" : "max-h-[calc(100vh-48px)] max-w-[calc(100vw-32px)]"
         } ${exiting ? "motion-exit-pop" : "motion-pop"}`}
         style={{
-          width: panelWidth,
+          width: pending ? undefined : panelWidth,
           ...(isMedia
             ? { height: MEDIA_HEIGHT, maxHeight: MEDIA_HEIGHT }
             : {}),
@@ -350,7 +362,10 @@ export default function Modal({
           }`}
         >
           {!isMedia && scrollFade && bodyScrollEdges.top && <ScrollFade side="top" />}
-          {children}
+          {pending ? <div className={showProgress ? "flex flex-col items-center gap-2" : "invisible pointer-events-none"}>
+            {children}
+            {showProgress && <Button variant="ghost" size="xs" onClick={onClose}>{t["common.cancel"]}</Button>}
+          </div> : children}
           {!isMedia && scrollFade && bodyScrollEdges.bottom && <ScrollFade side="bottom" />}
         </div>
         {footerNode}

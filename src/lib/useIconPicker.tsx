@@ -12,10 +12,11 @@ import { persistVaultEntries } from "./vaults";
 export function useIconPicker() {
   const { t } = useT();
   const [target, setTarget] = useState<{ value?: string; pick: (id: string) => void } | null>(null);
+  const open = (value: string | undefined, pick: (id: string) => void) => setTarget({ value, pick });
   const menuItem = (value: string | undefined, pick: (id: string) => void): MenuItem => ({
     label: t["menu.changeIcon"],
     icon: <Shapes size={14} />,
-    onClick: () => setTarget({ value, pick }),
+    onClick: () => open(value, pick),
   });
   const picker = (
     <CollectionIconPicker
@@ -28,13 +29,13 @@ export function useIconPicker() {
       onClose={() => setTarget(null)}
     />
   );
-  return { menuItem, picker };
+  return { open, menuItem, picker };
 }
 
 export function useVaultIconPicker() {
   const { t } = useT();
   const showToast = useToast();
-  const { menuItem, picker } = useIconPicker();
+  const { open, menuItem, picker } = useIconPicker();
   const iconFor = (vault: VaultEntry) => findCollectionIcon(vault.icon, DEFAULT_VAULT_ICON).id;
   const itemFor = (vault: VaultEntry) => menuItem(iconFor(vault), async (icon) => {
     try {
@@ -50,5 +51,5 @@ export function useVaultIconPicker() {
       showToast(t["common.saveFailed"], "error");
     }
   });
-  return { iconFor, itemFor, picker };
+  return { iconFor, itemFor, picker, openPicker: open };
 }

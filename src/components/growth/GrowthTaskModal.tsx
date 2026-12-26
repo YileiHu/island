@@ -187,13 +187,13 @@ function TaskForm({
     scheduledDate !== (task.scheduledDate ?? "") || dueDate !== (task.dueDate ?? "") ||
     capabilityId !== String(task.capability?.id ?? "") || challengeId !== String(task.challenge?.id ?? "");
   return (
-    <ObjectInfoDialog creating={!task} title={t[task ? "properties.open" : "growth.tasks.new"]} icon={!task ? CheckSquare : undefined}
+    <ObjectInfoDialog creating={!task} title={t[task ? "properties.task" : "growth.tasks.new"]} subjectName={title || task?.title} icon={CheckSquare}
       target={task ? { ref: { kind: "task", uid: task.uid } } : undefined}
       actions={task && <Badge variant="outline">{t[task.completedAt ? "growth.tasks.completed" : "growth.tasks.open"]}</Badge>}
       close={onClose} busy={busy} invalid={!title.trim()} dirty={dirty} save={save}>
       <div>
         <SettingBlock label={t["growth.tasks.title"]}>
-          <Input className="w-full" autoFocus value={title} aria-label={t["growth.tasks.title"]}
+          <Input className="w-full !text-section font-medium" autoFocus value={title} aria-label={t["growth.tasks.title"]}
             placeholder={t["growth.tasks.titlePlaceholder"]} onChange={event => setTitle(event.target.value)} />
         </SettingBlock>
         <ObjectFieldGrid>
@@ -232,7 +232,7 @@ function TaskForm({
             onChange={event => setNotes(event.target.value)} />
         </SettingBlock>
       </div>
-      {task && <ObjectFacts title={t["growth.tasks.info"]} facts={[
+      {task && <ObjectFacts title={t["growth.tasks.info"]} summary={`${t["properties.created"]} · ${new Date(task.createdAt).toLocaleDateString(lang)}`} facts={[
         [t["properties.created"], new Date(task.createdAt).toLocaleString(lang)],
         [t["growth.tasks.finished"], task.completedAt ? new Date(task.completedAt).toLocaleString(lang) : "—"],
       ]} />}

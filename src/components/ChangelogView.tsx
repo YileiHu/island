@@ -1,13 +1,16 @@
 import Collapse from "./Collapse";
 import type { SystemPageProps } from "./SystemPane";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { ChevronDown, Sparkles } from "lucide-react";
 import Button from "./Button";
 import DisplayTitle from "./DisplayTitle";
 import DiamondRule, { ChapterMark } from "./DiamondRule";
 import GlowBadge from "./GlowBadge";
+import NavItem from "./NavItem";
 import SelectButton from "./SelectButton";
 import SectionCard from "./SectionCard";
+import { SidebarNavigation, SidebarSectionHeading } from "./Sidebar";
+import { useCompactPane } from "../lib/useCompactPane";
 import { useToolbarContribution } from "./toolbar/ToolbarProvider";
 import changelog, { type ChangelogEntry } from "../data/changelog";
 import { useT } from "../i18n";
@@ -25,6 +28,7 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
   const { t } = useT();
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [measurePane, compact] = useCompactPane();
 
   // Each major.minor page contains all its patches in changelog order.
   const groups = useMemo(() => {
@@ -42,6 +46,19 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
   const [activeVersion, setActiveVersion] = useState(groups[0]?.version ?? "");
   const selectedGroup = groups.find((group) => group.version === activeVersion) ?? groups[0];
   const latestVersion = changelog[0]?.version ?? "";
+  const majorGroups = useMemo(() => {
+    const map = new Map<string, ReleaseGroup[]>();
+    for (const group of groups) {
+      const list = map.get(group.major);
+      if (list) list.push(group);
+      else map.set(group.major, [group]);
+    }
+    return Array.from(map, ([major, items]) => ({ major, items }));
+  }, [groups]);
+  const selectVersion = useCallback((version: string) => {
+    setActiveVersion(version);
+    scrollRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() });
+  }, []);
   const versions = useMemo(() => groups.map((group, index) => ({
     value: group.version,
     label: index === 0 ? `v${group.version} · ${t["changelog.latest"]}` : `v${group.version}`,
@@ -56,33 +73,32 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
 
   const toolbar = useMemo(
     () => ({
-      title: (
+      title: compact ? (
+        <>
+          <h1 className="min-w-0 truncate" data-tooltip={t["changelog.title"]}>
+            {t["changelog.title"]}
+          </h1>
+          {selectedGroup && (
+            <SelectButton
+              variant="pill" className="w-36 shrink-0" keyboard
+              value={selectedGroup.version} options={versions} ariaLabel={t["changelog.releases"]}
+              onChange={selectVersion}
+            />
+          )}
+        </>
+      ) : (
         <h1 className="min-w-0 truncate" data-tooltip={t["changelog.title"]}>
           {t["changelog.title"]}
         </h1>
       ),
-      trailing: (
-        <>
-          {selectedGroup && (
-            <SelectButton
-              variant="pill" className="w-36 shrink-0" align="right" keyboard
-              value={selectedGroup.version} options={versions} ariaLabel={t["changelog.releases"]}
-              onChange={version => {
-                setActiveVersion(version);
-                scrollRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() });
-              }}
-            />
-          )}
-          {trailing}
-        </>
-      ),
+      trailing,
       subtitle: selectedGroup ? (
         <span className="truncate text-caption tabular-nums text-tertiary" data-tooltip={selectedRange}>
           {selectedRange}
         </span>
       ) : undefined,
     }),
-    [t, selectedGroup, selectedRange, trailing, versions],
+    [t, compact, selectedGroup, selectedRange, selectVersion, trailing, versions],
   );
   useToolbarContribution(toolbarScope, toolbar);
 
@@ -118,10 +134,33 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
     t["changelog.itemCount"].replace("{count}", String(count));
 
   return (
-    <div className="h-full flex">
-      <div ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-8 [scrollbar-gutter:stable]">
-        <div className="mx-auto max-w-4xl">
-          {selectedGroup.entries.map((entry, entryIndex) => {
+    <div ref={measurePane} className="h-full w-full">
+      <div ref={scrollRef} className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+        <div className={`mx-auto flex min-h-full w-full max-w-5xl gap-8 py-8 ${compact ? "px-6" : ""}`}>
+          {!compact && (
+            <nav aria-label={t["changelog.releases"]}
+              className="sticky top-8 ml-6 max-h-[calc(100vh-8rem)] w-40 shrink-0 self-start overflow-y-auto">
+              <SidebarNavigation className="grid gap-3">
+                {majorGroups.map(({ major, items }) => (
+                  <div key={major} role="group" aria-label={`v${major}`} className="grid min-w-0 gap-1">
+                    <SidebarSectionHeading label={`v${major}`} />
+                    {items.map(group => (
+                      <NavItem
+                        key={group.version}
+                        active={group.version === activeVersion}
+                        label={`v${group.entries[0]?.version ?? group.version}`}
+                        trailing={String(group.entries.length)}
+                        onClick={() => selectVersion(group.version)}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </SidebarNavigation>
+            </nav>
+          )}
+          <div className={`min-w-0 flex-1 ${compact ? "" : "pr-6"}`}>
+            <div className="mx-auto max-w-4xl">
+              {selectedGroup.entries.map((entry, entryIndex) => {
             const changes = entry.changes ?? [];
             const changesOpen = expanded.has(`changes:${entry.version}`);
             const featured = (entry.highlights?.length ?? 0) > 0;
@@ -251,6 +290,8 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
               </section>
             );
           })}
+            </div>
+          </div>
         </div>
       </div>
     </div>

@@ -21,8 +21,8 @@ import LibraryGroupActions from "./LibraryGroupActions";
 import PromptModal from "../PromptModal";
 import { whiteboardsRoot } from "../../lib/api";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
-import { FolderInput, FolderMinus, Frame, Pencil, Plus, Search, Trash2 } from "lucide-react";
-import { collectionMenuItems } from "../../lib/collectionMenu";
+import { Frame, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { collectionBatchActions, collectionMenuItems } from "../../lib/collectionMenu";
 import { renameMenuItem } from "../../lib/objectLinks";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -127,7 +127,7 @@ export default function CanvasLibraryContent() {
   const source=catalog.source("canvas"),requested=catalog.canvasId;
   const sortPref = useSortPreference<CanvasSort>(`canvas:sort:${source?.repoId ?? ""}:${requested ?? ""}`, CANVAS_SORTS, CANVAS_SORT_DIRECTION, "modified");
   const {run}=useCatalogActions(source);
-  const canvasCollections = useMemo(() => (source?.nodes ?? []).filter(n => !n.parentId).map(n => ({ id: n.id, name: n.name })), [source]);
+  const canvasCollections = useMemo(() => (source?.nodes ?? []).filter(n => !n.parentId), [source]);
   const issues=useIssueDialogs(source);
   const [folds,setFolds]=useState<Record<string,string[]>>({});
   const [creating, setCreating] = useState<string | null>(null);
@@ -206,23 +206,15 @@ export default function CanvasLibraryContent() {
     const selectedPaths = Array.from(canvasSelection.selected);
     const selected=rows.filter(row=>canvasSelection.isSelected(row.relative));
     const moveTargets = canvasCollections.filter(collection => collection.id !== current);
-    if (moveTargets.length > 0) {
-      canvasBatchActions.push({ key: "move", icon: FolderInput, label: t["collections.moveTo"],
-        menu: moveTargets.map(collection => ({
-          key: collection.id, label: collection.name,
-          onClick: () => {
-            if (!selected.length) return;
-            void run("move", selected, { node: collection.id });
-            canvasSelection.clear();
-          },
-        })) });
-    }
-    canvasBatchActions.push({ key: "remove", icon: FolderMinus, label: t["collections.removeFrom"],
-      onClick: () => {
-        if (!selected.length) return;
-        void run("move", selected);
-        canvasSelection.clear();
-      } });
+    canvasBatchActions.push(...collectionBatchActions(t, moveTargets, collection => {
+      if (!selected.length) return;
+      void run("move", selected, { node: collection.id });
+      canvasSelection.clear();
+    }, () => {
+      if (!selected.length) return;
+      void run("move", selected);
+      canvasSelection.clear();
+    }));
     canvasBatchActions.push({
       key: "delete",
       icon: Trash2,

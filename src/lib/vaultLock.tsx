@@ -15,13 +15,11 @@ import UnlockVaultModal from "../components/vault/UnlockVaultModal";
 import { normalizePath } from "./workspace/types";
 import { managedDiaryRoot } from "./api";
 import { clearDiaryArchiveCache } from "./diaryCache";
-import { useT } from "../i18n";
 
 const ACTIVITY_THROTTLE_MS = 5000;
 
 interface UnlockTarget {
   path: string;
-  name: string;
   onUnlocked?: () => void;
 }
 
@@ -37,7 +35,6 @@ interface VaultLockContextValue {
 const VaultLockContext = createContext<VaultLockContextValue | null>(null);
 
 export function VaultLockProvider({ children }: { children: ReactNode }) {
-  const { t } = useT();
   const [status, setStatus] = useState<VaultPrivacyStatus | null>(null);
   const [epoch, setEpoch] = useState(0);
   const [unlockTarget, setUnlockTarget] = useState<UnlockTarget | null>(null);
@@ -139,11 +136,10 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
   const requestUnlock = useCallback((
     vaultPath: string,
     onUnlocked?: () => void,
-    displayName?: string,
   ) => {
     if (!managedDiaryRoot || normalizePath(vaultPath)!==normalizePath(managedDiaryRoot)) return;
-    setUnlockTarget({ path: managedDiaryRoot, name: t["growth.view.diary"], onUnlocked });
-  }, [t]);
+    setUnlockTarget({ path: managedDiaryRoot, onUnlocked });
+  }, []);
 
   const handleUnlock = useCallback(async (password: string) => {
     if (!unlockTarget) return;
@@ -166,7 +162,6 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
       {children}
       <UnlockVaultModal
         open={unlockTarget !== null}
-        vaultName={unlockTarget?.name ?? ""}
         onClose={() => setUnlockTarget(null)}
         onUnlock={handleUnlock}
       />

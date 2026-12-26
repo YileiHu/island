@@ -7,9 +7,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**149**（invoke 133 / event 16）
-- main 处理器：**133**
-- main 推送事件：**16**
+- Renderer 方法：**155**（invoke 138 / event 17）
+- main 处理器：**138**
+- main 推送事件：**17**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
 
@@ -84,7 +84,13 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `lockDiary` | `diary:lock` | renderer → main | — | ✓ |
 | `touchDiary` | `diary:touch` | renderer → main | — | ✓ |
 | `initializeDiary` | `diary:initialize` | renderer → main | password:string | ✓ |
+| `verifyDiaryRecovery` | `diary:verify-recovery` | renderer → main | code:string | ✓ |
+| `prepareDiaryRecovery` | `diary:prepare-recovery` | renderer → main | mode:DiaryRecoveryMode,credential:string,next:string | ✓ |
+| `cancelDiaryRecovery` | `diary:cancel-recovery` | renderer → main | code:string | ✓ |
+| `confirmDiaryRecovery` | `diary:confirm-recovery` | renderer → main | code:string | ✓ |
+| `exportDiaryRecovery` | `diary:export-recovery` | renderer → main | code:string | ✓ |
 | `changeDiaryPassword` | `diary:change-password` | renderer → main | current:string,next:string | ✓ |
+| `onDismissDiaryCredentials` | `diary:dismiss-credentials` | main → renderer | callback: () => void | — |
 | `onVaultLocked` | `diary:locked` | main → renderer | callback: (sourceId: string) => void | — |
 | `onVaultUnlocked` | `diary:unlocked` | main → renderer | callback: (sourceId: string) => void | — |
 | `onVaultPrivacyChanged` | `diary:privacy-changed` | main → renderer | callback: (status: VaultPrivacyStatus) => void | — |
@@ -248,6 +254,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 | 事件通道 | 是否在 preload 订阅 | 订阅方法 |
 |---|---|---|
+| `diary:dismiss-credentials` | ✓ | `onDismissDiaryCredentials` |
 | `diary:locked` | ✓ | `onVaultLocked` |
 | `diary:privacy-changed` | ✓ | `onVaultPrivacyChanged` |
 | `diary:unlocked` | ✓ | `onVaultUnlocked` |

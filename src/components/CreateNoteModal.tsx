@@ -4,7 +4,7 @@ import { FilePlus } from "lucide-react";
 import { useT } from "../i18n";
 import type { CollectionData } from "./collectionTypes";
 import PromptModal from "./PromptModal";
-import SelectButton from "./SelectButton";
+import CollectionField from "./CollectionField";
 
 interface Props {
   vaultPath: string;
@@ -64,33 +64,12 @@ export default function CreateNoteModal({
       onSubmit={handleSave}
       onClose={onClose}
     >
-      <div className="space-y-4 mt-4">
-        <div>
-          <label className="field-label mb-1.5">{t["vault.newNoteCollection"]}</label>
-          <SelectButton
-            value={collectionId}
-            onChange={handleCollectionChange}
-            className="w-full"
-            options={[
-              { value: "", label: t["vault.newNoteNoCollection"] },
-              ...collections.map((c) => ({ value: c.id, label: c.name })),
-            ]}
-          />
-        </div>
-
+      <div className="mt-2">
+        <CollectionField label={t["vault.newNoteCollection"]} emptyLabel={t["vault.newNoteNoCollection"]}
+          value={collectionId} options={collections} onChange={handleCollectionChange} />
         {collectionId && groups.length > 0 && (
-          <div>
-            <label className="field-label mb-1.5">{t["vault.newNoteGroup"]}</label>
-            <SelectButton
-              value={groupId}
-              onChange={setGroupId}
-              className="w-full"
-              options={[
-                { value: "", label: t["vault.newNoteNoGroup"] },
-                ...groups.map((g) => ({ value: g.id, label: g.name })),
-              ]}
-            />
-          </div>
+          <CollectionField label={t["vault.newNoteGroup"]} emptyLabel={t["vault.newNoteNoGroup"]}
+            value={groupId} options={groups} onChange={setGroupId} noteGroup />
         )}
       </div>
     </PromptModal>

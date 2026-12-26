@@ -12,12 +12,10 @@ import type {PdfSection} from "../pdf/PdfGridView";
 import SectionHeading from "../SectionHeading";
 import PromptModal from "../PromptModal";
 import {useContextMenu} from "../../lib/useContextMenu";
-import {FolderInput} from "lucide-react";
 import DataIssueIndicator from "../DataIssueIndicator";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
-  FolderMinus,
   FolderOpen,
   RefreshCw,
   Trash2,
@@ -173,35 +171,19 @@ export default function PdfLibraryContent({
   const pdfBatchActions: BatchAction[] = [];
   if (pdfSelection.active) {
     const targets = cols.collections.filter((collection) => collection.id !== selectedCollection?.id);
-    if (targets.length > 0) {
-      pdfBatchActions.push({
-        key: "move",
-        icon: FolderInput,
-        label: t["collections.moveTo"],
-        menu: targets.map((collection) => ({
-          key: collection.id,
-          label: collection.name,
-          onClick: () => {
-            const docs = displayed.filter((doc) => pdfSelection.isSelected(doc.id));
-            if (docs.length === 0) return;
-            cols.movePaths(collection.id, docs.map((doc) => doc.relPath));
-            pdfSelection.clear();
-            showToast(t["collections.moved"].replace("{name}", collection.name));
-          },
-        })),
-      });
-    }
-    pdfBatchActions.push({
-      key: "remove",
-      icon: FolderMinus,
-      label: t["collections.removeFrom"],
-      onClick: () => {
-        const docs = displayed.filter((doc) => pdfSelection.isSelected(doc.id));
-        if (docs.length === 0) return;
-        cols.removePathsFromAll(docs.map((doc) => doc.relPath));
-        pdfSelection.clear();
-      },
-    });
+    const selectedPaths = () => displayed.filter(doc => pdfSelection.isSelected(doc.id)).map(doc => doc.relPath);
+    pdfBatchActions.push(...collectionBatchActions(t, targets, collection => {
+      const paths = selectedPaths();
+      if (!paths.length) return;
+      cols.movePaths(collection.id, paths);
+      pdfSelection.clear();
+      showToast(t["collections.moved"].replace("{name}", collection.name));
+    }, () => {
+      const paths = selectedPaths();
+      if (!paths.length) return;
+      cols.removePathsFromAll(paths);
+      pdfSelection.clear();
+    }));
     pdfBatchActions.push({
       key: "delete",
       icon: Trash2,

@@ -9,7 +9,8 @@ import DateField from "../DateField";
 import { Textarea } from "../Input";
 import { ObjectFieldGrid } from "../ObjectInfoDialog";
 import { SettingBlock } from "../settings/controls";
-import { OwnerField, PropertyDialog, PropertyLabel } from "./ResourcePropertyFields";
+import { PropertyDialog, PropertyLabel } from "./ResourcePropertyFields";
+import CollectionField from "../CollectionField";
 
 function ratio(width: number, height: number) {
   let a = width, b = height;
@@ -24,6 +25,8 @@ export default function GalleryAssetEditor({ media, initial, categories, session
   const [asset, setAsset] = useState(initial);
   const dateSource = t[`gallery.source.${asset.source}`];
   const { filename, width, height, duration, original, missing } = initial;
+  const pixels = width && height ? `${width} × ${height}` : "";
+  const length = duration ? formatMediaTime(duration / 1000) : "";
   const suffix = filename.slice(filename.lastIndexOf("."));
   const name = mediaStem(asset);
   const submit = async () => {
@@ -38,15 +41,17 @@ export default function GalleryAssetEditor({ media, initial, categories, session
       aria-pressed={asset.starred} onClick={() => setAsset({ ...asset, starred: !asset.starred })}>
       <Star size={16} className={asset.starred ? "text-[var(--accent-text)]" : ""} fill={asset.starred ? "currentColor" : "none"} />
     </Button>}
+    highlights={[pixels, length].filter(Boolean)}
     facts={[
       [t["properties.original"], original !== filename ? original : null],
-      [t["gallery.layout.pixels"], width && height ? `${width} × ${height}` : null],
+      [t["gallery.layout.pixels"], pixels],
       [t["properties.ratio"], width && height ? ratio(width, height) : null],
-      [t["gallery.layout.duration"], duration ? formatMediaTime(duration / 1000) : null],
+      [t["gallery.layout.duration"], length],
       [t["gallery.importedAt"], new Date(initial.importedAt).toLocaleString(lang)],
     ]}>
     <ObjectFieldGrid>
-      <OwnerField value={asset.collection ?? ""} options={categories} change={value => setAsset({ ...asset, collection: value || null })} />
+      <CollectionField label={t["properties.owner"]} emptyLabel={t["properties.none"]}
+        value={asset.collection ?? ""} options={categories} onChange={value => setAsset({ ...asset, collection: value || null })} />
       <SettingBlock label={<PropertyLabel label={t["gallery.date"]} hint={dateSource} />}>
         <DateField value={asset.captured?.slice(0, 10) ?? ""} onChange={date => {
           const same = date === (initial.captured?.slice(0, 10) ?? "");

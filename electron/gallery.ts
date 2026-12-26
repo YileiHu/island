@@ -389,7 +389,10 @@ export class Gallery {
         return timeline(locate(db, command.ref.assetId, command.order));
       case "catalog": return { catalog: catalog(db) };
       case "batch": batch(db, command.ids, command.change); return { catalog: catalog(db) };
-      case "asset": return { asset: galleryAsset(db, paths, command.id, error => health.record(command.id, reasonOf(error))) };
+      case "asset": {
+        const asset = galleryAsset(db, paths, command.id, error => health.record(command.id, reasonOf(error)));
+        return { asset, assetIssue: health.reason(command.id) };
+      }
       case "category": case "remove": case "edit": case "style": case "reorder": {
         if (command.op === "remove" && importer.target === command.id) throw Error("IMPORT_BUSY");
         if (command.op === "edit") await this.verifyResource(this.active!, command.asset.id);

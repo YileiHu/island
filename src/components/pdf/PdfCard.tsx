@@ -167,7 +167,7 @@ export default function PdfCard({
       </div>
 
       <div className="mt-3 px-1">
-        <div data-tooltip={doc.title} className="line-clamp-2 h-[2.8em] break-words text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">
+        <div data-tooltip={doc.title} className="line-clamp-2 break-words text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">
           {doc.title}
         </div>
         {metadata && (

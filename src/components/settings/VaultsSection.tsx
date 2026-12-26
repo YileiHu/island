@@ -4,7 +4,6 @@ import { useGallerySettings } from "./GallerySettings";
 import LibraryVerification from "./LibraryVerification";
 import { PdfSectionSettings } from "./PdfSection";
 import DiarySection from "./DiarySection";
-import { CollectionIconGrid } from "../CollectionIconPicker";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 import {
@@ -24,7 +23,6 @@ import { CollectionIcon, DEFAULT_VAULT_ICON, findCollectionIcon } from "../../li
 import { useVaultIconPicker } from "../../lib/useIconPicker";
 import Badge from "../Badge";
 import Button from "../Button";
-import Collapse from "../Collapse";
 import SectionAddButton from "../SectionAddButton";
 import ConfirmDialog from "../ConfirmDialog";
 import type { MenuItem } from "../ContextMenu";
@@ -35,7 +33,8 @@ import Modal from "../Modal";
 import { SkeletonRows } from "../Skeleton";
 import SortableList from "../SortableList";
 import { type VaultEntry } from "../../types";
-import { LocationPath, SectionHeader, Select, SettingRow, TextField } from "./controls";
+import { LocationPath } from "../LocationPath";
+import { SectionHeader, Select, SettingRow, TextField } from "./controls";
 import AttachmentCleanupModal from "./AttachmentCleanupModal";
 import type { AttachmentTrashResult } from "../../shared/models";
 
@@ -74,7 +73,6 @@ export default function VaultsSection({ onSaved, visible }: Props) {
   const [renameTarget, setRenameTarget] = useState<VaultEntry | null>(null);
   const [draftName, setDraftName] = useState("");
   const [draftIcon, setDraftIcon] = useState<string | undefined>();
-  const [iconGridOpen, setIconGridOpen] = useState(false);
   const draftIconPreset = findCollectionIcon(draftIcon, DEFAULT_VAULT_ICON);
   const [defaultNotesDir, setDefaultNotesDir] = useState(() => extrasCache?.defaultNotesDir ?? "");
   const [imagePathStyle, setImagePathStyle] = useState(() => extrasCache?.imagePathStyle ?? "note");
@@ -153,7 +151,6 @@ export default function VaultsSection({ onSaved, visible }: Props) {
     setRenameTarget(vault);
     setDraftName(vault.name);
     setDraftIcon(vault.icon);
-    setIconGridOpen(false);
   };
 
   const handleRenameVault = async (vault: VaultEntry, name: string, icon?: string) => {
@@ -268,9 +265,9 @@ export default function VaultsSection({ onSaved, visible }: Props) {
                   );
                   return (
                     <ItemRow
-                      leading={<span className="flex size-8 shrink-0 items-center justify-center rounded-control border border-line text-secondary">
-                        <CollectionIcon icon={vaultIcons.iconFor(vault)} size={16} />
-                      </span>}
+                      className="h-11"
+                      leading={<CollectionIcon icon={vaultIcons.iconFor(vault)} size={16}
+                        className="shrink-0 text-secondary" />}
                       title={vault.name}
                       trailing={<span className="flex items-center gap-3 text-caption tabular-nums text-muted">
                         {info && <>
@@ -343,22 +340,18 @@ export default function VaultsSection({ onSaved, visible }: Props) {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) void handleRenameVault(renameTarget, draftName, draftIcon);
           }} />
 
-        <div className="mt-5 flex items-center gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-control border border-[var(--accent-border)] bg-[var(--accent-muted)] text-[var(--accent-text)]">
-            <CollectionIcon icon={draftIcon ?? DEFAULT_VAULT_ICON} size={22} />
-          </span>
-          <span className="min-w-0 flex-1 truncate text-body text-primary">{draftIconPreset.label[lang]}</span>
-          <Button variant="secondary" size="sm" aria-expanded={iconGridOpen}
-            onClick={() => setIconGridOpen(!iconGridOpen)}>
-            <Shapes size={14} />{t["menu.changeIcon"]}
-          </Button>
-        </div>
-        <Collapse open={iconGridOpen} unmountOnExit>
-          <div className="pt-4">
-            <CollectionIconGrid value={draftIcon ?? DEFAULT_VAULT_ICON}
-              onPick={icon => { setDraftIcon(icon); setIconGridOpen(false); }} />
+        <div className="mt-5">
+          <p className="mb-1.5 text-caption text-tertiary">{t["settings.vaultIcon"]}</p>
+          <div className="flex items-center gap-3">
+            <CollectionIcon icon={draftIcon ?? DEFAULT_VAULT_ICON} size={22}
+              className="shrink-0 text-secondary" />
+            <span className="min-w-0 flex-1 truncate text-body text-primary">{draftIconPreset.label[lang]}</span>
+            <Button variant="secondary" size="sm"
+              onClick={() => vaultIcons.openPicker(draftIcon ?? DEFAULT_VAULT_ICON, setDraftIcon)}>
+              <Shapes size={14} />{t["menu.changeIcon"]}
+            </Button>
           </div>
-        </Collapse>
+        </div>
 
         <div className="mt-5">
           <p className="mb-1.5 text-caption text-tertiary">{t["storage.pathLabel"]}</p>

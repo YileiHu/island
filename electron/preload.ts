@@ -1,3 +1,4 @@
+import type { DiaryRecoveryMode } from "../src/shared/models";
 import type {CatalogSource,CatalogResult,CatalogCommand,CatalogQuery,CatalogPage,VerificationProgress} from "../src/shared/models";
 import type { RootAction, RootStartupStatus, TrayAction, TrayDestination, TrayProgress } from "../src/shared/models";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
@@ -204,7 +205,18 @@ const api = {
   lockDiary: () => ipcRenderer.invoke("diary:lock"),
   touchDiary: () => ipcRenderer.invoke("diary:touch"),
   initializeDiary: (password:string) => ipcRenderer.invoke("diary:initialize",password) as Promise<void>,
+  verifyDiaryRecovery: (code:string) => ipcRenderer.invoke("diary:verify-recovery",code) as Promise<void>,
+  prepareDiaryRecovery: (mode:DiaryRecoveryMode,credential:string,next:string) =>
+    ipcRenderer.invoke("diary:prepare-recovery",mode,credential,next) as Promise<string>,
+  cancelDiaryRecovery: (code:string) => ipcRenderer.invoke("diary:cancel-recovery",code) as Promise<void>,
+  confirmDiaryRecovery: (code:string) => ipcRenderer.invoke("diary:confirm-recovery",code) as Promise<void>,
+  exportDiaryRecovery: (code:string) => ipcRenderer.invoke("diary:export-recovery",code) as Promise<boolean>,
   changeDiaryPassword: (current:string,next:string) => ipcRenderer.invoke("diary:change-password",current,next),
+  onDismissDiaryCredentials: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on("diary:dismiss-credentials", handler);
+    return () => { ipcRenderer.removeListener("diary:dismiss-credentials", handler); };
+  },
   onVaultLocked: (callback: (sourceId: string) => void) => {
     const handler = (_e: Electron.IpcRendererEvent, sourceId: string) => callback(sourceId);
     ipcRenderer.on("diary:locked", handler);
@@ -400,7 +412,7 @@ const api = {
 };
 
 contextBridge.exposeInMainWorld("desktop", process.argv.includes("--island-startup")
-  ? { dataRoot: api.dataRoot }
+  ? { startupAppearance, dataRoot: api.dataRoot }
   : process.argv.includes("--island-tray")
     ? { startupAppearance, trayProgress: api.trayProgress, trayReady: api.trayReady, trayAction: api.trayAction }
     : api);

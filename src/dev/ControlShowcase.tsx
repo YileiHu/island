@@ -47,6 +47,7 @@ import NumericInput from "../components/NumericInput";
 import SearchInput from "../components/SearchInput";
 import TagInput from "../components/TagInput";
 import SelectButton from "../components/SelectButton";
+import CollectionField from "../components/CollectionField";
 import SegmentedToggle from "../components/SegmentedToggle";
 import ChipTabs from "../components/ChipTabs";
 import ThemeOptions from "../components/ThemeOptions";
@@ -466,6 +467,8 @@ const MANY_CHIP_ITEMS = Array.from({ length: 20 }, (_, index) => ({
 }));
 
 function SelectGallery() {
+  const { t } = useT();
+  const [collection, setCollection] = useState("image");
   const [flat, setFlat] = useState("b");
   const [grouped, setGrouped] = useState("ui");
   const [empty, setEmpty] = useState("");
@@ -489,6 +492,15 @@ function SelectGallery() {
           />
           <SelectButton value="a" options={[{ value: "a", label: "禁用" }]} onChange={() => {}} disabled />
         </div>
+      </Sample>
+
+      <Sample name="CollectionField · CollectionMarker">
+        <CollectionField label={t["properties.owner"]} emptyLabel={t["catalog.outside"]}
+          value={collection} onChange={setCollection} options={[
+            { id: "image", name: t["gallery.image"], icon: "star", color: TAG_COLORS[1].bar },
+            { id: "audio", name: t["gallery.audio"], color: TAG_COLORS[3].bar },
+            { id: "video", name: t["gallery.video"], icon: "folder" },
+          ]} />
       </Sample>
 
       <Sample name="SelectButton · 胶囊（工具栏）">

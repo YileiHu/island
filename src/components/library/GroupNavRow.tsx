@@ -4,25 +4,13 @@ import { useContextMenu } from "../../lib/useContextMenu";
 import { useDragClickGuard } from "../../lib/useDragClickGuard";
 import { buildColorMenuItem } from "../ColorPicker";
 import { collectionColor } from "../../lib/colors";
-import { CollectionIcon } from "../../lib/collectionIcons";
+import CollectionMarker from "../CollectionMarker";
 import type { MenuItem } from "../ContextMenu";
 import NavItem from "../NavItem";
 import { useIconPicker } from "../../lib/useIconPicker";
 import { FolderInput, TextCursorInput, Trash2 } from "lucide-react";
 import { CSS } from "@dnd-kit/utilities";
 import { DROP_TARGET_INSET_CLASSES } from "../SelectionCheck";
-
-export function collectionMarker(icon?: string, color?: string) {
-  return (
-    <span aria-hidden className="relative grid size-4 place-items-center">
-      {icon && <CollectionIcon icon={icon} size={16} />}
-      <span
-        className={`block size-2 rounded-full ${icon ? "absolute -bottom-0.5 -right-0.5 ring-1 ring-[var(--sidebar-bg)]" : ""}`}
-        style={{ backgroundColor: collectionColor(color).bar }}
-      />
-    </span>
-  );
-}
 
 export interface GroupNavRowSortable {
   setNodeRef: (node: HTMLElement | null) => void;
@@ -111,7 +99,7 @@ export default function GroupNavRow({
         } ${className}`}
         onClick={onSelect}
         onContextMenu={(event) => onContextMenu(event, menuItems)}
-        leading={highlight ? <FolderInput size={16} className="text-[var(--accent-text)]" /> : collectionMarker(icon, color)}
+        leading={highlight ? <FolderInput size={16} className="text-[var(--accent-text)]" /> : <CollectionMarker icon={icon} color={color} />}
         label={highlight ? <span className="font-semibold text-[var(--accent-text)]">{name}</span> : name}
         trailing={count}
       />

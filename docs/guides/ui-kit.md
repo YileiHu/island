@@ -58,7 +58,7 @@
 | 需要 | 用 |
 |---|---|
 | 按钮 | `Button`（7 型见下）；尺寸 `xs` / `sm` / `icon-xs` / `icon-sm` |
-| 输入 | `Input`（导出 `CONTROL_CLASSES`）、`Textarea`、`SearchInput`、`TagInput`（输入 + 建议下拉 + **固定高度的已选槽**：空槽是虚线占位、有标签是实线托盘，点槽聚焦输入）、`NumericInput`（数字：普通文本框 + 字符过滤 + `suffix` / `invalid`，**禁止** `type="number"` 的原生上下按钮）、`NumberInput`（`number \| null` + 失焦解析、`min`/`max` clamp、`allowEmpty`；表单和弹窗用这个） |
+| 输入 | `Input`、`PasswordInput`（显隐与大写锁定）、`Textarea`、`SearchInput`、`TagInput`（输入 + 建议下拉 + **固定高度的已选槽**：空槽是虚线占位、有标签是实线托盘，点槽聚焦输入）、`NumericInput`（数字：普通文本框 + 字符过滤 + `suffix` / `invalid`，**禁止** `type="number"` 的原生上下按钮）、`NumberInput`（`number \| null` + 失焦解析、`min`/`max` clamp、`allowEmpty`；表单和弹窗用这个） |
 | Markdown 正文 | `MarkdownEditorField`（带边框的实时预览编辑区，插入项按正文环境决定） |
 | 选择 | `SelectButton`（`groups` 分段，加 `cascade` 与右键菜单共用 `MenuRows`、`emptyLabel` 提供「不关联」项；菜单按视口剩余高度自动限高滚动（`DropdownMenu` 统一处理，长选项换行不截断）、组标题吸顶；`variant="pill"` 用于工具栏，高 28px、`rounded-pill`、字号 12px、加宽）、`SegmentedToggle`（编辑/阅读、标题/正文等分段切换。整组复用搜索框的 `field-inset` 胶囊底板。选中项用主题色底和强调色文字。高 31px，含 27px 选项、上下各 1px 内边距和 1px 边框，使用 `rounded-pill` 与 `leading-none`。隐藏的粗体标签为选中态预留字宽）、`ChipTabs`（用于页内筛选。标签条与 `SegmentedToggle` 同高 31px，含 27px 选项和上下各 2px 内边距。选中项用 `rounded-pill` 和主题色底，可通过 `item.tone` 使用领域配色。各选项使用 `rounded-pill`，普通项、选中项和「更多」共用同一层悬停底色。支持「全部」、元信息、尾部动作和 `collapse`，后者离屏测量自然宽度，溢出项进「更多」菜单，可见项均分槽宽）、`ThemeOptions`（主题网格） |
 | 日期 | `DateField`（受控的 `YYYY-MM-DD` 字符串，浮层日历与快捷日期即选即填，Esc 取消）、`DateCalendar`（月历本体，任务与养成共用） |
@@ -71,7 +71,7 @@
 | 标题装饰 | `DiamondRule` 渐隐线配菱形，左右用默认与 mirror。标题前用 `ChapterMark`。设置、公告、养成共用。 |
 | 展示标题 | `DisplayTitle`（Cinzel + 思源宋体，`tier` 分 `s` / `l` / `xl`，带字形柔光；养成标题与更新公告版本号共用，`glowColor` 跟随场景）。样式常量在 `src/lib/displayTitle.ts`。 |
 | 媒体库连接 | `GalleryConnectionActions`、`useGalleryConnection` 管连接，`GalleryTask` 管导入。与 PDF 共用 `ImportMenu`、`ImportProgress`、`LibraryViewControls`、`LibraryScale`、`DirectoryActions`、`BackupGuide`。 |
-| 对象信息 | 资源与任务共用 `ObjectInfoDialog`、`ObjectFieldGrid`、`ObjectFacts` 和 `ObjectRelationsPanel`。 |
+| 对象信息 | `ObjectInfoDialog`、`ObjectRelationsPanel`、`PropertyShell`、`PropertyPath`、`ObjectFacts`。 |
 | 对象选择 | `ObjectPicker` 共用搜索、分类和键盘导航，命令限全局模式。`ObjectCard` 复用笔记卡片，`CanvasMiniature` 共用白板缩略图，`EdgeEnds` 共用连线端点。 |
 | 媒体库选择 | `MediaPickerGrid` 按容器分页，共用 `PageControls`、`MonthJump`。 |
 | 正文引用 | `ObjectReferences` 共用读写展示，右键切换或移除。无根字段开启 `allowObjects`。`ToolbarPropertiesButton` 统一打开属性，行右键解绑。挑战参考用 `RelatedCard`、`RelationRow` 和 `filesOnly`。 |
@@ -124,8 +124,8 @@
 - 可聚焦滚动容器（`tabIndex={-1}` + `focus:outline-none`）传给 `containerRef`。`enter()` 聚焦，`Ctrl/Cmd+A` 仅此处全选可见项，跳过输入框、弹窗和编辑器。
 - 工具栏 `SelectModeButton` 切换，`Esc` 或批量条「取消」退出。单击切换，`Shift` 单击按 `keys` 顺序追加区间。
 - `scopeKey` 变化（库、收藏集、搜索词/范围、标签）退出并清空。按 `keys` 剪枝。
-- `BatchActionBar` 管布局与计数。模块传 `BatchAction[]`，`menu` 用 `Button` + `DropdownMenu`，删除用 `ghost-danger` + `ConfirmDialog`。
-- `SelectionCheck` 是纯展示 `span`（`aria-hidden` + `pointer-events-none`）：整行/整卡承担点击，避免卡片里出现嵌套按钮。视觉**平面**：选中 = `bg-accent` + 1px `border-accent`，未选 = 透明底 + `border-strong/60`；不要加浮雕/投影（会和行底色打架）。
+- `BatchActionBar` 接收 `BatchAction[]`，`menu` 传 `MenuItem[]` 给 `MenuRows`。删除用 `ghost-danger` + `ConfirmDialog`。
+- `SelectionCheck` 只展示（`aria-hidden` + `pointer-events-none`），整行/整卡响应点击。选中用 `bg-accent` + 1px `border-accent`，未选用透明底 + `border-strong/60`，不加浮雕或投影。
 - **连续选中是一整块**：列表按显示顺序用 `selectionEdgeAt(keys, index, selected)` 算出 run 边（`only` / `first` / `middle` / `last`），只有首尾行保留 8px 外圆角，中间行 `rounded-none`；外框用 `.selection-bar`（1px 主题色内描边，相邻行只绘制整组外沿），不要用逐行的 `.active-bar`（60% 高的胶囊，堆叠时会出现断条）。虚拟化列表用完整 `keys` 计算，不要用渲染窗口，否则滚动时圆角会跳。
 - 被外部删掉的条目（`missing`）可以选中，但删除类动作跳过它们并单独计数。
 
@@ -144,7 +144,7 @@
 | `primary` | 主操作 | 弹窗确认/保存、空态 CTA、表单唯一提交、解锁/创建 | 取消/关闭、工具栏普通图标、同一区域多个并列 |
 | `soft` | 中性底板、细边与轻投影 | 页面次操作、独立覆盖内容的图标（媒体切换、关闭、PDF 大纲、白板备注） | 工具栏、弹窗页脚 |
 | `secondary` | 次操作（描边） | 弹窗「取消/返回」、卡片内次操作 | 图标工具栏、纯链接、同一弹窗第二个主操作 |
-| `plain` | 轻量文字操作 | 排序表头，仅变前景色，保留焦点轮廓 | 工具栏图标、主操作、危险操作 |
+| `plain` | 轻量文字操作 | 排序表头、输入框内嵌图标，仅变前景色，保留焦点轮廓 | 工具栏图标、主操作、危险操作 |
 | `ghost` | 工具操作 | 工具栏图标、切换/筛选（`active`）、面板头关闭、内联链接式动作 | 弹窗底部取消、最终危险确认 |
 | `danger` | 危险确认 | 最终确认：`ConfirmDialog` 或自定义确认弹窗 | 入口按钮、行内删除、批量条触发 |
 | `ghost-danger` | 危险入口 | 行/卡/批量条的删除入口（不在内容 modal 内），后面必须接确认 | 最终确认、非破坏性「清除」 |
@@ -170,7 +170,7 @@
 | `primary` | ✓ | — | — |
 | `secondary` | ✓ | — | — |
 | `soft` | ✓ | ✓ | ✓ |
-| `plain` | ✓ | — | — |
+| `plain` | ✓ | — | ✓ |
 | `ghost` | ✓ | ✓ | ✓ |
 | `danger` | ✓ | — | — |
 | `ghost-danger` | ✓ | — | ✓ |
@@ -220,7 +220,7 @@
 
 ## 设置控件（`src/components/settings/controls.tsx`）
 
-- `SectionHeader` 分区；`SettingRow` 左右、`SettingBlock` 上下。只读位置用 `LocationRow`/`LocationPath`，文件路径用 `FolderPathField`。
+- `SectionHeader` 分区，`SettingRow` 左右、`SettingBlock` 上下。只读位置用 `LocationRow` 或共享 `LocationPath`，文件路径用 `FolderPathField`。
 - `Toggle`（可禁用）、`Select`、`TextField`、`Slider`；数字用 `NumberInput`。
 - 新设置见 [recipes](recipes.md)。
 
@@ -262,7 +262,7 @@
 
 ## 布局与外壳
 
-- `AppSidebar` 常驻，养成与仓库各用 `SidebarSection` 独立折叠。设置分类用页内目录或工具栏 `SelectButton`，公告版本用工具栏 `SelectButton`。
+- `AppSidebar` 常驻，养成与仓库各用 `SidebarSection` 独立折叠。设置分类与公告版本用页内目录，窄窗口改用工具栏 `SelectButton`。
 - `SidebarNavigation` 包裹同组 `NavItem`，当前行用行内高亮层自绘并整层淡入淡出；聚焦用内缩描边。
 - 禁止平铺侧栏或条件替换槽位内容。
 - 工具栏用 `useToolbarContribution` + `useMemo`，复用 `ToolbarControls`。组内 4px、组间 8px，无竖线，[同操作同图标](../architecture/renderer.md#工具栏)。收藏集在侧栏展开的仓库行末用 `SectionAddButton` 新建。
@@ -274,7 +274,7 @@
 - **Toast**：`useToast()(msg, "error" | { type?, action?, duration? })`；写操作失败必须提示；可撤销操作用 `action`（约 5 秒）。
 - **快捷键**：在 `src/shared/shortcuts.ts` 注册动作，`useGlobalShortcuts` 分发；同时在 `ShortcutsSection.tsx` 加一行。
 - **拖拽**：一律 dnd-kit；同列表排序 `SortableList`（`direction="vertical" | "horizontal"`，横向用于可滚动图片条、标签栏）；拖拽遮罩默认用 `DragPreview` 行样式，胶囊条 `overlayShape="pill"`、图片瓦片 `"card"`（卡圆角 + 裁剪），布局 class 走 `overlayClassName`，`dropAnimation={false}` 关回落动画；跨区 `DndContext` + `SortableContext`；点击与拖拽共存加 `useDragClickGuard`。资料库拖放高亮、选中封面与焦点环复用 `SelectionCheck.tsx` 的 `DROP_TARGET_CLASSES` / `DROP_TARGET_INSET_CLASSES` / `SELECTED_COVER_CLASSES` / `CARD_FOCUS_CLASSES`。
-- **资料库收藏集**：笔记 / PDF都只能属于一个收藏集（否则未分组）；文案与批量动作统一为「移动到收藏集 / 移出收藏集 / 删除」，不要出现「加入收藏集」。新增来源必须同时做读取归一化与写入移动语义。
+- **资料库收藏集**：唯一归属，读取归一化，写入按移动处理。统一用「移动到收藏集 / 移出收藏集 / 删除」。`CollectionField` 收起只显名称。展开选项、移动菜单和侧栏共用 `CollectionMarker`，图标右下角显示色点，无图标只显色点，空项无标记。
 - `RetryNotice` 用于局部读取或刷新失败，说明影响并提供重试。异步列表首载 `Skeleton`；空态 `EmptyState`；刷新保留旧数据。页面级空态见 [renderer](../architecture/renderer.md#异步与交互模式)。
 - **i18n**：`useT()` + `i18n/zh.ts` / `en.ts` 双份；参数用 `.replace("{count}", …)`；禁止硬编码界面文字。
 - **主题**：`useTheme()` 读 `themeId/mode/resolvedMode/pinned/setTheme/setMode`；新增主题只在 `src/shared/themes.ts` 用 `theme()` 加数据（单模式、种子推导、覆盖、`fx` 装饰层见 [design/theme-authoring](../design/theme-authoring.md)）。

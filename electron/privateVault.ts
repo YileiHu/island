@@ -1,3 +1,4 @@
+import type { DiaryRecoveryMode } from "../src/shared/models";
 // Diary encryption with password-wrapped keys and idle session locking.
 // On-disk file format (all multi-byte fields big-endian-free, fixed order):
 //   "PVD1" | version(1) | nonce(12) | tag(16) | ciphertext
@@ -29,7 +30,7 @@ const scryptAsync = promisify(crypto.scrypt) as (
 ) => Promise<Buffer>;
 
 export interface VaultMetaWrap {
-  type: "password";
+  type: "password" | "recovery";
   nonce: string;
   tag: string;
   ct: string;
@@ -143,9 +144,98 @@ function unwrapKey(kek: Buffer, wrap: VaultMetaWrap): Buffer {
   return dek;
 }
 
+async function passwordMetadata(password: string, dek: Buffer): Promise<VaultMeta> {
+  const kdf = { ...KDF, salt: crypto.randomBytes(SALT_LEN).toString("base64") };
+  const kek = await deriveKek(password, kdf);
+  try { return { version: 1, kdf, wraps: [wrapKey(kek, dek)] }; }
+  finally { kek.fill(0); }
+}
+
 function passwordWrap(meta: VaultMeta): VaultMetaWrap {
-  if (meta.wraps.length !== 1 || meta.wraps[0]?.type !== "password") throw new Error("CRYPTO_INVALID");
+  const valid = meta.wraps.length === 1 || (meta.wraps.length === 2 && meta.wraps[1]?.type === "recovery");
+  if (!valid || meta.wraps[0]?.type !== "password") throw new Error("CRYPTO_INVALID");
   return meta.wraps[0];
+}
+
+export function hasRecovery(root: string): boolean {
+  const meta = readMetaRaw(root);
+  passwordWrap(meta);
+  return !!meta.wraps[1];
+}
+
+function recoverKey(meta: VaultMeta, code: string) {
+  passwordWrap(meta);
+  const wrap = meta.wraps[1];
+  if (!wrap) throw Error("NO_RECOVERY");
+  const hex = code.replace(/[-\s]/g, "");
+  if (!/^[a-f0-9]{32}$/i.test(hex)) throw Error("BAD_RECOVERY");
+  const key = recoveryKek(Buffer.from(hex, "hex"));
+  try { return unwrapKey(key, wrap); }
+  catch { throw Error("BAD_RECOVERY"); }
+  finally { key.fill(0); }
+}
+
+function recoveryKek(secret: Buffer) {
+  try { return crypto.createHash("sha256").update("Island diary recovery v1").update(secret).digest(); }
+  finally { secret.fill(0); }
+}
+
+export function verifyRecovery(root: string, code: string) {
+  recoverKey(readMetaRaw(root), code).fill(0);
+}
+
+// Stage only wrapped keys. Confirmation must match the exact preview and original marker.
+let preview: { root: string; marker: string | null; epoch: number; digest: string; meta: VaultMeta } | undefined;
+const digestCode = (code: string) => crypto.createHash("sha256").update(code).digest("hex");
+
+export async function prepareRecovery(root: string, mode: DiaryRecoveryMode, credential: string, next: string) {
+  const epoch = lockEpoch;
+  const marker = mode === "create" ? null : markerVersion(root);
+  const existing = marker ? readMetaRaw(root) : null;
+  const dek = !existing ? crypto.randomBytes(KEY_LEN)
+    : mode === "reset" ? recoverKey(existing, credential) : await unwrapVaultKey(existing, credential);
+  try {
+    let meta: VaultMeta;
+    if (existing && mode === "enable") {
+      meta = { ...existing, wraps: [passwordWrap(existing)] };
+    } else {
+      meta = await passwordMetadata(next, dek);
+    }
+    if (epoch !== lockEpoch) throw Error("VAULT_LOCKED");
+    const bytes = crypto.randomBytes(16);
+    const code = bytes.toString("hex").toUpperCase().match(/.{4}/g)!.join("-");
+    const key = recoveryKek(bytes);
+    try { meta.wraps.push({ ...wrapKey(key, dek), type: "recovery" }); }
+    finally { key.fill(0); }
+    preview = { root, marker, meta, epoch, digest: digestCode(code) };
+    return code;
+  } finally { dek.fill(0); }
+}
+
+export function cancelRecovery(code: string) {
+  if (preview && preview.digest === digestCode(code)) preview = undefined;
+}
+
+export function checkPreview(root: string, code: string) {
+  if (!preview || preview.root !== root || preview.epoch !== lockEpoch || preview.digest !== digestCode(code))
+    throw Error("PREVIEW_EXPIRED");
+  return preview;
+}
+
+export function confirmRecovery(root: string, code: string) {
+  const { marker, meta } = checkPreview(root, code);
+  commitMetadata(root, marker, meta, lockEpoch);
+  preview = undefined;
+}
+
+function commitMetadata(root: string, marker: string | null, meta: VaultMeta, epoch: number) {
+  if (epoch !== lockEpoch) throw Error("VAULT_LOCKED");
+  if (marker === null) {
+    if (fs.readdirSync(root).length) throw Error("DIARY_KEY_MISSING");
+  } else if (markerVersion(root) !== marker) throw Error("DIARY_KEY_CHANGED");
+  const session = sessions.get(normalizeVaultPath(root));
+  writeMetaAtomic(root, meta);
+  if (session && session.marker === marker) session.marker = markerVersion(root);
 }
 
 // ---- Session lifecycle ----
@@ -177,13 +267,13 @@ export function isUnlocked(vaultPath: string): boolean {
   try { return session.marker === markerVersion(vaultPath); } catch { return false; }
 }
 
-async function unwrapVaultKey(vaultPath: string, password: string): Promise<Buffer> {
-  const meta = readMetaRaw(vaultPath);
+async function unwrapVaultKey(meta: VaultMeta, password: string): Promise<Buffer> {
+  const wrap = passwordWrap(meta);
   let dek: Buffer;
   try {
     const kek = await deriveKek(password, meta.kdf);
     try {
-      dek = unwrapKey(kek, passwordWrap(meta));
+      dek = unwrapKey(kek, wrap);
     } finally {
       kek.fill(0);
     }
@@ -196,7 +286,7 @@ async function unwrapVaultKey(vaultPath: string, password: string): Promise<Buff
 export async function unlockVault(vaultPath: string, password: string): Promise<void> {
   const epoch = lockEpoch;
   const marker = markerVersion(vaultPath);
-  const dek = await unwrapVaultKey(vaultPath, password);
+  const dek = await unwrapVaultKey(readMetaRaw(vaultPath), password);
   try {
     if (epoch !== lockEpoch || marker !== markerVersion(vaultPath)) throw Error("VAULT_LOCKED");
   } catch (error) { dek.fill(0); throw error; }
@@ -234,6 +324,7 @@ export async function dropSession(vaultPath: string): Promise<void> {
 
 export async function lockVault(vaultPath: string): Promise<void> {
   lockEpoch++;
+  preview = undefined;
   if (!sessions.has(normalizeVaultPath(vaultPath))) return;
   await dropSession(vaultPath);
   lockListener(vaultPath);
@@ -241,6 +332,7 @@ export async function lockVault(vaultPath: string): Promise<void> {
 
 export async function lockAllVaults(): Promise<void> {
   lockEpoch++;
+  preview = undefined;
   // Sessions are keyed by normalized path, which is a fine lock-event payload —
   // the renderer matches vault paths case- and separator-insensitively.
   for (const key of Array.from(sessions.keys())) {
@@ -456,17 +548,12 @@ export function listNoteFiles(
 
 export async function initializeDiary(vaultPath: string, password: string): Promise<void> {
   if (isPrivateVault(vaultPath)) throw new Error("DIARY_ALREADY_PRIVATE");
-  const kdf = { name: KDF.name, N: KDF.N, r: KDF.r, p: KDF.p, salt: crypto.randomBytes(SALT_LEN).toString("base64") };
-  const kek = await deriveKek(password, kdf);
+  const epoch = lockEpoch;
   const dek = crypto.randomBytes(KEY_LEN);
   try {
-    // Recheck after the async derivation. Never replace a key or adopt existing files.
-    if (fs.readdirSync(vaultPath).length) throw new Error("DIARY_KEY_MISSING");
-    writeMetaAtomic(vaultPath, { version: 1, kdf, wraps: [wrapKey(kek, dek)] });
-  } finally {
-    kek.fill(0);
-    dek.fill(0);
-  }
+    const meta = await passwordMetadata(password, dek);
+    commitMetadata(vaultPath, null, meta, epoch);
+  } finally { dek.fill(0); }
 }
 
 export async function changeVaultPassword(
@@ -474,37 +561,15 @@ export async function changeVaultPassword(
   currentPassword: string,
   newPassword: string,
 ): Promise<void> {
-  const meta = readMetaRaw(vaultPath);
-  let dek: Buffer;
+  const epoch = lockEpoch;
+  const marker = markerVersion(vaultPath);
+  const original = readMetaRaw(vaultPath);
+  const dek = await unwrapVaultKey(original, currentPassword);
   try {
-    const oldKek = await deriveKek(currentPassword, meta.kdf);
-    try {
-      dek = unwrapKey(oldKek, passwordWrap(meta));
-    } finally {
-      oldKek.fill(0);
-    }
-  } catch {
-    throw new Error("BAD_PASSWORD");
-  }
-  try {
-    const salt = crypto.randomBytes(SALT_LEN);
-    const kdf = { name: KDF.name, N: KDF.N, r: KDF.r, p: KDF.p, salt: salt.toString("base64") };
-    const newKek = await deriveKek(newPassword, kdf);
-    try {
-      if (JSON.stringify(readMetaRaw(vaultPath)) !== JSON.stringify(meta)) throw Error("DIARY_KEY_CHANGED");
-      writeMetaAtomic(vaultPath, {
-        version: 1,
-        kdf,
-        wraps: [wrapKey(newKek, dek)],
-      });
-      const session = sessions.get(normalizeVaultPath(vaultPath));
-      if (session && session.dek.equals(dek)) session.marker = markerVersion(vaultPath);
-    } finally {
-      newKek.fill(0);
-    }
-  } finally {
-    dek.fill(0);
-  }
+    const meta = await passwordMetadata(newPassword, dek);
+    meta.wraps.push(...original.wraps.slice(1));
+    commitMetadata(vaultPath, marker, meta, epoch);
+  } finally { dek.fill(0); }
 }
 
 export function privacyStatus(vaultPath: string): { private: boolean; locked: boolean } {

@@ -59,11 +59,11 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 
 `data-root:usage` 仅扫描当前根，按需异步读取文件元信息，每批最多 4 项。跳过链接及不可访问项并标记不完整。结果在主进程缓存 5 分钟，导入、清理后失效，可手动刷新。锁定时排除 Diary，解锁后仅展示汇总。附件引用和重复内容分析只在附件管理流程执行。
 
-测试使用独立空 `ISLAND_USER_DATA`。无指针时可创建空根或打开已有根。失联只允许重试、同 ID 重新定位和退出。启动窗口只暴露 data-root:startup，目录来自系统选择器，隐藏启动由临时托盘唤起。
+测试用独立空 `ISLAND_USER_DATA`。启动窗仅接收配色和 `data-root:startup`，仅主框架可取状态及已校验的登记路径（无则 null）。系统选目录，临时托盘唤起隐藏窗口。未登记可创建空根或打开已有根。失联仅可重试、同 ID 重新定位或退出，异 ID 返回 mismatch，保留原登记。
 
 `electron/dataRoot.ts` 校验路径，单独的 .island/session.lock 由 SQLite 独占事务持有，进程结束后残留文件不代表占用。业务库与搜索 Worker 共用注入路径。成功初始化后才原子写指针。白板目录为 Whiteboards，禁用启动媒体清理。运行中定期及业务 IPC、索引提交前复核锁文件、业务库及模块目录身份。带非空 WAL 或回滚日志的副本仅允许本机原指针路径和 ID 恢复，失联停止服务，恢复需重启。
 
-设置 → 通用通过 app:get-launch-state 读取 dataRoot，使用 shell:show-item-in-folder 显示当前目录。要移动数据，先从托盘完全退出，再手动移动完整目录，启动后选择重新定位。保留原路径可用的副本时应用仍使用原路径。不同数据集 ID 不允许重新定位。
+「设置 → 通用」通过 app:get-launch-state 取 dataRoot，shell:show-item-in-folder 显示位置。从托盘退出后手动移动完整目录，重启时重新定位。原路径仍可用时优先打开原目录。
 
 退出沿用工作区保存确认，在 will-quit 停止定时器、监听和手机服务，等待请求、扫描、搜索线程与私密锁，执行 WAL checkpoint、关闭连接、最后释放根锁。清理成功后清空活动根和设置引用，下一轮事件循环用 app.exit(0) 结束进程。退出清理期间收到的前台启动请求合并为一次重新启动，不再创建旧窗口。失败可重试或异常退出，异常退出不能作为复制依据。
 
@@ -168,7 +168,7 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 
 - **标记文件**：仅 Diary/.vault-meta/private.json 记录日记加密信息。
 - **文件格式**：`PVD1 | version | nonce | tag | ciphertext`；AES-256-GCM；文件名保持明文。
-- **密钥**：每库一个 DEK，由密码经 scrypt（N=32768,r=8,p=1）派生的 KEK 包裹；可有多条 wrap（密码/恢复密钥）。
+- **密钥**：密码经 scrypt 包裹 DEK，可选[恢复密钥](growth-diary.md#日记密码与恢复)。
 - **会话**：解锁后 DEK 只在主进程内存；空闲计时器到期、锁屏、休眠、退出都会清零；密文图片禁止进入 Chromium 磁盘缓存（`cache-control: no-store`）。
 - **初始化**：仅空 Diary 允许设置密码。修改密码只重新包裹 DEK，不改写日记文件。
 - 日记不进 Catalog、笔记索引或公共搜索。
@@ -180,7 +180,7 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 
 - **配置**：Diary 由当前数据根定位，禁止修改路径。
 - **守卫**：仅日记根可初始化密码，对“目录非空但无 marker”的日记根抛 `DIARY_KEY_MISSING`；`vault:create-note` / `rename-note` / 库级列表/搜索拒绝日记根；`read-note`/`save-note`/附件/删除/回收站对日记 owner 先 `requireDiaryReady`。
-- **状态 IPC**：`diary:vault-state` 返回 `{ path, exists, private, locked, looksEncrypted }` 并按需懒启动 watcher；`looksEncrypted` 在缺少标记时检查目录是否非空，用于避免对丢失 marker 的密文目录重新建密钥。
+- **状态 IPC**：`diary:vault-state` 返回 `DiaryVaultState` 并按需懒启动 watcher；`looksEncrypted` 在缺少标记时检查目录是否非空，用于避免对丢失 marker 的密文目录重新建密钥。
 - **watcher**：日记 watcher 不加入 `watchedVaults` 的 focus 重扫循环；`rescanAndNotify` 对日记根只发日记刷新事件，绝不扫描。递归 watcher 事件按解析路径过滤排除根；Linux 逐目录 fallback 跳过排除根与私有目录。
 - **索引清理**：`purgeNotesInsidePath(root)` 用归一化路径前缀删除所有归属行，弥补 `purgeVaultNotes` 只按 `vault_path` 删除、父库 `ON CONFLICT(path)` 改写归属的漏洞。
 

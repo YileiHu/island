@@ -380,7 +380,9 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
           dragDisabled={!!search.trim() || loadedQuery.month !== "" || loadedQuery.filter !== "all" || loadedQuery.starredOnly}
           galleryId={galleryId} scroll={scroll} view={view} items={data.assets} itemKeys={keys} selection={selection}
           targets={targets} monthLabel={monthLabel} destination={destination} onMonth={setVisibleMonth}
-          open={i => data.assets[i].issue ? maintenance.inspect(data.assets[i]) : jump(offset + i)} menu={menu} />}
+          open={i => data.assets[i].issue
+            ? void objects.openProperties({ ref: { kind: "media", galleryId, assetId: data.assets[i].id } })
+            : jump(offset + i)} menu={menu} />}
     </div>
     {!selection.active && total > 0 && <>
       {(pages > 1 || canJump) && <div data-glass-surface

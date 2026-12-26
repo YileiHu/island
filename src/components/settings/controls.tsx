@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Input from "../Input";
+import { LocationPath, PathValue } from "../LocationPath";
 import SelectButton, { type SelectOption } from "../SelectButton";
 import DiamondRule, { ChapterMark } from "../DiamondRule";
 
@@ -40,16 +41,6 @@ export function SettingBlock({ label, description, children }: SettingProps) {
   );
 }
 
-function PathValue({ value }: { value: string }) {
-  const split = Math.max(value.lastIndexOf("/"), value.lastIndexOf("\\")) + 1;
-  const dir = value.slice(0, split);
-  const leaf = value.slice(split);
-  return <span className="flex select-text" data-tooltip={value}>
-    {dir && <span className="truncate">{dir}</span>}
-    <span className={`truncate ${dir ? "max-w-[65%] shrink-0" : ""}`}>{leaf}</span>
-  </span>;
-}
-
 /**
  * Read-only path field for property and maintenance views (file candidates,
  * issue paths): a recessed box with a trailing status and ghost icon actions.
@@ -81,15 +72,6 @@ export function FolderPathField({
         {actions}
       </div>
     </div>
-  );
-}
-
-/** Quiet, selectable mono path text that keeps the leaf folder visible on narrow widths. */
-export function LocationPath({ value, className = "" }: { value: string; className?: string }) {
-  return (
-    <span className={`block min-w-0 font-mono text-caption text-muted ${className}`}>
-      <PathValue value={value} />
-    </span>
   );
 }
 

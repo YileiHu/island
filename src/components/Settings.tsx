@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, Database, Keyboard, Palette, RotateCcw, Search, SlidersHorizontal, SquarePen, Wrench } from "lucide-react";
 import { useT } from "../i18n";
 import { useTheme } from "../theme/ThemeProvider";
@@ -16,7 +16,7 @@ import {
 import { useToolbarContribution, type ToolbarContribution } from "./toolbar/ToolbarProvider";
 import Button from "./Button";
 import SelectButton from "./SelectButton";
-import { useElementSize } from "./useElementSize";
+import { useCompactPane } from "../lib/useCompactPane";
 import Breadcrumbs from "./Breadcrumbs";
 import NavItem from "./NavItem";
 import { SidebarNavigation, SidebarSectionHeading } from "./Sidebar";
@@ -36,8 +36,7 @@ export default function Settings({ toolbarScope, trailing, target, visible }: Sy
   const { t, setLang } = useT();
   const { setTheme, setMode } = useTheme();
   const { reset } = useSettings();
-  const [measurePane, { width }] = useElementSize<HTMLDivElement>({ measureOnMount: true });
-  const compact = width < 760;
+  const [measurePane, compact] = useCompactPane();
   const [category, setCategory] = useState<SettingsCategory>(() => {
     if (target) return target.category;
     try {
@@ -118,6 +117,10 @@ export default function Settings({ toolbarScope, trailing, target, visible }: Sy
     },
   ], [t]);
   const pane = useSectionEntrance(visible, groups.flatMap(group => group.items).findIndex(item => item.key === category));
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [category]);
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: compact ? (
       <>
@@ -149,50 +152,55 @@ export default function Settings({ toolbarScope, trailing, target, visible }: Sy
   useToolbarContribution(toolbarScope, toolbar);
 
   return (
-    <div ref={measurePane} className="mx-auto flex h-full w-full max-w-5xl gap-8">
-      {!compact && (
-        <nav aria-label={t["nav.settings"]} className="my-8 ml-6 w-40 shrink-0 overflow-y-auto">
-          <SidebarNavigation className="grid gap-3">
-            {groups.map(({ title, items }) => (
-              <div key={title} role="group" aria-label={title} className="grid min-w-0 gap-1">
-                <SidebarSectionHeading label={title} />
-                {items.map(({ key, label, icon: Icon }) => (
-                  <NavItem
-                    key={key}
-                    onClick={() => setCategory(key)}
-                    active={category === key}
-                    leading={<Icon size={16} />}
-                    label={label}
-                  />
+    <div ref={measurePane} className="h-full w-full">
+      <div ref={scrollRef} className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+        <div className={`mx-auto flex min-h-full w-full max-w-5xl gap-8 py-8 ${compact ? "px-6" : ""}`}>
+          {!compact && (
+            <nav aria-label={t["nav.settings"]}
+              className="sticky top-8 ml-6 max-h-[calc(100vh-8rem)] w-40 shrink-0 self-start overflow-y-auto">
+              <SidebarNavigation className="grid gap-3">
+                {groups.map(({ title, items }) => (
+                  <div key={title} role="group" aria-label={title} className="grid min-w-0 gap-1">
+                    <SidebarSectionHeading label={title} />
+                    {items.map(({ key, label, icon: Icon }) => (
+                      <NavItem
+                        key={key}
+                        onClick={() => setCategory(key)}
+                        active={category === key}
+                        leading={<Icon size={16} />}
+                        label={label}
+                      />
+                    ))}
+                  </div>
                 ))}
-              </div>
-            ))}
-          </SidebarNavigation>
-        </nav>
-      )}
-
-      <div ref={pane} key={category} className={`min-w-0 flex-1 overflow-y-auto py-8 pr-6 [scrollbar-gutter:stable] ${compact ? "pl-6" : ""}`}>
-        <div className="mx-auto max-w-3xl">
-          {category === "general" && <GeneralSection />}
-          {category === "vaults" && (
-            <VaultsSection visible={visible} onSaved={flashSaved} />
+              </SidebarNavigation>
+            </nav>
           )}
-          {category === "editor" && <EditorSection />}
-          {category === "appearance" && <AppearanceSection />}
-          {category === "search" && <SearchSection />}
-          {category === "shortcuts" && <ShortcutsSection />}
-          {category === "external" && <ExternalSection onSaved={flashSaved} />}
 
-          {category === "general" && (
-            <div className="mt-10 border-t border-line pt-5">
-              <SettingRow label={t["settings.reset"]} description={t["settings.resetDesc"]}>
-                <Button variant="soft" size="sm" onClick={() => setConfirmReset(true)}>
-                  <RotateCcw size={14} />
-                  {t["settings.reset"]}
-                </Button>
-              </SettingRow>
+          <div ref={pane} key={category} className={`min-w-0 flex-1 ${compact ? "" : "pr-6"}`}>
+            <div className="mx-auto max-w-3xl">
+              {category === "general" && <GeneralSection />}
+              {category === "vaults" && (
+                <VaultsSection visible={visible} onSaved={flashSaved} />
+              )}
+              {category === "editor" && <EditorSection />}
+              {category === "appearance" && <AppearanceSection />}
+              {category === "search" && <SearchSection />}
+              {category === "shortcuts" && <ShortcutsSection />}
+              {category === "external" && <ExternalSection onSaved={flashSaved} />}
+
+              {category === "general" && (
+                <div className="mt-10 border-t border-line pt-5">
+                  <SettingRow label={t["settings.reset"]} description={t["settings.resetDesc"]}>
+                    <Button variant="soft" size="sm" onClick={() => setConfirmReset(true)}>
+                      <RotateCcw size={14} />
+                      {t["settings.reset"]}
+                    </Button>
+                  </SettingRow>
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
       </div>
 

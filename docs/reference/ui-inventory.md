@@ -12,7 +12,7 @@
 | [AppSidebar.tsx](../../src/components/AppSidebar.tsx) | `AppSidebar` |
 | [AudioCover.tsx](../../src/components/AudioCover.tsx) | `AudioCover` |
 | [Badge.tsx](../../src/components/Badge.tsx) | `Badge` |
-| [BatchActionBar.tsx](../../src/components/BatchActionBar.tsx) | `BatchAction`, `BatchActionBar`, `BatchActionMenuItem` |
+| [BatchActionBar.tsx](../../src/components/BatchActionBar.tsx) | `BatchAction`, `BatchActionBar` |
 | [Breadcrumbs.tsx](../../src/components/Breadcrumbs.tsx) | `Breadcrumb`, `Breadcrumbs` |
 | [Button.tsx](../../src/components/Button.tsx) | `Button` |
 | [CanvasMiniature.tsx](../../src/components/CanvasMiniature.tsx) | `miniature` |
@@ -21,8 +21,10 @@
 | [Collapse.tsx](../../src/components/Collapse.tsx) | `Collapse` |
 | [CollapsibleSidebar.tsx](../../src/components/CollapsibleSidebar.tsx) | `CollapsibleSidebar` |
 | [CollectionDetail.tsx](../../src/components/CollectionDetail.tsx) | `CollectionDetail`, `NoteInfo` |
+| [CollectionField.tsx](../../src/components/CollectionField.tsx) | `CollectionField` |
 | [CollectionIconPicker.tsx](../../src/components/CollectionIconPicker.tsx) | `CollectionIconGrid`, `CollectionIconPicker` |
 | [CollectionLabel.tsx](../../src/components/CollectionLabel.tsx) | `CollectionLabel` |
+| [CollectionMarker.tsx](../../src/components/CollectionMarker.tsx) | `CollectionChoice`, `CollectionMarker` |
 | [ColorPicker.tsx](../../src/components/ColorPicker.tsx) | `ColorSwatchPicker`, `buildColorMenuItem` |
 | [ConfirmDialog.tsx](../../src/components/ConfirmDialog.tsx) | `ConfirmDialog` |
 | [ContextMenu.tsx](../../src/components/ContextMenu.tsx) | `ContextMenu`, `contextMenuClass` |
@@ -55,6 +57,7 @@
 | [IslandHorizon.tsx](../../src/components/IslandHorizon.tsx) | `IslandHorizon` |
 | [IssueFilePlaceholder.tsx](../../src/components/IssueFilePlaceholder.tsx) | `IssueFilePlaceholder` |
 | [ItemRow.tsx](../../src/components/ItemRow.tsx) | `ItemRow` |
+| [LocationPath.tsx](../../src/components/LocationPath.tsx) | `LocationPath`, `PathValue` |
 | [MaintenanceReport.tsx](../../src/components/MaintenanceReport.tsx) | `MaintenanceReport`, `ReportDetails`, `ReportRow`, `useIssueMenu` |
 | [MarkdownEditorField.tsx](../../src/components/MarkdownEditorField.tsx) | `MarkdownEditorField`, `MarkdownEditorHandle` |
 | [MediaPickerGrid.tsx](../../src/components/MediaPickerGrid.tsx) | `MediaPickerGrid` |
@@ -66,12 +69,13 @@
 | [NavItem.tsx](../../src/components/NavItem.tsx) | `NavItem` |
 | [NumberInput.tsx](../../src/components/NumberInput.tsx) | `NumberInput` |
 | [NumericInput.tsx](../../src/components/NumericInput.tsx) | `NumericInput` |
-| [ObjectInfoDialog.tsx](../../src/components/ObjectInfoDialog.tsx) | `Fact`, `ObjectFacts`, `ObjectFieldGrid`, `ObjectInfoDialog` |
+| [ObjectInfoDialog.tsx](../../src/components/ObjectInfoDialog.tsx) | `Fact`, `ObjectFacts`, `ObjectFieldGrid`, `ObjectInfoDialog`, `PropertyKind`, `PropertyPath`, `PropertyShell`, `propertyIcon` |
 | [ObjectPicker.tsx](../../src/components/ObjectPicker.tsx) | `OBJECT_PICKER_WIDTH`, `ObjectPicker`, `ObjectPickerModal` |
 | [ObjectReferences.tsx](../../src/components/ObjectReferences.tsx) | `ObjectCard`, `ObjectReferences` |
 | [ObjectRelations.tsx](../../src/components/ObjectRelations.tsx) | `ObjectRelations`, `ObjectRelationsPanel`, `RelationDialogs`, `RelationRebuildButton`, `RelationRow` |
 | [OpenDocumentBadge.tsx](../../src/components/OpenDocumentBadge.tsx) | `OpenDocumentBadge` |
 | [PageControls.tsx](../../src/components/PageControls.tsx) | `PageControls` |
+| [PasswordInput.tsx](../../src/components/PasswordInput.tsx) | `PasswordInput` |
 | [PromptModal.tsx](../../src/components/PromptModal.tsx) | `PromptModal` |
 | [RefreshBar.tsx](../../src/components/RefreshBar.tsx) | `RefreshBar` |
 | [RenameModal.tsx](../../src/components/RenameModal.tsx) | `RenameButton`, `RenameModal` |
@@ -107,7 +111,7 @@
 
 ### 设置控件（`src/components/settings/controls.tsx`）
 
-导出：`FolderPathField`, `LocationPath`, `LocationRow`, `SectionHeader`, `Select`, `SettingBlock`, `SettingRow`, `Slider`, `TextField`, `Toggle`。设置页不要手写行布局，见 [recipes](../guides/recipes.md) 的「新增设置项」。
+导出：`FolderPathField`, `LocationRow`, `SectionHeader`, `Select`, `SettingBlock`, `SettingRow`, `Slider`, `TextField`, `Toggle`。设置页不要手写行布局，见 [recipes](../guides/recipes.md) 的「新增设置项」。
 
 ## Hook 与工具函数（`src/lib/`）
 
@@ -181,6 +185,7 @@
 | [useAutosave.ts](../../src/lib/useAutosave.ts) | `useAutosaveTimer` |
 | [useCachedQuery.ts](../../src/lib/useCachedQuery.ts) | `CachedQueryEntry`, `CachedQueryResult`, `CachedQueryStore`, `cacheQuery`, `createQueryCache`, `useCachedQuery` |
 | [useCatalogOrganization.ts](../../src/lib/useCatalogOrganization.ts) | `CatalogAction`, `CatalogOrganization`, `CatalogParams`, `buildNoteCollections`, `buildPdfCollections`, `restoreCollections`, `useCatalogOrganization`, `usePreviewCollections` |
+| [useCompactPane.ts](../../src/lib/useCompactPane.ts) | `useCompactPane` |
 | [useContextMenu.tsx](../../src/lib/useContextMenu.tsx) | `ContextMenuProvider`, `useContextMenu` |
 | [useDebouncedJsonPersist.ts](../../src/lib/useDebouncedJsonPersist.ts) | `useDebouncedPersist` |
 | [useDebouncedValue.ts](../../src/lib/useDebouncedValue.ts) | `useDebouncedValue` |

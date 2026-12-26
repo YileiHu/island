@@ -1,17 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { formatFileSize } from "../../lib/format";
 import { invalidResourceName, propertyErrorKey } from "../../lib/resourceName";
-import { Copy, FolderOpen } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import { CollectionIcon } from "../../lib/collectionIcons";
-import { collectionColor } from "../../lib/colors";
-import Button from "../Button";
-import ObjectInfoDialog, { ObjectFacts, type Fact } from "../ObjectInfoDialog";
-import type { FileObjectKind, ObjectTarget } from "../../shared/models";
+import ObjectInfoDialog, { ObjectFacts, PropertyPath, propertyIcon, type PropertyKind, type Fact } from "../ObjectInfoDialog";
+import type { ObjectTarget } from "../../shared/models";
 import Input from "../Input";
-import SelectButton from "../SelectButton";
-import { FolderPathField, SettingBlock } from "../settings/controls";
+import { SettingBlock } from "../settings/controls";
 
 export function PropertyLabel({ label, hint }: { label: string; hint: string }) {
   return <span className="flex items-baseline gap-2">
@@ -20,24 +15,12 @@ export function PropertyLabel({ label, hint }: { label: string; hint: string }) 
   </span>;
 }
 
-export function OwnerField({ value, options, change, group, label, emptyLabel }: {
-  value: string; options: { id: string; name: string; color?: string; icon?: string }[];
-  change: (value: string) => void; group?: boolean; label?: string; emptyLabel?: string;
-}) {
-  const { t } = useT();
-  return <SettingBlock label={label ?? t[group ? "properties.group" : "properties.owner"]}>
-    <SelectButton className="w-full" value={value} onChange={change} emptyLabel={emptyLabel ?? t["properties.none"]}
-      options={options.map(item => ({ value: item.id, label: item.name,
-        icon: <span style={{ color: collectionColor(item.color).bar }}><CollectionIcon icon={item.icon} /></span> }))} />
-  </SettingBlock>;
-}
-
-export function PropertyDialog({ target, kind, filename, file, reveal, title, onTitle, children, facts, actions, dirty, close, save, missing }: {
+export function PropertyDialog({ target, kind, filename, file, reveal, title, onTitle, children, facts, highlights = [], actions, dirty, close, save, missing }: {
   target?: ObjectTarget;
   file: { filePath: string | null; bytes: number; createdAt: string | null; modifiedAt: string | null; format?: string };
   reveal: () => Promise<unknown>;
-  kind: FileObjectKind | "image" | "video" | "audio"; filename: string; title: string; onTitle: (value: string) => void;
-  children: ReactNode; facts: Fact[]; actions?: ReactNode; dirty: boolean; missing?: boolean;
+  kind: PropertyKind; filename: string; title: string; onTitle: (value: string) => void;
+  children: ReactNode; facts: Fact[]; highlights?: string[]; actions?: ReactNode; dirty: boolean; missing?: boolean;
   close: () => void; save: () => Promise<boolean>;
 }) {
   const { t, lang } = useT();
@@ -66,13 +49,16 @@ export function PropertyDialog({ target, kind, filename, file, reveal, title, on
     } finally { setBusy(false); }
   }
   return (
-    <ObjectInfoDialog title={filename} target={target} actions={actions}
+    <ObjectInfoDialog title={t[`properties.${kind}`]} icon={propertyIcon(kind)} subjectName={title.trim() ? title + ext : filename} target={target} actions={actions}
       busy={busy} invalid={invalid} dirty={dirty} close={close} save={submit}>
       <div>
         {missing && <p className="text-control text-danger">{t["gallery.lost"]}</p>}
-        <SettingBlock label={t["properties.name"]}>
+        <SettingBlock label={<span className="flex flex-wrap items-baseline justify-between gap-2">
+          {t["properties.name"]}
+          <span className="text-caption font-normal tabular-nums text-tertiary">{[...highlights, formatFileSize(file.bytes)].join(" · ")}</span>
+        </span>}>
           <div className="flex items-center gap-2">
-            <Input className="min-w-0 flex-1" disabled={missing} value={title} maxLength={255 - ext.length}
+            <Input className="min-w-0 flex-1 !text-section font-medium" disabled={missing} value={title} maxLength={255 - ext.length}
               onChange={event => onTitle(event.target.value)} aria-label={t["properties.name"]} />
             <span className="text-control text-tertiary">{ext}</span>
           </div>
@@ -80,17 +66,8 @@ export function PropertyDialog({ target, kind, filename, file, reveal, title, on
         </SettingBlock>
         {children}
       </div>
-      <ObjectFacts title={t["properties.facts"]} facts={details} />
-      <div className="space-y-1">
-        <div className="text-caption text-tertiary">{t["properties.path"]}</div>
-        <FolderPathField placeholder="—" value={path ?? ""}
-          actions={path && <>
-            <Button size="icon-sm" variant="ghost" disabled={missing} title={t["menu.showInExplorer"]}
-              onClick={() => void reveal().catch(() => toast(t["properties.revealFailed"], "error"))}><FolderOpen size={15} /></Button>
-            <Button size="icon-sm" variant="ghost" title={t["properties.copy"]} onClick={() => void navigator.clipboard.writeText(path)
-              .then(() => toast(t["properties.copied"])).catch(() => toast(t["menu.clipboardFailed"], "error"))}><Copy size={15} /></Button>
-          </>} />
-      </div>
+      <PropertyPath path={path ?? ""} reveal={missing ? undefined : reveal} />
+      <ObjectFacts title={t["properties.details"]} facts={details} summary={file.modifiedAt ? `${t["properties.modified"]} · ${time(file.modifiedAt)}` : undefined} />
     </ObjectInfoDialog>
   );
 }

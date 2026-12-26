@@ -118,7 +118,7 @@ export default function SectionCard({
           )}
           <span
             data-tooltip={typeof title === "string" ? title : undefined}
-            className="min-w-0 truncate text-section font-semibold tracking-[0.04em] text-primary"
+            className="relative top-px min-w-0 truncate text-section font-semibold tracking-[0.04em] text-primary"
             style={{ fontFamily: "var(--font-display)", color: headerColor }}
           >
             {title}
