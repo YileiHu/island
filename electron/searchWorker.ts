@@ -1,6 +1,5 @@
+import { installResourceViews } from "./library/schema";
 import { parentPort, workerData } from "node:worker_threads";
-import fs from "node:fs";
-import path from "node:path";
 import Database from "better-sqlite3";
 import type { GlobalFileHit } from "../src/shared/models";
 import { searchTerms, searchScore } from "../src/shared/search";
@@ -13,6 +12,7 @@ function search({ roots, whiteboards, excluded, query, content, titleOnly, limit
   const paths = new RootPaths(workerData.root);
   const db = new Database(workerData.file, { readonly: true, fileMustExist: true });
   try {
+    installResourceViews(db);
     const terms = searchTerms(query);
     const allowed = (file: string) => !excluded.some(root => isPathInside(root, file));
     const notes: GlobalFileHit[] = [];
@@ -20,8 +20,8 @@ function search({ roots, whiteboards, excluded, query, content, titleOnly, limit
     const clauses = terms.map(() => "content LIKE ? ESCAPE '\\'").join(" AND ");
     const params = terms.map(term => "%" + escapeLike(term) + "%");
     const statement = db.prepare(content
-      ? "SELECT path, title, content FROM notes WHERE vault_path = ? AND " + clauses + " ORDER BY modified_at DESC LIMIT ?"
-      : "SELECT path, title FROM notes WHERE vault_path = ? ORDER BY modified_at DESC");
+      ? "SELECT path, title, content FROM note_index WHERE vault_path = ? AND " + clauses + " ORDER BY modified_at DESC LIMIT ?"
+      : "SELECT path, title FROM note_index WHERE vault_path = ? ORDER BY modified_at DESC");
     for (const root of roots) {
       const key = paths.relative(root);
       const args = content ? [key, ...params, limit - notes.length] : [key];
@@ -37,14 +37,11 @@ function search({ roots, whiteboards, excluded, query, content, titleOnly, limit
       if (content && notes.length >= limit) break;
     }
     if (whiteboards && !content && !titleOnly && allowed(whiteboards)) {
-      let entries: fs.Dirent[] = [];
-      try { entries = fs.readdirSync(whiteboards, { withFileTypes: true }); }
-      catch { /* No whiteboards yet. */ }
+      const entries = db.prepare("SELECT relative_path AS name,title FROM canvas_index").iterate() as Iterable<{name:string;title:string}>;
       for (const entry of entries) {
-        if (!entry.isFile() || !/\.json$/i.test(entry.name)) continue;
-        const title = entry.name.replace(/\.json$/i, "");
+        const title = entry.title;
         const score = searchScore(terms, title, "");
-        if (score >= 0) boards.push({ kind: "canvas", vaultPath: whiteboards, path: path.join(whiteboards, entry.name), title, score });
+        if (score >= 0) boards.push({ kind: "canvas", vaultPath: whiteboards, path: paths.resolve("Whiteboards/" + entry.name), title, score });
       }
     }
     const best = (items: GlobalFileHit[]) => items.sort((a, b) => a.score - b.score).slice(0, limit);

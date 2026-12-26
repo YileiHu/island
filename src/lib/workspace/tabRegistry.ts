@@ -1,3 +1,4 @@
+import { documentAddress, libraryId } from "../api";
 import { fileLocation, fileTab } from "../objects";
 import type { GrowthState } from "../../shared/models";
 import { BookOpen, FileText, Flag, Frame, Images, Megaphone, Radar, Settings, type LucideIcon } from "lucide-react";
@@ -86,24 +87,24 @@ const definitions: Definitions = {
   },
   note: {
     icon: () => FileText,
-    reopen: async tab => { await window.desktop.readNote(tab.path); return tab; },
+    reopen: async tab => { await window.desktop.readNote(tab.address ?? documentAddress(tab.path)); return tab; },
     describe: (tab, diaryPath) => isDiaryNoteTab(tab, diaryPath)
       ? { module: "growth", subtitle: tab.path }
-      : { module: "library", library: { kind: "note", vaultPath: tab.vaultPath }, itemPath: tab.path },
+      : { module: "library", library: { kind: "note", id: libraryId(tab.vaultPath) }, itemPath: tab.path },
     belongsToVault: inVault,
-    update: (tab, patch) => ({ ...makeNoteDoc(tab.vaultPath, patch.path ?? tab.path, patch.title ?? tab.title, tab.origin), fileRef: tab.fileRef }),
-    serialize: ({ kind, vaultPath, path, title, origin, fileRef }) => ({ kind, vaultPath, path, title, origin, fileRef }),
+    update: (tab, patch) => ({ ...makeNoteDoc(tab.vaultPath, patch.path ?? tab.path, patch.title ?? tab.title, tab.origin), fileRef: tab.fileRef, address: patch.path || patch.relPath ? undefined : tab.address }),
+    serialize: () => null,
     restore: ({ path, origin }, { diaryVaultPath, diaryRestorePath }) =>
       origin === "diary" && typeof path === "string" && diaryRestorePath && diaryRestorePath === diaryVaultPath
         && isSameOrInsidePath(diaryRestorePath, path) ? makeNoteDoc(diaryRestorePath, path, diaryTabTitle(path), "diary") : null,
   },
   canvas: {
     icon: () => Frame,
-    reopen: async tab => { await window.desktop.readCanvas(tab.path); return tab; },
-    describe: (tab) => ({ module: "library", library: { kind: "canvas", vaultPath: tab.vaultPath }, itemPath: tab.path }),
+    reopen: async tab => { await window.desktop.readCanvas(tab.address ?? documentAddress(tab.path)); return tab; },
+    describe: (tab) => ({ module: "library", library: { kind: "canvas" }, itemPath: tab.path }),
     belongsToVault: inVault,
-    update: (tab, patch) => ({ ...makeCanvasDoc(tab.vaultPath, patch.path ?? tab.path, patch.title ?? tab.title), fileRef: tab.fileRef }),
-    serialize: ({ kind, vaultPath, path, title, fileRef }) => ({ kind, vaultPath, path, title, fileRef }),
+    update: (tab, patch) => ({ ...makeCanvasDoc(tab.vaultPath, patch.path ?? tab.path, patch.title ?? tab.title), fileRef: tab.fileRef, address: patch.path || patch.relPath ? undefined : tab.address }),
+    serialize: () => null,
     restore: () => null,
   },
   pdf: {
@@ -114,9 +115,9 @@ const definitions: Definitions = {
       const file = (await window.desktop.listPdfs()).find(doc => relKey(doc.relPath) === relKey(tab.relPath));
       return file ? { ...tab, title: file.title } : null;
     },
-    describe: (tab) => ({ module: "library", library: { kind: "pdf", repoPath: tab.repoPath }, itemPath: tab.relPath }),
-    update: (tab, patch) => ({ ...makePdfDoc(tab.repoPath, patch.relPath ?? tab.relPath, patch.title ?? tab.title), fileRef: tab.fileRef }),
-    serialize: ({ kind, repoPath, relPath, title, fileRef }) => ({ kind, repoPath, relPath, title, fileRef }),
+    describe: (tab) => ({ module: "library", library: { kind: "pdf" }, itemPath: tab.relPath }),
+    update: (tab, patch) => ({ ...makePdfDoc(tab.repoPath, patch.relPath ?? tab.relPath, patch.title ?? tab.title), fileRef: tab.fileRef, address: patch.path || patch.relPath ? undefined : tab.address }),
+    serialize: () => null,
     restore: () => null,
   },
 };

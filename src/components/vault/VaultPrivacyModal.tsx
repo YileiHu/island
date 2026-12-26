@@ -12,7 +12,6 @@ interface Props {
   open: boolean;
   mode: VaultPrivacyMode;
   vaultName: string;
-  vaultPath: string;
   onClose: () => void;
   onDone: () => void;
 }
@@ -23,7 +22,6 @@ export default function VaultPrivacyModal({
   open,
   mode,
   vaultName,
-  vaultPath,
   onClose,
   onDone,
 }: Props) {
@@ -61,9 +59,9 @@ export default function VaultPrivacyModal({
     setError("");
     try {
       if (mode === "makePrivate") {
-        await window.desktop.makeVaultPrivate(vaultPath, password);
+        await window.desktop.initializeDiary(password);
       } else {
-        await window.desktop.changeVaultPassword(vaultPath, currentPassword, password);
+        await window.desktop.changeDiaryPassword(currentPassword, password);
       }
       onDone();
       onClose();

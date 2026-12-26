@@ -30,6 +30,8 @@ import type {
   DiaryOpenResult,
   DiaryTodayResult,
   DiaryVaultState,
+  DataRootLayout,
+  DocumentAddress,
   GlobalShortcutStatus,
   GrowthAnnualNote,
   GrowthAnnualNoteInput,
@@ -131,9 +133,7 @@ const api = {
   openUrl: (url: string) => ipcRenderer.invoke("shell:open-url", url),
 
   // Vault notes
-  setVaultPath: (vaultPath: string, refresh?: boolean) => ipcRenderer.invoke("vault:set-path", vaultPath, refresh),
-  unwatchVault: (vaultPath: string) => ipcRenderer.invoke("vault:unwatch-path", vaultPath),
-  getNoteList: (vaultPath: string) => ipcRenderer.invoke("vault:list-brief", vaultPath) as Promise<NoteBrief[]>,
+  getNoteList: (repoId: string) => ipcRenderer.invoke("vault:list-brief", repoId) as Promise<NoteBrief[]>,
   onRelationsChanged: (callback: () => void) => {
     const handler = () => callback();
     ipcRenderer.on("objects:relations-changed", handler);
@@ -149,18 +149,17 @@ const api = {
     ipcRenderer.invoke("objects:follow-link", ref) as Promise<ResolvedFileObject | null>,
   resolveFileObject: (location: FileObjectLocation, ref?: LocalFileObjectRef) =>
     ipcRenderer.invoke("objects:resolve-file", location, ref) as Promise<ResolvedFileObject | null>,
-  restoreVaultFiles: (vaultPath: string, paths: string[]) =>
-    ipcRenderer.invoke("vault:restore-files", vaultPath, paths) as Promise<NoteRef[]>,
-  getVaultLibrarySummary: (vaultPath: string, indexFirst = false) =>
-    ipcRenderer.invoke("vault:library-summary", vaultPath, indexFirst) as Promise<VaultLibrarySummary>,
-  searchNotes: (vaultPath: string, query: string) => ipcRenderer.invoke("vault:search", vaultPath, query) as Promise<NoteBrief[]>,
+  restoreVaultFiles: (files: DocumentAddress[]) =>
+    ipcRenderer.invoke("vault:restore-files", files) as Promise<NoteRef[]>,
+  getVaultLibrarySummary: (repoId: string) =>
+    ipcRenderer.invoke("vault:library-summary", repoId) as Promise<VaultLibrarySummary>,
   searchFiles: (request: GlobalFileQuery) =>
     ipcRenderer.invoke("vault:search-files", request) as Promise<GlobalFileHit[]>,
   readImagePreviewSource: (src: string) =>
     ipcRenderer.invoke("vault:read-image-preview-source", src) as Promise<Uint8Array | null>,
-  preloadFile: (file: string) => ipcRenderer.invoke("vault:preload-file", file) as Promise<void>,
-  readNote: (notePath: string) => ipcRenderer.invoke("vault:read-note", notePath),
-  saveNote: (notePath: string, content: string, expectedDiaryRevision?: string, libraryRevision?:string) =>
+  preloadFile: (file: DocumentAddress) => ipcRenderer.invoke("vault:preload-file", file) as Promise<void>,
+  readNote: (notePath: DocumentAddress) => ipcRenderer.invoke("vault:read-note", notePath),
+  saveNote: (notePath: DocumentAddress, content: string, expectedDiaryRevision?: string, libraryRevision?:string) =>
     ipcRenderer.invoke("vault:save-note", notePath, content, expectedDiaryRevision,libraryRevision),
   saveAttachment: (vaultPath: string, ext: string, data: ArrayBuffer) =>
     ipcRenderer.invoke("vault:save-attachment", vaultPath, ext, new Uint8Array(data)) as Promise<string>,
@@ -170,9 +169,9 @@ const api = {
     ipcRenderer.invoke("vault:scan-attachment-orphans") as Promise<AttachmentScanResult>,
   trashAttachmentOrphans: (paths: string[]) =>
     ipcRenderer.invoke("vault:trash-attachment-orphans", paths) as Promise<AttachmentTrashResult>,
-  createNote: (vaultPath: string, title: string) => ipcRenderer.invoke("vault:create-note", vaultPath, title),
-  renameNote: (vaultPath: string, oldPath: string, newTitle: string) =>
-    ipcRenderer.invoke("vault:rename-note", vaultPath, oldPath, newTitle),
+  createNote: (repoId: string, title: string) => ipcRenderer.invoke("vault:create-note", repoId, title),
+  renameNote: (oldPath: DocumentAddress, newTitle: string) =>
+    ipcRenderer.invoke("vault:rename-note", oldPath, newTitle),
   getMobileSyncStatus: () => ipcRenderer.invoke("mobile-sync:status") as Promise<MobileSyncStatus>,
   createMobilePairing: (address: string) =>
     ipcRenderer.invoke("mobile-sync:pair", address) as Promise<MobileSyncPairing>,
@@ -187,49 +186,44 @@ const api = {
     ipcRenderer.on("mobile-sync:tasks-changed", handler);
     return () => { ipcRenderer.removeListener("mobile-sync:tasks-changed", handler); };
   },
-  onVaultUpdated: (callback: (vaultPath: string, changes?: NoteListChanges) => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, vaultPath: string, changes?: NoteListChanges) =>
-      callback(vaultPath, changes);
+  onVaultUpdated: (callback: (sourceId: string, changes?: NoteListChanges) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, sourceId: string, changes?: NoteListChanges) =>
+      callback(sourceId, changes);
     ipcRenderer.on("vault:updated", handler);
     return () => { ipcRenderer.removeListener("vault:updated", handler); };
   },
 
-  // Private vaults
-  getVaultPrivacyStatuses: () =>
-    ipcRenderer.invoke("vault:privacy-statuses") as Promise<VaultPrivacyStatus[]>,
-  unlockVault: (vaultPath: string, password: string) =>
-    ipcRenderer.invoke("vault:unlock", vaultPath, password),
-  lockVault: (vaultPath: string) => ipcRenderer.invoke("vault:lock", vaultPath),
-  touchVaults: () => ipcRenderer.invoke("vault:touch"),
-  makeVaultPrivate: (vaultPath: string, password: string) =>
-    ipcRenderer.invoke("vault:make-private", vaultPath, password) as Promise<void>,
-  changeVaultPassword: (vaultPath: string, currentPassword: string, newPassword: string) =>
-    ipcRenderer.invoke("vault:change-password", vaultPath, currentPassword, newPassword),
-  onVaultLocked: (callback: (vaultPath: string) => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, vaultPath: string) => callback(vaultPath);
-    ipcRenderer.on("vault:locked", handler);
-    return () => { ipcRenderer.removeListener("vault:locked", handler); };
+  // Diary credentials are always bound to the main process diary root.
+  unlockDiary: (password:string) => ipcRenderer.invoke("diary:unlock",password),
+  lockDiary: () => ipcRenderer.invoke("diary:lock"),
+  touchDiary: () => ipcRenderer.invoke("diary:touch"),
+  initializeDiary: (password:string) => ipcRenderer.invoke("diary:initialize",password) as Promise<void>,
+  changeDiaryPassword: (current:string,next:string) => ipcRenderer.invoke("diary:change-password",current,next),
+  onVaultLocked: (callback: (sourceId: string) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, sourceId: string) => callback(sourceId);
+    ipcRenderer.on("diary:locked", handler);
+    return () => { ipcRenderer.removeListener("diary:locked", handler); };
   },
-  onVaultUnlocked: (callback: (vaultPath: string) => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, vaultPath: string) => callback(vaultPath);
-    ipcRenderer.on("vault:unlocked", handler);
-    return () => { ipcRenderer.removeListener("vault:unlocked", handler); };
+  onVaultUnlocked: (callback: (sourceId: string) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, sourceId: string) => callback(sourceId);
+    ipcRenderer.on("diary:unlocked", handler);
+    return () => { ipcRenderer.removeListener("diary:unlocked", handler); };
   },
   onVaultPrivacyChanged: (callback: (status: VaultPrivacyStatus) => void) => {
     const handler = (_e: Electron.IpcRendererEvent, status: VaultPrivacyStatus) => callback(status);
-    ipcRenderer.on("vault:privacy-changed", handler);
-    return () => { ipcRenderer.removeListener("vault:privacy-changed", handler); };
+    ipcRenderer.on("diary:privacy-changed", handler);
+    return () => { ipcRenderer.removeListener("diary:privacy-changed", handler); };
   },
 
   // Mind-map / canvas documents
-  getWhiteboardsRoot: () => ipcRenderer.invoke("whiteboards:root") as Promise<string>,
-  listCanvases: (vaultPath: string) => ipcRenderer.invoke("canvas:list", vaultPath) as Promise<CanvasFile[]>,
-  readCanvas: (canvasPath: string) => ipcRenderer.invoke("canvas:read", canvasPath) as Promise<CanvasContent>,
-  saveCanvas: (canvasPath: string, json: string, expectedModifiedAt: number | null, stamp?:string) =>
+  getDataRootLayout: () => ipcRenderer.invoke("data-root:layout") as Promise<DataRootLayout>,
+  listCanvases: () => ipcRenderer.invoke("canvas:list") as Promise<CanvasFile[]>,
+  readCanvas: (canvasPath: DocumentAddress) => ipcRenderer.invoke("canvas:read", canvasPath) as Promise<CanvasContent>,
+  saveCanvas: (canvasPath: DocumentAddress, json: string, expectedModifiedAt: number | null, stamp?:string) =>
     ipcRenderer.invoke("canvas:save", canvasPath, json, expectedModifiedAt,stamp) as Promise<CanvasSaveResult>,
-  createCanvas: (vaultPath: string, title: string, templateJson: string) =>
-    ipcRenderer.invoke("canvas:create", vaultPath, title, templateJson) as Promise<CanvasFile>,
-  renameCanvas: (canvasPath: string, title: string) =>
+  createCanvas: (title: string, templateJson: string) =>
+    ipcRenderer.invoke("canvas:create", title, templateJson) as Promise<CanvasFile>,
+  renameCanvas: (canvasPath: DocumentAddress, title: string) =>
     ipcRenderer.invoke("canvas:rename", canvasPath, title) as Promise<CanvasFile>,
 
   // Settings
@@ -304,30 +298,30 @@ const api = {
     ipcRenderer.invoke("growth:delete-chronicle-entry", id),
 
   // Diary (Markdown files in a dedicated vault)
-  getDiaryToday: (vaultPath: string, date: string) =>
-    ipcRenderer.invoke("diary:today", vaultPath, date) as Promise<DiaryTodayResult>,
-  listDiaryEntries: (vaultPath: string, year: number) =>
-    ipcRenderer.invoke("diary:list", vaultPath, year) as Promise<DiaryListResult>,
-  getDiaryAdjacent: (vaultPath: string, date: string) =>
-    ipcRenderer.invoke("diary:adjacent", vaultPath, date) as Promise<DiaryAdjacentResult>,
-  getDiaryDates: (vaultPath: string) =>
-    ipcRenderer.invoke("diary:dates", vaultPath) as Promise<DiaryDatesResult>,
-  // Date + char counts only; safe while a private vault is locked.
-  getDiaryActivity: (vaultPath: string, year: number) =>
-    ipcRenderer.invoke("diary:activity", vaultPath, year) as Promise<DiaryActivityResult>,
-  getDiaryMarks: (vaultPath: string) =>
-    ipcRenderer.invoke("diary:marks", vaultPath) as Promise<DiaryMarksResult>,
-  setDiaryMark: (vaultPath: string, date: string, starred: boolean) =>
-    ipcRenderer.invoke("diary:set-mark", vaultPath, date, starred) as Promise<DiaryMarksResult>,
+  getDiaryToday: (date: string) =>
+    ipcRenderer.invoke("diary:today", date) as Promise<DiaryTodayResult>,
+  listDiaryEntries: (year: number) =>
+    ipcRenderer.invoke("diary:list", year) as Promise<DiaryListResult>,
+  getDiaryAdjacent: (date: string) =>
+    ipcRenderer.invoke("diary:adjacent", date) as Promise<DiaryAdjacentResult>,
+  getDiaryDates: () =>
+    ipcRenderer.invoke("diary:dates") as Promise<DiaryDatesResult>,
+  // Date + char counts only; safe while the diary is locked.
+  getDiaryActivity: (year: number) =>
+    ipcRenderer.invoke("diary:activity", year) as Promise<DiaryActivityResult>,
+  getDiaryMarks: () =>
+    ipcRenderer.invoke("diary:marks") as Promise<DiaryMarksResult>,
+  setDiaryMark: (date: string, starred: boolean) =>
+    ipcRenderer.invoke("diary:set-mark", date, starred) as Promise<DiaryMarksResult>,
   // Diary display names: presentation-only metadata, never file names.
-  getDiaryNames: (vaultPath: string) =>
-    ipcRenderer.invoke("diary:names", vaultPath) as Promise<DiaryNamesResult>,
-  setDiaryName: (vaultPath: string, date: string, name: string) =>
-    ipcRenderer.invoke("diary:set-name", vaultPath, date, name) as Promise<DiaryNamesResult>,
-  moveDiaryEntry: (vaultPath: string, fromDate: string, toDate: string) =>
-    ipcRenderer.invoke("diary:move-entry", vaultPath, fromDate, toDate) as Promise<DiaryMoveResult>,
-  openOrCreateDiary: (vaultPath: string, date: string) =>
-    ipcRenderer.invoke("diary:open-or-create", vaultPath, date) as Promise<DiaryOpenResult>,
+  getDiaryNames: () =>
+    ipcRenderer.invoke("diary:names") as Promise<DiaryNamesResult>,
+  setDiaryName: (date: string, name: string) =>
+    ipcRenderer.invoke("diary:set-name", date, name) as Promise<DiaryNamesResult>,
+  moveDiaryEntry: (fromDate: string, toDate: string) =>
+    ipcRenderer.invoke("diary:move-entry", fromDate, toDate) as Promise<DiaryMoveResult>,
+  openOrCreateDiary: (date: string) =>
+    ipcRenderer.invoke("diary:open-or-create", date) as Promise<DiaryOpenResult>,
   getDiaryVaultState: () =>
     ipcRenderer.invoke("diary:vault-state") as Promise<DiaryVaultState>,
 
@@ -341,7 +335,7 @@ const api = {
 
   // PDF library
   getPdfState: () => ipcRenderer.invoke("pdf:get-state") as Promise<PdfRepoState>,
-  openPdfRepo: (repoPath: string) => ipcRenderer.invoke("pdf:open-repo", repoPath),
+  openPdfRepo: () => ipcRenderer.invoke("pdf:open-repo"),
   rescanPdfs: () => ipcRenderer.invoke("pdf:rescan") as Promise<import("../src/shared/models").IndexScanResult>,
   resourceStat: (location: FileObjectLocation) => ipcRenderer.invoke("resource:stat", location) as Promise<ResourceStat>,
   renamePdf: (id: number, expected: string, name: string) => ipcRenderer.invoke("pdf:rename", id, expected, name) as Promise<PdfDocument>,
@@ -357,9 +351,9 @@ const api = {
     allSuccess: boolean;
   }>,
   showPdfInFolder: (id: number) => ipcRenderer.invoke("pdf:show-in-folder", id),
-  onPdfUpdated: (callback: (repoPath: string, changes?: PdfListChanges) => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, repoPath: string, changes?: PdfListChanges) =>
-      callback(repoPath, changes);
+  onPdfUpdated: (callback: (sourceId: string, changes?: PdfListChanges) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, sourceId: string, changes?: PdfListChanges) =>
+      callback(sourceId, changes);
     ipcRenderer.on("pdf:updated", handler);
     return () => { ipcRenderer.removeListener("pdf:updated", handler); };
   },

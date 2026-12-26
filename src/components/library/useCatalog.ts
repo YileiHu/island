@@ -51,6 +51,7 @@ export function useCatalogRows(source:CatalogSource|undefined,query:Omit<Catalog
   useEffect(()=>{
     setFailed(false);
     if(!source)return;
+    if(source.state!=="ready" && source.state!=="checking"){setFailed(true);return;}
     let stale=false,fetching=false,cursor:string|undefined,version:number|undefined;
     let frame=0;
     const rows:CatalogRow[]=[];
@@ -87,7 +88,7 @@ export function useCatalogRows(source:CatalogSource|undefined,query:Omit<Catalog
       document.removeEventListener("scroll",nearEnd,true);
     };
   },[source?.repoId,source?.catalogRev,source?.state,scope,tick,scroll,attempt]);
-  const usable=!!source && source.state!=="incomplete" && source.state!=="offline";
+  const usable=!!source && (source.state==="ready" || source.state==="checking");
   const active=usable && data?.spec===scope?data:undefined;
   const stale=keepPrevious && usable && data?.sourceKey===sourceKey
     && (keepPrevious!=="collapse" || data.base===base) ? data : undefined;
@@ -97,7 +98,7 @@ export function useCatalogRows(source:CatalogSource|undefined,query:Omit<Catalog
   // keeps the previous view on screen and reports `refreshing` instead, so a
   // search or filter change never blanks the list.
   return {rows,total:view?.total??0,counts:view?.counts,hasMore:view?.hasMore??false,
-    loading:!!source && !failed && !view,refreshing:!!stale && !active,failed,retry:()=>retry(n=>n+1)};
+    loading:usable && !failed && !view,refreshing:!!source?.refreshing || (!!stale && !active),failed,retry:()=>retry(n=>n+1)};
 }
 
 export function catalogOwnerParts(source:CatalogSource|undefined,id:string|null|undefined) {

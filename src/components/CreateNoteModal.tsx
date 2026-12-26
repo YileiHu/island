@@ -1,3 +1,4 @@
+import { libraryId } from "../lib/api";
 import { useState } from "react";
 import { FilePlus } from "lucide-react";
 import { useT } from "../i18n";
@@ -40,7 +41,7 @@ export default function CreateNoteModal({
     if (creating) return;
     setCreating(true);
     try {
-      const note = await window.desktop.createNote(vaultPath, title);
+      const note = await window.desktop.createNote(libraryId(vaultPath), title);
       onCreated(
         { id: note.id, path: note.path, title: note.title },
         collectionId || undefined,

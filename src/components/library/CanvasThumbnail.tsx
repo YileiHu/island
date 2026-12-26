@@ -1,3 +1,4 @@
+import { documentAddress } from "../../lib/api";
 import { useEffect, useRef, useState } from "react";
 import { schedulePreview } from "./previewQueue";
 import type { libraryPreview } from "./libraryPreview";
@@ -37,7 +38,7 @@ export default function CanvasThumbnail({ file, active, parse, cache }: {
         let content: Awaited<ReturnType<typeof window.desktop.readCanvas>> | undefined;
         try {
           // Keep React Flow geometry out of the application startup bundle.
-          const [next, renderer] = await Promise.all([window.desktop.readCanvas(path), import("./libraryPreview")]);
+          const [next, renderer] = await Promise.all([window.desktop.readCanvas(documentAddress(path)), import("./libraryPreview")]);
           content = next;
           if (cancelled()) return;
           const parsed = parse(content);

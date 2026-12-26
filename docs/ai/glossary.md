@@ -65,10 +65,10 @@
 |---|---|---|
 | 今天（主页） | `GrowthTodayView` / `GrowthViewKey "today"` | `src/components/growth/GrowthTodayView.tsx` |
 | 日记（归档） | `GrowthDiaryArchive` / `GrowthViewKey "diary"` | `src/components/growth/GrowthDiaryArchive.tsx` |
-| 日记仓库 | 独立私密存储，设置 `growth_diary_vault`；不在 `vault_paths`、不进资料库/索引 | `src/shared/settings.ts`、`src/components/settings/DiarySection.tsx` |
-| 日记文件 | `<vault>/<YYYY>/<YYYY-MM-DD>.md` | `electron/diary.ts` |
+| 日记仓库 | 数据根中的 `Diary/` 专用私密存储；不登记为公开笔记库、不进资料库或 SQLite 索引 | `electron/diaryAccess.ts`、`src/components/settings/DiarySection.tsx` |
+| 日记文件 | `Diary/<YYYY>/<YYYY-MM-DD>.md`（相对数据根） | `electron/diary.ts` |
 | 日记热力图 | `GrowthDiaryHeatmap` | `src/components/growth/GrowthDiaryHeatmap.tsx` |
-| 星标日记 | 按日期标记的日记；`<diary vault>/.vault-meta/diary-marks.json`，`diary:marks` / `diary:set-mark` | `electron/diary.ts`、`src/lib/useDiaryMarks.ts` |
+| 星标日记 | 按日期标记的日记；`Diary/.vault-meta/diary-marks.json`，`diary:marks` / `diary:set-mark` | `electron/diary.ts`、`src/lib/useDiaryMarks.ts` |
 
 ## 养成（对象关系）
 
@@ -98,13 +98,13 @@
 | 提示卡 | callout | `src/components/editor/callouts.ts` |
 | 嵌入 | embed / `![[…]]` | `src/components/embeds/model.ts`、`src/components/editor/markdown.ts` |
 | 大纲 | `OutlineCard` / `HeadingOutline` | `src/components/editor/OutlineCard.tsx` |
-| 附件 | `attachments_dir` / `saveAttachment` | `src/shared/settings.ts`、`electron/main.ts` |
+| 附件 | 主数据根或所属库下的 `attachments/`，由附件服务和 `saveAttachment` 管理 | `electron/attachmentService.ts`、`electron/main.ts` |
 
 ## 通用
 
 | 中文 | 代码 | 主要位置 |
 |---|---|---|
-| 私密仓库 | private vault / `PVD1` | `electron/privateVault.ts` |
+| 日记加密存储 | `PVD1` / 日记专用私密存储 | `electron/diaryAccess.ts`、`electron/privateVault.ts` |
 | 解锁 / 锁定 | `unlockVault` / `lockVault` / `VaultLockProvider` | `src/lib/vaultLock.tsx` |
 | 主题 | `themeId` / `themes` / `theme()` | `src/shared/themes.ts` |
 | 模式（深/浅/系统） | `mode` / `resolvedMode` / `pinned` | `src/shared/settings.ts`、`src/shared/themes.ts`、`src/theme/ThemeProvider.tsx` |
@@ -119,7 +119,7 @@
 
 ## 命名约定
 
-- 路径参数：`vaultPath`、`repoPath`、`notePath(s)`、`filePath(s)`、`relPath`、`canvasPath`。
+- 路径参数：`vaultPath`、`repoPath`、`notePath(s)`、`filePath(s)`、`relPath`、`canvasPath`。文件操作参数只在主进程运行时解析，刷新事件使用来源 ID。
 - 视觉枚举用 `variant`；数据配色用 `palette`；选中态 `active`/`selected`/`checked`/`parentActive`。
 - 组件局部 props 用 `interface Props`；导出/多类型并存用 `XProps`。
 - 跨进程模型只在 `src/shared/models.ts`；DB 行 snake_case + 0/1 只在 `electron/database.ts` 内部。

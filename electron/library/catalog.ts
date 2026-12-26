@@ -1,3 +1,5 @@
+import { sourceFailure } from "../sourceAccess";
+import { projectNote } from "./noteIndex";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID,createHash } from "node:crypto";
@@ -6,14 +8,14 @@ import type { DataRoot } from "../dataRoot";
 import { physicalId } from "../objectIdentity";
 import { catalogConnection } from "../database";
 import { pathKey,isPathInside } from "../paths";
-import { bytesDigest,enumerate,publicFile,relativeKey,repositories,fileTitle,type Repository,type Observation } from "./files";
+import { readResource,enumerate,publicFile,relativeKey,repositories,fileTitle,type Repository,type Observation } from "./files";
 
 export interface Binding {
-  id:string; key:string; relative:string; rootKey:string|null; fileKey:string|null;
+  id:string; title:string; key:string; relative:string; rootKey:string|null; fileKey:string|null;
   sha:string|null; modified:string|null; size:number|null; availability:string; revision:number; contentRev:number;
 }
-export const bindings = `SELECT f.resource_id id,path_key key,relative_path relative,root_key rootKey,file_key fileKey,
-  CASE WHEN digest_rev=content_rev THEN content_sha256 END sha,last_mtime modified,last_size size,
+export const bindings = `SELECT f.resource_id id,r.title,path_key key,relative_path relative,root_key rootKey,file_key fileKey,
+  CASE WHEN digest_rev=content_rev THEN content_sha256 END sha,r.modified_at modified,r.byte_size size,
   availability, revision,content_rev contentRev FROM library_local_files f JOIN library_resources r USING(resource_id,repo_id)
   WHERE f.repo_id=?`;
 export const fingerprint=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -83,7 +85,7 @@ export class Catalog {
       if(stat.size!==b.size)return;
       const modified=stat.mtime.toISOString();
       const cached=!this.dirty.get(r.repoId)?.has(b.key) && cachedDigest(b,rootKey,fileKey,stat.size,modified);
-      if((!cached && await bytesDigest(file,this.abort.signal)!==sha) || this.closed || this.ready(r))return;
+      if((!cached && (await readResource(file,undefined,this.abort.signal)).sha!==sha) || this.closed || this.ready(r))return;
       const latest=this.locate(file);
       if(latest.repo!==r || latest.row?.id!==b.id || latest.row.revision!==b.revision || this.pending.has(b.id) ||
         physicalId(r.root,true)!==rootKey || physicalId(file)!==fileKey || fs.statSync(file).mtimeMs!==stat.mtimeMs)return;
@@ -121,23 +123,44 @@ export class Catalog {
   usable(r:Repository,id:string) {
     return (this.ready(r)||this.checked.get(id)===r) && !this.pending.has(id);
   }
-  async waitFor(dir:string) {
-    const r=this.sources.find(x=>pathKey(x.root)===pathKey(dir));
-    if(r && !this.ready(r))await (this.scans.get(r.repoId)??this.scan(dir));
+  isReady(dir:string) {
+    return this.sources.some(r=>pathKey(r.root)===pathKey(dir) && this.ready(r));
   }
 
-  markDirty(dir:string,name:string) {
+  async waitFor(dir:string) {
+    const r=this.sources.find(x=>pathKey(x.root)===pathKey(dir));
+    if (!r) throw Error("DENIED");
+    const active=this.scans.get(r.repoId);
+    if (active) await active;
+    else if (!this.ready(r)) await this.scan(dir);
+  }
+
+  markDirty(dir:string,name:string|null) {
     const r=this.sources.find(x=>pathKey(x.root)===pathKey(dir));
     if(!r)return;
+    this.touch(r);
+    if(!name) {
+      this.forced.add(r.repoId);
+      return;
+    }
     const names=this.dirty.get(r.repoId)??new Set<string>();
     names.add(relativeKey(name.split("\\").join("/")));
     this.dirty.set(r.repoId,names);
-    this.touch(r);
+  }
+
+  private completeFileOperation(op:string,id:string) {
+    this.db.prepare(`UPDATE library_operations SET phase='completed',recovery_data=NULL,target_id=?,
+      result_rev=(SELECT revision FROM library_resources WHERE resource_id=?) WHERE operation_id=?`).run(id,id,op);
   }
 
   // A prepared write is never replayed. Only reconcile a uniquely identified
   // result from this device, or cancel an operation proven not to have run.
   async recover() {
+    // Command results remain replayable. Only terminal, non-replayable file
+    // intents can expire. Never prune prepared or ambiguous operations.
+    this.db.prepare(`DELETE FROM library_operations WHERE phase IN ('completed','cancelled')
+      AND command IN ('create','rename','save','trash') AND result_code IS NULL
+      AND recovery_data IS NULL AND julianday(created_at)<julianday('now','-90 days')`).run();
     const pending=this.db.prepare(`SELECT operation_id op, command, target_id id, recovery_data data
       FROM library_operations WHERE phase='prepared'`).all() as {op:string;command:string;id:string;data:string}[];
     for(const item of pending) {
@@ -149,6 +172,7 @@ export class Catalog {
         if(!data.root || data.root!==physicalId(repo.root,true))throw Error("FOREIGN_INTENT");
         const old=publicFile(repo,data.relative),target=publicFile(repo,data.to);
         const row=this.locate(old).row;
+        if (row && data.revision!==undefined && row.revision!==data.revision) throw Error("STALE_INTENT");
         const original=physicalId(old),after=physicalId(target);
         const stillHere=original && original===data.old && row?.id===item.id && row.fileKey===original;
         if(item.command==="trash" && data.trashed===true && row?.id===item.id && row.fileKey===data.old &&
@@ -156,32 +180,27 @@ export class Catalog {
           this.db.transaction(()=>{
             this.retire(repo,row,"deleted");
             this.invalidate(repo,true);
-            this.db.prepare("UPDATE library_operations SET phase='completed',recovery_data=NULL WHERE operation_id=?").run(item.op);
+            this.completeFileOperation(item.op,row.id);
           })();
           continue;
         }
-        if(stillHere && (old===target || !fs.lstatSync(target,{throwIfNoEntry:false})) && data.before===await bytesDigest(old))phase="cancelled";
-        else if(item.command==="create" && !fs.lstatSync(target,{throwIfNoEntry:false}))phase="cancelled";
-        else if(item.command==="create" && !row && after && after===data.expected && data.sha===await bytesDigest(target)) {
-          const stat=fs.statSync(target);
-          if(this.repo(repo.repoId)!==repo || physicalId(target)!==after)throw Error("STALE_INTENT");
-          this.db.transaction(()=>{
-            this.bind(repo,{relative:data.to,key:relativeKey(data.to),fileKey:after,
-              sha:data.sha,modified:stat.mtime.toISOString(),size:stat.size});
-            this.invalidate(repo);
-            this.db.prepare("UPDATE library_operations SET phase='completed', recovery_data=NULL WHERE operation_id=?").run(item.op);
-          })();
-          continue;
-        }
-        else if(row?.id===item.id && after && after===data.expected && (item.command==="save" ||
-          (item.command==="rename" && !fs.lstatSync(old,{throwIfNoEntry:false}))) && data.sha===await bytesDigest(target)) {
-          if(this.repo(repo.repoId)!==repo || physicalId(target)!==after)throw Error("STALE_INTENT");
+        if(stillHere && (old===target || !fs.lstatSync(target,{throwIfNoEntry:false})) &&
+          data.before===(await readResource(old)).sha) phase="cancelled";
+        else if(item.command==="create" && !fs.lstatSync(target,{throwIfNoEntry:false})) phase="cancelled";
+        else {
+          const create=item.command==="create" && !row;
+          const update=row?.id===item.id && (item.command==="save" ||
+            (item.command==="rename" && !fs.lstatSync(old,{throwIfNoEntry:false})));
+          if(!after || after!==data.expected || (!create && !update))throw Error("AMBIGUOUS_INTENT");
+          const proof=await readResource(target,repo.kind);
+          if(proof.sha!==data.sha || this.repo(repo.repoId)!==repo || physicalId(target)!==after ||
+            (create && this.locate(target).row))throw Error("STALE_INTENT");
           const stat=fs.statSync(target);
           this.db.transaction(()=>{
-            this.bind(repo,{relative:data.to,key:relativeKey(data.to),fileKey:after,
-              sha:data.sha,modified:stat.mtime.toISOString(),size:stat.size},row);
+            const id=this.bind(repo,{relative:data.to,key:relativeKey(data.to),fileKey:after,
+              ...proof,modified:stat.mtime.toISOString(),size:stat.size},row);
             this.invalidate(repo);
-            this.db.prepare("UPDATE library_operations SET phase='completed', recovery_data=NULL WHERE operation_id=?").run(item.op);
+            this.completeFileOperation(item.op,id);
           })();
           continue;
         }
@@ -199,33 +218,70 @@ export class Catalog {
       this.isolate(repo,item.id,data.relative,data.to);
     }
   }
-  constructor(readonly root:DataRoot,private authorize:(r:Repository)=>void,private notify:()=>void) {
+  constructor(readonly root:DataRoot,private authorize:(r:Repository)=>void,private notify:()=>void,
+    private fileChanges?:(repo:Repository,delta?:{upserted:string[];deleted:string[]})=>void) {
     this.refresh();
-    this.db.prepare("DELETE FROM library_operations WHERE phase IN ('completed','cancelled')").run();
   }
-  refresh() {
-    this.checked.clear();
-    this.scanned.clear();
-    this.states.clear();
-    this.errors.clear();
-    this.sources=this.db.transaction(()=>repositories(this.db,this.root,true))();
-    const registered=new Set(this.sources.map(r=>r.repoId));
-    this.db.transaction(()=>{
-      for(const row of this.db.prepare("SELECT repo_id id,active FROM library_repositories").all() as {id:string;active:number}[]) {
-        const active=Number(registered.has(row.id));
-        if(active!==row.active)this.db.prepare("UPDATE library_repositories SET active=? WHERE repo_id=?").run(active,row.id);
+  refresh(writeRegistry?: () => void) {
+    const previous = new Map(this.sources.map(r => [r.repoId, r]));
+    const next = this.db.transaction(() => {
+      writeRegistry?.();
+      const rows = repositories(this.db, this.root, true);
+      const registered = new Set(rows.map(r => r.repoId));
+      for (const row of this.db.prepare("SELECT repo_id id,active FROM library_repositories").all() as {id:string;active:number}[]) {
+        const active = Number(registered.has(row.id));
+        if (active !== row.active) this.db.prepare("UPDATE library_repositories SET active=? WHERE repo_id=?").run(active,row.id);
       }
+      return rows;
     })();
-    for (const r of this.sources) this.touch(r);
+    // Preserve in-flight scans across renames of display names and reordering.
+    this.sources = next.map(r => {
+      const old = previous.get(r.repoId);
+      return old && old.prefix === r.prefix && old.kind === r.kind ? old : r;
+    });
+    for (const [id, old] of previous) {
+      if (this.sources.includes(old)) continue;
+      this.states.delete(id);
+      this.errors.delete(id);
+      this.scanned.delete(id);
+      this.scans.delete(id);
+      this.again.delete(id);
+      this.forced.delete(id);
+      this.dirty.delete(id);
+      this.epoch.delete(id);
+      for (const [resource, owner] of this.checked) if (owner === old) this.checked.delete(resource);
+    }
+    const added = this.sources.filter(r => previous.get(r.repoId) !== r);
+    for (const r of added) this.touch(r);
     this.notify();
+    return added;
+  }
+
+  private failed(r: Repository, error: unknown) {
+    if (!this.sources.includes(r)) return;
+    const issue = sourceFailure(error);
+    this.states.set(r.repoId, issue === "offline" || issue === "locked" ? issue : "incomplete");
+    this.errors.set(r.repoId, error instanceof Error ? error.message : String(error));
+    for (const [resource, owner] of this.checked) if (owner === r) this.checked.delete(resource);
+  }
+
+  async recheck(id: string) {
+    const r = this.sources.find(item => item.repoId === id);
+    if (!r) throw Error("DENIED");
+    await this.scan(r.root, true);
+    return r;
   }
   private touch(r:Repository) {this.epoch.set(r.repoId,(this.epoch.get(r.repoId)??0)+1);}
+  layout() {
+    return this.sources.map(({repoId:id,kind,root})=>({id,kind,root}));
+  }
+
   repo(id:string) {
     const r=this.sources.find(x=>x.repoId===id);
     if (!r || this.closed) throw Error("DENIED");
     this.root.check();
-    this.authorize(r);
     if (this.root.resolve(r.prefix)!==r.root || !fs.lstatSync(r.root).isDirectory()) throw Error("OFFLINE");
+    this.authorize(r);
     return r;
   }
   locate(file:string) {
@@ -237,7 +293,7 @@ export class Catalog {
     const row=this.db.prepare(bindings+" AND path_key=?").get(repo.repoId,relativeKey(relative)) as Binding|undefined;
     return {repo,row,relative};
   }
-  ready(repo:Repository) {return this.states.get(repo.repoId)==="ready";}
+  ready(repo:Repository) {return this.sources.includes(repo) && this.states.get(repo.repoId)==="ready";}
   trashStamp(id:string,revision:number) { return fingerprint([this.session,id,revision]); }
   allowed(file:string) {try { this.requireFile(file); return true; } catch {return false;} }
   requireFile(file:string) {
@@ -249,7 +305,7 @@ export class Catalog {
   summaries():CatalogSource[] {
     const out:CatalogSource[]=[];
     for(const r of this.sources) {
-      try {this.repo(r.repoId);} catch {continue;}
+      try {this.repo(r.repoId);} catch (error) {this.failed(r,error);}
       const info=this.db.prepare(`SELECT organization_rev organizationRev,catalog_rev catalogRev,
         (SELECT count(*) FROM library_local_files WHERE repo_id=p.repo_id) count,
         (SELECT count(*) FROM library_local_files f WHERE f.repo_id=p.repo_id AND EXISTS
@@ -263,7 +319,7 @@ export class Catalog {
         .all(r.repoId,r.repoId) as CatalogSource["nodes"];
       out.push({session:this.session,kind:r.kind,root:r.root,repoId:r.repoId,datasetId:this.root.datasetId,...info,nodes,
         state:this.states.get(r.repoId)??"checking",
-        error:this.states.get(r.repoId)==="incomplete"?this.errors.get(r.repoId):undefined});
+        refreshing:this.scans.has(r.repoId), error:this.errors.get(r.repoId)});
     }
     return out;
   }
@@ -272,7 +328,10 @@ export class Catalog {
     this.db.prepare("UPDATE library_repositories SET catalog_rev=catalog_rev+1,organization_rev=organization_rev+? WHERE repo_id=?")
       .run(Number(organization),r.repoId);
   }
-  changed(){this.notify();}
+  changed(repo?:Repository,delta?:{upserted:string[];deleted:string[]}) {
+    this.notify();
+    if(repo) this.fileChanges?.(repo,delta);
+  }
   pdfUpdate<T>(file:string,update:()=>T,property=true) {
     const {repo,row}=this.requireFile(file);
     if(repo.kind!=="pdf")throw Error("DENIED");
@@ -285,8 +344,8 @@ export class Catalog {
     this.notify();
     return result;
   }
-  async all() {
-    await Promise.allSettled(this.sources.map(r=>this.scan(r.root)));
+  async all(includePdf=true) {
+    await Promise.allSettled(this.sources.filter(r=>includePdf || r.kind!=="pdf").map(r=>this.scan(r.root)));
   }
   stopScanning(){this.abort.abort();}
   private abort=new AbortController();
@@ -298,8 +357,17 @@ export class Catalog {
     if(r.kind==="pdf" && this.importing)return Promise.resolve(0);
     if(force)this.forced.add(id);
     const prior=this.scans.get(id);
-    if (prior) {this.again.add(id);return prior.catch(error=>{if(this.sources.includes(r) && error.message==="STALE_SCAN")return this.scan(dir,force);throw error;});}
-    const task=this.queue.then(async()=>{
+    if (prior) {
+      // Dirty watcher events already advance the epoch. Only explicit
+      // rechecks need another pass when nothing has changed.
+      if(force)this.again.add(id);
+      return prior.catch(error=>{
+        if(this.sources.includes(r) && error.message==="STALE_SCAN")return this.scan(dir,force);
+        throw error;
+      });
+    }
+    const task: Promise<number> = this.queue.then(async()=>{
+      if (!this.sources.includes(r)) throw Error("STALE_SCAN");
       let applied=0;
       do {
         this.again.delete(id);
@@ -309,13 +377,21 @@ export class Catalog {
         if(this.abort.signal.aborted || this.repo(id)!==r) throw Error("STALE_SCAN");
         const rows=this.db.prepare(bindings).all(id) as Binding[];
         const old=new Map(rows.map(b=>[b.key,b]));
+        const missingIndex = new Set(r.kind==="note" ? this.db.prepare(`
+          SELECT f.resource_id FROM library_local_files f LEFT JOIN notes n USING(resource_id)
+          WHERE f.repo_id=? AND n.id IS NULL`).pluck().all(id) : []);
+        const upserted:string[]=[], deleted:string[]=[];
         const rootKey=physicalId(r.root,true);
         // Persisted directory and file identities survive a restart. Only
         // bindings from this physical directory can reuse a digest or move.
         const dirty=this.dirty.get(id);
         const {files}=await enumerate(r,f=>{
           if(this.closed)throw Error("CLOSED");
-          if(!full && !dirty?.has(f.key))return cachedDigest(old.get(f.key),rootKey,f.fileKey,f.size,f.modified);
+          const previous=old.get(f.key);
+          const indexedSha=previous && !missingIndex.has(previous.id) ? previous.sha??undefined : undefined;
+          const digest=!full && !dirty?.has(f.key) && indexedSha
+            ? cachedDigest(previous,rootKey,f.fileKey,f.size,f.modified) : undefined;
+          return {digest,indexedSha};
         },this.abort.signal);
         if(this.abort.signal.aborted || this.repo(id)!==r || rootKey!==physicalId(r.root,true)) throw Error("STALE_SCAN");
         if(this.epoch.get(id)!==epoch) {if(full)this.forced.add(id);this.again.add(id);continue;}
@@ -339,7 +415,10 @@ export class Catalog {
         const recorded=this.db.prepare("SELECT 1 FROM library_issues WHERE resource_id=? AND issue_code=?");
         const flag=(b:Binding,reason:"missing"|"changed")=>{
           const state=reason==="missing"?"missing":"suspect";
-          if(b.availability!==state || !recorded.get(b.id,reason))changes.push(()=>this.issue(r,b,reason,state));
+          if(b.availability!==state || !recorded.get(b.id,reason))changes.push(()=>{
+            this.issue(r,b,reason,state);
+            if(r.kind==="note") deleted.push(path.join(r.root,b.relative));
+          });
         };
         for(const b of rows)if(conflicts.has(b.id)) {
           taken.add(b.id);
@@ -360,9 +439,18 @@ export class Catalog {
           if(b && !same && !(b.rootKey!==rootKey && b.sha===f.sha && b.key===f.key)) {
             flag(b,"changed");
           } else if(!b || !same || b.relative!==f.relative || b.sha!==f.sha || b.modified!==f.modified || b.size!==f.size ||
-              b.availability!=="present") changes.push(()=>{
+              b.availability!=="present" || missingIndex.has(b.id)) changes.push(()=>{
+                // Earlier entries can change while the rest of the tree is read.
+                const file=publicFile(r,f.relative);
+                const stat=fs.lstatSync(file);
+                if(physicalId(file)!==f.fileKey || stat.size!==f.size ||
+                  stat.mtime.toISOString()!==f.modified) throw Error("STALE_SCAN");
                 const resource=this.bind(r,f,b);
                 if(!b)fresh.add(resource);
+                if(r.kind==="note") {
+                  if(b && b.relative!==f.relative) deleted.push(path.join(r.root,b.relative));
+                  upserted.push(path.join(r.root,f.relative));
+                }
               });
         }
         for(const b of rows) if(!taken.has(b.id) && !this.pending.has(b.id)) {
@@ -376,7 +464,6 @@ export class Catalog {
           // Path-based compatibility editors must discard snapshots after an external rename.
           if(changes.length) this.invalidate(r,rows.some(b=>taken.has(b.id) &&
             !conflicts.has(b.id) && files.get(b.key)?.relative!==b.relative));
-          if(first || changes.length) this.db.prepare("UPDATE library_repositories SET scan_generation=scan_generation+1 WHERE repo_id=?").run(id);
         })();
         applied+=changes.length;
         if(changes.length)this.scanned.set(id,fresh);
@@ -384,19 +471,21 @@ export class Catalog {
         this.dirty.delete(id);
         this.errors.delete(id);
         this.states.set(id,"ready");
-        if(first||changes.length) this.notify();
+        if(changes.length) this.changed(r,{upserted,deleted});
+        else if(first) this.fileChanges?.(r);
       } while(this.again.has(id) && !this.closed);
       return applied;
     }).catch(error=>{
-      if(this.sources.includes(r)){
-        this.states.set(id,"incomplete");
-        this.errors.set(id,error instanceof Error?error.message:String(error));
-      }
-      for(const [resource,repo] of this.checked)if(repo===r)this.checked.delete(resource);
-      if(!this.closed)this.notify();throw error;
-    }).finally(()=>{this.scans.delete(id);});
+      this.failed(r,error);
+      throw error;
+    }).finally(()=>{
+      if (this.scans.get(id) !== task) return;
+      this.scans.delete(id);
+      if (!this.closed) this.notify();
+    });
     this.queue=task.then(()=>{},()=>{});
     this.scans.set(id,task);
+    if (!this.closed && this.scans.size === 1) this.notify();
     return task;
   }
   readStamp(file:string) {
@@ -420,7 +509,7 @@ export class Catalog {
     if(changed)this.notify();
   }
   issue(r:Repository,b:Binding,reason:CatalogIssue,state:string) {
-    if(r.kind==="note")this.db.prepare("DELETE FROM notes WHERE path=?").run(r.prefix+"/"+b.relative);
+    if(r.kind==="note")this.db.prepare("DELETE FROM notes WHERE resource_id=?").run(b.id);
     this.db.prepare("UPDATE library_resources SET revision=revision+1 WHERE resource_id=?").run(b.id);
     this.db.prepare("UPDATE library_local_files SET availability=? WHERE resource_id=?").run(state,b.id);
     this.db.prepare("DELETE FROM library_issues WHERE resource_id=? AND issue_code IN ('missing','changed')").run(b.id);
@@ -430,39 +519,34 @@ export class Catalog {
     const id=b?.id??randomUUID(),title=fileTitle(f.relative);
     const changed=Number(!b || f.sha!==b.sha);
     const rev=(b?.contentRev??0)+changed;
-    const location=r.prefix+"/"+f.relative;
     if(b) {
       this.db.prepare(`UPDATE library_resources SET title=?,modified_at=?,byte_size=?,revision=revision+?,content_rev=? WHERE resource_id=?`)
-        .run(title,f.modified,f.size,Number(changed || f.relative!==b.relative),rev,id);
-      if(r.kind==="note") {
-        if(changed)this.db.prepare("DELETE FROM notes WHERE path=?").run(r.prefix+"/"+b.relative);
-        else if(b.relative!==f.relative)this.db.prepare("UPDATE notes SET path=?, title=? WHERE path=?").run(location,title,r.prefix+"/"+b.relative);
-      }
+        .run(title,f.modified,f.size,Number(changed || f.relative!==b.relative ||
+          f.fileKey!==b.fileKey || b.availability!=="present" || f.modified!==b.modified),rev,id);
       this.db.prepare("DELETE FROM library_issues WHERE resource_id=? AND (issue_code IN ('missing','changed') OR ?)").run(id,changed);
-    // A successful scan has already read the file and computed its digest, so
-    // an old unreadable report is no longer current. Parser-specific issues
-    // remain until the actual reader confirms recovery.
-    this.db.prepare("DELETE FROM library_issues WHERE resource_id=? AND issue_code='unreadable'").run(id);
+      // Parser-specific issues remain until the actual reader confirms recovery.
+      this.db.prepare("DELETE FROM library_issues WHERE resource_id=? AND issue_code='unreadable'").run(id);
     } else this.db.prepare(`INSERT INTO library_resources(resource_id,repo_id,kind,title,added_at,modified_at,byte_size,content_rev,origin)
       VALUES(?,?,?,?,?,?,?,?, 'scan')`).run(id,r.repoId,r.kind,title,now(),f.modified,f.size,rev);
-    this.db.prepare(`INSERT INTO library_local_files(resource_id,repo_id,relative_path,path_key,root_key,file_key,last_size,last_mtime,content_sha256,digest_rev,availability)
-      VALUES(?,?,?,?,?,?,?,?,?,?,'present') ON CONFLICT(resource_id) DO UPDATE SET relative_path=excluded.relative_path,
-      path_key=excluded.path_key,root_key=excluded.root_key,file_key=excluded.file_key,last_size=excluded.last_size,
-      last_mtime=excluded.last_mtime,content_sha256=excluded.content_sha256,digest_rev=excluded.digest_rev,availability='present'`)
-      .run(id,r.repoId,f.relative,f.key,physicalId(r.root,true),f.fileKey,f.size,f.modified,f.sha,rev);
+    this.db.prepare(`INSERT INTO library_local_files(resource_id,repo_id,relative_path,path_key,root_key,file_key,content_sha256,digest_rev,availability)
+      VALUES(?,?,?,?,?,?,?,?,'present') ON CONFLICT(resource_id) DO UPDATE SET relative_path=excluded.relative_path,
+      path_key=excluded.path_key,root_key=excluded.root_key,file_key=excluded.file_key,
+      content_sha256=excluded.content_sha256,digest_rev=excluded.digest_rev,availability='present'`)
+      .run(id,r.repoId,f.relative,f.key,physicalId(r.root,true),f.fileKey,f.sha,rev);
+    if(r.kind==="note") {
+      if(changed && f.content===undefined) throw Error("MISSING_NOTE_CONTENT");
+      if (f.content !== undefined) projectNote(this.db, id, f.content);
+    }
     if(r.kind==="pdf") {
       const pdf=this.db.prepare("SELECT pdf_id FROM library_pdf_bindings WHERE resource_id=?").pluck().get(id);
-      if(pdf) this.db.prepare(`UPDATE pdf_documents SET path=?,rel_path=?,title=?,file_size=?,modified_at=?,
-          page_count=CASE WHEN ? THEN NULL ELSE page_count END,
-        cover_dirty=CASE WHEN cover_custom=0 AND ? THEN 1 ELSE cover_dirty END,
-        cover_version=cover_version+CASE WHEN cover_custom=0 AND ? THEN 1 ELSE 0 END WHERE id=?`)
-        .run(location,f.relative,title,f.size,f.modified,changed,changed,changed,pdf);
-      else {
-        const added=this.db.prepare(`INSERT INTO pdf_documents(repo_path,path,rel_path,title,file_size,modified_at,added_at)
-          SELECT ?,?,?,?,?,?,coalesce(added_at,?) FROM library_resources WHERE resource_id=?`)
-          .run(r.prefix,location,f.relative,title,f.size,f.modified,now(),id);
-        this.db.prepare("UPDATE library_resources SET added_at=(SELECT added_at FROM pdf_documents WHERE id=?) WHERE resource_id=? AND added_at IS NULL")
-          .run(added.lastInsertRowid,id);
+      if (pdf) {
+        if (changed) this.db.prepare(`UPDATE pdf_documents SET page_count=NULL,
+          cover_dirty=CASE WHEN cover_custom=0 THEN 1 ELSE cover_dirty END,
+          cover_version=cover_version+CASE WHEN cover_custom=0 THEN 1 ELSE 0 END WHERE id=?`).run(pdf);
+      } else {
+        const added=this.db.prepare("INSERT INTO pdf_documents DEFAULT VALUES").run();
+        this.db.prepare("UPDATE library_resources SET added_at=? WHERE resource_id=? AND added_at IS NULL")
+          .run(now(),id);
         this.db.prepare("INSERT INTO library_pdf_bindings VALUES(?,?)").run(id,added.lastInsertRowid);
       }
     }
@@ -473,7 +557,7 @@ export class Catalog {
     for(const table of ["memberships","issues","local_files","pdf_bindings"])
       this.db.prepare("DELETE FROM library_"+table+" WHERE resource_id=?").run(b.id);
     if(pdf) this.db.prepare("DELETE FROM pdf_documents WHERE id=?").run(pdf);
-    if(r.kind==="note") this.db.prepare("DELETE FROM notes WHERE path=?").run(r.prefix+"/"+b.relative);
+    if(r.kind==="note") this.db.prepare("DELETE FROM notes WHERE resource_id=?").run(b.id);
     this.db.prepare("UPDATE library_resources SET lifecycle=?,retired_at=?,revision=revision+1,title='' WHERE resource_id=?").run(status,now(),b.id);
   }
 
@@ -481,13 +565,14 @@ export class Catalog {
   intent(file:string,kind:"save"|"trash"|"rename"|"create",target=file,content?:string,temp?:string) {
     const {repo:r,row:b,relative}=this.locate(file);
     if(this.reviewPaths.has(this.reviewKey(r,relative)) || !this.ready(r) && !(b && this.usable(r,b.id)))throw Error("INCOMPLETE");
+    if((kind==="save" || kind==="create") && typeof content!=="string") throw Error("INVALID_CONTENT");
     if(kind==="create") {
       if(b || fs.existsSync(file)) throw Error("PATH_OCCUPIED");
     } else {
       this.requireFile(file);
       if(kind==="save" && b && this.db.prepare("SELECT 1 FROM library_issues WHERE resource_id=? AND issue_code IN ('unsupported','invalid')").get(b.id))
         throw Error("UNSUPPORTED_DOCUMENT");
-      if(!b || !matchesObservation(file,b)) throw Error("STALE_FILE");
+      if(!b || !b.sha || !matchesObservation(file,b)) throw Error("STALE_FILE");
     }
     const dest=this.locate(target);
     if(dest.repo!==r || this.reviewPaths.has(this.reviewKey(r,dest.relative)) || (dest.row && dest.row.id!==b?.id)) throw Error("PATH_OCCUPIED");
@@ -495,9 +580,9 @@ export class Catalog {
     const op=randomUUID(),expected=temp?physicalId(temp):b?.fileKey;
     const sha=content===undefined?b?.sha:createHash("sha256").update(content).digest("hex");
     if(temp && !expected)throw Error("FILE_UNVERIFIED");
-    const data=JSON.stringify({relative,to:dest.relative,old:b?.fileKey,before:b?.sha,expected,sha,root:physicalId(r.root,true)});
-    this.db.prepare(`INSERT INTO library_operations(operation_id,command,target_kind,target_id,source,input_fingerprint,phase,created_at,recovery_data)
-      VALUES(?,?,?,?,?,?,'prepared',?,?)`).run(op,kind,r.kind,b?.id??r.repoId,this.session,fingerprint(data),now(),data);
+    const data=JSON.stringify({relative,revision:b?.revision,to:dest.relative,old:b?.fileKey,before:b?.sha,expected,sha,root:physicalId(r.root,true)});
+    this.db.prepare(`INSERT INTO library_operations(operation_id,command,target_kind,target_id,source,input_fingerprint,phase,created_at,recovery_data,base_rev)
+      VALUES(?,?,?,?,?,?, 'prepared',?,?,?)`).run(op,kind,r.kind,b?.id??r.repoId,this.session,fingerprint(data),now(),data,b?.revision??null);
     if(b) this.pending.add(b.id);
     this.touch(r);
     return (success:boolean)=>{
@@ -512,28 +597,39 @@ export class Catalog {
         return;
       }
       try {
-      // Persist an observed outcome independently of the final projection commit.
-      if(kind==="trash" || kind==="create") {
-        const outcome=kind==="trash"?{trashed:true}:{expected:physicalId(target)};
-        this.db.prepare("UPDATE library_operations SET recovery_data=? WHERE operation_id=?")
-          .run(JSON.stringify({...JSON.parse(data),...outcome}),op);
-      }
-      if(this.repo(r.repoId)!==r)throw Error("STALE_INTENT");
-      this.db.transaction(()=>{
-        if(kind==="trash" && b) this.retire(r,b,"deleted");
-        else {
-          const stat=fs.statSync(target),key=physicalId(target);
-          if(!sha || !key || (expected && key!==expected)) throw Error("FILE_CHANGED");
-          this.bind(r,{fileKey:key,relative:dest.relative,key:relativeKey(dest.relative),size:stat.size,modified:stat.mtime.toISOString(),sha},b);
+        // Persist an observed outcome independently of the final projection commit.
+        if(kind==="trash" || kind==="create") {
+          const outcome=kind==="trash"?{trashed:true}:{expected:physicalId(target)};
+          this.db.prepare("UPDATE library_operations SET recovery_data=? WHERE operation_id=?")
+            .run(JSON.stringify({...JSON.parse(data),...outcome}),op);
         }
-        this.invalidate(r,kind==="trash");
-        this.db.prepare("UPDATE library_operations SET phase='completed',recovery_data=NULL WHERE operation_id=?").run(op);
-      })();
+        if(this.repo(r.repoId)!==r)throw Error("STALE_INTENT");
+        const current=this.locate(file).row;
+        if(current?.id!==b?.id || current?.revision!==b?.revision)throw Error("STALE_INTENT");
+        this.db.transaction(()=>{
+          let id:string;
+          if(kind==="trash" && b) {
+            this.retire(r,b,"deleted");
+            id=b.id;
+          }
+          else {
+            const stat=fs.statSync(target),key=physicalId(target);
+            if(!sha || !key || (expected && key!==expected) ||
+              (content!==undefined && stat.size!==Buffer.byteLength(content)) ||
+              (kind==="rename" && b && !matchesObservation(target,b))) throw Error("FILE_CHANGED");
+            id=this.bind(r,{fileKey:key,content,relative:dest.relative,key:relativeKey(dest.relative),size:stat.size,modified:stat.mtime.toISOString(),sha},b);
+          }
+          this.invalidate(r,kind==="trash");
+          this.completeFileOperation(op,id);
+        })();
       } catch(error) {
         this.isolate(r,b?.id??r.repoId,relative,dest.relative);
         throw error;
       }
-      this.notify();
+      this.changed(r,{
+        upserted:kind==="trash"?[]:[target],
+        deleted:kind==="trash" || kind==="rename" ? [file] : []
+      });
     };
   }
 }

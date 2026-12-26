@@ -23,7 +23,7 @@ interface Props {
   year: number;
   entries: DiaryEntrySummary[] | DiaryActivityEntry[];
   /**
-   * Missing while a private vault is locked: the map shows activity only and
+   * Missing while the diary is locked: the map shows activity only and
    * no cell is clickable.
    */
   onOpenEntry?: (entry: DiaryEntrySummary) => void;

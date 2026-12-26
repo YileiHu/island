@@ -1,3 +1,4 @@
+import { documentAddress } from "./api";
 import type { MouseEvent } from "react";
 import type { PdfDocument } from "../shared/models";
 
@@ -23,7 +24,7 @@ async function warm(target: Target) {
   await Promise.all([
     documentModules[target.kind](),
     target.kind === "note" && documentModules.preview(),
-    target.path && window.desktop.preloadFile(target.path),
+    target.path && window.desktop.preloadFile(documentAddress(target.path)),
   ]);
 }
 

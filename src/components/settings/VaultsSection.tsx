@@ -16,7 +16,6 @@ import { useT } from "../../i18n";
 import { formatFileSize } from "../../lib/format";
 import { normalizePath } from "../../lib/paths";
 import { useToast } from "../../lib/toast";
-import { useSettings } from "../../lib/settings";
 import { persistVaultEntries, readVaultEntriesCache, writeVaultEntriesCache } from "../../lib/vaults";
 import { CollectionIcon } from "../../lib/collectionIcons";
 import { useVaultIconPicker } from "../../lib/useIconPicker";
@@ -31,7 +30,7 @@ import Modal from "../Modal";
 import { SkeletonRows } from "../Skeleton";
 import SortableList from "../SortableList";
 import { type VaultEntry } from "../../types";
-import { SectionHeader, Select, SettingBlock, SettingRow, Slider, TextField } from "./controls";
+import { SectionHeader, Select, SettingBlock, SettingRow, TextField } from "./controls";
 import AttachmentCleanupModal from "./AttachmentCleanupModal";
 import type { AttachmentTrashResult } from "../../shared/models";
 
@@ -58,7 +57,6 @@ function parseVaults(raw: string | null): VaultEntry[] {
 export default function VaultsSection({ onSaved, visible }: Props) {
   const { t } = useT();
   const showToast = useToast();
-  const { values, set } = useSettings();
   const vaultIcons = useVaultIconPicker();
   const [vaults, setVaultsState] = useState<VaultEntry[]>(() => readVaultEntriesCache() ?? []);
   const [loaded, setLoaded] = useState(() => readVaultEntriesCache() !== null);
@@ -205,15 +203,6 @@ export default function VaultsSection({ onSaved, visible }: Props) {
     } catch {
       showToast(t["settings.vaultRemoveFailed"], "error");
       throw new Error("REMOVE_VAULT_FAILED");
-    }
-    // Cleanup is best-effort: the vault is already gone from the list.
-    try {
-      const last = await window.desktop.getSetting("last_vault_path");
-      if (last && normalizePath(last) === normalizePath(removed.path)) {
-        await window.desktop.setSetting("last_vault_path", "");
-      }
-    } catch {
-      /* ignore */
     }
   };
 
@@ -428,11 +417,7 @@ export default function VaultsSection({ onSaved, visible }: Props) {
           />
         </SettingRow>
         <PdfPreferences />
-        <SettingRow label={t["private.lockAfter"]} description={t["private.lockAfterDesc"]}>
-          <Slider value={values.private_lock_minutes} min={1} max={120} step={1}
-            format={(v) => t["private.minutes"].replace("{count}", String(v))}
-            onChange={(v) => set("private_lock_minutes", v)} />
-        </SettingRow>
+
       </div>
 
       <div className="mt-10 space-y-3">

@@ -1,3 +1,4 @@
+import { documentAddress } from "../../lib/api";
 import { useEffect, useRef, useState } from "react";
 import { Position } from "@xyflow/react";
 import { ImageIcon } from "lucide-react";
@@ -15,9 +16,9 @@ import { parseObjectUri } from "../../shared/objectUri";
 import { schedulePreview } from "./previewQueue";
 
 function NoteExcerpt({ uri }: { uri: string }) {
-  const { relationScope, isPrivateRoot } = useObjectActions();
-  const check = useRef(isPrivateRoot);
-  check.current = isPrivateRoot;
+  const { relationScope, isDiaryRoot } = useObjectActions();
+  const check = useRef(isDiaryRoot);
+  check.current = isDiaryRoot;
   const [snippet, setSnippet] = useState<{ text: string; root: string; relationScope: string }>();
   useEffect(() => {
     const ref = parseObjectUri(uri);
@@ -25,13 +26,13 @@ function NoteExcerpt({ uri }: { uri: string }) {
     return schedulePreview(async cancelled => {
       const file = await followPreviewLink(relationScope, ref);
       if (cancelled() || file?.kind !== "note" || check.current(file.root)) return;
-      const note = await window.desktop.readNote(file.path);
+      const note = await window.desktop.readNote(documentAddress(file.path));
       if (!cancelled() && !check.current(file.root)) {
         setSnippet({ text: excerptOf(note.content.slice(0, 8192)), root: file.root, relationScope });
       }
     });
   }, [uri, relationScope]);
-  return snippet?.relationScope === relationScope && !isPrivateRoot(snippet.root)
+  return snippet?.relationScope === relationScope && !isDiaryRoot(snippet.root)
     ? <div className="text-secondary">{snippet.text}</div> : null;
 }
 

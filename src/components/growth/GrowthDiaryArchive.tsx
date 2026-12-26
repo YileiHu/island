@@ -34,7 +34,7 @@ import { useToolbarContribution, type ToolbarContribution } from "../toolbar/Too
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
-import { makeNoteDoc, noteDocId, normalizePath } from "../../lib/workspace/types";
+import { makeNoteDoc, noteDocId } from "../../lib/workspace/types";
 import { noteBaseMenuItems } from "../../lib/noteMenu";
 import { dateKey, localDateFromStamp, monthLabel } from "../../lib/dates";
 import { tasksOnDate, isTaskOverdue, taskDateRange } from "../../lib/taskDates";
@@ -171,7 +171,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     let cancelled = false;
     setArchiveError(false);
     window.desktop
-      .listDiaryEntries(vaultPath, year)
+      .listDiaryEntries(year)
       .then((result) => {
         if (cancelled) return;
         setEntries(result.entries);
@@ -242,8 +242,8 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
 
   useEffect(() => {
     if (!vaultPath) return;
-    return window.desktop.onVaultUpdated((updatedPath) => {
-      if (normalizePath(updatedPath) === normalizePath(vaultPath)) {
+    return window.desktop.onVaultUpdated((sourceId) => {
+      if (sourceId === "diary") {
         clearDiaryArchiveCache(vaultPath);
         refresh();
       }
@@ -363,7 +363,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     setSupplementDates(new Set());
     if (!vaultPath) return;
     setSupplementLoading(true);
-    void window.desktop.getDiaryDates(vaultPath)
+    void window.desktop.getDiaryDates()
       .then((result) => setSupplementDates(new Set(result.dates)))
       .catch(() => {
         showToast(t["common.actionFailed"], "error");
@@ -376,7 +376,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     if (!vaultPath || !supplementDate || supplementBusy || supplementDates.has(supplementDate)) return;
     setSupplementBusy(true);
     try {
-      const result = await window.desktop.openOrCreateDiary(vaultPath, supplementDate);
+      const result = await window.desktop.openOrCreateDiary(supplementDate);
       setSupplementOpen(false);
       await openDiary(vaultPath, { path: result.path, date: supplementDate, title: supplementDate });
     } catch {
@@ -536,7 +536,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     if (!vaultPath || !dateTarget || !newDate || newDate === dateTarget.date || movingDate) return;
     setMovingDate(true);
     try {
-      const result = await window.desktop.moveDiaryEntry(vaultPath, dateTarget.date, newDate);
+      const result = await window.desktop.moveDiaryEntry(dateTarget.date, newDate);
       // A tab pointed at the old file would save it back into existence.
       workspace.invalidateDocs([noteDocId(dateTarget.path)]);
       setDateTarget(null);

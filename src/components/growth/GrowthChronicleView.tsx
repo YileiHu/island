@@ -614,7 +614,7 @@ export default function GrowthChronicleView({
         setDiaryStatus("unavailable");
         return;
       }
-      // Locked private vault: date + length metadata only. The main process
+      // Locked diary: date + length metadata only. The main process
       // reads its last unlocked activity index or lists file names; it never
       // touches a diary body, so the heatmap works without the password.
       setDiaryEntries([]);
@@ -623,7 +623,7 @@ export default function GrowthChronicleView({
       setDiaryStatus("loading");
       let cancelled = false;
       window.desktop
-        .getDiaryActivity(diaryVaultPath, year)
+        .getDiaryActivity(year)
         .then((result) => {
           if (cancelled) return;
           setDiaryActivity(result.entries);
@@ -651,7 +651,7 @@ export default function GrowthChronicleView({
     }
     let cancelled = false;
     window.desktop
-      .listDiaryEntries(diaryVaultPath, year)
+      .listDiaryEntries(year)
       .then((result) => {
         if (cancelled) return;
         setDiaryEntries(result.entries);

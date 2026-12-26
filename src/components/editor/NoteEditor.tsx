@@ -1,3 +1,4 @@
+import { documentAddress, libraryId } from "../../lib/api";
 import DataIssueIndicator from "../DataIssueIndicator";
 import { readIssue } from "../../lib/dataIssues";
 import type { DataIssueReason } from "../../shared/models";
@@ -315,7 +316,7 @@ export default function NoteEditor(props: Props) {
   const actions = useObjectActions();
   const lock = useVaultLock();
   if (lock.isLocked(props.vaultPath)) return null;
-  const publicNote = !props.isDiary && !actions.isPrivateRoot(props.vaultPath);
+  const publicNote = !props.isDiary && !actions.isDiaryRoot(props.vaultPath);
   // Scope navigation to this editor, including callout editors and portals.
   return (
     <ObjectActions.Provider value={publicNote ? actions : { ...actions, ...actions.privateNavigation }}>
@@ -647,7 +648,7 @@ function NoteContent({
   }, []);
 
   const copyDiaryRecovery = useCallback((file: string) => {
-    void window.desktop.readNote(file).then((note) => {
+    void window.desktop.readNote(documentAddress(file)).then((note) => {
       if (typeof note.diaryRecovery === "string") return navigator.clipboard.writeText(note.diaryRecovery);
     }).catch(() => showToast(t["menu.clipboardFailed"], "error"));
   }, [showToast, t]);
@@ -674,7 +675,7 @@ function NoteContent({
     const pending = (saveInFlight.current ?? Promise.resolve())
       .then(() => {
         if(notePathRef.current!==savedPath)throw Error("DOCUMENT_CHANGED_DURING_SAVE");
-        return window.desktop.saveNote(savedPath, content, diaryRevisionRef.current,libraryRevisionRef.current);
+        return window.desktop.saveNote(documentAddress(savedPath), content, diaryRevisionRef.current,libraryRevisionRef.current);
       })
       .then((saved) => {
         if(notePathRef.current!==savedPath)return false;
@@ -779,7 +780,7 @@ function NoteContent({
       let note: Awaited<ReturnType<typeof window.desktop.readNote>>;
       try {
         const finish = startLoad("note.read");
-        note = await window.desktop.readNote(notePath);
+        note = await window.desktop.readNote(documentAddress(notePath));
         finish();
       } catch (error) {
         if (cancelled) return;
@@ -989,8 +990,9 @@ function NoteContent({
 
   useEffect(() => {
     let sequence = 0;
-    const stop=window.desktop.onVaultUpdated((changedVault, changes) => {
-      if (norm(changedVault) !== norm(vaultPath) || dirtyRef.current || saveInFlight.current || renamingFile.current) return;
+    const stop=window.desktop.onVaultUpdated((changedSourceId, changes) => {
+      const expectedSourceId = isDiary ? "diary" : libraryId(vaultPath);
+      if (changedSourceId !== expectedSourceId || dirtyRef.current || saveInFlight.current || renamingFile.current) return;
       if (changes && !changes.upserted.some(item => norm(item.path) === norm(notePathRef.current))) return;
       const request = ++sequence;
       const before = revision.current;
@@ -998,7 +1000,7 @@ function NoteContent({
       if (!view || containerSession(view.state)) return;
       void (async () => {
         try {
-          const note = await window.desktop.readNote(notePath);
+          const note = await window.desktop.readNote(documentAddress(notePath));
           const incoming = note.content.replace(/\r\n/g, "\n");
           if (request !== sequence || notePathRef.current!==notePath || revision.current !== before || dirtyRef.current || saveInFlight.current
             || renamingFile.current || viewRef.current !== view || containerSession(view.state)) return;
@@ -1296,7 +1298,7 @@ function NoteContent({
         do {
           if (!await saveNowRef.current() || viewRef.current !== view) return false;
         } while (dirtyRef.current);
-        result = await window.desktop.renameNote(vaultPath, notePath, nextTitle);
+        result = await window.desktop.renameNote(documentAddress(notePath), nextTitle);
       } catch {
         showToast(t["vault.renameFailed"], "error");
         return false;

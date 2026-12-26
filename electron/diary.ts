@@ -128,7 +128,7 @@ function recordDiaryActivity(
 /**
  * Metadata for the locked-year heatmap. Uses the last unlocked activity index
  * when present; otherwise lists file names only. It never reads or decrypts a
- * diary body, so it is safe to call while a private vault is locked.
+ * diary body, so it is safe to call while the diary is locked.
  */
 export function getDiaryActivity(vaultPath: string, year: number): DiaryActivityResult {
   assertDiaryPrivate(vaultPath);

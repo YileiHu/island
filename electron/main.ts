@@ -1,5 +1,6 @@
 import { list as catalogList, command as catalogCommand, inspect as catalogInspect } from "./library/operations";
-import type {CatalogCommand,CatalogQuery} from "../src/shared/models";
+import type {DocumentAddress,ResolvedFileObject,CatalogCommand,CatalogQuery} from "../src/shared/models";
+import { DiaryAccess } from "./diaryAccess";
 import { Catalog } from "./library/catalog";
 import { isImageFileName } from "../src/shared/attachmentRefs";
 import { AttachmentService } from "./attachmentService";
@@ -28,6 +29,7 @@ import { spawn } from "child_process";
 import { randomUUID } from "node:crypto";
 import { MobileSyncServer } from "./mobileSync";
 import { DiarySync, diaryRecoveryPath, diaryRevision, readDiaryBody, serializeDiaryWrite, syncedDiaryPath } from "./diarySync";
+import { parseObjectUri } from "../src/shared/objectUri";
 import { isDiaryDate } from "../src/shared/diary";
 import { bucketGrowthTasks } from "../src/lib/taskDates";
 import {
@@ -37,13 +39,10 @@ import {
   recordMobileTask,
   applyMobileTaskMutation,
   mobileTaskSnapshot,
-  syncVaultNotes,
-  insertNote,
-  renameNoteInDb,
-  getNoteMtimes,
+  indexedNote,
   getNoteList,
+  listIndexedCanvases,
   getNoteBriefsByPaths,
-  searchNotes,
   getSetting,
   setSetting,
   getAllSettings,
@@ -144,7 +143,7 @@ import {
 } from "../src/shared/shortcuts";
 import {
   DEFAULT_SETTINGS,
-  decodeSetting,
+  decodeSetting, SETTING_KEYS, SETTING_META, serializeSetting,
   type AppSettings,
   type SettingKey,
 } from "../src/shared/settings";
@@ -158,23 +157,15 @@ import {
 import zh from "../src/i18n/zh";
 import en from "../src/i18n/en";
 import {
-  changeVaultPassword,
-  dropSession,
   isPrivateVault,
   isUnlocked,
   guardManagedPrivateFiles, listNoteFiles,
   lockAllVaults,
-  lockVault,
-  initializeDiary,
   privacyStatus,
   readAssetBytes,
   readEncryptedText,
-  refreshIdleTimers,
-  setIdleMinutesProvider,
   setLockListener,
   setUnlockListener,
-  touchAllVaults,
-  unlockVault,
   withVaultKey,
   writeEncryptedFile,
   normalizeVaultPath,
@@ -691,6 +682,7 @@ function createWindow(reopen = false): void {
   // network drives, change-buffer overflows, new dirs on Linux.
   win.on("focus", () => {
     const now = Date.now();
+    if (!catalog || stopping || lost) return;
     for (const vp of watchedVaults) {
       const interval = vaultWatchers.has(vp) ? FOCUS_SAFETY_INTERVAL : FOCUS_SCAN_INTERVAL;
       if (now - (focusScanAt.get(vp) ?? 0) < interval) continue;
@@ -698,7 +690,13 @@ function createWindow(reopen = false): void {
       rescanAndNotify(vp);
     }
     pdfRepo.onFocus();
-    void catalog?.all();
+    const boards = whiteboardsRoot();
+    const interval = boardWatcher ? FOCUS_SAFETY_INTERVAL : FOCUS_SCAN_INTERVAL;
+    if (now - (focusScanAt.get(boards) ?? 0) >= interval) {
+      focusScanAt.set(boards, now);
+      watchRelationBoards(boards);
+      void catalog.scan(boards).catch(() => {});
+    }
   });
 
   // The app removes the application menu on Windows/Linux, which also removes
@@ -737,146 +735,6 @@ function createWindow(reopen = false): void {
   pdfRepo.restore();
 }
 
-// ---- Vault scanning ----
-
-function extractTags(content: string): Set<string> {
-  const tagSet = new Set<string>();
-  // Note files on Windows are often CRLF; the regexes below assume \n
-  const normalized = content.replace(/\r\n/g, "\n");
-
-  // 1. Parse YAML frontmatter tags
-  const fmMatch = normalized.match(/^---\n([\s\S]*?)\n---/);
-  if (fmMatch) {
-    const fm = fmMatch[1];
-    // tags: [a, b, c]
-    const inlineList = fm.match(/^tags:\s*\[(.+?)\]\s*$/m);
-    if (inlineList) {
-      inlineList[1].split(",").forEach((t) => {
-        const tag = t.trim().replace(/^["']|["']$/g, "");
-        if (tag) tagSet.add(tag);
-      });
-    }
-    // tags:\n  - a\n  - b
-    const listMatch = fm.match(/^tags:\s*\n((?:\s+-\s+.+\n?)+)/m);
-    if (listMatch) {
-      const items = listMatch[1].match(/-\s*(.+)/g);
-      if (items) {
-        items.forEach((t) => {
-          const tag = t.replace(/^-\s*/, "").trim().replace(/^["']|["']$/g, "");
-          if (tag) tagSet.add(tag);
-        });
-      }
-    }
-  }
-
-  // 2. Inline #tags from body (strip code blocks first)
-  const bodyStart = fmMatch ? fmMatch[0].length : 0;
-  let body = normalized.slice(bodyStart);
-  body = body.replace(/```[\s\S]*?```/g, "");
-  body = body.replace(/`[^`]+`/g, "");
-  const bodyTags = body.match(/(?:^|\s)#([\w\p{L}\/-]+)/gu) || [];
-  bodyTags.forEach((t) => {
-    const tag = t.trim().replace(/^#/, "").replace(/\/+$/, "");
-    if (tag && /[\p{L}]/u.test(tag) && !/^\d+$/.test(tag)) tagSet.add(tag);
-  });
-
-  return tagSet;
-}
-
-async function scanVaultIncremental(vaultPath: string, excludedRoots: string[] = []): Promise<{
-  upsert: { readStamp:string; path: string; title: string; content: string; tags: string; modified_at: string }[];
-  deletePaths: string[];
-  totalCount: number;
-}> {
-  // Nested private vaults must never be read as plaintext by a public parent.
-  const excluded = new Set(excludedRoots.map(normalizeVaultPath));
-
-  // 1. Walk directory with async I/O — collect paths + mtimes
-  async function walk(dir: string): Promise<Map<string, string>> {
-    const result = new Map<string, string>();
-    const entries = await fs.promises.readdir(dir, { withFileTypes: true });
-
-    const subdirs: string[] = [];
-    const statPromises: Promise<void>[] = [];
-
-    for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (
-          !entry.name.startsWith(".")
-          && !(dir===vaultPath && entry.name.toLowerCase()==="attachments")
-          && !excluded.has(normalizeVaultPath(fullPath))
-          && !isPrivateVault(fullPath)
-        ) {
-          subdirs.push(fullPath);
-        }
-      } else if (entry.isFile() && !entry.name.startsWith(".") && entry.name.endsWith(".md")) {
-        statPromises.push(
-          fs.promises.stat(fullPath).then(
-            (stat) => {
-              if (stat.nlink !== 1) throw Error("ROOT_LINK");
-              result.set(fullPath, stat.mtime.toISOString());
-            },
-          ),
-        );
-      }
-    }
-
-    await Promise.all(statPromises);
-
-    const subResults = await Promise.all(subdirs.map((s) => walk(s)));
-    for (const subResult of subResults) {
-      for (const [k, v] of subResult) result.set(k, v);
-    }
-
-    return result;
-  }
-
-  const diskFiles = await walk(vaultPath);
-
-  // 2. Get DB state for diff — scoped to this vault only
-  const dbNotes = getNoteMtimes(vaultPath);
-  const dbMap = new Map(dbNotes.map((n) => [n.path, n.modified_at]));
-
-  // 3. Collect files that need processing (no content read yet)
-  const toProcess: { filePath: string; mtime: string }[] = [];
-  for (const [filePath, mtime] of diskFiles) {
-    if (dbMap.get(filePath) !== mtime && catalog.allowed(filePath)) {
-      toProcess.push({ filePath, mtime });
-    }
-  }
-
-  // 4. Read content in parallel batches
-  const BATCH_SIZE = 4;
-  const upsert: { readStamp:string; path: string; title: string; content: string; tags: string; modified_at: string }[] = [];
-  for (let i = 0; i < toProcess.length; i += BATCH_SIZE) {
-    const batch = toProcess.slice(i, i + BATCH_SIZE);
-    const batchResults = await Promise.all(
-      batch.map(async ({ filePath, mtime }) => {
-        if (!findOwningNoteVault(filePath)) throw Error("OUTSIDE_VAULT");
-        const {text:content,readStamp}=await readRegistered(filePath,true);
-        const title = path.basename(filePath).replace(/\.md$/, "");
-        const tags = Array.from(extractTags(content)).join(" ");
-        return { readStamp,path: filePath, title, content, tags, modified_at: mtime };
-      }),
-    );
-    upsert.push(...batchResults);
-  }
-
-  // 5. Files in this vault's DB rows but gone from disk
-  const deletePaths: string[] = [];
-  for (const [filePath] of dbMap) {
-    if (!diskFiles.has(filePath)) deletePaths.push(filePath);
-  }
-
-  return { upsert, deletePaths, totalCount: diskFiles.size };
-}
-
-function currentNoteIndexRow(row:{path:string;readStamp:string;modified_at:string}) {
-  try {return catalog.readStamp(row.path)===row.readStamp && fs.statSync(row.path).mtime.toISOString()===row.modified_at;}
-  catch {return false;}
-}
-
 // Case-insensitive filesystems (Windows, default macOS) treat "Note.md" and
 // "note.md" as the same file, so a case-only rename must not trigger the
 // "already exists" suffix logic.
@@ -908,10 +766,6 @@ const vaultWatchers = new Map<string, fs.FSWatcher[]>(); // live watchers (may b
 const watcherRebuildTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const pendingScanVaults = new Set<string>();
 let vaultScanTimer: ReturnType<typeof setTimeout> | null = null;
-// First scan per vault is shared between the concurrent startup callers; the
-// watcher keeps the index current after that.
-const vaultScanDone = new Map<string, number>();
-const vaultScanInFlight = new Map<string, Promise<number>>();
 // Bumped when the diary root / privacy topology changes. In-flight scans that
 // started under the previous topology must not write their rows back.
 let scanTopologyVersion = 0;
@@ -925,7 +779,7 @@ function relationsChanged() {
   }, 80);
 }
 
-// Whiteboards live outside the note watcher. Watch only after the first query.
+// Whiteboards have a flat JSON directory and a dedicated non-recursive watcher.
 let boardWatcher: fs.FSWatcher | undefined;
 function watchRelationBoards(root: string) {
   if (boardWatcher || !fs.existsSync(root)) return;
@@ -933,7 +787,7 @@ function watchRelationBoards(root: string) {
     boardWatcher = fs.watch(root, { persistent: false }, (_event, name) => {
       if (!name || /\.json$/i.test(name)) {
         relationsChanged();
-        if(name)catalog.markDirty(root,name);
+        catalog.markDirty(root,name);
         void catalog.scan(root,!name).catch(()=>{});
       }
     });
@@ -982,7 +836,10 @@ function rescanAndNotify(vaultPath: string) {
 
 async function runRescan(vaultPath: string): Promise<void> {
   try {
-    if (!isValidVaultDir(vaultPath)) return;
+    if (!isValidVaultDir(vaultPath)) {
+      if (watchedVaults.has(vaultPath)) await catalog.scan(vaultPath);
+      return;
+    }
     // Re-arm a dead watcher (e.g. after the drive was unplugged and came back)
     if (!vaultWatchers.has(vaultPath) && watchedVaults.has(vaultPath)) watchVault(vaultPath);
     // The diary root is never indexed; a watcher change only refreshes the
@@ -991,33 +848,8 @@ async function runRescan(vaultPath: string): Promise<void> {
       schedulePrivateNotify(vaultPath);
       return;
     }
-    if (isPrivateVault(vaultPath)) {
-      schedulePrivateNotify(vaultPath);
-      return;
-    }
-    const topology = scanTopologyVersion;
-    const initial = vaultScanInFlight.get(normalizePathKey(vaultPath));
-    if (initial) {
-      await initial;
-      if (topology !== scanTopologyVersion || !isValidVaultDir(vaultPath)) return;
-    }
-    await catalog.scan(vaultPath);
-    const { upsert, deletePaths } = await scanVaultIncremental(vaultPath, exclusionRoots());
-    // A diary/privacy change mid-scan invalidates this result.
-    if (topology !== scanTopologyVersion || isDiaryVaultRoot(vaultPath)) return;
-    // Only notify when the index actually changed (e.g. ignore .vault-meta/collections.json writes)
-    if (upsert.length === 0 && deletePaths.length === 0) return;
-    requireStorage();
     requireNoteVaultRoot(vaultPath);
-    const accepted=upsert.filter(currentNoteIndexRow);
-    const deleted=deletePaths.filter(file=>!fs.existsSync(file));
-    if(!accepted.length && !deleted.length)return;
-    syncVaultNotes(vaultPath,accepted,deleted);
-    const changes = {
-      upserted: getNoteBriefsByPaths(vaultPath,accepted.map(note=>note.path)),
-      deleted,
-    };
-    mainWindow?.webContents.send("vault:updated", vaultPath, changes);
+    await catalog.scan(vaultPath);
   } catch { /* watcher-triggered scans are best-effort */ }
 }
 
@@ -1045,17 +877,17 @@ function watchVault(vaultPath: string): void {
   const onChange = (_event: string, filename: string | null) => {
     if (filename) {
       const segments = filename.split(/[\\/]/);
-      // Ignore dot-directories (.obsidian, .vault-meta, .git) and non-markdown files
-      if (segments.some((s) => s.startsWith("."))) return;
+      // Ignore sidecar and other dot directories.
+      if (segments.some((s) => s.startsWith(".")) || segments[0].toLowerCase()==="attachments") return;
       if (isExcludedEvent(path.resolve(vaultPath, filename))) return;
     }
-    // Private vaults are never indexed — a change only refreshes the file list
-    if (isPrivateVault(vaultPath)) {
+    // Diary changes only refresh the archive.
+    if (isDiaryVaultRoot(vaultPath)) {
       schedulePrivateNotify(vaultPath);
       return;
     }
-    if (filename && !filename.toLowerCase().endsWith(".md")) return;
-    if(filename)catalog.markDirty(vaultPath,filename);
+    if (_event!=="rename" && filename && !filename.endsWith(".md")) return;
+    catalog.markDirty(vaultPath,filename);
     scheduleVaultScan(vaultPath);
   };
   const onError = () => handleWatcherError(vaultPath);
@@ -1063,7 +895,9 @@ function watchVault(vaultPath: string): void {
   const watchers: fs.FSWatcher[] = [];
   const addWatcher = (dir: string, recursive: boolean) => {
     try {
-      const w = recursive ? fs.watch(dir, { recursive: true }, onChange) : fs.watch(dir, onChange);
+      const w = fs.watch(dir, { recursive }, (event,name) => {
+        onChange(event,name ? path.relative(vaultPath,path.join(dir,name)) : null);
+      });
       w.on("error", onError);
       watchers.push(w);
     } catch { /* ignore */ }
@@ -1089,15 +923,17 @@ function watchVault(vaultPath: string): void {
     }
     for (const dir of dirs) addWatcher(dir, false);
   }
-  vaultWatchers.set(vaultPath, watchers);
+  if (watchers.length) vaultWatchers.set(vaultPath, watchers);
 }
 
-// A diary setting / privacy change can add or remove exclusion descendants
-// under an already-watched note vault.
-function rewatchAllWatchedVaults(): void {
-  for (const vaultPath of Array.from(watchedVaults)) {
-    unwatchVault(vaultPath);
-    watchVault(vaultPath);
+function syncNoteWatchers() {
+  const roots = new Set(registeredVaultPaths());
+  for (const root of watchedVaults) if (!roots.has(root)) clearScanStateForPath(root);
+  for (const root of roots) {
+    if (vaultWatchers.has(root)) continue;
+    watchedVaults.add(root);
+    focusScanAt.set(root,Date.now());
+    if (isValidVaultDir(root)) watchVault(root);
   }
 }
 
@@ -1131,34 +967,17 @@ function syncDiaryWatcher(): void {
 
 // ---- Vault roots ----
 //
-// Two registries share one path-safety boundary:
-// - `vault_paths` is the note-library registry (资料库 / 工作区 / SQLite index).
-// - `growth_diary_vault` is a dedicated private diary root that must never be
-//   indexed or listed as a note library.
-// `findOwningVault` deliberately resolves against the union so diary note tabs
-// keep working; call sites that must stay note-only use `findOwningNoteVault`.
-
-// Cached because findOwningVault runs on every protocol/IPC path check. Any
-// write to `vault_paths` or `growth_diary_vault` clears it.
+// Runtime layout belongs to the active data root.
 let vaultPathsCache: string[] | null = null;
-let diaryVaultPathCache: string | null = null;
-let diaryVaultPathLoaded = false;
-
+let diaryAccess: DiaryAccess;
+let layout: Omit<import("../src/shared/models").DataRootLayout,"libraries">;
 function invalidateVaultPathCaches(): void {
   clearRelationIndex();
   vaultPathsCache = null;
-  diaryVaultPathCache = null;
-  diaryVaultPathLoaded = false;
 }
 
-function configuredDiaryVaultPath(): string {
-  if (!diaryVaultPathLoaded) {
-    const raw = (getSetting("growth_diary_vault") ?? "").trim();
-    // A relative/empty setting must never become a root (pathKey("") = cwd).
-    diaryVaultPathCache = raw && path.isAbsolute(raw) && !overlapsInternal(raw) ? raw : "";
-    diaryVaultPathLoaded = true;
-  }
-  return diaryVaultPathCache ?? "";
+function configuredDiaryVaultPath() {
+  return layout.diary;
 }
 
 function isDiaryVaultRoot(vaultPath: string): boolean {
@@ -1212,22 +1031,14 @@ function allVaultRoots(): string[] {
  * be read as plaintext. `excludeSelf` drops the root currently being watched.
  */
 function exclusionRoots(excludeSelf?: string): string[] {
-  const roots = new Map<string, string>();
-  for (const root of registeredVaultPaths()) {
-    if (isPrivateVault(root)) roots.set(normalizeVaultPath(root), root);
-  }
-  const diaryPath = configuredDiaryVaultPath();
-  if (diaryPath) roots.set(normalizeVaultPath(diaryPath), diaryPath);
-  if (excludeSelf) roots.delete(normalizeVaultPath(excludeSelf));
-  return Array.from(roots.values());
+  const diary = configuredDiaryVaultPath();
+  return excludeSelf && isDiaryVaultRoot(excludeSelf) ? [] : [diary];
 }
 
 // Resolve which root contains filePath. Longest prefix wins so a nested diary
 // root beats its parent note vault. Read/write IPC must refuse null.
-let whiteboardsPath: string | undefined;
 function whiteboardsRoot() {
-  if (!whiteboardsPath) throw Error("ROOT_UNAVAILABLE");
-  return whiteboardsPath;
+  return layout.whiteboards;
 }
 
 function isCanvasRoot(root: string) {
@@ -1265,10 +1076,6 @@ function findOwningNoteVault(filePath: string): string | null {
     : null;
 }
 
-function requireUnlocked(vaultPath: string): void {
-  if (isPrivateVault(vaultPath) && !isUnlocked(vaultPath)) throw new Error("VAULT_LOCKED");
-}
-
 /** Note-library root used by collections/canvas/library IPC. */
 function requireNoteVaultRoot(vaultPath: string): void {
   const owner = findOwningNoteVault(vaultPath);
@@ -1289,21 +1096,10 @@ function requireDiaryVaultRoot(vaultPath: string): void {
 
 function requireDiaryReady(vaultPath: string): void {
   requireDiaryVaultRoot(vaultPath);
-  requireUnlocked(vaultPath);
+  if (!isUnlocked(vaultPath)) throw Error("VAULT_LOCKED");
 }
 
-// Synthetic stable ids for private-vault notes — they live outside SQLite.
-function syntheticNoteId(filePath: string): number {
-  let hash = 0;
-  for (let i = 0; i < filePath.length; i++) hash = (hash * 31 + filePath.charCodeAt(i)) | 0;
-  return hash >= 0 ? -(hash + 1) : hash;
-}
-
-function privacyStatuses(): { path: string; private: boolean; locked: boolean }[] {
-  return [configuredDiaryVaultPath()].map((vaultPath) => ({ path: vaultPath, ...privacyStatus(vaultPath) }));
-}
-
-// Watcher-driven notifications for private vaults: file contents stay
+// Watcher-driven notifications for the diary: file contents stay
 // encrypted, so a change just tells the renderer to re-list names.
 const PRIVATE_NOTIFY_DEBOUNCE = 800;
 const PRIVATE_ECHO_SUPPRESS = 1000;
@@ -1321,20 +1117,8 @@ function schedulePrivateNotify(vaultPath: string): void {
     privateNotifyTimers.delete(vaultPath);
     const lastWrite = privateSelfWriteAt.get(normalizeVaultPath(vaultPath)) ?? 0;
     if (Date.now() - lastWrite < PRIVATE_ECHO_SUPPRESS) return;
-    mainWindow?.webContents.send("vault:updated", vaultPath);
+    mainWindow?.webContents.send("vault:updated", "diary");
   }, PRIVATE_NOTIFY_DEBOUNCE));
-}
-
-function privateNoteBriefs(vaultPath: string): NoteBrief[] {
-  return listNoteFiles(vaultPath, exclusionRoots())
-    .map((note) => ({
-      id: syntheticNoteId(note.path),
-      path: note.path,
-      title: note.title,
-      tags: "",
-      modifiedAt: note.modifiedAt,
-    }))
-    .sort((a, b) => (a.modifiedAt < b.modifiedAt ? 1 : a.modifiedAt > b.modifiedAt ? -1 : 0));
 }
 
 // .vault-meta sidecar metadata belongs to a note-vault root; a nested note path is
@@ -1354,15 +1138,17 @@ function removePdfCoverFile(id: number): void {
 }
 
 const pdfRepo = new PdfRepo({
+  root: () => layout.pdf,
   dirty:(dir,name)=>catalog.markDirty(dir,name),
   reconcile: dir => catalog.scan(dir),
   validateFile: (repo, file) => { attachments.validatePdf(repo, file); catalog.requireFile(file); },
   requireStorage,
   isDirectory: isValidVaultDir,
   focusIntervals: { watched: FOCUS_SAFETY_INTERVAL, unwatched: FOCUS_SCAN_INTERVAL },
-  notify: (repo, changes) => {
+  notify: (_repo, changes) => {
     if (!changes) relationsChanged();
-    mainWindow?.webContents.send("pdf:updated", repo, changes);
+    const sourceId = catalog?.layout().find(item => item.kind === "pdf")?.id ?? "pdf";
+    mainWindow?.webContents.send("pdf:updated", sourceId, changes);
   },
 });
 
@@ -1373,21 +1159,12 @@ function searchResultLimit(): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 200;
 }
 
-// Vault-relative attachment folder. Rejects absolute paths and ".." segments
-// so a bad setting can never write outside the vault.
-function resolveAttachmentsDir(): string {
-  const raw = (getSetting("attachments_dir") ?? "").replace(/\\/g, "/").trim();
-  const segs = raw.split("/").filter((s) => s && s !== ".");
-  if (segs.length === 0 || segs.includes("..") || path.isAbsolute(raw) || /^[a-zA-Z]:/.test(raw)) {
-    return "attachments";
-  }
-  return segs.join("/");
-}
+function resolveAttachmentsDir() { return layout.attachments; }
 
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
 function attachmentTarget(vaultPath: string, safeExt: string): { filePath: string; ref: string } {
-  const relDir = isCanvasRoot(vaultPath) ? "attachments" : resolveAttachmentsDir();
+  const relDir = resolveAttachmentsDir();
   const dir = attachments.attachments(vaultPath);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   const now = new Date();
@@ -1432,13 +1209,11 @@ function attachmentsDirOf(vaultPath: string): string {
 const attachmentGcDeps: AttachmentGcDeps = {
   attachmentsDir: attachmentsDirOf,
   noteFiles: (vaultPath) => listNoteFiles(vaultPath, exclusionRoots(vaultPath)),
-  isPrivate: isPrivateVault,
-  isUnlocked,
-  readNote: async (vaultPath, notePath) => (
-    isPrivateVault(vaultPath)
-      ? withVaultKey(vaultPath, (dek) => readEncryptedText(notePath, dek))
-      : fs.promises.readFile(notePath, "utf-8")
-  ),
+  readNote: async (vaultPath, notePath) => {
+    requireNoteVaultRoot(vaultPath);
+    if (findOwningNoteVault(notePath)!==vaultPath) throw Error("OUTSIDE_VAULT");
+    return fs.promises.readFile(notePath, "utf-8");
+  },
   trash: (filePath) => { requireStorage(); return shell.trashItem(filePath); },
   pathKey: normalizePathKey,
   isInside: isPathInside,
@@ -1465,15 +1240,7 @@ function assertCanvasFile(filePath: string): string {
 }
 
 function listCanvasFiles(): CanvasFile[] {
-  const dir = whiteboardsRoot();
-  const files: CanvasFile[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (!entry.isFile() || entry.name.startsWith(".") || !entry.name.toLowerCase().endsWith(".json")) continue;
-    const filePath = path.join(dir, entry.name);
-    if (!catalog.allowed(filePath)) continue;
-    files.push({ path: filePath, title: canvasTitle(filePath), modifiedAt: fs.statSync(filePath).mtimeMs });
-  }
-  return files.sort((a, b) => b.modifiedAt - a.modifiedAt);
+  return listIndexedCanvases().filter(file => catalog.allowed(file.path));
 }
 
 function uniqueCanvasName(dir: string, title: string): { path: string; title: string } {
@@ -1491,8 +1258,8 @@ function uniqueCanvasName(dir: string, title: string): { path: string; title: st
 }
 
 // Index a vault at most once per app run; concurrent callers share the scan.
-// Private vaults are never indexed, so this only counts their files.
-async function ensureVaultIndex(vaultPath: string, alreadyScanned=false): Promise<number> {
+// The diary is never indexed, so this only counts public library files.
+async function ensureVaultIndex(vaultPath: string, refresh=false): Promise<void> {
   requireNoteVaultRoot(vaultPath);
   // The diary root is a private-only store and never enters the note index.
   if (isDiaryVaultRoot(vaultPath)) {
@@ -1505,33 +1272,9 @@ async function ensureVaultIndex(vaultPath: string, alreadyScanned=false): Promis
   }
   watchedVaults.add(vaultPath);
   if (!vaultWatchers.has(vaultPath)) watchVault(vaultPath);
-  // Private vaults are never indexed. Return a file count so the workspace
-  // can finish hydrating whether the vault is locked or unlocked.
-  if (isPrivateVault(vaultPath)) {
-    return listNoteFiles(vaultPath, exclusionRoots()).length;
-  }
-  const key = normalizePathKey(vaultPath);
-  const pending = vaultScanInFlight.get(key);
-  if (pending) return pending;
-  const cached = vaultScanDone.get(key);
-  if (cached !== undefined) return cached;
-  const scan = (async () => {
-    const topology = scanTopologyVersion;
-    if(!alreadyScanned) await catalog.scan(vaultPath);
-    const { upsert, deletePaths, totalCount } = await scanVaultIncremental(vaultPath, exclusionRoots());
-    if (topology !== scanTopologyVersion || isDiaryVaultRoot(vaultPath)) return totalCount;
-    requireStorage();
-    requireNoteVaultRoot(vaultPath);
-    syncVaultNotes(vaultPath, upsert.filter(currentNoteIndexRow), deletePaths.filter(file=>!fs.existsSync(file)));
-    vaultScanDone.set(key, totalCount);
-    return totalCount;
-  })();
-  vaultScanInFlight.set(key, scan);
-  try {
-    return await scan;
-  } finally {
-    if (vaultScanInFlight.get(key) === scan) vaultScanInFlight.delete(key);
-  }
+  if (refresh) await catalog.scan(vaultPath,true);
+  else await catalog.waitFor(vaultPath);
+  requireNoteVaultRoot(vaultPath);
 }
 
 async function createNoteFile(
@@ -1539,8 +1282,7 @@ async function createNoteFile(
   targetDir: string,
   title: string,
 ): Promise<VaultNote> {
-  const isPrivate = isPrivateVault(vaultPath);
-  if (isPrivate) requireUnlocked(vaultPath);
+  requireNoteVaultRoot(vaultPath);
   if (!isPathInside(vaultPath, targetDir)) throw new Error("NOTE_OUTSIDE_VAULT");
   if (title.trim().startsWith(".")) throw new Error("INVALID_NAME");
   const safeName = title.trim().replace(/[<>:"/\\|?*]/g, "-") || "Untitled";
@@ -1556,41 +1298,9 @@ async function createNoteFile(
   requireStorage().relative(filePath);
   const finalTitle = counter > 1 ? `${safeName} ${counter - 1}` : safeName;
   const content = `# ${finalTitle}\n\n`;
-  if (isPrivate) {
-    markPrivateWrite(vaultPath);
-    return withVaultKey(vaultPath, async (dek) => {
-      const { modified_at } = await writeEncryptedFile(filePath, dek, content);
-      return {
-        id: syntheticNoteId(filePath),
-        vault_path: vaultPath,
-        path: filePath,
-        title: finalTitle,
-        content,
-        tags: "",
-        modified_at,
-      };
-    });
-  }
   recordWrite(filePath,"create",()=>fs.writeFileSync(filePath, content, { flag: "wx", flush: true }),filePath,content);
   trackLinkedFile(vaultPath, filePath);
-  const now = fs.statSync(filePath).mtime.toISOString();
-  const tags = Array.from(extractTags(content)).join(" ");
-  const note = insertNote({
-    vault_path: vaultPath,
-    path: filePath,
-    title: finalTitle,
-    content,
-    tags,
-    modified_at: now,
-  });
-  // The note library is frequently mounted (hidden) while another module creates
-  // a note (project docs, link creation). Without this push its cached list stays
-  // stale until the folder is rescanned.
-  const upserted = getNoteBriefsByPaths(vaultPath, [note.path]);
-  if (upserted.length > 0) {
-    mainWindow?.webContents.send("vault:updated", vaultPath, { upserted, deleted: [] });
-  }
-  return note;
+  return indexedNote(filePath);
 }
 
 function createCanvasFile(title: string, templateJson: string): CanvasFile {
@@ -1622,10 +1332,7 @@ function diaryVaultStateSnapshot(vaultPath = configuredDiaryVaultPath()): DiaryV
 }
 
 function clearScanStateForPath(vaultPath: string): void {
-  const key = normalizePathKey(vaultPath);
   clearDocumentCache();
-  vaultScanDone.delete(key);
-  vaultScanInFlight.delete(key);
   pendingScanVaults.delete(vaultPath);
   focusScanAt.delete(vaultPath);
   const timer = privateNotifyTimers.get(vaultPath);
@@ -1661,7 +1368,7 @@ const mobileSync = new MobileSyncServer({
     },
     changed: (root) => {
       markPrivateWrite(root);
-      mainWindow?.webContents.send("vault:updated", root);
+      mainWindow?.webContents.send("vault:updated", "diary");
     },
   }),
   tasks: () => {
@@ -1764,26 +1471,9 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   const ipcMain = {
     handle(channel: string, listener: Parameters<typeof businessIpc.handle>[1]) {
       businessIpc.handle(channel, (event, ...args) => {
-        if (/^(gallery|library):/.test(channel)) requireMainFrame(event);
+        if (/^(gallery|library|diary|settings|data-root):/.test(channel)) requireMainFrame(event);
         if (!channel.startsWith("window:")) {
-          const root = requireStorage();
-          if (["vault:make-private", "vault:change-password", "vault:unlock", "vault:lock"].includes(channel)) {
-            if (args[0] !== configuredDiaryVaultPath()) throw new Error("DIARY_ONLY");
-            root.resolve("Diary/.vault-meta/private.json");
-            if (channel !== "vault:make-private") requireDiaryVaultRoot(args[0]);
-            else if (isPrivateVault(args[0])) throw new Error("DIARY_ALREADY_PRIVATE");
-          }
-          if (channel === "vault:save-note" || channel === "vault:read-note") {
-            const file = args[0];
-            const owner = findOwningVault(file);
-            if (!owner || !file.endsWith(".md") || path.relative(owner, file).split(path.sep).some(part => part.startsWith("."))) {
-              throw new Error("INVALID_NOTE");
-            }
-            if (isDiaryVaultRoot(owner)) {
-              const date = path.basename(file, ".md");
-              if (!isDiaryDate(date) || normalizePathKey(file) !== normalizePathKey(syncedDiaryPath(owner, date))) throw new Error("INVALID_DIARY");
-            }
-          }
+          requireStorage();
         }
         return tracked(Promise.resolve(listener(event, ...args)));
       });
@@ -1805,30 +1495,11 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   });
   ipcMain.handle("library:summary",()=>catalog.summaries());
   ipcMain.handle("library:list",(_e,q:CatalogQuery)=>catalogList(catalog,q));
-  ipcMain.handle("library:command",async (_e,input:CatalogCommand)=>{
-    const result=await catalogCommand(catalog,input);
-    if(result.ok && result.changed.length && (input.action==="relink" || input.action==="acceptReplacement")) {
-      const repo=catalog.repo(input.repoId);
-      if(repo.kind==="pdf")mainWindow?.webContents.send("pdf:updated",repo.root);
-      if(repo.kind==="note") {
-        vaultScanDone.delete(normalizePathKey(repo.root));
-        scheduleVaultScan(repo.root);
-      }
-    }
-    return result;
-  });
+  ipcMain.handle("library:command",(_e,input:CatalogCommand)=>catalogCommand(catalog,input));
   ipcMain.handle("library:inspect",(_e,repoId:string,id:string)=>catalogInspect(catalog,repoId,id));
   ipcMain.handle("library:recheck",async (_e,repoId:string)=>{
-    const repo=catalog.repo(repoId);
-    await catalog.scan(repo.root,true);
-    const summaries=catalog.summaries();
-    if(summaries.find(s=>s.repoId===repoId)?.state==="ready") {
-      if(repo.kind==="note") {
-        vaultScanDone.delete(normalizePathKey(repo.root));
-        await ensureVaultIndex(repo.root,true);
-        mainWindow?.webContents.send("vault:updated",repo.root);
-      } else if(repo.kind==="pdf") mainWindow?.webContents.send("pdf:updated",repo.root);
-    }
+    const repo=await catalog.recheck(repoId);
+    if (repo.kind==="note") syncNoteWatchers();
     return catalog.summaries();
   });
   ipcMain.handle("mobile-sync:status", () => mobileSync.status());
@@ -1974,16 +1645,39 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     return target;
   });
 
-  ipcMain.handle("vault:set-path", async (_e, vaultPath: string, refresh?: boolean) => {
-    if (refresh === true) {
-      requireNoteVaultRoot(vaultPath);
-      vaultScanDone.delete(normalizePathKey(vaultPath));
+  // The renderer supplies identity and a vault-relative hint. Never use a
+  // different occupant of that hint when a resource ID was provided.
+  function documentPath(address:DocumentAddress, kind:"note"|"canvas", diary=false) {
+    if (!address || typeof address!=="object" || address.datasetId!==layout.datasetId) throw Error("INVALID_DOCUMENT");
+    if ("diaryDate" in address) {
+      if (!diary || kind!=="note" || typeof address.diaryDate!=="string" || !isDiaryDate(address.diaryDate)) throw Error("INVALID_DIARY");
+      requireDiaryReady(layout.diary);
+      const file=syncedDiaryPath(layout.diary,address.diaryDate);
+      if (findOwningVault(file)!==layout.diary) throw Error("INVALID_DIARY");
+      return file;
     }
-    const count = await ensureVaultIndex(vaultPath);
-    if (refresh === true) mainWindow?.webContents.send("vault:updated", vaultPath);
-    return count;
-  });
+    const repo=catalog.repo(address.repoId);
+    if (repo.kind!==kind || typeof address.relative!=="string") throw Error("INVALID_LIBRARY");
+    const file=requireStorage().resolve(repo.prefix+"/"+address.relative);
+    const owner=kind==="note" ? findOwningNoteVault(file) : findOwningVault(file,true);
+    if (owner!==repo.root) throw Error("OUTSIDE_VAULT");
+    const {row}=catalog.locate(file);
+    if (!row || (address.resourceId!==undefined && row.id!==address.resourceId)) throw Error("STALE_FILE");
+    return file;
+  }
 
+  function identified(file:ResolvedFileObject|null):ResolvedFileObject|null {
+    if (!file) return null;
+    const {repo,row}=catalog.requireFile(file.path);
+    return {...file,address:{datasetId:layout.datasetId,repoId:repo.repoId,relative:row.relative,resourceId:row.id}};
+  }
+
+  function noteLibraryRoot(repoId:string) {
+    const repo=catalog.repo(repoId);
+    if (repo.kind!=="note") throw Error("INVALID_LIBRARY");
+    requireNoteVaultRoot(repo.root);
+    return repo.root;
+  }
   function objectScope(location: FileObjectLocation, allRoots = false): Scope | null {
     if (!location || typeof location.root !== "string" || typeof location.path !== "string") return null;
     const { kind } = location;
@@ -2027,8 +1721,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     const started = performance.now();
     if (relationScope("canvas").roots.length) watchRelationBoards(whiteboardsRoot());
     const scans = await Promise.allSettled(relationScope("note").roots.map(root => {
-      if (rebuild === true) vaultScanDone.delete(normalizePathKey(root));
-      return ensureVaultIndex(root);
+      return ensureVaultIndex(root, rebuild === true);
     }));
     if (access !== relationScopeRevision() || topology !== scanTopologyVersion) throw Error("STALE_QUERY");
     const result = await queryRelations(target, rebuild === true, relationScope,
@@ -2055,8 +1748,8 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     return scope && resolvePublicFile(scope, location.path, ref);
   }
 
-  ipcMain.handle("objects:resolve-file", (_event, location: FileObjectLocation, ref?: LocalFileObjectRef) =>
-    resolveLocalFile(location, ref));
+  ipcMain.handle("objects:resolve-file", async (_event, location: FileObjectLocation, ref?: LocalFileObjectRef) =>
+    identified(await resolveLocalFile(location, ref)));
 
   ipcMain.handle("objects:copy-link", async (_event, location: FileObjectLocation, ref?: LocalFileObjectRef) => {
     const file = await resolveLocalFile(location, ref);
@@ -2065,67 +1758,46 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     return scope && publishLink(scope, file);
   });
 
-  ipcMain.handle("objects:follow-link", (_event, ref: PortableFileObjectRef) => {
+  ipcMain.handle("objects:follow-link", async (_event, ref: PortableFileObjectRef) => {
     const scope = objectScope({ kind: ref?.kind, root: "", path: "" }, true);
-    return scope && followLink(scope, ref);
+    return scope && identified(await followLink(scope, ref));
   });
 
-  // Workspace restore only needs the files represented by saved tabs.
-  ipcMain.handle("vault:restore-files", async (_e, vaultPath: string, paths: string[]) => {
-    const boards = isCanvasRoot(vaultPath);
-    if (!boards) requireNoteVaultRoot(vaultPath);
-    if (isPrivateVault(vaultPath)) return [];
-    const files = await Promise.all([...new Set(paths)].map(async file => {
-      const owner = boards ? findOwningVault(file, true) : findOwningNoteVault(file);
-      if (!owner || normalizePathKey(owner) !== normalizePathKey(vaultPath)) return null;
-      const note = file.endsWith(".md");
-      if (note === boards) return null;
-      if (note) {
-        if (path.relative(owner, file).split(path.sep).slice(0, -1).some(part => part.startsWith("."))) return null;
-      } else if (!file.toLowerCase().endsWith(".json")
-        || !isCanvasRoot(path.dirname(file))) return null;
-      if(!await catalog.prepare(file).catch(()=>null))return null;
-      const stat = await fs.promises.lstat(file).catch(() => null);
-      return stat?.isFile() ? { path: file, title: note ? path.basename(file, ".md") : canvasTitle(file) } : null;
+  ipcMain.handle("vault:restore-files", async (_e, addresses:DocumentAddress[]) => {
+    if (!Array.isArray(addresses)) throw Error("INVALID_PATHS");
+    const files=await Promise.all(addresses.map(async address=>{
+      try {
+        if ("diaryDate" in address) return null;
+        const {kind}=catalog.repo(address.repoId);
+        if (kind==="pdf") return null;
+        const file=documentPath(address,kind);
+        const {row}=await catalog.prepare(file);
+        if (address.resourceId!==undefined && row.id!==address.resourceId) return null;
+        return {path:file,title:row.title};
+      } catch { return null; }
     }));
     return files.filter(Boolean);
   });
 
-  ipcMain.handle("vault:library-summary", async (_e, vaultPath: string, indexFirst = false) => {
-    requireNoteVaultRoot(vaultPath);
-    const scanPending = indexFirst && !isPrivateVault(vaultPath)
-      && !vaultScanDone.has(normalizePathKey(vaultPath)) && isValidVaultDir(vaultPath);
-    if (!scanPending) await ensureVaultIndex(vaultPath);
-    if (isPrivateVault(vaultPath)) requireUnlocked(vaultPath);
+  ipcMain.handle("vault:library-summary", (_e, repoId:string) => {
+    const vaultPath=noteLibraryRoot(repoId);
+    const scanPending = !catalog.isReady(vaultPath);
     return {
       scanPending,
-      notes: isPrivateVault(vaultPath) ? privateNoteBriefs(vaultPath) : getNoteList(vaultPath).filter(n=>catalog.allowed(n.path)),
+      notes: getNoteList(vaultPath).filter(n=>catalog.allowed(n.path)),
     };
   });
 
-  ipcMain.handle("vault:unwatch-path", (_e, vaultPath: string) => {
-    clearScanStateForPath(vaultPath);
-  });
-
-  ipcMain.handle("vault:list-brief", async (_e, vaultPath: string) => {
-    requireNoteVaultRoot(vaultPath);
-    // Link resolution and embed caches need a final list. The visible library
-    // can use the earlier snapshot via indexFirst while this scan is pending.
-    const pending = vaultScanInFlight.get(normalizePathKey(vaultPath));
-    if (pending) await pending;
-    if (isDiaryVaultRoot(vaultPath)) throw new Error("DIARY_VAULT_NOT_LIBRARY");
-    if (isPrivateVault(vaultPath)) {
-      requireUnlocked(vaultPath);
-      return privateNoteBriefs(vaultPath);
-    }
+  ipcMain.handle("vault:list-brief", async (_e, repoId:string) => {
+    const vaultPath=noteLibraryRoot(repoId);
     await catalog.waitFor(vaultPath);
     return getNoteList(vaultPath).filter(n=>catalog.allowed(n.path));
   });
 
   ipcMain.handle("vault:search-files", async (_e, request: GlobalFileQuery) => {
     if (!request || typeof request !== "object") return [];
-    const { query, content, vaultPath, titleOnly } = request;
-    if (vaultPath !== undefined && typeof vaultPath !== "string") return [];
+    const {query,content,repoId,titleOnly}=request;
+    const vaultPath=repoId===undefined ? undefined : noteLibraryRoot(repoId);
     if (typeof query !== "string" || !query.trim() || query.length > 256 || typeof content !== "boolean") return [];
     const excluded = exclusionRoots();
     const allowed = (root: string) => !excluded.some(parent => isPathInside(parent, root));
@@ -2144,20 +1816,10 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     });
   });
 
-  // Search never touches private vaults — no index, no plaintext, no titles.
-  ipcMain.handle("vault:search", (_e, vaultPath: string, query: string) => {
-    if (isDiaryVaultRoot(vaultPath)) throw new Error("DIARY_VAULT_NOT_LIBRARY");
-    requireNoteVaultRoot(vaultPath);
-    if (isPrivateVault(vaultPath)) return [];
-    return searchNotes(vaultPath, query, searchResultLimit()).filter(n=>catalog.allowed(n.path));
-  });
-
-
-  ipcMain.handle("vault:create-note", async (_e, vaultPath: string, title: string) => {
-    if (isDiaryVaultRoot(vaultPath)) throw new Error("DIARY_VAULT_NO_NOTES");
-    requireNoteVaultRoot(vaultPath);
+  ipcMain.handle("vault:create-note", async (_e, repoId:string, title: string) => {
+    const vaultPath=noteLibraryRoot(repoId);
     const defaultDir = getSetting("default_notes_dir") || "";
-    const targetDir = defaultDir ? path.join(vaultPath, defaultDir) : vaultPath;
+    const targetDir = defaultDir ? requireStorage().resolve(catalog.repo(repoId).prefix+"/"+defaultDir.replace(/\\/g,"/")) : vaultPath;
     // A nested diary root (or another vault) must not be targeted through this
     // parent vault's directory setting.
     const targetOwner = findOwningNoteVault(targetDir);
@@ -2167,9 +1829,9 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     return createNoteFile(vaultPath, targetDir, title);
   });
 
-  ipcMain.handle("vault:rename-note", async (_e, vaultPath: string, oldPath: string, newTitle: string) => {
-    if (isDiaryVaultRoot(vaultPath)) throw new Error("DIARY_VAULT_NO_NOTES");
-    requireNoteVaultRoot(vaultPath);
+  ipcMain.handle("vault:rename-note", async (_e, address:DocumentAddress, newTitle:string) => {
+    const oldPath=documentPath(address,"note");
+    const vaultPath=findOwningNoteVault(oldPath)!;
     if (!oldPath.endsWith(".md") || path.relative(vaultPath, oldPath).split(path.sep).some(part => part.startsWith("."))) throw new Error("INVALID_NOTE");
     const oldOwner = findOwningVault(oldPath);
     if (
@@ -2179,8 +1841,6 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     ) {
       throw new Error("NOTE_OUTSIDE_VAULT");
     }
-    const isPrivate = isPrivateVault(vaultPath);
-    if (isPrivate) requireUnlocked(vaultPath);
     if (newTitle.trim().startsWith(".")) throw new Error("INVALID_NAME");
     const safeName = newTitle.trim().replace(/[<>:"/\\|?*]/g, "-") || "Untitled";
     const dir = path.dirname(oldPath);
@@ -2190,73 +1850,56 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       newPath = path.join(dir, `${safeName} ${counter}.md`);
       counter++;
     }
-    const finalTitle = counter > 1 ? `${safeName} ${counter - 1}` : safeName;
     requireStorage().relative(newPath);
-    if (!isPrivate) prepareLinkedEdit(vaultPath, oldPath);
+    prepareLinkedEdit(vaultPath, oldPath);
     renameVaultFile(oldPath,newPath);
-    if (isPrivate) {
-      markPrivateWrite(vaultPath);
-      const stat = await fs.promises.stat(newPath);
-      return {
-        id: syntheticNoteId(newPath),
-        vault_path: vaultPath,
-        path: newPath,
-        title: finalTitle,
-        content: "",
-        tags: "",
-        modified_at: stat.mtime.toISOString(),
-      };
-    }
     trackLinkedFile(vaultPath, newPath);
-    const updated = renameNoteInDb(oldPath, newPath, finalTitle);
-    if (updated) return updated;
-    // Note wasn't indexed yet (e.g. created externally) — index it now
-    const content = fs.readFileSync(newPath, "utf-8");
-    const tags = Array.from(extractTags(content)).join(" ");
-    const stat = fs.statSync(newPath);
-    return insertNote({ vault_path: vaultPath, path: newPath, title: finalTitle, content, tags, modified_at: stat.mtime.toISOString() });
+    return indexedNote(newPath);
   });
 
-  ipcMain.handle("vault:preload-file", async (_e, file: string) => {
-    const owner = file.endsWith(".md") ? findOwningNoteVault(file) : assertCanvasFile(file);
-    if (!owner || isPrivateVault(owner)) return;
+  ipcMain.handle("vault:preload-file", async (_e, address: DocumentAddress) => {
+    if ("diaryDate" in address) return;
+    const { kind } = catalog.repo(address.repoId);
+    if (kind === "pdf") return;
+    const file = documentPath(address, kind);
     catalog.requireFile(file);
     await readDocument(file, normalizePathKey(file), true);
   });
 
-  ipcMain.handle("vault:read-note", async (_e, filePath: string) => {
+  ipcMain.handle("vault:read-note", async (_e, address:DocumentAddress) => {
+    const filePath=documentPath(address,"note",true);
     const vaultPath = findOwningVault(filePath);
     if (!vaultPath) throw new Error("NOTE_OUTSIDE_VAULT");
-    if (isDiaryVaultRoot(vaultPath)) requireDiaryReady(vaultPath);
-    if (isDiaryVaultRoot(vaultPath) || isPrivateVault(vaultPath)) {
+    if (isDiaryVaultRoot(vaultPath)) {
+      requireDiaryReady(vaultPath);
       return withVaultKey(vaultPath, async (dek) => {
         const content = await readEncryptedText(filePath, dek);
         const stat = await fs.promises.stat(filePath);
-        const diary = isDiaryVaultRoot(vaultPath);
-        const recovery = diary ? diaryRecoveryPath(vaultPath, filePath, (file) => diaryOwnsFile(vaultPath, file)) : null;
+        const recovery = diaryRecoveryPath(vaultPath, filePath, (file) => diaryOwnsFile(vaultPath, file));
         const recoveryContent = recovery ? await readDiaryBody(recovery, dek).catch(() => null) : null;
         return {
           path: filePath,
           title: path.basename(filePath).replace(/\.md$/i, ""),
           content,
           modified_at: stat.mtime.toISOString(),
-          diaryRevision: diary ? diaryRevision(content) : undefined,
+          diaryRevision: diaryRevision(content),
           diaryRecovery: recoveryContent !== content ? recoveryContent : null,
         };
       });
     }
-    await catalog.prepare(filePath);
-    const { text: content, stat,readStamp } = await readRegistered(filePath,true);
+    const {row} = await catalog.prepare(filePath);
+    const { text: content, readStamp } = await readRegistered(filePath,true);
     return {
       libraryRevision:readStamp,
       path: filePath,
-      title: path.basename(filePath).replace(/\.md$/i, ""),
+      title: row.title,
       content,
-      modified_at: stat.mtime.toISOString(),
+      modified_at: row.modified!,
     };
   });
 
-  ipcMain.handle("vault:save-note", async (_e, filePath: string, content: string, expectedDiaryRevision?: string, libraryRevision?:string) => {
+  ipcMain.handle("vault:save-note", async (_e, address:DocumentAddress, content: string, expectedDiaryRevision?: string, libraryRevision?:string) => {
+    const filePath=documentPath(address,"note",true);
     const vaultPath = findOwningVault(filePath);
     if (!vaultPath) throw new Error("NOTE_OUTSIDE_VAULT");
     if (isDiaryVaultRoot(vaultPath)) {
@@ -2280,13 +1923,6 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
         });
       });
     }
-    if (isPrivateVault(vaultPath)) {
-      markPrivateWrite(vaultPath);
-      return withVaultKey(vaultPath, async (dek) => {
-        const { modified_at } = await writeEncryptedFile(filePath, dek, content);
-        return { modified_at };
-      });
-    }
     {
       const root = requireStorage();
       requireNoteVaultRoot(vaultPath);
@@ -2303,7 +1939,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
         if (findOwningNoteVault(filePath) !== vaultPath || isPrivateVault(vaultPath)) throw Error("NOTE_OUTSIDE_VAULT");
         root.relative(temp);
         const current = fs.statSync(filePath, { bigint: true });
-        if (current.dev !== before.dev || current.ino !== before.ino || current.ctimeNs !== before.ctimeNs) {
+        if (catalog.readStamp(filePath)!==libraryRevision || current.dev !== before.dev || current.ino !== before.ino || current.ctimeNs !== before.ctimeNs) {
           throw Error("DOCUMENT_CHANGED_DURING_SAVE");
         }
         prepareLinkedEdit(vaultPath, filePath);
@@ -2316,19 +1952,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       }
     }
     trackLinkedFile(vaultPath, filePath, content);
-    // Store the file's real mtime so the watcher's incremental scan compares
-    // equal and skips re-reading — no save→rescan→vault-updated loop
-    const stat = fs.statSync(filePath);
-    const modified_at = stat.mtime.toISOString();
-    const tags = Array.from(extractTags(content)).join(" ");
-    requireStorage();
-    syncVaultNotes(vaultPath, [{
-      path: filePath,
-      title: path.basename(filePath).replace(/\.md$/i, ""),
-      content,
-      tags,
-      modified_at,
-    }], []);
+    const modified_at = catalog.requireFile(filePath).row.modified!;
     return { modified_at,libraryRevision:catalog.readStamp(filePath) };
   });
 
@@ -2354,7 +1978,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     else if (!isCanvasRoot(owner)) requireNoteVaultRoot(owner);
   }
 
-  // Pasted editor images → <vault>/<attachments_dir>/<YYYY-MM-DD-HHmmss>.<ext>.
+  // Pasted editor images → <vault>/attachments/<YYYY-MM-DD-HHmmss>.<ext>.
   // Space-free names keep standard ![](path) links clean (no <> wrapping).
   // Returns the vault-relative ref (forward slashes).
   ipcMain.handle("vault:save-attachment", async (_e, vaultPath: string, ext: string, data: Uint8Array) => {
@@ -2363,8 +1987,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     if (!ASSET_MIME[safeExt]) throw new Error("UNSUPPORTED_TYPE");
     if (data.byteLength > MAX_ATTACHMENT_BYTES) throw new Error("FILE_TOO_LARGE");
     const bytes = Buffer.from(data);
-    if (isDiaryVaultRoot(vaultPath) || isPrivateVault(vaultPath)) {
-      requireUnlocked(vaultPath);
+    if (isDiaryVaultRoot(vaultPath)) {
       return persistPrivateAttachment(vaultPath, safeExt, bytes);
     }
     return persistAttachment(vaultPath, safeExt, bytes);
@@ -2374,7 +1997,6 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   // note gets the same ![[...]] ref a paste would produce.
   ipcMain.handle("vault:pick-attachment", async (_e, vaultPath: string) => {
     requireAttachmentOwner(vaultPath);
-    if (isPrivateVault(vaultPath)) requireUnlocked(vaultPath);
     if (!mainWindow) return null;
     const imageExts = Object.keys(ASSET_MIME).filter((ext) => ASSET_MIME[ext].startsWith("image/"));
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -2390,7 +2012,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     if (stat.size > MAX_ATTACHMENT_BYTES) throw new Error("FILE_TOO_LARGE");
     const bytes = await fs.promises.readFile(source);
     requireAttachmentOwner(vaultPath);
-    if (isDiaryVaultRoot(vaultPath) || isPrivateVault(vaultPath)) return persistPrivateAttachment(vaultPath, ext, bytes);
+    if (isDiaryVaultRoot(vaultPath)) return persistPrivateAttachment(vaultPath, ext, bytes);
     return persistAttachment(vaultPath, ext, bytes);
   });
 
@@ -2454,7 +2076,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     }
     const total: AttachmentTrashResult = { trashed: 0, failed: 0, freedBytes: 0 };
     for (const [vaultPath, list] of byVault) {
-      requireUnlocked(vaultPath);
+      requireNoteVaultRoot(vaultPath);
       const result = await trashAttachmentOrphans({
         ...attachmentGcDeps,
         trash: async file => {
@@ -2479,26 +2101,29 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   });
 
   // Mind-map / canvas documents (plain JSON, no database index)
-  ipcMain.handle("whiteboards:root", () => whiteboardsRoot());
+  ipcMain.handle("data-root:layout", () => ({...layout, libraries:catalog.layout()}));
 
   const requireCanvasRoot = (root: string) => {
     if (!isCanvasRoot(root) || !findOwningVault(root, true)) throw new Error("CANVAS_OUTSIDE_VAULT");
   };
 
-  ipcMain.handle("canvas:list", async (_e, root: string) => {
+  ipcMain.handle("canvas:list", async () => {
+    const root=whiteboardsRoot();
     requireCanvasRoot(root);
     await catalog.waitFor(root);
     return listCanvasFiles();
   });
 
-  ipcMain.handle("canvas:read", async (_e, canvasPath: string) => {
+  ipcMain.handle("canvas:read", async (_e, address:DocumentAddress) => {
+    const canvasPath=documentPath(address,"canvas");
     assertCanvasFile(canvasPath);
-    await catalog.prepare(canvasPath);
+    const {row}=await catalog.prepare(canvasPath);
     const { text: json, stat,readStamp } = await readRegistered(canvasPath,false);
-    return { readStamp,path: canvasPath, title: canvasTitle(canvasPath), json, modifiedAt: stat.mtimeMs, cacheable: true };
+    return { readStamp,path: canvasPath, title: row.title, json, modifiedAt: stat.mtimeMs, cacheable: true };
   });
 
-  ipcMain.handle("canvas:save", async (_e, canvasPath: string, json: string, expectedModifiedAt: number | null, stamp?:string) => {
+  ipcMain.handle("canvas:save", async (_e, address:DocumentAddress, json: string, expectedModifiedAt: number | null, stamp?:string) => {
+    const canvasPath=documentPath(address,"canvas");
     const vaultPath = assertCanvasFile(canvasPath);
     if (!fs.existsSync(canvasPath)) throw new Error("CANVAS_MISSING");
     const stat = await fs.promises.stat(canvasPath);
@@ -2522,7 +2147,8 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       requireStorage().relative(tempPath);
       assertCanvasFile(canvasPath);
       const current = fs.statSync(canvasPath);
-      if (stat.ino !== current.ino || stat.ctimeMs !== current.ctimeMs) {
+      if (stat.ino !== current.ino || stat.ctimeMs !== current.ctimeMs ||
+          (expectedModifiedAt !== null && catalog.readStamp(canvasPath)!==stamp)) {
         await fs.promises.unlink(tempPath);
         return {conflict:true, modifiedAt:current.mtimeMs} satisfies CanvasSaveResult;
       }
@@ -2539,14 +2165,16 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     return { modifiedAt: next.mtimeMs,readStamp:catalog.readStamp(canvasPath) } satisfies CanvasSaveResult;
   });
 
-  ipcMain.handle("canvas:create", async (_e, vaultPath: string, title: string, templateJson: string) => {
+  ipcMain.handle("canvas:create", async (_e, title: string, templateJson: string) => {
+    const vaultPath=whiteboardsRoot();
     requireCanvasRoot(vaultPath);
     const created = createCanvasFile(title, templateJson);
     relationsChanged();
     return created;
   });
 
-  ipcMain.handle("canvas:rename", (_e, canvasPath: string, newTitle: string) => {
+  ipcMain.handle("canvas:rename", (_e, address:DocumentAddress, newTitle: string) => {
+    const canvasPath=documentPath(address,"canvas");
     const vaultPath = assertCanvasFile(canvasPath);
     const dir = path.dirname(canvasPath);
     if (newTitle.trim().startsWith(".")) throw new Error("INVALID_NAME");
@@ -2578,46 +2206,70 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   });
 
   // Settings
-  ipcMain.handle("settings:get", (_e, key: string) => key === "mobile_sync_device" ? null : getSetting(key));
-  ipcMain.handle("settings:set", async (_e, key: string, value: string) => {
-    if (typeof key !== "string" || typeof value !== "string") throw new Error("INVALID_SETTING");
-    if (key === "default_notes_dir" && value && value.split(/[\\/]/).some(part => !part || part.startsWith(".") || part.includes(":"))) {
-      throw new Error("INVALID_LIBRARY_FOLDER");
-    }
-    if (key === "vault_paths") {
-      const entries = JSON.parse(value);
-      if (!Array.isArray(entries) || entries.some(entry => typeof entry?.path !== "string" || overlapsInternal(entry.path))) {
-        throw new Error("INVALID_VAULT");
+  const publicKeys = new Set<string>([...SETTING_KEYS,"ui_lang","browser_path","vault_paths",
+    "workspace_v3","image_path_style","default_notes_dir"]);
+  function checkSettingKey(key:string) {
+    if (typeof key!=="string") throw Error("INVALID_SETTING");
+    if (publicKeys.has(key) || key==="last_pdf_coll_PDFs") return;
+    if (key.startsWith("last_coll_") && catalog.repo(key.slice(10)).kind==="note") return;
+    throw Error("INVALID_SETTING");
+  }
+  ipcMain.handle("settings:get", (_e, key:string) => {
+    checkSettingKey(key);
+    return getSetting(key);
+  });
+  ipcMain.handle("settings:set", async (_e, key:string, value:string) => {
+    checkSettingKey(key);
+    if (typeof value!=="string" || value.includes("\0")) throw Error("INVALID_SETTING");
+    if (Object.prototype.hasOwnProperty.call(SETTING_META,key)) {
+      const k=key as SettingKey;
+      if (serializeSetting(k,decodeSetting(k,value))!==value) throw Error("INVALID_SETTING_VALUE");
+    } else if (key==="vault_paths") {
+      const entries=JSON.parse(value);
+      if (!Array.isArray(entries) || entries.some(entry=>typeof entry?.path!=="string" ||
+        typeof entry.name!=="string" || overlapsInternal(entry.path))) throw Error("INVALID_VAULT");
+    } else if (key==="workspace_v3") {
+      const snapshot=JSON.parse(value);
+      if (snapshot?.version!==3 || !Array.isArray(snapshot.tabs)) throw Error("INVALID_WORKSPACE");
+      for (const tab of snapshot.tabs) {
+        if (!tab || typeof tab !== "object" || Array.isArray(tab)) throw Error("INVALID_TAB");
+        const keys = Object.keys(tab);
+        if (keys.length === 1 && typeof tab.uri === "string") {
+          const ref = parseObjectUri(tab.uri);
+          if (ref && "fileId" in ref) continue;
+        }
+        if (keys.length === 1 && typeof tab.date === "string" && isDiaryDate(tab.date)) continue;
+        if (keys.length === 2 && tab.kind === "system" && ["settings", "changelog"].includes(tab.page)) continue;
+        if (keys.length === 4 && tab.kind === "growth" && typeof tab.uid === "string" &&
+            typeof tab.title === "string" && ["capability", "challenge", "artifact"].includes(tab.detailKind)) continue;
+        throw Error("INVALID_TAB");
       }
-    }
-    if (["growth_diary_vault", "pdf_repo_path", "attachments_dir", "canvas_dir"].includes(key)) throw new Error("FIXED_ROOT");
-    if (key === "mobile_sync_device") throw new Error("SETTING_READ_ONLY");
-    let nextValue = value;
+      const lib=snapshot.library;
+      if (lib && (!["note","pdf","canvas","gallery"].includes(lib.kind) ||
+        (lib.kind==="note" && lib.id!=="" && !catalog.layout().some(r=>r.kind==="note" && r.id===lib.id)) ||
+        lib.vaultPath!==undefined || lib.repoPath!==undefined)) throw Error("INVALID_LIBRARY");
+    } else if (key==="default_notes_dir" && value) {
+      requireStorage().resolve("Notes/"+value.replace(/\\/g,"/"));
+    } else if ((key==="image_path_style" && !["note","vault","name"].includes(value)) ||
+      (key==="ui_lang" && !["zh","en"].includes(value)) ||
+      (key==="browser_path" && value && !path.isAbsolute(value)) ||
+      (key.startsWith("last_") && value && !/^[a-f0-9-]{36}$/i.test(value))) throw Error("INVALID_SETTING_VALUE");
+    if (key !== "vault_paths") setSetting(key,value);
+    if (key === "mobile_sync_enabled") await mobileSync.enable(value === "true");
     if (key === "vault_paths") {
-      const diaryPath = configuredDiaryVaultPath();
-      if (diaryPath) {
-        try {
-          const parsed = JSON.parse(value);
-          if (Array.isArray(parsed)) {
-            nextValue = JSON.stringify(parsed.filter((entry) =>
-              !(typeof entry?.path === "string" && isPathInside(diaryPath, entry.path))));
-          }
-        } catch { /* keep the original value; readers also filter */ }
-      }
+      const added = catalog.refresh(() => setSetting(key, value));
+      scanTopologyVersion++;
+      invalidateVaultPathCaches();
+      syncNoteWatchers();
+      for (const repo of added) void tracked(catalog.scan(repo.root)).catch(console.error);
     }
-    setSetting(key, nextValue);
-    if (key === "mobile_sync_enabled") await mobileSync.enable(nextValue === "true");
-    if (key === "vault_paths") { scanTopologyVersion++; invalidateVaultPathCaches(); catalog.refresh(); void catalog.all(); }
-    if (key === "private_lock_minutes") refreshIdleTimers();
+    if (key === "private_lock_minutes") diaryAccess.refreshTimers();
     if (key === "shortcuts") applyGlobalShortcuts();
     if (key === "auto_launch" || key === "auto_launch_hidden") applyAutoLaunch();
     if (key === "close_behavior" || key === "auto_launch" || key === "auto_launch_hidden") syncTray();
     if (key === "color_mode" || key === "theme") applyNativeAppearance();
   });
-  ipcMain.handle("settings:get-all", () => {
-    const { mobile_sync_device: _device, ...settings } = getAllSettings();
-    return settings;
-  });
+  ipcMain.handle("settings:get-all", () => getAllSettings(SETTING_KEYS));
   ipcMain.handle("app:get-launch-state", (): AppLaunchState => launchState());
   nativeTheme.on("updated", () => {
     if (readAppSetting("color_mode") !== "system") return;
@@ -2751,18 +2403,20 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     deleteGrowthChronicleEntry(Number(id)),
   );
 
-  // Diary: Markdown files under <vault>/<YYYY>/<YYYY-MM-DD>.md. The vault is
-  // a dedicated private store configured in Settings → Diary; it is not a
-  // registered note vault and never enters the note index.
+  // Diary: Markdown files under the active data root's Diary/<YYYY>/<YYYY-MM-DD>.md.
+  // The root is fixed by the data-root layout, uses dedicated private access,
+  // and never enters the registered note vaults or note index.
   ipcMain.handle("diary:vault-state", () => {
     syncDiaryWatcher();
     return diaryVaultStateSnapshot();
   });
-  ipcMain.handle("diary:today", async (_e, vaultPath: string, date: string) => {
+  ipcMain.handle("diary:today", async (_e, date: string) => {
+    const vaultPath = configuredDiaryVaultPath();
     requireDiaryVaultRoot(vaultPath);
     return readDiaryToday(vaultPath, String(date ?? ""));
   });
-  ipcMain.handle("diary:list", async (_e, vaultPath: string, year: number) => {
+  ipcMain.handle("diary:list", async (_e, year: number) => {
+    const vaultPath = configuredDiaryVaultPath();
     requireDiaryVaultRoot(vaultPath);
     const safeYear = Number(year);
     if (!Number.isInteger(safeYear) || safeYear < 1970 || safeYear > 2200) {
@@ -2772,30 +2426,35 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   });
   ipcMain.handle(
     "diary:adjacent",
-    async (_e, vaultPath: string, date: string): Promise<DiaryAdjacentResult> => {
+    async (_e, date: string): Promise<DiaryAdjacentResult> => {
+      const vaultPath = configuredDiaryVaultPath();
       requireDiaryReady(vaultPath);
       return getAdjacentDiaryEntries(vaultPath, String(date ?? ""));
     },
   );
-  ipcMain.handle("diary:dates", async (_e, vaultPath: string): Promise<DiaryDatesResult> => {
+  ipcMain.handle("diary:dates", async (_e): Promise<DiaryDatesResult> => {
+    const vaultPath = configuredDiaryVaultPath();
     requireDiaryReady(vaultPath);
     return listDiaryDates(vaultPath);
   });
-  // Metadata only: works while a private vault is locked because it reads the
+  // Metadata only: works while the diary is locked because it reads the
   // last unlocked activity index or file names, never a diary body.
-  ipcMain.handle("diary:activity", async (_e, vaultPath: string, year: number) => {
+  ipcMain.handle("diary:activity", async (_e, year: number) => {
+    const vaultPath = configuredDiaryVaultPath();
     requireDiaryVaultRoot(vaultPath);
     return getDiaryActivity(vaultPath, Number(year));
   });
   // Starred dates are plaintext metadata in the vault's .vault-meta directory, so
   // both reads and writes require an unlocked private diary (never while locked).
-  ipcMain.handle("diary:marks", async (_e, vaultPath: string): Promise<DiaryMarksResult> => {
+  ipcMain.handle("diary:marks", async (_e): Promise<DiaryMarksResult> => {
+    const vaultPath = configuredDiaryVaultPath();
     requireDiaryReady(vaultPath);
     return getDiaryMarks(vaultPath);
   });
   ipcMain.handle(
     "diary:set-mark",
-    async (_e, vaultPath: string, date: string, starred: boolean): Promise<DiaryMarksResult> => {
+    async (_e, date: string, starred: boolean): Promise<DiaryMarksResult> => {
+      const vaultPath = configuredDiaryVaultPath();
       requireDiaryReady(vaultPath);
       // The sidecar write itself must not echo back as a vault update and make
       // the archive re-read the whole year.
@@ -2804,14 +2463,16 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     },
   );
   // Display names are plaintext metadata in the vault's .vault-meta directory; like
-  // stars they are only readable / writable while the private vault is unlocked.
-  ipcMain.handle("diary:names", async (_e, vaultPath: string): Promise<DiaryNamesResult> => {
+  // stars they are only readable / writable while the diary is unlocked.
+  ipcMain.handle("diary:names", async (_e): Promise<DiaryNamesResult> => {
+    const vaultPath = configuredDiaryVaultPath();
     requireDiaryReady(vaultPath);
     return getDiaryNames(vaultPath);
   });
   ipcMain.handle(
     "diary:set-name",
-    async (_e, vaultPath: string, date: string, name: string): Promise<DiaryNamesResult> => {
+    async (_e, date: string, name: string): Promise<DiaryNamesResult> => {
+      const vaultPath = configuredDiaryVaultPath();
       requireDiaryReady(vaultPath);
       markPrivateWrite(vaultPath);
       return setDiaryName(vaultPath, String(date ?? ""), String(name ?? ""));
@@ -2819,12 +2480,8 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   );
   ipcMain.handle(
     "diary:move-entry",
-    async (
-      _e,
-      vaultPath: string,
-      fromDate: string,
-      toDate: string,
-    ): Promise<DiaryMoveResult> => {
+    async (_e, fromDate: string, toDate: string): Promise<DiaryMoveResult> => {
+      const vaultPath = configuredDiaryVaultPath();
       requireDiaryReady(vaultPath);
       markPrivateWrite(vaultPath);
       const from = String(fromDate ?? "");
@@ -2837,7 +2494,8 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       }));
     },
   );
-  ipcMain.handle("diary:open-or-create", async (_e, vaultPath: string, date: string) => {
+  ipcMain.handle("diary:open-or-create", async (_e, date: string) => {
+    const vaultPath = configuredDiaryVaultPath();
     requireDiaryReady(vaultPath);
     markPrivateWrite(vaultPath);
     const day = String(date ?? "");
@@ -2883,41 +2541,23 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   });
 
 
-  // Private vaults
-  ipcMain.handle("vault:privacy-statuses", () => privacyStatuses());
-
-  ipcMain.handle("vault:unlock", async (_e, vaultPath: string, password: string) => {
-    await unlockVault(vaultPath, String(password ?? ""));
-  });
-
-  ipcMain.handle("vault:lock", async (_e, vaultPath: string) => {
-    await lockVault(vaultPath);
-  });
-
-  ipcMain.handle("vault:touch", () => touchAllVaults());
-
-  ipcMain.handle("vault:make-private", async (_e, vaultPath: string, password: string) => {
-    if (!isValidVaultDir(vaultPath)) throw new Error("VAULT_NOT_FOUND");
-    await initializeDiary(vaultPath, String(password ?? ""));
-    await dropSession(vaultPath);
-    clearRelationIndex();
-    scanTopologyVersion += 1;
-    rewatchAllWatchedVaults();
+  ipcMain.handle("diary:unlock", (_e,password:string) => diaryAccess.unlock(password));
+  ipcMain.handle("diary:lock", () => diaryAccess.lock());
+  ipcMain.handle("diary:touch", () => diaryAccess.touch());
+  ipcMain.handle("diary:initialize", async (_e,password:string) => {
+    await diaryAccess.initialize(password);
     syncDiaryWatcher();
-    mainWindow?.webContents.send("vault:privacy-changed", { path: vaultPath, ...privacyStatus(vaultPath) });
+    const path=configuredDiaryVaultPath();
+    mainWindow?.webContents.send("diary:privacy-changed", {path,...privacyStatus(path)});
   });
-
-  ipcMain.handle("vault:change-password", async (_e, vaultPath: string, currentPassword: string, newPassword: string) => {
-    await changeVaultPassword(vaultPath, String(currentPassword ?? ""), String(newPassword ?? ""));
-  });
+  ipcMain.handle("diary:change-password", (_e,current:string,next:string) => diaryAccess.changePassword(current,next));
 
   // PDF library
-  ipcMain.handle("resource:stat", (_e, location: FileObjectLocation) => {
+  ipcMain.handle("resource:stat", async (_e, location: FileObjectLocation) => {
     const { root, kind } = location;
     const file = path.normalize(location.path);
     if (kind === "note") {
       requireNoteVaultRoot(root);
-      requireUnlocked(root);
       const owner = findOwningNoteVault(file);
       if (!owner || normalizePathKey(owner) !== normalizePathKey(root) || !file.endsWith(".md") ||
           path.relative(root, file).split(path.sep).some(segment => segment.startsWith("."))) throw Error("INVALID_NOTE");
@@ -2927,12 +2567,13 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       const doc = findPdfDocumentByRelPath(root, path.relative(root, file).split(path.sep).join("/"));
       if (!doc || !pdfRepo.resolveDocument(doc.id) || normalizePathKey(doc.path) !== normalizePathKey(file)) throw Error("PDF_NOT_FOUND");
     } else throw Error("INVALID_RESOURCE");
-    catalog.requireFile(file);
+    const {row}=await catalog.prepare(file);
     requireStorage().relative(file);
     const stat = fs.lstatSync(file);
     if (!stat.isFile() || stat.nlink !== 1) throw Error("INVALID_RESOURCE");
-    const tags = kind === "note" && !isPrivateVault(root) ? getNoteBriefsByPaths(root, [file])[0]?.tags : undefined;
-    return { bytes: stat.size, createdAt: stat.birthtime.toISOString(), modifiedAt: stat.mtime.toISOString(), tags };
+    const tags = kind === "note" ? getNoteBriefsByPaths(root, [file])[0]?.tags : undefined;
+    if(row.size===null || !row.modified || stat.size!==row.size || stat.mtime.toISOString()!==row.modified) throw Error("STALE_FILE");
+    return { bytes: row.size, createdAt: stat.birthtime.toISOString(), modifiedAt: row.modified, tags };
   });
 
   ipcMain.handle("pdf:rename", (_e, id: number, expected: string, name: string) => {
@@ -2952,7 +2593,6 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     renameVaultFile(doc.path,file);
     trackLinkedFile(root, file);
     relationsChanged();
-    mainWindow?.webContents.send("pdf:updated", root);
     // The catalog binding has already moved the document row; never fail a
     // completed rename just because the refreshed row could not be read back.
     return getPdfDocument(id) ?? { ...doc, path: file, relPath: rel, title: name };
@@ -3025,8 +2665,8 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     return {paths:imported,unassigned:[]};
   });
 
-  ipcMain.handle("pdf:open-repo", async (_e, repoPath: string) => {
-    const repo = (repoPath || pdfRepo.configuredPath).trim();
+  ipcMain.handle("pdf:open-repo", async () => {
+    const repo = layout.pdf;
     attachments.validatePdf(repo);
     if (!repo || !isValidVaultDir(repo)) return;
     await shell.openPath(path.resolve(repo));
@@ -3323,16 +2963,17 @@ function registerAssetProtocol(): void {
       if (asset instanceof Response) return asset;
       const { target, targetOwner, mime } = asset;
 
-      if (isDiaryVaultRoot(targetOwner) || isPrivateVault(targetOwner)) {
+      if (isDiaryVaultRoot(targetOwner)) {
         if (!isUnlocked(targetOwner)) return new Response("locked", { status: 423 });
         const data = await withVaultKey(targetOwner, (dek) => readAssetBytes(target!, dek));
-        if (isDiaryVaultRoot(targetOwner)) requireDiaryReady(targetOwner);
+        requireDiaryReady(targetOwner);
         // Decrypted bytes must never sit in Chromium's disk cache after a lock.
         return new Response(new Uint8Array(data), {
           headers: { "content-type": mime, "cache-control": "no-store" },
         });
       }
 
+      if (isPrivateVault(targetOwner)) return new Response("forbidden", {status:403});
       const data = await fs.promises.readFile(target);
       requireStorage();
       if (findOwningVault(target, true) !== targetOwner || isPrivateVault(targetOwner)) {
@@ -3712,6 +3353,7 @@ function requireStorage() {
     activeRoot.check();
     return activeRoot;
   } catch (error) {
+    logRootFailure("monitor-root", error);
     lost = true;
     gallery?.close();
     stopSources();
@@ -3719,6 +3361,20 @@ function requireStorage() {
     dialog.showErrorBox("Island", nativeLabels()["root.missing"]);
     throw error;
   }
+}
+
+function logRootFailure(stage: string, error: unknown) {
+  const cause = error as NodeJS.ErrnoException;
+  const detail = error instanceof SyntaxError ? "INVALID_JSON" : cause?.message ?? String(error);
+  const record = JSON.stringify({ time: new Date().toISOString(), stage, code: cause?.code,
+    detail: detail.slice(0, 1024), syscall: cause?.syscall });
+  console.error("[Island]", record);
+  try {
+    const file = path.join(app.getPath("userData"), "startup.log");
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (stat && (!stat.isFile() || stat.nlink !== 1)) return;
+    fs.writeFileSync(file, record + "\n", { flag: stat && stat.size >= 1024 * 1024 ? "w" : "a" });
+  } catch { /* Diagnostics must not obscure the original failure. */ }
 }
 
 async function selectDatabase(): Promise<string> {
@@ -3734,12 +3390,14 @@ async function selectDatabase(): Promise<string> {
       activeRoot = candidate;
       return file;
     } catch (error) {
+      logRootFailure(create ? "create-root" : selected ? "select-root" : "open-root", error);
       closeDatabase(false);
       candidate?.release();
       const codes: Record<string, RootState> = {
         UNFINISHED_ROOT:"unfinished", UNSUPPORTED_ROOT:"unsupported", UNCLEAN_COPY:"unclean",
       };
-      state = codes[(error as Error).message] ?? (pointer ? "missing" : "failed");
+      const cause = error as NodeJS.ErrnoException;
+      state = codes[cause.message.split(" ")[0]] ?? (pointer && cause.code === "ENOENT" ? "missing" : "failed");
     }
   }
 
@@ -3748,7 +3406,8 @@ async function selectDatabase(): Promise<string> {
       pointer ??= readPointer(profile);
       if (pointer) return attempt(pointer.root, false);
       state = "choose";
-    } catch {
+    } catch (error) {
+      logRootFailure("read-pointer", error);
       state = "invalid";
     }
   }
@@ -3814,7 +3473,6 @@ async function shutdown() {
   await closeFileSearch();
   while (inFlight.size) await Promise.allSettled([...inFlight]);
   gallery?.close();
-  await Promise.allSettled([...vaultScanInFlight.values()]);
   await lockAllVaults();
   await catalog?.close();
   activeRoot?.check();
@@ -3857,7 +3515,9 @@ if (!hasSingleInstanceLock) {
     configureFileSearch(database, activeRoot.root);
     {
       const root = activeRoot;
-      whiteboardsPath = root.resolve("Whiteboards");
+      layout = {datasetId:root.datasetId, diary:root.resolve("Diary"), pdf:root.resolve("PDFs"),
+        whiteboards:root.resolve("Whiteboards"), attachments:"attachments"};
+      diaryAccess = new DiaryAccess(root,layout.diary);
       managedSettings = new ManagedSettings(root, app.getPath("userData"));
       bindManagedSettings(managedSettings);
       // Refuse a broken registry before any startup writes or pointer change.
@@ -3884,7 +3544,21 @@ if (!hasSingleInstanceLock) {
       } else attachments.validatePdf(r.root);
     }, () => {
       clearRelationIndex();
-      mainWindow?.webContents.send("library:changed");
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("library:changed");
+    }, ({root,kind,repoId}, delta) => {
+      if (!mainWindow || mainWindow.isDestroyed() || stopping || lost) return;
+      if (kind==="pdf" && root===pdfRepo.activeRoot) {
+        mainWindow.webContents.send("pdf:updated", repoId);
+      }
+      if (kind!=="note") return;
+      if (delta) {
+        try {
+          const upserted = getNoteBriefsByPaths(root, delta.upserted);
+          mainWindow.webContents.send("vault:updated", repoId, { upserted, deleted:delta.deleted });
+          return;
+        } catch { /* A file moved again after commit. Refresh the list. */ }
+      }
+      mainWindow.webContents.send("vault:updated", repoId);
     });
     await catalog.recover();
 
@@ -3896,15 +3570,15 @@ if (!hasSingleInstanceLock) {
       return false;
     }, () => stopping || lost);
     watchRelationWrites(relationsChanged);
-    setIdleMinutesProvider(() => Number(getSetting("private_lock_minutes")) || 10);
-    setLockListener((vaultPath) => {
+    diaryAccess.setIdleMinutes(() => readAppSetting("private_lock_minutes"));
+    setLockListener((_vaultPath) => {
       meter.invalidate();
       clearRelationIndex();
-      mainWindow?.webContents.send("vault:locked", vaultPath);
+      mainWindow?.webContents.send("diary:locked", "diary");
     });
-    setUnlockListener((vaultPath) => {
+    setUnlockListener((_vaultPath) => {
       meter.invalidate();
-      mainWindow?.webContents.send("vault:unlocked", vaultPath);
+      mainWindow?.webContents.send("diary:unlocked", "diary");
     });
     // Walking away or suspending must not leave decrypted content on screen.
     powerMonitor.on("lock-screen", () => { void lockAllVaults(); });
@@ -3924,7 +3598,10 @@ if (!hasSingleInstanceLock) {
     scheduleMidnight();
     powerMonitor.on("resume", () => { void refreshSeasons().catch(console.error); });
     activeRoot.commit();
-    void tracked(catalog.all()).catch(console.error);
+    // PdfRepo installs its watcher before starting the initial PDF scan.
+    syncNoteWatchers();
+    focusScanAt.set(whiteboardsRoot(),Date.now());
+    void tracked(catalog.all(false)).catch(console.error);
     await tracked(syncGrowthSeasons()).catch(console.error);
     if (stopping || isQuitting) return;
     requireStorage();
@@ -3955,7 +3632,8 @@ if (!hasSingleInstanceLock) {
     rootMonitor = setInterval(() => {
       try { requireStorage(); } catch { /* frozen until restart */ }
     }, 2000);
-  }).catch(() => {
+  }).catch((error) => {
+    logRootFailure("initialize-services", error);
     dialog.showErrorBox("Island", nativeLabels()["root.failed"]);
     app.quit();
   });

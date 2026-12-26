@@ -5,7 +5,7 @@ import { useToast } from "./toast";
 /**
  * Starred diary dates for the configured diary vault. The set is only kept
  * while the vault is unlocked: locking clears it (marks are metadata, but the
- * IPC that reads them requires an unlocked private vault). Toggles are
+ * IPC that reads them requires an unlocked diary). Toggles are
  * optimistic; a failed write re-reads the sidecar so concurrent marks cannot
  * leave the UI out of sync.
  */
@@ -26,7 +26,7 @@ export default function useDiaryMarks(vaultPath: string, ready: boolean) {
     const vault = vaultRef.current;
     if (!readyRef.current || !vault) return;
     try {
-      const result = await window.desktop.getDiaryMarks(vault);
+      const result = await window.desktop.getDiaryMarks();
       if (vaultRef.current !== vault || !readyRef.current) return;
       const next = new Set(result.dates);
       starredRef.current = next;
@@ -61,7 +61,7 @@ export default function useDiaryMarks(vaultPath: string, ready: boolean) {
       starredRef.current = optimistic;
       setStarred(optimistic);
       try {
-        const result = await window.desktop.setDiaryMark(vault, date, star);
+        const result = await window.desktop.setDiaryMark(date, star);
         if (vaultRef.current === vault && readyRef.current) {
           const next = new Set(result.dates);
           starredRef.current = next;
@@ -70,7 +70,7 @@ export default function useDiaryMarks(vaultPath: string, ready: boolean) {
       } catch {
         if (vaultRef.current !== vault || !readyRef.current) return;
         try {
-          const fresh = await window.desktop.getDiaryMarks(vault);
+          const fresh = await window.desktop.getDiaryMarks();
           const next = new Set(fresh.dates);
           starredRef.current = next;
           setStarred(next);

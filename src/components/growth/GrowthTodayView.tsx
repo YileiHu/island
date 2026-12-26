@@ -109,7 +109,7 @@ export default function GrowthTodayView({
     }
     let cancelled = false;
     window.desktop
-      .getDiaryToday(vaultPath, today)
+      .getDiaryToday(today)
       .then((result) => {
         if (cancelled) return;
         setEntry(result.path ? { key: dayKey, path: result.path } : null);
@@ -136,8 +136,8 @@ export default function GrowthTodayView({
 
   useEffect(() => {
     if (!vaultPath) return;
-    return window.desktop.onVaultUpdated((updatedPath) => {
-      if (normalizePath(updatedPath) === normalizePath(vaultPath)) refresh();
+    return window.desktop.onVaultUpdated((sourceId) => {
+      if (sourceId === "diary") refresh();
     });
   }, [vaultPath, refresh]);
 
@@ -149,7 +149,7 @@ export default function GrowthTodayView({
   const createToday = useCallback(async () => {
     if (!vaultPath) return;
     try {
-      await window.desktop.openOrCreateDiary(vaultPath, today);
+      await window.desktop.openOrCreateDiary(today);
       refresh();
     } catch {
       showToast(t["common.saveFailed"], "error");

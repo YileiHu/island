@@ -1,3 +1,4 @@
+import { documentAddress } from "../../lib/api";
 import DataIssueIndicator from "../DataIssueIndicator";
 import { readIssue } from "../../lib/dataIssues";
 import type { DataIssueReason } from "../../shared/models";
@@ -11,7 +12,6 @@ import { isBoardImage, newCanvasId, type TextNode } from "../../lib/canvas/model
 import type { ElementSize } from "../useElementSize";
 import { useObjectActions } from "../../lib/useObjectActions";
 import { parseObjectUri } from "../../lib/objectLinks";
-import { useVaultLock } from "../../lib/vaultLock";
 import type { CanvasParser } from "../../lib/canvas/parseCache";
 import { startLoad } from "../../lib/loadTiming";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -275,7 +275,7 @@ export default function CanvasEditor({
     setConflict(false);
     try {
       const finish = startLoad("canvas.readAndParse");
-      const content = await window.desktop.readCanvas(canvasPath);
+      const content = await window.desktop.readCanvas(documentAddress(canvasPath));
       if(!mountedRef.current || generation!==readGeneration.current)return;
       const parsed = parse(content);
       if(content.readStamp)void window.desktop.catalogFeedback(canvasPath,content.readStamp,
@@ -342,7 +342,7 @@ export default function CanvasEditor({
     setSaveProgress("saving");
     const generation=readGeneration.current;
     const stillActive=()=>mountedRef.current && generation===readGeneration.current && activePath.current===canvasPath;
-    const pending = window.desktop.saveCanvas(canvasPath, serializeCanvas(current), force ? null : modifiedAtRef.current,readStampRef.current)
+    const pending = window.desktop.saveCanvas(documentAddress(canvasPath), serializeCanvas(current), force ? null : modifiedAtRef.current,readStampRef.current)
       .then((result) => {
         if(!stillActive())return false;
         if ("conflict" in result) {
@@ -714,9 +714,8 @@ export default function CanvasEditor({
     applyDoc(updateGroup(current, id, patch));
   }, [applyDoc]);
 
-  const allowObjects = !useVaultLock().isLocked(vaultPath);
-  const { lookup, isPrivateRoot, openTarget: openObject, privateNavigation } = useObjectActions();
-  const publicBoard = allowObjects && !isPrivateRoot(vaultPath);
+  const { lookup, openTarget: openObject } = useObjectActions();
+
   // Repeated pastes at the same viewport center should stay individually selectable.
   const place = useCallback((position: BoardInsertPosition, width: number, height: number) => {
     let x = Math.round(position.x - width / 2);
@@ -733,7 +732,7 @@ export default function CanvasEditor({
     if (parseObjectUri(target.uri)?.kind === "media") target = { ...target, title: "" };
     setPicker(undefined);
     const current = docRef.current;
-    if (!allowObjects || !current) return;
+    if (!current) return;
     const id = newCanvasId();
     applyDoc(addNode(current, {
       id, kind: "object", display: "preview", target, caption: "", notes: "", color: "",
@@ -741,7 +740,7 @@ export default function CanvasEditor({
     }));
     setSelectedIds(new Set([id]));
     setSelectedEdgeIds(new Set());
-  }, [applyDoc, allowObjects, place]);
+  }, [applyDoc, place]);
 
   const center = useCallback(() => {
     const view = docRef.current?.viewport ?? { x: 0, y: 0, zoom: 1 };
@@ -792,7 +791,7 @@ export default function CanvasEditor({
   const lastPaste = useRef<{ point: BoardInsertPosition; count: number; path: string; source: string } | null>(null);
 
   const pasteData = useCallback(async (data: DataTransfer, point: BoardInsertPosition) => {
-    if (!allowObjects || status !== "ready" || activePath.current !== canvasPath) return;
+    if (status !== "ready" || activePath.current !== canvasPath) return;
     const snapshot = readCanvasFragment(data, vaultPath);
     if (snapshot === "unavailable") return showToast(t["canvas.clipboardUnavailable"], "error");
     const files = Array.from(data.files).filter(file => file.type.startsWith("image/"));
@@ -841,7 +840,7 @@ export default function CanvasEditor({
       setSelectedEdgeIds(new Set());
     }
     setTool("select");
-  }, [allowObjects, status, canvasPath, vaultPath, showToast, t, lookup, insertCopy, insertImages, placeObject, applyDoc, place]);
+  }, [status, canvasPath, vaultPath, showToast, t, lookup, insertCopy, insertImages, placeObject, applyDoc, place]);
 
   function paste(event: React.ClipboardEvent<HTMLDivElement>) {
     if (status !== "ready" || !event.currentTarget.contains(event.target as Node)
@@ -854,10 +853,9 @@ export default function CanvasEditor({
     const current = docRef.current;
     if (!current) return;
     const node = findNode(current, id);
-    if (!allowObjects || node?.kind !== "object") return;
-    if (!publicBoard) void privateNavigation.openTarget(node.target.uri);
-    else void openObject(node.target.uri);
-  }, [openObject, allowObjects, publicBoard, privateNavigation]);
+    if (node?.kind !== "object") return;
+    void openObject(node.target.uri);
+  }, [openObject]);
 
   const deleteIds = useCallback((ids: string[], edgeIds: string[]) => {
     const current = docRef.current;
@@ -878,12 +876,12 @@ export default function CanvasEditor({
 
   const selectionCommand = useCallback(async (action: "copy" | "cut" | "duplicate", ids: string[]) => {
     const current = docRef.current;
-    if (!current || !allowObjects || status !== "ready" || activePath.current !== canvasPath) return;
+    if (!current || status !== "ready" || activePath.current !== canvasPath) return;
     const fragment = copySelection(current, new Set(ids));
     if (!fragment) return;
     if (action === "duplicate") return insertCopy(fragment);
     try {
-      const written = await writeCanvasClipboard(vaultPath, canvasPath, fragment, publicBoard);
+      const written = await writeCanvasClipboard(vaultPath, canvasPath, fragment);
       if (action !== "cut" || !written || activePath.current !== canvasPath) return;
       // Clipboard managers can strip HTML, leaving only plain text. Do not
       // delete the source unless the paste path can recover this exact graph.
@@ -898,7 +896,7 @@ export default function CanvasEditor({
     } catch {
       showToast(t["canvas.clipboardFailed"], "error");
     }
-  }, [allowObjects, status, canvasPath, vaultPath, publicBoard, showToast, t, insertCopy, deleteIds]);
+  }, [status, canvasPath, vaultPath, showToast, t, insertCopy, deleteIds]);
 
   const duplicateBound = Object.values(values.shortcuts).includes("Ctrl+D");
   const selectionMenu = useCallback((ids: string[]): MenuItem[] => [
@@ -1393,7 +1391,7 @@ export default function CanvasEditor({
     subtitle: <SaveStatus progress={saveProgress} dirty={dirty} />,
     actions: (
       <ToolbarGroup>
-        {publicBoard && <ToolbarFileActions location={{ kind: "canvas", root: vaultPath, path: canvasPath }} />}
+        <ToolbarFileActions location={{ kind: "canvas", root: vaultPath, path: canvasPath }} />
         <ToolbarSplitButton active={splitOpen} onClick={onToggleSplit} />
         <Button variant="ghost" size="icon-sm" onClick={onClose} title={t["editor.closeTab"]}>
           <X size={16} />
@@ -1401,7 +1399,7 @@ export default function CanvasEditor({
       </ToolbarGroup>
     ),
   }), [
-    publicBoard, vaultPath, canvasPath, dirty, toolbarTitle,
+    vaultPath, canvasPath, dirty, toolbarTitle,
     onClose, onToggleSplit, saveProgress, splitOpen, status, t, title,
   ]);
 
@@ -1602,7 +1600,7 @@ export default function CanvasEditor({
           )}
 
           {image && <ImageViewer open images={[{ src: image }]} index={0} onIndexChange={() => {}} onClose={() => setImage(undefined)} />}
-          {picker && allowObjects && (
+          {picker && (
             <ObjectPickerModal open close={() => setPicker(undefined)}
               title={t["canvas.insertObject"]}
               keys={t["insert.objectKeys"]} excludeCanvas={canvasPath}

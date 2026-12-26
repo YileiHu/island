@@ -183,7 +183,7 @@
 
 普通笔记通过 `referenceBlocks` 启用引用块。顶层独占一行的预览走 `embed` 协议，`ObjectReferences` 按挂载节点提供对象命令，右键与浮栏共用。方向键聚焦，Enter 在旁插入段落，Ctrl+Enter 打开目标，移除仅影响本文。行内链接、旧混排、私密及无根宿主不升级为块。普通段落中插入或切换为预览时一次事务拆行，切回链接保留段落边界。
 
-工具栏、右键和提示块共用 `insertTypes`。所有笔记与日记统一通过「对象引用」插入文件。解锁后的私密笔记和日记可单向引用公共对象，支持快速输入、粘贴、拖放和动态预览。图片与外部链接各自独立。
+工具栏、右键和提示块共用 `insertTypes`。所有笔记与日记统一通过「对象引用」插入文件。解锁后的日记可单向引用公共对象，支持快速输入、粘贴、拖放和动态预览。图片与外部链接各自独立。
 
 `NoteEditor` 按来源区分插入选项和公共关系权限。私密来源无自身公共链接和关系入口，引用与别名只存入加密正文。选择普通文件沿用目标库的链接身份登记，不写来源。跳转任务和赛季时跳过最近建议，打开公共标签仍遵循工作区导航。锁定后卸载编辑器和弹窗，清除右键菜单回调。
 
@@ -191,9 +191,9 @@
 
 
 
-- `window.desktop.saveAttachment(vaultPath, ext, bytes)` 把剪贴板图片写成 `<vault>/<attachments_dir>/<YYYY-MM-DD-HHmmss>.<ext>`，返回 vault 相对、正斜杠的 ref；私有仓库走加密分支并要求已解锁。「插入图片」直接调用 `window.desktop.pickAttachment` 打开系统文件选择器。
+- `window.desktop.saveAttachment(vaultPath, ext, bytes)` 把剪贴板图片写成 `<vault>/attachments/<YYYY-MM-DD-HHmmss>.<ext>`，返回 vault 相对、正斜杠的 ref；私有仓库走加密分支并要求已解锁。「插入图片」直接调用 `window.desktop.pickAttachment` 打开系统文件选择器。
 - `imagePathFor` 按 `image_path_style` 设置生成 `note`（相对笔记目录，`../attachments/x.png`）、`vault`（库根相对）、`name`（仅文件名）三种引用。粘贴与插入统一得到 `![[...]]`，不是标准 `![](...)`。
-- `assetUrl.ts` 的 `assetSrc`/`vaultFileUrl` 把本地 ref 变成 `vault-file:///asset?vault=…&ref=…&dir=…&pv=…`；`bumpAssetEpoch` 在私密仓库锁定/解锁后让 URL 失效重建。
+- `assetUrl.ts` 的 `assetSrc`/`vaultFileUrl` 把本地 ref 变成 `vault-file:///asset?vault=…&ref=…&dir=…&pv=…`；`bumpAssetEpoch` 在日记锁定/解锁后让 URL 失效重建。
 - 阅读正文与编辑图片卡共用 [图片预览](renderer.md#文档视口)。`data-original` 供查看器打开原图。表格行内 HTML 使用原生懒加载。
 - 编辑态：`collectEmbeds` 识别 `![[...]]` 与 `![alt](src)`。独占嵌入用整行卡片；混排嵌入原位显示，选区触及才露出对应源码。卡片复用尺寸、题注、复制和删除操作。
 - 单图语法 ![[target|label|align|size]]。仅独占行支持左右或居中对齐，默认居中省略。题注随图宽折行。居中拖动宽度变化翻倍，靠边只留可动侧手柄，支持方向键和 Home/End。

@@ -31,7 +31,7 @@ export default function useDiaryNames(vaultPath: string, ready: boolean) {
     if (!readyRef.current || !vault) return;
     const request = ++reloadId.current;
     try {
-      const result = await window.desktop.getDiaryNames(vault);
+      const result = await window.desktop.getDiaryNames();
       if (request !== reloadId.current || vaultRef.current !== vault || !readyRef.current) return;
       const next = new Map(Object.entries(result.names));
       namesRef.current = next;
@@ -72,7 +72,7 @@ export default function useDiaryNames(vaultPath: string, ready: boolean) {
       const trimmed = name.trim();
       if ((namesRef.current.get(date) ?? "") === trimmed) return true;
       try {
-        const result = await window.desktop.setDiaryName(vault, date, trimmed);
+        const result = await window.desktop.setDiaryName(date, trimmed);
         window.dispatchEvent(new CustomEvent(DIARY_NAMES_CHANGED, { detail: { vault, names: result.names } }));
         return true;
       } catch {

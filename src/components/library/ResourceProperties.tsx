@@ -1,3 +1,4 @@
+import { documentAddress } from "../../lib/api";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -94,7 +95,7 @@ function FileProperties({ initial, close }: { initial: FileInfo; close: () => vo
   const { t, lang } = useT();
   const toast = useToast();
   const { note, pdf, catalog } = useLibraryData();
-  const { isPrivateRoot } = useObjectActions();
+  const { isDiaryRoot } = useObjectActions();
   const renamePdf = useRenamePdf();
   const { flushTab, updateDoc } = useWorkspace();
   const { tab, stat, pdf: doc } = initial;
@@ -134,7 +135,7 @@ function FileProperties({ initial, close }: { initial: FileInfo; close: () => vo
         updateDoc(activeId, { title: result.title, path: next });
       } else {
         const oldRelPath = toRelativePath(current, root);
-        const result = await api.renameNote(root, current, name);
+        const result = await api.renameNote(documentAddress(current), name);
         next = result.path;
         updateDoc(activeId, { title: result.title, path: next });
         if (activeNote) note.updateNotePaths(oldRelPath, toRelativePath(next, root));
@@ -175,7 +176,7 @@ function FileProperties({ initial, close }: { initial: FileInfo; close: () => vo
 
   const customCover = cover !== "reset" && !!(cover || doc?.coverCustom);
   const coverHint = !customCover ? t["properties.auto"] : cover ? t["properties.selected"] : t["properties.custom"];
-  const target = tab.kind !== "pdf" && isPrivateRoot(root) ? undefined : fileTarget(
+  const target = tab.kind !== "pdf" && isDiaryRoot(root) ? undefined : fileTarget(
     tab.kind === "pdf" ? { ...tab, relPath: toRelativePath(current, root) } : { ...tab, path: current },
   );
   const collections = initial.nodes.filter(n => !n.parentId);

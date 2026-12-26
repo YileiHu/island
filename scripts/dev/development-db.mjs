@@ -25,7 +25,7 @@ export function openDevelopmentDatabase() {
   lock.exec("BEGIN EXCLUSIVE");
   process.once("exit", () => lock.close());
   const manifest = json(file("manifest.json"));
-  if (manifest.format !== "island" || manifest.status !== "ready" || manifest.id !== id || manifest.version !== 5) {
+  if (manifest.format !== "island" || manifest.status !== "ready" || manifest.id !== id || manifest.version !== 7) {
     throw Error("Invalid development manifest");
   }
   const dbPath = file("app.db");

@@ -6,19 +6,14 @@ import type { CanvasFragment } from "./graph";
 let snapshot: { token: string; root: string; board: string; fragment: CanvasFragment } | undefined;
 let generation = 0;
 
-export function clearCanvasClipboard(root: string) {
-  generation++;
-  if (snapshot?.root === normalizePath(root)) snapshot = undefined;
-}
-
-export async function writeCanvasClipboard(root: string, board: string, fragment: CanvasFragment, publicBoard: boolean) {
+export async function writeCanvasClipboard(root: string, board: string, fragment: CanvasFragment) {
   const request = ++generation;
   const token = crypto.randomUUID();
-  const text = publicBoard ? [
+  const text = [
     ...fragment.groups.map(group => group.name),
     ...fragment.nodes.map(node => node.kind === "text" ? node.text
       : node.kind === "object" ? node.caption || node.target.title : node.caption),
-  ].filter(Boolean).join("\n") : "";
+  ].filter(Boolean).join("\n");
   const marker = document.createElement("pre");
   marker.id = "island-board-" + token;
   marker.textContent = text || "\u200b";

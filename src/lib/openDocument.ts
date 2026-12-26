@@ -1,3 +1,4 @@
+import { libraryId } from "./api";
 import { isSameOrInsidePath, normalizePath } from "./paths";
 import type { Translation } from "../i18n/zh";
 import type { NoteBrief } from "../shared/models";
@@ -17,7 +18,7 @@ export async function openNoteLink(
   }
   let notes: NoteBrief[];
   try {
-    notes = await window.desktop.getNoteList(vaultPath);
+    notes = await window.desktop.getNoteList(libraryId(vaultPath));
   } catch {
     showToast(t["editor.linkNoteFailed"], "error");
     return;

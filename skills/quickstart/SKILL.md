@@ -17,7 +17,7 @@ user-invocable: true
 
 - 主进程 `electron/main.ts`，preload `electron/preload.ts`，DB `electron/database.ts`；渲染层只经 `window.desktop`。
 - 渲染入口 `src/main.tsx` → Provider 链 → `src/App.tsx`；编辑器与白板是最复杂的子系统。
-- 养成日记是独立私密仓库（`growth_diary_vault`），不在 `vault_paths`、不进资料库/索引，只从养成进入。
+- 养成日记固定位于数据根的 `Diary/`，由日记专用服务管理，不登记为公开笔记库，也不进入资料库或索引。
 - 打包版数据在 `%APPDATA%\island`，开发版在 `%APPDATA%\island-dev`；`ISLAND_USER_DATA=<绝对路径>` 可指定测试 profile。
 
 ## 会话起步
@@ -38,7 +38,7 @@ user-invocable: true
 
 - Vite 固定 5173 且 `strictPort`；换端口 Electron 白屏。
 - 升级 Electron / 重装依赖后先 `npm run rebuild`（better-sqlite3 原生模块）。
-- 私密库锁定后标签关闭、索引不可用是预期行为；日记 / 私密库 IPC 用 `requireDiaryReady` 一类守卫。
+- 日记锁定后标签关闭、索引不可用是预期行为；日记 IPC 统一使用 `requireDiaryReady` 一类守卫。
 
 ## 验证
 

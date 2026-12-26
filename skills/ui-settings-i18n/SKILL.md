@@ -18,7 +18,7 @@ user-invocable: true
 ## A. 新增设置项
 
 1. `src/shared/settings.ts`：`AppSettings` 字段、`DEFAULT_SETTINGS`、`SETTING_META`（kind / 范围 / 选项）；JSON 值加 `JSON_NORMALIZERS` + `normalizeXxx`。
-2. 消费方用 `useSettings().values.xxx`，写用 `set("xxx", value)`。例外：`growth_diary_vault` 必须走 `diary:set-vault`，不要直接 `set`。
+2. 消费方用 `useSettings().values.xxx`，写用 `set("xxx", value)`。日记密码、解锁和自动锁定只走日记专用 IPC（`diary:*`），根路径不作为普通设置键。
 3. UI 放 `components/settings/<Section>.tsx`：行 `SettingRow`、块 `SettingBlock`、分区标题 `SectionHeader`。
 4. 文案 `i18n/zh.ts` + `en.ts` 双份。
 5. `npm run docs` 更新 `docs/reference/settings.md`。

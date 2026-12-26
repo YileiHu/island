@@ -1,9 +1,10 @@
+import { matchesSession } from "../sourceAccess";
 import fs from "node:fs";
 import path from "node:path";
 import {randomUUID} from "node:crypto";
 import type {CatalogCommand,CatalogPage,CatalogQuery,CatalogResult,CatalogRow} from "../../src/shared/models";
 import {Catalog,bindings,fingerprint,type Binding} from "./catalog";
-import {publicFile,bytesDigest,relativeKey,type Repository} from "./files";
+import {publicFile,readResource,relativeKey,type Repository} from "./files";
 import {physicalId} from "../objectIdentity";
 import {escapeLike} from "../searchText";
 
@@ -147,33 +148,36 @@ export function list(c:Catalog,q:CatalogQuery):CatalogPage {
 export async function command(c:Catalog,input:CatalogCommand):Promise<CatalogResult> {
   try {
     const {action,node,parent,name,order,targets,operationId,repoId}=input;
-    const db=c.db,r=c.repo(repoId);
-    if(input.session!==c.session || input.datasetId!==c.root.datasetId || !c.ready(r) || typeof operationId!=="string" || !/^[a-f0-9-]{36}$/i.test(operationId)
+    const db=c.db;
+    if(input.datasetId!==c.root.datasetId || typeof operationId!=="string" || !/^[a-f0-9-]{36}$/i.test(operationId)
       || !Array.isArray(targets) || targets.length>5000 || new Set(targets.map(x=>x.id)).size!==targets.length) throw Error("denied");
-    if(r.kind==="pdf" && c.importing && ["removeMissing","relink","acceptReplacement"].includes(action))throw Error("incomplete");
     const token=fingerprint(input);
     const replay=()=>{
       const receipt=db.prepare("SELECT source,input_fingerprint signature,result_code result FROM library_operations WHERE operation_id=?")
         .get(operationId) as {source:string;signature:string;result:string}|undefined;
       if(!receipt) return;
-      if(receipt.source!==c.session || receipt.signature!==token || !receipt.result) throw Error("conflict");
+      if(receipt.signature!==token || !receipt.result) throw Error("conflict");
       return JSON.parse(receipt.result) as CatalogResult;
     };
     const previous=replay();
     if(previous) return previous;
+    const r=c.repo(repoId);
+    if(!matchesSession(c.session,input.session) || !c.ready(r)) throw Error("denied");
+    if(r.kind==="pdf" && c.importing && ["removeMissing","relink","acceptReplacement"].includes(action))throw Error("incomplete");
     const lookup=db.prepare(bindings+" AND f.resource_id=?");
     const read=(id:string)=>lookup.get(repoId,id) as Binding|undefined;
     const ticket=tickets.get(input.ticket??"");
-    let proof:string|undefined;
+    let proof:string|undefined, content:string|undefined;
     if(action==="acceptReplacement" || action==="relink") {
       if(targets.length!==1) throw Error("denied");
       if(!ticket || ticket.repo!==r || ticket.expires<Date.now() || ticket.old.id!==targets[0].id ||
         ticket.old.revision!==targets[0].revision || (action==="relink")!==(ticket.old.availability==="missing"))throw Error("stale");
       const b=ticket.candidate;
       if(evidence(r,b)!==ticket.stamp)throw Error("stale");
-      proof=await bytesDigest(publicFile(r,b.relative));
+      ({sha:proof,content}=await readResource(publicFile(r,b.relative),r.kind));
     }
     if(c.repo(repoId)!==r || !c.ready(r) || (r.kind==="pdf" && c.importing && proof)) throw Error("incomplete");
+    let committed=false;
     const result=db.transaction(():CatalogResult=>{
       const again=replay();
       if(again) return again;
@@ -289,17 +293,19 @@ export async function command(c:Catalog,input:CatalogCommand):Promise<CatalogRes
           c.retire(r,candidate,"removed");
         } else if(old.availability!=="suspect") throw Error("stale");
         const file=publicFile(r,dest.relative),stat=fs.statSync(file);
-        c.bind(r,{key:dest.key,relative:dest.relative,sha:proof,size:stat.size,modified:stat.mtime.toISOString(),fileKey:physicalId(file)},old);
-        if(old.sha===proof && old.relative===dest.relative)bump(old.id);
-        else changed.push(old.id);
+        c.bind(r,{key:dest.key,relative:dest.relative,sha:proof,content,size:stat.size,modified:stat.mtime.toISOString(),fileKey:physicalId(file)},old);
+        changed.push(old.id);
       } else throw Error("unsupported");
       if(changed.length)c.invalidate(r,true);
       const result={ok:true as const,changed,organizationRev:input.organizationRev+Number(!!changed.length)};
-      db.prepare(`INSERT INTO library_operations(operation_id,command,target_kind,target_id,source,input_fingerprint,phase,created_at,result_code)
-        VALUES(?,?,?,?,?,?,'completed',datetime('now'),?)`).run(operationId,action,r.kind,repoId,c.session,token,JSON.stringify(result));
+      db.prepare(`INSERT INTO library_operations(operation_id,command,target_kind,target_id,source,input_fingerprint,phase,created_at,result_code,base_rev,result_rev)
+        VALUES(?,?,?,?,?,?,'completed',datetime('now'),?,?,?)`).run(operationId,action,r.kind,repoId,c.session,token,JSON.stringify(result),input.organizationRev,result.organizationRev);
+      committed=true;
       return result;
     })();
-    if(result.ok && result.changed.length)c.changed();
+    if(committed && result.ok && result.changed.length) {
+      c.changed(action==="relink" || action==="acceptReplacement" ? r : undefined);
+    }
     return result;
   } catch(error) {
     const code=(error as Error).message;

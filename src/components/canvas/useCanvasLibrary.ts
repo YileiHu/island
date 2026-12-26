@@ -21,10 +21,8 @@ export function useCanvasLibrary(vaultPath: string) {
   const requestRef = useRef(0);
   const [parser] = useState(createCanvasParser);
   useEffect(() => {
-    const unsubscribe = window.desktop.onVaultPrivacyChanged(parser.clear);
     window.addEventListener("vaults-changed", parser.clear);
     return () => {
-      unsubscribe();
       window.removeEventListener("vaults-changed", parser.clear);
       parser.clear();
     };
@@ -39,7 +37,7 @@ export function useCanvasLibrary(vaultPath: string) {
     }
     setFailed(false);
     try {
-      const next = await window.desktop.listCanvases(vaultPath);
+      const next = await window.desktop.listCanvases();
       if (request === requestRef.current) {
         setFailed(false);
         setFiles(next);
@@ -81,7 +79,7 @@ export function useCanvasLibrary(vaultPath: string) {
   }, [refresh, vaultPath]);
 
   const create = useCallback(async (title: string) => {
-    const file = await window.desktop.createCanvas(vaultPath, title, serializeCanvas(createCanvasDoc()));
+    const file = await window.desktop.createCanvas(title, serializeCanvas(createCanvasDoc()));
     notifyCanvasChanged(vaultPath, { created: file.path });
     return file;
   }, [vaultPath]);

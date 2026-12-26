@@ -1,3 +1,4 @@
+import { documentAddress } from "./api";
 import type { PortableFileObjectRef, ResolvedFileObject } from "../shared/models";
 import { formatObjectUri, objectKey } from "../shared/objectUri";
 import { excerptOf } from "./objectMarkdown";
@@ -18,5 +19,5 @@ export function followPreviewLink(scope: string, ref: PortableFileObjectRef) {
 
 export function loadNoteExcerpt(scope: string, file: ResolvedFileObject) {
   const key = JSON.stringify([scope, objectKey(file.ref), file.path]);
-  return sharePending(excerpts, key, async () => excerptOf((await window.desktop.readNote(file.path)).content));
+  return sharePending(excerpts, key, async () => excerptOf((await window.desktop.readNote(documentAddress(file.path))).content));
 }

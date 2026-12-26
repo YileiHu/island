@@ -33,7 +33,7 @@ npm run verify      # tsc + docs 检查
 3. `electron/main.ts`：在 `registerIpcHandlers()` 里加 `ipcMain.handle("域:动作", async (_e, …) => { … })`。
    - 参数收窄：`String(...)`、数字/数组校验。
    - 文件路径先 `findOwningVault` 校验；库级 sidecar 用 `requireVaultRoot`。
-   - 私密库读写前检查解锁态（`requireUnlocked` 或等价逻辑）。
+   - 日记读写前检查解锁态（`requireDiaryReady` 或等价逻辑）。
 4. `electron/preload.ts`：在 `api` 对应分组加方法，`ipcRenderer.invoke("域:动作", …)`；返回类型断言成领域模型。
 5. 渲染层：只通过 `window.desktop.新方法(...)` 调用；错误用 `useToast()(…, "error")` 呈现。
 6. `npm run docs` 更新 `docs/reference/ipc.md`；`npm run verify`。

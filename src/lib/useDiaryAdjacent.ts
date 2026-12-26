@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { normalizePath } from "./paths";
 import type { DiaryAdjacentResult } from "../shared/models";
 
 const EMPTY: DiaryAdjacentResult = { previous: null, next: null };
@@ -21,15 +20,15 @@ export default function useDiaryAdjacent(
     let cancelled = false;
     const load = async () => {
       try {
-        const result = await window.desktop.getDiaryAdjacent(vaultPath, date);
+        const result = await window.desktop.getDiaryAdjacent(date);
         if (!cancelled) setAdjacent(result);
       } catch {
         if (!cancelled) setAdjacent(EMPTY);
       }
     };
     void load();
-    const unsubscribe = window.desktop.onVaultUpdated((changed) => {
-      if (normalizePath(changed) === normalizePath(vaultPath)) void load();
+    const unsubscribe = window.desktop.onVaultUpdated((sourceId) => {
+      if (sourceId === "diary") void load();
     });
     return () => {
       cancelled = true;

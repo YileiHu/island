@@ -47,7 +47,12 @@ export interface FileObjectLocation {
   root: string;
   path: string;
 }
+export type DocumentAddress =
+  | { datasetId:string; repoId:string; relative:string; resourceId?:string }
+  | { datasetId:string; diaryDate:string };
+
 export interface ResolvedFileObject extends FileObjectLocation {
+  address?: DocumentAddress;
   ref: LocalFileObjectRef;
   title: string;
 }
@@ -91,6 +96,7 @@ export interface NoteRef {
 
 export interface NoteBrief extends NoteRef {
   id: number;
+  resourceId?: string;
   tags: string;
   modifiedAt: string;
 }
@@ -106,6 +112,7 @@ export interface PdfImportPlan { token: string; count: number }
 
 export interface PdfDocument {
   id: number;
+  resourceId: string;
   repoPath: string;
   path: string;
   relPath: string;
@@ -813,7 +820,7 @@ export interface DiaryVaultState {
 export interface GlobalFileQuery {
   query: string;
   content: boolean;
-  vaultPath?: string;
+  repoId?: string;
   titleOnly?: boolean;
 }
 
@@ -1020,7 +1027,8 @@ export interface CatalogNode {
 export interface CatalogSource extends CollectionScope {
   session:string;
   repoId: string; datasetId: string; state: CatalogState; count: number; issues: number;
-  /** Last scan failure code while `state` is `incomplete`; never shown verbatim. */
+  refreshing: boolean;
+  /** Last source failure, never shown verbatim. */
   error?: string;
   organizationRev: number; catalogRev: number; nodes: CatalogNode[];
 }
@@ -1061,3 +1069,12 @@ export type CatalogResult = {ok:true; changed:string[]; organizationRev:number} 
   {ok:false; error:"unsupported" | "denied" | "stale" | "conflict" | "incomplete"};
 
 export interface PdfImportResult {paths:string[];unassigned:string[]}
+
+export interface DataRootLayout {
+  datasetId: string;
+  diary: string;
+  pdf: string;
+  whiteboards: string;
+  attachments: string;
+  libraries: { id: string; kind: "note" | "pdf" | "canvas"; root: string }[];
+}

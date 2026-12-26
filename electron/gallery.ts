@@ -1,3 +1,4 @@
+import { sourceFailure, matchesSession } from "./sourceAccess";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -21,12 +22,7 @@ class GalleryError extends Error {
 
 function issueOf(error: unknown): GalleryIssue {
   if (error instanceof GalleryError) return error.issue;
-  const { code, message } = error as NodeJS.ErrnoException;
-  if (message === "ROOT_LINK" || message === "INVALID_SEGMENT") return "unsafe";
-  if (code === "SQLITE_BUSY" || code === "SQLITE_LOCKED") return "locked";
-  if (code === "ENOENT" || code === "ENODEV") return "offline";
-  if (code?.startsWith("SQLITE_CORRUPT") || code === "SQLITE_NOTADB") return "invalid";
-  return "access";
+  return sourceFailure(error);
 }
 
 function entry(file: string) {
@@ -354,7 +350,7 @@ export class Gallery {
 
   async media(session: string, command: GalleryCommand, files: string[]): Promise<GalleryResult> {
     const check = () => {
-      if (!session || session !== this.active?.session || !this.manage("status").connected) throw Error("STALE_GALLERY");
+      if (!matchesSession(this.active?.session, session) || !this.manage("status").connected) throw Error("STALE_GALLERY");
     };
     check();
     const { db, paths } = this.active!;
@@ -488,7 +484,7 @@ export class Gallery {
     if (!grant || ("assetId" in grant && (grant.assetId !== id || (grant.preview && !thumbnail)))) throw Error("STALE_VIEW");
     const { session, abort } = grant;
     const current = this.active;
-    if (!current || current.session !== session || typeof id !== "string" ||
+    if (!current || !matchesSession(current.session, session) || typeof id !== "string" ||
         !uuid.test(id) || !this.manage("status").connected) throw Error("STALE_GALLERY");
     return { ...this.readResource(current, id), signal: abort.signal };
   }

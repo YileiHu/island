@@ -1,3 +1,4 @@
+import { libraryId } from "./lib/api";
 import ResourceProperties, { type ResourceTarget } from "./components/library/ResourceProperties";
 import { menuGroups } from "./lib/menuGroups";
 import { PropertiesIcon } from "./lib/objectLinks";
@@ -123,26 +124,8 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [raw, rawDiary] = await Promise.all([
-        window.desktop.getSetting("vault_paths"),
-        window.desktop.getSetting("growth_diary_vault"),
-      ]);
-      let parsed: VaultEntry[] = [];
-      if (raw) {
-        try { parsed = JSON.parse(raw) as VaultEntry[]; } catch { parsed = []; }
-      }
-      // Defense in depth: the main process already strips the diary root, but
-      // a stale renderer must never pass it to hydrate/library as a note vault.
-      const diaryPath = (rawDiary ?? "").trim();
-      if (diaryPath) parsed = parsed.filter((vault) => !isSameOrInsidePath(diaryPath, vault.path));
-      // The marker file is authoritative; the stored flag is only a hint.
-      const statuses = await window.desktop.getVaultPrivacyStatuses().catch(() => []);
-      const privatePaths = new Set(
-        statuses.filter((status) => status.private).map((status) => normalizePath(status.path)),
-      );
-      parsed = parsed.map((vault) => privatePaths.has(normalizePath(vault.path))
-        ? { ...vault, private: true }
-        : { ...vault, private: undefined });
+      const raw = await window.desktop.getSetting("vault_paths");
+      const parsed: VaultEntry[] = raw ? JSON.parse(raw) : [];
       if (cancelled) return;
       setVaults(parsed);
       await hydrate(parsed, RESUME_WORKSPACE);
@@ -158,36 +141,23 @@ export default function App() {
   // Keep the vault list in sync with Settings, stop watchers for removed
   // vaults and drop their document tabs.
   const syncVaults = useCallback(async () => {
-    const [raw, rawDiary] = await Promise.all([
-      window.desktop.getSetting("vault_paths"),
-      window.desktop.getSetting("growth_diary_vault"),
-    ]);
-    let parsed: VaultEntry[] = [];
-    if (raw) {
-      try { parsed = JSON.parse(raw) as VaultEntry[]; } catch { return; }
-    }
-    const diaryPath = (rawDiary ?? "").trim();
-    if (diaryPath) parsed = parsed.filter((vault) => !isSameOrInsidePath(diaryPath, vault.path));
+    const raw = await window.desktop.getSetting("vault_paths");
+    const parsed: VaultEntry[] = raw ? JSON.parse(raw) : [];
     // Focus fires on every window activation; skip state updates (and the
     // full-panel re-render they cause) when nothing actually changed.
     if (vaultsSignature(parsed) === vaultsSignature(vaultsRef.current)) return;
 
     for (const removed of vaultsRef.current) {
       if (parsed.some((vault) => normalizePath(vault.path) === normalizePath(removed.path))) continue;
-      void window.desktop.unwatchVault(removed.path);
       closeVaultDocs(removed.path);
-    }
-    for (const added of parsed) {
-      if (vaultsRef.current.some((vault) => normalizePath(vault.path) === normalizePath(added.path))) continue;
-      void window.desktop.setVaultPath(added.path).catch(() => {});
     }
     setVaults(parsed);
     const library = libraryRef.current;
     const notePath = libraryVaultPath(library);
-    if (notePath && !parsed.some((vault) => normalizePath(vault.path) === normalizePath(notePath))) {
-      if (parsed.length > 0) setLibrary({ kind: "note", vaultPath: parsed[0].path });
-      else if (pdf.repoPath) setLibrary({ kind: "pdf", repoPath: pdf.repoPath });
-      else setLibrary({ kind: "canvas", vaultPath: whiteboardsRoot });
+    if (library.kind==="note" && !parsed.some((vault) => normalizePath(vault.path) === normalizePath(notePath))) {
+      if (parsed.length > 0) setLibrary({ kind: "note", id: libraryId(parsed[0].path) });
+      else if (pdf.repoPath) setLibrary({ kind: "pdf" });
+      else setLibrary({ kind: "canvas" });
     }
   }, [closeVaultDocs, pdf.repoPath, setLibrary]);
 
@@ -211,7 +181,7 @@ export default function App() {
   const shortcutVault = focusedDoc
     ? focusedDoc.kind === "note" ? focusedDoc.vaultPath : ""
     : !state.activeId && state.module === "library" && state.library.kind === "note"
-      ? state.library.vaultPath
+      ? libraryVaultPath(state.library)
       : "";
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -254,11 +224,7 @@ export default function App() {
     if (!target) return false;
     const fallbackTitle = detail.path.split(/[\\/]/).pop()?.replace(/\.md$/i, "") ?? detail.path;
     const doc = makeNoteDoc(target.path, detail.path, detail.title || fallbackTitle);
-    if (vaultLock.isLocked(target.path)) {
-      vaultLock.requestUnlock(target.path, () => openDoc(doc), target.name);
-    } else {
-      openDoc(doc);
-    }
+    openDoc(doc);
     return true;
   }, [openDoc, t, vaultLock, state.diaryVaultPath]);
 

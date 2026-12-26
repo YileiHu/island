@@ -5,7 +5,7 @@
 // library index, so its notes are not part of a note-vault scan.
 //
 // Safety model, in order of importance:
-//   1. only files inside `<vault>/<attachments_dir>` are considered;
+//   1. only files inside `<vault>/attachments` are considered;
 //   2. a file survives if any note mentions its name anywhere (the parser
 //      collects every "*.ext" token, so unknown syntax keeps the file);
 //   3. files newer than the grace window are skipped — a freshly pasted image
@@ -29,9 +29,6 @@ export interface AttachmentGcDeps {
   attachmentsDir: (vaultPath: string) => string;
   /** Every `.md` in the vault, excluding nested private roots and the diary. */
   noteFiles: (vaultPath: string) => { path: string; modifiedAt: string }[];
-  isPrivate: (vaultPath: string) => boolean;
-  isUnlocked: (vaultPath: string) => boolean;
-  /** Decrypts when the vault is private; rejects when the note cannot be read. */
   readNote: (vaultPath: string, notePath: string) => Promise<string>;
   trash: (filePath: string) => Promise<void>;
   pathKey: (value: string) => string;
@@ -94,9 +91,6 @@ export async function scanAttachmentOrphans(
   deps: AttachmentGcDeps,
   vaultPath: string,
 ): Promise<AttachmentVaultScan> {
-  if (deps.isPrivate(vaultPath) && !deps.isUnlocked(vaultPath)) {
-    return emptyScan(vaultPath, "locked");
-  }
   const candidates = await listCandidates(deps, vaultPath);
   if (candidates.length === 0) return emptyScan(vaultPath);
 

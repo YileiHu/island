@@ -29,32 +29,59 @@
 
 现存 PDF 即便没有旧索引，也在转换事务内分配数字 ID 并绑定。只有旁车且实体缺失时延后绑定。主库列表返回与会话、资源 ID 和修订关联的 trashStamp，回收前逐项核对，缺失或存疑登记使旧确认失效。日记仍独立授权。
 
-- 正式版和开发版各自使用 `.island/app.db`。仅创建新根时建立 `root_identity`，单行 id=1，dataset_id 对应清单随机 UUID，schema_version=5，digest 记录 SQLite schema 定义的 SHA-256。打开已有根要求表结构摘要、版本、身份、完整性与外键检查通过，不执行旧建表和升级逻辑。普通入口拒绝旧版；本机 v4→v5 由一次性脚本 `scripts/dev/migrate-v4-v5.mjs` 完成。
-- `.island/manifest.json` 含 format=island、version=5、id、createdBy 和 status。创建时先写 incomplete，关库重开核对后原子替换为 ready。本机 data-root.json 只存 root 和 id。旧数据盘点见[阶段 0 基线](../design/single-data-root-baseline.md)。
+- 正式与开发根各有独立的 `.island/app.db`。单行 `root_identity` 保存数据集 UUID、版本 7 和持久 DDL 的 SHA-256。打开前要求清单、数据集、实际与新建库摘要、完整性、外键及 WAL 模式一致。
+- `.island/manifest.json` 含 format=island、version=7、id、createdBy 和 status。创建时先写 incomplete，关库重开核对后原子替换为 ready。本机 data-root.json 只存 root 和 id。旧数据盘点见[阶段 0 基线](../design/single-data-root-baseline.md)。
 
 - 文件：数据根下的 `.island/app.db`（打包版；开发版 profile 见[主进程 · 数据目录与开发隔离](main-process.md#数据目录与开发隔离)）；`journal_mode = WAL`，`foreign_keys = ON`。
 - 初始化：`electron/database.ts` 的 `initDatabase()` 仅在创建新根时建立当前 schema 和 UID 唯一索引；不包含增量迁移。
 - 行结构保持 snake_case + 0/1；所有 CRUD 在 `database.ts` 内映射成 `src/shared/models.ts` 的 camelCase + boolean 领域模型，渲染层看不到行结构。
 - 2.0.0 起不维护 schema 迁移：新库直接建终态表；改表结构需要单独设计重建/手动迁移，不能再依赖启动时的 `ALTER TABLE`。v4→v5 仅通过一次性脚本执行，脚本校验 v4 摘要、备份 `.island/app.db` 与清单、在单事务内改写并更新 `root_identity` 与 `manifest.json`。
 
-### 资料库 v5
+### 资料库与派生索引（v7）
 
-- `library_repositories` 保存库键、扫描世代及组织与查询版本。`library_resources` 保存资源身份、业务与内容修订、退役事实。`library_local_files` 只绑定活动资源的库内路径、物理身份和有效版本摘要。`library_issues` 按资源与原因去重。
+- `library_repositories` 保存库键、登记状态及组织与查询版本。`library_resources` 保存资源身份、业务与内容修订、退役事实。`library_local_files` 只绑定活动资源的库内路径、物理身份和有效版本摘要。`library_issues` 按资源与原因去重。
 - `library_collections` 以父键表示一层子组。`library_memberships` 用资源主键保证唯一归属。v5 删除历史 `library_pins` 表及 `library_collections.legacy_id` / `library_legacy` 索引；`library_pdf_bindings` 连接原数字 ID，缺失保留关联。
 - `library_operations` 保存命令回执和文件意图，未判明的结果留待复查。新建与转换共用 [DDL](../../electron/library/schema.ts)。
+- `library_operations` 的 `completed` 回执跨应用重启保留。重试请求先按 `datasetId + operationId + input_fingerprint` 回放精确匹配的结果，只有没有回执时才要求当前 `Catalog.session`。未知 session 不能借此执行新命令。
 - 本机 v4→v5 一次性脚本 `scripts/dev/migrate-v4-v5.mjs` 需在完全退出应用后按数据根执行：验证 v4 摘要与 `library_pins` 为空，转换 `last_coll_*` / `last_pdf_coll_*` 设置值（旧 `legacy_id` 映射为 `collection_id`，失效值删除），删除旧表/列/索引并记录 `library_migrations`。运行版不包含迁移器。
 - `library_migrations.mapping_digest` 记录一次性转换的映射与计数摘要，仅供核对，不参与运行时校验；已有 ready 根不重复转换或改写旧回执。
 - 资料库模块使用主进程同一连接，查询与映射见 `electron/library/operations.ts`。失去主库且无整根备份时，目录不能还原最新归属或退役记录。
+
+主进程和搜索 Worker 在各自 SQLite 连接安装 `note_index`、`pdf_index`、`canvas_index` 临时视图。只读活动库内已确认存在的活动资源。库内路径取 `library_local_files.relative_path`，标题、大小、修改时间取 `library_resources`。运行时读取仍需核验归属、会话和物理身份。临时视图不进入主库 DDL 摘要。
+
+文件意图记录资源修订，新建完成后目标更新为实际资源 ID。组织命令记录组织修订。启动仅清理创建已超过 90 天、无恢复数据且无重放结果的已完成或已取消文件意图。命令结果、prepared 和 needsReview 均不按时间清理。
+
+### 合并升级安排
+
+本机正式和默认开发根已由 `scripts/dev/migrate-v6-v7.mjs` 一次性升级。脚本只针对已登记的两个 v6 根，不参与应用启动。新建库与升级共用 `createRootSchema`。v7 摘要为 `200559dbcbb7ad9ae4038f3fe5bab36a29e2347ad4bb2e23aa7060a4eabaa58d`。
+
+1. 两个根都取得独占锁，核对 profile、清单、数据集 ID、v6 实际和记录摘要、完整性与绑定。在各自同级目录备份整根。
+2. 新建 v7 暂存库，按目标列复制保留字段，逐表双向比对，保留原 ID、自增序列、收藏集、命令回执和手机同步数据。删除重复文件元数据、冗余索引、未使用的扫描字段和废弃路径设置。运行期世代、离线与刷新状态不落库。
+3. 对比完整 sqlite_schema（含自动索引）和摘要，检查外键、完整性并重开。两份暂存库均通过后先切换开发根，再切换正式根。原件路径和文件身份不变。回退须完全退出并还原对应版本的整根和程序。
+
+### 当前旧路径迁移矩阵
+
+本机一次性迁移已经完成，运行版不承担旧安装导入。当前代码只负责已进入单根数据目录后的运行期归一化。
+
+| 来源 | 当前处理 | 备注 |
+|---|---|---|
+| v4 资料库表、`legacy_id`、收藏集选择 | `scripts/dev/migrate-v4-v5.mjs` | 一次性离线脚本，当前数据已完成迁移 |
+| `vault_paths` 运行期绝对路径 | `ManagedSettings.serialize()` 写为 `Notes/<directory>` 和稳定库 ID | 仅适用于当前单根注册表 |
+| `last_coll_*`、`last_pdf_coll_PDFs` | 直接使用库 ID / 固定 PDFs 后缀 | 不保存绝对根路径 |
+| `workspace_v3` | 笔记库 ID、固定模块，文件用对象 URI，日记用日期 | 直接读写可移植快照 |
+| 日记根、PDF 根和附件目录 | 已退出通用设置 | 统一由 `data-root:layout` 与附件服务提供 |
+| 旧 `appData/app.db`、`canvas_dir`、`whiteboards-root.txt`、旧旁车收藏集 | 不在运行版导入 | 仅保留原始备份，当前实现不再读取 |
+| `gallery.json` / `gallery-dev.json` | profile 本机指针，媒体库自行维护 | 不属于主数据根迁移，媒体库需单独复制 |
 
 ### 其他业务表
 
 | 表 | 用途 | 关键约束 |
 |---|---|---|
 | `object_relations` | 通用手动关联 | `left_uri < right_uri`，联合主键。只存两个 URI（媒体 v2，其余 v1），不存路径、正文和标题。无业务级联，重建索引不清空。 |
-| `notes` | 笔记索引（可重建） | `path` UNIQUE（原生分隔符）；`vault_path` 归属；`tags` 空格分隔；`modified_at` ISO |
+| `notes` | 笔记索引（可重建） | `resource_id` 关联 Catalog 资源；正文与空格分隔标签按资源更新，外键必填且唯一 |
 | `settings` | 键值设置 | `key` 主键；值一律字符串 |
 | `mobile_task_receipts` | 手机任务操作回执 | 操作 ID 主键；与任务同一事务写入，保存任务 ID 与版本，不保存任务正文 |
-| `pdf_documents` | PDF 索引 | `path` UNIQUE；`repo_path` + `rel_path`；封面字段（`cover_path`/`cover_version`/`cover_custom`/`cover_dirty`） |
+| `pdf_documents` | PDF 索引 | 数字 ID、页数和封面字段（`cover_path`/`cover_version`/`cover_custom`/`cover_dirty`） |
 | `growth_domains` | 养成领域（注意力分配容器） | `name` UNIQUE；`weight` 是预算意图，不参与能力分；`theme` 是领域专属色（标签调色板键，默认 `violet`）；能力存在时禁止删除（`ON DELETE RESTRICT`） |
 | `growth_capabilities` | 养成能力（等级 + 证据） | `level` 1–6 为 CHECK；移除半衰期、可携带性与能力状态；`target_level` 可空；`last_evidence_at` / `last_reviewed_at` 是 UTC 时间戳 |
 | `growth_evidence` | 能力证据 | `kind` = `artifact`/`feedback`/`metric`/`usage`；`happened_on` 本地日期；能力删除级联 |
@@ -84,7 +111,7 @@
 - **养成（P2 已移除的每日状态与投入）**：`growth_state_entries` 与 `growth_effort` 已从 schema 与开发库中删除；主线改由赛季、挑战与任务表达，不再记录工时或每周预算。
 - **养成（内容与展示）**：挑战的 `description` / `reflection` / `body` 与作品的 `note` / `body` 都只是记录，不进入评分、校准或闸门；`body` 由模块私有的精简 Markdown 渲染，不执行原始 HTML。赛季封面与作品画廊统一存 `growth_media`：`owner_type` + `owner_id` 表达归属，`file` 是主进程生成的文件名，`sort_order` 保留画廊顺序，`is_cover` 选卡片/海报封面，`transform` 只用于赛季封面的裁剪。文件位于 Growth/attachments 下的 works 和 seasons，经 growth-cover 协议提供。
 - **养成（P4 编年史）**：`growth_annual_notes` 一年一条可选总结（`year` UNIQUE，重存覆盖，只有 `summary`）；大事记在 `growth_chronicle_entries`（`entry_month` 存 `YYYY-MM`，年份由月份推导，不重复存 year；`text` 是纯文字一句话），按月份倒序读取。2.0.0 schema 不包含旧的 `milestones` / `kept` / `dropped` / `next_focus` 列。`growth:timeline` 返回全部 `growth_snapshots`（升序），供编年史冻结往年雷达、统计升级次数与推导年份列表。单年编年史的年度数据表由 `growth_tasks`、`growth_challenges` 与 `diary:list` 现算（不落表）；日记热力图只读日记文件，不建表。单年仪表盘的领域雷达同样不落表：当前年份直接用当前能力，往年由 `capabilitiesAtYearEnd` 取该年 12/31 前的最新快照等级后交给 `domainRadarAxes` 聚合。随身资产比同样在渲染层由能力等级与「长半衰期 × 高可携带」推导，不存储。
-- **养成日记**：日记不是 SQLite 实体，也不是 `vault_paths` 里的笔记库；数据目录中的 Diary 是一个**独立的专用私密存储**，路径 `<vault>/<YYYY>/<YYYY-MM-DD>.md`。它只从养成模块进入，主进程把该路径并入路径根注册表用于路径安全/私密锁/附件协议，但资料库、工作区仓库列表和 SQLite 索引永远看不到它；`diary:*` IPC 限定当前配置路径且必须私密。日期只由文件名决定；日记文件不带 YAML frontmatter，也没有能力/挑战/作品关联字段。空正文不进归档；`diary:*` IPC 按需读年份目录，锁定时不读内容；`diary:activity` 只返回 `Diary/.vault-meta/diary-activity.json` 旁车里缓存的日期 + 字数（没有索引时仅按文件名判断存在；旁车不加密），不读正文。星标写在仓库自己的 `.vault-meta/diary-marks.json`（`{version, dates}`，只有日期，不加密；`diary:marks` / `diary:set-mark` 要求已解锁），随仓库备份。
+- **养成日记**：日记不是 SQLite 实体，也不是 `vault_paths` 里的笔记库；数据目录中的 Diary 是一个**独立的专用私密存储**，路径 `Diary/<YYYY>/<YYYY-MM-DD>.md`。它只从养成模块进入，主进程从数据根布局解析实际位置并用于路径安全、私密锁和附件协议，但资料库、工作区仓库列表和 SQLite 索引永远看不到它；`diary:*` IPC 不接收根路径参数，只使用当前布局中的日记根且必须私密。日期只由文件名决定；日记文件不带 YAML frontmatter，也没有能力/挑战/作品关联字段。空正文不进归档；`diary:*` IPC 按需读年份目录，锁定时不读内容；`diary:activity` 只返回 `Diary/.vault-meta/diary-activity.json` 旁车里缓存的日期 + 字数（没有索引时仅按文件名判断存在；旁车不加密），不读正文。星标写在仓库自己的 `.vault-meta/diary-marks.json`（`{version, dates}`，只有日期，不加密；`diary:marks` / `diary:set-mark` 要求已解锁），随仓库备份。
 - **PDF 封面**：自定义封面在 `PDFs/covers/<id>.jpg`，自动封面在 `userData/pdf-covers/<datasetId>/<id>-<version>.jpg`；DB 只存路径/版本/自定义标记；版本号用于缓存破坏。
 - **主页表**：2.0.0 schema 不包含 `favorite_notes` / `recent_notes`；笔记文件不受影响。
 - **窗口/工作区**：也是 `settings` 行，见下文。
@@ -97,21 +124,21 @@
 
 | 键 | 值 | 用途 |
 |---|---|---|
-| `vault_paths` | JSON `VaultEntry[]`（`path`、`name`、可选图标 ID `icon` 和私密提示 `private`） | 笔记库列表；**不包含日记仓库**；主进程缓存并在写入时失效，读取时防御性剔除日记根 |
+| `vault_paths` | 有序的 id、directory、name 和可选 icon | 只登记公开笔记库，读出时由主进程还原路径 |
 | `window_bounds` | JSON `{x,y,width,height,maximized}` | 窗口位置/大小恢复 |
-| `workspace_v3` | JSON `PersistedWorkspace` | 完整工作区快照（标签/激活文档/分屏/模块/资料库）；冷启动只取标签与资料库，托盘重建窗口恢复全部 |
-| `last_coll_<vault>` | 笔记收藏集 id | 每个笔记库上次选中的视图 |
-| `last_pdf_coll_<repoKey>` | 收藏集 id | 每个 PDF 库上次选中的收藏集 |
+| `workspace_v3` | 笔记库 ID、固定模块，文件用对象 URI，日记用日期 | 直接读写可移植快照 |
+| `last_coll_<repoId>` | 笔记收藏集 id | 每个笔记库上次选中的视图 |
+| `last_pdf_coll_PDFs` | 收藏集 id | PDF 库上次选中的收藏集 |
 | `image_path_style` | `note` / `vault` / `name` | 粘贴/插入附件的引用风格；`VaultsSection` 直接读写 |
 | `default_notes_dir` | 路径字符串 | 新建笔记的默认目录 |
 | `browser_path` | 可执行文件路径 | 外部程序设置；`ExternalSection` 直接读写 |
-| `last_vault_path` | 路径字符串 | 上次使用的笔记库（移除库时清理） |
+| `last_coll_*`、`last_pdf_coll_*` | 直接使用库 ID / 固定 PDFs 后缀 | 不保留旧路径键 |
 
 ## 文件与 sidecar
 
-单根模式下，vault_paths 保存按序的 id、directory、name、icon，读出时在 Notes 下还原路径，移除登记保留目录。growth_diary_vault、pdf_repo_path、attachments_dir 由主进程提供，禁止通用设置写入。窗口位置、浏览器、启动选项、手机同步开关与配对摘要保存在本机 device-settings.json，证书仍在 mobile-sync-identity。ui_lang 使用业务 settings 与本机首屏镜像。PDF 自动封面用 auto 标记和按数据集、文档、版本隔离的本机缓存，自定义封面记根相对路径。
+单根模式下，vault_paths 保存按序的 id、directory、name、icon，读出时在 Notes 下还原路径，移除登记保留目录。日记根、PDF 根和附件目录统一由布局接口与附件服务提供，不进入普通设置。settings:get-all 仅返回注册项，单键 IPC 校验白名单与值。窗口位置、浏览器、启动选项、手机同步开关与配对摘要保存在本机 device-settings.json，证书仍在 mobile-sync-identity。ui_lang 使用业务 settings 与本机首屏镜像。PDF 自动封面用 auto 标记和按数据集、文档、版本隔离的本机缓存，自定义封面记根相对路径。
 
-使用清单与 root_identity 版本 2。notes 的 vault_path、path 以及 pdf_documents 的 repo_path、path 在 SQLite 内均以数据根为基准，使用正斜杠。rel_path 仍以 PDFs 为基准。主进程与搜索线程共用 RootPaths，返回运行期绝对路径。last_coll_ 后缀与 last_vault_path 的值使用笔记库 ID，last_pdf_coll_ 后缀固定为 PDFs，default_notes_dir 保留库内相对目录。workspace_v3 按库 ID 或模块恢复资料库。旧版本不在启动时原地转换。设备键留在 profile，手机凭据与开关不继承。手机配对绑定 datasetId。本机指针仅在数据根校验和初始化成功后提交。
+库内相对路径使用正斜杠，PDF 以 PDFs 为基准。主进程与搜索线程共用 RootPaths，返回运行期绝对路径。last_coll_ 后缀使用笔记库 ID，last_pdf_coll_ 后缀固定为 PDFs，default_notes_dir 保留库内相对目录。workspace_v3 按库 ID 或模块恢复资料库。旧版本不在启动时原地转换。设备键留在 profile，手机凭据与开关不继承。手机配对绑定 datasetId。本机指针仅在数据根校验和初始化成功后提交。
 
 写入统一走 `electron/sidecar.ts`：先写 `.tmp` 再 `rename`，崩溃不会截断旧文件；读取失败时把坏文件复制为 `.bak` 并按「不存在」处理。2.0.0 起只读写 `<root>/.vault-meta`，不读取旧 `.prism`。
 
@@ -120,11 +147,11 @@
 | `<vault>/**/*.md` | 笔记正文 | 唯一真实来源；保存时保留 CRLF 风格 |
 | `<diary vault>/<YYYY>/<YYYY-MM-DD>.md` | 养成日记正文 | 普通 Markdown，一天最多一个；仓库固定为数据目录中的 Diary，独立于 `vault_paths`；不进 SQLite、不进资料库、不进养成 JSON；PVD1 加密正文，必须私密 |
 | `<diary vault>/.vault-meta/diary-marks.json` | 日记星标日期 | `{version, dates}`，只含 `YYYY-MM-DD`；明文、随仓库备份；不存正文；删除日记时移除对应日期 |
-| `<vault>/<attachments_dir>/` | 图片/附件 | 默认 `attachments`；粘贴图片由 `saveAttachment` 落盘 |
+| `<vault>/attachments/` | 图片/附件 | 默认 `attachments`；粘贴图片由 `saveAttachment` 落盘 |
 | `<Whiteboards>/*.json` | 白板 | 当前配置的独立目录，`CanvasDoc` v3，不进 SQLite |
 | `<vault>/.vault-meta/collections.json` | 历史笔记收藏集旁车 | v4 起不再读写，仅作旧版数据留存；现行归属在 `library_collections` / `library_memberships` |
 | `<Whiteboards>/.vault-meta/whiteboard-collections.json` | 历史白板分类旁车 | v4 起不再读写，仅作旧版数据留存 |
-| `<vault>/.vault-meta/private.json` | 私密库元数据 | 只存包裹后的 DEK；不含明文 |
+| `Diary/.vault-meta/private.json` | 日记元数据 | 只存包裹后的 DEK；不含明文 |
 | `<pdf repo>/.vault-meta/pdf-collections.json` | 历史 PDF 收藏集旁车 | v4 起不再读写，仅作旧版数据留存 |
 | `userData/pdf-covers/<datasetId>/*.jpg` | PDF 封面缓存 | 只由主进程维护 |
 | `Growth/attachments/*` | 养成媒体图（赛季封面 / 作品画廊） | 只由主进程写入；文件名由主进程生成；`growth_media` 记录归属与顺序；导出时以 data URL 嵌入 JSON；启动时回收无引用文件 |
@@ -156,14 +183,14 @@
 
 | 参数 | 含义 |
 |---|---|
-| `vaultPath` | 笔记库根（或白板库所属库根） |
-| `repoPath` | PDF 库根 |
-| `notePath` / `notePaths` | 笔记绝对路径 |
-| `filePath` / `filePaths` | 通用文件绝对路径 |
+| `repoId` / `sourceId` | 稳定库身份，用于导航和刷新事件 |
+| `vaultPath` / `repoPath` | 主进程解析后的运行时根路径 |
+| `notePath` / `notePaths` | 主进程解析后的运行时文件路径 |
+| `filePath` / `filePaths` | 主进程解析后的运行时文件路径 |
 | `relPath` | 库内相对路径，正斜杠（不用 `relativePath`） |
-| `canvasPath` | 白板 JSON 绝对路径 |
+| `canvasPath` | 主进程解析后的运行时白板路径 |
 
-比较统一用 `pathKey`/`normalizePath`：正斜杠、去尾斜杠、大小写折叠。只改大小写的重命名在 Windows/macOS 上是同一文件。
+工作区快照、对象 URI 和刷新事件不保存绝对根路径。比较统一用 `pathKey`/`normalizePath`：正斜杠、去尾斜杠、大小写折叠。只改大小写的重命名在 Windows/macOS 上是同一文件。
 
 ## 事件与跨窗口同步
 
@@ -171,10 +198,10 @@ PDF 的 `pdf:get-state` 额外返回 `indexReady`，区分可展示的缓存列�
 
 | 通道 | 方向 | 载荷 |
 |---|---|---|
-| `vault:updated` | main → renderer | `{ vaultPath, changes?: { upserted, deleted } }` |
-| `pdf:updated` | main → renderer | `(repoPath, changes?)`；`changes` 为 `{ upserted, deleted }` 时增量更新，省略时重新读取库状态和列表 |
-| `vault:locked` / `vault:unlocked` | main → renderer | `vaultPath` |
-| `vault:privacy-changed` | main → renderer | 隐私状态 |
+| `vault:updated` | main → renderer | `{ sourceId, changes?: { upserted, deleted } }`，笔记使用库 ID，日记固定为 `diary` |
+| `pdf:updated` | main → renderer | `(sourceId, changes?)`，使用 PDF 库 ID；`changes` 为 `{ upserted, deleted }` 时增量更新，省略时重新读取库状态和列表 |
+| `diary:locked` / `diary:unlocked` | main → renderer | `sourceId: "diary"` |
+| `diary:privacy-changed` | main → renderer | 隐私状态 |
 | `window:frame-change` | main → renderer | WindowFrameState（最大化、全屏） |
 
 渲染层内部还使用 CustomEvent：
@@ -198,12 +225,12 @@ PDF 的 `pdf:get-state` 额外返回 `indexReady`，区分可展示的缓存列�
 | 收藏集/分组格式 | `electron/library/operations.ts`、`src/lib/useCatalogOrganization.ts`、`src/components/useCollections.ts` |
 | 白板格式/冲突 | `src/lib/canvas/model.ts`、`electron/main.ts` 的 `canvas:*` |
 | 工作区持久化 | `src/lib/workspace/WorkspaceProvider.tsx`、`src/lib/workspace/types.ts` |
-| 私密库标记/加密 | `electron/privateVault.ts`；[主进程](main-process.md) |
+| 日记标记/加密 | `electron/privateVault.ts`；[主进程](main-process.md) |
 
 ## 验证
 
 - 自动：`npm run verify`（schema 表名会与本文档交叉检查）。
-- 手测：新库初始化；笔记增删改后索引与搜索；收藏集拖拽后重启；白板保存冲突；私密库锁定/解锁；PDF 重新扫描与封面。
+- 手测：新库初始化；笔记增删改后索引与搜索；收藏集拖拽后重启；白板保存冲突；日记锁定/解锁；PDF 重新扫描与封面。
 
 ### 收藏与分组的损坏保护
 

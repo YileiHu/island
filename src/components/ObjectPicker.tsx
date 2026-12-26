@@ -1,9 +1,9 @@
+import { libraryId } from "../lib/api";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { CalendarDays, Command, LayoutGrid, Search } from "lucide-react";
 import { useT } from "../i18n";
 import { useSettings } from "../lib/settings";
 import { SETTINGS_CATEGORIES, SETTINGS_LABELS } from "../lib/settingsNavigation";
-import { useVaultLock } from "../lib/vaultLock";
 import { whiteboardsRoot } from "../lib/api";
 import { useObjectActions } from "../lib/useObjectActions";
 import { parseObjectUri, startObjectDrag, type ObjectTarget } from "../lib/objectLinks";
@@ -86,7 +86,6 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
   const picker = !!onReference;
   const listId = useId();
   const prefix = listId + "-hit-";
-  const lock = useVaultLock();
   const categories = filesOnly ? fileGroups : picker ? objectGroups : searchGroups;
   const options = useMemo(() => categories.flatMap<Category>(group => group.kinds), [categories]);
   const [measure, { width, height }] = useElementSize<HTMLDivElement>({ measureOnMount: true });
@@ -143,10 +142,10 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
   useEffect(() => {
     if (!browseFiles) return;
     let stale = false;
-    const roots = vaults.filter(v => !v.private && !lock.isPrivate(v.path)).map(v => v.path);
+    const roots = vaults.map(v => v.path);
     const requests: Promise<NoteDocTab[]>[] = [];
     for (const root of roots) {
-      if (!lock.isLocked(root)) requests.push(window.desktop.getNoteList(root)
+      requests.push(window.desktop.getNoteList(libraryId(root))
         .then(notes => notes.map(n => makeNoteDoc(root, n.path, n.title))));
     }
     Promise.allSettled(requests).then(results => {
@@ -155,7 +154,7 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
       setBrowse(results.flatMap(r => r.status === "fulfilled" ? r.value : []));
     });
     return () => { stale = true; };
-  }, [browseFiles, vaults, lock.epoch]);
+  }, [browseFiles, vaults]);
   function categoryLabel(key: Category | "recent") {
     if (key === "recent") return t["global.recent"];
     if (key === "actions") return t["global.actions"];
@@ -178,10 +177,10 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
     const file = (tab: WorkspaceTab, score: number, snippet?: string) => {
       if (tab.kind !== "note" && tab.kind !== "canvas") return;
       const root = tab.kind === "canvas"
-        ? { path: tab.vaultPath, name: t["canvas.section"], private: false }
+        ? { path: tab.vaultPath, name: t["canvas.section"] }
         : vaults.find(v => normalizePath(v.path) === normalizePath(tab.vaultPath));
       if (tab.kind === "canvas" && excludeCanvas && normalizePath(tab.path) === normalizePath(excludeCanvas)) return;
-      if (!root || root.private || lock.isPrivate(root.path) || (vaultPath && normalizePath(vaultPath) !== normalizePath(tab.vaultPath))) return;
+      if (!root || (vaultPath && normalizePath(vaultPath) !== normalizePath(tab.vaultPath))) return;
       const relative = toRelativePath(tab.path, root.path);
       const collection = filter === "note" ? membership.get(tab.vaultPath)?.get(normalizePath(relative)) : undefined;
       const source = collection ? root.name + " / " + collection : root.name;
@@ -287,7 +286,7 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
       const count = key === "media" ? list.length : filter ? limit : key === "recent" ? 6 : 4;
       return { key, total: list.length, rows: list.slice(0, count), more: list.length > count, capped: key !== "media" && list.length >= limit };
     }).sort((a, b) => a.rows[0].score - b.rows[0].score);
-  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, recentRecords, files, names, bodies, actions, catalog, pdf.documents, vaults, openDoc, t, limit, uri, browseFiles, browse, picker, filesOnly, options, excludeCanvas, canvas.files, lock, mediaByKey]);
+  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, recentRecords, files, names, bodies, actions, catalog, pdf.documents, vaults, openDoc, t, limit, uri, browseFiles, browse, picker, filesOnly, options, excludeCanvas, canvas.files, mediaByKey]);
 
   const rows = groups.flatMap(group => group.rows);
   const columns = filter === "media" ? media.columns : 1;
@@ -427,7 +426,7 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
           {filter === "note" && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SelectButton variant="pill" className="min-w-44 max-w-56" value={vault} emptyLabel={t["global.allVaults"]}
-                options={vaults.filter(v => !v.private && !lock.isPrivate(v.path)).map(v => ({ value: v.path, label: v.name, title: v.path }))}
+                options={vaults.map(v => ({ value: v.path, label: v.name, title: v.path }))}
                 onChange={next => { setVault(next); reset(); input.current?.focus(); }} />
               <SegmentedToggle value={field} label={t["vault.searchScope"]}
                 onChange={next => { setField(next); reset(); input.current?.focus(); }}

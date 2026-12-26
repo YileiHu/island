@@ -1,4 +1,4 @@
-import { normalizePath } from "./paths";
+import { libraryId } from "./api";
 
 export type LibrarySelectionSource = "note" | "pdf";
 
@@ -7,8 +7,8 @@ export type LibrarySelectionSource = "note" | "pdf";
 // construction and IO are centralized so new sources cannot invent a new
 // pattern.
 export function librarySelectionKey(source: LibrarySelectionSource, scope = ""): string {
-  if (source === "note") return `last_coll_${scope}`;
-  return `last_pdf_coll_${normalizePath(scope)}`;
+  if (source === "note") return `last_coll_${libraryId(scope)}`;
+  return "last_pdf_coll_PDFs";
 }
 
 export async function readLibrarySelection(key: string): Promise<string> {

@@ -4,13 +4,13 @@ import { PDF_SCAN_SUPERSEDED, type PdfDocument, type PdfListChanges, type PdfRep
 import {
   getPdfDocument,
   countPdfDocuments,
-  getSetting,
   listPdfDocuments,
 } from "./database";
 import { isPathInside, pathKey } from "./paths";
 
 interface PdfRepoOptions {
-  dirty:(root:string,relative:string)=>void;
+  root: () => string;
+  dirty:(root:string,relative:string|null)=>void;
   reconcile: (dir:string)=>Promise<number>;
   validateFile: (repo: string, file: string) => void;
   requireStorage: () => void;
@@ -50,7 +50,7 @@ export class PdfRepo {
   constructor(private readonly options: PdfRepoOptions) {}
 
   get configuredPath(): string {
-    return (getSetting("pdf_repo_path") ?? "").trim();
+    return this.options.root();
   }
 
   get activeRoot(): string | null {
@@ -192,8 +192,10 @@ export class PdfRepo {
       if (!isLive()) return;
       if (filename) {
         if (filename.split(/[\\/]/).some((segment) => segment.startsWith("."))) return;
-        if (!filename.toLowerCase().endsWith(".pdf")) return;
+        if (filename.split(/[\/]/)[0].toLowerCase()==="covers") return;
+        if (!filename.toLowerCase().endsWith(".pdf") && _event!=="rename") return;
       }
+      this.options.dirty(repo.root,filename);
       this.scheduleScan(repo);
     };
     const onError = () => {
@@ -209,8 +211,7 @@ export class PdfRepo {
     const addWatcher = (dir: string, recursive: boolean) => {
       try {
         const watcher = fs.watch(dir, { recursive }, (event,name)=>{
-          if(isLive() && name?.toLowerCase().endsWith(".pdf"))this.options.dirty(repo.root,path.relative(repo.root,path.join(dir,name)));
-          onChange(event,name);
+          onChange(event,name ? path.relative(repo.root,path.join(dir,name)) : null);
         });
         watcher.on("error", onError);
         watchers.push(watcher);
@@ -288,7 +289,9 @@ export class PdfRepo {
       const changed=await this.options.reconcile(repo.root);
       if (this.current!==repo) throw Error(PDF_SCAN_SUPERSEDED);
       if (repo.indexVersion!==indexVersion) continue;
-      if (repo.fullRefresh || !repo.indexReady || changed) this.options.notify(repo.root);
+      // Catalog already published the committed delta. Only activation or
+      // manual refresh without file changes still needs a list notification.
+      if (!changed && (repo.fullRefresh || !repo.indexReady)) this.options.notify(repo.root);
       repo.indexReady=true;
       repo.fullRefresh=false;
       return {total:countPdfDocuments(repo.root),changed,complete:true};

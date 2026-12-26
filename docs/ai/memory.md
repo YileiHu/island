@@ -1,12 +1,10 @@
 # 项目记忆
 
-> 核对：2026-12-25
+> 核对：2026-12-26
 
 ## 1. 当前状态
 
-- 资料库 v5 代码已完成，旧组织兼容层已移除；DDL 删除 `library_pins` / `legacy_id` / `library_legacy`。v4→v5 仅由本机一次性脚本 `scripts/dev/migrate-v4-v5.mjs` 升级（需完全退出应用后按数据根执行），运行版不含迁移器。
-
-- v4.0.0（数据格式 v5），白板 v3，本机数据根已完成 v4→v5 迁移，UI 待手验。
+- ROOT_SCHEMA 为 7。本机正式和默认开发根已备份、升级和重开。白板 v3，UI 待手验。启动不执行旧版迁移。
 - 渲染层仅用 `window.desktop`。模型 `src/shared/models.ts`，DB 映射 `electron/database.ts`。
 - Markdown 落盘，markdown-it 阅读、CodeMirror 6 编辑、BlockSession 管块，frontmatter 只读。
 - 笔记/PDF/媒体库/白板共用 `GroupNavRow`、`LibraryBranch` 收藏集交互，唯一归属。
@@ -17,24 +15,33 @@
 ## 2. 活约束 / 硬坑
 
 - Electron 升级或重装依赖后 `npm run rebuild`。
+- 升级须比较新建库与实库的完整 DDL，含索引。见[排错](../guides/troubleshooting.md)。
 - Vite 5173 + `strictPort`，换端口白屏。
 - 浮层 max-height 取锚定侧余量。
 - 路径用 `pathKey`/`normalizePath`，Win/macOS 忽略大小写。
-- 笔记存真实 mtime 防重扫。
+- Catalog 保存真实 mtime，正文和标签在绑定事务内更新。
 - 冷启回日历，托盘重建传 `?restore-workspace=1`。
 - 仅托盘驻留时关菜单不退出。
 - 打包版才写 `app.setLoginItemSettings`，托盘用 `public/icon-16.png`。
 - React Flow 内联 `visibility`，白板标签用 `display:none`。
 - 区分侧栏与画布的 `CanvasGroup`。
 - 块编辑走 `BlockSession`/container spec，子编辑器直聚焦破坏选区恢复。
-- `LibraryRef` 仅 `note`/`canvas` 可读 `vaultPath`。
+- `LibraryRef` 使用库 ID 或固定模块。日记按日期定位，禁止加入公开库。
 - 新来源复用分组/弹窗/拖拽。
 - `npm run docs` 生成参考。设置元数据禁行注释。
 - 发布核对 `release/latest.yml` 和安装包名。
 
 ## 3. 最近决策
 
+- **D-344** [v7 合并升级](../architecture/data-model.md#合并升级安排)完成。公开库共用登记和刷新状态，媒体库独立。比对新建库完整 DDL 和实库摘要，启动错误见 profile 的 startup.log。
+
+- **D-343** [运行期布局](../architecture/data-model.md#合并升级安排)与通用设置分离。库导航用 ID，笔记和白板读写校验资源地址，密码会话仅限日记。该决策阶段暂保持 v6，随后由 D-344 统一升级到 v7。
+
+- **D-342** 第二阶段共用 Catalog 扫描和连接级临时视图。该阶段暂保持 v6，后续由 D-344 统一升级到 v7。命令回执保留，只有终态且无重放结果的文件意图按 90 天清理。
+
 - **D-339** 异常文件页来源状态：移除顶部「来源不可用或尚未核验」横幅与区块内通用 `RetryNotice`；不可用/未核验来源（离线、锁定、检查未完成、缺失笔记库、媒体库异常或未核验）改为左栏条目（尾部状态图标）+ 区块状态卡（`EmptyState size="card"` + `DataIssueIndicator` 图标 + 原因与建议），标题操作区给「重新检查此来源」/「前往设置」；私有笔记库不再误报；重查失败的 PDF/白板来源保留状态卡可重试；来源区块标题统一改用共享 `SectionHeading`（展示字体 + 菱形标 + 44px 基线，同养成/PDF/白板/媒体库），不再用与行相似的小字标题。
+
+- **D-340** 资料库命令回执跨重启保留：`library_operations` 不再在启动时删除已完成回执；`library:command` 先按 `datasetId + operationId + input_fingerprint` 回放精确结果，只有新命令才校验当前 `Catalog.session`，避免响应丢失后的重复执行。
 
 - **D-338** 异常文件页降噪：顶部仅全局总数，总览区块末尾加「查看该来源全部 N 项」下钻；单来源标题下显示来源根路径、行内省略归属；行改为「文件名 + 主异常原因（其余 +N、附修复提示）」与「相对路径 · 归属」两行；原因筛选按处理方向分组，无匹配显示当前筛选；重查结果移到顶部操作区旁约 8 秒后自动清除；详情按建议（`IssueHint`）、路径、候选、归属、事实排序；窄窗来源栏改为顶部 `ChipTabs`。
 
@@ -79,6 +86,8 @@
 - **D-301–305** 媒体共享弹窗/悬浮栏，记忆布局。
 - **D-299–300** ISGL 单层收藏集，空态直连，右键编辑，设置核验。
 - 更早决策见 [有效索引](decisions-index.md) 与 [归档](decisions-archive.md)。
+
+- **D-341** 笔记索引与 Catalog 资源身份统一：`notes.resource_id` 关联 `library_resources`，PDF 通过既有 `library_pdf_bindings` 暴露同一资源 ID；历史上 ROOT_SCHEMA 升至 6，随后由 D-344 完成 v6→v7 本机备份迁移。
 
 ## 4. 历史决策
 - 查[索引](decisions-index.md)，只搜[归档](decisions-archive.md)。

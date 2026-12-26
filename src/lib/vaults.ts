@@ -1,3 +1,4 @@
+import { refreshLayout } from "./api";
 import { useEffect, useState } from "react";
 import type { VaultEntry } from "../types";
 
@@ -17,6 +18,7 @@ export function writeVaultEntriesCache(vaults: VaultEntry[]): void {
 
 export async function persistVaultEntries(entries: VaultEntry[]): Promise<void> {
   await window.desktop.setSetting("vault_paths", JSON.stringify(entries));
+  await refreshLayout();
   writeVaultEntriesCache(entries);
   window.dispatchEvent(new CustomEvent("vaults-changed"));
 }

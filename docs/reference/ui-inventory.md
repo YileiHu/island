@@ -113,10 +113,10 @@
 
 | 文件 | 导出 |
 |---|---|
-| [api.ts](../../src/lib/api.ts) | `isPdfScanSuperseded`, `loadLibraryRoots`, `managedDiaryRoot`, `whiteboardsRoot` |
+| [api.ts](../../src/lib/api.ts) | `documentAddress`, `documentKey`, `isPdfScanSuperseded`, `libraryId`, `loadLibraryRoots`, `managedDiaryRoot`, `noteRoot`, `pdfRoot`, `refreshLayout`, `whiteboardsRoot` |
 | [assetUrl.ts](../../src/lib/assetUrl.ts) | `AssetContext`, `IMAGE_EXTS`, `assetSrc`, `bumpAssetEpoch`, `vaultFileUrl` |
 | [cardSize.ts](../../src/lib/canvas/cardSize.ts) | `cardSize`, `cardTypography`, `updateSizedNode` |
-| [clipboard.ts](../../src/lib/canvas/clipboard.ts) | `clearCanvasClipboard`, `readCanvasFragment`, `writeCanvasClipboard` |
+| [clipboard.ts](../../src/lib/canvas/clipboard.ts) | `readCanvasFragment`, `writeCanvasClipboard` |
 | [edgeGeometry.ts](../../src/lib/canvas/edgeGeometry.ts) | `dashPattern`, `edgeGeometry`, `endShape`, `measureEdge` |
 | [edgeRouting.ts](../../src/lib/canvas/edgeRouting.ts) | `Obstacle`, `avoidCards`, `manualRoute`, `moveCorner`, `quadraticMidpoint`, `stepPath` |
 | [events.ts](../../src/lib/canvas/events.ts) | `CANVAS_CHANGED_EVENT`, `CANVAS_SAVED_EVENT`, `CanvasChangeDetail`, `CanvasSavedDetail`, `notifyCanvasChanged`, `notifyCanvasSaved` |

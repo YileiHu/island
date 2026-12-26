@@ -1,3 +1,4 @@
+import { useSettings } from "../../lib/settings";
 import { DirectoryActions } from "./StorageOverview";
 import { useState } from "react";
 import {
@@ -15,7 +16,7 @@ import { useToast } from "../../lib/toast";
 import { useDiaryVault } from "../../lib/diaryVault";
 import { useVaultLock } from "../../lib/vaultLock";
 import { pathLeafName } from "../../lib/paths";
-import { FolderPathField, SettingBlock } from "./controls";
+import { FolderPathField, SettingBlock, SettingRow, Slider } from "./controls";
 
 interface Props {
   onSaved: () => void;
@@ -23,6 +24,7 @@ interface Props {
 
 export default function DiarySection({ onSaved }: Props) {
   const { t } = useT();
+  const { values, set } = useSettings();
   const showToast = useToast();
   const diary = useDiaryVault();
   const vaultLock = useVaultLock();
@@ -153,11 +155,15 @@ export default function DiarySection({ onSaved }: Props) {
         </SettingBlock>
       )}
 
+        <SettingRow label={t["private.lockAfter"]} description={t["private.lockAfterDesc"]}>
+          <Slider value={values.private_lock_minutes} min={1} max={120} step={1}
+            format={(v) => t["private.minutes"].replace("{count}", String(v))}
+            onChange={(v) => set("private_lock_minutes", v)} />
+        </SettingRow>
       <VaultPrivacyModal
         open={privacy !== null}
         mode={privacy?.mode ?? "makePrivate"}
         vaultName={privacy ? pathLeafName(privacy.path) : ""}
-        vaultPath={privacy?.path ?? ""}
         onClose={closePrivacy}
         onDone={handlePrivacyDone}
       />

@@ -23,12 +23,9 @@ final_tier TEXT CHECK (final_tier IN ('bronze','silver','gold','emerald','diamon
 
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT,
-vault_path TEXT NOT NULL DEFAULT '',
-path TEXT NOT NULL UNIQUE,
-title TEXT NOT NULL,
+resource_id TEXT NOT NULL UNIQUE REFERENCES library_resources(resource_id) ON DELETE CASCADE,
 content TEXT NOT NULL DEFAULT '',
-tags TEXT NOT NULL DEFAULT '',
-modified_at TEXT NOT NULL
+tags TEXT NOT NULL DEFAULT ''
 ```
 
 ### `mobile_task_receipts`
@@ -49,18 +46,11 @@ value TEXT NOT NULL DEFAULT ''
 
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT,
-repo_path TEXT NOT NULL,
-path TEXT NOT NULL UNIQUE,
-rel_path TEXT NOT NULL,
-title TEXT NOT NULL,
 page_count INTEGER,
-file_size INTEGER NOT NULL DEFAULT 0,
-modified_at TEXT NOT NULL,
 cover_path TEXT NOT NULL DEFAULT '',
 cover_version INTEGER NOT NULL DEFAULT 0,
 cover_custom INTEGER NOT NULL DEFAULT 0,
-cover_dirty INTEGER NOT NULL DEFAULT 0,
-added_at TEXT NOT NULL DEFAULT (datetime('now'))
+cover_dirty INTEGER NOT NULL DEFAULT 0
 ```
 
 ### `growth_domains`
@@ -264,7 +254,7 @@ digest TEXT NOT NULL
 ```sql
 repo_id TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('note','pdf','canvas')),
 role_key TEXT NOT NULL UNIQUE, active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
-organization_rev INTEGER NOT NULL DEFAULT 1, scan_generation INTEGER NOT NULL DEFAULT 0,
+organization_rev INTEGER NOT NULL DEFAULT 1,
 catalog_rev INTEGER NOT NULL DEFAULT 1, UNIQUE(repo_id,kind)
 ```
 
@@ -283,9 +273,9 @@ FOREIGN KEY(repo_id,kind) REFERENCES library_repositories(repo_id,kind)
 
 ```sql
 resource_id TEXT PRIMARY KEY NOT NULL, repo_id TEXT NOT NULL, relative_path TEXT NOT NULL, path_key TEXT NOT NULL,
-root_key TEXT, file_key TEXT, last_size INTEGER, last_mtime TEXT, content_sha256 TEXT, digest_rev INTEGER,
+root_key TEXT, file_key TEXT, content_sha256 TEXT, digest_rev INTEGER,
 availability TEXT NOT NULL CHECK(availability IN ('unknown','present','missing','unreadable','suspect')),
-verified_generation INTEGER, last_seen_at TEXT, UNIQUE(repo_id,path_key),
+UNIQUE(repo_id,path_key),
 FOREIGN KEY(repo_id,resource_id) REFERENCES library_resources(repo_id,resource_id)
 ```
 
@@ -340,11 +330,6 @@ source_version INTEGER NOT NULL, counts_json TEXT NOT NULL, mapping_digest TEXT 
 
 | 索引 | 表 | 列 |
 |---|---|---|
-| `idx_notes_modified` | `notes` | modified_at DESC |
-| `idx_pdf_documents_repo` | `pdf_documents` | repo_path |
-| `idx_pdf_documents_modified` | `pdf_documents` | modified_at DESC |
-| `idx_pdf_documents_repo_rel` | `pdf_documents` | repo_path, rel_path COLLATE NOCASE |
-| `idx_pdf_documents_repo_title` | `pdf_documents` | repo_path, title COLLATE NOCASE |
 | `idx_growth_capabilities_domain` | `growth_capabilities` | domain_id, sort_order |
 | `idx_growth_evidence_cap` | `growth_evidence` | capability_id, happened_on DESC |
 | `idx_growth_snapshots_cap` | `growth_snapshots` | capability_id, taken_at DESC |
@@ -358,7 +343,6 @@ source_version INTEGER NOT NULL, counts_json TEXT NOT NULL, mapping_digest TEXT 
 | `idx_growth_media_owner` | `growth_media` | owner_type, owner_id, sort_order |
 | `idx_growth_media_file` | `growth_media` | file |
 | `idx_growth_tasks_challenge` | `growth_tasks` | challenge_id |
-| `idx_notes_vault` | `notes` | vault_path |
 | `library_modified` | `library_resources` | repo_id,lifecycle,modified_at,resource_id |
 | `library_titles` | `library_resources` | repo_id,lifecycle,title COLLATE NOCASE,resource_id |
 | `library_identity` | `library_local_files` | repo_id,root_key,file_key |

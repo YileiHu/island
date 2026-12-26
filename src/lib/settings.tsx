@@ -92,8 +92,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const reset = useCallback(async () => {
-    const editable = SETTING_KEYS.filter(key => !["growth_diary_vault", "pdf_repo_path", "attachments_dir"].includes(key));
-    await Promise.all(editable.map(key => window.desktop.setSetting(key, serializeSetting(key, DEFAULT_SETTINGS[key]))));
+    await Promise.all(SETTING_KEYS.map(key => window.desktop.setSetting(key, serializeSetting(key, normalizeSetting(key, DEFAULT_SETTINGS[key])))));
     return refresh();
   }, [refresh]);
 

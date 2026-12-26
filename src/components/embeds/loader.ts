@@ -1,3 +1,4 @@
+import { documentAddress } from "../../lib/api";
 import { clearPreviewRequests } from "../../lib/objectPreviews";
 import { whiteboardsRoot } from "../../lib/api";
 import { parseCanvas, type CanvasDoc } from "../../lib/canvas/model";
@@ -101,7 +102,7 @@ export async function loadCanvasFile(file: ResolvedFileObject): Promise<EmbedLoa
   if (cached?.identity !== identity) {
     const promise = (async (): Promise<EmbedLoadResult> => {
       try {
-        const content = await window.desktop.readCanvas(file.path);
+        const content = await window.desktop.readCanvas(documentAddress(file.path));
         const parsed = parseCanvas(content.json);
         if (parsed.corrupt) return { status: "corrupt", unsupported: parsed.unsupported };
         return {

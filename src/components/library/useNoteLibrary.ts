@@ -5,7 +5,7 @@ import type { VaultEntry } from "../../types";
 import { useSettings } from "../../lib/settings";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { toRelativePath, useCollections } from "../useCollections";
-import { useVaultLock } from "../../lib/vaultLock";
+import { libraryId, noteRoot } from "../../lib/api";
 import { librarySelectionKey, readLibrarySelection, writeLibrarySelection } from "../../lib/librarySelection";
 import type { CollectionData } from "../collectionTypes";
 import type { NoteBrief, NoteListChanges } from "../../shared/models";
@@ -36,7 +36,6 @@ export function noteOwner(collections: CollectionData[], vaultPath: string, absP
 
 interface VaultSnapshot {
   path: string;
-  privateVault: boolean;
   notes: NoteBrief[];
   selectedId: string | null;
   query: string;
@@ -78,9 +77,7 @@ export function useNoteLibrary(
   catalog: ReturnType<typeof useCatalog>,
 ) {
   const { values: settings } = useSettings();
-  const { isPrivate, isLocked, epoch } = useVaultLock();
-  const privateVault = isPrivate(vaultPath);
-  const locked = isLocked(vaultPath);
+
   const key = normalizePath(vaultPath);
   const [stores, setStores] = useState<Snapshots>(() => new Map());
   const [vaultFailure, setVaultFailure] = useState<ReturnType<typeof readIssue>>("offline");
@@ -93,14 +90,14 @@ export function useNoteLibrary(
   const registered = useMemo(() => new Set(vaults.map(v => normalizePath(v.path))), [vaults]);
 
   // Navigation reads the target store during render. Only a cache miss needs
-  // the previous, read-only view, and private content never serves as fallback.
+  // the previous read-only view.
   const entry = stores.get(key);
-  const active = !locked && entry?.privateVault === privateVault ? entry : undefined;
+  const active = entry;
   const ready = !!active;
   const vaultError = !!key && failedVault === key;
   const previous = stores.get(lastKey);
-  const fallback = vaultPath && !locked && !vaultError && previous && !previous.privateVault
-    && registered.has(lastKey) && !isPrivate(previous.path) ? previous : undefined;
+  const fallback = vaultPath && !vaultError && previous
+    && registered.has(lastKey) ? previous : undefined;
   const view = active ?? fallback;
   const switching = !active && !!fallback;
   const shownVaultPath = view?.path ?? "";
@@ -110,7 +107,7 @@ export function useNoteLibrary(
   // The catalog owns collection trees and memberships for every active note
   // repo; the per-vault store only caches the note list and view state.
   const source = catalog.source("note", viewVaultPath);
-  const org = useCatalogOrganization(source, !!viewVaultPath && !locked, catalog.reload);
+  const org = useCatalogOrganization(source, !!viewVaultPath, catalog.reload);
   const collections = useMemo(
     () => source ? buildNoteCollections(source.nodes, org.rows) : emptyCollections,
     [source, source?.nodes, org.rows],
@@ -121,15 +118,14 @@ export function useNoteLibrary(
     ? selectedId : null;
   const searchQuery = selectedCollectionId || (active && requestedId !== undefined) ? "" : view?.query ?? "";
 
-  // Keep only the current private store. Revisit order, not watcher activity,
+  // Revisit order, not watcher activity,
   // determines eviction. Unfinished scans must rejoin main on the next visit.
   useLayoutEffect(() => {
     liveKey.current = key;
     setStores(prev => {
       const next = new Map(prev);
       for (const [id, store] of prev) {
-        if (!registered.has(id) || isLocked(store.path) || isPrivate(store.path) !== store.privateVault
-          || (id !== key && (store.privateVault || store.scanPending))) next.delete(id);
+        if (!registered.has(id) || (id !== key && store.scanPending)) next.delete(id);
       }
       const current = next.get(key);
       if (next.size === prev.size && next.size <= MAX_VAULTS && (!current || [...next.keys()][next.size - 1] === key)) {
@@ -143,7 +139,7 @@ export function useNoteLibrary(
       return next;
     });
     if (ready) setLastKey(key);
-  }, [key, ready, registered, isLocked, isPrivate]);
+  }, [key, ready, registered]);
 
   // A document in a different vault can be renamed without opening its
   // library. Main has already updated the index and the catalog binding.
@@ -167,8 +163,8 @@ export function useNoteLibrary(
   }, [dataVaultPath, setSelectedCollectionId]);
 
   const [loadingKey, setLoadingKey] = useState("");
-  const loadNotes = useCallback(async () => {
-    if (!vaultPath || locked) return;
+  const loadNotes = useCallback(async (initial = false) => {
+    if (!vaultPath) return;
     if (liveKey.current !== key) {
       invalidateInactive(vaultPath);
       return;
@@ -176,16 +172,17 @@ export function useNoteLibrary(
     const request = ++listRequest.current;
     setLoadingKey(key);
     try {
-      const notes = await window.desktop.getNoteList(vaultPath);
+      const notes = await window.desktop.getNoteList(libraryId(vaultPath));
       if (request === listRequest.current) {
         setStores(prev => updateVault(prev, key, store => ({ ...store, notes })));
       }
-    } catch {
+    } catch (error) {
+      if (initial && request === listRequest.current) throw error;
       // Keep the last usable list on a failed background refresh.
     } finally {
       if (request === listRequest.current) setLoadingKey("");
     }
-  }, [key, vaultPath, locked, invalidateInactive]);
+  }, [key, vaultPath, invalidateInactive]);
 
   const getActive = useEffectEvent(() => active);
   const getRequestedId = useEffectEvent(() => requestedId);
@@ -196,12 +193,12 @@ export function useNoteLibrary(
     listRequest.current++;
     setLoadingKey("");
     setFailedVault("");
-    if (!vaultPath || locked) return;
+    if (!vaultPath) return;
     async function read() {
       try {
         const finish = startLoad(cached ? "library.revalidate" : "library.summary");
         const [summary, remembered] = await Promise.all([
-          window.desktop.getVaultLibrarySummary(vaultPath, true),
+          window.desktop.getVaultLibrarySummary(libraryId(vaultPath)),
           cached || getRequestedId() !== undefined ? null : readLibrarySelection(librarySelectionKey("note", vaultPath)),
         ]);
         finish();
@@ -213,17 +210,15 @@ export function useNoteLibrary(
         setStores(prev => {
           const current = prev.get(key);
           if (!cached || !current) {
-            return new Map(prev).set(key, { path: vaultPath, privateVault, notes, selectedId, query: "", scanPending });
+            return new Map(prev).set(key, { path: vaultPath, notes, selectedId, query: "", scanPending });
           }
           // Never roll back watcher patches made during validation.
           const replaceNotes = unchanged && current.notes === cached.notes && !sameNotes(current.notes, notes);
           if (!replaceNotes && current.scanPending === scanPending) return prev;
           return new Map(prev).set(key, { ...current, scanPending, notes: replaceNotes ? notes : current.notes });
         });
-        if (scanPending) await window.desktop.setVaultPath(vaultPath);
-        if (cancelled) return;
         if (scanPending || (!cached && version !== updateVersion.current)) {
-          await loadNotes();
+          await loadNotes(scanPending);
           if (!cancelled) setStores(prev => updateVault(prev, key, store => ({ ...store, scanPending: false })));
         }
       } catch (error) {
@@ -238,12 +233,13 @@ export function useNoteLibrary(
     const timer = cached ? window.setTimeout(read, 450) : undefined;
     if (!cached) void read();
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [vaultPath, key, reloadKey, locked, privateVault, epoch, loadNotes]);
+  }, [vaultPath, key, reloadKey, loadNotes]);
 
-  const onUpdate = useEffectEvent((path: string, changes?: NoteListChanges) => {
+  const onUpdate = useEffectEvent((sourceId: string, changes?: NoteListChanges) => {
+    const path = noteRoot(sourceId);
+    if (!path) return;
     const id = normalizePath(path);
     if (id === key) {
-      if (locked) return;
       updateVersion.current++;
       if (!active || active.scanPending) return;
       if (!changes || loadingKey === key) { void loadNotes(); return; }
@@ -253,7 +249,7 @@ export function useNoteLibrary(
       return withoutVault(prev, id);
     });
   });
-  useEffect(() => window.desktop.onVaultUpdated((path, changes) => onUpdate(path, changes)), []);
+  useEffect(() => window.desktop.onVaultUpdated((sourceId, changes) => onUpdate(sourceId, changes)), []);
 
   // Search results are a projection. Never replace the complete store with
   // a filtered list, even when navigating away mid-query.
@@ -262,7 +258,7 @@ export function useNoteLibrary(
   const debouncedQuery = debounced?.key === key && input ? debounced.query : "";
   const notes = view?.notes || emptyNotes;
   const scanning = !!active?.scanPending;
-  const initialLoading = !!vaultPath && !locked && !vaultError && (!view || !orgLoaded || (scanning && !notes.length));
+  const initialLoading = !!vaultPath && !vaultError && (!view || !orgLoaded || (scanning && !notes.length));
   const collectionsApi = useCollections({
     vaultPath: viewVaultPath, dataVaultPath, notes, loadNotes, source, org,
     collections, selectedCollectionId, setSelectedCollectionId,
@@ -271,7 +267,7 @@ export function useNoteLibrary(
     [collections, viewVaultPath]);
 
   return {
-    vaultPath: viewVaultPath, notes, privateVault, locked, settings, scanning, switching,
+    vaultPath: viewVaultPath, notes, settings, scanning, switching,
     shownVaultPath, dataVaultPath, notesLoading: loadingKey === key,
     initialLoading, vaultError, vaultFailure, debouncedQuery, searchQuery, setSearchQuery, selectCollection,
     orgLoaded, invalidateInactive,

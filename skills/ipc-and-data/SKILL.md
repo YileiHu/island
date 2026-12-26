@@ -44,8 +44,8 @@ user-invocable: true
 
 ## D. vault 扫描 / watcher / sidecar
 
-- 扫描：`scanVaultIncremental`（mtime diff、批量读、标签提取）；保存笔记时写真实 mtime，避免重复扫描。
-- watcher：`watchVault` / `scheduleVaultScan` / `rescanAndNotify`；只推实际变化 `{ upserted, deleted }`；私密库不索引，嵌套私密根从父库排除。
+- 扫描：`Catalog.scan` 统一维护资源身份、文件事实和笔记派生索引；保存后由 Catalog 增量更新，避免重复遍历。
+- watcher：`watchVault` / `scheduleVaultScan` / `rescanAndNotify`；只推实际变化 `{ upserted, deleted }`；日记固定由专用 watcher 刷新，不进入 Catalog。
 - sidecar 统一用 `readSidecar` / `writeSidecar`（临时文件 + rename）；库根校验 `requireVaultRoot`；损坏按不存在处理并留 `.bak`；有版本时保留 `version` 并规范化。
 
 ## 不变量
@@ -53,11 +53,11 @@ user-invocable: true
 - 渲染层零 Node API；所有 DB 经 IPC。
 - 跨进程类型只在 `src/shared/models.ts`；不让 snake_case 泄漏。
 - 路径必须经过拥有者校验，不用字符串 `startsWith` 自己判断。
-- 私密库未解锁不读、不索引；解密数据不得写磁盘缓存。
+- 日记未解锁不读、不索引；解密数据不得写磁盘缓存。
 - 事件订阅必须可取消；生成物 `docs/reference/*` 不手改。
 
 ## 验证与收尾
 
 - 契约变化：`npm run docs` → `npm run docs:check`；收尾 `npm run verify`。
-- 手测：新通道错误路径有 toast；事件取消订阅后不再更新；已有根正常重开；外部增删文件后列表/搜索更新；私密库锁定/解锁；损坏 `.vault-meta` 不崩。
+- 手测：新通道错误路径有 toast；事件取消订阅后不再更新；已有根正常重开；外部增删文件后列表/搜索更新；日记锁定/解锁；损坏 `.vault-meta` 不崩。
 - 整块功能：更新 `docs/architecture/main-process.md` / `data-model.md`，并在 `docs/ai/memory.md`「最近决策」加一行；说明需要用户手测什么。

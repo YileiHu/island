@@ -48,7 +48,7 @@ export function useObjectController(source: {
   const [media, showMedia] = useState<{ items: MediaRef[]; index: number } | null>(null);
   const [locateMedia, setLocateMedia] = useState<MediaRef | null>(null);
   const relationScope = JSON.stringify([epoch, files.pdf.repoPath, state.diaryVaultPath,
-    files.vaults.map(v => [v.path, v.private])]);
+    files.vaults.map(v => v.path)]);
   // Menus and editor callbacks can outlive a render. Read only committed data,
   // and never reuse a callback after leaving its scope (even if the root returns).
   const scope = useMemo(() => Symbol(relationScope), [relationScope]);
@@ -210,12 +210,12 @@ export function useObjectController(source: {
     const { navigation, links } = menuSections(...args);
     return menuGroups(navigation, links);
   }
-  function isPrivateRoot(root: string) {
-    return lock.isPrivate(root) || files.vaults.some(v => v.private && normalizePath(v.path) === normalizePath(root));
+  function isDiaryRoot(root: string) {
+    return !!state.diaryVaultPath && normalizePath(root)===normalizePath(state.diaryVaultPath);
   }
   function openFile(tab: FileTab) {
     if (!current() || (tab.kind === "note" && tab.origin === "diary")) return;
-    if (tab.kind !== "pdf" && isPrivateRoot(tab.vaultPath)) {
+    if (tab.kind !== "pdf" && isDiaryRoot(tab.vaultPath)) {
       if (!lock.isLocked(tab.vaultPath)) openDoc(tab);
       return;
     }
@@ -265,7 +265,7 @@ export function useObjectController(source: {
   };
   return {
     openProperties, files, records, snapshot: source.data, tasks: source.tasks, media, showMedia, locateMedia, setLocateMedia,
-    isPrivateRoot, openFile, openDiary, recentRecord, recordMenu, taskMenu,
+    isDiaryRoot, openFile, openDiary, recentRecord, recordMenu, taskMenu,
     newTask: () => source.openNewTask(), today: source.today, diary: source.diary,
     relationScope, relations, showRelations, lookup, openTarget, referenceMenu, privateNavigation,
     link, copy, menu, menuSections, catalog, recentRecords, report,

@@ -1,5 +1,5 @@
-import type { LocalFileObjectRef } from "../../shared/models";
-import { whiteboardsRoot } from "../api";
+import type { DocumentAddress, LocalFileObjectRef } from "../../shared/models";
+import { whiteboardsRoot, libraryId, noteRoot, documentKey } from "../api";
 import type { SettingsTarget } from "../settingsNavigation";
 
 export type ModuleId = "growth" | "library";
@@ -10,6 +10,7 @@ export type PaneSide = "left" | "right";
 
 export interface NoteDocTab {
   fileRef?: LocalFileObjectRef;
+  address?: DocumentAddress;
   id: string;
   kind: "note";
   vaultPath: string;
@@ -22,6 +23,7 @@ export interface NoteDocTab {
 
 export interface PdfDocTab {
   fileRef?: LocalFileObjectRef;
+  address?: DocumentAddress;
   id: string;
   kind: "pdf";
   repoPath: string;
@@ -31,6 +33,7 @@ export interface PdfDocTab {
 
 export interface CanvasDocTab {
   fileRef?: LocalFileObjectRef;
+  address?: DocumentAddress;
   id: string;
   kind: "canvas";
   vaultPath: string;
@@ -84,14 +87,14 @@ export interface PaneProps<T extends WorkspaceTab> {
 
 export type LibraryRef =
   | { kind: "gallery"; issuesFor?: string }
-  | { kind: "note"; vaultPath: string }
-  | { kind: "canvas"; vaultPath: string }
-  | { kind: "pdf"; repoPath: string }
+  | { kind: "note"; id: string }
+  | { kind: "canvas" }
+  | { kind: "pdf" }
 ;
 
 /** The note vault a library source is rooted at; "" for path-less sources. */
 export function libraryVaultPath(library: LibraryRef): string {
-  return library.kind === "note" ? library.vaultPath : "";
+  return library.kind === "note" ? noteRoot(library.id) : "";
 }
 
 export interface SplitState {
@@ -122,15 +125,15 @@ export function focusedWorkspaceTab({ activeId, split, tabs }: WorkspaceState) {
 }
 
 export function noteDocId(notePath: string): string {
-  return `note::${normalizePath(notePath)}`;
+  return `note::${documentKey(notePath)}`;
 }
 
 export function pdfDocId(repoPath: string, relPath: string): string {
-  return `pdf::${normalizePath(repoPath)}::${normalizePath(relPath)}`;
+  return `pdf::${libraryId(repoPath)}::${normalizePath(relPath)}`;
 }
 
 export function canvasDocId(canvasPath: string): string {
-  return `canvas::${normalizePath(canvasPath)}`;
+  return `canvas::${documentKey(canvasPath)}`;
 }
 
 export function makeNoteDoc(
@@ -156,7 +159,7 @@ export function initialWorkspaceState(): WorkspaceState {
     tabs: [],
     activeId: null,
     split: null,
-    library: { kind: "note", vaultPath: "" },
+    library: { kind: "note", id: "" },
     hydrated: false,
     diaryVaultPath: "",
   };

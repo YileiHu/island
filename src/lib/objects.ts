@@ -39,7 +39,7 @@ export function fileTab(file: ResolvedFileObject): FileTab {
   const { root, path, title, kind } = file;
   const tab = kind === "pdf" ? makePdfDoc(root, toRelativePath(path, root), title)
     : kind === "note" ? makeNoteDoc(root, path, title) : makeCanvasDoc(root, path, title);
-  return { ...tab, fileRef: file.ref };
+  return { ...tab, fileRef: file.ref, address:file.address };
 }
 
 function catalogContent(item: Parameters<typeof recordFields>[0]) {

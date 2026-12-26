@@ -1,3 +1,5 @@
+import { documentAddress } from "../../lib/api";
+import { libraryId } from "../../lib/api";
 import {useCatalogRows} from "./useCatalog";
 import {useIssueDialogs} from "./CatalogIssues";
 import DataIssueIndicator from "../DataIssueIndicator";
@@ -119,7 +121,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const [showNewNoteModal, setShowNewNoteModal] = useState(false);
   const { catalog,command, consumed, library } = useLibraryData();
   useEffect(() => {
-    if (command?.op !== "note" || library.kind !== "note" || lib.dataVaultPath !== library.vaultPath) return;
+    if (command?.op !== "note" || library.kind !== "note" || libraryId(lib.dataVaultPath) !== library.id) return;
     consumed();
     if (command.id && lib.selectedCollectionId !== command.id) {
       showToast(t["sidebar.unavailable"], "error");
@@ -141,7 +143,6 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const {
     vaultPath,
     notes,
-    privateVault,
     scanning,
     switching,
     notesLoading,
@@ -279,7 +280,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     let result: Awaited<ReturnType<typeof window.desktop.renameNote>>;
     try {
       if (!await flushTab(noteDocId(oldPath))) return;
-      result = await window.desktop.renameNote(vaultPath, oldPath, newTitle);
+      result = await window.desktop.renameNote(documentAddress(oldPath), newTitle);
     } catch {
       showToast(t["vault.renameFailed"], "error");
       setRenameNoteTarget(null);
@@ -390,7 +391,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   };
 
   const title = selectedCollection ? selectedCollection.name : vaultName;
-  const showSearch = !selectedCollection && !privateVault;
+  const showSearch = !selectedCollection;
   const count = selectedCollection ? totalCollectionNotes : page.total;
 
   const toolbar = useMemo<ToolbarContribution>(() => ({

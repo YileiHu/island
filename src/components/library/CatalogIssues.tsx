@@ -670,8 +670,8 @@ export default function CatalogIssues() {
       ?? labels[source.kind],[vaults,labels.canvas,labels.pdf,labels.note]);
   const sourceIcon=(source:CatalogSource)=>librarySourceIcon(source.kind,
     source.kind==="note"?vaults.find(v=>normalizePath(v.path)===normalizePath(source.root))?.icon:undefined);
-  // Private vaults never enter the library catalog, so they are not a failed source.
-  const missingVaults=vaults.filter(v=>!v.private && !catalog.source("note",v.path));
+  // The diary never enters the library catalog, so they are not a failed source.
+  const missingVaults=vaults.filter(v=>!catalog.source("note",v.path));
   const galleryIssue=gallery.state?.issue;
   const galleryUnverified=galleryReady && !gallery.state?.lastVerification;
   const entries:SourceEntry[]=[];

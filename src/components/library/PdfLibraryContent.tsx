@@ -315,7 +315,7 @@ export default function PdfLibraryContent({
           <Button
             variant="ghost"
             size="icon-sm"
-            onClick={() => { void window.desktop.openPdfRepo(pdf.repoPath); }}
+            onClick={() => { void window.desktop.openPdfRepo(); }}
             title={t["pdf.openRepo"]}
           >
             <FolderOpen size={16} />

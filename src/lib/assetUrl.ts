@@ -13,7 +13,7 @@ export interface AssetContext {
 
 export const IMAGE_EXTS = /\.(png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i;
 
-// Bumped whenever a private vault locks/unlocks. Chromium may still hold
+// Bumped whenever the diary locks/unlocks. Chromium may still hold
 // decrypted images from before the lock, so every rebuild gets a fresh URL.
 let assetEpoch = 0;
 

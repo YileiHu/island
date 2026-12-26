@@ -116,8 +116,8 @@ function Reference({ node, source = "", editor, boardUri }: {
   const [failedToken, setFailedToken] = useState<string>();
   const [file, setFile] = useState<{ title: string; path: string; root: string; excerpt?: string; preview?: EmbedLoadResult } | null>();
   const { relationScope } = actions;
-  const latest = useRef(actions.isPrivateRoot);
-  latest.current = actions.isPrivateRoot;
+  const latest = useRef(actions.isDiaryRoot);
+  latest.current = actions.isDiaryRoot;
   useEffect(() => {
     const target = ref;
     if ("uid" in target || target.kind === "media") return;

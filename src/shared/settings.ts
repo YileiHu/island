@@ -60,7 +60,6 @@ export interface AppSettings {
   // Only meaningful with auto_launch: start with no main window, tray only.
   auto_launch_hidden: boolean;
   private_lock_minutes: number;
-  attachments_dir: string;
   autosave_delay: number;
   default_view: "read" | "edit";
   indent_width: number;
@@ -70,12 +69,6 @@ export interface AppSettings {
   content_width: number;
   show_frontmatter: boolean;
   search_result_limit: number;
-  pdf_repo_path: string;
-  /**
-   * Dedicated private store for daily diary Markdown files. It is not part of
-   * `vault_paths` and never enters the note index or the library.
-   */
-  growth_diary_vault: string;
   mobile_sync_enabled: boolean;
   pdf_default_sort: "title" | "added" | "modified" | "pages";
   pdf_default_zoom: number;
@@ -118,7 +111,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   auto_launch: false,
   auto_launch_hidden: true,
   private_lock_minutes: 10,
-  attachments_dir: "attachments",
   autosave_delay: 1000,
   default_view: "read",
   indent_width: 4,
@@ -128,8 +120,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   content_width: 750,
   show_frontmatter: true,
   search_result_limit: 200,
-  pdf_repo_path: "",
-  growth_diary_vault: "",
   mobile_sync_enabled: false,
   pdf_default_sort: "title",
   pdf_default_zoom: 50,
@@ -188,7 +178,6 @@ export const SETTING_META: Record<SettingKey, SettingMeta> = {
   auto_launch: { kind: "boolean" },
   auto_launch_hidden: { kind: "boolean" },
   private_lock_minutes: { kind: "number", range: { min: 1, max: 120, step: 1 } },
-  attachments_dir: { kind: "string" },
   autosave_delay: { kind: "number", range: { min: 300, max: 3000, step: 100 } },
   default_view: { kind: "enum", options: ["read", "edit"] },
   indent_width: { kind: "number", range: { min: 2, max: 8, step: 2 } },
@@ -198,8 +187,6 @@ export const SETTING_META: Record<SettingKey, SettingMeta> = {
   content_width: { kind: "number", range: { min: 560, max: 1000, step: 20 } },
   show_frontmatter: { kind: "boolean" },
   search_result_limit: { kind: "number", range: { min: 50, max: 1000, step: 50 } },
-  pdf_repo_path: { kind: "string" },
-  growth_diary_vault: { kind: "string" },
   mobile_sync_enabled: { kind: "boolean" },
   pdf_default_sort: { kind: "enum", options: ["title", "added", "modified", "pages"] },
   pdf_default_zoom: { kind: "number", range: { min: 10, max: 200, step: 10 } },

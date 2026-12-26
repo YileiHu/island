@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizePath } from "../../lib/paths";
-import { isPdfScanSuperseded } from "../../lib/api";
+import { isPdfScanSuperseded, libraryId } from "../../lib/api";
 import type { PdfDocument, PdfListChanges } from "../../shared/models";
 
 export function usePdfLibrary(active: boolean) {
@@ -55,8 +55,9 @@ export function usePdfLibrary(active: boolean) {
 
   // Watcher pushes carry a patch; anything else (repo switch, manual rescan)
   // still gets the full list.
-  const applyChanges = useCallback((repo: string, changes: PdfListChanges) => {
-    if (normalizePath(repo) !== normalizePath(repoPath)) return;
+  const applyChanges = useCallback((sourceId: string, changes: PdfListChanges) => {
+    const expectedSourceId = libraryId(repoPath) || "pdf";
+    if (sourceId !== expectedSourceId) return;
     setDocuments((prev) => {
       const byPath = new Map(prev.map((doc) => [doc.path, doc]));
       for (const deleted of changes.deleted) byPath.delete(deleted);
@@ -66,8 +67,8 @@ export function usePdfLibrary(active: boolean) {
   }, [repoPath]);
 
   useEffect(
-    () => window.desktop.onPdfUpdated((repo, changes) => {
-      if (changes) applyChanges(repo, changes);
+    () => window.desktop.onPdfUpdated((sourceId, changes) => {
+      if (changes) applyChanges(sourceId, changes);
       else void load();
     }),
     [applyChanges, load],

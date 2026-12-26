@@ -1,3 +1,4 @@
+import { libraryId } from "../../lib/api";
 import {useCatalogActions} from "./useCatalog";
 import type { CatalogNode, GalleryCategory } from "../../shared/models";
 import { draggedObject } from "../../lib/objectLinks";
@@ -10,12 +11,11 @@ import { useToast } from "../../lib/toast";
 import { changeSidebar, useSidebarAction } from "../../lib/sidebarState";
 import { menuGroups } from "../../lib/menuGroups";
 import type { MenuItem } from "../ContextMenu";
-import { ChevronsDownUp, ChevronsUpDown, FilePlus2, FolderOpen, FolderPlus, Plus, RefreshCw, Settings, Upload, ChevronRight, Layers, Lock, LockOpen, FileQuestion } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, FilePlus2, FolderOpen, FolderPlus, Plus, RefreshCw, Settings, Upload, ChevronRight, Layers, FileQuestion } from "lucide-react";
 import { sortableInsertion } from "../../lib/sortableInsertion";
 import { useDndContext, useDroppable } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { useT } from "../../i18n";
-import { useVaultLock } from "../../lib/vaultLock";
 import { CollectionIcon } from "../../lib/collectionIcons";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useVaultIconPicker } from "../../lib/useIconPicker";
@@ -108,7 +108,6 @@ function useLibraryMenu() {
   const { t } = useT();
   const { openDoc } = useWorkspace();
   const { request, imports, pdf, gallery } = useLibraryData();
-  const lock = useVaultLock();
   const items = useImportItems();
   const settings = (anchor?: string): MenuItem => ({
     label: t["nav.settings"], icon: <Settings size={14} />,
@@ -117,9 +116,7 @@ function useLibraryMenu() {
   const newNote = (vault: VaultEntry, id?: string): MenuItem => ({
     label: t["vault.newNote"], icon: <FilePlus2 size={14} />,
     onClick: () => {
-      const create = () => request({ kind: "note", vaultPath: vault.path }, { op: "note", id });
-      if (lock.isLocked(vault.path)) lock.requestUnlock(vault.path, create, vault.name);
-      else create();
+      request({ kind: "note", id: libraryId(vault.path) }, { op: "note", id });
     },
   });
   const importItem = (media: boolean, target?: { id: string; name: string }): MenuItem[] => {
@@ -153,7 +150,6 @@ function LibraryBranch({
   const toast = useToast();
   const { catalog,note, pdf, pdfCols, gallery, canvas, visitLibrary, pendingVisit, library, command, consumed, request, imports, viewingIssues } = useLibraryData();
   const { setLibrary, showModule } = useWorkspace();
-  const vaultLock = useVaultLock();
   const { onContextMenu } = useContextMenu();
   const path = vault?.path ?? "";
   const isGallery = source.kind === "gallery";
@@ -166,7 +162,7 @@ function LibraryBranch({
   const [mediaOver, setMediaOver] = useState<string>();
   const SourceIcon = LIBRARY_SOURCES[source.kind].icon;
   const label = vault ? vault.name : t[LIBRARY_SOURCES[source.kind].labelKey];
-  const key = "ui_sidebar_open_" + (vault ? "note:" + normalizePath(path) : source.kind);
+  const key = "ui_sidebar_open_" + (vault ? "note:" + libraryId(path) : source.kind);
   const [expanded, setExpanded] = useState(() => {
     const saved = localStorage.getItem(key);
     return saved === null ? selected : saved === "1";
@@ -179,11 +175,9 @@ function LibraryBranch({
   const [creating, setCreating] = useState(false);
   const gallerySession = isGallery ? gallery.session : undefined;
   useEffect(() => { setCreating(false); }, [gallerySession]);
-  const locked = !!vault && vaultLock.isLocked(path);
-  const privateVault = !!vault && vaultLock.isPrivate(path);
-  const live = !!vault && !locked && normalizePath(note.dataVaultPath) === normalizePath(path)
-    && (library.kind !== "note" || normalizePath(library.vaultPath) === normalizePath(path));
-  const previewSource = vault && !live && !locked ? catalog.source("note", vault.path) : undefined;
+  const live = !!vault && normalizePath(note.dataVaultPath) === normalizePath(path)
+    && (library.kind !== "note" || library.id === libraryId(path));
+  const previewSource = vault && !live ? catalog.source("note", vault.path) : undefined;
   const preview = usePreviewCollections(previewSource, "note", !!documentPath, catalog.reload);
   const editable = vault ? live : isCanvas ? !!canvasSource : store.loaded;
   const { active } = useDndContext();
@@ -209,7 +203,7 @@ function LibraryBranch({
   }, [isGallery, overHeading, mediaOver]);
   // Keep the gallery's "All media" child visible before a gallery is
   // connected. It opens the connection empty state in the main pane.
-  const expandable = !locked && (isCanvas || !!vault || (isGallery ? true : pdf.repoExists));
+  const expandable = (isCanvas || !!vault || (isGallery ? true : pdf.repoExists));
   const open = expandable && (expanded || (peek && dragging));
   const toggle = (next: boolean) => {
     localStorage.setItem(key, next ? "1" : "0");
@@ -248,7 +242,7 @@ function LibraryBranch({
   }, [editable]);
 
   const summary = vault ? catalog.source("note", vault.path) : isCanvas ? canvasSource : catalog.source("pdf");
-  const notes = live ? note.collections : locked ? null : preview.collections;
+  const notes = live ? note.collections : preview.collections;
   const projected = useMemo(() => vault ? toNoteCollectionGroups(notes ?? [])
     : isCanvas ? toCanvasCollectionGroups(canvasSource?.nodes ?? [])
     : isGallery ? gallery.collections.map(item => ({ ...item, source: item }))
@@ -262,13 +256,13 @@ function LibraryBranch({
   // permissions tied to the loaded store, independently of that highlight.
   const targetPath = documentPath ?? (selected ? pendingVisit?.documentPath : undefined);
   const current = useMemo(() => {
-    if (!selected || locked) return null;
+    if (!selected) return null;
     if (isCanvas) return groups.find(group => group.id === catalog.canvasId) ?? null;
     if (targetPath) return vault ? noteOwner(notes ?? [], path, targetPath) : pdfCols.findCollectionForPath(targetPath);
     if (pendingVisit) return groups.find(group => group.id === pendingVisit.collectionId) ?? null;
     if (!vault) return store.selected;
     return live ? note.selectedCollection : null;
-  }, [selected, locked, isCanvas, catalog.canvasId, targetPath, pendingVisit, groups, vault, notes, path, live, note.selectedCollection, store.selected, pdfCols]);
+  }, [selected, isCanvas, catalog.canvasId, targetPath, pendingVisit, groups, vault, notes, path, live, note.selectedCollection, store.selected, pdfCols]);
   const ready = vault ? !!notes : isCanvas ? !!canvasSource : isGallery ? !!gallery.state : store.loaded;
   const childSelected = selected && open && ready && (editable || !!documentPath || !!pendingVisit
     || (isGallery && !gallery.session && !current));
@@ -276,11 +270,6 @@ function LibraryBranch({
   // Do not briefly paint the parent while waiting for that child.
   const waiting = open && !documentPath && !editable && !failed && !(vault && note.vaultError);
   const add = open && editable;
-  const lockAction = locked ? t["private.unlock"] : t["private.lockNow"];
-  const changeLock = () => {
-    if (locked) vaultLock.requestUnlock(path, undefined, label);
-    else void vaultLock.lock(path);
-  };
   const newBoard = (target?: string): MenuItem => ({
     label: t["canvas.new"], icon: <Plus size={14} />,
     onClick: () => {
@@ -288,7 +277,7 @@ function LibraryBranch({
         catalog.closeIssues();
         catalog.setCollection(target);
       }
-      request({ kind: "canvas", vaultPath: whiteboardsRoot }, { op: "board", id: target });
+      request({ kind: "canvas" }, { op: "board", id: target });
     },
   });
   const createItems = (target?: { id: string; name: string }) => vault
@@ -305,7 +294,7 @@ function LibraryBranch({
   const refresh = async () => {
     try {
       if (vault) {
-        await window.desktop.setVaultPath(path, true);
+        await window.desktop.catalogRecheck(libraryId(path));
         if (!live) retry();
       } else if (isCanvas) { void canvas.refresh(); catalog.reload(); }
       else if (isGallery) { toggle(true); gallery.retry(); }
@@ -322,14 +311,12 @@ function LibraryBranch({
     tools.push({ label: t["sidebar.refresh"], icon: <RefreshCw size={14} />, onClick: refresh });
   } else if (expandable && (!isGallery || gallery.session)) {
     tools.push({ label: t[isGallery ? "sidebar.refresh" : "pdf.rescan"], icon: <RefreshCw size={14} />, onClick: refresh });
-    if (!isGallery && !privateVault) tools.push({ label: t["pdf.showInFolder"], icon: <FolderOpen size={14} />,
-      onClick: () => void (vault ? window.desktop.showItemInFolder(path) : window.desktop.openPdfRepo(pdf.repoPath))
+    if (!isGallery) tools.push({ label: t["pdf.showInFolder"], icon: <FolderOpen size={14} />,
+      onClick: () => void (vault ? window.desktop.showItemInFolder(path) : window.desktop.openPdfRepo())
         .catch(() => toast(t["common.actionFailed"], "error")) });
   }
   tools.push(isCanvas ? settings() : settings(vault ? "settings-notes" : isGallery ? "settings-gallery" : "settings-pdf"));
-  const lockItem = { label: lockAction, icon: locked ? <LockOpen size={14} /> : <Lock size={14} />, onClick: changeLock };
-  const menu = menuGroups(locked ? [lockItem] : create, vault ? [vaultIcons.itemFor(vault)] : [], tools,
-    privateVault && !locked ? [lockItem] : []);
+  const menu = menuGroups(create, vault ? [vaultIcons.itemFor(vault)] : [], tools);
   const navigate = (id?: string | null) => {
     if (selected && !documentPath && (id === undefined || id === (current?.id ?? null))) {
       scrollPageToTop("library");
@@ -368,7 +355,7 @@ function LibraryBranch({
       void gallery.mutate({ op: "batch", ids: [ref.assetId], change: { kind: "move", category: id } });
     },
   });
-  const actionCount = Number(add) + Number(privateVault);
+  const actionCount = Number(add);
   const allCount = isGallery ? gallery.total : summary?.count;
   const expandLabel = t[open ? "relations.collapseGroup" : "relations.expandGroup"] + " · " + label;
   return (
@@ -389,12 +376,11 @@ function LibraryBranch({
           title={vault ? `${label}\n${path}` : label}
           active={selected && !childSelected && !waiting}
           parentActive={childSelected || (selected && waiting)}
-          trailing={!open && !locked && selected && current
+          trailing={!open && selected && current
             ? <span className="block max-w-[clamp(0px,100cqw-136px,64px)] truncate" data-tooltip={current.name}>{current.name}</span>
             : !open && !vault ? allCount : undefined}
           onClick={() => {
-            if (locked) vaultLock.requestUnlock(path, () => navigate(), label);
-            else navigate();
+            navigate();
           }}
         />
         {expandable && (
@@ -413,12 +399,6 @@ function LibraryBranch({
                 <SectionAddButton label={vault || isGallery ? t["collections.new"] : t["pdf.newCollection"]}
                   onClick={() => setCreating(true)} />
               </div>
-            )}
-            {privateVault && (
-              <Button variant="ghost" size="icon-xs" title={lockAction} aria-label={lockAction + " · " + label}
-                onClick={changeLock}>
-                {locked ? <Lock size={14} /> : <LockOpen size={14} />}
-              </Button>
             )}
           </div>
         )}
@@ -549,15 +529,14 @@ export default function LibrarySidebar({ active }: { active: boolean }) {
   const { state, setLibrary, showModule } = useWorkspace();
   const { catalog, gallery, vaults, library, pdf, note, pdfCols, request } = useLibraryData();
   const { settings, newNote, importItem } = useLibraryMenu();
-  const vaultLock = useVaultLock();
   const issues = catalog.sources.reduce((sum, s) => sum + s.issues, 0) + (gallery.state?.issueCount ?? 0);
   const newBoardItem: MenuItem = {
     label: t["canvas.new"], icon: <Plus size={14} />,
-    onClick: () => request({ kind: "canvas", vaultPath: whiteboardsRoot }, { op: "board" }),
+    onClick: () => request({ kind: "canvas" }, { op: "board" }),
   };
   const notes = vaults.length <= 1 ? vaults.map(item => newNote(item)) : [{
     label: t["vault.newNote"], icon: <FilePlus2 size={14} />,
-    children: vaults.map(item => ({ label: item.name, icon: vaultLock.isLocked(item.path) ? <Lock size={14} /> : undefined,
+    children: vaults.map(item => ({ label: item.name,
       onClick: newNote(item).onClick })),
   }];
   const menu = menuGroups([...notes, newBoardItem, ...importItem(false), ...importItem(true)], [
@@ -579,16 +558,16 @@ export default function LibrarySidebar({ active }: { active: boolean }) {
         {(issues>0 || catalog.showIssues) && <NavItem className="h-8 !pl-6" leading={<FileQuestion size={16} aria-hidden/>}
           label={t["catalog.issues"]} trailing={issues} active={active && catalog.showIssues}
           onClick={()=>{showModule("library",()=>{setLibrary(library);catalog.openIssues();});}}/>}
-        <LibraryBranch {...dialogs} vaultIcons={vaultIcons} source={{ kind: "canvas", vaultPath: whiteboardsRoot }}
+        <LibraryBranch {...dialogs} vaultIcons={vaultIcons} source={{ kind: "canvas" }}
           selected={active && !catalog.showIssues && source.kind === "canvas"} />
         <LibraryBranch {...dialogs} vaultIcons={vaultIcons} source={{ kind: "gallery" }}
           selected={active && !catalog.showIssues && source.kind === "gallery"} />
         <LibraryBranch key={pdf.repoPath} {...dialogs} vaultIcons={vaultIcons}
-          source={{ kind: "pdf", repoPath: pdf.repoPath }} selected={active && !catalog.showIssues && source.kind === "pdf"}
+          source={{ kind: "pdf" }} selected={active && !catalog.showIssues && source.kind === "pdf"}
           documentPath={source.kind === "pdf" ? doc?.itemPath : undefined} />
         {vaults.map(item => (
           <LibraryBranch key={item.path} {...dialogs} vaultIcons={vaultIcons} vault={item}
-            source={{ kind: "note", vaultPath: item.path }} selected={active && !catalog.showIssues && vault === item}
+            source={{ kind: "note", id: libraryId(item.path) }} selected={active && !catalog.showIssues && vault === item}
             documentPath={vault === item ? doc?.itemPath : undefined} />
         ))}
       </SidebarNavigation>

@@ -10,7 +10,7 @@ import { pathKey } from "../paths";
 export interface Repository extends CollectionScope { repoId: string; prefix: string }
 export interface Observation {
   relative: string; key: string; fileKey: string | null; size: number;
-  modified: string; sha: string;
+  modified: string; sha: string; content?: string;
 }
 export const relativeKey = (name: string) => process.platform === "linux" ? name : name.toLowerCase();
 export const fileTitle = (name: string) => path.basename(name, path.extname(name));
@@ -60,22 +60,30 @@ export function publicFile(repo: Repository, relative: string) {
   return file;
 }
 
-export async function bytesDigest(file: string,signal?:AbortSignal) {
+// Keep only changed Markdown text. PDFs and boards always stream through the hash.
+export async function readResource(file: string, kind?: Repository["kind"], signal?: AbortSignal, indexedSha?: string) {
   signal?.throwIfAborted();
   const handle = await fs.promises.open(file,"r");
   try {
     const start = await handle.stat({bigint:true});
     if (!start.isFile() || start.nlink !== 1n) throw Error("ROOT_LINK");
     const hash = createHash("sha256");
-    for await (const part of handle.createReadStream({autoClose:false})) {signal?.throwIfAborted();hash.update(part);}
+    const chunks: Buffer[] | undefined = kind==="note" ? [] : undefined;
+    for await (const part of handle.createReadStream({autoClose:false})) {
+      signal?.throwIfAborted();
+      hash.update(part);
+      chunks?.push(part);
+    }
     const end = await fs.promises.lstat(file,{bigint:true});
     if (end.ino !== start.ino || end.dev !== start.dev || end.size !== start.size ||
         end.mtimeNs !== start.mtimeNs || end.ctimeNs !== start.ctimeNs) throw Error("STALE_SCAN");
-    return hash.digest("hex");
+    const sha = hash.digest("hex");
+    return { sha, content: chunks && sha !== indexedSha ? Buffer.concat(chunks).toString("utf8") : undefined };
   } finally { await handle.close(); }
 }
 
-export async function enumerate(repo: Repository, cached?: (entry: Observation) => string | undefined, signal?:AbortSignal) {
+export async function enumerate(repo: Repository,
+  cache: (entry: Observation) => {digest?: string; indexedSha?: string}, signal?:AbortSignal) {
   const files = new Map<string,Observation>();
   const rootKey = physicalId(repo.root,true);
   const paths = new RootPaths(repo.root);
@@ -95,7 +103,9 @@ export async function enumerate(repo: Repository, cached?: (entry: Observation) 
       if (files.has(key)) throw Error("PATH_COLLISION");
       const stat = await fs.promises.lstat(file);
       const row: Observation = {key,relative,fileKey:physicalId(file),size:stat.size,modified:stat.mtime.toISOString(),sha:""};
-      row.sha = cached?.(row) || await bytesDigest(file,signal);
+      const {digest,indexedSha} = cache(row);
+      if (digest) row.sha = digest;
+      else Object.assign(row, await readResource(file,repo.kind,signal,indexedSha));
       const end=await fs.promises.lstat(file);
       if (!stat.isFile() || !row.fileKey || physicalId(file)!==row.fileKey ||
           end.size!==stat.size || end.mtimeMs!==stat.mtimeMs || end.ctimeMs!==stat.ctimeMs) throw Error("STALE_SCAN");

@@ -7,8 +7,8 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**151**（invoke 136 / event 15）
-- main 处理器：**136**
+- Renderer 方法：**147**（invoke 132 / event 15）
+- main 处理器：**132**
 - main 推送事件：**15**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
@@ -47,60 +47,56 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
-| `setVaultPath` | `vault:set-path` | renderer → main | vaultPath: string, refresh?: boolean | ✓ |
-| `unwatchVault` | `vault:unwatch-path` | renderer → main | vaultPath: string | ✓ |
-| `getNoteList` | `vault:list-brief` | renderer → main | vaultPath: string | ✓ |
+| `getNoteList` | `vault:list-brief` | renderer → main | repoId: string | ✓ |
 | `onRelationsChanged` | `objects:relations-changed` | main → renderer | callback: () => void | — |
 | `objectRelations` | `objects:relations` | renderer → main | target: ObjectTarget, rebuild: boolean | ✓ |
 | `relateObjects` | `objects:relate` | renderer → main | a: string, b: string, remove: boolean | ✓ |
 | `copyObjectLink` | `objects:copy-link` | renderer → main | location: FileObjectLocation, ref?: LocalFileObjectRef | ✓ |
 | `followObjectLink` | `objects:follow-link` | renderer → main | ref: PortableFileObjectRef | ✓ |
 | `resolveFileObject` | `objects:resolve-file` | renderer → main | location: FileObjectLocation, ref?: LocalFileObjectRef | ✓ |
-| `restoreVaultFiles` | `vault:restore-files` | renderer → main | vaultPath: string, paths: string[] | ✓ |
-| `getVaultLibrarySummary` | `vault:library-summary` | renderer → main | vaultPath: string, indexFirst = false | ✓ |
-| `searchNotes` | `vault:search` | renderer → main | vaultPath: string, query: string | ✓ |
+| `restoreVaultFiles` | `vault:restore-files` | renderer → main | files: DocumentAddress[] | ✓ |
+| `getVaultLibrarySummary` | `vault:library-summary` | renderer → main | repoId: string | ✓ |
 | `searchFiles` | `vault:search-files` | renderer → main | request: GlobalFileQuery | ✓ |
 | `readImagePreviewSource` | `vault:read-image-preview-source` | renderer → main | src: string | ✓ |
-| `preloadFile` | `vault:preload-file` | renderer → main | file: string | ✓ |
-| `readNote` | `vault:read-note` | renderer → main | notePath: string | ✓ |
-| `saveNote` | `vault:save-note` | renderer → main | notePath: string, content: string, expectedDiaryRevision?: string, libraryRevision?:string | ✓ |
+| `preloadFile` | `vault:preload-file` | renderer → main | file: DocumentAddress | ✓ |
+| `readNote` | `vault:read-note` | renderer → main | notePath: DocumentAddress | ✓ |
+| `saveNote` | `vault:save-note` | renderer → main | notePath: DocumentAddress, content: string, expectedDiaryRevision?: string, libraryRevision?:string | ✓ |
 | `saveAttachment` | `vault:save-attachment` | renderer → main | vaultPath: string, ext: string, data: ArrayBuffer | ✓ |
 | `pickAttachment` | `vault:pick-attachment` | renderer → main | vaultPath: string | ✓ |
 | `scanAttachmentOrphans` | `vault:scan-attachment-orphans` | renderer → main | — | ✓ |
 | `trashAttachmentOrphans` | `vault:trash-attachment-orphans` | renderer → main | paths: string[] | ✓ |
-| `createNote` | `vault:create-note` | renderer → main | vaultPath: string, title: string | ✓ |
-| `renameNote` | `vault:rename-note` | renderer → main | vaultPath: string, oldPath: string, newTitle: string | ✓ |
+| `createNote` | `vault:create-note` | renderer → main | repoId: string, title: string | ✓ |
+| `renameNote` | `vault:rename-note` | renderer → main | oldPath: DocumentAddress, newTitle: string | ✓ |
 | `getMobileSyncStatus` | `mobile-sync:status` | renderer → main | — | ✓ |
 | `createMobilePairing` | `mobile-sync:pair` | renderer → main | address: string | ✓ |
 | `revokeMobilePairing` | `mobile-sync:revoke` | renderer → main | — | ✓ |
 | `onGrowthCalendarChanged` | `growth:calendar-changed` | main → renderer | callback: () => void | — |
 | `onMobileTasksChanged` | `mobile-sync:tasks-changed` | main → renderer | callback: () => void | — |
-| `onVaultUpdated` | `vault:updated` | main → renderer | callback: (vaultPath: string, changes?: NoteListChanges) => void | — |
+| `onVaultUpdated` | `vault:updated` | main → renderer | callback: (sourceId: string, changes?: NoteListChanges) => void | — |
 
-### Private vaults
+### Diary credentials are always bound to the main process diary root.
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
-| `getVaultPrivacyStatuses` | `vault:privacy-statuses` | renderer → main | — | ✓ |
-| `unlockVault` | `vault:unlock` | renderer → main | vaultPath: string, password: string | ✓ |
-| `lockVault` | `vault:lock` | renderer → main | vaultPath: string | ✓ |
-| `touchVaults` | `vault:touch` | renderer → main | — | ✓ |
-| `makeVaultPrivate` | `vault:make-private` | renderer → main | vaultPath: string, password: string | ✓ |
-| `changeVaultPassword` | `vault:change-password` | renderer → main | vaultPath: string, currentPassword: string, newPassword: string | ✓ |
-| `onVaultLocked` | `vault:locked` | main → renderer | callback: (vaultPath: string) => void | — |
-| `onVaultUnlocked` | `vault:unlocked` | main → renderer | callback: (vaultPath: string) => void | — |
-| `onVaultPrivacyChanged` | `vault:privacy-changed` | main → renderer | callback: (status: VaultPrivacyStatus) => void | — |
+| `unlockDiary` | `diary:unlock` | renderer → main | password:string | ✓ |
+| `lockDiary` | `diary:lock` | renderer → main | — | ✓ |
+| `touchDiary` | `diary:touch` | renderer → main | — | ✓ |
+| `initializeDiary` | `diary:initialize` | renderer → main | password:string | ✓ |
+| `changeDiaryPassword` | `diary:change-password` | renderer → main | current:string,next:string | ✓ |
+| `onVaultLocked` | `diary:locked` | main → renderer | callback: (sourceId: string) => void | — |
+| `onVaultUnlocked` | `diary:unlocked` | main → renderer | callback: (sourceId: string) => void | — |
+| `onVaultPrivacyChanged` | `diary:privacy-changed` | main → renderer | callback: (status: VaultPrivacyStatus) => void | — |
 
 ### Mind-map / canvas documents
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
-| `getWhiteboardsRoot` | `whiteboards:root` | renderer → main | — | ✓ |
-| `listCanvases` | `canvas:list` | renderer → main | vaultPath: string | ✓ |
-| `readCanvas` | `canvas:read` | renderer → main | canvasPath: string | ✓ |
-| `saveCanvas` | `canvas:save` | renderer → main | canvasPath: string, json: string, expectedModifiedAt: number \| null, stamp?:string | ✓ |
-| `createCanvas` | `canvas:create` | renderer → main | vaultPath: string, title: string, templateJson: string | ✓ |
-| `renameCanvas` | `canvas:rename` | renderer → main | canvasPath: string, title: string | ✓ |
+| `getDataRootLayout` | `data-root:layout` | renderer → main | — | ✓ |
+| `listCanvases` | `canvas:list` | renderer → main | — | ✓ |
+| `readCanvas` | `canvas:read` | renderer → main | canvasPath: DocumentAddress | ✓ |
+| `saveCanvas` | `canvas:save` | renderer → main | canvasPath: DocumentAddress, json: string, expectedModifiedAt: number \| null, stamp?:string | ✓ |
+| `createCanvas` | `canvas:create` | renderer → main | title: string, templateJson: string | ✓ |
+| `renameCanvas` | `canvas:rename` | renderer → main | canvasPath: DocumentAddress, title: string | ✓ |
 
 ### Settings
 
@@ -160,27 +156,27 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
-| `getDiaryToday` | `diary:today` | renderer → main | vaultPath: string, date: string | ✓ |
-| `listDiaryEntries` | `diary:list` | renderer → main | vaultPath: string, year: number | ✓ |
-| `getDiaryAdjacent` | `diary:adjacent` | renderer → main | vaultPath: string, date: string | ✓ |
-| `getDiaryDates` | `diary:dates` | renderer → main | vaultPath: string | ✓ |
+| `getDiaryToday` | `diary:today` | renderer → main | date: string | ✓ |
+| `listDiaryEntries` | `diary:list` | renderer → main | year: number | ✓ |
+| `getDiaryAdjacent` | `diary:adjacent` | renderer → main | date: string | ✓ |
+| `getDiaryDates` | `diary:dates` | renderer → main | — | ✓ |
 
-### Date + char counts only; safe while a private vault is locked.
+### Date + char counts only; safe while the diary is locked.
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
-| `getDiaryActivity` | `diary:activity` | renderer → main | vaultPath: string, year: number | ✓ |
-| `getDiaryMarks` | `diary:marks` | renderer → main | vaultPath: string | ✓ |
-| `setDiaryMark` | `diary:set-mark` | renderer → main | vaultPath: string, date: string, starred: boolean | ✓ |
+| `getDiaryActivity` | `diary:activity` | renderer → main | year: number | ✓ |
+| `getDiaryMarks` | `diary:marks` | renderer → main | — | ✓ |
+| `setDiaryMark` | `diary:set-mark` | renderer → main | date: string, starred: boolean | ✓ |
 
 ### Diary display names: presentation-only metadata, never file names.
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
-| `getDiaryNames` | `diary:names` | renderer → main | vaultPath: string | ✓ |
-| `setDiaryName` | `diary:set-name` | renderer → main | vaultPath: string, date: string, name: string | ✓ |
-| `moveDiaryEntry` | `diary:move-entry` | renderer → main | vaultPath: string, fromDate: string, toDate: string | ✓ |
-| `openOrCreateDiary` | `diary:open-or-create` | renderer → main | vaultPath: string, date: string | ✓ |
+| `getDiaryNames` | `diary:names` | renderer → main | — | ✓ |
+| `setDiaryName` | `diary:set-name` | renderer → main | date: string, name: string | ✓ |
+| `moveDiaryEntry` | `diary:move-entry` | renderer → main | fromDate: string, toDate: string | ✓ |
+| `openOrCreateDiary` | `diary:open-or-create` | renderer → main | date: string | ✓ |
 | `getDiaryVaultState` | `diary:vault-state` | renderer → main | — | ✓ |
 
 ### Global shortcuts
@@ -201,7 +197,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
 | `getPdfState` | `pdf:get-state` | renderer → main | — | ✓ |
-| `openPdfRepo` | `pdf:open-repo` | renderer → main | repoPath: string | ✓ |
+| `openPdfRepo` | `pdf:open-repo` | renderer → main | — | ✓ |
 | `rescanPdfs` | `pdf:rescan` | renderer → main | — | ✓ |
 | `resourceStat` | `resource:stat` | renderer → main | location: FileObjectLocation | ✓ |
 | `renamePdf` | `pdf:rename` | renderer → main | id: number, expected: string, name: string | ✓ |
@@ -213,7 +209,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `setPdfPageCount` | `pdf:set-page-count` | renderer → main | id: number, pageCount: number,stamp:string | ✓ |
 | `deletePdfDocuments` | `pdf:delete-documents` | renderer → main | ids: number[], stamps:string[] | ✓ |
 | `showPdfInFolder` | `pdf:show-in-folder` | renderer → main | id: number | ✓ |
-| `onPdfUpdated` | `pdf:updated` | main → renderer | callback: (repoPath: string, changes?: PdfListChanges) => void | — |
+| `onPdfUpdated` | `pdf:updated` | main → renderer | callback: (sourceId: string, changes?: PdfListChanges) => void | — |
 
 ### Shell
 
@@ -250,6 +246,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 | 事件通道 | 是否在 preload 订阅 | 订阅方法 |
 |---|---|---|
+| `diary:locked` | ✓ | `onVaultLocked` |
+| `diary:privacy-changed` | ✓ | `onVaultPrivacyChanged` |
+| `diary:unlocked` | ✓ | `onVaultUnlocked` |
 | `gallery:changed` | ✓ | `onGalleryChanged` |
 | `gallery:health` | ✓ | `onGalleryHealth` |
 | `growth:calendar-changed` | ✓ | `onGrowthCalendarChanged` |
@@ -259,9 +258,6 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `pdf:import-progress` | ✓ | `onPdfImportProgress` |
 | `pdf:updated` | ✓ | `onPdfUpdated` |
 | `tray:destination` | ✓ | `onTrayDestination` |
-| `vault:locked` | ✓ | `onVaultLocked` |
-| `vault:privacy-changed` | ✓ | `onVaultPrivacyChanged` |
-| `vault:unlocked` | ✓ | `onVaultUnlocked` |
 | `vault:updated` | ✓ | `onVaultUpdated` |
 | `window:frame-change` | ✓ | `onWindowFrameChange` |
 | `window:prepare-close` | ✓ | `onPrepareWorkspaceClose` |

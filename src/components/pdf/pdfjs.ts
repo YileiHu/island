@@ -67,7 +67,7 @@ export function acquirePdf(doc: PdfDocument) {
   if (!entry) {
     entry = { task: openPdf(pdfDocumentUrl(doc.id)), users: 0, path, size: doc.fileSize };
     pool.set(key, entry);
-    unsubscribe ??= window.desktop.onPdfUpdated((_repo, changes) => {
+    unsubscribe ??= window.desktop.onPdfUpdated((_sourceId, changes) => {
       invalidatePdfs(changes ? new Set([...changes.deleted, ...changes.upserted.map(doc => doc.path)].map(normalizePath)) : undefined);
     });
     const created = entry;

@@ -21,7 +21,7 @@ function collectionHasNote(c: CollectionData, relPath: string): boolean {
 }
 
 // Snapshot arrays are immutable. Weak keys reuse indexes across visits without
-// keeping evicted vaults (or private vault data) alive.
+// keeping evicted vaults or diary data alive.
 const pathIndexes = new WeakMap<NoteBrief[], { root: string; index: Map<string, NoteBrief> }>();
 const ownerIndexes = new WeakMap<CollectionData[], Map<string, CollectionData>>();
 

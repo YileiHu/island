@@ -1,3 +1,4 @@
+import { libraryId, documentAddress } from "./api";
 import { useEffect, useRef, useState } from "react";
 import type { CatalogRow, GlobalFileHit, GlobalFileQuery, MediaSearchPage } from "../shared/models";
 import type { WorkspaceTab } from "./workspace/types";
@@ -59,7 +60,7 @@ export function useMediaSearch(enabled: boolean, query: string, revision: number
     columns: current?.columns ?? columns, lines: current ? current.data.limit / current.columns : lines, remember, seek };
 }
 
-export function useFileHits({ query, content, vaultPath, titleOnly }: GlobalFileQuery) {
+export function useFileHits({ query, content, vaultPath, titleOnly }: Omit<GlobalFileQuery,"repoId"> & {vaultPath?:string}) {
   const key = JSON.stringify([query, content, vaultPath, titleOnly]);
   const [result, setResult] = useState<{ key: string; hits: GlobalFileHit[]; failed?: boolean }>();
   const { t } = useT();
@@ -67,7 +68,7 @@ export function useFileHits({ query, content, vaultPath, titleOnly }: GlobalFile
   useEffect(() => {
     if (!query) return;
     let stale = false;
-    window.desktop.searchFiles({ query, content, vaultPath, titleOnly }).then(hits => {
+    window.desktop.searchFiles({ query, content, repoId:vaultPath ? libraryId(vaultPath) : undefined, titleOnly }).then(hits => {
       if (!stale) setResult({ key, hits });
     }).catch(() => {
       if (stale) return;
@@ -94,17 +95,12 @@ export function useSearchSources(recent: WorkspaceTab[]) {
   const [files, setFiles] = useState<Set<string>>();
   useEffect(() => {
     let stale = false;
-    const grouped = new Map<string, string[]>();
-    for (const tab of recent) {
-      if (tab.kind !== "canvas" && (tab.kind !== "note" || tab.origin === "diary")) continue;
-      const list = grouped.get(tab.vaultPath) ?? [];
-      list.push(tab.path);
-      grouped.set(tab.vaultPath, list);
-    }
-    Promise.all(Array.from(grouped, ([root, paths]) =>
-      window.desktop.restoreVaultFiles(root, paths).catch(() => [])
-    )).then(groups => {
-      if (!stale) setFiles(new Set(groups.flat().map(file => normalizePath(file.path))));
+    const requests=recent.flatMap(tab=>{
+      if (tab.kind!=="canvas" && (tab.kind!=="note" || tab.origin==="diary")) return [];
+      try { return [tab.address ?? documentAddress(tab.path)]; } catch { return []; }
+    });
+    window.desktop.restoreVaultFiles(requests).catch(()=>[]).then(groups=>{
+      if (!stale) setFiles(new Set(groups.map(file => normalizePath(file.path))));
     });
     return () => { stale = true; };
   }, [recent]);

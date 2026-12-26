@@ -4,7 +4,7 @@ import { RefreshCw } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useSettings } from "../../lib/settings";
-import { isPdfScanSuperseded } from "../../lib/api";
+import { isPdfScanSuperseded, pdfRoot } from "../../lib/api";
 import type { AppSettings } from "../../shared/settings";
 import Button from "../Button";
 import { FolderPathField, Select, SettingBlock, SettingRow, Slider } from "./controls";
@@ -12,10 +12,9 @@ import { FolderPathField, Select, SettingBlock, SettingRow, Slider } from "./con
 export function PdfDirectory() {
   const { t } = useT();
   const showToast = useToast();
-  const { values } = useSettings();
   const [count, setCount] = useState<number | null>(null);
   const [scanning, setScanning] = useState(false);
-  const repoPath = values.pdf_repo_path;
+  const repoPath = pdfRoot;
   const repoRevision = useRef(0);
   useLayoutEffect(() => () => { repoRevision.current++; }, [repoPath]);
 
@@ -37,7 +36,7 @@ export function PdfDirectory() {
   const handleOpen = async () => {
     if (!repoPath) return;
     try {
-      await window.desktop.openPdfRepo(repoPath);
+      await window.desktop.openPdfRepo();
     } catch {
       showToast(t["pdf.openRepoFailed"], "error");
     }

@@ -45,9 +45,15 @@
 
 ## 主进程 / 数据
 
+- **D-344** [v7 合并升级](../architecture/data-model.md#合并升级安排)完成。公开库共用登记和刷新状态，媒体库独立。比对新建库完整 DDL 和实库摘要，启动错误见 profile 的 startup.log。
+
+- **D-343** [运行期布局](../architecture/data-model.md#合并升级安排)与通用设置分离。库导航用 ID，笔记和白板读写校验资源地址，密码会话仅限日记。阶段实施时暂保持 v6，随后由 D-344 统一升级到 v7。
+
+- **D-342** [资源管理](../architecture/data-model.md#合并升级安排)共用 Catalog 扫描、派生索引和文件操作回执。阶段实施时暂保持 v6，随后由 D-344 集中升级到 v7。
+
 - **D-337** [资料库异常检查](../architecture/main-process.md#资料库异常检查) 解析反馈（`library:feedback`）记录 PDF/白板不可解析与版本不支持，读取戳校验、成功读取清除；四库共用 `IssueFilePlaceholder` 与归一化类别显示，解析类异常详情给专用提示。
 - **D-335** [UI 规范](../guides/ui-kit.md#行为约定) 页面级空态统一 `EmptyState size="module" fill`：32px `text-faint` 图标（错误态语义色）、20px 标题、14px 说明、单个 `primary sm` 主操作；移除 `GrowthEmptyGuide`；空态按钮文案对齐工具栏主按钮，共享「前往设置」。
-- **D-334** [资料库 v5](../architecture/data-model.md#资料库-v5) 移除旧组织兼容层（旧收藏集/白板分组 IPC、`organization.ts` 投影、`organizationEditor`、旁车检查与去重函数），渲染层统一经 `library:summary/list/command`；DDL 删除 `library_pins`、`legacy_id` 与 `library_legacy`，v4→v5 仅由一次性脚本 `scripts/dev/migrate-v4-v5.mjs` 完成。
+- **D-334** [资料库 v5](../architecture/data-model.md#合并升级安排) 移除旧组织兼容层（旧收藏集/白板分组 IPC、`organization.ts` 投影、`organizationEditor`、旁车检查与去重函数），渲染层统一经 `library:summary/list/command`；DDL 删除 `library_pins`、`legacy_id` 与 `library_legacy`，v4→v5 仅由一次性脚本 `scripts/dev/migrate-v4-v5.mjs` 完成。
 - **D-332** [资料库共用层](../architecture/renderer.md#资料库共用层) 四库菜单与视觉一致性（M5/M6）：菜单顺序统一、文件定位只走属性面板、回收站/归属文案统一；`SectionHeading` 对齐 `SectionCard` 44px 标题基线，卡片标题与元信息、内边距节奏统一。
 - **D-331** [异步与交互模式](../architecture/renderer.md#异步与交互模式) 四库交互一致性（M3/M4）：空搜索统一、搜索刷新保留旧结果、排序偏好按库与收藏集记忆、筛选期禁拖、Enter/Space 去重与焦点高亮常量复用。
 - **D-330** [异步列表](../architecture/renderer.md#异步与交互模式) 统一 `useCachedQuery` 缓存：按范围保留旧值后台刷新，筛选变化不重挂载视图，仅首载显示骨架。
@@ -56,8 +62,8 @@
 - **D-327** [资料库工具栏](../architecture/renderer.md#资料库数据) 四库主入口统一 trailing `ToolbarCreateButton`，分组管理统一 `LibraryGroupActions`，收藏集内隐藏搜索，空态禁用多选，白板补父级面包屑。
 - **D-326** [资料库侧栏](../architecture/renderer.md#资料库数据) 白板收藏集并入 LibraryBranch：展开/全部白板、拖动排序（catalog reorder）、右键新建白板、统一重命名/删除弹窗。
 - **D-325** [资料库异常检查](../architecture/main-process.md#资料库异常检查) 统一使用 Catalog 异常页和命令，移除旧收藏关系检查 IPC 与设置入口，v3 旁车只作转换输入。
-- **D-324** [开发根原地升级](../architecture/data-model.md#资料库-v5) 统一正常与续跑校验。启动按物理身份复用绑定，保留异常。取代 D-321 中开发根仅转换副本的约定。
-- **D-323** [资料库 v4](../architecture/data-model.md#资料库-v5) 主库回收凭据按项复验，旧请求不得作用于重用路径。
+- **D-324** [开发根原地升级](../architecture/data-model.md#合并升级安排) 统一正常与续跑校验。启动按物理身份复用绑定，保留异常。取代 D-321 中开发根仅转换副本的约定。
+- **D-323** [资料库 v4](../architecture/data-model.md#合并升级安排) 主库回收凭据按项复验，旧请求不得作用于重用路径。
 
 - **D-306** [文件属性](../architecture/features.md#文件属性) 统一笔记、PDF、白板及媒体库。媒体库 v3 保留真实文件名和原有媒体 ID。
 - **D-305** [媒体库工具栏](../architecture/features.md#外置媒体库浏览) 底栏分页与分档缩放，表头排序，按收藏集保存偏好。
@@ -113,12 +119,12 @@
 
 ## 渲染层 / UI
 
-- **D-339** [资料库 v5](../architecture/features.md#资料库-v5) 异常文件页来源状态：不可用/未核验来源改为左栏条目 + 区块状态卡（原因 + 建议 + 单操作），移除顶部汇总横幅与通用 `RetryNotice`；私有笔记库不参与检查。
-- **D-338** [资料库 v5](../architecture/features.md#资料库-v5) 异常文件页降噪：单来源隐藏行内归属、来源路径放标题下；行改为文件名 + 主异常原因 / 路径 · 归属两行；总览末尾「查看该来源全部 N 项」下钻；原因筛选按处理方向分组，详情按建议、路径、候选、归属、事实排序；重查结果移到顶部操作区旁并短暂显示；窄窗来源栏改顶部 `ChipTabs`。
+- **D-339** [资料库 v5](../architecture/features.md#资料库-v7) 异常文件页来源状态：不可用/未核验来源改为左栏条目 + 区块状态卡（原因 + 建议 + 单操作），移除顶部汇总横幅与通用 `RetryNotice`；私有笔记库不参与检查。
+- **D-338** [资料库 v5](../architecture/features.md#资料库-v7) 异常文件页降噪：单来源隐藏行内归属、来源路径放标题下；行改为文件名 + 主异常原因 / 路径 · 归属两行；总览末尾「查看该来源全部 N 项」下钻；原因筛选按处理方向分组，详情按建议、路径、候选、归属、事实排序；重查结果移到顶部操作区旁并短暂显示；窄窗来源栏改顶部 `ChipTabs`。
 - **D-336** [媒体库命名](../architecture/features.md#外置媒体库浏览) 原「图库」更名「媒体库」（英文 Media Library）：媒体库同时收纳图片、视频和音频；仅改界面文案、更新公告与文档，代码、格式和通道沿用 gallery / ISGL。
 
 - **D-322** 各编辑会话保有独立组织版本。回收与退役统一由主进程完成，旧组织旁车禁写。
-- **D-321** [资料库 v4](../architecture/features.md#资料库-v5) 主库统一登记、分库核对和异常处理。
+- **D-321** [资料库 v4](../architecture/features.md#资料库-v7) 主库统一登记、分库核对和异常处理。
 - **D-320** [异常交互](../architecture/features.md#异常展示与处理) 来源状态和文件异常分开，复查后按来源处理。
 
 - **D-319** [数据维护](../architecture/features.md#数据维护) 外部缺失保留归属，确认后重链或移除，旁车异常禁止覆盖。

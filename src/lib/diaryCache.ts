@@ -1,7 +1,7 @@
 /**
  * In-memory cache for the diary archive. The archive view is unmounted when
  * the user leaves it, so the cache lives at module scope instead of component
- * state. It only lives as long as the renderer; private vaults clear it when
+ * state. It only lives as long as the renderer; the diary clears it when
  * locked (see vaultLock.tsx).
  */
 import type { DiaryListResult } from "../shared/models";

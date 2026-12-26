@@ -1,4 +1,3 @@
-import { clearCanvasClipboard } from "./canvas/clipboard";
 import {
   createContext,
   useCallback,
@@ -14,10 +13,8 @@ import { bumpAssetEpoch } from "../components/editor/assetUrl";
 import { clearVaultEmbedCache } from "../components/embeds/loader";
 import UnlockVaultModal from "../components/vault/UnlockVaultModal";
 import { normalizePath } from "./workspace/types";
-import { pathLeafName } from "./paths";
+import { managedDiaryRoot } from "./api";
 import { clearDiaryArchiveCache } from "./diaryCache";
-import { useVaultEntries } from "./vaults";
-import { useSettings } from "./settings";
 import { useT } from "../i18n";
 
 const ACTIVITY_THROTTLE_MS = 5000;
@@ -29,17 +26,10 @@ interface UnlockTarget {
 }
 
 interface VaultLockContextValue {
-  statuses: VaultPrivacyStatus[];
   // Bumped on every lock/unlock/privacy change so consumers can reload.
   epoch: number;
-  isPrivate: (vaultPath: string) => boolean;
   isLocked: (vaultPath: string) => boolean;
   lock: (vaultPath: string) => Promise<void>;
-  /**
-   * The only password entry point: opens the shared unlock dialog. Callers
-   * that already hold the vault entry pass its display name so the prompt
-   * never falls back to a folder name.
-   */
   requestUnlock: (vaultPath: string, onUnlocked?: () => void, displayName?: string) => void;
   refresh: () => Promise<void>;
 }
@@ -48,61 +38,52 @@ const VaultLockContext = createContext<VaultLockContextValue | null>(null);
 
 export function VaultLockProvider({ children }: { children: ReactNode }) {
   const { t } = useT();
-  const { get: getSetting } = useSettings();
-  // The unlock prompt should read like the rest of the UI: the vault's own
-  // name, not its folder name. `vault_paths` is the source the sidebar and
-  // settings use, and re-reads on rename events.
-  const { vaults } = useVaultEntries();
-  const [statuses, setStatuses] = useState<VaultPrivacyStatus[]>([]);
+  const [status, setStatus] = useState<VaultPrivacyStatus | null>(null);
   const [epoch, setEpoch] = useState(0);
   const [unlockTarget, setUnlockTarget] = useState<UnlockTarget | null>(null);
 
-  const statusMap = useMemo(
-    () => new Map(statuses.map((status) => [normalizePath(status.path), status])),
-    [statuses],
-  );
-  const statusMapRef = useRef(statusMap);
-  statusMapRef.current = statusMap;
-
+  const revision = useRef(0);
   const refresh = useCallback(async () => {
+    const request = ++revision.current;
     try {
-      setStatuses(await window.desktop.getVaultPrivacyStatuses());
+      const next = await window.desktop.getDiaryVaultState();
+      if (revision.current === request) setStatus(next);
     } catch {
-      // Main process may be mid-startup; the next focus/vault change retries.
+      // Fail closed until the next focus or successful unlock.
+      if (revision.current === request) setStatus(null);
     }
   }, []);
 
-  const patchStatus = useCallback((vaultPath: string, patch: Partial<VaultPrivacyStatus>) => {
-    const key = normalizePath(vaultPath);
-    setStatuses((prev) => prev.map((status) =>
-      normalizePath(status.path) === key ? { ...status, ...patch } : status,
-    ));
+  const patchStatus = useCallback((path: string, patch: Pick<VaultPrivacyStatus, "locked">) => {
+    revision.current++;
+    setStatus({ path, private: true, ...patch });
   }, []);
 
   useEffect(() => {
     void refresh();
     const onRefresh = () => { void refresh(); };
     window.addEventListener("focus", onRefresh);
-    window.addEventListener("vaults-changed", onRefresh);
     return () => {
       window.removeEventListener("focus", onRefresh);
-      window.removeEventListener("vaults-changed", onRefresh);
     };
   }, [refresh]);
 
   useEffect(() => {
-    const handleLocked = (vaultPath: string) => {
+    const handleLocked = () => {
+      const vaultPath = managedDiaryRoot;
+      if (!vaultPath) return;
       patchStatus(vaultPath, { locked: true });
-      clearCanvasClipboard(vaultPath);
       clearVaultEmbedCache(vaultPath);
       // Diary summaries hold previews; never leave them in renderer memory
-      // after a private vault locks.
+      // after the diary locks.
       clearDiaryArchiveCache(vaultPath);
       bumpAssetEpoch();
       setEpoch((value) => value + 1);
       window.dispatchEvent(new CustomEvent("vault:locked", { detail: { path: vaultPath } }));
     };
-    const handleUnlocked = (vaultPath: string) => {
+    const handleUnlocked = () => {
+      const vaultPath = managedDiaryRoot;
+      if (!vaultPath) return;
       patchStatus(vaultPath, { locked: false });
       bumpAssetEpoch();
       setEpoch((value) => value + 1);
@@ -111,11 +92,8 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
     const unsubLocked = window.desktop.onVaultLocked(handleLocked);
     const unsubUnlocked = window.desktop.onVaultUnlocked(handleUnlocked);
     const unsubPrivacy = window.desktop.onVaultPrivacyChanged((status) => {
-      const key = normalizePath(status.path);
-      setStatuses((prev) => prev.some((entry) => normalizePath(entry.path) === key)
-        ? prev.map((entry) => (normalizePath(entry.path) === key ? status : entry))
-        : [...prev, status]);
-      clearCanvasClipboard(status.path);
+      revision.current++;
+      setStatus(status);
       clearVaultEmbedCache(status.path);
       bumpAssetEpoch();
       setEpoch((value) => value + 1);
@@ -123,7 +101,6 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
         clearDiaryArchiveCache(status.path);
         window.dispatchEvent(new CustomEvent("vault:locked", { detail: { path: status.path } }));
       }
-      window.dispatchEvent(new CustomEvent("vaults-changed"));
     });
     return () => {
       unsubLocked();
@@ -132,18 +109,14 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
     };
   }, [patchStatus]);
 
-  // Keep unlocked vaults alive while the pointer/keyboard is in use. Throttled
-  // and only active when at least one private vault is actually unlocked.
   useEffect(() => {
+    if (!status?.private || status.locked) return;
     let last = 0;
     const onActivity = () => {
       const now = Date.now();
       if (now - last < ACTIVITY_THROTTLE_MS) return;
       last = now;
-      const anyUnlocked = Array.from(statusMapRef.current.values())
-        .some((status) => status.private && !status.locked);
-      if (!anyUnlocked) return;
-      void window.desktop.touchVaults();
+      void window.desktop.touchDiary();
     };
     window.addEventListener("pointerdown", onActivity, true);
     window.addEventListener("keydown", onActivity, true);
@@ -151,20 +124,16 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("pointerdown", onActivity, true);
       window.removeEventListener("keydown", onActivity, true);
     };
-  }, []);
-
-  const isPrivate = useCallback(
-    (vaultPath: string) => Boolean(vaultPath && statusMap.get(normalizePath(vaultPath))?.private),
-    [statusMap],
-  );
+  }, [status]);
 
   const isLocked = useCallback(
-    (vaultPath: string) => Boolean(vaultPath && statusMap.get(normalizePath(vaultPath))?.locked),
-    [statusMap],
+    (vaultPath: string) => Boolean(vaultPath && normalizePath(vaultPath) === normalizePath(managedDiaryRoot)
+      && (!status?.private || status.locked)),
+    [status],
   );
 
   const lock = useCallback(async (vaultPath: string) => {
-    await window.desktop.lockVault(vaultPath);
+    if (normalizePath(vaultPath)===normalizePath(managedDiaryRoot)) await window.desktop.lockDiary();
   }, []);
 
   const requestUnlock = useCallback((
@@ -172,25 +141,13 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
     onUnlocked?: () => void,
     displayName?: string,
   ) => {
-    const diaryPath = getSetting("growth_diary_vault");
-    const entry = vaults.find(
-      (vault) => normalizePath(vault.path) === normalizePath(vaultPath),
-    );
-    // The diary root is not a registered vault, so it has no entry to name it;
-    // it always reads simply as "日记" in the prompt. Registered vaults use
-    // their literal display name, never the folder name, and callers that
-    // already hold the entry pass it in directly.
-    const name =
-      displayName?.trim()
-      || (diaryPath && normalizePath(diaryPath) === normalizePath(vaultPath)
-        ? t["growth.view.diary"]
-        : entry?.name?.trim() || pathLeafName(vaultPath));
-    setUnlockTarget({ path: vaultPath, name, onUnlocked });
-  }, [getSetting, t, vaults]);
+    if (!managedDiaryRoot || normalizePath(vaultPath)!==normalizePath(managedDiaryRoot)) return;
+    setUnlockTarget({ path: managedDiaryRoot, name: t["growth.view.diary"], onUnlocked });
+  }, [t]);
 
   const handleUnlock = useCallback(async (password: string) => {
     if (!unlockTarget) return;
-    await window.desktop.unlockVault(unlockTarget.path, password);
+    await window.desktop.unlockDiary(password);
     // Patch immediately so the caller can select the vault without waiting for
     // the IPC event round-trip.
     patchStatus(unlockTarget.path, { locked: false });
@@ -200,8 +157,8 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
   }, [patchStatus, unlockTarget]);
 
   const value = useMemo<VaultLockContextValue>(
-    () => ({ statuses, epoch, isPrivate, isLocked, lock, requestUnlock, refresh }),
-    [statuses, epoch, isPrivate, isLocked, lock, requestUnlock, refresh],
+    () => ({ epoch, isLocked, lock, requestUnlock, refresh }),
+    [epoch, isLocked, lock, requestUnlock, refresh],
   );
 
   return (

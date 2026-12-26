@@ -44,7 +44,12 @@ export class DataRoot extends RootPaths {
 
   private readId() {
     const data = JSON.parse(fs.readFileSync(this.resolve(manifest), "utf8"));
-    if (data.format !== "island" || data.version !== ROOT_SCHEMA || data.status !== "ready" ||
+    if (data?.format !== "island") throw Error("INVALID_MANIFEST_FORMAT");
+    if (data.version !== ROOT_SCHEMA) {
+      throw Error(`UNSUPPORTED_ROOT expected=${ROOT_SCHEMA} actual=${Number(data.version)}`);
+    }
+    if (data.status === "incomplete") throw Error("UNFINISHED_ROOT");
+    if (data.status !== "ready" ||
         typeof data.createdBy !== "string" || !data.createdBy ||
         typeof data.id !== "string" || !uuid.test(data.id)) throw new Error("INVALID_MANIFEST");
     return data.id as string;
@@ -83,7 +88,7 @@ export class DataRoot extends RootPaths {
       if (expected && expected !== this.id) throw new Error("WRONG_DATASET");
       for (const dir of layout) {
         const directory = this.resolve(dir);
-        if (!stat(directory)?.isDirectory()) throw new Error("INCOMPLETE_ROOT");
+        if (!stat(directory)?.isDirectory()) throw new Error("INCOMPLETE_ROOT: " + dir);
         fs.accessSync(directory, fs.constants.R_OK | fs.constants.W_OK);
       }
       this.identity();

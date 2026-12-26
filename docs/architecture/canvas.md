@@ -23,7 +23,7 @@
 白板 JSON 统一存放在数据根的 Whiteboards 目录，由主进程启动时绑定。
 - `listCanvasFiles` 只扫描第一层。创建、列表、收藏集 IPC 校验白板根，`assertCanvasFile` 读写全局文件时仅允许根下直接的 JSON 文件。旧库目录解析保留给历史文件和加密操作。
 - 文件名来自标题：非法字符 `<>:"/\|?*` 替换为 `-`，空标题回退 `Untitled`，重名追加 ` 1`、` 2`；`canvasTitle` 去掉末尾 `.json`。
-- 私密笔记库中的白板仍叫 `.json`，读写走 `withVaultKey` / `readEncryptedText` / `writeEncryptedFile` 加密。解锁后可用对象选择器或拖放插入公共对象，引用只写入加密白板，不开放白板自身的公共关系入口。锁定后清空嵌入缓存。
+- 白板只在独立公开根 Whiteboards 中读写，文件格式与对象 URI 不变。
 
 ### CanvasDoc v3
 
@@ -52,7 +52,7 @@
 
 - `CanvasFile.modifiedAt` / `CanvasContent.modifiedAt` 仅用作冲突令牌。工具栏 `SaveStatus` 展示本地写入进度与成功时间。
 - `canvas:save` 的 `expectedModifiedAt` 为 `null` 表示强制覆盖；否则校验读取凭据并与磁盘 mtime 比较，差值超过 0.5ms 就返回 `{ conflict: true, modifiedAt }`，不写入。
-- 写入先落到同目录唯一临时文件再 `rename`，避免半截文件；私密库走加密写入。
+- 写入先落到同目录唯一临时文件再 `rename`，避免半截文件。
 - `CanvasEditor.doSave` 成功后更新 `modifiedAtRef` 并 `notifyCanvasSaved`；失败若匹配 `CANVAS_MISSING` 进入 `missing` 状态。
 - 冲突弹窗只给两个选择：重新加载磁盘版本（丢弃本地）或覆盖保存。
 - 自动保存由 `useAutosaveTimer` + `autosave_delay` 驱动；`Ctrl+S` 立即保存；切走时保留待保存实例，关闭前由工作区等待保存，冲突交给白板弹窗。
@@ -137,7 +137,7 @@
 - 容器绘制：左侧容器按钮进入绘制模式，按下拖动出矩形（在 window 上跟踪指针），小于 60×60 时退回默认 420×280；`Escape` 取消。
 - 锁定与 `moveContents`：`locked` 让容器 `draggable: false` 且不显示 resizer；`moveContents` 关掉后拖动容器不会带走内部卡片。锁定不影响卡片本身的移动。
 - 画布焦点下 `Ctrl+C/X/V` 复制、剪切、粘贴，输入框沿用原生行为。`Ctrl+D` 向右下偏移 24 个画布单位创建副本，不改剪贴板，已有自定义绑定优先。剪切写入后回读确认快照一致且文档未变才删除，撤销一次恢复整个选区内容。
-- 同库白板共享渲染进程内的最近一次快照。系统剪贴板 HTML 只携带随机标记和可公开文字，私密库不输出文字。锁库或隐私状态变化清除对应快照。图片复用附件，对象保持原引用，禁止引入白板自引用。
+- 同库白板共享渲染进程内的最近一次快照。系统剪贴板 HTML 只携带随机标记和可公开文字。图片复用附件，对象保持原引用，禁止引入白板自引用。
 - 粘贴以鼠标所在画布位置为中心，指针离开后用视口中心，右键使用点击位置。相同内容在同点连续粘贴向右下错开。外部图片、对象 URI、纯文本分别创建对应节点。
 - 对齐/分布：右键菜单或多选工具条；≥2 个对齐、≥3 个分布；`frameSelection` 用 padding 40 在所选卡片外画一个容器（纯几何，不建立父子关系）。
 - 删除：`Delete`/`Backspace`；`deleteIds` 先按 id 是否属于 `doc.groups` 分流，删节点时 `removeNodes` 连带删掉两端失效的连线；删容器不删卡片。

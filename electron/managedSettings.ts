@@ -18,7 +18,7 @@ interface Library {
 export class ManagedSettings {
   private readonly deviceFile: string;
   private device: Record<string, string> = {};
-  private readonly fixed: Record<string, string>;
+
 
   constructor(readonly root: DataRoot, profile: string) {
     this.deviceFile = path.join(profile, "device-settings.json");
@@ -30,24 +30,14 @@ export class ManagedSettings {
         if (typeof data[key] === "string") this.device[key] = data[key];
       }
     }
-    this.fixed = {
-      growth_diary_vault: root.resolve("Diary"),
-      pdf_repo_path: root.resolve("PDFs"),
-      attachments_dir: "attachments",
-    };
   }
 
   override(key: string): string | null | undefined {
     if (deviceKeys.has(key)) return this.device[key] ?? null;
-    return Object.prototype.hasOwnProperty.call(this.fixed, key) ? this.fixed[key] : undefined;
-  }
-
-  overrides() {
-    return { ...this.fixed, ...this.device };
+    return undefined;
   }
 
   save(key: string, value: string) {
-    if (Object.prototype.hasOwnProperty.call(this.fixed, key)) throw new Error("FIXED_ROOT");
     if (!deviceKeys.has(key)) return false;
     const next = { ...this.device, [key]: value };
     atomicJson(this.deviceFile, { ...next, datasetId: this.root.datasetId });
@@ -72,47 +62,6 @@ export class ManagedSettings {
       throw new Error("INVALID_LIBRARY");
     }
     return rows;
-  }
-
-  private libraryId(file: string, raw: string) {
-    if (!file) return "";
-    const row = this.libraries(raw).find(row => pathKey(this.library(row.directory)) === pathKey(file));
-    if (!row) throw new Error("UNKNOWN_LIBRARY");
-    return row.id;
-  }
-
-  storageKey(key: string, registry: () => string) {
-    if (key.startsWith("last_coll_")) return "last_coll_" + this.libraryId(key.slice("last_coll_".length), registry());
-    if (key.startsWith("last_pdf_coll_")) {
-      const file = key.slice("last_pdf_coll_".length);
-      if (file && pathKey(file) !== pathKey(this.fixed.pdf_repo_path)) throw new Error("UNKNOWN_LIBRARY");
-      return "last_pdf_coll_PDFs";
-    }
-    return key;
-  }
-
-  convert(key: string, value: string, registry: () => string, writing: boolean) {
-    const libraryPath = (id: string) => {
-      const row = this.libraries(registry()).find(row => row.id === id);
-      return row ? this.library(row.directory) : "";
-    };
-    if (key === "last_vault_path") return writing ? this.libraryId(value, registry()) : libraryPath(value);
-    if (key === "default_notes_dir" && value) {
-      const relative = value.replace(/\\/g, "/");
-      this.root.resolve("Notes/" + relative);
-      return relative;
-    }
-    if (key !== "workspace_v3") return value;
-    const snapshot = JSON.parse(value);
-    const library = snapshot.library;
-    if (snapshot.version !== 3 || !Array.isArray(snapshot.tabs)) throw new Error("INVALID_WORKSPACE");
-    if (library?.kind === "note") {
-      snapshot.library = writing ? { kind: "note", id: this.libraryId(library.vaultPath, registry()) }
-        : { kind: "note", vaultPath: libraryPath(library.id) };
-    } else if (library?.kind === "pdf") {
-      snapshot.library = writing ? { kind: "pdf" } : { kind: "pdf", repoPath: this.fixed.pdf_repo_path };
-    } else if (library?.kind === "canvas") snapshot.library = { kind: "canvas" };
-    return JSON.stringify(snapshot);
   }
 
   runtime(raw: string) {

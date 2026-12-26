@@ -16,7 +16,7 @@ export function useSplitMenu() {
   return useCallback((tab: FileTab): { navigation: MenuItem[]; links: MenuItem[] } => {
     const canSplit = canSplitTab(openDocumentIds, tab.id);
     const restricted = (tab.kind === "note" && tab.origin === "diary")
-      || (tab.kind !== "pdf" && actions.isPrivateRoot(tab.vaultPath));
+      || (tab.kind !== "pdf" && actions.isDiaryRoot(tab.vaultPath));
     if (!restricted) return actions.menuSections(fileTarget(tab), undefined, canSplit);
     if (!canSplit || lock.isLocked(tab.vaultPath)) return { navigation: [], links: [] };
     return { links: [], navigation: [{

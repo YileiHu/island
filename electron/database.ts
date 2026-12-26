@@ -1,6 +1,5 @@
 import type { ManagedSettings } from "./managedSettings";
 import { growthMarkdown, growthText } from "../src/shared/growthText";
-import { escapeLike } from "./searchText";
 import Database from "better-sqlite3";
 import { createHash, randomUUID } from "node:crypto";
 import { challengeSeasonPoints, SEASON_POINTS, SEASON_RANKS, seasonRankKey, seasonRankTotal } from "../src/shared/seasonRank";
@@ -65,8 +64,8 @@ const GROWTH_SEASON_RANK_SCHEMA = `
       final_tier TEXT CHECK (final_tier IN ('bronze','silver','gold','emerald','diamond','radium','genesis'))
     );`;
 
-import { createCatalog } from "./library/schema";
-export const ROOT_SCHEMA = 5;
+import { createCatalog, installResourceViews } from "./library/schema";
+export const ROOT_SCHEMA = 7;
 export function catalogConnection() { return db; }
 
 export function schemaDigest(db: Database.Database) {
@@ -85,19 +84,30 @@ export function closeDatabase(checkpoint = true) {
 
 export function initDatabase(dbPath: string, mode: "create" | "existing", datasetId: string): void {
   db = new Database(dbPath, { fileMustExist: true });
-  if (mode === "existing") return validateDatabase(db, datasetId, ROOT_SCHEMA);
-  createRootSchema(db, datasetId);
+  if (mode === "existing") validateDatabase(db, datasetId, ROOT_SCHEMA);
+  else createRootSchema(db, datasetId);
+  installResourceViews(db);
 }
 
 export function validateDatabase(db: Database.Database, datasetId: string, version: number) {
-    const identity = db.prepare("SELECT dataset_id, schema_version, digest FROM root_identity WHERE id=1").get() as
-      { dataset_id: string; schema_version: number; digest: string } | undefined;
-    if (!identity || identity.dataset_id !== datasetId || identity.schema_version !== version || version !== ROOT_SCHEMA ||
-        identity.digest !== schemaDigest(db) || identity.digest !== targetDigest() || db.pragma("integrity_check", { simple: true }) !== "ok" ||
-        (db.pragma("foreign_key_check") as unknown[]).length || db.pragma("journal_mode", { simple: true }) !== "wal") {
-      throw new Error("INVALID_ROOT_DATABASE");
-    }
-    db.pragma("foreign_keys = ON");
+  const identity = db.prepare("SELECT dataset_id, schema_version, digest FROM root_identity WHERE id=1").get() as
+    { dataset_id: string; schema_version: number; digest: string } | undefined;
+  if (!identity) throw Error("MISSING_ROOT_IDENTITY");
+  if (identity.dataset_id !== datasetId) throw Error("DATABASE_DATASET_MISMATCH");
+  if (version !== ROOT_SCHEMA || identity.schema_version !== version) {
+    throw Error(`DATABASE_VERSION expected=${ROOT_SCHEMA} manifest=${version} database=${identity.schema_version}`);
+  }
+  const actual = schemaDigest(db), expected = targetDigest();
+  if (identity.digest !== actual || actual !== expected) {
+    throw Error(`DATABASE_DDL expected=${expected} recorded=${identity.digest} actual=${actual}`);
+  }
+  const integrity = db.pragma("integrity_check", { simple: true });
+  if (integrity !== "ok") throw Error("DATABASE_INTEGRITY: " + integrity);
+  const violations = db.pragma("foreign_key_check") as {table:string; rowid:number}[];
+  if (violations.length) throw Error(`DATABASE_FOREIGN_KEY table=${violations[0].table} row=${violations[0].rowid} count=${violations.length}`);
+  const journal = db.pragma("journal_mode", { simple: true });
+  if (journal !== "wal") throw Error("DATABASE_JOURNAL expected=wal actual=" + journal);
+  db.pragma("foreign_keys = ON");
 }
 
 let expectedDigest: string | undefined;
@@ -110,21 +120,17 @@ export function targetDigest() {
   } finally { sample.close(); }
 }
 
-function createRootSchema(db: Database.Database, datasetId: string) {
+export function createRootSchema(db: Database.Database, datasetId: string) {
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS notes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      vault_path TEXT NOT NULL DEFAULT '',
-      path TEXT NOT NULL UNIQUE,
-      title TEXT NOT NULL,
+      resource_id TEXT NOT NULL UNIQUE REFERENCES library_resources(resource_id) ON DELETE CASCADE,
       content TEXT NOT NULL DEFAULT '',
-      tags TEXT NOT NULL DEFAULT '',
-      modified_at TEXT NOT NULL
+      tags TEXT NOT NULL DEFAULT ''
     );
-    CREATE INDEX IF NOT EXISTS idx_notes_modified ON notes(modified_at DESC);
 
     CREATE TABLE IF NOT EXISTS mobile_task_receipts (
       operation_id TEXT PRIMARY KEY,
@@ -138,23 +144,12 @@ function createRootSchema(db: Database.Database, datasetId: string) {
 
     CREATE TABLE IF NOT EXISTS pdf_documents (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      repo_path TEXT NOT NULL,
-      path TEXT NOT NULL UNIQUE,
-      rel_path TEXT NOT NULL,
-      title TEXT NOT NULL,
       page_count INTEGER,
-      file_size INTEGER NOT NULL DEFAULT 0,
-      modified_at TEXT NOT NULL,
       cover_path TEXT NOT NULL DEFAULT '',
       cover_version INTEGER NOT NULL DEFAULT 0,
       cover_custom INTEGER NOT NULL DEFAULT 0,
-      cover_dirty INTEGER NOT NULL DEFAULT 0,
-      added_at TEXT NOT NULL DEFAULT (datetime('now'))
+      cover_dirty INTEGER NOT NULL DEFAULT 0
     );
-    CREATE INDEX IF NOT EXISTS idx_pdf_documents_repo ON pdf_documents(repo_path);
-    CREATE INDEX IF NOT EXISTS idx_pdf_documents_modified ON pdf_documents(modified_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_pdf_documents_repo_rel ON pdf_documents(repo_path, rel_path COLLATE NOCASE);
-    CREATE INDEX IF NOT EXISTS idx_pdf_documents_repo_title ON pdf_documents(repo_path, title COLLATE NOCASE);
   `);
   // Growth (养成): capability scale, evidence and append-only snapshots.
   // Levels are behavioural anchors rated 1..6; review is the only path that
@@ -365,10 +360,6 @@ function createRootSchema(db: Database.Database, datasetId: string) {
       ON growth_tasks(challenge_id);
   `);
 
-  db.exec(`
-    CREATE INDEX IF NOT EXISTS idx_notes_vault ON notes(vault_path);
-  `);
-
   for (const table of ["growth_capabilities", "growth_challenges", "growth_artifacts", "growth_tasks", "growth_seasons"]) {
     db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_${table}_uid ON ${table}(uid)`);
   }
@@ -390,12 +381,10 @@ function createRootSchema(db: Database.Database, datasetId: string) {
 // invalidate the graph. A rolled back write costs at most one extra rebuild.
 export function watchRelationWrites(invalidate: () => void) {
   db.function("invalidate_relations", () => { invalidate(); return null; });
-  for (const table of ["notes", "pdf_documents", "object_relations", "growth_capabilities",
+  for (const table of ["notes", "library_resources", "library_local_files", "object_relations", "growth_capabilities",
     "growth_challenges", "growth_artifacts", "growth_tasks", "growth_seasons"]) {
     for (const action of ["INSERT", "UPDATE", "DELETE"]) {
-      const event = table === "pdf_documents" && action === "UPDATE"
-        ? "UPDATE OF repo_path, path, rel_path, title, modified_at" : action;
-      db.exec(`CREATE TEMP TRIGGER relations_${table}_${action} AFTER ${event} ON main.${table}
+      db.exec(`CREATE TEMP TRIGGER relations_${table}_${action} AFTER ${action} ON main.${table}
         BEGIN SELECT invalidate_relations(); END`);
     }
   }
@@ -405,15 +394,8 @@ export function watchRelationWrites(invalidate: () => void) {
 
 export interface VaultNote {
   id: number;
+  resource_id: string;
   vault_path: string;
-  path: string;
-  title: string;
-  content: string;
-  tags: string;
-  modified_at: string;
-}
-
-export interface NoteUpsertRow {
   path: string;
   title: string;
   content: string;
@@ -433,46 +415,17 @@ function runtimeNote(row: VaultNote): VaultNote {
   return { ...row, vault_path: runtimePath(row.vault_path), path: runtimePath(row.path) };
 }
 
-export function getNoteMtimes(vaultPath: string): { path: string; modified_at: string }[] {
-  const rows = db.prepare("SELECT path, modified_at FROM notes WHERE vault_path = ?").all(indexPath(vaultPath)) as { path: string; modified_at: string }[];
-  return rows.map(row => ({ ...row, path: runtimePath(row.path) }));
+export function indexedNote(file: string): VaultNote {
+  const row = db.prepare("SELECT * FROM note_index WHERE path = ?").get(indexPath(file)) as VaultNote | undefined;
+  if (!row) throw Error("NOTE_INDEX_MISSING");
+  return runtimeNote(row);
 }
 
 const SYNC_CHUNK = 500;
 
-export function syncVaultNotes(vaultPath: string, upsert: NoteUpsertRow[], deletePaths: string[]): void {
-  const vaultKey = indexPath(vaultPath);
-  // ON CONFLICT keeps the row id stable, unlike INSERT OR REPLACE
-  const upsertStmt = db.prepare(`
-    INSERT INTO notes (vault_path, path, title, content, tags, modified_at)
-    VALUES (@vaultPath, @path, @title, @content, @tags, @modifiedAt)
-    ON CONFLICT(path) DO UPDATE SET
-      vault_path = excluded.vault_path,
-      title = excluded.title,
-      content = excluded.content,
-      tags = excluded.tags,
-      modified_at = excluded.modified_at
-  `);
-  const deleteStmt = db.prepare("DELETE FROM notes WHERE vault_path = ? AND path = ?");
-
-  // Chunked transactions so huge vaults don't block the main process in one long txn
-  for (let i = 0; i < upsert.length; i += SYNC_CHUNK) {
-    const chunk = upsert.slice(i, i + SYNC_CHUNK);
-    db.transaction(() => {
-      for (const n of chunk) {
-        upsertStmt.run({ vaultPath: vaultKey, path: indexPath(n.path), title: n.title, content: n.content, tags: n.tags, modifiedAt: n.modified_at });
-      }
-    })();
-  }
-  if (deletePaths.length > 0) {
-    db.transaction(() => {
-      for (const p of deletePaths) deleteStmt.run(vaultKey, indexPath(p));
-    })();
-  }
-}
-
 interface NoteBriefRow {
   id: number;
+  resource_id: string;
   path: string;
   title: string;
   tags: string;
@@ -482,6 +435,7 @@ interface NoteBriefRow {
 function toNoteBrief(row: NoteBriefRow): NoteBrief {
   return {
     id: row.id,
+    resourceId: row.resource_id,
     path: runtimePath(row.path),
     title: row.title,
     tags: row.tags,
@@ -490,7 +444,7 @@ function toNoteBrief(row: NoteBriefRow): NoteBrief {
 }
 
 export function getNoteList(vaultPath: string): NoteBrief[] {
-  const rows = db.prepare("SELECT id, path, title, tags, modified_at FROM notes WHERE vault_path = ? ORDER BY modified_at DESC").all(indexPath(vaultPath)) as NoteBriefRow[];
+  const rows = db.prepare("SELECT id, resource_id, path, title, tags, modified_at FROM note_index WHERE vault_path = ? ORDER BY modified_at DESC").all(indexPath(vaultPath)) as NoteBriefRow[];
   return rows.map(toNoteBrief);
 }
 
@@ -503,57 +457,28 @@ export function getNoteBriefsByPaths(vaultPath: string, paths: string[]): NoteBr
     const chunk = paths.slice(i, i + SYNC_CHUNK);
     const placeholders = chunk.map(() => "?").join(",");
     const rows = db.prepare(
-      `SELECT id, path, title, tags, modified_at FROM notes WHERE vault_path = ? AND path IN (${placeholders})`,
+      `SELECT id, resource_id, path, title, tags, modified_at FROM note_index WHERE vault_path = ? AND path IN (${placeholders})`,
     ).all(indexPath(vaultPath), ...chunk.map(indexPath)) as NoteBriefRow[];
     out.push(...rows.map(toNoteBrief));
   }
   return out;
 }
 
-export function searchNotes(vaultPath: string, query: string, limit = 200): NoteBrief[] {
-  const terms = query.split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return [];
-
-  const clauses = terms.map(() => "title LIKE ? ESCAPE '\\'").join(" AND ");
-  const params = terms.map((t) => `%${escapeLike(t)}%`);
-
-  const rows = db.prepare(`
-    SELECT id, path, title, tags, modified_at FROM notes
-    WHERE vault_path = ? AND ${clauses}
-    ORDER BY modified_at DESC
-    LIMIT ?
-  `).all(indexPath(vaultPath), ...params, limit) as NoteBriefRow[];
-  return rows.map(toNoteBrief);
-}
-
-export function insertNote(note: NoteUpsertRow & { vault_path: string }): VaultNote {
-  const stmt = db.prepare(
-    "INSERT INTO notes (vault_path, path, title, content, tags, modified_at) VALUES (?, ?, ?, ?, ?, ?)",
-  );
-  const result = stmt.run(indexPath(note.vault_path), indexPath(note.path), note.title, note.content, note.tags, note.modified_at);
-  const id = result.lastInsertRowid as number;
-  return runtimeNote(db.prepare("SELECT * FROM notes WHERE id = ?").get(id) as VaultNote);
-}
-
-export function renameNoteInDb(oldPath: string, newPath: string, newTitle: string): VaultNote | null {
-  const to = indexPath(newPath);
-  db.prepare("UPDATE notes SET path = ?, title = ? WHERE path = ?").run(to, newTitle, indexPath(oldPath));
-  // The catalog rename binding runs first and may already have moved the row
-  // to the new path, so look it up by its new path instead of trusting the
-  // UPDATE count; only a note absent from both paths returns null.
-  const row = db.prepare("SELECT * FROM notes WHERE path = ?").get(to) as VaultNote | undefined;
-  if (!row) return null;
-  if (row.title !== newTitle) {
-    db.prepare("UPDATE notes SET title = ? WHERE id = ?").run(newTitle, row.id);
-    row.title = newTitle;
-  }
-  return runtimeNote(row);
+export function listIndexedCanvases() {
+  const rows = db.prepare("SELECT relative_path,title,modified_at FROM canvas_index ORDER BY modified_at DESC")
+    .all() as {relative_path:string;title:string;modified_at:string}[];
+  return rows.map(row => ({
+    path: runtimePath("Whiteboards/" + row.relative_path),
+    title: row.title,
+    modifiedAt: Date.parse(row.modified_at),
+  }));
 }
 
 // ---- PDF operations ----
 
 interface PdfDocumentRow {
   id: number;
+  resource_id: string;
   repo_path: string;
   path: string;
   rel_path: string;
@@ -571,6 +496,7 @@ interface PdfDocumentRow {
 function toPdfDocument(row: PdfDocumentRow): PdfDocument {
   return {
     id: row.id,
+    resourceId: row.resource_id,
     repoPath: runtimePath(row.repo_path),
     path: runtimePath(row.path),
     relPath: row.rel_path,
@@ -587,17 +513,16 @@ function toPdfDocument(row: PdfDocumentRow): PdfDocument {
 }
 
 export function listPdfDocuments(repoPath: string): PdfDocument[] {
-  const rows = db.prepare("SELECT * FROM pdf_documents WHERE id IN (SELECT pdf_id FROM library_pdf_bindings JOIN library_local_files USING(resource_id) WHERE availability='present') AND repo_path = ? ORDER BY title COLLATE NOCASE ASC").all(indexPath(repoPath)) as PdfDocumentRow[];
+  const rows = db.prepare("SELECT * FROM pdf_index d WHERE d.repo_path = ? ORDER BY d.title COLLATE NOCASE ASC").all(indexPath(repoPath)) as PdfDocumentRow[];
   return rows.map(toPdfDocument);
 }
 
 export function countPdfDocuments(repoPath:string): number {
-  return Number(db.prepare(`SELECT count(*) FROM pdf_documents d JOIN library_pdf_bindings b ON d.id=b.pdf_id
-    JOIN library_local_files f USING(resource_id) WHERE d.repo_path=? AND f.availability='present'`).pluck().get(indexPath(repoPath)));
+  return Number(db.prepare(`SELECT count(*) FROM pdf_index WHERE repo_path=?`).pluck().get(indexPath(repoPath)));
 }
 
 export function getPdfDocument(id: number): PdfDocument | null {
-  const row = db.prepare("SELECT * FROM pdf_documents WHERE id IN (SELECT pdf_id FROM library_pdf_bindings JOIN library_local_files USING(resource_id) WHERE availability='present') AND id = ?").get(id) as PdfDocumentRow | undefined;
+  const row = db.prepare("SELECT * FROM pdf_index d WHERE d.id = ?").get(id) as PdfDocumentRow | undefined;
   return row ? toPdfDocument(row) : null;
 }
 
@@ -605,7 +530,7 @@ export function getPdfDocument(id: number): PdfDocument | null {
 // whole library.
 export function findPdfDocumentByRelPath(repoPath: string, relPath: string): PdfDocument | null {
   const row = db
-    .prepare("SELECT * FROM pdf_documents WHERE id IN (SELECT pdf_id FROM library_pdf_bindings JOIN library_local_files USING(resource_id) WHERE availability='present') AND repo_path = ? AND rel_path = ? COLLATE NOCASE LIMIT 1")
+    .prepare("SELECT * FROM pdf_index d WHERE d.repo_path = ? AND d.rel_path = ? COLLATE NOCASE LIMIT 1")
     .get(indexPath(repoPath), relPath) as PdfDocumentRow | undefined;
   return row ? toPdfDocument(row) : null;
 }
@@ -670,27 +595,25 @@ export function getSetting(key: string): string | null {
   const managed = requireManagedSettings();
   const override = managed.override(key);
   if (override !== undefined) return override;
-  const storedKey = managed.storageKey(key, registry);
-  const value = storedSetting(storedKey);
+  const value = storedSetting(key);
   if (!value) return value;
-  return key === "vault_paths" ? managed.runtime(value) : managed.convert(key, value, registry, false);
+  return key === "vault_paths" ? managed.runtime(value) : value;
 }
 
 export function setSetting(key: string, value: string): void {
   const managed = requireManagedSettings();
   if (managed.save(key, value)) return;
-  value = key === "vault_paths" ? managed.serialize(value, registry()) : managed.convert(key, value, registry, true);
-  key = managed.storageKey(key, registry);
+  if (key === "vault_paths") value = managed.serialize(value, registry());
   db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(key, value);
 }
 
-export function getAllSettings(): Record<string, string> {
-  const rows = db.prepare("SELECT key, value FROM settings").all() as { key: string; value: string }[];
-  const managed = requireManagedSettings();
-  const values = Object.fromEntries(rows.filter(row => managed.override(row.key) === undefined)
-    .map(row => [row.key, managed.convert(row.key, row.value, registry, false)]));
-  if (values.vault_paths) values.vault_paths = managed.runtime(values.vault_paths);
-  return { ...values, ...managed.overrides() };
+export function getAllSettings(keys: readonly string[]): Record<string, string> {
+  const values: Record<string,string> = {};
+  for (const key of keys) {
+    const value = getSetting(key);
+    if (value !== null) values[key] = value;
+  }
+  return values;
 }
 
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;

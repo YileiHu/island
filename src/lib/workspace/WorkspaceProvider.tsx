@@ -1,3 +1,4 @@
+import { libraryId, noteRoot } from "../api";
 import { bindTab, needsLink, portableTab, restorePortableTab } from "./portableWorkspace";
 import { whiteboardsRoot } from "../api";
 import { fileLocation } from "../objects";
@@ -108,31 +109,22 @@ function validSplit(raw: unknown, tabs: WorkspaceTab[]): SplitState | null {
 
 function validLibrary(raw: unknown, vaults: VaultEntry[], pdfRepoPath: string): LibraryRef | null {
   if (!raw || typeof raw !== "object") return null;
-  const ref = raw as { kind?: unknown; vaultPath?: unknown; repoPath?: unknown };
+  const ref = raw as { kind?: unknown; id?: unknown };
   if (ref.kind === "gallery") return { kind: "gallery" };
-  if (ref.kind === "canvas") return { kind: "canvas", vaultPath: whiteboardsRoot };
-  if (ref.kind === "note" && typeof ref.vaultPath === "string") {
-    const vaultPath = ref.vaultPath;
-    return vaults.some((vault) => normalizePath(vault.path) === normalizePath(vaultPath))
-      ? { kind: ref.kind, vaultPath }
-      : null;
-  }
-  if (ref.kind === "pdf" && typeof ref.repoPath === "string") {
-    return pdfRepoPath && normalizePath(ref.repoPath) === normalizePath(pdfRepoPath)
-      ? { kind: "pdf", repoPath: pdfRepoPath }
-      : null;
-  }
+  if (ref.kind === "canvas") return { kind: "canvas" };
+  if (ref.kind === "pdf" && pdfRepoPath) return { kind: "pdf" };
+  if (ref.kind === "note" && typeof ref.id==="string" && ref.id && vaults.some(v=>libraryId(v.path)===ref.id))
+    return {kind:"note",id:ref.id};
   return null;
 }
 
 function defaultLibrary(vaults: VaultEntry[], pdfRepoPath: string): LibraryRef {
-  if (vaults.length > 0) return { kind: "note", vaultPath: vaults[0].path };
-  if (pdfRepoPath) return { kind: "pdf", repoPath: pdfRepoPath };
-  return { kind: "canvas", vaultPath: whiteboardsRoot };
+  if (vaults.length > 0) return { kind: "note", id: libraryId(vaults[0].path) };
+  return pdfRepoPath ? {kind:"pdf"} : {kind:"canvas"};
 }
 
 function libraryIsSet(library: LibraryRef): boolean {
-  return library.kind === "gallery" || (library.kind === "pdf" ? library.repoPath !== "" : library.vaultPath !== "");
+  return library.kind !== "note" || !!library.id;
 }
 
 function dedupeTabs(tabs: WorkspaceTab[]): WorkspaceTab[] {
@@ -183,16 +175,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       ]);
       const restore = rawRestore === null ? true : rawRestore !== "false" && rawRestore !== "0";
 
-      // App has resolved marker-backed vault flags. Locked diary tabs are
+      // Locked diary tabs are
       // filtered separately because the diary never enters the note index.
       const diaryVaultPath = diaryState?.path ?? "";
       const diaryRestorePath = diaryState?.exists && diaryState.private && !diaryState.locked
         ? diaryState.path
         : "";
 
-      for (const vault of vaults) {
-        if (!vault.private) void window.desktop.setVaultPath(vault.path).catch(() => {});
-      }
       const pdf = await window.desktop.getPdfState().catch(() => null);
       const pdfRepoPath = pdf?.exists ? pdf.repoPath : "";
       const raw = rawWorkspace ?? JSON.stringify({ version: 3, tabs: [] });
@@ -290,7 +279,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       void window.desktop.resolveFileObject(fileLocation(tab)).then(file => {
         if (!file) return;
         setState(prev => prev.tabs.includes(tab)
-          ? { ...prev, tabs: prev.tabs.map(item => item === tab ? { ...tab, fileRef: file.ref } : item) }
+          ? { ...prev, tabs: prev.tabs.map(item => item === tab ? { ...tab, fileRef: file.ref, address:file.address } : item) }
           : prev);
       }).catch(() => { /* Unidentified files stay session-only. */ });
     }
@@ -541,7 +530,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const closeVaultDocs = useCallback((vaultPath: string) => {
     commit(prev => forgetLibraries(prev, ref =>
-      (ref.kind === "note" || ref.kind === "canvas") && normalizePath(ref.vaultPath) === normalizePath(vaultPath)));
+      ref.kind === "note" && (!noteRoot(ref.id) || ref.id===libraryId(vaultPath))));
     const { tabs, closed } = stateRef.current;
     const ids = [...tabs, ...closed.map(entry => entry.tab)]
       .filter((tab) => tabBehavior(tab).belongsToVault(vaultPath))
@@ -551,7 +540,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const closePdfDocsExcept = useCallback((repoPath: string) => {
     const key = normalizePath(repoPath);
-    commit(prev => forgetLibraries(prev, ref => ref.kind === "pdf" && normalizePath(ref.repoPath) !== key));
+    commit(prev => forgetLibraries(prev, ref => ref.kind === "pdf" && !key));
     const { tabs, closed } = stateRef.current;
     const ids = [...tabs, ...closed.map(entry => entry.tab)]
       .filter((tab) => tab.kind === "pdf" && normalizePath(tab.repoPath) !== key)

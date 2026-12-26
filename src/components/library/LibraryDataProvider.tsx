@@ -69,13 +69,6 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
     if (targetPath) setLastVault(targetPath);
   }, [targetPath]);
 
-  const libraryRepoPath = state.library.kind === "pdf" ? state.library.repoPath : "";
-  useEffect(() => {
-    if (state.library.kind !== "pdf" || !pdf.repoPath) return;
-    if (normalizePath(libraryRepoPath) === normalizePath(pdf.repoPath)) return;
-    setLibrary({ kind: "pdf", repoPath: pdf.repoPath });
-  }, [state.library.kind, libraryRepoPath, pdf.repoPath, setLibrary]);
-
   const pdfCols = usePdfCollections(pdf.repoPath, pdf.repoExists, catalog);
   const imports = useLibraryImports(pdf, pdfCols, gallery);
   const canvas = useCanvasLibrary(whiteboardsRoot);
@@ -138,13 +131,13 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
     const store = isGallery ? gallery : pdfCols;
     const isNote = target.kind === "note";
     if (isNote) {
-      if (normalizePath(noteVaultPath) !== normalizePath(target.vaultPath)) return;
-      if (note.locked || note.vaultError) {
+      if (normalizePath(noteVaultPath) !== normalizePath(libraryVaultPath(target))) return;
+      if (note.vaultError) {
         if (pendingVisit) setPending(null);
         return;
       }
-      if (normalizePath(note.dataVaultPath) !== normalizePath(target.vaultPath) || note.switching || !note.orgLoaded) return;
-    } else if (!store.loaded || (!isGallery && normalizePath(pdf.repoPath) !== normalizePath(target.repoPath))) return;
+      if (normalizePath(note.dataVaultPath) !== normalizePath(libraryVaultPath(target)) || note.switching || !note.orgLoaded) return;
+    } else if (!store.loaded) return;
 
     const selected = isNote ? note.selectedCollectionId : store.selectedId;
     let id = selected;
@@ -174,21 +167,21 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
   const request = useCallback(async (target: LibraryRef, command: LibraryCommand) => {
     const current = ++serial.current;
     const id = "id" in command ? command.id : undefined;
-    if (target.kind === "note" && normalizePath(target.vaultPath) !== normalizePath(note.dataVaultPath)) {
+    if (target.kind === "note" && normalizePath(libraryVaultPath(target)) !== normalizePath(note.dataVaultPath)) {
       // A preview may be stale. Check the catalog tree before leaving the current document.
-      const source = catalog.source("note", target.vaultPath);
+      const source = catalog.source("note", libraryVaultPath(target));
       if (current !== serial.current) return;
       if (!source || (id && !source.nodes.some(item => item.id === id))) {
         toast(t["sidebar.unavailable"], "error");
         return;
       }
-      note.invalidateInactive(target.vaultPath);
+      note.invalidateInactive(libraryVaultPath(target));
     }
     visitLibrary(target, undefined, id ?? null, command);
   }, [visitLibrary, note.dataVaultPath, note.invalidateInactive, toast, t]);
   const relevant = queued && state.library === queued.target && !state.activeId && state.module === "library";
-  const unavailable = state.library.kind === "note" ? note.locked || note.vaultError ||
-    normalizePath(noteVaultPath) !== normalizePath(state.library.vaultPath)
+  const unavailable = state.library.kind === "note" ? note.vaultError ||
+    normalizePath(noteVaultPath) !== normalizePath(libraryVaultPath(state.library))
     : state.library.kind === "gallery" && (gallery.failure || (!!gallery.state && !gallery.session));
   useEffect(() => {
     if (queued && (!relevant || unavailable)) consumed();
@@ -235,10 +228,10 @@ export function useFileViewSource(): FileViewSource {
           ? pdfCols.findCollectionForPath(tab.relPath) : null;
       }
       if (tab.kind === "canvas") {
-        return canvasGroups.loaded && library.kind === "canvas" && normalizePath(library.vaultPath) === normalizePath(tab.vaultPath)
+        return canvasGroups.loaded && library.kind === "canvas" && normalizePath(whiteboardsRoot) === normalizePath(tab.vaultPath)
           ? canvasGroups.findGroupForCanvas(tab.path) : null;
       }
-      return !note.locked && normalizePath(note.shownVaultPath) === normalizePath(tab.vaultPath)
+      return normalizePath(note.shownVaultPath) === normalizePath(tab.vaultPath)
         ? note.findCollectionForNote(tab.path) : null;
     },
     renamed(tab, path) {

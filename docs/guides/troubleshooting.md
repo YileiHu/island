@@ -4,6 +4,16 @@
 
 ## 启动与构建
 
+### v7 数据根启动失败
+
+先确认构建支持 v7，再看当前 profile 的 `startup.log`。每行记录一次失败，达到 1 MiB 后下次写入重新开始。按阶段区分指针读取、打开或选择根、初始化服务和运行期失联。出现 UNSUPPORTED_ROOT 时对照实际版本和预期版本。DATABASE_DDL 中 expected、recorded、actual 分别来自新建库、root_identity 和实库。完整性、外键、WAL、缺目录和占用错误分别处理，禁止手改摘要。恢复 v6 需退出后使用同一数据集的整根备份与对应旧版程序。
+
+### 归档问题 · v5 升到 v6 后提示「无法打开已绑定的目录」
+
+早期迁移脚本重建 `notes` 后漏建 `idx_notes_vault`。即使清单和数据库版本都是 6、完整性检查通过，启动时 `validateDatabase` 仍会逐一比对保存的摘要、实际结构摘要与新建库的 `targetDigest()`。重新定位同一目录无法补回索引。
+
+该段只适用于归档的 v6 根，当前运行版要求 v7。仅对上述缺索引的 v6 根，在使用对应旧版程序且完全退出后运行 `node scripts/dev/migrate-v5-v6-resource-ids.mjs "<数据根>" --repair-v6`。脚本核对已知结构摘要，在 `.island/backups` 备份数据库和清单，再用事务补索引并同步摘要。其他结构差异需单独排查，不要手改摘要。
+
 ### 启动崩溃 / 白屏 / `better-sqlite3` 报 ABI 不匹配
 
 - 原因：`better-sqlite3` 是原生模块，必须针对当前 Electron ABI 重编译；升级 Electron 或重装 `node_modules` 后常见。
@@ -40,12 +50,12 @@
 
 - 图片通过 `vault-file://` 服务：只服务已注册的库、只认媒体扩展名。
 - 解析顺序：笔记所在目录 → 库根 → 同库内 basename 扫描；检查引用路径与大小写。
-- 私密库未解锁时返回 423；解锁后仍空白，检查文件是否真的在库内。
+- 日记未解锁时返回 423；解锁后仍空白，检查文件是否真的在 Diary 内。
 - 文件名含 `%` 时不要二次 `decodeURIComponent`（协议 handler 已经解码）。
 
 ### PDF 空白/一直加载
 
-- PDF 通过 `pdf-doc://` 流式读取，只服务 `pdf_documents` 中且位于当前库内的行；重新扫描 PDF 库。
+- PDF 通过 `pdf-doc://` 流式读取，只服务 `pdf_index` 中且位于当前库内的行；重新扫描 PDF 库。
 - `pdf-asset://` 提供 pdf.js 的 cmaps/standard fonts/wasm；打包后缺失会导致 CJK/扫描件渲染异常，检查 `pdfjs-dist` 是否被正确打包。
 - 封面问题：`userData/pdf-covers/<datasetId>/<id>-<version>.jpg` 是否存在；`cover_version` 是否随封面更新。
 
@@ -53,7 +63,7 @@
 
 - 读取/保存必须落在已注册库内；`findOwningVault` 最长前缀、大小写不敏感。
 - sidecar/白板库操作要求精确的库根，嵌套路径会被 `requireVaultRoot` 拒绝。
-- 私密库锁定状态下不能读写；先解锁。
+- 日记锁定状态下不能读写；先解锁。
 
 ## 数据库
 
@@ -74,7 +84,7 @@
 - 日记目录非空但缺少密钥标记时禁止重新设密。先备份整根，再从同一数据集的备份恢复 Diary 和 .vault-meta。
 - 锁定后标签被关：这是预期行为；解锁后重新打开。
 - 锁定时机：空闲分钟数（`private_lock_minutes`）、锁屏、休眠、退出；调试时不要把空闲时间设得过短。
-- 私密库不进 SQLite 索引；搜索不到是预期，不是 bug。
+- 日记不进 SQLite 索引；搜索不到是预期，不是 bug。
 
 ## 文件监听
 
@@ -105,7 +115,7 @@
 - 分组异常：资料库分组与归属存主库 `library_collections` / `library_memberships`（经 catalog 摘要与列表读取）；未分组 = 全部 − 各组；删除分组后成员回到父收藏集根（未分组）。
 - 节点目标失效：笔记/PDF/白板被移动或删除后，目标只保留标题/路径；打开时按当前库重新解析。
 - AI 画完在 Island 里看不到：Island 不监听白板目录；切到「资料库 → 白板」或重启 Island 后列表才刷新。
-- 写入报 `VAULT_PRIVATE`：目标是私密（加密）仓库，桥接不会解密，改用公开仓库或直接在 Island 内编辑。
+- 写入报 `PRIVATE_LIBRARY`：目标目录带有日记私密标记，普通库不接受该目录，改用公开笔记库或从养成模块访问 Diary。
 - 写入报 `CANVAS_CONFLICT`：文件在读取后被改过（多半是 Island 里正在编辑）；重新读取后再改，不要强推。
 
 ## 设置 / i18n / 主题

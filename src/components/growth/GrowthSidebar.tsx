@@ -48,7 +48,7 @@ export default function GrowthSidebar({ active }: { active: boolean }) {
     day.setDate(day.getDate() - 1);
     const date = dateKey(day);
     try {
-      const entry = await window.desktop.getDiaryToday(vaultPath, date);
+      const entry = await window.desktop.getDiaryToday(date);
       if (!entry.path) return void toast(t["sidebar.noYesterday"]);
       await openDiary(vaultPath, { date, path: entry.path, title: date });
     } catch { toast(t["growth.diary.loadFailed"], "error"); }

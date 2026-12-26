@@ -87,7 +87,7 @@ ThemeProvider
 |---|---|---|
 | 任务、笔记索引、PDF 索引、设置 | SQLite `.island/app.db` | 表结构见 [数据库参考](../reference/database.md) |
 | 笔记正文 | `<vault>/**/*.md` | 唯一真实来源；SQLite 只是可重建索引 |
-| 笔记附件 | `<vault>/<attachments_dir>/` | 默认 `attachments` |
+| 笔记附件 | `<vault>/attachments/` | 默认 `attachments` |
 | 白板 | `Whiteboards/*.json` | 不进 SQLite |
 | PDF | PDFs/ | 导入副本，保留源文件 |
 | 收藏集/分组 | SQLite `library_collections` / `library_memberships` | 经 catalog 命令写入；旧 `.vault-meta/collections.json` 不再读写 |

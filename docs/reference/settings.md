@@ -5,7 +5,7 @@
 
 注册表在 `src/shared/settings.ts`：默认值、校验与编解码都从这里出发。新增设置项后重新运行 `npm run docs`。
 
-共 **49** 个注册项。
+共 **46** 个注册项。
 
 | 键 | 类型 | 默认值 | 范围 / 选项 | 设置界面 |
 |---|---|---|---|---|
@@ -17,8 +17,7 @@
 | `close_behavior` | enum | "quit" | quit / tray | `GeneralSection.tsx` |
 | `auto_launch` | boolean | false | — | `GeneralSection.tsx` |
 | `auto_launch_hidden` | boolean | true | — | `GeneralSection.tsx` |
-| `private_lock_minutes` | number | 10 | min 1 / max 120 / step 1 | `VaultsSection.tsx` |
-| `attachments_dir` | string | "attachments" | — | — |
+| `private_lock_minutes` | number | 10 | min 1 / max 120 / step 1 | `DiarySection.tsx` |
 | `autosave_delay` | number | 1000 | min 300 / max 3000 / step 100 | `EditorSection.tsx` |
 | `default_view` | enum | "read" | read / edit | `EditorSection.tsx` |
 | `indent_width` | number | 4 | min 2 / max 8 / step 2 | `EditorSection.tsx` |
@@ -28,8 +27,6 @@
 | `content_width` | number | 750 | min 560 / max 1000 / step 20 | `AppearanceSection.tsx` |
 | `show_frontmatter` | boolean | true | — | `AppearanceSection.tsx` |
 | `search_result_limit` | number | 200 | min 50 / max 1000 / step 50 | `SearchSection.tsx` |
-| `pdf_repo_path` | string | "" | — | `PdfSection.tsx` |
-| `growth_diary_vault` | string | "" | — | — |
 | `mobile_sync_enabled` | boolean | false | — | `MobileSyncSection.tsx` |
 | `pdf_default_sort` | enum | "title" | title / added / modified / pages | `PdfSection.tsx` |
 | `pdf_default_zoom` | number | 50 | min 10 / max 200 / step 10 | `PdfSection.tsx` |

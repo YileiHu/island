@@ -1,6 +1,6 @@
 # 渲染层
 
-资料库以 [v5 说明](features.md#资料库-v5) 为准。异常页由 `useCatalog` 管理，按来源分栏，总览下钻后分页。收藏集与分组的读取和写入统一经 `useCatalogOrganization`（`library:summary` / `library:list` / `library:command`），各 hook 只维护自己的命令修订基线。白板收藏选择同步工作区导航。
+资料库以 [v7 说明](features.md#资料库-v7) 为准。异常页由 `useCatalog` 管理，按来源分栏，总览下钻后分页。收藏集与分组的读取和写入统一经 `useCatalogOrganization`（`library:summary` / `library:list` / `library:command`），各 hook 只维护自己的命令修订基线。白板收藏选择同步工作区导航。
 
 > 入口：`src/main.tsx`、`src/App.tsx`。视觉组件规范见 [UI kit](../guides/ui-kit.md)。
 >
@@ -38,7 +38,8 @@ LibraryDataProvider
 ```
 
 - `SettingsProvider` 启动时 `getAllSettings()` 一次性载入并解码；`set()` 立即更新内存、异步写回，失败不回滚（下次编辑重试）。
-- `VaultLockProvider` 轮询/订阅私密仓库状态，维护锁定态与解锁请求队列，并托管唯一的 `UnlockVaultModal`；锁定事件会让 `App` 关闭该库标签。资料库与日记的锁定页共用 `VaultLockedEmptyState`（锁定占位 → 共享解锁弹窗），仓库名一律取注册的显示名，不用目录名。
+- `VaultLockProvider` 只维护日记状态和解锁弹窗。锁定时清除预览并关闭日记标签。
+- `LibraryRef` 使用笔记库 ID 或固定模块。文件标签键由库 ID 和相对路径生成，编辑器仍使用当前设备解析的路径。
 - `WorkspaceProvider` 负责标签/分屏/当前模块/资料库的单一状态源；`workspace_v3` 保存完整现场（标签、激活文档、分屏、模块、资料库），冷启动取非系统标签、资料库与分屏比例，托盘重建窗口时取全部。
 - `LibraryDataProvider` 只在 `App` 内，聚合笔记库、PDF 库、白板库数据；不要把它的 hook 挪到 Provider 链更外层。
 
@@ -89,7 +90,7 @@ LibraryDataProvider
 - 主窗口顶栏、双击 Shift（可关闭）或可配置的 Ctrl+K 打开 `ObjectPickerModal`。Ctrl+F 保留给 CodeMirror 编辑器查找，主窗口不拦截。快捷键录制、组合键、输入法组词、其他模态和菜单期间不触发手势。
 - 空查询复用工作区最近与关闭标签，文件经 `restoreVaultFiles` 复核。搜索词不落盘。Tab / Shift+Tab 切换类型，方向键选择，Enter 打开，Esc 关闭。输入 > 仅查操作和设置分类。笔记分类按需显示普通笔记库和全部 / 标题 / 正文选择，命中后读取对应库的收藏集与分组。
 - 复用资料库和养成快照。60ms 后查询文件标题和路径，250ms 后补笔记正文。按类型分组，标题优先，路径去重，后到结果保留键盘选中项。
-- 打开文件走工作区，赛季沿用养成的选中状态，任务打开属性。手测窄窗口、中英文输入、分屏、已关闭标签、私密库、快速改词和无结果。
+- 打开文件走工作区，赛季沿用养成的选中状态，任务打开属性。手测窄窗口、中英文输入、分屏、已关闭标签、锁定日记、快速改词和无结果。
 
 ## 覆盖层
 
@@ -126,7 +127,7 @@ LibraryDataProvider
 
 - `ToolbarProvider` 是一个小型外部 store：`useToolbarContribution(key, contribution)` 注册，`AppToolbar` 按当前 `scopeKey` 读取。
 - `contribution` 支持 `title` / `subtitle` / `tabs` / `search` / `controls` / `actions` / `trailing`。调用方用 `useMemo` 保持对象引用稳定。
-- `tabs` 放常驻切换器。资料库通过 `search` 提供筛选值和回调，`AppToolbar` 统一显示漏斗，点击展开，Esc 或关闭按钮清空并收起。四库搜索仅全库显示（笔记另排除私密库），进收藏集隐藏并清空。白板按名称筛选期间禁用拖拽，避免用筛选后的下标改变完整分组。`trailing` 固定在最右侧，保留主操作及当前模式：笔记/白板的「新建」、PDF/媒体库的导入统一用 `ToolbarCreateButton`，媒体库类型筛选并列其后。标题过长截断，悬停显示名称和路径。搜索框保留输入焦点，排序等次要控件用 `controls`；分组管理统一用 `LibraryGroupActions`。宽度不足时先把能腾出空间的 `actions` 放进「…」，再考虑 `controls`。
+- `tabs` 放常驻切换器。资料库通过 `search` 提供筛选值和回调，`AppToolbar` 统一显示漏斗，点击展开，Esc 或关闭按钮清空并收起。四库搜索仅全库显示，进收藏集隐藏并清空。白板按名称筛选期间禁用拖拽，避免用筛选后的下标改变完整分组。`trailing` 固定在最右侧，保留主操作及当前模式：笔记/白板的「新建」、PDF/媒体库的导入统一用 `ToolbarCreateButton`，媒体库类型筛选并列其后。标题过长截断，悬停显示名称和路径。搜索框保留输入焦点，排序等次要控件用 `controls`；分组管理统一用 `LibraryGroupActions`。宽度不足时先把能腾出空间的 `actions` 放进「…」，再考虑 `controls`。
 - 文档打开时侧栏树标出所属位置，当前页签与工具栏共用背景。展开时库入口用 `NavItem parentActive`，选中底跟随「全部」或当前收藏集。收起、锁定或进入白板时高亮库入口。快捷键提示用 `shortcutTitle`，可配置组合键从当前设置读取。
 - 工作区、收藏集与设置复用 `Breadcrumbs`。文档标题由 `DocumentPane` 传到各编辑器。库名经 `LibraryDataProvider.visitLibrary` 等待目标库就绪再清除筛选，中间层显示所属收藏集（白板显示分组），无归属则省略。点击进入收藏集或展开并滚动到白板分组；物理路径仅用于悬停提示，标签右键可定位文件。标题图标与侧栏共用 growthViewMeta 和 librarySources。日记从「日记」起步，能力从「能力」起步，挑战和关联作品在「赛季」下显示可点击的具体赛季。共用工具栏在面包屑左侧提供后退和前进。两者与面包屑都保留标签。
 - 笔记、日记和白板在工具栏副标题共用 `SaveStatus`。写入结果与 dirty 分开，写入期间再编辑，旧写入成功后仍显示未保存。
@@ -136,7 +137,7 @@ LibraryDataProvider
 
 状态类型在 `src/lib/workspace/types.ts`：
 
-- `WorkspaceTab` 包含 `SystemTab`（设置、更新公告）、`GrowthTab` 和三种 `FileTab`：note（`vaultPath` + 绝对 `path` + 可选 `origin: "diary"`）| pdf（`repoPath` + 相对 `relPath`）| canvas（`vaultPath` + 绝对 `path`）。
+- `WorkspaceTab` 包含 `SystemTab`（设置、更新公告）、`GrowthTab` 和三种 `FileTab`。note、pdf、canvas 的地址在运行时保留已解析路径供文件操作，持久化快照使用库 ID、对象 URI 或相对路径。note 可带 `origin: "diary"`。
 - doc id：`note::<normalizePath>`、`pdf::<repo>::<rel>`、`canvas::<normalizePath>`；同一文档只保留一个标签。
 - 日记根在启动时确定。手动移动整个数据目录前先退出应用，重启后重新定位。
 
@@ -155,8 +156,8 @@ LibraryDataProvider
 - `openDoc(tab, "other")` 与标签菜单共用 `navigation.place`，保留焦点窗格，在另一侧打开。单栏时以当前或最近的其他标签配对，已有目标需要换边时交换窗格。列表使用 `useSplitMenu`。标签拖入正文左右各 25% 的区域可指定侧，预览与实际分屏同宽；中部取消、标签栏内排序。
 - `navigation.ts` 的 Runtime 维护窗口内最近使用顺序、每窗格最多 100 条访问记录（打开的标签、资料库来源、笔记/PDF 收藏集、养成子页和具体赛季）和最近 30 个主动关闭的标签。Ctrl+Tab / Ctrl+Shift+Tab 在按住修饰键期间固定顺序；工具栏箭头、Alt+← / → 或鼠标侧键只导航焦点窗格，跳过另一侧显示的标签。回退后新访问会截断前进记录。收藏集按库路径和 ID 恢复，待目标库就绪后由 `resolvePage` 原位补齐当前条目（仅替换游标处同类页，不追加访问、不清空前进记录），失效时回全部；赛季未落定或失效时同样原位回退，不截断前进记录。临时筛选、排序与同页白板分组不单独入栈。usePageScroll 在窗口内记忆最近 100 个笔记、PDF 与赛季列表的滚动位置。Ctrl+Shift+T 按原位置恢复，先校验可访问性与身份，不恢复已放弃的草稿。锁库、删除和移除仓库清理对应记录。键位在设置中可改。
 - `activateDoc` 在分屏中会同步 `focused`；关闭窗格内文档会拆掉分屏并把幸存者设为激活。
-- 日记标签按**绝对路径**判定：`tab.kind === "note"` 且 `tab.path` 位于当前 `diaryVaultPath` 内，或带 `origin: "diary"`。不只看 `origin`：笔记链接/深链/旧 workspace 会产生无 origin 同库标签。日记标签：点击日记面包屑回到日记归档页；`DocumentWorkspace` 焦点同步 effect 跳过 `setLibrary`，保留仓库选择并高亮「日记」。普通笔记标签仍选中资料库。`origin` 随 `workspace_v3` 持久化；关闭当前标签优先保留另一窗格，其次按会话最近使用回退，无记录选相邻标签。关闭最后一个活动文档回所属模块，后台关闭不切页。归档里今天的条目切回「今天」页，不新开标签。
-- `documentPreload.ts` 在资料库条目悬停 110ms 后预加载对应组件，同时最多一个预读任务。普通笔记和白板通过主进程预读至多 4 MiB 的文件，私密库和日记只加载组件。主动打开不排队。
+- 日记标签按当前日记根解析运行时地址：`tab.kind === "note"` 且 `tab.path` 位于当前 `diaryVaultPath` 内，或带 `origin: "diary"`。不只看 `origin`：笔记链接/深链/旧 workspace 会产生无 origin 同库标签。日记标签：点击日记面包屑回到日记归档页；`DocumentWorkspace` 焦点同步 effect 跳过 `setLibrary`，保留仓库选择并高亮「日记」。普通笔记标签仍选中资料库。`origin` 随 `workspace_v3` 持久化；关闭当前标签优先保留另一窗格，其次按会话最近使用回退，无记录选相邻标签。关闭最后一个活动文档回所属模块，后台关闭不切页。归档里今天的条目切回「今天」页，不新开标签。
+- `documentPreload.ts` 在资料库条目悬停 110ms 后预加载对应组件，同时最多一个预读任务。普通笔记和白板通过主进程预读至多 4 MiB 的文件，日记只加载组件。主动打开不排队。
 - `loadTiming.ts` 向本地 User Timing 写入 `island:` 开头的阶段耗时，不含路径和标题。可在开发者工具 Performance 中查看工作区恢复、资料库摘要、笔记读取与预览、编辑器创建、白板读取解析、PDF 打开与首次页面绘制。阶段耗时不等同于点击到首屏的总时长。
 - `hydrate(vaults, resume)`：
   1. 读取 workspace_v3，用文件 URI、日记日期、养成 UID 和库 ID 恢复标签。
@@ -175,7 +176,7 @@ LibraryDataProvider
 
 - PDF 的 `useVirtualizer` 只挂载可见行及上下各两行。双页以同行较高的一页为准，未知尺寸按首页比例估算。缩放、分屏改宽和单双页切换后重新测量，按页码换算行号调用 `scrollToIndex`，目录和进度恢复也走同一路径。`PdfPage` 接近视口才绘制，卸载时取消任务并清空 Canvas。
 - 阅读正文与编辑态图片卡共用 `src/lib/noteImage.ts`。本地 PNG/JPEG 在距视口 800px 时开始加载，最多同时处理两张。普通库静态大图按显示宽度和屏幕像素比缩小，预览宽度上限 2048px。离屏释放对象 URL，按原比例占位。最多保留 16 张不超过 512 KiB 的压缩缩略图，卸载时清除。私密图片、动图和超过 16 MiB 的源文件沿用原图加载，查看器始终读取原图。
-- 手测 PDF 混合横竖页、奇数尾页、快速拖动、跳转未挂载页、分屏恢复进度，以及多图笔记滚动、修改图片宽度、点击看原图、切换模式和锁库。
+- 手测 PDF、多图笔记。
 
 ## 资料库数据
 
