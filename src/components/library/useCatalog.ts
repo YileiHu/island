@@ -1,9 +1,10 @@
-import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import type {CatalogCommand,CatalogQuery,CatalogRow,CatalogSource} from "../../shared/models";
 import {useT} from "../../i18n";
 import {useToast} from "../../lib/toast";
 import type {LibraryRef} from "../../lib/workspace/types";
 import {normalizePath} from "../../lib/paths";
+import {checkCancelled,verifyLibrary} from "../../lib/libraryVerification";
 
 export function useCatalog(library:LibraryRef,visible:boolean,galleryIssues:boolean,leaveGallery:()=>void) {
   const [summaryFailed,setSummaryFailed]=useState(false);
@@ -31,27 +32,36 @@ export function useCatalog(library:LibraryRef,visible:boolean,galleryIssues:bool
   useEffect(()=>{
     if(!visible || library!==temporary)setTemporary(undefined);
   },[visible,library,temporary]);
-  const source=(kind:CatalogSource["kind"],root?:string)=>sources.find(s=>s.kind===kind &&
-    (!root || normalizePath(s.root)===normalizePath(root)));
+  const source=useCallback((kind:CatalogSource["kind"],root?:string)=>sources.find(s=>s.kind===kind &&
+    (!root || normalizePath(s.root)===normalizePath(root))),[sources]);
   const canvas=source("canvas");
   const canvasId=canvas?.nodes.find(n=>n.id===collection && !n.parentId)?.id;
   return {summaryFailed,loaded,loading:!loaded,sources,source,canvasId,setCollection,tick,reload,showIssues:visible && (galleryIssues || temporary===library),
     openIssues:()=>setTemporary(library),closeIssues:()=>{setTemporary(undefined);if(galleryIssues)leaveGallery();}};
 }
 
-export function useCatalogRows(source:CatalogSource|undefined,query:Omit<CatalogQuery,"repoId">,tick=0,
-  scroll?:React.RefObject<HTMLDivElement|null>,keepPrevious: boolean | "collapse" = true) {
+function collectionScope(source:CatalogSource|undefined,id?:string) {
+  return [source?.datasetId,source?.repoId,id??"all"].join("/");
+}
+
+export function useCatalogRows(source:CatalogSource|undefined,request:Omit<CatalogQuery,"repoId">,tick=0,
+  scroll?:React.RefObject<HTMLDivElement|null>,getCollapsed?:(scope:string)=>string[]) {
+  const requestedScope=collectionScope(source,request.collectionId);
+  const collapsed=getCollapsed?.(requestedScope);
+  const groupIds=useMemo(()=>new Set(source?.nodes.filter(node=>request.collectionId &&
+    node.parentId===request.collectionId).map(node=>node.id)),[source?.nodes,request.collectionId]);
+  const query=collapsed ? {...request,collapsed:collapsed.filter(id=>!id || groupIds.has(id))} : request;
   const spec=JSON.stringify({...query,repoId:source?.repoId});
-  const base=JSON.stringify({...query,repoId:source?.repoId,collapsed:undefined});
   const scope=JSON.stringify([source?.datasetId,source?.session,spec]);
   const sourceKey=JSON.stringify([source?.datasetId,source?.session,source?.repoId]);
-  const [data,setData]=useState<{spec:string;base:string;sourceKey:string;rows:CatalogRow[];total:number;counts:Map<string,number>;hasMore:boolean}>();
-  const [failed,setFailed]=useState(false);
+  const [data,setData]=useState<{spec:string;sourceKey:string;query:CatalogQuery;rows:CatalogRow[];total:number;counts:Map<string,number>;hasMore:boolean}>();
+  const [failedScope,setFailedScope]=useState<string>();
+  const failed=failedScope===scope;
   const [attempt,retry]=useState(0);
   useEffect(()=>{
-    setFailed(false);
+    setFailedScope(undefined);
     if(!source)return;
-    if(source.state!=="ready" && source.state!=="checking"){setFailed(true);return;}
+    if(source.state!=="ready" && source.state!=="checking"){setFailedScope(scope);return;}
     let stale=false,fetching=false,cursor:string|undefined,version:number|undefined;
     let frame=0;
     const rows:CatalogRow[]=[];
@@ -73,10 +83,10 @@ export function useCatalogRows(source:CatalogSource|undefined,query:Omit<Catalog
         rows.push(...page.rows);
         cursor=options.page?undefined:page.cursor;
         const counts=new Map(page.sections.map(s=>[s.id,s.count]));
-        if(scroll || !cursor)setData({spec:scope,base,sourceKey,rows:[...rows],total:page.total,counts,hasMore:!!cursor});
-        setFailed(false);
+        if(scroll || !cursor)setData({spec:scope,sourceKey,query:options,rows:[...rows],total:page.total,counts,hasMore:!!cursor});
+        setFailedScope(undefined);
         if(cursor)frame=requestAnimationFrame(nearEnd);
-      } catch {if(!stale)setFailed(true);}
+      } catch {if(!stale)setFailedScope(scope);}
       finally {fetching=false;}
     }
     const timer=setTimeout(()=>void load(),options.search?140:0);
@@ -90,14 +100,31 @@ export function useCatalogRows(source:CatalogSource|undefined,query:Omit<Catalog
   },[source?.repoId,source?.catalogRev,source?.state,scope,tick,scroll,attempt]);
   const usable=!!source && (source.state==="ready" || source.state==="checking");
   const active=usable && data?.spec===scope?data:undefined;
-  const stale=keepPrevious && usable && data?.sourceKey===sourceKey
-    && (keepPrevious!=="collapse" || data.base===base) ? data : undefined;
-  const view=active??stale;
+  const stale=usable && data?.sourceKey===sourceKey ? data : undefined;
+  // Never regroup a retained page under the requested collection. Keep its
+  // identity until the first replacement page commits, or surface a failed switch.
+  const changing=!!stale && stale.query.collectionId!==query.collectionId;
+  const view=active??(changing && failed ? undefined : stale);
+  const switching=changing && !failed;
+  const collectionId=view ? view.query.collectionId : query.collectionId;
+  // Reset only for an explicit sort within the same collection. Navigation
+  // restores its own scroll position when the new rows become visible.
+  const sortKey=JSON.stringify([query.sort,query.descending]);
+  const previousSort=useRef({requestedScope,sortKey});
+  useLayoutEffect(()=>{
+    const previous=previousSort.current;
+    previousSort.current={requestedScope,sortKey};
+    if(!switching && previous.requestedScope===requestedScope && previous.sortKey!==sortKey) {
+      scroll?.current?.scrollTo({top:0});
+    }
+  },[requestedScope,sortKey,switching,scroll]);
+  const groups=useMemo(()=>source?.nodes.filter(n=>!!collectionId && n.parentId===collectionId)??[],[source?.nodes,collectionId]);
   const rows=useMemo(()=>view?.rows??[],[view]);
   // `loading` is only true before any rows exist for this source; a new query
   // keeps the previous view on screen and reports `refreshing` instead, so a
   // search or filter change never blanks the list.
-  return {rows,total:view?.total??0,counts:view?.counts,hasMore:view?.hasMore??false,
+  return {rows,collectionId,groups,scope:collectionScope(source,collectionId),switching,viewSearch:view?.query.search,
+    total:view?.total??0,counts:view?.counts,hasMore:view?.hasMore??false,
     loading:usable && !failed && !view,refreshing:!!source?.refreshing || (!!stale && !active),failed,retry:()=>retry(n=>n+1)};
 }
 
@@ -122,8 +149,8 @@ export function useCatalogActions(s?:CatalogSource) {
   };
   const recheck=async()=>{
     if(!s)return false;
-    try {await window.desktop.catalogRecheck(s.repoId);return true;}
-    catch {toast(t["maintenance.partial"],"error");return false;}
+    try {await verifyLibrary(s.repoId);return true;}
+    catch (error) {if(!checkCancelled(error))toast(t["maintenance.partial"],"error");return false;}
   };
   return {run,recheck};
 }

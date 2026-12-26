@@ -133,9 +133,10 @@ export function useGrowthController(active: boolean) {
   }, []);
   const { state, updateDoc, invalidateDocs, prepareClose, showModule } = workspace;
   const visit = useCallback((next: GrowthViewKey, seasonId: number | null = null) => {
-    if (next === "challenges") setChallengeFocus(seasonId);
-    else if (next !== view) setView(next);
-    showModule("growth");
+    showModule("growth", () => {
+      if (next === "challenges") setChallengeFocus(seasonId);
+      else if (next !== view) setView(next);
+    });
   }, [showModule, view, setView, setChallengeFocus]);
   // Only completion needs a toast because it offers undo.
   const handleTaskToggled = useCallback(

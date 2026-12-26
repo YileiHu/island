@@ -969,10 +969,18 @@ export interface GalleryFailure {
   name: string;
   reason: Extract<DataIssueReason, "missing" | "unsafe" | "changed" | "access" | "io" | "format" | "size" | "digest" | "conflict" | "space" | "database" | "unmatched">;
 }
-export interface GalleryVerificationSummary {
+export interface VerificationSummary {
   completedAt: number;
   total: number;
+  failed: number;
+}
+export interface GalleryVerificationSummary extends VerificationSummary {
   bytes: number;
+}
+export interface VerificationProgress {
+  processed: number;
+  total: number;
+  fraction: number;
   failed: number;
 }
 export interface GalleryProgress {

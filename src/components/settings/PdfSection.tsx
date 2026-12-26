@@ -1,15 +1,15 @@
-import { DirectoryActions } from "./StorageOverview";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { FolderOpen, RefreshCw } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useSettings } from "../../lib/settings";
 import { isPdfScanSuperseded, pdfRoot } from "../../lib/api";
 import type { AppSettings } from "../../shared/settings";
 import Button from "../Button";
-import { FolderPathField, Select, SettingBlock, SettingRow, Slider } from "./controls";
+import Badge from "../Badge";
+import { SectionHeader, Select, SettingRow, Slider } from "./controls";
 
-export function PdfDirectory() {
+export function PdfSectionSettings() {
   const { t } = useT();
   const showToast = useToast();
   const [count, setCount] = useState<number | null>(null);
@@ -64,39 +64,41 @@ export function PdfDirectory() {
     }
   };
 
+  const status = !repoPath
+    ? t["settings.folderUnavailable"]
+    : scanning
+      ? t["settings.pdfScanning"]
+      : count !== null
+        ? t["settings.pdfIndexed"].replace("{count}", String(count))
+        : undefined;
+
   return (
-    <section>
-      <SettingBlock label={t["settings.pdfRepo"]} description={t["settings.pdfRepoDesc"]}>
-        <FolderPathField
-          value={repoPath}
-          placeholder={t["settings.folderUnavailable"]}
-          status={scanning
-            ? t["settings.pdfScanning"]
-            : count !== null
-              ? t["settings.pdfIndexed"].replace("{count}", String(count))
-              : undefined}
-          actions={(
-            <>
-              <DirectoryActions root={repoPath} onOpen={handleOpen} />
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => { void handleRescan(); }}
-                disabled={!repoPath || scanning}
-                title={scanning ? t["settings.pdfScanning"] : t["settings.pdfRescan"]}
-                aria-label={scanning ? t["settings.pdfScanning"] : t["settings.pdfRescan"]}
-              >
-                <RefreshCw size={14} className={scanning ? "animate-spin" : ""} />
-              </Button>
-            </>
-          )}
-        />
-      </SettingBlock>
+    <section id="settings-pdf" className="mt-10 scroll-mt-8 space-y-3">
+      <SectionHeader
+        title={t["library.pdfLibrary"]}
+        count={<Badge variant="outline" className="font-mono">PDFs</Badge>}
+        description={status}
+        actions={(
+          <>
+            <Button variant="ghost" size="icon-xs" onClick={() => { void handleOpen(); }}
+              disabled={!repoPath} title={t["settings.folderOpen"]} aria-label={t["settings.folderOpen"]}>
+              <FolderOpen size={14} />
+            </Button>
+            <Button variant="ghost" size="icon-xs" onClick={() => { void handleRescan(); }}
+              disabled={!repoPath || scanning} aria-busy={scanning}
+              title={scanning ? t["settings.pdfScanning"] : t["settings.pdfRescan"]}
+              aria-label={scanning ? t["settings.pdfScanning"] : t["settings.pdfRescan"]}>
+              <RefreshCw size={14} className={scanning ? "animate-spin" : ""} />
+            </Button>
+          </>
+        )}
+      />
+      <PdfPreferences />
     </section>
   );
 }
 
-export function PdfPreferences() {
+function PdfPreferences() {
   const { t } = useT();
   const { values, set } = useSettings();
   return (

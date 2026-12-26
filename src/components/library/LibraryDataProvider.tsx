@@ -1,4 +1,5 @@
 import {useCatalog} from "./useCatalog";
+import { LibraryMaintenance } from "../../lib/libraryVerification";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useLibraryImports } from "./LibraryImport";
@@ -136,6 +137,7 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
         if (pendingVisit) setPending(null);
         return;
       }
+      if (note.membershipFailed) return;
       if (normalizePath(note.dataVaultPath) !== normalizePath(libraryVaultPath(target)) || note.switching || !note.orgLoaded) return;
     } else if (!store.loaded) return;
 
@@ -178,7 +180,7 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
       note.invalidateInactive(libraryVaultPath(target));
     }
     visitLibrary(target, undefined, id ?? null, command);
-  }, [visitLibrary, note.dataVaultPath, note.invalidateInactive, toast, t]);
+  }, [visitLibrary, note.dataVaultPath, note.invalidateInactive, catalog.source, toast, t]);
   const relevant = queued && state.library === queued.target && !state.activeId && state.module === "library";
   const unavailable = state.library.kind === "note" ? note.vaultError ||
     normalizePath(noteVaultPath) !== normalizePath(libraryVaultPath(state.library))
@@ -206,7 +208,9 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
     [catalog,command, consumed, request, imports, vaults, state.library, pendingVisit, visitLibrary, viewingIssues, gallery, pdfMode, canvasMode, note, pdf, pdfCols, canvas, canvasGroups],
   );
 
-  return <LibraryDataContext.Provider value={value}>{children}{imports.dialogs}</LibraryDataContext.Provider>;
+  return <LibraryDataContext.Provider value={value}>
+    <LibraryMaintenance.Provider value={catalog}>{children}{imports.dialogs}</LibraryMaintenance.Provider>
+  </LibraryDataContext.Provider>;
 }
 
 export function useLibraryData(): LibraryData {

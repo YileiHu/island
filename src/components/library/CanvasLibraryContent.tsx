@@ -50,6 +50,7 @@ import { useMultiSelect } from "../../lib/useMultiSelect";
 import CreateCanvasModal from "../canvas/CreateCanvasModal";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useLibraryData } from "./LibraryDataProvider";
+import { useLibraryEntrance } from "./useLibraryEntrance";
 import CanvasThumbnail, { type PreviewCache } from "./CanvasThumbnail";
 import { daysUntil, localDateTimeFromStamp } from "../../lib/dates";
 
@@ -123,27 +124,14 @@ export default function CanvasLibraryContent() {
   const previews = useMemo<PreviewCache>(() => new Map(), [canvas.parse]);
   const vaultPath = whiteboardsRoot;
   const {loaded:groupsLoaded,resolveFile}=canvasGroups;
-  const source=catalog.source("canvas"),current=catalog.canvasId;
-  const sortPref = useSortPreference<CanvasSort>(`canvas:sort:${source?.repoId ?? ""}:${current ?? ""}`, CANVAS_SORTS, CANVAS_SORT_DIRECTION, "modified");
+  const source=catalog.source("canvas"),requested=catalog.canvasId;
+  const sortPref = useSortPreference<CanvasSort>(`canvas:sort:${source?.repoId ?? ""}:${requested ?? ""}`, CANVAS_SORTS, CANVAS_SORT_DIRECTION, "modified");
   const {run}=useCatalogActions(source);
-  const currentName=current?source?.nodes.find(n=>n.id===current)?.name:undefined;
   const canvasCollections = useMemo(() => (source?.nodes ?? []).filter(n => !n.parentId).map(n => ({ id: n.id, name: n.name })), [source]);
   const issues=useIssueDialogs(source);
-  const groups=useMemo(()=>source?.nodes.filter(n=>!!current && n.parentId===current)??[],[source,current]);
-  const scope=[source?.datasetId,source?.repoId,current??"all"].join("/");
   const [folds,setFolds]=useState<Record<string,string[]>>({});
-  const collapsed=useMemo(()=>folds[scope]??[],[folds,scope]);
-  const setCollapsedSections=useCallback((next:string[])=>setFolds(prev=>({...prev,[scope]:next})),[scope]);
-  const toggleSection=(key:string)=>setCollapsedSections(collapsed.includes(key)?collapsed.filter(x=>x!==key):[...collapsed,key]);
   const [creating, setCreating] = useState<string | null>(null);
   const [categoryDialog, setCategoryDialog] = useState<string | null>(null);
-  useEffect(() => {
-    if (!groupsLoaded || !canvas.loaded) return;
-    if (command?.op === "board") setCreating(command.id ?? "");
-    else if (command?.op === "group") setCategoryDialog("");
-    else return;
-    consumed();
-  }, [command, consumed, groupsLoaded, canvas.loaded]);
   const [deleting, setDeleting] = useState<string | null>(null);
   const { menuItem, picker } = useIconPicker();
 
@@ -167,25 +155,28 @@ export default function CanvasLibraryContent() {
   }, [visible, lastEdited?.modifiedAt]);
 
   const [query, setQuery] = useState("");
-  useLayoutEffect(() => { if (current && query) setQuery(""); }, [current, query]);
+  useLayoutEffect(() => { if (requested && query) setQuery(""); }, [requested, query]);
   const debouncedQuery = useDebouncedValue(query.trim());
-  const terms = useMemo(() => searchTerms(query), [query]);
-  const filtering = terms.length > 0;
   const collectionScrollRef = useRef<HTMLDivElement>(null);
+  const {rows,total,counts,hasMore,failed:queryFailed,loading:catalogLoading,
+    collectionId:current,groups,scope,switching,viewSearch}=useCatalogRows(source,{
+    collectionId:requested,search:requested || !query.trim() ? "" : debouncedQuery,sort:sortPref.sort,descending:!sortPref.ascending,
+  },catalog.tick,collectionScrollRef,key=>(folds[key]??[]).map(id=>id==="rest"?"":id));
+  const currentName=current?source?.nodes.find(n=>n.id===current)?.name:undefined;
+  useEffect(() => {
+    if (switching || !groupsLoaded || !canvas.loaded) return;
+    if (command?.op === "board") setCreating(command.id ?? "");
+    else if (command?.op === "group") setCategoryDialog("");
+    else return;
+    consumed();
+  }, [command, consumed, groupsLoaded, canvas.loaded, switching]);
+  const collapsed=useMemo(()=>folds[scope]??[],[folds,scope]);
+  const setCollapsedSections=useCallback((next:string[])=>setFolds(prev=>({...prev,[scope]:next})),[scope]);
+  const toggleSection=(key:string)=>setCollapsedSections(collapsed.includes(key)?collapsed.filter(x=>x!==key):[...collapsed,key]);
+  const displayedQuery = switching ? viewSearch ?? "" : query;
+  const filtering = searchTerms(displayedQuery).length > 0;
   usePageScroll(collectionScrollRef, canvas.loaded && groupsLoaded && !filtering && (groups.length || canvas.files.length)
     ? "canvas:"+scope : null);
-  // A new sort order starts at the top; the selection stays on the same files.
-  const sortKey = `${sortPref.sort}:${sortPref.ascending ? "asc" : "desc"}`;
-  const previousSort = useRef(sortKey);
-  useLayoutEffect(() => {
-    if (previousSort.current === sortKey) return;
-    previousSort.current = sortKey;
-    collectionScrollRef.current?.scrollTo({ top: 0 });
-  }, [sortKey]);
-  const {rows,total,counts,hasMore,failed:queryFailed,loading:catalogLoading}=useCatalogRows(source,{
-    collectionId:current,search:debouncedQuery,sort:sortPref.sort,descending:!sortPref.ascending,
-    collapsed:collapsed.filter(id=>id==="rest" || groups.some(g=>g.id===id)).map(id=>id==="rest"?"":id),
-  },catalog.tick,collectionScrollRef);
   const byPath=useMemo(()=>new Map(rows.map(row=>[row.relative,row])),[rows]);
   const sections = useMemo(() => {
     const result:BoardSection[]=[];
@@ -205,8 +196,8 @@ export default function CanvasLibraryContent() {
   const allExpanded = foldableIds.every(id => !collapsed.includes(id));
   const canvasKeys = useMemo(() => sections.flatMap(section => section.folded ? [] : section.keys.filter(k=>byPath.get(k)?.availability==="present")), [sections,byPath]);
   const canvasSelection = useMultiSelect({
-    scopeKey: `canvas|${scope}|${query.trim()}|${collapsed.join(",")}`,
-    keys: canvasKeys,
+    scopeKey: `canvas|${requested ?? ""}|${scope}|${query.trim()}|${collapsed.join(",")}`,
+    keys: switching ? [] : canvasKeys,
     containerRef: collectionScrollRef,
   });
 
@@ -443,9 +434,10 @@ export default function CanvasLibraryContent() {
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: <LibraryTitle kind="canvas" title={currentName??t["canvas.section"]} count={total}
       parent={current ? { label: t["canvas.section"], onClick: () => catalog.setCollection(undefined) } : undefined} />,
-    search: current ? undefined : { id: "canvas:" + vaultPath, value: query, onChange: setQuery, placeholder: t["canvas.filter"] },
+    search: current ? undefined : { id: "canvas:" + vaultPath, value: displayedQuery,
+      onChange: value => { if (!switching) setQuery(value); }, placeholder: t["canvas.filter"] },
     controls: (
-      <ToolbarGroup>
+      <ToolbarGroup inert={switching}>
         <LibrarySortMenu<CanvasSort> title={t["pdf.sortLabel"]} value={sortPref.sort} ascending={sortPref.ascending}
           onSort={sortPref.setSort} onDirection={sortPref.setDirection} options={[
             { value: "title", label: t["pdf.sortTitle"] },
@@ -454,18 +446,18 @@ export default function CanvasLibraryContent() {
           ]} />
       </ToolbarGroup>
     ),
-    trailing: <ToolbarCreateButton label={t["canvas.new"]} onClick={() => setCreating("")} />,
+    trailing: <ToolbarCreateButton label={t["canvas.new"]} disabled={switching} onClick={() => setCreating("")} />,
     actions: (
       <>
         <SelectModeButton
           active={canvasSelection.active}
-          disabled={!canvasSelection.active && !total}
+          disabled={switching || (!canvasSelection.active && !total)}
           onToggle={canvasSelection.active ? canvasSelection.exit : canvasSelection.enter}
         />
         {current && (
           <LibraryGroupActions
             expanded={allExpanded}
-            disabled={!groupsLoaded}
+            disabled={switching || !groupsLoaded}
             onAdd={() => setCategoryDialog("")}
             onToggle={foldableIds.length ? () => setCollapsedSections(allExpanded ? foldableIds : []) : undefined}
           />
@@ -473,7 +465,7 @@ export default function CanvasLibraryContent() {
       </>
     ),
   }), [
-    current,currentName,source,total, vaultPath, query, allExpanded, foldableIds, setCollapsedSections, canvasSelection.active, canvasSelection.enter,
+    switching,current,currentName,source,total, vaultPath, displayedQuery, allExpanded, foldableIds, setCollapsedSections, canvasSelection.active, canvasSelection.enter,
     canvasSelection.exit, groupsLoaded, t, catalog.setCollection, sortPref.sort, sortPref.ascending, sortPref.setSort, sortPref.setDirection,
   ]);
 
@@ -481,11 +473,13 @@ export default function CanvasLibraryContent() {
 
   const loading = (catalogLoading && total === 0) || !canvas.loaded || !groupsLoaded;
   const showSkeleton = useDelayedLoading(loading);
+  const pane = useLibraryEntrance(!loading && !switching && !queryFailed,
+    current, canvasCollections.findIndex(item => item.id === current));
 
   return (
-    <div className="relative h-full flex-1 min-w-0 flex flex-col overflow-hidden">
+    <div ref={pane} inert={switching} aria-busy={switching} className="relative h-full flex-1 min-w-0 flex flex-col overflow-hidden">
       {issues.dialogs}
-      {(queryFailed || source?.state==="incomplete") && total===0?<EmptyState fill size="module" title={t["issue.incomplete"]}
+      {(queryFailed || source?.state==="incomplete" || (catalog.loaded && !source)) && total===0?<EmptyState fill size="module" title={t["issue.incomplete"]}
         icon={<DataIssueIndicator reason="incomplete" iconOnly size={32} />}
         cta={{label:t["maintenance.retry"],onClick:()=>{catalog.reload();if(source)void window.desktop.catalogRecheck(source.repoId).catch(()=>{});}}}/>
         : canvas.failed ? <EmptyState fill size="module" title={t["issue.offline"]}
@@ -522,13 +516,13 @@ export default function CanvasLibraryContent() {
         />
       ) : (
         <div ref={collectionScrollRef} tabIndex={-1}
-          className={`motion-fade min-h-0 flex-1 overflow-y-auto pb-6 pt-6 focus:outline-none [scrollbar-gutter:stable] ${gridPadding} ${canvasSelection.active ? "!pb-16 scroll-pb-16" : ""}`}>
+          className={`min-h-0 flex-1 overflow-y-auto pb-6 pt-6 focus:outline-none [scrollbar-gutter:stable] ${gridPadding} ${canvasSelection.active ? "!pb-16 scroll-pb-16" : ""}`}>
           {sections.map(renderGrid)}
         </div>
       )}
 
       <BatchActionBar
-        active={canvasSelection.active} selectedCount={canvasSelection.count}
+        active={!switching && canvasSelection.active} selectedCount={canvasSelection.count}
         actions={canvasBatchActions}
         selectAllLabel={hasMore ? t["batch.selectShown"] : undefined}
         onSelectAll={canvasSelection.selectAll}

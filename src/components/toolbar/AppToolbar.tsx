@@ -56,7 +56,7 @@ export default function AppToolbar({ scopeKey, fallback }: Props) {
   const expanded = !!filter && (filter.id === expandedId || !!filter.value);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { setExpandedId(null); }, [filter?.id]);
+  useLayoutEffect(() => { setExpandedId(null); }, [filter?.id]);
   const collapse = () => {
     filter?.onChange("");
     setExpandedId(null);

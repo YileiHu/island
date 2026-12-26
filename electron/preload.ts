@@ -1,4 +1,4 @@
-import type {CatalogSource,CatalogResult,CatalogCommand,CatalogQuery,CatalogPage} from "../src/shared/models";
+import type {CatalogSource,CatalogResult,CatalogCommand,CatalogQuery,CatalogPage,VerificationProgress} from "../src/shared/models";
 import type { RootAction, RootStartupStatus, TrayAction, TrayDestination, TrayProgress } from "../src/shared/models";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type {
@@ -94,7 +94,13 @@ const api = {
   catalogList:(query:CatalogQuery)=>ipcRenderer.invoke("library:list",query) as Promise<CatalogPage>,
   catalogCommand:(input:CatalogCommand)=>ipcRenderer.invoke("library:command",input) as Promise<CatalogResult>,
   catalogInspect:(repoId:string,id:string)=>ipcRenderer.invoke("library:inspect",repoId,id) as Promise<{ticket:string;relative:string}|null>,
-  catalogRecheck:(repoId:string)=>ipcRenderer.invoke("library:recheck",repoId) as Promise<CatalogSource[]>,
+  catalogRecheck:(repoId:string,token?:string)=>ipcRenderer.invoke("library:recheck",repoId,token) as Promise<CatalogSource[]>,
+  stopLibraryCheck:(token:string)=>ipcRenderer.invoke("library:stop-check",token) as Promise<void>,
+  onLibraryCheckProgress:(callback:(token:string,value:VerificationProgress)=>void)=>{
+    const handler=(_event:Electron.IpcRendererEvent,token:string,value:VerificationProgress)=>callback(token,value);
+    ipcRenderer.on("library:check-progress",handler);
+    return ()=>{ipcRenderer.removeListener("library:check-progress",handler);};
+  },
   onCatalogChanged:(callback:()=>void)=>{
     const handler=()=>callback();
     ipcRenderer.on("library:changed",handler);
@@ -119,7 +125,7 @@ const api = {
   },
   galleryMedia: (session: string, command: GalleryCommand, dropped: File[] = []) =>
     ipcRenderer.invoke("gallery:media", session, command, command.op === "drop" ? droppedPaths(dropped) : []) as Promise<GalleryResult>,
-  createManagedVault: (name: string, mode: "new" | "register" | "copy") => ipcRenderer.invoke("vault:create-managed", name, mode) as Promise<string | null>,
+  createManagedVault: (name: string) => ipcRenderer.invoke("vault:create-managed", name) as Promise<string>,
   onPdfImportProgress: (callback: (token: string, processed: number) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, token: string, processed: number) => callback(token, processed);
     ipcRenderer.on("pdf:import-progress", handler);

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
-  CatalogCommand, CatalogNode, CatalogResult, CatalogRow, CatalogSource,
+  CatalogCommand, CatalogNode, CatalogPage, CatalogResult, CatalogRow, CatalogSource,
   NoteCollectionData, PdfCollectionData,
 } from "../shared/models";
 import { normalizePath } from "./paths";
@@ -16,21 +16,25 @@ export type CatalogParams = Partial<Pick<CatalogCommand, "node" | "parent" | "na
 const PAGE_LIMIT = 200;
 const MAX_PAGES = 500;
 
-async function fetchRows(repoId: string): Promise<CatalogRow[]> {
+async function fetchRows(repoId: string, current: () => boolean, orderByTitle: boolean) {
   const rows: CatalogRow[] = [];
+  let firstPage: CatalogPage | undefined;
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const result = await window.desktop.catalogList({ repoId, limit: PAGE_LIMIT, cursor });
+    const result = await window.desktop.catalogList({ repoId, limit: PAGE_LIMIT, cursor, sort: orderByTitle ? "title" : "modified" });
+    if (!current()) return null;
+    firstPage ??= result;
     rows.push(...result.rows);
     cursor = result.cursor;
     if (!cursor) break;
   }
-  return rows;
+  return { rows, firstPage };
 }
 
 export interface CatalogOrganization {
   source: CatalogSource | undefined;
   rows: CatalogRow[];
+  firstPage?: CatalogPage;
   rowByPath: Map<string, CatalogRow>;
   loaded: boolean;
   failed: boolean;
@@ -45,43 +49,48 @@ export function useCatalogOrganization(
   enabled: boolean,
   onStale?: () => void,
 ): CatalogOrganization {
-  const sourceRef = useRef(source);
-  sourceRef.current = source;
-  const revKey = useRef("");
-  const revRef = useRef(0);
-  if (source) {
-    const key = source.repoId + "/" + source.session;
-    if (revKey.current !== key) {
-      revKey.current = key;
-      revRef.current = source.organizationRev;
-    } else if (source.organizationRev > revRef.current) {
-      revRef.current = source.organizationRev;
-    }
-  }
-  const repoKey = source ? source.repoId + "/" + source.session : "";
+  const repoKey = source ? JSON.stringify([source.datasetId, source.session, source.repoId]) : "";
   const identity = source ? `${repoKey}/${source.catalogRev}/${source.organizationRev}` : "";
-  const identityRef = useRef(identity);
-  identityRef.current = identity;
-  const [state, setState] = useState<{ identity: string; repoKey: string; rows: CatalogRow[] }>();
-  const [failed, setFailed] = useState(false);
+  // Re-entering A after A → B → A is a new visit, even with the same repo ID.
+  // Scope callbacks and revision baselines to the visit that created them.
+  const visit = useMemo(() => ({ repoKey, revision: 0, request: 0, rows: [] as CatalogRow[] }), [repoKey]);
+  const active = useRef<typeof visit | null>(null);
+  useLayoutEffect(() => {
+    active.current = visit;
+    return () => { active.current = null; };
+  }, [visit]);
+  useLayoutEffect(() => {
+    visit.revision = Math.max(visit.revision, source?.organizationRev ?? 0);
+  }, [visit, source?.organizationRev]);
+  const [state, setState] = useState<{ visit: typeof visit; rows: CatalogRow[]; firstPage?: CatalogPage }>();
+  const [failure, setFailure] = useState<typeof visit>();
   const [attempt, setAttempt] = useState(0);
   const [nonce, setNonce] = useState(0);
-  const rowsRef = useRef<CatalogRow[]>([]);
   const repoId = source?.repoId;
+  // Match the flat note list so a newly mounted vault can paint its first page immediately.
+  const orderByTitle = source?.kind === "note";
+
+  const refreshRows = useCallback(async () => {
+    if (!repoId || active.current !== visit) return;
+    const request = ++visit.request;
+    const current = () => active.current === visit && visit.request === request;
+    try {
+      const snapshot = await fetchRows(repoId, current, orderByTitle);
+      if (!snapshot || !current()) return;
+      visit.rows = snapshot.rows;
+      setState({ visit, ...snapshot });
+      setFailure(undefined);
+    } catch {
+      if (current()) setFailure(visit);
+    }
+  }, [repoId, visit, orderByTitle]);
 
   useEffect(() => {
     if (!repoId || !enabled) return;
-    let stale = false;
-    setFailed(false);
-    void fetchRows(repoId).then(rows => {
-      if (stale) return;
-      rowsRef.current = rows;
-      setState({ identity, repoKey, rows });
-    }, () => {
-      if (!stale) setFailed(true);
-    });
-    return () => { stale = true; };
-  }, [identity, repoKey, repoId, enabled, attempt, nonce]);
+    setFailure(undefined);
+    void refreshRows();
+    return () => { visit.request++; };
+  }, [identity, visit, repoId, enabled, attempt, nonce, refreshRows]);
 
   const refresh = useCallback(() => setNonce(n => n + 1), []);
   const retry = useCallback(() => {
@@ -90,8 +99,7 @@ export function useCatalogOrganization(
   }, [onStale]);
 
   const resolve = useCallback(async (relPaths: string[]): Promise<CatalogRow[] | null> => {
-    const currentSource = sourceRef.current;
-    if (!currentSource) return null;
+    if (!repoId || active.current !== visit) return null;
     const unique: string[] = [];
     const seen = new Set<string>();
     for (const rel of relPaths) {
@@ -100,16 +108,17 @@ export function useCatalogOrganization(
       seen.add(key);
       unique.push(rel);
     }
-    const current = new Map(rowsRef.current.map(row => [normalizePath(row.relative), row]));
+    const current = new Map(visit.rows.map(row => [normalizePath(row.relative), row]));
     const missing = unique.filter(rel => !current.has(normalizePath(rel)));
     if (missing.length) {
       try {
         const fetched = await Promise.all(missing.map(rel =>
-          window.desktop.catalogList({ repoId: currentSource.repoId, relative: rel, limit: 1 })
+          window.desktop.catalogList({ repoId, relative: rel, limit: 1 })
             .then(page => page.rows[0])));
         for (const row of fetched) if (row) current.set(normalizePath(row.relative), row);
       } catch { /* handled as missing below */ }
     }
+    if (active.current !== visit) return null;
     const rows: CatalogRow[] = [];
     for (const rel of unique) {
       const row = current.get(normalizePath(rel));
@@ -117,55 +126,47 @@ export function useCatalogOrganization(
       rows.push(row);
     }
     return rows;
-  }, []);
+  }, [repoId, visit]);
 
   const run = useCallback(async (
     action: CatalogAction,
     params: CatalogParams = {},
     targetRows: CatalogRow[] = [],
   ): Promise<CatalogResult | null> => {
-    const currentSource = sourceRef.current;
-    if (!currentSource) return null;
-    const key = currentSource.repoId + "/" + currentSource.session;
-    if (revKey.current !== key) {
-      revKey.current = key;
-      revRef.current = currentSource.organizationRev;
-    }
-    const organizationRev = Math.max(revRef.current, currentSource.organizationRev);
+    if (!source || active.current !== visit) return null;
+    const organizationRev = Math.max(visit.revision, source.organizationRev);
     let result: CatalogResult | null = null;
     try {
       const response = await window.desktop.catalogCommand({
         action, ...params,
-        repoId: currentSource.repoId, datasetId: currentSource.datasetId, session: currentSource.session,
+        repoId: source.repoId, datasetId: source.datasetId, session: source.session,
         organizationRev, operationId: crypto.randomUUID(),
         targets: targetRows.map(row => ({ id: row.key.resourceId, revision: row.revision })),
       });
+      if (active.current !== visit) return null;
       if (response.ok) {
-        revRef.current = response.organizationRev;
+        visit.revision = Math.max(visit.revision, response.organizationRev);
         result = response;
       }
     } catch { /* reported as a failed command below */ }
+    if (active.current !== visit) return null;
     if (result) {
       // Refresh row revisions synchronously so an immediate follow-up (undo,
       // second drop) never targets the pre-command revision.
-      try {
-        const rows = await fetchRows(currentSource.repoId);
-        rowsRef.current = rows;
-        setState({ identity: identityRef.current, repoKey: key, rows });
-      } catch { /* the catalog reload below refreshes it */ }
+      await refreshRows();
     } else {
       onStale?.();
       setNonce(n => n + 1);
     }
-    return result;
-  }, [onStale]);
+    return active.current === visit ? result : null;
+  }, [onStale, source, visit, refreshRows]);
 
-  const rows = state?.rows ?? [];
+  const loaded = state?.visit === visit;
+  const rows = loaded ? state.rows : visit.rows;
   const rowByPath = useMemo(() => new Map(rows.map(row => [normalizePath(row.relative), row])), [rows]);
   return {
-    source, rows, rowByPath,
-    loaded: !!state && state.repoKey === repoKey,
-    failed, retry, refresh, resolve, run,
+    source, rows, rowByPath, firstPage: loaded ? state.firstPage : undefined,
+    loaded, failed: failure === visit, retry, refresh, resolve, run,
   };
 }
 

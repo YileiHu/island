@@ -3,13 +3,18 @@ import { projectNote } from "./noteIndex";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID,createHash } from "node:crypto";
-import type { CatalogIssue,CatalogState,CatalogSource } from "../../src/shared/models";
+import type { CatalogIssue,CatalogState,CatalogSource,VerificationProgress } from "../../src/shared/models";
 import type { DataRoot } from "../dataRoot";
 import { physicalId } from "../objectIdentity";
 import { catalogConnection } from "../database";
 import { pathKey,isPathInside } from "../paths";
 import { readResource,enumerate,publicFile,relativeKey,repositories,fileTitle,type Repository,type Observation } from "./files";
 
+interface ManualCheck {
+  signal: AbortSignal;
+  completed?: boolean;
+  progress: (value: VerificationProgress) => void;
+}
 export interface Binding {
   id:string; title:string; key:string; relative:string; rootKey:string|null; fileKey:string|null;
   sha:string|null; modified:string|null; size:number|null; availability:string; revision:number; contentRev:number;
@@ -265,10 +270,23 @@ export class Catalog {
     for (const [resource, owner] of this.checked) if (owner === r) this.checked.delete(resource);
   }
 
-  async recheck(id: string) {
+  async recheck(id: string, check?: ManualCheck) {
     const r = this.sources.find(item => item.repoId === id);
     if (!r) throw Error("DENIED");
-    await this.scan(r.root, true);
+    if (r.kind === "pdf" && this.importing) throw Error("IMPORT_BUSY");
+    // A manual check owns its cancellation signal. Never attach it to an
+    // existing watcher scan, which may have other readers waiting on it.
+    if (check) {
+      while (this.scans.has(id)) {
+        await this.scans.get(id)?.catch(() => {});
+        check.signal.throwIfAborted();
+      }
+      if (this.repo(id)!==r || (r.kind==="pdf" && this.importing)) throw Error("INCOMPLETE");
+    }
+    await this.scan(r.root, !check, check);
+    check?.signal.throwIfAborted();
+    if (check && !check.completed) throw Error("INCOMPLETE");
+    if (this.forced.has(id) || this.repo(id)!==r) throw Error("INCOMPLETE");
     return r;
   }
   private touch(r:Repository) {this.epoch.set(r.repoId,(this.epoch.get(r.repoId)??0)+1);}
@@ -350,7 +368,7 @@ export class Catalog {
   stopScanning(){this.abort.abort();}
   private abort=new AbortController();
   async close(){this.stopScanning();this.closed=true;clearTimeout(this.notification);await Promise.all([this.queue,this.priority]);}
-  scan(dir:string,force=false):Promise<number> {
+  scan(dir:string,force=false,check?:ManualCheck):Promise<number> {
     const r=this.sources.find(x=>pathKey(x.root)===pathKey(dir));
     if (!r || this.closed || this.abort.signal.aborted) return Promise.reject(Error("DENIED"));
     const id=r.repoId;
@@ -373,7 +391,10 @@ export class Catalog {
         this.again.delete(id);
         if(r.kind==="pdf" && this.importing)return applied;
         const epoch=this.epoch.get(id);
-        const full=this.forced.delete(id);
+        const forced=this.forced.delete(id);
+        const manual=check && !check.signal.aborted && !check.completed ? check : undefined;
+        const full=forced || !!manual;
+        if(check?.signal.aborted && !forced && !this.dirty.has(id) && this.ready(r)) return applied;
         if(this.abort.signal.aborted || this.repo(id)!==r) throw Error("STALE_SCAN");
         const rows=this.db.prepare(bindings).all(id) as Binding[];
         const old=new Map(rows.map(b=>[b.key,b]));
@@ -385,16 +406,31 @@ export class Catalog {
         // Persisted directory and file identities survive a restart. Only
         // bindings from this physical directory can reuse a digest or move.
         const dirty=this.dirty.get(id);
-        const {files}=await enumerate(r,f=>{
+        const signal=manual ? AbortSignal.any([this.abort.signal,manual.signal]) : this.abort.signal;
+        const totalBytes=manual ? rows.reduce((sum,row)=>sum+(row.size??0),0) : 0;
+        const progress=manual && ((processed:number,bytes:number,failed:number)=>manual.progress({
+          processed,failed,total:Math.max(processed,rows.length),
+          fraction:Math.min(0.99,totalBytes ? bytes/totalBytes : processed/Math.max(1,rows.length)),
+        }));
+        progress?.(0,0,0);
+        const observed=await enumerate(r,f=>{
           if(this.closed)throw Error("CLOSED");
           const previous=old.get(f.key);
           const indexedSha=previous && !missingIndex.has(previous.id) ? previous.sha??undefined : undefined;
           const digest=!full && !dirty?.has(f.key) && indexedSha
             ? cachedDigest(previous,rootKey,f.fileKey,f.size,f.modified) : undefined;
-          return {digest,indexedSha};
-        },this.abort.signal);
+          return {digest,indexedSha,known:!!previous};
+        },signal,full,progress).catch(error=>{
+          if(manual?.signal.aborted && !this.abort.signal.aborted)return null;
+          throw error;
+        });
+        if(!observed || manual?.signal.aborted || this.epoch.get(id)!==epoch) {
+          if(forced)this.forced.add(id);
+          this.again.add(id);
+          continue;
+        }
+        const {files}=observed;
         if(this.abort.signal.aborted || this.repo(id)!==r || rootKey!==physicalId(r.root,true)) throw Error("STALE_SCAN");
-        if(this.epoch.get(id)!==epoch) {if(full)this.forced.add(id);this.again.add(id);continue;}
         const candidates=new Map<string,Binding|null>();
         for(const b of rows) if(rootKey && b.fileKey && b.rootKey===rootKey)
           candidates.set(b.fileKey,candidates.has(b.fileKey)?null:b);
@@ -413,6 +449,8 @@ export class Catalog {
         const changes:(()=>void)[]=[];
         const fresh=new Set<string>();
         const recorded=this.db.prepare("SELECT 1 FROM library_issues WHERE resource_id=? AND issue_code=?");
+        const validationFor=this.db.prepare(`SELECT issue_code FROM library_issues WHERE resource_id=?
+          AND issue_code IN ('invalid','unsupported','unreadable')`).pluck();
         const flag=(b:Binding,reason:"missing"|"changed")=>{
           const state=reason==="missing"?"missing":"suspect";
           if(b.availability!==state || !recorded.get(b.id,reason))changes.push(()=>{
@@ -438,20 +476,29 @@ export class Catalog {
           const same=b && rootKey && b.rootKey===rootKey && b.fileKey && b.fileKey===f.fileKey;
           if(b && !same && !(b.rootKey!==rootKey && b.sha===f.sha && b.key===f.key)) {
             flag(b,"changed");
-          } else if(!b || !same || b.relative!==f.relative || b.sha!==f.sha || b.modified!==f.modified || b.size!==f.size ||
-              b.availability!=="present" || missingIndex.has(b.id)) changes.push(()=>{
-                // Earlier entries can change while the rest of the tree is read.
-                const file=publicFile(r,f.relative);
-                const stat=fs.lstatSync(file);
-                if(physicalId(file)!==f.fileKey || stat.size!==f.size ||
-                  stat.mtime.toISOString()!==f.modified) throw Error("STALE_SCAN");
-                const resource=this.bind(r,f,b);
-                if(!b)fresh.add(resource);
-                if(r.kind==="note") {
-                  if(b && b.relative!==f.relative) deleted.push(path.join(r.root,b.relative));
-                  upserted.push(path.join(r.root,f.relative));
-                }
-              });
+            continue;
+          }
+          const unreadable = f.validation === "unreadable";
+          if(unreadable && (!b || !same)) throw Error("INCOMPLETE");
+          const bind = !unreadable && (!b || !same || b.relative!==f.relative || b.sha!==f.sha || b.modified!==f.modified || b.size!==f.size ||
+              b.availability!=="present" || missingIndex.has(b.id));
+          const validation = f.validation;
+          if(!bind && b && (validation === undefined || (validationFor.get(b.id) ?? null) === validation)) continue;
+          changes.push(()=>{
+            // Earlier entries can change while the rest of the tree is read.
+            const file=publicFile(r,f.relative);
+            const stat=fs.lstatSync(file);
+            if(physicalId(file)!==f.fileKey || stat.size!==f.size ||
+              stat.mtime.toISOString()!==f.modified) throw Error("STALE_SCAN");
+            const resource=bind ? this.bind(r,f,b) : b!.id;
+            if(validation !== undefined && (validation || b)) this.setValidation(resource,validation);
+            if(!bind)return;
+            if(!b)fresh.add(resource);
+            if(r.kind==="note") {
+              if(b && b.relative!==f.relative) deleted.push(path.join(r.root,b.relative));
+              upserted.push(path.join(r.root,f.relative));
+            }
+          });
         }
         for(const b of rows) if(!taken.has(b.id) && !this.pending.has(b.id)) {
           if(fs.lstatSync(publicFile(r,b.relative),{throwIfNoEntry:false})) throw Error("INCOMPLETE");
@@ -466,6 +513,7 @@ export class Catalog {
             !conflicts.has(b.id) && files.get(b.key)?.relative!==b.relative));
         })();
         applied+=changes.length;
+        if(manual)manual.completed=true;
         if(changes.length)this.scanned.set(id,fresh);
         for(const row of rows)this.checked.delete(row.id);
         this.dirty.delete(id);
@@ -495,18 +543,25 @@ export class Catalog {
     return fingerprint([this.session,repo.repoId,row.id,row.contentRev,row.rootKey,row.fileKey,String(stat.ctimeNs),String(stat.mtimeNs)]);
   }
   feedback(file:string,stamp:string,reason:"invalid"|"unsupported"|"unreadable"|null) {
-    if(!stamp || this.readStamp(file)!==stamp)return;
+    if(!stamp || this.readStamp(file)!==stamp)throw Error("STALE_READ");
     const {repo,row}=this.requireFile(file);
+    // Normal UTF-8 reads replace invalid bytes silently. Only a strict check
+    // or a new content revision can clear an encoding error.
+    if(repo.kind==="note" && this.db.prepare("SELECT 1 FROM library_issues WHERE resource_id=? AND issue_code='invalid'").get(row.id))return;
     const changed=this.db.transaction(()=>{
-      const existing=this.db.prepare(`SELECT issue_code FROM library_issues WHERE resource_id=?
-        AND issue_code IN ('invalid','unsupported','unreadable')`).pluck().all(row.id);
-      if(reason===null?!existing.length:existing.length===1 && existing[0]===reason)return false;
-      this.db.prepare("DELETE FROM library_issues WHERE resource_id=? AND issue_code IN ('invalid','unsupported','unreadable')").run(row.id);
-      if(reason)this.db.prepare("INSERT INTO library_issues VALUES(?,?,?,?,?)").run(row.id,reason,row.contentRev,now(),now());
+      if(!this.setValidation(row.id,reason))return false;
       this.invalidate(repo);
       return true;
     })();
     if(changed)this.notify();
+  }
+  private setValidation(id:string,reason:"invalid"|"unsupported"|"unreadable"|null) {
+      const existing=this.db.prepare(`SELECT issue_code FROM library_issues WHERE resource_id=?
+        AND issue_code IN ('invalid','unsupported','unreadable')`).pluck().all(id);
+      if(reason===null?!existing.length:existing.length===1 && existing[0]===reason)return false;
+      this.db.prepare("DELETE FROM library_issues WHERE resource_id=? AND issue_code IN ('invalid','unsupported','unreadable')").run(id);
+      if(reason)this.db.prepare("INSERT INTO library_issues SELECT resource_id,?,content_rev,?,? FROM library_resources WHERE resource_id=?").run(reason,now(),now(),id);
+      return true;
   }
   issue(r:Repository,b:Binding,reason:CatalogIssue,state:string) {
     if(r.kind==="note")this.db.prepare("DELETE FROM notes WHERE resource_id=?").run(b.id);

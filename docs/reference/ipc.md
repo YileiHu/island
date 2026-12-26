@@ -7,9 +7,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**147**（invoke 132 / event 15）
-- main 处理器：**132**
-- main 推送事件：**15**
+- Renderer 方法：**149**（invoke 133 / event 16）
+- main 处理器：**133**
+- main 推送事件：**16**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
 
@@ -25,7 +25,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `catalogList` | `library:list` | renderer → main | query:CatalogQuery | ✓ |
 | `catalogCommand` | `library:command` | renderer → main | input:CatalogCommand | ✓ |
 | `catalogInspect` | `library:inspect` | renderer → main | repoId:string,id:string | ✓ |
-| `catalogRecheck` | `library:recheck` | renderer → main | repoId:string | ✓ |
+| `catalogRecheck` | `library:recheck` | renderer → main | repoId:string,token?:string | ✓ |
+| `stopLibraryCheck` | `library:stop-check` | renderer → main | token:string | ✓ |
+| `onLibraryCheckProgress` | `library:check-progress` | main → renderer | callback:(token:string,value:VerificationProgress)=>void | — |
 | `onCatalogChanged` | `library:changed` | main → renderer | callback:()=>void | — |
 | `storageUsage` | `data-root:usage` | renderer → main | refresh = false | ✓ |
 | `gallery` | `gallery:manage` | renderer → main | action: GalleryAction | ✓ |
@@ -36,7 +38,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `onGalleryHealth` | `gallery:health` | main → renderer | callback: () => void | — |
 | `onGalleryChanged` | `gallery:changed` | main → renderer | callback: () => void | — |
 | `galleryMedia` | `gallery:media` | renderer → main | session: string, command: GalleryCommand, dropped: File[] = [] | ✓ |
-| `createManagedVault` | `vault:create-managed` | renderer → main | name: string, mode: "new" \| "register" \| "copy" | ✓ |
+| `createManagedVault` | `vault:create-managed` | renderer → main | name: string | ✓ |
 | `onPdfImportProgress` | `pdf:import-progress` | main → renderer | callback: (token: string, processed: number) => void | — |
 | `preparePdfImport` | `pdf:prepare-import` | renderer → main | mode: "files" \| "folder" \| "drop", dropped: File[] = [],destination?:string | ✓ |
 | `importManagedPdfs` | `pdf:import-managed` | renderer → main | token: string, cancel = false | ✓ |
@@ -253,6 +255,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `gallery:health` | ✓ | `onGalleryHealth` |
 | `growth:calendar-changed` | ✓ | `onGrowthCalendarChanged` |
 | `library:changed` | ✓ | `onCatalogChanged` |
+| `library:check-progress` | ✓ | `onLibraryCheckProgress` |
 | `mobile-sync:tasks-changed` | ✓ | `onMobileTasksChanged` |
 | `objects:relations-changed` | ✓ | `onRelationsChanged` |
 | `pdf:import-progress` | ✓ | `onPdfImportProgress` |

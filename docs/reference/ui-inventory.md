@@ -21,7 +21,7 @@
 | [Collapse.tsx](../../src/components/Collapse.tsx) | `Collapse` |
 | [CollapsibleSidebar.tsx](../../src/components/CollapsibleSidebar.tsx) | `CollapsibleSidebar` |
 | [CollectionDetail.tsx](../../src/components/CollectionDetail.tsx) | `CollectionDetail`, `NoteInfo` |
-| [CollectionIconPicker.tsx](../../src/components/CollectionIconPicker.tsx) | `CollectionIconPicker` |
+| [CollectionIconPicker.tsx](../../src/components/CollectionIconPicker.tsx) | `CollectionIconGrid`, `CollectionIconPicker` |
 | [CollectionLabel.tsx](../../src/components/CollectionLabel.tsx) | `CollectionLabel` |
 | [ColorPicker.tsx](../../src/components/ColorPicker.tsx) | `ColorSwatchPicker`, `buildColorMenuItem` |
 | [ConfirmDialog.tsx](../../src/components/ConfirmDialog.tsx) | `ConfirmDialog` |
@@ -44,7 +44,7 @@
 | [FlipList.tsx](../../src/components/FlipList.tsx) | `FlipList` |
 | [FloatingTooltip.tsx](../../src/components/FloatingTooltip.tsx) | `FloatingTooltip` |
 | [GalleryConnectionActions.tsx](../../src/components/GalleryConnectionActions.tsx) | `GalleryConnectionActions` |
-| [GalleryTask.tsx](../../src/components/GalleryTask.tsx) | `GalleryTask`, `GalleryVerification` |
+| [GalleryTask.tsx](../../src/components/GalleryTask.tsx) | `GalleryTask` |
 | [GalleryViewer.tsx](../../src/components/GalleryViewer.tsx) | `GalleryViewer`, `MediaObjectViewer`, `ViewerProps` |
 | [GlowBadge.tsx](../../src/components/GlowBadge.tsx) | `GlowBadge`, `GlowBadgePalette` |
 | [GrowthRankBadge.tsx](../../src/components/GrowthRankBadge.tsx) | `GrowthRankBadge` |
@@ -107,7 +107,7 @@
 
 ### 设置控件（`src/components/settings/controls.tsx`）
 
-导出：`FolderPathField`, `SectionHeader`, `Select`, `SettingBlock`, `SettingRow`, `Slider`, `TextField`, `Toggle`。设置页不要手写行布局，见 [recipes](../guides/recipes.md) 的「新增设置项」。
+导出：`FolderPathField`, `LocationPath`, `LocationRow`, `SectionHeader`, `Select`, `SettingBlock`, `SettingRow`, `Slider`, `TextField`, `Toggle`。设置页不要手写行布局，见 [recipes](../guides/recipes.md) 的「新增设置项」。
 
 ## Hook 与工具函数（`src/lib/`）
 
@@ -145,6 +145,7 @@
 | [librarySelection.ts](../../src/lib/librarySelection.ts) | `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection` |
 | [librarySort.ts](../../src/lib/librarySort.ts) | `SortDirection`, `SortPreference`, `readSortPreference`, `useSortPreference` |
 | [librarySources.ts](../../src/lib/librarySources.ts) | `LIBRARY_SOURCES`, `LibrarySourceDef`, `LibrarySourceKind`, `librarySourceIcon` |
+| [libraryVerification.ts](../../src/lib/libraryVerification.ts) | `LibraryMaintenance`, `checkCancelled`, `lastCheck`, `stopLibraryCheck`, `useLibraryChecks`, `verifyLibrary` |
 | [linkResolver.ts](../../src/lib/linkResolver.ts) | `resolveRelativeLink` |
 | [loadTiming.ts](../../src/lib/loadTiming.ts) | `startLoad` |
 | [mediaAccess.ts](../../src/lib/mediaAccess.ts) | `formatMediaTime`, `mediaOriginal`, `thumbnail`, `useMediaAccess`, `useMediaRevision` |
@@ -160,6 +161,7 @@
 | [objects.ts](../../src/lib/objects.ts) | `fileLocation`, `fileRequest`, `fileTab`, `fileTarget`, `objectKey`, `objectKindIcon`, `objectKindLabel`, `objectRegistry`, `recordCatalog`, `resolveObject`, `resolveTargetFile` |
 | [openDocument.ts](../../src/lib/openDocument.ts) | `openNoteLink` |
 | [paths.ts](../../src/lib/paths.ts) | `isSameOrInsidePath`, `normalizePath`, `noteKey`, `pathLeafName`, `relativePathInsideVault`, `toRelativePath` |
+| [pdfDocument.ts](../../src/lib/pdfDocument.ts) | `openPdf`, `pdfFailureReason` |
 | [pdfReaderState.ts](../../src/lib/pdfReaderState.ts) | `getReaderState`, `saveReaderState`, `useReaderState` |
 | [pendingRequests.ts](../../src/lib/pendingRequests.ts) | `sharePending` |
 | [readClipboard.ts](../../src/lib/readClipboard.ts) | `readClipboard` |
@@ -199,11 +201,13 @@
 | [useMarkdownObjects.ts](../../src/lib/useMarkdownObjects.ts) | `useMarkdownObjects` |
 | [useMediaViewer.tsx](../../src/lib/useMediaViewer.tsx) | `MediaScreen`, `useMediaControls`, `useMediaFullscreen` |
 | [useMultiSelect.ts](../../src/lib/useMultiSelect.ts) | `MultiSelect`, `MultiSelectOptions`, `useMultiSelect` |
+| [useNewVaultModal.tsx](../../src/lib/useNewVaultModal.tsx) | `useNewVaultModal` |
 | [useObjectActions.ts](../../src/lib/useObjectActions.ts) | `ObjectActions`, `canSplitTab`, `useObjectActions`, `useObjectController` |
 | [useObjectRelations.ts](../../src/lib/useObjectRelations.ts) | `useObjectRelations` |
 | [useReducedMotion.ts](../../src/lib/useReducedMotion.ts) | `useReducedMotion` |
 | [useScrollEdges.ts](../../src/lib/useScrollEdges.ts) | `ScrollEdges`, `useScrollEdges` |
 | [useSearchNavigation.ts](../../src/lib/useSearchNavigation.ts) | `useSearchNavigation` |
+| [useSectionEntrance.ts](../../src/lib/useSectionEntrance.ts) | `useSectionEntrance` |
 | [useShortcuts.ts](../../src/lib/useShortcuts.ts) | `shortcutTitle`, `useGlobalShortcuts` |
 | [useSlidingThumb.ts](../../src/lib/useSlidingThumb.ts) | `useSlidingThumb` |
 | [useTidePhase.ts](../../src/lib/useTidePhase.ts) | `useDelayedLoading`, `useTidePhase` |
@@ -246,6 +250,7 @@
 | [components/library/useCatalog.ts](../../src/components/library/useCatalog.ts) | `useCatalog`, `useCatalogActions`, `useCatalogRows` |
 | [components/library/useGalleryCollections.ts](../../src/components/library/useGalleryCollections.ts) | `useGalleryCollections` |
 | [components/library/useLibraryDnd.ts](../../src/components/library/useLibraryDnd.ts) | `useLibraryDnd` |
+| [components/library/useLibraryEntrance.ts](../../src/components/library/useLibraryEntrance.ts) | `useLibraryEntrance`, `useLibraryMotion` |
 | [components/library/useNoteLibrary.ts](../../src/components/library/useNoteLibrary.ts) | `useNoteLibrary` |
 | [components/library/useNotePdfDialogs.ts](../../src/components/library/useNotePdfDialogs.ts) | `useNotePdfDialogs` |
 | [components/pdf/PdfDocumentsProvider.tsx](../../src/components/pdf/PdfDocumentsProvider.tsx) | `usePdfDocuments` |

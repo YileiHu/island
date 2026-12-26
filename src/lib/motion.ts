@@ -66,11 +66,11 @@ export function animateMotion(element: HTMLElement, frames: Keyframe[], options:
 }
 
 /** Only the incoming content moves. Keep the parent toolbar and focus stable. */
-export function animateViewEntrance(element: HTMLElement, x: number, y: number) {
+export function animateViewEntrance(element: HTMLElement, x: number, y: number, fromOpacity = 0.5) {
   const duration = motionDurationMs("base");
   if (!duration || document.documentElement.dataset.vtDir || !element.getClientRects().length) return;
   const animation = animateMotion(element,
-    [{ opacity: 0.5, transform: `translate(${x}px, ${y}px)` }, { opacity: 1, transform: "none" }],
+    [{ opacity: fromOpacity, transform: `translate(${x}px, ${y}px)` }, { opacity: 1, transform: "none" }],
     { duration, easing: motionEasing("out") },
   );
   return () => animation.cancel();

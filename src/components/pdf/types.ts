@@ -23,9 +23,3 @@ export function relKey(relPath: string): string {
 export function pdfCoverUrl(id: number, version: number): string {
   return `pdf-cover://cover?id=${id}&v=${version}`;
 }
-
-// Streamed by the main process (range-capable) so large PDFs never have to be
-// loaded into memory as a single buffer.
-export function pdfDocumentUrl(id: number): string {
-  return `pdf-doc://doc/${id}`;
-}

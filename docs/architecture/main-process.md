@@ -55,7 +55,7 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 
 ### 单根启动与重新定位
 
-在业务 IPC 注册前绑定 ManagedSettings、AttachmentService 和旁车检查。vault:create-managed 接收目录名与 new / register / copy 模式（新建、登记、复制），系统选择器取得来源，暂存后发布到 Notes 直接子目录。拒绝链接、密文、私密标记、Git 仓库及来源与数据根交叠。pdf:prepare-import 接收文件或文件夹选择模式，主进程保留来源快照，只返回一次性令牌和数量。pdf:import-managed 消费或取消计划，复核数据根和文件身份，返回成功副本的相对路径，重名加序号。PDF 与媒体库共用 sourceStat 检查导入来源。拒绝旧选根、改路径、普通库加解密和私密列表操作，日记图片走 diary-file，普通 vault-file 即使已解锁也拒绝日记。
+在业务 IPC 注册前绑定 ManagedSettings、AttachmentService 和旁车检查。vault:create-managed 只接收目录名：在 Notes 下创建直接子目录，同名目录已存在且非链接/ Junction、非 Git 仓库、非媒体库时直接采用，由渲染层随后追加 vault_paths 完成登记；拒绝私密标记与重复登记。pdf:prepare-import 接收文件或文件夹选择模式，主进程保留来源快照，只返回一次性令牌和数量。pdf:import-managed 消费或取消计划，复核数据根和文件身份，返回成功副本的相对路径，重名加序号。PDF 与媒体库共用 sourceStat 检查导入来源。拒绝旧选根、改路径、普通库加解密和私密列表操作，日记图片走 diary-file，普通 vault-file 即使已解锁也拒绝日记。
 
 `data-root:usage` 仅扫描当前根，按需异步读取文件元信息，每批最多 4 项。跳过链接及不可访问项并标记不完整。结果在主进程缓存 5 分钟，导入、清理后失效，可手动刷新。锁定时排除 Diary，解锁后仅展示汇总。附件引用和重复内容分析只在附件管理流程执行。
 
@@ -83,6 +83,10 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 - 错误用稳定的字符串错误码跨 IPC：`VAULT_LOCKED`、`OUTSIDE_VAULT`、`BAD_PASSWORD`、`PDF_NOT_FOUND`、`PDF_REPO_NOT_SET`。
 
 完整通道表见 [IPC 参考](../reference/ipc.md)（生成物）。
+
+## 资料库完整性核验
+
+`library:recheck` 按任务令牌推送进度和停止，独立于监听扫描。重算摘要，查笔记 UTF-8、空字节和白板 parseCanvas。PDF.js 逐页核验，按读取戳反馈。问题入 library_issues。媒体库按导入摘要核对，沿用 GalleryHealth。
 
 ## Vault 索引与 watcher
 

@@ -23,6 +23,7 @@ import CollectionLabel from "../CollectionLabel";
 import SearchHighlight from "../SearchHighlight";
 import {ObjectFacts,type Fact} from "../ObjectInfoDialog";
 import {useLibraryData} from "./LibraryDataProvider";
+import {checkCancelled,verifyLibrary} from "../../lib/libraryVerification";
 import {catalogOwnerParts,useCatalogActions} from "./useCatalog";
 import {useToolbarContribution} from "../toolbar/ToolbarProvider";
 import {ToolbarGroup} from "../ToolbarControls";
@@ -696,7 +697,7 @@ export default function CatalogIssues() {
   } else if(galleryCount>0 && !galleryReady){
     galleryProblem={reason:"offline",hint:t["gallery.offline"],actionLabel:t["settings.open"],onAction:()=>openSettings("settings-gallery")};
   } else if(galleryUnverified && galleryCount===0){
-    galleryProblem={reason:"incomplete",hint:t["catalog.galleryUnverified"],actionLabel:t["settings.open"],onAction:()=>openSettings("settings-gallery")};
+    galleryProblem={reason:"incomplete",hint:t["catalog.galleryUnverified"],actionLabel:t["settings.open"],onAction:()=>openSettings("settings-integrity")};
   }
   if(galleryProblem || (galleryReady && (galleryCount>0 || selected===GALLERY || galleryUnverified))){
     entries.push({key:GALLERY,kind:"gallery",label:labels.gallery,icon:librarySourceIcon("gallery"),root:gallery.state?.registration?.root,
@@ -735,14 +736,19 @@ export default function CatalogIssues() {
       let galleryAfter:number|undefined;
       const catalogJobs=catalog.sources.map(async s=>{
         try{
-          const next=await window.desktop.catalogRecheck(s.repoId);
+          const next=await verifyLibrary(s.repoId);
           afterCatalog=next.reduce((n,x)=>n+x.issues,0);
           return next.find(n=>n.repoId===s.repoId)?.state==="ready"?0:1;
-        }catch(error){rememberFailed(s,error);throw error;}
+        }catch(error){if(!checkCancelled(error))rememberFailed(s,error);throw error;}
       });
       const galleryJob=gallery.session && gallery.state?.issueCount
         ? recheckGallery(gallery.session).then(unresolved=>{galleryAfter=unresolved;}) : undefined;
-      await Promise.all([Promise.allSettled(catalogJobs),galleryJob?galleryJob.catch(()=>{}):Promise.resolve()]);
+      const results=await Promise.allSettled([...catalogJobs,galleryJob]);
+      const failed=results.filter(result=>result.status==="rejected");
+      if(failed.length){
+        showStatus(t[failed.every(result=>checkCancelled(result.reason))?"integrity.cancelled":"maintenance.partial"]);
+        return;
+      }
       const afterTotal=(afterCatalog??beforeCatalog)+(galleryAfter??beforeGallery);
       showStatus(message(Math.max(0,beforeCatalog+beforeGallery-afterTotal),afterTotal));
     } finally {catalog.reload();setChecking(false);}
@@ -758,13 +764,16 @@ export default function CatalogIssues() {
       if(source || lost){
         const repoId=(source??lost)!.repoId;
         try{
-          const next=await window.desktop.catalogRecheck(repoId);
+          const next=await verifyLibrary(repoId);
           const row=next.find(n=>n.repoId===repoId);
           if(row?.state==="ready"){
             setFailedSources(prev=>prev.filter(f=>f.repoId!==repoId));
             showStatus(message(Math.max(0,(source?.issues??0)-(row.issues??0)),row.issues??0));
           }
-        }catch(error){if(source)rememberFailed(source,error);}
+        }catch(error){
+          if(checkCancelled(error))showStatus(t["integrity.cancelled"]);
+          else {if(source)rememberFailed(source,error);showStatus(t["maintenance.partial"]);}
+        }
       } else {
         const unresolved=await recheckGallery(gallery.session!);
         showStatus(message(Math.max(0,galleryCount-unresolved),unresolved));
@@ -836,7 +845,7 @@ export default function CatalogIssues() {
       if(!session || !galleryId) return null;
       return <GalleryOverview key={session} session={session} galleryId={galleryId} name={labels.gallery} search={search}
         reason={reasonFilter} showCollectionColumn={showCollectionColumn} showGroupColumn={showGroupColumn}
-        onTotal={reportTotal} onViewAll={()=>pick(GALLERY)} onSettings={()=>openSettings("settings-gallery")}/>;
+        onTotal={reportTotal} onViewAll={()=>pick(GALLERY)} onSettings={()=>openSettings("settings-integrity")}/>;
     }
     const source=entry.source!;
     return <CatalogSourceOverview key={source.repoId} source={source} icon={entry.icon} name={entry.label} search={search}
@@ -867,7 +876,7 @@ export default function CatalogIssues() {
       content=galleryReady && gallery.session && gallery.galleryId
         ? <GallerySourceView key={gallery.session} session={gallery.session} galleryId={gallery.galleryId}
             search={search} reason={reasonFilter} onSelection={setSelectApi}
-            onClearFilters={clearFilters} onSettings={()=>openSettings("settings-gallery")}/>
+            onClearFilters={clearFilters} onSettings={()=>openSettings("settings-integrity")}/>
         : <SkeletonRows count={3}/>;
     } else {
       const source=entry.source!;

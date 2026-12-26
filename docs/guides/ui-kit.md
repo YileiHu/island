@@ -216,12 +216,12 @@
 - `palette`：`{ name, bar }`（通常直接传 `TagColorOption`），笔触底色和光晕改用该色板，覆盖 `tone`；只用于等级这类固定语义色，不当作任意分类标签。
 - `muted`：淡墨、无光晕、50% 透明度；用于 C0「还没有证据」。
 - 尺寸与 `Badge` 一致：固定 `h-5`（20px）/ `text-meta`，没有 size prop。
-- 同一区域不要堆多个 glow；等级 chip 在列表行 / 详情 meta 单条出现。能力等级图例 / 目标 / 快照等文本上下文使用 `GrowthGradeMark` 的裸字（SSS 为白色发光）；能力详情顶部用 `hero`（64px）裸字；只有 chip 语境才用 h-5 徽章。领域标签用 `GrowthDomainBadge`，雷达与能力摘要共用展示字体和领域色笔触。
+- 同一区域不堆多个 glow；等级 chip 仅单条出现在列表行 / 详情 meta。图例/目标/快照等文本语境用 `GrowthGradeMark` 裸字（SSS 白色发光），能力详情顶部用 `hero`（64px）裸字；领域标签用 `GrowthDomainBadge`（雷达与摘要共用展示字体与领域色笔触）。
 
 ## 设置控件（`src/components/settings/controls.tsx`）
 
-- `SectionHeader` 分区，标签与控件左右排用 `SettingRow`，上下排用 `SettingBlock`。
-- `Toggle`（可禁用）、`Select`、`TextField`、`Slider`。数字用 `NumberInput`，不另写 clamp。
+- `SectionHeader` 分区；`SettingRow` 左右、`SettingBlock` 上下。只读位置用 `LocationRow`/`LocationPath`，文件路径用 `FolderPathField`。
+- `Toggle`（可禁用）、`Select`、`TextField`、`Slider`；数字用 `NumberInput`。
 - 新设置见 [recipes](recipes.md)。
 
 ## 覆盖层

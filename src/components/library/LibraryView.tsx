@@ -1,11 +1,11 @@
 import { NotebookPen } from "lucide-react";
 import CatalogIssues from "./CatalogIssues";
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
-import { animateViewEntrance } from "../../lib/motion";
+import { useMemo, type ReactNode } from "react";
+import { LibraryEntranceContext, useLibraryMotion } from "./useLibraryEntrance";
 import { DndContext } from "@dnd-kit/core";
 import { useT } from "../../i18n";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
-import { libraryVaultPath, makeSystemTab, normalizePath } from "../../lib/workspace/types";
+import { makeSystemTab, normalizePath } from "../../lib/workspace/types";
 import EmptyState from "../EmptyState";
 import { useLibraryData } from "./LibraryDataProvider";
 import NoteLibraryContent from "./NoteLibraryContent";
@@ -33,54 +33,20 @@ export function LibraryDragScope({ children }: { children: ReactNode }) {
   );
 }
 
-// The app shell already fades the pane in when returning from another module.
-// Keep the last displayed destination while the next store is loading.
-function useLibraryEntrance(visible: boolean, ready: boolean, source: string, collection: string | null) {
-  const pane = useRef<HTMLDivElement>(null);
-  const previous = useRef<{ source: string; collection: string | null } | null>(null);
-
-  useLayoutEffect(() => {
-    if (!visible) {
-      previous.current = null;
-      return;
-    }
-    if (!ready) return;
-    const before = previous.current;
-    previous.current = { source, collection };
-    if (!before || !pane.current) return;
-
-    const changedSource = before.source !== source;
-    if (!changedSource && before.collection === collection) return;
-    const sideways = !changedSource && (before.collection === null || collection === null);
-    return animateViewEntrance(
-      pane.current,
-      sideways ? (collection === null ? -8 : 8) : 0,
-      sideways ? 0 : changedSource ? 6 : 4,
-    );
-  }, [visible, ready, source, collection]);
-
-  return pane;
-}
-
 export default function LibraryView() {
   const { t } = useT();
   const { state: workspace, openDoc } = useWorkspace();
-  const { catalog,vaults, note, gallery, pdf, pdfCols, pdfMode, canvasMode, canvas, canvasGroups, pendingVisit } = useLibraryData();
+  const { catalog, vaults, note, pdfCols, pdfMode, canvasMode, pendingVisit } = useLibraryData();
   const noteVaultPath = note.vaultPath;
   // The vault whose data is on screen; during a warm switch this stays on the
   // previous vault until the new data commits.
   const shownVaultPath = note.shownVaultPath || noteVaultPath;
-  const source = workspace.library.kind === "gallery" ? "gallery" : workspace.library.kind === "pdf"
-    ? "pdf"
-    : `${canvasMode ? "canvas" : "note"}:${shownVaultPath}`;
-  const ready = source === "gallery" ? gallery.loaded : canvasMode ? canvas.loaded && (canvas.failed || canvasGroups.failed || canvasGroups.loaded)
-    : pdfMode ? pdf.loaded && (!pdf.repoExists || pdfCols.failed || pdfCols.loaded)
-    : !note.switching && !note.initialLoading;
-  const pane = useLibraryEntrance(
-    workspace.module === "library" && workspace.activeId === null,
-    (ready && !pendingVisit && !workspace.restoringCollection),
-    source,
-    source === "gallery" ? gallery.selectedId : canvasMode ? null : pdfMode ? pdfCols.selectedId : note.selectedCollectionId,
+  const source = workspace.library.kind === "note" ? `note:${shownVaultPath}` : workspace.library.kind;
+  const vaultIndex = vaults.findIndex(vault => normalizePath(vault.path) === normalizePath(shownVaultPath));
+  const enter = useLibraryMotion(
+    source, canvasMode ? 0 : source === "gallery" ? 1 : pdfMode ? 2 : 3 + vaultIndex,
+    workspace.module === "library" && workspace.activeId === null && !catalog.showIssues,
+    !!pendingVisit || !!workspace.restoringCollection,
   );
 
   const content = useMemo(() => {
@@ -106,7 +72,7 @@ export default function LibraryView() {
       return (
         <NoteLibraryContent
           lib={note}
-          vaultName={vaults.find((vault) => normalizePath(vault.path) === normalizePath(shownVaultPath))?.name ?? ""}
+          vaultName={vaults[vaultIndex]?.name ?? ""}
         />
       );
     }
@@ -115,18 +81,16 @@ export default function LibraryView() {
     );
   }, [
     canvasMode, noteVaultPath, note,
-    pdfCols, pdfMode, shownVaultPath, t, vaults,
+    pdfCols, pdfMode, vaultIndex, t, vaults,
   ]);
 
   return (
-    <div
-      key={source}
-      ref={pane}
-      className="h-full min-w-0 flex"
-    >
-      {catalog.showIssues ? <CatalogIssues/> : source === "gallery"
-        ? workspace.module === "library" && !workspace.activeId && <GalleryLibrary />
-        : content}
-    </div>
+    <LibraryEntranceContext value={enter}>
+      <div key={source} className="h-full min-w-0 flex overflow-hidden">
+        {catalog.showIssues ? <CatalogIssues/> : source === "gallery"
+          ? workspace.module === "library" && !workspace.activeId && <GalleryLibrary />
+          : content}
+      </div>
+    </LibraryEntranceContext>
   );
 }

@@ -6,11 +6,14 @@ import type { CollectionScope } from "../../src/shared/models";
 import { physicalId } from "../objectIdentity";
 import { RootPaths } from "../rootPaths";
 import { pathKey } from "../paths";
+import { parseCanvas } from "../../src/lib/canvas/model";
+import { isUtf8 } from "node:buffer";
 
 export interface Repository extends CollectionScope { repoId: string; prefix: string }
 export interface Observation {
   relative: string; key: string; fileKey: string | null; size: number;
   modified: string; sha: string; content?: string;
+  validation?: "invalid" | "unsupported" | "unreadable" | null;
 }
 export const relativeKey = (name: string) => process.platform === "linux" ? name : name.toLowerCase();
 export const fileTitle = (name: string) => path.basename(name, path.extname(name));
@@ -61,30 +64,47 @@ export function publicFile(repo: Repository, relative: string) {
 }
 
 // Keep only changed Markdown text. PDFs and boards always stream through the hash.
-export async function readResource(file: string, kind?: Repository["kind"], signal?: AbortSignal, indexedSha?: string) {
+export async function readResource(file: string, kind?: Repository["kind"], signal?: AbortSignal, indexedSha?: string,
+  verify = false, onBytes?: (bytes: number) => void) {
   signal?.throwIfAborted();
   const handle = await fs.promises.open(file,"r");
   try {
     const start = await handle.stat({bigint:true});
     if (!start.isFile() || start.nlink !== 1n) throw Error("ROOT_LINK");
     const hash = createHash("sha256");
-    const chunks: Buffer[] | undefined = kind==="note" ? [] : undefined;
+    const chunks: Buffer[] | undefined = kind==="note" || (verify && kind==="canvas") ? [] : undefined;
     for await (const part of handle.createReadStream({autoClose:false})) {
       signal?.throwIfAborted();
       hash.update(part);
       chunks?.push(part);
+      onBytes?.(part.length);
     }
     const end = await fs.promises.lstat(file,{bigint:true});
     if (end.ino !== start.ino || end.dev !== start.dev || end.size !== start.size ||
         end.mtimeNs !== start.mtimeNs || end.ctimeNs !== start.ctimeNs) throw Error("STALE_SCAN");
     const sha = hash.digest("hex");
-    return { sha, content: chunks && sha !== indexedSha ? Buffer.concat(chunks).toString("utf8") : undefined };
+    const bytes = chunks && (verify || sha !== indexedSha) ? Buffer.concat(chunks) : undefined;
+    let validation: Observation["validation"];
+    if (verify && bytes) {
+      validation = !isUtf8(bytes) || bytes.includes(0) ? "invalid" : null;
+      if (!validation && kind === "canvas") {
+        const parsed = parseCanvas(bytes.toString("utf8"));
+        if (parsed.corrupt) validation = parsed.unsupported ? "unsupported" : "invalid";
+      }
+    }
+    return { sha, validation, content: kind==="note" && sha !== indexedSha ? bytes?.toString("utf8") : undefined };
   } finally { await handle.close(); }
 }
 
 export async function enumerate(repo: Repository,
-  cache: (entry: Observation) => {digest?: string; indexedSha?: string}, signal?:AbortSignal) {
+  cache: (entry: Observation) => {digest?: string; indexedSha?: string; known?: boolean}, signal?:AbortSignal, verify = false,
+  progress?: (processed: number, bytes: number, failed: number) => void) {
   const files = new Map<string,Observation>();
+  let bytes = 0, failed = 0;
+  const onBytes = progress && ((length: number) => {
+    bytes += length;
+    progress(files.size, bytes, failed);
+  });
   const rootKey = physicalId(repo.root,true);
   const paths = new RootPaths(repo.root);
   if (!fs.lstatSync(repo.root).isDirectory()) throw Error("OFFLINE");
@@ -103,13 +123,21 @@ export async function enumerate(repo: Repository,
       if (files.has(key)) throw Error("PATH_COLLISION");
       const stat = await fs.promises.lstat(file);
       const row: Observation = {key,relative,fileKey:physicalId(file),size:stat.size,modified:stat.mtime.toISOString(),sha:""};
-      const {digest,indexedSha} = cache(row);
+      const {digest,indexedSha,known} = cache(row);
       if (digest) row.sha = digest;
-      else Object.assign(row, await readResource(file,repo.kind,signal,indexedSha));
+      else try {
+        Object.assign(row, await readResource(file,repo.kind,signal,indexedSha,verify,onBytes));
+      } catch (error) {
+        // Never bind an empty digest or turn a failed directory scan into missing files.
+        if (!known || !["EACCES","EPERM","EBUSY","EIO"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+        row.validation = "unreadable";
+      }
       const end=await fs.promises.lstat(file);
       if (!stat.isFile() || !row.fileKey || physicalId(file)!==row.fileKey ||
           end.size!==stat.size || end.mtimeMs!==stat.mtimeMs || end.ctimeMs!==stat.ctimeMs) throw Error("STALE_SCAN");
       files.set(key,row);
+      if (row.validation) failed++;
+      progress?.(files.size, bytes, failed);
     }
   }
   await walk(repo.root);

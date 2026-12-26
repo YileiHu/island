@@ -75,7 +75,6 @@ export default function GrowthSidebar({ active }: { active: boolean }) {
   const onView = (next: GrowthViewKey) => {
     if (active && !tab && page === next) {
       scrollPageToTop("growth");
-      return;
     }
     const season = tab?.kind === "growth" ? resolveGrowthTab(snapshot, tab).seasonId : null;
     visit(next, season ?? challengeFocus);

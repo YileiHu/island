@@ -1,33 +1,6 @@
 import { normalizePath } from "../../lib/paths";
-import { pdfDocumentUrl, type PdfDocument } from "./types";
-import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker&inline";
-import { getDocument, PDFWorker } from "pdfjs-dist";
-
-let sharedWorker: PDFWorker | undefined;
-
-// The window owns the inline worker. Supplying only GlobalWorkerOptions.workerPort
-// makes every loading task own the same PDFWorker, so destroying one document
-// can abort another document's setup or prevent the next getDocument call.
-function ensureWorker() {
-  return sharedWorker ??= PDFWorker.create({ port: new PdfWorker() });
-}
-
-// Streamed over pdf-doc:// with range requests; auto-fetch stays off so only
-// the chunks needed for visible pages are downloaded. CMaps are mandatory for
-// non-embedded CJK fonts and the WASM decoders for scanned JBIG2/JPX pages —
-// without either those PDFs render as blank pages.
-function openPdf(url: string) {
-  const task = getDocument({
-    url,
-    worker: ensureWorker(),
-    disableAutoFetch: true,
-    cMapUrl: "pdf-asset://pdfjs/cmaps/",
-    cMapPacked: true,
-    standardFontDataUrl: "pdf-asset://pdfjs/standard_fonts/",
-    wasmUrl: "pdf-asset://pdfjs/wasm/",
-  });
-  return task;
-}
+import type { PdfDocument } from "./types";
+import { openPdf } from "../../lib/pdfDocument";
 
 interface Entry {
   task: ReturnType<typeof openPdf>;
@@ -65,7 +38,7 @@ export function acquirePdf(doc: PdfDocument) {
   const key = JSON.stringify([path, doc.id, doc.modifiedAt, doc.fileSize]);
   let entry = pool.get(key);
   if (!entry) {
-    entry = { task: openPdf(pdfDocumentUrl(doc.id)), users: 0, path, size: doc.fileSize };
+    entry = { task: openPdf(doc.id), users: 0, path, size: doc.fileSize };
     pool.set(key, entry);
     unsubscribe ??= window.desktop.onPdfUpdated((_sourceId, changes) => {
       invalidatePdfs(changes ? new Set([...changes.deleted, ...changes.upserted.map(doc => doc.path)].map(normalizePath)) : undefined);

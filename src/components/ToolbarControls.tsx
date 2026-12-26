@@ -8,8 +8,8 @@ import Button from "./Button";
 import { DropdownMenu } from "./DropdownMenu";
 import { MenuRows, type MenuItem } from "./MenuRows";
 
-export function ToolbarGroup({ children }: { children: ReactNode }) {
-  return <div className="flex shrink-0 items-center gap-1 empty:hidden">{children}</div>;
+export function ToolbarGroup({ children, inert }: { children: ReactNode; inert?: boolean }) {
+  return <div inert={inert} className="flex shrink-0 items-center gap-1 empty:hidden">{children}</div>;
 }
 
 interface ToolbarAction {

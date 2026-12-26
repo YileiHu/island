@@ -5,6 +5,7 @@ import { useTheme } from "../theme/ThemeProvider";
 import { DEFAULT_THEME_ID } from "../shared/themes";
 import { useSettings } from "../lib/settings";
 import { scrollBehavior } from "../lib/motion";
+import { useSectionEntrance } from "../lib/useSectionEntrance";
 import type { SystemPageProps } from "./SystemPane";
 import {
   SETTINGS_LABELS,
@@ -35,7 +36,7 @@ export default function Settings({ toolbarScope, trailing, target, visible }: Sy
   const { t, setLang } = useT();
   const { setTheme, setMode } = useTheme();
   const { reset } = useSettings();
-  const [measurePane, { width }] = useElementSize<HTMLDivElement>();
+  const [measurePane, { width }] = useElementSize<HTMLDivElement>({ measureOnMount: true });
   const compact = width < 760;
   const [category, setCategory] = useState<SettingsCategory>(() => {
     if (target) return target.category;
@@ -116,6 +117,7 @@ export default function Settings({ toolbarScope, trailing, target, visible }: Sy
       ],
     },
   ], [t]);
+  const pane = useSectionEntrance(visible, groups.flatMap(group => group.items).findIndex(item => item.key === category));
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: compact ? (
       <>
@@ -169,7 +171,7 @@ export default function Settings({ toolbarScope, trailing, target, visible }: Sy
         </nav>
       )}
 
-      <div key={category} className={`motion-fade min-w-0 flex-1 overflow-y-auto py-8 pr-6 [scrollbar-gutter:stable] ${compact ? "pl-6" : ""}`}>
+      <div ref={pane} key={category} className={`min-w-0 flex-1 overflow-y-auto py-8 pr-6 [scrollbar-gutter:stable] ${compact ? "pl-6" : ""}`}>
         <div className="mx-auto max-w-3xl">
           {category === "general" && <GeneralSection />}
           {category === "vaults" && (

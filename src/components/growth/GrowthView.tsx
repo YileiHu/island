@@ -1,11 +1,11 @@
 import { useChronicleTimeline } from "./useChronicleTimeline";
 import { useDelayedLoading } from "../../lib/useTidePhase";
 import { AnimatedValuesActive } from "../../lib/useAnimatedValues";
-import { animateViewEntrance } from "../../lib/motion";
+import { useSectionEntrance } from "../../lib/useSectionEntrance";
 import { seasonCapabilities } from "../../lib/objectViews";
 import { useObjectActions } from "../../lib/useObjectActions";
 import Breadcrumbs from "../Breadcrumbs";
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 import { Sprout } from "lucide-react";
 import { ToolbarCreateButton, ToolbarGroup } from "../ToolbarControls";
 import { SkeletonRows } from "../Skeleton";
@@ -28,58 +28,15 @@ interface Props {
   active: boolean;
 }
 
-export default function GrowthView({ active }: Props) {
+// Keep subscriptions outside the contributing views. A docked block toolbar
+// registers fresh JSX on render, so rerendering its editor here would loop.
+function GrowthToolbar({ view, capabilitiesEmpty, seasonsEmpty, openNew }: {
+  view: keyof typeof GROWTH_VIEW_META;
+  capabilitiesEmpty: boolean;
+  seasonsEmpty: boolean;
+  openNew: () => void;
+}) {
   const { t } = useT();
-  const diary = useDiaryVault();
-  const {
-    snapshot: data, tasks, today: openToday, openDiary,
-    records: { openChallenge, openCapability, openArtifact, openTask, openSeason },
-  } = useObjectActions();
-  const { capabilities = [], challenges = [], artifacts = [], domains = [], seasons = [] } = data ?? {};
-  const {
-    loaded, loadFailed, bump, retry,
-    openNewArtifact, openNewTask, handleTaskToggled,
-    setDeletingTask, setEvidenceTarget, setCapabilityModal, editChallenge, editArtifact, setReviewTarget,
-    setResolveTarget, filterDomainId, setFilterDomainId, setDeletingArtifact, setDeletingCapability,
-    setDomainModalOpen, version, currentSeason, view, challengeFocus, setChallengeFocus,
-  } = useGrowth();
-
-  const diaryVaultPath = diary.vaultPath;
-  const diaryLocked = diary.locked;
-  const diaryReady = diary.diaryReady;
-  // A subview switch rises inside the active page; activating the page itself
-  // is owned by the module transition (or the CSS fallback), so the snapshot
-  // captured by View Transitions starts from full opacity.
-  const pane = useRef<HTMLDivElement>(null);
-  const timeline = useChronicleTimeline(active && loaded && !!data, view === "chronicle", version);
-  const showSkeleton = useDelayedLoading(active && !loaded);
-  const previous = useRef(view);
-  useLayoutEffect(() => {
-    const changed = previous.current !== view;
-    previous.current = view;
-    if (changed && active && loaded && pane.current) return animateViewEntrance(pane.current, 0, 4);
-  }, [view, active, loaded]);
-  // Only a readable or locked diary has a usable path for chronicle reads.
-  const diaryPassPath = diaryReady || diaryLocked ? diaryVaultPath : "";
-
-  const openDiaryEntry = useCallback((entry: DiaryEntrySummary) => {
-    if (!diaryReady) return;
-    void openDiary(diaryVaultPath, entry);
-  }, [diaryReady, diaryVaultPath, openDiary]);
-
-  const capabilityColors = useMemo(
-    () => capabilityPalette(domains, capabilities),
-    [domains, capabilities],
-  );
-  const seasonCapabilityIds = useMemo(() => seasonCapabilities(challenges, currentSeason?.id),
-    [challenges, currentSeason]);
-  const annualNotes = data?.annualNotes ?? [];
-  const chronicleEntries = data?.chronicleEntries ?? [];
-
-  const openNew = useCallback(() => {
-    setCapabilityModal({ open: true, capability: null });
-  }, []);
-
   // The challenges view owns its own actions (season picker / edit season /
   // add challenge / add work) and registers them under a side key; the module
   // toolbar merges them in.
@@ -94,11 +51,6 @@ export default function GrowthView({ active }: Props) {
   const todayActions = useToolbar("growth:today-actions");
   const diaryActions = useToolbar("growth:diary-actions");
   const diaryEditorActions = useToolbar("growth:diary-editor");
-
-  // Empty pages already carry their create CTA inside the guide; the toolbar
-  // entries would only duplicate it, so they stay hidden until there is data.
-  const capabilitiesEmpty = loaded && data !== null && capabilities.length === 0;
-  const seasonsEmpty = loaded && data !== null && seasons.length === 0;
 
   const ViewIcon = GROWTH_VIEW_META[view].icon;
   const viewLabelKey = GROWTH_VIEW_META[view].labelKey;
@@ -131,9 +83,60 @@ export default function GrowthView({ active }: Props) {
     chronicleActions, todayActions, diaryActions, diaryEditorActions, capabilitiesEmpty, seasonsEmpty,
   ]);
   useToolbarContribution("module:growth", toolbar);
+  return null;
+}
+
+export default function GrowthView({ active }: Props) {
+  const { t } = useT();
+  const diary = useDiaryVault();
+  const {
+    snapshot: data, tasks, today: openToday, openDiary,
+    records: { openChallenge, openCapability, openArtifact, openTask, openSeason },
+  } = useObjectActions();
+  const { capabilities = [], challenges = [], artifacts = [], domains = [], seasons = [] } = data ?? {};
+  const {
+    loaded, loadFailed, bump, retry,
+    openNewArtifact, openNewTask, handleTaskToggled,
+    setDeletingTask, setEvidenceTarget, setCapabilityModal, editChallenge, editArtifact, setReviewTarget,
+    setResolveTarget, filterDomainId, setFilterDomainId, setDeletingArtifact, setDeletingCapability,
+    setDomainModalOpen, version, currentSeason, view, challengeFocus, setChallengeFocus,
+  } = useGrowth();
+
+  const diaryVaultPath = diary.vaultPath;
+  const diaryLocked = diary.locked;
+  const diaryReady = diary.diaryReady;
+  const pane = useSectionEntrance(active && loaded, Object.keys(GROWTH_VIEW_META).indexOf(view));
+  const timeline = useChronicleTimeline(active && loaded && !!data, view === "chronicle", version);
+  const showSkeleton = useDelayedLoading(active && !loaded);
+  // Only a readable or locked diary has a usable path for chronicle reads.
+  const diaryPassPath = diaryReady || diaryLocked ? diaryVaultPath : "";
+
+  const openDiaryEntry = useCallback((entry: DiaryEntrySummary) => {
+    if (!diaryReady) return;
+    void openDiary(diaryVaultPath, entry);
+  }, [diaryReady, diaryVaultPath, openDiary]);
+
+  const capabilityColors = useMemo(
+    () => capabilityPalette(domains, capabilities),
+    [domains, capabilities],
+  );
+  const seasonCapabilityIds = useMemo(() => seasonCapabilities(challenges, currentSeason?.id),
+    [challenges, currentSeason]);
+  const annualNotes = data?.annualNotes ?? [];
+  const chronicleEntries = data?.chronicleEntries ?? [];
+
+  const openNew = useCallback(() => {
+    setCapabilityModal({ open: true, capability: null });
+  }, []);
+
+  // Empty pages already carry their create CTA inside the guide; the toolbar
+  // entries would only duplicate it, so they stay hidden until there is data.
+  const capabilitiesEmpty = loaded && data !== null && capabilities.length === 0;
+  const seasonsEmpty = loaded && data !== null && seasons.length === 0;
 
   return (
     <AnimatedValuesActive value={active}>
+      <GrowthToolbar view={view} capabilitiesEmpty={capabilitiesEmpty} seasonsEmpty={seasonsEmpty} openNew={openNew} />
       <div className="relative flex h-full">
         <div ref={pane} key={view} aria-busy={!loaded} className={`flex min-h-0 min-w-0 flex-1 flex-col ${active && loaded ? "motion-page" : ""}`}>
           {loadFailed && data && (

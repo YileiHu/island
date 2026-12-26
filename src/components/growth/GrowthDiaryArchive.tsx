@@ -3,7 +3,7 @@ import { useDelayedLoading } from "../../lib/useTidePhase";
 import { useObjectActions } from "../../lib/useObjectActions";
 import { preloadOnHover } from "../../lib/documentPreload";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { scrollBehavior } from "../../lib/motion";
 import {
   BookOpen,
@@ -198,7 +198,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
   // scroll offset (or start at the top) after the commit.
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const scrollTopRef = useRef(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const cached = vaultPath && diaryReady
       ? readDiaryArchive(vaultPath, effectiveArchiveYear)
       : null;

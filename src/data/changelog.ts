@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FileQuestion, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Music, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
+import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FileQuestion, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Music, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, ShieldCheck, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
 import type { TagColorKey } from "../lib/colors";
 
 export interface ChangelogHighlight {
@@ -21,6 +21,52 @@ export interface ChangelogEntry {
 }
 
 const changelog: ChangelogEntry[] = [
+  {
+    version: "4.0.3",
+    date: "2026-12-26",
+    summary: "资料库完整性核验、存储设置和资料库切换体验继续收口。四类资料库可以统一核验，设置页更清楚地呈现数据位置，切换库和整理收藏集时更稳定。",
+    highlights: [
+      {
+        icon: ShieldCheck,
+        palette: "blue",
+        title: "统一资料库完整性核验",
+        description: "从设置或异常文件页发起核验，按来源检查笔记、PDF、白板和媒体库原件。",
+        items: [
+          "笔记检查 Markdown 编码与异常空字节，PDF 检查文档和页面结构，白板检查 JSON 格式与版本，媒体库核对原件是否可读以及登记大小。",
+          "核验过程显示进度，可以放到后台继续，也可以随时停止；停止时保留上一次完整核验记录。",
+          "核验结果会汇总到「异常文件」，处理入口与来源状态保持一致。",
+        ],
+      },
+      {
+        icon: FolderKanban,
+        palette: "violet",
+        title: "存储设置重新整理",
+        description: "数据目录、笔记库、PDF、日记和外置媒体库的归属与状态更容易理解。",
+        items: [
+          "存储概览按固定子目录展示用量，日记位置和加密状态单独说明，外置媒体库保持独立备份边界。",
+          "新建笔记库改为只输入目录名称，已登记或同名目录会明确提示；库名称、图标和路径在同一处编辑。",
+          "PDF、日记和媒体库设置统一使用位置行与状态操作，减少重复说明和分散入口。",
+        ],
+      },
+      {
+        icon: PanelTop,
+        palette: "gold",
+        title: "切换与整理更顺畅",
+        description: "资料库切换期间保留已显示的内容，数据准备完成后再开放编辑和拖放。",
+        items: [
+          "切换笔记库时保留侧栏摘要目录，成员加载完成后再启用收藏集编辑，避免误操作。",
+          "笔记、PDF、白板和媒体库的收藏集拖放注册按可编辑状态启用，切换过程中高亮和排序位置更稳定。",
+          "统一资料库入口动效与加载状态，刷新和切换时减少内容闪烁。",
+        ],
+      },
+    ],
+    changes: [
+      "资料库核验由媒体库专属操作扩展为统一入口，公开资料库与外置媒体库分别执行对应规则。",
+      "异常文件页支持完整核验的进度、停止和部分失败提示，核验完成后刷新异常状态。",
+      "整理设置页的存储位置、资料库和日记区块，移除已不再适用的复制/登记式新建流程。",
+      "增强文件读取校验与异常记录的稳定性，避免过期读取结果覆盖更新后的文件状态。",
+    ],
+  },
   {
     version: "4.0.2",
     date: "2026-12-26",

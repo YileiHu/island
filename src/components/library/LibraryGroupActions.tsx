@@ -16,7 +16,7 @@ export default function LibraryGroupActions({ expanded, onAdd, onToggle, addLabe
       <Button variant="ghost" size="icon-sm" onClick={onAdd} disabled={disabled} title={addLabel ?? t["collections.addGroup"]}>
         <ListPlus size={16} />
       </Button>
-      {onToggle && <Button variant="ghost" size="icon-sm" onClick={onToggle}
+      {onToggle && <Button variant="ghost" size="icon-sm" onClick={onToggle} disabled={disabled}
         title={t[expanded ? "collections.collapseAll" : "collections.expandAll"]}>
         {expanded ? <ChevronsDownUp size={16} /> : <ChevronsUpDown size={16} />}
       </Button>}

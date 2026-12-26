@@ -51,10 +51,10 @@ function PathValue({ value }: { value: string }) {
 }
 
 /**
- * Folder-path row shared by directory settings: read-only path
- * field with a trailing status, followed by ghost icon-only actions. The title
- * and description live in the surrounding SettingBlock, so this is the second
- * (and last) line of the card.
+ * Read-only path field for property and maintenance views (file candidates,
+ * issue paths): a recessed box with a trailing status and ghost icon actions.
+ * For storage locations prefer LocationRow / LocationPath so read-only paths
+ * are not styled like editable inputs.
  */
 export function FolderPathField({
   value,
@@ -80,6 +80,48 @@ export function FolderPathField({
       <div className="flex flex-shrink-0 items-center gap-0.5">
         {actions}
       </div>
+    </div>
+  );
+}
+
+/** Quiet, selectable mono path text that keeps the leaf folder visible on narrow widths. */
+export function LocationPath({ value, className = "" }: { value: string; className?: string }) {
+  return (
+    <span className={`block min-w-0 font-mono text-caption text-muted ${className}`}>
+      <PathValue value={value} />
+    </span>
+  );
+}
+
+/**
+ * Compact read-only location row: name and badges lead, optional full path and
+ * caption follow in quiet secondary text, and actions sit on the right. Never
+ * renders an input frame.
+ */
+export function LocationRow({
+  label,
+  badges,
+  path,
+  caption,
+  actions,
+}: {
+  label: ReactNode;
+  badges?: ReactNode;
+  path?: string;
+  caption?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 py-2">
+      <div className="min-w-0 flex-[1_1_15rem] space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-body font-medium text-primary">{label}</span>
+          {badges}
+        </div>
+        {path && <LocationPath value={path} />}
+        {caption && <div className="text-caption leading-relaxed text-tertiary">{caption}</div>}
+      </div>
+      {actions && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">{actions}</div>}
     </div>
   );
 }

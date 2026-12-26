@@ -12,7 +12,8 @@ import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import { preloadOnHover } from "../../lib/documentPreload";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { useLibraryData } from "./LibraryDataProvider";
-import { useEffect, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLibraryEntrance } from "./useLibraryEntrance";
+import { useEffect, useCallback, useMemo, useRef, useState, type ReactNode, type SetStateAction } from "react";
 import {
   FileText,
   RefreshCw,
@@ -134,8 +135,17 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const [renameGroupTarget, setRenameGroupTarget] = useState<{ id: string; name: string } | null>(null);
   const [renameNoteTarget, setRenameNoteTarget] = useState<Pick<NoteBrief,"path"|"title"> | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
-  const [ungroupedCollapsed, setUngroupedCollapsed] = useState(false);
+  // Group IDs and the ungrouped section belong to the displayed collection.
+  const [folds, setFolds] = useState<Map<string, Set<string>>>(() => new Map());
+  const foldKey = lib.selectedCollectionId ?? "";
+  const collapsedGroups = useMemo(() => folds.get(foldKey) ?? new Set<string>(), [folds, foldKey]);
+  const ungroupedCollapsed = collapsedGroups.has("");
+  const setCollapsedGroups = useCallback((update: SetStateAction<Set<string>>) => {
+    setFolds(previous => {
+      const next = typeof update === "function" ? update(previous.get(foldKey) ?? new Set()) : update;
+      return new Map(previous).set(foldKey, next);
+    });
+  }, [foldKey]);
   const notesScrollRef = useRef<HTMLDivElement>(null);
   const collectionScrollRef = useRef<HTMLDivElement>(null);
   const toggleCollapsedGroup = useSetToggle(setCollapsedGroups);
@@ -184,10 +194,12 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
 
   const source=catalog.source("note",vaultPath);
   const issues=useIssueDialogs(source);
-  const page=useCatalogRows(source,{collectionId:selectedCollectionId??undefined,search:debouncedQuery,sort:"title"},
-    catalog.tick,selectedCollectionId?undefined:notesScrollRef);
-  // Keep the editor's optimistic order, but take availability only from the scoped catalog.
-  const members=useMemo(()=>new Map(page.rows.map(row=>[noteKey(row.relative),row])),[page.rows]);
+  // Keep the flat page warm. Collection paths and availability come from the
+  // same complete organization snapshot, independent of pagination and search.
+  const flatPage=useCatalogRows(source,{search:debouncedQuery,sort:"title"},catalog.tick,notesScrollRef);
+  const page=flatPage.loading && lib.firstPage ? lib.firstPage : flatPage;
+  const members=useMemo(()=>selectedCollectionId ? lib.collectionMembers
+    : new Map(page.rows.map(row=>[noteKey(row.relative),row])),[selectedCollectionId,lib.collectionMembers,page.rows]);
   const trashStamps=(paths:string[])=>paths.map(path=>members.get(noteKey(toRelativePath(path,vaultPath)))?.trashStamp??"");
   const {groupedViews,ungroupedNotes}=useMemo(()=>{
     const resolve=(item:typeof projectedRoot[number])=>{
@@ -198,7 +210,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     };
     return {groupedViews:projectedGroups.map(group=>({...group,notes:group.notes.map(resolve)})),
       ungroupedNotes:projectedRoot.map(resolve)};
-  },[projectedGroups,projectedRoot,members]);
+  },[projectedGroups,projectedRoot,members,source?.state]);
   const tags=useMemo(()=>new Map(notes.map(n=>[noteKey(n.path),n.tags])),[notes]);
   const visibleNotes=useMemo(()=>page.rows.map(row=>row.availability==="present" && !row.reasons.length
     ? {key:row.key,path:row.locator,title:row.title,tags:tags.get(noteKey(row.locator)),modifiedAt:row.modifiedAt??""}
@@ -212,7 +224,8 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const showSwitch = useDelayedLoading(switching);
   const showSkeleton = useDelayedLoading(!initialLoading && (scanning || notesLoading) && visibleNotes.length === 0);
   usePageScroll(selectedCollectionId ? collectionScrollRef : notesScrollRef,
-    initialLoading || vaultError ? null : JSON.stringify(["note", vaultPath, selectedCollectionId, debouncedQuery]));
+    initialLoading || vaultError || (!selectedCollectionId && page.loading) ? null
+      : JSON.stringify(["note", vaultPath, selectedCollectionId, debouncedQuery]));
 
   // Two independent selections: the flat list and the open collection never
   // share a scroll container, and each scope key exits the mode when the user
@@ -368,7 +381,11 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     ];
   };
 
-  const [listRef, listSize] = useElementSize<HTMLDivElement>();
+  const [measure, listSize] = useElementSize<HTMLDivElement>({ measureOnMount: true });
+  const listRef = useLibraryEntrance(
+    !initialLoading && !switching && !vaultError && (!!selectedCollection || !page.loading),
+    selectedCollectionId, collections.findIndex(item => item.id === selectedCollectionId), measure,
+  );
   const today = dateKey(new Date());
   const titleTerms = debouncedQuery.trim().split(/\s+/).filter(Boolean);
   const rowVirtualizer = useVirtualizer({
@@ -379,20 +396,19 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     overscan: 5,
   });
 
-  const allExpanded = collapsedGroups.size === 0 && !ungroupedCollapsed;
+  const allExpanded = !ungroupedCollapsed && !selectedCollection?.groups?.some(group => collapsedGroups.has(group.id));
   const handleToggleAll = () => {
     if (allExpanded) {
-      setCollapsedGroups(new Set((selectedCollection?.groups ?? []).map((group) => group.id)));
-      setUngroupedCollapsed(true);
+      setCollapsedGroups(new Set(["", ...(selectedCollection?.groups ?? []).map(group => group.id)]));
     } else {
       setCollapsedGroups(new Set());
-      setUngroupedCollapsed(false);
     }
   };
 
   const title = selectedCollection ? selectedCollection.name : vaultName;
   const showSearch = !selectedCollection;
   const count = selectedCollection ? totalCollectionNotes : page.total;
+  const readOnly = switching || initialLoading || vaultError || lib.membershipFailed;
 
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: (
@@ -406,25 +422,25 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
         } : undefined}
       />
     ),
-    search: showSearch ? { id: vaultPath, value: searchQuery, onChange: setSearchQuery, placeholder: t["vault.search"] } : undefined,
-    trailing: <ToolbarCreateButton label={t["vault.newNote"]} onClick={() => !switching && setShowNewNoteModal(true)} />,
+    search: showSearch ? { id: vaultPath, value: searchQuery, onChange: value => { if (!readOnly) setSearchQuery(value); }, placeholder: t["vault.search"] } : undefined,
+    trailing: <ToolbarCreateButton label={t["vault.newNote"]} disabled={readOnly} onClick={() => setShowNewNoteModal(true)} />,
     actions: (
       <>
         {selectedCollection ? (
           <SelectModeButton
             active={collectionSelection.active}
-            disabled={!collectionSelection.active && !count}
+            disabled={readOnly || (!collectionSelection.active && !count)}
             onToggle={collectionSelection.active ? collectionSelection.exit : collectionSelection.enter}
           />
         ) : (
           <SelectModeButton
             active={flatSelection.active}
-            disabled={!flatSelection.active && !count}
+            disabled={readOnly || (!flatSelection.active && !count)}
             onToggle={flatSelection.active ? flatSelection.exit : flatSelection.enter}
           />
         )}
         {selectedCollection && (
-          <LibraryGroupActions expanded={allExpanded} onAdd={() => setShowGroupModal(true)} onToggle={handleToggleAll} />
+          <LibraryGroupActions disabled={readOnly} expanded={allExpanded} onAdd={() => setShowGroupModal(true)} onToggle={handleToggleAll} />
         )}
       </>
     ),
@@ -432,7 +448,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     allExpanded, collectionSelection.active, collectionSelection.enter,
     collectionSelection.exit, count, flatSelection.active, flatSelection.enter,
     flatSelection.exit, handleToggleAll, searchQuery, selectedCollection, showSearch, t,
-    vaultPath, title, vaultName, selectCollection, setSearchQuery, switching,
+    vaultPath, title, vaultName, selectCollection, setSearchQuery, readOnly,
   ]);
 
   useToolbarContribution("module:library", toolbar);
@@ -443,9 +459,11 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     );
   }
 
-  if(page.failed && page.rows.length===0)return <EmptyState fill size="module"
+  const sourceUnavailable=source?.state!=="ready" && source?.state!=="checking";
+  if (!switching && !vaultError && (lib.membershipFailed ||
+    (page.failed && !page.rows.length && (!selectedCollectionId || sourceUnavailable)))) return <EmptyState fill size="module"
     icon={<DataIssueIndicator reason="incomplete" iconOnly size={32} />} title={t["issue.incomplete"]}
-    description={t["maintenance.partialHint"]} cta={{label:t["vault.retry"],onClick:catalog.reload}}/>;
+    description={t["maintenance.partialHint"]} cta={{label:t["vault.retry"],onClick:lib.membershipFailed ? lib.retryMembership : catalog.reload}}/>;
   if (vaultError) {
     return (
       <EmptyState
@@ -613,7 +631,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           collapsedGroups={collapsedGroups}
           ungroupedCollapsed={ungroupedCollapsed}
           onToggleGroup={toggleCollapsedGroup}
-          onToggleUngrouped={() => setUngroupedCollapsed(!ungroupedCollapsed)}
+          onToggleUngrouped={() => toggleCollapsedGroup("")}
           onGroupContextMenu={(event, groupId) => onContextMenu(event, getGroupContextMenuItems(groupId))}
           onReorderGroups={(from, to) => handleReorderGroups(selectedCollectionId, from, to)}
           onMoveNote={(relPath, fromGroup, toGroup, toIndex) =>
@@ -656,7 +674,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       )}
       <div
         style={selectedCollectionId ? { position: "absolute", visibility: "hidden" } : undefined}
-        className={`motion-fade flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] pb-6 pt-1 inset-0 focus:outline-none [scrollbar-gutter:stable] ${flatSelection.active ? "!pb-16 scroll-pb-16" : ""}`}
+        className={`flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] pb-6 pt-1 inset-0 focus:outline-none [scrollbar-gutter:stable] ${flatSelection.active ? "!pb-16 scroll-pb-16" : ""}`}
         ref={notesScrollRef}
         tabIndex={-1}
       >
@@ -750,7 +768,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       </div>
 
       <BatchActionBar
-        active={collectionSelection.active} selectedCount={collectionSelection.count}
+        active={!switching && collectionSelection.active} selectedCount={collectionSelection.count}
         actions={collectionBatchActions}
         selectAllLabel={undefined}
         onSelectAll={collectionSelection.selectAll}
@@ -759,7 +777,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       />
 
       <BatchActionBar
-        active={flatSelection.active} selectedCount={flatSelection.count}
+        active={!switching && flatSelection.active} selectedCount={flatSelection.count}
         actions={flatBatchActions}
         selectAllLabel={page.hasMore ? t["batch.selectShown"] : undefined}
         onSelectAll={flatSelection.selectAll}

@@ -1,3 +1,4 @@
+import { pdfFailureReason } from "../../lib/pdfDocument";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "../Skeleton";
 import IssueFilePlaceholder from "../IssueFilePlaceholder";
@@ -24,11 +25,6 @@ const failed = new Map<number, { stamp: string; reason: DataIssueReason }>();
 let active = 0;
 const MAX_CONCURRENT = 2;
 
-function parseFailureReason(error: unknown): "invalid" | "unsupported" | "unreadable" {
-  const name = (error as { name?: string } | null)?.name;
-  return name === "PasswordException" ? "unsupported" : name === "InvalidPDFException" ? "invalid" : "unreadable";
-}
-
 async function generateCover(doc: PdfDocument): Promise<CoverOutcome> {
   let stamp: string | undefined;
   let rendered;
@@ -36,7 +32,7 @@ async function generateCover(doc: PdfDocument): Promise<CoverOutcome> {
     stamp = await window.desktop.catalogPdfRead(doc.path, doc.modifiedAt);
     rendered = await renderFirstPageJpeg(doc, 360);
   } catch (error) {
-    const reason = parseFailureReason(error);
+    const reason = pdfFailureReason(error);
     if (stamp) void window.desktop.catalogFeedback(doc.path, stamp, reason).catch(() => {});
     return { reason };
   }

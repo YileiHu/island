@@ -57,19 +57,21 @@ export function useCollections({
     params?: Parameters<CatalogOrganization["run"]>[1],
     rows?: Parameters<CatalogOrganization["run"]>[2],
   ) => {
-    const result = await orgRef.current.run(action, params, rows);
-    if (!result) fail();
+    if (!dataVaultPath || dataVaultPath !== vaultPath) return null;
+    const result = await org.run(action, params, rows);
+    if (!result && orgRef.current.resolve === org.resolve) fail();
     return result;
-  }, [fail]);
+  }, [dataVaultPath, vaultPath, fail, org.run, org.resolve]);
 
   const movePaths = useCallback(async (node: string | undefined, relPaths: string[], position?: number) => {
-    const rows = await orgRef.current.resolve(relPaths);
+    if (!dataVaultPath || dataVaultPath !== vaultPath) return false;
+    const rows = await org.resolve(relPaths);
     if (!rows) {
-      fail();
+      if (orgRef.current.resolve === org.resolve) fail();
       return false;
     }
     return !!(await execute("move", { node, ...(position !== undefined ? { position } : {}) }, rows));
-  }, [execute, fail]);
+  }, [dataVaultPath, vaultPath, execute, fail, org.resolve]);
 
   // ---- Collection CRUD ----
 
@@ -97,14 +99,16 @@ export function useCollections({
   }, [execute, setSelectedCollectionId, vaultPath]);
 
   const restoreCollections = useCallback(async (snapshot: CollectionData[], selectedId?: string | null) => {
+    if (orgRef.current.resolve !== org.resolve) return fail();
     const existing = new Set(collectionsRef.current.map(c => c.id));
-    const mapping = await replayCollections("note", snapshot, orgRef.current, existing);
+    const mapping = await replayCollections("note", snapshot, org, existing);
+    if (orgRef.current.resolve !== org.resolve) return;
     if (selectedId !== undefined) {
       const next = selectedId ? mapping.get(selectedId) ?? (existing.has(selectedId) ? selectedId : null) : null;
       setSelectedCollectionId(next);
       if (vaultPath) void writeLibrarySelection(librarySelectionKey("note", vaultPath), next ?? "");
     }
-  }, [setSelectedCollectionId, vaultPath]);
+  }, [setSelectedCollectionId, vaultPath, org, fail]);
 
   const handleSetCollectionIcon = useCallback(async (collId: string, icon: string) => {
     const coll = collectionsRef.current.find(c => c.id === collId);

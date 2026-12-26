@@ -28,23 +28,29 @@ export function usePdfCollections(
   const orgRef = useRef(org);
   orgRef.current = org;
 
-  const [selectedRaw, setSelectedRaw] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{ path: string; id: string | null }>();
+  const selectionReady = selection?.path === repoPath;
+  const selectedRaw = selectionReady ? selection.id : null;
   const selectedRawRef = useRef(selectedRaw);
   selectedRawRef.current = selectedRaw;
 
-  const loaded = !repoPath || (repoExists && ((!!source && org.loaded) || org.failed));
+  const loaded = !repoPath || (repoExists && selectionReady && ((!!source && org.loaded) || org.failed));
   const failed = org.failed || (!!repoPath && repoExists && catalog.loaded && !source);
   const selectedId = loaded && selectedRaw && collections.some((c) => c.id === selectedRaw) ? selectedRaw : null;
 
   useEffect(() => {
     let cancelled = false;
-    setSelectedRaw(null);
-    if (!repoPath || !repoExists) return;
+    if (!repoPath || !repoExists) {
+      setSelection(undefined);
+      return;
+    }
+    if (selectionReady) return;
     void readLibrarySelection(selectionKey).then((saved) => {
-      if (!cancelled && saved) setSelectedRaw(saved);
-    }).catch(() => undefined);
+      // A click or history navigation wins over a late preference read.
+      if (!cancelled) setSelection(current => current?.path === repoPath ? current : { path: repoPath, id: saved || null });
+    });
     return () => { cancelled = true; };
-  }, [repoPath, repoExists, selectionKey]);
+  }, [repoPath, repoExists, selectionKey, selectionReady]);
 
   const fail = useCallback(() => { showToast(t["pdf.saveFailed"], "error"); }, [showToast, t]);
 
@@ -53,15 +59,15 @@ export function usePdfCollections(
     params?: Parameters<typeof org.run>[1],
     rows?: Parameters<typeof org.run>[2],
   ) => {
-    const result = await orgRef.current.run(action, params, rows);
+    const result = await org.run(action, params, rows);
     if (!result) fail();
     return result;
-  }, [fail]);
+  }, [fail, org.run]);
 
   const selectCollection = useCallback((id: string | null) => {
-    setSelectedRaw(id);
+    setSelection({ path: repoPath, id });
     void writeLibrarySelection(selectionKey, id);
-  }, [selectionKey]);
+  }, [repoPath, selectionKey]);
 
   const createCollection = useCallback(async (name: string) => {
     const result = await execute("create", { name });
@@ -106,31 +112,33 @@ export function usePdfCollections(
       action: {
         label: t["common.undo"],
         onClick: () => {
+          if (orgRef.current.resolve !== org.resolve) return fail();
           const existing = new Set(collectionsRef.current.map((c) => c.id));
-          void restoreCollections("pdf", snapshot, orgRef.current, existing).then((mapping) => {
+          void restoreCollections("pdf", snapshot, org, existing).then((mapping) => {
+            if (orgRef.current.resolve !== org.resolve) return;
             const next = mapping.get(id);
             if (next) selectCollection(next);
           });
         },
       },
     });
-  }, [execute, selectCollection, showToast, t]);
+  }, [execute, selectCollection, showToast, t, org, fail]);
 
   // Single assignment: moving into one collection replaces any previous owner.
   const movePaths = useCallback(async (collId: string, relPaths: string[]) => {
     const target = collectionsRef.current.find((c) => c.id === collId);
     if (!target || relPaths.length === 0) return;
-    const rows = await orgRef.current.resolve(relPaths);
+    const rows = await org.resolve(relPaths);
     if (!rows) { fail(); return; }
     await execute("move", { node: collId }, rows);
-  }, [execute, fail]);
+  }, [execute, fail, org.resolve]);
 
   const removePathsFromAll = useCallback(async (relPaths: string[]) => {
     if (relPaths.length === 0) return;
-    const rows = await orgRef.current.resolve(relPaths);
+    const rows = await org.resolve(relPaths);
     if (!rows) { fail(); return; }
     await execute("move", { node: undefined }, rows);
-  }, [execute, fail]);
+  }, [execute, fail, org.resolve]);
 
   const findCollectionForPath = useCallback((relPath: string) => {
     const key = relKey(relPath);

@@ -1,7 +1,7 @@
 import {
   createContext,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useSyncExternalStore,
   type ReactNode,
@@ -83,7 +83,8 @@ function useToolbarStore(): ToolbarStore {
 // only fires when the visible controls actually change.
 export function useToolbarContribution(key: string, contribution: ToolbarContribution) {
   const store = useToolbarStore();
-  useEffect(() => {
+  // Replace the previous page's title and actions before the new pane paints.
+  useLayoutEffect(() => {
     store.set(key, contribution);
     return () => store.remove(key, contribution);
   }, [store, key, contribution]);

@@ -5,7 +5,7 @@ import { Catalog } from "./library/catalog";
 import { isImageFileName } from "../src/shared/attachmentRefs";
 import { AttachmentService } from "./attachmentService";
 import { ManagedSettings } from "./managedSettings";
-import { copyLibrary, copyPdfs, droppedPdfSources, listPdfSources, preparePdfSources } from "./materialImport";
+import { copyPdfs, droppedPdfSources, listPdfSources, preparePdfSources } from "./materialImport";
 import { storageMeter } from "./storageUsage";
 import { DataRoot, readPointer } from "./dataRoot";
 import { Gallery } from "./gallery";
@@ -1497,10 +1497,33 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   ipcMain.handle("library:list",(_e,q:CatalogQuery)=>catalogList(catalog,q));
   ipcMain.handle("library:command",(_e,input:CatalogCommand)=>catalogCommand(catalog,input));
   ipcMain.handle("library:inspect",(_e,repoId:string,id:string)=>catalogInspect(catalog,repoId,id));
-  ipcMain.handle("library:recheck",async (_e,repoId:string)=>{
-    const repo=await catalog.recheck(repoId);
-    if (repo.kind==="note") syncNoteWatchers();
-    return catalog.summaries();
+  const checks = new Map<string, AbortController>();
+  ipcMain.handle("library:stop-check",(event,token:string)=>{
+    requireMainFrame(event);
+    checks.get(token)?.abort();
+  });
+  ipcMain.handle("library:recheck",async (event,repoId:string,token?:string)=>{
+    const owner = requireMainFrame(event);
+    if(token !== undefined && (typeof token!=="string" || !/^[a-f0-9-]{36}$/.test(token) || checks.has(token)))
+      throw Error("INVALID_JOB");
+    const control = new AbortController();
+    if(token)checks.set(token,control);
+    let last = 0;
+    try {
+      const repo=await catalog.recheck(repoId,token ? {
+        signal:control.signal,
+        progress(value) {
+          const now = Date.now();
+          if(now-last<100 || owner!==mainWindow || owner.isDestroyed())return;
+          last=now;
+          owner.webContents.send("library:check-progress",token,value);
+        },
+      } : undefined);
+      if (repo.kind==="note") syncNoteWatchers();
+      return catalog.summaries();
+    } finally {
+      if(token)checks.delete(token);
+    }
   });
   ipcMain.handle("mobile-sync:status", () => mobileSync.status());
   ipcMain.handle("mobile-sync:pair", (_e, address: string) => mobileSync.makePairing(address));
@@ -1627,18 +1650,19 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     }
     return manager.manage(action);
   });
-  ipcMain.handle("vault:create-managed", async (_e, name: string, mode: "new" | "register" | "copy") => {
-    if (!activeRoot || !managedSettings || !mainWindow || typeof name !== "string") throw new Error("INVALID_LIBRARY");
+  ipcMain.handle("vault:create-managed", async (_e, name: string) => {
+    if (!activeRoot || !managedSettings || typeof name !== "string") throw new Error("INVALID_LIBRARY");
     const target = managedSettings.library(name.trim());
     if (registeredVaultPaths().some(p => normalizePathKey(p) === normalizePathKey(target))) throw Error("LIBRARY_EXISTS");
-    if (mode === "copy") {
-      const result = await dialog.showOpenDialog(mainWindow, { properties: ["openDirectory"] });
-      if (result.canceled) return null;
-      await copyLibrary(activeRoot, result.filePaths[0], target);
-    } else if (mode === "new") {
+    const stat = fs.lstatSync(target, { throwIfNoEntry: false });
+    if (!stat) {
       fs.mkdirSync(target);
-    } else if (mode !== "register" || !fs.statSync(target).isDirectory()) {
-      throw new Error("LIBRARY_EXISTS");
+    } else {
+      // Adopt an existing folder of the same name under Notes, never a link, Git repo or gallery.
+      if (!stat.isDirectory() || stat.isSymbolicLink() ||
+          normalizePathKey(fs.realpathSync.native(target)) !== normalizePathKey(target) ||
+          fs.existsSync(path.join(target, ".git"))) throw new Error("UNSAFE_IMPORT");
+      rejectGallery(target);
     }
     meter.invalidate();
     attachments.attachments(target);

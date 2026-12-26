@@ -1,85 +1,16 @@
-import { ChevronDown, ChevronRight, FolderOpen, ShieldCheck, X } from "lucide-react";
-import { useRef, useState, useEffect } from "react";
+import { ChevronDown, ChevronRight, FolderOpen } from "lucide-react";
+import { useRef, useState } from "react";
 import { useT } from "../i18n";
 import { formatFileSize } from "../lib/format";
 import { useToast } from "../lib/toast";
-import { useGalleryTask, type useGalleryImport, type MediaCall } from "../lib/useGalleryTask";
-import { useWorkspace } from "../lib/workspace/WorkspaceProvider";
-import type { GalleryProgress, GalleryResult, GalleryState } from "../shared/models";
+import { type useGalleryImport, type MediaCall } from "../lib/useGalleryTask";
+import type { GalleryProgress, GalleryResult } from "../shared/models";
 import Button from "./Button";
 import DataIssueIndicator from "./DataIssueIndicator";
 import ItemRow from "./ItemRow";
 import Modal from "./Modal";
 import PageControls from "./PageControls";
 import ImportProgress from "./ImportProgress";
-import { SettingRow } from "./settings/controls";
-
-export function GalleryVerification({ session, state, disabled, onBusy }: {
-  session: string; state: GalleryState; disabled: boolean; onBusy: (busy: boolean) => void;
-}) {
-  const { t, lang } = useT();
-  const { setLibrary, showModule } = useWorkspace();
-  const { blocked, phase, execute, progress, running } = useGalleryTask(session);
-  const [open, setOpen] = useState(false);
-  const [dismissed, setDismissed] = useState<string>();
-  useEffect(() => { onBusy(blocked); }, [blocked, onBusy]);
-  useEffect(() => () => onBusy(false), [onBusy]);
-  const last = state.lastVerification;
-  const issues = state.issueCount ?? 0;
-  const verifying = progress?.task === "verify";
-  const active = verifying && running;
-  const openGallery = (issuesFor?: string) => {
-    setOpen(false);
-    showModule("library", () => setLibrary({ kind: "gallery", issuesFor }));
-  };
-  return <>
-    <SettingRow label={t["gallery.verify"]} description={t["gallery.verifyHint"]}>
-      <Button variant="soft" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
-        {t["gallery.verifyAction"]}
-      </Button>
-    </SettingRow>
-    <Modal open={open} onClose={() => setOpen(false)} title={t["gallery.verifyAction"]}
-      icon={ShieldCheck} size="lg" footer={active ? <>
-        <Button variant="secondary" size="sm" onClick={() => void execute({ op: "cancel", job: progress?.job ?? "" })}>
-          {t["gallery.stopCheck"]}
-        </Button>
-        <Button size="sm" onClick={() => setOpen(false)}>{t["gallery.background"]}</Button>
-      </> : <>
-        {issues > 0 && <Button variant="ghost" size="sm" disabled={disabled}
-          onClick={() => openGallery(state.registration?.galleryId)}>
-          {t["gallery.viewIssues"].replace("{count}", String(issues))}
-        </Button>}
-        <Button size="sm" disabled={disabled || blocked || state.taskActive}
-          onClick={() => void execute({ op: "verify" })}>{t["gallery.checkFiles"]}</Button>
-      </>}>
-      <div className="space-y-4 text-control text-secondary">
-        <p className="text-body text-secondary">{t["gallery.verifyDetail"]}</p>
-        <div className="space-y-1 tabular-nums">
-          <p>{last ? t["gallery.lastCheck"].replace("{time}", new Date(last.completedAt).toLocaleString(lang))
-            : t["gallery.neverChecked"]}</p>
-          {last && <p>{t["gallery.lastResult"].replace("{total}", String(last.total))
-            .replace("{size}", formatFileSize(last.bytes)).replace("{failed}", String(last.failed))}</p>}
-          {state.healthSaveFailed && <p role="alert" className="text-danger">{t["gallery.healthSaveFailed"]}</p>}
-        </div>
-        {progress && progress.job !== dismissed && (active || phase === "ready" || running || (verifying && phase === "cancelled")) &&
-          <div role="status" className="space-y-2 tabular-nums">
-            {active ? <>
-              <ImportProgress headline={t["gallery.phase.verifying"]} progress={progress.bytes
-                ? Math.min(99, Math.floor(100 * (progress.verificationFraction ?? 0))) : null} />
-              <p>{t["gallery.verified"].replace("{processed}", String(progress.processed))
-                .replace("{total}", String(progress.total)).replace("{failed}", String(progress.failed))}</p>
-              <p>{t["gallery.readBytes"].replace("{read}", formatFileSize(progress.verifiedBytes ?? 0))
-                .replace("{size}", formatFileSize(progress.bytes))}</p>
-            </> : <div className="flex items-center gap-2">
-              <p>{t[verifying ? "gallery.verifyCancelled" : "gallery.waitImport"]}</p>
-              {verifying && <Button size="icon-sm" variant="ghost" title={t["common.close"]} aria-label={t["common.close"]}
-                onClick={() => setDismissed(progress.job)}><X size={15} /></Button>}
-            </div>}
-          </div>}
-      </div>
-    </Modal>
-  </>;
-}
 
 export default function GalleryTask({ task, collection }: {
   task: ReturnType<typeof useGalleryImport>; collection?: { id: string; name: string } | null;

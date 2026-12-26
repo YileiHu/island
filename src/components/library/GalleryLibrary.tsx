@@ -44,6 +44,7 @@ import { useElementSize } from "../useElementSize";
 import { GalleryGrid } from "./GalleryGrid";
 import { GalleryViewer } from "../GalleryViewer";
 import { useLibraryData } from "./LibraryDataProvider";
+import { useLibraryEntrance } from "./useLibraryEntrance";
 import LibraryTitle from "./LibraryTitle";
 
 const initial: GalleryQuery = { filter: "all", starredOnly: false, category: "", month: "", page: 1 };
@@ -112,11 +113,9 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
   const category = selected?.id ?? "";
   const objects = useObjectActions();
   const notify = useToast();
-  const prefKey = `gallery:layout:${galleryId}:${category}`;
-  const initialQuery = useMemo(() => ({ ...initial, category, ...readOrder(prefKey) }), [category, prefKey]);
-  const preference = useLayoutPreference(prefKey);
+  const layoutPrefix = `gallery:layout:${galleryId}:`;
+  const initialQuery = useMemo(() => ({ ...initial, category, ...readOrder(layoutPrefix + category) }), [category, layoutPrefix]);
   const [gridWidth, setGridWidth] = useState(0);
-  const { mode, display } = preference;
   const { imports: { task, media } } = useLibraryData();
   const importItems = useImportItems();
   const { blocked, present } = task;
@@ -133,6 +132,11 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
   const term = useDebouncedValue(search.trim());
   const switching = loadedQuery.category !== initialQuery.category;
   const query = switching ? initialQuery : loadedQuery;
+  // Keep the retained page in its own layout until the requested timeline arrives.
+  const displayedCategory = data ? loadedQuery.category : category;
+  const prefKey = layoutPrefix + displayedCategory;
+  const preference = useLayoutPreference(prefKey);
+  const { mode, display } = preference;
   useEffect(() => {
     if (switching || !data) return;
     const { sort, group, ascending } = loadedQuery;
@@ -144,7 +148,9 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
   const [busy, setBusy] = useState(false);
   const [trash, setTrash] = useState<string[]>([]);
   const [rename, setRename] = useState<GalleryTile>();
-  const [bind, size] = useElementSize<HTMLDivElement>({ measureOnMount: true });
+  const [measure, size] = useElementSize<HTMLDivElement>({ measureOnMount: true });
+  const bind = useLibraryEntrance(!!data && !!view && !switching,
+    category, gallery.collections.findIndex(item => item.id === category), measure);
   const narrow = size.width < 760;
   const scroll = useRef<HTMLDivElement>(null);
   const sequence = useRef(0);
@@ -240,16 +246,16 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
         parent={selected ? { label: t["gallery.library"], onClick: () => selectCollection(null) } : undefined} />,
       search: selected ? undefined : { id: "gallery", value: search, onChange: changeSearch,
         placeholder: t["gallery.searchPlaceholder"] },
-      controls: <ToolbarGroup>
+      controls: <ToolbarGroup inert={switching}>
         <SortMenu query={query} sortBy={sortBy} direction={ascending => reorder({ ascending })} />
         <LibraryIconSelect label={t["gallery.layout.group"]} value={group}
           options={groups.map(value => ({ value, label: t[`gallery.layout.${value}`], icon: groupIcons[value] }))}
           onChange={value => reorder({ group: value as GalleryQuery["group"] })} />
-        <LibraryViewControls inCollection={!!selected} preference={preference}
+        <LibraryViewControls inCollection={!!displayedCategory} preference={preference}
           starredOnly={query.starredOnly} onStarredOnly={() => void load({ ...query, starredOnly: !query.starredOnly, page: 1 })} />
       </ToolbarGroup>,
       actions: <ToolbarGroup>
-        <SelectModeButton active={selection.active} onToggle={selection.active ? selection.exit : selection.enter} disabled={!selection.active && !count} />
+        <SelectModeButton active={selection.active} onToggle={selection.active ? selection.exit : selection.enter} disabled={switching || (!selection.active && !count)} />
       </ToolbarGroup>,
       trailing: <>
         {narrow
@@ -262,21 +268,22 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
       </>,
     };
   }, [search, inBackground, present, blocked, media, importItems, count, filters, load, selected, selectCollection, narrow, query, selection.active, selection.enter, selection.exit, t,
-    mode, display, sortBy, reorder, group, preference, verifying, manage, changeSearch]);
+    switching, displayedCategory, sortBy, reorder, group, preference, verifying, manage, changeSearch]);
   useToolbarContribution("module:library", toolbar);
-  const targets = useMemo(() => gallery.collections.filter(item => item.id !== selected?.id), [gallery.collections, selected]);
+  const targets = useMemo(() => gallery.collections.filter(item => item.id !== displayedCategory), [gallery.collections, displayedCategory]);
 
-  if (error && !data) return <EmptyState size="module" fill icon={<DataIssueIndicator reason="unreadable" iconOnly size={32} />}
+  if (error && (!data || switching)) return <EmptyState size="module" fill icon={<DataIssueIndicator reason="unreadable" iconOnly size={32} />}
     title={t["gallery.loadFailedTitle"]} description={t["gallery.operationFailed"]}
     cta={{ label: t[view ? "gallery.retry" : "settings.open"], onClick: view ? () => void load(initialQuery) : manage }} />;
   if (!data || !view) return <SkeletonRows count={5} />;
   const { pages, page, limit, total } = data;
-  const searching = !!query.search;
-  const filtered = searching || query.month !== "" || query.filter !== "all" || query.starredOnly;
+  const displayedGroup = loadedQuery.group ?? "month";
+  const searching = !!loadedQuery.search;
+  const filtered = searching || loadedQuery.month !== "" || loadedQuery.filter !== "all" || loadedQuery.starredOnly;
   const clearSearch = () => { setSearch(""); void load({ ...query, search: "", page: 1 }); };
   const changePage = (page: number) => void load({ ...query, page });
-  const canJump = !switching && months.length > 0 && (months.length > 1 || pages > 1)
-    && (group === "month" || group === "day" || (query.sort ?? "captured") === "captured");
+  const canJump = months.length > 0 && (months.length > 1 || pages > 1)
+    && (displayedGroup === "month" || displayedGroup === "day" || (loadedQuery.sort ?? "captured") === "captured");
   const jumpMonth = (month: string) => {
     const before = monthOffset(months, month, query.ascending);
     const target = Math.floor(before / limit) + 1;
@@ -357,10 +364,10 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
       } }]);
   }
 
-  return <div ref={bind} className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden"
-    {...libraryFileDrop(blocked, files => media("drop", selected ?? undefined, files))}>
+  return <div ref={bind} inert={switching} aria-busy={switching} className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden"
+    {...libraryFileDrop(blocked || switching, files => media("drop", selected ?? undefined, files))}>
 
-    <div inert={switching || maintenance.busy} aria-busy={switching || maintenance.busy} className="flex min-h-0 min-w-0 flex-1 flex-col pb-3">
+    <div inert={maintenance.busy} aria-busy={maintenance.busy} className="flex min-h-0 min-w-0 flex-1 flex-col pb-3">
       {maintenance.busy && <p role="status" className="text-center text-caption text-secondary">{t["gallery.maintaining"]}</p>}
       {!total ? <EmptyState size="module" fill title={selected?.name ?? t["gallery.allMedia"]}
         icon={<Images size={32} className="text-faint" />} description={searching ? t["global.empty"] : filtered ? t["gallery.noMatches"] : selected ? t["gallery.emptyCollection"] : t["gallery.emptyLibrary"]}
@@ -369,7 +376,7 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
           : undefined}
         actions={!filtered
           ? <ImportMenu label={t["gallery.importMedia"]} disabled={blocked} choose={mode => media(mode, selected ?? undefined)} /> : undefined} /> :
-        <GalleryGrid query={loadedQuery} sortBy={sortBy} onWidth={setGridWidth} viewing={current?.id} mode={mode} display={display} group={loadedQuery.group ?? "month"}
+        <GalleryGrid query={loadedQuery} sortBy={sortBy} onWidth={setGridWidth} viewing={current?.id} mode={mode} display={display} group={displayedGroup}
           dragDisabled={!!search.trim() || loadedQuery.month !== "" || loadedQuery.filter !== "all" || loadedQuery.starredOnly}
           galleryId={galleryId} scroll={scroll} view={view} items={data.assets} itemKeys={keys} selection={selection}
           targets={targets} monthLabel={monthLabel} destination={destination} onMonth={setVisibleMonth}

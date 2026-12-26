@@ -83,40 +83,48 @@ export function useNoteLibrary(
   const [vaultFailure, setVaultFailure] = useState<ReturnType<typeof readIssue>>("offline");
   const [failedVault, setFailedVault] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
-  const [lastKey, setLastKey] = useState("");
   const listRequest = useRef(0);
   const liveKey = useRef(key);
   const updateVersion = useRef(0);
   const registered = useMemo(() => new Set(vaults.map(v => normalizePath(v.path))), [vaults]);
 
-  // Navigation reads the target store during render. Only a cache miss needs
-  // the previous read-only view.
-  const entry = stores.get(key);
-  const active = entry;
-  const ready = !!active;
+  // Fetch membership and the vault summary in parallel. Retain only the
+  // last complete view while either half of the destination is pending.
+  const active = stores.get(key);
   const vaultError = !!key && failedVault === key;
-  const previous = stores.get(lastKey);
-  const fallback = vaultPath && !vaultError && previous
-    && registered.has(lastKey) ? previous : undefined;
-  const view = active ?? fallback;
-  const switching = !active && !!fallback;
+  const source = vaultPath ? catalog.source("note", vaultPath) : undefined;
+  const org = useCatalogOrganization(source, !!source, catalog.reload);
+  const targetCollections = useMemo(
+    () => source && org.loaded ? buildNoteCollections(source.nodes, org.rows) : emptyCollections,
+    [source, source?.nodes, org.loaded, org.rows],
+  );
+  const membershipFailed = !!vaultPath && !org.loaded && (org.failed || (!source && catalog.loaded));
+  const orgLoaded = !vaultPath || org.loaded || membershipFailed;
+  const ready = !!active && orgLoaded && !(active.scanPending && !active.notes.length);
+  const [last, setLast] = useState<{ key: string; session: string; dataset: string; repoId: string; collections: CollectionData[];
+    members: typeof org.rowByPath }>();
+  useLayoutEffect(() => {
+    if (ready && source && org.loaded) {
+      setLast(previous => previous?.key === key && previous.collections === targetCollections && previous.members === org.rowByPath
+        ? previous : { key, session: source.session, dataset: source.datasetId, repoId: source.repoId,
+          collections: targetCollections, members: org.rowByPath });
+    } else setLast(previous => previous && registered.has(previous.key) ? previous : undefined);
+  }, [ready, source, org.loaded, key, targetCollections, org.rowByPath, registered]);
+  const retained = !ready && !vaultError && vaultPath && last && registered.has(last.key) ? last : null;
+  const previous = retained && stores.get(retained.key);
+  const previousSource = previous && catalog.source("note", previous.path);
+  const fallback = retained && previousSource && previousSource.datasetId === retained.dataset &&
+    previousSource.session === retained.session && previousSource.repoId === retained.repoId ? retained : null;
+  const switching = !!fallback;
+  const view = switching ? previous : active;
   const shownVaultPath = view?.path ?? "";
   const viewVaultPath = shownVaultPath || vaultPath;
-  const dataVaultPath = active?.path ?? "";
-
-  // The catalog owns collection trees and memberships for every active note
-  // repo; the per-vault store only caches the note list and view state.
-  const source = catalog.source("note", viewVaultPath);
-  const org = useCatalogOrganization(source, !!viewVaultPath, catalog.reload);
-  const collections = useMemo(
-    () => source ? buildNoteCollections(source.nodes, org.rows) : emptyCollections,
-    [source, source?.nodes, org.rows],
-  );
-  const orgLoaded = !viewVaultPath || (!!source && org.loaded) || org.failed || (catalog.loaded && !source);
-  const selectedId = active && requestedId !== undefined ? requestedId : view?.selectedId;
-  const selectedCollectionId = selectedId && (orgLoaded ? collections.some(c => c.id === selectedId) : true)
+  const dataVaultPath = switching || !org.loaded ? "" : active?.path ?? "";
+  const collections = fallback?.collections ?? targetCollections;
+  const selectedId = dataVaultPath && requestedId !== undefined ? requestedId : view?.selectedId;
+  const selectedCollectionId = selectedId && (switching || orgLoaded ? collections.some(c => c.id === selectedId) : true)
     ? selectedId : null;
-  const searchQuery = selectedCollectionId || (active && requestedId !== undefined) ? "" : view?.query ?? "";
+  const searchQuery = selectedCollectionId || (dataVaultPath && requestedId !== undefined) ? "" : view?.query ?? "";
 
   // Revisit order, not watcher activity,
   // determines eviction. Unfinished scans must rejoin main on the next visit.
@@ -138,7 +146,6 @@ export function useNoteLibrary(
       while (next.size > MAX_VAULTS) next.delete(next.keys().next().value!);
       return next;
     });
-    if (ready) setLastKey(key);
   }, [key, ready, registered]);
 
   // A document in a different vault can be renamed without opening its
@@ -253,12 +260,16 @@ export function useNoteLibrary(
 
   // Search results are a projection. Never replace the complete store with
   // a filtered list, even when navigating away mid-query.
-  const input = useMemo(() => searchQuery.trim() ? { key, query: searchQuery } : null, [key, searchQuery]);
+  const viewKey = normalizePath(viewVaultPath);
+  const input = useMemo(() => searchQuery.trim() ? { key: viewKey, query: searchQuery } : null, [viewKey, searchQuery]);
   const debounced = useDebouncedValue(input);
-  const debouncedQuery = debounced?.key === key && input ? debounced.query : "";
+  const debouncedQuery = debounced?.key === viewKey && input ? debounced.query : "";
   const notes = view?.notes || emptyNotes;
   const scanning = !!active?.scanPending;
-  const initialLoading = !!vaultPath && !vaultError && (!view || !orgLoaded || (scanning && !notes.length));
+  const initialLoading = !!vaultPath && !vaultError && !switching && !ready;
+  const firstPage = !switching && !debouncedQuery && org.firstPage ? {
+    rows: org.firstPage.rows, total: org.firstPage.total, hasMore: !!org.firstPage.cursor, failed: false, loading: false,
+  } : undefined;
   const collectionsApi = useCollections({
     vaultPath: viewVaultPath, dataVaultPath, notes, loadNotes, source, org,
     collections, selectedCollectionId, setSelectedCollectionId,
@@ -270,7 +281,9 @@ export function useNoteLibrary(
     vaultPath: viewVaultPath, notes, settings, scanning, switching,
     shownVaultPath, dataVaultPath, notesLoading: loadingKey === key,
     initialLoading, vaultError, vaultFailure, debouncedQuery, searchQuery, setSearchQuery, selectCollection,
-    orgLoaded, invalidateInactive,
+    orgLoaded, membershipFailed, retryMembership: org.retry, firstPage,
+    previewPath: active?.path, previewSelection: requestedId !== undefined ? requestedId : active?.selectedId,
+    membersReady: !switching && org.loaded, collectionMembers: fallback?.members ?? org.rowByPath, invalidateInactive,
     findCollectionForNote, loadNotes, reload: () => setReloadKey(n => n + 1),
     ...collectionsApi,
   };

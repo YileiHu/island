@@ -180,22 +180,13 @@ LibraryDataProvider
 
 ## 资料库数据
 
-`LibraryDataProvider` 聚合三种来源：
+`LibraryDataProvider` 聚合四库并保留最近笔记库路径。笔记归属与状态共用组织快照，侧栏保留摘要目录至成员就绪。PDF、白板的 `useCatalogRows` 切换收藏集时保留只读旧页及分组。白板二级分组只在正文显示。[媒体库](features.md#外置媒体库浏览)按需挂载。
 
-- `note`：`useNoteLibrary(vaultPath, vaults, requestedId, catalog)` + `useCollections`（经 `useCatalogOrganization`）；
-- `pdf`：`usePdfDocuments` + `usePdfCollections`（经 `useCatalogOrganization`）；
-- `canvas`：`useCanvasLibrary` + `useCanvasGroups`（只读 catalog 归属）；
+笔记用 `useNoteLibrary` 和 `useCollections`，PDF 用 `usePdfDocuments` 和 `usePdfCollections`，两者经 `useCatalogOrganization` 管理归属。白板用 `useCanvasLibrary` 和 `useCanvasGroups`。
 
-它额外维护：
-
-- 切到 PDF/白板/媒体库时保留上一个笔记库路径，切回来不用重扫；
-- PDF 库路径与当前 `library` 不一致时纠正；
-
-媒体库、PDF 与白板共用侧栏分支和收藏集导航，`LibraryView` 按需挂载[媒体库](features.md#外置媒体库浏览)。白板顶层收藏集走同一分支（含「全部白板」、排序、拖放与右键新建白板），白板二级分组仅在内容区显示。
+`useLibraryEntrance` 在正文就绪后播放单层动效。进出收藏集横移，同级切换按侧栏顺序纵移。
 
 ### 资料库共用层
-
-三类仓库的数据源保持独立，但分组相关的展示与交互共用一层：
 
 - `libraryGroups.ts`：把笔记收藏集、PDF 收藏集与白板目录节点适配成 `LibraryGroup { id, name, color, count, source }`；`GroupNavRow` / 分组卡 / 拖拽预览只消费这个视图模型。
 - `librarySources.ts`：来源的标签、图标、分组标题、全部行文案等静态元数据；侧栏不再散落 `kind` 分支文案。
@@ -218,7 +209,7 @@ LibraryDataProvider
 
 - **三态列表**：首载无数据 → `Skeleton` / `SkeletonRows`；已加载为空 → `EmptyState`；刷新时保留旧数据，不闪空。笔记、PDF、白板和媒体库已有内容时请求失败仍保留旧列表。页面级空态统一 `EmptyState size="module" fill`：32px `text-faint` 图标（错误态语义色）、`text-xl` 标题、`text-body` 说明、单个 `primary sm` 主操作（次操作 `soft`、链接 `ghost`）；文案对齐工具栏主按钮，`sm` 图标 14px；区块空态仍用 `size="card"`。
 - **列表查询缓存**：跨筛选 / 分页 / 切换来源的列表用 `src/lib/useCachedQuery.ts`（`createQueryCache` + `useCachedQuery`）按查询键缓存、按范围保留最后一次结果；新键加载期间显示旧数据并标 `refreshing`，仅首次显示骨架；筛选变化不要用 `key` 重挂载视图，分页在视图内按筛选签名同步重置。`useCatalogRows` 遵循同一语义：`loading` 仅表示尚无任何视图，旧结果保留期间只标 `refreshing`。排序偏好记忆统一用 `src/lib/librarySort.ts` 的 `useSortPreference`（按库 + 收藏集，换字段取自然方向）。
-- **笔记库切换**：侧栏与正文共用 [按库快照](features.md)。命中时直接选择目标收藏集，未命中才保留旧普通库的只读视图。切库与后台刷新分别使用 `useTidePhase` 延迟提示，二者互斥；按库隔离异步响应和写入。
+- **笔记库切换**：并行读取[按库摘要](features.md)和收藏集成员，两者就绪前保留上一库只读视图。全部笔记可复用成员查询的标题排序首页。按仓库和访问批次隔离异步回写，切库与后台刷新提示互斥。
 - **写操作失败**：必须 `useToast()(msg, "error")`；可撤销操作使用 toast `action`（约 5 秒）。
 - **右键菜单**：`useContextMenu()` + `MenuItem[]`；用 `menuGroups` 组合非空组，见[右键菜单规范](../guides/context-menus.md)。
 - **拖拽**：统一 dnd-kit；同列表排序用 `SortableList`（`direction` 纵向 / 横向），跨区用 `DndContext` + `SortableContext`；点击与拖拽共存用 `useDragClickGuard`。标签栏与图片画廊共用它，标签只保留激活态、关闭 / 中键 / 右键与 chrome 样式。

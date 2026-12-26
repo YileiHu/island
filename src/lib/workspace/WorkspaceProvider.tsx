@@ -153,12 +153,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const setSplitRatio = useCallback((ratio: number) => {
     commit(prev => ({ ...prev, splitRatio: clampRatio(ratio) }));
   }, []);
+  const transition = useViewTransition();
+  // A tab click or history step supersedes even a module snapshot whose
+  // update has not run yet, including a return to the already active tab.
+  const navigateNow = useCallback((update: (prev: Runtime) => Runtime) => {
+    transition(null, () => setState(update));
+  }, [transition, setState]);
   const navigateHistory = useCallback((step: -1 | 1) => {
-    commit(prev => navigate(prev, step));
-  }, []);
+    transition(null, () => commit(prev => navigate(prev, step)));
+  }, [transition]);
   const stateRef = useRef(state);
   stateRef.current = state;
-  const transition = useViewTransition();
   const writable = useRef(false);
   const hydratedRef = useRef(false);
   const hydratingRef = useRef(false);
@@ -355,8 +360,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const activateDoc = useCallback((id: string) => {
-    setState((prev) => prev.tabs.some((tab) => tab.id === id) ? activate(prev, id) : prev);
-  }, []);
+    navigateNow((prev) => prev.tabs.some((tab) => tab.id === id) ? activate(prev, id) : prev);
+  }, [navigateNow]);
 
   const cycle = useRef<string[] | null>(null);
   useEffect(() => {
@@ -380,13 +385,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [activateDoc]);
 
   const openDoc = useCallback((tab: WorkspaceTab, placement?: "other") => {
-    setState((prev) => {
+    navigateNow((prev) => {
       const tabs = prev.tabs.some((item) => item.id === tab.id)
         ? prev.tabs.map((item) => item.id === tab.id ? tab : item)
         : [...prev.tabs, tab];
       return placement === "other" ? place({ ...prev, tabs }, tab.id) : activate({ ...prev, tabs }, tab.id);
     });
-  }, []);
+  }, [navigateNow]);
 
   // Invalidation after deletion / vault lock bypasses interactive guards.
   const removeDocs = useCallback((ids: string[], remember = false) => {
@@ -502,8 +507,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const openInSplit = useCallback((id: string, side?: PaneSide) => {
-    setState(prev => prev.tabs.some(tab => tab.id === id) ? place(prev, id, side) : prev);
-  }, [setState]);
+    navigateNow(prev => prev.tabs.some(tab => tab.id === id) ? place(prev, id, side) : prev);
+  }, [navigateNow]);
 
   const closeSplit = useCallback(() => {
     setState((prev) => {

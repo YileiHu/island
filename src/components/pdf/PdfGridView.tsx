@@ -181,7 +181,7 @@ export default function PdfGridView({
   const dropPadding = listCells ? 0 : GAP;
 
   return (
-    <div ref={gridRef} className={`motion-fade relative ${listCells ? "" : "mx-auto max-w-screen-2xl"}`} style={{ height: virtualizer.getTotalSize() }}>
+    <div ref={gridRef} className={`relative ${listCells ? "" : "mx-auto max-w-screen-2xl"}`} style={{ height: virtualizer.getTotalSize() }}>
       {dropBounds && (
         <div aria-hidden
           className={`pointer-events-none absolute left-0 right-0 -mx-3 rounded-card ${DROP_TARGET_CLASSES}`}

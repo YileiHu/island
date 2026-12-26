@@ -7,20 +7,21 @@ import Badge from "../Badge";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
 import GalleryConnectionActions from "../GalleryConnectionActions";
-import { GalleryVerification } from "../GalleryTask";
+import { useGalleryTask } from "../../lib/useGalleryTask";
 import Modal from "../Modal";
 import { SkeletonRows } from "../Skeleton";
-import { BackupGuide, DirectoryActions } from "./StorageOverview";
-import { FolderPathField, SettingBlock, SettingRow } from "./controls";
+import { DirectoryActions } from "./StorageOverview";
+import { LocationRow, SettingRow } from "./controls";
 
 export function useGallerySettings(visible: boolean) {
   const { t } = useT();
   const [state, setState] = useState<GalleryState>();
   const [dialog, setDialog] = useState<"switch" | "disconnect">();
-  const [taskBusy, setTaskBusy] = useState(false);
   const connection = useGalleryConnection(setState);
   const { pending, run, label } = connection;
   const { registration, issue, session } = state ?? {};
+  const task = useGalleryTask(visible ? session ?? "" : "");
+  const taskBusy = task.blocked;
   const blocked = !!pending || !!state?.taskActive || taskBusy;
 
   useEffect(() => {
@@ -53,7 +54,6 @@ export function useGallerySettings(visible: boolean) {
 
   useEffect(() => {
     setDialog(undefined);
-    setTaskBusy(false);
   }, [session]);
 
   const disconnect = <Button variant="ghost-danger" size="icon-sm" disabled={blocked}
@@ -61,43 +61,57 @@ export function useGallerySettings(visible: boolean) {
     <Unplug size={15} />
   </Button>;
   const issueColor = issue === "taskBusy" ? "text-secondary" : "text-danger";
-  const error = issue && <p role="alert" className={`text-control ${issueColor}`}>{t[`gallery.${issue}`]}</p>;
-  const location = <div id="settings-gallery" className="scroll-mt-8">
+  const issueText = issue ? t[`gallery.${issue}`] : undefined;
+  const location = <>
     {!state ? <SkeletonRows count={1} /> : <>
-      {registration ? <SettingBlock label={t["gallery.location"]} description={t["gallery.independent"]}>
-        <FolderPathField value={registration.root} placeholder=""
-          status={<Badge role="status">{session ? t["gallery.online"] : t["gallery.disconnected"]}</Badge>}
-          actions={<>
-            <DirectoryActions root={registration.root} offline={!session} />
-            {session && <Button variant="ghost" size="icon-sm" disabled={blocked}
-              title={t["gallery.switch"]} aria-label={t["gallery.switch"]} onClick={() => setDialog("switch")}>
+      {registration ? (
+        <LocationRow
+          label={t["storage.externalLibrary"]}
+          badges={<Badge role="status" variant={session ? "neutral" : "outline"}>{session ? t["gallery.online"] : t["gallery.disconnected"]}</Badge>}
+          path={registration.root}
+          caption={!session && issueText ? <span role="alert" className={issueColor}>{issueText}</span> : undefined}
+          actions={session ? <>
+            <DirectoryActions root={registration.root} />
+            <Button variant="ghost" size="icon-sm" disabled={blocked} onClick={() => setDialog("switch")}
+              title={t["gallery.switch"]} aria-label={t["gallery.switch"]}>
               <ArrowLeftRight size={15} />
-            </Button>}
+            </Button>
             {disconnect}
-          </>} />
-        {!session && <SettingRow label={t["gallery.restore"]} description={issue && <span role="alert" className={issueColor}>{t[`gallery.${issue}`]}</span>}>
-          <GalleryConnectionActions connection={connection} mode="offline" />
-        </SettingRow>}
-      </SettingBlock> : issue === "registration" ?
-        <SettingRow label={t["gallery.connection"]} description={error}>{disconnect}</SettingRow> : <>
-        <SettingRow label={t["gallery.location"]} description={t["gallery.intro"]}>
-          <GalleryConnectionActions connection={connection} mode="new" />
-        </SettingRow>
-        {error}
-      </>}
-      <BackupGuide text={t["gallery.guide"]} />
+          </> : <>
+            <DirectoryActions root={registration.root} offline />
+            {disconnect}
+            <GalleryConnectionActions connection={connection} mode="offline" />
+          </>}
+        />
+      ) : issue === "registration" ? (
+        <SettingRow label={t["storage.externalLibrary"]} description={issueText}>{disconnect}</SettingRow>
+      ) : (
+        <LocationRow
+          label={t["storage.externalLibrary"]}
+          badges={<Badge variant="outline">{t["gallery.disconnected"]}</Badge>}
+          caption={issueText ? <span role="alert" className={issueColor}>{issueText}</span> : t["gallery.intro"]}
+          actions={<GalleryConnectionActions connection={connection} mode="new" />}
+        />
+      )}
     </>}
-    {dialog === "switch" && session && <Modal open size="sm" title={t["gallery.switch"]}
-      onClose={() => { if (!pending) setDialog(undefined); }}>
-      <SettingBlock label={t["gallery.choose"]} description={t["gallery.switchHint"]}>
-        <GalleryConnectionActions connection={connection} mode="switch" />
-      </SettingBlock>
+    {dialog === "switch" && session && <Modal open size="md" icon={ArrowLeftRight} title={t["gallery.switch"]}
+      scrollFade={false} closeOnBackdrop={!pending} closeOnEscape={!pending}
+      onClose={() => { if (!pending) setDialog(undefined); }}
+      footer={<>
+        <Button variant="secondary" size="sm" disabled={!!pending} aria-busy={pending === "switchCreate"}
+          onClick={() => void run("switchCreate")}>
+          {label("switchCreate")}
+        </Button>
+        <Button variant="primary" size="sm" disabled={!!pending} aria-busy={pending === "switchOpen"}
+          onClick={() => void run("switchOpen")}>
+          {label("switchOpen")}
+        </Button>
+      </>}>
+      <p className="text-body leading-relaxed text-secondary">{t["gallery.switchHint"]}</p>
     </Modal>}
     <ConfirmDialog open={dialog === "disconnect"} title={t["gallery.disconnectTitle"]}
       message={t["gallery.disconnectConfirm"]} confirmLabel={t["gallery.disconnect"]}
       onConfirm={() => run("disconnect")} onClose={() => setDialog(undefined)} />
-  </div>;
-  const verification = state && session && <GalleryVerification key={session} state={state}
-    session={session} disabled={!!pending} onBusy={setTaskBusy} />;
-  return { location, verification };
+  </>;
+  return { location, state, task, blocked };
 }

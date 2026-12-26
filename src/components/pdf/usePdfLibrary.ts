@@ -9,6 +9,7 @@ export function usePdfLibrary(active: boolean) {
   const [indexReady, setIndexReady] = useState(false);
   const [documents, setDocuments] = useState<PdfDocument[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [search, setSearch] = useState("");
   const loadedRepoRef = useRef<string | null>(null);
@@ -16,6 +17,7 @@ export function usePdfLibrary(active: boolean) {
 
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
+    setRefreshing(true);
     try {
       const state = await window.desktop.getPdfState();
       if (loadSequence.current !== sequence) return;
@@ -44,7 +46,10 @@ export function usePdfLibrary(active: boolean) {
     } catch {
       if (loadSequence.current === sequence) setRepoExists(false);
     } finally {
-      if (loadSequence.current === sequence) setLoaded(true);
+      if (loadSequence.current === sequence) {
+        setLoaded(true);
+        setRefreshing(false);
+      }
     }
   }, []);
 
@@ -104,6 +109,7 @@ export function usePdfLibrary(active: boolean) {
     indexReady,
     documents,
     loaded,
+    refreshing,
     scanning,
     search,
     setSearch,

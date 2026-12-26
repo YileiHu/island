@@ -1,27 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Copy, FolderOpen, RefreshCw } from "lucide-react";
 import { useT } from "../../i18n";
-import { whiteboardsRoot } from "../../lib/api";
+import { tagColor } from "../../lib/colors";
 import { formatFileSize } from "../../lib/format";
-import { normalizePath } from "../../lib/paths";
 import { useToast } from "../../lib/toast";
 import type { StorageBucket, StorageGroup, StoragePart, StorageUsage } from "../../shared/models";
 import { StorageBar, percentWidth } from "./StorageBar";
 import Button from "../Button";
-import { ChapterMark } from "../DiamondRule";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
 import { SkeletonRows } from "../Skeleton";
-import { FolderPathField, SectionHeader, SettingBlock } from "./controls";
+import { LocationRow, SectionHeader } from "./controls";
 
 const colors: Record<StorageGroup, string> = {
-  notes: "var(--accent)",
-  pdf: "color-mix(in srgb, var(--accent) 42%, rgb(var(--c-primary)))",
-  boards: "color-mix(in srgb, var(--accent) 65%, rgb(var(--c-base)))",
-  growth: "color-mix(in srgb, var(--accent-2) 70%, rgb(var(--c-primary)))",
-  diary: "color-mix(in srgb, var(--accent-2) 82%, rgb(var(--c-base)))",
-  app: "rgb(var(--c-secondary))",
-  other: "rgb(var(--c-faint))",
+  notes: tagColor("blue").bar,
+  pdf: tagColor("brick").bar,
+  boards: tagColor("teal").bar,
+  growth: tagColor("green").bar,
+  diary: tagColor("violet").bar,
+  app: tagColor("gold").bar,
+  other: tagColor("slate").bar,
 };
 
 export function useStorageUsage(visible: boolean) {
@@ -82,36 +80,7 @@ export function DirectoryActions({ root, offline = false, onOpen, openDisabled }
   </>;
 }
 
-export function BackupGuide({ text }: { text: string }) {
-  const { t } = useT();
-  const [expanded, setExpanded] = useState(false);
-  return <>
-    <Button variant="ghost" size="xs" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-      {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}{t["storage.backup"]}
-    </Button>
-    {expanded && <p className="py-2 text-control leading-relaxed text-secondary">{text}</p>}
-  </>;
-}
-
-export function DataDirectory() {
-  const { t } = useT();
-  const [root, setRoot] = useState<string>();
-  useEffect(() => {
-    void window.desktop.getLaunchState().then(state => setRoot(state.dataRoot)).catch(() => setRoot(""));
-  }, []);
-  return (
-    <div>
-      <SettingBlock label={t["root.title"]}>
-        <FolderPathField value={root}
-          placeholder={root === undefined ? "" : t["root.revealFailed"]}
-          actions={<DirectoryActions root={root} />} />
-      </SettingBlock>
-      <BackupGuide text={t["storage.guide"]} />
-    </div>
-  );
-}
-
-export function Breakdown({ bucket, color = colors.notes }: { bucket: StorageBucket; color?: string }) {
+function Breakdown({ bucket, color = colors.notes }: { bucket: StorageBucket; color?: string }) {
   const { t } = useT();
   const parts = Object.keys(bucket.parts) as StoragePart[];
   if (!parts.length) return <EmptyState size="card" text={t["storage.noFiles"]} />;
@@ -131,93 +100,52 @@ export function Breakdown({ bucket, color = colors.notes }: { bucket: StorageBuc
   );
 }
 
-function LibraryUsage({ usage, names }: { usage: StorageUsage; names: ReadonlyMap<string, string> }) {
-  const { t, lang } = useT();
-  const [expanded, setExpanded] = useState(false);
-  const total = usage.groups.notes.bytes;
-  if (!usage.libraries.length) return null;
-  return (
-    <div className="space-y-2">
-      <Button variant="ghost" size="xs" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        {expanded ? t["storage.hideLibraries"] : t["storage.libraries"]}
-      </Button>
-      {expanded && [...usage.libraries].sort((a, b) => b.bytes - a.bytes).map(row => {
-        const name = names.get(normalizePath(row.path));
-        return (
-          <div key={row.path} className="space-y-1">
-            <div className="flex items-baseline gap-2 tabular-nums">
-              <span className="min-w-0 flex-1 truncate text-secondary" data-tooltip={row.path}>
-                {name ?? t["storage.unregistered"].replace("{name}", row.directory)}
-              </span>
-              <span>{t["storage.count"].replace("{count}", row.notes.toLocaleString(lang))}</span>
-              <span className="w-20 text-right text-secondary">{formatFileSize(row.bytes)}</span>
-            </div>
-            <StorageBar bytes={row.bytes} total={total} />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+type UsageProps = ReturnType<typeof useStorageUsage>;
 
-type OverviewProps = ReturnType<typeof useStorageUsage> & { names: ReadonlyMap<string, string> };
-
-export function StorageOverview({ usage, busy, error, refresh, names }: OverviewProps) {
+function UsageSummary({ usage, busy, error, refresh }: UsageProps) {
   const { t, lang } = useT();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [open, setOpen] = useState<StorageGroup>();
   const [hover, setHover] = useState<StorageGroup>();
   const groups = usage?.groups;
-  const keys = groups ? (Object.keys(groups) as StorageGroup[]).sort((a,b) => groups[b].bytes - groups[a].bytes) : [];
+  const keys = groups ? (Object.keys(groups) as StorageGroup[]).sort((a, b) => groups[b].bytes - groups[a].bytes) : [];
   const bytes = keys.reduce((sum, key) => sum + groups![key].bytes, 0);
   const files = keys.reduce((sum, key) => sum + groups![key].files, 0);
   const percent = (size: number) => (bytes ? size / bytes : 0).toLocaleString(lang, { style: "percent", maximumFractionDigits: 1 });
   const count = (n: number) => t["storage.files"].replace("{count}", n.toLocaleString(lang));
+  const summary = groups ? keys.filter(key => groups[key].bytes > 0).slice(0, 4)
+    .map(key => `${t[`storage.${key}`]} ${percent(groups[key].bytes)}`).join(" · ") : "";
+
   return (
-    <section className="space-y-3">
-      <SectionHeader title={t["storage.usage"]} description={t["storage.scope"]} />
-      <SettingBlock label={
-        <span className="flex flex-wrap items-center justify-between gap-2">
-          {usage && <strong className="text-2xl font-semibold tabular-nums text-primary"
-            style={{ fontFamily: "var(--font-display)" }}>{formatFileSize(bytes)}</strong>}
-          <span className="flex items-center gap-2 text-caption font-normal text-muted" aria-live="polite">
-            {busy ? t["storage.busy"] : usage && t["storage.updated"].replace("{time}", new Date(usage.measuredAt).toLocaleString(lang))}
-            <Button variant="ghost" size="icon-sm" title={t["storage.refresh"]} aria-label={t["storage.refresh"]}
-              disabled={busy} onClick={() => void refresh()}><RefreshCw size={15} className={busy ? "animate-spin" : ""} /></Button>
-          </span>
-        </span>
-      }>
-        {error && <p role="alert" className="text-control text-danger">{t["storage.error"]}</p>}
-        {!usage && busy && <SkeletonRows count={4} />}
-        {usage && groups && (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-caption text-muted">
-              <span>{t["storage.publicFiles"].replace("{count}", files.toLocaleString(lang))}</span>
-              {usage.free !== null && <span className="ml-auto">{t["storage.disk"].replace("{size}", formatFileSize(usage.free))}</span>}
-            </div>
-            <div className="flex items-center gap-2 px-0.5" aria-hidden>
-              <ChapterMark />
-              <div className="min-w-0 flex-1 border-y border-[var(--accent-border)] py-0.5">
-                <div className="flex h-2.5 overflow-hidden bg-hover">
-                  {keys.filter(key => groups[key].bytes > 0).map((key, index) => (
-                    <div key={key} className={`h-full transition-opacity ${hover && key !== hover ? "opacity-40" : ""}`}
-                      style={{
-                        width: percentWidth(groups[key].bytes, bytes),
-                        backgroundColor: colors[key],
-                        boxShadow: index ? "inset 1px 0 rgb(var(--c-base) / 0.85)" : undefined,
-                      }}
-                      onMouseEnter={() => setHover(key)} onMouseLeave={() => setHover(undefined)}
-                      data-tooltip={[t[`storage.${key}`], formatFileSize(groups[key].bytes), percent(groups[key].bytes)].join(" · ")} />
-                  ))}
-                </div>
-              </div>
-              <ChapterMark />
-            </div>
-            <div className="text-caption text-muted">
-              {usage.diaryLocked && <p>{t["storage.locked"]}</p>}
-              {usage.partial && <p className="text-warning">{t["storage.partial"]}</p>}
-            </div>
-            <div>
+    <div className="space-y-2.5">
+      {error && <p role="alert" className="text-caption text-danger">{t["storage.error"]}</p>}
+      {!usage && busy && <SkeletonRows count={2} />}
+      {usage && groups && (
+        <>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <strong className="text-2xl font-semibold tabular-nums text-primary"
+              style={{ fontFamily: "var(--font-display)" }}>{formatFileSize(bytes)}</strong>
+            <span className="text-caption text-muted">{t["storage.publicFiles"].replace("{count}", files.toLocaleString(lang))}</span>
+            {usage.free !== null && <span className="ml-auto text-caption text-muted">{t["storage.disk"].replace("{size}", formatFileSize(usage.free))}</span>}
+          </div>
+          <div className="flex h-2 overflow-hidden rounded-pill bg-hover" aria-hidden>
+            {keys.filter(key => groups[key].bytes > 0).map(key => (
+              <div key={key} className={`h-full transition-opacity ${hover && key !== hover ? "opacity-40" : ""}`}
+                style={{ width: percentWidth(groups[key].bytes, bytes), backgroundColor: colors[key] }}
+                onMouseEnter={() => setHover(key)} onMouseLeave={() => setHover(undefined)}
+                data-tooltip={[t[`storage.${key}`], formatFileSize(groups[key].bytes), percent(groups[key].bytes)].join(" · ")} />
+            ))}
+          </div>
+          {usage.partial && <p className="text-caption text-warning">{t["storage.partial"]}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-muted">
+            <span className="min-w-0">{!detailsOpen && summary}</span>
+            <Button variant="ghost" size="xs" aria-expanded={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}>
+              {detailsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              {detailsOpen ? t["storage.hideDetails"] : t["storage.showDetails"]}
+            </Button>
+          </div>
+          {detailsOpen && (
+            <div className="pt-1">
               {keys.map(key => {
                 const group = groups[key];
                 const locked = key === "diary" && usage.diaryLocked;
@@ -241,19 +169,46 @@ export function StorageOverview({ usage, busy, error, refresh, names }: Overview
                     {expanded && <div className="space-y-2 px-6 py-3 text-caption text-muted">
                       {locked ? <p>{t["storage.locked"]}</p> : <Breakdown bucket={group} color={colors[key]} />}
                       {key === "app" && <p>{t["storage.appHint"]}</p>}
-                      {key === "notes" && <LibraryUsage usage={usage} names={names} />}
-                      {key === "boards" && <Button variant="ghost" size="xs" onClick={() => void window.desktop.showItemInFolder(whiteboardsRoot)}>
-                        <FolderOpen size={14} />{t["menu.showInExplorer"]}
-                      </Button>}
                     </div>}
                   </div>
                 );
               })}
             </div>
-          </div>
-        )}
-      </SettingBlock>
-    </section>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
+export function DataDirectoryRow() {
+  const { t } = useT();
+  const [root, setRoot] = useState<string>();
+  useEffect(() => {
+    void window.desktop.getLaunchState().then(state => setRoot(state.dataRoot)).catch(() => setRoot(""));
+  }, []);
+  return (
+    <LocationRow
+      label={t["root.title"]}
+      path={root || undefined}
+      caption={root ? undefined : root === undefined ? t["root.starting"] : t["root.revealFailed"]}
+      actions={<DirectoryActions root={root} />}
+    />
+  );
+}
+
+export function StorageOverview({ usage, busy, error, refresh }: UsageProps) {
+  const { t, lang } = useT();
+  return (
+    <section className="space-y-3">
+      <SectionHeader title={t["storage.usage"]} actions={(
+        <span className="flex items-center gap-1 text-caption text-muted" aria-live="polite">
+          {busy ? t["storage.busy"] : usage && t["storage.updated"].replace("{time}", new Date(usage.measuredAt).toLocaleString(lang))}
+          <Button variant="ghost" size="icon-xs" title={t["storage.refresh"]} aria-label={t["storage.refresh"]}
+            disabled={busy} onClick={() => void refresh()}><RefreshCw size={14} className={busy ? "animate-spin" : ""} /></Button>
+        </span>
+      )} />
+      <UsageSummary usage={usage} busy={busy} error={error} refresh={refresh} />
+    </section>
+  );
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 export interface MultiSelectOptions<K extends string | number> {
   /**
@@ -115,10 +115,10 @@ export function useMultiSelect<K extends string | number>({
   // Scope change: leave the mode entirely. Pruning alone would leave a bar
   // claiming hidden items, which is exactly the confusion this avoids.
   const scopeRef = useRef(scopeKey);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (scopeRef.current === scopeKey) return;
     scopeRef.current = scopeKey;
-    setState(emptyState<K>());
+    setState(prev => prev.active || prev.selected.size || prev.anchor !== null ? emptyState<K>() : prev);
   }, [scopeKey]);
 
   // Items disappearing (delete, rescan, filter) shrink the selection instead of

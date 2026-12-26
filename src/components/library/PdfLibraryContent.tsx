@@ -42,6 +42,7 @@ import ConfirmDialog from "../ConfirmDialog";
 import RenameModal from "../RenameModal";
 import { ImportMenu, ImportTaskButton, libraryFileDrop, useImportItems } from "./LibraryImport";
 import { useLibraryData, useRenamePdf } from "./LibraryDataProvider";
+import { useLibraryEntrance } from "./useLibraryEntrance";
 import { LibraryViewControls, useLayoutPreference } from "./LibraryViewControls";
 import { LibraryListHeader, listCells, useSortHeading } from "./LibraryList";
 import LibraryScale from "./LibraryScale";
@@ -55,6 +56,7 @@ import { useMultiSelect } from "../../lib/useMultiSelect";
 import { useSortPreference } from "../../lib/librarySort";
 import { useSettings } from "../../lib/settings";
 import PdfGridView from "../pdf/PdfGridView";
+import { Skeleton } from "../Skeleton";
 import PdfIssuePlaceholder from "../pdf/PdfIssuePlaceholder";
 import { usePdfDocuments } from "../pdf/PdfDocumentsProvider";
 import type { usePdfCollections } from "../pdf/usePdfCollections";
@@ -93,16 +95,10 @@ export default function PdfLibraryContent({
   const [deleteDocTarget, setDeleteDocTarget] = useState<(PdfDocument & {trashStamp:string}) | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const gridScrollRef = useRef<HTMLDivElement>(null);
-  const selectedCollection = cols.selected;
-  const preference = useLayoutPreference(`pdf:layout:${pdf.repoPath}:${cols.selectedId ?? ""}`, true);
-  const { mode, display } = preference;
-  const [width, setWidth] = useState(0);
-  const columns = mode === "list" ? 1 : columnCount(width, mode, false, display.scale);
-  usePageScroll(gridScrollRef, !cols.loaded || !pdf.repoExists ? null
-    : JSON.stringify(["pdf", pdf.repoPath, cols.selectedId, pdf.search]));
+  const requested=cols.selected?.id;
   const {imports,catalog}=useLibraryData();
   const importItems = useImportItems();
-  const source=catalog.source("pdf");
+  const source=pdf.repoPath ? catalog.source("pdf", pdf.repoPath) : undefined;
   const {run}=useCatalogActions(source);
   const issues=useIssueDialogs(source);
   const {onContextMenu}=useContextMenu();
@@ -111,15 +107,19 @@ export default function PdfLibraryContent({
   const [folds,setFolds]=useState<string[]>([]);
   const debouncedSearch=useDebouncedValue(pdf.search.trim());
   const { menuItem, picker } = useIconPicker();
-  const current=selectedCollection?.id;
-  const groups=source?.nodes.filter(n=>!!current && n.parentId===current)??[];
+  const {rows,total,counts,hasMore,failed:queryFailed,loading:catalogLoading,
+    collectionId:current,groups,scope,switching,viewSearch}=useCatalogRows(cols.loaded || cols.failed ? source : undefined,{
+    collectionId:requested,search:requested || !pdf.search.trim() ? "" : debouncedSearch,sort:sortPref.sort,descending:!sortPref.ascending,
+  },catalog.tick,gridScrollRef,key=>folds.filter(k=>k.startsWith(key+"/")).map(k=>k.slice(key.length+1)));
+  const selectedCollection = switching ? cols.collections.find(c=>c.id===current) ?? null : cols.selected;
+  const search = switching ? viewSearch ?? "" : pdf.search;
   const editingNode=groups.find(n=>n.id===editing);
-  const scope=[source?.datasetId,source?.repoId,current??"all"].join("/");
-  const {rows,total,counts,hasMore,failed:queryFailed,loading:catalogLoading}=useCatalogRows(source,{
-    collectionId:current,search:debouncedSearch,sort:sortPref.sort,descending:!sortPref.ascending,
-    collapsed:folds.filter(k=>k.startsWith(scope+"/") && new Set(["",...groups.map(g=>g.id)]).has(k.slice(scope.length+1)))
-      .map(k=>k.slice(scope.length+1)),
-  },catalog.tick,gridScrollRef);
+  const preference = useLayoutPreference(`pdf:layout:${pdf.repoPath}:${current ?? ""}`, true);
+  const { mode, display } = preference;
+  const [width, setWidth] = useState(0);
+  const columns = mode === "list" ? 1 : columnCount(width, mode, false, display.scale);
+  usePageScroll(gridScrollRef, !cols.loaded || !pdf.repoExists || catalogLoading ? null
+    : JSON.stringify(["pdf", pdf.repoPath, current, search]));
   const entries=new Map(rows.map(row=>[relKey(row.relative),row]));
   const files=new Map(pdf.documents.map(doc=>[relKey(doc.relPath),doc]));
   const bySection=new Map<string,typeof rows>();
@@ -135,9 +135,9 @@ export default function PdfLibraryContent({
   const visibleSections=sectionDefs.flatMap(def=>{
     const members=bySection.get(def.id)??[];
     const matching=counts?.get(def.id)??0;
-    if(!matching && ((!def.group && !(def.id==="" && groups.length)) || pdf.search))return [];
+    if(!matching && ((!def.group && !(def.id==="" && groups.length)) || search))return [];
     const key=scope+"/"+def.id;
-    const folded=!!def.name && !pdf.search && folds.includes(key);
+    const folded=!!def.name && !search && folds.includes(key);
     return [{...def,members,matching,key,folded}];
   });
   const displayed:PdfDocument[]=[];
@@ -145,7 +145,7 @@ export default function PdfLibraryContent({
     const doc=files.get(relKey(row.relative));
     if(row.availability==="present" && doc)displayed.push(doc);
   }
-  const importMenu = (toolbar = false) => <ImportMenu toolbar={toolbar} label={t["root.importPdfs"]} disabled={imports.busy || !cols.loaded}
+  const importMenu = (toolbar = false) => <ImportMenu toolbar={toolbar} label={t["root.importPdfs"]} disabled={switching || imports.busy || !cols.loaded}
     choose={mode => void imports.prepare(mode, selectedCollection ?? undefined)} />;
   const rescan = () => { void pdf.rescan().catch(error => showToast(t[error?.message === "PDF_SCAN_INCOMPLETE" ? "maintenance.partial" : "pdf.rescanFailed"], "error")); };
 
@@ -162,11 +162,11 @@ export default function PdfLibraryContent({
 
   const showRefresh = useDelayedLoading(pdf.scanning && displayed.length > 0);
   const pdfKeys = useMemo(() => displayed.map(doc => doc.id), [displayed]);
-  const pdfScope = `pdf|${pdf.repoPath}|${selectedCollection?.id ?? ""}|${pdf.search.trim()}`;
+  const pdfScope = `pdf|${pdf.repoPath}|${current ?? ""}|${search.trim()}`;
   useListOrderMotion(gridScrollRef, pdfScope, pdfKeys);
   const pdfSelection = useMultiSelect({
-    scopeKey: pdfScope,
-    keys: pdfKeys,
+    scopeKey: `${requested ?? ""}|${pdfScope}`,
+    keys: switching ? [] : pdfKeys,
     containerRef: gridScrollRef,
   });
 
@@ -260,15 +260,7 @@ export default function PdfLibraryContent({
   const count=total;
   const foldableKeySignature = pdf.search ? "" : visibleSections.filter(section => section.name).map(section => section.key).join("\u0000");
   const allExpanded = !foldableKeySignature || foldableKeySignature.split("\u0000").every(key => !folds.includes(key));
-  useLayoutEffect(() => { if (selectedCollection && pdf.search) pdf.setSearch(""); }, [selectedCollection, pdf.search, pdf.setSearch]);
-  // A new sort order starts at the top; the selection stays on the same items.
-  const sortKey = `${sortPref.sort}:${sortPref.ascending ? "asc" : "desc"}`;
-  const previousSort = useRef(sortKey);
-  useLayoutEffect(() => {
-    if (previousSort.current === sortKey) return;
-    previousSort.current = sortKey;
-    gridScrollRef.current?.scrollTo({ top: 0 });
-  }, [sortKey]);
+  useLayoutEffect(() => { if (requested && pdf.search) pdf.setSearch(""); }, [requested, pdf.search, pdf.setSearch]);
 
   const toolbar = useMemo<ToolbarContribution>(() => {
     const foldableKeys = foldableKeySignature ? foldableKeySignature.split("\u0000") : [];
@@ -287,9 +279,10 @@ export default function PdfLibraryContent({
           } : undefined}
         />
       ),
-      search: pdf.repoExists && !selectedCollection ? { id: "pdf", value: pdf.search, onChange: pdf.setSearch, placeholder: t["pdf.search"] } : undefined,
+      search: pdf.repoExists && !selectedCollection ? { id: "pdf", value: search,
+        onChange: value => { if (!switching) pdf.setSearch(value); }, placeholder: t["pdf.search"] } : undefined,
       controls: pdf.repoExists && (
-        <ToolbarGroup>
+        <ToolbarGroup inert={switching}>
           <LibrarySortMenu<PdfSort> title={t["pdf.sortLabel"]} value={sortPref.sort} ascending={sortPref.ascending}
             onSort={sortPref.setSort} onDirection={sortPref.setDirection} options={[
               { value: "title", label: t["pdf.sortTitle"] },
@@ -304,10 +297,10 @@ export default function PdfLibraryContent({
       actions: pdf.repoExists && (
         <ToolbarGroup>
           <SelectModeButton
-            active={pdfSelection.active} disabled={!pdfSelection.active && !count}
+            active={pdfSelection.active} disabled={switching || (!pdfSelection.active && !count)}
             onToggle={pdfSelection.active ? pdfSelection.exit : pdfSelection.enter}
           />
-          {current && <LibraryGroupActions expanded={allExpanded} onAdd={() => setEditing("")}
+          {current && <LibraryGroupActions disabled={switching} expanded={allExpanded} onAdd={() => setEditing("")}
             onToggle={foldableKeySignature ? toggleAllFolds : undefined} />}
           <Button variant="ghost" size="icon-sm" disabled={pdf.scanning} onClick={rescan} title={t["pdf.rescan"]}>
             <RefreshCw size={16} className={pdf.scanning ? "animate-spin" : ""} />
@@ -324,18 +317,22 @@ export default function PdfLibraryContent({
       ),
       trailing: pdf.repoExists ? (imports.background
         ? <ImportTaskButton running={imports.busy} present={imports.present} />
-        : <ToolbarCreateButton label={t["root.importPdfs"]} disabled={imports.busy || !cols.loaded}
+        : <ToolbarCreateButton label={t["root.importPdfs"]} disabled={switching || imports.busy || !cols.loaded}
             menu={importItems(mode => void imports.prepare(mode, selectedCollection ?? undefined))} />) : undefined,
     };
   }, [
-    allExpanded, count, current, foldableKeySignature, importItems, imports, cols.loaded, preference, selectedCollection,
+    switching, search, allExpanded, count, current, foldableKeySignature, importItems, imports, cols.loaded, preference, selectedCollection,
     pdf, pdfSelection.active, pdfSelection.enter, pdfSelection.exit, sortPref.sort, sortPref.ascending,
     sortPref.setSort, sortPref.setDirection, t, title, cols.selectCollection,
   ]);
 
   useToolbarContribution("module:library", toolbar);
+  const pane = useLibraryEntrance(
+    pdf.loaded && cols.loaded && !catalogLoading && !switching && !queryFailed,
+    current, cols.collections.findIndex(item => item.id === current),
+  );
 
-  if (!pdf.loaded) {
+  if (!pdf.loaded || (pdf.repoExists && !cols.loaded && !cols.failed)) {
     return (
       <TideLoader scene="module" className="h-full" />
     );
@@ -375,7 +372,7 @@ export default function PdfLibraryContent({
     ]:[];
     const target=group?{id,name}:current?{id:current,name:selectedCollection?.name??name}:undefined;
     const header=name?<>
-      <div className={pdf.search?undefined:"cursor-pointer"} onClick={pdf.search?undefined:toggle}
+      <div className={search?undefined:"cursor-pointer"} onClick={search?undefined:toggle}
         onContextMenu={event=>{if(group)onContextMenu(event,menu);}}>
         <SectionHeading
           title={icon?<span className="inline-flex max-w-full min-w-0 items-center gap-2">
@@ -383,8 +380,8 @@ export default function PdfLibraryContent({
             <span className="min-w-0 truncate">{name}</span>
           </span>:name}
           tooltip={name}
-          count={pdf.search?matching:count}
-          collapsible={pdf.search?undefined:{collapsed:folded,label:name,onToggle:toggle}}
+          count={search?matching:count}
+          collapsible={search?undefined:{collapsed:folded,label:name,onToggle:toggle}}
           add={!target?undefined:{label:t["root.importPdfs"],disabled:imports.busy||!cols.loaded,
             onClick:()=>void imports.prepare("files",target)}} />
       </div>
@@ -394,7 +391,9 @@ export default function PdfLibraryContent({
     if(!folded)for(const row of members) {
       const doc=files.get(relKey(row.relative));
       if(row.availability==="present" && doc)items.push(doc);
-      else items.push({key:row.key.resourceId,placeholder:<PdfIssuePlaceholder row={row} display={display} listCells={cells}
+      else if(row.availability==="present" && (pdf.refreshing || pdf.scanning)) {
+        items.push({key:row.key.resourceId,placeholder:<Skeleton className={cells ? "h-10 w-full" : "aspect-[3/4] w-full rounded-control"} />});
+      } else items.push({key:row.key.resourceId,placeholder:<PdfIssuePlaceholder row={row} display={display} listCells={cells}
         collection={owners.get(relKey(row.relative))} activeCollection={!!selectedCollection}
         menuItems={issues.menus(row)} onInspect={()=>issues.inspect(row)} />});
     }
@@ -402,8 +401,8 @@ export default function PdfLibraryContent({
   });
 
   return (
-    <div className="relative h-full flex-1 min-w-0 flex flex-col overflow-hidden"
-      {...libraryFileDrop(imports.busy || !cols.loaded, files => void imports.prepare("drop", selectedCollection ?? undefined, files))}>
+    <div ref={pane} inert={switching} aria-busy={switching} className="relative h-full flex-1 min-w-0 flex flex-col overflow-hidden"
+      {...libraryFileDrop(switching || imports.busy || !cols.loaded, files => void imports.prepare("drop", selectedCollection ?? undefined, files))}>
       {cols.failed && <ItemRow title={t["maintenance.pdfFailed"]} meta={<DataIssueIndicator reason={cols.failure ?? "unreadable"} />}
         onPrimaryClick={cols.retry} tooltip={t["maintenance.retry"]} />}
       {issues.dialogs}
@@ -448,11 +447,11 @@ export default function PdfLibraryContent({
               size="module" fill
               icon={<BookOpen size={32} className="text-faint" />}
               title={title}
-              description={pdf.search.trim() ? t["global.empty"] : selectedCollection ? t["pdf.emptyCollection"] : t["pdf.emptyRepo"]}
-              cta={pdf.search.trim()
+              description={search.trim() ? t["global.empty"] : selectedCollection ? t["pdf.emptyCollection"] : t["pdf.emptyRepo"]}
+              cta={search.trim()
                 ? { label: t["library.clearSearch"], onClick: () => pdf.setSearch("") }
                 : undefined}
-              actions={pdf.search.trim() ? undefined : importMenu()}
+              actions={search.trim() ? undefined : importMenu()}
             />
           }
           onOpen={openPdf}
@@ -474,7 +473,7 @@ export default function PdfLibraryContent({
       {!pdfSelection.active && total > 0 && <LibraryScale width={width} mode={mode}
         display={display} commit={scale => preference.change({ scale })} />}
       <BatchActionBar
-        active={pdfSelection.active} selectedCount={pdfSelection.count}
+        active={!switching && pdfSelection.active} selectedCount={pdfSelection.count}
         actions={pdfBatchActions}
         selectAllLabel={hasMore ? t["batch.selectShown"] : undefined}
         onSelectAll={pdfSelection.selectAll}
