@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, Database, Keyboard, Palette, RotateCcw, Search, SlidersHorizontal, SquarePen, Wrench } from "lucide-react";
 import { useT } from "../i18n";
-import { useTheme } from "../theme/ThemeProvider";
-import { DEFAULT_THEME_ID } from "../shared/themes";
+import { useToast } from "../lib/toast";
 import { useSettings } from "../lib/settings";
 import { scrollBehavior } from "../lib/motion";
 import { useSectionEntrance } from "../lib/useSectionEntrance";
@@ -34,7 +33,7 @@ const CATEGORY_KEY = "ui_settings_category";
 
 export default function Settings({ toolbarScope, trailing, target, visible }: SystemPageProps & { target?: SettingsTarget; visible: boolean }) {
   const { t, setLang } = useT();
-  const { setTheme, setMode } = useTheme();
+  const toast = useToast();
   const { reset } = useSettings();
   const [measurePane, compact] = useCompactPane();
   const [category, setCategory] = useState<SettingsCategory>(() => {
@@ -82,9 +81,12 @@ export default function Settings({ toolbarScope, trailing, target, visible }: Sy
   }, [target]);
 
   const handleReset = async () => {
-    await reset();
-    setTheme(DEFAULT_THEME_ID);
-    setMode("dark");
+    try {
+      await reset();
+    } catch {
+      toast(t["common.saveFailed"], "error");
+      return;
+    }
     setLang("zh");
     flashSaved();
   };

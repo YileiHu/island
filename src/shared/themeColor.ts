@@ -45,6 +45,17 @@ const toLinear = (channel: number): number => {
   return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
 };
 
+/** WCAG relative luminance of an opaque sRGB colour. */
+function luminance(hex: string): number {
+  const [r, g, b] = parseHex(hex).map(toLinear);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function contrastRatio(a: string, b: string): number {
+  const x = luminance(a), y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
 const fromLinear = (value: number): number => {
   const v = value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055;
   return Math.max(0, Math.min(1, v)) * 255;

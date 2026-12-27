@@ -153,11 +153,14 @@ export interface GlobalShortcutState {
 // OS-level registration result keyed by the global shortcut actions.
 export type GlobalShortcutStatus = Record<GlobalShortcutAction, GlobalShortcutState>;
 
+export type DecorationLevel = "off" | "soft" | "standard";
+
 /** Native window, inline splash and React share this first-paint palette. */
 export interface StartupAppearance {
   themeId: string;
   mode: ModeSetting;
   resolvedMode: ColorModeName;
+  decoration: DecorationLevel;
   colors: Record<string, string>;
 }
 

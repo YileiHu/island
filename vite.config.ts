@@ -6,20 +6,15 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import SplashScreen from "./src/components/SplashScreen";
-import { resolveAppearance } from "./src/shared/themes";
+import { resolveAppearance, startupPalette } from "./src/shared/themes";
 import zh from "./src/i18n/zh";
 import en from "./src/i18n/en";
 
 // Fallback for the data-root picker, before a database has been opened.
 function initialPalette(mode: "dark" | "light") {
-  const { variant, theme } = resolveAppearance(null, mode, false);
-  return `html[data-mode="${mode}"] {
-    --c-base: ${variant.surfaces.base};
-    --c-primary: ${variant.surfaces.primary};
-    --c-tertiary: ${variant.surfaces.tertiary};
-    --accent-text: ${variant.primaryText};
-    --emphasis: ${theme.emphasis};
-  }`;
+  const { colors } = startupPalette(resolveAppearance(null, mode, false), mode, "off");
+  const declarations = Object.entries(colors).map(([key, value]) => `${key}: ${value};`).join(" ");
+  return `html[data-mode="${mode}"] { ${declarations} }`;
 }
 
 const splash = renderToStaticMarkup(createElement(SplashScreen, {

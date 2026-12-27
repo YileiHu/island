@@ -433,10 +433,9 @@ export default function GrowthRadar({
           {hasTarget && (
             <polygon
               points={polygonPoints(animatedTargets)}
-              fill={color}
-              fillOpacity={0.07}
-              stroke={color}
-              strokeOpacity={0.55}
+              fill="var(--accent-2-muted)"
+              stroke="var(--accent-2-text)"
+              strokeOpacity={0.8}
               strokeWidth={1.2}
               strokeDasharray="5 4"
               strokeLinejoin="round"

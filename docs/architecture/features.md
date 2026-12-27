@@ -174,7 +174,7 @@ GalleryGrid 每页最多 120 项。galleryLayout 计算网格、等高和列表�
 - 日记根由主进程提供，通用设置不可写。
 - 存储是字符串；`json` 类型应提供规范化函数（`JSON_NORMALIZERS`，参考 `shortcuts`、`canvas_presets`），否则原样透传。
 - 设置页不手写行布局；视觉与控件约定见 [ui-kit](../guides/ui-kit.md)，逐项键值清单见 [settings](../reference/settings.md)。
-- 语言（`ui_lang`）不在注册表，别在分区里伪造；主题 `theme` 已注册为设置项（enum，options 来自 `THEME_IDS`），但外观页仍用自定义色板网格，不走 `SettingRow` 的 `Select`。
+- 语言（`ui_lang`）不在注册表，别在分区里伪造；主题 `theme` 已注册为设置项（enum，options 来自 `THEME_IDS`），外观页依次展示主题配色、视觉效果、笔记排版和阅读配色。主题共用 `ThemeOptions`，背景装饰三档见[主题作者模型](../design/theme-authoring.md)。
 
 **常见改动点**
 - 新增分区 → `src/lib/settingsNavigation.ts` 的 `SettingsCategory` / `SETTINGS_CATEGORIES` + `Settings.tsx` 的 `categories`（图标/文案）+ 新 `<X>Section.tsx`。

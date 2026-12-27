@@ -19,6 +19,7 @@ import {
   read,
   walk,
 } from "./lib/reference.mjs";
+import { checkThemes } from "./lib/themes.mjs";
 import { checkReuse } from "./lib/reuse.mjs";
 
 const errors = [];
@@ -27,6 +28,11 @@ const fail = (message) => errors.push(message);
 const warn = (message) => warnings.push(message);
 
 const data = collect();
+try {
+  await checkThemes({ fail, warn });
+} catch (error) {
+  fail("Theme validation failed: " + error.message);
+}
 
 // ---------------------------------------------------------------------------
 // 1. Generated reference must match source

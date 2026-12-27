@@ -119,6 +119,9 @@
 
 ## 渲染层 / UI
 
+- **D-354** [双色主题](../design/theme-authoring.md)用副色区分结构与目标，主色保留交互语义，重点色独立。
+- **D-353** [背景装饰](../design/theme-authoring.md)支持关闭、柔和、标准三档，独立于材质与交互反馈，位图使用 WebP。
+- **D-352** [主题](../design/theme-authoring.md)与模式由设置统一保存，失败独立回滚，实色前景随主色派生并校验。
 - **D-350** [异常文件总览](../architecture/features.md#异常展示与处理)共用表头，来源随行显示，不可用来源集中提示。
 - **D-347** [完整性核验](../architecture/main-process.md#资料库完整性核验)支持进度、停止及本机历史，停止不覆盖上次完整记录。
 - **D-346** [资料库完整性核验](../architecture/main-process.md#资料库完整性核验)分库运行，结果汇入异常文件。

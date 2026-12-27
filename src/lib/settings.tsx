@@ -8,6 +8,21 @@ import {
   type AppSettings,
   type SettingKey,
 } from "../shared/settings";
+import { useToast } from "./toast";
+import { useT } from "../i18n";
+
+export function startupPreferences() {
+  const { theme, scheme, decoration } = document.documentElement.dataset;
+  return {
+    theme: decodeSetting("theme", theme ?? null),
+    background_decoration: decodeSetting("background_decoration", decoration ?? null),
+    color_mode: decodeSetting("color_mode", scheme ?? null),
+  };
+}
+
+function isAppearanceKey(key: SettingKey) {
+  return key === "theme" || key === "color_mode" || key === "background_decoration";
+}
 
 interface SettingsContextValue {
   values: AppSettings;
@@ -37,34 +52,52 @@ const SettingsContext = createContext<SettingsContextValue>({
 });
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
-  const [values, setValues] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [values, setValues] = useState<AppSettings>(() => ({ ...DEFAULT_SETTINGS, ...startupPreferences() }));
+  const toast = useToast();
+  const { t } = useT();
+  // Track each preference separately. Late reads or failed writes must never
+  // undo a newer click, including a click on the other mode control.
+  const appearance = useRef({
+    background_decoration: { revision: 0, saved: values.background_decoration, confirmed: 0, pending: false },
+    theme: { revision: 0, saved: values.theme, confirmed: 0, pending: false },
+    color_mode: { revision: 0, saved: values.color_mode, confirmed: 0, pending: false },
+  });
   const [ready, setReady] = useState(false);
   // Stable accessor for callbacks that must not be re-created when any
   // setting changes (editor lifecycle, autosave scheduling, …)
   const valuesRef = useRef(values);
   valuesRef.current = values;
 
-  const applyRawSettings = useCallback((raw: Record<string, string>) => {
-    setValues((prev) => {
-      const next = { ...prev };
-      for (const key of SETTING_KEYS) {
-        next[key] = decodeSetting(key, raw[key] ?? null) as never;
+  const readSettings = useCallback(async (cancelled: () => boolean = () => false) => {
+    const state = appearance.current;
+    const revision = {
+      theme: state.theme.revision,
+      color_mode: state.color_mode.revision,
+      background_decoration: state.background_decoration.revision,
+    };
+    const raw = await window.desktop.getAllSettings();
+    if (cancelled()) return;
+    const patch: Partial<AppSettings> = {};
+    for (const key of SETTING_KEYS) {
+      const value = decodeSetting(key, raw[key] ?? null);
+      if (isAppearanceKey(key)) {
+        const slot = state[key];
+        if (slot.pending || slot.revision !== revision[key]) continue;
+        slot.saved = String(value);
+        slot.confirmed = slot.revision;
       }
-      return next;
-    });
+      patch[key] = value as never;
+    }
+    setValues((prev) => ({ ...prev, ...patch }));
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    window.desktop
-      .getAllSettings()
-      .then((raw) => {
-        if (!cancelled) applyRawSettings(raw);
-      })
+    void readSettings(() => cancelled)
       .catch(() => { /* fall back to defaults */ })
       .finally(() => { if (!cancelled) setReady(true); });
     return () => { cancelled = true; };
-  }, [applyRawSettings]);
+  }, [readSettings]);
 
   useLayoutEffect(() => {
     if (ready) window.dispatchEvent(new CustomEvent("island-motion-setting", { detail: values.motion }));
@@ -76,25 +109,49 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      applyRawSettings(await window.desktop.getAllSettings());
+      await readSettings();
     } catch {
       // Keep the current values; the caller can retry on the next event.
     }
-  }, [applyRawSettings]);
+  }, [readSettings]);
 
   const set = useCallback(<K extends SettingKey>(key: K, value: AppSettings[K]) => {
     const next = normalizeSetting(key, value);
     setValues((prev) => (prev[key] === next ? prev : { ...prev, [key]: next }));
-    void window.desktop
-      .setSetting(key, serializeSetting(key, next))
-      .then(() => window.dispatchEvent(new Event("settings-saved")))
-      .catch(() => { /* keep the in-memory value; it retries on the next edit */ });
-  }, []);
+    const preference: SettingKey = key;
+    const slot = isAppearanceKey(preference) ? appearance.current[preference] : null;
+    const revision = slot ? ++slot.revision : 0;
+    if (slot) slot.pending = true;
+    void window.desktop.setSetting(key, serializeSetting(key, next)).then(() => {
+      if (slot) {
+        if (revision > slot.confirmed) {
+          slot.saved = String(next);
+          slot.confirmed = revision;
+        }
+        if (revision !== slot.revision) return;
+        slot.pending = false;
+      }
+      window.dispatchEvent(new Event("settings-saved"));
+    }).catch(() => {
+      if (!slot || revision !== slot.revision) return;
+      slot.pending = false;
+      const saved = slot.saved;
+      setValues((prev) => ({ ...prev, [key]: saved }));
+      toast(t["common.saveFailed"], "error");
+    });
+  }, [toast, t]);
 
   const reset = useCallback(async () => {
-    await Promise.all(SETTING_KEYS.map(key => window.desktop.setSetting(key, serializeSetting(key, normalizeSetting(key, DEFAULT_SETTINGS[key])))));
-    return refresh();
-  }, [refresh]);
+    for (const slot of Object.values(appearance.current)) {
+      slot.confirmed = ++slot.revision;
+      slot.pending = false;
+    }
+    const results = await Promise.allSettled(SETTING_KEYS.map(key =>
+      window.desktop.setSetting(key, serializeSetting(key, normalizeSetting(key, DEFAULT_SETTINGS[key])))));
+    await readSettings();
+    const failure = results.find((result) => result.status === "rejected");
+    if (failure) throw failure.reason;
+  }, [readSettings]);
 
   const get = useCallback(<K extends SettingKey>(key: K) => valuesRef.current[key], []);
 

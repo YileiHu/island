@@ -34,7 +34,7 @@ import {
   X,
 } from "lucide-react";
 import { LangProvider, useT } from "../i18n";
-import { ThemeProvider, useTheme } from "../theme/ThemeProvider";
+import { StandaloneThemeProvider, useTheme } from "../theme/ThemeProvider";
 import { themes } from "../shared/themes";
 import { ContextMenuProvider, useContextMenu } from "../lib/useContextMenu";
 import { ToastProvider, useToast } from "../lib/toast";
@@ -1495,7 +1495,7 @@ function Showcase() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ShowcaseErrorBoundary>
-      <ThemeProvider>
+      <StandaloneThemeProvider>
         <LangProvider>
           <TooltipLayer />
           <ToastProvider>
@@ -1504,7 +1504,7 @@ createRoot(document.getElementById("root")!).render(
             </ContextMenuProvider>
           </ToastProvider>
         </LangProvider>
-      </ThemeProvider>
+      </StandaloneThemeProvider>
     </ShowcaseErrorBoundary>
   </StrictMode>,
 );

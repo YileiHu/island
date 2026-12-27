@@ -167,9 +167,9 @@ export function GrowthDetailHeading({ level, gradeRef, gradePalette, label, titl
             className="flex w-full items-center gap-3 text-body font-semibold tracking-widest"
             style={seasonTitleStyle}
           >
-            <DiamondRule />
+            <DiamondRule inheritColor />
             {label}
-            <DiamondRule mirror />
+            <DiamondRule inheritColor mirror />
           </span>
         </div>
         <div className={`flex min-w-0 max-w-full flex-col gap-2.5 ${stacked ? "items-center" : "flex-1 items-start"}`}>
@@ -192,8 +192,8 @@ export function GrowthDetailHeading({ level, gradeRef, gradePalette, label, titl
         </div>
       </header>
       <div aria-hidden className="mt-2 flex items-center gap-1" style={{ color: gradePalette.name }}>
-        <DiamondRule />
-        <DiamondRule mirror />
+        <DiamondRule inheritColor />
+        <DiamondRule inheritColor mirror />
       </div>
     </div>
   );

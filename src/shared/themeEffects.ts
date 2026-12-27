@@ -6,8 +6,9 @@
 // patterns are pure generators: a new look is a new kind (one function + one
 // line in the docs), not a new stylesheet.
 
-import { arcLightSvg, taper } from "./themeEngravings";
+import { taper } from "./themeEngravings";
 import { isHexColor, rgbaFromHex } from "./themeColor";
+import type { DecorationLevel } from "./models";
 import type { ColorModeName } from "./themes";
 
 export type PatternKind = "grid" | "pixels" | "scanlines" | "waves" | "contours" | "matrix";
@@ -70,8 +71,11 @@ export interface ThemeFx {
   selectedHover?: HighlightSpec;
   /** Optional focus decoration for fields: a thin border + matrix wash. */
   focus?: { color?: string; textureOpacity?: number };
-  /** Large-surface tint: "accent" (default) or "neutral" gray-black chrome. */
-  chrome?: "accent" | "neutral";
+}
+
+export interface ThemeMaterial {
+  /** Tint only the existing low-opacity chrome washes. */
+  chrome?: "accent" | "neutral" | "duotone";
   /** Backdrop blur in px for floating panels. */
   blur?: number;
 }
@@ -97,8 +101,6 @@ export const FX_VAR_KEYS = [
   "--fx-selected-hover-border",
   "--focus-border-color",
   "--focus-texture-opacity",
-  "--chrome-tint",
-  "--fx-blur",
 ] as const;
 
 const SCALE_BOUNDS: Record<PatternKind, { min: number; max: number; fallback: number }> = {
@@ -317,36 +319,50 @@ function highlightTile(spec: HighlightSpec, accent: string): { image: string; si
   return { image: svgUrl(svg), size: `${pitch}px ${pitch}px` };
 }
 
-// Bottom-right artwork. Raster photos use a base-colour veil, while
-// transparent drawings can fade directly into the page.
+interface RasterArtwork {
+  image: URL;
+  width: string;
+  ratio: number;
+  opacity: number;
+  fadeEnd: string;
+  fadeX?: readonly [start: string, end: string];
+}
+
+// Bottom-right artwork fades into the page with a base-colour veil.
 const photoPatterns = {
-  arcLight: (mode: ColorModeName, accent: string): PatternLayer => ({
-    images: [svgUrl(arcLightSvg(mode, accent))],
-    sizes: ["min(60vw, 108vh) auto"],
-    repeats: ["no-repeat"],
+  pulse: (mode: ColorModeName) => ({
+    image: mode === "dark"
+      ? new URL("../assets/themes/pulse-dark.webp", import.meta.url)
+      : new URL("../assets/themes/pulse-light.webp", import.meta.url),
+    width: "min(60vw, 108vh)",
+    ratio: 1024 / 1536,
+    opacity: mode === "dark" ? 0.62 : 0.52,
+    fadeEnd: "68%",
   }),
   dunes: (mode: ColorModeName) => ({
     image: mode === "dark"
-      ? new URL("../assets/themes/dunes-dark.png", import.meta.url)
-      : new URL("../assets/themes/dunes-light.png", import.meta.url),
+      ? new URL("../assets/themes/dunes-dark.webp", import.meta.url)
+      : new URL("../assets/themes/dunes-light.webp", import.meta.url),
     width: "min(60vw, 108vh)",
     ratio: 1024 / 1536,
     opacity: mode === "dark" ? 0.56 : 0.43,
     fadeEnd: "68%",
   }),
-  mist: (mode: ColorModeName) => ({
+  atlas: (mode: ColorModeName) => ({
     image: mode === "dark"
-      ? new URL("../assets/themes/mist-dark.png", import.meta.url)
-      : new URL("../assets/themes/mist-light.png", import.meta.url),
-    width: "min(60vw, 108vh)",
+      ? new URL("../assets/themes/atlas-dark.webp", import.meta.url)
+      : new URL("../assets/themes/atlas-light.webp", import.meta.url),
+    width: "min(56vw, 100vh)",
     ratio: 1024 / 1536,
-    opacity: mode === "dark" ? 0.59 : 0.64,
-    fadeEnd: "68%",
+    opacity: mode === "dark" ? 0.6 : 0.62,
+    fadeEnd: "62%",
+    // Soften the brass scale near the text while keeping the moon legible.
+    fadeX: ["21%", "70%"] as const,
   }),
   rose: (mode: ColorModeName) => ({
     image: mode === "dark"
-      ? new URL("../assets/themes/rose-dark.png", import.meta.url)
-      : new URL("../assets/themes/rose-light.png", import.meta.url),
+      ? new URL("../assets/themes/rose-dark.webp", import.meta.url)
+      : new URL("../assets/themes/rose-light.webp", import.meta.url),
     width: "min(60vw, 108vh)",
     ratio: 1024 / 1536,
     opacity: mode === "dark" ? 0.6 : 0.46,
@@ -354,8 +370,8 @@ const photoPatterns = {
   }),
   clouds: (mode: ColorModeName) => ({
     image: mode === "dark"
-      ? new URL("../assets/themes/clouds-dark.png", import.meta.url)
-      : new URL("../assets/themes/clouds-light.png", import.meta.url),
+      ? new URL("../assets/themes/clouds-dark.webp", import.meta.url)
+      : new URL("../assets/themes/clouds-light.webp", import.meta.url),
     width: "min(60vw, 108vh)",
     ratio: 1024 / 1536,
     opacity: mode === "dark" ? 0.65 : 0.48,
@@ -363,8 +379,8 @@ const photoPatterns = {
   }),
   graphite: (mode: ColorModeName) => ({
     image: mode === "dark"
-      ? new URL("../assets/themes/graphite-dark.png", import.meta.url)
-      : new URL("../assets/themes/graphite-light.png", import.meta.url),
+      ? new URL("../assets/themes/graphite-dark.webp", import.meta.url)
+      : new URL("../assets/themes/graphite-light.webp", import.meta.url),
     width: "min(60vw, 108vh)",
     ratio: 1024 / 1536,
     opacity: mode === "dark" ? 0.59 : 0.64,
@@ -372,8 +388,8 @@ const photoPatterns = {
   }),
   foliage: (mode: ColorModeName) => ({
     image: mode === "dark"
-      ? new URL("../assets/themes/foliage-dark.png", import.meta.url)
-      : new URL("../assets/themes/foliage-light.png", import.meta.url),
+      ? new URL("../assets/themes/foliage-dark.webp", import.meta.url)
+      : new URL("../assets/themes/foliage-light.webp", import.meta.url),
     width: "min(60vw, 108vh)",
     ratio: 1024 / 1536,
     opacity: mode === "dark" ? 0.59 : 0.65,
@@ -381,12 +397,12 @@ const photoPatterns = {
   }),
   silk: (mode: ColorModeName) => ({
     image: mode === "dark"
-      ? new URL("../assets/themes/silk-dark.png", import.meta.url)
-      : new URL("../assets/themes/silk-light.png", import.meta.url),
-    width: "min(65vw, 115vh)",
-    ratio: 941 / 1672,
-    opacity: mode === "dark" ? 0.76 : 0.4,
-    fadeEnd: "76%",
+      ? new URL("../assets/themes/silk-dark.webp", import.meta.url)
+      : new URL("../assets/themes/silk-light.webp", import.meta.url),
+    width: "min(60vw, 108vh)",
+    ratio: 1024 / 1536,
+    opacity: mode === "dark" ? 0.6 : 0.49,
+    fadeEnd: "68%",
   }),
 };
 
@@ -397,15 +413,15 @@ function isPhoto(spec: NonNullable<ThemeFx["pattern"]>): spec is { kind: keyof t
 export function patternLayer(spec: ThemeFx["pattern"], accent: string, mode: ColorModeName): PatternLayer | null {
   if (!spec) return null;
   if (isPhoto(spec)) {
-    const artwork = photoPatterns[spec.kind](mode, accent);
-    if ("images" in artwork) return artwork;
+    const artwork: RasterArtwork = photoPatterns[spec.kind](mode);
     const { image, width, ratio, opacity, fadeEnd } = artwork;
+    const [startX, endX] = artwork.fadeX ?? ["1%", "54%"];
     const size = `${width} calc(${width} * ${ratio})`;
     const base = "rgb(var(--c-base))";
     const veil = `rgb(var(--c-base) / ${opacity})`;
     return {
       images: [
-        `linear-gradient(to right, ${base} 1%, transparent 54%)`,
+        `linear-gradient(to right, ${base} ${startX}, transparent ${endX})`,
         `linear-gradient(to bottom, ${base} 2%, ${veil} ${fadeEnd})`,
         `url("${image.href}")`,
       ],
@@ -541,14 +557,15 @@ export function normalizeThemeFx(fx: ThemeFx | undefined): ThemeFx | undefined {
       weight: clamp(finiteOr(fx.hover.weight, 2), 1, pitch),
     };
   }
-  if (fx.chrome !== undefined) {
-    if (fx.chrome !== "accent" && fx.chrome !== "neutral") {
-      throw new Error(`theme fx: unknown chrome tint ${String(fx.chrome)}`);
-    }
-    next.chrome = fx.chrome;
-  }
-  if (fx.blur !== undefined) next.blur = clamp(finiteOr(fx.blur, 0), 0, 40);
   return next;
+}
+
+export function normalizeMaterial(material: ThemeMaterial = {}): ThemeMaterial {
+  const { chrome = "accent", blur } = material;
+  if (chrome !== "accent" && chrome !== "neutral" && chrome !== "duotone") {
+    throw new Error(`theme material: unknown chrome tint ${String(chrome)}`);
+  }
+  return { chrome, blur: blur === undefined ? undefined : clamp(finiteOr(blur, 0), 0, 40) };
 }
 
 /** Variables to apply for a theme. Pattern keys are always present so switching
@@ -557,15 +574,26 @@ export function renderThemeFx(
   fx: ThemeFx | undefined,
   accent: string,
   mode: ColorModeName,
-): { vars: Record<string, string>; pattern: boolean; photo: boolean; blur: boolean } {
-  const layer = patternLayer(fx?.pattern, accent, mode);
-  const bloomSpecs = fx?.bloom ? (Array.isArray(fx.bloom) ? fx.bloom : [fx.bloom]) : [];
+  level: DecorationLevel,
+): { vars: Record<string, string>; pattern: boolean; photo: boolean } {
+  // Skip SVG generation and image URL resolution altogether when disabled.
+  const background = level === "off" ? undefined : fx;
+  const layer = patternLayer(background?.pattern, accent, mode);
+  const bloom = background?.bloom;
+  const bloomSpecs = bloom ? (Array.isArray(bloom) ? bloom : [bloom]) : [];
   const blooms = bloomSpecs.map((spec) => bloomLayer(spec, accent));
   // Every layer needs its own size/repeat entry: CSS repeats a shorter list from
   // the start, which would give the last wash a tile size instead of "auto".
   const images = [...(layer?.images ?? []), ...blooms];
   const sizes = [...(layer?.sizes ?? []), ...blooms.map(() => "auto")];
   const repeats = [...(layer?.repeats ?? []), ...blooms.map(() => "no-repeat")];
+  if (level === "soft" && images.length) {
+    // A single veil covers photos, vector art and blooms without fading controls.
+    const veil = "rgb(var(--c-base) / 0.55)";
+    images.unshift(`linear-gradient(${veil}, ${veil})`);
+    sizes.unshift("100% 100%");
+    repeats.unshift("no-repeat");
+  }
   const hover = fx?.hover ? highlightTile(fx.hover, accent) : null;
   const selectedHover = fx?.selectedHover ? highlightTile(fx.selectedHover, accent) : null;
   const vars: Record<string, string> = {
@@ -589,14 +617,9 @@ export function renderThemeFx(
       ? String(clamp(finiteOr(fx.focus.textureOpacity, 0.08), 0, 0.2))
       : "0",
   };
-  // Neutral chrome uses the theme's muted text tone rather than near-white, so
-  // the existing 2–12% tint ladder keeps its contrast against the surface.
-  if (fx?.chrome === "neutral") vars["--chrome-tint"] = "rgb(var(--c-muted))";
-  if (fx?.blur !== undefined) vars["--fx-blur"] = `${fx.blur}px`;
   return {
     vars,
     pattern: Boolean(images.length),
-    photo: Boolean(fx?.pattern && isPhoto(fx.pattern)),
-    blur: Boolean(fx?.blur),
+    photo: Boolean(background?.pattern && isPhoto(background.pattern)),
   };
 }

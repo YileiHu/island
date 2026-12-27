@@ -11,6 +11,7 @@
   if (snapshot) {
     root.dataset.theme = snapshot.themeId;
     root.dataset.scheme = snapshot.mode;
+    if (snapshot.decoration) root.dataset.decoration = snapshot.decoration;
     for (const [key, value] of Object.entries(snapshot.colors)) root.style.setProperty(key, value);
   }
   const mode = snapshot?.resolvedMode ?? "dark";

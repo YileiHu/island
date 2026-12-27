@@ -56,17 +56,17 @@ Renderer (React SPA, no Node)              Main Process (Node.js)
 Provider 顺序固定：
 
 ```
-ThemeProvider
-└ LangProvider
+LangProvider
+└ ToastProvider
   └ SettingsProvider
-    └ ToolbarProvider
-      └ PdfDocumentsProvider
-        └ VaultLockProvider
-          └ WorkspaceProvider
-            └ ContextMenuProvider
-              └ App
-                └ LibraryDataProvider
-                  └ ToastProvider
+    └ ThemeProvider
+      └ ToolbarProvider
+        └ PdfDocumentsProvider
+          └ VaultLockProvider
+            └ WorkspaceProvider
+              └ ContextMenuProvider
+                └ App
+                  └ LibraryDataProvider
 ```
 
 - `SettingsProvider` 启动时一次 `getAllSettings()` 批量载入；`set()` 写回 `settings:set` 并广播 `settings-saved`。

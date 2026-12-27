@@ -44,8 +44,8 @@ function SeasonRail({ reached, width, position, palette }: RailProps & { reached
     <span aria-hidden className="relative flex h-6 items-center" style={{ color: palette.name }}>
       {width >= 320 && (
         <>
-          <span className="absolute right-full mr-4 flex w-7 opacity-60"><DiamondRule /></span>
-          <span className="absolute left-full ml-4 flex w-7 opacity-60"><DiamondRule mirror /></span>
+          <span className="absolute right-full mr-4 flex w-7 opacity-60"><DiamondRule inheritColor /></span>
+          <span className="absolute left-full ml-4 flex w-7 opacity-60"><DiamondRule inheritColor mirror /></span>
         </>
       )}
       <span className="absolute h-px w-full bg-faint/60" />

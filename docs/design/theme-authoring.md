@@ -21,16 +21,18 @@ interface ThemeDef {
   nameEn: string;
   accent: string;      // 主色 hex
   accent2?: string;    // 装饰副色（可选，见 §6）
-  duotone: boolean;    // 生成字段：设置页色板是否画成 accent/accent2 各半
+  duotone: boolean;    // 生成字段：设置页色板是否画成 主色 75% 与副色 25%
   primaryButtonText?: string; // 主按钮文字色（可选；缺省 = 当前模式的 primaryText）
   primaryButtonHoverText?: string; // 主按钮 hover/press 文字色（缺省 = primaryButtonText）
   modes: ColorModeName[]; // 生成字段：这个主题真正带了哪些模式
   dark?: ThemeVariant; // 只声明支持的模式才有
   light?: ThemeVariant;
+  material: ThemeMaterial;
+  fx?: ThemeFx;
 }
 ```
 
-`ThemeVariant` 是一套完整 token：`primaryHover/Muted/Text/Border` + 13 个 surface + 一份 `chrome` surface
+`ThemeVariant` 是一套完整 token：`onAccent`、`primaryHover/Muted/Text/Border` + 13 个 surface + 一份 `chrome` surface
 （`base/surface/elevated/hover/tint/overlay`、`primary/secondary/tertiary/muted/faint`、`line/strong`）。
 
 **省略即不支持**：`mode: "dark"` 的主题没有 `light`，不是一个缺数据的浅色主题。
@@ -46,7 +48,7 @@ theme({
   accent: "#d4a53a",         // 必填；推导出的中性色相也来自它
   emphasis: "#f0c75e",       // 可选：选中行/图表参考线重点色；缺省 = accent
   accent2: "#35c9d6",        // 可选：装饰副色（不参与状态语义）
-  duotone: true,             // 可选：设置页色板画成 accent + accent2 各半；默认关
+  duotone: true,             // 可选：设置页色板画成 主色 75% 与副色 25%；默认关
   primaryButtonHoverText: "#84d6df", // 可选：主按钮 hover/press 文字色（GENESIS 静止金色，悬停/按下青色）
   neutral: { hue: 28, chroma: 0.004 }, // 近黑、微暖；chroma≈0 就是纯中性
   ramp: "ink",               // soft（默认） | normal | punchy | ink
@@ -60,7 +62,7 @@ theme({
 
 | 产出 | 规则 |
 |---|---|
-| 深色 surface 阶梯 | 默认 `soft`，沿用雾岛的 OKLCH 明度间隔。可用 `darkBase`（0.075–0.22）整体平移底色、表面、悬停和边线。中性色相默认取 accent 色相，彩度默认 0.010。base、surface、elevated、hover 保留彩度的 72%、78%、82%、86%。 |
+| 深色 surface 阶梯 | 内置主题共用 `soft` 的 OKLCH 明度间隔。可用 `darkBase`（0.075–0.22）整体平移底色、表面、悬停和边线。中性色相默认取 accent 色相，彩度默认 0.010。base、surface、elevated、hover 保留彩度的 72%、78%、82%、86%。 |
 | 浅色 surface 阶梯 | `soft` 的 base / surface / elevated 明度分别为 0.962、0.982、0.993，保留中性彩度的 48%、28%、14%。越接近白色，纸面越淡。 |
 | accent 变体 | `hover` = 明度 −0.05/−0.06，`text` 落在 0.72–0.88（深）/ 0.30–0.55（浅），`muted`/`border` = accent 的 alpha |
 | 文字阶梯 | 深色 0.92/0.85/0.70/0.60/0.43；浅色 0.23/0.38/0.47/0.535/0.73（OKLCH 明度） |
@@ -86,21 +88,26 @@ OKLCH 换算、sRGB 色域裁剪、WCAG 对比度在 `src/shared/themeColor.ts`�
 
 ## 5. 持久化与首帧
 
-- theme 和 color_mode 从 SQLite 读取，缺省时使用注册默认值。主进程通过 resolveAppearance 解析原生窗口和首屏使用的配色，主窗口取 base。
+- theme、color_mode 和 background_decoration 从 SQLite 读取，缺省时使用注册默认值。主进程通过 resolveAppearance 解析原生窗口和首屏使用的配色，主窗口取 base。
 - preload 通过 desktop.startupAppearance 提供窗口创建时的配色。Vite 内联 src/appearanceBoot.js，先应用颜色和明暗模式，ThemeProvider 在第一次渲染时继承同一主题和模式。仅在同一窗口刷新时使用 sessionStorage 的最近配色。
 - `settings:set` 收到 `theme` 或 `color_mode` 时重算，锁定模式下 `nativeTheme.themeSource` 也跟随生效模式。
-- 默认 id 只有 `DEFAULT_THEME_ID` 一处；设置重置写入默认设置后调用 `setTheme(DEFAULT_THEME_ID)`。
+- 主窗口 `SettingsProvider` 从首屏快照初始化主题和模式，随后读取数据库。`ThemeProvider` 负责解析模式、过渡和应用颜色。重置只写一次默认设置，完成后重读，默认主题由 `DEFAULT_THEME_ID` 指定。
+- 主题、模式和背景装饰分别记录写入版本。保存成功后通知 `settings-saved`，当前写入失败时回滚并显示提示，过期结果不能覆盖新选择。托盘和控件展示页仅在本窗口维护选择。
 
 ## 6. CSS 变量契约
 
-`applyAppearance()` 写：`--accent`、`--accent-hover`、`--accent-muted`、`--accent-text`、
-`--accent-border`、`--accent-rgb`、`--accent-2`、`--accent-2-rgb`、`--emphasis` / `--emphasis-line`、
+`applyAppearance()` 与 `applyDecoration()` 分别写入配色材质与装饰：`--accent`、`--accent-hover`、`--accent-muted`、`--accent-text`、
+`--on-accent`、`--accent-border`、`--accent-rgb`、`--accent-2`、`--accent-2-rgb`、`--emphasis` / `--emphasis-line`、
 `--c-*`（13 个）、`--radius-chip` / `--radius-control` / `--radius-card` / `--radius-pill` /
 `--radius-segment` 与 `--fx-*`，再设 `data-theme` / `data-mode` / `data-fx` / `data-fx-blur` /
 `data-theme-hover` / `data-focus-fx`。
 
-`--accent-2` 在没有副色的主题里等于主色，所以消费点不需要分支。它只用于**装饰**（纹理、焦点方阵），
-选中/激活/焦点仍然只认 `--accent`，不参与状态语义。
+主色负责选中、激活、焦点、链接与操作。副色负责结构和装饰，重点色 `emphasis` 保留给日记标记、定位和灯光。三者独立，允许共用色值。
+
+- `--accent-2` 用于标题菱形、渐隐线、无序标记和文章分隔线。普通主题省略副色时回退到主色。段位与等级装饰线通过 `DiamondRule inheritColor` 继承本地颜色。
+- `--accent-2-text` 用于有序编号、灯塔远山与水波、雷达目标虚线。按深浅模式调整 OKLCH 明度，在主区、外壳的 base、surface 和 elevated 上均需达到 4.5∶1。首帧与运行时共用该值。
+- `--accent-2-muted` 用于雷达目标底色。空态图标沿用原色，不加底衬或点缀。`--accent-2-border` 用于阅读和编辑中的引用线，包括嵌套引用。
+- `duotone` 只控制主题缩略图的内容色条，导航样例保持主色。`material.chrome: "duotone"` 在原有低浓度外壳染色中混入 25% 副色，与缩略图开关独立。
 
 ### 笔记正文/标题/加粗配色（`mdPalette`）
 
@@ -125,11 +132,11 @@ export const MD_PALETTES: Record<string, ThemeMdPalette>
 - H1 / H2 / H3 三者**色相分离**，且都要避开 `bold` 的色相——`bold` 用的是主题自己的颜色，标题撞上去
   就没有层级感（冰川灰的加粗是天蓝，所以它的 H3 用琥珀，不用蓝）。
 - 同时不能和**正文**靠近：正文是近中性色，明度跟任何标题都差一大截（深色模式正文 ≈ 15:1 对比度，
-  标题 5–8:1），所以即使正文带色偏（香槟的米黄），层级也还在。
+  标题 5–8:1），所以即使正文带色偏（香槟金的暖灰），层级也还在。
 - 可以跨色系，不需要同一色系渐进。落地后建议跑一次对比度/ΔE 自检：标题与加粗、正文两两 ΔE ≥ 20，
   深色模式对比度 ≥ 4.2、浅色模式 ≥ 4.5。
 - `bold` 优先用主题色/副色；主题色本身在正文底色上不显眼时（如中性灰主题），改用该主题的「特殊色」。
-- `body` 可选：不写就是 `--c-primary`（「默认就是当前颜色」），要色偏才写（香槟米黄、鼠尾草绿）。
+- `body` 可选：不写就是 `--c-primary`（「默认就是当前颜色」），要色偏才写（香槟暖灰、鼠尾草绿）。
 - 浅色模式单独给一套：同色相压暗、提饱和，保证在浅底上够读。
 
 用户可在设置「笔记文字颜色」卡片顶部用 `md_colors_fixed` 开关切回手工固定配色（默认关）。
@@ -138,16 +145,19 @@ export const MD_PALETTES: Record<string, ThemeMdPalette>
 **混向正文色**派生（正文带色偏时 H4–H6 跟着偏），不单独配。开关为 `true` 时属性被移除，别名回落到
 设置页手选的颜色（含「正文」那一行）。
 
-## 7. 装饰层（`fx`）
+## 7. 材质与装饰
 
-主题可以带一个 `fx` 块，全部可选。默认全部关闭，不影响布局与对比度；内置主题只使用图案，不配置柔光。下文用已移除的 GENESIS 举例说明可选的交互效果。
+`material` 指定外壳染色和浮层模糊。透明效果由独立设置与系统偏好控制，详见[透明材质](surface-materials.md)。`fx` 描述背景和交互纹理。切换背景强度只影响 `pattern` 与 `bloom`，不重设材质或文字。
+
+设置 → 外观 → 视觉效果中的 `background_decoration` 全局生效。默认 `standard` 保留原有构图，`soft` 在全部背景上叠加 55% 页面底色，`off` 跳过背景生成和图片 URL 解析。启动快照只携带档位。内置主题的深浅模式分别引用原分辨率的 WebP。
+
+主题可以带一个 `fx` 块，全部可选。默认全部关闭，不影响布局与对比度；内置主题通过 `pairedTheme` 组合双色和右上角副色柔光，峰值 3.5%–5.5%，墨白关闭柔光。下文用已移除的 GENESIS 举例说明可选的交互效果。
 
 ```ts
 theme({
   // …
+  material: { chrome: "neutral", blur: 18 },
   fx: {
-    // 大面是否吃主色：默认 accent；neutral 时侧栏/工具栏只用中性灰阶
-    chrome: "neutral",
     // 页面柔光：可选（radial 光源 / linear 渐变，数组靠前的图层在上）
     bloom: [{ kind: "linear", color: "#d4a53a", opacity: 0.1, angle: 180, fade: 0.5 }],
     pattern: { kind: "matrix", scale: 4, opacity: 0.06, color: "#35c9d6" },
@@ -157,7 +167,6 @@ theme({
     selectedHover: { color: "#e0b24c", opacity: 0.35, scale: 3, weight: 1 },
     // 字段聚焦：1px 描边 + 方阵纹理
     focus: { color: "#35c9d6", textureOpacity: 0.08 },
-    blur: 18,      // px，浮动面板的玻璃模糊
   },
 });
 ```
@@ -172,18 +181,18 @@ theme({
 | `matrix` | 细密小方格阵列（96px 瓦片内约 23 个青色格子点亮） | 4 | repeat |
 | `waves` | 正弦波线（声波纹） | 96 | repeat |
 | `contours` | 不规则等高线环（三组中心） | 320 | cover，不重复 |
-| `mist` | 雾中群岛，松岛与倒影位于右下方，远岛渐隐至底色 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
-| `silk` | 流金绸缎，按模式选用本地图片，左侧及上方渐隐至底色 | — | 右下对齐，宽 min(65vw, 115vh)，等比不重复 |
+| `atlas` | 月牙、星座与斜向轨道，黄铜刻度向正文区渐隐 | — | 右下对齐，宽 min(56vw, 100vh)，等比不重复 |
+| `silk` | 折光金缎，右下角的缎面折边向左上渐隐至底色 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
 | `foliage` | 林间叶影，按模式选用本地图片，左侧及上方渐隐至底色 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
 | `graphite` | 极夜冰湖，按模式选用本地图片，雪山与倒影向左渐隐 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
 | `clouds` | 雾中薰衣草，按模式选用本地图片，底色渐变柔化花丛边缘 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
 | `rose` | 绯霞，云隙透光集中在右下方，层叠云海向左上渐隐 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
 | `dunes` | 墨白，右下方的沙脊和细纹向左上渐隐 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
-| `arcLight` | 弧光，深浅模式共用同心圆，朱红反光沿主环渐隐 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
+| `pulse` | 脉冲，朱红光沿方阵波谷弯向右上，原图中远处的方柱逐渐融入底色 | — | 右下对齐，宽 min(60vw, 108vh)，等比不重复 |
 
 等高线使用 `drawingLayer` 的 1200 × 800 画幅和不随缩放变粗的描边，`taper` 让外半圈逐渐减弱至 15%。
 
-右下角图案统一通过 `data-fx-pattern="photo"` 对齐。`photoPatterns` 中的 `opacity` 指底色遮罩的不透明度，数值越大，图片越淡。弧光用透明 SVG 直接叠在底色上，无需遮罩。
+右下角图案统一通过 `data-fx-pattern="photo"` 对齐。`photoPatterns` 中的 `opacity` 指底色遮罩的不透明度，数值越大，图片越淡。`fadeX` 控制图片从左向右显现的区间，默认 1% 至 54%，星图为 21% 至 70%。
 
 公共参数：`opacity`（0–0.4，上限保护正文可读性）、`color`（默认主色）、`weight`（线宽 0.5–3px）。
 `matrix` 额外用 `color` 画稀疏亮格（每瓦片约 4% 的格子、透明度 0.2–0.55），底下的方格阵列固定是
@@ -215,7 +224,7 @@ danger 是动作而不是可持续选中态，**不参与 active**；`.theme-hov
 
 数值全部在 `normalizeThemeFx()` 里夹取，未知 kind / 非 hex 颜色在模块加载时直接报错。
 
-**渲染管线**：`renderThemeFx(fx, accent, mode)` 产出 CSS 变量（SVG 走 ASCII base64 data URI，等高线
+**渲染管线**：`renderThemeFx(fx, accent, mode, level)` 产出 CSS 变量（SVG 走 ASCII base64 data URI，等高线
 约 17 KB，只在切主题时算一次），`ThemeProvider` 先清空 `FX_VAR_KEYS` 再写入，所以切回普通主题
 不会残留图案。`data-fx="pattern"` 才让 `body` / `.app-main` 挂上图案（固定定位、与窗口对齐，
 内容卡片可透出少量底纹）。`data-fx-blur` 只覆盖浮动面板的默认模糊半径。首帧只有 `base` 纯色，图案在 React 挂载后生效——不把十几 KB 的 data URI
@@ -234,38 +243,41 @@ danger 是动作而不是可持续选中态，**不参与 active**；`.theme-hov
 
 **扩展规则**：新效果 = 在 `themeEffects.ts` 加一个生成器 + 一张 kinds 表项 + 必要时给共享类加
 一个消费点；**不要**让主题传任意 CSS（`fx` 是类型化白名单），也不要新增 `themeId ===` 分支。
-菜单/弹窗暂时不做玻璃：它们各自背景层不同，等真有主题需要时再按同一套路加 `data-fx` 钩子。
 `fx` 目前是整主题一份；若以后需要分模式（浅色主题用更淡的图案），把它扩成 `{ dark, light }`，
 解析在 `resolveAppearance` 里完成，消费点不变。
 
 ### 内置主题的装饰与配色
 
-内置主题均支持深色、浅色与跟随系统。默认主题和失效 ID 的回退值都是石墨冰。
+内置主题均支持深色、浅色与跟随系统。香槟金、绯霞、薰衣草和石墨冰启用双色外壳染色。星图的重点色为星光青，墨白为中性灰，其余主题的重点色与副色共用。默认主题和失效 ID 的回退值都是石墨冰。
 
-| 主题 | 页面装饰 |
-| --- | --- |
-| 香槟金 | 流金绸缎，深色为黑金，浅色为象牙白与香槟金 |
-| 弧光 | 暖炭黑与瓷白底上的同心玻璃环，朱红反光沿弧线逐渐减弱。保留原脉冲的 `vermilion` ID |
-| 绯霞 | 云海间透出玫瑰色霞光，深色为酒红暮霞，浅色为瓷白底上的淡粉晨霞 |
-| 薰衣草 | 雾中花穗，深色为烟紫夜雾，浅色为淡紫晨雾 |
-| 鼠尾草 | 林间叶影，深色为松绿月影，浅色为午后柔光 |
-| 雾岛 | 雾中群岛，深色为青蓝暮霭，浅色为银蓝晨雾 |
-| 石墨冰 | 极夜冰湖，深色为月下雪山与冰面倒影，浅色为晨雾中的冰湖 |
-| 墨白 | 风雕沙丘，深色为黑沙上的银白轮廓光，浅色为白沙上的柔灰投影 |
+| 主题 | 副色 | 页面装饰 |
+| --- | --- | --- |
+| 香槟金 | 烟灰青 | 折光金缎，深色为炭黑底上的铂金反光，浅色为珍珠白底上的淡香槟金折边 |
+| 脉冲 | 铜绿 | 朱红光照亮波谷两侧的方柱，深色为钛灰黑，浅色为银白。沿用 `vermilion` ID |
+| 绯霞 | 灰青绿 | 云海间透出玫瑰色霞光，深色为酒红暮霞，浅色为瓷白底上的淡粉晨霞 |
+| 薰衣草 | 玫瑰紫 | 雾中花穗，深色为烟紫夜雾，浅色为淡紫晨雾 |
+| 鼠尾草 | 陶土橙 | 林间叶影，深色为松绿月影，浅色为午后柔光 |
+| 星图 | 黄铜金 | 月相星盘，深色为靛蓝纸面上的金银刻线，浅色为瓷白纸面上的蓝墨与金线。保留原雾岛的 `mist-isle` ID |
+| 石墨冰 | 冰川蓝 | 极夜冰湖，深色为月下雪山与冰面倒影，浅色为晨雾中的冰湖 |
+| 墨白 | 银灰 | 风雕沙丘，深色为黑沙上的银白轮廓光，浅色为白沙上的柔灰投影 |
 
 正文颜色走 `mdPalettes.ts`，用户固定色优先。
 
-## 8. 尚未做
+## 8. 主题质量检查
 
-1. `docs:check` 的主题校验（id 唯一、缺键、WCAG 对比度）与生成的主题参考页。
-2. 普通主题的 canvas / chrome 分层的逐套视觉验收（主区近中性，侧栏保留 accent）。
-3. 菜单/弹窗的玻璃变体（当前只有 `.panel-floating`）。
+实色主色底使用 `bg-accent text-on-accent`，淡色底仍用 `--accent-text`。`--on-accent` 存 RGB 通道，需经 `rgb()` 解析。工厂按白色、主题深墨色、黑色的顺序选取达到 4.5∶1 的前景，也允许按模式覆盖 `onAccent`。
+
+`docs:check` 加载实际主题工厂，检查 ID、默认主题、声明模式、色值、背景文件与阅读配色。普通文字和实色主色前景至少达到 4.5∶1。强调文字对比度偏低、页面与表面接近、主色与状态色接近、缺少阅读配色会提示复核。照片、半透明叠层和自定义配色需要手测。
 
 ## 9. 手测清单
 
+- 对比设置页和快捷菜单的双色缩略图、标题装饰、一般空态与异常状态。检查阅读和编辑的多级编号、引用及分隔线一致，养成目标虚线与当前值实线可区分，段位装饰保留原色。
+- 在石墨冰和脉冲切换背景三档，检查透明开关独立、关闭后重启无图案闪现，检查深浅色渐变有无色带。
+- 快速交替切换主题与模式，检查保存反馈、重置和重启。模拟失败时核对提示与回滚，另一项选择应保留。
+- 检查香槟金与墨白的日历日/月/年选中项、多选勾和键盘焦点。菜单和弹窗按[透明材质](surface-materials.md)验收。
 - 切换主题：深浅两套都立即生效，重启保留。
 - 设置页与快捷菜单均显示全部内置主题，切换后检查窗口边缘、托盘菜单和重启首帧。
-- 检查各主题背景在宽窄窗口下的裁切和中央留白，切换时无上个主题的纹理残留，内置主题无背景光晕。
+- 检查各主题背景在宽窄窗口下的裁切和中央留白，切换时无上个主题的纹理残留，关闭背景时无柔光，墨白始终保持无彩色。
 - 编辑器标题/加粗、弹窗、菜单、PDF 封面在主题下仍可读（图案不降低正文对比度）。
 - 笔记配色：换主题后 H1–H3 与加粗跟着变（深浅两模式各看一次）；打开 `md_colors_fixed` 后立刻
-  回落到设置页手选的四色、色板可编辑；关掉开关又变回主题配色。
+  回落到设置页手选的配色、色板可编辑；关掉开关又变回主题配色。

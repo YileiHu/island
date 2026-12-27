@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { LangProvider } from "./i18n";
+import { ToastProvider } from "./lib/toast";
 import { ThemeProvider } from "./theme/ThemeProvider";
 import { SettingsProvider } from "./lib/settings";
 import { ToolbarProvider } from "./components/toolbar/ToolbarProvider";
@@ -13,23 +14,25 @@ import { loadLibraryRoots } from "./lib/api";
 export async function workspaceEntry(overlays: ReactNode) {
   await loadLibraryRoots();
   return (
-    <ThemeProvider>
-      <LangProvider>
-        {overlays}
+    <LangProvider>
+      <ToastProvider>
         <SettingsProvider>
-          <ToolbarProvider>
-            <PdfDocumentsProvider>
-              <VaultLockProvider>
-                <WorkspaceProvider>
-                  <ContextMenuProvider>
-                    <App />
-                  </ContextMenuProvider>
-                </WorkspaceProvider>
-              </VaultLockProvider>
-            </PdfDocumentsProvider>
-          </ToolbarProvider>
+          <ThemeProvider>
+            {overlays}
+            <ToolbarProvider>
+              <PdfDocumentsProvider>
+                <VaultLockProvider>
+                  <WorkspaceProvider>
+                    <ContextMenuProvider>
+                      <App />
+                    </ContextMenuProvider>
+                  </WorkspaceProvider>
+                </VaultLockProvider>
+              </PdfDocumentsProvider>
+            </ToolbarProvider>
+          </ThemeProvider>
         </SettingsProvider>
-      </LangProvider>
-    </ThemeProvider>
+      </ToastProvider>
+    </LangProvider>
   );
 }

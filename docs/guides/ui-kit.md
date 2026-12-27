@@ -15,11 +15,11 @@
 - 文字：`primary` / `secondary` / `tertiary` / `muted` / `faint`
 - 线：`line` / `strong`
 - 状态：`accent` / `danger` / `success` / `warning` / `info`；前景 `on-accent` / `on-danger`
-- 装饰（主题 fx）：`--fx-image` / `--fx-size` / `--fx-repeat`（页面图案与柔光图层）、`--chrome-tint`（大面 tint，默认主色，`chrome: "neutral"` 时为 muted 灰）、`--fx-blur`；默认 `none` / `0`，只有共享层消费
+- [装饰与材质](../design/theme-authoring.md)仅由共享层消费 `--fx-image/size/repeat`、`--chrome-tint` 和 `--fx-blur`。
 - 界面字号沿用 `meta` 11（紧凑徽章）、`caption` 12（日期与计数）、`control` 13（说明和紧凑控件）、`body` 14（列表与表单正文）、`section` 16（区块标题）。月份用 `text-lg` 18，详情标题用 `text-xl` 20，设置和版本标题用 `text-2xl` 24，日记标题用 `text-3xl` 30。展示字沿用 `DisplayTitle`（养成标题与更新公告版本号）。
 - 正文用常规字重 400，标签和中等强调用 500，标题用 600。中英混排使用系统界面字体，数字列、日期与进度加 `tabular-nums`。同一行的不同字号按基线对齐，图标、按钮和徽章按中心对齐。阅读、编辑与界面共用 `--font-sans`，代码用 `--font-mono`（Cascadia Code 优先），养成展示字用 `--font-display`（Cinzel + 思源宋体）。`font-serif` 仅用于应用标识。
 - 间距按 4px 步进。图标与文字相距 4–8px，关联控件相距 8–12px，区块内部留 12–16px，章节间留 24–32px。紧凑行高与点击热区沿用控件规格。资料库、养成总览、设置与更新日志的水平留白用 `clamp(16px,3%,44px)`，列表限宽 `max-w-6xl`，展示区限宽 `max-w-screen-2xl`，阅读区跟随正文宽度设置。
-- 列表（正文，编辑与阅读共用）：`--md-list-indent`（22px 缩进步长兼 marker 槽宽）、`--md-list-gap`、`--md-list-dot-1/2/3`（5 / 4.5 / 3.5px）。marker 用 CSS 形状而非字体字符：无序实心 → 空心 → 小实心圆（`--accent-2`）；有序是正文同号的等宽数字（`--accent-2`、右对齐、1–99 两位），不加底块；todo 13px 方框、`radius 2px`，勾选填 `--accent`，勾用 SVG mask 居中、文字转 `--c-muted`
+- 列表（正文，编辑与阅读共用）：`--md-list-indent`（22px 缩进步长兼 marker 槽宽）、`--md-list-gap`、`--md-list-dot-1/2/3`（5 / 4.5 / 3.5px）。marker 用 CSS 形状而非字体字符：无序实心 → 空心 → 小实心圆（`--accent-2`）；有序是正文同号的等宽数字（`--accent-2-text`、右对齐、1–99 两位），不加底块；todo 13px 方框、`radius 2px`，勾选填 `--accent`，勾用 SVG mask 居中、文字转 `--c-muted`
 - 圆角：`chip` / `control` / `card`
 - 笔记正文/标题/加粗：`--md-body` / `--md-h1..h6` / `--md-bold`，编辑器与阅读态共用。默认由主题写 `--theme-md-body/h1/h2/h3/bold`（`shared/mdPalettes.ts`，`body` 缺省 = `rgb(var(--c-primary))`）；`<html data-md-theme-colors>`（`md_colors_fixed` 关，默认）时这些别名重指向主题值，六档标题按层级逐渐混向 `--md-body`，加粗保留 42% 主题强调色；开关打开后属性移除，回落到设置页手选的固定色（含正文）。表格 `th` 也用 `--md-body`（表头是标签不是标题，靠 600 字重 + 叠色区分）。
 - 大纲（`OutlineCard`）沿用无底板布局，字号、字重和缩进表示层级。笔记当前项使用 `--accent-text`，左上角同一个按钮切换展开和折叠。左侧留白不足时禁用开关，判定见 `editor.md`。PDF 的当前项沿用 `--accent` 竖条和 `text-primary`。
@@ -28,7 +28,7 @@
 
 规则：
 
-- **禁止**硬编码 `gray-*`、`red-*`、`#hex` 等；主色用 `bg-[var(--accent)]`、`text-[var(--accent-text)]`、`bg-[var(--accent-muted)]`，状态色用语义 token。副色 `--accent-2` 只做装饰（没定义时等于主色），不参与选中/激活/焦点语义。
+- **禁止**硬编码 `gray-*`、`red-*`、`#hex` 等；主色用 `bg-[var(--accent)]`、`text-[var(--accent-text)]`、`bg-[var(--accent-muted)]`，状态色用语义 token。副色 `--accent-2` 负责结构装饰，编号用 `--accent-2-text`、弱底用 `--accent-2-muted`、引用线用 `--accent-2-border`。选中、激活、焦点用主色。
 - 两套模式共用 token；主题差异在 `src/shared/themes.ts` 的数据里，**不在组件里写 `themeId` 特例**（需要"某主题特殊"时先改数据/共享层，不写分支）。单模式主题（仅深色 / 仅浅色）由 `resolveAppearance` 锁定模式，组件只读 `resolvedMode`。
 - 颜色数据（标签/资源/任务徽标）用 `src/lib/colors.ts` 的 `resolveTagColor` / `TAG_COLORS` / `hashColor` / `PALETTE`，选择菜单用 `ColorPicker.tsx`。旧色值经 `findTagColor` 对应到同色系的新选项，自动配色沿用前四个色位。能力等级和赛季段位保留独立色板。
 
@@ -39,7 +39,7 @@
 - `.app-main`：主区。
 - `.chrome-bg`：侧边栏从左上到右下用单层主题渐变。令牌：`--header-bg` / `--chrome-bg` / `--chrome-flat` / `--sidebar-base` / `--sidebar-bg-top` / `--sidebar-bg` / `--sidebar-item-hover` / `--sidebar-item-active`；外壳 `--c-chrome-*` 继承主区 `--c-*`，逐项覆盖。
 - `body` 用 `--c-base` 纯色作全局底色，外壳自身透明。
-- **装饰层**：主题可以带 `fx`（图案 / 柔光图层 / hover 方阵 / 字段聚焦纹理 / 浮动面板模糊），由 `ThemeProvider` 写成 `--fx-*` 并加 `data-fx` / `data-fx-blur` / `data-theme-hover` / `data-focus-fx`；消费点固定在 `[data-fx="pattern"] body` 与 `.app-main`、`[data-fx-blur] .panel-floating`、`[data-theme-hover]` 的 `.theme-hover*` 系列、`[data-focus-fx] .field-inset:focus`。`data-fx` 未设置时不会挂 `background-attachment: fixed`。菜单、下拉选项、浮动工具栏与 Toast 用 `[data-glass-surface]`。
+- **装饰层**：`fx` 控制页面背景、悬停和聚焦纹理，`material` 控制外壳染色与浮层模糊。仅 `data-fx="pattern"` 时在 body 和 `.app-main` 绘制固定背景。浮层用 `[data-glass-surface]`，详见[透明材质](../design/surface-materials.md)。
 - 共用效果类：`.theme-hover`（主题 hover 纹理：Button / SelectButton 触发器 / 未激活顶栏 tab / 菜单项）、`.tab-close`（tab 关闭：所有主题都无背景/边框/纹理，只保留 X，hover 变亮）、`.theme-hover-accent`（选中项悬停保留底色，叠强调纹理/描边）、`.theme-active`（统一选中态：`accent-muted` 底 + `accent-text` + 1px `accent-border` inset；NavItem 自定义选中态）、`.theme-hover-danger`（危险项悬停红框/点阵）、`.active-bar` / `.selection-bar`、`.surface-raised`、`.card-interactive`、`.image-tile` / `.image-tile-zoom`、`.field-inset`、`.accent-ring`、`.tab-fade-left/right`。
 - 层级：`.field-inset` 用 `--field-*`，平面款：常态 1px 边 + `--field-bg`，不再加内/外阴影；`--inset-*` 只留给轨道/分组这类真正的凹槽，不要把两者混用。
 - 调宽分隔条用 `ResizeHandle`，1px 线两侧各扩展 6px 命中区。侧栏用 px，分屏用 %，`onPreview` 预览，`onChange` 提交。

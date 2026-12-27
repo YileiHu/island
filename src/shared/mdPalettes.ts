@@ -13,13 +13,11 @@
 //   (graphite's sky-blue bold is why its H3 is amber, not blue).
 // - Nothing may collapse into `body`. Body is near-neutral and much lighter
 //   (dark mode) or darker (light mode) than any heading, so the two never share
-//   a lightness band — a tinted body like champagne's cream still leaves every
+//   a lightness band — a tinted body like sage's green still leaves every
 //   heading readable.
 // - `body` is optional: omit it and the note text keeps `--c-primary`. Themes
-//   that want a cast (champagne cream, sage green) declare it. Strength
-//   is deliberately narrow — OKLCH chroma 0.018-0.034 at the theme's own
-//   lightness: below 0.018 nobody sees the cast, above ~0.04 the page starts
-//   reading as tinted paper instead of white.
+//   that want a cast declare it. Most use OKLCH chroma 0.018-0.034;
+//   champagne keeps a subtler warmth so gold stands out on bold text.
 // - H4-H6 are not authored here; the stylesheet derives them from H1-H3 by
 //   mixing toward the body colour, because they are rarely used.
 
@@ -39,16 +37,14 @@ export type ThemeMdPalette =
   | { light: MdPalette; dark?: MdPalette };
 
 export const MD_PALETTES: Record<string, ThemeMdPalette> = {
-  // Cream body is the point of the theme; bold deepens the gold so it still
-  // separates from the paper.
   champagne: {
     dark: {
-      h1: "#bd8d9c", h2: "#93a883", h3: "#8b9bb8", bold: "#deb978",
-      body: "#f0e3cb",
+      h1: "#b39abb", h2: "#93a883", h3: "#8b9bb8", bold: "#d6b281",
+      body: "#eae5df",
     },
     light: {
-      h1: "#85566a", h2: "#5b7248", h3: "#52657f", bold: "#805a21",
-      body: "#2e251b",
+      h1: "#77546f", h2: "#5b7248", h3: "#52657f", bold: "#795936",
+      body: "#292522",
     },
   },
   sage: {
@@ -63,14 +59,14 @@ export const MD_PALETTES: Record<string, ThemeMdPalette> = {
   },
   "mist-isle": {
     dark: {
-      h1: oklchToHex(0.76, 0.06, 178), h2: oklchToHex(0.73, 0.055, 298),
-      h3: oklchToHex(0.71, 0.065, 55), bold: oklchToHex(0.8, 0.079, 234),
-      body: oklchToHex(0.9, 0.02, 230),
+      h1: oklchToHex(0.77, 0.074, 82), h2: oklchToHex(0.73, 0.056, 212),
+      h3: oklchToHex(0.71, 0.054, 355), bold: oklchToHex(0.8, 0.085, 268),
+      body: oklchToHex(0.91, 0.018, 268),
     },
     light: {
-      h1: oklchToHex(0.39, 0.06, 178), h2: oklchToHex(0.43, 0.055, 298),
-      h3: oklchToHex(0.46, 0.065, 55), bold: oklchToHex(0.44, 0.085, 234),
-      body: oklchToHex(0.26, 0.022, 230),
+      h1: oklchToHex(0.4, 0.072, 82), h2: oklchToHex(0.43, 0.063, 212),
+      h3: oklchToHex(0.46, 0.055, 355), bold: oklchToHex(0.42, 0.108, 268),
+      body: oklchToHex(0.25, 0.022, 268),
     },
   },
   // Neutral theme: the accent carries no hue, so bold borrows the sky blue it

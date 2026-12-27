@@ -6,7 +6,7 @@ import { contextMenuClass } from "./components/ContextMenu";
 import { MenuRows, type MenuItem } from "./components/MenuRows";
 import { navigateMenu } from "./components/DropdownMenu";
 import { LangProvider, useT } from "./i18n";
-import { ThemeProvider } from "./theme/ThemeProvider";
+import { StandaloneThemeProvider } from "./theme/ThemeProvider";
 import type { TrayAction, TrayProgress } from "./shared/models";
 import "./index.css";
 
@@ -58,6 +58,6 @@ function TrayMenu({ progress }: { progress: TrayProgress | null }) {
 
 void window.desktop.trayProgress().catch(() => null).then(progress => {
   createRoot(document.getElementById("root")!).render(
-    <ThemeProvider><LangProvider><TrayMenu progress={progress} /></LangProvider></ThemeProvider>,
+    <StandaloneThemeProvider><LangProvider><TrayMenu progress={progress} /></LangProvider></StandaloneThemeProvider>,
   );
 });

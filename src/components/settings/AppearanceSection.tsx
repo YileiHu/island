@@ -33,22 +33,6 @@ export default function AppearanceSection() {
           />
         </SettingRow>
 
-        <SettingRow label={t["settings.motion"]} description={t["settings.motionDesc"]}>
-          <Select
-            value={values.motion}
-            options={[
-              { value: "system", label: t["settings.modeSystem"] },
-              { value: "on", label: t["settings.motionOn"] },
-              { value: "off", label: t["settings.motionOff"] },
-            ]}
-            onChange={(v) => set("motion", v as typeof values.motion)}
-          />
-        </SettingRow>
-
-        <SettingRow label={t["settings.transparency"]} description={t["settings.transparencyDesc"]}>
-          <Toggle checked={values.transparency_effects} onChange={(v) => set("transparency_effects", v)} />
-        </SettingRow>
-
         <SettingBlock label={(
           <span className="flex flex-wrap items-baseline justify-between gap-2">
             {t["settings.themeGrid"]}
@@ -64,6 +48,39 @@ export default function AppearanceSection() {
             ariaLabel={t["settings.themeGrid"]}
           />
         </SettingBlock>
+      </div>
+
+      <div className="mt-10">
+        <SectionHeader title={t["settings.visualEffects"]} />
+      </div>
+      <div className="space-y-3">
+        <SettingRow label={t["settings.decoration"]} description={t["settings.decorationDesc"]}>
+          <Select
+            value={values.background_decoration}
+            options={[
+              { value: "off", label: t["settings.motionOff"] },
+              { value: "soft", label: t["settings.decorationSoft"] },
+              { value: "standard", label: t["settings.decorationStandard"] },
+            ]}
+            onChange={(v) => set("background_decoration", v as typeof values.background_decoration)}
+          />
+        </SettingRow>
+
+        <SettingRow label={t["settings.motion"]} description={t["settings.motionDesc"]}>
+          <Select
+            value={values.motion}
+            options={[
+              { value: "system", label: t["settings.modeSystem"] },
+              { value: "on", label: t["settings.motionOn"] },
+              { value: "off", label: t["settings.motionOff"] },
+            ]}
+            onChange={(v) => set("motion", v as typeof values.motion)}
+          />
+        </SettingRow>
+
+        <SettingRow label={t["settings.transparency"]} description={t["settings.transparencyDesc"]}>
+          <Toggle checked={values.transparency_effects} onChange={(v) => set("transparency_effects", v)} />
+        </SettingRow>
       </div>
 
       <div className="mt-10">
@@ -115,9 +132,12 @@ export default function AppearanceSection() {
         <SettingRow label={t["settings.showFrontmatter"]} description={t["settings.showFrontmatterDesc"]}>
           <Toggle checked={values.show_frontmatter} onChange={(v) => set("show_frontmatter", v)} />
         </SettingRow>
-
-        <NoteColors />
       </div>
+
+      <div className="mt-10">
+        <SectionHeader title={t["settings.readingColors"]} />
+      </div>
+      <NoteColors />
     </section>
   );
 }

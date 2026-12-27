@@ -178,7 +178,7 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
                     isDisabled
                       ? "cursor-not-allowed text-faint opacity-40"
                       : isSelected
-                        ? "bg-[var(--accent)] font-medium text-[var(--on-accent)]"
+                        ? "bg-accent font-medium text-on-accent"
                         : isToday
                           ? "relative text-[var(--accent-text)] hover:bg-[var(--accent-muted)] after:absolute after:bottom-0.5 after:size-1 after:rounded-full after:bg-current"
                           : outsideMonth
@@ -210,9 +210,9 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
                 }}
                 className={`flex h-9 items-center justify-center rounded-control text-control tabular-nums transition-colors ${
                   isSelected
-                    ? "bg-[var(--accent)] font-medium text-[var(--on-accent)]"
+                    ? "bg-accent font-medium text-on-accent"
                     : isCurrent
-                      ? "bg-[var(--accent-muted)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--on-accent)]"
+                      ? "bg-[var(--accent-muted)] text-[var(--accent-text)] hover:bg-accent hover:text-on-accent"
                       : "text-secondary hover:bg-[var(--accent-muted)] hover:text-primary"
                 }`}
               >
@@ -239,9 +239,9 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
                 }}
                 className={`flex h-9 items-center justify-center rounded-control text-control tabular-nums transition-colors ${
                   isSelected
-                    ? "bg-[var(--accent)] font-medium text-[var(--on-accent)]"
+                    ? "bg-accent font-medium text-on-accent"
                     : isCurrent
-                      ? "bg-[var(--accent-muted)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--on-accent)]"
+                      ? "bg-[var(--accent-muted)] text-[var(--accent-text)] hover:bg-accent hover:text-on-accent"
                       : "text-secondary hover:bg-[var(--accent-muted)] hover:text-primary"
                 }`}
               >

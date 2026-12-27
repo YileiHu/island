@@ -36,7 +36,6 @@ import { useGlobalShortcuts } from "./lib/useShortcuts";
 import { dismissSplash } from "./lib/motion";
 import { useVaultLock } from "./lib/vaultLock";
 import { useSettings } from "./lib/settings";
-import { ToastProvider } from "./lib/toast";
 import { useT } from "./i18n";
 import { tabBehavior } from "./lib/workspace/tabRegistry";
 import { useTabDrop } from "./lib/workspace/useTabDrop";
@@ -366,78 +365,76 @@ export default function App() {
 
   return (
     <ErrorBoundary onError={dismissSplash}>
-      <ToastProvider>
-        <LibraryDataProvider vaults={vaults}>
-          <div
-            className="h-screen flex flex-col app-shell overflow-hidden text-primary select-none"
-            style={frame.maximized || frame.fullScreen ? undefined : { borderRadius: "var(--radius-control)", boxShadow: "0 0 0 1px var(--window-ring)" }}
-          >
-            <ObjectProvider active={moduleActive === "growth"} showProperties={setProperties}>
-              <LibraryDragScope>
-                <div className="flex min-h-0 flex-1">
-                  <AppSidebar header={sidebarHeader} section={activeSection} />
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <header
-                      className="relative z-20 flex items-center h-11 app-header shrink-0"
-                      style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
-                    >
-                      {sidebarCollapsed && (
-                        <nav
-                          className="flex shrink-0 items-center gap-1 pl-2"
-                          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-                        >
-                          {sidebarToggle}
-                        </nav>
-                      )}
-                      <TabStrip
-                        variant="chrome"
-                        items={tabItems}
-                        activeId={state.activeId}
-                        closeLabel={t["workspace.closeTab"]}
-                        onSelect={activateDoc}
-                        onClose={closeDoc}
-                        externalDrop={tabDrop.externalDrop}
-                        onReorder={workspace.reorderDocs}
-                        onTabContextMenu={handleTabContextMenu}
-                        rightActions={<TitleBarActions maximized={frame.maximized} openSearch={openSearch} unreadChanges={unreadChanges} />}
-                      />
-                    </header>
-
-                    <AppToolbar
-                      scopeKey={toolbarScope}
-                      fallback={fallbackToolbar}
+      <LibraryDataProvider vaults={vaults}>
+        <div
+          className="h-screen flex flex-col app-shell overflow-hidden text-primary select-none"
+          style={frame.maximized || frame.fullScreen ? undefined : { borderRadius: "var(--radius-control)", boxShadow: "0 0 0 1px var(--window-ring)" }}
+        >
+          <ObjectProvider active={moduleActive === "growth"} showProperties={setProperties}>
+            <LibraryDragScope>
+              <div className="flex min-h-0 flex-1">
+                <AppSidebar header={sidebarHeader} section={activeSection} />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <header
+                    className="relative z-20 flex items-center h-11 app-header shrink-0"
+                    style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
+                  >
+                    {sidebarCollapsed && (
+                      <nav
+                        className="flex shrink-0 items-center gap-1 pl-2"
+                        style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+                      >
+                        {sidebarToggle}
+                      </nav>
+                    )}
+                    <TabStrip
+                      variant="chrome"
+                      items={tabItems}
+                      activeId={state.activeId}
+                      closeLabel={t["workspace.closeTab"]}
+                      onSelect={activateDoc}
+                      onClose={closeDoc}
+                      externalDrop={tabDrop.externalDrop}
+                      onReorder={workspace.reorderDocs}
+                      onTabContextMenu={handleTabContextMenu}
+                      rightActions={<TitleBarActions maximized={frame.maximized} openSearch={openSearch} unreadChanges={unreadChanges} />}
                     />
+                  </header>
 
-                    <main ref={tabDrop.area} className="flex-1 overflow-hidden relative app-main">
-                      <div key="growth" data-module-page="growth" inert={moduleActive !== "growth"} style={paneStyle(moduleActive === "growth", "module-pane")}>
-                        <GrowthView active={moduleActive === "growth"} />
-                      </div>
-                      <div key="library" data-module-page="library" inert={moduleActive !== "library"} style={paneStyle(moduleActive === "library", "module-pane")} className={moduleActive === "library" ? "motion-page" : ""}>
-                        <LibraryView />
-                      </div>
-                      <div key="workspace" style={paneStyle(workspaceActive, "module-pane")}>
-                        <DocumentWorkspace tabPanes={tabPanes} active={workspaceActive} />
-                      </div>
-                      {tabDrop.preview && (
-                        <div
-                          aria-hidden
-                          className="pointer-events-none absolute inset-y-0 z-50 rounded-control border-2 border-accent bg-accent/10"
-                          style={tabDrop.preview === "left"
-                            ? { left: 0, width: state.splitRatio * 100 + "%" }
-                            : { right: 0, width: (1 - state.splitRatio) * 100 + "%" }}
-                        />
-                      )}
-                    </main>
-                  </div>
+                  <AppToolbar
+                    scopeKey={toolbarScope}
+                    fallback={fallbackToolbar}
+                  />
+
+                  <main ref={tabDrop.area} className="flex-1 overflow-hidden relative app-main">
+                    <div key="growth" data-module-page="growth" inert={moduleActive !== "growth"} style={paneStyle(moduleActive === "growth", "module-pane")}>
+                      <GrowthView active={moduleActive === "growth"} />
+                    </div>
+                    <div key="library" data-module-page="library" inert={moduleActive !== "library"} style={paneStyle(moduleActive === "library", "module-pane")} className={moduleActive === "library" ? "motion-page" : ""}>
+                      <LibraryView />
+                    </div>
+                    <div key="workspace" style={paneStyle(workspaceActive, "module-pane")}>
+                      <DocumentWorkspace tabPanes={tabPanes} active={workspaceActive} />
+                    </div>
+                    {tabDrop.preview && (
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute inset-y-0 z-50 rounded-control border-2 border-accent bg-accent/10"
+                        style={tabDrop.preview === "left"
+                          ? { left: 0, width: state.splitRatio * 100 + "%" }
+                          : { right: 0, width: (1 - state.splitRatio) * 100 + "%" }}
+                      />
+                    )}
+                  </main>
                 </div>
-              </LibraryDragScope>
-              <ObjectPickerModal open={searchOpen} close={() => setSearchOpen(false)}
-                title={t["global.title"]} keys={t["global.keys"]} />
-              {properties && <ResourceProperties key={JSON.stringify(properties)} target={properties} close={dismissProperties} />}
-            </ObjectProvider>
-          </div>
-        </LibraryDataProvider>
-      </ToastProvider>
+              </div>
+            </LibraryDragScope>
+            <ObjectPickerModal open={searchOpen} close={() => setSearchOpen(false)}
+              title={t["global.title"]} keys={t["global.keys"]} />
+            {properties && <ResourceProperties key={JSON.stringify(properties)} target={properties} close={dismissProperties} />}
+          </ObjectProvider>
+        </div>
+      </LibraryDataProvider>
     </ErrorBoundary>
   );
 }

@@ -38,13 +38,13 @@ function ThemeOption({ theme, label, title, active, onSelect }: OptionProps) {
         style={{ backgroundColor: `rgb(${surfaces.base})` }}
       >
         <span className="w-2.5 pt-1.5" style={{ backgroundColor: `rgb(${chrome.surface})` }}>
-          <span className="block h-1" style={{ background: themeAccentFill(theme) }} />
+          <span className="block h-1" style={{ backgroundColor: theme.accent }} />
         </span>
         <span className="flex flex-1 flex-col gap-0.5 p-1">
           <span className="h-0.5 w-2/3" style={{ backgroundColor: `rgb(${surfaces.primary})` }} />
           <span className="h-0.5" style={{ backgroundColor: `rgb(${surfaces.secondary})` }} />
           <span className="mt-auto flex h-2 items-center pl-0.5" style={{ backgroundColor: `rgb(${surfaces.surface})` }}>
-            <span className="h-1 w-2 rounded-sm" style={{ background: themeAccentFill(theme) }} />
+            <span className="h-1 w-4 rounded-sm" style={{ background: themeAccentFill(theme) }} />
           </span>
         </span>
       </span>

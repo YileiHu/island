@@ -11,7 +11,9 @@ import {
 } from "../shared/themes";
 import { rgbTriplet } from "../shared/themeColor";
 import { FX_VAR_KEYS, renderThemeFx } from "../shared/themeEffects";
-import { decodeSetting, type ColorMode } from "../shared/settings";
+import type { DecorationLevel } from "../shared/models";
+import type { ColorMode } from "../shared/settings";
+import { startupPreferences, useSettings } from "../lib/settings";
 
 const ThemeContext = createContext<{
   theme: ThemeDef;
@@ -46,6 +48,7 @@ function applyAppearance(appearance: ResolvedAppearance): void {
   const { theme, variant, mode } = appearance;
   const root = document.documentElement;
   root.style.setProperty("--accent", theme.accent);
+  root.style.setProperty("--on-accent", rgbTriplet(variant.onAccent));
   root.style.setProperty("--accent-hover", variant.primaryHover);
   root.style.setProperty("--accent-muted", variant.primaryMuted);
   root.style.setProperty("--accent-text", variant.primaryText);
@@ -57,6 +60,7 @@ function applyAppearance(appearance: ResolvedAppearance): void {
   // accent so a consumer never has to branch on the theme.
   const accent2 = theme.accent2 ?? theme.accent;
   root.style.setProperty("--accent-2", accent2);
+  root.style.setProperty("--accent-2-text", variant.accent2Text);
   root.style.setProperty("--accent-2-rgb", rgbTriplet(accent2));
   // Emphasis colour for diary markers and data-viz reference lines.
   root.style.setProperty("--emphasis", theme.emphasis);
@@ -73,21 +77,17 @@ function applyAppearance(appearance: ResolvedAppearance): void {
   root.style.setProperty("--radius-card", `${theme.radius.card}px`);
   root.style.setProperty("--radius-pill", `${theme.radius.pill}px`);
   root.style.setProperty("--radius-segment", `${theme.radius.segment}px`);
-  // Decoration layer: always clear first so switching back to a flat theme
-  // removes every pattern/glow/blur the previous one left inline.
-  for (const key of FX_VAR_KEYS) root.style.removeProperty(key);
-  const fx = renderThemeFx(theme.fx, theme.accent, mode);
-  for (const [key, value] of Object.entries(fx.vars)) root.style.setProperty(key, value);
-  if (fx.pattern) root.dataset.fx = "pattern";
-  else delete root.dataset.fx;
-  if (fx.photo) root.dataset.fxPattern = "photo";
-  else delete root.dataset.fxPattern;
-  if (fx.blur) root.dataset.fxBlur = "on";
-  else delete root.dataset.fxBlur;
-  if (theme.fx?.hover) root.dataset.themeHover = "on";
-  else delete root.dataset.themeHover;
-  if (theme.fx?.focus) root.dataset.focusFx = "on";
-  else delete root.dataset.focusFx;
+  const { chrome, blur } = theme.material;
+  if (chrome === "neutral") root.style.setProperty("--chrome-tint", "rgb(var(--c-muted))");
+  else if (chrome === "duotone") root.style.setProperty("--chrome-tint", "color-mix(in srgb, var(--accent) 75%, var(--accent-2))");
+  else root.style.removeProperty("--chrome-tint");
+  if (blur !== undefined) {
+    root.style.setProperty("--fx-blur", String(blur) + "px");
+    root.dataset.fxBlur = "on";
+  } else {
+    root.style.removeProperty("--fx-blur");
+    delete root.dataset.fxBlur;
+  }
   // Note heading/bold colours. Always written (and cleared when the theme has
   // no palette) so the stylesheet can switch between these and the user's
   // fixed values with a single data attribute.
@@ -107,9 +107,65 @@ function applyAppearance(appearance: ResolvedAppearance): void {
   root.style.colorScheme = mode;
 }
 
+function applyDecoration({ theme, mode }: ResolvedAppearance, level: DecorationLevel) {
+  const root = document.documentElement;
+  root.dataset.decoration = level;
+  for (const key of FX_VAR_KEYS) root.style.removeProperty(key);
+  const fx = renderThemeFx(theme.fx, theme.accent, mode, level);
+  for (const [key, value] of Object.entries(fx.vars)) root.style.setProperty(key, value);
+  if (fx.pattern) root.dataset.fx = "pattern";
+  else delete root.dataset.fx;
+  if (fx.photo) root.dataset.fxPattern = "photo";
+  else delete root.dataset.fxPattern;
+  if (theme.fx?.hover) root.dataset.themeHover = "on";
+  else delete root.dataset.themeHover;
+  if (theme.fx?.focus) root.dataset.focusFx = "on";
+  else delete root.dataset.focusFx;
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [themeId, setThemeIdState] = useState(() => decodeSetting("theme", document.documentElement.dataset.theme ?? null));
-  const [mode, setModeState] = useState<ColorMode>(() => decodeSetting("color_mode", document.documentElement.dataset.scheme ?? null));
+  const { values, set } = useSettings();
+  const changeTheme = useCallback((id: string) => set("theme", id), [set]);
+  const changeMode = useCallback((mode: ColorMode) => set("color_mode", mode), [set]);
+  return (
+    <ThemeRuntime
+      themeId={values.theme}
+      mode={values.color_mode}
+      decoration={values.background_decoration}
+      changeTheme={changeTheme}
+      changeMode={changeMode}
+    >
+      {children}
+    </ThemeRuntime>
+  );
+}
+
+// Tray and control gallery have no workspace settings. Keep their changes local.
+export function StandaloneThemeProvider({ children }: { children: ReactNode }) {
+  const [initial] = useState(startupPreferences);
+  const [themeId, changeTheme] = useState(initial.theme);
+  const [mode, changeMode] = useState(initial.color_mode);
+  return (
+    <ThemeRuntime
+      themeId={themeId}
+      mode={mode}
+      decoration={initial.background_decoration}
+      changeTheme={changeTheme}
+      changeMode={changeMode}
+    >
+      {children}
+    </ThemeRuntime>
+  );
+}
+
+function ThemeRuntime({ children, themeId, mode, decoration, changeTheme, changeMode }: {
+  children: ReactNode;
+  themeId: string;
+  mode: ColorMode;
+  decoration: DecorationLevel;
+  changeTheme: (id: string) => void;
+  changeMode: (mode: ColorMode) => void;
+}) {
   const [systemDark, setSystemDark] = useState(
     () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true,
   );
@@ -131,23 +187,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useLayoutEffect(() => {
     applyAppearance(appearance);
+  }, [appearance]);
+
+  useLayoutEffect(() => {
+    applyDecoration(appearance, decoration);
     document.documentElement.dataset.scheme = mode;
     try {
-      sessionStorage.setItem("island_appearance", JSON.stringify(startupPalette(appearance, mode)));
+      sessionStorage.setItem("island_appearance", JSON.stringify(startupPalette(appearance, mode, decoration)));
     } catch { /* the current window still has its native startup palette */ }
-  }, [appearance, mode]);
+  }, [appearance, mode, decoration]);
 
   const transition = useViewTransition();
   const setTheme = useCallback((id: string) => {
     if (!themes.some((t) => t.id === id)) return;
-    transition("theme", () => setThemeIdState(id));
-    void window.desktop.setSetting("theme", id);
-  }, [transition]);
+    transition("theme", () => changeTheme(id));
+  }, [transition, changeTheme]);
 
   const setMode = useCallback((next: ColorMode) => {
-    transition("theme", () => setModeState(next));
-    void window.desktop.setSetting("color_mode", next);
-  }, [transition]);
+    transition("theme", () => changeMode(next));
+  }, [transition, changeMode]);
 
   const theme = appearance.theme;
   const value = useMemo(

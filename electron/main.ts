@@ -514,7 +514,7 @@ function resolveNativeAppearance() {
 }
 
 function appearanceArgument(appearance: ReturnType<typeof resolveNativeAppearance>) {
-  const snapshot = startupPalette(appearance, appearance.scheme);
+  const snapshot = startupPalette(appearance, appearance.scheme, readAppSetting("background_decoration"));
   return "--island-appearance=" + encodeURIComponent(JSON.stringify(snapshot));
 }
 

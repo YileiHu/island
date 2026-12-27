@@ -37,6 +37,9 @@
      accent (ThemeProvider overwrites both whenever accent2 is defined). */
   --accent-2: #71717a;
   --accent-2-rgb: 113 113 122;
+  --accent-2-text: var(--accent-text);
+  --accent-2-muted: rgb(var(--accent-2-rgb) / 0.13);
+  --accent-2-border: rgb(var(--accent-2-rgb) / 0.65);
   /* Diary markers and data-viz emphasis colour; defaults to the accent. */
   --emphasis: #38bdf8;
   /* Readable version of the emphasis colour for chart strokes/labels. */
@@ -158,6 +161,8 @@
 }
 
 [data-mode="light"] {
+  --accent-2-muted: rgb(var(--accent-2-rgb) / 0.09);
+  --accent-2-border: rgb(var(--accent-2-rgb) / 0.58);
   /* Light surface defaults (= lightSurfaces) so the very first paint is
      already light, before ThemeProvider applies the theme variant */
   --c-base: 246 246 247;
@@ -1098,7 +1103,7 @@ body {
   line-height: 1lh;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  color: var(--accent-2);
+  color: var(--accent-2-text);
 }
 
 /* Todo: the native checkbox keeps its semantics (clickable, focusable, read by
@@ -1141,7 +1146,7 @@ body {
   position: absolute;
   inline-size: 13px;
   block-size: 13px;
-  background-color: var(--accent-text);
+  background-color: rgb(var(--on-accent));
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E") center / 9px no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E") center / 9px no-repeat;
   opacity: 0;
@@ -1156,7 +1161,7 @@ body {
    still be readable after its checkboxes are ticked. */
 .markdown-preview li.task-list-item:has(input:checked) > label { color: rgb(var(--c-muted)); }
 .markdown-preview blockquote {
-  border-left: 3px solid var(--accent-border);
+  border-left: 3px solid var(--accent-2-border);
   padding: 0 0 0 0.9em;
   margin: 1lh 0;
   color: rgb(var(--c-secondary));
@@ -1265,8 +1270,11 @@ body {
 [data-mode="light"] .markdown-preview tbody tr:hover { background: rgb(var(--c-tint) / 0.04); }
 .markdown-preview hr {
   border: none;
-  border-top: 1px solid rgb(var(--c-strong));
   margin: 1.2em 0;
+}
+.markdown-preview hr,
+.cm-md-divider::after {
+  border-top: 1px solid color-mix(in srgb, var(--accent-2) 32%, rgb(var(--c-strong)));
 }
 .markdown-preview img { max-width: 100%; border-radius: 8px; }
 /* Images alone on their own line are centered; inline images stay in text flow.
@@ -1721,10 +1729,10 @@ body {
   font-size: 0.85em;
 }
 .cm-editor .cm-line.cm-md-blockquote {
-  border-left: 3px solid var(--accent-border);
+  border-left: 3px solid var(--accent-2-border);
   padding-inline-start: calc((0.9em + 3px) * var(--md-quote-depth) - 3px);
   background-image: repeating-linear-gradient(to right,
-    transparent 0 0.9em, var(--accent-border) 0.9em calc(0.9em + 3px));
+    transparent 0 0.9em, var(--accent-2-border) 0.9em calc(0.9em + 3px));
   background-size: calc((0.9em + 3px) * (var(--md-quote-depth) - 1)) 100%;
   background-repeat: no-repeat;
   color: rgb(var(--c-secondary));
@@ -1765,7 +1773,7 @@ body {
   line-height: 1lh;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  color: var(--accent-2);
+  color: var(--accent-2-text);
 }
 /* Todo box in the editor: same slot, same drawing as the reading view. Flex
    centring instead of an `lh` offset — the box and the tick then share one
@@ -1794,7 +1802,6 @@ body {
   content: "";
   position: absolute;
   inset: 50% 0 auto;
-  border-top: 1px solid rgb(var(--c-strong));
   pointer-events: none;
 }
 /* Match the reading view's body colour (theme cast / pinned md colour), not

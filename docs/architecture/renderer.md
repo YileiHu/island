@@ -17,27 +17,28 @@
 独立启动窗口由 `DataRootStartup` 负责新建或打开数据目录。此时无法读取库内主题，默认主题跟随系统明暗。已登记目录失联时显示原路径，只能重试、重新定位同一数据集或退出。业务窗口读取语言及库根后再挂载。
 
 ```
-ThemeProvider
-└ LangProvider
+LangProvider
+└ ToastProvider
   └ SettingsProvider
-    └ ToolbarProvider
-      └ PdfDocumentsProvider
-        └ VaultLockProvider
-          └ WorkspaceProvider
-            └ ContextMenuProvider
-              └ App
+    └ ThemeProvider
+      └ ToolbarProvider
+        └ PdfDocumentsProvider
+          └ VaultLockProvider
+            └ WorkspaceProvider
+              └ ContextMenuProvider
+                └ App
 ```
 
 `App` 内部再挂：
 
 ```
 LibraryDataProvider
-└ ToastProvider
-  └ ObjectProvider（全局搜索、业务弹窗、对象关系）
-    └ LibraryDragScope（常驻导航、顶栏、工具栏、模块页、工作区）
+└ ObjectProvider（全局搜索、业务弹窗、对象关系）
+  └ LibraryDragScope（常驻导航、顶栏、工具栏、模块页、工作区）
 ```
 
-- `SettingsProvider` 启动时 `getAllSettings()` 一次性载入并解码；`set()` 立即更新内存、异步写回，失败不回滚（下次编辑重试）。
+- `SettingsProvider` 启动时 `getAllSettings()` 一次性载入并解码；`set()` 立即更新内存、异步写回，主题和模式失败时独立回滚到已确认值并提示，其他设置保留内存值。
+- 主窗口 `ThemeProvider` 从设置派生外观，首次渲染沿用启动快照。托盘和控件展示页使用独立的 `StandaloneThemeProvider`，详见[主题作者模型](../design/theme-authoring.md)。
 - `VaultLockProvider` 只维护日记状态和解锁弹窗。锁定时清除预览并关闭日记标签。
 - `LibraryRef` 使用笔记库 ID 或固定模块。文件标签键由库 ID 和相对路径生成，编辑器仍使用当前设备解析的路径。
 - `WorkspaceProvider` 负责标签/分屏/当前模块/资料库的单一状态源；`workspace_v3` 保存完整现场（标签、激活文档、分屏、模块、资料库），冷启动取非系统标签、资料库与分屏比例，托盘重建窗口时取全部。
@@ -62,7 +63,7 @@ LibraryDataProvider
 ```
 
 - 主窗口等到 `ready-to-show` 再显示。Vite 将 `SplashScreen` 和动画样式预渲染进 `index.html`，在 React 根节点外显示。主窗口和托盘菜单从 preload 继承原生窗口的主题和明暗模式，React 首次渲染直接使用该配色。启动页读取 ui_lang，工作区提交 `hydrated` 后淡出，恢复失败时也会移除。托盘唤回已有窗口时不重播。
-- `IslandHorizon` 只出现在启动页与全局侧栏的剩余空间。插画从当前主题取色，不参与交互。
+- `IslandHorizon` 只出现在启动页与全局侧栏的剩余空间。近景用主色，远山与水波用副色，光源用重点色，首帧与运行时共用[主题快照](../design/theme-authoring.md)。
 - 模块、文档和弹窗等待用 `TideLoader`。与 Showcase 共用 `Tide` 和 `useTidePhase`，150 ms 显示波纹、500 ms 显示操作说明、3 秒与 8 秒更新提示，实际加载完成即卸载。`useDelayedLoading` 复用首档 150 ms，供资料库和养成首载骨架屏使用。笔记库和 PDF 库已有内容时，后台扫描只展示延迟出现的 `RefreshBar`，旧数据保持可见。
 - [动效规范与手测](../guides/motion.md)。Vite 内联 motionBoot，SettingsProvider 同步 motion 设置，主窗口、托盘菜单、Showcase 共用 data-motion。CSS 与 Tailwind 经 PostCSS 读取同一偏好，JS 通过 motion.ts 与 useReducedMotion 读取。
 - src/styles/motion.css 定义时长、缓动和 motion-*。useViewTransition 管模块与主题快照，animateViewEntrance 管局部切换。useAnimatedMount 退场默认 press，Collapse 可按 base 收起后卸载。短列表用 FlipList，跨组任务由同一个 useFlip 计算位移。虚拟列表用 useListOrderMotion 处理同组排序，拖拽位移归 dnd-kit 管理。

@@ -87,11 +87,11 @@ export default function GrowthSeasonRankCard({
               />
             </div>
             <div className="mt-2 flex w-full items-center justify-center gap-2">
-              <DiamondRule />
+              <DiamondRule inheritColor />
               <DisplayTitle as="span" tier="s" glowColor={palette.tint} className="tracking-wide">
                 {tier}
               </DisplayTitle>
-              <DiamondRule mirror />
+              <DiamondRule inheritColor mirror />
             </div>
             <GrowthSeasonStars star={prestige.star} color={palette.name} size={13} className="mt-1.5" />
           </div>

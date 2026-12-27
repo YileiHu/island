@@ -95,9 +95,9 @@ function SeasonTileFrame({
         }`}
         style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY, color: accent }}
       >
-        <DiamondRule />
+        <DiamondRule inheritColor />
         <span className="min-w-0 truncate">{code}</span>
-        <DiamondRule mirror />
+        <DiamondRule inheritColor mirror />
       </span>
       <span
         className={`${BADGE_BOX} pointer-events-none`}

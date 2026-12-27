@@ -172,7 +172,7 @@
 | [resizeSeparator.ts](../../src/lib/resizeSeparator.ts) | `resizeSeparator` |
 | [resourceName.ts](../../src/lib/resourceName.ts) | `invalidResourceName`, `mediaStem`, `propertyErrorKey` |
 | [selectionEdge.ts](../../src/lib/selectionEdge.ts) | `SelectionEdge`, `selectionEdgeAt` |
-| [settings.tsx](../../src/lib/settings.tsx) | `SettingsProvider`, `useSettings` |
+| [settings.tsx](../../src/lib/settings.tsx) | `SettingsProvider`, `startupPreferences`, `useSettings` |
 | [settingsNavigation.ts](../../src/lib/settingsNavigation.ts) | `SETTINGS_CATEGORIES`, `SETTINGS_LABELS`, `SettingsCategory`, `SettingsTarget`, `isSettingsCategory` |
 | [sidebarState.ts](../../src/lib/sidebarState.ts) | `changeSidebar`, `setSidebarCollapsed`, `sidebarRow`, `toggleSidebarCollapsed`, `useSidebarAction`, `useSidebarCollapsed` |
 | [sortableInsertion.ts](../../src/lib/sortableInsertion.ts) | `sortableInsertion` |
@@ -283,7 +283,7 @@
 ## CSS 变量（`src/index.css` + `src/styles/motion.css`，值随主题/模式变化）
 
 - 表面 / 文字 / 线：`--c-base` `--c-card` `--c-chrome-base` `--c-chrome-elevated` `--c-chrome-faint` `--c-chrome-hover` `--c-chrome-line` `--c-chrome-muted` `--c-chrome-overlay` `--c-chrome-primary` `--c-chrome-secondary` `--c-chrome-strong` `--c-chrome-surface` `--c-chrome-tertiary` `--c-chrome-tint` `--c-elevated` `--c-faint` `--c-hover` `--c-line` `--c-muted` `--c-overlay` `--c-primary` `--c-secondary` `--c-strong` `--c-surface` `--c-tertiary` `--c-tint`
-- 强调色：`--accent` `--accent-2` `--accent-2-rgb` `--accent-border` `--accent-hover` `--accent-muted` `--accent-rgb` `--accent-text`
+- 强调色：`--accent` `--accent-2` `--accent-2-border` `--accent-2-muted` `--accent-2-rgb` `--accent-2-text` `--accent-border` `--accent-hover` `--accent-muted` `--accent-rgb` `--accent-text`
 - 外壳 / 侧栏：`--chrome-bg` `--chrome-flat` `--chrome-tint` `--header-bg` `--header-fade` `--ring-subtle` `--sidebar-base` `--sidebar-bg` `--sidebar-bg-top` `--sidebar-item-active` `--sidebar-item-hover` `--window-ring`
 - 凹槽 / 凸起：`--inset-bg` `--inset-border` `--raised-bg` `--raised-highlight` `--raised-shadow`
 - Markdown / 编辑器：`--md-body` `--md-body-dark` `--md-body-light` `--md-bold` `--md-bold-dark` `--md-bold-light` `--md-code-bg` `--md-code-comment` `--md-code-fg` `--md-code-function` `--md-code-keyword` `--md-code-number` `--md-code-property` `--md-code-string` `--md-h1` `--md-h1-dark` `--md-h1-light` `--md-h2` `--md-h2-dark` `--md-h2-light` `--md-h3` `--md-h3-dark` `--md-h3-light` `--md-h4` `--md-h4-dark` `--md-h4-light` `--md-h5` `--md-h5-dark` `--md-h5-light` `--md-h6` `--md-h6-dark` `--md-h6-light` `--md-list-dot-1` `--md-list-dot-2` `--md-list-dot-3` `--md-list-gap` `--md-list-indent` `--md-mark-bg`

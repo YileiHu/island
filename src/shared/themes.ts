@@ -13,6 +13,7 @@
 // dark/light blocks only to override individual tokens.
 
 import {
+  contrastRatio,
   hexToOklch,
   isHexColor,
   oklchToHex,
@@ -20,8 +21,8 @@ import {
   rgbTriplet,
   shiftLightness,
 } from "./themeColor";
-import type { StartupAppearance } from "./models";
-import { normalizeThemeFx, type ThemeFx } from "./themeEffects";
+import type { DecorationLevel, StartupAppearance } from "./models";
+import { normalizeMaterial, normalizeThemeFx, type ThemeMaterial, type ThemeFx } from "./themeEffects";
 import { MD_PALETTES, type ThemeMdPalette } from "./mdPalettes";
 
 export type ColorModeName = "dark" | "light";
@@ -47,6 +48,8 @@ export interface SurfacePalette {
 }
 
 export interface ThemeVariant {
+  onAccent: string;
+  accent2Text: string;
   primaryHover: string;
   primaryMuted: string;
   primaryText: string;
@@ -80,12 +83,12 @@ export interface ThemeDef {
   nameEn: string;
   /** Accent hex — drives --accent and, when derived, the whole neutral cast. */
   accent: string;
-  /** Contrast colour for selected rows and data-viz reference/uncertainty marks. */
+  /** Independent emphasis for dates, location flashes and beacon light. */
   emphasis: string;
   /** Optional second accent for decorative highlights (see design doc). */
   accent2?: string;
   /**
-   * Draw the settings swatch as a 50/50 accent + accent2 split. Opt-in, not
+   * Draw the settings swatch as a 75/25 accent + accent2 split. Opt-in, not
    * implied by a decorative accent2.
    */
   duotone: boolean;
@@ -97,7 +100,8 @@ export interface ThemeDef {
   modes: readonly ColorModeName[];
   dark?: ThemeVariant;
   light?: ThemeVariant;
-  /** Decoration layer (pattern / glow / blur); absent = flat. */
+  material: ThemeMaterial;
+  /** Artwork and interaction textures. */
   fx?: ThemeFx;
   /** Note heading/bold colours used when md_colors_follow_theme is on. */
   mdPalette?: ThemeMdPalette;
@@ -132,7 +136,7 @@ export interface ThemeSeed {
   /** Contrast colour for selected rows and data-viz accents; defaults to the accent. */
   emphasis?: string;
   accent2?: string;
-  /** Draw the settings swatch as a 50/50 accent + accent2 split; default off. */
+  /** Draw the settings swatch as a 75/25 accent + accent2 split; default off. */
   duotone?: boolean;
   /** Text colour for primary buttons; defaults to the variant primaryText. */
   primaryButtonText?: string;
@@ -144,6 +148,7 @@ export interface ThemeSeed {
   ramp?: ThemeRamp;
   /** Optional dark canvas lightness. The other surfaces follow at fixed intervals. */
   darkBase?: number;
+  material?: ThemeMaterial;
   /** Decoration layer; omitted means a flat theme. */
   fx?: ThemeFx;
   /** Corner radii override; omitted keeps DEFAULT_RADIUS. */
@@ -162,7 +167,7 @@ type RampSteps = {
   strong: number;
 };
 
-// OKLCH lightness ladders. Built-ins share Mist Isle's soft spacing.
+// OKLCH lightness ladders. Built-ins share the soft spacing.
 const DARK_RAMP: Record<ThemeRamp, RampSteps> = {
   soft: { base: 0.175, surface: 0.225, elevated: 0.275, hover: 0.335, line: 0.255, strong: 0.355 },
   normal: { base: 0.14, surface: 0.2, elevated: 0.255, hover: 0.32, line: 0.245, strong: 0.335 },
@@ -195,6 +200,20 @@ function neutralFor(seed: ThemeSeed, mode: ColorModeName): Required<NeutralSeed>
   };
 }
 
+// Ordered markers carry information. Derive an ink of the same hue and
+// check the actual sRGB result after gamut mapping, including chrome overrides.
+function secondaryInk(color: string, dark: boolean, palettes: SurfacePalette[]): string {
+  const backgrounds = palettes.flatMap(({ base, surface, elevated }) =>
+    [base, surface, elevated].map(channelsHex));
+  const { c, h } = hexToOklch(color);
+  for (let i = 0; i <= 50; i++) {
+    const l = dark ? Math.min(1, 0.74 + i / 100) : Math.max(0, 0.48 - i / 100);
+    const ink = oklchToHex(l, c, h);
+    if (backgrounds.every(bg => contrastRatio(ink, bg) >= 4.5)) return ink;
+  }
+  throw new Error("No legible secondary ink for " + color);
+}
+
 function buildVariant(mode: ColorModeName, seed: ThemeSeed): ThemeVariant {
   const { accent, ramp = "soft" } = seed;
   const dark = mode === "dark";
@@ -205,7 +224,7 @@ function buildVariant(mode: ColorModeName, seed: ThemeSeed): ThemeVariant {
   const offset = dark ? (seed.darkBase ?? r.base) - r.base : 0;
   const text = dark ? DARK_TEXT : LIGHT_TEXT;
   const overlay = dark ? "0 0 0" : tone(0.1, 0.5);
-  const { surfaces: page, chrome, ...overrides } = seed[mode] ?? {};
+  const { surfaces: page, chrome, accent2Text, ...overrides } = seed[mode] ?? {};
 
   // Use one neutral hue throughout. In light mode the paper loses chroma
   // as it approaches white, so even the warmest theme has quiet cards.
@@ -234,14 +253,22 @@ function buildVariant(mode: ColorModeName, seed: ThemeSeed): ThemeVariant {
       ? Math.min(0.88, Math.max(0.72, accentL + 0.2))
       : Math.min(0.55, Math.max(0.3, accentL - 0.2));
 
+  // Prefer the theme's own ink when white can't carry small text.
+  const ink = channelsHex(tone(0.15, 0.35));
+  const onAccent = contrastRatio(accent, "#ffffff") >= 4.5 ? "#ffffff"
+    : contrastRatio(accent, ink) >= 4.5 ? ink : "#000000";
+
+  const chromePalette = { ...surfaces, ...chrome };
   return {
+    onAccent,
+    accent2Text: accent2Text ?? secondaryInk(seed.accent2 ?? accent, dark, [surfaces, chromePalette]),
     primaryHover: shiftLightness(accent, mode === "dark" ? -0.05 : -0.06),
     primaryMuted: rgbaFromHex(accent, mode === "dark" ? 0.15 : 0.12),
     primaryText: shiftLightness(accent, textTarget - accentL, 0.9),
     primaryBorder: rgbaFromHex(accent, mode === "dark" ? 0.3 : 0.35),
     ...overrides,
     surfaces,
-    chrome: { ...surfaces, ...chrome },
+    chrome: chromePalette,
   };
 }
 
@@ -250,7 +277,7 @@ export function theme(seed: ThemeSeed): ThemeDef {
     throw new Error(`theme "${seed.id}": darkBase must be between 0.075 and 0.22`);
   }
   if (!isHexColor(seed.accent)) throw new Error(`theme "${seed.id}": invalid accent ${seed.accent}`);
-  if (seed.accent2 && !isHexColor(seed.accent2)) {
+  if (seed.accent2 !== undefined && !isHexColor(seed.accent2)) {
     throw new Error(`theme "${seed.id}": invalid accent2 ${seed.accent2}`);
   }
   if (seed.emphasis && !isHexColor(seed.emphasis)) {
@@ -280,6 +307,7 @@ export function theme(seed: ThemeSeed): ThemeDef {
     primaryButtonText: seed.primaryButtonText,
     primaryButtonHoverText: seed.primaryButtonHoverText,
     modes,
+    material: normalizeMaterial(seed.material),
     fx: normalizeThemeFx(seed.fx),
     mdPalette: MD_PALETTES[seed.id],
     radius: { ...DEFAULT_RADIUS, ...seed.radius },
@@ -289,44 +317,63 @@ export function theme(seed: ThemeSeed): ThemeDef {
   return def;
 }
 
+// Built-in pairs share one quiet upper-right wash, opposite the main artwork.
+// Emphasis remains independently overridable for dates and reference marks.
+function pairedTheme({ wash, ...seed }: ThemeSeed & { accent2: string; wash: number }): ThemeDef {
+  return theme({
+    ...seed,
+    duotone: true,
+    emphasis: seed.emphasis ?? seed.accent2,
+    fx: {
+      ...seed.fx,
+      bloom: seed.fx?.bloom ?? (wash ? { color: seed.accent2, opacity: wash, x: 94, y: 8, size: 62, aspect: 0.9 } : undefined),
+    },
+  });
+}
+
 export const themes: readonly ThemeDef[] = [
-  theme({
+  pairedTheme({
     mode: "both",
     id: "champagne",
+    wash: 0.035,
+    material: { chrome: "duotone" },
     name: "香槟金",
     nameEn: "Champagne",
-    accent: "#c39a54",
-    emphasis: "#49877e",
-    neutral: { hue: 82, chroma: 0.012 },
-    darkBase: 0.188,
+    accent: "#a38765",
+    accent2: "#638885",
+    neutral: { hue: 72, chroma: 0.007 },
+    darkBase: 0.18,
     fx: {
       pattern: { kind: "silk" },
     },
-    dark: { primaryText: "#efd39b" },
-    light: { primaryText: "#72501d" },
+    dark: { primaryText: "#e5d0b2" },
+    light: { primaryText: "#6c5136" },
   }),
-  theme({
+  pairedTheme({
     mode: "both",
     id: "vermilion",
-    name: "弧光",
-    nameEn: "Arc Light",
+    wash: 0.035,
+    name: "脉冲",
+    nameEn: "Pulse",
     accent: "#c65343",
-    emphasis: "#568b87",
+    accent2: "#568b87",
     neutral: { hue: 39, chroma: 0.013 },
     darkBase: 0.181,
     fx: {
-      pattern: { kind: "arcLight" },
+      pattern: { kind: "pulse" },
     },
     dark: { primaryText: "#ffb4a2" },
     light: { primaryText: "#8b3225" },
   }),
-  theme({
+  pairedTheme({
     mode: "both",
     id: "rose",
+    wash: 0.045,
+    material: { chrome: "duotone" },
     name: "绯霞",
     nameEn: "Rosé Dusk",
     accent: "#c47d8d",
-    emphasis: "#60958f",
+    accent2: "#60958f",
     neutral: {
       dark: { hue: 355, chroma: 0.016 },
       light: { hue: 5, chroma: 0.018 },
@@ -338,13 +385,15 @@ export const themes: readonly ThemeDef[] = [
     dark: { primaryText: "#f1bdc8" },
     light: { primaryText: "#803c50" },
   }),
-  theme({
+  pairedTheme({
     mode: "both",
     id: "violet",
+    wash: 0.055,
+    material: { chrome: "duotone" },
     name: "薰衣草",
     nameEn: "Lavender",
     accent: "#907cc4",
-    emphasis: "#bf88ae",
+    accent2: "#bf88ae",
     neutral: { hue: 285, chroma: 0.019 },
     darkBase: 0.178,
     fx: {
@@ -353,13 +402,14 @@ export const themes: readonly ThemeDef[] = [
     dark: { primaryText: "#d4c9f4" },
     light: { primaryText: "#584184" },
   }),
-  theme({
+  pairedTheme({
     mode: "both",
     id: "sage",
+    wash: 0.04,
     name: "鼠尾草",
     nameEn: "Sage",
     accent: "#729e85",
-    emphasis: "#c08060",
+    accent2: "#c08060",
     neutral: { hue: 167, chroma: 0.017 },
     darkBase: 0.183,
     fx: {
@@ -368,28 +418,32 @@ export const themes: readonly ThemeDef[] = [
     dark: { primaryText: "#b8dfc6" },
     light: { primaryText: "#365e49" },
   }),
-  theme({
+  pairedTheme({
     mode: "both",
-    id: "mist-isle",
-    name: "雾岛",
-    nameEn: "Mist Isle",
-    accent: "#568da6",
-    emphasis: "#c18c59",
-    neutral: { hue: 227, chroma: 0.021 },
-    accent2: oklchToHex(0.61, 0.07, 180),
+    id: "mist-isle", // Keep existing selections when upgrading from Mist Isle.
+    wash: 0.035,
+    name: "星图",
+    nameEn: "Celestial Atlas",
+    accent: "#536abd",
+    accent2: "#b79960",
+    emphasis: "#72b4c5",
+    neutral: { hue: 268, chroma: 0.021 },
+    darkBase: 0.178,
     fx: {
-      pattern: { kind: "mist" },
+      pattern: { kind: "atlas" },
     },
-    dark: { primaryText: "#acd9eb" },
-    light: { primaryText: "#305b73" },
+    dark: { primaryText: "#bdcaff" },
+    light: { primaryText: "#344785" },
   }),
-  theme({
+  pairedTheme({
     mode: "both",
     id: "graphite",
+    wash: 0.04,
+    material: { chrome: "duotone" },
     name: "石墨冰",
     nameEn: "Graphite Ice",
     accent: "#75889e",
-    emphasis: "#58add5",
+    accent2: "#58add5",
     neutral: { hue: 248, chroma: 0.014 },
     darkBase: 0.18,
     fx: {
@@ -398,12 +452,15 @@ export const themes: readonly ThemeDef[] = [
     dark: { primaryText: "#c6d7e9" },
     light: { primaryText: "#40546b" },
   }),
-  theme({
+  pairedTheme({
     mode: "both",
     id: "monochrome",
     name: "墨白",
     nameEn: "Monochrome",
     accent: "#757575",
+    accent2: "#909090",
+    emphasis: "#757575",
+    wash: 0,
     neutral: { chroma: 0 },
     fx: {
       pattern: { kind: "dunes" },
@@ -458,7 +515,7 @@ export function resolveAppearance(
   };
 }
 
-function channelsHex(value: string): string {
+export function channelsHex(value: string): string {
   const channels = value
     .split(" ")
     .map((part) => Math.max(0, Math.min(255, Math.round(Number(part)))));
@@ -471,15 +528,16 @@ export function appearanceBaseHex(appearance: ResolvedAppearance): string {
 }
 
 /** Minimal palette for the native-to-renderer handoff and same-window reloads. */
-export function startupPalette({ theme, variant, mode }: ResolvedAppearance, scheme: ModeSetting): StartupAppearance {
+export function startupPalette({ theme, variant, mode }: ResolvedAppearance, scheme: ModeSetting, decoration: DecorationLevel): StartupAppearance {
   return {
-    themeId: theme.id, mode: scheme, resolvedMode: mode,
+    themeId: theme.id, mode: scheme, resolvedMode: mode, decoration,
     colors: {
       "--c-base": variant.surfaces.base,
       "--c-surface": variant.surfaces.surface,
       "--c-primary": variant.surfaces.primary,
       "--c-tertiary": variant.surfaces.tertiary,
       "--accent-text": variant.primaryText,
+      "--accent-2-text": variant.accent2Text,
       "--emphasis": theme.emphasis,
     },
   };
