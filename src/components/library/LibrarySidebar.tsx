@@ -436,7 +436,7 @@ function LibraryBranch({
       {expandable && (
         <Collapse open={open} unmountOnExit>
           <div role="group" aria-label={label} className="relative">
-            <span aria-hidden className="pointer-events-none absolute inset-y-1 left-8 -z-10 w-px bg-line/60" />
+            <span aria-hidden className="pointer-events-none absolute inset-y-1 left-8 -z-10 w-px bg-[var(--stroke-default)]" />
             {!ready ? (isGallery ? gallery.failure : failed) ? (
               <Button variant="ghost" size="xs" onClick={() => isGallery ? gallery.retry() : retry()}>{t["vault.retry"]}</Button>
             ) : <SkeletonRows count={2} /> : (

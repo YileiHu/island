@@ -34,7 +34,7 @@
 | [DashedCard.tsx](../../src/components/DashedCard.tsx) | `DashedCard` |
 | [DataIssueIndicator.tsx](../../src/components/DataIssueIndicator.tsx) | `DataIssueDetails`, `DataIssueIndicator`, `IssueDot`, `IssueHint` |
 | [DateCalendar.tsx](../../src/components/DateCalendar.tsx) | `DateCalendar` |
-| [DateField.tsx](../../src/components/DateField.tsx) | `DateField` |
+| [DateField.tsx](../../src/components/DateField.tsx) | `CalendarPopover`, `DateField` |
 | [DiamondRule.tsx](../../src/components/DiamondRule.tsx) | `ChapterMark`, `DiamondRule` |
 | [DiaryRenameModal.tsx](../../src/components/DiaryRenameModal.tsx) | `DiaryRenameModal` |
 | [DisplayTitle.tsx](../../src/components/DisplayTitle.tsx) | `DisplayTitle` |
@@ -177,7 +177,7 @@
 | [sidebarState.ts](../../src/lib/sidebarState.ts) | `changeSidebar`, `setSidebarCollapsed`, `sidebarRow`, `toggleSidebarCollapsed`, `useSidebarAction`, `useSidebarCollapsed` |
 | [sortableInsertion.ts](../../src/lib/sortableInsertion.ts) | `sortableInsertion` |
 | [standaloneMarkdown.ts](../../src/lib/standaloneMarkdown.ts) | `renderInlineStandaloneMarkdown`, `renderStandaloneMarkdown` |
-| [taskDates.ts](../../src/lib/taskDates.ts) | `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `isTaskActiveOn`, `isTaskOverdue`, `taskDateRange`, `tasksOnDate` |
+| [taskDates.ts](../../src/lib/taskDates.ts) | `CompletedDateBucket`, `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `completedDateBucket`, `isTaskActiveOn`, `isTaskOverdue`, `monthGridDays`, `shiftTaskRange`, `taskDateRange`, `tasksByDate`, `tasksOnDate` |
 | [themePreview.ts](../../src/lib/themePreview.ts) | `themeAccentFill` |
 | [toast.tsx](../../src/lib/toast.tsx) | `ToastAction`, `ToastOptions`, `ToastProvider`, `ToastType`, `useToast` |
 | [useAnimatedMount.ts](../../src/lib/useAnimatedMount.ts) | `useAnimatedMount` |
@@ -274,7 +274,7 @@
 
 ## Tailwind 语义 token
 
-- 颜色：`accent` `base` `danger` `elevated` `faint` `hover` `info` `line` `muted` `on-accent` `on-danger` `overlay` `primary` `secondary` `strong` `success` `surface` `tertiary` `tint` `warning`
+- 颜色：`accent` `attention` `base` `danger` `elevated` `faint` `hover` `info` `line` `muted` `on-accent` `on-danger` `overlay` `primary` `secondary` `strong` `success` `surface` `tertiary` `tint` `warning`
 - 圆角：`card` `chip` `control` `pill` `segment`
 - 阴影：`drag` `modal` `popover` `toast`
 - 字号：`body` `caption` `control` `meta` `section`
@@ -289,7 +289,7 @@
 - Markdown / 编辑器：`--md-body` `--md-body-dark` `--md-body-light` `--md-bold` `--md-bold-dark` `--md-bold-light` `--md-code-bg` `--md-code-comment` `--md-code-fg` `--md-code-function` `--md-code-keyword` `--md-code-number` `--md-code-property` `--md-code-string` `--md-h1` `--md-h1-dark` `--md-h1-light` `--md-h2` `--md-h2-dark` `--md-h2-light` `--md-h3` `--md-h3-dark` `--md-h3-light` `--md-h4` `--md-h4-dark` `--md-h4-light` `--md-h5` `--md-h5-dark` `--md-h5-light` `--md-h6` `--md-h6-dark` `--md-h6-light` `--md-list-dot-1` `--md-list-dot-2` `--md-list-dot-3` `--md-list-gap` `--md-list-indent` `--md-mark-bg`
 - 内容排版：`--content-block-bg` `--content-card-bg` `--content-font-size` `--content-line-height` `--content-width`
 - 滚动条：`--scrollbar-thumb` `--scrollbar-thumb-hover`
-- 其他：`--callout-rgb` `--danger` `--dur-base` `--dur-emphasis` `--dur-fast` `--dur-press` `--dur-slow` `--ease-in` `--ease-in-out` `--ease-out` `--ease-spring` `--emphasis` `--emphasis-line` `--field-bg` `--field-border` `--field-border-width` `--field-focus-border` `--font-display` `--font-mono` `--font-sans` `--fx-blur` `--fx-hover-border` `--fx-hover-image` `--fx-hover-opacity` `--fx-hover-size` `--fx-image` `--fx-repeat` `--fx-size` `--glass-bg` `--glass-blur` `--glass-border` `--info` `--modal-backdrop` `--modal-bg` `--on-accent` `--on-danger` `--primary-button-hover-text` `--primary-button-text` `--radius-card` `--radius-chip` `--radius-control` `--radius-pill` `--radius-segment` `--slider-progress` `--state-hover` `--state-hover-subtle` `--state-pressed` `--stroke-default` `--stroke-strong` `--stroke-subtle` `--success` `--theme-md-body` `--theme-md-bold` `--theme-md-h1` `--theme-md-h2` `--theme-md-h3` `--warning`
+- 其他：`--attention` `--callout-rgb` `--danger` `--dur-base` `--dur-emphasis` `--dur-fast` `--dur-press` `--dur-slow` `--ease-in` `--ease-in-out` `--ease-out` `--ease-spring` `--emphasis` `--emphasis-line` `--field-bg` `--field-border` `--field-border-width` `--field-focus-border` `--font-display` `--font-mono` `--font-sans` `--fx-blur` `--fx-hover-border` `--fx-hover-image` `--fx-hover-opacity` `--fx-hover-size` `--fx-image` `--fx-repeat` `--fx-size` `--glass-bg` `--glass-blur` `--glass-border` `--info` `--modal-backdrop` `--modal-bg` `--on-accent` `--on-danger` `--primary-button-hover-text` `--primary-button-text` `--radius-card` `--radius-chip` `--radius-control` `--radius-pill` `--radius-segment` `--slider-progress` `--state-hover` `--state-hover-subtle` `--state-pressed` `--stroke-default` `--stroke-strong` `--stroke-subtle` `--success` `--theme-md-body` `--theme-md-bold` `--theme-md-h1` `--theme-md-h2` `--theme-md-h3` `--warning`
 
 ## 共用样式类
 

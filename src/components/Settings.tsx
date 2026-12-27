@@ -192,7 +192,7 @@ export default function Settings({ toolbarScope, trailing, target, visible }: Sy
               {category === "external" && <ExternalSection onSaved={flashSaved} />}
 
               {category === "general" && (
-                <div className="mt-10 border-t border-line pt-5">
+                <div className="mt-10 border-t border-[color:var(--stroke-default)] pt-5">
                   <SettingRow label={t["settings.reset"]} description={t["settings.resetDesc"]}>
                     <Button variant="soft" size="sm" onClick={() => setConfirmReset(true)}>
                       <RotateCcw size={14} />

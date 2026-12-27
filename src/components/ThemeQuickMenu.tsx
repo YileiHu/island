@@ -61,7 +61,7 @@ export default function ThemeQuickMenu() {
             ]}
           />
 
-          <div className="border-t border-strong/50 my-3" />
+          <div className="my-3 border-t border-[color:var(--stroke-default)]" />
 
           <div className="px-1 pb-2 text-caption font-medium text-secondary">
             {t["settings.themeGrid"]}

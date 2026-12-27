@@ -200,7 +200,7 @@ export default function NodeDetailPanel({
           placeholder={t["canvas.notesPlaceholder"]}
           onChange={(event) => setNotes(event.target.value)}
           onBlur={commitNotes}
-          className="w-full resize-none text-caption"
+          className="w-full resize-none"
         />
       </div>
     </CanvasDetailPanel>

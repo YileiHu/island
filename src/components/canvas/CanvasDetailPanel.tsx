@@ -17,7 +17,7 @@ export default function CanvasDetailPanel({ icon: Icon, title, typeLabel, onClos
   const { t } = useT();
   return (
     <div className="motion-fade panel-floating bottom-auto w-[280px] max-w-[calc(100%-1.5rem)] max-h-[calc(100%-2.25rem)]">
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line/50 pl-3.5 pr-2">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[color:var(--stroke-default)] pl-3.5 pr-2">
         <Icon size={16} className="shrink-0 text-secondary" />
         <h2 className="flex-1 truncate text-body font-medium text-primary">{title}</h2>
         {typeLabel && <Badge>{typeLabel}</Badge>}

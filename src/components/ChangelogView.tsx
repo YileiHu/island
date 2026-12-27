@@ -273,7 +273,7 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
                         : t["changelog.showDetails"].replace("{count}", String(changes.length))}
                     </Button>
                     <Collapse unmountOnExit open={changesOpen}>
-                      <ol className="relative ml-1.5 mt-4 space-y-3 border-l border-line/60 pl-4">
+                      <ol className="relative ml-1.5 mt-4 space-y-3 border-l border-[color:var(--stroke-default)] pl-4">
                         {changes.map((change, i) => (
                           <li key={i} className="relative text-body leading-relaxed text-secondary">
                             <span

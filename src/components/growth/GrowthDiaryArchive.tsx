@@ -602,7 +602,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
           meta={meta ? (
             <span
               className={`flex-shrink-0 text-caption tabular-nums ${
-                !completed && isTaskOverdue(task) ? "text-danger" : "text-faint"
+                !completed && isTaskOverdue(task) ? "text-attention" : "text-faint"
               }`}
             >
               {meta}

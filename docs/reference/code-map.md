@@ -112,7 +112,7 @@
 - `DashedCard.tsx` — `DashedCard`
 - `DataIssueIndicator.tsx` — `DataIssueDetails`, `DataIssueIndicator`, `IssueDot`, `IssueHint`
 - `DateCalendar.tsx` — `DateCalendar`
-- `DateField.tsx` — `DateField`
+- `DateField.tsx` — `CalendarPopover`, `DateField`
 - `DiamondRule.tsx` — `ChapterMark`, `DiamondRule`
 - `DiaryRenameModal.tsx` — `DiaryRenameModal`
 - `DisplayTitle.tsx` — `DisplayTitle`
@@ -320,13 +320,16 @@
 - `GrowthReviewModal.tsx` — `GrowthReviewModal`
 - `GrowthSeasonModal.tsx` — `GrowthSeasonModal`
 - `GrowthSeasonRankCard.tsx` — `GrowthSeasonRankCard`
-- `GrowthSeasonRankSummary.tsx` — `GrowthSeasonRankSummary`
 - `GrowthSeasonRankTile.tsx` — `GrowthSeasonRankTile`, `GrowthSeasonSlotPlaceholder`
 - `GrowthSeasonStars.tsx` — `GrowthSeasonStars`
 - `GrowthSeasonTimeline.tsx` — `GrowthSeasonTimeline`
 - `GrowthSectionHeading.tsx` — `default`
 - `GrowthSidebar.tsx` — `GrowthSidebar`
+- `GrowthTaskCalendarView.tsx` — `GrowthTaskCalendarView`
+- `GrowthTaskDrawer.tsx` — `GrowthDrawerState`, `GrowthTaskDrawer`, `computeDrawerPeekWidth`
+- `GrowthTaskListView.tsx` — `GrowthTaskListView`
 - `GrowthTaskModal.tsx` — `GrowthTaskModal`
+- `GrowthTaskQuickAdd.tsx` — `GrowthTaskEntryProvider`, `GrowthTaskQuickAdd`
 - `GrowthTaskRow.tsx` — `GrowthTaskRow`
 - `GrowthTasksCard.tsx` — `GrowthTasksCard`
 - `GrowthTextSection.tsx` — `GrowthTextSection`, `LeaveGuard`, `growthFieldBinding`, `useGrowthDraftGuard`, `useGrowthField`
@@ -336,7 +339,8 @@
 - `labels.ts` — `ARTIFACT_KIND_KEYS`, `CHALLENGE_LEVEL_HINT_KEYS`, `CHALLENGE_STATUS_KEYS`, `EVIDENCE_KINDS`, `EVIDENCE_KIND_KEYS`, `LEVEL_HINT_KEYS`, `LEVEL_NAME_KEYS`, `LEVEL_VALUE_OPTIONS`
 - `LaurelBranch.tsx` — `LaurelBranch`
 - `RelatedArtifacts.tsx` — `ArtifactRows`, `RelatedArtifacts`
-- `types.ts` — `GrowthArtifactDefaults`, `GrowthTaskDefaults`
+- `taskDrawerLayout.ts` — `taskContentScroll`, `taskInlineFields`
+- `types.ts` — `GrowthArtifactDefaults`, `GrowthTaskDefaults`, `TaskViewProps`
 - `useChronicleTimeline.ts` — `useChronicleTimeline`
 - `useGrowthImagesDraft.ts` — `MAX_ARTIFACT_IMAGES`, `useGrowthImagesDraft`
 - `useGrowthTaskActions.ts` — `GrowthTaskToggleAction`, `useGrowthTaskActions`
@@ -506,7 +510,7 @@
 - `sidebarState.ts` — `changeSidebar`, `setSidebarCollapsed`, `sidebarRow`, `toggleSidebarCollapsed`, `useSidebarAction`, `useSidebarCollapsed`
 - `sortableInsertion.ts` — `sortableInsertion`
 - `standaloneMarkdown.ts` — `renderInlineStandaloneMarkdown`, `renderStandaloneMarkdown`
-- `taskDates.ts` — `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `isTaskActiveOn`, `isTaskOverdue`, `taskDateRange`, `tasksOnDate`
+- `taskDates.ts` — `CompletedDateBucket`, `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `completedDateBucket`, `isTaskActiveOn`, `isTaskOverdue`, `monthGridDays`, `shiftTaskRange`, `taskDateRange`, `tasksByDate`, `tasksOnDate`
 - `themePreview.ts` — `themeAccentFill`
 - `toast.tsx` — `ToastAction`, `ToastOptions`, `ToastProvider`, `ToastType`, `useToast`
 - `useAnimatedMount.ts` — `useAnimatedMount`

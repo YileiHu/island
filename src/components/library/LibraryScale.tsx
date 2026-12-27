@@ -31,7 +31,7 @@ export default function LibraryScale({ width, mode, display, commit }: LibrarySc
     <Button variant="ghost" size="icon-sm" title={t["imageViewer.zoomOut"]} aria-label={t["imageViewer.zoomOut"]}
       disabled={index <= 0} onClick={() => move(-1)}><ZoomOut size={16} /></Button>
     <SelectButton
-      variant="pill" side="top" className="w-28 shrink-0 tabular-nums [&>button]:h-8"
+      variant="pill" side="top" className="w-28 shrink-0 tabular-nums"
       ariaLabel={t["gallery.layout.scale"]}
       value={index >= 0 ? String(index) : ""} placeholder={label(display.scale)}
       options={options}

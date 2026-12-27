@@ -36,7 +36,7 @@ export default function CanvasGridControls({ onPreview, onFit }: { onFit: () => 
         <ZoomOut size={16} />
       </Button>
       <SelectButton
-        variant="pill" side="top" className="shrink-0 tabular-nums [&>button]:h-8" ariaLabel={t["canvas.zoom"]}
+        variant="pill" side="top" className="shrink-0 tabular-nums" ariaLabel={t["canvas.zoom"]}
         value={String(percent)} placeholder={percent + "%"}
         options={[20, 50, 75, 100, 125, 150, 200, 250].map(n => ({ value: String(n), label: n + "%" }))}
         onChange={value => void zoomTo(Number(value) / 100)}

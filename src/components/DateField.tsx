@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { DropdownMenu } from "./DropdownMenu";
 import Button from "./Button";
@@ -66,45 +66,60 @@ export default function DateField({
         <ChevronDown size={14} className="shrink-0 text-muted" />
       </button>
 
-      <DropdownMenu
-        open={open}
-        anchorRef={anchorRef}
-        onClose={close}
-        keyboard
-        padding="none"
-        className="w-80 max-w-[calc(100vw-1rem)]"
-      >
-        <div
-          role="dialog"
-          aria-label={t["date.pick"]}
-          className="p-4"
-          onKeyDown={event => {
-            if (event.key === "Tab") {
-              event.preventDefault();
-              close();
-            }
-          }}
-        >
-          {/* Header plus weekdays and six weeks, even in shorter months. */}
-          <div className="min-h-64">
-            <DateCalendar value={value || null} onChange={choose} />
-          </div>
-          <div className={`mt-3 grid gap-2 ${
-            !allowClear ? "grid-cols-3" : lang === "en" ? "grid-cols-2" : "grid-cols-2 min-[332px]:grid-cols-4"
-          }`}>
-            {presets.map(preset => (
-              <Button
-                key={preset.label}
-                variant={preset.value ? "secondary" : "ghost"}
-                size="xs"
-                onClick={() => choose(preset.value)}
-              >
-                {preset.label}
-              </Button>
-            ))}
-          </div>
+      <CalendarPopover open={open} anchorRef={anchorRef} onClose={close} label={t["date.pick"]}>
+        {/* Header plus weekdays and six weeks, even in shorter months. */}
+        <div className="min-h-64">
+          <DateCalendar value={value || null} onChange={choose} />
         </div>
-      </DropdownMenu>
+        <div className={`mt-3 grid gap-2 ${
+          !allowClear ? "grid-cols-3" : lang === "en" ? "grid-cols-2" : "grid-cols-2 min-[332px]:grid-cols-4"
+        }`}>
+          {presets.map(preset => (
+            <Button
+              key={preset.label}
+              variant={preset.value ? "secondary" : "ghost"}
+              size="xs"
+              onClick={() => choose(preset.value)}
+            >
+              {preset.label}
+            </Button>
+          ))}
+        </div>
+      </CalendarPopover>
     </>
+  );
+}
+
+/** Shared anchor, dismissal and keyboard handling for the calendar grids. */
+export function CalendarPopover({ open, anchorRef, onClose, label, children }: {
+  open: boolean;
+  anchorRef: RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <DropdownMenu
+      open={open}
+      anchorRef={anchorRef}
+      onClose={onClose}
+      keyboard
+      padding="none"
+      className="w-80 max-w-[calc(100vw-1rem)]"
+    >
+      <div
+        role="dialog"
+        aria-label={label}
+        className="p-4"
+        onKeyDown={event => {
+          if (event.key === "Tab") {
+            event.preventDefault();
+            onClose();
+          }
+        }}
+      >
+        {children}
+      </div>
+    </DropdownMenu>
   );
 }

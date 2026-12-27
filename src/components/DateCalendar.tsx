@@ -1,18 +1,23 @@
 import { animateViewEntrance } from "../lib/motion";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useT } from "../i18n";
 import Button from "./Button";
 import { dateKey, parseDateKey } from "../lib/dates";
 
 type CalendarView = "days" | "months" | "years";
 
-interface Props {
-  value: string | null;
+type Props = { value: string | null } & ({
   onChange: (key: string) => void;
+  onMonthSelect?: never;
   /** Dates the picker must not offer (e.g. days that already have a diary). */
   disabledDates?: ReadonlySet<string>;
-}
+} | {
+  /** Start at the existing month grid and commit a zero-based month without picking a day. */
+  onMonthSelect: (year: number, month: number) => void;
+  onChange?: never;
+  disabledDates?: never;
+});
 
 /**
  * Month grid shared by every date picker in the app (task dates, growth
@@ -20,7 +25,7 @@ interface Props {
  * grid, so distant months need a few clicks instead of dozens. Styling follows
  * the semantic tokens, so it works in both themes.
  */
-export default function DateCalendar({ value, onChange, disabledDates }: Props) {
+export default function DateCalendar({ value, onChange, onMonthSelect, disabledDates }: Props) {
   const { t, lang } = useT();
   const locale = lang === "zh" ? "zh-CN" : "en-US";
   const weekStart = lang === "zh" ? 1 : 0;
@@ -31,7 +36,8 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
     const base = (value ? parseDateKey(value) : null) ?? today;
     return { year: base.getFullYear(), month: base.getMonth() };
   });
-  const [view, setView] = useState<CalendarView>("days");
+  const initialView = onMonthSelect ? "months" : "days";
+  const [view, setView] = useState<CalendarView>(initialView);
 
   const grid = useRef<HTMLDivElement>(null);
   const position = cursor.year * 12 + cursor.month;
@@ -40,24 +46,30 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
     const before = previous.current;
     previous.current = { view, position };
     if (!grid.current) return;
-    if (view !== before.view) return animateViewEntrance(grid.current, 0, 4);
+    if (view !== before.view) {
+      // The year label and the year cells unmount when changing levels.
+      if (initialView === "months") {
+        const index = view === "years" ? Math.floor(before.position / 12) - cursor.year : cursor.month;
+        grid.current.querySelectorAll("button")[index]?.focus({ preventScroll: true });
+      }
+      return animateViewEntrance(grid.current, 0, 4);
+    }
     if (position !== before.position) {
       return animateViewEntrance(grid.current, Math.sign(position - before.position) * 8, 0);
     }
-  }, [position, view]);
+  }, [position, view, initialView, cursor.year, cursor.month]);
 
-  // Follow external changes (quick presets) to the month they land in and
-  // return to the day grid.
+  // Follow external changes (quick presets) and reset the navigation depth.
   useEffect(() => {
     const date = value ? parseDateKey(value) : null;
     if (!date) return;
-    setView("days");
+    setView(initialView);
     setCursor((current) =>
       current.year === date.getFullYear() && current.month === date.getMonth()
         ? current
         : { year: date.getFullYear(), month: date.getMonth() },
     );
-  }, [value]);
+  }, [value, initialView]);
 
   const weekdays = useMemo(() => {
     const sunday = new Date(2024, 0, 7);
@@ -69,11 +81,12 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
   }, [locale, weekStart]);
 
   const cells = useMemo(() => {
+    if (view !== "days") return [];
     const offset = (new Date(cursor.year, cursor.month, 1).getDay() - weekStart + 7) % 7;
     return Array.from({ length: 42 }, (_, index) =>
       new Date(cursor.year, cursor.month, 1 - offset + index),
     );
-  }, [cursor, weekStart]);
+  }, [cursor, weekStart, view]);
 
   const label = new Date(cursor.year, cursor.month, 1).toLocaleDateString(locale, {
     year: "numeric",
@@ -116,7 +129,21 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
   };
 
   return (
-    <div className="select-none">
+    <div
+      className="select-none"
+      onKeyDown={event => {
+        if (view === "days" || !grid.current?.contains(event.target as Node)) return;
+        const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[event.key];
+        if (!delta) return;
+        const cells = Array.from(grid.current.querySelectorAll("button"));
+        const next = cells[cells.indexOf(event.target as HTMLButtonElement) + delta];
+        // Let the popover's menu navigation reach the header at the edges.
+        if (!next) return;
+        event.preventDefault();
+        event.stopPropagation();
+        next.focus();
+      }}
+    >
       <div className="mb-2 flex items-center gap-1">
         <Button
           variant="ghost"
@@ -134,11 +161,13 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
           ) : (
             <button
               type="button"
+              aria-label={view === "months" ? `${t["date.pickYear"]} · ${yearLabel}` : undefined}
               onClick={() => (view === "days" ? setView("months") : openYears())}
               data-state-layer
-              className="rounded-chip px-2 py-0.5 text-body font-medium tabular-nums text-primary transition-colors"
+              className="inline-flex items-center gap-1 rounded-chip px-2 py-0.5 text-body font-medium tabular-nums text-primary transition-colors"
             >
               {view === "days" ? label : yearLabel}
+              {onMonthSelect && <ChevronDown size={14} className="text-tertiary" />}
             </button>
           )}
         </div>
@@ -152,7 +181,7 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
         </Button>
       </div>
 
-      {view === "days" && (
+      {view === "days" && onChange && (
         <div ref={grid} className="grid grid-cols-7">
           {weekdays.map((name, i) => (
             <div key={`w${i}`} className="flex h-6 items-center justify-center text-caption text-tertiary">
@@ -204,7 +233,12 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
               <button
                 key={key}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => {
+                  if (onMonthSelect) {
+                    onMonthSelect(cursor.year, month);
+                    return;
+                  }
                   setCursor((current) => ({ ...current, month }));
                   setView("days");
                 }}
@@ -233,6 +267,7 @@ export default function DateCalendar({ value, onChange, disabledDates }: Props) 
               <button
                 key={year}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => {
                   setCursor((current) => ({ ...current, year }));
                   setView("months");

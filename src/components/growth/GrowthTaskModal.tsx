@@ -23,6 +23,8 @@ interface Props {
   task: GrowthTask | null;
   defaultCapabilityId: number | null;
   defaultChallengeId: number | null;
+  defaultDate?: string;
+  defaultTitle?: string;
   /** Current-season challenges plus the task's own (the modal adds the rest). */
   challenges: GrowthChallenge[];
   currentSeasonId: number | null;
@@ -46,6 +48,8 @@ function TaskForm({
   task,
   defaultCapabilityId,
   defaultChallengeId,
+  defaultDate,
+  defaultTitle,
   challenges,
   currentSeasonId,
   capabilities,
@@ -57,14 +61,15 @@ function TaskForm({
   const showToast = useToast();
   // Mount one draft per task. An existing undated task must stay undated.
   const today = dateKey(new Date());
+  const initialDate = defaultDate !== undefined ? defaultDate : today;
   const initialCapability = task ? task.capability?.id : defaultCapabilityId;
   const initialChallenge = task ? task.challenge?.id : defaultChallengeId;
-  const [title, setTitle] = useState(task?.title ?? "");
+  const [title, setTitle] = useState(task?.title ?? defaultTitle ?? "");
   const [notes, setNotes] = useState(task?.notes ?? "");
   const [capabilityId, setCapabilityId] = useState(String(initialCapability ?? ""));
   const [challengeId, setChallengeId] = useState(String(initialChallenge ?? ""));
-  const [scheduledDate, setScheduledDate] = useState(task ? task.scheduledDate ?? "" : today);
-  const [dueDate, setDueDate] = useState(task ? task.dueDate ?? "" : today);
+  const [scheduledDate, setScheduledDate] = useState(task ? task.scheduledDate ?? "" : initialDate);
+  const [dueDate, setDueDate] = useState(task ? task.dueDate ?? "" : initialDate);
   const [busy, setBusy] = useState(false);
 
   const groups = useMemo(
@@ -193,7 +198,7 @@ function TaskForm({
       close={onClose} busy={busy} invalid={!title.trim()} dirty={dirty} save={save}>
       <div>
         <SettingBlock label={t["growth.tasks.title"]}>
-          <Input className="w-full !text-section font-medium" autoFocus value={title} aria-label={t["growth.tasks.title"]}
+          <Input className="w-full" autoFocus value={title} aria-label={t["growth.tasks.title"]}
             placeholder={t["growth.tasks.titlePlaceholder"]} onChange={event => setTitle(event.target.value)} />
         </SettingBlock>
         <ObjectFieldGrid>

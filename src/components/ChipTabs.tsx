@@ -132,19 +132,23 @@ export default function ChipTabs<T extends string | number>({
 
   const chipClass = `${CHIP_BASE} min-w-0 flex-1 text-tertiary transition-colors duration-fast motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40`;
 
-  const chipContent = (item: ChipTab<T>) => (
-    <>
+  // Equal side tracks keep the label centered even when a count or dot
+  // appears on only one side. The measuring mirror uses this same layout.
+  const chipContent = (item: ChipTab<T>) => item.dot || item.meta ? (
+    <span className="inline-grid min-w-0 max-w-full grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-x-1">
       {item.dot && (
         <span
           aria-hidden
-          className="h-1.5 w-1.5 flex-shrink-0 rounded-full"
+          className="col-start-1 row-start-1 size-1.5 justify-self-end rounded-full"
           style={{ backgroundColor: item.dot }}
         />
       )}
-      <span className="truncate">{item.label}</span>
-      {item.meta && <span className="flex-shrink-0 tabular-nums opacity-70">{item.meta}</span>}
-    </>
-  );
+      <span className="col-start-2 row-start-1 truncate">{item.label}</span>
+      {item.meta && (
+        <span className="col-start-3 row-start-1 justify-self-start tabular-nums opacity-70">{item.meta}</span>
+      )}
+    </span>
+  ) : <span className="truncate">{item.label}</span>;
 
   const renderChip = (index: number) => {
     if (hasAll && index === 0) {
@@ -185,7 +189,7 @@ export default function ChipTabs<T extends string | number>({
   return (
     <div className={`flex min-w-0 items-center gap-2 ${className}`} role="presentation">
       <div className="relative min-w-0 flex-1 px-[3px] py-[2px]">
-        <div ref={trackRef} data-sliding-thumb-track="" role="tablist" aria-label={ariaLabel} className="flex w-full">
+        <div ref={trackRef} data-sliding-thumb-track="" role="tablist" aria-label={ariaLabel} className="flex w-full overflow-clip">
           <span
             ref={thumbRef}
             data-sliding-thumb=""

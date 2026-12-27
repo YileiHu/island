@@ -27,6 +27,7 @@ export default {
         accent: "rgb(var(--accent-rgb) / <alpha-value>)",
         // semantic status colors (RGB triplets, light-mode overridden in index.css)
         danger: s("danger"),
+        attention: s("attention"),
         success: s("success"),
         warning: s("warning"),
         info: s("info"),

@@ -58,7 +58,7 @@ export function PropertyDialog({ target, kind, filename, file, reveal, title, on
           <span className="text-caption font-normal tabular-nums text-tertiary">{[...highlights, formatFileSize(file.bytes)].join(" · ")}</span>
         </span>}>
           <div className="flex items-center gap-2">
-            <Input className="min-w-0 flex-1 !text-section font-medium" disabled={missing} value={title} maxLength={255 - ext.length}
+            <Input className="min-w-0 flex-1" disabled={missing} value={title} maxLength={255 - ext.length}
               onChange={event => onTitle(event.target.value)} aria-label={t["properties.name"]} />
             <span className="text-control text-tertiary">{ext}</span>
           </div>

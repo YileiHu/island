@@ -348,16 +348,16 @@ const photoPatterns = {
     opacity: mode === "dark" ? 0.56 : 0.43,
     fadeEnd: "68%",
   }),
-  atlas: (mode: ColorModeName) => ({
+  galaxy: (mode: ColorModeName) => ({
     image: mode === "dark"
-      ? new URL("../assets/themes/atlas-dark.webp", import.meta.url)
-      : new URL("../assets/themes/atlas-light.webp", import.meta.url),
+      ? new URL("../assets/themes/galaxy-dark.webp", import.meta.url)
+      : new URL("../assets/themes/galaxy-light.webp", import.meta.url),
     width: "min(56vw, 100vh)",
     ratio: 1024 / 1536,
     opacity: mode === "dark" ? 0.6 : 0.62,
     fadeEnd: "62%",
-    // Soften the brass scale near the text while keeping the moon legible.
-    fadeX: ["21%", "70%"] as const,
+    // Keep the Milky Way and planet visible while the star field fades into the text area.
+    fadeX: ["8%", "68%"] as const,
   }),
   rose: (mode: ColorModeName) => ({
     image: mode === "dark"
@@ -368,10 +368,10 @@ const photoPatterns = {
     opacity: mode === "dark" ? 0.6 : 0.46,
     fadeEnd: "68%",
   }),
-  clouds: (mode: ColorModeName) => ({
+  amethyst: (mode: ColorModeName) => ({
     image: mode === "dark"
-      ? new URL("../assets/themes/clouds-dark.webp", import.meta.url)
-      : new URL("../assets/themes/clouds-light.webp", import.meta.url),
+      ? new URL("../assets/themes/amethyst-dark.webp", import.meta.url)
+      : new URL("../assets/themes/amethyst-light.webp", import.meta.url),
     width: "min(60vw, 108vh)",
     ratio: 1024 / 1536,
     opacity: mode === "dark" ? 0.65 : 0.48,

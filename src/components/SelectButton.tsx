@@ -203,7 +203,7 @@ export default function SelectButton(props: Props) {
         onClick={() => { if (interactive) setOpen((prev) => !prev); }}
         className={
           variant === "pill"
-            ? "theme-hover field-inset flex h-7 w-full items-center justify-between gap-2 rounded-pill border px-3 text-caption leading-none text-left transition-colors hover:border-strong disabled:opacity-40 disabled:cursor-not-allowed"
+            ? "theme-hover field-inset flex h-[31px] w-full items-center justify-between gap-2 rounded-pill border px-3 text-caption leading-none text-left transition-colors hover:border-strong disabled:opacity-40 disabled:cursor-not-allowed"
             : `theme-hover ${CONTROL_CLASSES} w-full flex items-center justify-between gap-3 text-left hover:border-strong`
         }
       >

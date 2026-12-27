@@ -50,14 +50,14 @@
 
 | 中文 | 代码 | 主要位置 |
 |---|---|---|
-| 任务 | `GrowthTask` | `src/shared/models.ts`、`src/components/growth/GrowthTasksCard.tsx` |
+| 任务 | `GrowthTask` | `src/shared/models.ts`、`src/components/growth/GrowthTaskDrawer.tsx`、`src/components/growth/GrowthTaskRow.tsx` |
 | 任务详情 | `GrowthTaskModal` | `src/components/growth/GrowthTaskModal.tsx` |
 | 未安排 | 无日期的任务分组 | `src/lib/taskDates.ts` |
 | 起始日期 | `scheduledDate` | `src/components/DateCalendar.tsx` |
 | 截止日期 | `dueDate` | `src/components/DateCalendar.tsx` |
 | 日期区间 | `taskDateRange` / `isTaskActiveOn` / `bucketGrowthTasks` | `src/lib/taskDates.ts` |
 | 逾期 | `isTaskOverdue`（只看截止） | `src/lib/taskDates.ts` |
-| 已完成 | `completedAt` | `src/components/growth/GrowthTasksCard.tsx` |
+| 已完成 | `completedAt` | `src/components/growth/GrowthTaskRow.tsx`、`src/components/growth/GrowthTaskListView.tsx` |
 
 ## 日记（养成模块内）
 

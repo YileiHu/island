@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { useT } from "../../i18n";
+import { motionDurationMs } from "../../lib/motion";
 import { useToast } from "../../lib/toast";
 import type { GrowthTask } from "../../shared/models";
 
@@ -33,7 +34,11 @@ export function useGrowthTaskActions(
         if (reopening) {
           await window.desktop.reopenGrowthTask(task.id);
         } else {
+          const start = performance.now();
           await window.desktop.completeGrowthTask(task.id);
+          // Let the checked state register, without adding latency to slow saves or reduced motion.
+          const remaining = motionDurationMs("base") - (performance.now() - start);
+          if (remaining > 0) await new Promise(resolve => window.setTimeout(resolve, remaining));
         }
         saved = true;
         refresh();

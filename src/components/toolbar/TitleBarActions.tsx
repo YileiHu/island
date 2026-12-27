@@ -39,7 +39,7 @@ export default function TitleBarActions({ maximized, unreadChanges, openSearch }
         })}
       </div>
       <div aria-hidden className="flex w-4 justify-center">
-        <span className="h-3.5 w-px bg-line" />
+        <span className="h-3.5 w-px bg-[var(--stroke-default)]" />
       </div>
       <div className="flex items-center gap-0.5">
         <Button variant="ghost" size="icon-sm" onClick={() => window.desktop.minimizeWindow()}

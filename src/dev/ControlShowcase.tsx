@@ -516,7 +516,7 @@ function SelectGallery() {
           <SelectButton variant="pill" className="w-40" value="" options={FLAT_OPTIONS} onChange={() => {}} placeholder="空值" />
         </div>
         <p className="mt-2 text-caption text-muted">
-          高 28px、圆角胶囊、12px 字号；用在工具栏等矮而长的位置，交互与普通 SelectButton 相同。
+          高 31px，与搜索框、分段切换和筛选条对齐。工具栏胶囊使用 12px 字号，交互与普通 SelectButton 相同。
         </p>
       </Sample>
 

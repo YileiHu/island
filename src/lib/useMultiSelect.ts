@@ -143,6 +143,7 @@ export function useMultiSelect<K extends string | number>({
     const handler = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      event.preventDefault();
       setState(emptyState<K>());
     };
     document.addEventListener("keydown", handler);

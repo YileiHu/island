@@ -64,8 +64,9 @@
 
   /* Semantic status colors (dark defaults) */
   --danger: 239 68 68;
-  --success: 34 197 94;
-  --warning: 245 158 11;
+  --attention: 200 128 119;
+  --success: 123 184 145;
+  --warning: 211 174 104;
   --info: 59 130 246;
   --on-accent: 255 255 255;
   --on-danger: 255 255 255;
@@ -179,10 +180,11 @@
   --c-line: 231 231 234;
   --c-strong: 211 211 216;
 
-  /* Deeper status hues for contrast on light surfaces */
+  /* Deeper, low-chroma status hues for contrast on light surfaces */
   --danger: 220 38 38;
-  --success: 22 163 74;
-  --warning: 217 119 6;
+  --attention: 167 87 79;
+  --success: 40 119 74;
+  --warning: 135 92 19;
   --info: 37 99 235;
 
   --window-ring: rgb(var(--c-overlay) / 0.1);
@@ -235,8 +237,9 @@
   --c-line: 31 31 36;
   --c-strong: 50 50 57;
   --danger: 239 68 68;
-  --success: 34 197 94;
-  --warning: 245 158 11;
+  --attention: 200 128 119;
+  --success: 123 184 145;
+  --warning: 211 174 104;
   --info: 59 130 246;
 }
 
@@ -2417,18 +2420,18 @@ input[type="range"]:disabled {
   margin: 1lh 0;
   overflow: hidden;
 }
-/* Families follow Obsidian's official callout colors */
+/* Families share the app's semantic status colors where a status token exists */
 .callout[data-callout="info"],
 .callout[data-callout="todo"]    { --callout-rgb: 14 165 233; }  /* blue */
 .callout[data-callout="abstract"],
 .callout[data-callout="tip"]     { --callout-rgb: 20 184 166; }  /* teal/cyan */
-.callout[data-callout="success"] { --callout-rgb: 34 197 94; }   /* green */
-.callout[data-callout="question"]{ --callout-rgb: 234 179 8; }   /* yellow */
-.callout[data-callout="warning"] { --callout-rgb: 249 115 22; }  /* orange */
+.callout[data-callout="success"] { --callout-rgb: var(--success); }
+.callout[data-callout="question"],
+.callout[data-callout="warning"] { --callout-rgb: var(--warning); }
 .callout[data-callout="failure"],
 .callout[data-callout="danger"],
 .callout[data-callout="error"],
-.callout[data-callout="bug"]     { --callout-rgb: 239 68 68; }   /* red */
+.callout[data-callout="bug"]     { --callout-rgb: var(--danger); }
 .callout[data-callout="example"] { --callout-rgb: 168 85 247; }  /* purple */
 .callout[data-callout="quote"]   { --callout-rgb: 156 163 175; } /* grey */
 .callout-title {

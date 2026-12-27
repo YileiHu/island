@@ -71,7 +71,12 @@ function GrowthToolbar({ view, capabilitiesEmpty, seasonsEmpty, openNew }: {
           {todayActions.actions}
         </ToolbarGroup>
       ) : current?.actions,
-      trailing: view === "capabilities" ? (
+      trailing: view === "today" && todayActions?.trailing ? (
+        <>
+          {current?.trailing}
+          {todayActions.trailing}
+        </>
+      ) : view === "capabilities" ? (
         <>
           {current?.trailing}
           <ToolbarCreateButton label={t["growth.newCapability"]} onClick={openNew} />
@@ -157,13 +162,15 @@ export default function GrowthView({ active }: Props) {
             <GrowthTodayView
               active={active}
               tasks={tasks}
+              domains={domains}
+              capabilities={capabilities}
               capabilityColors={capabilityColors}
               seasons={seasons}
               onOpenTask={openTask}
+              onNewTask={openNewTask}
               onDeleteTask={setDeletingTask}
               onTaskToggled={handleTaskToggled}
               onChanged={bump}
-              onOpenSeason={openSeason}
             />
           ) : view === "challenges" ? (
             <GrowthChallengeBoard

@@ -156,7 +156,7 @@ export default function AppToolbar({ scopeKey, fallback }: Props) {
   const overflowContent: ReactNode = (
     <>
       {overflowControls && model.controls && (
-        <div className="flex items-center gap-2 px-2 py-1.5 border-b border-line/40 last:border-b-0">
+        <div className="flex items-center gap-2 border-b border-[color:var(--stroke-default)] px-2 py-1.5 last:border-b-0">
           {model.controls}
         </div>
       )}
@@ -169,7 +169,7 @@ export default function AppToolbar({ scopeKey, fallback }: Props) {
   return (
     <div
       ref={barRef}
-      className="relative z-10 h-11 flex-shrink-0 flex items-center gap-2 px-4 border-b border-strong/25 toolbar-band"
+      className="relative z-10 h-11 flex-shrink-0 flex items-center gap-2 border-b border-[color:var(--stroke-default)] px-4 toolbar-band"
     >
       <div ref={historyRef} className="mr-1 shrink-0"><HistoryButtons /></div>
       <div ref={leftRef} className="flex min-w-0 grow basis-24 items-center gap-2 [&>h1]:text-section [&>h1]:font-semibold [&>h1]:text-primary">

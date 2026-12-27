@@ -206,7 +206,7 @@ export default function GrowthBoard({
                 />
                 <span className="truncate" style={seasonTitleStyle} data-tooltip={domain.name}>{domain.name}</span>
                 <span className="text-caption font-normal tabular-nums text-tertiary">{rows.length}</span>
-                <span aria-hidden className="ml-1 h-px flex-1 bg-gradient-to-r from-strong/70 to-transparent" />
+                <span aria-hidden className="ml-1 h-px flex-1 bg-gradient-to-r from-[var(--stroke-default)] to-transparent" />
               </h3>
               <ul aria-label={domain.name} className={`${registerGrid} min-w-0 gap-y-1 p-0.5`}>
                 {rows.map((cap) => (

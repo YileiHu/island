@@ -163,7 +163,7 @@ export default function TabStrip({
       className={
         variant === "chrome"
           ? "h-full flex-1 min-w-0 flex items-stretch"
-          : "h-9 flex-shrink-0 flex items-stretch border-b border-line/50 bg-surface"
+          : "h-9 flex-shrink-0 flex items-stretch border-b border-[color:var(--stroke-default)] bg-surface"
       }
     >
       <div className="relative flex-1 min-w-0 flex">

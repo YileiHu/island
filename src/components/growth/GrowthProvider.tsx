@@ -58,6 +58,7 @@ export function useGrowthController(active: boolean) {
   const workspace = useWorkspace();
   const [data, setData] = useState<GrowthState | null>(null);
   const [tasks, setTasks] = useState<GrowthTasksPayload>({ open: [], completed: [] });
+  const [taskStatus, setTaskStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [quickCapture, setQuickCapture] = useState(false);
@@ -99,6 +100,9 @@ export function useGrowthController(active: boolean) {
     task: GrowthTask | null;
     capabilityId: number | null;
     challengeId: number | null;
+    date?: string;
+    title?: string;
+    onCreated?: () => void;
   }>({ open: false, task: null, capabilityId: null, challengeId: null });
   const [deletingTask, setDeletingTask] = useState<GrowthTask | null>(null);
   const [deletingArtifact, setDeletingArtifact] = useState<GrowthArtifact | null>(null);
@@ -126,6 +130,9 @@ export function useGrowthController(active: boolean) {
       task: null,
       capabilityId: defaults.capabilityId ?? null,
       challengeId: defaults.challengeId ?? null,
+      date: defaults.date,
+      title: defaults.title,
+      onCreated: defaults.onCreated,
     });
   }, []);
   const openTask = useCallback((task: GrowthTask) => {
@@ -240,10 +247,14 @@ export function useGrowthController(active: boolean) {
     window.desktop
       .getGrowthTasks()
       .then((next) => {
-        if (!cancelled) setTasks(next);
+        if (cancelled) return;
+        setTasks(next);
+        setTaskStatus("ready");
       })
       .catch(() => {
-        if (!cancelled) showToast(t["growth.tasks.loadFailed"], {
+        if (cancelled) return;
+        setTaskStatus(current => current === "ready" ? current : "failed");
+        showToast(t["growth.tasks.loadFailed"], {
           type: "error",
           action: { label: t["vault.retry"], onClick: bump },
         });
@@ -309,8 +320,8 @@ export function useGrowthController(active: boolean) {
   }, [active, bump]);
 
   useEffect(() => {
-    if (!active || view !== "today" || loadFailed) setQuickCapture(false);
-  }, [active, view, loadFailed]);
+    if (!active || view !== "today" || loadFailed || taskStatus === "failed") setQuickCapture(false);
+  }, [active, view, loadFailed, taskStatus, quickCapture]);
 
   const domains = data?.domains ?? [];
   const capabilities = data?.capabilities ?? [];
@@ -394,7 +405,7 @@ export function useGrowthController(active: boolean) {
   }, [data, loadFailed, state.tabs, updateDoc, invalidateDocs]);
 
   const value = {
-    data, tasks, loaded, loadFailed, bump, retry,
+    data, tasks, taskStatus, loaded, loadFailed, bump, retry,
     quickCapture, setQuickCapture,
     captureTask: () => showModule("growth", () => {
       if (view !== "today") setView("today");
@@ -464,6 +475,8 @@ export function useGrowthController(active: boolean) {
         task={taskModal.task}
         defaultCapabilityId={taskModal.capabilityId}
         defaultChallengeId={taskModal.challengeId}
+        defaultDate={taskModal.date}
+        defaultTitle={taskModal.title}
         challenges={challenges}
         currentSeasonId={currentSeason?.id ?? null}
         capabilities={capabilities}
@@ -471,7 +484,10 @@ export function useGrowthController(active: boolean) {
         onClose={() =>
           setTaskModal({ open: false, task: null, capabilityId: null, challengeId: null })
         }
-        onSaved={bump}
+        onSaved={() => {
+          taskModal.onCreated?.();
+          bump();
+        }}
       />
 
       <GrowthArtifactModal
