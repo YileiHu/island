@@ -43,7 +43,7 @@
 | 白板库、画布、节点/边/容器 | [canvas](architecture/canvas.md) | `src/components/canvas/CanvasEditor.tsx`、`src/lib/canvas/model.ts` |
 | 任务：日期、分组、完成、新建 | [features](architecture/features.md) | `src/components/growth/GrowthTaskDrawer.tsx`、`src/components/growth/GrowthTaskListView.tsx`、`src/components/growth/GrowthTaskCalendarView.tsx`、`src/lib/taskDates.ts`、`electron/database.ts` |
 | 养成：能力量表 / 挑战 / 赛季 / 作品 | [growth](architecture/growth.md) | `src/components/growth/GrowthView.tsx`、`src/lib/growth.ts`、`electron/database.ts` |
-| 养成：今天 / 日记归档 / 编年史 | [growth-diary](architecture/growth-diary.md) | `src/components/growth/GrowthTodayView.tsx`、`GrowthDiaryArchive.tsx`、`GrowthChronicleView.tsx`、`electron/diary.ts`、`src/shared/diary.ts` |
+| 养成：手帐 / 日记月历 / 编年史 | [growth-diary](architecture/growth-diary.md) | `src/components/growth/GrowthTodayView.tsx`、`GrowthDiaryArchive.tsx`、`GrowthChronicleView.tsx`、`electron/diary.ts`、`src/shared/diary.ts` |
 | 日记存储（独立私密根） | [growth-diary](architecture/growth-diary.md)、[main-process](architecture/main-process.md) | `src/components/settings/DiarySection.tsx`、`src/lib/diaryVault.ts`、`electron/main.ts` |
 | 安卓任务与日记同步 | [配套应用](../android/README.md)、[主进程](architecture/main-process.md) | `android/`、`electron/mobileSync.ts`、`electron/diarySync.ts` |
 | Markdown 阅读/编辑、块容器、嵌入 | [editor](architecture/editor.md) | `src/components/editor/NoteEditor.tsx`、`src/components/editor/livePreview.ts` |
@@ -71,7 +71,7 @@
 | [数据模型](architecture/data-model.md) | SQLite、sidecar、设置、workspace、路径约定、事件 |
 | [功能域](architecture/features.md) | 资料库、PDF、白板库、任务、设置 |
 | [养成](architecture/growth.md) | 能力量表、挑战、赛季、作品、任务 |
-| [养成：今天 / 日记 / 编年史](architecture/growth-diary.md) | 日记私密存储、今天页、归档热力图与列表、单年编年史 |
+| [养成：手帐 / 日记 / 编年史](architecture/growth-diary.md) | 手帐、私密日记与月历、编年史与年度热力图 |
 | [编辑器](architecture/editor.md) | Markdown 双管线、块会话、容器、嵌入、自动保存 |
 | [白板](architecture/canvas.md) | 画布格式、模型、编辑器、资料库分组、冲突 |
 

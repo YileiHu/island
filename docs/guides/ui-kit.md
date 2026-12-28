@@ -265,7 +265,7 @@
 - `AppSidebar` 常驻，养成与仓库各用 `SidebarSection` 独立折叠。设置分类与公告版本用页内目录，窄窗口改用工具栏 `SelectButton`。
 - `SidebarNavigation` 包裹同组 `NavItem`，当前行用行内高亮层自绘并整层淡入淡出；聚焦用内缩描边。
 - 禁止平铺侧栏或条件替换槽位内容。
-- 工具栏用 `useToolbarContribution` + `useMemo`，复用 `ToolbarControls`。组内 4px、组间 8px，无竖线，[同操作同图标](../architecture/renderer.md#工具栏)。收藏集在侧栏展开的仓库行末用 `SectionAddButton` 新建。
+- 工具栏用 `useToolbarContribution` + `useMemo`，复用 `ToolbarControls`。组内 4px、组间 8px，无竖线，[同操作同图标](../architecture/renderer.md#工具栏)。排序与任务分组共用 `ToolbarSortMenu`，有升降序时同时传入 `ascending` 和 `onDirection`。收藏集在侧栏展开的仓库行末用 `SectionAddButton` 新建。
 - 工作区标签/分屏见 [renderer](../architecture/renderer.md)。
 
 ## 行为约定

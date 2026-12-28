@@ -1,6 +1,7 @@
 import { libraryId } from "../lib/api";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { CalendarDays, Command, LayoutGrid, Search } from "lucide-react";
+import { Command, LayoutGrid, Search } from "lucide-react";
+import { GROWTH_VIEW_META } from "../lib/growthViewMeta";
 import { useT } from "../i18n";
 import { useSettings } from "../lib/settings";
 import { SETTINGS_CATEGORIES, SETTINGS_LABELS } from "../lib/settingsNavigation";
@@ -454,7 +455,7 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
                     onSelect={index => activate(items[index])} menu={index => menu(items[index])}
                     drag={index => drag(items[index])} />
                 ) : items.map(row => {
-                  const Icon = row.type === "actions" ? (row.key === "today" ? CalendarDays : Command) : objectKindIcon(row.type);
+                  const Icon = row.type === "actions" ? (row.key === "today" ? GROWTH_VIEW_META.today.icon : Command) : objectKindIcon(row.type);
                   const active = row.key === current?.key;
                   return (
                     <SearchResultRow key={row.key} id={prefix + positions.get(row.key)}

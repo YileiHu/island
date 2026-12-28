@@ -1,69 +1,64 @@
-import { menuGroups, menuSeparator } from "../../lib/menuGroups";
+import { menuGroups } from "../../lib/menuGroups";
 import { useDelayedLoading } from "../../lib/useTidePhase";
-import { useObjectActions } from "../../lib/useObjectActions";
-import { preloadOnHover } from "../../lib/documentPreload";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { scrollBehavior } from "../../lib/motion";
 import {
+  ArrowLeft,
   BookOpen,
   CalendarDays,
-  CalendarPlus,
+  ChevronLeft,
+  ChevronRight,
   ListTodo,
-  LocateFixed,
-  Lock,
   TextCursorInput,
   Star,
   Trash2,
 } from "lucide-react";
-import Badge from "../Badge";
 import Button from "../Button";
-import { ToolbarCreateButton, ToolbarGroup } from "../ToolbarControls";
-import ChipTabs from "../ChipTabs";
+import DisplayTitle from "../DisplayTitle";
 import ConfirmDialog from "../ConfirmDialog";
-import DateCalendar from "../DateCalendar";
 import DateField from "../DateField";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
 import Modal from "../Modal";
 import DiaryRenameModal from "../DiaryRenameModal";
-import SelectButton from "../SelectButton";
-import { SkeletonRows } from "../Skeleton";
-import TideLoader from "../TideLoader";
-import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeNoteDoc, noteDocId } from "../../lib/workspace/types";
 import { noteBaseMenuItems } from "../../lib/noteMenu";
 import { dateKey, localDateFromStamp, monthLabel } from "../../lib/dates";
-import { tasksOnDate, isTaskOverdue, taskDateRange } from "../../lib/taskDates";
-import { plainTextExcerpt } from "../../lib/growth";
+import { tasksByDate, isTaskOverdue, taskDateRange } from "../../lib/taskDates";
+import { diaryMonths, type DiaryDay } from "../../lib/diaryHeat";
+import { isDiaryDate } from "../../shared/diary";
 import {
   clearDiaryArchiveCache,
   readDiaryArchive,
   readDiaryArchiveYears,
   retainDiaryArchiveCache,
   writeDiaryArchive,
-  writeDiaryArchiveView,
 } from "../../lib/diaryCache";
 import type { MenuItem } from "../ContextMenu";
-import type { DiaryEntrySummary, GrowthTask, GrowthTasksPayload } from "../../shared/models";
-import GrowthDiaryHeatmap from "./GrowthDiaryHeatmap";
-import { GrowthDiaryVaultEmpty } from "./GrowthDiaryVault";
-import { YearHero } from "./CapabilityHeading";
-import { ChapterMark } from "../DiamondRule";
-import { seasonTitleStyle } from "../../lib/displayTitle";
-import { useDiaryVault } from "../../lib/diaryVault";
-import useDiaryMarks from "../../lib/useDiaryMarks";
-import useDiaryNames from "../../lib/useDiaryNames";
+import type { DiaryEntrySummary, DiaryListResult, GrowthTask, GrowthTasksPayload } from "../../shared/models";
+import DiaryMonthMap from "./DiaryMonthMap";
+import { DiaryWatermark } from "./TodayInk";
+import { DiaryBookmark } from "./TodayDiaryBook";
+import { DiaryMonthIndex, DiaryYearStamp } from "./DiaryIndexNavigation";
+import styles from "./GrowthDiaryArchive.module.css";
+import desk from "./TodayDesk.module.css";
+import type useDiaryMarks from "../../lib/useDiaryMarks";
+import type useDiaryNames from "../../lib/useDiaryNames";
 
 interface Props {
   active: boolean;
+  vaultPath: string;
+  currentDate: string;
+  version: number;
   tasks: GrowthTasksPayload;
-  /** Today's entry belongs to the home page, not the archive. */
-  onOpenToday: () => void;
-  /** Open the shared task dialog from the day-tasks list. */
+  marks: ReturnType<typeof useDiaryMarks>;
+  titles: ReturnType<typeof useDiaryNames>;
+  onOpenDay: (date: string, edit?: boolean) => void;
+  onRelocate: (from: string, to: string) => void;
+  onTrash: (entry: Pick<DiaryEntrySummary, "path" | "date">) => Promise<void>;
   onOpenTask: (task: GrowthTask) => void;
 }
 
@@ -74,389 +69,123 @@ function taskMetaLabel(task: GrowthTask): string {
   return range.start === range.end ? range.start : `${range.start} – ${range.end}`;
 }
 
-function weekdayShort(date: string, lang: "zh" | "en"): string {
-  const value = new Date(`${date}T00:00:00`);
-  if (Number.isNaN(value.getTime())) return "";
-  return value.toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US", { weekday: "short" });
-}
-
-/**
- * Past diary entries. This page is intentionally editor-free: it owns the
- * year heatmap, month filter, and one scrollable list, and the note editor /
- * task rail stay on the today page. That keeps the archive cheap to mount and
- * gives the heatmap the full content width.
- */
-export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenTask }: Props) {
+/** The index is a leaf of the unlocked book. Only opening it reads a whole year. */
+export default function GrowthDiaryArchive({
+  active, vaultPath, currentDate, version, tasks, marks, titles, onOpenDay, onRelocate, onTrash, onOpenTask,
+}: Props) {
   const { t, lang } = useT();
-  const { openDiary } = useObjectActions();
   const splitMenu = useSplitMenu();
   const showToast = useToast();
   const workspace = useWorkspace();
-  const vault = useDiaryVault();
-  const { settingsReady, vaultPath, locked, vaultLock, diaryReady } = vault;
   const today = dateKey(new Date());
-  const currentYear = Number(today.slice(0, 4));
+  const thisMonth = today.slice(0, 7);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const indexRef = useRef<HTMLDivElement>(null);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    backButton.current?.focus({ preventScroll: true });
+    return () => { mounted.current = false; };
+  }, []);
 
-  const [years, setYears] = useState<number[]>([]);
-  const [archiveYear, setArchiveYear] = useState<number | null>(null);
-  const [archiveMonth, setArchiveMonth] = useState<string | null>(null);
-  const [entries, setEntries] = useState<DiaryEntrySummary[]>([]);
-  // Vault + year the current entries belong to; a year switch never paints the
-  // old list under the new heading or shows the empty state while loading.
-  const [entriesKey, setEntriesKey] = useState<string | null>(null);
-  const [archiveError, setArchiveError] = useState(false);
+  // Open at the page we came from, even if the whole month or year is blank.
+  const [cursor, setCursor] = useState(currentDate.slice(0, 7));
+  const year = Number(cursor.slice(0, 4));
+  const monthIndex = Number(cursor.slice(5)) - 1;
+  const [result, setResult] = useState<DiaryListResult | null>(null);
+  const [failedYear, setFailedYear] = useState<number | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [deletingEntry, setDeletingEntry] = useState<DiaryEntrySummary | null>(null);
   const [renameTarget, setRenameTarget] = useState<DiaryEntrySummary | null>(null);
   const [dateTarget, setDateTarget] = useState<DiaryEntrySummary | null>(null);
   const [newDate, setNewDate] = useState("");
   const [movingDate, setMovingDate] = useState(false);
-  const [supplementOpen, setSupplementOpen] = useState(false);
-  const [supplementDate, setSupplementDate] = useState("");
-  const [supplementDates, setSupplementDates] = useState<Set<string>>(() => new Set());
-  const [supplementLoading, setSupplementLoading] = useState(false);
-  const [supplementBusy, setSupplementBusy] = useState(false);
+  const [opening, setOpening] = useState<string | null>(null);
+  const [highlightStars, setHighlightStars] = useState(false);
   const [taskDay, setTaskDay] = useState<string | null>(null);
-  const [starredOnly, setStarredOnly] = useState(false);
-  const [focusedDate, setFocusedDate] = useState<string | null>(null);
-  const { starred, setStar, reload: reloadMarks } = useDiaryMarks(vaultPath, diaryReady);
-  const { names, setName, reload: reloadNames } = useDiaryNames(vaultPath, diaryReady);
+  const { starred, setStar, reload: reloadMarks } = marks;
+  const { names, setName, reload: reloadNames } = titles;
 
   const refresh = useCallback(() => {
-    setArchiveError(false);
-    setRefreshTick((value) => value + 1);
+    setFailedYear(null);
+    setRefreshTick(value => value + 1);
   }, []);
 
-  const cachedYears = vaultPath ? readDiaryArchiveYears(vaultPath) : null;
-  const knownYears = years.length > 0 ? years : (cachedYears ?? []);
-  const defaultArchiveYear = knownYears.includes(currentYear)
-    ? currentYear
-    : (knownYears[0] ?? currentYear);
-  const effectiveArchiveYear = archiveYear !== null && (years.length === 0 || years.includes(archiveYear))
-    ? archiveYear
-    : defaultArchiveYear;
-
-  // Cache-first rendering: a previously read year paints immediately and is
-  // revalidated below, so switching back or re-entering the view never waits.
-  const archiveKey = `${vaultPath}\0${effectiveArchiveYear}`;
-  const liveReady = entriesKey === archiveKey;
-  const cacheLookup = vaultPath && diaryReady
-    ? readDiaryArchive(vaultPath, effectiveArchiveYear)
-    : null;
-  const cachedEntry = liveReady ? null : cacheLookup;
-  const displayEntries = cachedEntry ? cachedEntry.result.entries : entries;
-  const displayYears = liveReady
-    ? years
-    : cachedEntry
-      ? cachedEntry.result.years
-      : (cachedYears ?? years);
-  const displayReady = liveReady || cachedEntry !== null;
-  const showError = archiveError && !displayReady;
-  // The very first read keeps the delayed skeleton (a fast disk should not
-  // flash one); a deliberate year switch shows the local skeleton immediately.
-  const firstArchiveLoad = entriesKey === null;
-  const contentPending = !displayReady && !showError;
-  const showSkeleton = useDelayedLoading(active && contentPending && firstArchiveLoad);
-
+  // A year is the unit of IO. Paging through its twelve months is local.
+  const archive = result?.year === year ? result : readDiaryArchive(vaultPath, year);
+  const knownYears = readDiaryArchiveYears(vaultPath) ?? result?.years ?? [];
+  const years = [...new Set([year, Number(today.slice(0, 4)), ...knownYears])].sort((a, b) => b - a);
+  const showError = failedYear === year && !archive;
+  const showSkeleton = useDelayedLoading(active && !archive && !showError);
+  useEffect(() => { retainDiaryArchiveCache(vaultPath); }, [vaultPath]);
   useEffect(() => {
-    if (!active || !settingsReady) return;
-    if (!diaryReady) {
-      setEntries([]);
-      setEntriesKey(null);
-      setArchiveError(false);
+    if (!active) return;
+    let cancelled = false;
+    setFailedYear(null);
+    window.desktop.listDiaryEntries(year)
+      .then(next => {
+        if (cancelled || !mounted.current) return;
+        writeDiaryArchive(vaultPath, year, next);
+        setResult(next);
+      })
+      .catch(() => {
+        if (!cancelled && mounted.current) setFailedYear(year);
+      });
+    return () => { cancelled = true; };
+  }, [active, vaultPath, year, refreshTick, version]);
+
+  // Dates and week boundaries are known before the year's ink arrives.
+  const months = useMemo(
+    () => diaryMonths(year, archive?.entries ?? [], starred, today, lang === "zh" ? 1 : 0),
+    [year, archive, starred, today, lang],
+  );
+  const month = months[monthIndex];
+  const tasksByDay = useMemo(() => tasksByDate(tasks,
+    month.days.flatMap(day => day?.entry ? [day.date] : [])), [month, tasks]);
+
+  const previous = dateKey(new Date(year, monthIndex - 1, 1)).slice(0, 7);
+  const next = dateKey(new Date(year, monthIndex + 1, 1)).slice(0, 7);
+  const turnYear = (value: number) => {
+    const target = `${value}-${cursor.slice(5)}`;
+    setCursor(value === Number(today.slice(0, 4)) && target > thisMonth ? thisMonth : target);
+  };
+
+  const chooseDay = async (day: DiaryDay) => {
+    if (opening || !active || day.future) return;
+    if (day.entry) {
+      onOpenDay(day.date);
       return;
     }
-    const year = effectiveArchiveYear;
-    const key = `${vaultPath}\0${year}`;
-    let cancelled = false;
-    setArchiveError(false);
-    window.desktop
-      .listDiaryEntries(year)
-      .then((result) => {
-        if (cancelled) return;
-        setEntries(result.entries);
-        setYears(result.years);
-        setEntriesKey(key);
-        setArchiveError(false);
-        writeDiaryArchive(vaultPath, year, result);
-      })
-      .catch(() => {
-        // Keep cache / previously loaded summaries on a failed revalidation;
-        // the error state is only for a year with nothing to show.
-        if (cancelled) return;
-        setArchiveError(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    active, settingsReady, diaryReady, vaultPath, effectiveArchiveYear,
-    refreshTick, vaultLock.epoch,
-  ]);
-
-  // The page shell survives a year switch now; restore the year's remembered
-  // scroll offset (or start at the top) after the commit.
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const scrollTopRef = useRef(0);
-  useLayoutEffect(() => {
-    const cached = vaultPath && diaryReady
-      ? readDiaryArchive(vaultPath, effectiveArchiveYear)
-      : null;
-    const top = cached?.view.scrollTop ?? 0;
-    scrollTopRef.current = top;
-    scrollRef.current?.scrollTo({ top });
-  }, [effectiveArchiveYear, vaultPath, diaryReady]);
-
-  /** Context-menu action: open the entry's month and flash its row in the list. */
-  const selectEntryInList = useCallback((entry: DiaryEntrySummary) => {
-    // The star lens would hide an unstarred target, so widen it first.
-    if (starredOnly && !starred.has(entry.date)) setStarredOnly(false);
-    setArchiveMonth(entry.date.slice(0, 7));
-    setFocusedDate(entry.date);
-  }, [starred, starredOnly]);
-
-  useEffect(() => {
-    if (!focusedDate) return;
-    // Wait one frame so the month card and its row exist before scrolling.
-    const frame = requestAnimationFrame(() => {
-      scrollRef.current
-        ?.querySelector<HTMLElement>(`[data-diary-date="${focusedDate}"]`)
-        ?.scrollIntoView({
-          block: "center",
-          behavior: scrollBehavior(),
-        });
-    });
-    // Leave a steady highlight long enough to find the row after scrolling.
-    const timer = setTimeout(() => setFocusedDate(null), 2000);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-    };
-  }, [focusedDate]);
-
-  // Only one vault is ever used for the diary; don't retain other previews.
-  useEffect(() => {
-    if (!vaultPath) return;
-    retainDiaryArchiveCache(vaultPath);
-  }, [vaultPath]);
-
-  useEffect(() => {
-    if (!vaultPath) return;
-    return window.desktop.onVaultUpdated((sourceId) => {
-      if (sourceId === "diary") {
-        clearDiaryArchiveCache(vaultPath);
-        refresh();
-      }
-    });
-  }, [vaultPath, refresh]);
-
-  useEffect(() => {
-    if (!locked) return;
-    clearDiaryArchiveCache();
-    setEntries([]);
-    setYears([]);
-    setEntriesKey(null);
-  }, [locked, vaultLock.epoch]);
-
-  useEffect(() => {
-    if (!settingsReady || !vaultPath || diaryReady) return;
-    clearDiaryArchiveCache(vaultPath);
-  }, [settingsReady, vaultPath, diaryReady]);
-
-  const yearOptions = useMemo(
-    () => displayYears.map((year) => ({
-      value: String(year),
-      label: t["growth.diary.year"].replace("{year}", String(year)),
-    })),
-    [t, displayYears],
-  );
-
-  const visibleYear = effectiveArchiveYear;
-  const yearEntries = useMemo(
-    () => displayEntries.filter((entry) => entry.date.startsWith(`${visibleYear}-`)),
-    [displayEntries, visibleYear],
-  );
-  // The star lens narrows the browsing surfaces (month chips and list); the
-  // year header and the heatmap keep describing the whole year.
-  const lensEntries = useMemo(
-    () => (starredOnly ? yearEntries.filter((entry) => starred.has(entry.date)) : yearEntries),
-    [starredOnly, starred, yearEntries],
-  );
-  const archiveGroups = useMemo(() => {
-    const groups = new Map<string, DiaryEntrySummary[]>();
-    for (const entry of lensEntries) {
-      const month = entry.date.slice(0, 7);
-      const list = groups.get(month) ?? [];
-      list.push(entry);
-      groups.set(month, list);
-    }
-    return Array.from(groups.entries());
-  }, [lensEntries]);
-  const monthItems = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const entry of lensEntries) {
-      const month = entry.date.slice(0, 7);
-      counts.set(month, (counts.get(month) ?? 0) + 1);
-    }
-    const items = [{
-      key: "all",
-      label: t["growth.chronicle.all"],
-      meta: String(lensEntries.length),
-    }];
-    for (let month = 1; month <= 12; month++) {
-      const key = `${visibleYear}-${String(month).padStart(2, "0")}`;
-      const count = counts.get(key) ?? 0;
-      if (count === 0) continue;
-      items.push({
-        key,
-        label: new Date(`${key}-01T00:00:00`).toLocaleDateString(
-          lang === "zh" ? "zh-CN" : "en-US",
-          { month: "short" },
-        ),
-        meta: String(count),
-      });
-    }
-    return items;
-  }, [lang, t, visibleYear, lensEntries]);
-  const currentMonth = today.slice(0, 7);
-  const latestMonth = [...monthItems].reverse().find((item) => item.key !== "all")?.key;
-  const autoMonth = visibleYear === currentYear
-    ? (monthItems.some((item) => item.key === currentMonth) ? currentMonth : (latestMonth ?? "all"))
-    : "all";
-  // Restore the month that belongs to this year (cache) before falling back to
-  // the month heuristic; a manual pick still wins.
-  const rememberedMonth = cacheLookup?.view.month ?? null;
-  const activeMonth = archiveMonth && monthItems.some((item) => item.key === archiveMonth)
-    ? archiveMonth
-    : rememberedMonth && monthItems.some((item) => item.key === rememberedMonth)
-      ? rememberedMonth
-      : autoMonth;
-  const visibleGroups = activeMonth === "all"
-    ? archiveGroups
-    : archiveGroups.filter(([month]) => month === activeMonth);
-
-  const totalChars = useMemo(
-    () => yearEntries.reduce((sum, entry) => sum + entry.chars, 0),
-    [yearEntries],
-  );
-  const activeMonthCount = useMemo(
-    () => new Set(yearEntries.map((entry) => entry.date.slice(0, 7))).size,
-    [yearEntries],
-  );
-
-  const saveView = useCallback(() => {
-    if (!vaultPath) return;
-    writeDiaryArchiveView(vaultPath, effectiveArchiveYear, {
-      month: activeMonth,
-      scrollTop: scrollTopRef.current,
-    });
-  }, [vaultPath, effectiveArchiveYear, activeMonth]);
-  // The view unmounts when the user opens a note or leaves the module; keep
-  // the scroll / month for the next visit without reading a detached DOM node.
-  const saveViewRef = useRef(saveView);
-  saveViewRef.current = saveView;
-  useEffect(() => () => saveViewRef.current(), []);
-
-  const openSupplement = useCallback(() => {
-    setSupplementOpen(true);
-    setSupplementDate("");
-    setSupplementDates(new Set());
-    if (!vaultPath) return;
-    setSupplementLoading(true);
-    void window.desktop.getDiaryDates()
-      .then((result) => setSupplementDates(new Set(result.dates)))
-      .catch(() => {
-        showToast(t["common.actionFailed"], "error");
-        setSupplementOpen(false);
-      })
-      .finally(() => setSupplementLoading(false));
-  }, [showToast, t, vaultPath]);
-
-  const confirmSupplement = useCallback(async () => {
-    if (!vaultPath || !supplementDate || supplementBusy || supplementDates.has(supplementDate)) return;
-    setSupplementBusy(true);
+    setOpening(day.date);
     try {
-      const result = await window.desktop.openOrCreateDiary(supplementDate);
-      setSupplementOpen(false);
-      await openDiary(vaultPath, { path: result.path, date: supplementDate, title: supplementDate });
+      // Existing files are opened as-is, including empty drafts and files
+      // written elsewhere since the heatmap was read.
+      await window.desktop.openOrCreateDiary(day.date);
+      if (mounted.current) onOpenDay(day.date, true);
     } catch {
-      showToast(t["common.saveFailed"], "error");
+      if (mounted.current) showToast(t["common.saveFailed"], "error");
     } finally {
-      setSupplementBusy(false);
+      if (mounted.current) setOpening(null);
     }
-  }, [
-    showToast, supplementBusy, supplementDate, supplementDates, t, vaultPath, openDiary,
-  ]);
+  };
 
-  const toolbar = useMemo<ToolbarContribution>(() => {
-    const canLock = Boolean(vaultPath && diaryReady);
-    const canStar = displayReady && (yearEntries.length > 0 || starredOnly);
-    const canSupplement = Boolean(vaultPath && diaryReady);
-    return {
-      controls: yearOptions.length > 0 && (
-        <SelectButton
-          variant="pill"
-          align="right"
-          className="w-28 shrink-0"
-          value={String(effectiveArchiveYear)}
-          options={yearOptions}
-          onChange={(value) => {
-            saveView();
-            const nextYear = Number(value);
-            setArchiveError(false);
-            setFocusedDate(null);
-            setArchiveYear(nextYear);
-            setArchiveMonth(
-              vaultPath ? readDiaryArchive(vaultPath, nextYear)?.view.month ?? null : null,
-            );
-          }}
-          ariaLabel={t["growth.diary.archive"]}
-        />
-      ),
-      trailing: canSupplement && (
-        <ToolbarCreateButton label={t["growth.diary.supplement"]} onClick={openSupplement} />
-      ),
-      actions: canStar || canLock ? (
-        <ToolbarGroup>
-          {canStar && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              active={starredOnly}
-              title={t["growth.diary.starOnly"]}
-              aria-label={t["growth.diary.starOnly"]}
-              onClick={() => setStarredOnly((value) => !value)}
-            >
-              <Star size={16} fill={starredOnly ? "currentColor" : "none"} />
-            </Button>
-          )}
-          {canLock && vaultPath && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={t["growth.diary.lock"]}
-              aria-label={t["growth.diary.lock"]}
-              onClick={() => {
-                void vaultLock.lock(vaultPath).catch(() => {
-                  showToast(t["common.actionFailed"], "error");
-                });
-              }}
-            >
-              <Lock size={16} />
-            </Button>
-          )}
-        </ToolbarGroup>
-      ) : undefined,
+  // Give dialogs, menus, the task drawer and IME composition first refusal.
+  useEffect(() => {
+    if (!active) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.repeat) return;
+      if (document.querySelector('[aria-modal="true"], [data-menu-root]')) return;
+      if (!(event.target instanceof Node) || !indexRef.current?.contains(event.target)) return;
+      event.preventDefault();
+      onOpenDay(currentDate);
     };
-  }, [
-    t, showError, displayReady, yearEntries.length, yearOptions, effectiveArchiveYear,
-    saveView, vaultPath, diaryReady, vaultLock, showToast, starredOnly, openSupplement,
-  ]);
-  useToolbarContribution("growth:diary-actions", toolbar);
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [active, currentDate, onOpenDay]);
 
   const entryMenuItems = useCallback((entry: DiaryEntrySummary): MenuItem[] => {
     const isStarred = starred.has(entry.date);
-    const hasTasks = tasksOnDate(tasks, entry.date).length > 0;
+    const hasTasks = !!tasksByDay.get(entry.date)?.length;
     const navigation = entry.date === today ? []
       : splitMenu(makeNoteDoc(vaultPath, entry.path, entry.title, "diary")).navigation;
     return menuGroups(navigation, [
@@ -495,52 +224,27 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
         onClick: () => setDeletingEntry(entry),
       },
     ]);
-  }, [t, starred, setStar, tasks, splitMenu, today, vaultPath]);
+  }, [t, starred, setStar, tasksByDay, splitMenu, today, vaultPath]);
 
-  // The locate action only makes sense from the heatmap; a list row is already
-  // in the list. Keep the row menu free of the redundant entry.
-  const heatmapMenuItems = useCallback((entry: DiaryEntrySummary): MenuItem[] => [
-    {
-      label: t["growth.diary.locateInList"],
-      icon: <LocateFixed size={14} />,
-      onClick: () => selectEntryInList(entry),
-    },
-    menuSeparator,
-    ...entryMenuItems(entry),
-  ], [entryMenuItems, selectEntryInList, t]);
-
-  const confirmDeleteEntry = useCallback(async () => {
+  const confirmDeleteEntry = async () => {
     if (!deletingEntry) return;
-    const target = deletingEntry;
-    try {
-      const result = await window.desktop.trashFile(target.path);
-      if (!result.success) {
-        showToast(t["vault.deleteFailed"].replace("{error}", result.error ?? ""), "error");
-        throw new Error("trash failed");
-      }
-      workspace.invalidateDocs([noteDocId(target.path)]);
-      setDeletingEntry(null);
-      showToast(t["vault.trashed"]);
-      // Stars and display names are keyed by date; drop both so recreating the
-      // same day later does not resurrect old metadata.
-      void setStar(target.date, false);
-      void setName(target.date, "");
-      refresh();
-    } catch {
-      showToast(t["common.deleteFailed"], "error");
-      throw new Error("delete failed");
-    }
-  }, [deletingEntry, refresh, setStar, setName, showToast, t, workspace]);
+    await onTrash(deletingEntry);
+    setDeletingEntry(null);
+  };
 
   const confirmMoveDate = useCallback(async () => {
     if (!vaultPath || !dateTarget || !newDate || newDate === dateTarget.date || movingDate) return;
     setMovingDate(true);
     try {
+      if (!await workspace.flushTab(noteDocId(dateTarget.path)) || !mounted.current) return;
       const result = await window.desktop.moveDiaryEntry(dateTarget.date, newDate);
       // A tab pointed at the old file would save it back into existence.
       workspace.invalidateDocs([noteDocId(dateTarget.path)]);
+      if (!mounted.current) return;
       setDateTarget(null);
+      onRelocate(dateTarget.date, result.date);
       clearDiaryArchiveCache(vaultPath);
+      setCursor(result.date.slice(0, 7));
       refresh();
       void reloadMarks();
       void reloadNames();
@@ -559,31 +263,10 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
     }
   }, [
     vaultPath, dateTarget, newDate, movingDate, workspace, refresh,
-    reloadMarks, reloadNames, showToast, t,
+    reloadMarks, reloadNames, showToast, t, onRelocate,
   ]);
 
-  const openEntry = useCallback((entry: DiaryEntrySummary) => {
-    if (diaryReady) void openDiary(vaultPath, entry);
-  }, [diaryReady, vaultPath, openDiary]);
-
-  if (!settingsReady) {
-    return <SkeletonRows count={8} className="p-3" />;
-  }
-  if (!diaryReady) {
-    return (
-      <GrowthDiaryVaultEmpty
-        vault={vault}
-        onUnlock={() => vaultLock.requestUnlock(vaultPath, refresh)}
-      />
-    );
-  }
-
-  // The page shell (year heading + scroll container) stays mounted across a
-  // year switch; only this content region swaps. That removes the blank /
-  // skeleton flash of the old full-page unmount.
-  const showBlockingSkeleton = contentPending && (!firstArchiveLoad || showSkeleton);
-
-  const dayTasks = taskDay ? tasksOnDate(tasks, taskDay) : [];
+  const dayTasks = taskDay ? tasksByDay.get(taskDay) ?? [] : [];
   const openDayTasks = dayTasks.filter((task) => task.completedAt === null);
   const doneDayTasks = dayTasks.filter((task) => task.completedAt !== null);
   const renderDayTask = (task: GrowthTask) => {
@@ -614,175 +297,84 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
   };
 
   return (
-    <div
-      data-page-scroll=""
-      ref={scrollRef}
-      onScroll={(event) => { scrollTopRef.current = event.currentTarget.scrollTop; }}
-      className="h-full overflow-y-auto px-[clamp(16px,3%,44px)] py-6 [scrollbar-gutter:stable]"
-    >
-      <div className="mx-auto flex w-full max-w-6xl flex-col">
-        <div className="pb-6">
-          <YearHero year={visibleYear} />
-          <div className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1 text-center">
-            {!showError ? (
-              <span className="text-control tabular-nums text-secondary">
-                {displayReady
-                  ? t["growth.diary.entries"].replace("{count}", String(yearEntries.length))
-                  : t["growth.loading"]}
-              </span>
-            ) : null}
-            {displayReady && yearEntries.length > 0 && (
-              <span className="text-control tabular-nums text-tertiary">
-                {t["growth.diary.chars"].replace(
-                  "{count}",
-                  totalChars.toLocaleString(lang === "zh" ? "zh-CN" : "en-US"),
+    <div ref={indexRef} className={`${styles.index} flex min-h-0 flex-1 flex-col`}>
+      <div className={styles.scroll}>
+        <DiaryBookmark
+          pressed={highlightStars}
+          title={highlightStars ? t["growth.diary.showAll"] : t["growth.diary.highlightStars"]}
+          onClick={() => setHighlightStars(value => !value)}
+        />
+        <div className={`${styles.sheet} mx-auto flex w-full max-w-[var(--content-width)] flex-col`}>
+          <header>
+            <nav aria-label={t["growth.diary.browse"]} className={styles.paging}>
+              <Button ref={backButton} variant="plain" size="xs" className={desk.indexTab}
+                onClick={() => onOpenDay(currentDate)} title={t["growth.diary.returnPage"]}>
+                <ArrowLeft size={14} />
+                {currentDate === today ? t["date.today"] : currentDate}
+              </Button>
+              <span aria-hidden className="h-px flex-1 bg-[var(--stroke-strong)]" />
+              <Button variant="plain" size="icon-xs" title={t["date.prevMonth"]}
+                disabled={!isDiaryDate(previous + "-01")} onClick={() => setCursor(previous)}>
+                <ChevronLeft size={16} />
+              </Button>
+              <Button variant="plain" size="xs" disabled={cursor === thisMonth}
+                onClick={() => setCursor(thisMonth)}>
+                {t["growth.diary.thisMonth"]}
+              </Button>
+              <Button variant="plain" size="icon-xs" title={t["date.nextMonth"]}
+                disabled={next > thisMonth && !months[monthIndex + 1]?.written}
+                onClick={() => setCursor(next)}>
+                <ChevronRight size={16} />
+              </Button>
+            </nav>
+            <div className={styles.masthead}>
+              <DiaryWatermark className={styles.coast} strength={0.85} />
+              <DisplayTitle as="h2" tier="l" glowColor="transparent" className={styles.heading}>
+                <span className={styles.longMonth}>{monthLabel(cursor, lang)}</span>
+                <span className={styles.shortMonth}>{monthLabel(cursor, lang, "short")}</span>
+              </DisplayTitle>
+              <DiaryYearStamp year={year} years={years} onTurn={turnYear} />
+              <div className={`${styles.totals} text-caption`} aria-live="polite">
+                {archive && (
+                  <>
+                    <span data-tooltip={t["growth.diary.inkHint"]}>
+                      <i className={styles.scale} aria-hidden />
+                      {t["growth.diary.writtenDays"].replace("{count}", String(month.written))}
+                    </span>
+                    <span>
+                      <i className={styles.outline} aria-hidden />
+                      {t["growth.diary.blankDays"].replace("{count}", String(month.blank))}
+                    </span>
+                    <span className={highlightStars ? undefined : styles.chars}>
+                      {highlightStars
+                        ? t["growth.diary.starDays"].replace("{count}", String(month.stars))
+                        : t["growth.diary.chars"].replace("{count}", month.chars.toLocaleString(lang))}
+                    </span>
+                  </>
                 )}
-                {" · "}
-                {t["growth.diary.activeMonths"].replace("{count}", String(activeMonthCount))}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {showError ? (
-          <EmptyState
-            size="module"
-            icon={<BookOpen size={32} className="text-faint" />}
-            title={t["growth.diary.loadFailed"]}
-            cta={{ label: t["growth.diary.retry"], onClick: refresh }}
-          />
-        ) : contentPending ? (
-          showBlockingSkeleton ? (
-            <div aria-busy="true">
-              <SkeletonRows count={8} className="p-3" />
-            </div>
-          ) : (
-            <div className="min-h-[320px]" aria-busy="true" />
-          )
-        ) : yearEntries.length === 0 ? (
-          <EmptyState
-            size="module"
-            icon={<BookOpen size={32} className="text-faint" />}
-            title={t["growth.diary.archiveEmpty"]}
-            description={t["growth.diary.archiveEmptyHint"]}
-            cta={{ label: t["growth.diary.goToday"], onClick: onOpenToday }}
-          />
-        ) : (
-          <div key={visibleYear} className="motion-fade">
-            <GrowthDiaryHeatmap
-              year={visibleYear}
-              entries={yearEntries}
-              starredDates={starred}
-              names={names}
-              onOpenEntry={openEntry}
-              cellMenuItems={heatmapMenuItems}
-            />
-
-            {starredOnly && lensEntries.length === 0 ? (
-              <div className="mt-3">
-                <EmptyState
-                  size="card"
-                  icon={<Star size={18} className="text-faint" />}
-                  text={t["growth.diary.starEmpty"]}
-                />
               </div>
-            ) : (
-              <>
-                <div className="mt-6">
-                  <ChipTabs
-                    items={monthItems}
-                    value={activeMonth}
-                    onChange={(key) => {
-                      setFocusedDate(null);
-                      setArchiveMonth(key ?? "all");
-                    }}
-                    collapse
-                    ariaLabel={t["growth.diary.archive"]}
-                  />
-                </div>
-
-                {visibleGroups.map(([month, items]) => (
-                  <section
-                    key={month}
-                    className="mt-7"
-                    style={activeMonth === "all"
-                      ? { contentVisibility: "auto", containIntrinsicSize: "320px" }
-                      : undefined}
-                  >
-                    <h3 className="mb-2 flex items-center gap-2.5 px-2 text-[var(--accent-text)]">
-                      <ChapterMark />
-                      <span className="text-lg font-semibold text-primary" style={seasonTitleStyle}>{monthLabel(month, lang)}</span>
-                      <span className="text-caption font-normal tabular-nums text-tertiary">{items.length}</span>
-                    </h3>
-                    <ul>
-                      {items.map((entry) => {
-                        const taskCount = tasksOnDate(tasks, entry.date).length;
-                        const name = names.get(entry.date);
-                        const isStarred = starred.has(entry.date);
-                        const excerpt = plainTextExcerpt(entry.preview, 180);
-                        // Starred rows tint the label slot with the theme's
-                        // emphasis colour so they stand out while scanning.
-                        const titleClass = isStarred
-                          ? `block min-w-0 truncate text-body text-[var(--emphasis-line)]${name ? " font-medium" : ""}`
-                          : name
-                            ? "block min-w-0 truncate text-body font-medium text-primary"
-                            : "block min-w-0 truncate text-body text-tertiary";
-                        return (
-                          <li key={entry.path} data-diary-date={entry.date}>
-                            <ItemRow
-                              {...preloadOnHover({ kind: "note" })}
-                              onPrimaryClick={() => openEntry(entry)}
-                              menuItems={entryMenuItems(entry)}
-                              className={
-                                focusedDate === entry.date ? "motion-locate min-h-12" : "min-h-12"
-                              }
-                              leading={(
-                                <span className="flex w-16 shrink-0 items-baseline gap-2 tabular-nums">
-                                  <time dateTime={entry.date} className="text-section font-semibold text-secondary" style={seasonTitleStyle}>{entry.date.slice(-2)}</time>
-                                  <span className="text-caption text-tertiary">{weekdayShort(entry.date, lang)}</span>
-                                </span>
-                              )}
-                              title={(
-                                <>
-                                  <span className={titleClass} style={name ? seasonTitleStyle : undefined}>{name || excerpt || entry.title}</span>
-                                  {name && excerpt && (
-                                    <span className="mt-0.5 block truncate text-caption text-tertiary">{excerpt}</span>
-                                  )}
-                                </>
-                              )}
-                              meta={(
-                                <span className="flex flex-shrink-0 items-center gap-1">
-                                  {isStarred && (
-                                    <span
-                                      className="inline-flex text-[var(--accent-text)]"
-                                      data-tooltip={t["growth.diary.star"]}
-                                      aria-label={t["growth.diary.star"]}
-                                    >
-                                      <Star size={15} fill="currentColor" />
-                                    </span>
-                                  )}
-                                  {taskCount > 0 && (
-                                    <Badge variant="outline">
-                                      {t["growth.diary.taskCount"].replace("{count}", String(taskCount))}
-                                    </Badge>
-                                  )}
-                                </span>
-                              )}
-                            />
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </section>
-                ))}
-              </>
-            )}
-          </div>
-        )}
+            </div>
+          </header>
+          {showError ? (
+            <EmptyState size="module" fill
+              icon={<BookOpen size={32} className="text-faint" />}
+              title={t["growth.diary.loadFailed"]}
+              cta={{ label: t["growth.diary.retry"], onClick: refresh }}
+            />
+          ) : (
+            <>
+              <DiaryMonthMap key={cursor} month={month} today={today} currentDate={currentDate}
+                pending={!archive} showSkeleton={!!result || showSkeleton}
+                names={names} tasksByDay={tasksByDay} highlightStars={highlightStars}
+                opening={opening} onChoose={chooseDay} menuItems={entryMenuItems} />
+              <DiaryMonthIndex months={months} selected={cursor} pending={!archive}
+                highlightStars={highlightStars} onSelect={setCursor} />
+            </>
+          )}
+        </div>
       </div>
-
       <Modal
-        open={taskDay !== null}
+        open={active && taskDay !== null}
         onClose={() => setTaskDay(null)}
         title={taskDay ? t["growth.diary.dayTasksTitle"].replace("{date}", taskDay) : ""}
         icon={ListTodo}
@@ -814,67 +406,14 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
       </Modal>
 
       <DiaryRenameModal
-        open={renameTarget !== null}
+        open={active && renameTarget !== null}
         name={renameTarget ? names.get(renameTarget.date) ?? "" : ""}
         onClose={() => setRenameTarget(null)}
         onSave={(name) => renameTarget ? setName(renameTarget.date, name) : Promise.resolve(false)}
       />
 
       <Modal
-        open={supplementOpen}
-        onClose={() => {
-          if (!supplementBusy) setSupplementOpen(false);
-        }}
-        title={t["growth.diary.supplement"]}
-        icon={CalendarPlus}
-        size="sm"
-        closeOnBackdrop={!supplementBusy}
-        closeOnEscape={!supplementBusy}
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={supplementBusy}
-              onClick={() => setSupplementOpen(false)}
-            >
-              {t["common.cancel"]}
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={
-                supplementLoading
-                || supplementBusy
-                || !supplementDate
-                || supplementDates.has(supplementDate)
-              }
-              onClick={() => {
-                void confirmSupplement();
-              }}
-            >
-              {t["growth.diary.supplementConfirm"]}
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          {supplementLoading ? (
-            <div className="flex justify-center py-6">
-              <TideLoader scene="dialog" />
-            </div>
-          ) : (
-            <DateCalendar
-              value={supplementDate || null}
-              onChange={setSupplementDate}
-              disabledDates={supplementDates}
-            />
-          )}
-        </div>
-      </Modal>
-
-      <Modal
-        open={dateTarget !== null}
+        open={active && dateTarget !== null}
         onClose={() => {
           if (!movingDate) setDateTarget(null);
         }}
@@ -918,7 +457,7 @@ export default function GrowthDiaryArchive({ active, tasks, onOpenToday, onOpenT
       </Modal>
 
       <ConfirmDialog
-        open={deletingEntry !== null}
+        open={active && deletingEntry !== null}
         message={deletingEntry
           ? t["growth.diary.deleteConfirm"].replace("{name}", deletingEntry.title)
           : ""}

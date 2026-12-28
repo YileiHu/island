@@ -8,7 +8,7 @@ import Badge from "../Badge";
 import Button from "../Button";
 import { SkeletonRows } from "../Skeleton";
 import VaultPrivacyModal, { type VaultPrivacyMode } from "../vault/VaultPrivacyModal";
-import { SectionHeader, SettingRow, Slider } from "./controls";
+import { SectionHeader, SettingRow, Slider, TextField } from "./controls";
 
 interface Props {
   onSaved: () => void;
@@ -74,6 +74,12 @@ export default function DiarySection({ onSaved }: Props) {
           </Button>}
         </>}
       />
+      <SettingRow label={t["settings.diaryCoverTitle"]} description={t["settings.diaryCoverTitleHint"]}>
+        <div className="w-56 max-w-full">
+          <TextField value={values.diary_cover_title} ariaLabel={t["settings.diaryCoverTitle"]} placeholder={t["growth.diary.coverTitle"]}
+            onCommit={name => set("diary_cover_title", name.trim())} />
+        </div>
+      </SettingRow>
       {(encrypted || diary.notPrivate) && (
         <SettingRow label={t["private.diaryPassword"]}
           description={encrypted ? t["private.diaryPasswordChangeDesc"] : t["private.diaryPasswordDesc"]}>

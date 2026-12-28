@@ -101,7 +101,7 @@
 
 `NoteEditor` 用 `EditorState.create({ doc: note.content, extensions: [...buildExtensions(hooks, options), updateListener] })` 建唯一的编辑视图。`buildExtensions` 的顺序是有意的：
 
-**嵌入模式**：今天页用 `embedded` / `initialMode` 挂载编辑器，编辑器提供模式切换和插入，模块提供标题与日记命名。普通笔记从标题旁打开 `RenameModal`，提交块会话并写完正文后才改文件名。
+**嵌入模式**：手帐用 `embedded` / `initialMode` 挂载编辑器，编辑器提供模式切换和插入，模块提供标题与日记命名。普通笔记从标题旁打开 `RenameModal`，提交块会话并写完正文后才改文件名。
 
 **排版**：`cmExtensions.ts` 和 `MarkdownPreview` 使用相同的正文宽度、16–40px 自适应侧边距与中日韩标点换行规则。`.cm-content` 与 `.markdown-preview` 共用正文字体栈，默认行高 1.8，连续段落和独立块按一行留白。调整标题字号时同步 `index.css` 的阅读标题和编辑器标题行内边距。
 

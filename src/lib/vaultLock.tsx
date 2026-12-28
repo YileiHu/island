@@ -23,12 +23,17 @@ interface UnlockTarget {
   onUnlocked?: () => void;
 }
 
+interface UnlockOptions {
+  onUnlocked?: () => void;
+  formClassName?: string;
+}
+
 interface VaultLockContextValue {
   // Bumped on every lock/unlock/privacy change so consumers can reload.
   epoch: number;
   isLocked: (vaultPath: string) => boolean;
   lock: (vaultPath: string) => Promise<void>;
-  requestUnlock: (vaultPath: string, onUnlocked?: () => void, displayName?: string) => void;
+  requestUnlock: (vaultPath: string, request?: (() => void) | UnlockOptions, displayName?: string) => void;
   refresh: () => Promise<void>;
 }
 
@@ -38,6 +43,9 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<VaultPrivacyStatus | null>(null);
   const [epoch, setEpoch] = useState(0);
   const [unlockTarget, setUnlockTarget] = useState<UnlockTarget | null>(null);
+  // Keep the caller's styling through the exit transition, without retaining
+  // its callback. Every subsequent request sets its own class or clears it.
+  const [unlockFormClass, setUnlockFormClass] = useState<string>();
 
   const revision = useRef(0);
   const refresh = useCallback(async () => {
@@ -135,10 +143,12 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
 
   const requestUnlock = useCallback((
     vaultPath: string,
-    onUnlocked?: () => void,
+    request?: (() => void) | UnlockOptions,
   ) => {
     if (!managedDiaryRoot || normalizePath(vaultPath)!==normalizePath(managedDiaryRoot)) return;
-    setUnlockTarget({ path: managedDiaryRoot, onUnlocked });
+    const options = typeof request === "function" ? { onUnlocked: request } : request;
+    setUnlockFormClass(options?.formClassName);
+    setUnlockTarget({ path: managedDiaryRoot, onUnlocked: options?.onUnlocked });
   }, []);
 
   const handleUnlock = useCallback(async (password: string) => {
@@ -162,6 +172,7 @@ export function VaultLockProvider({ children }: { children: ReactNode }) {
       {children}
       <UnlockVaultModal
         open={unlockTarget !== null}
+        formClassName={unlockFormClass}
         onClose={() => setUnlockTarget(null)}
         onUnlock={handleUnlock}
       />

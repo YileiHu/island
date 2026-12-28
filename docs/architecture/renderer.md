@@ -69,7 +69,7 @@ LibraryDataProvider
 - src/styles/motion.css 定义时长、缓动和 motion-*。useViewTransition 管模块与主题快照，animateViewEntrance 管局部切换。useAnimatedMount 退场默认 press，Collapse 可按 base 收起后卸载。短列表用 FlipList，跨组任务由同一个 useFlip 计算位移。虚拟列表用 useListOrderMotion 处理同组排序，拖拽位移归 dnd-kit 管理。
 
 - 有激活文档时显示工作区，侧栏标明所属模块（日记和养成详情归养成，其他文件归资料库，系统标签不选中一级模块），顶栏标明当前标签；没有文档激活时显示当前模块。
-- 默认进入养成「今天」。聚焦日记、养成详情或普通文件只更新对应入口的选中状态，系统页清除业务高亮，保留树的展开状态和滚动位置。
+- 默认进入养成「手帐」。聚焦日记、养成详情或普通文件只更新对应入口的选中状态，系统页清除业务高亮，保留树的展开状态和滚动位置。
 - `paneStyle(active, viewTransitionName?)` 用 `position:absolute` + `visibility:hidden` + `opacity:0` + `pointer-events:none` 隐藏非活动页；`opacity:0` 让带 transition/transform 的卡片层彻底退出合成，避免切换时残留一帧。**不要改成条件渲染**，否则编辑器/PDF/画布状态会丢；每个 pane 固定 `key`，防止插入模块时 React 复用错 DOM。激活时附加的 `viewTransitionName` 只给当前窗格。
 - 当前工具栏作用域：`module:<id>` 或 `doc:single` / `doc:<focusedSide>`。
 
@@ -130,7 +130,7 @@ LibraryDataProvider
 - `contribution` 支持 `title` / `subtitle` / `tabs` / `search` / `controls` / `actions` / `trailing`。调用方用 `useMemo` 保持对象引用稳定。
 - `tabs` 放常驻切换器。资料库通过 `search` 提供筛选值和回调，`AppToolbar` 统一显示漏斗，点击展开，Esc 或关闭按钮清空并收起。四库搜索仅全库显示，进收藏集隐藏并清空。白板按名称筛选期间禁用拖拽，避免用筛选后的下标改变完整分组。`trailing` 固定在最右侧，保留主操作及当前模式：笔记/白板的「新建」、PDF/媒体库的导入统一用 `ToolbarCreateButton`，媒体库类型筛选并列其后。标题过长截断，悬停显示名称和路径。搜索框保留输入焦点，排序等次要控件用 `controls`；分组管理统一用 `LibraryGroupActions`。宽度不足时先把能腾出空间的 `actions` 放进「…」，再考虑 `controls`。
 - 文档打开时侧栏树标出所属位置，当前页签与工具栏共用背景。展开时库入口用 `NavItem parentActive`，选中底跟随「全部」或当前收藏集。收起、锁定或进入白板时高亮库入口。快捷键提示用 `shortcutTitle`，可配置组合键从当前设置读取。
-- 工作区、收藏集与设置复用 `Breadcrumbs`。文档标题由 `DocumentPane` 传到各编辑器。库名经 `LibraryDataProvider.visitLibrary` 等待目标库就绪再清除筛选，中间层显示所属收藏集（白板显示分组），无归属则省略。点击进入收藏集或展开并滚动到白板分组；物理路径仅用于悬停提示，标签右键可定位文件。标题图标与侧栏共用 growthViewMeta 和 librarySources。日记从「日记」起步，能力从「能力」起步，挑战和关联作品在「赛季」下显示可点击的具体赛季。共用工具栏在面包屑左侧提供后退和前进。两者与面包屑都保留标签。
+- 工作区、收藏集与设置复用 `Breadcrumbs`。文档标题由 `DocumentPane` 传到各编辑器。库名经 `LibraryDataProvider.visitLibrary` 等待目标库就绪再清除筛选，中间层显示所属收藏集（白板显示分组），无归属则省略。点击进入收藏集或展开并滚动到白板分组；物理路径仅用于悬停提示，标签右键可定位文件。标题图标与侧栏共用 growthViewMeta 和 librarySources。日记从「手帐」起步，能力从「能力」起步，挑战和关联作品在「赛季」下显示可点击的具体赛季。共用工具栏在面包屑左侧提供后退和前进。两者与面包屑都保留标签。
 - 笔记、日记和白板在工具栏副标题共用 `SaveStatus`。写入结果与 dirty 分开，写入期间再编辑，旧写入成功后仍显示未保存。
 - 新增模块/文档类型时，给自己的作用域注册贡献；缺省时 `AppToolbar` 使用 `fallback`。
 
@@ -157,7 +157,7 @@ LibraryDataProvider
 - `openDoc(tab, "other")` 与标签菜单共用 `navigation.place`，保留焦点窗格，在另一侧打开。单栏时以当前或最近的其他标签配对，已有目标需要换边时交换窗格。列表使用 `useSplitMenu`。标签拖入正文左右各 25% 的区域可指定侧，预览与实际分屏同宽；中部取消、标签栏内排序。
 - `navigation.ts` 的 Runtime 维护窗口内最近使用顺序、每窗格最多 100 条访问记录（打开的标签、资料库来源、笔记/PDF 收藏集、养成子页和具体赛季）和最近 30 个主动关闭的标签。Ctrl+Tab / Ctrl+Shift+Tab 在按住修饰键期间固定顺序；工具栏箭头、Alt+← / → 或鼠标侧键只导航焦点窗格，跳过另一侧显示的标签。回退后新访问会截断前进记录。收藏集按库路径和 ID 恢复，待目标库就绪后由 `resolvePage` 原位补齐当前条目（仅替换游标处同类页，不追加访问、不清空前进记录），失效时回全部；赛季未落定或失效时同样原位回退，不截断前进记录。临时筛选、排序与同页白板分组不单独入栈。usePageScroll 在窗口内记忆最近 100 个笔记、PDF 与赛季列表的滚动位置。Ctrl+Shift+T 按原位置恢复，先校验可访问性与身份，不恢复已放弃的草稿。锁库、删除和移除仓库清理对应记录。键位在设置中可改。
 - `activateDoc` 在分屏中会同步 `focused`；关闭窗格内文档会拆掉分屏并把幸存者设为激活。
-- 日记标签按当前日记根解析运行时地址：`tab.kind === "note"` 且 `tab.path` 位于当前 `diaryVaultPath` 内，或带 `origin: "diary"`。不只看 `origin`：笔记链接/深链/旧 workspace 会产生无 origin 同库标签。日记标签：点击日记面包屑回到日记归档页；`DocumentWorkspace` 焦点同步 effect 跳过 `setLibrary`，保留仓库选择并高亮「日记」。普通笔记标签仍选中资料库。`origin` 随 `workspace_v3` 持久化；关闭当前标签优先保留另一窗格，其次按会话最近使用回退，无记录选相邻标签。关闭最后一个活动文档回所属模块，后台关闭不切页。归档里今天的条目切回「今天」页，不新开标签。
+- 日记标签按当前日记根解析运行时地址：`tab.kind === "note"` 且 `tab.path` 位于当前 `diaryVaultPath` 内，或带 `origin: "diary"`。不只看 `origin`：笔记链接/深链/旧 workspace 会产生无 origin 同库标签。面包屑回到手帐月历。`DocumentWorkspace` 焦点同步 effect 跳过 `setLibrary`，保留仓库选择并高亮「手帐」。普通笔记标签仍选中资料库。`origin` 随 `workspace_v3` 持久化；关闭当前标签优先保留另一窗格，其次按会话最近使用回退，无记录选相邻标签。关闭最后一个活动文档回所属模块，后台关闭不切页。目录点行在手帐内翻页。
 - `documentPreload.ts` 在资料库条目悬停 110ms 后预加载对应组件，同时最多一个预读任务。普通笔记和白板通过主进程预读至多 4 MiB 的文件，日记只加载组件。主动打开不排队。
 - `loadTiming.ts` 向本地 User Timing 写入 `island:` 开头的阶段耗时，不含路径和标题。可在开发者工具 Performance 中查看工作区恢复、资料库摘要、笔记读取与预览、编辑器创建、白板读取解析、PDF 打开与首次页面绘制。阶段耗时不等同于点击到首屏的总时长。
 - `hydrate(vaults, resume)`：
@@ -165,7 +165,7 @@ LibraryDataProvider
   2. 缺少快照时从空标签开始。
   3. 后台扫描普通库。文件验证身份，跳过失效标签和锁定日记。
   4. 上次 `library` 失效或指向日记时回退到首个笔记库、PDF 或白板库；
-  5. 把标签与库写回状态，标记 `hydrated`；`resume=false`（冷启动）时固定 `module = "growth"`、`activeId = null`、`split = null`，所以每次都落在养成的今天页；
+  5. 把标签与库写回状态，标记 `hydrated`；`resume=false`（冷启动）时固定 `module = "growth"`、`activeId = null`、`split = null`，默认打开手帐；
   6. `resume=true`（主进程重建窗口时 URL 带 `?restore-workspace=1`）时按快照恢复 `module` / `activeId` / `split`；`activeId` 为 `null` 表示用户当时在模块页，保持模块页而不是回退到第一个标签，也不恢复被模块页遮住的分屏。
 - hydration 前由深链打开的文档在两种模式下都优先；已有窗口的托盘恢复、第二实例和 `app:activate` 只 `show()`，不重新 hydrate，现场原样保留。
 - 持久化：`hydrated` 后 150ms 去抖写快照；切换库/标签/分屏/模块都会触发。`diaryVaultPath` 不写入。
@@ -237,4 +237,4 @@ LibraryDataProvider
 
 - 自动：`npm run verify`。
 - 手测：切模块再切回文档，编辑/滚动/PDF 页是否保留；打开/关闭/重排标签；分屏左右聚焦与替换；重启恢复标签/分屏/当前库；找不到文件的标签被丢弃；深链打开笔记；窄窗口下侧栏折叠。
-- 日记：从归档打开/恢复日记标签时高亮「日记」且资料库选择不变；笔记链接/深链产生的无 origin 日记标签返回「日记」；切到普通笔记标签高亮对应仓库内容；日记锁定时清理 `diaryCache`；冷启动锁定不恢复日记标签。
+- 日记：分屏打开或恢复日记标签时高亮「手帐」且资料库选择不变；笔记链接/深链产生的无 origin 日记标签返回手帐月历；切到普通笔记标签高亮对应仓库内容；日记锁定时清理 `diaryCache`；冷启动锁定不恢复日记标签。

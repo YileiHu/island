@@ -19,7 +19,6 @@ import { useDiaryVault } from "../../lib/diaryVault";
 import GrowthBoard from "./GrowthBoard";
 import GrowthChallengeBoard from "./GrowthChallengeBoard";
 import GrowthTodayView from "./GrowthTodayView";
-import GrowthDiaryArchive from "./GrowthDiaryArchive";
 import GrowthChronicleView from "./GrowthChronicleView";
 import { GROWTH_VIEW_META } from "../../lib/growthViewMeta";
 import { useGrowth } from "./GrowthProvider";
@@ -47,16 +46,14 @@ function GrowthToolbar({ view, capabilitiesEmpty, seasonsEmpty, openNew }: {
   // actions for the selected year.
   const chronicleActions = useToolbar("growth:chronicle-actions");
   // The embedded diary contributes its save status, insert action and mode
-  // switch. The Today view owns focus, lock and delete.
+  // switch. The journal owns the book and task drawer.
   const todayActions = useToolbar("growth:today-actions");
-  const diaryActions = useToolbar("growth:diary-actions");
   const diaryEditorActions = useToolbar("growth:diary-editor");
 
   const ViewIcon = GROWTH_VIEW_META[view].icon;
   const viewLabelKey = GROWTH_VIEW_META[view].labelKey;
   const toolbar = useMemo(() => {
-    const current = view === "diary" ? diaryActions
-      : view === "challenges" ? (seasonsEmpty ? null : challengeActions)
+    const current = view === "challenges" ? (seasonsEmpty ? null : challengeActions)
       : view === "chronicle" ? chronicleActions
       : view === "capabilities" ? (capabilitiesEmpty ? null : capabilityActions)
       : diaryEditorActions;
@@ -85,7 +82,7 @@ function GrowthToolbar({ view, capabilitiesEmpty, seasonsEmpty, openNew }: {
     };
   }, [
     t, view, ViewIcon, viewLabelKey, openNew, challengeActions, capabilityActions,
-    chronicleActions, todayActions, diaryActions, diaryEditorActions, capabilitiesEmpty, seasonsEmpty,
+    chronicleActions, todayActions, diaryEditorActions, capabilitiesEmpty, seasonsEmpty,
   ]);
   useToolbarContribution("module:growth", toolbar);
   return null;
@@ -95,7 +92,7 @@ export default function GrowthView({ active }: Props) {
   const { t } = useT();
   const diary = useDiaryVault();
   const {
-    snapshot: data, tasks, today: openToday, openDiary,
+    snapshot: data, tasks, openDiary,
     records: { openChallenge, openCapability, openArtifact, openTask, openSeason },
   } = useObjectActions();
   const { capabilities = [], challenges = [], artifacts = [], domains = [], seasons = [] } = data ?? {};
@@ -187,13 +184,6 @@ export default function GrowthView({ active }: Props) {
               onEditArtifact={editArtifact}
               onNewArtifact={openNewArtifact}
               onDeleteArtifact={setDeletingArtifact}
-            />
-          ) : view === "diary" ? (
-            <GrowthDiaryArchive
-              active={active}
-              tasks={tasks}
-              onOpenToday={openToday}
-              onOpenTask={openTask}
             />
           ) : view === "chronicle" ? (
             <GrowthChronicleView

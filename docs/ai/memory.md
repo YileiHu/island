@@ -33,6 +33,10 @@
 
 ## 3. 最近决策
 
+- **D-360** [手帐月历](../architecture/growth-diary.md)按日盖印，页脚缩图跳月，点空白日补写。
+- **D-359** [手帐](../architecture/growth-diary.md)合并今天和日记入口，书内翻页与补写，任务沿用真实日期。
+- **D-358** [今天的日记本](../architecture/growth-diary.md)锁定先卸载内页。封面名是锁定可见的普通设置。
+- **D-357** [任务月历](../architecture/growth-diary.md)按周排跨日任务，拖动保留抓取日偏移。
 - **D-356** [今天任务抽屉](../architecture/growth-diary.md)收起至工具栏右端，半开聚焦今日，临时全开清单或月历。三个视图共用快速录入草稿。
 - **D-354** [主题](../design/theme-authoring.md)主色交互、副色结构。D-353 背景三档独立于材质。D-352 设置统一保存和回滚。
 - **D-351** [日记密码与恢复](../architecture/growth-diary.md#日记密码与恢复)可选离线密钥，找回时同步轮换，确认保存后生效。

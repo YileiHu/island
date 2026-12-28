@@ -5,7 +5,7 @@
 
 注册表在 `src/shared/settings.ts`：默认值、校验与编解码都从这里出发。新增设置项后重新运行 `npm run docs`。
 
-共 **47** 个注册项。
+共 **48** 个注册项。
 
 | 键 | 类型 | 默认值 | 范围 / 选项 | 设置界面 |
 |---|---|---|---|---|
@@ -19,6 +19,7 @@
 | `auto_launch` | boolean | false | — | `GeneralSection.tsx` |
 | `auto_launch_hidden` | boolean | true | — | `GeneralSection.tsx` |
 | `private_lock_minutes` | number | 10 | min 1 / max 120 / step 1 | `DiarySection.tsx` |
+| `diary_cover_title` | string | "" | — | `DiarySection.tsx` |
 | `autosave_delay` | number | 1000 | min 300 / max 3000 / step 100 | `EditorSection.tsx` |
 | `default_view` | enum | "read" | read / edit | `EditorSection.tsx` |
 | `indent_width` | number | 4 | min 2 / max 8 / step 2 | `EditorSection.tsx` |

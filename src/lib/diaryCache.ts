@@ -7,23 +7,10 @@
 import type { DiaryListResult } from "../shared/models";
 import { normalizePath } from "./paths";
 
-export interface DiaryArchiveViewState {
-  /** Effective month filter at the time of leaving: "all" or YYYY-MM. */
-  month: string;
-  /** Scroll offset of the archive pane when the year was left. */
-  scrollTop: number;
-}
-
-export interface DiaryArchiveCacheEntry {
-  result: DiaryListResult;
-  /** Interaction state, filled when the year is left or revalidated. */
-  view: Partial<DiaryArchiveViewState>;
-}
-
 /** Keep the cache bounded; a personal diary has only a handful of years. */
 const MAX_YEARS = 8;
 
-const cache = new Map<string, DiaryArchiveCacheEntry>();
+const cache = new Map<string, DiaryListResult>();
 const yearsByVault = new Map<string, number[]>();
 
 function vaultKey(vaultPath: string): string {
@@ -34,7 +21,7 @@ function entryKey(vaultPath: string, year: number): string {
   return `${vaultKey(vaultPath)}\0${year}`;
 }
 
-export function readDiaryArchive(vaultPath: string, year: number): DiaryArchiveCacheEntry | null {
+export function readDiaryArchive(vaultPath: string, year: number): DiaryListResult | null {
   return cache.get(entryKey(vaultPath, year)) ?? null;
 }
 
@@ -49,26 +36,15 @@ export function writeDiaryArchive(
   result: DiaryListResult,
 ): void {
   const key = entryKey(vaultPath, year);
-  const previous = cache.get(key);
-  // Refresh the LRU position without dropping the remembered month / scroll.
+  // A refreshed year goes to the back of the eviction queue.
   cache.delete(key);
-  cache.set(key, { result, view: previous?.view ?? {} });
+  cache.set(key, result);
   yearsByVault.set(vaultKey(vaultPath), result.years);
   while (cache.size > MAX_YEARS) {
     const oldest = cache.keys().next().value;
     if (oldest === undefined) break;
     cache.delete(oldest);
   }
-}
-
-export function writeDiaryArchiveView(
-  vaultPath: string,
-  year: number,
-  view: DiaryArchiveViewState,
-): void {
-  const entry = cache.get(entryKey(vaultPath, year));
-  if (!entry) return;
-  entry.view = view;
 }
 
 export function clearDiaryArchiveCache(vaultPath?: string): void {

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { LibraryIconSelect, LibraryViewControls, useLayoutPreference } from "./LibraryViewControls";
 import LibraryScale from "./LibraryScale";
 import { GALLERY_SORT_DIRECTION, groups, readOrder, sorts } from "./galleryLayout";
-import LibrarySortMenu from "./LibrarySortMenu";
 import { Copy, Download, Play, Calendar, CalendarDays, CalendarRange, Eye,
   Rows3,
   Images, Star, StarOff, Trash2 } from "lucide-react";
@@ -32,13 +31,12 @@ import MonthJump from "../MonthJump";
 import { monthOffset, useGalleryMonthLabel } from "../../lib/galleryMonths";
 import { MenuRows, type MenuItem } from "../MenuRows";
 import { ImportTaskButton, libraryFileDrop, ImportMenu, useImportItems, useMenuAnchor } from "./LibraryImport";
-import { ToolbarCreateButton } from "../ToolbarControls";
+import { ToolbarCreateButton, ToolbarGroup, ToolbarSortMenu } from "../ToolbarControls";
 import SelectButton from "../SelectButton";
 import SelectModeButton from "../SelectModeButton";
 import SegmentedToggle from "../SegmentedToggle";
 import { SkeletonRows } from "../Skeleton";
 import Spinner from "../Spinner";
-import { ToolbarGroup } from "../ToolbarControls";
 import { useToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useElementSize } from "../useElementSize";
 import { GalleryGrid } from "./GalleryGrid";
@@ -100,7 +98,7 @@ function SortMenu({ query, sortBy, direction }: {
   const title = t[query.group === "none" ? "gallery.layout.sort" : "gallery.layout.within"];
   const labels = { name: t["gallery.name"], captured: t["gallery.date"], imported: t["gallery.importedAt"],
     pixels: t["gallery.layout.pixels"], bytes: t["gallery.layout.bytes"] };
-  return <LibrarySortMenu title={title} value={query.sort ?? "captured"} ascending={!!query.ascending}
+  return <ToolbarSortMenu title={title} value={query.sort ?? "captured"} ascending={!!query.ascending}
     options={sorts.map(value => ({ value, label: labels[value] }))} onSort={sortBy} onDirection={direction} />;
 }
 

@@ -33,7 +33,7 @@ import type { MenuItem } from "../ContextMenu";
 import LibraryTitle from "./LibraryTitle";
 import SearchLimitHint from "./SearchLimitHint";
 import Button from "../Button";
-import { ToolbarCreateButton, ToolbarGroup } from "../ToolbarControls";
+import { ToolbarCreateButton, ToolbarGroup, ToolbarSortMenu } from "../ToolbarControls";
 import LibraryGroupActions from "./LibraryGroupActions";
 import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import ConfirmDialog from "../ConfirmDialog";
@@ -45,7 +45,6 @@ import { LibraryViewControls, useLayoutPreference } from "./LibraryViewControls"
 import { LibraryListHeader, listCells, useSortHeading } from "./LibraryList";
 import LibraryScale from "./LibraryScale";
 import { columnCount } from "./galleryLayout";
-import LibrarySortMenu from "./LibrarySortMenu";
 import EmptyState from "../EmptyState";
 import SelectModeButton from "../SelectModeButton";
 import RefreshBar from "../RefreshBar";
@@ -265,7 +264,7 @@ export default function PdfLibraryContent({
         onChange: value => { if (!switching) pdf.setSearch(value); }, placeholder: t["pdf.search"] } : undefined,
       controls: pdf.repoExists && (
         <ToolbarGroup inert={switching}>
-          <LibrarySortMenu<PdfSort> title={t["pdf.sortLabel"]} value={sortPref.sort} ascending={sortPref.ascending}
+          <ToolbarSortMenu<PdfSort> title={t["pdf.sortLabel"]} value={sortPref.sort} ascending={sortPref.ascending}
             onSort={sortPref.setSort} onDirection={sortPref.setDirection} options={[
               { value: "title", label: t["pdf.sortTitle"] },
               { value: "added", label: t["pdf.sortAdded"] },

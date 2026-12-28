@@ -445,7 +445,7 @@ function ObjectProvider({ active, children, showProperties }: { showProperties: 
   const { state: { hydrated }, openDoc } = useWorkspace();
   const navigateFromTray = useEffectEvent((destination: import("./shared/models").TrayDestination) => {
     if (destination === "task") value.openNewTask();
-    if (destination === "today") value.visit("today");
+    if (destination === "today") value.visitJournal();
     if (destination === "settings") openDoc(makeSystemTab("settings"));
   });
   useEffect(() => {
@@ -459,8 +459,7 @@ function ObjectProvider({ active, children, showProperties }: { showProperties: 
     properties: showProperties, data: value.data, tasks: value.tasks,
     openTask: value.openTask, openNewTask: value.openNewTask,
     openSeason: id => value.visit("challenges", id),
-    today: () => value.visit("today"),
-    diary: () => value.visit("diary"),
+    journal: value.visitJournal,
   }, files);
   return (
     <ObjectActions.Provider value={actions}>

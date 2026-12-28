@@ -14,7 +14,7 @@ interface EmptyProps {
 }
 
 /**
- * Setup / missing / not-private / locked states shared by both diary pages.
+ * Setup / missing / not-private / locked states for the journal.
  * Configuration lives in Settings → Diary; this page only navigates there.
  */
 export function GrowthDiaryVaultEmpty({ vault, onUnlock, lockedMessage }: EmptyProps) {

@@ -16,7 +16,6 @@ import { GROWTH_VIEW_META } from "../../lib/growthViewMeta";
 import { focusedWorkspaceTab, makeSystemTab, type GrowthViewKey } from "../../lib/workspace/types";
 
 const TodayIcon = GROWTH_VIEW_META.today.icon;
-const DiaryIcon = GROWTH_VIEW_META.diary.icon;
 const CapabilitiesIcon = GROWTH_VIEW_META.capabilities.icon;
 const ChallengesIcon = GROWTH_VIEW_META.challenges.icon;
 const ChronicleIcon = GROWTH_VIEW_META.chronicle.icon;
@@ -24,7 +23,7 @@ const ChronicleIcon = GROWTH_VIEW_META.chronicle.icon;
 export default function GrowthSidebar({ active }: { active: boolean }) {
   const { t } = useT();
   const { state, openDoc } = useWorkspace();
-  const { view: page, visit, challengeFocus, openNewTask, setCapabilityModal, editChallenge,
+  const { view: page, visit, visitJournal, challengeFocus, openNewTask, setCapabilityModal, editChallenge,
     currentSeason, captureTask } = useGrowth();
   const { snapshot, openDiary } = useObjectActions();
   const { onContextMenu } = useContextMenu();
@@ -42,7 +41,7 @@ export default function GrowthSidebar({ active }: { active: boolean }) {
     label: t["growth.viewRecap"], icon: <History size={14} />, onClick: () => visit("challenges", previous.id),
   }] : []);
   const today = diaryReady ? [{ label: t["tray.diary"], icon: <BookOpen size={14} />,
-    onClick: () => visit("today") }] : [];
+    onClick: () => visitJournal() }] : [];
   const yesterday = async () => {
     const day = new Date();
     day.setDate(day.getDate() - 1);
@@ -53,8 +52,11 @@ export default function GrowthSidebar({ active }: { active: boolean }) {
       await openDiary(vaultPath, { date, path: entry.path, title: date });
     } catch { toast(t["growth.diary.loadFailed"], "error"); }
   };
-  const diary = menuGroups(diaryReady ? [...today, {
+  const daily = menuGroups([task, { label: t["sidebar.quick"], icon: <Zap size={14} />,
+    onClick: captureTask }], diaryReady ? [...today, {
     label: t["sidebar.yesterday"], icon: <History size={14} />, onClick: yesterday,
+  }, {
+    label: t["growth.diary.archive"], icon: <CalendarDays size={14} />, onClick: () => visitJournal(null, true),
   }] : [], [
     ...(locked ? [{ label: t["private.unlock"], icon: <LockOpen size={14} />,
       onClick: () => vaultLock.requestUnlock(vaultPath, undefined, t["growth.view.diary"]) }] :
@@ -63,13 +65,11 @@ export default function GrowthSidebar({ active }: { active: boolean }) {
       ...makeSystemTab("settings"), settingsTarget: { category: "vaults", anchor: "settings-diary" },
     }) },
   ]);
-  const daily = menuGroups([task, { label: t["sidebar.quick"], icon: <Zap size={14} />,
-    onClick: captureTask }], today);
   const { capabilities = [], challenges = [] } = snapshot ?? {};
   const tab = focusedWorkspaceTab(state);
   const view = !active ? null : !tab ? page : tab.kind === "growth"
     ? tab.detailKind === "capability" ? "capabilities" : "challenges"
-    : "diary";
+    : "today";
   const capabilityCount = capabilities.length;
   const openChallengeCount = challenges.filter(item => item.status === "open").length;
   const onView = (next: GrowthViewKey) => {
@@ -77,7 +77,8 @@ export default function GrowthSidebar({ active }: { active: boolean }) {
       scrollPageToTop("growth");
     }
     const season = tab?.kind === "growth" ? resolveGrowthTab(snapshot, tab).seasonId : null;
-    visit(next, season ?? challengeFocus);
+    if (next === "today") visitJournal();
+    else visit(next, season ?? challengeFocus);
   };
 
   return (
@@ -89,13 +90,6 @@ export default function GrowthSidebar({ active }: { active: boolean }) {
           leading={<TodayIcon size={16} />}
           label={t[GROWTH_VIEW_META.today.labelKey]}
           onClick={() => onView("today")}
-        />
-        <NavItem
-          onContextMenu={event => onContextMenu(event, diary)}
-          active={view === "diary"}
-          leading={<DiaryIcon size={16} />}
-          label={t[GROWTH_VIEW_META.diary.labelKey]}
-          onClick={() => onView("diary")}
         />
         <NavItem
           onContextMenu={event => onContextMenu(event, [capability])}

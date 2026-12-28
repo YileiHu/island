@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { FileObjectLocation, ObjectTarget } from "../shared/models";
 import { PropertiesIcon } from "../lib/objectLinks";
+import { menuGroups } from "../lib/menuGroups";
 import { useObjectActions } from "../lib/useObjectActions";
-import { ChevronDown, Columns3, Pencil, Plus } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronDown, Columns3, Pencil, Plus } from "lucide-react";
 import { useT } from "../i18n";
 import Button from "./Button";
 import { DropdownMenu } from "./DropdownMenu";
@@ -10,6 +11,53 @@ import { MenuRows, type MenuItem } from "./MenuRows";
 
 export function ToolbarGroup({ children, inert }: { children: ReactNode; inert?: boolean }) {
   return <div inert={inert} className="flex shrink-0 items-center gap-1 empty:hidden">{children}</div>;
+}
+
+type SortMenuProps<T extends string> = {
+  title: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onSort: (value: T) => void;
+} & (
+  | { ascending: boolean; onDirection: (ascending: boolean) => void }
+  | { ascending?: never; onDirection?: never }
+);
+
+/** Library sorts have a direction. Task groups only choose the organizing field. */
+export function ToolbarSortMenu<T extends string>({
+  title, value, options, ascending, onSort, onDirection,
+}: SortMenuProps<T>) {
+  const { t } = useT();
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const Icon = ascending ? ArrowUpNarrowWide : ArrowDownWideNarrow;
+  const direction = (asc: boolean) => t[asc ? "pdf.sortAsc" : "pdf.sortDesc"];
+  const tooltip = [title, options.find(option => option.value === value)?.label,
+    ascending === undefined ? null : direction(ascending)].filter(Boolean).join(" · ");
+  const items = menuGroups(
+    options.map(option => ({
+      label: option.label,
+      checked: option.value === value,
+      onClick: () => { if (option.value !== value) onSort(option.value); },
+    })),
+    onDirection ? [true, false].map(asc => ({
+      label: direction(asc),
+      checked: asc === ascending,
+      onClick: () => { if (asc !== ascending) onDirection(asc); },
+    })) : [],
+  );
+  return (
+    <>
+      <Button ref={anchor} variant="ghost" size="icon-sm" title={tooltip}
+        aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(current => !current)}>
+        <Icon size={16} />
+      </Button>
+      <DropdownMenu open={open} onClose={close} anchorRef={anchor} align="right" keyboard className="min-w-[180px]">
+        <MenuRows items={items} onClose={close} />
+      </DropdownMenu>
+    </>
+  );
 }
 
 interface ToolbarAction {

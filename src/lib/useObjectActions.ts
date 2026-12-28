@@ -35,8 +35,7 @@ export function useObjectController(source: {
   openTask: (task: GrowthTask) => void;
   openNewTask: () => void;
   openSeason: (id?: number) => void;
-  today: () => void;
-  diary: () => void;
+  journal: (date?: string | null, index?: boolean) => void;
 }, files: FileViewSource) {
   const { state, openDoc, openDocumentIds, setLibrary, showModule } = useWorkspace();
   const lock = useVaultLock();
@@ -223,15 +222,16 @@ export function useObjectController(source: {
   }
 
   // Diary locations are short-lived and never enter catalog, recents or URI handling.
-  async function openDiary(root: string, entry: Pick<DiaryEntrySummary, "date" | "path" | "title">) {
+  async function openDiary(root: string, entry: Pick<DiaryEntrySummary, "date" | "path" | "title">, inTab = false) {
     if (!current()) return;
     if (!relativePathInsideVault(entry.path, root) || diaryDateFromPath(entry.path) !== entry.date) return;
     const vault = await window.desktop.getDiaryVaultState().catch(() => null);
     const live = current();
     if (!live || !vault?.exists || !vault.private || vault.locked ||
       normalizePath(root) !== normalizePath(vault.path)) return;
-    if (entry.date === dateKey(new Date())) live.source.today();
-    else live.openDoc(makeNoteDoc(vault.path, entry.path, entry.title, "diary"));
+    if (inTab && entry.date !== dateKey(new Date())) {
+      live.openDoc(makeNoteDoc(vault.path, entry.path, entry.title, "diary"));
+    } else live.source.journal(entry.date);
   }
 
   function recentRecord(tab: GrowthTab) {
@@ -266,7 +266,7 @@ export function useObjectController(source: {
   return {
     openProperties, files, records, snapshot: source.data, tasks: source.tasks, media, showMedia, locateMedia, setLocateMedia,
     isDiaryRoot, openFile, openDiary, recentRecord, recordMenu, taskMenu,
-    newTask: () => source.openNewTask(), today: source.today, diary: source.diary,
+    newTask: () => source.openNewTask(), today: () => source.journal(), journal: source.journal,
     relationScope, relations, showRelations, lookup, openTarget, referenceMenu, privateNavigation,
     link, copy, menu, menuSections, catalog, recentRecords, report,
   };

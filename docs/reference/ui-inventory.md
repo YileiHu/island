@@ -106,7 +106,7 @@
 | [ThemeOptions.tsx](../../src/components/ThemeOptions.tsx) | `ThemeOptions` |
 | [ThemeQuickMenu.tsx](../../src/components/ThemeQuickMenu.tsx) | `ThemeQuickMenu` |
 | [TideLoader.tsx](../../src/components/TideLoader.tsx) | `Tide`, `TideLoader` |
-| [ToolbarControls.tsx](../../src/components/ToolbarControls.tsx) | `ToolbarCreateButton`, `ToolbarEditButton`, `ToolbarFileActions`, `ToolbarGroup`, `ToolbarPropertiesButton`, `ToolbarSplitButton` |
+| [ToolbarControls.tsx](../../src/components/ToolbarControls.tsx) | `ToolbarCreateButton`, `ToolbarEditButton`, `ToolbarFileActions`, `ToolbarGroup`, `ToolbarPropertiesButton`, `ToolbarSortMenu`, `ToolbarSplitButton` |
 | [TooltipLayer.tsx](../../src/components/TooltipLayer.tsx) | `TooltipLayer` |
 
 ### 设置控件（`src/components/settings/controls.tsx`）
@@ -138,7 +138,8 @@
 | [colors.ts](../../src/lib/colors.ts) | `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `collectionColor`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor` |
 | [dataIssues.ts](../../src/lib/dataIssues.ts) | `issueDisplayReason`, `issueKind`, `issueTone`, `readIssue` |
 | [dates.ts](../../src/lib/dates.ts) | `addDays`, `dateKey`, `dateKeySpan`, `dateLabel`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange` |
-| [diaryCache.ts](../../src/lib/diaryCache.ts) | `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView` |
+| [diaryCache.ts](../../src/lib/diaryCache.ts) | `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive` |
+| [diaryHeat.ts](../../src/lib/diaryHeat.ts) | `DiaryDay`, `DiaryMonth`, `diaryHeatColor`, `diaryMonths` |
 | [diaryVault.ts](../../src/lib/diaryVault.ts) | `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState` |
 | [displayTitle.ts](../../src/lib/displayTitle.ts) | `DISPLAY_TITLE_FONT_FAMILY`, `DisplayTitleTier`, `displayTitleStyle`, `displayTitleTierClass`, `seasonTitleStyle` |
 | [documentPreload.ts](../../src/lib/documentPreload.ts) | `documentModules`, `preloadOnHover` |
@@ -177,7 +178,7 @@
 | [sidebarState.ts](../../src/lib/sidebarState.ts) | `changeSidebar`, `setSidebarCollapsed`, `sidebarRow`, `toggleSidebarCollapsed`, `useSidebarAction`, `useSidebarCollapsed` |
 | [sortableInsertion.ts](../../src/lib/sortableInsertion.ts) | `sortableInsertion` |
 | [standaloneMarkdown.ts](../../src/lib/standaloneMarkdown.ts) | `renderInlineStandaloneMarkdown`, `renderStandaloneMarkdown` |
-| [taskDates.ts](../../src/lib/taskDates.ts) | `CompletedDateBucket`, `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `completedDateBucket`, `isTaskActiveOn`, `isTaskOverdue`, `monthGridDays`, `shiftTaskRange`, `taskDateRange`, `tasksByDate`, `tasksOnDate` |
+| [taskDates.ts](../../src/lib/taskDates.ts) | `CompletedDateBucket`, `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `completedDateBucket`, `isTaskActiveOn`, `isTaskOverdue`, `layoutTaskWeeks`, `monthGridDays`, `shiftTaskRange`, `taskDateRange`, `tasksByDate`, `tasksOnDate` |
 | [themePreview.ts](../../src/lib/themePreview.ts) | `themeAccentFill` |
 | [toast.tsx](../../src/lib/toast.tsx) | `ToastAction`, `ToastOptions`, `ToastProvider`, `ToastType`, `useToast` |
 | [useAnimatedMount.ts](../../src/lib/useAnimatedMount.ts) | `useAnimatedMount` |
@@ -223,7 +224,7 @@
 | [WorkspaceProvider.tsx](../../src/lib/workspace/WorkspaceProvider.tsx) | `WorkspaceProvider`, `useWorkspace` |
 | [navigation.ts](../../src/lib/workspace/navigation.ts) | `Runtime`, `SPLIT_DEFAULT_RATIO`, `SPLIT_MIN_RATIO`, `ViewFilters`, `canNavigate`, `clampRatio`, `forgetLibraries`, `navigate`, `place`, `renameHistory`, `resolvePage`, `runtime`, `sameLibrary`, `track`, `viewFilters` |
 | [portableWorkspace.ts](../../src/lib/workspace/portableWorkspace.ts) | `bindTab`, `needsLink`, `portableTab`, `restorePortableTab` |
-| [sessions.tsx](../../src/lib/workspace/sessions.tsx) | `CloseGuard`, `DirtyContext`, `TabSession`, `TabSessionContext`, `createSessionSlot`, `useTabGuard` |
+| [sessions.tsx](../../src/lib/workspace/sessions.tsx) | `CloseGuard`, `DirtyContext`, `TabSession`, `TabSessionContext`, `createSessionSlot`, `flushSession`, `useTabGuard` |
 | [tabRegistry.ts](../../src/lib/workspace/tabRegistry.ts) | `SYSTEM_PAGES`, `TabPatch`, `resolveGrowthTab`, `restoreTab`, `tabBehavior` |
 | [types.ts](../../src/lib/workspace/types.ts) | `CanvasDocTab`, `FileTab`, `GrowthDetailKind`, `GrowthTab`, `GrowthViewKey`, `LibraryRef`, `ModuleId`, `NoteDocTab`, `PaneProps`, `PaneSide`, `PdfDocTab`, `SplitState`, `SystemPage`, `SystemTab`, `WorkspaceState`, `WorkspaceTab`, `canvasDocId`, `focusedWorkspaceTab`, `growthTabId`, `initialWorkspaceState`, `libraryVaultPath`, `makeCanvasDoc`, `makeGrowthTab`, `makeNoteDoc`, `makePdfDoc`, `makeSystemTab`, `normalizePath`, `noteDocId`, `noteKey`, `pdfDocId` |
 | [usePageScroll.ts](../../src/lib/workspace/usePageScroll.ts) | `scrollPageToTop`, `usePageScroll` |

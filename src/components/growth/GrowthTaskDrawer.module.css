@@ -1,0 +1,635 @@
+/* The paper moves under a fixed-width binding overlap. Only the clip follows
+   a drag. There is no border inside the page to compete with the content. */
+.board {
+  --sheet-inset: 12px;
+  --cap: clamp(26px, 5cqh, 34px);
+  container-type: size;
+}
+
+.board::before {
+  content: "";
+  position: absolute;
+  inset: 2px 0 -1px;
+  border-radius: inherit;
+  box-shadow: var(--desk-contact);
+  pointer-events: none;
+  opacity: .86;
+}
+
+.board[data-expanded]::before { opacity: 1; }
+.board[inert]::before { opacity: 0; }
+
+:global([data-motion="full"]) .board::before {
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.paper {
+  inset: var(--sheet-inset) var(--sheet-inset) calc(var(--sheet-inset) + 4px);
+  border-radius: var(--radius-chip);
+}
+
+.binding, .leader { display: none; }
+
+.grip {
+  /* Preserve the entire 26px hit area, including the exposed leather ear. */
+  left: -12px;
+  width: 26px;
+  color: var(--metal);
+}
+
+.handle {
+  position: relative;
+  width: 5px;
+  height: min(68px, 42%);
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
+
+.grip:hover .handle,
+.handle[data-pulled] {
+  color: var(--accent-text);
+}
+
+:global([data-motion="full"]) .handle {
+  transition: color var(--dur-fast), transform var(--dur-fast) var(--ease-out);
+}
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .board {
+    --sheet-inset: 7px;
+    --cut: rgb(var(--c-overlay));
+    --aged: color-mix(in srgb, var(--metal) 62%, var(--cut));
+    border-radius: 8px 8px 10px 9px;
+    border-color: rgb(var(--c-overlay) / .52);
+    background: var(--weave), var(--cover-light), var(--cloth);
+    box-shadow: inset 1px 0 1px var(--satin), inset -1px -2px 1px rgb(var(--c-overlay) / .5),
+      0 1px var(--cloth);
+  }
+
+  /* The paper disappears under the rolled joint at the head. Successive
+     leaves step down and right onto the backing, just like the diary. */
+  :global(html:not([data-decoration="off"])) .paper {
+    --fiber: .35;
+    top: calc(var(--cap) - 3px);
+    bottom: calc(var(--sheet-inset) + 6px);
+    border-radius: 1px 1px 5px 3px;
+    background-image:
+      linear-gradient(180deg, rgb(var(--c-overlay) / .29), transparent 14px),
+      linear-gradient(90deg, var(--satin), transparent 3px 98%, rgb(var(--c-overlay) / .045)),
+      var(--paper-light);
+    box-shadow:
+      inset 1px 0 var(--satin), inset -1px 0 rgb(var(--c-tint) / .1),
+      0 1px 1px rgb(var(--c-overlay) / .38),
+      1px 2px var(--leaf-edge), 1px 3px rgb(var(--c-overlay) / .44),
+      2px 4px var(--leaf-edge), 2px 5px 1px rgb(var(--c-overlay) / .54),
+      2px 6px 3px rgb(var(--c-overlay) / .24);
+  }
+
+  :global(html:not([data-decoration="off"])) .binding {
+    position: absolute;
+    z-index: 2;
+    inset: -1px -1px auto;
+    display: flex;
+    height: var(--cap);
+    align-items: center;
+    justify-content: space-between;
+    overflow: hidden;
+    pointer-events: none;
+    padding: 0 clamp(14px, 7%, 42px) 3px;
+    border-radius: 8px 8px 3px 3px;
+    background:
+      linear-gradient(var(--satin), transparent 12%, transparent 72%, rgb(var(--c-overlay) / .17) 92%, var(--satin) 96%, var(--cut)),
+      var(--weave), var(--cover-light), var(--cloth);
+    box-shadow: inset 1px 1px 1px var(--satin), inset -1px 0 1px rgb(var(--c-overlay) / .35),
+      0 1px 1px rgb(var(--c-overlay) / .46), 0 3px 3px -1px rgb(var(--c-overlay) / .24);
+  }
+
+  .binding::after {
+    content: "";
+    position: absolute;
+    inset: auto 5px 3px;
+    height: 2px;
+    background: repeating-linear-gradient(90deg, var(--thread) 0 4px, transparent 4px 7px) 0 0 / auto 1px repeat-x;
+    filter: drop-shadow(0 1px rgb(var(--c-overlay) / .48));
+    opacity: var(--grain);
+  }
+
+  .stud {
+    flex: none;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background:
+      linear-gradient(-32deg, transparent 42%, var(--cut) 44% 53%, var(--foil) 56%, transparent 62%) center / 66% 66% no-repeat,
+      radial-gradient(circle at 33% 22%, var(--glint), var(--metal) 36%, var(--aged) 72%);
+    box-shadow: inset 0 0 0 1px var(--metal), 0 0 0 1px var(--cut),
+      0 1px 0 1px var(--satin), 0 2px 2px var(--cut);
+  }
+
+  .compass {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    width: min(55%, 238px);
+    color: var(--foil);
+    filter: drop-shadow(0 1px .5px var(--cut));
+    opacity: var(--grain);
+  }
+
+  .compass svg { width: calc(var(--cap) - 8px); flex: none; }
+
+  /* The pull folds around the backing and ends at the edge of the paper. */
+  :global(html:not([data-decoration="off"])) .handle {
+    width: 19px;
+    height: min(76px, 45%);
+    margin-right: 5px;
+    border-radius: 8px 2px 2px 8px;
+    background:
+      linear-gradient(90deg, var(--satin), transparent 22% 47%, rgb(var(--c-overlay) / .3) 80%, var(--satin) 86%, transparent),
+      var(--weave), var(--cloth);
+    box-shadow: inset 1px 1px 1px var(--satin), inset 0 -1px var(--cut),
+      0 1px 1px var(--cut), 1px 3px 3px -1px rgb(var(--c-overlay) / .44);
+  }
+
+  .handle::before, .handle::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+  }
+
+  .handle::before {
+    inset: 3px 0 3px 3px;
+    border: 1px dashed var(--thread);
+    border-right: 0;
+    border-radius: 6px 0 0 6px;
+  }
+
+  .handle::after {
+    inset: 33% 6px 33% 7px;
+    border-inline: 1px solid currentColor;
+    filter: drop-shadow(0 1px var(--cut));
+  }
+
+  :global(html:not([data-decoration="off"])) .grip:hover .handle,
+  :global(html:not([data-decoration="off"])) .handle[data-pulled] {
+    color: var(--foil);
+  }
+
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .grip:hover .handle:not([data-pulled]) {
+    transform: translateX(-2px);
+  }
+
+  :global(html:not([data-decoration="off"])) .summary h3 {
+    font-size: clamp(18px, 5cqw, 21px);
+    letter-spacing: .08em;
+    flex-shrink: 0;
+  }
+
+  :global(html:not([data-decoration="off"])) .leader {
+    display: block;
+    flex: 1;
+    max-width: 88px;
+    height: 1px;
+    background: linear-gradient(90deg, var(--accent-2-border), transparent);
+  }
+}
+
+/* Keep the fittings apart all the way down to a zero-width drag. */
+@container (width < 142px) {
+  .compass { visibility: hidden; }
+}
+
+@container (width < 64px) {
+  .stud { visibility: hidden; }
+}
+
+.expandedHeader {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+@media (forced-colors: none) {
+  /* The thumb is still positioned by SegmentedToggle. A lit top edge and
+     squarer foot turn its moving surface into a paper index tab. */
+  :global(html:not([data-decoration="off"])) .views {
+    --radius-pill: var(--radius-control) var(--radius-control) 2px 2px;
+    --field-bg: rgb(var(--c-overlay) / 0.06);
+    box-shadow: inset 0 1px 3px rgb(var(--c-overlay) / 0.12);
+  }
+
+  :global(html:not([data-decoration="off"])) .views > [data-sliding-thumb] {
+    background-color: color-mix(in srgb, var(--stock) 92%, var(--accent));
+    box-shadow:
+      inset 0 2px var(--accent),
+      inset 0 -1px var(--accent-border),
+      0 1px 2px rgb(var(--c-overlay) / 0.16);
+  }
+
+  /* The index is printed in a tinted margin of the same sheet. */
+  :global(html:not([data-decoration="off"])) .index {
+    position: relative;
+    isolation: isolate;
+  }
+
+  :global(html:not([data-decoration="off"])) .index::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -8px -12px -12px -16px;
+    pointer-events: none;
+    background:
+      linear-gradient(to left, rgb(var(--c-tint) / .12), transparent 1px, rgb(var(--c-overlay) / .045) 2px, transparent 8px),
+      linear-gradient(150deg, rgb(var(--accent-2-rgb) / .045), rgb(var(--accent-2-rgb) / .1));
+    mask-image: linear-gradient(transparent, currentColor 32px);
+    opacity: var(--grain);
+  }
+
+  /* Recess the search and category controls. Leave their focus rings and
+     the portalled calendar, menus and task forms on the shared palette. */
+  :global(html:not([data-decoration="off"])) .tools :global(.field-inset) {
+    --radius-pill: var(--radius-control);
+    --field-bg: color-mix(in srgb, var(--stock) 78%, transparent);
+    --stroke-default: rgb(var(--c-tint) / 0.16);
+    --stroke-strong: var(--accent-border);
+  }
+
+  :global(html:not([data-decoration="off"])) .tools :global(.field-inset):not(:focus, [aria-invalid="true"]) {
+    box-shadow:
+      inset 1px 2px 3px rgb(var(--c-overlay) / 0.09),
+      inset 0 -1px color-mix(in srgb, var(--glint) 14%, transparent);
+  }
+}
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .groupTitle,
+  :global(html:not([data-decoration="off"])) .seal > span {
+    font-family: var(--font-display);
+    letter-spacing: 0.04em;
+  }
+}
+
+.countMark {
+  width: calc(100% + 8px);
+  height: 24px;
+  color: var(--accent-text);
+  opacity: 0;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.groupLink:is(:hover, :focus-visible) .countMark {
+  opacity: var(--grain);
+  stroke-dashoffset: 0;
+}
+
+/* Keep the actual checkbox, focus target and batch-selection controls intact.
+   Only task rows inside the tray use the pen stroke. */
+.board [data-task-ink] { display: none; }
+
+.board button:focus-visible [data-task-box] {
+  color: var(--accent-text);
+}
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .board [data-task-box] {
+    border-color: color-mix(in srgb, rgb(var(--c-tertiary)) 68%, transparent);
+    border-radius: 3px 2px 4px 2px;
+    background: transparent;
+  }
+
+  :global(html:not([data-decoration="off"])) .board button:is(:hover, :focus-visible,
+      [aria-pressed="true"], [aria-busy="true"]) [data-task-box] {
+    border-color: var(--accent-border);
+    color: var(--accent-text);
+  }
+
+  :global(html:not([data-decoration="off"])) .board [data-task-check] {
+    width: 21px;
+    height: 21px;
+    flex: none;
+    overflow: visible;
+  }
+
+  :global(html:not([data-decoration="off"])) .board [data-task-check] path {
+    d: path("M4 12Q7 13 9 18Q15 8 25 1");
+    stroke-width: 2.15;
+  }
+
+  :global(html:not([data-decoration="off"])) .board
+    button[aria-pressed="false"]:not([aria-busy="true"]) [data-task-check] {
+    opacity: 0.55;
+  }
+
+  :global(html:not([data-decoration="off"])) .board [data-task-strike] {
+    position: relative;
+    max-width: 100%;
+    width: fit-content;
+    text-decoration: none;
+  }
+
+  :global(html:not([data-decoration="off"])) .board [data-task-strike]::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: calc(50% - 2px) 0 auto;
+    height: 4px;
+    background: currentColor;
+    clip-path: polygon(0 51%, 36% 32%, 71% 44%, 100% 22%, 99% 54%, 71% 76%, 34% 66%, 0 82%);
+    transform-origin: left;
+  }
+}
+
+@keyframes signOff {
+  from { transform: scaleX(0); }
+}
+
+:global(html[data-motion="full"]:not([data-decoration="off"])) .board [data-task-check] path {
+  stroke-dasharray: 36;
+  transition: stroke-dashoffset var(--dur-fast) var(--ease-out);
+}
+
+:global(html[data-motion="full"]:not([data-decoration="off"])) .board
+  button[aria-pressed="false"]:not(:hover, :focus-visible, [aria-busy="true"]) [data-task-check] path {
+  stroke-dashoffset: 36;
+}
+
+/* A FLIP exit copy is inert and should retain the completed stroke. */
+:global([data-motion="full"]) .board [data-task-strike="drawing"]:not([inert] *)::after {
+  animation: signOff var(--dur-base) var(--ease-out);
+}
+
+.pinButton { position: relative; }
+.clip { display: none; }
+
+.slipLink {
+  color: rgb(var(--c-tertiary));
+}
+
+.slipLink button[aria-haspopup] {
+  padding-inline-start: 34px;
+}
+
+/* Keep the writing line and the tab still as the lower part of the slip opens.
+   The focus mark belongs to the paper, even while a picker owns focus in a portal. */
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .slip {
+    position: relative;
+    isolation: isolate;
+    padding: 6px 8px 7px 14px;
+    --margin-ink: var(--accent-2-border);
+  }
+
+  :global(html:not([data-decoration="off"])) .clip {
+    display: block;
+    position: absolute;
+    z-index: 1;
+    width: 14px;
+    left: 4px;
+    top: -7px;
+    transform: rotate(8deg);
+    pointer-events: none;
+    filter: drop-shadow(.5px 1px .5px rgb(var(--c-overlay) / .42));
+  }
+
+  :global(html:not([data-decoration="off"])) .slip::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    border-radius: 2px 3px 5px 2px;
+    opacity: var(--grain);
+    background:
+      linear-gradient(to right, transparent 12px, var(--margin-ink) 12px 13px, transparent 13px),
+      linear-gradient(110deg, rgb(var(--accent-2-rgb) / .11), transparent 65%),
+      linear-gradient(178deg, transparent 73%, rgb(var(--accent-rgb) / .055)),
+      color-mix(in srgb, var(--stock) 62%, rgb(var(--c-elevated)));
+    box-shadow:
+      inset 0 1px color-mix(in srgb, var(--glint) 18%, transparent),
+      0 1px 1px rgb(var(--c-overlay) / 0.18),
+      1px 3px 4px -2px rgb(var(--c-overlay) / 0.21);
+  }
+
+  :global(html:not([data-decoration="off"])) .slip:is(:focus-within, :has([aria-expanded="true"]))::before {
+    --margin-ink: var(--accent-text);
+    box-shadow:
+      inset 0 1px color-mix(in srgb, var(--glint) 26%, transparent),
+      inset 0 0 0 1px var(--accent-border),
+      0 1px 1px rgb(var(--c-overlay) / 0.22),
+      1px 4px 5px -3px rgb(var(--c-overlay) / 0.32);
+  }
+
+  :global(html:not([data-decoration="off"])) .slipLine .slipTitle:not([aria-invalid="true"]) {
+    border-color: transparent;
+    box-shadow: none;
+    caret-color: var(--accent-text);
+    background: transparent;
+  }
+
+  :global(html:not([data-decoration="off"])) .slipTitle::selection {
+    background-color: var(--accent);
+    color: rgb(var(--on-accent));
+  }
+
+  /* Tile from crest to crest so the wave keeps its pitch at every drawer width.
+     Only the ink fills from the left. The writing guide itself never moves. */
+  :global(html:not([data-decoration="off"])) .slipLine::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: auto 9px 0;
+    height: 6px;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 6'%3E%3Cpath d='M-7 3 Q0 0 7 3 T21 3 T35 3' fill='none' stroke='currentColor' stroke-width='1.5'/%3E%3C/svg%3E") left center / 28px 6px repeat-x;
+    background: linear-gradient(var(--accent-text), var(--accent-text)) left / 0% 100% no-repeat var(--accent-border);
+    opacity: var(--grain);
+  }
+
+  :global(html:not([data-decoration="off"])) .slipLine:is(:hover, :has(input:not(:placeholder-shown)))::after {
+    background-color: color-mix(in srgb, var(--accent-text) 48%, transparent);
+  }
+
+  :global(html:not([data-decoration="off"])) .slipLine:focus-within::after {
+    background-size: 100% 100%;
+    opacity: 1;
+  }
+
+  /* The date and link read as small labels on the same paper. The menu
+     surfaces themselves are portalled and keep their usual theme. */
+  :global(html:not([data-decoration="off"])) .slipFields {
+    padding: 4px 0 3px 10px;
+    --field-bg: color-mix(in srgb, var(--stock) 68%, transparent);
+    --stroke-default: rgb(var(--c-tint) / 0.19);
+    --stroke-strong: var(--accent-border);
+  }
+
+  :global(html:not([data-decoration="off"])) .slipFields button[aria-haspopup] {
+    padding-block: 5px;
+    border-radius: var(--radius-chip);
+    font-size: 13px;
+    line-height: 20px;
+    gap: 6px;
+  }
+
+  :global(html:not([data-decoration="off"])) .slipFields button[aria-expanded="true"] {
+    --stroke-default: var(--field-focus-border);
+    background-color: var(--accent-muted);
+    box-shadow: inset 0 0 0 1px var(--field-focus-border);
+  }
+
+  :global(html:not([data-decoration="off"])) .slipFields button[aria-haspopup] > svg:first-child,
+  :global(html:not([data-decoration="off"])) .slipLink > svg {
+    color: var(--accent-2-text);
+  }
+
+  :global(html:not([data-decoration="off"])) .slipFields button[aria-expanded="true"] > svg:last-child {
+    color: var(--accent-text);
+    transform: rotate(180deg);
+  }
+}
+
+:global([data-motion="full"]) .slip::before {
+  transition: box-shadow var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+  transform-origin: top right;
+}
+
+/* Only the loose left edge flexes. The tab, inputs and menu anchors stay put. */
+:global([data-motion="full"]) .slip:is(:focus-within, :has([aria-expanded="true"]))::before {
+  transform: skewY(0.12deg);
+}
+
+:global([data-motion="full"]) .slipLine::after {
+  transition: background-size var(--dur-slow) var(--ease-out), background-color var(--dur-fast), opacity var(--dur-fast);
+}
+
+:global([data-motion="full"]) .slipFields button[aria-haspopup] > svg:last-child {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.counter {
+  margin-inline: 4px;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+.vignette {
+  position: relative;
+  container-type: size;
+  min-height: 0;
+  flex: 1;
+  pointer-events: none;
+}
+
+.vignette svg {
+  display: none;
+}
+
+@media (forced-colors: none) {
+  @container (height >= 78px) {
+    :global(html:not([data-decoration="off"])) .vignette svg {
+      display: block;
+      position: absolute;
+      inset: auto 0 0;
+      width: 100%;
+      height: min(calc(100% - 8px), 138px);
+      color: var(--accent-text);
+      mask-image: linear-gradient(to right, transparent, currentColor 15% 85%, transparent);
+      opacity: calc(.52 * var(--grain));
+    }
+  }
+}
+
+@media (forced-colors: none) {
+  /* A cloth tab with the same pressed outline as the diary cover. */
+  :global(html:not([data-decoration="off"])) .pin {
+    display: grid;
+    place-items: center;
+    width: 25px;
+    height: 25px;
+    border-radius: 4px;
+    outline: 1px solid var(--thread);
+    outline-offset: -3px;
+    color: var(--foil);
+    background: var(--weave), linear-gradient(135deg, var(--satin), transparent 60%), var(--cloth);
+    box-shadow:
+      inset 1px 1px 1px var(--satin), inset -1px -1px 1px rgb(var(--c-overlay) / .3),
+      0 1px 0 rgb(var(--c-overlay) / .65), 1px 2px 2px rgb(var(--c-overlay) / .24);
+  }
+}
+
+:global([data-motion="full"]) .pin {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+:global([data-motion="full"]) .pinButton:enabled:is(:hover, :focus-visible) .pin {
+  transform: translateY(-1px);
+}
+
+:global([data-motion="full"]) .pinButton:enabled:active .pin {
+  transform: translateY(1px) scale(0.96);
+  transition-duration: var(--dur-press);
+}
+
+.seal {
+  display: grid;
+  justify-items: center;
+  margin: 8px 0;
+  padding: 3px 12px 6px;
+  color: var(--accent-text);
+  border: 3px double currentColor;
+  border-radius: 7px 9px 7px 8px;
+  letter-spacing: 0.12em;
+  line-height: 1.45;
+  transform: rotate(-4deg);
+  opacity: 0.88;
+  mask-image: radial-gradient(ellipse at 26% 32%, rgb(var(--c-overlay) / 0.44) 0.5px, currentColor 1px),
+    radial-gradient(ellipse at 65% 72%, rgb(var(--c-overlay) / 0.63) 0.5px, currentColor 1.2px);
+  mask-size: 7px 5px, 5px 9px;
+  mask-composite: intersect;
+}
+
+.seal time {
+  width: 100%;
+  text-align: center;
+  border-top: 1px solid currentColor;
+  margin-top: 3px;
+  padding-top: 2px;
+}
+
+@keyframes press {
+  from { scale: 1.12; opacity: 0; }
+  58% { scale: 0.98; opacity: 1; }
+  to { scale: 1; }
+}
+
+:global([data-motion="full"]) .seal {
+  animation: press var(--dur-base) var(--ease-out);
+}
+
+:global([data-decoration="off"]) .seal {
+  mask-image: none;
+  transform: none;
+  animation: none;
+}
+
+:global([data-decoration="off"]) .pinButton:enabled:is(:hover, :focus-visible, :active) .pin { transform: none; }
+
+@container (max-width: 560px) {
+  .expandedHeader {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .views {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
+@media (forced-colors: active) {
+  .countMark {
+    display: none;
+  }
+
+  .handle {
+    border: 1px solid currentColor;
+  }
+}

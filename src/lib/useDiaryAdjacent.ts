@@ -12,18 +12,19 @@ export default function useDiaryAdjacent(
   vaultPath: string,
   date: string | null,
 ): DiaryAdjacentResult {
-  const [adjacent, setAdjacent] = useState<DiaryAdjacentResult>(EMPTY);
+  const [adjacent, setAdjacent] = useState<{ vaultPath: string; date: string; result: DiaryAdjacentResult } | null>(null);
 
   useEffect(() => {
-    setAdjacent(EMPTY);
+    setAdjacent(null);
     if (!vaultPath || !date) return;
-    let cancelled = false;
+    let version = 0;
     const load = async () => {
+      const request = ++version;
       try {
         const result = await window.desktop.getDiaryAdjacent(date);
-        if (!cancelled) setAdjacent(result);
+        if (request === version) setAdjacent({ vaultPath, date, result });
       } catch {
-        if (!cancelled) setAdjacent(EMPTY);
+        if (request === version) setAdjacent(null);
       }
     };
     void load();
@@ -31,10 +32,10 @@ export default function useDiaryAdjacent(
       if (sourceId === "diary") void load();
     });
     return () => {
-      cancelled = true;
+      version++;
       unsubscribe();
     };
   }, [vaultPath, date]);
 
-  return adjacent;
+  return adjacent?.vaultPath === vaultPath && adjacent.date === date ? adjacent.result : EMPTY;
 }

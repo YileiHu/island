@@ -62,6 +62,7 @@ export interface AppSettings {
   // Only meaningful with auto_launch: start with no main window, tray only.
   auto_launch_hidden: boolean;
   private_lock_minutes: number;
+  diary_cover_title: string;
   autosave_delay: number;
   default_view: "read" | "edit";
   indent_width: number;
@@ -114,6 +115,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   auto_launch: false,
   auto_launch_hidden: true,
   private_lock_minutes: 10,
+  diary_cover_title: "",
   autosave_delay: 1000,
   default_view: "read",
   indent_width: 4,
@@ -182,6 +184,7 @@ export const SETTING_META: Record<SettingKey, SettingMeta> = {
   auto_launch: { kind: "boolean" },
   auto_launch_hidden: { kind: "boolean" },
   private_lock_minutes: { kind: "number", range: { min: 1, max: 120, step: 1 } },
+  diary_cover_title: { kind: "string" },
   autosave_delay: { kind: "number", range: { min: 300, max: 3000, step: 100 } },
   default_view: { kind: "enum", options: ["read", "edit"] },
   indent_width: { kind: "number", range: { min: 2, max: 8, step: 2 } },

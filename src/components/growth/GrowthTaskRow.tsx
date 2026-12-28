@@ -120,6 +120,20 @@ export default function GrowthTaskRow({
     : contextDate ? { name: palette.name, bg: `color-mix(in srgb, ${palette.bg} 55%, transparent)` } : palette;
   const challenge = showChallenge ? task.challenge : null;
   const notePreview = wide ? task.notes.trim().replace(/\s+/g, " ") : "";
+  const taskTitle = (
+    <span
+      data-task-strike={completing ? "drawing" : completed ? "done" : undefined}
+      className={
+        completed || completing
+          ? "min-w-0 truncate text-muted line-through"
+          : wide
+            ? "min-w-0 truncate font-medium text-primary"
+            : "line-clamp-2 whitespace-normal break-words text-primary"
+      }
+    >
+      {task.title}
+    </span>
+  );
 
   const rescheduleGroup =
     onReschedule && !completed
@@ -214,6 +228,7 @@ export default function GrowthTaskRow({
             className="group/check -my-0.5 flex size-6 shrink-0 items-center justify-center rounded-chip"
           >
             <span
+              data-task-box=""
               className={`relative flex size-[18px] items-center justify-center rounded-chip border transition-colors ${
                 toggling
                   ? "border-accent bg-accent/10 text-[var(--accent-text)]"
@@ -223,12 +238,12 @@ export default function GrowthTaskRow({
               }`}
             >
               {toggling && !completed && (
-                <span className="motion-ripple pointer-events-none absolute inset-[-4px] rounded-full border border-[var(--accent)]" />
+                <span data-task-ink="" className="motion-ripple pointer-events-none absolute inset-[-4px] rounded-full border border-[var(--accent)]" />
               )}
               {toggling && !completing ? (
                 <Spinner size={12} className="motion-reduce:animate-none" />
               ) : (
-                <Check size={12} strokeWidth={2.5} />
+                <Check data-task-check="" size={12} strokeWidth={2.5} />
               )}
             </span>
           </button>
@@ -237,28 +252,12 @@ export default function GrowthTaskRow({
       title={
         wide ? (
           <span className="flex min-w-0 items-baseline gap-2">
-            <span
-              className={
-                completed || completing
-                  ? "min-w-0 shrink truncate text-muted line-through"
-                  : "min-w-0 shrink truncate font-medium text-primary"
-              }
-            >
-              {task.title}
-            </span>
+            {taskTitle}
             {notePreview && <span className="min-w-0 shrink truncate text-caption text-tertiary">{notePreview}</span>}
           </span>
         ) : (
           <span className="flex min-w-0 flex-col gap-1">
-            <span
-              className={
-                completed || completing
-                  ? "truncate text-muted line-through"
-                  : "line-clamp-2 whitespace-normal break-words text-primary"
-              }
-            >
-              {task.title}
-            </span>
+            {taskTitle}
             {(capability || challenge || dateText) && (
               <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 {dateText && (

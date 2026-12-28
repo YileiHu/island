@@ -9,6 +9,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import postcss from "postcss";
 import {
   REPO_ROOT,
   SOURCES,
@@ -359,6 +360,17 @@ for (const key of data.i18n.en.keys()) {
 // 14. Reuse and style rules
 // ---------------------------------------------------------------------------
 
+// TypeScript accepts CSS module imports without parsing the stylesheets.
+const stylesheets = walk("src", [".css"]);
+for (const file of stylesheets) {
+  try {
+    postcss.parse(read(file), { from: file });
+  } catch (error) {
+    if (error.name !== "CssSyntaxError") throw error;
+    fail(`${file}:${error.line}:${error.column}: ${error.reason}`);
+  }
+}
+
 const reuse = checkReuse();
 for (const message of reuse.warnings) warn(message);
 for (const message of reuse.errors) fail(message);
@@ -375,7 +387,7 @@ console.log(
   `Checked ${data.preload.methods.length} IPC methods, ${data.database.tables.length} tables, ` +
     `${data.settings.keys.length} settings, ${data.i18n.zh.size} i18n keys, ` +
     `${data.shortcutActions.length} shortcuts, ${markdownFiles.length} markdown files, ` +
-    `${reuse.checkedFiles} source files (reuse/style).`,
+    `${reuse.checkedFiles} source files (reuse/style), ${stylesheets.length} stylesheets (PostCSS).`,
 );
 console.log(`${errors.length} error(s), ${warnings.length} warning(s).`);
 process.exit(errors.length > 0 ? 1 : 0);

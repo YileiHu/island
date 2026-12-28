@@ -1,0 +1,493 @@
+/* One pool of light for the cloth, diary and pad. The desk stays opaque
+   even when the workspace has a full-bleed illustration. */
+.desk {
+  --grain: 1;
+  --glint: light-dark(rgb(var(--c-elevated)), rgb(var(--c-tint)));
+  /* The clasp, pen clip and binding studs reflect the same light. */
+  --metal: color-mix(in srgb, var(--accent-2) 43%, light-dark(rgb(var(--c-strong)), rgb(var(--c-tertiary))));
+  --foil: color-mix(in srgb, var(--metal) 40%, var(--glint));
+  /* Both bindings use the same dyed cloth, thread and grazing light. */
+  --cloth: color-mix(in srgb, var(--accent) 58%, rgb(var(--c-overlay)));
+  --thread: color-mix(in srgb, var(--foil) 50%, transparent);
+  --satin: color-mix(in srgb, var(--glint) calc(15% * var(--grain)), transparent);
+  /* The woven stripes alone are periodic. A small static tile breaks up
+     visible steps without filtering the entire desk or its text. */
+  --dither: url("./assets/desk-grain.svg");
+  --weave:
+    var(--dither),
+    repeating-linear-gradient(87deg, transparent 0 2px, rgb(var(--c-overlay) / calc(.17 * var(--grain))) 2px 3px),
+    repeating-linear-gradient(2deg, transparent 0 1.5px, color-mix(in srgb, var(--satin) 40%, transparent) 1.5px 2.5px, transparent 2.5px 4px);
+  /* A narrow contact line anchors each cover. Only the soft outer shadow
+     travels away from the window, down and to the right. */
+  --desk-contact:
+    0 0 1px 0.5px rgb(var(--c-overlay) / 0.3),
+    0 1px 1px rgb(var(--c-overlay) / 0.4),
+    1px 2px 3px -1px rgb(var(--c-overlay) / 0.32),
+    2px 4px 5px -2px light-dark(rgb(var(--c-overlay) / .26), rgb(var(--c-overlay) / .56)),
+    5px 8px 12px -6px rgb(var(--c-overlay) / calc(.24 * var(--grain)));
+  /* One continuous change in tone across each material. The fibres break
+     up shallow gradients, especially on the darker papers. */
+  --daylight: color-mix(in srgb, var(--glint) 85%, var(--accent-2));
+  --paper-light: linear-gradient(128deg,
+    color-mix(in srgb, var(--daylight) calc(4.5% * var(--grain)), transparent),
+    rgb(var(--c-overlay) / calc(.045 * var(--grain))));
+  --cover-light: linear-gradient(128deg, var(--satin), transparent 46%, rgb(var(--c-overlay) / .22));
+  --cloth-weave: repeating-linear-gradient(38deg, transparent 0 2px,
+    rgb(var(--c-overlay) / calc(0.14 * var(--grain))) 2px 3px);
+  isolation: isolate;
+  background-color: color-mix(in srgb, rgb(var(--c-base)) 76%, rgb(var(--c-overlay)));
+  background-image: linear-gradient(128deg,
+    light-dark(rgb(var(--c-elevated) / .36), rgb(var(--c-tint) / .075)),
+    rgb(var(--accent-2-rgb) / .09) 46%, rgb(var(--c-overlay) / .22));
+}
+
+/* Crossing yarns at different pitches. Keep the paper fibres on the pages. */
+.desk::before {
+  --warp: light-dark(rgb(var(--c-elevated) / 0.2), rgb(var(--c-tint) / 0.05));
+  --weft: light-dark(rgb(var(--c-overlay) / 0.11), rgb(var(--c-overlay) / 0.32));
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    var(--dither),
+    linear-gradient(90deg, var(--warp), transparent 32%, var(--weft) 65%, transparent) 0 0 / 4px 100%,
+    linear-gradient(var(--weft), transparent 36%, var(--warp) 61%, transparent) 0 0 / 100% 5px,
+    repeating-linear-gradient(87deg, transparent 0 9px, var(--weft) 10px, transparent 11px 27px);
+  box-shadow: inset 0 3px 12px -5px rgb(var(--c-overlay) / 0.32);
+  opacity: calc(0.56 * var(--grain));
+}
+
+.windowLight { display: none; }
+
+@media (forced-colors: none) {
+  /* Only the leaves cast a shadow. Keep it fixed to the window when the
+     book moves and let its tips fade out beyond the edge of the drawing. */
+  :global(html:not([data-decoration="off"])) .windowLight {
+    display: block;
+    position: absolute;
+    top: -14px;
+    left: -12px;
+    z-index: 4;
+    width: min(40%, 420px);
+    pointer-events: none;
+    opacity: calc(var(--grain) * var(--shade, .115));
+    color: rgb(var(--c-overlay));
+    filter: blur(7px);
+  }
+
+  .windowLight svg {
+    width: 100%;
+    overflow: visible;
+    mask-image: linear-gradient(135deg, currentColor, transparent 82%);
+  }
+
+  :global([data-mode="dark"]) .windowLight { --shade: .22; }
+}
+
+/* Both sheets use one cotton stock. In dark mode invert the texture, then
+   restore its tint. Only the paper blends, never the foreground ink. */
+.stock {
+  --stock: color-mix(in srgb, light-dark(rgb(var(--c-surface)), rgb(var(--c-elevated))) 96%, var(--paper-dye, var(--accent-2)));
+  --leaf-edge: color-mix(in srgb, var(--stock) 90%, light-dark(rgb(var(--c-overlay)), var(--glint)));
+  isolation: isolate;
+  background-color: var(--stock);
+}
+
+.stock::before {
+  --dye: light-dark(transparent, var(--stock));
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-color: light-dark(transparent, rgb(var(--c-tint)));
+  background-image: linear-gradient(var(--dye), var(--dye)), url("./assets/task-paper.webp");
+  background-position: right top;
+  background-size: 400px 400px;
+  background-blend-mode: color, difference;
+  opacity: calc(var(--fiber, 0.53) * var(--grain));
+}
+
+/* Inverted cotton is almost black. Screen its fibres over the raised tone
+   so the texture cannot pull either page back down to the desk colour. */
+:global([data-mode="dark"]) .stock::before {
+  mix-blend-mode: screen;
+}
+
+.letter {
+  --fiber: 0.32;
+  border-radius: 3px 5px 6px 3px;
+}
+
+/* A gummed index label, cut from the same paper as the page. The edges
+   pick up the desk light and the two pinholes are printed into the strip. */
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) button.indexTab {
+    --label: color-mix(in srgb, var(--stock) 83%, var(--accent-2));
+    --pinhole: radial-gradient(circle, rgb(var(--c-overlay) / .36) 1px, var(--satin) 1.5px, transparent 2px);
+    border-radius: 2px;
+    background:
+      var(--pinhole) left 2px center / 7px 7px no-repeat,
+      var(--pinhole) right 2px center / 7px 7px no-repeat,
+      var(--dither), var(--paper-light), var(--label);
+    box-shadow: inset 0 1px var(--satin), inset 0 -1px rgb(var(--c-overlay) / .14),
+      0 1px 1px rgb(var(--c-overlay) / .18), 1px 2px 3px -2px rgb(var(--c-overlay) / .28);
+    color: rgb(var(--c-primary));
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: .05em;
+  }
+
+  :global(html:not([data-decoration="off"])) button.indexTab:is(:hover, :focus-visible) {
+    --label: color-mix(in srgb, var(--stock) 75%, var(--accent));
+    transform: translateY(-1px) rotate(-1deg);
+  }
+}
+
+/* Turn a blank sheet over the newly selected page. No duplicate editor,
+   DOM snapshot or outgoing diary text is kept for the transition. */
+.turn { display: none; }
+
+/* Printed dots carry the eye from the date to the margin note. */
+.leader {
+  flex: 1 1 auto;
+  height: 2px;
+  background: radial-gradient(circle, rgb(var(--c-tertiary) / .56) .8px, transparent 1px) left center / 5px 2px;
+}
+
+@container (width < 520px) {
+  .leader { display: none; }
+}
+
+@keyframes liftPage {
+  from { transform: rotateY(0); opacity: .92; }
+  to { transform: rotateY(-92deg); opacity: .48; }
+}
+
+@keyframes layPage {
+  from { transform: rotateY(-92deg); opacity: .95; }
+  56% { opacity: .74; }
+  to { transform: rotateY(0); opacity: 0; }
+}
+
+@media (forced-colors: none) {
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .turn {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: inherit;
+    overflow: clip;
+    perspective: var(--distance);
+    pointer-events: none;
+  }
+
+  .turn > span {
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(95deg, rgb(var(--c-overlay) / .19), transparent 10% 66%,
+      var(--satin) 84%, rgb(var(--c-overlay) / .1));
+    box-shadow: 8px 0 20px rgb(var(--c-overlay) / .18);
+    transform-origin: left center;
+    opacity: 0;
+  }
+
+  :global(html[data-motion="full"]) .turn[data-turn="forward"] > span {
+    animation: liftPage var(--dur-slow) var(--ease-out);
+  }
+
+  :global(html[data-motion="full"]) .turn[data-turn="back"] > span {
+    animation: layPage var(--dur-slow) var(--ease-out);
+  }
+}
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .letter {
+    /* Fade the bend out inside the page margin, before the first character. */
+    background-image:
+      linear-gradient(90deg, rgb(var(--c-overlay) / .32), transparent 3px,
+        rgb(var(--c-overlay) / .12) 7px, var(--satin) 11px, transparent 22px),
+      var(--paper-light);
+    box-shadow:
+      inset 0 1px var(--satin), inset -1px -1px rgb(var(--c-overlay) / .09),
+      inset 0 0 0 1px light-dark(transparent, rgb(var(--c-tint) / 0.12)),
+      0 1px 1px rgb(var(--c-overlay) / 0.35),
+      1px 2px 0 var(--leaf-edge),
+      1px 3px 0 rgb(var(--c-overlay) / 0.4),
+      2px 4px 0 var(--leaf-edge),
+      2px 5px 2px rgb(var(--c-overlay) / 0.5);
+  }
+}
+
+.watermark {
+  position: absolute;
+  pointer-events: none;
+  aspect-ratio: 400 / 128;
+  right: 4%;
+  bottom: 18px;
+  z-index: -1;
+  width: min(46%, 288px);
+  max-height: clamp(0px, 50% - 160px, 92px);
+}
+
+.island { opacity: var(--island-ink, 0.2); }
+/* Feather only the halo behind the printed sun. Keep the disc and the
+   engraved coast crisp, and leave the illustration in other views alone. */
+.island > circle:first-of-type { filter: blur(6px); }
+.letter:has([contenteditable="true"]:focus) .island { opacity: 0.12; }
+
+.beacon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--emphasis);
+  opacity: var(--lamp, 0);
+}
+
+.letter:has(.bookmark:is(:hover, :focus-visible)) .beacon { opacity: 0.36; }
+.letter:has(.bookmark[aria-pressed="true"]) .beacon { opacity: 1; }
+.reflection { opacity: 0; }
+.letter:has(.bookmark[aria-pressed="true"]) .reflection { opacity: 0.68; }
+
+.stroke {
+  position: absolute;
+  pointer-events: none;
+}
+
+.circle {
+  overflow: visible;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+}
+
+.day {
+  position: relative;
+  display: inline-block;
+  margin-inline: 0.14em;
+}
+
+.dayMark {
+  width: calc(100% + 0.57em);
+  min-width: 1.18em;
+  height: 1.3em;
+  color: var(--accent-2-text);
+  opacity: calc(0.84 * var(--grain));
+}
+
+.dateTitle .dayMark {
+  stroke-width: 1.05;
+}
+
+.underline {
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 7px;
+  color: var(--accent-text);
+  opacity: 0;
+  clip-path: inset(0 100% 0 0);
+}
+
+.letter:has(.pencil:is(:hover, :focus-within)) .underline {
+  opacity: var(--grain);
+  clip-path: inset(0);
+}
+
+button.bookmark {
+  position: absolute;
+  top: 0;
+  right: clamp(16px, 5%, 40px);
+  height: 35px;
+  border-radius: 0;
+  filter: drop-shadow(1px 2px 1.5px rgb(var(--c-overlay) / 0.32));
+}
+
+button.bookmark[aria-pressed="true"] {
+  height: 56px;
+}
+
+button.bookmark:focus-visible {
+  outline-offset: 2px;
+}
+
+.ribbon {
+  --cloth: color-mix(in srgb, var(--accent) 74%, rgb(var(--c-overlay)));
+  --thread: color-mix(in srgb, var(--glint) 42%, transparent);
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding-bottom: 13px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 9px), 0 100%);
+  color: var(--foil);
+  background-color: var(--cloth);
+  background-image:
+    linear-gradient(180deg, rgb(var(--c-overlay) / 0.33), transparent 5px),
+    linear-gradient(90deg, rgb(var(--c-overlay) / 0.35), transparent 9% 84%, rgb(var(--c-overlay) / 0.26)),
+    var(--cloth-weave),
+    repeating-linear-gradient(90deg, transparent 0 1px, color-mix(in srgb, var(--glint) 12%, transparent) 1px 2px);
+}
+
+.ribbon::before {
+  content: "";
+  position: absolute;
+  inset: 1px 3px 4px;
+  border-inline: 1px dashed var(--thread);
+}
+
+.ribbon svg {
+  filter: drop-shadow(0 1px 0.5px rgb(var(--c-overlay) / 0.5));
+}
+
+.bookmark:is(:hover, :focus-visible) .ribbon {
+  --cloth: color-mix(in srgb, var(--accent) 87%, rgb(var(--c-overlay)));
+  --thread: color-mix(in srgb, var(--glint) 80%, transparent);
+  color: var(--glint);
+}
+
+.bookmark:is(:hover, :focus-visible) .ribbon svg {
+  filter: drop-shadow(0 0 3px var(--glint));
+}
+
+/* Keep the shared rename button's hit area, focus ring and tooltip. */
+.pencil {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--metal);
+}
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .pencil svg {
+    opacity: 0;
+  }
+
+  :global(html:not([data-decoration="off"])) .pencil::after {
+    --wood: color-mix(in srgb, currentColor 48%, var(--glint));
+    --band: color-mix(in srgb, currentColor 60%, rgb(var(--c-overlay)));
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    width: 29px;
+    height: 7px;
+    left: 5px;
+    top: 21px;
+    transform-origin: left center;
+    transform: rotate(-38deg);
+    clip-path: polygon(0 50%, 7px 0, 100% 0, 100% 100%, 7px 100%);
+    border-radius: 0 2px 2px 0;
+    background:
+      linear-gradient(180deg, rgb(var(--c-overlay) / 0.2), transparent 15%, color-mix(in srgb, var(--glint) 40%, transparent) 28%, transparent 36% 65%, rgb(var(--c-overlay) / 0.32) 69%),
+      linear-gradient(90deg, rgb(var(--c-primary)) 3px, var(--wood) 3px 7px,
+        var(--accent) 7px 21px, var(--band) 21px 22px, currentColor 22px 24px,
+        var(--band) 24px 25px, var(--accent-2) 25px);
+  }
+}
+
+/* The mark and focus feedback work even with motion disabled. Only motion
+   itself depends on the live app preference. */
+.pencil:is(:hover, :focus-within) {
+  filter: drop-shadow(1px 2px 1px rgb(var(--c-overlay) / 0.3));
+}
+
+:global([data-motion="full"]) button.bookmark {
+  transition: height var(--dur-emphasis) var(--ease-spring);
+}
+
+:global([data-motion="full"]) button.bookmark:is(:hover, :focus-visible) {
+  height: 43px;
+}
+
+:global([data-motion="full"]) button.bookmark[aria-pressed="true"]:is(:hover, :focus-visible) {
+  height: 61px;
+}
+
+:global([data-motion="full"]) .island,
+:global([data-motion="full"]) .watermark {
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+:global([data-motion="full"]) .beacon,
+:global([data-motion="full"]) .reflection {
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+
+/* A single sweep from the lantern when the ribbon is pulled. */
+:global([data-motion="full"]) .letter .beam {
+  transform-origin: 174.5px 35.5px;
+  transform: rotate(8deg) scaleX(0.4);
+  transition: transform var(--dur-emphasis) var(--ease-out);
+}
+
+:global([data-motion="full"]) .letter:has(.bookmark[aria-pressed="true"]) .beam {
+  transform: none;
+}
+:global([data-motion="full"]) .pencil::after {
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+
+:global([data-motion="full"]) .pencil:is(:hover, :focus-within)::after {
+  transform: translate(5px, -1px) rotate(-57deg);
+}
+
+:global([data-motion="full"]) .pencil:active::after {
+  transform: translate(8px, 2px) rotate(-48deg);
+}
+
+:global([data-motion="full"]) .stroke {
+  transition: stroke-dashoffset var(--dur-slow) var(--ease-out), clip-path var(--dur-base) var(--ease-out), opacity var(--dur-fast);
+}
+
+/* Only use dashes while drawing. The final contour is a solid stroke,
+   including at fractional window zoom and after resizing. */
+@keyframes circleIn {
+  from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}
+
+:global([data-motion="full"]) .dayMark,
+:global([data-motion="full"]) [aria-current="date"] .circle {
+  animation: circleIn var(--dur-slow) var(--ease-out);
+}
+
+:global([data-decoration="soft"]) .desk { --grain: 0.45; }
+
+:global([data-decoration="off"]) .desk {
+  --grain: 0;
+  background: rgb(var(--c-base));
+}
+
+:global([data-decoration="off"]) .letter {
+  box-shadow: var(--raised-shadow);
+}
+
+:global([data-decoration="off"]) .letter button.bookmark[aria-pressed] {
+  height: 35px;
+  filter: none;
+}
+
+:global([data-decoration="off"]) .bookmark .ribbon {
+  background: transparent;
+  clip-path: none;
+  padding: 0;
+  align-items: center;
+  color: var(--accent-text);
+}
+
+:global([data-decoration="off"]) .ribbon::before,
+:global([data-decoration="off"]) .stock::before,
+:global([data-decoration="off"]) .desk::before {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .watermark, .desk::before, .stock::before, .ribbon::before, .underline { display: none; }
+  .ribbon { clip-path: none; }
+  .bookmark[aria-pressed="true"] svg { fill: currentColor; }
+}

@@ -62,6 +62,8 @@ export function useGrowthController(active: boolean) {
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [quickCapture, setQuickCapture] = useState(false);
+  // One-shot destinations only. The open diary date never enters workspace history.
+  const [journalRequest, setJournalRequest] = useState<{ date: string | null; index: boolean } | null>(null);
   const [version, setVersion] = useState(0);
   const { state: { growthView: view }, setGrowthView: setView } = workspace;
   const { seasonUid, filters } = workspace.state;
@@ -145,9 +147,31 @@ export function useGrowthController(active: boolean) {
       else if (next !== view) setView(next);
     });
   }, [showModule, view, setView, setChallengeFocus]);
+  const visitJournal = useCallback((date: string | null = null, index = false) => {
+    showModule("growth", () => {
+      if (view !== "today") setView("today");
+      setJournalRequest({ date, index });
+    });
+  }, [showModule, view, setView]);
+  useEffect(() => {
+    if (view !== "today") setJournalRequest(null);
+  }, [view]);
   // Only completion needs a toast because it offers undo.
   const handleTaskToggled = useCallback(
     (task: GrowthTask, action: "completed" | "reopened") => {
+      // Hand off the pen stroke to the saved row in the same render. A
+      // concurrent refresh may already have moved, edited or removed it.
+      setTasks(current => {
+        const from = action === "completed" ? "open" : "completed";
+        const to = action === "completed" ? "completed" : "open";
+        const row = current[from].find(item => item.id === task.id && item.uid === task.uid);
+        if (!row) return current;
+        return {
+          ...current,
+          [from]: current[from].filter(item => item !== row),
+          [to]: [{ ...row, completedAt: task.completedAt }, ...current[to]],
+        };
+      });
       if (action === "reopened") return;
       showToast(t["growth.tasks.completedToast"].replace("{title}", task.title), {
         type: "success",
@@ -406,7 +430,7 @@ export function useGrowthController(active: boolean) {
 
   const value = {
     data, tasks, taskStatus, loaded, loadFailed, bump, retry,
-    quickCapture, setQuickCapture,
+    quickCapture, setQuickCapture, visitJournal, journalRequest, setJournalRequest,
     captureTask: () => showModule("growth", () => {
       if (view !== "today") setView("today");
       setQuickCapture(true);

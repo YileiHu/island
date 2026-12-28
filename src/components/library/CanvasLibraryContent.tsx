@@ -39,9 +39,8 @@ import OpenDocumentBadge from "../OpenDocumentBadge";
 import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
-import { ToolbarCreateButton, ToolbarGroup } from "../ToolbarControls";
+import { ToolbarCreateButton, ToolbarGroup, ToolbarSortMenu } from "../ToolbarControls";
 import LibraryTitle from "./LibraryTitle";
-import LibrarySortMenu from "./LibrarySortMenu";
 import RenameModal from "../RenameModal";
 import SelectModeButton from "../SelectModeButton";
 import { Skeleton } from "../Skeleton";
@@ -430,7 +429,7 @@ export default function CanvasLibraryContent() {
       onChange: value => { if (!switching) setQuery(value); }, placeholder: t["canvas.filter"] },
     controls: (
       <ToolbarGroup inert={switching}>
-        <LibrarySortMenu<CanvasSort> title={t["pdf.sortLabel"]} value={sortPref.sort} ascending={sortPref.ascending}
+        <ToolbarSortMenu<CanvasSort> title={t["pdf.sortLabel"]} value={sortPref.sort} ascending={sortPref.ascending}
           onSort={sortPref.setSort} onDirection={sortPref.setDirection} options={[
             { value: "title", label: t["pdf.sortTitle"] },
             { value: "modified", label: t["pdf.sortModified"] },

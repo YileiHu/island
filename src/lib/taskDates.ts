@@ -1,4 +1,4 @@
-import { addDays, dateKey, localDateFromStamp, parseDateKey } from "./dates";
+import { addDays, dateKey, dateKeySpan, localDateFromStamp, parseDateKey } from "./dates";
 import type { GrowthTask, GrowthTasksPayload } from "../shared/models";
 
 export interface TaskRange {
@@ -135,34 +135,26 @@ export function bucketGrowthTasks(
 }
 
 /**
- * Move a task so its range starts on `targetDate`, preserving its inclusive
- * multi-day span. Undated tasks become single-day tasks on `targetDate`.
+ * By default the target is the new start. When dragging a calendar strip,
+ * keep the grabbed day under the pointer, including across week boundaries.
  */
 export function shiftTaskRange(
   task: Pick<GrowthTask, "scheduledDate" | "dueDate">,
   targetDate: string,
+  grabbedDate?: string,
 ): { scheduledDate: string; dueDate: string } {
   const target = parseDateKey(targetDate);
   const range = taskDateRange(task);
   if (!target || !range) {
     return { scheduledDate: targetDate, dueDate: targetDate };
   }
-  const from = parseDateKey(range.start);
-  const to = parseDateKey(range.end);
-  if (!from || !to) {
-    return { scheduledDate: targetDate, dueDate: targetDate };
-  }
-  const span = Math.max(
-    0,
-    Math.round(
-      (Date.UTC(to.getFullYear(), to.getMonth(), to.getDate()) -
-        Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) /
-        86_400_000,
-    ),
-  );
+  const span = dateKeySpan(range.start, range.end) ?? 1;
+  const offset = grabbedDate && grabbedDate >= range.start && grabbedDate <= range.end
+    ? (dateKeySpan(range.start, grabbedDate) ?? 1) - 1
+    : 0;
   return {
-    scheduledDate: targetDate,
-    dueDate: dateKey(addDays(target, span)),
+    scheduledDate: dateKey(addDays(target, -offset)),
+    dueDate: dateKey(addDays(target, span - 1 - offset)),
   };
 }
 
@@ -184,13 +176,76 @@ export function completedDateBucket(
 }
 
 /**
- * Six whole weeks (42 YYYY-MM-DD keys) keep the month grid stable, aligned to
- * `weekStart` (1 = Monday, 0 = Sunday).
+ * Whole weeks intersecting the month, aligned to `weekStart` (1 = Monday,
+ * 0 = Sunday). Spend the remaining space on task rows, not an extra week.
  */
 export function monthGridDays(year: number, month: number, weekStart: 0 | 1): string[] {
   const first = new Date(year, month, 1);
   const lead = (first.getDay() - weekStart + 7) % 7;
-  return Array.from({ length: 42 }, (_, index) =>
+  const weeks = Math.ceil((lead + new Date(year, month + 1, 0).getDate()) / 7);
+  return Array.from({ length: weeks * 7 }, (_, index) =>
     dateKey(new Date(year, month, 1 - lead + index)),
   );
+}
+
+interface WeekEntry {
+  task: GrowthTask;
+  /** Inclusive indices in the month grid, clipped to one week. */
+  first: number;
+  last: number;
+  /** Only a planned multi-day interval carries a strip across columns. */
+  range: TaskRange | null;
+}
+
+/** Pack whole weekly strips before individual notes. Use the same membership
+ * as the day inspector, including a completion outside the planned interval. */
+export function layoutTaskWeeks(
+  days: readonly string[],
+  byDay: ReadonlyMap<string, GrowthTask[]>,
+  lanes: number,
+) {
+  const entries: (WeekEntry & { lane: number })[] = [];
+  const hidden = days.map(day => byDay.get(day)?.length ?? 0);
+  let previous = new Map<number, number>();
+
+  for (let week = 0; week < days.length; week += 7) {
+    const pending: WeekEntry[] = [];
+    for (let first = week; first < week + 7; first++) {
+      const day = days[first];
+      for (const task of byDay.get(day) ?? []) {
+        const plan = taskDateRange(task);
+        const range = plan && plan.start < plan.end && plan.start <= day && day <= plan.end ? plan : null;
+        if (range && first !== week && day !== range.start) continue;
+        let last = first;
+        while (range && last < week + 6 && days[last + 1] <= range.end) last++;
+        pending.push({ task, first, last, range });
+      }
+    }
+    // Open work first. Prefer continuing strips, then earlier and longer ones.
+    // A separate completion mark must never inherit its plan's continuation.
+    const continues = (item: WeekEntry) => !!item.range && previous.has(item.task.id);
+    pending.sort((a, b) =>
+      Number(!!a.task.completedAt) - Number(!!b.task.completedAt) ||
+      Number(continues(b)) - Number(continues(a)) ||
+      Number(!!b.range) - Number(!!a.range) ||
+      a.first - b.first || b.last - a.last,
+    );
+    const next = new Map<number, number>();
+    // One bit per weekday. A short note can still fit before a later strip.
+    const occupied: number[] = Array(lanes).fill(0);
+    for (const item of pending) {
+      const { first, last, task, range } = item;
+      const mask = ((1 << (last - first + 1)) - 1) << (first - week);
+      const preferred = range ? previous.get(task.id) : undefined;
+      const lane = preferred !== undefined && !(occupied[preferred] & mask)
+        ? preferred : occupied.findIndex(used => !(used & mask));
+      if (lane < 0) continue;
+      occupied[lane] |= mask;
+      entries.push({ ...item, lane });
+      for (let index = first; index <= last; index++) hidden[index]--;
+      if (range && range.end > days[last]) next.set(task.id, lane);
+    }
+    previous = next;
+  }
+  return { entries, hidden };
 }

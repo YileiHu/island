@@ -63,11 +63,11 @@
 
 | 中文 | 代码 | 主要位置 |
 |---|---|---|
-| 今天（主页） | `GrowthTodayView` / `GrowthViewKey "today"` | `src/components/growth/GrowthTodayView.tsx` |
-| 日记（归档） | `GrowthDiaryArchive` / `GrowthViewKey "diary"` | `src/components/growth/GrowthDiaryArchive.tsx` |
+| 手帐（主页） | `GrowthTodayView` / `GrowthViewKey "today"` | `src/components/growth/GrowthTodayView.tsx` |
+| 日记月历 | `GrowthDiaryArchive`（手帐内页与全年缩图） | `src/components/growth/GrowthDiaryArchive.tsx` |
 | 日记仓库 | 数据根中的 `Diary/` 专用私密存储；不登记为公开笔记库、不进资料库或 SQLite 索引 | `electron/diaryAccess.ts`、`src/components/settings/DiarySection.tsx` |
 | 日记文件 | `Diary/<YYYY>/<YYYY-MM-DD>.md`（相对数据根） | `electron/diary.ts` |
-| 日记热力图 | `GrowthDiaryHeatmap` | `src/components/growth/GrowthDiaryHeatmap.tsx` |
+| 编年史日记热力图 | `GrowthDiaryHeatmap` | `src/components/growth/GrowthDiaryHeatmap.tsx` |
 | 星标日记 | 按日期标记的日记；`Diary/.vault-meta/diary-marks.json`，`diary:marks` / `diary:set-mark` | `electron/diary.ts`、`src/lib/useDiaryMarks.ts` |
 
 ## 养成（对象关系）

@@ -29,6 +29,13 @@ export class TabSession {
 
 export const TabSessionContext = createContext<TabSession | null>(null);
 
+/** A page turn or rename may proceed only after the last edit was written. */
+export async function flushSession(session: TabSession | undefined) {
+  const guard = session?.guard;
+  if (!guard?.pending()) return true;
+  return await guard.prepare() === true && session?.guard === guard && !guard.pending();
+}
+
 // Each module owns the shape of its session data. Embedded editors outside
 // the workspace use their normal component lifetime.
 export function createSessionSlot<T>(initial: () => T) {

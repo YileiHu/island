@@ -132,6 +132,8 @@ interface Props {
   onOpenNoteLink: (target: string) => void;
   /** Inline editor inside a module page: no tab chrome, no rename. */
   embedded?: boolean;
+  /** Unscrolled space below the last block, excluding the editor's end padding. */
+  onBottomSpaceChange?: (space: number) => void;
   /** Overrides the default_view setting for a new note. */
   initialMode?: EditorMode;
   /** Allows the inline title rename in tab mode. */
@@ -343,6 +345,7 @@ function NoteContent({
   onNoteRenamed,
   onOpenNoteLink,
   embedded = false,
+  onBottomSpaceChange,
   initialMode,
 }: Props & { publicNote: boolean }) {
   const { t } = useT();
@@ -456,7 +459,7 @@ function NoteContent({
   const { values: settings, ready: settingsReady, get: getSetting } = useSettings();
   const { resolvedMode } = useTheme();
   const session = useNoteSession();
-  const [mode, setMode] = useState<EditorMode>(initialMode ?? session.mode ?? "read");
+  const [mode, setMode] = useState<EditorMode>(session.mode ?? initialMode ?? "read");
   const [blockOpen, setBlockOpen] = useState(false);
   useEffect(() => {
     const request = insertMenuRequest.current;
@@ -464,17 +467,17 @@ function NoteContent({
   }, [closeInsertMenu, focused, mode]);
   const [pendingEditFor, setPendingEditFor] = useState<string | null>(null);
   const preparingEdit = mode === "read" && pendingEditFor === notePath;
-  // default_view applies to each newly opened note, not to the note on screen
-  // when the preference changes. An explicit initialMode (the diary's today
-  // editor) wins over the preference.
+  // Returning from the journal index restores the same editing session,
+  // including the mode that owns the saved scroll position. initialMode
+  // applies only to a fresh page and takes precedence over default_view.
   const defaultViewAppliedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!settingsReady || defaultViewAppliedFor.current === notePath) return;
     defaultViewAppliedFor.current = notePath;
     pendingReadInsert.current = null;
     setPendingEditFor(null);
-    setMode(initialMode ?? session.mode ?? getSetting("default_view"));
-  }, [notePath, settingsReady, getSetting, initialMode]);
+    setMode(session.mode ?? initialMode ?? getSetting("default_view"));
+  }, [notePath, settingsReady, getSetting, initialMode, session]);
   const [ready, setReady] = useState(false);
   const [loadFailed, setLoadFailed] = useState<DataIssueReason>();
   const [readAttempt, setReadAttempt] = useState(0);
@@ -1181,10 +1184,12 @@ function NoteContent({
     const view = viewRef.current;
     if (!view) return;
     const raf = requestAnimationFrame(() => {
+      // Quick task capture can take focus while the diary is still loading.
+      if (embedded && document.activeElement?.matches("input, textarea")) return;
       if (viewRef.current === view && !containerSession(view.state)) view.focus();
     });
     return () => cancelAnimationFrame(raf);
-  }, [mode, ready, focused, insertOpen]);
+  }, [mode, ready, focused, insertOpen, embedded]);
 
   const handleToggleTask = (taskIndex: number) => {
     const view = ensureEditor();
@@ -1257,6 +1262,26 @@ function NoteContent({
       tracking.dispose();
     };
   }, [mode, ready, notePath, editOutline, editOutlineScroll]);
+
+  useLayoutEffect(() => {
+    if (!onBottomSpaceChange || !ready || (mode === "read" && previewPath !== notePath)) return;
+    const view = viewRef.current;
+    const scroller = mode === "edit" ? view?.scrollDOM : previewScrollRef.current;
+    const body = mode === "edit" ? view?.contentDOM : scroller?.firstElementChild;
+    if (!scroller || !(body instanceof HTMLElement)) return;
+    // Measure at the top of the document so scrolling cannot reveal artwork
+    // behind the last paragraph. Observe rewraps and late-loading images too.
+    const measure = () => {
+      const padding = parseFloat(getComputedStyle(body).paddingBottom);
+      const height = scroller.clientHeight;
+      onBottomSpaceChange(height ? Math.max(0, height - body.offsetHeight + padding) : 0);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroller);
+    observer.observe(body);
+    measure();
+    return () => observer.disconnect();
+  }, [mode, ready, notePath, previewPath, onBottomSpaceChange]);
 
   const restored = useRef(false);
   useLayoutEffect(() => {

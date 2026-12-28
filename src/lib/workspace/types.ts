@@ -4,7 +4,7 @@ import type { SettingsTarget } from "../settingsNavigation";
 
 export type ModuleId = "growth" | "library";
 
-export type GrowthViewKey = "today" | "diary" | "capabilities" | "challenges" | "chronicle";
+export type GrowthViewKey = "today" | "capabilities" | "challenges" | "chronicle";
 
 export type PaneSide = "left" | "right";
 
@@ -16,8 +16,7 @@ export interface NoteDocTab {
   vaultPath: string;
   path: string;
   title: string;
-  /** Set when the note was opened from the growth diary archive; the editor's
-   * back button returns to the archive page instead of the note library. */
+  /** Diary tabs from split view or session restore link back to the journal index. */
   origin?: "diary";
 }
 

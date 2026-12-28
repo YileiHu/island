@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
-import { ArrowUpRight, CheckCircle2, ChevronRight } from "lucide-react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import Collapse from "../Collapse";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
+import IslandHorizon from "../IslandHorizon";
 import { useFlip } from "../../lib/useFlip";
 import { localDateFromStamp } from "../../lib/dates";
 import { useT } from "../../i18n";
@@ -12,6 +13,8 @@ import GrowthTaskQuickAdd from "./GrowthTaskQuickAdd";
 import GrowthTaskRow from "./GrowthTaskRow";
 import { taskContentScroll } from "./taskDrawerLayout";
 import { useGrowthTaskActions } from "./useGrowthTaskActions";
+import styles from "./GrowthTaskDrawer.module.css";
+import { SailingVignette, TaskCount } from "./TodayInk";
 
 /** The desk shows only work that needs attention now and today's completion history. */
 export default function GrowthTasksCard({
@@ -55,14 +58,15 @@ export default function GrowthTasksCard({
       <section>
         <ItemRow
           aria-expanded={open}
+          className={styles.groupLink}
           onPrimaryClick={() => setOpen(!open)}
           leading={<ChevronRight size={14} className={`text-muted transition-transform duration-fast ${open ? "rotate-90" : ""}`} />}
           title={
-            <span className={`text-control font-medium ${overdue ? "text-attention" : "text-muted"}`}>
+            <span className={`${styles.groupTitle} text-control font-medium ${overdue ? "text-attention" : "text-tertiary"}`}>
               {t[overdue ? "growth.tasks.group.overdue" : "growth.tasks.completedGroup.today"]}
             </span>
           }
-          meta={<span className="text-caption tabular-nums text-tertiary">{items.length}</span>}
+          meta={<TaskCount count={items.length} />}
         />
         <Collapse unmountOnExit open={open} revealOverflow>{rows(items)}</Collapse>
       </section>
@@ -72,31 +76,41 @@ export default function GrowthTasksCard({
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col [container-type:inline-size]">
       <GrowthTaskQuickAdd date={today} />
-      <div ref={list} className={`relative mt-3 flex-1 gap-6 ${taskContentScroll}`}>
-        {buckets.today.length ? (
-          <section>
-            <h4 className="mb-1 flex h-8 items-center px-2 text-control font-semibold text-[var(--accent-text)]">
-              {t["growth.tasks.group.today"]}
-            </h4>
-            {rows(buckets.today)}
-          </section>
-        ) : !buckets.overdue.length && (
-          <EmptyState
-            size="card"
-            icon={completed.length ? <CheckCircle2 size={22} className="text-[var(--accent-text)]" /> : undefined}
-            text={t[completed.length ? "growth.tasks.todayDone" : "growth.tasks.todayEmpty"]}
-          />
-        )}
-        {disclosure(buckets.overdue, true)}
-        <div className="space-y-1">
-          <ItemRow
-            onPrimaryClick={onUpcoming}
-            leading={<ArrowUpRight size={14} className="text-[var(--accent-text)]" />}
-            title={<span className="text-control text-[var(--accent-text)]">{t["growth.tasks.upcoming"]}</span>}
-            meta={<span className="text-caption tabular-nums text-tertiary">{upcoming}</span>}
-          />
-          {disclosure(completed, false)}
+      <div ref={list} className={`relative mt-3 flex-1 grid-rows-[max-content_minmax(0,1fr)] ${taskContentScroll}`}>
+        <div className="flex min-w-0 flex-col gap-5">
+          {buckets.today.length ? (
+            <section>
+              <h4 className={`${styles.groupTitle} mb-1 flex h-8 items-center px-2 text-control font-semibold text-[var(--accent-text)]`}>
+                {t["growth.tasks.group.today"]}
+              </h4>
+              {rows(buckets.today)}
+            </section>
+          ) : !buckets.overdue.length && (
+            <EmptyState
+              size="card"
+              icon={completed.length ? (
+                <span aria-hidden className={`${styles.seal} text-meta font-semibold tabular-nums`}>
+                  <IslandHorizon className="w-24" />
+                  <span className="text-control">{t["growth.tasks.completedGroup.today"]}</span>
+                  <time dateTime={today}>{today}</time>
+                </span>
+              ) : undefined}
+              text={t[completed.length ? "growth.tasks.todayDone" : "growth.tasks.todayEmpty"]}
+            />
+          )}
+          {disclosure(buckets.overdue, true)}
+          <div className="space-y-1">
+            <ItemRow
+              onPrimaryClick={onUpcoming}
+              className={styles.groupLink}
+              leading={<ArrowUpRight size={14} className="text-[var(--accent-text)]" />}
+              title={<span className={`${styles.groupTitle} text-control text-[var(--accent-text)]`}>{t["growth.tasks.upcoming"]}</span>}
+              meta={<TaskCount count={upcoming} />}
+            />
+            {disclosure(completed, false)}
+          </div>
         </div>
+        <SailingVignette />
       </div>
     </section>
   );

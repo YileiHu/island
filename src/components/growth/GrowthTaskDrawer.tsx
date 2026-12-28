@@ -1,6 +1,8 @@
 import { Activity, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { CalendarDays, ListTodo, Maximize2, Minimize2, PanelRightClose } from "lucide-react";
+import { CalendarDays, ListTodo, Maximize2, Minimize2 } from "lucide-react";
 import Button from "../Button";
+import DiamondRule from "../DiamondRule";
+import { DISPLAY_TITLE_FONT_FAMILY } from "../../lib/displayTitle";
 import { SkeletonRows } from "../Skeleton";
 import RetryNotice from "../RetryNotice";
 import { ToolbarGroup } from "../ToolbarControls";
@@ -20,14 +22,14 @@ import type { GrowthTaskDefaults } from "./types";
 import GrowthTasksCard from "./GrowthTasksCard";
 import GrowthTaskListView from "./GrowthTaskListView";
 import GrowthTaskCalendarView from "./GrowthTaskCalendarView";
+import { TaskCount } from "./TodayInk";
+import type { computeDeskLayout } from "./taskDrawerLayout";
+import styles from "./GrowthTaskDrawer.module.css";
+import desk from "./TodayDesk.module.css";
 
 export type GrowthDrawerState = "collapsed" | "peek" | "expanded";
 type DrawerViewMode = "list" | "calendar";
 const VIEW_STORAGE_KEY = "ui_growth_today_drawer_view";
-
-export function computeDrawerPeekWidth(containerWidth: number) {
-  return containerWidth ? Math.round(Math.min(380, Math.max(320, containerWidth * 0.31))) : 352;
-}
 
 function readStoredView(): DrawerViewMode {
   try {
@@ -46,9 +48,10 @@ interface Drag {
 }
 
 interface Props {
+  id: string;
   active: boolean;
   taskStatus: "loading" | "ready" | "failed";
-  containerWidth: number;
+  layout: ReturnType<typeof computeDeskLayout>["tray"];
   narrow: boolean;
   state: GrowthDrawerState;
   onStateChange: (next: GrowthDrawerState) => void;
@@ -64,10 +67,36 @@ interface Props {
 }
 
 // Do not build an entire month or history until first opened. While dragging,
-// the frame changes on every move, but none of the list data has changed.
+// the pad changes on every move, but none of the list data has changed.
 const DeskTasks = memo(GrowthTasksCard);
 const ListTasks = memo(GrowthTaskListView);
 const CalendarTasks = memo(GrowthTaskCalendarView);
+
+/** A foil compass pressed into the head of the pad. The two screws stay
+ * seated on the binding when the user pulls the left edge. */
+const PadBinding = memo(function PadBinding() {
+  return (
+    <div aria-hidden className={styles.binding}>
+      <span className={styles.stud} />
+      <div className={styles.compass}>
+        <DiamondRule inheritColor />
+        <svg viewBox="-16 -16 32 32" fill="none" stroke="currentColor" strokeWidth=".85">
+          <circle r="10.5" />
+          <circle r="8.5" strokeDasharray="1 2.338" />
+          {[0, 90, 180, 270].map(angle => (
+            <g key={angle} transform={`rotate(${angle})`}>
+              <path d="M0-15 3-3 0 0-3-3Z" fill="var(--cloth)" />
+              <path d="M0-15 3-3 0 0ZM3-3 8-8 5-2Z" fill="currentColor" stroke="none" />
+            </g>
+          ))}
+          <circle r="1.8" fill="var(--cloth)" />
+        </svg>
+        <DiamondRule inheritColor mirror />
+      </div>
+      <span className={styles.stud} />
+    </div>
+  );
+});
 
 function TaskPane({ visible, children }: { visible: boolean; children: ReactNode }) {
   const [visited, setVisited] = useState(visible);
@@ -79,7 +108,7 @@ function TaskPane({ visible, children }: { visible: boolean; children: ReactNode
 }
 
 export default function GrowthTaskDrawer({
-  active, taskStatus, containerWidth, narrow, state, onStateChange, result, domains, capabilities,
+  id, active, taskStatus, layout, narrow, state, onStateChange, result, domains, capabilities,
   capabilityColors, onOpenTask, onNewTask, onDeleteTask, onTaskToggled, onChanged,
 }: Props) {
   const { t } = useT();
@@ -97,15 +126,17 @@ export default function GrowthTaskDrawer({
   const panel = useRef<HTMLElement>(null);
   const headerAction = useRef<HTMLButtonElement>(null);
   const previous = useRef(state);
+  const lastOpen = useRef(state);
   const expanded = state === "expanded";
   const closed = state === "collapsed";
   const { exiting } = useAnimatedMount(!closed, "base");
-  const displayExpanded = expanded || (exiting && narrow);
-  const peekWidth = computeDrawerPeekWidth(containerWidth);
-  // Keep a 64px reveal on the left and 12px for right-3.
-  const fullWidth = Math.max(0, containerWidth - 64 - 12);
+  const displayExpanded = expanded || (exiting && lastOpen.current === "expanded");
+  const { gutter, top, peekWidth, fullWidth } = layout;
+  const inset = displayExpanded || narrow ? top : top + Math.min(12, top - 12);
   const width = displayExpanded || narrow ? fullWidth : peekWidth;
   const back = expanded && !narrow ? "peek" : "collapsed";
+  const shade = expanded || (!!preview && preview.width > peekWidth + 24);
+  const { mounted: shadeMounted, exiting: shadeExiting } = useAnimatedMount(shade);
 
   const changeView = useCallback((next: DrawerViewMode) => {
     setView(next);
@@ -118,12 +149,13 @@ export default function GrowthTaskDrawer({
 
   useLayoutEffect(() => {
     stopDrag();
+    if (!closed) lastOpen.current = state;
     if (active && !closed && previous.current !== state) {
-      headerAction.current?.focus({ preventScroll: true });
+      (headerAction.current ?? panel.current)?.focus({ preventScroll: true });
     }
     previous.current = state;
     return () => window.clearTimeout(pause.current);
-  }, [state, active, closed, containerWidth, stopDrag]);
+  }, [state, active, closed, fullWidth, peekWidth, gutter, stopDrag]);
 
   // Menus consume Escape in capture, dialogs and multi-select at document level.
   // Do not take Escape away from the diary when the two panes are side by side.
@@ -139,7 +171,7 @@ export default function GrowthTaskDrawer({
       if (drag.current) {
         stopDrag();
       } else if (target.matches("input, textarea, select") || target.isContentEditable) {
-        headerAction.current?.focus({ preventScroll: true });
+        (headerAction.current ?? panel.current)?.focus({ preventScroll: true });
       } else {
         onStateChange(back);
       }
@@ -240,41 +272,56 @@ export default function GrowthTaskDrawer({
   const label = preview?.target === "expanded" ? t["growth.tasks.drawerSnapExpanded"]
     : preview?.target === "peek" ? t["growth.tasks.drawerSnapPeek"] : t["growth.tasks.drawerSnapCollapsed"];
   const visible = active && (!closed || exiting);
+  const remaining = result.buckets.today.length;
+  const [beforeCount, afterCount] = t["growth.tasks.todayRemaining"].split("{count}");
   const drawerSummary = (
-    <div className="flex min-w-0 items-baseline gap-2">
-      <h3 className="truncate text-section font-semibold text-primary">{t["growth.tasks.drawerTitle"]}</h3>
-      <span hidden={taskStatus !== "ready"} aria-live="polite" className="shrink-0 text-caption tabular-nums text-tertiary">
-        {t["growth.tasks.todayRemaining"].replace("{count}", String(result.buckets.today.length))}
+    <div className={`${styles.summary} flex min-w-0 flex-1 items-center gap-2`}>
+      <h3
+        className="min-w-0 truncate text-section font-semibold tracking-[0.04em] text-primary"
+        style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY }}
+      >{t["growth.tasks.drawerTitle"]}</h3>
+      <span aria-hidden className={styles.leader} />
+      <span hidden={taskStatus !== "ready"} aria-live="polite" aria-atomic="true" className="min-w-0 truncate py-1 text-caption text-tertiary">
+        {beforeCount}<TaskCount key={remaining} count={remaining} total />{afterCount}
       </span>
     </div>
   );
 
   return (
     <>
-      {(expanded || (preview && preview.width > peekWidth + 24)) && (
+      {shadeMounted && (
         <div
           aria-hidden
+          inert={shadeExiting}
           data-tooltip={t["growth.tasks.drawerBackToDiary"]}
           onClick={() => onStateChange(back)}
-          className="motion-fade absolute inset-0 z-10 cursor-pointer bg-base/45"
+          className={`${shadeExiting ? "motion-exit" : "motion-overlay"} absolute inset-0 z-10 cursor-pointer bg-overlay/20`}
         />
       )}
       <aside
+        id={id}
+        tabIndex={-1}
         ref={panel}
         inert={closed}
+        data-expanded={displayExpanded || undefined}
         aria-label={t["growth.tasks.drawerTitle"]}
         style={{
+          right: gutter,
+          top: inset,
+          bottom: inset + 6,
           width: preview?.width ?? width,
-          transform: closed ? "translateX(calc(100% + 24px))" : undefined,
+          transform: closed ? `translateX(calc(100% + ${gutter + 12}px))` : undefined,
+          visibility: closed && !exiting ? "hidden" : undefined,
         }}
-        className={`absolute inset-y-3 right-3 z-20 min-h-0 rounded-card border border-strong bg-surface ${
-          displayExpanded ? "shadow-popover" : "shadow-toast"
-        } ${preview ? "select-none" : "transition-[width,transform] duration-base ease-out motion-reduce:transition-none"}`}
+        className={`${styles.board} absolute z-20 min-h-0 rounded-card border border-strong bg-surface ${
+          preview ? "select-none" : "transition-[width,transform,top,bottom,right] duration-base ease-out motion-reduce:transition-none"
+        }`}
       >
+        <PadBinding />
         <div
           aria-hidden
           data-tooltip={preview ? undefined : t[narrow ? "growth.tasks.drawerDragClose" : "growth.tasks.drawerDragHint"]}
-          className="group/grip absolute -left-2 inset-y-2 z-10 flex w-4 touch-none cursor-ew-resize items-center justify-center"
+          className={`${styles.grip} absolute inset-y-2 z-10 flex touch-none cursor-ew-resize items-center justify-center`}
           onPointerDown={event => {
             if (event.button !== 0 || !event.isPrimary) return;
             event.preventDefault();
@@ -294,65 +341,46 @@ export default function GrowthTaskDrawer({
           onLostPointerCapture={stopDrag}
           onPointerCancel={stopDrag}
         >
-          <span className={`w-[3px] rounded-pill transition-colors duration-fast ${
-            preview ? "h-14 bg-[var(--accent)]" : "h-9 bg-[var(--stroke-strong)] group-hover/grip:bg-[var(--accent)]"
-          }`} />
+          <span className={styles.handle} data-pulled={preview ? "" : undefined} />
           {preview && (
             <span className={`pointer-events-none absolute whitespace-nowrap rounded-pill border border-line bg-elevated px-3 py-1 text-caption text-secondary shadow-popover ${
-              preview.width < 150 ? "right-5" : "left-5"
+              preview.width < 150 ? "right-8" : "left-8"
             }`}>{label}</span>
           )}
         </div>
-        <div className="absolute inset-0 overflow-hidden rounded-card">
+        <div className={`${desk.stock} ${styles.paper} absolute overflow-hidden`}>
           <div
-            style={{ width: Math.max(0, width - 2) }}
-            className="absolute inset-y-0 right-0 p-4"
+            // Clip during a drag, preserving the line width between the two paper edges.
+            style={{ width: `max(0px, ${width - 2}px - 2 * var(--sheet-inset))` }}
+            className="absolute inset-y-0 right-0 px-4 py-3 [container-type:inline-size]"
           >
             {/* Keep the controls and both views on one width when switching modes. */}
             <div className="flex h-full w-full flex-col gap-3">
               <header className={displayExpanded
-                ? "grid min-h-8 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2"
+                ? `${styles.expandedHeader} grid min-h-8 shrink-0 items-center gap-2`
                 : "flex min-h-8 shrink-0 items-center justify-between gap-2"}>
-                {displayExpanded ? (
-                  <>
-                    <div className="min-w-0 justify-self-start">
-                      {drawerSummary}
-                    </div>
-                    <SegmentedToggle
-                      className="w-[clamp(180px,34%,240px)] justify-self-center"
-                      value={view}
-                      options={[
-                        { value: "list", label: t["growth.tasks.view.list"], icon: ListTodo },
-                        { value: "calendar", label: t["growth.tasks.view.calendar"], icon: CalendarDays },
-                      ]}
-                      onChange={changeView}
-                    />
-                    <div className="justify-self-end">
-                      <ToolbarGroup>
-                        <Button
-                          ref={headerAction}
-                          variant="ghost"
-                          size="icon-sm"
-                          title={t["growth.tasks.drawerBackToDiary"]}
-                          onClick={() => onStateChange(back)}
-                        >
-                          <PanelRightClose size={16} />
-                        </Button>
-                      </ToolbarGroup>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    {drawerSummary}
+                {drawerSummary}
+                {displayExpanded && (
+                  <SegmentedToggle
+                    className={`${styles.views} w-[clamp(208px,34%,240px)] max-w-full justify-self-center`}
+                    value={view}
+                    options={[
+                      { value: "list", label: t["growth.tasks.view.list"], icon: ListTodo },
+                      { value: "calendar", label: t["growth.tasks.view.calendar"], icon: CalendarDays },
+                    ]}
+                    onChange={changeView}
+                  />
+                )}
+                {!narrow && (
+                  <div className="justify-self-end">
                     <ToolbarGroup>
-                      <Button variant="ghost" size="icon-sm" title={t["growth.tasks.drawerCollapse"]} onClick={() => onStateChange("collapsed")}>
-                        <Minimize2 size={16} />
-                      </Button>
-                      <Button ref={headerAction} variant="ghost" size="icon-sm" title={t["growth.tasks.drawerExpand"]} onClick={() => onStateChange("expanded")}>
-                        <Maximize2 size={16} />
+                      <Button ref={headerAction} variant="ghost" size="icon-sm"
+                        title={t[displayExpanded ? "growth.tasks.drawerBackToDiary" : "growth.tasks.drawerExpand"]}
+                        onClick={() => onStateChange(displayExpanded ? "peek" : "expanded")}>
+                        {displayExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
                       </Button>
                     </ToolbarGroup>
-                  </>
+                  </div>
                 )}
               </header>
               {taskStatus === "loading" ? (

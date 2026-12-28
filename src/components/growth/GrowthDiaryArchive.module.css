@@ -1,0 +1,372 @@
+/* The index is another leaf of TodayDiaryBook. Measure the paper itself:
+   the binding, endpaper and task drawer have already taken their share. */
+.index {
+  position: relative;
+  isolation: isolate;
+  container-type: size;
+  --margin: clamp(12px, 5.6cqw, 44px);
+  --gap: clamp(4px, min(1.3cqw, 1cqh), 9px);
+}
+
+.scroll {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.sheet {
+  min-height: 100%;
+  padding: clamp(10px, 3.5cqh, 28px) var(--margin) clamp(10px, 3cqh, 24px);
+}
+
+.paging {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  padding-right: 44px;
+}
+
+.paging > span { margin-inline: 6px; }
+.paging > button:nth-last-child(2) { padding-inline: 6px; }
+
+.masthead {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  margin-block: clamp(6px, 1.6cqh, 16px);
+}
+
+.heading { color: rgb(var(--c-primary)); }
+.shortMonth { display: none; }
+.year { grid-area: 1 / 2 / 3; }
+.coast { display: none; }
+
+@container (width >= 620px) and (height >= 520px) {
+  .coast {
+    display: block;
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    right: 160px;
+    top: 5%;
+    width: min(24%, 158px);
+    aspect-ratio: 400 / 128;
+  }
+}
+
+.totals {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-height: 18px;
+  gap: 2px clamp(9px, 2cqw, 18px);
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--c-secondary));
+}
+
+.totals > span { display: inline-flex; align-items: center; gap: 6px; }
+.totals > span:last-child { color: var(--accent-text); }
+.totals > span.chars { color: rgb(var(--c-tertiary)); }
+
+.scale, .outline {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 1px;
+}
+
+.scale {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  box-shadow: 12px 0 color-mix(in srgb, var(--accent) 56%, transparent), 24px 0 var(--accent);
+  margin-right: 24px;
+}
+
+.outline { border: 1px dashed rgb(var(--c-tertiary) / .85); }
+
+.monthLine {
+  left: -4%;
+  bottom: -3px;
+  width: 108%;
+  height: 5px;
+  color: var(--accent-2-text);
+  opacity: calc(.82 * var(--grain));
+}
+
+/* Reserve the same space before the available years are known. */
+.stamp {
+  --diameter: clamp(60px, 13cqh, 78px);
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: var(--diameter);
+  width: 96px;
+  font: 600 calc(var(--diameter) * .23) / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-2-text);
+}
+
+.stamp > svg {
+  display: none;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: var(--diameter);
+  height: var(--diameter);
+  pointer-events: none;
+  stroke-opacity: calc(.85 * var(--grain));
+}
+
+.pickYear { width: 100%; }
+
+/* The trigger remains live on top of the print. With decoration off or
+   forced colors on, use its regular label instead of the engraved digits. */
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .stamp > svg {
+    display: block;
+    rotate: -7deg;
+  }
+
+  :global(html:not([data-decoration="off"])) .stamp > time,
+  :global(html:not([data-decoration="off"])) .pickYear button[aria-haspopup] > span {
+    opacity: 0;
+  }
+
+  :global(html:not([data-decoration="off"])) .pickYear button[aria-haspopup] {
+    padding: 0;
+    height: var(--diameter);
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    font: inherit;
+    color: inherit;
+  }
+
+  :global(html:not([data-decoration="off"])) .pickYear button > svg {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    translate: 0 -50%;
+    color: currentColor;
+  }
+  .stamp:has(button:is(:hover, :focus-visible, [aria-expanded="true"])) {
+    color: var(--accent-text);
+  }
+
+  :global(html:not([data-decoration="off"])) .pickYear button::before,
+  :global(html:not([data-decoration="off"])) .pickYear button::after {
+    display: none;
+  }
+
+  :global(html:not([data-decoration="off"])) .pickYear button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+}
+
+/* Weekdays stay in the same columns as the impressions on the paper. */
+.weekdays, .grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--gap);
+  text-align: center;
+}
+
+.weekdays {
+  color: rgb(var(--c-tertiary));
+  padding-bottom: var(--gap);
+}
+
+.grid {
+  flex: 1 0 auto;
+  grid-auto-rows: minmax(27px, 1fr);
+  max-height: min(84cqw, 498px);
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-display);
+}
+
+.grid .cell, .mutedDay {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 0;
+  font-size: clamp(14px, min(3.3cqw, 2.65cqh), 20px);
+  line-height: 1;
+  border-radius: 2px;
+  color: rgb(var(--c-secondary));
+}
+
+.mutedDay { color: rgb(var(--c-tertiary) / .55); }
+
+/* The wash occupies the same rectangle as the stamp without sizing the row. */
+.mutedDay .pendingDay {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: rgb(var(--c-tint) / .075);
+}
+
+.cell::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 1px dashed rgb(var(--c-tertiary) / .44);
+  border-radius: 2px;
+}
+
+.grid .cell[data-written="true"] {
+  color: rgb(var(--c-primary));
+  font-weight: 600;
+}
+
+.cell[data-written="true"]::before {
+  background-color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--accent-text) 48%, transparent);
+  opacity: .58;
+}
+
+@media (forced-colors: none) {
+  /* The edge and grain of a rubber stamp with a few slight variations
+     in pressure. The digits themselves remain on the baseline. */
+  :global(html:not([data-decoration="off"])) .cell[data-written="true"]::before {
+    background-image: var(--dither), var(--paper-light);
+    box-shadow: inset 0 0 0 1px var(--satin), inset 0 0 6px var(--ink);
+    border-radius: 4% 6% 4% 3% / 7% 5% 8% 6%;
+  }
+  :global(html:not([data-decoration="off"])) .cell:nth-child(3n)[data-written="true"]::before {
+    rotate: -.8deg;
+  }
+  :global(html:not([data-decoration="off"])) .cell:nth-child(4n + 1)[data-written="true"]::before {
+    rotate: .65deg;
+  }
+}
+
+.grid .cell[data-written="false"]:is([aria-current], [data-current]) {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.grid .cell[data-dim]::before { opacity: .29; }
+.grid .cell[data-starred] .star {
+  position: absolute;
+  top: 9%;
+  right: 8%;
+  width: clamp(9px, 1.9cqw, 14px);
+  height: auto;
+  color: var(--accent-text);
+  transform: rotate(11deg);
+}
+
+.grid .cell:enabled:is(:hover, :focus-visible) {
+  color: rgb(var(--c-primary));
+  outline: 1.5px solid var(--accent-text);
+  outline-offset: 1px;
+}
+.grid .cell:enabled:is(:hover, :focus-visible)::before { border-style: solid; opacity: .66; }
+.grid .cell:disabled { opacity: 1; cursor: progress; }
+
+.note {
+  margin-block: clamp(9px, 2.2cqh, 22px);
+  min-height: 42px;
+}
+
+.menuHint { margin-left: auto; color: rgb(var(--c-tertiary)); }
+
+/* The bottom register is a miniature of the twelve printed sheets. */
+.yearStrip {
+  margin-top: auto;
+  padding-top: clamp(8px, 1.7cqh, 18px);
+  border-top: 1px dashed var(--stroke-strong);
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 6px 0;
+}
+
+.yearStrip button {
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 3px 0 5px;
+  border-radius: 2px;
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.yearStrip button > svg {
+  width: min(81%, 40px);
+  aspect-ratio: 34 / 29;
+}
+
+.yearStrip button:is([aria-current], :enabled:hover, :focus-visible) {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.yearStrip button[aria-current] > span { color: rgb(var(--c-primary)); }
+
+:global([data-decoration="off"]) .yearStrip button[aria-current] > span,
+:global([data-decoration="off"]) .grid .cell:is([aria-current], [data-current]) time {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@keyframes impress {
+  from { transform: scale(1.12); opacity: 0; }
+  55% { transform: scale(.97); }
+  to { transform: none; }
+}
+
+:global(html[data-motion="full"]:not([data-decoration="off"])) .stamp > svg {
+  animation: impress var(--dur-base) var(--ease-out);
+}
+
+@container (width < 520px) {
+  .yearStrip { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .yearStrip button > svg { width: min(76%, 32px); }
+  .menuHint { display: none; }
+  .year { grid-row: 1; }
+  .totals { grid-column: 1 / -1; }
+  .stamp { --diameter: 58px; }
+  :global(html:not([data-decoration="off"])) .stamp { width: 84px; }
+}
+
+@container (width < 450px) {
+  .longMonth { display: none; }
+  .shortMonth { display: inline; }
+  .totals > span.chars { display: none; }
+  .grid .cell[data-starred] .star { width: 8px; top: 2px; right: 2px; }
+}
+
+@container (height < 520px) {
+  .sheet { padding-block: 8px; }
+  .masthead { margin-block: 4px; gap: 3px; }
+  .stamp { --diameter: 52px; }
+  .note { margin-block: 7px; }
+  .yearStrip { padding-top: 6px; }
+  .yearStrip button > svg { width: min(78%, 27px); }
+}
+
+@container (height < 520px) and (width < 520px) {
+  .yearStrip button { flex-direction: row; gap: 2px; }
+  .yearStrip button > svg { width: min(40%, 24px); }
+}
+
+@media (forced-colors: active) {
+  .stamp > svg, .monthLine { display: none; }
+  .yearStrip button[aria-current] > span, .grid .cell:is([aria-current], [data-current]) time {
+    text-decoration: underline;
+  }
+  .cell[data-written="true"]::before { border: 2px solid ButtonText; opacity: 1; }
+  .grid .cell:is(:hover, :focus-visible) { outline-color: Highlight; }
+}

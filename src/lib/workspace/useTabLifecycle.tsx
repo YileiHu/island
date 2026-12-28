@@ -2,7 +2,7 @@ import { tabBehavior } from "./tabRegistry";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import { useT } from "../../i18n";
-import { TabSession } from "./sessions";
+import { flushSession, TabSession } from "./sessions";
 import type { WorkspaceTab } from "./types";
 
 export function useTabLifecycle(tabs: WorkspaceTab[], activateDoc: (id: string) => void) {
@@ -41,10 +41,7 @@ export function useTabLifecycle(tabs: WorkspaceTab[], activateDoc: (id: string) 
   // without offering to discard edits as part of a rename.
   const flushTab = useCallback(async (id: string) => {
     const session = previous.current.get(id);
-    const guard = session?.guard;
-    if (!guard?.pending()) return true;
-    const result = await guard.prepare();
-    return result === true && session === previous.current.get(id) && !guard.pending();
+    return await flushSession(session) && session === previous.current.get(id);
   }, []);
 
   const closing = useRef(false);

@@ -585,7 +585,7 @@ export default function GrowthChronicleView({
   const diaryKey = diaryVaultPath && year !== null ? `${diaryVaultPath}\0${year}` : null;
   const initialDiary = useMemo(() =>
     diaryReady && diaryVaultPath && year !== null
-      ? readDiaryArchive(diaryVaultPath, year)?.result.entries : undefined,
+      ? readDiaryArchive(diaryVaultPath, year)?.entries : undefined,
     [diaryReady, diaryVaultPath, year],
   );
   const [diaryEntries, setDiaryEntries] = useState<DiaryEntrySummary[]>(initialDiary ?? []);
@@ -639,7 +639,7 @@ export default function GrowthChronicleView({
       return () => { cancelled = true; };
     }
     setDiaryActivity([]);
-    const cached = readDiaryArchive(diaryVaultPath, year)?.result.entries;
+    const cached = readDiaryArchive(diaryVaultPath, year)?.entries;
     if (cached) {
       setDiaryEntries(cached);
       setDiaryDataKey(key);

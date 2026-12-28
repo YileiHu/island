@@ -1,5 +1,4 @@
 import {
-  CalendarDays,
   NotebookPen,
   Radar,
   Route,
@@ -17,8 +16,7 @@ export const GROWTH_VIEW_META: Record<
   GrowthViewKey,
   { icon: LucideIcon; labelKey: keyof Translation }
 > = {
-  today: { icon: CalendarDays, labelKey: "growth.view.today" },
-  diary: { icon: NotebookPen, labelKey: "growth.view.diary" },
+  today: { icon: NotebookPen, labelKey: "growth.view.today" },
   capabilities: { icon: Radar, labelKey: "growth.view.capabilities" },
   challenges: { icon: Route, labelKey: "growth.view.challenges" },
   chronicle: { icon: ScrollText, labelKey: "growth.view.chronicle" },

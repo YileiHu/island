@@ -10,14 +10,12 @@ import {
 } from "react";
 import { useT } from "../../i18n";
 import { addDays, dateKey } from "../../lib/dates";
+import { diaryHeatColor } from "../../lib/diaryHeat";
 import { plainTextExcerpt } from "../../lib/growth";
-import { useContextMenu } from "../../lib/useContextMenu";
-import type { MenuItem } from "../ContextMenu";
 import type { DiaryActivityEntry, DiaryEntrySummary } from "../../shared/models";
 import FloatingTooltip from "../FloatingTooltip";
 
 const DAY_MS = 86_400_000;
-const PRESENCE_PERCENT = 45;
 
 interface Props {
   year: number;
@@ -28,12 +26,6 @@ interface Props {
    */
   onOpenEntry?: (entry: DiaryEntrySummary) => void;
   locked?: boolean;
-  /** Unlocked archive stars; the chronicle omits them and stays unchanged. */
-  starredDates?: Set<string>;
-  /** Right-click menu for an entry cell; omit (chronicle) for no menu. */
-  cellMenuItems?: (entry: DiaryEntrySummary) => MenuItem[];
-  /** Display names by date; shown in the hover tip when present. */
-  names?: Map<string, string>;
 }
 
 function isSummary(entry: DiaryEntrySummary | DiaryActivityEntry): entry is DiaryEntrySummary {
@@ -46,16 +38,6 @@ function dayDiff(from: Date, to: Date): number {
   return Math.round((b - a) / DAY_MS);
 }
 
-function fillColor(chars: number | null, maxChars: number): string {
-  if (chars === null) {
-    return `color-mix(in srgb, var(--accent) ${PRESENCE_PERCENT}%, transparent)`;
-  }
-  // A single exceptionally long entry should not flatten the rest of the year.
-  const ratio = maxChars > 0 ? Math.sqrt(chars / maxChars) : 0;
-  const percent = Math.round(18 + ratio * 74);
-  return `color-mix(in srgb, var(--accent) ${percent}%, transparent)`;
-}
-
 /**
  * One-year density map: 53-ish weeks × 7 days. Unlocked cells are buttons;
  * empty days and locked metadata cells keep the grid shape but are not
@@ -66,20 +48,13 @@ function GrowthDiaryHeatmap({
   entries,
   onOpenEntry,
   locked = false,
-  starredDates,
-  cellMenuItems,
-  names,
 }: Props) {
   const { t, lang } = useT();
-  const { onContextMenu } = useContextMenu();
   const weekStart = lang === "zh" ? 1 : 0;
   const todayKey = dateKey(new Date());
   const sectionRef = useRef<HTMLDivElement | null>(null);
-  // One floating hint anchored to the hovered cell. Native `title` tooltips
-  // cannot show the name row with the app's surface, so the map draws its own.
   const [tip, setTip] = useState<{
     date: string;
-    name: string | null;
     chars: number | null;
     x: number;
     y: number;
@@ -136,11 +111,9 @@ function GrowthDiaryHeatmap({
       Math.max(rect.left + rect.width / 2, halfWidth),
       window.innerWidth - halfWidth,
     );
-    // Two lines (name + date/chars) need enough room above the cell.
-    const above = rect.top >= 80;
+    const above = rect.top >= 48;
     setTip({
       date: entry.date,
-      name: names?.get(entry.date) ?? null,
       chars: entry.chars,
       x,
       y: above ? rect.top - 6 : rect.bottom + 6,
@@ -230,40 +203,28 @@ function GrowthDiaryHeatmap({
                   <div
                     key={cell.key}
                     aria-hidden
-                    data-tooltip={cell.isToday ? t["growth.view.today"] : undefined}
+                    data-tooltip={cell.isToday ? t["date.today"] : undefined}
                     className={`aspect-square w-full rounded-chip ${cell.isToday ? "" : "bg-tint/[0.055]"}`}
                     style={cell.isToday ? { backgroundColor: "var(--emphasis)" } : undefined}
                   />
                 );
               }
               const entry = cell.entry;
-              const isStarred = starredDates?.has(entry.date) ?? false;
-              const detailBase = entry.chars === null
+              const detail = entry.chars === null
                 ? `${entry.date} · ${t["growth.diary.hasEntry"]}`
                 : `${entry.date} · ${t["growth.diary.chars"].replace("{count}", String(entry.chars))}`;
-              const detail = isStarred
-                ? `${detailBase} · ${t["growth.diary.star"]}`
-                : detailBase;
               const revealClass = revealed ? "motion-cell" : "motion-cell-pending";
               const cellStyle: CSSProperties = {
                 backgroundColor: cell.isToday
                   ? "var(--emphasis)"
-                  : fillColor(entry.chars, model.maxChars),
+                  : diaryHeatColor(entry.chars, model.maxChars),
                 ...(revealed ? { animationDelay: `${cell.week * 3 + cell.day}ms` } : {}),
-                ...(isStarred
-                  ? { boxShadow: "inset 0 0 0 1.5px var(--emphasis-line)" }
-                  : {}),
               };
-              // Locked activity rows carry no path, so they never get a menu.
-              const openMenu = cellMenuItems && !locked && isSummary(entry)
-                ? (event: ReactMouseEvent) => onContextMenu(event, cellMenuItems(entry))
-                : undefined;
               if (locked || !onOpenEntry || !isSummary(entry)) {
                 return (
                   <div
                     key={cell.key}
                     aria-label={detail}
-                    onContextMenu={openMenu}
                     onMouseEnter={(event) => openTip(event, entry)}
                     onMouseLeave={closeTip}
                     className={`aspect-square w-full rounded-chip ${revealClass}`}
@@ -276,7 +237,6 @@ function GrowthDiaryHeatmap({
                   key={cell.key}
                   type="button"
                   onClick={() => onOpenEntry(entry)}
-                  onContextMenu={openMenu}
                   onMouseEnter={(event) => openTip(event, entry)}
                   onMouseLeave={closeTip}
                   aria-label={`${detail} ${plainTextExcerpt(entry.preview, 40)}`}
@@ -297,22 +257,15 @@ function GrowthDiaryHeatmap({
             transform: tip.above ? "translate(-50%, -100%)" : "translate(-50%, 0)",
           }}
         >
-          <span className={tip.name ? "flex flex-col items-center gap-0.5 text-center" : "flex items-center gap-1.5"}>
-            {tip.name && (
-              <span className="max-w-[240px] truncate font-medium text-[var(--accent-text)]">
-                {tip.name}
-              </span>
-            )}
-            <span className="flex items-center justify-center gap-1.5">
-              <span className="tabular-nums text-primary">{tip.date}</span>
-              <span className="tabular-nums text-faint">
-                {tip.chars === null
-                  ? t["growth.diary.hasEntry"]
-                  : t["growth.diary.chars"].replace(
-                      "{count}",
-                      tip.chars.toLocaleString(lang === "zh" ? "zh-CN" : "en-US"),
-                    )}
-              </span>
+          <span className="flex items-center justify-center gap-1.5">
+            <span className="tabular-nums text-primary">{tip.date}</span>
+            <span className="tabular-nums text-faint">
+              {tip.chars === null
+                ? t["growth.diary.hasEntry"]
+                : t["growth.diary.chars"].replace(
+                    "{count}",
+                    tip.chars.toLocaleString(lang === "zh" ? "zh-CN" : "en-US"),
+                  )}
             </span>
           </span>
         </FloatingTooltip>
@@ -322,7 +275,6 @@ function GrowthDiaryHeatmap({
 }
 
 const MemoizedHeatmap = memo(GrowthDiaryHeatmap);
-export default GrowthDiaryHeatmap;
 
 function calendarRange(year: number, weekStart: number) {
   const first = new Date(year, 0, 1);

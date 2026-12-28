@@ -184,7 +184,7 @@
 - `ThemeOptions.tsx` — `ThemeOptions`
 - `ThemeQuickMenu.tsx` — `ThemeQuickMenu`
 - `TideLoader.tsx` — `Tide`, `TideLoader`
-- `ToolbarControls.tsx` — `ToolbarCreateButton`, `ToolbarEditButton`, `ToolbarFileActions`, `ToolbarGroup`, `ToolbarPropertiesButton`, `ToolbarSplitButton`
+- `ToolbarControls.tsx` — `ToolbarCreateButton`, `ToolbarEditButton`, `ToolbarFileActions`, `ToolbarGroup`, `ToolbarPropertiesButton`, `ToolbarSortMenu`, `ToolbarSplitButton`
 - `TooltipLayer.tsx` — `TooltipLayer`
 - `useCollections.ts` — `relativePathInsideVault`, `toRelativePath`, `useCollections`
 - `useElementSize.ts` — `ElementSize`, `useElementSize`
@@ -286,6 +286,8 @@
 - `ArtifactGallery.tsx` — `ArtifactGallery`
 - `CapabilityHeading.tsx` — `CapabilityLaurels`, `YearHero`
 - `CapabilityInsights.tsx` — `CapabilityInsights`, `insightLabel`
+- `DiaryIndexNavigation.tsx` — `DiaryMonthIndex`, `DiaryYearStamp`
+- `DiaryMonthMap.tsx` — `DiaryMonthMap`
 - `GrowthAnnualModal.tsx` — `GrowthAnnualModal`
 - `GrowthArtifactCard.tsx` — `GrowthArtifactCard`
 - `GrowthArtifactDetail.tsx` — `GrowthArtifactDetail`
@@ -302,7 +304,7 @@
 - `GrowthChronicleView.tsx` — `GrowthChronicleView`
 - `GrowthDetailLayout.tsx` — `DetailFact`, `GrowthColumns`, `GrowthDetailFacts`, `GrowthDetailHeading`, `GrowthDetailLayout`, `GrowthTimelineLabel`, `GrowthTimelineNode`, `LinkedCapabilityFact`, `RelatedCard`
 - `GrowthDiaryArchive.tsx` — `GrowthDiaryArchive`
-- `GrowthDiaryHeatmap.tsx` — `ChronicleHeatmap`, `GrowthDiaryHeatmap`
+- `GrowthDiaryHeatmap.tsx` — `ChronicleHeatmap`
 - `GrowthDiaryVault.tsx` — `GrowthDiaryVaultEmpty`
 - `GrowthDomainBadge.tsx` — `GrowthDomainBadge`
 - `GrowthDomainDistribution.tsx` — `GrowthDomainDistribution`
@@ -326,7 +328,7 @@
 - `GrowthSectionHeading.tsx` — `default`
 - `GrowthSidebar.tsx` — `GrowthSidebar`
 - `GrowthTaskCalendarView.tsx` — `GrowthTaskCalendarView`
-- `GrowthTaskDrawer.tsx` — `GrowthDrawerState`, `GrowthTaskDrawer`, `computeDrawerPeekWidth`
+- `GrowthTaskDrawer.tsx` — `GrowthDrawerState`, `GrowthTaskDrawer`
 - `GrowthTaskListView.tsx` — `GrowthTaskListView`
 - `GrowthTaskModal.tsx` — `GrowthTaskModal`
 - `GrowthTaskQuickAdd.tsx` — `GrowthTaskEntryProvider`, `GrowthTaskQuickAdd`
@@ -339,7 +341,9 @@
 - `labels.ts` — `ARTIFACT_KIND_KEYS`, `CHALLENGE_LEVEL_HINT_KEYS`, `CHALLENGE_STATUS_KEYS`, `EVIDENCE_KINDS`, `EVIDENCE_KIND_KEYS`, `LEVEL_HINT_KEYS`, `LEVEL_NAME_KEYS`, `LEVEL_VALUE_OPTIONS`
 - `LaurelBranch.tsx` — `LaurelBranch`
 - `RelatedArtifacts.tsx` — `ArtifactRows`, `RelatedArtifacts`
-- `taskDrawerLayout.ts` — `taskContentScroll`, `taskInlineFields`
+- `taskDrawerLayout.ts` — `computeDeskLayout`, `taskContentScroll`, `taskInlineFields`
+- `TodayDiaryBook.tsx` — `DiaryBookmark`, `TodayDiaryBook`
+- `TodayInk.tsx` — `DeskDetails`, `DiaryWatermark`, `InkCircle`, `InkUnderline`, `SailingVignette`, `TaskCount`
 - `types.ts` — `GrowthArtifactDefaults`, `GrowthTaskDefaults`, `TaskViewProps`
 - `useChronicleTimeline.ts` — `useChronicleTimeline`
 - `useGrowthImagesDraft.ts` — `MAX_ARTIFACT_IMAGES`, `useGrowthImagesDraft`
@@ -368,7 +372,6 @@
 - `libraryPreview.tsx` — `libraryPreview`
 - `LibraryScale.tsx` — `LibraryScale`
 - `LibrarySidebar.tsx` — `LibrarySidebar`
-- `LibrarySortMenu.tsx` — `LibrarySortMenu`
 - `LibraryTitle.tsx` — `LibraryTitle`
 - `LibraryView.tsx` — `LibraryDragScope`, `LibraryView`
 - `LibraryViewControls.tsx` — `LibraryIconSelect`, `LibraryViewControls`, `useLayoutPreference`
@@ -471,7 +474,8 @@
 - `colors.ts` — `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `collectionColor`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor`
 - `dataIssues.ts` — `issueDisplayReason`, `issueKind`, `issueTone`, `readIssue`
 - `dates.ts` — `addDays`, `dateKey`, `dateKeySpan`, `dateLabel`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange`
-- `diaryCache.ts` — `DiaryArchiveCacheEntry`, `DiaryArchiveViewState`, `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`, `writeDiaryArchiveView`
+- `diaryCache.ts` — `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive`
+- `diaryHeat.ts` — `DiaryDay`, `DiaryMonth`, `diaryHeatColor`, `diaryMonths`
 - `diaryVault.ts` — `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState`
 - `displayTitle.ts` — `DISPLAY_TITLE_FONT_FAMILY`, `DisplayTitleTier`, `displayTitleStyle`, `displayTitleTierClass`, `seasonTitleStyle`
 - `documentPreload.ts` — `documentModules`, `preloadOnHover`
@@ -510,7 +514,7 @@
 - `sidebarState.ts` — `changeSidebar`, `setSidebarCollapsed`, `sidebarRow`, `toggleSidebarCollapsed`, `useSidebarAction`, `useSidebarCollapsed`
 - `sortableInsertion.ts` — `sortableInsertion`
 - `standaloneMarkdown.ts` — `renderInlineStandaloneMarkdown`, `renderStandaloneMarkdown`
-- `taskDates.ts` — `CompletedDateBucket`, `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `completedDateBucket`, `isTaskActiveOn`, `isTaskOverdue`, `monthGridDays`, `shiftTaskRange`, `taskDateRange`, `tasksByDate`, `tasksOnDate`
+- `taskDates.ts` — `CompletedDateBucket`, `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `completedDateBucket`, `isTaskActiveOn`, `isTaskOverdue`, `layoutTaskWeeks`, `monthGridDays`, `shiftTaskRange`, `taskDateRange`, `tasksByDate`, `tasksOnDate`
 - `themePreview.ts` — `themeAccentFill`
 - `toast.tsx` — `ToastAction`, `ToastOptions`, `ToastProvider`, `ToastType`, `useToast`
 - `useAnimatedMount.ts` — `useAnimatedMount`
@@ -573,7 +577,7 @@
 
 - `navigation.ts` — `Runtime`, `SPLIT_DEFAULT_RATIO`, `SPLIT_MIN_RATIO`, `ViewFilters`, `canNavigate`, `clampRatio`, `forgetLibraries`, `navigate`, `place`, `renameHistory`, `resolvePage`, `runtime`, `sameLibrary`, `track`, `viewFilters`
 - `portableWorkspace.ts` — `bindTab`, `needsLink`, `portableTab`, `restorePortableTab`
-- `sessions.tsx` — `CloseGuard`, `DirtyContext`, `TabSession`, `TabSessionContext`, `createSessionSlot`, `useTabGuard`
+- `sessions.tsx` — `CloseGuard`, `DirtyContext`, `TabSession`, `TabSessionContext`, `createSessionSlot`, `flushSession`, `useTabGuard`
 - `tabRegistry.ts` — `SYSTEM_PAGES`, `TabPatch`, `resolveGrowthTab`, `restoreTab`, `tabBehavior`
 - `types.ts` — `CanvasDocTab`, `FileTab`, `GrowthDetailKind`, `GrowthTab`, `GrowthViewKey`, `LibraryRef`, `ModuleId`, `NoteDocTab`, `PaneProps`, `PaneSide`, `PdfDocTab`, `SplitState`, `SystemPage`, `SystemTab`, `WorkspaceState`, `WorkspaceTab`, `canvasDocId`, `focusedWorkspaceTab`, `growthTabId`, `initialWorkspaceState`, `libraryVaultPath`, `makeCanvasDoc`, `makeGrowthTab`, `makeNoteDoc`, `makePdfDoc`, `makeSystemTab`, `normalizePath`, `noteDocId`, `noteKey`, `pdfDocId`
 - `usePageScroll.ts` — `scrollPageToTop`, `usePageScroll`

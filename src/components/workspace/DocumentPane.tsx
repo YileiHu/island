@@ -64,7 +64,7 @@ export default function DocumentPane({
     const openNeighbor = async (target: DiaryAdjacentEntry | null) => {
       if (!target) return;
       if (!await closeDoc(diaryNote.id)) return;
-      await objectActions.openDiary(diaryNote.vaultPath, { ...target, title: target.date });
+      await objectActions.openDiary(diaryNote.vaultPath, { ...target, title: target.date }, true);
     };
     return {
       previous: {
@@ -81,7 +81,7 @@ export default function DocumentPane({
   // Breadcrumbs and history keep the document and any split mounted.
   const visitParent = (restoreCollection: boolean) => {
     if (diaryTab) {
-      objectActions.diary();
+      objectActions.journal(diaryDate, true);
       return;
     }
     const parent = tabBehavior(tab).describe(state.diaryVaultPath);
@@ -92,7 +92,7 @@ export default function DocumentPane({
   const parents: Breadcrumb[] = [];
   const vault = tab.kind === "note"
     ? vaults.find(item => normalizePath(item.path) === normalizePath(tab.vaultPath)) : undefined;
-  const rootLabel = diaryTab ? t["growth.view.diary"]
+  const rootLabel = diaryTab ? t[GROWTH_VIEW_META.today.labelKey]
     : tab.kind === "pdf" ? t["library.pdfLibrary"]
     : tab.kind === "canvas" ? t["canvas.section"]
     : vault?.name || t["settings.catVaults"];
@@ -102,7 +102,7 @@ export default function DocumentPane({
   if (owner) parents.push({ label: owner.name, onClick: () => visitParent(true) });
   const documentTitle = (current: string) => (
     <Breadcrumbs
-      icon={diaryTab ? GROWTH_VIEW_META.diary.icon : librarySourceIcon(tab.kind, vault?.icon)}
+      icon={diaryTab ? GROWTH_VIEW_META.today.icon : librarySourceIcon(tab.kind, vault?.icon)}
       parents={parents}
       current={dateParts ? [dateParts.label, diaryName].filter(Boolean).join(" · ") : current}
       path={diaryTab ? undefined : tab.kind === "pdf" ? [root, tab.relPath].join("/") : tab.path}

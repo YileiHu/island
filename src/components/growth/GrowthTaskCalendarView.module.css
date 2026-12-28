@@ -1,0 +1,219 @@
+/* The calendar is a perforated insert. Leave room
+   inside the scrollport for its backing, the cut edges and a contact shadow. */
+.calendar {
+  --leaf: color-mix(in srgb, var(--stock) 42%, rgb(var(--c-elevated)));
+  --rule: rgb(var(--c-tint) / 0.13);
+  --fiber: 0.28;
+  margin: 3px 5px 9px 3px;
+  padding: 0 clamp(6px, 1.45%, 16px) 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: 4px 4px 5px 3px;
+}
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .calendar {
+    padding-top: 9px;
+    background-color: var(--leaf);
+    background-image:
+      repeating-linear-gradient(90deg, rgb(var(--c-tint) / .23) 0 4px, transparent 4px 8px) center 8px / calc(100% - 16px) 1px no-repeat,
+      linear-gradient(180deg, rgb(var(--accent-2-rgb) / .12) 8px, transparent 9px);
+    border-color: rgb(var(--c-tint) / 0.17);
+    box-shadow:
+      inset 1px 0 0 color-mix(in srgb, var(--glint) 18%, transparent),
+      0 1px 0 rgb(var(--c-overlay) / 0.18),
+      0 2px 0 var(--leaf-edge),
+      0 3px 0 rgb(var(--c-overlay) / 0.23),
+      1px 4px 0 var(--leaf-edge),
+      1px 5px 1px rgb(var(--c-overlay) / 0.27),
+      2px 6px 4px -2px rgb(var(--c-overlay) / 0.26);
+  }
+}
+
+.calendar .monthButton {
+  font-family: var(--font-display);
+  padding: 2px 3px;
+  font-size: clamp(18px, 3cqw, 24px);
+  line-height: 1.25;
+}
+
+.monthButton > span { color: rgb(var(--c-primary)); }
+
+.monthButton:is(:hover, :focus-visible, [aria-expanded="true"]) > span {
+  color: var(--accent-text);
+}
+
+.monthLine,
+.dayLine {
+  left: 0;
+  width: 100%;
+  bottom: -1px;
+  height: 4px;
+  opacity: var(--grain);
+}
+
+.monthLine {
+  bottom: -4px;
+  height: 5px;
+  clip-path: inset(0 100% 0 0);
+}
+
+.monthButton:is(:hover, :focus-visible, [aria-expanded="true"]) .monthLine {
+  clip-path: inset(0);
+}
+
+.weekdays {
+  border-top: 1px solid var(--stroke-strong);
+  background-color: rgb(var(--c-tint) / 0.035);
+}
+
+/* Only the cells draw the rules. Entries share their grid tracks and paint
+   above the rules without interrupting a multi-day strip at each midnight. */
+.grid {
+  isolation: isolate;
+  box-shadow: inset -1px -1px var(--rule);
+}
+
+.dayCell {
+  padding-inline: clamp(4px, 0.7cqw, 9px);
+  box-shadow: inset 1px 1px var(--rule);
+}
+
+.weekend { background-color: rgb(var(--accent-2-rgb) / 0.045); }
+.outside { background-color: rgb(var(--c-overlay) / 0.045); }
+.dayCell:hover { background-color: rgb(var(--accent-rgb) / 0.06); }
+
+.dayCell[aria-pressed="true"] {
+  background-color: var(--accent-muted);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+
+.dayCell[data-in-range] { background-color: rgb(var(--accent-rgb) / 0.2); }
+
+.dayCell[data-drop-target] {
+  outline: 1px dashed var(--accent-text);
+  outline-offset: -2px;
+}
+
+.grid[data-compact] .more {
+  position: absolute;
+  inset: auto 1px 3px;
+  text-align: center;
+}
+
+/* Single dates are small ink notes. Intervals use one translucent highlighter
+   stroke with a defined start, an open edge at a week break, and a soft end. */
+.grid .entry {
+  --mark: var(--ink);
+  z-index: 1;
+  align-self: start;
+  justify-self: stretch;
+  min-width: 0;
+  height: 20px;
+  margin-inline: 3px;
+  padding: 0 4px;
+  justify-content: flex-start;
+  gap: 4px;
+  border-radius: 3px;
+  color: rgb(var(--c-secondary));
+  text-align: left;
+  font-weight: 500;
+}
+
+.grid .entry[data-overdue] {
+  --mark: rgb(var(--attention));
+  color: var(--mark);
+}
+
+.grid .entry[data-done] {
+  --mark: rgb(var(--c-tertiary));
+  color: var(--mark);
+}
+
+.entry[data-done] > span { text-decoration: line-through; }
+.entry[draggable="true"] { cursor: grab; }
+.entry[data-dragging] { opacity: 0.48; }
+.entry > svg { flex: none; color: var(--mark); }
+
+button.entry:not([data-strip], [data-done])::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mark);
+}
+
+.grid .entry[data-strip] {
+  color: var(--mark);
+  background-color: color-mix(in srgb, var(--mark) 14%, var(--leaf));
+  border-inline-start: 2px solid var(--mark);
+  padding-inline: 6px;
+}
+
+.grid .entry[data-before] {
+  margin-left: 0;
+  border-left: none;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  padding-left: 2px;
+}
+
+.grid .entry[data-after] {
+  margin-right: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+  padding-right: 2px;
+}
+
+.grid button.entry:is([data-highlight], :hover, :focus-visible) {
+  color: var(--mark);
+  background-color: color-mix(in srgb, var(--mark) 21%, var(--leaf));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mark) 34%, transparent);
+}
+
+/* Miniature lanes belong to the date hit area. The inspector always exposes
+   every task, even if a day has more entries than can be printed. */
+.grid[data-compact] .entry {
+  pointer-events: none;
+  height: 3px;
+  padding: 0;
+  background: var(--mark);
+  opacity: 0.8;
+}
+
+.grid[data-compact] .entry[data-done] { opacity: 0.4; }
+
+.grid[data-compact] .entry:not([data-strip]) {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  justify-self: center;
+}
+
+.turn {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  overflow: hidden;
+}
+
+.turn > span {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(177deg, transparent 30%, color-mix(in srgb, var(--glint) 56%, transparent) 48%,
+    rgb(var(--c-overlay) / 0.24) 51%, transparent 64%);
+}
+
+:global([data-decoration="off"]) .turn { display: none; }
+
+@media (forced-colors: active) {
+  .turn { display: none; }
+  .dayCell, .entry[data-strip] { border: 1px solid CanvasText; }
+  .dayCell:is([aria-pressed="true"], [data-in-range]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .grid[data-compact] .entry { border: 1px solid CanvasText; }
+}

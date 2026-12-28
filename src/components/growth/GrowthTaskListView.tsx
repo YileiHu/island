@@ -26,6 +26,7 @@ import { SidebarNavigation } from "../Sidebar";
 import SearchInput from "../SearchInput";
 import SelectButton from "../SelectButton";
 import SelectModeButton from "../SelectModeButton";
+import { ToolbarGroup, ToolbarSortMenu } from "../ToolbarControls";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { capabilityGroupsByDomain } from "../../lib/capabilityGroups";
@@ -47,7 +48,9 @@ import type {
 } from "../../shared/models";
 import type { TaskViewProps } from "./types";
 import GrowthTaskRow from "./GrowthTaskRow";
-import { taskContentScroll, taskInlineFields } from "./taskDrawerLayout";
+import { SailingVignette, TaskCount } from "./TodayInk";
+import { taskContentScroll } from "./taskDrawerLayout";
+import styles from "./GrowthTaskDrawer.module.css";
 import { useFlip } from "../../lib/useFlip";
 import { useGrowthTaskActions } from "./useGrowthTaskActions";
 
@@ -82,7 +85,7 @@ interface Props extends TaskViewProps {
 /**
  * Full-width task management list inside the expanded Today drawer.
  * Offers inline creation with date + capability, responsive category navigation, text search,
- * domain filtering, date/capability/challenge grouping, completed history, and
+ * date/capability/challenge grouping, completed history, and
  * standard multi-select batch actions.
  */
 export default function GrowthTaskListView({
@@ -104,12 +107,11 @@ export default function GrowthTaskListView({
   const [paneRef, narrow] = useCompactPane();
   const [panelRef, size] = useElementSize<HTMLDivElement>({ measureOnMount: true });
   const compact = size.width < 720;
-  const stackSearch = size.width < (narrow ? 704 : 560);
+  const smallTools = size.width < 440;
   const { togglingIds, toggle } = useGrowthTaskActions(onChanged, onTaskToggled);
 
   const [filter, setFilter] = useState<BucketFilter>("all");
   const [groupMode, setGroupMode] = useState<GroupMode>("date");
-  const [domainFilter, setDomainFilter] = useState<string>("");
   const [query, setQuery] = useState("");
   const [clearingCompleted, setClearingCompleted] = useState(false);
   const [batchDeleting, setBatchDeleting] = useState(false);
@@ -126,27 +128,15 @@ export default function GrowthTaskListView({
     handledRequest.current = upcomingRequest;
     changeFilter("upcoming");
     setGroupMode("date");
-    setDomainFilter("");
     setQuery("");
   }, [upcomingRequest, changeFilter]);
-
-  const capabilityDomainMap = useMemo(() => {
-    const map = new Map<number, number>();
-    for (const capability of capabilities) map.set(capability.id, capability.domainId);
-    return map;
-  }, [capabilities]);
 
   const capabilityGroups = useMemo(
     () => capabilityGroupsByDomain(capabilities, domains),
     [capabilities, domains],
   );
 
-  const domainOptions = useMemo(
-    () => domains.map((domain) => ({ value: String(domain.id), label: domain.name })),
-    [domains],
-  );
-
-  const groupOptions = useMemo(
+  const groupOptions = useMemo<{ value: GroupMode; label: string }[]>(
     () => [
       { value: "date", label: t["growth.tasks.groupBy.date"] },
       { value: "capability", label: t["growth.tasks.groupBy.capability"] },
@@ -188,19 +178,12 @@ export default function GrowthTaskListView({
             ? [...buckets.soon, ...buckets.later, ...buckets.undated]
             : buckets[filter];
     const cleanQuery = query.trim().toLowerCase();
-    const targetDomainId = domainFilter ? Number(domainFilter) : null;
+    if (!cleanQuery) return base;
     return base.filter((task) => {
-      if (targetDomainId !== null) {
-        const capDomain = task.capability ? capabilityDomainMap.get(task.capability.id) : null;
-        if (capDomain !== targetDomainId) return false;
-      }
-      if (cleanQuery) {
-        const hay = `${task.title}\n${task.notes}\n${task.capability?.name ?? ""}\n${task.challenge?.title ?? ""}`.toLowerCase();
-        if (!hay.includes(cleanQuery)) return false;
-      }
-      return true;
+      const hay = `${task.title}\n${task.notes}\n${task.capability?.name ?? ""}\n${task.challenge?.title ?? ""}`;
+      return hay.toLowerCase().includes(cleanQuery);
     });
-  }, [filter, tasks.open, tasks.completed, buckets, domainFilter, capabilityDomainMap, query]);
+  }, [filter, tasks.open, tasks.completed, buckets, query]);
 
   const sections = useMemo<TaskSection[]>(() => {
     if (filteredTasks.length === 0) return [];
@@ -289,7 +272,7 @@ export default function GrowthTaskListView({
     return { visibleIds: ids, groupStarts: starts, taskById: map };
   }, [sections]);
 
-  const scopeKey = `${filter}|${groupMode}|${domainFilter}|${query.trim()}`;
+  const scopeKey = `${filter}|${groupMode}|${query.trim()}`;
   const multi = useMultiSelect({ scopeKey, keys: visibleIds, containerRef: listRef });
 
   useFlip(listRef, { grouped: true, resetKey: scopeKey });
@@ -460,9 +443,9 @@ export default function GrowthTaskListView({
       {!narrow && (
         <nav
           aria-label={t["growth.tasks.drawerTitle"]}
-          className="w-40 shrink-0 [container-type:inline-size]"
+          className={`${styles.index} flex w-40 shrink-0 flex-col [container-type:inline-size]`}
         >
-          <SidebarNavigation className="-mr-2 grid max-h-full grid-cols-[min(100%,100cqw)] gap-4 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
+          <SidebarNavigation className="-mr-2 grid max-h-full shrink-0 grid-cols-[min(100%,100cqw)] gap-4 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
             {filterGroups.map(group => (
               <div key={group[0].value} className="grid min-w-0 gap-1 first:min-h-10 first:items-center">
                 {group.map(({ value, label, icon: Icon, count, tone }) => (
@@ -478,72 +461,54 @@ export default function GrowthTaskListView({
               </div>
             ))}
           </SidebarNavigation>
+          <SailingVignette />
         </nav>
       )}
       <div ref={panelRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-4 [container-type:inline-size]">
-        <div className={`max-h-[55%] shrink-0 gap-4 ${taskContentScroll}`}>
-          <GrowthTaskQuickAdd date={today} details filtered={filter !== "all" || !!query || !!domainFilter} />
-          <div className={`grid min-w-0 items-center gap-2 ${
-            stackSearch ? "grid-cols-1" : domainOptions.length ? taskInlineFields : "grid-cols-[minmax(0,1fr)_160px_auto]"
-          }`}>
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              {narrow && (
-                <SelectButton
-                  variant="pill"
-                  keyboard
-                  className="w-40 max-w-[50%] shrink-0"
-                  value={filter}
-                  options={filterGroups.flatMap((group, groupIndex) =>
-                    group.map(({ value, label, count, icon: Icon, tone }, index) => ({
-                      value,
-                      label: `${label} · ${count}`,
-                      icon: <Icon size={14} className={tone} />,
-                      dividerBefore: groupIndex > 0 && index === 0,
-                    }))
-                  )}
-                  onChange={value => changeFilter(value as BucketFilter)}
-                />
-              )}
-              <SearchInput
-                wrapperClassName="min-w-0 flex-1"
-                value={query}
-                onChange={setQuery}
-                placeholder={t["growth.tasks.searchPlaceholder"]}
-                aria-label={t["growth.tasks.searchPlaceholder"]}
+        <div className={`max-h-[55%] shrink-0 gap-3 pb-1 ${taskContentScroll}`}>
+          <div className={`${styles.tools} flex min-w-0 flex-wrap items-center gap-2`}>
+            {narrow && (
+              <SelectButton
+                variant="pill"
+                keyboard
+                className={size.width < 520 ? "w-full" : "w-40 shrink-0"}
+                value={filter}
+                options={filterGroups.flatMap((group, groupIndex) =>
+                  group.map(({ value, label, count, icon: Icon, tone }, index) => ({
+                    value,
+                    label: `${label} · ${count}`,
+                    icon: <Icon size={14} className={tone} />,
+                    dividerBefore: groupIndex > 0 && index === 0,
+                  }))
+                )}
+                onChange={value => changeFilter(value as BucketFilter)}
               />
-            </div>
-            <div className={stackSearch ? "flex min-w-0 items-center justify-end gap-2" : "contents"}>
-              {domainOptions.length > 0 && (
-                <SelectButton
-                  variant="pill"
-                  value={domainFilter}
-                  options={domainOptions}
-                  emptyLabel={t["growth.tasks.domainAll"]}
-                  placeholder={t["growth.tasks.domainAll"]}
-                  onChange={setDomainFilter}
-                  className={stackSearch ? "min-w-0 flex-1" : "min-w-0 w-full"}
-                />
-              )}
+            )}
+            <SearchInput
+              wrapperClassName="min-w-0 flex-1 max-w-md mr-auto"
+              value={query}
+              onChange={setQuery}
+              placeholder={t["growth.tasks.searchPlaceholder"]}
+              aria-label={t["growth.tasks.searchPlaceholder"]}
+            />
+            <ToolbarGroup>
               {!isCompletedView ? (
-                <SelectButton
-                  variant="pill"
-                  ariaLabel={t["growth.tasks.groupBy"]}
+                <ToolbarSortMenu
+                  title={t["growth.tasks.groupBy"]}
                   value={groupMode}
                   options={groupOptions}
-                  onChange={(next) => setGroupMode((next || "date") as GroupMode)}
-                  className={stackSearch ? "min-w-0 flex-1" : "min-w-0 w-full"}
+                  onSort={setGroupMode}
                 />
               ) : (
                 <Button
-                  variant="ghost"
-                  size={stackSearch ? "icon-sm" : "xs"}
-                  className={stackSearch ? undefined : "min-w-0 w-full"}
+                  variant="ghost-danger"
+                  size={smallTools ? "icon-sm" : "xs"}
                   title={t["growth.tasks.clearCompleted"]}
-                  disabled={tasks.completed.length === 0 || !!query || !!domainFilter}
+                  disabled={tasks.completed.length === 0 || !!query}
                   onClick={() => setClearingCompleted(true)}
                 >
-                  <Trash2 size={stackSearch ? 16 : 14} />
-                  {!stackSearch && <span className="truncate">{t["growth.tasks.clearCompleted"]}</span>}
+                  <Trash2 size={smallTools ? 16 : 14} />
+                  {!smallTools && t["growth.tasks.clearCompleted"]}
                 </Button>
               )}
               <SelectModeButton
@@ -551,8 +516,9 @@ export default function GrowthTaskListView({
                 disabled={visibleIds.length === 0}
                 onToggle={() => (multi.active ? multi.exit() : multi.enter())}
               />
-            </div>
+            </ToolbarGroup>
           </div>
+          <GrowthTaskQuickAdd date={today} details filtered={filter !== "all" || !!query} />
         </div>
 
         {/* Main scrollable list */}
@@ -567,12 +533,12 @@ export default function GrowthTaskListView({
             <EmptyState
               size="card"
               icon={
-                !query && !domainFilter && filter === "all" && tasks.completed.length > 0 ? (
+                !query && filter === "all" && tasks.completed.length > 0 ? (
                   <CheckCircle2 size={24} className="text-[var(--accent-text)]" />
                 ) : undefined
               }
               text={
-                query || domainFilter || filter !== "all"
+                query || filter !== "all"
                   ? t["growth.tasks.filterEmpty"]
                   : tasks.completed.length > 0
                     ? t["growth.tasks.allDone"]
@@ -582,9 +548,9 @@ export default function GrowthTaskListView({
           ) : (
             sections.map((section) => (
               <section key={section.key} className="space-y-1">
-                <div className="flex h-8 items-baseline gap-2 px-2 py-1">
+                <div className={`${styles.groupLink} flex h-8 items-baseline gap-2 px-2 py-1`}>
                   <h4
-                    className={`min-w-0 truncate text-control font-semibold ${
+                    className={`${styles.groupTitle} min-w-0 truncate text-control font-semibold ${
                       section.accent === "overdue"
                         ? "text-attention"
                         : section.accent === "today"
@@ -594,9 +560,7 @@ export default function GrowthTaskListView({
                   >
                     {section.label}
                   </h4>
-                  <span className="tabular-nums text-caption text-tertiary">
-                    {section.items.length}
-                  </span>
+                  <TaskCount count={section.items.length} />
                 </div>
                 <ul>
                   {section.items.map((task) => {

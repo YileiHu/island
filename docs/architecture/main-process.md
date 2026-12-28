@@ -228,7 +228,7 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 - 真正关闭窗口时，待保存的工作区标签通过 `beforeunload` 暂停关闭。主进程收到 `will-prevent-unload` 后用 `window:prepare-close` 请求保存，只有原主窗口发回 `window:finish-close` 且同意才继续原关窗或退出操作。取消退出不关闭移动同步；隐藏到托盘不触发保存确认。
 - 托盘按需创建（`syncTray`）：`close_behavior === "tray"`、本次以 `--hidden` 启动、或开启了 `auto_launch` + `auto_launch_hidden` 时存在；`will-quit` 销毁。Windows/Linux 左键切换主窗口，macOS 点击弹菜单。
 - Windows 右键和 macOS 点击按需创建透明托盘窗（tray.html / src/tray.tsx），复用右键菜单样式、MenuRows、应用主题和语言。按点击位置所在屏幕的工作区定位，失焦、Esc 或执行操作后销毁。今日任务进度沿用日记的 tasksOnDate，只向托盘传已完成数与总数。
-- 显示主窗口和退出直接由主进程处理。新建任务、今日日记（养成「今天」）、设置等工作区恢复并订阅后再发送 tray:destination。Linux 和自定义菜单加载失败时用原生五项菜单，数据目录初始化前仅提供显示和退出。原生文案按系统语言选择。
+- 显示主窗口和退出直接由主进程处理。新建任务、今日日记（养成「手帐」）、设置等工作区恢复并订阅后再发送 tray:destination。Linux 和自定义菜单加载失败时用原生五项菜单，数据目录初始化前仅提供显示和退出。原生文案按系统语言选择。
 - 全局快捷键由 `applyGlobalShortcuts` 统一注册（`GLOBAL_SHORTCUT_ACTIONS`）：`showMain` 调 `revealMainWindow()`（无主窗口时按需创建）。注册结果经 `shortcuts:get-global-status` 给设置页做「注册失败」提示；`shortcuts` 设置变化时整体重新注册。
 - 开机启动：`applyAutoLaunch` 调 `app.setLoginItemSettings`；只在 `app.isPackaged` 时写系统启动项（开发模式会注册 electron.exe），每次启动自愈路径/参数。`auto_launch_hidden` 仅在 Windows 生效，通过登录项 `args: ["--hidden"]` 传入。应用名是 `island`，Windows 登录项键名随之是 `island`。
 - `--hidden` 启动不创建主窗口。主进程按登记同步笔记 watcher，PDF 在主窗口创建后扫描。

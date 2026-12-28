@@ -11,7 +11,7 @@ import Spinner from "../Spinner";
 export type VaultPrivacyMode = "makePrivate" | "changePassword" | "enable";
 type Props = { open: boolean; onClose: () => void } & (
   | { mode: VaultPrivacyMode; recoveryEnabled?: boolean; onDone: () => void }
-  | { mode: "unlock"; onUnlock: (password: string) => Promise<void> }
+  | { mode: "unlock"; onUnlock: (password: string) => Promise<void>; formClassName?: string }
 );
 type Step = Props["mode"] | "recover" | "reset" | "missing" | "save" | "skip";
 type Action = "submit" | "forgot" | "copy" | "export";
@@ -244,7 +244,9 @@ export default function VaultPrivacyModal(props: Props) {
   return (
     <Modal open={open} size="sm" title={title} icon={icon} initialFocusRef={initialFocus} footer={footer}
       closeOnBackdrop={!busy && !canBack} closeOnEscape={!busy} onClose={() => { if (!busy) onClose(); }}>
-      <form id={formId} key={step} className="flex flex-col gap-4" aria-busy={busy} onSubmit={e => {
+      <form id={formId} key={step} className={`flex flex-col gap-4 ${
+        props.mode === "unlock" && step === "unlock" ? props.formClassName ?? "" : ""
+      }`} aria-busy={busy} onSubmit={e => {
         e.preventDefault();
         if (!disabled && step !== "missing") void run("submit");
       }}>

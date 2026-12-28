@@ -1,7 +1,7 @@
 import { useDelayedLoading } from "../../lib/useTidePhase";
 import { queryToday } from "../../lib/objectViews";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, ListTodo, Lock, NotebookPen, Star, Sunrise, Sunset, Trash2 } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, ChevronLeft, ChevronRight, ListTodo, Lock, NotebookPen, PanelRightClose, Sunrise, Sunset, Trash2 } from "lucide-react";
 import Button from "../Button";
 import { ToolbarGroup } from "../ToolbarControls";
 import ConfirmDialog from "../ConfirmDialog";
@@ -12,16 +12,19 @@ import { SkeletonRows } from "../Skeleton";
 import TideLoader from "../TideLoader";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useT } from "../../i18n";
+import { useSettings } from "../../lib/settings";
 import { useToast } from "../../lib/toast";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { normalizePath, noteDocId } from "../../lib/workspace/types";
-import { dateKey, dateLabel } from "../../lib/dates";
+import { TabSession, TabSessionContext, flushSession } from "../../lib/workspace/sessions";
+import { dateKey, dateLabel, parseDateKey } from "../../lib/dates";
 import { clearDiaryArchiveCache } from "../../lib/diaryCache";
 import { useElementSize } from "../useElementSize";
-import { seasonTitleStyle } from "../../lib/displayTitle";
+import { DISPLAY_TITLE_FONT_FAMILY } from "../../lib/displayTitle";
 import DisplayTitle from "../DisplayTitle";
-import DiamondRule from "../DiamondRule";
+import { DeskDetails, DiaryWatermark, InkCircle, InkUnderline } from "./TodayInk";
 import type {
+  DiaryEntrySummary,
   GrowthCapability,
   GrowthDomain,
   GrowthSeason,
@@ -30,15 +33,18 @@ import type {
 } from "../../shared/models";
 import type { PaletteColor } from "../../lib/colors";
 import type { GrowthTaskDefaults } from "./types";
-import GrowthTaskDrawer, {
-  computeDrawerPeekWidth,
-  type GrowthDrawerState,
-} from "./GrowthTaskDrawer";
+import GrowthTaskDrawer, { type GrowthDrawerState } from "./GrowthTaskDrawer";
+import { computeDeskLayout } from "./taskDrawerLayout";
 import { GrowthDiaryVaultEmpty } from "./GrowthDiaryVault";
+import GrowthDiaryArchive from "./GrowthDiaryArchive";
+import useDiaryAdjacent from "../../lib/useDiaryAdjacent";
+import TodayDiaryBook, { DiaryBookmark } from "./TodayDiaryBook";
 import { useGrowth } from "./GrowthProvider";
 import { useDiaryVault } from "../../lib/diaryVault";
 import useDiaryMarks from "../../lib/useDiaryMarks";
 import useDiaryNames from "../../lib/useDiaryNames";
+import desk from "./TodayDesk.module.css";
+import book from "./TodayDiaryBook.module.css";
 
 const NoteEditor = lazy(() => import("../editor/NoteEditor"));
 
@@ -68,10 +74,15 @@ interface Props {
   onChanged: () => void;
 }
 
-/**
- * Today's diary desk paired with a floating, edge-draggable task drawer.
- * This is the app's home page; past entries live in the separate diary archive.
- */
+interface Leaf {
+  date: string | null; // null follows the local day, including across midnight.
+  edit: boolean;
+  index: boolean;
+  turn?: "back" | "forward";
+}
+
+const TODAY: Leaf = { date: null, index: false, edit: true };
+
 export default function GrowthTodayView({
   active,
   tasks,
@@ -86,39 +97,63 @@ export default function GrowthTodayView({
   onChanged,
 }: Props) {
   const { t, lang } = useT();
+  const { values } = useSettings();
   const showToast = useToast();
   const workspace = useWorkspace();
-  const { quickCapture, taskStatus } = useGrowth();
+  const { quickCapture, taskStatus, journalRequest, setJournalRequest } = useGrowth();
   const vault = useDiaryVault();
-  const { settingsReady, vaultPath, vaultLock, diaryReady, locked } = vault;
+  const { settingsReady, vaultPath, vaultLock } = vault;
+  // The lock event can precede the refreshed vault snapshot. Remove all
+  // private views immediately, including the title and the bookmark.
+  const locked = vault.locked || (vault.diaryReady && vaultLock.isLocked(vaultPath));
+  const diaryReady = vault.diaryReady && !locked;
   const [sizeRef, size] = useElementSize<HTMLDivElement>({ measureOnMount: true });
   const now = new Date();
   const today = dateKey(now);
-  const SunIcon = now.getHours() < 12 ? Sunrise : Sunset;
-  const dayKey = JSON.stringify([normalizePath(vaultPath), today]);
-  const [entry, setEntry] = useState<{ key: string; path: string } | null>(null);
-  const todayPath =
-    diaryReady && !vaultLock.isLocked(vaultPath) && entry?.key === dayKey ? entry.path : null;
-  const [loaded, setLoaded] = useState(false);
-  const [todayError, setTodayError] = useState(false);
+  const [leaf, setLeaf] = useState<Leaf>(TODAY);
+  const day = diaryReady && leaf.date ? leaf.date : today;
+  const isToday = day === today;
+  const inIndex = diaryReady && leaf.index;
+  const SunIcon = isToday ? (now.getHours() < 12 ? Sunrise : Sunset) : BookOpen;
+  const dayKey = JSON.stringify([normalizePath(vaultPath), day]);
+  const [entry, setEntry] = useState<{ key: string; path: string | null; error?: boolean } | null>(null);
+  const loaded = entry?.key === dayKey;
+  const entryPath = diaryReady && loaded ? entry.path : null;
+  const loadError = loaded && entry.error;
+  const adjacent = useDiaryAdjacent(diaryReady && active && !inIndex ? vaultPath : "", day);
+  const session = useMemo(() => new TabSession(), [dayKey, entryPath]);
+  const indexButton = useRef<HTMLButtonElement>(null);
+  const turnRequest = useRef(0);
   const [refreshTick, setRefreshTick] = useState(0);
-  const { starred, toggle: toggleStar, setStar } = useDiaryMarks(vaultPath, diaryReady);
-  const { names, setName } = useDiaryNames(vaultPath, diaryReady);
+  const marks = useDiaryMarks(vaultPath, diaryReady);
+  const { starred, toggle: toggleStar, setStar } = marks;
+  const titles = useDiaryNames(vaultPath, diaryReady);
+  const { names, setName } = titles;
   const [renamePath, setRenamePath] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [resting, setResting] = useState(readInitialDrawerState);
   const [expanded, setExpanded] = useState(false);
+  const [islandStrength, setIslandStrength] = useState(0);
+  // Leave room for the entire panorama, then fade it as writing reaches the foot.
+  const measureFooter = useCallback((space: number) => {
+    setIslandStrength(Math.min(1, Math.max(0, (space - 120) / 140)));
+  }, []);
   const taskButton = useRef<HTMLButtonElement>(null);
+  const drawerId = useId();
   const editorFocus = useRef<HTMLElement | null>(null);
-  const diaryName = diaryReady && todayPath ? names.get(today) ?? "" : "";
-  const narrow = size.width > 0 && size.width < 880;
+  const diaryName = diaryReady && entryPath ? names.get(day) ?? "" : "";
+  const bound = locked || diaryReady;
+  const { narrow, page, penWidth, tray } = computeDeskLayout(
+    size.width, size.height, resting, bound && values.background_decoration !== "off",
+  );
   const drawerState: GrowthDrawerState = expanded ? "expanded" : narrow ? "collapsed" : resting;
   const result = useMemo(() => queryToday(seasons, tasks, today), [seasons, tasks, today]);
   const remaining = result.buckets.today.length;
   const overdue = result.buckets.overdue.length;
-  const taskHint = taskStatus !== "ready" ? t["growth.tasks.drawerTitle"] : t["growth.tasks.drawerTabHint"]
-    .replace("{count}", String(remaining))
-    .replace("{overdue}", String(overdue));
+  const drawerOpen = drawerState !== "collapsed";
+  const taskHint = drawerOpen ? t["growth.tasks.drawerCollapse"]
+    : taskStatus !== "ready" ? t["growth.tasks.drawerTitle"]
+    : t["growth.tasks.drawerTabHint"].replace("{count}", String(remaining)).replace("{overdue}", String(overdue));
 
   const updateDrawerState = useCallback((next: GrowthDrawerState) => {
     setExpanded(next === "expanded");
@@ -150,96 +185,127 @@ export default function GrowthTodayView({
   useEffect(() => {
     setRenamePath(null);
     setConfirmDelete(false);
-  }, [active, diaryReady, todayPath, vaultPath, today]);
+  }, [active, diaryReady, entryPath, dayKey, inIndex]);
 
   const refresh = useCallback(() => setRefreshTick((value) => value + 1), []);
+  const unlock = () => vaultLock.requestUnlock(vaultPath, { onUnlocked: refresh, formClassName: book.unlockNote });
+  const lock = useCallback(async () => {
+    if (await flushSession(session)) {
+      await vaultLock.lock(vaultPath).catch(() => showToast(t["common.actionFailed"], "error"));
+    }
+  }, [session, vaultLock, vaultPath, showToast, t]);
 
-  const todayTab = useMemo(
+  // The directory replaces the writing surface. Flush even an active block
+  // before leaving, and discard stale requests if another turn or lock wins.
+  useLayoutEffect(() => {
+    if (!diaryReady) {
+      if (vaultPath) clearDiaryArchiveCache(vaultPath);
+      setLeaf(TODAY);
+      setEntry(null);
+      editorFocus.current = null;
+    }
+    return () => { turnRequest.current++; };
+  }, [diaryReady, vaultPath, active, dayKey]);
+
+  const turnTo = useCallback(async (date: string | null, index = false, edit = false) => {
+    const request = ++turnRequest.current;
+    if (!diaryReady || !await flushSession(session) || request !== turnRequest.current) return;
+    const target = date ?? today;
+    const same = target === day;
+    if (same && index === inIndex && !edit) return;
+    setLeaf({
+      date: target === today ? null : target,
+      index,
+      edit: edit || target === today || (same && leaf.edit),
+      turn: index || (!inIndex && target < day) ? "back" : "forward",
+    });
+    if (!same || edit) setEntry(null);
+    if (edit) refresh();
+    editorFocus.current = null;
+  }, [day, diaryReady, inIndex, leaf.edit, refresh, session, today]);
+
+  const followRequest = useEffectEvent(() => {
+    if (!journalRequest) return;
+    setJournalRequest(null);
+    setExpanded(false);
+    void turnTo(journalRequest.date, journalRequest.index);
+  });
+  useEffect(() => {
+    if (active && settingsReady && journalRequest) followRequest();
+  }, [active, settingsReady, journalRequest]);
+
+  useLayoutEffect(() => {
+    if (leaf.turn && !inIndex) indexButton.current?.focus({ preventScroll: true });
+  }, [leaf, inIndex]);
+
+  const entryTab = useMemo(
     () =>
-      todayPath
+      entryPath
         ? workspace.state.tabs.find(
-            (tab) => tab.kind === "note" && normalizePath(tab.path) === normalizePath(todayPath),
+            (tab) => tab.kind === "note" && normalizePath(tab.path) === normalizePath(entryPath),
           ) ?? null
         : null,
-    [todayPath, workspace.state.tabs],
+    [entryPath, workspace.state.tabs],
   );
 
   useEffect(() => {
-    if (!settingsReady || !active) return;
-    if (!diaryReady) {
-      setEntry(null);
-      setLoaded(false);
-      return;
-    }
+    if (!active || !diaryReady || inIndex) return;
     let cancelled = false;
-    window.desktop
-      .getDiaryToday(today)
-      .then((result) => {
-        if (cancelled) return;
-        setEntry(result.path ? { key: dayKey, path: result.path } : null);
-        setTodayError(false);
+    window.desktop.getDiaryToday(day)
+      .then(({ path }) => {
+        if (!cancelled) setEntry({ key: dayKey, path });
       })
       .catch(() => {
-        if (cancelled) return;
-        setEntry(null);
-        setTodayError(true);
-      })
-      .finally(() => {
-        if (!cancelled) setLoaded(true);
+        if (!cancelled) setEntry(old => old?.key === dayKey && old.path
+          ? old : { key: dayKey, path: null, error: true });
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [settingsReady, diaryReady, vaultPath, today, active, refreshTick, dayKey, vaultLock.epoch]);
+    return () => { cancelled = true; };
+  }, [active, diaryReady, day, dayKey, inIndex, refreshTick, vaultLock.epoch]);
 
-  // The home page should not flash the "no entry today" state before the
-  // first read lands; the skeleton itself only appears if the read is slow.
-  const todayPending = active && (!settingsReady || (diaryReady && !loaded && !todayError));
-  const showSkeleton = useDelayedLoading(todayPending);
+  const entryPending = active && !inIndex && (!settingsReady || (diaryReady && !loaded));
+  const showSkeleton = useDelayedLoading(entryPending);
 
   useEffect(() => {
     if (!vaultPath) return;
     return window.desktop.onVaultUpdated((sourceId) => {
-      if (sourceId === "diary") refresh();
+      if (sourceId === "diary") {
+        clearDiaryArchiveCache(vaultPath);
+        refresh();
+      }
     });
   }, [vaultPath, refresh]);
 
-  useEffect(() => {
-    if (!locked) return;
-    setEntry(null);
-  }, [locked, vaultLock.epoch]);
-
-  const createToday = useCallback(async () => {
-    if (!vaultPath) return;
+  const startEntry = async () => {
+    if (!diaryReady) return;
+    const request = ++turnRequest.current;
     try {
-      await window.desktop.openOrCreateDiary(today);
-      refresh();
+      await window.desktop.openOrCreateDiary(day);
+      if (request === turnRequest.current) await turnTo(day, false, true);
     } catch {
       showToast(t["common.saveFailed"], "error");
     }
-  }, [vaultPath, today, refresh, showToast, t]);
+  };
 
-  const startToday = useCallback(() => {
-    void createToday();
-  }, [createToday]);
-
-  const confirmDeleteToday = useCallback(async () => {
-    if (!todayPath) return;
-    const targetPath = todayPath;
+  const trashEntry = async ({ date, path }: Pick<DiaryEntrySummary, "path" | "date">) => {
+    const id = noteDocId(path);
+    if (!await flushSession(session) || !await workspace.flushTab(id)) throw new Error("save failed");
     try {
-      const result = await window.desktop.trashFile(targetPath);
+      const result = await window.desktop.trashFile(path);
       if (!result.success) {
         throw new Error(result.error ?? "");
       }
       // A tab pointed at the file would save it back into existence.
-      workspace.invalidateDocs([noteDocId(targetPath)]);
-      setEntry(null);
-      if (vaultPath) clearDiaryArchiveCache(vaultPath);
+      workspace.invalidateDocs([id]);
+      if (date === day) {
+        setEntry(null);
+        if (!isToday) setLeaf(previous => ({ ...previous, date: null, edit: true }));
+      }
+      clearDiaryArchiveCache(vaultPath);
       showToast(t["vault.trashed"]);
       // Stars and display names are keyed by date; drop both so recreating the
       // same day later does not resurrect old metadata.
-      void setStar(today, false);
-      void setName(today, "");
+      void setStar(date, false);
+      void setName(date, "");
       refresh();
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
@@ -249,29 +315,38 @@ export default function GrowthTodayView({
       );
       throw new Error("delete failed");
     }
-  }, [todayPath, today, vaultPath, workspace, showToast, t, setStar, setName, refresh]);
+  };
 
-  const canWrite = Boolean(diaryReady && todayPath && !todayTab);
-  const starLabel = starred.has(today) ? t["growth.diary.starRemove"] : t["growth.diary.starAdd"];
+  const canWrite = Boolean(diaryReady && !inIndex && entryPath && !entryTab);
+  const starLabel = starred.has(day) ? t["growth.diary.starRemove"] : t["growth.diary.starAdd"];
   const toolbar = useMemo<ToolbarContribution>(
     () => ({
-      trailing: drawerState === "collapsed" ? (
-        <Button ref={taskButton} variant="ghost" size="xs" title={taskHint} aria-label={taskHint} onClick={openDrawer}>
-          <ListTodo size={16} />
+      trailing: (
+        <Button
+          ref={taskButton}
+          variant="primary"
+          size="xs"
+          title={taskHint}
+          aria-label={taskHint}
+          aria-expanded={drawerOpen}
+          aria-controls={drawerId}
+          onClick={() => drawerOpen ? updateDrawerState("collapsed") : openDrawer()}
+        >
+          {drawerOpen ? <PanelRightClose size={16} /> : <ListTodo size={16} />}
           {t["growth.tasks.drawerTitle"]}
-          {taskStatus === "ready" && <span className="tabular-nums text-[var(--accent-text)]">{remaining}</span>}
+          {taskStatus === "ready" && <span className="tabular-nums">{remaining}</span>}
           {overdue > 0 && <span aria-hidden className="size-1.5 rounded-full bg-attention" />}
         </Button>
-      ) : undefined,
+      ),
       actions:
         diaryReady && vaultPath ? (
           <ToolbarGroup>
-            {todayPath && (
+            {!inIndex && entryPath && (
               <Button
                 variant="ghost"
                 size="icon-sm"
-                title={t["growth.diary.deleteToday"]}
-                aria-label={t["growth.diary.deleteToday"]}
+                title={t["growth.diary.deleteEntry"]}
+                aria-label={t["growth.diary.deleteEntry"]}
                 onClick={() => setConfirmDelete(true)}
               >
                 <Trash2 size={16} />
@@ -282,22 +357,18 @@ export default function GrowthTodayView({
               size="icon-sm"
               title={t["growth.diary.lock"]}
               aria-label={t["growth.diary.lock"]}
-              onClick={() => {
-                void vaultLock.lock(vaultPath).catch(() => {
-                  showToast(t["common.actionFailed"], "error");
-                });
-              }}
+              onClick={lock}
             >
               <Lock size={16} />
             </Button>
           </ToolbarGroup>
         ) : undefined,
     }),
-    [vaultPath, diaryReady, vaultLock, showToast, t, todayPath, drawerState, taskStatus, taskHint, remaining, overdue, openDrawer],
+    [vaultPath, diaryReady, lock, t, inIndex, entryPath, drawerOpen, drawerId, taskStatus, taskHint, remaining, overdue, openDrawer, updateDrawerState],
   );
   useToolbarContribution("growth:today-actions", toolbar);
 
-  const renderTodayLeft = () => {
+  const renderLeaf = () => {
     if (!settingsReady || (diaryReady && !loaded)) {
       return showSkeleton ? (
         <SkeletonRows count={7} className="p-2" />
@@ -306,19 +377,9 @@ export default function GrowthTodayView({
       );
     }
     if (!diaryReady) {
-      return (
-        <GrowthDiaryVaultEmpty
-          vault={vault}
-          lockedMessage={{
-            title: t["growth.diary.todayLockedTitle"],
-            description: t["growth.diary.todayLockedHint"],
-            action: t["growth.diary.unlockToday"],
-          }}
-          onUnlock={() => vaultLock.requestUnlock(vaultPath, refresh)}
-        />
-      );
+      return <GrowthDiaryVaultEmpty vault={vault} onUnlock={unlock} />;
     }
-    if (todayError) {
+    if (loadError) {
       return (
         <EmptyState
           size="module"
@@ -329,19 +390,19 @@ export default function GrowthTodayView({
         />
       );
     }
-    if (!todayPath) {
+    if (!entryPath) {
       return (
         <EmptyState
           size="module"
           fill
           icon={<NotebookPen size={32} className="text-faint" />}
-          title={t["growth.diary.todayEmptyTitle"]}
+          title={isToday ? t["growth.diary.todayEmptyTitle"] : t["growth.diary.dayEmpty"]}
           description={t["growth.diary.todayEmptyHint"]}
-          cta={{ label: t["growth.diary.startToday"], onClick: startToday }}
+          cta={{ label: t["growth.diary.startToday"], onClick: startEntry }}
         />
       );
     }
-    if (todayTab) {
+    if (entryTab) {
       return (
         <EmptyState
           size="module"
@@ -350,7 +411,7 @@ export default function GrowthTodayView({
           title={t["growth.diary.openTabNotice"]}
           cta={{
             label: t["growth.diary.activateTab"],
-            onClick: () => workspace.activateDoc(todayTab.id),
+            onClick: () => workspace.activateDoc(entryTab.id),
           }}
         />
       );
@@ -358,15 +419,16 @@ export default function GrowthTodayView({
     return (
       <Suspense fallback={<TideLoader className="h-full" label={t["loading.diary"]} />}>
         <NoteEditor
-          key={todayPath}
+          key={entryPath}
           vaultPath={vaultPath}
-          notePath={todayPath}
-          title={today}
-          focused
+          notePath={entryPath}
+          title={day}
+          focused={active && !expanded}
           toolbarScope="growth:diary-editor"
           embedded
+          onBottomSpaceChange={measureFooter}
           isDiary
-          initialMode="edit"
+          initialMode={leaf.edit ? "edit" : "read"}
           onNoteGone={() => {
             setEntry(null);
             refresh();
@@ -379,100 +441,151 @@ export default function GrowthTodayView({
     );
   };
 
-  // Reserve space for the floating drawer when docked in peek so the diary
-  // stays unobstructed; keep the same reserve when expanded so the editor does
-  // not reflow beneath the sliding drawer.
-  const peekWidth = computeDrawerPeekWidth(size.width);
-  const deskRightReserve = !narrow && resting === "peek" ? peekWidth + 24 : 0;
-
   // Center across the full pane. The first track still reserves room for the date.
-  const centerPrompt = settingsReady && (!diaryReady || (loaded && !canWrite));
-  const date = dateLabel(today, lang, {
-    year: "numeric",
-    weekday: "long",
-    ...(diaryName ? { month: "long", day: "numeric" } : {}),
-  });
-  const title = diaryName || dateLabel(today, lang, { month: "long", day: "numeric" });
+  const centerPrompt = !inIndex && settingsReady && (!diaryReady || (loaded && !canWrite));
+  // When the diary has a name, its circled day moves up to the dateline.
+  const parts = new Intl.DateTimeFormat(lang, {
+    month: "long", day: "numeric",
+    ...(diaryName ? { year: "numeric", weekday: "long" } as const : {}),
+  }).formatToParts(parseDateKey(day) ?? now);
+  const markedDate = parts.map(({ type, value }) => type === "day" ? (
+    <span key={day} className={desk.day}>{value}<InkCircle className={desk.dayMark} /></span>
+  ) : value);
+  const title = diaryName || parts.map(part => part.value).join("");
 
   // Keep the editor mounted across drawer detent changes.
   return (
-    <div ref={sizeRef} className="relative flex h-full min-h-0 flex-col overflow-hidden">
+    <div ref={sizeRef} className={`${desk.desk} relative flex h-full min-h-0 flex-col overflow-hidden`}>
       <div
         data-page-scroll=""
         inert={expanded}
         onFocusCapture={(event) => {
           if (event.target.isContentEditable) editorFocus.current = event.target;
         }}
-        style={{
-          paddingRight: `${deskRightReserve}px`,
-        }}
-        className="flex min-h-0 flex-1 transition-[padding-right] duration-base ease-out motion-reduce:transition-none"
+        style={page}
+        className="relative flex min-h-0 flex-1 [container-type:size] transition-transform duration-base ease-out motion-reduce:transition-none"
       >
-        <section
-          className={`min-h-0 min-w-0 flex-1 ${
-            centerPrompt
-              ? "grid grid-cols-1 grid-rows-[minmax(min-content,1fr)_auto_minmax(0,1fr)] overflow-y-auto"
-              : "flex flex-col"
-          }`}
+        <TodayDiaryBook
+          today={today}
+          locked={locked}
+          bound={bound}
+          penWidth={penWidth}
+          centerPrompt={centerPrompt}
+          inIndex={inIndex}
+          onTurnIndex={() => void turnTo(day, !inIndex)}
+          onUnlock={unlock}
+          onLock={lock}
         >
-          <header className="mx-auto w-full max-w-[var(--content-width)] shrink-0 px-[clamp(20px,6%,44px)] pb-1 pt-7">
-            <div className="flex min-h-7 items-center gap-3 text-[var(--accent-text)]">
-              <time
-                dateTime={today}
-                className="inline-flex min-w-0 items-center gap-2 text-control font-semibold tabular-nums tracking-wide"
-                style={seasonTitleStyle}
-              >
-                <SunIcon aria-hidden className="shrink-0" size={16} strokeWidth={1.6} />
-                {date}
-              </time>
-              <DiamondRule mirror />
-            </div>
-            <div className="mt-1.5 flex items-center justify-between gap-2">
-              <DisplayTitle
-                as="h2"
-                tier="l"
-                glowColor="var(--accent-muted)"
-                className="min-w-0 truncate py-1 text-primary"
-                title={title}
-              >
-                {title}
-              </DisplayTitle>
-              {diaryReady && todayPath && (
-                <div className="flex shrink-0 items-center gap-0.5">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    active={starred.has(today)}
-                    aria-pressed={starred.has(today)}
-                    title={starLabel}
-                    aria-label={starLabel}
-                    onClick={() => void toggleStar(today)}
-                  >
-                    <Star size={14} fill={starred.has(today) ? "currentColor" : "none"} />
-                  </Button>
-                  <RenameButton onClick={() => setRenamePath(todayPath)} />
-                </div>
+          {leaf.turn && (
+            <span key={inIndex ? "index" : day} aria-hidden className={desk.turn} data-turn={leaf.turn}>
+              <span className={desk.stock} />
+            </span>
+          )}
+          {inIndex ? (
+            <GrowthDiaryArchive
+              key={dayKey}
+              active={active && !expanded}
+              vaultPath={vaultPath}
+              currentDate={day}
+              version={refreshTick}
+              onTrash={trashEntry}
+              marks={marks}
+              titles={titles}
+              tasks={tasks}
+              onOpenTask={onOpenTask}
+              onOpenDay={(date, edit) => void turnTo(date, false, edit)}
+              onRelocate={(from, to) => {
+                if (from === day) {
+                  setEntry(null);
+                  setLeaf(previous => ({ ...previous, date: to === today ? null : to, edit: to === today }));
+                }
+              }}
+            />
+          ) : (
+            <>
+              <DiaryWatermark strength={canWrite ? islandStrength : Number(centerPrompt)} />
+              {entryPath && (
+                <DiaryBookmark pressed={starred.has(day)} title={starLabel} onClick={() => void toggleStar(day)} />
               )}
-            </div>
-          </header>
-          <div
-            className={`flex flex-col ${
-              centerPrompt
-                ? "px-4 py-5"
-                : canWrite
-                  ? "min-h-0 flex-1"
-                  : "min-h-0 flex-1 overflow-y-auto py-4"
-            }`}
-          >
-            {renderTodayLeft()}
-          </div>
-        </section>
+              <header className="mx-auto w-full max-w-[var(--content-width)] shrink-0 px-[clamp(20px,6%,44px)] pb-3 pt-7">
+                <div className={`flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-tertiary ${entryPath ? "pr-12" : ""}`}>
+                  <time
+                    dateTime={day}
+                    className="inline-flex min-w-0 items-center gap-2 text-control font-medium tabular-nums tracking-wide"
+                    style={{ fontFamily: DISPLAY_TITLE_FONT_FAMILY }}
+                  >
+                    <SunIcon aria-hidden className="shrink-0 text-[var(--accent-2-text)]" size={15} strokeWidth={1.5} />
+                    <span>
+                      {diaryName ? markedDate : dateLabel(day, lang, { year: "numeric", weekday: "long" })}
+                    </span>
+                  </time>
+                  <span aria-hidden className="h-px flex-1 bg-[var(--stroke-strong)]" />
+                  {diaryReady && (
+                    <nav aria-label={t["growth.diary.browse"]} className="flex shrink-0 items-center gap-1">
+                      {!isToday && (
+                        <Button variant="plain" size="xs" title={t["growth.diary.goToday"]}
+                          onClick={() => void turnTo(null)}>
+                          {t["date.today"]}
+                        </Button>
+                      )}
+                      <Button variant="plain" size="icon-xs" disabled={!adjacent.previous}
+                        title={[t["growth.diary.previous"], adjacent.previous?.date].filter(Boolean).join("\n")}
+                        onClick={() => adjacent.previous && void turnTo(adjacent.previous.date)}>
+                        <ChevronLeft size={16} />
+                      </Button>
+                      <Button ref={indexButton} variant="plain" size="xs" className={desk.indexTab}
+                        title={t["growth.diary.archive"]} onClick={() => void turnTo(day, true)}>
+                        {t["growth.diary.contents"]}
+                      </Button>
+                      <Button variant="plain" size="icon-xs" disabled={!adjacent.next}
+                        title={[t["growth.diary.next"], adjacent.next?.date].filter(Boolean).join("\n")}
+                        onClick={() => adjacent.next && void turnTo(adjacent.next.date)}>
+                        <ChevronRight size={16} />
+                      </Button>
+                    </nav>
+                  )}
+                </div>
+                <div className="mt-2 flex items-center gap-3">
+                  <DisplayTitle
+                    as="h2"
+                    tier="l"
+                    glowColor="transparent"
+                    className={`relative min-w-0 py-1 text-primary ${diaryName ? "truncate" : desk.dateTitle}`}
+                    title={title}
+                  >
+                    {diaryName || markedDate}
+                    {entryPath && <InkUnderline className={desk.underline} />}
+                  </DisplayTitle>
+                  {entryPath && (
+                    <span className={desk.pencil}>
+                      <RenameButton onClick={() => setRenamePath(entryPath)} />
+                    </span>
+                  )}
+                </div>
+              </header>
+              <div
+                className={`flex flex-col ${
+                  centerPrompt
+                    ? "px-4 py-5"
+                    : canWrite
+                      ? "min-h-0 flex-1"
+                      : "min-h-0 flex-1 overflow-y-auto py-4"
+                }`}
+              >
+                <TabSessionContext.Provider value={session}>
+                  {renderLeaf()}
+                </TabSessionContext.Provider>
+              </div>
+            </>
+          )}
+        </TodayDiaryBook>
       </div>
-
+      <DeskDetails />
       <GrowthTaskDrawer
+        id={drawerId}
         active={active}
         taskStatus={taskStatus}
-        containerWidth={size.width}
+        layout={tray}
         narrow={narrow}
         state={drawerState}
         onStateChange={updateDrawerState}
@@ -489,17 +602,19 @@ export default function GrowthTodayView({
 
       {diaryReady && (
         <DiaryRenameModal
-          open={active && renamePath !== null && renamePath === todayPath}
+          open={active && renamePath !== null && renamePath === entryPath}
           name={diaryName}
-          onSave={(name) => setName(today, name)}
+          onSave={(name) => setName(day, name)}
           onClose={() => setRenamePath(null)}
         />
       )}
       <ConfirmDialog
-        open={active && diaryReady && confirmDelete && todayPath !== null}
-        message={t["growth.diary.deleteConfirm"].replace("{name}", diaryName || today)}
+        open={active && diaryReady && confirmDelete && entryPath !== null}
+        message={t["growth.diary.deleteConfirm"].replace("{name}", diaryName || day)}
         confirmLabel={t["menu.moveToTrash"]}
-        onConfirm={confirmDeleteToday}
+        onConfirm={async () => {
+          if (entryPath) await trashEntry({ date: day, path: entryPath });
+        }}
         onClose={() => setConfirmDelete(false)}
       />
     </div>

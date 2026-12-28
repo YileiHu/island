@@ -169,11 +169,13 @@ export function TextField({
   value,
   onCommit,
   placeholder,
+  ariaLabel,
   mono = false,
 }: {
   value: string;
   onCommit: (value: string) => void;
   placeholder?: string;
+  ariaLabel?: string;
   mono?: boolean;
 }) {
   const [draft, setDraft] = useState(value);
@@ -184,12 +186,14 @@ export function TextField({
   return (
     <Input
       value={draft}
+      aria-label={ariaLabel}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
         if (e.key === "Enter") {
-          commit();
-          (e.target as HTMLInputElement).blur();
+          e.preventDefault();
+          e.currentTarget.blur();
         }
         if (e.key === "Escape") setDraft(value);
       }}
