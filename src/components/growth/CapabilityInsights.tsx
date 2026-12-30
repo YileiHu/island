@@ -13,6 +13,9 @@ import { Textarea } from "../Input";
 import { useContextMenu } from "../../lib/useContextMenu";
 import Modal from "../Modal";
 import SectionCard from "../SectionCard";
+import desk from "../Desk.module.css";
+import board from "./ExpeditionBoard.module.css";
+import styles from "./CapabilitySurvey.module.css";
 
 export function insightLabel(row: Insight) {
   return row.body.trim().split("\n", 1)[0].slice(0, 100) || row.date;
@@ -50,7 +53,7 @@ export default function CapabilityInsights({ palette, entries, editing, onEdit, 
     }
   };
   return (
-    <section>
+    <section className={`${desk.stock} ${board.memo} ${styles.insight} relative`}>
       <SectionCard
         icon={Quote}
         title={t["growth.insights"]}

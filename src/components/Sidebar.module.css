@@ -1,0 +1,272 @@
+/* The headings and rows share one continuous sheet of paper. */
+.index[data-sidebar-tree] {
+  --crease: 8px;
+  background-color: transparent;
+}
+.leaf + .leaf, .chart { margin-top: var(--crease); }
+.heading button { color: rgb(var(--c-secondary)); }
+.heading button:is(:hover, :focus-visible, [data-menu-open]) {
+  color: rgb(var(--c-primary));
+  background-color: var(--sidebar-item-hover);
+}
+.heading button[aria-current] {
+  color: var(--accent-text);
+  background-color: var(--accent-muted);
+}
+
+.tab { max-width: calc(100% - 18px); }
+.heading button[aria-current] .tab { max-width: 62%; }
+.index button[aria-expanded="true"] svg { transform: rotate(90deg); }
+.index .leaf [inert] [data-nav-item][aria-current] [data-nav-highlight] { opacity: 0; }
+.chart { display: none; }
+
+/* Animate the clipping edge only. The full-height contents keep their
+   layout as the grid track changes, including nested collections. */
+.pleat, .insert {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: clip;
+}
+.pleat > div, .insert > div {
+  align-self: start;
+  contain: layout;
+}
+/* Collection buttons have a fixed height. Keep the row box available for
+   selection and drag measurements while skipping offscreen text and icons. */
+.insert [data-nav-row] > [data-nav-item] { content-visibility: auto; }
+
+@media (forced-colors: none) {
+  @scope (html:not([data-decoration="off"])) {
+    .index {
+      --fiber: .42;
+      --valley: color-mix(in srgb, var(--contact) 45%, transparent);
+      --shade: color-mix(in srgb, var(--cast) 23%, transparent);
+      --ridge: light-dark(color-mix(in srgb, var(--daylight) calc(62% * var(--grain)), transparent),
+        color-mix(in srgb, var(--satin) 45%, transparent));
+      padding-top: 16px;
+      border-radius: 3px 3px 5px 2px;
+      box-shadow: 1px 1px 1px var(--contact), 2px 4px 5px -2px var(--cast), 3px 8px 10px -5px var(--diffuse);
+    }
+
+    /* The paper and its cast shadow end at the chart. Across the folds the
+       light only varies with width, so opening a long list won't stretch it. */
+    .index[data-sidebar-tree] {
+      background:
+        linear-gradient(90deg, var(--ridge), transparent 2px, transparent calc(100% - 5px), var(--shade)),
+        linear-gradient(90deg, color-mix(in srgb, var(--satin) 32%, transparent), transparent 38%, var(--shade) 110%),
+        var(--stock);
+      background-size: 100% 64px;
+    }
+
+    /* A rolled hem sits above the first ear. The darker row of needle
+       holes is offset by one pixel from the thread passing through it. */
+    .index::after {
+      content: "";
+      position: absolute;
+      inset: 0 -2px auto;
+      height: 10px;
+      border-radius: 4px 4px 2px 3px;
+      pointer-events: none;
+      background:
+        repeating-linear-gradient(90deg, var(--thread) 0 4px, transparent 4px 7px) center 4px / calc(100% - 12px) 1px no-repeat,
+        repeating-linear-gradient(90deg, var(--contact) 0 1px, transparent 1px 7px) center 5px / calc(100% - 12px) 1px no-repeat,
+        linear-gradient(var(--satin), transparent 45% 68%, var(--contact)),
+        var(--weave), var(--cloth);
+      box-shadow: inset 0 1px var(--satin), 0 1px 1px var(--valley), 1px 3px 4px -2px var(--cast);
+    }
+
+    /* One ridge travels with the lower edge of the opening. Leave the
+       paper fibres showing through the valley, even when packed shut. */
+    .leaf::after {
+      content: "";
+      position: absolute;
+      z-index: 1;
+      inset: 100% 0 auto;
+      height: var(--crease);
+      pointer-events: none;
+      background: linear-gradient(transparent, var(--ridge) 2px, var(--valley) 3px 4px,
+        var(--shade) 5px, transparent);
+      mask-image: linear-gradient(95deg, transparent, var(--glint) 12%, var(--glint) 94%, transparent);
+      opacity: .72;
+    }
+    .leaf:has(> .pleat[inert])::after { transform: translateY(1px); opacity: 1; }
+
+    .pleat::before, .insert::before {
+      content: "";
+      position: absolute;
+      z-index: 1;
+      inset: auto 0 0;
+      height: min(100%, 20px);
+      background: linear-gradient(transparent, var(--shade) 70%, var(--valley));
+      transform: scaleY(.3);
+      transform-origin: bottom;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .insert::before { left: 32px; }
+    .pleat[inert]::before, .insert[inert]::before { transform: scaleY(1); opacity: 1; }
+    .insert > div > [role="group"] {
+      background: linear-gradient(90deg, var(--shade), transparent) 32px 0 / 8px 100% no-repeat;
+    }
+
+    /* The die-cut ear casts a hairline along its sloping shoulder. Only
+       the cut paper lifts, leaving the label and the diamond aligned. */
+    .leaf .heading button:is(:hover, :focus-visible, [data-menu-open], [aria-current]) {
+      color: var(--accent-text);
+      background-color: transparent;
+    }
+    .tab {
+      --selvage: color-mix(in srgb, var(--accent-2) 66%, var(--stock));
+      isolation: isolate;
+      padding: 0 8px 0 4px;
+      font-family: var(--font-display);
+      text-shadow: 0 1px var(--ridge);
+    }
+    .tab::before, .tab::after {
+      content: "";
+      position: absolute;
+      inset: -5px -3px -1px 1px;
+      z-index: -1;
+      pointer-events: none;
+      border-radius: 4px 0 0;
+      clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+    }
+    .tab::before {
+      right: -4px;
+      background: linear-gradient(var(--valley) 8px, transparent 19px);
+    }
+    .tab::after {
+      background:
+        var(--cloth-weave) top / 100% 2px no-repeat,
+        linear-gradient(var(--selvage) 2px, var(--ridge) 2px, transparent 5px),
+        var(--paper-light), color-mix(in srgb, var(--stock) 89%, var(--selvage));
+      mask-image: linear-gradient(var(--glint) 36%, transparent 96%);
+    }
+    .heading button[aria-current] .tab { --selvage: var(--accent); }
+
+    /* Hover stains the paper. The selected row also holds a thin slip
+       and a woven marker that reappears on the closed section. */
+    .index .leaf [data-sidebar-navigation] [data-nav-item] [data-nav-highlight] {
+      border-radius: 2px 4px 3px 2px;
+      background: linear-gradient(100deg, var(--accent-muted) 15%, transparent);
+      box-shadow: none;
+      transition-property: opacity;
+    }
+    .leaf [data-nav-highlight]::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(100deg, var(--accent-muted), transparent 85%),
+        var(--paper-light), color-mix(in srgb, var(--stock) 92%, var(--accent));
+      box-shadow: inset 0 1px var(--ridge), 0 1px 1px var(--valley), 1px 2px 3px -2px var(--shade);
+      opacity: 0;
+    }
+    .leaf [data-nav-item][aria-current] [data-nav-highlight]::after { opacity: 1; }
+    .leaf .heading button::before, .index .leaf [data-nav-highlight]::before {
+      content: "";
+      position: absolute;
+      z-index: 1;
+      top: 0;
+      left: 1px;
+      width: 6px;
+      height: 66%;
+      border-radius: 1px 1px 0 0;
+      transform: none;
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 3px), 0 100%);
+      pointer-events: none;
+      background: linear-gradient(var(--valley), var(--satin) 2px, transparent 4px),
+        var(--cloth-weave), linear-gradient(90deg, var(--valley), var(--satin) 2px, transparent 4px, var(--valley)),
+        var(--accent);
+    }
+    .leaf .heading button::before { left: 5px; opacity: 0; }
+    .leaf .heading button[aria-current]::before { opacity: 1; }
+
+    /* Keep the grid faint behind the lighthouse and let the scale follow
+       the cut edge. The chart stays transparent to blank-area clicks. */
+    .chart {
+      display: block;
+      width: 100%;
+      aspect-ratio: 400 / 128;
+      min-height: 46px;
+      max-height: 80px;
+      color: var(--accent-2-text);
+      border-radius: 0 0 5px 2px;
+      background: linear-gradient(0deg, var(--shade), transparent 7px);
+      box-shadow: inset 0 -1px var(--valley), 0 2px 0 -1px var(--stock);
+    }
+    .chart::before {
+      content: "";
+      position: absolute;
+      inset: 1px 5px 6px;
+      background:
+        linear-gradient(90deg, currentColor 1px, transparent 1px) center / 18px 100%,
+        linear-gradient(currentColor 1px, transparent 1px) center / 100% 18px;
+      mask-image: radial-gradient(ellipse, transparent 23%, var(--glint) 86%);
+      opacity: calc(.12 * var(--grain));
+    }
+    .chart::after {
+      content: "";
+      position: absolute;
+      inset: auto 6px 4px;
+      height: 4px;
+      background:
+        linear-gradient(90deg, currentColor 1px, transparent 1px) left bottom / 24px 100% repeat-x,
+        linear-gradient(90deg, currentColor 1px, transparent 1px) left bottom / 6px 2px repeat-x;
+      mask-image: linear-gradient(90deg, transparent, var(--glint) 12% 88%, transparent);
+      opacity: calc(.32 * var(--grain));
+    }
+    .rose {
+      --cloth: var(--stock);
+      position: absolute;
+      top: 9%;
+      left: 6%;
+      width: clamp(21px, 14%, 34px);
+      opacity: calc(.37 * var(--grain));
+    }
+    .panorama {
+      position: absolute;
+      inset: 0 0 auto;
+      width: 100%;
+      height: calc(100% - 6px);
+      opacity: calc(.3 + .29 * var(--grain));
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Let the two toolbars follow the moving edge. The document keeps the
+     full window width until the rail opens, and regains it at the start
+     of a close. This avoids resizing editors and split panes every frame. */
+  .rail + div { overflow-x: clip; }
+  .rail + div > :global(.app-main) { min-width: 100vw; }
+
+  .index button[aria-expanded] svg { transition: transform var(--dur-base) var(--ease-in-out); }
+  .tab::before, .tab::after {
+    transform: translateY(var(--lift, 0px));
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+  .heading button[aria-expanded="false"] .tab { --lift: 1px; }
+  .heading button:is(:hover, :focus-visible, [data-menu-open]) .tab { --lift: -1px; }
+  .heading button:active .tab { --lift: 2px; }
+  .leaf::after, .pleat::before, .insert::before {
+    transition: transform var(--dur-base) var(--ease-in-out), opacity var(--dur-fast) var(--ease-out);
+  }
+  .heading button::before, .leaf [data-nav-highlight]::after { transition: opacity var(--dur-fast) var(--ease-out); }
+}
+
+/* The ribbon unwinds from the stitched edge. Keep the slip, label and hit
+   target in place, including when a folded section inherits the marker. */
+@media (forced-colors: none) {
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .leaf .heading button::before,
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .leaf [data-nav-item] [data-nav-highlight]::before {
+    transform-origin: top;
+    transition: scale var(--dur-base) var(--ease-spring), opacity var(--dur-fast) var(--ease-out);
+  }
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .leaf .heading button:not([aria-current])::before,
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .leaf [data-nav-item]:not([aria-current]) [data-nav-highlight]::before {
+    scale: 1 .3;
+    transition-duration: var(--dur-fast), var(--dur-press);
+    transition-timing-function: var(--ease-in);
+  }
+}

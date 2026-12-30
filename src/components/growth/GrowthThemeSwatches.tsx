@@ -29,7 +29,7 @@ export default function GrowthThemeSwatches({ value, onChange, size = "md" }: Pr
             className={`${size === "md" ? "h-6 w-6" : "h-5 w-5"} flex-shrink-0 rounded-full transition-transform focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
               active
                 ? "ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-surface"
-                : "ring-1 ring-strong/40 hover:scale-110"
+                : "ring-1 ring-strong/40 motion-safe:hover:scale-110"
             }`}
             style={{ backgroundColor: color.bar }}
           />

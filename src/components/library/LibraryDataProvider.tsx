@@ -44,8 +44,6 @@ interface LibraryData {
   visitLibrary: (target: LibraryRef, documentPath?: string, collectionId?: string | null) => void;
   gallery: ReturnType<typeof useGalleryCollections>;
   viewingIssues: boolean;
-  pdfMode: boolean;
-  canvasMode: boolean;
   note: NoteLibrary;
   pdf: ReturnType<typeof usePdfDocuments>;
   pdfCols: ReturnType<typeof usePdfCollections>;
@@ -82,8 +80,6 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
   useEffect(() => {
     if (canvasSource?.state === "ready") void canvas.refresh();
   }, [canvasSource?.repoId, canvasSource?.catalogRev, canvasSource?.state, canvas.refresh]);
-  const pdfMode = state.library.kind === "pdf";
-  const canvasMode = state.library.kind === "canvas";
 
   // The active document may belong to a different vault than the sidebar.
   // Wait for its collection data before overriding the remembered selection.
@@ -97,7 +93,7 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
     : state.restoringCollection ? state.collectionId
     : pendingVisit && !pendingVisit.documentPath ? pendingVisit.collectionId ?? null : undefined;
   const note = useNoteLibrary(noteVaultPath, vaults, requestedId, catalog);
-  // Publish the target and the command in the same view-transition update.
+  // Publish the target and the command in the same navigation update.
   const [queued, setQueued] = useState<{ target: LibraryRef; command: LibraryCommand }>();
   const consumed = useCallback(() => setQueued(undefined), []);
   const visitLibrary = useCallback((target: LibraryRef, documentPath?: string, collectionId?: string | null,
@@ -197,15 +193,13 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
       pendingVisit,
       visitLibrary, viewingIssues,
       gallery,
-      pdfMode,
-      canvasMode,
       note,
       pdf,
       pdfCols,
       canvas,
       canvasGroups,
     }),
-    [catalog,command, consumed, request, imports, vaults, state.library, pendingVisit, visitLibrary, viewingIssues, gallery, pdfMode, canvasMode, note, pdf, pdfCols, canvas, canvasGroups],
+    [catalog,command, consumed, request, imports, vaults, state.library, pendingVisit, visitLibrary, viewingIssues, gallery, note, pdf, pdfCols, canvas, canvasGroups],
   );
 
   return <LibraryDataContext.Provider value={value}>

@@ -3,6 +3,8 @@ import DataIssueIndicator from "../DataIssueIndicator";
 import { readIssue } from "../../lib/dataIssues";
 import type { DataIssueReason } from "../../shared/models";
 import { invalidateNoteEmbeds } from "../embeds/loader";
+import { invalidateDiaryArchive } from "../../lib/diaryCache";
+import { diaryDateFromPath } from "../../lib/diaryVault";
 import { ObjectActions, useObjectActions } from "../../lib/useObjectActions";
 import { useVaultLock } from "../../lib/vaultLock";
 import { useMarkdownObjects } from "../../lib/useMarkdownObjects";
@@ -25,6 +27,9 @@ import { useTheme } from "../../theme/ThemeProvider";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { type MenuItem } from "../ContextMenu";
 import Button from "../Button";
+import EmptyState from "../EmptyState";
+import desk from "../Desk.module.css";
+import styles from "./NotePage.module.css";
 import { ToolbarFileActions, ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
 import { DropdownMenu, DropdownMenuItem } from "../DropdownMenu";
 import RenameModal, { RenameButton } from "../RenameModal";
@@ -681,6 +686,10 @@ function NoteContent({
         return window.desktop.saveNote(documentAddress(savedPath), content, diaryRevisionRef.current,libraryRevisionRef.current);
       })
       .then((saved) => {
+        if (!publicNote) {
+          const date = diaryDateFromPath(savedPath);
+          invalidateDiaryArchive(vaultPath, date ? Number(date.slice(0, 4)) : undefined);
+        }
         if(notePathRef.current!==savedPath)return false;
         libraryRevisionRef.current=saved.libraryRevision;
         diaryRevisionRef.current = saved.diaryRevision ?? undefined;
@@ -716,7 +725,7 @@ function NoteContent({
       .finally(() => { if (saveInFlight.current === pending) saveInFlight.current = null; });
     saveInFlight.current = pending;
     return pending;
-  }, [publicNote, cancelSaveTimer, copyDiaryRecovery, getSetting, onNoteGone, scheduleSaveTimer, showToast, t]);
+  }, [publicNote, vaultPath, cancelSaveTimer, copyDiaryRecovery, getSetting, onNoteGone, scheduleSaveTimer, showToast, t]);
 
   useEffect(() => {
     saveNowRef.current = doSave;
@@ -1548,20 +1557,26 @@ function NoteContent({
 
   if (loadFailed) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-2 motion-fade">
-        <DataIssueIndicator reason={loadFailed} size={18} />
-        <Button size="sm" onClick={() => setReadAttempt(n => n + 1)}>{t["maintenance.recheck"]}</Button>
-        <Button variant="soft" size="sm" onClick={() => onNoteGone(notePath)}>
-          {embedded ? t["common.close"] : t["editor.closeTab"]}
-        </Button>
-      </div>
+      <EmptyState
+        size="module" fill
+        icon={<DataIssueIndicator reason={loadFailed} size={28} />}
+        actions={<>
+          <Button size="sm" onClick={() => setReadAttempt(n => n + 1)}>{t["maintenance.recheck"]}</Button>
+          <Button variant="soft" size="sm" onClick={() => onNoteGone(notePath)}>
+            {embedded ? t["common.close"] : t["editor.closeTab"]}
+          </Button>
+        </>}
+      />
     );
   }
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
       {objects.quick && <InsertModal {...objects.quick} />}
-      <div ref={referenceRoot} className="flex-1 min-h-0 relative">
+      <div ref={referenceRoot} className={`flex-1 min-h-0 relative ${embedded ? "" : `${desk.materials} ${styles.mat}`}`}>
+        {!embedded && (
+          <div aria-hidden data-diary={isDiary || undefined} className={`${desk.stock} ${styles.page}`} />
+        )}
         {!ready ? (
           <TideLoader className="absolute inset-0" label={isDiary ? t["loading.diary"] : t["loading.note"]} />
         ) : null}

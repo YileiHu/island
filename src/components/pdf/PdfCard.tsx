@@ -17,6 +17,8 @@ import { CARD_FOCUS_CLASSES, CoverSelection, SELECTED_COVER_CLASSES } from "../S
 import OpenDocumentBadge from "../OpenDocumentBadge";
 import { makePdfDoc, pdfDocId } from "../../lib/workspace/types";
 import PdfCover from "./PdfCover";
+import desk from "../Desk.module.css";
+import shelf from "./PdfShelf.module.css";
 import { formatFileSize } from "../../lib/format";
 import { type PdfCollectionData, type PdfDocument } from "./types";
 
@@ -25,7 +27,7 @@ interface Props {
   display: { scale: number; pages: boolean; modified: boolean; bytes: boolean; labels: boolean };
   doc: PdfDocument;
   collections: PdfCollectionData[];
-  memberCollections: PdfCollectionData[];
+  member?: PdfCollectionData;
   activeCollection: PdfCollectionData | null;
   selecting: boolean;
   selected: boolean;
@@ -41,10 +43,35 @@ interface Props {
   onDocUpdated: (patch: Partial<PdfDocument>) => void;
 }
 
+/** Keep the paper slip and its text metrics identical for missing files. */
+export function PdfShelfLabel({ title, marker, metadata, collection, children }: {
+  title: string;
+  marker?: React.ReactNode;
+  metadata: string;
+  collection?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className={`${desk.stock} ${shelf.caption}`}>
+      <div data-tooltip={title} className="flex items-start gap-1.5">
+        {marker}
+        <div className="line-clamp-2 min-w-0 flex-1 break-words text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">
+          {title}
+        </div>
+      </div>
+      {metadata && (
+        <div data-tooltip={metadata} className="mt-1 truncate text-caption tabular-nums text-secondary">{metadata}</div>
+      )}
+      {collection && <div className="mt-1">{collection}</div>}
+      {children}
+    </div>
+  );
+}
+
 export default function PdfCard({
   listCells, display, doc,
   collections,
-  memberCollections,
+  member,
   activeCollection,
   selecting,
   selected,
@@ -74,9 +101,9 @@ export default function PdfCard({
   const menuItems = (): MenuItem[] => {
     const { navigation, links } = splitMenu(makePdfDoc(doc.repoPath, doc.relPath, doc.title));
     const items = collectionMenuItems(t, {
-      collections, owners: memberCollections, activeId: activeCollection?.id,
+      collections, owners: member ? [member] : [], activeId: activeCollection?.id,
       move: onMoveToCollection,
-      remove: activeCollection && memberCollections.length ? onRemoveFromCollection : undefined,
+      remove: activeCollection && member ? onRemoveFromCollection : undefined,
     });
     return menuGroups(navigation, [
       renameMenuItem(t, onRename), ...items,
@@ -88,7 +115,6 @@ export default function PdfCard({
   const session = useReaderState(doc.id);
   const pages = doc.pageCount || session?.pages || 0;
   const page = session && pages ? Math.min(session.page, pages) : 0;
-  const member = memberCollections[0];
   const pageLabel = pages
     ? t["pdf.pageCount"].replace("{count}", String(pages))
     : "";
@@ -96,6 +122,7 @@ export default function PdfCard({
   const cover = (
     <PdfCover
       doc={doc}
+      compact={!!listCells}
       onGenerated={(_id, version, pageCount) => {
         onDocUpdated({
           coverVersion: version,
@@ -112,9 +139,9 @@ export default function PdfCard({
   const hover = preloadOnHover(selecting ? null : { kind: "pdf", doc });
   if (listCells) return <ItemRow rowRef={setNodeRef} {...attributes} {...listeners} {...clickGuard} {...hover}
     aria-disabled={false} selectable={selecting} checked={selected} selected={selected} selectionEdge={selectionEdge}
-    title={doc.title} tooltip={doc.relPath} onPrimaryClick={activate} menuItems={menuItems()}
+    title={doc.title} tooltip={doc.relPath} onPrimaryClick={activate} menuItems={menuItems}
     className={isDragging ? "opacity-40" : ""}
-    leading={<div className="relative shrink-0 overflow-hidden rounded-control" style={{ height: display.scale, width: display.scale * .75 }}>{cover}</div>}
+    leading={<div className={`${shelf.book} relative shrink-0 rounded-control`} style={{ height: display.scale, width: display.scale * .75 }}>{cover}</div>}
     trailing={<>
       <OpenDocumentBadge id={pdfDocId(doc.repoPath, doc.relPath)} />
       {listCells(key => {
@@ -141,6 +168,7 @@ export default function PdfCard({
       {...clickGuard}
       {...hover}
       data-tooltip={doc.relPath}
+      data-dragging={isDragging || undefined}
       aria-label={doc.title}
       aria-pressed={selecting ? selected : undefined}
       aria-disabled={false}
@@ -152,11 +180,11 @@ export default function PdfCard({
           listeners?.onKeyDown?.(event);
         }
       }}
-      className={`group relative cursor-pointer select-none rounded-control ${CARD_FOCUS_CLASSES} ${isDragging ? "opacity-40" : ""}`}
+      className={`${shelf.volume} group relative cursor-pointer select-none rounded-control ${CARD_FOCUS_CLASSES} ${isDragging ? "opacity-40" : ""}`}
       onClick={activate}
       onContextMenu={(e) => onContextMenu(e, menuItems())}
     >
-      <div className={`card-interactive relative aspect-[3/4] rounded-control bg-[var(--content-card-bg)] ${
+      <div className={`${shelf.book} card-interactive relative rounded-control bg-[var(--content-card-bg)] ${
         selected ? SELECTED_COVER_CLASSES : ""
       }`}>
         {cover}
@@ -166,24 +194,16 @@ export default function PdfCard({
         {selecting && <CoverSelection checked={selected} />}
       </div>
 
-      <div className="mt-3 px-1">
-        <div data-tooltip={doc.title} className="line-clamp-2 break-words text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">
-          {doc.title}
-        </div>
-        {metadata && (
-          <div className="mt-1 flex items-center gap-2 text-caption tabular-nums text-tertiary">
-            <span className="min-w-0 truncate">{metadata}</span>
-          </div>
-        )}
-        <div className="mt-1">
-          {label}
-          {page > 1 && (
-            <div className="mt-1 h-0.5 overflow-hidden rounded-pill bg-hover">
+      <PdfShelfLabel title={doc.title} metadata={metadata} collection={label}>
+        {page > 1 && (
+          <div className="mt-auto pt-1.5">
+            <div role="progressbar" aria-label={t["properties.progress"]} aria-valuemax={pages} aria-valuenow={page}
+              className={`${shelf.progress} h-0.5 overflow-hidden rounded-pill bg-hover`}>
               <div className="h-full bg-accent" style={{ width: `${percent}%` }} />
             </div>
-          )}
-        </div>
-      </div>
+          </div>
+        )}
+      </PdfShelfLabel>
     </div>
   );
 }

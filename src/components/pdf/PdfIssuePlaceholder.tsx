@@ -10,6 +10,8 @@ import DataIssueIndicator, { IssueDot } from "../DataIssueIndicator";
 import ItemRow from "../ItemRow";
 import { CARD_FOCUS_CLASSES } from "../SelectionCheck";
 import type { PdfCollectionData } from "./types";
+import { PdfShelfLabel } from "./PdfCard";
+import shelf from "./PdfShelf.module.css";
 
 type ListCells = (render: (key: "progress" | "pages" | "bytes" | "modified" | "collection") => ReactNode) => ReactNode;
 
@@ -19,7 +21,7 @@ interface Props {
   listCells?: ListCells;
   collection?: PdfCollectionData;
   activeCollection: boolean;
-  menuItems: MenuItem[];
+  menuItems: () => MenuItem[];
   onInspect: () => void;
 }
 
@@ -55,7 +57,7 @@ export default function PdfIssuePlaceholder({
         onPrimaryClick={onInspect}
         menuItems={menuItems}
         leading={(
-          <div className="issue-tile-outline flex shrink-0 items-center justify-center overflow-hidden rounded-control bg-[var(--content-card-bg)]"
+          <div className={`${shelf.book} issue-tile-outline relative flex shrink-0 items-center justify-center rounded-control bg-[var(--content-card-bg)]`}
             style={{ height: display.scale, width: display.scale * 0.75 }}>
             <IssueFilePlaceholder reason={reason} showLabel={false} iconSize={Math.max(14, Math.round(display.scale * 0.34))} />
           </div>
@@ -85,32 +87,20 @@ export default function PdfIssuePlaceholder({
       tabIndex={0}
       aria-label={row.title}
       data-tooltip={row.relative}
-      className={`group relative cursor-pointer select-none rounded-control ${CARD_FOCUS_CLASSES}`}
+      className={`${shelf.volume} group relative cursor-pointer select-none rounded-control ${CARD_FOCUS_CLASSES}`}
       onClick={onInspect}
       onKeyDown={event => {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
         if (!event.repeat && !event.nativeEvent.isComposing) onInspect();
       }}
-      onContextMenu={event => onContextMenu(event, menuItems)}
+      onContextMenu={event => onContextMenu(event, menuItems())}
     >
-      <div className="card-interactive issue-tile-outline relative flex aspect-[3/4] items-center justify-center overflow-hidden rounded-control bg-[var(--content-card-bg)]">
+      <div className={`${shelf.book} card-interactive issue-tile-outline relative flex items-center justify-center rounded-control bg-[var(--content-card-bg)]`}>
         <IssueFilePlaceholder reason={reason} />
       </div>
-      <div className="mt-3 px-1">
-        <div data-tooltip={row.title} className="flex items-start gap-1.5">
-          <IssueDot className="mt-[0.45em]" />
-          <div className="line-clamp-2 min-w-0 flex-1 break-words text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">
-            {row.title}
-          </div>
-        </div>
-        {metadata && (
-          <div className="mt-1 flex items-center gap-2 text-caption tabular-nums text-tertiary">
-            <span className="min-w-0 truncate">{metadata}</span>
-          </div>
-        )}
-        {collectionLabel && <div className="mt-1">{collectionLabel}</div>}
-      </div>
+      <PdfShelfLabel title={row.title} marker={<IssueDot className="mt-[0.45em]" />}
+        metadata={metadata} collection={collectionLabel} />
     </div>
   );
 }

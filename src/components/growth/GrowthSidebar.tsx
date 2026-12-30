@@ -16,9 +16,7 @@ import { GROWTH_VIEW_META } from "../../lib/growthViewMeta";
 import { focusedWorkspaceTab, makeSystemTab, type GrowthViewKey } from "../../lib/workspace/types";
 
 const TodayIcon = GROWTH_VIEW_META.today.icon;
-const CapabilitiesIcon = GROWTH_VIEW_META.capabilities.icon;
 const ChallengesIcon = GROWTH_VIEW_META.challenges.icon;
-const ChronicleIcon = GROWTH_VIEW_META.chronicle.icon;
 
 export default function GrowthSidebar({ active }: { active: boolean }) {
   const { t } = useT();
@@ -37,7 +35,7 @@ export default function GrowthSidebar({ active }: { active: boolean }) {
   const previous = snapshot?.seasons.filter(item => item.startDate < (currentSeason?.startDate ?? dateKey(new Date())))
     .sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
   const seasons = menuGroups(currentSeason ? [{ label: t["sidebar.currentSeason"], icon: <CalendarDays size={14} />,
-    onClick: () => visit("challenges", currentSeason.id) }] : [], challenge, previous ? [{
+    onClick: () => visit("challenges", currentSeason.id) }] : [], [...challenge, capability], previous ? [{
     label: t["growth.viewRecap"], icon: <History size={14} />, onClick: () => visit("challenges", previous.id),
   }] : []);
   const today = diaryReady ? [{ label: t["tray.diary"], icon: <BookOpen size={14} />,
@@ -65,12 +63,9 @@ export default function GrowthSidebar({ active }: { active: boolean }) {
       ...makeSystemTab("settings"), settingsTarget: { category: "vaults", anchor: "settings-diary" },
     }) },
   ]);
-  const { capabilities = [], challenges = [] } = snapshot ?? {};
+  const { challenges = [] } = snapshot ?? {};
   const tab = focusedWorkspaceTab(state);
-  const view = !active ? null : !tab ? page : tab.kind === "growth"
-    ? tab.detailKind === "capability" ? "capabilities" : "challenges"
-    : "today";
-  const capabilityCount = capabilities.length;
+  const view = !active ? null : !tab ? page : tab.kind === "growth" ? "challenges" : "today";
   const openChallengeCount = challenges.filter(item => item.status === "open").length;
   const onView = (next: GrowthViewKey) => {
     if (active && !tab && page === next) {
@@ -83,7 +78,7 @@ export default function GrowthSidebar({ active }: { active: boolean }) {
 
   return (
     <SidebarSection section="growth" menu={[task, ...today, capability, ...challenge]} label={t["nav.growth"]} current={view ? t[GROWTH_VIEW_META[view].labelKey] : undefined}>
-      <SidebarNavigation className="pr-0.5 [&_[data-nav-item]]:h-8 [&_[data-nav-item]]:!pl-6">
+      <SidebarNavigation className="[&_[data-nav-item]]:h-8 [&_[data-nav-item]]:!pl-6">
         <NavItem
           onContextMenu={event => onContextMenu(event, daily)}
           active={view === "today"}
@@ -92,26 +87,12 @@ export default function GrowthSidebar({ active }: { active: boolean }) {
           onClick={() => onView("today")}
         />
         <NavItem
-          onContextMenu={event => onContextMenu(event, [capability])}
-          active={view === "capabilities"}
-          leading={<CapabilitiesIcon size={16} />}
-          label={t[GROWTH_VIEW_META.capabilities.labelKey]}
-          trailing={capabilityCount > 0 ? capabilityCount : undefined}
-          onClick={() => onView("capabilities")}
-        />
-        <NavItem
-          onContextMenu={seasons.length ? event => onContextMenu(event, seasons) : undefined}
+          onContextMenu={event => onContextMenu(event, seasons)}
           active={view === "challenges"}
           leading={<ChallengesIcon size={16} />}
           label={t[GROWTH_VIEW_META.challenges.labelKey]}
           trailing={openChallengeCount > 0 ? openChallengeCount : undefined}
           onClick={() => onView("challenges")}
-        />
-        <NavItem
-          active={view === "chronicle"}
-          leading={<ChronicleIcon size={16} />}
-          label={t[GROWTH_VIEW_META.chronicle.labelKey]}
-          onClick={() => onView("chronicle")}
         />
       </SidebarNavigation>
     </SidebarSection>

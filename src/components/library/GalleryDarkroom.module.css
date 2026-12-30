@@ -1,0 +1,147 @@
+/* Keep the selection and focus rings above their neighbours, but below the
+   floating controls. All frames fit inside the virtualizer's measured box. */
+.tile { isolation: isolate; }
+.tile:focus-visible { z-index: 2; }
+.tile[aria-pressed="true"] { z-index: 1; }
+[data-layout="justified"] > .tile:focus-visible { outline-offset: 1px; }
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .tile {
+    --rim: clamp(4px, 3.2%, 7px);
+    --film-edge: 8px;
+    --pitch: 11px;
+    --lift: var(--paper-shadow);
+  }
+
+  /* The tighter contact sheet has a thin cut edge and a short shadow. */
+  :global(html:not([data-decoration="off"])) :is([data-layout="justified"], [data-compact]) > .tile {
+    --rim: 2px;
+    --film-edge: 5px;
+    --pitch: 8px;
+    --lift: var(--paper-edge), 0 1px 2px var(--contact);
+  }
+
+  :global(html:not([data-decoration="off"])) .mount[data-medium] {
+    --fiber: .3;
+    --paper-dye: var(--daylight);
+    border-radius: 2px;
+  }
+
+  :global(html:not([data-decoration="off"])) .mount[data-small] { --rim: 1px; }
+
+  :global(html:not([data-decoration="off"])) .tile:not([aria-pressed="true"]) .mount:is([data-medium="image"], [data-medium="video"]) {
+    box-shadow: var(--lift), 0 1px var(--leaf-edge, var(--contact));
+  }
+
+  :global(html:not([data-decoration="off"])) .frame {
+    border-radius: 1px;
+    box-shadow: 0 1px var(--satin), 0 -1px rgb(var(--c-overlay) / .1);
+  }
+
+  :global(html:not([data-decoration="off"])) .mount[data-medium="image"] {
+    padding: var(--rim);
+    background-image: var(--paper-light);
+  }
+
+  /* A larger bottom margin on loose prints, with a square image area. */
+  :global(html:not([data-decoration="off"])) [data-layout="grid"]:not([data-compact]) > .tile .mount[data-medium="image"]:not([data-small]) {
+    padding-inline: calc(var(--rim) * 1.25);
+    padding-bottom: calc(var(--rim) * 1.5);
+  }
+
+  :global(html:not([data-decoration="off"])) .mount[data-medium="image"] .frame {
+    background-color: color-mix(in srgb, var(--stock) 94%, rgb(var(--c-overlay)));
+  }
+
+  /* Both rows of sprocket holes sit in the film rails, outside the video. */
+  :global(html:not([data-decoration="off"])) .mount[data-medium="video"]:not([data-small]) {
+    --film: color-mix(in srgb, rgb(var(--c-overlay)) 85%, var(--metal));
+    padding: var(--film-edge) 2px;
+    background: var(--dither), var(--cover-light), var(--film);
+  }
+
+  :global(html:not([data-decoration="off"])) .mount[data-medium="video"]:not([data-small])::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--film-edge) / 4) 2px;
+    pointer-events: none;
+    --hole: linear-gradient(90deg, transparent 26%, var(--foil) 26% 74%, transparent 74%);
+    background: var(--hole) center top, var(--hole) center bottom;
+    background-repeat: round no-repeat;
+    background-size: var(--pitch) calc(var(--film-edge) / 2);
+    opacity: calc(.36 + .44 * var(--grain));
+  }
+
+  :global(html:not([data-decoration="off"])) .mount[data-medium="video"] .frame img {
+    background-color: var(--film, transparent);
+  }
+
+  /* Expose the rim of a grooved disc behind a full, unmasked album cover. */
+  :global(html:not([data-decoration="off"])) .mount[data-medium="audio"]:not([data-small]) {
+    display: flex;
+    align-items: center;
+    overflow: visible;
+    background: transparent;
+  }
+
+  :global(html:not([data-decoration="off"])) .mount[data-medium="audio"]:not([data-small])::before {
+    content: "";
+    position: absolute;
+    right: 1%;
+    width: 78%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    pointer-events: none;
+    background:
+      repeating-radial-gradient(circle, transparent 0 1px, var(--satin) 1.5px, transparent 2px 3px),
+      conic-gradient(from 10deg, transparent 10%, var(--satin) 17%, transparent 22% 27%, var(--satin) 33%, transparent 40%),
+      color-mix(in srgb, rgb(var(--c-overlay)) 91%, var(--metal));
+    box-shadow: inset -1px 0 var(--thread), inset -3px 0 1px var(--contact), var(--lift);
+  }
+
+  :global(html:not([data-decoration="off"])) .mount[data-medium="audio"]:not([data-small]) .frame {
+    width: 84%;
+    height: 84%;
+    padding: var(--rim);
+    background: var(--paper-light), var(--stock);
+    box-shadow: var(--lift), 2px 0 2px var(--contact);
+  }
+
+  :global(html:not([data-decoration="off"])) .proof {
+    padding: 1px;
+    border-radius: 2px;
+    box-shadow: var(--paper-edge), 0 1px 2px var(--contact);
+  }
+
+  :global(html:not([data-decoration="off"])) .pin {
+    background: var(--paper-light), rgb(var(--c-surface));
+    box-shadow: inset 0 0 0 1px var(--metal), inset 0 0 0 2px var(--thread), 1px 2px 3px var(--contact);
+  }
+
+  :global(html:not([data-decoration="off"])) .time {
+    border-radius: 3px;
+    box-shadow: var(--paper-edge), 0 1px 2px var(--contact);
+  }
+
+  /* Leave the contact sheet flush. Only loose prints have room to pivot,
+     and the disc turns inside its sleeve without moving the play control. */
+  :is([data-layout="justified"], [data-compact]) > .tile .mount {
+    transform: none;
+  }
+  @scope (html[data-motion="full"]:not([data-decoration="off"])) {
+    [data-layout="grid"]:not([data-compact]) > .tile:is(:hover, :focus-visible):not(:active, [aria-pressed])
+      .mount[data-medium="image"]:not([data-small]) {
+      transform: translateY(calc(-3px * var(--grain))) rotate(calc(-.6deg * var(--grain)));
+    }
+    .mount[data-medium="audio"]:not([data-small])::before {
+      transition: transform var(--dur-slow) var(--ease-out);
+    }
+    .tile:is(:hover, :focus-visible):not(:active, [aria-pressed]) .mount[data-medium="audio"]:not([data-small])::before {
+      transform: rotate(calc(26deg * var(--grain)));
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .tile[aria-pressed="true"] .mount { outline: 2px solid Highlight; }
+}

@@ -20,6 +20,12 @@ export function pathLeafName(value: string): string {
   return value.split(/[\\/]/).filter(Boolean).pop() ?? value;
 }
 
+/** Display the containing folder of a relative file path, preserving case. */
+export function parentFolder(relative: string): string {
+  const index = Math.max(relative.lastIndexOf("/"), relative.lastIndexOf("\\"));
+  return index > 0 ? relative.slice(0, index) : "";
+}
+
 /** Vault-absolute path → vault-relative path with forward slashes. */
 export function toRelativePath(absPath: string, vaultPath: string): string {
   const vp = vaultPath.replace(/\\/g, "/").toLowerCase();

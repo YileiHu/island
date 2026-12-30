@@ -101,10 +101,11 @@ export default function ContextMenu({ keyboard, items, position, onClose, exitin
       data-menu-root=""
       onKeyDown={keyboard ? navigateMenu : undefined}
       data-glass-surface
-      className={`fixed z-context ${contextMenuClass} ${exiting ? "motion-exit" : "motion-overlay duration-fast"}`}
+      className={`fixed z-context ${contextMenuClass} ${placement.top < position.y ? "motion-menu-up" : "motion-menu"} ${exiting ? "motion-exit" : ""}`}
       style={{
         left: placement.left,
         top: placement.top,
+        transformOrigin: `${position.x - placement.left}px ${position.y - placement.top}px`,
         ...scrollStyle(placement),
         visibility: ready ? "visible" : "hidden",
       }}

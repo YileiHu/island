@@ -120,6 +120,7 @@ import type {
   FileObjectLocation,
   FileObjectKind,
   ObjectTarget,
+  RelationPart,
   GrowthCapabilityInput,
   GrowthCapabilityPatch,
   GrowthChallengeInput,
@@ -771,13 +772,18 @@ let vaultScanTimer: ReturnType<typeof setTimeout> | null = null;
 // started under the previous topology must not write their rows back.
 let scanTopologyVersion = 0;
 let relationNotice: NodeJS.Timeout | undefined;
-function relationsChanged() {
-  invalidateRelations();
-  if (relationNotice) return;
+let manualNotice = false;
+function relationsChanged(manualOnly = false) {
+  invalidateRelations(manualOnly);
+  if (relationNotice) {
+    manualNotice &&= manualOnly;
+    return;
+  }
+  manualNotice = manualOnly;
   relationNotice = setTimeout(() => {
     relationNotice = undefined;
-    mainWindow?.webContents.send("objects:relations-changed");
-  }, 80);
+    mainWindow?.webContents.send("objects:relations-changed", manualNotice);
+  }, manualOnly ? 0 : 80);
 }
 
 // Whiteboards have a flat JSON directory and a dedicated non-recursive watcher.
@@ -1741,20 +1747,20 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     return scope;
   }
 
-  ipcMain.handle("objects:relations", async (_event, target: ObjectTarget, rebuild: boolean) => {
+  ipcMain.handle("objects:relations", async (_event, target: ObjectTarget, part: RelationPart, rebuild: boolean) => {
+    if (part !== "manual" && part !== "indexed") throw Error("INVALID_RELATION");
     const topology = scanTopologyVersion;
     const access = relationScopeRevision();
     const started = performance.now();
-    if (relationScope("canvas").roots.length) watchRelationBoards(whiteboardsRoot());
-    const scans = await Promise.allSettled(relationScope("note").roots.map(root => {
-      return ensureVaultIndex(root, rebuild === true);
-    }));
+    if (part === "indexed" && relationScope("canvas").roots.length) watchRelationBoards(whiteboardsRoot());
+    const scans = part === "manual" ? [] : await Promise.allSettled(
+      relationScope("note").roots.map(root => ensureVaultIndex(root, rebuild === true)));
     if (access !== relationScopeRevision() || topology !== scanTopologyVersion) throw Error("STALE_QUERY");
-    const result = await queryRelations(target, rebuild === true, relationScope,
+    const result = await queryRelations(target, part, rebuild === true, relationScope,
       () => listCanvasFiles(), mediaEndpoint);
     if (access !== relationScopeRevision() || topology !== scanTopologyVersion) throw Error("STALE_QUERY");
     if (process.env.ISLAND_RELATION_STATS) console.info("[relations] request", {
-      rebuild, ms: performance.now() - started,
+      part, rebuild, ms: performance.now() - started,
     });
     if (scans.some(scan => scan.status === "rejected")) {
       result.incomplete = true;
@@ -1810,14 +1816,15 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     const scanPending = !catalog.isReady(vaultPath);
     return {
       scanPending,
-      notes: getNoteList(vaultPath).filter(n=>catalog.allowed(n.path)),
+      notes: getNoteList(vaultPath, file => catalog.allowed(file)),
     };
   });
 
-  ipcMain.handle("vault:list-brief", async (_e, repoId:string) => {
+  ipcMain.handle("vault:list-brief", async (_e, repoId: string, limit?: number) => {
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) throw Error("INVALID_QUERY");
     const vaultPath=noteLibraryRoot(repoId);
     await catalog.waitFor(vaultPath);
-    return getNoteList(vaultPath).filter(n=>catalog.allowed(n.path));
+    return getNoteList(vaultPath, file => catalog.allowed(file), limit);
   });
 
   ipcMain.handle("vault:search-files", async (_e, request: GlobalFileQuery) => {
@@ -3604,7 +3611,9 @@ if (!hasSingleInstanceLock) {
         if (!isCanvasRoot(r.root) || !findOwningVault(r.root,true)) throw Error("INVALID_LIBRARY");
       } else attachments.validatePdf(r.root);
     }, () => {
-      clearRelationIndex();
+      // Catalog content/scan changes invalidate the graph but never change the
+      // permission scope; keep the syntax cache and in-flight scope tokens.
+      invalidateRelations();
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("library:changed");
     }, ({root,kind,repoId}, delta) => {
       if (!mainWindow || mainWindow.isDestroyed() || stopping || lost) return;

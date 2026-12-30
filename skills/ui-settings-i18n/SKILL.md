@@ -47,7 +47,7 @@ user-invocable: true
 1. `src/shared/themes.ts` 用 `theme({...})`：`mode`（dark / light / both）、`id`、`name`、`nameEn`、`accent` 必填；`neutral` / `ramp` 决定中性色，`dark` / `light` 只覆盖个别 token。
 2. 单模式主题省略另一套：应用锁定模式，设置页与快捷菜单禁用模式控件并提示；模型见 `docs/design/theme-authoring.md`。
 3. 组件不写主题特例；颜色走 CSS 变量（`--accent*` / `--c-*`；副色 `--accent-2` 只给装饰位）。
-4. 装饰效果走 `fx`（`bloom` / `pattern` / `gloss` / `glow` / `blur`），生成器在 `src/shared/themeEffects.ts`，不要让主题传任意 CSS。
+4. 外壳染色和浮层模糊走 `material`，页面材质复用 `Desk.module.css`，装饰档位取 `data-decoration`。
 5. 手测深浅色、锁定提示、首帧不闪、窗口边缘、装饰、编辑器标题 / 加粗、弹窗、菜单、PDF 背景。
 
 ## F. 选控件

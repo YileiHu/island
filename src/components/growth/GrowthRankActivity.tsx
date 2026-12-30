@@ -1,6 +1,6 @@
 import { seasonEnded } from "../../lib/growth";
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ChevronsUp } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsUp, X } from "lucide-react";
 import { useT } from "../../i18n";
 import { seasonRankColor } from "../../lib/colors";
 import { seasonTitleStyle } from "../../lib/displayTitle";
@@ -25,7 +25,11 @@ const labels = {
 } as const;
 const sources = Object.keys(labels) as RankSource[];
 
-export default function GrowthRankActivity({ season, rank }: { season: GrowthSeason; rank: GrowthSeasonRank }) {
+export default function GrowthRankActivity({ season, rank, onClose }: {
+  season: GrowthSeason;
+  rank: GrowthSeasonRank;
+  onClose: () => void;
+}) {
   const { id: seasonId, startDate, endDate } = season;
   const { t, lang } = useT();
   const showToast = useToast();
@@ -84,7 +88,7 @@ export default function GrowthRankActivity({ season, rank }: { season: GrowthSea
     else setPage(current + delta);
   };
   return (
-    <section className="min-w-0">
+    <>
       <GrowthSectionHeading title={title}>
         {view && (
           <Button variant="ghost" size="xs" onClick={() => {
@@ -94,6 +98,9 @@ export default function GrowthRankActivity({ season, rank }: { season: GrowthSea
             <ChevronLeft size={14} />{t["growth.activity.back"]}
           </Button>
         )}
+        <Button variant="ghost" size="icon-xs" title={t["common.close"]} onClick={onClose}>
+          <X size={15} />
+        </Button>
       </GrowthSectionHeading>
       <GrowthSeasonTimeline
         startDate={startDate}
@@ -113,13 +120,13 @@ export default function GrowthRankActivity({ season, rank }: { season: GrowthSea
         }}
       />
       {result?.partial && <p className="mt-2 text-caption text-tertiary">{t["growth.activity.partial"]}</p>}
-      <div ref={scroll} aria-busy={busy} className="mt-4 max-h-[65vh] overflow-y-auto [scrollbar-gutter:stable]">
+      <div ref={scroll} aria-busy={busy} className="mt-4 max-h-[min(52vh,520px)] overflow-y-auto [scrollbar-gutter:stable]">
         {failed ? (
           <Button variant="ghost" size="xs" onClick={() => setAttempt(attempt + 1)}>{t["growth.activity.retry"]}</Button>
         ) : !result ? <SkeletonRows count={3} /> : !result.days.length ? (
           <EmptyState size="card" text={t["growth.activity.empty"]} />
         ) : (
-          <ol className="pl-1" inert={busy}>
+          <ol className="pl-2" inert={busy}>
             {result.days.map((day, index) => (
               <li key={day.day}>
                 <GrowthTimelineNode index={index} count={result.days.length} dotColor={palette.name}>
@@ -186,6 +193,6 @@ export default function GrowthRankActivity({ season, rank }: { season: GrowthSea
           </Button>
         </div>
       )}
-    </section>
+    </>
   );
 }

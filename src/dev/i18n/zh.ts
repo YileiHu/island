@@ -3,7 +3,7 @@ const zh = {
   title: "加载动画",
   intro: "切换场景和模拟耗时，观察加载提示如何出现和退场。",
   still: "减少动态效果",
-  startup: "启动 · 灯塔",
+  startup: "启动 · 返航海图",
   tide: "等待 · 潮汐",
   module: "模块",
   dialog: "弹窗",

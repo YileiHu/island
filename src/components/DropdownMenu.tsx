@@ -94,6 +94,7 @@ export function DropdownMenu({
     const maxHeight = placeAbove ? roomAbove : roomBelow;
     setStyle({
       left,
+      transformOrigin: `${Math.max(0, Math.min(mw, rect.left + rect.width / 2 - left))}px ${placeAbove ? "bottom" : "top"}`,
       ...(placeAbove
         ? { bottom: window.innerHeight - rect.top + gap }
         : { top: rect.bottom + gap }),
@@ -112,7 +113,11 @@ export function DropdownMenu({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
-      if (keyboard) anchorRef.current?.querySelector<HTMLElement>("button")?.focus();
+      if (keyboard) {
+        const anchor = anchorRef.current;
+        const trigger = anchor instanceof HTMLButtonElement ? anchor : anchor?.querySelector("button");
+        trigger?.focus({ preventScroll: true });
+      }
       onClose();
     };
     const onResize = () => onClose();
@@ -125,7 +130,9 @@ export function DropdownMenu({
   }, [open, onClose, keyboard, anchorRef]);
 
   useEffect(() => {
-    if (open && ready && keyboard) menuRef.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
+    if (open && ready && keyboard) {
+      menuRef.current?.querySelector<HTMLElement>("button:enabled, input:enabled:not([type=hidden])")?.focus();
+    }
   }, [open, ready, keyboard]);
 
   if (!mounted) return null;
@@ -146,8 +153,8 @@ export function DropdownMenu({
         className={`fixed z-menu bg-elevated border border-strong rounded-control shadow-popover ${
           padding === "none" ? "" : "p-1"
         } ${
-          exiting ? "motion-exit" : style.bottom !== undefined ? "motion-menu-up" : "motion-menu"
-        } ${className}`}
+          style.bottom !== undefined ? "motion-menu-up" : "motion-menu"
+        } ${exiting ? "motion-exit" : ""} ${className}`}
         style={{ ...style, visibility: ready ? "visible" : "hidden" }}
         onKeyDown={keyboard ? navigateMenu : undefined}
       >
@@ -162,6 +169,11 @@ export function DropdownMenu({
 /* ---- DropdownMenuItem ---- */
 
 export function navigateMenu(event: ReactKeyboardEvent<HTMLDivElement>) {
+  // Portalled submenus bubble through React. Let them and embedded form
+  // controls handle their own arrows, Home and End.
+  const target = event.target;
+  if (event.defaultPrevented || !(target instanceof Element) || !event.currentTarget.contains(target)
+    || target.closest('input, textarea, select, [contenteditable="true"]')) return;
   const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not([disabled])"));
   const at = options.indexOf(document.activeElement as HTMLButtonElement);
   const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
@@ -200,8 +212,8 @@ export function DropdownMenuItem({ onClick, danger, active, icon, reserveCheck, 
       data-state-layer={!danger ? "" : undefined}
       className={`w-full flex items-center gap-2.5 text-left px-3 py-1.5 text-body leading-5 rounded-chip transition-colors [&>svg]:shrink-0 ${
         danger
-          ? "theme-hover theme-hover-danger text-danger hover:bg-danger/10"
-          : "theme-hover text-secondary"
+          ? "theme-hover-danger text-danger hover:bg-danger/10"
+          : "text-secondary"
       } ${className}`}
     >
       {hasIcons ? <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">{icon}</span> : check}

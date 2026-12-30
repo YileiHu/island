@@ -32,10 +32,9 @@ import { diaryMonths, type DiaryDay } from "../../lib/diaryHeat";
 import { isDiaryDate } from "../../shared/diary";
 import {
   clearDiaryArchiveCache,
+  loadDiaryArchive,
   readDiaryArchive,
   readDiaryArchiveYears,
-  retainDiaryArchiveCache,
-  writeDiaryArchive,
 } from "../../lib/diaryCache";
 import type { MenuItem } from "../ContextMenu";
 import type { DiaryEntrySummary, DiaryListResult, GrowthTask, GrowthTasksPayload } from "../../shared/models";
@@ -69,7 +68,7 @@ function taskMetaLabel(task: GrowthTask): string {
   return range.start === range.end ? range.start : `${range.start} – ${range.end}`;
 }
 
-/** The index is a leaf of the unlocked book. Only opening it reads a whole year. */
+/** The index shares the open page's year with the unlocked book. */
 export default function GrowthDiaryArchive({
   active, vaultPath, currentDate, version, tasks, marks, titles, onOpenDay, onRelocate, onTrash, onOpenTask,
 }: Props) {
@@ -92,7 +91,7 @@ export default function GrowthDiaryArchive({
   const [cursor, setCursor] = useState(currentDate.slice(0, 7));
   const year = Number(cursor.slice(0, 4));
   const monthIndex = Number(cursor.slice(5)) - 1;
-  const [result, setResult] = useState<DiaryListResult | null>(null);
+  const [result, setResult] = useState<DiaryListResult | null>(() => readDiaryArchive(vaultPath, year));
   const [failedYear, setFailedYear] = useState<number | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [deletingEntry, setDeletingEntry] = useState<DiaryEntrySummary | null>(null);
@@ -117,15 +116,13 @@ export default function GrowthDiaryArchive({
   const years = [...new Set([year, Number(today.slice(0, 4)), ...knownYears])].sort((a, b) => b - a);
   const showError = failedYear === year && !archive;
   const showSkeleton = useDelayedLoading(active && !archive && !showError);
-  useEffect(() => { retainDiaryArchiveCache(vaultPath); }, [vaultPath]);
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
     setFailedYear(null);
-    window.desktop.listDiaryEntries(year)
+    loadDiaryArchive(vaultPath, year)
       .then(next => {
-        if (cancelled || !mounted.current) return;
-        writeDiaryArchive(vaultPath, year, next);
+        if (!next || cancelled || !mounted.current) return;
         setResult(next);
       })
       .catch(() => {
@@ -140,8 +137,9 @@ export default function GrowthDiaryArchive({
     [year, archive, starred, today, lang],
   );
   const month = months[monthIndex];
-  const tasksByDay = useMemo(() => tasksByDate(tasks,
-    month.days.flatMap(day => day?.entry ? [day.date] : [])), [month, tasks]);
+  const tasksByDay = useMemo(() => month.written
+    ? tasksByDate(tasks, month.days.flatMap(day => day?.entry ? [day.date] : []))
+    : new Map<string, GrowthTask[]>(), [month, tasks]);
 
   const previous = dateKey(new Date(year, monthIndex - 1, 1)).slice(0, 7);
   const next = dateKey(new Date(year, monthIndex + 1, 1)).slice(0, 7);
@@ -364,7 +362,7 @@ export default function GrowthDiaryArchive({
           ) : (
             <>
               <DiaryMonthMap key={cursor} month={month} today={today} currentDate={currentDate}
-                pending={!archive} showSkeleton={!!result || showSkeleton}
+                pending={!archive} showSkeleton={showSkeleton}
                 names={names} tasksByDay={tasksByDay} highlightStars={highlightStars}
                 opening={opening} onChoose={chooseDay} menuItems={entryMenuItems} />
               <DiaryMonthIndex months={months} selected={cursor} pending={!archive}

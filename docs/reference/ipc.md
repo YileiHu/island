@@ -49,9 +49,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 | Renderer 方法 | 通道 | 方向 | 参数 | main handler |
 |---|---|---|---|---|
-| `getNoteList` | `vault:list-brief` | renderer → main | repoId: string | ✓ |
-| `onRelationsChanged` | `objects:relations-changed` | main → renderer | callback: () => void | — |
-| `objectRelations` | `objects:relations` | renderer → main | target: ObjectTarget, rebuild: boolean | ✓ |
+| `getNoteList` | `vault:list-brief` | renderer → main | repoId: string, limit?: number | ✓ |
+| `onRelationsChanged` | `objects:relations-changed` | main → renderer | callback: (manualOnly: boolean) => void | — |
+| `objectRelations` | `objects:relations` | renderer → main | target: ObjectTarget, part: RelationPart, rebuild: boolean | ✓ |
 | `relateObjects` | `objects:relate` | renderer → main | a: string, b: string, remove: boolean | ✓ |
 | `copyObjectLink` | `objects:copy-link` | renderer → main | location: FileObjectLocation, ref?: LocalFileObjectRef | ✓ |
 | `followObjectLink` | `objects:follow-link` | renderer → main | ref: PortableFileObjectRef | ✓ |

@@ -13,6 +13,7 @@ import { useT } from "../../i18n";
 import type { AlignMode, DistributeMode } from "../../lib/canvas/geometry";
 import Button from "../Button";
 import { ToolbarGroup } from "../ToolbarControls";
+import styles from "./CanvasSurface.module.css";
 
 interface Props {
   count: number;
@@ -26,8 +27,8 @@ export default function SelectionToolbar({ count, onAlign, onDistribute, onCreat
   const canDistribute = count >= 3;
 
   return (
-    <div data-glass-surface className="canvas-multiselect absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 overflow-x-auto rounded-control border border-line/60 bg-surface p-1 shadow-popover">
-      <span className="shrink-0 px-2 text-caption tabular-nums text-[var(--accent-text)]">
+    <div data-glass-surface className={`${styles.tray} canvas-multiselect absolute bottom-4 left-1/2 z-20 max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 overflow-x-auto`}>
+      <span aria-live="polite" className="shrink-0 px-2 text-caption font-medium tabular-nums text-[var(--accent-text)]">
         {t["batch.selected"].replace("{count}", String(count))}
       </span>
       <ToolbarGroup>

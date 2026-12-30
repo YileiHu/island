@@ -327,7 +327,7 @@ function InputGallery() {
   const [focusSelect, setFocusSelect] = useState("");
 
   return (
-    <Section title="Input" note="Input / Textarea / SearchInput / NumericInput / NumberInput / TagInput；软件输入框已统一为 flat 样式。">
+    <Section title="Input" note="Input / Textarea / SearchInput / NumericInput / NumberInput / TagInput">
       <Sample name="Input · 默认 / 已填 / 禁用 / placeholder">
         <div className="grid max-w-xl gap-3">
           <Input placeholder="placeholder" value={text} onChange={(e) => setText(e.target.value)} />
@@ -475,7 +475,6 @@ function SelectGallery() {
   const [segment, setSegment] = useState<"read" | "edit">("read");
   const [chip, setChip] = useState<string | null>(null);
   const [manyChip, setManyChip] = useState<string | null>(null);
-  const [themeOption, setThemeOption] = useState(themes[0].id);
 
   return (
     <Section title="Select · SegmentedToggle · ChipTabs · ThemeOptions" note="同一族的选择控件。">
@@ -589,20 +588,10 @@ function SelectGallery() {
         </p>
       </Sample>
 
-      <Sample name="ThemeOptions · 主题网格（快捷菜单 / 设置页共用）">
-        <div className="w-[420px]">
-          <ThemeOptions
-            activeId={themeOption}
-            onSelect={setThemeOption}
-            labelFor={(th) => th.name}
-            titleFor={(th, hint) => `${th.name} · ${th.nameEn}${hint}`}
-            className="grid grid-cols-2 gap-1"
-            ariaLabel="主题选项"
-          />
+      <Sample name="ThemeOptions · 灯塔滤光匣（顶栏弹窗 / 设置页共用）">
+        <div className="w-full max-w-3xl">
+          <ThemeOptions />
         </div>
-        <p className="mt-2 text-caption text-muted">
-          主题缩略图、名称与选中标记。快捷菜单 2 列，设置页最多 3 列。
-        </p>
       </Sample>
     </Section>
   );
@@ -1228,7 +1217,7 @@ function DisplayTitleGallery() {
   return (
     <Section
       title="Display title"
-      note="DisplayTitle 只接受 S / L / XL 三档；字体（Cinzel + 思源宋体）、档位排版和字形荧光不可拆。指定位置：S = 今天海报卡 / 作品详情 / 挑战详情；L = 能力详情名字 / 日记年份；XL = 编年史年份 / 能力详情等级字标。规则见 docs/architecture/growth.md。"
+      note="DisplayTitle 只接受 S / L / XL 三档；字体（Cinzel + 思源宋体）、档位排版和字形荧光不可拆。指定位置：S = 今天海报卡 / 作品详情 / 挑战详情；L = 能力详情名字 / 日记年份；XL = 能力详情等级字标。规则见 docs/architecture/growth.md。"
     >
       <div className="grid gap-4 lg:grid-cols-2">
         <Sample
@@ -1297,7 +1286,7 @@ function DisplayTitleGallery() {
 
         <Sample
           name="Tier XL · 64 / 900 / 1.0 / 0.04em / tabular-nums"
-          description="荧光 10 / 24 · 编年史年份、能力详情等级字标"
+          description="荧光 10 / 24 · 能力详情等级字标"
         >
           <div className="space-y-4">
             <DisplayTitle
@@ -1361,9 +1350,9 @@ function DisplayTitleGallery() {
 function ShellNote() {
   return (
     <Section title="外壳专用控件（未渲染）" note="这些控件依赖工作区/标签状态，不放进独立预览。">
-      <Sample name="TabStrip / ThemeQuickMenu / ChangelogView / SplashScreen / ErrorBoundary">
+      <Sample name="TabStrip / ThemePickerButton / ChangelogView / SplashScreen / ErrorBoundary">
         <p className="text-body text-secondary">
-          外壳件只在 App 内出现：<code>TabStrip</code>、<code>ThemeQuickMenu</code>、
+          外壳件只在 App 内出现：<code>TabStrip</code>、<code>ThemePickerButton</code>、
           <code>ChangelogView</code>、<code>SplashScreen</code>、<code>ErrorBoundary</code>。
           它们不面向功能页复用，若要看真实效果请在应用外壳中查看。
         </p>

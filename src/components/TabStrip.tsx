@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
+import Badge from "./Badge";
 import Button from "./Button";
 import SortableList, { type ExternalDrop } from "./SortableList";
 import { useHorizontalWheel } from "../lib/useHorizontalWheel";
+
+const PANE_LABEL_WIDTH = 44;
 
 export interface TabStripItem {
   id: string;
@@ -18,7 +21,6 @@ interface Props {
   activeId: string | null;
   closeLabel: string;
   rightActions?: ReactNode;
-  variant?: "default" | "chrome";
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   externalDrop?: ExternalDrop;
@@ -30,7 +32,6 @@ interface Props {
 function TabContent({
   item,
   active,
-  chrome,
   closeLabel,
   onSelect,
   onClose,
@@ -38,7 +39,6 @@ function TabContent({
 }: {
   item: TabStripItem;
   active: boolean;
-  chrome: boolean;
   closeLabel: string;
   onSelect: () => void;
   onClose: () => void;
@@ -47,41 +47,30 @@ function TabContent({
   return (
     <div
       style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-      data-tab-active={active ? "true" : undefined}
-      data-active={active ? "true" : undefined}
+      data-tab-active={active}
       onContextMenu={onContextMenu}
       onAuxClick={(e) => {
         if (e.button === 1) onClose();
       }}
       data-tooltip={item.tooltip ?? item.title}
-      className={`group relative flex items-center pr-1 cursor-pointer select-none whitespace-nowrap flex-shrink-0 border transition-colors ${
-        chrome ? "h-9 w-full rounded-t-control border-b-0 text-control" : "rounded-pill h-7 text-caption"
-      } ${
-        chrome
-          ? active
-            ? "border-line/40 bg-[var(--chrome-flat)] text-primary font-semibold [&_button:first-child>svg]:text-[var(--accent-text)]"
-            : "border-transparent text-tertiary hover:text-primary hover:bg-tint/[0.05]"
-          : active
-            ? "theme-active theme-hover theme-hover-accent border-transparent font-semibold"
-            : "theme-hover border-transparent text-tertiary hover:text-primary hover:bg-tint/[0.05]"
+      className={`group relative flex h-9 w-full items-center whitespace-nowrap rounded-t-control border border-b-0 pr-1 text-control transition-colors ${
+        active
+          ? "border-[color:var(--stroke-default)] bg-[var(--chrome-flat)] text-primary font-semibold"
+          : "border-transparent text-tertiary hover:bg-tint/[0.05] hover:text-primary"
       }`}
     >
       <button
         type="button"
         aria-current={active ? "page" : undefined}
         onClick={onSelect}
-        className={`flex h-full min-w-0 flex-1 items-center gap-2 pl-3 pr-1 focus-visible:outline-offset-[-2px] [&>svg]:shrink-0 ${chrome ? "rounded-t-control" : "rounded-pill"}`}
+        className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-t-control pl-3 pr-1 focus-visible:outline-offset-[-2px]"
       >
-        {item.icon}
-        {/* Reserve the selected weight to keep neighbours still on activation. */}
-        <span className="grid min-w-0 max-w-[160px] text-left">
-          <span aria-hidden className="invisible col-start-1 row-start-1 min-w-0 truncate font-semibold">
-            {item.title}
-          </span>
-          <span className="col-start-1 row-start-1 min-w-0 truncate">{item.title}</span>
+        <span className={`relative shrink-0 ${active ? "text-[var(--accent-text)]" : ""}`}>
+          {item.icon}
+          {item.pending && <span aria-hidden className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-accent ring-1 ring-surface" />}
         </span>
-        {item.pending && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />}
-        {item.paneLabel && <span className="ml-auto shrink-0 text-caption font-medium text-secondary">{item.paneLabel}</span>}
+        <span className="min-w-0 flex-1 truncate text-left">{item.title}</span>
+        {item.paneLabel && <Badge className="shrink-0 font-medium">{item.paneLabel}</Badge>}
       </button>
       <Button
         variant="ghost"
@@ -116,14 +105,12 @@ export default function TabStrip({
   activeId,
   closeLabel,
   rightActions,
-  variant = "default",
   onSelect,
   onClose,
   onReorder,
   externalDrop,
   onTabContextMenu,
 }: Props) {
-  const chrome = variant === "chrome";
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const wheelRef = useHorizontalWheel<HTMLDivElement>();
   const setScrollEl = useCallback(
@@ -135,6 +122,12 @@ export default function TabStrip({
   );
   // Which edges are clipped, for the fade hints
   const [overflow, setOverflow] = useState({ left: false, right: false });
+  // Share the available rail after reserving the two pane badges. The rest
+  // of the tabs should only start scrolling once their titles hit the minimum.
+  const activeIndex = items.findIndex(item => item.id === activeId);
+  const paneSlots: number[] = [];
+  items.forEach((item, index) => { if (item.paneLabel) paneSlots.push(index); });
+  const titleWidth = `(100cqw + 2px - ${paneSlots.length * PANE_LABEL_WIDTH}px) / ${Math.max(1, items.length)} - 2px`;
 
   const updateOverflow = () => {
     const el = scrollRef.current;
@@ -144,7 +137,8 @@ export default function TabStrip({
     setOverflow((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
   };
 
-  // Keep the selected tab in view when the window narrows or tabs reorder.
+  // Changing the other split slot can shift this tab without changing the
+  // number of badges. Title edits and save indicators never change geometry.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -156,39 +150,32 @@ export default function TabStrip({
     const observer = new ResizeObserver(reveal);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [activeId, items]);
+  }, [activeIndex, items.length, paneSlots[0], paneSlots[1]]);
 
   return (
-    <div
-      className={
-        variant === "chrome"
-          ? "h-full flex-1 min-w-0 flex items-stretch"
-          : "h-9 flex-shrink-0 flex items-stretch border-b border-[color:var(--stroke-default)] bg-surface"
-      }
-    >
-      <div className="relative flex-1 min-w-0 flex">
+    <div className="flex h-full min-w-0 flex-1 items-stretch">
+      <div className="relative isolate flex-1 min-w-0 flex">
         <div
           ref={setScrollEl}
           onScroll={updateOverflow}
-          className={`flex-1 flex px-2 scroll-px-5 overflow-x-auto scrollbar-none ${chrome ? "items-end [container-type:inline-size]" : "items-center"}`}
+          className="flex flex-1 items-end overflow-x-auto px-2 scroll-px-5 scrollbar-none [container-type:inline-size]"
         >
-          <SortableList
+          {items.length > 0 && <SortableList
             externalDrop={externalDrop}
             direction="horizontal"
             interactiveChildren
-            overlayShape={chrome ? "row" : "pill"}
             overlayClassName="flex items-center gap-2 pl-3 pr-2 h-8 text-control whitespace-nowrap"
             dropAnimation={false}
-            className={chrome ? "items-end gap-0.5" : "items-center gap-1"}
+            className="items-end gap-0.5"
             items={items}
             itemId={(item) => item.id}
             onReorder={(from, to) => onReorder(items[from].id, to)}
             renderItem={(item) => (
-              <div className="motion-fade transition-[width] duration-base" style={chrome ? { width: `clamp(120px, calc((100cqw + 2px) / ${items.length} - 2px), 200px)` } : undefined}>
+              <div className="motion-fade"
+                style={{ width: `calc(clamp(120px, ${titleWidth}, 200px) + ${item.paneLabel ? PANE_LABEL_WIDTH : 0}px)` }}>
                 <TabContent
                   item={item}
                   active={item.id === activeId}
-                  chrome={chrome}
                   closeLabel={closeLabel}
                   onSelect={() => onSelect(item.id)}
                   onClose={() => onClose(item.id)}
@@ -204,18 +191,20 @@ export default function TabStrip({
               </div>
             )}
             renderOverlay={(item) => <TabOverlayContent item={item} />}
-          />
+          />}
         </div>
         {overflow.left && <div className="tab-fade-left" />}
         {overflow.right && <div className="tab-fade-right" />}
       </div>
-      {/* Right-side actions: always visible, even with no open tabs */}
+      {/* The plate starts at the scroll edge. Its first 40px stay draggable. */}
       {rightActions && (
-        <div
-          className={`flex items-center flex-shrink-0 pr-1.5 ${chrome ? "ml-10" : "ml-6"}`}
-          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-        >
-          {rightActions}
+        <div data-title-actions="" className="relative isolate flex shrink-0 pl-10">
+          <div
+            className="flex items-center gap-2 pr-1.5"
+            style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+          >
+            {rightActions}
+          </div>
         </div>
       )}
     </div>

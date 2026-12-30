@@ -1,0 +1,138 @@
+/* Import directly in TSX. Cross-file composes inserts these rules after
+   Vite rewrites texture URLs and can override them with unresolved paths. */
+.materials {
+  --grain: 1;
+  --glint: light-dark(rgb(var(--c-elevated)), rgb(var(--c-tint)));
+  /* The clasp, pen clip and binding studs reflect the same light. */
+  --metal: color-mix(in srgb, var(--accent-2) 43%, light-dark(rgb(var(--c-strong)), rgb(var(--c-tertiary))));
+  --foil: color-mix(in srgb, var(--metal) 40%, var(--glint));
+  /* Both bindings use the same dyed cloth, thread and grazing light. */
+  --cloth: color-mix(in srgb, var(--accent) 58%, rgb(var(--c-overlay)));
+  --thread: color-mix(in srgb, var(--foil) 50%, transparent);
+  --satin: color-mix(in srgb, var(--glint) calc(15% * var(--grain)), transparent);
+  /* Seal case, survey instrument and writing board share the same fittings. */
+  --aged: color-mix(in srgb, var(--metal) 71%, rgb(var(--c-overlay)));
+  /* Keep the full rim inside each background tile, even with an offset glint. */
+  --stud: radial-gradient(circle closest-side at 48% 46%, var(--glint) 11%, var(--foil) 29%,
+    var(--metal) 52%, var(--aged) 77%, var(--thread) 88%, transparent 98%);
+  --brass: linear-gradient(var(--metal), var(--glint) 24%, var(--foil) 40%,
+    var(--metal) 62%, var(--aged) 84%, var(--metal));
+  --walnut: url("./growth/assets/task-walnut.webp") center / 420px auto;
+  /* Neutral relief tiles come from tools/desk-materials/generate.mjs.
+     Keep the palette, light direction and ink strength here. */
+  --dither: url("./growth/assets/desk-grain.webp");
+  --leather-grain: var(--dither),
+    repeating-linear-gradient(103deg, transparent 0 1px, rgb(var(--c-overlay) / .13) 1px 2px, transparent 2px 5px);
+  --weave: url("./growth/assets/desk-weave.webp") 0 0 / 228px 228px;
+  --linen: url("./growth/assets/desk-linen-light.webp");
+  --cotton: url("./growth/assets/task-paper.webp");
+  /* A narrow contact line anchors each cover. Only the soft outer shadow
+     travels away from the window, down and to the right. */
+  --desk-contact:
+    0 1px 1px 0.5px rgb(var(--c-overlay) / 0.48),
+    2px 3px 4px -1px light-dark(rgb(var(--c-overlay) / .38), rgb(var(--c-overlay) / .62)),
+    5px 8px 12px -6px rgb(var(--c-overlay) / calc(.24 * var(--grain)));
+  /* The season board and the portalled case share the same window.
+     Keep a contact shadow in soft mode and fade the longer shadows first. */
+  --contact: light-dark(rgb(var(--c-overlay) / calc(.18 + .13 * var(--grain))),
+    rgb(var(--c-overlay) / calc(.34 + .24 * var(--grain))));
+  --cast: light-dark(rgb(var(--c-overlay) / calc(.25 * var(--grain))),
+    rgb(var(--c-overlay) / calc(.48 * var(--grain))));
+  --diffuse: light-dark(rgb(var(--c-overlay) / calc(.18 * var(--grain))),
+    rgb(var(--c-overlay) / calc(.38 * var(--grain))));
+  --paper-edge: inset 1px 1px 1px var(--satin), inset -1px -1px 1px rgb(var(--c-overlay) / .1);
+  --paper-shadow: var(--paper-edge), 0 1px 2px var(--contact),
+    1.5px 3px 5px -2px var(--cast), 3px 6px 11px -5px var(--diffuse);
+  /* One continuous change in tone across each material. The fibres break
+     up shallow gradients, especially on the darker papers. */
+  --daylight: color-mix(in srgb, var(--glint) 85%, var(--accent-2));
+  --paper-light: linear-gradient(128deg,
+    color-mix(in srgb, var(--daylight) calc(4.5% * var(--grain)), transparent),
+    rgb(var(--c-overlay) / calc(.045 * var(--grain))));
+  --cover-light: linear-gradient(128deg, var(--satin), transparent 46%, rgb(var(--c-overlay) / .22));
+  --cloth-weave: repeating-linear-gradient(38deg, transparent 0 2px,
+    rgb(var(--c-overlay) / calc(0.14 * var(--grain))) 2px 3px);
+}
+
+/* Keep the cloth and its shadow fixed behind and above the objects. */
+.desk {
+  isolation: isolate;
+  background-color: color-mix(in srgb, rgb(var(--c-base)) 76%, rgb(var(--c-overlay)));
+  background-image: linear-gradient(128deg,
+    light-dark(rgb(var(--c-elevated) / .36), rgb(var(--c-tint) / .075)),
+    rgb(var(--accent-2-rgb) / .09) 46%, rgb(var(--c-overlay) / .22));
+}
+
+:global([data-mode="dark"]) .materials {
+  --linen: url("./growth/assets/desk-linen-dark.webp");
+  --cotton: url("./growth/assets/desk-fibre.webp");
+}
+
+.desk::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--linen) 0 0 / 272px 520px;
+  box-shadow: inset 0 3px 12px -5px rgb(var(--c-overlay) / 0.32);
+  opacity: calc(0.56 * var(--grain));
+}
+
+@media (forced-colors: none) {
+  /* Only the leaves cast a shadow. Keep it fixed to the window when the
+     book moves and let its tips fade out beyond the edge of the drawing. */
+  :global(html:not([data-decoration="off"])) .desk::after {
+    content: "";
+    position: absolute;
+    top: -14px;
+    left: -12px;
+    z-index: 4;
+    width: min(40%, 420px);
+    pointer-events: none;
+    opacity: calc(var(--grain) * var(--shade, .15));
+    aspect-ratio: 380 / 256;
+    /* The 24px overscan on each edge is part of the baked blur. */
+    background: url("./growth/assets/desk-window.webp") center / calc(100% * 428 / 380) auto no-repeat;
+  }
+
+  :global([data-mode="dark"]) .desk { --shade: .28; }
+}
+
+/* A single, unblended layer for each sheet. */
+.stock {
+  --stock: color-mix(in srgb, light-dark(rgb(var(--c-surface)), rgb(var(--c-elevated))) 96%, var(--paper-dye, var(--accent-2)));
+  --leaf-edge: color-mix(in srgb, var(--stock) 90%, light-dark(rgb(var(--c-overlay)), var(--glint)));
+  isolation: isolate;
+  background-color: var(--stock);
+}
+
+.stock::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--cotton) right top / 400px 400px;
+  opacity: calc(var(--fiber, 0.53) * var(--grain));
+}
+
+:global([data-decoration="soft"]) .materials {
+  --grain: 0.45;
+  --weave: url("./growth/assets/desk-weave-soft.webp") 0 0 / 228px 228px;
+}
+
+:global([data-decoration="off"]) .materials { --grain: 0; }
+
+:global([data-decoration="off"]) .desk {
+  background: rgb(var(--c-base));
+}
+
+:global([data-decoration="off"]) .stock::before,
+:global([data-decoration="off"]) .desk::before {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .desk::before, .stock::before { display: none; }
+}

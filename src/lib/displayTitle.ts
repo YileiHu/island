@@ -22,7 +22,7 @@ interface DisplayTitleTierSpec {
  * - `s`  — 20px card title: Today's season card, artifact / challenge headers
  * - `l`  — 32px main title: capability name and separator,
  *          diary year
- * - `xl` — 64px page anchor: chronicle year, capability hero grade letter
+ * - `xl` — 64px page anchor: capability hero grade letter
  * Glow radii grow sublinearly with the tier, and XL drops the wide halo's
  * opacity so a 64px glyph doesn't sit inside a coloured cloud.
  */

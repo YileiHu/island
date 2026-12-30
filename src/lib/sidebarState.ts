@@ -40,19 +40,35 @@ export function sidebarRow(button: HTMLElement | null): HTMLElement | null {
   return button?.closest<HTMLElement>("[data-nav-row]") ?? button;
 }
 
-
-type SidebarAction = "expand" | "collapse" | "expandLibraries" | "collapseLibraries" | "resetWidth";
-const actions = new Set<(action: SidebarAction) => void>();
-
-export function changeSidebar(action: SidebarAction) {
-  actions.forEach(handle => handle(action));
+/** Reveal only within this index. Return false while the grid still clips the row. */
+export function revealSidebarRow(row: HTMLElement, scroller: HTMLElement, clipBottom = Infinity) {
+  const margin = 8;
+  const view = scroller.getBoundingClientRect();
+  const box = row.getBoundingClientRect();
+  const top = view.top + margin;
+  const bottom = view.bottom - margin;
+  const visibleBottom = Math.min(clipBottom, box.bottom);
+  if (box.top < top) scroller.scrollBy({ top: box.top - top });
+  else if (visibleBottom > bottom) scroller.scrollBy({ top: visibleBottom - bottom });
+  return box.bottom <= clipBottom;
 }
 
-export function useSidebarAction(handle: (action: SidebarAction) => void) {
+export type SidebarSectionId = "growth" | "library" | "notes";
+type SidebarAction = "expand" | "collapse" | "resetWidth";
+type SidebarListener = (action: SidebarAction, target?: SidebarSectionId) => void;
+const actions = new Set<SidebarListener>();
+
+export function changeSidebar(action: SidebarAction, target?: SidebarSectionId) {
+  actions.forEach(handle => handle(action, target));
+}
+
+export function useSidebarAction(handle: SidebarListener, section?: SidebarSectionId) {
   const run = useEffectEvent(handle);
   useEffect(() => {
-    const listener = (action: SidebarAction) => run(action);
+    const listener: SidebarListener = (action, target) => {
+      if (!target || section === target) run(action, target);
+    };
     actions.add(listener);
     return () => { actions.delete(listener); };
-  }, []);
+  }, [section]);
 }

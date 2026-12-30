@@ -13,7 +13,6 @@ import {
   type ShortcutAction,
 } from "../../shared/shortcuts";
 import Button from "../Button";
-import { CONTROL_CLASSES } from "../Input";
 import { SectionHeader, SettingRow, Toggle } from "./controls";
 import type { GlobalShortcutStatus } from "../../shared/models";
 
@@ -41,10 +40,14 @@ function ShortcutRecorder({
   };
 
   return (
-    <div className="flex flex-col items-end gap-1">
-      <button
+    <div className="flex min-w-0 flex-col items-end gap-1">
+      <Button
         ref={buttonRef}
         type="button"
+        variant="ghost"
+        size="xs"
+        active={recording}
+        aria-pressed={recording}
         onClick={() => {
           setError(null);
           setRecording(true);
@@ -80,14 +83,12 @@ function ShortcutRecorder({
           onChange(combo);
           stopRecording();
         }}
-        data-tooltip={t["settings.shortcutRecording"]}
+        title={t["settings.shortcutRecording"]}
         data-shortcut-recorder=""
-        className={`${CONTROL_CLASSES} min-w-[150px] flex items-center justify-center gap-1 ${
-          recording ? "accent-ring border-[var(--accent)]" : ""
-        }`}
+        className="min-h-10 min-w-[min(100%,150px)] max-w-full flex-wrap"
       >
         {recording ? (
-          <span className="text-caption text-muted">{t["settings.shortcutRecording"]}</span>
+          t["settings.shortcutRecording"]
         ) : (
           formatShortcut(value).map((part, index) => (
             <span key={`${part}-${index}`} className="flex items-center gap-1">
@@ -98,9 +99,9 @@ function ShortcutRecorder({
             </span>
           ))
         )}
-      </button>
+      </Button>
       {error && (
-        <span className="text-caption text-danger max-w-[220px] text-right leading-snug">
+        <span role="alert" className="text-caption text-danger max-w-[220px] text-right leading-snug">
           {error === "conflict"
             ? t["settings.shortcutConflict"].replace("{name}", otherLabel)
             : t["settings.shortcutReserved"]}
@@ -194,7 +195,7 @@ export default function ShortcutsSection() {
 
       <div className="space-y-3">
         <SettingRow label={t["global.shift"]} description={t["global.shiftHint"]}>
-          <Toggle checked={values.double_shift_search} onChange={value => set("double_shift_search", value)} />
+          <Toggle ariaLabel={t["global.shift"]} checked={values.double_shift_search} onChange={value => set("double_shift_search", value)} />
         </SettingRow>
         {rows.map(({ action, label, description }) => {
           return (

@@ -15,7 +15,7 @@ interface SettingProps {
 function SettingLabel({ label, description }: Pick<SettingProps, "label" | "description">) {
   return (
     <div className="min-w-0">
-      <div className="text-body font-medium text-primary">{label}</div>
+      <div className="break-words text-body font-medium text-primary transition-colors group-focus-within/setting:text-[var(--accent-text)]">{label}</div>
       {description && <p className="mt-1 text-control leading-relaxed text-tertiary">{description}</p>}
     </div>
   );
@@ -23,18 +23,19 @@ function SettingLabel({ label, description }: Pick<SettingProps, "label" | "desc
 
 export function SettingRow({ label, description, children }: SettingProps) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-2">
-      <div className="min-w-0 flex-[1_1_14rem]">
+    <div role="group" aria-label={typeof label === "string" ? label : undefined}
+      className="group/setting flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2">
+      <div className="min-w-0 flex-[1_1_12rem]">
         <SettingLabel label={label} description={description} />
       </div>
-      <div className="max-w-full shrink-0">{children}</div>
+      <div className="max-w-full shrink-0 [&>*]:max-w-full">{children}</div>
     </div>
   );
 }
 
 export function SettingBlock({ label, description, children }: SettingProps) {
   return (
-    <div className="space-y-3 py-2">
+    <div className="group/setting space-y-3 py-2">
       <SettingLabel label={label} description={description} />
       <div>{children}</div>
     </div>
@@ -133,7 +134,7 @@ export function Toggle({
       } ${disabled ? "opacity-40 cursor-not-allowed" : ""}`}
     >
       <span
-        className={`switch-thumb h-4 w-4 flex-shrink-0 rounded-full transition-transform duration-base ease-spring ${
+        className={`switch-thumb h-4 w-4 flex-shrink-0 rounded-full ${
           checked ? "translate-x-4" : "translate-x-0"
         }`}
       />
@@ -156,6 +157,7 @@ export function Select({
 }) {
   return (
     <SelectButton
+      keyboard
       value={value}
       options={options}
       onChange={onChange}
@@ -209,23 +211,22 @@ export function SectionHeader({ title, description, count, actions }: {
   title: string; description?: string; count?: ReactNode; actions?: ReactNode;
 }) {
   return (
-    <div className="mb-6">
-      <div className="flex min-w-0 items-center gap-3 text-[var(--accent-text)]">
-        <ChapterMark />
-        <h2
-          className="min-w-0 break-words text-2xl font-semibold leading-tight tracking-[0.02em] text-primary"
-          style={{ fontFamily: "var(--font-display)" }}
-        >
-          {title}
-        </h2>
-        {count != null && <span className="shrink-0 text-caption tabular-nums text-tertiary">{count}</span>}
-        <span className="min-w-8 flex-1">
+    <header className="mb-4">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <ChapterMark />
+          <h2 className="min-w-0 break-words text-[clamp(19px,2.4cqw,24px)] font-semibold leading-tight tracking-[0.03em] text-primary [font-family:var(--font-display)]">
+            {title}
+          </h2>
+          {count != null && <span className="shrink-0 text-caption tabular-nums text-tertiary">{count}</span>}
+        </div>
+        <span className="flex min-w-8 flex-1">
           <DiamondRule mirror />
         </span>
-        {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
+        {actions && <div className="ml-auto flex max-w-full items-center gap-1">{actions}</div>}
       </div>
-      {description && <p className="mt-3 max-w-prose text-body leading-relaxed text-tertiary">{description}</p>}
-    </div>
+      {description && <p className="mt-2 max-w-prose text-body leading-relaxed text-secondary">{description}</p>}
+    </header>
   );
 }
 

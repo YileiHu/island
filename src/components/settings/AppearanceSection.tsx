@@ -1,54 +1,19 @@
 import { useT } from "../../i18n";
 import { useSettings } from "../../lib/settings";
-import { useTheme } from "../../theme/ThemeProvider";
 import ThemeOptions from "../ThemeOptions";
 import { SectionHeader, Select, SettingBlock, SettingRow, Slider, Toggle } from "./controls";
 import NoteColors from "./NoteColors";
 
 export default function AppearanceSection() {
-  const { t, lang } = useT();
+  const { t } = useT();
   const { values, set } = useSettings();
-  const { theme, themeId, setTheme, mode, setMode, resolvedMode, pinned } = useTheme();
-
-  const pinnedHint = t[resolvedMode === "dark" ? "settings.themeLockedDark" : "settings.themeLockedLight"];
 
   return (
     <section>
-      <SectionHeader title={t["settings.appearance"]} description={t["settings.appearanceDesc"]} />
-
-      <div className="space-y-3">
-        <SettingRow
-          label={t["settings.colorMode"]}
-          description={pinned ? pinnedHint : t["settings.colorModeDesc"]}
-        >
-          <Select
-            value={pinned ? resolvedMode : mode}
-            disabled={pinned}
-            options={[
-              { value: "dark", label: t["settings.modeDark"] },
-              { value: "light", label: t["settings.modeLight"] },
-              { value: "system", label: t["settings.modeSystem"] },
-            ]}
-            onChange={(v) => setMode(v as "dark" | "light" | "system")}
-          />
-        </SettingRow>
-
-        <SettingBlock label={(
-          <span className="flex flex-wrap items-baseline justify-between gap-2">
-            {t["settings.themeGrid"]}
-            <span className="text-control text-[var(--accent-text)]">{lang === "zh" ? theme.name : theme.nameEn}</span>
-          </span>
-        )}>
-          <ThemeOptions
-            activeId={themeId}
-            onSelect={setTheme}
-            labelFor={(th) => lang === "zh" ? th.name : th.nameEn}
-            titleFor={(th, hint) => `${th.name} · ${th.nameEn}${hint}`}
-            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(148px,30%)),1fr))] gap-1.5"
-            ariaLabel={t["settings.themeGrid"]}
-          />
-        </SettingBlock>
-      </div>
+      <SectionHeader title={t["settings.appearance"]} />
+      <SettingBlock label={t["settings.themeCase"]} description={t["settings.appearanceDesc"]}>
+        <ThemeOptions />
+      </SettingBlock>
 
       <div className="mt-10">
         <SectionHeader title={t["settings.visualEffects"]} />
@@ -79,7 +44,7 @@ export default function AppearanceSection() {
         </SettingRow>
 
         <SettingRow label={t["settings.transparency"]} description={t["settings.transparencyDesc"]}>
-          <Toggle checked={values.transparency_effects} onChange={(v) => set("transparency_effects", v)} />
+          <Toggle ariaLabel={t["settings.transparency"]} checked={values.transparency_effects} onChange={(v) => set("transparency_effects", v)} />
         </SettingRow>
       </div>
 
@@ -98,6 +63,7 @@ export default function AppearanceSection() {
 
         <SettingRow label={t["settings.fontSize"]} description={t["settings.fontSizeDesc"]}>
           <Slider
+            ariaLabel={t["settings.fontSize"]}
             value={values.content_font_size}
             min={12}
             max={20}
@@ -109,6 +75,7 @@ export default function AppearanceSection() {
 
         <SettingRow label={t["settings.lineHeight"]} description={t["settings.lineHeightDesc"]}>
           <Slider
+            ariaLabel={t["settings.lineHeight"]}
             value={values.content_line_height}
             min={1.4}
             max={2}
@@ -120,6 +87,7 @@ export default function AppearanceSection() {
 
         <SettingRow label={t["settings.contentWidth"]} description={t["settings.contentWidthDesc"]}>
           <Slider
+            ariaLabel={t["settings.contentWidth"]}
             value={values.content_width}
             min={560}
             max={1000}
@@ -130,7 +98,7 @@ export default function AppearanceSection() {
         </SettingRow>
 
         <SettingRow label={t["settings.showFrontmatter"]} description={t["settings.showFrontmatterDesc"]}>
-          <Toggle checked={values.show_frontmatter} onChange={(v) => set("show_frontmatter", v)} />
+          <Toggle ariaLabel={t["settings.showFrontmatter"]} checked={values.show_frontmatter} onChange={(v) => set("show_frontmatter", v)} />
         </SettingRow>
       </div>
 

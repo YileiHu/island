@@ -1,27 +1,22 @@
-import { useChronicleTimeline } from "./useChronicleTimeline";
 import { useDelayedLoading } from "../../lib/useTidePhase";
 import { AnimatedValuesActive } from "../../lib/useAnimatedValues";
-import { useSectionEntrance } from "../../lib/useSectionEntrance";
-import { seasonCapabilities } from "../../lib/objectViews";
+import { animateViewEntrance } from "../../lib/motion";
 import { useObjectActions } from "../../lib/useObjectActions";
 import Breadcrumbs from "../Breadcrumbs";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Sprout } from "lucide-react";
-import { ToolbarCreateButton, ToolbarGroup } from "../ToolbarControls";
+import { ToolbarGroup } from "../ToolbarControls";
 import { SkeletonRows } from "../Skeleton";
 import EmptyState from "../EmptyState";
 import RetryNotice from "../RetryNotice";
 import { useToolbar, useToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useT } from "../../i18n";
-import type { DiaryEntrySummary } from "../../shared/models";
 import { capabilityPalette } from "../../lib/growth";
-import { useDiaryVault } from "../../lib/diaryVault";
-import GrowthBoard from "./GrowthBoard";
 import GrowthChallengeBoard from "./GrowthChallengeBoard";
 import GrowthTodayView from "./GrowthTodayView";
-import GrowthChronicleView from "./GrowthChronicleView";
 import { GROWTH_VIEW_META } from "../../lib/growthViewMeta";
 import { useGrowth } from "./GrowthProvider";
+import desk from "../Desk.module.css";
 
 interface Props {
   active: boolean;
@@ -29,22 +24,9 @@ interface Props {
 
 // Keep subscriptions outside the contributing views. A docked block toolbar
 // registers fresh JSX on render, so rerendering its editor here would loop.
-function GrowthToolbar({ view, capabilitiesEmpty, seasonsEmpty, openNew }: {
-  view: keyof typeof GROWTH_VIEW_META;
-  capabilitiesEmpty: boolean;
-  seasonsEmpty: boolean;
-  openNew: () => void;
-}) {
+function GrowthToolbar({ view }: { view: keyof typeof GROWTH_VIEW_META }) {
   const { t } = useT();
-  // The challenges view owns its own actions (season picker / edit season /
-  // add challenge / add work) and registers them under a side key; the module
-  // toolbar merges them in.
   const challengeActions = useToolbar("growth:challenge-actions");
-  // The capability board registers its filters and count the same way.
-  const capabilityActions = useToolbar("growth:capability-actions");
-  // The chronicle page owns the year filter plus the add-moment / edit-summary
-  // actions for the selected year.
-  const chronicleActions = useToolbar("growth:chronicle-actions");
   // The embedded diary contributes its save status, insert action and mode
   // switch. The journal owns the book and task drawer.
   const todayActions = useToolbar("growth:today-actions");
@@ -53,10 +35,7 @@ function GrowthToolbar({ view, capabilitiesEmpty, seasonsEmpty, openNew }: {
   const ViewIcon = GROWTH_VIEW_META[view].icon;
   const viewLabelKey = GROWTH_VIEW_META[view].labelKey;
   const toolbar = useMemo(() => {
-    const current = view === "challenges" ? (seasonsEmpty ? null : challengeActions)
-      : view === "chronicle" ? chronicleActions
-      : view === "capabilities" ? (capabilitiesEmpty ? null : capabilityActions)
-      : diaryEditorActions;
+    const current = view === "challenges" ? challengeActions : diaryEditorActions;
     return {
       title: <Breadcrumbs icon={ViewIcon} parents={[]} current={t[viewLabelKey]} />,
       subtitle: current?.subtitle,
@@ -73,16 +52,11 @@ function GrowthToolbar({ view, capabilitiesEmpty, seasonsEmpty, openNew }: {
           {current?.trailing}
           {todayActions.trailing}
         </>
-      ) : view === "capabilities" ? (
-        <>
-          {current?.trailing}
-          <ToolbarCreateButton label={t["growth.newCapability"]} onClick={openNew} />
-        </>
       ) : current?.trailing,
     };
   }, [
-    t, view, ViewIcon, viewLabelKey, openNew, challengeActions, capabilityActions,
-    chronicleActions, todayActions, diaryEditorActions, capabilitiesEmpty, seasonsEmpty,
+    t, view, ViewIcon, viewLabelKey, challengeActions,
+    todayActions, diaryEditorActions,
   ]);
   useToolbarContribution("module:growth", toolbar);
   return null;
@@ -90,140 +64,107 @@ function GrowthToolbar({ view, capabilitiesEmpty, seasonsEmpty, openNew }: {
 
 export default function GrowthView({ active }: Props) {
   const { t } = useT();
-  const diary = useDiaryVault();
   const {
-    snapshot: data, tasks, openDiary,
-    records: { openChallenge, openCapability, openArtifact, openTask, openSeason },
+    snapshot: data, tasks,
+    records: { openChallenge, openArtifact, openTask },
   } = useObjectActions();
   const { capabilities = [], challenges = [], artifacts = [], domains = [], seasons = [] } = data ?? {};
   const {
     loaded, loadFailed, bump, retry,
     openNewArtifact, openNewTask, handleTaskToggled,
-    setDeletingTask, setEvidenceTarget, setCapabilityModal, editChallenge, editArtifact, setReviewTarget,
-    setResolveTarget, filterDomainId, setFilterDomainId, setDeletingArtifact, setDeletingCapability,
-    setDomainModalOpen, version, currentSeason, view, challengeFocus, setChallengeFocus,
+    setDeletingTask, editChallenge, editArtifact,
+    setResolveTarget, setDeletingArtifact, view, challengeFocus, setChallengeFocus,
   } = useGrowth();
 
-  const diaryVaultPath = diary.vaultPath;
-  const diaryLocked = diary.locked;
-  const diaryReady = diary.diaryReady;
-  const pane = useSectionEntrance(active && loaded, Object.keys(GROWTH_VIEW_META).indexOf(view));
-  const timeline = useChronicleTimeline(active && loaded && !!data, view === "chronicle", version);
-  const showSkeleton = useDelayedLoading(active && !loaded);
-  // Only a readable or locked diary has a usable path for chronicle reads.
-  const diaryPassPath = diaryReady || diaryLocked ? diaryVaultPath : "";
+  // The journal keeps one editor and one drawer after its first visit.
+  // Hiding the book must not suspend the vault lock or save effects.
+  const journalActive = active && view === "today" && loaded && !!data;
+  const [visitedJournal, setVisitedJournal] = useState(false);
+  useEffect(() => {
+    if (journalActive) setVisitedJournal(true);
+  }, [journalActive]);
 
-  const openDiaryEntry = useCallback((entry: DiaryEntrySummary) => {
-    if (!diaryReady) return;
-    void openDiary(diaryVaultPath, entry);
-  }, [diaryReady, diaryVaultPath, openDiary]);
+  const pane = useRef<HTMLDivElement>(null);
+  const previous = useRef(active ? view : null);
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = active ? view : null;
+    if (!active || before === view || !pane.current || document.hidden) return;
+    // Follow the order of the two destinations on a single horizontal axis.
+    return animateViewEntrance(pane.current, view === "today" ? -16 : 16, 0, 0.76,
+      { duration: "slow", easing: "in-out" });
+  }, [active, view]);
+  // Only the incoming page animates this wrapper. Child effects can wait
+  // for the actual finish without a timer or another render of the desk.
+  const waitForEntrance = useCallback(async () => {
+    const slide = pane.current?.getAnimations()[0];
+    if (slide) await slide.finished.catch(() => {}); // Interrupted or motion disabled
+  }, []);
+  const showSkeleton = useDelayedLoading(active && !loaded);
 
   const capabilityColors = useMemo(
     () => capabilityPalette(domains, capabilities),
     [domains, capabilities],
   );
-  const seasonCapabilityIds = useMemo(() => seasonCapabilities(challenges, currentSeason?.id),
-    [challenges, currentSeason]);
-  const annualNotes = data?.annualNotes ?? [];
-  const chronicleEntries = data?.chronicleEntries ?? [];
-
-  const openNew = useCallback(() => {
-    setCapabilityModal({ open: true, capability: null });
-  }, []);
-
-  // Empty pages already carry their create CTA inside the guide; the toolbar
-  // entries would only duplicate it, so they stay hidden until there is data.
-  const capabilitiesEmpty = loaded && data !== null && capabilities.length === 0;
-  const seasonsEmpty = loaded && data !== null && seasons.length === 0;
 
   return (
     <AnimatedValuesActive value={active}>
-      <GrowthToolbar view={view} capabilitiesEmpty={capabilitiesEmpty} seasonsEmpty={seasonsEmpty} openNew={openNew} />
-      <div className="relative flex h-full">
-        <div ref={pane} key={view} aria-busy={!loaded} className={`flex min-h-0 min-w-0 flex-1 flex-col ${active && loaded ? "motion-page" : ""}`}>
-          {loadFailed && data && (
-            <RetryNotice variant="soft" message={t["growth.refreshFailed"]} onRetry={bump} />
-          )}
-          {!loaded ? (
-            showSkeleton && <SkeletonRows count={7} className="p-2" />
-          ) : !data ? (
-            <EmptyState
-              size="module"
-              fill
-              icon={<Sprout size={32} className="text-faint" />}
-              title={t["nav.growth"]}
-              description={t["growth.loadFailed"]}
-              cta={{ label: t["vault.retry"], onClick: retry }}
-            />
-          ) : view === "today" ? (
-            <GrowthTodayView
-              active={active}
-              tasks={tasks}
-              domains={domains}
-              capabilities={capabilities}
-              capabilityColors={capabilityColors}
-              seasons={seasons}
-              onOpenTask={openTask}
-              onNewTask={openNewTask}
-              onDeleteTask={setDeletingTask}
-              onTaskToggled={handleTaskToggled}
-              onChanged={bump}
-            />
-          ) : view === "challenges" ? (
-            <GrowthChallengeBoard
-              seasons={seasons}
-              challenges={challenges}
-              artifacts={artifacts}
-              selectedSeasonId={challengeFocus}
-              onSelectSeason={setChallengeFocus}
-              onChanged={bump}
-              onOpenChallenge={openChallenge}
-              onEditChallenge={editChallenge}
-              onResolve={setResolveTarget}
-              onOpenArtifact={openArtifact}
-              onEditArtifact={editArtifact}
-              onNewArtifact={openNewArtifact}
-              onDeleteArtifact={setDeletingArtifact}
-            />
-          ) : view === "chronicle" ? (
-            <GrowthChronicleView
-              timeline={timeline}
-              version={version}
-              seasons={seasons}
-              challenges={challenges}
-              artifacts={artifacts}
-              annualNotes={annualNotes}
-              chronicleEntries={chronicleEntries}
-              domains={domains}
-              capabilities={capabilities}
-              tasks={tasks}
-              onOpenSeason={openSeason}
-              onOpenArtifact={openArtifact}
-              onDeleteArtifact={setDeletingArtifact}
-              onChanged={bump}
-              diaryReady={diaryReady}
-              diaryLocked={diaryLocked}
-              diaryVaultPath={diaryPassPath}
-              onOpenDiaryEntry={openDiaryEntry}
-            />
-          ) : (
-            <GrowthBoard
-              domains={domains}
-              capabilities={capabilities}
-              seasonCapabilityIds={seasonCapabilityIds}
-              filterDomainId={filterDomainId}
-              onFilterDomain={setFilterDomainId}
-              onEditDomains={() => setDomainModalOpen(true)}
-              onOpen={openCapability}
-              onNew={openNew}
-              onEditCapability={(capability) => setCapabilityModal({ open: true, capability })}
-              onReviewCapability={setReviewTarget}
-              onAddEvidence={setEvidenceTarget}
-              onNewTask={(capability) => openNewTask({ capabilityId: capability.id })}
-              onDeleteCapability={setDeletingCapability}
-            />
-          )}
-        </div>
+      <GrowthToolbar view={view} />
+      <div aria-busy={!loaded} className="relative flex h-full min-w-0 flex-col">
+        {loadFailed && data && (
+          <RetryNotice variant="soft" message={t["growth.refreshFailed"]} onRetry={bump} />
+        )}
+        {!loaded ? (
+          showSkeleton && <SkeletonRows count={7} className="p-2" />
+        ) : !data ? (
+          <EmptyState
+            size="module"
+            fill
+            icon={<Sprout size={32} className="text-faint" />}
+            title={t["nav.growth"]}
+            description={t["growth.loadFailed"]}
+            cta={{ label: t["vault.retry"], onClick: retry }}
+          />
+        ) : (
+          <div className={`${desk.materials} ${desk.desk} relative min-h-0 flex-1 overflow-hidden`}>
+            <div ref={pane} className="relative isolate flex h-full flex-col">
+              {(journalActive || visitedJournal) && (
+                <GrowthTodayView
+                  active={journalActive}
+                  waitForEntrance={waitForEntrance}
+                  tasks={tasks}
+                  domains={domains}
+                  capabilities={capabilities}
+                  capabilityColors={capabilityColors}
+                  onOpenTask={openTask}
+                  onNewTask={openNewTask}
+                  onDeleteTask={setDeletingTask}
+                  onTaskToggled={handleTaskToggled}
+                  onChanged={bump}
+                />
+              )}
+              {view === "challenges" && (
+                <GrowthChallengeBoard
+                  domains={domains}
+                  capabilities={capabilities}
+                  seasons={seasons}
+                  challenges={challenges}
+                  artifacts={artifacts}
+                  selectedSeasonId={challengeFocus}
+                  onSelectSeason={setChallengeFocus}
+                  onChanged={bump}
+                  onOpenChallenge={openChallenge}
+                  onEditChallenge={editChallenge}
+                  onResolve={setResolveTarget}
+                  onOpenArtifact={openArtifact}
+                  onEditArtifact={editArtifact}
+                  onNewArtifact={openNewArtifact}
+                  onDeleteArtifact={setDeletingArtifact}
+                />
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </AnimatedValuesActive>
   );

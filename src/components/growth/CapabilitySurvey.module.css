@@ -1,0 +1,193 @@
+.chart {
+  --paper-dye: var(--grade-ink);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) min(40%, 480px);
+  align-items: center;
+  gap: 20px clamp(20px, 3cqw, 48px);
+  padding: 20px clamp(20px, 3cqw, 44px);
+  border-radius: 3px;
+}
+
+.contours { display: none; }
+
+.dial {
+  position: relative;
+  display: flex;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  color: var(--grade-ink);
+}
+
+.identity {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.scale {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+
+.track {
+  display: grid;
+  place-items: center;
+  width: calc(100% - 3px);
+  height: 5px;
+  background-color: rgb(var(--c-strong) / .55);
+  border-radius: 1px;
+}
+
+.track[data-reached] { background-color: var(--grade-ink); }
+
+.target {
+  width: 11px;
+  height: 11px;
+  margin-block: -3px;
+  transform: rotate(45deg);
+  border: 2px solid var(--stock);
+  background-color: rgb(var(--c-primary));
+  outline: 1px solid rgb(var(--c-primary));
+}
+
+@container (width < 840px) {
+  .chart { grid-template-columns: auto minmax(0, 1fr); }
+  .scale { grid-column: 1 / -1; width: min(100%, 520px); justify-self: center; }
+}
+
+@container (width < 480px) {
+  .chart { grid-template-columns: minmax(0, 1fr); padding-inline: 14px; gap: 16px; }
+  .identity { align-items: center; text-align: center; gap: 8px; }
+}
+
+.ledger {
+  position: relative;
+  container-type: inline-size;
+  --fiber: .28;
+  padding: 24px clamp(16px, 3cqw, 40px) 28px;
+  border-radius: 3px;
+}
+
+.standards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 212px), 1fr));
+  gap: 16px 24px;
+}
+
+.eventLabel { display: flex; align-items: baseline; gap: 12px; }
+
+@container (width < 420px) {
+  .eventLabel { flex-direction: column; gap: 0; }
+}
+
+@media (forced-colors: none) {
+  /* Print across the map, keeping the grid much fainter than the contours
+     and the survey lines away from the grade scale. */
+  :global(html:not([data-decoration="off"])) .chart {
+    --hairline: color-mix(in srgb, var(--grade-ink) calc(6% * var(--grain)), transparent);
+    background-image:
+      linear-gradient(90deg, var(--hairline) 1px, transparent 1px),
+      linear-gradient(var(--hairline) 1px, transparent 1px), var(--paper-light);
+    background-size: 18px 18px, 18px 18px, auto;
+    background-position: center;
+    box-shadow: var(--paper-shadow);
+  }
+
+  :global(html:not([data-decoration="off"])) .contours {
+    position: absolute;
+    inset: 0 auto auto 0;
+    z-index: -1;
+    display: block;
+    width: min(100%, 480px);
+    height: min(100%, 300px);
+    pointer-events: none;
+    color: var(--grade-ink);
+    opacity: calc(.29 * var(--grain));
+    mask-image: linear-gradient(105deg, currentColor, transparent 84%);
+  }
+
+  /* The bezel is the same metal as the compass on the season board. */
+  :global(html:not([data-decoration="off"])) .dial {
+    width: clamp(176px, 16cqw, 196px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    box-shadow: 0 2px var(--aged), 1px 4px 3px var(--contact),
+      5px 9px 9px -3px var(--cast), 9px 15px 16px -5px var(--diffuse);
+  }
+
+  :global(html:not([data-decoration="off"])) .dial::after {
+    content: "";
+    position: absolute;
+    inset: 7%;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(146deg, var(--satin) 16%, transparent 38% 68%, var(--satin));
+    box-shadow: inset 2px 4px 6px -2px var(--cast), inset -2px -2px 3px var(--thread);
+  }
+
+  .pointer {
+    transform-box: view-box;
+    transform-origin: center;
+  }
+
+  :global(html[data-motion="full"]) .pointer {
+    transition: transform var(--dur-emphasis) var(--ease-in-out);
+  }
+
+  :global(html:not([data-decoration="off"])) .track {
+    box-shadow: inset 0 1px 1px var(--contact), 0 1px var(--thread);
+    background-image: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1px), var(--thread) 0 20%);
+  }
+
+  :global(html:not([data-decoration="off"])) .ledger {
+    padding-left: clamp(38px, 5cqw, 64px);
+    background-image: linear-gradient(90deg, var(--diffuse), transparent 4px,
+      var(--satin) 14px, transparent 29px), var(--paper-light);
+    box-shadow: var(--paper-edge), 0 1px var(--contact),
+      1px 2px var(--leaf-edge), 1px 3px var(--contact),
+      2px 4px var(--stock), 2px 5px 1px var(--contact), 4px 9px 10px -3px var(--cast);
+  }
+
+  /* Each tile contains a stretched wire and its punch hole. Round the
+     repeat count so the bottom wire is whole even on a short record. */
+  :global(html:not([data-decoration="off"])) .ledger::after {
+    content: "";
+    position: absolute;
+    inset: 8px auto 8px -7px;
+    width: 32px;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 12px 2.8px at 13px 48%, var(--glint), var(--metal) 60%, var(--aged) 85%, transparent),
+      radial-gradient(circle at 23px 50%, rgb(var(--c-overlay)) 3px, var(--contact) 4px, var(--thread) 5px, transparent 6px),
+      radial-gradient(ellipse 13px 3px at 14px 54%, var(--contact), transparent);
+    background-size: 100% 33px;
+    background-repeat: no-repeat round;
+  }
+
+  :global(html:not([data-decoration="off"])) .insight {
+    --fiber: .3;
+    --content-card-bg: transparent;
+    border-radius: 2px;
+    background-image: var(--paper-light);
+    box-shadow: var(--paper-shadow);
+  }
+
+  :global(html:not([data-decoration="off"])) .insight > div {
+    padding-top: 6px;
+    border-radius: inherit;
+    border-color: transparent;
+  }
+}
+
+@media (forced-colors: active) {
+  .chart, .ledger { border: 1px solid currentColor; }
+  .track { border-bottom: 1px solid currentColor; }
+  .track[data-reached] { border-width: 4px; }
+}

@@ -2,7 +2,7 @@ import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 interface NavItemProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   active?: boolean;
-  // Only the current page gets the moving highlight. Its source keeps an accent icon.
+  // Only the current page gets a highlight. Its source keeps an accent icon.
   parentActive?: boolean;
   leading?: ReactNode;
   label: ReactNode;

@@ -28,8 +28,8 @@ export function PropertyDialog({ target, kind, filename, file, reveal, title, on
   const [busy, setBusy] = useState(false);
   const ext = filename.slice(filename.lastIndexOf("."));
   const path = file.filePath;
-  const type = kind === "note" ? "Markdown" : kind === "canvas" ? t["insert.canvas"] : kind === "pdf" ? "PDF"
-    : `${file.format?.toUpperCase()} ${t[`gallery.${kind}`]}`;
+  const type = kind === "note" ? "Markdown" : kind === "canvas" ? t["insert.canvas"] : kind === "pdf" ? t["global.pdf"]
+    : [file.format?.toUpperCase(), t[`gallery.${kind}`]].filter(Boolean).join(" ");
   const time = (stamp: string | null) => stamp ? new Date(stamp).toLocaleString(lang) : "—";
   const details: Fact[] = [
     [t["properties.type"], type],
@@ -49,23 +49,22 @@ export function PropertyDialog({ target, kind, filename, file, reveal, title, on
     } finally { setBusy(false); }
   }
   return (
-    <ObjectInfoDialog title={t[`properties.${kind}`]} icon={propertyIcon(kind)} subjectName={title.trim() ? title + ext : filename} target={target} actions={actions}
-      busy={busy} invalid={invalid} dirty={dirty} close={close} save={submit}>
-      <div>
+    <ObjectInfoDialog kind={kind} date={file.createdAt ?? undefined} title={t[`properties.${kind}`]} icon={propertyIcon(kind)}
+      subjectName={title.trim() ? title + ext : filename} target={target} actions={actions}
+      busy={busy} invalid={invalid} dirty={dirty} close={close} save={submit}
+      address={<>
         {missing && <p className="text-control text-danger">{t["gallery.lost"]}</p>}
-        <SettingBlock label={<span className="flex flex-wrap items-baseline justify-between gap-2">
-          {t["properties.name"]}
-          <span className="text-caption font-normal tabular-nums text-tertiary">{[...highlights, formatFileSize(file.bytes)].join(" · ")}</span>
-        </span>}>
+        <SettingBlock label={t["properties.name"]}>
           <div className="flex items-center gap-2">
             <Input className="min-w-0 flex-1" disabled={missing} value={title} maxLength={255 - ext.length}
               onChange={event => onTitle(event.target.value)} aria-label={t["properties.name"]} />
-            <span className="text-control text-tertiary">{ext}</span>
+            <span className="max-w-[35%] truncate font-mono text-control text-tertiary" data-tooltip={ext}>{ext}</span>
           </div>
+          <p className="mt-2 text-caption tabular-nums text-tertiary">{[type, ...highlights, formatFileSize(file.bytes)].join(" · ")}</p>
           {invalid && <p className="mt-1 text-control text-danger">{t["properties.invalid"]}</p>}
         </SettingBlock>
-        {children}
-      </div>
+      </>}>
+      <div>{children}</div>
       <PropertyPath path={path ?? ""} reveal={missing ? undefined : reveal} />
       <ObjectFacts title={t["properties.details"]} facts={details} summary={file.modifiedAt ? `${t["properties.modified"]} · ${time(file.modifiedAt)}` : undefined} />
     </ObjectInfoDialog>

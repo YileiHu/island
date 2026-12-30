@@ -1,0 +1,478 @@
+/* A single book under both the catalog and its chapters. The column strip
+   and both scrollports keep the same scrollbar gutter and 44px row pitch. */
+.index {
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.book {
+  --rail: 0px;
+  --hinge: 0px;
+  --fore: 0px;
+  --folio: 44px;
+  --head: clamp(48px, 8cqh, 60px);
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  width: calc(100% - 2 * var(--gutter));
+  max-width: calc(72rem + var(--hinge) + var(--fore) + var(--rail));
+  margin: 8px auto;
+  padding-inline: var(--hinge) calc(var(--fore) + var(--rail));
+}
+
+.ink {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
+
+.columns, .scroll {
+  scrollbar-gutter: stable;
+  overflow: hidden;
+}
+
+.heading, .columns {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 8px;
+  font-family: var(--font-display);
+}
+
+.heading {
+  height: var(--head);
+}
+
+.heading h2 {
+  font-size: clamp(18px, 2.5cqw, 24px);
+  font-weight: 600;
+  letter-spacing: .08em;
+  line-height: 1.4;
+}
+
+.columns {
+  height: 32px;
+  color: rgb(var(--c-tertiary));
+  font-weight: 500;
+  font-size: 12px;
+  letter-spacing: .05em;
+}
+
+.scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding-top: 4px;
+}
+
+.folio {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--folio);
+  font: 500 12px/1.5 var(--font-display);
+  font-variant-numeric: lining-nums tabular-nums;
+  color: rgb(var(--c-tertiary));
+}
+
+[data-state-layer]:is(:hover, :focus-visible) > .folio { color: var(--accent-text); }
+
+.empty {
+  display: flex;
+  align-items: safe center;
+  min-height: 0;
+  height: 100%;
+  overflow: auto;
+}
+
+.empty > [data-empty-state] {
+  height: auto;
+  padding: 16px;
+}
+
+.ink [data-note-groups] {
+  --content-card-bg: transparent;
+  display: grid;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.ink [data-note-groups] > div {
+  border-width: 0;
+  min-width: 0;
+  scroll-margin-top: 4px;
+}
+
+.ink [data-card-toggle]:focus-within {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.tabs, .panorama, .ribbon { display: none; }
+
+/* The thumb index lives outside the paper and scrolls independently. */
+@container (min-width: 760px) {
+  .book[data-tabs] { --rail: clamp(108px, 11cqw, 136px); }
+
+  .tabs {
+    display: flex;
+    position: absolute;
+    inset: 12px auto 12px 100%;
+    flex-direction: column;
+    gap: 5px;
+    padding: 4px 7px 10px 0;
+    width: calc(var(--rail) + var(--fore));
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+
+  .tabs > button {
+    display: flex;
+    flex: none;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 5px;
+    padding-inline: 10px;
+    min-height: 36px;
+    color: var(--tab-ink, rgb(var(--c-secondary)));
+  }
+
+  .tabs > button:is(:hover, :focus-visible, [aria-current]) {
+    color: var(--accent-text);
+    background-color: var(--accent-muted);
+  }
+}
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .book {
+    --hinge: clamp(50px, 5.4cqw, 72px);
+    --fore: 16px;
+    --head: clamp(58px, 10cqh, 84px);
+    --board: color-mix(in srgb, var(--index-dye) 34%, var(--cloth));
+    --paper-dye: var(--index-dye);
+    margin-block: clamp(10px, 2.6cqh, 26px) clamp(16px, 3.3cqh, 32px);
+    padding-block: 7px 14px;
+  }
+
+  /* Woven boards extend past the block of paper. Keep the stitching and
+     rolled outer edge visible between the leaves and the desk. */
+  :global(html:not([data-decoration="off"])) .book::before,
+  :global(html:not([data-decoration="off"])) .book::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    z-index: -3;
+    inset: 0 var(--rail) 0 0;
+    border-radius: 11px 8px 9px 11px;
+    background:
+      linear-gradient(90deg, var(--contact), var(--satin) 4px, transparent 12px,
+        var(--cast) 18px, var(--satin) 20px, transparent 24px),
+      var(--weave), var(--cover-light), var(--board);
+    box-shadow: var(--paper-edge), inset -1px -2px 1px var(--contact),
+      0 2px var(--board), var(--desk-contact), 8px 15px 20px -10px var(--cast);
+  }
+
+  :global(html:not([data-decoration="off"])) .book::after {
+    z-index: -2;
+    inset: 4px calc(var(--rail) + 4px) 4px 5px;
+    border-radius: 8px 5px 6px 8px;
+    border: 1px dashed var(--thread);
+    background: none;
+    box-shadow: 0 1px var(--satin), inset 0 1px var(--cast);
+  }
+
+  /* Three uneven cut edges sit above the back board. The wire loops
+     extend from the metal rail across the curl at the bound edge. */
+  :global(html:not([data-decoration="off"])) .index .book .paper {
+    inset: 7px calc(var(--rail) + var(--fore)) 14px calc(var(--hinge) - 17px);
+    border-radius: 2px 5px 7px 2px;
+    background-image:
+      linear-gradient(90deg, var(--contact), var(--satin) 13px, transparent 36px),
+      radial-gradient(ellipse at 8% 0%, var(--satin), transparent 52%),
+      var(--paper-light);
+    box-shadow: var(--paper-edge), 0 1px var(--leaf-edge),
+      1px 2px var(--stock), 1px 3px var(--leaf-edge),
+      2px 4px var(--stock), 2px 5px var(--leaf-edge),
+      3px 6px var(--stock), 3px 7px var(--contact),
+      2px 4px 4px var(--contact), 4px 10px 10px -4px var(--cast);
+  }
+
+  .spine {
+    position: absolute;
+    inset: 4% auto 4% -24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    width: 13px;
+    border-radius: 6px;
+    background:
+      var(--stud) center top 3px / 9px 9px no-repeat,
+      var(--stud) center bottom 3px / 9px 9px no-repeat,
+      linear-gradient(90deg, var(--aged), var(--foil) 18%, var(--metal) 38%, var(--aged) 82%, var(--foil));
+    box-shadow: inset 0 1px var(--foil), 0 1px 1px var(--contact), 2px 3px 4px var(--cast);
+  }
+
+  .spine > span {
+    --eyelet: radial-gradient(circle, rgb(var(--c-overlay) / .87) 3px, var(--aged) 3.5px,
+      var(--foil) 5px, var(--contact) 5.75px, transparent 6.5px);
+    position: relative;
+    left: 2px;
+    width: 39px;
+    height: clamp(24px, 7cqh, 46px);
+    background:
+      var(--eyelet) right top / 13px 13px no-repeat,
+      var(--eyelet) right bottom / 13px 13px no-repeat;
+  }
+
+  .spine > span::before, .spine > span::after {
+    content: "";
+    position: absolute;
+    inset: 3px 5px auto 0;
+    height: 6px;
+    border-radius: 65% 60% 2px 2px;
+    background:
+      linear-gradient(90deg, var(--aged), transparent 19%, var(--satin) 42%,
+        var(--aged) 49%, var(--foil) 52%, transparent 57% 78%, var(--aged)), var(--brass);
+    box-shadow: 0 1px 1px var(--contact), 2px 4px 3px var(--cast);
+  }
+
+  .spine > span::after { top: auto; bottom: 4px; }
+
+  .chart {
+    position: absolute;
+    width: min(65%, 464px, 75cqh);
+    bottom: 0;
+    right: 0;
+    overflow: hidden;
+    color: var(--accent-2-text);
+    opacity: calc(.12 * var(--grain));
+    mask-image: linear-gradient(141deg, transparent 12%, currentColor 60%);
+  }
+
+  .chart > svg:first-child { width: 100%; }
+
+  .chart .rose {
+    --cloth: transparent;
+    position: absolute;
+    width: 21%;
+    left: 10.86%;
+    top: 26.9%;
+  }
+
+  /* A stitched bookmark with the collection's own dye and embossed icon. */
+  :global(html:not([data-decoration="off"])) .ribbon {
+    --cloth: var(--board);
+    position: relative;
+    display: grid;
+    flex: none;
+    align-self: flex-start;
+    place-items: center;
+    width: 34px;
+    height: calc(100% - 2px);
+    margin: -4px 5px 0;
+    padding-bottom: 4px;
+    color: var(--foil);
+    filter: drop-shadow(1px 2px 1px var(--contact)) drop-shadow(2px 4px 3px var(--cast));
+  }
+
+  .ribbon::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 2px 2px 0 0;
+    background:
+      var(--brass) center top 1px / 100% 4px no-repeat,
+      linear-gradient(var(--contact), transparent 12px),
+      linear-gradient(90deg, var(--cast), var(--satin) 12%, transparent 28% 74%, var(--cast)),
+      var(--cloth-weave), var(--board);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 9px), 0 100%);
+  }
+
+  .ribbon::after {
+    content: "";
+    position: absolute;
+    inset: 6px 3px 10px;
+    border-inline: 1px dashed var(--thread);
+  }
+
+  :global(html:not([data-decoration="off"])) .heading::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 7px;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, currentColor 1px, transparent 1px) left bottom / 40px 7px repeat-x,
+      linear-gradient(90deg, currentColor 1px, transparent 1px) left bottom / 8px 3px repeat-x;
+    border-bottom: 1px solid currentColor;
+    color: var(--accent-2-text);
+    opacity: calc(.32 * var(--grain));
+  }
+
+  @container (min-width: 480px) {
+    :global(html:not([data-decoration="off"])) .panorama {
+      position: relative;
+      display: flex;
+      flex: 0 0 min(47%, 370px);
+      height: 100%;
+      margin-left: auto;
+      align-items: flex-end;
+      justify-content: flex-end;
+      pointer-events: none;
+      opacity: calc(.38 + .46 * var(--grain));
+    }
+
+    .panorama > svg:first-child {
+      position: absolute;
+      bottom: 9%;
+      right: 58%;
+      width: 42%;
+      max-height: 84%;
+      color: var(--accent-2-text);
+    }
+
+    .coast {
+      width: 66%;
+      max-height: 100%;
+      margin-bottom: 1%;
+    }
+  }
+
+  :global(html:not([data-decoration="off"])) .columns {
+    background: linear-gradient(90deg, rgb(var(--accent-2-rgb) / .08), transparent 70%);
+    box-shadow: inset 0 -1px var(--stroke-subtle);
+  }
+
+  /* The fold under a number moves, leaving the interactive row in place. */
+  :global(html:not([data-decoration="off"])) [data-state-layer] > .folio::before {
+    content: "";
+    position: absolute;
+    inset: -3px -2px -3px -8px;
+    z-index: -1;
+    background: linear-gradient(90deg, var(--accent-border), var(--accent-muted));
+    clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 50%, 100% 100%, 0 100%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .ink [data-state-layer] > .folio { isolation: isolate; }
+  .ink [data-state-layer]:is(:hover, :focus-visible) > .folio::before { opacity: 1; }
+
+  /* The title and rows sit on the same sheet. Tint and edge only the
+     divider, so the section's own insertion/drop ring remains visible. */
+  :global(html:not([data-decoration="off"])) .ink [data-note-groups] > div {
+    border-radius: 3px;
+  }
+
+  :global(html:not([data-decoration="off"])) .ink [data-note-groups] > div > :first-child {
+    --edge-ink: var(--divider-dye, var(--metal));
+    padding-left: 18px;
+    background-color: var(--state-hover-subtle);
+    box-shadow: var(--paper-edge), inset 5px 0 var(--edge-ink), inset 0 -1px var(--thread);
+  }
+
+  :global(html:not([data-decoration="off"])) .ink [data-card-toggle]::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 5px;
+    width: 8px;
+    background: linear-gradient(90deg, var(--diffuse), transparent);
+    pointer-events: none;
+  }
+
+  :global(html:not([data-decoration="off"])) .ink [data-card-toggle]::after {
+    content: "";
+    flex: none;
+    margin-right: 2px;
+    width: 11px;
+    height: 11px;
+    background: var(--stud);
+    pointer-events: none;
+  }
+
+  /* Tabs slip behind the fore-edge. The ring stays on the button while
+     the paper, grain and contact shadow are confined to its underside. */
+  :global(html:not([data-decoration="off"])) .tabs > button {
+    --tab-edge: var(--tab-dye, var(--index-dye));
+    position: relative;
+    isolation: isolate;
+    border-radius: 0 6px 6px 0;
+    padding-inline: 14px;
+    font-weight: 500;
+    text-align: left;
+    color: var(--tab-ink, rgb(var(--c-secondary)));
+  }
+
+  :global(html:not([data-decoration="off"])) .tabs > button:where(:not([data-over]))::before {
+    content: "";
+    position: absolute;
+    inset: 0 4px 0 2px;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background:
+      linear-gradient(90deg, var(--contact), transparent 10px),
+      var(--paper-light), color-mix(in srgb, rgb(var(--c-surface)), var(--tab-edge) calc(12% + 10% * var(--grain)));
+    box-shadow: inset -5px 0 var(--tab-edge), var(--paper-shadow);
+  }
+
+  .ink .tabs > button:is([aria-current], :hover, :focus-visible, [data-over]) {
+    color: var(--accent-text);
+  }
+
+  .ink .tabs > button[aria-current] { font-weight: 600; }
+
+  .ink .tabs > button:is([aria-current], :hover, :focus-visible)::before {
+    inset-inline-end: 0;
+  }
+
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .tabs > button::before {
+    transition: inset-inline-end var(--dur-fast) var(--ease-out);
+  }
+
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .ink [data-state-layer] > .folio::before {
+    transform-origin: left;
+    transform: scaleX(.25);
+    transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--ease-out);
+  }
+
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .ink [data-state-layer]:is(:hover, :focus-visible) > .folio::before {
+    transform: scaleX(1);
+  }
+}
+
+@container (max-width: 460px) {
+  .book { --folio: 30px; }
+  .heading h2 { letter-spacing: .04em; }
+  .ink .heading .ribbon { margin-inline: 0; width: 30px; }
+}
+
+@container (max-height: 420px) {
+  .ink .heading { height: 44px; }
+  .ink .columns { height: 28px; }
+  .ink .ribbon svg { width: 18px; }
+}
+
+@container (max-height: 300px) {
+  .ink .heading, .paper .spine > span:nth-child(2) { display: none; }
+}
+
+@container (max-width: 360px) {
+  .paper .spine, .ink .heading .ribbon { display: none; }
+  @media (forced-colors: none) {
+    :global(html:not([data-decoration="off"])) .book {
+      --hinge: 25px;
+      --fore: 8px;
+    }
+  }
+}

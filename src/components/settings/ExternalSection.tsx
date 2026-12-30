@@ -37,7 +37,7 @@ export default function ExternalSection({ onSaved }: Props) {
         <SettingBlock label={t["settings.browserPath"]} description={t["settings.browserPathPlaceholder"]}>
           <div className="flex items-center gap-2">
             <div className="flex-1 min-w-0">
-              <TextField value={browserPath} onCommit={save} mono />
+              <TextField value={browserPath} ariaLabel={t["settings.browserPath"]} onCommit={save} mono />
             </div>
             <div className="flex flex-shrink-0 items-center gap-0.5">
               <Button

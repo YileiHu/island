@@ -1,5 +1,5 @@
 import { LibraryListHeader, listCells, useSortHeading } from "./LibraryList";
-import { arrange, listColumns, type Layout, type Display } from "./galleryLayout";
+import { adjacentRow, arrange, listColumns, type Layout, type Display } from "./galleryLayout";
 import ItemRow from "../ItemRow";
 import { formatFileSize } from "../../lib/format";
 import { issueDisplayReason } from "../../lib/dataIssues";
@@ -23,6 +23,8 @@ import { useElementSize } from "../useElementSize";
 import { formatMediaTime } from "../../lib/mediaAccess";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import GalleryPreview from "./GalleryPreview";
+import desk from "../Desk.module.css";
+import styles from "./GalleryDarkroom.module.css";
 
 interface GridProps {
   query: GalleryQuery;
@@ -35,6 +37,7 @@ interface GridProps {
   galleryId: string;
   view: string;
   scroll: RefObject<HTMLDivElement | null>;
+  stackedControls: boolean;
   items: GalleryTile[];
   itemKeys: readonly string[];
   /** Filtered results are a view; dragging from them must not change ownership. */
@@ -48,7 +51,7 @@ interface GridProps {
   menu: (item: GalleryTile, index: number) => MenuItem[];
 }
 
-export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, group, scroll, view, galleryId, items, itemKeys, selection, dragDisabled: filterDragDisabled = false, targets, monthLabel, destination, onMonth, open, menu }: GridProps) {
+export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, group, scroll, stackedControls, view, galleryId, items, itemKeys, selection, dragDisabled: filterDragDisabled = false, targets, monthLabel, destination, onMonth, open, menu }: GridProps) {
   const target = (assetId: string) => ({ ref: { kind: "media" as const, galleryId, assetId } });
   const { t } = useT();
   const { onContextMenu } = useContextMenu();
@@ -132,24 +135,27 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
     if (!size.width) return;
     const previous = lastViewed.current;
     lastViewed.current = viewing;
-    if (previous && !viewing) reveal(items.findIndex(item => item.id === previous));
+    if (previous && !viewing) focus(items.findIndex(item => item.id === previous));
   }, [viewing, size.width, items]);
 
-  function reveal(index: number) {
+  function focus(index: number) {
     const el = scroll.current;
     const box = layout.boxes[index];
     if (!el || !box) return;
-    if (box.y < el.scrollTop || box.bottom > el.scrollTop + el.clientHeight)
-      el.scrollTop = Math.max(0, box.y - 44);
+    // Boxes start after the top padding. The bottom padding is reserved for
+    // the floating page/zoom controls, which stack in split panes.
+    const style = getComputedStyle(el);
+    const height = el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    if (box.y < el.scrollTop) el.scrollTop = box.y;
+    else if (box.bottom > el.scrollTop + height) el.scrollTop = Math.min(box.y, box.bottom - height);
     remember(el.scrollTop);
-    return el;
+    // Let virtualization mount the target. A viewer action may also have
+    // opened a new dialog, in which case the dialog owns keyboard focus.
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body && !el.contains(document.activeElement)) return;
+      el.querySelector<HTMLElement>(`[data-gallery-index="${index}"]`)?.focus({ preventScroll: true });
+    });
   }
-
-  const focus = (index: number) => {
-    const el = reveal(index);
-    if (!el) return;
-    requestAnimationFrame(() => el.querySelector<HTMLElement>(`[data-gallery-index="${index}"]`)?.focus({ preventScroll: true }));
-  };
 
   const bind = useCallback((el: HTMLDivElement | null) => {
     scroll.current = el;
@@ -167,15 +173,16 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
         }, true)}
     </LibraryListHeader>}
     <div ref={bind} data-page-scroll="" tabIndex={-1} onScroll={event => remember(event.currentTarget.scrollTop)}
-      className={`min-h-0 flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] ${mode === "list" ? "pt-1" : "pt-6"} ${size.width < 480 ? "pb-28 scroll-pb-28" : "pb-16 scroll-pb-16"} focus:outline-none [overflow-anchor:none] [scrollbar-gutter:stable]`}>
-      <div className="relative w-full" style={{ height: layout.height + 8 }}>
+      className={`min-h-0 flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] ${mode === "list" ? "pt-1" : "pt-6"} ${stackedControls ? "pb-28 scroll-pb-28" : "pb-16 scroll-pb-16"} focus:outline-none [overflow-anchor:none] [scrollbar-gutter:stable]`}>
+      <div className="relative w-full" style={{ height: layout.height + 8 }} data-layout={mode}
+        data-compact={display.compact || undefined}>
         {highlight && layout.boxes[highlight.index] && <div key={highlight.serial} aria-hidden
           className="motion-locate pointer-events-none absolute z-10 rounded-control"
           style={{ left: layout.boxes[highlight.index].x, top: layout.boxes[highlight.index].y,
             width: layout.boxes[highlight.index].width, height: layout.boxes[highlight.index].height }}
           onAnimationEnd={() => setHighlight(undefined)} />}
         {layout.headings.map(({ date, y, count }) => visible(y, y + SECTION_HEADING_HEIGHT + SECTION_HEADING_SPACE) &&
-          <div key={date} style={{ top: y }} className="absolute inset-x-0">
+          <div key={date} style={{ top: y }} data-library-heading="" className="absolute inset-x-0">
             <SectionHeading title={date === "unknown" || group === "month" ? monthLabel(date) : date} count={count} />
           </div>)}
         {size.width > 0 && items.map((item, i) => {
@@ -187,20 +194,11 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
           const activate = (shiftKey: boolean) => selection.active ? selection.toggle(item.id, { shiftKey }) : open(i);
           const navigate = (event: React.KeyboardEvent<HTMLDivElement>) => {
             const { key } = event;
+            if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
             if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) return;
             event.preventDefault();
             if (key === "ArrowLeft" || key === "ArrowRight") return focus(i + (key === "ArrowLeft" ? -1 : 1));
-            const down = key === "ArrowDown";
-            let nearest = -1;
-            let distance = Infinity;
-            layout.boxes.forEach((candidate, j) => {
-              const dy = down ? candidate.y - box.bottom : box.y - candidate.bottom;
-              if (dy < 0) return;
-              const dx = candidate.x + candidate.width / 2 - box.x - box.width / 2;
-              const d = Math.hypot(dx, dy);
-              if (d < distance) { nearest = j; distance = d; }
-            });
-            focus(nearest);
+            focus(adjacentRow(layout.boxes, i, key === "ArrowDown" ? 1 : -1));
           };
           const issue = item.issue && t[`issue.${issueDisplayReason(item.issue)}`];
           const caption = issue ? item.title + " · " + issue : item.title;
@@ -214,9 +212,7 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
             }),
           };
           const star = item.starred && <Star size={14} fill="currentColor" className="shrink-0 text-[var(--accent-text)]" />;
-          const playback = !issue && item.kind !== "image" && <>
-            <Play size={12} fill="currentColor" />{item.duration ? formatMediaTime(item.duration / 1000) : t[`gallery.${item.kind}`]}
-          </>;
+          const duration = item.duration ? formatMediaTime(item.duration / 1000) : undefined;
           const dimensions = item.width && item.height ? `${item.width}×${item.height}` : "—";
           if (mode === "list") {
             const info = [item.format.toUpperCase(), dimensions, formatFileSize(item.bytes)].join(" · ");
@@ -229,10 +225,10 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
                   <span className="truncate">{caption}</span>
                 </span>
               ) : caption}
-              menuItems={menu(item, i)}
+              menuItems={() => menu(item, i)}
               onPrimaryClick={event => activate(event.shiftKey)} onKeyDown={navigate}
               tooltip={`${caption}\n${info}\n${t["gallery.importedAt"]} · ${item.importedAt}`}
-              leading={<div style={{ width: display.scale, height: display.scale }} className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-control bg-[var(--content-card-bg)] ${item.issue ? "issue-tile-outline" : "border border-line"}`}>
+              leading={<div style={{ width: display.scale, height: display.scale }} className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-control bg-[var(--content-card-bg)] ${item.issue ? "issue-tile-outline" : `${styles.proof} border border-line`}`}>
                 {item.issue ? <IssueFilePlaceholder reason={item.issue} showLabel={false} iconSize={18} /> : <>
                   <GalleryPreview key={view} view={view} item={item} inView={inView} />
                   {item.kind !== "image" && <Play size={13} className="absolute bottom-0 right-0 rounded-chip bg-surface/90" />}
@@ -243,7 +239,7 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
                 {cells(key => {
                   switch (key) {
                     case "format": return item.format.toUpperCase();
-                    case "duration": return item.duration ? formatMediaTime(item.duration / 1000) : "—";
+                    case "duration": return duration ?? "—";
                     case "pixels": return dimensions;
                     case "bytes": return formatFileSize(item.bytes);
                     case "captured": return item.captured?.slice(0, 10) ?? "—";
@@ -254,9 +250,15 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
               </>} />;
           }
           const small = box.width < 88 || box.height < 64;
+          // A very narrow justified frame can hold just one corner mark.
+          // Keep the selection outline even when the check itself cannot fit.
+          const canMark = box.width >= 26 && box.height >= 26;
+          const pin = canMark && star && (!selection.active || box.width >= 56);
+          const playable = !issue && item.kind !== "image";
+          const showPlay = playable && canMark && (box.height >= 56 || (!pin && !selection.active));
           return <div key={item.id} {...common} role="button" tabIndex={0}
-            aria-pressed={selection.active ? checked : undefined} data-tooltip={caption}
-            className={`group absolute min-w-0 cursor-pointer select-none rounded-control ${CARD_FOCUS_CLASSES}`}
+            aria-pressed={selection.active ? checked : undefined} data-tooltip={playable && duration ? `${caption} · ${duration}` : caption}
+            className={`${styles.tile} group absolute min-w-0 cursor-pointer select-none rounded-control ${CARD_FOCUS_CLASSES}`}
             onClick={event => activate(event.shiftKey)} onContextMenu={event => onContextMenu(event, menu(item, i))}
             onKeyDown={event => {
               if (event.key === "Enter" || event.key === " ") {
@@ -264,26 +266,30 @@ export function GalleryGrid({ query, sortBy, onWidth, viewing, mode, display, gr
                 if (!event.repeat && !event.nativeEvent.isComposing) activate(event.shiftKey);
               } else navigate(event);
             }}>
-            <div style={{ height: box.height }} className={`card-interactive relative overflow-hidden rounded-control bg-[var(--content-card-bg)] ${checked ? SELECTED_COVER_CLASSES : ""}`}>
+            <div style={{ height: box.height }} data-medium={item.issue ? undefined : item.kind} data-small={small || undefined}
+              className={`${styles.mount} ${!item.issue && item.kind === "image" ? desk.stock : ""} card-interactive relative overflow-hidden rounded-control bg-[var(--content-card-bg)] ${checked ? SELECTED_COVER_CLASSES : ""}`}>
               <div className={item.issue
                 ? `issue-tile-outline flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-control ${checked ? "!border-0" : ""}`
-                : `image-tile h-full w-full overflow-hidden ${checked ? "!border-0" : "group-hover:border-strong"}`}>
+                : `${styles.frame} ${item.kind === "audio" ? desk.stock : ""} image-tile relative h-full w-full overflow-hidden ${checked ? "!border-0" : "group-hover:border-strong"}`}>
                 {issue ? <IssueFilePlaceholder reason={item.issue!} iconSize={20} showLabel={!small} />
                   : <GalleryPreview key={view} view={view} item={item} inView={inView} crop={mode === "grid" && display.crop}
                   dpr={dpr} box={settled && inView ? box : undefined} />}
               </div>
-              {selection.active && <CoverSelection checked={checked} />}
-              {star && !(selection.active && small) && <span className="absolute right-2 top-2 rounded-pill bg-surface/90 p-1">{star}</span>}
-              {playback && <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-pill bg-surface/90 px-2 py-1 text-caption tabular-nums text-primary">{small ? <Play size={12} fill="currentColor" /> : playback}</span>}
+              {selection.active && canMark && <CoverSelection checked={checked} />}
+              {pin && <span className={`${styles.pin} absolute right-1 top-1 rounded-pill bg-surface p-1`}>{star}</span>}
+              {showPlay && <span className={`${styles.time} absolute bottom-1 right-1 flex max-w-[calc(100%-8px)] items-center gap-1 rounded-pill bg-surface/95 p-1 text-caption tabular-nums text-primary`}>
+                <Play size={12} className="shrink-0" fill="currentColor" />
+                {!small && <span className="truncate pr-1">{duration ?? t[`gallery.${item.kind}`]}</span>}
+              </span>}
             </div>
             {display.titles && <div className="mt-3 flex min-w-0 items-center gap-1.5 px-1">
               {item.issue && <IssueDot />}
               <span className="min-w-0 truncate text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">{mediaStem(item)}</span>
             </div>}
-            {(display.pixels || display.bytes) && <div className="mt-1 truncate px-1 text-caption tabular-nums text-tertiary">
+            {(display.pixels || display.bytes) && <div className="mt-1 truncate px-1 text-caption tabular-nums text-secondary">
               {[display.pixels && dimensions, display.bytes && formatFileSize(item.bytes)].filter(Boolean).join(" · ")}
             </div>}
-            {display.labels && collection && <div className="mt-1 flex px-1"><CollectionLabel collection={collection} /></div>}
+            {display.labels && collection && <div className="mt-1 flex overflow-hidden px-1"><CollectionLabel collection={collection} /></div>}
           </div>;
         })}
       </div>

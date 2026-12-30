@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type Ref } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import SectionAddButton, { type SectionAddAction } from "../SectionAddButton";
 import type { PaletteColor } from "../../lib/colors";
@@ -6,41 +6,23 @@ import { useT } from "../../i18n";
 import Button from "../Button";
 import SectionCard from "../SectionCard";
 import GrowthGradeMark from "./GrowthGradeMark";
-import LaurelBranch from "./LaurelBranch";
-import { useElementSize } from "../useElementSize";
 import DiamondRule from "../DiamondRule";
 import { seasonTitleStyle } from "../../lib/displayTitle";
-import DisplayTitle from "../DisplayTitle";
+import desk from "../Desk.module.css";
+import styles from "./GrowthDetailLayout.module.css";
 
 /** The page owns scrolling. Both columns grow with their contents. */
 export default function GrowthDetailLayout({ heading, children, aside }: {
-  heading: ReactNode;
+  heading?: ReactNode;
   children: ReactNode;
   aside: ReactNode;
 }) {
   return (
-    <div className="min-w-0 space-y-7">
+    <div className="min-w-0 space-y-7 [container-type:inline-size]">
       {heading}
-      <GrowthColumns aside={aside}>{children}</GrowthColumns>
-    </div>
-  );
-}
-
-export function GrowthColumns({ children, aside, season = false }: {
-  children: ReactNode;
-  aside: ReactNode;
-  season?: boolean;
-}) {
-  const [ref, { width }] = useElementSize<HTMLDivElement>();
-  return (
-    <div ref={ref} className="min-w-0">
-      <div className={aside && width >= 840
-        ? season
-          ? "grid grid-cols-[minmax(0,1fr)_clamp(320px,38%,540px)] items-start gap-8"
-          : "grid grid-cols-[minmax(0,1fr)_clamp(300px,32%,400px)] items-start gap-8"
-        : "space-y-6"}>
-        <div className={season ? "min-w-0 space-y-8" : "min-w-0 space-y-6"}>{children}</div>
-        {aside && <aside className="min-w-0 space-y-5">{aside}</aside>}
+      <div className={styles.columns}>
+        <div className="min-w-0">{children}</div>
+        <aside className="min-w-0 space-y-5">{aside}</aside>
       </div>
     </div>
   );
@@ -80,7 +62,7 @@ export function DetailFact({ label, children }: { label: string; children: React
   return (
     <div className="min-w-0 max-w-full">
       <dt className="field-label">{label}</dt>
-      <dd className="flex min-h-6 items-center justify-center gap-1.5 break-words text-control tabular-nums text-secondary">
+      <dd className="flex min-h-6 items-center justify-center gap-1.5 text-control tabular-nums text-secondary [overflow-wrap:anywhere]">
         {children}
       </dd>
     </div>
@@ -119,7 +101,8 @@ export function RelatedCard({ title, count, palette, add, children }: {
   const [collapsed, setCollapsed] = useState(false);
   return (
     <SectionCard
-      title={<span className="text-primary">{title}</span>}
+      className={`${desk.stock} ${styles.slip}`}
+      title={title}
       count={count}
       tintColor={{ ...palette, tint: "transparent" }}
       collapsed={collapsed}
@@ -129,72 +112,5 @@ export function RelatedCard({ title, count, palette, add, children }: {
     >
       {children}
     </SectionCard>
-  );
-}
-
-export function GrowthDetailHeading({ level, gradeRef, gradePalette, label, title, badge, details, children }: {
-  level: number;
-  gradeRef?: Ref<HTMLSpanElement>;
-  gradePalette: PaletteColor;
-  label: string;
-  title: string;
-  badge: ReactNode;
-  details: ReactNode;
-  children?: ReactNode;
-}) {
-  const [headerRef, { width: headerWidth }] = useElementSize<HTMLElement>();
-  const stacked = headerWidth > 0 && headerWidth < 520;
-  const wide = headerWidth >= 840;
-  return (
-    <div>
-      <header
-        ref={headerRef}
-        className={`flex min-w-0 flex-wrap items-center gap-y-4 py-3 ${stacked ? "flex-col text-center" : "gap-x-8"}`}
-      >
-        <div
-          className="flex w-52 max-w-full shrink-0 flex-col items-center gap-1"
-          style={{
-            color: gradePalette.name,
-            backgroundImage: `radial-gradient(ellipse closest-side at 50% 42%, ${gradePalette.bg}, transparent)`,
-          }}
-        >
-          <span ref={gradeRef} className="inline-flex max-w-full items-center justify-center gap-1">
-            <LaurelBranch />
-            <GrowthGradeMark level={level} variant="hero" />
-            <LaurelBranch mirror />
-          </span>
-          <span
-            className="flex w-full items-center gap-3 text-body font-semibold tracking-widest"
-            style={seasonTitleStyle}
-          >
-            <DiamondRule inheritColor />
-            {label}
-            <DiamondRule inheritColor mirror />
-          </span>
-        </div>
-        <div className={`flex min-w-0 max-w-full flex-col gap-2.5 ${stacked ? "items-center" : "flex-1 items-start"}`}>
-          <div className={`flex max-w-full flex-wrap items-center gap-2 ${stacked ? "justify-center" : ""}`}>
-            {badge}
-          </div>
-          <DisplayTitle
-            as="h2"
-            tier="l"
-            glowColor={gradePalette.tint}
-            className="max-w-full break-words text-primary"
-            title={title}
-          >
-            {title}
-          </DisplayTitle>
-          {children}
-        </div>
-        <div className={wide ? "w-[38%] max-w-[480px] space-y-3" : "w-full space-y-3"}>
-          {details}
-        </div>
-      </header>
-      <div aria-hidden className="mt-2 flex items-center gap-1" style={{ color: gradePalette.name }}>
-        <DiamondRule inheritColor />
-        <DiamondRule inheritColor mirror />
-      </div>
-    </div>
   );
 }

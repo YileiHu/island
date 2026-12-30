@@ -1,0 +1,39 @@
+.sheet {
+  box-shadow: 0 0 0 1px var(--stroke-default), 0 1px 3px var(--contact);
+}
+
+/* The linen is fixed behind the scroller. Never tint or pad a PDF canvas. */
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .reader {
+    background-image: linear-gradient(120deg, rgb(var(--accent-2-rgb) / calc(.055 * var(--grain))),
+      rgb(var(--c-overlay) / calc(.08 * var(--grain))));
+    box-shadow: inset 0 3px 10px -6px var(--contact);
+  }
+
+  :global(html:not([data-decoration="off"])) .reader::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--linen) 0 0 / 272px 520px;
+    opacity: calc(.28 * var(--grain));
+  }
+
+  :global(html:not([data-decoration="off"])) .sheet {
+    box-shadow: 0 0 0 1px var(--contact), 0 2px var(--glint),
+      0 3px var(--contact), 1px 4px 5px -2px var(--cast), 3px 7px 10px -4px var(--diffuse);
+  }
+
+  :global(html:not([data-decoration="off"])) .folio::before,
+  :global(html:not([data-decoration="off"])) .folio::after {
+    content: "";
+    width: min(12%, 24px);
+    height: 1px;
+    background: var(--thread);
+  }
+}
+
+@media (forced-colors: active) {
+  .sheet { outline: 1px solid CanvasText; }
+}

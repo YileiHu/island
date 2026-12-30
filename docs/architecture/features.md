@@ -2,7 +2,7 @@
 
 本文件按功能域回答「从哪里进、主流程怎么走、哪些不变量不能破、改这里要动哪些文件、怎么验收」。路径均为仓库内真实文件；行为细节以源码为准，标「见源码」处表示本文未给出结论。
 
-**速览**：资料库（笔记 / PDF / 白板）→ 任务 → 设置 → 变更日志；按任务只读对应小节。
+**速览**：资料库（笔记 / PDF / 白板 / 媒体）→ 任务 → 设置 → 变更日志，按任务只读对应小节。
 **目录**：资料库-笔记 · PDF · 白板库 · 任务 · 养成 · 设置 · 变更日志 / 启动屏 · 跨域不变量 · 验证
 
 ## 1. 资料库-笔记
@@ -10,7 +10,9 @@
 完全退出后可移动整个数据目录，再启动并重新定位同一数据集。设置中可按目录名新建、登记或复制导入文件夹。素材复制不继承对象 ID，收藏集跟随库 ID。只登记 Notes 直接子目录，支持改显示名、图标和顺序。PDF 和媒体库从侧栏、工具栏与空态共用 ImportMenu 的文件及文件夹操作，目标固定为发起时的收藏集，库级入口默认未分组。PDF 递归收集并确认数量及目标，复制到 PDFs，仅成功路径移入目标，封面分自定义与自动缓存。
 
 **入口**
-- `src/components/library/LibraryView.tsx`：按 `workspace.library.kind`（`note` / `pdf` / `canvas`）渲染内容区。`AppSidebar` 直接挂载 `LibrarySidebar`，两列共用 `LibraryDragScope`。
+- `src/components/library/LibraryView.tsx` 按 `workspace.library.kind`（`note` / `pdf` / `canvas` / `gallery`）渲染内容区。`AppSidebar` 直接挂载 `LibrarySidebar`，两列共用 `LibraryDragScope`。
+- 四库共用 `Desk.module.css` 的材质变量。仅笔记挂 `desk`。PDF 胡桃木、白板制图垫与媒体暗房由 `LibraryRoom.module.css` 在滚动区外各绘制一次。层板和相纸边框不参与虚拟尺寸计算。收藏集拖动笔记时保留空的未分组落点，松开后隐藏。
+- 全部笔记与收藏集共用 `NoteIndex` 考察簿。封面和海图固定，正文切换，分组折叠保留原编号。异常行保留序号与原因，点击看详情，隔断连续选区，排除在拖动与全选之外。
 - `src/components/library/LibraryDataProvider.tsx`：一次装配 `useNoteLibrary`、`usePdfDocuments`、`usePdfCollections`、`useCanvasLibrary`、`useCanvasGroups`，组件用 `useLibraryData()` 取。
 - 笔记内容 `NoteLibraryContent`；收藏集状态 `src/components/useCollections.ts`；收藏集详情与分组拖拽 `src/components/CollectionDetail.tsx`；共享类型 `src/components/collectionTypes.ts`。
 
@@ -20,7 +22,7 @@
 3. watcher 防抖 800ms 后 `Catalog.scan` 更新索引，`vault:updated` 推 `NoteListChanges`。按库 `mergeNoteChanges` 保留未变行。无差量则刷新当前库或失效后台快照。筛选结果不得改写收藏集。
 4. 笔记库漏斗通过 Catalog 查询标题、路径与分组。正文检索使用全局搜索，可按库、标题或正文缩小范围。
 5. 收藏集：由 `useCatalogOrganization` 从 catalog 摘要与成员投影成 `NoteCollectionData[]`；`useCollections` 提供 CRUD、分组、跨收藏集**移动**、批量移动/移出/删除，全部经 `library:command` 写入（含 `position` 排序）。删除收藏集可用 toast 撤销，撤销按快照经命令重建。唯一归属由 `library_memberships` 主键与「移动」语义保证。
-6. 拖拽：`LibraryView` 和常驻侧栏共用的 `DndContext` 处理「笔记 → 侧栏收藏集」与收藏集排序；`CollectionDetail` 内是组卡片排序、笔记在「未分组/组」之间移动与组内排序，id 约定 `group-<id>` / `note-<relPath>` / `coll-<id>`。树形侧栏仓库父行不参与拖拽。
+6. 书口页签在 760px 起显示。总索引点击进收藏集，拖入与侧栏共用 `LibraryDragScope`。收藏集内点击展开并定位分组，拖入由 `CollectionDetail` 移动笔记，分组「＋」预选该组。页签 `index:<id>` 与排序项 `group-<id>` / `note-<relPath>` / `coll-<id>` 分开注册，`visibleLibraryHits` 排除折叠和滚动区外的落点。
 7. 多选：所有资料库列表共用 `useMultiSelect`（`src/lib/useMultiSelect.ts`）+ `SelectModeButton` + `BatchActionBar`；`scopeKey` 管换库/换收藏集/搜索/集合时的自动退出（筛选即时生效），`keys` 管剪枝、全选与 `Shift` 区间。各来源批量动作：笔记 = 移动到收藏集 / 移出收藏集 / 回收站（`trashFiles` 后对成功项补 `deleteNotes`，再 `removeDocs` 只关成功项的标签）；白板库 = 移动到分类 / 移出分类 / 回收站；PDF = 移动到收藏集 / 移出 / `deletePdfDocuments`（`pdf:delete-documents`）。
 8. 重命名/回收站：`renameNote` 改名时由主进程同步 catalog 路径。成功后 `updateNotePaths` 触发组织数据刷新、`updateDoc` 同步标签路径和标题。单条删除先 `trashFile` 再 `deleteNotes`。
 
@@ -35,7 +37,7 @@
 **常见改动点**
 - 新增收藏集操作 → `useCollections` 加 handler，再接到 `LibrarySidebar` 库名右侧的 ＋（笔记/PDF 共用 `SidebarSectionHeading`）；工具栏无「新建收藏集」。XOR 由 `handleMoveNote` / `handleMoveNoteDirect` 维护。
 - 多选/批量动作 → 复用 `useMultiSelect` + `BatchActionBar`（动作写成 `BatchAction[]`），不要在页面里重写选择状态；约定见 [ui-kit](../guides/ui-kit.md) 的「多选」。
-- 笔记平铺列表用 `ItemRow`，行高与虚拟列表估值同为 44px。标题旁显示相对目录，窄栏依次收起标签、收藏集与修改时间。收藏集用 `Badge`，按相对路径取所属收藏集。标题与正文检索复用 `SearchHighlight`。
+- `NoteIndexRow` 复用 `ItemRow`，两页与虚拟列表共用 44px 行高。按纸面可用宽度依次收起标签、收藏集、修改时间和相对目录。归属用 `CollectionLabel`，标题与路径复用 `SearchHighlight`。
 - 笔记与 PDF 收藏集在侧栏右键菜单选色，保存到各自收藏集的可选 `color` 字段；恢复默认清除此字段。侧栏、拖拽预览、笔记徽章与 PDF 卡片统一经 `collectionColor(color)` 取色，默认靛青，改名不变色。
 - 搜索语义 → 本库经 catalog 列表查询匹配标题、路径与分组名，跨库见 `electron/searchWorker.ts`；筛选结果禁拖拽，卡片与行统一 Enter / Space 打开。
 
@@ -45,7 +47,7 @@
 ## 2. 资料库-PDF
 
 **入口**
-- 库页 `src/components/library/PdfLibraryContent.tsx`（注意在 `library/` 下，不在 `pdf/` 下）；阅读器 `src/components/pdf/PdfReader.tsx` 由工作区分屏挂载。
+- 库页 `src/components/library/PdfLibraryContent.tsx`，阅读器 `src/components/pdf/PdfReader.tsx`。衬底固定在滚动区外，页码放在页间空隙。大纲按窗格和单双页行宽计算余量，虚拟页回收不影响判断。
 - 扫描与文档列表：`src/components/pdf/PdfDocumentsProvider.tsx` → `usePdfLibrary`，在 `src/main.tsx` 根部提供，全应用共享一次扫描。
 - 收藏集 `src/components/pdf/usePdfCollections.ts`；类型与 URL 工具 `src/components/pdf/types.ts`；网格与卡片 `PdfGridView` / `PdfCard` / `PdfCover`。
 
@@ -115,8 +117,8 @@ GalleryGrid 每页最多 120 项。galleryLayout 计算网格、等高和列表�
 ## 4. 任务（养成模块内）
 
 **入口**
-- 养成 · 手帐的[任务抽屉](growth-diary.md)收起后从工具栏右侧打开。半开看今天、逾期与今天完成，全开管理清单和月历。
-- `GrowthTaskQuickAdd` 回车保存，点加号带入 `GrowthTaskModal` 完整表单。侧栏快速录入聚焦当前视图的输入框。
+- 养成 · 手帐的[任务抽屉](growth-diary.md)由工具栏「任务」控制显隐。点「清单」或「日历」纸签展开对应视图，再点收回，换签先收后开。
+- `GrowthTaskQuickAdd` 回车保存，点加号带入 `GrowthTaskModal` 完整表单。侧栏快速录入聚焦同一个输入框。
 - 托盘「新建任务」唤起主窗口，打开已有的任务表单。
 
 **主流程**
@@ -124,19 +126,19 @@ GalleryGrid 每页最多 120 项。galleryLayout 计算网格、等高和列表�
 2. 分组：`src/lib/taskDates.ts` 的 `bucketGrowthTasks` 按本地日期分为 逾期 / 今天 / 未来 7 天 / 更晚 / 未安排；区间内任务只出现一次，`逾期` 只看截止。
 3. 完成：`completeGrowthTask` 写 `completed_at`，任务离开未完成分组、进入清单「已完成」，单项完成提示支持撤销。
 4. 能力关联：任务可选关联一个能力（`growth_tasks.capability_id`，删除能力时 `SET NULL`）；能力详情「相关任务」按能力过滤，新建任务可直接预填能力。
-5. 页面布局：应用默认落在「手帐」。任务抽屉与日记共用书案，月历显示已写和未写日期，点空白日补写。能力页「总览」左栏是领域分布雷达卡（撑满左栏高度，雷达 + 等级提示词作为一组垂直居中，雷达随左栏加宽放大），右栏是全部能力泳道（左侧固定领域标签列，右侧 chips 换行，领域间有分隔线）；单领域页保持领域雷达 + 能力列表。原首页的「今天做什么 / 最近怎么样 / 赛季海报」不再单独存在。
+5. 页面布局：应用默认落在「手帐」。任务抽屉与日记共用书案，月历显示已写和未写日期，点空白日补写。能力测绘图并入[赛季公告板](growth.md)。
 
 **不变量**
 - 任务没有 `status` 枚举：`completedAt` 为空即未完成；完成不写能力分、不改等级、不产生投入记录（首次完成仍计 1 赛季分）。
 - 起始/截止是闭区间；单日期等价于起始=截止；只有 `今天 > 截止` 才算逾期，起始过去不标红。
 - 设起始且截止为空时自动补同一天；两边都有值后修改一边不移动另一边（只在倒置时夹取）；清除任一日期清空整段区间。
 - 任务属于至多一个能力；没有能力也可以存在；能力归档不影响已有任务。
-- 任务不产生编年史大事；首次完成计 1 赛季分（重开再勾不重复），不改能力等级；已完成任务只按 `completedAt` 的本地年份计入编年史的「记录」统计。
+- 任务首次完成计 1 赛季分（重开再勾不重复），不改能力等级。
 
 **常见改动点**
 - 任务字段/查询 → `electron/database.ts` 的 `growth_tasks` / `toGrowthTask`，再同步 `src/shared/models.ts`。
 - 日期分组/逾期规则 → `src/lib/taskDates.ts`；日期原语 → `src/lib/dates.ts`。
-- 任务列表/详情 → `GrowthTaskDrawer`、`GrowthTasksCard`、`GrowthTaskListView`、`GrowthTaskCalendarView`、`GrowthTaskModal`；能力页总览布局 → `GrowthBoard`、`GrowthDomainDistribution`。
+- 任务列表/详情 → `GrowthTaskDrawer`、`GrowthTasksCard`、`GrowthTaskListView`、`GrowthTaskCalendarView`、`GrowthTaskModal`；赛季能力区 → `GrowthBoard`、`GrowthDomainDistribution`。
 - 新文案 → `src/i18n/zh.ts` 与 `en.ts` 双份。
 
 **验证**
@@ -146,16 +148,16 @@ GalleryGrid 每页最多 120 项。galleryLayout 计算网格、等高和列表�
 
 ## 5. 养成
 
-**入口**：`src/components/growth/GrowthView.tsx`（手帐 / 能力 / 赛季 / 编年史，默认「手帐」）；派生算法在 `src/lib/growth.ts`。
+**入口**：`src/components/growth/GrowthView.tsx`（手帐 / 赛季，默认「手帐」）；派生算法在 `src/lib/growth.ts`。
 
-**要点**：能力量表（等级 + 证据 + 只增快照；只有校准改等级）、挑战/赛季/作品（过关只记录结果与赛季分，不改等级；挑战用概述说明内容，过程在详情页用 Markdown 随时编辑，结算时记录结果与复盘；作品按封面 + 一句话介绍 + Markdown 说明在赛季页卡片墙展示）、编年史（单年年度仪表盘：带年份与主题色描边的年度数据三组表、64px 等级字体年份、雷达、全宽日记热力图、限高滚动的大事 | 作品与当年赛季段位卡；「全部」只保留按开季年份分组的赛季段位卡；日记锁定后热力图仍以只读活动视图显示）。
+**要点**：能力量表（等级 + 证据 + 只增快照；只有校准改等级）、挑战/赛季/作品（过关只记录结果与赛季分，不改等级；挑战用概述说明内容，过程在详情页用 Markdown 随时编辑，结算时记录结果与复盘；作品在赛季公告板以冲印照片展示）。点击赛季页的段位印章可打开印章匣，按年份回看已结算的赛季。
 
 完整主流程、不变量、文件地图与验证清单见 [养成](growth.md)。
 
 ## 6. 设置
 
 **入口**
-- `src/components/Settings.tsx`：右侧固定分类 `general` / `vaults`（笔记库、PDF、日记存储都在此页）/ `editor` / `canvas` / `appearance` / `search` / `shortcuts` / `external`；分类记忆在 localStorage `ui_settings_category`。从顶栏打开唯一的设置标签。定向跳转在 `makeSystemTab("settings")` 的结果上附带 `settingsTarget`（分类和可选锚点），例如日记空态直达 `settings-diary`。
+- `src/components/Settings.tsx` 通过 [IndexedPage](renderer.md#工作区) 显示分类，记忆在 localStorage `ui_settings_category`。从顶栏打开唯一的设置标签。定向跳转在 `makeSystemTab("settings")` 上附带 `settingsTarget`（分类和可选锚点），例如日记空态直达 `settings-diary`。
 - 分区实现都在 `src/components/settings/`，统一用 `controls.tsx` 的 `SettingRow` / `SettingBlock` / `Toggle` / `Select` / `NumberInput` / `Slider` / `SectionHeader`。
 
 **主流程**
@@ -183,19 +185,19 @@ GalleryGrid 每页最多 120 项。galleryLayout 计算网格、等高和列表�
 **验证**
 - 任一项改动重启后保留、顶栏出现「已保存」；越界输入被夹回合法区间；重置后全部回默认且语言/主题也回默认。
 - 关闭行为：`quit` 关窗退出；`tray` 关窗后托盘仍在、点图标/快捷键能回到应用；开发模式的开机启动提示正确。
-- 工作区恢复：冷启动固定养成-能力总览（标签保留、无激活文档）；关到托盘再打开保持当前页面/分屏；`--hidden` 启动后从托盘打开恢复上次现场。
+- 工作区恢复：冷启动固定养成-手帐（标签保留、无激活文档）；关到托盘再打开保持当前页面/分屏；`--hidden` 启动后从托盘打开恢复上次现场。
 - 快捷键：「呼出主界面」在任何应用/仅托盘驻留时都能把主窗口带到前台；与其他快捷键冲突时录制器报冲突；被其他程序占用时显示注册失败提示；修改后无需重启即重新注册。
 
 ## 7. 变更日志 / 启动屏
 
 **入口**
 - `src/components/ChangelogView.tsx`：顶栏设置按钮旁的公告按钮打开唯一的系统标签，数据来自 `src/data/changelog.ts`。
-- `src/components/SplashScreen.tsx`：`App.tsx` 启动时全屏覆盖，`hydrate()` 完成后 500ms 淡出。
+- `src/components/SplashScreen.tsx`：Vite 预渲染返航海图。工作区就绪后由 `dismissSplash` 淡出，关闭动效时立即移除。
 
 **主流程**
 1. changelog 每条含 `version/date/summary`，细节二选一：`highlights`（图标 + `palette` 卡片）或 `changes`（平铺列表）；最新版本在最前，首次挂载默认全部折叠，离开再回来保留滚动位置和展开状态。
-2. 宽窗口左侧目录按大版本分组，窄窗口用工具栏 `SelectButton`；选系列（如 2.3），2.0 前归历史版本。正文倒序显示补丁，切换回页顶。
-3. splash 固定展示 logo、`ISLAND`、`splash.tagline` 与三个跳动点。
+2. 公告按主次版本分组，补丁倒序显示。目录与窄窗选择器共用系列选择，切换回页顶。各版亮点按版本和条目独立展开。
+3. 首屏只依赖启动色板和内联纹理。入口模块或挂载前的异步初始化失败时，`#startup` 停止动画并显示对应语言的失败提示。挂载后的渲染错误由 `ErrorBoundary` 接管。
 
 **不变量**
 - `changelog[0].version` 必须等于 `package.json` 的 `version`，版本号严格降序、不可重复；违反会被 `npm run verify` 拒绝。
@@ -239,6 +241,8 @@ npm run verify   # = npm run lint（tsc --noEmit）+ npm run docs:check
 - **变更日志**：新版本在顶部且可展开；冷启动 splash 正常淡出。
 
 ## 数据维护
+
+异常文件页共用 `IndexedPage`。窄窗用 `ChipTabs` 选来源，按正文实测宽度收起次要列。批量栏锚定在滚动纸页外，切页保留操作位置。
 
 设置 → 数据管理 → 数据维护 → 收藏集与白板分组。按已登记笔记库、PDF、白板逐库刷新检查收藏、子组与分组路径；失败库单列，其余继续。检查只刷新索引，不写整理信息，恢复原路径后重查即可。
 同库只有一个同名候选且尚未归类时，点击行查看详情，核对路径后确认重新关联。右键移除失效记录须确认，不删文件。应用内重命名、主动删除保留显式流程。媒体库的复查、匹配备份、移除记录按项报告失败，失败选择在当前页保留。

@@ -53,8 +53,10 @@
 | [ImageGallery.tsx](../../src/components/ImageGallery.tsx) | `ImageGallery` |
 | [ImageViewer.tsx](../../src/components/ImageViewer.tsx) | `ImageViewer`, `ImageViewerProps`, `ViewerImage` |
 | [ImportProgress.tsx](../../src/components/ImportProgress.tsx) | `ImportProgress` |
+| [IndexedPage.tsx](../../src/components/IndexedPage.tsx) | `IndexedPage` |
 | [Input.tsx](../../src/components/Input.tsx) | `CONTROL_CLASSES`, `Input`, `Textarea` |
-| [IslandHorizon.tsx](../../src/components/IslandHorizon.tsx) | `IslandHorizon` |
+| [IslandBrand.tsx](../../src/components/IslandBrand.tsx) | `CompassDial`, `CompassRose`, `IslandBrand` |
+| [IslandHorizon.tsx](../../src/components/IslandHorizon.tsx) | `ChartCoastline`, `IslandBeacon`, `IslandHorizon` |
 | [IssueFilePlaceholder.tsx](../../src/components/IssueFilePlaceholder.tsx) | `IssueFilePlaceholder` |
 | [ItemRow.tsx](../../src/components/ItemRow.tsx) | `ItemRow` |
 | [LocationPath.tsx](../../src/components/LocationPath.tsx) | `LocationPath`, `PathValue` |
@@ -62,21 +64,22 @@
 | [MarkdownEditorField.tsx](../../src/components/MarkdownEditorField.tsx) | `MarkdownEditorField`, `MarkdownEditorHandle` |
 | [MediaPickerGrid.tsx](../../src/components/MediaPickerGrid.tsx) | `MediaPickerGrid` |
 | [MediaPlayer.tsx](../../src/components/MediaPlayer.tsx) | `MediaPlayer` |
-| [MediaViewerStage.tsx](../../src/components/MediaViewerStage.tsx) | `MediaViewerStage` |
+| [MediaViewerStage.tsx](../../src/components/MediaViewerStage.tsx) | `MediaLoadError`, `MediaViewerStage` |
 | [MenuRows.tsx](../../src/components/MenuRows.tsx) | `MARGIN`, `MenuItem`, `MenuRows`, `Placement`, `keepMenuItemFromTakingFocus`, `menuColumns`, `scrollStyle` |
 | [Modal.tsx](../../src/components/Modal.tsx) | `Modal` |
 | [MonthJump.tsx](../../src/components/MonthJump.tsx) | `MonthJump` |
 | [NavItem.tsx](../../src/components/NavItem.tsx) | `NavItem` |
 | [NumberInput.tsx](../../src/components/NumberInput.tsx) | `NumberInput` |
 | [NumericInput.tsx](../../src/components/NumericInput.tsx) | `NumericInput` |
-| [ObjectInfoDialog.tsx](../../src/components/ObjectInfoDialog.tsx) | `Fact`, `ObjectFacts`, `ObjectFieldGrid`, `ObjectInfoDialog`, `PropertyKind`, `PropertyPath`, `PropertyShell`, `propertyIcon` |
+| [ObjectInfoDialog.tsx](../../src/components/ObjectInfoDialog.tsx) | `Fact`, `ObjectFacts`, `ObjectFieldGrid`, `ObjectInfoDialog`, `PropertyKind`, `PropertyPath`, `propertyIcon` |
 | [ObjectPicker.tsx](../../src/components/ObjectPicker.tsx) | `OBJECT_PICKER_WIDTH`, `ObjectPicker`, `ObjectPickerModal` |
 | [ObjectReferences.tsx](../../src/components/ObjectReferences.tsx) | `ObjectCard`, `ObjectReferences` |
-| [ObjectRelations.tsx](../../src/components/ObjectRelations.tsx) | `ObjectRelations`, `ObjectRelationsPanel`, `RelationDialogs`, `RelationRebuildButton`, `RelationRow` |
+| [ObjectRelations.tsx](../../src/components/ObjectRelations.tsx) | `ObjectRelations`, `ObjectRelationsPanel`, `RelationAddress`, `RelationDialogs`, `RelationRebuildButton`, `RelationRows` |
 | [OpenDocumentBadge.tsx](../../src/components/OpenDocumentBadge.tsx) | `OpenDocumentBadge` |
 | [PageControls.tsx](../../src/components/PageControls.tsx) | `PageControls` |
 | [PasswordInput.tsx](../../src/components/PasswordInput.tsx) | `PasswordInput` |
 | [PromptModal.tsx](../../src/components/PromptModal.tsx) | `PromptModal` |
+| [PropertyShell.tsx](../../src/components/PropertyShell.tsx) | `PropertyShell` |
 | [RefreshBar.tsx](../../src/components/RefreshBar.tsx) | `RefreshBar` |
 | [RenameModal.tsx](../../src/components/RenameModal.tsx) | `RenameButton`, `RenameModal` |
 | [ResizeHandle.tsx](../../src/components/ResizeHandle.tsx) | `ResizeHandle` |
@@ -104,10 +107,11 @@
 | [TabStrip.tsx](../../src/components/TabStrip.tsx) | `TabStrip`, `TabStripItem` |
 | [TagInput.tsx](../../src/components/TagInput.tsx) | `TagInput` |
 | [ThemeOptions.tsx](../../src/components/ThemeOptions.tsx) | `ThemeOptions` |
-| [ThemeQuickMenu.tsx](../../src/components/ThemeQuickMenu.tsx) | `ThemeQuickMenu` |
+| [ThemePickerButton.tsx](../../src/components/ThemePickerButton.tsx) | `ThemePickerButton` |
 | [TideLoader.tsx](../../src/components/TideLoader.tsx) | `Tide`, `TideLoader` |
 | [ToolbarControls.tsx](../../src/components/ToolbarControls.tsx) | `ToolbarCreateButton`, `ToolbarEditButton`, `ToolbarFileActions`, `ToolbarGroup`, `ToolbarPropertiesButton`, `ToolbarSortMenu`, `ToolbarSplitButton` |
 | [TooltipLayer.tsx](../../src/components/TooltipLayer.tsx) | `TooltipLayer` |
+| [WindowNotice.tsx](../../src/components/WindowNotice.tsx) | `WindowNotice` |
 
 ### 设置控件（`src/components/settings/controls.tsx`）
 
@@ -138,15 +142,16 @@
 | [colors.ts](../../src/lib/colors.ts) | `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `collectionColor`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor` |
 | [dataIssues.ts](../../src/lib/dataIssues.ts) | `issueDisplayReason`, `issueKind`, `issueTone`, `readIssue` |
 | [dates.ts](../../src/lib/dates.ts) | `addDays`, `dateKey`, `dateKeySpan`, `dateLabel`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange` |
-| [diaryCache.ts](../../src/lib/diaryCache.ts) | `clearDiaryArchiveCache`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache`, `writeDiaryArchive` |
+| [diaryCache.ts](../../src/lib/diaryCache.ts) | `clearDiaryArchiveCache`, `invalidateDiaryArchive`, `loadDiaryArchive`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache` |
 | [diaryHeat.ts](../../src/lib/diaryHeat.ts) | `DiaryDay`, `DiaryMonth`, `diaryHeatColor`, `diaryMonths` |
 | [diaryVault.ts](../../src/lib/diaryVault.ts) | `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState` |
 | [displayTitle.ts](../../src/lib/displayTitle.ts) | `DISPLAY_TITLE_FONT_FAMILY`, `DisplayTitleTier`, `displayTitleStyle`, `displayTitleTierClass`, `seasonTitleStyle` |
 | [documentPreload.ts](../../src/lib/documentPreload.ts) | `documentModules`, `preloadOnHover` |
 | [format.ts](../../src/lib/format.ts) | `formatFileSize` |
 | [galleryMonths.ts](../../src/lib/galleryMonths.ts) | `monthOffset`, `useGalleryMonthLabel` |
-| [growth.ts](../../src/lib/growth.ts) | `DomainAggregate`, `DomainAggregateOptions`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilitiesAtYearEnd`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `changedGrowthFields`, `currentGrowthSeason`, `daysSince`, `defaultGrowthSeason`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `plainTextExcerpt`, `scoreLevel`, `seasonArtifacts`, `seasonEnded`, `seasonOrdinalOf`, `seasonTimeline`, `splitSeasonTitle` |
+| [growth.ts](../../src/lib/growth.ts) | `DomainAggregate`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `changedGrowthFields`, `currentGrowthSeason`, `daysSince`, `defaultGrowthSeason`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `plainTextExcerpt`, `scoreLevel`, `seasonArtifacts`, `seasonEnded`, `seasonTimeline`, `splitSeasonTitle` |
 | [growthViewMeta.ts](../../src/lib/growthViewMeta.ts) | `GROWTH_VIEW_META` |
+| [libraryDropTargets.ts](../../src/lib/libraryDropTargets.ts) | `noteIndexTarget`, `visibleLibraryHits` |
 | [librarySelection.ts](../../src/lib/librarySelection.ts) | `LibrarySelectionSource`, `librarySelectionKey`, `readLibrarySelection`, `writeLibrarySelection` |
 | [librarySort.ts](../../src/lib/librarySort.ts) | `SortDirection`, `SortPreference`, `readSortPreference`, `useSortPreference` |
 | [librarySources.ts](../../src/lib/librarySources.ts) | `LIBRARY_SOURCES`, `LibrarySourceDef`, `LibrarySourceKind`, `librarySourceIcon` |
@@ -162,10 +167,10 @@
 | [objectLinks.ts](../../src/lib/objectLinks.ts) | `PropertiesIcon`, `clearObjectDrag`, `draggedObject`, `menuIcon`, `objectMenu`, `objectUri`, `parseObjectUri`, `renameMenuItem`, `startObjectDrag` |
 | [objectMarkdown.ts](../../src/lib/objectMarkdown.ts) | `ReferenceDisplay`, `displays`, `excerptOf`, `installReferences`, `parseReference`, `referencePattern`, `referenceSource` |
 | [objectPreviews.ts](../../src/lib/objectPreviews.ts) | `clearPreviewRequests`, `followPreviewLink`, `loadNoteExcerpt` |
-| [objectViews.ts](../../src/lib/objectViews.ts) | `FileViewSource`, `artifactDateKey`, `entryYear`, `queryCanvases`, `queryCapabilities`, `queryChronicle`, `queryNotes`, `queryPdfs`, `querySeason`, `queryToday`, `seasonCapabilities` |
+| [objectViews.ts](../../src/lib/objectViews.ts) | `FileViewSource`, `queryCapabilities`, `querySeason`, `queryToday`, `seasonCapabilities` |
 | [objects.ts](../../src/lib/objects.ts) | `fileLocation`, `fileRequest`, `fileTab`, `fileTarget`, `objectKey`, `objectKindIcon`, `objectKindLabel`, `objectRegistry`, `recordCatalog`, `resolveObject`, `resolveTargetFile` |
 | [openDocument.ts](../../src/lib/openDocument.ts) | `openNoteLink` |
-| [paths.ts](../../src/lib/paths.ts) | `isSameOrInsidePath`, `normalizePath`, `noteKey`, `pathLeafName`, `relativePathInsideVault`, `toRelativePath` |
+| [paths.ts](../../src/lib/paths.ts) | `isSameOrInsidePath`, `normalizePath`, `noteKey`, `parentFolder`, `pathLeafName`, `relativePathInsideVault`, `toRelativePath` |
 | [pdfDocument.ts](../../src/lib/pdfDocument.ts) | `openPdf`, `pdfFailureReason` |
 | [pdfReaderState.ts](../../src/lib/pdfReaderState.ts) | `getReaderState`, `saveReaderState`, `useReaderState` |
 | [pendingRequests.ts](../../src/lib/pendingRequests.ts) | `sharePending` |
@@ -175,7 +180,7 @@
 | [selectionEdge.ts](../../src/lib/selectionEdge.ts) | `SelectionEdge`, `selectionEdgeAt` |
 | [settings.tsx](../../src/lib/settings.tsx) | `SettingsProvider`, `startupPreferences`, `useSettings` |
 | [settingsNavigation.ts](../../src/lib/settingsNavigation.ts) | `SETTINGS_CATEGORIES`, `SETTINGS_LABELS`, `SettingsCategory`, `SettingsTarget`, `isSettingsCategory` |
-| [sidebarState.ts](../../src/lib/sidebarState.ts) | `changeSidebar`, `setSidebarCollapsed`, `sidebarRow`, `toggleSidebarCollapsed`, `useSidebarAction`, `useSidebarCollapsed` |
+| [sidebarState.ts](../../src/lib/sidebarState.ts) | `SidebarSectionId`, `changeSidebar`, `revealSidebarRow`, `setSidebarCollapsed`, `sidebarRow`, `toggleSidebarCollapsed`, `useSidebarAction`, `useSidebarCollapsed` |
 | [sortableInsertion.ts](../../src/lib/sortableInsertion.ts) | `sortableInsertion` |
 | [standaloneMarkdown.ts](../../src/lib/standaloneMarkdown.ts) | `renderInlineStandaloneMarkdown`, `renderStandaloneMarkdown` |
 | [taskDates.ts](../../src/lib/taskDates.ts) | `CompletedDateBucket`, `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `completedDateBucket`, `isTaskActiveOn`, `isTaskOverdue`, `layoutTaskWeeks`, `monthGridDays`, `shiftTaskRange`, `taskDateRange`, `tasksByDate`, `tasksOnDate` |
@@ -242,18 +247,20 @@
 | [components/canvas/useCanvasLibrary.ts](../../src/components/canvas/useCanvasLibrary.ts) | `useCanvasLibrary` |
 | [components/editor/BlockToolbar.tsx](../../src/components/editor/BlockToolbar.tsx) | `useBlockToolbar` |
 | [components/growth/GrowthProvider.tsx](../../src/components/growth/GrowthProvider.tsx) | `useGrowth`, `useGrowthController` |
+| [components/growth/GrowthTaskCalendarView.tsx](../../src/components/growth/GrowthTaskCalendarView.tsx) | `useTaskMonth` |
 | [components/growth/GrowthTextSection.tsx](../../src/components/growth/GrowthTextSection.tsx) | `useGrowthDraftGuard`, `useGrowthField` |
-| [components/growth/useChronicleTimeline.ts](../../src/components/growth/useChronicleTimeline.ts) | `useChronicleTimeline` |
 | [components/growth/useGrowthImagesDraft.ts](../../src/components/growth/useGrowthImagesDraft.ts) | `useGrowthImagesDraft` |
 | [components/growth/useGrowthTaskActions.ts](../../src/components/growth/useGrowthTaskActions.ts) | `useGrowthTaskActions` |
 | [components/library/CatalogIssues.tsx](../../src/components/library/CatalogIssues.tsx) | `useIssueDialogs` |
 | [components/library/CollectionDialogs.tsx](../../src/components/library/CollectionDialogs.tsx) | `useCollectionDialogs` |
+| [components/library/GroupNavRow.tsx](../../src/components/library/GroupNavRow.tsx) | `useGroupNavMenu` |
 | [components/library/LibraryDataProvider.tsx](../../src/components/library/LibraryDataProvider.tsx) | `useFileViewSource`, `useLibraryData`, `useRenamePdf` |
+| [components/library/LibraryGroupActions.tsx](../../src/components/library/LibraryGroupActions.tsx) | `useLibraryGroupHeading` |
 | [components/library/LibraryImport.tsx](../../src/components/library/LibraryImport.tsx) | `useImportItems`, `useLibraryImports`, `useMenuAnchor` |
 | [components/library/LibraryList.tsx](../../src/components/library/LibraryList.tsx) | `useSortHeading` |
 | [components/library/LibraryViewControls.tsx](../../src/components/library/LibraryViewControls.tsx) | `useLayoutPreference` |
 | [components/library/useCanvasGroups.ts](../../src/components/library/useCanvasGroups.ts) | `useCanvasGroups` |
-| [components/library/useCatalog.ts](../../src/components/library/useCatalog.ts) | `useCatalog`, `useCatalogActions`, `useCatalogRows` |
+| [components/library/useCatalog.ts](../../src/components/library/useCatalog.ts) | `useCatalog`, `useCatalogActions`, `useCatalogRows`, `useCatalogSections` |
 | [components/library/useGalleryCollections.ts](../../src/components/library/useGalleryCollections.ts) | `useGalleryCollections` |
 | [components/library/useLibraryDnd.ts](../../src/components/library/useLibraryDnd.ts) | `useLibraryDnd` |
 | [components/library/useLibraryEntrance.ts](../../src/components/library/useLibraryEntrance.ts) | `useLibraryEntrance`, `useLibraryMotion` |
@@ -290,10 +297,10 @@
 - Markdown / 编辑器：`--md-body` `--md-body-dark` `--md-body-light` `--md-bold` `--md-bold-dark` `--md-bold-light` `--md-code-bg` `--md-code-comment` `--md-code-fg` `--md-code-function` `--md-code-keyword` `--md-code-number` `--md-code-property` `--md-code-string` `--md-h1` `--md-h1-dark` `--md-h1-light` `--md-h2` `--md-h2-dark` `--md-h2-light` `--md-h3` `--md-h3-dark` `--md-h3-light` `--md-h4` `--md-h4-dark` `--md-h4-light` `--md-h5` `--md-h5-dark` `--md-h5-light` `--md-h6` `--md-h6-dark` `--md-h6-light` `--md-list-dot-1` `--md-list-dot-2` `--md-list-dot-3` `--md-list-gap` `--md-list-indent` `--md-mark-bg`
 - 内容排版：`--content-block-bg` `--content-card-bg` `--content-font-size` `--content-line-height` `--content-width`
 - 滚动条：`--scrollbar-thumb` `--scrollbar-thumb-hover`
-- 其他：`--attention` `--callout-rgb` `--danger` `--dur-base` `--dur-emphasis` `--dur-fast` `--dur-press` `--dur-slow` `--ease-in` `--ease-in-out` `--ease-out` `--ease-spring` `--emphasis` `--emphasis-line` `--field-bg` `--field-border` `--field-border-width` `--field-focus-border` `--font-display` `--font-mono` `--font-sans` `--fx-blur` `--fx-hover-border` `--fx-hover-image` `--fx-hover-opacity` `--fx-hover-size` `--fx-image` `--fx-repeat` `--fx-size` `--glass-bg` `--glass-blur` `--glass-border` `--info` `--modal-backdrop` `--modal-bg` `--on-accent` `--on-danger` `--primary-button-hover-text` `--primary-button-text` `--radius-card` `--radius-chip` `--radius-control` `--radius-pill` `--radius-segment` `--slider-progress` `--state-hover` `--state-hover-subtle` `--state-pressed` `--stroke-default` `--stroke-strong` `--stroke-subtle` `--success` `--theme-md-body` `--theme-md-bold` `--theme-md-h1` `--theme-md-h2` `--theme-md-h3` `--warning`
+- 其他：`--attention` `--callout-rgb` `--danger` `--dur-base` `--dur-emphasis` `--dur-fast` `--dur-press` `--dur-slow` `--ease-in` `--ease-in-out` `--ease-out` `--ease-spring` `--emphasis` `--emphasis-line` `--field-bg` `--field-border` `--field-border-width` `--field-focus-border` `--font-display` `--font-mono` `--font-sans` `--fx-blur` `--glass-bg` `--glass-blur` `--glass-border` `--info` `--modal-backdrop` `--modal-bg` `--on-accent` `--on-danger` `--primary-button-hover-text` `--primary-button-text` `--radius-card` `--radius-chip` `--radius-control` `--radius-pill` `--radius-segment` `--slider-progress` `--state-hover` `--state-hover-subtle` `--state-pressed` `--stroke-default` `--stroke-strong` `--stroke-subtle` `--success` `--theme-md-body` `--theme-md-bold` `--theme-md-h1` `--theme-md-h2` `--theme-md-h3` `--warning`
 
 ## 共用样式类
 
-`.accent-ring` `.active-bar` `.app-header` `.app-main` `.app-shell` `.card-interactive` `.chrome-bg` `.field-inset` `.field-label` `.image-tile` `.image-tile-zoom` `.motion-cell` `.motion-cell-pending` `.motion-exit` `.motion-exit-pop` `.motion-fade` `.motion-locate` `.motion-menu` `.motion-menu-up` `.motion-overlay` `.motion-page` `.motion-pane` `.motion-pop` `.motion-ripple` `.motion-rise` `.motion-sheen` `.motion-stagger` `.motion-toast` `.motion-view` `.panel-floating` `.scrollbar-none` `.segmented-option` `.surface-raised` `.switch-thumb` `.switch-track` `.tab-close` `.tab-fade-left` `.tab-fade-right` `.theme-active` `.theme-hover` `.theme-hover-accent` `.theme-hover-danger` `.toolbar-band`
+`.accent-ring` `.active-bar` `.app-header` `.app-main` `.app-shell` `.card-interactive` `.chrome-bg` `.field-inset` `.field-label` `.image-tile` `.image-tile-zoom` `.motion-exit` `.motion-exit-pop` `.motion-fade` `.motion-locate` `.motion-menu` `.motion-menu-up` `.motion-overlay` `.motion-page` `.motion-pane` `.motion-pop` `.motion-ripple` `.motion-rise` `.motion-sheen` `.motion-toast` `.panel-floating` `.scrollbar-none` `.segmented-option` `.surface-raised` `.switch-thumb` `.switch-track` `.tab-close` `.tab-fade-left` `.tab-fade-right` `.theme-active` `.theme-hover-danger` `.toolbar-band`
 
 > 编辑器/白板专用的 `.cm-*`、`.md-*`、`.canvas-*` 类不在本清单内，见 [编辑器](../architecture/editor.md) 与 [白板](../architecture/canvas.md)。

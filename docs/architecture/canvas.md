@@ -110,6 +110,8 @@
 
 ## 编辑器层
 
+白板复用书案纸面和工具托盘。底纸固定，只有 React Flow 绘制和缩放网格。空白时隐藏导览图，首个节点或容器加入后恢复原偏好。
+
 ### 分工
 
 - `src/components/canvas/CanvasEditor.tsx` 是白板会话的唯一所有者：`load`/`parse`、`doc` 与 `historyRef`、`modifiedAtRef`、dirty/冲突/自动保存、选中集合（卡片和容器共用 `selectedIds`）、`editingId`、详情面板、右键菜单、快捷键、工具栏贡献、预设 CRUD、目标选择、创建/删除/复制/对齐/分布/适配视图。

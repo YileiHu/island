@@ -1,148 +1,43 @@
-import { useAnimatedValues } from "../../lib/useAnimatedValues";
-import { Sparkle } from "lucide-react";
 import { useId } from "react";
+import { useAnimatedValues } from "../../lib/useAnimatedValues";
 import { useT } from "../../i18n";
-import { SEASON_RANK_COLORS, seasonRankColor, type SeasonRankColor } from "../../lib/colors";
+import { seasonRankColor } from "../../lib/colors";
 import { PRESTIGE_STAR_STEP, SEASON_RANKS, seasonPrestige, seasonRankIndex } from "../../shared/seasonRank";
-import { useElementSize } from "../useElementSize";
-import { DISPLAY_TITLE_FONT_FAMILY } from "../../lib/displayTitle";
-import DiamondRule from "../DiamondRule";
-import DisplayTitle from "../DisplayTitle";
-import { CapabilityLaurels } from "./CapabilityHeading";
+import styles from "./ExpeditionBoard.module.css";
 
 const maxPoints = SEASON_RANKS[SEASON_RANKS.length - 1].minimum + PRESTIGE_STAR_STEP;
-// Keep roughly 68px between neighbouring names, including in a staggered row.
-const singleRowWidth = SEASON_RANKS.length * 68;
-const positionOf = (points: number) => `${points / maxPoints * 100}%`;
-const checkpoints = [...SEASON_RANKS, { key: null, minimum: maxPoints }].map(stop => ({
-  ...stop,
-  position: positionOf(stop.minimum),
-}));
-const bands = SEASON_RANKS.map(({ minimum }, index) => ({
-  start: minimum / maxPoints,
-  end: checkpoints[index + 1].minimum / maxPoints,
-}));
-const highlight = "light-dark(rgb(var(--c-surface)), rgb(var(--c-tint)))";
+const thresholds = [...SEASON_RANKS.map(rank => rank.minimum), maxPoints];
+// Each cubic ends at a rank threshold. The switchbacks have different lengths
+// but take the same number of points to climb.
+type Point = [number, number];
+const start: Point = [51, 134];
+const climbs: [Point, Point, Point][] = [
+  [[69, 130], [72, 108], [96, 115]],
+  [[115, 121], [119, 134], [144, 124]],
+  [[180, 110], [155, 95], [191, 91]],
+  [[211, 89], [217, 111], [242, 102]],
+  [[284, 87], [241, 78], [280, 69]],
+  [[301, 64], [307, 88], [331, 79]],
+  [[379, 61], [343, 55], [386, 34]],
+];
+const camps = [start, ...climbs.map(([, , end]) => end)];
+const legs = climbs.map(([a, b, end]) => `C${a} ${b} ${end}`);
+const route = `M${start}${legs.join("")}`;
 
-const compactSheen = `linear-gradient(78deg,
-  transparent 22%,
-  color-mix(in srgb, ${highlight} 45%, transparent) 43%,
-  ${highlight} 49%,
-  transparent 55%,
-  color-mix(in srgb, ${highlight} 50%, transparent) 60%,
-  transparent 77%)`;
-
-interface RailProps {
-  position: string;
-  width: number;
-  palette: SeasonRankColor;
+function trailAt(points: number) {
+  const i = seasonRankIndex(points);
+  const t = (points - thresholds[i]) / (thresholds[i + 1] - thresholds[i]);
+  const between = ([x, y]: Point, [u, v]: Point): Point => [x + (u - x) * t, y + (v - y) * t];
+  // Split this cubic at t (de Casteljau). The ink and the pole share the
+  // exact endpoint without querying SVG geometry on every animation frame.
+  const [a, b, end] = climbs[i];
+  const left = between(camps[i], a);
+  const middle = between(a, b);
+  const bend = between(left, middle);
+  const flag = between(bend, between(middle, between(b, end)));
+  return { flag, ink: `M${start}${legs.slice(0, i).join("")}C${left} ${bend} ${flag}` };
 }
 
-function SeasonRail({ reached, width, position, palette }: RailProps & { reached: number }) {
-  const narrow = width < singleRowWidth / 2;
-  return (
-    <span aria-hidden className="relative flex h-6 items-center" style={{ color: palette.name }}>
-      {width >= 320 && (
-        <>
-          <span className="absolute right-full mr-4 flex w-7 opacity-60"><DiamondRule inheritColor /></span>
-          <span className="absolute left-full ml-4 flex w-7 opacity-60"><DiamondRule inheritColor mirror /></span>
-        </>
-      )}
-      <span className="absolute h-px w-full bg-faint/60" />
-      <span
-        data-season-fill
-        className="absolute h-0.5 motion-safe:transition-[width] motion-safe:duration-emphasis"
-        style={{
-          width: position,
-          backgroundImage: "linear-gradient(to right, color-mix(in srgb, currentColor 55%, transparent), currentColor)",
-        }}
-      />
-      {checkpoints.map(({ minimum, position: left }) => {
-        // Leave the moving diamond a clear outline when it crosses a stop.
-        const distance = Math.abs(minimum - reached) / maxPoints * width;
-        return (
-          <span
-            key={minimum}
-            className={`absolute -translate-x-1/2 rotate-45 ring-base motion-safe:transition-opacity ${
-              narrow ? "size-1.5 ring-1" : "size-[7px] ring-2"
-            } ${
-              reached >= minimum ? "bg-current" : "border border-faint bg-base"
-            }`}
-            style={{ left, opacity: distance < (narrow ? 11 : 15) ? 0 : 1 }}
-          />
-        );
-      })}
-      <span
-        data-season-cursor
-        className={`absolute grid -translate-x-1/2 rotate-45 place-items-center border border-current bg-base ring-base motion-safe:transition-[left] motion-safe:duration-emphasis ${
-          narrow ? "size-2.5 ring-1" : "size-3 ring-2"
-        }`}
-        style={{ left: position }}
-      >
-        <span className={`bg-current ${narrow ? "size-1" : "size-1.5"}`} />
-      </span>
-    </span>
-  );
-}
-
-/** Today's compact row retains the skewed six-pixel strip. */
-function CompactRail({ position, width, palette, active }: RailProps & { active: boolean }) {
-  const clipId = useId();
-  const halfGap = 1 / Math.max(1, width);
-  const fill = `color-mix(in srgb, ${palette.name} 58%, ${palette.bar})`;
-  const edge = `color-mix(in srgb, ${palette.name} 35%, ${palette.glow})`;
-  return (
-    <>
-      <svg aria-hidden width="0" height="0" className="absolute">
-        <defs>
-          <clipPath id={clipId} clipPathUnits="objectBoundingBox">
-            {bands.map(({ start, end }, i) => {
-              const left = start === 0 ? 0 : start + halfGap;
-              const right = end === 1 ? 1 : end - halfGap;
-              return (
-                <rect key={i} x={left} width={Math.max(0, right - left)} height={1}
-                  rx={halfGap * 1.5} ry={0.25} />
-              );
-            })}
-          </clipPath>
-        </defs>
-      </svg>
-      <span
-        aria-hidden
-        className="relative block h-1.5 w-full -skew-x-[16deg] overflow-hidden rounded-sm bg-tint/[0.12]"
-        style={{ clipPath: width > 0 ? `url(#${clipId})` : undefined }}
-      >
-        <span
-          className="relative block h-full overflow-hidden rounded-r-sm motion-safe:transition-[width] motion-safe:duration-emphasis"
-          style={{
-            width: position,
-            backgroundImage: `linear-gradient(100deg, ${palette.name}, ${fill} 65%, ${edge})`,
-            boxShadow: `inset 0 1px color-mix(in srgb, ${highlight} 26%, transparent), inset 0 -1px rgb(var(--c-overlay) / 0.12)`,
-          }}
-        >
-          {active && (
-            <span
-              className="motion-sheen absolute inset-0 hidden opacity-30 motion-safe:block"
-              style={{ backgroundImage: compactSheen }}
-            />
-          )}
-        </span>
-      </span>
-    </>
-  );
-}
-
-/** Isolate frame updates from the measured rail and its screen reader value. */
-export function GrowthRankPoints({ points, withUnit = false }: { points: number; withUnit?: boolean }) {
-  const { t } = useT();
-  const [value] = useAnimatedValues([points], { initial: "target" });
-  const display = value === points ? points : Math.round(value);
-  return <span aria-hidden className="tabular-nums">{withUnit
-    ? t["growth.rank.points"].replace("{points}", String(display))
-    : display}</span>;
-}
-
-/** "Distance to the next tier" line, shared by the hero and the summary cards. */
 export function GrowthRankStatus({ points }: { points: number }) {
   const { t } = useT();
   const next = SEASON_RANKS[seasonRankIndex(points) + 1];
@@ -151,115 +46,124 @@ export function GrowthRankStatus({ points }: { points: number }) {
       .replace("{rank}", t[`growth.rank.${next.key}`])
       .replace("{points}", String(next.minimum - points));
   }
-  // Past the last rank the goal becomes the next prestige star, so the line
-  // keeps naming a concrete target instead of saying "you are done".
   const prestige = seasonPrestige(points);
   return t["growth.rank.prestigeNext"]
     .replace("{star}", String(prestige.star + 1))
     .replace("{points}", String(prestige.remaining));
 }
 
-export default function GrowthRankProgress({
-  points,
-  current,
-  compact = false,
-  settled = false,
-}: {
-  points: number;
-  current: number;
-  compact?: boolean;
-  settled?: boolean;
-}) {
+export function GrowthRankPoints({ points }: { points: number }) {
   const { t } = useT();
-  const [containerRef, { width: available }] = useElementSize<HTMLSpanElement>();
-  const [scoreRef, { width: scoreWidth }] = useElementSize<HTMLSpanElement>();
-  const reached = Math.min(points, maxPoints);
-  const position = positionOf(reached);
-  const palette = seasonRankColor(current);
-  // Allow the laurels to extend into the gutters, even at zero and after the first star.
-  const gutter = compact ? 0 : Math.min(44, Math.round(available * 0.12));
-  const width = available - 2 * gutter;
-  const scoreInset = Math.max(0, scoreWidth / 2 - gutter);
-  // Below two staggered rows, keep all names and thresholds in a wrapping key.
-  const wrap = width > 0 && width < singleRowWidth / 2;
-  const labelRows = width < singleRowWidth ? 2 : 1;
+  const [value] = useAnimatedValues([points], { initial: "target" });
+  return <span className="tabular-nums">{t["growth.rank.points"].replace("{points}", String(Math.round(value)))}</span>;
+}
 
+/** The season trail and the challenge campsite share this mountain range. */
+export function Relief() {
+  const id = useId();
   return (
-    <span ref={containerRef} className="block">
-      {!compact && (
-        <span aria-hidden className="relative mb-1 block h-8" style={{ marginInline: gutter }}>
-          <span
-            ref={scoreRef}
-            data-season-cursor
-            className="absolute bottom-0 flex w-max -translate-x-1/2 whitespace-nowrap motion-safe:transition-[left] motion-safe:duration-emphasis"
-            style={{ left: `clamp(${scoreInset}px, ${position}, 100% - ${scoreInset}px)` }}
-          >
-            <CapabilityLaurels>
-              <DisplayTitle as="span" tier="s" glowColor={palette.tint} style={{ color: palette.name }}>
-                <GrowthRankPoints points={points} />
-              </DisplayTitle>
-            </CapabilityLaurels>
-          </span>
-        </span>
-      )}
-      <span
-        className={compact ? "relative flex h-3 items-center" : "block"}
-        style={{ marginInline: gutter }}
-        role="progressbar"
-        aria-label={t["growth.rank.progress"]}
-        aria-valuemin={0}
-        aria-valuemax={maxPoints}
-        aria-valuenow={reached}
-        aria-valuetext={t["growth.rank.points"].replace("{points}", String(points))}
-      >
-        {compact ? (
-          <CompactRail position={position} width={width} palette={palette} active={!settled && reached > 0} />
-        ) : (
-          <SeasonRail position={position} width={width} palette={palette} reached={reached} />
-        )}
-      </span>
-      {!compact && (
-        <span
-          className={`mt-1 text-meta font-medium tabular-nums ${
-            wrap ? "flex flex-wrap justify-center gap-y-2" : "relative block"
-          }`}
-          style={{
-            fontFamily: DISPLAY_TITLE_FONT_FAMILY,
-            marginInline: wrap ? undefined : gutter,
-            height: wrap ? undefined : `${labelRows * 2.25}rem`,
-          }}
-        >
-          {checkpoints.map(({ key, minimum, position: left }, index) => {
-            const selected = index === current;
-            const earned = reached >= minimum;
-            return (
-              <span
-                key={minimum}
-                className={`flex flex-col items-center whitespace-nowrap ${wrap ? "w-[68px]" : "absolute -translate-x-1/2"} ${
-                  selected ? "font-semibold" : earned ? "font-medium text-secondary" : "text-muted"
-                }`}
-                style={{
-                  left: wrap ? undefined : left,
-                  top: wrap ? undefined : `${(index % labelRows) / labelRows * 100}%`,
-                  color: selected ? palette.name : undefined,
-                }}
-              >
-                {key ? (
-                  <span className={width >= 560 ? "uppercase tracking-[0.08em]" : undefined}>
-                    {t[`growth.rank.${key}`]}
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-1" style={{ color: earned ? SEASON_RANK_COLORS.gold.name : undefined }}>
-                    <Sparkle size={11} fill={earned ? "currentColor" : "none"} />
-                    1
-                  </span>
-                )}
-                <span className={`text-meta ${selected ? "" : "font-normal text-muted"}`}>{minimum}</span>
-              </span>
-            );
-          })}
-        </span>
-      )}
-    </span>
+    <g className={styles.relief} fill="currentColor">
+      <defs>
+        <pattern id={id} patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(32)">
+          <path d="M0 0V4" stroke="currentColor" strokeWidth="1.4" />
+        </pattern>
+        <path id={`${id}-fir`} d="M0 0 -4 10 -2 9 -6 17 -3 16 -8 25H-1V29H1V25H8L3 16 6 17 2 9 4 10Z" />
+      </defs>
+      <circle cx="224" cy="54" r="36" fill="var(--accent-2-text)" opacity=".19" />
+      <g stroke="currentColor" strokeLinecap="round" fill="none" opacity=".52">
+        <path d="M248 17q6-2 10 4 3-8 12-8m9-9q5-1 8 3 3-6 9-5M228 29q4-1 6 2 1-4 6-4" />
+        <path d="M175 42h35m10 0h7m17 12h23m-12 4h29M70 94h33m-19-5h29" opacity=".52" />
+      </g>
+      <path opacity=".14" d="M5 139 52 110 73 99 85 102 109 81 117 83 150 51 160 63 170 62 213 98 227 92 270 52 285 59 311 31 326 53 334 51 390 111 427 146H5Z" />
+      <path opacity=".27" d="M37 134 73 99 65 119 92 107 68 145ZM150 51 140 77 155 67 152 81 171 62 188 83 206 100 124 136 132 95 114 113ZM311 31 316 59 309 55 306 71 279 89 271 81 289 67Z" />
+      <path opacity=".2" d="M15 141 93 119 116 102 139 108 178 79 197 85 225 76 241 87 283 56 305 73 332 65 347 53 356 55 386 34 415 77 437 130 424 149 90 150Z" />
+      <path fill={`url(#${id})`} opacity=".6" d="M112 144 178 79 163 112 195 97 179 130ZM215 126 283 56 271 94 253 108 261 107 239 133ZM301 118 347 53 357 57 386 34 368 70 376 65 341 103 345 87Z" />
+      <path opacity=".26" d="M386 34 398 79 390 72 404 101 392 94 404 121 364 113 324 139 419 132 427 104 410 69ZM283 56 300 97 285 88 299 112 280 103 269 129 331 99 314 83Z" />
+      <path d="M3 147 44 133 81 137 119 131 156 140 194 116 229 128 267 115 295 118 341 98 370 119 409 98 439 120V149L366 153 310 148 210 155 129 150Z" opacity=".23" />
+      <g opacity=".68">
+        {[ [12, 116, .95], [29, 120, .7], [45, 108, 1], [57, 122, .56],
+          [165, 117, .86], [178, 110, .82], [355, 105, 1.3], [370, 119, .87],
+          [397, 97, 1.44], [415, 80, 1.95], [430, 111, 1.08],
+        ].map(([x, y, scale]) => (
+          <use key={x} href={`#${id}-fir`} transform={`translate(${x} ${y}) scale(${scale})`} />
+        ))}
+      </g>
+      <path d="M9 149h66m-49 4h34m16 0h42m178 3h52m18-3h60m-67 6h23" fill="none" stroke="currentColor" opacity=".46" />
+    </g>
+  );
+}
+
+export function SurveyFlag({ moving }: { moving: boolean }) {
+  const fold = useId();
+  return (
+    <g>
+      <defs>
+        <linearGradient id={fold} x1="1" x2="0" y2=".12">
+          <stop stopColor="rgb(var(--c-overlay))" stopOpacity=".28" />
+          <stop offset=".2" stopColor="var(--glint)" stopOpacity=".13" />
+          <stop offset=".53" stopColor="rgb(var(--c-overlay))" stopOpacity=".22" />
+          <stop offset="1" stopColor="rgb(var(--c-overlay))" stopOpacity="0" />
+        </linearGradient>
+        <path id={`${fold}-cloth`} d="M-.6 -39 Q-6 -40.5 -13 -37.5 T-34 -35.5 L-17 -29 Q-6 -23 -.6 -23.5Z" />
+      </defs>
+      <ellipse cx="2" cy="2" rx="8" ry="2.4" fill="rgb(var(--c-overlay))" opacity="var(--grain)" fillOpacity=".24" />
+      <path d="M0 0V-42" stroke="rgb(var(--c-primary))" strokeWidth="1.8" />
+      <path d="M-.55 -6V-42" stroke="var(--foil)" strokeWidth=".6" />
+      {/* A tapered strip of cloth trails behind the survey pole. */}
+      <g className={styles.pennant} data-moving={moving || undefined}>
+        <use href={`#${fold}-cloth`} fill="color-mix(in srgb, currentColor 76%, rgb(var(--c-primary)))" />
+        <use href={`#${fold}-cloth`} fill={`url(#${fold})`} opacity="var(--grain)" />
+        <path d="M-2.4 -39V-23.6" stroke="var(--foil)" strokeWidth=".8" opacity=".68" />
+      </g>
+      <circle r="5.6" fill="var(--stock)" stroke="currentColor" strokeWidth="2" />
+      <circle r="2.1" fill="currentColor" />
+    </g>
+  );
+}
+
+export default function GrowthRankProgress({ points, current }: { points: number; current: number }) {
+  const { t } = useT();
+  const trailInk = useId();
+  const target = Math.min(points, maxPoints);
+  const [value] = useAnimatedValues([target], { initial: "target" });
+  const { flag: [x, y], ink } = trailAt(value);
+  const color = seasonRankColor(current).name;
+  return (
+    <svg viewBox="0 -26 440 192" className="block w-full text-secondary"
+      role="progressbar" aria-label={t["growth.rank.progress"]} aria-valuemin={0} aria-valuemax={maxPoints}
+      aria-valuenow={target} aria-valuetext={t["growth.rank.points"].replace("{points}", String(points))}>
+      <defs>
+        <linearGradient id={trailInk} gradientUnits="userSpaceOnUse" x1={start[0]} y1={start[1]} x2={x} y2={y}>
+          <stop stopColor={`color-mix(in srgb, currentColor 72%, ${color})`} />
+          <stop offset="1" stopColor={`color-mix(in srgb, ${color} 78%, rgb(var(--c-primary)))`} />
+        </linearGradient>
+      </defs>
+      <Relief />
+      <g strokeLinecap="round" strokeLinejoin="round" fill="none">
+        <path d={route} stroke="var(--stock)" strokeWidth="6.5" opacity=".84" />
+        <path d={route} stroke="currentColor" strokeWidth="2.1" strokeDasharray="3.5 5.5" />
+        {/* Knock out the dashes beneath the fine ink without shifting the pattern ahead. */}
+        <path d={ink} stroke="var(--stock)" strokeWidth="3.8" />
+        <path d={ink} stroke={`url(#${trailInk})`} strokeWidth="2.15" />
+      </g>
+      {camps.map(([cx, cy], i) => {
+        const reached = value >= thresholds[i];
+        const rank = SEASON_RANKS[i];
+        const label = rank ? t[`growth.rank.${rank.key}`] : "✦";
+        const score = t["growth.rank.points"].replace("{points}", String(thresholds[i]));
+        return (
+          <g key={cx} data-tooltip={`${label} · ${score}`}>
+            <circle cx={cx} cy={cy} r="5.5" fill="var(--stock)" />
+            {reached
+              ? <circle cx={cx} cy={cy} r="3" fill={`url(#${trailInk})`} />
+              : <circle cx={cx} cy={cy} r="3.7" strokeWidth="1.6" stroke="currentColor" fill="var(--stock)" />}
+            <circle cx={cx} cy={cy} r="10" fill="transparent" />
+          </g>
+        );
+      })}
+      <g transform={`translate(${x} ${y})`} pointerEvents="none" style={{ color }}>
+        <SurveyFlag moving={value !== target} />
+      </g>
+    </svg>
   );
 }

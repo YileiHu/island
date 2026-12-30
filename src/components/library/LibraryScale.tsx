@@ -2,6 +2,7 @@ import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { useT } from "../../i18n";
 import Button from "../Button";
 import SelectButton from "../SelectButton";
+import styles from "./LibraryRoom.module.css";
 import { columnCount, defaults, scaleStops, type Display, type Layout } from "./galleryLayout";
 
 interface LibraryScaleProps {
@@ -24,7 +25,7 @@ export default function LibraryScale({ width, mode, display, commit }: LibrarySc
     : `${scale}${t["gallery.layout.px"]}`;
   const options = stops.map((scale, position) => ({ value: String(position), label: label(scale) }));
   return <div data-glass-surface
-    className="absolute bottom-3 right-6 z-10 flex items-center gap-1 rounded-control border border-line/60 bg-surface p-1 shadow-popover"
+    className={`${styles.dial} absolute bottom-3 right-6 z-10 flex items-center gap-1 rounded-control border border-line/60 bg-surface p-1 shadow-popover`}
     onWheel={event => {
       if (!event.ctrlKey && event.deltaY) move(event.deltaY < 0 ? 1 : -1);
     }}>

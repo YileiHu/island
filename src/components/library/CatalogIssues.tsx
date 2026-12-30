@@ -1,15 +1,17 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
-import {ArrowRight,FileQuestion,FileText,LayoutGrid,RefreshCw,Trash2,type LucideIcon} from "lucide-react";
+import {createPortal} from "react-dom";
+import {ArrowRight,FileCheck,FileQuestion,LayoutGrid,RefreshCw,SearchX,Trash2,type LucideIcon} from "lucide-react";
 import type {CatalogIssue,CatalogRow,CatalogSource,DataIssueReason,GalleryFailure,GalleryIssue,GalleryResult} from "../../shared/models";
 import {useWorkspace} from "../../lib/workspace/WorkspaceProvider";
 import {makeSystemTab} from "../../lib/workspace/types";
 import {issueDisplayReason,issueTone} from "../../lib/dataIssues";
 import {useMultiSelect} from "../../lib/useMultiSelect";
+import {useCompactPane} from "../../lib/useCompactPane";
 import {selectionEdgeAt} from "../../lib/selectionEdge";
 import {librarySourceIcon} from "../../lib/librarySources";
 import {menuGroups} from "../../lib/menuGroups";
 import {menuIcon,PropertiesIcon} from "../../lib/objectLinks";
-import {normalizePath,pathLeafName} from "../../lib/paths";
+import {normalizePath,parentFolder,pathLeafName} from "../../lib/paths";
 import {formatFileSize} from "../../lib/format";
 import {useToast} from "../../lib/toast";
 import {useCachedQuery,createQueryCache} from "../../lib/useCachedQuery";
@@ -30,9 +32,10 @@ import {ToolbarGroup} from "../ToolbarControls";
 import PageControls from "../PageControls";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
-import DataIssueIndicator,{DataIssueDetails,IssueDot,IssueHint} from "../DataIssueIndicator";
+import DataIssueIndicator,{DataIssueDetails,IssueHint} from "../DataIssueIndicator";
 import ChipTabs from "../ChipTabs";
 import ItemRow from "../ItemRow";
+import IndexedPage from "../IndexedPage";
 import EmptyState from "../EmptyState";
 import BatchActionBar from "../BatchActionBar";
 import RetryNotice from "../RetryNotice";
@@ -43,7 +46,7 @@ import Breadcrumbs from "../Breadcrumbs";
 import {useElementSize} from "../useElementSize";
 import {SkeletonRows} from "../Skeleton";
 import NavItem from "../NavItem";
-import {SidebarNavigation,SidebarSectionHeading} from "../Sidebar";
+import {SidebarSectionHeading} from "../Sidebar";
 
 const REASON_GROUPS:{label:keyof Translation;reasons:string[]}[]=[
   {label:"catalog.reasonGroupRecover",reasons:["missing"]},
@@ -56,6 +59,7 @@ export const NO_SELECTION={exit:()=>{},isSelected:()=>false,toggle:()=>{}};
 
 interface SelectionApi {active:boolean;disabled:boolean;toggle:()=>void}
 type SetSelectionApi=(api:SelectionApi|null)=>void;
+type BatchSlot=(bar:ReactNode)=>ReactNode;
 
 function joinPath(root:string,relative:string){
   const sep=root.includes("\\")?"\\":"/";
@@ -109,14 +113,6 @@ export function useIssueDialogs(source?:CatalogSource, initial?:CatalogRow) {
     [t["properties.added"],detail.addedAt?new Date(detail.addedAt).toLocaleString(lang):null],
   ]:[];
   const matchPath=candidate && !suspect && source ? joinPath(source.root,candidate.relative) : undefined;
-  const rowView=(row:CatalogRow)=>{
-    const RowIcon=row.kind==="note"?FileText:librarySourceIcon(row.kind);
-    return <ItemRow className="h-11"
-      title={<span className="flex min-w-0 items-center gap-1.5"><IssueDot /><span className="truncate">{row.title}</span></span>}
-      tooltip={row.relative}
-      leading={<RowIcon size={16} className="shrink-0 text-muted group-hover:text-[var(--accent-text)]" aria-hidden/>}
-      meta={<DataIssueIndicator reason={row.reasons[0]??"incomplete"}/>} menuItems={menus(row)} onPrimaryClick={()=>setDetail(row)}/>;
-  };
   const detailOwner=catalogOwnerParts(source,detail?.owner);
   const dialogs=<>
     {detail && <DataIssueDetails reason={detail.reasons[0]??"incomplete"} kind={detail.kind}
@@ -154,7 +150,7 @@ export function useIssueDialogs(source?:CatalogSource, initial?:CatalogRow) {
         : t["maintenance.batchRemove"].replace("{count}",String(removal.length))}
       onConfirm={async()=>{await run("removeMissing",removal);}} onClose={()=>setRemoval([])}/>
   </>;
-  return {dialogs,detail,menus,rowView,inspect:setDetail,remove:setRemoval,recheck,rechecking};
+  return {dialogs,detail,menus,inspect:setDetail,remove:setRemoval,recheck,rechecking};
 }
 
 // Freeze the affected set before rechecking. A repaired item can disappear from any page.
@@ -266,9 +262,20 @@ function filterSummary(search:string,reason:readonly string[],t:Translation,lang
   return parts.length?t["catalog.filterContext"].replace("{filters}",parts.join(" · ")):"";
 }
 
-function parentFolder(relative:string) {
-  const index=Math.max(relative.lastIndexOf("/"),relative.lastIndexOf("\\"));
-  return index>0?relative.slice(0,index):"";
+function EmptyIssueList({search,reason,clear,empty}:{
+  search:string; reason:readonly string[]; clear:()=>void; empty?:string;
+}) {
+  const {t,lang}=useT();
+  const filtered=!!(search||reason.length);
+  return <div className="flex flex-col items-center py-4">
+    <EmptyState size="card"
+      icon={filtered?<SearchX size={24} className="text-muted" aria-hidden/>:<FileCheck size={24} className="text-success" aria-hidden/>}
+      description={filtered ? <>
+        {t["catalog.noMatches"]}
+        <span className="mt-1 block text-control text-muted [overflow-wrap:anywhere]">{filterSummary(search,reason,t,lang)}</span>
+      </> : empty}/>
+    {filtered && <Button variant="secondary" size="sm" onClick={clear}>{t["catalog.clearFilters"]}</Button>}
+  </div>;
 }
 
 interface IssueRowSelection {
@@ -278,40 +285,44 @@ interface IssueRowSelection {
 
 type OverviewRow={name:string; width:number; busy?:boolean};
 
+interface IssueRowProps {
+  overview?:OverviewRow;
+  menuItems:()=>MenuItem[]; onInspect:()=>void; terms:string[];
+  selection?:IssueRowSelection; index?:number; keys?:string[];
+}
+
 function OverviewColumns({width,row,collection,group}:{
   width:number; row?:OverviewRow; collection?:ReactNode; group?:string;
 }) {
   const {t}=useT();
   if(width<500)return null;
-  return <span className="flex items-center gap-2 text-caption text-tertiary">
+  return <span className="flex items-center gap-2 text-caption text-secondary">
     <span className="flex w-28 shrink-0 items-center gap-1">
-      <span className={row?"truncate text-secondary":"truncate"} data-tooltip={row?.name}>{row?.name??t["catalog.source"]}</span>
+      <span className="truncate" data-tooltip={row?.name}>{row?.name??t["catalog.source"]}</span>
       {row?.busy && <Spinner size={14}/>}
     </span>
     {width>=660 && <span className="flex w-28 min-w-0 shrink-0 items-center">{row?collection:t["properties.owner"]}</span>}
-    {width>=820 && <span className={`w-24 shrink-0 truncate ${row?(group?"text-secondary":"text-faint"):""}`}
+    {width>=820 && <span className={`w-24 shrink-0 truncate ${row&&!group?"text-faint":""}`}
       data-tooltip={group}>{row?(group||"—"):t["catalog.group"]}</span>}
   </span>;
 }
 
+const reasonColumn="flex w-[clamp(6rem,28%,9rem)] shrink-0 items-center";
+
 function IssueListHeader({width}:{width?:number}) {
   const {t}=useT();
-  return <ItemRow className="h-8"
+  return <ItemRow className="mb-1 h-8 bg-[var(--accent-2-muted)] font-medium"
     leading={<span className="w-4 shrink-0" aria-hidden/>}
-    title={<span className="text-caption text-tertiary">{t["properties.name"]}</span>}
+    title={<span className="text-caption text-secondary">{t["properties.name"]}</span>}
     trailing={width!=null && <OverviewColumns width={width}/>}
-    meta={<span className="flex w-36 shrink-0 items-center text-caption text-tertiary">{t["catalog.issueReason"]}</span>}/>;
+    meta={<span className={`${reasonColumn} text-caption text-secondary`}>{t["catalog.issueReason"]}</span>}/>;
 }
 
-// 44px library row (same rhythm as NoteLibraryContent): filename + directory on
-// a shared baseline, optional collection badge + group text columns, fixed-width
-// reason column. Selection replaces the leading icon instead of shifting text.
-function IssueRowShell({id,icon:Icon,title,folder,fullPath,reason,extraReasons=[],collection,group,overview,menuItems,onInspect,selection,index,keys,terms}:{
+// Two 16px lines inside the 44px row leave the entire first line to the file
+// name. Narrow previews show the source on the second line in place of the path.
+function IssueRowShell({id,icon:Icon,title,folder,fullPath,reason,extraReasons=[],collection,group,overview,menuItems,onInspect,selection,index,keys,terms}:IssueRowProps & {
   id:string; icon:LucideIcon; title:string; folder:string; fullPath:string; reason:DataIssueReason;
   extraReasons?:DataIssueReason[]; collection?:ReactNode; group?:string;
-  overview?:OverviewRow;
-  menuItems?:MenuItem[]; onInspect:()=>void; terms?:string[];
-  selection?:IssueRowSelection; index?:number; keys?:string[];
 }) {
   const {t,lang}=useT();
   const checked=!!selection?.active && selection.isSelected(id);
@@ -319,20 +330,20 @@ function IssueRowShell({id,icon:Icon,title,folder,fullPath,reason,extraReasons=[
   const compact=overview && overview.width<500;
   const tooltip=[overview?.name,fullPath,hintKey?t[hintKey]:undefined].filter(Boolean).join("\n");
   return <ItemRow className="h-11"
-    title={<span className="flex min-w-0 items-baseline gap-3">
-      <span className="min-w-0 truncate font-medium"><SearchHighlight text={title} terms={terms??[]}/></span>
-      {compact && <span className="flex max-w-[40%] shrink-0 items-center gap-1 text-caption text-secondary">
+    title={<span className="flex min-w-0 flex-col leading-4">
+      <span className="min-w-0 truncate font-medium"><SearchHighlight text={title} terms={terms}/></span>
+      {compact && <span className="flex min-w-0 items-center gap-1 text-caption leading-4 text-tertiary">
         <span className="truncate">{overview.name}</span>
         {overview.busy && <Spinner size={14}/>}
       </span>}
-      {!compact && folder && <span className="max-w-[45%] truncate text-caption text-tertiary" dir="rtl">
-        <bdi><SearchHighlight text={folder} terms={terms??[]}/></bdi>
+      {!compact && folder && <span className="truncate text-left text-caption leading-4 text-tertiary" dir="rtl">
+        <bdi><SearchHighlight text={folder} terms={terms}/></bdi>
       </span>}
     </span>}
     tooltip={tooltip}
     leading={!selection?.active && <Icon size={16} className="shrink-0 text-muted group-hover:text-[var(--accent-text)]" aria-hidden/>}
     trailing={overview && <OverviewColumns width={overview.width} row={overview} collection={collection} group={group}/>}
-    meta={<span className="flex w-36 shrink-0 items-center gap-1.5">
+    meta={<span className={`${reasonColumn} gap-1.5`}>
       <span className="min-w-0 flex-1"><DataIssueIndicator reason={reason}/></span>
       {extraReasons.length>0 && <span className="shrink-0 text-caption tabular-nums text-muted"
         data-tooltip={extraReasons.map(r=>t[`issue.${r}`]).join(lang==="zh"?"、":", ")}>+{extraReasons.length}</span>}
@@ -343,29 +354,21 @@ function IssueRowShell({id,icon:Icon,title,folder,fullPath,reason,extraReasons=[
     onPrimaryClick={event=>selection?.active?selection.toggle(id,event):onInspect()}/>;
 }
 
-function CatalogIssueRow({row,source,icon,overview,menuItems,onInspect,selection,index,keys,terms}:{
+function CatalogIssueRow({row,source,icon,...props}:IssueRowProps & {
   row:CatalogRow; source:CatalogSource; icon:LucideIcon;
-  overview?:OverviewRow;
-  menuItems?:MenuItem[]; onInspect:()=>void; terms?:string[];
-  selection?:IssueRowSelection; index?:number; keys?:string[];
 }) {
   const {t}=useT();
-  const parts=catalogOwnerParts(source,row.owner);
-  const collectionNode=parts.collection
+  const parts=props.overview && props.overview.width>=660 ? catalogOwnerParts(source,row.owner) : undefined;
+  const collectionNode=parts?.collection
     ? <CollectionLabel collection={{name:parts.collection.name,color:parts.collection.color}}/>
     : <span className="truncate text-caption text-muted">{t["catalog.outside"]}</span>;
   return <IssueRowShell id={row.key.resourceId} icon={icon} title={row.title} folder={parentFolder(row.relative)}
     fullPath={row.relative} reason={row.reasons[0]??"incomplete"} extraReasons={row.reasons.slice(1)}
-    collection={collectionNode} group={parts.group}
-    overview={overview}
-    menuItems={menuItems} onInspect={onInspect} selection={selection} index={index} keys={keys} terms={terms}/>;
+    collection={collectionNode} group={parts?.group} {...props}/>;
 }
 
-function GalleryIssueRow({assetId,name,reason,collectionName,collectionColor,overview,menuItems,onInspect,selection,index,keys,terms}:{
+function GalleryIssueRow({assetId,name,reason,collectionName,collectionColor,...props}:IssueRowProps & {
   assetId:string; name:string; reason:GalleryFailure["reason"]; collectionName?:string; collectionColor?:string;
-  overview?:OverviewRow;
-  menuItems?:MenuItem[]; onInspect:()=>void; terms?:string[];
-  selection?:IssueRowSelection; index?:number; keys?:string[];
 }) {
   const {t}=useT();
   // Media library categories are flat: collection badge on the left, "—" for group.
@@ -373,17 +376,15 @@ function GalleryIssueRow({assetId,name,reason,collectionName,collectionColor,ove
     ? <CollectionLabel collection={{name:collectionName,color:collectionColor}}/>
     : <span className="truncate text-caption text-muted">{t["catalog.outside"]}</span>;
   return <IssueRowShell id={assetId} icon={librarySourceIcon("gallery")} title={pathLeafName(name)} folder={parentFolder(name)}
-    fullPath={name} reason={reason} collection={collectionNode} group={undefined}
-    overview={overview}
-    menuItems={menuItems} onInspect={onInspect} selection={selection} index={index} keys={keys} terms={terms}/>;
+    fullPath={name} reason={reason} collection={collectionNode} {...props}/>;
 }
 
 function ViewAllIssuesRow({name,total,shown,onClick}:{name:string;total:number;shown:number;onClick:()=>void}) {
   const {t}=useT();
   if(total<=shown)return null;
-  return <ItemRow className="h-11"
-    leading={<ArrowRight size={16} className="shrink-0 text-muted group-hover:text-[var(--accent-text)]" aria-hidden/>}
-    title={<span className="text-body text-secondary group-hover:text-[var(--accent-text)]">
+  return <ItemRow className="h-10"
+    leading={<ArrowRight size={16} className="shrink-0 text-[var(--accent-text)]" aria-hidden/>}
+    title={<span className="text-control font-medium text-[var(--accent-text)]">
       {t["catalog.viewAll"].replace("{count}",String(total)).replace("{source}",()=>name)}
     </span>}
     onPrimaryClick={onClick}/>;
@@ -410,10 +411,10 @@ function SourceProblemSection({entry,overview=false}:{entry:SourceEntry;overview
       </div>
     </section>;
   }
-  return <section className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-2 text-caption">
+  return <section className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control bg-warning/[0.07] px-3 py-2 text-control">
     <span className="max-w-full truncate font-medium text-primary" data-tooltip={entry.label}>{entry.label}</span>
     <DataIssueIndicator reason={problem.reason}/>
-    <span className="min-w-40 flex-1 text-muted">{problem.hint}</span>
+    <span className="min-w-[min(10rem,100%)] flex-1 text-secondary">{problem.hint}</span>
     <Button variant="ghost" size="xs" disabled={problem.busy} onClick={problem.onAction}>
       {problem.busy && <Spinner size={14}/>}{problem.actionLabel}
     </Button>
@@ -449,7 +450,7 @@ function CatalogSourceOverview({source,icon,name,search,reason,width,onViewAll}:
   return <section data-issue-preview>
     {shown.map(row=><CatalogIssueRow key={row.key.resourceId} row={row} source={source} icon={icon}
       overview={{name,width,busy:refreshing && row===shown[0]}}
-      menuItems={menus(row)} onInspect={()=>inspect(row)} terms={terms}/>)}
+      menuItems={()=>menus(row)} onInspect={()=>inspect(row)} terms={terms}/>)}
     <ViewAllIssuesRow name={name} total={total} shown={shown.length} onClick={onViewAll}/>
     {dialogs}
   </section>;
@@ -478,18 +479,18 @@ function GalleryOverview({session,galleryId,name,search,reason,width,onViewAll}:
       return <GalleryIssueRow key={assetId} assetId={assetId} name={itemName} reason={itemReason}
         collectionName={collectionName} collectionColor={collectionColor}
         overview={{name,width,busy:data.stale && assetId===shown[0].assetId}}
-        menuItems={maintenance.menu(item,objects.menuSections(target).links)} onInspect={()=>void objects.openProperties(target)} terms={terms}/>;
+        menuItems={()=>maintenance.menu(item,objects.menuSections(target).links)} onInspect={()=>void objects.openProperties(target)} terms={terms}/>;
     })}
     <ViewAllIssuesRow name={name} total={report.total} shown={shown.length} onClick={onViewAll}/>
     {maintenance.dialogs}
   </section>;
 }
 
-function CatalogSourceView({source,icon,search,reason,onSelection,rechecking,onClearFilters}:{
+function CatalogSourceView({source,icon,search,reason,onSelection,rechecking,onClearFilters,batchSlot}:{
   source:CatalogSource; icon:LucideIcon; search:string; reason:CatalogIssue[];
-  onSelection:SetSelectionApi; rechecking:boolean; onClearFilters:()=>void;
+  onSelection:SetSelectionApi; rechecking:boolean; onClearFilters:()=>void; batchSlot:BatchSlot;
 }) {
-  const {t,lang}=useT();
+  const {t}=useT();
   const {catalog}=useLibraryData();
   // Filters change without remounting the view; reset paging synchronously instead
   // of flashing a skeleton through a fresh component instance.
@@ -511,7 +512,6 @@ function CatalogSourceView({source,icon,search,reason,onSelection,rechecking,onC
   },[onSelection,selection.active,selection.enter,selection.exit,rows.length,rechecking,rowRechecking]);
   useEffect(()=>()=>onSelection(null),[onSelection]);
   const selected=rows.filter(r=>selection.isSelected(r.key.resourceId));
-  const filtersActive=!!(search||reason.length);
   let body:ReactNode;
   if(source.state!=="ready"){
     body=source.state==="checking" ? <SkeletonRows count={3}/> : null;
@@ -520,18 +520,12 @@ function CatalogSourceView({source,icon,search,reason,onSelection,rechecking,onC
   } else if(loading){
     body=<SkeletonRows count={3}/>;
   } else if(!rows.length){
-    body=<div className="flex flex-col items-center pb-4">
-      <EmptyState size="card" description={filtersActive ? <>
-        {t["catalog.noMatches"]}
-        <span className="mt-1 block text-control text-muted">{filterSummary(search,reason,t,lang)}</span>
-      </> : t["catalog.sourceEmpty"]}/>
-      {filtersActive && <Button variant="secondary" size="sm" onClick={onClearFilters}>{t["catalog.clearFilters"]}</Button>}
-    </div>;
+    body=<EmptyIssueList search={search} reason={reason} clear={onClearFilters} empty={t["catalog.sourceEmpty"]}/>;
   } else {
     body=<>
       <IssueListHeader/>
       {rows.map((row,index)=><CatalogIssueRow key={row.key.resourceId} row={row} source={source} icon={icon}
-        menuItems={menus(row)} onInspect={()=>inspect(row)}
+        menuItems={()=>menus(row)} onInspect={()=>inspect(row)}
         selection={selection} index={index} keys={keys} terms={terms}/>)}
       {pages>1 && <div className="flex min-h-10 items-center gap-1 p-1 text-caption tabular-nums text-secondary">
         <PageControls page={Math.min(page,pages)} pages={pages} onChange={setPage}/>
@@ -540,19 +534,19 @@ function CatalogSourceView({source,icon,search,reason,onSelection,rechecking,onC
   }
   return <section ref={scroll} tabIndex={-1} className="flex flex-col focus:outline-none">
     {body}
-    <BatchActionBar active={selection.active} selectedCount={selected.length} onExit={selection.exit} onSelectAll={selection.selectAll}
+    {batchSlot(<BatchActionBar active={selection.active} selectedCount={selected.length} onExit={selection.exit} onSelectAll={selection.selectAll}
       actions={[{key:"check",icon:RefreshCw,label:t[rowRechecking?"maintenance.checking":"maintenance.recheck"],onClick:()=>void recheck()},
       ...(selected.length && selected.every(x=>x.availability==="missing")?[{key:"remove",icon:Trash2,label:t["maintenance.remove"],
-        variant:"ghost-danger" as const,onClick:()=>remove(selected)}]:[])]}/>
+        variant:"ghost-danger" as const,onClick:()=>remove(selected)}]:[])]}/>)}
     {dialogs}
   </section>;
 }
 
-function GallerySourceView({session,galleryId,search,reason,onSelection,onClearFilters,onSettings}:{
+function GallerySourceView({session,galleryId,search,reason,onSelection,onClearFilters,onSettings,batchSlot}:{
   session:string; galleryId:string; search:string; reason:string[];
-  onSelection:SetSelectionApi; onClearFilters:()=>void; onSettings:()=>void;
+  onSelection:SetSelectionApi; onClearFilters:()=>void; onSettings:()=>void; batchSlot:BatchSlot;
 }) {
-  const {t,lang}=useT();
+  const {t}=useT();
   const {gallery}=useLibraryData();
   const unverified=!gallery.state?.lastVerification;
   const objects=useObjectActions();
@@ -574,20 +568,13 @@ function GallerySourceView({session,galleryId,search,reason,onSelection,onClearF
   },[onSelection,selection.active,selection.enter,selection.exit,maintenance.busy,data.stale,keys.length]);
   useEffect(()=>()=>onSelection(null),[onSelection]);
   const selected=report?.rows.filter(row=>selection.isSelected(row.assetId))??[];
-  const filtersActive=!!(search||reason.length);
   let body:ReactNode;
   if(data.failed){
     body=<RetryNotice message={t["gallery.operationFailed"]} onRetry={data.retry}/>;
   } else if(!report){
     body=<SkeletonRows count={3}/>;
   } else if(!report.rows.length){
-    body=<div className="flex flex-col items-center pb-4">
-      <EmptyState size="card" description={filtersActive ? <>
-        {t["catalog.noMatches"]}
-        <span className="mt-1 block text-control text-muted">{filterSummary(search,reason,t,lang)}</span>
-      </> : t["gallery.noIssues"]}/>
-      {filtersActive && <Button variant="secondary" size="sm" onClick={onClearFilters}>{t["catalog.clearFilters"]}</Button>}
-    </div>;
+    body=<EmptyIssueList search={search} reason={reason} clear={onClearFilters} empty={t["gallery.noIssues"]}/>;
   } else {
     body=<>
       <IssueListHeader/>
@@ -596,7 +583,7 @@ function GallerySourceView({session,galleryId,search,reason,onSelection,onClearF
           const item={id:assetId,issue:itemReason,title:itemName,collectionName,collectionColor};
           const target={ref:{kind:"media" as const,galleryId,assetId}};
           return <GalleryIssueRow key={assetId} assetId={assetId} name={itemName} reason={itemReason}
-            menuItems={maintenance.menu(item,objects.menuSections(target).links)} onInspect={()=>void objects.openProperties(target)}
+            menuItems={()=>maintenance.menu(item,objects.menuSections(target).links)} onInspect={()=>void objects.openProperties(target)}
             selection={selection} index={index} keys={keys} terms={terms}/>;
         })}
       </div>
@@ -610,10 +597,10 @@ function GallerySourceView({session,galleryId,search,reason,onSelection,onClearF
     {maintenance.busy && <p role="status" className="flex items-center gap-2 px-2 pb-1 text-caption text-secondary">
       <Spinner/>{t["gallery.maintaining"]}</p>}
     {body}
-    <BatchActionBar active={selection.active && !maintenance.busy} selectedCount={selected.length}
+    {batchSlot(<BatchActionBar active={selection.active && !maintenance.busy} selectedCount={selected.length}
       actions={maintenance.actions(selected.map(row=>row.assetId),selected.length>0 && selected.every(row=>row.reason==="missing"))}
       selectAllLabel={t["batch.selectPage"]} onSelectAll={selection.selectAll}
-      onDeselectAll={selection.allSelected?selection.clear:undefined} onExit={selection.exit}/>
+      onDeselectAll={selection.allSelected?selection.clear:undefined} onExit={selection.exit}/>)}
     {maintenance.dialogs}
   </section>;
 }
@@ -621,13 +608,18 @@ function GallerySourceView({session,galleryId,search,reason,onSelection,onClearF
 export default function CatalogIssues() {
   const {catalog,gallery,vaults,viewingIssues}=useLibraryData();
   const {openDoc}=useWorkspace();
-  const {t,lang}=useT();
+  const {t}=useT();
   const [search,setSearch]=useState("");
   const [reasons,setReasons]=useState<string[]>([]);
   const [selected,setSelected]=useState(viewingIssues?GALLERY:ALL);
   const [checking,setChecking]=useState(false);
   const [failedSources,setFailedSources]=useState<{repoId:string;kind:CatalogSource["kind"];root:string;error?:string}[]>([]);
   const [status,setStatus]=useState("");
+  const [measurePane,compact]=useCompactPane();
+  const scrollRef=useRef<HTMLDivElement>(null);
+  // The sheet scrolls with the rows. Keep the batch actions pinned to the pane.
+  const [batchTarget,setBatchTarget]=useState<HTMLDivElement|null>(null);
+  const batchSlot:BatchSlot=bar=>batchTarget && createPortal(bar,batchTarget);
   const [measureContent,{width:contentWidth}]=useElementSize<HTMLDivElement>({measureOnMount:true});
   const statusTimer=useRef<number|undefined>(undefined);
   const showStatus=useCallback((text:string)=>{
@@ -656,6 +648,11 @@ export default function CatalogIssues() {
       :[...prev,{repoId:source.repoId,kind:source.kind,root:source.root,error:message}]);
   };
   const [selectApi,setSelectApi]=useState<SelectionApi|null>(null);
+  const pick=useCallback((key:string)=>{
+    if(key!==selected)setSelectApi(null);
+    setSelected(key);
+    scrollRef.current?.scrollTo({top:0});
+  },[selected]);
   const labels={canvas:t["storage.boards"],gallery:t["gallery.library"],pdf:t["storage.pdf"],note:t["collections.allNotes"]};
   const galleryReady=!!(gallery.session && gallery.galleryId);
   const galleryCount=gallery.state?.issueCount??0;
@@ -714,7 +711,7 @@ export default function CatalogIssues() {
   },[selected,railKeySig]);
   const total=catalog.sources.reduce((n,s)=>n+s.issues,0)+galleryCount;
   const filtersActive=!!(search||reasons.length);
-  const clearFilters=useCallback(()=>{setSearch("");setReasons([]);setSelectApi(null);},[]);
+  const clearFilters=useCallback(()=>{setSearch("");setReasons([]);},[]);
   const reasonFilter=useMemo(()=>[...reasons].sort() as CatalogIssue[],[reasons]);
   const message=(resolved:number,remaining:number)=>t[remaining===0?"catalog.recheckClean":"catalog.recheckDone"]
     .replace("{resolved}",String(resolved)).replace("{remaining}",String(remaining));
@@ -780,7 +777,7 @@ export default function CatalogIssues() {
   const toolbar=useMemo(()=>({
     title:<>
       <Breadcrumbs icon={FileQuestion}
-        parents={selected===ALL?[]:[{label:t["catalog.issues"],onClick:()=>{setSelectApi(null);setSelected(ALL);}}]}
+        parents={selected===ALL?[]:[{label:t["catalog.issues"],onClick:()=>pick(ALL)}]}
         current={selectedEntry?.label??t["catalog.issues"]}/>
       <span className="shrink-0 text-caption tabular-nums text-tertiary">{total}</span>
     </>,
@@ -788,7 +785,7 @@ export default function CatalogIssues() {
       className="min-w-0 max-w-52 truncate text-caption text-secondary">{status}</span> : undefined,
     search:{id:"catalog-issues",value:search,onChange:setSearch,placeholder:t["catalog.find"]},
     controls:<SelectButton multiple variant="pill" className="w-44 shrink-0" values={reasons}
-      ariaLabel={t["catalog.reasons"]} onChangeMany={next=>{setSelectApi(null);setReasons(next);}}
+      ariaLabel={t["catalog.reasons"]} onChangeMany={setReasons}
       emptyLabel={t["catalog.reasons"]}
       groups={REASON_GROUPS.map(group=>({label:t[group.label],
         options:group.reasons.map(value=>({value,label:t[`issue.${value}` as keyof Translation]}))}))}/>,
@@ -801,20 +798,9 @@ export default function CatalogIssues() {
       onClick={()=>{if(recheckSelected)void recheckOne(selected);else void checkSources();}}>
       <RefreshCw size={16} className={checking?"animate-spin":""}/>{t[checking?"maintenance.checking":"maintenance.recheck"]}
     </Button>,
-  }),[t,total,status,search,reasons,selected,selectedEntry,recheckSelected,selectApi,checking]);
+  }),[t,total,status,search,reasons,selected,selectedEntry,recheckSelected,selectApi,checking,pick]);
   useToolbarContribution("module:library",toolbar);
-  if(catalog.loading) return <div className="flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-    <div className="mx-auto flex max-w-6xl flex-col px-[clamp(16px,3%,44px)] py-6"><SkeletonRows count={5}/></div>
-  </div>;
   const noIssuesAtAll=total===0 && !filtersActive && !catalog.summaryFailed && entries.length===0;
-  if(noIssuesAtAll) return <div className="flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-    <div className="mx-auto flex max-w-6xl flex-col px-[clamp(16px,3%,44px)] py-6">
-      <EmptyState size="module" text={t["catalog.empty"]}
-        actions={<><Button variant="primary" size="sm" onClick={()=>void checkSources()}>{t["maintenance.recheck"]}</Button>
-          <Button variant="secondary" size="sm" onClick={catalog.closeIssues}>{t["nav.library"]}</Button></>}/>
-    </div>
-  </div>;
-  const pick=(key:string)=>{setSelectApi(null);setSelected(key);};
   const renderEntry=(entry:SourceEntry)=>{
     if(entry.problem) return <SourceProblemSection key={entry.key} entry={entry} overview/>;
     if(entry.kind==="gallery"){
@@ -830,7 +816,14 @@ export default function CatalogIssues() {
       onViewAll={()=>pick(source.repoId)}/>;
   };
   let content:ReactNode;
-  if(selected===ALL){
+  if(catalog.loading){
+    content=<SkeletonRows count={5}/>;
+  } else if(noIssuesAtAll){
+    content=<EmptyState size="module" fill text={t["catalog.empty"]}
+      icon={<FileCheck size={32} className="text-success" aria-hidden/>}
+      actions={<><Button variant="primary" size="sm" disabled={checking} onClick={()=>void checkSources()}>{t["maintenance.recheck"]}</Button>
+        <Button variant="secondary" size="sm" onClick={catalog.closeIssues}>{t["nav.library"]}</Button></>}/>;
+  } else if(selected===ALL){
     content=<>
       {entries.filter(entry=>entry.problem).map(renderEntry)}
       {galleryUnverified && !galleryProblem && <div className="px-2 py-2">
@@ -841,13 +834,9 @@ export default function CatalogIssues() {
         <div className="hidden group-has-[[data-issue-preview]]/results:block">
           <IssueListHeader width={contentWidth}/>
         </div>
-        <div className="peer">{entries.filter(entry=>!entry.problem).map(renderEntry)}</div>
-        {filtersActive && !catalog.summaryFailed && <div className="hidden flex-col items-center pb-4 peer-empty:flex">
-          <EmptyState size="card" description={<>
-            {t["catalog.noMatches"]}
-            <span className="mt-1 block text-control text-muted">{filterSummary(search,reasons,t,lang)}</span>
-          </>}/>
-          <Button variant="secondary" size="sm" onClick={clearFilters}>{t["catalog.clearFilters"]}</Button>
+        <div className="peer space-y-3">{entries.filter(entry=>!entry.problem).map(renderEntry)}</div>
+        {filtersActive && !catalog.summaryFailed && <div className="hidden peer-empty:block">
+          <EmptyIssueList search={search} reason={reasons} clear={clearFilters}/>
         </div>}
       </div>
     </>;
@@ -858,43 +847,40 @@ export default function CatalogIssues() {
     else if(entry.kind==="gallery"){
       content=galleryReady && gallery.session && gallery.galleryId
         ? <GallerySourceView key={gallery.session} session={gallery.session} galleryId={gallery.galleryId}
-            search={search} reason={reasonFilter} onSelection={setSelectApi}
+            search={search} reason={reasonFilter} onSelection={setSelectApi} batchSlot={batchSlot}
             onClearFilters={clearFilters} onSettings={()=>openSettings("settings-integrity")}/>
         : <SkeletonRows count={3}/>;
     } else {
       const source=entry.source!;
       content=<CatalogSourceView key={source.repoId} source={source} icon={entry.icon} search={search}
-        reason={reasonFilter} onSelection={setSelectApi} rechecking={checking}
+        reason={reasonFilter} onSelection={setSelectApi} rechecking={checking} batchSlot={batchSlot}
         onClearFilters={clearFilters}/>;
     }
   }
-  const showRail=entries.length>0;
-  return <div className="flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-    <div className="mx-auto flex max-w-6xl flex-col gap-2 px-[clamp(16px,3%,44px)] py-6 md:flex-row md:gap-6">
-      {showRail && <nav aria-label={t["catalog.sources"]} className="hidden w-40 shrink-0 self-start md:sticky md:top-6 md:block">
-        <SidebarNavigation className="grid gap-3">
-          <NavItem active={selected===ALL} leading={<LayoutGrid size={16}/>} label={t["catalog.allSources"]}
-            onClick={()=>pick(ALL)}/>
-          <div role="group" aria-label={t["catalog.sources"]} className="grid min-w-0 gap-1">
-            <SidebarSectionHeading label={t["catalog.sources"]}/>
-            {entries.map(entry=>{
-              const Icon=entry.icon;
-              return <NavItem key={entry.key} active={selected===entry.key} leading={<Icon size={16}/>}
-                label={entry.label}
-                trailing={entry.problem ? undefined : entry.count}
-                onClick={()=>pick(entry.key)}/>;
-            })}
-          </div>
-        </SidebarNavigation>
-      </nav>}
-      <div ref={measureContent} className="flex min-w-0 flex-1 flex-col">
-        {showRail && <ChipTabs className="mb-4 md:hidden" ariaLabel={t["catalog.sources"]}
-          items={entries.map(entry=>({key:entry.key,label:entry.label,meta:entry.problem?undefined:String(entry.count)}))}
-          value={selected===ALL?null:selected} onChange={key=>pick(key??ALL)}
-          allLabel={t["catalog.allSources"]} collapse/>}
-        {catalog.summaryFailed && <div className="mb-4"><RetryNotice message={t["catalog.summaryFailed"]} onRetry={catalog.reload}/></div>}
-        {content}
-      </div>
+  const showRail=!catalog.loading && entries.length>0;
+  const navigation=showRail && !compact && <>
+    <NavItem active={selected===ALL} leading={<LayoutGrid size={16}/>} label={t["catalog.allSources"]}
+      onClick={()=>pick(ALL)}/>
+    <div role="group" aria-label={t["catalog.sources"]} className="grid min-w-0 gap-1">
+      <SidebarSectionHeading label={t["catalog.sources"]}/>
+      {entries.map(entry=>{
+        const Icon=entry.icon;
+        return <NavItem key={entry.key} active={selected===entry.key} leading={<Icon size={16}/>}
+          label={entry.label} trailing={entry.problem ? undefined : entry.count}
+          onClick={()=>pick(entry.key)}/>;
+      })}
     </div>
-  </div>;
+  </>;
+  return <IndexedPage ref={measurePane} scrollRef={scrollRef} navLabel={t["catalog.sources"]}
+    className="min-h-0 flex-1" pageClassName="max-w-screen-xl"
+    navigation={navigation} overlay={<div ref={setBatchTarget}/>}>
+    <div ref={measureContent} className={`flex min-w-0 flex-col ${selectApi?.active?"pb-16":""} ${noIssuesAtAll?"min-h-[60cqh]":""}`}>
+      {showRail && compact && <ChipTabs className="mb-4" ariaLabel={t["catalog.sources"]}
+        items={entries.map(entry=>({key:entry.key,label:entry.label,meta:entry.problem?undefined:String(entry.count)}))}
+        value={selected===ALL?null:selected} onChange={key=>pick(key??ALL)}
+        allLabel={t["catalog.allSources"]} collapse/>}
+      {catalog.summaryFailed && <div className="mb-4"><RetryNotice message={t["catalog.summaryFailed"]} onRetry={catalog.reload}/></div>}
+      {content}
+    </div>
+  </IndexedPage>;
 }

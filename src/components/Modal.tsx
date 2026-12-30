@@ -2,6 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, type ReactNode, type RefObje
 import { createPortal } from "react-dom";
 import { X, type LucideIcon } from "lucide-react";
 import Button from "./Button";
+import DiamondRule from "./DiamondRule";
+import desk from "./Desk.module.css";
 import ScrollFade from "./ScrollFade";
 import { useDelayedLoading } from "../lib/useTidePhase";
 import { useAnimatedMount } from "../lib/useAnimatedMount";
@@ -64,6 +66,8 @@ interface ModalProps {
   headerActions?: ReactNode;
   /** Keep navigation beside the title when it fits, otherwise wrap it below. */
   headerTabs?: ReactNode;
+  /** Also receive paste when focus stays on a header action or tab. */
+  onPaste?: React.ClipboardEventHandler<HTMLDivElement>;
   /** Capture focus and dismissal while the final panel is being prepared. */
   pending?: boolean;
   mediaControlsHidden?: boolean;
@@ -92,6 +96,7 @@ export default function Modal({
   initialFocusRef,
   headerActions,
   headerTabs,
+  onPaste,
   pending = false,
   mediaControlsHidden = false,
   scrollFade = true,
@@ -272,10 +277,12 @@ export default function Modal({
               {Icon && <Icon size={18} className="flex-shrink-0 text-[var(--accent-text)]" />}
               <h2
                 id={titleId}
-                className="min-w-0 truncate font-semibold text-primary text-section"
+                data-tooltip={title}
+                className="min-w-0 truncate text-section font-semibold tracking-[.025em] text-primary [font-family:var(--font-display)]"
               >
                 {title}
               </h2>
+              {!headerTabs && <DiamondRule mirror />}
             </div>
             {headerTabs}
           </div>
@@ -301,7 +308,7 @@ export default function Modal({
         className={`flex flex-wrap items-center justify-end gap-2 ${
           isMedia
             ? "mt-0 px-4 pb-3"
-            : "mt-5 flex-shrink-0"
+            : "mt-4 shrink-0 border-t border-[color:var(--stroke-subtle)] pt-4"
         }`}
       >
         {footer}
@@ -341,12 +348,13 @@ export default function Modal({
           }
         }}
         onKeyDown={handleKeyDown}
+        onPaste={onPaste}
         aria-busy={pending || undefined}
         className={pending ? "relative max-w-[calc(100vw-32px)] focus:outline-none" : `relative bg-surface border border-strong rounded-card shadow-modal ${
-          isMedia ? "p-0" : "p-6"
+          isMedia ? "p-0" : `${desk.materials} p-6`
         } focus:outline-none flex flex-col overflow-hidden ${
           isMedia ? "" : "max-h-[calc(100vh-48px)] max-w-[calc(100vw-32px)]"
-        } ${exiting ? "motion-exit-pop" : "motion-pop"}`}
+        } motion-pop ${exiting ? "motion-exit-pop" : ""}`}
         style={{
           width: pending ? undefined : panelWidth,
           ...(isMedia

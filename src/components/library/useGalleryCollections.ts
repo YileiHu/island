@@ -76,7 +76,7 @@ export function useGalleryCollections(visible: boolean) {
     });
     window.addEventListener("focus", refresh);
     return () => { alive = false; off(); offHealth(); clearInterval(timer); window.removeEventListener("focus", refresh); };
-  }, [enabled]);
+  }, []);
 
   useEffect(() => {
     if (!enabled || !session) return;

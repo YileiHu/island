@@ -149,11 +149,7 @@
   }
 
   :global(html:not([data-decoration="off"])) .pickYear button > svg {
-    position: absolute;
-    top: 50%;
-    right: 0;
-    translate: 0 -50%;
-    color: currentColor;
+    display: none;
   }
   .stamp:has(button:is(:hover, :focus-visible, [aria-expanded="true"])) {
     color: var(--accent-text);
@@ -206,15 +202,6 @@
 
 .mutedDay { color: rgb(var(--c-tertiary) / .55); }
 
-/* The wash occupies the same rectangle as the stamp without sizing the row. */
-.mutedDay .pendingDay {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background-color: rgb(var(--c-tint) / .075);
-}
-
 .cell::before {
   content: "";
   position: absolute;
@@ -222,6 +209,21 @@
   inset: 0;
   border: 1px dashed rgb(var(--c-tertiary) / .44);
   border-radius: 2px;
+}
+
+/* Keep the dates on the page. Only the ink develops when a cold read
+   finishes. A warm year already paints at its final opacity. */
+.grid .cell:not([data-written]) { color: rgb(var(--c-tertiary)); }
+.grid .cell:not([data-written])::before,
+.totals:empty,
+.note[aria-busy="true"] .preview { opacity: 0; }
+
+.yearStrip[aria-busy="true"] { opacity: .45; }
+.yearStrip[aria-busy="true"] button { opacity: 1; }
+
+:global([data-motion="full"]) .grid .cell::before,
+:global([data-motion="full"]) :is(.totals, .preview, .yearStrip) {
+  transition: opacity var(--dur-base) var(--ease-out);
 }
 
 .grid .cell[data-written="true"] {
@@ -276,8 +278,16 @@
 .grid .cell:disabled { opacity: 1; cursor: progress; }
 
 .note {
+  position: relative;
   margin-block: clamp(9px, 2.2cqh, 22px);
   min-height: 42px;
+}
+
+.note .pendingNote {
+  position: absolute;
+  inset: 4px 42% auto 0;
+  height: 12px;
+  background-color: rgb(var(--c-tint) / .075);
 }
 
 .menuHint { margin-left: auto; color: rgb(var(--c-tertiary)); }

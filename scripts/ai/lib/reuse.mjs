@@ -35,7 +35,6 @@ const DROPDOWN_MENU_FILES = new Map([
   ["src/components/ToolbarControls.tsx", "shared toolbar create, sort and grouping commands"],
   ["src/components/BatchActionBar.tsx", "batch action menu"],
   ["src/components/ChipTabs.tsx", "overflow more-menu"],
-  ["src/components/ThemeQuickMenu.tsx", "theme picker menu"],
   ["src/components/canvas/CanvasGridControls.tsx", "whiteboard background, live grid spacing and minimap controls"],
   ["src/components/toolbar/AppToolbar.tsx", "toolbar overflow menu"],
   ["src/components/editor/BlockToolbar.tsx", "container command overflow menu"],

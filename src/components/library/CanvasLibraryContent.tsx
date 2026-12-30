@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { menuGroups, menuSeparator } from "../../lib/menuGroups";
+import { menuGroups } from "../../lib/menuGroups";
 import { useDelayedLoading } from "../../lib/useTidePhase";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { useSortPreference } from "../../lib/librarySort";
 import Collapse from "../Collapse";
 import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import { useObjectActions } from "../../lib/useObjectActions";
-import {catalogOwnerParts,useCatalogActions,useCatalogRows} from "./useCatalog";
+import {catalogOwnerParts,useCatalogActions,useCatalogRows,useCatalogSections} from "./useCatalog";
 import {useIssueDialogs} from "./CatalogIssues";
 import CollectionLabel from "../CollectionLabel";
 import DataIssueIndicator, { IssueDot } from "../DataIssueIndicator";
@@ -14,10 +14,7 @@ import IssueFilePlaceholder from "../IssueFilePlaceholder";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import type { HTMLAttributes, ReactNode } from "react";
 import { useDragClickGuard } from "../../lib/useDragClickGuard";
-import { useIconPicker } from "../../lib/useIconPicker";
-import { CollectionIcon } from "../../lib/collectionIcons";
-import SectionHeading from "../SectionHeading";
-import LibraryGroupActions from "./LibraryGroupActions";
+import LibraryGroupActions, { useLibraryGroupHeading } from "./LibraryGroupActions";
 import PromptModal from "../PromptModal";
 import { whiteboardsRoot } from "../../lib/api";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
@@ -32,9 +29,9 @@ import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { canvasDocId, makeCanvasDoc, normalizePath } from "../../lib/workspace/types";
 import { relativePathInsideVault } from "../useCollections";
 import type { MenuItem } from "../ContextMenu";
-import type { CanvasFile } from "../../shared/models";
+import type { CanvasFile, CatalogRow } from "../../shared/models";
 import { useContextMenu } from "../../lib/useContextMenu";
-import SelectionCheck, { CARD_FOCUS_CLASSES, DROP_TARGET_CLASSES } from "../SelectionCheck";
+import { CARD_FOCUS_CLASSES, CoverSelection, DROP_TARGET_CLASSES, SELECTED_COVER_CLASSES } from "../SelectionCheck";
 import OpenDocumentBadge from "../OpenDocumentBadge";
 import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import ConfirmDialog from "../ConfirmDialog";
@@ -51,7 +48,9 @@ import { useToolbarContribution, type ToolbarContribution } from "../toolbar/Too
 import { useLibraryData } from "./LibraryDataProvider";
 import { useLibraryEntrance } from "./useLibraryEntrance";
 import CanvasThumbnail, { type PreviewCache } from "./CanvasThumbnail";
-import { daysUntil, localDateTimeFromStamp } from "../../lib/dates";
+import { daysUntil, localDateTimeFromStamp, parseSqliteTime } from "../../lib/dates";
+import desk from "../Desk.module.css";
+import drafts from "./CanvasDrafts.module.css";
 
 type CanvasSort = "title" | "modified" | "added";
 const CANVAS_SORTS = ["title", "modified", "added"] as const;
@@ -79,15 +78,6 @@ function modifiedLabel(stamp: number, local: string, now: number, formatter: Int
   return days !== null && days < 0 && days > -7 ? formatter.format(days, "day") : local.slice(0, 10);
 }
 
-interface BoardSection {
-  id: string;
-  title: string;
-  keys: string[];
-  category?: string;
-  icon?: string;
-  folded: boolean;
-}
-
 function BoardDropArea({ id, children, dragDisabled }: { id: string; children: ReactNode; dragDisabled?: boolean }) {
   const {catalog}=useLibraryData();
   const node=id==="rest"?catalog.canvasId:id;
@@ -106,7 +96,7 @@ function BoardTile({ path, title, disabled, ...props }: HTMLAttributes<HTMLDivEl
     id: "board-"+path, disabled, data:{kind:"canvas-file",relative:path,title},
   });
   const guard = useDragClickGuard(isDragging);
-  return <div ref={setNodeRef} {...attributes} {...listeners} {...guard} {...props} aria-disabled={false}
+  return <div ref={setNodeRef} {...attributes} {...listeners} {...guard} {...props} aria-disabled={false} data-dragging={isDragging || undefined}
     className={`${props.className ?? ""} ${isDragging ? "opacity-40" : ""}`} />;
 }
 
@@ -132,7 +122,7 @@ export default function CanvasLibraryContent() {
   const [creating, setCreating] = useState<string | null>(null);
   const [categoryDialog, setCategoryDialog] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
-  const { menuItem, picker } = useIconPicker();
+  const { groupHeading, picker } = useLibraryGroupHeading(run, setCategoryDialog, setDeleting);
 
   const [renameTarget, setRenameTarget] = useState<CanvasFile | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<(CanvasFile & {trashStamp:string}) | null>(null);
@@ -142,7 +132,7 @@ export default function CanvasLibraryContent() {
   };
 
   const lastEdited = useMemo(() => canvas.files.reduce<CanvasFile | null>(
-    (latest, file) => !latest || file.modifiedAt > latest.modifiedAt ? file : latest, null,
+    (latest, file) => Number.isFinite(file.modifiedAt) && (!latest || file.modifiedAt > latest.modifiedAt) ? file : latest, null,
   ), [canvas.files]);
 
   const visible = state.activeId === null && state.module === "library";
@@ -176,24 +166,19 @@ export default function CanvasLibraryContent() {
   const filtering = searchTerms(displayedQuery).length > 0;
   usePageScroll(collectionScrollRef, canvas.loaded && groupsLoaded && !filtering && (groups.length || canvas.files.length)
     ? "canvas:"+scope : null);
-  const byPath=useMemo(()=>new Map(rows.map(row=>[row.relative,row])),[rows]);
+  const grouped = useCatalogSections({ rows, groups, counts }, filtering);
   const sections = useMemo(() => {
-    const result:BoardSection[]=[];
-    const buckets=new Map<string,string[]>(groups.map(g=>[g.id,[]]));
-    const rest:string[]=[];
-    for(const row of rows)(buckets.get(row.owner??"")??rest).push(row.relative);
-    const add = (id: string, title: string, keys: string[], category?: string, icon?: string) => {
-      if (filtering && !counts?.get(id==="rest"?"":id)) return;
-      result.push({ id, title, keys, category, icon, folded: !!title && !filtering && collapsed.includes(id) });
-    };
-    for (const group of groups) add(group.id, group.name, buckets.get(group.id)!, group.id, group.icon);
-    if (groups.length || counts?.get("")) add("rest", groups.length ? t["collections.ungrouped"] : "", rest);
-    return result;
-  }, [rows,groups,collapsed,filtering,t,counts]);
-  const foldableIds = useMemo(() => filtering ? [] : sections.filter(section => section.title).map(section => section.id),
+    const closed = new Set(collapsed);
+    return grouped.map(section => {
+      const id = section.group?.id ?? "rest";
+      return { ...section, id, folded: !!section.name && !filtering && closed.has(id) };
+    });
+  }, [grouped, collapsed, filtering]);
+  const foldableIds = useMemo(() => filtering ? [] : sections.filter(section => section.name).map(section => section.id),
     [filtering, sections]);
   const allExpanded = foldableIds.every(id => !collapsed.includes(id));
-  const canvasKeys = useMemo(() => sections.flatMap(section => section.folded ? [] : section.keys.filter(k=>byPath.get(k)?.availability==="present")), [sections,byPath]);
+  const canvasKeys = useMemo(() => sections.flatMap(section => section.folded ? []
+    : section.members.filter(row => row.availability === "present").map(row => row.relative)), [sections]);
   const canvasSelection = useMultiSelect({
     scopeKey: `canvas|${requested ?? ""}|${scope}|${query.trim()}|${collapsed.join(",")}`,
     keys: switching ? [] : canvasKeys,
@@ -283,11 +268,9 @@ export default function CanvasLibraryContent() {
     }
   };
 
-  const getCanvasMenuItems = (rel: string, file: CanvasFile): MenuItem[] => {
+  const getCanvasMenuItems = (row: CatalogRow, file: CanvasFile): MenuItem[] => {
     const { navigation, links } = splitMenu(makeCanvasDoc(vaultPath, file.path, file.title));
-    const row=byPath.get(rel)!;
-    const ownerNode = row.owner ? source?.nodes.find(n => n.id === row.owner) : undefined;
-    const ownerCollection = ownerNode ? (ownerNode.parentId ?? ownerNode.id) : null;
+    const ownerCollection = catalogOwnerParts(source, row.owner).collection?.id;
     const items:MenuItem[]=[
       renameMenuItem(t,()=>setRenameTarget(file)),
       ...collectionMenuItems(t, {
@@ -308,112 +291,89 @@ export default function CanvasLibraryContent() {
     ]);
   };
 
-  const renderGrid = ({ id, title, keys, category, icon, folded }: BoardSection) => {
-    const node=groups.find(g=>g.id===category);
-    const menu: MenuItem[] = category ? [
-      renameMenuItem(t, () => setCategoryDialog(category)),
-      menuItem(icon, value => void run("edit",[],{node:category,name:title,icon:value,color:node?.color})),
-      menuSeparator,
-      { label: t["collections.deleteGroup"], icon: <Trash2 size={14} />, danger: true, onClick: () => setDeleting(category) },
-    ] : [];
+  const renderGrid = (section: typeof sections[number]) => {
+    const { id, name, group, folded, members, matching } = section;
     return (
       <BoardDropArea key={id} id={id} dragDisabled={filtering}>
-        {title && (
-          <div className={filtering ? undefined : "cursor-pointer"}
-            onClick={filtering ? undefined : () => toggleSection(id)}
-            onContextMenu={event => { if (category) onContextMenu(event, menu); }}>
-            <SectionHeading
-              title={icon ? <span className="inline-flex max-w-full min-w-0 items-center gap-2">
-                <CollectionIcon icon={icon} size={16} />
-                <span className="min-w-0 truncate">{title}</span>
-              </span> : title}
-              tooltip={title}
-              count={(!filtering?node?.count:undefined)??counts?.get(id==="rest"?"":id)??0}
-              collapsible={filtering ? undefined : { collapsed: folded, label: title, onToggle: () => toggleSection(id) }}
-              add={{ label: t["canvas.new"], onClick: () => setCreating(category ?? "") }}
-            />
-          </div>
-        )}
-        <Collapse open={!folded} unmountOnExit innerClassName="overflow-clip [overflow-clip-margin:4px]">
-          {!counts?.get(id==="rest"?"":id) && <EmptyState size="card" text={t["canvas.drop"]} />}
+        {name && groupHeading(section, filtering ? undefined : () => toggleSection(id), {
+          label: t["canvas.new"], onClick: () => setCreating(group?.id ?? ""),
+        })}
+        <Collapse open={!folded} unmountOnExit revealOverflow>
+          {!matching && <EmptyState size="card" text={t["canvas.drop"]} />}
           <div className={boardGrid}>
-            {keys.map(rel => {
-              const row=byPath.get(rel);
-              if(!row)return null;
+            {members.map(row => {
+              const rel = row.relative;
               const ownerCollection = !current ? catalogOwnerParts(source, row.owner).collection : undefined;
-              const collectionBadge = ownerCollection
-                ? <CollectionLabel collection={{ name: ownerCollection.name, color: ownerCollection.color }} />
-                : undefined;
-              if(row.availability!=="present"){
-                const reason=row.reasons[0]??"incomplete";
-                const modified=row.modifiedAt ? localDateTimeFromStamp(new Date(row.modifiedAt).toISOString()) : null;
-                const inspect=()=>issues.inspect(row);
-                return (
-                  <div key={row.key.resourceId} role="button" tabIndex={0} aria-label={row.title}
-                    data-tooltip={`${row.title}\n${row.relative}`}
-                    className={`group min-w-0 cursor-pointer select-none rounded-control ${CARD_FOCUS_CLASSES}`}
-                    onClick={inspect}
-                    onKeyDown={event => {
-                      if (event.key !== "Enter" && event.key !== " ") return;
-                      event.preventDefault();
-                      if (!event.repeat && !event.nativeEvent.isComposing) inspect();
-                    }}
-                    onContextMenu={event => onContextMenu(event, issues.menus(row))}>
-                    <div className="card-interactive issue-tile-outline relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-control bg-[var(--content-card-bg)]">
-                      <IssueFilePlaceholder reason={reason} />
-                    </div>
-                    <div className="mt-3 px-1">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <IssueDot />
-                        <div className="min-w-0 truncate text-body font-medium text-primary group-hover:text-[var(--accent-text)]">{row.title}</div>
-                      </div>
-                      <div className="mt-1 flex items-center gap-2 text-caption tabular-nums text-tertiary">
-                        {modified && row.modifiedAt && <time className="shrink-0" data-tooltip={modified} dateTime={row.modifiedAt}>
-                          {modifiedLabel(Date.parse(row.modifiedAt), modified, now, relativeTime)}
-                        </time>}
-                      </div>
-                      {collectionBadge && <div className="mt-1">{collectionBadge}</div>}
-                    </div>
-                  </div>
-                );
-              }
-              const file=resolveFile(rel)??{path:row.locator,title:row.title,modifiedAt:Date.parse(row.modifiedAt??"")};
+              // A catalog row can lack a timestamp while its file is unavailable or still indexing.
+              const resolved = row.availability === "present" ? resolveFile(rel) : null;
+              const stamp = resolved?.modifiedAt ?? parseSqliteTime(row.modifiedAt);
+              const iso = stamp === null ? null : new Date(stamp).toJSON();
+              const modified = localDateTimeFromStamp(iso);
+              const file = row.availability === "present"
+                ? resolved ?? { path: row.locator, title: row.title, modifiedAt: stamp ?? NaN }
+                : null;
+              const name = file?.title ?? row.title;
               const checked = canvasSelection.selected.has(rel);
-              const modified = localDateTimeFromStamp(new Date(file.modifiedAt).toISOString());
-              const activate = (shiftKey: boolean) => canvasSelection.active
-                ? canvasSelection.toggle(rel, { shiftKey }) : openCanvasFile(file);
-              return (
-                <BoardTile key={row.key.resourceId} path={rel} title={file.title} disabled={folded || filtering || canvasSelection.active || !source?.nodes.length} role="button" tabIndex={0} aria-label={file.title}
-                  aria-pressed={canvasSelection.active ? checked : undefined}
-                  data-tooltip={file.title}
-                  className={`group min-w-0 cursor-pointer select-none rounded-control ${CARD_FOCUS_CLASSES}`}
-                  onClick={event => activate(event.shiftKey)}
-                  onKeyDown={event => {
-                    if (event.key !== "Enter" && event.key !== " ") return;
-                    event.preventDefault();
-                    if (!event.repeat && !event.nativeEvent.isComposing) activate(event.shiftKey);
-                  }}
-                  onContextMenu={event => onContextMenu(event, getCanvasMenuItems(rel, file))}>
-                  <div className={`image-tile card-interactive relative w-full overflow-hidden group-hover:border-strong ${checked ? "ring-2 ring-accent" : ""}`}>
-                    <CanvasThumbnail cache={previews} parse={canvas.parse} file={file} active={visible} />
-                    <div className="pointer-events-none absolute right-2 top-2">
-                      <OpenDocumentBadge id={canvasDocId(file.path)} />
+              const activate = (shiftKey: boolean) => {
+                if (!file) issues.inspect(row);
+                else if (canvasSelection.active) canvasSelection.toggle(rel, { shiftKey });
+                else openCanvasFile(file);
+              };
+              const tileProps: HTMLAttributes<HTMLDivElement> = {
+                role: "button", tabIndex: 0, "aria-label": name,
+                className: `group card-interactive relative min-w-0 cursor-pointer select-none rounded-control ${desk.stock} ${drafts.sheet} ${CARD_FOCUS_CLASSES}`,
+                onClick: event => activate(event.shiftKey),
+                onKeyDown: event => {
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  if (!event.repeat && !event.nativeEvent.isComposing) activate(event.shiftKey);
+                },
+                onContextMenu: event => onContextMenu(event, file ? getCanvasMenuItems(row, file) : issues.menus(row)),
+              };
+              const sheet = (
+                <>
+                  {file ? (
+                    <div className={`image-tile relative w-full overflow-hidden ${drafts.plot} ${checked ? SELECTED_COVER_CLASSES : "group-hover:border-strong"}`}>
+                      <CanvasThumbnail cache={previews} parse={canvas.parse} file={file} active={visible} />
+                      <div className="pointer-events-none absolute right-2 top-2">
+                        <OpenDocumentBadge id={canvasDocId(file.path)} />
+                      </div>
+                      {canvasSelection.active && <CoverSelection checked={checked} />}
                     </div>
-                    {canvasSelection.active && (
-                      <div className="absolute left-2 top-2"><SelectionCheck checked={checked} /></div>
-                    )}
-                  </div>
-                  <div className="mt-3 px-1">
-                    <div className="truncate text-body font-medium text-primary group-hover:text-[var(--accent-text)]">{file.title}</div>
-                    <div className="mt-1 flex items-center gap-2 text-caption tabular-nums text-tertiary">
-                        <time className="shrink-0" data-tooltip={modified} dateTime={new Date(file.modifiedAt).toISOString()}>
-                          {modifiedLabel(file.modifiedAt, modified, now, relativeTime)}
+                  ) : (
+                    <div className={`issue-tile-outline relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-control bg-[var(--content-card-bg)] ${drafts.plot}`}>
+                      <IssueFilePlaceholder reason={row.reasons[0] ?? "incomplete"} />
+                    </div>
+                  )}
+                  <div className="px-1 pt-2.5">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {!file && <IssueDot />}
+                      <div className="min-w-0 flex-1 truncate text-body font-medium text-primary group-hover:text-[var(--accent-text)]">{name}</div>
+                      {file && file.path === lastEdited?.path && <Badge>{t["canvas.recentEdit"]}</Badge>}
+                    </div>
+                    <div className="mt-1 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-caption tabular-nums text-tertiary">
+                      {modified && iso && stamp !== null && (
+                        <time className="shrink-0" data-tooltip={modified} dateTime={iso}>
+                          {modifiedLabel(stamp, modified, now, relativeTime)}
                         </time>
-                        {file.path === lastEdited?.path && <Badge>{t["canvas.recentEdit"]}</Badge>}
+                      )}
+                      {ownerCollection && (
+                        <div className="min-w-0 flex-1 basis-16 text-right">
+                          <CollectionLabel collection={{ name: ownerCollection.name, color: ownerCollection.color }} />
+                        </div>
+                      )}
                     </div>
-                    {collectionBadge && <div className="mt-1">{collectionBadge}</div>}
                   </div>
+                </>
+              );
+              return file ? (
+                <BoardTile key={row.key.resourceId} {...tileProps} path={rel} title={name} data-tooltip={name}
+                  disabled={folded || filtering || canvasSelection.active || !source?.nodes.length}
+                  aria-pressed={canvasSelection.active ? checked : undefined}>
+                  {sheet}
                 </BoardTile>
+              ) : (
+                <div key={row.key.resourceId} {...tileProps} data-tooltip={`${name}\n${row.relative}`}>{sheet}</div>
               );
             })}
           </div>
@@ -484,9 +444,10 @@ export default function CanvasLibraryContent() {
         <div aria-busy="true" className={`motion-fade flex-1 overflow-hidden py-6 ${gridPadding}`}>
           <div className={boardGrid}>
             {Array.from({ length: 6 }, (_, index) => (
-              <div key={index}>
+              <div key={index} className={`relative ${desk.stock} ${drafts.sheet}`}>
                 <Skeleton className="aspect-[16/10] w-full rounded-control" />
-                <Skeleton className="mt-3 h-4 w-2/3" />
+                <Skeleton className="mt-2.5 h-5 w-2/3" />
+                <Skeleton className="mt-1 h-5 w-1/3" />
               </div>
             ))}
           </div>

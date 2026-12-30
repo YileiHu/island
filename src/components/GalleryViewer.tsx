@@ -4,7 +4,7 @@ import { useObjectActions } from "../lib/useObjectActions";
 import { useToast } from "../lib/toast";
 import { mediaOriginal, useMediaAccess } from "../lib/mediaAccess";
 import type { MediaRef, GalleryTile } from "../shared/models";
-import MediaViewerStage from "./MediaViewerStage";
+import MediaViewerStage, { MediaLoadError } from "./MediaViewerStage";
 import TideLoader from "./TideLoader";
 import MediaPlayer from "./MediaPlayer";
 import ImageViewer from "./ImageViewer";
@@ -148,16 +148,10 @@ export function GalleryViewer({ media, menuItems, index, total, jump: navigate, 
         }}>
         {previous && renderStage(previous.media, previous.index, false)}
         {media && renderStage(media, index, true)}
-        {!media && !previous && (
-          <div className="flex h-full items-center justify-center text-secondary">
-            {media === null ? <>
-              {t["gallery.referenceMissing"]}
-              <MediaViewerStage index={index} total={total} go={delta => jump((index + delta + total) % total)}>
-                {null}
-              </MediaViewerStage>
-            </> : <TideLoader />}
-          </div>
-        )}
+        {!media && !previous && (media === null ? <>
+          <MediaLoadError message={t["gallery.referenceMissing"]} />
+          <MediaViewerStage index={index} total={total} go={delta => jump((index + delta + total) % total)} />
+        </> : <TideLoader className="h-full" />)}
       </div>
     </Modal>
   );

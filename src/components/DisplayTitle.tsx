@@ -36,8 +36,8 @@ interface Props {
 /**
  * Display title shared by growth headers and the changelog. Cinzel, Source
  * Han Serif CN, the tier typography and the glyph-shaped glow always ship as
- * one unit; only designated titles (season cards/hero, diary and chronicle
- * years, capability / artifact / challenge detail headers, changelog versions)
+ * one unit; only designated titles (season cards/hero, diary years,
+ * capability / artifact / challenge detail headers, changelog versions)
  * use it.
  */
 export default function DisplayTitle({

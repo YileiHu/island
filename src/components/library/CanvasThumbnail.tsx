@@ -6,6 +6,7 @@ import type { CanvasParser } from "../../lib/canvas/parseCache";
 import type { CanvasFile, DataIssueReason } from "../../shared/models";
 import { Skeleton } from "../Skeleton";
 import IssueFilePlaceholder from "../IssueFilePlaceholder";
+import drafts from "./CanvasDrafts.module.css";
 
 type Preview = { stamp: number; image: ReturnType<typeof libraryPreview>; issue?: DataIssueReason };
 export type PreviewCache = Map<string, Preview>;
@@ -63,8 +64,7 @@ export default function CanvasThumbnail({ file, active, parse, cache }: {
   }, [active, path, modifiedAt, cache, parse]);
 
   return (
-    <span ref={host} aria-hidden className="pointer-events-none flex h-full w-full items-center justify-center p-3 text-muted"
-      style={{ backgroundImage: "radial-gradient(rgb(var(--c-strong) / 0.4) 0.8px, transparent 1px)", backgroundSize: "14px 14px" }}>
+    <span ref={host} aria-hidden className={`pointer-events-none flex h-full w-full items-center justify-center p-2 text-muted ${drafts.drawing}`}>
       {active && preview ? preview.image ?? <IssueFilePlaceholder reason={preview.issue ?? "unreadable"} iconSize={22} /> : <Skeleton className="h-full w-full" />}
     </span>
   );

@@ -10,6 +10,7 @@ import NumberInput from "../NumberInput";
 import SegmentedToggle from "../SegmentedToggle";
 import SelectButton from "../SelectButton";
 import { SettingBlock, SettingRow, Slider, Toggle } from "../settings/controls";
+import styles from "./CanvasSurface.module.css";
 
 export default function CanvasGridControls({ onPreview, onFit }: { onFit: () => void; onPreview: (grid: number | null) => void }) {
   const { t } = useT();
@@ -31,7 +32,7 @@ export default function CanvasGridControls({ onPreview, onFit }: { onFit: () => 
   const meta = SETTING_META.canvas_grid_size;
   if (meta.kind !== "number") return null;
   return (
-    <div data-glass-surface className="absolute bottom-4 left-4 z-10 flex max-w-[calc(100%-32px)] items-center gap-1 overflow-x-auto rounded-control border border-line/60 bg-surface p-1 shadow-popover">
+    <div data-glass-surface className={`${styles.tray} absolute bottom-4 left-4 z-10 max-w-[calc(100%-32px)] items-center gap-1 overflow-x-auto`}>
       <Button variant="ghost" size="icon-sm" disabled={percent <= 20} title={t["imageViewer.zoomOut"]} aria-label={t["imageViewer.zoomOut"]} onClick={() => void zoomOut()}>
         <ZoomOut size={16} />
       </Button>

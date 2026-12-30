@@ -1,0 +1,371 @@
+/* The palette and the readout remain usable without the instrument casing. */
+.picker {
+  container-type: inline-size;
+  padding: 3px 4px 6px;
+}
+
+.case {
+  --rail: 12px;
+  --diameter: clamp(48px, 12cqw, 62px);
+  border-radius: var(--radius-card);
+}
+
+.coast { display: none; }
+.window {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  color: rgb(var(--c-primary));
+  background: rgb(var(--c-base));
+}
+
+.readout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+}
+
+.readout strong { font-size: clamp(16px, 3.8cqw, 22px); line-height: 1.25; }
+.readout strong:lang(en) { font-size: clamp(14px, 3cqw, 20px); }
+
+.samples {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) 4fr;
+  width: min(100%, 92px);
+  height: 10px;
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgb(var(--c-primary) / .22);
+}
+
+.drive {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.drive .lever {
+  width: min(100%, 348px);
+  grid-auto-columns: minmax(max-content, 1fr);
+}
+
+.hinges { height: 8px; }
+
+.tray {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 4px;
+  padding: 10px 8px;
+  border-radius: var(--radius-control);
+}
+
+.filter {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 2px 6px;
+  border-radius: var(--radius-control);
+}
+
+.socket {
+  position: relative;
+  flex: none;
+  width: var(--diameter);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.lens {
+  position: absolute;
+  inset: 4px;
+  border: 1px solid var(--stroke-strong);
+  border-radius: inherit;
+  background: var(--filter);
+}
+
+.check, .restriction {
+  position: absolute;
+  bottom: -1px;
+  right: -2px;
+  padding: 2px;
+  border-radius: 50%;
+  background-color: rgb(var(--c-surface));
+  box-shadow: 0 0 0 1px var(--stroke-strong);
+}
+
+.check { color: rgb(var(--on-accent)); background-color: var(--accent); }
+
+@media (forced-colors: none) {
+  @scope (html:not([data-decoration="off"])) {
+    /* The lid carries the sight glass. The joint runs across the entire
+       width of the wood, including the two side rails. */
+    .case {
+      padding: var(--rail);
+      background:
+        var(--stud) left 3px top 3px / 6px 6px no-repeat,
+        var(--stud) right 3px top 3px / 6px 6px no-repeat,
+        var(--stud) left 3px bottom 3px / 6px 6px no-repeat,
+        var(--stud) right 3px bottom 3px / 6px 6px no-repeat,
+        linear-gradient(90deg, var(--satin), transparent 8px calc(100% - 8px), var(--contact)),
+        var(--cover-light), var(--walnut);
+      box-shadow: inset 1px 1px 1px var(--thread), inset -1px -2px 1px var(--contact),
+        0 2px 0 var(--aged), 0 3px 2px var(--contact), 2px 5px 6px -3px var(--cast);
+    }
+
+    .hinges {
+      height: 20px;
+      margin-inline: calc(-1 * var(--rail));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-inline: 15%;
+      background: linear-gradient(transparent 40%, var(--contact) 45%, rgb(var(--c-overlay) / .8) 50%,
+        var(--thread) 54%, transparent 60%);
+    }
+
+    .hinges::before, .hinges::after {
+      content: "";
+      width: min(24%, 52px);
+      height: 9px;
+      border-radius: 2px;
+      background: repeating-linear-gradient(90deg, var(--aged) 0 1px, var(--thread) 1px 2px, transparent 2px 25%),
+        var(--brass);
+      box-shadow: 0 1px 1px var(--contact), 1px 2px 3px var(--cast);
+    }
+
+    .window {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 34%;
+      align-items: center;
+      min-height: 96px;
+      background: color-mix(in srgb, rgb(var(--c-base)) 94%, var(--accent));
+      box-shadow: 0 0 0 2px var(--aged), 0 2px 1px var(--thread);
+    }
+
+    .window::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(117deg, transparent 12%, var(--satin) 12.4% 18%, transparent 18.4% 20%,
+        var(--satin) 20.4% 21.8%, transparent 22.3% 78%, var(--satin));
+      box-shadow: inset 0 0 0 1px var(--metal), inset 0 2px 5px var(--contact),
+        inset 1px 4px 14px -3px var(--cast), inset 0 -1px var(--thread);
+      pointer-events: none;
+    }
+
+    /* Align the sea with y=88 on the 400 × 128 engraving. Only crop the
+       feathered ends of the panorama, never stretch the sun or the beam. */
+    .coast {
+      display: block;
+      position: relative;
+      width: 118%;
+      margin-left: -9%;
+      aspect-ratio: 400 / 128;
+      background:
+        radial-gradient(ellipse 32% 66% at 60% 48%, color-mix(in srgb, var(--emphasis-line) 34%, transparent), transparent),
+        linear-gradient(color-mix(in srgb, var(--accent) 35%, transparent), transparent 64%,
+          rgb(var(--c-primary) / .06) 68.6%, color-mix(in srgb, var(--accent-2-text) 26%, transparent) 69%,
+          color-mix(in srgb, var(--accent) 10%, transparent));
+      mask-image: linear-gradient(90deg, currentColor 72%, transparent 94%);
+    }
+
+    .horizon > circle:last-of-type { opacity: .9; }
+    .coast[data-night] .horizon > circle { display: none; }
+    .moon { fill: color-mix(in srgb, var(--emphasis-line) 46%, currentColor); }
+
+    .beacon {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      color: color-mix(in srgb, var(--emphasis-line) 72%, var(--glint));
+      opacity: .18;
+    }
+
+    .coast[data-night] .beacon { opacity: calc(.5 + .28 * var(--grain)); }
+    .window[data-preview] .beacon { opacity: .6; }
+    .window[data-preview] .coast[data-night] .beacon { opacity: 1; }
+
+    .readout {
+      position: relative;
+      flex-direction: column;
+      min-width: 0;
+      padding: 12px 6px;
+      text-align: center;
+    }
+
+    .readout::before {
+      content: "";
+      width: 6px;
+      position: absolute;
+      inset: 0 auto 0 -3px;
+      background:
+        repeating-linear-gradient(var(--accent-text) 0 1px, transparent 1px 20px),
+        repeating-linear-gradient(var(--accent-text) 0 1px, transparent 1px 5px) left / 3px 100% no-repeat;
+      mask-image: linear-gradient(transparent, currentColor 25% 75%, transparent);
+      opacity: calc(.5 * var(--grain));
+    }
+
+    @container (width < 424px) {
+      .window { grid-template-columns: minmax(0, 1fr); }
+      .coast { width: 100%; margin: 0; mask-image: none; }
+      .readout { flex-direction: row; padding: 8px; }
+      .readout::before { display: none; }
+    }
+
+    /* The day / system / night selector drives the brass carriage below
+       the glass. Its position comes from the segmented control's thumb. */
+    .drive {
+      padding: 8px 18px;
+      border-radius: var(--radius-control);
+      background:
+        var(--stud) left 5px center / 8px 8px no-repeat,
+        var(--stud) right 5px center / 8px 8px no-repeat,
+        linear-gradient(var(--satin), transparent 50%, var(--diffuse)),
+        repeating-linear-gradient(0deg, transparent 0 2px, var(--stroke-subtle) 2px 3px),
+        color-mix(in srgb, rgb(var(--c-surface)) 86%, var(--metal));
+      box-shadow: inset 0 1px 1px var(--thread), inset 0 -1px 1px var(--aged), 0 1px 2px var(--contact);
+    }
+
+    .drive:has(.lever) { padding-bottom: 19px; }
+
+    /* Each section of the engraved scale belongs to the key above it. */
+    .lever > button::after {
+      content: "";
+      position: absolute;
+      inset: 100% -1px -20px;
+    }
+
+    .lever::before {
+      content: "";
+      position: absolute;
+      z-index: -2;
+      inset: auto 8% -13px;
+      height: 6px;
+      border-radius: 1px;
+      background:
+        linear-gradient(var(--contact), var(--aged) 42%, var(--thread)) bottom / 100% 3px no-repeat,
+        repeating-linear-gradient(90deg, var(--metal) 0 1px, transparent 1px 5px);
+      pointer-events: none;
+    }
+
+    .lever > [data-sliding-thumb]::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: calc(100% + 7px);
+      translate: -50% 0;
+      width: 24px;
+      height: 9px;
+      border-radius: 2px;
+      background:
+        linear-gradient(var(--accent-text), var(--accent-text)) center / 2px 100% no-repeat,
+        repeating-linear-gradient(90deg, transparent 0 2px, var(--contact) 2px 3px), var(--brass);
+      box-shadow: 0 0 0 1px var(--aged), 0 2px 1px var(--contact), 1px 3px 2px var(--cast);
+    }
+
+    .tray {
+      --lining: color-mix(in srgb, rgb(var(--c-surface)) 92%, var(--accent-2));
+      position: relative;
+      isolation: isolate;
+      background: var(--paper-light), var(--lining);
+      box-shadow: inset 0 1px 2px var(--contact), inset 1px 3px 9px -2px var(--cast), 0 1px var(--thread);
+    }
+
+    .tray::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: var(--weave);
+      opacity: calc(.24 * var(--grain));
+    }
+
+    /* A fixed socket holds a knurled rim. Only the glass and rim lift. */
+    .socket {
+      background: color-mix(in srgb, var(--lining) 55%, rgb(var(--c-overlay)));
+      box-shadow: inset 1px 2px 3px var(--contact), 0 1px 1px var(--glint), 0 -1px 1px var(--cast);
+    }
+
+    .lens {
+      inset: 3px;
+      border: 0;
+      background: repeating-conic-gradient(transparent 0 4deg, var(--contact) 5deg, transparent 6deg),
+        conic-gradient(from 30deg, var(--aged), var(--foil), var(--metal), var(--aged), var(--glint), var(--aged));
+      box-shadow: inset 0 1px 1px var(--thread), 0 1px 1px var(--contact), 1px 2px 2px var(--cast);
+    }
+
+    .lens::before {
+      content: "";
+      position: absolute;
+      inset: 3px;
+      border-radius: inherit;
+      background:
+        radial-gradient(ellipse 36% 18% at 36% 18%, var(--glint), transparent 96%),
+        radial-gradient(circle at 62% 80%, var(--thread), transparent 44%),
+        repeating-radial-gradient(circle closest-side, transparent 0 16%, var(--satin) 18%, var(--cast) 20%),
+        var(--filter);
+      box-shadow: inset 0 2px 5px var(--contact), inset 0 -1px 1px var(--thread), 0 0 0 1px var(--aged);
+    }
+
+    .lens::after {
+      content: "";
+      position: absolute;
+      inset: 4px;
+      border-radius: inherit;
+      background: linear-gradient(128deg, transparent 18%, var(--satin) 19% 31%, transparent 32% 36%, var(--satin) 37% 39%, transparent 40%);
+    }
+
+    .filter[aria-pressed="true"] .socket {
+      box-shadow: inset 0 2px 3px var(--contact), 0 0 0 2px var(--accent), 0 0 10px var(--accent-border);
+    }
+
+    .check { box-shadow: 0 0 0 2px var(--lining), 0 2px 3px var(--contact); }
+  }
+
+  @scope (html[data-motion="full"]:not([data-decoration="off"])) {
+    .beacon { transition: opacity var(--dur-fast) var(--ease-out); }
+    .lens { transition: translate var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+    .filter:is(:hover, :focus-visible) .lens {
+      translate: 0 calc(-3px * var(--grain));
+      box-shadow: inset 0 1px 1px var(--thread), 0 1px 1px var(--contact), 1px 4px 4px var(--cast);
+    }
+    .filter:active .lens { translate: 0 1px; transition-duration: var(--dur-press); }
+  }
+}
+
+@container (width >= 740px) {
+  .tray { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
+
+@container (width < 424px) {
+  .case { --rail: 9px; --diameter: 40px; }
+  .tray { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filter { flex-direction: row; padding: 5px 8px; gap: 10px; text-align: left; }
+}
+
+@container (width < 340px) {
+  .filter { flex-direction: column; padding: 5px 2px; gap: 4px; text-align: center; }
+  .readout .samples { width: 48px; }
+}
+
+@container (width < 280px) {
+  .readout { flex-wrap: wrap; }
+  .readout .samples { flex-basis: 100%; }
+}
+
+@media (forced-colors: active) {
+  .lens, .samples { forced-color-adjust: none; }
+  .filter { border: 1px solid transparent; }
+  .filter[aria-pressed="true"] { border-color: Highlight; }
+}

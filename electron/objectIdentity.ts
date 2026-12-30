@@ -26,16 +26,22 @@ export function identityFile(kind: FileObjectKind) {
   return kind === "note" ? "note-identities.json" : "whiteboard-identities.json";
 }
 interface Aliases { version: 1; rootId: string; ids: Record<string, string> }
+const validatedAliases = new WeakSet<Aliases>();
 
 function aliases(root: string, rootId: string, kind: FileObjectKind): Aliases {
   if (kind === "pdf") return { version: 1, rootId, ids: {} };
   const data = readSidecar<Aliases>(root, identityFile(kind));
-  if (data?.version === 1 && data.rootId === rootId && data.ids && !Array.isArray(data.ids)
-    && typeof data.ids === "object" && Object.entries(data.ids).every(([key, value]) =>
-      hexId(key) && hexId(value))) return data;
-  if (data?.rootId === rootId) throw Error("INVALID_ALIASES");
-  return { version: 1, rootId, ids: {} };
+  if (data?.rootId !== rootId) return { version: 1, rootId, ids: {} };
+  if (!validatedAliases.has(data)) {
+    if (data.version !== 1 || !data.ids || Array.isArray(data.ids) || typeof data.ids !== "object"
+      || !Object.entries(data.ids).every(([key, value]) => hexId(key) && hexId(value))) throw Error("INVALID_ALIASES");
+    validatedAliases.add(data);
+  }
+  return data;
 }
+
+// Sidecar reads are shared with the relation index; mutable writers copy first.
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 // Atomic replacement changes the native file ID. Stage the next alias before
 // publishing the document, keeping the old mapping valid if replacement fails.
@@ -46,7 +52,7 @@ export function replaceDocument(root: string, temp: string, file: string) {
   const before = physicalId(file);
   const after = physicalId(temp);
   if (!rootId || !before || !after) return fs.renameSync(temp, file);
-  const data = aliases(root, rootId, kind);
+  const data = clone(aliases(root, rootId, kind));
   data.ids[after] = data.ids[before] ?? before;
   writeSidecar(root, aliasesFile, data);
   try {
@@ -97,8 +103,9 @@ export async function resolvePublicFile(scope: Scope, hint: string, ref?: LocalF
   if (ref !== undefined && (kind !== ref?.kind || !hexId(ref.fileId) || !hexId(ref.rootId))) return null;
   const extension = { note: ".md", canvas: ".json", pdf: ".pdf" }[kind];
   for (const root of roots) {
+    if (!ref && !isPathInside(root, hint)) continue;
     const rootId = physicalId(root, true);
-    if (!rootId || (ref ? rootId !== ref.rootId : !isPathInside(root, hint))) continue;
+    if (!rootId || (ref && rootId !== ref.rootId)) continue;
     const ids = kind === "canvas" || (kind === "note") ? aliases(root, rootId, kind).ids : {};
     const inspect = (file: string, checkedDirectory = false): ResolvedFileObject | null => {
       if (path.extname(file).toLowerCase() !== extension || !isPathInside(root, file)) return null;
@@ -152,18 +159,24 @@ interface LinkEntry {
 interface LinkIndex { version: 1; rootId: string; entries: LinkEntry[] }
 const linkFile = "object-links.json";
 const newId = () => randomBytes(32).toString("hex");
+// The sidecar reader replaces (never mutates) each snapshot. Validate it once
+// and share the lookup table only while that exact snapshot is alive.
+const entriesById = new WeakMap<LinkIndex, Map<string, LinkEntry>>();
 
 export function readLinks(root: string, readOnly = false): LinkIndex | null {
   const file = path.join(root, ".vault-meta", linkFile);
   if (!fs.existsSync(file)) return null;
   if (!fs.lstatSync(path.dirname(file)).isDirectory() || !fs.lstatSync(file).isFile()) throw Error("LINK_INDEX_INVALID");
   const data: LinkIndex | null = readOnly ? JSON.parse(fs.readFileSync(file,"utf8")) : readSidecar<LinkIndex>(root, linkFile);
+  if (data && entriesById.has(data)) return data;
   if (data?.version !== 1 || !hexId(data.rootId) || !Array.isArray(data.entries)
     || !data.entries.every(e => e && hexId(e.id) && hexId(e.digest) && hexId(e.local?.rootId)
       && hexId(e.local.fileId) && ["note", "pdf", "canvas"].includes(e.local.kind)
       && typeof e.relative === "string" && !path.isAbsolute(e.relative)
-      && !e.relative.split(/[\\/]/).some(part => !part || part.startsWith(".")))
-    || new Set(data.entries.map(e => e.id)).size !== data.entries.length) throw Error("LINK_INDEX_INVALID");
+      && !e.relative.split(/[\\/]/).some(part => !part || part.startsWith(".")))) throw Error("LINK_INDEX_INVALID");
+  const entries = new Map(data.entries.map(entry => [entry.id, entry]));
+  if (entries.size !== data.entries.length) throw Error("LINK_INDEX_INVALID");
+  entriesById.set(data, entries);
   return data;
 }
 
@@ -216,7 +229,8 @@ export async function publishLink(scope: Scope, file: ResolvedFileObject): Promi
   const current = await resolvePublicFile(scope, file.path);
   if (!current || current.ref.rootId !== ref.rootId || current.ref.fileId !== ref.fileId
     || fs.statSync(file.path).mtimeMs !== stat.mtimeMs) return null;
-  const data = readLinks(root) ?? { version: 1, rootId: newId(), entries: [] };
+  const previous = readLinks(root);
+  const data: LinkIndex = previous ? clone(previous) : { version: 1, rootId: newId(), entries: [] };
   uniqueRoot(scope, data.rootId);
   const relative = relativeName(root, file.path);
   const matches = data.entries.filter(e => e.local.kind === kind && (e.local.rootId === ref.rootId
@@ -231,13 +245,26 @@ export async function publishLink(scope: Scope, file: ResolvedFileObject): Promi
   return { kind, rootId: data.rootId, fileId: entry.id } as PortableFileObjectRef;
 }
 
+// Reverse lookup supplies candidates only. A copied library can have a new
+// local root ID. Its relative path is never sufficient to accept a link.
+export function fileLinkCandidates(scope: Scope, file: ResolvedFileObject): PortableFileObjectRef[] {
+  if (!stillPublic(scope, file.root, file.path, file.ref)) return [];
+  const index = readLinks(file.root);
+  if (!index) return [];
+  const relative = relativeName(file.root, file.path);
+  return index.entries.filter(entry => entry.local.kind === file.kind && (
+    entry.local.rootId === file.ref.rootId ? entry.local.fileId === file.ref.fileId
+      : !entry.displaced && pathKey(entry.relative) === pathKey(relative)
+  )).map(entry => ({ kind: file.kind, rootId: index.rootId, fileId: entry.id } as PortableFileObjectRef));
+}
+
 export async function followLink(scope: Scope, ref: PortableFileObjectRef) {
   if (ref?.kind !== scope.kind || !hexId(ref.rootId) || !hexId(ref.fileId)) return null;
   const match = uniqueRoot(scope, ref.rootId);
   if (!match) return null;
   const { root, index } = match;
-  const entry = index.entries.find(e => e.id === ref.fileId && e.local.kind === scope.kind);
-  if (!entry) return null;
+  const entry = entriesById.get(index)?.get(ref.fileId);
+  if (!entry || entry.local.kind !== scope.kind) return null;
   const hint = path.resolve(root, entry.relative);
   const local = physicalId(root, true) === entry.local.rootId;
   // Older sidecars may have two live claims after a rename onto a reused path.
@@ -261,7 +288,7 @@ export async function followLink(scope: Scope, ref: PortableFileObjectRef) {
   }
   const current = await resolvePublicFile(single, file.path);
   if (!current || current.ref.fileId !== file.ref.fileId || current.ref.rootId !== file.ref.rootId) return null;
-  const data = readLinks(root);
+  const data = clone(readLinks(root));
   const latest = data?.entries.find(e => e.id === entry.id);
   if (!data || data.rootId !== ref.rootId || !latest || latest.digest !== entry.digest) return null;
   if (latest.relative !== entry.relative || latest.local.kind !== scope.kind || (!local && latest.displaced)) return null;
@@ -287,7 +314,7 @@ function linkedFileKind(file: string): FileObjectKind {
 
 export function prepareLinkedEdit(root: string, file: string) {
   try {
-    const data = readLinks(root);
+    const data = clone(readLinks(root));
     if (!data || !isPathInside(root, file) || !publicDirectory(root, path.dirname(file))) return;
     const rootId = physicalId(root, true);
     const key = physicalId(file);
@@ -308,7 +335,7 @@ export function prepareLinkedEdit(root: string, file: string) {
 // Keep linked files portable after ordinary edits, once the native ID is known.
 export function trackLinkedFile(root: string, file: string, content?: string) {
   try {
-    const data = readLinks(root);
+    const data = clone(readLinks(root));
     if (!data || !publicDirectory(root, path.dirname(file))) return;
     const rootId = physicalId(root, true);
     const key = physicalId(file);

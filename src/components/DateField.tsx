@@ -57,7 +57,7 @@ export default function DateField({
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className={`theme-hover ${CONTROL_CLASSES} flex w-full items-center gap-2 text-left tabular-nums hover:border-strong ${className}`}
+        className={`${CONTROL_CLASSES} flex w-full items-center gap-2 text-left tabular-nums hover:border-strong ${className}`}
       >
         <CalendarDays size={14} className="flex-shrink-0 text-faint" />
         <span className={`min-w-0 flex-1 truncate ${value ? "text-primary" : "text-muted"}`}>

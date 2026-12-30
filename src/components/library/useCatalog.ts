@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
-import type {CatalogCommand,CatalogQuery,CatalogRow,CatalogSource} from "../../shared/models";
+import type {CatalogCommand,CatalogNode,CatalogQuery,CatalogRow,CatalogSource} from "../../shared/models";
 import {useT} from "../../i18n";
 import {useToast} from "../../lib/toast";
 import type {LibraryRef} from "../../lib/workspace/types";
@@ -128,9 +128,55 @@ export function useCatalogRows(source:CatalogSource|undefined,request:Omit<Catal
     loading:usable && !failed && !view,refreshing:!!source?.refreshing || (!!stale && !active),failed,retry:()=>retry(n=>n+1)};
 }
 
+export interface CatalogSection {
+  id: string;
+  name: string;
+  group?: CatalogNode;
+  matching: number;
+  members: CatalogRow[];
+}
+
+/** PDF and canvas share the same group order, query counts and ungrouped
+ * drop target. Keep the catalog order within each section, including issues. */
+export function useCatalogSections(
+  { rows, groups, counts }: Pick<ReturnType<typeof useCatalogRows>, "rows" | "groups" | "counts">,
+  filtering: boolean,
+) {
+  const { t } = useT();
+  return useMemo(() => {
+    const buckets = new Map<string, CatalogRow[]>(groups.map(group => [group.id, []]));
+    const rest: CatalogRow[] = groups.length ? [] : rows;
+    if (groups.length) {
+      for (const row of rows) (buckets.get(row.owner ?? "") ?? rest).push(row);
+    }
+    const sections: CatalogSection[] = [];
+    for (const group of [...groups, undefined]) {
+      const id = group?.id ?? "";
+      const matching = counts?.get(id) ?? 0;
+      if (!matching && (filtering || !groups.length)) continue;
+      sections.push({
+        id, group, matching,
+        name: group?.name ?? (groups.length ? t["collections.ungrouped"] : ""),
+        members: buckets.get(id) ?? rest,
+      });
+    }
+    return sections;
+  }, [rows, groups, counts, filtering, t]);
+}
+
+// Each catalog revision supplies a fresh node array. Index it once for the
+// cards, issue rows and menus sharing that snapshot.
+const nodeIndexes = new WeakMap<CatalogNode[], Map<string, CatalogNode>>();
+
 export function catalogOwnerParts(source:CatalogSource|undefined,id:string|null|undefined) {
-  const node=id?source?.nodes.find(n=>n.id===id):undefined;
-  const parent=node?.parentId?source?.nodes.find(n=>n.id===node.parentId):undefined;
+  if (!source || !id) return { collection: undefined, group: undefined };
+  let nodes = nodeIndexes.get(source.nodes);
+  if (!nodes) {
+    nodes = new Map(source.nodes.map(node => [node.id, node]));
+    nodeIndexes.set(source.nodes, nodes);
+  }
+  const node = nodes.get(id);
+  const parent = node?.parentId ? nodes.get(node.parentId) : undefined;
   return {collection:parent??node,group:parent?node?.name:undefined};
 }
 

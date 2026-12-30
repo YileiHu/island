@@ -1,5 +1,4 @@
-import type { DragEventHandler } from "react";
-import type { MenuItem } from "./ContextMenu";
+import type { ComponentProps, DragEventHandler } from "react";
 import type { LucideIcon } from "lucide-react";
 import ItemRow from "./ItemRow";
 import SearchHighlight from "./SearchHighlight";
@@ -13,7 +12,7 @@ interface Props {
   active: boolean;
   onSelect: () => void;
   label?: string;
-  menuItems?: MenuItem[];
+  menuItems?: ComponentProps<typeof ItemRow>["menuItems"];
   onDragStart?: DragEventHandler<HTMLDivElement>;
 }
 
@@ -21,10 +20,10 @@ export default function SearchResultRow({ id, icon: Icon, title, detail, terms, 
   return (
     <ItemRow id={id} className="duration-press" menuItems={menuItems} draggable={!!onDragStart} onDragStart={onDragStart} role="option" tabIndex={-1}
       tooltip={detail || title} aria-selected={active} active={active} onPrimaryClick={onSelect}
-      leading={<Icon size={16} className={`shrink-0 ${active ? "text-[var(--accent-text)]" : "text-muted"}`} />}
+      leading={<Icon size={16} strokeWidth={1.75} className={`shrink-0 ${active ? "text-[var(--accent-text)]" : "text-tertiary"}`} />}
       title={<>
         <span className="block truncate"><SearchHighlight text={title} terms={terms} /></span>
-        {detail && <span className="block truncate text-caption text-muted">
+        {detail && <span className="mt-0.5 block truncate text-caption text-tertiary">
           <SearchHighlight text={detail.slice(0, 300)} terms={terms} />
         </span>}
       </>}

@@ -22,7 +22,6 @@ import {
   shiftLightness,
 } from "./themeColor";
 import type { DecorationLevel, StartupAppearance } from "./models";
-import { normalizeMaterial, normalizeThemeFx, type ThemeMaterial, type ThemeFx } from "./themeEffects";
 import { MD_PALETTES, type ThemeMdPalette } from "./mdPalettes";
 
 export type ColorModeName = "dark" | "light";
@@ -77,6 +76,18 @@ export const DEFAULT_RADIUS: ThemeRadius = {
 };
 
 
+interface ThemeMaterial {
+  chrome?: "accent" | "neutral" | "duotone";
+  blur?: number;
+}
+
+function normalizeMaterial({ chrome = "accent", blur }: ThemeMaterial = {}): ThemeMaterial {
+  if (chrome !== "accent" && chrome !== "neutral" && chrome !== "duotone") {
+    throw new Error(`theme material: unknown chrome tint ${String(chrome)}`);
+  }
+  return { chrome, blur: blur === undefined ? undefined : Number.isFinite(blur) ? Math.max(0, Math.min(40, blur)) : 0 };
+}
+
 export interface ThemeDef {
   id: string;
   name: string;
@@ -101,8 +112,6 @@ export interface ThemeDef {
   dark?: ThemeVariant;
   light?: ThemeVariant;
   material: ThemeMaterial;
-  /** Artwork and interaction textures. */
-  fx?: ThemeFx;
   /** Note heading/bold colours used when md_colors_follow_theme is on. */
   mdPalette?: ThemeMdPalette;
   /** Corner radii for --radius-chip/control/card/pill/segment. */
@@ -149,8 +158,6 @@ export interface ThemeSeed {
   /** Optional dark canvas lightness. The other surfaces follow at fixed intervals. */
   darkBase?: number;
   material?: ThemeMaterial;
-  /** Decoration layer; omitted means a flat theme. */
-  fx?: ThemeFx;
   /** Corner radii override; omitted keeps DEFAULT_RADIUS. */
   radius?: Partial<ThemeRadius>;
 
@@ -308,7 +315,6 @@ export function theme(seed: ThemeSeed): ThemeDef {
     primaryButtonHoverText: seed.primaryButtonHoverText,
     modes,
     material: normalizeMaterial(seed.material),
-    fx: normalizeThemeFx(seed.fx),
     mdPalette: MD_PALETTES[seed.id],
     radius: { ...DEFAULT_RADIUS, ...seed.radius },
   };
@@ -317,25 +323,15 @@ export function theme(seed: ThemeSeed): ThemeDef {
   return def;
 }
 
-// Built-in pairs share one quiet upper-right wash, opposite the main artwork.
-// Emphasis remains independently overridable for dates and reference marks.
-function pairedTheme({ wash, ...seed }: ThemeSeed & { accent2: string; wash: number }): ThemeDef {
-  return theme({
-    ...seed,
-    duotone: true,
-    emphasis: seed.emphasis ?? seed.accent2,
-    fx: {
-      ...seed.fx,
-      bloom: seed.fx?.bloom ?? (wash ? { color: seed.accent2, opacity: wash, x: 94, y: 8, size: 62, aspect: 0.9 } : undefined),
-    },
-  });
+// All built-ins use the secondary colour for marks unless explicitly overridden.
+function pairedTheme(seed: ThemeSeed & { accent2: string }): ThemeDef {
+  return theme({ ...seed, duotone: true, emphasis: seed.emphasis ?? seed.accent2 });
 }
 
 export const themes: readonly ThemeDef[] = [
   pairedTheme({
     mode: "both",
     id: "champagne",
-    wash: 0.035,
     material: { chrome: "duotone" },
     name: "香槟金",
     nameEn: "Champagne",
@@ -343,32 +339,24 @@ export const themes: readonly ThemeDef[] = [
     accent2: "#638885",
     neutral: { hue: 72, chroma: 0.007 },
     darkBase: 0.18,
-    fx: {
-      pattern: { kind: "silk" },
-    },
     dark: { primaryText: "#e5d0b2" },
     light: { primaryText: "#6c5136" },
   }),
   pairedTheme({
     mode: "both",
     id: "vermilion",
-    wash: 0.035,
     name: "脉冲",
     nameEn: "Pulse",
     accent: "#c65343",
     accent2: "#568b87",
     neutral: { hue: 39, chroma: 0.013 },
     darkBase: 0.181,
-    fx: {
-      pattern: { kind: "pulse" },
-    },
     dark: { primaryText: "#ffb4a2" },
     light: { primaryText: "#8b3225" },
   }),
   pairedTheme({
     mode: "both",
     id: "rose",
-    wash: 0.045,
     material: { chrome: "duotone" },
     name: "绯霞",
     nameEn: "Rosé Dusk",
@@ -379,16 +367,12 @@ export const themes: readonly ThemeDef[] = [
       light: { hue: 5, chroma: 0.018 },
     },
     darkBase: 0.185,
-    fx: {
-      pattern: { kind: "rose" },
-    },
     dark: { primaryText: "#f1bdc8" },
     light: { primaryText: "#803c50" },
   }),
   pairedTheme({
     mode: "both",
     id: "violet",
-    wash: 0.055,
     material: { chrome: "duotone" },
     name: "紫晶",
     nameEn: "Amethyst",
@@ -396,32 +380,24 @@ export const themes: readonly ThemeDef[] = [
     accent2: "#bf88ae",
     neutral: { hue: 285, chroma: 0.019 },
     darkBase: 0.178,
-    fx: {
-      pattern: { kind: "amethyst" },
-    },
     dark: { primaryText: "#d4c9f4" },
     light: { primaryText: "#584184" },
   }),
   pairedTheme({
     mode: "both",
     id: "sage",
-    wash: 0.04,
     name: "鼠尾草",
     nameEn: "Sage",
     accent: "#729e85",
     accent2: "#c08060",
     neutral: { hue: 167, chroma: 0.017 },
     darkBase: 0.183,
-    fx: {
-      pattern: { kind: "foliage" },
-    },
     dark: { primaryText: "#b8dfc6" },
     light: { primaryText: "#365e49" },
   }),
   pairedTheme({
     mode: "both",
     id: "mist-isle", // Keep existing selections when upgrading from Mist Isle.
-    wash: 0.035,
     name: "星河",
     nameEn: "Milky Way",
     accent: "#536abd",
@@ -429,16 +405,12 @@ export const themes: readonly ThemeDef[] = [
     emphasis: "#72b4c5",
     neutral: { hue: 268, chroma: 0.021 },
     darkBase: 0.178,
-    fx: {
-      pattern: { kind: "galaxy" },
-    },
     dark: { primaryText: "#bdcaff" },
     light: { primaryText: "#344785" },
   }),
   pairedTheme({
     mode: "both",
     id: "graphite",
-    wash: 0.04,
     material: { chrome: "duotone" },
     name: "石墨冰",
     nameEn: "Graphite Ice",
@@ -446,9 +418,6 @@ export const themes: readonly ThemeDef[] = [
     accent2: "#58add5",
     neutral: { hue: 248, chroma: 0.014 },
     darkBase: 0.18,
-    fx: {
-      pattern: { kind: "graphite" },
-    },
     dark: { primaryText: "#c6d7e9" },
     light: { primaryText: "#40546b" },
   }),
@@ -460,13 +429,9 @@ export const themes: readonly ThemeDef[] = [
     accent: "#808080",
     accent2: "#a6a6a6",
     emphasis: "#808080",
-    wash: 0,
     neutral: { chroma: 0 },
     ramp: "normal",
     darkBase: 0.14,
-    fx: {
-      pattern: { kind: "dunes" },
-    },
     dark: {
       primaryText: oklchToHex(0.97, 0, 0),
       primaryMuted: rgbaFromHex("#ffffff", 0.09),

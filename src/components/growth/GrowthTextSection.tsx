@@ -12,6 +12,7 @@ import { growthText, growthMarkdown } from "../../shared/growthText";
 import { useTabGuard } from "../../lib/workspace/sessions";
 import { useToast } from "../../lib/toast";
 import GrowthSectionHeading from "./GrowthSectionHeading";
+import desk from "./TodayDesk.module.css";
 import EmptyState from "../EmptyState";
 import ConfirmDialog from "../ConfirmDialog";
 
@@ -252,9 +253,11 @@ export function GrowthTextSection({ field, title, edit, placeholder, empty = pla
     <section className="min-w-0 max-w-[800px]">
       <GrowthSectionHeading title={title}>
         {!draft && (
-          <Button ref={field.trigger} variant="ghost" size="icon-xs" title={edit} aria-label={edit} onClick={field.begin}>
-            <Pencil size={12} />
-          </Button>
+          <span className={desk.pencil}>
+            <Button ref={field.trigger} variant="ghost" size="icon-sm" title={edit} aria-label={edit} onClick={field.begin}>
+              <Pencil size={16} />
+            </Button>
+          </span>
         )}
       </GrowthSectionHeading>
       {draft ? (
@@ -269,7 +272,7 @@ export function GrowthTextSection({ field, title, edit, placeholder, empty = pla
         <p className="whitespace-pre-wrap text-body leading-[1.85] text-secondary [overflow-wrap:anywhere]">{value}</p>
       )}
       <ConfirmDialog open={field.conflict !== null} title={t["growth.textConflict"]}
-        message={t["growth.textConflictMessage"]} confirmLabel={t["growth.reloadField"]}
+        message={t["growth.textConflictMessage"]} confirmLabel={t["common.reload"]}
         variant="default" onConfirm={field.reload} onClose={field.dismiss} />
     </section>
   );

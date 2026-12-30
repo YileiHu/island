@@ -5,12 +5,16 @@ import { useT } from "../../i18n";
 import { growthCoverUrl } from "../../lib/growth";
 import { dateKeySpan, localDateFromStamp } from "../../lib/dates";
 import type { GrowthArtifact, GrowthChallenge, GrowthSeason } from "../../shared/models";
-import { ARTIFACT_KIND_KEYS } from "./labels";
+import { ArtifactKindMark } from "./GrowthArtifactCard";
 import { GrowthDetailFacts, DetailFact, LinkedCapabilityFact } from "./GrowthDetailLayout";
 import ArtifactGallery from "./ArtifactGallery";
-import { CapabilityLaurels } from "./CapabilityHeading";
+import DiamondRule from "../DiamondRule";
 import DisplayTitle from "../DisplayTitle";
+import IslandHorizon from "../IslandHorizon";
 import { seasonTitleStyle } from "../../lib/displayTitle";
+import paper from "../Desk.module.css";
+import desk from "./TodayDesk.module.css";
+import styles from "./ArtifactAlbum.module.css";
 
 interface Props {
   capabilityLevel?: number;
@@ -62,10 +66,6 @@ export default function GrowthArtifactDetail({
   }));
   const metaGrid = (
     <GrowthDetailFacts>
-      <DetailFact label={t["growth.artifactKind"]}>{t[ARTIFACT_KIND_KEYS[artifact.kind]]}</DetailFact>
-      <DetailFact label={t["growth.artifactDate"]}>
-        <span style={seasonTitleStyle}>{dateRange}</span>
-      </DetailFact>
       <LinkedCapabilityFact item={artifact} level={capabilityLevel} onOpen={onOpenCapability} />
       {challenge && (
         <DetailFact label={t["growth.artifactChallenge"]}>
@@ -76,32 +76,51 @@ export default function GrowthArtifactDetail({
           </Button>
         </DetailFact>
       )}
-      {seasonTitle && <DetailFact label={t["growth.season.switcher"]}>{seasonTitle}</DetailFact>}
+      {seasonTitle && (
+        <DetailFact label={t["growth.season.switcher"]}>
+          <span className="min-w-0">{seasonTitle}</span>
+        </DetailFact>
+      )}
     </GrowthDetailFacts>
   );
 
   return (
-    <article className="mx-auto max-w-[1120px] space-y-6">
-      <h2 className="mx-auto flex max-w-[800px] justify-center text-center">
-        <CapabilityLaurels>
-          <DisplayTitle as="span" tier="l" glowColor="var(--accent-muted)" className="min-w-0 break-words px-2 text-primary">
+    <article className="mx-auto max-w-[1280px] space-y-7 [container-type:inline-size]">
+      <div className={styles.album} data-gallery={viewerImages.length > 0 || undefined}>
+        {viewerImages.length > 0 && (
+          <ArtifactGallery
+            key={JSON.stringify([artifact.id, artifact.cover, galleryImages])}
+            images={viewerImages}
+            initialIndex={coverIndex}
+          />
+        )}
+        <header className={`${paper.stock} ${desk.letter} ${styles.frontispiece}`}>
+          {!viewerImages.length && <IslandHorizon className={`${desk.watermark} ${styles.engraving}`} />}
+          <div className="flex flex-col items-center gap-1 text-secondary">
+            <span className="sr-only">{t["growth.artifactKind"]}</span>
+            <ArtifactKindMark kind={artifact.kind} />
+          </div>
+          <DisplayTitle as="h2" tier="l" glowColor="var(--accent-muted)"
+            className="text-balance text-primary [overflow-wrap:anywhere]">
             {artifact.title}
           </DisplayTitle>
-        </CapabilityLaurels>
-      </h2>
-      {viewerImages.length > 0 && (
-        <ArtifactGallery
-          key={JSON.stringify([artifact.id, artifact.cover, galleryImages])}
-          images={viewerImages}
-          initialIndex={coverIndex}
-        />
-      )}
-      {metaGrid}
-      <div className="mx-auto max-w-[800px] space-y-6">
-        <GrowthTextSection field={note} title={t["growth.artifactIntro"]} edit={t["growth.introEdit"]}
-          placeholder={t["growth.artifactIntroPlaceholder"]} />
-        <GrowthTextSection field={body} title={t["growth.artifactBody"]} edit={t["growth.bodyEdit"]}
-          placeholder={t["growth.artifactBodyPlaceholder"]} />
+          <div className="flex items-center justify-center gap-2 text-control tabular-nums text-secondary">
+            <DiamondRule />
+            <span className="min-w-0 text-balance" style={seasonTitleStyle}>
+              <span className="sr-only">{t["growth.artifactDate"]}</span>{dateRange}
+            </span>
+            <DiamondRule mirror />
+          </div>
+          {metaGrid}
+        </header>
+      </div>
+      <div className={`${paper.stock} ${desk.letter} ${styles.manuscript}`}>
+        <div className="mx-auto max-w-[800px] space-y-6">
+          <GrowthTextSection field={note} title={t["growth.artifactIntro"]} edit={t["growth.introEdit"]}
+            placeholder={t["growth.artifactIntroPlaceholder"]} />
+          <GrowthTextSection field={body} title={t["growth.artifactBody"]} edit={t["growth.bodyEdit"]}
+            placeholder={t["growth.artifactBodyPlaceholder"]} />
+        </div>
       </div>
     </article>
   );

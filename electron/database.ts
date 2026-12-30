@@ -52,6 +52,7 @@ import type {
   GrowthTasksPayload,
   NoteBrief,
   PdfDocument,
+  RecordObjectRef,
 } from "../src/shared/models";
 
 let db: Database.Database;
@@ -379,13 +380,13 @@ export function createRootSchema(db: Database.Database, datasetId: string) {
 
 // Connection-local only. Mobile sync and cascading writes must also
 // invalidate the graph. A rolled back write costs at most one extra rebuild.
-export function watchRelationWrites(invalidate: () => void) {
-  db.function("invalidate_relations", () => { invalidate(); return null; });
+export function watchRelationWrites(invalidate: (manualOnly: boolean) => void) {
+  db.function("invalidate_relations", (manual: number) => { invalidate(manual === 1); return null; });
   for (const table of ["notes", "library_resources", "library_local_files", "object_relations", "growth_capabilities",
     "growth_challenges", "growth_artifacts", "growth_tasks", "growth_seasons"]) {
     for (const action of ["INSERT", "UPDATE", "DELETE"]) {
       db.exec(`CREATE TEMP TRIGGER relations_${table}_${action} AFTER ${action} ON main.${table}
-        BEGIN SELECT invalidate_relations(); END`);
+        BEGIN SELECT invalidate_relations(${table === "object_relations" ? 1 : 0}); END`);
     }
   }
 }
@@ -443,9 +444,23 @@ function toNoteBrief(row: NoteBriefRow): NoteBrief {
   };
 }
 
-export function getNoteList(vaultPath: string): NoteBrief[] {
-  const rows = db.prepare("SELECT id, resource_id, path, title, tags, modified_at FROM note_index WHERE vault_path = ? ORDER BY modified_at DESC").all(indexPath(vaultPath)) as NoteBriefRow[];
-  return rows.map(toNoteBrief);
+export function getNoteList(vaultPath: string, allowed?: (file: string) => boolean, limit?: number): NoteBrief[] {
+  const query = db.prepare(`SELECT id, resource_id, path, title, tags, modified_at FROM note_index
+    WHERE vault_path = ? ORDER BY modified_at DESC LIMIT ? OFFSET ?`);
+  const root = indexPath(vaultPath);
+  const notes: NoteBrief[] = [];
+  // A picker needs only the first visible suggestions. Keep going past any
+  // missing or inaccessible entries without authorizing the rest of the vault.
+  for (let offset = 0; ; ) {
+    const rows = query.all(root, limit ?? -1, offset) as NoteBriefRow[];
+    for (const row of rows) {
+      const note = toNoteBrief(row);
+      if (!allowed || allowed(note.path)) notes.push(note);
+      if (notes.length === limit) return notes;
+    }
+    if (!limit || rows.length < limit) return notes;
+    offset += rows.length;
+  }
 }
 
 // Fresh rows for the files a watcher scan just touched, so the renderer can
@@ -2034,8 +2049,22 @@ export function getGrowthTasks(completedLimit = -1): GrowthTasksPayload {
   return { open: open.map(toGrowthTask), completed: completed.map(toGrowthTask) };
 }
 
-export function relationPairs(): [string, string][] {
-  return db.prepare("SELECT left_uri, right_uri FROM object_relations").raw().all() as [string, string][];
+export function relationPairs(uri: string): [string, string][] {
+  return db.prepare("SELECT left_uri, right_uri FROM object_relations WHERE left_uri = ? OR right_uri = ?")
+    .raw().all(uri, uri) as [string, string][];
+}
+
+// Manual links need only the current title of the specific UID. In particular,
+// do not fetch every task, markdown field and attachment to validate one pair.
+export function relationRecordTitle(ref: RecordObjectRef): string | undefined {
+  const query = {
+    capability: "SELECT name FROM growth_capabilities WHERE uid = ?",
+    challenge: "SELECT title FROM growth_challenges WHERE uid = ?",
+    season: "SELECT title FROM growth_seasons WHERE uid = ?",
+    artifact: "SELECT title FROM growth_artifacts WHERE uid = ?",
+    task: "SELECT title FROM growth_tasks WHERE uid = ?",
+  }[ref.kind];
+  return db.prepare(query).pluck().get(ref.uid) as string | undefined;
 }
 
 export function changeRelation(a: string, b: string, remove = false) {

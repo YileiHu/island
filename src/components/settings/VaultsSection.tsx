@@ -300,7 +300,7 @@ export default function VaultsSection({ onSaved, visible }: Props) {
             description={t["settings.defaultNotesDirDesc"]}
           >
             <div className="w-56 max-w-full">
-              <TextField mono value={defaultNotesDir} onCommit={commitDefaultNotesDir}
+              <TextField mono ariaLabel={t["settings.defaultNotesDir"]} value={defaultNotesDir} onCommit={commitDefaultNotesDir}
                 placeholder={t["settings.defaultNotesDirPlaceholder"]} />
             </div>
           </SettingRow>

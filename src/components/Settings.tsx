@@ -15,10 +15,10 @@ import {
 import { useToolbarContribution, type ToolbarContribution } from "./toolbar/ToolbarProvider";
 import Button from "./Button";
 import SelectButton from "./SelectButton";
-import { useCompactPane } from "../lib/useCompactPane";
+import IndexedPage from "./IndexedPage";
 import Breadcrumbs from "./Breadcrumbs";
 import NavItem from "./NavItem";
-import { SidebarNavigation, SidebarSectionHeading } from "./Sidebar";
+import { SidebarSectionHeading } from "./Sidebar";
 import ConfirmDialog from "./ConfirmDialog";
 import { SettingRow } from "./settings/controls";
 import GeneralSection from "./settings/GeneralSection";
@@ -31,11 +31,10 @@ import ShortcutsSection from "./settings/ShortcutsSection";
 
 const CATEGORY_KEY = "ui_settings_category";
 
-export default function Settings({ toolbarScope, trailing, target, visible }: SystemPageProps & { target?: SettingsTarget; visible: boolean }) {
+export default function Settings({ toolbarScope, trailing, target, compact, visible }: SystemPageProps & { target?: SettingsTarget }) {
   const { t, setLang } = useT();
   const toast = useToast();
   const { reset } = useSettings();
-  const [measurePane, compact] = useCompactPane();
   const [category, setCategory] = useState<SettingsCategory>(() => {
     if (target) return target.category;
     try {
@@ -153,57 +152,47 @@ export default function Settings({ toolbarScope, trailing, target, visible }: Sy
 
   useToolbarContribution(toolbarScope, toolbar);
 
+  const navigation = !compact && groups.map(({ title, items }) => (
+    <div key={title} role="group" aria-label={title} className="grid min-w-0 gap-1">
+      <SidebarSectionHeading label={title} />
+      {items.map(({ key, label, icon: Icon }) => (
+        <NavItem
+          key={key}
+          onClick={() => setCategory(key)}
+          active={category === key}
+          leading={<Icon size={16} />}
+          label={label}
+        />
+      ))}
+    </div>
+  ));
+
   return (
-    <div ref={measurePane} className="h-full w-full">
-      <div ref={scrollRef} className="h-full overflow-y-auto [scrollbar-gutter:stable]">
-        <div className={`mx-auto flex min-h-full w-full max-w-5xl gap-8 py-8 ${compact ? "px-6" : ""}`}>
-          {!compact && (
-            <nav aria-label={t["nav.settings"]}
-              className="sticky top-8 ml-6 max-h-[calc(100vh-8rem)] w-40 shrink-0 self-start overflow-y-auto">
-              <SidebarNavigation className="grid gap-3">
-                {groups.map(({ title, items }) => (
-                  <div key={title} role="group" aria-label={title} className="grid min-w-0 gap-1">
-                    <SidebarSectionHeading label={title} />
-                    {items.map(({ key, label, icon: Icon }) => (
-                      <NavItem
-                        key={key}
-                        onClick={() => setCategory(key)}
-                        active={category === key}
-                        leading={<Icon size={16} />}
-                        label={label}
-                      />
-                    ))}
-                  </div>
-                ))}
-              </SidebarNavigation>
-            </nav>
-          )}
+    <IndexedPage
+      scrollRef={scrollRef}
+      navLabel={t["nav.settings"]}
+      navigation={navigation}
+      pageClassName="max-w-[1100px]"
+    >
+      <div ref={pane} key={category} className="mx-auto max-w-3xl">
+        {category === "general" && <GeneralSection />}
+        {category === "vaults" && <VaultsSection visible={visible} onSaved={flashSaved} />}
+        {category === "editor" && <EditorSection />}
+        {category === "appearance" && <AppearanceSection />}
+        {category === "search" && <SearchSection />}
+        {category === "shortcuts" && <ShortcutsSection />}
+        {category === "external" && <ExternalSection onSaved={flashSaved} />}
 
-          <div ref={pane} key={category} className={`min-w-0 flex-1 ${compact ? "" : "pr-6"}`}>
-            <div className="mx-auto max-w-3xl">
-              {category === "general" && <GeneralSection />}
-              {category === "vaults" && (
-                <VaultsSection visible={visible} onSaved={flashSaved} />
-              )}
-              {category === "editor" && <EditorSection />}
-              {category === "appearance" && <AppearanceSection />}
-              {category === "search" && <SearchSection />}
-              {category === "shortcuts" && <ShortcutsSection />}
-              {category === "external" && <ExternalSection onSaved={flashSaved} />}
-
-              {category === "general" && (
-                <div className="mt-10 border-t border-[color:var(--stroke-default)] pt-5">
-                  <SettingRow label={t["settings.reset"]} description={t["settings.resetDesc"]}>
-                    <Button variant="soft" size="sm" onClick={() => setConfirmReset(true)}>
-                      <RotateCcw size={14} />
-                      {t["settings.reset"]}
-                    </Button>
-                  </SettingRow>
-                </div>
-              )}
-            </div>
+        {category === "general" && (
+          <div className="mt-8 border-t border-[color:var(--stroke-default)] pt-4">
+            <SettingRow label={t["settings.reset"]} description={t["settings.resetDesc"]}>
+              <Button variant="soft" size="sm" onClick={() => setConfirmReset(true)}>
+                <RotateCcw size={14} />
+                {t["settings.reset"]}
+              </Button>
+            </SettingRow>
           </div>
-        </div>
+        )}
       </div>
 
       <ConfirmDialog
@@ -215,6 +204,6 @@ export default function Settings({ toolbarScope, trailing, target, visible }: Sy
         onConfirm={handleReset}
         onClose={() => setConfirmReset(false)}
       />
-    </div>
+    </IndexedPage>
   );
 }

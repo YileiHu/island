@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { Star } from "lucide-react";
 import { useT } from "../../i18n";
 import { dateLabel } from "../../lib/dates";
@@ -38,6 +38,10 @@ export default function DiaryMonthMap({
   const { t, lang } = useT();
   const { onContextMenu } = useContextMenu();
   const [inspected, setInspected] = useState<string | null>(null);
+  const weekdays = useMemo(() => month.firstWeek.map(date =>
+    dateLabel(date, lang, { weekday: "short" })), [month.firstWeek, lang]);
+  const monthTitle = useMemo(() => dateLabel(month.key + "-01", lang,
+    { month: "long", year: "numeric" }), [month.key, lang]);
   const readable = month.days.filter((day): day is DiaryDay => !!day && !day.future);
   const marked = highlightStars && month.stars > 0;
   const preview = readable.find(day => day.date === inspected)
@@ -56,11 +60,9 @@ export default function DiaryMonthMap({
   return (
     <>
       <div className={`${styles.weekdays} text-caption`} aria-hidden>
-        {month.firstWeek.map(date => (
-          <span key={date}>{dateLabel(date, lang, { weekday: "short" })}</span>
-        ))}
+        {weekdays.map(label => <span key={label}>{label}</span>)}
       </div>
-      <div className={styles.grid} role="group" aria-label={dateLabel(month.key + "-01", lang, { month: "long", year: "numeric" })}
+      <div className={styles.grid} role="group" aria-label={monthTitle}
         aria-busy={pending || !!opening}>
         {month.days.map((day, index) => {
           if (!day) return <span key={index} aria-hidden />;
@@ -73,26 +75,19 @@ export default function DiaryMonthMap({
               {!isToday && date === currentDate && <InkUnderline className={styles.monthLine} />}
             </time>
           );
-          if (pending || future) {
-            return (
-              <div key={date} className={styles.mutedDay}>
-                {pending && showSkeleton && !future && <Skeleton className={styles.pendingDay} />}
-                {number}
-              </div>
-            );
-          }
+          if (future) return <div key={date} className={styles.mutedDay}>{number}</div>;
           return (
             <Button
               {...preloadOnHover(entry ? { kind: "note" } : null)}
               key={date} variant="plain" size="xs" className={styles.cell}
-              data-date={date} data-written={!!entry} data-starred={starred || undefined}
+              data-date={date} data-written={pending ? undefined : !!entry} data-starred={starred || undefined}
               data-dim={highlightStars && !!entry && !starred || undefined}
               data-current={currentDate === date || undefined}
               aria-current={isToday ? "date" : undefined}
-              aria-label={[date, isToday && t["date.today"], caption(day)].filter(Boolean).join(" · ")}
+              aria-label={[date, isToday && t["date.today"], !pending && caption(day)].filter(Boolean).join(" · ")}
               aria-haspopup={entry ? "menu" : undefined}
               style={{ "--ink": day.ink } as CSSProperties}
-              disabled={!!opening}
+              disabled={pending || !!opening}
               tabIndex={preview?.date === date ? 0 : -1}
               onPointerEnter={() => setInspected(date)}
               onFocus={() => setInspected(date)}
@@ -115,9 +110,10 @@ export default function DiaryMonthMap({
           );
         })}
       </div>
-      <div className={styles.note}>
-        {!pending && preview && (
-          <>
+      <div className={styles.note} aria-busy={pending}>
+        {pending && showSkeleton && <Skeleton className={styles.pendingNote} />}
+        <div className={styles.preview}>
+          {!pending && preview && <>
             <div className="flex min-w-0 items-center gap-2 text-caption tabular-nums text-tertiary">
               <time dateTime={preview.date} className="shrink-0 font-medium text-secondary">
                 {dateLabel(preview.date, lang, { month: "short", day: "numeric", weekday: "short" })}
@@ -132,8 +128,8 @@ export default function DiaryMonthMap({
                 ? [names.get(preview.date), plainTextExcerpt(preview.entry.preview, 140)].filter(Boolean).join("　") || preview.entry.title
                 : preview.date === today ? t["growth.diary.todayHint"] : t["growth.diary.blankHint"]}
             </p>
-          </>
-        )}
+          </>}
+        </div>
       </div>
     </>
   );

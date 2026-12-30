@@ -3,7 +3,6 @@ import { bindTab, needsLink, portableTab, restorePortableTab } from "./portableW
 import { whiteboardsRoot } from "../api";
 import { fileLocation } from "../objects";
 import { startLoad } from "../loadTiming";
-import { useViewTransition } from "../useViewTransition";
 import {
   createContext,
   useCallback,
@@ -34,7 +33,6 @@ import { viewFilters, type ViewFilters, clampRatio, forgetLibraries, navigate, p
 
 const RESTORE_KEY = "restore_note_tabs";
 const MODULE_IDS: ReadonlySet<string> = new Set(["growth", "library"]);
-const MODULE_ORDER: Record<ModuleId, number> = { growth: 0, library: 1 };
 
 // The workspace remembers the full session so a window recreated from the tray
 // can resume it. A cold start deliberately ignores the active document, split
@@ -47,7 +45,7 @@ interface PersistedWorkspace {
   split?: unknown;
   splitRatio?: number;
   library?: unknown;
-  growthView?: GrowthViewKey;
+  growthView?: GrowthViewKey | "capabilities" | "chronicle";
   seasonUid?: string | null;
   filters?: Partial<ViewFilters>;
 }
@@ -153,15 +151,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const setSplitRatio = useCallback((ratio: number) => {
     commit(prev => ({ ...prev, splitRatio: clampRatio(ratio) }));
   }, []);
-  const transition = useViewTransition();
-  // A tab click or history step supersedes even a module snapshot whose
-  // update has not run yet, including a return to the already active tab.
-  const navigateNow = useCallback((update: (prev: Runtime) => Runtime) => {
-    transition(null, () => setState(update));
-  }, [transition, setState]);
   const navigateHistory = useCallback((step: -1 | 1) => {
-    transition(null, () => commit(prev => navigate(prev, step)));
-  }, [transition]);
+    commit(prev => navigate(prev, step));
+  }, []);
   const stateRef = useRef(state);
   stateRef.current = state;
   const writable = useRef(false);
@@ -192,6 +184,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const raw = rawWorkspace ?? JSON.stringify({ version: 3, tabs: [] });
       const parsed: PersistedWorkspace = JSON.parse(raw);
       if (parsed?.version !== 3 || !Array.isArray(parsed.tabs)) throw Error("INVALID_WORKSPACE");
+      // Both former views now lead to the season board.
+      const growthView = parsed.growthView === "capabilities" || parsed.growthView === "chronicle"
+        ? "challenges" : parsed.growthView;
       writable.current = true;
       const saved = parsed.tabs;
       let tabs: WorkspaceTab[] = [];
@@ -248,10 +243,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           : restoredLibrary;
         return {
           ...prev,
-          ...(resume && restore && !linkedId && typeof parsed.growthView === "string"
-            && Object.prototype.hasOwnProperty.call(GROWTH_VIEW_META, parsed.growthView) ? {
-              growthView: parsed.growthView,
-              seasonUid: parsed.growthView === "challenges" && typeof parsed.seasonUid === "string" ? parsed.seasonUid : null,
+          ...(resume && restore && !linkedId && typeof growthView === "string"
+            && Object.prototype.hasOwnProperty.call(GROWTH_VIEW_META, growthView) ? {
+              growthView,
+              seasonUid: growthView === "challenges" && typeof parsed.seasonUid === "string" ? parsed.seasonUid : null,
               filters: viewFilters(parsed.filters),
             } : {}),
           splitRatio: clampRatio(parsed?.splitRatio),
@@ -341,27 +336,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const showModule = useCallback((module: ModuleId, onEnter?: () => void) => {
-    const previous = stateRef.current;
-    const changed = previous.module !== module || previous.activeId !== null;
-    const direction = previous.activeId === null && MODULE_ORDER[module] < MODULE_ORDER[previous.module]
-      ? "up"
-      : "down";
-    transition(changed ? direction : null, () => {
-      if (stateRef.current.activeId !== previous.activeId || stateRef.current.module !== previous.module) return;
-      onEnter?.();
-      setState((prev) => prev.activeId === previous.activeId && prev.module === previous.module
-        ? { ...prev, module, activeId: null }
-        : prev);
-    });
-  }, [transition]);
+    // Set the destination first so history records the right subpage. Only
+    // the incoming content animates, without capturing the outgoing document.
+    onEnter?.();
+    setState(prev => prev.module === module && prev.activeId === null
+      ? prev : { ...prev, module, activeId: null });
+  }, [setState]);
 
   const setLibrary = useCallback((library: LibraryRef) => {
     setState((prev) => ({ ...prev, library }));
   }, []);
 
   const activateDoc = useCallback((id: string) => {
-    navigateNow((prev) => prev.tabs.some((tab) => tab.id === id) ? activate(prev, id) : prev);
-  }, [navigateNow]);
+    setState((prev) => prev.tabs.some((tab) => tab.id === id) ? activate(prev, id) : prev);
+  }, [setState]);
 
   const cycle = useRef<string[] | null>(null);
   useEffect(() => {
@@ -385,13 +373,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [activateDoc]);
 
   const openDoc = useCallback((tab: WorkspaceTab, placement?: "other") => {
-    navigateNow((prev) => {
+    setState((prev) => {
       const tabs = prev.tabs.some((item) => item.id === tab.id)
         ? prev.tabs.map((item) => item.id === tab.id ? tab : item)
         : [...prev.tabs, tab];
       return placement === "other" ? place({ ...prev, tabs }, tab.id) : activate({ ...prev, tabs }, tab.id);
     });
-  }, [navigateNow]);
+  }, [setState]);
 
   // Invalidation after deletion / vault lock bypasses interactive guards.
   const removeDocs = useCallback((ids: string[], remember = false) => {
@@ -507,8 +495,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const openInSplit = useCallback((id: string, side?: PaneSide) => {
-    navigateNow(prev => prev.tabs.some(tab => tab.id === id) ? place(prev, id, side) : prev);
-  }, [navigateNow]);
+    setState(prev => prev.tabs.some(tab => tab.id === id) ? place(prev, id, side) : prev);
+  }, [setState]);
 
   const closeSplit = useCallback(() => {
     setState((prev) => {

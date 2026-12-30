@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { useT } from "../i18n";
 import { issueDisplayReason, issueKind, issueTone } from "../lib/dataIssues";
 import type { DataIssueReason } from "../shared/models";
-import { PropertyShell, propertyIcon, type PropertyKind } from "./ObjectInfoDialog";
+import { propertyIcon, type PropertyKind } from "./ObjectInfoDialog";
+import PropertyShell from "./PropertyShell";
 import Button from "./Button";
 import Spinner from "./Spinner";
 
@@ -70,7 +71,11 @@ export function DataIssueDetails({ reason, title, icon, kind, subject, owner, re
   actions?: ReactNode; children: ReactNode;
 }) {
   const { t } = useT();
-  return <PropertyShell icon={kind ? propertyIcon(kind) : icon ?? issueIcon(reason)}
+  return <PropertyShell kind={kind} icon={kind ? propertyIcon(kind) : icon ?? issueIcon(reason)}
+    address={subject && <div className="space-y-2">
+      <div className="select-text text-section font-semibold text-primary [overflow-wrap:anywhere]">{subject}</div>
+      {owner && <div className="flex flex-wrap items-center gap-2 text-control text-tertiary">{owner}</div>}
+    </div>}
     title={kind ? t[`properties.${kind}`] : title ?? t[`issue.${issueDisplayReason(reason)}`]} close={onClose}
     footer={recheck || actions ? <>
       {auxiliary && <div className="mr-auto">{auxiliary}</div>}
@@ -78,12 +83,6 @@ export function DataIssueDetails({ reason, title, icon, kind, subject, owner, re
         className={actions ? "mr-auto" : undefined} onClick={recheck}>{checking && <Spinner />}{recheckLabel ?? t["maintenance.recheck"]}</Button>}
       {actions}
     </> : undefined}>
-    <div className="flex flex-col gap-4">
-      {subject && <div className="space-y-2">
-        <div className="select-text text-section font-semibold text-primary [overflow-wrap:anywhere]">{subject}</div>
-        {owner && <div className="flex flex-wrap items-center gap-2 text-control text-tertiary">{owner}</div>}
-      </div>}
-      {children}
-    </div>
+    {children}
   </PropertyShell>;
 }

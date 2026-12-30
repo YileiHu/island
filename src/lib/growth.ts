@@ -5,7 +5,6 @@ import type {
   GrowthChallenge,
   GrowthDomain,
   GrowthSeason,
-  GrowthSnapshot,
 } from "../shared/models";
 import { dateKey, parseSqliteTime } from "./dates";
 import { tagColor, type PaletteColor, type TagColorKey } from "./colors";
@@ -106,16 +105,10 @@ export interface DomainAggregate {
   count: number;
 }
 
-export interface DomainAggregateOptions {
-  /** Require some evidence; the live overview does, the frozen radar does not. */
-  requireEvidence?: boolean;
-}
-
 export function domainAggregates(
   domains: GrowthDomain[],
   capabilities: GrowthCapability[],
   now = Date.now(),
-  options: DomainAggregateOptions = {},
 ): DomainAggregate[] {
   return domains.map((domain) => {
     const members = capabilities.filter((cap) => cap.domainId === domain.id);
@@ -123,10 +116,8 @@ export function domainAggregates(
     let rated = 0;
     for (const cap of members) {
       const display = capabilityDisplay(cap, now);
-      // The live overview only plots A+ members once they have evidence; B and
-      // C need no verification and always count. A frozen year radar includes
-      // every member that existed then.
-      if (options.requireEvidence !== false && display.neverEvidenced && cap.level >= 3) continue;
+      // A and above count only with evidence. B and C count immediately.
+      if (display.neverEvidenced && cap.level >= 3) continue;
       sum += display.score;
       rated += 1;
     }
@@ -146,14 +137,13 @@ export interface DomainRadarAxis {
   color: string;
 }
 
-/** The capability overview's domain axes; the chronicle reuses the same shape. */
+/** Domain averages for the season board’s survey. */
 export function domainRadarAxes(
   domains: GrowthDomain[],
   capabilities: GrowthCapability[],
   now = Date.now(),
-  options: DomainAggregateOptions = {},
 ): DomainRadarAxis[] {
-  const aggregates = domainAggregates(domains, capabilities, now, options);
+  const aggregates = domainAggregates(domains, capabilities, now);
   return domains.map((domain) => {
     const aggregate = aggregates.find((item) => item.domainId === domain.id);
     return {
@@ -164,40 +154,6 @@ export function domainRadarAxes(
       color: tagColor(domain.theme as TagColorKey).name,
     };
   });
-}
-
-/**
- * Capability levels as they stood at the end of `year`. The current (or a
- * future) year returns the live rows, so its chronicle radar matches the
- * capability overview exactly; past years take each capability's latest
- * snapshot on or before the local year end. The returned set is the capability
- * set that existed by then (levels frozen); current domains are still used and
- * snapshots of deleted capabilities are gone, same as the global curve.
- */
-export function capabilitiesAtYearEnd(
-  capabilities: GrowthCapability[],
-  snapshots: GrowthSnapshot[],
-  year: number,
-  now = Date.now(),
-): GrowthCapability[] {
-  const currentYear = new Date(now).getFullYear();
-  if (year >= currentYear) return capabilities;
-  const cutoff = new Date(year, 11, 31, 23, 59, 59, 999).getTime();
-  const latest = new Map<number, { time: number; level: number }>();
-  for (const snapshot of snapshots) {
-    const time = parseSqliteTime(snapshot.takenAt);
-    if (time === null || time > cutoff) continue;
-    const previous = latest.get(snapshot.capabilityId);
-    if (!previous || time >= previous.time) {
-      latest.set(snapshot.capabilityId, { time, level: snapshot.level });
-    }
-  }
-  return capabilities
-    .filter((capability) => latest.has(capability.id))
-    .map((capability) => ({
-      ...capability,
-      level: latest.get(capability.id)?.level ?? capability.level,
-    }));
 }
 
 export function currentGrowthSeason(seasons: GrowthSeason[], today = dateKey(new Date())) {
@@ -224,16 +180,6 @@ export function defaultGrowthSeason(seasons: GrowthSeason[]) {
   return currentGrowthSeason(seasons) ?? seasonTimeline(seasons)[seasons.length - 1] ?? null;
 }
 
-/** 1-based ordinal of a season among all seasons ever opened. */
-export function seasonOrdinalOf(
-  seasons: GrowthSeason[],
-  seasonId: number | null,
-): number {
-  if (seasonId === null) return 0;
-  const index = seasonTimeline(seasons).findIndex((season) => season.id === seasonId);
-  return index < 0 ? 1 : index + 1;
-}
-
 /**
  * Split a season title that may already carry its own `S{n}` prefix, so the
  * ordinal renders as a badge and the name renders as plain text.
@@ -241,13 +187,11 @@ export function seasonOrdinalOf(
 export function splitSeasonTitle(
   title: string,
   ordinal: number,
-): { code: string; name: string } {
+): { code: string; name: string; label: string } {
   const match = title.match(/^S(\d+)\b[\s·:：\-–—]*/i);
-  const name = match ? title.slice(match[0].length).trim() : title;
-  return {
-    code: `S${match ? match[1] : ordinal}`,
-    name: name || title,
-  };
+  const code = `S${match ? match[1] : ordinal}`;
+  const name = (match ? title.slice(match[0].length).trim() : title) || title;
+  return { code, name, label: name === code ? code : `${code} · ${name}` };
 }
 
 /** Artifacts that belong to a season: shipped for its challenges or inside its dates. */

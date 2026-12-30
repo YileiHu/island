@@ -1,4 +1,4 @@
-import { Trophy } from "lucide-react";
+import { ScrollText } from "lucide-react";
 import Modal from "../Modal";
 import ItemRow from "../ItemRow";
 import { useT } from "../../i18n";
@@ -17,7 +17,7 @@ const RULE_KEYS = [
 
 /**
  * Reference sheet for the season ranks: every badge with its threshold, then
- * the scoring rules. Opened from the rank badge on the season hero.
+ * the scoring rules. Opened from the season toolbar.
  */
 export default function GrowthRankGuideModal({
   open,
@@ -32,7 +32,7 @@ export default function GrowthRankGuideModal({
       open={open}
       onClose={onClose}
       title={t["growth.rankGuide.title"]}
-      icon={Trophy}
+      icon={ScrollText}
       size="lg"
     >
       <div className="space-y-4">

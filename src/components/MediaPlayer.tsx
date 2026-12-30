@@ -1,16 +1,18 @@
 import { useMediaControls } from "../lib/useMediaViewer";
 import { menuIcon } from "../lib/objectLinks";
 import type { MenuItem } from "./ContextMenu";
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ExternalLink, Maximize, Minimize, Music, Pause, Play, Video, Volume2, VolumeX } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { ExternalLink, Maximize, Minimize, Music, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { useT } from "../i18n";
+import { shortcutTitle } from "../lib/useShortcuts";
 import { formatMediaTime, thumbnail } from "../lib/mediaAccess";
 import { useToast } from "../lib/toast";
 import Button from "./Button";
 import AudioCover from "./AudioCover";
-import EmptyState from "./EmptyState";
+import desk from "./Desk.module.css";
 import type { ViewerProps } from "./GalleryViewer";
-import MediaViewerStage from "./MediaViewerStage";
+import MediaViewerStage, { MediaLoadError } from "./MediaViewerStage";
+import styles from "./MediaViewerStage.module.css";
 import SelectButton from "./SelectButton";
 import { Slider } from "./Slider";
 
@@ -45,8 +47,6 @@ export default function MediaPlayer({ view, session, item, index, total, jump, s
   const audio = item.kind === "audio";
   const poster = audio ? undefined : thumbnail(view, item.id);
   const [duration, setDuration] = useState(0);
-  const [time, setTime] = useState(0);
-  const seeking = useRef(false);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [rate, setRate] = useState(1);
@@ -231,7 +231,6 @@ export default function MediaPlayer({ view, session, item, index, total, jump, s
         }}
         onPause={() => setPlaying(false)}
         onDurationChange={({ currentTarget: video }) => setDuration(Number.isFinite(video.duration) ? video.duration : 0)}
-        onTimeUpdate={event => { if (!seeking.current) setTime(event.currentTarget.currentTime); }}
         onVolumeChange={({ currentTarget: video }) => {
           if (!active) return;
           preferences.current.muted = video.muted;
@@ -246,19 +245,14 @@ export default function MediaPlayer({ view, session, item, index, total, jump, s
           }
         }}
         onError={() => { setFailed(true); onStageReady(); }} />
-      {audio && !failed && <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 px-8">
-        <AudioCover view={view} id={item.id} size={768}
-          className="aspect-square max-h-[55%] max-w-full rounded-control object-contain"
-          fallback={<Music className="text-secondary" size={64} />} />
-        <span className="max-w-full truncate text-primary">{item.title}</span>
-      </div>}
-      {!hide && !audio && (
-        <div className="pointer-events-none absolute left-3 right-14 top-3 flex">
-          <span data-glass-surface className="truncate rounded-control border border-line bg-surface px-3 py-1 text-caption text-secondary shadow-popover">
-            {item.title}
-          </span>
+      {audio && !failed && <div className={`${desk.materials} ${styles.album} pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 px-16 pb-28 pt-14`}>
+        <div className={`${desk.stock} ${styles.sleeve} relative grid place-items-center`}>
+          <AudioCover view={view} id={item.id} size={768}
+            className="absolute inset-0 h-full w-full object-contain"
+            fallback={<Music className="size-1/4 text-secondary" />} />
         </div>
-      )}
+        <span className="max-w-full truncate text-section font-semibold text-primary">{item.title}</span>
+      </div>}
       {controls.menu([
         ...(failed ? [] : [
           { label: playLabel, icon: menuIcon(playing ? Pause : Play), onClick: togglePlay },
@@ -269,18 +263,19 @@ export default function MediaPlayer({ view, session, item, index, total, jump, s
       {boost && <div role="status" className="pointer-events-none absolute inset-x-0 top-14 flex justify-center">
         <span data-glass-surface className="rounded-control bg-surface px-3 py-1 text-caption text-primary shadow-popover">{t["media.boost"]}</span>
       </div>}
-      {failed && <EmptyState size="module" fill text={t["gallery.unsupported"]} icon={audio ? <Music /> : <Video />} />}
+      {failed && <MediaLoadError message={t["gallery.unsupported"]} />}
       <MediaViewerStage index={index} total={total} go={go} hidden={hide}
+        caption={audio && !failed ? undefined : item.title}
         progress={!failed && duration > 0 && (
-          <PlaybackProgress src={audio ? undefined : src} time={time} duration={duration} active={active && !hide}
-            preview={value => { seeking.current = value !== null; }} seek={seek} />
+          <PlaybackProgress element={element} src={audio ? undefined : src} duration={duration}
+            active={active && !hide} seek={seek} />
         )}>
         {!failed && <>
           <Button variant="ghost" size="icon-sm" title={playLabel + " · " + t["media.holdHint"]} aria-label={playLabel} onClick={togglePlay}>
             {playing ? <Pause size={16} /> : <Play size={16} />}
           </Button>
           <div data-media-volume className="group/volume relative shrink-0">
-            <Button variant="ghost" size="icon-sm" aria-label={muteLabel} onClick={toggleMute}>
+            <Button variant="ghost" size="icon-sm" title={shortcutTitle(muteLabel, "M")} aria-label={muteLabel} onClick={toggleMute}>
               {silent ? <VolumeX size={16} /> : <Volume2 size={16} />}
             </Button>
             <div className="invisible absolute bottom-full left-1/2 z-10 -translate-x-1/2 pb-2 group-hover/volume:visible group-has-[:focus-visible]/volume:visible group-has-[input:active]/volume:visible">
@@ -303,7 +298,7 @@ export default function MediaPlayer({ view, session, item, index, total, jump, s
         <Button variant="ghost" size="icon-sm" title={t["gallery.player"]} aria-label={t["gallery.player"]} onClick={external}>
           <ExternalLink size={16} />
         </Button>
-        <Button variant="ghost" size="icon-sm" title={screenLabel} aria-label={screenLabel} onClick={toggleFullscreen}>
+        <Button variant="ghost" size="icon-sm" title={shortcutTitle(screenLabel, "F")} aria-label={screenLabel} onClick={toggleFullscreen}>
           {fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
         </Button>
       </MediaViewerStage>
@@ -311,18 +306,33 @@ export default function MediaPlayer({ view, session, item, index, total, jump, s
   );
 }
 
-function PlaybackProgress({ src, time, duration, active, preview, seek }: {
-  src?: string; time: number; duration: number; active: boolean;
-  preview: (value: number | null) => void; seek: (value: number) => void;
+function PlaybackProgress({ element, src, duration, active, seek }: {
+  element: RefObject<HTMLVideoElement | null>; src?: string; duration: number; active: boolean;
+  seek: (value: number) => void;
 }) {
   const { t } = useT();
   const bar = useRef<HTMLDivElement>(null);
+  const [time, setTime] = useState(0);
+  const seeking = useRef(false);
   const [point, setPoint] = useState<{ x: number; time: number } | null>(null);
-  useLayoutEffect(() => { if (!active) setPoint(null); }, [active]);
+  // Only the visible progress bar needs playback ticks. Resync before it
+  // reappears without re-rendering the cover, menus or controls on each tick.
+  useLayoutEffect(() => {
+    const video = element.current;
+    if (!active || !video) {
+      setPoint(null);
+      seeking.current = false;
+      return;
+    }
+    const sync = () => { if (!seeking.current) setTime(video.currentTime); };
+    sync();
+    video.addEventListener("timeupdate", sync);
+    return () => video.removeEventListener("timeupdate", sync);
+  }, [active, element]);
   return (
     <div ref={bar} className="relative flex items-center gap-3 px-2 pt-2 pb-1">
       <Slider className="min-w-0 flex-1 flex-row-reverse" ariaLabel={t["media.seek"]} min={0} max={duration}
-        step={0.01} value={time} onPreview={preview} onChange={seek}
+        step={0.01} value={time} onPreview={value => { seeking.current = value !== null; }} onChange={seek}
         onHover={hover => {
           const rect = bar.current?.getBoundingClientRect();
           setPoint(hover && rect ? { x: hover.clientX - rect.left, time: hover.value } : null);

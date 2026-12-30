@@ -4,6 +4,7 @@ import { useT } from "../../i18n";
 import Badge from "../Badge";
 import Button from "../Button";
 import { ColorSwatchPicker } from "../ColorPicker";
+import styles from "./CanvasSurface.module.css";
 
 interface Props {
   icon: LucideIcon;
@@ -17,15 +18,15 @@ export default function CanvasDetailPanel({ icon: Icon, title, typeLabel, onClos
   const { t } = useT();
   return (
     <div className="motion-fade panel-floating bottom-auto w-[280px] max-w-[calc(100%-1.5rem)] max-h-[calc(100%-2.25rem)]">
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[color:var(--stroke-default)] pl-3.5 pr-2">
-        <Icon size={16} className="shrink-0 text-secondary" />
-        <h2 className="flex-1 truncate text-body font-medium text-primary">{title}</h2>
+      <div className={`${styles.heading} flex h-11 shrink-0 items-center gap-2 border-b border-[color:var(--stroke-default)] pl-4 pr-2`}>
+        <Icon size={16} className="shrink-0 text-[var(--accent-text)]" />
+        <h2 className="flex-1 truncate text-body font-semibold text-primary">{title}</h2>
         {typeLabel && <Badge>{typeLabel}</Badge>}
         <Button variant="ghost" size="icon-xs" onClick={onClose} title={t["common.close"]}>
           <X size={14} />
         </Button>
       </div>
-      <div className="min-h-0 space-y-4 overflow-y-auto p-3.5 [&_.field-label]:mb-1.5">
+      <div className="min-h-0 space-y-4 overflow-y-auto p-4 [&_.field-label]:mb-1.5">
         {children}
       </div>
     </div>

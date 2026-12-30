@@ -18,6 +18,8 @@ interface Props {
   accent?: boolean;
   collapsed?: boolean;
   onToggle?: () => void;
+  /** Release long lists once the collapse transition finishes. */
+  unmountOnExit?: boolean;
   /**
    * Whether clicking the header (not just the chevron) toggles the card.
    * Group cards that are drag handles pass false so a drag never collapses them.
@@ -47,6 +49,7 @@ export default function SectionCard({
   accent,
   collapsed = false,
   onToggle,
+  unmountOnExit,
   headerClickToggles = true,
   headerRef,
   headerProps,
@@ -128,7 +131,7 @@ export default function SectionCard({
         </div>
       )}
       {onToggle ? (
-        <Collapse open={!collapsed}>{body}</Collapse>
+        <Collapse open={!collapsed} unmountOnExit={unmountOnExit}>{body}</Collapse>
       ) : (
         body
       )}

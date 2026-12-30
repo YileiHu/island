@@ -1,0 +1,546 @@
+.miniature, .hinges, .clasp, .glass { display: none; }
+
+button.trigger { gap: 6px; }
+
+/* Fade the archive in place so the wood grain and seal edges stay aligned
+   with the same pixels throughout the dialog transition. */
+:global([data-modal-panel="form"]):has(.frame:not(.single)) {
+  translate: none;
+  scale: none;
+}
+
+.frame {
+  --rail: 0px;
+  --apron: 0px;
+  position: relative;
+  min-width: 0;
+  border-radius: var(--radius-card);
+}
+
+.rim { container-type: inline-size; }
+
+.lining { padding: 12px clamp(12px, 2.5cqw, 20px) 20px; }
+.single .lining { position: relative; padding: 0; }
+.single button.door { display: none; }
+
+/* Keep the carving mounted while its action is hidden behind the glass. */
+.single button.badge {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+}
+
+.single button.door:focus-visible, .single button.badge:focus-visible, .row button.medal:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+}
+
+.tray + .tray { margin-top: 24px; }
+
+.year {
+  font: 600 20px/1.25 var(--font-display);
+  letter-spacing: .1em;
+  color: rgb(var(--c-primary));
+}
+
+/* Every year uses the same tracks, even when a row has only one seal.
+   Center an incomplete row without growing its slots to fill the gap. */
+.row {
+  --columns: 4;
+  --gap: clamp(14px, 2.5cqw, 20px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gap);
+  max-width: calc((180px + var(--gap)) * var(--columns) - var(--gap));
+  margin-inline: auto;
+}
+
+.row button.medal {
+  flex: 0 0 calc((100% + var(--gap)) / var(--columns) - var(--gap));
+  min-width: 0;
+  flex-direction: column;
+  justify-content: start;
+  padding: 0;
+  gap: 10px;
+}
+
+.socket {
+  display: block;
+  flex: none;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  overflow: clip;
+}
+
+.seal { position: absolute; inset: 0; }
+.empty .socket { display: grid; place-items: center; width: auto; aspect-ratio: auto; }
+
+.plaque {
+  --stock: rgb(var(--c-surface));
+  position: relative;
+  isolation: isolate;
+  background-color: var(--stock);
+  border-radius: var(--radius-card);
+}
+
+.plate {
+  width: 100%;
+  padding: 5px 8px;
+  color: rgb(var(--c-primary));
+  border-radius: 3px;
+  font-family: var(--font-display);
+}
+
+.medal[aria-current="true"] .plate {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.medal:is(:hover, :focus-visible) .plate { color: var(--accent-text); }
+
+@container (width < 670px) {
+  .row { --columns: 2; }
+}
+
+@container (width < 320px) {
+  .row { --columns: 1; }
+}
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) :is(.frame, .miniature) {
+    background: var(--cover-light), var(--walnut);
+  }
+
+  :global(html:not([data-decoration="off"])) .fallback { display: none; }
+
+  :global(html:not([data-decoration="off"])) .miniature {
+    position: relative;
+    top: 1px;
+    display: block;
+    flex: none;
+    width: 20px;
+    height: 14px;
+    border-radius: 3px;
+    box-shadow: inset 0 1px var(--satin), inset 0 -2px 1px var(--cast),
+      0 1px 2px var(--contact), 1px 2px 3px -1px var(--cast);
+  }
+
+  .trigger .miniature::before {
+    content: "";
+    position: absolute;
+    inset: 0 -1px auto;
+    height: 6px;
+    border-radius: 3px 3px 1px 1px;
+    background: linear-gradient(90deg, transparent 10%, var(--metal) 10% 18%, transparent 18% 82%,
+      var(--metal) 82% 90%, transparent 90%), var(--cover-light), var(--walnut);
+    box-shadow: inset 0 1px var(--thread), 0 1px 1px rgb(var(--c-overlay) / .3);
+    opacity: 1;
+  }
+
+  .miniature::after {
+    content: "";
+    position: absolute;
+    inset: 4px 7px auto;
+    height: 6px;
+    border-radius: 1px 1px 2px 2px;
+    background: var(--brass);
+    box-shadow: 0 1px 1px rgb(var(--c-overlay) / .24);
+  }
+
+  :global(html[data-motion="full"]) .miniature::after {
+    transition: filter var(--dur-fast) var(--ease-out);
+  }
+
+  :global(html[data-motion="full"]) .trigger:is(:hover, :focus-visible) .miniature::after {
+    filter: brightness(1.25);
+  }
+
+  /* The front board sits below the deck and carries the lock. Its
+     thickness is real layout space, independent of the tray contents. */
+  :global(html:not([data-decoration="off"])) .frame {
+    --rail: 16px;
+    --apron: 24px;
+    --pivot: 3px;
+    --corner: 10px;
+    --clasp-gap: 1px;
+    margin: 5px 10px 18px;
+    padding-bottom: var(--apron);
+    border-radius: var(--corner) var(--corner) 14px 14px;
+    box-shadow: 0 2px 3px var(--contact), 2px 6px 9px -2px var(--cast),
+      6px 13px 18px -5px var(--diffuse);
+  }
+
+  :global(html:not([data-decoration="off"])) .frame.single {
+    --rail: 10px;
+    --apron: 18px;
+    /* The barrels bisect the top rail. The same setback on all four
+       sides keeps the pane square and the latch pin on its lower edge. */
+    --pivot: calc(var(--rail) / 2);
+    --pane-radius: calc(var(--corner) - var(--pivot));
+    --reveal: 1px;
+    margin: 0;
+  }
+
+  :global(html:not([data-decoration="off"])) .frame::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: auto 0 0;
+    height: calc(var(--apron) + 8px);
+    border-radius: 0 0 14px 14px;
+    background:
+      var(--stud) left 16px bottom 7px / 6px 6px no-repeat,
+      var(--stud) right 16px bottom 7px / 6px 6px no-repeat,
+      linear-gradient(90deg, rgb(var(--c-overlay) / .22), var(--satin) 6px,
+        transparent 15px calc(100% - 16px), rgb(var(--c-overlay) / .31)),
+      linear-gradient(rgb(var(--c-overlay) / .42) 6px, rgb(var(--c-overlay) / .13) 62%, rgb(var(--c-overlay) / .28)),
+      var(--walnut);
+    opacity: 1;
+    box-shadow: inset 0 -1px 1px var(--contact), inset 0 -2px 1px var(--satin);
+  }
+
+  :global(html:not([data-decoration="off"])) .rim {
+    position: relative;
+    padding: var(--rail);
+    border-radius: var(--corner);
+    background:
+      linear-gradient(90deg, rgb(var(--c-overlay) / .18), var(--satin) 3px, transparent 10px calc(100% - 10px),
+        rgb(var(--c-overlay) / .22)),
+      var(--cover-light), var(--walnut);
+    box-shadow: inset 1px 1px 1px var(--thread), inset 0 -1px 1px var(--contact),
+      inset 0 -2px 1px var(--satin), 1px 3px 5px -2px var(--contact);
+  }
+
+  :global(html:not([data-decoration="off"])) .rim::before {
+    content: "";
+    position: absolute;
+    inset: var(--pivot);
+    border-radius: calc(var(--corner) - var(--pivot));
+    border: 1px solid var(--thread);
+    box-shadow: 0 1px rgb(var(--c-overlay) / .17);
+    pointer-events: none;
+  }
+
+  /* A routed ledge behind the glass. When closed only the narrow joint
+     is visible. The darker top wall and lit lower lip remain on the wood. */
+  :global(html:not([data-decoration="off"])) .single .rim::before {
+    inset: calc(var(--pivot) - var(--reveal));
+    border-radius: calc(var(--pane-radius) + var(--reveal));
+    border: none;
+    background:
+      linear-gradient(145deg, rgb(var(--c-overlay) / .26), rgb(var(--c-overlay) / .1)),
+      var(--walnut);
+    box-shadow: inset 1px 1.5px 2px var(--contact), inset 0 -1px var(--satin), 0 1px var(--thread);
+  }
+
+  /* Each year is engraved in the lowered tray between the raised rails.
+     The single case only needs the recess itself. */
+  :global(html:not([data-decoration="off"])) .frame:not(.single) .lining {
+    border-radius: 4px;
+    background: linear-gradient(140deg, rgb(var(--c-overlay) / .38), rgb(var(--c-overlay) / .6)), var(--walnut);
+    box-shadow: inset 3px 6px 10px -2px rgb(var(--c-overlay) / .52),
+      inset -2px -3px 5px rgb(var(--c-overlay) / .25), 0 1px 1px var(--thread);
+  }
+
+  :global(html:not([data-decoration="off"])) :is(.tray h3, .tray h3 > span, .empty p) {
+    color: var(--foil);
+    text-shadow: 0 1px 1px rgb(var(--c-overlay) / .44);
+  }
+
+  :global(html:not([data-decoration="off"])) .year {
+    color: var(--glint);
+  }
+
+  :global(html:not([data-decoration="off"])) .hinges {
+    position: absolute;
+    z-index: 1;
+    inset: var(--pivot) 14% auto;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+
+  /* The barrel stays on the fixed rail. Only the leaf turns with the pane. */
+  .hinges > span {
+    position: relative;
+    width: min(24%, 58px);
+    height: var(--rail);
+  }
+
+  .hinges > span::before, .hinges > span::after {
+    content: "";
+    position: absolute;
+  }
+
+  .hinges > span::before {
+    inset: 0 8% 30%;
+    transform-origin: center top;
+    border-radius: 0 0 2px 2px;
+    background: var(--stud) left 8% bottom / 5px 5px no-repeat,
+      var(--stud) right 8% bottom / 5px 5px no-repeat,
+      linear-gradient(105deg, var(--metal), var(--foil) 45%, var(--aged));
+    box-shadow: inset 0 -1px var(--satin), 0 .5px .6px var(--contact), 1px 1.5px 2px -.5px var(--cast);
+  }
+
+  .hinges > span::after {
+    inset: -30% 0 70%;
+    border-radius: 3px;
+    background:
+      linear-gradient(90deg, var(--aged), var(--foil) 1px, transparent 2px calc(100% - 2px), var(--aged)),
+      linear-gradient(90deg, transparent 29%, var(--aged) 29% calc(29% + 1px), var(--thread) calc(29% + 1px),
+        transparent calc(29% + 2px) 68%, var(--aged) 68% calc(68% + 1px), var(--thread) calc(68% + 1px),
+        transparent calc(68% + 2px)), var(--brass);
+    box-shadow: inset 0 .5px var(--thread), 0 1px 1px var(--contact),
+      1.5px 3px 3px -1px var(--cast);
+  }
+
+  /* In the 50 × 30 fitting the pin sits at y=4, 26 units above the
+     foot. Size both halves from that distance so the parts close flush. */
+  :global(html:not([data-decoration="off"])) .clasp {
+    display: block;
+    position: absolute;
+    bottom: var(--clasp-gap);
+    left: 50%;
+    translate: -50% 0;
+    width: calc((var(--apron) + var(--pivot) - var(--clasp-gap)) * 50 / 26);
+    overflow: visible;
+    pointer-events: none;
+    filter: drop-shadow(0 .65px .5px var(--contact)) drop-shadow(1px 2px 1.5px var(--cast));
+  }
+
+  .tongue {
+    filter: drop-shadow(.35px .7px .45px var(--contact)) drop-shadow(1px 1.6px 1px var(--cast));
+  }
+
+  /* Only the glass and its fittings operate the door. With decoration
+     disabled, the seal is always accessible without an invisible gate. */
+  :global(html:not([data-decoration="off"])) .single button.door {
+    display: block;
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border-radius: inherit;
+  }
+
+  :global(html:not([data-decoration="off"])) .door[aria-expanded="false"] ~ .rim .badge {
+    visibility: hidden;
+  }
+
+  :global(html:not([data-decoration="off"])) .single button.badge {
+    width: 76%;
+    height: 90%;
+  }
+
+  /* With the lid raised, leave the middle free. Both the upper edge and
+     the stationary clasp remain generous targets for the same button. */
+  .door[aria-expanded="true"] { pointer-events: none; }
+  .door[aria-expanded="true"]::before, .door[aria-expanded="true"]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    pointer-events: auto;
+  }
+  .door[aria-expanded="true"]::before { top: 0; height: calc(2 * var(--rail)); }
+  .door[aria-expanded="true"]::after { bottom: 0; height: calc(var(--rail) + var(--apron)); }
+
+  .single { --open: 0; --angle: calc(89deg * var(--open)); }
+  .single:has(> .door[aria-expanded="true"]) { --open: 1; }
+  .door:is(:hover, :focus-visible) .clasp { --metal: var(--foil); }
+
+  :global(html:not([data-decoration="off"])) .glass {
+    position: absolute;
+    display: block;
+    pointer-events: auto;
+    inset: var(--pivot) var(--pivot) calc(var(--apron) + var(--pivot));
+    border-radius: var(--pane-radius);
+    transform-origin: center top;
+    transform-style: preserve-3d;
+    transform: perspective(1600px) rotateX(var(--angle));
+    box-shadow: inset 0 0 0 1px var(--thread), inset 1px 1px 2px 1px var(--satin),
+      inset -1px -1px 2px 1px color-mix(in srgb, var(--metal) 28%, transparent),
+      .5px 1px 2px var(--contact);
+  }
+
+  /* Window light falls away toward the carving. Keep the seal sharp. */
+  .glass::before {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    border-radius: calc(var(--pane-radius) - 1px);
+    background:
+      linear-gradient(119deg, transparent 5%, var(--satin) 12% 16%, transparent 22%,
+        var(--satin) 24%, transparent 27%) left top / 155% 100% no-repeat,
+      linear-gradient(158deg, var(--satin), transparent 46% 72%, var(--satin)),
+      rgb(var(--accent-2-rgb) / .035);
+    opacity: calc(1 - var(--open));
+  }
+
+  /* The cut edge faces the viewer as the pane swings up on the barrels. */
+  .glass::after {
+    content: "";
+    position: absolute;
+    inset: 100% var(--pane-radius) auto;
+    height: 3px;
+    transform-origin: center top;
+    transform: rotateX(-90deg);
+    border-radius: 1px;
+    background: linear-gradient(var(--foil), var(--metal) 40%, var(--thread));
+  }
+
+  :global(html:not([data-decoration="off"])) .glass .clasp {
+    --pin: calc(100% * 4 / 30);
+    top: 100%;
+    bottom: auto;
+    translate: -50% calc(-1 * var(--pin));
+    transform-origin: center var(--pin);
+    transform: rotateX(calc(-18deg * var(--open)));
+    filter: none;
+  }
+
+  .single .hinges > span::before {
+    transform: rotateX(var(--angle));
+  }
+
+  /* Reduced motion uses the same open and closed positions instantly. */
+  :global(html[data-motion="full"]) .single { --swing: var(--dur-slow) var(--ease-in-out); }
+
+  :global(html[data-motion="full"]) .glass,
+  :global(html[data-motion="full"]) .single .hinges > span::before,
+  :global(html[data-motion="full"]) .glass .clasp {
+    transition: transform var(--swing);
+  }
+
+  :global(html[data-motion="full"]) .glass::before {
+    background-position-x: calc(100% * var(--open));
+    transition: background-position-x var(--swing), opacity var(--swing);
+  }
+
+  /* The open lid casts a soft strip of shade onto the back wall only. */
+  :global(html:not([data-decoration="off"])) .single .socket::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 80%;
+    background: linear-gradient(174deg, var(--cast), transparent 72%);
+    opacity: var(--open);
+    transition: opacity var(--swing, 0s);
+  }
+
+  /* The square velvet insert includes the four receding walls and floor.
+     A narrow bevel catches the light on the opposite edge to the frame. */
+  :global(html:not([data-decoration="off"])) .socket {
+    background:
+      radial-gradient(ellipse at 46% 42%, var(--satin), transparent 58%),
+      linear-gradient(rgb(var(--accent-2-rgb) / .055), rgb(var(--c-overlay) / .1)),
+      url("./assets/seal-recess.webp") center / cover;
+    box-shadow: inset 1px 2px 4px var(--contact), inset 3px 6px 10px -3px var(--cast),
+      0 -1px 1px var(--aged), 0 1px 1px var(--thread), 0 2px 3px var(--satin);
+  }
+
+  .single, .medal { --lift: 0; }
+  :global(html[data-motion="full"]) :is(.single:has(.badge:focus-visible), .medal:focus-visible) {
+    --lift: 1;
+  }
+
+  @media (hover: hover) {
+    :global(html[data-motion="full"]) :is(.single:has(.badge:hover), .medal:hover) {
+      --lift: 1;
+    }
+  }
+
+  /* The foot touches the floor at 92.5% of the slot. The contact patch is
+     fixed while the softer shadow follows the actual silhouette. */
+  :global(html:not([data-decoration="off"])) .socket:has(.seal)::before {
+    content: "";
+    position: absolute;
+    inset: 83% 10% 1%;
+    background:
+      radial-gradient(ellipse 40% 24% at 50% 52%, rgb(var(--c-overlay) / .88) 58%, transparent),
+      radial-gradient(ellipse 46% 44% at 54% 54%, rgb(var(--c-overlay) / .54) 32%, transparent);
+    opacity: calc((.65 + .35 * var(--grain)) * (1 - .42 * var(--lift)));
+  }
+
+  :global(html:not([data-decoration="off"])) .seal {
+    filter: drop-shadow(calc(3px + 2px * var(--lift)) calc(4px + 5px * var(--lift))
+      calc(3.5px + 2px * var(--lift)) rgb(var(--c-overlay) / calc(.6 * var(--grain))));
+  }
+
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .socket:has(.seal)::before {
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .seal {
+    transform: translateY(calc(-3px * var(--lift)));
+    transition: transform var(--dur-base) var(--ease-out), filter var(--dur-base) var(--ease-out);
+  }
+
+  :global(html:not([data-decoration="off"])) .empty .socket {
+    width: min(100%, 160px);
+    aspect-ratio: 1;
+    color: var(--thread);
+    margin-bottom: 8px;
+  }
+
+  /* The season plaque and the labels in the tray use the same brushed
+     finish. Leave a flat midtone behind the text and the route. */
+  :global(html:not([data-decoration="off"])) :is(.plate, .plaque) {
+    --stock: color-mix(in srgb, rgb(var(--c-surface)) 83%, var(--metal));
+    --sheen: color-mix(in srgb, var(--glint) calc(9% * var(--grain)), transparent);
+    --bevel: inset 1px 1px 1px var(--thread), inset -1px -1px 1px var(--metal);
+    background:
+      var(--mounts), var(--dither),
+      repeating-linear-gradient(0deg, rgb(var(--c-overlay) / calc(.025 * var(--grain))), transparent 1px 3px,
+        color-mix(in srgb, var(--sheen) 36%, transparent) 4px, transparent 5px),
+      linear-gradient(116deg, transparent 4%, var(--sheen) 23%, transparent 42% 65%,
+        var(--sheen) 82%, transparent), var(--stock);
+  }
+
+  :global(html:not([data-decoration="off"])) .plaque {
+    --mounts:
+      var(--stud) left 9px top 9px / 9px 9px no-repeat,
+      var(--stud) right 9px top 9px / 9px 9px no-repeat,
+      var(--stud) left 9px bottom 9px / 9px 9px no-repeat,
+      var(--stud) right 9px bottom 9px / 9px 9px no-repeat;
+    border-radius: 9px;
+    box-shadow: var(--bevel), 0 1.5px 1px var(--aged), 0 2px 3px var(--contact),
+      2px 4px 7px -2px var(--cast), 5px 10px 15px -5px var(--diffuse);
+  }
+
+  :global(html:not([data-decoration="off"])) .plaque::before {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border-radius: 5px;
+    pointer-events: none;
+    border: 1px solid color-mix(in srgb, var(--metal) 45%, transparent);
+    box-shadow: 0 1px var(--sheen), inset 0 1px var(--sheen);
+  }
+
+  :global(html:not([data-decoration="off"])) .plate {
+    --mounts:
+      var(--stud) left 3px center / 6px 6px no-repeat,
+      var(--stud) right 3px center / 6px 6px no-repeat;
+    box-shadow: var(--bevel), 0 1px 2px var(--contact), 1px 3px 5px -2px var(--cast);
+  }
+
+  :global(html:not([data-decoration="off"])) .medal .plate { padding-inline: 11px; }
+
+  :global(html:not([data-decoration="off"])) .medal:is(:hover, :focus-visible) .plate {
+    --stock: color-mix(in srgb, rgb(var(--c-surface)) 88%, var(--accent));
+  }
+}
+
+@media (forced-colors: active) {
+  .plate { border: 1px solid currentColor; }
+  .single button.badge:focus-visible, .row button.medal:focus-visible { outline-color: currentColor; }
+}

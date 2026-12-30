@@ -147,7 +147,7 @@ export default function DocumentWorkspace({ active, tabPanes }: Props) {
                         focusSide(pane.side);
                       }
                     }}
-                    className={`relative min-w-0 h-full ${showSplit && index === 0 ? "flex-shrink-0" : "flex-1"} ${
+                    className={`relative min-w-0 h-full ${active && !parked ? "motion-pane" : ""} ${showSplit && index === 0 ? "flex-shrink-0" : "flex-1"} ${
                       parked ? "hidden" : showSplit && focused ? "after:absolute after:inset-x-0 after:top-0 after:z-10 after:h-0.5 after:bg-accent after:pointer-events-none" : ""
                     }`}
                   >

@@ -1,37 +1,85 @@
-import { useGrowthMilestone } from "../lib/useGrowthMilestone";
 import { useId } from "react";
-import { SEASON_RANK_COLORS, seasonRankColor } from "../lib/colors";
+import { useGrowthMilestone } from "../lib/useGrowthMilestone";
 import type { GrowthSeasonRankTier } from "../shared/models";
 import { SEASON_RANKS } from "../shared/seasonRank";
-import bronzeBadge from "./assets/rank-bronze.png";
-import silverBadge from "./assets/rank-silver.png";
-import goldBadge from "./assets/rank-gold.png";
-import emeraldBadge from "./assets/rank-emerald.png";
-import diamondBadge from "./assets/rank-diamond-island.png";
-import bellflowerBadge from "./assets/rank-radium.png";
-import obsidianBadge from "./assets/rank-genesis.png";
+import seals from "./assets/rank-seals.png";
+import carvedSeals from "./assets/rank-seals-carved.png";
+import emerald from "./assets/seal-emerald.png";
+import diamond from "./assets/seal-diamond.png";
+import genesis from "./assets/seal-genesis.png";
 
-// All tiers are composited onto the same rank-empty.png relief before export.
-// Trace just inside its bevel in 300-unit coordinates. The relief stays at 1:1.
-const inset = "M150 46 C116 46 107 61 81 68 Q76 81 65 90 V170 C65 218 112 218 150 237 C188 218 235 218 235 170 V90 Q224 81 219 68 C193 61 184 46 150 46Z";
+const original = { href: seals, width: 1536, height: 1024 };
+const carved = { href: carvedSeals, width: 1122, height: 1402 };
 
-const artwork: Record<GrowthSeasonRankTier, { src: string; scale: number; motif: string }> = {
-  // Waves, petals, overlapping fans, honeycomb, crystal facets, stars and circuitry.
-  bronze: { src: bronzeBadge, scale: 1.09, motif: "M0 6 Q6 0 12 6 T24 6 M0 18 Q6 12 12 18 T24 18" },
-  silver: { src: silverBadge, scale: 1.1, motif: "M0 0 Q24 0 24 24 Q0 24 0 0 M24 0 Q0 0 0 24 Q24 24 24 0" },
-  gold: { src: goldBadge, scale: 1.035, motif: "M0 18 A12 12 0 0 1 24 18 M4 18 A8 8 0 0 1 20 18 M0 6 Q6 6 12 0 Q18 6 24 6" },
-  emerald: { src: emeraldBadge, scale: 1.1, motif: "M0 4 12 0 24 4 V12 L12 16 0 12Z M12 16V24" },
-  diamond: { src: diamondBadge, scale: 1.09, motif: "M12 0 24 12 12 24 0 12Z M0 12H24 M12 0V24" },
-  radium: { src: bellflowerBadge, scale: 1.085, motif: "M6 3V9 M3 6H9 M18 16V20 M16 18H20 M5 20H6 M20 6H21" },
-  genesis: { src: obsidianBadge, scale: 1.09, motif: "M0 5H8L16 13H24 M5 24V15H10L16 21V24 M5 0V5 M16 0V4" },
+// Source pixels. The cut follows the carving where it meets its old plinth.
+// Only an unadorned patch of the front face supplies the stone texture.
+type Carving = {
+  sheet: typeof original;
+  viewBox: string;
+  width: number;
+  cut: string;
+  material: string;
+};
+const artwork: Record<GrowthSeasonRankTier, Carving> = {
+  bronze: {
+    sheet: original, viewBox: "47 33 324 320", width: 60, material: "114 404 78 42",
+    cut: "M47 33H371V314H344Q338 339 319 344L278 344L261 350L202 351L167 346L137 353L105 351L105 344H86Q71 340 69 320H47Z",
+  },
+  silver: {
+    sheet: carved, viewBox: "49 6 478 440", width: 66, material: "159 527 102 62",
+    cut: "M49 6H527V413H449L436 434L404 446L381 441L335 444L247 440L212 444L113 441L107 414H49Z",
+  },
+  gold: {
+    sheet: original, viewBox: "784 53 332 300", width: 60, material: "855 403 78 42",
+    cut: "M784 53H1116V311H1085L1075 336L1064 342L1034 344L1002 348L963 353L931 350L839 350L838 344L823 342L812 335L821 303H784Z",
+  },
+  emerald: {
+    sheet: { href: emerald, width: 1450, height: 1085 }, viewBox: "382 63 740 651", width: 68,
+    material: "540 838 150 88",
+    cut: "M382 63H1122V648H951Q966 695 935 700L860 712L822 704L779 714L685 712L690 702H568L517 686V648H382Z",
+  },
+  diamond: {
+    sheet: { href: diamond, width: 1068, height: 1473 }, viewBox: "64 43 950 1009", width: 62,
+    material: "294 1169 197 110",
+    cut: "M64 43H1014V968H851L805 1046L617 1049L496 1051L341 1051L264 1048Q238 1040 229 1024L254 960H64Z",
+  },
+  radium: {
+    sheet: carved, viewBox: "17 646 558 519", width: 68, material: "160 1246 101 63",
+    cut: "M17 646H575V1113H430Q400 1147 359 1145Q324 1146 305 1164H280Q261 1146 219 1145Q173 1145 143 1113H17Z",
+  },
+  genesis: {
+    sheet: { href: genesis, width: 1067, height: 1474 }, viewBox: "12 17 1042 1134", width: 67,
+    material: "299 1299 193 111",
+    cut: "M12 17H1054V1062H640Q676 1102 710 1122L662 1138L582 1139L524 1150L445 1143L404 1151L339 1131Q369 1098 393 1058H12Z",
+  },
 };
 
-// Match the rim's midtones in sRGB. Each row sums to one so neutral plate pixels stay neutral.
-const centerGrade: Partial<Record<GrowthSeasonRankTier, string>> = {
-  gold: ".94 .06 0 0 0   0 1 0 0 0   0 .25 .75 0 0   0 0 0 1 0",
-  emerald: "1.64 -.64 0 0 0   -.16 1.16 0 0 0   0 .46 .54 0 0   0 0 0 1 0",
-  diamond: ".74 .26 0 0 0   0 1 0 0 0   0 .32 .68 0 0   0 0 0 1 0",
-};
+// The empty lower-right cell in rank-seals.png is the master for every rank.
+// Its silhouette, both steps, the gold seam and the stud never change.
+const plinth = { x: 1166, y: 806, width: 325, height: 156 };
+const gilding = "M1168 859H1173Q1175 885 1210 885H1447Q1476 885 1486 859H1490Q1481 892 1448 892H1206Q1168 892 1168 859Z M1327 901L1340 918L1327 935L1314 918Z";
+
+function SealBase({ id, material }: { id: string; material: string }) {
+  return (
+    <svg x="19.625" y="63.625" width="60.75" height="29.25" viewBox="1166 806 325 156"
+      preserveAspectRatio="none" overflow="hidden">
+      <defs>
+        <image id={`${id}-base`} {...original} />
+        <mask id={`${id}-stone`} maskUnits="userSpaceOnUse" {...plinth} style={{ maskType: "alpha" }}>
+          <use href={`#${id}-base`} />
+        </mask>
+        <clipPath id={`${id}-gold`}><path d={gilding} /></clipPath>
+      </defs>
+      <g mask={`url(#${id}-stone)`} style={{ isolation: "isolate" }}>
+        <use href={`#${id}-base`} filter="grayscale(1) brightness(1.5)" />
+        <svg {...plinth} viewBox={material} preserveAspectRatio="none" style={{ mixBlendMode: "overlay" }}>
+          <use href={`#${id}-art`} />
+        </svg>
+        <use href={`#${id}-base`} clipPath={`url(#${id}-gold)`} />
+      </g>
+    </svg>
+  );
+}
 
 export default function GrowthRankBadge({
   index,
@@ -46,113 +94,30 @@ export default function GrowthRankBadge({
   settled?: boolean;
   stars?: number;
 }) {
-  const id = useId();
   const badge = useGrowthMilestone(seasonId, index + stars, settled);
+  const id = useId();
   const tier = SEASON_RANKS[index].key;
-  const { src, scale, motif } = artwork[tier];
-  const grade = centerGrade[tier];
-  const gradeRim = tier === "genesis";
-  const offset = tier === "gold" ? -2.5 : 0;
-  const centerTransform = `translate(${150 + offset} 138) scale(${scale}) translate(-150 -138)`;
+  const { sheet, viewBox, width, cut, material } = artwork[tier];
   const artworkSvg = (
     <svg
-      viewBox="0 0 300 300"
+      viewBox="0 0 100 100"
       aria-hidden="true"
-      className={`motion-rise block aspect-square shrink-0 select-none ${className}`}
-      style={{ color: seasonRankColor(index).bar }}
+      className={`block aspect-square shrink-0 select-none ${className}`}
     >
       <defs>
-        <linearGradient id={`${id}-bevel`} x2="0" y2="1">
-          <stop stopColor="currentColor" stopOpacity=".85" />
-          <stop offset=".55" stopColor="currentColor" stopOpacity=".08" />
-          <stop offset="1" stopColor="currentColor" stopOpacity=".55" />
-        </linearGradient>
-        <clipPath id={`${id}-inset`}><path d={inset} /></clipPath>
-        {/* Scaling the artwork crops its baked shadow. Anchor both penumbras to the fixed rim. */}
-        <filter id={`${id}-rim-shadow`} x="-25%" y="-25%" width="150%" height="150%">
-          <feGaussianBlur in="SourceAlpha" stdDeviation="9" result="soft" />
-          <feOffset in="soft" dy="3" result="cast" />
-          <feGaussianBlur in="SourceAlpha" stdDeviation="3.5" result="contact" />
-          <feComposite in="cast" in2="contact" operator="arithmetic" k2=".95" k3=".42" />
-        </filter>
-        <image id={`${id}-art`} href={src} width="300" height="300" />
-        {(grade || gradeRim) && (
-          <filter id={`${id}-grade`} colorInterpolationFilters="sRGB">
-            {grade ? (
-              <feColorMatrix values={grade} />
-            ) : (
-              <>
-                {/* Neutral obsidian with deeper shadows and intact specular highlights. */}
-                <feColorMatrix type="saturate" values="0" />
-                <feComponentTransfer>
-                  <feFuncR type="gamma" exponent="1.16" />
-                  <feFuncG type="gamma" exponent="1.16" />
-                  <feFuncB type="gamma" exponent="1.16" />
-                </feComponentTransfer>
-              </>
-            )}
-          </filter>
-        )}
-        <use id={`${id}-center`} href={`#${id}-art`}
-          transform={centerTransform} />
-        {tier === "radium" && (
-          <>
-            {/* Keep the iridescence in the polished mid-highs, leaving the white glints intact. */}
-            <filter id={`${id}-polish`} colorInterpolationFilters="sRGB">
-              <feColorMatrix type="luminanceToAlpha" />
-              <feComponentTransfer>
-                <feFuncA type="table" tableValues="0 0 0 .45 1 0" />
-              </feComponentTransfer>
-            </filter>
-            <mask id={`${id}-petals`} style={{ maskType: "alpha" }}>
-              <use href={`#${id}-center`} filter={`url(#${id}-polish)`} />
-            </mask>
-            <linearGradient id={`${id}-sheen`} x1="0" y1="0" x2=".38" y2=".32" spreadMethod="reflect">
-              <stop stopColor={SEASON_RANK_COLORS.genesis.bar} />
-              <stop offset=".42" stopColor={SEASON_RANK_COLORS.diamond.bar} />
-              <stop offset=".7" stopColor="currentColor" stopOpacity=".3" />
-              <stop offset="1" stopColor={SEASON_RANK_COLORS.gold.bar} stopOpacity=".55" />
-            </linearGradient>
-          </>
-        )}
-        {/* Select the dark neutral plate, tapering off in deep shadows and highlights. */}
-        <filter id={`${id}-tone`} colorInterpolationFilters="sRGB">
-          <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .33 .34 .33 0 0" />
-          <feComponentTransfer>
-            <feFuncA type="table" tableValues="0 .85 1 .2 0 0 0 0 0 0 0" />
-          </feComponentTransfer>
-          <feComposite in2="SourceGraphic" operator="in" result="midtone" />
-          <feColorMatrix in="SourceGraphic" type="saturate" values="0" />
-          <feBlend in2="SourceGraphic" mode="difference" />
-          <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  -8 -8 -8 0 1" />
-          <feComposite in2="midtone" operator="in" />
-        </filter>
-        <mask id={`${id}-plate`}>
-          <use href={`#${id}-center`} filter={`url(#${id}-tone)`} />
-          {/* Obsidian shares the plate's neutral tones. Exclude the figure from the tint and grain. */}
-          {tier === "genesis" && (
-            <path transform={centerTransform}
-              d="M150 63 L142 69 144 88 127 93 117 103 99 107 84 102 74 108 86 115 121 114 134 107 139 118 133 134 140 162 137 175 143 200 142 214 150 231 159 214 158 200 164 175 161 162 168 134 162 118 167 107 181 114 215 115 226 108 216 102 201 107 183 103 173 93 156 88 159 69Z" />
-          )}
-        </mask>
-        <pattern id={`${id}-grain`} width="24" height="24" patternUnits="userSpaceOnUse">
-          <path d={motif} fill="none" stroke="currentColor" strokeWidth="1.2" />
-        </pattern>
+        <image id={`${id}-art`} {...sheet} />
+        <clipPath id={`${id}-cut`}><path d={cut} /></clipPath>
+        <radialGradient id={`${id}-contact`}>
+          <stop stopColor="rgb(var(--c-overlay))" stopOpacity=".85" />
+          <stop offset="1" stopColor="rgb(var(--c-overlay))" stopOpacity="0" />
+        </radialGradient>
       </defs>
-      <use href={`#${id}-art`} filter={gradeRim ? `url(#${id}-grade)` : undefined} />
-      <g clipPath={`url(#${id}-inset)`}>
-        <use href={`#${id}-center`} filter={grade ? `url(#${id}-grade)` : undefined} />
-        {tier === "radium" && (
-          <path d={inset} mask={`url(#${id}-petals)`} fill={`url(#${id}-sheen)`} opacity=".26" />
-        )}
-        <g mask={`url(#${id}-plate)`}>
-          <path d={inset} fill="currentColor" opacity=".23" />
-          <path d={inset} fill={`url(#${id}-grain)`} opacity=".12" />
-          <path d={inset} fill="none" stroke="currentColor" strokeWidth="14"
-            filter={`url(#${id}-rim-shadow)`} />
-        </g>
-        <path d={inset} fill="none" stroke={`url(#${id}-bevel)`} strokeWidth="3" />
-      </g>
+      <SealBase id={id} material={material} />
+      <ellipse cx="50" cy="69.2" rx="24" ry="2.8" fill={`url(#${id}-contact)`} />
+      <svg x={50 - width / 2} y="6.5" width={width} height="64" viewBox={viewBox}
+        preserveAspectRatio="none" overflow="hidden">
+        <use href={`#${id}-art`} clipPath={`url(#${id}-cut)`} />
+      </svg>
     </svg>
   );
   return seasonId === undefined ? artworkSvg : (

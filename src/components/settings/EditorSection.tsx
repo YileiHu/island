@@ -23,11 +23,12 @@ export default function EditorSection() {
         </SettingRow>
 
         <SettingRow label={t["settings.lineWrapping"]} description={t["settings.lineWrappingDesc"]}>
-          <Toggle checked={values.line_wrapping} onChange={(v) => set("line_wrapping", v)} />
+          <Toggle ariaLabel={t["settings.lineWrapping"]} checked={values.line_wrapping} onChange={(v) => set("line_wrapping", v)} />
         </SettingRow>
 
         <SettingRow label={t["settings.autosaveDelay"]} description={t["settings.autosaveDelayDesc"]}>
           <Slider
+            ariaLabel={t["settings.autosaveDelay"]}
             value={values.autosave_delay}
             min={300}
             max={3000}

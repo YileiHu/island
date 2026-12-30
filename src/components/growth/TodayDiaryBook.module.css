@@ -7,8 +7,6 @@
   --worn: color-mix(in srgb, var(--metal) 70%, var(--cut));
   --skin: color-mix(in srgb, var(--cloth) 68%, var(--cut));
   --cover-dye: color-mix(in srgb, var(--cloth) 48%, color-mix(in srgb, var(--cut) 81%, var(--glint)));
-  --leather-grain: var(--dither),
-    repeating-linear-gradient(103deg, transparent 0 1px, rgb(var(--c-overlay) / .13) 1px 2px, transparent 2px 5px);
   --binding: clamp(13px, 3.6cqw, 32px);
   --leaf-width: 100cqw;
   --joint: 5px;
@@ -170,33 +168,44 @@
     border-block: 1px dashed var(--thread);
   }
 
-  /* All three planes turn around the same spine. Do not clip or fade the
-     board: the fore-edge is visible between the front and reverse faces. */
-  :global(html:not([data-decoration="off"])) .book .board {
-    display: block;
-    transform-style: preserve-3d;
-    transform-origin: left center;
-    transform: perspective(var(--distance)) rotateY(-180deg);
+  /* At rest the lining is flat, with its right edge at the spine. The
+     drawer can recenter the book without changing the pocket's geometry. */
+  .book:not([data-turning], [data-locked]) .board {
+    left: auto;
+    right: 100%;
+    width: 100%;
   }
 
-  :global(html:not([data-decoration="off"])) .book[data-locked] .board {
-    transform: perspective(var(--distance)) rotateY(0deg);
+  .book:not([data-turning]) .board > [inert] { display: none; }
+  .book:not([data-turning]) .strap[inert] { visibility: hidden; }
+
+  /* Only the moving hinge needs both full-size faces and the fore-edge. */
+  :global(html:not([data-decoration="off"])) .book[data-turning] .board {
+    transform-style: preserve-3d;
+    transform-origin: left center;
+  }
+
+  .book[data-turning] .face {
+    backface-visibility: hidden;
+    transform: translateZ(1.5px);
+  }
+
+  .book[data-turning] .lining {
+    backface-visibility: hidden;
+    transform: rotateY(180deg) translateZ(1.5px);
   }
 
   /* A single piece of dyed cloth curves around the spine. The broad light
      falls from the same side as the paper and dies away at the fore-edge. */
   :global(html:not([data-decoration="off"])) .face {
-    backface-visibility: hidden;
-    transform: translateZ(1.5px);
     border-radius: 9px 10px 10px 9px;
     background:
       linear-gradient(90deg, rgb(var(--c-overlay) / .44), var(--satin) 23%, transparent 65%,
         rgb(var(--c-overlay) / .1)) left / var(--binding) 100% no-repeat,
       radial-gradient(ellipse at 14% 0%, color-mix(in srgb, var(--glint) calc(7% * var(--grain)), transparent), transparent 70%),
       linear-gradient(115deg, transparent 38%, rgb(var(--c-overlay) / .18)),
-      url("./assets/task-paper.webp") center / 430px,
+      url("./assets/desk-cover.webp") center / 430px,
       var(--cover-dye);
-    background-blend-mode: normal, normal, normal, multiply;
     color: var(--foil);
     box-shadow:
       inset 1px 1px 1px var(--satin), inset -1px -1px 1px rgb(var(--c-overlay) / .46),
@@ -227,7 +236,7 @@
       rgb(var(--c-overlay) / .5) 40%, rgb(var(--c-overlay) / .38) 49%, var(--satin) 69%, transparent);
   }
 
-  .edge {
+  .book[data-turning] .edge {
     display: block;
     position: absolute;
     inset: 3px -1.5px 3px auto;
@@ -240,8 +249,6 @@
     display: flex;
     position: absolute;
     inset: 0;
-    backface-visibility: hidden;
-    transform: rotateY(180deg) translateZ(1.5px);
     border-radius: 9px 0 0 8px;
     padding: 5px 2px 4px 7px;
     background: var(--weave), var(--cover-light), var(--cloth);
@@ -306,7 +313,7 @@
 
   .photo svg { display: block; width: 100%; }
 
-  .sleeve .photo:is(:hover, :focus-visible) {
+  :global([data-motion="full"]) .sleeve .photo:is(:hover, :focus-visible):not([aria-pressed="true"]) {
     transform: translateY(-76%) rotate(5deg);
     box-shadow: inset 0 1px var(--glint), 2px 6px 9px -3px rgb(var(--c-overlay) / .38);
   }
@@ -376,14 +383,13 @@
     background: var(--stock);
   }
 
-  .sweep {
+  .book[data-turning] .sweep {
     display: block;
     left: var(--joint);
     background: linear-gradient(90deg, rgb(var(--c-overlay) / .27), rgb(var(--c-overlay) / .1) 80%, transparent);
     transform-origin: left;
     transform: scaleX(0);
   }
-  .book[data-locked] .sweep { transform: scaleX(1); }
 
   /* Small satin lettering sits just below the nap. Both lines keep the
      same optical centre when the cover name wraps. */
@@ -431,12 +437,10 @@
     border-radius: 8px 2px 2px 8px;
     padding: 0;
     transform-origin: right center;
-    transform: perspective(var(--distance)) rotateY(90deg);
     pointer-events: none;
   }
 
   :global(html:not([data-decoration="off"])) .book[data-locked] button.strap {
-    transform: perspective(var(--distance)) rotateY(0deg);
     pointer-events: auto;
   }
 
@@ -497,7 +501,7 @@
   }
   .book[data-locked] .plug { transform: rotate(0deg); }
   .strap:is(:hover, :focus-visible) .plate { --worn: color-mix(in srgb, var(--metal) 92%, var(--cut)); }
-  .strap:active .plate { transform: translateY(1px); }
+  :global([data-motion="full"]) .strap:active .plate { transform: translateY(1px); }
   :global(html:not([data-decoration="off"])) .simpleLock { display: none; }
 }
 
@@ -514,6 +518,7 @@
   /* During the turn both leaves fit. At rest the writing page fills the
      frame, so a clipped strip of the endpaper can't peek into the gutter. */
   .stage { clip-path: inset(-40% -40% -40% 0); }
+  .book:not([data-turning], [data-locked]) .board { display: none; }
   .flyleaf button.closeBook { display: none; }
 }
 

@@ -104,7 +104,7 @@ export default function DiarySection({ onSaved }: Props) {
       )}
       {encrypted && (
         <SettingRow label={t["private.lockAfter"]} description={t["private.lockAfterDesc"]}>
-          <Slider value={values.private_lock_minutes} min={1} max={120} step={1}
+          <Slider ariaLabel={t["private.lockAfter"]} value={values.private_lock_minutes} min={1} max={120} step={1}
             format={(v) => t["private.minutes"].replace("{count}", String(v))}
             onChange={(v) => set("private_lock_minutes", v)} />
         </SettingRow>

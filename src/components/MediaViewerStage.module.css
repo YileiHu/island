@@ -1,0 +1,43 @@
+.album {
+  container-type: size;
+  isolation: isolate;
+}
+
+/* Keep the title and player controls outside the square sleeve. The video
+   underneath remains the click and double-click target across the stage. */
+.sleeve {
+  width: max(0px, min(100cqw, 100cqh - 44px, 512px));
+  aspect-ratio: 1;
+  flex: none;
+}
+
+@container (height < 112px) {
+  .sleeve { display: none; }
+}
+
+@media (forced-colors: none) {
+  /* Keep the actual glass colour and opacity under the shared overlay rules. */
+  :global(html:not([data-decoration="off"])) .plate {
+    background-image: var(--paper-light);
+    outline: 1px solid var(--satin);
+    outline-offset: -2px;
+  }
+
+  :global(html:not([data-decoration="off"])) .album::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(ellipse at 32% 14%, rgb(var(--accent-2-rgb) / .24), transparent 65%),
+      var(--weave);
+    opacity: calc(.56 * var(--grain));
+  }
+
+  :global(html:not([data-decoration="off"])) .sleeve {
+    --paper-dye: var(--daylight);
+    background-image: var(--paper-light);
+    box-shadow: 0 0 0 1px var(--leaf-edge), 0 0 0 7px var(--stock),
+      0 0 0 8px var(--leaf-edge), 2px 5px 4px 6px var(--contact), 8px 12px 20px 2px var(--cast);
+  }
+}

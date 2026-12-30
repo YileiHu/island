@@ -1,11 +1,10 @@
-import { libraryId } from "../lib/api";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { Command, LayoutGrid, Search } from "lucide-react";
+import { libraryId, whiteboardsRoot } from "../lib/api";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Command, LayoutGrid, RadioTower, Search } from "lucide-react";
 import { GROWTH_VIEW_META } from "../lib/growthViewMeta";
 import { useT } from "../i18n";
 import { useSettings } from "../lib/settings";
 import { SETTINGS_CATEGORIES, SETTINGS_LABELS } from "../lib/settingsNavigation";
-import { whiteboardsRoot } from "../lib/api";
 import { useObjectActions } from "../lib/useObjectActions";
 import { parseObjectUri, startObjectDrag, type ObjectTarget } from "../lib/objectLinks";
 import { SkeletonRows } from "./Skeleton";
@@ -33,6 +32,8 @@ import SearchInput from "./SearchInput";
 import SelectButton from "./SelectButton";
 import SegmentedToggle from "./SegmentedToggle";
 import Spinner from "./Spinner";
+import desk from "./Desk.module.css";
+import receiver from "./SearchReceiver.module.css";
 
 export const OBJECT_PICKER_WIDTH = "clamp(640px, 70vw, 760px)";
 
@@ -42,6 +43,7 @@ const objectGroups = [...fileGroups,
   { label: "nav.growth", kinds: ["capability", "challenge", "artifact", "season", "task"] },
 ] as const;
 const searchGroups = [...objectGroups, { label: "global.system", kinds: ["actions"] }] as const;
+const groupPreview = 4;
 
 interface Result {
   key: string;
@@ -66,11 +68,67 @@ interface PickerProps {
 
 type ModalProps = Omit<PickerProps, "input" | "active"> & { open: boolean; title: string; keys?: string };
 
+// The first stop is "All". Each other stop follows the same order as Tab.
+const TuningDial = memo(function TuningDial({ stop, intervals }: { stop: number; intervals: number }) {
+  const bearing = (step: number) => -60 + 120 * step / intervals;
+  return (
+    <div aria-hidden className={receiver.dial}>
+      <svg viewBox="0 0 144 80" fill="none" stroke="currentColor" strokeLinecap="round">
+        <path d="M18.3 38A62 62 0 0 1 125.7 38 M29.6 44.5A49 49 0 0 1 114.4 44.5" opacity=".5" />
+        {Array.from({ length: intervals * 4 + 1 }, (_, i) => (
+          <path key={i} transform={`rotate(${bearing(i / 4)} 72 69)`}
+            d={i % 4 ? "M72 10v3" : "M72 10v7"} strokeWidth={i % 4 ? .8 : 1.8} />
+        ))}
+        {/* An engraved radio mast on the headland, behind the moving hand. */}
+        <g strokeWidth="1.2" strokeLinejoin="round" opacity=".68">
+          <path d="M22 57h100M33 61h22m35 0h21M39 65h9m48 0h7M43 57l9-4 6 1 8-4h12l5 3 4-1 13 5" />
+          <path d="M67 50l5-18 5 18m-8-7 8 7m-2-7-8 7m3-10h4M66 29a6 6 0 0 0 0 8m12 0a6 6 0 0 0 0-8M63 26a10 10 0 0 0 0 14m18 0a10 10 0 0 0 0-14" />
+          <circle cx="72" cy="32" r="1.5" fill="currentColor" />
+        </g>
+        <g className={receiver.needle} style={{ transform: `rotate(${bearing(stop)}deg)` }}>
+          <path d="M72 9l1.5 60h-3Z" fill="currentColor" strokeWidth=".6" />
+          <circle cx="72" cy="10" r="1.8" fill="currentColor" />
+        </g>
+      </svg>
+    </div>
+  );
+});
+
+function ReceiverKeys() {
+  const { t } = useT();
+  const shortcuts = [
+    [["↑", "↓"], t["global.keySelect"]], [["Enter"], t["global.keyOpen"]],
+    [["Tab"], t["global.keyFilter"]], [[">"], t["global.keyActions"]], [["Esc"], t["common.close"]],
+  ] as const;
+  return (
+    <div className={`${receiver.keys} flex w-full flex-wrap items-center justify-center gap-x-4 gap-y-2 text-caption text-secondary`}>
+      <span className={receiver.grille} aria-hidden />
+      {shortcuts.map(([keys, label]) => (
+        <span key={keys[0]} className="flex items-center gap-1">
+          {keys.map(key => <kbd key={key} className="surface-raised rounded-chip border border-[var(--inset-border)] px-1.5 py-0.5 font-sans text-meta">{key}</kbd>)}
+          {label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function ResultCounter({ position, count }: { position: number; count: number }) {
+  const { t } = useT();
+  const label = t["global.position"].replace("{current}", String(position)).replace("{total}", String(count));
+  return (
+    <span className={`${receiver.counter} font-mono tabular-nums`} role="img" aria-label={label} data-tooltip={label}>
+      <strong>{position}</strong> / {count}
+    </span>
+  );
+}
+
 export function ObjectPickerModal({ open, title, keys, ...picker }: ModalProps) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <Modal open={open} onClose={picker.close} title={title} size="lg" width={OBJECT_PICKER_WIDTH}
-      initialFocusRef={input} footer={keys && <span className="text-caption text-muted">{keys}</span>}>
+    <Modal open={open} onClose={picker.close} title={title} icon={Search} size="lg"
+      width={picker.onReference ? OBJECT_PICKER_WIDTH : "clamp(660px, 72vw, 828px)"}
+      initialFocusRef={input} footer={picker.onReference ? keys && <span className="text-caption text-tertiary">{keys}</span> : <ReceiverKeys />}>
       <div inert={!open}>
         <ObjectPicker active={open} input={input} {...picker} />
       </div>
@@ -131,7 +189,11 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
   }, [state.recent, state.tabs, state.closed]);
   const { files } = useSearchSources(recent);
   const [browse, setBrowse] = useState<NoteDocTab[]>();
-  const browseFiles = picker && !raw && filter !== "media";
+  const browseFiles = active && picker && !raw && !composing && filter !== "media";
+  // Account for duplicates in the recent list, an excluded canvas and one
+  // extra result to decide whether the category has a “more” action.
+  const browseLimit = (filter ? limit : groupPreview) + recent.length + 2;
+  const noteLimit = browseFiles && wantsNotes ? browseLimit : 0;
   const mediaActive = active && filter === "media" && !uri && !composing;
   const mediaRevision = useMediaRevision(mediaActive);
   const media = useMediaSearch(mediaActive && (!raw || !!query), query, mediaRevision, resultsWidth, resultsHeight);
@@ -141,12 +203,12 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
     [active, value, filter, composing, vaultPath, field, excludeCanvas, filesOnly, mediaActive && mediaRevision, mediaPage?.page]);
   const mediaByKey = useMemo(() => new Map(mediaRows?.map(item => [objectKey(item.ref), item])), [mediaRows]);
   useEffect(() => {
-    if (!browseFiles) return;
+    if (!noteLimit) return;
     let stale = false;
-    const roots = vaults.map(v => v.path);
+    const roots = vaults.map(v => v.path).filter(root => !vaultPath || normalizePath(root) === normalizePath(vaultPath));
     const requests: Promise<NoteDocTab[]>[] = [];
     for (const root of roots) {
-      requests.push(window.desktop.getNoteList(libraryId(root))
+      requests.push(window.desktop.getNoteList(libraryId(root), noteLimit)
         .then(notes => notes.map(n => makeNoteDoc(root, n.path, n.title))));
     }
     Promise.allSettled(requests).then(results => {
@@ -155,13 +217,13 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
       setBrowse(results.flatMap(r => r.status === "fulfilled" ? r.value : []));
     });
     return () => { stale = true; };
-  }, [browseFiles, vaults]);
+  }, [noteLimit, vaultPath, vaults]);
   function categoryLabel(key: Category | "recent") {
     if (key === "recent") return t["global.recent"];
     if (key === "actions") return t["global.actions"];
     return objectKindLabel(t, key);
   }
-  const waiting = filter === "media" ? mediaActive && !mediaRows : (browseFiles && !browse) || composing || (!!raw && (!query || (includeNames && !names)
+  const waiting = filter === "media" ? mediaActive && !mediaRows : (!!noteLimit && !browse) || composing || (!!raw && (!query || (includeNames && !names)
     || (includeBodies && !bodies)))
     || (!raw && !commands && !files);
   const terms = useMemo(() => searchTerms(query), [query]);
@@ -210,12 +272,11 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
       }
     }
     if (browseFiles) {
-      for (const tab of browse ?? []) {
-        const score = searchScore(terms, tab.title, toRelativePath(tab.path, tab.vaultPath));
-        if (score >= 0) file(tab, score + 1);
+      if (wantsNotes) for (const tab of browse ?? []) file(tab, 2);
+      if (!filter || filter === "canvas") for (const item of canvas.files.slice(0, browseLimit)) {
+        file(makeCanvasDoc(whiteboardsRoot, item.path, item.title), 2);
       }
-      for (const item of canvas.files) file(makeCanvasDoc(whiteboardsRoot, item.path, item.title), 2);
-      for (const doc of pdf.documents) {
+      if (!filter || filter === "pdf") for (const doc of pdf.documents.slice(0, browseLimit)) {
         const tab = makePdfDoc(doc.repoPath, doc.relPath, doc.title);
         add("pdf", tab.id, tab.title, tab.relPath, fileTarget(tab), undefined, 2);
       }
@@ -284,22 +345,22 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
     }
     return Array.from(buckets, ([key, list]) => {
       list.sort((a, b) => a.score - b.score);
-      const count = key === "media" ? list.length : filter ? limit : key === "recent" ? 6 : 4;
+      const count = key === "media" ? list.length : filter ? limit : key === "recent" ? 6 : groupPreview;
       return { key, total: list.length, rows: list.slice(0, count), more: list.length > count, capped: key !== "media" && list.length >= limit };
     }).sort((a, b) => a.rows[0].score - b.rows[0].score);
-  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, recentRecords, files, names, bodies, actions, catalog, pdf.documents, vaults, openDoc, t, limit, uri, browseFiles, browse, picker, filesOnly, options, excludeCanvas, canvas.files, mediaByKey]);
+  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, recentRecords, files, names, bodies, actions, catalog, pdf.documents, vaults, openDoc, t, limit, uri, browseFiles, browseLimit, wantsNotes, browse, picker, filesOnly, options, excludeCanvas, canvas.files, mediaByKey]);
 
   const rows = groups.flatMap(group => group.rows);
   const columns = filter === "media" ? media.columns : 1;
   const { positions, current, activeId, onKeyDown, reset, selectKey } = useSearchNavigation(
     rows, prefix, options, filter, choose, activate, columns,
   );
-  const mediaIndex = current ? positions.get(current.key) ?? 0 : 0;
+  const resultIndex = current ? positions.get(current.key) ?? 0 : 0;
   const pageStart = mediaPage ? (mediaPage.page - 1) * mediaPage.limit : 0;
-  const currentMonth = mediaRows?.[mediaIndex]?.captured?.slice(0, 7) ?? "unknown";
+  const currentMonth = mediaRows?.[resultIndex]?.captured?.slice(0, 7) ?? "unknown";
   useLayoutEffect(() => {
-    if (mediaPage && !switching) media.remember(pageStart + mediaIndex);
-  }, [mediaIndex, pageStart, mediaPage, switching]);
+    if (mediaPage && !switching) media.remember(pageStart + resultIndex);
+  }, [resultIndex, pageStart, mediaPage, switching]);
   useLayoutEffect(() => {
     if (!mediaPage) return;
     const item = mediaPage.rows[media.index ?? 0];
@@ -325,8 +386,10 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
       requestAnimationFrame(close);
     };
   }
-  function menu(row: Result) {
-    return !picker && row.target ? actions.menu(row.target, other => void activate(row, other), undefined, close) : undefined;
+  function rowMenu(row: Result) {
+    const { target } = row;
+    if (picker || !target) return undefined;
+    return () => actions.menu(target, other => void activate(row, other), undefined, close);
   }
   function choose(next: Category | null) {
     if (commands && next !== "actions") setValue(raw);
@@ -368,7 +431,9 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
     }
     return openSelection(uri);
   }
-  const placeholder = picker ? t["insert.search"] : t["global.placeholder"];
+  const scopeLabel = filter ? categoryLabel(filter) : t["global.allTypes"];
+  const placeholder = picker ? t["insert.search"] : filter
+    ? t["global.searchType"].replace("{type}", scopeLabel) : t["global.placeholder"];
   const typeGroups = categories.map(group => ({
     label: t[group.label],
     options: group.kinds.map(value => {
@@ -376,38 +441,57 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
       return { value, label: categoryLabel(value), icon: <Icon size={16} /> };
     }),
   }));
+  const compactTypes = compact && (
+    <SelectButton variant="pill" className={picker ? "w-36 shrink-0" : "w-36 min-w-0"} keyboard
+      groups={typeGroups} emptyLabel={t["global.allTypes"]} value={filter ?? ""}
+      onChange={value => choose(options.find(kind => kind === value) ?? null)} />
+  );
+  const searchInput = (
+    <SearchInput ref={input} wrapperClassName="min-w-0 flex-1" autoFocus={picker} value={value} maxLength={256} placeholder={placeholder}
+      aria-label={placeholder} role="combobox" aria-expanded={true} aria-controls={listId}
+      aria-activedescendant={activeId}
+      onPointerDown={filter === "media" ? reset : undefined}
+      onChange={text => { setValue(text); reset(); }}
+      onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
+      onKeyDown={event => {
+        if (composing || event.nativeEvent.isComposing) return;
+        if (mediaPage && mediaPage.pages > 1 && (event.key === "PageDown" || event.key === "PageUp") &&
+          !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+          event.preventDefault();
+          turnPage(mediaPage.page + (event.key === "PageDown" ? 1 : -1));
+        } else if (event.key === "Enter" && uri) {
+          event.preventDefault();
+          void submitLink();
+        } else onKeyDown(event);
+      }} />
+  );
   return (
-    <div ref={measure} className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        {compact && (
-          <SelectButton variant="pill" className="w-36 shrink-0" keyboard
-            groups={typeGroups} emptyLabel={t["global.allTypes"]} value={filter ?? ""}
-            onChange={value => choose(options.find(kind => kind === value) ?? null)} />
-        )}
-        <SearchInput ref={input} wrapperClassName="min-w-0 flex-1" autoFocus={picker} value={value} maxLength={256} placeholder={placeholder}
-          aria-label={placeholder} role="combobox" aria-expanded={true} aria-controls={listId}
-          aria-activedescendant={activeId}
-          onPointerDown={filter === "media" ? reset : undefined}
-          onChange={text => { setValue(text); reset(); }}
-          onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
-          onKeyDown={event => {
-            if (composing || event.nativeEvent.isComposing) return;
-            if (mediaPage && mediaPage.pages > 1 && (event.key === "PageDown" || event.key === "PageUp") &&
-              !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
-              event.preventDefault();
-              turnPage(mediaPage.page + (event.key === "PageDown" ? 1 : -1));
-            } else if (event.key === "Enter" && uri) {
-              event.preventDefault();
-              void submitLink();
-            } else onKeyDown(event);
-          }} />
-      </div>
+    <div ref={measure} className={`flex flex-col gap-3 ${picker ? "" : receiver.panel}`}>
+      {picker ? (
+        <div className="flex items-center gap-2">{compactTypes}{searchInput}</div>
+      ) : (
+        <div className="flex gap-4">
+          {!compact && <TuningDial stop={filter ? options.indexOf(filter) + 1 : 0} intervals={options.length} />}
+          <div className={receiver.readout}>
+            {searchInput}
+            <div className={`${receiver.signal} flex items-center gap-3 text-caption text-secondary`}
+              data-state={waiting || switching ? "tuning" : current || canFollow ? "ready" : "idle"}>
+              {compact ? compactTypes : <span className="truncate font-medium">{scopeLabel}</span>}
+              <svg aria-hidden viewBox="0 0 360 20" preserveAspectRatio="none" fill="none" stroke="currentColor">
+                <path vectorEffect="non-scaling-stroke" d="M0 10h86l5-2 5 4 6-2h19l6-3 5 6 6-3h15l5-4 4 8 5-11 5 14 5-16 6 18 5-15 5 12 5-10 5 7 4-3h19l6-3 5 6 6-3h15l7-2 5 4 6-2h84" />
+              </svg>
+              {/* Only the media grid can navigate past the visible groups. */}
+              {current && <ResultCounter position={pageStart + resultIndex + 1} count={mediaPage?.total ?? rows.length} />}
+            </div>
+          </div>
+        </div>
+      )}
       {/* Reserve space for the insert dialog's wrapping footer on short screens.
           Shrink the result area before the modal starts scrolling over the pager. */}
-      <div className="flex min-h-[min(50vh,440px,calc(100vh-310px))] max-h-[calc(100vh-310px)] gap-4">
+      <div className={`flex gap-4 ${picker ? "min-h-[min(50vh,440px,calc(100vh-310px))] max-h-[calc(100vh-310px)]" : receiver.console}`}>
         {!compact && (
           <nav aria-label={t["global.allTypes"]} className="w-36 shrink-0 overflow-y-auto">
-            <SidebarNavigation className="grid gap-3">
+            <SidebarNavigation className={picker ? "grid gap-3" : receiver.stations}>
               <NavItem ref={filter === null ? activeType : undefined} active={filter === null}
                 leading={<LayoutGrid size={16} />} label={t["growth.activity.all"]}
                 onClick={() => choose(null)} />
@@ -423,7 +507,7 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
             </SidebarNavigation>
           </nav>
         )}
-        <div className="flex min-w-0 flex-1 flex-col gap-3 [contain:size]">
+        <div className={`flex min-w-0 flex-1 flex-col gap-3 [contain:size] ${picker ? "" : `${desk.stock} ${receiver.roll}`}`}>
           {filter === "note" && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SelectButton variant="pill" className="min-w-44 max-w-56" value={vault} emptyLabel={t["global.allVaults"]}
@@ -438,21 +522,24 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
                 ]} />
             </div>
           )}
-          {filter === "media" && <div className="flex h-4 shrink-0 items-center gap-2 px-1 text-caption text-muted">
+          {picker && filter === "media" && <div className="flex h-4 shrink-0 items-center gap-2 px-1 text-caption text-muted">
             {categoryLabel("media")}<span className="tabular-nums">{mediaPage?.total}</span>
           </div>}
           <div ref={measureResults} id={listId} role="listbox" aria-label={t["global.title"]} aria-busy={waiting || switching} inert={switching}
             className={`min-h-0 flex-1 space-y-3 ${mediaRows?.length ? "overflow-hidden" : "overflow-y-auto"}`}>
             {groups.map(({ key, rows: items, more, capped, total }) => (
-              <div key={key} role="group" aria-label={categoryLabel(key)} className={key === "media" ? "h-full" : undefined}>
-                {key !== "media" && <div className="flex items-center justify-between px-2 pb-1 text-caption text-muted">
-                  <span>{categoryLabel(key)}{raw && <span className="ml-2 tabular-nums">{Math.min(total, limit)}{capped && "+"}</span>}</span>
+              <div key={key} role="group" aria-label={categoryLabel(key)} className={key === "media" ? "h-full" : picker ? undefined : receiver.hits}>
+                {key !== "media" && <div className="flex min-h-7 items-center justify-between px-2 pb-1 text-caption text-tertiary">
+                  <span className="flex items-baseline gap-2">
+                    <span className="font-semibold tracking-[.05em] [font-family:var(--font-display)]">{categoryLabel(key)}</span>
+                    {raw && <span className="tabular-nums">{Math.min(total, limit)}{capped && "+"}</span>}
+                  </span>
                   {more && !filter && key !== "recent" &&
                     <Button variant="ghost" size="xs" onClick={() => choose(key)}>{t["global.more"]}</Button>}
                 </div>}
                 {key === "media" && mediaRows ? (
                   <MediaPickerGrid items={items.map(row => mediaByKey.get(row.key)!)} columns={columns} lines={media.lines} prefix={prefix} activeId={activeId}
-                    onSelect={index => activate(items[index])} menu={index => menu(items[index])}
+                    onSelect={index => activate(items[index])} menu={index => rowMenu(items[index])?.()}
                     drag={index => drag(items[index])} />
                 ) : items.map(row => {
                   const Icon = row.type === "actions" ? (row.key === "today" ? GROWTH_VIEW_META.today.icon : Command) : objectKindIcon(row.type);
@@ -460,7 +547,7 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
                   return (
                     <SearchResultRow key={row.key} id={prefix + positions.get(row.key)}
                       icon={Icon} title={row.title} detail={row.detail} terms={terms} active={active}
-                      menuItems={menu(row)} onDragStart={drag(row)}
+                      menuItems={rowMenu(row)} onDragStart={drag(row)}
                       onSelect={() => activate(row)} label={row.label ?? (key === "recent" ? categoryLabel(row.type) : undefined)}
                     />
                   );
@@ -470,7 +557,8 @@ function PickerPanel({ active = true, input, close, excludeCanvas, filesOnly, on
             ))}
             {waiting && !rows.length && <SkeletonRows />}
             {waiting && !!rows.length && <div className="flex justify-center py-3"><Spinner /></div>}
-            {!waiting && !rows.length && <EmptyState size="card" icon={<Search size={20} />}
+            {!waiting && !rows.length && <EmptyState size={picker ? "card" : "module"} fill={!picker}
+              icon={picker ? <Search size={20} /> : <RadioTower size={32} strokeWidth={1.3} className="text-[var(--accent-text)]" />}
               text={canFollow ? (picker ? t["object.select"] : t["object.enter"]) : filter === "media" && !uri
                 ? t["gallery.searchEmpty"] : raw || picker ? t["global.empty"] : t["global.noRecent"]} />}
           </div>

@@ -1,11 +1,10 @@
 import { libraryId } from "../../lib/api";
-import {useCatalogActions} from "./useCatalog";
+import { useCatalogActions } from "./useCatalog";
 import type { CatalogNode, GalleryCategory } from "../../shared/models";
 import { draggedObject } from "../../lib/objectLinks";
 import Collapse from "../Collapse";
 import { scrollPageToTop } from "../../lib/workspace/usePageScroll";
-import { whiteboardsRoot } from "../../lib/api";
-import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useImportItems } from "./LibraryImport";
 import { useToast } from "../../lib/toast";
 import { changeSidebar, useSidebarAction } from "../../lib/sidebarState";
@@ -13,7 +12,7 @@ import { menuGroups } from "../../lib/menuGroups";
 import type { MenuItem } from "../ContextMenu";
 import { ChevronsDownUp, ChevronsUpDown, FilePlus2, FolderOpen, FolderPlus, Plus, RefreshCw, Settings, Upload, ChevronRight, Layers, FileQuestion } from "lucide-react";
 import { sortableInsertion } from "../../lib/sortableInsertion";
-import { useDndContext, useDroppable } from "@dnd-kit/core";
+import { useDroppable } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { useT } from "../../i18n";
 import { CollectionIcon } from "../../lib/collectionIcons";
@@ -25,6 +24,7 @@ import NavItem from "../NavItem";
 import { SkeletonRows } from "../Skeleton";
 import CreateCollectionModal from "../CreateCollectionModal";
 import { SidebarNavigation, SidebarSection } from "../Sidebar";
+import styles from "../Sidebar.module.css";
 import type { VaultEntry } from "../../types";
 import type { LibraryRef } from "../../lib/workspace/types";
 import { focusedWorkspaceTab, libraryVaultPath, makeSystemTab, normalizePath } from "../../lib/workspace/types";
@@ -33,7 +33,7 @@ import { tabBehavior } from "../../lib/workspace/tabRegistry";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import type { CollectionData } from "../collectionTypes";
 import { useLibraryData } from "./LibraryDataProvider";
-import GroupNavRow, { type GroupNavRowSortable } from "./GroupNavRow";
+import GroupNavRow, { useGroupNavMenu, type GroupNavRowSortable } from "./GroupNavRow";
 import CollectionDialogs, { useCollectionDialogs } from "./CollectionDialogs";
 import { useNotePdfDialogs } from "./useNotePdfDialogs";
 import CollectionSection from "./CollectionSection";
@@ -44,9 +44,14 @@ import { noteOwner } from "./useNoteLibrary";
 
 const childClass = "h-[30px] !pl-12 !text-control";
 
+type SidebarGroup = LibraryGroup<CollectionData | PdfCollectionData | GalleryCategory | CatalogNode>;
+type RowActions = {
+  navigate: (id: string) => void;
+  menuFor: (group: SidebarGroup) => MenuItem[];
+};
+
 type CollectionDrag = {
   sortable: GroupNavRowSortable;
-  setDropRef: ReturnType<typeof useDroppable>["setNodeRef"];
   highlight: boolean;
   insertion: string;
 };
@@ -59,53 +64,44 @@ const CollectionDragBinding = memo(function CollectionDragBinding({ id, sortable
   kind: string;
   bind: (value: CollectionDrag | undefined) => void;
 }) {
-  const canvas = kind === "canvas-collection";
-  const { setNodeRef: setDropRef, isOver: dropOver } = useDroppable({
-    id: "canvas-target-" + id,
-    disabled: !canvas,
-    data: canvas ? { kind: "canvas-target", node: id } : undefined,
-  });
+  // The sortable is already a drop target for files from the same library.
   const { active, over, isOver, activeIndex, overIndex, setNodeRef, attributes, listeners,
-    isDragging, transform, transition } = useSortable({ id: sortableId, data: { kind, id } });
-  const dropKind = kind === "pdf-collection" ? "pdf-doc" : "note";
-  const highlight = canvas ? dropOver : active?.data.current?.kind === dropKind && over?.id === sortableId;
+    isDragging, transform, transition } = useSortable({ id: sortableId, data: { kind, id, node: id } });
+  const dropKind = kind === "canvas-collection" ? "canvas-file" : kind === "pdf-collection" ? "pdf-doc" : "note";
+  const highlight = active?.data.current?.kind === dropKind && over?.id === sortableId;
   const insertion = isOver && !isDragging && active?.data.current?.kind === kind
-    ? sortableInsertion(activeIndex, overIndex) : "";
+    ? `${sortableInsertion(activeIndex, overIndex)} after:left-9` : "";
   // Publish only the fields painted by the row, not the fresh useSortable
   // result object or the rest of the drag session.
   useLayoutEffect(() => {
-    bind({ sortable: { setNodeRef, attributes, listeners, isDragging, transform, transition },
-      setDropRef, highlight, insertion });
-  }, [bind, setNodeRef, attributes, listeners, isDragging, transform, transition, setDropRef, highlight, insertion]);
+    bind({ sortable: { setNodeRef, attributes, listeners, isDragging, transform, transition }, highlight, insertion });
+  }, [bind, setNodeRef, attributes, listeners, isDragging, transform, transition, highlight, insertion]);
   useLayoutEffect(() => () => bind(undefined), [bind]);
   return null;
 });
 
-function CollectionNavRow({
-  group, create, selected, editable, onSelect, onRename, onDelete, onSetIcon, onSetColor, mediaOver,
+const CollectionNavRow = memo(function CollectionNavRow({
+  group, sortableId, selected, editable, actions, mediaOver,
 }: {
-  create?: MenuItem;
-  group: LibraryGroup<CollectionData | PdfCollectionData | GalleryCategory | CatalogNode>;
+  group: SidebarGroup;
+  sortableId: string;
+  actions: RefObject<RowActions>;
   mediaOver?: boolean;
   selected: boolean;
   editable: boolean;
-  onSelect: () => void;
-  onRename: () => void;
-  onDelete: () => void;
-  onSetIcon: (icon: string) => void;
-  onSetColor: (color: string) => void;
 }) {
   const canvas = "parentId" in group.source;
   const gallery = !canvas && "count" in group.source;
   const pdf = "pdfPaths" in group.source;
-  const sortableId = (gallery ? "gallerycoll-" : canvas ? "canvascoll-" : pdf ? "pdfcoll-" : "coll-") + group.id;
   const kind = gallery ? "gallery-collection" : canvas ? "canvas-collection" : pdf ? "pdf-collection" : "collection";
   const [binding, setBinding] = useState<CollectionDrag>();
   const drag = editable ? binding : undefined;
 
-  const row = (
+  // Mounting the binding and publishing its props are separate commits.
+  // Keep the existing button for any commit that doesn't change its props.
+  const row = useMemo(() => (
     <GroupNavRow
-      create={create}
+      menuItems={() => actions.current.menuFor(group)}
       name={group.name}
       icon={group.icon}
       color={group.color}
@@ -114,22 +110,45 @@ function CollectionNavRow({
       highlight={gallery ? mediaOver : drag?.highlight}
       className={`${childClass} ${drag?.insertion ?? ""}`}
       sortable={drag?.sortable}
-      onSelect={onSelect}
-      onRename={onRename}
-      onDelete={onDelete}
-      onSetIcon={onSetIcon}
-      onSetColor={onSetColor}
+      onSelect={() => actions.current.navigate(group.id)}
     />
-  );
+  ), [actions, group, selected, gallery, mediaOver, drag]);
   return <>
-    {canvas ? <div ref={drag?.setDropRef}>{row}</div> : row}
+    {row}
     {editable && <CollectionDragBinding id={group.id} sortableId={sortableId} kind={kind} bind={setBinding} />}
   </>;
-}
+});
 
-// Icon actions sit inside the row box, so the row keeps room for them:
-// 6px right inset + 24px button + 4px gap; each extra button adds 24px + 2px gap.
-const BRANCH_ROW_PADDING = ["", "!pr-[34px]", "!pr-[60px]"] as const;
+// Keep the map under Collapse so closed vaults do no row work. Stable ids also
+// keep SortableContext from publishing a new list for every selection change.
+const CollectionRows = memo(function CollectionRows({
+  groups, prefix, actions, editable, dragging, selectedId, mediaDrop, mediaOver,
+}: {
+  groups: SidebarGroup[];
+  prefix: string;
+  actions: RefObject<RowActions>;
+  editable: boolean;
+  dragging: boolean;
+  selectedId?: string;
+  mediaDrop?: (id: string) => React.HTMLAttributes<HTMLDivElement>;
+  mediaOver?: string;
+}) {
+  const ids = useMemo(() => groups.map(group => prefix + group.id), [groups, prefix]);
+  // A restored or freshly loaded tree can paint before registering its rows.
+  // A file already in flight needs drop targets on the first frame.
+  const ready = useDeferredValue(editable, false);
+  const bindDrag = editable && (ready || dragging);
+  return (
+    <CollectionSection ids={ids}>
+      {groups.map((group, index) => (
+        <div key={group.id} data-nav-row="" {...mediaDrop?.(group.id)}>
+          <CollectionNavRow group={group} sortableId={ids[index]} actions={actions}
+            editable={bindDrag} mediaOver={mediaOver === group.id} selected={selectedId === group.id} />
+        </div>
+      ))}
+    </CollectionSection>
+  );
+});
 
 type BranchSource = Extract<LibraryRef, { kind: "note" | "pdf" | "gallery" | "canvas" }>;
 
@@ -177,9 +196,10 @@ function LibraryBranch({
   const { t } = useT();
   const { settings, newNote, importItem } = useLibraryMenu();
   const toast = useToast();
-  const { catalog,note, pdf, pdfCols, gallery, canvas, visitLibrary, pendingVisit, library, command, consumed, request, imports, viewingIssues } = useLibraryData();
-  const { setLibrary, showModule } = useWorkspace();
+  const { catalog, note, pdf, pdfCols, gallery, canvas, visitLibrary, pendingVisit, library, command, consumed, request, imports, viewingIssues } = useLibraryData();
+  const { state, setLibrary, showModule } = useWorkspace();
   const { onContextMenu } = useContextMenu();
+  const groupMenu = useGroupNavMenu();
   const path = vault?.path ?? "";
   const isGallery = source.kind === "gallery";
   const isCanvas = source.kind === "canvas";
@@ -192,10 +212,12 @@ function LibraryBranch({
   const SourceIcon = LIBRARY_SOURCES[source.kind].icon;
   const label = vault ? vault.name : t[LIBRARY_SOURCES[source.kind].labelKey];
   const key = "ui_sidebar_open_" + (vault ? "note:" + libraryId(path) : source.kind);
-  const [expanded, setExpanded] = useState(() => {
+  const [disclosure, setDisclosure] = useState<"closed" | "opening" | "open">(() => {
     const saved = localStorage.getItem(key);
-    return saved === null ? selected : saved === "1";
+    return (saved === null ? selected : saved === "1") ? "open" : "closed";
   });
+  const expanded = disclosure !== "closed";
+  const finishOpening = useCallback(() => setDisclosure("open"), []);
   useEffect(() => {
     if (!isGallery) return;
     gallery.setExpanded(expanded);
@@ -212,10 +234,9 @@ function LibraryBranch({
   const previewSource = vault && !live ? catalog.source("note", vault.path) : undefined;
   const preview = usePreviewCollections(previewSource, "note", !!documentPath, catalog.reload);
   const editable = vault ? live : isCanvas ? !!canvasSource : store.loaded;
-  const { active } = useDndContext();
+  const { setNodeRef, isOver, active } = useDroppable({ id: key, disabled: isGallery || isCanvas || !editable || expanded });
   const [overHeading, setOverHeading] = useState(false);
   const dragging = editable && (isGallery ? overHeading : active?.data.current?.kind === (isCanvas ? "canvas-file" : vault ? "note" : "pdf-doc"));
-  const { setNodeRef, isOver } = useDroppable({ id: key, disabled: isGallery || isCanvas || !dragging || expanded });
   const [peek, setPeek] = useState(false);
   useEffect(() => {
     if (!dragging) setPeek(false);
@@ -238,13 +259,14 @@ function LibraryBranch({
   const expandable = (isCanvas || !!vault || (isGallery ? true : pdf.repoExists));
   const open = expandable && (expanded || (peek && dragging));
   const toggle = (next: boolean) => {
+    if (expanded === next && localStorage.getItem(key) !== null) return;
     localStorage.setItem(key, next ? "1" : "0");
-    setExpanded(next);
+    if (expanded !== next) setDisclosure(next ? "opening" : "closed");
   };
 
   useSidebarAction(action => {
-    if (action !== "resetWidth" && (expandable || action === "collapse" || action === "collapseLibraries")) toggle(action === "expand" || action === "expandLibraries");
-  });
+    if (action === "collapse" || (action === "expand" && expandable)) toggle(action === "expand");
+  }, vault ? "notes" : "library");
   useEffect(() => {
     if (!command || !editable || !selected || command.op === "note") return;
     if (command.op === "collection") {
@@ -273,30 +295,33 @@ function LibraryBranch({
     if (!editable) setCreating(false);
   }, [editable]);
 
-  const summary = vault ? catalog.source("note", vault.path) : isCanvas ? canvasSource : catalog.source("pdf");
+  const summary = vault ? catalog.source("note", vault.path) : isCanvas ? canvasSource : isGallery ? undefined : catalog.source("pdf");
   const notes = useMemo(() => live ? note.collections : preview.collections ??
     (previewSource ? buildNoteCollections(previewSource.nodes, []) : null),
     [live, note.collections, preview.collections, previewSource]);
-  const projected = useMemo(() => vault ? toNoteCollectionGroups(notes ?? [])
-    : isCanvas ? toCanvasCollectionGroups(canvasSource?.nodes ?? [])
-    : isGallery ? gallery.collections.map(item => ({ ...item, source: item }))
-    : toPdfCollectionGroups(pdfCols.collections), [vault, notes, isCanvas, canvasSource?.nodes, isGallery, gallery.collections, pdfCols.collections]);
-  const groups=useMemo(()=>{
-    if(isGallery || !summary)return projected;
-    const sizes=new Map(summary.nodes.map(n=>[n.id,n.count]));
-    return projected.map(g=>({...g,count:sizes.get(g.id)??g.count}));
-  },[projected,summary,isGallery]);
+  const categories = isGallery ? gallery.collections : undefined;
+  const pdfCollections = source.kind === "pdf" ? pdfCols.collections : undefined;
+  const groups = useMemo<SidebarGroup[]>(() => {
+    if (categories) return categories.map(item => ({ ...item, source: item }));
+    if (isCanvas) return toCanvasCollectionGroups(summary?.nodes ?? []);
+    const projected = pdfCollections ? toPdfCollectionGroups(pdfCollections) : toNoteCollectionGroups(notes ?? []);
+    if (!summary) return projected;
+    const sizes = new Map(summary.nodes.map(node => [node.id, node.count]));
+    return projected.map(group => ({ ...group, count: sizes.get(group.id) ?? group.count }));
+  }, [categories, isCanvas, summary, pdfCollections, notes]);
+  const prefix = vault ? "coll-" : isGallery ? "gallerycoll-" : isCanvas ? "canvascoll-" : "pdfcoll-";
   // The preview can already highlight a clicked row. Keep edit and drag
   // permissions tied to the loaded store, independently of that highlight.
   const targetPath = documentPath ?? (selected ? pendingVisit?.documentPath : undefined);
+  const { findCollectionForPath } = pdfCols;
   const current = useMemo(() => {
     if (!selected) return null;
     if (isCanvas) return groups.find(group => group.id === catalog.canvasId) ?? null;
-    if (targetPath) return vault ? noteOwner(notes ?? [], path, targetPath) : pdfCols.findCollectionForPath(targetPath);
+    if (targetPath) return vault ? noteOwner(notes ?? [], path, targetPath) : findCollectionForPath(targetPath);
     if (pendingVisit) return groups.find(group => group.id === pendingVisit.collectionId) ?? null;
     if (!vault) return store.selected;
     return hasSnapshot ? groups.find(group => group.id === note.previewSelection) ?? null : null;
-  }, [selected, isCanvas, catalog.canvasId, targetPath, pendingVisit, groups, vault, notes, path, hasSnapshot, note.previewSelection, store.selected, pdfCols]);
+  }, [selected, isCanvas, catalog.canvasId, targetPath, pendingVisit, groups, vault, notes, path, hasSnapshot, note.previewSelection, store.selected, findCollectionForPath]);
   const ready = vault ? !!notes : isCanvas ? !!canvasSource : isGallery ? !!gallery.state : store.loaded;
   const locatingDocument = open && !!vault && !!documentPath && !live && !preview.collections && !failed;
   const childSelected = selected && open && ready && !locatingDocument && (hasSnapshot || editable || !!documentPath || !!pendingVisit
@@ -357,6 +382,10 @@ function LibraryBranch({
       scrollPageToTop("library");
     }
     toggle(true);
+    // Opening the current library by name only reveals its tree. An
+    // explicit child visit may still need to clear a search or change tabs.
+    if (id === undefined && selected && !state.activeId && !pendingVisit &&
+        !state.restoringCollection && !command && !viewingIssues) return;
     if (!isCanvas && id !== undefined) return visitLibrary(source, undefined, id);
     // A superseded module transition must not change the background library.
     showModule("library", () => {
@@ -367,10 +396,49 @@ function LibraryBranch({
       setLibrary(source);
     });
   };
-  const mediaDrop = (id: string) => ({
+  const menuFor = (group: SidebarGroup) => {
+    const { id, name, icon, color, source: item } = group;
+    const create = createItems(group)[0];
+    if (!editable) return groupMenu.items(group, create, {
+      onRename: () => request(source, { op: "rename", id }),
+      onDelete: () => request(source, { op: "delete", id }),
+      onSetIcon: value => request(source, { op: "icon", id, value }),
+      onSetColor: value => request(source, { op: "color", id, value }),
+    });
+    if ("parentId" in item) return groupMenu.items(group, create, {
+      onSetColor: value => void runCanvas("edit", [], { node: id, name, icon, color: value }),
+      onSetIcon: value => void runCanvas("edit", [], { node: id, name, icon: value, color }),
+      onRename: () => canvasDialogs.openRename({ id, name, data: item }),
+      onDelete: () => canvasDialogs.openDelete({ id, name, data: item }),
+    });
+    if ("count" in item) return groupMenu.items(group, create, {
+      onSetColor: value => void gallery.mutate({ op: "style", id, field: "color", value }),
+      onSetIcon: value => void gallery.mutate({ op: "style", id, field: "icon", value }),
+      onRename: () => galleryDialogs.openRename({ ...item, data: gallery.session! }),
+      onDelete: () => galleryDialogs.openDelete({ ...item, data: gallery.session! }),
+    });
+    if ("notePaths" in item) return groupMenu.items(group, create, {
+      onSetColor: value => note.handleSetCollectionColor(id, value),
+      onRename: () => openNoteRename(item),
+      onDelete: () => openNoteDelete(item),
+      onSetIcon: value => note.handleSetCollectionIcon(id, value),
+    });
+    return groupMenu.items(group, create, {
+      onSetColor: value => pdfCols.setCollectionColor(id, value),
+      onRename: () => openPdfRename(item),
+      onDelete: () => openPdfDelete(item),
+      onSetIcon: value => pdfCols.setCollectionIcon(id, value),
+    });
+  };
+  // Keep callbacks current without invalidating every memoized row when
+  // selection, the active document or the drag session changes.
+  const actions = useRef<RowActions>({ navigate, menuFor });
+  useLayoutEffect(() => { actions.current = { navigate, menuFor }; });
+  const { galleryId, mutate } = gallery;
+  const mediaDrop = useCallback((id: string) => ({
     onDragOver(event: React.DragEvent) {
       const ref = draggedObject(event.dataTransfer)?.ref;
-      if (ref?.kind !== "media" || ref.galleryId !== gallery.galleryId) return;
+      if (ref?.kind !== "media" || ref.galleryId !== galleryId) return;
       event.preventDefault();
       setMediaOver(id);
     },
@@ -381,12 +449,13 @@ function LibraryBranch({
       setMediaOver(undefined);
       setOverHeading(false);
       const ref = draggedObject(event.dataTransfer, true)?.ref;
-      if (ref?.kind !== "media" || ref.galleryId !== gallery.galleryId) return;
+      if (ref?.kind !== "media" || ref.galleryId !== galleryId) return;
       event.preventDefault();
       event.stopPropagation();
-      void gallery.mutate({ op: "batch", ids: [ref.assetId], change: { kind: "move", category: id } });
+      void mutate({ op: "batch", ids: [ref.assetId], change: { kind: "move", category: id } });
     },
-  });
+  }), [galleryId, mutate]);
+  // Keep the same space while a note library is loading its actions.
   const reserveAdd = add || (!!vault && open);
   const allCount = isGallery ? gallery.total : summary?.count;
   const expandLabel = t[open ? "relations.collapseGroup" : "relations.expandGroup"] + " · " + label;
@@ -401,7 +470,7 @@ function LibraryBranch({
       } : undefined}>
       <div ref={setNodeRef} data-branch-heading="" className="group/branch relative flex h-8 items-center [container-type:inline-size]">
         <NavItem
-          className={`h-8 !pl-6 ${BRANCH_ROW_PADDING[Number(reserveAdd)]}`}
+          className={`h-8 !pl-6 ${reserveAdd ? "!pr-8" : ""}`}
           leading={vault ? <CollectionIcon icon={vaultIcons.iconFor(vault)} size={16} /> : <SourceIcon size={16} />}
           onContextMenu={event => onContextMenu(event, menu)}
           label={label}
@@ -417,24 +486,23 @@ function LibraryBranch({
         />
         {expandable && (
           <div className="absolute inset-y-0 left-0 flex items-center">
-            <Button variant="ghost" size="icon-xs"
-              className="!border-transparent !bg-transparent !transform-none before:hidden after:hidden hover:!text-primary enabled:active:!text-[var(--accent-text)]"
+            <Button variant="plain" size="icon-xs"
+              className="hover:!text-primary enabled:active:!text-[var(--accent-text)]"
               aria-expanded={open} title={expandLabel} onClick={() => toggle(!open)}>
-              <ChevronRight size={14} className={`transition-transform duration-fast motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
+              <ChevronRight size={12} />
             </Button>
           </div>
         )}
         {add && (
-          <div className="absolute inset-y-0 right-1.5 flex items-center gap-0.5">
-            <div className="flex items-center opacity-0 transition-opacity group-hover/branch:opacity-100 group-focus-within/branch:opacity-100">
-              <SectionAddButton label={vault || isGallery ? t["collections.new"] : t["pdf.newCollection"]}
-                onClick={() => setCreating(true)} />
-            </div>
+          <div className="absolute inset-y-0 right-1 flex items-center opacity-0 transition-opacity group-hover/branch:opacity-100 group-focus-within/branch:opacity-100">
+            <SectionAddButton label={vault || isGallery ? t["collections.new"] : t["pdf.newCollection"]}
+              onClick={() => setCreating(true)} />
           </div>
         )}
       </div>
       {expandable && (
-        <Collapse open={open} unmountOnExit>
+        <Collapse open={open} unmountOnExit onEntered={disclosure === "opening" ? finishOpening : undefined}
+          className={`${styles.insert} !ease-in-out`} innerClassName="overflow-clip">
           <div role="group" aria-label={label} className="relative">
             <span aria-hidden className="pointer-events-none absolute inset-y-1 left-8 -z-10 w-px bg-[var(--stroke-default)]" />
             {!ready ? (isGallery ? gallery.failure : failed) ? (
@@ -444,50 +512,11 @@ function LibraryBranch({
                 <NavItem onContextMenu={create.length ? event => onContextMenu(event, create) : undefined} onClick={() => navigate(null)} active={childSelected && !current && !(isGallery && viewingIssues)}
                   className={childClass} leading={<Layers size={14} />}
                   label={t[LIBRARY_SOURCES[source.kind].allLabelKey]} trailing={allCount} />
-                <CollectionSection ids={groups.map(group => (vault ? "coll-" : isGallery ? "gallerycoll-" : isCanvas ? "canvascoll-" : "pdfcoll-") + group.id)}>
-                  {groups.map(group => {
-                    const props = {
-                      group, editable: editable && open, create: createItems(group)[0], selected: childSelected && !(isGallery && viewingIssues) && current?.id === group.id,
-                      onSelect: () => navigate(group.id),
-                    };
-                    const item = group.source;
-                    return (
-                      <div key={group.id} data-nav-row="" {...(isGallery && editable ? mediaDrop(group.id) : {})}>
-                        {!props.editable ? (
-                          <CollectionNavRow {...props}
-                            onRename={() => request(source, { op: "rename", id: group.id })}
-                            onDelete={() => request(source, { op: "delete", id: group.id })}
-                            onSetIcon={value => request(source, { op: "icon", id: group.id, value })}
-                            onSetColor={value => request(source, { op: "color", id: group.id, value })} />
-                        ) : isCanvas ? (
-                          <CollectionNavRow {...props}
-                            onSetColor={color => void runCanvas("edit", [], { node: group.id, name: group.name, icon: group.icon, color })}
-                            onSetIcon={icon => void runCanvas("edit", [], { node: group.id, name: group.name, icon, color: group.color })}
-                            onRename={() => canvasDialogs.openRename({ id: group.id, name: group.name, data: item as CatalogNode })}
-                            onDelete={() => canvasDialogs.openDelete({ id: group.id, name: group.name, data: item as CatalogNode })} />
-                        ) : "count" in item ? (
-                          <CollectionNavRow {...props} mediaOver={mediaOver === item.id}
-                            onSetColor={value => void gallery.mutate({ op: "style", id: item.id, field: "color", value })}
-                            onSetIcon={value => void gallery.mutate({ op: "style", id: item.id, field: "icon", value })}
-                            onRename={() => galleryDialogs.openRename({ ...item, data: gallery.session! })}
-                            onDelete={() => galleryDialogs.openDelete({ ...item, data: gallery.session! })} />
-                        ) : "notePaths" in item ? (
-                          <CollectionNavRow {...props}
-                            onSetColor={color => note.handleSetCollectionColor(group.id, color)}
-                            onRename={() => openNoteRename(item)}
-                            onDelete={() => openNoteDelete(item)}
-                            onSetIcon={icon => note.handleSetCollectionIcon(group.id, icon)} />
-                        ) : (
-                          <CollectionNavRow {...props}
-                            onSetColor={color => pdfCols.setCollectionColor(group.id, color)}
-                            onRename={() => openPdfRename(item)}
-                            onDelete={() => openPdfDelete(item)}
-                            onSetIcon={icon => pdfCols.setCollectionIcon(group.id, icon)} />
-                        )}
-                      </div>
-                    );
-                  })}
-                </CollectionSection>
+                <CollectionRows groups={groups} prefix={prefix} actions={actions}
+                  editable={editable && open && (disclosure === "open" || dragging)} dragging={dragging}
+                  mediaDrop={isGallery && editable ? mediaDrop : undefined} mediaOver={mediaOver}
+                  selectedId={childSelected && !(isGallery && viewingIssues) ? current?.id : undefined} />
+                {groupMenu.picker}
               </>
             )}
           </div>
@@ -567,39 +596,49 @@ export default function LibrarySidebar({ active }: { active: boolean }) {
   }];
   const { noteDialogProps, pdfDialogProps, ...dialogs } = useNotePdfDialogs(note, pdfCols);
   const vaultIcons = useVaultIconPicker();
-  const menu = menuGroups([...notes, newBoardItem, ...importItem(false), ...importItem(true)], [
-    { label: t["sidebar.expandLibraries"], icon: <ChevronsUpDown size={14} />, onClick: () => changeSidebar("expandLibraries") },
-    { label: t["sidebar.collapseLibraries"], icon: <ChevronsDownUp size={14} />, onClick: () => changeSidebar("collapseLibraries") },
-  ], [settings()]);
+  const branchActions = (section: "library" | "notes"): MenuItem[] => [
+    { label: t["sidebar.expandLibraries"], icon: <ChevronsUpDown size={14} />, onClick: () => changeSidebar("expand", section) },
+    { label: t["sidebar.collapseLibraries"], icon: <ChevronsDownUp size={14} />, onClick: () => changeSidebar("collapse", section) },
+  ];
+  const menu = menuGroups([newBoardItem, ...importItem(false), ...importItem(true)], branchActions("library"), [settings()]);
+  const noteSettings = settings("settings-notes");
+  const noteMenu = menuGroups(notes, vaults.length ? branchActions("notes") : [], [noteSettings]);
   const tab = focusedWorkspaceTab(state);
   const location = tab && tabBehavior(tab).describe(state.diaryVaultPath);
   const doc = location?.module === "library" ? location : undefined;
   const source = doc?.library ?? library;
-  const vault = vaults.find(item => normalizePath(item.path) === normalizePath(libraryVaultPath(source)));
-  const current = source.kind === "gallery" ? t["gallery.library"] : source.kind === "canvas" ? t["canvas.section"]
-    : source.kind === "pdf" ? t[LIBRARY_SOURCES.pdf.labelKey] : vault?.name;
-  return (
+  const vaultPath = normalizePath(libraryVaultPath(source));
+  const vault = source.kind === "note" ? vaults.find(item => normalizePath(item.path) === vaultPath) : undefined;
+  const browsing = active && !catalog.showIssues;
+  const current = catalog.showIssues ? t["catalog.issues"] : source.kind === "note" ? undefined : t[LIBRARY_SOURCES[source.kind].labelKey];
+  return <>
     <SidebarSection menu={menu} section="library" label={t["nav.library"]} current={active ? current : undefined}>
-      <SidebarNavigation className="pr-0.5">
-        {(issues>0 || catalog.showIssues) && <NavItem className="h-8 !pl-6" leading={<FileQuestion size={16} aria-hidden/>}
+      <SidebarNavigation>
+        {(issues > 0 || catalog.showIssues) && <NavItem className="h-8 !pl-6" leading={<FileQuestion size={16} aria-hidden />}
           label={t["catalog.issues"]} trailing={issues} active={active && catalog.showIssues}
-          onClick={()=>{showModule("library",()=>{setLibrary(library);catalog.openIssues();});}}/>}
+          onClick={() => showModule("library", () => { setLibrary(library); catalog.openIssues(); })} />}
         <LibraryBranch {...dialogs} vaultIcons={vaultIcons} source={{ kind: "canvas" }}
-          selected={active && !catalog.showIssues && source.kind === "canvas"} />
+          selected={browsing && source.kind === "canvas"} />
         <LibraryBranch {...dialogs} vaultIcons={vaultIcons} source={{ kind: "gallery" }}
-          selected={active && !catalog.showIssues && source.kind === "gallery"} />
+          selected={browsing && source.kind === "gallery"} />
         <LibraryBranch key={pdf.repoPath} {...dialogs} vaultIcons={vaultIcons}
-          source={{ kind: "pdf" }} selected={active && !catalog.showIssues && source.kind === "pdf"}
+          source={{ kind: "pdf" }} selected={browsing && source.kind === "pdf"}
           documentPath={source.kind === "pdf" ? doc?.itemPath : undefined} />
+      </SidebarNavigation>
+    </SidebarSection>
+    <SidebarSection menu={noteMenu} section="notes" label={t["storage.notes"]} current={browsing ? vault?.name : undefined}>
+      <SidebarNavigation>
+        {!vaults.length && <NavItem className="h-8 !pl-6" leading={noteSettings.icon}
+          label={t["settings.open"]} onClick={noteSettings.onClick} />}
         {vaults.map(item => (
           <LibraryBranch key={item.path} {...dialogs} vaultIcons={vaultIcons} vault={item}
-            source={{ kind: "note", id: libraryId(item.path) }} selected={active && !catalog.showIssues && vault === item}
+            source={{ kind: "note", id: libraryId(item.path) }} selected={browsing && vault === item}
             documentPath={vault === item ? doc?.itemPath : undefined} />
         ))}
       </SidebarNavigation>
-      {vaultIcons.picker}
-      <CollectionDialogs {...noteDialogProps} />
-      <CollectionDialogs {...pdfDialogProps} />
     </SidebarSection>
-  );
+    {vaultIcons.picker}
+    <CollectionDialogs {...noteDialogProps} />
+    <CollectionDialogs {...pdfDialogProps} />
+  </>;
 }

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useT } from "../../i18n";
 import { monthLabel } from "../../lib/dates";
@@ -56,9 +57,36 @@ export function DiaryYearStamp({ year, years, onTurn }: {
   );
 }
 
+// Round line caps make dots of the original diameter. Batch dates that use
+// the same ink so an empty year needs twelve paths instead of 365 circles.
+const MonthDots = memo(function MonthDots({ month, highlightStars }: {
+  month: DiaryMonth;
+  highlightStars: boolean;
+}) {
+  const dots = new Map<string, { path: string; diameter: number; opacity: number }>();
+  month.days.forEach((day, index) => {
+    if (!day) return;
+    const ink = highlightStars && day.starred ? "var(--accent-text)"
+      : day.ink ? `color-mix(in srgb, ${day.ink} 76%, var(--accent-text))`
+      : `rgb(var(--c-tertiary) / ${day.future ? .14 : .32})`;
+    const group = dots.get(ink) ?? {
+      path: "", diameter: day.entry ? 4 : 3.1, opacity: day.entry && highlightStars && !day.starred ? .3 : 1,
+    };
+    group.path += `M${index % 7 * 5 + 2} ${Math.floor(index / 7) * 5 + 2}h.01`;
+    dots.set(ink, group);
+  });
+  return (
+    <svg viewBox="0 0 34 29" fill="none" strokeLinecap="round" aria-hidden focusable="false">
+      {Array.from(dots, ([ink, { path, diameter, opacity }]) => (
+        <path key={ink} d={path} stroke={ink} strokeWidth={diameter} opacity={opacity} />
+      ))}
+    </svg>
+  );
+});
+
 /** A year at the foot of the sheet. Every dot occupies the exact weekday
  * and week it will have when the reader opens that month. */
-export function DiaryMonthIndex({ months, selected, pending, highlightStars, onSelect }: {
+export const DiaryMonthIndex = memo(function DiaryMonthIndex({ months, selected, pending, highlightStars, onSelect }: {
   months: DiaryMonth[];
   selected: string;
   pending: boolean;
@@ -80,19 +108,7 @@ export function DiaryMonthIndex({ months, selected, pending, highlightStars, onS
           <Button key={month.key} variant="plain" size="xs" title={detail} aria-label={detail}
             aria-current={current ? "true" : undefined} disabled={pending || unavailable}
             onClick={() => onSelect(month.key)}>
-            <svg viewBox="0 0 34 29" aria-hidden focusable="false">
-              {month.days.map((day, index) => {
-                if (!day) return null;
-                const ink = highlightStars && day.starred ? "var(--accent-text)"
-                  : day.ink && `color-mix(in srgb, ${day.ink} 76%, var(--accent-text))`;
-                return (
-                  <circle key={day.date} r={ink ? 2 : 1.55}
-                    cx={(index % 7) * 5 + 2} cy={Math.floor(index / 7) * 5 + 2}
-                    fill={ink ?? "rgb(var(--c-tertiary))"}
-                    opacity={day.future ? .14 : !day.entry ? .32 : highlightStars && !day.starred ? .3 : 1} />
-                );
-              })}
-            </svg>
+            <MonthDots month={month} highlightStars={highlightStars} />
             <span className="relative">
               {monthLabel(month.key, lang, "short")}
               {current && <InkUnderline className={styles.monthLine} />}
@@ -102,4 +118,4 @@ export function DiaryMonthIndex({ months, selected, pending, highlightStars, onS
       })}
     </nav>
   );
-}
+});

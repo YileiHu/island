@@ -22,11 +22,13 @@ import NumericInput from "../NumericInput";
 import { Slider } from "../Slider";
 import { getReaderState, saveReaderState } from "../../lib/pdfReaderState";
 import EmptyState from "../EmptyState";
+import desk from "../Desk.module.css";
 import TideLoader from "../TideLoader";
 import OutlineCard from "../editor/OutlineCard";
 import { startLoad } from "../../lib/loadTiming";
 import { acquirePdf } from "./pdfjs";
 import PdfPage from "./PdfPage";
+import styles from "./PdfReader.module.css";
 import { loadPdfOutline, type PdfOutlineEntry } from "./pdfOutline";
 import type { PdfDocument } from "./types";
 
@@ -58,18 +60,16 @@ function PagePosition({ page, total, jump }: { page: number; total: number; jump
   const [draft, setDraft] = useState<string | null>(null);
   const cancel = useRef(false);
   return (
-    <div className="flex items-baseline gap-1.5 text-control tabular-nums">
+    <div className="flex items-center gap-1.5 text-control tabular-nums">
       <NumericInput
         value={draft ?? String(page)}
         onChange={setDraft}
         disabled={!total}
         aria-label={t["pdf.reader.pageInput"]}
         title={shortcutTitle(t["pdf.reader.pageInput"], "Enter / Esc")}
-        className="border-b border-transparent hover:border-strong focus-within:!border-accent"
         style={{
-          width: `${Math.max(3, String(total).length) + 0.5}ch`,
-          height: 24, padding: 0, border: 0, borderRadius: 0, background: "transparent",
-          boxShadow: "none", fontSize: "inherit", fontWeight: 600, textAlign: "center",
+          width: `calc(${Math.max(3, String(total).length)}ch + 12px)`,
+          height: 28, padding: 0, fontSize: "inherit", fontWeight: 600, textAlign: "center",
         }}
         onFocus={(event) => {
           cancel.current = false;
@@ -217,6 +217,7 @@ export default function PdfReader({
   const rowCount = spread ? Math.ceil(numPages / 2) : numPages;
 
   const columns = spread ? 2 : 1;
+  const rowWidth = pageWidth * columns + (spread ? spreadGap : 0);
   const ratioFor = useCallback((page: number) => (
     ratios.current.get(page) ?? ratios.current.get(1) ?? 1.414
   ), []);
@@ -382,7 +383,7 @@ export default function PdfReader({
       </>
     ),
     controls: (
-      <>
+      <ToolbarGroup>
         <Button
           variant="ghost" size="icon-sm"
           disabled={zoom <= MIN_ZOOM}
@@ -392,7 +393,7 @@ export default function PdfReader({
           <ZoomOut size={16} />
         </Button>
         <Slider
-          className="w-64"
+          className="w-48"
           ariaLabel={t["pdf.reader.zoom"]}
           min={MIN_ZOOM * 100}
           max={MAX_ZOOM * 100}
@@ -412,7 +413,7 @@ export default function PdfReader({
         <Button variant="ghost" size="icon-sm" onClick={() => setZoom(1)} title={t["pdf.reader.fitWidth"]} aria-label={t["pdf.reader.fitWidth"]}>
           <Maximize2 size={16} />
         </Button>
-      </>
+      </ToolbarGroup>
     ),
     actions: (
       <ToolbarGroup>
@@ -431,14 +432,14 @@ export default function PdfReader({
   useToolbarContribution(toolbarScope, toolbar);
 
   return (
-    <div className="relative h-full flex flex-col">
+    <div className={`${desk.materials} ${styles.reader} relative isolate flex h-full flex-col bg-base`}>
       {!loading && !error && (
         <OutlineCard
           items={outline}
           onJump={jumpToOutline}
           activeId={activeOutlineId}
           storageKey="ui_pdf_outline_collapsed"
-          pdf
+          pdfGutter={Math.max(inset, (containerWidth - rowWidth) / 2)}
         />
       )}
       {loading ? (
@@ -461,11 +462,11 @@ export default function PdfReader({
           </>}
         />
       ) : (
-        <div ref={scrollRef} onScroll={handleScroll} className="motion-pane min-h-0 flex-1 overflow-auto bg-tint/[0.04] [scrollbar-gutter:stable]">
+        <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable]">
           <div
             className="relative min-w-full"
             style={{
-              width: pageWidth * columns + (spread ? spreadGap : 0) + 2 * inset,
+              width: rowWidth + 2 * inset,
               height: virtual.getTotalSize(),
               overflowAnchor: "none",
             }}

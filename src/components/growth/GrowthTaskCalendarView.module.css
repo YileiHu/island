@@ -10,6 +10,9 @@
   border-radius: 4px 4px 5px 3px;
 }
 
+/* The stacked page already has the same scroll gutters as the list. */
+.calendar[data-stacked] { margin-inline: 0; }
+
 @media (forced-colors: none) {
   :global(html:not([data-decoration="off"])) .calendar {
     padding-top: 9px;

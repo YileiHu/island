@@ -19,6 +19,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { sortableInsertion } from "../lib/sortableInsertion";
 import { useDragClickGuard } from "../lib/useDragClickGuard";
 import DragPreview from "./DragPreview";
 
@@ -64,17 +65,18 @@ function SortableRow({
   interactiveChildren: boolean;
   children: ReactNode;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver, activeIndex, overIndex } = useSortable({
     id,
     transition: timing,
     attributes: interactiveChildren ? { role: "group", tabIndex: -1 } : undefined,
   });
   const clickGuard = useDragClickGuard(isDragging);
+  const insertion = !horizontal && isOver && !isDragging ? sortableInsertion(activeIndex, overIndex) : undefined;
 
   return (
     <div
       ref={setNodeRef}
-      className={horizontal ? "flex-shrink-0" : undefined}
+      className={horizontal ? "flex-shrink-0" : insertion}
       style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 }}
       {...attributes}
       {...listeners}

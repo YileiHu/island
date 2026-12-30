@@ -126,11 +126,14 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 
 ### 对象关系
 
-`objects:relations` 通过 [relationIndex.ts](../../electron/relationIndex.ts) 合并业务外键、内容引用和手动关系。养成引用按共享 recordFields 的 references 选择，心得缓存键含来源 URI、字段和条目 ID。正文仅提取对象 URI 和普通笔记的标准相对 `.md` 链接，白板只提取对象节点引用。打开或刷新时检查公开库索引，按文件修改时间和养成字段摘要增量解析，删除的来源不进入下一份缓存。强制重建重新扫描笔记库、读取普通白板和养成 Markdown。同一公开范围内共享一个在途构建和一份按对象键双向查找的内存索引。建图复用本轮各类根列表，逐文件检查仍读取当前权限。热查询只取当前对象的关系。返回前重新枚举根、比对范围，再复核文件身份、路径归属和私密标记。普通变更使整张关系图失效，保留语法缓存。锁定、私密切换和换根清空缓存并丢弃旧请求。部分失败不复用残缺图，可重试。
+`objects:relations` 在 [relationIndex.ts](../../electron/relationIndex.ts) 分两路查询，返回前都重新枚举根、核对范围、文件身份、归属和私密标记。锁定、私密切换和换根清空缓存并丢弃旧请求。
 
-`watchRelationWrites` 在当前 SQLite 连接上为笔记、PDF、养成对象和手动关联注册临时触发器，覆盖同步和级联写入。回调只使内存索引失效并合并安排 `objects:relations-changed` 通知，不在写事务内查询。白板保存、创建、重命名主动失效，另在首次查询后监听白板目录的 JSON 变化。监听不可用或外部修改未改变时间戳时，可用关系窗口的重建恢复。
+- `manual` 只查当前对象两侧的手动关系。文件从旁车反查已有候选 URI，再经 `followLink` 核实本机身份和迁移一致性。养成按 UID 取标题。无需扫描笔记或构建引用图。
+- `indexed` 以业务外键、对象 URI、普通笔记相对 `.md` 链接、白板对象节点和 recordFields 引用建双向图。按文件修改时间和字段摘要增量解析，心得键含来源 URI、字段、条目 ID。删除来源时淘汰缓存。同一公开范围共享在途构建和完整图，逐文件检查当前权限。普通内容变更丢图保留语法缓存。强制重建重扫公开库、读取白板和养成 Markdown。部分失败可重试。
 
-手验性能时在开发启动前设置 `ISLAND_RELATION_STATS=1`，用同一测试库依次冷开、重开、切换对象、保存后再开。主进程 `[relations]` 日志中 request 为含笔记索引准备的耗时，query 的 reused 包括共享在途构建，build 的 sources、reads、parsed 为来源数、直接读取笔记和白板正文的次数、重新解析次数。reads 不含身份校验、旁车、摘要和笔记库扫描的 I/O。
+`watchRelationWrites` 在 SQLite 连接上用临时触发器覆盖同步和级联写入。回调只做失效标记并合并 `objects:relations-changed`，事务内不查询。仅手动关系变动时通知带 manualOnly，保留引用图。白板保存、创建、重命名主动失效，另监听白板目录 JSON。监听不可用或时间戳未变时可在窗口重建。
+
+手验前设置 `ISLAND_RELATION_STATS=1`，在测试库冷开、重开、切换对象、增删关联、保存后再开。主进程 `[relations]` 日志按 part 区分 request 总耗时。基本信息页不查询，单纯增删关联只刷新 manual。query 的 reused 含共享在途构建。build 的 sources、reads、parsed 为来源数、直接读取笔记和白板正文次数、重新解析次数。reads 不含身份、旁车、摘要和笔记库扫描 I/O。
 
 `objects:relate` 校验双端后写入或解除一条手动关联。异步解析期间若权限范围变化则停止，关系图失效时重新核实涉及的记录 UID。存储见[数据模型](data-model.md)。浏览反链用本机身份，创建手动关联才签发可迁移链接。
 

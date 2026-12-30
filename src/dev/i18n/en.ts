@@ -4,7 +4,7 @@ const en: typeof zh = {
   title: "Loading animations",
   intro: "Choose a scene and duration to see how loading starts and ends.",
   still: "Reduce motion",
-  startup: "Startup · Lighthouse",
+  startup: "Startup · Homeward chart",
   tide: "Waiting · Tide",
   module: "Module",
   dialog: "Dialog",

@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useT } from "../../i18n";
 import Button from "../Button";
+import desk from "../Desk.module.css";
+import styles from "./LibraryRoom.module.css";
 
 const widths = {
   format: 60, duration: 72, pixels: 108, bytes: 96, captured: 116, imported: 116,
@@ -49,6 +51,11 @@ export function useSortHeading<K extends string>(
   };
 }
 
+/** Static backing under the fixed headings and the independently scrolling rows. */
+export function LibraryListPaper({ className = "", children }: { className?: string; children?: ReactNode }) {
+  return <div aria-hidden className={`${desk.stock} ${styles.register} ${className}`}>{children}</div>;
+}
+
 export function LibraryListHeader({ selecting, coverWidth, title, status, children }: {
   selecting: boolean;
   coverWidth: number;
@@ -56,13 +63,16 @@ export function LibraryListHeader({ selecting, coverWidth, title, status, childr
   status?: ReactNode;
   children: ReactNode;
 }) {
-  return <div className="mb-1 shrink-0 overflow-hidden px-[clamp(16px,3%,44px)] pt-4 [scrollbar-gutter:stable]">
-    <div className="flex items-center gap-2 px-2 text-caption text-tertiary">
-      {selecting && <span className="w-4" />}
-      <span style={{ width: coverWidth }} />
-      <span className="min-w-0 flex-1">{title}</span>
-      {status}
-      {children}
+  return <>
+    <LibraryListPaper />
+    <div className="mb-1 shrink-0 overflow-hidden px-[clamp(16px,3%,44px)] pt-4 [scrollbar-gutter:stable]">
+      <div className={`${styles.columns} flex items-center gap-2 px-2 text-caption text-tertiary`}>
+        {selecting && <span className="w-4" />}
+        <span style={{ width: coverWidth }} />
+        <span className="min-w-0 flex-1">{title}</span>
+        {status}
+        {children}
+      </div>
     </div>
-  </div>;
+  </>;
 }

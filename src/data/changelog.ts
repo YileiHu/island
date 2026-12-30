@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Blocks, BookOpen, Brain, CalendarRange, FilePlus, FileQuestion, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, KeyRound, LayoutDashboard, Layers, ListTodo, ListTree, Lock, MessageSquareText, Music, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, ShieldCheck, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
+import { Blocks, BookMarked, BookOpen, Brain, CalendarRange, Compass, FilePlus, FileQuestion, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, KeyRound, LayoutDashboard, Layers, ListTodo, ListTree, Lock, Mail, MessageSquareText, Music, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, Radio, ShieldCheck, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
 import type { TagColorKey } from "../lib/colors";
 
 export interface ChangelogHighlight {
@@ -21,6 +21,158 @@ export interface ChangelogEntry {
 }
 
 const changelog: ChangelogEntry[] = [
+  {
+    version: "4.3.1",
+    date: "2026-12-30",
+    summary: "拟物美学延伸到搜索、主题、属性、笔记库与启动画面：全局搜索变成海岸电台，主题改用灯塔滤光匣，对象属性装进航邮信封，笔记库摊开为考察簿与书口页签，启动页预渲染返航海图。",
+    highlights: [
+      {
+        icon: Radio,
+        palette: "blue",
+        title: "把全局搜索改成海岸电台",
+        description: "全局搜索换成海岸电台：表针按 Tab 顺序指示类别，滚轴下的纸带承载分组结果，信号灯随检索状态变化。",
+        items: [
+          "表针按 Tab 顺序指示类别，与类别键保持同步；纸带计数取可选行，媒体按全局页偏移计数。",
+          "正文窄于 600px 时用分组选择器替换表盘和类别键，输入法与快捷键换行保持不变。",
+          "白板绑定和编辑器插入继续使用普通选择器，只有全局搜索使用电台外观。",
+          "无结果、翻页与 > 操作沿用原有键盘行为。",
+        ],
+      },
+      {
+        icon: Palette,
+        palette: "gold",
+        title: "主题配色改用灯塔滤光匣",
+        description: "顶栏与设置页共用灯塔滤光匣：主题以双色镜片在取景窗内试色，昼夜拨档切换日景、夜景或跟随系统。",
+        items: [
+          "悬停或键盘聚焦只试色，点击、Enter 或空格才应用；取景窗按保存的模式偏好与系统明暗独立解析候选主题。",
+          "镜片用月亮和太阳标记仅深色、仅浅色主题，选中项显示勾号；单模式主题锁定拨档并用徽章提示限制。",
+          "窄窗改用下拉选择；手帐书签与灯塔灯光随主题对位。",
+        ],
+      },
+      {
+        icon: Mail,
+        palette: "teal",
+        title: "对象属性改成航邮信封",
+        description: "属性弹窗换成海岛邮局的信封：收件栏显示名称与摘要，邮票按对象类型变换，信息页与关系页用邮戳区分。",
+        items: [
+          "信息页邮戳印本地创建日，关系页邮戳印手动关联数；窄窗先收邮戳再收邮票，关闭背景装饰时保留全部信息。",
+          "首次切到关系页先查手动关联，再补归属与引用；信息页保留结果，变更延至再次打开时刷新。",
+          "关系查询拆成手动与索引两路，只有手动关联变动时保留引用图，不再整图重建。",
+          "公共资源和已有任务可切页，能力、挑战、作品与赛季只显示关系页。",
+        ],
+      },
+      {
+        icon: BookMarked,
+        palette: "violet",
+        title: "笔记库摊开为考察簿",
+        description: "全部笔记与收藏集共用一本考察簿：封面与海图固定、正文切换，分组折叠保留原编号；窗格达到 760px 时页边露出书口页签。",
+        items: [
+          "考察簿摊在亚麻桌布上，页边有黄铜环与分隔签；在全部笔记和收藏集间往返时书脊位置、列对齐与滚动各自记忆。",
+          "书口页签从 760px 起显示，总索引进入收藏集，支持拖入与定位分组，窄窗收起页签。",
+          "异常行保留序号与原因，点击查看详情，隔断连续选区并排除在拖动与全选之外。",
+        ],
+      },
+      {
+        icon: Compass,
+        palette: "gold",
+        title: "启动页预渲染返航海图",
+        description: "启动画面由构建时预渲染成返航海图：罗盘压住海图，指针回摆，灯塔扫过航线，沿用首帧明暗与装饰偏好。",
+        items: [
+          "首屏只依赖启动色板和两张内联纸纹，不等待渲染进程；工作区就绪后淡出，关闭动效时立即移除。",
+          "入口模块或挂载前初始化失败时停止动画，并显示对应语言的失败提示。",
+          "修复安装版中 light-dark() 被 CSS 压缩器改写、主题与纸纹声明失效的问题，构建目标固定为 Electron 的 Chromium。",
+        ],
+      },
+    ],
+    changes: [
+      "objects:relations 新增 part 参数（manual / indexed），objects:relations-changed 回调带 manualOnly；仅手动关联变化时保留引用图。",
+      "vault:list-brief 支持可选的 limit 参数。",
+      "笔记、PDF、白板、媒体与任务属性共用 PropertyShell 信封版式，信息页与关系页的切页草稿与关闭确认保持不变。",
+      "全局搜索表针按 Tab 顺序指示类别；媒体按全局页偏移计数；窄于 600px 时用分组选择器替换表盘和类别键。",
+      "主题镜片悬停或聚焦只试色，点击、Enter 或空格才应用；模式切换直接生效，锁定模式时禁用拨档。",
+      "笔记库书口页签在 760px 起显示，页签与分组排序项分开注册，折叠与滚动区外的落点不参与拖放。",
+      "动效按材质区分：压键下沉 1px、织带从缝边伸出、书封提起时背板留影；柔和装饰减弱位移，关闭装饰后内容切换只淡入。",
+      "启动画面改为 Vite 预渲染，失败提示拆分为加载中与失败两种文案。",
+    ],
+  },
+  {
+    version: "4.3.0",
+    date: "2026-12-30",
+    summary: "界面整体重做为拟物美学：窗口外壳取材便携测绘图匣，四个资料库各自铺设材质底面，养成与系统页统一到书案纸面；主题背景壁纸退场，保留背景装饰档位与透明材质。",
+    highlights: [
+      {
+        icon: Compass,
+        palette: "gold",
+        title: "重做测绘图匣外壳",
+        description: "窗口外壳取材便携测绘图匣：左侧内盖装订一册风琴折地图索引，顶栏改用刻度轨与凸耳页签，工具栏配双向压键与路径签。",
+        items: [
+          "侧栏三叠折页向下展开，织带标记当前行；养成、仓库和笔记库各自记忆折叠，右键段名可展开本段全部库。",
+          "侧栏可在 160–400px 间拖动，折痕随下沿移动而文字不变形；末页岛屿小图与底部留白均可右键操作。",
+          "顶栏刻度轨与凸耳页签标出当前页，双向压键旁显示可展开的路径签，窄窗优先让出筛选空间。",
+          "托盘与侧栏共用罗盘标志，启动页与整窗提示沿用岛屿地平线。",
+        ],
+      },
+      {
+        icon: Layers,
+        palette: "blue",
+        title: "四库各自铺设底面",
+        description: "笔记库、PDF、白板和媒体库各自拥有独立底面，绘制在内容背后；主题背景壁纸退场，装饰强度仍可调整。",
+        items: [
+          "笔记索引簿铺亚麻布面与窗影，PDF 书架用胡桃木背板，白板用带刻度的制图垫，媒体库用暗房底面。",
+          "移除 8 套内置主题的 16 张背景壁纸与图案、悬停纹理生成，主题只保留配色、外壳染色和浮层模糊。",
+          "「背景装饰」仍可选柔和、标准或关闭，分别对应纹理强度 1、0.45、0；关闭后保留纯色底、状态色与导航。",
+          "关闭装饰后不再解析背景图片，浮层毛玻璃与透明材质照常生效。",
+        ],
+      },
+      {
+        icon: NotebookPen,
+        palette: "violet",
+        title: "养成收进同一张书案",
+        description: "手帐、赛季公告板与能力、挑战详情共用书案材质、窗影和纸面，赛季页用测绘图与印章匣收拢能力与往季入口。",
+        items: [
+          "手帐首次打开后常驻，离开时整页置为 inert 并提交修改；书扣、纸纹、墨印与缎带沿用同一套纸面语言。",
+          "赛季公告板宽屏左侧放总结、挑战和作品，右侧放能力测绘图与名册，窄窗顺序堆叠，工具栏可定位能力。",
+          "赛季印章匣取代编年史，按开季年份倒序收纳已结算赛季；旧编年史数据保留，工作区停在编年史时恢复到赛季页。",
+          "任务抽屉改由纸签开合，收起、半开与全开共用同一套录入框、任务行和滚动区。",
+        ],
+      },
+      {
+        icon: BookOpen,
+        palette: "teal",
+        title: "统一笔记与阅读器纸面",
+        description: "笔记编辑与阅读共用固定纸面，白板、PDF 和媒体把材质留在内容背后或外围。",
+        items: [
+          "笔记编辑与阅读共用固定纸面，统一大纲、属性区和查找栏；表格、嵌入与提示块使用内嵌纸面底色。",
+          "白板新增绘图底板、工具托盘、详情面板与空态；PDF 页外增加衬底与页间页码。",
+          "图片、音视频与媒体查看器改用浮动标题、计数和控制条，资源失效共用同一提示。",
+          "正文在窗格中原位淡入，分屏切换焦点不重播；动效按材质区分。",
+        ],
+      },
+      {
+        icon: SlidersHorizontal,
+        palette: "gold",
+        title: "重做控件层次与系统页",
+        description: "按钮、输入、滑杆、分段、菜单和弹窗按纸面、凸起与浮层重新分层，设置、公告和异常文件改用同一纸页版式。",
+        items: [
+          "按钮、输入、滑杆、分段、菜单和弹窗重新划分纸面、凸起、内嵌与浮层层次，按下收起投影；菜单、提示与浮动工具栏保持毛玻璃。",
+          "设置、更新公告与异常文件共用 IndexedPage：窗格达到 760px 显示吸顶目录，更窄时改用工具栏选择器。",
+          "启动与渲染失败提示统一为 WindowNotice，长路径可换行并提供重试。",
+          "主题预览与全局搜索强化分组、命中词与键盘选中态。",
+        ],
+      },
+    ],
+    changes: [
+      "移除 8 套内置主题的 16 张 WebP 背景壁纸，删除主题图案与悬停纹理生成器；主题定义不再接受 fx 块。",
+      "背景装饰持久化键仍为 background_decoration，启动快照只携带档位；标准、柔和、关闭分别对应纹理强度 1、0.45、0。",
+      "侧栏折叠状态按养成、仓库、笔记库三段分别记忆，旧的整体折叠键不再使用；笔记库分支独立折叠。",
+      "模块切换直接提交，不再截取模块快照；窗口快照只用于切换主题。",
+      "编年史页面、年度大事与年度总结入口移除，相关数据保留；旧工作区停在编年史时恢复为赛季页。",
+      "段位徽章改用雕刻印章图像，赛季页木搁板与印章匣投影跟随装饰偏好。",
+      "手帐与月历共用年度预读缓存，锁定后清空预览并丢弃迟到的读取结果。",
+      "文档窗格统一原位淡入；PDF 与白板资料库共用分组标题、拖放定位和可见范围渲染逻辑。",
+      "材质贴图离线生成并随包发布，文档检查同时核对本地 CSS 纹理与字体路径。",
+    ],
+  },
   {
     version: "4.2.0",
     date: "2026-12-28",

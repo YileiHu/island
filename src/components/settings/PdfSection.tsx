@@ -117,6 +117,7 @@ function PdfPreferences() {
       </SettingRow>
       <SettingRow label={t["settings.pdfDefaultZoom"]} description={t["settings.pdfDefaultZoomDesc"]}>
         <Slider
+          ariaLabel={t["settings.pdfDefaultZoom"]}
           value={values.pdf_default_zoom}
           min={10}
           max={200}

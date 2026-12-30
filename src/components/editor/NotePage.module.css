@@ -1,0 +1,47 @@
+/* One stationary leaf under both scrollers. Keep it out of CodeMirror's
+   measured content and out of the journal, which already owns its paper. */
+.page {
+  --paper-dye: var(--accent);
+  display: none;
+}
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .mat {
+    isolation: isolate;
+    overflow: clip;
+    background-color: color-mix(in srgb, rgb(var(--c-base)) 94%, var(--cloth));
+    background-image: var(--paper-light);
+  }
+
+  :global(html:not([data-decoration="off"])) .page {
+    --fiber: .2;
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    width: min(100%, var(--content-width));
+    margin-inline: auto;
+    background-image: var(--paper-light);
+    box-shadow: var(--paper-edge), 1px 0 var(--leaf-edge), 3px 0 var(--stock),
+      4px 0 var(--leaf-edge), 3px 1px 5px var(--contact), 5px 4px 14px var(--cast);
+  }
+
+  /* The double rule of the library index sits outside the heading toggles.
+     Diary tabs retain the softer fold of the journal. */
+  .page::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 4px;
+    width: 4px;
+    border-inline: 1px solid rgb(var(--accent-2-rgb) / calc(.26 * var(--grain)));
+  }
+
+  .page[data-diary] { --paper-dye: var(--accent-2); }
+  .page[data-diary]::after {
+    left: 0;
+    width: 16px;
+    border: none;
+    background: linear-gradient(90deg, var(--contact), transparent 3px, var(--satin) 8px, transparent);
+  }
+}

@@ -10,7 +10,6 @@ import {
   type ThemeDef,
 } from "../shared/themes";
 import { rgbTriplet } from "../shared/themeColor";
-import { FX_VAR_KEYS, renderThemeFx } from "../shared/themeEffects";
 import type { DecorationLevel } from "../shared/models";
 import type { ColorMode } from "../shared/settings";
 import { startupPreferences, useSettings } from "../lib/settings";
@@ -107,22 +106,6 @@ function applyAppearance(appearance: ResolvedAppearance): void {
   root.style.colorScheme = mode;
 }
 
-function applyDecoration({ theme, mode }: ResolvedAppearance, level: DecorationLevel) {
-  const root = document.documentElement;
-  root.dataset.decoration = level;
-  for (const key of FX_VAR_KEYS) root.style.removeProperty(key);
-  const fx = renderThemeFx(theme.fx, theme.accent, mode, level);
-  for (const [key, value] of Object.entries(fx.vars)) root.style.setProperty(key, value);
-  if (fx.pattern) root.dataset.fx = "pattern";
-  else delete root.dataset.fx;
-  if (fx.photo) root.dataset.fxPattern = "photo";
-  else delete root.dataset.fxPattern;
-  if (theme.fx?.hover) root.dataset.themeHover = "on";
-  else delete root.dataset.themeHover;
-  if (theme.fx?.focus) root.dataset.focusFx = "on";
-  else delete root.dataset.focusFx;
-}
-
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const { values, set } = useSettings();
   const changeTheme = useCallback((id: string) => set("theme", id), [set]);
@@ -190,7 +173,7 @@ function ThemeRuntime({ children, themeId, mode, decoration, changeTheme, change
   }, [appearance]);
 
   useLayoutEffect(() => {
-    applyDecoration(appearance, decoration);
+    document.documentElement.dataset.decoration = decoration;
     document.documentElement.dataset.scheme = mode;
     try {
       sessionStorage.setItem("island_appearance", JSON.stringify(startupPalette(appearance, mode, decoration)));
@@ -200,11 +183,11 @@ function ThemeRuntime({ children, themeId, mode, decoration, changeTheme, change
   const transition = useViewTransition();
   const setTheme = useCallback((id: string) => {
     if (!themes.some((t) => t.id === id)) return;
-    transition("theme", () => changeTheme(id));
+    transition(() => changeTheme(id));
   }, [transition, changeTheme]);
 
   const setMode = useCallback((next: ColorMode) => {
-    transition("theme", () => changeMode(next));
+    transition(() => changeMode(next));
   }, [transition, changeMode]);
 
   const theme = appearance.theme;

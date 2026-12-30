@@ -82,10 +82,10 @@ export function addDays(date: Date, days: number): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }
 
-/**
- * Localized month name for a `YYYY-MM` (or `YYYY-MM-DD`) key. The chronicle
- * and diary both group by month, so the label logic lives here.
- */
+// The diary prints both names for all twelve months in one render.
+const monthFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** Localized month name for a `YYYY-MM` (or `YYYY-MM-DD`) key. */
 export function monthLabel(
   value: string,
   lang: "zh" | "en",
@@ -94,7 +94,13 @@ export function monthLabel(
   const match = /^(\d{4})-(\d{2})/.exec(value);
   if (!match) return value;
   const date = new Date(Number(match[1]), Number(match[2]) - 1, 1);
-  return date.toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US", { month: style });
+  const key = lang + style;
+  let format = monthFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en-US", { month: style });
+    monthFormats.set(key, format);
+  }
+  return format.format(date);
 }
 
 /**

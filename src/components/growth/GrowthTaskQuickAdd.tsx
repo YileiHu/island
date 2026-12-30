@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { CornerDownLeft, Link2, Plus } from "lucide-react";
 import Button from "../Button";
 import Collapse from "../Collapse";
@@ -24,7 +24,8 @@ interface Draft {
 }
 
 interface Props {
-  children: ReactNode;
+  date: string;
+  filtered: boolean;
   domains: GrowthDomain[];
   capabilities: GrowthCapability[];
   onNewTask: (defaults?: GrowthTaskDefaults) => void;
@@ -62,23 +63,16 @@ function useEntry({ capabilities, domains, onNewTask, onChanged }: Props) {
   return { draft, setDraft, busy, groups, submit, onNewTask, clear };
 }
 
-const Entry = createContext<ReturnType<typeof useEntry> | null>(null);
-
 // The back wire disappears just as it meets the top of the slip.
 const clipWire = "M2 7V6a5.5 5.5 0 0 1 11 0v17a4 4 0 0 1-8 0V10a2.5 2.5 0 0 1 5 0v10";
 
-// Keep edits local to the entry controls so typing doesn't rerender the lists or diary.
-export function GrowthTaskEntryProvider(props: Props) {
-  const entry = useEntry(props);
-  return <Entry.Provider value={entry}>{props.children}</Entry.Provider>;
-}
-
-export default function GrowthTaskQuickAdd({
-  date, details = false, filtered = false,
-}: { date: string; details?: boolean; filtered?: boolean }) {
+// A single slip survives both modes and every drawer width. Keep edits
+// here so typing does not render the list or recalculate the month.
+export default memo(function GrowthTaskQuickAdd(props: Props) {
+  const { date, filtered } = props;
   const { t } = useT();
   const { quickCapture, setQuickCapture } = useGrowth();
-  const { draft, setDraft, busy, groups, submit, onNewTask, clear } = useContext(Entry)!;
+  const { draft, setDraft, busy, groups, submit, onNewTask, clear } = useEntry(props);
   const input = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
   const value = draft ?? { title: "", date, capabilityId: "" };
@@ -91,7 +85,7 @@ export default function GrowthTaskQuickAdd({
     : t["growth.tasks.quickAdd"];
   const hasTitle = !!value.title.trim();
   // Keep an explicit date or link visible even when switching to another day or view.
-  const showDetails = (details && (focused || hasTitle)) || value.date !== date || !!value.capabilityId;
+  const showDetails = focused || hasTitle || value.date !== date || !!value.capabilityId;
   const choose = (patch: Partial<Draft>) => {
     update(patch);
     input.current?.focus();
@@ -195,4 +189,4 @@ export default function GrowthTaskQuickAdd({
       </Button>
     </div>
   );
-}
+});

@@ -1,0 +1,39 @@
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 28px;
+}
+
+@container (width >= 840px) {
+  .columns { grid-template-columns: minmax(0, 1fr) clamp(300px, 32%, 400px); }
+}
+
+/* The disclosure and scroll area stay inside SectionCard. Only the paper
+   and the short length of folded cloth at its edge sit behind the controls. */
+.slip {
+  position: relative;
+  --fiber: .28;
+  --content-card-bg: var(--stock);
+}
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .slip {
+    border-radius: 3px;
+    border-color: transparent;
+    background-image: var(--paper-light);
+    box-shadow: var(--paper-shadow);
+  }
+
+  :global(html:not([data-decoration="off"])) .slip::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: 9px auto auto -1px;
+    width: 6px;
+    height: 26px;
+    border-radius: 0 2px 2px 0;
+    background: var(--cloth-weave), var(--cover-light), var(--metal);
+    box-shadow: inset 1px 1px var(--thread), 1px 1px 2px var(--contact);
+  }
+}

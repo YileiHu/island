@@ -1,13 +1,11 @@
-import { preloadOnHover } from "../lib/documentPreload";
-import { useCallback, useLayoutEffect, useRef, useState, useMemo, type ReactNode } from "react";
-import DataIssueIndicator, { IssueDot } from "./DataIssueIndicator";
+import { useCallback, useLayoutEffect, useRef, useState, useMemo, type ComponentProps, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { noteIndexTarget, visibleLibraryHits } from "../lib/libraryDropTargets";
 import { sortableInsertion } from "../lib/sortableInsertion";
 import DragPreview from "./DragPreview";
 import EmptyState from "./EmptyState";
-import { FileText } from "lucide-react";
-import { noteDocId } from "../lib/workspace/types";
-import OpenDocumentBadge from "./OpenDocumentBadge";
-import ItemRow from "./ItemRow";
+import type ItemRow from "./ItemRow";
+import SectionAddButton from "./SectionAddButton";
 import SectionCard from "./SectionCard";
 import { useT } from "../i18n";
 import {
@@ -15,8 +13,10 @@ import {
   DragOverlay,
   closestCenter,
   PointerSensor,
+  useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragStartEvent,
   type DragEndEvent,
 } from "@dnd-kit/core";
@@ -32,17 +32,17 @@ import { DROP_TARGET_INSET_CLASSES } from "./SelectionCheck";
 import { useDragClickGuard } from "../lib/useDragClickGuard";
 import type { CatalogIssue, NoteRef } from "../shared/models";
 
-const EMPTY_SELECTION: ReadonlySet<string> = new Set();
-
 export interface NoteInfo extends NoteRef {
-  kind?: "note" | "canvas";
   relPath: string;
+  ordinal: number;
+  modifiedAt?: string | null;
   missing: boolean;
   reason?: CatalogIssue | "incomplete";
-  documentId?: string;
-  leading?: ReactNode;
-  meta?: ReactNode;
 }
+
+type RenderNote = (
+  note: NoteInfo, groupId: string | null, bindings: Omit<ComponentProps<typeof ItemRow>, "title">,
+) => ReactNode;
 
 interface GroupView {
   id: string;
@@ -52,9 +52,11 @@ interface GroupView {
 }
 
 interface Props {
-  title?: string;
+  indexTabs?: ReactNode;
+  renderNote: RenderNote;
+  scrollClassName: string;
   groups: GroupView[];
-  revealGroup?: { id: string | null } | null;
+  revealGroup?: { id: string } | null;
   ungroupedNotes: NoteInfo[];
   collapsedGroups: Set<string>;
   ungroupedCollapsed: boolean;
@@ -63,17 +65,10 @@ interface Props {
   onGroupContextMenu: (e: React.MouseEvent, groupId: string) => void;
   onReorderGroups: (fromIndex: number, toIndex: number) => void;
   onMoveNote: (noteRelPath: string, fromGroupId: string | null, toGroupId: string | null, toIndex?: number) => void;
-  onRemoveNote: (noteRelPath: string, groupId: string | null) => void;
   onReorderNotes: (groupId: string | null, fromIndex: number, toIndex: number) => void;
-  onNoteContextMenu: (e: React.MouseEvent, note: NoteInfo, groupId: string | null) => void;
-  onOpenNote: (note: NoteInfo) => void;
-  emptyGroupText?: string;
-  /** Scroll container ref, so the owning list can bind Ctrl/Cmd+A and focus it. */
-  disableDrag?: boolean;
-  scrollRef?: React.RefObject<HTMLDivElement | null>;
-  selecting?: boolean;
-  selectedKeys?: ReadonlySet<string>;
-  onToggleItem?: (relPath: string, event: React.MouseEvent<HTMLDivElement>) => void;
+  onCreateNote: (groupId?: string) => void;
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+  selectedKeys: ReadonlySet<string>;
 }
 
 // Returns the group containing the note, null for ungrouped, undefined when absent
@@ -90,182 +85,128 @@ function makeNoteId(relPath: string) { return `note-${relPath}`; }
 function parseGroupId(dndId: string) { return dndId.startsWith("group-") ? dndId.slice(6) : null; }
 function parseNoteRelPath(dndId: string) { return dndId.startsWith("note-") ? dndId.slice(5) : null; }
 
-// ---- Sortable Group Card ----
+const UNGROUPED = "ungrouped";
 
-function SortableGroupCard({
-  group,
-  headerRef,
-  collapsed,
-  color,
-  isOverlay,
-  emptyText,
-  selecting,
-  selectedKeys,
-  onToggle,
-  onGroupContextMenu,
-  onNoteContextMenu,
-  onOpenNote,
-  onToggleItem,
-}: {
-  group: GroupView;
+// Only actual group cards take part in a group sort. A note can land on
+// another row or in the free space of a card, including an empty one.
+const collectionCollision: CollisionDetection = (args) => {
+  if (parseGroupId(String(args.active.id))) {
+    return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter(
+      container => parseGroupId(String(container.id)) !== null,
+    ) });
+  }
+  const hits = visibleLibraryHits(args);
+  const row = hits.find(hit => parseNoteRelPath(String(hit.id)) !== null);
+  return row ? [row] : hits;
+};
+
+function NoteRows({ notes, groupId, collapsed, selectedKeys, renderNote }: {
+  notes: NoteInfo[];
+  groupId: string | null;
+  collapsed: boolean;
+} & Pick<Props, "selectedKeys" | "renderNote">) {
+  const { t } = useT();
+  const ids = useMemo(() => notes.map(note => makeNoteId(note.relPath)), [notes]);
+  const keys = useMemo(() => notes.map(note => note.missing ? undefined : note.relPath), [notes]);
+  if (!notes.length) return <EmptyState size="card" text={t["collections.dropNotesHere"]} />;
+  return (
+    <SortableContext items={ids} disabled={collapsed} strategy={verticalListSortingStrategy}>
+      {notes.map((note, index) => (
+        <SortableNoteRow key={note.relPath} note={note} groupId={groupId} renderNote={renderNote}
+          selectionEdge={selectionEdgeAt(keys, index, selectedKeys) ?? undefined} />
+      ))}
+    </SortableContext>
+  );
+}
+
+interface DividerProps {
   headerRef?: (node: HTMLDivElement | null) => void;
   collapsed: boolean;
-  color: PaletteColor;
-  isOverlay?: boolean;
-  emptyText: string;
-  selecting?: boolean;
-  selectedKeys?: ReadonlySet<string>;
   onToggle: () => void;
-  onGroupContextMenu: (e: React.MouseEvent, groupId: string) => void;
-  onNoteContextMenu: (e: React.MouseEvent, note: NoteInfo, groupId: string | null) => void;
-  onOpenNote: (note: NoteInfo) => void;
-  onToggleItem?: (relPath: string, event: React.MouseEvent<HTMLDivElement>) => void;
-}) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-    isOver,
-    active,
-    activeIndex,
-    overIndex,
-  } = useSortable({ id: makeGroupId(group.id) });
+  onAdd: () => void;
+  children: ReactNode;
+}
 
-  const clickGuard = useDragClickGuard(isDragging);
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.4 : 1,
-  };
-
-  const noteIds = useMemo(() => group.notes.map((n) => makeNoteId(n.relPath)), [group.notes]);
-  const noteKeys = useMemo(() => group.notes.map((note) => note.relPath), [group.notes]);
-  const selection = selectedKeys ?? EMPTY_SELECTION;
-
+function UngroupedCard({ count, headerRef, collapsed, onToggle, onAdd, children }: DividerProps & { count: number }) {
+  const { t } = useT();
+  const { isOver, setNodeRef } = useDroppable({ id: UNGROUPED });
   return (
     <SectionCard
       cardRef={setNodeRef}
       headerRef={headerRef}
-      style={style}
-      className={`mb-4 ${isOver && !isDragging && active
-        ? parseNoteRelPath(String(active.id))
-          ? DROP_TARGET_INSET_CLASSES
-          : sortableInsertion(activeIndex, overIndex)
-        : ""}`}
-      overlay={isOverlay}
+      className={isOver ? DROP_TARGET_INSET_CLASSES : ""}
+      title={t["collections.ungrouped"]}
+      count={count}
+      collapsed={count > 0 && collapsed}
+      onToggle={count ? onToggle : undefined}
+      headerActions={count > 0 && <SectionAddButton label={t["vault.newNote"]} onClick={onAdd} />}
+      bodyClassName="py-1"
+    >
+      {children}
+    </SectionCard>
+  );
+}
+
+function SortableGroupCard({
+  group, headerRef, collapsed, onToggle, onAdd, onGroupContextMenu, children,
+}: DividerProps & Pick<Props, "onGroupContextMenu"> & { group: GroupView }) {
+  const { t } = useT();
+  const { listeners, setNodeRef, transform, transition, isDragging, isOver, active, activeIndex, overIndex } =
+    useSortable({ id: makeGroupId(group.id) });
+  const clickGuard = useDragClickGuard(isDragging);
+  const color = resolveTagColor(group.name, group.color);
+  return (
+    <SectionCard
+      cardRef={setNodeRef}
+      headerRef={headerRef}
+      style={{
+        "--divider-dye": color.bar,
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.4 : 1,
+      } as React.CSSProperties}
+      className={isOver && !isDragging && active
+        ? parseNoteRelPath(String(active.id)) ? DROP_TARGET_INSET_CLASSES : sortableInsertion(activeIndex, overIndex)
+        : ""}
       tintColor={color}
       title={group.name}
       count={group.notes.length}
       collapsed={collapsed}
       onToggle={onToggle}
-      headerClickToggles={false}
-      headerProps={{ ...attributes, ...listeners, ...clickGuard }}
-      onHeaderContextMenu={(event) => onGroupContextMenu(event, group.id)}
-      bodyClassName="p-3"
+      headerProps={{ ...listeners, ...clickGuard }}
+      headerActions={
+        <span onPointerDown={event => event.stopPropagation()}>
+          <SectionAddButton label={t["vault.newNote"]} onClick={onAdd} />
+        </span>
+      }
+      onHeaderContextMenu={event => onGroupContextMenu(event, group.id)}
+      bodyClassName="py-1"
     >
-      {group.notes.length === 0 ? (
-        <p className="text-caption text-faint text-center py-3">
-          {emptyText}
-        </p>
-      ) : (
-        <SortableContext items={noteIds} strategy={verticalListSortingStrategy}>
-          {group.notes.map((note, index) => (
-            <SortableNoteRow
-              key={note.relPath}
-              note={note}
-              groupId={group.id}
-              selecting={selecting}
-              selected={selection.has(note.relPath)}
-              selectionEdge={selectionEdgeAt(noteKeys, index, selection) ?? undefined}
-              onNoteContextMenu={onNoteContextMenu}
-              onOpenNote={onOpenNote}
-              onToggleItem={onToggleItem}
-            />
-          ))}
-        </SortableContext>
-      )}
+      {children}
     </SectionCard>
   );
 }
 
-// ---- Sortable Note Row ----
-
-function SortableNoteRow({
-  note,
-  groupId,
-  selecting = false,
-  selected = false,
-  selectionEdge,
-  onNoteContextMenu,
-  onOpenNote,
-  onToggleItem,
-}: {
+// Only the sortable bindings differ from an entry in the virtual index.
+function SortableNoteRow({ note, groupId, selectionEdge, renderNote }: {
   note: NoteInfo;
   groupId: string | null;
-  selecting?: boolean;
-  selected?: boolean;
   selectionEdge?: SelectionEdge;
-  onNoteContextMenu: (e: React.MouseEvent, note: NoteInfo, groupId: string | null) => void;
-  onOpenNote: (note: NoteInfo) => void;
-  onToggleItem?: (relPath: string, event: React.MouseEvent<HTMLDivElement>) => void;
+  renderNote: RenderNote;
 }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-    isOver,
-    activeIndex,
-    overIndex,
-    active,
-  } = useSortable({ id: makeNoteId(note.relPath), disabled: note.missing });
-  const insertion = isOver && !isDragging && active && parseNoteRelPath(String(active.id))
-    ? sortableInsertion(activeIndex, overIndex)
-    : "";
-
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver, activeIndex, overIndex, active } =
+    useSortable({ id: makeNoteId(note.relPath), disabled: note.missing ? { draggable: true, droppable: true } : undefined });
   const clickGuard = useDragClickGuard(isDragging);
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.4 : 1,
-  };
-
-  return (
-    <ItemRow
-      rowRef={setNodeRef}
-      style={style}
-      {...attributes}
-      {...listeners}
-      {...clickGuard}
-      {...preloadOnHover(selecting || note.missing ? null : { kind: note.kind ?? "note", path: note.path })}
-      selected={selected}
-      selectable={selecting && !note.missing}
-      checked={selected}
-      selectionEdge={selectionEdge}
-      className={insertion}
-      leading={note.leading}
-      trailing={!note.missing && <OpenDocumentBadge id={note.documentId ?? noteDocId(note.path)} />}
-      meta={note.missing ? <DataIssueIndicator reason={note.reason??"missing"} /> : note.meta}
-      tooltip={note.relPath}
-      onPrimaryClick={(event) => {
-        if (selecting && !note.missing) onToggleItem?.(note.relPath, event as React.MouseEvent<HTMLDivElement>);
-        else onOpenNote(note);
-      }}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        onNoteContextMenu(event, note, groupId);
-      }}
-      title={note.missing ? <span className="flex min-w-0 items-center gap-1.5"><IssueDot /><span className="truncate">{note.title}</span></span> : note.title}
-    />
-  );
+  return renderNote(note, groupId, {
+    rowRef: setNodeRef,
+    ...(!note.missing && attributes),
+    ...listeners,
+    ...clickGuard,
+    style: { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 },
+    className: isOver && !isDragging && active && parseNoteRelPath(String(active.id))
+      ? sortableInsertion(activeIndex, overIndex) : "",
+    selectionEdge,
+  });
 }
 
 // ---- Drag Overlay Note ----
@@ -289,44 +230,23 @@ function DragOverlayGroup({ group, color }: { group: GroupView; color: PaletteCo
 // ---- Main Component ----
 
 export default function CollectionDetail({
-  title,
-  groups,
-  revealGroup,
-  ungroupedNotes,
-  collapsedGroups,
-  ungroupedCollapsed,
-  onToggleGroup,
-  onToggleUngrouped,
-  onGroupContextMenu,
-  onReorderGroups,
-  onMoveNote,
-  onRemoveNote,
-  onReorderNotes,
-  onNoteContextMenu,
-  onOpenNote,
-  emptyGroupText,
-  scrollRef,
-  disableDrag = false,
-  selecting = false,
-  selectedKeys,
-  onToggleItem,
+  indexTabs, renderNote, scrollClassName, groups, revealGroup, ungroupedNotes, collapsedGroups,
+  ungroupedCollapsed, onToggleGroup, onToggleUngrouped, onGroupContextMenu, onReorderGroups,
+  onMoveNote, onReorderNotes, onCreateNote, scrollRef, selectedKeys,
 }: Props) {
-  const { t } = useT();
   const destination = useRef<HTMLDivElement | null>(null);
   const setDestination = useCallback((node: HTMLDivElement | null) => { destination.current = node; }, []);
   const revealed = useRef<typeof revealGroup>(null);
   useLayoutEffect(() => {
     if (!revealGroup || revealed.current === revealGroup) return;
     revealed.current = revealGroup;
-    if (revealGroup.id === null) {
-      scrollRef?.current?.scrollTo({ top: 0 });
-      return;
-    }
     const header = destination.current;
     if (!header) return;
+    header.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus({ preventScroll: true });
     header.scrollIntoView({ block: "start" });
     if (!collapsedGroups.has(revealGroup.id)) return;
-    onToggleGroup(revealGroup.id);
+    if (revealGroup.id) onToggleGroup(revealGroup.id);
+    else onToggleUngrouped();
     // A collapsed last card has too little scroll range until the grid opens.
     requestAnimationFrame(() => {
       const transitions = header.parentElement?.getAnimations({ subtree: true })
@@ -335,9 +255,8 @@ export default function CollectionDetail({
         if (destination.current === header && revealed.current === revealGroup) header.scrollIntoView({ block: "start" });
       });
     });
-  }, [revealGroup, collapsedGroups, onToggleGroup, scrollRef]);
+  }, [revealGroup, collapsedGroups, onToggleGroup, onToggleUngrouped]);
 
-  const emptyText = emptyGroupText ?? t["collections.dropNotesHere"];
   const [activeDrag, setActiveDrag] = useState<{ type: "group"; group: GroupView; color: PaletteColor } | { type: "note"; note: NoteInfo } | null>(null);
 
   const sensors = useSensors(
@@ -345,10 +264,6 @@ export default function CollectionDetail({
   );
 
   const groupIds = useMemo(() => groups.map((g) => makeGroupId(g.id)), [groups]);
-  const ungroupedIds = useMemo(() => ungroupedNotes.map((n) => makeNoteId(n.relPath)), [ungroupedNotes]);
-  const ungroupedKeys = useMemo(() => ungroupedNotes.map((note) => note.relPath), [ungroupedNotes]);
-  const selection = selectedKeys ?? EMPTY_SELECTION;
-
   const handleDragStart = (event: DragStartEvent) => {
     const { active } = event;
     const gid = parseGroupId(active.id as string);
@@ -396,10 +311,15 @@ export default function CollectionDetail({
     const fromGroupId = findNoteGroupId(activeRelPath, groups, ungroupedNotes);
     if (fromGroupId === undefined) return;
 
-    const overGroupId = parseGroupId(over.id as string);
+    const overGroupId = noteIndexTarget(over) ?? parseGroupId(over.id as string);
     const overRelPath = parseNoteRelPath(over.id as string);
 
-    if (overGroupId) {
+    if (over.id === UNGROUPED || overGroupId === "") {
+      if (fromGroupId !== null) {
+        onMoveNote(activeRelPath, fromGroupId, null);
+        if (ungroupedCollapsed && !ungroupedNotes.length) onToggleUngrouped();
+      }
+    } else if (overGroupId) {
       // Dropped on a group card — move to that group
       if (fromGroupId !== overGroupId) {
         onMoveNote(activeRelPath, fromGroupId, overGroupId);
@@ -429,91 +349,64 @@ export default function CollectionDetail({
     }
   };
 
-  const totalNotes = ungroupedNotes.length + groups.reduce((s, g) => s + g.notes.length, 0);
-  if (totalNotes === 0 && groups.length === 0) {
-    return (
-      <div className="flex h-full flex-col">
-        <EmptyState
-          size="module"
-          fill
-          icon={<FileText size={32} className="text-faint" />}
-          title={title}
-          description={t["collections.noNotes"]}
-        />
-      </div>
-    );
-  }
-
+  const rootRows = (
+    <NoteRows notes={ungroupedNotes} groupId={null} collapsed={ungroupedCollapsed}
+      selectedKeys={selectedKeys} renderNote={renderNote} />
+  );
   return (
     <DndContext
-      sensors={disableDrag ? [] : sensors}
-      collisionDetection={closestCenter}
+      sensors={sensors}
+      collisionDetection={collectionCollision}
       onDragStart={handleDragStart}
-      onDragEnd={disableDrag ? undefined : handleDragEnd}
+      onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveDrag(null)}
     >
-      <div ref={scrollRef} tabIndex={-1} className={`flex-1 overflow-y-auto px-[clamp(16px,3%,44px)] py-6 focus:outline-none [scrollbar-gutter:stable] ${selecting ? "!pb-16 scroll-pb-16" : ""}`}>
-        <div className="mx-auto max-w-6xl">
-          {/* Group cards */}
-          <SortableContext items={groupIds} strategy={verticalListSortingStrategy}>
-            {groups.map((group) => (
-              <SortableGroupCard
-                key={group.id}
-                headerRef={revealGroup?.id === group.id ? setDestination : undefined}
-                group={group}
-                collapsed={collapsedGroups.has(group.id)}
-                color={resolveTagColor(group.name, group.color)}
-                emptyText={emptyText}
-                selecting={selecting}
-                selectedKeys={selectedKeys}
-                onToggle={() => onToggleGroup(group.id)}
-                onGroupContextMenu={onGroupContextMenu}
-                onNoteContextMenu={onNoteContextMenu}
-                onOpenNote={onOpenNote}
-                onToggleItem={onToggleItem}
-              />
-            ))}
-          </SortableContext>
+      {indexTabs}
+      <div ref={scrollRef} data-drop-viewport="" tabIndex={-1} className={scrollClassName}>
+        {!groups.length ? rootRows : (
+          <div data-note-groups={activeDrag ? "dragging" : "idle"}>
+            <SortableContext items={groupIds} strategy={verticalListSortingStrategy}>
+              {groups.map(group => (
+                <SortableGroupCard
+                  key={group.id}
+                  headerRef={revealGroup?.id === group.id ? setDestination : undefined}
+                  group={group}
+                  collapsed={collapsedGroups.has(group.id)}
+                  onToggle={() => onToggleGroup(group.id)}
+                  onAdd={() => onCreateNote(group.id)}
+                  onGroupContextMenu={onGroupContextMenu}
+                >
+                  <NoteRows notes={group.notes} groupId={group.id} collapsed={collapsedGroups.has(group.id)}
+                    selectedKeys={selectedKeys} renderNote={renderNote} />
+                </SortableGroupCard>
+              ))}
+            </SortableContext>
 
-          {/* Ungrouped card */}
-          {ungroupedNotes.length > 0 && (
-            <SectionCard
-              className="mb-4"
-              title={t["collections.ungrouped"]}
-              count={ungroupedNotes.length}
-              collapsed={ungroupedCollapsed}
-              onToggle={onToggleUngrouped}
-              headerClickToggles={false}
-              bodyClassName="p-3"
-            >
-              <SortableContext items={ungroupedIds} strategy={verticalListSortingStrategy}>
-                {ungroupedNotes.map((note, index) => (
-                  <SortableNoteRow
-                    key={note.relPath}
-                    note={note}
-                    groupId={null}
-                    selecting={selecting}
-                    selected={selection.has(note.relPath)}
-                    selectionEdge={selectionEdgeAt(ungroupedKeys, index, selection) ?? undefined}
-                    onNoteContextMenu={onNoteContextMenu}
-                    onOpenNote={onOpenNote}
-                    onToggleItem={onToggleItem}
-                  />
-                ))}
-              </SortableContext>
-            </SectionCard>
-          )}
-        </div>
+            {(ungroupedNotes.length > 0 || activeDrag?.type === "note") && (
+              <UngroupedCard
+                count={ungroupedNotes.length}
+                headerRef={revealGroup?.id === "" ? setDestination : undefined}
+                collapsed={ungroupedCollapsed}
+                onToggle={onToggleUngrouped}
+                onAdd={() => onCreateNote()}
+              >
+                {rootRows}
+              </UngroupedCard>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Drag overlay */}
-      <DragOverlay dropAnimation={null}>
-        {activeDrag?.type === "note" ? (
-          <DragOverlayNote note={activeDrag.note} />
-        ) : activeDrag?.type === "group" ? (
-          <DragOverlayGroup group={activeDrag.group} color={activeDrag.color} />
-        ) : null}
-      </DragOverlay>
+      {createPortal(
+        <DragOverlay dropAnimation={null}>
+          {activeDrag?.type === "note" ? (
+            <DragOverlayNote note={activeDrag.note} />
+          ) : activeDrag?.type === "group" ? (
+            <DragOverlayGroup group={activeDrag.group} color={activeDrag.color} />
+          ) : null}
+        </DragOverlay>,
+        document.body,
+      )}
     </DndContext>
   );
 }

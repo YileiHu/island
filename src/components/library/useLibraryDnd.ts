@@ -5,7 +5,6 @@ import { useCallback, useState } from "react";
 import {
   PointerSensor,
   closestCenter,
-  pointerWithin,
   useSensor,
   useSensors,
   type CollisionDetection,
@@ -13,6 +12,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { useT } from "../../i18n";
+import { noteIndexTarget, visibleLibraryHits } from "../../lib/libraryDropTargets";
 import { useToast } from "../../lib/toast";
 import type { GalleryCategory, PdfDocument } from "../../shared/models";
 import type { CollectionData } from "../collectionTypes";
@@ -51,12 +51,15 @@ export function useLibraryDnd({ gallery, note, pdfDocuments, pdfCols }: Params) 
 
   const collisionDetection = useCallback<CollisionDetection>((args) => {
     const kind = args.active.data.current?.kind;
-    if(kind==="canvas-file" || kind==="pdf-doc") {
-      const target=kind==="canvas-file"?"canvas-target":"pdf-target";
-      return pointerWithin({...args,droppableContainers:args.droppableContainers.filter(x=>
-        x.data.current?.kind===target || (kind==="pdf-doc" && x.data.current?.kind==="pdf-collection"))});
+    if (kind === "note" || kind === "canvas-file" || kind === "pdf-doc") {
+      const target = kind === "canvas-file" ? "canvas-target" : "pdf-target";
+      const collection = kind === "canvas-file" ? "canvas-collection" : "pdf-collection";
+      return kind === "note" ? visibleLibraryHits(args) : visibleLibraryHits({
+        ...args,
+        droppableContainers: args.droppableContainers.filter(({ data }) =>
+          data.current?.kind === target || data.current?.kind === collection),
+      });
     }
-    if(kind==="note")return pointerWithin(args);
     return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter(
       container => container.data.current?.kind === kind,
     ) });
@@ -97,9 +100,10 @@ export function useLibraryDnd({ gallery, note, pdfDocuments, pdfCols }: Params) 
     const overId = String(over.id);
 
     if (data?.kind === "note") {
-      if (!overId.startsWith("coll-")) return;
+      const collectionId = noteIndexTarget(over) ?? (overId.startsWith("coll-") ? overId.slice(5) : null);
+      if (!collectionId) return;
       const paths = Array.isArray(data.paths) ? data.paths as string[] : [];
-      if (paths.length > 0) note.handleMoveNotesToCollection(overId.slice(5), paths);
+      if (paths.length > 0) note.handleMoveNotesToCollection(collectionId, paths);
       return;
     }
     if (data?.kind === "collection") {
@@ -113,7 +117,7 @@ export function useLibraryDnd({ gallery, note, pdfDocuments, pdfCols }: Params) 
       const board=data.kind==="canvas-file";
       const source=board?canvas:pdf;
       const relative=board?data.relative:data.relPath;
-      const node=over.data.current?.node??(overId.startsWith("pdfcoll-")?overId.slice(8):undefined);
+      const node=over.data.current?.node;
       if(!source || !node || !relative || !source.nodes.some(x=>x.id===node))return;
       void window.desktop.catalogList({repoId:source.repoId,relative}).then(async page=>{
         const row=page.rows[0];

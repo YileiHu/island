@@ -1,7 +1,7 @@
 import type { DiaryEntrySummary } from "../shared/models";
 import { monthGridDays } from "./taskDates";
 
-/** Use the same ink scale on the chronicle, the month and its miniature.
+/** Use the same ink scale on the month and its miniature.
  * A single exceptionally long entry should not flatten the rest of the year. */
 export function diaryHeatColor(chars: number | null, maxChars: number): string {
   const ratio = maxChars > 0 ? Math.sqrt((chars ?? 0) / maxChars) : 0;

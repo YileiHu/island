@@ -14,6 +14,7 @@ import type {
   ResourceStat,
   FileObjectLocation,
   ObjectTarget,
+  RelationPart,
   RelationResult,
   LocalFileObjectRef,
   PortableFileObjectRef,
@@ -140,14 +141,14 @@ const api = {
   openUrl: (url: string) => ipcRenderer.invoke("shell:open-url", url),
 
   // Vault notes
-  getNoteList: (repoId: string) => ipcRenderer.invoke("vault:list-brief", repoId) as Promise<NoteBrief[]>,
-  onRelationsChanged: (callback: () => void) => {
-    const handler = () => callback();
+  getNoteList: (repoId: string, limit?: number) => ipcRenderer.invoke("vault:list-brief", repoId, limit) as Promise<NoteBrief[]>,
+  onRelationsChanged: (callback: (manualOnly: boolean) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, manualOnly: boolean) => callback(manualOnly);
     ipcRenderer.on("objects:relations-changed", handler);
     return () => { ipcRenderer.removeListener("objects:relations-changed", handler); };
   },
-  objectRelations: (target: ObjectTarget, rebuild: boolean) =>
-    ipcRenderer.invoke("objects:relations", target, rebuild) as Promise<RelationResult>,
+  objectRelations: (target: ObjectTarget, part: RelationPart, rebuild: boolean) =>
+    ipcRenderer.invoke("objects:relations", target, part, rebuild) as Promise<RelationResult>,
   relateObjects: (a: string, b: string, remove: boolean) =>
     ipcRenderer.invoke("objects:relate", a, b, remove) as Promise<number>,
   copyObjectLink: (location: FileObjectLocation, ref?: LocalFileObjectRef) =>

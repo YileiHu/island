@@ -1,8 +1,6 @@
 import {
   NotebookPen,
-  Radar,
   Route,
-  ScrollText,
   type LucideIcon,
 } from "lucide-react";
 import type { Translation } from "../i18n/zh";
@@ -17,7 +15,5 @@ export const GROWTH_VIEW_META: Record<
   { icon: LucideIcon; labelKey: keyof Translation }
 > = {
   today: { icon: NotebookPen, labelKey: "growth.view.today" },
-  capabilities: { icon: Radar, labelKey: "growth.view.capabilities" },
   challenges: { icon: Route, labelKey: "growth.view.challenges" },
-  chronicle: { icon: ScrollText, labelKey: "growth.view.chronicle" },
 };

@@ -33,7 +33,7 @@ function Panel({ title, tools, children }: { title: string; tools?: ReactNode; c
   );
 }
 
-function Lighthouse() {
+function StartupChart() {
   const { t, copy } = useCopy();
   const [run, setRun] = useState(0);
   return (
@@ -42,8 +42,8 @@ function Lighthouse() {
         <RotateCcw size={13} />{copy.replay}
       </Button>
     }>
-      <div key={run} className={`flex min-h-64 flex-1 flex-col items-center justify-center bg-base px-6 pb-5 ${run ? "demo-splash-replay" : ""}`}>
-        <SplashScreen tagline={t["splash.tagline"]} />
+      <div key={run} className={`relative min-h-64 flex-1 bg-base ${run ? "demo-splash-replay" : ""}`}>
+        <SplashScreen brand={t["nav.brand"]} tagline={t["splash.tagline"]} />
       </div>
     </Panel>
   );
@@ -198,7 +198,7 @@ export default function LoadingPreview() {
         </Button>
       </div>
       <div className="grid gap-4 lg:grid-cols-[2fr_3fr]">
-        <Lighthouse />
+        <StartupChart />
         <TideStudio />
       </div>
       <div className="grid gap-4 md:grid-cols-3">

@@ -41,18 +41,15 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   },
   ref,
 ) {
-  const danger = variant === "danger" || variant === "ghost-danger";
   const plain = variant === "plain";
-  const plainAction = plain || variant === "primary" || variant === "soft" || variant === "danger";
   const selected = active && variant === "ghost";
   const classes = [
-    'inline-flex items-center justify-center transition-[color,background-color,border-color,box-shadow,transform] duration-fast flex-shrink-0 active:duration-press disabled:opacity-40 disabled:cursor-not-allowed',
-    !plain && "motion-safe:enabled:active:scale-[0.98]",
+    'inline-flex items-center justify-center transition-[color,background-color,border-color,box-shadow,transform,translate] duration-fast flex-shrink-0 active:duration-press disabled:opacity-40 disabled:cursor-not-allowed',
+    !plain && "motion-safe:enabled:active:[translate:0_1px]",
     SIZE_CLASSES[size],
     VARIANT_CLASSES[variant],
-    !plainAction && "theme-hover",
-    danger && !plainAction && "theme-hover-danger",
-    selected && "theme-active theme-hover-accent",
+    variant === "ghost-danger" && "theme-hover-danger",
+    selected && "theme-active",
     className,
   ].filter(Boolean).join(' ');
 

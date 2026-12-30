@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ListTree } from "lucide-react";
 import { useT } from "../../i18n";
 import { useSettings } from "../../lib/settings";
 import Button from "../Button";
+import DiamondRule from "../DiamondRule";
 
 export interface OutlineItem {
   id: string;
@@ -12,50 +13,41 @@ export interface OutlineItem {
 
 const COLLAPSED_KEY = "ui_outline_collapsed";
 
-// Card geometry, mirrored from the classes below. The outline floats in the
-// page's left gutter with no panel behind it, so it can only be shown while
-// the gutter is genuinely wide enough to hold it beside the text column.
+// Measure against the text as before. Inside that space the note outline
+// can give up a little width to keep clear of the paper edge.
 const CARD_WIDTH = 208; // w-52
 const CARD_INSET = 12; // left-3
-const MIN_GAP = 10; // breathing room between the card and the text column
+const MIN_GAP = 10;
 const HYSTERESIS = 24; // px of slack so a slow resize doesn't flicker
 
-// Whatever actually holds the text: the reading view's rendered markdown, the
-// editor's content box, or a PDF page (whose width follows the zoom level, so
-// it cannot be derived from the content-width setting).
-const CONTENT_SELECTOR = ".markdown-preview, .cm-content, [data-pdf-page]";
+const CONTENT_SELECTOR = ".markdown-preview, .cm-content";
 
-// Hierarchy through type scale, color tier and spacing only — indentation is
-// the sole horizontal cue, so narrow cards keep as much text width as possible.
-// No row carries a background: the card has no panel, and a filled row would
-// put the panel back one row at a time.
+// The location tick stays in the same column at every heading depth.
 function outlineItemClass(level: number, active: boolean): string {
-  const base = "pointer-events-auto block w-full text-left pr-1.5 rounded-chip truncate transition-colors";
+  const base = "block w-full text-left pr-1.5 rounded-chip truncate transition-colors focus-visible:outline-accent focus-visible:-outline-offset-2";
   const typography = level === 1 ? "mt-1.5 first:mt-0 py-[5px] text-control font-semibold"
     : level === 2 ? "py-1 text-caption font-medium" : "py-[3px] text-caption";
-  const color = active ? "text-[var(--accent-text)]"
-    : level === 1 ? "text-primary hover:opacity-75"
+  const color = active ? "active-bar text-[var(--accent-text)]"
+    : level === 1 ? "text-primary hover:text-[var(--accent-text)]"
     : level === 2 ? "text-secondary hover:text-primary" : "text-tertiary hover:text-primary";
   return `${base} ${typography} ${color}`;
 }
 
-// Floating outline shown to the left of the reading view. It has no card
-// chrome (Zhihu-style): entries sit straight on the page background, and the
-// outline collapses itself whenever the gutter beside the text column is too
-// narrow to hold it — otherwise it would overlap the note. Clicking an entry
-// jumps to the heading; the active entry is kept in view.
-export default function OutlineCard({
+// Notes float directly in the margin. PDFs can be panned underneath the
+// outline, so keep an independent surface behind their headings.
+function OutlineCard({
   items,
   onJump,
   activeId,
   storageKey = COLLAPSED_KEY,
-  pdf = false,
+  pdfGutter,
 }: {
   items: OutlineItem[];
   onJump: (id: string) => void;
   activeId?: string | null;
   storageKey?: string;
-  pdf?: boolean;
+  /** Space beside the whole spread, independent of virtual page mounts. */
+  pdfGutter?: number;
 }) {
   const { t } = useT();
   const { values } = useSettings();
@@ -63,9 +55,11 @@ export default function OutlineCard({
   // Measured: no room to float beside the text.
   const [narrow, setNarrow] = useState(false);
   const [pdfNarrowOverride, setPdfNarrowOverride] = useState(false);
+  const pdf = pdfGutter !== undefined;
   const hasItems = items.length > 0;
   const toggleDisabled = narrow && !pdf;
   const isCollapsed = collapsed || (narrow && !pdfNarrowOverride);
+  const floating = pdf && !isCollapsed;
   const rootRef = useRef<HTMLElement | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -77,6 +71,13 @@ export default function OutlineCard({
   // The card is absolutely positioned, so its offsetParent is the full-width
   // pane that also centres the text column — exactly the box to measure.
   useLayoutEffect(() => {
+    if (!hasItems) return;
+    const needed = CARD_INSET + CARD_WIDTH + MIN_GAP;
+    if (pdfGutter !== undefined) {
+      setNarrow(prev => pdfGutter < needed + (prev ? HYSTERESIS : -HYSTERESIS));
+      setPdfNarrowOverride(false);
+      return;
+    }
     const host = rootRef.current?.offsetParent as HTMLElement | null;
     if (!host) return;
     let lastMeasured = { host: -1, probe: -1, pad: -1 };
@@ -101,17 +102,13 @@ export default function OutlineCard({
         const textWidth = Math.min(values.content_width, hostWidth);
         gutter = (hostWidth - textWidth) / 2 + Math.min(40, Math.max(16, hostWidth * 0.06));
       }
-      const needed = CARD_INSET + CARD_WIDTH + MIN_GAP;
-      // Wait for extra room before reopening during a resize. PDF also keeps
-      // its existing tolerance on the way down.
-      setNarrow((prev) => (prev ? gutter < needed + HYSTERESIS : gutter < needed - (pdf ? HYSTERESIS : 0)));
-      if (pdf) setPdfNarrowOverride(false);
+      // Wait for extra room before reopening during a resize.
+      setNarrow(prev => gutter < needed + (prev ? HYSTERESIS : 0));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(host);
     const probe = host.querySelector<HTMLElement>(CONTENT_SELECTOR);
-    // Zooming a PDF changes the page width without resizing the pane.
     if (probe) observer.observe(probe);
     let mountObserver: MutationObserver | undefined;
     if (!probe) {
@@ -128,7 +125,7 @@ export default function OutlineCard({
       observer.disconnect();
       mountObserver?.disconnect();
     };
-  }, [hasItems, pdf, values.content_width]);
+  }, [hasItems, pdfGutter, values.content_width]);
 
   // Keep the active entry visible inside the outline's own scroll box. Only
   // nudges when it leaves the viewport, so scrolling the note doesn't fight
@@ -138,8 +135,7 @@ export default function OutlineCard({
     if (!activeId || isCollapsed) return;
     const list = listRef.current;
     if (!list) return;
-    const el = Array.from(list.querySelectorAll<HTMLElement>("[data-outline-id]"))
-      .find((node) => node.dataset.outlineId === activeId);
+    const el = list.querySelector<HTMLElement>('[aria-current="location"]');
     if (!el) return;
     const listRect = list.getBoundingClientRect();
     const elRect = el.getBoundingClientRect();
@@ -152,46 +148,58 @@ export default function OutlineCard({
   const toggleLabel = toggleDisabled ? t["editor.outlineUnavailable"] : t[isCollapsed ? "editor.outline" : "editor.foldCard"];
 
   return (
-    <div
-      ref={(node) => { rootRef.current = node; }}
-      className="pointer-events-none absolute left-3 top-3 bottom-6 z-20 flex w-52 flex-col"
+    <nav
+      ref={rootRef}
+      aria-label={t["editor.outline"]}
+      data-glass-surface={floating ? "" : undefined}
+      style={pdf || isCollapsed ? undefined : { maxWidth: `calc((100% - var(--content-width)) / 2 - ${2 * CARD_INSET}px)` }}
+      className={`absolute left-3 top-3 z-20 flex max-h-[calc(100%-2.25rem)] w-52 max-w-[calc(100%-1.5rem)] flex-col ${
+        floating ? "rounded-control border border-line bg-surface p-2 shadow-popover" : "pointer-events-none"
+      }`}
     >
-      <div
-        className={`pointer-events-auto self-start${toggleDisabled ? " cursor-not-allowed" : ""}`}
-        data-tooltip={toggleLabel}
-      >
-        <Button
-          variant="ghost" size="icon-xs" disabled={toggleDisabled} aria-label={toggleLabel} aria-expanded={!isCollapsed}
-          className={toggleDisabled ? "pointer-events-none" : undefined}
-          onClick={() => {
-            setCollapsedPersisted(!isCollapsed);
-            if (pdf && narrow) setPdfNarrowOverride(isCollapsed);
-          }}
-        >
-          {isCollapsed ? <ListTree size={13} /> : <ChevronLeft size={13} />}
-        </Button>
+      <div className="flex shrink-0 items-center gap-2">
+        <span className={`pointer-events-auto inline-flex${toggleDisabled ? " cursor-not-allowed" : ""}`} data-tooltip={toggleDisabled ? toggleLabel : undefined}>
+          <Button
+            variant={pdf && isCollapsed ? "soft" : "ghost"} size="icon-xs" disabled={toggleDisabled}
+            title={toggleLabel} aria-label={toggleLabel} aria-expanded={!isCollapsed}
+            className={toggleDisabled ? "pointer-events-none" : undefined}
+            onClick={() => {
+              setCollapsedPersisted(!isCollapsed);
+              if (pdf && narrow) setPdfNarrowOverride(isCollapsed);
+            }}
+          >
+            {isCollapsed ? <ListTree size={13} /> : <ChevronLeft size={13} />}
+          </Button>
+        </span>
+        {!isCollapsed && <>
+          <span className="truncate text-control font-semibold text-secondary">{t["editor.outline"]}</span>
+          <DiamondRule mirror />
+          <span className="pr-1 text-caption tabular-nums text-muted">{items.length}</span>
+        </>}
       </div>
       {!isCollapsed && <div
         ref={listRef}
-        className="motion-fade scrollbar-none flex-1 overflow-y-auto py-1 pl-1 pr-1"
+        className="pointer-events-auto motion-fade mt-2 min-h-0 overflow-y-auto p-1"
       >
         {items.map((item) => {
           const active = item.id === activeId;
           return (
             <button
               key={item.id}
-              data-outline-id={item.id}
               onClick={() => onJump(item.id)}
               data-tooltip={item.text}
               aria-current={active ? "location" : undefined}
               className={outlineItemClass(item.level, active)}
-              style={{ paddingLeft: 8 + Math.min(item.level - 1, 3) * 10 }}
+              style={{ paddingLeft: 10 + Math.min(item.level - 1, 3) * 10 }}
             >
               {item.text}
             </button>
           );
         })}
       </div>}
-    </div>
+    </nav>
   );
 }
+
+// A virtualized reader can update on every scroll frame between headings.
+export default memo(OutlineCard);

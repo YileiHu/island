@@ -86,7 +86,7 @@ function TableSizeGrid({ value, onInsert }: { value: TableSize | null; onInsert:
               return (
                 <div role="gridcell" aria-selected={selected} key={cols}>
                   <Button type="button" variant="secondary" size="icon-sm"
-                    className={`!h-auto !w-full aspect-square ${selected ? "theme-active theme-hover-accent" : ""}`}
+                    className={`!h-auto !w-full aspect-square ${selected ? "theme-active" : ""}`}
                     tabIndex={rows === tabStop.rows && cols === tabStop.cols ? 0 : -1}
                     aria-label={describe(size)} data-size-cell={`${rows}-${cols}`}
                     onPointerEnter={(event) => { if (event.pointerType !== "touch") setHovered(size); }}

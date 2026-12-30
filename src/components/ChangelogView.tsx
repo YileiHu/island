@@ -4,13 +4,15 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { ChevronDown, Sparkles } from "lucide-react";
 import Button from "./Button";
 import DisplayTitle from "./DisplayTitle";
-import DiamondRule, { ChapterMark } from "./DiamondRule";
+import DiamondRule from "./DiamondRule";
 import GlowBadge from "./GlowBadge";
 import NavItem from "./NavItem";
 import SelectButton from "./SelectButton";
 import SectionCard from "./SectionCard";
-import { SidebarNavigation, SidebarSectionHeading } from "./Sidebar";
-import { useCompactPane } from "../lib/useCompactPane";
+import { SidebarSectionHeading } from "./Sidebar";
+import IndexedPage from "./IndexedPage";
+import { CompassRose } from "./IslandBrand";
+import { useSectionEntrance } from "../lib/useSectionEntrance";
 import { useToolbarContribution } from "./toolbar/ToolbarProvider";
 import changelog, { type ChangelogEntry } from "../data/changelog";
 import { useT } from "../i18n";
@@ -24,11 +26,10 @@ interface ReleaseGroup {
   entries: ChangelogEntry[];
 }
 
-export default function ChangelogView({ toolbarScope, trailing }: SystemPageProps) {
+export default function ChangelogView({ toolbarScope, trailing, compact, visible }: SystemPageProps) {
   const { t } = useT();
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [measurePane, compact] = useCompactPane();
 
   // Each major.minor page contains all its patches in changelog order.
   const groups = useMemo(() => {
@@ -45,6 +46,7 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
 
   const [activeVersion, setActiveVersion] = useState(groups[0]?.version ?? "");
   const selectedGroup = groups.find((group) => group.version === activeVersion) ?? groups[0];
+  const pane = useSectionEntrance(visible, groups.indexOf(selectedGroup));
   const latestVersion = changelog[0]?.version ?? "";
   const majorGroups = useMemo(() => {
     const map = new Map<string, ReleaseGroup[]>();
@@ -73,12 +75,12 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
 
   const toolbar = useMemo(
     () => ({
-      title: compact ? (
+      title: (
         <>
           <h1 className="min-w-0 truncate" data-tooltip={t["changelog.title"]}>
             {t["changelog.title"]}
           </h1>
-          {selectedGroup && (
+          {compact && selectedGroup && (
             <SelectButton
               variant="pill" className="w-36 shrink-0" keyboard
               value={selectedGroup.version} options={versions} ariaLabel={t["changelog.releases"]}
@@ -86,10 +88,6 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
             />
           )}
         </>
-      ) : (
-        <h1 className="min-w-0 truncate" data-tooltip={t["changelog.title"]}>
-          {t["changelog.title"]}
-        </h1>
       ),
       trailing,
       subtitle: selectedGroup ? (
@@ -113,187 +111,143 @@ export default function ChangelogView({ toolbarScope, trailing }: SystemPageProp
     });
   };
 
-  // Cards are laid out two per row; opening one fills the row height, so the
-  // sibling must open too (and close together) to avoid a stretched blank box.
-  const toggleHighlightRow = (version: string, index: number, count: number) => {
-    const clicked = `highlight:${version}:${index}`;
-    const start = Math.floor(index / 2) * 2;
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      const open = !prev.has(clicked);
-      for (let i = start; i < Math.min(start + 2, count); i += 1) {
-        const key = `highlight:${version}:${i}`;
-        if (open) next.add(key);
-        else next.delete(key);
-      }
-      return next;
-    });
-  };
-
-  const itemCountLabel = (count: number) =>
-    t["changelog.itemCount"].replace("{count}", String(count));
+  const navigation = !compact && majorGroups.map(({ major, items }) => (
+    <div key={major} role="group" aria-label={`v${major}`} className="grid min-w-0 gap-1">
+      <SidebarSectionHeading label={`v${major}`} />
+      {items.map(group => (
+        <NavItem
+          key={group.version}
+          active={group.version === activeVersion}
+          label={`v${group.entries[0]?.version ?? group.version}`}
+          trailing={String(group.entries.length)}
+          onClick={() => selectVersion(group.version)}
+        />
+      ))}
+    </div>
+  ));
 
   return (
-    <div ref={measurePane} className="h-full w-full">
-      <div ref={scrollRef} className="h-full overflow-y-auto [scrollbar-gutter:stable]">
-        <div className={`mx-auto flex min-h-full w-full max-w-5xl gap-8 py-8 ${compact ? "px-6" : ""}`}>
-          {!compact && (
-            <nav aria-label={t["changelog.releases"]}
-              className="sticky top-8 ml-6 max-h-[calc(100vh-8rem)] w-40 shrink-0 self-start overflow-y-auto">
-              <SidebarNavigation className="grid gap-3">
-                {majorGroups.map(({ major, items }) => (
-                  <div key={major} role="group" aria-label={`v${major}`} className="grid min-w-0 gap-1">
-                    <SidebarSectionHeading label={`v${major}`} />
-                    {items.map(group => (
-                      <NavItem
-                        key={group.version}
-                        active={group.version === activeVersion}
-                        label={`v${group.entries[0]?.version ?? group.version}`}
-                        trailing={String(group.entries.length)}
-                        onClick={() => selectVersion(group.version)}
-                      />
-                    ))}
-                  </div>
-                ))}
-              </SidebarNavigation>
-            </nav>
-          )}
-          <div className={`min-w-0 flex-1 ${compact ? "" : "pr-6"}`}>
-            <div className="mx-auto max-w-4xl">
-              {selectedGroup.entries.map((entry, entryIndex) => {
-            const changes = entry.changes ?? [];
-            const changesOpen = expanded.has(`changes:${entry.version}`);
-            const featured = (entry.highlights?.length ?? 0) > 0;
-            const isLatest = entry.version === latestVersion;
-            return (
-              <section
-                key={entry.version}
-                className={`scroll-mt-6 ${entryIndex > 0 ? "mt-10" : ""}`}
-              >
-                <div className="mb-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-                  <ChapterMark />
-                  <DisplayTitle
-                    as="h2"
-                    tier="l"
-                    glowColor="var(--accent-muted)"
-                    className="text-primary"
-                  >
-                    v{entry.version}
-                  </DisplayTitle>
-                  {isLatest && (
-                    <GlowBadge tone="accent" intensity={0.55} className="gap-1">
-                      <Sparkles size={12} />
-                      {t["changelog.latest"]}
-                    </GlowBadge>
-                  )}
-                  <span className="min-w-8 flex-1 text-[var(--accent-text)]">
+    <IndexedPage
+      scrollRef={scrollRef}
+      navLabel={t["changelog.releases"]}
+      navigation={navigation}
+      pageClassName="max-w-6xl"
+    >
+      <div ref={pane} key={selectedGroup.version} className="mx-auto max-w-[960px] space-y-10">
+        {selectedGroup.entries.map((entry, entryIndex) => {
+          const version = `v${entry.version}`;
+          const changesKey = `changes:${entry.version}`;
+          const lead = entryIndex === 0;
+          const date = (
+            <time dateTime={entry.date} className="text-control tabular-nums tracking-wide text-tertiary" style={seasonTitleStyle}>
+              {entry.date}
+            </time>
+          );
+          return (
+            <article key={entry.version}>
+              {lead ? (
+                <header className="mb-5 text-center">
+                  <div className="mb-3 flex items-center justify-center gap-3">
+                    <DiamondRule />
+                    {date}
+                    {entry.version === latestVersion && (
+                      <GlowBadge tone="accent" intensity={0.35} className="gap-1">
+                        <Sparkles size={12} aria-hidden />
+                        {t["changelog.latest"]}
+                      </GlowBadge>
+                    )}
                     <DiamondRule mirror />
-                  </span>
-                  <span className="shrink-0 text-control tabular-nums text-tertiary" style={seasonTitleStyle}>
-                    {entry.date}
-                  </span>
-                </div>
-                <p className="break-words text-body leading-7 text-secondary">{entry.summary}</p>
-
-                {featured && (
-                  <div className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-4">
-                    {entry.highlights!.map((highlight, index) => {
-                      const key = `highlight:${entry.version}:${index}`;
-                      const open = expanded.has(key);
-                      const color = tagColor(highlight.palette);
-                      const detailLabel = open
-                        ? t["changelog.hideDetails"]
-                        : t["changelog.showDetails"].replace("{count}", String(highlight.items.length));
-                      return (
-                        <SectionCard
-                          key={key}
-                          icon={highlight.icon}
-                          title={highlight.title}
-                          tintColor={color}
-                          bodyClassName="px-4 pb-4 pt-3"
-                          headerActions={(
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              aria-expanded={open}
-                              aria-label={detailLabel}
-                              title={detailLabel}
-                              onClick={() => toggleHighlightRow(
-                                entry.version,
-                                index,
-                                entry.highlights!.length,
-                              )}
-                            >
-                              <ChevronDown
-                                size={14}
-                                className={`transition-transform ${open ? "rotate-180" : ""}`}
-                              />
-                            </Button>
-                          )}
-                        >
-                          <p className="text-control leading-relaxed text-tertiary">{highlight.description}</p>
-                          <p className="mt-2 text-caption tabular-nums text-tertiary">
-                            {itemCountLabel(highlight.items.length)}
-                          </p>
-                          <Collapse unmountOnExit open={open}>
-                            <ul className="mt-3 space-y-2">
-                              {highlight.items.map((item, i) => (
-                                <li key={i} className="flex items-start gap-2 text-control text-tertiary">
-                                  <span
-                                    aria-hidden
-                                    className="mt-[7px] size-1 shrink-0 rotate-45"
-                                    style={{ backgroundColor: color.bar }}
-                                  />
-                                  <span className="min-w-0 flex-1 break-words leading-relaxed">{item}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </Collapse>
-                        </SectionCard>
-                      );
-                    })}
                   </div>
-                )}
+                  <div className="relative isolate grid place-items-center py-2">
+                    <CompassRose className="pointer-events-none absolute -z-10 size-20 text-[var(--accent-2)] opacity-[calc(.13*var(--grain))] [--cloth:transparent] forced-colors:hidden" />
+                    <DisplayTitle as="h2" tier="l" glowColor="var(--accent-muted)" className="text-primary">
+                      {version}
+                    </DisplayTitle>
+                  </div>
+                </header>
+              ) : (
+                <header className="mb-3 flex flex-wrap items-center gap-3">
+                  <DisplayTitle as="h2" tier="s" glowColor="var(--accent-muted)" className="text-primary">
+                    {version}
+                  </DisplayTitle>
+                  <DiamondRule mirror />
+                  {date}
+                </header>
+              )}
+              <p className={`break-words leading-7 ${lead ? "text-section text-primary" : "text-body text-secondary"}`}>
+                {entry.summary}
+              </p>
 
-                {changes.length > 0 && (
-                  <>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      aria-expanded={changesOpen}
-                      onClick={() => toggle(`changes:${entry.version}`)}
-                      className={`${featured ? "mt-3" : "mt-2"} -ml-3`}
-                    >
-                      <ChevronDown
-                        size={14}
-                        className={`transition-transform ${changesOpen ? "" : "-rotate-90"}`}
-                      />
-                      {changesOpen
-                        ? t["changelog.hideDetails"]
-                        : t["changelog.showDetails"].replace("{count}", String(changes.length))}
-                    </Button>
-                    <Collapse unmountOnExit open={changesOpen}>
-                      <ol className="relative ml-1.5 mt-4 space-y-3 border-l border-[color:var(--stroke-default)] pl-4">
-                        {changes.map((change, i) => (
-                          <li key={i} className="relative text-body leading-relaxed text-secondary">
-                            <span
-                              aria-hidden
-                              className="absolute -left-[19px] top-2 size-1.5 rotate-45 bg-[var(--accent-text)] opacity-70"
-                            />
-                            <span className="block break-words">{change}</span>
-                          </li>
-                        ))}
-                      </ol>
-                    </Collapse>
-                  </>
-                )}
-              </section>
-            );
-          })}
-            </div>
-          </div>
-        </div>
+              {!!entry.highlights?.length && (
+                <div className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] items-start gap-4">
+                  {entry.highlights.map((highlight, index) => {
+                    const key = `highlight:${entry.version}:${index}`;
+                    return (
+                      <SectionCard
+                        key={key}
+                        icon={highlight.icon}
+                        title={highlight.title}
+                        tintColor={tagColor(highlight.palette)}
+                        bodyClassName="px-4 pb-3 pt-3"
+                      >
+                        <p className="text-control leading-relaxed text-secondary">{highlight.description}</p>
+                        <ChangeDetails
+                          subject={`${version} · ${highlight.title}`}
+                          items={highlight.items}
+                          label={t["changelog.itemCount"].replace("{count}", String(highlight.items.length))}
+                          open={expanded.has(key)}
+                          onToggle={() => toggle(key)}
+                        />
+                      </SectionCard>
+                    );
+                  })}
+                </div>
+              )}
+
+              {!!entry.changes?.length && (
+                <ChangeDetails
+                  subject={version}
+                  items={entry.changes}
+                  label={t["changelog.showDetails"].replace("{count}", String(entry.changes.length))}
+                  open={expanded.has(changesKey)}
+                  onToggle={() => toggle(changesKey)}
+                />
+              )}
+            </article>
+          );
+        })}
       </div>
-    </div>
+    </IndexedPage>
+  );
+}
+
+function ChangeDetails({ subject, items, label, open, onToggle }: {
+  subject: string;
+  items: string[];
+  label: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useT();
+  const action = open ? t["changelog.hideDetails"] : label;
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="xs"
+        aria-expanded={open}
+        aria-label={`${subject} · ${action}`}
+        onClick={onToggle}
+        className="mt-2 -ml-2"
+      >
+        <ChevronDown size={14} className={`transition-transform ${open ? "" : "-rotate-90"}`} />
+        {action}
+      </Button>
+      <Collapse unmountOnExit open={open}>
+        <ol className="mt-3 list-decimal space-y-2 break-words pl-6 text-control leading-relaxed text-secondary marker:font-medium marker:text-[var(--accent-text)]">
+          {items.map((item, index) => <li key={index} className="pl-1">{item}</li>)}
+        </ol>
+      </Collapse>
+    </>
   );
 }

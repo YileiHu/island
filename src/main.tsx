@@ -14,4 +14,9 @@ async function mount() {
   createRoot(document.getElementById("root")!).render(startup ? content : <StrictMode>{content}</StrictMode>);
 }
 
-void mount();
+// A rejected workspace import or initial read can outlive the window's load
+// event. React's error boundary is not mounted yet, so keep the printed notice.
+void mount().catch(error => {
+  console.error("Could not start Island", error);
+  document.getElementById("startup")?.setAttribute("data-failed", "");
+});

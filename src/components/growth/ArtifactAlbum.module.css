@@ -1,0 +1,158 @@
+/* The spread can close into a single title page. Keep the manuscript
+   separate so neither photo counts nor a narrow leaf constrain the editor. */
+.album, .manuscript {
+  position: relative;
+  max-width: 900px;
+  margin-inline: auto;
+}
+
+.album {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.album[data-gallery] { max-width: none; }
+
+.frontispiece {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+  padding: clamp(28px, 4cqw, 52px) clamp(20px, 3cqw, 40px);
+  text-align: center;
+}
+
+.frontispiece > dl { width: 100%; }
+
+/* This paper is never used for input. Leave the watermark on short labels. */
+.frontispiece .engraving {
+  max-height: 92px;
+  opacity: calc(.17 * var(--grain));
+}
+
+.manuscript {
+  padding: 16px clamp(16px, 4cqw, 50px) 36px;
+}
+
+.gallery {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(24px, 3cqw, 40px) clamp(16px, 4cqw, 48px);
+}
+
+@container (width >= 840px) {
+  .album[data-gallery] {
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 36%, 440px);
+  }
+}
+
+/* The print's outside edges coincide with the drag and zoom target.
+   The four metal corners sit entirely on the unexposed margins. */
+.print {
+  position: absolute;
+  inset: 0;
+  padding: 4px;
+}
+
+.exposure {
+  height: 100%;
+  background-color: rgb(var(--c-base));
+}
+
+.corner { display: none; }
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .album {
+    --lining: color-mix(in srgb, var(--cloth) 58%, rgb(var(--c-overlay)));
+    padding: 8px 10px 14px 8px;
+    border-radius: 10px;
+    background: var(--weave), var(--cover-light), var(--lining);
+    box-shadow: inset 1px 1px 1px var(--satin), inset -1px -2px 2px var(--contact),
+      0 2px var(--lining), 0 3px 1px var(--contact), var(--desk-contact),
+      8px 16px 22px -9px var(--diffuse);
+  }
+
+  /* On an album without photographs the hinge is on the outside. The
+     two binding posts remain on the cloth, clear of the title cartouche. */
+  :global(html:not([data-decoration="off"])) .album:not([data-gallery]) {
+    --spine: clamp(20px, 3cqw, 32px);
+    --inset: clamp(12px, 2cqw, 20px);
+    padding: var(--inset) var(--inset) calc(var(--inset) + 5px) calc(var(--inset) + var(--spine));
+  }
+
+  :global(html:not([data-decoration="off"])) .album:not([data-gallery])::before {
+    content: "";
+    position: absolute;
+    inset: 2px auto 3px 2px;
+    width: var(--spine);
+    border-radius: 8px 0 0 8px;
+    background:
+      var(--stud) center 12% / 14px 14px no-repeat,
+      var(--stud) center 88% / 14px 14px no-repeat,
+      linear-gradient(90deg, transparent, var(--satin) 28%, transparent 60%, var(--contact) 95%, var(--thread));
+  }
+
+  :global(html:not([data-decoration="off"])) .frontispiece::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 9px 10px 10px 13px;
+    border: 1px solid var(--metal);
+    outline: 1px solid var(--metal);
+    outline-offset: -4px;
+    border-radius: 12px 2px;
+    opacity: calc(.62 * var(--grain));
+  }
+
+  :global(html:not([data-decoration="off"])) .gallery::before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 4px;
+    border-radius: 4px;
+    border: 1px dashed var(--thread);
+    opacity: var(--grain);
+  }
+
+  @container (width >= 840px) {
+    /* The dark valley meets the bend drawn on the paper by desk.letter. */
+    :global(html:not([data-decoration="off"])) .gallery {
+      background: linear-gradient(to left, var(--contact), var(--cast) 4px, var(--satin) 16px, transparent 32px);
+    }
+    .album[data-gallery] .gallery::before { right: 21px; }
+  }
+
+  :global(html:not([data-decoration="off"])) .print {
+    --rim: clamp(7px, 1.1cqw, 14px);
+    --fiber: .28;
+    padding: var(--rim) var(--rim) calc(1.4 * var(--rim));
+    border-radius: 2px;
+    background-image: var(--paper-light);
+    box-shadow: var(--paper-shadow), 0 1px var(--leaf-edge), 4px 8px 14px -4px var(--cast);
+  }
+
+  :global(html:not([data-decoration="off"])) .exposure {
+    background: color-mix(in srgb, var(--stock) 94%, rgb(var(--c-overlay)));
+    box-shadow: 0 1px var(--satin), 0 -1px rgb(var(--c-overlay) / .1);
+  }
+
+  :global(html:not([data-decoration="off"])) .corner {
+    display: block;
+    position: absolute;
+    width: calc(2 * var(--rim));
+    aspect-ratio: 1;
+    clip-path: polygon(0 2px, 2px 0, 100% 0, 0 100%);
+    background:
+      linear-gradient(135deg, var(--aged), var(--metal) 9%, var(--foil) 24%, var(--metal) 36%,
+        var(--aged) 39%, var(--foil) 44%, var(--aged) 48%),
+      var(--metal);
+  }
+}
+
+@media (forced-colors: active) {
+  .print, .frontispiece, .manuscript { border: 1px solid currentColor; }
+}

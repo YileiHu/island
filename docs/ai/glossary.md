@@ -67,7 +67,6 @@
 | 日记月历 | `GrowthDiaryArchive`（手帐内页与全年缩图） | `src/components/growth/GrowthDiaryArchive.tsx` |
 | 日记仓库 | 数据根中的 `Diary/` 专用私密存储；不登记为公开笔记库、不进资料库或 SQLite 索引 | `electron/diaryAccess.ts`、`src/components/settings/DiarySection.tsx` |
 | 日记文件 | `Diary/<YYYY>/<YYYY-MM-DD>.md`（相对数据根） | `electron/diary.ts` |
-| 编年史日记热力图 | `GrowthDiaryHeatmap` | `src/components/growth/GrowthDiaryHeatmap.tsx` |
 | 星标日记 | 按日期标记的日记；`Diary/.vault-meta/diary-marks.json`，`diary:marks` / `diary:set-mark` | `electron/diary.ts`、`src/lib/useDiaryMarks.ts` |
 
 ## 养成（对象关系）
@@ -75,9 +74,11 @@
 | 中文 | 代码 | 主要位置 |
 |---|---|---|
 | 能力 / 养成能力 | `GrowthCapability` | `src/shared/models.ts`、`src/components/growth/GrowthCapabilityDetail.tsx` |
+| 能力测绘图 | 赛季公告板的领域与能力 | `src/components/growth/GrowthBoard.tsx`、`GrowthDomainDistribution.tsx` |
 | 挑战 / 验证 | `GrowthChallenge` | `src/components/growth/GrowthChallengeBoard.tsx`、`GrowthChallengeDetail.tsx` |
 | 赛季 | `GrowthSeason` | `src/components/growth/GrowthSeasonRankCard.tsx` |
 | 段位 / 赛季段位 | `GrowthSeasonRank` / `GrowthSeasonRankTier` | `src/shared/seasonRank.ts`、`src/components/growth/GrowthSeasonRankCard.tsx` |
+| 印章匣 | `GrowthMedalCase` | `src/components/growth/GrowthMedalCase.tsx`、`src/components/growth/GrowthSeasonRankTile.tsx` |
 | 最终段位 | `GrowthSeasonRank.finalTier` | 结算写入 `growth_season_rank.final_tier` |
 | 校准 / 能力校验 | `reviewGrowthCapability` | `src/components/growth/GrowthReviewModal.tsx` |
 | 证据 | `GrowthEvidence` | `src/components/growth/GrowthEvidenceModal.tsx` |

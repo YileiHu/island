@@ -4,8 +4,8 @@ import { prefersReducedMotion, subscribeMotion } from "./motion";
 
 type Transition = { finished: Promise<void>; skipTransition(): void };
 
-/** The document owns one snapshot at a time. A later request always wins,
- * even when Chromium runs the skipped transition's update callback late. */
+/** Only a theme change needs a window snapshot. A later request always
+ * wins, even when Chromium runs the skipped update callback late. */
 export function useViewTransition() {
   const current = useRef<Transition | null>(null);
   const sequence = useRef(0);
@@ -28,26 +28,21 @@ export function useViewTransition() {
     };
   }, [cancel]);
 
-  return useCallback((direction: "up" | "down" | "theme" | null, update: () => void) => {
+  return useCallback((update: () => void) => {
     // Theme and color mode are independent settings. Flush a pending write
     // before replacing its snapshot so rapid changes preserve both values.
     const pending = pendingTheme.current;
     pendingTheme.current = null;
     cancel();
     if (pending) flushSync(pending);
-    if (!direction || prefersReducedMotion() || document.hidden || !document.startViewTransition) {
-      update();
-      return;
-    }
-    // A different owner (theme or navigation) already has the document.
-    if (document.documentElement.dataset.vtDir) {
+    if (prefersReducedMotion() || document.hidden || !document.startViewTransition) {
       update();
       return;
     }
     const id = sequence.current;
     const root = document.documentElement;
-    root.dataset.vtDir = direction;
-    if (direction === "theme") pendingTheme.current = update;
+    root.dataset.vtDir = "theme";
+    pendingTheme.current = update;
     const clear = () => {
       if (sequence.current !== id) return;
       pendingTheme.current = null;
@@ -59,16 +54,6 @@ export function useViewTransition() {
         if (sequence.current !== id) return;
         pendingTheme.current = null;
         flushSync(update);
-        if (direction === "theme") return;
-        // Finish only nested entrance effects before taking the new snapshot.
-        // Removing an animation class during capture would replay it afterwards.
-        const pane = document.querySelector<HTMLElement>(".app-main > [data-module-page]:not([inert])");
-        for (const animation of pane?.getAnimations({ subtree: true }) ?? []) {
-          if (!(animation instanceof CSSAnimation)) continue;
-          if (/^motion-(rise(-sm)?|emphasis-(in|cursor|fill))$/.test(animation.animationName)) {
-            animation.finish();
-          }
-        }
       });
       current.current = transition;
       // skipTransition rejects ready, but the state update still runs.

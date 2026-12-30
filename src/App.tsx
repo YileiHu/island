@@ -25,6 +25,8 @@ import DocumentWorkspace, { type PaneRegistry } from "./components/workspace/Doc
 import { LibraryDataProvider, useFileViewSource } from "./components/library/LibraryDataProvider";
 import AppToolbar from "./components/toolbar/AppToolbar";
 import AppSidebar from "./components/AppSidebar";
+import IslandBrand from "./components/IslandBrand";
+import desk from "./components/Desk.module.css";
 import type { ToolbarContribution } from "./components/toolbar/ToolbarProvider";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Button from "./components/Button";
@@ -69,6 +71,42 @@ function vaultsSignature(list: VaultEntry[]): string {
   return JSON.stringify(list.map((vault) => [normalizePath(vault.path), vault.name, vault.icon]));
 }
 
+// Only the two ends of the hinge subscribe to its position. Toggling the
+// sidebar shouldn't re-render all the open documents and library providers.
+function SidebarControls({ titleBar = false }: { titleBar?: boolean }) {
+  const { t } = useT();
+  const collapsed = useSidebarCollapsed();
+  if (titleBar && !collapsed) return null;
+  const label = t[titleBar ? "collections.expandSidebar" : "collections.collapseSidebar"];
+  const toggle = (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      onClick={toggleSidebarCollapsed}
+      aria-expanded={!collapsed}
+      aria-label={label}
+      title={label}
+      style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+    >
+      {titleBar ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+    </Button>
+  );
+  return titleBar ? (
+    <nav className="flex shrink-0 items-center gap-1 pl-2" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
+      {toggle}
+    </nav>
+  ) : (
+    <div
+      data-case-header=""
+      className="flex h-11 shrink-0 items-center justify-between gap-2 px-3"
+      style={{ WebkitAppRegion: collapsed ? "no-drag" : "drag" } as React.CSSProperties}
+    >
+      <IslandBrand />
+      {toggle}
+    </div>
+  );
+}
+
 export default function App() {
   const { t } = useT();
   const workspace = useWorkspace();
@@ -80,7 +118,6 @@ export default function App() {
   useEffect(() => { setProperties(null); }, [vaultLock.epoch]);
   const { values: { shortcuts } } = useSettings();
   const { onContextMenu } = useContextMenu();
-  const sidebarCollapsed = useSidebarCollapsed();
   const [frame, setFrame] = useState({ maximized: false, fullScreen: false });
   useEffect(() => {
     // A window event can overtake the initial query during startup.
@@ -266,9 +303,9 @@ export default function App() {
   }, [activeSystem, unreadChanges]);
   const activeSection = activeSystem ? null : owner ?? state.module;
 
-  const paneStyle = (active: boolean, viewTransitionName?: string): React.CSSProperties =>
+  const paneStyle = (active: boolean): React.CSSProperties =>
     active
-      ? { height: "100%", opacity: 1, pointerEvents: "auto", ...(viewTransitionName ? { viewTransitionName } : {}) }
+      ? { height: "100%", opacity: 1, pointerEvents: "auto" }
       : {
           position: "absolute",
           inset: 0,
@@ -328,33 +365,6 @@ export default function App() {
     ? state.split ? `doc:${state.split.focused}` : "doc:single"
     : `module:${state.module}`;
 
-  const toggleLabel = sidebarCollapsed ? t["collections.expandSidebar"] : t["collections.collapseSidebar"];
-  const sidebarToggle = (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      onClick={toggleSidebarCollapsed}
-      aria-expanded={!sidebarCollapsed}
-      aria-label={toggleLabel}
-      title={toggleLabel}
-      style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-    >
-      {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-    </Button>
-  );
-  const sidebarHeader = (
-    <div
-      className="grid h-11 shrink-0 grid-cols-[2rem_1fr_2rem] items-center px-2 text-control font-semibold text-secondary"
-      style={{ WebkitAppRegion: sidebarCollapsed ? "no-drag" : "drag" } as React.CSSProperties}
-    >
-      {sidebarToggle}
-      <span className="inline-flex select-none items-start justify-self-center gap-1 font-serif text-lg font-normal italic leading-none tracking-tight text-primary">
-        {t["nav.brand"]}
-        <span aria-hidden className="mt-0.5 size-[5px] rounded-full bg-accent" />
-      </span>
-    </div>
-  );
-
   const fallbackToolbar: ToolbarContribution = {
     title: (
       <h1 className="truncate">
@@ -373,22 +383,14 @@ export default function App() {
           <ObjectProvider active={moduleActive === "growth"} showProperties={setProperties}>
             <LibraryDragScope>
               <div className="flex min-h-0 flex-1">
-                <AppSidebar header={sidebarHeader} section={activeSection} />
+                <AppSidebar header={<SidebarControls />} section={activeSection} />
                 <div className="flex min-w-0 flex-1 flex-col">
                   <header
-                    className="relative z-20 flex items-center h-11 app-header shrink-0"
+                    className={`${desk.materials} relative z-20 flex items-center h-11 app-header shrink-0`}
                     style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
                   >
-                    {sidebarCollapsed && (
-                      <nav
-                        className="flex shrink-0 items-center gap-1 pl-2"
-                        style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-                      >
-                        {sidebarToggle}
-                      </nav>
-                    )}
+                    <SidebarControls titleBar />
                     <TabStrip
-                      variant="chrome"
                       items={tabItems}
                       activeId={state.activeId}
                       closeLabel={t["workspace.closeTab"]}
@@ -407,13 +409,13 @@ export default function App() {
                   />
 
                   <main ref={tabDrop.area} className="flex-1 overflow-hidden relative app-main">
-                    <div key="growth" data-module-page="growth" inert={moduleActive !== "growth"} style={paneStyle(moduleActive === "growth", "module-pane")}>
+                    <div key="growth" data-module-page="growth" inert={moduleActive !== "growth"} style={paneStyle(moduleActive === "growth")}>
                       <GrowthView active={moduleActive === "growth"} />
                     </div>
-                    <div key="library" data-module-page="library" inert={moduleActive !== "library"} style={paneStyle(moduleActive === "library", "module-pane")} className={moduleActive === "library" ? "motion-page" : ""}>
+                    <div key="library" data-module-page="library" inert={moduleActive !== "library"} style={paneStyle(moduleActive === "library")} className={moduleActive === "library" ? "motion-page" : ""}>
                       <LibraryView />
                     </div>
-                    <div key="workspace" style={paneStyle(workspaceActive, "module-pane")}>
+                    <div key="workspace" style={paneStyle(workspaceActive)}>
                       <DocumentWorkspace tabPanes={tabPanes} active={workspaceActive} />
                     </div>
                     {tabDrop.preview && (
@@ -430,7 +432,7 @@ export default function App() {
               </div>
             </LibraryDragScope>
             <ObjectPickerModal open={searchOpen} close={() => setSearchOpen(false)}
-              title={t["global.title"]} keys={t["global.keys"]} />
+              title={t["global.title"]} />
             {properties && <ResourceProperties key={JSON.stringify(properties)} target={properties} close={dismissProperties} />}
           </ObjectProvider>
         </div>

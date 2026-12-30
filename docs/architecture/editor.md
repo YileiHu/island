@@ -67,7 +67,7 @@
 | 渲染 | `src/components/editor/CalloutEditorModal.tsx` | 提示块普通编辑弹窗，用 `MarkdownEditorField` 管理正文草稿。 |
 | markdown | `src/components/editor/markdown.ts` | markdown-it 工厂：插件、core/inline/renderer 规则、frontmatter 与大纲。 |
 | markdown | `src/components/editor/MarkdownPreview.tsx` | 阅读视图：渲染、标题折叠、大纲高亮、滚动容器。 |
-| markdown | `src/components/editor/OutlineCard.tsx` | 浮层大纲（无底板）。 |
+| markdown | `src/components/editor/OutlineCard.tsx` | 页边大纲，PDF 展开有底板。 |
 | markdown | `src/components/editor/folds.ts` | 标题折叠状态（localStorage `ui_md_folds`）与折叠键生成。 |
 | hydration | `src/components/editor/markdownHydration.ts` | 渲染后处理：callout 图标、链接/任务点击分发。 |
 | 工具 | `src/components/editor/taskToggle.ts` | 按序号翻转源码中的任务复选框。 |
@@ -209,7 +209,7 @@
 - **Ctrl/Cmd+S**：CM keymap 的 `Mod-s` → `hooks.onSave` → `doSave`；容器字段内的 `Mod-s` 被字段自身拦下，先提交再保存。工作区关闭前先 `commitActiveBlock` 再保存，标签失效后卸载不补写。
 - **外部重载/冲突**：`onVaultUpdated` 在 dirty 或存在容器会话时直接跳过；否则读文件、比较后以 `Transaction.remote` + `addToHistory: false` 整篇替换（外部改动不可撤销），`updateListener` 发现所有事务都带 `remote` 标注时不触发自动保存。目前没有「双方都改」的合并 UI：有未保存修改时外部改动被忽略。
 - **阅读⇄编辑锚点**：`captureScrollAnchor` 按 `data-source-line` 映射标题区段，优先还原中线 token，找不到时按段内高度比例定位。阅读画面保留到 CodeMirror 测量完成（250ms 兜底）。
-- **大纲**：阅读用 `hd-N`，编辑用源码行号（跳过 fenced code）。`outlineScroll.ts` 统一点击和跟踪的中线参照。编辑逐帧接近并实测落位，测不到时用 CodeMirror 原生居中。滚动中保持点击项，首尾受限时保持到用户再滚动。笔记留白不足时强制折叠，多出 24 px 后恢复手动偏好。
+- **大纲**：阅读用 `hd-N`，编辑用源码行号（跳过 fenced code）。`outlineScroll.ts` 统一中线参照。逐帧实测落位，失败由 CM 居中，滚动中保持点击项。留白不足时折叠，多出 24px 恢复偏好。独立标签的纸面在两种视图外按正文宽度绘制，内嵌手帐沿用原底纸。
 - **拖动滚动条**：主编辑区保留原生滑块外观，`editorScrollbar.ts` 在滚动条槽内接管拖动。位移按帧换算为滚动增量，沿用 CodeMirror 校正后的当前位置。
 - **折叠**：阅读态把每个标题的后续兄弟节点包进 `.md-fold-body`，状态由 `folds.ts` 存 localStorage `ui_md_folds`（键 `h{level}:{text}#{occurrence}`），折叠体 `display: none`，大纲跳转前先 `unfoldRef` 展开；编辑态只有代码块折叠（`codeFoldField`），`toggleCodeFoldAt` 先把选区挪到块外。标题折叠只有阅读视图消费。
 

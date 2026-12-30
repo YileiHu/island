@@ -1,4 +1,5 @@
 import Button from "../Button";
+import { ChapterMark } from "../DiamondRule";
 
 export interface FrontmatterCardLabels {
   title: string;
@@ -18,27 +19,30 @@ interface Props {
 }
 
 export default function FrontmatterCard({ data, labels, onViewSource }: Props) {
-  const entries = Object.entries(data).slice(0, 12);
+  const entries = Object.entries(data).slice(0, 12).map(([key, value]) => ({
+    key, value: formatFrontmatterValue(value),
+  }));
   if (entries.length === 0) return null;
   return (
     <div className="pb-3">
-      <div className="rounded-control border border-[color:var(--stroke-subtle)] bg-[var(--content-card-bg)] px-4 py-2.5 text-caption overflow-hidden">
-        <div className="mb-1 flex h-5 items-center justify-between gap-3">
-          <span className="text-faint">{labels.title}</span>
+      <div className="overflow-hidden rounded-control border border-[color:var(--stroke-default)] bg-[var(--content-card-bg)] text-caption">
+        <div className="flex h-9 items-center gap-2 bg-[var(--accent-2-muted)] px-3">
+          <ChapterMark />
+          <span className="flex-1 text-control font-semibold text-secondary">{labels.title}</span>
           {onViewSource && labels.viewSource && (
-            <Button variant="ghost" size="xs" className="-my-1" onClick={onViewSource}>
+            <Button variant="ghost" size="xs" onClick={onViewSource}>
               {labels.viewSource}
             </Button>
           )}
         </div>
-        {entries.map(([key, value]) => (
-          <div key={key} className="flex gap-3 py-0.5 min-w-0">
-            <span className="text-muted flex-shrink-0">{key}</span>
-            <span className="text-secondary truncate" data-tooltip={formatFrontmatterValue(value)}>
-              {formatFrontmatterValue(value)}
-            </span>
-          </div>
-        ))}
+        <dl className="grid grid-cols-[fit-content(38%)_minmax(0,1fr)] gap-x-4 gap-y-1 px-3 py-2.5">
+          {entries.map(({ key, value }) => (
+            <div key={key} className="contents">
+              <dt className="truncate font-medium text-tertiary" data-tooltip={key}>{key}</dt>
+              <dd className="truncate text-secondary" data-tooltip={value}>{value}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
     </div>
   );

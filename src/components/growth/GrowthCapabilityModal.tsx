@@ -22,7 +22,7 @@ interface Props {
   domains: GrowthDomain[];
   defaultDomainId: number | null;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (domainId: number) => void;
 }
 
 export default function GrowthCapabilityModal({
@@ -100,7 +100,7 @@ export default function GrowthCapabilityModal({
           evidenceDefinition,
         });
       }
-      onSaved();
+      onSaved(domainId);
       onClose();
     } catch {
       showToast(t["common.actionFailed"], "error");

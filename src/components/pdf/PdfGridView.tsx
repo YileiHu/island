@@ -1,12 +1,13 @@
 import { useDndContext, useDroppable } from "@dnd-kit/core";
 import { useDelayedLoading } from "../../lib/useTidePhase";
 import { selectionEdgeAt } from "../../lib/selectionEdge";
-import { useEffect, useMemo, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { useElementSize } from "../useElementSize";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Skeleton, SkeletonRows } from "../Skeleton";
-import type { ComponentProps } from "react";
+import type { CatalogRow } from "../../shared/models";
 import PdfCard from "./PdfCard";
+import shelf from "./PdfShelf.module.css";
 import { DROP_TARGET_CLASSES } from "../SelectionCheck";
 import { SECTION_HEADING_HEIGHT, SECTION_HEADING_SPACE } from "../SectionHeading";
 import { relKey, type PdfCollectionData, type PdfDocument } from "./types";
@@ -16,13 +17,13 @@ const GAP = 12;
 
 export type PdfSection = {
   id: string;
-  header?: ReactNode;
-  items: (PdfDocument | { placeholder: ReactNode; key: string })[];
+  name: string;
+  items: (PdfDocument | CatalogRow)[];
   /** Collection/group id that a PDF dropped anywhere on this section moves into. */
   dropNode?: string;
 };
 
-type PdfGridRow = PdfSection & { sectionId: string };
+type PdfGridRow = { id: string; section: number; items: PdfSection["items"] };
 
 function PdfDropRow({ index, sectionId, dropNode, start, paddingBottom, measure, children }: {
   index: number;
@@ -60,14 +61,15 @@ function PdfDropRow({ index, sectionId, dropNode, start, paddingBottom, measure,
   );
 }
 interface Props {
-  sections:PdfSection[];
+  sections: PdfSection[];
+  renderHeader: (sectionIndex: number) => ReactNode;
+  renderIssue: (row: CatalogRow) => ReactNode;
   columns: number;
   onWidth: (width: number) => void;
   listCells?: ComponentProps<typeof PdfCard>["listCells"];
   display: ComponentProps<typeof PdfCard>["display"];
   scrollRef: RefObject<HTMLDivElement | null>;
   owners: ReadonlyMap<string, PdfCollectionData>;
-  documents: PdfDocument[];
   collections: PdfCollectionData[];
   activeCollection: PdfCollectionData | null;
   loading: boolean;
@@ -76,7 +78,6 @@ interface Props {
   /** Search results are a view, not a container: dragging must not move files. */
   dragDisabled?: boolean;
   selectedIds: ReadonlySet<number>;
-  itemKeys: readonly number[];
   onOpen: (doc: PdfDocument) => void;
   onToggleSelect: (doc: PdfDocument, event: { shiftKey: boolean }) => void;
   onMoveToCollection: (doc: PdfDocument, collectionId: string) => void;
@@ -88,7 +89,7 @@ interface Props {
 
 export default function PdfGridView({
   scrollRef,
-  columns, onWidth, listCells, display, owners, documents,sections,
+  columns, onWidth, listCells, display, owners, sections, renderHeader, renderIssue,
   collections,
   activeCollection,
   loading,
@@ -96,7 +97,6 @@ export default function PdfGridView({
   selecting,
   dragDisabled = false,
   selectedIds,
-  itemKeys,
   onOpen,
   onToggleSelect,
   onMoveToCollection,
@@ -112,23 +112,32 @@ export default function PdfGridView({
   const columnWidth = width > 0 ? (width - GAP * (columns - 1)) / columns : COLUMN_MIN;
   const rowEstimate = listCells ? display.scale + 12 : Math.round((columnWidth * 4) / 3 + 98 + GAP);
 
-  const rows = useMemo(() => {
-    const out: PdfGridRow[] = [];
-    for (const section of sections) {
-      if (section.header) out.push({ ...section, id: section.id + ":header", items: [], sectionId: section.id });
-      for (let i = 0; i < section.items.length; i += columns) {
-        out.push({ id: section.id + ":" + i, sectionId: section.id, dropNode: section.dropNode,
-          items: section.items.slice(i, i + columns) });
+  const isList = !!listCells;
+  const { rows, listKeys, ranges } = useMemo(() => {
+    const rows: PdfGridRow[] = [];
+    const ranges = new Map<string, { first: number; last: number }>();
+    sections.forEach(({ id, name, items }, section) => {
+      const first = rows.length;
+      // Only header rows have no items. Headers are also valid drop targets
+      // when a section is folded or empty.
+      if (name) rows.push({ id: id + ":header", section, items: [] });
+      for (let i = 0; i < items.length; i += columns) {
+        rows.push({ id: id + ":" + i, section, items: items.slice(i, i + columns) });
       }
-    }
-    return out;
-  }, [sections, columns]);
+      if (first < rows.length) ranges.set(id, { first, last: rows.length - 1 });
+    });
+    // Headers and issue placeholders interrupt a selection run.
+    const listKeys = isList ? rows.map(({ items: [item] }) =>
+      item && "id" in item ? item.id : undefined) : [];
+    return { rows, listKeys, ranges };
+  }, [sections, columns, isList]);
 
+  const getItemKey = useCallback((index: number) => rows[index].id, [rows]);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: index=>rows[index]?.header?SECTION_HEADING_HEIGHT+SECTION_HEADING_SPACE:rowEstimate,
-    getItemKey:index=>rows[index].id,
+    estimateSize: index => rows[index].items.length ? rowEstimate : SECTION_HEADING_HEIGHT + SECTION_HEADING_SPACE,
+    getItemKey,
     overscan: 2,
   });
 
@@ -165,56 +174,50 @@ export default function PdfGridView({
   const overData = over?.data.current as { kind?: string; section?: string } | undefined;
   const dropSection = active?.data.current?.kind === "pdf-doc" && overData?.kind === "pdf-target"
     && typeof overData.section === "string" ? overData.section : undefined;
-  const dropBounds = (() => {
-    if (dropSection === undefined) return null;
-    const cache = virtualizer.measurementsCache;
-    let start = Infinity, end = -Infinity;
-    rows.forEach((row, index) => {
-      if (row.sectionId !== dropSection) return;
-      const measurement = cache[index];
-      if (!measurement) return;
-      if (measurement.start < start) start = measurement.start;
-      if (measurement.end > end) end = measurement.end;
-    });
-    return Number.isFinite(start) && Number.isFinite(end) ? { start, end } : null;
-  })();
+  const range = dropSection === undefined ? undefined : ranges.get(dropSection);
+  const first = range && virtualizer.measurementsCache[range.first];
+  const last = range && virtualizer.measurementsCache[range.last];
   const dropPadding = listCells ? 0 : GAP;
 
   return (
     <div ref={gridRef} className={`relative ${listCells ? "" : "mx-auto max-w-screen-2xl"}`} style={{ height: virtualizer.getTotalSize() }}>
-      {dropBounds && (
+      {first && last && (
         <div aria-hidden
           className={`pointer-events-none absolute left-0 right-0 -mx-3 rounded-card ${DROP_TARGET_CLASSES}`}
           style={{
-            top: dropBounds.start - 4,
-            height: Math.max(0, dropBounds.end - dropBounds.start - dropPadding + 8),
+            top: first.start - 4,
+            height: Math.max(0, last.end - first.start - dropPadding + 8),
           }}
         />
       )}
       {virtualizer.getVirtualItems().map((virtualRow) => {
         const line=rows[virtualRow.index];
         if(!line)return null;
-        const rowDocs=line.items;
+        const section = sections[line.section];
+        const rowDocs = line.items;
         return (
-          <PdfDropRow key={virtualRow.key} index={virtualRow.index} sectionId={line.sectionId}
-            dropNode={line.dropNode} start={virtualRow.start} paddingBottom={dropPadding}
+          <PdfDropRow key={virtualRow.key} index={virtualRow.index} sectionId={section.id}
+            dropNode={section.dropNode} start={virtualRow.start} paddingBottom={dropPadding}
             measure={virtualizer.measureElement}>
-            {line.header}
-            <div
-              className="grid"
+            {!rowDocs.length ? renderHeader(line.section) : <div
+              className={listCells ? "grid" : `grid ${shelf.row}`}
               style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: GAP }}
             >
-              {rowDocs.map((doc) => "placeholder" in doc ? <div key={doc.key}>{doc.placeholder}</div> : (
+              {!listCells && (
+                <div aria-hidden className={shelf.plank}
+                  style={{ top: `calc((100cqw - ${GAP * (columns - 1)}px) / ${columns} * 4 / 3)` }} />
+              )}
+              {rowDocs.map((doc) => "availability" in doc ? <div key={doc.key.resourceId}>{renderIssue(doc)}</div> : (
                 <div key={doc.id}>
                   <PdfCard
                     listCells={listCells} display={display} doc={doc}
                     collections={collections}
-                    memberCollections={[owners.get(relKey(doc.relPath))].filter((c): c is PdfCollectionData => !!c)}
+                    member={owners.get(relKey(doc.relPath))}
                     activeCollection={activeCollection}
                     selecting={selecting}
                     dragDisabled={dragDisabled}
                     selected={selectedIds.has(doc.id)}
-                    selectionEdge={listCells ? selectionEdgeAt(itemKeys, virtualRow.index, selectedIds) ?? undefined : undefined}
+                    selectionEdge={listCells ? selectionEdgeAt(listKeys, virtualRow.index, selectedIds) ?? undefined : undefined}
                     onOpen={() => onOpen(doc)}
                     onToggleSelect={(event) => onToggleSelect(doc, event)}
                     onMoveToCollection={(collId) => onMoveToCollection(doc, collId)}
@@ -225,7 +228,7 @@ export default function PdfGridView({
                   />
                 </div>
               ))}
-            </div>
+            </div>}
           </PdfDropRow>
         );
       })}

@@ -1,5 +1,7 @@
 import { SEASON_RANKS, seasonRankDisplayIndex, seasonRankTotal } from "../../shared/seasonRank";
 import { currentGrowthSeason, defaultGrowthSeason } from "../../lib/growth";
+import { startLoad } from "../../lib/loadTiming";
+import { motionDurationMs } from "../../lib/motion";
 import { createContext, useContext, useCallback, useEffect, useRef, useState } from "react";
 import ConfirmDialog from "../ConfirmDialog";
 import { useT } from "../../i18n";
@@ -62,8 +64,16 @@ export function useGrowthController(active: boolean) {
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [quickCapture, setQuickCapture] = useState(false);
-  // One-shot destinations only. The open diary date never enters workspace history.
-  const [journalRequest, setJournalRequest] = useState<{ date: string | null; index: boolean } | null>(null);
+  // Consuming a one-shot destination must not update both the object and
+  // growth providers again during the journal's first frame.
+  const pendingJournal = useRef<{ date: string | null; index: boolean; finish: () => void } | null>(null);
+  const [journalRevision, setJournalRevision] = useState(0);
+  const takeJournalRequest = useCallback(() => {
+    const request = pendingJournal.current;
+    pendingJournal.current = null;
+    request?.finish();
+    return request;
+  }, []);
   const [version, setVersion] = useState(0);
   const { state: { growthView: view }, setGrowthView: setView } = workspace;
   const { seasonUid, filters } = workspace.state;
@@ -150,11 +160,12 @@ export function useGrowthController(active: boolean) {
   const visitJournal = useCallback((date: string | null = null, index = false) => {
     showModule("growth", () => {
       if (view !== "today") setView("today");
-      setJournalRequest({ date, index });
+      pendingJournal.current = { date, index, finish: startLoad("journal.navigation") };
+      setJournalRevision(revision => revision + 1);
     });
   }, [showModule, view, setView]);
   useEffect(() => {
-    if (view !== "today") setJournalRequest(null);
+    if (view !== "today") pendingJournal.current = null;
   }, [view]);
   // Only completion needs a toast because it offers undo.
   const handleTaskToggled = useCallback(
@@ -339,9 +350,16 @@ export function useGrowthController(active: boolean) {
     };
   }, [bump]);
 
+  // Version zero already loads both datasets. On return, paint the current
+  // snapshot first. An explicit refresh supersedes this background check.
+  const wasActive = useRef(active);
   useEffect(() => {
-    if (active) bump();
-  }, [active, bump]);
+    const returning = active && !wasActive.current;
+    wasActive.current = active;
+    if (!returning || !loaded) return;
+    const timer = window.setTimeout(bump, motionDurationMs("slow"));
+    return () => window.clearTimeout(timer);
+  }, [active, loaded, version, bump]);
 
   useEffect(() => {
     if (!active || view !== "today" || loadFailed || taskStatus === "failed") setQuickCapture(false);
@@ -430,7 +448,7 @@ export function useGrowthController(active: boolean) {
 
   const value = {
     data, tasks, taskStatus, loaded, loadFailed, bump, retry,
-    quickCapture, setQuickCapture, visitJournal, journalRequest, setJournalRequest,
+    quickCapture, setQuickCapture, visitJournal, journalRevision, takeJournalRequest,
     captureTask: () => showModule("growth", () => {
       if (view !== "today") setView("today");
       setQuickCapture(true);
@@ -469,7 +487,14 @@ export function useGrowthController(active: boolean) {
         domains={domains}
         defaultDomainId={filterDomainId}
         onClose={() => setCapabilityModal({ open: false, capability: null })}
-        onSaved={bump}
+        onSaved={domainId => {
+          // A new capability has no season link until its first challenge.
+          if (!capabilityModal.capability && view === "challenges" && active &&
+            (filters.lens === "season" || (filterDomainId !== null && filterDomainId !== domainId))) {
+            workspace.updateFilters({ lens: "all", domainId });
+          }
+          bump();
+        }}
       />
 
       <GrowthReviewModal

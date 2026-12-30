@@ -1,0 +1,88 @@
+/* The stock stays fixed. React Flow alone draws the grid and scales it
+   around the pointer, including when the grid settings are previewed. */
+.board[role="application"] {
+  --fiber: .16;
+  --paper-dye: rgb(var(--info));
+  background-color: rgb(var(--c-base));
+}
+
+.tray {
+  @apply flex rounded-control border border-line/60 bg-surface p-1 shadow-popover;
+}
+
+.prompt [data-empty-state] { padding-inline: 0; }
+.prompt .sketch { background-color: transparent; }
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .board {
+    background-color: color-mix(in srgb, rgb(var(--c-base)) 93%, rgb(var(--info)));
+    background-image: var(--paper-light);
+    box-shadow: inset 0 2px 8px -3px var(--contact);
+  }
+
+  /* Keep the trays translucent. No extra backdrop blur over moving nodes. */
+  :global(html:not([data-decoration="off"])) .tray,
+  :global(html:not([data-decoration="off"])) .board :global(.react-flow__minimap) {
+    background-image: var(--paper-light);
+    box-shadow: var(--paper-shadow);
+  }
+
+  /* End fittings scroll with the tools in a short pane. */
+  :global(html:not([data-decoration="off"])) .tools::before,
+  :global(html:not([data-decoration="off"])) .tools::after {
+    content: "";
+    flex: none;
+    width: 100%;
+    height: 10px;
+    background:
+      var(--stud) left center / 10px 10px no-repeat,
+      var(--stud) right center / 10px 10px no-repeat;
+    opacity: var(--grain);
+  }
+
+  :global(html:not([data-decoration="off"])) .heading {
+    background: var(--paper-light), linear-gradient(90deg, var(--accent-muted), transparent);
+    box-shadow: inset 3px 0 var(--metal);
+  }
+
+  :global(html:not([data-decoration="off"])) .board [data-canvas-card="text"] {
+    background-image: var(--paper-light);
+  }
+
+  :global(html:not([data-decoration="off"])) .sketch {
+    --fiber: .45;
+    flex: none;
+    width: 80px;
+    height: 62px;
+    border: 1px solid var(--leaf-edge);
+    border-radius: var(--radius-chip);
+    background: radial-gradient(rgb(var(--info) / .25) .8px, transparent 1px) center / 10px 10px,
+      var(--paper-light), var(--stock);
+    box-shadow: var(--paper-shadow);
+    rotate: -4deg;
+  }
+
+  .sketch::after {
+    content: "";
+    position: absolute;
+    top: -4px;
+    width: 34px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--brass);
+    box-shadow: 0 1px 2px var(--contact);
+  }
+}
+
+@container (width < 420px) {
+  .prompt { right: 1rem; }
+}
+
+@container (height < 360px) or (width < 340px) {
+  .prompt .sketch { display: none; }
+  .prompt [data-empty-state] { gap: 4px; }
+}
+
+@container (height < 250px) or (width < 340px) {
+  .prompt [data-empty-state] p { display: none; }
+}

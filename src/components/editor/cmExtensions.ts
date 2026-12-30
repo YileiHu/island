@@ -87,22 +87,42 @@ const editorTheme = EditorView.theme({
   ".cm-searchMatch-selected": {
     backgroundColor: "rgb(var(--accent-rgb) / 0.4)",
   },
-  // Search panel (Ctrl+F)
+  // CodeMirror owns these controls. Keep their size independent of the
+  // document font and suppress its built-in light/dark button gradients.
   ".cm-panels": {
     backgroundColor: "rgb(var(--c-surface))",
     color: "rgb(var(--c-primary))",
-    borderColor: "rgb(var(--c-line))",
+    borderColor: "var(--stroke-default)",
   },
-  ".cm-panel input, .cm-panel button": {
-    backgroundColor: "rgb(var(--c-base))",
-    color: "rgb(var(--c-primary))",
-    border: "1px solid rgb(var(--c-line))",
-    borderRadius: "6px",
-    padding: "2px 6px",
+  ".cm-panel.cm-search": {
+    padding: "6px 36px 6px 12px",
+    fontFamily: "var(--font-sans)",
+    fontSize: "12px",
+    lineHeight: "1.4",
   },
-  ".cm-panel button:hover": { backgroundColor: "rgb(var(--c-hover))" },
-  ".cm-panel.cm-search label": { color: "rgb(var(--c-tertiary))" },
-  ".cm-panel.cm-search input[type=checkbox]": { accentColor: "rgb(var(--accent))" },
+  ".cm-panel.cm-search .cm-textfield, .cm-panel.cm-search .cm-button": {
+    fontSize: "inherit",
+    color: "inherit",
+    border: "1px solid var(--stroke-default)",
+    borderRadius: "var(--radius-control)",
+    padding: "4px 8px",
+    background: "var(--field-bg)",
+    maxWidth: "100%",
+  },
+  ".cm-panel.cm-search .cm-textfield:focus": {
+    outline: "none",
+    borderColor: "var(--field-focus-border)",
+    boxShadow: "inset 0 0 0 1px var(--field-focus-border)",
+  },
+  ".cm-panel.cm-search .cm-button": { background: "var(--content-card-bg)" },
+  ".cm-panel.cm-search [name=close]": {
+    top: "8px", right: "6px", width: "26px", height: "26px",
+    fontSize: "16px", color: "rgb(var(--c-tertiary))", borderRadius: "var(--radius-control)",
+  },
+  ".cm-panel.cm-search button:hover": { background: "var(--state-hover)" },
+  ".cm-panel.cm-search button:active": { background: "var(--state-pressed)" },
+  ".cm-panel.cm-search label": { color: "rgb(var(--c-secondary))", fontSize: "inherit" },
+  ".cm-panel.cm-search input[type=checkbox]": { accentColor: "var(--accent)" },
 });
 
 // Heading/bold colors follow the Obsidian extended palette (see --md-* vars

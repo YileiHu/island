@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
 import { Check, Copy, Download, KeyRound, LockKeyhole, LockOpen, ShieldCheck } from "lucide-react";
 import { useT } from "../../i18n";
-import { motionDurationMs } from "../../lib/motion";
+import { animateMotion, motionDurationMs } from "../../lib/motion";
 import Button from "../Button";
 import Modal from "../Modal";
 import PasswordInput from "../PasswordInput";
@@ -99,8 +99,10 @@ export default function VaultPrivacyModal(props: Props) {
     field?.focus();
     field?.select();
     const duration = motionDurationMs("base");
-    if (duration) field?.parentElement?.animate(
-      [0, -4, 4, -2, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration });
+    if (!duration || !field?.parentElement || document.hidden) return;
+    const feedback = animateMotion(field.parentElement,
+      [0, -3, 2, -1, 0].map(x => ({ translate: `${x}px` })), { duration });
+    return () => feedback.cancel();
   }, [open, busy, error]);
 
   const [title, description, action] = {

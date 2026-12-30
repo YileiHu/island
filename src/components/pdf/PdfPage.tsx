@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { useT } from "../../i18n";
-import { Skeleton } from "../Skeleton";
+import DataIssueIndicator from "../DataIssueIndicator";
+import { Tide } from "../TideLoader";
+import styles from "./PdfReader.module.css";
 
 interface Props {
   pdf: PDFDocumentProxy;
@@ -13,7 +15,7 @@ interface Props {
   rememberRatio: (page: number, ratio: number) => void;
 }
 
-export default function PdfPage({ pdf, pageNumber, width, active, initialRatio, rememberRatio, onRendered }: Props) {
+function PdfPage({ pdf, pageNumber, width, active, initialRatio, rememberRatio, onRendered }: Props) {
   const { t } = useT();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -87,24 +89,31 @@ export default function PdfPage({ pdf, pageNumber, width, active, initialRatio, 
   return (
     <div
       ref={hostRef}
-      data-pdf-page={pageNumber}
-      className="relative scroll-mt-6 bg-elevated shadow-md ring-1 ring-line/40"
+      className={`${styles.sheet} relative scroll-mt-6 bg-elevated`}
       style={{ width, height: width * ratio }}
     >
-      {!rendered && (
-        <div className="absolute inset-0">
-          <Skeleton className="w-full h-full rounded-none" />
-          {error && (
-            <span className="absolute inset-0 flex items-center justify-center text-caption text-danger px-2 text-center">
+      {active && near && !rendered && (
+        <div className="absolute inset-0 flex items-center justify-center gap-2 overflow-hidden px-1">
+          {error ? <>
+            <DataIssueIndicator reason="unreadable" iconOnly />
+            <span className={width < 120 ? "sr-only" : "text-caption text-secondary text-center"}>
               {t["pdf.reader.pageError"].replace("{page}", String(pageNumber))}
             </span>
-          )}
+          </> : <Tide width={21} />}
         </div>
       )}
       <canvas
         ref={canvasRef}
         className={`block w-full h-full ${rendered ? "" : "invisible"}`}
       />
+      {/* The page number sits entirely in ROW_GAP, outside the measured canvas. */}
+      {width >= 56 && (
+        <span aria-hidden className={`${styles.folio} pointer-events-none absolute inset-x-0 top-full flex h-6 select-none items-center justify-center gap-2 text-meta tabular-nums text-secondary`}>
+          {pageNumber}
+        </span>
+      )}
     </div>
   );
 }
+
+export default memo(PdfPage);

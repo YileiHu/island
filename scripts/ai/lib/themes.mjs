@@ -1,5 +1,4 @@
 import { read } from "./reference.mjs";
-import fs from "node:fs";
 import { runnerImport } from "vite";
 
 // Load the actual TS factory without starting a server or loading Electron plugins.
@@ -12,7 +11,6 @@ async function shared(name) {
 export async function checkThemes({ fail, warn }) {
   const { themes, DEFAULT_THEME_ID, channelsHex, resolveAppearance, startupPalette } = await shared("themes");
   const { isHexColor, contrastRatio, hexToOklch } = await shared("themeColor");
-  const { renderThemeFx } = await shared("themeEffects");
   const css = read("src/index.css");
   const statuses = {};
   for (const [mode, selector] of [["dark", ":root {"], ["light", '[data-mode="light"] {']]) {
@@ -36,7 +34,8 @@ export async function checkThemes({ fail, warn }) {
         fail(label + "missing variant");
         continue;
       }
-      const snapshot = startupPalette(resolveAppearance(id, mode, mode === "dark"), mode, "standard");
+      const appearance = resolveAppearance(id, mode, mode === "dark");
+      const snapshot = startupPalette(appearance, mode, "standard");
       if (snapshot.colors["--accent-2-text"] !== variant.accent2Text) fail(label + "startup secondary ink mismatch");
       const a = hexToOklch(accent);
       for (const [key, b] of statuses[mode]) {
@@ -77,22 +76,11 @@ export async function checkThemes({ fail, warn }) {
         if (contrastRatio(base, surface) < 1.02) warn(label + part + " base and surface nearly identical");
         if (part === "surfaces" && md?.body) check("reading body", md.body, base);
       }
-      const standard = renderThemeFx(theme.fx, accent, mode, "standard");
-      const soft = renderThemeFx(theme.fx, accent, mode, "soft");
-      const off = renderThemeFx(theme.fx, accent, mode, "off");
-      const image = standard.vars["--fx-image"];
-      if (off.pattern || off.photo || off.vars["--fx-image"] !== "none") fail(label + "off still paints artwork");
-      if (standard.pattern && (!soft.pattern || soft.vars["--fx-image"] === image)) fail(label + "soft artwork missing or unchanged");
-      for (const key of Object.keys(standard.vars)) {
-        if (["--fx-image", "--fx-size", "--fx-repeat"].includes(key)) continue;
-        if (standard.vars[key] !== soft.vars[key] || standard.vars[key] !== off.vars[key]) {
-          fail(label + "background level affects " + key);
+      for (const level of ["off", "soft", "standard"]) {
+        const startup = startupPalette(appearance, mode, level);
+        if (startup.decoration !== level || JSON.stringify(startup.colors) !== JSON.stringify(snapshot.colors)) {
+          fail(label + "decoration must persist independently of the startup colours");
         }
-      }
-      for (const [, href] of image.matchAll(/url\("([^"]+)"\)/g)) {
-        if (href.startsWith("data:")) continue;
-        const url = new URL(href);
-        if (url.protocol !== "file:" || !fs.existsSync(url)) fail(label + "missing artwork " + href);
       }
     }
   }

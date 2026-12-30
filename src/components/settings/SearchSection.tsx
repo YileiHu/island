@@ -14,6 +14,7 @@ export default function SearchSection() {
       <div className="space-y-3">
         <SettingRow label={t["settings.searchLimit"]} description={t["settings.searchLimitDesc"]}>
           <NumberInput
+            aria-label={t["settings.searchLimit"]}
             className="w-24 text-primary"
             value={values.search_result_limit}
             min={50}

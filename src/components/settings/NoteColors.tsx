@@ -16,7 +16,7 @@ type ColorKey =
 function ColorInput({ value, onCommit, label }: { value: string; onCommit: (value: string) => void; label: string }) {
   return (
     <label
-      className="relative block h-6 cursor-pointer overflow-hidden rounded-control border border-strong transition-transform hover:scale-105 focus-within:ring-2 focus-within:ring-[var(--accent)]"
+      className="relative block h-6 cursor-pointer overflow-hidden rounded-control border border-strong transition-transform motion-safe:hover:scale-105 focus-within:ring-2 focus-within:ring-[var(--accent)]"
       style={{ backgroundColor: value }}
       data-tooltip={`${label} ${value}`}
     >
@@ -52,7 +52,7 @@ export default function NoteColors() {
       <SettingRow label={t["settings.noteTextColors"]} description={t["settings.noteTextColorsDesc"]}>
         <div className="flex flex-shrink-0 items-center gap-2">
           <span className="text-caption text-muted whitespace-nowrap">{t["settings.mdColorsFixed"]}</span>
-          <Toggle checked={fixed} onChange={(next) => set("md_colors_fixed", next)} />
+          <Toggle ariaLabel={t["settings.mdColorsFixed"]} checked={fixed} onChange={(next) => set("md_colors_fixed", next)} />
         </div>
       </SettingRow>
 

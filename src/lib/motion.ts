@@ -54,24 +54,52 @@ export function subscribeMotion(listener: () => void) {
   return () => window.removeEventListener("island-motion-change", listener);
 }
 
-// These finite effects all return to their underlying layout. Cancel only
-// Island's own effects, never a drag library's transforms or PDF rendering.
+// One subscription for the whole FLIP batch or book turn. Only cancel
+// Island's finite feedback, leaving drag and document rendering alone.
+const running = new Set<Animation>();
+let unsubscribe: (() => void) | undefined;
+
+function cancelHiddenMotion() {
+  if (!document.hidden && !prefersReducedMotion()) return;
+  for (const animation of running) animation.cancel();
+}
+
 export function animateMotion(element: HTMLElement, frames: Keyframe[], options: KeyframeAnimationOptions) {
   const animation = element.animate(frames, options);
-  const unsubscribe = subscribeMotion(() => {
-    if (prefersReducedMotion()) animation.cancel();
-  });
-  void animation.finished.then(unsubscribe, unsubscribe);
+  if (!running.size) {
+    unsubscribe = subscribeMotion(cancelHiddenMotion);
+    document.addEventListener("visibilitychange", cancelHiddenMotion);
+  }
+  running.add(animation);
+  const release = () => {
+    running.delete(animation);
+    if (running.size) return;
+    unsubscribe?.();
+    unsubscribe = undefined;
+    document.removeEventListener("visibilitychange", cancelHiddenMotion);
+  };
+  void animation.finished.then(release, release);
   return animation;
 }
 
-/** Only the incoming content moves. Keep the parent toolbar and focus stable. */
-export function animateViewEntrance(element: HTMLElement, x: number, y: number, fromOpacity = 0.5) {
-  const duration = motionDurationMs("base");
-  if (!duration || document.documentElement.dataset.vtDir || !element.getClientRects().length) return;
-  const animation = animateMotion(element,
-    [{ opacity: fromOpacity, transform: `translate(${x}px, ${y}px)` }, { opacity: 1, transform: "none" }],
-    { duration, easing: motionEasing("out") },
-  );
+/** The ink becomes legible before the sheet stops. Use individual translate
+ * to preserve any transform used to position the content. */
+export function animateViewEntrance(
+  element: HTMLElement, x: number, y: number, fromOpacity = 0.76,
+  timing?: { duration: MotionDurationToken; easing: MotionEasingToken },
+) {
+  const { vtDir, decoration } = document.documentElement.dataset;
+  if (document.hidden || vtDir || element.closest("[inert]")) return;
+  const duration = motionDurationMs(decoration === "off" ? "fast" : timing?.duration ?? "base");
+  if (!duration || !element.checkVisibility({ visibilityProperty: true })) return;
+  const distance = decoration === "soft" ? .6 : 1;
+  const frames: Keyframe[] = decoration === "off"
+    ? [{ opacity: fromOpacity, easing: motionEasing("out") }, { opacity: 1 }]
+    : [
+        { opacity: fromOpacity, translate: `${x * distance}px ${y * distance}px`, easing: motionEasing(timing?.easing ?? "out") },
+        { opacity: 1, offset: .62 },
+        { translate: "none" },
+      ];
+  const animation = animateMotion(element, frames, { duration });
   return () => animation.cancel();
 }

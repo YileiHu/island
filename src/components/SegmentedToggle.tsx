@@ -11,7 +11,8 @@ export interface SegmentedOption<T extends string> {
 }
 
 interface Props<T extends string> {
-  value: T;
+  /** A collapsed panel can leave every option unpressed. */
+  value: T | null;
   options: readonly SegmentedOption<T>[];
   onChange: (value: T) => void;
   /** Visible and accessible name for the option group. */

@@ -364,7 +364,15 @@ for (const key of data.i18n.en.keys()) {
 const stylesheets = walk("src", [".css"]);
 for (const file of stylesheets) {
   try {
-    postcss.parse(read(file), { from: file });
+    const sheet = postcss.parse(read(file), { from: file });
+    // Surface textures and fonts are relative to their owning stylesheet.
+    sheet.walkDecls(decl => {
+      for (const [, asset] of decl.value.matchAll(/url\(\s*["']?(\.\.?\/[^"')?#]+)["']?\s*\)/g)) {
+        if (!exists(path.join(path.dirname(file), asset))) {
+          fail(`${file}:${decl.source.start.line}: missing asset ${asset}`);
+        }
+      }
+    });
   } catch (error) {
     if (error.name !== "CssSyntaxError") throw error;
     fail(`${file}:${error.line}:${error.column}: ${error.reason}`);

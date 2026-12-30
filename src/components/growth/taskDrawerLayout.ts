@@ -5,9 +5,9 @@ export function computeDeskLayout(width: number, height: number, resting: "peek"
   const top = Math.round(Math.min(32, edge, Math.max(12, (height - 360) / 15)));
   const bottom = top + 8;
   const gap = Math.min(36, edge + 8);
-  // Borrow equally from the two outside margins. The pen and the drawer
-  // grip share the gap, leaving the writing area unchanged in both axes.
-  const clearance = 18; // 12px of exposed grip plus 6px of breathing room.
+  // Keep room for the pen and the two contact shadows without resizing
+  // the writing area when opening or closing the drawer.
+  const clearance = 18;
   const room = gap + 2 * (edge - 8) - clearance;
   // The capped pen is about 12 times as long as its loop is wide.
   const penWidth = withPen && sideBySide && height >= 400
@@ -41,6 +41,6 @@ export function computeDeskLayout(width: number, height: number, resting: "peek"
 export const taskContentScroll =
   "-mx-4 grid min-h-0 min-w-0 grid-cols-[min(100%,100cqw)] auto-rows-max content-start justify-center overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable_both-edges]";
 
-// The title keeps its own line. Let the two labels wrap in a narrow inspector.
+// The slip sets a stable maximum width for these fields.
 export const taskInlineFields =
-  "grid max-w-sm grid-cols-[repeat(auto-fit,minmax(min(100%,156px),1fr))] items-center gap-2 pt-2";
+  "grid grid-cols-[repeat(auto-fit,minmax(min(100%,156px),1fr))] items-center gap-2 pt-2";

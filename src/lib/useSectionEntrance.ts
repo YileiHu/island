@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { animateViewEntrance } from "./motion";
 
-/** Follow sidebar order only within an already visible page. The shell owns
- * initial activation and tab/module transitions. */
+/** Follow sidebar order only within an already visible page. */
 export function useSectionEntrance(visible: boolean, index: number) {
   const pane = useRef<HTMLDivElement>(null);
   const previous = useRef<number | null>(null);

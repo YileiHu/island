@@ -1,6 +1,7 @@
 import type { CanvasPreset } from "../../shared/settings";
 import { PRESET_MIME } from "../../lib/canvas/presets";
 import { useT } from "../../i18n";
+import styles from "./CanvasSurface.module.css";
 
 interface Props {
   presets: CanvasPreset[];
@@ -13,7 +14,7 @@ export default function PresetBar({ presets, onInsert, onContextMenu }: Props) {
   if (presets.length === 0) return null;
 
   return (
-    <div data-glass-surface className="pointer-events-auto absolute left-full top-1/2 z-20 ml-2 flex max-h-full w-44 -translate-y-1/2 flex-col gap-1 overflow-y-auto rounded-control border border-line/50 bg-surface p-1 shadow-popover">
+    <div data-glass-surface className={`${styles.tray} pointer-events-auto absolute left-full top-1/2 z-20 ml-2 max-h-full w-44 max-w-[calc(100cqw-84px)] -translate-y-1/2 flex-col gap-1 overflow-y-auto`}>
       {presets.map((preset) => (
         <button
           key={preset.id}

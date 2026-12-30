@@ -1,0 +1,74 @@
+/* The drawing and its title block share one piece of stock. */
+.sheet {
+  --paper-dye: rgb(var(--info));
+  padding: 14px 10px 10px;
+  border: 1px solid var(--leaf-edge);
+}
+
+.drawing {
+  background: radial-gradient(rgb(var(--c-strong) / .4) .8px, transparent 1px) 0 0 / 14px 14px;
+}
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .sheet {
+    --ink: color-mix(in srgb, rgb(var(--info)) 52%, rgb(var(--c-secondary)));
+    border-radius: var(--radius-chip);
+    background-image: var(--paper-light);
+    box-shadow: var(--paper-shadow);
+  }
+
+  /* A rolled brass spring clip sits across the unprinted margin. */
+  :global(html:not([data-decoration="off"])) .sheet::after {
+    content: "";
+    position: absolute;
+    top: -4px;
+    left: 50%;
+    translate: -50% 0;
+    width: min(24%, 60px);
+    height: 12px;
+    pointer-events: none;
+    border: 1px solid var(--aged);
+    border-radius: 2px 2px 4px 4px;
+    background:
+      var(--stud) left 1px center / 9px 9px no-repeat,
+      var(--stud) right 1px center / 9px 9px no-repeat,
+      linear-gradient(var(--aged), var(--metal), var(--foil)) center / calc(100% - 24px) 3px no-repeat,
+      var(--brass);
+    box-shadow: 0 1px 1px var(--contact), 1px 3px 3px -1px var(--cast);
+  }
+
+  /* Lift the jaw around its spring. The drawing stays registered with
+     the cutting mat while the pointer crosses the clip or begins a drag. */
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .sheet::after {
+    transform-origin: top;
+    transition: transform var(--dur-base) var(--ease-spring), box-shadow var(--dur-base) var(--ease-out);
+  }
+  :global(html[data-motion="full"]:not([data-decoration="off"]))
+    .sheet:is(:hover, :focus-visible):not(:active, [aria-pressed], [data-dragging])::after {
+    transform: perspective(64px) rotateX(calc(28deg * var(--grain)));
+    box-shadow: 0 2px 2px var(--contact), 1px 6px 5px -1px var(--cast);
+  }
+
+  :global(html:not([data-decoration="off"])) .plot {
+    border-radius: 1px;
+  }
+
+  :global(html:not([data-decoration="off"])) .sheet:not([aria-pressed="true"]) .plot {
+    background-color: color-mix(in srgb, rgb(var(--info)) calc(2% + 5% * var(--grain)), transparent);
+  }
+
+  /* Keep the two rulers on the same origin as the grid, clear of the SVG. */
+  :global(html:not([data-decoration="off"])) .drawing {
+    --rule: color-mix(in srgb, var(--ink) calc(4% + 6% * var(--grain)), transparent);
+    --tick: color-mix(in srgb, var(--ink) calc(12% + 18% * var(--grain)), transparent);
+    --ticks-x: linear-gradient(90deg, var(--tick) 1px, transparent 1px);
+    --ticks-y: linear-gradient(var(--tick) 1px, transparent 1px);
+    background:
+      var(--ticks-x) 0 0 / 28px 6px repeat-x,
+      var(--ticks-y) 0 0 / 6px 28px repeat-y,
+      var(--ticks-x) 0 0 / 7px 3px repeat-x,
+      var(--ticks-y) 0 0 / 3px 7px repeat-y,
+      linear-gradient(90deg, var(--rule) 1px, transparent 1px) 0 0 / 14px 14px,
+      linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 14px 14px;
+  }
+}

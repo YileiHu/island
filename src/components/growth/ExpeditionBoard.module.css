@@ -1,0 +1,298 @@
+/* The desk supplies the linen, paper fibre, reflected light and material
+   strength. The season display is an upright cloth board, lit from the left. */
+.board {
+  container-type: inline-size;
+}
+
+.masthead {
+  --gutter: clamp(16px, 2.4cqw, 34px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gutter);
+}
+
+.ranked {
+  grid-template-columns: clamp(176px, 18cqw + 20px, 204px) minmax(0, 1fr);
+}
+
+/* The case and the inscription rest independently on the cloth. */
+.inscription {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--gutter);
+  padding-inline: clamp(24px, 2.7cqw, 42px);
+}
+
+.details { padding-block: 24px; }
+
+@container (width >= 760px) {
+  .ranked .inscription {
+    grid-template-columns: minmax(0, 1fr) 49%;
+    min-height: clamp(176px, 18cqw, 208px);
+  }
+}
+
+.pin { display: none; }
+.masthead button.rename:focus-visible { outline-offset: 3px; }
+.masthead button.rename:is(:hover, :focus-visible) svg { color: var(--accent-text); }
+
+.chart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-self: stretch;
+  align-content: center;
+  justify-items: center;
+  padding-block: 3px 16px;
+}
+
+.chart > svg, .legend {
+  width: 100%;
+  max-width: 390px;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.relief { opacity: calc(.78 * var(--grain)); }
+
+.masthead button.activity {
+  margin-left: auto;
+  gap: 7px;
+  padding: 3px 5px;
+  white-space: nowrap;
+  color: rgb(var(--c-secondary));
+}
+
+.masthead button.activity:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--accent-text);
+}
+
+.dial { display: none; }
+
+@container (width < 760px) {
+  .ranked { grid-template-columns: min(35cqw, 176px) minmax(0, 1fr); }
+  .ranked .details { padding-bottom: 0; }
+  .chart > svg { max-width: 255px; }
+}
+
+@container (620px <= width < 760px) {
+  .chart {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px;
+  }
+  .legend { flex-direction: column; gap: 8px; }
+  .legend button.activity { margin-left: 0; }
+}
+
+@container (width < 470px) {
+  .ranked { grid-template-columns: minmax(0, 1fr); }
+  .ranked > :first-child { justify-self: center; width: min(100%, 164px); }
+}
+
+@container (width < 320px) {
+  .legend { justify-content: center; }
+  .legend button.activity { margin-left: 0; }
+}
+
+.note, .print {
+  position: relative;
+  border-radius: 3px;
+  box-shadow: var(--raised-shadow);
+}
+
+.note {
+  padding: 14px clamp(16px, 2cqw, 28px) 22px;
+}
+
+.map { --paper-dye: var(--accent); }
+.note.memo { padding-block: 14px; }
+.print { padding: 9px 9px 14px; }
+
+.survey {
+  position: relative;
+  color: rgb(var(--c-tertiary));
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 30px;
+  background-image:
+    linear-gradient(to right, rgb(var(--c-strong) / .15) 1px, transparent 1px),
+    linear-gradient(rgb(var(--c-strong) / .15) 1px, transparent 1px);
+  background-size: 16px 16px;
+  background-position: center top;
+}
+
+.survey button.peak {
+  position: relative;
+  min-width: 0;
+  height: 178px;
+  align-items: flex-end;
+  padding-inline: 2px;
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+.survey .peak:is(:hover, :focus-visible) { background: var(--accent-muted); }
+
+@media (forced-colors: none) {
+  /* A fine reflected edge under the cut mountains leaves the route crisp. */
+  :global(html:not([data-decoration="off"])) .relief {
+    filter: drop-shadow(.3px .8px .5px var(--thread));
+  }
+
+  :global(html:not([data-decoration="off"])) .activity > span {
+    padding-block: 3px;
+    font-weight: 600;
+  }
+
+  :global(html:not([data-decoration="off"])) .activity > span:lang(zh) {
+    font-family: var(--font-display);
+    letter-spacing: .08em;
+  }
+
+  :global(html:not([data-decoration="off"])) .dial {
+    --rim: color-mix(in srgb, var(--metal) 58%, rgb(var(--c-overlay)));
+    --face: color-mix(in srgb, var(--stock) 91%, var(--metal));
+    display: block;
+    flex: none;
+    border-radius: 50%;
+    color: rgb(var(--c-secondary));
+    background:
+      var(--dither),
+      radial-gradient(circle closest-side, var(--face) 71%, var(--rim) 80%, transparent 84%),
+      conic-gradient(from -45deg, var(--glint), var(--metal) 16%, var(--rim) 34%,
+        var(--foil) 48%, var(--rim) 63%, var(--metal) 80%, var(--glint));
+    box-shadow: inset 0 0 1px var(--rim), inset 1px 1px 1px var(--satin),
+      0 1px 2px var(--contact), 2px 3px 5px -1px var(--cast);
+  }
+
+  .needle {
+    /* The dial's viewBox starts at (-16, -16). Pivot on the symmetric needle itself. */
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: rotate(32deg);
+  }
+
+  :global(html[data-motion="full"]) .needle {
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+
+  :global(html[data-motion="full"]) .activity:is(:hover, :focus-visible) .needle {
+    transform: rotate(48deg);
+  }
+
+  .masthead button.activity[aria-expanded="true"] .needle {
+    transform: rotate(162deg);
+  }
+
+  /* A short gust follows a score change. Keep the hoist fixed to the pole. */
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .pennant {
+    transform-box: fill-box;
+    transform-origin: right center;
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .pennant[data-moving] {
+    transform: skewY(3deg) scaleX(.98);
+  }
+
+  /* The sheets sit closer to the linen than the case. Preserve both bevels
+     as a photo lifts so the shadow layers can interpolate in place. */
+  :global(html:not([data-decoration="off"])) :is(.note, .print) {
+    background-image: var(--paper-light);
+    box-shadow: var(--paper-shadow);
+  }
+
+  /* Lifting just the paper's lower corner keeps the list and its hitboxes level. */
+  :global(html:not([data-decoration="off"])) .note:not(.memo)::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 20px;
+    height: 18px;
+    pointer-events: none;
+    border-radius: 3px 0;
+    background: linear-gradient(139deg, transparent 32%, var(--diffuse) 48%,
+      var(--leaf-edge) 51%, var(--stock) 70%, var(--leaf-edge));
+  }
+
+  :global(html:not([data-decoration="off"])) .pin {
+    --enamel: var(--accent-2);
+    display: block;
+    position: absolute;
+    top: 6px;
+    left: calc(50% - 5px);
+    width: 11px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--contact);
+    box-shadow: .5px 1px 2px var(--contact), 3px 5px 6px var(--cast);
+    pointer-events: none;
+  }
+
+  .map .pin { --enamel: var(--accent); }
+
+  .pin::before, .pin::after {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    background-color: var(--enamel);
+    background-image: radial-gradient(ellipse at 32% 22%, var(--glint), var(--satin) 22%,
+      transparent 38%, rgb(var(--c-overlay) / .48) 79%, rgb(var(--c-overlay) / .72));
+    box-shadow: inset 1px 1px 1px var(--satin), 1px 2px 3px var(--contact);
+  }
+
+  .pin::before { inset: -2px -1px 1px; }
+  .pin::after { inset: -7px 1px 4px -3px; }
+
+  /* Torn strips of translucent drafting tape on the report and photo prints. */
+  :global(html:not([data-decoration="off"])) :is(.print, .memo)::after {
+    content: "";
+    position: absolute;
+    width: min(36%, 94px);
+    top: -9px;
+    height: 21px;
+    left: 50%;
+    transform: translateX(-50%) rotate(-4deg);
+    background: var(--dither), var(--paper-light),
+      color-mix(in srgb, var(--metal) 32%, var(--stock));
+    opacity: .79;
+    clip-path: polygon(1% 0, 100% 0, 98% 28%, 100% 45%, 98% 60%, 100% 77%, 99% 100%,
+      0 100%, 2% 78%, 0 56%, 2% 34%, 0 23%);
+    box-shadow: inset 0 -1px 2px var(--diffuse), inset 0 1px 1px var(--satin);
+    pointer-events: none;
+  }
+
+  :global(html:not([data-decoration="off"])) .print {
+    --fiber: .24;
+    --tilt: -.95deg;
+    transform: rotate(calc(var(--tilt) * var(--grain)));
+    border-radius: 1px;
+  }
+  .print:nth-child(even) { --tilt: .8deg; }
+  .print:nth-child(3n) { --tilt: -.35deg; }
+  .print:nth-child(even)::after { transform: translateX(-50%) rotate(5deg); }
+
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .print {
+    transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out);
+  }
+  :global(html[data-motion="full"]:not([data-decoration="off"])) .print:is(:hover, :focus-visible) {
+    transform: translateY(-3px);
+    box-shadow: var(--paper-edge), 0 2px 4px -1px var(--contact),
+      2.5px 5px 8px -2px var(--cast), 5px 11px 17px -6px var(--diffuse);
+  }
+}
+
+@media (forced-colors: active) {
+  .relief { display: none; }
+  .inscription, .note, .print { border: 1px solid currentColor; }
+  .masthead button.activity { border: 1px solid currentColor; }
+  .survey .peak:focus-visible { outline: 2px solid currentColor; }
+}

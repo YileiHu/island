@@ -86,7 +86,7 @@ export default function BatchActionBar({ active, selectedCount, actions, selectA
       data-glass-surface
       role="toolbar"
       aria-label={label}
-      className={`absolute inset-x-3 bottom-3 z-20 mx-auto flex w-fit max-w-[calc(100%-24px)] flex-wrap items-center justify-center gap-1 rounded-control border border-line/60 bg-surface p-1 shadow-popover ${exiting ? "motion-exit" : "motion-bar"}`}
+      className={`absolute inset-x-3 bottom-3 z-20 mx-auto flex w-fit max-w-[calc(100%-24px)] flex-wrap items-center justify-center gap-1 rounded-control border border-line/60 bg-surface p-1 shadow-popover motion-bar ${exiting ? "motion-exit" : ""}`}
     >
       <ToolbarGroup>
         <span className="whitespace-nowrap px-2 text-caption font-medium tabular-nums text-secondary" aria-live="polite">{label}</span>

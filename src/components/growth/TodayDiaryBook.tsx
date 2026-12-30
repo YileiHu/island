@@ -1,30 +1,35 @@
-import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { memo, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Lock, LockKeyhole, Star } from "lucide-react";
 import { useT } from "../../i18n";
 import { animateMotion, motionDurationMs, motionEasing } from "../../lib/motion";
 import { useSettings } from "../../lib/settings";
 import Button from "../Button";
 import { DiaryWatermark } from "./TodayInk";
+import paper from "../Desk.module.css";
 import desk from "./TodayDesk.module.css";
 import styles from "./TodayDiaryBook.module.css";
 
 /** One reversible timeline: release the strap, look at the whole spread
  * while the lid turns, then move closer to the writing page if needed.
  * The editor has its final line width throughout. No page snapshots. */
-function useBookTurn(locked: boolean, bound: boolean) {
+function useBookTurn(locked: boolean, bound: boolean, active: boolean) {
   const book = useRef<HTMLDivElement>(null);
   const previous = useRef({ locked, bound });
   const running = useRef<Animation[]>([]);
 
-  useLayoutEffect(() => () => {
-    for (const animation of running.current) animation.cancel();
-    running.current = [];
-  }, []);
+  useLayoutEffect(() => {
+    const page = book.current;
+    return () => {
+      for (const animation of running.current) animation.cancel();
+      running.current = [];
+      page?.removeAttribute("data-turning");
+    };
+  }, [active, bound]);
 
   useLayoutEffect(() => {
     const last = previous.current;
     previous.current = { locked, bound };
-    if (!bound || !last.bound || last.locked === locked) return;
+    if (!active || !bound || !last.bound || last.locked === locked) return;
     const page = book.current;
     const board = page?.querySelector<HTMLElement>(`.${styles.board}`);
     const lining = page?.querySelector<HTMLElement>(`.${styles.lining}`);
@@ -32,12 +37,18 @@ function useBookTurn(locked: boolean, bound: boolean) {
     const strap = page?.querySelector<HTMLElement>(`.${styles.strap}`);
     const stage = page?.parentElement;
     if (!page || !stage || !board || !lining || !shade || !strap ||
-        document.hidden || page.closest("[inert]") || !page.offsetWidth ||
-        getComputedStyle(board).transformStyle !== "preserve-3d") return;
+        document.hidden || page.closest("[inert]") || !page.offsetWidth) return;
     const base = motionDurationMs("base");
     if (!base) return;
     if (running.current.some(animation => animation.playState === "running")) {
       for (const animation of running.current) animation.reverse();
+      return;
+    }
+
+    // Only the hinge animation needs two full-size faces in a 3D context.
+    page.setAttribute("data-turning", "");
+    if (getComputedStyle(board).transformStyle !== "preserve-3d") {
+      page.removeAttribute("data-turning");
       return;
     }
 
@@ -47,6 +58,7 @@ function useBookTurn(locked: boolean, bound: boolean) {
     const duration = release + turn + settle;
     const lift = release / duration;
     const land = (release + turn) / duration;
+    const hinge = motionEasing("in-out");
     const options: KeyframeAnimationOptions = { duration, direction: locked ? "reverse" : "normal" };
     const frame = (x: number, scale: number) => `translateX(${x}px) scale(${scale})`;
     // The spine is the origin. Frame the closed book, then both equal leaves.
@@ -55,10 +67,10 @@ function useBookTurn(locked: boolean, bound: boolean) {
       const spread = frame(leaf - width / 2, Math.min(.94, width / (2 * leaf)));
       return [
         { transform: closed },
-        { transform: closed, offset: lift * .65, easing: "ease-in-out" },
+        { transform: closed, offset: lift * .65, easing: hinge },
         { transform: spread, offset: lift + (land - lift) * .72 },
         // Follow the wider writing page as the last part of the lid settles.
-        { transform: spread, offset: land - (land - lift) * .12, easing: "ease-in-out" },
+        { transform: spread, offset: land - (land - lift) * .12, easing: hinge },
         { transform: frame(0, 1) },
       ];
     }
@@ -69,7 +81,7 @@ function useBookTurn(locked: boolean, bound: boolean) {
       camera,
       animateMotion(board, [
         { transform: flat },
-        { transform: flat, offset: lift, easing: "cubic-bezier(.38,.04,.32,1)" },
+        { transform: flat, offset: lift, easing: hinge },
         { transform: open, offset: land },
         { transform: open },
       ], options),
@@ -88,7 +100,7 @@ function useBookTurn(locked: boolean, bound: boolean) {
       ], options),
       animateMotion(strap, [
         { transform: flat },
-        { transform: flat, offset: (release - base) / duration, easing: motionEasing("in-out") },
+        { transform: flat, offset: (release - base) / duration, easing: hinge },
         { transform: folded, offset: lift },
         { transform: folded },
       ], options),
@@ -105,15 +117,17 @@ function useBookTurn(locked: boolean, bound: boolean) {
     observer.observe(page);
     const done = () => {
       observer.disconnect();
-      if (running.current === animations) running.current = [];
+      if (running.current !== animations) return;
+      running.current = [];
+      page.removeAttribute("data-turning");
     };
     void camera.finished.then(done, done);
-  }, [locked, bound]);
+  }, [locked, bound, active]);
   return book;
 }
 
 /** The barrel turns inside a fixed, satin-finished collar. */
-function Escutcheon() {
+const Escutcheon = memo(function Escutcheon() {
   const id = useId();
   return (
     <svg aria-hidden focusable="false" className={styles.plate} viewBox="0 0 96 66" fill="none">
@@ -146,11 +160,11 @@ function Escutcheon() {
       </g>
     </svg>
   );
-}
+});
 
 /** The cap rests on the sewn loop. Highlights follow the taper of the barrel
  * and the spring clip casts a narrow shadow of its own on the cap. */
-function BoundPen({ width }: { width: number }) {
+const BoundPen = memo(function BoundPen({ width }: { width: number }) {
   const id = useId();
   const enamel = `url(#${id}-enamel)`;
   const metal = `url(#${id}-metal)`;
@@ -203,7 +217,7 @@ function BoundPen({ width }: { width: number }) {
       </svg>
     </div>
   );
-}
+});
 
 /** The print doubles as an index pull, with no private data on the board. */
 function CoastalPrint({ inIndex, onTurn }: { inIndex: boolean; onTurn: () => void }) {
@@ -211,7 +225,7 @@ function CoastalPrint({ inIndex, onTurn }: { inIndex: boolean; onTurn: () => voi
   const { t } = useT();
   const label = inIndex ? t["growth.diary.returnPage"] : t["growth.diary.archive"];
   return (
-    <Button variant="plain" size="xs" className={`${desk.stock} ${styles.photo}`}
+    <Button variant="plain" size="xs" className={`${paper.stock} ${styles.photo}`}
       title={label} aria-label={label} aria-pressed={inIndex} onClick={onTurn}>
       <svg viewBox="0 0 120 110" aria-hidden focusable="false">
         <defs>
@@ -263,6 +277,7 @@ export function DiaryBookmark({ pressed, title, onClick }: {
 }
 
 interface Props {
+  active: boolean;
   today: string;
   locked: boolean;
   bound: boolean;
@@ -276,11 +291,11 @@ interface Props {
 }
 
 export default function TodayDiaryBook({
-  today, locked, bound, penWidth, centerPrompt, inIndex, onTurnIndex, onUnlock, onLock, children,
+  active, today, locked, bound, penWidth, centerPrompt, inIndex, onTurnIndex, onUnlock, onLock, children,
 }: Props) {
   const { t } = useT();
   const { values } = useSettings();
-  const book = useBookTurn(locked, bound);
+  const book = useBookTurn(locked, bound, active);
   const title = values.diary_cover_title.trim() || t["growth.diary.coverTitle"];
   const unlock = t["growth.diary.unlockToday"];
   return (
@@ -289,7 +304,7 @@ export default function TodayDiaryBook({
         data-locked={locked || undefined} data-bound={bound || undefined}>
         <section
           inert={locked}
-          className={`${desk.stock} ${desk.letter} relative min-h-0 min-w-0 flex-1 ${
+          className={`${paper.stock} ${desk.letter} relative min-h-0 min-w-0 flex-1 ${
             centerPrompt
               ? "grid grid-cols-1 grid-rows-[minmax(min-content,1fr)_auto_minmax(0,1fr)] overflow-y-auto"
               : "flex flex-col"
@@ -312,7 +327,7 @@ export default function TodayDiaryBook({
                 <span className={styles.keeper} aria-hidden />
               </div>
               <div className={styles.lining} inert={locked}>
-                <div className={`${desk.stock} ${styles.flyleaf}`}>
+                <div className={`${paper.stock} ${styles.flyleaf}`}>
                   <div className={styles.sleeve}>
                     <CoastalPrint inIndex={inIndex} onTurn={onTurnIndex} />
                     <div className={styles.pocket} aria-hidden />

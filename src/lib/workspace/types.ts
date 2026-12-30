@@ -4,7 +4,7 @@ import type { SettingsTarget } from "../settingsNavigation";
 
 export type ModuleId = "growth" | "library";
 
-export type GrowthViewKey = "today" | "capabilities" | "challenges" | "chronicle";
+export type GrowthViewKey = "today" | "challenges";
 
 export type PaneSide = "left" | "right";
 

@@ -6,14 +6,14 @@ import MarkdownIt from "markdown-it";
 import { FRONTMATTER_RE } from "../src/shared/frontmatter";
 import type {
   CanvasFile, FileObjectKind, ObjectRelation, ObjectTarget, RecordObjectKind, RelationEndpoint,
-  RelationOccurrence, RelationResult, ResolvedFileObject,
+  RelationOccurrence, RelationPart, RelationResult, ResolvedFileObject,
 } from "../src/shared/models";
 import { formatObjectUri, objectKey, parseObjectUri } from "../src/shared/objectUri";
 import { installReferences, parseReference } from "../src/lib/objectMarkdown";
 import { resolveRelativeLink } from "../src/lib/linkResolver";
 import { parseCanvas } from "../src/lib/canvas/model";
-import { getGrowthState, getGrowthTasks, getNoteList, relationPairs } from "./database";
-import { followLink, resolvePublicFile, stillPublic, type Scope } from "./objectIdentity";
+import { getGrowthState, getGrowthTasks, getNoteList, relationPairs, relationRecordTitle } from "./database";
+import { fileLinkCandidates, followLink, resolvePublicFile, stillPublic, type Scope } from "./objectIdentity";
 import { pathKey } from "./paths";
 
 type ScopeFor = (kind: FileObjectKind) => Scope;
@@ -64,6 +64,7 @@ function boardHits(source: string) {
 type Cache = Map<string, { stamp: string; hits: Hit[] }>;
 let cache: Cache = new Map();
 let generation = 0;
+let manualGeneration = 0;
 let scopeRevision = 0;
 export function relationScopeRevision() { return scopeRevision; }
 
@@ -78,7 +79,9 @@ type Graph = Map<string, { subject: RelationEndpoint; rows: Map<string, ObjectRe
 let current: Promise<{ graph: Graph; incomplete: boolean }> | undefined;
 let visibility = "";
 
-export function invalidateRelations() {
+export function invalidateRelations(manualOnly = false) {
+  manualGeneration++;
+  if (manualOnly) return;
   generation++;
   current = undefined;
 }
@@ -128,14 +131,17 @@ function endpoint(file: ResolvedFileObject | null): RelationEndpoint | null {
   return file && { ref: file.ref, title: file.title, hint: { kind: file.kind, root: file.root, path: file.path } };
 }
 
-export function relationResolver(scope: ScopeFor, media: MediaEndpoint) {
-  const catalog = records();
+export function relationResolver(scope: ScopeFor, media: MediaEndpoint, catalog?: ReturnType<typeof records>) {
   const pending = new Map<string, Promise<RelationEndpoint | null>>();
   async function lookup(uri: string) {
     const ref = typeof uri === "string" && parseObjectUri(uri);
     if (!ref) return null;
     if (ref.kind === "media") return media(ref);
-    if ("uid" in ref) return catalog.byUri.get(uri) ?? null;
+    if ("uid" in ref) {
+      if (catalog) return catalog.byUri.get(uri) ?? null;
+      const title = relationRecordTitle(ref);
+      return title == null ? null : { ref, title };
+    }
     return endpoint(await followLink(scope(ref.kind), ref));
   }
   function resolve(uri: string) {
@@ -149,13 +155,11 @@ export function relationResolver(scope: ScopeFor, media: MediaEndpoint) {
     const right = await resolve(b);
     if (!left || !right || access !== scopeRevision || objectKey(left.ref) === objectKey(right.ref)) return false;
     // A record can disappear while following the file at the other end.
-    if (generation !== revision && ("uid" in left.ref || "uid" in right.ref)) {
-      const latest = records().byUri;
-      if (("uid" in left.ref && !latest.has(a)) || ("uid" in right.ref && !latest.has(b))) return false;
-    }
+    if (generation !== revision && (("uid" in left.ref && relationRecordTitle(left.ref) == null)
+      || ("uid" in right.ref && relationRecordTitle(right.ref) == null))) return false;
     return allowed(scope, left, media) && allowed(scope, right, media);
   }
-  return { catalog, resolve, validPair };
+  return { resolve, validPair };
 }
 
 function allowed(scope: ScopeFor, item: RelationEndpoint, media: MediaEndpoint) {
@@ -174,45 +178,132 @@ function queryScope(scope: ScopeFor) {
   return { signature, get: (kind: FileObjectKind) => scopes[kind] };
 }
 
-export async function queryRelations(target: ObjectTarget, rebuild: boolean, scope: ScopeFor,
-  boards: () => CanvasFile[], media: MediaEndpoint): Promise<RelationResult> {
-  const { signature, get } = queryScope(scope);
-  if (rebuild || signature !== visibility) {
-    invalidateRelations();
-    cache.clear();
-  }
-  visibility = signature;
-  const revision = generation;
-  const started = performance.now();
-  const reused = !!current;
-  const job = current ??= buildGraph(get, boards, revision, media).catch(error => {
-    if (revision === generation) current = undefined;
-    throw error;
-  });
-  const { graph, incomplete } = await job;
-  if (incomplete && current === job) current = undefined;
-  if (revision !== generation) throw Error("STALE_QUERY");
+function resolveSubjectFile(target: ObjectTarget, scope: ScopeFor) {
   const ref = target.ref;
-  const subject = ref.kind === "media" ? media(ref) : "uid" in ref ? graph.get(objectKey(ref))?.subject :
-    endpoint(await resolvePublicFile(scope(ref.kind), "path" in ref ? ref.path : target.hint?.path ?? "",
-      "path" in ref ? undefined : ref));
-  if (revision !== generation) throw Error("STALE_QUERY");
-  const final = queryScope(scope);
-  if (signature !== final.signature) throw Error("STALE_QUERY");
-  if (!subject || !allowed(final.get, subject, media)) throw Error("OBJECT_MISSING");
-  const rows = [...(graph.get(objectKey(subject.ref))?.rows.values() ?? [])]
-    .filter(row => allowed(final.get, row.other, media));
-  if (revision !== generation) throw Error("STALE_QUERY");
-  if (process.env.ISLAND_RELATION_STATS) console.info("[relations] query", {
-    reused, rows: rows.length, ms: performance.now() - started,
-  });
-  return { subject, rows, incomplete };
+  if ("uid" in ref || ref.kind === "media") throw Error("OBJECT_KIND");
+  return resolvePublicFile(scope(ref.kind), "path" in ref ? ref.path : target.hint?.path ?? "",
+    "path" in ref ? undefined : ref);
+}
+
+// Cached lookups can resolve entirely in microtasks. Give input, watcher
+// notifications and other IPC a turn even when no disk read is awaited.
+function relationTimeSlice() {
+  let until = performance.now() + 8;
+  return () => performance.now() < until ? undefined : new Promise<void>(resume => setImmediate(() => {
+    until = performance.now() + 8;
+    resume();
+  }));
+}
+
+// The mailer's manual section is independent of both vault scans and the
+// reference graph. Resolve only pairs that could belong to this one subject.
+async function manualRelations(target: ObjectTarget, scope: ScopeFor, media: MediaEndpoint,
+  revision: number): Promise<RelationResult> {
+  const { resolve } = relationResolver(scope, media);
+  const ref = target.ref;
+  let subject: RelationEndpoint | null;
+  let candidates: string[] = [];
+  let incomplete = false;
+  if ("uid" in ref || ref.kind === "media") {
+    const uri = formatObjectUri(ref);
+    subject = await resolve(uri);
+    candidates = [uri];
+  } else {
+    const file = await resolveSubjectFile(target, scope);
+    subject = endpoint(file);
+    if (file) {
+      try { candidates = fileLinkCandidates(scope(file.kind), file).map(formatObjectUri); }
+      catch { incomplete = true; }
+    }
+  }
+  if (!subject) throw Error("OBJECT_MISSING");
+  const key = objectKey(subject.ref);
+  const rows = new Map<string, ObjectRelation>();
+  const pause = relationTimeSlice();
+  for (const uri of candidates) {
+    const pairs = relationPairs(uri);
+    if (!pairs.length) continue;
+    // Always round-trip through followLink. This handles stale hints, root
+    // conflicts and digest verification on a different physical volume.
+    try {
+      const linked = await resolve(uri);
+      if (!linked || objectKey(linked.ref) !== key) continue;
+    } catch { incomplete = true; continue; }
+    for (const pair of pairs) {
+      const turn = pause();
+      if (turn) await turn;
+      if (revision !== manualGeneration) throw Error("STALE_QUERY");
+      try {
+        const other = await resolve(pair[0] === uri ? pair[1] : pair[0]);
+        if (other && objectKey(other.ref) !== key) {
+          rows.set(objectKey(other.ref), { source: "manual", other, occurrences: [], pair });
+        }
+      } catch { incomplete = true; }
+    }
+  }
+  return { subject, rows: [...rows.values()], incomplete };
+}
+
+export async function queryRelations(target: ObjectTarget, part: RelationPart, rebuild: boolean, scope: ScopeFor,
+  boards: () => CanvasFile[], media: MediaEndpoint): Promise<RelationResult> {
+  const started = performance.now();
+  const manual = part === "manual";
+  const version = () => manual ? manualGeneration : generation;
+  // Saves and scans can invalidate the graph while it is being built. Retry a
+  // bounded number of times inside the same permission scope instead of
+  // surfacing a transient write as a failed relation load.
+  for (let attempt = 0; ; attempt++) {
+    const { signature, get } = queryScope(scope);
+    if (!manual && ((rebuild && !attempt) || signature !== visibility)) {
+      invalidateRelations();
+      cache.clear();
+      visibility = signature;
+    }
+    const access = scopeRevision;
+    const revision = version();
+    const reused = !manual && !!current;
+    try {
+      let result: RelationResult;
+      if (manual) {
+        result = await manualRelations(target, get, media, revision);
+      } else {
+        const job = current ??= buildGraph(get, boards, revision, media).catch(error => {
+          if (revision === generation) current = undefined;
+          throw error;
+        });
+        const { graph, incomplete } = await job;
+        if (incomplete && current === job) current = undefined;
+        if (revision !== generation) throw Error("STALE_QUERY");
+        const ref = target.ref;
+        const subject = ref.kind === "media" ? media(ref) : "uid" in ref ? graph.get(objectKey(ref))?.subject :
+          endpoint(await resolveSubjectFile(target, get));
+        if (!subject) throw Error("OBJECT_MISSING");
+        result = { subject, rows: [...(graph.get(objectKey(subject.ref))?.rows.values() ?? [])], incomplete };
+      }
+      if (revision !== version()) throw Error("STALE_QUERY");
+      const final = queryScope(scope);
+      if (signature !== final.signature) throw Error("STALE_QUERY");
+      if (!allowed(final.get, result.subject, media)) throw Error("OBJECT_MISSING");
+      result.rows = result.rows.filter(row => allowed(final.get, row.other, media));
+      if (revision !== version()) throw Error("STALE_QUERY");
+      if (process.env.ISLAND_RELATION_STATS) console.info("[relations] query", {
+        part, reused, rows: result.rows.length, ms: performance.now() - started, attempts: attempt + 1,
+      });
+      return result;
+    } catch (error) {
+      const stale = error instanceof Error && error.message === "STALE_QUERY";
+      if (stale && access === scopeRevision && attempt < 2) continue;
+      throw error;
+    }
+  }
 }
 
 async function buildGraph(scope: ScopeFor, boards: () => CanvasFile[], revision: number, media: MediaEndpoint) {
   const started = performance.now();
+  const pause = relationTimeSlice();
   let reads = 0, parsed = 0;
-  const { catalog, resolve } = relationResolver(scope, media);
+  const catalog = records();
+  const { resolve } = relationResolver(scope, media, catalog);
   const graph: Graph = new Map();
   function bucket(subject: RelationEndpoint) {
     const key = objectKey(subject.ref);
@@ -223,28 +314,21 @@ async function buildGraph(scope: ScopeFor, boards: () => CanvasFile[], revision:
   for (const record of catalog.byUri.values()) bucket(record);
   const next: Cache = new Map();
   let incomplete = false;
-  function add(from: RelationEndpoint, source: ObjectRelation["source"], other: RelationEndpoint, at?: RelationOccurrence, pair?: [string, string]) {
+  function add(from: RelationEndpoint, source: ObjectRelation["source"], other: RelationEndpoint, at?: RelationOccurrence) {
     const rows = bucket(from);
     const id = source + ":" + objectKey(other.ref);
     let row = rows.get(id);
     if (!row) {
-      row = { source, other, occurrences: [], pair };
+      row = { source, other, occurrences: [] };
       rows.set(id, row);
     }
     if (at) row.occurrences.push(at);
   }
-  function connect(a: RelationEndpoint, b: RelationEndpoint, at?: RelationOccurrence, pair?: [string, string]) {
-    add(a, pair ? "manual" : at ? "outgoing" : "parent", b, at, pair);
-    add(b, pair ? "manual" : at ? "incoming" : "child", a, at, pair);
+  function connect(a: RelationEndpoint, b: RelationEndpoint, at?: RelationOccurrence) {
+    add(a, at ? "outgoing" : "parent", b, at);
+    add(b, at ? "incoming" : "child", a, at);
   }
   for (const [a,b] of catalog.structure) connect(catalog.byUri.get(a)!, catalog.byUri.get(b)!);
-  for (const pair of relationPairs()) {
-    if (revision !== generation) throw Error("STALE_QUERY");
-    try {
-      const a = await resolve(pair[0]), b = await resolve(pair[1]);
-      if (a && b) connect(a, b, undefined, pair);
-    } catch { incomplete = true; }
-  }
   const noteScope = scope("note");
   const notes = new Map<string, ReturnType<typeof getNoteList>>();
   for (const root of noteScope.roots) {
@@ -271,6 +355,8 @@ async function buildGraph(scope: ScopeFor, boards: () => CanvasFile[], revision:
     const hits = saved?.stamp === stamp ? saved.hits : await read();
     next.set(id, { stamp, hits });
     for (const hit of hits) {
+      const turn = pause();
+      if (turn) await turn;
       if (revision !== generation) throw Error("STALE_QUERY");
       try {
         const other = await destination(hit, from);
@@ -284,6 +370,8 @@ async function buildGraph(scope: ScopeFor, boards: () => CanvasFile[], revision:
   const groups = [...sources, { root: canvasScope.roots[0], entries: files, fileScope: canvasScope }];
   for (const { root, entries, fileScope } of groups) {
     for (const item of entries) {
+      const turn = pause();
+      if (turn) await turn;
       if (revision !== generation) throw Error("STALE_QUERY");
       const id = fileScope.kind + ":" + pathKey(item.path);
       const stamp = String(item.modifiedAt);
@@ -308,6 +396,8 @@ async function buildGraph(scope: ScopeFor, boards: () => CanvasFile[], revision:
     }
   }
   for (const { uri, field, text, childId } of catalog.fields) {
+    const turn = pause();
+    if (turn) await turn;
     if (revision !== generation) throw Error("STALE_QUERY");
     if (!text) continue;
     const stamp = createHash("sha256").update(text).digest("hex");

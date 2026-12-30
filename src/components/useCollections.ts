@@ -360,6 +360,7 @@ export function useCollections({
     groupedViews,
     ungroupedNotes,
     totalCollectionNotes,
+    notesByRelPath,
     noteCollections,
   };
 }

@@ -16,9 +16,6 @@
           var splash = document.getElementById("startup");
           if (!splash || document.getElementById("root").hasChildNodes()) return;
           splash.setAttribute("data-failed", "");
-          splash.querySelectorAll("[data-failure]").forEach(function (label) {
-            label.textContent = label.dataset.failure;
-          });
         }
         window.addEventListener("error", startupError, true);
         window.addEventListener("load", function () {
@@ -33,14 +30,13 @@
         position: fixed;
         inset: 0;
         z-index: 9999;
-        display: grid;
-        place-items: center;
-        padding-bottom: 40px;
         background: rgb(var(--c-base));
         -webkit-app-region: drag;
       }
       html[lang="en"] #startup [lang="zh"],
-      html:not([lang="en"]) #startup [lang="en"] { display: none; }
+      html:not([lang="en"]) #startup [lang="en"],
+      #startup:not([data-failed]) [data-failure],
+      #startup[data-failed] [data-loading] { display: none; }
       #startup[data-failed] * { animation: none; }
       #startup[data-leaving] { opacity: 0; pointer-events: none; -webkit-app-region: no-drag; }
       html[data-motion="full"] #startup { transition: opacity var(--dur-base) var(--ease-out); }

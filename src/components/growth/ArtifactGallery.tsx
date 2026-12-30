@@ -8,6 +8,8 @@ import ImageViewer, { type ViewerImage } from "../ImageViewer";
 import ArtifactFrame from "./ArtifactFrame";
 import DiamondRule from "../DiamondRule";
 import { seasonTitleStyle } from "../../lib/displayTitle";
+import styles from "./ArtifactAlbum.module.css";
+import hardware from "./GrowthMedalCase.module.css";
 
 interface DeckProps {
   images: ViewerImage[];
@@ -15,6 +17,13 @@ interface DeckProps {
   move: (step: number) => void;
   onZoom: () => void;
 }
+
+// Reach is the exposed strip, in percent of the front print's width.
+const layers = [
+  { reach: 0, scale: 1, opacity: 1 },
+  { reach: 10, scale: 0.92, opacity: 0.92 },
+  { reach: 16, scale: 0.84, opacity: 0.76 },
+];
 
 // Keep the controls stationary while the frames move underneath them.
 function Deck({ images, index, move, onZoom }: DeckProps) {
@@ -25,12 +34,12 @@ function Deck({ images, index, move, onZoom }: DeckProps) {
   });
   const guard = useDragClickGuard(isDragging);
   const drag = Math.max(-48, Math.min(48, transform?.x ?? 0));
-  const depth = count >= 5 ? 2 : 1;
-  // Each visible edge extends by the shift minus half the width lost to scaling.
-  const reach = count === 1 ? 0 : depth === 2 ? 19 : 13;
+  const depth = count === 1 ? 0 : count >= 5 ? 2 : 1;
+  // Each two-degree tilt carries the corner of a 16:10 print another 1% out.
+  const edge = layers[depth].reach + depth;
 
   return (
-    <div className="mx-auto" style={{ width: `${100 / (1 + 2 * reach / 100)}%`, maxWidth: "min(760px, 73vh)" }}>
+    <div className="mx-auto" style={{ width: `${100 / (1 + 2 * edge / 100)}%`, maxWidth: "min(760px, 73vh)" }}>
       <div ref={setNodeRef} {...listeners} {...guard}
         onKeyDownCapture={guard.onPointerDownCapture}
         className="relative aspect-[16/10] touch-pan-y select-none">
@@ -42,15 +51,16 @@ function Deck({ images, index, move, onZoom }: DeckProps) {
           // Keep the next pair mounted behind the stack so it can fade into view.
           if (distance > depth + 1) return null;
           const layer = Math.min(distance, depth);
-          const shift = Math.sign(offset) * (layer === 2 ? 32 : 20);
-          const scale = [1, 0.86, 0.74][layer];
+          const { scale, reach, opacity } = layers[layer];
+          const shift = Math.sign(offset) * (reach + (1 - scale) * 50);
+          const tilt = Math.sign(offset) * layer * 2;
           return (
             <div key={i} aria-hidden
               className={`pointer-events-none absolute inset-0 ${isDragging ? "" : "motion-safe:transition-[transform,opacity] motion-safe:duration-slow motion-safe:ease-out"}`}
               style={{
                 zIndex: 3 - distance,
-                opacity: distance > depth ? 0 : [1, 0.4, 0.15][distance],
-                transform: `translateX(calc(${shift}% + ${drag * scale * 0.45}px)) scale(${scale})`,
+                opacity: distance > depth ? 0 : opacity,
+                transform: `translateX(calc(${shift}% + ${drag * scale * 0.45}px)) scale(${scale}) rotate(calc(${tilt}deg * var(--grain)))`,
               }}>
               <ArtifactFrame>
                 <img src={image.src} alt="" draggable={false} className="h-full w-full object-contain" />
@@ -63,13 +73,13 @@ function Deck({ images, index, move, onZoom }: DeckProps) {
           return (
             <Button key={step} variant="ghost" tabIndex={-1}
               aria-label={t[step < 0 ? "imageViewer.previous" : "imageViewer.next"]}
-              className="!absolute top-[8%] z-10 h-[84%] !p-0 opacity-0"
-              style={{ width: `${reach}%`, [step < 0 ? "right" : "left"]: "100%" }}
+              className="!absolute top-0 z-10 h-full !p-0 opacity-0"
+              style={{ width: `${edge}%`, [step < 0 ? "right" : "left"]: "100%" }}
               onClick={() => move(step)} />
           );
         })}
         <Button variant="ghost" aria-label={`${t["growth.artifactViewImage"]} · ${images[index].alt}`}
-          className="!absolute inset-0 z-10 cursor-zoom-in !border-0 !bg-transparent !p-0 before:hidden after:hidden focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          className="!absolute inset-0 z-10 size-full cursor-zoom-in !border-0 !bg-transparent !p-0 focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           onClick={onZoom} />
       </div>
     </div>
@@ -86,7 +96,7 @@ export default function ArtifactGallery({ images, initialIndex }: { images: View
 
   return (
     <>
-      <section aria-label={t["growth.artifactImages"]}
+      <section className={styles.gallery} aria-label={t["growth.artifactImages"]}
         onKeyDown={event => {
           if (count < 2 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -101,7 +111,7 @@ export default function ArtifactGallery({ images, initialIndex }: { images: View
           <Deck images={images} index={index} move={move} onZoom={() => setOpen(true)} />
         </DndContext>
         {count > 1 && (
-          <div className="mx-auto mt-3 flex max-w-64 items-center justify-center gap-3 text-tertiary">
+          <div className={`${hardware.plate} mx-auto mt-5 flex max-w-56 items-center justify-center gap-2`}>
             <Button variant="ghost" size="icon-sm" aria-label={t["imageViewer.previous"]} onClick={() => move(-1)}>
               <ChevronLeft size={18} />
             </Button>

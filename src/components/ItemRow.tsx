@@ -28,7 +28,8 @@ interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
   /** dnd-kit / measurement ref (the row is not a forwardRef component). */
   rowRef?: Ref<HTMLDivElement>;
   onPrimaryClick?: (event: PrimaryClickEvent) => void;
-  menuItems?: MenuItem[];
+  /** For expensive menus, supply a builder only on rows with available actions. */
+  menuItems?: MenuItem[] | (() => MenuItem[]);
   leading?: ReactNode;
   title: ReactNode;
   tooltip?: string;
@@ -67,11 +68,12 @@ export default function ItemRow({
 }: Props) {
   const { onContextMenu: openMenu } = useContextMenu();
   const { t } = useT();
-  const hasMenu = !!menuItems?.length || !!propsOnContextMenu;
+  const hasItems = typeof menuItems === "function" || !!menuItems?.length;
+  const hasMenu = hasItems || !!propsOnContextMenu;
   const interactive = !!onPrimaryClick;
   // A right-click menu is an affordance too: menu-only rows still highlight on
   // hover so the cursor suggests there is something to open.
-  const hoverable = interactive || !!menuItems?.length;
+  const hoverable = interactive || hasItems;
   const radiusClass = selected ? SELECTION_RADIUS[selectionEdge ?? "only"] : "rounded-control";
 
   return (
@@ -81,7 +83,11 @@ export default function ItemRow({
       data-tooltip={hasMenu && !selectable ? [tooltip, t["menu.contextHint"]].filter(Boolean).join("\n") : tooltip}
       aria-haspopup={hasMenu ? "menu" : undefined}
       onClick={(event) => onPrimaryClick?.(event)}
-      onContextMenu={menuItems ? (e) => openMenu(e, menuItems) : propsOnContextMenu}
+      onContextMenu={hasItems ? (event) => {
+        const items = typeof menuItems === "function" ? menuItems() : menuItems;
+        if (items?.length) openMenu(event, items);
+        else propsOnContextMenu?.(event);
+      } : propsOnContextMenu}
       role={role ?? (interactive ? "button" : undefined)}
       tabIndex={tabIndex ?? (interactive ? 0 : undefined)}
       aria-pressed={selectable ? checked : undefined}

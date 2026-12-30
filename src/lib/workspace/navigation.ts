@@ -13,17 +13,10 @@ export function clampRatio(value: unknown) {
 export interface ViewFilters {
   domainId: number | null;
   lens: "all" | "season";
-  year: number | null;
-  month: string | null;
 }
 
 export function viewFilters(raw?: Partial<ViewFilters>): ViewFilters {
-  const year = raw?.year === null || (typeof raw?.year === "number" && Number.isInteger(raw.year)
-    && raw.year > 1900 && raw.year <= 9999) ? raw.year : new Date().getFullYear();
   return {
-    year,
-    month: year && typeof raw?.month === "string" && raw.month.startsWith(year + "-")
-      && /^\d{4}-(0[1-9]|1[0-2])$/.test(raw.month) ? raw.month : null,
     lens: raw?.lens === "season" ? "season" : "all",
     domainId: typeof raw?.domainId === "number" && Number.isSafeInteger(raw.domainId) && raw.domainId > 0 ? raw.domainId : null,
   };
@@ -208,10 +201,7 @@ export function navigate(state: Runtime, step: -1 | 1): Runtime {
   const next = { ...state, collectionId: undefined, restoringCollection: false, trails: { ...trails, [side]: { ...trail, cursor } } };
   if (typeof target !== "string") {
     return { ...next, activeId: null, module: target.module,
-      filters: target.module !== "growth" ? state.filters
-        : target.view === "capabilities" ? { ...state.filters, domainId: target.filters.domainId, lens: target.filters.lens }
-        : target.view === "chronicle" ? { ...state.filters, year: target.filters.year, month: target.filters.month }
-        : state.filters,
+      filters: target.module === "growth" && target.view === "challenges" ? target.filters : state.filters,
       seasonUid: target.module === "growth" ? target.seasonUid : state.seasonUid,
       collectionId: target.module === "library" ? target.collectionId : undefined,
       restoringCollection: target.module === "library" && target.collectionId !== undefined,

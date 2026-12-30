@@ -44,6 +44,7 @@ import { GalleryViewer } from "../GalleryViewer";
 import { useLibraryData } from "./LibraryDataProvider";
 import { useLibraryEntrance } from "./useLibraryEntrance";
 import LibraryTitle from "./LibraryTitle";
+import room from "./LibraryRoom.module.css";
 
 const initial: GalleryQuery = { filter: "all", starredOnly: false, category: "", month: "", page: 1 };
 
@@ -65,7 +66,7 @@ export default function GalleryLibrary() {
   const manage = useCallback(() => openDoc({ ...makeSystemTab("settings"),
     settingsTarget: { category: "vaults", anchor: "settings-gallery" } }), [openDoc]);
 
-  if (!state) return <SkeletonRows count={5} />;
+  if (!state) return <GalleryLoading />;
   if (!session || !galleryId) {
     const offline = !!state.registration;
     const broken = state.issue === "registration";
@@ -83,9 +84,13 @@ export default function GalleryLibrary() {
   if (gallery.failure) return <EmptyState size="module" fill icon={<DataIssueIndicator reason="unreadable" iconOnly size={32} />}
     title={t["gallery.loadFailedTitle"]} description={t["gallery.operationFailed"]}
     cta={{ label: t["gallery.retry"], onClick: gallery.retry }} />;
-  if (!loaded || locateMedia) return <SkeletonRows count={5} />;
+  if (!loaded || locateMedia) return <GalleryLoading />;
   return <Browser key={session} session={session} galleryId={galleryId}
     requested={requested} onLocated={setRequested} manage={manage} />;
+}
+
+function GalleryLoading() {
+  return <SkeletonRows count={5} className="mx-auto w-full max-w-screen-2xl px-[var(--gutter)] pt-6" />;
 }
 
 const groupIcons = { none: Rows3, year: Calendar, month: CalendarRange, day: CalendarDays };
@@ -273,7 +278,7 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
   if (error && (!data || switching)) return <EmptyState size="module" fill icon={<DataIssueIndicator reason="unreadable" iconOnly size={32} />}
     title={t["gallery.loadFailedTitle"]} description={t["gallery.operationFailed"]}
     cta={{ label: t[view ? "gallery.retry" : "settings.open"], onClick: view ? () => void load(initialQuery) : manage }} />;
-  if (!data || !view) return <SkeletonRows count={5} />;
+  if (!data || !view) return <GalleryLoading />;
   const { pages, page, limit, total } = data;
   const displayedGroup = loadedQuery.group ?? "month";
   const searching = !!loadedQuery.search;
@@ -282,6 +287,8 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
   const changePage = (page: number) => void load({ ...query, page });
   const canJump = months.length > 0 && (months.length > 1 || pages > 1)
     && (displayedGroup === "month" || displayedGroup === "day" || (loadedQuery.sort ?? "captured") === "captured");
+  const showPageControls = pages > 1 || canJump;
+  const stackedControls = !selection.active && showPageControls && size.width < 480;
   const jumpMonth = (month: string) => {
     const before = monthOffset(months, month, query.ascending);
     const target = Math.floor(before / limit) + 1;
@@ -362,7 +369,8 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
       } }]);
   }
 
-  return <div ref={bind} inert={switching} aria-busy={switching} className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden"
+  return <div ref={bind} data-library-list={mode === "list" && total > 0 ? "" : undefined} inert={switching} aria-busy={switching}
+    className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden"
     {...libraryFileDrop(blocked || switching, files => media("drop", selected ?? undefined, files))}>
 
     <div inert={maintenance.busy} aria-busy={maintenance.busy} className="flex min-h-0 min-w-0 flex-1 flex-col pb-3">
@@ -376,15 +384,15 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
           ? <ImportMenu label={t["gallery.importMedia"]} disabled={blocked} choose={mode => media(mode, selected ?? undefined)} /> : undefined} /> :
         <GalleryGrid query={loadedQuery} sortBy={sortBy} onWidth={setGridWidth} viewing={current?.id} mode={mode} display={display} group={displayedGroup}
           dragDisabled={!!search.trim() || loadedQuery.month !== "" || loadedQuery.filter !== "all" || loadedQuery.starredOnly}
-          galleryId={galleryId} scroll={scroll} view={view} items={data.assets} itemKeys={keys} selection={selection}
+          galleryId={galleryId} scroll={scroll} stackedControls={stackedControls} view={view} items={data.assets} itemKeys={keys} selection={selection}
           targets={targets} monthLabel={monthLabel} destination={destination} onMonth={setVisibleMonth}
           open={i => data.assets[i].issue
             ? void objects.openProperties({ ref: { kind: "media", galleryId, assetId: data.assets[i].id } })
             : jump(offset + i)} menu={menu} />}
     </div>
     {!selection.active && total > 0 && <>
-      {(pages > 1 || canJump) && <div data-glass-surface
-        className={`absolute ${size.width < 480 ? "bottom-16" : "bottom-3"} left-4 z-10 flex items-center gap-1 rounded-control border border-line/60 bg-surface p-1 text-caption tabular-nums text-secondary shadow-popover`}>
+      {showPageControls && <div data-glass-surface
+        className={`${room.dial} absolute ${stackedControls ? "bottom-16" : "bottom-3"} left-4 z-10 flex items-center gap-1 rounded-control border border-line/60 bg-surface p-1 text-caption tabular-nums text-secondary shadow-popover`}>
         <PageControls page={page} pages={pages} onChange={changePage} />
         {canJump && <MonthJump months={months} current={visibleMonth || months[0].month} label={monthLabel}
           compact={size.width < 600} jump={jumpMonth} />}

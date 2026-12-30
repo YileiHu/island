@@ -4,41 +4,61 @@
 
 ## 1. 当前状态
 
-- ROOT_SCHEMA 为 7。本机正式和默认开发根已备份、升级和重开。白板 v3，UI 待手验。启动不执行旧版迁移。
-- 渲染层仅用 `window.desktop`。模型 `src/shared/models.ts`，DB 映射 `electron/database.ts`。
-- Markdown 落盘，markdown-it 阅读、CodeMirror 6 编辑、BlockSession 管块，frontmatter 只读。
-- 笔记/PDF/媒体库/白板共用 `GroupNavRow`、`LibraryBranch` 收藏集交互，唯一归属。
+- ROOT_SCHEMA 7。双根已备份升级重开，跳过旧迁移。白板 v3 待验。
+- 渲染仅经 `window.desktop`。模型 `src/shared/models.ts`，映射 `electron/database.ts`。
+- Markdown 用 markdown-it 读、CM6 写、BlockSession 管块，frontmatter 只读。
+- 四库共用 `GroupNavRow`、`LibraryBranch`，收藏集唯一归属。
 - 仅能力手评 C–SSS。
-- [日记](../architecture/growth-diary.md)独立加密，按日期存 Markdown，不进资料库或 SQLite。锁定只读活动摘要。
-- 工作区过滤失效文件。主根分环境整根备份，媒体库另备。
+- [日记](../architecture/growth-diary.md)按日加密存 Markdown，不进资料库或 SQLite。锁定只读活动摘要。
+- 过滤失效文件。分环境整根备份，媒体库另备。
 
 ## 2. 活约束 / 硬坑
 
 - Electron 升级或重装依赖后 `npm run rebuild`。
-- 升级须比较新建库与实库的完整 DDL，含索引。见[排错](../guides/troubleshooting.md)。
+- [升级](../guides/troubleshooting.md)核对新旧库 DDL（含索引）。
 - Vite 5173 + `strictPort`，换端口白屏。
-- 浮层 max-height 取锚定侧余量。
+- 浮层限高取锚定侧余量。
 - 路径用 `pathKey`/`normalizePath`，Win/macOS 忽略大小写。
-- Catalog 保存真实 mtime，正文和标签在绑定事务内更新。
-- 冷启回日历，托盘重建传 `?restore-workspace=1`。
+- Catalog 存真实 mtime，正文标签同事务。
+- 冷启回手帐，托盘重建传 `?restore-workspace=1`。
 - 仅托盘驻留时关菜单不退出。
 - 打包版才写 `app.setLoginItemSettings`，托盘用 `public/icon-16.png`。
 - React Flow 内联 `visibility`，白板标签用 `display:none`。
-- 区分侧栏与画布的 `CanvasGroup`。
+- 区分侧栏与画布 `CanvasGroup`。
 - 块编辑走 `BlockSession`/container spec，子编辑器直聚焦破坏选区恢复。
-- `LibraryRef` 使用库 ID 或固定模块。日记按日期定位，禁止加入公开库。
+- `LibraryRef` 用库 ID 或固定模块。日记按日定位。
 - 新来源复用分组/弹窗/拖拽。
-- `npm run docs` 生成参考。设置元数据禁行注释。
+- `npm run docs`。设置元数据禁行注释。
 - 发布核对 `release/latest.yml` 和安装包名。
 
 ## 3. 最近决策
 
+- **D-381** 返航海图。
+- **D-380** 灯塔滤光匣。
+- **D-379** 属性信封先查手动关联。
+- **D-378** 全局搜索电台。
+- **D-377** 笔记共用考察簿页签。
+- **D-376** 材质动效，文档原位淡入。
+- **D-375** 侧栏用风琴折页。
+- **D-374** 笔记库独立折叠。
+- **D-373** 四库独立铺底，移除主题壁纸。
+- **D-372** 系统页与异常共用 IndexedPage。
+- **D-371** 四库复用书案材质。
+- **D-370** 养成详情共用书案。
+- **D-369** 纸签开合任务抽屉。
+- **D-368** 手帐常驻，共用书案。
+- **D-367** 赛季印章匣取代编年史，旧数据保留。
+- **D-366** 能力并入赛季，显示实时等级。
+- **D-365** 手帐与月历合并年度预读，锁定丢弃迟到结果。
+- **D-364** 固定底板和右缘，清单只排宽窄两版。
+- **D-363** 移除边缘拖动，保留月历拖放排期。
+- **D-362** 半开与全开共用录入框、任务行和滚动区。日历固定右栏，清单随宽度延展。
+- **D-361** 手帐材质离线生成。
 - **D-360** [手帐月历](../architecture/growth-diary.md)按日盖印，页脚缩图跳月，点空白日补写。
 - **D-359** [手帐](../architecture/growth-diary.md)合并今天和日记入口，书内翻页与补写，任务沿用真实日期。
 - **D-358** [今天的日记本](../architecture/growth-diary.md)锁定先卸载内页。封面名是锁定可见的普通设置。
 - **D-357** [任务月历](../architecture/growth-diary.md)按周排跨日任务，拖动保留抓取日偏移。
-- **D-356** [今天任务抽屉](../architecture/growth-diary.md)收起至工具栏右端，半开聚焦今日，临时全开清单或月历。三个视图共用快速录入草稿。
-- **D-354** [主题](../design/theme-authoring.md)主色交互、副色结构。D-353 背景三档独立于材质。D-352 设置统一保存和回滚。
+- **D-354** 主题主色交互、副色结构。D-353 背景三档独立于材质。D-352 设置统一保存和回滚。
 - **D-351** [日记密码与恢复](../architecture/growth-diary.md#日记密码与恢复)可选离线密钥，找回时同步轮换，确认保存后生效。
 
 - **D-350** [异常文件总览](../architecture/features.md#异常展示与处理)共用表头，来源随行显示，不可用来源集中提示。
@@ -50,7 +70,7 @@
 
 - **D-346** [资料库完整性核验](../architecture/main-process.md#资料库完整性核验)统一入口与异常页，公开库验证格式，媒体库比对原件。
 
-- **D-345** [资料库切换](../architecture/renderer.md#资料库数据)按已显示的内容播放动效。笔记侧栏保留摘要目录，成员就绪后才开放编辑。
+- **D-345** 切库后正文就绪才入场。笔记侧栏保留摘要，成员就绪后开放编辑。
 
 - **D-344** [v7 合并升级](../architecture/data-model.md#合并升级安排)完成。公开库共用登记和刷新状态，媒体库独立。比对新建库完整 DDL 和实库摘要，启动错误见 profile 的 startup.log。
 
@@ -79,7 +99,7 @@
 - **D-330** 异步列表缓存统一 `useCachedQuery`：按查询键缓存、按范围保留最后一次结果；筛选 / 分页 / 切来源先显示旧数据后台校验，仅首次加载显示骨架；筛选变化不重挂载视图。
 - 白板与 PDF 资料库统一为收藏集到内容区分组的两级结构，移除所有资料库置顶入口与写入能力，启动时清理旧资料库置顶记录。
 - 四类资料库统一首载骨架、已加载空态、刷新保留旧数据和失败重试语义；收藏集是一级导航，收藏集内分组与未分组是二级内容区。
-- **D-329** 异常文件页改版：左来源栏 + 右分组结果（总览每来源前 5 条，靠侧栏下钻），修复弹窗以文件为中心，媒体库异常并入同一页面，原因筛选多选下拉（`SelectButton multiple`，IPC reason 改数组），多选限当前来源；入口仍仅在有异常时出现。
+- **D-329** 异常文件页含媒体库。左栏选来源，右侧分组，总览每来源前 5 条，按文件修复。原因用 `SelectButton multiple`，IPC reason 为数组。多选限当前来源，有异常才显示入口。
 - **D-328** PDF 收藏集分组对齐白板：整行折叠、空分组提示、整段拖放高亮（虚拟行分段命中）、改名保留图标颜色、分组/未分组 ＋ 导入 PDF；折叠重查保留旧数据避免闪烁，列表头与缩放条按总数显示。
 - **D-327** 资料库工具栏收口：四库主入口统一 trailing `ToolbarCreateButton`（支持可选菜单），分组管理统一 `LibraryGroupActions`，收藏集内隐藏并清空搜索，多选空态统一禁用，白板收藏集补父级面包屑。
 - **D-326** 白板侧栏收藏集并入 LibraryBranch：展开/全部白板、拖动排序（catalog `reorder`）、右键新建白板、统一重命名/删除弹窗。

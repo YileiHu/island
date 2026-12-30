@@ -1,0 +1,54 @@
+.spread {
+  --gutter: clamp(10px, 2.4cqw, 28px);
+  --fiber: .26;
+  min-height: 100%;
+  padding: var(--gutter);
+}
+
+/* A short index slips under the binding. Keep all of its entries reachable
+   even when the containing pane is shorter than the window. */
+.index {
+  position: sticky;
+  top: var(--gutter);
+  align-self: flex-start;
+  flex: none;
+  width: clamp(180px, 19cqw, 198px);
+  max-height: calc(100cqh - 2 * var(--gutter));
+  --paper-dye: var(--accent);
+}
+
+.sheet {
+  padding: clamp(16px, 3.2cqw, 36px) clamp(12px, 3.4cqw, 42px);
+}
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .index {
+    border-radius: 6px 0 0 6px;
+    background-color: color-mix(in srgb, var(--stock) 95%, var(--accent));
+    background-image: linear-gradient(90deg, transparent 86%, var(--cast)), var(--paper-light);
+    box-shadow: var(--paper-shadow);
+  }
+
+  :global(html:not([data-decoration="off"])) .sheet {
+    border-radius: 3px 5px 5px 3px;
+    background-image: linear-gradient(90deg, var(--contact), transparent 18px), var(--paper-light);
+    box-shadow: var(--paper-shadow), 0 1px var(--leaf-edge), 1px 3px var(--stock), 1px 4px var(--leaf-edge);
+  }
+
+  /* The narrow cloth strip belongs to the sheet, clear of the text column. */
+  :global(html:not([data-decoration="off"])) .sheet::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 -1px;
+    width: clamp(4px, .9cqw, 10px);
+    pointer-events: none;
+    border-radius: 3px 0 0 3px;
+    background: linear-gradient(90deg, var(--satin), transparent 50%, var(--contact)),
+      var(--cloth-weave), var(--cloth);
+    box-shadow: var(--paper-edge), 1px 0 var(--thread);
+  }
+}
+
+:global([data-decoration="off"]) .spread > * {
+  background: transparent;
+}

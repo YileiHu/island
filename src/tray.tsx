@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { House, Plus, NotebookPen, Settings, Power } from "lucide-react";
 import { contextMenuClass } from "./components/ContextMenu";
+import IslandBrand from "./components/IslandBrand";
 import { MenuRows, type MenuItem } from "./components/MenuRows";
 import { navigateMenu } from "./components/DropdownMenu";
 import { LangProvider, useT } from "./i18n";
@@ -42,9 +43,9 @@ function TrayMenu({ progress }: { progress: TrayProgress | null }) {
         if (event.target === event.currentTarget) dismiss();
       }}>
       <div data-menu-root="" className={contextMenuClass + " [&_[data-menu-option]]:py-1 [&_[data-menu-option]]:px-2"}>
-        <div className="flex items-center justify-between gap-2 px-2 py-1 select-none">
-          <span className="text-body font-semibold">Island</span>
-          <span className="flex items-center gap-1.5 text-caption text-muted">
+        <div className="flex flex-col gap-1 px-2 py-1.5 select-none">
+          <IslandBrand />
+          <span className="flex items-baseline justify-between gap-1.5 text-caption text-tertiary">
             {t["tray.tasks"]}
             <span className="tabular-nums text-secondary">{progress ? progress.done + " / " + progress.total : "—"}</span>
           </span>

@@ -66,6 +66,7 @@ export interface RelationEndpoint {
   title: string;
 }
 export type RelationSource = "parent" | "child" | "outgoing" | "incoming" | "manual";
+export type RelationPart = "manual" | "indexed";
 export interface RelationOccurrence {
   field: "note" | "body" | "description" | "node" | "reflection";
   childId?: string;

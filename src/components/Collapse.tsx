@@ -12,6 +12,8 @@ interface Props {
   unmountOnExit?: boolean;
   /** Let rows animate across groups once the grid has fully opened. */
   revealOverflow?: boolean;
+  /** Defer optional work until the opening track settles, including reversals. */
+  onEntered?: () => void;
   children: ReactNode;
 }
 
@@ -27,24 +29,29 @@ export default function Collapse({
   innerClassName,
   unmountOnExit = false,
   revealOverflow = false,
+  onEntered,
   children,
 }: Props) {
   const { mounted } = useAnimatedMount(!unmountOnExit || open, "base");
   const clip = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const inner = clip.current;
-    if (!inner || !revealOverflow || !open) return;
+    if (!inner || !open || (!revealOverflow && !onEntered)) return;
     const transition = inner.parentElement?.getAnimations().find(animation =>
       animation instanceof CSSTransition && animation.transitionProperty.startsWith("grid-template-"));
     let current = true;
-    const reveal = () => { if (current) inner.style.overflow = "visible"; };
+    const reveal = () => {
+      if (!current) return;
+      if (revealOverflow) inner.style.overflow = "visible";
+      onEntered?.();
+    };
     if (transition) void transition.finished.then(reveal, reveal);
     else reveal();
     return () => {
       current = false;
-      inner.style.removeProperty("overflow");
+      if (revealOverflow) inner.style.removeProperty("overflow");
     };
-  }, [open, revealOverflow]);
+  }, [open, revealOverflow, onEntered]);
   const horizontal = axis === "cols";
   const transition = horizontal
     ? "transition-[grid-template-columns]"

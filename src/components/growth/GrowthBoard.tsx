@@ -1,39 +1,27 @@
 import { menuSeparator } from "../../lib/menuGroups";
-import { queryCapabilities } from "../../lib/objectViews";
+import { queryCapabilities, seasonCapabilities } from "../../lib/objectViews";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
-import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import { useObjectActions } from "../../lib/useObjectActions";
 import { useGrowthMilestone } from "../../lib/useGrowthMilestone";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
-  FilePlus2,
-  ListPlus,
-  Gauge,
-  Pencil,
-  Plus,
-  Settings2,
-  Sprout,
-  Trash2,
+  ArrowLeft, ArrowRight, BookOpen, Compass, FilePlus2, Flag, Gauge, ListPlus, Pencil, Plus, Settings2, Trash2,
 } from "lucide-react";
-import { useElementSize } from "../useElementSize";
-import ChipTabs from "../ChipTabs";
+import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
 import GrowthSectionHeading from "./GrowthSectionHeading";
 import { seasonTitleStyle } from "../../lib/displayTitle";
-import { useToolbarContribution } from "../toolbar/ToolbarProvider";
-import GrowthDomainDistribution from "./GrowthDomainDistribution";
+import GrowthDomainDistribution, { GradeGuide } from "./GrowthDomainDistribution";
+import { useGrowth } from "./GrowthProvider";
 import Button from "../Button";
-import SegmentedToggle from "../SegmentedToggle";
+import SelectButton from "../SelectButton";
+import ChipTabs from "../ChipTabs";
 import { useT } from "../../i18n";
 import type { Translation } from "../../i18n/zh";
 import type { MenuItem } from "../ContextMenu";
-import type { GrowthCapability, GrowthDomain } from "../../shared/models";
-import {
-  capabilityDisplay,
-  levelGrade,
-  levelIndex,
-} from "../../lib/growth";
+import type { GrowthCapability, GrowthChallenge, GrowthDomain, GrowthSeason } from "../../shared/models";
+import { capabilityDisplay, levelGrade, levelIndex } from "../../lib/growth";
 import GrowthGradeMark from "./GrowthGradeMark";
 import { tagColor, type TagColorKey } from "../../lib/colors";
 import { LEVEL_NAME_KEYS } from "./labels";
@@ -41,240 +29,147 @@ import { LEVEL_NAME_KEYS } from "./labels";
 interface Props {
   domains: GrowthDomain[];
   capabilities: GrowthCapability[];
-  /**
-   * Capability ids any challenge of the running season points at; null when no
-   * season runs (the 本赛季 lens is then disabled).
-   */
-  seasonCapabilityIds: Set<number> | null;
-  filterDomainId: number | null;
-  onFilterDomain: (domainId: number | null) => void;
-  onEditDomains: () => void;
-  onOpen: (capability: GrowthCapability) => void;
-  onNew: () => void;
-  onEditCapability: (capability: GrowthCapability) => void;
-  onReviewCapability: (capability: GrowthCapability) => void;
-  onAddEvidence: (capability: GrowthCapability) => void;
-  onNewTask: (capability: GrowthCapability) => void;
-  onDeleteCapability: (capability: GrowthCapability) => void;
+  challenges: GrowthChallenge[];
+  season: GrowthSeason | null;
 }
 
-/** The capability list's lens: the full list, this season's challenges, or the asset view. */
-type CapabilityLens = "all" | "season";
-
-export default function GrowthBoard({
-  domains,
-  capabilities,
-  seasonCapabilityIds,
-  filterDomainId,
-  onFilterDomain,
-  onEditDomains,
-  onOpen,
-  onNew,
-  onEditCapability,
-  onReviewCapability,
-  onAddEvidence,
-  onNewTask,
-  onDeleteCapability,
-}: Props) {
+export default function GrowthBoard({ domains, capabilities, challenges, season }: Props) {
   const { t } = useT();
-  const { recordMenu } = useObjectActions();
-  const [boardRef, { width }] = useElementSize<HTMLDivElement>();
-  const wide = width >= 860;
-  const overview = filterDomainId === null;
-  const [listRef, { width: listWidth }] = useElementSize<HTMLDivElement>();
-  const paired = overview && listWidth >= 720;
-  // Keep both halves of the fixed header aligned with the rows in every domain.
-  const registerGrid = paired ? "grid grid-cols-2 gap-x-8" : "grid grid-cols-1";
-  const columns = paired || listWidth < 480
-    ? "grid shrink-0 grid-cols-[3rem_3rem] items-center text-center text-caption"
-    : "grid shrink-0 grid-cols-[4rem_4rem] items-center text-center text-caption";
-  const { state: { filters: { lens } }, updateFilters } = useWorkspace();
-  const setLens = useCallback((lens: CapabilityLens) => updateFilters({ lens }), [updateFilters]);
-  const scrollKey = capabilities.length ? `capabilities:${filterDomainId}:${lens}` : null;
+  const { recordMenu, records: { openCapability } } = useObjectActions();
+  const {
+    filterDomainId, setFilterDomainId, setDomainModalOpen, setCapabilityModal,
+    setReviewTarget, setEvidenceTarget, setDeletingCapability, openNewTask, editChallenge, currentSeason,
+  } = useGrowth();
+  const { state: { filters }, updateFilters } = useWorkspace();
+  const [guide, setGuide] = useState(false);
+  const controls = useRef<HTMLDivElement>(null);
+  const domain = domains.find(item => item.id === filterDomainId);
+  const lens = season ? filters.lens : "all";
+  // Historical seasons select their own links. The grades are always live.
+  const { visible, domainGroups } = useMemo(() => queryCapabilities(
+    { domains, capabilities }, filterDomainId,
+    lens === "season" ? seasonCapabilities(challenges, season?.id) : null,
+  ), [domains, capabilities, challenges, filterDomainId, lens, season]);
   const scroller = useRef<HTMLDivElement>(null);
-  const measureBoard = useCallback((node: HTMLDivElement | null) => {
-    boardRef(node);
-    if (!wide) scroller.current = node;
-  }, [boardRef, wide]);
-  const measureList = useCallback((node: HTMLDivElement | null) => {
-    listRef(node);
-    if (wide) scroller.current = node;
-  }, [listRef, wide]);
-  usePageScroll(scroller, width && scrollKey ? scrollKey + ":" + wide : null);
+  usePageScroll(scroller, `capabilities:${filterDomainId}:${lens === "season" ? season?.uid : "all"}`);
+  const selectDomain = (id: number | null) => {
+    // The clicked peak or return arrow is about to unmount.
+    controls.current?.focus({ preventScroll: true });
+    setFilterDomainId(id);
+  };
+  const onNew = () => setCapabilityModal({ open: true, capability: null });
   const menuActions = {
     recordMenu,
-    onEdit: onEditCapability,
-    onReview: onReviewCapability,
-    onAddEvidence,
-    onNewTask,
-    onDelete: onDeleteCapability,
+    onEdit: (capability: GrowthCapability) => setCapabilityModal({ open: true, capability }),
+    onReview: setReviewTarget,
+    onAddEvidence: setEvidenceTarget,
+    onNewTask: (capability: GrowthCapability) => openNewTask({ capabilityId: capability.id }),
+    onNewChallenge: season && currentSeason?.id === season.id
+      ? (capability: GrowthCapability) => editChallenge(null, capability.id) : undefined,
+    onDelete: setDeletingCapability,
   };
 
-  // A running season is the season lens's only precondition; drop back to the
-  // full list when the season ends or the data reloads without one.
-  useEffect(() => {
-    if (seasonCapabilityIds === null && lens === "season") {
-      setLens("all");
-    }
-  }, [seasonCapabilityIds, lens, setLens]);
-
-  // List lenses narrow only the capability list; the radar cards always plot
-  // the full domain shape.
-  const { visible, shownDomains, domainGroups } = useMemo(
-    () => queryCapabilities({ domains, capabilities }, filterDomainId, lens === "season" ? seasonCapabilityIds : null),
-    [domains, capabilities, filterDomainId, lens, seasonCapabilityIds],
-  );
-
-  const capabilityToolbar = useMemo(
-    () => ({
-      subtitle: (
-        <span className="flex items-center gap-2 text-caption tabular-nums text-tertiary">
-          <span>{t["growth.capabilityCount"].replace("{count}", String(visible.length))}</span>
-        </span>
-      ),
-      trailing: (
-        <SegmentedToggle
-          label={t["growth.capabilityScope"]}
-          value={lens}
-          options={[
-            { value: "all", label: t["growth.clearViewAll"] },
-            {
-              value: "season",
-              label: t["growth.seasonView"],
-              disabled: seasonCapabilityIds === null,
-            },
-          ]}
-          onChange={setLens}
-        />
-      ),
-    }),
-    [t, visible.length, lens, seasonCapabilityIds, setLens],
-  );
-  useToolbarContribution("growth:capability-actions", capabilityToolbar);
-
-  if (capabilities.length === 0) {
-    return (
-      <div className="flex h-full flex-col">
-        <EmptyState
-          size="module"
-          fill
-          icon={<Sprout size={32} className="text-faint" />}
-          title={t["growth.guide.boardTitle"]}
-          description={t["growth.guide.boardHint"]}
-          cta={{ label: t["growth.newCapability"], onClick: onNew, icon: <Plus size={14} /> }}
-        />
-      </div>
-    );
-  }
-
-  const capabilityList = (
-    <section className={`flex min-h-0 min-w-0 flex-col ${wide ? "flex-1" : "shrink-0"}`}>
-      <div className={wide ? "shrink-0 overflow-hidden pr-2 [scrollbar-gutter:stable]" : "shrink-0"}>
-        <GrowthSectionHeading title={t["growth.board.register"]} />
-        {visible.length > 0 && (
-          <div className={`${registerGrid} mb-1 px-0.5`}>
-            {Array.from({ length: paired ? 2 : 1 }, (_, index) => (
-              <span key={index} className={`${columns} mr-2 justify-self-end text-tertiary`}>
-                <span>{t["growth.board.current"]}</span>
-                <span>{t["growth.target"]}</span>
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-      <div
-        ref={measureList}
-        className={`motion-stagger space-y-6 ${wide ? "min-h-0 flex-1 overflow-y-auto pb-3 pr-2 [scrollbar-gutter:stable]" : ""}`}
-      >
-        {visible.length === 0 ? (
-          <EmptyState
-            size="card"
-            text={
-              lens === "season"
-                  ? t["growth.emptySeasonView"]
-                  : t["growth.emptyCapabilities"]
-            }
-          />
-        ) : (
-          domainGroups.map(({ domain, rows }) => (
-            <div key={domain.id}>
-              <h3 className="flex min-w-0 items-center gap-2 pb-1.5 pl-1 text-body font-semibold text-secondary">
-                <span
-                  aria-hidden
-                  className="size-1.5 shrink-0 rotate-45"
-                  style={{ backgroundColor: tagColor(domain.theme as TagColorKey).bar }}
-                />
-                <span className="truncate" style={seasonTitleStyle} data-tooltip={domain.name}>{domain.name}</span>
-                <span className="text-caption font-normal tabular-nums text-tertiary">{rows.length}</span>
-                <span aria-hidden className="ml-1 h-px flex-1 bg-gradient-to-r from-[var(--stroke-default)] to-transparent" />
-              </h3>
-              <ul aria-label={domain.name} className={`${registerGrid} min-w-0 gap-y-1 p-0.5`}>
-                {rows.map((cap) => (
-                  <li key={cap.id} className="min-w-0">
-                    <CapabilityRow
-                      capability={cap}
-                      columns={columns}
-                      onOpen={onOpen}
-                      menuItems={capabilityMenuItems(cap, t, menuActions)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))
-        )}
-      </div>
-    </section>
-  );
-
   return (
-    <div ref={measureBoard} className={`mx-auto flex h-full w-full max-w-screen-2xl flex-col gap-6 px-[clamp(16px,2.5%,36px)] py-5 [scrollbar-gutter:stable] ${wide ? "overflow-hidden" : "overflow-y-auto"}`}>
-      <div className="shrink-0">
-        <ChipTabs
-          ariaLabel={t["growth.domains"]}
-          allLabel={t["growth.view.overview"]}
-          value={filterDomainId}
-          onChange={onFilterDomain}
-          items={domains.map((domain) => {
-            const palette = tagColor(domain.theme as TagColorKey);
-            return {
-              key: domain.id,
-              label: domain.name,
-              meta: `${Math.round(domain.weight * 100)}%`,
-              tone: {
-                background: palette.bg,
-                color: palette.name,
-              },
-            };
-          })}
-          trailing={
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={t["growth.editDomains"]}
-              aria-label={t["growth.editDomains"]}
-              onClick={onEditDomains}
-            >
-              <Settings2 size={15} />
-            </Button>
-          }
-        />
+    <>
+      <GrowthSectionHeading
+        title={t["growth.board.register"]}
+        add={{ label: t["growth.newCapability"], onClick: onNew }}
+      >
+        {capabilities.length > 0 && season && season.id !== currentSeason?.id && (
+          <span className="text-caption text-tertiary">{t["growth.board.live"]}</span>
+        )}
+        {capabilities.length > 0 && (
+          <Button variant="ghost" size="icon-xs" title={t["growth.board.grades"]}
+            active={guide} aria-expanded={guide} onClick={() => setGuide(!guide)}>
+            <BookOpen size={15} />
+          </Button>
+        )}
+        <Button variant="ghost" size="icon-xs" title={t["growth.editDomains"]} onClick={() => setDomainModalOpen(true)}>
+          <Settings2 size={15} />
+        </Button>
+      </GrowthSectionHeading>
 
-      </div>
-
-      <div className={`flex ${wide ? "min-h-0 flex-1" : "shrink-0 flex-col-reverse"} ${wide ? "gap-[clamp(32px,4%,64px)]" : "gap-6"}`}>
-        <div className={`flex min-w-0 flex-col ${wide ? "min-h-0 w-[clamp(320px,42%,520px)] shrink-0 overflow-y-auto" : ""}`}>
-          <GrowthDomainDistribution
-            domains={domains}
-            capabilities={capabilities}
-            domain={overview ? undefined : shownDomains[0]}
-            onOpen={onOpen}
+      {guide && capabilities.length > 0 && <GradeGuide />}
+      {capabilities.length === 0 ? (
+        <div className="flex min-h-56 flex-col">
+          <EmptyState size="module" fill
+            icon={<Compass size={44} strokeWidth={1.1} className="text-[var(--accent-2-text)]" />}
+            description={t["growth.guide.boardHint"]}
+            cta={{ label: t["growth.newCapability"], onClick: onNew, icon: <Plus size={14} /> }}
           />
         </div>
-        {!wide && <div aria-hidden className="mx-3 h-px shrink-0 bg-[var(--stroke-default)]" />}
-        {capabilityList}
-      </div>
-    </div>
+      ) : (
+        <>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div ref={controls} tabIndex={-1} className="flex min-w-0 flex-[1_1_8rem] items-center gap-1 rounded-control focus-visible:outline-accent">
+              {domain && (
+                <Button variant="ghost" size="icon-xs" title={t["growth.view.overview"]} onClick={() => selectDomain(null)}>
+                  <ArrowLeft size={14} />
+                </Button>
+              )}
+              <SelectButton
+                className="min-w-0 flex-1"
+                variant="pill"
+                keyboard
+                value={domain ? String(domain.id) : ""}
+                emptyLabel={t["growth.view.overview"]}
+                ariaLabel={t["growth.domains"]}
+                onChange={value => setFilterDomainId(value ? Number(value) : null)}
+                options={domains.map(item => ({
+                  value: String(item.id),
+                  label: `${item.name} · ${Math.round(item.weight * 100)}%`,
+                  icon: <span className="size-1.5 rotate-45" style={{ backgroundColor: tagColor(item.theme as TagColorKey).bar }} />,
+                }))}
+              />
+            </div>
+            {season && (
+              <ChipTabs<"season">
+                className="w-44 max-w-full"
+                ariaLabel={t["growth.capabilityScope"]}
+                allLabel={t["growth.clearViewAll"]}
+                value={lens === "all" ? null : lens}
+                items={[{ key: "season", label: t["growth.seasonView"] }]}
+                onChange={key => updateFilters({ lens: key ?? "all" })}
+              />
+            )}
+          </div>
+          {visible.length > 0 && (
+            <GrowthDomainDistribution
+              domains={domains}
+              capabilities={visible}
+              domain={domain}
+              onDomain={selectDomain}
+              onOpen={openCapability}
+            />
+          )}
+          <div ref={scroller} className="mt-4 max-h-[min(52vh,520px)] space-y-4 overflow-y-auto [scrollbar-gutter:stable]">
+            {visible.length === 0 && (
+              <EmptyState size="card" text={lens === "season" ? t["growth.emptySeasonView"] : t["growth.emptyCapabilities"]} />
+            )}
+            {domainGroups.map(({ domain: group, rows }) => (
+              <section key={group.id}>
+                {!domain && (
+                  <h3 className="flex min-w-0 items-center gap-2 pb-1 pl-2 text-control font-semibold text-secondary">
+                    <span aria-hidden className="size-1.5 shrink-0 rotate-45"
+                      style={{ backgroundColor: tagColor(group.theme as TagColorKey).bar }} />
+                    <span className="truncate" style={seasonTitleStyle} data-tooltip={group.name}>{group.name}</span>
+                    <span aria-hidden className="h-px flex-1 bg-gradient-to-r from-[var(--stroke-default)] to-transparent" />
+                  </h3>
+                )}
+                <ul aria-label={group.name}>
+                  {rows.map(cap => (
+                    <li key={cap.id}>
+                      <CapabilityRow capability={cap} onOpen={openCapability}
+                        menuItems={capabilityMenuItems(cap, t, menuActions)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </>
+      )}
+    </>
   );
 }
 
@@ -288,6 +183,7 @@ function capabilityMenuItems(
     onReview: (capability: GrowthCapability) => void;
     onAddEvidence: (capability: GrowthCapability) => void;
     onNewTask: (capability: GrowthCapability) => void;
+    onNewChallenge?: (capability: GrowthCapability) => void;
     onDelete: (capability: GrowthCapability) => void;
   },
 ): MenuItem[] {
@@ -308,6 +204,11 @@ function capabilityMenuItems(
       icon: <FilePlus2 size={14} />,
       onClick: () => actions.onAddEvidence(capability),
     },
+    ...(actions.onNewChallenge ? [{
+      label: t["growth.newChallenge"],
+      icon: <Flag size={14} />,
+      onClick: () => actions.onNewChallenge?.(capability),
+    }] : []),
     {
       label: t["growth.tasks.new"],
       icon: <ListPlus size={14} />,
@@ -323,12 +224,10 @@ function capabilityMenuItems(
 
 function CapabilityRow({
   capability,
-  columns,
   onOpen,
   menuItems,
 }: {
   capability: GrowthCapability;
-  columns: string;
   onOpen: (capability: GrowthCapability) => void;
   menuItems: MenuItem[];
 }) {
@@ -359,9 +258,14 @@ function CapabilityRow({
         {stale && <span className="size-1.5 shrink-0 rounded-full bg-warning" data-tooltip={t["growth.staleShort"]} />}
       </span>}
       meta={(
-        <span className={columns}>
+        <span className="inline-flex shrink-0 items-center gap-1.5">
           {grade}
-          <span className={target ? "font-semibold text-secondary" : "text-faint"} style={seasonTitleStyle}>{target ?? "—"}</span>
+          {capability.targetLevel !== null && (
+            <>
+              <ArrowRight aria-hidden size={12} className="text-muted" />
+              <GrowthGradeMark level={capability.targetLevel} title={t["growth.target"]} />
+            </>
+          )}
         </span>
       )}
     />

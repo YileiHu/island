@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
+  BookOpen,
   CalendarDays,
   CalendarOff,
   CalendarRange,
@@ -18,8 +19,6 @@ import {
 import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
-import { useElementSize } from "../useElementSize";
-import EmptyState from "../EmptyState";
 import GrowthTaskQuickAdd from "./GrowthTaskQuickAdd";
 import NavItem from "../NavItem";
 import { SidebarNavigation } from "../Sidebar";
@@ -30,15 +29,14 @@ import { ToolbarGroup, ToolbarSortMenu } from "../ToolbarControls";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { capabilityGroupsByDomain } from "../../lib/capabilityGroups";
-import { addDays, dateKey } from "../../lib/dates";
-import { selectionEdgeAt } from "../../lib/selectionEdge";
-import { useCompactPane } from "../../lib/useCompactPane";
+import { addDays, dateKey, dateLabel, localDateFromStamp } from "../../lib/dates";
 import { useMultiSelect } from "../../lib/useMultiSelect";
 import {
   bucketGrowthTasks,
   compareTasksByDeadline,
   completedDateBucket,
   shiftTaskRange,
+  tasksOnDate,
   type CompletedDateBucket,
 } from "../../lib/taskDates";
 import type {
@@ -46,15 +44,14 @@ import type {
   GrowthDomain,
   GrowthTask,
 } from "../../shared/models";
-import type { TaskViewProps } from "./types";
-import GrowthTaskRow from "./GrowthTaskRow";
-import { SailingVignette, TaskCount } from "./TodayInk";
+import GrowthTasksCard, { type Disclosure, type TaskEmptyKey, type TaskSection } from "./GrowthTasksCard";
+import GrowthTaskCalendarView, { useTaskMonth, type TaskDrag } from "./GrowthTaskCalendarView";
+import type { GrowthTaskDefaults, TaskViewProps } from "./types";
+import { TaskCount } from "./TodayInk";
 import { taskContentScroll } from "./taskDrawerLayout";
 import styles from "./GrowthTaskDrawer.module.css";
-import { useFlip } from "../../lib/useFlip";
-import { useGrowthTaskActions } from "./useGrowthTaskActions";
 
-type BucketFilter = "upcoming" | "all" | "overdue" | "today" | "soon" | "later" | "undated" | "completed";
+type BucketFilter = "overview" | "upcoming" | "all" | "overdue" | "today" | "soon" | "later" | "undated" | "completed";
 type GroupMode = "date" | "capability" | "challenge";
 
 const DATE_GROUP_KEYS = ["overdue", "today", "soon", "later", "undated"] as const;
@@ -69,25 +66,17 @@ interface TaskFilter {
   tone?: string;
 }
 
-interface TaskSection {
-  key: string;
-  label: string;
-  accent?: "overdue" | "today" | "neutral";
-  items: GrowthTask[];
-}
-
 interface Props extends TaskViewProps {
   domains: GrowthDomain[];
   capabilities: GrowthCapability[];
-  upcomingRequest: number;
+  calendar: boolean;
+  expanded: boolean;
+  narrow: boolean;
+  onNewTask: (defaults?: GrowthTaskDefaults) => void;
 }
 
-/**
- * Full-width task management list inside the expanded Today drawer.
- * Offers inline creation with date + capability, responsive category navigation, text search,
- * date/capability/challenge grouping, completed history, and
- * standard multi-select batch actions.
- */
+/** The chosen mode determines the left page. Pulling the drawer only
+ * changes its accessibility. The right page keeps the same DOM and data. */
 export default function GrowthTaskListView({
   today,
   tasks,
@@ -96,21 +85,31 @@ export default function GrowthTaskListView({
   capabilities,
   capabilityColors,
   onOpenTask,
-  upcomingRequest,
+  calendar,
+  expanded,
+  narrow,
+  onNewTask,
   onDeleteTask,
   onTaskToggled,
   onRescheduleTask,
   onChanged,
 }: Props) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const showToast = useToast();
-  const [paneRef, narrow] = useCompactPane();
-  const [panelRef, size] = useElementSize<HTMLDivElement>({ measureOnMount: true });
-  const compact = size.width < 720;
-  const smallTools = size.width < 440;
-  const { togglingIds, toggle } = useGrowthTaskActions(onChanged, onTaskToggled);
-
-  const [filter, setFilter] = useState<BucketFilter>("all");
+  const stacked = narrow && calendar;
+  const [drag, setDrag] = useState<TaskDrag | null>(null);
+  const [chosenDay, setChosenDay] = useState<string | null>(null);
+  const setSelectedDate = useCallback((date: string) => {
+    setChosenDay(date === today ? null : date);
+  }, [today]);
+  const date = calendar && chosenDay ? chosenDay : today;
+  const [open, setOpen] = useState<Record<Disclosure, boolean>>({ overdue: true, done: false, undated: false });
+  const onDisclosure = useCallback((key: Disclosure) => {
+    setOpen(prev => ({ ...prev, [key]: !prev[key] }));
+  }, []);
+  const [listFilter, changeFilter] = useState<BucketFilter>("overview");
+  const filter = calendar ? "overview" : listFilter;
+  const overview = filter === "overview";
   const [groupMode, setGroupMode] = useState<GroupMode>("date");
   const [query, setQuery] = useState("");
   const [clearingCompleted, setClearingCompleted] = useState(false);
@@ -118,18 +117,14 @@ export default function GrowthTaskListView({
   const [batchBusy, setBatchBusy] = useState(false);
 
   const listRef = useRef<HTMLDivElement>(null);
-  const changeFilter = useCallback((next: BucketFilter) => {
-    setFilter(next);
-    if (listRef.current) listRef.current.scrollTop = 0;
-  }, []);
-  const handledRequest = useRef(0);
+  const cleanQuery = calendar ? "" : query.trim().toLowerCase();
+  // Explicit navigation can move to the start. Changing width never does.
+  const location = `${date}|${filter}|${cleanQuery}`;
+  const lastLocation = useRef(location);
   useLayoutEffect(() => {
-    if (handledRequest.current === upcomingRequest) return;
-    handledRequest.current = upcomingRequest;
-    changeFilter("upcoming");
-    setGroupMode("date");
-    setQuery("");
-  }, [upcomingRequest, changeFilter]);
+    if (listRef.current && lastLocation.current !== location) listRef.current.scrollTop = 0;
+    lastLocation.current = location;
+  }, [location]);
 
   const capabilityGroups = useMemo(
     () => capabilityGroupsByDomain(capabilities, domains),
@@ -147,7 +142,11 @@ export default function GrowthTaskListView({
 
   // The sidebar and the narrow selector share the same order and bucket totals.
   const filterGroups: TaskFilter[][] = [
-    [{ value: "all", label: t["growth.tasks.filter.all"], count: tasks.open.length, icon: ListTodo }],
+    [
+      { value: "overview", label: t["growth.tasks.filter.overview"], count: buckets.today.length, icon: BookOpen },
+      { value: "all", label: t["growth.tasks.filter.all"], count: tasks.open.length, icon: ListTodo },
+      { value: "upcoming", label: t["growth.tasks.upcoming"], count: buckets.soon.length + buckets.later.length, icon: CalendarRange },
+    ],
     DATE_GROUP_KEYS.map(value => ({
       value,
       label: t[`growth.tasks.group.${value}`],
@@ -158,35 +157,43 @@ export default function GrowthTaskListView({
     })),
     [{ value: "completed", label: t["growth.tasks.completed"], count: tasks.completed.length, icon: CheckCircle2 }],
   ];
-  // The temporary aggregate from the peek view must not move the regular rows.
-  if (filter === "upcoming") {
-    filterGroups.push([{
-      value: "upcoming", label: t["growth.tasks.upcoming"], icon: CalendarRange,
-      count: buckets.soon.length + buckets.later.length + buckets.undated.length,
-    }]);
-  }
-
   const isCompletedView = filter === "completed";
-
-  const filteredTasks = useMemo(() => {
-    const base =
-      filter === "all"
-        ? tasks.open
-        : filter === "completed"
-          ? tasks.completed
-          : filter === "upcoming"
-            ? [...buckets.soon, ...buckets.later, ...buckets.undated]
-            : buckets[filter];
-    const cleanQuery = query.trim().toLowerCase();
-    if (!cleanQuery) return base;
-    return base.filter((task) => {
-      const hay = `${task.title}\n${task.notes}\n${task.capability?.name ?? ""}\n${task.challenge?.title ?? ""}`;
-      return hay.toLowerCase().includes(cleanQuery);
-    });
-  }, [filter, tasks.open, tasks.completed, buckets, query]);
+  const monthData = useTaskMonth(tasks, calendar ? date : null);
+  // The overview already has today's open tasks in buckets. Keep its
+  // completion history across tab switches, even after browsing another day.
+  const todayDone = useMemo(
+    () => tasksOnDate({ open: [], completed: tasks.completed }, today),
+    [tasks.completed, today],
+  );
+  const otherDay = date === today ? undefined : monthData?.tasksByDay.get(date);
 
   const sections = useMemo<TaskSection[]>(() => {
-    if (filteredTasks.length === 0) return [];
+    const search = (items: GrowthTask[]) => cleanQuery
+      ? items.filter(task => [task.title, task.notes, task.capability?.name, task.challenge?.title]
+          .some(text => text?.toLowerCase().includes(cleanQuery)))
+      : items;
+
+    if (filter === "overview") {
+      const isToday = date === today;
+      const pending = isToday ? buckets.today : (otherDay ?? []).filter(task => !task.completedAt).sort(compareTasksByDeadline);
+      const done = isToday ? todayDone : (otherDay ?? []).filter(task => task.completedAt);
+      // A planned interval can include tasks completed on a different day.
+      const finishedToday = isToday && done.every(task => localDateFromStamp(task.completedAt) === today);
+      const groups: TaskSection[] = [
+        { key: "day", label: t["growth.tasks.pending"], accent: "today", items: search(pending), contextDate: date },
+        { key: "overdue", label: t["growth.tasks.group.overdue"], accent: "overdue",
+          disclosure: "overdue", items: isToday ? search(buckets.overdue) : [] },
+        { key: "done", label: t[finishedToday ? "growth.tasks.completedGroup.today" : "growth.tasks.completed"],
+          disclosure: "done", items: search(done), contextDate: date },
+        { key: "undated", label: t["growth.tasks.calendar.unscheduled"], disclosure: "undated", items: search(buckets.undated) },
+      ];
+      return groups.filter(group => group.items.length);
+    }
+
+    const base = filter === "all" ? tasks.open : filter === "completed" ? tasks.completed
+      : filter === "upcoming" ? [...buckets.soon, ...buckets.later] : buckets[filter];
+    const filteredTasks = search(base);
+    if (!filteredTasks.length) return [];
     if (isCompletedView) {
       const grouped = new Map<CompletedDateBucket, GrowthTask[]>();
       for (const task of filteredTasks) {
@@ -210,6 +217,7 @@ export default function GrowthTaskListView({
         label: t[`growth.tasks.group.${key}`],
         accent: key === "overdue" ? ("overdue" as const) : key === "today" ? ("today" as const) : ("neutral" as const),
         items: grouped[key],
+        contextDate: key === "today" ? today : undefined,
       })).filter((section) => section.items.length > 0);
     }
 
@@ -256,26 +264,23 @@ export default function GrowthTaskListView({
         accent: "neutral" as const,
         items: entry.items.sort(compareTasksByDeadline),
       }));
-  }, [filteredTasks, isCompletedView, groupMode, today, t]);
+  }, [filter, cleanQuery, todayDone, otherDay, date, today, buckets, tasks, isCompletedView, groupMode, t]);
 
-  const { visibleIds, groupStarts, taskById } = useMemo(() => {
-    const ids: number[] = [];
-    const starts = new Set<number>();
-    const map = new Map<number, GrowthTask>();
+  // Selection follows visible rows only. Overview actions operate on open
+  // work. Reopening a batch belongs to the completed-history category.
+  const { visibleIds, taskById } = useMemo(() => {
+    const taskById = new Map<number, GrowthTask>();
     for (const section of sections) {
-      starts.add(ids.length);
-      for (const task of section.items) {
-        ids.push(task.id);
-        map.set(task.id, task);
-      }
+      if (section.disclosure && (!open[section.disclosure] || section.disclosure === "done")) continue;
+      for (const task of section.items) taskById.set(task.id, task);
     }
-    return { visibleIds: ids, groupStarts: starts, taskById: map };
-  }, [sections]);
+    return { visibleIds: [...taskById.keys()], taskById };
+  }, [sections, open]);
 
-  const scopeKey = `${filter}|${groupMode}|${query.trim()}`;
-  const multi = useMultiSelect({ scopeKey, keys: visibleIds, containerRef: listRef });
-
-  useFlip(listRef, { grouped: true, resetKey: scopeKey });
+  const scopeKey = `${calendar ? "calendar" : "list"}|${groupMode}|${location}`;
+  const multi = useMultiSelect({
+    scopeKey: `${expanded && !calendar}|${scopeKey}`, keys: visibleIds, containerRef: listRef,
+  });
 
   const selectedTasks = useMemo(
     () =>
@@ -436,175 +441,161 @@ export default function GrowthTaskListView({
     }
   };
 
-  let flatCursor = 0;
+  const filtered = !overview || !!cleanQuery;
+  const context = filtered
+    ? [filterGroups.flat().find(item => item.value === filter)?.label, query.trim()].filter(Boolean).join(" · ")
+    : dateLabel(date, lang, {
+        year: date.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
+        month: "short", day: "numeric", weekday: "short",
+      });
+  const [beforeCount, afterCount] = t["growth.tasks.todayRemaining"].split("{count}");
+  let emptyKey: TaskEmptyKey | undefined;
+  if (overview && !cleanQuery) {
+    const hasPending = sections.some(section => section.key === "day" || section.key === "overdue");
+    const hasDone = sections.some(section => section.disclosure === "done");
+    if (!hasPending && date === today) emptyKey = hasDone ? "todayDone" : "todayEmpty";
+    if (!hasPending && !hasDone && date !== today) emptyKey = "calendar.dayEmpty";
+  } else if (!sections.length) {
+    if (cleanQuery) emptyKey = "filterEmpty";
+    else if (filter === "undated") emptyKey = "calendar.unscheduledEmpty";
+    else if (filter === "all") emptyKey = tasks.completed.length ? "allDone" : "cardEmpty";
+    else emptyKey = "filterEmpty";
+  }
+
+  const tools = (
+    <div className={`${styles.tools} flex min-w-0 flex-wrap items-center gap-2`}>
+      {narrow && (
+        <SelectButton
+          variant="pill"
+          keyboard
+          className="w-full max-w-48"
+          value={filter}
+          options={filterGroups.flatMap((group, groupIndex) =>
+            group.map(({ value, label, count, icon: Icon, tone }, index) => ({
+              value,
+              label: `${label} · ${count}`,
+              icon: <Icon size={14} className={tone} />,
+              dividerBefore: groupIndex > 0 && index === 0,
+            }))
+          )}
+          onChange={value => changeFilter(value as BucketFilter)}
+        />
+      )}
+      <SearchInput
+        wrapperClassName={narrow ? "min-w-0 flex-[1_1_10rem]" : "w-full"}
+        value={query}
+        onChange={setQuery}
+        placeholder={t["growth.tasks.searchPlaceholder"]}
+        aria-label={t["growth.tasks.searchPlaceholder"]}
+      />
+      <ToolbarGroup>
+        {isCompletedView ? (
+          <Button
+            variant="ghost-danger"
+            size="icon-sm"
+            title={t["growth.tasks.clearCompleted"]}
+            disabled={tasks.completed.length === 0 || !!query}
+            onClick={() => setClearingCompleted(true)}
+          >
+            <Trash2 size={16} />
+          </Button>
+        ) : !overview && (
+          <ToolbarSortMenu
+            title={t["growth.tasks.groupBy"]}
+            value={groupMode}
+            options={groupOptions}
+            onSort={setGroupMode}
+          />
+        )}
+        <SelectModeButton
+          active={multi.active}
+          disabled={!visibleIds.length && !multi.active}
+          onToggle={() => (multi.active ? multi.exit() : multi.enter())}
+        />
+      </ToolbarGroup>
+    </div>
+  );
 
   return (
-    <div ref={paneRef} className="flex min-h-0 min-w-0 flex-1 gap-6">
-      {!narrow && (
-        <nav
-          aria-label={t["growth.tasks.drawerTitle"]}
-          className={`${styles.index} flex w-40 shrink-0 flex-col [container-type:inline-size]`}
-        >
-          <SidebarNavigation className="-mr-2 grid max-h-full shrink-0 grid-cols-[min(100%,100cqw)] gap-4 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
-            {filterGroups.map(group => (
-              <div key={group[0].value} className="grid min-w-0 gap-1 first:min-h-10 first:items-center">
-                {group.map(({ value, label, icon: Icon, count, tone }) => (
-                  <NavItem
-                    key={value}
-                    active={filter === value}
-                    leading={<Icon size={16} className={tone} />}
-                    label={label}
-                    trailing={<span className={tone}>{count}</span>}
-                    onClick={() => changeFilter(value)}
-                  />
-                ))}
-              </div>
-            ))}
-          </SidebarNavigation>
-          <SailingVignette />
-        </nav>
-      )}
-      <div ref={panelRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-4 [container-type:inline-size]">
-        <div className={`max-h-[55%] shrink-0 gap-3 pb-1 ${taskContentScroll}`}>
-          <div className={`${styles.tools} flex min-w-0 flex-wrap items-center gap-2`}>
-            {narrow && (
-              <SelectButton
-                variant="pill"
-                keyboard
-                className={size.width < 520 ? "w-full" : "w-40 shrink-0"}
-                value={filter}
-                options={filterGroups.flatMap((group, groupIndex) =>
-                  group.map(({ value, label, count, icon: Icon, tone }, index) => ({
-                    value,
-                    label: `${label} · ${count}`,
-                    icon: <Icon size={14} className={tone} />,
-                    dividerBefore: groupIndex > 0 && index === 0,
-                  }))
-                )}
-                onChange={value => changeFilter(value as BucketFilter)}
-              />
-            )}
-            <SearchInput
-              wrapperClassName="min-w-0 flex-1 max-w-md mr-auto"
-              value={query}
-              onChange={setQuery}
-              placeholder={t["growth.tasks.searchPlaceholder"]}
-              aria-label={t["growth.tasks.searchPlaceholder"]}
-            />
-            <ToolbarGroup>
-              {!isCompletedView ? (
-                <ToolbarSortMenu
-                  title={t["growth.tasks.groupBy"]}
-                  value={groupMode}
-                  options={groupOptions}
-                  onSort={setGroupMode}
-                />
-              ) : (
-                <Button
-                  variant="ghost-danger"
-                  size={smallTools ? "icon-sm" : "xs"}
-                  title={t["growth.tasks.clearCompleted"]}
-                  disabled={tasks.completed.length === 0 || !!query}
-                  onClick={() => setClearingCompleted(true)}
-                >
-                  <Trash2 size={smallTools ? 16 : 14} />
-                  {!smallTools && t["growth.tasks.clearCompleted"]}
-                </Button>
-              )}
-              <SelectModeButton
-                active={multi.active}
-                disabled={visibleIds.length === 0}
-                onToggle={() => (multi.active ? multi.exit() : multi.enter())}
-              />
-            </ToolbarGroup>
-          </div>
-          <GrowthTaskQuickAdd date={today} details filtered={filter !== "all" || !!query} />
-        </div>
-
-        {/* Main scrollable list */}
-        <div
-          ref={listRef}
-          tabIndex={-1}
-          className={`relative flex-1 gap-6 focus:outline-none ${taskContentScroll} ${
-            multi.active ? "pb-24" : ""
-          }`}
-        >
-          {sections.length === 0 ? (
-            <EmptyState
-              size="card"
-              icon={
-                !query && filter === "all" && tasks.completed.length > 0 ? (
-                  <CheckCircle2 size={24} className="text-[var(--accent-text)]" />
-                ) : undefined
-              }
-              text={
-                query || filter !== "all"
-                  ? t["growth.tasks.filterEmpty"]
-                  : tasks.completed.length > 0
-                    ? t["growth.tasks.allDone"]
-                    : t["growth.tasks.cardEmpty"]
-              }
-            />
-          ) : (
-            sections.map((section) => (
-              <section key={section.key} className="space-y-1">
-                <div className={`${styles.groupLink} flex h-8 items-baseline gap-2 px-2 py-1`}>
-                  <h4
-                    className={`${styles.groupTitle} min-w-0 truncate text-control font-semibold ${
-                      section.accent === "overdue"
-                        ? "text-attention"
-                        : section.accent === "today"
-                          ? "text-[var(--accent-text)]"
-                          : "text-secondary"
-                    }`}
-                  >
-                    {section.label}
-                  </h4>
-                  <TaskCount count={section.items.length} />
+    <div
+      className={stacked ? `flex-1 gap-4 ${taskContentScroll}` : "contents"}
+      onDragStartCapture={event => {
+        if (!expanded && calendar && event.target instanceof Element && event.target.closest("[draggable=true]")) event.preventDefault();
+      }}
+      onDragEnd={() => setDrag(null)}
+    >
+      <div
+        inert={!expanded}
+        className={narrow ? "min-w-0" : `${styles.companion} flex flex-col ${calendar ? "overflow-x-hidden overflow-y-auto" : ""}`}
+      >
+        {monthData ? (
+          <GrowthTaskCalendarView monthData={monthData}
+            today={today} tasks={tasks} capabilityColors={capabilityColors}
+            selectedDate={date} setSelectedDate={setSelectedDate} stacked={stacked}
+            drag={drag} setDrag={setDrag} onNewTask={onNewTask}
+            onOpenTask={onOpenTask} onRescheduleTask={onRescheduleTask}
+          />
+        ) : narrow ? tools : (
+          <nav
+            aria-label={t["growth.tasks.drawerTitle"]}
+            className={`${styles.index} flex min-h-0 flex-1 flex-col gap-3 [container-type:inline-size]`}
+          >
+            {tools}
+            <SidebarNavigation className="-mr-2 grid min-h-0 shrink grid-cols-[min(100%,100cqw)] gap-4 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
+              {filterGroups.map(group => (
+                <div key={group[0].value} className="grid min-w-0 gap-1">
+                  {group.map(({ value, label, icon: Icon, count, tone }) => (
+                    <NavItem
+                      key={value}
+                      active={filter === value}
+                      leading={<Icon size={16} className={tone} />}
+                      label={label}
+                      trailing={<span className={tone}>{count}</span>}
+                      onClick={() => changeFilter(value)}
+                    />
+                  ))}
                 </div>
-                <ul>
-                  {section.items.map((task) => {
-                    const index = flatCursor;
-                    flatCursor += 1;
-                    const completed = task.completedAt !== null;
-                    return (
-                      <li key={task.id} data-flip-id={task.id} data-flip-exit="">
-                        <GrowthTaskRow
-                          task={task}
-                          palette={
-                            task.capability ? capabilityColors.get(task.capability.id) : undefined
-                          }
-                          wide={!compact}
-                          contextDate={section.key === "today" && !completed ? today : undefined}
-                          showCapability
-                          showChallenge
-                          showCompletedDate={completed}
-                          toggling={togglingIds.has(task.id)}
-                          selectable={multi.active}
-                          checked={multi.isSelected(task.id)}
-                          selectionEdge={selectionEdgeAt(
-                            visibleIds,
-                            index,
-                            multi.selected,
-                            groupStarts,
-                          )}
-                          onSelect={(event) => multi.toggle(task.id, event)}
-                          onOpen={() => onOpenTask(task)}
-                          onToggle={() => void toggle(task)}
-                          onReschedule={
-                            completed ? undefined : (dates) => onRescheduleTask(task, dates)
-                          }
-                          onDelete={() => onDeleteTask(task)}
-                        />
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))
+              ))}
+            </SidebarNavigation>
+          </nav>
+        )}
+      </div>
+
+      <div className={`relative flex min-w-0 flex-col gap-3 [container-type:inline-size] ${stacked ? "" : "min-h-0 flex-1"}`}>
+        <div className="flex h-6 shrink-0 items-center justify-between gap-2 px-1">
+          <span className={`${styles.groupTitle} truncate text-control font-semibold text-secondary`}>{context}</span>
+          {filtered || date !== today ? (
+            <Button
+              variant="plain" size="xs"
+              onClick={() => {
+                if (calendar) setSelectedDate(today);
+                else {
+                  changeFilter("overview");
+                  setQuery("");
+                }
+              }}
+            >{t["growth.tasks.calendar.today"]}</Button>
+          ) : (
+            <span aria-live="polite" aria-atomic="true" className="shrink-0 text-caption text-tertiary">
+              {beforeCount}<TaskCount key={buckets.today.length} count={buckets.today.length} total />{afterCount}
+            </span>
           )}
         </div>
-
+        <div className={stacked ? "" : `max-h-[50%] shrink-0 py-2 -my-2 ${taskContentScroll}`}>
+          <GrowthTaskQuickAdd
+            date={date} filtered={filtered && (filter !== "all" || !!cleanQuery)}
+            domains={domains} capabilities={capabilities} onNewTask={onNewTask} onChanged={onChanged}
+          />
+        </div>
+        <GrowthTasksCard
+          listRef={listRef} sections={sections} open={open} onDisclosure={onDisclosure}
+          scopeKey={`${scopeKey}|${open.overdue}|${open.done}|${open.undated}`}
+          today={today} emptyKey={emptyKey} stacked={stacked}
+          selectable={multi.active} selected={multi.selected} onSelect={multi.toggle}
+          onDrag={calendar ? setDrag : undefined}
+          capabilityColors={capabilityColors} onOpenTask={onOpenTask} onDeleteTask={onDeleteTask}
+          onTaskToggled={onTaskToggled} onRescheduleTask={onRescheduleTask} onChanged={onChanged}
+        />
         <BatchActionBar
           active={multi.active}
           selectedCount={multi.count}

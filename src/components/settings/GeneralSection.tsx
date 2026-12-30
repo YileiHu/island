@@ -40,7 +40,7 @@ export default function GeneralSection() {
         </SettingRow>
 
         <SettingRow label={t["settings.restoreTabs"]} description={t["settings.restoreTabsDesc"]}>
-          <Toggle checked={values.restore_note_tabs} onChange={(v) => set("restore_note_tabs", v)} />
+          <Toggle ariaLabel={t["settings.restoreTabs"]} checked={values.restore_note_tabs} onChange={(v) => set("restore_note_tabs", v)} />
         </SettingRow>
       </div>
 
@@ -67,6 +67,7 @@ export default function GeneralSection() {
 
           <SettingRow label={t["settings.autoLaunch"]} description={t["settings.autoLaunchDesc"]}>
             <Toggle
+              ariaLabel={t["settings.autoLaunch"]}
               checked={values.auto_launch}
               disabled={!loginItemSupported}
               onChange={(v) => set("auto_launch", v)}
@@ -84,6 +85,7 @@ export default function GeneralSection() {
             description={t["settings.autoLaunchHiddenDesc"]}
           >
             <Toggle
+              ariaLabel={t["settings.autoLaunchHidden"]}
               checked={values.auto_launch_hidden}
               disabled={!hiddenStartSupported}
               onChange={(v) => set("auto_launch_hidden", v)}

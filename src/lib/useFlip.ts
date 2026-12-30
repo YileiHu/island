@@ -100,7 +100,10 @@ export function useFlip<T extends HTMLElement>(
     const bottom = top + viewportHeight;
     const changes: [string, HTMLElement, Keyframe][] = [];
     for (const [id, row] of next) {
-      const old = before.get(id);
+      // Undo can restore a row while its inert copy is still fading.
+      // Start from that copy's remaining ink and location.
+      const pending = active.get(id);
+      const old = before.get(id) ?? (pending?.exit && measure(pending.exit, root));
       const visible = row.y + row.height > top && row.y < bottom;
       const wasVisible = old && old.y + old.height > top && old.y < bottom;
       if (!visible && !wasVisible) {
@@ -112,13 +115,24 @@ export function useFlip<T extends HTMLElement>(
         continue;
       }
       if (old.x === row.x && old.y === row.y && old.element === row.element) continue;
-      const style = getComputedStyle(old.element.isConnected ? old.element : row.element);
-      const matrix = new DOMMatrixReadOnly(style.transform === "none" ? undefined : style.transform);
-      const x = old.x - row.x + matrix.m41;
-      const y = old.y - row.y + matrix.m42;
-      changes.push([id, row.element, Math.abs(y) > viewportHeight
-        ? { opacity: 0 }
-        : { transform: `translate(${x}px, ${y}px)`, opacity: style.opacity }]);
+      // Most reorders need layout offsets only. Sample the compositor
+      // transform and opacity just for animations interrupted mid-stroke.
+      let x = old.x - row.x;
+      let y = old.y - row.y;
+      const from: Keyframe = {};
+      if (pending && old.element.isConnected) {
+        const style = getComputedStyle(old.element);
+        if (style.transform !== "none") {
+          const matrix = new DOMMatrixReadOnly(style.transform);
+          x += matrix.m41;
+          y += matrix.m42;
+        }
+        from.opacity = style.opacity;
+      }
+      if (Math.abs(y) > viewportHeight) from.opacity = 0;
+      else if (x || y) from.transform = `translate(${x}px, ${y}px)`;
+      else if (!pending) continue;
+      changes.push([id, row.element, from]);
     }
     const removed = [...before].filter(([id]) => !next.has(id));
     if (!changes.length && !removed.length) return;

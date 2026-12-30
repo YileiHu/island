@@ -97,6 +97,26 @@ export function scaleStops(width: number, mode: Layout, display: Display) {
 
 interface Box { x: number; y: number; width: number; height: number; bottom: number }
 
+// Keep ↑/↓ on the adjacent row, even across a short final row of a month.
+// In justified mode the box directly under the cursor may be a wide panorama.
+export function adjacentRow(boxes: Box[], index: number, step: 1 | -1) {
+  const origin = boxes[index];
+  const x = origin.x + origin.width / 2;
+  let i = index + step;
+  while (boxes[i]?.y === origin.y) i += step;
+  if (!boxes[i]) return -1;
+  const y = boxes[i].y;
+  let nearest = i;
+  let distance = Infinity;
+  for (; boxes[i]?.y === y; i += step) {
+    const box = boxes[i];
+    const gap = Math.max(box.x - x, x - box.x - box.width, 0);
+    if (gap < distance) { nearest = i; distance = gap; }
+    if (gap === 0) break;
+  }
+  return nearest;
+}
+
 export function arrange(items: GalleryTile[], width: number, mode: Layout, display: Display, group: GalleryGroup,
   hasLabel: (item: GalleryTile) => boolean) {
   const boxes: Box[] = [];

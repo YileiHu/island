@@ -8,7 +8,7 @@ import DateField from "../DateField";
 import SelectButton from "../SelectButton";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import { dateKey } from "../../lib/dates";
+import { dateKey, parseSqliteTime } from "../../lib/dates";
 import { capabilityGroupsByDomain } from "../../lib/capabilityGroups";
 import type {
   GrowthCapability,
@@ -188,19 +188,25 @@ function TaskForm({
     }
   };
 
+  const created = parseSqliteTime(task?.createdAt);
+  const finished = parseSqliteTime(task?.completedAt);
   const dirty = !task || title !== task.title || notes !== task.notes ||
     scheduledDate !== (task.scheduledDate ?? "") || dueDate !== (task.dueDate ?? "") ||
     capabilityId !== String(task.capability?.id ?? "") || challengeId !== String(task.challenge?.id ?? "");
   return (
-    <ObjectInfoDialog creating={!task} title={t[task ? "properties.task" : "growth.tasks.new"]} subjectName={title || task?.title} icon={CheckSquare}
+    <ObjectInfoDialog kind="task" date={task?.createdAt} creating={!task} title={t[task ? "properties.task" : "growth.tasks.new"]} subjectName={title || task?.title} icon={CheckSquare}
       target={task ? { ref: { kind: "task", uid: task.uid } } : undefined}
-      actions={task && <Badge variant="outline">{t[task.completedAt ? "growth.tasks.completed" : "growth.tasks.open"]}</Badge>}
-      close={onClose} busy={busy} invalid={!title.trim()} dirty={dirty} save={save}>
-      <div>
-        <SettingBlock label={t["growth.tasks.title"]}>
+      close={onClose} busy={busy} invalid={!title.trim()} dirty={dirty} save={save}
+      address={
+        <SettingBlock label={<span className="flex items-center gap-2">
+          {t["growth.tasks.title"]}
+          {task && <Badge variant="outline">{t[task.completedAt ? "growth.tasks.completed" : "growth.tasks.open"]}</Badge>}
+        </span>}>
           <Input className="w-full" autoFocus value={title} aria-label={t["growth.tasks.title"]}
             placeholder={t["growth.tasks.titlePlaceholder"]} onChange={event => setTitle(event.target.value)} />
         </SettingBlock>
+      }>
+      <div>
         <ObjectFieldGrid>
           <SettingBlock label={t["growth.tasks.start"]}>
             <DateField className="w-full" value={scheduledDate} onChange={applyStartDate} />
@@ -237,9 +243,9 @@ function TaskForm({
             onChange={event => setNotes(event.target.value)} />
         </SettingBlock>
       </div>
-      {task && <ObjectFacts title={t["growth.tasks.info"]} summary={`${t["properties.created"]} · ${new Date(task.createdAt).toLocaleDateString(lang)}`} facts={[
-        [t["properties.created"], new Date(task.createdAt).toLocaleString(lang)],
-        [t["growth.tasks.finished"], task.completedAt ? new Date(task.completedAt).toLocaleString(lang) : "—"],
+      {task && <ObjectFacts title={t["growth.tasks.info"]} summary={created == null ? undefined : `${t["properties.created"]} · ${new Date(created).toLocaleDateString(lang)}`} facts={[
+        [t["properties.created"], created == null ? "—" : new Date(created).toLocaleString(lang)],
+        [t["growth.tasks.finished"], finished == null ? "—" : new Date(finished).toLocaleString(lang)],
       ]} />}
     </ObjectInfoDialog>
   );

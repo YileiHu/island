@@ -1,119 +1,16 @@
-/* One pool of light for the cloth, diary and pad. The desk stays opaque
-   even when the workspace has a full-bleed illustration. */
-.desk {
-  --grain: 1;
-  --glint: light-dark(rgb(var(--c-elevated)), rgb(var(--c-tint)));
-  /* The clasp, pen clip and binding studs reflect the same light. */
-  --metal: color-mix(in srgb, var(--accent-2) 43%, light-dark(rgb(var(--c-strong)), rgb(var(--c-tertiary))));
-  --foil: color-mix(in srgb, var(--metal) 40%, var(--glint));
-  /* Both bindings use the same dyed cloth, thread and grazing light. */
-  --cloth: color-mix(in srgb, var(--accent) 58%, rgb(var(--c-overlay)));
-  --thread: color-mix(in srgb, var(--foil) 50%, transparent);
-  --satin: color-mix(in srgb, var(--glint) calc(15% * var(--grain)), transparent);
-  /* The woven stripes alone are periodic. A small static tile breaks up
-     visible steps without filtering the entire desk or its text. */
-  --dither: url("./assets/desk-grain.svg");
-  --weave:
-    var(--dither),
-    repeating-linear-gradient(87deg, transparent 0 2px, rgb(var(--c-overlay) / calc(.17 * var(--grain))) 2px 3px),
-    repeating-linear-gradient(2deg, transparent 0 1.5px, color-mix(in srgb, var(--satin) 40%, transparent) 1.5px 2.5px, transparent 2.5px 4px);
-  /* A narrow contact line anchors each cover. Only the soft outer shadow
-     travels away from the window, down and to the right. */
-  --desk-contact:
-    0 0 1px 0.5px rgb(var(--c-overlay) / 0.3),
-    0 1px 1px rgb(var(--c-overlay) / 0.4),
-    1px 2px 3px -1px rgb(var(--c-overlay) / 0.32),
-    2px 4px 5px -2px light-dark(rgb(var(--c-overlay) / .26), rgb(var(--c-overlay) / .56)),
-    5px 8px 12px -6px rgb(var(--c-overlay) / calc(.24 * var(--grain)));
-  /* One continuous change in tone across each material. The fibres break
-     up shallow gradients, especially on the darker papers. */
-  --daylight: color-mix(in srgb, var(--glint) 85%, var(--accent-2));
-  --paper-light: linear-gradient(128deg,
-    color-mix(in srgb, var(--daylight) calc(4.5% * var(--grain)), transparent),
-    rgb(var(--c-overlay) / calc(.045 * var(--grain))));
-  --cover-light: linear-gradient(128deg, var(--satin), transparent 46%, rgb(var(--c-overlay) / .22));
-  --cloth-weave: repeating-linear-gradient(38deg, transparent 0 2px,
-    rgb(var(--c-overlay) / calc(0.14 * var(--grain))) 2px 3px);
-  isolation: isolate;
-  background-color: color-mix(in srgb, rgb(var(--c-base)) 76%, rgb(var(--c-overlay)));
-  background-image: linear-gradient(128deg,
-    light-dark(rgb(var(--c-elevated) / .36), rgb(var(--c-tint) / .075)),
-    rgb(var(--accent-2-rgb) / .09) 46%, rgb(var(--c-overlay) / .22));
+/* Match the drawer's "emphasis" exit lifetime. Move the book and the
+   shade on the same curve, with a gentle start and a longer settle. */
+.journal {
+  --drawer-duration: 0s;
+  --drawer-motion: var(--drawer-duration) var(--ease-in-out);
 }
 
-/* Crossing yarns at different pitches. Keep the paper fibres on the pages. */
-.desk::before {
-  --warp: light-dark(rgb(var(--c-elevated) / 0.2), rgb(var(--c-tint) / 0.05));
-  --weft: light-dark(rgb(var(--c-overlay) / 0.11), rgb(var(--c-overlay) / 0.32));
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    var(--dither),
-    linear-gradient(90deg, var(--warp), transparent 32%, var(--weft) 65%, transparent) 0 0 / 4px 100%,
-    linear-gradient(var(--weft), transparent 36%, var(--warp) 61%, transparent) 0 0 / 100% 5px,
-    repeating-linear-gradient(87deg, transparent 0 9px, var(--weft) 10px, transparent 11px 27px);
-  box-shadow: inset 0 3px 12px -5px rgb(var(--c-overlay) / 0.32);
-  opacity: calc(0.56 * var(--grain));
+.journal[data-drawer-motion] {
+  --drawer-duration: var(--dur-emphasis);
 }
 
-.windowLight { display: none; }
-
-@media (forced-colors: none) {
-  /* Only the leaves cast a shadow. Keep it fixed to the window when the
-     book moves and let its tips fade out beyond the edge of the drawing. */
-  :global(html:not([data-decoration="off"])) .windowLight {
-    display: block;
-    position: absolute;
-    top: -14px;
-    left: -12px;
-    z-index: 4;
-    width: min(40%, 420px);
-    pointer-events: none;
-    opacity: calc(var(--grain) * var(--shade, .115));
-    color: rgb(var(--c-overlay));
-    filter: blur(7px);
-  }
-
-  .windowLight svg {
-    width: 100%;
-    overflow: visible;
-    mask-image: linear-gradient(135deg, currentColor, transparent 82%);
-  }
-
-  :global([data-mode="dark"]) .windowLight { --shade: .22; }
-}
-
-/* Both sheets use one cotton stock. In dark mode invert the texture, then
-   restore its tint. Only the paper blends, never the foreground ink. */
-.stock {
-  --stock: color-mix(in srgb, light-dark(rgb(var(--c-surface)), rgb(var(--c-elevated))) 96%, var(--paper-dye, var(--accent-2)));
-  --leaf-edge: color-mix(in srgb, var(--stock) 90%, light-dark(rgb(var(--c-overlay)), var(--glint)));
-  isolation: isolate;
-  background-color: var(--stock);
-}
-
-.stock::before {
-  --dye: light-dark(transparent, var(--stock));
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background-color: light-dark(transparent, rgb(var(--c-tint)));
-  background-image: linear-gradient(var(--dye), var(--dye)), url("./assets/task-paper.webp");
-  background-position: right top;
-  background-size: 400px 400px;
-  background-blend-mode: color, difference;
-  opacity: calc(var(--fiber, 0.53) * var(--grain));
-}
-
-/* Inverted cotton is almost black. Screen its fibres over the raised tone
-   so the texture cannot pull either page back down to the desk colour. */
-:global([data-mode="dark"]) .stock::before {
-  mix-blend-mode: screen;
+:global([data-motion="full"]) .page {
+  transition: transform var(--drawer-motion);
 }
 
 .letter {
@@ -142,6 +39,11 @@
 
   :global(html:not([data-decoration="off"])) button.indexTab:is(:hover, :focus-visible) {
     --label: color-mix(in srgb, var(--stock) 75%, var(--accent));
+  }
+  :global(html[data-motion="full"]:not([data-decoration="off"])) button.indexTab {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+  :global(html[data-motion="full"]:not([data-decoration="off"])) button.indexTab:is(:hover, :focus-visible) {
     transform: translateY(-1px) rotate(-1deg);
   }
 }
@@ -456,13 +358,6 @@ button.bookmark:focus-visible {
   animation: circleIn var(--dur-slow) var(--ease-out);
 }
 
-:global([data-decoration="soft"]) .desk { --grain: 0.45; }
-
-:global([data-decoration="off"]) .desk {
-  --grain: 0;
-  background: rgb(var(--c-base));
-}
-
 :global([data-decoration="off"]) .letter {
   box-shadow: var(--raised-shadow);
 }
@@ -480,14 +375,12 @@ button.bookmark:focus-visible {
   color: var(--accent-text);
 }
 
-:global([data-decoration="off"]) .ribbon::before,
-:global([data-decoration="off"]) .stock::before,
-:global([data-decoration="off"]) .desk::before {
+:global([data-decoration="off"]) .ribbon::before {
   display: none;
 }
 
 @media (forced-colors: active) {
-  .watermark, .desk::before, .stock::before, .ribbon::before, .underline { display: none; }
+  .watermark, .ribbon::before, .underline { display: none; }
   .ribbon { clip-path: none; }
   .bookmark[aria-pressed="true"] svg { fill: currentColor; }
 }

@@ -1,0 +1,271 @@
+/* A receiver only in global search. Reference pickers share the query
+   machinery, but keep the plain dialog and their own keyboard legend. */
+.panel {
+  container-type: inline-size;
+  /* Keep the roller ends and the case shadows inside Modal's scrollport. */
+  padding: 3px 4px 6px;
+}
+
+:global([data-modal-panel="form"]) > :has(> .keys) {
+  margin-top: 8px;
+  padding-top: 12px;
+}
+
+.console { height: clamp(156px, 100vh - 302px, 494px); }
+
+.dial, .grille, .signal > svg { display: none; }
+
+.readout {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 6px;
+}
+
+.signal {
+  min-height: 22px;
+  padding-inline: 6px;
+}
+
+.counter {
+  margin-left: auto;
+  white-space: nowrap;
+  line-height: 20px;
+}
+
+.counter strong { color: var(--accent-text); }
+
+.stations {
+  display: grid;
+  min-height: 100%;
+  align-content: space-between;
+  gap: 4px;
+  padding: 2px 3px 4px;
+}
+
+.stations h2 { height: 22px; }
+.stations [data-nav-item] { padding-block: 5px; }
+.panel .roll { position: relative; background: transparent; }
+
+@media (forced-colors: none) {
+  /* A pair of walnut side rails flanks the lighter instrument panel. */
+  :global(html:not([data-decoration="off"]) [data-modal-panel="form"]):has(.panel) {
+    --wash: rgb(var(--c-surface) / calc(1 - .1 * var(--grain)));
+    background: var(--paper-light), linear-gradient(var(--wash), var(--wash)), var(--walnut);
+  }
+
+  :global(html:not([data-decoration="off"]) [data-modal-panel="form"]):has(.panel)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background:
+      var(--stud) left 3px top 16px / 8px 8px no-repeat,
+      var(--stud) right 3px top 16px / 8px 8px no-repeat,
+      var(--stud) left 3px bottom 16px / 8px 8px no-repeat,
+      var(--stud) right 3px bottom 16px / 8px 8px no-repeat,
+      linear-gradient(90deg, var(--thread), transparent 25%, var(--contact) 92%, var(--metal)) left / 14px 100% no-repeat,
+      linear-gradient(90deg, var(--metal), var(--satin) 16%, transparent 55%, var(--contact)) right / 14px 100% no-repeat,
+      var(--cover-light), var(--walnut);
+    mask-image: linear-gradient(90deg, currentColor 14px, transparent 14px calc(100% - 14px), currentColor calc(100% - 14px));
+    box-shadow: inset 1px 1px 1px var(--thread), inset -1px -2px 2px var(--contact);
+    opacity: calc(.24 + .76 * var(--grain));
+  }
+
+  :global(html:not([data-decoration="off"])) .panel {
+    --bezel: inset 0 0 0 1px var(--aged), inset 0 2px 4px var(--contact),
+      0 1px 1px var(--glint), 0 -1px 1px var(--cast);
+    --glass: color-mix(in srgb, var(--field-bg) 90%, var(--accent));
+    --pilot: color-mix(in srgb, var(--accent) 70%, var(--accent-text));
+  }
+
+  :global(html:not([data-decoration="off"])) .dial {
+    display: block;
+    position: relative;
+    width: 9rem;
+    flex: none;
+    align-self: center;
+    aspect-ratio: 144 / 80;
+    border-radius: var(--radius-control);
+    color: rgb(var(--c-secondary));
+    background:
+      radial-gradient(ellipse at 50% 100%, var(--satin), transparent 75%),
+      linear-gradient(transparent 64%, var(--diffuse)),
+      color-mix(in srgb, var(--field-bg) 81%, var(--accent-2));
+    box-shadow: var(--bezel), inset 0 0 10px var(--cast);
+    pointer-events: none;
+  }
+
+  .dial > svg { width: 100%; }
+
+  .dial::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background:
+      var(--stud) center 94.5% / 15px 15px no-repeat,
+      var(--stud) left 7px bottom 7px / 6px 6px no-repeat,
+      var(--stud) right 7px bottom 7px / 6px 6px no-repeat,
+      linear-gradient(118deg, var(--satin) 28%, transparent 29% 34%, var(--satin) 35% 38%, transparent 39%);
+  }
+
+  .needle {
+    transform-origin: 72px 69px;
+    color: var(--pilot);
+    filter: drop-shadow(1px 2px 1px var(--contact));
+  }
+
+  :global(html[data-motion="full"]) .needle {
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+
+  :global(html:not([data-decoration="off"])) .readout {
+    border-radius: var(--radius-control);
+    padding: 8px 10px 6px;
+    background:
+      linear-gradient(119deg, var(--satin), transparent 38%),
+      repeating-linear-gradient(transparent 0 3px, var(--stroke-subtle) 3px 4px),
+      var(--glass);
+    box-shadow: var(--bezel);
+  }
+
+  :global(html:not([data-decoration="off"])) .readout input {
+    border-radius: var(--radius-chip);
+    padding-block: 7px;
+  }
+
+  /* The lamp and trace have three static states. No looping animation. */
+  .signal[data-state="tuning"] { --pilot: var(--accent-2-text); }
+  .signal[data-state="idle"] { --pilot: rgb(var(--c-muted)); }
+
+  :global(html:not([data-decoration="off"])) .signal::before,
+  :global(html:not([data-decoration="off"])) .stations [data-nav-item]::after {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 24%, var(--glint), transparent 38%), var(--pilot);
+    box-shadow: 0 0 0 1px var(--aged), inset 0 -1px 2px var(--cast), 0 0 6px var(--pilot);
+    pointer-events: none;
+  }
+
+  :global(html:not([data-decoration="off"])) .signal > svg {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    height: 18px;
+    color: var(--pilot);
+    opacity: calc(.4 + .48 * var(--grain));
+    mask-image: linear-gradient(90deg, transparent, currentColor 25% 75%, transparent);
+  }
+
+  .signal[data-state="idle"] > svg { transform: scaleY(.2); }
+  .signal[data-state="tuning"] > svg { transform: scaleY(.6); }
+
+  :global(html:not([data-decoration="off"])) .counter {
+    padding: 0 8px;
+    border-radius: var(--radius-chip);
+    background: var(--inset-bg);
+    box-shadow: inset 0 1px 2px var(--contact), 0 1px var(--satin);
+    letter-spacing: .05em;
+  }
+
+  /* Recessed station keys retain NavItem's built-in hover and focus layers. */
+  :global(html:not([data-decoration="off"])) .stations [data-nav-item] {
+    padding-inline: 10px 18px;
+    background-image: linear-gradient(var(--raised-bg), transparent 110%);
+    box-shadow: inset 0 1px 1px var(--satin), 0 0 0 1px var(--stroke-default),
+      0 2px 0 var(--contact), 1px 3px 3px -2px var(--cast);
+  }
+
+  :global(html:not([data-decoration="off"])) .stations [data-nav-item]::after {
+    position: absolute;
+    top: calc(50% - 3px);
+    right: 8px;
+    width: 6px;
+    height: 6px;
+  }
+
+  :global(html:not([data-decoration="off"])) .stations [data-nav-item]:not([aria-current])::after {
+    background: var(--inset-bg);
+    box-shadow: inset 0 1px 2px var(--contact), 0 1px 1px var(--satin);
+  }
+
+  :global(html:not([data-decoration="off"])) .stations [data-nav-item]:is([aria-current], :active) {
+    background-image: linear-gradient(var(--inset-bg), var(--satin));
+    box-shadow: inset 0 1px 3px var(--contact), 0 1px var(--satin);
+  }
+
+  /* Keep both sprocket tracks and the feed roller outside the scrolling
+     listbox. Media grid sizing reads only the clear area between the tracks. */
+  :global(html:not([data-decoration="off"])) .roll {
+    --holes: radial-gradient(circle, var(--contact) 1.7px, var(--leaf-edge) 2px, transparent 2.8px);
+    padding: 22px 16px 10px;
+    border-radius: var(--radius-chip);
+    background:
+      var(--holes) left 2px top / 12px 15px repeat-y,
+      var(--holes) right 2px top / 12px 15px repeat-y,
+      linear-gradient(var(--cast), transparent 24px),
+      var(--paper-light), var(--stock);
+    box-shadow: var(--paper-shadow), 0 0 0 1px var(--contact);
+  }
+
+  :global(html:not([data-decoration="off"])) .roll::after {
+    content: "";
+    position: absolute;
+    inset: 1px -2px auto;
+    height: 12px;
+    border-radius: var(--radius-chip);
+    background:
+      var(--stud) left 4px center / 7px 7px no-repeat,
+      var(--stud) right 4px center / 7px 7px no-repeat,
+      var(--brass) left / 16px 100% no-repeat, var(--brass) right / 16px 100% no-repeat,
+      repeating-linear-gradient(90deg, transparent 0 2px, var(--satin) 2px 3px),
+      linear-gradient(var(--aged), var(--metal) 27%, var(--cloth) 55%, var(--aged));
+    box-shadow: 0 -1px 1px var(--contact), inset 0 -1px 1px var(--contact), 0 3px 4px var(--cast);
+    pointer-events: none;
+  }
+
+  :global(html:not([data-decoration="off"])) .hits > :first-child {
+    color: color-mix(in srgb, rgb(var(--c-secondary)) 60%, var(--accent-text));
+  }
+
+  :global(html:not([data-decoration="off"])) .hits [role="option"][aria-selected="true"] {
+    background: linear-gradient(95deg, var(--accent-muted), color-mix(in srgb, var(--accent-muted) 52%, transparent));
+    box-shadow: inset 0 0 0 1px var(--accent-border);
+  }
+
+  :global(html:not([data-decoration="off"])) .hits mark {
+    background: linear-gradient(transparent 36%, var(--accent-muted) 36%);
+    box-shadow: inset 0 -1px var(--accent-border);
+    font-weight: 600;
+  }
+
+  :global(html:not([data-decoration="off"])) .keys .grille {
+    display: block;
+    flex: 1;
+    height: 19px;
+    margin-inline: 2px 8px;
+    border-radius: var(--radius-chip);
+    background: radial-gradient(circle, var(--contact) 1px, var(--satin) 1.7px, transparent 2px) 0 0 / 6px 6px;
+    opacity: var(--grain);
+  }
+}
+
+@container (width < 480px) {
+  /* Leave room for a second line of shortcut keys. */
+  .console { height: clamp(156px, 100vh - 340px, 494px); }
+  .panel .signal { gap: 6px; }
+  .panel .signal::before { display: none; }
+  :global(html:not([data-decoration="off"])) .roll { padding-inline: 12px; }
+}
+
+@media (max-height: 760px) {
+  .stations [role="group"] { gap: 3px; }
+  .stations [data-nav-item] { padding-block: 4px; }
+}

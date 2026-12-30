@@ -1,40 +1,19 @@
-import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronsDownUp, ChevronsUpDown, RotateCcw, PanelLeftClose, Settings } from "lucide-react";
 import { useT } from "../i18n";
 import { useContextMenu } from "../lib/useContextMenu";
 import { useWorkspace } from "../lib/workspace/WorkspaceProvider";
 import { makeSystemTab } from "../lib/workspace/types";
 import { menuGroups } from "../lib/menuGroups";
-import { changeSidebar, setSidebarCollapsed, sidebarRow } from "../lib/sidebarState";
+import { changeSidebar, revealSidebarRow, setSidebarCollapsed, sidebarRow, useSidebarCollapsed } from "../lib/sidebarState";
 import type { ModuleId } from "../lib/workspace/types";
 import CollapsibleSidebar from "./CollapsibleSidebar";
+import { CompassRose } from "./IslandBrand";
 import IslandHorizon from "./IslandHorizon";
+import desk from "./Desk.module.css";
+import styles from "./Sidebar.module.css";
 import GrowthSidebar from "./growth/GrowthSidebar";
 import LibrarySidebar from "./library/LibrarySidebar";
-
-const HEADING_HEIGHT = 28;
-const SCROLL_MARGIN = 8;
-
-// scrollIntoView({ block: "nearest" }) treats a row peeking out under the
-// sticky heading or at the scrollport edge as visible. Keep the whole row in
-// the safe area below the heading instead.
-function revealRow(row: HTMLElement | null, scroller: HTMLElement) {
-  if (!row) return;
-  const view = scroller.getBoundingClientRect();
-  const heading = row.closest("h2");
-  if (heading) {
-    const box = row.getBoundingClientRect();
-    if (box.top >= view.top && box.bottom <= view.bottom) return;
-    const nav = heading.closest("nav");
-    if (nav) scroller.scrollBy({ top: nav.getBoundingClientRect().top - view.top - SCROLL_MARGIN });
-    return;
-  }
-  const box = row.getBoundingClientRect();
-  const topLimit = view.top + HEADING_HEIGHT + SCROLL_MARGIN;
-  const bottomLimit = view.bottom - SCROLL_MARGIN;
-  if (box.top < topLimit) scroller.scrollBy({ top: box.top - topLimit });
-  else if (box.bottom > bottomLimit) scroller.scrollBy({ top: box.bottom - bottomLimit });
-}
 
 function navigateTree(event: KeyboardEvent<HTMLDivElement>, scroller: HTMLElement | null) {
   if ((event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) &&
@@ -45,6 +24,7 @@ function navigateTree(event: KeyboardEvent<HTMLDivElement>, scroller: HTMLElemen
     return;
   }
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return;
+  if (!["Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
   const tree = event.currentTarget;
   const button = event.target;
   if (!(button instanceof HTMLButtonElement) || !tree.contains(button)) return;
@@ -76,8 +56,19 @@ function navigateTree(event: KeyboardEvent<HTMLDivElement>, scroller: HTMLElemen
   event.preventDefault();
   event.stopPropagation();
   next?.focus({ preventScroll: true });
-  if (scroller) revealRow(next ?? null, scroller);
+  if (next && scroller) revealSidebarRow(next, scroller);
 }
+
+const SidebarPages = memo(function SidebarPages({ section }: { section: ModuleId | null }) {
+  return <>
+    <GrowthSidebar active={section === "growth"} />
+    <LibrarySidebar active={section === "library"} />
+    <div aria-hidden className={`${styles.chart} pointer-events-none relative`}>
+      <CompassRose className={styles.rose} />
+      <IslandHorizon className={styles.panorama} />
+    </div>
+  </>;
+});
 
 export default function AppSidebar({ header, section }: { header: ReactNode; section: ModuleId | null }) {
   const { t } = useT();
@@ -92,31 +83,55 @@ export default function AppSidebar({ header, section }: { header: ReactNode; sec
   ], [{ label: t["nav.settings"], icon: <Settings size={14} />, onClick: () => openDoc(makeSystemTab("settings")) }]);
   const tree = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
+  const collapsed = useSidebarCollapsed();
   useLayoutEffect(() => {
     const root = tree.current;
-    if (!root) return;
-    let previous: HTMLElement | null = null;
-    const reveal = () => {
+    const scroller = scroll.current;
+    if (!root || !scroller || collapsed) return;
+    let row: HTMLElement | null = null;
+    let containers: HTMLElement[] = [];
+    // ResizeObserver runs after layout. While a grid is opening, follow its
+    // visible edge only as far as the selected row, then release scrolling.
+    const resize = new ResizeObserver(() => {
+      if (!row) return;
+      const edge = Math.min(...containers.map(node => node.getBoundingClientRect().bottom));
+      if (revealSidebarRow(row, scroller, edge)) resize.disconnect();
+    });
+    const stop = () => resize.disconnect();
+    const follow = () => {
       const current = root.querySelector<HTMLElement>('[aria-current="page"]:not([inert] *)');
-      const row = sidebarRow(current);
-      if (current && row !== previous && scroll.current) revealRow(row, scroll.current);
-      previous = row;
+      const next = sidebarRow(current);
+      if (row === next) return;
+      stop();
+      row = next;
+      if (!row) return;
+      containers = [row.closest("nav"), row.closest("[data-nav-branch]")]
+        .filter((node): node is HTMLElement => node instanceof HTMLElement);
+      for (const node of containers) resize.observe(node);
     };
-    const observer = new MutationObserver(reveal);
+    const observer = new MutationObserver(follow);
     observer.observe(root, { subtree: true, childList: true, attributeFilter: ["aria-current", "inert"] });
-    reveal();
-    return () => observer.disconnect();
-  }, []);
+    scroller.addEventListener("wheel", stop, { passive: true });
+    scroller.addEventListener("pointerdown", stop);
+    scroller.addEventListener("keydown", stop);
+    follow();
+    return () => {
+      stop();
+      observer.disconnect();
+      scroller.removeEventListener("wheel", stop);
+      scroller.removeEventListener("pointerdown", stop);
+      scroller.removeEventListener("keydown", stop);
+    };
+  }, [collapsed]);
   return (
     <CollapsibleSidebar>
       {header}
-      <div ref={scroll} className="mt-3 min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        <div ref={tree} data-sidebar-tree="" className="flex min-h-full flex-col" onKeyDown={event => navigateTree(event, scroll.current)}>
-          <GrowthSidebar active={section === "growth"} />
-          <LibrarySidebar active={section === "library"} />
-          <div aria-hidden onContextMenu={event => onContextMenu(event, background)} className="relative min-h-0 flex-1 overflow-hidden">
-            <IslandHorizon className="absolute inset-x-0 bottom-0 max-h-full w-full opacity-40" />
-          </div>
+      <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto scrollbar-none px-2 py-3 [contain:strict] [overflow-anchor:none]"
+        onContextMenu={event => {
+          if (event.target === event.currentTarget || event.target === tree.current) onContextMenu(event, background);
+        }}>
+        <div ref={tree} data-sidebar-tree="" className={`${desk.stock} ${styles.index} relative`} onKeyDown={event => navigateTree(event, scroll.current)}>
+          <SidebarPages section={section} />
         </div>
       </div>
     </CollapsibleSidebar>

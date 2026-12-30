@@ -1,52 +1,329 @@
+/* Also inlined into index.html. Only the startup palette and the two small
+   desk textures are available before the application stylesheet arrives. */
 .island-splash {
-  width: min(100%, 320px);
+  --grain: 1;
+  --glint: light-dark(rgb(var(--c-surface)), rgb(var(--c-primary)));
+  --cut: light-dark(rgb(var(--c-primary)), rgb(var(--c-base)));
+  --metal: color-mix(in srgb, var(--accent-2-text) 62%, var(--glint));
+  --foil: color-mix(in srgb, var(--emphasis) 36%, var(--glint));
+  --aged: color-mix(in srgb, var(--metal) 45%, var(--cut));
+  --splash-sheet: color-mix(in srgb, rgb(var(--c-surface)) 93%, var(--emphasis));
+  --contact: color-mix(in srgb, var(--cut) 64%, transparent);
+  --cast: color-mix(in srgb, var(--cut) calc(48% * var(--grain)), transparent);
+  --shine: color-mix(in srgb, var(--glint) calc(40% * var(--grain)), transparent);
+  --dither: url("./growth/assets/desk-grain.webp");
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  isolation: isolate;
+  overflow: hidden;
   text-align: center;
-  color: rgb(var(--c-primary));
   user-select: none;
-}
-.island-splash .splash-art {
-  position: relative;
-  margin-bottom: 20px;
-  color: var(--accent-text);
-}
-.island-splash svg { display: block; width: 100%; }
-.island-splash .splash-lamp { position: absolute; inset: 0; }
-.island-splash .splash-title {
-  padding-left: .28em;
-  font: 400 36px/40px Georgia, serif;
-  letter-spacing: .28em;
-}
-.island-splash .splash-caption {
-  margin-top: 12px;
-  color: rgb(var(--c-tertiary));
-  font: 12px/1.4 system-ui, sans-serif;
-  letter-spacing: .1em;
+  color: rgb(var(--c-primary));
+  background: rgb(var(--c-base));
 }
 
-@keyframes splash-sun {
-  0%, 100% { opacity: .42; }
-  50% { opacity: .76; }
+[data-decoration="soft"] .island-splash { --grain: .45; }
+
+.splash-folio {
+  position: relative;
+  container-type: inline-size;
+  width: min(640px, 76cqw, 116cqh);
+  aspect-ratio: 5 / 3;
 }
-@keyframes splash-light {
-  0%, 35%, 100% { opacity: .12; }
-  48%, 54% { opacity: 1; }
-  68% { opacity: .35; }
+
+.splash-sheet { position: absolute; inset: 0; }
+.splash-coast, .splash-course, .splash-compass { display: none; }
+
+.splash-view {
+  position: absolute;
+  top: 9%;
+  left: 15%;
+  width: 70%;
+  aspect-ratio: 400 / 128;
+  color: var(--accent-text);
 }
-@keyframes splash-reflection {
-  0%, 100% { opacity: .48; transform: scaleX(.88); }
-  50% { opacity: .82; transform: scaleX(1.08); }
+
+.splash-view > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
-@keyframes splash-birds {
-  0%, 100% { transform: translate(0, 0); }
-  50% { transform: translate(7px, -3px); }
+
+.splash-light { color: var(--emphasis-line); }
+.splash-beam { transform-origin: 174.5px 35.5px; }
+.splash-glimmer { opacity: .65; }
+
+/* Keep the lettering at the same baseline when the main fonts arrive. */
+.splash-name {
+  position: absolute;
+  inset: 49% 0 auto;
+  padding-left: .24em;
+  font: 400 clamp(26px, 8.6cqw, 54px)/1.1 Georgia, serif;
+  letter-spacing: .24em;
+  text-transform: uppercase;
 }
-@scope (html[data-motion="full"]) {
-  .island-splash .splash-horizon > circle:last-of-type { animation: splash-sun 3.2s ease-in-out infinite; }
-  .island-splash .splash-horizon > g[stroke] > path:first-child { animation: splash-birds 6.4s ease-in-out infinite; }
-  .island-splash .splash-horizon > g[stroke] > path:last-child {
-    transform-origin: center;
-    transform-box: fill-box;
-    animation: splash-reflection 1.6s ease-in-out infinite;
+
+.splash-message {
+  position: absolute;
+  inset: 69% 18% auto;
+  color: rgb(var(--c-tertiary));
+  font: 500 clamp(12px, 2.3cqw, 14px)/1.45 system-ui, sans-serif;
+  letter-spacing: .09em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: none) {
+  @scope (html:not([data-decoration="off"])) {
+    /* Window light falls across the cloth, both paper leaves and the dial. */
+    .island-splash {
+      background:
+        radial-gradient(ellipse at 43% 38%, transparent 25%, var(--cast) 128%),
+        linear-gradient(128deg, color-mix(in srgb, var(--glint) 19%, transparent), transparent 52%),
+        color-mix(in srgb, rgb(var(--c-base)) 76%, var(--aged));
+    }
+
+    .island-splash::before, .island-splash::after {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+    }
+
+    .island-splash::before {
+      inset: 0;
+      z-index: -1;
+      background:
+        var(--dither),
+        repeating-linear-gradient(89deg, transparent 0 2px, var(--contact) 2px 3px),
+        repeating-linear-gradient(2deg, transparent 0 2px, var(--shine) 2px 3px);
+      opacity: calc(.13 * var(--grain));
+    }
+
+    .island-splash::after {
+      top: -3%;
+      left: -2%;
+      width: min(52%, 750px);
+      aspect-ratio: 380 / 256;
+      background: url("./growth/assets/desk-window.webp") center / cover no-repeat;
+      opacity: calc(.25 * var(--grain));
+    }
+
+    /* Two loose sheets lie over the cloth-bound chart cover. */
+    .splash-folio::before, .splash-folio::after {
+      content: "";
+      position: absolute;
+      border-radius: 1.2cqw;
+    }
+
+    .splash-folio::before {
+      inset: -1.7% -1.6% -2.6%;
+      transform: rotate(-4deg);
+      background: linear-gradient(115deg, var(--shine), transparent 32%, var(--contact)),
+        var(--dither), color-mix(in srgb, var(--accent-text) 65%, var(--cut));
+      box-shadow: inset 0 0 0 1px var(--shine), inset 0 0 0 5px var(--cast),
+        0 3px var(--aged), 1px 5px 4px var(--contact), 9px 18px 24px -7px var(--cast);
+    }
+
+    .splash-folio::after {
+      inset: 0 -1% -1.5% 1%;
+      transform: rotate(2.3deg);
+      border-radius: 2px;
+      background: var(--dither), color-mix(in srgb, var(--splash-sheet) 86%, var(--aged));
+      box-shadow: 0 1px var(--foil), 2px 4px 3px var(--contact);
+    }
+
+    .splash-sheet {
+      z-index: 1;
+      overflow: hidden;
+      border-radius: 2px;
+      background:
+        radial-gradient(ellipse 42% 34% at 56% 26%, color-mix(in srgb, var(--emphasis) 14%, transparent), transparent),
+        var(--splash-sheet);
+      box-shadow: inset 1px 1px 1px var(--shine), 0 1px 1px var(--contact), 2px 5px 6px -2px var(--cast);
+    }
+
+    .splash-sheet::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--dither),
+        linear-gradient(90deg, transparent 22%, var(--cast) 32.9%, var(--glint) 33.4%, transparent 41% 59%,
+          var(--glint) 66.4%, var(--cast) 66.85%, transparent 78%),
+        linear-gradient(140deg, var(--shine), transparent 44%, var(--contact));
+      opacity: calc(.22 * var(--grain));
+    }
+
+    .splash-coast {
+      display: block;
+      position: absolute;
+      right: 3.7%;
+      bottom: 6.1%;
+      width: 48%;
+      color: var(--accent-2-text);
+      mask-image: linear-gradient(135deg, transparent 38%, currentColor 80%);
+      opacity: calc(.38 * var(--grain));
+    }
+
+    .splash-course {
+      display: block;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      color: var(--accent-2-text);
+      opacity: calc(.26 + .55 * var(--grain));
+    }
+
+    .splash-wake {
+      stroke: var(--accent-text);
+      stroke-dasharray: 22 578;
+      stroke-dashoffset: -185;
+    }
+
+    .splash-name { text-shadow: 0 1px var(--shine); }
+
+    /* The ring, crown and case rotate together. Only the needle turns
+       under the glass, independently of the printed rose. */
+    .splash-compass {
+      --polish: conic-gradient(from 18deg, var(--aged), var(--foil) 13%, var(--metal) 22%, var(--aged) 36%,
+        var(--foil) 50%, var(--aged) 63%, var(--metal) 75%, var(--glint) 87%, var(--aged));
+      display: block;
+      position: absolute;
+      z-index: 2;
+      left: -4%;
+      bottom: -9%;
+      width: 24.5%;
+      aspect-ratio: 1;
+      transform: rotate(-18deg);
+      border-radius: 50%;
+      background: var(--polish);
+      box-shadow: inset 1px 1px 1px var(--shine), inset 0 -2px 1px var(--aged),
+        -1px 3px var(--aged), 0 4px 3px var(--contact), 2px 10px 11px -3px var(--cast);
+    }
+
+    .splash-compass::before, .splash-compass::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      translate: -50% 0;
+      box-shadow: 0 1px 2px var(--contact), 1px 3px 3px var(--cast);
+    }
+
+    .splash-compass::before {
+      top: -26%;
+      width: 24%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: var(--polish);
+      mask-image: radial-gradient(closest-side, transparent 68%, currentColor 73%);
+    }
+
+    .splash-compass::after {
+      top: -9%;
+      width: 14%;
+      height: 10%;
+      border-radius: 18%;
+      background: repeating-linear-gradient(90deg, var(--contact) 0 1px, transparent 1px 3px),
+        linear-gradient(90deg, var(--aged), var(--foil) 35%, var(--metal) 68%, var(--aged));
+    }
+
+    .splash-rim {
+      position: absolute;
+      inset: 7%;
+      border-radius: 50%;
+      background: repeating-conic-gradient(var(--metal) 0 1deg, transparent 1deg 5deg),
+        color-mix(in srgb, var(--cut) 78%, var(--accent-text));
+      box-shadow: 0 0 0 1px var(--aged), 0 0 0 2px var(--foil), 0 0 0 .63cqw var(--contact);
+    }
+
+    .splash-rim::before, .splash-rim::after {
+      content: "";
+      position: absolute;
+      border-radius: inherit;
+    }
+
+    .splash-rim::before {
+      inset: 7%;
+      background: var(--splash-sheet);
+      box-shadow: inset 1px 2px 6px var(--cast), 0 0 0 1px var(--metal);
+    }
+
+    .splash-rose {
+      --cloth: transparent;
+      position: absolute;
+      width: 62%;
+      inset: 19%;
+      color: var(--accent-2-text);
+      opacity: .45;
+    }
+
+    .splash-dial {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      color: rgb(var(--c-primary));
+    }
+
+    .splash-needle {
+      transform-box: fill-box;
+      transform-origin: center;
+      transform: rotate(60deg);
+      filter: drop-shadow(.3px .6px .3px var(--contact));
+    }
+
+    .splash-rim::after {
+      inset: 0;
+      background: linear-gradient(142deg, var(--shine), transparent 37%, var(--shine) 38% 39%, transparent 40% 68%, var(--cast));
+      box-shadow: inset 1px 2px 2px var(--contact), inset -1px -1px var(--shine);
+    }
   }
-  .island-splash .splash-beacon { animation: splash-light 3.2s ease-in-out infinite; }
 }
+
+@keyframes splash-bearing {
+  0% { transform: rotate(27deg); }
+  46% { transform: rotate(69deg); }
+  76% { transform: rotate(56deg); }
+  100% { transform: rotate(60deg); }
+}
+
+@keyframes splash-crossing {
+  from { stroke-dashoffset: 22; }
+  to { stroke-dashoffset: -578; }
+}
+
+@keyframes splash-sweep {
+  0%, 100% { transform: rotate(-1deg) scaleX(.6); opacity: .35; }
+  50% { transform: rotate(11deg) scaleX(1); opacity: 1; }
+}
+
+@keyframes splash-reflection {
+  0%, 100% { opacity: .32; }
+  50% { opacity: .92; }
+}
+
+@media (forced-colors: none) {
+  @scope (html[data-motion="full"]:not([data-decoration="off"])) {
+    .splash-needle { animation: splash-bearing 1.2s ease-in-out both; }
+    .splash-wake { animation: splash-crossing 4.8s linear infinite; }
+    .splash-beam { animation: splash-sweep 3.2s ease-in-out infinite; }
+    .splash-glimmer { animation: splash-reflection 1.6s ease-in-out infinite; }
+  }
+}
+
+html[data-motion-paused] .island-splash * { animation-play-state: paused; }
+
+@container (width < 270px) {
+  .splash-name { font-size: max(18px, 8.6cqw); }
+}
+
+#startup[data-failed] .splash-message {
+  color: rgb(var(--c-primary));
+  letter-spacing: normal;
+}
+
+#startup[data-failed] .splash-wake { display: none; }
+#startup[data-failed] .splash-course { opacity: .24; }

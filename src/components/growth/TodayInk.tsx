@@ -1,28 +1,7 @@
-import { useId } from "react";
-import IslandHorizon from "../IslandHorizon";
+import { memo } from "react";
+import IslandHorizon, { IslandBeacon } from "../IslandHorizon";
 import desk from "./TodayDesk.module.css";
 import tray from "./GrowthTaskDrawer.module.css";
-
-export function DeskDetails() {
-  const id = useId();
-  return (
-    <div aria-hidden className={desk.windowLight}>
-      <svg viewBox="0 0 380 256" fill="currentColor" focusable="false">
-        <defs>
-          <g id={`${id}-shoot`}>
-            <path d="M0 0Q63 0 123 46" stroke="currentColor" strokeWidth="3.5" fill="none" />
-            <path d="M15 2Q34-33 77-24 52 6 15 2M32 6Q65 31 52 68 23 38 32 6M62 13Q85-8 132 10 88 27 62 13M82 22Q119 52 107 78 79 55 82 22M105 34Q146 36 170 72 123 62 105 34" />
-          </g>
-        </defs>
-        <path d="M-40-8Q104 28 148 138M51 31Q121 38 232-14" stroke="currentColor" strokeWidth="7" fill="none" />
-        <use href={`#${id}-shoot`} transform="translate(-38 20) rotate(62) scale(1.3)" />
-        <use href={`#${id}-shoot`} transform="translate(84 58) rotate(31)" />
-        <use href={`#${id}-shoot`} transform="translate(100 30) rotate(-6) scale(.82)" />
-        <use href={`#${id}-shoot`} transform="translate(211 -9) rotate(9) scale(.92)" />
-      </svg>
-    </div>
-  );
-}
 
 /** Scale the stroke with the viewBox. A non-scaling stroke and a normalized
  * dash length disagree on the length of the larger diary-date ellipse. */
@@ -96,32 +75,11 @@ export function SailingVignette() {
   );
 }
 
-export function DiaryWatermark({ strength, className = desk.watermark }: { strength: number; className?: string }) {
-  const id = useId();
+export const DiaryWatermark = memo(function DiaryWatermark({ strength, className = desk.watermark }: { strength: number; className?: string }) {
   return (
     <div aria-hidden className={className} style={{ opacity: `calc(${strength} * var(--grain))` }}>
       <IslandHorizon className={`${desk.island} absolute inset-0 size-full`} />
-      {/* Match IslandHorizon’s viewBox so the lamp stays in its window even
-          when a short page limits the height of the panorama. */}
-      <svg viewBox="0 0 400 128" className={desk.beacon}>
-        <defs>
-          <radialGradient id={id}>
-            <stop stopColor="currentColor" stopOpacity=".85" />
-            <stop offset=".34" stopColor="currentColor" stopOpacity=".38" />
-            <stop offset=".72" stopColor="currentColor" stopOpacity=".06" />
-            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id={`${id}-ray`}>
-            <stop stopColor="currentColor" stopOpacity=".65" />
-            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path className={desk.beam} fill={`url(#${id}-ray)`} d="M175 34 339 4 339 56 175 37Z" />
-        <circle cx="174.5" cy="35.5" r="17" fill={`url(#${id})`} />
-        <circle cx="174.5" cy="35.5" r="2.8" fill="var(--glint)" />
-        <path className={desk.reflection} d="M165 97h19m-14 6h9m-12 6h15m-10 6h5"
-          stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-      </svg>
+      <IslandBeacon className={desk.beacon} beamClassName={desk.beam} reflectionClassName={desk.reflection} />
     </div>
   );
-}
+});

@@ -11,6 +11,7 @@ interface Props {
   collections: CollectionData[];
   /** Preselects a collection so a note created while browsing a collection lands there. */
   defaultCollectionId?: string;
+  defaultGroupId?: string;
   onCreated: (note: { id: number; path: string; title: string }, collectionId?: string, groupId?: string) => void;
   onClose: () => void;
 }
@@ -19,6 +20,7 @@ export default function CreateNoteModal({
   vaultPath,
   collections,
   defaultCollectionId,
+  defaultGroupId,
   onCreated,
   onClose,
 }: Props) {
@@ -26,11 +28,11 @@ export default function CreateNoteModal({
   const [collectionId, setCollectionId] = useState(() =>
     defaultCollectionId && collections.some((c) => c.id === defaultCollectionId) ? defaultCollectionId : "",
   );
-  const [groupId, setGroupId] = useState("");
   const [creating, setCreating] = useState(false);
 
   const selectedCollection = collections.find((c) => c.id === collectionId);
   const groups = selectedCollection?.groups ?? [];
+  const [groupId, setGroupId] = useState(() => groups.find(group => group.id === defaultGroupId)?.id ?? "");
 
   const handleCollectionChange = (id: string) => {
     setCollectionId(id);

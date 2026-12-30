@@ -55,7 +55,7 @@ export function ColorSwatchPicker({ value, clearable, onChange }: ColorSwatchPic
           aria-pressed={color.selected}
           data-tooltip={color.label}
           onClick={() => onChange(color.next)}
-          className="w-6 h-6 rounded-full transition-transform hover:scale-110"
+          className="w-6 h-6 rounded-full transition-transform motion-safe:hover:scale-110"
           style={{
             backgroundColor: color.bar,
             boxShadow: color.selected

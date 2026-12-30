@@ -54,12 +54,6 @@
   --radius-segment: 5px;
 
 
-  /* Decoration layer (theme fx). Every token is a no-op by default, so a theme
-     without effects renders exactly like before; ThemeProvider clears these
-     inline styles before applying the next theme. */
-  --fx-image: none;
-  --fx-size: auto;
-  --fx-repeat: repeat;
   --fx-blur: 0px;
 
   /* Semantic status colors (dark defaults) */
@@ -210,7 +204,7 @@
   --raised-bg: rgb(var(--c-elevated));
   --raised-highlight: transparent;
   /* Same depth ladder as dark mode, just expressed on light surfaces. */
-  --raised-shadow: 0 1px 2px rgb(var(--c-overlay) / 0.35);
+  --raised-shadow: 0 1px 2px rgb(var(--c-overlay) / 0.18);
   --inset-bg: color-mix(in srgb, rgb(var(--c-surface)) 94%, rgb(var(--c-overlay)));
   --inset-border: rgb(var(--c-strong) / 0.6);
   --field-bg: rgb(var(--c-elevated));
@@ -319,8 +313,7 @@ body,
   bottom: 0;
   background: linear-gradient(to bottom, transparent, rgb(var(--c-surface)) 72%);
 }
-/* App shell stays transparent; each chrome band and the main canvas paint
-   their own flat theme-tinted fills. */
+/* Each band paints its own surface over the transparent shell. */
 .app-shell {
   background: transparent;
 }
@@ -329,22 +322,6 @@ body,
    keeps the first paint from flashing white. */
 body {
   background-color: rgb(var(--c-base));
-}
-
-/* Theme decoration: the pattern paints over the base color and under every
-   panel, so it only shows in the page canvas and gutters. Gated by data-fx so
-   a flat theme never pays for fixed-attachment repaints. */
-[data-fx="pattern"] body,
-[data-fx="pattern"] .app-main {
-  background-image: var(--fx-image);
-  background-size: var(--fx-size);
-  background-repeat: var(--fx-repeat);
-  background-position: center;
-  background-attachment: fixed;
-}
-
-[data-fx-pattern="photo"] :is(body, .app-main) {
-  background-position: right bottom;
 }
 
 /* Limit any chrome-specific overrides to the navigation surfaces. */
@@ -369,33 +346,308 @@ body {
 
 /* The current tab covers the rail seam and continues into the toolbar. */
 .app-header {
+  container: titlebar / inline-size;
   background-color: var(--header-bg);
-  box-shadow: inset 0 -1px rgb(var(--c-line) / 0.4);
+  box-shadow: inset 0 -1px var(--stroke-subtle);
 }
 
-/* Chrome toolbar band — flat mid tone, a touch of accent to tie it to the
-   theme without any gradient. */
+/* Even when the sidebar takes 400px, the tabs must retain a draggable area.
+   Collapse just the caption, keeping a single focused search trigger. */
+.app-header [data-global-search] :is(span, kbd) { display: none; }
+@container titlebar (min-width: 940px) {
+  .app-header [data-global-search] {
+    min-width: clamp(160px, 17cqw, 200px);
+    border-color: var(--stroke-default);
+    color: rgb(var(--c-secondary));
+    background-color: var(--state-hover-subtle);
+  }
+  .app-header [data-global-search]:hover { background-color: var(--state-hover); }
+  .app-header [data-global-search] :is(span, kbd) { display: block; }
+}
+
 .toolbar-band {
   background-color: var(--chrome-flat);
+}
+.toolbar-band[data-module] h1 {
+  font-family: var(--font-display);
+  letter-spacing: .035em;
+}
+/* Only the ink changes on hover. The cut paper stays in place. */
+.toolbar-band [data-crumb]:is(:hover, :focus-visible) { color: var(--accent-text); }
+.toolbar-band [data-crumb="root"]:is(:hover, :focus-visible) { color: rgb(var(--c-primary)); }
+.chrome-bg {
+  isolation: isolate;
+  background: linear-gradient(148deg in oklab, var(--sidebar-bg-top), var(--sidebar-bg));
+}
+
+/* The map case opens at the stitched joint beside the controls. Keep the
+   light, cloth grain and joint on the lid, independent of the folded map. */
+@media (forced-colors: none) {
+  @scope (html:not([data-decoration="off"])) {
+    .chrome-bg {
+      padding-right: 6px;
+      background:
+        linear-gradient(90deg, var(--diffuse), transparent 6px, transparent calc(100% - 10px), var(--diffuse)),
+        var(--cover-light), color-mix(in srgb, var(--sidebar-bg) 72%, var(--cloth));
+      box-shadow: inset -1px 0 var(--aged);
+    }
+    .chrome-bg::before,
+    .app-header::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background: var(--weave);
+      opacity: calc(.68 * var(--grain));
+    }
+    .chrome-bg::after {
+      content: "";
+      position: absolute;
+      inset: 0 1px 0 auto;
+      width: 6px;
+      pointer-events: none;
+      background:
+        repeating-linear-gradient(var(--thread) 0 4px, transparent 4px 7px) center / 1px 100% no-repeat,
+        linear-gradient(90deg, var(--satin), transparent 56%, var(--contact)),
+        var(--weave), var(--cloth);
+      box-shadow: inset 1px 0 var(--satin), -1px 0 2px var(--diffuse);
+    }
+    .chrome-bg [data-case-header] {
+      /* Keep the shadow above the paint-contained scroller, below the resize handle. */
+      z-index: 1;
+      background: var(--paper-light), color-mix(in srgb, var(--chrome-flat) 84%, var(--metal));
+      box-shadow: inset 0 -1px var(--satin), 0 1px 1px var(--contact), 1px 3px 5px -3px var(--cast);
+    }
+    .chrome-bg [data-case-header] [data-compass] {
+      border-radius: 50%;
+      background: var(--paper-light), radial-gradient(circle closest-side, var(--sidebar-bg-top) 89%, transparent 93%), var(--brass);
+      box-shadow: inset 0 1px 2px var(--contact), 0 1px var(--thread), 0 1px 2px var(--diffuse);
+    }
+
+    /* Anchor the ruler to the lid, independent of tab padding and the sidebar toggle. */
+    .app-header {
+      background: var(--paper-light), color-mix(in srgb, var(--header-bg) 89%, var(--cloth));
+      box-shadow: inset 0 -1px var(--aged), inset 0 -4px 6px -5px var(--contact);
+    }
+    .app-header::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        repeating-linear-gradient(90deg, var(--aged) 0 1px, transparent 1px 48px) left 8px top / 100% 8px no-repeat,
+        repeating-linear-gradient(90deg, var(--metal) 0 1px, transparent 1px 8px) left 8px top / 100% 4px no-repeat,
+        var(--brass) bottom / 100% 3px no-repeat;
+      opacity: calc(.85 * var(--grain));
+    }
+    .app-header [data-tab-active] {
+      border-radius: 5px 9px 0 0;
+      border-color: var(--stroke-strong);
+      background-image: var(--paper-light);
+      box-shadow: var(--paper-edge), 1px 0 2px var(--contact);
+    }
+    .app-header [data-tab-active="false"] {
+      height: 31px;
+      background-color: color-mix(in srgb, var(--chrome-flat) 88%, var(--metal));
+      color: rgb(var(--c-secondary));
+      box-shadow: var(--paper-edge), inset 0 -4px 5px -4px var(--contact);
+    }
+    .app-header [data-tab-active="false"]:is(:hover, :focus-within) {
+      color: rgb(var(--c-primary));
+      background-color: var(--chrome-flat);
+    }
+    /* The projecting folder ear has no hit box of its own. */
+    .app-header [data-tab-active]::before {
+      content: "";
+      position: absolute;
+      left: 2px;
+      bottom: 100%;
+      width: min(42%, 60px);
+      height: 5px;
+      border-radius: 3px 0 0;
+      clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 100%, 0 100%);
+      background: var(--paper-light), var(--metal);
+      pointer-events: none;
+    }
+    .app-header [data-tab-active="true"]::before {
+      height: 6px;
+      background:
+        repeating-linear-gradient(90deg, var(--thread) 0 3px, transparent 3px 5px)
+          4px 2px / calc(100% - 12px) 1px no-repeat,
+        var(--cloth-weave), var(--accent);
+    }
+    .app-header [data-tab-active="true"] {
+      border-top-color: var(--accent);
+      box-shadow: inset 1px 1px var(--satin), 1px -1px 3px var(--contact);
+    }
+    /* Both tab heights fit the fixed rail. Its sortable wrapper retains
+       ownership of the horizontal transform throughout a drag. */
+    :scope[data-motion="full"] .app-header [data-tab-active] {
+      transition: height var(--dur-base) var(--ease-out), color var(--dur-fast) var(--ease-out),
+        background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+    }
+    :scope[data-motion="full"] .app-header [data-tab-active]::before {
+      transform-origin: bottom;
+      transition: transform var(--dur-fast) var(--ease-out);
+    }
+    :scope[data-motion="full"] .app-header [data-tab-active="false"]:not(:hover, :focus-within)::before {
+      transform: scaleY(.65);
+    }
+
+    /* The curved lip covers the scroll edge. Keep the fade for flat chrome only. */
+    .app-header .tab-fade-right { display: none; }
+    .app-header [data-title-actions]::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 0 -6px;
+      z-index: -1;
+      border: 1px solid transparent;
+      border-right: 0;
+      border-radius: 6px 0 0 6px;
+      background:
+        var(--stud) left 6px top 5px / 8px 8px no-repeat,
+        var(--stud) left 6px bottom 5px / 8px 8px no-repeat,
+        repeating-linear-gradient(90deg, var(--contact) 0 1px, var(--satin) 1px 2px, transparent 2px 4px)
+          left 21px center / 14px 18px no-repeat,
+        var(--dither) padding-box,
+        linear-gradient(115deg, var(--satin), transparent 28% 72%, var(--satin)) padding-box,
+        linear-gradient(color-mix(in srgb, var(--chrome-flat) 76%, var(--metal)),
+          color-mix(in srgb, var(--chrome-flat) 72%, var(--aged))) padding-box,
+        var(--brass) border-box;
+      box-shadow: inset 1px 1px var(--satin), inset 0 -1px var(--contact), -2px 0 4px var(--contact);
+    }
+
+    /* Enamel keys pick up the same light as the history keys below.
+       The window keys share a single recessed rectangular socket. */
+    .app-header :is(nav, [data-title-actions]) button {
+      border-radius: 50%;
+      border-color: var(--aged);
+      color: rgb(var(--c-secondary));
+      background: linear-gradient(var(--satin), transparent 48%, var(--stroke-subtle)) padding-box,
+        var(--chrome-flat) padding-box;
+      box-shadow: var(--paper-edge), 0 1px var(--aged), 0 2px 3px var(--contact);
+    }
+    .app-header [data-title-actions] [data-global-search] {
+      border-radius: var(--radius-control);
+      background: linear-gradient(119deg, var(--satin), transparent 38%),
+        color-mix(in srgb, var(--field-bg) 92%, var(--accent));
+      box-shadow: inset 0 1px 3px var(--contact), 0 1px var(--thread);
+    }
+    .app-header [data-global-search] svg { color: var(--accent-text); }
+    .app-header [data-global-search] svg circle { fill: var(--accent-muted); }
+    .app-header [data-unread] {
+      background-image: radial-gradient(circle at 35% 30%, var(--glint), transparent 42%);
+      box-shadow: 0 0 0 1px var(--chrome-flat), 0 1px 2px var(--contact);
+    }
+    .app-header [data-window-controls] {
+      padding: 2px;
+      border-radius: var(--radius-control);
+      background: var(--contact);
+      box-shadow: inset 0 1px 2px var(--contact), 0 1px var(--satin);
+    }
+    .app-header [data-window-controls] button {
+      border-radius: var(--radius-chip);
+      border-color: var(--stroke-subtle);
+      background-color: color-mix(in srgb, var(--chrome-flat) 84%, var(--metal));
+      box-shadow: var(--paper-edge), 0 1px 1px var(--contact);
+    }
+    .app-header :is(nav, [data-title-actions]) button:is(:hover, :focus-visible) {
+      border-color: var(--accent);
+      color: var(--accent-text);
+      background-color: rgb(var(--c-elevated));
+    }
+    .app-header :is(nav, [data-title-actions]) button:is(:active, [data-active]) {
+      border-color: var(--accent);
+      color: var(--accent-text);
+      background-color: color-mix(in srgb, var(--chrome-flat) 84%, var(--accent));
+      box-shadow: inset 0 2px 4px var(--contact), 0 1px var(--satin);
+    }
+    .app-header [data-window-controls] [data-button-variant="ghost-danger"]:is(:hover, :focus-visible, :active) {
+      border-color: rgb(var(--danger) / .6);
+      color: rgb(var(--danger));
+      background-color: color-mix(in srgb, var(--chrome-flat) 86%, rgb(var(--danger)));
+    }
+
+    /* A pair of sprung keys in one recessed brass socket. */
+    .toolbar-band {
+      background-image: var(--paper-light);
+      box-shadow: inset 0 -1px var(--satin), 0 2px 4px -2px var(--contact);
+    }
+    /* In dark mode the seam sits outside the full 44px centering area. */
+    :scope[data-mode="dark"] .toolbar-band {
+      border-bottom-width: 0;
+      box-shadow: 0 1px var(--contact), 0 2px 4px -2px var(--contact);
+    }
+    .toolbar-band [data-history] {
+      border-radius: 20px;
+      padding-inline: 2px;
+      background: var(--cover-light), var(--stroke-strong);
+      box-shadow: inset 0 1px 3px var(--contact), 0 1px light-dark(var(--satin), transparent), 0 0 0 1px var(--thread);
+    }
+    .toolbar-band [data-history] button {
+      /* Inset the key face without shrinking its 32px target. */
+      border-radius: 50%;
+      border: 2px solid transparent;
+      background: var(--paper-light) padding-box, var(--chrome-flat) padding-box;
+      color: rgb(var(--c-primary));
+      box-shadow: var(--paper-edge), inset 0 0 0 1px var(--stroke-default);
+    }
+    .toolbar-band [data-history] button:disabled {
+      background: var(--state-hover-subtle) padding-box;
+      box-shadow: none;
+      opacity: .46;
+    }
+    .toolbar-band [data-history] button:enabled:hover {
+      color: var(--accent-text);
+      box-shadow: var(--paper-edge), inset 0 0 0 1px var(--accent-border);
+      background-color: rgb(var(--c-elevated));
+    }
+    .toolbar-band [data-history] button:enabled:active {
+      background-color: var(--accent-muted);
+      box-shadow: inset 0 2px 3px var(--contact);
+    }
+    /* Only the paper is cut to a point. Keep the focus ring rectangular. */
+    .toolbar-band [data-crumb] {
+      position: relative;
+      isolation: isolate;
+      color: rgb(var(--c-secondary));
+      font-family: var(--font-sans);
+      letter-spacing: normal;
+      padding-inline: 12px 14px !important;
+    }
+    .toolbar-band [data-crumb]::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%, 7px 50%);
+      background: var(--paper-light), var(--state-hover);
+      box-shadow: var(--paper-edge);
+    }
+    .toolbar-band [data-crumb="root"] {
+      color: var(--accent-text);
+      padding-left: 6px !important;
+    }
+    .toolbar-band [data-crumb="root"]::before {
+      clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%);
+      border-radius: 4px 0 0 4px;
+      background-color: var(--accent-muted);
+    }
+    .toolbar-band [data-step] { display: none; }
+    .toolbar-band [data-breadcrumbs] > span:first-child:not([aria-current]) {
+      border-radius: 50%;
+      background: var(--paper-light), var(--accent-muted);
+      box-shadow: var(--paper-edge), inset 0 0 0 1px var(--accent-border);
+    }
+  }
 }
 
 /* Main canvas — the deepest flat tone. */
 .app-main {
   background-color: rgb(var(--c-base));
-}
-
-/* Soften only the decoration at the toolbar seam, behind all page content. */
-[data-fx="pattern"] .app-main {
-  isolation: isolate;
-}
-[data-fx="pattern"] .app-main::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 64px;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(to bottom, rgb(var(--c-base) / 0.9), rgb(var(--c-base) / 0));
 }
 
 /* Shared selected/active state. Specialised controls (ChipTabs, Segmented,
@@ -405,99 +657,18 @@ body {
   color: var(--accent-text);
   box-shadow: inset 0 0 0 1px var(--accent-border);
 }
-.theme-active[data-theme-option] {
-  background-image: linear-gradient(to right, rgb(var(--accent-rgb) / 0.045), transparent);
-  transition: background-color var(--dur-fast), color var(--dur-fast), box-shadow var(--dur-fast);
-}
-.theme-active[data-theme-option]:enabled:hover {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-border) 85%, var(--accent));
-}
-.theme-active.theme-hover-accent:hover:not(:disabled) {
+button.theme-active:enabled:hover {
   background-color: var(--accent-muted);
   color: var(--accent-text);
 }
-[data-theme-hover] .theme-active.theme-hover-accent:hover:not(:disabled) {
-  box-shadow: none;
-}
-
-/* Danger is an action, not a persistent state: no active layer. Its texture
-   and border exist only in GENESIS. */
-[data-theme-hover] .theme-hover-danger {
-  --fx-hover-image: radial-gradient(circle, rgb(var(--danger) / 0.45) 1px, transparent 1.1px);
-  --fx-hover-size: 3px 3px;
-  --fx-hover-opacity: 1;
-  --fx-hover-border: rgb(var(--danger));
-}
-[data-theme-hover] .theme-hover-danger::after {
-  border-color: color-mix(in srgb, rgb(var(--danger)) 70%, rgb(var(--c-overlay)));
-}
-
-/* Shared theme hover layer. Buttons, inactive tabs and menu items opt in with
-   `.theme-hover`; GENESIS supplies the cyan square matrix + edge. */
-.theme-hover {
-  position: relative;
-  isolation: isolate;
-}
-.theme-hover::before,
-.theme-hover::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--dur-fast) var(--ease-out);
-}
-.theme-hover::before {
-  z-index: -1;
-  background-image: var(--fx-hover-image, none);
-  background-size: var(--fx-hover-size, 4px 4px);
-  background-repeat: repeat;
-}
-.theme-hover::after {
-  border: 1.5px solid var(--fx-hover-border, transparent);
-}
-[data-theme-hover] .theme-hover::after {
-  border-color: color-mix(in srgb, var(--fx-hover-border) 70%, rgb(var(--c-overlay)));
-}
-.theme-hover:hover:not(:disabled)::before {
-  opacity: var(--fx-hover-opacity, 0);
-}
-.theme-hover:hover:not(:disabled)::after {
-  opacity: 1;
-}
-[data-theme-hover] .theme-hover:not(.theme-hover-danger):hover:not(:disabled) {
-  background-color: rgb(var(--accent-2-rgb) / 0.05);
-}
-
-/* Selected controls reuse the hover layer with the accent matrix instead of
-   the interaction cyan; they keep their own fill and ring. */
-.theme-hover-accent {
-  --fx-hover-image: var(--fx-selected-hover-image);
-  --fx-hover-size: var(--fx-selected-hover-size);
-  --fx-hover-opacity: var(--fx-selected-hover-opacity);
-  --fx-hover-border: var(--fx-selected-hover-border);
-}
-[data-theme-hover] .theme-hover-accent:hover:not(:disabled) {
-  background-color: var(--accent-muted);
-}
-[data-theme-hover] .theme-hover-accent::after {
-  border-color: color-mix(in srgb, var(--fx-selected-hover-border) 70%, rgb(var(--c-overlay)));
-}
-
 
 /* Tab close: a bare icon in every theme. No chip, tint, texture or border —
    only the X brightens on hover. */
 .tab-close,
 .tab-close:hover,
-.tab-close:active,
-[data-theme-hover] .tab-close:hover {
+.tab-close:active {
   background-color: transparent !important;
   box-shadow: none !important;
-}
-.tab-close::before,
-.tab-close::after {
-  display: none !important;
 }
 .tab-close {
   opacity: 0.45;
@@ -516,9 +687,6 @@ body {
   opacity: 1;
   color: rgb(var(--c-primary)) !important;
 }
-
-
-
 
 /* Keep the strongest tint near the icon and fade it under trailing counts. */
 [data-sidebar-navigation] {
@@ -579,6 +747,13 @@ body {
 [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-item-leading] {
   color: color-mix(in srgb, var(--accent-text) 85%, rgb(var(--c-primary)));
 }
+@media (forced-colors: active) {
+  [data-sidebar-tree] h2 > button[aria-current], [data-nav-item][aria-current="page"], [data-tab-active="true"],
+  .segmented-option[aria-pressed="true"], .chip-tabs-option[aria-selected="true"] {
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
+}
 /* Keep preset collection icons and page icons on the same optical grid. */
 [data-nav-item-leading] svg.lucide {
   width: 100%;
@@ -612,6 +787,7 @@ body {
   [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-highlight] { opacity: 0; }
   [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-highlight]::before { opacity: 0; }
 }
+[data-sidebar-tree] [data-nav-branch] [role="group"] [data-nav-highlight] { left: 36px; }
 
 /* Edge fades for the horizontally scrolling tab rail. */
 .tab-fade-left,
@@ -718,15 +894,17 @@ body {
   box-shadow: none;
 }
 
-/* Lift only the interactive surface. Keep captions stationary and reserve
-   cast shadows for floating UI and draggable previews. */
+/* Move the object inside its hit target. A self-draggable sheet stays
+   anchored and can move its hardware instead. */
 .card-interactive {
-  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+  transition: transform var(--dur-base) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
-@media (hover: hover) {
-  :where(html[data-motion="full"]) .card-interactive:hover,
-  :where(html[data-motion="full"]) .group:hover .card-interactive {
-    transform: translateY(-2px);
+@media (prefers-reduced-motion: no-preference) {
+  :where(.group:is(:hover, :focus-visible):not(:active, [aria-pressed], [data-dragging])) > .card-interactive {
+    transform: translateY(calc(-2px * var(--grain, 1)));
+  }
+  .group:active > .card-interactive {
+    transition-duration: var(--dur-press);
   }
 }
 /* Image slot tile: the 16:10 thumbnail frame shared by artifact galleries.
@@ -765,7 +943,7 @@ body {
     border: 1px solid rgb(var(--c-line) / 0.5);
     border-radius: var(--radius-control);
     background-color: rgb(var(--c-surface));
-    box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.45);
+    @apply shadow-popover;
     overflow: hidden;
   }
 
@@ -795,16 +973,6 @@ body {
   border-color: var(--field-focus-border);
   box-shadow: inset 0 0 0 1px var(--field-focus-border);
 }
-/* GENESIS focus: 2px visual cyan border + the 3px/1px matrix from active buttons.
-   Variables default to transparent/0, so other themes are untouched. */
-[data-focus-fx] .field-inset:not([aria-invalid="true"]):focus {
-  border-color: color-mix(in srgb, var(--focus-border-color) 70%, rgb(var(--c-overlay)));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--focus-border-color) 70%, rgb(var(--c-overlay)));
-  background-image: radial-gradient(circle, rgb(var(--accent-2-rgb) / var(--focus-texture-opacity, 0)) 1px, transparent 1.2px);
-  background-size: 3px 3px;
-  background-position: 0 0;
-  background-repeat: repeat;
-}
 /* Invalid fields keep the flat visual 2px danger edge, including while
    focused, where the accent border would otherwise take over. Keyed off the
    aria-invalid attribute so the error state and its semantics stay together. */
@@ -818,11 +986,7 @@ body {
 .accent-ring {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
-/* A single diagonal ramp keeps the soft dock tint continuous across the pane. */
-.chrome-bg {
-  background: linear-gradient(148deg in oklab, var(--sidebar-bg-top), var(--sidebar-bg));
-}
-/* Both selection controls move a single flat fill behind their buttons. */
+/* Both selection controls move a single fill behind their buttons. */
 [data-sliding-thumb-track] {
   position: relative;
   isolation: isolate;
@@ -871,27 +1035,77 @@ body {
     transition: background-color var(--dur-fast) var(--ease-out);
   }
   [data-sliding-thumb][data-slide] {
-    transition: transform var(--dur-base) var(--ease-spring), width var(--dur-base) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+    /* Keep both edges on the rail, even across very different label widths. */
+    transition: transform var(--dur-base) var(--ease-in-out), width var(--dur-base) var(--ease-in-out), background-color var(--dur-fast) var(--ease-out);
+  }
+  .switch-thumb {
+    transition: transform var(--dur-base) var(--ease-spring), translate var(--dur-fast) var(--ease-out);
+  }
+  .switch-track:enabled:active .switch-thumb {
+    translate: 2px 0;
+    transition-duration: var(--dur-base), var(--dur-press);
+  }
+  .switch-track[data-on="true"]:enabled:active .switch-thumb {
+    translate: -2px 0;
   }
 }
 
-/* Setting switch: recessed pill track with a raised knob. The 1px edge is an
-   inset shadow rather than a border so it doesn't shift the knob's centering. */
+/* Retain the track's 1px border and thumb travel at all decoration levels. */
 .switch-track {
   border: 1px solid var(--inset-border);
-  box-shadow: none;
 }
 .switch-track[data-on="true"] {
   border-color: var(--accent);
-  box-shadow: none;
 }
 .switch-thumb {
-  background-color: rgb(var(--c-tint));
-  box-shadow: none;
+  background-color: light-dark(rgb(var(--c-elevated)), rgb(var(--c-tint)));
 }
-[data-mode="light"] .switch-thumb {
-  background-color: rgb(var(--c-elevated));
-  box-shadow: none;
+
+/* Controls share a shallow edge, leaving the long shadows to objects on
+   the desk. Keep the focus, invalid and pressed states free of relief. */
+@media (forced-colors: none) {
+  @scope (html:not([data-decoration="off"])) {
+    :is(input, textarea).field-inset:where(:not(:focus, [aria-invalid="true"])),
+    .switch-track,
+    .field-inset:where([data-sliding-thumb-track]) {
+      box-shadow: inset 0 1px 2px var(--stroke-subtle);
+    }
+    [data-button-variant="primary"]:enabled,
+    [data-button-variant="secondary"]:enabled,
+    button.field-inset:where(:enabled:not(:focus, [aria-invalid="true"])) {
+      background-image: linear-gradient(var(--raised-highlight), transparent 65%, var(--state-hover-subtle));
+      box-shadow: inset 0 1px var(--raised-highlight), 0 1px 1px var(--stroke-default);
+    }
+    [data-button-variant="primary"]:enabled:active,
+    [data-button-variant="secondary"]:enabled:active,
+    button.field-inset:where(:enabled:not(:focus, [aria-invalid="true"])):active {
+      box-shadow: inset 0 1px 2px var(--stroke-default);
+    }
+    .switch-thumb {
+      background-image: linear-gradient(145deg, transparent 40%, rgb(var(--c-overlay) / .13));
+      box-shadow: var(--raised-shadow), inset 0 0 0 1px var(--stroke-subtle);
+    }
+    .field-inset > [data-sliding-thumb] {
+      background-image: linear-gradient(var(--raised-highlight), transparent);
+      box-shadow: inset 0 0 0 1px var(--accent-border), 0 1px 1px var(--stroke-default);
+    }
+    :scope[data-decoration="soft"] :is([data-button-variant="primary"], [data-button-variant="secondary"]):enabled:not(:active) {
+      box-shadow: inset 0 1px var(--raised-highlight);
+    }
+  }
+}
+button.field-inset[aria-expanded="true"]:not([aria-invalid="true"]) {
+  border-color: var(--field-focus-border);
+  box-shadow: inset 0 0 0 1px var(--field-focus-border);
+}
+button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
+  color: var(--accent-text);
+  rotate: 180deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button.field-inset > svg.lucide-chevron-down {
+    transition: rotate var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  }
 }
 
 /* Keyboard focus ring */
@@ -1870,9 +2084,7 @@ input[type="range"]::-webkit-slider-runnable-track {
     rgb(var(--c-strong) / 0.55) 100%
   );
 }
-/* Flat thumb: an accent core inside a thick surface-coloured rim, so it reads
-   as punched through the track instead of a knob sitting on it. Still no drop
-   shadow and no scale on hover. */
+/* Keep the 18px thumb at a fixed size in all states. */
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
@@ -1918,6 +2130,16 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 input[type="range"]:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+@media (forced-colors: none) {
+  @scope (html:not([data-decoration="off"])) {
+    input[type="range"]::-webkit-slider-runnable-track {
+      box-shadow: inset 0 1px 1px var(--stroke-default);
+    }
+    input[type="range"]:where(:not(:hover, :active, :focus-visible))::-webkit-slider-thumb {
+      box-shadow: var(--raised-shadow), 0 0 0 1px var(--stroke-subtle);
+    }
+  }
 }
 
 /* Fenced code blocks in the editor: continuous tinted block, monospace */
@@ -2190,6 +2412,24 @@ input[type="range"]:disabled {
 /* Media, writing and reading panels keep their solid canvas. */
 [data-modal-panel="form"]:not(:has(textarea, .cm-editor, .markdown-preview)) {
   background-color: var(--modal-bg);
+}
+@media (forced-colors: none) {
+  @scope (html:not([data-decoration="off"])) {
+    [data-modal-panel="form"] {
+      background-image: var(--paper-light);
+    }
+    [data-menu-root] {
+      background-image: linear-gradient(126deg, var(--raised-highlight), transparent 65%);
+    }
+  }
+}
+[data-menu-option][data-active="true"] {
+  color: var(--accent-text);
+  font-weight: 500;
+  background-image: linear-gradient(90deg, var(--accent-muted), transparent);
+}
+[data-menu-option]:focus-visible {
+  outline-offset: -2px;
 }
 
 .md-block-caption {
@@ -2522,27 +2762,6 @@ input[type="range"]:disabled {
 .canvas-flow[data-tool="pan"] .react-flow__pane:active { cursor: grabbing; }
 .canvas-flow[data-tool="text"] .react-flow__pane,
 .canvas-flow[data-tool="frame"] .react-flow__pane { cursor: crosshair; }
-.canvas-flow .react-flow__attribution {
-  display: none;
-}
-.canvas-flow .react-flow__controls {
-  border: 1px solid rgb(var(--c-line));
-  border-radius: var(--radius-control);
-  overflow: hidden;
-  box-shadow: theme("boxShadow.popover");
-}
-.canvas-flow .react-flow__controls-button {
-  background: rgb(var(--c-surface));
-  border-bottom: 1px solid var(--stroke-default);
-  color: rgb(var(--c-secondary));
-  fill: rgb(var(--c-secondary));
-}
-.canvas-flow .react-flow__controls-button:hover {
-  background: linear-gradient(var(--state-hover), var(--state-hover)), rgb(var(--c-surface));
-}
-.canvas-flow .react-flow__controls-button svg {
-  fill: currentColor;
-}
 .canvas-flow .react-flow__minimap {
   border: 1px solid rgb(var(--c-line));
   border-radius: 8px;
@@ -2580,7 +2799,7 @@ input[type="range"]:disabled {
   border-radius: 9999px;
   border: 1.5px solid rgb(var(--c-surface));
   background-color: var(--canvas-node-highlight, var(--accent));
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  box-shadow: 0 1px 3px rgb(var(--c-overlay) / 0.25);
   transition: transform var(--dur-fast) var(--ease-out);
 }
 .canvas-flow .react-flow__resize-control.canvas-resizer-handle:hover {

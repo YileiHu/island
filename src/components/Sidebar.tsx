@@ -1,5 +1,5 @@
 import { useContextMenu } from "../lib/useContextMenu";
-import { useSidebarAction } from "../lib/sidebarState";
+import { useSidebarAction, type SidebarSectionId } from "../lib/sidebarState";
 import type { MenuItem } from "./ContextMenu";
 import { menuGroups } from "../lib/menuGroups";
 import { useState, type ReactNode } from "react";
@@ -9,6 +9,9 @@ import Button from "./Button";
 import SectionAddButton, { type SectionAddAction } from "./SectionAddButton";
 import ResizeHandle from "./ResizeHandle";
 import Collapse from "./Collapse";
+import DiamondRule from "./DiamondRule";
+import desk from "./Desk.module.css";
+import styles from "./Sidebar.module.css";
 
 const MIN_WIDTH = 160;
 const DEFAULT_WIDTH = 192;
@@ -32,34 +35,44 @@ type HeadingProps = { menu?: MenuItem[]; label: string; current?: string } & (
 
 export function SidebarSectionHeading({ menu, label, current, expanded, onToggle, add }: HeadingProps) {
   const { onContextMenu } = useContextMenu();
+  const showCurrent = !!current && !expanded;
+  const typography = onToggle
+    ? "font-medium tracking-[.06em]"
+    : "flex-1 font-semibold text-tertiary tracking-[.05em] [font-family:var(--font-display)]";
   const title = (
-    <span className={`min-w-0 flex-1 truncate text-left font-medium ${onToggle ? "text-control text-secondary" : "text-caption text-tertiary"}`} data-tooltip={label}>
+    <span className={`min-w-0 truncate text-left text-caption ${typography}`} data-tooltip={label}>
       {label}
     </span>
   );
   return (
-    <h2 className="flex h-7 min-w-0 shrink-0 items-center">
+    <h2 className={`flex h-7 min-w-0 shrink-0 items-center ${onToggle ? styles.heading : ""}`}>
       {onToggle ? (
         <Button
-          variant="ghost"
+          variant="plain"
           size="xs"
-          className="data-[menu-open]:bg-[var(--sidebar-item-hover)] h-full w-full !gap-0 !border-0 !py-0 !pl-0 !pr-2"
-          active={!!current && !expanded}
-          aria-current={current && !expanded ? "page" : undefined}
+          className="relative h-full w-full !justify-start !gap-0 !py-0 !pl-0 !pr-3"
+          aria-current={showCurrent ? "page" : undefined}
           aria-expanded={expanded}
           onContextMenu={menu?.length ? event => onContextMenu(event, menu) : undefined}
           onClick={onToggle}
         >
-          <span className="grid size-6 shrink-0 place-items-center">
-            <ChevronRight
-              size={14}
-              className={`transition-transform duration-fast ease-out motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
-            />
+          <span className={`${styles.tab} relative flex min-w-0 items-center self-stretch`}>
+            <span className="grid size-6 shrink-0 place-items-center">
+              <ChevronRight size={12} />
+            </span>
+            {title}
           </span>
-          {title}
-          {!expanded && current && (
-            <span className="max-w-[55%] truncate text-caption font-normal text-[var(--accent-text)]" data-tooltip={current}>{current}</span>
-          )}
+          <span className="relative ml-2 flex min-w-0 flex-1 items-center">
+            <span className={`flex min-w-0 flex-1 transition-opacity duration-fast ${showCurrent ? "opacity-0" : ""}`}>
+              <DiamondRule mirror />
+            </span>
+            {current && (
+              <span aria-hidden={expanded} data-tooltip={current}
+                className={`absolute inset-x-0 truncate text-right text-[var(--accent-text)] transition-opacity duration-fast ${expanded ? "pointer-events-none opacity-0" : ""}`}>
+                {current}
+              </span>
+            )}
+          </span>
         </Button>
       ) : (
         <span className="flex w-full min-w-0 items-center gap-1 pl-3 pr-1.5">
@@ -73,7 +86,7 @@ export function SidebarSectionHeading({ menu, label, current, expanded, onToggle
 
 export function SidebarSection({ section, label, current, children, menu = [] }: {
   menu?: MenuItem[];
-  section: "growth" | "library";
+  section: SidebarSectionId;
   label: string;
   current?: string;
   children: ReactNode;
@@ -85,30 +98,26 @@ export function SidebarSection({ section, label, current, children, menu = [] }:
     localStorage.setItem(key, next ? "1" : "0");
     setCollapsed(next);
   };
-  useSidebarAction(action => {
-    if (action === "expand" || action === "collapse") collapse(action === "collapse");
-    if (section === "library" && action === "expandLibraries") collapse(false);
-  });
+  useSidebarAction((action, target) => {
+    // A section menu folds its branches, leaving the library names visible.
+    if (action === "expand") collapse(false);
+    if (action === "collapse" && !target) collapse(true);
+  }, section);
   return (
-    <nav
-      aria-label={label}
-      className="shrink-0 [&+nav]:mt-3"
-    >
-      <div className="sticky top-0 z-10 bg-[var(--sidebar-bg-top)]">
-        <SidebarSectionHeading
-          current={current}
-          label={label}
-          expanded={!collapsed}
-          menu={section === "growth" ? menuGroups(menu, [{
-            label: t[collapsed ? "sidebar.expandGrowth" : "sidebar.collapseGrowth"],
-            icon: <ChevronRight size={14} className={collapsed ? "" : "rotate-90"} />,
-            onClick: () => collapse(!collapsed),
-          }]) : menu}
-          onToggle={() => collapse(!collapsed)}
-        />
-      </div>
-      <Collapse open={!collapsed} className="min-h-0" innerClassName="flex min-h-0 flex-col overflow-clip">
-        {children}
+    <nav aria-label={label} className={`${styles.leaf} relative isolate`}>
+      <SidebarSectionHeading
+        current={current}
+        label={label}
+        expanded={!collapsed}
+        menu={section === "growth" ? menuGroups(menu, [{
+          label: t[collapsed ? "sidebar.expandGrowth" : "sidebar.collapseGrowth"],
+          icon: <ChevronRight size={14} className={collapsed ? "" : "rotate-90"} />,
+          onClick: () => collapse(!collapsed),
+        }]) : menu}
+        onToggle={() => collapse(!collapsed)}
+      />
+      <Collapse open={!collapsed} className={`${styles.pleat} min-h-0 !ease-in-out`} innerClassName="overflow-clip">
+        <div className="px-1 pb-1">{children}</div>
       </Collapse>
     </nav>
   );
@@ -134,7 +143,7 @@ export default function Sidebar({ children }: { children: ReactNode }) {
   });
   return (
     <aside
-      className="flex-shrink-0 chrome-bg flex flex-col select-none relative group"
+      className={`${desk.materials} flex-shrink-0 chrome-bg flex flex-col select-none relative group`}
       style={{ width }}
     >
       {children}

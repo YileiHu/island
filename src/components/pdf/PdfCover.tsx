@@ -5,6 +5,7 @@ import IssueFilePlaceholder from "../IssueFilePlaceholder";
 import type { DataIssueReason } from "../../shared/models";
 import { renderFirstPageJpeg } from "./pdfjs";
 import { pdfCoverUrl, type PdfDocument } from "./types";
+import shelf from "./PdfShelf.module.css";
 
 interface CoverResult {
   version: number;
@@ -69,6 +70,7 @@ function requestCover(doc: PdfDocument): Promise<CoverOutcome> {
 
 interface Props {
   doc: PdfDocument;
+  compact: boolean;
   onGenerated: (id: number, version: number, pageCount: number) => void;
 }
 
@@ -86,7 +88,7 @@ function initialStatus(doc: PdfDocument): Status {
   return "ready";
 }
 
-export default function PdfCover({ doc, onGenerated }: Props) {
+export default function PdfCover({ doc, compact, onGenerated }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [version, setVersion] = useState(doc.coverVersion);
   const [status, setStatus] = useState<Status>(() => initialStatus(doc));
@@ -140,7 +142,7 @@ export default function PdfCover({ doc, onGenerated }: Props) {
   }, [needsCover, doc]);
 
   return (
-    <div ref={hostRef} className="absolute inset-0 flex items-end justify-center">
+    <div ref={hostRef} className={`${shelf.face} absolute inset-0 flex items-end justify-center overflow-hidden`}>
       {status === "ready" && version > 0 ? (
         <img
           src={pdfCoverUrl(doc.id, version)}
@@ -159,7 +161,7 @@ export default function PdfCover({ doc, onGenerated }: Props) {
         />
       ) : status === "error" ? (
         <div className="issue-tile-outline flex h-full w-full items-center justify-center overflow-hidden rounded-chip bg-[var(--content-card-bg)]">
-          <IssueFilePlaceholder reason={reason} iconSize={22} />
+          <IssueFilePlaceholder reason={reason} showLabel={!compact} iconSize={compact ? 14 : 22} />
         </div>
       ) : (
         <Skeleton className="absolute inset-0 rounded-none" />

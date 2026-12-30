@@ -145,6 +145,7 @@ function BoardNode({ data, selected, dragging }: NodeProps<BoardFlowNode>) {
           <ObjectCard uri={node.target.uri} />
         </div>
       ) : <div
+        data-canvas-card={node.kind}
         className={`w-full h-full rounded-card transition-shadow ${node.kind === "image" ? "overflow-hidden" : "border bg-surface px-3 py-2"}`}
         style={{
           borderColor,

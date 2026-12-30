@@ -3,12 +3,13 @@ import { useMediaControls, useMediaFullscreen, type MediaScreen } from "../lib/u
 import type { MenuItem } from "./ContextMenu";
 import { menuIcon } from "../lib/objectLinks";
 import { Maximize, Minimize, RotateCw, RotateCcw, Square, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
-import MediaViewerStage from "./MediaViewerStage";
+import MediaViewerStage, { MediaLoadError } from "./MediaViewerStage";
 import Modal from "./Modal";
 import Button from "./Button";
 import TideLoader from "./TideLoader";
 import { useElementSize } from "./useElementSize";
 import { useImageZoom } from "../lib/useImageZoom";
+import { shortcutTitle } from "../lib/useShortcuts";
 import { useT } from "../i18n";
 
 export interface ViewerImage {
@@ -91,10 +92,10 @@ export default function ImageViewer({
 
   // Keyed by src so a source change can never reuse the previous picture's
   // dimensions (no reset effect, no one-frame fit against the old image).
-  const [loaded, setLoaded] = useState<{ src: string } & NaturalSize | null>(null);
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const natural = loaded && loaded.src === current?.src ? loaded : null;
-  const failed = failedSrc !== null && failedSrc === current?.src;
+  const [result, setResult] = useState<{ src: string; size: NaturalSize | null }>();
+  const currentResult = result?.src === current?.src ? result : undefined;
+  const natural = currentResult?.size ?? null;
+  const failed = currentResult?.size === null;
 
   useLayoutEffect(() => {
     if (failed || (natural && size.width && size.height)) onStageReady?.();
@@ -251,7 +252,7 @@ export default function ImageViewer({
         onKeyDown={onKeyDown}
         onDragStart={(event) => event.preventDefault()}
         className={`relative min-h-0 flex-1 touch-none select-none overflow-hidden focus:outline-none ${
-          controls.hide ? "cursor-none" : zoom.isZoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
+          controls.hide ? "cursor-none" : failed ? "cursor-default" : zoom.isZoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
         }`}
       >
         <img
@@ -259,13 +260,12 @@ export default function ImageViewer({
           alt={current.alt ?? ""}
           draggable={false}
           onLoad={(event) =>
-            setLoaded({
+            setResult({
               src: current.src,
-              width: event.currentTarget.naturalWidth,
-              height: event.currentTarget.naturalHeight,
+              size: { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight },
             })
           }
-          onError={() => setFailedSrc(current.src)}
+          onError={() => setResult({ src: current.src, size: null })}
           style={{ ...zoom.style, width: natural?.width, height: natural?.height,
             transform: `${zoom.style.transform} rotate(${angle}deg)` }}
           className={`absolute left-1/2 top-1/2 max-h-none max-w-none ${onStageReady ? "" : "transition-opacity"} will-change-transform ${
@@ -278,11 +278,7 @@ export default function ImageViewer({
             <TideLoader />
           </div>
         )}
-        {failed && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-caption text-muted">
-            {t["imageViewer.loadFailed"]}
-          </div>
-        )}
+        {failed && <MediaLoadError message={t["imageViewer.loadFailed"]} />}
 
         {controls.menu([
           { label: t["media.actual"], icon: menuIcon(Square), shortcut: "1", onClick: zoom.actualSize },
@@ -290,23 +286,25 @@ export default function ImageViewer({
           { label: t["media.clockwise"], icon: menuIcon(RotateCw), shortcut: "R", onClick: () => rotate(90) },
           { label: t["media.counterclockwise"], icon: menuIcon(RotateCcw), shortcut: "Shift+R", onClick: () => rotate(-90) },
         ])}
-        <MediaViewerStage hidden={controls.hide} index={safeIndex} total={total} go={go}>
+        <MediaViewerStage hidden={controls.hide} index={safeIndex} total={total} go={go} caption={screen ? title : undefined}>
           <Button
             variant="ghost"
             size="icon-sm"
-            title={t["imageViewer.zoomOut"]}
+            disabled={!natural || zoom.scale <= zoom.minScale}
+            title={shortcutTitle(t["imageViewer.zoomOut"], "−")}
             aria-label={t["imageViewer.zoomOut"]}
             onClick={() => zoom.zoomBy(1 / 1.25)}
           >
             <ZoomOut size={16} />
           </Button>
-          <span className="min-w-12 text-center text-caption tabular-nums text-secondary">
+          <span className="min-w-12 text-center text-control font-medium tabular-nums text-primary">
             {zoom.percent}%
           </span>
           <Button
             variant="ghost"
             size="icon-sm"
-            title={t["imageViewer.zoomIn"]}
+            disabled={!natural || zoom.scale >= zoom.maxScale}
+            title={shortcutTitle(t["imageViewer.zoomIn"], "+")}
             aria-label={t["imageViewer.zoomIn"]}
             onClick={() => zoom.zoomBy(1.25)}
           >
@@ -315,17 +313,17 @@ export default function ImageViewer({
           <Button
             variant="ghost"
             size="icon-sm"
-            title={t["imageViewer.reset"]}
+            title={shortcutTitle(t["imageViewer.reset"], "0")}
             aria-label={t["imageViewer.reset"]}
             onClick={zoom.reset}
           >
             <Maximize2 size={16} />
           </Button>
-          <Button variant="ghost" size="icon-sm" title={t["media.actual"]} aria-label={t["media.actual"]}
+          <Button variant="ghost" size="icon-sm" title={shortcutTitle(t["media.actual"], "1")} aria-label={t["media.actual"]}
             onClick={zoom.actualSize}>1:1</Button>
-          <Button variant="ghost" size="icon-sm" title={t["media.clockwise"]} aria-label={t["media.clockwise"]}
+          <Button variant="ghost" size="icon-sm" title={shortcutTitle(t["media.clockwise"], "R")} aria-label={t["media.clockwise"]}
             onClick={() => rotate(90)}><RotateCw size={16} /></Button>
-          <Button variant="ghost" size="icon-sm" title={controls.screenLabel} aria-label={controls.screenLabel}
+          <Button variant="ghost" size="icon-sm" title={shortcutTitle(controls.screenLabel, "F")} aria-label={controls.screenLabel}
             onClick={display.toggleFullscreen}>{display.fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}</Button>
         </MediaViewerStage>
 

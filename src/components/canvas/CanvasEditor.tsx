@@ -67,6 +67,8 @@ import type { MenuItem } from "../ContextMenu";
 import Button from "../Button";
 import { ToolbarFileActions, ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
 import EmptyState from "../EmptyState";
+import desk from "../Desk.module.css";
+import styles from "./CanvasSurface.module.css";
 import Modal from "../Modal";
 import TideLoader from "../TideLoader";
 import SaveStatus, { type SaveProgress } from "../SaveStatus";
@@ -1097,6 +1099,7 @@ export default function CanvasEditor({
 
   const hasDetailTarget = selectedNode !== null || selectedEdge !== null || selectedFrame !== null;
   const detailVisible = detailOpen && hasDetailTarget;
+  const emptyBoard = doc?.nodes.length === 0 && doc.groups.length === 0;
   useEffect(() => {
     if (!notesRequest) return;
     if (selectedNode?.id === notesRequest) notesRef.current?.focus();
@@ -1419,7 +1422,7 @@ export default function CanvasEditor({
       onPaste={paste}
       onKeyDown={handleKeyDown}
       onMouseDown={handleMouseDown}
-      className="relative h-full w-full bg-base outline-none [container-type:inline-size]"
+      className={`${desk.materials} ${desk.stock} ${styles.board} relative h-full w-full outline-none [container-type:size]`}
     >
       {status === "loading" && (
         <TideLoader className="h-full" label={t["canvas.loading"]} />
@@ -1460,7 +1463,7 @@ export default function CanvasEditor({
             focusRequest={focusRequest}
             fitSignal={fitSignal}
             insertSignal={insertSignal}
-            showMiniMap={!detailVisible}
+            showMiniMap={!detailVisible && !emptyBoard}
             onSelectionChange={handleSelectionChange}
             onFocusItem={() => setDetailOpen(true)}
             onOpenNotes={(id) => {
@@ -1491,7 +1494,7 @@ export default function CanvasEditor({
           />
           <div ref={toolsRef} className="absolute top-4 bottom-16 left-4 z-20 flex w-fit items-center pointer-events-none">
             <div data-glass-surface role="group" aria-label={t["canvas.section"]}
-              className="pointer-events-auto flex max-h-full w-fit flex-col items-center gap-1 overflow-y-auto rounded-control border border-line/60 bg-surface p-1 shadow-popover [&>button]:shrink-0">
+              className={`${styles.tray} ${styles.tools} pointer-events-auto max-h-full w-fit flex-col items-center gap-1 overflow-y-auto [&>button]:shrink-0`}>
               <Button variant="ghost" size="icon-sm" active={tool === "select"} aria-pressed={tool === "select"}
                 title={shortcutTitle(t["canvas.selectMode"], "V")} onClick={() => chooseTool("select")}>
                 <MousePointer2 size={17} />
@@ -1532,22 +1535,20 @@ export default function CanvasEditor({
             </Button>
           )}
 
-          {tool === "select" && doc.nodes.length === 0 && doc.groups.length === 0 && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-              <div className="flex max-w-full flex-col items-center gap-2 px-6 text-center">
-                <Frame size={34} strokeWidth={1.4} className="mb-2 text-[var(--accent-text)]" />
-                <p className="text-xl font-semibold text-primary">{t["canvas.emptyBoard"]}</p>
-                <p className="text-control text-tertiary">{t["canvas.emptyBoardHint"]}</p>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  className="pointer-events-auto mt-3"
-                  onClick={() => setInsertSignal((value) => value + 1)}
-                >
-                  <Plus size={13} />
-                  {t["canvas.addCard"]}
-                </Button>
-              </div>
+          {tool === "select" && emptyBoard && (
+            <div className={`${styles.prompt} absolute inset-x-16 top-4 bottom-16 z-10 pointer-events-none [&_button]:pointer-events-auto`}>
+              <EmptyState
+                size="module" fill
+                icon={<span aria-hidden className={`${desk.stock} ${styles.sketch} relative grid place-items-center text-[var(--accent-text)]`}>
+                  <Frame size={32} strokeWidth={1.4} />
+                </span>}
+                title={t["canvas.emptyBoard"]}
+                description={t["canvas.emptyBoardHint"]}
+                cta={{
+                  label: t["canvas.addCard"], icon: <Plus size={13} />,
+                  onClick: () => setInsertSignal((value) => value + 1),
+                }}
+              />
             </div>
           )}
 
@@ -1621,7 +1622,7 @@ export default function CanvasEditor({
         footer={(
           <>
             <Button variant="secondary" size="sm" onClick={() => { setConflict(false); void load(); }}>
-              {t["canvas.reload"]}
+              {t["common.reload"]}
             </Button>
             <Button
               variant="primary"
