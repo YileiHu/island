@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   AlertOctagon, AlertTriangle, Bug, Check, CheckCircle2, FileText,
-  Flame, HelpCircle, Info, List, ListChecks, Pencil, Quote, XCircle, Zap,
+  HelpCircle, Info, Lightbulb, List, ListChecks, Pencil, Quote, XCircle, Zap,
   type LucideIcon,
 } from "lucide-react";
 import { CALLOUT_FAMILIES } from "./callouts";
@@ -13,7 +13,7 @@ export const CALLOUT_ICONS: Record<string, LucideIcon> = {
   info: Info,
   todo: CheckCircle2,
   abstract: ListChecks,
-  tip: Flame,
+  tip: Lightbulb,
   success: Check,
   question: HelpCircle,
   warning: AlertTriangle,
@@ -30,16 +30,22 @@ export function calloutIcon(type: string): LucideIcon {
   return CALLOUT_ICONS[CALLOUT_FAMILIES[type] ?? type] ?? FileText;
 }
 
-// lucide is React-side, so serialize the icon once and splice it into the
-// rendered callout title
+const iconMarkup = new Map<LucideIcon, string>();
+
 export function decorateCalloutIcons(root: HTMLElement): void {
   root.querySelectorAll<HTMLElement>(".callout").forEach((el) => {
-    const title = el.querySelector(".callout-title");
+    const title = el.querySelector(":scope > .callout-title");
     if (!title || title.querySelector(".callout-title-icon")) return;
-    const Icon = CALLOUT_ICONS[el.getAttribute("data-callout") ?? ""] ?? FileText;
+    const Icon = calloutIcon(el.dataset.callout ?? "");
+    let markup = iconMarkup.get(Icon);
+    if (!markup) {
+      markup = renderToStaticMarkup(<Icon size="1.1em" />);
+      iconMarkup.set(Icon, markup);
+    }
     const holder = document.createElement("span");
     holder.className = "callout-title-icon";
-    holder.innerHTML = renderToStaticMarkup(<Icon size={14} className="shrink-0" />);
+    holder.setAttribute("aria-hidden", "true");
+    holder.innerHTML = markup;
     title.prepend(holder);
   });
 }

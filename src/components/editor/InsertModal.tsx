@@ -4,7 +4,8 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { Eye, Link2, Plus } from "lucide-react";
 import { useT } from "../../i18n";
 import Button from "../Button";
-import ObjectPicker, { OBJECT_PICKER_WIDTH } from "../ObjectPicker";
+import ObjectPicker from "../ObjectPicker";
+import { RECEIVER_WIDTH, ReceiverKeys } from "../SearchReceiver";
 import Input from "../Input";
 import ItemRow from "../ItemRow";
 import Modal from "../Modal";
@@ -20,7 +21,7 @@ import { calloutIcon } from "./calloutIcons";
 
 // Only allow schemes the OS can hand off safely; anything else (javascript:,
 // file:, data:) is rejected before it reaches shell.openExternal.
-function normalizeTargetUrl(raw: string): string | null {
+export function normalizeTargetUrl(raw: string): string | null {
   const value = raw.trim();
   if (!value) return null;
   const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`;
@@ -128,7 +129,8 @@ export default function InsertModal({
   const kindOptions = insertTypes(vaultPath === undefined, allowCallout, allowObjects);
   const [display, setDisplay] = useState(initialDisplay);
   const [selected, setKind] = useState<InsertDialogKind | null>(initialKind ?? null);
-  const kind = kindOptions.some(option => option.kind === selected) ? selected : null;
+  const selectedOption = kindOptions.find(option => option.kind === selected);
+  const kind = selectedOption?.kind ?? null;
   const input = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState("");
   const [label, setLabel] = useState("");
@@ -182,7 +184,7 @@ export default function InsertModal({
     );
 
     if (kind === "object") return (
-      <ObjectPicker input={input} close={onClose}
+      <ObjectPicker title={t["object.reference"]} input={input} close={onClose}
         onReference={uri => insert({ kind: "object", syntax: referenceSource(uri, display) })} />
     );
 
@@ -261,26 +263,24 @@ export default function InsertModal({
     <Modal
       open
       onClose={onClose}
-      title={t[kindOptions.find((option) => option.kind === kind)?.label ?? "insert.title"]}
-      icon={picking ? undefined : Plus}
+      title={t[selectedOption?.label ?? "insert.title"]}
+      icon={picking ? selectedOption?.icon : Plus}
       size={picking || !kind ? "lg" : "md"}
-      width={picking ? OBJECT_PICKER_WIDTH : !kind ? "680px" : undefined}
+      width={picking ? RECEIVER_WIDTH : !kind ? "680px" : undefined}
       initialFocusRef={picking ? input : undefined}
+      headerTabs={picking && (
+        <SegmentedToggle value={display}
+          className="max-sm:[&_svg]:hidden max-sm:[&_button]:px-1"
+          onChange={next => {
+            setDisplay(next);
+            input.current?.focus();
+          }}
+          options={displays.map(value => ({
+            value, label: t[`object.${value}`], icon: displayIcons[value],
+          }))} />
+      )}
       footer={picking ? (
-        <>
-          <SegmentedToggle stretch value={display}
-            className="max-sm:[&_svg]:hidden max-sm:[&_button]:px-1"
-            onChange={next => {
-              setDisplay(next);
-              input.current?.focus();
-            }}
-            options={displays.map(value => ({
-              value, label: t[`object.${value}`], icon: displayIcons[value],
-            }))} />
-          <span className="text-caption text-muted">
-            {t["insert.objectKeys"]}
-          </span>
-        </>
+        <ReceiverKeys confirmLabel={t["insert.confirm"]} />
       ) : (
         <>
           {confirm && (

@@ -55,15 +55,18 @@ function positionAfterCurrentBlock(view: EditorView, at: number, documentRoot: b
   return node.name === "Document" ? line.to : state.doc.lineAt(Math.max(at, node.to - 1)).to;
 }
 
-export function applyInsertContent(view: EditorView, at: number, item: InsertContent, documentRoot: boolean): void {
+export function applyInsertContent(view: EditorView, at: number, item: InsertContent, documentRoot: boolean, replaceTo?: number): void {
   if (item.kind === "callout" && !documentRoot) return;
   if (item.kind === "object") {
-    writeReference(view, at, at, item.syntax);
+    writeReference(view, at, replaceTo ?? at, item.syntax);
+    view.focus();
     return;
   }
-  const anchor = positionAfterCurrentBlock(view, at, documentRoot);
+  // Slash commands replace their literal query only on confirmation. The
+  // original text and the inserted block share a single undo step.
+  const anchor = replaceTo == null ? positionAfterCurrentBlock(view, at, documentRoot) : at;
   const length = view.state.doc.length;
-  view.dispatch({ selection: { anchor } });
+  view.dispatch({ selection: { anchor, head: replaceTo ?? anchor } });
   switch (item.kind) {
     case "table": insertTable(view, item.rows, item.cols); break;
     case "code": insertCodeBlock(view, item.language); break;
@@ -81,7 +84,7 @@ export function applyInsertContent(view: EditorView, at: number, item: InsertCon
       return;
   }
   const pos = view.state.selection.main.head;
-  const insertedEnd = anchor + view.state.doc.length - length;
+  const insertedEnd = (replaceTo ?? anchor) + view.state.doc.length - length;
   forceParsing(view, Math.min(view.state.doc.length, insertedEnd + 1), 30);
   const block = blockAt(view.state, pos);
   if (!block || block.kind !== item.kind) return;

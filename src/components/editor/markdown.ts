@@ -4,9 +4,9 @@ import MarkdownIt from "markdown-it";
 import type { MarkdownIt as MarkdownItType, StateCore, StateInline, Token } from "markdown-it";
 import markPlugin from "markdown-it-mark";
 import taskLists from "markdown-it-task-lists";
-import { load as loadYaml } from "js-yaml";
-import { FRONTMATTER_RE } from "../../shared/frontmatter";
+import { splitFrontmatter } from "../../shared/frontmatter";
 import { katex } from "@mdit/plugin-katex";
+import { FoldKeyCounter } from "./folds";
 import { highlightCode } from "./codeHighlight";
 import { CALLOUT_DEFAULT_TITLES, CALLOUT_FAMILIES, CALLOUT_RE } from "./callouts";
 import { imageSizeAttrs, parseImageAlt } from "./imageSize";
@@ -60,7 +60,12 @@ function transformCallouts(state: StateCore): void {
     const type = m[1].toLowerCase();
     const family = CALLOUT_FAMILIES[type];
     if (!family) continue;
-    const title = m[3].trim() || CALLOUT_DEFAULT_TITLES[type] || type;
+    const children = inline.children ?? [];
+    const breakIndex = children.findIndex(isSourceLineBreak);
+    // A title can start with a link, code or emphasis in the next token.
+    // Preserve spaces between inline runs and default only an empty title.
+    const titleContinues = (breakIndex < 0 ? children.length : breakIndex) > 1;
+    const title = titleContinues ? m[3] : m[3].trim() || CALLOUT_DEFAULT_TITLES[type] || type;
 
     tokens[i].tag = "div";
     tokens[i].attrSet("class", "callout");
@@ -79,8 +84,6 @@ function transformCallouts(state: StateCore): void {
 
     // Title is only the first line — the rest of the paragraph plus any
     // following blocks all go into a single callout-content wrapper
-    const children = inline.children ?? [];
-    const breakIndex = children.findIndex(isSourceLineBreak);
     const hasBody = breakIndex !== -1 && breakIndex < children.length - 1;
     const hasExtraBlocks = closeIdx > i + 4;
     if (!hasBody && !hasExtraBlocks) continue;
@@ -433,6 +436,52 @@ md.renderer.rules.table_open = (tokens, index) => {
 };
 md.renderer.rules.table_close = () => "</table></div>";
 
+// These renderers supply their own outer tag instead of using renderToken.
+// Put the source range on the visible box, including the table's scroll frame.
+for (const name of ["table_open", "fence", "math_block"]) {
+  const render = md.renderer.rules[name];
+  if (!render) continue;
+  md.renderer.rules[name] = (tokens, index, options, env, renderer) => {
+    const html = render(tokens, index, options, env, renderer);
+    const token = tokens[index];
+    return token.attrGet("data-source-end") == null ? html
+      : html.replace(/^<\w+/, tag => tag + renderer.renderAttrs(token));
+  };
+}
+
+// Map whole top-level blocks, but split long lists at item boundaries. Keep
+// the contents of atomic cards (including lists in callouts) in one box.
+md.core.ruler.push("preview_blocks", state => {
+  if (!state.env?.mapSource) return;
+  const offset = Number(state.env.sourceLineOffset) || 0;
+  const lines = state.src.split("\n");
+  // CM gives every final newline its own selectable row. Include those
+  // rows in the preview's height so the last paragraph stays put at End.
+  let bodyEnd = lines.length;
+  while (bodyEnd && !lines[bodyEnd - 1].trim()) bodyEnd--;
+  state.env.trailingLines = lines.length - bodyEnd;
+  let inList = false;
+  let listStart = -1;
+  for (const token of state.tokens) {
+    if (!token.map || token.hidden || token.nesting < 0 || token.type === "inline") continue;
+    if (token.level === 0) {
+      inList = token.type === "bullet_list_open" || token.type === "ordered_list_open";
+      if (inList) listStart = token.map[0];
+    } else if (!inList || token.type !== "list_item_open") continue;
+
+    const [start, end] = token.map;
+    let last = end;
+    // markdown-it includes trailing blank lines in a list's map.
+    while (last > start + 1 && !lines[last - 1]?.trim()) last--;
+    token.attrSet("data-source-line", String(offset + start + 1));
+    token.attrSet("data-source-end", String(offset + last));
+    if (token.type === "list_item_open" && start === listStart) continue;
+    let before = start;
+    while (before > 0 && !lines[before - 1].trim()) before--;
+    if (before < start) token.attrSet("data-blank-lines", String(start - before));
+  }
+});
+
 // ---- Heading ids + outline extraction ----
 // Runs at the parse level so the outline is independent of DOM mutations
 // (folding moves headings deeper into wrappers)
@@ -458,6 +507,7 @@ function inlinePlainText(token: Token): string {
 md.core.ruler.push("heading_outline", (state) => {
   const env = (state.env ??= {}) as { outline?: HeadingOutline[]; sourceLineOffset?: number };
   env.outline = [];
+  const keys = new FoldKeyCounter();
   let index = 0;
   for (let i = 0; i < state.tokens.length; i++) {
     const token = state.tokens[i];
@@ -468,6 +518,7 @@ md.core.ruler.push("heading_outline", (state) => {
     token.attrSet("id", id);
     if (token.map) token.attrSet("data-source-line", String(token.map[0] + (env.sourceLineOffset ?? 0) + 1));
     const inline = state.tokens[i + 1];
+    if (token.level === 0) token.attrSet("data-fold-key", keys.next(Number(m[1]), inline?.content ?? ""));
     env.outline.push({
       id,
       level: Number(m[1]),
@@ -480,19 +531,12 @@ export interface RenderResult {
   html: string;
   frontmatter: Record<string, unknown> | null;
   outline: HeadingOutline[];
+  trailingLines: number;
 }
 
 export function stripFrontmatter(src: string): { body: string; frontmatter: Record<string, unknown> | null } {
-  const m = FRONTMATTER_RE.exec(src);
-  if (!m) return { body: src, frontmatter: null };
-  let frontmatter: Record<string, unknown> | null = null;
-  try {
-    const loaded = loadYaml(m[1]);
-    if (loaded && typeof loaded === "object" && !Array.isArray(loaded)) {
-      frontmatter = loaded as Record<string, unknown>;
-    }
-  } catch { /* malformed YAML — show nothing rather than fail the render */ }
-  return { body: src.slice(m[0].length), frontmatter };
+  const { raw, data } = splitFrontmatter(src);
+  return { body: src.slice(raw.length), frontmatter: data };
 }
 
 export function renderInlineMarkdown(src: string, assetContext?: AssetContext | null): string {
@@ -504,16 +548,19 @@ export function renderInlineMarkdown(src: string, assetContext?: AssetContext | 
   }
 }
 
-export function renderMarkdown(src: string, assetContext?: AssetContext | null): RenderResult {
+export function renderMarkdown(src: string, assetContext?: AssetContext | null, mapSource = false): RenderResult {
   const { body, frontmatter } = stripFrontmatter(src);
   assetCtx = assetContext ?? null;
   try {
-    const env: { outline?: HeadingOutline[]; sourceLineOffset: number; deferImages: boolean } = {
+    const env = {
+      mapSource,
+      trailingLines: 0,
+      outline: [] as HeadingOutline[],
       deferImages: true,
       sourceLineOffset: (src.slice(0, src.length - body.length).match(/\n/g) ?? []).length,
     };
     const html = md.render(body, env);
-    return { html, frontmatter, outline: env.outline ?? [] };
+    return { html, frontmatter, outline: env.outline, trailingLines: env.trailingLines };
   } finally {
     assetCtx = null;
   }

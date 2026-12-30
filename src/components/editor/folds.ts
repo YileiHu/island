@@ -1,3 +1,13 @@
+import type { EditorState } from "@codemirror/state";
+
+export function findFrontmatter(state: EditorState) {
+  if (state.doc.line(1).text.trim() !== "---") return null;
+  for (let n = 2; n <= state.doc.lines; n++) {
+    if (state.doc.line(n).text.trim() === "---") return { fromLine: 1, toLine: n };
+  }
+  return null;
+}
+
 // Heading fold state shared by the reading view and the CodeMirror live
 // preview — keyed per note, persisted to localStorage so folds survive
 // app restarts. Keys are "h{level}:{text}#{occurrence}" and stay stable as
@@ -35,7 +45,8 @@ export class FoldKeyCounter {
   private counts = new Map<string, number>();
 
   next(level: number, text: string): string {
-    const base = `h${level}:${text}`;
+    const title = text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*~=`$]+/g, "").replace(/\s+/g, " ").trim();
+    const base = `h${level}:${title}`;
     const n = this.counts.get(base) ?? 0;
     this.counts.set(base, n + 1);
     return `${base}#${n}`;

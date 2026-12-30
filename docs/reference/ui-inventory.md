@@ -72,7 +72,7 @@
 | [NumberInput.tsx](../../src/components/NumberInput.tsx) | `NumberInput` |
 | [NumericInput.tsx](../../src/components/NumericInput.tsx) | `NumericInput` |
 | [ObjectInfoDialog.tsx](../../src/components/ObjectInfoDialog.tsx) | `Fact`, `ObjectFacts`, `ObjectFieldGrid`, `ObjectInfoDialog`, `PropertyKind`, `PropertyPath`, `propertyIcon` |
-| [ObjectPicker.tsx](../../src/components/ObjectPicker.tsx) | `OBJECT_PICKER_WIDTH`, `ObjectPicker`, `ObjectPickerModal` |
+| [ObjectPicker.tsx](../../src/components/ObjectPicker.tsx) | `ObjectPicker`, `ObjectPickerModal` |
 | [ObjectReferences.tsx](../../src/components/ObjectReferences.tsx) | `ObjectCard`, `ObjectReferences` |
 | [ObjectRelations.tsx](../../src/components/ObjectRelations.tsx) | `ObjectRelations`, `ObjectRelationsPanel`, `RelationAddress`, `RelationDialogs`, `RelationRebuildButton`, `RelationRows` |
 | [OpenDocumentBadge.tsx](../../src/components/OpenDocumentBadge.tsx) | `OpenDocumentBadge` |
@@ -88,6 +88,7 @@
 | [ScrollFade.tsx](../../src/components/ScrollFade.tsx) | `ScrollFade` |
 | [SearchHighlight.tsx](../../src/components/SearchHighlight.tsx) | `SearchHighlight` |
 | [SearchInput.tsx](../../src/components/SearchInput.tsx) | `SearchInput` |
+| [SearchReceiver.tsx](../../src/components/SearchReceiver.tsx) | `RECEIVER_TILE_FOCUS`, `RECEIVER_WIDTH`, `ReceiverEmpty`, `ReceiverKeys`, `SearchReceiver` |
 | [SearchResultRow.tsx](../../src/components/SearchResultRow.tsx) | `SearchResultRow` |
 | [SectionAddButton.tsx](../../src/components/SectionAddButton.tsx) | `SectionAddAction`, `SectionAddButton` |
 | [SectionCard.tsx](../../src/components/SectionCard.tsx) | `SectionCard` |
@@ -246,6 +247,7 @@
 | [components/MaintenanceReport.tsx](../../src/components/MaintenanceReport.tsx) | `useIssueMenu` |
 | [components/canvas/useCanvasLibrary.ts](../../src/components/canvas/useCanvasLibrary.ts) | `useCanvasLibrary` |
 | [components/editor/BlockToolbar.tsx](../../src/components/editor/BlockToolbar.tsx) | `useBlockToolbar` |
+| [components/editor/slashInsert.tsx](../../src/components/editor/slashInsert.tsx) | `useSlashInsert` |
 | [components/growth/GrowthProvider.tsx](../../src/components/growth/GrowthProvider.tsx) | `useGrowth`, `useGrowthController` |
 | [components/growth/GrowthTaskCalendarView.tsx](../../src/components/growth/GrowthTaskCalendarView.tsx) | `useTaskMonth` |
 | [components/growth/GrowthTextSection.tsx](../../src/components/growth/GrowthTextSection.tsx) | `useGrowthDraftGuard`, `useGrowthField` |

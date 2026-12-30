@@ -157,7 +157,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   // Typography lives in CSS variables so every mounted editor/preview pane —
   // including hidden vault tabs — updates without rebuilding CodeMirror.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.style.setProperty("--content-font-size", `${values.content_font_size}px`);
     root.style.setProperty("--content-line-height", String(values.content_line_height));

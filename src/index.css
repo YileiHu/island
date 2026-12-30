@@ -139,8 +139,8 @@
   --header-fade: color-mix(in srgb, var(--header-bg) 85%, transparent);
 
   /* Content typography — kept in sync by SettingsProvider */
-  --content-font-size: 14.5px;
-  --content-line-height: 1.8;
+  --content-font-size: 16px;
+  --content-line-height: 1.7;
   --content-width: 750px;
 
   /* List geometry. One indent step per nesting level, shared by the reading
@@ -1215,9 +1215,6 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
 }
 
 /* Rendered preview typography (markdown-it output) */
-.preview-scroll {
-  scrollbar-gutter: stable;
-}
 .markdown-preview {
   line-break: strict;
   font-size: var(--content-font-size);
@@ -1226,21 +1223,33 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
   overflow-wrap: break-word;
 }
 .markdown-preview > :first-child { margin-top: 0; }
-.markdown-preview h1, .markdown-preview h2, .markdown-preview h3,
-.markdown-preview h4, .markdown-preview h5, .markdown-preview h6 {
+.markdown-preview :where(h1, h2, h3, h4, h5, h6),
+.cm-editor .cm-line.cm-md-heading {
   font-weight: 700;
-  line-height: 1.35;
-  color: rgb(var(--c-primary));
-  margin: 1.25em 0 0.4em;
+  line-height: 1.32;
+}
+.markdown-preview :where(h1, h2, h3, h4, h5, h6) {
+  margin: 1em 0 .42em;
   scroll-margin-top: 12px;
 }
-.markdown-preview h1 { font-size: 1.9em; color: var(--md-h1); }
-.markdown-preview h2 { font-size: 1.52em; color: var(--md-h2); }
-.markdown-preview h3 { font-size: 1.26em; color: var(--md-h3); }
-.markdown-preview h4 { font-size: 1.12em; color: var(--md-h4); }
-.markdown-preview h5 { font-size: 1.04em; color: var(--md-h5); }
-.markdown-preview h6 { font-size: 1em; color: var(--md-h6); }
-.markdown-preview :is(h3, h4, h5, h6) { font-weight: 600; }
+.markdown-preview h1, .cm-line.cm-md-heading-1 { font-size: 1.875em; color: var(--md-h1); }
+.markdown-preview h2, .cm-line.cm-md-heading-2 { font-size: 1.5em; color: var(--md-h2); }
+.markdown-preview h3, .cm-line.cm-md-heading-3 { font-size: 1.25em; color: var(--md-h3); }
+.markdown-preview h4, .cm-line.cm-md-heading-4 { font-size: 1.125em; color: var(--md-h4); }
+.markdown-preview h5, .cm-line.cm-md-heading-5 { font-size: 1.0625em; color: var(--md-h5); }
+.markdown-preview h6, .cm-line.cm-md-heading-6 { font-size: 1em; color: var(--md-h6); }
+.markdown-preview :is(h3, h4, h5, h6),
+.cm-editor .cm-line:is(.cm-md-heading-3, .cm-md-heading-4, .cm-md-heading-5, .cm-md-heading-6) {
+  font-weight: 600;
+  line-height: 1.42;
+}
+/* A real empty line is selectable in CM. Do not stack heading padding
+   on top of that line. Keep all other spacing inside CM's measured box. */
+.cm-editor .cm-line.cm-md-heading { padding-block: 1em .42em; }
+.cm-content > .cm-line.cm-md-heading:first-child,
+.cm-md-frontmatter-card + .cm-line.cm-md-heading,
+.cm-line[data-md-blank] + .cm-line.cm-md-heading { padding-top: 0; }
+.cm-line.cm-md-heading:has(+ .cm-md-heading, + [data-md-blank]) { padding-bottom: 0; }
 .markdown-preview strong, .markdown-preview b { color: var(--md-bold); }
 .markdown-preview p { margin: 0; }
 /* Match one blank source line, including a custom reading line height. */
@@ -1386,9 +1395,9 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
 .markdown-preview code,
 .cm-md-inline-code {
   background: rgb(var(--c-tint) / 0.08);
-  padding: 0.15em 0.35em;
-  border-radius: 4px;
-  font-size: 0.88em;
+  padding: .12em .32em;
+  border-radius: var(--radius-chip);
+  font-size: .875em;
   font-family: var(--font-mono);
 }
 .markdown-preview pre.md-code,
@@ -1400,11 +1409,22 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
   overflow-x: auto;
 }
 .markdown-preview pre.md-code { margin: 1lh 0; }
-.markdown-preview pre.md-code code {
+.markdown-preview pre.md-code code,
+.cm-md-code-card pre.md-code code,
+.cm-md-code-editor,
+.cm-md-math-editor,
+.cm-line.cm-md-codeblock,
+.cm-md-code-card-folded {
+  font-family: var(--font-mono);
+  font-size: max(12px, calc(var(--content-font-size) * .875));
+  line-height: 1.6;
+}
+.markdown-preview pre.md-code code,
+.cm-md-code-card pre.md-code code {
+  display: block;
+  min-height: 1lh;
   background: none;
   padding: 0;
-  font-size: 13px;
-  line-height: 1.6;
   color: var(--md-code-fg);
 }
 .markdown-preview pre.md-code[data-lang],
@@ -1489,7 +1509,8 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
   border: none;
   margin: 1.2em 0;
 }
-.markdown-preview hr,
+.markdown-preview hr:not([data-source-end]),
+.markdown-preview hr[data-source-end]::after,
 .cm-md-divider::after {
   border-top: 1px solid color-mix(in srgb, var(--accent-2) 32%, rgb(var(--c-strong)));
 }
@@ -1938,13 +1959,6 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
 
 /* ---- Editor live preview decorations (CodeMirror) ---- */
 
-.cm-md-tag {
-  background: var(--accent-muted);
-  color: var(--accent-text);
-  border-radius: 4px;
-  padding: 0 0.5em;
-  font-size: 0.85em;
-}
 .cm-editor .cm-line.cm-md-blockquote {
   border-left: 3px solid var(--accent-2-border);
   padding-inline-start: calc((0.9em + 3px) * var(--md-quote-depth) - 3px);
@@ -2014,7 +2028,9 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
 /* Done items dim their text instead of striking it out (same rule as the
    reading view). */
 .cm-editor .cm-line.cm-md-todo-done { color: rgb(var(--c-muted)); }
+.markdown-preview hr[data-source-end],
 .cm-md-divider { position: relative; }
+.markdown-preview hr[data-source-end]::after,
 .cm-md-divider::after {
   content: "";
   position: absolute;
@@ -2145,8 +2161,6 @@ input[type="range"]:disabled {
 /* Fenced code blocks in the editor: continuous tinted block, monospace */
 .cm-line.cm-md-codeblock {
   background: color-mix(in srgb, rgb(var(--c-tint)) 5.5%, rgb(var(--c-base)));
-  font-family: var(--font-mono);
-  font-size: 13px;
   padding: 0 14px;
 }
 
@@ -2166,9 +2180,6 @@ input[type="range"]:disabled {
   resize: none;
   background: transparent;
   color: var(--md-code-fg);
-  font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.6;
   padding: 0;
   overflow-y: hidden;
 }
@@ -2528,16 +2539,12 @@ input[type="range"]:disabled {
   resize: none;
   background: rgb(var(--c-tint) / 0.08);
   color: var(--md-code-fg);
-  font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.6;
   padding: 8px 14px 10px;
   min-height: 2.5em;
   overflow-y: hidden;
 }
 .cm-md-code-card-folded {
   color: rgb(var(--c-tertiary));
-  font-size: 13px;
   cursor: pointer;
 }
 .cm-md-code-card pre.md-code {
@@ -2548,14 +2555,6 @@ input[type="range"]:disabled {
   padding: 0;
   overflow-x: auto;
   cursor: text;
-}
-.cm-md-code-card pre.md-code code {
-  background: none;
-  padding: 0;
-  color: var(--md-code-fg);
-  font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.6;
 }
 .cm-md-table-render .md-table-wrap { margin-block: 0; }
 /* Keep the cell highlight above the faded ::before column dividers. The
@@ -2638,7 +2637,7 @@ input[type="range"]:disabled {
 }
 
 /* #tag */
-.md-tag {
+.md-tag, .cm-md-tag {
   display: inline-block;
   font-size: 0.85em;
   padding: 0 0.5em;
@@ -2646,52 +2645,64 @@ input[type="range"]:disabled {
   border-radius: 4px;
   background: var(--accent-muted);
   color: var(--accent-text);
-  cursor: default;
 }
+.md-tag { cursor: default; }
 
-/* Callouts (> [!type]) — per-type hue as an --callout-rgb triplet */
+/* Reserve the icon slot before hydration so the SVG never changes wrapping
+   or the height of a CM widget. Keep the title in normal inline flow. */
 .callout {
   --callout-rgb: var(--accent-rgb);
-  border: 2px solid rgb(var(--callout-rgb) / 0.26);
-  background: linear-gradient(rgb(var(--callout-rgb) / 0.12), rgb(var(--callout-rgb) / 0.045)),
-    var(--content-block-bg);
-  box-shadow: var(--raised-shadow);
-  border-radius: var(--radius-control) var(--radius-control) var(--radius-chip) var(--radius-chip);
-  margin: 1lh 0;
+  position: relative;
+  isolation: isolate;
   overflow: hidden;
+  margin: 1lh 0;
+  border: 1px solid color-mix(in srgb, rgb(var(--callout-rgb)) 24%, var(--stroke-default));
+  border-radius: var(--radius-control);
+  background:
+    linear-gradient(110deg, rgb(var(--callout-rgb) / .09), rgb(var(--callout-rgb) / .025) 72%),
+    var(--content-block-bg);
 }
-/* Families share the app's semantic status colors where a status token exists */
 .callout[data-callout="info"],
-.callout[data-callout="todo"]    { --callout-rgb: 14 165 233; }  /* blue */
+.callout[data-callout="todo"]     { --callout-rgb: var(--info); }
 .callout[data-callout="abstract"],
-.callout[data-callout="tip"]     { --callout-rgb: 20 184 166; }  /* teal/cyan */
-.callout[data-callout="success"] { --callout-rgb: var(--success); }
-.callout[data-callout="question"],
-.callout[data-callout="warning"] { --callout-rgb: var(--warning); }
+.callout[data-callout="example"]  { --callout-rgb: var(--accent-2-rgb); }
+.callout[data-callout="tip"],
+.callout[data-callout="success"]  { --callout-rgb: var(--success); }
+.callout[data-callout="question"] { --callout-rgb: var(--attention); }
+.callout[data-callout="warning"]  { --callout-rgb: var(--warning); }
 .callout[data-callout="failure"],
 .callout[data-callout="danger"],
 .callout[data-callout="error"],
-.callout[data-callout="bug"]     { --callout-rgb: var(--danger); }
-.callout[data-callout="example"] { --callout-rgb: 168 85 247; }  /* purple */
-.callout[data-callout="quote"]   { --callout-rgb: 156 163 175; } /* grey */
+.callout[data-callout="bug"]      { --callout-rgb: var(--danger); }
+.callout[data-callout="quote"]    { --callout-rgb: var(--c-tertiary); }
 .callout-title {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 8px 12px;
-  background: rgb(var(--callout-rgb) / 0.12);
-  font-size: 0.95em;
+  position: relative;
+  padding: .65em 1em .42em 2.65em;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
   font-weight: 600;
-  color: rgb(var(--callout-rgb));
+  color: color-mix(in srgb, rgb(var(--callout-rgb)) 56%, var(--md-body));
 }
+.callout-title:only-child { padding-bottom: .65em; }
 .callout-title-icon {
-  display: inline-flex;
-  flex: none;
-  margin-block-start: 0.25em;
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inset: .65em auto auto .95em;
+  width: 1.2em;
+  height: 1.45em;
+  pointer-events: none;
+  user-select: none;
 }
-.callout-content { padding: 6px 12px 10px; }
-.callout-content > :first-child { margin-top: 0.15em; }
-.callout-content > :last-child { margin-bottom: 0.1em; }
+.callout-content {
+  padding: .12em 1em .85em;
+  color: var(--md-body);
+}
+.markdown-preview .callout > .callout-content > :where(p + p, ul, ol, blockquote, .md-table-wrap, pre.md-code, p.katex-block) {
+  margin-block: .65em;
+}
+.markdown-preview .callout-content > :first-child { margin-top: 0; }
+.markdown-preview .callout-content > :last-child { margin-bottom: 0; }
 
 /* highlight.js tokens — VS Code Dark+ palette */
 .hljs-comment, .hljs-quote { color: #6a9955; }
@@ -2739,10 +2750,6 @@ input[type="range"]:disabled {
 [data-mode="light"] .hljs-link { color: #0000ff; }
 [data-mode="light"] .hljs-deletion { color: #cd3131; background: rgba(205, 49, 49, 0.12); }
 
-/* Callout titles use vivid raw hues — darken them on light surfaces */
-[data-mode="light"] .callout-title {
-  color: color-mix(in srgb, rgb(var(--callout-rgb)) 72%, black);
-}
 /* --- Whiteboard canvas (React Flow) ---------------------------------------
    React Flow ships its own palette and control chrome. Everything is scoped to
    .canvas-flow so no other surface picks up these defaults, and colors come

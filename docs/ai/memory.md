@@ -5,12 +5,12 @@
 ## 1. 当前状态
 
 - ROOT_SCHEMA 7。双根已备份升级重开，跳过旧迁移。白板 v3 待验。
-- 渲染仅经 `window.desktop`。模型 `src/shared/models.ts`，映射 `electron/database.ts`。
-- Markdown 用 markdown-it 读、CM6 写、BlockSession 管块，frontmatter 只读。
+- 仅 `window.desktop`。模型 `src/shared/models.ts`，映射 `electron/database.ts`。
+- markdown-it 读、CM6 写，frontmatter 卡只读。
 - 四库共用 `GroupNavRow`、`LibraryBranch`，收藏集唯一归属。
 - 仅能力手评 C–SSS。
 - [日记](../architecture/growth-diary.md)按日加密存 Markdown，不进资料库或 SQLite。锁定只读活动摘要。
-- 过滤失效文件。分环境整根备份，媒体库另备。
+- 过滤失效文件。分环境整根备份，媒体另备。
 
 ## 2. 活约束 / 硬坑
 
@@ -23,20 +23,20 @@
 - 冷启回手帐，托盘重建传 `?restore-workspace=1`。
 - 仅托盘驻留时关菜单不退出。
 - 打包版才写 `app.setLoginItemSettings`，托盘用 `public/icon-16.png`。
-- React Flow 内联 `visibility`，白板标签用 `display:none`。
-- 区分侧栏与画布 `CanvasGroup`。
-- 块编辑走 `BlockSession`/container spec，子编辑器直聚焦破坏选区恢复。
+- React Flow 内联 `visibility`，白板标签用 `display:none`。区分侧栏与画布 `CanvasGroup`。
+- 块走 `BlockSession`/container spec，勿直接聚焦子编辑器。
 - `LibraryRef` 用库 ID 或固定模块。日记按日定位。
 - 新来源复用分组/弹窗/拖拽。
 - `npm run docs`。设置元数据禁行注释。
-- 发布核对 `release/latest.yml` 和安装包名。
+- 发布核对 `release/latest.yml` 和包名。
 
 ## 3. 最近决策
-
+- **D-384** 选择器复用 D-378 电台。
+- **D-383** 浮栏与折叠。
+- **D-382** 读写定位。
 - **D-381** 返航海图。
 - **D-380** 灯塔滤光匣。
 - **D-379** 属性信封先查手动关联。
-- **D-378** 全局搜索电台。
 - **D-377** 笔记共用考察簿页签。
 - **D-376** 材质动效，文档原位淡入。
 - **D-375** 侧栏用风琴折页。
@@ -116,4 +116,4 @@
 - 待评估编辑器与白板冒烟测试的 esbuild 依赖。
 
 ## 6. 更新协议
-- 按[矩阵](../index.md#维护矩阵)更新，发布核对日期，新坑留索引。
+- 按[矩阵](../index.md#维护矩阵)更新，发布核对日期，新坑入索引。

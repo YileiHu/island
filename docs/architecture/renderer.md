@@ -82,8 +82,8 @@ LibraryDataProvider
 - [预览](../../src/lib/objectPreviews.ts)按范围与 URI 合并在途解析，按范围、本机身份和路径合并笔记摘要。刷新清空在途表，完成即移除，旧请求不清新请求。
 - 全局搜索按能力、挑战、作品、赛季、任务分类。recordCatalog 从共享 recordFields 生成快照，标题优先于摘要和正文，同一对象显示最佳字段片段并在内存保留其他字段命中。选择和插入仅匹配标题、摘要。
 - 笔记、PDF、白板在专用标签编辑或阅读，能力、挑战、作品开详情标签。任务开表单，赛季定位视图。菜单和 DocumentWorkspace 拖放按 objectRegistry.split 限前六类，ObjectReferences 按 excerpt 选择摘要，赛季使用专用预览。打开仍校验可见性，搜索只定位到对象。
-- 全局搜索、白板绑定和添加关联用 `ObjectPickerModal`，与 `InsertModal` 共用 `ObjectPicker`，权限变化时重挂。引用禁用命令，空输入优先最近访问。仅在可选笔记时按显示上限加去重余量取摘要。编辑器固定文件类型，笔记限当前库。白板仅绑定对象，排除当前画布。
-- 仅全局搜索使用海岸电台。表针按 Tab 顺序指示类别，纸带计数取可选行，媒体按全局页偏移计数。正文窄于 600px 时用分组选择器替换表盘和类别键。
+- 全局搜索、白板绑定和添加关联用 `ObjectPickerModal`，与 `InsertModal` 共用 `ObjectPicker`，权限变化时重挂。选择时禁用命令，空输入优先最近访问。可选笔记时按上限加去重余量取摘要。白板排除自身，挑战参考资料限文件。
+- `ObjectPicker` 和 `CollectionIconGrid` 共用海岸电台 `SearchReceiver`。表针跟随 Tab 顺序，正文窄于 600px 改用下拉。纸带按可选结果计数，媒体加分页偏移。图标多项命中时需先用方向键定位才能回车更换。
 - `App` 在页面之外组合 `useGrowthController` 和 `useFileViewSource`。`useObjectActions` 提供记录快照、任务、文件来源与打开动作。`ObjectPicker` 和 `DocumentPane` 不读取分区 Context。文件来源适配器负责核对当前根、查收藏集与同步改名，业务弹窗由 `GrowthContext` 连接。跨类型视图可直接复用 [objectViews](../../src/lib/objectViews.ts) 的纯查询，筛选不改写引用、归属或 UID。
 - 赛季按 UID 定位，能力领域与范围随该季历史项原位更新。托盘恢复 `growthView`、`seasonUid`、`filters`，旧 `capabilities` 和 `chronicle` 转入 `challenges`。滚动和前进后退栈仅限本窗口，筛选不含搜索词或日记内容。
 - `useObjectActions` 统一解析、打开、复制和菜单。`useSplitMenu` 按分屏和权限过滤。笔记、PDF、媒体库共用 `collectionMenuItems`。搜索支持 URI 回车打开。媒体仅显式选媒体库检索，用 GalleryViewer，不分屏、不记最近。`objectLinks.ts` 拖放用会话令牌，外部仅标题。正文及画布优先接收，文档窗格仅接收可分屏对象。
@@ -94,7 +94,7 @@ LibraryDataProvider
 - 主窗口顶栏、双击 Shift（可关闭）或可配置的 Ctrl+K 打开 `ObjectPickerModal`。Ctrl+F 保留给 CodeMirror 编辑器查找，主窗口不拦截。快捷键录制、组合键、输入法组词、其他模态和菜单期间不触发手势。
 - 空查询复用工作区最近与关闭标签，文件经 `restoreVaultFiles` 复核。搜索词不落盘。Tab / Shift+Tab 切换类型，方向键选择，Enter 打开，Esc 关闭。输入 > 仅查操作和设置分类。笔记分类按需显示普通笔记库和全部 / 标题 / 正文选择，命中后读取对应库的收藏集与分组。
 - 复用资料库和养成快照。60ms 后查询文件标题和路径，250ms 后补笔记正文。按类型分组，标题优先，路径去重，后到结果保留键盘选中项。
-- 打开文件走工作区，赛季沿用养成的选中状态，任务打开属性。手测窄窗口、中英文输入、分屏、已关闭标签、锁定日记、快速改词和无结果。
+- 手测窄窗口、中英文输入、分屏、已关闭标签、锁定日记、快速改词和无结果。
 
 ## 覆盖层
 

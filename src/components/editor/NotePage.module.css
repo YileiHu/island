@@ -1,47 +1,403 @@
-/* One stationary leaf under both scrollers. Keep it out of CodeMirror's
-   measured content and out of the journal, which already owns its paper. */
-.page {
-  --paper-dye: var(--accent);
-  display: none;
+/* A single column and scrollbar reservation for both views and the paper.
+   Embedded journals share the typesetting but provide their own background. */
+.document {
+  --paragraph-gap: calc(var(--content-font-size) * max(1.12, var(--content-line-height) * .68));
+  isolation: isolate;
+  overflow: clip;
+}
+
+.document :global(.preview-scroll),
+.document :global(.cm-editor > .cm-scroller),
+.document .mat {
+  scrollbar-gutter: stable;
+}
+
+.document :global(.preview-scroll) > div,
+.document :global(.cm-editor > .cm-scroller > .cm-content) {
+  max-width: var(--content-width);
+  margin-inline: auto;
+  padding: 32px clamp(24px, 6%, 40px) 192px;
+}
+
+.document :global(.cm-content.cm-lineWrapping) { min-width: 0; }
+.document :global(.markdown-preview .md-fold-btn) { left: -24px; }
+
+/* The fold control hangs in the existing binding margin. Its zero-width
+   anchor follows the first baseline even on a wrapped, padded heading. */
+.document :global(.cm-line .md-fold-btn) {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 1lh;
+  vertical-align: top;
+  opacity: 0;
+}
+.document :global(.cm-line .md-fold-btn > button) {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+}
+.document :global(.cm-line:is(:hover, :focus-within, [data-section-folded]) .md-fold-btn) {
+  opacity: 1;
+}
+.document :global(.cm-line:has(.cm-md-heading-prefix)) { position: relative; }
+.document :global(.cm-line:has(.cm-md-heading-prefix) .md-fold-btn) {
+  position: absolute;
+  right: -23px;
+}
+.document :global(.cm-line[data-section-folded])::after {
+  content: "•••";
+  display: inline-block;
+  margin-inline-start: .75em;
+  padding-inline: .55em;
+  border-radius: var(--radius-pill);
+  background: var(--accent-muted);
+  color: var(--accent-text);
+  vertical-align: middle;
+  font-size: 10px;
+  letter-spacing: .12em;
+  pointer-events: none;
+}
+.document :global(.cm-md-syntax) {
+  color: rgb(var(--c-tertiary));
+  font-weight: 400;
+}
+.document :global(.cm-md-heading-prefix) {
+  display: inline-block;
+  width: 23px;
+  margin-inline-start: -23px;
+  text-align: end;
+  font: 11px/1 var(--font-mono);
+  vertical-align: middle;
+  white-space: pre;
+}
+.document :global(.cm-md-heading-3 .cm-md-heading-prefix) { letter-spacing: -1px; }
+.document :global(:is(.cm-md-heading-4, .cm-md-heading-5, .cm-md-heading-6) .cm-md-heading-prefix) {
+  font-size: 9px;
+  letter-spacing: -2.2px;
+}
+.document :global(.cm-editor .cm-line.cm-activeLine) { background-color: transparent; }
+/* Keep the caret at the same baseline on the first character, without
+   reserving a whole extra line in every paragraph gap. */
+.document :global(.cm-editor.cm-focused .cm-line.cm-activeLine[data-md-blank]:has(> br:only-child):not(.cm-md-codeblock, .cm-md-frontmatter)) {
+  line-height: var(--content-line-height);
+  block-size: var(--paragraph-gap);
+}
+.document :global(.cm-editor.cm-focused .cm-line.cm-activeLine:not(.cm-md-heading, .cm-md-codeblock, .cm-md-frontmatter)) {
+  border-radius: var(--radius-chip);
+  background-color: rgb(var(--accent-rgb) / .045);
+}
+.document :global(.cm-content) { caret-color: var(--accent-text); }
+.document :global(.cm-editor .cm-content) ::selection,
+.document :global(.cm-editor .cm-content)::selection,
+.document :global(.markdown-preview) ::selection {
+  background-color: rgb(var(--accent-rgb) / .26);
+}
+
+/* Both the measurement copy and the portalled toolbar use this frame.
+   A docked row keeps its smaller footprint in the window toolbar. */
+.tools:global(.cm-block-toolbar) {
+  gap: 3px;
+  border-radius: var(--radius-control);
+}
+.tools:global(.cm-block-toolbar):not([data-placement="dock"]) {
+  padding: 4px 6px;
+}
+.tools :global(button[data-button-variant]) {
+  border-radius: var(--radius-chip);
+}
+.tools :global(button:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 @media (forced-colors: none) {
-  :global(html:not([data-decoration="off"])) .mat {
+  :global(html:not([data-decoration="off"])) .tools:global(.cm-block-toolbar) {
     isolation: isolate;
-    overflow: clip;
-    background-color: color-mix(in srgb, rgb(var(--c-base)) 94%, var(--cloth));
-    background-image: var(--paper-light);
+    border-color: color-mix(in srgb, var(--metal) 53%, var(--stroke-default));
+    background-image: linear-gradient(to bottom, var(--satin), transparent 44%, rgb(var(--c-overlay) / .05)),
+      var(--paper-light);
+    box-shadow: var(--paper-edge), inset 0 -2px 0 var(--thread);
   }
-
-  :global(html:not([data-decoration="off"])) .page {
-    --fiber: .2;
-    display: block;
+  :global(html:not([data-decoration="off"])) .tools:global(.cm-block-toolbar-floating) {
+    box-shadow: var(--paper-edge), inset 0 -2px 0 var(--thread), 0 1px 0 var(--aged),
+      0 3px 4px -2px var(--contact), 1px 8px 16px -5px var(--cast);
+  }
+  :global(html:not([data-decoration="off"])) .tools:global(.cm-block-toolbar-floating)::after {
+    content: "";
     position: absolute;
     inset: 0;
     z-index: -1;
+    border-radius: inherit;
+    background: var(--dither) 0 0 / 180px;
+    opacity: calc(.09 * var(--grain));
     pointer-events: none;
-    width: min(100%, var(--content-width));
-    margin-inline: auto;
+  }
+  /* The central brass inlay points toward the current selection. Keep
+     the transparent bridge across the full gap for pointer travel. */
+  :global(html:not([data-decoration="off"])) .tools:global(.cm-block-toolbar-floating)::before {
+    background: var(--brass) center top / 24px 3px no-repeat;
+  }
+  :global(html:not([data-decoration="off"])) .tools[data-placement="below"]::before {
+    background-position: center bottom;
+  }
+  :global(html:not([data-decoration="off"])) .tools :global(button[data-button-variant="ghost"]) {
+    color: rgb(var(--c-secondary));
+    text-shadow: 0 1px var(--satin);
+  }
+  :global(html:not([data-decoration="off"])) .tools :global(button[data-button-variant]:enabled:hover) {
     background-image: var(--paper-light);
-    box-shadow: var(--paper-edge), 1px 0 var(--leaf-edge), 3px 0 var(--stock),
-      4px 0 var(--leaf-edge), 3px 1px 5px var(--contact), 5px 4px 14px var(--cast);
+    box-shadow: var(--paper-edge), 0 1px 2px var(--contact);
+  }
+  :global(html:not([data-decoration="off"])) .tools :global(button[data-button-variant]:is([data-active], [aria-expanded="true"], :active)) {
+    background-color: var(--accent-muted);
+    color: var(--accent-text);
+    box-shadow: inset 0 1px 3px var(--contact), 0 1px var(--satin);
+  }
+  :global(html:not([data-decoration="off"])) .document :global(.md-fold-btn > button[aria-expanded="false"]) {
+    color: var(--accent-text);
+    background: var(--accent-muted);
+    box-shadow: var(--paper-edge), 0 1px 1px var(--contact);
+  }
+  :global(html:not([data-decoration="off"])) .document :global(:is(.markdown-preview blockquote, .cm-line.cm-md-blockquote)) {
+    border-color: var(--metal);
+    background-color: rgb(var(--accent-2-rgb) / .055);
+    box-shadow: inset 2px 0 2px -2px var(--contact);
+  }
+  :global(html:not([data-decoration="off"])) .document :global(:is(.cm-md-divider, hr[data-source-end]))::after {
+    box-shadow: 0 1px var(--satin);
+    mask-image: linear-gradient(90deg, transparent, currentColor 12% 88%, transparent);
+  }
+  :global(html:not([data-decoration="off"])) .document:has(> .mat)
+    :global(:is(.markdown-preview pre.md-code, .cm-md-code-card)) {
+    background-image: var(--paper-light);
+    box-shadow: inset 0 2px 5px -3px var(--contact), 0 1px var(--satin);
+  }
+}
+
+/* Preserve the editable row and let the font setting scale the paragraph
+   gap. A heading uses the space already provided by its first blank line. */
+.document :global(.cm-line[data-md-blank]:not(.cm-md-codeblock, .cm-md-frontmatter)) {
+  line-height: var(--paragraph-gap);
+}
+.document :global(.cm-line[data-md-blank] + .cm-line.cm-md-heading) {
+  padding-block-start: max(0px, 1em - var(--paragraph-gap));
+}
+
+/* Only the full preview carries source ranges. Keep the internal layout
+   of callouts, table cells and other embedded Markdown independent. */
+.document :global(.preview-scroll) [data-source-end]:not(:is(h1, h2, h3, h4, h5, h6, li)) {
+  margin-block: 0;
+}
+.document :global(.preview-scroll) [data-source-end][data-blank-lines] {
+  margin-block-start: calc(attr(data-blank-lines type(<number>), 1) * var(--paragraph-gap));
+}
+.document :global(.preview-scroll) :is(h1, h2, h3, h4, h5, h6)[data-source-end][data-blank-lines] {
+  margin-block-start: calc(max(1em, var(--paragraph-gap)) + (attr(data-blank-lines type(<number>), 1) - 1) * var(--paragraph-gap));
+}
+.document :global(.preview-scroll) [data-trailing-lines] {
+  padding-block-end: calc(attr(data-trailing-lines type(<number>), 0) * var(--paragraph-gap));
+}
+.document :global(.preview-scroll) [data-trailing-lines]:not([data-trailing-lines="0"]) > :is(h1, h2, h3, h4, h5, h6):last-child {
+  margin-block-end: 0;
+}
+.document :global(.preview-scroll) :is(ul, ol)[data-source-end] li :is(ul, ol) {
+  margin-block: 0;
+}
+.document :global(.preview-scroll) hr[data-source-end] {
+  height: 1lh;
+  border: none;
+}
+.document :global(.preview-scroll) p[data-source-end]:has(:global(.md-embed-block)) { display: flow-root; }
+.document :global(.preview-scroll) p[data-source-end] :global(.md-embed-block) {
+  margin-block: 4px 6px;
+}
+
+/* The entire desk sits behind the scrollers. The window shadow can fall
+   on the linen, never on the ink, outline controls or selection. */
+.mat { display: none; }
+
+@media (forced-colors: none) {
+  :global(html:not([data-decoration="off"])) .document:has(> .mat .binding) {
+    --note-binding: 28px;
   }
 
-  /* The double rule of the library index sits outside the heading toggles.
-     Diary tabs retain the softer fold of the journal. */
+  :global(html:not([data-decoration="off"])) .mat {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: block;
+    overflow: hidden;
+    pointer-events: none;
+    container-type: inline-size;
+  }
+
+  .mat .page {
+    --paper-dye: var(--accent);
+    --fiber: .29;
+    position: relative;
+    z-index: 5;
+    width: min(100%, var(--content-width));
+    height: 100%;
+    margin-inline: auto;
+    background-image:
+      linear-gradient(90deg, var(--contact), var(--satin) 8px, transparent 22px,
+        transparent calc(100% - 10px), var(--satin)),
+      var(--paper-light);
+    box-shadow: var(--paper-edge),
+      1px 0 var(--leaf-edge), 3px 0 var(--stock), 4px 0 var(--leaf-edge),
+      6px 0 var(--stock), 7px 0 var(--contact),
+      10px 0 var(--cloth), 11px 0 var(--aged),
+      10px 1px 4px var(--contact), 14px 5px 16px -4px var(--cast);
+  }
+
+  /* Fine paired rules echo the library index. Keep the spine and rings
+     outside the fold buttons, even with the smallest text column. */
   .page::after {
     content: "";
     position: absolute;
     inset: 0 auto 0 4px;
-    width: 4px;
-    border-inline: 1px solid rgb(var(--accent-2-rgb) / calc(.26 * var(--grain)));
+    width: 3px;
+    border-inline: 1px solid rgb(var(--accent-2-rgb) / calc(.24 * var(--grain)));
   }
 
-  .page[data-diary] { --paper-dye: var(--accent-2); }
+  .binding {
+    position: absolute;
+    inset: 0 100% 0 auto;
+    width: clamp(0px, (100cqw - var(--content-width)) / 2, 24px);
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    background:
+      linear-gradient(90deg, var(--contact), var(--satin) 3px, transparent 9px,
+        var(--cast) 16px, var(--satin) 18px, var(--contact)),
+      var(--weave), var(--cover-light), var(--cloth);
+    box-shadow: var(--paper-edge), -1px 0 var(--aged), -3px 0 6px var(--contact);
+  }
+
+  .binding::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 5px;
+    border-left: 1px dashed var(--thread);
+    box-shadow: 1px 0 var(--contact);
+  }
+
+  /* A pair of punched holes and rolled brass wires at each binding point. */
+  .binding > span {
+    --eyelet: radial-gradient(circle, var(--aged) 2px, var(--foil) 3px, var(--contact) 4px, transparent 4.5px);
+    position: relative;
+    margin-left: 9px;
+    width: 24px;
+    height: min(30px, 12%);
+    background:
+      var(--stud) left top / 8px 8px no-repeat,
+      var(--stud) left bottom / 8px 8px no-repeat,
+      var(--eyelet) right top / 9px 9px no-repeat,
+      var(--eyelet) right bottom / 9px 9px no-repeat;
+  }
+
+  .binding > span::before,
+  .binding > span::after {
+    content: "";
+    position: absolute;
+    inset: 1px 4px auto 2px;
+    height: 5px;
+    border-radius: 60% 60% 2px 2px;
+    background: linear-gradient(90deg, var(--contact), transparent 25%, var(--satin) 58%, var(--contact)), var(--brass);
+    box-shadow: 0 1px 1px var(--contact), 1px 2px 3px var(--cast);
+  }
+  .binding > span::after { top: auto; bottom: 2px; }
+  @container (width < 24px) {
+    .binding > span, .binding::before { display: none; }
+  }
+
+  .mat .page[data-diary] {
+    --paper-dye: var(--accent-2);
+    box-shadow: var(--paper-shadow), 1px 0 var(--leaf-edge), 3px 0 var(--stock), 4px 0 var(--leaf-edge);
+  }
   .page[data-diary]::after {
     left: 0;
     width: 16px;
     border: none;
     background: linear-gradient(90deg, var(--contact), transparent 3px, var(--satin) 8px, transparent);
+  }
+
+  /* Pressed edges on the inserts, with the existing focus outline left
+     intact. Do not style the nested pre inside an editable code card. */
+  :global(html:not([data-decoration="off"])) .document:has(> .mat)
+    :global(:is(.markdown-preview pre.md-code, .markdown-preview p.katex-block, .cm-md-code-card, .cm-md-math-block, .md-table-wrap)) {
+    border-color: color-mix(in srgb, var(--stroke-strong) 75%, var(--thread));
+    border-radius: var(--radius-control);
+  }
+
+  :global(html:not([data-decoration="off"])) .document:has(> .mat)
+    :global(:is(.markdown-preview pre.md-code, .cm-md-code-card)[data-lang])::before {
+    top: 0;
+    right: 12px;
+    max-width: calc(100% - 24px);
+    padding-inline: 8px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    line-height: 16px;
+    font-family: var(--font-mono);
+    color: rgb(var(--c-secondary));
+    background: color-mix(in srgb, rgb(var(--c-elevated)) 88%, var(--metal));
+    border-radius: 0 0 var(--radius-chip) var(--radius-chip);
+    box-shadow: var(--paper-edge), 0 1px var(--thread);
+  }
+
+  :global(html:not([data-decoration="off"])) .document:has(> .mat)
+    :global(.markdown-preview th) {
+    background-image: var(--paper-light);
+    box-shadow: inset 0 1px var(--satin), inset 0 -1px var(--thread);
+  }
+
+  /* A loose slip of cotton paper. The small woven tab is part of the
+     heading, leaving the full width available to its tables and images. */
+  :global(html:not([data-decoration="off"])) .document:has(> .mat) :global(.callout) {
+    border-radius: var(--radius-chip) var(--radius-control) var(--radius-chip) var(--radius-chip);
+    background-color: color-mix(in srgb, rgb(var(--c-elevated)) 78%, rgb(var(--c-surface)));
+  }
+
+  :global(html:not([data-decoration="off"])) .document:has(> .mat) :global(.callout)::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: var(--paper-light), var(--cotton) right top / 400px;
+    box-shadow: var(--paper-edge);
+    opacity: calc(.44 * var(--grain));
+  }
+
+  :global(html:not([data-decoration="off"])) .document:has(> .mat) :global(.callout-title) {
+    padding-inline-start: 3.4em;
+  }
+
+  :global(html:not([data-decoration="off"])) .document:has(> .mat) :global(.callout-title-icon) {
+    inset: 0 auto auto .9em;
+    width: 1.86em;
+    height: 2.36em;
+    padding-top: .28em;
+    color: var(--glint);
+    filter: drop-shadow(0 1px 1px var(--contact));
+  }
+
+  :global(html:not([data-decoration="off"])) .document:has(> .mat) :global(.callout-title-icon)::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    clip-path: polygon(0 0, 100% 0, 100% 87%, 50% 100%, 0 87%);
+    background:
+      var(--brass) center top / 100% 3px no-repeat,
+      linear-gradient(90deg, var(--contact), var(--satin) 9%, transparent 45% 87%, var(--contact)),
+      var(--weave), color-mix(in srgb, rgb(var(--callout-rgb)) 60%, rgb(var(--c-overlay)));
+    box-shadow: inset 0 4px 3px var(--contact);
   }
 }

@@ -158,7 +158,7 @@ export function RelationDialogs({ relations, filesOnly }: {
   const { picking, setPicking, unlink, setUnlink, relate, remove } = relations;
   return <>
     {picking && <ObjectPickerModal open filesOnly={filesOnly} close={() => setPicking(false)} title={t[filesOnly ? "relations.addMaterial" : "relations.add"]}
-      onReference={uri => void relate(uri)} />}
+      confirmLabel={t["relations.add"]} onReference={uri => void relate(uri)} />}
     <ConfirmDialog open={!!unlink} title={t["relations.unlink"]} confirmLabel={t["relations.unlink"]}
       message={t["relations.confirm"].replace("{title}", unlink?.other.title ?? "")}
       onClose={() => setUnlink(undefined)} onConfirm={remove} />

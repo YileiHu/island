@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ChevronLeft, ListTree } from "lucide-react";
 import { useT } from "../../i18n";
 import { useSettings } from "../../lib/settings";
@@ -39,12 +39,15 @@ function OutlineCard({
   items,
   onJump,
   activeId,
+  scrollPosition,
   storageKey = COLLAPSED_KEY,
   pdfGutter,
 }: {
   items: OutlineItem[];
   onJump: (id: string) => void;
   activeId?: string | null;
+  /** Shared by the two outline mounts of a single note pane. */
+  scrollPosition?: RefObject<number>;
   storageKey?: string;
   /** Space beside the whole spread, independent of virtual page mounts. */
   pdfGutter?: number;
@@ -100,7 +103,7 @@ function OutlineCard({
         // Content not mounted yet (CodeMirror builds .cm-content after this
         // effect): fall back to the centred-column arithmetic.
         const textWidth = Math.min(values.content_width, hostWidth);
-        gutter = (hostWidth - textWidth) / 2 + Math.min(40, Math.max(16, hostWidth * 0.06));
+        gutter = (hostWidth - textWidth) / 2 + Math.min(40, Math.max(24, hostWidth * 0.06));
       }
       // Wait for extra room before reopening during a resize.
       setNarrow(prev => gutter < needed + (prev ? HYSTERESIS : 0));
@@ -127,6 +130,12 @@ function OutlineCard({
     };
   }, [hasItems, pdfGutter, values.content_width]);
 
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list || !scrollPosition) return;
+    list.scrollTop = scrollPosition.current;
+  }, [scrollPosition, isCollapsed, hasItems]);
+
   // Keep the active entry visible inside the outline's own scroll box. Only
   // nudges when it leaves the viewport, so scrolling the note doesn't fight
   // with the user reading the outline. Layout effect so a mode switch (which
@@ -152,7 +161,7 @@ function OutlineCard({
       ref={rootRef}
       aria-label={t["editor.outline"]}
       data-glass-surface={floating ? "" : undefined}
-      style={pdf || isCollapsed ? undefined : { maxWidth: `calc((100% - var(--content-width)) / 2 - ${2 * CARD_INSET}px)` }}
+      style={pdf || isCollapsed ? undefined : { maxWidth: `calc((100% - var(--content-width)) / 2 - ${2 * CARD_INSET}px - var(--note-binding, 0px))` }}
       className={`absolute left-3 top-3 z-20 flex max-h-[calc(100%-2.25rem)] w-52 max-w-[calc(100%-1.5rem)] flex-col ${
         floating ? "rounded-control border border-line bg-surface p-2 shadow-popover" : "pointer-events-none"
       }`}
@@ -179,7 +188,8 @@ function OutlineCard({
       </div>
       {!isCollapsed && <div
         ref={listRef}
-        className="pointer-events-auto motion-fade mt-2 min-h-0 overflow-y-auto p-1"
+        onScroll={scrollPosition ? event => { scrollPosition.current = event.currentTarget.scrollTop; } : undefined}
+        className={`pointer-events-auto mt-2 min-h-0 overflow-y-auto p-1${pdf ? " motion-fade" : ""}`}
       >
         {items.map((item) => {
           const active = item.id === activeId;

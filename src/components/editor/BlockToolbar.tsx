@@ -4,6 +4,9 @@ import { AlignCenter, AlignLeft, AlignRight, ChevronLeft, MoreHorizontal } from 
 import { EditorView } from "@codemirror/view";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
+import desk from "../Desk.module.css";
+import styles from "./NotePage.module.css";
+import { textCommands, textTarget } from "./textToolbar";
 import Button from "../Button";
 import SelectButton from "../SelectButton";
 import PromptModal from "../PromptModal";
@@ -56,6 +59,17 @@ function fitControls(row: HTMLElement, available: number, preferred: readonly nu
   return visible;
 }
 
+function selectionBounds({ view, text }: ToolbarTarget) {
+  if (!text) return null;
+  const a = view.coordsAtPos(text.from, 1), b = view.coordsAtPos(text.to, -1);
+  if (!a && !b) return null;
+  const start = a ?? b!, end = b ?? a!;
+  const sameLine = Math.abs(start.top - end.top) < 3;
+  const anchor = text.head === text.from ? start : end;
+  const x = sameLine ? Math.min(start.left, end.left) : anchor.left;
+  return new DOMRect(x, start.top, sameLine ? Math.abs(end.left - start.left) : 0, end.bottom - start.top);
+}
+
 function locate(
   target: ToolbarTarget, pane: HTMLElement, toolbar: HTMLElement | null, floatingHeight: number,
 ): Placement | null {
@@ -65,9 +79,10 @@ function locate(
     ":scope > .md-table-wrap, :scope > .markdown-preview > .callout, :scope > .cm-md-math-preview",
   ) ?? target.widget;
   const isFormula = surface.classList.contains("cm-md-math-preview");
-  const rect = (isFormula ? target.widget : surface).getBoundingClientRect();
+  const rect = target.text ? selectionBounds(target) : (isFormula ? target.widget : surface).getBoundingClientRect();
+  if (!rect) return null;
   const formula = isFormula ? surface.querySelector(".katex-html") : null;
-  let horizontal = surface.getBoundingClientRect();
+  let horizontal = target.text ? rect : surface.getBoundingClientRect();
   if (formula?.childNodes.length) {
     const range = document.createRange();
     range.selectNodeContents(formula);
@@ -181,6 +196,13 @@ export function useBlockToolbar(
     }
     let frame = 0;
     let focusToolbar = false;
+    let dragging = false;
+    let extending = false;
+    let composing = false;
+    const editor = () => {
+      const root = pane?.querySelector<HTMLElement>(".cm-editor");
+      return root ? EditorView.findFromDOM(root) : null;
+    };
     const resize = new ResizeObserver(schedule);
     resize.observe(pane);
     let observed: HTMLElement | null = null;
@@ -196,8 +218,13 @@ export function useBlockToolbar(
         );
         const selected = selections[selections.length - 1];
         const widget = over && (!selected || !over.contains(selected)) ? over : selected ?? over;
-        const held = pinned.current?.widget.isConnected ? pinned.current : null;
-        const target = held ?? (widget ? targetOf(widget, widget === over ? pointed ?? widget : widget) : null);
+        const pin = pinned.current;
+        const held = pin?.widget.isConnected && (!pin.text || pin.text.eq(pin.view.state.selection.main))
+          ? pin : null;
+        const view = editor();
+        const text = view && !dragging && !extending && !composing ? textTarget(view) : null;
+        const target = held ?? text ?? (widget && !dragging && !extending
+          ? targetOf(widget, widget === over ? pointed ?? widget : widget) : null);
         if (target?.widget !== observed) {
           if (observed) resize.unobserve(observed);
           observed = target?.widget ?? null;
@@ -206,11 +233,11 @@ export function useBlockToolbar(
         const sameTarget = target?.widget === previousTarget?.widget && target?.node === previousTarget?.node;
         previousTarget = target;
         const placement = target && locate(target, pane!, sameTarget ? bar.current : null, floatingHeight.current);
-        const opener = target ? embedOpener(target) : null;
+        const opener = target && !target.text ? embedOpener(target) : null;
         setCurrent((old) => {
           if (!target || !placement) return null;
           if (old?.target.widget === target.widget && old.target.node === target.node
-            && old.doc === target.view.state.doc && old.opener === opener && samePlacement(placement, old.placement)) return old;
+            && old.target.text === target.text && old.doc === target.view.state.doc && old.opener === opener && samePlacement(placement, old.placement)) return old;
           return { target, placement, doc: target.view.state.doc, opener };
         });
         if (focusToolbar && target && placement) {
@@ -239,6 +266,29 @@ export function useBlockToolbar(
       if (e.relatedTarget instanceof Node && bar.current?.contains(e.relatedTarget)) return;
       delayLeave();
     };
+    const events = new AbortController();
+    const { signal } = events;
+    pane.addEventListener("pointerdown", e => {
+      if (e.button !== 0) return;
+      dragging = true;
+      hover.current = null;
+      unpin(false);
+    }, { signal, capture: true });
+    const releaseDrag = () => { if (dragging) { dragging = false; schedule(); } };
+    window.addEventListener("pointerup", releaseDrag, { signal });
+    window.addEventListener("pointercancel", releaseDrag, { signal });
+    pane.addEventListener("keydown", e => {
+      if (e.shiftKey && /^(Arrow|Home|End|Page)/.test(e.key)) extending = true;
+      if (pinned.current?.text && !promptActive.current) unpin(false);
+      schedule();
+    }, { signal, capture: true });
+    window.addEventListener("keyup", e => {
+      if (e.key === "Shift" && extending) { extending = false; schedule(); }
+    }, { signal });
+    pane.addEventListener("compositionstart", () => { composing = true; schedule(); }, { signal });
+    pane.addEventListener("compositionend", () => { composing = false; schedule(); }, { signal });
+    pane.addEventListener("focusout", schedule, { signal });
+    document.addEventListener("selectionchange", schedule, { signal });
     const observer = new MutationObserver(schedule);
     observer.observe(pane, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "data-block-editor"] });
     pane.addEventListener("pointerover", pointer);
@@ -253,6 +303,7 @@ export function useBlockToolbar(
       refresh.current = () => {};
       cancelLeave();
       cancelAnimationFrame(frame);
+      events.abort();
       observer.disconnect();
       resize.disconnect();
       pane.removeEventListener("pointerover", pointer);
@@ -276,7 +327,11 @@ export function useBlockToolbar(
     promptActive.current = true;
     setPrompt(item);
   };
-  const commands = enabled && current ? toolbarCommands(current.target, t, showToast, openPrompt) : null;
+  const validText = !current?.target.text || (current.doc === current.target.view.state.doc
+    && current.target.text.eq(current.target.view.state.selection.main));
+  const commands = enabled && current && validText ? current.target.text
+    ? textCommands(current.target, t, openPrompt, () => showToast(t["insert.invalidUrl"], "error"))
+    : toolbarCommands(current.target, t, showToast, openPrompt) : null;
   const items = commands ? [...commands.primary, ...commands.secondary] : [];
   const availableWidth = current?.placement.width ?? 0;
   const alignmentSlots = commands?.align ? 1 : 0;
@@ -333,6 +388,7 @@ export function useBlockToolbar(
   const runItem = (item: MenuItem) => {
     item.onClick?.();
     closeMore();
+    if (current?.target.text && !promptActive.current) unpin(true);
     refresh.current();
   };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -371,11 +427,15 @@ export function useBlockToolbar(
     const itemControls = items.map((item) => item.children ? (
       <SelectButton key={item.label} value={String(item.children.findIndex((child) => child.checked))}
         placeholder={item.label} ariaLabel={item.label} variant="pill"
-        className="w-32 shrink-0" keyboard
+        className={target.text ? "w-28 shrink-0" : "w-32 shrink-0"} keyboard
         options={item.children.map((child, index) => ({ value: String(index), label: child.label, icon: child.icon }))}
-        onChange={(value) => item.children?.[Number(value)]?.onClick?.()} />
+        onChange={(value) => {
+          const action = item.children?.[Number(value)];
+          if (action) runItem(action);
+        }} />
     ) : (
       <Button key={item.label} variant={item.danger ? "ghost-danger" : "ghost"} size="icon-sm" title={item.label} aria-label={item.label}
+        active={item.checked} aria-pressed={item.checked}
         onClick={() => runItem(item)}>{item.icon}</Button>
     ));
     const controls = alignmentControl ? [alignmentControl, ...itemControls] : itemControls;
@@ -384,25 +444,26 @@ export function useBlockToolbar(
       <MoreHorizontal size={16} />
     </Button>;
     const overflow = items.filter((_, index) => displayed && !displayed.includes(index + alignmentSlots));
-    const menuItems = group?.children ?? overflow;
-    const columns = menuColumns(menuItems);
+
     if (align && displayed && !displayed.includes(0)) {
       overflow.unshift({ label: align.label, children: alignItems });
     }
+    const menuItems = group?.children ?? overflow;
+    const columns = menuColumns(menuItems);
     measurement = createPortal(
-      <div ref={measureRow} className="cm-block-toolbar" aria-hidden inert
+      <div ref={measureRow} className={`cm-block-toolbar ${desk.materials} ${styles.tools}`} aria-hidden inert
         style={{ position: "fixed", top: 0, left: 0, visibility: "hidden", width: "max-content", maxWidth: "none" }}>
         {controls}<span>{moreControl}</span>
       </div>, document.body,
     );
     toolbar = (
-      <div ref={bar} role="toolbar" aria-label={t["blockToolbar.title"]}
+      <div ref={bar} role="toolbar" aria-label={t[target.text ? "format.toolbar" : "blockToolbar.title"]}
         data-glass-surface={docked ? undefined : ""}
-        className={`cm-block-toolbar ${docked ? "" : "cm-block-toolbar-floating"}`}
+        className={`cm-block-toolbar ${desk.materials} ${styles.tools} ${docked ? "" : "cm-block-toolbar-floating"}`}
         data-placement={placement.side}
         style={docked ? undefined : { left: placement.x, top: placement.y, maxWidth: placement.width,
           visibility: placement.measured && visibleControls ? undefined : "hidden" }}
-        onPointerEnter={() => { cancelLeave(); hover.current = target.node; }} onPointerLeave={delayLeave}
+        onPointerEnter={() => { cancelLeave(); if (!target.text) hover.current = target.node; }} onPointerLeave={delayLeave}
         onMouseDown={(e) => {
           if (!(e.target instanceof Element) || e.target.closest("[role=dialog]")) return;
           if (e.target.closest("button")) {

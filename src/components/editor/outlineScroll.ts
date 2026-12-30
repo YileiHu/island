@@ -96,7 +96,9 @@ export function createOutlineScroll() {
       };
 
       refresh = schedule;
-      schedule();
+      // Both views restore their position in layout effects. Seed the
+      // highlight from that geometry before the outline becomes visible.
+      compute();
       scroller.addEventListener("scroll", onScroll, { passive: true });
       input.addEventListener("wheel", takeOver, { capture: true, passive: true });
       input.addEventListener("pointerdown", takeOver, true);

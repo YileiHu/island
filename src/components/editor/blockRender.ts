@@ -184,10 +184,10 @@ export class CodeBlockWidget extends WidgetType {
   ) { super(); }
 
   override get estimatedHeight(): number {
-    // Match the code card's 13px monospace text, 1.6 line-height and padding.
+    // Estimate with the default 16px body. CM measures the configured size on mount.
     const lines = this.folded && this.sessionId == null ? 1 : Math.max(1, this.block.lineCount);
-    const frame = this.block.lang ? 34 : 26;
-    return Math.ceil(lines * 13 * 1.6) + frame
+    const frame = this.block.lang ? 38 : 34;
+    return Math.ceil(lines * 14 * 1.6) + frame
       + (this.block.layout?.data.caption ? BLOCK_CAPTION_ESTIMATED_HEIGHT : 0);
   }
 
@@ -943,9 +943,9 @@ export class TableWidget extends WidgetType {
   ) { super(); }
 
   override get estimatedHeight(): number {
-    // One line of text plus vertical padding and the divider. The source
-    // delimiter isn't a rendered row.
-    return (this.model.rows.length - 1) * 38 + 2
+    // At the default size: 16 * .95 * 1.7 + 14px padding + 1px divider.
+    // The source delimiter isn't a rendered row.
+    return (this.model.rows.length - 1) * 41 + 2
       + (this.model.layout?.data.caption ? BLOCK_CAPTION_ESTIMATED_HEIGHT : 0);
   }
 

@@ -72,9 +72,9 @@
 | 对象选择 | `ObjectPicker` 共用搜索、分类和键盘导航，命令限全局模式。`ObjectCard` 复用笔记卡片，`CanvasMiniature` 共用白板缩略图，`EdgeEnds` 共用连线端点。 |
 | 媒体库选择 | `MediaPickerGrid` 按容器分页，共用 `PageControls`、`MonthJump`。 |
 | 正文引用 | `ObjectReferences` 共用读写展示，右键切换或移除。无根字段开启 `allowObjects`。`ToolbarPropertiesButton` 统一打开属性，行右键解绑。挑战参考用 `RelatedCard`、`RelationRows` 和 `filesOnly`。 |
-| 全局搜索 | `ObjectPickerModal` 复用 `Modal`、`SearchInput` 和 `SearchResultRow`。类型用 `NavItem`，正文不足 600px 用分组 `SelectButton`。库内筛选用 `AppToolbar` 的 `search`。 |
+| 搜索与选择 | `ObjectPickerModal`、引用插入和图标选择共用 `SearchReceiver`、`ReceiverKeys`、`ReceiverEmpty` 和 `useSearchNavigation`。分类用 `NavItem`，不足 600px 用 `SelectButton`。库内筛选用 `AppToolbar` 的 `search`。 |
 | 资料库/复合 | `CollectionDetail` 管分组折叠、定位和拖放，行经 `renderNote` 复用总索引。`CreateNoteModal` 支持预选分组。其余复用 `DragPreview`/`CatalogIssues`/`MaintenanceReport`/`DataIssueIndicator`/`DataIssueDetails`/`IssueHint`/`IssueFilePlaceholder`。 |
-| 搜索结果行 | `SearchResultRow` 复用 `ItemRow` 和 `SearchHighlight` 展示图标、标题、路径或摘要，主题色高亮字面命中。全局搜索与白板目标选择共用 `useSearchNavigation` 处理分类切换、方向键与回车。 |
+| 搜索结果行 | `SearchResultRow` 复用 `ItemRow` 和 `SearchHighlight` 展示图标、标题、路径或摘要，主题色高亮字面命中。 |
 | 滑杆 | `Slider` 拖动预览，释放提交。设置页由 `settings/controls` 继续导出。 |
 
 - `SelectButton iconOnly` 收起仅显图标，菜单按内容定宽。

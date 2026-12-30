@@ -1604,7 +1604,7 @@ export default function CanvasEditor({
           {picker && (
             <ObjectPickerModal open close={() => setPicker(undefined)}
               title={t["canvas.insertObject"]}
-              keys={t["insert.objectKeys"]} excludeCanvas={canvasPath}
+              excludeCanvas={canvasPath}
               onReference={(uri, title) => placeObject({ kind: "object", uri, title }, picker)}
             />
           )}

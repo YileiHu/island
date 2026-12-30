@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import "katex/dist/katex.min.css";
 import { renderMarkdown, type AssetContext } from "./markdown";
-import { loadFolds, saveFold, FoldKeyCounter } from "./folds";
+import { loadFolds, saveFold } from "./folds";
 import { hydrateMarkdown } from "./markdownHydration";
 import OutlineCard from "./OutlineCard";
 import { createOutlineScroll, headingScrollTop, viewportCenter } from "./outlineScroll";
@@ -14,7 +14,7 @@ import Button from "../Button";
 import type { ViewerImage } from "../ImageViewer";
 
 interface Props {
-  onMounted?: () => void;
+  onMounted?: () => void | (() => void);
   content: string;
   assetContext?: AssetContext | null;
   foldScope?: string;
@@ -23,10 +23,7 @@ interface Props {
   onOpenLink: (url: string) => void;
   onOpenImage?: (image: ViewerImage, images: ViewerImage[], index: number) => void;
   scrollRef?: RefObject<HTMLDivElement | null>;
-  // Section index the mode-switch restore will scroll to (-1 = none). Used to
-  // seed the outline highlight so it doesn't flash the first entry before the
-  // restore lands.
-  initialSection?: number;
+  outlinePosition: RefObject<number>;
   preparingEdit?: boolean;
 }
 
@@ -37,14 +34,15 @@ interface HeadingFold {
   toggle: () => void;
 }
 
-export default function MarkdownPreview({ onMounted, content, assetContext, foldScope, onToggleTask, onResolveRelativeLink, onOpenLink, onOpenImage, scrollRef, initialSection, preparingEdit }: Props) {
-  useEffect(() => { onMounted?.(); }, [onMounted]);
+export default function MarkdownPreview({ onMounted, content, assetContext, foldScope, onToggleTask, onResolveRelativeLink, onOpenLink, onOpenImage, scrollRef, outlinePosition, preparingEdit }: Props) {
   const { values } = useSettings();
   const { t } = useT();
   const containerRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef({ onToggleTask, onResolveRelativeLink, onOpenLink, onOpenImage });
   actionsRef.current = { onToggleTask, onResolveRelativeLink, onOpenLink, onOpenImage };
-  const { html, frontmatter, outline } = useMemo(() => renderMarkdown(content, assetContext), [content, assetContext]);
+  const { html, frontmatter, outline, trailingLines } = useMemo(
+    () => renderMarkdown(content, assetContext, true), [content, assetContext],
+  );
   // React diffs dangerouslySetInnerHTML by object identity, so a fresh literal
   // would rewrite the container on every unrelated re-render — detaching the
   // embed roots mounted into its placeholders.
@@ -54,12 +52,7 @@ export default function MarkdownPreview({ onMounted, content, assetContext, fold
   // below). Outline jumps use these to reveal headings hidden inside
   // collapsed sections. Rebuilt whenever the rendered html/foldScope changes.
   const unfoldRef = useRef(new Map<Element, () => void>());
-  // Outline highlight: which heading's section crosses the viewport center.
-  // When a mode switch seeded a section, start on it so the first paint
-  // already highlights the right entry.
-  const [activeHeadingId, setActiveHeadingId] = useState<string | null>(() =>
-    initialSection != null && initialSection >= 0 ? outline[initialSection]?.id ?? null : null,
-  );
+  const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
   const [outlineScroll] = useState(createOutlineScroll);
 
   const jumpToHeading = (id: string) => {
@@ -95,7 +88,6 @@ export default function MarkdownPreview({ onMounted, content, assetContext, fold
     }
     const folds = loadFolds(foldScope);
     const unfold = unfoldRef.current;
-    const keyCounter = new FoldKeyCounter();
     const buttons: HeadingFold[] = [];
     const sections: { heading: HTMLElement; body: HTMLElement; host: HTMLElement }[] = [];
 
@@ -104,7 +96,8 @@ export default function MarkdownPreview({ onMounted, content, assetContext, fold
       if (!m) return;
       const heading = el as HTMLElement;
       const level = Number(m[1]);
-      const key = keyCounter.next(level, (heading.textContent ?? "").trim());
+      const key = heading.dataset.foldKey;
+      if (!key) return;
 
       const section: Element[] = [];
       let next = heading.nextElementSibling;
@@ -157,6 +150,10 @@ export default function MarkdownPreview({ onMounted, content, assetContext, fold
     };
   }, [html, foldScope, outlineScroll]);
 
+  // The outgoing editor is still measurable here. Restore after folding and
+  // before the first paint, including the first lazy load of this component.
+  useLayoutEffect(() => onMounted?.(), [onMounted]);
+
   useLayoutEffect(() => {
     const scroller = scrollRef?.current;
     const root = containerRef.current;
@@ -196,7 +193,7 @@ export default function MarkdownPreview({ onMounted, content, assetContext, fold
 
   return (
     <div className="relative h-full">
-      <OutlineCard items={outline} onJump={jumpToHeading} activeId={activeHeadingId} />
+      <OutlineCard items={outline} onJump={jumpToHeading} activeId={activeHeadingId} scrollPosition={outlinePosition} />
       {foldButtons.map(({ key, host, folded, toggle }) => createPortal(
         <Button
           type="button"
@@ -216,14 +213,11 @@ export default function MarkdownPreview({ onMounted, content, assetContext, fold
         key,
       ))}
       <div ref={scrollRef} className="preview-scroll h-full overflow-y-auto">
-        <div
-          className="mx-auto px-[clamp(16px,6%,40px)] pb-48 pt-8"
-          style={{ maxWidth: "var(--content-width)" }}
-        >
+        <div>
           {frontmatter && values.show_frontmatter && (
             <FrontmatterCard data={frontmatter} labels={{ title: t["editor.frontmatter.title"] }} />
           )}
-          <div ref={containerRef} className="markdown-preview" {...htmlProps} />
+          <div ref={containerRef} className="markdown-preview" data-trailing-lines={trailingLines} {...htmlProps} />
         </div>
       </div>
     </div>

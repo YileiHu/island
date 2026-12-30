@@ -150,7 +150,7 @@
 - `NumberInput.tsx` — `NumberInput`
 - `NumericInput.tsx` — `NumericInput`
 - `ObjectInfoDialog.tsx` — `Fact`, `ObjectFacts`, `ObjectFieldGrid`, `ObjectInfoDialog`, `PropertyKind`, `PropertyPath`, `propertyIcon`
-- `ObjectPicker.tsx` — `OBJECT_PICKER_WIDTH`, `ObjectPicker`, `ObjectPickerModal`
+- `ObjectPicker.tsx` — `ObjectPicker`, `ObjectPickerModal`
 - `ObjectReferences.tsx` — `ObjectCard`, `ObjectReferences`
 - `ObjectRelations.tsx` — `ObjectRelations`, `ObjectRelationsPanel`, `RelationAddress`, `RelationDialogs`, `RelationRebuildButton`, `RelationRows`
 - `OpenDocumentBadge.tsx` — `OpenDocumentBadge`
@@ -166,6 +166,7 @@
 - `ScrollFade.tsx` — `ScrollFade`
 - `SearchHighlight.tsx` — `SearchHighlight`
 - `SearchInput.tsx` — `SearchInput`
+- `SearchReceiver.tsx` — `RECEIVER_TILE_FOCUS`, `RECEIVER_WIDTH`, `ReceiverEmpty`, `ReceiverKeys`, `SearchReceiver`
 - `SearchResultRow.tsx` — `SearchResultRow`
 - `SectionAddButton.tsx` — `SectionAddAction`, `SectionAddButton`
 - `SectionCard.tsx` — `SectionCard`
@@ -242,13 +243,14 @@
 - `editorContextActions.tsx` — `editorContextActions`
 - `editorScrollbar.ts` — `editorScrollbar`
 - `embedBlockModel.ts` — `EditorEmbed`, `EmbedBlockRef`, `collectEmbeds`, `embedBlockAt`, `inlineEmbedAt`, `isEmbedOnlyLine`, `isInCode`, `referenceBlocks`, `referenceCommands`, `referenceLine`, `sameEmbed`, `writeReference`
-- `folds.ts` — `FoldKeyCounter`, `loadFolds`, `saveFold`
+- `folds.ts` — `FoldKeyCounter`, `findFrontmatter`, `loadFolds`, `saveFold`
 - `FrontmatterCard.tsx` — `FrontmatterCard`, `FrontmatterCardLabels`
 - `FrontmatterWidget.tsx` — `FrontmatterWidget`
+- `headingFolds.tsx` — `headingFolds`, `protectFoldSelection`, `restoreFolds`, `revealHeading`, `sectionField`
 - `imagePath.ts` — `imagePathFor`
 - `imageSize.ts` — `IMAGE_SIZE_MAX`, `IMAGE_SIZE_MIN`, `ImageSize`, `formatSizeToken`, `imageSizeAttrs`, `parseImageAlt`, `parseSizeToken`, `withSizeInAlt`
 - `insertContent.ts` — `InsertContent`, `InsertDialogKind`, `InsertKind`, `applyInsertContent`, `insertTypes`
-- `InsertModal.tsx` — `InsertModal`
+- `InsertModal.tsx` — `InsertModal`, `normalizeTargetUrl`
 - `livePreview.ts` — `LivePreviewHooks`, `commitEmbedChange`, `livePreview`, `refreshLivePreview`
 - `markdown-plugins.d.ts` — `mark`, `taskLists`
 - `markdown.ts` — `CALLOUT_FAMILIES`, `HeadingOutline`, `IMAGE_EXTS`, `RenderResult`, `renderInlineMarkdown`, `renderMarkdown`, `stripFrontmatter`, `vaultFileUrl`
@@ -256,12 +258,16 @@
 - `MarkdownPreview.tsx` — `MarkdownPreview`
 - `mathModel.ts` — `MathBlockRef`, `mathBlockAt`, `mathBlockRefs`, `mathBlocksField`
 - `mathRender.ts` — `MathBlockWidget`, `MathWidget`
+- `modeScroll.ts` — `ModeAnchor`, `alignPreviewToEditor`, `capturePreviewAnchor`, `placeReadingCaret`, `previewSelection`, `restoreEditorScroll`
 - `NoteEditor.tsx` — `NoteEditor`
 - `OutlineCard.tsx` — `OutlineItem`
 - `outlineScroll.ts` — `createOutlineScroll`, `headingScrollTop`, `viewportCenter`
+- `slashInsert.tsx` — `useSlashInsert`
 - `tableLayout.ts` — `DEFAULT_TABLE_COLUMN_WIDTH`, `MAX_TABLE_COLUMN_WIDTH`, `MIN_TABLE_COLUMN_WIDTH`, `isShortTableCell`, `tableLayoutWidth`
 - `tableModel.ts` — `TableAlignment`, `TableBlockRef`, `TableCell`, `TableCellHit`, `TableModel`, `TableRow`, `TableStyle`, `cellSourceToText`, `cellStartOffset`, `cellTextToSource`, `displayWidth`, `flatTableCells`, `formatDelimiterRow`, `formatTableRow`, `tableBlockAtPosition`, `tableBlockRef`, `tableCellAt`, `tableColumnCount`, `tableColumnWidths`, `tableModelAt`, `unescapeCellText`
 - `taskToggle.ts` — `toggleTaskInSource`
+- `textFormat.ts` — `Paragraph`, `changeParagraph`, `clearFormatting`, `inlineLink`, `markers`, `paragraphType`, `paragraphs`, `prefix`, `replaceText`, `selectedLink`, `wrapInMarkers`, `wrapped`
+- `textToolbar.tsx` — `paragraphOptions`, `textCommands`, `textTarget`
 
 ## `src/components/editor/containers/`
 

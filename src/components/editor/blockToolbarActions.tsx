@@ -18,13 +18,14 @@ import { commitEmbedChange } from "./livePreview";
 export interface ToolbarTarget {
   view: EditorView;
   widget: HTMLElement;
+  text?: import("@codemirror/state").SelectionRange;
   node: HTMLElement;
 }
 
 export interface ToolbarPrompt {
   title: string;
   value: string;
-  write: (value: string) => void;
+  write: (value: string) => void | boolean;
   clear?: () => void;
 }
 

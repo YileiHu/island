@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Blocks, BookMarked, BookOpen, Brain, CalendarRange, Compass, FilePlus, FileQuestion, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, KeyRound, LayoutDashboard, Layers, ListTodo, ListTree, Lock, Mail, MessageSquareText, Music, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, Radio, ShieldCheck, SlidersHorizontal, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
+import { Blocks, BookMarked, BookOpen, Brain, CalendarRange, Compass, FilePlus, FileQuestion, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, KeyRound, LayoutDashboard, Layers, ListTodo, ListTree, Lock, Mail, MessageSquareText, Music, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, Radio, ShieldCheck, SlidersHorizontal, Sparkles, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
 import type { TagColorKey } from "../lib/colors";
 
 export interface ChangelogHighlight {
@@ -21,6 +21,71 @@ export interface ChangelogEntry {
 }
 
 const changelog: ChangelogEntry[] = [
+  {
+    version: "4.3.2",
+    date: "2026-12-30",
+    summary: "阅读与编辑共用同一套纸面排版，写作工具收进统一浮栏：拖选格式、斜杠快速插入、编辑态章节折叠与切换定位；海岸电台扩展到对象、引用和图标选择，默认正文字号调为 16px、行高 1.7。",
+    highlights: [
+      {
+        icon: Type,
+        palette: "teal",
+        title: "统一阅读与编辑的排版",
+        description: "阅读与编辑共用同一套正文列、标题字号、列表、引用与提示卡样式，切回编辑时所见即所得。",
+        items: [
+          "两种模式共用正文列、空行、页边距与标题排版，编辑态标题与阅读标题同字号、同字重。",
+          "列表编号、引用边线和分隔线在编辑态按语法树显示，光标进入标记时恢复源码。",
+          "代码语言角标、表格换行规则、行内样式与提示卡类型图标在阅读与编辑保持一致。",
+          "默认正文字号改为 16px、行高改为 1.7；已保存的外观设置保持原值。",
+        ],
+      },
+      {
+        icon: Sparkles,
+        palette: "gold",
+        title: "收拢文字格式与快速插入",
+        description: "拖选文字后浮出格式栏，空行输入 / 打开快速插入，文字与块操作收进同一个浮栏。",
+        items: [
+          "拖选浮出格式栏：加粗、斜体、删除线、高亮、行内代码、行内公式、链接与清除格式；Ctrl/Cmd+B、Ctrl/Cmd+I 与浮栏共用命令，格式叠加可一次撤销。",
+          "链接支持就地修改地址与移除，未选中文字时点击链接直接编辑。",
+          "空行输入 / 或 ／ 打开快速插入，可过滤正文样式、标题、列表、任务、分割线、引用与对象引用，↑↓ 选择、Enter 插入、Esc 关闭；配置类操作确认后才替换查询，一次撤销。",
+          "浮栏与块浮栏共用定位、溢出、吸附与键盘焦点，拖选时自动收起。",
+        ],
+      },
+      {
+        icon: ListTree,
+        palette: "violet",
+        title: "编辑态也能折叠章节",
+        description: "阅读里的标题折叠在编辑态同样可用，切换阅读与编辑时按源码行对齐中线，保持当前段落。",
+        items: [
+          "编辑态按顶层章节折叠正文，折叠状态与阅读视图共用同一份记录，大纲跳转先展开祖先章节。",
+          "阅读与编辑切换按源码行范围对齐中线、首尾贴边；阅读选区按块内文本定位，无法映射时回到可见正文。",
+          "切换前保留原画面，等折叠完成或编辑器实测后再显示；图片加载时短暂校正，用户操作即停止。",
+          "独立标签的纸面按正文宽度绘制，内嵌手帐沿用原底纸；大纲在两种视图共用滚动位置。",
+        ],
+      },
+      {
+        icon: Radio,
+        palette: "blue",
+        title: "把海岸电台扩展到所有选择器",
+        description: "全局搜索、对象引用插入、对象选择与收藏集图标选择共用同一台海岸电台：表针、纸带、信号灯与键帽页脚。",
+        items: [
+          "共用 SearchReceiver、ReceiverKeys、ReceiverEmpty 与 useSearchNavigation，分类用 NavItem，正文窄于 600px 时用分组选择器。",
+          "图标选择改为电台纸带上的网格，方向键按列数移动，唯一匹配时 Enter 直接选中，选中后焦点回到输入框。",
+          "页脚按用途显示键帽：↑↓ 选择、Enter 确认、Tab 切换分类、> 执行操作、Esc 关闭。",
+          "白板绑定与关系选择沿用同一电台外观，库内筛选仍在工具栏搜索框。",
+        ],
+      },
+    ],
+    changes: [
+      "默认正文字号 14.5 改为 16，行高 1.8 改为 1.7；已保存的外观设置不受影响。",
+      "编辑态标题与阅读共用 index.css 的标题字号与行高：H1–H6 依次为 1.875、1.5、1.25、1.125、1.0625、1em，H3–H6 字重 600、行高 1.42。",
+      "新增文字格式命令与浮栏（textFormat.ts、textToolbar.tsx），Ctrl/Cmd+B、Ctrl/Cmd+I 与浮栏共用同一命令。",
+      "新增斜杠快速插入（slashInsert.tsx），空行输入 / 或 ／ 触发，支持过滤、方向键选择、Enter 插入与 Esc 关闭。",
+      "新增 modeScroll.ts 统一阅读与编辑的切换定位，切换前保留原画面，等折叠完成或编辑器实测后再显示。",
+      "编辑态支持顶层章节折叠（headingFolds.tsx），与阅读视图共用 ui_md_folds 折叠记录；大纲跳转先展开祖先。",
+      "新增共享 SearchReceiver（含 ReceiverKeys、ReceiverEmpty）并扩展 useSearchNavigation，全局搜索、对象选择、引用插入与收藏集图标选择共用。",
+      "大纲两处挂载共用滚动位置，侧边距下限调为 24px；正文纸面按正文宽度绘制并计入装订边距。",
+    ],
+  },
   {
     version: "4.3.1",
     date: "2026-12-30",

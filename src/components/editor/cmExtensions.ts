@@ -1,5 +1,6 @@
 import { draggedObject, parseObjectUri, type ObjectTarget } from "../../lib/objectLinks";
-import { Compartment, EditorSelection, EditorState, Extension, Prec } from "@codemirror/state";
+import { Compartment, EditorState, Extension, Prec } from "@codemirror/state";
+import { wrapInMarkers } from "./textFormat";
 import { EditorView, dropCursor, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
 import { HighlightStyle, bracketMatching, indentUnit, syntaxHighlighting } from "@codemirror/language";
@@ -31,15 +32,8 @@ const editorTheme = EditorView.theme({
     overflowX: "hidden",
     fontFamily: "inherit",
     lineHeight: "var(--content-line-height)",
-    // The reading view's scroller reserves the same gutter, so the text
-    // measure doesn't change when a scrollbar appears or disappears.
-    scrollbarGutter: "stable",
   },
   ".cm-content": {
-    maxWidth: "var(--content-width)",
-    margin: "0 auto",
-    // Match MarkdownPreview's responsive inset so both modes wrap identically.
-    padding: "32px clamp(16px, 6%, 40px) 192px",
     lineBreak: "strict",
     caretColor: "var(--accent)",
     // Same body colour as the reading view: theme palette when md_colors_fixed
@@ -54,22 +48,6 @@ const editorTheme = EditorView.theme({
     overflowWrap: "break-word",
   },
   ".cm-line": { padding: "0" },
-  // Heading lines mirror the reading view (.markdown-preview h1..h6):
-  // line-height 1.35 and 1.25em/0.4em vertical margins relative to each
-  // level's own font size. Padding instead of margin so CodeMirror's line
-  // height measurement (getBoundingClientRect) includes the spacing.
-  ".cm-line.cm-md-heading": { lineHeight: "1.35" },
-  ".cm-line.cm-md-heading-1": { paddingTop: "2.375em", paddingBottom: "0.76em" },
-  ".cm-line.cm-md-heading-2": { paddingTop: "1.9em", paddingBottom: "0.608em" },
-  ".cm-line.cm-md-heading-3": { paddingTop: "1.575em", paddingBottom: "0.504em" },
-  ".cm-line.cm-md-heading-4": { paddingTop: "1.4em", paddingBottom: "0.448em" },
-  ".cm-line.cm-md-heading-5": { paddingTop: "1.3em", paddingBottom: "0.416em" },
-  ".cm-line.cm-md-heading-6": { paddingTop: "1.25em", paddingBottom: "0.4em" },
-  // The reading view drops the first element's top margin; do the same here.
-  ".cm-content > .cm-line:first-child": { paddingTop: "0" },
-  // Adjacent headings: the reading view's margins collapse so the gap equals
-  // the next heading's top margin only — don't add the previous bottom padding.
-  ".cm-line.cm-md-heading:has(+ .cm-line.cm-md-heading)": { paddingBottom: "0" },
   // No line numbers (Obsidian default) — keep gutter chrome invisible anyway
   ".cm-gutters": {
     backgroundColor: "transparent",
@@ -125,15 +103,9 @@ const editorTheme = EditorView.theme({
   ".cm-panel.cm-search input[type=checkbox]": { accentColor: "var(--accent)" },
 });
 
-// Heading/bold colors follow the Obsidian extended palette (see --md-* vars
-// in index.css) so the editor matches the reading view
+// Heading metrics live on the line itself in index.css so inline formatting
+// inherits the same size and weight as the reading view.
 const highlightStyle = HighlightStyle.define([
-  { tag: t.heading1, fontSize: "1.9em", fontWeight: "700", color: "var(--md-h1)" },
-  { tag: t.heading2, fontSize: "1.52em", fontWeight: "700", color: "var(--md-h2)" },
-  { tag: t.heading3, fontSize: "1.26em", fontWeight: "600", color: "var(--md-h3)" },
-  { tag: t.heading4, fontSize: "1.12em", fontWeight: "600", color: "var(--md-h4)" },
-  { tag: t.heading5, fontSize: "1.04em", fontWeight: "600", color: "var(--md-h5)" },
-  { tag: t.heading6, fontWeight: "600", color: "var(--md-h6)" },
   // One rule per construct — a later matching rule REPLACES an earlier one
   // entirely (no per-property merge), so splitting color/weight across two
   // rules drops the color
@@ -159,34 +131,6 @@ const highlightStyle = HighlightStyle.define([
   { tag: t.propertyName, color: "var(--md-code-property)" },
   { tag: t.operator, color: "rgb(var(--c-tertiary))" },
 ]);
-
-// Toggle wrap selection in emphasis markers; plain Ctrl+B/Ctrl+I would only
-// ever add layers, Obsidian toggles them off when already wrapped
-function wrapInMarkers(marker: string) {
-  return (view: EditorView): boolean => {
-    const tr = view.state.changeByRange((range) => {
-      const before = view.state.sliceDoc(Math.max(0, range.from - marker.length), range.from);
-      const after = view.state.sliceDoc(range.to, Math.min(view.state.doc.length, range.to + marker.length));
-      if (before === marker && after === marker) {
-        return {
-          changes: [
-            { from: range.from - marker.length, to: range.from, insert: "" },
-            { from: range.to, to: range.to + marker.length, insert: "" },
-          ],
-          range: EditorSelection.range(range.from - marker.length, range.to - marker.length),
-        };
-      }
-      const inner = view.state.sliceDoc(range.from, range.to);
-      const insert = marker + inner + marker;
-      return {
-        changes: { from: range.from, to: range.to, insert },
-        range: EditorSelection.range(range.from + marker.length, range.from + marker.length + inner.length),
-      };
-    });
-    view.dispatch(tr, { scrollIntoView: true });
-    return true;
-  };
-}
 
 // Undo/redo while a table container is open: the editor's own caret sits on
 // hidden source inside the replaced block, so the default command scrolls the

@@ -30,6 +30,8 @@ import {
   type BlockPreviewContext, type BlockWidgetLabels,
 } from "./blockRender";
 import { MathBlockWidget, MathWidget } from "./mathRender";
+import { inlineLink } from "./textFormat";
+import { findFrontmatter } from "./folds";
 import { mathBlockRefs, mathBlocksField } from "./mathModel";
 import { tableBlockRef } from "./tableModel";
 import { BLOCK_CAPTION_ESTIMATED_HEIGHT, blockLayoutAfter, blockLayoutPayload, renderBlockPresentation, type BlockPresentation } from "./blockLayout";
@@ -54,14 +56,15 @@ export interface LivePreviewHooks {
   blockLabels?: () => BlockWidgetLabels;
   // Returns labels when the edit view should render the frontmatter card,
   // null when the `show_frontmatter` setting is off or for sub-editors.
+  noteTools?: boolean;
   frontmatterCardLabels?: () => FrontmatterCardLabels | null;
   onToggleTask?: (taskIndex: number) => void;
   onSave?: () => void;
   renderInline?: (source: string) => string;
 }
 
-// Nodes whose marker text hides while the selection is outside their parent
-// construct (note: heading marks are "HeaderMark" in @lezer/markdown; ListMark
+// Nodes whose marker text hides outside the marker itself.
+// Heading marks are "HeaderMark" in @lezer/markdown; ListMark
 // is handled separately, along with quote and horizontal-rule markers)
 const HIDDEN_MARK_NODES = new Set([
   "HeaderMark", "EmphasisMark", "StrongEmphasisMark", "StrikethroughMark",
@@ -332,6 +335,14 @@ function selectionIntersects(state: EditorState, from: number, to: number): bool
   return false;
 }
 
+// Touching the outside edge of a delimiter or selecting only the styled
+// words should not reflow the paragraph. Arrowing into the marker reveals it.
+function editingPair(state: EditorState, from: number, to: number, width: number) {
+  const touches = (pos: number, empty: boolean) => pos > from && pos < to &&
+    (empty ? pos <= from + width || pos >= to - width : pos < from + width || pos > to - width);
+  return state.selection.ranges.some(r => touches(r.from, r.empty) || touches(r.to, r.empty));
+}
+
 class ReferenceWidget extends WidgetType {
   constructor(readonly source: string, readonly start?: number) { super(); }
   eq(other: ReferenceWidget) { return this.source === other.source && (this.start == null) === (other.start == null); }
@@ -379,13 +390,6 @@ const BLOCK_BOUNDARY_NODES = new Set([
 // Edits inside code never change surrounding decorations; keep them local.
 const CODE_BLOCK_NODES = new Set(["FencedCode", "CodeBlock", "HTMLBlock"]);
 
-function findFrontmatter(state: EditorState): BuildWindow | null {
-  if (state.doc.line(1).text.trim() !== "---") return null;
-  for (let n = 2; n <= state.doc.lines; n++) {
-    if (state.doc.line(n).text.trim() === "---") return { fromLine: 1, toLine: n };
-  }
-  return null;
-}
 
 function lineWindowForRange(state: EditorState, from: number, to: number): BuildWindow {
   const length = state.doc.length;
@@ -763,7 +767,7 @@ function collectRegexDecorations(
     for (let m = re.exec(line.text); m; m = re.exec(line.text)) {
       const from = line.from + m.index;
       const to = from + m[0].length;
-      if (selectionIntersects(state, from, to)) continue;
+      if (!m[0].startsWith("==") && selectionIntersects(state, from, to)) continue;
       if (isInCode(state, from)) continue;
       apply(m, from, to);
     }
@@ -771,8 +775,13 @@ function collectRegexDecorations(
 
   // ==highlight==
   tryAdd(/==[^=\n]+==/g, (_m, from, to) => {
-    if (!builder.markReplace(ranges, from, from + 2, { class: "cm-md-hidden" })) return;
-    builder.markReplace(ranges, to - 2, to, { class: "cm-md-hidden" });
+    if (editingPair(state, from, to, 2)) {
+      const mark = Decoration.mark({ class: "cm-md-syntax" });
+      ranges.push(mark.range(from, from + 2), mark.range(to - 2, to));
+    } else {
+      if (!builder.markReplace(ranges, from, from + 2, { class: "cm-md-hidden" })) return;
+      builder.markReplace(ranges, to - 2, to, { class: "cm-md-hidden" });
+    }
     ranges.push(Decoration.mark({ class: "cm-md-highlight" }).range(from + 2, to - 2));
   });
 
@@ -796,6 +805,9 @@ function collectRegexDecorations(
     ranges.push(Decoration.mark({ class: "cm-md-tag" }).range(tagStart, tagStart + m[0].trimStart().length));
   });
 }
+
+// Mark real source gaps, never CM's placeholder <br> after a hidden marker.
+const blankLine = Decoration.line({ attributes: { "data-md-blank": "" } });
 
 // ---- Decoration computation ----
 
@@ -904,8 +916,7 @@ function buildDecorations(
         }
       }
 
-      // Heading lines carry a level class so the editor's vertical rhythm can
-      // match the reading view (line-height + padding, see cmExtensions).
+      // Heading levels share their typography with the preview in index.css.
       if (node.name.startsWith("ATXHeading") || node.name.startsWith("SetextHeading")) {
         const line = state.doc.lineAt(node.from);
         if (line.number >= windowFromLine && line.number <= windowToLine) {
@@ -954,7 +965,7 @@ function buildDecorations(
         const list = item?.parent;
         const gap = /^[ \t]*/.exec(state.sliceDoc(node.to, line.to))?.[0].length ?? 0;
         const end = node.to + gap;
-        if (selectionIntersects(state, line.from, listLines.get(line.number)?.editableEnd ?? end)) return false;
+        if (state.selection.ranges.some(r => r.from < (listLines.get(line.number)?.editableEnd ?? end) && r.to >= line.from)) return false;
         const task = item?.getChild("Task");
         const ordered = list?.name === "OrderedList";
         if (task) {
@@ -981,7 +992,7 @@ function buildDecorations(
           ranges.push(Decoration.line({ class: "cm-md-todo-done" }).range(line.from));
         }
         const gap = /^[ \t]*/.exec(state.sliceDoc(node.to, line.to))?.[0].length ?? 0;
-        if (selectionIntersects(state, listLines.has(line.number) ? line.from : node.from, node.to + gap)) return false;
+        if (state.selection.ranges.some(r => r.from < node.to + gap && r.to >= (listLines.has(line.number) ? line.from : node.from))) return false;
         builder.markReplace(ranges, node.from, node.to + gap, {
           widget: new CheckboxWidget(checked, node.from),
           block: false,
@@ -995,7 +1006,9 @@ function buildDecorations(
         const quote = node.name === "QuoteMark";
         const to = quote && state.sliceDoc(node.to, Math.min(line.to, node.to + 1)) === " "
           ? node.to + 1 : node.to;
-        if (!selectionIntersects(state, node.from, to) && builder.markReplace(ranges, node.from, to, {})) {
+        const editing = quote ? state.selection.ranges.some(r => r.from < to && r.to >= node.from)
+          : selectionIntersects(state, node.from, to);
+        if (!editing && builder.markReplace(ranges, node.from, to, {})) {
           if (!quote) ranges.push(Decoration.line({ class: "cm-md-divider" }).range(line.from));
         }
         return false;
@@ -1005,15 +1018,15 @@ function buildDecorations(
       // as a styled, Ctrl+clickable link (Obsidian live preview behavior)
       if (node.name === "Link") {
         if (node.from < windowFrom || node.to > windowTo) return false;
-        if (selectionIntersects(state, node.from, node.to)) return true;
-        const text = state.doc.sliceString(node.from, node.to);
-        const m = /^\[((?:\\.|[^\]\\])*)\]\(((?:<[^>]*>|[^\s"'()]|\([^)]*\))+)/.exec(text);
-        if (m) {
-          const labelFrom = node.from + 1;
-          const labelTo = labelFrom + m[1].length;
-          const url = m[2].replace(/^<|>$/g, "");
-          builder.markReplace(ranges, node.from, labelFrom, { class: "cm-md-hidden" });
-          builder.markReplace(ranges, labelTo, node.to, { class: "cm-md-hidden" });
+        if (!hooks.noteTools && selectionIntersects(state, node.from, node.to)) return true;
+        const link = inlineLink(state, node.from, node.to);
+        if (link) {
+          const { labelFrom, labelTo, url } = link;
+          if (state.selection.ranges.some(r =>
+            (r.head > labelTo && r.head < node.to) || (r.anchor > labelTo && r.anchor < node.to)
+          )) return false;
+          builder.markReplace(ranges, node.from, labelFrom, { class: "cm-md-hidden", linkBoundary: hooks.noteTools });
+          builder.markReplace(ranges, labelTo, node.to, { class: "cm-md-hidden", linkBoundary: hooks.noteTools });
           ranges.push(Decoration.mark({
             class: "cm-md-link",
             attributes: { "data-url": url, "data-tooltip": url },
@@ -1136,15 +1149,22 @@ function buildDecorations(
           const after = state.doc.sliceString(parent.to, Math.min(state.doc.length, parent.to + 1));
           if (head.startsWith("[[") || (before === "[" && after === "]")) return false;
         }
-        // Reveal at construct granularity: the mark stays visible only
-        // while the selection overlaps its parent construct (the whole
-        // emphasis/link/heading, not just the mark itself)
-        if (selectionIntersects(state, parent?.from ?? node.from, parent?.to ?? node.to)) return false;
-        // Heading marks swallow the following space too — otherwise the
-        // text stays indented by one space once "##" is hidden
         let to = node.to;
-        if (node.name === "HeaderMark" && state.doc.sliceString(to, to + 1) === " ") to += 1;
-        builder.markReplace(ranges, node.from, to, { class: "cm-md-hidden" });
+        const prefix = node.name === "HeaderMark" && parent?.name.startsWith("ATX") && parent.from === node.from;
+        if (prefix) {
+          const line = state.doc.lineAt(to);
+          to += /^[ \t]*/.exec(state.sliceDoc(to, line.to))![0].length;
+        }
+        const editing = prefix
+          ? state.selection.ranges.some(r => r.from < to && r.to >= node.from)
+          : parent && !["HeaderMark", "LinkMark"].includes(node.name)
+            ? editingPair(state, parent.from, parent.to, to - node.from)
+            : selectionIntersects(state, node.from, to);
+        if (editing) {
+          ranges.push(Decoration.mark({ class: prefix && hooks.noteTools ? "cm-md-syntax cm-md-heading-prefix" : "cm-md-syntax" }).range(node.from, to));
+        } else {
+          builder.markReplace(ranges, node.from, to, { class: "cm-md-hidden" });
+        }
         return false;
       }
       return true;
@@ -1161,7 +1181,7 @@ function buildDecorations(
   for (const [n, { depth, indentEnd, editableEnd }] of listLines) {
     const line = state.doc.line(n);
     if (editRange && line.from <= editRange.to && line.to >= editRange.from) continue;
-    if (editableEnd > line.from && selectionIntersects(state, line.from, editableEnd)) continue;
+    if (editableEnd > line.from && state.selection.ranges.some(r => r.from < editableEnd && r.to >= line.from)) continue;
     ranges.push(Decoration.line({
       class: "cm-md-list-line",
       attributes: { style: `--md-list-depth: ${depth};${listMarkerVars(depth)}` },
@@ -1206,6 +1226,10 @@ function buildDecorations(
     const line = state.doc.line(n);
     if (editRange && line.from <= editRange.to && line.to >= editRange.from) {
       embedLines.push({ lineNo: n, embeds: [], embedOnly: false, edited: true });
+      continue;
+    }
+    if (!line.text.trim()) {
+      ranges.push(blankLine.range(line.from));
       continue;
     }
     const embeds = lineEmbeds(line);
@@ -1314,16 +1338,44 @@ function parseViewportOnDemand() {
 }
 
 export function livePreview(hooks: LivePreviewHooks) {
+  let composing = false;
+  let compositionLine = 0;
+  let refreshAll = false;
+  const finishComposition = StateEffect.define<null>();
+  const composition = EditorView.domEventObservers({
+    compositionstart(_event, view) {
+      composing = true;
+      compositionLine = view.state.doc.lineAt(view.state.selection.main.head).number;
+    },
+    compositionend(_event, view) {
+      composing = false;
+      requestAnimationFrame(() => {
+        if (composing || !view.dom.isConnected) return;
+        const moved = view.state.doc.lineAt(view.state.selection.main.head).number !== compositionLine;
+        view.dispatch({ effects: (refreshAll || moved ? refreshLivePreview : finishComposition).of(null) });
+        refreshAll = false;
+      });
+    },
+  });
   const decorationsField = StateField.define<DecorationSet>({
     create: (state) => buildDecorations(state, hooks),
     update: (deco, tr) => {
+      // The IME owns its live DOM range until conversion finishes.
+      if (composing) {
+        // Ordinary IME conversion only invalidates the caret's line. Reuse
+        // the normal incremental window instead of reparsing a long note.
+        refreshAll ||= tr.docChanged
+          ? tr.startState.doc.lines !== tr.newDoc.lines || needsFullRebuild(tr.startState, tr)
+          : syntaxTree(tr.startState) !== syntaxTree(tr.state) || tr.effects.some(e => e.is(refreshLivePreview));
+        return tr.docChanged ? deco.map(tr.changes) : deco;
+      }
       // The language parser feeds a transaction when its tree advances; that
       // transaction has no doc/selection change but new regions of the note
       // must get their live-preview decorations.
       const treeChanged = !tr.docChanged
         && syntaxTree(tr.startState) !== syntaxTree(tr.state);
       const actionEffects = tr.effects.some(
-        (effect) => effect.is(setBlockSession) || effect.is(toggleCodeFold),
+        (effect) => effect.is(setBlockSession) || effect.is(toggleCodeFold) || effect.is(finishComposition),
       );
       const refresh = tr.effects.some((effect) => effect.is(refreshLivePreview));
       if (!tr.docChanged && !tr.selection && !treeChanged && !actionEffects && !refresh) {
@@ -1365,7 +1417,7 @@ export function livePreview(hooks: LivePreviewHooks) {
     provide: (field) => EditorView.decorations.from(field),
   });
 
-  // Rendered blocks are atomic: keyboard/pointer movement skips over them
+  // Rendered blocks and hidden link syntax are atomic: movement skips over them
   // instead of letting the caret land inside hidden source text. Source
   // editing removes the replacement, so the block stops being atomic.
   let atomicSource: DecorationSet | null = null;
@@ -1377,7 +1429,7 @@ export function livePreview(hooks: LivePreviewHooks) {
       const ranges: Range<Decoration>[] = [];
       deco.between(0, view.state.doc.length, (from, to, value) => {
         const spec = value.spec;
-        if (from < to && spec?.block && spec.widget) {
+        if (from < to && ((spec?.block && spec.widget) || spec?.linkBoundary)) {
           ranges.push(value.range(from, to));
         }
       });
@@ -1393,9 +1445,28 @@ export function livePreview(hooks: LivePreviewHooks) {
     codeFoldField,
     mathBlocksField,
     decorationsField,
+    composition,
     cancelTableResizeOnChange,
     parseViewportOnDemand(),
     atomicRanges,
+    // CM expands Backspace/Delete across an entire atomic range. Reveal
+    // the destination before letting a single key remove a hidden suffix.
+    EditorState.transactionFilter.of(tr => {
+      if (!hooks.noteTools || !tr.docChanged || !tr.isUserEvent("delete")
+        || !tr.startState.selection.main.empty) return tr;
+      const deco = tr.startState.field(decorationsField);
+      let source: number | undefined;
+      tr.changes.iterChangedRanges((from, to) => {
+        deco.between(from, to, (a, b, value) => {
+          if (value.spec.linkBoundary && from === a && b === to) {
+            const node = syntaxTree(tr.startState).resolveInner(a, 1);
+            const link = node.name === "Link" ? node : node.parent;
+            if (link?.name === "Link") source = inlineLink(tr.startState, link.from, link.to)?.urlFrom;
+          }
+        });
+      });
+      return source == null ? tr : { selection: { anchor: source } };
+    }),
     EditorView.domEventHandlers({
       click: (event) => {
         const target = event.target as HTMLElement | null;

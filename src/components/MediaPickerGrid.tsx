@@ -8,6 +8,7 @@ import type { MediaSummary } from "../shared/models";
 import AudioCover from "./AudioCover";
 import type { MenuItem } from "./ContextMenu";
 import FloatingTooltip from "./FloatingTooltip";
+import { RECEIVER_TILE_FOCUS } from "./SearchReceiver";
 
 interface Props {
   items: MediaSummary[];
@@ -81,7 +82,7 @@ function MediaTile({ item, index, id, active, onSelect, menu, drag }: TileProps)
   const src = media ? thumbnail(media.token, asset, 256) : undefined;
   return <div ref={setHost} id={id} role="option" aria-selected={active} aria-label={item.title + " · " + detail}
     className={`image-tile relative min-h-0 min-w-0 !aspect-auto cursor-pointer overflow-hidden select-none hover:!border-strong ${
-      active ? "outline outline-2 outline-offset-1 outline-accent" : ""}`}
+      active ? RECEIVER_TILE_FOCUS : ""}`}
     draggable={!!onDragStart} onDragStart={event => { dismiss(); onDragStart?.(event); }}
     onMouseEnter={event => { if (!event.buttons) setHover(true); }} onMouseLeave={dismiss} onMouseDown={dismiss}
     onContextMenu={event => {

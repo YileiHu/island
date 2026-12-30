@@ -1,5 +1,4 @@
-/* A receiver only in global search. Reference pickers share the query
-   machinery, but keep the plain dialog and their own keyboard legend. */
+/* Global search and categorized pickers share the same receiver. */
 .panel {
   container-type: inline-size;
   /* Keep the roller ends and the case shadows inside Modal's scrollport. */
@@ -47,6 +46,8 @@
 
 .stations h2 { height: 22px; }
 .stations [data-nav-item] { padding-block: 5px; }
+/* Keep the single library group near "All" when choosing reference materials. */
+.stations:has(> [role="group"]:only-of-type) { align-content: start; gap: 12px; }
 .panel .roll { position: relative; background: transparent; }
 
 @media (forced-colors: none) {
