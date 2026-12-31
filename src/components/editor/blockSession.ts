@@ -1,12 +1,13 @@
-import { Facet, type ChangeSet, type EditorState } from "@codemirror/state";
+import { Facet, type ChangeSet, type EditorState, type Extension } from "@codemirror/state";
 import { isolateHistory } from "@codemirror/commands";
+import { cellSourceOffset, cellSourceToText } from "../../lib/markdownTable";
 import type { EditorView } from "@codemirror/view";
 import {
-  blockSession, createBlockSession, setBlockSession, setFocusedBlock,
+  blockSession, containerSession, createBlockSession, setBlockSession, setFocusedBlock,
   type BlockSession, type BlockSessionInit,
 } from "./blockState";
 import {
-  codeBlockAt, mathBlockRefAt, tableBlockAt,
+  calloutBlockAt, codeBlockAt, mathBlockRefAt, tableBlockAt,
   type CalloutBlockRef, type CodeBlockRef,
 } from "./blockModel";
 import type { MathBlockRef } from "./mathModel";
@@ -21,8 +22,15 @@ import {
 } from "./tableModel";
 import { prefixCalloutBody, stripCalloutBody } from "./callouts";
 
-export const calloutEditor = Facet.define<(view: EditorView, from: number) => void,
-  ((view: EditorView, from: number) => void) | undefined>({
+interface CalloutEditorOptions {
+  titleLabel: string;
+  bodyLabel: string;
+  extensions: (save: () => void) => Extension;
+}
+
+// Only the document view supplies this facet. A callout body cannot open
+// another callout editor, including for nested blocks in existing files.
+export const calloutEditor = Facet.define<CalloutEditorOptions, CalloutEditorOptions | undefined>({
   combine: (values) => values[0],
 });
 
@@ -55,6 +63,17 @@ export function commitActiveBlock(
   return activeEditors.get(view)?.commit(focusView, preserveSelection) ?? false;
 }
 
+// A toolbar or context menu may address a different card without moving
+// focus first. Only the old card can change size during this commit.
+export function commitBeforeBlock(view: EditorView, from: number): number | null {
+  const active = containerSession(view.state);
+  if (!active || active.from === from) return from;
+  const length = view.state.doc.length;
+  commitActiveBlock(view, false, true);
+  if (containerSession(view.state)) return null;
+  return active.to < from ? from + view.state.doc.length - length : from;
+}
+
 export function caretOutsideBlock(state: EditorState, from: number, to: number): number {
   const boundedTo = Math.max(0, Math.min(to, state.doc.length));
   const line = state.doc.lineAt(boundedTo);
@@ -84,17 +103,18 @@ export function beginBlockSession(
   init: BlockSessionInit,
   anchor = init.anchor,
 ): BlockSession | null {
-  if (init.kind === "callout" && init.mode === "container") {
-    view.state.facet(calloutEditor)?.(view, init.from);
-    return null;
-  }
+  if (init.kind === "callout" && init.mode === "container" && !view.state.facet(calloutEditor)) return null;
+  const from = commitBeforeBlock(view, init.from);
+  if (from == null) return null;
+  const delta = from - init.from;
   const session = createBlockSession({
     ...init,
-    restore: init.restore ?? caretOutsideBlock(view.state, init.from, init.to),
+    from, to: init.to + delta, anchor: init.anchor + delta,
+    restore: init.restore ?? caretOutsideBlock(view.state, from, init.to + delta),
   });
   view.dispatch({
     effects: [setBlockSession.of(session), setFocusedBlock.of(null)],
-    selection: { anchor },
+    selection: { anchor: anchor + delta },
   });
   return session;
 }
@@ -116,7 +136,7 @@ export function activateBlockFromDom(
   resolve: (state: EditorState, pos: number) => { init: BlockSessionInit; anchor: number } | null,
 ): boolean {
   if (activeEditors.has(view)) commitActiveBlock(view, false, true);
-  if (!root.isConnected) return false;
+  if (!root.isConnected || activeEditors.has(view)) return false;
   let pos: number;
   try {
     pos = view.posAtDOM(root, 0);
@@ -216,15 +236,25 @@ export function writeTableCell(
     endBlockSession(view, focusView);
     return false;
   }
-  const cell = ref.model.rows[active.row]?.cells[active.col];
+  const row = ref.model.rows[active.row];
+  const cell = row?.cells[active.col];
   if (!cell) {
     endBlockSession(view, focusView);
     return false;
   }
-  const insert = cellTextToSource(text);
-  const changed = text !== cell.text;
+  // Keep the exact spelling of existing breaks (including <br />) on a visit.
+  const changed = text !== cellSourceToText(cell.text);
   const specs: { from: number; to?: number; insert: string }[] = [];
-  if (changed) specs.push({ from: cell.from, to: cell.to, insert });
+  if (changed) {
+    let insert = cellTextToSource(text);
+    if (cell.missingBefore != null) {
+      const lastPipe = row.pipes[row.pipes.length - 1];
+      const trailingPipe = lastPipe != null && !view.state.sliceDoc(lastPipe + 1, row.lineTo).trim();
+      insert = (trailingPipe ? " " : " | ") + " | ".repeat(cell.missingBefore) + insert
+        + (trailingPipe || ref.model.style.outerPipes ? " |" : "");
+    }
+    specs.push({ from: cell.from, to: cell.to, insert });
+  }
   // Appended alongside the cell write so the widget sees one transaction:
   // a separate row-insert dispatch would detach the widget mid-commit
   let appendPos: number | null = null;
@@ -239,7 +269,9 @@ export function writeTableCell(
         ref.model.style,
         ref.model.style.padded ? tableColumnWidths(ref.model) : undefined,
       );
-      appendOffset = 1 + cellStartOffset(appendedRow, 0);
+      // Count back from the end. A missing last cell and the new row can
+      // both be inserted at lineTo in this same transaction.
+      appendOffset = cellStartOffset(appendedRow, 0) - appendedRow.length;
       specs.push({ from: appendPos, insert: "\n" + appendedRow });
     }
   }
@@ -256,16 +288,17 @@ export function writeTableCell(
     // Appended row: the first cell starts after the newline and the row's own
     // prefix (outer pipe / padding), so measure it instead of assuming "| ".
     const anchor = appendPos != null
-      ? mapPos(appendPos, -1) + appendOffset
-      : mapPos(nextCell?.from ?? cell.from, 1) + nextOffset;
+      ? mapPos(appendPos, 1) + appendOffset
+      : nextCell ? mapPos(nextCell.from, 1) + cellSourceOffset(view.state.sliceDoc(nextCell.from, nextCell.to), nextOffset)
+      : mapPos(cell.from, 1);
     const session = createBlockSession({
       kind: "table",
       mode: "container",
       from: mapPos(ref.model.replaceFrom, -1),
       to: mapPos(ref.model.replaceTo, 1),
       anchor,
-      restore: blockSession(view.state)?.restore
-        ?? caretOutsideBlock(view.state, ref.model.replaceFrom, ref.model.replaceTo),
+      restore: mapPos(blockSession(view.state)?.restore
+        ?? caretOutsideBlock(view.state, ref.model.replaceFrom, ref.model.replaceTo), 1),
       target: { kind: "table", row: next.row, col: next.col, offset: nextOffset },
     });
     view.dispatch({
@@ -333,7 +366,12 @@ export function writeMathBody(
   return true;
 }
 
-export function writeCallout(view: EditorView, ref: CalloutBlockRef, type: string, title: string, body: string): boolean {
+export function writeCallout(
+  view: EditorView, root: HTMLElement, title: string, body: string, focusView: boolean, preserveSelection: boolean,
+): boolean {
+  const pos = domPos(view, root);
+  const ref = pos == null ? null : calloutBlockAt(view.state, pos);
+  if (!ref) return false;
   const firstLine = view.state.doc.lineAt(ref.from);
   const bodyFrom = firstLine.to;
   const bodyEnd = ref.layout?.contentEnd ?? ref.replaceTo;
@@ -345,7 +383,6 @@ export function writeCallout(view: EditorView, ref: CalloutBlockRef, type: strin
   const titleChanged = normalizedTitle !== ref.title;
   const bodyChanged = normalizedBody !== stripCalloutBody(bodySource);
   const changes: { from: number; to: number; insert: string }[] = [];
-  if (type !== ref.rawType) changes.push({ from: ref.typeFrom, to: ref.typeTo, insert: type });
   if (titleChanged) {
     const separator = normalizedTitle && !/\s/.test(view.state.sliceDoc(ref.titleFrom - 1, ref.titleFrom)) ? " " : "";
     changes.push({ from: ref.titleFrom, to: firstLine.to, insert: separator + normalizedTitle });
@@ -358,20 +395,21 @@ export function writeCallout(view: EditorView, ref: CalloutBlockRef, type: strin
       insert: prefixed === "" ? "" : "\n" + prefixed,
     });
   }
+  if (!changes.length) {
+    closeUnchangedSession(view, focusView);
+    return false;
+  }
   const changeSet = view.state.changes(changes);
-  const originalDoc = view.state.doc;
-  const caret = view.state.selection.main.head;
   view.dispatch({
     changes: changeSet,
-    effects: setFocusedBlock.of({
-      kind: "callout",
-      from: changeSet.mapPos(ref.replaceFrom, -1),
-      to: changeSet.mapPos(ref.replaceTo, 1),
-      caret: changeSet.mapPos(caret),
-      restore: changeSet.mapPos(caret),
-    }),
+    effects: setBlockSession.of(null),
+    ...(focusView || !preserveSelection
+      ? { selection: { anchor: outsideCaretAfterChanges(view.state, changeSet, ref.replaceFrom, ref.replaceTo) } }
+      : {}),
     annotations: isolateHistory.of("full"),
     userEvent: "input",
   });
-  return changeSet.empty || view.state.doc !== originalDoc;
+  if (blockSession(view.state)) return false;
+  if (focusView) view.focus();
+  return true;
 }

@@ -1,8 +1,9 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import electron from "vite-plugin-electron";
 import path from "path";
 import { readFileSync } from "node:fs";
+import { prepareIcons } from "./scripts/generate-icons.mjs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import SplashScreen from "./src/components/SplashScreen";
@@ -27,9 +28,21 @@ const splash = renderToStaticMarkup(createElement(SplashScreen, {
   ),
 }), { identifierPrefix: "startup-" });
 
-export default defineConfig(({ command }) => ({
+function islandIcons(dev: boolean): Plugin {
+  const icon = prepareIcons(__dirname, dev);
+  return {
+    name: "island-icons",
+    transformIndexHtml: {
+      order: "pre",
+      handler: () => [{ tag: "link", attrs: { rel: "icon", type: "image/png", href: `/${icon}-32.png` } }],
+    },
+  };
+}
+
+export default defineConfig(({ command, mode }) => ({
   plugins: [
     react(),
+    islandIcons(command === "serve"),
     {
       name: "island-startup",
       transformIndexHtml: {
@@ -52,7 +65,8 @@ export default defineConfig(({ command }) => ({
         },
       },
     },
-    electron([
+    // The launcher's standalone gallery needs only the renderer.
+    mode === "showcase" ? [] : electron([
       {
         entry: { main: "electron/main.ts", searchWorker: "electron/searchWorker.ts" },
         vite: {

@@ -7,6 +7,8 @@ import { useToast } from "../../lib/toast";
 import desk from "../Desk.module.css";
 import styles from "./NotePage.module.css";
 import { textCommands, textTarget } from "./textToolbar";
+import type { useSlashInsert } from "./slashInsert";
+import { standaloneMarkdown } from "./blockState";
 import Button from "../Button";
 import SelectButton from "../SelectButton";
 import PromptModal from "../PromptModal";
@@ -18,6 +20,27 @@ import { embedOpener, toolbarCommands, type ToolbarPrompt, type ToolbarTarget } 
 const BLOCK_SELECTOR = ".cm-md-block-widget[data-block-kind], .cm-md-embed-inline";
 const TOOLBAR_FOCUS_EVENT = "island-block-toolbar-focus";
 const TOOLBAR_GAP = 8;
+
+export function SlashInsertMenu({ slash, choose }: {
+  slash: ReturnType<typeof useSlashInsert>; choose: (index: number) => void;
+}) {
+  const { t } = useT();
+  return <>
+    <span ref={slash.anchor} aria-hidden className="fixed pointer-events-none" />
+    <DropdownMenu open={slash.options.length > 0} onClose={slash.close} anchorRef={slash.anchor} className="w-56">
+      <div onMouseDown={e => e.preventDefault()}>
+        <div className="px-3 py-1 text-caption font-medium text-tertiary">{t["format.quick"]}</div>
+        {slash.options.map((option, i) => (
+          <DropdownMenuItem key={option.kind} icon={option.icon} active={slash.index === i} onClick={() => choose(i)}>
+            <span ref={i === slash.index ? slash.active : undefined}>{option.label}</span>
+          </DropdownMenuItem>
+        ))}
+        <div className="px-3 py-1 text-caption text-tertiary">{t["format.keys"]}</div>
+      </div>
+    </DropdownMenu>
+  </>;
+}
+
 const ALIGN_OPTIONS = [
   ["left", "blockTable.alignLeft", AlignLeft],
   ["center", "blockTable.alignCenter", AlignCenter],
@@ -91,10 +114,13 @@ function locate(
   }
   const caption = target.widget.querySelector(":scope > .md-block-caption")?.getBoundingClientRect();
   const paneRect = pane.getBoundingClientRect();
-  let top = Math.max(0, paneRect.top);
-  let bottom = Math.min(window.innerHeight, paneRect.bottom);
+  const field = target.view.state.facet(standaloneMarkdown);
+  // Standalone fields grow with the surrounding page, which owns clipping.
+  const bounds = field ? pane.closest(".overflow-y-auto")?.getBoundingClientRect() : paneRect;
+  let top = Math.max(0, bounds?.top ?? 0);
+  let bottom = Math.min(window.innerHeight, bounds?.bottom ?? window.innerHeight);
   for (let parent = target.widget.parentElement; parent && parent !== pane; parent = parent.parentElement) {
-    if (!parent.classList.contains("cm-scroller")) continue;
+    if (!parent.classList.contains("cm-scroller") || parent.parentElement?.classList.contains("markdown-editor-field")) continue;
     const clip = parent.getBoundingClientRect();
     top = Math.max(top, clip.top);
     bottom = Math.min(bottom, clip.bottom);
@@ -112,9 +138,9 @@ function locate(
   const barHeight = toolbar.dataset.placement === "dock" ? floatingHeight || toolbar.offsetHeight : toolbar.offsetHeight;
   const above = rect.top - TOOLBAR_GAP - barHeight;
   const below = after + TOOLBAR_GAP;
-  const side = above >= top ? "above" : below + barHeight <= bottom ? "below" : "dock";
+  const side = above >= top ? "above" : below + barHeight <= bottom ? "below" : field ? "above" : "dock";
   return { x: Math.max(left, Math.min((horizontal.left + horizontal.right - barWidth) / 2, right - barWidth)),
-    y: side === "above" ? above : below, width, side, measured: true };
+    y: side === "above" ? Math.max(top, above) : below, width, side, measured: true };
 }
 
 function targetOf(widget: HTMLElement, node: HTMLElement): ToolbarTarget | null {
@@ -200,8 +226,9 @@ export function useBlockToolbar(
     let extending = false;
     let composing = false;
     const editor = () => {
-      const root = pane?.querySelector<HTMLElement>(".cm-editor");
-      return root ? EditorView.findFromDOM(root) : null;
+      const root = document.activeElement?.closest<HTMLElement>(".cm-editor");
+      if (!root || !pane?.contains(root)) return null;
+      return EditorView.findFromDOM(root);
     };
     const resize = new ResizeObserver(schedule);
     resize.observe(pane);

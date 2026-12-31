@@ -41,6 +41,7 @@ import LibraryTitle from "./LibraryTitle";
 import RenameModal from "../RenameModal";
 import SelectModeButton from "../SelectModeButton";
 import { Skeleton } from "../Skeleton";
+import { LoadingFade } from "../TideLoader";
 import { searchTerms } from "../../shared/search";
 import { useMultiSelect } from "../../lib/useMultiSelect";
 import CreateCanvasModal from "../canvas/CreateCanvasModal";
@@ -423,55 +424,58 @@ export default function CanvasLibraryContent() {
   useToolbarContribution("module:library", toolbar);
 
   const loading = (catalogLoading && total === 0) || !canvas.loaded || !groupsLoaded;
-  const showSkeleton = useDelayedLoading(loading);
+  const incomplete = (queryFailed || source?.state === "incomplete" || (catalog.loaded && !source)) && total === 0;
+  const pending = loading && !incomplete && !canvas.failed && !canvasGroups.failed;
+  const showSkeleton = useDelayedLoading(pending);
+  const placeholder = showSkeleton ? (
+    <div aria-busy="true" className={`h-full overflow-hidden py-6 ${gridPadding}`}>
+      <div className={boardGrid}>
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} className={`relative ${desk.stock} ${drafts.sheet}`}>
+            <Skeleton shape="board" className="relative aspect-[16/10] w-full rounded-control" />
+            <Skeleton shape="line" className="mt-2.5 h-5 w-2/3" />
+            <Skeleton shape="line" className="mt-1 h-5 w-1/3" />
+          </div>
+        ))}
+      </div>
+    </div>
+  ) : null;
   const pane = useLibraryEntrance(!loading && !switching && !queryFailed,
     current, canvasCollections.findIndex(item => item.id === current));
 
   return (
     <div ref={pane} inert={switching} aria-busy={switching} className="relative h-full flex-1 min-w-0 flex flex-col overflow-hidden">
       {issues.dialogs}
-      {(queryFailed || source?.state==="incomplete" || (catalog.loaded && !source)) && total===0?<EmptyState fill size="module" title={t["issue.incomplete"]}
-        icon={<DataIssueIndicator reason="incomplete" iconOnly size={32} />}
-        cta={{label:t["maintenance.retry"],onClick:()=>{catalog.reload();if(source)void window.desktop.catalogRecheck(source.repoId).catch(()=>{});}}}/>
-        : canvas.failed ? <EmptyState fill size="module" title={t["issue.offline"]}
-        icon={<DataIssueIndicator reason="offline" iconOnly size={32} />}
-        cta={{ label: t["maintenance.retry"], onClick: () => void canvas.refresh() }} />
-        : canvasGroups.failed ? <EmptyState fill size="module" title={t["maintenance.groupsFailed"]}
-        icon={<DataIssueIndicator reason={canvasGroups.failure ?? "unreadable"} iconOnly size={32} />}
-        cta={{ label: t["maintenance.retry"], onClick: canvasGroups.retry }} /> : loading && !showSkeleton ? (
-        <div aria-busy="true" className="flex-1" />
-      ) : loading ? (
-        <div aria-busy="true" className={`motion-fade flex-1 overflow-hidden py-6 ${gridPadding}`}>
-          <div className={boardGrid}>
-            {Array.from({ length: 6 }, (_, index) => (
-              <div key={index} className={`relative ${desk.stock} ${drafts.sheet}`}>
-                <Skeleton className="aspect-[16/10] w-full rounded-control" />
-                <Skeleton className="mt-2.5 h-5 w-2/3" />
-                <Skeleton className="mt-1 h-5 w-1/3" />
-              </div>
-            ))}
+      <LoadingFade className="min-h-0 flex-1" contentClassName="flex h-full flex-col" pending={pending} placeholder={placeholder}>
+        {incomplete ? <EmptyState fill size="module" title={t["issue.incomplete"]}
+          icon={<DataIssueIndicator reason="incomplete" iconOnly size={32} />}
+          cta={{label:t["maintenance.retry"],onClick:()=>{catalog.reload();if(source)void window.desktop.catalogRecheck(source.repoId).catch(()=>{});}}}/>
+          : canvas.failed ? <EmptyState fill size="module" title={t["issue.offline"]}
+          icon={<DataIssueIndicator reason="offline" iconOnly size={32} />}
+          cta={{ label: t["maintenance.retry"], onClick: () => void canvas.refresh() }} />
+          : canvasGroups.failed ? <EmptyState fill size="module" title={t["maintenance.groupsFailed"]}
+          icon={<DataIssueIndicator reason={canvasGroups.failure ?? "unreadable"} iconOnly size={32} />}
+          cta={{ label: t["maintenance.retry"], onClick: canvasGroups.retry }} /> : loading ? null : filtering && !total ? (
+          <EmptyState size="module" fill icon={<Search size={32} className="text-faint" />}
+            title={currentName??t["canvas.section"]}
+            description={t["global.empty"]}
+            cta={{ label: t["library.clearSearch"], onClick: () => setQuery("") }} />
+        ) : !total && !groups.length ? (
+          <EmptyState
+            size="module"
+            fill
+            icon={<Frame size={32} className="text-faint" />}
+            title={t["canvas.section"]}
+            description={t["canvas.emptyLibrary"]}
+            cta={{ label: t["canvas.new"], onClick: () => setCreating(""), icon: <Plus size={14} /> }}
+          />
+        ) : (
+          <div ref={collectionScrollRef} tabIndex={-1}
+            className={`min-h-0 flex-1 overflow-y-auto pb-6 pt-6 focus:outline-none [scrollbar-gutter:stable] ${gridPadding} ${canvasSelection.active ? "!pb-16 scroll-pb-16" : ""}`}>
+            {sections.map(renderGrid)}
           </div>
-        </div>
-      ) : filtering && !total ? (
-        <EmptyState size="module" fill icon={<Search size={32} className="text-faint" />}
-          title={currentName??t["canvas.section"]}
-          description={t["global.empty"]}
-          cta={{ label: t["library.clearSearch"], onClick: () => setQuery("") }} />
-      ) : !total && !groups.length ? (
-        <EmptyState
-          size="module"
-          fill
-          icon={<Frame size={32} className="text-faint" />}
-          title={t["canvas.section"]}
-          description={t["canvas.emptyLibrary"]}
-          cta={{ label: t["canvas.new"], onClick: () => setCreating(""), icon: <Plus size={14} /> }}
-        />
-      ) : (
-        <div ref={collectionScrollRef} tabIndex={-1}
-          className={`min-h-0 flex-1 overflow-y-auto pb-6 pt-6 focus:outline-none [scrollbar-gutter:stable] ${gridPadding} ${canvasSelection.active ? "!pb-16 scroll-pb-16" : ""}`}>
-          {sections.map(renderGrid)}
-        </div>
-      )}
+        )}
+      </LoadingFade>
 
       <BatchActionBar
         active={!switching && canvasSelection.active} selectedCount={canvasSelection.count}

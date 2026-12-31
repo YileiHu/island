@@ -107,12 +107,11 @@ git clone https://github.com/YileiHu/island.git
 cd island
 npm install
 npm run rebuild
-npm run generate-icons
 npm run electron:dev
 ```
 
 - `rebuild` 为 Electron 重新编译原生模块 `better-sqlite3`。升级 Electron 或重装依赖后重新执行。
-- `generate-icons` 从 [应用图标](assets/island-icon.png) 生成打包资源，首次配置或替换图标时执行。
+- Vite 会按需生成图标。正式版使用[绿叶海岛](assets/island-icon.png)，开发版使用[橙叶海岛](assets/island-dev-icon.png)。需要同时导出两套 PNG 和 Windows ICO 时，执行 `npm run generate-icons`。
 - `electron:dev` 同时启动 Vite 和 Electron。开发服务器固定使用端口 `5173`，若端口已占用，请先释放端口。
 
 开发版使用 `D:\MyDocuments\IslandData-Dev` 和独立的 `%APPDATA%\island-dev` 配置。请勿与正式版共用数据根。

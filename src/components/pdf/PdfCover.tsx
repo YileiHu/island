@@ -1,6 +1,8 @@
 import { pdfFailureReason } from "../../lib/pdfDocument";
+import { useDelayedLoading } from "../../lib/useTidePhase";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "../Skeleton";
+import { LoadingFade } from "../TideLoader";
 import IssueFilePlaceholder from "../IssueFilePlaceholder";
 import type { DataIssueReason } from "../../shared/models";
 import { renderFirstPageJpeg } from "./pdfjs";
@@ -91,6 +93,7 @@ function initialStatus(doc: PdfDocument): Status {
 export default function PdfCover({ doc, compact, onGenerated }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [version, setVersion] = useState(doc.coverVersion);
+  const [painted, setPainted] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>(() => initialStatus(doc));
   const [reason, setReason] = useState<DataIssueReason>(() => rememberedFailure(doc)?.reason ?? "unreadable");
   const retriedRef = useRef(false);
@@ -141,31 +144,37 @@ export default function PdfCover({ doc, compact, onGenerated }: Props) {
     };
   }, [needsCover, doc]);
 
+  const src = status === "ready" && version > 0 ? pdfCoverUrl(doc.id, version) : null;
+  const pending = status !== "error" && (!src || painted !== src);
+  const showSkeleton = useDelayedLoading(pending);
   return (
     <div ref={hostRef} className={`${shelf.face} absolute inset-0 flex items-end justify-center overflow-hidden`}>
-      {status === "ready" && version > 0 ? (
-        <img
-          src={pdfCoverUrl(doc.id, version)}
-          alt=""
-          loading="lazy"
-          draggable={false}
-          className="max-h-full max-w-full rounded-chip shadow-md"
-          onError={() => {
-            if (retriedRef.current) {
-              setStatus("error");
-              return;
-            }
-            retriedRef.current = true;
-            setStatus("idle");
-          }}
-        />
-      ) : status === "error" ? (
-        <div className="issue-tile-outline flex h-full w-full items-center justify-center overflow-hidden rounded-chip bg-[var(--content-card-bg)]">
-          <IssueFilePlaceholder reason={reason} showLabel={!compact} iconSize={compact ? 14 : 22} />
-        </div>
-      ) : (
-        <Skeleton className="absolute inset-0 rounded-none" />
-      )}
+      <LoadingFade pending={pending} className="size-full items-[inherit]" contentClassName="flex size-full items-[inherit] justify-center"
+        placeholder={showSkeleton ? <Skeleton shape="cover" className="absolute inset-0 rounded-none" /> : null}>
+        {src ? (
+          <img
+            src={src}
+            onLoad={() => setPainted(src)}
+            alt=""
+            loading="lazy"
+            draggable={false}
+            className="max-h-full max-w-full rounded-chip shadow-md"
+            onError={() => {
+              setPainted(null);
+              if (retriedRef.current) {
+                setStatus("error");
+                return;
+              }
+              retriedRef.current = true;
+              setStatus("idle");
+            }}
+          />
+        ) : status === "error" ? (
+          <div className="issue-tile-outline flex h-full w-full items-center justify-center overflow-hidden rounded-chip bg-[var(--content-card-bg)]">
+            <IssueFilePlaceholder reason={reason} showLabel={!compact} iconSize={compact ? 14 : 22} />
+          </div>
+        ) : null}
+      </LoadingFade>
     </div>
   );
 }

@@ -1,8 +1,20 @@
-import type { EditorView } from "@codemirror/view";
+import { Prec } from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
 import { indentUnit } from "@codemirror/language";
 import { blockSession } from "../blockState";
 
 const draftFocusHolds = new Set<{ inside: Node }>();
+
+// Focused blocks handle keys first. Submit before CM's insertBlankLine,
+// but let Escape close a search or simplify a selection before leaving.
+export function markdownFieldBindings(label: string, submit: () => boolean, escape: () => boolean) {
+  return [
+    EditorView.editorAttributes.of({ class: "markdown-editor-field" }),
+    EditorView.contentAttributes.of({ "aria-label": label }),
+    Prec.high(keymap.of([{ key: "Mod-Enter", run: submit }])),
+    Prec.low(keymap.of([{ key: "Escape", run: escape }])),
+  ];
+}
 
 // A picker can take focus while its insertion point still belongs to an
 // active draft. Keep each enclosing container alive until the picker closes.
@@ -114,13 +126,14 @@ export function bindContainerField(
   for (const name of BROWSER_EVENTS) {
     field.el.addEventListener(name, (event) => event.stopPropagation());
   }
-  if (field.el instanceof HTMLTextAreaElement) {
+  // The table editor is an overlay. Its cell owns the row height.
+  if (field.el instanceof HTMLTextAreaElement && field.tab !== "cells") {
     field.el.addEventListener("input", () => grow(field.el as HTMLTextAreaElement));
   }
 
   (field.el as HTMLElement).addEventListener("keydown", (event: KeyboardEvent) => {
     event.stopPropagation();
-    if (event.isComposing || !active()) return;
+    if (event.isComposing || event.keyCode === 229 || !active()) return;
     const mod = event.ctrlKey || event.metaKey;
 
     if (event.key === "Escape") {

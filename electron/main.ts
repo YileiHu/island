@@ -249,10 +249,16 @@ function trayNeeded(): boolean {
     || (readAppSetting("auto_launch") && readAppSetting("auto_launch_hidden"));
 }
 
+// Launcher can run the production dist with a local Electron binary. Match
+// the renderer entry point, not the workspace profile or executable name.
+const development = !app.isPackaged && (process.env.NODE_ENV === "development" || process.argv.includes("--dev"));
+const iconBase = path.join(__dirname, "../public", development ? "icon-dev" : "icon");
+const windowIcon = iconBase + ".png";
+
 function trayIcon() {
-  const icon = nativeImage.createFromPath(path.join(__dirname, "../public/icon-16.png"));
-  const large = nativeImage.createFromPath(path.join(__dirname, "../public/icon-32.png"));
-  if (icon.isEmpty()) return nativeImage.createFromPath(path.join(__dirname, "../public/icon.png"));
+  const icon = nativeImage.createFromPath(iconBase + "-16.png");
+  const large = nativeImage.createFromPath(iconBase + "-32.png");
+  if (icon.isEmpty()) return nativeImage.createFromPath(windowIcon);
   // A 2x representation keeps the tray icon crisp on scaled displays.
   if (!large.isEmpty()) icon.addRepresentation({ scaleFactor: 2, dataURL: large.toDataURL() });
   return icon;
@@ -305,6 +311,7 @@ function openTrayMenu() {
   const width = Math.min(228, area.width);
   const x = Math.max(area.x, Math.min(point.x - Math.floor(width / 2), area.x + area.width - width));
   const win = trayPopup = new BrowserWindow({
+    icon: windowIcon,
     x, y: area.y, width, height: Math.min(420, area.height),
     frame: false, show: false, resizable: false, hasShadow: false, transparent: true,
     alwaysOnTop: true, skipTaskbar: true, fullscreenable: false,
@@ -327,7 +334,7 @@ function openTrayMenu() {
   win.webContents.once("render-process-gone", fallback);
   win.once("show", () => clearTimeout(timeout));
 
-  if (process.env.NODE_ENV === "development" || process.argv.includes("--dev")) {
+  if (development) {
     void win.loadURL("http://localhost:5173/tray.html").catch(fallback);
   } else {
     void win.loadFile(path.join(__dirname, "../dist/tray.html")).catch(fallback);
@@ -563,7 +570,7 @@ function createWindow(reopen = false): void {
     minWidth: 900,
     minHeight: 600,
     title: "Island",
-    icon: path.join(__dirname, "../public/icon.png"),
+    icon: windowIcon,
     ...(isWindows
       ? { frame: false, backgroundColor: background }
       : { backgroundColor: background }),
@@ -722,7 +729,7 @@ function createWindow(reopen = false): void {
     });
   }
 
-  if (process.env.NODE_ENV === "development" || process.argv.includes("--dev")) {
+  if (development) {
     win.loadURL(`http://localhost:5173${reopen ? "?restore-workspace=1" : ""}`);
   } else {
     win.loadFile(
@@ -1469,7 +1476,6 @@ function requireMainFrame(event: Electron.IpcMainInvokeEvent) {
   const url = new URL(frame.url);
   url.hash = "";
   url.search = "";
-  const development = !app.isPackaged && (process.env.NODE_ENV === "development" || process.argv.includes("--dev"));
   const entry = development ? "http://localhost:5173/" : pathToFileURL(path.join(__dirname, "../dist/index.html")).href;
   if (url.href !== entry) throw Error("INVALID_GALLERY_REQUEST");
   return mainWindow;
@@ -3342,6 +3348,9 @@ function configureUserDataProfile(): void {
   app.setPath("userData", dir);
 }
 configureUserDataProfile();
+if (process.platform === "win32") {
+  app.setAppUserModelId(development ? "com.island.knowledge.dev" : "com.island.knowledge");
+}
 
 let activeRoot: DataRoot | undefined;
 let catalog: Catalog;
@@ -3477,6 +3486,7 @@ async function selectDatabase(): Promise<string> {
     // The user's theme settings live in the database we couldn't open.
     const appearance = resolveAppearance(null, "system", nativeTheme.shouldUseDarkColors);
     const win = startupWindow = new BrowserWindow({
+      icon: windowIcon,
       width: 740, height: 600, minWidth: 440, minHeight: 320, show: !startedHidden,
       backgroundColor: nativeBackgroundHex(appearance),
       webPreferences: {
@@ -3523,7 +3533,7 @@ async function selectDatabase(): Promise<string> {
         return status();
       } finally { busy = false; }
     });
-    if (process.env.NODE_ENV === "development" || process.argv.includes("--dev")) {
+    if (development) {
       void win.loadURL("http://localhost:5173/?data-root=1");
     } else {
       void win.loadFile(path.join(__dirname, "../dist/index.html"), { query: { "data-root": "1" } });
@@ -3577,6 +3587,7 @@ if (!hasSingleInstanceLock) {
   });
 
   app.whenReady().then(async () => {
+    if (process.platform === "darwin" && !app.isPackaged) app.dock?.setIcon(windowIcon);
     Menu.setApplicationMenu(null);
     const database = await selectDatabase();
     if (!activeRoot) throw Error("ROOT_UNAVAILABLE");

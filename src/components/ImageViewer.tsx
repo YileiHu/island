@@ -6,7 +6,7 @@ import { Maximize, Minimize, RotateCw, RotateCcw, Square, Maximize2, ZoomIn, Zoo
 import MediaViewerStage, { MediaLoadError } from "./MediaViewerStage";
 import Modal from "./Modal";
 import Button from "./Button";
-import TideLoader from "./TideLoader";
+import { LoadingSurface } from "./TideLoader";
 import { useElementSize } from "./useElementSize";
 import { useImageZoom } from "../lib/useImageZoom";
 import { shortcutTitle } from "../lib/useShortcuts";
@@ -255,30 +255,27 @@ export default function ImageViewer({
           controls.hide ? "cursor-none" : failed ? "cursor-default" : zoom.isZoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
         }`}
       >
-        <img
-          src={current.src}
-          alt={current.alt ?? ""}
-          draggable={false}
-          onLoad={(event) =>
-            setResult({
-              src: current.src,
-              size: { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight },
-            })
-          }
-          onError={() => setResult({ src: current.src, size: null })}
-          style={{ ...zoom.style, width: natural?.width, height: natural?.height,
-            transform: `${zoom.style.transform} rotate(${angle}deg)` }}
-          className={`absolute left-1/2 top-1/2 max-h-none max-w-none ${onStageReady ? "" : "transition-opacity"} will-change-transform ${
-            natural ? "opacity-100" : "opacity-0"
-          }`}
-        />
+        <LoadingSurface className="size-full" pending={!onStageReady && !natural && !failed}>
+          <img
+            src={current.src}
+            alt={current.alt ?? ""}
+            draggable={false}
+            onLoad={(event) =>
+              setResult({
+                src: current.src,
+                size: { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight },
+              })
+            }
+            onError={() => setResult({ src: current.src, size: null })}
+            style={{ ...zoom.style, width: natural?.width, height: natural?.height,
+              transform: `${zoom.style.transform} rotate(${angle}deg)` }}
+            className={`absolute left-1/2 top-1/2 max-h-none max-w-none will-change-transform ${
+              natural ? "opacity-100" : "opacity-0"
+            }`}
+          />
 
-        {!natural && !failed && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-muted">
-            <TideLoader />
-          </div>
-        )}
-        {failed && <MediaLoadError message={t["imageViewer.loadFailed"]} />}
+          {failed && <MediaLoadError message={t["imageViewer.loadFailed"]} />}
+        </LoadingSurface>
 
         {controls.menu([
           { label: t["media.actual"], icon: menuIcon(Square), shortcut: "1", onClick: zoom.actualSize },

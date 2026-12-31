@@ -10,7 +10,7 @@ import { commitActiveBlock } from "./blockSession";
 
 
 export function editorContextActions(
-  view: EditorView, pos: number, field: HTMLTextAreaElement | null,
+  view: EditorView, pos: number, field: HTMLTextAreaElement | HTMLInputElement | null,
   t: Translation, onError: () => void, insert?: MenuItem,
 ): MenuItem[] {
   const doc = view.state.doc;

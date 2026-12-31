@@ -41,7 +41,7 @@ import styles from "./NoteIndex.module.css";
 import { useElementSize } from "../useElementSize";
 import LibraryGroupActions from "./LibraryGroupActions";
 import RefreshBar from "../RefreshBar";
-import TideLoader, { Tide } from "../TideLoader";
+import { LoadingFade, PendingContent, Tide } from "../TideLoader";
 import EmptyState from "../EmptyState";
 import { SkeletonRows } from "../Skeleton";
 import BatchActionBar, { type BatchAction } from "../BatchActionBar";
@@ -262,7 +262,8 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const refreshing = !initialLoading && !switching && (scanning || notesLoading) && notes.length > 0;
   const showRefresh = useDelayedLoading(refreshing);
   const showSwitch = useDelayedLoading(switching);
-  const showSkeleton = useDelayedLoading(!initialLoading && (scanning || notesLoading) && visibleNotes.length === 0);
+  const showSkeleton = useDelayedLoading(!initialLoading && !selectedCollectionId &&
+    (scanning || notesLoading || page.loading) && visibleNotes.length === 0);
   usePageScroll(selectedCollectionId ? collectionScrollRef : notesScrollRef,
     initialLoading || vaultError || (!selectedCollectionId && page.loading) ? null
       : JSON.stringify(["note", vaultPath, selectedCollectionId, debouncedQuery]));
@@ -489,11 +490,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
 
   useToolbarContribution("module:library", toolbar);
 
-  if (initialLoading) {
-    return (
-      <TideLoader scene="module" className="h-full" label={t["vault.scanning"]} />
-    );
-  }
+  if (initialLoading) return <PendingContent />;
 
   const sourceUnavailable=source?.state!=="ready" && source?.state!=="checking";
   if (!switching && !vaultError && (lib.membershipFailed ||
@@ -702,36 +699,38 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           ref={notesScrollRef}
           tabIndex={-1}
         >
-          {(showSkeleton || page.loading) && visibleNotes.length === 0 && <SkeletonRows count={8} />}
-          {!selectedCollectionId && !page.loading && !scanning && !notesLoading && !visibleNotes.length && (
-            <div className={styles.empty}>{empty}</div>
-          )}
-          {visibleNotes.length > 0 && (
-            <div className="relative" style={{ height: rowVirtualizer.getTotalSize() }}>
-              {showIndex && rowVirtualizer.getVirtualItems().map(({ index, start, key }) => {
-                const row = visibleNotes[index];
-                const path = flatOrder[index];
-                const item = renderNote({
-                  path: path ?? row.relative, title: row.title, relPath: row.relative, ordinal: index + 1,
-                  modifiedAt: row.modifiedAt, missing: path === undefined, reason: row.reasons[0],
-                }, null, { selectionEdge: selectionEdgeAt(flatOrder, index, flatSelection.selected) ?? undefined });
-                return (
-                  <div key={key} className="absolute inset-x-0 top-0" style={{ transform: `translateY(${start}px)` }}>
-                    {path !== undefined ? (
-                      <DraggableNoteRow
-                        notePath={path}
-                        noteTitle={row.title}
-                        dragPaths={flatSelection.isSelected(path) ? selectedFlatPaths : [row.relative]}
-                        disabled={!!searchQuery.trim() || !!flatPage.viewSearch?.trim()}
-                      >
-                        {item}
-                      </DraggableNoteRow>
-                    ) : item}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <LoadingFade className="h-full" contentClassName="h-full"
+            placeholder={showSkeleton ? <SkeletonRows count={8} /> : null}>
+            {!selectedCollectionId && !page.loading && !scanning && !notesLoading && !visibleNotes.length && (
+              <div className={styles.empty}>{empty}</div>
+            )}
+            {visibleNotes.length > 0 && (
+              <div className="relative" style={{ height: rowVirtualizer.getTotalSize() }}>
+                {showIndex && rowVirtualizer.getVirtualItems().map(({ index, start, key }) => {
+                  const row = visibleNotes[index];
+                  const path = flatOrder[index];
+                  const item = renderNote({
+                    path: path ?? row.relative, title: row.title, relPath: row.relative, ordinal: index + 1,
+                    modifiedAt: row.modifiedAt, missing: path === undefined, reason: row.reasons[0],
+                  }, null, { selectionEdge: selectionEdgeAt(flatOrder, index, flatSelection.selected) ?? undefined });
+                  return (
+                    <div key={key} className="absolute inset-x-0 top-0" style={{ transform: `translateY(${start}px)` }}>
+                      {path !== undefined ? (
+                        <DraggableNoteRow
+                          notePath={path}
+                          noteTitle={row.title}
+                          dragPaths={flatSelection.isSelected(path) ? selectedFlatPaths : [row.relative]}
+                          disabled={!!searchQuery.trim() || !!flatPage.viewSearch?.trim()}
+                        >
+                          {item}
+                        </DraggableNoteRow>
+                      ) : item}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </LoadingFade>
         </div>
       </NoteIndex>
       {issues.dialogs}

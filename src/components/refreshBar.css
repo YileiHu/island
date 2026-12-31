@@ -6,3 +6,34 @@
 @media (prefers-reduced-motion: no-preference) {
   .island-refresh { animation: island-refresh 1.6s ease-in-out infinite; }
 }
+
+/* The existing bar moves the light for an unknown duration and scales
+   the filled portion for a known percentage. Keep the ruler stationary. */
+.island-course {
+  background:
+    repeating-linear-gradient(90deg, var(--accent-2-border) 0 1px, transparent 1px 10%) center / 100% 8px no-repeat,
+    repeating-linear-gradient(90deg, var(--stroke-strong) 0 1px, transparent 1px 2%) center / 100% 4px no-repeat;
+}
+
+.island-course > div > div {
+  position: relative;
+  background: linear-gradient(90deg, var(--accent-2-text), var(--accent-text));
+}
+
+.island-course > div > .island-refresh {
+  background: linear-gradient(90deg, transparent, var(--accent-text) 90%, var(--emphasis-line));
+}
+
+.island-course .island-refresh::after, .island-marker::after {
+  content: "";
+  position: absolute;
+  right: 1px;
+  top: -2px;
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background: var(--emphasis-line);
+  box-shadow: 0 0 0 1px rgb(var(--c-surface)), 0 0 6px var(--accent-2-border);
+}
+
+.island-marker::after { right: 100%; }

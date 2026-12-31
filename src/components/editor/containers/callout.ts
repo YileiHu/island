@@ -14,9 +14,10 @@ export const calloutContainer: BlockSpec = {
   presentation: "caption",
   primaryCommands: ["callout-type"],
   container: true,
-  entry(ref: BlockRef) {
+  entry(ref: BlockRef, target) {
     const block = ref as CalloutBlockRef;
-    return { anchor: block.titleFrom };
+    const part = target?.closest(".callout-title") ? "title" : "body";
+    return { anchor: block.titleFrom, target: { kind: "callout", part } };
   },
   sourceAnchor(ref: BlockRef) {
     return (ref as CalloutBlockRef).titleFrom;

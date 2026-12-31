@@ -16,8 +16,6 @@ import NumericInput from "../NumericInput";
 import { serializeEmbedSpec } from "../embeds/model";
 import { insertTypes, type InsertContent, type InsertDialogKind, type InsertKind } from "./insertContent";
 import { COMMON_CODE_LANGUAGES } from "./codeLanguages";
-import { CALLOUT_DEFAULT_TITLES, CALLOUT_TYPES } from "./callouts";
-import { calloutIcon } from "./calloutIcons";
 
 // Only allow schemes the OS can hand off safely; anything else (javascript:,
 // file:, data:) is rejected before it reaches shell.openExternal.
@@ -111,7 +109,7 @@ interface Props {
   initialKind?: InsertDialogKind;
   allowCallout?: boolean;
   onInsert: (content: InsertContent) => void;
-  onChooseImmediate?: (kind: "image" | "math") => void;
+  onChooseImmediate?: (kind: "image" | "math" | "callout") => void;
   onClose: () => void;
 }
 
@@ -137,8 +135,6 @@ export default function InsertModal({
   const [rows, setRows] = useState("3");
   const [cols, setCols] = useState("3");
   const [language, setLanguage] = useState("text");
-  const [calloutType, setCalloutType] = useState("note");
-  const [title, setTitle] = useState("");
   const validTable = Number(rows) >= 1 && Number(rows) <= 50 && Number(cols) >= 1 && Number(cols) <= 20;
 
   const insert = (content: InsertContent) => {
@@ -148,7 +144,7 @@ export default function InsertModal({
   const insertEmbed = (syntax: string) => insert({ kind: "embed", syntax });
 
   const choose = (next: InsertKind) => {
-    if (next === "image" || next === "math") { onChooseImmediate?.(next); return; }
+    if (next === "image" || next === "math" || next === "callout") { onChooseImmediate?.(next); return; }
     setKind(next);
   };
 
@@ -165,8 +161,7 @@ export default function InsertModal({
 
   const insertTable = () => { if (validTable) insert({ kind: "table", rows: Number(rows), cols: Number(cols) }); };
   const confirm = kind === "table" ? insertTable : kind === "link" ? insertLink
-    : kind === "code" ? () => insert({ kind: "code", language })
-      : kind === "callout" ? () => insert({ kind: "callout", calloutType, title }) : null;
+    : kind === "code" ? () => insert({ kind: "code", language }) : null;
 
   const picking = kind === "object";
   const body = (() => {
@@ -210,17 +205,6 @@ export default function InsertModal({
         value, label: value === "text" ? t["blockCode.plainText"] : value,
       }))} />;
 
-    if (kind === "callout") return (
-      <div className="grid gap-3">
-        <SelectButton className="w-full" value={calloutType} onChange={setCalloutType} keyboard
-          ariaLabel={t["insert.calloutType"]} options={CALLOUT_TYPES.map((value) => {
-            const Icon = calloutIcon(value);
-            return { value, label: CALLOUT_DEFAULT_TITLES[value], icon: <Icon size={14} /> };
-          })} />
-        <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t["insert.calloutTitle"]}
-          aria-label={t["insert.calloutTitle"]} />
-      </div>
-    );
     if (kind === "link") {
       return (
         <div className="flex flex-col gap-3">

@@ -9,9 +9,9 @@ import { blockPresentationChange, type BlockPresentation } from "./blockLayout";
 import { blockAt, type BlockRef } from "./blockModel";
 import { copyBlockItem, deleteBlockItem, editSourceItem, guardBlockMenu } from "./blockMenu";
 import { calloutEditor } from "./blockSession";
-import { containerSession } from "./blockState";
+import { containerSession, standaloneMarkdown } from "./blockState";
 import { runContainerCommand } from "./containerCommand";
-import { containerSpec } from "./containers/registry";
+import { containerEntry, containerSpec } from "./containers/registry";
 import { inlineEmbedAt, type EditorEmbed } from "./embedBlockModel";
 import { commitEmbedChange } from "./livePreview";
 
@@ -107,7 +107,7 @@ export function toolbarCommands(
   };
   const imageSyntax = wholeEmbed && embed?.syntax === "embed" && embed.spec.kind === "image";
   const spec = block ? containerSpec(block.kind) : null;
-  const presentation = wholeEmbed ? "align" : spec?.presentation;
+  const presentation = view.state.facet(standaloneMarkdown) ? undefined : wholeEmbed ? "align" : spec?.presentation;
   const align = presentation === "align" && !inline ? {
     label: t[block?.kind === "table" ? "blockToolbar.tableAlign" : block?.kind === "math" ? "blockToolbar.mathAlign" : "blockToolbar.align"],
     value: (imageSyntax ? embed?.spec.align : block?.layout?.data.align) ?? "center",
@@ -139,12 +139,12 @@ export function toolbarCommands(
     for (const item of allowed) {
       (item.commandId && spec.primaryCommands?.includes(item.commandId) ? primary : secondary).push(item);
     }
-    if (block.kind === "callout" && view.state.facet(calloutEditor)) {
+    if (block.kind === "callout" && !inSession && view.state.facet(calloutEditor)) {
       primary.unshift({
         label: t["blockCallout.edit"], icon: <Pencil size={14} />,
         onClick: () => {
           if (fresh()) enterBlockContainer(view, {
-            kind: "callout", from: block.replaceFrom, to: block.replaceTo, anchor: block.titleFrom,
+            kind: "callout", from: block.replaceFrom, to: block.replaceTo, ...containerEntry(block),
           });
         },
       });

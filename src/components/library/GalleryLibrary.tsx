@@ -35,7 +35,7 @@ import { ToolbarCreateButton, ToolbarGroup, ToolbarSortMenu } from "../ToolbarCo
 import SelectButton from "../SelectButton";
 import SelectModeButton from "../SelectModeButton";
 import SegmentedToggle from "../SegmentedToggle";
-import { SkeletonRows } from "../Skeleton";
+import { PendingContent } from "../TideLoader";
 import Spinner from "../Spinner";
 import { useToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useElementSize } from "../useElementSize";
@@ -66,7 +66,7 @@ export default function GalleryLibrary() {
   const manage = useCallback(() => openDoc({ ...makeSystemTab("settings"),
     settingsTarget: { category: "vaults", anchor: "settings-gallery" } }), [openDoc]);
 
-  if (!state) return <GalleryLoading />;
+  if (!state) return <PendingContent />;
   if (!session || !galleryId) {
     const offline = !!state.registration;
     const broken = state.issue === "registration";
@@ -84,13 +84,9 @@ export default function GalleryLibrary() {
   if (gallery.failure) return <EmptyState size="module" fill icon={<DataIssueIndicator reason="unreadable" iconOnly size={32} />}
     title={t["gallery.loadFailedTitle"]} description={t["gallery.operationFailed"]}
     cta={{ label: t["gallery.retry"], onClick: gallery.retry }} />;
-  if (!loaded || locateMedia) return <GalleryLoading />;
+  if (!loaded || locateMedia) return <PendingContent />;
   return <Browser key={session} session={session} galleryId={galleryId}
     requested={requested} onLocated={setRequested} manage={manage} />;
-}
-
-function GalleryLoading() {
-  return <SkeletonRows count={5} className="mx-auto w-full max-w-screen-2xl px-[var(--gutter)] pt-6" />;
 }
 
 const groupIcons = { none: Rows3, year: Calendar, month: CalendarRange, day: CalendarDays };
@@ -278,7 +274,7 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
   if (error && (!data || switching)) return <EmptyState size="module" fill icon={<DataIssueIndicator reason="unreadable" iconOnly size={32} />}
     title={t["gallery.loadFailedTitle"]} description={t["gallery.operationFailed"]}
     cta={{ label: t[view ? "gallery.retry" : "settings.open"], onClick: view ? () => void load(initialQuery) : manage }} />;
-  if (!data || !view) return <GalleryLoading />;
+  if (!data || !view) return <PendingContent />;
   const { pages, page, limit, total } = data;
   const displayedGroup = loadedQuery.group ?? "month";
   const searching = !!loadedQuery.search;

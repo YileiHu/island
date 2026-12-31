@@ -6,6 +6,7 @@ import { useSettings } from "../../lib/settings";
 import { isPdfScanSuperseded, pdfRoot } from "../../lib/api";
 import type { AppSettings } from "../../shared/settings";
 import Button from "../Button";
+import Spinner from "../Spinner";
 import Badge from "../Badge";
 import { SectionHeader, Select, SettingRow, Slider } from "./controls";
 
@@ -88,7 +89,7 @@ export function PdfSectionSettings() {
               disabled={!repoPath || scanning} aria-busy={scanning}
               title={scanning ? t["settings.pdfScanning"] : t["settings.pdfRescan"]}
               aria-label={scanning ? t["settings.pdfScanning"] : t["settings.pdfRescan"]}>
-              <RefreshCw size={14} className={scanning ? "animate-spin" : ""} />
+              {scanning ? <Spinner size={14} /> : <RefreshCw size={14} />}
             </Button>
           </>
         )}

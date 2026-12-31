@@ -11,7 +11,8 @@ import { highlightCode } from "./codeHighlight";
 import { CALLOUT_DEFAULT_TITLES, CALLOUT_FAMILIES, CALLOUT_RE } from "./callouts";
 import { imageSizeAttrs, parseImageAlt } from "./imageSize";
 import { IMAGE_EXTS, assetSrc, vaultFileUrl, type AssetContext } from "./assetUrl";
-import { isShortTableCell, tableLayoutWidth } from "./tableLayout";
+import { installMarkdownTables } from "../../lib/markdownTable";
+import { tableLayoutWidth } from "./tableLayout";
 import { blockLayoutPayload, parseBlockPresentation, type BlockPresentation } from "./blockLayout";
 import {
   clampImageSize,
@@ -169,17 +170,7 @@ const md: MarkdownItType = new MarkdownIt({
   },
 });
 
-// Raw HTML is blocked, but a table cell can only hold one source line, so a
-// line break inside a cell has to be spelled `<br>`. Treat that one tag as a
-// hard break (Obsidian's behavior) instead of showing the tag as text.
-md.inline.ruler.before("html_inline", "br_tag", (state, silent) => {
-  if (state.src.charCodeAt(state.pos) !== 0x3c /* < */) return false;
-  const match = /^<br\s*\/?>/i.exec(state.src.slice(state.pos, state.pos + 8));
-  if (!match) return false;
-  if (!silent) state.push("hardbreak", "br", 0).markup = "<br>";
-  state.pos += match[0].length;
-  return true;
-});
+installMarkdownTables(md);
 
 md.core.ruler.after("inline", "callouts", transformCallouts);
 // Match the editor's line-based layout. Run after callouts so the title is
@@ -211,19 +202,6 @@ md.core.ruler.after("callouts", "standalone_images", (state) => {
         else if (child.type === "resource_embed") child.attrJoin("class", "md-embed-standalone");
       }
     }
-  }
-});
-// Short table cells (dates, numbers, short labels) shouldn't wrap; longer
-// descriptive cells keep normal wrapping. Wide tables scroll inside the frame.
-md.core.ruler.after("inline", "table_nowrap", (state) => {
-  const tokens = state.tokens;
-  for (let i = 0; i < tokens.length - 1; i++) {
-    const type = tokens[i].type;
-    if (type !== "th_open" && type !== "td_open") continue;
-    const inline = tokens[i + 1];
-    if (inline.type !== "inline") continue;
-    if (!isShortTableCell(inline.content)) continue;
-    tokens[i].attrJoin("class", "md-cell-nowrap");
   }
 });
 // Ordered lists number themselves with a CSS counter, which cannot read the

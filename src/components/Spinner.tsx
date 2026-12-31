@@ -1,4 +1,6 @@
-import { Loader2 } from "lucide-react";
+import { CompassDial } from "./IslandBrand";
+import desk from "./Desk.module.css";
+import "./tide.css";
 
 interface SpinnerProps {
   size?: number;
@@ -6,5 +8,9 @@ interface SpinnerProps {
 }
 
 export default function Spinner({ size = 14, className = "" }: SpinnerProps) {
-  return <Loader2 size={size} className={`animate-spin motion-reduce:animate-none ${className}`} style={{ animationDuration: "0.9s" }} />;
+  return (
+    <span aria-hidden className={`${desk.materials} island-compass ${className}`} style={{ width: size, height: size }}>
+      <CompassDial className="size-full" needleClassName="island-needle" />
+    </span>
+  );
 }

@@ -3,7 +3,10 @@ const c = (n) => `rgb(var(--c-${n}) / <alpha-value>)`;
 const s = (n) => `rgb(var(--${n}) / <alpha-value>)`;
 
 export default {
-  content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
+  content: [
+    "./index.html", "./src/**/*.{js,ts,jsx,tsx}",
+    ...(process.env.NODE_ENV === "production" ? ["!./src/dev/**"] : ["./showcase.html"]),
+  ],
   theme: {
     extend: {
       colors: {

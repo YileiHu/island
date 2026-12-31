@@ -24,10 +24,6 @@
   from { opacity: 1; }
   to { opacity: 0; }
 }
-@keyframes motion-rise {
-  from { opacity: 0; translate: 0 4px; }
-  to { opacity: 1; translate: none; }
-}
 @keyframes motion-page-in {
   from { opacity: .76; }
   to { opacity: 1; }
@@ -45,10 +41,6 @@
     background-color: transparent;
     box-shadow: inset 0 0 0 1px transparent;
   }
-}
-@keyframes motion-sheen {
-  0% { transform: translateX(-100%); }
-  68%, 100% { transform: translateX(100%); }
 }
 /* Keep the surface class through exit so the hinge stays on the measured
    edge even on a reversal. Individual translate preserves toast centering. */
@@ -100,21 +92,13 @@ html[data-vt-dir="theme"]::view-transition-old(root) {
 }
 html[data-vt-dir="theme"]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
-/* Cards and standalone blocks */
-.motion-rise { animation: motion-rise var(--dur-base) var(--ease-out) backwards; }
-
 /* Feedback */
 .motion-ripple { animation: motion-ripple var(--dur-base) var(--ease-out) forwards; }
 .motion-locate { animation: motion-locate 1.9s var(--ease-in-out) both; }
 
-/* Loops stay behind the reduced-motion preference. */
-@media (prefers-reduced-motion: no-preference) {
-  .motion-sheen { animation: motion-sheen 6s var(--ease-in-out) infinite; }
-}
 
-/* Only pause continuous decoration. One-shot exits must still finish. */
 :is(html[data-motion-paused], [inert]) :is(
-  .motion-sheen, .island-refresh, .island-tide-wave, .animate-spin, .motion-safe\:animate-pulse,
+  .island-refresh, .island-skeleton,
   .island-splash *
 ) {
   animation-play-state: paused !important;

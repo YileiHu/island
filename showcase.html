@@ -7,7 +7,7 @@
   </head>
   <body class="text-primary bg-base">
     <div id="root">
-      <div style="padding: 24px; font: 14px/1.6 system-ui, sans-serif; color: rgb(var(--c-primary))">
+      <div id="showcase-boot" style="padding: 24px; font: 14px/1.6 system-ui, sans-serif; color: rgb(var(--c-primary))">
         正在加载控件预览…
       </div>
     </div>
@@ -17,7 +17,7 @@
       (function () {
         function show(message) {
           var root = document.getElementById("root");
-          if (!root) return;
+          if (!root || !document.getElementById("showcase-boot")) return;
           root.textContent = "";
           var pre = document.createElement("pre");
           pre.style.cssText =
@@ -38,21 +38,12 @@
       })();
     </script>
     <script>
-      // The real renderer gets window.desktop from Electron preload. The gallery
-      // runs in a plain browser, so stub the three methods ThemeProvider reads
-      // while syncing color_mode (otherwise its mount effect throws).
-      window.desktop =
-        window.desktop || {
-          getSetting: function () {
-            return Promise.resolve(null);
-          },
-          setSetting: function () {
-            return Promise.resolve();
-          },
-          setColorMode: function () {
-            return Promise.resolve();
-          },
-        };
+      // Standalone Markdown links use the browser and never touch an Electron workspace.
+      window.desktop ??= {
+        openUrl: async function (url) {
+          if (/^(https?:|mailto:)/i.test(url)) window.open(url, "_blank", "noopener,noreferrer");
+        },
+      };
     </script>
     <script type="module" src="/src/dev/ControlShowcase.tsx"></script>
   </body>

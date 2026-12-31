@@ -7,6 +7,8 @@ import { useT } from "../../i18n";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makeSystemTab, normalizePath } from "../../lib/workspace/types";
 import EmptyState from "../EmptyState";
+import { LoadingSurface } from "../TideLoader";
+import { SkeletonRows } from "../Skeleton";
 import desk from "../Desk.module.css";
 import styles from "./LibraryRoom.module.css";
 import { useLibraryData } from "./LibraryDataProvider";
@@ -59,7 +61,9 @@ export default function LibraryView() {
     <LibraryEntranceContext value={enter}>
       <div key={source} data-library={kind}
         className={`${desk.materials} ${kind === "note" ? desk.desk : ""} ${styles.room} relative h-full min-w-0 overflow-hidden`}>
-        <div className="relative isolate flex size-full min-w-0">
+        <LoadingSurface scene="module" label={kind === "note" ? t["vault.scanning"] : undefined}
+          placeholder={kind === "gallery" ? <SkeletonRows count={5} className="mx-auto w-full max-w-screen-2xl px-[var(--gutter)] pt-6" /> : undefined}
+          className="isolate size-full min-w-0" contentClassName="flex size-full min-w-0">
           {kind === "canvas" && <CanvasLibraryContent />}
           {kind === "gallery" && visible && <GalleryLibrary />}
           {kind === "pdf" && <PdfLibraryContent cols={pdfCols} />}
@@ -78,7 +82,7 @@ export default function LibraryView() {
               }}
             />
           ))}
-        </div>
+        </LoadingSurface>
       </div>
     </LibraryEntranceContext>
   );

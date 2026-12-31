@@ -9,7 +9,7 @@
 | 第一次接手项目 | 本页 → [架构总览](architecture/overview.md) → `quickstart` 技能 |
 | 改一个具体功能 | 本页「任务定位」→ 对应 `architecture/*` → 源码 |
 | 找可复用控件/函数/样式 | [ui-inventory](reference/ui-inventory.md) → [ui-kit](guides/ui-kit.md) → `grep` 现有调用点 |
-| 看控件实物、对比尺寸/状态 | 运行 `npm run electron:dev` 后打开 `http://localhost:5173/showcase.html` |
+| 看控件实物、对比尺寸/状态 | Island Launcher 顶栏 → Showcase。已运行 `npm run electron:dev` 时也可直接打开 [控件预览](http://localhost:5173/showcase.html) |
 | 新增跨层能力（IPC/DB/设置） | [recipes](guides/recipes.md) → 对应 skill → `reference/*` |
 | 查 API / 设置键 / 表结构 | [IPC](reference/ipc.md) / [设置](reference/settings.md) / [数据库](reference/database.md) |
 | 发布打包 | [verify-and-release](guides/verify-and-release.md) → `release-and-package` 技能 |

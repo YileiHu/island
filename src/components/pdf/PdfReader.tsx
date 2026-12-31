@@ -23,7 +23,7 @@ import { Slider } from "../Slider";
 import { getReaderState, saveReaderState } from "../../lib/pdfReaderState";
 import EmptyState from "../EmptyState";
 import desk from "../Desk.module.css";
-import TideLoader from "../TideLoader";
+import { PendingContent } from "../TideLoader";
 import OutlineCard from "../editor/OutlineCard";
 import { startLoad } from "../../lib/loadTiming";
 import { acquirePdf } from "./pdfjs";
@@ -129,6 +129,8 @@ export default function PdfReader({
   const [spread, setSpread] = useState(() => getReaderState(doc.id)?.spread ?? false);
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [opening, setOpening] = useState(true);
+  const reveal = useCallback(() => setOpening(false), []);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<"pdf.reader.errorDesc" | "pdf.reader.password"
     | "pdf.reader.invalid" | "pdf.reader.missing" | null>(null);
@@ -153,6 +155,7 @@ export default function PdfReader({
     setSpread(saved?.spread ?? false);
     setError(null);
     setLoading(true);
+    setOpening(true);
 
     void (async () => {
       try {
@@ -442,9 +445,10 @@ export default function PdfReader({
           pdfGutter={Math.max(inset, (containerWidth - rowWidth) / 2)}
         />
       )}
-      {loading ? (
-        <TideLoader className="flex-1" label={t["pdf.reader.loading"]} />
-      ) : error ? (
+      {/* Keep measuring the virtual scroller under the loader. Only the
+          requested page (including a restored page), not overscan, reveals it. */}
+      {(loading || (opening && !error && numPages > 0)) && <PendingContent />}
+      {loading ? null : error ? (
         <EmptyState
           size="module"
           fill
@@ -492,6 +496,7 @@ export default function PdfReader({
                       initialRatio={ratioFor(pageNumber)}
                       rememberRatio={rememberRatio}
                       onRendered={onPageRendered}
+                      onReady={opening && pageNumber === Math.min(numPages, Math.max(1, currentPage)) ? reveal : undefined}
                     />
                   ))}
                 </div>

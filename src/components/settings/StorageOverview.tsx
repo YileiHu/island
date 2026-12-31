@@ -10,6 +10,7 @@ import Button from "../Button";
 import EmptyState from "../EmptyState";
 import ItemRow from "../ItemRow";
 import { SkeletonRows } from "../Skeleton";
+import Spinner from "../Spinner";
 import { LocationRow, SectionHeader } from "./controls";
 
 const colors: Record<StorageGroup, string> = {
@@ -205,7 +206,7 @@ export function StorageOverview({ usage, busy, error, refresh }: UsageProps) {
         <span className="flex items-center gap-1 text-caption text-muted" aria-live="polite">
           {busy ? t["storage.busy"] : usage && t["storage.updated"].replace("{time}", new Date(usage.measuredAt).toLocaleString(lang))}
           <Button variant="ghost" size="icon-xs" title={t["storage.refresh"]} aria-label={t["storage.refresh"]}
-            disabled={busy} onClick={() => void refresh()}><RefreshCw size={14} className={busy ? "animate-spin" : ""} /></Button>
+            disabled={busy} onClick={() => void refresh()}>{busy ? <Spinner size={14} /> : <RefreshCw size={14} />}</Button>
         </span>
       )} />
       <UsageSummary usage={usage} busy={busy} error={error} refresh={refresh} />

@@ -3,6 +3,7 @@ dist/
 dist-electron/
 release/
 /release-build/
+/tmp/nsis-test/
 *.db
 *.log
 .scratch/
@@ -12,6 +13,6 @@ Thumbs.db
 # WorkBuddy 本地状态（记忆日志等），不进版本库
 .workbuddy-ai/*
 public/icon*.png
-public/icon.ico
+public/icon*.ico
 out/
 /lucide-names.tmp.json

@@ -124,7 +124,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 }
 
 // Tray and control gallery have no workspace settings. Keep their changes local.
-export function StandaloneThemeProvider({ children }: { children: ReactNode }) {
+export function StandaloneThemeProvider({ children, decoration }: { children: ReactNode; decoration?: DecorationLevel }) {
   const [initial] = useState(startupPreferences);
   const [themeId, changeTheme] = useState(initial.theme);
   const [mode, changeMode] = useState(initial.color_mode);
@@ -132,7 +132,7 @@ export function StandaloneThemeProvider({ children }: { children: ReactNode }) {
     <ThemeRuntime
       themeId={themeId}
       mode={mode}
-      decoration={initial.background_decoration}
+      decoration={decoration ?? initial.background_decoration}
       changeTheme={changeTheme}
       changeMode={changeMode}
     >

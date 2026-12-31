@@ -58,7 +58,6 @@ export interface LivePreviewHooks {
   // null when the `show_frontmatter` setting is off or for sub-editors.
   noteTools?: boolean;
   frontmatterCardLabels?: () => FrontmatterCardLabels | null;
-  onToggleTask?: (taskIndex: number) => void;
   onSave?: () => void;
   renderInline?: (source: string) => string;
 }
@@ -832,9 +831,9 @@ function buildDecorations(
   };
   const embedLabels = hooks.embedLabels?.() ?? DEFAULT_EMBED_LABELS;
   const preview: BlockPreviewContext = {
+    tableLabels: blockLabels.tableLabels,
     onOpenLink: hooks.onOpenLink,
     onOpenImage: hooks.onOpenImage,
-    onToggleTask: hooks.onToggleTask,
     renderInline: hooks.renderInline,
   };
 
@@ -1052,9 +1051,11 @@ function buildDecorations(
       if (node.name === "Blockquote") {
         const callout = calloutBlockRef(state, node.node);
         if (callout && callout.replaceFrom >= windowFrom && callout.replaceTo <= windowTo) {
+          const session = containerSession(state);
+          const editing = session?.kind === "callout" && session.from === callout.replaceFrom;
           const source = state.doc.sliceString(callout.replaceFrom, callout.layout?.contentEnd ?? callout.replaceTo);
           const replaced = builder.markReplace(ranges, callout.replaceFrom, callout.replaceTo, {
-            widget: new CalloutWidget(callout, source, hooks.assetCtx, preview),
+            widget: new CalloutWidget(callout, source, hooks.assetCtx, preview, editing ? session.id : null, hooks.onSave),
             block: true,
           });
           if (replaced) return false;

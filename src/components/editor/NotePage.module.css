@@ -7,19 +7,34 @@
 }
 
 .document :global(.preview-scroll),
-.document :global(.cm-editor > .cm-scroller),
+.document :global(.cm-editor:not(.markdown-editor-field) > .cm-scroller),
 .document .mat {
   scrollbar-gutter: stable;
 }
 
 .document :global(.preview-scroll) > div,
-.document :global(.cm-editor > .cm-scroller > .cm-content) {
+.document :global(.cm-editor:not(.markdown-editor-field) > .cm-scroller > .cm-content) {
   max-width: var(--content-width);
   margin-inline: auto;
   padding: 32px clamp(24px, 6%, 40px) 192px;
 }
 
 .document :global(.cm-content.cm-lineWrapping) { min-width: 0; }
+.document :global(.callout-content > .markdown-editor-field > .cm-scroller) {
+  overflow-x: auto;
+}
+.document :global(.callout-content > .markdown-editor-field .cm-content) {
+  min-height: 1lh;
+  padding: 0;
+}
+.document :global(.callout-title > input.field-inset) {
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
 .document :global(.markdown-preview .md-fold-btn) { left: -24px; }
 
 /* The fold control hangs in the existing binding margin. Its zero-width

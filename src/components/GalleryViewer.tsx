@@ -5,7 +5,7 @@ import { useToast } from "../lib/toast";
 import { mediaOriginal, useMediaAccess } from "../lib/mediaAccess";
 import type { MediaRef, GalleryTile } from "../shared/models";
 import MediaViewerStage, { MediaLoadError } from "./MediaViewerStage";
-import TideLoader from "./TideLoader";
+import { LoadingSurface } from "./TideLoader";
 import MediaPlayer from "./MediaPlayer";
 import ImageViewer from "./ImageViewer";
 import type { MenuItem } from "./ContextMenu";
@@ -146,12 +146,14 @@ export function GalleryViewer({ media, menuItems, index, total, jump: navigate, 
             jump((index + (event.key === "PageUp" ? -1 : 1) + total) % total);
           }
         }}>
-        {previous && renderStage(previous.media, previous.index, false)}
-        {media && renderStage(media, index, true)}
-        {!media && !previous && (media === null ? <>
-          <MediaLoadError message={t["gallery.referenceMissing"]} />
-          <MediaViewerStage index={index} total={total} go={delta => jump((index + delta + total) % total)} />
-        </> : <TideLoader className="h-full" />)}
+        <LoadingSurface className="size-full" pending={!painted && (media === undefined || media?.item.kind === "image")}>
+          {previous && renderStage(previous.media, previous.index, false)}
+          {media && renderStage(media, index, true)}
+          {media === null && <>
+            <MediaLoadError message={t["gallery.referenceMissing"]} />
+            <MediaViewerStage index={index} total={total} go={delta => jump((index + delta + total) % total)} />
+          </>}
+        </LoadingSurface>
       </div>
     </Modal>
   );

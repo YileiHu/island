@@ -65,7 +65,11 @@ export default function CanvasThumbnail({ file, active, parse, cache }: {
 
   return (
     <span ref={host} aria-hidden className={`pointer-events-none flex h-full w-full items-center justify-center p-2 text-muted ${drafts.drawing}`}>
-      {active && preview ? preview.image ?? <IssueFilePlaceholder reason={preview.issue ?? "unreadable"} iconSize={22} /> : <Skeleton className="h-full w-full" />}
+      {active && preview ? (
+        <span className="motion-overlay flex size-full items-center justify-center">
+          {preview.image ?? <IssueFilePlaceholder reason={preview.issue ?? "unreadable"} iconSize={22} />}
+        </span>
+      ) : <Skeleton shape="board" className="relative h-full w-full" />}
     </span>
   );
 }

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Sprout } from "lucide-react";
 import { ToolbarGroup } from "../ToolbarControls";
 import { SkeletonRows } from "../Skeleton";
+import { LoadingFade } from "../TideLoader";
 import EmptyState from "../EmptyState";
 import RetryNotice from "../RetryNotice";
 import { useToolbar, useToolbarContribution } from "../toolbar/ToolbarProvider";
@@ -110,13 +111,12 @@ export default function GrowthView({ active }: Props) {
   return (
     <AnimatedValuesActive value={active}>
       <GrowthToolbar view={view} />
-      <div aria-busy={!loaded} className="relative flex h-full min-w-0 flex-col">
+      <LoadingFade pending={!loaded} className="h-full min-w-0" contentClassName="flex h-full min-w-0 flex-col"
+        placeholder={showSkeleton ? <SkeletonRows count={7} className="p-2" /> : null}>
         {loadFailed && data && (
           <RetryNotice variant="soft" message={t["growth.refreshFailed"]} onRetry={bump} />
         )}
-        {!loaded ? (
-          showSkeleton && <SkeletonRows count={7} className="p-2" />
-        ) : !data ? (
+        {!loaded ? null : !data ? (
           <EmptyState
             size="module"
             fill
@@ -165,7 +165,7 @@ export default function GrowthView({ active }: Props) {
             </div>
           </div>
         )}
-      </div>
+      </LoadingFade>
     </AnimatedValuesActive>
   );
 }

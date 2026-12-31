@@ -56,7 +56,7 @@
 |---|---|
 | 按钮 | `Button`（7 型见下）；尺寸 `xs` / `sm` / `icon-xs` / `icon-sm` |
 | 输入 | `Input`、`PasswordInput`（显隐与大写锁定）、`Textarea`、`SearchInput`、`TagInput`（输入 + 建议下拉 + **固定高度的已选槽**：空槽是虚线占位、有标签是实线托盘，点槽聚焦输入）、`NumericInput`（数字：普通文本框 + 字符过滤 + `suffix` / `invalid`，**禁止** `type="number"` 的原生上下按钮）、`NumberInput`（`number \| null` + 失焦解析、`min`/`max` clamp、`allowEmpty`；表单和弹窗用这个） |
-| Markdown 正文 | `MarkdownEditorField`（带边框的实时预览编辑区，插入项按正文环境决定） |
+| Markdown 正文 | `MarkdownEditorField`（养成字段）。与笔记、提示块共用 `useMarkdownEditing`、`SlashInsertMenu` 和选区浮栏。 |
 | 选择 | `SelectButton`（`groups` 分段，加 `cascade` 与右键菜单共用 `MenuRows`、`emptyLabel` 提供「不关联」项；菜单按视口剩余高度自动限高滚动（`DropdownMenu` 统一处理，长选项换行不截断）、组标题吸顶；`variant="pill"` 用于工具栏，高 31px，与 `SearchInput`、`SegmentedToggle`、`ChipTabs` 对齐，`rounded-pill`、字号 12px，调用处不覆盖高度）、`SegmentedToggle`（编辑/阅读、标题/正文等分段切换。整组复用搜索框的 `field-inset` 胶囊底板。选中项用主题色底和强调色文字。高 31px，含 27px 选项、上下各 1px 内边距和 1px 边框，使用 `rounded-pill` 与 `leading-none`。隐藏的粗体标签为选中态预留字宽）、`ChipTabs`（用于页内筛选。标签条与 `SegmentedToggle` 同高 31px，含 27px 选项和上下各 2px 内边距。选中项用 `rounded-pill` 和主题色底，可通过 `item.tone` 使用领域配色。各选项使用 `rounded-pill`，普通项、选中项和「更多」共用同一层悬停底色。支持「全部」、元信息、尾部动作和 `collapse`，后者离屏测量自然宽度，溢出项进「更多」菜单，可见项均分槽宽）、`ThemeOptions`（灯塔滤光匣） |
 | 日期 | `DateField`（受控的 `YYYY-MM-DD` 字符串，浮层日历与快捷日期即选即填，Esc 取消）、`DateCalendar`（月历本体，任务与养成共用） |
 | 文档状态 | `OpenDocumentBadge` 复用 `Badge`，按工作区标签 ID 显示「已打开」。用于资料库、收藏集和搜索结果，独立于多选与焦点。 |
@@ -255,7 +255,7 @@
 | 页内目录 | `IndexedPage` 共用设置、公告与异常文件的目录、正文与浮动操作区。 |
 | 标识 | `IslandBrand` 用于侧栏和托盘，`CompassRose` 复用于任务抽屉和公告。 |
 | 启动画面 | `SplashScreen` 与整窗提示共用 `IslandHorizon`，复用 `IslandBeacon`、笔记索引的 `ChartCoastline`、赛季页的 `CompassDial` 和 `CompassRose`。 |
-| 加载提示 | `TideLoader` 用于文档、模块和弹窗，`Tide` 用于紧凑嵌入，`RefreshBar` 用于后台刷新。按钮和行内操作用 `Spinner`。 |
+| 加载提示 | 窗格用 `LoadingSurface`，子项以 `PendingContent` 报告等待。独立提示用 `TideLoader`，骨架切换用 `LoadingFade`。嵌入用 `Tide`，按钮用 `Spinner`，后台刷新用 `RefreshBar`。`Skeleton` 按 `shape` 区分墨迹、书封与图纸。 |
 | 整窗提示 | `WindowNotice` 承载数据目录启动与 `ErrorBoundary` 错误提示。 |
 
 这些是外壳组成部分，新功能页不要直接复用；模块页从 [文档入口](../index.md) 的对应架构文档开始。
@@ -292,7 +292,7 @@
 
 ## 控件预览页
 
-`showcase.html` + `src/dev/ControlShowcase.tsx`：`npm run electron:dev` 后打开 `http://localhost:5173/showcase.html`，按组件对照实物；新增共享控件时同步更新，不参与打包。
+从 Launcher 点 Showcase，或在开发服务打开 [预览](http://localhost:5173/showcase.html)。新增通用控件时同步 `src/dev/ControlShowcase.tsx` 的分类、检索名和样例。只用示例数据，不参与打包。
 
 ## 验证
 

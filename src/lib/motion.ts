@@ -31,13 +31,18 @@ export function motionDurationMs(token: MotionDurationToken): number {
 export function dismissSplash() {
   const splash = document.getElementById("startup");
   if (!splash || splash.hasAttribute("data-leaving")) return;
-  const duration = motionDurationMs("base");
-  if (!duration) {
+  if (document.hidden || prefersReducedMotion()) {
     splash.remove();
     return;
   }
   splash.setAttribute("data-leaving", "");
-  window.setTimeout(() => splash.remove(), duration);
+  splash.setAttribute("aria-hidden", "true");
+  // The first workspace paint may postpone the start of the transition.
+  // Wait only for the outer fade, never for the looping illustration.
+  const fade = splash.getAnimations().find(a => a instanceof CSSTransition && a.transitionProperty === "opacity");
+  const remove = () => splash.remove();
+  if (fade) void fade.finished.then(remove, remove);
+  else remove();
 }
 
 /** Resolve an easing token for WAAPI options so JS and CSS share one curve. */

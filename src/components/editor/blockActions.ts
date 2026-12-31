@@ -1,4 +1,7 @@
 import { isolateHistory } from "@codemirror/commands";
+import { moveItem } from "../../lib/collectionOps";
+import { cellSourceToText, unescapeCellText } from "../../lib/markdownTable";
+import type { MarkdownPoint } from "../../lib/markdownCaret";
 import type { Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import {
@@ -6,7 +9,7 @@ import {
   setFocusedBlock, toggleCodeFold, type BlockSessionInit,
 } from "./blockState";
 import {
-  tableBlockAt, type CalloutBlockRef, type CodeBlockRef,
+  blockAt, tableBlockAt, type CalloutBlockRef, type CodeBlockRef,
 } from "./blockModel";
 import {
   cellStartOffset,
@@ -27,7 +30,7 @@ import { CALLOUT_DEFAULT_TITLES } from "./callouts";
 import { DEFAULT_TABLE_COLUMN_WIDTH } from "./tableLayout";
 import { blockPresentationChange } from "./blockLayout";
 import {
-  beginBlockSession, caretOutsideBlock, endBlockSession, writeTableCell,
+  beginBlockSession, caretOutsideBlock, commitBeforeBlock, endBlockSession, writeTableCell,
 } from "./blockSession";
 
 export async function copyText(text: string): Promise<boolean> {
@@ -135,11 +138,10 @@ export function deleteBlockSource(
   view.focus();
 }
 
-export function insertCallout(view: EditorView, type: string, customTitle = ""): void {
-  const title = customTitle.trim() || CALLOUT_DEFAULT_TITLES[type] || type;
+export function insertCallout(view: EditorView): void {
   // Trailing blank line keeps following text out of the lazy blockquote
-  const text = `> [!${type}] ${title}\n> \n`;
-  insertBlockText(view, text, text.length - 1, { isolateWithBlankLines: true });
+  const text = "> [!note]\n> \n";
+  insertBlockText(view, text, text.indexOf("]"), { isolateWithBlankLines: true });
 }
 
 export function setCalloutType(view: EditorView, block: CalloutBlockRef, type: string): boolean {
@@ -189,6 +191,44 @@ export function enterBlockContainer(
   init: Omit<BlockSessionInit, "id" | "mode">,
 ): void {
   beginBlockSession(view, { ...init, mode: "container" });
+}
+
+// A click on rendered Markdown can land inside a replaced block. Route the
+// caret through its session instead of typing into the hidden source.
+export function focusMarkdownField(view: EditorView, point?: MarkdownPoint): void {
+  const { state } = view;
+  const anchor = state.selection.main.head;
+  const block = blockAt(state, anchor);
+  // focus() deliberately suppresses browser scrolling. The reading layout
+  // may have reflowed while loading or mounting a long field.
+  if (block?.kind !== "table" || point?.offset == null) view.dispatch({ scrollIntoView: true });
+  if (block && point?.offset != null) {
+    const range = { from: block.replaceFrom, to: block.replaceTo, anchor };
+    if (block.kind === "table") {
+      const hit = tableCellAt(block.model, anchor, point.tableColumn);
+      if (hit) {
+        enterBlockContainer(view, { ...range, kind: "table", target: {
+          kind: "table", row: hit.row, col: hit.col, scrollLeft: point.tableScrollLeft,
+          offset: cellSourceToText(unescapeCellText(state.sliceDoc(hit.cell.from,
+            Math.max(hit.cell.from, Math.min(hit.cell.to, anchor))))).length,
+        } });
+        return;
+      }
+    }
+    if (block.kind === "code") {
+      const line = state.doc.lineAt(anchor);
+      enterBlockContainer(view, { ...range, kind: "code", target: {
+        kind: "code", part: "body", line: Math.max(0, line.number - block.bodyStartLine), offset: anchor - line.from,
+      } });
+      return;
+    }
+  }
+  if (block) {
+    view.dispatch({ effects: setFocusedBlock.of({
+      kind: block.kind, from: block.replaceFrom, to: block.replaceTo, caret: anchor, restore: anchor,
+    }) });
+  }
+  view.focus();
 }
 
 export function exitBlockEdit(view: EditorView): void {
@@ -442,7 +482,86 @@ export function tableTab(view: EditorView, backwards: boolean): boolean {
   return true;
 }
 
+export type TableAxis = "row" | "column";
+type TableReorder = { kind: "reorder"; axis: TableAxis; order: number[] };
+
+// Keep the original cell slices (including padding, escaped pipes, unusual
+// delimiter lengths and break spellings). Some rows omit the trailing cells.
+function reorderColumns(doc: Text, row: TableModel["rows"][number], order: number[]): string {
+  const parts: string[] = [];
+  let start = row.lineFrom;
+  for (const pipe of row.pipes) {
+    parts.push(doc.sliceString(start, pipe));
+    start = pipe + 1;
+  }
+  parts.push(doc.sliceString(start, row.lineTo));
+  let left = parts[0].trim() ? "" : parts.shift() + "|";
+  let right = parts.length && !parts[parts.length - 1].trim() ? "|" + parts.pop() : "";
+  // In a row without outer pipes, keep indentation and edge spacing in
+  // place. Moving a padded cell to the front could otherwise create code.
+  const indent = left ? "" : parts[0]?.match(/^\s*/)?.[0] ?? "";
+  const last = parts.length - 1;
+  if (!left && parts.length > 1 && order[0] !== 0) {
+    parts[0] = (parts[1].startsWith(" ") ? " " : "") + parts[0].trimStart();
+  }
+  if (!right && last > 0 && order.indexOf(last) >= 0 && order.indexOf(last) !== order.length - 1) {
+    if (parts[last - 1].endsWith(" ") && !parts[last].endsWith(" ")) parts[last] += " ";
+  }
+  const moved = order.map(index => parts[index] ?? " ");
+  // Preserve any surplus source cells ignored by the renderer.
+  moved.push(...parts.slice(order.length));
+  if (!left) moved[0] = indent + moved[0].trimStart();
+  if (!right && order.length === parts.length && order[last] !== last) moved[last] = moved[last].trimEnd();
+  // An empty outer cell needs its own pipe or GFM drops it on reparse.
+  if (!moved[0].trim()) left ||= "|";
+  if (!moved[moved.length - 1].trim()) right ||= "|";
+  return left + moved.join("|") + right;
+}
+
+function applyReorder(view: EditorView, model: TableModel, { axis, order }: TableReorder): boolean {
+  // Committing a draft can change how the source parses. Never apply an
+  // old permutation to a table with a different shape.
+  if (order.length !== (axis === "row" ? model.rows.length : tableColumnCount(model))) return false;
+  const doc = view.state.doc;
+  const changes: { from: number; to: number; insert: string }[] = [];
+  model.rows.forEach((row, index) => {
+    if (axis === "row" && order[index] === index) return;
+    const source = axis === "row" ? model.rows[order[index]] : row;
+    const insert = axis === "row" ? doc.sliceString(source.lineFrom, source.lineTo) : reorderColumns(doc, row, order);
+    if (insert !== doc.sliceString(row.lineFrom, row.lineTo)) {
+      changes.push({ from: row.lineFrom, to: row.lineTo, insert });
+    }
+  });
+  const widths = model.layout?.widths;
+  if (axis === "column" && widths && order.some((from, to) => widths[from] !== widths[to])) {
+    const layout = tableLayoutChange(doc, model, order.map(index => widths[index]));
+    if (layout) changes.push(layout);
+  }
+  if (changes.length) view.dispatch({ changes, annotations: isolateHistory.of("full"), userEvent: "input" });
+  view.focus();
+  return true;
+}
+
+export function reorderTable(view: EditorView, root: HTMLElement, axis: TableAxis,
+  from: number, to: number, swap: boolean): void {
+  if (!root.isConnected || from === to) return;
+  const start = view.posAtDOM(root, 0);
+  const pos = commitBeforeBlock(view, start);
+  if (pos == null) return;
+  const ref = tableBlockAt(view.state, pos);
+  if (!ref) return;
+  const count = axis === "row" ? ref.model.rows.length : tableColumnCount(ref.model);
+  if (Math.min(from, to) < (axis === "row" ? 2 : 0) || Math.max(from, to) >= count) return;
+  const indices = Array.from({ length: count }, (_, i) => i);
+  const order = swap ? indices : moveItem(indices, from, to);
+  if (swap) [order[from], order[to]] = [order[to], order[from]];
+  const op: TableReorder = { kind: "reorder", axis, order };
+  if (blockSession(view.state)?.from === ref.replaceFrom) tableStructureFromSession(view, root, op);
+  else applyReorder(view, ref.model, op);
+}
+
 export type TableStructureOp =
+  | TableReorder
   | { kind: "insertRow"; side: "above" | "below" }
   | { kind: "insertColumn"; side: "left" | "right" }
   | { kind: "deleteRow" }
@@ -451,7 +570,7 @@ export type TableStructureOp =
 /** Where the caret should land after a structural edit. */
 function structureTarget(
   model: TableModel,
-  op: TableStructureOp,
+  op: Exclude<TableStructureOp, TableReorder>,
   row: number,
   col: number,
 ): { row: number; col: number } {
@@ -487,6 +606,8 @@ function applyStructure(
   col: number,
 ): boolean {
   switch (op.kind) {
+    case "reorder":
+      return applyReorder(view, model, op);
     case "insertRow":
       return tableInsertRow(view, model, row, op.side);
     case "insertColumn":
@@ -563,6 +684,13 @@ export function tableStructureFromSession(
 
   const after = tableBlockAt(view.state, blockFrom);
   if (!after) return true;
+  if (op.kind === "reorder") {
+    open({
+      row: op.axis === "row" ? op.order.indexOf(row) : row,
+      col: op.axis === "column" ? op.order.indexOf(col) : col,
+    }, after.model, after, true);
+    return true;
+  }
   const destination = target.row === row && target.col === col
     ? structureTarget(after.model, op, row, col)
     : {

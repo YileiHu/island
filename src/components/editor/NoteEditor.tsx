@@ -17,15 +17,12 @@ import { EditorView, highlightActiveLine } from "@codemirror/view";
 import { indentUnit, syntaxTreeAvailable } from "@codemirror/language";
 import { BookOpen, ChevronLeft, ChevronRight, Pencil, Plus } from "lucide-react";
 import { useT } from "../../i18n";
-import type { Translation } from "../../i18n/zh";
 import { useToast } from "../../lib/toast";
-import { useContextMenu } from "../../lib/useContextMenu";
 import { useSettings } from "../../lib/settings";
 import { createSessionSlot, useTabGuard } from "../../lib/workspace/sessions";
 import { useAutosaveTimer } from "../../lib/useAutosave";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
-import { type MenuItem } from "../ContextMenu";
 import Button from "../Button";
 import EmptyState from "../EmptyState";
 import desk from "../Desk.module.css";
@@ -34,36 +31,31 @@ import { ToolbarFileActions, ToolbarGroup, ToolbarSplitButton } from "../Toolbar
 import { DropdownMenu, DropdownMenuItem } from "../DropdownMenu";
 import RenameModal, { RenameButton } from "../RenameModal";
 import SegmentedToggle from "../SegmentedToggle";
-import TideLoader from "../TideLoader";
+import { PendingContent } from "../TideLoader";
 import SaveStatus, { type SaveProgress } from "../SaveStatus";
 import {
   buildExtensions, indentCompartment, schemeCompartment, wrapCompartment,
   type EditorOptions,
 } from "./cmExtensions";
-import CalloutEditorModal from "./CalloutEditorModal";
-import { countNestedCallouts } from "./callouts";
+import { countCallouts, countNestedCallouts } from "./callouts";
 import { embedLabelsFor } from "../embeds/EmbedCard";
-import { refreshLivePreview, type LivePreviewHooks } from "./livePreview";
+import { refreshLivePreview } from "./livePreview";
 import type { FrontmatterCardLabels } from "./FrontmatterCard";
 import { type BlockWidgetLabels } from "./blockRender";
-import { blockAt, calloutBlockAt, type CalloutBlockRef } from "./blockModel";
 import { referenceBlocks } from "./embedBlockModel";
 import { containerSession } from "./blockState";
-import { calloutBodyInitial, calloutEditor, commitActiveBlock, writeCallout } from "./blockSession";
+import { calloutEditor, commitActiveBlock } from "./blockSession";
 import { holdContainerDrafts } from "./containers/bind";
-import { blockMenuItems, guardBlockMenu } from "./blockMenu";
-import { inlineEmbedMenu } from "./blockToolbarActions";
-import { inlineEmbedAt } from "./embedBlockModel";
 import { serializeEmbedSpec } from "../embeds/model";
 import ImageViewer, { type ViewerImage } from "../ImageViewer";
 import { imagePathFor } from "./imagePath";
 import InsertModal from "./InsertModal";
-import { applyInsertContent, insertTypes, type InsertContent, type InsertDialogKind, type InsertKind } from "./insertContent";
-import { editorContextActions } from "./editorContextActions";
+import { applyInsertContent, type InsertContent, type InsertDialogKind, type InsertKind } from "./insertContent";
+import { insertMenuItems, insertSelectionEnd, useMarkdownEditing } from "../../lib/useMarkdownEditing";
 import OutlineCard, { type OutlineItem } from "./OutlineCard";
 import { createOutlineScroll, headingScrollTop, viewportCenter } from "./outlineScroll";
 import { useSlashInsert } from "./slashInsert";
-import { useBlockToolbar } from "./BlockToolbar";
+import { SlashInsertMenu, useBlockToolbar } from "./BlockToolbar";
 import { editorScrollbar } from "./editorScrollbar";
 import { alignPreviewToEditor, capturePreviewAnchor, placeReadingCaret, previewSelection, restoreEditorScroll, type ModeAnchor } from "./modeScroll";
 import { loadFolds } from "./folds";
@@ -81,14 +73,6 @@ const MarkdownPreview = lazy(documentModules.preview);
 
 type EditorMode = "edit" | "read";
 
-interface CalloutDraft {
-  view: EditorView;
-  doc: CMText;
-  block: CalloutBlockRef;
-  body: string;
-  extensions: (onSave: () => void) => ReturnType<typeof buildExtensions>;
-}
-
 interface InsertRequest {
   outer: EditorView;
   view: EditorView;
@@ -105,17 +89,6 @@ interface InsertOptions {
   replaceTo?: number;
   kind?: InsertKind;
   fromReading?: boolean;
-}
-
-function insertSelectionEnd(view: EditorView): number {
-  const { from, to } = view.state.selection.main;
-  return to > from && view.state.doc.lineAt(to).from === to ? to - 1 : to;
-}
-
-function insertMenuItems(t: Translation, choose: (kind: InsertKind) => void, allowCallout: boolean): MenuItem[] {
-  return insertTypes(false, allowCallout, true).map(({ kind, label, icon: Icon }) => ({
-    label: t[label], icon: <Icon size={14} />, onClick: () => choose(kind),
-  }));
 }
 
 interface Props {
@@ -210,7 +183,6 @@ function NoteContent({
     }
     objects.follow(url);
   }
-  const { onContextMenu } = useContextMenu();
   const viewRef = useRef<EditorView | null>(null);
   const deferredEditor = useRef<(() => void) | null>(null);
   const ensureEditor = useCallback(() => {
@@ -219,7 +191,6 @@ function NoteContent({
   }, []);
   const [previewPath, setPreviewPath] = useState("");
   const previewTiming = useRef<(() => void) | null>(null);
-  const [calloutDraft, setCalloutDraft] = useState<CalloutDraft | null>(null);
   const [insertDialog, setInsertDialog] = useState<{ request: InsertRequest; kind?: InsertDialogKind } | null>(null);
   const insertRequestRef = useRef<InsertRequest | null>(null);
   const [insertMenuOpen, setInsertMenuOpen] = useState(false);
@@ -277,28 +248,9 @@ function NoteContent({
     }
     view.dispatch({ selection: { anchor: pos } });
     commitActiveBlock(view, false, true);
+    if (containerSession(view.state)) return;
     applyInsertContent(view, view.state.selection.main.head, content, view === outer, request.replaceTo);
   }, [showToast, t]);
-
-  const handleEditorMouseDownCapture = useCallback((e: React.MouseEvent) => {
-    const view = viewRef.current;
-    if (!view || e.button !== 0 || !containerSession(view.state)) return;
-    const target = e.target as HTMLElement | null;
-    if (!target) return;
-    if (target.closest("[data-subeditor], [data-container-edit]")) return;
-    if (target.closest("button, a, input, textarea, select, [data-menu-root]")) return;
-    const blockEl = target.closest<HTMLElement>("[data-block-kind]");
-    if (blockEl) {
-      if (blockEl.dataset.blockKind === "embed") commitActiveBlock(view, false);
-      return;
-    }
-    const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
-    if (pos == null) return;
-    e.preventDefault();
-    view.dispatch({ selection: { anchor: pos } });
-    commitActiveBlock(view, false, true);
-    view.focus();
-  }, []);
 
   const { values: settings, ready: settingsReady, get: getSetting } = useSettings();
   const { resolvedMode } = useTheme();
@@ -324,7 +276,7 @@ function NoteContent({
     setMode(session.mode ?? initialMode ?? getSetting("default_view"));
   }, [notePath, settingsReady, getSetting, initialMode, session]);
   const [ready, setReady] = useState(false);
-  const slash = useSlashInsert(ready && focused && mode === "edit" && !calloutDraft && !insertOpen, objects.enabled);
+  const slash = useSlashInsert(ready && focused && mode === "edit" && !insertOpen, objects.enabled);
   const [loadFailed, setLoadFailed] = useState<DataIssueReason>();
   const [readAttempt, setReadAttempt] = useState(0);
   const [dirty, setDirty] = useState(false);
@@ -374,6 +326,7 @@ function NoteContent({
   });
   blockLabelsRef.current = {
     codeLines: (count) => t["blockCode.lines"].replace("{count}", String(count)),
+    tableLabels: t,
   };
   const frontmatterLabelsRef = useRef<FrontmatterCardLabels>({ title: "", viewSource: "" });
   frontmatterLabelsRef.current = {
@@ -618,37 +571,32 @@ function NoteContent({
           return null;
         }
       };
-      const baseHooks: LivePreviewHooks = {
-        onSave: () => saveNowRef.current(),
-        onOpenLink: openLink,
-        onOpenImage: openSingleViewer,
-        assetCtx: assetContext,
-        embedLabels: () => embedLabelsRef.current,
-        blockLabels: () => blockLabelsRef.current,
-        frontmatterCardLabels: () => showFrontmatterRef.current ? frontmatterLabelsRef.current : null,
-        onToggleTask: (taskIndex) => handleToggleTask(taskIndex),
-      };
-      const openCallout = (view: EditorView, from: number) => {
-        if (viewRef.current !== view) return;
-        if (containerSession(view.state)) {
-          view.dispatch({ selection: { anchor: from } });
-          commitActiveBlock(view, false, true);
-          from = view.state.selection.main.head;
-        }
-        const block = calloutBlockAt(view.state, from);
-        if (!block) return;
-        setCalloutDraft({
-          view, block, doc: view.state.doc, body: calloutBodyInitial(view, block),
-          extensions: (onSave) => buildExtensions({
-            ...baseHooks,
-            ...objects.hooks,
-            frontmatterCardLabels: undefined,
-            onToggleTask: undefined,
-            onSave,
-            onPasteImage: pasteImage,
-          }, editorOptionsRef.current),
-        });
-      };
+      const preventNesting = (body: boolean) => EditorState.transactionFilter.of(tr => {
+        if (!tr.docChanged || tr.annotation(Transaction.remote) || tr.isUserEvent("undo") || tr.isUserEvent("redo")) return tr;
+        const next = tr.newDoc.toString();
+        if (!(body ? />[\t ]*\[!/ : />[^\n]*>[\t ]*\[!/).test(next)) return tr;
+        const count = body ? countCallouts : countNestedCallouts;
+        if (count(next) <= count(tr.startState.doc.toString())) return tr;
+        queueMicrotask(() => showToast(t["blockCallout.noNesting"], "error"));
+        return [];
+      });
+      const noteExtensions = (saveBody?: () => void) => [
+        ...(objects.enabled ? [referenceBlocks.of(objects.follow)] : []),
+        ...buildExtensions({
+          ...objects.hooks,
+          noteTools: true,
+          onSave: saveBody ?? (() => saveNowRef.current()),
+          onPasteImage: pasteImage,
+          onOpenLink: openLink,
+          onOpenImage: openSingleViewer,
+          assetCtx: assetContext,
+          embedLabels: () => embedLabelsRef.current,
+          blockLabels: () => blockLabelsRef.current,
+          frontmatterCardLabels: saveBody ? undefined : () => showFrontmatterRef.current ? frontmatterLabelsRef.current : null,
+        }, editorOptionsRef.current),
+        preventNesting(!!saveBody),
+        EditorView.updateListener.of(slash.update),
+      ];
       const view = new EditorView({
         parent: mount,
         state: EditorState.create({
@@ -658,31 +606,14 @@ function NoteContent({
             head: Math.min(session.head ?? session.anchor, normalizedDoc.length),
           } } : initialAnchor != null ? { selection: { anchor: initialAnchor } } : {}),
           extensions: [
-            ...(objects.enabled ? [referenceBlocks.of(objects.follow)] : []),
             highlightActiveLine(),
-            ...buildExtensions({
-              ...baseHooks,
-              noteTools: true,
-              onSave: () => saveNowRef.current(),
-              onPasteImage: pasteImage,
-              ...objects.hooks,
-            }, {
-              dark: editorOptionsRef.current.dark,
-              indentWidth: editorOptionsRef.current.indentWidth,
-              lineWrapping: editorOptionsRef.current.lineWrapping,
-            }),
-            calloutEditor.of(openCallout),
-            EditorState.transactionFilter.of((transaction) => {
-              if (!transaction.docChanged || transaction.annotation(Transaction.remote)
-                || transaction.isUserEvent("undo") || transaction.isUserEvent("redo")) return transaction;
-              const next = transaction.newDoc.toString();
-              if (!/>[^\n]*>[\t ]*\[!/.test(next)) return transaction;
-              if (countNestedCallouts(next) <= countNestedCallouts(transaction.startState.doc.toString())) return transaction;
-              queueMicrotask(() => showToast(t["blockCallout.noNesting"], "error"));
-              return [];
+            ...noteExtensions(),
+            calloutEditor.of({
+              titleLabel: t["blockCallout.title"],
+              bodyLabel: t["blockCallout.body"],
+              extensions: noteExtensions,
             }),
             headingFolds(notePath, t["editor.foldSection"]),
-            EditorView.updateListener.of(slash.update),
             editorScrollbar(() => editorScrollLabelRef.current),
             EditorView.updateListener.of((u) => {
               if (!!containerSession(u.startState) !== !!containerSession(u.state)) {
@@ -717,7 +648,6 @@ function NoteContent({
       cancelled = true;
       deferredEditor.current = null;
       const view = viewRef.current;
-      setCalloutDraft(null);
       const request = insertRequestRef.current;
       if (request?.outer === view) {
         insertRequestRef.current = null;
@@ -833,12 +763,12 @@ function NoteContent({
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<ShortcutEventDetail>).detail;
       if (detail?.action !== "toggleReadEdit" || detail.vaultPath !== vaultPath || !ready) return;
-      if (!focused || calloutDraft) return;
+      if (!focused) return;
       switchMode(mode === "edit" || preparingEdit ? "read" : "edit");
     };
     window.addEventListener(SHORTCUT_EVENT, handler);
     return () => window.removeEventListener(SHORTCUT_EVENT, handler);
-  }, [vaultPath, ready, mode, preparingEdit, switchMode, focused, calloutDraft]);
+  }, [vaultPath, ready, mode, preparingEdit, switchMode, focused]);
 
   // Lay out the editor behind the unchanged reading view. Recheck the same
   // source range once CM has measured its real line and widget heights.
@@ -1081,7 +1011,8 @@ function NoteContent({
     if (!ready) return;
     const outer = ensureEditor();
     if (!outer) return;
-    const owner = document.activeElement?.closest<HTMLElement>(".cm-editor");
+    const owner = document.activeElement?.closest(".callout-title")?.parentElement?.querySelector<HTMLElement>(".markdown-editor-field")
+      ?? document.activeElement?.closest<HTMLElement>(".cm-editor");
     const view = owner && outer.dom.contains(owner) ? EditorView.findFromDOM(owner) ?? outer : outer;
     const request = captureInsertRequest(outer, view, { fromReading: mode === "read" });
     if (!request) return;
@@ -1106,7 +1037,7 @@ function NoteContent({
       return;
     }
     insertRequestRef.current = request;
-    if (kind === "math") {
+    if (kind === "math" || kind === "callout") {
       confirmInsert(request, { kind });
       closeInsertDialog(request);
       return;
@@ -1147,66 +1078,15 @@ function NoteContent({
     openInsertKind(request, kind);
   };
 
-  const handleEditorContextMenu = useCallback((e: React.MouseEvent) => {
-    const outer = viewRef.current;
-    if (!outer) return;
-    const target = e.target as HTMLElement | null;
-    const editorEl = target?.closest<HTMLElement>(".cm-editor");
-    const view = (editorEl && EditorView.findFromDOM(editorEl)) || outer;
-    const menuDoc = view.state.doc;
-
-    const widgetEl = target?.closest?.<HTMLElement>("[data-block-from], .cm-md-embed-inline") ?? null;
-    let pos = view.posAtCoords({ x: e.clientX, y: e.clientY }, false) ?? view.state.selection.main.head;
-    if (widgetEl && view.contentDOM.contains(widgetEl)) {
-      try {
-        pos = view.posAtDOM(widgetEl, 0);
-      } catch {
-        /* keep the position underneath the cursor */
-      }
-    }
-    if (widgetEl?.classList.contains("cm-md-embed-inline")) {
-      const embed = inlineEmbedAt(view.state, pos);
-      if (embed) {
-        const items = inlineEmbedMenu(view, embed, t, showToast);
-        onContextMenu(e, guardBlockMenu(view, items), { preserveFocus: true });
-        return;
-      }
-    }
-    const block = blockAt(view.state, pos);
-    const field = target?.closest<HTMLTextAreaElement>("textarea[data-subeditor]") ?? null;
-    const clipboardError = () => showToast(t["menu.clipboardFailed"], "error");
-
-    if (block) {
-      const clipboard = field ? editorContextActions(view, pos, field, t, clipboardError) : [];
-      const menu = blockMenuItems(view, block, target, t, showToast, clipboard);
-      onContextMenu(e, menu.items, { onClose: menu.onClose, preserveFocus: true });
-      return;
-    }
-
-    const selection = view.state.selection.main;
-    const insert: MenuItem = {
-      label: t["insert.title"], icon: <Plus size={14} />,
-      children: insertMenuItems(t, (kind) => {
-        if (view.state.doc !== menuDoc) return;
-        const anchor = selection.from <= pos && pos <= selection.to ? insertSelectionEnd(view) : pos;
-        showInsertDialog(outer, view, { pos: anchor, kind });
-      }, view === outer),
-    };
-    const items = editorContextActions(view, pos, field, t, clipboardError, insert);
-    onContextMenu(e, items, { preserveFocus: true });
-  }, [onContextMenu, showInsertDialog, showToast, t]);
+  const editing = useMarkdownEditing(viewRef, objects.enabled, (view, kind, pos) => {
+    if (viewRef.current) showInsertDialog(viewRef.current, view, { kind, pos });
+  });
 
   const chooseSlash = (index: number) => slash.choose(index, (view, kind, pos, replaceTo) =>
-    showInsertDialog(view, view, { kind, pos, replaceTo }));
-  const blockToolbar = useBlockToolbar(mountRef, ready && mode === "edit" && focused && !calloutDraft && !slash.options.length);
+    viewRef.current && showInsertDialog(viewRef.current, view, { kind, pos, replaceTo }));
+  const blockToolbar = useBlockToolbar(mountRef, ready && mode === "edit" && focused && !slash.options.length);
 
-  const closeCallout = () => {
-    const view = calloutDraft?.view;
-    setCalloutDraft(null);
-    if (view && viewRef.current === view) view.focus();
-  };
-
-  const canToggleWithShortcut = !embedded && ready && !calloutDraft;
+  const canToggleWithShortcut = !embedded && ready;
   const toolbar = useMemo<ToolbarContribution>(() => {
     // Today's embedded editor has no active vault shortcut target.
     const toggleHint = canToggleWithShortcut
@@ -1315,40 +1195,24 @@ function NoteContent({
             </div>
           </div>
         )}
-        {!ready ? (
-          <TideLoader className="absolute inset-0" label={isDiary ? t["loading.diary"] : t["loading.note"]} />
-        ) : null}
+        {!ready && <PendingContent />}
         <div
           ref={mountRef}
           className={!ready || (mode === "read" && !preparingEdit && !preparingRead)
             ? "hidden"
             : `absolute inset-0${preparingEdit ? " opacity-0 pointer-events-none" : ""}`}
           inert={preparingEdit || preparingRead}
-          onContextMenu={handleEditorContextMenu}
-          onMouseDownCapture={handleEditorMouseDownCapture}
-          onCompositionStartCapture={() => slash.setComposing(true)}
-          onCompositionEndCapture={() => slash.setComposing(false)}
-          onKeyDownCapture={event => slash.navigate(event, chooseSlash)}
+          {...editing}
+          {...slash.bindings(chooseSlash)}
         />
         {(mode === "edit" || preparingRead) && ready && (
           <OutlineCard items={editOutline} onJump={jumpToEditHeading} activeId={editActiveId} scrollPosition={outlinePosition} />
         )}
-        <span ref={slash.anchor} aria-hidden className="fixed pointer-events-none" />
-        <DropdownMenu open={slash.options.length > 0} onClose={slash.close} anchorRef={slash.anchor} className="w-56">
-          <div onMouseDown={e => e.preventDefault()}>
-            <div className="px-3 py-1 text-caption font-medium text-tertiary">{t["format.quick"]}</div>
-            {slash.options.map((option, i) => (
-              <DropdownMenuItem key={option.kind} icon={option.icon} active={slash.index === i} onClick={() => chooseSlash(i)}>
-                <span ref={i === slash.index ? slash.active : undefined}>{option.label}</span>
-              </DropdownMenuItem>
-            ))}
-            <div className="px-3 py-1 text-caption text-tertiary">{t["format.keys"]}</div>
-          </div>
-        </DropdownMenu>
+        <SlashInsertMenu slash={slash} choose={chooseSlash} />
         {blockToolbar.floating}
         {blockToolbar.dialog}
         {mode === "read" && ready && (
-          <Suspense fallback={preparingRead ? null : <TideLoader className="h-full" label={isDiary ? t["loading.diary"] : t["loading.note"]} />}>
+          <Suspense fallback={preparingRead ? null : <PendingContent />}>
             <MarkdownPreview
               onMounted={previewMounted}
               content={docText}
@@ -1367,31 +1231,10 @@ function NoteContent({
       </div>
       {objects.enabled && <ObjectReferences root={referenceRoot} editor={viewRef} />}
       <DropdownMenu open={insertMenuOpen} onClose={closeInsertMenu} anchorRef={insertMenuAnchor} align="right" keyboard>
-        {insertMenuItems(t, chooseToolbarInsert, true).map((item) => (
+        {insertMenuItems(t, chooseToolbarInsert, insertMenuRequest.current?.view === viewRef.current, false, objects.enabled).map((item) => (
           <DropdownMenuItem key={item.label} onClick={() => item.onClick?.()}>{item.icon}{item.label}</DropdownMenuItem>
         ))}
       </DropdownMenu>
-      {calloutDraft && calloutDraft.view === viewRef.current && (
-        <CalloutEditorModal allowObjects={objects.enabled}
-          title={calloutDraft.block.title}
-          type={calloutDraft.block.rawType}
-          body={calloutDraft.body}
-          extensions={calloutDraft.extensions}
-          onContextMenu={handleEditorContextMenu}
-          onInsert={(view) => showInsertDialog(calloutDraft.view, view)}
-          onFinish={(type, nextTitle, body, save) => {
-            const { view, doc, block } = calloutDraft;
-            if (view !== viewRef.current || view.state.doc !== doc) {
-              showToast(t["blockCallout.sourceChanged"], "error");
-              return false;
-            }
-            if (!writeCallout(view, block, type, nextTitle, body)) return false;
-            if (save) void saveNowRef.current();
-            return true;
-          }}
-          onClose={closeCallout}
-        />
-      )}
       {insertDialog && (
         <InsertModal
           vaultPath={vaultPath}

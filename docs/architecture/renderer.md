@@ -66,7 +66,8 @@ LibraryDataProvider
 
 - 主窗口等到 `ready-to-show` 再显示。Vite 将 `SplashScreen` 和动画样式预渲染进 `index.html`，在 React 根节点外显示。主窗口和托盘菜单从 preload 继承原生窗口的主题和明暗模式，React 首次渲染直接使用该配色。启动页读取 ui_lang，工作区提交 `hydrated` 后淡出，恢复失败时也会移除。托盘唤回已有窗口时不重播。
 - `IslandHorizon` 用于启动、整窗提示与纸面水印。侧栏与托盘共用 `IslandBrand`，盘面图形来自任务抽屉。
-- 模块、文档和弹窗等待用 `TideLoader`。与 Showcase 共用 `Tide` 和 `useTidePhase`，150 ms 显示波纹、500 ms 显示操作说明、3 秒与 8 秒更新提示，实际加载完成即卸载。`useDelayedLoading` 复用首档 150 ms，供资料库和养成首载骨架屏使用。笔记库和 PDF 库已有内容时，后台扫描只展示延迟出现的 `RefreshBar`，旧数据保持可见。
+- `LoadingSurface` 让懒加载与正文等待共用计时，150 ms 显示图案、500 ms 显示说明、3 秒与 8 秒更新提示。就绪即可交互，`LoadingFade` 交叠淡化图案与正文。`useDelayedLoading` 复用首档，供首载骨架和 `RefreshBar` 使用。笔记和 PDF 库后台扫描保留旧列表。
+- `showcase.html` 按 URL 片段切换预览，只挂载当前分类。Launcher 复用开发服务，独立预览用 Vite 的 `showcase` 模式跳过 Electron 插件。
 - [动效规范与手测](../guides/motion.md)。Vite 内联 motionBoot，SettingsProvider 同步 motion 设置，主窗口、托盘菜单、Showcase 共用 data-motion。CSS 与 Tailwind 经 PostCSS 读取同一偏好，JS 通过 motion.ts 与 useReducedMotion 读取。
 - 模块导航直接提交。书案和资料库底面固定，正文按方向入场。DocumentWorkspace 统一让新显示的窗格原位淡入，分屏换焦点不重播。主题切换由 useViewTransition 生成窗口快照。退场用 useAnimatedMount，短列表用 FlipList，跨组任务共用 useFlip，虚拟列表用 useListOrderMotion，拖拽交给 dnd-kit。
 

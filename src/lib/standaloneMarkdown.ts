@@ -1,4 +1,5 @@
 import { installReferences } from "./objectMarkdown";
+import { installMarkdownTables } from "./markdownTable";
 import MarkdownIt from "markdown-it";
 
 /**
@@ -12,6 +13,7 @@ const md = new MarkdownIt({
   breaks: true,
 });
 installReferences(md);
+installMarkdownTables(md);
 
 // Reuse the reading view's code-block frame from index.css.
 md.renderer.rules.fence = (tokens, idx) => {

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, type ComponentProps, type ReactNode, t
 import { useElementSize } from "../useElementSize";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Skeleton, SkeletonRows } from "../Skeleton";
+import { LoadingFade } from "../TideLoader";
 import type { CatalogRow } from "../../shared/models";
 import PdfCard from "./PdfCard";
 import shelf from "./PdfShelf.module.css";
@@ -147,29 +148,21 @@ export default function PdfGridView({
 
   const pending = loading && !rows.length;
   const showSkeleton = useDelayedLoading(pending);
-  if (pending) {
-    if (!showSkeleton) return <div aria-busy="true" />;
-    if (listCells) return <SkeletonRows count={8} />;
-    return (
-      <div
-        aria-busy="true"
-        className="motion-fade mx-auto grid max-w-screen-2xl"
-        style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${COLUMN_MIN}px), 1fr))`, gap: GAP }}
-      >
-        {Array.from({ length: 12 }, (_, i) => (
-          <div key={i}>
-            <Skeleton className="w-full aspect-[3/4] rounded-control" />
-            <Skeleton className="h-3 w-4/5 mt-2" />
-            <Skeleton className="h-2.5 w-2/5 mt-1.5" />
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (!rows.length) {
-    return emptyState;
-  }
+  const placeholder = !showSkeleton ? null : listCells ? <SkeletonRows count={8} /> : (
+    <div
+      aria-busy="true"
+      className="mx-auto grid max-w-screen-2xl"
+      style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${COLUMN_MIN}px), 1fr))`, gap: GAP }}
+    >
+      {Array.from({ length: 12 }, (_, i) => (
+        <div key={i}>
+          <Skeleton shape="cover" className="relative w-full aspect-[3/4] rounded-control" />
+          <Skeleton shape="line" className="h-3 w-4/5 mt-2" />
+          <Skeleton shape="line" className="h-2.5 w-2/5 mt-1.5" />
+        </div>
+      ))}
+    </div>
+  );
 
   const overData = over?.data.current as { kind?: string; section?: string } | undefined;
   const dropSection = active?.data.current?.kind === "pdf-doc" && overData?.kind === "pdf-target"
@@ -180,58 +173,62 @@ export default function PdfGridView({
   const dropPadding = listCells ? 0 : GAP;
 
   return (
-    <div ref={gridRef} className={`relative ${listCells ? "" : "mx-auto max-w-screen-2xl"}`} style={{ height: virtualizer.getTotalSize() }}>
-      {first && last && (
-        <div aria-hidden
-          className={`pointer-events-none absolute left-0 right-0 -mx-3 rounded-card ${DROP_TARGET_CLASSES}`}
-          style={{
-            top: first.start - 4,
-            height: Math.max(0, last.end - first.start - dropPadding + 8),
-          }}
-        />
+    <LoadingFade pending={pending} placeholder={placeholder} className="h-full" contentClassName="h-full">
+      {pending ? null : !rows.length ? emptyState : (
+        <div ref={gridRef} className={`relative ${listCells ? "" : "mx-auto max-w-screen-2xl"}`} style={{ height: virtualizer.getTotalSize() }}>
+          {first && last && (
+            <div aria-hidden
+              className={`pointer-events-none absolute left-0 right-0 -mx-3 rounded-card ${DROP_TARGET_CLASSES}`}
+              style={{
+                top: first.start - 4,
+                height: Math.max(0, last.end - first.start - dropPadding + 8),
+              }}
+            />
+          )}
+          {virtualizer.getVirtualItems().map((virtualRow) => {
+            const line=rows[virtualRow.index];
+            if(!line)return null;
+            const section = sections[line.section];
+            const rowDocs = line.items;
+            return (
+              <PdfDropRow key={virtualRow.key} index={virtualRow.index} sectionId={section.id}
+                dropNode={section.dropNode} start={virtualRow.start} paddingBottom={dropPadding}
+                measure={virtualizer.measureElement}>
+                {!rowDocs.length ? renderHeader(line.section) : <div
+                  className={listCells ? "grid" : `grid ${shelf.row}`}
+                  style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: GAP }}
+                >
+                  {!listCells && (
+                    <div aria-hidden className={shelf.plank}
+                      style={{ top: `calc((100cqw - ${GAP * (columns - 1)}px) / ${columns} * 4 / 3)` }} />
+                  )}
+                  {rowDocs.map((doc) => "availability" in doc ? <div key={doc.key.resourceId}>{renderIssue(doc)}</div> : (
+                    <div key={doc.id}>
+                      <PdfCard
+                        listCells={listCells} display={display} doc={doc}
+                        collections={collections}
+                        member={owners.get(relKey(doc.relPath))}
+                        activeCollection={activeCollection}
+                        selecting={selecting}
+                        dragDisabled={dragDisabled}
+                        selected={selectedIds.has(doc.id)}
+                        selectionEdge={listCells ? selectionEdgeAt(listKeys, virtualRow.index, selectedIds) ?? undefined : undefined}
+                        onOpen={() => onOpen(doc)}
+                        onToggleSelect={(event) => onToggleSelect(doc, event)}
+                        onMoveToCollection={(collId) => onMoveToCollection(doc, collId)}
+                        onRemoveFromCollection={() => onRemoveFromCollection(doc)}
+                        onRename={() => onRename(doc)}
+                        onDelete={() => onDelete(doc)}
+                        onDocUpdated={(patch) => onDocUpdated(doc, patch)}
+                      />
+                    </div>
+                  ))}
+                </div>}
+              </PdfDropRow>
+            );
+          })}
+        </div>
       )}
-      {virtualizer.getVirtualItems().map((virtualRow) => {
-        const line=rows[virtualRow.index];
-        if(!line)return null;
-        const section = sections[line.section];
-        const rowDocs = line.items;
-        return (
-          <PdfDropRow key={virtualRow.key} index={virtualRow.index} sectionId={section.id}
-            dropNode={section.dropNode} start={virtualRow.start} paddingBottom={dropPadding}
-            measure={virtualizer.measureElement}>
-            {!rowDocs.length ? renderHeader(line.section) : <div
-              className={listCells ? "grid" : `grid ${shelf.row}`}
-              style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: GAP }}
-            >
-              {!listCells && (
-                <div aria-hidden className={shelf.plank}
-                  style={{ top: `calc((100cqw - ${GAP * (columns - 1)}px) / ${columns} * 4 / 3)` }} />
-              )}
-              {rowDocs.map((doc) => "availability" in doc ? <div key={doc.key.resourceId}>{renderIssue(doc)}</div> : (
-                <div key={doc.id}>
-                  <PdfCard
-                    listCells={listCells} display={display} doc={doc}
-                    collections={collections}
-                    member={owners.get(relKey(doc.relPath))}
-                    activeCollection={activeCollection}
-                    selecting={selecting}
-                    dragDisabled={dragDisabled}
-                    selected={selectedIds.has(doc.id)}
-                    selectionEdge={listCells ? selectionEdgeAt(listKeys, virtualRow.index, selectedIds) ?? undefined : undefined}
-                    onOpen={() => onOpen(doc)}
-                    onToggleSelect={(event) => onToggleSelect(doc, event)}
-                    onMoveToCollection={(collId) => onMoveToCollection(doc, collId)}
-                    onRemoveFromCollection={() => onRemoveFromCollection(doc)}
-                    onRename={() => onRename(doc)}
-                    onDelete={() => onDelete(doc)}
-                    onDocUpdated={(patch) => onDocUpdated(doc, patch)}
-                  />
-                </div>
-              ))}
-            </div>}
-          </PdfDropRow>
-        );
-      })}
-    </div>
+    </LoadingFade>
   );
 }

@@ -1,3 +1,4 @@
+import { markdownTextOffset } from "../../lib/markdownCaret";
 import type { EditorView } from "@codemirror/view";
 import { blockAt } from "./blockModel";
 import { findFrontmatter } from "./folds";
@@ -145,23 +146,8 @@ export function previewSelection(scroller: HTMLElement, view: EditorView) {
     if (!(first > 0 && last <= doc.lines)) return;
     const base = doc.line(first).from;
     const raw = doc.sliceString(base, doc.line(last).to);
-    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-    let cursor = 0;
-    let link: Element | null = null;
-    for (let part = walker.nextNode(); part; part = walker.nextNode()) {
-      if (part.parentElement?.closest("button, .katex, .md-embed-card, .callout, [aria-hidden=true]")) continue;
-      const text = part.textContent ?? "";
-      if (!text.trim() && text.includes("\n")) continue;
-      const parent = part.parentElement?.closest("a") ?? null;
-      if (link && parent !== link && raw.startsWith("](", cursor)) {
-        const address = /^\]\((?:<[^>]*>|[^()\n]|\([^)]*\))*\)/.exec(raw.slice(cursor));
-        if (address) cursor += address[0].length;
-      }
-      link = parent;
-      const at = raw.indexOf(text, cursor);
-      if (part === node) return at < 0 ? undefined : base + at + offset;
-      if (at >= 0) cursor = at + text.length;
-    }
+    const local = markdownTextOffset(block, raw, node, offset);
+    return local == null ? undefined : base + local;
   }
   const from = position(range.startContainer, range.startOffset);
   const to = position(range.endContainer, range.endOffset);

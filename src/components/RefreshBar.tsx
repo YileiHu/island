@@ -20,12 +20,18 @@ export default function RefreshBar({ label, progress = null, overlay = false, ac
       aria-hidden={exiting}
       aria-label={label}
       aria-valuenow={percent ?? undefined}
-      className={`h-0.5 shrink-0 overflow-hidden bg-accent/10 ${exiting ? "motion-exit" : "motion-overlay"} ${overlay ? "pointer-events-none absolute inset-x-0 top-0 z-10" : ""}`}
+      className={`island-course grid h-3 shrink-0 items-center overflow-hidden ${exiting ? "motion-exit" : "motion-overlay"} ${overlay ? "pointer-events-none absolute inset-x-0 top-0 z-10" : "relative"}`}
     >
-      <div
-        className={`h-full rounded-full bg-accent ${percent === null ? "island-refresh" : "origin-left transition-transform duration-fast"}`}
-        style={percent === null ? { width: "36%" } : { transform: `scaleX(${percent / 100})` }}
-      />
+      <div className="h-0.5 bg-[var(--accent-2-muted)]">
+        <div
+          className={`h-full rounded-full ${percent === null ? "island-refresh" : "origin-left transition-transform duration-fast"}`}
+          style={percent === null ? { width: "36%" } : { transform: `scaleX(${percent / 100})` }}
+        />
+      </div>
+      {percent !== null && percent > 0 && (
+        <span aria-hidden className="island-marker absolute inset-x-0 top-[5px] h-0.5 transition-transform duration-fast"
+          style={{ transform: `translateX(${percent}%)` }} />
+      )}
     </div>
   );
 }

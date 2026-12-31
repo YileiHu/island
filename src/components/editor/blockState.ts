@@ -1,4 +1,5 @@
 import { EditorState, Facet, StateEffect, StateField, Transaction } from "@codemirror/state";
+import type { MarkdownPoint } from "../../lib/markdownCaret";
 
 /** Markdown fields whose contents have no vault or note-specific syntax. */
 export const standaloneMarkdown = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) });
@@ -31,8 +32,9 @@ export function isCodeFolded(state: EditorState, from: number): boolean {
 export type BlockKind = "code" | "table" | "callout" | "math" | "embed";
 
 export type BlockTarget =
+  | ({ kind: "callout"; part: "title" | "body" } & MarkdownPoint)
   | { kind: "code"; part: "body"; line: number; offset: number }
-  | { kind: "table"; row: number; col: number; offset: number; selectAll?: boolean }
+  | { kind: "table"; row: number; col: number; offset: number; selectAll?: boolean; scrollLeft?: number }
   | { kind: "math"; part: "body"; offset?: number }
   | { kind: "embed"; part: "label" | "source" };
 

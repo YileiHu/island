@@ -4,7 +4,8 @@ import type { EditorView, ViewUpdate } from "@codemirror/view";
 import zh from "../../i18n/zh";
 import en from "../../i18n/en";
 import { useT } from "../../i18n";
-import { blockSession, focusedBlock } from "./blockState";
+import { blockSession, focusedBlock, standaloneMarkdown } from "./blockState";
+import { calloutEditor } from "./blockSession";
 import { isInCode } from "./embedBlockModel";
 import { mathBlockAt } from "./mathModel";
 import { findFrontmatter } from "./folds";
@@ -27,7 +28,9 @@ function trigger(update: ViewUpdate): Trigger | null {
   if (!empty || !view.hasFocus || state.selection.ranges.length > 1 || focusedBlock(state) || blockSession(state)) return null;
   const line = state.doc.lineAt(head);
   if (head !== line.to || line.length > 32 || !/^[\/／][\p{L}\d-]*$/u.test(line.text)) return null;
-  if (isInCode(state, head) || mathBlockAt(state, head) || line.number <= (findFrontmatter(state)?.toLine ?? 0)) return null;
+  if (isInCode(state, head)) return null;
+  if (!state.facet(standaloneMarkdown) && (mathBlockAt(state, head)
+    || (state.facet(calloutEditor) && line.number <= (findFrontmatter(state)?.toLine ?? 0)))) return null;
   return { view, from: line.from, to: head, doc: state.doc, query: line.text.slice(1).toLowerCase() };
 }
 
@@ -44,6 +47,7 @@ export function useSlashInsert(enabled: boolean, objects: boolean) {
     setCurrent(null);
   }, []);
   const update = useCallback((update: ViewUpdate) => {
+    if (update.focusChanged && !update.view.hasFocus && pending.current?.view === update.view) close();
     if (!update.docChanged && (!update.selectionSet || update.view.composing)) return;
     if (!update.docChanged || !update.transactions.some(tr => tr.isUserEvent("input.type") || tr.isUserEvent("delete"))) {
       if (pending.current) close();
@@ -61,14 +65,15 @@ export function useSlashInsert(enabled: boolean, objects: boolean) {
   useLayoutEffect(() => {
     if (!enabled) close();
   }, [enabled, close]);
+  const standalone = current?.view.state.facet(standaloneMarkdown) ?? false;
   const options = enabled && current && !composing ? [
-    ...insertTypes(false, true, objects).map(({ kind, label, icon: Icon }) => ({
+    ...insertTypes(standalone, !!current.view.state.facet(calloutEditor), objects).map(({ kind, label, icon: Icon }) => ({
       label: t[label], icon: <Icon size={15} />, kind, dialog: true as const,
       search: [kind, zh[label], en[label],
         ...(kind === "object" || kind === "image" ? ["attachment", zh["insert.resourceGroup"]] : []),
         ...(kind === "object" ? [zh["insert.note"], zh["insert.canvas"], "note", "canvas", "pdf"] : [])].join(" "),
     })),
-    ...paragraphOptions(t).filter(o => o.kind !== "paragraph").map(({ kind, label, icon }) => ({
+    ...paragraphOptions(t, standalone).filter(o => o.kind !== "paragraph").map(({ kind, label, icon }) => ({
       label, icon, kind, search: [kind, zh[`format.${kind}`], en[`format.${kind}`]].join(" "),
     })),
     { label: t["format.divider"], icon: <Minus size={15} />, kind: "divider" as const, search: "divider hr " + zh["format.divider"] },
@@ -78,7 +83,7 @@ export function useSlashInsert(enabled: boolean, objects: boolean) {
     if (!current || !count || !anchor.current) return;
     const { view, from } = current;
     const place = () => {
-      if (!anchor.current || !view.dom.isConnected) return;
+      if (!anchor.current || !view.dom.isConnected) { close(); return; }
       const rect = view.coordsAtPos(from);
       const bounds = view.scrollDOM.getBoundingClientRect();
       if (!rect || rect.bottom < bounds.top || rect.top > bounds.bottom) { close(); return; }
@@ -87,9 +92,11 @@ export function useSlashInsert(enabled: boolean, objects: boolean) {
       });
     };
     place();
-    const scroll = view.scrollDOM;
-    scroll.addEventListener("wheel", close, { passive: true });
-    return () => scroll.removeEventListener("wheel", close);
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Element && event.target.contains(view.contentDOM)) close();
+    };
+    document.addEventListener("scroll", onScroll, true);
+    return () => document.removeEventListener("scroll", onScroll, true);
   }, [current, count, close]);
   useLayoutEffect(() => { active.current?.scrollIntoView({ block: "nearest" }); }, [index, current]);
   function choose(i: number, open: (view: EditorView, kind: InsertKind, from: number, to: number) => void) {
@@ -115,5 +122,10 @@ export function useSlashInsert(enabled: boolean, objects: boolean) {
     event.preventDefault();
     event.stopPropagation();
   }
-  return { update, anchor, active, options, index, choose, navigate, close, setComposing };
+  const bindings = (select: (index: number) => void) => ({
+    onCompositionStartCapture: () => setComposing(true),
+    onCompositionEndCapture: () => setComposing(false),
+    onKeyDownCapture: (event: KeyboardEvent) => navigate(event, select),
+  });
+  return { update, anchor, active, options, index, choose, close, bindings };
 }

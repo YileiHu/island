@@ -1,5 +1,6 @@
 import { writeReference } from "../components/editor/embedBlockModel";
-import { useContext, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { holdContainerDrafts } from "../components/editor/containers/bind";
 import type { EditorView } from "@codemirror/view";
 import type { Text } from "@codemirror/state";
 import { ObjectActions } from "./useObjectActions";
@@ -19,6 +20,9 @@ export function useMarkdownObjects(allowed: boolean) {
   const current = useRef({ actions, enabled });
   current.current = { actions, enabled };
   const [trigger, setTrigger] = useState<Trigger>();
+  useLayoutEffect(() => {
+    if (enabled && trigger) return holdContainerDrafts(trigger.view.dom);
+  }, [enabled, trigger]);
   const { t } = useT();
   const toast = useToast();
   function follow(uri: string) {

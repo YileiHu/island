@@ -50,7 +50,7 @@
 
 ## `scripts/`
 
-- `generate-icons.mjs`
+- `generate-icons.mjs` — `prepareIcons`, `renderIconSet`
 - `md-smoke-test.mjs`
 
 ## `scripts/ai/`
@@ -187,7 +187,7 @@
 - `TagInput.tsx` — `TagInput`
 - `ThemeOptions.tsx` — `ThemeOptions`
 - `ThemePickerButton.tsx` — `ThemePickerButton`
-- `TideLoader.tsx` — `Tide`, `TideLoader`
+- `TideLoader.tsx` — `LoadingArtwork`, `LoadingFade`, `LoadingScene`, `LoadingSurface`, `PendingContent`, `Tide`, `TideLoader`
 - `ToolbarControls.tsx` — `ToolbarCreateButton`, `ToolbarEditButton`, `ToolbarFileActions`, `ToolbarGroup`, `ToolbarPropertiesButton`, `ToolbarSortMenu`, `ToolbarSplitButton`
 - `TooltipLayer.tsx` — `TooltipLayer`
 - `useCollections.ts` — `relativePathInsideVault`, `toRelativePath`, `useCollections`
@@ -223,17 +223,17 @@
 ## `src/components/editor/`
 
 - `assetUrl.ts`
-- `blockActions.ts` — `TableStructureOp`, `copyText`, `deleteBlockSource`, `enterBlockContainer`, `enterBlockSource`, `exitBlockEdit`, `insertBlockText`, `insertCallout`, `insertCodeBlock`, `insertMathBlock`, `insertTable`, `setCalloutType`, `setCodeLanguage`, `setTableColumnWidths`, `tableDeleteColumn`, `tableDeleteRow`, `tableInsertColumn`, `tableInsertRow`, `tableSetAlignment`, `tableStructureFromSession`, `tableTab`, `toggleCodeFoldAt`
+- `blockActions.ts` — `TableAxis`, `TableStructureOp`, `copyText`, `deleteBlockSource`, `enterBlockContainer`, `enterBlockSource`, `exitBlockEdit`, `focusMarkdownField`, `insertBlockText`, `insertCallout`, `insertCodeBlock`, `insertMathBlock`, `insertTable`, `reorderTable`, `setCalloutType`, `setCodeLanguage`, `setTableColumnWidths`, `tableDeleteColumn`, `tableDeleteRow`, `tableInsertColumn`, `tableInsertRow`, `tableSetAlignment`, `tableStructureFromSession`, `tableTab`, `toggleCodeFoldAt`
 - `blockFocus.ts` — `blockBoundaryKeydown`, `focusAdjacentBlock`, `focusedBlockHighlighter`, `focusedBlockKeydown`, `sourceSessionEscape`
 - `blockLayout.ts` — `BLOCK_CAPTION_ESTIMATED_HEIGHT`, `BlockLayout`, `BlockPresentation`, `blockLayoutAfter`, `blockLayoutPayload`, `blockLayoutProbe`, `blockPresentationChange`, `parseBlockPresentation`, `renderBlockPresentation`
 - `blockMenu.tsx` — `BlockMenu`, `blockMenuItems`, `copyBlockItem`, `deleteBlockItem`, `editSourceItem`, `guardBlockMenu`
 - `blockModel.ts` — `BlockRef`, `CalloutBlockRef`, `CodeBlockRef`, `blockAt`, `calloutBlockAt`, `calloutBlockRef`, `codeBlockAt`, `codeBlockRef`, `mathBlockRefAt`, `tableBlockAt`
 - `blockRender.ts` — `BlockPreviewContext`, `BlockWidgetLabels`, `CalloutWidget`, `CodeBlockWidget`, `TableWidget`, `cancelTableResizeOnChange`, `focusAt`, `scheduleAutoGrow`
-- `blockSession.ts` — `activateBlockFromDom`, `beginBlockSession`, `calloutBodyInitial`, `calloutEditor`, `caretOutsideBlock`, `codeBodyInitial`, `commitActiveBlock`, `endBlockSession`, `mathBodyInitial`, `nextTableCell`, `outsideCaretAfterChanges`, `registerBlockEditor`, `writeCallout`, `writeCodeBody`, `writeMathBody`, `writeTableCell`
+- `blockSession.ts` — `activateBlockFromDom`, `beginBlockSession`, `calloutBodyInitial`, `calloutEditor`, `caretOutsideBlock`, `codeBodyInitial`, `commitActiveBlock`, `commitBeforeBlock`, `endBlockSession`, `mathBodyInitial`, `nextTableCell`, `outsideCaretAfterChanges`, `registerBlockEditor`, `writeCallout`, `writeCodeBody`, `writeMathBody`, `writeTableCell`
 - `blockState.ts` — `BlockKind`, `BlockSession`, `BlockSessionInit`, `BlockTarget`, `FocusedBlock`, `blockSession`, `blockSessionField`, `codeFoldField`, `containerSession`, `createBlockSession`, `focusedBlock`, `focusedBlockField`, `isBlockSourceEditing`, `isCodeFolded`, `setBlockSession`, `setFocusedBlock`, `sourceSession`, `standaloneMarkdown`, `toggleCodeFold`
-- `BlockToolbar.tsx` — `useBlockToolbar`
+- `BlockToolbar.tsx` — `SlashInsertMenu`, `useBlockToolbar`
 - `blockToolbarActions.tsx` — `ToolbarCommands`, `ToolbarPrompt`, `ToolbarTarget`, `embedOpener`, `inlineEmbedMenu`, `toolbarCommands`
-- `CalloutEditorModal.tsx` — `CalloutEditorModal`
+- `CalloutEditor.tsx` — `mountCalloutEditor`
 - `calloutIcons.tsx` — `CALLOUT_ICONS`, `calloutIcon`, `decorateCalloutIcons`
 - `callouts.ts` — `CALLOUT_DEFAULT_TITLES`, `CALLOUT_FAMILIES`, `CALLOUT_RE`, `CALLOUT_TYPES`, `CalloutLineInfo`, `countCallouts`, `countNestedCallouts`, `parseCalloutLine`, `prefixCalloutBody`, `stripCalloutBody`
 - `cmExtensions.ts` — `EditorOptions`, `buildExtensions`, `indentCompartment`, `schemeCompartment`, `wrapCompartment`
@@ -263,15 +263,17 @@
 - `OutlineCard.tsx` — `OutlineItem`
 - `outlineScroll.ts` — `createOutlineScroll`, `headingScrollTop`, `viewportCenter`
 - `slashInsert.tsx` — `useSlashInsert`
-- `tableLayout.ts` — `DEFAULT_TABLE_COLUMN_WIDTH`, `MAX_TABLE_COLUMN_WIDTH`, `MIN_TABLE_COLUMN_WIDTH`, `isShortTableCell`, `tableLayoutWidth`
-- `tableModel.ts` — `TableAlignment`, `TableBlockRef`, `TableCell`, `TableCellHit`, `TableModel`, `TableRow`, `TableStyle`, `cellSourceToText`, `cellStartOffset`, `cellTextToSource`, `displayWidth`, `flatTableCells`, `formatDelimiterRow`, `formatTableRow`, `tableBlockAtPosition`, `tableBlockRef`, `tableCellAt`, `tableColumnCount`, `tableColumnWidths`, `tableModelAt`, `unescapeCellText`
-- `taskToggle.ts` — `toggleTaskInSource`
+- `tableEditing.ts` — `boundColumnWidth`, `draftHeight`, `fitColumnWidth`, `nearestCellOffset`, `verticalEdgeX`
+- `tableLayout.ts` — `DEFAULT_TABLE_COLUMN_WIDTH`, `MAX_TABLE_COLUMN_WIDTH`, `MIN_TABLE_COLUMN_WIDTH`, `tableLayoutWidth`
+- `tableModel.ts` — `TableAlignment`, `TableBlockRef`, `TableCellHit`, `TableModel`, `TableRow`, `TableStyle`, `cellStartOffset`, `cellTextToSource`, `displayWidth`, `flatTableCells`, `formatDelimiterRow`, `formatTableRow`, `tableBlockAtPosition`, `tableBlockRef`, `tableCellAt`, `tableColumnCount`, `tableColumnWidths`, `tableModelAt`
+- `TableSorting.tsx` — `TableLabels`, `mountTableSorting`
+- `taskToggle.ts` — `taskMarkerChange`, `toggleTaskInSource`
 - `textFormat.ts` — `Paragraph`, `changeParagraph`, `clearFormatting`, `inlineLink`, `markers`, `paragraphType`, `paragraphs`, `prefix`, `replaceText`, `selectedLink`, `wrapInMarkers`, `wrapped`
 - `textToolbar.tsx` — `paragraphOptions`, `textCommands`, `textTarget`
 
 ## `src/components/editor/containers/`
 
-- `bind.ts` — `ContainerEnterPolicy`, `ContainerField`, `ContainerKeyActions`, `ContainerTabPolicy`, `bindContainerField`, `commitContainerOnFocusOut`, `holdContainerDrafts`, `isContainerDraftHeld`
+- `bind.ts` — `ContainerEnterPolicy`, `ContainerField`, `ContainerKeyActions`, `ContainerTabPolicy`, `bindContainerField`, `commitContainerOnFocusOut`, `holdContainerDrafts`, `isContainerDraftHeld`, `markdownFieldBindings`
 - `callout.ts` — `calloutContainer`
 - `code.ts` — `codeContainer`
 - `embed.ts` — `embedContainer`
@@ -453,10 +455,12 @@
 
 ## `src/dev/`
 
-- `ChallengeDetailPreview.tsx` — `ChallengeDetailPreview`
+- `BasicsPreview.tsx` — `Badges`, `Buttons`, `Choices`, `Dates`, `Inputs`, `Settings`, `Typography`
 - `ControlShowcase.tsx`
-- `GradeColorPreview.tsx` — `GradeColorPreview`
+- `FeedbackPreview.tsx` — `Dialogs`, `Feedback`, `Motion`
 - `LoadingPreview.tsx` — `LoadingPreview`
+- `PatternsPreview.tsx` — `Cards`, `Lists`, `Media`, `Navigation`, `Search`
+- `ShowcaseKit.tsx` — `Line`, `Sample`, `useCopy`
 
 ## `src/dev/i18n/`
 
@@ -496,6 +500,8 @@
 - `libraryVerification.ts` — `LibraryMaintenance`, `checkCancelled`, `lastCheck`, `stopLibraryCheck`, `useLibraryChecks`, `verifyLibrary`
 - `linkResolver.ts` — `resolveRelativeLink`
 - `loadTiming.ts` — `startLoad`
+- `markdownCaret.ts` — `MarkdownPoint`, `canEditMarkdownAt`, `markdownPointAt`, `markdownTextOffset`, `tableCaretOffset`, `textOffsetAtPoint`
+- `markdownTable.ts` — `TableCell`, `cellSourceOffset`, `cellSourceToText`, `installMarkdownTables`, `isShortTableCell`, `parseTableLine`, `unescapeCellText`
 - `mediaAccess.ts` — `formatMediaTime`, `mediaOriginal`, `thumbnail`, `useMediaAccess`, `useMediaRevision`
 - `menuGroups.ts` — `menuGroups`, `menuSeparator`
 - `modalStack.ts` — `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer`
@@ -547,6 +553,7 @@
 - `useIconPicker.tsx` — `useIconPicker`, `useVaultIconPicker`
 - `useImageZoom.ts` — `ImageZoomAnchor`, `ImageZoomOptions`, `ImageZoomSize`, `useImageZoom`
 - `useListOrderMotion.ts` — `useListOrderMotion`
+- `useMarkdownEditing.tsx` — `insertMenuItems`, `insertSelectionEnd`, `useMarkdownEditing`
 - `useMarkdownObjects.ts` — `useMarkdownObjects`
 - `useMediaViewer.tsx` — `MediaScreen`, `useMediaControls`, `useMediaFullscreen`
 - `useMultiSelect.ts` — `MultiSelect`, `MultiSelectOptions`, `useMultiSelect`

@@ -1,0 +1,49 @@
+@keyframes island-wash {
+  from { background-position: 130% 50%; }
+  to { background-position: -30% 50%; }
+}
+
+
+.island-rows > div:nth-child(3n + 2) { --lag: -.18s; }
+.island-rows > div:nth-child(3n + 1) { --lag: -.36s; }
+.island-skeleton {
+  background: linear-gradient(106deg, transparent 34%, rgb(var(--accent-rgb) / .18) 50%, transparent 66%)
+      100% 50% / 260% 100% no-repeat,
+    color-mix(in srgb, var(--accent-2-text) 17%, rgb(var(--c-surface)));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .island-skeleton { animation: island-wash 2.2s var(--ease-in-out) var(--lag, 0s) infinite; }
+}
+
+.island-skeleton[data-shape="bookmark"] {
+  border-radius: 1px;
+  clip-path: polygon(12% 0, 88% 0, 88% 100%, 50% 76%, 12% 100%);
+  background-color: rgb(var(--accent-rgb) / .4);
+}
+
+.island-skeleton[data-shape="line"] {
+  border-radius: 1px;
+  mask: url("../assets/badge-brush.svg") center / 100% 100% no-repeat;
+}
+
+.island-skeleton[data-shape="line"]:last-child { opacity: .62; }
+
+.island-skeleton:is([data-shape="cover"], [data-shape="board"]) {
+  color: var(--accent-2-text);
+  box-shadow: inset 0 0 0 1px var(--stroke-subtle);
+}
+
+.island-skeleton[data-shape="cover"]::before, .island-skeleton[data-shape="board"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--weave), linear-gradient(90deg, var(--contact), var(--satin) 5%,
+    transparent 8%, var(--contact) 9%, var(--thread) 10%, transparent 11%);
+  opacity: calc(.68 * var(--grain));
+}
+
+.island-skeleton[data-shape="board"]::before {
+  background: var(--dither), linear-gradient(105deg, var(--satin), transparent 55%, var(--contact));
+}

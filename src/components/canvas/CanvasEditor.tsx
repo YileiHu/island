@@ -70,7 +70,7 @@ import EmptyState from "../EmptyState";
 import desk from "../Desk.module.css";
 import styles from "./CanvasSurface.module.css";
 import Modal from "../Modal";
-import TideLoader from "../TideLoader";
+import { PendingContent } from "../TideLoader";
 import SaveStatus, { type SaveProgress } from "../SaveStatus";
 import {
   DEFAULT_EDGE_LABEL_POSITION,
@@ -1424,9 +1424,7 @@ export default function CanvasEditor({
       onMouseDown={handleMouseDown}
       className={`${desk.materials} ${desk.stock} ${styles.board} relative h-full w-full outline-none [container-type:size]`}
     >
-      {status === "loading" && (
-        <TideLoader className="h-full" label={t["canvas.loading"]} />
-      )}
+      {status === "loading" && <PendingContent />}
 
       {(status === "missing" || status === "error") && (
         <EmptyState

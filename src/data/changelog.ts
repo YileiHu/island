@@ -22,6 +22,61 @@ export interface ChangelogEntry {
 
 const changelog: ChangelogEntry[] = [
   {
+    version: "4.3.3",
+    date: "2026-12-31",
+    summary: "表格改成就地编辑、拖动排序与调宽，提示块和养成正文点哪改哪；加载画面按场景换成灯塔、书页、海图与风帆，首次载入的占位与正文交叠淡化。",
+    highlights: [
+      {
+        icon: Table,
+        palette: "teal",
+        title: "重做表格的就地编辑与拖动排序",
+        description: "表格在当前格上直接输入，拖动手柄调整行列顺序，拖动或双击列边界调整列宽；滚动位置、草稿与选区全程保留。",
+        items: [
+          "单击按文字位置放置光标，换格时提交原格；双击选词与全选沿用输入框行为，方向键到格边移到相邻格并保留横向位置。",
+          "输入时按需增高当前行，窄格与过长 Markdown 在格内滚动；提交有改动的单元格后才重新排版，短行末尾首次写入时补分隔符。",
+          "行首与表头手柄可拖动移动行或列，按住 Shift 拖动只交换两项；固定表头，列对齐与列宽随列移动，Esc 取消，一次撤销排序。",
+          "拖动列右边界实时调整列宽，双击按内容适配，保留当前格草稿与选区；养成字段的表格仍按自动列宽。",
+        ],
+      },
+      {
+        icon: MessageSquareText,
+        palette: "violet",
+        title: "把提示块与养成正文改为就地编辑",
+        description: "提示块在卡内改标题和正文，养成记录点正文就能就地编辑；两者与笔记共用选区浮栏、右键菜单和斜杠插入。",
+        items: [
+          "提示块单击标题或正文直接编辑，新建默认 Note 并落到正文；浮栏与右键可换类型，标题按 Enter 进正文，正文开头按 Shift-Tab 回标题。",
+          "提示块按 Esc 由内向外逐层提交，保存、切模式与挂起标签时提交整个会话；标题与正文一次写回、可整步撤销，卡内表格保留列宽。",
+          "养成正文按点击位置进入编辑，空态整块可点，铅笔从末尾开始；链接、引用与拖选复制保持阅读状态。",
+          "选区浮栏、右键菜单与斜杠插入按正文环境过滤，支持表格、代码、标准外链与对象引用；提示块与养成正文都按语法树阻止新增嵌套提示块。",
+        ],
+      },
+      {
+        icon: Gauge,
+        palette: "blue",
+        title: "按场景重做加载画面与占位",
+        description: "加载图案按内容换成灯塔舷窗、翻页书册、海图罗盘与风帆，首次载入的骨架分成墨迹、书封与图纸，就绪后与正文交叠淡化。",
+        items: [
+          "模块是灯塔舷窗与返航海图，笔记、日记与 PDF 是翻页书册（日记带月牙、PDF 多翻一页），白板是海图与罗盘，弹窗与嵌入是风帆。",
+          "同一窗格内的懒加载、读文件与首屏绘制共用一套计时：150 ms 显示图案，500 ms 显示说明，3 秒与 8 秒更新提示；内容就绪即可交互。",
+          "占位不拦截点击，退场与正文用 200 ms 交叠淡化；减少动态效果或窗口隐藏时直接切换。",
+          "后台刷新条改为带刻度轨与进度游标，按钮等待换成罗盘指针；首载骨架分成墨迹、书封与图纸，PDF 书封和白板缩略图保留占位轮廓。",
+        ],
+      },
+    ],
+    changes: [
+      "表格改为唯一输入框覆盖当前格，原内容保留并决定列宽行高（tableEditing.ts、markdownTable.ts）；新增 TableSorting.tsx 按需加载 dnd-kit，行列两个方向独立排序，放下前提交草稿并按原文切片重排，拖动期间文档变化则放弃排序。",
+      "表格列宽、行高、光标位置与适应内容的测量集中在 tableEditing.ts；阅读态与编辑态空单元格保留可输入宽度。",
+      "移除 CalloutEditorModal.tsx 与提示块编辑相关文案；新增 CalloutEditor.tsx 管理卡内标题、正文与块会话，writeCallout 一次写回标题与正文。",
+      "新增 useMarkdownEditing.tsx、markdownCaret.ts：笔记、提示块与养成字段共用右键、点击与插入，MarkdownEditorField 改用同一浮栏、斜杠菜单与插入弹窗，并支持 initialPoint。",
+      "任务勾选在阅读视图按整篇源码定位，编辑态提示块只改自身 TaskMarker 的一个字符，避免引用层级与围栏示例干扰计数；点击图片交给查看器，不再提前进入块编辑。",
+      "新增 LoadingSurface、PendingContent 与 LoadingFade（TideLoader.tsx）；TideLoader 按 module / note / diary / pdf / canvas / dialog 渲染 LoadingArtwork，移除旧潮汐波纹与 motion-rise / motion-sheen 动效。",
+      "Skeleton 新增 shape（block / line / bookmark / cover / board）与 skeleton.css；Spinner 改用 CompassDial 与 island-needle；RefreshBar 改为刻度轨与游标，已知进度继续用 scaleX。",
+      "dismissSplash 等待外层 opacity 过渡结束或取消后移除启动层，隐藏窗口与减少动态效果时直接移除。",
+      "Showcase 改为独立预览：按 URL 片段切换分类、只挂载当前分类，顶部可按控件或分类检索；Vite 的 showcase 模式跳过 Electron 插件，生产构建不打包 src/dev。",
+      "开发版与正式版使用不同海岛图标：正式版绿叶、开发版橙叶；Vite 启动与构建时按需生成窗口、托盘与网页图标，Windows 设置 AppUserModelId 区分任务栏分组，安装器使用 public/icon.ico；generate-icons 改为 node 直接执行。",
+    ],
+  },
+  {
     version: "4.3.2",
     date: "2026-12-30",
     summary: "阅读与编辑共用同一套纸面排版，写作工具收进统一浮栏：拖选格式、斜杠快速插入、编辑态章节折叠与切换定位；海岸电台扩展到对象、引用和图标选择，默认正文字号调为 16px、行高 1.7。",

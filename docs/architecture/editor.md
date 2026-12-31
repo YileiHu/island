@@ -47,7 +47,8 @@
 | 入口/会话 | `src/components/editor/blockFocus.ts` | 方向键/块边界聚焦、块级键盘协议、聚焦块描边。 |
 | 模型/解析 | `src/components/editor/blockModel.ts` | 统一 `BlockRef` 联合类型与 `blockAt`（code/table/callout/math/embed）。 |
 | 模型/解析 | `src/components/editor/tableModel.ts` | 表格行/列/单元格的精确范围、对齐、`flatTableCells`、`\|` 归一与 `<br>` 往返、CJK 宽度与保形格式化（`formatTableRow`/`formatDelimiterRow`）。 |
-| 模型/解析 | `src/components/editor/tableLayout.ts` | 阅读与编辑共用的列宽注释格式、校验和像素范围。 |
+| 表格 | `src/lib/markdownTable.ts` | 行与单元格范围、转义与换行偏移、短文本换行规则。笔记与养成共用。 |
+| 表格 | `src/components/editor/tableLayout.ts`、`tableEditing.ts` | 列宽范围、草稿行高、光标位置和适应内容的列宽测量。 |
 | 模型/解析 | `src/components/editor/mathModel.ts` | `$$` 块索引 `mathBlocksField`，增量扫描。 |
 | 模型/解析 | `src/components/editor/embedBlockModel.ts` | 单行内 `![[...]]`/`![](...)` 的收集、独占行判定。 |
 | 模型/解析 | `src/components/editor/callouts.ts` | callout 类型族、默认标题、`parseCalloutLine`、正文 `>` 前缀剥离/还原。 |
@@ -64,7 +65,7 @@
 | containers | `src/components/editor/containers/code.ts` 等五个 spec | 每类块的进入目标、源码锚点、专属菜单与删除文案。 |
 | 渲染 | `src/components/editor/blockRender.ts` | code/table/callout 三类 block widget（卡片、局部编辑器、提交）。 |
 | 渲染 | `src/components/editor/mathRender.ts` | 行内 `MathWidget` 与 `$$` 块 `MathBlockWidget`。 |
-| 渲染 | `src/components/editor/CalloutEditorModal.tsx` | 提示块普通编辑弹窗，用 `MarkdownEditorField` 管理正文草稿。 |
+| 渲染 | `src/components/editor/CalloutEditor.tsx` | 提示块卡片内的标题、正文与块会话。 |
 | markdown | `src/components/editor/markdown.ts` | markdown-it 工厂：插件、core/inline/renderer 规则、frontmatter 与大纲。 |
 | markdown | `src/components/editor/MarkdownPreview.tsx` | 阅读视图：渲染、标题折叠、大纲高亮、滚动容器。 |
 | markdown | `src/components/editor/OutlineCard.tsx` | 页边大纲，PDF 展开有底板。 |
@@ -120,7 +121,7 @@
 
 **块 widget 与原子范围**：`CodeBlockWidget`、`TableWidget`、`CalloutWidget`、`MathBlockWidget`、`EmbedPreviewWidget`、`FrontmatterWidget` 都以 `Decoration.replace({ block: true, widget })` 替换整块源码；`atomicRanges` 收集块与隐藏的链接边界，所以块被替换时方向键跨过它，源码会话或选中块时 replace 消失、原子性解除。widget 的 `eq` 按内容与语义比较（语言/正文/表格内容/session id/target），不比绝对位置，因此上方编辑把 widget map 到新位置时不会重建正在编辑的块（行内 `MathWidget` 例外：比构造时记录的点击锚点）。
 
-**表格的 DOM 复用**：`TableWidget.updateDOM` 在块起点、行列数、编辑态与资源上下文一致时接管旧 DOM，按需重绘单元格并移动唯一的 `<textarea>`。`TableWidget.source` 参与 `eq`，因此改空格、对齐或列宽也能走 `adopt`。
+**表格的 DOM 复用**。块起点、行列数与资源上下文相同时，`TableWidget.updateDOM` 在进入、换格与退出时保留表格及滚动位置。原内容隐藏后仍决定列宽和行高，唯一的 `textarea` 覆盖当前格。输入后按需增高当前行，窄标签和过长的 Markdown 源码在格内滚动。提交有改动的单元格后才重新排版。短行末尾的空格首次写入时补分隔符。提示块和养成预览按行号、列号和横向滚动位置进入对应格。
 
 **选区与焦点映射**：会话里的 `anchor`/`restore` 是逻辑源码位置，`beginBlockSession`/`endBlockSession` 用 `caretOutsideBlock` 找块后的可见行；提交后用 `outsideCaretAfterChanges` 计算提交后的落点；`commitActiveBlock(view, focusView, preserveSelection)` 的 `preserveSelection` 让「点击别处」这类外部提交不覆盖刚设好的新选区。唯一持有 DOM 焦点的是当前活动的局部控件；主 CM 只在源码会话或普通文本时真正聚焦。
 
@@ -132,20 +133,20 @@
 
 **列表**：两模式共用 `--md-list-*`（规格见 `ui-kit.md`）。marker 用 CSS 形状而非字符，`ListMarkerWidget` 只输出 `class` + `data-label`；`start` 由 `ordered_list_start` 写成 `--md-list-start`；光标入行恢复源码 `- `，槽宽固定不抖。
 
-`BlockSession`（`blockState.ts`）字段：`id`（单调递增，旧回调靠它失效）、`kind`、`mode`（`container` 卡片内编辑 / `source` 整块源码）、`from`/`to`（随 `ChangeSet` 映射）、`anchor`（逻辑锚点）、`restore`（无改动退出时光标回到哪）、`target`（具体单元格/行/标题/正文）。一个 `EditorView` 同时最多一个会话；`activeEditors` 是 `WeakMap<EditorView, ActiveBlockEditor>`，`registerBlockEditor` 由 widget 在 `toDOM` 时注册、`destroy` 时注销。
+`BlockSession`（`blockState.ts`）记录递增 `id`、`kind`、`mode`（`container` 卡内编辑 / `source` 整块源码）、映射后的 `from`/`to`、逻辑锚点 `anchor`、原光标 `restore` 与具体字段 `target`。每个 `EditorView` 最多一个会话。widget 用 `registerBlockEditor` 登记到 `activeEditors`，销毁时注销。表格还在 `adopt` 时随会话更新登记，焦点回调用 `id` 排除过期操作。
 
 进入方式：
 
-- **单击卡片**：代码/表格 widget 通过 `activateBlockFromDom` 定位字段并开启块会话；单击提示块打开普通编辑弹窗，链接和嵌入仍执行各自的动作。
-- **右键**：按所属视图用 `blockMenuItems` 或 `editorContextActions` 构建菜单。正文与嵌入式 Markdown 字段共享块标题、选区命令、块操作和删除的[分组规则](../guides/context-menus.md)。块浮栏跳过菜单分隔线。顶栏、正文右键和提示块编辑页共用插入清单。选择期间保留草稿，确认后在捕获处所属段落后插入。
+- 代码、表格和提示块单击时由 `activateBlockFromDom` 定位字段并开启块会话。点提示块标题或正文就地编辑，链接、图片、任务框和对象引用保留原操作。
+- `useMarkdownEditing` 按最近的编辑器处理右键和点击。笔记、提示块和养成字段共享[菜单分组](../guides/context-menus.md)、选区浮栏与斜杠插入，按正文环境过滤命令。选择期间保留草稿，确认后在捕获位置插入。
 - **方向键**：`focusAdjacentBlock` / `blockBoundaryKeydown` 先选中块；Ctrl/Cmd+Enter 进入编辑，Enter 在旁边插入段落。
 - **浮栏**：`BlockToolbar.tsx` 按悬停、选中与编辑状态定位块，依次尝试上方、下方或页头。题注和大小弹窗打开时保留草稿。
 
 写入与退出：
 
 - 卡片字段草稿保留在 DOM。提交时 widget 重新定位块，一次写入内容、会话和选区；未改动时走 `closeUnchangedSession` 恢复光标。
-- 内嵌字段按 Esc 会提交该字段。提示块编辑页有独立正文草稿，完成时先提交活动字段，再用 `writeCallout` 一次写回类型、标题与正文。关闭编辑页时对未完成的更改确认放弃。
-- 焦点兜底：`commitContainerOnFocusOut` 在 rAF 后检查 session id 和真实 `document.activeElement`，编辑器外点击不调用 `view.focus()`，让侧栏/工具栏正常取焦点。`NoteEditor.handleEditorMouseDownCapture` 则在「有容器会话且点在普通文本上」时先 `preventDefault` 设好新选区，再以 `preserveSelection` 提交旧草稿——保证第一次点击就落到目标位置。
+- 提示块先提交正文内的活动字段，再由 `writeCallout` 一次写回标题与正文，可整步撤销。Esc 从内向外逐层提交，保存、切模式、挂起标签时提交整个会话。
+- `commitContainerOnFocusOut` 在下一帧检查会话、焦点和选择器占用情况。点击普通正文时先设选区，再以 `preserveSelection` 提交旧草稿。点击编辑器外部时不抢焦点。
 
 键位协议：
 
@@ -156,8 +157,10 @@
 | 容器字段 | `Enter` | 按 `ContainerField.enter`：`newline`（代码正文）/ `focus`（callout 标题→正文）/ `commit`（表格单元格） |
 | 容器字段 | `Tab` / `Shift-Tab` | 按 `tab`：`indent`（代码块缩进）/ `focus`（callout 标题↔正文）/ `cells`（表格相邻格，末格追加一行） |
 | 容器字段 | `Shift+Enter` | 表格单元格：格内换行（源码写 `<br>`，阅读视图按硬换行渲染）；其他字段不特殊处理 |
-| 表格单元格 | 方向键（光标已在格边） | 提交并移到相邻格；移出网格则提交并退出 |
-| 表格单元格 | 单击另一格 | 提交并移过去；单击当前格只把光标放进去 |
+| 表格单元格 | 方向键到达格边 | 向左到左邻格末尾，向右到右邻格开头，上下按视觉行保留横向位置。越界提交并退出 |
+| 表格单元格 | 单击 | 按文字位置放置光标，换格时提交原格。双击选词和全选沿用输入框行为 |
+| 笔记和提示块表头 | 拖动或双击列右边界 | 实时调整或按内容适配该列，保留当前格草稿与选区。养成字段保持自动列宽 |
+| 行首、表头手柄 | 拖动 / 按住 Shift 开始拖动 | 按指示线移动 / 只交换两项。固定表头，列对齐和列宽随列移动，Esc 取消 |
 | 表格右键 | 任意状态 | 目标格描边 + 菜单顶部坐标；编辑态也能插删，动作先写回当前格再改结构 |
 | 聚焦块 | `Enter` / `Shift+Enter` | 在块下方 / 上方插入段落 |
 | 聚焦块 | `Delete`/`Backspace` | 删除整块（`deleteBlockSource`） |
@@ -173,7 +176,7 @@
 |---|---|---|
 | code | `containers/code.ts` | 进入正文起点；菜单：语言、复制、折叠 |
 | table | `containers/table.ts` | 从 `[data-cell-row]`/`[data-cell-col]` 定位单元格；菜单：行列增删、对齐、删除 |
-| callout | `containers/callout.ts` | 容器入口打开普通弹窗，正文草稿在带边框的编辑区。 |
+| callout | `containers/callout.ts` | 新建默认 Note 并进入正文，浮栏和右键可换类型。标题按 Enter 进入正文，正文开头按 Shift-Tab 回标题。 |
 | math | `containers/math.ts` | 进入 TeX 正文偏移；复制 TeX |
 | embed | `containers/embed.ts` | `container: false`，无子编辑器。图片、外链和独立对象引用共用块焦点、源码入口和浮栏。 |
 
@@ -217,21 +220,21 @@
 
 ## 10. 不变量与坑
 
-1. **每窗格一个主 `EditorView`**；提示块编辑页另有一个临时草稿视图。分屏会话独立。
+1. **每窗格一个主 `EditorView`**。提示块正文的临时视图随块会话销毁。分屏会话独立。
 2. **Markdown 源唯一**：widget/会话不保存内容，提交必须写回 CM doc，保存只序列化 doc。不要为卡片另建状态再「同步」。
 3. **阅读视图渲染 `docText` 快照**，只在切换模式、外部重载、任务勾选时刷新；不要指望阅读态实时反映编辑中的 doc。
 4. **widget 比较内容而非绝对位置**：`eq` 比语言/正文/表格内容/session/target（行内 `MathWidget` 是例外，它比点击锚点），块位置一律在提交时用 `view.posAtDOM` + `blockAt` 反查。存绝对位置会在上方编辑后指向错误内容。
 5. **同一 `EditorView` 最多一个活动块**。提示块草稿写回前，先提交草稿内的活动字段。
 6. **块是黑盒**：`focusedBlockKeydown` 吞掉可打印字符与 `Tab`；块边界 Backspace/Delete 第一次只聚焦、第二次才删；删除统一走 `deleteBlockSource`（会连带吃掉相邻换行），不要自己拼 `from`/`to`。
 7. **方向键不能进入隐藏源码**：`atomicRanges` 跳过整块与链接边界；渲染态表格的 `tableTab` 返回 `true` 但不移动光标；块内移动由 `focusAdjacentBlock`/`moveOutOfBlock` 负责。
-8. **提示块禁止新增嵌套提示块**：编辑页隐藏对应插入项，写回与主编辑器源码变更校验嵌套结构，保留既有内容。代码围栏中的示例按代码处理。
+8. **提示块禁止新增嵌套提示块**。正文隐藏对应插入项，正文与主编辑器均按语法树校验，保留已有内容和围栏中的示例。
 9. **粘贴/插入图片产出 `![[target]]`**（不是 `![]()`）；ref 是库内正斜杠相对路径，显示时才转 `vault-file://`（开发单根日记用 `diary-file://`）；私有仓库未解锁会 toast 失败，别吞异常。
 10. **React 严格模式**：`MarkdownPreview` 在折叠 effect 清理时还原节点，折叠按钮用 portal 挂载。`mountEmbedCard` 用 rAF 延后 `createRoot`（react#37804），`NoteEditor` 的建视图 effect 用 `cancelled` 防泄漏。
 11. **块级 decoration 必须来自 StateField**（`decorationsField`），不能由 ViewPlugin 动态给出；ViewPlugin 只做 `parseViewportOnDemand`、聚焦高亮这类无 block decoration 的事。
 12. **外部重载不写回**：`Transaction.remote` 的 update 不排自动保存；有 dirty 或容器会话时 watcher 更新被忽略；会话字段遇到 remote 事务直接清空。
-13. **任务勾选是整篇替换**：`handleToggleTask`/`toggleTaskInSource` dispatch 一个覆盖全文的 change，撤销粒度是整篇，不是单行。
-14. **表格提交要重新解析**：`writeTableCell` 用当前 DOM 反查 model；追加行与单元格写入必须在同一事务里，分开 dispatch 会让 widget 中途被拆掉。
-15. **图片点击属于查看器，不是块激活**：`blockRender.isActionTarget` 必须排除 `.md-embed-card-image img`，否则 callout / 表格的 `mousedown` 会先 `activateBlockFromDom` 进块编辑，查看器打不开。用结构选择器而非 hydration 打标记（表格图片是异步注入的）。
+13. **任务勾选按渲染范围定位**。阅读视图用整篇源码，编辑态提示块只查自身的 `TaskMarker` 并改一个字符，避免引用层级和围栏示例影响计数。
+14. **表格提交要重新解析**。`writeTableCell` 从 DOM 反查 model，末格写入和追加行同一事务。`TableSorting.tsx` 按需挂载 dnd-kit，两个方向独立排序。放下时 `tableStructureFromSession` 先提交草稿，按原文切片重排，一次撤销排序，重开原单元格。拖动期间文档变化则放弃排序。
+15. **图片点击交给查看器**。`canEditMarkdownAt` 与表格的 `isActionTarget` 排除图片和操作控件，避免提前进入块编辑。表格图片异步注入，按结构选择器判断。
 
 ## 11. 改动地图
 
@@ -256,9 +259,9 @@
 UI 手测清单（按风险排序）：
 
 1. 阅读⇄编辑对照正文、选区、同名章节折叠与大纲跳转。测分屏浮栏收纳、格式叠加撤销、中文组词、`/` 过滤插入及取消。
-2. 表格：换格、末格 Tab 追加行、格内换行、右键插删、源码转义与保形；拖列宽后检查撤销、重置、重开、分屏、编辑⇄阅读、源码仅写注释和损坏注释回退。
+2. 表格在分屏和宽表下反复进出，检查列宽、行高和滚动位置。试空格、长链接、中文输入、箭头换格、末格 Tab、格内换行、右键插删。拖动和双击调宽后检查草稿、撤销、重置、重开、阅读态和损坏注释回退。
 3. 代码：角标和菜单行数、点击具体行、语言切换、复制、折叠/展开、Tab 缩进、编辑源码。
-4. callout：单击、浮栏/右键/键盘入口、深浅色长文滚动、完成/放弃、内嵌表格列宽、阻止新增嵌套提示块。
+4. 提示块手测单击定位、浮栏换类型、右键和键盘入口、深浅色长文、逐层退出、撤销、表格列宽、快速引用与嵌套拦截。
 5. 公式：行内 `$…$` 可点、`$$` 块点击进入 TeX 编辑、KaTeX 出错不炸页面。
 6. 嵌入：独占与混排图片/note/canvas/PDF/链接各一张，测同一行的重复嵌入与带括号的图片路径；打开、改尺寸、改题注、删除和原位编辑源码。
 7. 图片排版：对齐左/中/右（阅读态与编辑态位置一致）、题注输入与清空、拖左右手柄改宽（居中时两侧对称、左对齐只有右手柄）、拖动时工具条隐藏、`Ctrl/⌘+Z` 一步撤回、源码写成 `![[x|题注|right|520]]` 且默认状态不写任何字段。

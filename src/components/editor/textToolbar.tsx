@@ -6,7 +6,8 @@ import { Bold, Code, CodeXml, Heading1, Heading2, Heading3, Heading4, Heading5, 
   Sigma, Strikethrough } from "lucide-react";
 import type { Translation } from "../../i18n/zh";
 import type { ToolbarCommands, ToolbarPrompt, ToolbarTarget } from "./blockToolbarActions";
-import { blockSession, focusedBlock } from "./blockState";
+import { blockSession, focusedBlock, standaloneMarkdown } from "./blockState";
+import { calloutEditor } from "./blockSession";
 import { blockAt } from "./blockModel";
 import { findFrontmatter } from "./folds";
 import { sectionField } from "./headingFolds";
@@ -21,8 +22,8 @@ const inline = [
   ["highlight", Highlighter], ["code", Code], ["math", Sigma],
 ] as const;
 
-export function paragraphOptions(t: Translation) {
-  return paragraphs.map(kind => {
+export function paragraphOptions(t: Translation, standalone = false) {
+  return paragraphs.filter(kind => !standalone || kind !== "task").map(kind => {
     const Icon = icons[kind];
     return { kind, label: t[`format.${kind}`], icon: <Icon size={15} /> };
   });
@@ -35,7 +36,7 @@ function ordinaryText(state: EditorState) {
   if (state.readOnly || state.selection.ranges.length !== 1 || blockSession(state)
     || focusedBlock(state) || (range.empty && !selectedLink(state))) return false;
   const first = state.doc.lineAt(range.from), last = state.doc.lineAt(Math.max(range.from, range.to - 1));
-  if (first.number <= (findFrontmatter(state)?.toLine ?? 0)) return false;
+  if (state.facet(calloutEditor) && first.number <= (findFrontmatter(state)?.toLine ?? 0)) return false;
   const folds = state.field(sectionField, false);
   if (folds?.keys.size && folds.rows.some(h => h.end > h.lastTitle && folds.keys.has(h.key)
     && first.number <= h.end && last.number > h.lastTitle)) return false;
@@ -69,14 +70,16 @@ export function textCommands(target: ToolbarTarget, t: Translation, open: (promp
   };
   const line = state.doc.lineAt(from);
   const kind = paragraphType(line.text);
+  const standalone = state.facet(standaloneMarkdown);
   const primary: ToolbarCommands["primary"] = [];
   const secondary: ToolbarCommands["secondary"] = [];
   if (!empty) {
     primary.push({ commandId: "paragraph", label: t["format.paragraph"],
-      children: paragraphOptions(t).map(option => ({ ...option, checked: option.kind === kind,
+      children: paragraphOptions(t, standalone).map(option => ({ ...option, checked: option.kind === kind,
         onClick: command(() => changeParagraph(view, option.kind)) })) });
     if (line.to >= to) {
       inline.forEach(([name, Icon], index) => {
+        if (standalone && (name === "math" || name === "highlight")) return;
         const marker = markers[index];
         primary.push({ label: t[`format.${name}`], icon: <Icon size={16} />, checked: wrapped(state, range, marker),
           onClick: command(() => wrapInMarkers(marker)(view)) });

@@ -1,19 +1,26 @@
+import { canEditMarkdownAt, markdownPointAt, tableCaretOffset, textOffsetAtPoint } from "../../lib/markdownCaret";
 import { Transaction } from "@codemirror/state";
 import { WidgetType, EditorView } from "@codemirror/view";
 import { bindContainerField, commitContainerOnFocusOut } from "./containers/bind";
+import { mountCalloutEditor } from "./CalloutEditor";
+import { mountTableSorting, type TableLabels } from "./TableSorting";
+import { containerEntry } from "./containers/registry";
 import type { AssetContext } from "./assetUrl";
 import { blockSession, standaloneMarkdown, toggleCodeFold, type BlockTarget } from "./blockState";
 import {
   blockAt, codeBlockAt, tableBlockAt,
   type CalloutBlockRef, type CodeBlockRef,
 } from "./blockModel";
-import { cellSourceToText, tableColumnCount, type TableModel } from "./tableModel";
-import { isShortTableCell, MAX_TABLE_COLUMN_WIDTH, MIN_TABLE_COLUMN_WIDTH, tableLayoutWidth } from "./tableLayout";
+import { cellSourceOffset, cellSourceToText, isShortTableCell } from "../../lib/markdownTable";
+import { tableColumnCount, type TableModel } from "./tableModel";
+import { MAX_TABLE_COLUMN_WIDTH, tableLayoutWidth } from "./tableLayout";
+import { boundColumnWidth, draftHeight, fitColumnWidth, nearestCellOffset, verticalEdgeX } from "./tableEditing";
 import { setTableColumnWidths } from "./blockActions";
 import type { ViewerImage } from "../ImageViewer";
 import { hydrateMarkdown, type MarkdownHydrationOptions } from "./markdownHydration";
+import { taskMarkerChange } from "./taskToggle";
 import {
-  activateBlockFromDom, calloutEditor, codeBodyInitial, commitActiveBlock, endBlockSession,
+  activateBlockFromDom, calloutBodyInitial, calloutEditor, codeBodyInitial, commitActiveBlock, endBlockSession,
   nextTableCell, outsideCaretAfterChanges, registerBlockEditor,
   writeCodeBody, writeTableCell,
 } from "./blockSession";
@@ -21,6 +28,7 @@ import { BLOCK_CAPTION_ESTIMATED_HEIGHT, renderBlockPresentation } from "./block
 
 export interface BlockWidgetLabels {
   codeLines: (count: number) => string;
+  tableLabels?: TableLabels;
 }
 
 type MarkdownModule = typeof import("./markdown");
@@ -34,15 +42,13 @@ function loadMarkdown(): Promise<MarkdownModule> {
 }
 
 export interface BlockPreviewContext {
+  tableLabels?: TableLabels;
   onOpenLink: (url: string) => void;
   onOpenImage?: (image: ViewerImage) => void;
-  onToggleTask?: (taskIndex: number) => void;
   renderInline?: (source: string) => string;
 }
 
 const widgetCleanups = new WeakMap<HTMLElement, () => void>();
-
-const TASK_LINE = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
 
 function hydrationOptions(
   view: EditorView,
@@ -54,21 +60,13 @@ function hydrationOptions(
     onOpenImage: preview.onOpenImage
       ? (image) => preview.onOpenImage?.(image)
       : undefined,
-    onToggleTask: preview.onToggleTask
-      ? (localIndex) => {
-        try {
-          const ref = blockAt(view.state, view.posAtDOM(root, 0));
-          if (!ref) return;
-          let prefix = 0;
-          for (const line of view.state.sliceDoc(0, ref.replaceFrom).split("\n")) {
-            if (TASK_LINE.test(line)) prefix++;
-          }
-          preview.onToggleTask?.(prefix + localIndex);
-        } catch {
-          /* the widget is being rebuilt */
-        }
-      }
-      : undefined,
+    onToggleTask: (localIndex) => {
+      if (!root.isConnected || root.dataset.blockKind !== "callout") return;
+      const ref = blockAt(view.state, view.posAtDOM(root, 0));
+      if (ref?.kind !== "callout") return;
+      const change = taskMarkerChange(view.state.sliceDoc(ref.replaceFrom, ref.replaceTo), localIndex, ref.replaceFrom);
+      if (change) view.dispatch({ changes: change, userEvent: "input" });
+    },
   };
 }
 
@@ -114,32 +112,6 @@ function isActionTarget(target: EventTarget | null): boolean {
       // would swallow the click that opens it.
       "button, a, input, textarea, select, [data-block-action], .md-embed-card-image img",
     ) != null;
-}
-
-function textOffsetAtPoint(container: HTMLElement, x: number, y: number): number | null {
-  const doc = document as Document & {
-    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
-    caretRangeFromPoint?: (x: number, y: number) => Range | null;
-  };
-  const position = doc.caretPositionFromPoint?.(x, y);
-  let node: Node | null = position?.offsetNode ?? null;
-  let offset = position?.offset ?? 0;
-  if (!node) {
-    const range = doc.caretRangeFromPoint?.(x, y);
-    if (range) {
-      node = range.startContainer;
-      offset = range.startOffset;
-    }
-  }
-  if (!node || !container.contains(node)) return null;
-  const range = document.createRange();
-  range.selectNodeContents(container);
-  try {
-    range.setEnd(node, offset);
-  } catch {
-    return null;
-  }
-  return range.toString().length;
 }
 
 function codeTargetOffset(target: Extract<BlockTarget, { kind: "code" }> | undefined, text: string): number {
@@ -359,54 +331,11 @@ function rememberInline(text: string, html: string): void {
 
 const cellKey = (row: number, col: number): string => `${row}:${col}`;
 
-const MIRROR_PROPS = [
-  "box-sizing", "width", "padding-top", "padding-right", "padding-bottom", "padding-left",
-  "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
-  "border-style", "font-family", "font-size", "font-weight", "font-style", "letter-spacing",
-  "line-height", "text-transform", "word-spacing", "tab-size", "text-indent", "word-break",
-  "overflow-wrap", "direction",
-];
-
-// Textareas expose no caret coordinates, so the value is laid out in a mirror
-// element to learn whether the caret sits on the first / last visual line.
-function caretBox(el: HTMLTextAreaElement): { top: number; height: number; lineHeight: number } | null {
-  if (!el.isConnected) return null;
-  const style = getComputedStyle(el);
-  const mirror = document.createElement("div");
-  for (const prop of MIRROR_PROPS) mirror.style.setProperty(prop, style.getPropertyValue(prop));
-  mirror.style.position = "absolute";
-  mirror.style.visibility = "hidden";
-  mirror.style.pointerEvents = "none";
-  mirror.style.whiteSpace = "pre-wrap";
-  mirror.textContent = el.value.slice(0, el.selectionStart);
-  const marker = document.createElement("span");
-  marker.textContent = "\u200b";
-  mirror.appendChild(marker);
-  document.body.appendChild(mirror);
-  const top = marker.offsetTop;
-  const height = mirror.scrollHeight;
-  mirror.remove();
-  const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5 || 20;
-  return { top, height, lineHeight };
-}
-
-function arrowAtEdge(el: HTMLTextAreaElement, dir: "up" | "down" | "left" | "right"): boolean {
-  const pos = el.selectionStart;
-  if (pos !== el.selectionEnd) return false;
-  if (dir === "left") return pos === 0;
-  if (dir === "right") return pos === el.value.length;
-  const box = caretBox(el);
-  if (!box) return true;
-  return dir === "up"
-    ? box.top <= box.lineHeight / 2
-    : box.top + box.lineHeight >= box.height - box.lineHeight / 2;
-}
-
-const ARROW_STEPS: Record<string, { dr: number; dc: number; edge: "up" | "down" | "left" | "right" }> = {
-  ArrowUp: { dr: -1, dc: 0, edge: "up" },
-  ArrowDown: { dr: 1, dc: 0, edge: "down" },
-  ArrowLeft: { dr: 0, dc: -1, edge: "left" },
-  ArrowRight: { dr: 0, dc: 1, edge: "right" },
+const ARROW_STEPS: Record<string, { dr: number; dc: number }> = {
+  ArrowUp: { dr: -1, dc: 0 },
+  ArrowDown: { dr: 1, dc: 0 },
+  ArrowLeft: { dr: 0, dc: -1 },
+  ArrowRight: { dr: 0, dc: 1 },
 };
 
 /**
@@ -434,8 +363,12 @@ class TableDom {
   private readonly painted = new Map<string, string>();
   private editingKey: string | null = null;
   private resizeCleanup: (() => void) | null = null;
-  private selectApplied: number | null = null;
-  private pendingSelectAll = false;
+  private sortingCleanup?: () => void;
+  private verticalGoal: { x: number; up: boolean } | null = null;
+  private pointerEntry = false;
+  private originalOverflow = false;
+  private inputResize?: ResizeObserver;
+  private draftFrame = 0;
   private committing = false;
   private destroyed = false;
   private needsHydration = false;
@@ -445,18 +378,12 @@ class TableDom {
   constructor(private readonly view: EditorView, widget: TableWidget) {
     this.widget = widget;
     const model = widget.model;
-    const editing = widget.sessionId != null;
 
     const root = document.createElement("div");
     root.className = "cm-md-block-widget cm-md-table-render markdown-preview";
     root.dataset.blockKind = "table";
     root.dataset.blockFrom = String(model.replaceFrom);
     root.dataset.blockTo = String(model.replaceTo);
-    if (editing) {
-      root.classList.add("cm-md-block-active");
-      root.dataset.containerEdit = "true";
-      root.dataset.blockEditor = String(widget.sessionId);
-    }
 
     const wrap = document.createElement("div");
     wrap.className = "md-table-wrap";
@@ -487,28 +414,42 @@ class TableDom {
     this.applyWidths(model.layout?.widths ?? null);
     for (const key of this.cellEls.keys()) {
       const [row, col] = key.split(":").map(Number);
-      this.paint(row, col, true);
+      this.paint(row, col);
     }
     if (this.needsHydration && widget.preview) {
       this.hydration = hydrateMarkdown(root, hydrationOptions(view, root, widget.preview));
     }
-    if (editing) {
-      this.unregister = registerBlockEditor(
-        view,
-        widget.sessionId as number,
-        root,
-        (focusView, preserveSelection) => this.commit(focusView, preserveSelection),
-      );
-      commitContainerOnFocusOut(
-        view,
-        () => this.widget.sessionId,
-        root,
-        (focusView, preserveSelection) => this.commit(focusView, preserveSelection),
-        () => !this.destroyed,
-      );
-    }
+    this.syncSession();
+    commitContainerOnFocusOut(
+      view,
+      () => this.widget.sessionId,
+      root,
+      (focusView, preserveSelection) => this.commit(focusView, preserveSelection),
+      () => !this.destroyed,
+    );
     this.bindMouse();
+    table.addEventListener("pointerenter", () => {
+      const labels = this.widget.preview?.tableLabels;
+      if (!labels || this.destroyed) return;
+      this.sortingCleanup = mountTableSorting({ view, root, table, labels });
+    }, { once: true });
     this.applyActive();
+  }
+
+  private syncSession(): void {
+    this.unregister();
+    const { sessionId } = this.widget;
+    this.root.classList.toggle("cm-md-block-active", sessionId != null);
+    if (sessionId == null) {
+      delete this.root.dataset.containerEdit;
+      delete this.root.dataset.blockEditor;
+      this.verticalGoal = null;
+      return;
+    }
+    this.root.dataset.containerEdit = "true";
+    this.root.dataset.blockEditor = String(sessionId);
+    this.unregister = registerBlockEditor(this.view, sessionId, this.root,
+      (focusView, preserveSelection) => this.commit(focusView, preserveSelection));
   }
 
   private get active(): TableTarget | null {
@@ -526,14 +467,22 @@ class TableDom {
     const cell = this.widget.model.rows[row]?.cells[col];
     el.dataset.cellFrom = String(cell?.from ?? this.widget.model.replaceFrom);
     this.cellEls.set(cellKey(row, col), el);
+    const content = document.createElement("span");
+    content.className = "cm-md-table-cell-content";
+    el.append(content);
     if (tag === "th" && !this.view.state.facet(standaloneMarkdown)) {
-      const content = document.createElement("span");
-      content.className = "cm-md-table-cell-content";
       const handle = document.createElement("span");
       handle.className = "cm-md-table-resize-handle";
       handle.setAttribute("aria-hidden", "true");
+      const labels = this.widget.preview?.tableLabels;
+      if (labels) handle.dataset.tooltip = labels["blockTable.resizeColumn"];
       handle.addEventListener("pointerdown", (event) => this.startResize(event, handle, col));
-      el.append(content, handle);
+      handle.addEventListener("dblclick", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        this.fitColumn(col);
+      });
+      el.append(handle);
     }
     return el;
   }
@@ -554,7 +503,23 @@ class TableDom {
     Array.from(columns.children).forEach((column, index) => {
       (column as HTMLElement).style.width = `${widths[index]}px`;
     });
-    if (this.input?.isConnected) scheduleAutoGrow(this.input);
+  }
+
+  private columnWidths(): number[] {
+    const saved = this.widget.model.layout?.widths;
+    if (saved) return [...saved];
+    return Array.from(this.table.tHead!.rows[0].cells, cell =>
+      Math.max(1, Math.min(MAX_TABLE_COLUMN_WIDTH, Math.round(cell.getBoundingClientRect().width))));
+  }
+
+  private fitColumn(column: number): void {
+    const ref = tableBlockAt(this.view.state, this.view.posAtDOM(this.root, 0));
+    if (!ref) return;
+    const widths = this.columnWidths();
+    const width = fitColumnWidth(this.table, column, this.draft());
+    if (width === widths[column]) return;
+    widths[column] = width;
+    setTableColumnWidths(this.view, ref.replaceFrom, widths);
   }
 
   private startResize(event: PointerEvent, handle: HTMLElement, column: number): void {
@@ -565,17 +530,15 @@ class TableDom {
     if (!blockSession(this.view.state)) this.view.focus();
 
     const saved = this.widget.model.layout?.widths ?? null;
-    const initial = saved ?? Array.from(header.cells, (cell) => cell.getBoundingClientRect().width);
-    const bound = (width: number) => Math.max(MIN_TABLE_COLUMN_WIDTH, Math.min(MAX_TABLE_COLUMN_WIDTH, Math.round(width)));
-    // Auto layout can produce narrow empty columns. Preserve those when
-    // capturing the widths of the untouched columns.
-    const widths = initial.map((width) => Math.max(1, Math.min(MAX_TABLE_COLUMN_WIDTH, Math.round(width))));
+    const widths = this.columnWidths();
+    const initial = widths[column];
     const pointerId = event.pointerId;
     const startX = event.clientX;
     const startScroll = this.wrap.scrollLeft;
     const startDoc = this.view.state.doc;
     const listeners = new AbortController();
     const { signal } = listeners;
+    const columnCells = Array.from(this.table.rows, row => row.cells[column]);
 
     const cleanup = (restore = true) => {
       listeners.abort();
@@ -584,6 +547,7 @@ class TableDom {
       activeTableResizes.delete(this.view);
       this.root.classList.remove("cm-md-table-resizing");
       handle.removeAttribute("data-resizing");
+      for (const cell of columnCells) delete cell.dataset.resizing;
       if (restore && !this.destroyed) {
         this.applyWidths(this.widget.model.layout?.widths ?? null);
         this.view.requestMeasure();
@@ -594,26 +558,31 @@ class TableDom {
     handle.setPointerCapture(pointerId);
     this.root.classList.add("cm-md-table-resizing");
     handle.setAttribute("data-resizing", "");
+    for (const cell of columnCells) cell.dataset.resizing = "";
 
+    let dragged = false;
     const updateWidth = (next: PointerEvent) => {
       const delta = next.clientX - startX + this.wrap.scrollLeft - startScroll;
-      widths[column] = bound(initial[column] + delta);
-      return delta;
+      // Small pointer jitter between the two clicks must not persist widths.
+      if (Math.abs(delta) >= 3) dragged = true;
+      widths[column] = dragged ? boundColumnWidth(initial + delta) : initial;
+      return widths[column] !== initial;
     };
     handle.addEventListener("pointermove", (move) => {
       if (move.pointerId !== pointerId) return;
-      if (updateWidth(move) || saved) this.applyWidths(widths);
-      else this.applyWidths(null);
+      const changed = updateWidth(move);
+      if (!dragged) return;
+      this.applyWidths(changed ? widths : saved);
       this.view.requestMeasure();
     }, { signal });
     handle.addEventListener("pointerup", (up) => {
       if (up.pointerId !== pointerId) return;
-      const delta = updateWidth(up);
+      const changed = updateWidth(up);
       const currentDoc = this.view.state.doc;
       const ref = currentDoc === startDoc && this.root.isConnected
         ? tableBlockAt(this.view.state, this.view.posAtDOM(this.root, 0))
         : null;
-      if (!ref || !delta || widths[column] === bound(initial[column])) {
+      if (!ref || !changed) {
         cleanup();
         return;
       }
@@ -636,16 +605,15 @@ class TableDom {
     return cell.querySelector<HTMLElement>(".cm-md-table-cell-content") ?? cell;
   }
 
-  private paint(row: number, col: number, force: boolean): void {
+  private paint(row: number, col: number): void {
     const key = cellKey(row, col);
     const el = this.cellEls.get(key);
     if (!el) return;
-    if (this.editingKey === key) return;
     const align = this.widget.model.alignments[col] ?? "default";
     el.style.textAlign = align === "default" ? "" : align;
     const text = this.cellText(row, col);
     el.classList.toggle("md-cell-nowrap", isShortTableCell(text));
-    if (!force && this.painted.get(key) === text) return;
+    if (this.painted.get(key) === text) return;
     this.painted.set(key, text);
     // A plain space collapses away under `white-space: normal`, leaving the
     // cell without a line box, and the row then measures shorter than the rows
@@ -663,12 +631,34 @@ class TableDom {
       content.innerHTML = cached;
       return;
     }
-    void loadMarkdown().then(({ renderInlineMarkdown }) => {
-      if (this.destroyed || !el.isConnected) return;
-      if (this.painted.get(key) !== text || this.editingKey === key) return;
+    const render = ({ renderInlineMarkdown }: MarkdownModule) => {
+      if (this.destroyed || this.painted.get(key) !== text) return;
       const html = renderInlineMarkdown(text, this.widget.assetCtx);
       rememberInline(text, html);
-      if (this.painted.get(key) === text && this.editingKey !== key) content.innerHTML = html;
+      content.innerHTML = html;
+    };
+    if (markdownModule) render(markdownModule);
+    else void loadMarkdown().then(render);
+  }
+
+  private draft(): string | undefined {
+    const active = this.active;
+    if (!active || !this.input) return;
+    const original = cellSourceToText(this.cellText(active.row, active.col));
+    return this.input.value !== original ? this.input.value : undefined;
+  }
+
+  private scheduleDraftHeight(): void {
+    if (this.draftFrame) return;
+    this.draftFrame = requestAnimationFrame(() => {
+      this.draftFrame = 0;
+      const cell = this.input?.parentElement;
+      if (!cell || !this.input?.isConnected || !this.editingKey) return;
+      const content = this.cellContent(cell);
+      const height = this.draft() == null || this.originalOverflow ? "" : `${draftHeight(this.input)}px`;
+      if (content.style.minHeight === height) return;
+      content.style.minHeight = height;
+      this.view.requestMeasure();
     });
   }
 
@@ -691,16 +681,52 @@ class TableDom {
         onSave: () => this.widget.onSave?.(),
       },
     );
-    input.addEventListener("input", () => scheduleAutoGrow(input));
+    input.addEventListener("input", () => {
+      this.verticalGoal = null;
+      this.scheduleDraftHeight();
+    });
+    let lastWidth = 0;
+    this.inputResize = new ResizeObserver(([entry]) => {
+      const width = entry.borderBoxSize[0].inlineSize;
+      if (width !== lastWidth && input.isConnected) {
+        this.updateWrapping(input);
+        if (this.draft() != null) this.scheduleDraftHeight();
+      }
+      lastWidth = width;
+    });
+    this.inputResize.observe(input, { box: "border-box" });
     input.addEventListener("keydown", (event) => this.onArrowKey(event, input));
     return input;
   }
 
+  private updateWrapping(input: HTMLTextAreaElement): void {
+    const cell = input.parentElement;
+    if (!cell || !this.editingKey) return;
+    // In a very narrow label or empty column, let the caret scroll sideways
+    // instead of turning the first few keystrokes into a tower of letters.
+    const style = getComputedStyle(input);
+    const available = input.offsetWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const compact = available < 4 * parseFloat(style.fontSize)
+      && (getComputedStyle(cell).whiteSpace === "nowrap" || !this.painted.get(this.editingKey));
+    const wrap = compact ? "off" : "soft";
+    if (input.wrap !== wrap) input.wrap = wrap;
+  }
+
   private onArrowKey(event: KeyboardEvent, input: HTMLTextAreaElement): void {
-    if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (event.isComposing || event.keyCode === 229 || event.defaultPrevented
+      || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     const step = ARROW_STEPS[event.key];
-    if (!step) return;
-    if (!arrowAtEdge(input, step.edge)) return;
+    if (!step?.dr) this.verticalGoal = null;
+    if (!step || input.selectionStart !== input.selectionEnd) return;
+    if (step.dr) {
+      const up = step.dr < 0;
+      const x = verticalEdgeX(input, up);
+      if (x == null) {
+        this.verticalGoal = null;
+        return;
+      }
+      this.verticalGoal = { x: this.verticalGoal?.x ?? x, up };
+    } else if (input.selectionStart !== (step.dc < 0 ? 0 : input.value.length)) return;
     event.preventDefault();
     this.stepTo(step.dr, step.dc);
   }
@@ -724,13 +750,15 @@ class TableDom {
     }
     this.committing = true;
     try {
-      writeTableCell(this.view, this.root, active, input.value, { row, col }, false, 0);
+      const offset = dc < 0 ? cellSourceToText(this.cellText(row, col)).length : 0;
+      writeTableCell(this.view, this.root, active, input.value, { row, col }, false, offset);
     } finally {
       this.committing = false;
     }
   }
 
   private move(step: -1 | 1): void {
+    this.verticalGoal = null;
     const active = this.active;
     const input = this.input;
     if (!active || !input) return;
@@ -774,107 +802,87 @@ class TableDom {
   private applyActive(): void {
     const active = this.active;
     const session = this.widget.sessionId;
-    const key = active ? cellKey(active.row, active.col) : null;
-
-    if (this.editingKey && this.editingKey !== key) {
-      const [row, col] = this.editingKey.split(":").map(Number);
+    const key = active && session != null ? cellKey(active.row, active.col) : null;
+    // A column resize changes the document, not the draft or its selection.
+    if (key === this.editingKey) return;
+    if (this.editingKey) {
       const previous = this.cellEls.get(this.editingKey);
-      // Clear first: paint() skips whatever cell the input currently owns.
-      this.editingKey = null;
       if (previous) {
         delete previous.dataset.cellEditing;
-        this.paint(row, col, true);
+        this.cellContent(previous).style.minHeight = "";
       }
     }
-
-    if (!active || session == null) {
-      this.input?.remove();
-      return;
-    }
-    const el = this.cellEls.get(cellKey(active.row, active.col));
-    if (!el) {
+    this.editingKey = key;
+    const el = key && this.cellEls.get(key);
+    if (!active || session == null || !el) {
       this.input?.remove();
       return;
     }
     const input = this.ensureInput();
-    const content = this.cellContent(el);
-    if (input.parentElement === content) {
-      this.editingKey = cellKey(active.row, active.col);
-      return;
-    }
-
     el.dataset.cellEditing = "1";
-    content.replaceChildren(input);
+    el.append(input);
     input.value = cellSourceToText(this.cellText(active.row, active.col));
-    this.editingKey = cellKey(active.row, active.col);
-    const offset = Math.max(0, Math.min(active.offset ?? 0, input.value.length));
-    const selectAll = this.pendingSelectAll || (!!active.selectAll && this.selectApplied !== session);
-    this.pendingSelectAll = false;
-    requestAnimationFrame(() => {
-      if (this.destroyed || !input.isConnected) return;
-      if (blockSession(this.view.state)?.id !== this.widget.sessionId) return;
+    this.originalOverflow = false;
+    const reveal = !this.pointerEntry;
+    const goal = this.verticalGoal;
+    // Moving the input also fires focusout. Refocus after CM's transaction
+    // but before the frame where enclosing containers check for a lost draft.
+    queueMicrotask(() => {
+      if (this.destroyed || !activeSession(this.view, session, this.root) || input.parentElement !== el) return;
+      this.updateWrapping(input);
+      // A long URL behind a short label should remain scrollable, even when
+      // correcting one character in the destination.
+      this.originalOverflow = INLINE_MARKUP.test(input.value) && input.scrollHeight > input.clientHeight + 1;
+      const offset = goal ? nearestCellOffset(input, goal.x, goal.up)
+        : Math.max(0, Math.min(active.offset, input.value.length));
+      input.scrollTop = input.scrollLeft = 0;
       input.focus({ preventScroll: true });
-      if (selectAll) {
-        this.selectApplied = session;
-        input.setSelectionRange(0, input.value.length);
-      } else {
-        input.setSelectionRange(offset, offset);
-      }
-      autoGrowTextarea(input, Math.max(100, window.innerHeight * 0.35));
+      input.setSelectionRange(active.selectAll ? 0 : offset, active.selectAll ? input.value.length : offset);
+      if (active.scrollLeft != null) this.wrap.scrollLeft = active.scrollLeft;
+      if (reveal) el.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
   }
 
   private bindMouse(): void {
     this.root.addEventListener("mousedown", (event) => {
-      if (event.button !== 0) return;
-      if ((event.target as Element | null)?.closest?.(".cm-md-table-resize-handle")) return;
-      const target = (event.target as HTMLElement | null)?.closest?.<HTMLElement>("[data-cell-row]");
+      if (event.button !== 0 || !(event.target instanceof Element)) return;
+      this.verticalGoal = null;
+      if (isActionTarget(event.target) || event.target.closest(".cm-md-table-resize-handle, img, [data-object-source]")) return;
+      const target = event.target.closest<HTMLElement>("[data-cell-row]");
       if (!target || !this.root.contains(target)) return;
       const row = Number(target.dataset.cellRow);
       const col = Number(target.dataset.cellCol);
       if (!Number.isFinite(row) || !Number.isFinite(col)) return;
-
-      if (this.widget.sessionId != null) {
-        const active = this.active;
-        const input = this.input;
-        if (!active || !input) return;
-        // Same cell: let the click place the caret inside the open editor
-        if (row === active.row && col === active.col) return;
-        event.preventDefault();
-        const offset = textOffsetAtPoint(target, event.clientX, event.clientY) ?? 0;
-        this.committing = true;
-        this.pendingSelectAll = true;
-        try {
-          writeTableCell(this.view, this.root, active, input.value, { row, col }, false, offset);
-        } finally {
-          this.committing = false;
-        }
-        return;
-      }
-
-      if (isActionTarget(event.target)) return;
+      const { clientX: x, clientY: y } = event;
+      const value = cellSourceToText(this.cellText(row, col));
+      const offset = tableCaretOffset(this.cellContent(target), value, x, y);
       event.preventDefault();
       event.stopPropagation();
-      const renderedOffset = textOffsetAtPoint(target, event.clientX, event.clientY) ?? 0;
-      activateBlockFromDom(this.view, this.root, (state, pos) => {
-        const ref = tableBlockAt(state, pos);
-        const cell = ref?.model.rows[row]?.cells[col];
-        if (!ref || !cell) return null;
-        const offset = Math.min(renderedOffset, cell.text.length);
-        return {
-          init: {
-            kind: "table",
-            mode: "container",
-            from: ref.replaceFrom,
-            to: ref.replaceTo,
-            anchor: cell.from + offset,
-            // A click selects the cell: typing replaces its content, a second
-            // click inside it places the caret.
-            target: { kind: "table", row, col, offset, selectAll: true },
-          },
-          anchor: cell.from + offset,
-        };
-      });
+      this.pointerEntry = true;
+      try {
+        const active = this.active;
+        if (active && this.input) {
+          this.committing = true;
+          writeTableCell(this.view, this.root, active, this.input.value, { row, col }, false, offset);
+          return;
+        }
+        activateBlockFromDom(this.view, this.root, (state, pos) => {
+          const ref = tableBlockAt(state, pos);
+          const cell = ref?.model.rows[row]?.cells[col];
+          if (!ref || !cell) return null;
+          const anchor = cell.from + cellSourceOffset(state.sliceDoc(cell.from, cell.to), offset);
+          return {
+            init: {
+              kind: "table", mode: "container", from: ref.replaceFrom, to: ref.replaceTo, anchor,
+              target: { kind: "table", row, col, offset },
+            },
+            anchor,
+          };
+        });
+      } finally {
+        this.pointerEntry = false;
+        this.committing = false;
+      }
     });
   }
 
@@ -885,7 +893,6 @@ class TableDom {
     // changed, and then a redraw is the honest answer. This also keeps a DOM
     // from being adopted by a different table.
     if (prev.model.replaceFrom !== next.model.replaceFrom) return false;
-    if ((prev.sessionId == null) !== (next.sessionId == null)) return false;
     if (prev.model.rows.length !== next.model.rows.length) return false;
     if (tableColumnCount(prev.model) !== tableColumnCount(next.model)) return false;
     // Decoration rebuilds create a fresh context object from the same hooks.
@@ -893,6 +900,7 @@ class TableDom {
     if (prev.assetCtx !== next.assetCtx) return false;
 
     this.widget = next;
+    if (prev.sessionId !== next.sessionId) this.syncSession();
     renderBlockPresentation(this.root, next.model.layout?.data);
     const oldWidths = prev.model.layout?.widths;
     const newWidths = next.model.layout?.widths;
@@ -902,10 +910,11 @@ class TableDom {
     }
     this.root.dataset.blockFrom = String(next.model.replaceFrom);
     this.root.dataset.blockTo = String(next.model.replaceTo);
-    if (next.sessionId != null) this.root.dataset.blockEditor = String(next.sessionId);
-    for (const key of this.cellEls.keys()) {
-      const [row, col] = key.split(":").map(Number);
-      this.paint(row, col, false);
+    if (prev.source !== next.source) {
+      for (const key of this.cellEls.keys()) {
+        const [row, col] = key.split(":").map(Number);
+        this.paint(row, col);
+      }
     }
     if (this.needsHydration && !this.hydration && next.preview) {
       this.hydration = hydrateMarkdown(this.root, hydrationOptions(this.view, this.root, next.preview));
@@ -918,6 +927,9 @@ class TableDom {
 
   destroy(): void {
     this.destroyed = true;
+    cancelAnimationFrame(this.draftFrame);
+    this.inputResize?.disconnect();
+    this.sortingCleanup?.();
     this.resizeCleanup?.();
     this.unregister();
     this.hydration?.();
@@ -985,20 +997,23 @@ export class CalloutWidget extends WidgetType {
     readonly source: string,
     readonly assetCtx: AssetContext,
     readonly preview: BlockPreviewContext,
+    readonly sessionId: number | null = null,
+    readonly onSave?: () => void,
   ) { super(); }
 
   override eq(other: this): boolean {
     return other.block.rawType === this.block.rawType
+      && other.sessionId === this.sessionId
       && other.source === this.source
       && other.block.layout?.data.caption === this.block.layout?.data.caption
-      && other.assetCtx === this.assetCtx
+      && other.assetCtx === this.assetCtx;
   }
 
   override toDOM(view: EditorView): HTMLElement {
     const root = document.createElement("div");
     root.className = "cm-md-block-widget cm-md-callout-render";
     const editable = Boolean(view.state.facet(calloutEditor));
-    root.classList.toggle("cursor-pointer", editable);
+    root.classList.toggle("cursor-text", editable && this.sessionId == null);
     root.dataset.blockKind = "callout";
     root.dataset.blockFrom = String(this.block.from);
     root.dataset.blockTo = String(this.block.replaceTo);
@@ -1006,6 +1021,12 @@ export class CalloutWidget extends WidgetType {
     const inner = document.createElement("div");
     inner.className = "markdown-preview";
     root.appendChild(inner);
+
+    if (this.sessionId != null && editable) {
+      widgetCleanups.set(root, mountCalloutEditor(view, root, inner, this.block, this.sessionId, this.onSave));
+      renderBlockPresentation(root, this.block.layout?.data);
+      return root;
+    }
 
     let cancelled = false;
     let hydrationCleanup: (() => void) | null = null;
@@ -1029,15 +1050,22 @@ export class CalloutWidget extends WidgetType {
     });
 
     root.addEventListener("click", (event) => {
-      if (!editable || event.button !== 0 || isActionTarget(event.target)) return;
+      if (!editable || !canEditMarkdownAt(root, event)) return;
+      const target = event.target as HTMLElement;
       event.preventDefault();
       event.stopPropagation();
       activateBlockFromDom(view, root, (state, pos) => {
         const ref = blockAt(state, pos);
         if (ref?.kind !== "callout") return null;
+        const entry = containerEntry(ref, target);
+        if (entry.target?.kind === "callout") {
+          const title = entry.target.part === "title";
+          const part = inner.querySelector<HTMLElement>(title ? ".callout-title" : ".callout-content");
+          if (part) Object.assign(entry.target, markdownPointAt(part, title ? ref.title : calloutBodyInitial(view, ref), event));
+        }
         return {
-          init: { kind: "callout", mode: "container", from: ref.replaceFrom, to: ref.replaceTo, anchor: ref.titleFrom },
-          anchor: ref.titleFrom,
+          init: { kind: "callout", mode: "container", from: ref.replaceFrom, to: ref.replaceTo, ...entry },
+          anchor: entry.anchor,
         };
       });
     });

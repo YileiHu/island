@@ -1,4 +1,3 @@
-import { useDelayedLoading } from "../../lib/useTidePhase";
 import { queryToday } from "../../lib/objectViews";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, Lock, NotebookPen, PanelRightClose, PanelRightOpen, Sunrise, Sunset, Trash2 } from "lucide-react";
@@ -8,8 +7,7 @@ import ConfirmDialog from "../ConfirmDialog";
 import DiaryRenameModal from "../DiaryRenameModal";
 import { RenameButton } from "../RenameModal";
 import EmptyState from "../EmptyState";
-import { SkeletonRows } from "../Skeleton";
-import TideLoader from "../TideLoader";
+import { LoadingSurface, PendingContent } from "../TideLoader";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { useT } from "../../i18n";
 import { useSettings } from "../../lib/settings";
@@ -297,7 +295,6 @@ export default function GrowthTodayView({
   }, [active, diaryReady, day, dayKey, inIndex, refreshTick, vaultLock.epoch]);
 
   const entryPending = active && !inIndex && (!settingsReady || (diaryReady && !loaded));
-  const showSkeleton = useDelayedLoading(entryPending);
 
   // An idle slot can fall inside a compositor animation. After a save the
   // year cache may be stale, so don't start that scan until the desk settles.
@@ -430,13 +427,7 @@ export default function GrowthTodayView({
   useToolbarContribution("growth:today-actions", toolbar);
 
   const renderLeaf = () => {
-    if (!settingsReady || (diaryReady && !loaded)) {
-      return showSkeleton ? (
-        <SkeletonRows count={7} className="p-2" />
-      ) : (
-        <div className="h-full" aria-busy="true" />
-      );
-    }
+    if (!settingsReady || (diaryReady && !loaded)) return null;
     if (!diaryReady) {
       return <GrowthDiaryVaultEmpty vault={vault} onUnlock={unlock} />;
     }
@@ -478,7 +469,7 @@ export default function GrowthTodayView({
       );
     }
     return (
-      <Suspense fallback={<TideLoader className="h-full" label={t["loading.diary"]} />}>
+      <Suspense fallback={<PendingContent />}>
         <NoteEditor
           key={entryPath}
           vaultPath={vaultPath}
@@ -627,19 +618,14 @@ export default function GrowthTodayView({
                   )}
                 </div>
               </header>
-              <div
-                className={`flex flex-col ${
-                  centerPrompt
-                    ? "px-4 py-5"
-                    : canWrite
-                      ? "min-h-0 flex-1"
-                      : "min-h-0 flex-1 overflow-y-auto py-4"
-                }`}
+              <LoadingSurface scene="diary" label={t["loading.diary"]} pending={entryPending}
+                contentClassName="flex h-full flex-col"
+                className={centerPrompt ? "px-4 py-5" : canWrite ? "min-h-0 flex-1" : "min-h-0 flex-1 overflow-y-auto py-4"}
               >
                 <TabSessionContext.Provider value={session}>
                   {renderLeaf()}
                 </TabSessionContext.Provider>
-              </div>
+              </LoadingSurface>
             </>
           )}
         </TodayDiaryBook>

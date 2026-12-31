@@ -31,6 +31,9 @@
 - 发布核对 `release/latest.yml` 和包名。
 
 ## 3. 最近决策
+- **D-388** Showcase 独立预览。**D-387** 分场景加载。
+- **D-386** 表格原位编辑与拖排。
+- **D-385** 提示块、养成正文就地编辑。
 - **D-384** 选择器复用 D-378 电台。
 - **D-383** 浮栏与折叠。
 - **D-382** 读写定位。
@@ -105,15 +108,12 @@
 - **D-326** 白板侧栏收藏集并入 LibraryBranch：展开/全部白板、拖动排序（catalog `reorder`）、右键新建白板、统一重命名/删除弹窗。
 - **D-321–325** Catalog 异常统一维护、文件摘要复用、编辑会话版本与回收核对。
 - **D-299–320** 媒体库/PDF 共享浏览与播放器、ISGL 单层收藏集、异常标记与浮层分级叠色。
-- 更早决策见 [有效索引](decisions-index.md) 与 [归档](decisions-archive.md)。
-
-- **D-341** 笔记索引与 Catalog 资源身份统一：`notes.resource_id` 关联 `library_resources`，PDF 通过既有 `library_pdf_bindings` 暴露同一资源 ID；历史上 ROOT_SCHEMA 升至 6，随后由 D-344 完成 v6→v7 本机备份迁移。
+- **D-341** `notes.resource_id` 关联 `library_resources`，PDF 经 `library_pdf_bindings` 暴露同一资源 ID。ROOT_SCHEMA 6→7 备份迁移见 D-344。
 
 ## 4. 历史决策
 - 查[索引](decisions-index.md)，只搜[归档](decisions-archive.md)。
 
 ## 5. 进行中 / 待办
 - 待评估编辑器与白板冒烟测试的 esbuild 依赖。
-
 ## 6. 更新协议
 - 按[矩阵](../index.md#维护矩阵)更新，发布核对日期，新坑入索引。

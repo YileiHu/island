@@ -18,7 +18,7 @@ import { relKey } from "../pdf/types";
 import Breadcrumbs, { type Breadcrumb } from "../Breadcrumbs";
 import Button from "../Button";
 import DiaryRenameModal from "../DiaryRenameModal";
-import TideLoader from "../TideLoader";
+import { LoadingSurface, PendingContent } from "../TideLoader";
 
 // Heavy document stacks load with the first tab of their kind: CodeMirror +
 // Markdown/KaTeX for notes, pdf.js for PDFs, React Flow for canvases.
@@ -140,32 +140,35 @@ export default function DocumentPane({
     };
     return (
       <div className="h-full min-w-0 flex flex-col" onMouseDown={onFocus}>
-        <Suspense fallback={<TideLoader className="h-full" label={diaryTab ? t["loading.diary"] : t["loading.note"]} />}>
-          <NoteEditor
-            key={tab.id}
-            vaultPath={tab.vaultPath}
-            notePath={tab.path}
-            parked={parked}
-            title={tab.title}
-            focused={focused}
-            toolbarScope={toolbarScope}
-            splitOpen={splitOpen}
-            onToggleSplit={toggleSplit}
-            diaryNeighbors={diaryNeighbors}
-            toolbarTitle={documentTitle(tab.title)}
-            onRenameDiary={diaryNote && diaryDate ? () => setRenameDate(diaryDate) : undefined}
-            isDiary={diaryTab}
-            onNoteGone={() => invalidateDocs([tab.id])}
-            onNoteRenamed={diaryTab ? undefined : handleNoteRenamed}
-            onOpenNoteLink={(target) => {
-              if (diaryTab) {
-                showToast(t["editor.diaryLinksUnsupported"], "error");
-                return;
-              }
-              void openNoteLink(tab.vaultPath, target, objectActions.openFile, showToast, t);
-            }}
-          />
-        </Suspense>
+        <LoadingSurface className="min-h-0 flex-1" contentClassName="flex h-full flex-col"
+          scene={diaryTab ? "diary" : "note"} label={diaryTab ? t["loading.diary"] : t["loading.note"]}>
+          <Suspense fallback={<PendingContent />}>
+            <NoteEditor
+              key={tab.id}
+              vaultPath={tab.vaultPath}
+              notePath={tab.path}
+              parked={parked}
+              title={tab.title}
+              focused={focused}
+              toolbarScope={toolbarScope}
+              splitOpen={splitOpen}
+              onToggleSplit={toggleSplit}
+              diaryNeighbors={diaryNeighbors}
+              toolbarTitle={documentTitle(tab.title)}
+              onRenameDiary={diaryNote && diaryDate ? () => setRenameDate(diaryDate) : undefined}
+              isDiary={diaryTab}
+              onNoteGone={() => invalidateDocs([tab.id])}
+              onNoteRenamed={diaryTab ? undefined : handleNoteRenamed}
+              onOpenNoteLink={(target) => {
+                if (diaryTab) {
+                  showToast(t["editor.diaryLinksUnsupported"], "error");
+                  return;
+                }
+                void openNoteLink(tab.vaultPath, target, objectActions.openFile, showToast, t);
+              }}
+            />
+          </Suspense>
+        </LoadingSurface>
         {diaryNote && (
           <DiaryRenameModal
             open={visible && renameDate !== null && renameDate === diaryDate}
@@ -187,61 +190,56 @@ export default function DocumentPane({
         className={`h-full min-w-0 flex flex-col ${visible ? "" : "hidden"}`}
         onMouseDown={onFocus}
       >
-        <Suspense fallback={<TideLoader className="h-full" label={t["canvas.loading"]} />}>
-          <CanvasEditor
-            parse={canvas.parse}
-            key={tab.id}
-            vaultPath={tab.vaultPath}
-            canvasPath={tab.path}
-            toolbarTitle={documentTitle(tab.title)}
-            title={tab.title}
-            focused={focused}
-            toolbarScope={toolbarScope}
-            splitOpen={splitOpen}
-            onToggleSplit={toggleSplit}
-            onClose={close}
-            onRenamed={(path, title) => updateDoc(tab.id, { path, title })}
-          />
-        </Suspense>
+        <LoadingSurface className="min-h-0 flex-1" scene="canvas" label={t["canvas.loading"]}>
+          <Suspense fallback={<PendingContent />}>
+            <CanvasEditor
+              parse={canvas.parse}
+              key={tab.id}
+              vaultPath={tab.vaultPath}
+              canvasPath={tab.path}
+              toolbarTitle={documentTitle(tab.title)}
+              title={tab.title}
+              focused={focused}
+              toolbarScope={toolbarScope}
+              splitOpen={splitOpen}
+              onToggleSplit={toggleSplit}
+              onClose={close}
+              onRenamed={(path, title) => updateDoc(tab.id, { path, title })}
+            />
+          </Suspense>
+        </LoadingSurface>
       </div>
     );
   }
 
   const doc = pdf.documents.find((entry) => relKey(entry.relPath) === relKey(tab.relPath)) ?? null;
 
-  if (!doc) {
-    return (
-      <div className="h-full flex flex-col items-center justify-center gap-3 text-center px-8" onMouseDown={onFocus}>
-        {!pdf.loaded ? (
-          <TideLoader label={t["pdf.reader.loading"]} />
-        ) : (
-          <>
+  return (
+    <div className="h-full min-w-0" onMouseDown={onFocus}>
+      <LoadingSurface className="h-full" scene="pdf" label={t["pdf.reader.loading"]} pending={!doc && !pdf.loaded}>
+        {!doc && pdf.loaded && (
+          <div className="h-full flex flex-col items-center justify-center gap-3 text-center px-8">
             <p className="text-body text-secondary">{t["pdf.reader.missing"]}</p>
             <Button variant="soft" size="sm" onClick={close}>
               {t["editor.closeTab"]}
             </Button>
-          </>
+          </div>
         )}
-      </div>
-    );
-  }
-
-  return (
-    <div className="h-full min-w-0" onMouseDown={onFocus}>
-      <Suspense fallback={<TideLoader className="h-full" label={t["pdf.reader.loading"]} />}>
-        <PdfReader
-          key={tab.id}
-          doc={doc}
-          toolbarTitle={documentTitle(doc.title)}
-          active={visible}
-          focused={focused}
-          toolbarScope={toolbarScope}
-          splitOpen={splitOpen}
-          onToggleSplit={toggleSplit}
-          onClose={close}
-          onShowInFolder={() => { void window.desktop.showPdfInFolder(doc.id); }}
-        />
-      </Suspense>
+        {doc && <Suspense fallback={<PendingContent />}>
+          <PdfReader
+            key={tab.id}
+            doc={doc}
+            toolbarTitle={documentTitle(doc.title)}
+            active={visible}
+            focused={focused}
+            toolbarScope={toolbarScope}
+            splitOpen={splitOpen}
+            onToggleSplit={toggleSplit}
+            onClose={close}
+            onShowInFolder={() => { void window.desktop.showPdfInFolder(doc.id); }}
+          />
+        </Suspense>}
+      </LoadingSurface>
     </div>
   );
 }

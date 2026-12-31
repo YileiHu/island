@@ -8,7 +8,8 @@ import { embedBlockAt, referenceCommands, writeReference } from "./editor/embedB
 import { createPortal } from "react-dom";
 import { Eye, Link, Music, Pencil, RotateCcw, Scaling, Unlink, type LucideIcon } from "lucide-react";
 import AudioCover from "./AudioCover";
-import type { EditorView } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
+import { holdContainerDrafts } from "./editor/containers/bind";
 import { useT } from "../i18n";
 import { useObjectActions } from "../lib/useObjectActions";
 import { useContextMenu } from "../lib/useContextMenu";
@@ -153,13 +154,19 @@ function Reference({ node, source = "", editor, boardUri }: {
       unsubscribe?.();
     };
   }, [node, ref, display, relationScope]);
+  // A note also owns the portals in an active callout. Map their positions
+  // against the innermost editor, never against the outer block replacement.
+  const owner = editor?.current?.contentDOM.contains(node) && node.closest<HTMLElement>(".cm-editor");
+  const view = owner ? EditorView.findFromDOM(owner) : null;
   useLayoutEffect(() => {
-    const view = editor?.current;
+    if (prompt && view) return holdContainerDrafts(node);
+  }, [prompt, view, node]);
+  useLayoutEffect(() => {
     if (!view || display !== "preview" || !view.contentDOM.contains(node)) return;
     const resize = new ResizeObserver(() => view.requestMeasure());
     resize.observe(node);
     return () => resize.disconnect();
-  }, [editor, node, display]);
+  }, [view, node, display]);
   const title = media?.title ?? record?.title ?? file?.title;
   const missing = !title && ("uid" in ref || file === null || media === null);
   const unresolved = ref.kind === "media" ? t["gallery.referenceMissing"] : t["issue.brokenRef"];
@@ -188,7 +195,6 @@ function Reference({ node, source = "", editor, boardUri }: {
   const seasonRank = record?.season?.rank ?? null;
   const seasonPoints = seasonRank ? seasonRankTotal(seasonRank) : 0;
   const seasonRankIndex = seasonRank ? seasonRankDisplayIndex(seasonRank, seasonPoints) : -1;
-  const view = editor?.current;
   const editable = node.hasAttribute("data-inline-reference") && view?.contentDOM.contains(node);
   function change(next?: ReferenceDisplay, nextWidth = width, label = alias) {
     if (!view || !node.isConnected || !view.contentDOM.contains(node)) return;

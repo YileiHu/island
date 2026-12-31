@@ -109,7 +109,7 @@
 | [TagInput.tsx](../../src/components/TagInput.tsx) | `TagInput` |
 | [ThemeOptions.tsx](../../src/components/ThemeOptions.tsx) | `ThemeOptions` |
 | [ThemePickerButton.tsx](../../src/components/ThemePickerButton.tsx) | `ThemePickerButton` |
-| [TideLoader.tsx](../../src/components/TideLoader.tsx) | `Tide`, `TideLoader` |
+| [TideLoader.tsx](../../src/components/TideLoader.tsx) | `LoadingArtwork`, `LoadingFade`, `LoadingScene`, `LoadingSurface`, `PendingContent`, `Tide`, `TideLoader` |
 | [ToolbarControls.tsx](../../src/components/ToolbarControls.tsx) | `ToolbarCreateButton`, `ToolbarEditButton`, `ToolbarFileActions`, `ToolbarGroup`, `ToolbarPropertiesButton`, `ToolbarSortMenu`, `ToolbarSplitButton` |
 | [TooltipLayer.tsx](../../src/components/TooltipLayer.tsx) | `TooltipLayer` |
 | [WindowNotice.tsx](../../src/components/WindowNotice.tsx) | `WindowNotice` |
@@ -159,6 +159,8 @@
 | [libraryVerification.ts](../../src/lib/libraryVerification.ts) | `LibraryMaintenance`, `checkCancelled`, `lastCheck`, `stopLibraryCheck`, `useLibraryChecks`, `verifyLibrary` |
 | [linkResolver.ts](../../src/lib/linkResolver.ts) | `resolveRelativeLink` |
 | [loadTiming.ts](../../src/lib/loadTiming.ts) | `startLoad` |
+| [markdownCaret.ts](../../src/lib/markdownCaret.ts) | `MarkdownPoint`, `canEditMarkdownAt`, `markdownPointAt`, `markdownTextOffset`, `tableCaretOffset`, `textOffsetAtPoint` |
+| [markdownTable.ts](../../src/lib/markdownTable.ts) | `TableCell`, `cellSourceOffset`, `cellSourceToText`, `installMarkdownTables`, `isShortTableCell`, `parseTableLine`, `unescapeCellText` |
 | [mediaAccess.ts](../../src/lib/mediaAccess.ts) | `formatMediaTime`, `mediaOriginal`, `thumbnail`, `useMediaAccess`, `useMediaRevision` |
 | [menuGroups.ts](../../src/lib/menuGroups.ts) | `menuGroups`, `menuSeparator` |
 | [modalStack.ts](../../src/lib/modalStack.ts) | `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer` |
@@ -210,6 +212,7 @@
 | [useIconPicker.tsx](../../src/lib/useIconPicker.tsx) | `useIconPicker`, `useVaultIconPicker` |
 | [useImageZoom.ts](../../src/lib/useImageZoom.ts) | `ImageZoomAnchor`, `ImageZoomOptions`, `ImageZoomSize`, `useImageZoom` |
 | [useListOrderMotion.ts](../../src/lib/useListOrderMotion.ts) | `useListOrderMotion` |
+| [useMarkdownEditing.tsx](../../src/lib/useMarkdownEditing.tsx) | `insertMenuItems`, `insertSelectionEnd`, `useMarkdownEditing` |
 | [useMarkdownObjects.ts](../../src/lib/useMarkdownObjects.ts) | `useMarkdownObjects` |
 | [useMediaViewer.tsx](../../src/lib/useMediaViewer.tsx) | `MediaScreen`, `useMediaControls`, `useMediaFullscreen` |
 | [useMultiSelect.ts](../../src/lib/useMultiSelect.ts) | `MultiSelect`, `MultiSelectOptions`, `useMultiSelect` |
@@ -277,6 +280,7 @@
 | [components/useCollections.ts](../../src/components/useCollections.ts) | `useCollections` |
 | [components/useElementSize.ts](../../src/components/useElementSize.ts) | `useElementSize` |
 | [components/useElementWidth.ts](../../src/components/useElementWidth.ts) | `useElementWidth` |
+| [dev/ShowcaseKit.tsx](../../src/dev/ShowcaseKit.tsx) | `useCopy` |
 | [i18n/index.tsx](../../src/i18n/index.tsx) | `useT` |
 | [theme/ThemeProvider.tsx](../../src/theme/ThemeProvider.tsx) | `useTheme` |
 
@@ -303,6 +307,6 @@
 
 ## 共用样式类
 
-`.accent-ring` `.active-bar` `.app-header` `.app-main` `.app-shell` `.card-interactive` `.chrome-bg` `.field-inset` `.field-label` `.image-tile` `.image-tile-zoom` `.motion-exit` `.motion-exit-pop` `.motion-fade` `.motion-locate` `.motion-menu` `.motion-menu-up` `.motion-overlay` `.motion-page` `.motion-pane` `.motion-pop` `.motion-ripple` `.motion-rise` `.motion-sheen` `.motion-toast` `.panel-floating` `.scrollbar-none` `.segmented-option` `.surface-raised` `.switch-thumb` `.switch-track` `.tab-close` `.tab-fade-left` `.tab-fade-right` `.theme-active` `.theme-hover-danger` `.toolbar-band`
+`.accent-ring` `.active-bar` `.app-header` `.app-main` `.app-shell` `.card-interactive` `.chrome-bg` `.field-inset` `.field-label` `.image-tile` `.image-tile-zoom` `.motion-exit` `.motion-exit-pop` `.motion-fade` `.motion-locate` `.motion-menu` `.motion-menu-up` `.motion-overlay` `.motion-page` `.motion-pane` `.motion-pop` `.motion-ripple` `.motion-toast` `.panel-floating` `.scrollbar-none` `.segmented-option` `.surface-raised` `.switch-thumb` `.switch-track` `.tab-close` `.tab-fade-left` `.tab-fade-right` `.theme-active` `.theme-hover-danger` `.toolbar-band`
 
 > 编辑器/白板专用的 `.cm-*`、`.md-*`、`.canvas-*` 类不在本清单内，见 [编辑器](../architecture/editor.md) 与 [白板](../architecture/canvas.md)。

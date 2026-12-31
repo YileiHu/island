@@ -243,7 +243,7 @@ export default memo(function GrowthTaskRow({
                 <span data-task-ink="" className="motion-ripple pointer-events-none absolute inset-[-4px] rounded-full border border-[var(--accent)]" />
               )}
               {toggling && !completing ? (
-                <Spinner size={12} className="motion-reduce:animate-none" />
+                <Spinner size={12} />
               ) : (
                 <Check data-task-check="" size={12} strokeWidth={2.5} />
               )}

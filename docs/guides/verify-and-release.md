@@ -9,11 +9,14 @@
 ```bash
 npm install
 npm run rebuild          # 为 Electron 重编译 better-sqlite3
-npm run generate-icons   # 仅首次或改图标时
 npm run electron:dev     # Vite + Electron，固定 5173
 ```
 
 `npm run electron:dev` 会同时启动渲染进程与主进程；Vite 使用 `strictPort`，5173 被占用会直接失败而不是换端口（换端口会导致 Electron 加载空白页）。
+
+## 桌面图标
+
+Vite 启动和构建时，按需从 `assets/island-dev-icon.png`（橙叶）或 `assets/island-icon.png`（绿叶）生成对应的窗口、托盘和网页图标。打包使用 `public/icon.ico`，本地 Electron 加载生产版 dist 时也使用绿叶。开发快捷方式可选 `public/icon-dev.ico`。替换母图后可用 `npm run generate-icons` 强制导出两套 16–512 px PNG 和多尺寸 ICO，无需启动 Electron。Launcher 的海岛灯塔图标由独立仓库维护。
 
 ## 自动检查
 

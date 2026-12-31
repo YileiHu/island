@@ -1,129 +1,182 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, CircleAlert, FileText, RotateCcw, Waves } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, CircleAlert, FileText, RotateCcw } from "lucide-react";
 import Button from "../components/Button";
+import ChipTabs from "../components/ChipTabs";
 import EmptyState from "../components/EmptyState";
-import SplashScreen from "../components/SplashScreen";
-import "../components/splash.css";
+import ImportProgress from "../components/ImportProgress";
 import ItemRow from "../components/ItemRow";
+import SaveStatus from "../components/SaveStatus";
 import SelectButton from "../components/SelectButton";
-import { SkeletonRows } from "../components/Skeleton";
+import { Skeleton, SkeletonRows } from "../components/Skeleton";
 import Spinner from "../components/Spinner";
-import { useT } from "../i18n";
-import en from "./i18n/en";
-import zh from "./i18n/zh";
-import RefreshBar from "../components/RefreshBar";
-import { Tide } from "../components/TideLoader";
-import { useTidePhase } from "../lib/useTidePhase";
+import SplashScreen from "../components/SplashScreen";
+import { LoadingArtwork, LoadingSurface, Tide, type LoadingScene } from "../components/TideLoader";
+import { useAnimatedMount } from "../lib/useAnimatedMount";
+import { useReducedMotion } from "../lib/useReducedMotion";
+import { Line, Sample, useCopy } from "./ShowcaseKit";
+import "../components/splash.css";
 import "./loadingPreview.css";
 
-function useCopy() {
-  const { lang, t } = useT();
-  return { copy: lang === "zh" ? zh : en, t };
+function SampleNotes() {
+  const { titles } = useCopy();
+  return titles.map((title, i) => (
+    <ItemRow key={i} title={title} leading={<FileText size={14} className="text-muted" />}
+      meta={<span className="text-meta tabular-nums text-muted">{`12/0${6 - i}`}</span>} />
+  ));
 }
 
-function Panel({ title, tools, children }: { title: string; tools?: ReactNode; children: ReactNode }) {
+function StartupReplay({ play }: { play: boolean }) {
+  const { t } = useCopy();
+  const [loading, setLoading] = useState(true);
+  const { mounted, exiting } = useAnimatedMount(loading, "slow");
+  useEffect(() => {
+    if (!play) return;
+    const timer = window.setTimeout(() => setLoading(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [play]);
   return (
-    <div className="flex min-w-0 flex-col overflow-hidden rounded-card border border-line/60 bg-surface">
-      <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 px-4 py-2">
-        <h3 className="text-control font-medium text-secondary">{title}</h3>
-        {tools}
+    <div className="relative flex h-80 items-center justify-center overflow-hidden rounded-card border border-line bg-base">
+      <div aria-hidden={loading} className="w-full max-w-lg px-6">
+        <SampleNotes />
       </div>
-      {children}
+      {mounted && (
+        <div aria-hidden={exiting} className={`absolute inset-0 transition-opacity duration-slow ease-in-out ${exiting ? "opacity-0" : ""}`}>
+          <SplashScreen brand={t["nav.brand"]} tagline={t["splash.tagline"]} />
+        </div>
+      )}
     </div>
   );
 }
 
 function StartupChart() {
-  const { t, copy } = useCopy();
+  const { copy } = useCopy();
   const [run, setRun] = useState(0);
   return (
-    <Panel title={copy.startup} tools={
-      <Button size="xs" variant="ghost" onClick={() => setRun(n => n + 1)}>
+    <Sample name={`SplashScreen · ${copy.homeward}`} note={copy.startup} tools={
+      <Button size="xs" variant="secondary" onClick={() => setRun(n => n + 1)}>
         <RotateCcw size={13} />{copy.replay}
       </Button>
     }>
-      <div key={run} className={`relative min-h-64 flex-1 bg-base ${run ? "demo-splash-replay" : ""}`}>
-        <SplashScreen brand={t["nav.brand"]} tagline={t["splash.tagline"]} />
-      </div>
-    </Panel>
+      <StartupReplay key={run} play={run > 0} />
+    </Sample>
   );
 }
 
 const waits = { loop: 0, instant: 80, short: 350, normal: 1800, slow: 4500, long: 10000, failure: 1800 };
 type Wait = keyof typeof waits;
-type Result = "ready" | "failed" | "cancelled";
+type Result = "ready" | "failed";
 
-function SimulatedLoad({ wait, width, label }: { wait: Wait; width: number; label: string }) {
+interface Scene {
+  key: LoadingScene;
+  label: string;
+  message: string;
+  name: string;
+}
+
+function SimulatedLoad({ wait, scene }: { wait: Wait; scene: Scene }) {
   const { copy, t } = useCopy();
   const [result, setResult] = useState<Result | null>(null);
   const [retry, setRetry] = useState(false);
-  const stage = useTidePhase(wait !== "loop" && !result);
-  const phase = result ?? (wait === "loop" ? "label" : stage);
   useEffect(() => {
     if (wait === "loop" || result) return;
     const timer = window.setTimeout(() => setResult(wait === "failure" && !retry ? "failed" : "ready"), waits[wait]);
     return () => window.clearTimeout(timer);
   }, [wait, retry, result]);
 
-  if (phase === "blank") return null;
-  if (phase === "failed") return (
-    <EmptyState size="module" fill icon={<CircleAlert className="text-warning" size={24} />} title={copy.failed}
-      cta={{ label: t["pdf.retry"], onClick: () => { setResult(null); setRetry(true); } }} />
-  );
-  if (phase === "ready" || phase === "cancelled") return (
-    <div className="motion-pane flex items-center gap-2 text-control text-secondary">
-      {phase === "ready" && <Check size={18} className="text-success" />}{copy[phase]}
+  if (wait === "loop") return (
+    <div className="flex h-56 flex-col items-center justify-center gap-3">
+      <div><LoadingArtwork scene={scene.key} /></div>
+      <span className="text-caption text-tertiary">{scene.message}</span>
     </div>
   );
   return (
-    <div className="flex flex-col items-center gap-3 text-center text-caption text-tertiary">
-      <Tide width={width} />
-      <div className="min-h-5">{phase === "wave" ? null : phase === "label" ? label : copy[phase]}</div>
-      {phase === "waiting" && (
-        <Button size="xs" variant="secondary" onClick={() => setResult("cancelled")}>{t["insert.cancel"]}</Button>
+    <LoadingSurface pending={!result} scene={scene.key} label={scene.message}
+      className="h-56" contentClassName="flex h-full flex-col items-center justify-center">
+      {result === "failed" ? (
+        <EmptyState size="module" fill icon={<CircleAlert className="text-warning" size={24} />} title={copy.failed}
+          cta={{ label: t["pdf.retry"], onClick: () => { setResult(null); setRetry(true); } }} />
+      ) : result === "ready" && (
+        <div className="w-full max-w-md">
+          <div role="status" className="mb-2 flex items-center gap-2 px-2 text-caption text-secondary">
+            <Check size={14} className="text-success" />{copy.ready}
+          </div>
+          <SampleNotes />
+        </div>
       )}
-    </div>
+    </LoadingSurface>
   );
 }
 
 function TideStudio() {
   const { copy, t } = useCopy();
-  const [scene, setScene] = useState("pdf");
+  const [scene, setScene] = useState<LoadingScene>("module");
   const [wait, setWait] = useState<Wait>("loop");
   const [run, setRun] = useState(0);
-  const scenes = [
-    { value: "module", label: copy.module, message: t["loading.default"], width: 48 },
-    { value: "note", label: t["insert.note"], message: t["loading.note"], width: 36 },
-    { value: "pdf", label: t["insert.pdf"], message: t["pdf.reader.loading"], width: 36 },
-    { value: "canvas", label: t["insert.canvas"], message: t["canvas.loading"], width: 36 },
-    { value: "diary", label: t["growth.view.diary"], message: t["loading.diary"], width: 36 },
-    { value: "dialog", label: copy.dialog, message: t["loading.default"], width: 30 },
+  const scenes: Scene[] = [
+    { key: "module", label: copy.module, message: t["loading.default"],
+      name: copy.lookout },
+    { key: "note", label: t["insert.note"], message: t["loading.note"],
+      name: copy.writing },
+    { key: "pdf", label: t["insert.pdf"], message: t["pdf.reader.loading"],
+      name: copy.pages },
+    { key: "canvas", label: t["insert.canvas"], message: t["canvas.loading"],
+      name: copy.chart },
+    { key: "diary", label: t["growth.view.diary"], message: t["loading.diary"],
+      name: copy.journal },
+    { key: "dialog", label: copy.dialog, message: t["loading.default"],
+      name: copy.sail },
   ];
-  const current = scenes.find(item => item.value === scene)!;
+  const current = scenes.find(item => item.key === scene)!;
   const options = (Object.keys(waits) as Wait[]).map(value => {
     const ms = waits[value];
     return { value, label: ms ? `${copy[value]} · ${ms < 1000 ? ms + " ms" : ms / 1000 + " s"}` : copy[value] };
   });
   return (
-    <Panel title={copy.tide} tools={
-      <div className="flex flex-wrap items-center gap-2">
-        <SelectButton variant="pill" keyboard className="w-28" ariaLabel={copy.scene}
-          value={scene} options={scenes} onChange={setScene} />
+    <Sample name={`LoadingSurface · ${current.name}`} note={copy.timing} tools={
+      <div className="flex items-center gap-2">
         <SelectButton variant="pill" keyboard className="w-44" ariaLabel={copy.duration}
           value={wait} options={options} onChange={value => setWait(value as Wait)} />
-        <Button size="icon-sm" variant="ghost" title={copy.replay} aria-label={copy.replay} onClick={() => setRun(n => n + 1)}>
-          <RotateCcw size={15} />
+        <Button size="xs" variant="secondary" onClick={() => setRun(n => n + 1)}>
+          <RotateCcw size={13} />{copy.replay}
         </Button>
       </div>
     }>
-      <div role="status" className="flex min-h-52 flex-1 items-center justify-center bg-base px-6">
-        <SimulatedLoad key={`${scene}-${wait}-${run}`} wait={wait} width={current.width} label={current.message} />
+      <ChipTabs items={scenes} value={scene} ariaLabel={copy.scene} collapse className="w-full"
+        onChange={value => value && setScene(value)} />
+      <div className="mt-3 rounded-control bg-base">
+        <SimulatedLoad key={`${scene}-${wait}-${run}`} wait={wait} scene={current} />
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-meta text-muted">
-        <span className="min-w-40 flex-1">{copy.timing}</span>
-        <code>{current.width} × {current.width * 2 / 3} · 1.6 s</code>
-      </div>
-    </Panel>
+    </Sample>
+  );
+}
+
+function SkeletonSample() {
+  const { copy } = useCopy();
+  const [layout, setLayout] = useState("rows");
+  const boards = layout === "boards";
+  const options = [
+    { value: "rows", label: copy.rows },
+    { value: "covers", label: copy.covers },
+    { value: "boards", label: copy.boards },
+  ];
+  return (
+    <Sample name="Skeleton · SkeletonRows" note={copy.list} tools={
+      <SelectButton variant="pill" keyboard className="w-48" ariaLabel={copy.layout}
+        options={options} value={layout} onChange={setLayout} />
+    }>
+      {layout === "rows" ? <SkeletonRows count={3} className="px-3 pb-3" /> : (
+        <div aria-hidden className="mx-auto grid w-full max-w-lg grid-cols-3 gap-4 px-5 pb-5 pt-2">
+          {[0, 1, 2].map(index => (
+            <div key={index}>
+              <Skeleton shape={boards ? "board" : "cover"}
+                className={`relative w-full rounded-control ${boards ? "aspect-[16/10]" : "aspect-[3/4]"}`} />
+              <Skeleton shape="line" className="mt-2 h-3 w-4/5" />
+              <Skeleton shape="line" className="mt-1.5 h-2.5 w-2/5" />
+            </div>
+          ))}
+        </div>
+      )}
+    </Sample>
   );
 }
 
@@ -137,77 +190,58 @@ function RefreshSample() {
     return () => window.clearInterval(timer);
   }, [running]);
   return (
-    <Panel title={copy.refresh} tools={
-      <Button size="xs" variant="ghost" onClick={() => setProgress(progress === null ? 0 : null)}>
+    <Sample name="RefreshBar · ImportProgress" note={copy.refresh} tools={
+      <Button size="xs" variant="secondary" onClick={() => setProgress(progress === null ? 0 : null)}>
         {progress === null ? copy.progress : copy.indeterminate}
       </Button>
     }>
-      <RefreshBar label={copy.refresh} progress={progress} />
-      <div className="p-3">
-        {[copy.entryOne, copy.entryTwo, copy.entryThree].map((title, i) => (
-          <ItemRow key={i} title={title} leading={<FileText size={14} className="text-muted" />}
-            meta={<span className="text-meta tabular-nums text-muted">{i === 0 && progress !== null ? progress + "%" : `12/0${6 - i}`}</span>} />
-        ))}
-      </div>
-    </Panel>
+      <ImportProgress headline={copy.entryTwo} progress={progress} />
+      <SampleNotes />
+    </Sample>
   );
 }
 
 function SaveSample() {
   const { copy, t } = useCopy();
-  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
+  const [state, setState] = useState<"saving" | Date | null>(null);
   useEffect(() => {
-    if (state === "idle") return;
-    const timer = window.setTimeout(() => setState(state === "saving" ? "saved" : "idle"), state === "saving" ? 1800 : 1200);
+    if (!state) return;
+    const timer = window.setTimeout(() => setState(state === "saving" ? new Date() : null), state === "saving" ? 1800 : 2200);
     return () => window.clearTimeout(timer);
   }, [state]);
   return (
-    <Panel title={copy.action} tools={<code className="text-meta text-muted">14 px · 0.9 s</code>}>
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 pb-5 pt-3">
+    <Sample name="Tide · Spinner · SaveStatus" note={copy.saveHint}>
+      <Line>
+        <span className="inline-flex items-center gap-2 rounded-pill border border-line px-3 py-1.5 text-caption text-secondary">
+          <Tide width={18} />{t["vault.switching"]}
+        </span>
+        {[12, 16, 24].map(size => <Spinner key={size} size={size} />)}
         <Button size="sm" disabled={state === "saving"} className="min-w-28" onClick={() => setState("saving")}>
           {state === "saving" ? <><Spinner size={14} />{t["editor.saving"]}</>
-            : state === "saved" ? <><Check size={14} />{t["settings.saved"]}</> : t["common.save"]}
+            : state ? <><Check size={14} />{t["settings.saved"]}</> : t["common.save"]}
         </Button>
-        <p className="text-center text-caption text-muted">{copy.saveHint}</p>
-      </div>
-    </Panel>
+        <SaveStatus dirty={!state} progress={state} />
+        <SaveStatus dirty progress="failed" />
+      </Line>
+    </Sample>
   );
 }
 
 export default function LoadingPreview() {
   const { copy } = useCopy();
-  const root = useRef<HTMLElement>(null);
+  const reduced = useReducedMotion();
   const [still, setStill] = useState(false);
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
-    if (root.current) observer.observe(root.current);
-    return () => observer.disconnect();
-  }, []);
   return (
-    <section ref={root} id="loading" className="scroll-mt-24 space-y-4" data-still={still} data-offscreen={!visible}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-section font-semibold text-primary">
-            <Waves size={19} className="text-[var(--accent-text)]" />{copy.title}
-          </h2>
-          <p className="mt-1 text-caption text-muted">{copy.intro}</p>
-        </div>
-        <Button variant="ghost" size="xs" active={still} aria-pressed={still} onClick={() => setStill(value => !value)}>
-          {still && <Check size={13} />}{copy.still}
-        </Button>
-      </div>
-      <div className="grid gap-4 lg:grid-cols-[2fr_3fr]">
-        <StartupChart />
-        <TideStudio />
-      </div>
-      <div className="grid gap-4 md:grid-cols-3">
-        <Panel title={copy.list} tools={<code className="text-meta text-muted">Skeleton · 1.6 s</code>}>
-          <SkeletonRows count={3} className="px-2 py-3" />
-        </Panel>
-        <RefreshSample />
-        <SaveSample />
-      </div>
-    </section>
+    <div id="loading" className="space-y-7" data-still={still || reduced}>
+      <Button variant="ghost" size="xs" active={still || reduced} disabled={reduced}
+        aria-pressed={still || reduced} onClick={() => setStill(value => !value)}>
+        {(still || reduced) && <Check size={13} />}{copy.still}
+      </Button>
+      <TideStudio />
+      <SaveSample />
+      <SkeletonSample />
+      <RefreshSample />
+      <StartupChart />
+    </div>
   );
 }

@@ -3,6 +3,7 @@ import { type EditorState, type Text } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
 import { blockLayoutAfter, blockLayoutProbe, type BlockLayout } from "./blockLayout";
 import { standaloneMarkdown } from "./blockState";
+import { parseTableLine, type TableCell } from "../../lib/markdownTable";
 
 export type TableAlignment = "default" | "left" | "center" | "right";
 
@@ -12,13 +13,6 @@ export type TableAlignment = "default" | "left" | "center" | "right";
 export interface TableStyle {
   padded: boolean;
   outerPipes: boolean;
-}
-
-export interface TableCell {
-  from: number;
-  to: number;
-  /** Cell source text with `\|` already unescaped and no surrounding spaces. */
-  text: string;
 }
 
 export interface TableRow {
@@ -71,10 +65,6 @@ function isNestedInContainer(node: SyntaxNode): boolean {
 // table cell: the model keeps a literal `|`, the source gets the backslash
 // back on write. Line breaks live in the source as `<br>` so the row stays one
 // line (GFM requires it), and show up as `\n` while editing.
-export function unescapeCellText(text: string): string {
-  return text.replace(/\\\|/g, "|");
-}
-
 function escapePipes(text: string): string {
   let out = "";
   for (let i = 0; i < text.length; i++) {
@@ -95,10 +85,6 @@ export function cellTextToSource(text: string): string {
     .split("\n")
     .map(escapePipes)
     .join("<br>");
-}
-
-export function cellSourceToText(text: string): string {
-  return text.replace(/<br\s*\/?>/gi, "\n");
 }
 
 /** Display width in a monospace font: CJK, full-width and most emoji count 2. */
@@ -211,54 +197,14 @@ function looksPadded(lines: string[]): boolean {
   return width > 0 && lines.every((line) => displayWidth(line.trimEnd()) === width);
 }
 
-function parseRow(state: EditorState, lineNo: number, kind: TableRow["kind"]): TableRow {
+function parseRow(state: EditorState, lineNo: number, kind: TableRow["kind"], columns: number): TableRow {
   const line = state.doc.line(lineNo);
-  const text = line.text;
-  const cells: TableCell[] = [];
-  const pipes: number[] = [];
-  let first = true;
-  let cellStart = -1;
-  let cellEnd = -1;
-  let esc = false;
-  let lastPipe = -1;
-
-  const pushCell = () => {
-    if (cellStart >= 0) {
-      cells.push({
-        from: line.from + cellStart,
-        to: line.from + cellEnd,
-        text: unescapeCellText(text.slice(cellStart, cellEnd)),
-      });
-    } else {
-      const anchor = lastPipe >= 0 ? lastPipe + 1 : line.from;
-      cells.push({ from: anchor, to: anchor, text: "" });
-    }
-  };
-
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === "|" && !esc) {
-      if (!first || cellStart > -1) pushCell();
-      pipes.push(line.from + i);
-      lastPipe = line.from + i;
-      first = false;
-      cellStart = -1;
-      cellEnd = -1;
-    } else if (esc || (ch !== " " && ch !== "\t")) {
-      if (cellStart < 0) cellStart = i;
-      cellEnd = i + 1;
-    }
-    esc = !esc && ch === "\\";
-  }
-  if (cellStart > -1) pushCell();
-
   return {
     kind,
     lineNo,
     lineFrom: line.from,
     lineTo: line.to,
-    cells,
-    pipes,
+    ...parseTableLine(line.text, line.from, columns),
   };
 }
 
@@ -289,7 +235,7 @@ export function tableModelAt(state: EditorState, node: SyntaxNode): TableModel |
       : n === firstLine.number + 1
         ? "delimiter"
         : "body";
-    rows.push(parseRow(state, n, kind));
+    rows.push(parseRow(state, n, kind, kind === "body" ? rows[0].cells.length : 0));
   }
 
   const colCount = rows[0].cells.length;
@@ -358,12 +304,15 @@ export function tableColumnCount(model: TableModel): number {
   return Math.max(1, model.rows[0]?.cells.length ?? 1);
 }
 
-export function tableCellAt(model: TableModel, pos: number): TableCellHit | null {
+export function tableCellAt(model: TableModel, pos: number, column?: number): TableCellHit | null {
   let best: TableCellHit | null = null;
   let bestDist = Infinity;
   for (let row = 0; row < model.rows.length; row++) {
     if (model.rows[row].kind === "delimiter") continue;
     const cells = model.rows[row].cells;
+    if (column != null && cells[column] && pos >= model.rows[row].lineFrom && pos <= model.rows[row].lineTo) {
+      return { row, col: column, cell: cells[column] };
+    }
     for (let col = 0; col < cells.length; col++) {
       const cell = cells[col];
       if (pos >= cell.from && pos <= cell.to) return { row, col, cell };
@@ -379,10 +328,11 @@ export function tableCellAt(model: TableModel, pos: number): TableCellHit | null
 
 export function flatTableCells(model: TableModel): TableCellHit[] {
   const out: TableCellHit[] = [];
+  const columns = tableColumnCount(model);
   for (let row = 0; row < model.rows.length; row++) {
     if (model.rows[row].kind === "delimiter") continue;
     const cells = model.rows[row].cells;
-    for (let col = 0; col < cells.length; col++) {
+    for (let col = 0; col < Math.min(columns, cells.length); col++) {
       out.push({ row, col, cell: cells[col] });
     }
   }

@@ -39,12 +39,13 @@ import { columnCount } from "./galleryLayout";
 import EmptyState from "../EmptyState";
 import SelectModeButton from "../SelectModeButton";
 import RefreshBar from "../RefreshBar";
-import TideLoader from "../TideLoader";
+import { PendingContent } from "../TideLoader";
 import { useMultiSelect } from "../../lib/useMultiSelect";
 import { useSortPreference } from "../../lib/librarySort";
 import { useSettings } from "../../lib/settings";
 import PdfGridView, { type PdfSection } from "../pdf/PdfGridView";
 import { Skeleton } from "../Skeleton";
+import Spinner from "../Spinner";
 import PdfIssuePlaceholder from "../pdf/PdfIssuePlaceholder";
 import { usePdfDocuments } from "../pdf/PdfDocumentsProvider";
 import type { usePdfCollections } from "../pdf/usePdfCollections";
@@ -268,7 +269,7 @@ export default function PdfLibraryContent({
           {current && <LibraryGroupActions disabled={switching} expanded={allExpanded} onAdd={() => setEditing("")}
             onToggle={foldableKeys.size ? toggleAllFolds : undefined} />}
           <Button variant="ghost" size="icon-sm" disabled={pdf.scanning} onClick={rescan} title={t["pdf.rescan"]}>
-            <RefreshCw size={16} className={pdf.scanning ? "animate-spin" : ""} />
+            {pdf.scanning ? <Spinner size={16} /> : <RefreshCw size={16} />}
           </Button>
           <Button
             variant="ghost"
@@ -298,9 +299,7 @@ export default function PdfLibraryContent({
   );
 
   if (!pdf.loaded || (pdf.repoExists && !cols.loaded && !cols.failed)) {
-    return (
-      <TideLoader scene="module" className="h-full w-full" />
-    );
+    return <PendingContent />;
   }
 
   if (!pdf.repoPath || !pdf.repoExists) {
@@ -340,7 +339,7 @@ export default function PdfLibraryContent({
 
   const renderIssue = (row: CatalogRow) => {
     if (row.availability === "present" && (pdf.refreshing || pdf.scanning)) {
-      return <Skeleton className={cells ? "h-10 w-full" : "aspect-[3/4] w-full rounded-control"} />;
+      return <Skeleton shape={cells ? "block" : "cover"} className={cells ? "h-10 w-full" : "relative aspect-[3/4] w-full rounded-control"} />;
     }
     return <PdfIssuePlaceholder row={row} display={display} listCells={cells}
       collection={owners.get(relKey(row.relative))} activeCollection={!!selectedCollection}

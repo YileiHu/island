@@ -18,11 +18,11 @@ const INSERT_TYPES = [
 ] as const;
 
 export type InsertKind = (typeof INSERT_TYPES)[number]["kind"];
-export type InsertDialogKind = Exclude<InsertKind, "image" | "math">;
+export type InsertDialogKind = Exclude<InsertKind, "image" | "math" | "callout">;
 export type InsertContent =
   | { kind: "table"; rows: number; cols: number }
   | { kind: "code"; language: string }
-  | { kind: "callout"; calloutType: string; title: string }
+  | { kind: "callout" }
   | { kind: "math" }
   | { kind: "link"; url: string; label: string }
   | { kind: "object"; syntax: string }
@@ -70,7 +70,7 @@ export function applyInsertContent(view: EditorView, at: number, item: InsertCon
   switch (item.kind) {
     case "table": insertTable(view, item.rows, item.cols); break;
     case "code": insertCodeBlock(view, item.language); break;
-    case "callout": insertCallout(view, item.calloutType, item.title); break;
+    case "callout": insertCallout(view); break;
     case "math": insertMathBlock(view); break;
     case "link": {
       const label = (item.label || item.url).replace(/[\\\[\]]/g, "\\$&");

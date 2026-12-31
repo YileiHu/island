@@ -1,7 +1,7 @@
-import type { EditorView } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
 import { deleteBlockSource } from "./blockActions";
 import { blockAt, type BlockRef } from "./blockModel";
-import { beginBlockSession, commitActiveBlock } from "./blockSession";
+import { beginBlockSession, commitActiveBlock, commitBeforeBlock } from "./blockSession";
 import { containerSession } from "./blockState";
 import { containerEntry } from "./containers/registry";
 
@@ -15,24 +15,32 @@ export function runContainerCommand(
   view: EditorView, block: BlockRef, run: (current: BlockRef) => void, resume = true,
 ): void {
   if (!view.dom.isConnected || blockAt(view.state, block.replaceFrom)?.kind !== block.kind) return;
+  const from = commitBeforeBlock(view, block.replaceFrom);
+  if (from == null) return;
   const session = containerSession(view.state);
   const active = session?.from === block.replaceFrom && session.kind === block.kind ? session : null;
   let target = active?.target;
-  if (active && target) {
+  if (active) {
     const root = view.contentDOM.querySelector<HTMLElement>(`[data-block-editor="${active.id}"]`);
     const input = root?.querySelector<HTMLTextAreaElement>("textarea");
-    if (input && target.kind === "code") {
+    if (root && target?.kind === "callout") {
+      const title = root.querySelector<HTMLInputElement>("input[data-subeditor]");
+      const editor = root.querySelector<HTMLElement>(".markdown-editor-field");
+      target = title && root.dataset.calloutPart === "title"
+        ? { kind: "callout", part: "title", offset: title.selectionStart ?? 0 }
+        : { kind: "callout", part: "body", offset: editor ? EditorView.findFromDOM(editor)?.state.selection.main.head : undefined };
+    } else if (input && target?.kind === "code") {
       const lines = input.value.slice(0, input.selectionStart).split("\n");
       target = { ...target, line: lines.length - 1, offset: lines[lines.length - 1].length };
-    } else if (input && target.kind === "table") {
+    } else if (input && target?.kind === "table") {
       target = { ...target, offset: input.selectionStart, selectAll: false };
-    } else if (input && target.kind === "math") {
+    } else if (input && target?.kind === "math") {
       target = { ...target, offset: input.selectionStart };
     }
     commitActiveBlock(view, false, true);
     if (containerSession(view.state)?.id === active.id) return;
   }
-  const current = blockAt(view.state, block.replaceFrom);
+  const current = blockAt(view.state, from);
   if (!current || current.kind !== block.kind) return;
   run(current);
   if (!resume || !active) return;

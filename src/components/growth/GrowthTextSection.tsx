@@ -4,6 +4,7 @@ import { Pencil, Plus } from "lucide-react";
 import Button from "../Button";
 import { Textarea } from "../Input";
 import type { MarkdownEditorHandle } from "../MarkdownEditorField";
+import type { MarkdownPoint } from "../../lib/markdownCaret";
 import { Skeleton } from "../Skeleton";
 import { useT } from "../../i18n";
 
@@ -14,6 +15,7 @@ import { useToast } from "../../lib/toast";
 import GrowthSectionHeading from "./GrowthSectionHeading";
 import desk from "./TodayDesk.module.css";
 import EmptyState from "../EmptyState";
+import DashedCard from "../DashedCard";
 import ConfirmDialog from "../ConfirmDialog";
 
 const GrowthMarkdown = lazy(() => import("./GrowthMarkdown"));
@@ -24,7 +26,7 @@ interface Props {
   placeholder: string;
   dirty: boolean;
   saving: boolean;
-  markdown?: { editorRef: RefObject<MarkdownEditorHandle | null>; onDraftInput: () => void };
+  markdown?: { editorRef: RefObject<MarkdownEditorHandle | null>; onDraftInput: () => void; point?: MarkdownPoint };
   onChange: (value: string) => void;
   onSave: (value: string) => void;
   onCancel: () => void;
@@ -76,7 +78,7 @@ function FieldEditor({
         {markdown ? (
           <Suspense fallback={<Skeleton className="h-64" />}>
             <MarkdownEditorField allowObjects ref={markdown.editorRef} value={value} showInsert={false}
-              placeholderText={placeholder} autoFocus onChange={onChange}
+              placeholderText={placeholder} autoFocus initialPoint={markdown.point} onChange={onChange}
               onDraftInput={markdown.onDraftInput}
               onSave={save} onCancel={() => { if (!saving) onCancel(); }} />
           </Suspense>
@@ -118,6 +120,7 @@ function FieldEditor({
 interface Draft {
   base: string;
   text: string;
+  point?: MarkdownPoint;
   nested: boolean;
   saving: boolean;
 }
@@ -188,9 +191,9 @@ export function useGrowthField({ value, persist, reload }: FieldBinding, markdow
   };
   return {
     value, markdown, trigger, draft, editorRef, revision, save, exit, conflict,
-    begin: () => {
+    begin: (point?: MarkdownPoint) => {
       const base = growthText(value);
-      change({ base, text: base, nested: false, saving: false });
+      change({ base, text: base, point, nested: false, saving: false });
     },
     input: (text?: string) => {
       const item = current.current;
@@ -254,7 +257,7 @@ export function GrowthTextSection({ field, title, edit, placeholder, empty = pla
       <GrowthSectionHeading title={title}>
         {!draft && (
           <span className={desk.pencil}>
-            <Button ref={field.trigger} variant="ghost" size="icon-sm" title={edit} aria-label={edit} onClick={field.begin}>
+            <Button ref={field.trigger} variant="ghost" size="icon-sm" title={edit} aria-label={edit} onClick={() => field.begin()}>
               <Pencil size={16} />
             </Button>
           </span>
@@ -262,11 +265,15 @@ export function GrowthTextSection({ field, title, edit, placeholder, empty = pla
       </GrowthSectionHeading>
       {draft ? (
         <FieldEditor value={draft.text} placeholder={placeholder} dirty={field.dirty} saving={draft.saving}
-          markdown={markdown ? { editorRef: field.editorRef, onDraftInput: () => field.input() } : undefined}
+          markdown={markdown ? { editorRef: field.editorRef, onDraftInput: () => field.input(), point: draft.point } : undefined}
           onChange={field.input} onSave={field.save} onCancel={() => field.exit()} />
-      ) : !value.trim() ? <EmptyState size="card" text={empty} /> : markdown ? (
+      ) : !value.trim() ? (
+        <DashedCard className="w-full" label={edit} onClick={() => field.begin()}>
+          <EmptyState size="card" text={empty} />
+        </DashedCard>
+      ) : markdown ? (
         <Suspense fallback={<Skeleton className="h-20" />}>
-          <GrowthMarkdown content={value} />
+          <GrowthMarkdown content={value} onEdit={field.begin} />
         </Suspense>
       ) : (
         <p className="whitespace-pre-wrap text-body leading-[1.85] text-secondary [overflow-wrap:anywhere]">{value}</p>

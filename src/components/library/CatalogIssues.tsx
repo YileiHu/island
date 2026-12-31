@@ -796,7 +796,7 @@ export default function CatalogIssues() {
     trailing:<Button variant="primary" size="xs" disabled={checking} aria-busy={checking}
       title={recheckSelected?t["maintenance.recheckSource"]:undefined}
       onClick={()=>{if(recheckSelected)void recheckOne(selected);else void checkSources();}}>
-      <RefreshCw size={16} className={checking?"animate-spin":""}/>{t[checking?"maintenance.checking":"maintenance.recheck"]}
+      {checking ? <Spinner size={16} /> : <RefreshCw size={16} />}{t[checking?"maintenance.checking":"maintenance.recheck"]}
     </Button>,
   }),[t,total,status,search,reasons,selected,selectedEntry,recheckSelected,selectApi,checking,pick]);
   useToolbarContribution("module:library",toolbar);
