@@ -2,9 +2,8 @@ import { useT } from "../../i18n";
 import {
   SSS_FILL,
   SSS_LETTER,
-  SSS_RAINBOW_STOPS,
-  SSS_TEXT_SHADOW,
   gradeColor,
+  sssGradient,
 } from "../../lib/colors";
 import { levelGrade, levelIndex } from "../../lib/growth";
 import Badge from "../Badge";
@@ -12,11 +11,7 @@ import GlowBadge from "../GlowBadge";
 import { DISPLAY_TITLE_FONT_FAMILY, displayTitleStyle, displayTitleTierClass } from "../../lib/displayTitle";
 import { LEVEL_NAME_KEYS } from "./labels";
 
-/**
- * Shared typography for the level letters. The radar draws its grades as SVG
- * <text>, so it cannot render this component; import these tokens there so
- * the letters keep the same weight and rhythm.
- */
+/** Shared typography for the level letters. */
 export const GRADE_MARK_FONT_FAMILY = DISPLAY_TITLE_FONT_FAMILY;
 export const GRADE_MARK_FONT_WEIGHT = 700;
 export const GRADE_MARK_TRACKING = "0.02em";
@@ -28,7 +23,7 @@ function gradeGlowIntensity(level: number): number {
   return GRADE_GLOW[levelIndex(level)];
 }
 
-// Keep the grade typography, including SSS, quiet in supporting text.
+// Supporting text mutes the solid grades. SSS keeps its gradient fill.
 export const quietGrade = "text-secondary [&>span]:!text-inherit [&>span]:![text-shadow:none]";
 
 type GradeMarkVariant = "text" | "chip" | "hero";
@@ -57,9 +52,9 @@ const NAME_SIZE: Record<GradeMarkSize, string> = {
   md: "text-body",
 };
 
-const rainbowBrush = `linear-gradient(105deg, ${SSS_RAINBOW_STOPS.map(
-  ([offset, color]) => `color-mix(in srgb, ${color} 76%, ${SSS_LETTER}) ${offset}`,
-).join(", ")})`;
+const rainbowBrush = sssGradient("brush").image;
+const rainbowText = sssGradient("text").image;
+const rainbowHero = sssGradient("hero").image;
 
 /**
  * One grade letter, three forms:
@@ -86,15 +81,6 @@ export default function GrowthGradeMark({
     fontFamily: GRADE_MARK_FONT_FAMILY,
     fontWeight: GRADE_MARK_FONT_WEIGHT,
     letterSpacing: GRADE_MARK_TRACKING,
-  };
-  const sovereignStyle = {
-    color: SSS_LETTER,
-    fontFamily: GRADE_MARK_FONT_FAMILY,
-    fontWeight: GRADE_MARK_FONT_WEIGHT,
-    letterSpacing: GRADE_MARK_TRACKING,
-    // Light mode uses a black halo around the white glyph; dark mode uses the
-    // white glow. No text stroke.
-    textShadow: SSS_TEXT_SHADOW,
   };
 
   if (variant === "chip") {
@@ -133,10 +119,9 @@ export default function GrowthGradeMark({
 
   const hero = variant === "hero";
   const sovereign = grade === "SSS";
-  const letter = sovereign ? sovereignStyle : gradeStyle;
-  const markStyle = hero && !sovereign
-    ? { ...letter, ...displayTitleStyle(palette.bar, "xl") }
-    : letter;
+  const markStyle = sovereign
+    ? { ...gradeStyle, backgroundImage: hero ? rainbowHero : rainbowText }
+    : hero ? { ...gradeStyle, ...displayTitleStyle(palette.bar, "xl") } : gradeStyle;
   return (
     <span
       className={`inline-flex items-baseline gap-2 leading-none ${className}`}
@@ -144,7 +129,9 @@ export default function GrowthGradeMark({
       aria-label={showName && !sovereign ? undefined : label}
     >
       <span
-        className={hero ? displayTitleTierClass("xl") : TEXT_SIZE[size]}
+        className={`${hero ? displayTitleTierClass("xl") : TEXT_SIZE[size]} ${
+          sovereign ? "bg-clip-text [-webkit-text-fill-color:transparent] forced-colors:[-webkit-text-fill-color:currentColor]" : ""
+        }`}
         style={markStyle}
       >
         {grade}

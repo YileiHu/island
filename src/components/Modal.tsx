@@ -53,7 +53,7 @@ interface ModalProps {
   size?: ModalSize;
   /**
    * `media` drops the panel padding and body scrolling for self-drawn stages
-   * (image viewers). Pair it with `scrollFade={false}`; `size`/`position` are
+   * (image viewers). Scroll indicators, `size` and `position` are
    * ignored. Defaults to `default`.
    */
   variant?: ModalVariant;
@@ -71,8 +71,7 @@ interface ModalProps {
   /** Capture focus and dismissal while the final panel is being prepared. */
   pending?: boolean;
   mediaControlsHidden?: boolean;
-  /** Simple forms can opt out of the edge fades entirely. */
-  scrollFade?: boolean;
+  scrollIndicator?: "fade" | "scrollbar" | "none";
   children: ReactNode;
   footer?: ReactNode;
 }
@@ -99,13 +98,14 @@ export default function Modal({
   onPaste,
   pending = false,
   mediaControlsHidden = false,
-  scrollFade = true,
+  scrollIndicator = "fade",
   children,
   footer,
 }: ModalProps) {
   const { t } = useT();
   const { mounted, exiting } = useAnimatedMount(open);
   const isMedia = variant === "media";
+  const showFades = !isMedia && scrollIndicator === "fade";
   const showProgress = useDelayedLoading(pending && open);
   const panelRef = useRef<HTMLDivElement>(null);
   const [setBodyScrollEl, bodyScrollEdges] = useScrollEdges<HTMLDivElement>();
@@ -364,17 +364,17 @@ export default function Modal({
       >
         {header}
         <div
-          ref={isMedia ? undefined : setBodyScrollEl}
+          ref={showFades ? setBodyScrollEl : undefined}
           className={`relative min-h-0 flex-auto ${
-            isMedia ? "overflow-hidden" : "overflow-y-auto scrollbar-none"
+            isMedia ? "overflow-hidden" : scrollIndicator === "scrollbar" ? "overflow-y-auto" : "overflow-y-auto scrollbar-none"
           }`}
         >
-          {!isMedia && scrollFade && bodyScrollEdges.top && <ScrollFade side="top" />}
+          {showFades && bodyScrollEdges.top && <ScrollFade side="top" />}
           {pending ? <div className={showProgress ? "flex flex-col items-center gap-2" : "invisible pointer-events-none"}>
             {children}
             {showProgress && <Button variant="ghost" size="xs" onClick={onClose}>{t["common.cancel"]}</Button>}
           </div> : children}
-          {!isMedia && scrollFade && bodyScrollEdges.bottom && <ScrollFade side="bottom" />}
+          {showFades && bodyScrollEdges.bottom && <ScrollFade side="bottom" />}
         </div>
         {footerNode}
       </div>

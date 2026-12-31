@@ -10,6 +10,7 @@
 }
 
 .contours { display: none; }
+.reading { color: var(--grade-ink); }
 
 .dial {
   position: relative;
@@ -88,6 +89,18 @@
 }
 
 @media (forced-colors: none) {
+  .chart[data-rainbow] .reading {
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* Each segment reveals its sixth of a single spectrum below the engraving. */
+  .track {
+    background-image: var(--engraving, none), var(--grade-spectrum, none);
+    background-size: auto, 600% 100%;
+    background-position: left top, var(--segment) center;
+  }
+
   /* Print across the map, keeping the grid much fainter than the contours
      and the survey lines away from the grade scale. */
   :global(html:not([data-decoration="off"])) .chart {
@@ -143,7 +156,7 @@
 
   :global(html:not([data-decoration="off"])) .track {
     box-shadow: inset 0 1px 1px var(--contact), 0 1px var(--thread);
-    background-image: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1px), var(--thread) 0 20%);
+    --engraving: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1px), var(--thread) 0 20%);
   }
 
   :global(html:not([data-decoration="off"])) .ledger {

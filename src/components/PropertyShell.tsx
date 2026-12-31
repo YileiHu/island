@@ -77,25 +77,31 @@ function Coast({ kind }: { kind: StampKind }) {
   }
 }
 
+// File and record previews carry the same print as the property envelope.
+export const PostageStamp = memo(function PostageStamp({ kind }: { kind: StampKind }) {
+  const { t } = useT();
+  return (
+    <svg aria-hidden viewBox="0 0 90 104" className={styles.stamp} fill="currentColor">
+      <rect x="5" y="5" width="80" height="94" stroke="currentColor" strokeWidth="2" fill="none" />
+      <path d="M7 7H83V76H7Z" opacity=".1" />
+      <path d="M9 14H37M12 17H30M70 27H81M65 30H76M7 38H26M10 41H19" stroke="currentColor" opacity=".32" />
+      <path d="M6 60 18 53 29 56 39 51 46 56 66 49 84 56V64H6Z" opacity=".48" />
+      <path d="M6 62H84V77H6Z" opacity=".32" />
+      <Coast kind={kind} />
+      <path d="M6 64H20M64 64H84M14 68H44M48 68H75M6 71H28M33 71H61M68 72H84M17 74H44M56 75H75" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M5 78H85V98H5Z" />
+      <text x="45" y="92" textAnchor="middle" fill="var(--stamp-paper)" fontFamily="var(--font-display)" fontWeight="600" fontSize="12" letterSpacing="2">{t["nav.brand"].toUpperCase()}</text>
+    </svg>
+  );
+});
+
 const Postage = memo(function Postage({ kind, date, links }: { kind: StampKind; date?: string; links?: number }) {
   const { t, lang } = useT();
   const arc = useId();
   const day = localDateFromStamp(date).replace(/-/g, ".");
   const mark = links == null ? day || t["nav.brand"] : String(links).padStart(3, "0");
   return <div aria-hidden className={styles.postage}>
-    <div className={styles.perforation}>
-      <svg viewBox="0 0 90 104" className={styles.stamp} fill="currentColor">
-        <rect x="5" y="5" width="80" height="94" stroke="currentColor" strokeWidth="2" fill="none" />
-        <path d="M7 7H83V76H7Z" opacity=".1" />
-        <path d="M9 14H37M12 17H30M70 27H81M65 30H76M7 38H26M10 41H19" stroke="currentColor" opacity=".32" />
-        <path d="M6 60 18 53 29 56 39 51 46 56 66 49 84 56V64H6Z" opacity=".48" />
-        <path d="M6 62H84V77H6Z" opacity=".32" />
-        <Coast kind={kind} />
-        <path d="M6 64H20M64 64H84M14 68H44M48 68H75M6 71H28M33 71H61M68 72H84M17 74H44M56 75H75" stroke="currentColor" strokeWidth="1.4" />
-        <path d="M5 78H85V98H5Z" />
-        <text x="45" y="92" textAnchor="middle" fill="var(--stamp-paper)" fontFamily="var(--font-display)" fontWeight="600" fontSize="12" letterSpacing="2">{t["nav.brand"].toUpperCase()}</text>
-      </svg>
-    </div>
+    <div className={styles.perforation}><PostageStamp kind={kind} /></div>
     <svg key={mark} className={styles.cancel} data-linked={links != null || undefined}
       viewBox="0 0 154 88" fill="none" stroke="currentColor" strokeWidth="1.5">
       {[0, 7, 14, 21].map(y => <path key={y} transform={`translate(0 ${y})`} d="M79 33c26 -10 45 10 71 0" />)}
@@ -131,6 +137,7 @@ export default function PropertyShell({ title, icon, actions, tabs, close, foote
     envelope.current?.scrollIntoView({ block: "start", behavior: "instant" });
   }, [routing]);
   return <Modal open size={creating ? "md" : "lg"} title={title} icon={icon ?? PropertiesIcon}
+    scrollIndicator={tabs || routing ? "scrollbar" : "fade"}
     onClose={close} headerActions={actions} headerTabs={tabs} footer={footer} onPaste={onPaste}>
     <div ref={envelope} className={styles.envelope} inert={busy}>
       <div className={`${desk.stock} ${styles.letter}`}>

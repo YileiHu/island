@@ -88,7 +88,7 @@ export default function PromptModal({
       title={title}
       icon={icon}
       size="sm"
-      scrollFade={false}
+      scrollIndicator="none"
       footer={
         <>
           {secondaryAction && (

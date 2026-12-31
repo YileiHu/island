@@ -192,7 +192,7 @@
 
 `NoteEditor` 按来源区分插入选项和公共关系权限。私密来源无自身公共链接和关系入口，引用与别名只存入加密正文。选择普通文件沿用目标库的链接身份登记，不写来源。跳转任务和赛季时跳过最近建议，打开公共标签仍遵循工作区导航。锁定后卸载编辑器和弹窗，清除右键菜单回调。
 
-`ObjectReferences` 按身份解析。PDF 按根和路径匹配，白板按路径加载。媒体 v2 按可见性授权缩略图，别名与宽度随引用保存，阅读态按媒体预览出现顺序翻页。旧文件嵌入和 Wiki 链接保留为文本，不解析、不创建反链。标准相对 `.md` 链接仍按文件路径打开。
+`ObjectReferences` 按身份解析。媒体 v2 按可见性授权缩略图，图片复用 `EmbedCard` 手柄，宽度和别名随引用保存。独占行的对齐、题注写入 `island-block`，与别名独立。旧文件嵌入和 Wiki 链接保留为文本。相对 `.md` 链接按路径打开。
 
 
 
@@ -200,12 +200,12 @@
 - `imagePathFor` 按 `image_path_style` 设置生成 `note`（相对笔记目录，`../attachments/x.png`）、`vault`（库根相对）、`name`（仅文件名）三种引用。粘贴与插入统一得到 `![[...]]`，不是标准 `![](...)`。
 - `assetUrl.ts` 的 `assetSrc`/`vaultFileUrl` 把本地 ref 变成 `vault-file:///asset?vault=…&ref=…&dir=…&pv=…`；`bumpAssetEpoch` 在日记锁定/解锁后让 URL 失效重建。
 - 阅读正文与编辑图片卡共用 [图片预览](renderer.md#文档视口)。`data-original` 供查看器打开原图。表格行内 HTML 使用原生懒加载。
-- 编辑态：`collectEmbeds` 识别 `![[...]]` 与 `![alt](src)`。独占嵌入用整行卡片；混排嵌入原位显示，选区触及才露出对应源码。卡片复用尺寸、题注、复制和删除操作。
-- 单图语法 ![[target|label|align|size]]。仅独占行支持左右或居中对齐，默认居中省略。题注随图宽折行。居中拖动宽度变化翻倍，靠边只留可动侧手柄，支持方向键和 Home/End。
-- 阅读态：`embedRule` 只处理图片和外链卡片并直接输出 HTML。`hydrateMarkdown` 负责图片和链接交互。
+- `collectEmbeds` 识别 `![[...]]` 与 `![alt](src)`。混排嵌入原位显示，选区触及时露出源码。标准图片 alt 与块题注分开，独占行的 `![[target|label|align|size]]` 才把 label 印在图下。
+- 单图按栏宽调节，居中拖动宽度变化翻倍，靠边只留可动侧手柄。方向键和 Home/End 调宽，Esc 取消拖动。
+- 阅读态由 `embedRule` 输出图片和外链，`hydrateMarkdown` 补交互。外链读写共用 `linkCardText`，链接目标保留原值。
 - 尺寸 token 由 `imageSize.ts` 的 `parseImageAlt`/`parseSizeToken` 解析（`宽` 或 `宽x高`），`withSizeInAlt`/`serializeEmbedSpec` 写回；渲染前图片经 `clampImageSize`（下限 80、无上限）、白板经 `clampEmbedSize`（300–600）收敛。两者不要混用：白板默认宽度就是 `EMBED_SIZE_MAX`。
-- .md-embed-frame 不裁剪浮栏，内卡裁圆角。工具栏用 Button。编辑态 mountEmbedCard 使用 sync 和 flushSync 避免重建时闪烁。
-- **点图看大图**：三处共用 `ImageViewer`（交互与层级见 [renderer.md](renderer.md)「覆盖层」）。阅读态 `markdownHydration.onOpenImage` 收集整篇 `.md-embed-card-image img` 序列；编辑态 `EmbedCard.onOpenImage` 只送单张；状态归 `NoteEditor`。
+- `EmbedFrame` 外框承接选区，内卡裁圆角。白板节点自行处理打开。编辑态 `mountEmbedCard` 同步挂载，避免重建时闪烁。
+- **点图看大图**。`NoteEditor` 在当前窗格持有附件和媒体预览的混合序列。阅读态按 DOM 排序，编辑态点击时用 `noteMedia` 解析完整正文，按源码行和块内次序定位重复项，不依赖可见窗口。日记锁定时随编辑器卸载。
 
 ## 9. 保存、CRLF、外部重载与视图切换
 
@@ -248,7 +248,7 @@
 | 新增一种块类型 | 第 7 节入口清单，起点 `src/components/editor/blockState.ts` 与 `blockModel.ts` |
 | 嵌入卡片行为/加载/缓存 | `src/components/embeds/EmbedCard.tsx`、`src/components/embeds/loader.ts`、`src/components/embeds/model.ts`；编辑态在 `livePreview.ts` 的 `EmbedPreviewWidget` |
 | 图片路径/尺寸/附件 | `src/components/editor/imagePath.ts`、`imageSize.ts`、`cmExtensions.ts` 的粘贴/拖放、`electron/main.ts` 的 `vault:save-attachment` |
-| 点图看大图 / 图片查看器 | `src/components/ImageViewer.tsx` + `src/lib/useImageZoom.ts`；阅读态 `markdownHydration.ts` 的 `onOpenImage`、编辑态 `EmbedCard.tsx` 的 `onOpenImage`、状态在 `NoteEditor.tsx` |
+| 图片翻页 | `markdownHydration.ts` 的 `noteSequence` → `src/components/GalleryViewer.tsx` → `ImageViewer` 或 `MediaPlayer` |
 | 自动保存/CRLF/外部重载 | `src/components/editor/NoteEditor.tsx`（`doSave`/`scheduleSave`/`onVaultUpdated`）、`src/lib/useAutosave.ts` |
 | 阅读⇄编辑锚点、大纲、折叠 | `src/components/editor/modeScroll.ts`、`NoteEditor.tsx`、`MarkdownPreview.tsx`、`folds.ts` |
 
@@ -265,6 +265,6 @@ UI 手测清单（按风险排序）：
 5. 公式：行内 `$…$` 可点、`$$` 块点击进入 TeX 编辑、KaTeX 出错不炸页面。
 6. 嵌入：独占与混排图片/note/canvas/PDF/链接各一张，测同一行的重复嵌入与带括号的图片路径；打开、改尺寸、改题注、删除和原位编辑源码。
 7. 图片排版：对齐左/中/右（阅读态与编辑态位置一致）、题注输入与清空、拖左右手柄改宽（居中时两侧对称、左对齐只有右手柄）、拖动时工具条隐藏、`Ctrl/⌘+Z` 一步撤回、源码写成 `![[x|题注|right|520]]` 且默认状态不写任何字段。
-8. 图片：剪贴板粘贴、拖放、插入弹窗三条路径都能落盘并显示，引用风格随 `image_path_style` 变化。
+8. 多图拖入和粘贴保序、一步撤销。两种模式从第二个同图引用翻页，含表格、远端行、离线媒体和日记锁定。
 9. 自动保存：输入后等 `autosave_delay`、Ctrl/Cmd+S、外部改文件、切走再切回；CRLF 文件保存后仍是 CRLF。
 10. 分屏：两个窗格各自打开块编辑、互不抢焦点，工具栏与模式切换只作用于聚焦窗格。

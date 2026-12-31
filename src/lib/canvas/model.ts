@@ -66,6 +66,8 @@ export interface ObjectNode extends NodeBase {
   kind: "object";
   readonly target: CanvasTarget;
   display: "preview";
+  /** Only a resized gallery photo owns its bounds. Other object sizes are measured. */
+  photoSized?: true;
   caption: string;
 }
 
@@ -336,7 +338,8 @@ function sanitizeNode(value: unknown, seen: Set<string>): CanvasNode | null {
   if (node.kind === "object") {
     const target = sanitizeTarget(node.target);
     if (!target || (node.display !== "preview" && node.display !== "card")) return null;
-    return { ...base, kind: "object", target, caption, display: "preview" };
+    const fixed = node.photoSized === true && parseObjectUri(target.uri)?.kind === "media";
+    return { ...base, kind: "object", target, caption, display: "preview", ...(fixed && { photoSized: true as const }) };
   }
   if (node.kind === "image") {
     if (node.target != null || typeof node.src !== "string" || !isBoardImage(node.src)) return null;

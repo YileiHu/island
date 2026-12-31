@@ -1,4 +1,5 @@
-import { installReferences, parseReference } from "../../lib/objectMarkdown";
+import { installReferences, mediaPreview, parseReference } from "../../lib/objectMarkdown";
+import type { ViewerEntry } from "../GalleryViewer";
 import { imagePlaceholder, supportsPreview } from "../../lib/noteImage";
 import MarkdownIt from "markdown-it";
 import type { MarkdownIt as MarkdownItType, StateCore, StateInline, Token } from "markdown-it";
@@ -16,7 +17,7 @@ import { tableLayoutWidth } from "./tableLayout";
 import { blockLayoutPayload, parseBlockPresentation, type BlockPresentation } from "./blockLayout";
 import {
   clampImageSize,
-  domainOf,
+  linkCardText,
   parseEmbedSpec,
   type EmbedSpec,
 } from "../embeds/model";
@@ -188,7 +189,7 @@ md.core.ruler.after("callouts", "standalone_images", (state) => {
       const line = children.slice(lineStart, end);
       lineStart = end + 1;
       if (line.length === 1 && line[0].type === "object_reference" && line[0].content.startsWith("!") && parseReference(line[0].content)) {
-        line[0].attrSet("class", "flex justify-center");
+        line[0].attrSet("class", "md-embed-standalone");
       }
       if (!line.every((child) =>
         child.type === "image" ||
@@ -200,6 +201,17 @@ md.core.ruler.after("callouts", "standalone_images", (state) => {
       for (const child of line) {
         if (child.type === "image") child.attrJoin("class", "md-img-standalone");
         else if (child.type === "resource_embed") child.attrJoin("class", "md-embed-standalone");
+      }
+      // Match the wrapping flex row in EmbedPreviewWidget. Leave linked
+      // images alone so a wrapper can never cross an anchor boundary.
+      const cards = line.filter(child => child.type !== "text");
+      if (cards.length > 1 && cards.every(child => child.type === "image" || child.type === "resource_embed")) {
+        const row = new state.Token("embed_row_open", "span", 1);
+        row.attrSet("data-embed-row", "");
+        children.splice(end, 0, new state.Token("embed_row_close", "span", -1));
+        children.splice(end - line.length, 0, row);
+        end += 2;
+        lineStart = end + 1;
       }
     }
   }
@@ -280,8 +292,9 @@ md.renderer.rules.resource_embed = (tokens, idx, _options, env) => {
     return embedPresentation(token, `<span class="${cls}${align}"><img ${imageSource(assetSrc(spec.target, assetCtx), env?.deferImages === true, standalone)} alt="${escapeAttr(label)}"${imageSizeAttrs(clampImageSize(spec.size))}>${caption}</span>`);
   }
 
-  const label = spec.label || spec.target;
-  return embedPresentation(token, `<span class="${cls}"><a class="md-embed-link-anchor" href="${escapeAttr(spec.target)}" rel="noreferrer noopener"><span class="md-embed-link-body"><span class="md-embed-link-domain">${md.utils.escapeHtml(domainOf(spec.target))}</span><span class="md-embed-link-label">${md.utils.escapeHtml(label)}</span></span></a></span>`);
+  const { title, detail } = linkCardText(spec.target, spec.label);
+  const address = detail ? `<span class="md-embed-link-domain">${md.utils.escapeHtml(detail)}</span>` : "";
+  return embedPresentation(token, `<span class="${cls}"><a class="md-embed-link-anchor" href="${escapeAttr(spec.target)}" rel="noreferrer noopener"><span class="md-embed-link-body"><span class="md-embed-link-label">${md.utils.escapeHtml(title)}</span>${address}</span></a></span>`);
 };
 
 md.renderer.rules.image = (tokens, idx, options, env) => {
@@ -352,6 +365,7 @@ md.core.ruler.after("standalone_images", "island_block_layout", (state) => {
       const embeds = children.slice(lineStart).filter((token) => /\bmd-(?:img|embed)-standalone\b/.test(String(token.attrGet("class") ?? "")));
       if (embeds.length === 1) {
         const embed = embeds[0];
+        if (embed.type === "object_reference" && parseReference(embed.content)?.ref.kind !== "media") return;
         embed.meta = { ...embed.meta, presentation };
       }
       return;
@@ -515,6 +529,34 @@ export interface RenderResult {
 export function stripFrontmatter(src: string): { body: string; frontmatter: Record<string, unknown> | null } {
   const { raw, data } = splitFrontmatter(src);
   return { body: src.slice(raw.length), frontmatter: data };
+}
+
+// CodeMirror only mounts a window. Build the sequence at open time from the
+// same tokens as reading mode, without rendering HTML or requesting any files.
+export function noteMedia(src: string, ctx: AssetContext) {
+  const { body } = stripFrontmatter(src);
+  const offset = (src.slice(0, src.length - body.length).match(/\n/g) ?? []).length + 1;
+  const entries: { line: number; item: ViewerEntry }[] = [];
+  let line = offset;
+  for (const block of md.parse(body, {})) {
+    if (block.map) line = offset + block.map[0];
+    if (block.type !== "inline") continue;
+    for (const token of block.children ?? []) {
+      if (isSourceLineBreak(token)) { line++; continue; }
+      const caption = (token.meta?.presentation as BlockPresentation | undefined)?.caption;
+      if (token.type === "object_reference") {
+        const item = mediaPreview(token.content, caption);
+        if (item) entries.push({ line, item });
+      } else if (token.type === "resource_embed") {
+        const spec = token.meta?.embed as EmbedSpec | undefined;
+        if (spec?.kind === "image") entries.push({ line, item: { src: assetSrc(spec.target, ctx), alt: spec.label || caption } });
+      } else if (token.type === "image") {
+        const target = String(token.attrGet("src") ?? "");
+        if (target) entries.push({ line, item: { src: assetSrc(target, ctx), alt: caption || parseImageAlt(token.content).alt } });
+      }
+    }
+  }
+  return entries;
 }
 
 export function renderInlineMarkdown(src: string, assetContext?: AssetContext | null): string {

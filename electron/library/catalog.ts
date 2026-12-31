@@ -46,16 +46,15 @@ export class Catalog {
   private again=new Set<string>();
   private forced=new Set<string>();
   private queue=Promise.resolve();
-  private copying=false;
-  get importing(){return this.copying;}
-  async duringImport<T>(copy:()=>Promise<T>) {
-    if(this.copying)throw Error("IMPORT_BUSY");
-    const r=this.sources.find(x=>x.kind==="pdf");
-    if(!r || !this.ready(r))throw Error("INCOMPLETE");
-    this.copying=true;
+  private copying=new Set<Repository>();
+  importing(r:Repository){return this.copying.has(r);}
+  async duringImport<T>(r:Repository,copy:()=>Promise<T>) {
+    if(this.importing(r))throw Error("IMPORT_BUSY");
+    if(!this.ready(r))throw Error("INCOMPLETE");
+    this.copying.add(r);
     this.touch(r);
     try {return await copy();}
-    finally {this.copying=false;this.touch(r);}
+    finally {this.copying.delete(r);this.touch(r);}
   }
   private pending=new Set<string>();
   private reviewPaths=new Set<string>();
@@ -273,7 +272,7 @@ export class Catalog {
   async recheck(id: string, check?: ManualCheck) {
     const r = this.sources.find(item => item.repoId === id);
     if (!r) throw Error("DENIED");
-    if (r.kind === "pdf" && this.importing) throw Error("IMPORT_BUSY");
+    if (this.importing(r)) throw Error("IMPORT_BUSY");
     // A manual check owns its cancellation signal. Never attach it to an
     // existing watcher scan, which may have other readers waiting on it.
     if (check) {
@@ -281,7 +280,7 @@ export class Catalog {
         await this.scans.get(id)?.catch(() => {});
         check.signal.throwIfAborted();
       }
-      if (this.repo(id)!==r || (r.kind==="pdf" && this.importing)) throw Error("INCOMPLETE");
+      if (this.repo(id)!==r || this.importing(r)) throw Error("INCOMPLETE");
     }
     await this.scan(r.root, !check, check);
     check?.signal.throwIfAborted();
@@ -372,7 +371,7 @@ export class Catalog {
     const r=this.sources.find(x=>pathKey(x.root)===pathKey(dir));
     if (!r || this.closed || this.abort.signal.aborted) return Promise.reject(Error("DENIED"));
     const id=r.repoId;
-    if(r.kind==="pdf" && this.importing)return Promise.resolve(0);
+    if(this.importing(r))return Promise.resolve(0);
     if(force)this.forced.add(id);
     const prior=this.scans.get(id);
     if (prior) {
@@ -389,7 +388,7 @@ export class Catalog {
       let applied=0;
       do {
         this.again.delete(id);
-        if(r.kind==="pdf" && this.importing)return applied;
+        if(this.importing(r))return applied;
         const epoch=this.epoch.get(id);
         const forced=this.forced.delete(id);
         const manual=check && !check.signal.aborted && !check.completed ? check : undefined;

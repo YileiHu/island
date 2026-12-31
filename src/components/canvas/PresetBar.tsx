@@ -1,6 +1,10 @@
 import type { CanvasPreset } from "../../shared/settings";
 import { PRESET_MIME } from "../../lib/canvas/presets";
 import { useT } from "../../i18n";
+import type { CSSProperties } from "react";
+import Button from "../Button";
+import desk from "../Desk.module.css";
+import { canvasTintBackground } from "./canvasLabel";
 import styles from "./CanvasSurface.module.css";
 
 interface Props {
@@ -16,32 +20,34 @@ export default function PresetBar({ presets, onInsert, onContextMenu }: Props) {
   return (
     <div data-glass-surface className={`${styles.tray} pointer-events-auto absolute left-full top-1/2 z-20 ml-2 max-h-full w-44 max-w-[calc(100cqw-84px)] -translate-y-1/2 flex-col gap-1 overflow-y-auto`}>
       {presets.map((preset) => (
-        <button
+        <Button
           key={preset.id}
           type="button"
+          variant="plain" size="xs"
           onClick={() => onInsert(preset)}
           draggable
-          data-tooltip={`${preset.name || t["canvas.presetUntitled"]} — ${t["canvas.presetDragHint"]}`}
+          title={`${preset.name || t["canvas.presetUntitled"]} — ${t["canvas.presetDragHint"]}`}
           aria-label={preset.name || t["canvas.presetUntitled"]}
           onDragStart={(event) => {
             event.dataTransfer.setData(PRESET_MIME, JSON.stringify(preset));
             event.dataTransfer.effectAllowed = "copy";
           }}
           onContextMenu={(event) => onContextMenu(preset, event)}
-          className="flex h-8 max-w-44 shrink-0 cursor-grab items-center rounded-chip border px-2 text-caption text-secondary transition-shadow hover:ring-1 hover:ring-[var(--accent)] active:cursor-grabbing"
-          style={{
-            borderColor: preset.color
-              ? `color-mix(in srgb, ${preset.color} 55%, transparent)`
-              : "rgb(var(--c-line))",
-            backgroundColor: preset.color
-              ? `color-mix(in srgb, ${preset.color} 12%, rgb(var(--c-surface)))`
-              : undefined,
-          }}
+          className="group w-full cursor-grab !p-0 active:cursor-grabbing"
+          data-canvas-card="text"
+          style={{ "--canvas-node-highlight": preset.color || undefined } as CSSProperties}
         >
-          <span className="min-w-0 truncate">
-            {preset.name || t["canvas.presetUntitled"]}
+          <span className={`${desk.stock} ${styles.sheet} card-interactive relative w-full min-w-0 rounded-control border px-3 py-1.5 text-left group-hover:outline group-hover:outline-1 group-hover:outline-accent group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-accent`}
+            style={{ backgroundColor: canvasTintBackground(preset.color) }}>
+            <span className="block truncate text-control text-primary"
+              style={{ textAlign: preset.align, fontWeight: preset.bold ? 600 : 400 }}>
+              {preset.name || t["canvas.presetUntitled"]}
+            </span>
+            <span className="block truncate text-meta tabular-nums text-tertiary">
+              {preset.width} × {preset.height} · {preset.fontSize}px
+            </span>
           </span>
-        </button>
+        </Button>
       ))}
     </div>
   );

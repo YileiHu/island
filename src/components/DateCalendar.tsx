@@ -3,7 +3,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useT } from "../i18n";
 import Button from "./Button";
-import { dateKey, parseDateKey } from "../lib/dates";
+import DiamondRule from "./DiamondRule";
+import { dateKey, monthLabel, parseDateKey } from "../lib/dates";
+import desk from "./Desk.module.css";
+import styles from "./Calendar.module.css";
 
 type CalendarView = "days" | "months" | "years";
 
@@ -130,7 +133,8 @@ export default function DateCalendar({ value, onChange, onMonthSelect, disabledD
 
   return (
     <div
-      className="select-none"
+      className={`${desk.materials} ${desk.stock} ${styles.calendar} mx-auto w-full max-w-sm select-none rounded-control tabular-nums`}
+      data-picker={initialView}
       onKeyDown={event => {
         if (view === "days" || !grid.current?.contains(event.target as Node)) return;
         const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[event.key];
@@ -146,33 +150,36 @@ export default function DateCalendar({ value, onChange, onMonthSelect, disabledD
     >
       <div className="mb-2 flex items-center gap-1">
         <Button
-          variant="ghost"
+          type="button"
+          variant="plain"
           size="icon-sm"
           title={prevLabel}
           onClick={() => shift(-1)}
         >
           <ChevronLeft size={15} />
         </Button>
-        <div className="flex flex-1 justify-center">
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
+          <DiamondRule />
           {view === "years" ? (
-            <span className="px-2 py-0.5 text-body font-medium text-primary tabular-nums">
+            <span className={styles.heading}>
               {yearRange}
             </span>
           ) : (
-            <button
-              type="button"
-              aria-label={view === "months" ? `${t["date.pickYear"]} · ${yearLabel}` : undefined}
+            <Button
+              type="button" variant="plain" size="xs"
+              aria-label={view === "months" ? `${t["date.pickYear"]} · ${yearLabel}` : `${t["date.pickMonth"]} · ${label}`}
               onClick={() => (view === "days" ? setView("months") : openYears())}
-              data-state-layer
-              className="inline-flex items-center gap-1 rounded-chip px-2 py-0.5 text-body font-medium tabular-nums text-primary transition-colors"
+              className={`${styles.heading} min-w-0 !shrink`}
             >
-              {view === "days" ? label : yearLabel}
-              {onMonthSelect && <ChevronDown size={14} className="text-tertiary" />}
-            </button>
+              <span className="truncate">{view === "days" ? label : yearLabel}</span>
+              <ChevronDown size={13} className="shrink-0 text-tertiary" />
+            </Button>
           )}
+          <DiamondRule mirror />
         </div>
         <Button
-          variant="ghost"
+          type="button"
+          variant="plain"
           size="icon-sm"
           title={nextLabel}
           onClick={() => shift(1)}
@@ -182,9 +189,10 @@ export default function DateCalendar({ value, onChange, onMonthSelect, disabledD
       </div>
 
       {view === "days" && onChange && (
-        <div ref={grid} className="grid grid-cols-7">
+        <div ref={grid} data-grid="days" className="grid grid-cols-7">
           {weekdays.map((name, i) => (
-            <div key={`w${i}`} className="flex h-6 items-center justify-center text-caption text-tertiary">
+            <div key={`w${i}`} data-weekend={[0, 6].includes((weekStart + i) % 7)}
+              className="mb-1 flex h-6 items-center justify-center text-caption font-medium text-tertiary">
               {name}
             </div>
           ))}
@@ -196,92 +204,49 @@ export default function DateCalendar({ value, onChange, onMonthSelect, disabledD
             const isDisabled = disabledDates?.has(key) ?? false;
             return (
               <div key={key} className="flex h-8 items-center justify-center">
-                <button
-                  type="button"
+                <Button
+                  type="button" variant="plain" size="icon-sm"
+                  data-outside={outsideMonth || undefined}
                   disabled={isDisabled}
                   aria-label={key}
                   aria-current={isToday ? "date" : undefined}
                   aria-pressed={isSelected}
                   onClick={() => onChange(key)}
-                  className={`flex h-8 w-8 items-center justify-center rounded-full text-control tabular-nums transition-colors ${
-                    isDisabled
-                      ? "cursor-not-allowed text-faint opacity-40"
-                      : isSelected
-                        ? "bg-accent font-medium text-on-accent"
-                        : isToday
-                          ? "relative text-[var(--accent-text)] hover:bg-[var(--accent-muted)] after:absolute after:bottom-0.5 after:size-1 after:rounded-full after:bg-current"
-                          : outsideMonth
-                            ? "text-faint hover:bg-[var(--accent-muted)] hover:text-primary"
-                            : "text-secondary hover:bg-[var(--accent-muted)] hover:text-primary"
-                  }`}
                 >
                   {date.getDate()}
-                </button>
+                </Button>
               </div>
             );
           })}
         </div>
       )}
 
-      {view === "months" && (
-        <div ref={grid} className="grid grid-cols-3 gap-1">
-          {Array.from({ length: 12 }, (_, month) => {
-            const key = `${cursor.year}-${String(month + 1).padStart(2, "0")}`;
-            const isSelected = value?.slice(0, 7) === key;
-            const isCurrent = todayKey.slice(0, 7) === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => {
-                  if (onMonthSelect) {
-                    onMonthSelect(cursor.year, month);
-                    return;
-                  }
-                  setCursor((current) => ({ ...current, month }));
-                  setView("days");
-                }}
-                className={`flex h-9 items-center justify-center rounded-control text-control tabular-nums transition-colors ${
-                  isSelected
-                    ? "bg-accent font-medium text-on-accent"
-                    : isCurrent
-                      ? "bg-[var(--accent-muted)] text-[var(--accent-text)] hover:bg-accent hover:text-on-accent"
-                      : "text-secondary hover:bg-[var(--accent-muted)] hover:text-primary"
-                }`}
-              >
-                {new Date(cursor.year, month, 1).toLocaleDateString(locale, { month: "short" })}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {view === "years" && (
-        <div ref={grid} className="grid grid-cols-3 gap-1">
+      {view !== "days" && (
+        <div ref={grid} data-grid={view} className="grid grid-cols-3 gap-1.5">
           {Array.from({ length: 12 }, (_, index) => {
-            const year = cursor.year + index;
-            const isSelected = value?.slice(0, 4) === String(year);
-            const isCurrent = todayKey.slice(0, 4) === String(year);
+            const years = view === "years";
+            const year = years ? cursor.year + index : cursor.year;
+            const key = years ? String(year) : `${year}-${String(index + 1).padStart(2, "0")}`;
             return (
-              <button
-                key={year}
-                type="button"
-                aria-pressed={isSelected}
+              <Button
+                key={key}
+                type="button" variant="plain" size="xs"
+                aria-pressed={value?.slice(0, key.length) === key}
+                aria-current={todayKey.slice(0, key.length) === key ? "date" : undefined}
                 onClick={() => {
-                  setCursor((current) => ({ ...current, year }));
-                  setView("months");
+                  if (years) {
+                    setCursor(current => ({ ...current, year }));
+                    setView("months");
+                  } else if (onMonthSelect) {
+                    onMonthSelect(year, index);
+                  } else {
+                    setCursor(current => ({ ...current, month: index }));
+                    setView("days");
+                  }
                 }}
-                className={`flex h-9 items-center justify-center rounded-control text-control tabular-nums transition-colors ${
-                  isSelected
-                    ? "bg-accent font-medium text-on-accent"
-                    : isCurrent
-                      ? "bg-[var(--accent-muted)] text-[var(--accent-text)] hover:bg-accent hover:text-on-accent"
-                      : "text-secondary hover:bg-[var(--accent-muted)] hover:text-primary"
-                }`}
               >
-                {year}
-              </button>
+                {years ? year : monthLabel(key, lang, "short")}
+              </Button>
             );
           })}
         </div>

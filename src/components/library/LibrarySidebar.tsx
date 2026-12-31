@@ -5,7 +5,7 @@ import { draggedObject } from "../../lib/objectLinks";
 import Collapse from "../Collapse";
 import { scrollPageToTop } from "../../lib/workspace/usePageScroll";
 import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { useImportItems } from "./LibraryImport";
+import { useImportMenuItem, type ImportDestination } from "./LibraryImport";
 import { useToast } from "../../lib/toast";
 import { changeSidebar, useSidebarAction } from "../../lib/sidebarState";
 import { menuGroups } from "../../lib/menuGroups";
@@ -155,8 +155,8 @@ type BranchSource = Extract<LibraryRef, { kind: "note" | "pdf" | "gallery" | "ca
 function useLibraryMenu() {
   const { t } = useT();
   const { openDoc } = useWorkspace();
-  const { request, imports, pdf, gallery } = useLibraryData();
-  const items = useImportItems();
+  const { request, imports, pdf, gallery, catalog } = useLibraryData();
+  const importMenu = useImportMenuItem();
   const settings = (anchor?: string): MenuItem => ({
     label: t["nav.settings"], icon: <Settings size={14} />,
     onClick: () => openDoc({ ...makeSystemTab("settings"), settingsTarget: { category: "vaults", anchor } }),
@@ -167,19 +167,21 @@ function useLibraryMenu() {
       request({ kind: "note", id: libraryId(vault.path) }, { op: "note", id });
     },
   });
-  const importItem = (media: boolean, target?: { id: string; name: string }): MenuItem[] => {
+  const importItem = (source: "pdf" | "gallery" | VaultEntry, target?: ImportDestination): MenuItem[] => {
+    if (typeof source !== "string") {
+      if (imports.notes.busy || catalog.source("note", source.path)?.state !== "ready") return [];
+      return [importMenu(t["vault.importNotes"], mode => void imports.notes.prepare(source, mode, target))];
+    }
+    const media = source === "gallery";
     if (media && imports.task.blocked) return imports.task.progress?.task === "import" ? [{
       label: t["gallery.showProgress"], icon: <Upload size={14} />, onClick: () => imports.task.present(),
     }] : [];
-    if (media ? gallery.state && !gallery.session : !pdf.repoExists || imports.busy) return [];
-    return [{
-      label: t[media ? "gallery.importMedia" : "root.importPdfs"], icon: <Upload size={14} />,
-      children: items(mode => {
-        if (!media) void imports.prepare(mode, target);
-        else if (gallery.session) imports.media(mode, target);
-        else request({ kind: "gallery" }, { op: mode });
-      }),
-    }];
+    if (media ? gallery.state && !gallery.session : !pdf.repoExists || imports.pdf.busy) return [];
+    return [importMenu(t[media ? "gallery.importMedia" : "root.importPdfs"], mode => {
+      if (!media) void imports.pdf.prepare(mode, target);
+      else if (gallery.session) imports.media(mode, target);
+      else request({ kind: "gallery" }, { op: mode });
+    })];
   };
   return { settings, newNote, importItem };
 }
@@ -340,8 +342,9 @@ function LibraryBranch({
       request({ kind: "canvas" }, { op: "board", id: target });
     },
   });
-  const createItems = (target?: { id: string; name: string }) => vault
-    ? [newNote(vault, target?.id)] : isCanvas ? [newBoard(target?.id)] : importItem(isGallery, target);
+  const createItems = (target?: ImportDestination) => vault
+    ? [newNote(vault, target?.id), ...importItem(vault, target)]
+    : isCanvas ? [newBoard(target?.id)] : importItem(isGallery ? "gallery" : "pdf", target);
   const createCollection: MenuItem = {
     label: t[vault || isGallery ? "collections.new" : "pdf.newCollection"], icon: <FolderPlus size={14} />,
     onClick: () => {
@@ -398,7 +401,7 @@ function LibraryBranch({
   };
   const menuFor = (group: SidebarGroup) => {
     const { id, name, icon, color, source: item } = group;
-    const create = createItems(group)[0];
+    const create = createItems(group);
     if (!editable) return groupMenu.items(group, create, {
       onRename: () => request(source, { op: "rename", id }),
       onDelete: () => request(source, { op: "delete", id }),
@@ -589,7 +592,7 @@ export default function LibrarySidebar({ active }: { active: boolean }) {
     label: t["canvas.new"], icon: <Plus size={14} />,
     onClick: () => request({ kind: "canvas" }, { op: "board" }),
   };
-  const notes = vaults.length <= 1 ? vaults.map(item => newNote(item)) : [{
+  const notes = vaults.length <= 1 ? vaults.flatMap(item => [newNote(item), ...importItem(item)]) : [{
     label: t["vault.newNote"], icon: <FilePlus2 size={14} />,
     children: vaults.map(item => ({ label: item.name,
       onClick: newNote(item).onClick })),
@@ -600,7 +603,7 @@ export default function LibrarySidebar({ active }: { active: boolean }) {
     { label: t["sidebar.expandLibraries"], icon: <ChevronsUpDown size={14} />, onClick: () => changeSidebar("expand", section) },
     { label: t["sidebar.collapseLibraries"], icon: <ChevronsDownUp size={14} />, onClick: () => changeSidebar("collapse", section) },
   ];
-  const menu = menuGroups([newBoardItem, ...importItem(false), ...importItem(true)], branchActions("library"), [settings()]);
+  const menu = menuGroups([newBoardItem, ...importItem("pdf"), ...importItem("gallery")], branchActions("library"), [settings()]);
   const noteSettings = settings("settings-notes");
   const noteMenu = menuGroups(notes, vaults.length ? branchActions("notes") : [], [noteSettings]);
   const tab = focusedWorkspaceTab(state);

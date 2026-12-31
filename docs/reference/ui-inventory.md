@@ -17,7 +17,6 @@
 | [Button.tsx](../../src/components/Button.tsx) | `Button` |
 | [CanvasMiniature.tsx](../../src/components/CanvasMiniature.tsx) | `miniature` |
 | [ChangelogView.tsx](../../src/components/ChangelogView.tsx) | `ChangelogView` |
-| [ChipTabs.tsx](../../src/components/ChipTabs.tsx) | `ChipTab`, `ChipTabs` |
 | [Collapse.tsx](../../src/components/Collapse.tsx) | `Collapse` |
 | [CollapsibleSidebar.tsx](../../src/components/CollapsibleSidebar.tsx) | `CollapsibleSidebar` |
 | [CollectionDetail.tsx](../../src/components/CollectionDetail.tsx) | `CollectionDetail`, `NoteInfo` |
@@ -47,7 +46,7 @@
 | [FloatingTooltip.tsx](../../src/components/FloatingTooltip.tsx) | `FloatingTooltip` |
 | [GalleryConnectionActions.tsx](../../src/components/GalleryConnectionActions.tsx) | `GalleryConnectionActions` |
 | [GalleryTask.tsx](../../src/components/GalleryTask.tsx) | `GalleryTask` |
-| [GalleryViewer.tsx](../../src/components/GalleryViewer.tsx) | `GalleryViewer`, `MediaObjectViewer`, `ViewerProps` |
+| [GalleryViewer.tsx](../../src/components/GalleryViewer.tsx) | `GalleryViewer`, `MediaObjectViewer`, `ViewerEntry`, `ViewerProps`, `ViewerSequence` |
 | [GlowBadge.tsx](../../src/components/GlowBadge.tsx) | `GlowBadge`, `GlowBadgePalette` |
 | [GrowthRankBadge.tsx](../../src/components/GrowthRankBadge.tsx) | `GrowthRankBadge` |
 | [ImageGallery.tsx](../../src/components/ImageGallery.tsx) | `ImageGallery` |
@@ -79,7 +78,7 @@
 | [PageControls.tsx](../../src/components/PageControls.tsx) | `PageControls` |
 | [PasswordInput.tsx](../../src/components/PasswordInput.tsx) | `PasswordInput` |
 | [PromptModal.tsx](../../src/components/PromptModal.tsx) | `PromptModal` |
-| [PropertyShell.tsx](../../src/components/PropertyShell.tsx) | `PropertyShell` |
+| [PropertyShell.tsx](../../src/components/PropertyShell.tsx) | `PostageStamp`, `PropertyShell` |
 | [RefreshBar.tsx](../../src/components/RefreshBar.tsx) | `RefreshBar` |
 | [RenameModal.tsx](../../src/components/RenameModal.tsx) | `RenameButton`, `RenameModal` |
 | [ResizeHandle.tsx](../../src/components/ResizeHandle.tsx) | `ResizeHandle` |
@@ -123,7 +122,7 @@
 | 文件 | 导出 |
 |---|---|
 | [api.ts](../../src/lib/api.ts) | `documentAddress`, `documentKey`, `isPdfScanSuperseded`, `libraryId`, `loadLibraryRoots`, `managedDiaryRoot`, `noteRoot`, `pdfRoot`, `refreshLayout`, `whiteboardsRoot` |
-| [assetUrl.ts](../../src/lib/assetUrl.ts) | `AssetContext`, `IMAGE_EXTS`, `assetSrc`, `bumpAssetEpoch`, `vaultFileUrl` |
+| [assetUrl.ts](../../src/lib/assetUrl.ts) | `AssetContext`, `IMAGE_EXTS`, `assetSrc`, `bumpAssetEpoch`, `imageExtension`, `isImageInput`, `vaultFileUrl` |
 | [cardSize.ts](../../src/lib/canvas/cardSize.ts) | `cardSize`, `cardTypography`, `updateSizedNode` |
 | [clipboard.ts](../../src/lib/canvas/clipboard.ts) | `readCanvasFragment`, `writeCanvasClipboard` |
 | [edgeGeometry.ts](../../src/lib/canvas/edgeGeometry.ts) | `dashPattern`, `edgeGeometry`, `endShape`, `measureEdge` |
@@ -140,7 +139,7 @@
 | [collectionIcons.tsx](../../src/lib/collectionIcons.tsx) | `COLLECTION_ICON_GROUPS`, `CollectionIcon`, `CollectionIconGroup`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON`, `DEFAULT_VAULT_ICON`, `findCollectionIcon` |
 | [collectionMenu.tsx](../../src/lib/collectionMenu.tsx) | `collectionBatchActions`, `collectionMenuItems` |
 | [collectionOps.ts](../../src/lib/collectionOps.ts) | `deleteById`, `insertAt`, `moveItem`, `renameById` |
-| [colors.ts](../../src/lib/colors.ts) | `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SSS_TEXT_SHADOW`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `collectionColor`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `tagColor` |
+| [colors.ts](../../src/lib/colors.ts) | `GENESIS_COLOR`, `PALETTE`, `PaletteColor`, `SEASON_RANK_COLORS`, `SSS_FILL`, `SSS_LETTER`, `SSS_RAINBOW_STOPS`, `SeasonRankColor`, `TAG_COLORS`, `TagColorKey`, `TagColorOption`, `collectionColor`, `findTagColor`, `gradeColor`, `hashColor`, `resolveTagColor`, `seasonRankColor`, `sssGradient`, `tagColor` |
 | [dataIssues.ts](../../src/lib/dataIssues.ts) | `issueDisplayReason`, `issueKind`, `issueTone`, `readIssue` |
 | [dates.ts](../../src/lib/dates.ts) | `addDays`, `dateKey`, `dateKeySpan`, `dateLabel`, `dateRatioInRange`, `daysUntil`, `localDateFromStamp`, `localDateTimeFromStamp`, `monthLabel`, `parseDateKey`, `parseSqliteTime`, `shortDateKey`, `shortDateRange` |
 | [diaryCache.ts](../../src/lib/diaryCache.ts) | `clearDiaryArchiveCache`, `invalidateDiaryArchive`, `loadDiaryArchive`, `readDiaryArchive`, `readDiaryArchiveYears`, `retainDiaryArchiveCache` |
@@ -148,6 +147,7 @@
 | [diaryVault.ts](../../src/lib/diaryVault.ts) | `DiaryVault`, `DiaryVaultStatus`, `diaryDateFromPath`, `diaryTabTitle`, `isDiaryNoteTab`, `useDiaryVault`, `useDiaryVaultState` |
 | [displayTitle.ts](../../src/lib/displayTitle.ts) | `DISPLAY_TITLE_FONT_FAMILY`, `DisplayTitleTier`, `displayTitleStyle`, `displayTitleTierClass`, `seasonTitleStyle` |
 | [documentPreload.ts](../../src/lib/documentPreload.ts) | `documentModules`, `preloadOnHover` |
+| [fileDrop.ts](../../src/lib/fileDrop.ts) | `fileDrop` |
 | [format.ts](../../src/lib/format.ts) | `formatFileSize` |
 | [galleryMonths.ts](../../src/lib/galleryMonths.ts) | `monthOffset`, `useGalleryMonthLabel` |
 | [growth.ts](../../src/lib/growth.ts) | `DomainAggregate`, `DomainRadarAxis`, `GrowthDisplay`, `LEVEL_BASE`, `LEVEL_GRADES`, `artifactDateForSeason`, `capabilityDisplay`, `capabilityGap`, `capabilityPalette`, `changedGrowthFields`, `currentGrowthSeason`, `daysSince`, `defaultGrowthSeason`, `domainAggregates`, `domainRadarAxes`, `growthCoverUrl`, `levelGrade`, `levelIndex`, `levelScore`, `plainTextExcerpt`, `scoreLevel`, `seasonArtifacts`, `seasonEnded`, `seasonTimeline`, `splitSeasonTitle` |
@@ -161,16 +161,17 @@
 | [loadTiming.ts](../../src/lib/loadTiming.ts) | `startLoad` |
 | [markdownCaret.ts](../../src/lib/markdownCaret.ts) | `MarkdownPoint`, `canEditMarkdownAt`, `markdownPointAt`, `markdownTextOffset`, `tableCaretOffset`, `textOffsetAtPoint` |
 | [markdownTable.ts](../../src/lib/markdownTable.ts) | `TableCell`, `cellSourceOffset`, `cellSourceToText`, `installMarkdownTables`, `isShortTableCell`, `parseTableLine`, `unescapeCellText` |
-| [mediaAccess.ts](../../src/lib/mediaAccess.ts) | `formatMediaTime`, `mediaOriginal`, `thumbnail`, `useMediaAccess`, `useMediaRevision` |
+| [mediaAccess.ts](../../src/lib/mediaAccess.ts) | `formatMediaTime`, `mediaOriginal`, `thumbnail`, `thumbnailTier`, `useMediaAccess`, `useMediaRevision` |
 | [menuGroups.ts](../../src/lib/menuGroups.ts) | `menuGroups`, `menuSeparator` |
 | [modalStack.ts](../../src/lib/modalStack.ts) | `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer` |
 | [motion.ts](../../src/lib/motion.ts) | `MotionDurationToken`, `MotionEasingToken`, `animateMotion`, `animateViewEntrance`, `dismissSplash`, `motionDurationMs`, `motionEasing`, `prefersReducedMotion`, `scrollBehavior`, `subscribeMotion` |
+| [navigateGrid.ts](../../src/lib/navigateGrid.ts) | `navigateGrid` |
 | [noteImage.ts](../../src/lib/noteImage.ts) | `imagePlaceholder`, `observeNoteImage`, `originalImage`, `supportsPreview` |
 | [noteMenu.tsx](../../src/lib/noteMenu.tsx) | `noteBaseMenuItems` |
 | [objectLinks.ts](../../src/lib/objectLinks.ts) | `PropertiesIcon`, `clearObjectDrag`, `draggedObject`, `menuIcon`, `objectMenu`, `objectUri`, `parseObjectUri`, `renameMenuItem`, `startObjectDrag` |
-| [objectMarkdown.ts](../../src/lib/objectMarkdown.ts) | `ReferenceDisplay`, `displays`, `excerptOf`, `installReferences`, `parseReference`, `referencePattern`, `referenceSource` |
+| [objectMarkdown.ts](../../src/lib/objectMarkdown.ts) | `ReferenceDisplay`, `displays`, `excerptOf`, `installReferences`, `mediaPreview`, `parseReference`, `referencePattern`, `referenceSource` |
 | [objectPreviews.ts](../../src/lib/objectPreviews.ts) | `clearPreviewRequests`, `followPreviewLink`, `loadNoteExcerpt` |
-| [objectViews.ts](../../src/lib/objectViews.ts) | `FileViewSource`, `queryCapabilities`, `querySeason`, `queryToday`, `seasonCapabilities` |
+| [objectViews.ts](../../src/lib/objectViews.ts) | `FileViewSource`, `queryCapabilities`, `querySeason`, `queryToday` |
 | [objects.ts](../../src/lib/objects.ts) | `fileLocation`, `fileRequest`, `fileTab`, `fileTarget`, `objectKey`, `objectKindIcon`, `objectKindLabel`, `objectRegistry`, `recordCatalog`, `resolveObject`, `resolveTargetFile` |
 | [openDocument.ts](../../src/lib/openDocument.ts) | `openNoteLink` |
 | [paths.ts](../../src/lib/paths.ts) | `isSameOrInsidePath`, `normalizePath`, `noteKey`, `parentFolder`, `pathLeafName`, `relativePathInsideVault`, `toRelativePath` |
@@ -261,7 +262,7 @@
 | [components/library/GroupNavRow.tsx](../../src/components/library/GroupNavRow.tsx) | `useGroupNavMenu` |
 | [components/library/LibraryDataProvider.tsx](../../src/components/library/LibraryDataProvider.tsx) | `useFileViewSource`, `useLibraryData`, `useRenamePdf` |
 | [components/library/LibraryGroupActions.tsx](../../src/components/library/LibraryGroupActions.tsx) | `useLibraryGroupHeading` |
-| [components/library/LibraryImport.tsx](../../src/components/library/LibraryImport.tsx) | `useImportItems`, `useLibraryImports`, `useMenuAnchor` |
+| [components/library/LibraryImport.tsx](../../src/components/library/LibraryImport.tsx) | `useImportItems`, `useImportMenuItem`, `useLibraryImports`, `useMenuAnchor` |
 | [components/library/LibraryList.tsx](../../src/components/library/LibraryList.tsx) | `useSortHeading` |
 | [components/library/LibraryViewControls.tsx](../../src/components/library/LibraryViewControls.tsx) | `useLayoutPreference` |
 | [components/library/useCanvasGroups.ts](../../src/components/library/useCanvasGroups.ts) | `useCanvasGroups` |

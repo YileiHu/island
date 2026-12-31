@@ -1,4 +1,5 @@
 import { draggedObject, parseObjectUri, type ObjectTarget } from "../../lib/objectLinks";
+import { isImageInput } from "./assetUrl";
 import { Compartment, EditorState, Extension, Prec } from "@codemirror/state";
 import { wrapInMarkers } from "./textFormat";
 import { EditorView, dropCursor, keymap } from "@codemirror/view";
@@ -169,6 +170,20 @@ export function buildExtensions(hooks: LivePreviewHooks & {
       view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: "input.paste" });
     });
   }
+  async function insertImages(view: EditorView, files: File[], from: number, to: number, userEvent: "input.paste" | "input.drop") {
+    const save = hooks.onPasteImage;
+    if (!save) return;
+    const doc = view.state.doc;
+    const snippets: string[] = [];
+    for (const file of files) {
+      if (!view.dom.isConnected || view.state.doc !== doc) return;
+      const syntax = await save(file);
+      if (syntax) snippets.push(syntax);
+    }
+    if (!snippets.length || !view.dom.isConnected || view.state.doc !== doc) return;
+    const insert = snippets.join(" ");
+    view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent });
+  }
   return [
     // Tell CM6 which surface the editor sits on so every base-theme default
     // (gutters, panels, selection fallbacks) resolves to the right variants
@@ -213,23 +228,11 @@ export function buildExtensions(hooks: LivePreviewHooks & {
           insertLink(view, uri, from, to);
           return true;
         }
-        const saveImage = hooks.onPasteImage;
-        const images = Array.from(event.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
-        if (saveImage && images.length > 0) {
+        const images = Array.from(event.clipboardData?.files ?? []).filter(isImageInput);
+        if (hooks.onPasteImage && images.length > 0) {
           event.preventDefault();
-          const doc = view.state.doc;
           const { from, to } = view.state.selection.main;
-          void (async () => {
-            const snippets: string[] = [];
-            for (const file of images) {
-              if (!view.dom.isConnected || view.state.doc !== doc) return;
-              const insert = await saveImage(file);
-              if (insert) snippets.push(insert);
-            }
-            if (!snippets.length || !view.dom.isConnected || view.state.doc !== doc) return;
-            const insert = snippets.join(" ");
-            view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: "input.paste" });
-          })();
+          void insertImages(view, images, from, to, "input.paste");
           return true;
         }
         // (URL pasted over a selection → link is built into markdown() as
@@ -251,23 +254,11 @@ export function buildExtensions(hooks: LivePreviewHooks & {
           if (hooks.onObjectLink) insertLink(view, target, pos, pos);
           return true;
         }
-        const saveImage = hooks.onPasteImage;
-        const images = Array.from(event.dataTransfer?.files ?? []).filter((f) => f.type.startsWith("image/"));
+        const images = Array.from(event.dataTransfer?.files ?? []).filter(isImageInput);
         if (images.length === 0) return false;
         event.preventDefault();
-        if (!saveImage) return true;
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.head;
-        void (async () => {
-          for (const file of images) {
-            const insert = await saveImage(file);
-            if (!insert) continue;
-            view.dispatch({
-              changes: { from: pos, insert },
-              selection: { anchor: pos + insert.length },
-              userEvent: "input.drop",
-            });
-          }
-        })();
+        void insertImages(view, images, pos, pos, "input.drop");
         return true;
       },
     }),

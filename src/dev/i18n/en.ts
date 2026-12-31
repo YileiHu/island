@@ -63,7 +63,7 @@ const en: typeof zh = {
   reset: "Reset sample",
   empty: "No entries yet",
   fold: "Expand or collapse",
-  tabHint: "Drag to reorder. Middle-click or use the close button to close a tab.",
+  tabHint: "Drag to reorder. Double-click, middle-click, or use the close button to close a tab.",
   searchHint: "Type to filter. Use the arrow keys to select and Enter to open.",
   zoomHint: "Click or press Enter to view an image. Zoom, rotate or use the arrow keys to navigate.",
   dialogHint: "Esc closes the top dialog. Scroll a long document to check the pinned header and actions.",

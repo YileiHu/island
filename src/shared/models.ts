@@ -109,8 +109,6 @@ export interface ResourceStat {
   tags?: string;
 }
 
-export interface PdfImportPlan { token: string; count: number }
-
 export interface PdfDocument {
   id: number;
   resourceId: string;
@@ -327,13 +325,14 @@ export type GrowthEvidenceKind = "artifact" | "feedback" | "metric" | "usage";
 export interface GrowthDomain {
   id: number;
   name: string;
-  weight: number;
   /** Tag-palette key giving the domain its own colour. */
   theme: string;
   sortOrder: number;
   /** Active capabilities in this domain; archived ones are not counted. */
   capabilityCount: number;
 }
+
+export type GrowthDomainPatch = Partial<Pick<GrowthDomain, "name" | "theme">>;
 
 export interface GrowthInsight {
   pinned?: boolean;
@@ -658,6 +657,20 @@ export interface GrowthResolveInput {
 
 export interface GrowthResolveResult {
   challenge: GrowthChallenge;
+}
+
+/** Dropped or pasted image. Only the native picker may supply filesystem paths. */
+export interface GrowthImageSource {
+  ext: string;
+  bytes: ArrayBuffer;
+}
+
+export type GrowthImageRequest = { title: string; limit: number } | GrowthImageSource;
+
+export interface GrowthImageBatch {
+  files: string[];
+  failed: number;
+  skipped: number;
 }
 
 export interface GrowthArtifactInput {
@@ -1087,7 +1100,19 @@ export interface CatalogCommand {
 export type CatalogResult = {ok:true; changed:string[]; organizationRev:number} |
   {ok:false; error:"unsupported" | "denied" | "stale" | "conflict" | "incomplete"};
 
-export interface PdfImportResult {paths:string[];unassigned:string[]}
+export interface LibraryImportRequest {
+  kind: "note" | "pdf";
+  repoId: string;
+  mode: "files" | "folder" | "drop";
+  destination?: string;
+}
+export interface LibraryImportPlan { token: string; count: number }
+export interface LibraryImportResult {
+  paths: string[];
+  unassigned: string[];
+  /** Copies exist on disk, but the catalog could not verify this batch. */
+  indexPending?: boolean;
+}
 
 export interface DataRootLayout {
   datasetId: string;

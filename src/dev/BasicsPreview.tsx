@@ -1,8 +1,7 @@
 import { lazy, Suspense, useState, type ComponentProps } from "react";
-import { BookOpen, CalendarDays, FileText, Folder, Pencil, Plus, Trash2 } from "lucide-react";
+import { BookOpen, CalendarDays, FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import Badge from "../components/Badge";
 import Button from "../components/Button";
-import ChipTabs from "../components/ChipTabs";
 import CollectionField from "../components/CollectionField";
 import CollectionIconPicker from "../components/CollectionIconPicker";
 import CollectionMarker from "../components/CollectionMarker";
@@ -31,6 +30,7 @@ import { LoadingSurface, PendingContent } from "../components/TideLoader";
 import { FolderPathField, LocationRow, SectionHeader, Select, SettingBlock, SettingRow, Slider, TextField, Toggle } from "../components/settings/controls";
 import { TAG_COLORS, resolveTagColor } from "../lib/colors";
 import { dateKey } from "../lib/dates";
+import { useGalleryMonthLabel } from "../lib/galleryMonths";
 import { LEVEL_GRADES } from "../lib/growth";
 import { SEASON_RANKS } from "../shared/seasonRank";
 import { Line, Sample, useCopy } from "./ShowcaseKit";
@@ -200,7 +200,6 @@ export function Choices() {
   const [color, setColor] = useState<string>(TAG_COLORS[0].bar);
   const [icon, setIcon] = useState("book");
   const [picking, setPicking] = useState(false);
-  const [chip, setChip] = useState<number | null>(null);
   const icons = [BookOpen, FileText, CalendarDays];
   const options = titles.map((label, i) => ({ value: String(i), label, icon: <FileText size={14} /> }));
   const groups = [{ label: copy.ocean, options: options.slice(0, 2) }, { label: copy.island, options: options.slice(2) }];
@@ -219,7 +218,7 @@ export function Choices() {
         </Line>
       </div>
     </Sample>
-    <Sample name="SegmentedToggle · ChipTabs">
+    <Sample name="SegmentedToggle">
       <div className="space-y-4">
         <div className="overflow-x-auto">
           <SegmentedToggle value={group} onChange={setGroup} label={copy.collection}
@@ -227,11 +226,6 @@ export function Choices() {
         </div>
         <SegmentedToggle stretch value={group} onChange={setGroup}
           options={options.map(({ value }, i) => ({ value, label: [copy.ocean, copy.island, copy.research][i], icon: icons[i], disabled: i === 2 }))} />
-        <ChipTabs value={chip} onChange={setChip} allLabel={copy.all} collapse className="w-full"
-          items={Array.from({ length: 20 }, (_, i) => ({
-            key: i, label: `${copy.collection} ${i + 1}`, meta: String(i + 2),
-            dot: TAG_COLORS[i % TAG_COLORS.length].bar, disabled: i === 2,
-          }))} trailing={<Button size="icon-xs" variant="ghost" title={copy.clear} onClick={() => setChip(null)}><Folder size={14} /></Button>} />
       </div>
     </Sample>
     <Sample name="CollectionField · CollectionMarker · ColorSwatchPicker · CollectionIconPicker">
@@ -253,6 +247,7 @@ export function Choices() {
 
 export function Dates() {
   const { copy } = useCopy();
+  const monthLabel = useGalleryMonthLabel();
   const [date, setDate] = useState(() => dateKey(new Date()));
   const [other, setOther] = useState("");
   const [month, setMonth] = useState("2026-05");
@@ -268,13 +263,13 @@ export function Dates() {
       </Line>
     </Sample>
     <Sample name="DateCalendar · MonthJump">
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="mx-auto grid max-w-[50rem] items-start gap-8 lg:grid-cols-2">
         <DateCalendar value={date || null} onChange={setDate} />
-        <div className="space-y-4">
+        <div className="mx-auto w-full min-w-0 max-w-sm space-y-4">
           <Line><span className="text-caption text-tertiary">{copy.month}</span>
-            <MonthJump months={months} current={month} compact={false} label={key => key} jump={setMonth} />
-            <MonthJump months={months} current={month} compact label={key => key} jump={setMonth} /></Line>
-          <DateCalendar key={month} value={month + "-01"} onMonthSelect={(year, m) => setMonth(`${year}-${String(m + 1).padStart(2, "0")}`)} />
+            <MonthJump months={months} current={month} compact={false} label={monthLabel} jump={setMonth} />
+            <MonthJump months={months} current={month} compact label={monthLabel} jump={setMonth} /></Line>
+          <DateCalendar value={month + "-01"} onMonthSelect={(year, m) => setMonth(`${year}-${String(m + 1).padStart(2, "0")}`)} />
         </div>
       </div>
     </Sample>

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 
 /** Aligns a single highlight to the selected button in a positioned track. */
-export function useSlidingThumb(value: string | number | null) {
+export function useSlidingThumb(value: string | null) {
   const trackRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLSpanElement>(null);
   const placeRef = useRef<((slide: boolean) => void) | null>(null);
@@ -15,9 +15,7 @@ export function useSlidingThumb(value: string | number | null) {
     let active: HTMLButtonElement | null = null;
     let lastBounds = "";
     const place = (slide: boolean) => {
-      const next = track.querySelector<HTMLButtonElement>(
-        ':scope > button[aria-pressed="true"], :scope > button[aria-selected="true"]',
-      );
+      const next = track.querySelector<HTMLButtonElement>(':scope > button[aria-pressed="true"]');
       if (next !== active) {
         if (active) resize.unobserve(active);
         if (next) resize.observe(next);

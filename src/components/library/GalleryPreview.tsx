@@ -2,7 +2,7 @@ import { ImageOff, Music, Video } from "lucide-react";
 import AudioCover from "../AudioCover";
 import { memo, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
-import { mediaOriginal, thumbnail } from "../../lib/mediaAccess";
+import { mediaOriginal, thumbnail, thumbnailTier } from "../../lib/mediaAccess";
 import { galleryThumbnailSizes } from "../../shared/galleryThumbnails";
 import type { GalleryTile } from "../../shared/models";
 
@@ -91,7 +91,7 @@ function GalleryPreview({ view, item, inView, crop = false, box, dpr = 1 }: Prop
   }, [item, failed]);
   const ratio = loaded?.ratio ?? (item.width && item.height ? item.width / item.height : 1);
   const need = requiredEdge(item, box, crop, dpr, ratio);
-  const tier = galleryThumbnailSizes.find(value => value >= need) ?? largest;
+  const tier = thumbnailTier(need);
   const current = loaded?.tier ?? small;
   const requested = !!loaded || !!failed;
   const insufficient = (loaded?.edge ?? 0) < need;

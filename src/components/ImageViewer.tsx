@@ -215,6 +215,11 @@ export default function ImageViewer({
       zoom.reset();
       return;
     }
+    if (event.key === "PageUp" || event.key === "PageDown") {
+      event.preventDefault();
+      go(event.key === "PageUp" ? -1 : 1);
+      return;
+    }
     if (!event.key.startsWith("Arrow")) return;
     event.preventDefault();
     if (zoom.isZoomed) {
@@ -338,7 +343,6 @@ export default function ImageViewer({
       title={title ?? t["imageViewer.title"]}
       variant="media"
       closeOnEscape={!local.fullscreen}
-      scrollFade={false}
       initialFocusRef={stageElRef}
     >
       {stage}

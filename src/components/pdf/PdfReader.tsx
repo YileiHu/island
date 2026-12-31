@@ -7,7 +7,6 @@ import {
   Columns2,
   FolderOpen,
   Maximize2,
-  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -422,13 +421,10 @@ export default function PdfReader({
       <ToolbarGroup>
         <ToolbarFileActions location={{ kind: "pdf", root: doc.repoPath, path: doc.path }} />
         <ToolbarSplitButton active={splitOpen} onClick={onToggleSplit} />
-        <Button variant="ghost" size="icon-sm" onClick={onClose} title={shortcutTitle(t["editor.closeTab"], "Esc")} aria-label={t["editor.closeTab"]}>
-          <X size={16} />
-        </Button>
       </ToolbarGroup>
     ),
   }), [
-    doc.repoPath, doc.path, doc.id, doc.title, doc.relPath, jumpToPage, rowCount, numPages, toolbarTitle, onClose,
+    doc.repoPath, doc.path, doc.id, doc.title, doc.relPath, jumpToPage, rowCount, numPages, toolbarTitle,
     onToggleSplit, currentPage, splitOpen, spread, t, zoom,
   ]);
 

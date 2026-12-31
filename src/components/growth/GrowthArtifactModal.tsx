@@ -7,6 +7,7 @@ import DateField from "../DateField";
 import GrowthArtifactGalleryField from "./GrowthArtifactGalleryField";
 import useGrowthImagesDraft from "./useGrowthImagesDraft";
 import ImageViewer from "../ImageViewer";
+import { isImageInput } from "../../lib/assetUrl";
 import { changedGrowthFields, growthCoverUrl } from "../../lib/growth";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
@@ -55,7 +56,6 @@ export default function GrowthArtifactModal({
   const [capabilityId, setCapabilityId] = useState("");
   const [challengeId, setChallengeId] = useState("");
   const [note, setNote] = useState("");
-  const [cover, setCover] = useState("");
   const [busy, setBusy] = useState(false);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const initialImages = artifact
@@ -63,11 +63,8 @@ export default function GrowthArtifactModal({
       ? artifact.images
       : [artifact.cover].filter((name) => name !== "")
     : [];
-  const { images, add, remove, reorder, commitAfterSave, discardOnCancel, max } = useGrowthImagesDraft({
-    open,
-    initialImages,
-    pickTitle: t["growth.artifactCoverDialogTitle"],
-  });
+  const { images, cover, setCover, importing, add, remove, reorder, finish } =
+    useGrowthImagesDraft(open, initialImages, artifact?.cover ?? "");
 
   useEffect(() => {
     if (open) return;
@@ -99,7 +96,6 @@ export default function GrowthArtifactModal({
           : "",
     );
     setNote("");
-    setCover(artifact?.cover || (artifact?.images?.[0] ?? ""));
   }, [open, artifact, defaults]);
 
   const capabilityGroups = useMemo(
@@ -131,29 +127,12 @@ export default function GrowthArtifactModal({
 
   const close = () => {
     if (busy) return;
-    discardOnCancel();
+    finish();
     onClose();
   };
 
-  const addImage = async () => {
-    const name = await add();
-    if (name && !cover) setCover(name);
-  };
-
-  const removeImage = (name: string) => {
-    remove(name);
-    if (cover === name) {
-      const next = images.find((item) => item !== name) ?? "";
-      setCover(next);
-    }
-  };
-
-  const setCoverImage = (name: string) => {
-    setCover(name);
-  };
-
   const save = async () => {
-    if (busy) return;
+    if (busy || importing) return;
     const clean = title.trim();
     if (!clean) return;
     if (createdOn && endedOn && endedOn < createdOn) {
@@ -181,16 +160,16 @@ export default function GrowthArtifactModal({
         };
         const patch = changedGrowthFields(baseline, payload);
         if (!Object.keys(patch).length) {
-          discardOnCancel();
+          finish();
           onClose();
           return;
         }
         const saved = await window.desktop.updateGrowthArtifact(artifact.id, patch);
-        commitAfterSave(saved.images);
+        finish(saved.images);
         onSaved(saved);
       } else {
         const saved = await window.desktop.createGrowthArtifact({ ...payload, note });
-        commitAfterSave(saved.images);
+        finish(saved.images);
         onSaved(saved);
       }
       onClose();
@@ -280,12 +259,20 @@ export default function GrowthArtifactModal({
         width="680px"
         position="center"
         closeOnBackdrop={false}
+        onPaste={event => {
+          if (busy || importing || previewIndex !== null || event.defaultPrevented) return;
+          const files = Array.from(event.clipboardData.files);
+          if (!files.some(isImageInput)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          void add(files);
+        }}
         footer={
           <>
             <Button variant="secondary" size="sm" onClick={close}>
               {t["growth.cancel"]}
             </Button>
-            <Button variant="primary" size="sm" disabled={busy || !title.trim()} onClick={() => void save()}>
+            <Button variant="primary" size="sm" disabled={busy || importing || !title.trim()} onClick={() => void save()}>
               {artifact ? t["growth.save"] : t["growth.create"]}
             </Button>
           </>
@@ -295,10 +282,10 @@ export default function GrowthArtifactModal({
           <GrowthArtifactGalleryField
             images={images}
             cover={cover}
-            max={max}
-            onAdd={() => void addImage()}
-            onRemove={removeImage}
-            onSetCover={setCoverImage}
+            importing={importing}
+            onAdd={add}
+            onRemove={remove}
+            onSetCover={setCover}
             onReorder={reorder}
             onPreview={setPreviewIndex}
           />

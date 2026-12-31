@@ -5,6 +5,7 @@ import { clamp, type Bend } from "../../../lib/canvas/model";
 import type { edgeGeometry } from "../../../lib/canvas/edgeGeometry";
 import { moveCorner } from "../../../lib/canvas/edgeRouting";
 import Button from "../../Button";
+import styles from "../CanvasSurface.module.css";
 
 type Geometry = ReturnType<typeof edgeGeometry>;
 export type RouteChange = { arc: number } | { bends: Bend[] | undefined };
@@ -126,7 +127,7 @@ export default function RouteHandles({ geometry, source, preview, commit }: {
             if (patch) commit(patch);
           }}
         >
-          <span className="size-3 rounded-full border-2 border-[var(--accent)] bg-surface shadow-popover" />
+          <span className={`${styles.bend} size-3 rounded-full border-2 border-accent bg-surface`} />
         </Button>
       ))}
     </div>

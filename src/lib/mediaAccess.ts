@@ -1,5 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { MediaAccess, MediaRef } from "../shared/models";
+import { galleryThumbnailSizes } from "../shared/galleryThumbnails";
+
+export const thumbnailTier = (longEdge: number) =>
+  galleryThumbnailSizes.find(size => size >= longEdge) ?? galleryThumbnailSizes[galleryThumbnailSizes.length - 1];
 
 export const thumbnail = (view: string, id: string, size?: number) =>
   `gallery-media://${view}/thumb/${size ? size + "/" : ""}${id}`;

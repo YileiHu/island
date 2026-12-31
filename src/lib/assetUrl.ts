@@ -13,6 +13,18 @@ export interface AssetContext {
 
 export const IMAGE_EXTS = /\.(png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i;
 
+/** Clipboard images may have no useful file name. File drops can omit MIME. */
+export function imageExtension(file: File) {
+  const subtype = /^image\/([^;+]+)/i.exec(file.type)?.[1]?.toLowerCase();
+  const ext = subtype === "jpeg" ? "jpg" : subtype === "x-icon" || subtype === "vnd.microsoft.icon" ? "ico" : subtype;
+  if (ext && IMAGE_EXTS.test("." + ext)) return ext;
+  return IMAGE_EXTS.exec(file.name)?.[1].toLowerCase();
+}
+
+export function isImageInput(file: File) {
+  return file.type.startsWith("image/") || (!file.type && IMAGE_EXTS.test(file.name));
+}
+
 // Bumped whenever the diary locks/unlocks. Chromium may still hold
 // decrypted images from before the lock, so every rebuild gets a fresh URL.
 let assetEpoch = 0;

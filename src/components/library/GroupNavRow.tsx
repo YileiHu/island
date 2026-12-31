@@ -1,4 +1,4 @@
-import { menuSeparator } from "../../lib/menuGroups";
+import { menuGroups } from "../../lib/menuGroups";
 import { useT } from "../../i18n";
 import { useContextMenu } from "../../lib/useContextMenu";
 import { useDragClickGuard } from "../../lib/useDragClickGuard";
@@ -48,21 +48,20 @@ interface GroupActions {
 export function useGroupNavMenu() {
   const { t } = useT();
   const { menuItem, picker } = useIconPicker();
-  const items = ({ color, icon }: CollectionChoice, create: MenuItem | undefined, actions: GroupActions): MenuItem[] => {
+  const items = ({ color, icon }: CollectionChoice, create: MenuItem[], actions: GroupActions): MenuItem[] => {
     const colorMenu = buildColorMenuItem(t, {
       label: t["menu.changeColor"], current: collectionColor(color).bar, onSelect: actions.onSetColor,
     });
     if (color) colorMenu.children?.push({
       label: t["collections.resetColor"], onClick: () => actions.onSetColor(""),
     });
-    return [
-      ...(create ? [create, menuSeparator] : []),
+    return menuGroups(create, [
       { label: t["menu.rename"], icon: <TextCursorInput size={14} />, onClick: actions.onRename },
       menuItem(icon, actions.onSetIcon),
       colorMenu,
-      menuSeparator,
+    ], [
       { label: t["collections.delete"], icon: <Trash2 size={14} />, danger: true, onClick: actions.onDelete },
-    ];
+    ]);
   };
   return { items, picker };
 }

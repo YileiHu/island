@@ -105,8 +105,8 @@ LibraryDataProvider
 - 所有对话框（`Modal` 以及 `ConfirmDialog` / `PromptModal` / `RenameModal` / `DateField` 的二次封装）共用一个 **Modal 栈**：`src/lib/modalStack.ts`。
 - `Modal` 默认垂直居中；`position="top"` 仅作为显式特例保留，不再靠调用方遗漏 `position` 决定位置。
 - 普通 `Modal` 固定标题与页脚，高度随内容（最大 `100vh - 48px`）。正文滚动区由 Modal 提供隐藏滚动条和上下渐隐，内部列表用普通滚动条。详情导航见[养成](growth.md)。
-- `Modal variant="media"` 是自绘媒体舞台（目前只有 `ImageViewer` 用）：面板 `p-0`、四边 48px、正文 `overflow-hidden` 且不挂 `ScrollFade`；标题只保留为无障碍名称（`sr-only`），关闭按钮浮在右上角，把整块面板让给画面；`size` / `position` 被忽略。它仍是 Modal 栈成员，Esc / 层级 / 焦点陷阱不变，因此图片查看器叠在作品详情页上时 Esc 只关查看器。
-- `ImageViewer`（`src/components/ImageViewer.tsx`）是共享图片查看器：滚轮缩放（触控板捏合即 `ctrl+wheel`，同一条路径）、拖动平移、双击切换缩放、`+/-/0`、方向键（适应时切图、放大时平移）、多图上一张/下一张 + `1/N` 计数。滚轮必须用原生 `addEventListener("wheel", …, { passive: false })`，React 的 `onWheel` 是 passive。它只接收现成的 `src` / `alt`，不解析路径（`growthCoverUrl`、`vault-file://` 由调用方给）。
+- `Modal variant="media"` 承载查看器，标题仅作无障碍名称，关闭按钮浮在右上角。保留 Modal 栈、Esc 和焦点陷阱。`MediaObjectViewer` 接受附件 URL 和媒体引用的混合序列，按当前位置申请原件，题注不传给媒体库，附件不继承媒体权限。
+- `ImageViewer` 接收现成的 `src` / `alt`。滚轮和捏合缩放用原生非被动监听，拖动平移、双击切换缩放。方向键适应时切图、放大时平移，`PageUp` / `PageDown` 始终翻页。混合序列由 `GalleryViewer` 保留同一个全屏舞台，离线项可继续翻页。
 - 栈保证：Esc 只关最上层；下层 `inert` / `aria-hidden`；容器 z-index 为 `50 + 栈深`。
 - 叠层时保留下层遮罩，上层遮罩照常 `motion-overlay` / `motion-exit` 淡入淡出：背景从一层约 60% 平滑压到两层约 84%（三层更暗），用更暗的背景换过渡，不会先亮再暗。
 - 菜单、右键菜单、TagInput 下拉、拖拽预览、Toast 不进入 Modal 栈：它们是轻层，固定在 `menu` / `context` / `toast` 等更高 z-index；菜单用 capture 阶段先消费 Esc。
@@ -150,7 +150,7 @@ LibraryDataProvider
 扩展与生命周期：
 
 - 新类型在 `types.ts` 声明身份和构造函数，`tabRegistry.ts` 登记图标、归属、更新、序列化、启动恢复、关闭后重新校验（`reopen`）和可选的仓库归属判断，`App` 传给 `DocumentWorkspace` 的 `tabPanes` 选择内容组件。无路径对象独立于 `FileTab`；仅会话标签的 `serialize` 返回 null。未知类型恢复时丢弃。
-- 系统页用 `makeSystemTab(page)` 打开，每页一个 `system::<page>`，标题和图标由 `SYSTEM_PAGES` 提供。设置、公告和异常文件共用 `IndexedPage`。窗格达到 760px 时显示吸顶目录，较窄时前两页改用工具栏选择器，异常文件改用页内筛选。`keepMounted` 保留系统页分类、展开与滚动位置，关闭后回原模块。快照只记页标识，托盘可恢复，冷启动过滤。
+- 系统页用 `makeSystemTab(page)` 打开，每页一个 `system::<page>`，标题和图标由 `SYSTEM_PAGES` 提供。设置、公告和异常文件共用 `IndexedPage`。窗格达到 760px 时显示吸顶目录，窄窗统一用工具栏选择器，异常文件的来源选择紧邻搜索框。`keepMounted` 保留系统页分类、展开与滚动位置，关闭后回原模块。快照只记页标识，托盘可恢复，冷启动过滤。
 - 养成详情的 ID 是 `growth::<detailKind>::<uid>`。`ObjectProvider` 常驻记录控制器与弹窗，`GrowthPane` 按窗格注册工具栏。恢复先校验元数据，成功读取快照后按类型与 UID 核对身份，旧标签兼容整数 ID 与创建时间。更新标题或移除失效标签，加载失败保留重试入口。挑战和作品草稿仅存内存，关闭或级联删除前确认放弃。
 - 每个打开的 ID 拥有一个 `TabSession`。窗格按标签 ID 挂载，切换左右或单栏不会重建编辑器。未声明 `keepMounted` 的干净后台标签释放组件，`createSessionSlot` 为每种内容保存轻量状态（笔记模式、选区和滚动位置，白板选择和详情展开）；PDF 沿用阅读进度。关闭或失效后释放，临时状态不写入工作区快照。
 - 写入者通过 `useTabGuard` 提供实时待保存检查、修订号和关闭前保存操作。待保存标签显示圆点，在后台保留编辑器并隔离工具栏。单关、批量关与退出共用 `useTabLifecycle`；保存失败统一确认放弃，存在冲突时回到对应标签。确认后重新检查会话身份与修订，取消不会移除任何目标。资料库改名前 `flushTab`，删除成功和锁库才直接 `invalidateDocs`。

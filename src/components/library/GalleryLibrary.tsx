@@ -30,7 +30,8 @@ import GalleryConnectionActions from "../GalleryConnectionActions";
 import MonthJump from "../MonthJump";
 import { monthOffset, useGalleryMonthLabel } from "../../lib/galleryMonths";
 import { MenuRows, type MenuItem } from "../MenuRows";
-import { ImportTaskButton, libraryFileDrop, ImportMenu, useImportItems, useMenuAnchor } from "./LibraryImport";
+import { ImportTaskButton, ImportMenu, useImportItems, useMenuAnchor } from "./LibraryImport";
+import { fileDrop } from "../../lib/fileDrop";
 import { ToolbarCreateButton, ToolbarGroup, ToolbarSortMenu } from "../ToolbarControls";
 import SelectButton from "../SelectButton";
 import SelectModeButton from "../SelectModeButton";
@@ -367,7 +368,7 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
 
   return <div ref={bind} data-library-list={mode === "list" && total > 0 ? "" : undefined} inert={switching} aria-busy={switching}
     className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden"
-    {...libraryFileDrop(blocked || switching, files => media("drop", selected ?? undefined, files))}>
+    {...fileDrop(blocked || switching, files => media("drop", selected ?? undefined, files))}>
 
     <div inert={maintenance.busy} aria-busy={maintenance.busy} className="flex min-h-0 min-w-0 flex-1 flex-col pb-3">
       {maintenance.busy && <p role="status" className="text-center text-caption text-secondary">{t["gallery.maintaining"]}</p>}

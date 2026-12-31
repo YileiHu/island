@@ -23,7 +23,7 @@ import type {
 } from "../../shared/models";
 import { levelGrade } from "../../lib/growth";
 import GrowthGradeMark, { quietGrade } from "./GrowthGradeMark";
-import { gradeColor } from "../../lib/colors";
+import { gradeColor, sssGradient } from "../../lib/colors";
 import { localDateFromStamp, localDateTimeFromStamp } from "../../lib/dates";
 import {
   CHALLENGE_STATUS_KEYS,
@@ -39,6 +39,8 @@ import { useGrowthTaskActions } from "./useGrowthTaskActions";
 import type { GrowthTaskDefaults } from "./types";
 import desk from "../Desk.module.css";
 import styles from "./CapabilitySurvey.module.css";
+
+const rainbowDot = sssGradient("hero").image;
 
 interface Props {
   capability: GrowthCapability;
@@ -134,7 +136,9 @@ export default function GrowthCapabilityDetail({
     }
   };
 
-  const gradePalette = gradeColor(levelGrade(capability.level));
+  const grade = levelGrade(capability.level);
+  const gradePalette = gradeColor(grade);
+  const timelineInk = grade === "SSS" ? rainbowDot : gradePalette.name;
   const relatedOpen = tasks.open.filter((task) => task.capability?.id === capability.id);
   const relatedDone = tasks.completed.filter((task) => task.capability?.id === capability.id);
   const relatedCount = relatedOpen.length + relatedDone.length;
@@ -381,7 +385,7 @@ export default function GrowthCapabilityDetail({
                     <GrowthTimelineLabel>{year}</GrowthTimelineLabel>
                   </div>
                 )}
-                <GrowthTimelineNode index={i} count={events.length} dotColor={gradePalette.name}>
+                <GrowthTimelineNode index={i} count={events.length} dotColor={timelineInk}>
                   {eventRow(event)}
                 </GrowthTimelineNode>
               </li>

@@ -225,9 +225,6 @@
   border: none;
 }
 .document :global(.preview-scroll) p[data-source-end]:has(:global(.md-embed-block)) { display: flow-root; }
-.document :global(.preview-scroll) p[data-source-end] :global(.md-embed-block) {
-  margin-block: 4px 6px;
-}
 
 /* The entire desk sits behind the scrollers. The window shadow can fall
    on the linen, never on the ink, outline controls or selection. */

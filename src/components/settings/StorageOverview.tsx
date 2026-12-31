@@ -48,14 +48,14 @@ export function useStorageUsage(visible: boolean) {
       if (visible) void refresh(true);
     };
     const imported = () => { if (visible) void refresh(false); };
-    window.addEventListener("managed-pdfs-imported", imported);
+    window.addEventListener("library-files-imported", imported);
     const offLock = window.desktop.onVaultLocked(reset);
     const offUnlock = window.desktop.onVaultUnlocked(reset);
     return () => {
       version.current++;
       offLock();
       offUnlock();
-      window.removeEventListener("managed-pdfs-imported", imported);
+      window.removeEventListener("library-files-imported", imported);
     };
   }, [refresh, visible]);
   return { usage, busy, error, refresh };

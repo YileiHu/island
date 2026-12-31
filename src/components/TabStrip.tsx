@@ -28,7 +28,7 @@ interface Props {
   onTabContextMenu?: (id: string, event: React.MouseEvent) => void;
 }
 
-/** One tab: selection, close, middle-click close, context menu and chrome styling. */
+/** One tab: selection, close, double-click / middle-click close, context menu and chrome styling. */
 function TabContent({
   item,
   active,
@@ -49,11 +49,15 @@ function TabContent({
       style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
       data-tab-active={active}
       onContextMenu={onContextMenu}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
       onAuxClick={(e) => {
         if (e.button === 1) onClose();
       }}
       data-tooltip={item.tooltip ?? item.title}
-      className={`group relative flex h-9 w-full items-center whitespace-nowrap rounded-t-control border border-b-0 pr-1 text-control transition-colors ${
+      className={`group relative flex h-9 w-full select-none items-center whitespace-nowrap rounded-t-control border border-b-0 pr-1 text-control transition-colors ${
         active
           ? "border-[color:var(--stroke-default)] bg-[var(--chrome-flat)] text-primary font-semibold"
           : "border-transparent text-tertiary hover:bg-tint/[0.05] hover:text-primary"
@@ -79,6 +83,7 @@ function TabContent({
           e.stopPropagation();
           onClose();
         }}
+        onDoubleClick={(e) => e.stopPropagation()}
         title={closeLabel}
         aria-label={`${closeLabel} ${item.title}`}
         className="tab-close"

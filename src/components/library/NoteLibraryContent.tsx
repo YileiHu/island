@@ -1,4 +1,6 @@
 import { documentAddress, libraryId } from "../../lib/api";
+import { fileDrop } from "../../lib/fileDrop";
+import { ImportMenu, ImportTaskButton, useImportMenuItem, type ImportDestination } from "./LibraryImport";
 import { useCatalogRows } from "./useCatalog";
 import { useIssueDialogs } from "./CatalogIssues";
 import DataIssueIndicator from "../DataIssueIndicator";
@@ -34,6 +36,7 @@ import { hashColor } from "../../lib/colors";
 import { buildColorMenuItem } from "../ColorPicker";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { ToolbarCreateButton } from "../ToolbarControls";
+import Button from "../Button";
 import LibraryTitle from "./LibraryTitle";
 import { NOTE_ROW_HEIGHT, NoteIndex, NoteIndexRow, NoteIndexTabs } from "./NoteIndex";
 import { toNoteCollectionGroups } from "./libraryGroups";
@@ -60,7 +63,7 @@ import { type MenuItem } from "../ContextMenu";
 import { toRelativePath } from "../useCollections";
 import type { CollectionData } from "../collectionTypes";
 import type { NoteLibrary } from "./useNoteLibrary";
-import type { CatalogRow, NoteBrief } from "../../shared/models";
+import type { CatalogRow, LibraryImportRequest, NoteBrief } from "../../shared/models";
 import { searchTerms } from "../../shared/search";
 
 interface Props {
@@ -122,7 +125,8 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   // null closes the prompt. An empty id starts at the current collection root.
   const [newNoteGroup, setNewNoteGroup] = useState<string | null>(null);
   const createNote = useCallback(() => setNewNoteGroup(""), []);
-  const { catalog,command, consumed, library } = useLibraryData();
+  const { catalog, command, consumed, library, imports: { notes: imports } } = useLibraryData();
+  const importMenu = useImportMenuItem();
   useEffect(() => {
     if (command?.op !== "note" || library.kind !== "note" || libraryId(lib.dataVaultPath) !== library.id) return;
     consumed();
@@ -386,10 +390,21 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     ]);
   };
 
+  const readOnly = switching || initialLoading || vaultError || lib.membershipFailed;
+  const importDisabled = readOnly || imports.busy || source?.state !== "ready" || !lib.dataVaultPath;
+  const importNotes = useCallback((mode: LibraryImportRequest["mode"], files?: File[], target: ImportDestination | null = selectedCollection) => {
+    if (importDisabled) return;
+    void imports.prepare({ path: vaultPath, name: vaultName }, mode, target ?? undefined, files);
+  }, [importDisabled, imports, selectedCollection, vaultPath, vaultName]);
+
   const getGroupContextMenuItems = (groupId: string): MenuItem[] => {
     const group = selectedCollection?.groups?.find((candidate) => candidate.id === groupId);
     if (!group || !selectedCollectionId) return [];
-    return [
+    return menuGroups(importDisabled ? [] : [
+      importMenu(t["vault.importNotes"], mode => importNotes(mode, undefined, {
+        id: group.id, name: group.name, parentName: selectedCollection?.name,
+      })),
+    ], [
       renameMenuItem(t, () => setRenameGroupTarget({ id: group.id, name: group.name })),
       buildColorMenuItem(t, {
         label: t["menu.changeColor"],
@@ -410,7 +425,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
           },
         }),
       },
-    ];
+    ]);
   };
 
   const [measure, listSize] = useElementSize<HTMLDivElement>({ measureOnMount: true });
@@ -444,7 +459,6 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const title = selectedCollection ? selectedCollection.name : vaultName;
   const showSearch = !selectedCollection;
   const count = selectedCollection ? totalCollectionNotes : page.total;
-  const readOnly = switching || initialLoading || vaultError || lib.membershipFailed;
 
   const toolbar = useMemo<ToolbarContribution>(() => ({
     title: (
@@ -459,7 +473,12 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       />
     ),
     search: showSearch ? { id: vaultPath, value: searchQuery, onChange: value => { if (!readOnly) setSearchQuery(value); }, placeholder: t["vault.search"] } : undefined,
-    trailing: <ToolbarCreateButton label={t["vault.newNote"]} disabled={readOnly} onClick={createNote} />,
+    trailing: imports.background
+      ? <ImportTaskButton running={imports.busy} present={imports.present} />
+      : <>
+          <ImportMenu toolbar label={t["vault.importNotes"]} disabled={importDisabled} choose={importNotes} />
+          <ToolbarCreateButton label={t["vault.newNote"]} disabled={readOnly} onClick={createNote} />
+        </>,
     actions: (
       <>
         {selectedCollection ? (
@@ -485,7 +504,7 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
     allExpanded, collectionKeys.length, collectionSelection.active, collectionSelection.enter, createNote, hasGroups,
     collectionSelection.exit, count, flatKeys.length, flatSelection.active, flatSelection.enter,
     flatSelection.exit, handleToggleAll, searchQuery, selectedCollection, showSearch, t,
-    vaultPath, title, vaultName, selectCollection, setSearchQuery, readOnly,
+    vaultPath, title, vaultName, selectCollection, setSearchQuery, readOnly, imports, importDisabled, importNotes,
   ]);
 
   useToolbarContribution("module:library", toolbar);
@@ -641,16 +660,24 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
       size="module"
       fill
       icon={searchQuery ? <Search size={32} className="text-faint" /> : <FileText size={32} className="text-faint" />}
+      title={searchQuery ? undefined : title}
       description={selectedCollection ? t["collections.noNotes"] : searchQuery ? t["global.empty"] : t["vault.emptyVault"]}
       cta={searchQuery
         ? { label: t["library.clearSearch"], onClick: () => setSearchQuery("") }
-        : { label: t["vault.newNote"], onClick: createNote, icon: <Plus size={14} /> }}
+        : undefined}
+      actions={searchQuery ? undefined : <>
+        <Button variant="soft" size="sm" disabled={readOnly} onClick={createNote}>
+          <Plus size={14} />{t["vault.newNote"]}
+        </Button>
+        <ImportMenu label={t["vault.importNotes"]} disabled={importDisabled} choose={importNotes} />
+      </>}
     />
   );
 
   return (
     <div className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden"
-      aria-busy={switching || refreshing} inert={switching}>
+      aria-busy={switching || refreshing} inert={switching}
+      {...fileDrop(importDisabled, files => importNotes("drop", files))}>
       <RefreshBar active={showRefresh} overlay label={t["vault.scanning"]} />
       {showSwitch && (
         <div data-vault-switching className="absolute inset-0 z-20 flex items-start justify-center pt-10 bg-base/30">

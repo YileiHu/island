@@ -22,7 +22,7 @@ export function rejectGallery(dir: string, ancestors = false) {
   }
 }
 
-/** Shared validation for native PDF and gallery import sources. */
+/** Shared validation for external note, PDF and gallery import sources. */
 export function sourceStat(file: string, excluded: string[]) {
   const drive = path.parse(file).root;
   if (!drive || file === drive || file.startsWith("\\\\") || file !== path.resolve(file) ||

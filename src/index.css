@@ -627,7 +627,7 @@ body {
   background-color: rgb(var(--c-base));
 }
 
-/* Shared selected/active state. Specialised controls (ChipTabs, Segmented,
+/* Shared selected/active state. Specialised controls (SegmentedToggle,
    NavItem) override the fill/ring with their own selected language. */
 .theme-active {
   background-color: var(--accent-muted);
@@ -726,7 +726,7 @@ button.theme-active:enabled:hover {
 }
 @media (forced-colors: active) {
   [data-sidebar-tree] h2 > button[aria-current], [data-nav-item][aria-current="page"], [data-tab-active="true"],
-  .segmented-option[aria-pressed="true"], .chip-tabs-option[aria-selected="true"] {
+  .segmented-option[aria-pressed="true"] {
     text-decoration: underline;
     text-underline-offset: .2em;
   }
@@ -963,7 +963,7 @@ button.theme-active:enabled:hover {
 .accent-ring {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
-/* Both selection controls move a single fill behind their buttons. */
+/* The segmented control moves a single key behind the option labels. */
 [data-sliding-thumb-track] {
   position: relative;
   isolation: isolate;
@@ -972,16 +972,12 @@ button.theme-active:enabled:hover {
   position: absolute;
   inset: 0 auto auto 0;
   z-index: -1;
-  background-color: rgb(var(--accent-rgb) / 0.2);
+  color: var(--accent-text);
+  background-color: color-mix(in srgb, var(--raised-bg) 84%, var(--accent));
   pointer-events: none;
 }
-[data-sliding-thumb-track][role="tablist"] > [data-sliding-thumb] {
-  color: var(--accent-text);
-  background-color: var(--accent-muted);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent);
-}
-[data-sliding-thumb-track]:has(> button:disabled:is([aria-pressed="true"], [aria-selected="true"])) > [data-sliding-thumb] {
-  opacity: 0.4;
+[data-sliding-thumb-track]:has(> button:disabled[aria-pressed="true"]) > [data-sliding-thumb] {
+  background-color: var(--raised-bg);
 }
 .segmented-option::before {
   content: "";
@@ -991,19 +987,17 @@ button.theme-active:enabled:hover {
   border-radius: inherit;
   pointer-events: none;
 }
+[data-sliding-thumb-track] > button:focus-visible {
+  outline-offset: -2px;
+}
 .segmented-option[aria-pressed="false"]:enabled:hover {
   color: rgb(var(--c-secondary));
 }
 .segmented-option[aria-pressed="false"]:enabled:hover::before {
   background-color: rgb(var(--c-hover) / 0.7);
 }
-.chip-tabs-option:enabled:hover {
-  background-color: rgb(var(--c-primary) / 0.08);
-}
-:is(.segmented-option[aria-pressed="true"], .chip-tabs-option[aria-selected="true"]) {
-  color: var(--accent-text);
-}
 .segmented-option[aria-pressed="true"] {
+  color: var(--accent-text);
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -1043,8 +1037,7 @@ button.theme-active:enabled:hover {
 @media (forced-colors: none) {
   @scope (html:not([data-decoration="off"])) {
     :is(input, textarea).field-inset:where(:not(:focus, [aria-invalid="true"])),
-    .switch-track,
-    .field-inset:where([data-sliding-thumb-track]) {
+    .switch-track {
       box-shadow: inset 0 1px 2px var(--stroke-subtle);
     }
     [data-button-variant="primary"]:enabled,
@@ -1062,9 +1055,19 @@ button.theme-active:enabled:hover {
       background-image: linear-gradient(145deg, transparent 40%, rgb(var(--c-overlay) / .13));
       box-shadow: var(--raised-shadow), inset 0 0 0 1px var(--stroke-subtle);
     }
-    .field-inset > [data-sliding-thumb] {
-      background-image: linear-gradient(var(--raised-highlight), transparent);
-      box-shadow: inset 0 0 0 1px var(--accent-border), 0 1px 1px var(--stroke-default);
+    /* The raised key overlaps the edges of the recessed slot. */
+    :where([data-sliding-thumb-track]) > .field-inset {
+      background-color: color-mix(in srgb, var(--field-bg) 94%, rgb(var(--c-overlay)));
+      box-shadow:
+        inset 0 1px 3px var(--contact, var(--stroke-strong)),
+        0 1px var(--satin, var(--raised-highlight));
+    }
+    [data-sliding-thumb-track] > [data-sliding-thumb] {
+      background-image: var(--paper-light, linear-gradient(var(--raised-highlight), transparent));
+      box-shadow:
+        var(--paper-edge, inset 0 1px var(--raised-highlight)),
+        inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent),
+        var(--raised-shadow);
     }
     :scope[data-decoration="soft"] :is([data-button-variant="primary"], [data-button-variant="secondary"]):enabled:not(:active) {
       box-shadow: inset 0 1px var(--raised-highlight);
@@ -1494,7 +1497,7 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
 .cm-md-divider::after {
   border-top: 1px solid color-mix(in srgb, var(--accent-2) 32%, rgb(var(--c-strong)));
 }
-.markdown-preview img { max-width: 100%; border-radius: 8px; }
+.markdown-preview img { max-width: 100%; border-radius: var(--radius-control); }
 /* Images alone on their own line are centered; inline images stay in text flow.
    Vertical margin = one line. Margin rather than padding:
    padding would shrink an image that has an explicit height under border-box. */
@@ -1521,37 +1524,51 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
   border-radius: 3px;
 }
 
-/* ---- Unified embeds (image / canvas / note / pdf / link) ---- */
-/* Board surfaces and selection outlines follow the note embed silhouette. */
+/* ---- Inserts in reading mode, live preview and board nodes ---- */
 .md-embed-card,
 .md-embed-frame,
 :is(.canvas-flow, .embed-visual-frame) .react-flow__viewport .rounded-card,
 .canvas-flow .react-flow__selection,
 .canvas-flow .react-flow__nodesselection-rect {
-  border-radius: 10px;
+  border-radius: var(--radius-card);
 }
 .md-embed-card {
   position: relative;
+  isolation: isolate;
   display: inline-block;
   max-width: 100%;
-  border: 1px solid var(--stroke-default);
-  background: var(--content-block-bg);
-  overflow: hidden;
+  min-width: 0;
   vertical-align: top;
-  margin: 0.3em 0;
+  margin: 4px 0 6px;
+  color: rgb(var(--c-primary));
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.markdown-preview .md-embed-card img {
+/* Cards with bare photos and editable image boxes share the image outline. */
+.md-embed-card:not(.md-embed-card-image, :has(> img)) {
+  width: 340px;
+  border: 1px solid var(--stroke-default);
+  background: var(--c-card);
+  overflow: hidden;
+  container: insert / inline-size;
+}
+.md-embed-card.md-embed-card-note { width: 380px; }
+.md-embed-frame > .md-embed-card { margin: 0; }
+.md-embed-card :is(.md-embed-cover, .md-embed-artifact-body, .md-embed-artifact-cover) > img {
   display: block;
-  max-width: 100%;
-  border-radius: 0;
-}
-.markdown-preview .md-embed-card img.md-img-standalone {
   margin: 0;
+  max-width: 100%;
+  border-radius: var(--radius-chip);
 }
+.markdown-preview .md-embed-card-image > img.md-img-standalone { margin: 0; }
 .md-embed-block {
   display: block;
   width: fit-content;
-  margin: 1.4em auto;
+  margin: 4px auto 6px;
 }
 /* Alignment of a standalone image in the reading view: the block is
    fit-content, so the free space is the margin that pushes it aside. */
@@ -1563,10 +1580,27 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
   margin-left: auto;
   margin-right: 0;
 }
+.md-embed-card-canvas { padding: 0 6px 6px; }
+.md-embed-canvas-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 6px;
+}
 .md-embed-visual {
   position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
   overflow: hidden;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  color: rgb(var(--c-secondary));
   background: rgb(var(--c-base));
+}
+.md-embed-visual > :is(.embed-visual-frame, svg) {
+  position: absolute;
+  inset: 0;
 }
 .embed-visual-frame {
   pointer-events: none;
@@ -1577,16 +1611,28 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
 .embed-visual-frame * {
   pointer-events: none !important;
 }
-.md-embed-open-layer {
+button.md-embed-open-layer {
   position: absolute;
   inset: 0;
   z-index: 1;
   width: 100%;
   height: 100%;
   padding: 0;
-  border: 0;
+  border-radius: inherit;
   background: transparent;
   cursor: pointer;
+}
+.md-embed-card:has(> :is(.md-embed-open-layer, .md-embed-link-anchor):hover, img.cursor-zoom-in:hover) {
+  border-color: var(--field-focus-border);
+}
+.md-embed-card:has(> :is(.md-embed-open-layer, .md-embed-link-anchor):active) {
+  outline: 2px solid var(--accent-border);
+  outline-offset: -2px;
+}
+.md-embed-card > :is(.md-embed-open-layer, .md-embed-link-anchor):focus-visible,
+.md-embed-image-box > .md-embed-open-layer:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 /* Keep the block selection outline separate from the card's media clipping. */
 .md-embed-frame {
@@ -1594,239 +1640,204 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
   display: inline-flex;
   align-items: flex-start;
   max-width: 100%;
-}
-.md-embed-size {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 2px;
-}
-.md-embed-size-slider {
-  width: 96px;
-}
-.md-embed-size-value {
-  font-size: 12px;
-  line-height: 1;
-  color: rgb(var(--c-tertiary));
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  min-width: 0;
 }
 
-/* ---- Single image: caption, drag handles, size badge ----
-   The card is inline-block and shrink-to-fit, so it hugs the image. A caption
-   must not widen it: width:0 + min-width:100% makes the text wrap at the image
-   width instead of stretching the card. */
-.md-embed-card-image > .md-embed-caption {
+/* Draw the hairline on the image itself. It follows the same curve without
+   adding pixels to the stored size or filling transparent areas. */
+.md-embed-card > img,
+.md-embed-image-box > img,
+[data-canvas-card="image"] > img {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--radius-control);
+  outline: 1px solid var(--stroke-subtle);
+  outline-offset: -1px;
+}
+.md-embed-frame:has(> .md-embed-card > img),
+.md-embed-card:has(> img),
+.md-embed-image-box {
+  border-radius: var(--radius-control);
+}
+.md-embed-image-box > .md-embed-open-layer { cursor: zoom-in; }
+/* Authored captions wrap below the image without widening it. */
+.md-embed-card-image > :is(.md-embed-caption, .md-embed-caption-input) {
+  display: block;
   width: 0;
   min-width: 100%;
-  box-sizing: border-box;
-  padding: 6px 0;
-  /* Same metrics as the editor input so toggling does not change the height */
-  line-height: 1.45;
+  margin: 0;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  background-color: transparent;
+  color: rgb(var(--c-secondary));
+  font: 400 12px/1.45 var(--font-sans);
+  text-align: center;
 }
-/* Positioning context for the handles: the card also holds the caption, so
-   anchoring to the card would push the handles below the image's centre. */
+.md-embed-card-image > button.md-embed-caption {
+  cursor: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.md-embed-card-image > button.md-embed-caption:hover,
+.md-embed-card-image > .md-embed-caption-input:focus {
+  color: rgb(var(--c-primary));
+  background-color: var(--accent-muted);
+}
+.md-embed-card-image > .md-embed-caption-input:focus {
+  box-shadow: inset 0 -2px var(--field-focus-border);
+}
 .md-embed-image-box {
   position: relative;
   display: block;
 }
-/* Caption editor: no box, no radius, flush against the image. The card clips
-   its own rounded corners, so a full-bleed wash follows the card's bottom edge
-   exactly — a bordered pill inside a rounded card can never line up with it.
-   The padding matches the committed caption, so entering edit mode moves
-   nothing. */
-.md-embed-caption-input {
-  display: block;
-  width: 0;
-  min-width: 100%;
-  box-sizing: border-box;
-  margin: 0;
-  padding: 6px 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: rgb(var(--c-secondary));
-  font-size: 12px;
-  line-height: 1.45;
-  text-align: center;
-  outline: none;
-  transition: background-color var(--dur-fast) var(--ease-out);
-}
-.md-embed-caption-input:focus {
-  background: rgb(var(--accent-rgb) / 0.1);
-}
-.md-embed-caption-input::placeholder {
-  color: rgb(var(--c-muted));
-}
-/* Handles sit inside the edge because the card clips its content to the image
-   corners; a bar straddling the border would be cut in half. Solid theme
-   accent, no stroke — it reads as a grab bar rather than a floating chip. */
+/* The narrow grab bars have a wider transparent hit area. The backing
+   keeps them visible against both a light sky and a dark photo. */
 .md-embed-handle {
   position: absolute;
   top: 50%;
   z-index: 3;
-  width: 6px;
-  height: 46px;
-  margin-top: -23px;
-  border: 0;
-  border-radius: 3px;
-  background: var(--accent);
+  width: 18px;
+  height: min(100%, 54px);
+  transform: translateY(-50%);
   cursor: ew-resize;
   opacity: 0;
   touch-action: none;
-  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
-}
-.md-embed-handle.is-left {
-  left: 4px;
-}
-.md-embed-handle.is-right {
-  right: 4px;
-}
-.md-embed-card-image:hover .md-embed-handle,
-.md-embed-handle:focus-visible {
-  opacity: 1;
-}
-.md-embed-handle:hover {
-  background: var(--accent-hover);
-}
-.md-embed-handle:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.28);
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.md-embed-handle::after {
+  content: "";
+  position: absolute;
+  inset: min(10%, 6px) 5px;
+  border-radius: var(--radius-pill);
+  border: 2px solid rgb(var(--c-surface));
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--stroke-strong), 0 1px 3px rgb(var(--c-overlay) / .32);
+}
+.md-embed-handle.is-left { left: 0; }
+.md-embed-handle.is-right { right: 0; }
+.md-embed-card-image:hover .md-embed-handle,
+.md-embed-handle:focus-visible,
+.md-embed-frame.is-resizing .md-embed-handle,
+.cm-md-embed-preview.cm-md-block-selected .md-embed-handle { opacity: 1; }
+.md-embed-handle:is(:hover, :focus-visible)::after {
+  background-color: var(--accent-hover);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .md-embed-frame.is-resizing,
-.md-embed-frame.is-resizing * {
-  cursor: ew-resize;
-}
-.md-embed-frame.is-resizing .md-embed-handle {
-  opacity: 1;
-}
+.md-embed-frame.is-resizing * { cursor: ew-resize; }
 .md-embed-size-badge {
   position: absolute;
   left: 50%;
   bottom: 6px;
   transform: translateX(-50%);
   z-index: 3;
-  padding: 1px 6px;
-  border: 1px solid rgb(var(--c-line));
-  border-radius: 6px;
+  padding: 2px 6px;
+  border: 1px solid var(--stroke-strong);
+  border-radius: var(--radius-chip);
   background: rgb(var(--c-surface));
   color: rgb(var(--c-primary));
-  font-size: 12px;
-  line-height: 1.4;
-  font-variant-numeric: tabular-nums;
+  font: 500 12px/1.4 var(--font-mono);
+  white-space: nowrap;
   pointer-events: none;
 }
 .md-embed-state {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-width: 180px;
-  padding: 18px 24px;
-  font-size: 12px;
-  color: rgb(var(--c-muted));
-}
-.md-embed-state-error {
-  color: rgb(var(--c-danger));
-}
-.md-embed-text,
-.md-embed-link-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 220px;
-  max-width: 420px;
-  padding: 10px 14px;
-}
-.md-embed-text-title {
+  gap: 8px;
+  padding: 20px 12px;
   font-size: 13px;
-  font-weight: 600;
-  color: rgb(var(--c-primary));
-}
-.md-embed-text-meta,
-.md-embed-link-domain {
-  font-size: 12px;
-  color: rgb(var(--c-faint));
-}
-.md-embed-text-excerpt {
-  display: -webkit-box;
-  overflow: hidden;
-  font-size: 12px;
+  text-align: center;
   color: rgb(var(--c-secondary));
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
 }
-.md-embed-record-text {
+.md-embed-state-error, .md-embed-text[data-missing] :is(.md-embed-record-icon, .md-embed-text-meta) {
+  color: rgb(var(--danger));
+}
+/* The type and location form the index line. Title and excerpt retain
+   their own wrapping, even inside a nowrap table cell or a CM heading. */
+.md-embed-text, .md-embed-season-body, .md-embed-pdf-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.md-embed-record-text, .md-embed-pdf-meta, .md-embed-link-body {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  flex: 1;
   min-width: 0;
 }
 .md-embed-record-title {
   display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  line-height: 1.5;
+  align-items: center;
+  gap: 8px;
 }
 .md-embed-record-icon {
   display: inline-flex;
-  flex: none;
   align-items: center;
-  justify-content: center;
-  height: 1.5em;
-  color: rgb(var(--c-muted));
+  gap: 4px;
+  max-width: 100%;
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--accent-2-text);
 }
-/* Artifact reference card: a wide centered cover with the title, meta and
-   excerpt centered underneath, instead of the horizontal record row. */
+.md-embed-record-icon svg, [data-inline-object] svg { flex: none; }
+.md-embed-text-title, .md-embed-link-label, .md-embed-text-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  min-width: 0;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.md-embed-text-title, .md-embed-link-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.md-embed-text-meta, .md-embed-link-domain, .md-embed-pdf-sub, .md-embed-pdf-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--c-tertiary));
+}
+.md-embed-text-excerpt {
+  font-size: 13px;
+  color: rgb(var(--c-secondary));
+}
+.md-embed-text > [aria-hidden] { display: none; }
+
 .md-embed-artifact-body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  width: 340px;
-  max-width: 100%;
-  padding: 10px;
+  gap: 8px;
+  padding: 6px;
 }
 .md-embed-artifact-cover {
-  display: block;
   width: 100%;
   aspect-ratio: 16 / 10;
   overflow: hidden;
-  border-radius: 6px;
-  background: rgb(var(--c-elevated));
+  border-radius: var(--radius-control);
+  background: rgb(var(--c-base));
 }
-.md-embed-artifact-cover img {
+.md-embed-artifact-cover img, .md-embed-cover img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 .md-embed-artifact-text {
-  align-items: center;
-  gap: 3px;
   width: 100%;
-  padding: 0 4px 2px;
-  text-align: center;
+  padding: 0 8px 6px;
 }
-.md-embed-artifact-text .md-embed-record-title {
-  align-items: center;
-  justify-content: center;
-}
-/* Season reference card: rank badge on the left, title / rank / points / dates on the right. */
-.md-embed-season-body {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 340px;
-  max-width: 100%;
-  padding: 10px 14px;
-}
-.md-embed-season-badge {
-  flex: 0 0 56px;
-  width: 56px;
-}
-.md-embed-season-text {
-  flex: 1 1 auto;
-}
+.md-embed-season-badge { flex: 0 0 56px; }
 .md-embed-season-rank {
   display: flex;
   flex-wrap: wrap;
@@ -1836,77 +1847,152 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.md-embed-canvas-heading {
-  padding: 10px 14px 6px;
-}
-.md-embed-link-anchor {
-  display: block;
-  text-decoration: none;
-}
-.md-embed-link-label {
-  font-size: 13px;
-  color: var(--accent-text);
-}
-.md-embed-pdf-body {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 340px;
-  max-width: 100%;
-  padding: 10px;
-}
 .md-embed-cover {
+  position: relative;
   flex: 0 0 64px;
-  width: 64px;
   height: 86px;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
   background: rgb(var(--c-elevated));
 }
-.md-embed-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
 .md-embed-cover-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   height: 100%;
-  color: rgb(var(--c-faint));
+  color: rgb(var(--c-tertiary));
 }
-.md-embed-pdf-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.md-embed-pdf-title {
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  color: rgb(var(--c-primary));
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.md-embed-pdf-sub {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: rgb(var(--c-muted));
-}
-.md-embed-pdf-path {
-  overflow: hidden;
-  font-size: 12px;
-  color: rgb(var(--c-faint));
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.md-embed-caption {
+.md-embed-card-link > a.md-embed-link-anchor {
   display: block;
-  padding: 6px 10px;
-  font-size: 12px;
-  color: rgb(var(--c-muted));
-  text-align: center;
+  border-radius: inherit;
+  text-decoration: none;
+}
+.md-embed-link-body {
+  position: relative;
+  justify-content: center;
+  min-height: 60px;
+  padding: 12px 40px 12px 16px;
+}
+.md-embed-link-label { color: var(--accent-text); }
+/* The arrow is printed on the card, not a separate action. */
+.md-embed-link-body::after {
+  content: "";
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  transform: translateY(-50%);
+  color: var(--accent-text);
+  border-top: 2px solid;
+  border-right: 2px solid;
+  background: linear-gradient(135deg, transparent 42%, currentColor 45% 55%, transparent 58%);
+}
+button[data-inline-object] {
+  max-width: 100%;
+  padding: 0 3px;
+  vertical-align: baseline;
+  border-radius: var(--radius-chip);
+  font: inherit;
+  line-height: 1.35;
+  color: var(--accent-text);
+  background-color: rgb(var(--accent-rgb) / .075);
+}
+button[data-inline-object]:hover { background-color: var(--accent-muted); }
+button[data-inline-object][data-missing] {
+  color: rgb(var(--danger));
+  text-decoration: underline dotted;
+}
+
+/* Use the same light, cotton stock and brass as the document and drawing
+   board. Texture lives behind the ink, never over a photo or cover. */
+@media (forced-colors: none) {
+  @scope (html:not([data-decoration="off"])) {
+    .md-embed-card:not(.md-embed-card-image, :has(> img)) {
+      border-color: color-mix(in srgb, var(--stroke-strong) 70%, var(--thread));
+      background-image: var(--paper-light);
+      box-shadow: var(--paper-shadow);
+      &::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        pointer-events: none;
+        background: var(--cotton) right top / 400px;
+        opacity: calc(.33 * var(--grain));
+      }
+    }
+    .md-embed-text > [aria-hidden] {
+      display: block;
+      flex: 0 0 52px;
+      rotate: 4deg;
+      opacity: calc(.58 + .34 * var(--grain));
+      filter: drop-shadow(0 1px 1px var(--contact));
+    }
+    .md-embed-record-title {
+      padding-bottom: 6px;
+      background: repeating-linear-gradient(90deg, var(--stroke-strong) 0 4px, transparent 4px 7px)
+        left bottom / 100% 1px no-repeat;
+    }
+    .md-embed-canvas-heading {
+      background: var(--stud) right 4px center / 10px 10px no-repeat;
+      padding-right: 24px;
+      padding-bottom: 10px;
+    }
+    .md-embed-visual {
+      background:
+        linear-gradient(90deg, rgb(var(--info) / calc(.38 * var(--grain))) 1px, transparent 1px) 0 0 / 10px 5px repeat-x,
+        linear-gradient(rgb(var(--info) / calc(.38 * var(--grain))) 1px, transparent 1px) 0 0 / 5px 10px repeat-y,
+        linear-gradient(90deg, rgb(var(--info) / calc(.09 * var(--grain))) 1px, transparent 1px) center / 20px 20px,
+        linear-gradient(rgb(var(--info) / calc(.09 * var(--grain))) 1px, transparent 1px) center / 20px 20px,
+        color-mix(in srgb, rgb(var(--c-base)) 93%, rgb(var(--info)));
+      box-shadow: inset 0 2px 6px -3px var(--contact), 0 1px var(--satin);
+    }
+    .md-embed-cover {
+      background: var(--cloth-weave), var(--cover-light), var(--cloth);
+      box-shadow: var(--paper-edge), 1px 1px var(--thread), 2px 2px var(--aged), 3px 3px 4px var(--contact);
+    }
+    .md-embed-cover-empty { color: var(--foil); }
+    .md-embed-cover::after {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 12px;
+      background: linear-gradient(90deg, var(--contact), var(--satin) 30%, var(--contact) 50%, transparent);
+    }
+    /* The external link is a clipped bookmark. Its point hangs in the
+       margin, outside the text even if the address wraps. */
+    .md-embed-link-body { padding-left: 44px; }
+    .md-embed-link-body::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 12px;
+      width: 20px;
+      height: 38px;
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);
+      background:
+        var(--stud) center 8px / 10px 10px no-repeat,
+        var(--brass) center top / 100% 3px no-repeat,
+        var(--cloth-weave), var(--cover-light), var(--cloth);
+      box-shadow: var(--paper-edge);
+    }
+    .md-embed-handle::after { background-image: var(--paper-light); }
+    .md-embed-size-badge {
+      background-image: var(--paper-light);
+      box-shadow: var(--paper-edge), 0 1px 3px var(--contact);
+    }
+  }
+}
+@container insert (width < 240px) {
+  .md-embed-card .md-embed-text > [aria-hidden] { display: none; }
+  .md-embed-pdf-body, .md-embed-text, .md-embed-season-body { padding: 8px; gap: 8px; }
+  .md-embed-season-badge, .md-embed-cover { flex-basis: 40px; }
+  .md-embed-cover { height: 54px; }
+  .md-embed-canvas-heading, .md-embed-record-title {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
 }
 .markdown-preview .md-img-missing {
   display: inline-block;
@@ -2034,8 +2120,9 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
 }
 .cm-md-math-clickable { cursor: text; }
 
-/* Edit-mode embed cards: block widget below the raw ![]()/![[ ]] line */
-.cm-md-embed-preview {
+/* Multiple cards on one source line wrap together in both views. */
+.cm-md-embed-preview,
+.markdown-preview [data-embed-row] {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -2044,8 +2131,11 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
   padding: 4px 0 6px;
   cursor: default;
 }
+.markdown-preview [data-embed-row] > .md-embed-block { margin: 0; }
 .cm-md-embed-host {
   display: inline-flex;
+  min-width: 0;
+  vertical-align: top;
   max-width: 100%;
 }
 .cm-md-embed-inline {
@@ -2053,8 +2143,8 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
   max-width: 100%;
   vertical-align: top;
 }
-.cm-md-embed-preview .md-embed-card {
-  margin: 0;
+.markdown-preview [data-object-source]:not([data-inline-reference]) > .cm-md-embed-host {
+  margin-block: 4px 6px;
 }
 /* Unified range slider — settings, image size toolbar and any future slider.
    Callers set --slider-progress inline so the accent fill tracks the value. */
@@ -2297,14 +2387,12 @@ input[type="range"]:disabled {
   }
   :is([data-button-variant="ghost"], [data-button-variant="secondary"]):enabled:hover:not([data-active], [data-glass-surface]),
   [data-state-layer]:not(:disabled, [aria-disabled="true"]):hover,
-  .segmented-option[aria-pressed="false"]:enabled:hover::before,
-  .chip-tabs-option[aria-selected="false"]:enabled:hover {
+  .segmented-option[aria-pressed="false"]:enabled:hover::before {
     background-color: var(--state-hover);
   }
   :is([data-button-variant="ghost"], [data-button-variant="secondary"]):enabled:active:not([data-active], [data-glass-surface]),
   [data-state-layer]:not(:disabled, [aria-disabled="true"]):active,
-  .segmented-option[aria-pressed="false"]:enabled:active::before,
-  .chip-tabs-option[aria-selected="false"]:enabled:active {
+  .segmented-option[aria-pressed="false"]:enabled:active::before {
     background-color: var(--state-pressed);
   }
   button.field-inset:enabled:hover {
@@ -2361,7 +2449,7 @@ input[type="range"]:disabled {
     --content-card-bg: color-mix(in srgb, var(--c-card) 85%, transparent);
     --content-block-bg: rgb(var(--c-surface) / 0.65);
   }
-  :root:not([data-opaque-overlays]) :is(.callout-content, .md-embed-card) :is(.md-table-wrap, .md-embed-card) {
+  :root:not([data-opaque-overlays]) .callout-content .md-table-wrap {
     background-color: color-mix(in srgb, var(--content-block-bg) 60%, transparent);
   }
   :root:not([data-opaque-overlays]) :is(.markdown-preview pre.md-code, .markdown-preview p.katex-block, .cm-md-code-card, .cm-md-math-block) {
@@ -2477,22 +2565,21 @@ input[type="range"]:disabled {
 .cm-md-math-block.cm-md-block-selected,
 .cm-md-table-render.cm-md-block-selected .md-table-wrap,
 .cm-md-callout-render.cm-md-block-selected .callout,
-.cm-md-embed-preview.cm-md-block-selected > .cm-md-embed-host > .md-embed-frame::after {
-  outline: 2px solid rgb(var(--accent-rgb) / 0.62);
+.cm-md-embed-preview.cm-md-block-selected > .cm-md-embed-host > .md-embed-frame:not(:has(> .md-embed-card-image > .md-embed-image-box))::after,
+.cm-md-embed-preview.cm-md-block-selected > .cm-md-embed-host > .md-embed-frame > .md-embed-card-image > .md-embed-image-box::after {
+  outline: 2px solid var(--field-focus-border);
   outline-offset: -2px;
   animation: motion-breathe var(--dur-emphasis) var(--ease-in-out);
 }
-/* Full-bleed media can cover an inset outline on the card itself. Keep
-   the ring above the card's contents and below the frame's toolbar. */
-.cm-md-embed-preview.cm-md-block-selected > .cm-md-embed-host > .md-embed-frame > .md-embed-card {
-  isolation: isolate;
-}
-.cm-md-embed-preview.cm-md-block-selected > .cm-md-embed-host > .md-embed-frame::after {
+/* Overlay the isolated card without affecting its measured bounds. */
+.cm-md-embed-preview.cm-md-block-selected > .cm-md-embed-host > .md-embed-frame:not(:has(> .md-embed-card-image > .md-embed-image-box))::after,
+.cm-md-embed-preview.cm-md-block-selected > .cm-md-embed-host > .md-embed-frame > .md-embed-card-image > .md-embed-image-box::after {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 1;
   border-radius: inherit;
+  box-shadow: 0 0 0 3px var(--accent-muted);
   pointer-events: none;
 }
 /* The CodeMirror content uses white-space: pre-wrap. Reset it inside rendered
@@ -2564,7 +2651,8 @@ input[type="range"]:disabled {
   border: 1px solid rgb(var(--accent-rgb) / 0.62);
 }
 .cm-md-table-render [data-cell-editing]::after {
-  border: 1px solid rgb(var(--accent-rgb) / 0.7);
+  border: 2px solid var(--field-focus-border);
+  box-shadow: inset 0 0 0 2px var(--accent-muted);
 }
 .cm-md-table-render th,
 .cm-md-table-render td { cursor: text; }
@@ -2598,7 +2686,10 @@ input[type="range"]:disabled {
   opacity: 1;
   pointer-events: auto;
 }
-.cm-md-table-render .cm-md-table-grip:is(:hover, :active) { color: var(--accent); }
+.cm-md-table-render .cm-md-table-grip:is(:hover, :active) {
+  color: var(--accent-text);
+  background-color: var(--accent-muted);
+}
 .cm-md-table-render .cm-md-table-grip:active { cursor: grabbing; }
 .cm-md-table-render :is(th, td)[data-moving] { background: rgb(var(--accent-rgb) / 0.1); }
 .cm-md-table-render [data-drop-edge="swap"] { background: rgb(var(--accent-rgb) / 0.2); }
@@ -2623,7 +2714,7 @@ input[type="range"]:disabled {
   height: 14px;
   transform: translateY(-50%);
   border-radius: var(--radius-pill);
-  background: rgb(var(--c-secondary) / 0.5);
+  background: rgb(var(--c-secondary) / 0.65);
   opacity: 0;
   pointer-events: none;
 }
@@ -2636,7 +2727,25 @@ input[type="range"]:disabled {
 .cm-md-table-resize-handle:hover::after,
 .cm-md-table-resize-handle[data-resizing]::after {
   background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-muted);
   opacity: 1;
+}
+@media (forced-colors: none) {
+  @scope (html:not([data-decoration="off"])) {
+    .cm-md-table-render .cm-md-table-grip {
+      border-radius: var(--radius-chip);
+      background-image: var(--paper-light);
+      box-shadow: var(--paper-edge), 0 1px 2px var(--contact);
+    }
+    .cm-md-table-render .cm-md-table-grip:not(:hover, :active) {
+      color: rgb(var(--c-secondary));
+      background-color: var(--raised-bg);
+    }
+    .cm-md-table-resize-handle:not(:hover, [data-resizing])::after {
+      background: var(--brass);
+      box-shadow: 0 0 0 1px var(--thread);
+    }
+  }
 }
 .cm-md-table-resizing :is(th, td, textarea) {
   cursor: col-resize;
@@ -2818,6 +2927,7 @@ input[type="range"]:disabled {
 /* React Flow's own resize-control rules load after this file and match at the
    same specificity, so target the base class too. */
 .canvas-flow .react-flow__resize-control.canvas-resizer-line {
+  z-index: 1;
   border-color: transparent;
 }
 /* Widen the invisible hit band so the edges are easy to grab. */
@@ -2829,48 +2939,67 @@ input[type="range"]:disabled {
 .canvas-flow .react-flow__resize-control.canvas-resizer-line.bottom {
   height: 8px;
 }
-.canvas-flow .react-flow__resize-control.canvas-resizer-handle {
-  width: 8px;
-  height: 8px;
-  border-radius: 9999px;
-  border: 1.5px solid rgb(var(--c-surface));
-  background-color: var(--canvas-node-highlight, var(--accent));
-  box-shadow: 0 1px 3px rgb(var(--c-overlay) / 0.25);
-  transition: transform var(--dur-fast) var(--ease-out);
-}
-.canvas-flow .react-flow__resize-control.canvas-resizer-handle:hover {
-  transform: scale(1.25);
-}
-.canvas-flow .react-flow__selection {
-  background: rgb(var(--accent-rgb) / 0.08);
-  border: 1px solid var(--accent);
-}
-.canvas-flow .react-flow__nodesselection-rect {
-  background: rgb(var(--accent-rgb) / 0.06);
-  border: 1px dashed var(--accent);
-}
+/* Square grips resize, round sockets connect. Do not transform the grip:
+   React Flow adjusts its scale and centre as the viewport zooms. */
+.canvas-flow .react-flow__resize-control.canvas-resizer-handle,
 .canvas-flow .canvas-handle {
-  width: 9px;
-  height: 9px;
+  z-index: 2;
+  width: 11px;
+  height: 11px;
   min-width: 0;
   min-height: 0;
-  border: 1px solid var(--accent);
-  border-radius: 9999px;
-  background: rgb(var(--c-surface));
+  border: 2px solid var(--accent);
+  background-color: var(--raised-bg);
+  transition: opacity var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.canvas-flow .react-flow__resize-control.canvas-resizer-handle {
+  border-radius: 3px;
+}
+.canvas-flow .canvas-handle {
+  border-radius: var(--radius-pill);
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.canvas-flow .canvas-handle::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+@media (forced-colors: none) {
+  html:not([data-decoration="off"]) .canvas-flow :is(.canvas-resizer-handle, .canvas-handle) {
+    background-image: var(--paper-light);
+    box-shadow: var(--paper-edge), 0 1px 2px var(--contact);
+  }
+  html:not([data-decoration="off"]) .canvas-flow .canvas-handle {
+    background-image: var(--stud);
+  }
+}
+.canvas-flow .react-flow__resize-control.canvas-resizer-handle:is(:hover, :active),
+.canvas-flow .react-flow__node .canvas-handle:hover {
+  box-shadow: 0 0 0 4px var(--accent-muted);
+}
+.canvas-flow .react-flow__selection,
+.canvas-flow .react-flow__nodesselection-rect {
+  background: rgb(var(--accent-rgb) / .07);
+  border: 1px solid var(--accent);
+  box-shadow: inset 0 0 0 3px var(--accent-muted);
+}
+.canvas-flow .react-flow__nodesselection-rect {
+  border-style: dashed;
+}
+/* Read-only previews still need measurable handles to route their edges. */
+.embed-visual-frame .canvas-handle {
+  opacity: 0;
 }
 .canvas-flow .react-flow__node.dragging {
   cursor: grabbing;
   filter: drop-shadow(0 5px 8px rgb(var(--c-overlay) / 0.16));
 }
-.canvas-flow .canvas-handle.connectingfrom,
-.canvas-flow .canvas-handle.connectingto {
+.canvas-flow .react-flow__node .canvas-handle:is(.connectingfrom, .connectingto) {
   opacity: 1;
   background: var(--accent);
   box-shadow: 0 0 0 5px rgb(var(--accent-rgb) / 0.2);
 }
-.canvas-flow .canvas-handle.connectingto:not(.valid) {
+.canvas-flow .react-flow__node .canvas-handle.connectingto:not(.valid) {
   background: rgb(var(--danger));
   border-color: rgb(var(--danger));
   box-shadow: 0 0 0 5px rgb(var(--danger) / 0.16);

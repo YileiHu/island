@@ -44,7 +44,7 @@ export function useObjectController(source: {
   const { t } = useT();
   const toast = useToast();
   const [relations, showRelations] = useState<ObjectTarget | null>(null);
-  const [media, showMedia] = useState<{ items: MediaRef[]; index: number } | null>(null);
+  const [media, showMedia] = useState<{ items: { ref: MediaRef; alt?: string }[]; index: number } | null>(null);
   const [locateMedia, setLocateMedia] = useState<MediaRef | null>(null);
   const relationScope = JSON.stringify([epoch, files.pdf.repoPath, state.diaryVaultPath,
     files.vaults.map(v => v.path)]);
@@ -132,7 +132,7 @@ export function useObjectController(source: {
       if (entry.hint) {
         tab = fileTab({ ...entry.hint, ref: entry.ref, title: entry.title });
       } else if (entry.ref.kind === "media") {
-        showMedia({ items: [entry.ref], index: 0 });
+        showMedia({ items: [{ ref: entry.ref }], index: 0 });
         return;
       } else {
         // Resolve again by UID at dispatch, never by a captured task or season ID.

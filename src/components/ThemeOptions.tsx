@@ -1,4 +1,4 @@
-import { memo, useState, type CSSProperties, type KeyboardEvent, type Ref } from "react";
+import { memo, useState, type CSSProperties, type Ref } from "react";
 import { Check, Lock, Moon, Sun, SunMoon } from "lucide-react";
 import { useT } from "../i18n";
 import { themeAccentFill } from "../lib/themePreview";
@@ -6,7 +6,7 @@ import type { ColorMode } from "../shared/settings";
 import { resolveAppearance, themes } from "../shared/themes";
 import { useTheme } from "../theme/ThemeProvider";
 import Badge from "./Badge";
-import { navigateMenu } from "./DropdownMenu";
+import { navigateGrid } from "../lib/navigateGrid";
 import IslandHorizon, { IslandBeacon } from "./IslandHorizon";
 import SegmentedToggle, { type SegmentedOption } from "./SegmentedToggle";
 import SelectButton from "./SelectButton";
@@ -91,7 +91,7 @@ const ColorModes = memo(function ColorModes() {
   return (
     <div ref={measure} className={styles.drive} role="group"
       aria-label={t["settings.colorMode"]} aria-description={pinned ? hint : t["settings.colorModeDesc"]}
-      onKeyDown={compact ? undefined : event => moveOption(event, 1)}>
+      onKeyDown={compact ? undefined : event => navigateGrid(event, 1)}>
       {pinned && (
         <Badge variant="outline" title={hint}>
           <Lock size={10} aria-hidden />
@@ -109,23 +109,6 @@ const ColorModes = memo(function ColorModes() {
   );
 });
 
-function moveOption(event: KeyboardEvent<HTMLDivElement>, verticalStep?: number) {
-  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-  if (event.key === "Home" || event.key === "End") return navigateMenu(event);
-  if (!event.key.startsWith("Arrow")) return;
-  const grid = event.currentTarget;
-  const buttons = Array.from(grid.querySelectorAll("button"));
-  const index = buttons.indexOf(event.target as HTMLButtonElement);
-  if (index < 0) return;
-  // Read the actual row length so split panes and the dialog use the same keys.
-  const columns = verticalStep ?? getComputedStyle(grid).gridTemplateColumns.split(" ").length;
-  const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key];
-  if (!delta) return;
-  event.preventDefault();
-  event.stopPropagation();
-  buttons[index + delta]?.focus();
-}
-
 export default function ThemeOptions({ selectedRef }: { selectedRef?: Ref<HTMLButtonElement> }) {
   const { t, lang } = useT();
   const { themeId, setTheme } = useTheme();
@@ -139,7 +122,7 @@ export default function ThemeOptions({ selectedRef }: { selectedRef?: Ref<HTMLBu
         <ColorModes />
         <div className={styles.hinges} aria-hidden />
         <div className={styles.tray} role="group" aria-label={t["settings.themeGrid"]}
-          aria-description={t["settings.appearanceDesc"]} onKeyDown={moveOption}>
+          aria-description={t["settings.appearanceDesc"]} onKeyDown={navigateGrid}>
           {themes.map(theme => {
             const active = themeId === theme.id;
             const onlyMode = theme.modes.length === 1 ? theme.modes[0] : null;

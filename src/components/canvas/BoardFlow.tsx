@@ -281,7 +281,7 @@ function FlowInner({
         node,
         editing: node.id === editingId,
         onPreviewText,
-        resizable: node.kind !== "object" && selectedIds.size === 1 && selectedIds.has(node.id) && node.id !== editingId,
+        resizable: selectedIds.size === 1 && selectedIds.has(node.id) && node.id !== editingId,
         placeholder,
         onOpenNotes: () => handlers.current.onOpenNotes(node.id),
         onStartEdit: () => handlers.current.onStartEdit(node.id),
@@ -324,13 +324,15 @@ function FlowInner({
   const [nodes, setNodes] = useState<CanvasFlowNode[]>(baseNodes);
   const visibleNodes = useMemo(() => {
     if (!preview) return nodes;
-    const size = { width: preview.width, height: preview.height };
+    // A caption sits outside the node. Keep the live image size and the
+    // object's intrinsic width, even if its preview finishes loading mid-edit.
+    const size = preview.kind === "text" ? { width: preview.width, height: preview.height } : undefined;
     return nodes.map(node => {
       if (node.type !== "board" || node.id !== preview.id) return node;
       return {
         ...node,
-        style: size,
-        measured: size,
+        style: size ?? node.style,
+        measured: size ?? node.measured,
         data: node.data.editing ? node.data : { ...node.data, node: preview },
       };
     });
@@ -363,7 +365,7 @@ function FlowInner({
     const sizes = new Map<string, ElementSize>();
     let next: Set<string> | null = null;
     for (const change of changes) {
-      if (change.type === "dimensions" && change.dimensions && !change.resizing) {
+      if (change.type === "dimensions" && change.dimensions && change.resizing === undefined) {
         const { width, height } = change.dimensions;
         if (width > 0 && height > 0) sizes.set(change.id, { width, height });
       }

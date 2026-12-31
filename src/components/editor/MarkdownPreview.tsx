@@ -11,7 +11,6 @@ import FrontmatterCard from "./FrontmatterCard";
 import { useSettings } from "../../lib/settings";
 import { useT } from "../../i18n";
 import Button from "../Button";
-import type { ViewerImage } from "../ImageViewer";
 
 interface Props {
   onMounted?: () => void | (() => void);
@@ -21,7 +20,7 @@ interface Props {
   onToggleTask: (taskIndex: number) => void;
   onResolveRelativeLink: (href: string) => void;
   onOpenLink: (url: string) => void;
-  onOpenImage?: (image: ViewerImage, images: ViewerImage[], index: number) => void;
+  onOpenImage?: (image: HTMLImageElement) => void;
   scrollRef?: RefObject<HTMLDivElement | null>;
   outlinePosition: RefObject<number>;
   preparingEdit?: boolean;
@@ -186,8 +185,7 @@ export default function MarkdownPreview({ onMounted, content, assetContext, fold
       onOpenLink: (target) => actionsRef.current.onOpenLink(target),
       onResolveRelativeLink: (href) => actionsRef.current.onResolveRelativeLink(href),
       onToggleTask: (index) => actionsRef.current.onToggleTask(index),
-      onOpenImage: (image, images, index) =>
-        actionsRef.current.onOpenImage?.(image, images, index),
+      onOpenImage: image => actionsRef.current.onOpenImage?.(image),
     });
   }, [html]);
 

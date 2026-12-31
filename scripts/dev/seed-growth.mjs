@@ -43,16 +43,7 @@ const UPDATE_EXISTING = process.argv.includes("--update");
 
 // Default domains the app seeds on first open; missing ones are created here so
 // the script also works against a partially initialised profile.
-const DOMAINS = [
-  { name: "认知", weight: 0.15 },
-  { name: "情绪", weight: 0.1 },
-  { name: "表达", weight: 0.1 },
-  { name: "人际", weight: 0.1 },
-  { name: "执行", weight: 0.15 },
-  { name: "体能", weight: 0.1 },
-  { name: "生活", weight: 0.1 },
-  { name: "专业", weight: 0.2 },
-];
+const DOMAINS = ["认知", "情绪", "表达", "人际", "执行", "体能", "生活", "专业"];
 
 // `evidenceDefinition` is the observable behaviour standard ("what counts as
 // evidence").
@@ -470,7 +461,7 @@ const CAPABILITIES = {
 const findDomain = db.prepare("SELECT id FROM growth_domains WHERE name = ?");
 const nextDomainSort = db.prepare("SELECT COALESCE(MAX(sort_order) + 1, 0) AS next FROM growth_domains");
 const insertDomain = db.prepare(
-  "INSERT INTO growth_domains (name, weight, theme, sort_order) VALUES (?, ?, 'violet', ?)",
+  "INSERT INTO growth_domains (name, theme, sort_order) VALUES (?, 'violet', ?)",
 );
 const findCapability = db.prepare(
   "SELECT id, level, target_level FROM growth_capabilities WHERE domain_id = ? AND name = ?",
@@ -557,12 +548,12 @@ const summary = [];
 
 db.transaction(() => {
   for (const domain of DOMAINS) {
-    let domainId = findDomain.get(domain.name)?.id;
+    let domainId = findDomain.get(domain)?.id;
     if (domainId === undefined) {
-      domainId = insertDomain.run(domain.name, domain.weight, nextDomainSort.get().next)
+      domainId = insertDomain.run(domain, nextDomainSort.get().next)
         .lastInsertRowid;
     }
-    const entries = CAPABILITIES[domain.name] ?? [];
+    const entries = CAPABILITIES[domain] ?? [];
     let added = 0;
     for (const [index, cap] of entries.entries()) {
       const existing = findCapability.get(domainId, cap.name);
@@ -605,7 +596,7 @@ db.transaction(() => {
         evidenceAdded += 1;
       }
     }
-    summary.push(`${domain.name}: +${added}/${entries.length}`);
+    summary.push(`${domain}: +${added}/${entries.length}`);
   }
 })();
 

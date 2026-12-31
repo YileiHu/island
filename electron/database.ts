@@ -1,5 +1,6 @@
 import type { ManagedSettings } from "./managedSettings";
 import { growthMarkdown, growthText } from "../src/shared/growthText";
+import { MAX_ARTIFACT_IMAGES } from "../src/shared/growthMedia";
 import Database from "better-sqlite3";
 import { createHash, randomUUID } from "node:crypto";
 import { challengeSeasonPoints, SEASON_POINTS, SEASON_RANKS, seasonRankKey, seasonRankTotal } from "../src/shared/seasonRank";
@@ -28,6 +29,7 @@ import type {
   GrowthChronicleEntryInput,
   GrowthCoverTransform,
   GrowthDomain,
+  GrowthDomainPatch,
   GrowthEvidence,
   GrowthEvidenceInput,
   GrowthEvidenceKind,
@@ -653,11 +655,9 @@ const GROWTH_EVIDENCE_KINDS: GrowthEvidenceKind[] = ["artifact", "feedback", "me
 interface GrowthDomainRow {
   id: number;
   name: string;
-  weight: number;
   theme: string;
   sort_order: number;
-  created_at: string;
-  capability_count?: number;
+  capability_count: number;
 }
 
 interface GrowthCapabilityRow {
@@ -700,10 +700,9 @@ function toGrowthDomain(row: GrowthDomainRow): GrowthDomain {
   return {
     id: row.id,
     name: row.name,
-    weight: row.weight,
     theme: row.theme,
     sortOrder: row.sort_order,
-    capabilityCount: row.capability_count ?? 0,
+    capabilityCount: row.capability_count,
   };
 }
 
@@ -936,6 +935,13 @@ function toGrowthChronicleEntry(row: GrowthChronicleEntryRow): GrowthChronicleEn
   };
 }
 
+// Schema 7 retains growth_domains.weight for compatibility with existing roots.
+const GROWTH_DOMAIN_SELECT = `
+  SELECT d.id, d.name, d.theme, d.sort_order,
+    (SELECT COUNT(*) FROM growth_capabilities c WHERE c.domain_id = d.id) AS capability_count
+  FROM growth_domains d
+`;
+
 const GROWTH_CAPABILITY_SELECT = `
   SELECT c.*,
     (SELECT COUNT(*) FROM growth_evidence e WHERE e.capability_id = c.id) AS evidence_count
@@ -976,13 +982,7 @@ export function growthTodayKey(): string {
 }
 
 function getGrowthDomainOrThrow(id: number): GrowthDomain {
-  const row = db.prepare(`
-    SELECT d.*,
-      (SELECT COUNT(*) FROM growth_capabilities c
-        WHERE c.domain_id = d.id) AS capability_count
-    FROM growth_domains d
-    WHERE d.id = ?
-  `).get(id) as GrowthDomainRow | undefined;
+  const row = db.prepare(`${GROWTH_DOMAIN_SELECT} WHERE d.id = ?`).get(id) as GrowthDomainRow | undefined;
   if (!row) throw new Error(`Growth domain not found: ${id}`);
   return toGrowthDomain(row);
 }
@@ -1017,10 +1017,7 @@ function getGrowthSnapshotOrThrow(id: number): GrowthSnapshot {
 
 export function getGrowthState(): GrowthState {
   const domainRows = db.prepare(`
-    SELECT d.*,
-      (SELECT COUNT(*) FROM growth_capabilities c
-        WHERE c.domain_id = d.id) AS capability_count
-    FROM growth_domains d
+    ${GROWTH_DOMAIN_SELECT}
     ORDER BY d.sort_order ASC, d.id ASC
   `).all() as GrowthDomainRow[];
   const capabilityRows = db.prepare(`
@@ -1058,41 +1055,23 @@ export function getGrowthState(): GrowthState {
   };
 }
 
-export function createGrowthDomain(name: string, weight: number, theme?: string): GrowthDomain {
+export function createGrowthDomain(name: string, theme?: string): GrowthDomain {
   const clean = normalizeGrowthName(name);
-  const raw = Number(weight);
-  const safeWeight = Number.isFinite(raw) ? Math.min(1, Math.max(0.01, raw)) : 0.15;
   const next = db.prepare(
     "SELECT COALESCE(MAX(sort_order) + 1, 0) AS next FROM growth_domains",
   ).get() as { next: number };
   const id = db.prepare(
-    "INSERT INTO growth_domains (name, weight, theme, sort_order) VALUES (?, ?, ?, ?)",
-  ).run(clean, safeWeight, normalizeGrowthTheme(theme), next.next).lastInsertRowid as number;
+    "INSERT INTO growth_domains (name, theme, sort_order) VALUES (?, ?, ?)",
+  ).run(clean, normalizeGrowthTheme(theme), next.next).lastInsertRowid as number;
   return getGrowthDomainOrThrow(id);
 }
 
-export function updateGrowthDomain(
-  id: number,
-  patch: { name?: string; weight?: number; theme?: string },
-): GrowthDomain {
+export function updateGrowthDomain(id: number, patch: GrowthDomainPatch): GrowthDomain {
   const domainId = assertGrowthId(id, "domain id");
-  const current = db.prepare("SELECT * FROM growth_domains WHERE id = ?").get(domainId) as
-    GrowthDomainRow | undefined;
-  if (!current) throw new Error(`Growth domain not found: ${domainId}`);
+  const current = getGrowthDomainOrThrow(domainId);
   const name = patch.name !== undefined ? normalizeGrowthName(patch.name) : current.name;
-  let weight = current.weight;
-  if (patch.weight !== undefined) {
-    const raw = Number(patch.weight);
-    if (!Number.isFinite(raw)) throw new Error(`Invalid growth weight: ${String(patch.weight)}`);
-    weight = Math.min(1, Math.max(0.01, raw));
-  }
   const theme = patch.theme !== undefined ? normalizeGrowthTheme(patch.theme) : current.theme;
-  db.prepare("UPDATE growth_domains SET name = ?, weight = ?, theme = ? WHERE id = ?").run(
-    name,
-    weight,
-    theme,
-    domainId,
-  );
+  db.prepare("UPDATE growth_domains SET name = ?, theme = ? WHERE id = ?").run(name, theme, domainId);
   return getGrowthDomainOrThrow(domainId);
 }
 
@@ -1491,16 +1470,14 @@ function normalizeGrowthCover(value: unknown): string {
   return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) && !name.includes("..") ? name : "";
 }
 
-const MAX_GROWTH_ARTIFACT_IMAGES = 6;
-
-/** Gallery order is the user's order; dedupe and cap before persisting. */
+/** Preserve gallery order and reject overflow without silently dropping images. */
 function normalizeGrowthArtifactImages(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const result: string[] = [];
   for (const item of value) {
     const name = normalizeGrowthCover(item);
     if (name && !result.includes(name)) result.push(name);
-    if (result.length >= MAX_GROWTH_ARTIFACT_IMAGES) break;
+    if (result.length > MAX_ARTIFACT_IMAGES) throw new Error("TOO_MANY_ARTIFACT_IMAGES");
   }
   return result;
 }
@@ -1514,7 +1491,8 @@ function resolveArtifactGallery(
   let cover = normalizeGrowthCover(coverRaw);
   if (cover && !images.includes(cover)) images.unshift(cover);
   if (!cover) cover = images[0] ?? "";
-  return { images: images.slice(0, MAX_GROWTH_ARTIFACT_IMAGES), cover };
+  if (images.length > MAX_ARTIFACT_IMAGES) throw new Error("TOO_MANY_ARTIFACT_IMAGES");
+  return { images, cover };
 }
 
 function clampUnit(value: number, fallback: number): number {

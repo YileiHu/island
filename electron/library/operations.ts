@@ -145,12 +145,14 @@ export function list(c:Catalog,q:CatalogQuery):CatalogPage {
   })();
 }
 
+export const MAX_COMMAND_TARGETS = 5000;
+
 export async function command(c:Catalog,input:CatalogCommand):Promise<CatalogResult> {
   try {
     const {action,node,parent,name,order,targets,operationId,repoId}=input;
     const db=c.db;
     if(input.datasetId!==c.root.datasetId || typeof operationId!=="string" || !/^[a-f0-9-]{36}$/i.test(operationId)
-      || !Array.isArray(targets) || targets.length>5000 || new Set(targets.map(x=>x.id)).size!==targets.length) throw Error("denied");
+      || !Array.isArray(targets) || targets.length>MAX_COMMAND_TARGETS || new Set(targets.map(x=>x.id)).size!==targets.length) throw Error("denied");
     const token=fingerprint(input);
     const replay=()=>{
       const receipt=db.prepare("SELECT source,input_fingerprint signature,result_code result FROM library_operations WHERE operation_id=?")
@@ -163,7 +165,7 @@ export async function command(c:Catalog,input:CatalogCommand):Promise<CatalogRes
     if(previous) return previous;
     const r=c.repo(repoId);
     if(!matchesSession(c.session,input.session) || !c.ready(r)) throw Error("denied");
-    if(r.kind==="pdf" && c.importing && ["removeMissing","relink","acceptReplacement"].includes(action))throw Error("incomplete");
+    if(c.importing(r) && ["removeMissing","relink","acceptReplacement"].includes(action))throw Error("incomplete");
     const lookup=db.prepare(bindings+" AND f.resource_id=?");
     const read=(id:string)=>lookup.get(repoId,id) as Binding|undefined;
     const ticket=tickets.get(input.ticket??"");
@@ -176,7 +178,7 @@ export async function command(c:Catalog,input:CatalogCommand):Promise<CatalogRes
       if(evidence(r,b)!==ticket.stamp)throw Error("stale");
       ({sha:proof,content}=await readResource(publicFile(r,b.relative),r.kind));
     }
-    if(c.repo(repoId)!==r || !c.ready(r) || (r.kind==="pdf" && c.importing && proof)) throw Error("incomplete");
+    if(c.repo(repoId)!==r || !c.ready(r) || (c.importing(r) && proof)) throw Error("incomplete");
     let committed=false;
     const result=db.transaction(():CatalogResult=>{
       const again=replay();

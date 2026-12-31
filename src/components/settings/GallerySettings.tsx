@@ -95,7 +95,7 @@ export function useGallerySettings(visible: boolean) {
       )}
     </>}
     {dialog === "switch" && session && <Modal open size="md" icon={ArrowLeftRight} title={t["gallery.switch"]}
-      scrollFade={false} closeOnBackdrop={!pending} closeOnEscape={!pending}
+      scrollIndicator="none" closeOnBackdrop={!pending} closeOnEscape={!pending}
       onClose={() => { if (!pending) setDialog(undefined); }}
       footer={<>
         <Button variant="secondary" size="sm" disabled={!!pending} aria-busy={pending === "switchCreate"}

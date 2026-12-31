@@ -1,15 +1,22 @@
-import { MessageSquareText } from "lucide-react";
+import { ImageOff, MessageSquareText } from "lucide-react";
 import Button from "../../Button";
+import { Textarea } from "../../Input";
 import { ObjectCard } from "../../ObjectReferences";
+import desk from "../../Desk.module.css";
+import styles from "../CanvasSurface.module.css";
 import { whiteboardsRoot } from "../../../lib/api";
 import { vaultFileUrl } from "../../editor/assetUrl";
 import { useT } from "../../../i18n";
 import { canvasLabelClass, canvasTintBackground } from "../canvasLabel";
 import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
-import { Handle, NodeResizer, Position, type Node, type NodeProps } from "@xyflow/react";
+import { Handle, NodeResizer, Position, useNodeId, useStore, type Node, type NodeProps } from "@xyflow/react";
 import {
+  MAX_GROUP_HEIGHT,
+  MAX_GROUP_WIDTH,
   MAX_NODE_HEIGHT,
   MAX_NODE_WIDTH,
+  MIN_GROUP_HEIGHT,
+  MIN_GROUP_WIDTH,
   MIN_NODE_HEIGHT,
   MIN_NODE_WIDTH,
   type CanvasNode,
@@ -39,17 +46,53 @@ export interface BoardNodeData extends Record<string, unknown> {
 
 export type BoardFlowNode = Node<BoardNodeData, "board">;
 
-// Saved object bounds are only a geometry cache. Let React Flow measure the
-// actual note embed at layout scale, independent of the viewport transform.
+// Object bounds cache the measured preview until the user sizes a photo.
 export function boardNodeDimensions(node: CanvasNode) {
   const measured = { width: node.width, height: node.height };
-  return { measured, style: node.kind === "object" ? { width: "max-content" } : measured };
+  return { measured, style: node.kind === "object" && !node.photoSized ? { width: "max-content" } : measured };
 }
 
-function BoardNode({ data, selected, dragging }: NodeProps<BoardFlowNode>) {
+export function BoardResizer({ kind, onResizeEnd }: {
+  kind: CanvasNode["kind"] | "frame";
+  onResizeEnd: BoardNodeData["onResizeEnd"];
+}) {
+  const frame = kind === "frame";
+  const id = useNodeId();
+  const size = useStore(state => {
+    const node = id && state.nodeLookup.get(id);
+    return node && node.resizing ? node.measured : null;
+  });
+  return <>
+    <NodeResizer
+      keepAspectRatio={kind === "image"}
+      minWidth={frame ? MIN_GROUP_WIDTH : MIN_NODE_WIDTH}
+      minHeight={frame ? MIN_GROUP_HEIGHT : MIN_NODE_HEIGHT}
+      maxWidth={frame ? MAX_GROUP_WIDTH : MAX_NODE_WIDTH}
+      maxHeight={frame ? MAX_GROUP_HEIGHT : MAX_NODE_HEIGHT}
+      lineClassName="canvas-resizer-line"
+      handleClassName="canvas-resizer-handle"
+      onResizeEnd={(_event, { x, y, width, height }) => onResizeEnd({
+        x: Math.round(x), y: Math.round(y),
+        width: Math.round(width), height: Math.round(height),
+      })}
+    />
+    {size?.width && size.height ? <span className="md-embed-size-badge" aria-hidden>
+      {Math.round(size.width)} × {Math.round(size.height)}
+    </span> : null}
+  </>;
+}
+
+function BoardNode({ data, selected, id }: NodeProps<BoardFlowNode>) {
   const { node } = data;
   const { t } = useT();
   const [failed, setFailed] = useState("");
+  const [photoReady, setPhotoReady] = useState(false);
+  const photo = node.kind === "object" && photoReady;
+  const dragWidth = useStore(state => {
+    const live = photo && state.nodeLookup.get(id);
+    return live && live.resizing ? live.measured.width : undefined;
+  });
+  const fixedPhoto = node.kind === "object" && (node.photoSized || dragWidth != null);
   const displayText = node.kind === "text" ? node.text : "";
   const [draft, setDraft] = useState(displayText);
   const cancelledRef = useRef(false);
@@ -61,34 +104,12 @@ function BoardNode({ data, selected, dragging }: NodeProps<BoardFlowNode>) {
     }
   }, [data.editing, displayText]);
 
-  const commit = () => {
-    data.onCommitText(draft);
-  };
-
   const editing = data.editing;
   const notes = node.notes.trim();
   const showNotes = Boolean(notes && data.onOpenNotes && !editing);
   // Image color belongs only to the caption.
-  const selectionColor = node.kind === "image" ? undefined : node.color;
-  const highlight = selectionColor || "var(--accent)";
-  const highlightRing = selectionColor
-    ? `color-mix(in srgb, ${selectionColor} 22%, transparent)`
-    : "var(--accent-muted)";
-  const borderColor = selected || editing
-    ? highlight
-    : selectionColor
-      ? `color-mix(in srgb, ${selectionColor} 52%, transparent)`
-      : "rgb(var(--c-strong) / 0.55)";
   const background = canvasTintBackground(node.color);
-  const shadow = dragging
-    ? "0 12px 28px rgb(var(--c-overlay) / 0.22)"
-    : "0 2px 5px rgb(var(--c-overlay) / 0.09)";
-  const imageSelected = node.kind === "image" && selected;
-  const boxShadow = imageSelected
-    ? `0 0 0 2px ${highlight}, 0 0 0 4px ${highlightRing}`
-    : selected || editing
-      ? `0 0 0 1px ${highlight}, 0 0 0 ${editing ? 5 : 4}px ${highlightRing}, ${shadow}`
-      : shadow;
+  const tint = node.kind === "image" ? undefined : node.color || undefined;
   const textStyle: CSSProperties = {
     textAlign: node.kind === "text" ? node.align : undefined,
     ...(node.kind === "text" ? cardTypography(node) : {}),
@@ -101,71 +122,52 @@ function BoardNode({ data, selected, dragging }: NodeProps<BoardFlowNode>) {
 
   return (
     <div
-      className="group relative w-full h-full"
-      style={{ "--canvas-node-highlight": highlight } as CSSProperties}
+      className={`${styles.item} relative h-full w-full ${node.kind === "image" ? "rounded-control" : "rounded-card"}`}
+      data-selected={selected || editing || undefined}
+      data-canvas-card={node.kind}
+      style={{ "--canvas-node-highlight": tint } as CSSProperties}
       onDoubleClick={(event) => {
         event.stopPropagation();
         if (!editing) data.onStartEdit();
       }}
       onClick={(event) => {
-        if (event.altKey && node.kind === "object") {
+        if (event.altKey && node.kind !== "text") {
           event.stopPropagation();
           event.preventDefault();
           data.onOpenTarget();
         }
       }}
     >
-      <NodeResizer
-        isVisible={data.resizable}
-        keepAspectRatio={node.kind === "image"}
-        handleStyle={imageSelected ? { boxShadow: "none", zIndex: 1 } : undefined}
-        minWidth={MIN_NODE_WIDTH}
-        minHeight={MIN_NODE_HEIGHT}
-        maxWidth={MAX_NODE_WIDTH}
-        maxHeight={MAX_NODE_HEIGHT}
-        lineClassName="canvas-resizer-line"
-        handleClassName="canvas-resizer-handle"
-        onResizeEnd={(_event, params) => {
-          data.onResizeEnd({
-            x: Math.round(params.x),
-            y: Math.round(params.y),
-            width: Math.round(params.width),
-            height: Math.round(params.height),
-          });
-        }}
-      />
+      {data.resizable && (node.kind !== "object" || photo) &&
+        <BoardResizer kind={photo ? "image" : node.kind} onResizeEnd={data.onResizeEnd} />}
       {node.kind === "object" ? (
-        <div
-          className="pointer-events-none w-max select-none rounded-card transition-shadow"
-          style={{
-            backgroundColor: background,
-            boxShadow: selected || dragging ? boxShadow : node.color ? `0 0 0 1px ${borderColor}` : undefined,
-          }}
-        >
-          <ObjectCard uri={node.target.uri} />
+        <div className={`pointer-events-none select-none ${fixedPhoto ? "size-full overflow-hidden" : "w-max"}`}>
+          <ObjectCard uri={node.target.uri} onPhotoReady={setPhotoReady}
+            photoWidth={fixedPhoto ? dragWidth ?? node.width : undefined} />
         </div>
+      ) : node.kind === "image" ? (
+        failed === node.src ? (
+          <span className="flex items-center gap-1 text-caption text-muted">
+            <ImageOff size={14} aria-hidden />{t["embed.imageFailed"]}
+          </span>
+        ) : (
+          <img src={vaultFileUrl(whiteboardsRoot, node.src, whiteboardsRoot)} alt={node.caption}
+            className="pointer-events-none h-auto w-full select-none" draggable={false} loading="lazy"
+            onLoad={({ currentTarget: img }) => {
+              // Minimum node dimensions can leave room above or beside the photo.
+              // Fit the element itself so the rounded edge stays on the pixels.
+              if (img.naturalHeight) img.style.width = `${100 * img.naturalWidth / img.naturalHeight}cqh`;
+            }}
+            onError={() => setFailed(node.src)} />
+        )
       ) : <div
-        data-canvas-card={node.kind}
-        className={`w-full h-full rounded-card transition-shadow ${node.kind === "image" ? "overflow-hidden" : "border bg-surface px-3 py-2"}`}
-        style={{
-          borderColor,
-          backgroundColor: node.kind === "image" ? "transparent" : background,
-          boxShadow: node.kind === "image" && !selected ? undefined : boxShadow,
-        }}
+        className={`${desk.stock} ${styles.sheet} relative flex h-full w-full rounded-card border px-3 py-2 ${verticalClass}`}
+        style={{ backgroundColor: background }}
       >
-        {node.kind !== "text" ? (
-          <div className="pointer-events-none flex h-full flex-col items-center justify-center select-none">
-            {failed === node.src ? (
-              <span className="text-caption text-muted">{t["embed.imageFailed"]}</span>
-            ) : (
-              <img src={vaultFileUrl(whiteboardsRoot, node.src, whiteboardsRoot)} alt={node.caption}
-                className="min-h-0 w-full flex-1 object-contain" draggable={false} loading="lazy"
-                onError={() => setFailed(node.src)} />
-            )}
-          </div>
-        ) : editing ? (
-          <textarea
+        {editing ? (
+          <Textarea
             autoFocus
+            aria-label={t["canvas.editText"]}
             value={draft}
             onChange={(event) => {
               setDraft(event.target.value);
@@ -176,11 +178,11 @@ function BoardNode({ data, selected, dragging }: NodeProps<BoardFlowNode>) {
                 cancelledRef.current = false;
                 return;
               }
-              commit();
+              data.onCommitText(draft);
             }}
             onKeyDown={(event) => {
               event.stopPropagation();
-              if (event.key === "Escape") {
+              if (event.key === "Escape" && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 cancelledRef.current = true;
                 data.onCancelEdit();
@@ -190,13 +192,13 @@ function BoardNode({ data, selected, dragging }: NodeProps<BoardFlowNode>) {
             onPointerDown={(event) => event.stopPropagation()}
             placeholder={data.placeholder}
             style={textStyle}
-            className="nodrag nowheel w-full h-full resize-none appearance-none border-0 bg-transparent p-0 text-primary caret-[var(--accent)] outline-none ring-0 focus:outline-none focus-visible:outline-none placeholder:text-faint"
+            className="nodrag nowheel max-h-full w-full min-w-0 resize-none text-primary caret-[var(--accent)] focus-visible:outline-none"
           />
         ) : (
           // Overflow scroll lives on the outer box; the inner flex grows with
           // the text so middle/bottom alignment never clips overflowing lines.
-          <div className="w-full h-full overflow-auto">
-            <div className={`flex gap-1.5 w-full min-w-0 min-h-full ${verticalClass}`}>
+          <div className="h-full w-full min-w-0 overflow-auto">
+            <div className={`flex min-h-full w-full min-w-0 ${verticalClass}`}>
               <span
                 style={textStyle}
                 className={`flex-1 min-w-0 break-words whitespace-pre-wrap ${displayText ? "text-primary" : "text-faint"}`}
@@ -214,10 +216,12 @@ function BoardNode({ data, selected, dragging }: NodeProps<BoardFlowNode>) {
 
       {node.kind !== "text" && node.caption.trim() && (
         <div
-          className={`pointer-events-none absolute left-1/2 top-full mt-2 w-max -translate-x-1/2 ${canvasLabelClass(selected)}`}
+          className={`absolute left-1/2 top-full mt-2 w-max max-w-full -translate-x-1/2 ${canvasLabelClass(selected)}`}
           style={{ backgroundColor: background }}
+          data-tooltip={node.caption}
+          data-tooltip-plain=""
         >
-          <span className="block max-w-40 truncate">{node.caption}</span>
+          <span className="line-clamp-2 max-w-sm whitespace-pre-wrap break-words text-center">{node.caption}</span>
         </div>
       )}
 
@@ -226,7 +230,7 @@ function BoardNode({ data, selected, dragging }: NodeProps<BoardFlowNode>) {
           type="button"
           variant="soft"
           size="icon-xs"
-          className="nodrag nopan !absolute right-1 top-1 z-10"
+          className="nodrag nopan !absolute bottom-full right-3 z-10 mb-1"
           title={notes}
           data-tooltip-plain=""
           aria-label={t["canvas.notes"]}

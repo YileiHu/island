@@ -29,7 +29,8 @@ import LibraryGroupActions, { useLibraryGroupHeading } from "./LibraryGroupActio
 import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import ConfirmDialog from "../ConfirmDialog";
 import RenameModal from "../RenameModal";
-import { ImportMenu, ImportTaskButton, libraryFileDrop, useImportItems } from "./LibraryImport";
+import { ImportMenu, ImportTaskButton, useImportItems } from "./LibraryImport";
+import { fileDrop } from "../../lib/fileDrop";
 import { useLibraryData, useRenamePdf } from "./LibraryDataProvider";
 import { useLibraryEntrance } from "./useLibraryEntrance";
 import { LibraryViewControls, useLayoutPreference } from "./LibraryViewControls";
@@ -85,7 +86,7 @@ export default function PdfLibraryContent({
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const gridScrollRef = useRef<HTMLDivElement>(null);
   const requested=cols.selected?.id;
-  const {imports,catalog}=useLibraryData();
+  const { imports: { pdf: imports }, catalog } = useLibraryData();
   const importItems = useImportItems();
   const source=pdf.repoPath ? catalog.source("pdf", pdf.repoPath) : undefined;
   const {run}=useCatalogActions(source);
@@ -327,7 +328,8 @@ export default function PdfLibraryContent({
   const renderHeader = (index: number) => {
     const { id, name, group, matching, key, folded } = visibleSections[index];
     const toggle=()=>setFolds(prev=>prev.includes(key)?prev.filter(k=>k!==key):[...prev,key]);
-    const target = group ? { id, name } : current ? { id: current, name: selectedCollection?.name ?? name } : undefined;
+    const target = group ? { id, name, parentName: selectedCollection?.name }
+      : current ? { id: current, name: selectedCollection?.name ?? name } : undefined;
     return <>
       {groupHeading(visibleSections[index], search ? undefined : toggle, target && {
         label: t["root.importPdfs"], disabled: imports.busy || !cols.loaded,
@@ -348,7 +350,7 @@ export default function PdfLibraryContent({
 
   return (
     <div ref={pane} data-library-list={cells && total > 0 ? "" : undefined} inert={switching} aria-busy={switching} className="relative h-full flex-1 min-w-0 flex flex-col overflow-hidden"
-      {...libraryFileDrop(switching || imports.busy || !cols.loaded, files => void imports.prepare("drop", selectedCollection ?? undefined, files))}>
+      {...fileDrop(switching || imports.busy || !cols.loaded, files => void imports.prepare("drop", selectedCollection ?? undefined, files))}>
       {cols.failed && <ItemRow title={t["maintenance.pdfFailed"]} meta={<DataIssueIndicator reason={cols.failure ?? "unreadable"} />}
         onPrimaryClick={cols.retry} tooltip={t["maintenance.retry"]} />}
       {issues.dialogs}

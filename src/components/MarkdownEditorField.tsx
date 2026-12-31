@@ -19,6 +19,7 @@ import { focusMarkdownField } from "./editor/blockActions";
 import type { MarkdownPoint } from "../lib/markdownCaret";
 import { standaloneMarkdown } from "./editor/blockState";
 import { buildExtensions } from "./editor/cmExtensions";
+import { embedLabelsFor } from "./embeds/EmbedCard";
 import { markdownFieldBindings } from "./editor/containers/bind";
 import { applyInsertContent, type InsertContent, type InsertDialogKind, type InsertKind } from "./editor/insertContent";
 
@@ -120,6 +121,7 @@ export default function MarkdownEditorField(props: Props) {
               else if (/^(https?:|mailto:)/i.test(url)) void window.desktop.openUrl(url);
             },
             renderInline: renderInlineStandaloneMarkdown,
+            embedLabels: () => embedLabelsFor(t),
             blockLabels: () => ({ codeLines: (count) => t["blockCode.lines"].replace("{count}", String(count)), tableLabels: t }),
             onSave: () => save(true),
           }, {

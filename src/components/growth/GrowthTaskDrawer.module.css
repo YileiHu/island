@@ -264,12 +264,12 @@
   /* Two paper index tabs disappear under the binding. Only the paper
      and print move vertically. The buttons stay put for focus and hit testing. */
   :global(html:not([data-decoration="off"])) .views {
-    --stroke-default: transparent;
     --radius-pill: 0 0 3px 3px;
     column-gap: 6px;
-    border-color: transparent;
-    background: transparent;
-    box-shadow: none;
+  }
+
+  :global(html:not([data-decoration="off"])) .views > :global(.field-inset) {
+    display: none;
   }
 
   :global(html:not([data-decoration="off"])) .views > button {

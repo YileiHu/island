@@ -13,6 +13,74 @@
 .prompt [data-empty-state] { padding-inline: 0; }
 .prompt .sketch { background-color: transparent; }
 
+/* Keep selection outside the paper, independent of the user's colour
+   and of the measured bounds used for routing and group membership. */
+.item[data-selected]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  outline: 2px solid var(--accent);
+  box-shadow: 0 0 0 5px var(--accent-muted);
+}
+
+.item[data-canvas-card="image"] {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.item[data-canvas-card="object"]:has(:global(.md-embed-card-media) > img) {
+  border-radius: var(--radius-control);
+}
+.item[data-canvas-card="object"]:not(:has(:global(.md-embed-card-media) > img)) {
+  box-shadow: 0 0 0 2px var(--canvas-node-highlight, transparent);
+  &[data-selected]::after { outline-offset: 2px; }
+}
+
+.sheet {
+  --paper-dye: var(--canvas-node-highlight, var(--accent-2));
+  --fiber: .32;
+  border-color: color-mix(in srgb, var(--canvas-node-highlight, rgb(var(--c-strong))) 56%, transparent);
+}
+
+/* Match cardSize's border and insets, even when typing into a tall card.
+   The textarea only scrolls once the card reaches its height limit. */
+.sheet textarea:global(.field-inset) {
+  field-sizing: content;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.sheet:focus-within { border-color: var(--accent); }
+
+.frame {
+  --ink: var(--canvas-node-highlight, rgb(var(--info)));
+  --rule: color-mix(in srgb, var(--ink) 52%, var(--stroke-default));
+  background-color: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+
+.frameBody, .frameTab { border-color: var(--rule); }
+
+.frameTab {
+  bottom: calc(100% - 1px);
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+}
+
+.frame[data-selected] .frameTab { border-color: var(--accent); }
+
+/* The read-only fitView only measures the frame rectangle. Fold its tab
+   inwards so the topmost name stays inside the preview. */
+:global(.embed-visual-frame) .frameTab {
+  inset-block: 0 auto;
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+}
+
 @media (forced-colors: none) {
   :global(html:not([data-decoration="off"])) .board {
     background-color: color-mix(in srgb, rgb(var(--c-base)) 93%, rgb(var(--info)));
@@ -45,8 +113,39 @@
     box-shadow: inset 3px 0 var(--metal);
   }
 
-  :global(html:not([data-decoration="off"])) .board [data-canvas-card="text"] {
+  :global(html:not([data-decoration="off"])) .sheet {
+    border-color: var(--leaf-edge);
     background-image: var(--paper-light);
+    box-shadow: var(--paper-shadow);
+  }
+
+  :global(html:not([data-decoration="off"])) [data-canvas-card="text"] > .sheet {
+    background-image:
+      linear-gradient(90deg, var(--canvas-node-highlight, var(--accent-2-border)) 3px, transparent 3px),
+      var(--paper-light);
+  }
+
+  :global(html:not([data-decoration="off"])) .frameBody {
+    box-shadow: inset 0 0 0 3px var(--satin), inset 0 0 0 4px color-mix(in srgb, var(--rule) 34%, transparent);
+  }
+
+  :global(html:not([data-decoration="off"])) .frameTab,
+  :global(html:not([data-decoration="off"])) .label {
+    background-image: var(--paper-light);
+    box-shadow: var(--paper-edge), 0 1px 2px var(--contact);
+  }
+
+  :global(html:not([data-decoration="off"])) .frameTab::before {
+    content: "";
+    flex: none;
+    width: 9px;
+    height: 9px;
+    background: var(--stud);
+  }
+
+  :global(html:not([data-decoration="off"])) .bend {
+    background-image: var(--stud);
+    box-shadow: 0 1px 2px var(--contact);
   }
 
   :global(html:not([data-decoration="off"])) .sketch {

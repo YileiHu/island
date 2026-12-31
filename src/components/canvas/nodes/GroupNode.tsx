@@ -1,13 +1,11 @@
-import { memo } from "react";
-import { NodeResizer, useReactFlow, type Node, type NodeProps } from "@xyflow/react";
-import {
-  MAX_GROUP_HEIGHT,
-  MAX_GROUP_WIDTH,
-  MIN_GROUP_HEIGHT,
-  MIN_GROUP_WIDTH,
-  type CanvasGroup,
-} from "../../../lib/canvas/model";
-import type { NodeBounds } from "./BoardNode";
+import { Frame, Lock } from "lucide-react";
+import { memo, type CSSProperties } from "react";
+import { useReactFlow, type Node, type NodeProps } from "@xyflow/react";
+import { useT } from "../../../i18n";
+import type { CanvasGroup } from "../../../lib/canvas/model";
+import { canvasTintBackground } from "../canvasLabel";
+import styles from "../CanvasSurface.module.css";
+import { BoardResizer, type NodeBounds } from "./BoardNode";
 
 export interface GroupFlowNodeData extends Record<string, unknown> {
   group: CanvasGroup;
@@ -22,59 +20,39 @@ export type GroupFlowNode = Node<GroupFlowNodeData, "frame">;
 
 function GroupNode({ data, selected }: NodeProps<GroupFlowNode>) {
   const { screenToFlowPosition } = useReactFlow();
+  const { t } = useT();
   const { group } = data;
+  const title = group.name || data.placeholder;
+  const status = group.locked ? t["canvas.frameLockedHint"] : !group.moveContents ? t["canvas.frameMoveContentsHint"] : "";
+  const StatusIcon = group.locked ? Lock : Frame;
 
   return (
     <div
-      className="relative h-full w-full"
+      className={`${styles.item} ${styles.frame} relative h-full w-full rounded-card`}
+      data-selected={selected || undefined}
+      style={{ "--canvas-node-highlight": group.color || undefined } as CSSProperties}
       onDoubleClick={(event) => {
         event.stopPropagation();
         data.onInsertCardAt(screenToFlowPosition({ x: event.clientX, y: event.clientY }));
       }}
     >
-      <NodeResizer
-        isVisible={data.resizable}
-        minWidth={MIN_GROUP_WIDTH}
-        minHeight={MIN_GROUP_HEIGHT}
-        maxWidth={MAX_GROUP_WIDTH}
-        maxHeight={MAX_GROUP_HEIGHT}
-        lineClassName="canvas-resizer-line"
-        handleClassName="canvas-resizer-handle"
-        onResizeEnd={(_event, params) => {
-          data.onResizeEnd({
-            x: Math.round(params.x),
-            y: Math.round(params.y),
-            width: Math.round(params.width),
-            height: Math.round(params.height),
-          });
-        }}
-      />
-      <div
-        className="pointer-events-none absolute inset-0 rounded-card border-2 transition-shadow"
-        style={{
-          borderColor: selected
-            ? "var(--accent)"
-            : group.color
-              ? `color-mix(in srgb, ${group.color} 50%, transparent)`
-              : "rgb(var(--c-strong) / 0.42)",
-          backgroundColor: group.color
-            ? `color-mix(in srgb, ${group.color} 7%, rgb(var(--c-base)))`
-            : "color-mix(in srgb, rgb(var(--c-surface)) 40%, rgb(var(--c-base)))",
-          boxShadow: selected ? "0 0 0 2px var(--accent-muted)" : undefined,
-        }}
-      />
-      <div
-        className={`nodrag absolute -top-6 left-1 max-w-[80%] cursor-text truncate rounded-chip px-1.5 py-0.5 text-caption ${
-          group.name ? "text-secondary" : "text-faint"
+      {data.resizable && <BoardResizer kind="frame" onResizeEnd={data.onResizeEnd} />}
+      <div className={`${styles.frameBody} pointer-events-none absolute inset-0 rounded-card border ${group.moveContents ? "" : "border-dashed"}`} />
+      {(title || status) && <div
+        className={`${styles.frameTab} absolute left-3 flex max-w-[calc(100%-24px)] items-center gap-1.5 border bg-surface px-2 py-1 text-caption font-medium ${
+          group.name ? "text-primary" : "text-muted"
         }`}
-        data-tooltip={group.name || data.placeholder}
+        style={{ backgroundColor: canvasTintBackground(group.color) }}
+        data-tooltip={[title, status].filter(Boolean).join(" · ")}
+        data-tooltip-plain=""
         onDoubleClick={(event) => {
           event.stopPropagation();
           data.onRename();
         }}
       >
-        {group.name || data.placeholder}
-      </div>
+        {status && <StatusIcon size={13} className="shrink-0" aria-label={status} />}
+        {title && <span className="truncate">{title}</span>}
+      </div>}
     </div>
   );
 }

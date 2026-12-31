@@ -33,20 +33,10 @@ export function querySeason({ seasons, challenges, artifacts }: Pick<GrowthState
   };
 }
 
-export function seasonCapabilities(challenges: GrowthState["challenges"], seasonId?: number) {
-  if (seasonId === undefined) return null;
-  const ids = new Set<number>();
-  for (const item of challenges) {
-    if (item.seasonId === seasonId && item.capabilityId !== null) ids.add(item.capabilityId);
-  }
-  return ids;
-}
-
 export function queryCapabilities({ domains, capabilities }: Pick<GrowthState, "domains" | "capabilities">,
-  domainId: number | null, inSeason: Set<number> | null) {
+  domainId: number | null) {
   const shownDomains = domains.filter(domain => domainId === null || domain.id === domainId);
-  const visible = capabilities.filter(item => (domainId === null || item.domainId === domainId)
-    && (!inSeason || inSeason.has(item.id)));
+  const visible = capabilities.filter(item => domainId === null || item.domainId === domainId);
   const domainGroups = shownDomains.map(domain => ({
     domain, rows: visible.filter(item => item.domainId === domain.id).sort((a, b) => b.level - a.level),
   })).filter(group => group.rows.length);

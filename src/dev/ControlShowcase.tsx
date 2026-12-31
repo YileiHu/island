@@ -98,7 +98,7 @@ const sections = [
   { group: "basics", id: "badges", icon: Tags, view: Badges, names: "Badge GlowBadge CollectionLabel GrowthDomainBadge GrowthGradeMark GrowthRankBadge" },
   { group: "basics", id: "type", icon: Type, view: Typography, names: "DisplayTitle DiamondRule ChapterMark Tailwind" },
   { group: "forms", id: "inputs", icon: TextCursorInput, view: Inputs, names: "Input PasswordInput Textarea SearchInput NumericInput NumberInput TagInput MarkdownEditorField" },
-  { group: "forms", id: "choices", icon: SlidersHorizontal, view: Choices, names: "SelectButton SegmentedToggle ChipTabs CollectionField CollectionMarker ColorSwatchPicker CollectionIconPicker CollectionIconGrid ReceiverKeys" },
+  { group: "forms", id: "choices", icon: SlidersHorizontal, view: Choices, names: "SelectButton SegmentedToggle CollectionField CollectionMarker ColorSwatchPicker CollectionIconPicker CollectionIconGrid ReceiverKeys" },
   { group: "forms", id: "dates", icon: CalendarDays, view: Dates, names: "DateField CalendarPopover DateCalendar PageControls MonthJump" },
   { group: "forms", id: "settings", icon: Settings2, view: Settings, names: "SettingRow SettingBlock LocationRow LocationPath PathValue FolderPathField SectionHeader Toggle Select TextField Slider ThemeOptions ThemePickerButton" },
   { group: "structure", id: "lists", icon: ListChecks, view: Lists, names: "ItemRow SelectModeButton SelectionCheck BatchActionBar useMultiSelect" },

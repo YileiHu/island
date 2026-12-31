@@ -47,8 +47,10 @@ import { containerSession } from "./blockState";
 import { calloutEditor, commitActiveBlock } from "./blockSession";
 import { holdContainerDrafts } from "./containers/bind";
 import { serializeEmbedSpec } from "../embeds/model";
-import ImageViewer, { type ViewerImage } from "../ImageViewer";
+import { MediaObjectViewer, type ViewerSequence } from "../GalleryViewer";
+import { noteSequence } from "./markdownHydration";
 import { imagePathFor } from "./imagePath";
+import { imageExtension } from "./assetUrl";
 import InsertModal from "./InsertModal";
 import { applyInsertContent, type InsertContent, type InsertDialogKind, type InsertKind } from "./insertContent";
 import { insertMenuItems, insertSelectionEnd, useMarkdownEditing } from "../../lib/useMarkdownEditing";
@@ -353,25 +355,19 @@ function NoteContent({
 
   // The image viewer is owned here so read-mode images (plain DOM) and
   // edit-mode embed cards (separate React roots) share one dialog per pane.
-  const [viewer, setViewer] = useState<{ images: ViewerImage[]; index: number } | null>(null);
-  const openViewer = useCallback(
-    (image: ViewerImage, images?: ViewerImage[], index?: number) => {
-      const list = images && images.length > 0 ? images : [image];
-      setViewer({
-        images: list,
-        index: Math.max(0, Math.min(index ?? 0, list.length - 1)),
-      });
-    },
-    [],
-  );
-  const openViewerRef = useRef(openViewer);
-  openViewerRef.current = openViewer;
-  const openSingleViewer = useCallback(
-    (image: ViewerImage) => openViewerRef.current(image),
-    [],
-  );
+  const [viewer, setViewer] = useState<ViewerSequence>();
+  const viewerRequest = useRef(0);
+  const openViewer = useCallback((node: HTMLElement) => {
+    const id = ++viewerRequest.current;
+    void noteSequence(node, viewRef.current, assetContext).then(sequence => {
+      if (sequence && id === viewerRequest.current && referenceRoot.current?.contains(node)) setViewer(sequence);
+    }).catch(() => {
+      if (id === viewerRequest.current && node.isConnected) showToast(t["imageViewer.loadFailed"], "error");
+    });
+  }, [assetContext, showToast, t]);
   useEffect(() => {
-    setViewer(null);
+    viewerRequest.current++;
+    setViewer(undefined);
   }, [notePath, mode]);
 
   const captureScrollAnchor = useCallback(() => {
@@ -561,7 +557,8 @@ function NoteContent({
         : null;
       const pasteImage = async (file: File): Promise<string | null> => {
         try {
-          const ext = (file.type.split("/")[1] || "png").replace("jpeg", "jpg");
+          const ext = imageExtension(file);
+          if (!ext) throw Error("UNSUPPORTED_TYPE");
           const buf = await file.arrayBuffer();
           const ref = await window.desktop.saveAttachment(vaultPath, ext, buf);
           const target = await imagePathFor(ref, vaultPath, notePath);
@@ -588,7 +585,7 @@ function NoteContent({
           onSave: saveBody ?? (() => saveNowRef.current()),
           onPasteImage: pasteImage,
           onOpenLink: openLink,
-          onOpenImage: openSingleViewer,
+          onOpenImage: openViewer,
           assetCtx: assetContext,
           embedLabels: () => embedLabelsRef.current,
           blockLabels: () => blockLabelsRef.current,
@@ -1229,7 +1226,7 @@ function NoteContent({
           </Suspense>
         )}
       </div>
-      {objects.enabled && <ObjectReferences root={referenceRoot} editor={viewRef} />}
+      {objects.enabled && <ObjectReferences root={referenceRoot} editor={viewRef} onOpenMedia={openViewer} />}
       <DropdownMenu open={insertMenuOpen} onClose={closeInsertMenu} anchorRef={insertMenuAnchor} align="right" keyboard>
         {insertMenuItems(t, chooseToolbarInsert, insertMenuRequest.current?.view === viewRef.current, false, objects.enabled).map((item) => (
           <DropdownMenuItem key={item.label} onClick={() => item.onClick?.()}>{item.icon}{item.label}</DropdownMenuItem>
@@ -1257,15 +1254,7 @@ function NoteContent({
           onSubmit={renameNote}
         />
       )}
-      <ImageViewer
-        open={viewer !== null}
-        images={viewer?.images ?? []}
-        index={viewer?.index ?? 0}
-        onIndexChange={(index) =>
-          setViewer((current) => (current ? { ...current, index } : current))
-        }
-        onClose={() => setViewer(null)}
-      />
+      {viewer && <MediaObjectViewer target={viewer} close={() => setViewer(undefined)} />}
     </div>
   );
 }

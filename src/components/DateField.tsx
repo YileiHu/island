@@ -71,7 +71,7 @@ export default function DateField({
         <div className="min-h-64">
           <DateCalendar value={value || null} onChange={choose} />
         </div>
-        <div className={`mt-3 grid gap-2 ${
+        <div className={`mx-1 mb-1 mt-4 grid gap-2 ${
           !allowClear ? "grid-cols-3" : lang === "en" ? "grid-cols-2" : "grid-cols-2 min-[332px]:grid-cols-4"
         }`}>
           {presets.map(preset => (
@@ -110,7 +110,7 @@ export function CalendarPopover({ open, anchorRef, onClose, label, children }: {
       <div
         role="dialog"
         aria-label={label}
-        className="p-4"
+        className="p-2"
         onKeyDown={event => {
           if (event.key === "Tab") {
             event.preventDefault();

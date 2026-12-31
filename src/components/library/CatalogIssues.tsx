@@ -33,7 +33,6 @@ import PageControls from "../PageControls";
 import Button from "../Button";
 import ConfirmDialog from "../ConfirmDialog";
 import DataIssueIndicator,{DataIssueDetails,IssueHint} from "../DataIssueIndicator";
-import ChipTabs from "../ChipTabs";
 import ItemRow from "../ItemRow";
 import IndexedPage from "../IndexedPage";
 import EmptyState from "../EmptyState";
@@ -772,18 +771,31 @@ export default function CatalogIssues() {
     finally {catalog.reload();setChecking(false);}
   }
   const selectedEntry=selected===ALL?undefined:entries.find(item=>item.key===selected);
+  const showRail=!catalog.loading && entries.length>0;
+  const compactSources=showRail && compact ? entries : null;
+  const sourceIconOnly=contentWidth>0 && contentWidth<400;
+  const currentSource=compactSources ? undefined : selectedEntry?.label;
   const recheckSelected=!!selectedEntry && (selected===GALLERY && !!gallery.session
     || !!selectedEntry.source || failedSources.some(f=>f.repoId===selected));
   const toolbar=useMemo(()=>({
     title:<>
       <Breadcrumbs icon={FileQuestion}
-        parents={selected===ALL?[]:[{label:t["catalog.issues"],onClick:()=>pick(ALL)}]}
-        current={selectedEntry?.label??t["catalog.issues"]}/>
+        parents={currentSource?[{label:t["catalog.issues"],onClick:()=>pick(ALL)}]:[]}
+        current={currentSource??t["catalog.issues"]}/>
       <span className="shrink-0 text-caption tabular-nums text-tertiary">{total}</span>
     </>,
     subtitle:status ? <span role="status" data-tooltip={status}
       className="min-w-0 max-w-52 truncate text-caption text-secondary">{status}</span> : undefined,
     search:{id:"catalog-issues",value:search,onChange:setSearch,placeholder:t["catalog.find"]},
+    // The compact search field replaces the title, so keep the source next to it.
+    tabs:compactSources && <SelectButton variant="pill" keyboard iconOnly={sourceIconOnly} className={sourceIconOnly?"w-14":"w-36"}
+      ariaLabel={t["catalog.sources"]} value={selected} onChange={pick}
+      options={[
+        {value:ALL,label:t["catalog.allSources"],icon:<LayoutGrid size={14}/>},
+        ...compactSources.map(({key,label,count,problem,icon:Icon,root})=>({
+          value:key,label:problem?label:`${label} · ${count}`,icon:<Icon size={14}/>,title:root && `${label} · ${root}`,
+        })),
+      ]}/>,
     controls:<SelectButton multiple variant="pill" className="w-44 shrink-0" values={reasons}
       ariaLabel={t["catalog.reasons"]} onChangeMany={setReasons}
       emptyLabel={t["catalog.reasons"]}
@@ -798,7 +810,7 @@ export default function CatalogIssues() {
       onClick={()=>{if(recheckSelected)void recheckOne(selected);else void checkSources();}}>
       {checking ? <Spinner size={16} /> : <RefreshCw size={16} />}{t[checking?"maintenance.checking":"maintenance.recheck"]}
     </Button>,
-  }),[t,total,status,search,reasons,selected,selectedEntry,recheckSelected,selectApi,checking,pick]);
+  }),[t,total,status,search,reasons,selected,currentSource,compactSources,sourceIconOnly,recheckSelected,selectApi,checking,pick]);
   useToolbarContribution("module:library",toolbar);
   const noIssuesAtAll=total===0 && !filtersActive && !catalog.summaryFailed && entries.length===0;
   const renderEntry=(entry:SourceEntry)=>{
@@ -857,7 +869,6 @@ export default function CatalogIssues() {
         onClearFilters={clearFilters}/>;
     }
   }
-  const showRail=!catalog.loading && entries.length>0;
   const navigation=showRail && !compact && <>
     <NavItem active={selected===ALL} leading={<LayoutGrid size={16}/>} label={t["catalog.allSources"]}
       onClick={()=>pick(ALL)}/>
@@ -875,10 +886,6 @@ export default function CatalogIssues() {
     className="min-h-0 flex-1" pageClassName="max-w-screen-xl"
     navigation={navigation} overlay={<div ref={setBatchTarget}/>}>
     <div ref={measureContent} className={`flex min-w-0 flex-col ${selectApi?.active?"pb-16":""} ${noIssuesAtAll?"min-h-[60cqh]":""}`}>
-      {showRail && compact && <ChipTabs className="mb-4" ariaLabel={t["catalog.sources"]}
-        items={entries.map(entry=>({key:entry.key,label:entry.label,meta:entry.problem?undefined:String(entry.count)}))}
-        value={selected===ALL?null:selected} onChange={key=>pick(key??ALL)}
-        allLabel={t["catalog.allSources"]} collapse/>}
       {catalog.summaryFailed && <div className="mb-4"><RetryNotice message={t["catalog.summaryFailed"]} onRetry={catalog.reload}/></div>}
       {content}
     </div>

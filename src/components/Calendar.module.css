@@ -1,0 +1,142 @@
+/* Keep the binding and paper still while the grid turns. */
+.calendar, .jump {
+  position: relative;
+  padding: 19px 12px 12px;
+  --fiber: .32;
+}
+
+:is(.calendar, .jump) .heading {
+  padding: 0;
+  font: 600 18px/1.3 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--c-primary));
+}
+
+.calendar button.heading:is(:hover, :focus-visible) { color: var(--accent-text); }
+
+.calendar [data-weekend] {
+  background: var(--state-hover-subtle);
+  box-shadow: inset 0 1px var(--stroke-subtle), inset 0 -1px var(--stroke-subtle);
+}
+.calendar [data-weekend="true"] { color: var(--accent-2-text); }
+
+/* Match the six-week grid when drilling into the month and year pages.
+   The standalone month picker in the task drawer can stay shorter. */
+.calendar [data-grid]:not([data-grid="days"]) { grid-auto-rows: 42px; }
+.calendar[data-picker="days"] [data-grid]:not([data-grid="days"]) { height: 220px; grid-auto-rows: 1fr; }
+
+:is(.calendar, .jump) [data-grid] button {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  padding: 0;
+  color: rgb(var(--c-secondary));
+  font-size: 13px;
+}
+
+.calendar [data-grid="days"] button {
+  width: min(100%, 32px);
+  border-radius: var(--radius-pill);
+  font: 500 14px/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.calendar [data-grid] button[data-outside] { color: rgb(var(--c-faint)); }
+.calendar [data-grid] button[aria-current] { color: var(--accent-text); font-weight: 600; }
+.calendar [data-grid] button[aria-current]::after {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  rotate: 45deg;
+  background: currentColor;
+}
+
+/* The impression sits inside the full hit area. The small diamond stays
+   visible when today is also selected. */
+:is(.calendar, .jump) [data-grid] button::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: 0;
+  border-radius: inherit;
+  transition: background-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+.calendar [data-grid="days"] button::before { inset: 1px; }
+.calendar [data-grid]:not([data-grid="days"]) button::before {
+  box-shadow: inset 0 0 0 1px var(--stroke-subtle);
+}
+:is(.calendar, .jump) [data-grid] button:enabled:is(:hover, :focus-visible)::before {
+  background-color: var(--accent-muted);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+:is(.calendar, .jump) [data-grid] button[aria-pressed="true"]:enabled {
+  color: rgb(var(--on-accent));
+  font-weight: 600;
+}
+:is(.calendar, .jump) [data-grid] button[aria-pressed="true"]:focus-visible {
+  outline-offset: 0;
+  outline-color: var(--accent-text);
+}
+:is(.calendar, .jump) [data-grid] button[aria-pressed="true"]:enabled::before {
+  background-color: var(--accent);
+  box-shadow: none;
+}
+
+.jump .years { background: var(--inset-bg); }
+.years button { font-family: var(--font-display); font-weight: 600; padding-inline: 9px; }
+.years button:hover { background: var(--state-hover); }
+.years button[aria-pressed="true"] {
+  background: var(--raised-bg);
+  color: var(--accent-text);
+}
+.jump [data-grid] button:disabled { border: 1px dashed var(--stroke-strong); }
+
+@media (forced-colors: none) {
+  @scope (html:not([data-decoration="off"])) {
+    .calendar, .jump {
+      background-image: var(--paper-light);
+      box-shadow: var(--paper-edge), 0 1px var(--contact), 0 3px var(--leaf-edge), 0 4px 3px var(--cast);
+    }
+
+    /* Brass loops pass through punched holes below a strip of binding cloth. */
+    :is(.calendar, .jump)::after {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      inset: 0 0 auto;
+      height: 18px;
+      opacity: calc(.6 + .4 * var(--grain));
+      border-radius: inherit;
+      --hole: radial-gradient(circle, var(--contact) 3px, var(--satin) 4px, transparent 5px);
+      background:
+        var(--brass) 23% 0 / 5px 13px no-repeat,
+        var(--brass) 27% 0 / 5px 13px no-repeat,
+        var(--brass) 73% 0 / 5px 13px no-repeat,
+        var(--brass) 77% 0 / 5px 13px no-repeat,
+        var(--hole) 23% 7px / 5px 10px no-repeat,
+        var(--hole) 27% 7px / 5px 10px no-repeat,
+        var(--hole) 73% 7px / 5px 10px no-repeat,
+        var(--hole) 77% 7px / 5px 10px no-repeat,
+        linear-gradient(var(--satin), transparent 5px, var(--contact) 8px, transparent 10px),
+        linear-gradient(var(--cloth) 8px, transparent 8px);
+    }
+
+    :is(.calendar, .jump) [data-grid] button[aria-pressed="true"]:enabled::before {
+      background-image: var(--dither), var(--paper-light);
+      box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 3px rgb(var(--on-accent) / .46);
+      rotate: calc(-1.5deg * var(--grain));
+    }
+    .jump .years { box-shadow: inset 0 1px 3px var(--contact), 0 1px var(--satin); }
+    .years button[aria-pressed="true"] {
+      background-image: var(--paper-light);
+      box-shadow: var(--paper-edge), var(--raised-shadow);
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  :is(.calendar, .jump) button[aria-pressed="true"] { text-decoration: underline; }
+  .calendar [data-grid] button[aria-current] { outline: 1px dotted; outline-offset: -1px; }
+}

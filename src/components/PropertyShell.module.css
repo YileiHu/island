@@ -101,13 +101,16 @@
     flex: none;
     width: 148px;
     height: 102px;
-    --stamp-paper: color-mix(in srgb, var(--stock) 84%, var(--glint));
+  }
+
+  .postage, .stamp {
+    --stamp-paper: color-mix(in srgb, var(--stock, var(--c-card)) 84%, var(--glint));
     --print-light: var(--accent-2-text);
     --cloth: transparent;
     color: color-mix(in srgb, var(--accent-text) 80%, rgb(var(--c-secondary)));
   }
 
-  .postage [data-compass] { width: 32px; height: 32px; }
+  :is(.postage, .stamp) [data-compass] { width: 32px; height: 32px; }
   .perforation {
     position: absolute;
     top: 3px;

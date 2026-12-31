@@ -3,6 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { DataRoot } from "./dataRoot";
+import type { LibraryImportRequest } from "../src/shared/models";
+import { readResource, type Repository } from "./library/files";
+import { physicalId } from "./objectIdentity";
 import { isPathInside, pathKey } from "./paths";
 import { rejectGallery, sourceStat } from "./rootPaths";
 
@@ -56,64 +59,79 @@ export async function copyLibrary(root: DataRoot, source: string, target: string
   }
 }
 
-export async function listPdfSources(root: DataRoot, source: string): Promise<string[]> {
-  const files: string[] = [];
-  async function visit(dir: string) {
-    if (isPathInside(dir, root.root) || !sourceStat(dir, [root.root]).isDirectory()) throw Error("UNSAFE_IMPORT");
+// A dropped folder and one of its children can be in the same selection.
+export async function prepareImportSources(root: DataRoot, kind: LibraryImportRequest["kind"], sources: string[]) {
+  const extension = kind === "note" ? ".md" : ".pdf";
+  const files = new Map<string, { file: string; stat: fs.BigIntStats }>();
+  const accepts = (name: string) => !name.startsWith(".") && path.extname(name).toLowerCase() === extension;
+  async function add(file: string, stat = sourceStat(file, [root.root])) {
+    if (!stat.isFile() || isEncryptedFileHeader(file)) throw Error("INVALID_SOURCE");
+    files.set(pathKey(file), { file, stat });
+    if (files.size % 32 === 0) await new Promise<void>(resolve => setImmediate(resolve));
+  }
+  async function visit(dir: string, stat = sourceStat(dir, [root.root])) {
+    if (isPathInside(dir, root.root) || !stat.isDirectory()) throw Error("UNSAFE_IMPORT");
     const entries = await fs.promises.readdir(dir, { withFileTypes: true });
     if (entries.some(entry => /^(private\.json|\.island)$/i.test(entry.name))) throw Error("UNSAFE_IMPORT");
     for (const entry of entries) {
       if (entry.isSymbolicLink() || entry.name.startsWith(".")) continue;
       const file = path.join(dir, entry.name);
       if (entry.isDirectory()) await visit(file);
-      else if (entry.isFile() && /\.pdf$/i.test(entry.name)) files.push(file);
+      else if (entry.isFile() && accepts(entry.name)) await add(file);
     }
   }
-  await visit(source);
-  return files;
-}
-
-export async function droppedPdfSources(root: DataRoot, dropped: string[]) {
-  if (!Array.isArray(dropped)) throw Error("INVALID_SOURCE");
-  const sources = new Map<string, string>();
-  for (const source of dropped) {
+  if (!Array.isArray(sources)) throw Error("INVALID_SOURCE");
+  for (const source of sources) {
     if (typeof source !== "string" || !path.isAbsolute(source)) throw Error("INVALID_SOURCE");
     const stat = sourceStat(source, [root.root]);
-    if (stat.isDirectory()) {
-      for (const file of await listPdfSources(root, source)) sources.set(pathKey(file), file);
-    } else if (stat.isFile() && /\.pdf$/i.test(source)) sources.set(pathKey(source), source);
+    if (stat.isDirectory()) await visit(source, stat);
+    else if (accepts(path.basename(source))) await add(source, stat);
   }
-  return [...sources.values()];
+  return [...files.values()];
 }
 
-export async function preparePdfSources(root: DataRoot, sources: string[]) {
-  const files = [];
-  for (const file of sources) {
-    const stat = sourceStat(file, [root.root]);
-    if (!/\.pdf$/i.test(file) || !stat.isFile() || isEncryptedFileHeader(file)) throw Error("INVALID_PDF");
-    files.push({ file, stat });
-    if (files.length % 32 === 0) await new Promise<void>(resolve => setImmediate(resolve));
-  }
-  return files;
+export interface ImportPlan {
+  token: string;
+  root: DataRoot;
+  repo: Repository;
+  rootKey: string;
+  folder: string;
+  files: Awaited<ReturnType<typeof prepareImportSources>>;
+  destination?: string;
+  parent?: string | null;
 }
 
-export async function copyPdfs(root: DataRoot, sources: Awaited<ReturnType<typeof preparePdfSources>>, progress: (processed: number) => void,
-  valid:()=>boolean,reserved:(file:string)=>boolean) {
+function unchangedSource(root: DataRoot, file: string, stat: fs.BigIntStats) {
+  const current = sourceStat(file, [root.root]);
+  return current.isFile() && current.dev === stat.dev && current.ino === stat.ino && current.size === stat.size &&
+    current.mtimeNs === stat.mtimeNs && current.ctimeNs === stat.ctimeNs && !isEncryptedFileHeader(file);
+}
+
+export async function copyImportFiles(plan: ImportPlan, progress: (processed: number) => void,
+  valid: () => boolean, reserved: (file: string) => boolean) {
+  const { root, repo, folder, files } = plan;
   let processed = 0;
-  const imported: string[] = [];
-  for (const { file, stat } of sources) {
-    root.check();
-    if(!valid())break;
+  const imported: { relative: string; identity: string | null }[] = [];
+  for (const { file, stat } of files) {
+    if (!valid()) break;
     try {
-      const current = sourceStat(file, [root.root]);
-      if (current.dev !== stat.dev || current.ino !== stat.ino || current.size !== stat.size ||
-          current.mtimeNs !== stat.mtimeNs || isEncryptedFileHeader(file)) continue;
+      if (!unchangedSource(root, file, stat)) continue;
+      // Only admit plain UTF-8 notes. The catalog uses this same check for manual verification.
+      if (repo.kind === "note") {
+        const { validation } = await readResource(file, "note", undefined, undefined, true);
+        if (validation || !unchangedSource(root, file, stat)) continue;
+        if (!valid()) break;
+      }
       const { name, ext } = path.parse(file);
+      // The note catalog recognizes lowercase .md, including for a source named .MD.
+      const suffix = repo.kind === "note" ? ".md" : ext;
+      const candidate = (n: number) => root.resolve(folder + "/" + name + (n === 1 ? "" : " " + n) + suffix);
       let n = 1;
-      let target = root.resolve("PDFs/" + path.basename(file));
-      while (fs.existsSync(target) || reserved(target)) target = root.resolve("PDFs/" + name + " " + (++n) + ext);
+      let target = candidate(n);
+      while (fs.existsSync(target) || reserved(target)) target = candidate(++n);
+      if (folder !== repo.prefix) fs.mkdirSync(path.dirname(target), { recursive: true });
       await fs.promises.copyFile(file, target, fs.constants.COPYFILE_EXCL);
-      imported.push(path.basename(target));
+      imported.push({ relative: path.relative(repo.root, target).split(path.sep).join("/"), identity: physicalId(target) });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOSPC") break;
     } finally { progress(++processed); }

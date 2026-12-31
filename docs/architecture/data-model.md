@@ -82,7 +82,7 @@
 | `settings` | 键值设置 | `key` 主键；值一律字符串 |
 | `mobile_task_receipts` | 手机任务操作回执 | 操作 ID 主键；与任务同一事务写入，保存任务 ID 与版本，不保存任务正文 |
 | `pdf_documents` | PDF 索引 | 数字 ID、页数和封面字段（`cover_path`/`cover_version`/`cover_custom`/`cover_dirty`） |
-| `growth_domains` | 养成领域（注意力分配容器） | `name` UNIQUE；`weight` 是预算意图，不参与能力分；`theme` 是领域专属色（标签调色板键，默认 `violet`）；能力存在时禁止删除（`ON DELETE RESTRICT`） |
+| `growth_domains` | 养成领域（能力分组） | `name` UNIQUE，`theme` 是标签调色板键（默认 `violet`）。有能力时禁止删除（`ON DELETE RESTRICT`）。`weight` 仅保留以兼容 schema 7，应用不读取或指定该值。 |
 | `growth_capabilities` | 养成能力（等级 + 证据） | `level` 1–6 为 CHECK；移除半衰期、可携带性与能力状态；`target_level` 可空；`last_evidence_at` / `last_reviewed_at` 是 UTC 时间戳 |
 | `growth_evidence` | 能力证据 | `kind` = `artifact`/`feedback`/`metric`/`usage`；`happened_on` 本地日期；能力删除级联 |
 | `growth_snapshots` | 校准快照（只增不改） | 每次 `reviewGrowthCapability` 或过期挑战通过时写一条；能力删除级联 |
@@ -107,7 +107,7 @@
 - **标签**：正文 `#tag` 与 frontmatter `tags` 合并；写库时用空格连接，读取时按空白拆分。
 - **收藏集唯一归属**：笔记 / PDF在任意时刻最多属于一个收藏集，否则视为未分组。唯一性由 `library_memberships.resource_id` 主键与 `library:command` 的「移动」语义保证，渲染层只读取 catalog 投影。
 - **任务模型**：`growth_tasks` 是应用里唯一有日期的行动，没有状态枚举——`completed_at` 为空即未完成；`first_completed_at` 记录首次完成，重新打开任务时保留；`scheduled_date` / `due_date` 是起始/截止闭区间（只一边时视为同一天），任务在区间内只出现一次；只有超过截止日期才算逾期，起始日过去只是进行中。任务可选关联一个能力（`capability_id`）和一个挑战（`challenge_id`），后者的能力会补齐前者、冲突拒绝；挑战属于赛季，所以任务经挑战归属赛季，未挂挑战的任务不属于任何赛季。能力 / 挑战删除时任务保留、链接置空；完成不改能力分。没有项目/资料实体：文件关联由能力证据承担。
-- **养成（成长量表）**：领域只有权重，能力挂在唯一归属领域下（`domain_id`），不存 0–100 分——`level`（1–6 行为锚点）是唯一手动声明，展示分由等级在渲染层派生，界面把 1–6 显示为 C/B/A/S/SS/SSS。`reviewGrowthCapability` 是唯一改等级的地方：上调等级必须有 `last_evidence_at > last_reviewed_at` 的新证据，一次最多升一级；下调随时允许。`resolveGrowthChallenge` 只结算结果与赛季分，不改等级、不写快照或证据。`growth_snapshots` 只增不改，只记等级与备注；A 及以上超过 90 天没有新证据只派生「待验证」标记，B/C 不标；实时雷达计入 B/C（即使无证据），A 及以上无证据不计入。能力删除级联删证据/快照/挑战/作品；领域在能力存在时不可删。模块尚未随版本发布，schema 只保留终态，不再维护 5→6 档等历史迁移。
+- **养成（成长量表）**。每项能力归属一个领域（`domain_id`），不存 0–100 分。`level`（1–6 行为锚点）是唯一手动声明，展示分由等级在渲染层派生，界面把 1–6 显示为 C/B/A/S/SS/SSS。`reviewGrowthCapability` 是唯一改等级的地方。上调等级必须有 `last_evidence_at > last_reviewed_at` 的新证据，一次最多升一级，下调随时允许。`resolveGrowthChallenge` 只结算结果与赛季分，不改等级、不写快照或证据。`growth_snapshots` 只增不改，只记等级与备注。A 及以上超过 90 天没有新证据只派生「待验证」标记，B/C 不标。测绘图的领域均分计入所有 B/C 及有证据的 A 级以上能力（含 A）。能力删除级联删证据/快照/挑战/作品，领域在能力存在时不可删。模块尚未随版本发布，schema 只保留终态，不再维护 5→6 档等历史迁移。
 - **养成（P2 已移除的每日状态与投入）**：`growth_state_entries` 与 `growth_effort` 已从 schema 与开发库中删除；主线改由赛季、挑战与任务表达，不再记录工时或每周预算。
 - **养成（内容与展示）**：挑战的 `description` / `reflection` / `body` 与作品的 `note` / `body` 都只是记录，不进入评分、校准或闸门；`body` 由模块私有的精简 Markdown 渲染，不执行原始 HTML。赛季封面与作品画廊统一存 `growth_media`：`owner_type` + `owner_id` 表达归属，`file` 是主进程生成的文件名，`sort_order` 保留画廊顺序，`is_cover` 选卡片/海报封面，`transform` 只用于赛季封面的裁剪。文件位于 Growth/attachments 下的 works 和 seasons，经 growth-cover 协议提供。
 - **旧编年史数据**。年度总结与大事表及其 IPC 仍保留，`growth:state` 仍包含这些记录。移除页面不清空数据，不改动 `growth_snapshots` 和 `growth:timeline`。随身资产比同样在渲染层由能力等级与「长半衰期 × 高可携带」推导，不存储。

@@ -16,6 +16,7 @@ import {
   Mountain,
 } from "lucide-react";
 import Button from "../Button";
+import Collapse from "../Collapse";
 import EmptyState from "../EmptyState";
 import { CompassDial } from "../IslandBrand";
 import { ToolbarGroup, ToolbarPropertiesButton } from "../ToolbarControls";
@@ -194,15 +195,16 @@ export default function GrowthChallengeBoard({
       setActivitySeason(null);
       return;
     }
+    ledger.current?.focus({ preventScroll: true });
+  }, [activityOpen]);
+  // Wait for the paper to unfold before scrolling to its final position.
+  const revealActivity = useCallback(() => {
     const panel = ledger.current;
     const viewport = scrollRef.current;
-    if (!panel || !viewport) return;
-    panel.focus({ preventScroll: true });
-    // Only move the board if the ledger's heading and filters would be below the fold.
-    if (panel.getBoundingClientRect().top + 160 > viewport.getBoundingClientRect().bottom) {
+    if (panel && viewport && panel.getBoundingClientRect().top + 160 > viewport.getBoundingClientRect().bottom) {
       panel.scrollIntoView({ block: "start", behavior: scrollBehavior() });
     }
-  }, [activityOpen]);
+  }, []);
   const closeActivity = () => {
     setActivitySeason(null);
     activityButton.current?.focus();
@@ -441,11 +443,27 @@ export default function GrowthChallengeBoard({
                   <CompassDial className={styles.dial} needleClassName={styles.needle} />
                   <span lang={lang} className="inline-flex items-center gap-1">
                     {t["growth.activity.title"]}
-                    {activityOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                    <ChevronDown size={13} className={`transition-transform duration-base motion-reduce:transition-none ${activityOpen ? "rotate-180" : ""}`} />
                   </span>
                 </Button>
               }
             />
+          )}
+          {activeSeason?.rank && (
+            <Collapse key={activeSeason.id} open={activityOpen} unmountOnExit revealOverflow onEntered={revealActivity}
+              innerClassName={`overflow-clip transition-opacity duration-base motion-reduce:transition-none ${activityOpen ? "opacity-100" : "opacity-0"}`}>
+              <section ref={ledger} id={ledgerId} tabIndex={-1} aria-label={t["growth.activity.title"]}
+                className={`${desk.stock} ${styles.note} mb-7 min-w-0 scroll-mt-6 focus-visible:outline-accent`}
+                onKeyDown={event => {
+                  if (event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) {
+                    event.stopPropagation();
+                    closeActivity();
+                  }
+                }}>
+                <span aria-hidden className={styles.pin} />
+                <GrowthRankActivity season={activeSeason} rank={activeSeason.rank} compact={width < 680} onClose={closeActivity} />
+              </section>
+            </Collapse>
           )}
           <div ref={layoutRef} className={`grid items-start gap-7 ${stacked
             ? "grid-cols-1" : "grid-cols-[minmax(0,1.35fr)_minmax(370px,1fr)]"}`}>
@@ -460,26 +478,11 @@ export default function GrowthChallengeBoard({
                 />
               </div>
             )}
-            <div className={stacked ? "contents" : "min-w-0 space-y-7"}>
-              {activityOpen && activeSeason?.rank && (
-                <section ref={ledger} id={ledgerId} tabIndex={-1} aria-label={t["growth.activity.title"]}
-                  className={`${desk.stock} ${styles.note} motion-fade order-first min-w-0 scroll-mt-6 focus-visible:outline-accent`}
-                  onKeyDown={event => {
-                    if (event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) {
-                      event.stopPropagation();
-                      closeActivity();
-                    }
-                  }}>
-                  <span aria-hidden className={styles.pin} />
-                  <GrowthRankActivity season={activeSeason} rank={activeSeason.rank} onClose={closeActivity} />
-                </section>
-              )}
-              <section ref={survey} tabIndex={-1} aria-label={t["growth.board.register"]}
-                className={`${desk.stock} ${styles.note} ${styles.map} scroll-mt-6 focus-visible:outline-accent`}>
-                <span aria-hidden className={styles.pin} />
-                <GrowthBoard domains={domains} capabilities={capabilities} challenges={seasonChallenges} season={activeSeason} />
-              </section>
-            </div>
+            <section ref={survey} tabIndex={-1} aria-label={t["growth.board.register"]}
+              className={`${desk.stock} ${styles.note} ${styles.map} min-w-0 scroll-mt-6 focus-visible:outline-accent`}>
+              <span aria-hidden className={styles.pin} />
+              <GrowthBoard domains={domains} capabilities={capabilities} season={activeSeason} />
+            </section>
           </div>
         </div>
       </div>

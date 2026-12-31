@@ -16,7 +16,6 @@ import { tableColumnCount, type TableModel } from "./tableModel";
 import { MAX_TABLE_COLUMN_WIDTH, tableLayoutWidth } from "./tableLayout";
 import { boundColumnWidth, draftHeight, fitColumnWidth, nearestCellOffset, verticalEdgeX } from "./tableEditing";
 import { setTableColumnWidths } from "./blockActions";
-import type { ViewerImage } from "../ImageViewer";
 import { hydrateMarkdown, type MarkdownHydrationOptions } from "./markdownHydration";
 import { taskMarkerChange } from "./taskToggle";
 import {
@@ -44,7 +43,7 @@ function loadMarkdown(): Promise<MarkdownModule> {
 export interface BlockPreviewContext {
   tableLabels?: TableLabels;
   onOpenLink: (url: string) => void;
-  onOpenImage?: (image: ViewerImage) => void;
+  onOpenImage?: (image: HTMLImageElement) => void;
   renderInline?: (source: string) => string;
 }
 
@@ -57,9 +56,7 @@ function hydrationOptions(
 ): MarkdownHydrationOptions {
   return {
     onOpenLink: preview.onOpenLink,
-    onOpenImage: preview.onOpenImage
-      ? (image) => preview.onOpenImage?.(image)
-      : undefined,
+    onOpenImage: preview.onOpenImage,
     onToggleTask: (localIndex) => {
       if (!root.isConnected || root.dataset.blockKind !== "callout") return;
       const ref = blockAt(view.state, view.posAtDOM(root, 0));

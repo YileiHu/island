@@ -17,6 +17,7 @@ import {
   useSortable,
   horizontalListSortingStrategy,
   verticalListSortingStrategy,
+  type SortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { sortableInsertion } from "../lib/sortableInsertion";
@@ -42,6 +43,8 @@ interface Props<T> {
   className?: string;
   /** Horizontal strips must stay on one non-shrinking row; default is vertical. */
   direction?: SortDirection;
+  /** A caller-supplied layout (e.g. a wrapping grid) handles its own displacement. */
+  sortingStrategy?: SortingStrategy;
   /** The item already renders keyboard-operable controls, e.g. a document tab. */
   interactiveChildren?: boolean;
   /** Drag preview chrome: pills for tabs, rows for list items, cards for image tiles. */
@@ -54,13 +57,13 @@ interface Props<T> {
 
 function SortableRow({
   id,
-  horizontal,
+  direction,
   timing,
   interactiveChildren,
   children,
 }: {
   id: string;
-  horizontal: boolean;
+  direction?: SortDirection;
   timing: { duration: number; easing: string } | null;
   interactiveChildren: boolean;
   children: ReactNode;
@@ -71,12 +74,12 @@ function SortableRow({
     attributes: interactiveChildren ? { role: "group", tabIndex: -1 } : undefined,
   });
   const clickGuard = useDragClickGuard(isDragging);
-  const insertion = !horizontal && isOver && !isDragging ? sortableInsertion(activeIndex, overIndex) : undefined;
+  const insertion = direction === "vertical" && isOver && !isDragging ? sortableInsertion(activeIndex, overIndex) : undefined;
 
   return (
     <div
       ref={setNodeRef}
-      className={horizontal ? "flex-shrink-0" : insertion}
+      className={direction === "horizontal" ? "flex-shrink-0" : insertion}
       style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 }}
       {...attributes}
       {...listeners}
@@ -99,6 +102,7 @@ export default function SortableList<T>({
   renderOverlay,
   className = "",
   direction = "vertical",
+  sortingStrategy,
   interactiveChildren = false,
   overlayShape = "row",
   overlayClassName = "",
@@ -142,11 +146,12 @@ export default function SortableList<T>({
     >
       <SortableContext
         items={ids}
-        strategy={horizontal ? horizontalListSortingStrategy : verticalListSortingStrategy}
+        strategy={sortingStrategy ?? (horizontal ? horizontalListSortingStrategy : verticalListSortingStrategy)}
       >
         <div className={`${horizontal ? "flex flex-shrink-0 " : ""}${className}`}>
           {items.map((item, index) => (
-            <SortableRow key={itemId(item)} id={itemId(item)} horizontal={horizontal} timing={timing} interactiveChildren={interactiveChildren}>
+            <SortableRow key={itemId(item)} id={itemId(item)} direction={sortingStrategy ? undefined : direction}
+              timing={timing} interactiveChildren={interactiveChildren}>
               {renderItem(item, index)}
             </SortableRow>
           ))}

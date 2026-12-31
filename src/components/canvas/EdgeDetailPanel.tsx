@@ -134,7 +134,7 @@ export default function EdgeDetailPanel({ edge, onPatch, onClose }: Props) {
         onChange={(event) => setLabel(event.target.value)}
         onBlur={commitLabel}
         onKeyDown={(event) => {
-          if (event.key === "Enter") {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
             event.preventDefault();
             event.currentTarget.blur();
           }

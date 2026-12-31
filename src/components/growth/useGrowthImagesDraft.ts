@@ -1,97 +1,99 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useT } from "../../i18n";
+import { imageExtension, isImageInput } from "../../lib/assetUrl";
 import { moveItem } from "../../lib/collectionOps";
+import { useToast } from "../../lib/toast";
+import {
+  collectArtifactImages, MAX_ARTIFACT_IMAGES, MAX_ARTIFACT_IMAGE_BYTES, MAX_ARTIFACT_IMAGE_MB,
+} from "../../shared/growthMedia";
 
-/** Gallery cap shared by the editor and the server-side normalizer. */
-export const MAX_ARTIFACT_IMAGES = 6;
+function discard(files: Iterable<string>) {
+  for (const name of files) void window.desktop.deleteGrowthCover(name).catch(() => undefined);
+}
 
-/**
- * Owns the artifact gallery lifecycle: files picked in this session are
- * removed on cancel. Managed roots retain previously saved files for review.
- */
-export default function useGrowthImagesDraft({
-  open,
-  initialImages,
-  pickTitle,
-}: {
-  open: boolean;
-  initialImages: string[];
-  pickTitle: string;
-}) {
+function importFiles(files: File[], limit: number, current: () => boolean) {
+  return collectArtifactImages(files, limit, current, async file => {
+    const ext = imageExtension(file);
+    if (!isImageInput(file) || !ext || !file.size || file.size > MAX_ARTIFACT_IMAGE_BYTES) return;
+    const bytes = await file.arrayBuffer();
+    if (!current()) return;
+    const result = await window.desktop.pickGrowthImages({ ext, bytes });
+    return result.files[0];
+  });
+}
+
+interface Session {
+  picked: Set<string>;
+  pending: boolean;
+}
+
+/** A session owns only newly imported drafts, never the work's original images. */
+export default function useGrowthImagesDraft(open: boolean, initialImages: string[], initialCover: string) {
+  const { t } = useT();
+  const toast = useToast();
   const [images, setImages] = useState<string[]>([]);
-  const pickedRef = useRef<Set<string>>(new Set());
+  const [cover, setCover] = useState("");
+  const [importing, setImporting] = useState(false);
+  const sessionRef = useRef<Session | null>(null);
   const key = initialImages.join("|");
+
+  const finish = useCallback((saved: string[] = []) => {
+    const session = sessionRef.current;
+    if (!session) return;
+    sessionRef.current = null;
+    for (const name of saved) session.picked.delete(name);
+    discard(session.picked);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
-    const next = [...initialImages];
-    setImages(next);
-    pickedRef.current = new Set();
-    // `key` captures the initial list without depending on array identity.
+    sessionRef.current = { picked: new Set(), pending: false };
+    setImages(initialImages);
+    setCover(initialCover || initialImages[0] || "");
+    setImporting(false);
+    return () => finish();
+    // The list can be reconstructed on each render. Only its contents matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, key]);
+  }, [open, key, initialCover, finish]);
 
-  // Unmount cleanup for drafts (module switch / split close); a saved gallery
-  // clears `pickedRef` in `commitAfterSave` so live files are never touched.
-  useEffect(
-    () => () => {
-      for (const name of pickedRef.current) {
-        void window.desktop.deleteGrowthCover(name).catch(() => undefined);
+  const add = async (files?: File[]) => {
+    const session = sessionRef.current;
+    if (!session || session.pending) return;
+    const remaining = MAX_ARTIFACT_IMAGES - images.length;
+    if (remaining <= 0) return toast(t["growth.artifactImagesFull"], "info");
+    const current = () => sessionRef.current === session;
+    session.pending = true;
+    setImporting(true);
+    try {
+      const batch = files
+        ? await importFiles(files, remaining, current)
+        : await window.desktop.pickGrowthImages({ title: t["growth.artifactCoverDialogTitle"], limit: remaining });
+      if (!current()) return discard(batch.files);
+      if (batch.files.length) {
+        for (const name of batch.files) session.picked.add(name);
+        setImages(previous => [...previous, ...batch.files]);
+        setCover(previous => previous || batch.files[0]);
       }
-      pickedRef.current = new Set();
-    },
-    [],
-  );
-
-  const add = useCallback(async (): Promise<string | null> => {
-    if (images.length >= MAX_ARTIFACT_IMAGES) return null;
-    const session = pickedRef.current;
-    const name = await window.desktop.pickGrowthCover(pickTitle);
-    if (!name) return null;
-    // A native picker may finish after cancel, save or unmount.
-    if (session !== pickedRef.current) {
-      void window.desktop.deleteGrowthCover(name).catch(() => undefined);
-      return null;
+      const messages = [];
+      if (batch.failed) messages.push(t["growth.artifactImagesFailed"]
+        .replace("{count}", String(batch.failed)).replace("{size}", String(MAX_ARTIFACT_IMAGE_MB)));
+      if (batch.skipped) messages.push(t["growth.artifactImagesSkipped"].replace("{count}", String(batch.skipped)));
+      if (messages.length) toast(messages.join(" "), batch.failed ? "error" : "info");
+    } catch {
+      if (current()) toast(t["growth.artifactPickerFailed"], "error");
+    } finally {
+      session.pending = false;
+      if (current()) setImporting(false);
     }
-    session.add(name);
-    setImages((previous) => (previous.length >= MAX_ARTIFACT_IMAGES ? previous : [...previous, name]));
-    return name;
-  }, [images.length, pickTitle]);
-
-  const remove = useCallback((name: string) => {
-    setImages((previous) => previous.filter((item) => item !== name));
-  }, []);
-
-  // Same array move as the other ordering surfaces; `moveItem` returns the
-  // original array for no-ops, so a stale drag never re-renders the gallery.
-  const reorder = useCallback((from: number, to: number) => {
-    setImages((previous) => moveItem(previous, from, to));
-  }, []);
-
-  const commitAfterSave = useCallback((saved: string[]) => {
-    const keep = new Set(saved);
-    const drop = new Set(
-      [...pickedRef.current].filter((name) => name && !keep.has(name)),
-    );
-    for (const name of drop) {
-      void window.desktop.deleteGrowthCover(name).catch(() => undefined);
-    }
-    pickedRef.current = new Set();
-  }, []);
-
-  const discardOnCancel = useCallback(() => {
-    for (const name of pickedRef.current) {
-      void window.desktop.deleteGrowthCover(name).catch(() => undefined);
-    }
-    pickedRef.current = new Set();
-  }, []);
-
-  return {
-    images,
-    add,
-    remove,
-    reorder,
-    commitAfterSave,
-    discardOnCancel,
-    max: MAX_ARTIFACT_IMAGES,
   };
+
+  const remove = (name: string) => {
+    const next = images.filter(item => item !== name);
+    setImages(next);
+    if (name === cover) setCover(next[0] ?? "");
+  };
+
+  const reorder = (from: number, to: number) => setImages(previous => moveItem(previous, from, to));
+
+  return { images, cover, setCover, importing, add, remove, reorder, finish };
 }

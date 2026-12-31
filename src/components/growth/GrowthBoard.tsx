@@ -1,11 +1,10 @@
 import { menuSeparator } from "../../lib/menuGroups";
-import { queryCapabilities, seasonCapabilities } from "../../lib/objectViews";
-import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
+import { queryCapabilities } from "../../lib/objectViews";
 import { useObjectActions } from "../../lib/useObjectActions";
 import { useGrowthMilestone } from "../../lib/useGrowthMilestone";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, BookOpen, Compass, FilePlus2, Flag, Gauge, ListPlus, Pencil, Plus, Settings2, Trash2,
+  ArrowRight, BookOpen, CornerUpLeft, FilePlus2, Flag, Gauge, ListPlus, Pencil, Plus, Settings2, Trash2,
 } from "lucide-react";
 import { usePageScroll } from "../../lib/workspace/usePageScroll";
 import EmptyState from "../EmptyState";
@@ -15,12 +14,12 @@ import { seasonTitleStyle } from "../../lib/displayTitle";
 import GrowthDomainDistribution, { GradeGuide } from "./GrowthDomainDistribution";
 import { useGrowth } from "./GrowthProvider";
 import Button from "../Button";
-import SelectButton from "../SelectButton";
-import ChipTabs from "../ChipTabs";
+import { Relief } from "./GrowthRankProgress";
+import { animateViewEntrance } from "../../lib/motion";
 import { useT } from "../../i18n";
 import type { Translation } from "../../i18n/zh";
 import type { MenuItem } from "../ContextMenu";
-import type { GrowthCapability, GrowthChallenge, GrowthDomain, GrowthSeason } from "../../shared/models";
+import type { GrowthCapability, GrowthDomain, GrowthSeason } from "../../shared/models";
 import { capabilityDisplay, levelGrade, levelIndex } from "../../lib/growth";
 import GrowthGradeMark from "./GrowthGradeMark";
 import { tagColor, type TagColorKey } from "../../lib/colors";
@@ -29,34 +28,43 @@ import { LEVEL_NAME_KEYS } from "./labels";
 interface Props {
   domains: GrowthDomain[];
   capabilities: GrowthCapability[];
-  challenges: GrowthChallenge[];
   season: GrowthSeason | null;
 }
 
-export default function GrowthBoard({ domains, capabilities, challenges, season }: Props) {
+export default function GrowthBoard({ domains, capabilities, season }: Props) {
   const { t } = useT();
   const { recordMenu, records: { openCapability } } = useObjectActions();
   const {
     filterDomainId, setFilterDomainId, setDomainModalOpen, setCapabilityModal,
     setReviewTarget, setEvidenceTarget, setDeletingCapability, openNewTask, editChallenge, currentSeason,
   } = useGrowth();
-  const { state: { filters }, updateFilters } = useWorkspace();
   const [guide, setGuide] = useState(false);
-  const controls = useRef<HTMLDivElement>(null);
+  const map = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const pendingFocus = useRef<number | "back" | null>(null);
   const domain = domains.find(item => item.id === filterDomainId);
-  const lens = season ? filters.lens : "all";
-  // Historical seasons select their own links. The grades are always live.
-  const { visible, domainGroups } = useMemo(() => queryCapabilities(
-    { domains, capabilities }, filterDomainId,
-    lens === "season" ? seasonCapabilities(challenges, season?.id) : null,
-  ), [domains, capabilities, challenges, filterDomainId, lens, season]);
+  const { visible, domainGroups } = useMemo(
+    () => queryCapabilities({ domains, capabilities }, filterDomainId),
+    [domains, capabilities, filterDomainId],
+  );
   const scroller = useRef<HTMLDivElement>(null);
-  usePageScroll(scroller, `capabilities:${filterDomainId}:${lens === "season" ? season?.uid : "all"}`);
+  usePageScroll(scroller, `capabilities:${filterDomainId}`);
   const selectDomain = (id: number | null) => {
-    // The clicked peak or return arrow is about to unmount.
-    controls.current?.focus({ preventScroll: true });
+    pendingFocus.current = id === null ? filterDomainId : "back";
     setFilterDomainId(id);
   };
+  // Restore focus only for navigation within this map, never on a workspace refresh.
+  useLayoutEffect(() => {
+    const target = pendingFocus.current;
+    if (target === null) return;
+    pendingFocus.current = null;
+    const chart = map.current;
+    if (!chart) return;
+    const button = target === "back" ? back.current
+      : chart.querySelector<HTMLButtonElement>(`[data-peak="${target}"]`) ?? chart.querySelector("button");
+    button?.focus();
+    return animateViewEntrance(chart, target === "back" ? 8 : -8, 0);
+  }, [filterDomainId]);
   const onNew = () => setCapabilityModal({ open: true, capability: null });
   const menuActions = {
     recordMenu,
@@ -72,7 +80,17 @@ export default function GrowthBoard({ domains, capabilities, challenges, season 
   return (
     <>
       <GrowthSectionHeading
-        title={t["growth.board.register"]}
+        title={domain ? (
+          <Button ref={back} variant="plain" size="xs" className="group max-w-full !gap-2 !p-0.5 align-middle"
+            title={t["growth.board.back"]} aria-label={`${domain.name} · ${t["growth.board.back"]}`}
+            onClick={() => selectDomain(null)}>
+            <span className="truncate text-section font-semibold tracking-[0.04em]"
+              style={{ color: tagColor(domain.theme as TagColorKey).name }}>
+              {domain.name}
+            </span>
+            <CornerUpLeft aria-hidden size={15} className="shrink-0 motion-safe:transition-transform motion-safe:group-hover:-translate-x-0.5" />
+          </Button>
+        ) : t["growth.board.register"]}
         add={{ label: t["growth.newCapability"], onClick: onNew }}
       >
         {capabilities.length > 0 && season && season.id !== currentSeason?.id && (
@@ -90,85 +108,51 @@ export default function GrowthBoard({ domains, capabilities, challenges, season 
       </GrowthSectionHeading>
 
       {guide && capabilities.length > 0 && <GradeGuide />}
-      {capabilities.length === 0 ? (
-        <div className="flex min-h-56 flex-col">
-          <EmptyState size="module" fill
-            icon={<Compass size={44} strokeWidth={1.1} className="text-[var(--accent-2-text)]" />}
-            description={t["growth.guide.boardHint"]}
-            cta={{ label: t["growth.newCapability"], onClick: onNew, icon: <Plus size={14} /> }}
+      <div ref={map}>
+        {visible.length > 0 ? (
+          <GrowthDomainDistribution
+            domains={domains}
+            capabilities={visible}
+            domain={domain}
+            onDomain={selectDomain}
+            onOpen={openCapability}
           />
-        </div>
-      ) : (
-        <>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div ref={controls} tabIndex={-1} className="flex min-w-0 flex-[1_1_8rem] items-center gap-1 rounded-control focus-visible:outline-accent">
-              {domain && (
-                <Button variant="ghost" size="icon-xs" title={t["growth.view.overview"]} onClick={() => selectDomain(null)}>
-                  <ArrowLeft size={14} />
-                </Button>
+        ) : (
+          <div className="flex min-h-[180px] flex-col">
+            <EmptyState size="module" fill
+              icon={(
+                <svg aria-hidden viewBox="0 0 440 164"
+                  className="h-20 max-w-full text-tertiary [[data-decoration=off]_&]:hidden forced-colors:hidden">
+                  <Relief />
+                </svg>
               )}
-              <SelectButton
-                className="min-w-0 flex-1"
-                variant="pill"
-                keyboard
-                value={domain ? String(domain.id) : ""}
-                emptyLabel={t["growth.view.overview"]}
-                ariaLabel={t["growth.domains"]}
-                onChange={value => setFilterDomainId(value ? Number(value) : null)}
-                options={domains.map(item => ({
-                  value: String(item.id),
-                  label: `${item.name} · ${Math.round(item.weight * 100)}%`,
-                  icon: <span className="size-1.5 rotate-45" style={{ backgroundColor: tagColor(item.theme as TagColorKey).bar }} />,
-                }))}
-              />
-            </div>
-            {season && (
-              <ChipTabs<"season">
-                className="w-44 max-w-full"
-                ariaLabel={t["growth.capabilityScope"]}
-                allLabel={t["growth.clearViewAll"]}
-                value={lens === "all" ? null : lens}
-                items={[{ key: "season", label: t["growth.seasonView"] }]}
-                onChange={key => updateFilters({ lens: key ?? "all" })}
-              />
-            )}
-          </div>
-          {visible.length > 0 && (
-            <GrowthDomainDistribution
-              domains={domains}
-              capabilities={visible}
-              domain={domain}
-              onDomain={selectDomain}
-              onOpen={openCapability}
+              cta={{ label: t["growth.newCapability"], onClick: onNew, icon: <Plus size={14} /> }}
             />
-          )}
-          <div ref={scroller} className="mt-4 max-h-[min(52vh,520px)] space-y-4 overflow-y-auto [scrollbar-gutter:stable]">
-            {visible.length === 0 && (
-              <EmptyState size="card" text={lens === "season" ? t["growth.emptySeasonView"] : t["growth.emptyCapabilities"]} />
-            )}
-            {domainGroups.map(({ domain: group, rows }) => (
-              <section key={group.id}>
-                {!domain && (
-                  <h3 className="flex min-w-0 items-center gap-2 pb-1 pl-2 text-control font-semibold text-secondary">
-                    <span aria-hidden className="size-1.5 shrink-0 rotate-45"
-                      style={{ backgroundColor: tagColor(group.theme as TagColorKey).bar }} />
-                    <span className="truncate" style={seasonTitleStyle} data-tooltip={group.name}>{group.name}</span>
-                    <span aria-hidden className="h-px flex-1 bg-gradient-to-r from-[var(--stroke-default)] to-transparent" />
-                  </h3>
-                )}
-                <ul aria-label={group.name}>
-                  {rows.map(cap => (
-                    <li key={cap.id}>
-                      <CapabilityRow capability={cap} onOpen={openCapability}
-                        menuItems={capabilityMenuItems(cap, t, menuActions)} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
           </div>
-        </>
-      )}
+        )}
+      </div>
+      <div ref={scroller} className="mt-4 max-h-[min(52vh,520px)] space-y-4 overflow-y-auto empty:hidden [scrollbar-gutter:stable]">
+        {domainGroups.map(({ domain: group, rows }) => (
+          <section key={group.id}>
+            {!domain && (
+              <h3 className="flex min-w-0 items-center gap-2 pb-1 pl-2 text-control font-semibold text-secondary">
+                <span aria-hidden className="size-1.5 shrink-0 rotate-45"
+                  style={{ backgroundColor: tagColor(group.theme as TagColorKey).bar }} />
+                <span className="truncate" style={seasonTitleStyle} data-tooltip={group.name}>{group.name}</span>
+                <span aria-hidden className="h-px flex-1 bg-gradient-to-r from-[var(--stroke-default)] to-transparent" />
+              </h3>
+            )}
+            <ul aria-label={group.name}>
+              {rows.map(cap => (
+                <li key={cap.id}>
+                  <CapabilityRow capability={cap} onOpen={openCapability}
+                    menuItems={capabilityMenuItems(cap, t, menuActions)} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
     </>
   );
 }

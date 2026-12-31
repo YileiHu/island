@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { useT } from "../../i18n";
 import { LEVEL_GRADES, capabilityDisplay, domainRadarAxes, levelGrade, levelScore, scoreLevel } from "../../lib/growth";
 import { tagColor, type TagColorKey } from "../../lib/colors";
@@ -34,6 +34,7 @@ const height = (score: number) => base - score * 1.22;
 // a saddle, but the ridge stops at missing observations instead of inventing a grade.
 function SurveyRange({ peaks, onSelect }: { peaks: Summit[]; onSelect: (id: number) => void }) {
   const { t } = useT();
+  const hatch = useId();
   const scores = useAnimatedValues(peaks.map(peak => peak.score ?? 0), { initial: "target" });
   const ys = scores.map(height);
   const saddle = (i: number, j: number) => peaks[j]?.score == null ? base
@@ -43,9 +44,14 @@ function SurveyRange({ peaks, onSelect }: { peaks: Summit[]; onSelect: (id: numb
       <div className="relative mx-auto" style={{ minWidth: peaks.length * 42, maxWidth: peaks.length * 120 }}>
         <svg viewBox={`0 0 ${peaks.length * 50} 150`} preserveAspectRatio="none"
           aria-hidden className="block h-[150px] w-full">
+          <defs>
+            <pattern id={hatch} width="5" height="6" patternUnits="userSpaceOnUse">
+              <path d="M0 0 5 6M0 3 2.5 6M2.5 0 5 3" stroke="var(--stock)" strokeWidth=".65" />
+            </pattern>
+          </defs>
           {LEVEL_GRADES.map((grade, i) => (
             <path key={grade} d={`M0 ${height(levelScore(i + 1))}h${peaks.length * 50}`}
-              stroke="currentColor" strokeOpacity=".22" strokeDasharray="2 3" />
+              stroke="currentColor" strokeOpacity=".24" strokeDasharray="1 4" vectorEffect="non-scaling-stroke" />
           ))}
           {peaks.map(({ id, score, color, targetScore }, i) => {
             const y = ys[i];
@@ -53,16 +59,16 @@ function SurveyRange({ peaks, onSelect }: { peaks: Summit[]; onSelect: (id: numb
             const right = saddle(i, i + 1);
             const shaded = `25 ${y} 32 ${y + (right - y) * .43} 36 ${y + (right - y) * .39} 43 ${y + (right - y) * .76} 50 ${right}`;
             const ridge = `M0 ${left} L9 ${left - (left - y) * .28} 13 ${left - (left - y) * .56} 16 ${left - (left - y) * .5} ${shaded}`;
+            const face = `M${shaded} V${base}H20L27 ${y + (base - y) * .54} 23 ${y + (base - y) * .35}Z`;
             return (
               <g key={id} transform={`translate(${i * 50} 0)`} color={color}>
-                <path d="M25 20V144" stroke="currentColor" opacity=".28" strokeDasharray="3 3" />
                 {score != null && (
                   <>
-                    <path d={`${ridge}V${base}H0Z`} fill="currentColor" opacity=".13" />
-                    <path d={`M${shaded} V144H20L27 ${y + (base - y) * .54} 23 ${y + (base - y) * .35}Z`}
-                      fill="currentColor" opacity=".2" />
-                    <path d={ridge} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-                    <circle cx="25" cy={y} r="3" fill="currentColor" stroke="var(--stock)" />
+                    <path d={`${ridge}V${base}H0Z`} fill="currentColor" opacity=".14" />
+                    <path d={face} fill="currentColor" opacity=".23" />
+                    <path d={face} fill={`url(#${hatch})`} opacity="calc(.58 * var(--grain))" />
+                    <path d={ridge} fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke" />
                   </>
                 )}
                 {targetScore != null && (
@@ -71,7 +77,7 @@ function SurveyRange({ peaks, onSelect }: { peaks: Summit[]; onSelect: (id: numb
               </g>
             );
           })}
-          <path d={`M0 ${base}h${peaks.length * 50}`} stroke="currentColor" opacity=".45" />
+          <path d={`M0 ${base}h${peaks.length * 50}`} stroke="currentColor" opacity=".32" />
         </svg>
         <div className="absolute inset-x-0 top-0 grid auto-cols-fr grid-flow-col">
           {peaks.map((peak, i) => {
@@ -85,11 +91,14 @@ function SurveyRange({ peaks, onSelect }: { peaks: Summit[]; onSelect: (id: numb
             ].filter(Boolean).join(" · ");
             return (
               <Button key={peak.id} variant="plain" size="xs" title={label} aria-label={label}
-                className={styles.peak} onClick={() => onSelect(peak.id)}>
-                <span className="absolute inset-x-0 text-center" style={{ top: ys[i] - 24 }}>
-                  {level !== null ? <GrowthGradeMark level={level} className={quietGrade} /> : "—"}
-                </span>
-                <span className="truncate" style={{ color: peak.color }}>{peak.label}</span>
+                data-peak={peak.id} className={styles.peak} style={{ color: peak.color }} onClick={() => onSelect(peak.id)}>
+                {level !== null && (
+                  <span className="absolute inset-x-0 text-center" style={{ top: ys[i] - 25 }}>
+                    <GrowthGradeMark level={level} className={quietGrade} />
+                  </span>
+                )}
+                <span aria-hidden className={styles.summit} data-empty={level === null || undefined} style={{ top: ys[i] }} />
+                <span className="truncate">{peak.label}</span>
               </Button>
             );
           })}

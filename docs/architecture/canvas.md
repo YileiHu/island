@@ -90,8 +90,9 @@
 关键数据形状（只列关键字段）：
 
 - 节点用 kind 区分 text、object、image，均有独立 ID、几何、颜色和备注。未知节点或非法图片路径禁止回存。
-- 对象节点必须有 target。display 固定为 preview，读取旧 card 时自动转为预览。ObjectCard 沿用笔记的 Reference、EmbedCard 和正文排版，按内容自然定宽高，禁用手动拉伸。嵌套白板仅在预览画面内使用静态缩略图，避免循环嵌套。caption 仅在本白板显示。媒体库里的媒体用 v2 URI，放置时 title 留空，在线按需取缩略图，双击进入查看器。旧版可能丢弃未知 URI 节点，含媒体的白板请勿用旧版保存。
-- 图片节点保存 src 和 caption。选图、粘贴和拖放均复制到 Whiteboards/attachments，双击打开 ImageViewer。删除节点保留文件供其他引用和撤销使用。
+- 对象节点必须有 target。display 固定为 preview，读取旧 card 时自动转为预览。ObjectCard 沿用笔记的 Reference、EmbedCard 和正文排版，默认自然定宽高。嵌套白板只绘制静态缩略图。caption 仅在本白板显示。媒体使用 v2 URI，放置时 title 留空，在线按需取缩略图。旧版可能丢弃未知 URI 节点，含媒体的白板请勿用旧版保存。
+- 图片节点保存 src 和 caption。选图、粘贴和拖放均复制到 Whiteboards/attachments。删除节点保留文件供其他引用和撤销使用。双击或 Alt+单击图片和媒体对象时按 y、x 升序固定本次浏览顺序，保留重复节点。
+- 媒体图片加载成功后与附件共用等比手柄。首次手动调整在 v3 对象节点保存可选的 `photoSized: true`，此后宽高归用户编辑，离线占位、迟到测量和撤销恢复均不得用自动尺寸覆盖。旧文件无此标志，音视频和其他卡片仍自动测量。
 - 文字卡片 TextNode：`id`、`text`、`notes`、`color`、`align`（left/center/right）、`valign`（top/middle/bottom）、`fontSize`（默认 14，10–48）、`bold`、`x/y/width/height`（120×44 到 1200×1200）、`manualMinHeight`。
 - 新文字卡片的 `manualMinHeight` 为 null，宽度随内容在 120–420 之间变化，超过后换行增高。拖动手柄后固定宽度，纵向拖动设置最小高度，内容仍可撑高至 1200。预设保留原尺寸。右键「适应内容」恢复自动宽高。
 - `lib/canvas/cardSize.ts` 在画布缩放层外测量文本。就地编辑和详情面板只预览草稿，提交时一次写入文本与尺寸。字号和粗体变化也会重新测量。
@@ -115,15 +116,15 @@
 ### 分工
 
 - `src/components/canvas/CanvasEditor.tsx` 是白板会话的唯一所有者：`load`/`parse`、`doc` 与 `historyRef`、`modifiedAtRef`、dirty/冲突/自动保存、选中集合（卡片和容器共用 `selectedIds`）、`editingId`、详情面板、右键菜单、快捷键、工具栏贡献、预设 CRUD、目标选择、创建/删除/复制/对齐/分布/适配视图。
-- `src/components/canvas/BoardFlow.tsx` 把 `CanvasDoc` 映射成 React Flow 的 `nodes/edges`，只保留短命的交互状态（拖动跟随、框选矩形、React Flow 内部节点副本）。选中是受控的，`selected` 从编辑器传入，选择变化回传 id 集合。对象节点的 `width/height` 只缓存 React Flow 实测值，供对齐、分组和下次保存使用。测量本身不触发保存或写入撤销栈。
+- `src/components/canvas/BoardFlow.tsx` 把 `CanvasDoc` 映射成 React Flow 的 `nodes/edges`，只保留短命的交互状态（拖动跟随、框选矩形、React Flow 内部节点副本）。选中是受控的，`selected` 从编辑器传入，选择变化回传 id 集合。自动尺寸对象的 `width/height` 缓存 React Flow 实测值，供对齐、分组和下次保存使用。测量本身不触发保存或写入撤销栈。
 - 读取时 `key={viewKey}` 重挂 `BoardFlow`，让 `defaultViewport` 生效；之后视口由 React Flow 自己维护，`onMoveEnd` 写回 `doc.viewport`。
 
 ### 渲染文件
 
 | 文件 | 内容 |
 |---|---|
-| `nodes/BoardNode.tsx` | 卡片：四向 Handle、`NodeResizer`、双击就地编辑（textarea）、目标图标/悬浮按钮、Alt+点击打开目标 |
-| `nodes/GroupNode.tsx` | 容器：半透明边框与底色、标题、双击空白处插入卡片、标题双击重命名、尺寸夹取 |
+| `nodes/BoardNode.tsx` | 文字用纸面，图片和媒体库图片对象仅沿图像描边。四向圆点连线，与容器共用 `BoardResizer` 方形手柄和尺寸提示。对象复用 `ObjectCard`，双击或 Alt+点击打开 |
+| `nodes/GroupNode.tsx` | 容器档签标明锁定或独立移动，双击改名。嵌入预览的档签向内排，避免被裁掉。双击空白处插入卡片 |
 | `edges/ArrowEdge.tsx` | 连线、拖出预览与嵌入预览共用 `lib/canvas/edgeGeometry.ts`，按端点尺寸缩短线身。标签沿用 v3 贝塞尔参数，其余路径按长度比例定位与拖动 |
 | `edges/RouteHandles.tsx` | 选中后拖动圆点或按方向键调整路径，拖动时局部预览，松手提交一次历史。手动折线优先，重置路径后恢复原避障偏好 |
 | `NodeDetailPanel.tsx` / `FrameDetailPanel.tsx` / `EdgeDetailPanel.tsx` | 右侧详情面板：卡片文本/对齐/字号/目标/颜色/备注；容器名称/颜色/`moveContents`/`locked`；连线文字/颜色/粗细/线型 |
@@ -145,7 +146,7 @@
 - 删除：`Delete`/`Backspace`；`deleteIds` 先按 id 是否属于 `doc.groups` 分流，删节点时 `removeNodes` 连带删掉两端失效的连线；删容器不删卡片。
 - 历史：`applyDoc` 每次提交前 `recordHistory`；`Ctrl+Z` 撤销，`Ctrl+Shift+Z` / `Ctrl+Y` 重做；上限 100；载入/重载清空；撤销后剔除已不存在的选中 id。
 - 快捷键：`Ctrl+A` 全选（卡片+容器）、`F2`/`Enter` 编辑单选、`Escape` 退出绘制/清空选择、`Ctrl+S` 保存。
-- 卡片文本：双击进入 textarea，失焦提交、`Escape` 取消；`NodeDetailPanel` 的文本字段按 `Enter` 提交、`Shift+Enter` 换行，备注是多行输入、失焦提交。
+- 文字卡双击进入 `Textarea`，失焦提交、`Escape` 取消。`NodeDetailPanel` 实时预览文字和题注，按 `Enter` 提交、`Shift+Enter` 换行，输入法组词除外。题注不参与卡片尺寸测量。备注失焦提交。
 - 工具栏、右键菜单、拖放或粘贴 URI 均独立放置对象。双击或 Alt+点击打开对象。文字卡片不支持绑定，拖入对象不会改写已有节点。
 - 关系索引只提取对象节点的预览引用，记录节点 ID。白板连线不写入对象手动关系。
 - 列表、读取和关系查询均不改写白板。`parseCanvas` 遇到旧路径绑定会拒绝编辑，防止保存时丢失目标。

@@ -150,19 +150,9 @@ const gradeColors = new Map<string, PaletteColor>([
   ["SS", paletteColor("#c75b4a", "#a8483a", "#d4846e")],
 ]);
 
-/**
- * SSS uses dark lettering on a rainbow brush and a dark core on the radar.
- */
+/** Ink and paper for the SSS badge and its matching gradient letters. */
 export const SSS_FILL = "#0b0b0d";
 export const SSS_LETTER = "#ffffff";
-/**
- * SSS glyph halo for the small naked grade letters: a black halo around the
- * white letter in light mode and the white glow in dark mode. The 64px hero
- * letter and the capability name use the display-title glow instead.
- */
-export const SSS_TEXT_SHADOW =
-  `0 0 3px light-dark(${SSS_FILL}dd, ${SSS_LETTER}cc), 0 0 9px light-dark(${SSS_FILL}77, ${SSS_LETTER}55)`;
-/** Shared stop sequence for the radar ring and grade badge. */
 export const SSS_RAINBOW_STOPS = [
   ["0%", "#ff5f6d"],
   ["25%", "#ffc371"],
@@ -170,6 +160,18 @@ export const SSS_RAINBOW_STOPS = [
   ["75%", "#60a5fa"],
   ["100%", "#c084fc"],
 ] as const;
+
+// Keep the same colour stops in CSS fills and SVG scales. Small lettering
+// needs more contrast than the dial on light paper, especially near yellow.
+export function sssGradient(surface: "brush" | "text" | "hero", angle = 105) {
+  const stops = SSS_RAINBOW_STOPS.map(([offset, color]) => {
+    const tint = `color-mix(in srgb, ${color} 76%, ${SSS_LETTER})`;
+    const ink = `color-mix(in srgb, ${color} ${surface === "hero" ? 62 : 54}%, ${SSS_FILL})`;
+    return { offset, color: surface === "brush" ? tint : `light-dark(${ink}, ${tint})` };
+  });
+  const colors = stops.map(({ color, offset }) => `${color} ${offset}`).join(", ");
+  return { stops, image: `linear-gradient(${angle}deg, ${colors})` };
+}
 
 const SSS_GRADE_COLOR: PaletteColor = {
   bar: SSS_FILL,

@@ -104,6 +104,7 @@ function ArrowEdge({
     Math.abs(p.x - labelPoint.x) < 92 && Math.abs(p.y - labelPoint.y) < 24);
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = { startX: event.clientX, startY: event.clientY, moved: false };
@@ -157,6 +158,8 @@ function ArrowEdge({
         {labelPoint && (
           <div
             className={`nodrag nopan absolute touch-none cursor-grab active:cursor-grabbing ${canvasLabelClass(selected)}`}
+            data-tooltip={label}
+            data-tooltip-plain=""
             style={{
               transform: `translate(-50%, -50%) translate(${labelPoint.x}px, ${labelPoint.y - (liftLabel ? 26 : 0)}px)`,
               pointerEvents: "all",

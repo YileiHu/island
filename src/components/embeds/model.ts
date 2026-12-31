@@ -142,11 +142,17 @@ export function parseMarkdownImage(alt: string, src: string): EmbedSpec {
   };
 }
 
-export function domainOf(url: string): string {
+// Both renderers print the destination even when the user supplies a title.
+// Never copy credentials or query strings into the printed address.
+export function linkCardText(target: string, label?: string) {
   try {
-    const parsed = new URL(url);
-    return parsed.hostname || parsed.protocol.replace(/:$/, "") || url;
+    const url = new URL(target);
+    const mail = url.protocol === "mailto:";
+    const address = (mail ? url.pathname : url.host) || url.protocol.slice(0, -1);
+    const title = label || address;
+    const detail = title !== address ? address : !mail && url.pathname !== "/" ? url.pathname : "";
+    return { title, detail };
   } catch {
-    return url;
+    return { title: label || target.split(":", 1)[0], detail: "" };
   }
 }

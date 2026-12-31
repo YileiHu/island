@@ -1,9 +1,10 @@
-import { type DragEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, Files, FolderOpen, Plus, Upload } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useGalleryImport } from "../../lib/useGalleryTask";
-import type { PdfImportPlan } from "../../shared/models";
+import { libraryId } from "../../lib/api";
+import type { LibraryImportPlan, LibraryImportRequest, LibraryImportResult } from "../../shared/models";
 import Button from "../Button";
 import Modal from "../Modal";
 import ImportProgress from "../ImportProgress";
@@ -14,8 +15,9 @@ import type { usePdfCollections } from "../pdf/usePdfCollections";
 import type { usePdfDocuments } from "../pdf/PdfDocumentsProvider";
 import type { useGalleryCollections } from "./useGalleryCollections";
 
-type Mode = "files" | "folder";
-type Destination = { id: string; name: string };
+type Mode = Exclude<LibraryImportRequest["mode"], "drop">;
+export type ImportDestination = { id: string; name: string; parentName?: string };
+type ImportSource = { path: string; name?: string };
 type ImportAction = (mode: Mode) => void;
 
 export function useImportItems() {
@@ -24,6 +26,13 @@ export function useImportItems() {
     { label: t["gallery.files"], icon: <Files size={14} />, onClick: () => choose("files") },
     { label: t["gallery.folder"], icon: <FolderOpen size={14} />, onClick: () => choose("folder") },
   ], [t]);
+}
+
+export function useImportMenuItem() {
+  const items = useImportItems();
+  return (label: string, choose: ImportAction): MenuItem => ({
+    label, icon: <Upload size={14} />, children: items(choose),
+  });
 }
 
 export function ImportMenu({ disabled, choose, toolbar = false, label }: {
@@ -58,22 +67,6 @@ export function useMenuAnchor() {
   return { anchor, open, close, toggle: () => setOpen(value => !value) };
 }
 
-export function libraryFileDrop(blocked: boolean, receive: (files: File[]) => void) {
-  return {
-    onDragOver(event: DragEvent) {
-      if (!event.dataTransfer.types.includes("Files")) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = blocked ? "none" : "copy";
-    },
-    onDrop(event: DragEvent) {
-      if (!event.dataTransfer.types.includes("Files")) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (!blocked) receive(Array.from(event.dataTransfer.files));
-    },
-  };
-}
-
 export function ImportTaskButton({ running, present }: { running: boolean; present: () => void }) {
   const { t } = useT();
   return <Button size="xs" onClick={present}>
@@ -81,81 +74,85 @@ export function ImportTaskButton({ running, present }: { running: boolean; prese
   </Button>;
 }
 
-export function useLibraryImports(pdf: ReturnType<typeof usePdfDocuments>, cols: ReturnType<typeof usePdfCollections>,
-  gallery: ReturnType<typeof useGalleryCollections>) {
+function useFileImport(kind: LibraryImportRequest["kind"], onImported?: (target?: ImportDestination) => Promise<void>) {
   const { t } = useT();
   const toast = useToast();
-  const [plan, setPlan] = useState<PdfImportPlan & { repo: string; target?: Destination }>();
+  const notes = kind === "note";
+  const [plan, setPlan] = useState<LibraryImportPlan & { repoId: string; source: ImportSource; target?: ImportDestination }>();
   const [busy, setBusy] = useState(false);
-  const latest = useRef({ pdf, cols });
-  latest.current = { pdf, cols };
   const [background, setBackground] = useState(false);
   const [processed, setProcessed] = useState(0);
-  const [result, setResult] = useState("");
-  const prepare = async (mode: Mode | "drop", target?: Destination, files?: File[]) => {
-    if (busy || (plan && !result)) return;
+  const [result, setResult] = useState<LibraryImportResult | "error">();
+  const pending = useRef(false);
+  const prepare = async (source: ImportSource, mode: Mode | "drop", target?: ImportDestination, files?: File[]) => {
+    if (pending.current || (plan && !result)) return;
+    const repoId = libraryId(source.path);
+    if (!repoId) return toast(t["sidebar.unavailable"], "error");
+    pending.current = true;
     setPlan(undefined);
     setBusy(true);
     try {
-      const picked = await window.desktop.preparePdfImport(mode, files,target?.id);
+      const picked = await window.desktop.prepareLibraryImport({ kind, repoId, mode, destination: target?.id }, files);
       if (!picked) return;
-      if (!picked.count) return toast(t["pdf.importEmpty"]);
-      setResult("");
+      if (!picked.count) return toast(t[notes ? "vault.importEmpty" : "pdf.importEmpty"]);
+      setResult(undefined);
       setBackground(false);
       setProcessed(0);
-      setPlan({ ...picked, repo: pdf.repoPath, target });
+      setPlan({ ...picked, repoId, source, target });
     } catch { toast(t["root.importError"], "error"); }
-    finally { setBusy(false); }
+    finally { pending.current = false; setBusy(false); }
   };
   const consumed = useRef<string>(undefined);
   const close = () => {
     if (!plan) return;
     if (busy) return setBackground(true);
-    if (consumed.current !== plan.token) void window.desktop.importManagedPdfs(plan.token, true).catch(() => {});
+    if (consumed.current !== plan.token) void window.desktop.importLibraryFiles(plan.token, true).catch(() => {});
     setPlan(undefined);
   };
   const confirm = async () => {
     if (!plan || busy || consumed.current === plan.token) return;
-    const { repo, target, token } = plan;
-    if (repo !== pdf.repoPath) {
+    const { source, repoId, target, token } = plan;
+    if (repoId !== libraryId(source.path)) {
       toast(t["sidebar.unavailable"], "error");
       return;
     }
     consumed.current = token;
+    pending.current = true;
     setBusy(true);
-    const unsubscribe = window.desktop.onPdfImportProgress((job, count) => {
+    const unsubscribe = window.desktop.onLibraryImportProgress((job, count) => {
       if (job === token) setProcessed(count);
     });
     try {
-      const {paths,unassigned} = await window.desktop.importManagedPdfs(token);
-      if (!paths.length) return setResult(t["root.importError"]);
-      await pdf.reload();
-      if (target) cols.retry();
-      if(unassigned.length)setResult(t["catalog.unassigned"].replace("{count}",String(unassigned.length)).replace("{skipped}",String(plan.count-paths.length)));
-      else if (paths.length !== plan.count) {
-        setResult(t["pdf.importPartial"].replace("{count}", String(paths.length))
-          .replace("{failed}", String(plan.count - paths.length)));
-      } else setResult(t["root.imported"].replace("{count}", String(paths.length)));
-      window.dispatchEvent(new Event("managed-pdfs-imported"));
-    } catch { setResult(t["root.importError"]); }
-    finally { unsubscribe(); setBusy(false); }
+      const outcome = await window.desktop.importLibraryFiles(token);
+      setResult(outcome);
+      if (outcome.paths.length) {
+        window.dispatchEvent(new Event("library-files-imported"));
+        void onImported?.(target).catch(() => toast(t["sidebar.scanFailed"], "error"));
+      }
+    } catch { setResult("error"); }
+    finally { unsubscribe(); pending.current = false; setBusy(false); }
   };
 
-  const task = useGalleryImport(gallery.session ?? "");
-  const [destination, setDestination] = useState<Destination>();
-  const { setImporting } = gallery;
-  useEffect(() => {
-    setImporting(task.busy || (task.progress?.task === "import" && task.blocked));
-  }, [task.busy, task.progress?.task, task.blocked, setImporting]);
-  useEffect(() => { setDestination(undefined); }, [gallery.session]);
-  const media = (mode: Mode | "drop", target?: Destination, files?: File[]) => {
-    if (task.blocked) return task.present();
-    if (!gallery.session) return;
-    setDestination(target);
-    void task.execute({ op: mode }, files);
+  const all = t[notes ? "collections.allNotes" : "pdf.all"];
+  const name = [plan?.source.name, plan?.target?.parentName, plan?.target?.name ?? all].filter(Boolean).join(" / ");
+  const destination = t["gallery.destination"].replace("{name}", () => name);
+  const message = () => {
+    if (!plan) return;
+    if (busy) return destination;
+    if (!result) return t[notes ? "vault.importPlan" : "pdf.importPlan"].replace("{count}", String(plan.count));
+    if (result === "error") return t["root.importError"];
+    const { paths, unassigned } = result;
+    const failed = plan.count - paths.length;
+    if (result.indexPending) return t["catalog.importPending"].replace("{count}", String(paths.length))
+      .replace("{skipped}", String(failed));
+    if (unassigned.length) return t["catalog.unassigned"].replace("{count}", String(unassigned.length))
+      .replace("{skipped}", String(failed)).replace("{all}", all);
+    if (failed) return t[notes ? "vault.importPartial" : "pdf.importPartial"]
+      .replace("{count}", String(paths.length)).replace("{failed}", String(failed));
+    return t[notes ? "vault.imported" : "root.imported"].replace("{count}", String(paths.length));
   };
-  const dialogs = <>
-    {plan && <Modal open={!background} size="md" icon={FolderOpen} title={t["root.importPdfs"]}
+  const dialog = plan && (
+    <Modal open={!background} size="md" icon={FolderOpen} title={t[notes ? "vault.importNotes" : "root.importPdfs"]}
       onClose={close} closeOnBackdrop={false} footer={busy || result
         ? <Button onClick={close}>{t[busy ? "gallery.background" : "common.close"]}</Button>
         : <>
@@ -163,12 +160,41 @@ export function useLibraryImports(pdf: ReturnType<typeof usePdfDocuments>, cols:
           <Button onClick={() => void confirm()}>{t["gallery.start"]}</Button>
         </>}>
       <div className="space-y-4 text-control text-secondary">
-        <ImportProgress headline={busy ? t["pdf.importing"] : t["gallery.destination"].replace("{name}", () => plan.target?.name ?? t["pdf.all"])}
+        <ImportProgress headline={busy ? t[notes ? "vault.importing" : "pdf.importing"] : destination}
           progress={busy ? Math.min(99, Math.floor(100 * processed / plan.count)) : undefined} />
-        <p>{result || t["pdf.importPlan"].replace("{count}", String(plan.count)).replace("{name}", () => plan.target?.name ?? t["pdf.all"])}</p>
+        <p>{message()}</p>
       </div>
-    </Modal>}
+    </Modal>
+  );
+  return { prepare, busy: busy || (!!plan && !result), background: background && !!plan, present: () => setBackground(false), dialog };
+}
+
+export function useLibraryImports(pdf: ReturnType<typeof usePdfDocuments>, cols: ReturnType<typeof usePdfCollections>,
+  gallery: ReturnType<typeof useGalleryCollections>) {
+  const notes = useFileImport("note");
+  const pdfImport = useFileImport("pdf", async target => {
+    await pdf.reload();
+    if (target) cols.retry();
+  });
+  const prepare = (mode: Mode | "drop", target?: ImportDestination, files?: File[]) =>
+    pdfImport.prepare({ path: pdf.repoPath }, mode, target, files);
+  const task = useGalleryImport(gallery.session ?? "");
+  const [destination, setDestination] = useState<ImportDestination>();
+  const { setImporting } = gallery;
+  useEffect(() => {
+    setImporting(task.busy || (task.progress?.task === "import" && task.blocked));
+  }, [task.busy, task.progress?.task, task.blocked, setImporting]);
+  useEffect(() => { setDestination(undefined); }, [gallery.session]);
+  const media = (mode: Mode | "drop", target?: ImportDestination, files?: File[]) => {
+    if (task.blocked) return task.present();
+    if (!gallery.session) return;
+    setDestination(target);
+    void task.execute({ op: mode }, files);
+  };
+  const dialogs = <>
+    {notes.dialog}
+    {pdfImport.dialog}
     {gallery.session && <GalleryTask task={task} collection={destination} />}
   </>;
-  return { prepare, busy: busy || (!!plan && !result), background: background && !!plan, present: () => setBackground(false), media, task, dialogs };
+  return { notes, pdf: { ...pdfImport, prepare }, media, task, dialogs };
 }

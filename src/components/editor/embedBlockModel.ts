@@ -27,7 +27,9 @@ function plainParagraph(state: EditorState, pos: number) {
 export function writeReference(view: EditorView, from: number, to: number, syntax: string) {
   const { state } = view;
   let insert = syntax;
-  if (state.facet(referenceBlocks).length && syntax.startsWith("![[") && !isInCode(state, from)) {
+  // Resizing or relabelling an existing inline preview must not split its paragraph.
+  if (state.facet(referenceBlocks).length && syntax.startsWith("![[") && !isInCode(state, from)
+    && parseReference(state.doc.sliceString(from, to))?.display !== "preview") {
     const line = state.doc.lineAt(from);
     if ((plainParagraph(state, from) || (from === line.to && from > line.from && plainParagraph(state, from - 1)))
       && to <= line.to && !/^\s/.test(line.text)) {
@@ -185,10 +187,9 @@ export function embedBlockAt(state: EditorState, pos: number): EmbedBlockRef | n
   const bounded = Math.max(0, Math.min(pos, state.doc.length));
   const line = state.doc.lineAt(bounded);
   const reference = referenceLine(state, line);
-  if (reference) return { kind: "embed", from: line.from, to: line.to, replaceFrom: line.from, replaceTo: line.to, embeds: [], reference };
-  const embeds = collectEmbeds(state, line);
-  if (!isEmbedOnlyLine(line.text, embeds)) return null;
-  const layout = embeds.length === 1 ? blockLayoutAfter(state.doc, line.to) : undefined;
+  const embeds = reference ? [] : collectEmbeds(state, line);
+  if (!reference && !isEmbedOnlyLine(line.text, embeds)) return null;
+  const layout = embeds.length === 1 || reference?.ref.kind === "media" ? blockLayoutAfter(state.doc, line.to) : undefined;
   return {
     kind: "embed",
     from: line.from,
@@ -197,5 +198,6 @@ export function embedBlockAt(state: EditorState, pos: number): EmbedBlockRef | n
     replaceTo: layout?.to ?? line.to,
     layout,
     embeds,
+    reference,
   };
 }

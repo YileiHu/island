@@ -42,7 +42,7 @@ md.renderer.rules.image = (tokens, idx) => {
   if (src && !/^(https?:|data:)/i.test(src)) {
     return `<span class="md-img-missing">${md.utils.escapeHtml(alt || src)}</span>`;
   }
-  return `<img src="${md.utils.escapeHtml(src)}" alt="${md.utils.escapeHtml(alt)}" loading="lazy">`;
+  return `<span class="md-embed-card md-embed-card-image md-embed-image"><img src="${md.utils.escapeHtml(src)}" alt="${md.utils.escapeHtml(alt)}" loading="lazy"></span>`;
 };
 
 export function renderStandaloneMarkdown(source: string): string {

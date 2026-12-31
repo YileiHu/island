@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pencil } from "lucide-react";
 import Button from "../Button";
+import Collapse from "../Collapse";
 import { useElementSize } from "../useElementSize";
 import { useT } from "../../i18n";
 import { seasonQuarterName, seasonQuarterOf, seasonQuarterYear } from "../../shared/seasonQuarter";
@@ -120,18 +121,20 @@ export default function GrowthSeasonRankCard({
           )}
         </div>
       </header>
-      {import.meta.env.DEV && !settled && rank && (activityOpen || testing) && (
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-1 text-caption text-secondary">
-          {t["growth.rank.preview"]}
-          {[-10, 10].map(delta => (
-            <Button key={delta} variant="secondary" size="xs"
-              disabled={delta < 0 && points === 0}
-              onClick={() => setPreview(Math.max(0, points + delta))}>
-              {delta > 0 ? "+" : ""}{delta}
-            </Button>
-          ))}
-          {testing && <Button variant="ghost" size="xs" onClick={() => setPreview(null)}>{t["growth.rank.endPreview"]}</Button>}
-        </div>
+      {import.meta.env.DEV && !settled && rank && (
+        <Collapse open={activityOpen || testing} unmountOnExit>
+          <div className="pt-3 flex flex-wrap items-center justify-center gap-1 text-caption text-secondary">
+            {t["growth.rank.preview"]}
+            {[-10, 10].map(delta => (
+              <Button key={delta} variant="secondary" size="xs"
+                disabled={delta < 0 && points === 0}
+                onClick={() => setPreview(Math.max(0, points + delta))}>
+                {delta > 0 ? "+" : ""}{delta}
+              </Button>
+            ))}
+            {testing && <Button variant="ghost" size="xs" onClick={() => setPreview(null)}>{t["growth.rank.endPreview"]}</Button>}
+          </div>
+        </Collapse>
       )}
     </section>
   );

@@ -12,6 +12,12 @@ export function referenceSource(uri: string, display: ReferenceDisplay, alias = 
 
 export const referencePattern = /!?\[\[island:[^\[\]\r\n]*\]\]/gi;
 
+export function mediaPreview(source: string, caption?: string) {
+  const entry = parseReference(source);
+  if (entry?.display !== "preview" || entry.ref.kind !== "media") return;
+  return { ref: entry.ref, alt: caption || entry.alias || undefined };
+}
+
 export function parseReference(source: string) {
   const embedded = source.startsWith("!");
   const [uri, label, pixels, ...extra] = source.slice(embedded ? 3 : 2, -2).split("|");
@@ -39,7 +45,10 @@ export function installReferences(md: MarkdownIt, before = "link") {
   md.renderer.rules.object_reference = (tokens, index) => {
     const source = tokens[index].content;
     const text = md.utils.escapeHtml(source);
-    const layout = tokens[index].attrGet("class") ? ' class="flex justify-center"' : "";
+    const { align, caption } = (tokens[index].meta?.presentation ?? {}) as { align?: string; caption?: string };
+    const justify = align === "left" ? "justify-start" : align === "right" ? "justify-end" : "justify-center";
+    const layout = tokens[index].attrGet("class") ? ` class="flex ${justify}"` +
+      (caption ? ` data-block-caption="${md.utils.escapeHtml(caption)}"` : "") : "";
     return parseReference(source) ? '<span' + layout + ' data-object-source="' + text + '"><span>' + text + '</span></span>' : text;
   };
 }

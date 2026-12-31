@@ -39,9 +39,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `onGalleryChanged` | `gallery:changed` | main → renderer | callback: () => void | — |
 | `galleryMedia` | `gallery:media` | renderer → main | session: string, command: GalleryCommand, dropped: File[] = [] | ✓ |
 | `createManagedVault` | `vault:create-managed` | renderer → main | name: string | ✓ |
-| `onPdfImportProgress` | `pdf:import-progress` | main → renderer | callback: (token: string, processed: number) => void | — |
-| `preparePdfImport` | `pdf:prepare-import` | renderer → main | mode: "files" \| "folder" \| "drop", dropped: File[] = [],destination?:string | ✓ |
-| `importManagedPdfs` | `pdf:import-managed` | renderer → main | token: string, cancel = false | ✓ |
+| `onLibraryImportProgress` | `library:import-progress` | main → renderer | callback: (token: string, processed: number) => void | — |
+| `prepareLibraryImport` | `library:prepare-import` | renderer → main | request: LibraryImportRequest, dropped: File[] = [] | ✓ |
+| `importLibraryFiles` | `library:import-managed` | renderer → main | token: string, cancel = false | ✓ |
 | `dataRoot` | `data-root:startup` | renderer → main | action: RootAction | ✓ |
 | `openUrl` | `shell:open-url` | renderer → main | url: string | ✓ |
 
@@ -132,8 +132,8 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 |---|---|---|---|---|
 | `getGrowthState` | `growth:state` | renderer → main | — | ✓ |
 | `getRankActivity` | `growth:rank-activity` | renderer → main | query: RankActivityQuery | ✓ |
-| `createGrowthDomain` | `growth:create-domain` | renderer → main | name: string, weight: number, theme?: string | ✓ |
-| `updateGrowthDomain` | `growth:update-domain` | renderer → main | id: number, patch: { name?: string; weight?: number; theme?: string } | ✓ |
+| `createGrowthDomain` | `growth:create-domain` | renderer → main | name: string, theme?: string | ✓ |
+| `updateGrowthDomain` | `growth:update-domain` | renderer → main | id: number, patch: GrowthDomainPatch | ✓ |
 | `createGrowthCapability` | `growth:create-capability` | renderer → main | input: GrowthCapabilityInput | ✓ |
 | `updateGrowthCapability` | `growth:update-capability` | renderer → main | id: number, patch: GrowthCapabilityPatch | ✓ |
 | `reviewGrowthCapability` | `growth:review-capability` | renderer → main | id: number, input: GrowthReviewInput | ✓ |
@@ -143,7 +143,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `deleteGrowthEvidence` | `growth:delete-evidence` | renderer → main | id: number | ✓ |
 | `listGrowthSnapshots` | `growth:list-snapshots` | renderer → main | capabilityId: number | ✓ |
 | `updateGrowthSeason` | `growth:update-season` | renderer → main | id: number, patch: GrowthSeasonPatch | ✓ |
-| `pickGrowthCover` | `growth:pick-cover` | renderer → main | title?: string | ✓ |
+| `pickGrowthImages` | `growth:pick-cover` | renderer → main | request: GrowthImageRequest | ✓ |
 | `deleteGrowthCover` | `growth:delete-cover` | renderer → main | name: string | ✓ |
 | `createGrowthChallenge` | `growth:create-challenge` | renderer → main | input: GrowthChallengeInput | ✓ |
 | `updateGrowthChallenge` | `growth:update-challenge` | renderer → main | id: number, patch: GrowthChallengePatch | ✓ |
@@ -263,9 +263,9 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `growth:calendar-changed` | ✓ | `onGrowthCalendarChanged` |
 | `library:changed` | ✓ | `onCatalogChanged` |
 | `library:check-progress` | ✓ | `onLibraryCheckProgress` |
+| `library:import-progress` | ✓ | `onLibraryImportProgress` |
 | `mobile-sync:tasks-changed` | ✓ | `onMobileTasksChanged` |
 | `objects:relations-changed` | ✓ | `onRelationsChanged` |
-| `pdf:import-progress` | ✓ | `onPdfImportProgress` |
 | `pdf:updated` | ✓ | `onPdfUpdated` |
 | `tray:destination` | ✓ | `onTrayDestination` |
 | `vault:updated` | ✓ | `onVaultUpdated` |

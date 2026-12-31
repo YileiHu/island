@@ -6,8 +6,8 @@ import { menuSeparator } from "../../lib/menuGroups";
 import { shortcutTitle } from "../../lib/useShortcuts";
 import { Hand, MousePointer2, StickyNote, Bookmark, ImagePlus, AtSign } from "lucide-react";
 import { normalizePath } from "../../lib/paths";
-import { vaultFileUrl } from "../editor/assetUrl";
-import ImageViewer from "../ImageViewer";
+import { MediaObjectViewer, type ViewerSequence } from "../GalleryViewer";
+import { imageExtension, isImageInput, vaultFileUrl } from "../../lib/assetUrl";
 import { isBoardImage, newCanvasId, type TextNode } from "../../lib/canvas/model";
 import type { ElementSize } from "../useElementSize";
 import { useObjectActions } from "../../lib/useObjectActions";
@@ -45,7 +45,6 @@ import {
   Trash2,
   TriangleAlert,
   Weight,
-  X,
 } from "lucide-react";
 import type { Connection } from "@xyflow/react";
 import { useT } from "../../i18n";
@@ -204,7 +203,9 @@ export default function CanvasEditor({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [preview, setPreview] = useState<CanvasNode | null>(null);
   const previewText = useCallback((node: CanvasNode, text: string) => {
-    if (node.kind === "text") setPreview({ ...node, text, ...cardSize(node, text) });
+    setPreview(node.kind === "text"
+      ? { ...node, text, ...cardSize(node, text) }
+      : { ...node, caption: text });
   }, []);
   const [notesRequest, setNotesRequest] = useState<string | null>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);
@@ -213,7 +214,7 @@ export default function CanvasEditor({
     if (status === "ready") Object.assign(session, { nodes: selectedIds, edges: selectedEdgeIds, detailOpen });
   }, [status, selectedIds, selectedEdgeIds, detailOpen, session]);
   const [picker, setPicker] = useState<BoardInsertPosition>();
-  const [image, setImage] = useState<string>();
+  const [image, setImage] = useState<ViewerSequence>();
   const activePath = useRef(canvasPath);
   useEffect(() => {
     activePath.current = canvasPath;
@@ -627,7 +628,7 @@ export default function CanvasEditor({
     if (!current) return;
     let changed = false;
     const nodes = current.nodes.map(node => {
-      const size = node.kind === "object" && sizes.get(node.id);
+      const size = node.kind === "object" && !node.photoSized && sizes.get(node.id);
       if (!size || (node.width === size.width && node.height === size.height)) return node;
       changed = true;
       return { ...node, ...size };
@@ -646,7 +647,13 @@ export default function CanvasEditor({
         node.x === bounds.x && node.y === bounds.y
         && node.width === bounds.width && node.height === bounds.height
       ) return;
-      if (node.kind === "object") return;
+      if (node.kind === "object") {
+        if (parseObjectUri(node.target.uri)?.kind !== "media") return;
+        const next = updateSizedNode(current, id, bounds);
+        const resized = findNode(next, id);
+        if (resized?.kind === "object") resized.photoSized = true;
+        return applyDoc(next);
+      }
       if (node.kind === "image") return applyDoc(updateSizedNode(current, id, bounds));
       const manualMinHeight = bounds.height === node.height
         ? node.manualMinHeight ?? MIN_NODE_HEIGHT
@@ -758,11 +765,10 @@ export default function CanvasEditor({
     for (const file of files ?? [null]) {
       try {
         if (canvasPath !== activePath.current) return;
-        const ext = file?.type === "image/x-icon" ? "ico"
-          : file?.type.split("/")[1]?.split("+")[0] || file?.name.split(".").pop() || "";
+        const ext = file ? imageExtension(file) : undefined;
         if (file && file.size > 25 * 1024 * 1024) throw Error("FILE_TOO_LARGE");
-        if (file && !isBoardImage("attachments/image." + ext)) throw Error("INVALID_IMAGE");
-        const src = file
+        if (file && !ext) throw Error("INVALID_IMAGE");
+        const src = file && ext
           ? await window.desktop.saveAttachment(vaultPath, ext, await file.arrayBuffer())
           : await window.desktop.pickAttachment(vaultPath);
         if (!src) return;
@@ -796,7 +802,7 @@ export default function CanvasEditor({
     if (status !== "ready" || activePath.current !== canvasPath) return;
     const snapshot = readCanvasFragment(data, vaultPath);
     if (snapshot === "unavailable") return showToast(t["canvas.clipboardUnavailable"], "error");
-    const files = Array.from(data.files).filter(file => file.type.startsWith("image/"));
+    const files = Array.from(data.files).filter(isImageInput);
     const text = data.getData("text/plain").replace(/\r\n?/g, "\n");
     const uri = text.trim();
     if (!snapshot && !files.length && !uri) return;
@@ -855,9 +861,27 @@ export default function CanvasEditor({
     const current = docRef.current;
     if (!current) return;
     const node = findNode(current, id);
-    if (node?.kind !== "object") return;
-    void openObject(node.target.uri);
-  }, [openObject]);
+    if (!node || node.kind === "text") return;
+    if (node.kind === "object" && parseObjectUri(node.target.uri)?.kind !== "media") {
+      void openObject(node.target.uri);
+      return;
+    }
+    // Freeze the spatial order for this viewing session. Never deduplicate by URL.
+    const items: ViewerSequence["items"] = [];
+    let index = -1;
+    for (const card of [...current.nodes].sort((a, b) => a.y - b.y || a.x - b.x)) {
+      if (card.id === id) index = items.length;
+      if (card.kind === "text") continue;
+      const alt = card.caption.trim() || undefined;
+      if (card.kind === "image") {
+        items.push({ src: vaultFileUrl(vaultPath, card.src, vaultPath), alt });
+      } else {
+        const ref = parseObjectUri(card.target.uri);
+        if (ref?.kind === "media") items.push({ ref, alt });
+      }
+    }
+    if (index >= 0) setImage({ items, index });
+  }, [openObject, vaultPath]);
 
   const deleteIds = useCallback((ids: string[], edgeIds: string[]) => {
     const current = docRef.current;
@@ -929,7 +953,8 @@ export default function CanvasEditor({
     const live = new Map(docRef.current?.nodes.map(node => [node.id, node]));
     next = { ...next, nodes: next.nodes.map(node => {
       const current = live.get(node.id);
-      if (node.kind !== "object" || current?.kind !== "object" || current.target.uri !== node.target.uri) return node;
+      if (node.kind !== "object" || current?.kind !== "object" || node.photoSized || current.photoSized
+        || current.target.uri !== node.target.uri) return node;
       return { ...node, width: current.width, height: current.height };
     }) };
     revisionRef.current += 1;
@@ -967,13 +992,12 @@ export default function CanvasEditor({
 
   const startEdit = useCallback((id: string) => {
     const node = docRef.current && findNode(docRef.current, id);
-    if (node?.kind === "object") return openTarget(id);
-    if (node?.kind === "image") return setImage(vaultFileUrl(vaultPath, node.src, vaultPath));
+    if (node && node.kind !== "text") return openTarget(id);
     setEditingId(id);
     setSelectedIds(new Set([id]));
     setSelectedEdgeIds(new Set());
     setDetailOpen(true);
-  }, [openTarget, vaultPath]);
+  }, [openTarget]);
 
   const fitView = useCallback(() => setFitSignal((value) => value + 1), []);
 
@@ -1396,14 +1420,11 @@ export default function CanvasEditor({
       <ToolbarGroup>
         <ToolbarFileActions location={{ kind: "canvas", root: vaultPath, path: canvasPath }} />
         <ToolbarSplitButton active={splitOpen} onClick={onToggleSplit} />
-        <Button variant="ghost" size="icon-sm" onClick={onClose} title={t["editor.closeTab"]}>
-          <X size={16} />
-        </Button>
       </ToolbarGroup>
     ),
   }), [
     vaultPath, canvasPath, dirty, toolbarTitle,
-    onClose, onToggleSplit, saveProgress, splitOpen, status, t, title,
+    onToggleSplit, saveProgress, splitOpen, status, t, title,
   ]);
 
   useToolbarContribution(toolbarScope, toolbar);
@@ -1598,7 +1619,7 @@ export default function CanvasEditor({
             />
           )}
 
-          {image && <ImageViewer open images={[{ src: image }]} index={0} onIndexChange={() => {}} onClose={() => setImage(undefined)} />}
+          {image && <MediaObjectViewer target={image} close={() => setImage(undefined)} />}
           {picker && (
             <ObjectPickerModal open close={() => setPicker(undefined)}
               title={t["canvas.insertObject"]}

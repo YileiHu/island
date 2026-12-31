@@ -35,15 +35,15 @@ import type {
 // The default domains are seeds, not fixed schema: names live in i18n and are
 // user-editable data afterwards. A fresh vault gets all eight; vaults created
 // with the original six are topped up with the two added later (情绪/生活).
-const DEFAULT_DOMAINS: { key: keyof Translation; weight: number }[] = [
-  { key: "growth.domain.cognition", weight: 0.15 },
-  { key: "growth.domain.emotion", weight: 0.1 },
-  { key: "growth.domain.expression", weight: 0.1 },
-  { key: "growth.domain.interpersonal", weight: 0.1 },
-  { key: "growth.domain.execution", weight: 0.15 },
-  { key: "growth.domain.physical", weight: 0.1 },
-  { key: "growth.domain.life", weight: 0.1 },
-  { key: "growth.domain.professional", weight: 0.2 },
+const DEFAULT_DOMAIN_KEYS: (keyof Translation)[] = [
+  "growth.domain.cognition",
+  "growth.domain.emotion",
+  "growth.domain.expression",
+  "growth.domain.interpersonal",
+  "growth.domain.execution",
+  "growth.domain.physical",
+  "growth.domain.life",
+  "growth.domain.professional",
 ];
 
 /** Domains introduced after the original six; existing vaults get them once. */
@@ -314,17 +314,9 @@ export function useGrowthController(active: boolean) {
     let cancelled = false;
     void (async () => {
       try {
-        if (empty) {
-          for (const domain of DEFAULT_DOMAINS) {
-            await window.desktop.createGrowthDomain(t[domain.key], domain.weight);
-          }
-        } else {
-          const names = new Set(data.domains.map((domain) => domain.name));
-          for (const key of UPGRADE_DOMAIN_KEYS) {
-            if (names.has(t[key])) continue;
-            const domain = DEFAULT_DOMAINS.find((item) => item.key === key);
-            await window.desktop.createGrowthDomain(t[key], domain?.weight ?? 0.1);
-          }
+        const names = new Set(data.domains.map((domain) => domain.name));
+        for (const key of empty ? DEFAULT_DOMAIN_KEYS : UPGRADE_DOMAIN_KEYS) {
+          if (!names.has(t[key])) await window.desktop.createGrowthDomain(t[key]);
         }
         localStorage.setItem(DOMAIN_UPGRADE_STORAGE_KEY, "done");
       } catch {
@@ -488,10 +480,10 @@ export function useGrowthController(active: boolean) {
         defaultDomainId={filterDomainId}
         onClose={() => setCapabilityModal({ open: false, capability: null })}
         onSaved={domainId => {
-          // A new capability has no season link until its first challenge.
+          // Keep the new capability visible when its domain differs from the open map.
           if (!capabilityModal.capability && view === "challenges" && active &&
-            (filters.lens === "season" || (filterDomainId !== null && filterDomainId !== domainId))) {
-            workspace.updateFilters({ lens: "all", domainId });
+            filterDomainId !== null && filterDomainId !== domainId) {
+            workspace.updateFilters({ domainId });
           }
           bump();
         }}

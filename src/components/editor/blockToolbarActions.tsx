@@ -107,7 +107,9 @@ export function toolbarCommands(
   };
   const imageSyntax = wholeEmbed && embed?.syntax === "embed" && embed.spec.kind === "image";
   const spec = block ? containerSpec(block.kind) : null;
-  const presentation = view.state.facet(standaloneMarkdown) ? undefined : wholeEmbed ? "align" : spec?.presentation;
+  const photo = block?.kind === "embed" && block.reference?.ref.kind === "media"
+    && widget.querySelector(".md-embed-image-box");
+  const presentation = view.state.facet(standaloneMarkdown) ? undefined : (wholeEmbed || photo) ? "align" : spec?.presentation;
   const align = presentation === "align" && !inline ? {
     label: t[block?.kind === "table" ? "blockToolbar.tableAlign" : block?.kind === "math" ? "blockToolbar.mathAlign" : "blockToolbar.align"],
     value: (imageSyntax ? embed?.spec.align : block?.layout?.data.align) ?? "center",

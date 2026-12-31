@@ -23,7 +23,7 @@ function revealCurrent(nav: HTMLElement | null) {
 }
 
 /** One scroll surface for the paper and its sticky index. The caller owns
- * the narrow navigation (toolbar selector or inline source tabs). */
+ * the toolbar selector used for narrow panes. */
 export default function IndexedPage({
   ref, scrollRef, navLabel, navigation, children, overlay,
   className = "h-full w-full", pageClassName = "",

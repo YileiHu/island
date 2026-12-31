@@ -12,12 +12,10 @@ export function clampRatio(value: unknown) {
 
 export interface ViewFilters {
   domainId: number | null;
-  lens: "all" | "season";
 }
 
 export function viewFilters(raw?: Partial<ViewFilters>): ViewFilters {
   return {
-    lens: raw?.lens === "season" ? "season" : "all",
     domainId: typeof raw?.domainId === "number" && Number.isSafeInteger(raw.domainId) && raw.domainId > 0 ? raw.domainId : null,
   };
 }

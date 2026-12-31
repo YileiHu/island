@@ -116,16 +116,10 @@
 .print { padding: 9px 9px 14px; }
 
 .survey {
-  position: relative;
   color: rgb(var(--c-tertiary));
   overflow-x: auto;
   overflow-y: hidden;
   padding-bottom: 30px;
-  background-image:
-    linear-gradient(to right, rgb(var(--c-strong) / .15) 1px, transparent 1px),
-    linear-gradient(rgb(var(--c-strong) / .15) 1px, transparent 1px);
-  background-size: 16px 16px;
-  background-position: center top;
 }
 
 .survey button.peak {
@@ -134,11 +128,42 @@
   height: 178px;
   align-items: flex-end;
   padding-inline: 2px;
+  cursor: pointer;
   font-family: var(--font-display);
   font-weight: 600;
 }
 
-.survey .peak:is(:hover, :focus-visible) { background: var(--accent-muted); }
+/* Keep the survey points round even when the SVG stretches across a wide page. */
+.summit {
+  position: absolute;
+  left: 50%;
+  translate: -50% -50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  border: 1.5px solid var(--stock);
+  outline: 1px solid currentColor;
+}
+
+.summit[data-empty] {
+  background: var(--stock);
+  border-radius: 1px;
+  rotate: 45deg;
+  width: 6px;
+  height: 6px;
+}
+
+.peak:is(:hover, :focus-visible) .summit {
+  scale: 1.2;
+  box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.peak:active .summit { scale: .92; }
+
+:global(html[data-motion="full"]) .summit {
+  transition: scale var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
 
 @media (forced-colors: none) {
   /* A fine reflected edge under the cut mountains leaves the route crisp. */

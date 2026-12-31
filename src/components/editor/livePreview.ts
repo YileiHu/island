@@ -18,7 +18,6 @@ import {
   type EditorEmbed,
 } from "./embedBlockModel";
 import { DEFAULT_EMBED_LABELS, type EmbedLabels } from "../embeds/EmbedCard";
-import type { ViewerImage } from "../ImageViewer";
 import { blockAt, calloutBlockRef, codeBlockRef } from "./blockModel";
 import {
   blockSessionField, codeFoldField, containerSession,
@@ -48,7 +47,7 @@ export const refreshLivePreview = StateEffect.define<null>();
 export interface LivePreviewHooks {
   onOpenLink: (url: string) => void;
   /** Clicking an edit-mode image card opens the shared viewer. */
-  onOpenImage?: (image: ViewerImage) => void;
+  onOpenImage?: (image: HTMLImageElement) => void;
   // Resolves vault-relative image refs to vault-file:// URLs for the
   // edit-mode embed widgets
   assetCtx: AssetContext;
@@ -197,16 +196,17 @@ class EmbedPreviewWidget extends WidgetType {
     readonly assetCtx: AssetContext,
     readonly onOpen: (url: string) => void,
     readonly blockRange: { from: number; to: number } | null = null,
-    readonly onOpenImage?: (image: ViewerImage) => void,
+    readonly onOpenImage?: (image: HTMLImageElement) => void,
     readonly presentation?: BlockPresentation,
   ) { super(); }
 
   override get estimatedHeight(): number {
     if (!this.blockRange || this.embeds.length !== 1) return -1;
-    const { spec } = this.embeds[0];
+    const { spec, syntax } = this.embeds[0];
     const height = spec.kind === "image" ? spec.size?.height : undefined;
     if (!height) return -1;
-    return height + 12 + (spec.label ? 29 : 0) + (this.presentation?.caption ? BLOCK_CAPTION_ESTIMATED_HEIGHT : 0);
+    return height + 10 + (syntax === "embed" && spec.label ? 29 : 0)
+      + (this.presentation?.caption ? BLOCK_CAPTION_ESTIMATED_HEIGHT : 0);
   }
 
   override eq(other: this): boolean {
@@ -243,7 +243,7 @@ class EmbedPreviewWidget extends WidgetType {
       wrap.appendChild(host);
       const current = () => rescanEmbedsFrom(view, wrap, this.embeds, inline)[index] ?? null;
       cleanups.push(mountEmbedCard(host, {
-        spec: embed.spec,
+        spec: { ...embed.spec, align: lineAlign },
         ctx: this.assetCtx,
         editable: true,
         labels,
@@ -253,10 +253,12 @@ class EmbedPreviewWidget extends WidgetType {
           const live = current();
           if (live) commitEmbedChange(view, live, { size });
         },
-        onLabelCommit: (label) => {
+        // Standard Markdown alt text and inline descriptions stay on the
+        // image. Only a wiki image on an embed line prints its own caption.
+        onLabelCommit: !inline && embed.syntax === "embed" ? (label) => {
           const live = current();
           if (live) commitEmbedChange(view, live, { label });
-        },
+        } : undefined,
       }, { sync: true }));
     });
     renderBlockPresentation(wrap, this.presentation);
@@ -343,8 +345,12 @@ function editingPair(state: EditorState, from: number, to: number, width: number
 }
 
 class ReferenceWidget extends WidgetType {
-  constructor(readonly source: string, readonly start?: number) { super(); }
-  eq(other: ReferenceWidget) { return this.source === other.source && (this.start == null) === (other.start == null); }
+  constructor(readonly source: string, readonly start?: number, readonly layout?: ReturnType<typeof blockLayoutAfter>) { super(); }
+  eq(other: ReferenceWidget) {
+    return this.source === other.source && (this.start == null) === (other.start == null)
+      && this.layout?.data.align === other.layout?.data.align && this.layout?.data.caption === other.layout?.data.caption
+      && (this.layout == null) === (other.layout == null);
+  }
   toDOM() {
     const span = document.createElement("span");
     span.dataset.objectSource = this.source;
@@ -357,7 +363,13 @@ class ReferenceWidget extends WidgetType {
       span.className = "cm-md-block-widget cm-md-embed-preview";
       span.dataset.blockKind = "embed";
       span.dataset.blockFrom = String(this.start);
-      span.dataset.blockTo = String(this.start + this.source.length);
+      span.dataset.blockTo = String(this.layout?.to ?? this.start + this.source.length);
+      const { align, caption } = this.layout?.data ?? {};
+      if (align) {
+        span.dataset.blockAlign = align;
+        span.style.justifyContent = align === "left" ? "flex-start" : align === "right" ? "flex-end" : "center";
+      }
+      if (caption) span.dataset.blockCaption = caption;
     }
     return span;
   }
@@ -1251,9 +1263,13 @@ function buildDecorations(
       ranges.push(Decoration.line({ class: classes }).range(line.from));
       continue;
     }
-    if (!standalone && referenceLine(state, line) && builder.markReplace(ranges, line.from, line.to, {
-      widget: new ReferenceWidget(line.text, line.from), block: true,
-    })) continue;
+    const reference = !standalone && referenceLine(state, line);
+    if (reference) {
+      const layout = reference.ref.kind === "media" ? blockLayoutAfter(state.doc, line.to) : undefined;
+      if (builder.markReplace(ranges, line.from, layout?.to ?? line.to, {
+        widget: new ReferenceWidget(line.text, line.from, layout), block: true,
+      })) continue;
+    }
     if (info.embedOnly) {
       const layout = info.embeds.length === 1 ? blockLayoutAfter(state.doc, line.to) : undefined;
       const to = layout?.to ?? line.to;

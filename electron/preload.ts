@@ -1,4 +1,5 @@
 import type { DiaryRecoveryMode } from "../src/shared/models";
+import type { LibraryImportPlan, LibraryImportRequest, LibraryImportResult } from "../src/shared/models";
 import type {CatalogSource,CatalogResult,CatalogCommand,CatalogQuery,CatalogPage,VerificationProgress} from "../src/shared/models";
 import type { RootAction, RootStartupStatus, TrayAction, TrayDestination, TrayProgress } from "../src/shared/models";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
@@ -39,6 +40,8 @@ import type {
   GrowthAnnualNoteInput,
   GrowthArtifact,
   GrowthArtifactInput,
+  GrowthImageBatch,
+  GrowthImageRequest,
   GrowthArtifactPatch,
   GrowthCapability,
   GrowthCapabilityInput,
@@ -49,6 +52,7 @@ import type {
   GrowthChronicleEntry,
   GrowthChronicleEntryInput,
   GrowthDomain,
+  GrowthDomainPatch,
   GrowthEvidence,
   GrowthEvidenceInput,
   GrowthResolveInput,
@@ -128,15 +132,15 @@ const api = {
   galleryMedia: (session: string, command: GalleryCommand, dropped: File[] = []) =>
     ipcRenderer.invoke("gallery:media", session, command, command.op === "drop" ? droppedPaths(dropped) : []) as Promise<GalleryResult>,
   createManagedVault: (name: string) => ipcRenderer.invoke("vault:create-managed", name) as Promise<string>,
-  onPdfImportProgress: (callback: (token: string, processed: number) => void) => {
+  onLibraryImportProgress: (callback: (token: string, processed: number) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, token: string, processed: number) => callback(token, processed);
-    ipcRenderer.on("pdf:import-progress", handler);
-    return () => ipcRenderer.removeListener("pdf:import-progress", handler);
+    ipcRenderer.on("library:import-progress", handler);
+    return () => ipcRenderer.removeListener("library:import-progress", handler);
   },
-  preparePdfImport: (mode: "files" | "folder" | "drop", dropped: File[] = [],destination?:string) =>
-    ipcRenderer.invoke("pdf:prepare-import", mode, mode === "drop" ? droppedPaths(dropped) : [],destination) as Promise<import("../src/shared/models").PdfImportPlan | null>,
-  importManagedPdfs: (token: string, cancel = false) =>
-    ipcRenderer.invoke("pdf:import-managed", token, cancel) as Promise<import("../src/shared/models").PdfImportResult>,
+  prepareLibraryImport: (request: LibraryImportRequest, dropped: File[] = []) =>
+    ipcRenderer.invoke("library:prepare-import", request, request.mode === "drop" ? droppedPaths(dropped) : []) as Promise<LibraryImportPlan | null>,
+  importLibraryFiles: (token: string, cancel = false) =>
+    ipcRenderer.invoke("library:import-managed", token, cancel) as Promise<LibraryImportResult>,
   dataRoot: (action: RootAction) => ipcRenderer.invoke("data-root:startup", action) as Promise<RootStartupStatus>,
   openUrl: (url: string) => ipcRenderer.invoke("shell:open-url", url),
 
@@ -268,9 +272,9 @@ const api = {
   getGrowthState: () => ipcRenderer.invoke("growth:state") as Promise<GrowthState>,
   getRankActivity: (query: RankActivityQuery) =>
     ipcRenderer.invoke("growth:rank-activity", query) as Promise<RankActivityPage>,
-  createGrowthDomain: (name: string, weight: number, theme?: string) =>
-    ipcRenderer.invoke("growth:create-domain", name, weight, theme) as Promise<GrowthDomain>,
-  updateGrowthDomain: (id: number, patch: { name?: string; weight?: number; theme?: string }) =>
+  createGrowthDomain: (name: string, theme?: string) =>
+    ipcRenderer.invoke("growth:create-domain", name, theme) as Promise<GrowthDomain>,
+  updateGrowthDomain: (id: number, patch: GrowthDomainPatch) =>
     ipcRenderer.invoke("growth:update-domain", id, patch) as Promise<GrowthDomain>,
   createGrowthCapability: (input: GrowthCapabilityInput) =>
     ipcRenderer.invoke("growth:create-capability", input) as Promise<GrowthCapability>,
@@ -288,8 +292,8 @@ const api = {
     ipcRenderer.invoke("growth:list-snapshots", capabilityId) as Promise<GrowthSnapshot[]>,
   updateGrowthSeason: (id: number, patch: GrowthSeasonPatch) =>
     ipcRenderer.invoke("growth:update-season", id, patch) as Promise<GrowthSeason>,
-  pickGrowthCover: (title?: string) =>
-    ipcRenderer.invoke("growth:pick-cover", title) as Promise<string | null>,
+  pickGrowthImages: (request: GrowthImageRequest) =>
+    ipcRenderer.invoke("growth:pick-cover", request) as Promise<GrowthImageBatch>,
   deleteGrowthCover: (name: string) => ipcRenderer.invoke("growth:delete-cover", name),
   createGrowthChallenge: (input: GrowthChallengeInput) =>
     ipcRenderer.invoke("growth:create-challenge", input) as Promise<GrowthChallenge>,

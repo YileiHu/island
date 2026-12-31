@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, CircleAlert, FileText, RotateCcw } from "lucide-react";
 import Button from "../components/Button";
-import ChipTabs from "../components/ChipTabs";
 import EmptyState from "../components/EmptyState";
 import ImportProgress from "../components/ImportProgress";
 import ItemRow from "../components/ItemRow";
@@ -141,8 +140,9 @@ function TideStudio() {
         </Button>
       </div>
     }>
-      <ChipTabs items={scenes} value={scene} ariaLabel={copy.scene} collapse className="w-full"
-        onChange={value => value && setScene(value)} />
+      <SelectButton variant="pill" keyboard className="w-44" ariaLabel={copy.scene}
+        value={scene} options={scenes.map(({ key, label }) => ({ value: key, label }))}
+        onChange={value => setScene(value as LoadingScene)} />
       <div className="mt-3 rounded-control bg-base">
         <SimulatedLoad key={`${scene}-${wait}-${run}`} wait={wait} scene={current} />
       </div>

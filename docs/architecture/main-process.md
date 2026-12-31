@@ -23,7 +23,7 @@
 
 resource:stat 按类型验证文件归属。PDF 改名保留 ID，更新绑定、对象线索和索引，作废旧扫描。
 
-PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主窗口并沿用目录递归和源文件复核。pdf:import-progress 按计划令牌报告已处理的文件数。
+笔记和 PDF 的 `library:prepare-import` 仅接受原生选择或 preload 从 File 提取的路径。主进程保留来源快照、库身份与目标分组，返回一次性令牌和数量。`library:import-managed` 消费或取消计划，`library:import-progress` 按令牌报告进度。三库共用 sourceStat 检查来源。复制期间暂停目标库扫描，完成后统一更新索引，仅身份匹配的副本经 move 命令归组。
 
 ### 外置媒体库
 
@@ -55,7 +55,7 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 
 ### 单根启动与重新定位
 
-在业务 IPC 注册前绑定 ManagedSettings、AttachmentService 和旁车检查。vault:create-managed 只接收目录名：在 Notes 下创建直接子目录，同名目录已存在且非链接/ Junction、非 Git 仓库、非媒体库时直接采用，由渲染层随后追加 vault_paths 完成登记；拒绝私密标记与重复登记。pdf:prepare-import 接收文件或文件夹选择模式，主进程保留来源快照，只返回一次性令牌和数量。pdf:import-managed 消费或取消计划，复核数据根和文件身份，返回成功副本的相对路径，重名加序号。PDF 与媒体库共用 sourceStat 检查导入来源。拒绝旧选根、改路径、普通库加解密和私密列表操作，日记图片走 diary-file，普通 vault-file 即使已解锁也拒绝日记。
+在业务 IPC 注册前绑定 ManagedSettings、AttachmentService 和旁车检查。vault:create-managed 只接收目录名，在 Notes 下创建直接子目录，同名目录已存在且非链接/Junction、非 Git 仓库、非媒体库时直接采用，由渲染层随后追加 vault_paths 完成登记。拒绝私密标记与重复登记。拒绝旧选根、改路径、普通库加解密和私密列表操作，日记图片走 diary-file，普通 vault-file 即使已解锁也拒绝日记。
 
 `data-root:usage` 仅扫描当前根，按需异步读取文件元信息，每批最多 4 项。跳过链接及不可访问项并标记不完整。结果在主进程缓存 5 分钟，导入、清理后失效，可手动刷新。锁定时排除 Diary，解锁后仅展示汇总。附件引用和重复内容分析只在附件管理流程执行。
 
@@ -187,6 +187,7 @@ PDF 拖放导入由 preload 从 File 提取路径，pdf:prepare-import 校验主
 - **watcher**：日记 watcher 不加入 `watchedVaults` 的 focus 重扫循环；`rescanAndNotify` 对日记根只发日记刷新事件，绝不扫描。递归 watcher 事件按解析路径过滤排除根；Linux 逐目录 fallback 跳过排除根与私有目录。
 - **索引清理**：`purgeNotesInsidePath(root)` 用归一化路径前缀删除所有归属行，弥补 `purgeVaultNotes` 只按 `vault_path` 删除、父库 `ON CONFLICT(path)` 改写归属的漏洞。
 
+- `growth:create-domain` 接收名称和可选颜色，`growth:update-domain` 接收 ID 和 `GrowthDomainPatch`，只允许修改名称和颜色。
 - `growth:update-challenge` 和 `growth:update-artifact` 的补丁可携带 `expected`。详情保存传入该段开始编辑时的文本，SQLite 同步写入前按 LF 对比，冲突返回 `GROWTH_TEXT_CONFLICT`，不修改记录。
 - **积分动态**：`growth:rank-activity` 校验赛季、来源、页码与明细日期，由 SQLite 聚合日期与任务，分页后再取标题。返回的 `timeline` 按整季每日总分计算晋级日期，流水总分与赛季不符时为空。日记分只查已计分日期，日志不随 `growth:state` 全量返回。
 - **赛季积分**：启动、本地零点、恢复、读取 `growth:state` 时同步，跨日和恢复经 `growth:calendar-changed` 通知刷新。锁库只用活动元数据计当季分，断开或锁定时推迟历史冻结。解锁后按日期和文件修改时间核对未入账日记，过季补写不加分。

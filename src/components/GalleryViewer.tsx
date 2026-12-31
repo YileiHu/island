@@ -7,7 +7,7 @@ import type { MediaRef, GalleryTile } from "../shared/models";
 import MediaViewerStage, { MediaLoadError } from "./MediaViewerStage";
 import { LoadingSurface } from "./TideLoader";
 import MediaPlayer from "./MediaPlayer";
-import ImageViewer from "./ImageViewer";
+import ImageViewer, { type ViewerImage } from "./ImageViewer";
 import type { MenuItem } from "./ContextMenu";
 import { useMediaFullscreen } from "../lib/useMediaViewer";
 import Modal from "./Modal";
@@ -17,13 +17,18 @@ export interface ViewerProps {
   jump: (index: number) => void; close: () => void;
 }
 
-export function MediaObjectViewer({ target, close }: { target: { items: MediaRef[]; index: number }; close: () => void }) {
+// A position belongs to the host, even when two positions use the same file.
+// Only the current media reference gets an original grant.
+export type ViewerEntry = ViewerImage | { ref: MediaRef; alt?: string };
+export type ViewerSequence = { items: ViewerEntry[]; index: number };
+
+export function MediaObjectViewer({ target, close }: { target: ViewerSequence; close: () => void }) {
   const [position, setPosition] = useState(target);
   const index = position.items === target.items ? position.index : target.index;
   const total = target.items.length;
   const jump = (next: number) => setPosition({ items: target.items, index: (next + total) % total });
-  const ref = target.items[index];
-  const item = useMediaAccess(ref);
+  const entry = target.items[index];
+  const item = useMediaAccess("ref" in entry ? entry.ref : undefined);
   const actions = useObjectActions();
   const { t } = useT();
   const toast = useToast();
@@ -32,27 +37,34 @@ export function MediaObjectViewer({ target, close }: { target: { items: MediaRef
   }, [item, t, toast, close, total]);
   const findNext = async (from: number, signal: AbortSignal) => {
     for (let i = from + 1; i < total && !signal.aborted; i++) {
-      const preview = await window.desktop.acquireMedia(target.items[i], true);
+      const next = target.items[i];
+      if ("src" in next) continue;
+      const preview = await window.desktop.acquireMedia(next.ref, true);
       if (!preview) continue;
       await window.desktop.releaseMedia(preview.token);
       if (preview.kind !== "image") return i;
     }
   };
   return <GalleryViewer index={index} total={total} jump={jump} close={close} findNext={findNext}
-    menuItems={item ? actions.menuSections({ ref }, undefined, undefined, close).links : undefined}
-    media={item && { session: item.session, view: item.token,
-      item: { id: ref.assetId, title: item.title, kind: item.kind } }} />;
+    menuItems={item ? actions.menuSections({ ref: item.ref }, undefined, undefined, close).links : undefined}
+    media={"src" in entry ? { image: entry } : item && { session: item.session, view: item.token,
+      item: { id: entry.ref.assetId, title: entry.alt || item.title, kind: item.kind } }} />;
 }
 
-type Media = Pick<ViewerProps, "session" | "view" | "item">;
-type GalleryProps = Omit<ViewerProps, keyof Media> & {
+type GalleryMedia = Pick<ViewerProps, "session" | "view" | "item">;
+type Media = GalleryMedia | { image: ViewerImage };
+type GalleryProps = Omit<ViewerProps, keyof GalleryMedia> & {
   menuItems?: MenuItem[];
   media: Media | null | undefined;
   findNext: (from: number, signal: AbortSignal) => Promise<number | undefined>;
 };
 
 function source(media: Media) {
-  return mediaOriginal(media.view, media.item.id);
+  return "image" in media ? media.image.src : mediaOriginal(media.view, media.item.id);
+}
+
+function mediaTitle(media?: Media | null) {
+  return media && ("image" in media ? media.image.alt : media.item.title);
 }
 
 // Keep the modal and fullscreen target mounted even while a reference grant
@@ -87,10 +99,10 @@ export function GalleryViewer({ media, menuItems, index, total, jump: navigate, 
   const [painted, setPainted] = useState<{ media: Media; index: number }>();
   const src = media && source(media);
   useLayoutEffect(() => () => pending.current?.abort(), [src, repeatOne]);
-  const previous = painted && source(painted.media) !== src && media !== null ? painted : undefined;
+  const previous = painted && painted.index !== index && source(painted.media) !== src && media !== null ? painted : undefined;
   const switching = !!previous;
   const ready = useCallback(() => {
-    if (media) setPainted(last => last && source(last.media) === source(media) ? last : { media, index });
+    if (media) setPainted(last => last && last.index === index && source(last.media) === source(media) ? last : { media, index });
   }, [media, index]);
 
   // A stalled original must not leave invisible controls above the old frame.
@@ -102,7 +114,7 @@ export function GalleryViewer({ media, menuItems, index, total, jump: navigate, 
 
   useLayoutEffect(() => {
     setHidden(false);
-    if (media === null) setPainted(undefined);
+    if (media === null || (!media && painted?.index === index)) setPainted(undefined);
     const root = frame.current;
     if (!root) return;
     const stage = switching ? null : root.querySelector<HTMLElement>("[data-current] [role=region]");
@@ -111,13 +123,13 @@ export function GalleryViewer({ media, menuItems, index, total, jump: navigate, 
 
   const renderStage = (entry: Media, position: number, active: boolean) => {
     const url = source(entry);
-    const { item } = entry;
+    const title = mediaTitle(entry) || undefined;
     const onStageReady = active ? ready : ignoreReady;
     return (
       <div key={url} data-current={active || undefined} inert={!active || switching}
         className={`absolute inset-0 ${active && previous ? "invisible" : ""}`}>
-        {item.kind === "image" ? (
-          <ImageViewer open screen={screen} active={active && !switching} menuItems={menuItems} title={item.title} images={[{ src: url, alt: item.title }]}
+        {"image" in entry || entry.item.kind === "image" ? (
+          <ImageViewer open screen={screen} active={active && !switching} menuItems={menuItems} title={title} images={[{ src: url, alt: title }]}
             sequence={{ start: position, total }} index={position} onIndexChange={jump} onClose={close}
             onStageReady={onStageReady} />
         ) : (
@@ -132,8 +144,8 @@ export function GalleryViewer({ media, menuItems, index, total, jump: navigate, 
   };
 
   return (
-    <Modal open variant="media" title={media?.item.title ?? previous?.media.item.title ?? t["imageViewer.title"]}
-      onClose={close} scrollFade={false} closeOnEscape={!fullscreen} mediaControlsHidden={hidden}>
+    <Modal open variant="media" title={mediaTitle(media) || mediaTitle(previous?.media) || t["imageViewer.title"]}
+      onClose={close} closeOnEscape={!fullscreen} mediaControlsHidden={hidden}>
       <div ref={frame} tabIndex={-1} className="relative h-full w-full bg-base focus:outline-none"
         onKeyDown={event => {
           if (event.target instanceof HTMLInputElement && event.key.startsWith("Page")) return;
@@ -141,12 +153,13 @@ export function GalleryViewer({ media, menuItems, index, total, jump: navigate, 
           if (event.key === "Escape" && fullscreen) {
             event.preventDefault();
             void toggleFullscreen();
-          } else if (event.key === "PageUp" || event.key === "PageDown") {
+          } else if (event.key === "PageUp" || event.key === "PageDown"
+            || (media === null && (event.key === "ArrowLeft" || event.key === "ArrowRight"))) {
             event.preventDefault();
-            jump((index + (event.key === "PageUp" ? -1 : 1) + total) % total);
+            jump((index + (event.key === "PageUp" || event.key === "ArrowLeft" ? -1 : 1) + total) % total);
           }
         }}>
-        <LoadingSurface className="size-full" pending={!painted && (media === undefined || media?.item.kind === "image")}>
+        <LoadingSurface className="size-full" pending={!painted && (media === undefined || !!media && ("image" in media || media.item.kind === "image"))}>
           {previous && renderStage(previous.media, previous.index, false)}
           {media && renderStage(media, index, true)}
           {media === null && <>

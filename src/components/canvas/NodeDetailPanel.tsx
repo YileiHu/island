@@ -58,6 +58,7 @@ export default function NodeDetailPanel({
     : ref ? { icon: objectKindIcon(ref.kind), typeLabel: objectKindLabel(t, ref.kind) }
     : { icon: AtSign, typeLabel: t["object.group"] };
   const content = node.kind === "text" ? node.text : node.caption;
+  const textLabel = node.kind === "text" ? t["canvas.text"] : t["embed.caption"];
   const [text, setText] = useState(content);
   const [notes, setNotes] = useState(node.notes);
 
@@ -81,19 +82,20 @@ export default function NodeDetailPanel({
   return (
     <CanvasDetailPanel {...typeInfo} title={t["canvas.nodeDetail"]} onClose={onClose}>
       <div>
-        <label className="field-label">{node.kind === "text" ? t["canvas.text"] : t["embed.caption"]}</label>
+        <label className="field-label">{textLabel}</label>
         <Textarea
+          aria-label={textLabel}
           value={text}
           rows={3}
           spellCheck={false}
           placeholder={node.kind === "text" ? t["canvas.textPlaceholder"] : ""}
           onChange={(event) => {
             setText(event.target.value);
-            if (node.kind === "text") onPreviewText(node, event.target.value);
+            onPreviewText(node, event.target.value);
           }}
           onBlur={commitText}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
               event.currentTarget.blur();
             }

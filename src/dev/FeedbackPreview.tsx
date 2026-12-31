@@ -120,7 +120,7 @@ export function Feedback() {
     </Sample>
     <Sample name="WindowNotice · IslandHorizon">
       <Button variant="secondary" onClick={() => setNotice(true)}>{copy.notice}</Button>
-      <Modal open={notice} variant="media" scrollFade={false} title={copy.notice} onClose={() => setNotice(false)}>
+      <Modal open={notice} variant="media" title={copy.notice} onClose={() => setNotice(false)}>
         <div className="h-full [&>main]:h-full">
           <WindowNotice title={copy.notice} message={copy.details}>
             <Button className="mt-4" onClick={() => setNotice(false)}>{copy.close}</Button>

@@ -1,12 +1,13 @@
 import type { DiaryRecoveryMode } from "../src/shared/models";
-import { list as catalogList, command as catalogCommand, inspect as catalogInspect } from "./library/operations";
+import { list as catalogList, command as catalogCommand, inspect as catalogInspect, MAX_COMMAND_TARGETS } from "./library/operations";
 import type {DocumentAddress,ResolvedFileObject,CatalogCommand,CatalogQuery} from "../src/shared/models";
 import { DiaryAccess } from "./diaryAccess";
 import { Catalog } from "./library/catalog";
 import { isImageFileName } from "../src/shared/attachmentRefs";
 import { AttachmentService } from "./attachmentService";
 import { ManagedSettings } from "./managedSettings";
-import { copyPdfs, droppedPdfSources, listPdfSources, preparePdfSources } from "./materialImport";
+import { copyImportFiles, prepareImportSources, type ImportPlan } from "./materialImport";
+import type { LibraryImportRequest, LibraryImportResult } from "../src/shared/models";
 import { storageMeter } from "./storageUsage";
 import { DataRoot, readPointer } from "./dataRoot";
 import { Gallery } from "./gallery";
@@ -98,6 +99,7 @@ import {
 import { tasksOnDate } from "../src/lib/taskDates";
 import { dateKey } from "../src/lib/dates";
 import { PDF_SCAN_SUPERSEDED } from "../src/shared/models";
+import { collectArtifactImages, MAX_ARTIFACT_IMAGES, MAX_ARTIFACT_IMAGE_BYTES } from "../src/shared/growthMedia";
 import type {
   AppLaunchState,
   AttachmentScanResult,
@@ -114,6 +116,9 @@ import type {
   DiaryVaultState,
   GrowthAnnualNoteInput,
   GrowthArtifactInput,
+  GrowthImageBatch,
+  GrowthImageRequest,
+  GrowthImageSource,
   GrowthArtifactPatch,
   LocalFileObjectRef,
   PortableFileObjectRef,
@@ -123,6 +128,7 @@ import type {
   RelationPart,
   GrowthCapabilityInput,
   GrowthCapabilityPatch,
+  GrowthDomainPatch,
   GrowthChallengeInput,
   GrowthChallengePatch,
   GrowthChronicleEntryInput,
@@ -1855,7 +1861,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     });
   });
 
-  ipcMain.handle("vault:create-note", async (_e, repoId:string, title: string) => {
+  function noteDirectory(repoId: string) {
     const vaultPath=noteLibraryRoot(repoId);
     const defaultDir = getSetting("default_notes_dir") || "";
     const targetDir = defaultDir ? requireStorage().resolve(catalog.repo(repoId).prefix+"/"+defaultDir.replace(/\\/g,"/")) : vaultPath;
@@ -1865,6 +1871,11 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     if (!targetOwner || normalizePathKey(targetOwner) !== normalizePathKey(vaultPath)) {
       throw new Error("NOTE_OUTSIDE_VAULT");
     }
+    return { vaultPath, targetDir };
+  }
+
+  ipcMain.handle("vault:create-note", async (_e, repoId:string, title: string) => {
+    const { vaultPath, targetDir } = noteDirectory(repoId);
     return createNoteFile(vaultPath, targetDir, title);
   });
 
@@ -2037,11 +2048,10 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   ipcMain.handle("vault:pick-attachment", async (_e, vaultPath: string) => {
     requireAttachmentOwner(vaultPath);
     if (!mainWindow) return null;
-    const imageExts = Object.keys(ASSET_MIME).filter((ext) => ASSET_MIME[ext].startsWith("image/"));
     const result = await dialog.showOpenDialog(mainWindow, {
       properties: ["openFile"],
       title: "Select Image",
-      filters: [{ name: "Images", extensions: imageExts }],
+      filters: [{ name: "Images", extensions: ASSET_IMAGE_EXTENSIONS }],
     });
     const source = result.canceled ? null : result.filePaths[0];
     if (!source) return null;
@@ -2337,27 +2347,18 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     return getGrowthState();
   });
   // The renderer holds only the generated filename until the artifact is saved.
-  ipcMain.handle("growth:pick-cover", (_e, title?: string) =>
-    pickImageTo(growthCoversDir, {
-      title: typeof title === "string" && title.trim() ? title.trim() : "Select Image",
-      maxBytes: 60 * 1024 * 1024,
-      maxWidth: 2400,
-      jpegQuality: 82,
-    }).then(name => {
-      if (name) attachments.drafts.add(name);
-      return name;
-    }),
+  ipcMain.handle("growth:pick-cover", (event, request: GrowthImageRequest) =>
+    pickGrowthImages(request, () => !event.sender.isDestroyed()),
   );
   ipcMain.handle("growth:delete-cover", (_e, name: string) =>
     deleteGrowthCover(String(name ?? "")),
   );
-  ipcMain.handle("growth:create-domain", (_e, name: string, weight: number, theme?: string) =>
-    createGrowthDomain(String(name ?? ""), Number(weight), theme),
+  ipcMain.handle("growth:create-domain", (_e, name: string, theme?: string) =>
+    createGrowthDomain(String(name ?? ""), typeof theme === "string" ? theme : undefined),
   );
-  ipcMain.handle("growth:update-domain", (_e, id: number, patch: { name?: string; weight?: number; theme?: string }) =>
+  ipcMain.handle("growth:update-domain", (_e, id: number, patch: GrowthDomainPatch) =>
     updateGrowthDomain(Number(id), {
       name: typeof patch?.name === "string" ? patch.name : undefined,
-      weight: patch?.weight,
       theme: typeof patch?.theme === "string" ? patch.theme : undefined,
     }),
   );
@@ -2403,6 +2404,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     resolveGrowthChallenge(Number(id), input),
   );
   function saveArtifact(input: GrowthArtifactPatch, write: () => ReturnType<typeof createGrowthArtifact>) {
+    if (input.images && input.images.length > MAX_ARTIFACT_IMAGES) throw new Error("TOO_MANY_ARTIFACT_IMAGES");
     const names = new Set([input.cover, ...(input.images ?? [])]);
     for (const file of names) {
       if (!file) continue;
@@ -2664,69 +2666,103 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
 
   ipcMain.handle("pdf:get-state", () => pdfRepo.getState());
 
-  // Only the native picker can supply paths. Confirmation consumes a single-use plan.
-  let pdfPlan: { token: string; root: NonNullable<typeof activeRoot>; files: Awaited<ReturnType<typeof preparePdfSources>>; destination?:string; parent?:string|null } | undefined;
-  ipcMain.handle("pdf:prepare-import", async (event, mode: "files" | "folder" | "drop", dropped: string[],destination?:string) => {
-    requireMainFrame(event);
-    const root = activeRoot;
-    if (!root || !mainWindow) throw new Error("NO_ROOT");
-    pdfPlan = undefined;
+  // Paths come only from a native picker or preload's File objects. The renderer
+  // confirms a one-use plan, never a directory or list of paths of its choosing.
+  const plans = new Map<LibraryImportRequest["kind"], ImportPlan>();
+  ipcMain.handle("library:prepare-import", async (event, request: LibraryImportRequest, dropped: string[]) => {
+    const owner = requireMainFrame(event);
+    const root = requireStorage();
+    const { kind, repoId, mode, destination } = request;
+    if ((kind !== "pdf" && kind !== "note") || typeof repoId !== "string" ||
+        (destination !== undefined && (typeof destination !== "string" || !destination))) throw Error("INVALID_SOURCE");
+    const repo = catalog.repo(repoId);
+    const rootKey = physicalId(repo.root, true);
+    if (repo.kind !== kind || !rootKey || !catalog.ready(repo)) throw Error("INVALID_LIBRARY");
+    const folder = kind === "note" ? root.relative(noteDirectory(repoId).targetDir) : repo.prefix;
+    const target = destination ? catalog.summaries().find(s => s.repoId === repoId)?.nodes.find(n => n.id === destination) : undefined;
+    if (destination && !target) throw Error("STALE_PLAN");
+    plans.delete(kind);
     let sources: string[];
-    if (mode === "drop") sources = await droppedPdfSources(root, dropped);
+    if (mode === "drop") sources = dropped;
     else {
       if (mode !== "files" && mode !== "folder") throw Error("INVALID_SOURCE");
-      const picked = await dialog.showOpenDialog(mainWindow, mode === "folder"
+      const filter = kind === "note" ? { name: "Markdown", extensions: ["md"] } : { name: "PDF", extensions: ["pdf"] };
+      const picked = await dialog.showOpenDialog(owner, mode === "folder"
         ? { properties: ["openDirectory"] }
-        : { properties: ["openFile", "multiSelections"], filters: [{ name: "PDF", extensions: ["pdf"] }] });
+        : { properties: ["openFile", "multiSelections"], filters: [filter] });
       if (picked.canceled) return null;
-      sources = mode === "folder" ? await listPdfSources(root, picked.filePaths[0]) : picked.filePaths;
+      sources = picked.filePaths;
     }
     requireMainFrame(event);
-    const files = await preparePdfSources(root, sources);
-    if (root !== activeRoot) throw Error("STALE_PLAN");
+    const files = await prepareImportSources(root, kind, sources);
+    requireMainFrame(event);
+    if (root !== activeRoot || catalog.repo(repoId) !== repo || physicalId(repo.root, true) !== rootKey) throw Error("STALE_PLAN");
     const token = randomUUID();
-    const target=catalog.summaries().find(s=>s.kind==="pdf")?.nodes.find(n=>n.id===destination);
-    if(destination && !target) throw Error("STALE_PLAN");
-    if (files.length) pdfPlan = { token, root, files,destination,parent:target?.parentId };
+    if (files.length) plans.set(kind, { token, root, repo, rootKey, folder, files, destination, parent: target?.parentId });
     return { token, count: files.length };
   });
 
-  ipcMain.handle("pdf:import-managed", async (event, token: string, cancel: boolean) => {
+  ipcMain.handle("library:import-managed", async (event, token: string, cancel: boolean): Promise<LibraryImportResult> => {
     const owner = requireMainFrame(event);
-    const plan = pdfPlan;
-    if (!plan || plan.token !== token || plan.root !== activeRoot) throw Error("STALE_PLAN");
-    pdfPlan = undefined;
-    if (cancel) return {paths:[],unassigned:[]};
-    let last = 0;
-    const current=()=>catalog.summaries().find(s=>s.kind==="pdf");
-    const sourceAtStart=current();
-    const valid=()=>{
-      if(plan.root!==activeRoot || owner.isDestroyed() || owner!==mainWindow || !sourceAtStart)return false;
-      const repo=catalog.repo(sourceAtStart.repoId);
-      return catalog.ready(repo) && (!plan.destination || !!catalog.db.prepare(
+    const plan = [...plans.values()].find(item => item.token === token);
+    if (!plan || plan.root !== activeRoot || typeof cancel !== "boolean") throw Error("STALE_PLAN");
+    const { repo, destination, files } = plan;
+    if (repo.kind === "canvas") throw Error("INVALID_LIBRARY");
+    plans.delete(repo.kind);
+    if (cancel) return { paths: [], unassigned: [] };
+    const valid = () => {
+      if (plan.root !== activeRoot || owner.isDestroyed() || owner !== mainWindow || !catalog.ready(repo) ||
+          physicalId(repo.root, true) !== plan.rootKey) return false;
+      return !destination || !!catalog.db.prepare(
         "SELECT 1 FROM library_collections WHERE repo_id=? AND collection_id=? AND parent_id IS ?"
-      ).get(repo.repoId,plan.destination,plan.parent??null));
+      ).get(repo.repoId, destination, plan.parent ?? null);
     };
-    if(!valid())throw Error("STALE_PLAN");
-    const imported = await catalog.duringImport(()=>copyPdfs(plan.root, plan.files, processed => {
-      if (processed !== plan.files.length && Date.now() - last < 100) return;
+    if (!valid()) throw Error("STALE_PLAN");
+    let last = 0;
+    const imported = await catalog.duringImport(repo, () => copyImportFiles(plan, processed => {
+      if (processed !== files.length && Date.now() - last < 100) return;
       last = Date.now();
-      if (owner === mainWindow && !owner.isDestroyed()) owner.webContents.send("pdf:import-progress", token, processed);
-    },valid,file=>!!catalog.locate(file).row));
+      if (owner === mainWindow && !owner.isDestroyed()) owner.webContents.send("library:import-progress", token, processed);
+    }, valid, file => {
+      if (repo.kind === "note" && findOwningNoteVault(file) !== repo.root) throw Error("NOTE_OUTSIDE_VAULT");
+      return !!catalog.locate(file).row;
+    }));
     meter.invalidate();
-    await pdfRepo.rescan();
-    if(plan.destination && imported.length) {
-      const s=current();
-      if(!s || !valid()) return {paths:imported,unassigned:imported};
-      const targets=imported.map(name=>{
-        const {row}=catalog.requireFile(path.join(s.root,name));
-        return {id:row.id,revision:row.revision};
-      });
-      const result=await catalogCommand(catalog,{action:"move",node:plan.destination,datasetId:s.datasetId,repoId:s.repoId,
-        session:s.session,organizationRev:s.organizationRev,operationId:randomUUID(),targets});
-      if(!result.ok)return {paths:imported,unassigned:imported};
+    const paths = imported.map(item => item.relative);
+    const unassigned: string[] = [];
+    try {
+      if (!catalog.ready(repo) || physicalId(repo.root, true) !== plan.rootKey) throw Error("STALE_PLAN");
+      if (repo.kind === "pdf") {
+        if (!(await pdfRepo.rescan()).complete) throw Error("INCOMPLETE");
+      } else await catalog.scan(repo.root);
+    } catch {
+      // Retrying the import would create duplicate files. Report the copies
+      // separately so the user can refresh the catalog instead.
+      return { paths, unassigned: destination ? paths : [], indexPending: !!paths.length };
     }
-    return {paths:imported,unassigned:[]};
+    if (!destination || !paths.length) return { paths, unassigned };
+
+    // A removed collection or replaced file must not redirect a completed copy.
+    const source = catalog.summaries().find(s => s.repoId === repo.repoId);
+    if (!source || !valid()) return { paths, unassigned: paths };
+    let organizationRev = source.organizationRev;
+    for (let i = 0; i < imported.length; i += MAX_COMMAND_TARGETS) {
+      const batch = imported.slice(i, i + MAX_COMMAND_TARGETS);
+      const targets = [];
+      for (const { relative, identity } of batch) {
+        try {
+          const { row } = catalog.requireFile(path.join(repo.root, relative));
+          if (row.fileKey !== identity) throw Error("STALE_FILE");
+          targets.push({ id: row.id, revision: row.revision });
+        } catch { unassigned.push(relative); }
+      }
+      if (!targets.length) continue;
+      const result = await catalogCommand(catalog, { action: "move", node: destination, datasetId: source.datasetId,
+        repoId: repo.repoId, session: source.session, organizationRev, operationId: randomUUID(), targets });
+      if (!result.ok) return { paths, unassigned: [...new Set([...unassigned, ...paths.slice(i)])] };
+      organizationRev = result.organizationRev;
+    }
+    return { paths, unassigned };
   });
 
   ipcMain.handle("pdf:open-repo", async () => {
@@ -2932,6 +2968,7 @@ const ASSET_MIME: Record<string, string> = {
   ico: "image/x-icon", mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg",
   wav: "audio/wav", ogg: "audio/ogg", pdf: "application/pdf",
 };
+const ASSET_IMAGE_EXTENSIONS = Object.keys(ASSET_MIME).filter(ext => ASSET_MIME[ext].startsWith("image/"));
 
 async function findAssetByBasename(
   vaultPath: string,
@@ -3052,80 +3089,64 @@ function registerAssetProtocol(): void {
   protocol.handle("diary-file", serve);
 }
 
-// Gallery images and season covers use separate folders.
-function growthCoversDir(): string {
-  return attachments.growth();
-}
-
-interface PickImageOptions {
-  /** Localised dialog title. */
-  title: string;
-  /** Optional size cap; falls back to the attachment limit. */
-  maxBytes?: number;
-  /** Downscale anything wider than this before copying (never touches the source). */
-  maxWidth?: number;
-  /** JPEG quality used when downscaling; PNG keeps lossless encoding. */
-  jpegQuality?: number;
-}
-
-/** Re-encode a large photo into a smaller copy; returns null when unnecessary. */
-async function compressedCopy(
-  source: string,
-  stat: { size: number },
-  options: PickImageOptions,
-): Promise<{ name: string; buffer: Buffer } | null> {
-  if (!options.maxWidth) return null;
-  const image = nativeImage.createFromPath(source);
-  if (image.isEmpty()) return null;
-  const size = image.getSize();
-  const tooWide = size.width > options.maxWidth;
-  const tooHeavy = stat.size > 2 * 1024 * 1024;
-  if (!tooWide && !tooHeavy) return null;
-  const resized = tooWide
-    ? image.resize({ width: options.maxWidth, quality: "good" })
-    : image;
-  const targetSize = resized.getSize();
-  if (targetSize.width <= 0 || targetSize.height <= 0) return null;
-  const keepPng = path.extname(source).slice(1).toLowerCase() === "png";
-  const ext = keepPng ? "png" : "jpg";
-  const buffer = keepPng ? resized.toPNG() : resized.toJPEG(options.jpegQuality ?? 82);
-  return { name: `img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`, buffer };
-}
-
-/**
- * Copies a user-picked image into `targetDir()` and returns the generated file
- * name. Shared by every "pick an image" flow so filters, size checks and the
- * naming scheme stay in one place. Compression only rewrites the copy.
- */
-async function pickImageTo(
-  targetDir: () => string,
-  options: PickImageOptions,
-): Promise<string | null> {
-  if (!mainWindow) return null;
-  const imageExts = Object.keys(ASSET_MIME).filter((ext) => ASSET_MIME[ext].startsWith("image/"));
-  const result = await dialog.showOpenDialog(mainWindow, {
-    properties: ["openFile"],
-    title: options.title,
-    filters: [{ name: "Images", extensions: imageExts }],
-  });
-  const source = result.canceled ? null : result.filePaths[0];
-  if (!source) return null;
-  const ext = path.extname(source).slice(1).toLowerCase();
-  if (!ASSET_MIME[ext] || !ASSET_MIME[ext].startsWith("image/")) {
-    throw new Error("UNSUPPORTED_TYPE");
+/** Paths only originate in the native dialog. File drops and pastes send bytes. */
+async function storeGrowthImage(source: string | GrowthImageSource): Promise<string> {
+  const ext = typeof source === "string" ? path.extname(source).slice(1).toLowerCase() : source.ext;
+  if (!ASSET_IMAGE_EXTENSIONS.includes(ext)) throw new Error("UNSUPPORTED_TYPE");
+  let bytes: Buffer;
+  if (typeof source === "string") {
+    const stat = await fs.promises.stat(source);
+    if (!stat.isFile() || stat.size > MAX_ARTIFACT_IMAGE_BYTES) throw new Error("INVALID_IMAGE_SIZE");
+    bytes = await fs.promises.readFile(source);
+  } else {
+    if (!(source.bytes instanceof ArrayBuffer)) throw new Error("INVALID_IMAGE");
+    bytes = Buffer.from(source.bytes);
   }
-  const stat = await fs.promises.stat(source);
-  if (stat.size > (options.maxBytes ?? MAX_ATTACHMENT_BYTES)) throw new Error("FILE_TOO_LARGE");
-  const compressed = await compressedCopy(source, stat, options);
-  if (compressed) {
-    requireStorage();
-    await fs.promises.writeFile(path.join(targetDir(), compressed.name), compressed.buffer, {flag:"wx",flush:true});
-    return compressed.name;
+  if (!bytes.length || bytes.length > MAX_ARTIFACT_IMAGE_BYTES) throw new Error("INVALID_IMAGE_SIZE");
+
+  // Keep the original work-image compression policy for both input paths.
+  const image = nativeImage.createFromBuffer(bytes);
+  let targetExt = ext;
+  if (image.isEmpty()) {
+    // Some supported formats (e.g. SVG) are only decoded by the renderer.
+    if (ext === "png" || ext === "jpeg" || ext === "jpg") throw new Error("INVALID_IMAGE");
+  } else {
+    const tooWide = image.getSize().width > 2400;
+    if (tooWide || bytes.length > 2 * 1024 * 1024) {
+      const resized = tooWide ? image.resize({ width: 2400, quality: "good" }) : image;
+      targetExt = ext === "png" ? "png" : "jpg";
+      bytes = targetExt === "png" ? resized.toPNG() : resized.toJPEG(82);
+      if (!bytes.length) throw new Error("INVALID_IMAGE");
+    }
   }
-  const name = `img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   requireStorage();
-  await fs.promises.copyFile(source, path.join(targetDir(), name), fs.constants.COPYFILE_EXCL);
+  const name = `img-${randomUUID()}.${targetExt}`;
+  const target = attachments.media(name, "artifact");
+  await fs.promises.writeFile(target, bytes, { flag: "wx", flush: true });
+  attachments.drafts.add(name);
   return name;
+}
+
+async function pickGrowthImages(request: GrowthImageRequest, current: () => boolean): Promise<GrowthImageBatch> {
+  requireStorage();
+  if (!request || typeof request !== "object") throw new Error("INVALID_IMAGE");
+  let batch: GrowthImageBatch;
+  if ("limit" in request) {
+    const { limit } = request;
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ARTIFACT_IMAGES) throw new Error("INVALID_LIMIT");
+    if (!mainWindow) throw new Error("WINDOW_UNAVAILABLE");
+    const result = await dialog.showOpenDialog(mainWindow, {
+      properties: ["openFile", "multiSelections"],
+      title: typeof request.title === "string" ? request.title : "",
+      filters: [{ name: "Images", extensions: ASSET_IMAGE_EXTENSIONS }],
+    });
+    if (result.canceled) return { files: [], failed: 0, skipped: 0 };
+    batch = await collectArtifactImages(result.filePaths, limit, current, storeGrowthImage);
+  } else {
+    batch = await collectArtifactImages([request], 1, current, storeGrowthImage);
+  }
+  if (!current()) await deleteGrowthMediaFiles(batch.files);
+  return batch;
 }
 
 /**

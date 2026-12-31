@@ -5,6 +5,14 @@
 
 ## 后续决策的旧版本
 
+### D-389 能力测绘图的筛选栏
+
+旧版在图上方用下拉菜单列出领域及权重，另有本季关联开关。D-390 改由山峰导航，领域均分算法保持不变。
+
+### D-338 异常文件的窄窗来源栏
+
+窄窗曾在正文顶部用 `ChipTabs` 切换来源。D-389 统一到设置页的工具栏选择器，移除该控件。其他异常文件规则见决策索引。
+
 - D-215（视觉部分由 D-387 取代）模块与文档共用潮汐波纹，轻量操作显示小型转圈提示。
 
 - D-180（由 D-385 取代）单击提示块打开普通编辑弹窗，完成一次写回，禁止新增嵌套提示块，正文表格支持列宽。
@@ -109,7 +117,7 @@ v4 资料库统一使用 Catalog 的异常页与命令处理复查、重链和�
 | D-069 | 数字输入分三层收口：`NumericInput` 增加 `suffix`（字段内右侧单位）与 `invalid`（错误态走 `.field-inset[aria-invalid="true"]`，聚焦时也用 danger）；新增共享 `src/components/NumberInput.tsx`（`number \| null`、失焦解析、`min`/`max` clamp、`allowEmpty`），从 `settings/controls.tsx` 移出；growth 的年度页、领域权重、预测、结算四处改用 `NumberInput`；前端补 `isPredictionValue` / `predictionBounds` 对齐 `electron/database.ts` 的范围规则 | 四处各自 `Number(值)` + `Number.isFinite`，范围只在服务端校验，越界要等一次 IPC 失败才报错；单位是手写 `<span>`，错误态完全没有；把 clamp 和空值语义收进共享控件后，调用点只声明边界，预测越界在输入时就能看到并禁用保存 | `src/components/NumericInput.tsx`、`src/components/NumberInput.tsx`、`src/components/settings/controls.tsx`、`src/components/canvas/CanvasGridControls.tsx`、`src/components/settings/SearchSection.tsx`、`GrowthAnnualModal.tsx（已移除）`、`src/components/growth/GrowthDomainModal.tsx`、`src/components/growth/`、`src/components/growth/`、`src/lib/growth.ts`、`src/index.css`、`docs/guides/ui-kit.md`、`src/dev/ControlShowcase.tsx` |
 | D-070 | 浅色配色换隐喻：`surface` 改为 accent 3% 混白（`themes.ts` 的 `tintPaper` + `PAPER_ACCENT_RATIO`），`elevated` 保持纯白；字段从 inset 家族拆出 `--field-bg/-border/-border-width/-shadow`：深色 1px 边 + 内阴影凹陷，浅色 1px 边 + 外投影 + 底缘内线凸起（互为镜像，深度只由阴影给），聚焦色令牌化 `--field-focus-border/-ring`：1px 边框 + 1px 同色内线合成视觉 2px（不用加宽 border，避免文字跳动），浅色 60% accent 混中性色、深色 100% accent | 浅色下 `surface` 和 `elevated` 都是纯白，字段没有参照，5% 黑在白底上只有约 12 级亮度差，怎么调都是灰雾；改成"卡片带主题色、字段最亮"的抬升隐喻后深浅两种模式各自成立。字段必须和轨道分开，否则改卡片或者改字段会连带把开关、分段控件压平（thumb 与 track 同色就看不见了）；聚焦边在浅色白底上用 100% accent 会发荧光 | `src/shared/themes.ts`、`src/index.css`、`docs/guides/ui-kit.md`、`src/dev/ControlShowcase.tsx` |
 | D-071 | 养成模块的可点行收口到 `ItemRow`：能力板 `CapabilityRow`、雷达图例行、概览待办行、自我模型陈述行、任务卡任务行、编年史成果行 6 处手写行全部改为 `ItemRow`；分组头（领域折叠、已完成折叠）、卡片（挑战/反馈/赛季海报）、只读迷你列表保持原样 | 这些行各自复制了 hover 底色（`bg-hover` / `bg-hover/50` / `bg-elevated/50` 三套）、横向内边距（px-1 / px-2）和键盘处理；自我模型那条甚至把 `role="button"` + Enter/Space 整段抄了一遍；编年史成果行带 hover 却不能点。收口后对比度、内边距、键盘行为与笔记/资源列表一致 | `src/components/growth/GrowthBoard.tsx`、`GrowthBoard.tsx`、`GrowthTasksCard.tsx`、`GrowthChronicleView.tsx` |
-| D-073 | `ChipTabs` 溢出定稿为「按宽度自适应 + 更多菜单」：删除 `scroll` 模式（隐藏滚动条、mask 渐隐、滚轮映射、自动滚入全部移除），改为离屏镜像测量每个 chip 的自然宽度，算出能放几个，其余进「更多」；可见 chip `flex-1` 均分槽宽；chip 一律 `whitespace-nowrap` + 标签先截断，避免 meta 换行把槽撑高 | 赛季条只有一处使用，固定 6 个在宽窗口会留空、纯滚动又会出现滚动条或渐隐等额外机制；按宽度测量后既不留空也不需要滚动。`meta` 没有 nowrap 时中文会在任意字符断行，把 chip 从 22px 撑到两行，这是窄窗口槽变高的直接原因 | `src/components/ChipTabs.tsx`、`src/components/growth/GrowthChallengeBoard.tsx`、`src/index.css`、`docs/guides/ui-kit.md`、`src/dev/ControlShowcase.tsx` |
+| D-073 | `ChipTabs` 溢出定稿为「按宽度自适应 + 更多菜单」：删除 `scroll` 模式（隐藏滚动条、mask 渐隐、滚轮映射、自动滚入全部移除），改为离屏镜像测量每个 chip 的自然宽度，算出能放几个，其余进「更多」；可见 chip `flex-1` 均分槽宽；chip 一律 `whitespace-nowrap` + 标签先截断，避免 meta 换行把槽撑高 | 赛季条只有一处使用，固定 6 个在宽窗口会留空、纯滚动又会出现滚动条或渐隐等额外机制；按宽度测量后既不留空也不需要滚动。`meta` 没有 nowrap 时中文会在任意字符断行，把 chip 从 22px 撑到两行，这是窄窗口槽变高的直接原因 | 原控件已由 D-389 移除，`src/components/growth/GrowthChallengeBoard.tsx`、`src/index.css`、`docs/guides/ui-kit.md`、`src/dev/ControlShowcase.tsx` |
 | D-074 | 赛季切换从正文里的 `ChipTabs` 改为**工具栏下拉**：直接用标准 `SelectButton`（右对齐、`w-44`），选项按新→旧、带 `S{n}` 序号；`ChipTabs` 保留为通用组件，继续给能力板/编年史/自我模型的筛选使用 | 赛季是"当前上下文"而不是页内筛选，和新建挑战、编辑赛季、结束赛季属于同一组工具栏动作；chip 条占掉正文第一行，赛季变多时还要额外处理溢出。下拉放到工具栏后，正文直接从海报开始。手写 ghost 按钮 + DropdownMenu 的样式与项目里的选择控件不一致，最终统一用 `SelectButton` | `src/components/growth/GrowthChallengeBoard.tsx` |
 | D-075 | 补齐「控件映射」规则并加机械闸门：`AGENTS.md` / `quickstart` / `ui-settings-i18n` / `ui-kit` 增加"选值一律 `SelectButton`、`DropdownMenu` 只做自定义菜单"的映射表；`scripts/ai/lib/reuse.mjs` 新增 `DROPDOWN_MENU_FILES` 允许列表，未登记文件 import `DropdownMenu` 直接让 `docs:check` 失败 | 之前只有"复用优先"的原则和"禁用原生 button"的规则，而 `Button` + `DropdownMenu` 都是用共享件拼的，字面上没有违规，所以绕过 `SelectButton` 也照样通过评审和 `verify`。这类"用共享件拼一个非标准控件"的漏洞，只能靠"控件名 → 控件"的映射和文件级闸门堵住，光靠原则记不住 | `AGENTS.md`、`.dsh/skills/quickstart/SKILL.md`、`.dsh/skills/ui-settings-i18n/SKILL.md`、`docs/guides/ui-kit.md`、`scripts/ai/lib/reuse.mjs` |
 | D-076 | `SelectButton` 增加 `variant="pill"`（工具栏胶囊款）：高 28px、`rounded-pill`（跟随主题圆角）、`text-caption` + `leading-none`、`field-inset` 底、加长宽度（赛季条 `w-56`）；默认 variant 保持表单字段样式。菜单、`matchWidth`、右对齐等行为不变 | 工具栏高度 44px，标准 SelectButton 是表单字段（38px + `rounded-control`），放在一排 32px 图标按钮里显得又高又方；胶囊款借用 SearchInput 的圆角胶囊语言，矮而长，适合承载"当前赛季"这类长文本上下文。只加一个视觉变体，不动交互与菜单 | `src/components/SelectButton.tsx`、`src/components/growth/GrowthChallengeBoard.tsx`、`src/dev/ControlShowcase.tsx`、`docs/guides/ui-kit.md` |

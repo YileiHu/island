@@ -14,7 +14,6 @@ import { objectKey } from "../../shared/objectUri";
 
 export type EmbedData =
   | { kind: "canvas"; title: string; doc: CanvasDoc }
-  | { kind: "note"; path: string; title: string; excerpt: string }
   | { kind: "pdf"; doc: PdfDocument };
 
 export type EmbedLoadResult =
