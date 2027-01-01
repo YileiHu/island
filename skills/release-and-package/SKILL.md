@@ -32,7 +32,7 @@ user-invocable: true
    ```
    内部：`verify` → `vite build` → `electron-builder`（NSIS）。
 5. **产物检查**：
-   - `release/` 下有 `Island Setup <version>.exe`、`.blockmap`、`latest.yml`；
+   - Windows 默认每次隔离打包并校验 SHA-512。确认 `release/` 下有 `Island-Setup-<version>.exe`、`.blockmap`、`latest.yml`；
    - `latest.yml` 的 `version`、`files[].url` 与实际文件名一致（历史上出现过不一致）；
    - 不要提交 `release/`（已 gitignore）。
 6. **安装冒烟**：干净目录安装；启动后打开笔记库、笔记、PDF、白板、养成 / 日记、设置，确认无白屏/报错。
@@ -64,6 +64,7 @@ user-invocable: true
 
 | 现象 | 处理 |
 |---|---|
+| 旧 app.asar 占用或本机代理超时 | 见 `docs/guides/troubleshooting.md`。使用默认发布命令，不复用 win-unpacked。沙箱代理超时则在有网络权限的环境重跑。 |
 | 打包后启动崩溃 | 检查 `better-sqlite3` 是否 rebuild；`dist-electron/main.js` 是否存在 |
 | 版本/changelog 不一致 | `docs:check` 会报；改齐后重跑 |
 | 安装包文件名与 `latest.yml` 不符 | 检查 electron-builder 配置/产物；必要时核对 yml |

@@ -201,11 +201,11 @@ export default function TabStrip({
         {overflow.left && <div className="tab-fade-left" />}
         {overflow.right && <div className="tab-fade-right" />}
       </div>
-      {/* The plate starts at the scroll edge. Its first 40px stay draggable. */}
+      {/* Keep the space between the scrolling tabs and the keys draggable. */}
       {rightActions && (
-        <div data-title-actions="" className="relative isolate flex shrink-0 pl-10">
+        <div data-title-actions="" className="relative isolate flex shrink-0 pl-4">
           <div
-            className="flex items-center gap-2 pr-1.5"
+            className="flex items-center gap-2 pr-2.5"
             style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
           >
             {rightActions}

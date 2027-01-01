@@ -1,66 +1,42 @@
 # 主题作者模型
 
-> 目标：加一套主题（包括"金 + 黑 + 水蓝"这类非单色系、只做深色的主题）只需要在
-> `src/shared/themes.ts` 里写一条数据，不碰组件、不碰 CSS、不改默认值；主题选择在重启、
-> 首帧、原生窗口边缘三处都一致。
+> 桌面端的八套「环岛手记」主题由 [themes.ts](../../src/shared/themes.ts) 定义，正文、标题和加粗用墨见 [mdPalettes.ts](../../src/shared/mdPalettes.ts)。改色时保留设置中的 ID。主进程和渲染层共用 `resolveAppearance()`，保证窗口底色、首帧和内容一致。
 
-## 1. 为什么数据在 `shared/`
+## 1. 内置主题
 
-主题以前只活在渲染层（`src/theme/themes.ts`），主进程只能用两个写死的灰（`DARK_BG`/`LIGHT_BG`）
-画窗口底色。于是任何偏黑的主题都会在启动一帧、窗口边缘上露出别人的颜色。
+顶栏和设置共用 `ThemeOptions`。镜片按 `themes` 数组顺序排列，通常四列两行，宽窗八列，窄窗两列。默认主题和无效 ID 的回退均为潮汐测站。八套都支持日景、夜景与跟随系统。
 
-现在数据与解析都在 `src/shared/themes.ts`（纯数据 + 纯算术，无 DOM），渲染层与主进程调用同一个
-`resolveAppearance()`，颜色只有一个来源。
+| 设置 ID | 名称 | 识别特征 |
+|---|---|---|
+| `graphite` | 潮汐测站 · Tide Station | 海雾蓝布带、旧黄铜刻度 |
+| `champagne` | 琥珀灯塔 · Amber Beacon | 赭金书脊、燕麦色纸、红铜扣 |
+| `sage` | 蕨叶温室 · Fern House | 灰绿帆布、干花灰紫压边 |
+| `vermilion` | 赤帆船坞 · Red Sails | 砖红织带、钢蓝扣件、冷灰底 |
+| `rose` | 蔷薇邮局 · Rose Post | 干玫瑰色封蜡、暖粉信纸 |
+| `violet` | 紫藤书屋 · Wisteria | 灰藤紫布面、冷银压边 |
+| `mist-isle` | 远洋电台 · Coast Radio | 灰靛蓝面板、铜绿刻线 |
+| `monochrome` | 银盐暗房 · Darkroom | 银灰纸、石墨布脊，保留语义色与内容原色 |
 
-## 2. 模型
+七套彩色主题以蕨叶温室的灰绿为彩度参照。先区分纸面明暗和冷暖，再调织带、金属和灯光。装饰关闭时，底面、文字和选中状态仍需清晰可辨。
 
-```ts
-interface ThemeDef {
-  id: string;
-  name: string;        // 中文名（数据字段，不进 i18n）
-  nameEn: string;
-  accent: string;      // 主色 hex
-  accent2?: string;    // 装饰副色（可选，见 §6）
-  duotone: boolean;    // 生成字段：设置页色板是否画成 主色 75% 与副色 25%
-  primaryButtonText?: string; // 主按钮文字色（可选；缺省 = 当前模式的 primaryText）
-  primaryButtonHoverText?: string; // 主按钮 hover/press 文字色（缺省 = primaryButtonText）
-  modes: ColorModeName[]; // 生成字段：这个主题真正带了哪些模式
-  dark?: ThemeVariant; // 只声明支持的模式才有
-  light?: ThemeVariant;
-  material: ThemeMaterial;
-}
-```
+## 2. 内置主题的写法
 
-`ThemeVariant` 是一套完整 token：`onAccent`、`primaryHover/Muted/Text/Border` + 13 个 surface + 一份 `chrome` surface
-（`base/surface/elevated/hover/tint/overlay`、`primary/secondary/tertiary/muted/faint`、`line/strong`）。
+`pairedTheme` 在通用 `theme` 工厂上固定双模式和双色镜片。每套填写稳定 ID、中英文名、`accent`、`accent2`、`emphasis` 和 `paper`。中英文名直接取 `name` 和 `nameEn`。
 
-**省略即不支持**：`mode: "dark"` 的主题没有 `light`，不是一个缺数据的浅色主题。
+- `paper` 按 `base`、`surface`、`elevated` 顺序给出三个日景十六进制颜色。浅色悬停、细线和强边界由底色分别混入 4%、8%、17.5% 的浅色阅读正文墨色，用户固定文字色不影响它们。缺少正文墨色时沿用通用阶梯。显式 `light.surfaces` 覆盖优先。
+- 夜间用 `darkBase` 平移表面阶梯。彩色主题用 `soft`，银盐暗房用 `normal`。昼夜各自设置 `neutral` 和 `primaryText`，主副色与重点色两种模式共用。
+- 日景主色描边同时用作主按钮的悬停底色，内置彩色主题用 30% 主色。银盐暗房单独覆盖两种模式的选中底和描边。
+- `ThemeVariant` 包含交互色、前景色、主区 `surfaces` 和外壳 `chrome`。表面与文字用空格分隔的 RGB 通道，`rgbTriplet` 负责转换。名称、色值和材质只在共享层维护。
 
 ## 3. 作者 API：`theme(seed)`
 
-```ts
-theme({
-  mode: "dark",              // 必填：dark | light | both
-  id: "genesis",
-  name: "GENESIS",
-  nameEn: "GENESIS",
-  accent: "#d4a53a",         // 必填；推导出的中性色相也来自它
-  emphasis: "#f0c75e",       // 可选：选中行/图表参考线重点色；缺省 = accent
-  accent2: "#35c9d6",        // 可选：装饰副色（不参与状态语义）
-  duotone: true,             // 可选：设置页色板画成 主色 75% 与副色 25%；默认关
-  primaryButtonHoverText: "#84d6df", // 可选：主按钮 hover/press 文字色（GENESIS 静止金色，悬停/按下青色）
-  neutral: { hue: 28, chroma: 0.004 }, // 近黑、微暖；chroma≈0 就是纯中性
-  ramp: "ink",               // soft（默认） | normal | punchy | ink
-  radius: { chip: 0, control: 0, card: 0, pill: 0, segment: 0 }, // 可选：整主题方角
-  dark: { /* 只覆盖个别 token */ },
-});
-```
+通用主题填写 `id`、`name`、`nameEn`、`mode` 和 `accent`。模式可选 `dark`、`light` 或 `both`。默认从主色和 `ramp` 推导表面，`dark` / `light` 内只写差异项。`ramp` 支持 `soft`（默认）、`normal`、`punchy` 和 `ink`。
 
-推导规则（`neutral` / `ramp` / `radius` 缺省时）：
+以下规则适用于未覆盖的字段。
 
 | 产出 | 规则 |
 |---|---|
-| 深色 surface 阶梯 | 内置主题共用 `soft` 的 OKLCH 明度间隔。可用 `darkBase`（0.075–0.22）整体平移底色、表面、悬停和边线。中性色相默认取 accent 色相，彩度默认 0.010。base、surface、elevated、hover 保留彩度的 72%、78%、82%、86%。 |
+| 深色 surface 阶梯 | `darkBase`（0.075–0.22）整体平移底色、表面、悬停和边线。中性色相默认取主色色相，彩度默认 0.010。base、surface、elevated、hover 保留彩度的 72%、78%、82%、86%。 |
 | 浅色 surface 阶梯 | `soft` 的 base / surface / elevated 明度分别为 0.962、0.982、0.993，保留中性彩度的 48%、28%、14%。越接近白色，纸面越淡。 |
 | accent 变体 | `hover` = 明度 −0.05/−0.06，`text` 落在 0.72–0.88（深）/ 0.30–0.55（浅），`muted`/`border` = accent 的 alpha |
 | 文字阶梯 | 深色 0.92/0.85/0.70/0.60/0.43；浅色 0.23/0.38/0.47/0.535/0.73（OKLCH 明度） |
@@ -105,43 +81,18 @@ OKLCH 换算、sRGB 色域裁剪、WCAG 对比度在 `src/shared/themeColor.ts`�
 
 ### 笔记正文/标题/加粗配色（`mdPalette`）
 
-编辑器和阅读态的正文、H1–H3 与加粗默认跟着主题走：`applyAppearance()` 额外写 `--theme-md-body` /
-`--theme-md-h1` / `--theme-md-h2` / `--theme-md-h3` / `--theme-md-bold`，取
-`theme.mdPalette[mode] ?? .dark`。
+按主题 ID 在 `MD_PALETTES` 登记支持模式的正文、H1–H3 和加粗色。彩色主题用不同色相区分标题与加粗，正文保持近中性。银盐暗房依靠明度和字重。蕨叶温室保留原有 `sage` 夜间底色和两套阅读墨色。
 
-数据在 `src/shared/mdPalettes.ts`（与 `themes.ts` 分开，后者已经很长），结构：
+`ThemeProvider` 的 `applyAppearance()` 写入 `--theme-md-body`、`--theme-md-h1..h3` 和 `--theme-md-bold`。优先用当前模式，缺省时尝试深色。正文省略时取 `--c-primary`。
 
-```ts
-interface MdPalette { h1: string; h2: string; h3: string; bold: string; body?: string }
-interface ThemeMdPalette { dark: MdPalette; light?: MdPalette }
-export const MD_PALETTES: Record<string, ThemeMdPalette>
-```
-
-`theme(seed)` 工厂里按 `seed.id` 取 `MD_PALETTES[seed.id]` 写进 `ThemeDef.mdPalette`；没登记的主题
-（含未来新增）自动回落到 `:root` / `[data-mode="light"]` 里的固定配色，不会出现空值。
-
-墨白的笔记标题与加粗仅靠明度和字重区分。彩色主题遵循以下配色规则。
-
-- 莫兰迪区间：明度靠近中段、饱和偏低，避免纯正红绿蓝。
-- H1 / H2 / H3 三者**色相分离**，且都要避开 `bold` 的色相——`bold` 用的是主题自己的颜色，标题撞上去
-  就没有层级感（冰川灰的加粗是天蓝，所以它的 H3 用琥珀，不用蓝）。
-- 同时不能和**正文**靠近：正文是近中性色，明度跟任何标题都差一大截（深色模式正文 ≈ 15:1 对比度，
-  标题 5–8:1），所以即使正文带色偏（香槟金的暖灰），层级也还在。
-- 可以跨色系，不需要同一色系渐进。落地后建议跑一次对比度/ΔE 自检：标题与加粗、正文两两 ΔE ≥ 20，
-  深色模式对比度 ≥ 4.2、浅色模式 ≥ 4.5。
-- `bold` 优先用主题色/副色；主题色本身在正文底色上不显眼时（如中性灰主题），改用该主题的「特殊色」。
-- `body` 可选：不写就是 `--c-primary`（「默认就是当前颜色」），要色偏才写（香槟暖灰、鼠尾草绿）。
-- 浅色模式单独给一套：同色相压暗、提饱和，保证在浅底上够读。
-
-用户可在设置「笔记文字颜色」卡片顶部用 `md_colors_fixed` 开关切回手工固定配色（默认关）。
-开关为 `false` 时 `SettingsProvider` 给 `<html>` 加 `data-md-theme-colors`，`index.css` 里这块把
-`--md-body` / `--md-h1..h6` / `--md-bold` 重指向 `--theme-md-*`；H4–H6 用 `color-mix` 从 H1–H3
-**混向正文色**派生（正文带色偏时 H4–H6 跟着偏），不单独配。开关为 `true` 时属性被移除，别名回落到
-设置页手选的颜色（含「正文」那一行）。
+- 默认 `md_colors_fixed` 关闭，`SettingsProvider` 设置 `data-md-theme-colors`。阅读与编辑共用 [index.css](../../src/index.css) 的混色。H1–H3 分别保留 88%、75%、62% 源色，H4–H6 从前三档保留 46%、36%、30%，加粗保留 42%，余量混入正文。
+- 开启固定颜色会移除该属性，恢复用户保存的两套文字颜色。切换主题不覆盖这些值。
 
 ## 7. 材质与装饰
 
-`material.chrome` 决定外壳染色。浮层模糊由 `material.blur`、透明设置与系统偏好共同决定，见[透明材质](surface-materials.md)。八个内置主题保留各自 ID、配色与阅读色板，内置主题均支持深浅色和跟随系统。香槟金、绯霞、紫晶和石墨冰使用双色外壳。星河保留 `mist-isle`，脉冲保留 `vermilion`。默认及失效 ID 均回退到石墨冰。
+`material.chrome` 可选主色、双色或中性染色。浮层模糊由 `material.blur`、透明设置与系统偏好共同决定，见[透明材质](surface-materials.md)。
+
+[书案材质](../../src/components/Desk.module.css)用 58% 主色染布脊，43% 副色调金属。纸张以日间 `surface` 或夜间 `elevated` 为底。独立笔记页混入 4% 主色，手帐日记和侧栏折页混入 4% 副色。校色时应看最终纸面，避免在 `paper` 中重复染色。
 
 在设置的外观页调整背景装饰。持久化键仍为 `background_decoration`，启动时直接传递档位。`Desk.module.css` 的 `materials` 提供局部材质和 `--grain`。标准、柔和、关闭分别对应 1、0.45、0。关闭时移除纹理、装订和光影，保留文字、状态色与导航功能。
 
@@ -157,13 +108,7 @@ export const MD_PALETTES: Record<string, ThemeMdPalette>
 
 ## 9. 手测清单
 
-- 对比设置页和顶栏弹窗的双色镜片、标题装饰、一般空态与异常状态。检查阅读和编辑的多级编号、引用及分隔线一致，养成目标虚线与当前值实线可区分，段位装饰保留原色。
-- 在石墨冰和脉冲切换背景三档，检查透明开关独立、关闭后重启无图案闪现，检查深浅色渐变有无色带。
-- 快速交替切换主题与模式，检查保存反馈、重置和重启。模拟失败时核对提示与回滚，另一项选择应保留。
-- 检查香槟金与墨白的日历日/月/年选中项、多选勾和键盘焦点。菜单和弹窗按[透明材质](surface-materials.md)验收。
-- 切换主题：深浅两套都立即生效，重启保留。
-- 设置页与顶栏弹窗均显示全部内置主题，切换后检查窗口边缘、托盘菜单和重启首帧。
-- 在宽窄窗口检查四库底面，确认书架和制图垫没有桌布或窗影，切换库时没有上一页的纹理残留。
-- 编辑器标题/加粗、弹窗、菜单、PDF 封面在主题下仍可读（图案不降低正文对比度）。
-- 笔记配色：换主题后 H1–H3 与加粗跟着变（深浅两模式各看一次）；打开 `md_colors_fixed` 后立刻
-  回落到设置页手选的配色、色板可编辑；关掉开关又变回主题配色。
+- 对照顶栏与设置页的八枚双色镜片。检查中英文换行、预览、键盘确认、重置、跟随系统、重启首帧和原生窗口边缘。快速交替切换主题与模式，保存失败时仅回滚失败项。
+- 在蕨叶温室日景检查输入框、侧栏与镜片的焦点，确认浅纸上能区分选中、悬停和复选框。切到夜景，对照长笔记的阅读、编辑、加粗、编号和引用。开关固定文字颜色，确认保存的颜色不变。
+- 在潮汐测站、琥珀灯塔与银盐暗房切换三档装饰，检查冷暖纸色、金属反光、无彩色层次、日历选中与目标虚线。透明效果独立，菜单和弹窗按[透明材质](surface-materials.md)验收。
+- 在宽窄窗口切换四库，检查 PDF 封面、制图垫、媒体暗房与书案没有纹理残留。特别留意赤帆船坞的操作与危险项、远洋电台的操作与蓝色网格能否区分。

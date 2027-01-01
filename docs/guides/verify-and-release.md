@@ -77,7 +77,7 @@ node scripts/md-smoke-test.mjs
 1. 按[更新记录写作规范](#更新记录写作规范)在 `src/data/changelog.ts` 顶部写版本号、日期和简记。
 2. **改版本**：`package.json` 的 `version` 与 changelog 首条一致；`npm run docs:check` 会校验。
 3. **跑验证**：`npm run verify`。
-4. 生产构建先由主进程构建清空 dist-electron，随后 preload 写入同一目录并保留主进程和搜索线程的产物。**打包**：`npm run release:win`（内部先 verify，再 `vite build && electron-builder`）。
+4. **打包**：`npm run release:win`。验证通过后，Vite 先清空 dist-electron 并构建主进程和搜索线程，再写入 preload。Windows 默认由 `scripts/package-electron.mjs` 在 `release-build/` 下新建独立目录运行 electron-builder，核对版本、文件名、大小和 SHA-512，再将安装包、差分文件和更新清单依次移入 `release/`，最后清理本次临时目录。额外传入 builder 参数会走原始 CLI，跳过隔离与校验。遇到占用或代理超时见[排错](troubleshooting.md)。
 5. **检查产物**：`release/` 下应有 `Island-Setup-<version>.exe`、`.blockmap`、`latest.yml`；`artifactName` 固定为连字符格式，确保 `latest.yml` 的 `files[].url` 与实际文件名一致。
 6. **安装冒烟**：在干净目录安装；启动后依次打开笔记库、笔记、PDF、白板、养成、设置，确认无白屏/报错。2.0.0 起 `appId` 是 `com.island.knowledge`，旧版安装不再兼容，直接全新安装。
 7. **提交**：`git status` → `git diff` → `git add`；提交信息沿用现有风格：`Release vX.Y.Z with <主题>`，功能提交用 `Add ...` / `Polish ...`。

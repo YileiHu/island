@@ -210,7 +210,7 @@
   --field-bg: rgb(var(--c-elevated));
   --field-border: color-mix(in srgb, rgb(var(--c-strong)) 55%, rgb(var(--c-elevated)));
   --field-border-width: 1px;
-  --field-focus-border: color-mix(in srgb, var(--accent) 60%, rgb(var(--c-strong)));
+  --field-focus-border: color-mix(in srgb, var(--accent) 60%, var(--accent-text));
 }
 
 
@@ -330,10 +330,15 @@ body {
 
 /* Even when the sidebar takes 400px, the tabs must retain a draggable area.
    Collapse just the caption, keeping a single focused search trigger. */
+.app-header [data-global-search] { padding-inline: 0; }
 .app-header [data-global-search] :is(span, kbd) { display: none; }
 @container titlebar (min-width: 940px) {
   .app-header [data-global-search] {
+    width: max-content;
     min-width: clamp(160px, 17cqw, 200px);
+    max-width: 200px;
+    padding-inline: 10px;
+    gap: 6px;
     border-color: var(--stroke-default);
     color: rgb(var(--c-secondary));
     background-color: var(--state-hover-subtle);
@@ -341,6 +346,8 @@ body {
   .app-header [data-global-search]:hover { background-color: var(--state-hover); }
   .app-header [data-global-search] :is(span, kbd) { display: block; }
 }
+/* Adjacent window keys share a slot. The inset caps supply the gap. */
+.app-header [data-window-controls] > div { gap: 0; }
 
 .toolbar-band {
   background-color: var(--chrome-flat);
@@ -416,10 +423,11 @@ body {
       box-shadow: inset 0 1px 2px var(--contact), 0 1px var(--thread), 0 1px 2px var(--diffuse);
     }
 
-    /* Anchor the ruler to the lid, independent of tab padding and the sidebar toggle. */
+    /* Keep the ruler on the lid. A fine edge above the seam catches the
+       light without running a polished brass highlight across the window. */
     .app-header {
       background: var(--paper-light), color-mix(in srgb, var(--header-bg) 89%, var(--cloth));
-      box-shadow: inset 0 -1px var(--aged), inset 0 -4px 6px -5px var(--contact);
+      box-shadow: inset 0 -1px var(--contact), inset 0 -4px 6px -5px var(--diffuse);
     }
     .app-header::after {
       content: "";
@@ -430,7 +438,8 @@ body {
       background:
         repeating-linear-gradient(90deg, var(--aged) 0 1px, transparent 1px 48px) left 8px top / 100% 8px no-repeat,
         repeating-linear-gradient(90deg, var(--metal) 0 1px, transparent 1px 8px) left 8px top / 100% 4px no-repeat,
-        var(--brass) bottom / 100% 3px no-repeat;
+        linear-gradient(90deg, transparent, color-mix(in srgb, var(--metal) 28%, transparent) 8% 92%, transparent)
+          center bottom 1px / 100% 1px no-repeat;
       opacity: calc(.85 * var(--grain));
     }
     .app-header [data-tab-active] {
@@ -487,31 +496,7 @@ body {
       transform: scaleY(.65);
     }
 
-    /* The curved lip covers the scroll edge. Keep the fade for flat chrome only. */
-    .app-header .tab-fade-right { display: none; }
-    .app-header [data-title-actions]::before {
-      content: "";
-      position: absolute;
-      inset: 0 0 0 -6px;
-      z-index: -1;
-      border: 1px solid transparent;
-      border-right: 0;
-      border-radius: 6px 0 0 6px;
-      background:
-        var(--stud) left 6px top 5px / 8px 8px no-repeat,
-        var(--stud) left 6px bottom 5px / 8px 8px no-repeat,
-        repeating-linear-gradient(90deg, var(--contact) 0 1px, var(--satin) 1px 2px, transparent 2px 4px)
-          left 21px center / 14px 18px no-repeat,
-        var(--dither) padding-box,
-        linear-gradient(115deg, var(--satin), transparent 28% 72%, var(--satin)) padding-box,
-        linear-gradient(color-mix(in srgb, var(--chrome-flat) 76%, var(--metal)),
-          color-mix(in srgb, var(--chrome-flat) 72%, var(--aged))) padding-box,
-        var(--brass) border-box;
-      box-shadow: inset 1px 1px var(--satin), inset 0 -1px var(--contact), -2px 0 4px var(--contact);
-    }
-
-    /* Metal rims belong to the title bar plate. */
-    .app-header :is(nav, [data-title-actions]) button {
+    .app-header nav button {
       border-radius: 50%;
       border-color: var(--aged);
       box-shadow: var(--paper-edge), 0 1px var(--aged), 0 2px 3px var(--contact);
@@ -519,47 +504,114 @@ body {
       background: linear-gradient(var(--satin), transparent 48%, var(--stroke-subtle)) padding-box,
         var(--chrome-flat) padding-box;
     }
+
+    /* The search receiver's faceplate meets the top and right edges
+       of the case. Its curved shoulder starts in the draggable gutter.
+       The 2px return and its contact shadow end at the toolbar seam. */
+    .app-header [data-title-actions]::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 3px;
+      pointer-events: none;
+      z-index: -1;
+      border-bottom-left-radius: 22px 100%;
+      background: var(--paper-light), color-mix(in srgb, var(--chrome-flat) 84%, var(--metal));
+      box-shadow: inset 1px 0 1px var(--satin),
+        0 2px color-mix(in srgb, var(--chrome-flat) 81%, rgb(var(--c-overlay))),
+        0 3px 1px var(--contact);
+    }
+
+    /* Centre the whole assembly above the folded edge. Only the caps and
+       legends travel; the focus rings and 32px hit targets stay put. */
+    .app-header [data-title-actions] > div { padding-bottom: 2px; }
+    .app-header [data-title-actions] button {
+      position: relative;
+      isolation: isolate;
+      border-width: 0;
+      color: rgb(var(--c-secondary));
+      outline-offset: 0;
+    }
+    .app-header [data-title-actions] button:active { translate: none; }
+    .app-header [data-title-actions] button::before,
+    .app-header [data-title-actions] button > * { transition: inherit; }
+
+    /* The back-printed tuning window follows the bend in the casting. */
     .app-header [data-title-actions] [data-global-search] {
-      border-radius: var(--radius-control);
-      background: linear-gradient(119deg, var(--satin), transparent 38%),
-        color-mix(in srgb, var(--field-bg) 92%, var(--accent));
-      box-shadow: inset 0 1px 3px var(--contact), 0 1px var(--thread);
+      border-bottom-left-radius: var(--radius-card);
+      background: linear-gradient(118deg, var(--satin), transparent 45%),
+        color-mix(in srgb, light-dark(rgb(var(--c-elevated)), var(--header-bg)) 88%, var(--accent));
+      box-shadow: inset 0 0 0 1px var(--contact), inset 1px 2px 3px var(--diffuse);
+      color: rgb(var(--c-primary));
     }
     .app-header [data-global-search] svg { color: var(--accent-text); }
-    .app-header [data-global-search] svg circle { fill: var(--accent-muted); }
-    .app-header [data-unread] {
-      background-image: radial-gradient(circle at 35% 30%, var(--glint), transparent 42%);
-      box-shadow: 0 0 0 1px var(--chrome-flat), 0 1px 2px var(--contact);
+    .app-header [data-title-actions] [data-global-search]:is(:hover, :focus-visible) {
+      background-color: rgb(var(--c-elevated));
     }
+    .app-header [data-title-actions] [data-global-search]:is(:active, [aria-expanded="true"]) {
+      background-color: color-mix(in srgb, var(--chrome-flat) 84%, var(--accent));
+      box-shadow: inset 0 0 0 1px var(--accent), inset 1px 2px 4px var(--contact);
+    }
+
+    /* Preset buttons have individual bores. The three square keys
+       emerge from a single slot. */
+    .app-header [data-title-actions] button:not([data-global-search]),
     .app-header [data-window-controls] {
-      padding: 2px;
-      border-radius: var(--radius-control);
-      background: var(--contact);
-      box-shadow: inset 0 1px 2px var(--contact), 0 1px var(--satin);
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--header-bg) 78%, rgb(var(--c-overlay)));
+      box-shadow: inset 0 1px 2px var(--contact);
     }
-    .app-header [data-window-controls] button {
+    .app-header [data-title-actions] button:not([data-global-search])::before {
+      content: "";
+      position: absolute;
+      inset: 2px;
+      z-index: -1;
+      pointer-events: none;
+      border-radius: inherit;
+      background: var(--paper-light), color-mix(in srgb, rgb(var(--c-elevated)) 92%, var(--metal));
+      box-shadow: inset 0 1px 1px var(--satin),
+        0 1px color-mix(in srgb, rgb(var(--c-elevated)) 80%, rgb(var(--c-overlay))),
+        0 2px 2px -1px var(--contact);
+    }
+    .app-header [data-unread] { box-shadow: 0 0 0 1px rgb(var(--c-elevated)); }
+    .app-header [data-window-controls] { border-radius: var(--radius-control); }
+    .app-header [data-title-actions] [data-window-controls] button {
       border-radius: var(--radius-chip);
-      border-color: var(--stroke-subtle);
-      background-color: color-mix(in srgb, var(--chrome-flat) 84%, var(--metal));
-      box-shadow: var(--paper-edge), 0 1px 1px var(--contact);
+      background: transparent;
+      box-shadow: none;
+      outline-offset: -1px;
     }
-    .app-header :is(nav, [data-title-actions]) button:is(:hover, :focus-visible),
+
+    .app-header [data-title-actions] button:is(:hover, :focus-visible) {
+      color: var(--accent-text);
+      &::before { background-color: color-mix(in srgb, rgb(var(--c-elevated)) 90%, var(--accent-text)); }
+    }
+    .app-header [data-title-actions] button:is(:active, [data-active], [aria-expanded="true"]) {
+      color: var(--accent-text);
+      &::before {
+        background-color: color-mix(in srgb, var(--chrome-flat) 80%, var(--accent));
+        box-shadow: inset 0 1px 3px var(--contact);
+      }
+    }
+    :scope[data-motion="full"] .app-header [data-title-actions] button:is(:active, [data-active], [aria-expanded="true"]) {
+      &::before, & > * { translate: 0 1px; }
+    }
+    .app-header [data-window-controls] [data-button-variant="ghost-danger"]:is(:hover, :focus-visible, :active) {
+      color: rgb(var(--danger));
+      &::before { background-color: color-mix(in srgb, var(--chrome-flat) 84%, rgb(var(--danger))); }
+    }
+
+    .app-header nav button:is(:hover, :focus-visible),
     .toolbar-band [data-history] button:enabled:is(:hover, :focus-visible) {
       border-color: var(--accent);
       color: var(--accent-text);
       background-color: rgb(var(--c-elevated));
     }
-    .app-header :is(nav, [data-title-actions]) button:is(:active, [data-active]),
+    .app-header nav button:active,
     .toolbar-band [data-history] button:enabled:active {
       border-color: var(--accent);
       color: var(--accent-text);
       background-color: color-mix(in srgb, var(--chrome-flat) 84%, var(--accent));
       box-shadow: inset 0 2px 4px var(--contact), 0 1px var(--satin);
-    }
-    .app-header [data-window-controls] [data-button-variant="ghost-danger"]:is(:hover, :focus-visible, :active) {
-      border-color: rgb(var(--danger) / .6);
-      color: rgb(var(--danger));
-      background-color: color-mix(in srgb, var(--chrome-flat) 86%, rgb(var(--danger)));
     }
 
     /* The paper under the active tab continues across the toolbar. */
@@ -729,7 +781,7 @@ button.theme-active:enabled:hover {
 [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-highlight]::before { opacity: 1; }
 [data-sidebar-navigation] [data-nav-item]:focus-visible,
 [data-sidebar-tree] button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--field-focus-border);
   outline-offset: -2px;
 }
 [data-sidebar-navigation] [data-nav-item][aria-current="page"] [data-nav-item-leading] {
@@ -1101,7 +1153,7 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
 
 /* Keyboard focus ring */
 *:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--field-focus-border);
   outline-offset: 1px;
 }
 
@@ -1182,11 +1234,8 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
   --md-code-property: #0f766e;
 }
 
-/* "Follow theme colours" (default off). The theme's palette arrives as
-   --theme-md-* from ThemeProvider; this block just re-points the aliases, so
-   switching the option never rewrites the user's fixed values. H4-H6 are not
-   authored per theme — they desaturate toward the body colour so the smaller
-   levels stay in the same family without another 14 palettes to maintain. */
+/* Follow the theme unless md_colors_fixed is enabled. Derive H4–H6 from
+   H1–H3 and the body ink without overwriting the user's fixed colours. */
 [data-md-theme-colors] {
   --md-body: var(--theme-md-body);
   --md-h1: color-mix(in srgb, var(--theme-md-h1) 88%, var(--md-body));

@@ -89,11 +89,11 @@ npm run verify      # tsc + docs 检查
 
 ## 6. 新增主题
 
-1. `src/shared/themes.ts`：用 `theme({...})` 加一条数据。必填 `mode`（`"dark"` / `"light"` / `"both"`）、`id` / `name` / `nameEn` / `accent`；`neutral`（中性色色相/彩度）与 `ramp`（`soft` / `normal` / `punchy` / `ink`）决定表面阶梯，`dark` / `light` 只用来覆盖个别 token。
+1. 内置主题在 `src/shared/themes.ts` 用 `pairedTheme` 配置中英文名、主副色、重点色、日间纸色和夜间底色，阅读色在 `src/shared/mdPalettes.ts` 同 ID 登记。重命名保留 ID。通用主题用 `theme`，必填 `mode`、`id`、`name`、`nameEn`、`accent`。
 2. 单模式主题只声明支持的模式：省略的那一套不会生成，应用会锁定到支持的模式，设置页与顶栏的模式控件禁用并给出原因。细节见 [design/theme-authoring](../design/theme-authoring.md)。
 3. 颜色使用 `--accent*` 和 `--c-*`，装饰副色用 `--accent-2`。外壳染色和浮层模糊走 `material`，页面在 `Desk.module.css` 取用材质。同一视口只铺一层底面。
 4. `npm run lint`；手测：深浅色、锁定提示、首帧不闪、原生窗口边缘、编辑器标题/加粗色、弹窗/菜单、PDF 封面。
-5. `theme` 已是注册设置项，纯数据改动不需要 `npm run docs`。
+5. `theme` 已注册，沿用 ID 无需迁移用户设置。主题契约变化后执行 `npm run docs`，收尾执行 `npm run verify`。
 
 
 ## 7. 新增模块页 / 导航项

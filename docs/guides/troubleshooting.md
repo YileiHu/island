@@ -25,6 +25,12 @@
 - `vite.config.ts` 固定 5173 且 `strictPort: true`；端口被占用应直接失败。
 - 如果 Electron 仍加载旧端口，检查是否有残留的 Vite 进程，结束后重启 `npm run electron:dev`。
 
+### Windows 打包报 EBUSY 或 ETIMEDOUT
+
+- `EBUSY ... unlink ... win-unpacked/resources/app.asar` 表示旧文件被占用。直接重跑 `npm run release:win`。默认打包每次使用独立目录，不必删除旧目录、强退 Island 或手动复制文件。不要并行打包，同一项目仍共用编译目录和最终产物。
+- 如果占用的是 `release/` 中的同版安装包，请先退出该安装程序再重试。若只提示临时目录清理失败，确认命令成功且输出了 Verified 后即可使用安装包。退出占用进程后可清理提示中对应的临时子目录。
+- `ETIMEDOUT 127.0.0.1:7897` 表示无法连接本机代理。若只在沙箱出现，请在能访问该代理的正常终端重跑发布命令。仍失败时核对代理服务、端口、环境变量和 npm 代理配置。更换打包目录无法解决网络超时。
+
 ### 打包后启动失败
 
 - 检查 `package.json` 的 `main` 指向 `dist-electron/main.js`，且 `vite build` 已生成该文件。

@@ -24,8 +24,10 @@
 - `LibraryRef` 用库 ID 或固定模块。日记按日定位。
 - 新来源复用分组/弹窗/拖拽。
 - `npm run docs`。设置元数据禁行注释。
-- 发布核对 `release/latest.yml` 和包名。
+- NSIS 隔离打包，防旧 asar 占用。
 ## 3. 最近决策
+- D-400 v4.3.7 笔记和 PDF 共用页边大纲，PDF 窄时可展开浮层。
+- D-399 环岛手记沿用主题 ID 与 D-380 灯塔滤光匣。
 - D-398 v4.3.6 整理排版一次撤销。
 - D-397 v4.3.5 设置重新分类，工具栏可返回上一级，更新记录以石阶串联版本，石膏头像只放页边。
 - D-396 工具栏按当前窗格返回上一级，保留标签。
@@ -41,7 +43,6 @@
 - **D-384** 选择器复用 D-378 电台。
 - **D-383** 浮栏与折叠。**D-382** 读写定位。
 - **D-381** 返航海图。
-- **D-380** 灯塔滤光匣。
 - **D-379** 属性信封先查手动关联。
 - **D-377** 笔记共用考察簿页签。
 - **D-376** 材质动效，文档原位淡入。
@@ -64,7 +65,7 @@
 - **D-359** [手帐](../architecture/growth-diary.md)合并今天和日记入口，书内翻页与补写，任务沿用真实日期。
 - **D-358** [今天的日记本](../architecture/growth-diary.md)锁定先卸载内页。封面名是锁定可见的普通设置。
 - **D-357** [任务月历](../architecture/growth-diary.md)按周排跨日任务，拖动保留抓取日偏移。
-- **D-354** 主题主色交互、副色结构。D-353 背景三档独立于材质。D-352 设置统一保存和回滚。
+- D-354 主色交互、副色结构。D-353 三档装饰独立。D-352 设置统一保存和回滚。
 - **D-351** [日记密码与恢复](../architecture/growth-diary.md#日记密码与恢复)可选离线密钥，找回时同步轮换，确认保存后生效。
 
 - **D-350** [异常文件总览](../architecture/features.md#异常展示与处理)共用表头，来源随行显示，不可用来源集中提示。
@@ -93,8 +94,7 @@
 
 - **D-336** 「图库」更名「媒体库」：界面文案统一为媒体库（英文 Media Library），同步更新公告与文档；代码标识、格式与通道沿用 gallery / ISGL / island://media，不动磁盘格式。
 
-- **D-335** 页面级空态统一：今天/日记未设置密码、能力、白板、媒体库、PDF、笔记库及空收藏集共用 `EmptyState size="module" fill`（32px `text-faint` 图标、`text-xl` 标题、`text-body` 说明、单个 `primary sm` 主操作；错误态用语义色图标与重试）；删除 `GrowthEmptyGuide`，首次引导并入 `EmptyState`；空态主操作文案与工具栏主按钮一致（PDF/媒体库 `ImportMenu` 改用「导入 PDF」「导入媒体」，编年史改「记录大事」，PDF 仓库缺失改「重新扫描」，共享 `settings.open`「前往设置」），同步描述文案。
-
+- D-335 今天、未设密码的日记、能力、四库、空收藏集及首次引导共用 `EmptyState size="module" fill`，移除 `GrowthEmptyGuide`。主操作与工具栏同名（导入 PDF、导入媒体、记录大事），PDF 仓库缺失用「重新扫描」，前往设置用 `settings.open`。错误态用语义色图标和重试。规格见[渲染层](../architecture/renderer.md#异步与交互模式)。
 - **D-334** 资料库 v5：移除旧组织兼容层（`note-collections:load` / `pdf-collections:load` / `canvas-groups:load` / `library:members` / `library:organize`、`organization.ts` 投影、`organizationEditor`、旁车检查与 `dedupe*`），渲染层统一经 `library:summary/list/command`（`useCatalogOrganization`）；DDL 删除 `library_pins`、`legacy_id`、`library_legacy`；v4→v5 只由本机一次性脚本 `scripts/dev/migrate-v4-v5.mjs` 执行，不写通用升级框架。
 
 - **D-333** v4.0.0 发布：资料库 v5 作为破坏性数据格式升级，公告说明四库统一、异常维护与 v5 数据格式；本机数据根已完成 v4→v5 一次性迁移，旧版兼容接口已清理。

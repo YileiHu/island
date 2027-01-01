@@ -40,7 +40,7 @@ LibraryDataProvider
 ```
 
 - `SettingsProvider` 启动时 `getAllSettings()` 一次性载入并解码；`set()` 立即更新内存、异步写回，失败时按键回滚到已确认值并提示。
-- 主窗口 `ThemeProvider` 从设置派生外观，首次渲染沿用启动快照。托盘和控件展示页使用独立的 `StandaloneThemeProvider`，详见[主题作者模型](../design/theme-authoring.md)。
+- 主窗口 `ThemeProvider` 从设置派生外观，首次渲染沿用启动快照。[环岛手记](../design/theme-authoring.md)沿用原主题 ID，界面与阅读色按同一 ID 解析。托盘和控件展示页使用独立的 `StandaloneThemeProvider`。
 - `VaultLockProvider` 只维护日记状态和解锁弹窗。锁定时清除预览并关闭日记标签。
 - `LibraryRef` 使用笔记库 ID 或固定模块。文件标签键由库 ID 和相对路径生成，编辑器仍使用当前设备解析的路径。
 - `WorkspaceProvider` 负责标签/分屏/当前模块/资料库的单一状态源；`workspace_v3` 保存完整现场（标签、激活文档、分屏、模块、资料库），冷启动取非系统标签、资料库与分屏比例，托盘重建窗口时取全部。

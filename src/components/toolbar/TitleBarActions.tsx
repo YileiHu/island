@@ -13,7 +13,14 @@ import { ToolbarGroup } from "../ToolbarControls";
 // Window glyphs use a constant stroke despite their different viewBox padding.
 const windowStroke = { absoluteStrokeWidth: true, strokeWidth: 1 };
 
-export default function TitleBarActions({ maximized, unreadChanges, openSearch }: { maximized: boolean; unreadChanges: boolean; openSearch: () => void }) {
+interface Props {
+  maximized: boolean;
+  unreadChanges: boolean;
+  searchOpen: boolean;
+  openSearch: () => void;
+}
+
+export default function TitleBarActions({ maximized, unreadChanges, searchOpen, openSearch }: Props) {
   const { t } = useT();
   const { values } = useSettings();
   const { openDoc, state } = useWorkspace();
@@ -21,11 +28,12 @@ export default function TitleBarActions({ maximized, unreadChanges, openSearch }
   const maximizeLabel = maximized ? t["window.restore"] : t["window.maximize"];
   return (
     <>
-      <Button variant="ghost" size="xs" data-global-search="" className="h-8 !px-2" onClick={openSearch}
-        aria-label={t["global.title"]} title={shortcutTitle(t["global.title"], searchKeys)} aria-haspopup="dialog">
-        <Search size={16} strokeWidth={1.75} />
-        <span className="ml-1 flex-1 whitespace-nowrap text-left font-medium">{t["global.title"]}</span>
-        <kbd className="surface-raised ml-3 max-w-28 truncate rounded-chip border border-[var(--inset-border)] px-1.5 py-0.5 font-sans text-meta tabular-nums text-secondary">{searchKeys}</kbd>
+      <Button variant="ghost" size="xs" data-global-search="" className="size-8" onClick={openSearch}
+        aria-label={t["global.title"]} title={shortcutTitle(t["global.title"], searchKeys)}
+        aria-haspopup="dialog" aria-expanded={searchOpen}>
+        <Search size={16} strokeWidth={1.75} className="shrink-0" />
+        <span className="shrink-0 whitespace-nowrap font-medium">{t["global.title"]}</span>
+        <kbd className="ml-auto truncate font-sans text-meta tabular-nums text-tertiary">{searchKeys}</kbd>
       </Button>
       <ToolbarGroup>
         <ThemePickerButton />

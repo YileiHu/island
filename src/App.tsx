@@ -399,7 +399,8 @@ export default function App() {
                       externalDrop={tabDrop.externalDrop}
                       onReorder={workspace.reorderDocs}
                       onTabContextMenu={handleTabContextMenu}
-                      rightActions={<TitleBarActions maximized={frame.maximized} openSearch={openSearch} unreadChanges={unreadChanges} />}
+                      rightActions={<TitleBarActions maximized={frame.maximized} searchOpen={searchOpen}
+                        openSearch={openSearch} unreadChanges={unreadChanges} />}
                     />
                   </header>
 

@@ -66,7 +66,7 @@
 | 渲染 | `src/components/editor/CalloutEditor.tsx` | 提示块卡片内的标题、正文与块会话。 |
 | markdown | `src/components/editor/markdown.ts` | markdown-it 工厂：插件、core/inline/renderer 规则、frontmatter 与大纲。 |
 | markdown | `src/components/editor/MarkdownPreview.tsx` | 阅读视图：渲染、标题折叠、大纲高亮、滚动容器。 |
-| markdown | `src/components/editor/OutlineCard.tsx` | 页边大纲，PDF 展开有底板。 |
+| markdown | `src/components/OutlineCard.tsx` | 笔记与 PDF 共用页边大纲。 |
 | markdown | `src/components/editor/folds.ts` | 标题折叠状态（localStorage `ui_md_folds`）与折叠键生成。 |
 | hydration | `src/components/editor/markdownHydration.ts` | 渲染后处理：callout 图标、链接/任务点击分发。 |
 | 工具 | `src/components/editor/taskToggle.ts` | 按序号翻转源码中的任务复选框。 |

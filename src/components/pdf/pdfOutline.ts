@@ -1,5 +1,5 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import type { OutlineItem } from "../editor/OutlineCard";
+import type { OutlineItem } from "../OutlineCard";
 
 export interface PdfOutlineEntry extends OutlineItem {
   page: number | null;

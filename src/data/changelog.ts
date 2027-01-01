@@ -21,6 +21,15 @@ export interface ChangelogEntry {
 // 新增版本前先读 docs/guides/verify-and-release.md 的「更新记录写作规范」。
 const changelog: ChangelogEntry[] = [
   {
+    version: "4.3.7",
+    date: "2027-01-01",
+    summary: [
+      "笔记和 PDF 现在都能从页边大纲跳转到章节",
+      "八套主题换成了「环岛手记」系列，原来的主题选择会保留",
+    ],
+    changes: ["窗口较窄时，可以在浮层里展开 PDF 大纲。"],
+  },
+  {
     version: "4.3.6",
     date: "2027-01-01",
     summary: [

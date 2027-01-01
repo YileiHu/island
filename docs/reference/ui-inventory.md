@@ -75,6 +75,7 @@
 | [ObjectReferences.tsx](../../src/components/ObjectReferences.tsx) | `ObjectCard`, `ObjectReferences` |
 | [ObjectRelations.tsx](../../src/components/ObjectRelations.tsx) | `ObjectRelations`, `ObjectRelationsPanel`, `RelationAddress`, `RelationDialogs`, `RelationRebuildButton`, `RelationRows` |
 | [OpenDocumentBadge.tsx](../../src/components/OpenDocumentBadge.tsx) | `OpenDocumentBadge` |
+| [OutlineCard.tsx](../../src/components/OutlineCard.tsx) | `OutlineCard`, `OutlineItem` |
 | [PageControls.tsx](../../src/components/PageControls.tsx) | `PageControls` |
 | [PasswordInput.tsx](../../src/components/PasswordInput.tsx) | `PasswordInput` |
 | [PromptModal.tsx](../../src/components/PromptModal.tsx) | `PromptModal` |

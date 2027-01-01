@@ -52,6 +52,7 @@
 
 - `generate-icons.mjs` — `prepareIcons`, `renderIconSet`
 - `md-smoke-test.mjs`
+- `package-electron.mjs`
 
 ## `scripts/ai/`
 
@@ -153,6 +154,7 @@
 - `ObjectReferences.tsx` — `ObjectCard`, `ObjectReferences`
 - `ObjectRelations.tsx` — `ObjectRelations`, `ObjectRelationsPanel`, `RelationAddress`, `RelationDialogs`, `RelationRebuildButton`, `RelationRows`
 - `OpenDocumentBadge.tsx` — `OpenDocumentBadge`
+- `OutlineCard.tsx` — `OutlineCard`, `OutlineItem`
 - `PageControls.tsx` — `PageControls`
 - `PasswordInput.tsx` — `PasswordInput`
 - `PromptModal.tsx` — `PromptModal`
@@ -261,7 +263,6 @@
 - `modeScroll.ts` — `ModeAnchor`, `alignPreviewToEditor`, `capturePreviewAnchor`, `placeReadingCaret`, `previewSelection`, `restoreEditorScroll`
 - `NoteEditor.tsx` — `NoteEditor`
 - `noteFormat.ts` — `formatNoteChanges`
-- `OutlineCard.tsx` — `OutlineItem`
 - `outlineScroll.ts` — `createOutlineScroll`, `headingScrollTop`, `viewportCenter`
 - `slashInsert.tsx` — `useSlashInsert`
 - `tableEditing.ts` — `boundColumnWidth`, `draftHeight`, `fitColumnWidth`, `nearestCellOffset`, `verticalEdgeX`

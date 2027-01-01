@@ -98,7 +98,7 @@
 | 块 / 容器 | `BlockRef` / `BlockSession` / `containers/*` | `src/components/editor/blockModel.ts`、`src/components/editor/blockSession.ts` |
 | 提示卡 | callout | `src/components/editor/callouts.ts` |
 | 嵌入 | embed / `![[…]]` | `src/components/embeds/model.ts`、`src/components/editor/markdown.ts` |
-| 大纲 | `OutlineCard` / `HeadingOutline` | `src/components/editor/OutlineCard.tsx` |
+| 大纲 | `OutlineCard` / `HeadingOutline` | `src/components/OutlineCard.tsx` |
 | 附件 | 主数据根或所属库下的 `attachments/`，由附件服务和 `saveAttachment` 管理 | `electron/attachmentService.ts`、`electron/main.ts` |
 
 ## 通用

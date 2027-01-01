@@ -5,12 +5,12 @@ import "katex/dist/katex.min.css";
 import { renderMarkdown, type AssetContext } from "./markdown";
 import { loadFolds, saveFold } from "./folds";
 import { hydrateMarkdown } from "./markdownHydration";
-import OutlineCard from "./OutlineCard";
 import { createOutlineScroll, headingScrollTop, viewportCenter } from "./outlineScroll";
 import FrontmatterCard from "./FrontmatterCard";
 import { useSettings } from "../../lib/settings";
 import { useT } from "../../i18n";
 import Button from "../Button";
+import OutlineCard from "../OutlineCard";
 
 interface Props {
   onMounted?: () => void | (() => void);

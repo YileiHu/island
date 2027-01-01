@@ -23,7 +23,7 @@ import { getReaderState, saveReaderState } from "../../lib/pdfReaderState";
 import EmptyState from "../EmptyState";
 import desk from "../Desk.module.css";
 import { PendingContent } from "../TideLoader";
-import OutlineCard from "../editor/OutlineCard";
+import OutlineCard from "../OutlineCard";
 import { startLoad } from "../../lib/loadTiming";
 import { acquirePdf } from "./pdfjs";
 import PdfPage from "./PdfPage";

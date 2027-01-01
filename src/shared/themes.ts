@@ -3,20 +3,15 @@
 // used to know the palette, which made the first paint and the window border
 // fall back to a hard-coded gray).
 //
-// A theme declares the modes it supports; omitting a mode means "not supported"
-// and the app pins itself to a supported one (see resolveAppearance). That is
-// what lets a Black-Ops-style dark-only theme exist without inventing a light
-// palette nobody wants.
-//
-// Adding a theme: call theme({...}) with an accent and, ideally, nothing else —
-// the factory derives surfaces from the accent's hue plus a ramp preset. Pass
-// dark/light blocks only to override individual tokens.
+// Built-ins use pairedTheme for day and night. The general theme factory
+// also supports single-mode seeds, pinned by resolveAppearance.
 
 import {
   contrastRatio,
   hexToOklch,
   isHexColor,
   oklchToHex,
+  parseHex,
   rgbaFromHex,
   rgbTriplet,
   shiftLightness,
@@ -112,7 +107,7 @@ export interface ThemeDef {
   dark?: ThemeVariant;
   light?: ThemeVariant;
   material: ThemeMaterial;
-  /** Note heading/bold colours used when md_colors_follow_theme is on. */
+  /** Note ink colours used when md_colors_fixed is off. */
   mdPalette?: ThemeMdPalette;
   /** Corner radii for --radius-chip/control/card/pill/segment. */
   radius: ThemeRadius;
@@ -174,7 +169,7 @@ type RampSteps = {
   strong: number;
 };
 
-// OKLCH lightness ladders. Built-ins share the soft spacing.
+// OKLCH lightness ladders for generated surfaces.
 const DARK_RAMP: Record<ThemeRamp, RampSteps> = {
   soft: { base: 0.175, surface: 0.225, elevated: 0.275, hover: 0.335, line: 0.255, strong: 0.355 },
   normal: { base: 0.14, surface: 0.2, elevated: 0.255, hover: 0.32, line: 0.245, strong: 0.335 },
@@ -323,122 +318,183 @@ export function theme(seed: ThemeSeed): ThemeDef {
   return def;
 }
 
-// All built-ins use the secondary colour for marks unless explicitly overridden.
-function pairedTheme(seed: ThemeSeed & { accent2: string }): ThemeDef {
-  return theme({ ...seed, duotone: true, emphasis: seed.emphasis ?? seed.accent2 });
+// The built-in filters share their layout and keep their persisted IDs.
+// Daytime papers are authored individually. Night surfaces use the OKLCH ramp.
+function pairedTheme({ paper, ...seed }: Omit<ThemeSeed, "mode"> & {
+  accent2: string;
+  emphasis: string;
+  paper: [base: string, surface: string, elevated: string];
+}): ThemeDef {
+  const [base, surface, elevated] = paper;
+  const surfaces: Partial<SurfacePalette> = {
+    base: rgbTriplet(base),
+    surface: rgbTriplet(surface),
+    elevated: rgbTriplet(elevated),
+  };
+
+  // Keep hover and edges darker than the chosen paper, even on warm stock.
+  const body = MD_PALETTES[seed.id]?.light?.body;
+  if (body) {
+    const background = parseHex(base);
+    const ink = parseHex(body);
+    const shade = (amount: number) =>
+      background.map((v, i) => Math.round(v + (ink[i] - v) * amount)).join(" ");
+    surfaces.hover = shade(0.04);
+    surfaces.line = shade(0.08);
+    surfaces.strong = shade(0.175);
+  }
+  return theme({
+    ...seed,
+    mode: "both",
+    duotone: true,
+    light: {
+      // Primary buttons also use the border colour as their hover fill.
+      primaryBorder: rgbaFromHex(seed.accent, 0.3),
+      ...seed.light,
+      surfaces: { ...surfaces, ...seed.light?.surfaces },
+    },
+  });
 }
 
 export const themes: readonly ThemeDef[] = [
   pairedTheme({
-    mode: "both",
-    id: "champagne",
+    id: "graphite",
+    name: "潮汐测站",
+    nameEn: "Tide Station",
+    accent: "#598894",
+    accent2: "#b29c76",
+    emphasis: "#b98760",
     material: { chrome: "duotone" },
-    name: "香槟金",
-    nameEn: "Champagne",
-    accent: "#a38765",
-    accent2: "#638885",
-    neutral: { hue: 72, chroma: 0.007 },
-    darkBase: 0.18,
-    dark: { primaryText: "#e5d0b2" },
-    light: { primaryText: "#6c5136" },
-  }),
-  pairedTheme({
-    mode: "both",
-    id: "vermilion",
-    name: "脉冲",
-    nameEn: "Pulse",
-    accent: "#c65343",
-    accent2: "#568b87",
-    neutral: { hue: 39, chroma: 0.013 },
-    darkBase: 0.181,
-    dark: { primaryText: "#ffb4a2" },
-    light: { primaryText: "#8b3225" },
-  }),
-  pairedTheme({
-    mode: "both",
-    id: "rose",
-    material: { chrome: "duotone" },
-    name: "绯霞",
-    nameEn: "Rosé Dusk",
-    accent: "#c47d8d",
-    accent2: "#60958f",
     neutral: {
-      dark: { hue: 355, chroma: 0.016 },
-      light: { hue: 5, chroma: 0.018 },
+      dark: { hue: 217, chroma: 0.016 },
+      light: { hue: 210, chroma: 0.014 },
     },
-    darkBase: 0.185,
-    dark: { primaryText: "#f1bdc8" },
-    light: { primaryText: "#803c50" },
+    darkBase: 0.192,
+    paper: ["#e5ecee", "#f7f9f9", "#fcfdfd"],
+    dark: { primaryText: "#afcdd2" },
+    light: { primaryText: "#355965" },
   }),
   pairedTheme({
-    mode: "both",
-    id: "violet",
-    material: { chrome: "duotone" },
-    name: "紫晶",
-    nameEn: "Amethyst",
-    accent: "#907cc4",
-    accent2: "#bf88ae",
-    neutral: { hue: 285, chroma: 0.019 },
-    darkBase: 0.178,
-    dark: { primaryText: "#d4c9f4" },
-    light: { primaryText: "#584184" },
+    id: "champagne",
+    name: "琥珀灯塔",
+    nameEn: "Amber Beacon",
+    accent: "#a3885b",
+    accent2: "#92695f",
+    emphasis: "#bf985b",
+    material: { chrome: "accent" },
+    neutral: {
+      dark: { hue: 71, chroma: 0.018 },
+      light: { hue: 80, chroma: 0.021 },
+    },
+    darkBase: 0.205,
+    paper: ["#f0e9dc", "#faf6eb", "#fefcf7"],
+    dark: { primaryText: "#d9c29f" },
+    light: { primaryText: "#694f2b" },
   }),
   pairedTheme({
-    mode: "both",
     id: "sage",
-    name: "鼠尾草",
-    nameEn: "Sage",
+    name: "蕨叶温室",
+    nameEn: "Fern House",
     accent: "#729e85",
-    accent2: "#c08060",
-    neutral: { hue: 167, chroma: 0.017 },
+    accent2: "#987c8c",
+    emphasis: "#b18a70",
+    material: { chrome: "accent" },
+    neutral: {
+      dark: { hue: 167, chroma: 0.017 },
+      light: { hue: 161, chroma: 0.017 },
+    },
     darkBase: 0.183,
+    paper: ["#e7eee9", "#f7faf6", "#fcfdfb"],
     dark: { primaryText: "#b8dfc6" },
     light: { primaryText: "#365e49" },
   }),
   pairedTheme({
-    mode: "both",
-    id: "mist-isle", // Keep existing selections when upgrading from Mist Isle.
-    name: "星河",
-    nameEn: "Milky Way",
-    accent: "#536abd",
-    accent2: "#56877e",
-    emphasis: "#72b4c5",
-    neutral: { hue: 268, chroma: 0.021 },
-    darkBase: 0.178,
-    dark: { primaryText: "#bdcaff" },
-    light: { primaryText: "#344785" },
+    id: "vermilion",
+    name: "赤帆船坞",
+    nameEn: "Red Sails",
+    accent: "#a66d5b",
+    accent2: "#637a8c",
+    emphasis: "#b09361",
+    material: { chrome: "neutral" },
+    neutral: {
+      dark: { hue: 252, chroma: 0.009 },
+      light: { hue: 244, chroma: 0.009 },
+    },
+    darkBase: 0.158,
+    paper: ["#e6e8e9", "#faf9f7", "#fefefd"],
+    dark: { primaryText: "#deb3a6" },
+    light: { primaryText: "#754637" },
   }),
   pairedTheme({
-    mode: "both",
-    id: "graphite",
+    id: "rose",
+    name: "蔷薇邮局",
+    nameEn: "Rose Post",
+    accent: "#b17d8a",
+    accent2: "#b08f80",
+    emphasis: "#b48973",
     material: { chrome: "duotone" },
-    name: "石墨冰",
-    nameEn: "Graphite Ice",
-    accent: "#75889e",
-    accent2: "#58add5",
-    neutral: { hue: 248, chroma: 0.014 },
-    darkBase: 0.18,
-    dark: { primaryText: "#c6d7e9" },
-    light: { primaryText: "#40546b" },
+    neutral: {
+      dark: { hue: 354, chroma: 0.018 },
+      light: { hue: 10, chroma: 0.015 },
+    },
+    darkBase: 0.184,
+    paper: ["#f0e7e7", "#fbf6f5", "#fefcfc"],
+    dark: { primaryText: "#dcbbca" },
+    light: { primaryText: "#714152" },
   }),
   pairedTheme({
-    mode: "both",
+    id: "violet",
+    name: "紫藤书屋",
+    nameEn: "Wisteria",
+    accent: "#8a7ca4",
+    accent2: "#9298a3",
+    emphasis: "#a787a3",
+    material: { chrome: "duotone" },
+    neutral: {
+      dark: { hue: 301, chroma: 0.016 },
+      light: { hue: 292, chroma: 0.015 },
+    },
+    darkBase: 0.198,
+    paper: ["#ebe8f0", "#f8f7fb", "#fdfcfd"],
+    dark: { primaryText: "#cbc0dc" },
+    light: { primaryText: "#57476a" },
+  }),
+  pairedTheme({
+    id: "mist-isle",
+    name: "远洋电台",
+    nameEn: "Coast Radio",
+    accent: "#5f7198",
+    accent2: "#799e96",
+    emphasis: "#78a79f",
+    material: { chrome: "accent" },
+    neutral: {
+      dark: { hue: 264, chroma: 0.022 },
+      light: { hue: 257, chroma: 0.019 },
+    },
+    darkBase: 0.150,
+    paper: ["#e3e9f2", "#f5f7fc", "#fbfcfe"],
+    dark: { primaryText: "#b7c6e3" },
+    light: { primaryText: "#384e75" },
+  }),
+  pairedTheme({
     id: "monochrome",
-    name: "墨白",
-    nameEn: "Monochrome",
-    accent: "#808080",
-    accent2: "#a6a6a6",
-    emphasis: "#808080",
+    name: "银盐暗房",
+    nameEn: "Darkroom",
+    accent: "#767676",
+    accent2: "#a3a3a3",
+    emphasis: "#898989",
+    material: { chrome: "neutral" },
     neutral: { chroma: 0 },
     ramp: "normal",
-    darkBase: 0.14,
+    darkBase: 0.137,
+    paper: ["#e6e6e6", "#f8f8f8", "#ffffff"],
     dark: {
-      primaryText: oklchToHex(0.97, 0, 0),
+      primaryText: "#f1f1f1",
       primaryMuted: rgbaFromHex("#ffffff", 0.09),
       primaryBorder: rgbaFromHex("#ffffff", 0.2),
     },
     light: {
-      primaryText: oklchToHex(0.2, 0, 0),
+      primaryText: "#202020",
       primaryMuted: rgbaFromHex("#000000", 0.07),
       primaryBorder: rgbaFromHex("#000000", 0.18),
     },

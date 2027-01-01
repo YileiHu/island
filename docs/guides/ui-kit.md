@@ -22,7 +22,7 @@
 - 列表（正文，编辑与阅读共用）：`--md-list-indent`（22px 缩进步长兼 marker 槽宽）、`--md-list-gap`、`--md-list-dot-1/2/3`（5 / 4.5 / 3.5px）。marker 用 CSS 形状而非字体字符：无序实心 → 空心 → 小实心圆（`--accent-2`）；有序是正文同号的等宽数字（`--accent-2-text`、右对齐、1–99 两位），不加底块；todo 13px 方框、`radius 2px`，勾选填 `--accent`，勾用 SVG mask 居中、文字转 `--c-muted`
 - 圆角：`chip` / `control` / `card`
 - 笔记正文/标题/加粗：`--md-body` / `--md-h1..h6` / `--md-bold`，编辑器与阅读态共用。默认由主题写 `--theme-md-body/h1/h2/h3/bold`（`shared/mdPalettes.ts`，`body` 缺省 = `rgb(var(--c-primary))`）；`<html data-md-theme-colors>`（`md_colors_fixed` 关，默认）时这些别名重指向主题值，六档标题按层级逐渐混向 `--md-body`，加粗保留 42% 主题强调色；开关打开后属性移除，回落到设置页手选的固定色（含正文）。表格 `th` 也用 `--md-body`（表头是标签不是标题，靠 600 字重 + 叠色区分）。
-- 大纲（`OutlineCard`）用缩进、字号和字重区分层级，当前项用 `active-bar` 和主色文字。笔记随页边距收窄，空间不足禁用展开。PDF 展开后用浮层承托。
+- 笔记和 PDF 共用无底板的页边大纲（`OutlineCard`），用缩进、字号和字重区分层级，当前项用 `active-bar` 和主色文字。留白不足时自动收起，笔记禁用展开，PDF 仍可手动打开带底板的浮层。
 - 阴影：`popover` / `modal` / `drag` / `toast`
 - 层级：`menu-backdrop` / `menu` / `context` / `toast`
 
@@ -45,8 +45,8 @@
 - [透明材质](../design/surface-materials.md) 卡片用 `--content-card-bg` 和细边界。外层用 `rounded-card`，内层控件与图片轨切片用 `rounded-control`，小图标与微型缩略图用 `rounded-chip`。贴合的封面沿用外轮廓。
 - 静态卡片无投影。`.card-interactive` 只抬起交互目标内的表面，图纸固定、夹子活动。减少动效时保持原位，详见[动效规范](motion.md)。PDF 纸张与书封保留轻投影，养成书案按装饰偏好投影。通知、菜单、拖拽、弹窗依次用 `shadow-toast`、`shadow-popover`、`shadow-drag`、`shadow-modal`。
 - 图片轨在正文区滚动并留 `p-2`。`.image-tile` 统一 16∶10 裁切，宽度由调用方指定。只读放大切片与大图 `ImageGallery` 复用 `.image-tile-zoom`，悬停加深边框，聚焦用内环。
-- 浅色卡片：`LIGHT_RAMP` 控制纸面明度，`buildVariant` 从底色到浮层逐步降低中性彩度。卡片混合 `surface` 和 `elevated`，字段与菜单用更亮的 `elevated`。
-- 聚焦：`--field-focus-border`。平面款聚焦时用 1px 边框 + 1px 内侧同色线（视觉 2px），不再加 ring（不溢出，避免被 modal/滚动容器裁切），不改 `border-width`，所以文字不会位移。深色用 100% accent，浅色用 60% accent 混中性描边，避免浅底上出现荧光边。
+- 浅色卡片：内置主题的 `paper` 覆盖通用 `LIGHT_RAMP`。卡片混合 `surface` 和 `elevated`，字段与菜单用更亮的 `elevated`。
+- 聚焦：输入框、默认键盘轮廓和侧栏共用 `--field-focus-border`。深色用主色，浅色用 60% 主色混 40% 交互文字色。输入框用 1px 边框和 1px 内侧同色线，不改边框宽度，避免裁切和位移。
 - 错误态：`.field-inset[aria-invalid="true"]` 把边框换成视觉 2px danger；控件传 `invalid` 时设置 `aria-invalid`，不要另加红框类。
 - 滑杆用 `Slider`。18px 手柄由 12px 主色芯与 3px 边组成，悬停或聚焦时显示光晕。
 
@@ -277,7 +277,7 @@
 - **资料库收藏集**：唯一归属，读取归一化，写入按移动处理。统一用「移动到收藏集 / 移出收藏集 / 删除」。`CollectionField` 收起只显名称。展开选项、移动菜单和侧栏共用 `CollectionMarker`，图标右下角显示色点，无图标只显色点，空项无标记。
 - `RetryNotice` 用于局部读取或刷新失败，说明影响并提供重试。异步列表首载 `Skeleton`；空态 `EmptyState`；刷新保留旧数据。页面级空态见 [renderer](../architecture/renderer.md#异步与交互模式)。
 - **i18n**：`useT()` + `i18n/zh.ts` / `en.ts` 双份；参数用 `.replace("{count}", …)`；禁止硬编码界面文字。
-- **主题**通过 `useTheme()` 读 `themeId/mode/resolvedMode/pinned/setTheme/setMode`。新增主题只在 `src/shared/themes.ts` 用 `theme()` 加数据，见[主题作者模型](../design/theme-authoring.md)。
+- **主题**通过 `useTheme()` 读 `themeId/mode/resolvedMode/pinned/setTheme/setMode`。内置主题与阅读色板按 ID 配对，见[主题作者模型](../design/theme-authoring.md)。
 
 ## 命名约定
 

@@ -44,9 +44,9 @@ user-invocable: true
 
 ## E. 新增主题
 
-1. `src/shared/themes.ts` 用 `theme({...})`：`mode`（dark / light / both）、`id`、`name`、`nameEn`、`accent` 必填；`neutral` / `ramp` 决定中性色，`dark` / `light` 只覆盖个别 token。
-2. 单模式主题省略另一套：应用锁定模式，设置页与快捷菜单禁用模式控件并提示；模型见 `docs/design/theme-authoring.md`。
-3. 组件不写主题特例；颜色走 CSS 变量（`--accent*` / `--c-*`；副色 `--accent-2` 只给装饰位）。
+1. 内置主题用 `src/shared/themes.ts` 的 `pairedTheme`，日景纸色填 `paper`。阅读色板在 `src/shared/mdPalettes.ts` 同 ID 登记。改名保留 ID。
+2. 通用 `theme` 支持单模式锁定，见 `docs/design/theme-authoring.md`。
+3. 组件使用 `--accent*` / `--c-*`，主色交互、副色结构，不按 ID 分支。
 4. 外壳染色和浮层模糊走 `material`，页面材质复用 `Desk.module.css`，装饰档位取 `data-decoration`。
 5. 手测深浅色、锁定提示、首帧不闪、窗口边缘、装饰、编辑器标题 / 加粗、弹窗、菜单、PDF 背景。
 
