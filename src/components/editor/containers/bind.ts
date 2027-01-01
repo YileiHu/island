@@ -87,22 +87,17 @@ const BROWSER_EVENTS = [
   "compositionstart", "compositionupdate", "compositionend",
 ] as const;
 
-function grow(el: HTMLTextAreaElement): void {
-  const max = Math.max(120, window.innerHeight * 0.6);
-  el.style.height = "auto";
-  el.style.height = `${Math.min(el.scrollHeight, max)}px`;
-  el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden";
-}
-
 function insertIndent(el: HTMLTextAreaElement, width: number): void {
   el.setRangeText(" ".repeat(width), el.selectionStart, el.selectionEnd, "end");
 }
 
-function outdent(el: HTMLTextAreaElement, width: number): void {
+function outdent(el: HTMLTextAreaElement, width: number): boolean {
   const pos = el.selectionStart;
   const before = el.value.slice(Math.max(0, pos - width), pos);
   const count = / +$/.exec(before)?.[0].length ?? 0;
-  if (count) el.setRangeText("", pos - count, pos, "end");
+  if (!count) return false;
+  el.setRangeText("", pos - count, pos, "end");
+  return true;
 }
 
 // Shared key contract for every container field: Esc/Mod+Enter commit and
@@ -125,10 +120,6 @@ export function bindContainerField(
 
   for (const name of BROWSER_EVENTS) {
     field.el.addEventListener(name, (event) => event.stopPropagation());
-  }
-  // The table editor is an overlay. Its cell owns the row height.
-  if (field.el instanceof HTMLTextAreaElement && field.tab !== "cells") {
-    field.el.addEventListener("input", () => grow(field.el as HTMLTextAreaElement));
   }
 
   (field.el as HTMLElement).addEventListener("keydown", (event: KeyboardEvent) => {
@@ -174,9 +165,11 @@ export function bindContainerField(
     }
     if (field.el instanceof HTMLTextAreaElement) {
       const width = Math.max(1, view.state.facet(indentUnit).length);
-      if (event.shiftKey) outdent(field.el, width);
-      else insertIndent(field.el, width);
-      grow(field.el);
+      if (event.shiftKey) {
+        if (!outdent(field.el, width)) return;
+      } else insertIndent(field.el, width);
+      // setRangeText doesn't emit input. Keep sizing and live previews in sync.
+      field.el.dispatchEvent(new Event("input", { bubbles: true }));
     }
   });
 }

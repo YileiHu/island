@@ -28,6 +28,7 @@
   padding: 0;
 }
 .document :global(.callout-title > input.field-inset) {
+  display: block;
   font: inherit;
   color: inherit;
   padding: 0;
@@ -200,21 +201,26 @@
   padding-block-start: max(0px, 1em - var(--paragraph-gap));
 }
 
-/* Only the full preview carries source ranges. Keep the internal layout
-   of callouts, table cells and other embedded Markdown independent. */
+/* Only the full preview carries source ranges. Callout bodies share the
+   same blank-line metrics without becoming separate scroll anchors. */
 .document :global(.preview-scroll) [data-source-end]:not(:is(h1, h2, h3, h4, h5, h6, li)) {
   margin-block: 0;
 }
-.document :global(.preview-scroll) [data-source-end][data-blank-lines] {
+.document :global(.preview-scroll) [data-source-end][data-blank-lines],
+.document :global(.markdown-preview .callout > .callout-content) [data-blank-lines] {
   margin-block-start: calc(attr(data-blank-lines type(<number>), 1) * var(--paragraph-gap));
 }
-.document :global(.preview-scroll) :is(h1, h2, h3, h4, h5, h6)[data-source-end][data-blank-lines] {
+.document :global(.preview-scroll) :is(h1, h2, h3, h4, h5, h6)[data-source-end][data-blank-lines],
+.document :global(.markdown-preview .callout > .callout-content) > :is(h1, h2, h3, h4, h5, h6)[data-blank-lines] {
   margin-block-start: calc(max(1em, var(--paragraph-gap)) + (attr(data-blank-lines type(<number>), 1) - 1) * var(--paragraph-gap));
 }
-.document :global(.preview-scroll) [data-trailing-lines] {
+.document :global(.preview-scroll .markdown-preview)[data-trailing-lines] {
   padding-block-end: calc(attr(data-trailing-lines type(<number>), 0) * var(--paragraph-gap));
 }
-.document :global(.preview-scroll) [data-trailing-lines]:not([data-trailing-lines="0"]) > :is(h1, h2, h3, h4, h5, h6):last-child {
+.document :global(.callout-content)[data-trailing-lines] {
+  margin-block-end: calc(attr(data-trailing-lines type(<number>), 0) * var(--paragraph-gap));
+}
+.document [data-trailing-lines]:not([data-trailing-lines="0"]) > :is(h1, h2, h3, h4, h5, h6):last-child {
   margin-block-end: 0;
 }
 .document :global(.preview-scroll) :is(ul, ol)[data-source-end] li :is(ul, ol) {

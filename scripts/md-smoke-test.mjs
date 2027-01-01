@@ -46,6 +46,9 @@ const x = 1;
 `;
 
 const { html, frontmatter } = renderMarkdown(sample);
+const calloutGaps = renderMarkdown([
+  "> [!note] Layout", "> first", ">", ">", "> second", ">", "> ~~~js", "> const n = 1", "> ~~~", "> last", ">",
+].join("\n")).html;
 const tableWrapHtml = renderMarkdown(
   "| Date | Description |\n|---|---|\n| 2026-11-02 | A long description that should wrap inside its cell |",
 ).html;
@@ -108,7 +111,10 @@ const checks = [
   ["callout title text", html.includes('class="callout-title"') && html.includes("Watch out")],
   ["callout body wrapped", html.includes('class="callout-content"') && html.includes("<strong>line</strong>")],
   ["callout content wrappers", (html.match(/class="callout-content"/g) || []).length === 2],
-  ["callout list inside content", /callout-content[\s\S]*<ul>/.test(html)],
+  ["callout list keeps its blank line", /callout-content[\s\S]*<ul data-blank-lines="1">/.test(html)],
+  ["callout keeps paragraph and fence gaps", calloutGaps.includes('<p data-blank-lines="2">second</p>') &&
+    /<pre[^>]*data-blank-lines="1"/.test(calloutGaps) && calloutGaps.includes("<p>last</p>")],
+  ["callout keeps its trailing blank row", calloutGaps.includes('data-trailing-lines="1"')],
   ["alias summary → abstract family", html.includes('data-callout="abstract"')],
   ["alias bug family", html.includes('data-callout="bug"')],
   ["alias tldr default title", html.includes(">TLDR</div>")],

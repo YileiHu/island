@@ -6,8 +6,6 @@
 
 ## 1. 适用场景与相关文档
 
-按第 3 节找文件，按第 11 节定位改动入口。
-
 相关：[总览](./overview.md)、[渲染层](./renderer.md)、[UI kit](../guides/ui-kit.md)、[recipes](../guides/recipes.md)、[主进程](./main-process.md)、[块重构（历史）](../design/editor-block-refactor.md)。
 
 ## 2. 数据源与双管线
@@ -49,7 +47,7 @@
 | 模型/解析 | `src/components/editor/tableModel.ts` | 表格行/列/单元格的精确范围、对齐、`flatTableCells`、`\|` 归一与 `<br>` 往返、CJK 宽度与保形格式化（`formatTableRow`/`formatDelimiterRow`）。 |
 | 表格 | `src/lib/markdownTable.ts` | 行与单元格范围、转义与换行偏移、短文本换行规则。笔记与养成共用。 |
 | 表格 | `src/components/editor/tableLayout.ts`、`tableEditing.ts` | 列宽范围、草稿行高、光标位置和适应内容的列宽测量。 |
-| 模型/解析 | `src/components/editor/mathModel.ts` | `$$` 块索引 `mathBlocksField`，增量扫描。 |
+| 模型/解析 | `src/components/editor/mathModel.ts` | `mathBlocksField` 增量索引。`$$` 可与 TeX 同行，整理排版时移至独立行。 |
 | 模型/解析 | `src/components/editor/embedBlockModel.ts` | 单行内 `![[...]]`/`![](...)` 的收集、独占行判定。 |
 | 模型/解析 | `src/components/editor/callouts.ts` | callout 类型族、默认标题、`parseCalloutLine`、正文 `>` 前缀剥离/还原。 |
 | [对象引用](../design/unified-objects.md) | `useMarkdownObjects`、`objectMarkdown`、`ObjectReferences` | 普通笔记与养成正文共用解析和 React portal，嵌入由前缀 ! 表示，白板宽度直接写在别名后，不接受额外的 preview 字段，编辑态按原文替换，文件预览订阅嵌入失效事件。 |
@@ -106,11 +104,13 @@
 
 两种模式共用 `NotePage.module.css` 的正文列、空行和页边距，标题排版由 `index.css` 定义。输入法组词时仅映射已有装饰，结束后重建。
 
+普通笔记「整理排版」先提交活动块。`noteFormat.ts` 先用空行分离多列表格末尾误收的正文和图片，再按块整理间距、混排和标记，保留编号、列宽与引用。用阅读解析器复查结构和幂等性后，一次提交，可撤销，沿用自动保存。
+
 `BlockToolbar.tsx` 统一定位文字与块操作，复用测量、溢出、吸附与焦点管理。拖选时收起，选定后由 `textToolbar.tsx` 提供格式和链接命令，`textFormat.ts` 与键盘共用。空行 `/` 或 `／` 打开 `slashInsert.tsx`，配置类操作确认时才用插入结果替换查询，一次撤销。
 
 1. `schemeCompartment` / `indentCompartment` / `wrapCompartment`（运行时可 reconfigure，不重建视图）。
 2. `history()`、`dropCursor()`、`allowMultipleSelections`、`bracketMatching()`、`search({ top: true })`；**刻意不加 `drawSelection()`**，让选区严格贴合可见文字，不覆盖被隐藏的行首语法。
-3. `markdown({ base: markdownLanguage, codeLanguages: languages })`：必须用 GFM 语言（`Table`/`TaskMarker`/`StrikethroughMark` 节点来自它）。
+3. `markdownLanguage` 提供 GFM 表格、任务与删除线。笔记及提示块通过 `inlineMathSyntax` 将行内 TeX 解析为 `InlineMath` 叶节点，防止下标被配成跨行斜体。高亮和标签扫描跳过公式源码。
 4. `syntaxHighlighting(highlightStyle)` + `editorTheme`：颜色全部来自 `src/index.css` 的 CSS 变量。
 5. `livePreview(hooks)`：返回 `focusedBlockField`、`blockSessionField`、`codeFoldField`、`mathBlocksField`、decoration StateField、`parseViewportOnDemand()`、`atomicRanges`、Ctrl/Cmd+点击链接的 DOM handler。
 6. 粘贴/拖放图片、`focusedBlockHighlighter`、`Prec.highest` 的块键盘处理、`Prec.high` 的 Tab/方向键 keymap、`Prec.highest` 的 `Mod-s`/`Mod-b`/`Mod-i`，最后才是 `defaultKeymap`/`historyKeymap`/`searchKeymap`/`indentWithTab`。
@@ -119,7 +119,7 @@
 
 **编辑视图 frontmatter 卡片**：`show_frontmatter` 打开且 YAML 可解析出至少一个键时，`FrontmatterWidget` 用 `Decoration.replace({ block: true })` 替换整个 `--- … ---` 块，渲染与阅读视图相同的 `FrontmatterCard`（独立 React root）。位置 0 不算「进入块内」，所以卡片可见；`NoteEditor` 在打开带 frontmatter 的笔记时把初始光标放到正文第一行，避免第一次按键在不可见的顶部写坏元信息。卡片头部的「源码」按钮把光标放到开分隔符之后，卡片撤回、原始 YAML 带 `.cm-md-frontmatter` 行样式出现，点回正文后卡片恢复。设置切换经 `refreshLivePreview` effect 全量重建装饰，不重建编辑器。空块、解析失败或 YAML 为空时保持源码，不隐藏内容。
 
-**块 widget 与原子范围**：`CodeBlockWidget`、`TableWidget`、`CalloutWidget`、`MathBlockWidget`、`EmbedPreviewWidget`、`FrontmatterWidget` 都以 `Decoration.replace({ block: true, widget })` 替换整块源码；`atomicRanges` 收集块与隐藏的链接边界，所以块被替换时方向键跨过它，源码会话或选中块时 replace 消失、原子性解除。widget 的 `eq` 按内容与语义比较（语言/正文/表格内容/session id/target），不比绝对位置，因此上方编辑把 widget map 到新位置时不会重建正在编辑的块（行内 `MathWidget` 例外：比构造时记录的点击锚点）。
+**块 widget 与原子范围**：`CodeBlockWidget`、`TableWidget`、`CalloutWidget`、`MathBlockWidget`、`EmbedPreviewWidget`、`FrontmatterWidget` 都以 `Decoration.replace({ block: true, widget })` 替换整块源码；`atomicRanges` 收集块与隐藏的链接边界，所以块被替换时方向键跨过它，源码会话或选中块时 replace 消失、原子性解除。widget 的 `eq` 按内容与语义比较（语言/正文/表格内容/session id/target），不比绝对位置，因此上方编辑把 widget map 到新位置时不会重建正在编辑的块。行内 `MathWidget` 在点击时查当前位置。
 
 **表格的 DOM 复用**。块起点、行列数与资源上下文相同时，`TableWidget.updateDOM` 在进入、换格与退出时保留表格及滚动位置。原内容隐藏后仍决定列宽和行高，唯一的 `textarea` 覆盖当前格。输入后按需增高当前行，窄标签和过长的 Markdown 源码在格内滚动。提交有改动的单元格后才重新排版。短行末尾的空格首次写入时补分隔符。提示块和养成预览按行号、列号和横向滚动位置进入对应格。
 
@@ -223,7 +223,7 @@
 1. **每窗格一个主 `EditorView`**。提示块正文的临时视图随块会话销毁。分屏会话独立。
 2. **Markdown 源唯一**：widget/会话不保存内容，提交必须写回 CM doc，保存只序列化 doc。不要为卡片另建状态再「同步」。
 3. **阅读视图渲染 `docText` 快照**，只在切换模式、外部重载、任务勾选时刷新；不要指望阅读态实时反映编辑中的 doc。
-4. **widget 比较内容而非绝对位置**：`eq` 比语言/正文/表格内容/session/target（行内 `MathWidget` 是例外，它比点击锚点），块位置一律在提交时用 `view.posAtDOM` + `blockAt` 反查。存绝对位置会在上方编辑后指向错误内容。
+4. **widget 比较内容而非绝对位置**：`eq` 比语言/正文/表格内容/session/target，提交时用 `view.posAtDOM` + `blockAt` 反查块位置。
 5. **同一 `EditorView` 最多一个活动块**。提示块草稿写回前，先提交草稿内的活动字段。
 6. **块是黑盒**：`focusedBlockKeydown` 吞掉可打印字符与 `Tab`；块边界 Backspace/Delete 第一次只聚焦、第二次才删；删除统一走 `deleteBlockSource`（会连带吃掉相邻换行），不要自己拼 `from`/`to`。
 7. **方向键不能进入隐藏源码**：`atomicRanges` 跳过整块与链接边界；渲染态表格的 `tableTab` 返回 `true` 但不移动光标；块内移动由 `focusAdjacentBlock`/`moveOutOfBlock` 负责。

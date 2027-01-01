@@ -44,6 +44,12 @@ hljs.registerLanguage("toml", ini);
 
 export const CODE_HIGHLIGHT_LIMIT = 100_000;
 
+export function normalizedFenceLanguage(name: string): string {
+  const lower = name.toLowerCase();
+  if (lower === "c++") return "cpp";
+  return lower === "text" || hljs.getLanguage(lower) ? lower : name;
+}
+
 export interface HighlightResult {
   html: string;
   lang: string;

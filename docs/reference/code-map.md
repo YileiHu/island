@@ -236,7 +236,7 @@
 - `calloutIcons.tsx` — `CALLOUT_ICONS`, `calloutIcon`, `decorateCalloutIcons`
 - `callouts.ts` — `CALLOUT_DEFAULT_TITLES`, `CALLOUT_FAMILIES`, `CALLOUT_RE`, `CALLOUT_TYPES`, `CalloutLineInfo`, `countCallouts`, `countNestedCallouts`, `parseCalloutLine`, `prefixCalloutBody`, `stripCalloutBody`
 - `cmExtensions.ts` — `EditorOptions`, `buildExtensions`, `indentCompartment`, `schemeCompartment`, `wrapCompartment`
-- `codeHighlight.ts` — `CODE_HIGHLIGHT_LIMIT`, `HighlightResult`, `escapeCodeHtml`, `highlightCode`
+- `codeHighlight.ts` — `CODE_HIGHLIGHT_LIMIT`, `HighlightResult`, `escapeCodeHtml`, `highlightCode`, `normalizedFenceLanguage`
 - `codeLanguages.ts` — `COMMON_CODE_LANGUAGES`
 - `containerCommand.ts` — `deleteContainer`, `runContainerCommand`
 - `editorContextActions.tsx` — `editorContextActions`
@@ -252,13 +252,15 @@
 - `InsertModal.tsx` — `InsertModal`, `normalizeTargetUrl`
 - `livePreview.ts` — `LivePreviewHooks`, `commitEmbedChange`, `livePreview`, `refreshLivePreview`
 - `markdown-plugins.d.ts` — `mark`, `taskLists`
-- `markdown.ts` — `CALLOUT_FAMILIES`, `HeadingOutline`, `IMAGE_EXTS`, `RenderResult`, `noteMedia`, `renderInlineMarkdown`, `renderMarkdown`, `stripFrontmatter`, `vaultFileUrl`
+- `markdown.ts` — `CALLOUT_FAMILIES`, `HeadingOutline`, `IMAGE_EXTS`, `RenderResult`, `noteFormatting`, `noteMedia`, `renderInlineMarkdown`, `renderMarkdown`, `stripFrontmatter`, `vaultFileUrl`
 - `markdownHydration.ts` — `MarkdownHydrationOptions`, `hydrateMarkdown`, `noteSequence`
 - `MarkdownPreview.tsx` — `MarkdownPreview`
+- `mathDelimiters.ts` — `displayMathBounds`, `inlineMathSyntax`, `mathClosing`, `mathOpening`
 - `mathModel.ts` — `MathBlockRef`, `mathBlockAt`, `mathBlockRefs`, `mathBlocksField`
 - `mathRender.ts` — `MathBlockWidget`, `MathWidget`
 - `modeScroll.ts` — `ModeAnchor`, `alignPreviewToEditor`, `capturePreviewAnchor`, `placeReadingCaret`, `previewSelection`, `restoreEditorScroll`
 - `NoteEditor.tsx` — `NoteEditor`
+- `noteFormat.ts` — `formatNoteChanges`
 - `OutlineCard.tsx` — `OutlineItem`
 - `outlineScroll.ts` — `createOutlineScroll`, `headingScrollTop`, `viewportCenter`
 - `slashInsert.tsx` — `useSlashInsert`

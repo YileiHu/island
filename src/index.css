@@ -1312,13 +1312,22 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
 }
 .markdown-preview ol > li::before {
   content: counter(md-ol, decimal-leading-zero);
+  right: calc(100% - var(--md-list-indent) + var(--md-list-gap));
+}
+.cm-md-list-marker-ordered::before {
+  content: attr(data-label);
+  right: var(--md-list-gap);
+}
+/* Keep the gap fixed and let wider numbers grow into the left margin.
+   Only the body text should inherit the document's wrapping behaviour. */
+.markdown-preview ol > li::before,
+.cm-md-list-marker-ordered::before {
   position: absolute;
   top: 0;
-  left: 0;
-  inline-size: calc(var(--md-list-indent) - var(--md-list-gap));
+  inline-size: max-content;
+  white-space: nowrap;
   block-size: 1lh;
   line-height: 1lh;
-  text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--accent-2-text);
 }
@@ -1401,8 +1410,9 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
 }
 .markdown-preview pre.md-code { margin: 1lh 0; }
 .markdown-preview pre.md-code code,
-.cm-md-code-card pre.md-code code,
+.cm-md-code-card > pre > code,
 .cm-md-code-editor,
+.cm-md-code-highlight,
 .cm-md-math-editor,
 .cm-line.cm-md-codeblock,
 .cm-md-code-card-folded {
@@ -1411,7 +1421,7 @@ button.field-inset[aria-expanded="true"] > svg.lucide-chevron-down {
   line-height: 1.6;
 }
 .markdown-preview pre.md-code code,
-.cm-md-code-card pre.md-code code {
+.cm-md-code-card > pre > code {
   display: block;
   min-height: 1lh;
   background: none;
@@ -2020,17 +2030,29 @@ button[data-inline-object][data-missing] {
   overflow-x: auto;
   overflow-y: hidden;
 }
-/* Display math shares the code-card treatment in reading view. */
-.markdown-preview p.katex-block {
-  margin: 1lh 0;
+/* The reading paragraph is both frame and viewport. The editable card
+   keeps its viewport separate so the TeX field can sit below it. */
+.markdown-preview p.katex-block,
+.cm-md-math-block {
+  border: 1px solid var(--stroke-default);
+  border-radius: 8px;
+}
+.cm-md-math-block { overflow: hidden; }
+.markdown-preview p.katex-block,
+.cm-md-math-preview {
+  display: block;
+  color: var(--md-body);
+  white-space: normal;
   padding: 12px 14px;
   overflow-x: auto;
   overflow-y: hidden;
-  border: 1px solid rgb(var(--c-line));
-  border-radius: 8px;
 }
-.markdown-preview p.katex-block .katex-display {
+.markdown-preview p.katex-block { margin: 1lh 0; }
+.markdown-preview p.katex-block > .katex-display,
+.cm-md-math-preview > .katex-display {
   margin: 0;
+  /* Centre short expressions without losing the left side of wide ones. */
+  min-width: max-content;
   overflow: visible;
 }
 
@@ -2072,17 +2094,6 @@ button[data-inline-object][data-missing] {
   background: var(--md-list-dot-fill, var(--accent-2));
   border: var(--md-list-dot-ring, 0) solid color-mix(in srgb, var(--accent-2) 85%, transparent);
 }
-.cm-md-list-marker-ordered::before {
-  content: attr(data-label);
-  position: absolute;
-  top: 0;
-  right: var(--md-list-gap);
-  block-size: 1lh;
-  line-height: 1lh;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  color: var(--accent-2-text);
-}
 /* Todo box in the editor: same slot, same drawing as the reading view. Flex
    centring instead of an `lh` offset — the box and the tick then share one
    centre and cannot drift apart. */
@@ -2114,20 +2125,15 @@ button[data-inline-object][data-missing] {
   inset: 50% 0 auto;
   pointer-events: none;
 }
-/* Match the reading view's body colour (theme cast / pinned md colour), not
-   the chrome primary. The active block's preview lacks .cm-md-math, so include
-   it explicitly. */
-.cm-md-math,
-.cm-md-math-preview { color: var(--md-body); }
+.cm-md-math { color: var(--md-body); }
 .cm-md-frontmatter {
   color: rgb(var(--c-faint));
   font-size: 0.88em;
 }
 .cm-md-math-display {
-  display: block;
-  margin: 0.5em 0;
-  overflow-x: auto;
-  overflow-y: hidden;
+  display: inline-block;
+  width: 100%;
+  vertical-align: top;
 }
 .cm-md-math-clickable { cursor: text; }
 
@@ -2251,8 +2257,48 @@ input[type="range"]:disabled {
 }
 
 /* Container sub-editors: block chrome stays, only content becomes editable */
+.cm-md-code-input { position: relative; }
+.cm-md-code-highlight,
 .cm-md-code-editor {
+  color: var(--md-code-fg);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  tab-size: inherit;
+}
+.cm-md-code-highlight {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+/* Token boundaries must not change character widths relative to the caret. */
+.cm-md-code-highlight :is(.hljs-strong, .hljs-emphasis) {
+  font-weight: inherit;
+  font-style: inherit;
+}
+@media (forced-colors: none) {
+  .cm-md-code-highlight:not([hidden]) + .cm-md-code-editor {
+    color: transparent;
+    caret-color: var(--md-code-fg);
+  }
+  .cm-md-code-highlight:not([hidden]) + .cm-md-code-editor::selection {
+    color: transparent;
+    background-color: rgb(var(--accent-rgb) / .26);
+  }
+}
+@media (forced-colors: active) {
+  .cm-md-code-highlight { display: none; }
+}
+.cm-md-code-editor {
+  position: relative;
   display: block;
+  /* Size on the first layout, before the parent widget can measure a
+     textarea's default two rows and then measure the real draft again. */
+  field-sizing: content;
+  min-height: 1lh;
+  max-height: max(120px, 60vh);
   width: 100%;
   box-sizing: border-box;
   margin: 0;
@@ -2260,9 +2306,17 @@ input[type="range"]:disabled {
   outline: none;
   resize: none;
   background: transparent;
-  color: var(--md-code-fg);
   padding: 0;
-  overflow-y: hidden;
+  overflow: auto;
+}
+/* A callout's preview shows every code row and scrolls long lines sideways.
+   Keep that geometry when its inner editor takes focus. */
+.callout-content .cm-md-code-editor {
+  max-height: none;
+}
+.callout-content :is(.cm-md-code-editor, .cm-md-code-highlight) {
+  white-space: pre;
+  overflow-wrap: normal;
 }
 /* Keep the rendered content in table layout. Only the overlay takes input. */
 .cm-md-table-render th[data-cell-editing],
@@ -2553,10 +2607,8 @@ input[type="range"]:disabled {
   margin-left: auto;
   margin-right: 0;
 }
-[data-block-align="left"] > :is(.katex-display, .cm-md-math-preview),
-[data-block-align="left"] > .cm-md-math-preview > .katex-display { text-align: left; }
-[data-block-align="right"] > :is(.katex-display, .cm-md-math-preview),
-[data-block-align="right"] > .cm-md-math-preview > .katex-display { text-align: right; }
+[data-block-align="left"] > :is(.katex-block, .cm-md-math-preview) > .katex-display > .katex { text-align: left; }
+[data-block-align="right"] > :is(.katex-block, .cm-md-math-preview) > .katex-display > .katex { text-align: right; }
 [data-block-align="left"] > .md-block-caption { text-align: left; }
 [data-block-align="right"] > .md-block-caption { text-align: right; }
 /* Keep the focus ring inside the existing geometry. */
@@ -2602,18 +2654,6 @@ input[type="range"]:disabled {
 .cm-md-block-widget .markdown-preview {
   white-space: normal;
 }
-/* Display math is a card in both the static and editing states, matching
-   code blocks; only the mode-specific outline is added on top. */
-.cm-md-math-block {
-  border: 1px solid var(--stroke-default);
-  border-radius: 8px;
-  overflow: hidden;
-}
-.cm-md-math-preview {
-  overflow-x: auto;
-  padding: 12px 14px;
-}
-.cm-md-math-preview .katex-display { margin: 0; }
 /* The source editor sits under the rendered preview; its own tint and
    stronger divider keep the two surfaces apart while editing. */
 .cm-md-math-editor {
@@ -2635,7 +2675,7 @@ input[type="range"]:disabled {
   color: rgb(var(--c-tertiary));
   cursor: pointer;
 }
-.cm-md-code-card pre.md-code {
+.cm-md-code-card > pre {
   margin: 0;
   border: none;
   border-radius: 0;
@@ -2847,11 +2887,14 @@ input[type="range"]:disabled {
   padding: .12em 1em .85em;
   color: var(--md-body);
 }
-.markdown-preview .callout > .callout-content > :where(p + p, ul, ol, blockquote, .md-table-wrap, pre.md-code, p.katex-block) {
-  margin-block: .65em;
+/* The body editor has no inter-block margins. Keep the same geometry when
+   markdown-it replaces it, including blocks wrapped for a caption. */
+.markdown-preview .callout-content > :is(p, ul, ol, blockquote, .md-table-wrap, pre.md-code, .callout),
+.markdown-preview .callout-content > .md-block-layout > :is(pre, p, .md-table-wrap),
+.markdown-preview .callout-content > :is(ul, ol) li :is(ul, ol) {
+  margin-block: 0;
 }
-.markdown-preview .callout-content > :first-child { margin-top: 0; }
-.markdown-preview .callout-content > :last-child { margin-bottom: 0; }
+.markdown-preview .callout-content > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
 
 /* highlight.js tokens — VS Code Dark+ palette */
 .hljs-comment, .hljs-quote { color: #6a9955; }

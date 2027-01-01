@@ -21,6 +21,20 @@ export interface ChangelogEntry {
 // 新增版本前先读 docs/guides/verify-and-release.md 的「更新记录写作规范」。
 const changelog: ChangelogEntry[] = [
   {
+    version: "4.3.6",
+    date: "2027-01-01",
+    summary: [
+      "编辑笔记时可以一键整理整篇排版，也能一次撤销",
+      "编辑代码块时也能看到语法高亮",
+      "修复了行内公式的下标让正文变成斜体的问题",
+    ],
+    changes: [
+      "在普通笔记的编辑工具栏点「整理排版」，可以调整中英文之间的空格和段落间的空行。整理后可在提示中点「撤销」。",
+      "单独占一行的 $$公式$$ 也能按公式块编辑。",
+      "阅读提示块时，段落之间和末尾的空行会保留下来。",
+    ],
+  },
+  {
     version: "4.3.5",
     date: "2027-01-01",
     summary: [

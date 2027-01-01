@@ -199,9 +199,11 @@ export function focusMarkdownField(view: EditorView, point?: MarkdownPoint): voi
   const { state } = view;
   const anchor = state.selection.main.head;
   const block = blockAt(state, anchor);
-  // focus() deliberately suppresses browser scrolling. The reading layout
-  // may have reflowed while loading or mounting a long field.
-  if (block?.kind !== "table" || point?.offset == null) view.dispatch({ scrollIntoView: true });
+  // Reveal the caret after reflow, except when a visible subeditor takes
+  // the click. Scrolling to its hidden source first can move the callout.
+  const clickedField = point?.offset != null && (block?.kind === "table"
+    || (block?.kind === "code" && view.dom.closest(".callout-content")));
+  if (!clickedField) view.dispatch({ scrollIntoView: true });
   if (block && point?.offset != null) {
     const range = { from: block.replaceFrom, to: block.replaceTo, anchor };
     if (block.kind === "table") {

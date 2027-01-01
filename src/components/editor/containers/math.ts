@@ -14,11 +14,11 @@ export const mathContainer: BlockSpec = {
     const block = ref as MathBlockRef;
     return {
       target: { kind: "math", part: "body" },
-      anchor: block.bodyFrom + 1,
+      anchor: block.bodyAnchor,
     };
   },
   sourceAnchor(ref: BlockRef) {
-    return (ref as MathBlockRef).bodyFrom + 1;
+    return (ref as MathBlockRef).bodyAnchor;
   },
   menu(ctx) {
     const block = ctx.ref as MathBlockRef;

@@ -10,6 +10,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { tags as t } from "@lezer/highlight";
 import { isInCode } from "./embedBlockModel";
+import { inlineMathSyntax } from "./mathDelimiters";
 import { livePreview, type LivePreviewHooks } from "./livePreview";
 import { tableTab } from "./blockActions";
 import { blockSession } from "./blockState";
@@ -202,7 +203,7 @@ export function buildExtensions(hooks: LivePreviewHooks & {
     // GFM gives us Table/TaskMarker/StrikethroughMark/Autolink nodes.
     // addKeymap defaults to true: Enter continues lists/quotes/tasks.
     // pasteURLAsLink defaults to true: URL pasted over a selection wraps it.
-    markdown({ base: markdownLanguage, codeLanguages: languages }),
+    markdown({ base: markdownLanguage, codeLanguages: languages, extensions: hooks.noteTools ? inlineMathSyntax : [] }),
     syntaxHighlighting(highlightStyle),
     editorTheme,
     livePreview(hooks),

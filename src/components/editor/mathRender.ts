@@ -1,5 +1,7 @@
 import { WidgetType, type EditorView } from "@codemirror/view";
 import { renderToString } from "katex";
+// Editing can start without ever loading the lazy MarkdownPreview bundle.
+import "katex/dist/katex.min.css";
 import type { MathBlockRef } from "./mathModel";
 import { mathBlockRefAt } from "./blockModel";
 import { blockSession, type BlockTarget } from "./blockState";
@@ -17,31 +19,41 @@ function renderMath(tex: string, displayMode: boolean): string {
 
 const mathCleanups = new WeakMap<HTMLElement, () => void>();
 
+function appendMathPreview(root: HTMLElement, tex: string): HTMLElement {
+  const preview = document.createElement("span");
+  preview.className = "cm-md-math-preview";
+  preview.innerHTML = renderMath(tex, true);
+  root.appendChild(preview);
+  return preview;
+}
+
 export class MathWidget extends WidgetType {
   constructor(
     readonly tex: string,
     readonly displayMode: boolean,
-    readonly anchor: number | null = null,
   ) { super(); }
 
   override eq(other: this): boolean {
-    return other.tex === this.tex
-      && other.displayMode === this.displayMode
-      && other.anchor === this.anchor;
+    return other.tex === this.tex && other.displayMode === this.displayMode;
   }
 
   override toDOM(view: EditorView): HTMLElement {
-    const span = document.createElement(this.displayMode ? "div" : "span");
-    span.className = this.displayMode ? "cm-md-math cm-md-math-display" : "cm-md-math";
-    span.innerHTML = renderMath(this.tex, this.displayMode);
-    if (this.anchor != null) {
-      span.classList.add("cm-md-math-clickable");
-      span.addEventListener("mousedown", (event) => {
-        event.preventDefault();
-        view.dispatch({ selection: { anchor: this.anchor! }, scrollIntoView: true });
-        view.focus();
-      });
+    const span = document.createElement("span");
+    span.className = "cm-md-math cm-md-math-clickable";
+    if (this.displayMode) {
+      span.classList.add("cm-md-math-display", "cm-md-math-block");
+      appendMathPreview(span, this.tex);
+    } else {
+      span.innerHTML = renderMath(this.tex, false);
     }
+    span.addEventListener("mousedown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      // Edits above the formula can move the widget without remounting it.
+      const anchor = view.posAtDOM(span, 0) + (this.displayMode ? 2 : 1);
+      view.dispatch({ selection: { anchor }, scrollIntoView: true });
+      view.focus();
+    });
     return span;
   }
 }
@@ -69,6 +81,7 @@ export class MathBlockWidget extends WidgetType {
     root.dataset.blockKind = "math";
     root.dataset.blockFrom = String(this.block.replaceFrom);
     root.dataset.blockTo = String(this.block.replaceTo);
+    const preview = appendMathPreview(root, mathBodyInitial(this.block));
 
     if (this.sessionId != null) {
       let destroyed = false;
@@ -77,10 +90,6 @@ export class MathBlockWidget extends WidgetType {
       const sessionId = this.sessionId;
       root.dataset.containerEdit = "true";
       root.dataset.blockEditor = String(sessionId);
-
-      const preview = document.createElement("div");
-      preview.className = "cm-md-math-preview";
-      preview.innerHTML = renderMath(mathBodyInitial(this.block), true);
 
       const textarea = document.createElement("textarea");
       textarea.className = "cm-md-math-editor";
@@ -108,7 +117,6 @@ export class MathBlockWidget extends WidgetType {
         event.preventDefault();
         textarea.focus();
       });
-      root.appendChild(preview);
       root.appendChild(textarea);
 
       bindContainerField(
@@ -136,10 +144,6 @@ export class MathBlockWidget extends WidgetType {
       return root;
     }
 
-    const formula = document.createElement("div");
-    formula.className = "cm-md-math cm-md-math-preview";
-    formula.innerHTML = renderMath(this.block.tex, true);
-    root.appendChild(formula);
     root.addEventListener("mousedown", (event) => {
       if (event.button !== 0) return;
       const target = event.target as HTMLElement | null;
@@ -155,10 +159,10 @@ export class MathBlockWidget extends WidgetType {
             mode: "container",
             from: ref.replaceFrom,
             to: ref.replaceTo,
-            anchor: ref.bodyFrom + 1,
+            anchor: ref.bodyAnchor,
             target: { kind: "math", part: "body" },
           },
-          anchor: ref.bodyFrom + 1,
+          anchor: ref.bodyAnchor,
         };
       });
     });

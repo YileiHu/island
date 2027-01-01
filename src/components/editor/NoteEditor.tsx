@@ -14,8 +14,9 @@ import { startLoad } from "../../lib/loadTiming";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EditorState, type Text as CMText, Transaction } from "@codemirror/state";
 import { EditorView, highlightActiveLine } from "@codemirror/view";
+import { isolateHistory, undo } from "@codemirror/commands";
 import { indentUnit, syntaxTreeAvailable } from "@codemirror/language";
-import { BookOpen, ChevronLeft, ChevronRight, Pencil, Plus } from "lucide-react";
+import { BookOpen, BrushCleaning, ChevronLeft, ChevronRight, Pencil, Plus } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { useSettings } from "../../lib/settings";
@@ -1083,6 +1084,50 @@ function NoteContent({
     viewRef.current && showInsertDialog(viewRef.current, view, { kind, pos, replaceTo }));
   const blockToolbar = useBlockToolbar(mountRef, ready && mode === "edit" && focused && !slash.options.length);
 
+  const tidyNote = useCallback(async () => {
+    const view = viewRef.current;
+    if (!view || view.composing || view.state.readOnly || renamingFile.current) return;
+    if (containerSession(view.state)) commitActiveBlock(view, false, true);
+    if (containerSession(view.state)) {
+      showToast(t["editor.tidyBlocked"], "info");
+      return;
+    }
+    const before = view.state.doc;
+    const canApply = (doc: CMText) => viewRef.current === view && view.state.doc === doc &&
+      !view.composing && !view.state.readOnly && !containerSession(view.state) && !renamingFile.current &&
+      !view.dom.closest("[inert]") && view.dom.getClientRects().length > 0;
+    try {
+      const { noteFormatting } = await import("./markdown");
+      if (viewRef.current !== view || !view.dom.isConnected) return;
+      if (!canApply(before)) {
+        showToast(t["editor.tidyBlocked"], "info");
+        return;
+      }
+      const changes = noteFormatting(before.toString());
+      if (!changes) {
+        showToast(t["editor.tidyUnsafe"], "info");
+        return;
+      }
+      if (!changes.length) {
+        showToast(t["editor.tidyUnchanged"], "info");
+        return;
+      }
+      view.dispatch({ changes, annotations: isolateHistory.of("full"), userEvent: "input.format" });
+      view.focus();
+      const after = view.state.doc;
+      showToast(t["editor.tidied"], {
+        type: "success",
+        action: { label: t["common.undo"], onClick: () => {
+          if (!canApply(after) || !undo(view)) {
+            queueMicrotask(() => showToast(t["editor.tidyUndoUnavailable"], "info"));
+          }
+        } },
+      });
+    } catch {
+      showToast(t["editor.tidyUnsafe"], "error");
+    }
+  }, [showToast, t]);
+
   const canToggleWithShortcut = !embedded && ready;
   const toolbar = useMemo<ToolbarContribution>(() => {
     // Today's embedded editor has no active vault shortcut target.
@@ -1137,6 +1182,12 @@ function NoteContent({
       actions: (
         <>
           {blockToolbar.docked}
+          {publicNote && !embedded && ready && mode === "edit" && (
+            <Button variant="ghost" size="icon-sm" onMouseDown={event => event.preventDefault()}
+              onClick={tidyNote} title={t["editor.tidy"]} aria-label={t["editor.tidy"]}>
+              <BrushCleaning size={16} />
+            </Button>
+          )}
           {insertButton}
           {publicNote && ready && <ToolbarFileActions location={{ kind: "note", root: vaultPath, path: notePath }} />}
           {!embedded && (
@@ -1157,7 +1208,7 @@ function NoteContent({
     };
   }, [
     publicNote, vaultPath, toolbarTitle, diaryNeighbors, dirty, embedded, mode, canToggleWithShortcut, settings.shortcuts.toggleReadEdit,
-    notePath, onNoteRenamed, onRenameDiary, onToggleSplit, openInsert,
+    notePath, onNoteRenamed, onRenameDiary, onToggleSplit, openInsert, tidyNote,
     ready, saveProgress, splitOpen, switchMode, t, title, blockToolbar.docked, insertMenuOpen,
   ]);
 

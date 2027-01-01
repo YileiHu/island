@@ -1,7 +1,9 @@
 import { StateField, type EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
-import type { SyntaxNode } from "@lezer/common";
 import { blockLayoutAfter, type BlockLayout } from "./blockLayout";
+import { isInCode } from "./embedBlockModel";
+import { findFrontmatter } from "./folds";
+import { displayMathBounds, mathClosing, mathOpening } from "./mathDelimiters";
 
 export interface MathBlockRef {
   kind: "math";
@@ -12,25 +14,19 @@ export interface MathBlockRef {
   layout?: BlockLayout;
   bodyFrom: number;
   bodyTo: number;
+  bodyAnchor: number;
   openLine: number;
   closeLine: number;
   tex: string;
 }
 
-function isInCode(state: EditorState, pos: number): boolean {
-  let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1);
-  while (node) {
-    if (node.name === "FencedCode" || node.name === "CodeBlock"
-      || node.name === "CodeText" || node.name === "InlineCode"
-      || node.name === "HTMLBlock") return true;
-    node = node.parent;
-  }
-  return false;
-}
-
-function makeMathBlock(state: EditorState, open: number, close: number): MathBlockRef {
+function makeMathBlock(state: EditorState, open: number, close: number): MathBlockRef | null {
   const openLine = state.doc.line(open);
   const closeLine = state.doc.line(close);
+  const bounds = displayMathBounds(openLine.text, closeLine.text, open === close);
+  if (!bounds) return null;
+  const bodyFrom = openLine.from + bounds.start;
+  const bodyTo = closeLine.from + bounds.end;
   const layout = blockLayoutAfter(state.doc, closeLine.to);
   return {
     kind: "math",
@@ -39,28 +35,43 @@ function makeMathBlock(state: EditorState, open: number, close: number): MathBlo
     replaceFrom: openLine.from,
     replaceTo: layout?.to ?? closeLine.to,
     layout,
-    bodyFrom: openLine.to,
-    bodyTo: closeLine.from,
+    bodyFrom,
+    bodyTo,
+    bodyAnchor: bodyFrom === openLine.to ? bodyFrom + 1 : bodyFrom,
     openLine: open,
     closeLine: close,
-    tex: state.sliceDoc(openLine.to, closeLine.from).trim(),
+    tex: state.sliceDoc(bodyFrom, bodyTo).trim(),
   };
 }
 
 function scanMathBlocks(state: EditorState): MathBlockRef[] {
   const blocks: MathBlockRef[] = [];
+  const yamlEnd = findFrontmatter(state)?.toLine ?? 0;
   let open = -1;
-  let lineNo = 1;
+  let lineNo = 0;
   for (const text of state.doc.iterLines()) {
-    if (text.trim() === "$$") {
-      if (open >= 0) {
-        blocks.push(makeMathBlock(state, open, lineNo));
-        open = -1;
-      } else if (!isInCode(state, state.doc.line(lineNo).from)) {
-        open = lineNo;
+    lineNo++;
+    if (lineNo <= yamlEnd) continue;
+    if (open >= 0 && /^ {0,3}(?:#{1,6}\s|>\s*\[!|~{3,}|`{3,})/.test(text)) open = -1;
+    if (!text.includes("$$")) continue;
+    const start = mathOpening(text);
+    const end = mathClosing(text);
+    if (start < 0 && (open < 0 || end < 0)) continue;
+    if (isInCode(state, state.doc.line(lineNo).from)) continue;
+    if (open >= 0 && end >= 0 && text.indexOf("$$") === end) {
+      const ref = makeMathBlock(state, open, lineNo);
+      if (ref) blocks.push(ref);
+      open = -1;
+    } else if (start >= 0) {
+      // A fresh opener supersedes an incomplete block. A matched single
+      // line never consumes the opening fence of the following display.
+      open = -1;
+      if (text.indexOf("$$", start) < 0) open = lineNo;
+      else {
+        const ref = makeMathBlock(state, lineNo, lineNo);
+        if (ref) blocks.push(ref);
       }
     }
-    lineNo += 1;
   }
   return blocks;
 }
@@ -76,7 +87,8 @@ export const mathBlocksField = StateField.define<MathBlockRef[]>({
       if (structural) return;
       const removed = tr.startState.doc.sliceString(fromA, toA);
       const inserted = tr.state.doc.sliceString(fromB, toB);
-      structural = /[$\n`~]/.test(removed) || /[$\n`~]/.test(inserted);
+      structural = /[$\n`~#>]/.test(removed) || /[$\n`~#>]/.test(inserted)
+        || tr.startState.doc.lineAt(fromA).text.includes("$$") || tr.state.doc.lineAt(fromB).text.includes("$$");
     });
     if (structural) return scanMathBlocks(tr.state);
 
@@ -87,10 +99,9 @@ export const mathBlocksField = StateField.define<MathBlockRef[]>({
       if (replaceFrom >= replaceTo) return scanMathBlocks(tr.state);
       const openLine = tr.state.doc.lineAt(replaceFrom);
       const closeLine = tr.state.doc.lineAt(replaceTo);
-      if (openLine.text.trim() !== "$$" || closeLine.text.trim() !== "$$") {
-        return scanMathBlocks(tr.state);
-      }
-      next.push(makeMathBlock(tr.state, openLine.number, closeLine.number));
+      const ref = makeMathBlock(tr.state, openLine.number, closeLine.number);
+      if (!ref) return scanMathBlocks(tr.state);
+      next.push(ref);
     }
     return next;
   },

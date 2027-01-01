@@ -385,7 +385,7 @@ interface BuildWindow {
 // Inline constructs reveal/hide as a whole when the selection enters them.
 // Expanding a partial rebuild to cover these keeps it equivalent to a full one.
 const EXPAND_INLINE_NODES = new Set([
-  "Emphasis", "StrongEmphasis", "Strikethrough", "InlineCode", "Link", "Image",
+  "Emphasis", "StrongEmphasis", "Strikethrough", "InlineCode", "InlineMath", "Link", "Image",
   "ATXHeading1", "ATXHeading2", "ATXHeading3", "ATXHeading4", "ATXHeading5", "ATXHeading6",
   "SetextHeading1", "SetextHeading2",
 ]);
@@ -474,7 +474,7 @@ function needsFullRebuild(startState: EditorState, tr: Transaction): boolean {
     const isStructural = (text: string): boolean => {
       const trimmed = text.trim();
       return trimmed.startsWith("```") || trimmed.startsWith("~~~") || blockLayoutPayload(trimmed) != null
-        || trimmed === "$$" || trimmed === "---";
+        || trimmed.startsWith("$$") || trimmed.endsWith("$$") || trimmed === "---";
     };
     if (
       isStructural(startState.doc.line(oldWindow.fromLine).text)
@@ -763,7 +763,7 @@ class DecorationsBuilder {
 }
 
 // Regex-based inline decorations for syntax the lezer grammar doesn't model
-// (==highlight==, #tags, $math$). Embed syntax is collected separately by
+// (==highlight==, #tags). Embed syntax is collected separately by
 // collectEmbeds.
 function collectRegexDecorations(
   state: EditorState,
@@ -794,20 +794,6 @@ function collectRegexDecorations(
       builder.markReplace(ranges, to - 2, to, { class: "cm-md-hidden" });
     }
     ranges.push(Decoration.mark({ class: "cm-md-highlight" }).range(from + 2, to - 2));
-  });
-
-  // $$display$$ then $inline$ (longest delimiters first)
-  tryAdd(/\$\$[^$\n]+\$\$/g, (m, from, to) => {
-    builder.markReplace(ranges, from, to, {
-      widget: new MathWidget(m[0].slice(2, -2), true, from + 2),
-      block: false,
-    });
-  });
-  tryAdd(/(?<![$\\])\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)(?![$])/g, (m, from, to) => {
-    builder.markReplace(ranges, from, to, {
-      widget: new MathWidget(m[1], false, from + 1),
-      block: false,
-    });
   });
 
   // #tags
@@ -908,16 +894,42 @@ function buildDecorations(
     });
   }
 
+  // TeX can contain Markdown markers (e.g. * or _). Do not reserve their
+  // source ranges before the display widget has a chance to claim them.
+  const displays = standalone ? [] : mathBlockRefs(state);
+  const inlineMath = new Map<number, RenderBlockRange[]>();
+  let displayIndex = 0;
   // 1) Grammar-driven decorations
   syntaxTree(state).iterate({
     ...(window ? { from: windowFrom, to: windowTo } : {}),
     enter: (node) => {
+      while (displayIndex < displays.length && displays[displayIndex].replaceTo <= node.from) displayIndex++;
+      const display = displays[displayIndex];
+      if (display && node.from >= display.replaceFrom && node.to <= display.replaceTo) return false;
       // Explicit edit mode: the block's source is shown as plain text, with
       // just the line background added by the per-line pass below.
       if (editRange && node.from >= editRange.from && node.to <= editRange.to) {
         return false;
       }
       if (frontmatterReplace && node.from < frontmatterReplace.to && node.to > frontmatterReplace.from) {
+        return false;
+      }
+      if (node.name === "InlineMath") {
+        const { from, to } = node;
+        if (from < windowFrom || to > windowTo) return false;
+        const line = state.doc.lineAt(from);
+        const spans = inlineMath.get(line.number) ?? [];
+        spans.push({ from, to });
+        inlineMath.set(line.number, spans);
+        // A caret just outside either delimiter leaves the preview intact.
+        if (!state.selection.ranges.some(r => r.from < to && r.to > from)) {
+          const raw = state.sliceDoc(from, to);
+          const width = raw.startsWith("$$") ? 2 : 1;
+          builder.markReplace(ranges, from, to, {
+            widget: new MathWidget(raw.slice(width, -width), width === 2),
+            block: false,
+          });
+        }
         return false;
       }
       if (node.name === "Image" || node.name === "Link") {
@@ -1042,7 +1054,9 @@ function buildDecorations(
             class: "cm-md-link",
             attributes: { "data-url": url, "data-tooltip": url },
           }).range(labelFrom, labelTo));
-          return false;
+          // A formula in the visible label still gets its preview. The
+          // destination is parsed as a URL, never as an inline math node.
+          return state.sliceDoc(labelFrom, labelTo).includes("$");
         }
         return true;
       }
@@ -1202,8 +1216,8 @@ function buildDecorations(
     if (indentEnd > line.from) builder.markReplace(ranges, line.from, indentEnd, {});
   }
 
-  // 2) Multi-line $$ math blocks — replaced as a whole until explicitly edited
-  for (const ref of standalone ? [] : mathBlockRefs(state)) {
+  // 2) Standalone $$ displays (one or more lines).
+  for (const ref of displays) {
     if (ref.openLine < windowFromLine || ref.replaceTo > windowTo) continue;
     if (editRange && ref.replaceFrom <= editRange.to && ref.replaceTo >= editRange.from) continue;
     const container = containerSession(state);
@@ -1245,7 +1259,10 @@ function buildDecorations(
       ranges.push(blankLine.range(line.from));
       continue;
     }
-    const embeds = lineEmbeds(line);
+    const spans = inlineMath.get(n);
+    const embeds = spans
+      ? lineEmbeds(line).filter(e => !spans.some(m => m.from < e.syntaxTo && m.to > e.syntaxFrom))
+      : lineEmbeds(line);
     embedLines.push({
       lineNo: n,
       embeds,
@@ -1290,14 +1307,27 @@ function buildDecorations(
         });
       }
     }
-    for (const match of line.text.matchAll(referencePattern)) {
+    // Keep the line's UTF-16 offsets even while the caret exposes raw TeX.
+    // Otherwise a == or # inside a formula can steal a later prose marker.
+    let text = line.text;
+    const spans = inlineMath.get(line.number);
+    if (spans && /==|#|\[\[/.test(text)) {
+      let start = 0;
+      const parts: string[] = [];
+      for (const span of spans) {
+        parts.push(text.slice(start, span.from - line.from), "\uFFFC".repeat(span.to - span.from));
+        start = span.to - line.from;
+      }
+      text = parts.join("") + text.slice(start);
+    }
+    for (const match of text.matchAll(referencePattern)) {
       const from = line.from + match.index;
       const to = from + match[0].length;
       if (!parseReference(match[0]) || isInCode(state, from) || /(?:^|[^\\])(?:\\\\)*\\$/.test(line.text.slice(0, match.index))) continue;
       if (state.selection.ranges.some(range => range.from < to && range.to > from)) continue;
       builder.markReplace(ranges, from, to, { widget: new ReferenceWidget(match[0]) });
     }
-    if (!standalone) collectRegexDecorations(state, line, ranges, builder);
+    if (!standalone) collectRegexDecorations(state, { from: line.from, text }, ranges, builder);
   }
 
   // Line decorations must come first in the sorted set

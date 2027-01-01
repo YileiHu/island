@@ -9,6 +9,8 @@ import { splitFrontmatter } from "../../shared/frontmatter";
 import { katex } from "@mdit/plugin-katex";
 import { FoldKeyCounter } from "./folds";
 import { highlightCode } from "./codeHighlight";
+import { formatNoteChanges } from "./noteFormat";
+import { displayMathBounds } from "./mathDelimiters";
 import { CALLOUT_DEFAULT_TITLES, CALLOUT_FAMILIES, CALLOUT_RE } from "./callouts";
 import { imageSizeAttrs, parseImageAlt } from "./imageSize";
 import { IMAGE_EXTS, assetSrc, vaultFileUrl, type AssetContext } from "./assetUrl";
@@ -32,10 +34,17 @@ function isSourceLineBreak(token: Token): boolean {
   return token.type === "softbreak" || (token.type === "hardbreak" && token.markup !== "<br>");
 }
 
+function precedingBlanks(lines: string[], start: number, quoted = false): number {
+  let before = start;
+  while (before > 0 && (quoted ? /^ {0,3}>[ \t]*$/.test(lines[before - 1]) : !lines[before - 1].trim())) before--;
+  return start - before;
+}
+
 // ---- Callout: "> [!type] Title" → styled div with a title bar ----
 
 function transformCallouts(state: StateCore): void {
   const tokens = state.tokens;
+  let lines: string[] | undefined;
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i].type !== "blockquote_open") continue;
 
@@ -88,7 +97,20 @@ function transformCallouts(state: StateCore): void {
     // following blocks all go into a single callout-content wrapper
     const hasBody = breakIndex !== -1 && breakIndex < children.length - 1;
     const hasExtraBlocks = closeIdx > i + 4;
-    if (!hasBody && !hasExtraBlocks) continue;
+    lines ??= state.src.split("\n");
+    const trailing = precedingBlanks(lines, tokens[i].map?.[1] ?? 0, true);
+    if (!hasBody && !hasExtraBlocks && !trailing) continue;
+
+    // The nested editor measures actual blank rows. Preserve them in both
+    // previews without exposing the callout's children to page scroll mapping.
+    for (let j = i + 4; j < closeIdx; j++) {
+      const block = tokens[j];
+      if (!block.map || block.hidden || block.nesting < 0 || block.type === "inline") continue;
+      const laterItem = block.type === "list_item_open" && tokens[j - 1].type === "list_item_close";
+      if (block.level !== pOpen.level && !laterItem) continue;
+      const blanks = precedingBlanks(lines, block.map[0], true);
+      if (blanks) block.attrSet("data-blank-lines", String(blanks));
+    }
 
     const insertions: Token[] = [];
     if (hasBody) {
@@ -106,6 +128,7 @@ function transformCallouts(state: StateCore): void {
 
     const open = new state.Token("callout_content_open", "div", 1);
     open.attrSet("class", "callout-content");
+    if (trailing) open.attrSet("data-trailing-lines", String(trailing));
     const close = new state.Token("callout_content_close", "div", -1);
     tokens.splice(closeIdx, 0, close);
     tokens.splice(i + 4, 0, open, ...insertions);
@@ -384,9 +407,9 @@ md.core.ruler.after("standalone_images", "island_block_layout", (state) => {
     const isCallout = first.type === "blockquote_open" && first.attrGet("class") === "callout";
     if (first.type !== "fence" && first.type !== "table_open" && first.type !== "math_block" && !isCallout) return;
     if (first.type === "math_block") {
-      const isDelimiter = (line: string) => line.replace(/^(?:[\t ]*>)*[\t ]*/, "").trimEnd() === "$$";
+      const unquote = (line: string) => line.replace(/^(?:[\t ]*>[ \t]?)+/, "");
       const startLine = first.map![0];
-      if (end - startLine < 2 || !isDelimiter(lines[startLine]) || !isDelimiter(lines[end - 1])) return;
+      if (!displayMathBounds(unquote(lines[startLine]), unquote(lines[end - 1]), end === startLine + 1)) return;
     }
     if (first.type === "fence" || isCallout) delete presentation.align;
     if (!presentation.align && !presentation.caption) return;
@@ -436,7 +459,7 @@ for (const name of ["table_open", "fence", "math_block"]) {
   md.renderer.rules[name] = (tokens, index, options, env, renderer) => {
     const html = render(tokens, index, options, env, renderer);
     const token = tokens[index];
-    return token.attrGet("data-source-end") == null ? html
+    return token.attrGet("data-source-end") == null && token.attrGet("data-blank-lines") == null ? html
       : html.replace(/^<\w+/, tag => tag + renderer.renderAttrs(token));
   };
 }
@@ -468,9 +491,8 @@ md.core.ruler.push("preview_blocks", state => {
     token.attrSet("data-source-line", String(offset + start + 1));
     token.attrSet("data-source-end", String(offset + last));
     if (token.type === "list_item_open" && start === listStart) continue;
-    let before = start;
-    while (before > 0 && !lines[before - 1].trim()) before--;
-    if (before < start) token.attrSet("data-blank-lines", String(start - before));
+    const blanks = precedingBlanks(lines, start);
+    if (blanks) token.attrSet("data-blank-lines", String(blanks));
   }
 });
 
@@ -524,6 +546,11 @@ export interface RenderResult {
   frontmatter: Record<string, unknown> | null;
   outline: HeadingOutline[];
   trailingLines: number;
+}
+
+// Keep formatting on the same block and inline grammar as the reader.
+export function noteFormatting(source: string) {
+  return formatNoteChanges(source, md);
 }
 
 export function stripFrontmatter(src: string): { body: string; frontmatter: Record<string, unknown> | null } {

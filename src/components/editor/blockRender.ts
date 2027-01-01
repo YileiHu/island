@@ -32,12 +32,26 @@ export interface BlockWidgetLabels {
 
 type MarkdownModule = typeof import("./markdown");
 let markdownModule: MarkdownModule | null = null;
+type CodeHighlightModule = typeof import("./codeHighlight");
+let codeHighlightModule: CodeHighlightModule | null = null;
+
+function loadCodeHighlight(): Promise<CodeHighlightModule> {
+  if (codeHighlightModule) return Promise.resolve(codeHighlightModule);
+  return import("./codeHighlight").then((mod) => (codeHighlightModule = mod));
+}
+
+function withCodeHighlight(render: (mod: CodeHighlightModule) => void): void {
+  if (codeHighlightModule) render(codeHighlightModule);
+  else void loadCodeHighlight().then(render);
+}
 
 // Cached so card re-renders (e.g. leaving container editing) can paint
 // synchronously instead of flashing an empty card while import() resolves.
 function loadMarkdown(): Promise<MarkdownModule> {
   if (markdownModule) return Promise.resolve(markdownModule);
-  return import("./markdown").then((mod) => (markdownModule = mod));
+  // Markdown already imports the highlighter. Keep it ready when a rendered
+  // callout is replaced by its nested code widgets for the first time.
+  return Promise.all([import("./markdown"), loadCodeHighlight()]).then(([mod]) => (markdownModule = mod));
 }
 
 export interface BlockPreviewContext {
@@ -65,13 +79,6 @@ function hydrationOptions(
       if (change) view.dispatch({ changes: change, userEvent: "input" });
     },
   };
-}
-
-function escapePlainText(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
 }
 
 function autoGrowTextarea(
@@ -136,10 +143,83 @@ function activeSession(view: EditorView, sessionId: number, root: HTMLElement): 
   return root.isConnected && blockSession(view.state)?.id === sessionId;
 }
 
-export function focusAt(el: HTMLInputElement | HTMLTextAreaElement, offset: number): void {
-  el.focus();
+export function focusAt(el: HTMLInputElement | HTMLTextAreaElement, offset: number, preventScroll = false): void {
+  el.focus({ preventScroll });
   const position = Math.max(0, Math.min(offset, el.value.length));
   el.setSelectionRange(position, position);
+}
+
+// The textarea owns the draft, selection and IME. Only hide its glyphs when
+// the same highlighter as the static card has painted a matching copy.
+function bindCodeHighlight(
+  input: HTMLTextAreaElement, lang: string,
+  { highlightCode, CODE_HIGHLIGHT_LIMIT }: CodeHighlightModule,
+): () => void {
+  const layer = document.createElement("div");
+  layer.className = "cm-md-code-highlight";
+  layer.setAttribute("aria-hidden", "true");
+  layer.hidden = true;
+  input.before(layer);
+
+  const syncScroll = () => {
+    if (!input.isConnected) return;
+    layer.scrollTop = input.scrollTop;
+    layer.scrollLeft = input.scrollLeft;
+  };
+  // A vertical scrollbar changes the wrap point even at the same card width.
+  const resize = new ResizeObserver(([entry]) => {
+    layer.style.width = `${entry.contentRect.width}px`;
+    syncScroll();
+  });
+  resize.observe(input);
+  input.addEventListener("scroll", syncScroll);
+
+  let frame = 0;
+  let timer = 0;
+  let composing = false;
+  const paint = () => {
+    frame = 0;
+    timer = 0;
+    if (composing || input.value.length > CODE_HIGHLIGHT_LIMIT) {
+      layer.hidden = true;
+      return;
+    }
+    const result = highlightCode(input.value, lang);
+    layer.hidden = !result.highlighted;
+    if (!result.highlighted) return;
+    layer.innerHTML = result.html;
+    // A textarea keeps a final empty line after Enter, unlike a normal div.
+    if (input.value.endsWith("\n")) layer.append("\u200b");
+    syncScroll();
+  };
+  const refresh = () => {
+    window.clearTimeout(timer);
+    if (composing || frame) return;
+    // highlight.js reparses the entire block. For long drafts show native
+    // text while typing, then recolour once the user pauses.
+    if (input.value.length > 20_000) {
+      layer.hidden = true;
+      if (input.value.length <= CODE_HIGHLIGHT_LIMIT) timer = window.setTimeout(paint, 120);
+    } else {
+      frame = requestAnimationFrame(paint);
+    }
+  };
+  input.addEventListener("input", refresh);
+  input.addEventListener("compositionstart", () => {
+    composing = true;
+    layer.hidden = true;
+  });
+  input.addEventListener("compositionend", () => {
+    composing = false;
+    refresh();
+  });
+  // Paint the detached widget before CodeMirror swaps it into the document.
+  paint();
+  return () => {
+    resize.disconnect();
+    cancelAnimationFrame(frame);
+    window.clearTimeout(timer);
+  };
 }
 
 export class CodeBlockWidget extends WidgetType {
@@ -210,8 +290,10 @@ export class CodeBlockWidget extends WidgetType {
       root.dataset.containerEdit = "true";
       root.dataset.blockEditor = String(sessionId);
 
+      const inCallout = view.dom.closest(".callout-content") != null;
       const textarea = document.createElement("textarea");
       textarea.className = "cm-md-code-editor";
+      if (inCallout) textarea.wrap = "off";
       textarea.spellcheck = false;
       textarea.dataset.subeditor = "true";
       textarea.value = codeBodyInitial(this.block);
@@ -222,7 +304,17 @@ export class CodeBlockWidget extends WidgetType {
         return writeCodeBody(view, root, textarea.value, focusView, preserveSelection);
       };
 
-      root.appendChild(textarea);
+      const body = document.createElement("div");
+      body.className = "cm-md-code-input";
+      body.appendChild(textarea);
+      root.appendChild(body);
+
+      let stopHighlight: (() => void) | undefined;
+      if (this.block.lang && this.block.lang !== "text") {
+        withCodeHighlight((mod) => {
+          if (!destroyed) stopHighlight = bindCodeHighlight(textarea, this.block.lang, mod);
+        });
+      }
 
       bindContainerField(
         view, sessionId, root,
@@ -234,22 +326,23 @@ export class CodeBlockWidget extends WidgetType {
       const unregister = registerBlockEditor(view, sessionId, root, commit);
       widgetCleanups.set(root, () => {
         destroyed = true;
+        stopHighlight?.();
         unregister();
       });
 
       requestAnimationFrame(() => {
         if (destroyed || !activeSession(view, sessionId, root)) return;
-        focusAt(textarea, codeTargetOffset(this.target, textarea.value));
-        autoGrowTextarea(textarea);
+        focusAt(textarea, codeTargetOffset(this.target, textarea.value), inCallout);
       });
       renderBlockPresentation(root, this.block.layout?.data);
       return root;
     }
 
+    // Inside a callout, .markdown-preview would style pre.md-code as a
+    // second card. The widget root already owns the frame and language tab.
     const pre = document.createElement("pre");
-    pre.className = "md-code";
     const codeEl = document.createElement("code");
-    codeEl.innerHTML = escapePlainText(this.block.code);
+    if (!codeHighlightModule) codeEl.textContent = this.block.code;
     pre.appendChild(codeEl);
     root.appendChild(pre);
 
@@ -285,8 +378,8 @@ export class CodeBlockWidget extends WidgetType {
 
     let cancelled = false;
     widgetCleanups.set(root, () => { cancelled = true; });
-    void import("./codeHighlight").then(({ highlightCode }) => {
-      if (cancelled || !root.isConnected) return;
+    withCodeHighlight(({ highlightCode }) => {
+      if (cancelled) return;
       const result = highlightCode(this.block.code, this.block.lang);
       codeEl.innerHTML = result.html;
       codeEl.classList.toggle("hljs", result.highlighted);
