@@ -21,7 +21,7 @@ export function GrowthDiaryVaultEmpty({ vault, onUnlock, lockedMessage }: EmptyP
   const { t } = useT();
   const workspace = useWorkspace();
   const openDiarySettings = () => {
-    workspace.openDoc({ ...makeSystemTab("settings"), settingsTarget: { category: "vaults", anchor: "settings-diary" } });
+    workspace.openDoc({ ...makeSystemTab("settings"), settingsTarget: { category: "journal", anchor: "settings-diary" } });
   };
 
   if (vault.locked) {

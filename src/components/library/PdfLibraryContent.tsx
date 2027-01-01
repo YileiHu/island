@@ -22,7 +22,7 @@ import { useToast } from "../../lib/toast";
 import { useWorkspace } from "../../lib/workspace/WorkspaceProvider";
 import { makePdfDoc, pdfDocId } from "../../lib/workspace/types";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
-import LibraryTitle from "./LibraryTitle";
+import libraryHeading from "./LibraryTitle";
 import Button from "../Button";
 import { ToolbarCreateButton, ToolbarGroup, ToolbarSortMenu } from "../ToolbarControls";
 import LibraryGroupActions, { useLibraryGroupHeading } from "./LibraryGroupActions";
@@ -235,17 +235,13 @@ export default function PdfLibraryContent({
       ? Array.from(new Set([...prev, ...foldableKeys]))
       : prev.filter(key => !foldableKeys.has(key)));
     return {
-      title: (
-        <LibraryTitle
-          kind="pdf"
-          title={title}
-          count={count}
-          parent={selectedCollection ? {
-            label: t["library.pdfLibrary"],
-            onClick: () => { pdf.setSearch(""); cols.selectCollection(null); },
-          } : undefined}
-        />
-      ),
+      ...libraryHeading({
+        kind: "pdf", title, count,
+        parent: selectedCollection ? {
+          label: t["library.pdfLibrary"],
+          onClick: () => { pdf.setSearch(""); cols.selectCollection(null); },
+        } : undefined,
+      }),
       search: pdf.repoExists && !selectedCollection ? { id: "pdf", value: search,
         onChange: value => { if (!switching) pdf.setSearch(value); }, placeholder: t["pdf.search"] } : undefined,
       controls: pdf.repoExists && (

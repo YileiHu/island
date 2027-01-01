@@ -4,7 +4,7 @@ description: >-
   Island release and packaging — use when bumping a version, updating the
   changelog, building the NSIS installer, committing, or pushing.
 whenToUse: >-
-  "release", "package", "build installer", "bump version", "changelog",
+  "release", "package", "build installer", "bump version", "changelog", "更新记录", "更新公告",
   "commit", "push"
 user-invocable: true
 ---
@@ -13,13 +13,13 @@ user-invocable: true
 
 ## 先读
 
-- `docs/guides/verify-and-release.md`
-- `src/data/changelog.ts`（版本与文案格式）
+- 写更新记录前先读 `docs/guides/verify-and-release.md` 的「更新记录写作规范」。
+- `src/data/changelog.ts`（核对上一版的范围和版本号）
 - `package.json`（version、scripts、electron-builder 配置）
 
 ## 发布清单
 
-1. **changelog**：`src/data/changelog.ts` 顶部加新条目（`version`、`date`、`summary`、`highlights` 或 `changes`）。
+1. **写更新记录**。核对上一版以来的实际改动，在 `src/data/changelog.ts` 顶部写 `version`、`date` 和 `summary`。用短句写能感受到的变化，大重构用日常语言交代影响。小改一句就够，详情可省。
 2. **版本**：`package.json` 的 `version` 与 changelog 首条一致。
 3. **验证**：
    ```bash

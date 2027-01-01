@@ -198,7 +198,7 @@ function LibraryBranch({
   const { t } = useT();
   const { settings, newNote, importItem } = useLibraryMenu();
   const toast = useToast();
-  const { catalog, note, pdf, pdfCols, gallery, canvas, visitLibrary, pendingVisit, library, command, consumed, request, imports, viewingIssues } = useLibraryData();
+  const { catalog, note, pdf, pdfCols, gallery, canvas, canvasGroups, visitLibrary, pendingVisit, library, command, consumed, request, imports, viewingIssues } = useLibraryData();
   const { state, setLibrary, showModule } = useWorkspace();
   const { onContextMenu } = useContextMenu();
   const groupMenu = useGroupNavMenu();
@@ -318,12 +318,15 @@ function LibraryBranch({
   const { findCollectionForPath } = pdfCols;
   const current = useMemo(() => {
     if (!selected) return null;
-    if (isCanvas) return groups.find(group => group.id === catalog.canvasId) ?? null;
+    if (isCanvas) {
+      const id = targetPath ? canvasGroups.findGroupForCanvas(targetPath)?.id : catalog.canvasId;
+      return groups.find(group => group.id === id) ?? null;
+    }
     if (targetPath) return vault ? noteOwner(notes ?? [], path, targetPath) : findCollectionForPath(targetPath);
     if (pendingVisit) return groups.find(group => group.id === pendingVisit.collectionId) ?? null;
     if (!vault) return store.selected;
     return hasSnapshot ? groups.find(group => group.id === note.previewSelection) ?? null : null;
-  }, [selected, isCanvas, catalog.canvasId, targetPath, pendingVisit, groups, vault, notes, path, hasSnapshot, note.previewSelection, store.selected, findCollectionForPath]);
+  }, [selected, isCanvas, canvasGroups, catalog.canvasId, targetPath, pendingVisit, groups, vault, notes, path, hasSnapshot, note.previewSelection, store.selected, findCollectionForPath]);
   const ready = vault ? !!notes : isCanvas ? !!canvasSource : isGallery ? !!gallery.state : store.loaded;
   const locatingDocument = open && !!vault && !!documentPath && !live && !preview.collections && !failed;
   const childSelected = selected && open && ready && !locatingDocument && (hasSnapshot || editable || !!documentPath || !!pendingVisit
@@ -621,7 +624,8 @@ export default function LibrarySidebar({ active }: { active: boolean }) {
           label={t["catalog.issues"]} trailing={issues} active={active && catalog.showIssues}
           onClick={() => showModule("library", () => { setLibrary(library); catalog.openIssues(); })} />}
         <LibraryBranch {...dialogs} vaultIcons={vaultIcons} source={{ kind: "canvas" }}
-          selected={browsing && source.kind === "canvas"} />
+          selected={browsing && source.kind === "canvas"}
+          documentPath={source.kind === "canvas" ? doc?.itemPath : undefined} />
         <LibraryBranch {...dialogs} vaultIcons={vaultIcons} source={{ kind: "gallery" }}
           selected={browsing && source.kind === "gallery"} />
         <LibraryBranch key={pdf.repoPath} {...dialogs} vaultIcons={vaultIcons}

@@ -63,7 +63,7 @@ resource:stat 按类型验证文件归属。PDF 改名保留 ID，更新绑定�
 
 `electron/dataRoot.ts` 校验路径，单独的 .island/session.lock 由 SQLite 独占事务持有，进程结束后残留文件不代表占用。业务库与搜索 Worker 共用注入路径。成功初始化后才原子写指针。白板目录为 Whiteboards，禁用启动媒体清理。运行中定期及业务 IPC、索引提交前复核锁文件、业务库及模块目录身份。带非空 WAL 或回滚日志的副本仅允许本机原指针路径和 ID 恢复，失联停止服务，恢复需重启。
 
-「设置 → 通用」通过 app:get-launch-state 取 dataRoot，shell:show-item-in-folder 显示位置。从托盘退出后手动移动完整目录，重启时重新定位。原路径仍可用时优先打开原目录。
+「设置 → 数据管理」通过 app:get-launch-state 取 dataRoot，shell:show-item-in-folder 显示位置。从托盘退出后手动移动完整目录，重启时重新定位。原路径仍可用时优先打开原目录。
 
 退出沿用工作区保存确认，在 will-quit 停止定时器、监听和手机服务，等待请求、扫描、搜索线程与私密锁，执行 WAL checkpoint、关闭连接、最后释放根锁。清理成功后清空活动根和设置引用，下一轮事件循环用 app.exit(0) 结束进程。退出清理期间收到的前台启动请求合并为一次重新启动，不再创建旧窗口。失败可重试或异常退出，异常退出不能作为复制依据。
 

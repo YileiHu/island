@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Funnel, MoreHorizontal, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUp, Funnel, MoreHorizontal, X } from "lucide-react";
 import { useToolbar, type ToolbarContribution } from "./ToolbarProvider";
+import type { Breadcrumb } from "../Breadcrumbs";
 import { DropdownMenu } from "../DropdownMenu";
 import SearchInput from "../SearchInput";
 import Button from "../Button";
@@ -14,7 +15,7 @@ import { formatShortcut } from "../../shared/shortcuts";
 import desk from "../Desk.module.css";
 import { useElementWidth } from "../useElementWidth";
 
-function HistoryButtons() {
+function NavigationButtons({ parent }: { parent?: Breadcrumb }) {
   const { t } = useT();
   const { state, navigateHistory } = useWorkspace();
   const { values: { shortcuts } } = useSettings();
@@ -33,6 +34,11 @@ function HistoryButtons() {
           </Button>
         );
       })}
+      <Button variant="ghost" size="icon-sm" disabled={!parent} onClick={parent?.onClick}
+        title={parent ? t["workspace.goUpTo"].replace("{name}", () => parent.label) : t["workspace.goUp"]}
+        aria-label={t["workspace.goUp"]}>
+        <ArrowUp size={16} aria-hidden />
+      </Button>
     </ToolbarGroup>
   );
 }
@@ -50,7 +56,7 @@ export default function AppToolbar({ scopeKey, fallback }: Props) {
   const contribution = useToolbar(scopeKey);
   const model = contribution ?? fallback;
   const [barRef, width] = useElementWidth<HTMLDivElement>();
-  const historyRef = useRef<HTMLDivElement>(null);
+  const navigationRef = useRef<HTMLDivElement>(null);
   const leftRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
   const filter = model?.search;
@@ -59,6 +65,8 @@ export default function AppToolbar({ scopeKey, fallback }: Props) {
   // Give the in-place filter the title slot on narrow library pages. Even
   // with the sidebar fully extended, the current mode and import stay visible.
   const compactSearch = expanded && width > 0 && width < 740;
+  // Three 32px navigation keys share the row with the expanded filter.
+  const hideNavigation = compactSearch && width < 616;
   const toggleRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => { setExpandedId(null); }, [filter?.id]);
@@ -98,7 +106,7 @@ export default function AppToolbar({ scopeKey, fallback }: Props) {
     // document name can truncate without sending unrelated buttons into More.
     const leftElement = leftRef.current;
     const children = Array.from(leftElement?.children ?? []);
-    const history = historyRef.current?.offsetWidth ? historyRef.current.offsetWidth + 12 : 0;
+    const navigation = navigationRef.current?.offsetWidth ?? 0;
     const left = compactSearch ? 0 : children.reduce((sum, child) => {
       // A consistent title budget stops overflow from oscillating when a
       // nested title shrinks and expands as buttons move out of the row.
@@ -109,7 +117,7 @@ export default function AppToolbar({ scopeKey, fallback }: Props) {
     const searchMin = search ? parseFloat(getComputedStyle(search).minWidth) + (compactSearch ? 0 : 8) : 0;
     const scope = search && tabsRef.current ? tabsRef.current.offsetWidth + 8 : 0;
     const trailing = trailingRef.current?.offsetWidth ?? 0;
-    const reserved = history + left + searchMin + scope + (trailing ? trailing + 8 : 0);
+    const reserved = (navigation ? navigation + 12 : 0) + left + searchMin + scope + (trailing ? trailing + 8 : 0);
     if (overflow !== "none") {
       if (measuredWidth.current.bar === widthNow && measuredWidth.current.reserved === reserved) return;
       setMoreOpen(false);
@@ -164,9 +172,11 @@ export default function AppToolbar({ scopeKey, fallback }: Props) {
     <div
       ref={barRef}
       data-module={scopeKey.startsWith("module:") || undefined}
-      className={`${desk.materials} relative z-10 h-11 flex-shrink-0 flex items-center gap-2 border-b border-[color:var(--stroke-default)] pl-3 pr-4 toolbar-band`}
+      className={`${desk.materials} relative z-10 h-11 flex-shrink-0 flex items-center gap-2 border-b border-[color:var(--stroke-default)] pl-2 pr-4 toolbar-band`}
     >
-      <div ref={historyRef} data-history="" hidden={compactSearch && width < 580} className="mr-1 shrink-0"><HistoryButtons /></div>
+      <div ref={navigationRef} data-history="" hidden={hideNavigation} className="mr-1 shrink-0">
+        <NavigationButtons parent={model.parent} />
+      </div>
       <div ref={leftRef} className={`${compactSearch ? "hidden" : "flex"} min-w-0 grow basis-24 items-center gap-2 [&>h1]:text-section [&>h1]:font-semibold [&>h1]:text-primary`}>
         {model.title}
         {model.subtitle}

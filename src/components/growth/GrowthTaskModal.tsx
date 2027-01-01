@@ -8,7 +8,9 @@ import DateField from "../DateField";
 import SelectButton from "../SelectButton";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import { dateKey, parseSqliteTime } from "../../lib/dates";
+import { useSettings } from "../../lib/settings";
+import { defaultTaskDate } from "../../lib/taskDates";
+import { parseSqliteTime } from "../../lib/dates";
 import { capabilityGroupsByDomain } from "../../lib/capabilityGroups";
 import type {
   GrowthCapability,
@@ -60,8 +62,8 @@ function TaskForm({
   const { t, lang } = useT();
   const showToast = useToast();
   // Mount one draft per task. An existing undated task must stay undated.
-  const today = dateKey(new Date());
-  const initialDate = defaultDate !== undefined ? defaultDate : today;
+  const { values } = useSettings();
+  const initialDate = defaultDate ?? defaultTaskDate(values.task_default_date);
   const initialCapability = task ? task.capability?.id : defaultCapabilityId;
   const initialChallenge = task ? task.challenge?.id : defaultChallengeId;
   const [title, setTitle] = useState(task?.title ?? defaultTitle ?? "");

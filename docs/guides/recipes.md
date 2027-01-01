@@ -64,7 +64,7 @@ npm run verify      # tsc + docs 检查
    - `SETTING_META` 加 kind（enum/number/boolean/string/color/json）与范围/选项；
    - 如果是 JSON，加 `JSON_NORMALIZERS` 与 `normalizeXxx`（可参考 `normalizeCanvasPresets`）。
 2. 消费方：`useSettings().values.xxx`；写用 `set("xxx", value)`。
-3. UI：放到 `src/components/settings/<Section>.tsx`，用 `SettingRow` / `SettingBlock` + `Toggle` / `Select` / `TextField` / `NumberInput` / `Slider`；不要手写行布局。
+3. 在 `src/lib/settingsNavigation.ts` 的 `rows` 登记所属分区、标题和搜索别名。UI 放到 `src/components/settings/<Section>.tsx`，给设置行传同名 `anchor`，用 `SettingRow` / `SettingBlock` + `Toggle` / `Select` / `TextField` / `NumberInput` / `Slider`；不要手写行布局。
 4. 文案：`i18n/zh.ts` + `i18n/en.ts` 双份加 key。
 5. `npm run docs` 更新 `reference/settings.md`。
 6. 手测：修改后重启是否保留；重置设置是否回到默认；非法值是否被 clamp/回退。
@@ -83,7 +83,7 @@ npm run verify      # tsc + docs 检查
    - `SHORTCUT_ACTIONS` 加动作；
    - `DEFAULT_SHORTCUTS` 加默认组合（遵循 `isValidShortcut` 规则：至少 Ctrl 或 Alt，不能 Ctrl+Alt）。
 2. `src/lib/useShortcuts.ts`：在分发处加 `action === "新动作"` 的处理。
-3. `src/components/settings/ShortcutsSection.tsx`：在 `rows` 加一行（action/label/description）；补 i18n。
+3. `src/components/settings/ShortcutsSection.tsx`：在 `rows` 加一行，标题共用 `settingsNavigation.ts` 的 `SHORTCUT_LABELS`，补 i18n。
 4. `npm run docs`（如果 `reference/ipc.md`/设置表无变化，可只跑 `docs:check`；检查脚本会校验每个动作有 UI 行）。
 5. 手测：录制、冲突提示、保留键（Ctrl+S 等）不可覆盖、重置。
 
@@ -109,10 +109,10 @@ npm run verify      # tsc + docs 检查
 
 ## 8. 新增设置分区
 
-1. `src/components/Settings.tsx`：`SettingsCategory` 联合、`CATEGORIES`、`categories` 列表、渲染分支。
+1. 在 `src/lib/settingsNavigation.ts` 增补 `SETTINGS_GROUPS`、`SETTINGS_LABELS` 和 `rows`。在 `src/components/Settings.tsx` 添加图标与渲染分支。
 2. 新建 `src/components/settings/<Name>Section.tsx`，用 `SectionHeader` + `SettingRow`/`SettingBlock`。
 3. 新设置项按配方 3 注册；i18n 双份。
-4. 手测分类切换、`localStorage` 记忆、重置。
+4. 手测分类切换、`localStorage` 记忆、设置搜索、全局 `>` 定位和分区重置。
 
 ## 9. 新增编辑器块 / 容器类型
 
@@ -159,7 +159,7 @@ npm run verify      # tsc + docs 检查
 
 1. **先判档**（见 [UI kit](ui-kit.md)「Modal 的三种容器」）：确认/单输入/短表单 → `sm/md`；多短字段表单 → `lg`；自绘媒体舞台 → `variant="media"`。
 2. 长文详情采用模块内独立页面，工具栏提供返回和上下文操作。
-3. 内容外层 `mx-auto w-full max-w-[1400px]`；正文列 `max-w-[800px]`（公告 960），避免 1800px 行长。
+3. 内容外层 `mx-auto w-full max-w-[1400px]`；正文列 `max-w-[800px]`，避免 1800px 行长。
 4. 单栏/双栏：用 `useElementSize` 量**正文容器**，养成详情页共用 840px 阈值；不要用 viewport 媒体查询。
 5. 写作型 `closeOnBackdrop={false}`，长文本 `min-h-[34vh]`；本轮不做脏检查/写预览分栏。
 6. `npm run docs` + `npm run verify`；手测 900/1200/1920、125%/150% 缩放、头尾固定、分栏切换与堆叠子弹窗。

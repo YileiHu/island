@@ -49,7 +49,7 @@ export default function NoteColors() {
 
   return (
     <div>
-      <SettingRow label={t["settings.noteTextColors"]} description={t["settings.noteTextColorsDesc"]}>
+      <SettingRow anchor="md_colors_fixed" label={t["settings.noteTextColors"]} description={t["settings.noteTextColorsDesc"]}>
         <div className="flex flex-shrink-0 items-center gap-2">
           <span className="text-caption text-muted whitespace-nowrap">{t["settings.mdColorsFixed"]}</span>
           <Toggle ariaLabel={t["settings.mdColorsFixed"]} checked={fixed} onChange={(next) => set("md_colors_fixed", next)} />

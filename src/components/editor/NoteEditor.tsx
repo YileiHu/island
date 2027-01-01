@@ -22,7 +22,7 @@ import { useSettings } from "../../lib/settings";
 import { createSessionSlot, useTabGuard } from "../../lib/workspace/sessions";
 import { useAutosaveTimer } from "../../lib/useAutosave";
 import { useTheme } from "../../theme/ThemeProvider";
-import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
+import { useToolbarContribution, type ToolbarContribution, type ToolbarHeading } from "../toolbar/ToolbarProvider";
 import Button from "../Button";
 import EmptyState from "../EmptyState";
 import desk from "../Desk.module.css";
@@ -108,7 +108,7 @@ interface Props {
     previous: { date: string | null; onOpen: () => void };
     next: { date: string | null; onOpen: () => void };
   };
-  toolbarTitle?: React.ReactNode;
+  toolbarTitle?: ToolbarHeading;
   /** Diary tabs only: open the display-name rename dialog. */
   onRenameDiary?: () => void;
   /** Diary editors hide note/canvas insert targets (no note index / canvases). */
@@ -1100,7 +1100,7 @@ function NoteContent({
     );
     const titleNode = embedded ? undefined : (
       <>
-        {toolbarTitle}
+        {toolbarTitle?.title}
         {ready && (onRenameDiary || onNoteRenamed) && (
           <RenameButton onClick={onRenameDiary ?? (() => setRenaming(true))} />
         )}
@@ -1108,6 +1108,7 @@ function NoteContent({
     );
     return {
       title: titleNode,
+      parent: toolbarTitle?.parent,
       subtitle: <SaveStatus progress={saveProgress} dirty={dirty} />,
       controls: diaryNeighbors && (
         <ToolbarGroup>

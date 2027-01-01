@@ -87,7 +87,7 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
   // setLibrary stores the exact target object. A later navigation supersedes
   // the previous visit, even if it points to another row in the same vault.
   const pendingVisit = pending?.target === state.library && !state.activeId &&
-    state.module === "library" && !state.restoringCollection && state.library.kind !== "canvas"
+    state.module === "library" && !state.restoringCollection
     ? pending : null;
   const requestedId = state.library.kind !== "note" ? undefined
     : state.restoringCollection ? state.collectionId
@@ -100,7 +100,8 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
     command?: LibraryCommand) => {
     showModule("library", () => {
       setQueued(command ? { target, command } : undefined);
-      setPending({ target, documentPath, collectionId });
+      // Board creation already selects its destination in the sidebar.
+      setPending(target.kind === "canvas" && command ? null : { target, documentPath, collectionId });
       setLibrary(target);
     });
   }, [setLibrary, showModule]);
@@ -109,14 +110,19 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
     const target = state.library;
     if (pending && !pendingVisit) setPending(null);
     if (state.activeId || state.module !== "library") return;
-    if(target.kind==="canvas") {
-      const source=catalog.source("canvas");
-      if(!source)return;
-      if(state.restoringCollection) {
-        const id=source.nodes.find(n=>!n.parentId && n.id===state.collectionId)?.id;
+    if (target.kind === "canvas") {
+      const source = catalog.source("canvas");
+      if (!source && !catalog.loaded) return;
+      if (state.restoringCollection || pendingVisit) {
+        const path = pendingVisit?.documentPath;
+        if (path && !canvasGroups.loaded && !canvasGroups.failed) return;
+        const requested = state.restoringCollection ? state.collectionId
+          : path ? canvasGroups.findGroupForCanvas(path)?.id : pendingVisit?.collectionId;
+        const id = source?.nodes.find(node => !node.parentId && node.id === requested)?.id;
         catalog.setCollection(id);
-        syncCollection(target,id??null);
-      } else if(state.collectionId!==(catalog.canvasId??null))syncCollection(target,catalog.canvasId??null);
+        if (pendingVisit) setPending(null);
+        syncCollection(target, id ?? null);
+      } else if (state.collectionId !== (catalog.canvasId ?? null)) syncCollection(target, catalog.canvasId ?? null);
       return;
     }
     const isGallery = target.kind === "gallery";
@@ -154,7 +160,7 @@ export function LibraryDataProvider({ vaults, children }: { vaults: VaultEntry[]
     }
     if (state.restoringCollection || state.collectionId !== id) syncCollection(target, id);
   }, [state.library, state.activeId, state.module, state.collectionId, state.restoringCollection,
-    catalog.canvasId,catalog.tick,pending, pendingVisit, noteVaultPath, note, pdf, pdfCols, gallery, syncCollection]);
+    catalog.loaded, catalog.canvasId, catalog.tick, canvasGroups, pending, pendingVisit, noteVaultPath, note, pdf, pdfCols, gallery, syncCollection]);
 
   const { t } = useT();
   const toast = useToast();
@@ -215,7 +221,7 @@ export function useLibraryData(): LibraryData {
 
 // Adapt the existing caches without exposing selection state or mutation menus.
 export function useFileViewSource(): FileViewSource {
-  const { vaults, pdf, canvas, visitLibrary, note, pdfCols, canvasGroups, library } = useLibraryData();
+  const { vaults, pdf, canvas, visitLibrary, note, pdfCols, canvasGroups } = useLibraryData();
   return {
     vaults, visitLibrary,
     pdf: { documents: pdf.documents, repoPath: pdf.repoPath, loaded: pdf.loaded },
@@ -226,7 +232,7 @@ export function useFileViewSource(): FileViewSource {
           ? pdfCols.findCollectionForPath(tab.relPath) : null;
       }
       if (tab.kind === "canvas") {
-        return canvasGroups.loaded && library.kind === "canvas" && normalizePath(whiteboardsRoot) === normalizePath(tab.vaultPath)
+        return canvasGroups.loaded && normalizePath(whiteboardsRoot) === normalizePath(tab.vaultPath)
           ? canvasGroups.findGroupForCanvas(tab.path) : null;
       }
       return normalizePath(note.shownVaultPath) === normalizePath(tab.vaultPath)

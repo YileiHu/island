@@ -10,7 +10,7 @@
 
 ## 日记密码与恢复
 
-- 解锁、设密、改密和找回共用 `VaultPrivacyModal`。首次设密可跳过恢复密钥。已有库保持原格式，用户可在「设置 → 数据管理 → 日记」验证当前密码后生成或更换密钥。普通改密保留恢复密钥。
+- 解锁、设密、改密和找回共用 `VaultPrivacyModal`。首次设密可跳过恢复密钥。已有库保持原格式，用户可在「设置 → 手帐与任务 → 日记」验证当前密码后生成或更换密钥。普通改密保留恢复密钥。
 - 主进程用独立随机 128 位恢复密钥保护同一个 DEK。标记文件的 wraps 按密码、可选恢复密钥排列。找回先验证恢复密钥，设置新密码时再验证，生成替换密钥。确认保存后才原子更新标记，不重写正文和附件。锁定或标记变化阻止过期待确认操作。
 - 只在生成时展示，复制会进入系统剪贴板，导出只新建数据根以外的文本文件。请分开保管。轮换仅影响当前库，历史备份保留原凭据。启用恢复后不应降级到仅支持单条 wrap 的版本。
 - 无恢复密钥只能用原密码。缺少标记文件时仍需同库备份。手验空库跳过与保存、旧库启用、改密保留、取消与锁屏、找回后旧凭据失效、新密码解锁及附件读取。
@@ -29,9 +29,9 @@
 - **书案材质**。组件直接导入 `src/components/Desk.module.css` 的材质、窗影和纸面（`materials`、`desk`、`stock`），避免跨文件 `composes` 在 Vite 处理图片路径后插入未解析的贴图地址。印章匣弹窗只取材质。改纤维原图 `task-paper.webp`、织纹或窗影时，按[生成脚本](../../tools/desk-materials/generate.mjs)开头的说明运行 `node tools/desk-materials/generate.mjs`，一起提交生成的 `desk-*.webp`。开发和打包直接使用成品。
 - **任务抽屉**（`GrowthTaskDrawer`）。工具栏「任务」显示今日剩余数与逾期点，控制整板显隐。宽屏默认半开（320–380px），两枚纸签均不选中。点「清单」或「日历」全开对应视图，再点当前签、点遮罩或按 Esc 退回半开。换签时先收至半开，换好内容再拉开，遮罩和编辑器保持原状。窄屏（容器小于 880px）无半开，换签时整板滑出再滑入。记住宽屏收起或半开和视图选择。
 - **开合动画**。`TodayDesk.module.css` 的 `--drawer-motion` 让日记本、遮罩与任务板同步过渡，退出保留期与 `--dur-emphasis` 一致。整板进出时只平移，完全隐藏后再复位。半开与全开之间，底板和纸纹定宽靠右，裁切区与左缘一起移动。左缘复用同一套封面样式。日历右栏保持定宽，清单分组共用一个裁切区，展开前排成宽版，收窄结束后恢复窄版。减少动效时直接落位。
-- **共用任务区**。`GrowthTaskListView` 管理视图和筛选，`GrowthTasksCard` 持有同一个滚动区。今日概览依次列出待办、可折叠的逾期、完成和未排期。清单的「后续安排」包含未来 7 天和更晚。宽屏左栏放分类与搜索，窄屏用下拉框。普通待办分类支持按日期、能力或挑战分组，完成历史按完成时间分组。概览多选仅针对展开的待办。半开保留搜索、分类、滚动及折叠状态，可回到今天。
-- **任务月历**。`useTaskMonth` 为网格和右栏共用一份 `tasksByDate` 索引，`layoutTaskWeeks` 按周排跨日计划，区间外的完成日单独计入。空间紧张时用短线和点，溢出数按天计算。点日期后折回半开仍显示该日。拖动连续条时以抓取日对齐落点，从右栏拖入则以起始日对齐，支持撤销。
-- **录入和焦点**。`GrowthTaskQuickAdd` 只挂载一次，默认今天或日历选中日。已有草稿保留日期和能力，打开完整表单预填，取消不清空。点击板内按钮切换宽度时保留录入焦点。菜单、弹窗、多选和输入先处理 Esc。整个抽屉隐藏时由 React `Activity` 暂停副作用。
+- **共用任务区**。`GrowthTaskListView` 管理视图和筛选，`GrowthTasksCard` 持有同一个滚动区。今日概览依次列出待办、可折叠的逾期、完成和未排期。「后续安排」含近期和更晚，近期天数在手帐与任务中设置。宽屏左栏放分类与搜索，窄屏用下拉框。普通待办分类支持按日期、能力或挑战分组，完成历史按完成时间分组。概览多选仅针对展开的待办。半开保留搜索、分类、滚动及折叠状态，可回到今天。
+- **任务月历**。`useWeekStart` 统一日记月历、任务月历和日期控件的周首日，默认跟随语言。`useTaskMonth` 为网格和右栏共用一份 `tasksByDate` 索引，`layoutTaskWeeks` 按周排跨日计划，区间外的完成日单独计入。空间紧张时用短线和点，溢出数按天计算。点日期后折回半开仍显示该日。拖动连续条时以抓取日对齐落点，从右栏拖入则以起始日对齐，支持撤销。
+- **录入和焦点**。`GrowthTaskQuickAdd` 只挂载一次，日期取新建任务偏好，日历选中日优先。已有草稿保留日期和能力，打开完整表单预填，取消不清空。点击板内按钮切换宽度时保留录入焦点。菜单、弹窗、多选和输入先处理 Esc。整个抽屉隐藏时由 React `Activity` 暂停副作用。
 - **翻页**。正文用 `NoteEditor embedded`，今天和补写先编辑，往日先阅读。保存状态、插入和读写切换沿用 `growth:diary-editor`。上一篇、下一篇用 `useDiaryAdjacent` 跳过空白，允许跨年。进入月历、翻页和书上锁定先通过 `flushSession` 提交块编辑，保存失败或仍有新修改时留在原页。过渡只画空白纸，锁定即卸载月历和正文。
 - **日记月历**（`GrowthDiaryArchive`）。页眉纸签或口袋照片打开当前书页所在月，返回纸签或 Esc 回到原页。按本地日历排完整周，中文从周一开始，英文从周日开始。已写日期盖墨印，字数按年内最大值做平方根映射。到今天为止的空白日显示虚线框，未来空白日淡显且不计入未写天数。圈出今天，划线标记正在阅读的往日，缎带突出星标，保留其余记录的墨印。
 - **月历预读**。手帐处于前台且已解锁时，利用空闲时间预读当前书页所在年份，其他年份按需读取。月历与手帐预读共用 `diaryCache`，同库同年的并发读取合并。保存后标记对应年度待刷新，锁定清空预览并丢弃迟到的结果。已预读的日期直接可用，未读完时保留日期和星期的位置，墨印、统计与预览就绪后淡入。
@@ -46,7 +46,7 @@
 
 | 关注点 | 文件 |
 |---|---|
-| 手帐与月历 | `GrowthTodayView.tsx`（翻页与任务抽屉）、`TodayDiaryBook.tsx`（书扣与照片）、`GrowthTaskDrawer.tsx`（三态抽屉和开合按钮）、`GrowthTasksCard.tsx`（常驻任务行与折叠组）、`GrowthTaskQuickAdd.tsx`（快速录入）、`GrowthTaskListView.tsx`（共用任务区、筛选、分组与多选）、`GrowthTaskCalendarView.tsx`（月历与拖拽排期）、`GrowthDiaryArchive.tsx`（日记月历与补写）、`DiaryMonthMap.tsx`（日期格与预览）、`DiaryIndexNavigation.tsx`（年份邮戳与月份缩图）、`src/lib/diaryHeat.ts`（月历数据与墨色）、`GrowthDiaryVault.tsx`（未配置/缺失/未私密/密钥丢失/锁定的共享空态）；`src/lib/diaryVault.ts`（状态机 hook + 日记标签判定）、`src/lib/useDiaryMarks.ts`（星标日期 hook，乐观更新 / 锁定清空）、`src/lib/useDiaryNames.ts`（展示名称 hook，同一生命周期）、`src/components/settings/DiarySection.tsx`（独立设置页）、`src/lib/diaryCache.ts`（年度摘要缓存）、`electron/diary.ts`（文件索引、并发读取、年份目录缓存、`diary-activity.json` 日期/字数旁车、`diary-marks.json` 星标侧车、`diary-names.json` 名称侧车与私密断言）、`src/shared/diary.ts`（日期与路径 helper） |
+| 手帐与月历 | `GrowthTodayView.tsx`（翻页与任务抽屉）、`TodayDiaryBook.tsx`（书扣与照片）、`GrowthTaskDrawer.tsx`（三态抽屉和开合按钮）、`GrowthTasksCard.tsx`（常驻任务行与折叠组）、`GrowthTaskQuickAdd.tsx`（快速录入）、`GrowthTaskListView.tsx`（共用任务区、筛选、分组与多选）、`GrowthTaskCalendarView.tsx`（月历与拖拽排期）、`GrowthDiaryArchive.tsx`（日记月历与补写）、`DiaryMonthMap.tsx`（日期格与预览）、`DiaryIndexNavigation.tsx`（年份邮戳与月份缩图）、`src/lib/diaryHeat.ts`（月历数据与墨色）、`GrowthDiaryVault.tsx`（未配置/缺失/未私密/密钥丢失/锁定的共享空态）；`src/lib/diaryVault.ts`（状态机 hook + 日记标签判定）、`src/lib/useDiaryMarks.ts`（星标日期 hook，乐观更新 / 锁定清空）、`src/lib/useDiaryNames.ts`（展示名称 hook，同一生命周期）、`src/components/settings/DiarySection.tsx`（手帐与任务）、`src/lib/diaryCache.ts`（年度摘要缓存）、`electron/diary.ts`（文件索引、并发读取、年份目录缓存、`diary-activity.json` 日期/字数旁车、`diary-marks.json` 星标侧车、`diary-names.json` 名称侧车与私密断言）、`src/shared/diary.ts`（日期与路径 helper） |
 
 ## 验证
 

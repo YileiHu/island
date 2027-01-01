@@ -50,7 +50,7 @@
 
 - **D-344** [v7 合并升级](../architecture/data-model.md#合并升级安排)完成。公开库共用登记和刷新状态，媒体库独立。比对新建库完整 DDL 和实库摘要，启动错误见 profile 的 startup.log。
 
-- **D-343** [运行期布局](../architecture/data-model.md#合并升级安排)与通用设置分离。库导航用 ID，笔记和白板读写校验资源地址，密码会话仅限日记。阶段实施时暂保持 v6，随后由 D-344 统一升级到 v7。
+- **D-343** [运行期布局](../architecture/data-model.md#合并升级安排)与通用设置分离。库导航用 ID，笔记和白板读写校验资源地址，密码会话仅限日记。D-344 升至 v7。
 
 - **D-342** [资源管理](../architecture/data-model.md#合并升级安排)共用 Catalog 扫描、派生索引和文件操作回执。阶段实施时暂保持 v6，随后由 D-344 集中升级到 v7。
 
@@ -103,7 +103,7 @@
 
 - D-003 搜索用参数化 `LIKE`，不用 FTS5。
 - D-004 收藏集 / 分组 / PDF 收藏集用 `.vault-meta/*.json` sidecar，临时文件 + rename。
-- D-005 设置用共享类型注册表（默认值 / 范围 / 编解码）。
+- D-005 设置共享注册表。D-395 [分区重置与检索](../architecture/features.md#6-设置)。
 - D-006 工作区用 `workspace_v1` 持久化，hydrate 合并旧标签并丢弃缺失文件。
 - D-007 私密仓库：PVD1、scrypt + AES-256-GCM、会话仅内存，私密库不进 SQLite 索引。
 - D-022 / D-023 关闭行为、托盘、开机启动；新增全局 `showMain` 快捷键。
@@ -122,6 +122,7 @@
 
 ## 渲染层 / UI
 
+- D-397 [更新记录](../architecture/features.md#7-更新记录--启动屏)按日分组，可按月、里程碑或关键词查找。
 - **D-378、D-384** 全局搜索、对象及图标选择共用电台。
 - **D-380** 共用灯塔滤光匣。
 - **D-379** 属性信封先查手动关联。
@@ -130,7 +131,7 @@
 - **D-375** [侧栏](../architecture/renderer.md#全局侧栏)用风琴折地图索引。
 - **D-374** 笔记库独立折叠。段名菜单控制本段，底部菜单控制全树。
 - **D-373** [外壳与仓库](../guides/workspace-appearance.md)采用测绘图匣与各库独立底面。移除主题壁纸和纹理生成器，原三档设置调节材质强度。
-- **D-372** [外壳](../architecture/renderer.md)与工作区沿用书案材质，设置、公告、异常文件复用 IndexedPage，正文与工具保持独立。
+- **D-372** [外壳](../architecture/renderer.md)沿用书案材质，设置、更新记录、异常文件共用 IndexedPage。
 - **D-358** [手帐](../architecture/growth-diary.md)锁定卸载内页，仍显示封面名。
 - **D-357** 任务月历按周排，拖动保留抓取日偏移。
 - **D-356** 抽屉收至工具栏，取代 D-355。
@@ -176,7 +177,7 @@
 - **D-251** [动效基础](../architecture/renderer.md) 共用时长、折叠与短列表重排。
 - **D-250** [跨库导航](../architecture/features.md) 按路径复用仓库快照，收藏集直接定位，搜索结果与全量笔记分离。
 
-- **D-247** [全局侧栏](../architecture/renderer.md) AppSidebar 直接常驻，设置用响应式页内目录，公告用工具栏版本选择。移除系统页返回按钮和侧栏槽位。
+- **D-247** [全局侧栏](../architecture/renderer.md)常驻，设置用响应式页内目录，系统页不占侧栏。
 - **D-246** [侧栏](../architecture/renderer.md) 养成、仓库共用树形滚动区。各库独立展开，箭头折叠，名称导航。文档定位到最近可见祖先，非当前笔记库按需只读收藏集。
 
 - **D-235** 共用 ObjectPicker 与对象操作。文件链接使用随库迁移的 `.vault-meta/object-links.json`，工作区持久化已由 D-265 改用 URI。见[统一对象方案](../design/unified-objects.md)。
@@ -217,9 +218,9 @@
 - D-204 [工作区导航](../architecture/renderer.md) 侧栏切模块，顶栏切文档，关闭标签按分屏和最近访问顺序回退。
 - D-206 [工作区会话](../architecture/renderer.md) 类型注册、按 ID 保留会话、关闭前统一保存检查。
 - D-207 [养成详情](../architecture/growth.md) 能力、挑战、作品共用全局工作区和养成数据，替代 D-200 的模块内导航。
-- D-208 [工具栏面包屑](../architecture/renderer.md) 按收藏集或白板分组导航，点击上级保留标签，替代 D-205。
+- D-208 [工具栏面包屑](../architecture/renderer.md#工具栏)保留标签，替代 D-205。D-396 上一级按焦点窗格定位，白板也回所属收藏集。
 - D-209 [工作区交互](../architecture/renderer.md) 窗格导航和关闭记录限当前窗口，分屏比例跨启动保留。
-- D-210 [系统标签](../architecture/renderer.md) 设置和更新公告从顶栏分别打开，单例、可分屏，冷启动不恢复。
+- D-210 [顶栏](../architecture/renderer.md)打开设置、更新记录，单例可分屏，冷启不恢复。
 - D-211 [主题色板](../design/theme-authoring.md) 外壳继承正文的 OKLCH 色板，内置主题统一使用雾岛的明度间隔。
 - D-212 [文档加载](../architecture/renderer.md) 按标签恢复、普通库索引先行、悬停预读，阅读模式按需初始化编辑器。
 - D-213 [PDF 虚拟化](../architecture/features.md) 按单页或双页行测量和跳转。[笔记图片](../architecture/editor.md) 近屏加载，普通库静态图按显示尺寸生成预览。

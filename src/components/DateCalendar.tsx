@@ -1,3 +1,4 @@
+import { useWeekStart } from "../lib/useWeekStart";
 import { animateViewEntrance } from "../lib/motion";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
@@ -31,7 +32,7 @@ type Props = { value: string | null } & ({
 export default function DateCalendar({ value, onChange, onMonthSelect, disabledDates }: Props) {
   const { t, lang } = useT();
   const locale = lang === "zh" ? "zh-CN" : "en-US";
-  const weekStart = lang === "zh" ? 1 : 0;
+  const weekStart = useWeekStart();
   const today = new Date();
   const todayKey = dateKey(today);
 

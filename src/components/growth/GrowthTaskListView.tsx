@@ -26,6 +26,7 @@ import SearchInput from "../SearchInput";
 import SelectButton from "../SelectButton";
 import SelectModeButton from "../SelectModeButton";
 import { ToolbarGroup, ToolbarSortMenu } from "../ToolbarControls";
+import { useSettings } from "../../lib/settings";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
 import { capabilityGroupsByDomain } from "../../lib/capabilityGroups";
@@ -33,6 +34,7 @@ import { addDays, dateKey, dateLabel, localDateFromStamp } from "../../lib/dates
 import { useMultiSelect } from "../../lib/useMultiSelect";
 import {
   bucketGrowthTasks,
+  defaultTaskDate,
   compareTasksByDeadline,
   completedDateBucket,
   shiftTaskRange,
@@ -95,6 +97,7 @@ export default function GrowthTaskListView({
   onChanged,
 }: Props) {
   const { t, lang } = useT();
+  const { values: { task_soon_days: soonDays, task_default_date: defaultDate } } = useSettings();
   const showToast = useToast();
   const stacked = narrow && calendar;
   const [drag, setDrag] = useState<TaskDrag | null>(null);
@@ -103,6 +106,7 @@ export default function GrowthTaskListView({
     setChosenDay(date === today ? null : date);
   }, [today]);
   const date = calendar && chosenDay ? chosenDay : today;
+  const captureDate = calendar ? date : defaultTaskDate(defaultDate, today);
   const [open, setOpen] = useState<Record<Disclosure, boolean>>({ overdue: true, done: false, undated: false });
   const onDisclosure = useCallback((key: Disclosure) => {
     setOpen(prev => ({ ...prev, [key]: !prev[key] }));
@@ -149,7 +153,7 @@ export default function GrowthTaskListView({
     ],
     DATE_GROUP_KEYS.map(value => ({
       value,
-      label: t[`growth.tasks.group.${value}`],
+      label: t[`growth.tasks.group.${value}`].replace("{days}", soonDays),
       count: buckets[value].length,
       icon: DATE_ICONS[value],
       tone: value === "overdue" && buckets.overdue.length ? "text-attention"
@@ -211,10 +215,10 @@ export default function GrowthTaskListView({
     }
 
     if (groupMode === "date") {
-      const grouped = bucketGrowthTasks(filteredTasks, today);
+      const grouped = bucketGrowthTasks(filteredTasks, today, Number(soonDays));
       return DATE_GROUP_KEYS.map((key) => ({
         key,
-        label: t[`growth.tasks.group.${key}`],
+        label: t[`growth.tasks.group.${key}`].replace("{days}", soonDays),
         accent: key === "overdue" ? ("overdue" as const) : key === "today" ? ("today" as const) : ("neutral" as const),
         items: grouped[key],
         contextDate: key === "today" ? today : undefined,
@@ -264,7 +268,7 @@ export default function GrowthTaskListView({
         accent: "neutral" as const,
         items: entry.items.sort(compareTasksByDeadline),
       }));
-  }, [filter, cleanQuery, todayDone, otherDay, date, today, buckets, tasks, isCompletedView, groupMode, t]);
+  }, [filter, cleanQuery, soonDays, todayDone, otherDay, date, today, buckets, tasks, isCompletedView, groupMode, t]);
 
   // Selection follows visible rows only. Overview actions operate on open
   // work. Reopening a batch belongs to the completed-history category.
@@ -583,7 +587,7 @@ export default function GrowthTaskListView({
         </div>
         <div className={stacked ? "" : `max-h-[50%] shrink-0 py-2 -my-2 ${taskContentScroll}`}>
           <GrowthTaskQuickAdd
-            date={date} filtered={filtered && (filter !== "all" || !!cleanQuery)}
+            date={captureDate} filtered={captureDate !== date || (filtered && (filter !== "all" || !!cleanQuery))}
             domains={domains} capabilities={capabilities} onNewTask={onNewTask} onChanged={onChanged}
           />
         </div>

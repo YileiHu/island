@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import type { SettingAnchor } from "../../lib/settingsNavigation";
 import Input from "../Input";
 import { LocationPath, PathValue } from "../LocationPath";
 import SelectButton, { type SelectOption } from "../SelectButton";
@@ -7,6 +8,7 @@ import DiamondRule, { ChapterMark } from "../DiamondRule";
 export type { SelectOption };
 
 interface SettingProps {
+  anchor?: SettingAnchor;
   label: ReactNode;
   description?: ReactNode;
   children: ReactNode;
@@ -21,9 +23,9 @@ function SettingLabel({ label, description }: Pick<SettingProps, "label" | "desc
   );
 }
 
-export function SettingRow({ label, description, children }: SettingProps) {
+export function SettingRow({ anchor, label, description, children }: SettingProps) {
   return (
-    <div role="group" aria-label={typeof label === "string" ? label : undefined}
+    <div id={anchor && "settings-" + anchor} role="group" aria-label={typeof label === "string" ? label : undefined}
       className="group/setting flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2">
       <div className="min-w-0 flex-[1_1_12rem]">
         <SettingLabel label={label} description={description} />
@@ -33,9 +35,9 @@ export function SettingRow({ label, description, children }: SettingProps) {
   );
 }
 
-export function SettingBlock({ label, description, children }: SettingProps) {
+export function SettingBlock({ anchor, label, description, children }: SettingProps) {
   return (
-    <div className="group/setting space-y-3 py-2">
+    <div id={anchor && "settings-" + anchor} className="group/setting space-y-3 py-2">
       <SettingLabel label={label} description={description} />
       <div>{children}</div>
     </div>

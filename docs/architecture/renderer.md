@@ -39,7 +39,7 @@ LibraryDataProvider
   └ LibraryDragScope（常驻导航、顶栏、工具栏、模块页、工作区）
 ```
 
-- `SettingsProvider` 启动时 `getAllSettings()` 一次性载入并解码；`set()` 立即更新内存、异步写回，主题和模式失败时独立回滚到已确认值并提示，其他设置保留内存值。
+- `SettingsProvider` 启动时 `getAllSettings()` 一次性载入并解码；`set()` 立即更新内存、异步写回，失败时按键回滚到已确认值并提示。
 - 主窗口 `ThemeProvider` 从设置派生外观，首次渲染沿用启动快照。托盘和控件展示页使用独立的 `StandaloneThemeProvider`，详见[主题作者模型](../design/theme-authoring.md)。
 - `VaultLockProvider` 只维护日记状态和解锁弹窗。锁定时清除预览并关闭日记标签。
 - `LibraryRef` 使用笔记库 ID 或固定模块。文件标签键由库 ID 和相对路径生成，编辑器仍使用当前设备解析的路径。
@@ -48,7 +48,7 @@ LibraryDataProvider
 
 ## App 外壳
 
-外壳继承[主题色板](../design/theme-authoring.md)。测绘图匣的左侧内盖装订一册风琴折地图索引，页签沿刻度轨排列，工具栏使用双向压键与路径签。`src/index.css` 与 `Sidebar.module.css` 复用 `Desk.module.css` 材质。正文独立选择底面。标题栏可用宽度达到 940px 时显示全局搜索名称及用户快捷键。
+外壳继承[主题色板](../design/theme-authoring.md)。测绘图匣的左侧内盖装订一册风琴折地图索引，页签沿刻度轨排列，工具栏使用导航压键与路径签。`src/index.css` 与 `Sidebar.module.css` 复用 `Desk.module.css` 材质。正文独立选择底面。标题栏可用宽度达到 940px 时显示全局搜索名称及用户快捷键。
 
 ```
 <LibraryDragScope>
@@ -93,7 +93,7 @@ LibraryDataProvider
 - 能力、挑战、作品只按 UID 恢复，任务走弹窗，赛季选中对应视图。公共文件标签以 fileRef 核验，路径仅作查找提示及窗格 ID，改名后重映射分屏和活动标签。
 
 - 主窗口顶栏、双击 Shift（可关闭）或可配置的 Ctrl+K 打开 `ObjectPickerModal`。Ctrl+F 保留给 CodeMirror 编辑器查找，主窗口不拦截。快捷键录制、组合键、输入法组词、其他模态和菜单期间不触发手势。
-- 空查询复用工作区最近与关闭标签，文件经 `restoreVaultFiles` 复核。搜索词不落盘。Tab / Shift+Tab 切换类型，方向键选择，Enter 打开，Esc 关闭。输入 > 仅查操作和设置分类。笔记分类按需显示普通笔记库和全部 / 标题 / 正文选择，命中后读取对应库的收藏集与分组。
+- 空查询复用工作区最近与关闭标签，文件经 `restoreVaultFiles` 复核。搜索词不落盘。Tab / Shift+Tab 切换类型，方向键选择，Enter 打开，Esc 关闭。输入 `>` 搜操作、设置分类和具体条目。全局预览数量及最近访问显隐不影响对象选择器。笔记分类按需显示普通笔记库和全部 / 标题 / 正文选择，命中后读取对应库的收藏集与分组。
 - 复用资料库和养成快照。60ms 后查询文件标题和路径，250ms 后补笔记正文。按类型分组，标题优先，路径去重，后到结果保留键盘选中项。
 - 手测窄窗口、中英文输入、分屏、已关闭标签、锁定日记、快速改词和无结果。
 
@@ -117,7 +117,7 @@ LibraryDataProvider
 - 右键只标出目标，菜单键和 Shift+F10 从焦点行打开。分区与底部空白通过 sidebarState 广播展开、折叠及宽度重置。库的「设置」直达数据管理对应区块。
 - 跨库命令先核对预览目标，再由 LibraryDataProvider 在 showModule 回调内同步提交来源与命令。仅本次导航且库与收藏集匹配时执行，切换目标或锁定后丢弃。预览行复用 GroupNavRow，不注册拖放。
 
-- App 直接挂载一个全高 `AppSidebar`，与右侧内容列并排。CollapsibleSidebar 内的固定标题和导航共享背景、宽度及贯穿全高的 ResizeHandle。标题允许拖动窗口，按钮和调宽区域排除拖动。顶栏的更新公告按钮紧邻设置按钮，未读点只显示在公告按钮上，聚焦公告标签后用 localStorage 的 `ui_seen_changelog` 记录已读版本。
+- App 挂载全高 `AppSidebar`，与内容列并排。CollapsibleSidebar 内标题和导航共用背景、宽度及全高 ResizeHandle。标题可拖动窗口，按钮和调宽区除外。更新记录紧邻设置，仅此按钮显示未读点。聚焦标签后以 localStorage 的 `ui_seen_changelog` 记录最新非归档版本。
 - GrowthSidebar 与 LibrarySidebar 共用一棵常驻树。养成、仓库、笔记库各用一个 SidebarSection，localStorage 的 `ui_sidebar_collapsed_` 加 `growth`、`library`、`notes` 分别记忆折叠状态。折叠时保持挂载并置为 inert。LibraryDragScope 让侧栏和正文共用拖拽上下文，收藏集弹窗由 LibrarySidebar 管理。
 - 仓库段包含跨库异常入口、白板、媒体与 PDF。笔记库段按登记顺序排列，空时提供笔记库设置入口。段名右键操作仅影响本段库分支，底部空白菜单作用于整棵树。
 - 三段共用滚动区，标题吸顶。主侧栏用 `scrollbar-none` 隐藏滚动条，保持展开前后行宽一致。方向键在可见节点间移动或切换展开，Home / End 跳首尾，Enter 激活。各库用 `ui_sidebar_open_` 前缀独立记忆展开状态，箭头只折叠，名称进入上次列表，锁定库解锁成功后才切换。
@@ -128,14 +128,15 @@ LibraryDataProvider
 
 ## 工具栏
 
-- 主工具栏高 44px，单行居中。后退、前进与标题区相隔 12px。标题、状态之后依次为搜索、选择器、内容操作、窗格操作、更多、常驻主操作或模式。组间 8px，组内用 `ToolbarGroup` 保持 4px。禁用竖线和页面自行叠加外边距。溢出菜单沿用组内间距和顺序。
+- 主工具栏高 44px，单行居中。后退、前进、返回上一级组成一组，距标题 12px。标题、状态之后依次为搜索、选择器、内容操作、窗格操作、更多、常驻主操作或模式。组间 8px，组内用 `ToolbarGroup` 保持 4px。禁用竖线和页面自行叠加外边距。溢出菜单沿用组内间距和顺序。
 - 同操作同图标。复用 `ToolbarControls` 中的 `ToolbarCreateButton`（Plus）、`ToolbarEditButton`（Pencil）、`ToolbarSplitButton`（Columns3）。关闭用 X，打开文件夹用 FolderOpen，锁定用 Lock，校准用 Gauge，结算用 Flag，PDF 双页用 Columns2，分组管理复用 `LibraryGroupActions`。普通图标按钮用 ghost / icon-sm，图标 16px，操作名通过 Button title 提供提示和无障碍名称。
 
 - `ToolbarProvider` 是一个小型外部 store：`useToolbarContribution(key, contribution)` 注册，`AppToolbar` 按当前 `scopeKey` 读取。
-- `contribution` 支持 `title` / `subtitle` / `tabs` / `search` / `controls` / `actions` / `trailing`。调用方用 `useMemo` 保持对象引用稳定。
+- `contribution` 支持 `title` / `parent` / `subtitle` / `tabs` / `search` / `controls` / `actions` / `trailing`。调用方用 `useMemo` 保持对象引用稳定。
+- 「返回上一级」执行当前作用域的 `parent`，沿用目标页的历史规则，根页原位禁用。路径折叠或换成选择器时保留目标。设置分区回通用，异常来源回总览。任务全开先退回手帐，日记内页沿用目录翻页与保存检查。
 - `tabs` 放常驻切换器。`AppToolbar` 从 `search` 读取筛选值和回调，漏斗展开，Esc 清空收起并恢复焦点。窄窗展开时让出标题位，极窄时同时让出历史按钮。四库仅全库可筛选，进收藏集清空，白板筛选期间禁拖。`trailing` 固定模式和主操作，四库新建或导入共用 `ToolbarCreateButton`。分组用 `LibraryGroupActions`，排序等放 `controls`。按实测宽度先将能腾出空间的 `actions` 放进「…」，再考虑 `controls`。
 - 文档打开时侧栏树标出所属位置，当前页签与工具栏共用背景。展开时库入口用 `NavItem parentActive`，选中底跟随「全部」或当前收藏集。收起、锁定或进入白板时高亮库入口。快捷键提示用 `shortcutTitle`，可配置组合键从当前设置读取。
-- 工作区、收藏集与设置复用 `Breadcrumbs`。文档标题由 `DocumentPane` 传到各编辑器。库名经 `LibraryDataProvider.visitLibrary` 等待目标库就绪再清除筛选，中间层显示所属收藏集（白板显示分组），无归属则省略。点击进入收藏集或展开并滚动到白板分组。物理路径仅用于悬停提示，标签右键可定位文件。标题图标与侧栏共用 growthViewMeta 和 librarySources。日记回「手帐」，能力、挑战、作品回「赛季」，后两者有关联时可点具体赛季。左侧前进后退和面包屑都保留标签。
+- 工作区、收藏集与设置复用 `Breadcrumbs`。`DocumentPane` 把标题和上级传给编辑器。点击库名回全部，点上一级由 `LibraryDataProvider.visitLibrary` 等库就绪后按文件定位收藏集，无归属回全部。分组留在收藏集页内。物理路径仅用于悬停提示，标签右键可定位文件。标题图标与侧栏共用 growthViewMeta 和 librarySources。日记回手帐月历，能力、挑战、作品回赛季，后两者优先定位关联赛季。导航键和面包屑都保留标签。
 - 笔记、日记和白板在工具栏副标题共用 `SaveStatus`。写入结果与 dirty 分开，写入期间再编辑，旧写入成功后仍显示未保存。
 - 新增模块/文档类型时，给自己的作用域注册贡献；缺省时 `AppToolbar` 使用 `fallback`。
 
@@ -143,14 +144,14 @@ LibraryDataProvider
 
 状态类型在 `src/lib/workspace/types.ts`：
 
-- `WorkspaceTab` 包含 `SystemTab`（设置、更新公告）、`GrowthTab` 和三种 `FileTab`。note、pdf、canvas 的地址在运行时保留已解析路径供文件操作，持久化快照使用库 ID、对象 URI 或相对路径。note 可带 `origin: "diary"`。
+- `WorkspaceTab` 包含 `SystemTab`（设置、更新记录）、`GrowthTab` 和三种 `FileTab`。note、pdf、canvas 的地址在运行时保留已解析路径供文件操作，持久化快照使用库 ID、对象 URI 或相对路径。note 可带 `origin: "diary"`。
 - doc id：`note::<normalizePath>`、`pdf::<repo>::<rel>`、`canvas::<normalizePath>`；同一文档只保留一个标签。
 - 日记根在启动时确定。手动移动整个数据目录前先退出应用，重启后重新定位。
 
 扩展与生命周期：
 
 - 新类型在 `types.ts` 声明身份和构造函数，`tabRegistry.ts` 登记图标、归属、更新、序列化、启动恢复、关闭后重新校验（`reopen`）和可选的仓库归属判断，`App` 传给 `DocumentWorkspace` 的 `tabPanes` 选择内容组件。无路径对象独立于 `FileTab`；仅会话标签的 `serialize` 返回 null。未知类型恢复时丢弃。
-- 系统页用 `makeSystemTab(page)` 打开，每页一个 `system::<page>`，标题和图标由 `SYSTEM_PAGES` 提供。设置、公告和异常文件共用 `IndexedPage`。窗格达到 760px 时显示吸顶目录，窄窗统一用工具栏选择器，异常文件的来源选择紧邻搜索框。`keepMounted` 保留系统页分类、展开与滚动位置，关闭后回原模块。快照只记页标识，托盘可恢复，冷启动过滤。
+- `makeSystemTab(page)` 每页打开一个 `system::<page>`，标题和图标取自 `SYSTEM_PAGES`。设置与异常文件用 `IndexedPage`，760px 起显示目录，窄窗用工具栏选择器。更新记录只用其纸页，按月份或里程碑筛选。`keepMounted` 保留筛选、展开和滚动位置，关闭后回原模块。快照只记页标识，托盘可恢复，冷启动过滤。
 - 养成详情的 ID 是 `growth::<detailKind>::<uid>`。`ObjectProvider` 常驻记录控制器与弹窗，`GrowthPane` 按窗格注册工具栏。恢复先校验元数据，成功读取快照后按类型与 UID 核对身份，旧标签兼容整数 ID 与创建时间。更新标题或移除失效标签，加载失败保留重试入口。挑战和作品草稿仅存内存，关闭或级联删除前确认放弃。
 - 每个打开的 ID 拥有一个 `TabSession`。窗格按标签 ID 挂载，切换左右或单栏不会重建编辑器。未声明 `keepMounted` 的干净后台标签释放组件，`createSessionSlot` 为每种内容保存轻量状态（笔记模式、选区和滚动位置，白板选择和详情展开）；PDF 沿用阅读进度。关闭或失效后释放，临时状态不写入工作区快照。
 - 写入者通过 `useTabGuard` 提供实时待保存检查、修订号和关闭前保存操作。待保存标签显示圆点，在后台保留编辑器并隔离工具栏。单关、批量关与退出共用 `useTabLifecycle`；保存失败统一确认放弃，存在冲突时回到对应标签。确认后重新检查会话身份与修订，取消不会移除任何目标。资料库改名前 `flushTab`，删除成功和锁库才直接 `invalidateDocs`。

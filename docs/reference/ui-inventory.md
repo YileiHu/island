@@ -13,7 +13,7 @@
 | [AudioCover.tsx](../../src/components/AudioCover.tsx) | `AudioCover` |
 | [Badge.tsx](../../src/components/Badge.tsx) | `Badge` |
 | [BatchActionBar.tsx](../../src/components/BatchActionBar.tsx) | `BatchAction`, `BatchActionBar` |
-| [Breadcrumbs.tsx](../../src/components/Breadcrumbs.tsx) | `Breadcrumb`, `Breadcrumbs` |
+| [Breadcrumbs.tsx](../../src/components/Breadcrumbs.tsx) | `Breadcrumb`, `Breadcrumbs`, `breadcrumbHeading` |
 | [Button.tsx](../../src/components/Button.tsx) | `Button` |
 | [CanvasMiniature.tsx](../../src/components/CanvasMiniature.tsx) | `miniature` |
 | [ChangelogView.tsx](../../src/components/ChangelogView.tsx) | `ChangelogView` |
@@ -136,6 +136,7 @@
 | [presets.ts](../../src/lib/canvas/presets.ts) | `PRESET_MIME`, `newPresetId`, `presetFromNode` |
 | [rename.ts](../../src/lib/canvas/rename.ts) | `renameCanvasFile` |
 | [capabilityGroups.ts](../../src/lib/capabilityGroups.ts) | `CapabilityOptionGroup`, `capabilityGroupsByDomain` |
+| [changelog.ts](../../src/lib/changelog.ts) | `releaseHistory`, `releaseMonths` |
 | [collectionIcons.tsx](../../src/lib/collectionIcons.tsx) | `COLLECTION_ICON_GROUPS`, `CollectionIcon`, `CollectionIconGroup`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON`, `DEFAULT_VAULT_ICON`, `findCollectionIcon` |
 | [collectionMenu.tsx](../../src/lib/collectionMenu.tsx) | `collectionBatchActions`, `collectionMenuItems` |
 | [collectionOps.ts](../../src/lib/collectionOps.ts) | `deleteById`, `insertAt`, `moveItem`, `renameById` |
@@ -162,6 +163,7 @@
 | [markdownCaret.ts](../../src/lib/markdownCaret.ts) | `MarkdownPoint`, `canEditMarkdownAt`, `markdownPointAt`, `markdownTextOffset`, `tableCaretOffset`, `textOffsetAtPoint` |
 | [markdownTable.ts](../../src/lib/markdownTable.ts) | `TableCell`, `cellSourceOffset`, `cellSourceToText`, `installMarkdownTables`, `isShortTableCell`, `parseTableLine`, `unescapeCellText` |
 | [mediaAccess.ts](../../src/lib/mediaAccess.ts) | `formatMediaTime`, `mediaOriginal`, `thumbnail`, `thumbnailTier`, `useMediaAccess`, `useMediaRevision` |
+| [mediaPlayback.ts](../../src/lib/mediaPlayback.ts) | `mediaRates`, `playbackOptions` |
 | [menuGroups.ts](../../src/lib/menuGroups.ts) | `menuGroups`, `menuSeparator` |
 | [modalStack.ts](../../src/lib/modalStack.ts) | `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer` |
 | [motion.ts](../../src/lib/motion.ts) | `MotionDurationToken`, `MotionEasingToken`, `animateMotion`, `animateViewEntrance`, `dismissSplash`, `motionDurationMs`, `motionEasing`, `prefersReducedMotion`, `scrollBehavior`, `subscribeMotion` |
@@ -183,11 +185,11 @@
 | [resourceName.ts](../../src/lib/resourceName.ts) | `invalidResourceName`, `mediaStem`, `propertyErrorKey` |
 | [selectionEdge.ts](../../src/lib/selectionEdge.ts) | `SelectionEdge`, `selectionEdgeAt` |
 | [settings.tsx](../../src/lib/settings.tsx) | `SettingsProvider`, `startupPreferences`, `useSettings` |
-| [settingsNavigation.ts](../../src/lib/settingsNavigation.ts) | `SETTINGS_CATEGORIES`, `SETTINGS_LABELS`, `SettingsCategory`, `SettingsTarget`, `isSettingsCategory` |
+| [settingsNavigation.ts](../../src/lib/settingsNavigation.ts) | `SETTINGS_CATEGORIES`, `SETTINGS_GROUPS`, `SETTINGS_LABELS`, `SHORTCUT_LABELS`, `SettingAnchor`, `SettingsCategory`, `SettingsTarget`, `isSettingsCategory`, `pageSettings`, `searchSettings` |
 | [sidebarState.ts](../../src/lib/sidebarState.ts) | `SidebarSectionId`, `changeSidebar`, `revealSidebarRow`, `setSidebarCollapsed`, `sidebarRow`, `toggleSidebarCollapsed`, `useSidebarAction`, `useSidebarCollapsed` |
 | [sortableInsertion.ts](../../src/lib/sortableInsertion.ts) | `sortableInsertion` |
 | [standaloneMarkdown.ts](../../src/lib/standaloneMarkdown.ts) | `renderInlineStandaloneMarkdown`, `renderStandaloneMarkdown` |
-| [taskDates.ts](../../src/lib/taskDates.ts) | `CompletedDateBucket`, `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `completedDateBucket`, `isTaskActiveOn`, `isTaskOverdue`, `layoutTaskWeeks`, `monthGridDays`, `shiftTaskRange`, `taskDateRange`, `tasksByDate`, `tasksOnDate` |
+| [taskDates.ts](../../src/lib/taskDates.ts) | `CompletedDateBucket`, `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `completedDateBucket`, `defaultTaskDate`, `isTaskActiveOn`, `isTaskOverdue`, `layoutTaskWeeks`, `monthGridDays`, `shiftTaskRange`, `taskDateRange`, `tasksByDate`, `tasksOnDate` |
 | [themePreview.ts](../../src/lib/themePreview.ts) | `themeAccentFill` |
 | [toast.tsx](../../src/lib/toast.tsx) | `ToastAction`, `ToastOptions`, `ToastProvider`, `ToastType`, `useToast` |
 | [useAnimatedMount.ts](../../src/lib/useAnimatedMount.ts) | `useAnimatedMount` |
@@ -229,6 +231,7 @@
 | [useTidePhase.ts](../../src/lib/useTidePhase.ts) | `useDelayedLoading`, `useTidePhase` |
 | [useToggleSet.ts](../../src/lib/useToggleSet.ts) | `useSetToggle` |
 | [useViewTransition.ts](../../src/lib/useViewTransition.ts) | `useViewTransition` |
+| [useWeekStart.ts](../../src/lib/useWeekStart.ts) | `useWeekStart` |
 | [vaultLock.tsx](../../src/lib/vaultLock.tsx) | `VaultLockProvider`, `useVaultLock` |
 | [vaults.ts](../../src/lib/vaults.ts) | `persistVaultEntries`, `readVaultEntriesCache`, `useVaultEntries`, `writeVaultEntriesCache` |
 | [WorkspaceProvider.tsx](../../src/lib/workspace/WorkspaceProvider.tsx) | `WorkspaceProvider`, `useWorkspace` |

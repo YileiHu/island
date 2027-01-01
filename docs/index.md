@@ -57,6 +57,7 @@
 | 主题、颜色、字号、视觉效果 | [ui-kit](guides/ui-kit.md)、[主题作者模型](design/theme-authoring.md)、[透明材质](design/surface-materials.md) | `src/shared/themes.ts`、`src/index.css`、`tailwind.config.js` |
 | 书案风格覆盖范围与手动验收 | [工作区界面清单](guides/workspace-appearance.md) | 导航、系统页、异常文件、编辑器、阅读器和通用控件 |
 | 五轮 UI 改造的剩余部分完成项 | [分组清单](design/ui-polish.md) | 7 组共 60 项，保留原顺序编号 |
+| 写更新记录 | [更新记录写作规范](guides/verify-and-release.md#更新记录写作规范) | `src/data/changelog.ts`、`package.json` |
 | 构建、打包、版本、发布 | [verify-and-release](guides/verify-and-release.md) | `package.json`、`vite.config.ts`、`src/data/changelog.ts` |
 | 中文术语对应哪个代码名 | [glossary](ai/glossary.md) | — |
 

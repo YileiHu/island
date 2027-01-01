@@ -1,3 +1,4 @@
+import { SHORTCUT_LABELS } from "../../lib/settingsNavigation";
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { useT } from "../../i18n";
@@ -131,45 +132,45 @@ export default function ShortcutsSection() {
   };
 
   const rows = [
-    { action: "globalSearch" as const, label: t["global.title"], description: t["global.hint"] },
+    { action: "globalSearch" as const, label: t[SHORTCUT_LABELS.globalSearch], description: t["global.hint"] },
     {
       action: "toggleReadEdit" as const,
-      label: t["settings.shortcutToggleReadEdit"],
+      label: t[SHORTCUT_LABELS.toggleReadEdit],
       description: t["settings.shortcutToggleReadEditDesc"],
     },
     {
       action: "recentTab" as const,
-      label: t["workspace.recentTab"],
+      label: t[SHORTCUT_LABELS.recentTab],
       description: t["workspace.recentTabDesc"],
     },
     {
       action: "reverseTab" as const,
-      label: t["workspace.reverseTab"],
+      label: t[SHORTCUT_LABELS.reverseTab],
       description: t["workspace.reverseTabDesc"],
     },
     {
       action: "historyBack" as const,
-      label: t["workspace.historyBack"],
+      label: t[SHORTCUT_LABELS.historyBack],
       description: t["workspace.historyBackDesc"],
     },
     {
       action: "historyForward" as const,
-      label: t["workspace.historyForward"],
+      label: t[SHORTCUT_LABELS.historyForward],
       description: t["workspace.historyForwardDesc"],
     },
     {
       action: "reopenClosed" as const,
-      label: t["workspace.reopenClosed"],
+      label: t[SHORTCUT_LABELS.reopenClosed],
       description: t["workspace.reopenClosedDesc"],
     },
     {
       action: "properties" as const,
-      label: t["properties.open"],
+      label: t[SHORTCUT_LABELS.properties],
       description: t["properties.shortcut"],
     },
     {
       action: "showMain" as const,
-      label: t["settings.shortcutShowMain"],
+      label: t[SHORTCUT_LABELS.showMain],
       description: t["settings.shortcutShowMainDesc"],
     },
   ];
@@ -181,7 +182,6 @@ export default function ShortcutsSection() {
     return other && labelFor(other);
   };
 
-  const allDefault = values.double_shift_search && SHORTCUT_ACTIONS.every((action) => shortcuts[action] === DEFAULT_SHORTCUTS[action]);
   // Only warn about an OS registration that failed for the combo currently
   // stored (a stale status after editing would be misleading).
   const failedGlobalActions = GLOBAL_SHORTCUT_ACTIONS.filter((action) => {
@@ -194,12 +194,12 @@ export default function ShortcutsSection() {
       <SectionHeader title={t["settings.shortcuts"]} description={t["settings.shortcutsDesc"]} />
 
       <div className="space-y-3">
-        <SettingRow label={t["global.shift"]} description={t["global.shiftHint"]}>
+        <SettingRow anchor="double_shift_search" label={t["global.shift"]} description={t["global.shiftHint"]}>
           <Toggle ariaLabel={t["global.shift"]} checked={values.double_shift_search} onChange={value => set("double_shift_search", value)} />
         </SettingRow>
         {rows.map(({ action, label, description }) => {
           return (
-            <SettingRow key={action} label={label} description={description}>
+            <SettingRow anchor={`shortcut-${action}`} key={action} label={label} description={description}>
               <div className="flex items-center gap-1">
                 <ShortcutRecorder
                   value={shortcuts[action]}
@@ -227,18 +227,6 @@ export default function ShortcutsSection() {
               .replace("{shortcut}", formatShortcut(shortcuts[action]).join("+"))}
           </p>
         ))}
-
-        <div className="flex justify-end">
-          <Button
-            variant="soft"
-            size="sm"
-            disabled={allDefault}
-            onClick={() => { set("shortcuts", { ...DEFAULT_SHORTCUTS }); set("double_shift_search", true); }}
-          >
-            <RotateCcw size={14} />
-            {t["settings.shortcutResetAll"]}
-          </Button>
-        </div>
       </div>
     </section>
   );

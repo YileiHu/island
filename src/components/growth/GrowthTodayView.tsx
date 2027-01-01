@@ -152,7 +152,7 @@ export default function GrowthTodayView({
     size.width, size.height, resting, bound && values.background_decoration !== "off",
   );
   const drawerState: GrowthDrawerState = expanded ? "expanded" : narrow ? "collapsed" : resting;
-  const result = useMemo(() => queryToday(tasks, today), [tasks, today]);
+  const result = useMemo(() => queryToday(tasks, today, Number(values.task_soon_days)), [tasks, today, values.task_soon_days]);
   const remaining = result.buckets.today.length;
   const overdue = result.buckets.overdue.length;
   const drawerOpen = drawerState !== "collapsed";
@@ -191,6 +191,9 @@ export default function GrowthTodayView({
   const openDrawer = useCallback(() => {
     updateDrawerState(narrow ? "expanded" : "peek");
   }, [narrow, updateDrawerState]);
+  const stepOutOfDrawer = useCallback(() => {
+    updateDrawerState(expanded && !narrow ? "peek" : "collapsed");
+  }, [expanded, narrow, updateDrawerState]);
 
   useEffect(() => {
     if (active && quickCapture && drawerState === "collapsed") openDrawer();
@@ -245,6 +248,7 @@ export default function GrowthTodayView({
     if (edit) refresh();
     editorFocus.current = null;
   }, [day, diaryReady, inIndex, leaf.edit, refresh, session, today]);
+  const openIndex = useCallback(() => void turnTo(day, { index: true }), [day, turnTo]);
 
   const followRequest = useEffectEvent(() => {
     const journalRequest = takeJournalRequest();
@@ -380,6 +384,8 @@ export default function GrowthTodayView({
   const TaskIcon = drawerOpen ? PanelRightClose : PanelRightOpen;
   const toolbar = useMemo<ToolbarContribution>(
     () => ({
+      parent: expanded ? { label: t["growth.view.today"], onClick: stepOutOfDrawer }
+        : diaryReady && !inIndex ? { label: t["growth.diary.archive"], onClick: openIndex } : undefined,
       trailing: (
         <Button
           ref={taskButton}
@@ -422,7 +428,8 @@ export default function GrowthTodayView({
           </ToolbarGroup>
         ) : undefined,
     }),
-    [vaultPath, diaryReady, lock, t, inIndex, entryPath, drawerOpen, drawerId, taskStatus, taskHint, remaining, overdue, openDrawer, updateDrawerState],
+    [vaultPath, diaryReady, lock, t, inIndex, entryPath, drawerOpen, drawerId, taskStatus, taskHint, remaining, overdue,
+      openDrawer, updateDrawerState, expanded, stepOutOfDrawer, openIndex],
   );
   useToolbarContribution("growth:today-actions", toolbar);
 
@@ -589,7 +596,7 @@ export default function GrowthTodayView({
                         <ChevronLeft size={16} />
                       </Button>
                       <Button ref={indexButton} variant="plain" size="xs" className={desk.indexTab}
-                        title={t["growth.diary.archive"]} onClick={() => void turnTo(day, { index: true })}>
+                        title={t["growth.diary.archive"]} onClick={openIndex}>
                         {t["growth.diary.contents"]}
                       </Button>
                       <Button variant="plain" size="icon-xs" disabled={!adjacent.next}
@@ -638,6 +645,7 @@ export default function GrowthTodayView({
         narrow={narrow}
         state={drawerState}
         onStateChange={updateDrawerState}
+        onBack={stepOutOfDrawer}
         result={result}
         domains={domains}
         capabilities={capabilities}

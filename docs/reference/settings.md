@@ -5,7 +5,7 @@
 
 注册表在 `src/shared/settings.ts`：默认值、校验与编解码都从这里出发。新增设置项后重新运行 `npm run docs`。
 
-共 **48** 个注册项。
+共 **64** 个注册项。
 
 | 键 | 类型 | 默认值 | 范围 / 选项 | 设置界面 |
 |---|---|---|---|---|
@@ -20,18 +20,34 @@
 | `auto_launch_hidden` | boolean | true | — | `GeneralSection.tsx` |
 | `private_lock_minutes` | number | 10 | min 1 / max 120 / step 1 | `DiarySection.tsx` |
 | `diary_cover_title` | string | "" | — | `DiarySection.tsx` |
+| `default_notes_dir` | string | "" | — | `EditorSection.tsx` |
+| `image_path_style` | enum | "note" | note / vault / name | `EditorSection.tsx` |
+| `note_insert_title` | boolean | true | — | `EditorSection.tsx` |
+| `slash_insert` | boolean | true | — | `EditorSection.tsx` |
+| `read_task_toggle` | boolean | true | — | `EditorSection.tsx` |
 | `autosave_delay` | number | 1000 | min 300 / max 3000 / step 100 | `EditorSection.tsx` |
 | `default_view` | enum | "read" | read / edit | `EditorSection.tsx` |
 | `indent_width` | number | 4 | min 2 / max 8 / step 2 | `EditorSection.tsx` |
 | `line_wrapping` | boolean | true | — | `EditorSection.tsx` |
-| `content_font_size` | number | 16 | min 12 / max 20 / step 0.5 | `AppearanceSection.tsx` |
-| `content_line_height` | number | 1.7 | min 1.4 / max 2 / step 0.05 | `AppearanceSection.tsx` |
-| `content_width` | number | 750 | min 560 / max 1000 / step 20 | `AppearanceSection.tsx` |
-| `show_frontmatter` | boolean | true | — | `AppearanceSection.tsx` |
+| `content_font_size` | number | 16 | min 12 / max 20 / step 0.5 | `EditorSection.tsx` |
+| `content_line_height` | number | 1.7 | min 1.4 / max 2 / step 0.05 | `EditorSection.tsx` |
+| `content_width` | number | 750 | min 560 / max 1000 / step 20 | `EditorSection.tsx` |
+| `show_frontmatter` | boolean | true | — | `EditorSection.tsx` |
+| `note_default_sort` | enum | "title" | title / modified / added | `SearchSection.tsx` |
+| `canvas_default_sort` | enum | "modified" | title / modified / added | `SearchSection.tsx` |
+| `search_group_preview` | number | 4 | min 2 / max 10 / step 1 | `SearchSection.tsx` |
+| `search_show_recent` | boolean | true | — | `SearchSection.tsx` |
 | `search_result_limit` | number | 200 | min 50 / max 1000 / step 50 | `SearchSection.tsx` |
+| `week_start` | enum | "language" | language / monday / sunday | `JournalSection.tsx` |
+| `task_default_date` | enum | "today" | today / tomorrow / undated | `JournalSection.tsx` |
+| `task_soon_days` | enum | "7" | 3 / 7 / 14 / 30 | `JournalSection.tsx` |
+| `browser_path` | string | "" | — | `ExternalSection.tsx` |
 | `mobile_sync_enabled` | boolean | false | — | `MobileSyncSection.tsx` |
-| `pdf_default_sort` | enum | "title" | title / added / modified / pages | `PdfSection.tsx` |
-| `pdf_default_zoom` | number | 50 | min 10 / max 200 / step 10 | `PdfSection.tsx` |
+| `pdf_default_sort` | enum | "title" | title / added / modified / pages | `SearchSection.tsx` |
+| `pdf_default_zoom` | number | 50 | min 10 / max 200 / step 10 | `ReadingSection.tsx` |
+| `pdf_default_spread` | boolean | false | — | `ReadingSection.tsx` |
+| `media_default_rate` | enum | "1" | 0.5 / 0.75 / 1 / 1.25 / 1.5 / 1.75 / 2 | `ReadingSection.tsx` |
+| `media_playback` | enum | "sequence" | stop / sequence / repeatOne | `ReadingSection.tsx` |
 | `double_shift_search` | boolean | true | — | `ShortcutsSection.tsx` |
 | `shortcuts` | json | { ...DEFAULT_SHORTCUTS } | — | `ShortcutsSection.tsx` |
 | `canvas_edge_style` | json | normalizeEdgeStyle({}) | — | — |
@@ -58,4 +74,4 @@
 | `md_h6_light` | color | "#9c5c2e" | — | `NoteColors.tsx` |
 | `md_bold_light` | color | "#8a4358" | — | `NoteColors.tsx` |
 
-> `vault_paths`、`workspace_v2`、`last_coll_*`、`image_path_style`、`browser_path` 等运行键直接以 settings 行存取，不属于 `AppSettings` 注册表；见 `docs/architecture/data-model.md`。
+> `vault_paths`、`workspace_v3`、`last_coll_*`、`ui_lang` 等运行键直接以 settings 行存取，不属于 `AppSettings` 注册表；见 `docs/architecture/data-model.md`。

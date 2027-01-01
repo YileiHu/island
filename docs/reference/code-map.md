@@ -90,7 +90,7 @@
 - `AudioCover.tsx` — `AudioCover`
 - `Badge.tsx` — `Badge`
 - `BatchActionBar.tsx` — `BatchAction`, `BatchActionBar`
-- `Breadcrumbs.tsx` — `Breadcrumb`, `Breadcrumbs`
+- `Breadcrumbs.tsx` — `Breadcrumb`, `Breadcrumbs`, `breadcrumbHeading`
 - `Button.tsx` — `Button`
 - `CanvasMiniature.tsx` — `miniature`
 - `ChangelogView.tsx` — `ChangelogView`
@@ -379,7 +379,7 @@
 - `libraryPreview.tsx` — `libraryPreview`
 - `LibraryScale.tsx` — `LibraryScale`
 - `LibrarySidebar.tsx` — `LibrarySidebar`
-- `LibraryTitle.tsx` — `LibraryTitle`
+- `LibraryTitle.tsx` — `libraryHeading`
 - `LibraryView.tsx` — `LibraryDragScope`, `LibraryView`
 - `LibraryViewControls.tsx` — `LibraryIconSelect`, `LibraryViewControls`, `useLayoutPreference`
 - `NoteIndex.tsx` — `NOTE_ROW_HEIGHT`, `NoteIndex`, `NoteIndexRow`, `NoteIndexTabs`
@@ -421,10 +421,12 @@
 - `ExternalSection.tsx` — `ExternalSection`
 - `GallerySettings.tsx` — `useGallerySettings`
 - `GeneralSection.tsx` — `GeneralSection`
+- `JournalSection.tsx` — `JournalSection`
 - `LibraryVerification.tsx` — `LibraryVerification`
 - `MobileSyncSection.tsx` — `MobileSyncSection`
 - `NoteColors.tsx` — `NoteColors`
 - `PdfSection.tsx` — `PdfSectionSettings`
+- `ReadingSection.tsx` — `ReadingSection`
 - `SearchSection.tsx` — `SearchSection`
 - `ShortcutsSection.tsx` — `ShortcutsSection`
 - `StorageBar.tsx` — `StorageBar`, `percentWidth`
@@ -435,7 +437,7 @@
 
 - `AppToolbar.tsx` — `AppToolbar`
 - `TitleBarActions.tsx` — `TitleBarActions`
-- `ToolbarProvider.tsx` — `ToolbarContribution`, `ToolbarProvider`, `useToolbar`, `useToolbarContribution`
+- `ToolbarProvider.tsx` — `ToolbarContribution`, `ToolbarHeading`, `ToolbarProvider`, `useToolbar`, `useToolbarContribution`
 
 ## `src/components/vault/`
 
@@ -477,6 +479,7 @@
 - `api.ts` — `documentAddress`, `documentKey`, `isPdfScanSuperseded`, `libraryId`, `loadLibraryRoots`, `managedDiaryRoot`, `noteRoot`, `pdfRoot`, `refreshLayout`, `whiteboardsRoot`
 - `assetUrl.ts` — `AssetContext`, `IMAGE_EXTS`, `assetSrc`, `bumpAssetEpoch`, `imageExtension`, `isImageInput`, `vaultFileUrl`
 - `capabilityGroups.ts` — `CapabilityOptionGroup`, `capabilityGroupsByDomain`
+- `changelog.ts` — `releaseHistory`, `releaseMonths`
 - `collectionIcons.tsx` — `COLLECTION_ICON_GROUPS`, `CollectionIcon`, `CollectionIconGroup`, `CollectionIconPreset`, `DEFAULT_COLLECTION_ICON`, `DEFAULT_VAULT_ICON`, `findCollectionIcon`
 - `collectionMenu.tsx` — `collectionBatchActions`, `collectionMenuItems`
 - `collectionOps.ts` — `deleteById`, `insertAt`, `moveItem`, `renameById`
@@ -503,6 +506,7 @@
 - `markdownCaret.ts` — `MarkdownPoint`, `canEditMarkdownAt`, `markdownPointAt`, `markdownTextOffset`, `tableCaretOffset`, `textOffsetAtPoint`
 - `markdownTable.ts` — `TableCell`, `cellSourceOffset`, `cellSourceToText`, `installMarkdownTables`, `isShortTableCell`, `parseTableLine`, `unescapeCellText`
 - `mediaAccess.ts` — `formatMediaTime`, `mediaOriginal`, `thumbnail`, `thumbnailTier`, `useMediaAccess`, `useMediaRevision`
+- `mediaPlayback.ts` — `mediaRates`, `playbackOptions`
 - `menuGroups.ts` — `menuGroups`, `menuSeparator`
 - `modalStack.ts` — `ModalLayerRegistration`, `ModalLayerState`, `registerModalLayer`, `setModalLayerExiting`, `useModalLayer`
 - `motion.ts` — `MotionDurationToken`, `MotionEasingToken`, `animateMotion`, `animateViewEntrance`, `dismissSplash`, `motionDurationMs`, `motionEasing`, `prefersReducedMotion`, `scrollBehavior`, `subscribeMotion`
@@ -524,11 +528,11 @@
 - `resourceName.ts` — `invalidResourceName`, `mediaStem`, `propertyErrorKey`
 - `selectionEdge.ts` — `SelectionEdge`, `selectionEdgeAt`
 - `settings.tsx` — `SettingsProvider`, `startupPreferences`, `useSettings`
-- `settingsNavigation.ts` — `SETTINGS_CATEGORIES`, `SETTINGS_LABELS`, `SettingsCategory`, `SettingsTarget`, `isSettingsCategory`
+- `settingsNavigation.ts` — `SETTINGS_CATEGORIES`, `SETTINGS_GROUPS`, `SETTINGS_LABELS`, `SHORTCUT_LABELS`, `SettingAnchor`, `SettingsCategory`, `SettingsTarget`, `isSettingsCategory`, `pageSettings`, `searchSettings`
 - `sidebarState.ts` — `SidebarSectionId`, `changeSidebar`, `revealSidebarRow`, `setSidebarCollapsed`, `sidebarRow`, `toggleSidebarCollapsed`, `useSidebarAction`, `useSidebarCollapsed`
 - `sortableInsertion.ts` — `sortableInsertion`
 - `standaloneMarkdown.ts` — `renderInlineStandaloneMarkdown`, `renderStandaloneMarkdown`
-- `taskDates.ts` — `CompletedDateBucket`, `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `completedDateBucket`, `isTaskActiveOn`, `isTaskOverdue`, `layoutTaskWeeks`, `monthGridDays`, `shiftTaskRange`, `taskDateRange`, `tasksByDate`, `tasksOnDate`
+- `taskDates.ts` — `CompletedDateBucket`, `GrowthTaskBuckets`, `TaskRange`, `bucketGrowthTasks`, `compareTasksByDeadline`, `completedDateBucket`, `defaultTaskDate`, `isTaskActiveOn`, `isTaskOverdue`, `layoutTaskWeeks`, `monthGridDays`, `shiftTaskRange`, `taskDateRange`, `tasksByDate`, `tasksOnDate`
 - `themePreview.ts` — `themeAccentFill`
 - `toast.tsx` — `ToastAction`, `ToastOptions`, `ToastProvider`, `ToastType`, `useToast`
 - `useAnimatedMount.ts` — `useAnimatedMount`
@@ -570,6 +574,7 @@
 - `useTidePhase.ts` — `useDelayedLoading`, `useTidePhase`
 - `useToggleSet.ts` — `useSetToggle`
 - `useViewTransition.ts` — `useViewTransition`
+- `useWeekStart.ts` — `useWeekStart`
 - `vaultLock.tsx` — `VaultLockProvider`, `useVaultLock`
 - `vaults.ts` — `persistVaultEntries`, `readVaultEntriesCache`, `useVaultEntries`, `writeVaultEntriesCache`
 
@@ -617,7 +622,7 @@
 - `search.ts` — `searchScore`, `searchTerms`
 - `seasonQuarter.ts` — `SEASON_QUARTERS`, `SeasonQuarter`, `isSeasonQuarterRange`, `seasonQuarterCode`, `seasonQuarterName`, `seasonQuarterOf`, `seasonQuarterRange`, `seasonQuarterYear`
 - `seasonRank.ts` — `CHALLENGE_POINTS`, `PRESTIGE_STAR_STEP`, `SEASON_DIARY_MIN_CHARS`, `SEASON_POINTS`, `SEASON_RANKS`, `SeasonPrestige`, `challengeSeasonPoints`, `seasonPrestige`, `seasonRankDisplayIndex`, `seasonRankIndex`, `seasonRankKey`, `seasonRankTotal`
-- `settings.ts` — `AppSettings`, `CanvasBackground`, `CanvasPreset`, `CloseBehavior`, `ColorMode`, `DEFAULT_SETTINGS`, `MAX_CANVAS_PRESETS`, `NumberRange`, `SETTING_KEYS`, `SETTING_META`, `SettingKey`, `SettingMeta`, `decodeSetting`, `normalizeCanvasPresets`, `normalizeSetting`, `serializeSetting`
+- `settings.ts` — `AppSettings`, `CanvasBackground`, `CanvasPreset`, `CloseBehavior`, `ColorMode`, `DEFAULT_SETTINGS`, `MAX_CANVAS_PRESETS`, `MEDIA_RATES`, `NumberRange`, `SETTING_KEYS`, `SETTING_META`, `SettingKey`, `SettingMeta`, `TASK_HORIZONS`, `decodeSetting`, `normalizeCanvasPresets`, `normalizeSetting`, `serializeSetting`
 - `shortcuts.ts` — `DEFAULT_SHORTCUTS`, `GLOBAL_SHORTCUT_ACTIONS`, `GlobalShortcutAction`, `SHORTCUT_ACTIONS`, `SHORTCUT_EVENT`, `ShortcutAction`, `ShortcutEventDetail`, `ShortcutMap`, `formatShortcut`, `isReservedShortcut`, `isValidShortcut`, `normalizeShortcuts`, `shortcutFromEvent`
 - `themeColor.ts` — `Oklch`, `contrastRatio`, `hexToOklch`, `isHexColor`, `oklchToHex`, `parseHex`, `rgbTriplet`, `rgbaFromHex`, `shiftLightness`
 - `themes.ts` — `ColorModeName`, `DEFAULT_RADIUS`, `DEFAULT_THEME_ID`, `ModeSetting`, `NeutralSeed`, `ResolvedAppearance`, `SurfacePalette`, `THEME_IDS`, `ThemeDef`, `ThemeRadius`, `ThemeRamp`, `ThemeSeed`, `ThemeVariant`, `appearanceBaseHex`, `channelsHex`, `findTheme`, `resolveAppearance`, `startupPalette`, `theme`, `themeVariant`, `themes`

@@ -775,12 +775,14 @@ export default function CatalogIssues() {
   const compactSources=showRail && compact ? entries : null;
   const sourceIconOnly=contentWidth>0 && contentWidth<400;
   const currentSource=compactSources ? undefined : selectedEntry?.label;
+  const overview=useMemo(()=>({label:t["catalog.issues"],onClick:()=>pick(ALL)}),[t,pick]);
   const recheckSelected=!!selectedEntry && (selected===GALLERY && !!gallery.session
     || !!selectedEntry.source || failedSources.some(f=>f.repoId===selected));
   const toolbar=useMemo(()=>({
+    parent:selected===ALL?undefined:overview,
     title:<>
       <Breadcrumbs icon={FileQuestion}
-        parents={currentSource?[{label:t["catalog.issues"],onClick:()=>pick(ALL)}]:[]}
+        parents={currentSource?[overview]:[]}
         current={currentSource??t["catalog.issues"]}/>
       <span className="shrink-0 text-caption tabular-nums text-tertiary">{total}</span>
     </>,
@@ -810,7 +812,7 @@ export default function CatalogIssues() {
       onClick={()=>{if(recheckSelected)void recheckOne(selected);else void checkSources();}}>
       {checking ? <Spinner size={16} /> : <RefreshCw size={16} />}{t[checking?"maintenance.checking":"maintenance.recheck"]}
     </Button>,
-  }),[t,total,status,search,reasons,selected,currentSource,compactSources,sourceIconOnly,recheckSelected,selectApi,checking,pick]);
+  }),[t,total,status,search,reasons,selected,currentSource,overview,compactSources,sourceIconOnly,recheckSelected,selectApi,checking,pick]);
   useToolbarContribution("module:library",toolbar);
   const noIssuesAtAll=total===0 && !filtersActive && !catalog.summaryFailed && entries.length===0;
   const renderEntry=(entry:SourceEntry)=>{

@@ -1,3 +1,4 @@
+import { useSettings } from "../../lib/settings";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { menuGroups } from "../../lib/menuGroups";
 import { useDelayedLoading } from "../../lib/useTidePhase";
@@ -37,7 +38,7 @@ import BatchActionBar, { type BatchAction } from "../BatchActionBar";
 import ConfirmDialog from "../ConfirmDialog";
 import EmptyState from "../EmptyState";
 import { ToolbarCreateButton, ToolbarGroup, ToolbarSortMenu } from "../ToolbarControls";
-import LibraryTitle from "./LibraryTitle";
+import libraryHeading from "./LibraryTitle";
 import RenameModal from "../RenameModal";
 import SelectModeButton from "../SelectModeButton";
 import { Skeleton } from "../Skeleton";
@@ -110,12 +111,13 @@ export default function CanvasLibraryContent() {
   const splitMenu = useSplitMenu();
   const { openFile } = useObjectActions();
   const { state, updateDoc, flushTab, invalidateDocs } = useWorkspace();
-  const { catalog,canvas, canvasGroups, command, consumed } = useLibraryData();
+  const { catalog, canvas, canvasGroups, command, consumed, pendingVisit } = useLibraryData();
   const previews = useMemo<PreviewCache>(() => new Map(), [canvas.parse]);
   const vaultPath = whiteboardsRoot;
   const {loaded:groupsLoaded,resolveFile}=canvasGroups;
   const source=catalog.source("canvas"),requested=catalog.canvasId;
-  const sortPref = useSortPreference<CanvasSort>(`canvas:sort:${source?.repoId ?? ""}:${requested ?? ""}`, CANVAS_SORTS, CANVAS_SORT_DIRECTION, "modified");
+  const { values: { canvas_default_sort: defaultSort } } = useSettings();
+  const sortPref = useSortPreference<CanvasSort>(`canvas:sort:${source?.repoId ?? ""}:${requested ?? ""}`, CANVAS_SORTS, CANVAS_SORT_DIRECTION, defaultSort);
   const {run}=useCatalogActions(source);
   const canvasCollections = useMemo(() => (source?.nodes ?? []).filter(n => !n.parentId), [source]);
   const issues=useIssueDialogs(source);
@@ -145,7 +147,7 @@ export default function CanvasLibraryContent() {
   }, [visible, lastEdited?.modifiedAt]);
 
   const [query, setQuery] = useState("");
-  useLayoutEffect(() => { if (requested && query) setQuery(""); }, [requested, query]);
+  useLayoutEffect(() => { if ((requested || pendingVisit) && query) setQuery(""); }, [requested, pendingVisit, query]);
   const debouncedQuery = useDebouncedValue(query.trim());
   const collectionScrollRef = useRef<HTMLDivElement>(null);
   const {rows,total,counts,hasMore,failed:queryFailed,loading:catalogLoading,
@@ -384,8 +386,10 @@ export default function CanvasLibraryContent() {
   };
 
   const toolbar = useMemo<ToolbarContribution>(() => ({
-    title: <LibraryTitle kind="canvas" title={currentName??t["canvas.section"]} count={total}
-      parent={current ? { label: t["canvas.section"], onClick: () => catalog.setCollection(undefined) } : undefined} />,
+    ...libraryHeading({
+      kind: "canvas", title: currentName ?? t["canvas.section"], count: total,
+      parent: current ? { label: t["canvas.section"], onClick: () => catalog.setCollection(undefined) } : undefined,
+    }),
     search: current ? undefined : { id: "canvas:" + vaultPath, value: displayedQuery,
       onChange: value => { if (!switching) setQuery(value); }, placeholder: t["canvas.filter"] },
     controls: (

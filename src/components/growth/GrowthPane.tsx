@@ -8,7 +8,7 @@ import { artifactDateForSeason } from "../../lib/growth";
 import { useT } from "../../i18n";
 import { useToolbarContribution } from "../toolbar/ToolbarProvider";
 import { SkeletonRows } from "../Skeleton";
-import Breadcrumbs from "../Breadcrumbs";
+import { breadcrumbHeading } from "../Breadcrumbs";
 import Button from "../Button";
 import { ToolbarPropertiesButton, ToolbarEditButton, ToolbarSplitButton } from "../ToolbarControls";
 import EmptyState from "../EmptyState";
@@ -43,16 +43,14 @@ export default function GrowthPane({ tab, parked, toolbarScope, splitOpen, focus
   const position = useDetailPosition();
   const toolbar = useMemo(() => {
     return {
-      title: (
-        <Breadcrumbs
-          icon={GROWTH_VIEW_META.challenges.icon}
-          parents={[
-            { label: t[GROWTH_VIEW_META.challenges.labelKey], onClick: () => visit("challenges", selected ? challengeFocus : null) },
-            ...(season ? [{ label: season.title, onClick: () => visit("challenges", season.id) }] : []),
-          ]}
-          current={tab.title}
-        />
-      ),
+      ...breadcrumbHeading({
+        icon: GROWTH_VIEW_META.challenges.icon,
+        parents: [
+          { label: t[GROWTH_VIEW_META.challenges.labelKey], onClick: () => visit("challenges", selected ? challengeFocus : null) },
+          ...(season ? [{ label: season.title, onClick: () => visit("challenges", season.id) }] : []),
+        ],
+        current: tab.title,
+      }),
       actions: (
         <>
           {(selected || challenge || artifact) && (

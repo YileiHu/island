@@ -60,7 +60,7 @@ export default function GrowthSidebar({ active }: { active: boolean }) {
       onClick: () => vaultLock.requestUnlock(vaultPath, undefined, t["growth.view.diary"]) }] :
       diaryReady ? [{ label: t["private.lockNow"], icon: <Lock size={14} />, onClick: () => void vaultLock.lock(vaultPath) }] : []),
     { label: t["nav.settings"], icon: <Settings size={14} />, onClick: () => openDoc({
-      ...makeSystemTab("settings"), settingsTarget: { category: "vaults", anchor: "settings-diary" },
+      ...makeSystemTab("settings"), settingsTarget: { category: "journal", anchor: "settings-diary" },
     }) },
   ]);
   const { challenges = [] } = snapshot ?? {};

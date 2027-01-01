@@ -88,7 +88,7 @@ export function hydrateMarkdown(
     }
 
     const checkbox = target.closest<HTMLInputElement>("input.task-list-item-checkbox");
-    if (checkbox && options.onToggleTask) {
+    if (checkbox && !checkbox.disabled && options.onToggleTask) {
       event.preventDefault();
       const all = Array.from(root.querySelectorAll("input.task-list-item-checkbox"));
       options.onToggleTask(all.indexOf(checkbox));

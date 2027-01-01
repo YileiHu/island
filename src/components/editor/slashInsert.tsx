@@ -3,6 +3,7 @@ import { Minus } from "lucide-react";
 import type { EditorView, ViewUpdate } from "@codemirror/view";
 import zh from "../../i18n/zh";
 import en from "../../i18n/en";
+import { useSettings } from "../../lib/settings";
 import { useT } from "../../i18n";
 import { blockSession, focusedBlock, standaloneMarkdown } from "./blockState";
 import { calloutEditor } from "./blockSession";
@@ -34,7 +35,10 @@ function trigger(update: ViewUpdate): Trigger | null {
   return { view, from: line.from, to: head, doc: state.doc, query: line.text.slice(1).toLowerCase() };
 }
 
-export function useSlashInsert(enabled: boolean, objects: boolean) {
+export function useSlashInsert(available: boolean, objects: boolean) {
+  const enabled = useSettings().values.slash_insert && available;
+  // CodeMirror retains the update listener across preference changes.
+  const enabledRef = useRef(enabled);
   const { t } = useT();
   const [current, setCurrent] = useState<Trigger | null>(null);
   const [index, setIndex] = useState(0);
@@ -47,6 +51,7 @@ export function useSlashInsert(enabled: boolean, objects: boolean) {
     setCurrent(null);
   }, []);
   const update = useCallback((update: ViewUpdate) => {
+    if (!enabledRef.current) return;
     if (update.focusChanged && !update.view.hasFocus && pending.current?.view === update.view) close();
     if (!update.docChanged && (!update.selectionSet || update.view.composing)) return;
     if (!update.docChanged || !update.transactions.some(tr => tr.isUserEvent("input.type") || tr.isUserEvent("delete"))) {
@@ -63,6 +68,7 @@ export function useSlashInsert(enabled: boolean, objects: boolean) {
     setCurrent(next);
   }, [close]);
   useLayoutEffect(() => {
+    enabledRef.current = enabled;
     if (!enabled) close();
   }, [enabled, close]);
   const standalone = current?.view.state.facet(standaloneMarkdown) ?? false;

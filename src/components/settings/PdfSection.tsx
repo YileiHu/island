@@ -2,13 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FolderOpen, RefreshCw } from "lucide-react";
 import { useT } from "../../i18n";
 import { useToast } from "../../lib/toast";
-import { useSettings } from "../../lib/settings";
 import { isPdfScanSuperseded, pdfRoot } from "../../lib/api";
-import type { AppSettings } from "../../shared/settings";
 import Button from "../Button";
 import Spinner from "../Spinner";
 import Badge from "../Badge";
-import { SectionHeader, Select, SettingRow, Slider } from "./controls";
+import { SectionHeader } from "./controls";
 
 export function PdfSectionSettings() {
   const { t } = useT();
@@ -94,39 +92,6 @@ export function PdfSectionSettings() {
           </>
         )}
       />
-      <PdfPreferences />
     </section>
-  );
-}
-
-function PdfPreferences() {
-  const { t } = useT();
-  const { values, set } = useSettings();
-  return (
-    <>
-      <SettingRow label={t["settings.pdfDefaultSort"]} description={t["settings.pdfDefaultSortDesc"]}>
-        <Select
-          value={values.pdf_default_sort}
-          options={[
-            { value: "title", label: t["pdf.sortTitle"] },
-            { value: "added", label: t["pdf.sortAdded"] },
-            { value: "modified", label: t["pdf.sortModified"] },
-            { value: "pages", label: t["pdf.sortPages"] },
-          ]}
-          onChange={(v) => set("pdf_default_sort", v as AppSettings["pdf_default_sort"])}
-        />
-      </SettingRow>
-      <SettingRow label={t["settings.pdfDefaultZoom"]} description={t["settings.pdfDefaultZoomDesc"]}>
-        <Slider
-          ariaLabel={t["settings.pdfDefaultZoom"]}
-          value={values.pdf_default_zoom}
-          min={10}
-          max={200}
-          step={10}
-          format={(v) => `${v}%`}
-          onChange={(v) => set("pdf_default_zoom", v)}
-        />
-      </SettingRow>
-    </>
   );
 }

@@ -1,3 +1,4 @@
+import { useWeekStart } from "../../lib/useWeekStart";
 import { menuGroups } from "../../lib/menuGroups";
 import { useDelayedLoading } from "../../lib/useTidePhase";
 import { useSplitMenu } from "../../lib/workspace/useSplitMenu";
@@ -73,6 +74,7 @@ export default function GrowthDiaryArchive({
   active, vaultPath, currentDate, version, tasks, marks, titles, onOpenDay, onRelocate, onTrash, onOpenTask,
 }: Props) {
   const { t, lang } = useT();
+  const weekStart = useWeekStart();
   const splitMenu = useSplitMenu();
   const showToast = useToast();
   const workspace = useWorkspace();
@@ -133,8 +135,8 @@ export default function GrowthDiaryArchive({
 
   // Dates and week boundaries are known before the year's ink arrives.
   const months = useMemo(
-    () => diaryMonths(year, archive?.entries ?? [], starred, today, lang === "zh" ? 1 : 0),
-    [year, archive, starred, today, lang],
+    () => diaryMonths(year, archive?.entries ?? [], starred, today, weekStart),
+    [year, archive, starred, today, weekStart],
   );
   const month = months[monthIndex];
   const tasksByDay = useMemo(() => month.written

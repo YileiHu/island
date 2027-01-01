@@ -258,9 +258,10 @@ export function parseMain(text = read(SOURCES.main)) {
 // Settings registry
 // ---------------------------------------------------------------------------
 
-function parseMeta(value) {
+function parseMeta(value, lists) {
   const kind = /kind:\s*"(\w+)"/.exec(value)?.[1] ?? "";
-  const optionsRaw = /options:\s*\[([^\]]*)\]/.exec(value)?.[1] ?? "";
+  const name = /options:\s*(\w+)/.exec(value)?.[1];
+  const optionsRaw = /options:\s*\[([^\]]*)\]/.exec(value)?.[1] ?? lists.get(name) ?? "";
   const options = [...optionsRaw.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
   const range = /range:\s*\{([^}]*)\}/.exec(value)?.[1] ?? "";
   const numbers = {};
@@ -275,7 +276,8 @@ export function parseSettings(text = read(SOURCES.settings)) {
   const defaultsBody = objectBodyAfter(text, "DEFAULT_SETTINGS");
   const metaBody = objectBodyAfter(text, "SETTING_META");
   const defaults = new Map(objectEntries(defaultsBody).map((e) => [e.key, e.value]));
-  const meta = new Map(objectEntries(metaBody).map((e) => [e.key, parseMeta(e.value)]));
+  const lists = new Map([...text.matchAll(/const (\w+)\s*=\s*\[([^\]]*)\]\s+as const/g)].map(m => [m[1], m[2]]));
+  const meta = new Map(objectEntries(metaBody).map((e) => [e.key, parseMeta(e.value, lists)]));
   return {
     defaults,
     meta,
@@ -532,7 +534,7 @@ export function generateSettings(data) {
     );
   }
   lines.push("");
-  lines.push("> `vault_paths`、`workspace_v2`、`last_coll_*`、`image_path_style`、`browser_path` 等运行键直接以 settings 行存取，不属于 `AppSettings` 注册表；见 `docs/architecture/data-model.md`。");
+  lines.push("> `vault_paths`、`workspace_v3`、`last_coll_*`、`ui_lang` 等运行键直接以 settings 行存取，不属于 `AppSettings` 注册表；见 `docs/architecture/data-model.md`。");
   lines.push("");
   return lines.join("\n");
 }

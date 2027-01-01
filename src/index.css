@@ -349,6 +349,20 @@ body {
   font-family: var(--font-display);
   letter-spacing: .035em;
 }
+/* Keep disabled arrows legible even with decoration off or system colours. */
+.toolbar-band [data-history] button:disabled { opacity: 1; }
+@media (forced-colors: none) {
+  .toolbar-band [data-history] button:enabled {
+    color: color-mix(in srgb, var(--accent-text) 75%, rgb(var(--c-primary)));
+  }
+  .toolbar-band [data-history] button:enabled:is(:hover, :focus-visible) {
+    color: var(--accent-text);
+    background-color: var(--accent-muted);
+  }
+  .toolbar-band [data-history] button:disabled {
+    color: color-mix(in srgb, rgb(var(--c-muted)) 55%, rgb(var(--c-faint)));
+  }
+}
 /* Only the ink changes on hover. The cut paper stays in place. */
 .toolbar-band [data-crumb]:is(:hover, :focus-visible) { color: var(--accent-text); }
 .toolbar-band [data-crumb="root"]:is(:hover, :focus-visible) { color: rgb(var(--c-primary)); }
@@ -496,15 +510,14 @@ body {
       box-shadow: inset 1px 1px var(--satin), inset 0 -1px var(--contact), -2px 0 4px var(--contact);
     }
 
-    /* Enamel keys pick up the same light as the history keys below.
-       The window keys share a single recessed rectangular socket. */
+    /* Metal rims belong to the title bar plate. */
     .app-header :is(nav, [data-title-actions]) button {
       border-radius: 50%;
       border-color: var(--aged);
+      box-shadow: var(--paper-edge), 0 1px var(--aged), 0 2px 3px var(--contact);
       color: rgb(var(--c-secondary));
       background: linear-gradient(var(--satin), transparent 48%, var(--stroke-subtle)) padding-box,
         var(--chrome-flat) padding-box;
-      box-shadow: var(--paper-edge), 0 1px var(--aged), 0 2px 3px var(--contact);
     }
     .app-header [data-title-actions] [data-global-search] {
       border-radius: var(--radius-control);
@@ -530,12 +543,14 @@ body {
       background-color: color-mix(in srgb, var(--chrome-flat) 84%, var(--metal));
       box-shadow: var(--paper-edge), 0 1px 1px var(--contact);
     }
-    .app-header :is(nav, [data-title-actions]) button:is(:hover, :focus-visible) {
+    .app-header :is(nav, [data-title-actions]) button:is(:hover, :focus-visible),
+    .toolbar-band [data-history] button:enabled:is(:hover, :focus-visible) {
       border-color: var(--accent);
       color: var(--accent-text);
       background-color: rgb(var(--c-elevated));
     }
-    .app-header :is(nav, [data-title-actions]) button:is(:active, [data-active]) {
+    .app-header :is(nav, [data-title-actions]) button:is(:active, [data-active]),
+    .toolbar-band [data-history] button:enabled:active {
       border-color: var(--accent);
       color: var(--accent-text);
       background-color: color-mix(in srgb, var(--chrome-flat) 84%, var(--accent));
@@ -547,7 +562,7 @@ body {
       background-color: color-mix(in srgb, var(--chrome-flat) 86%, rgb(var(--danger)));
     }
 
-    /* A pair of sprung keys in one recessed brass socket. */
+    /* The paper under the active tab continues across the toolbar. */
     .toolbar-band {
       background-image: var(--paper-light);
       box-shadow: inset 0 -1px var(--satin), 0 2px 4px -2px var(--contact);
@@ -558,33 +573,29 @@ body {
       box-shadow: 0 1px var(--contact), 0 2px 4px -2px var(--contact);
     }
     .toolbar-band [data-history] {
+      /* Let the toolbar's own light show through the shallow recess. */
       border-radius: 20px;
-      padding-inline: 2px;
-      background: var(--cover-light), var(--stroke-strong);
-      box-shadow: inset 0 1px 3px var(--contact), 0 1px light-dark(var(--satin), transparent), 0 0 0 1px var(--thread);
+      padding: 2px;
+      background-color: color-mix(in srgb, var(--inset-bg) 60%, transparent);
+      box-shadow: inset 0 1px 2px var(--contact), 0 1px var(--satin);
     }
     .toolbar-band [data-history] button {
-      /* Inset the key face without shrinking its 32px target. */
       border-radius: 50%;
-      border: 2px solid transparent;
-      background: var(--paper-light) padding-box, var(--chrome-flat) padding-box;
-      color: rgb(var(--c-primary));
-      box-shadow: var(--paper-edge), inset 0 0 0 1px var(--stroke-default);
+      border-color: color-mix(in srgb, var(--chrome-flat) 78%, rgb(var(--c-primary)));
+      /* Paint under the round border to avoid a hairline seam at fractional zoom. */
+      background:
+        radial-gradient(ellipse 84% 62% at 40% 0%, var(--satin), transparent),
+        linear-gradient(transparent 55%, rgb(var(--c-overlay) / calc(.12 * var(--grain)))),
+        color-mix(in srgb, var(--chrome-flat) 40%, rgb(var(--c-elevated)));
+      box-shadow: var(--paper-edge), 0 1px 1px var(--contact), var(--raised-shadow);
     }
     .toolbar-band [data-history] button:disabled {
-      background: var(--state-hover-subtle) padding-box;
-      box-shadow: none;
-      opacity: .46;
+      border-color: var(--stroke-subtle);
+      background: var(--paper-light), var(--chrome-flat);
+      box-shadow: inset 0 1px 2px var(--diffuse), 0 1px 1px var(--satin);
     }
-    .toolbar-band [data-history] button:enabled:hover {
-      color: var(--accent-text);
-      box-shadow: var(--paper-edge), inset 0 0 0 1px var(--accent-border);
-      background-color: rgb(var(--c-elevated));
-    }
-    .toolbar-band [data-history] button:enabled:active {
-      background-color: var(--accent-muted);
-      box-shadow: inset 0 2px 3px var(--contact);
-    }
+    .toolbar-band [data-history] button:focus-visible { outline-offset: -2px; }
+    .toolbar-band [data-history] button:enabled:active { translate: none; }
     /* Only the paper is cut to a point. Keep the focus ring rectangular. */
     .toolbar-band [data-crumb] {
       position: relative;

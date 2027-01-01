@@ -15,7 +15,7 @@ import useDiaryAdjacent from "../../lib/useDiaryAdjacent";
 import useDiaryNames from "../../lib/useDiaryNames";
 import type { DiaryAdjacentEntry } from "../../shared/models";
 import { relKey } from "../pdf/types";
-import Breadcrumbs, { type Breadcrumb } from "../Breadcrumbs";
+import { breadcrumbHeading } from "../Breadcrumbs";
 import Button from "../Button";
 import DiaryRenameModal from "../DiaryRenameModal";
 import { LoadingSurface, PendingContent } from "../TideLoader";
@@ -78,7 +78,7 @@ export default function DocumentPane({
     };
   }, [adjacent, closeDoc, diaryNote, lang, objectActions]);
 
-  // Breadcrumbs and history keep the document and any split mounted.
+  // Moving up, like following a breadcrumb, keeps the tab and split mounted.
   const visitParent = (restoreCollection: boolean) => {
     if (diaryTab) {
       objectActions.journal(diaryDate, true);
@@ -87,42 +87,39 @@ export default function DocumentPane({
     const parent = tabBehavior(tab).describe(state.diaryVaultPath);
     if (parent.module === "library") visitLibrary(parent.library, restoreCollection ? parent.itemPath : undefined);
   };
-
-
-  const parents: Breadcrumb[] = [];
   const vault = tab.kind === "note"
     ? vaults.find(item => normalizePath(item.path) === normalizePath(tab.vaultPath)) : undefined;
   const rootLabel = diaryTab ? t[GROWTH_VIEW_META.today.labelKey]
     : tab.kind === "pdf" ? t["library.pdfLibrary"]
     : tab.kind === "canvas" ? t["canvas.section"]
     : vault?.name || t["settings.catVaults"];
-  parents.push({ label: rootLabel, onClick: () => visitParent(false) });
+  const libraryRoot = { label: rootLabel, onClick: () => visitParent(false) };
   const root = tab.kind === "pdf" ? tab.repoPath : tab.vaultPath;
   const owner = diaryTab ? null : objectActions.files.owner(tab);
-  if (owner) parents.push({ label: owner.name, onClick: () => visitParent(true) });
-  const documentTitle = (current: string) => (
-    <Breadcrumbs
-      icon={diaryTab ? GROWTH_VIEW_META.today.icon : librarySourceIcon(tab.kind, vault?.icon)}
-      parents={parents}
-      current={dateParts ? [dateParts.label, diaryName].filter(Boolean).join(" · ") : current}
-      path={diaryTab ? undefined : tab.kind === "pdf" ? [root, tab.relPath].join("/") : tab.path}
-      renderCurrent={dateParts ? (width) => {
-        const compact = width < 300;
-        return (
-          <span className="tabular-nums">
-            {compact ? diaryDate : dateParts.day}
-            <span className="text-muted">{dateParts.separator}</span>
-            <span className="text-caption font-medium text-[var(--accent-text)]">{dateParts.weekday}</span>
-            {!compact && diaryName && (
-              <span className="text-body font-normal text-secondary">
-                <span className="mx-2 text-muted">·</span>{diaryName}
-              </span>
-            )}
-          </span>
-        );
-      } : undefined}
-    />
-  );
+  // Up can be pressed before a cross-vault membership lookup finishes.
+  // Resolve by file on arrival. Clicking the library name always opens All.
+  const parent = { label: owner?.name ?? rootLabel, onClick: () => visitParent(true) };
+  const documentTitle = (current: string) => breadcrumbHeading({
+    icon: diaryTab ? GROWTH_VIEW_META.today.icon : librarySourceIcon(tab.kind, vault?.icon),
+    parents: owner ? [libraryRoot, parent] : [libraryRoot],
+    current: dateParts ? [dateParts.label, diaryName].filter(Boolean).join(" · ") : current,
+    path: diaryTab ? undefined : tab.kind === "pdf" ? [root, tab.relPath].join("/") : tab.path,
+    renderCurrent: dateParts ? (width) => {
+      const compact = width < 300;
+      return (
+        <span className="tabular-nums">
+          {compact ? diaryDate : dateParts.day}
+          <span className="text-muted">{dateParts.separator}</span>
+          <span className="text-caption font-medium text-[var(--accent-text)]">{dateParts.weekday}</span>
+          {!compact && diaryName && (
+            <span className="text-body font-normal text-secondary">
+              <span className="mx-2 text-muted">·</span>{diaryName}
+            </span>
+          )}
+        </span>
+      );
+    } : undefined,
+  }, parent);
 
   const toggleSplit = () => {
     if (splitOpen) closeSplit();

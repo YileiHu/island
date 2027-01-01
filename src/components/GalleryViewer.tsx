@@ -1,3 +1,4 @@
+import { useSettings } from "../lib/settings";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
 import { useObjectActions } from "../lib/useObjectActions";
@@ -72,10 +73,11 @@ function mediaTitle(media?: Media | null) {
 export function GalleryViewer({ media, menuItems, index, total, jump: navigate, close, findNext }: GalleryProps) {
   const { t } = useT();
   const toast = useToast();
-  const [repeatOne, setRepeatOne] = useState(false);
+  const { values } = useSettings();
+  const [playback, setPlayback] = useState(values.media_playback);
   const [autoIndex, setAutoIndex] = useState<number>();
   const pending = useRef<AbortController | null>(null);
-  const preferences = useRef({ volume: 1, muted: false, rate: 1 });
+  const preferences = useRef({ volume: 1, muted: false, rate: Number(values.media_default_rate) });
   const jump = (position: number) => {
     pending.current?.abort();
     setAutoIndex(undefined);
@@ -98,7 +100,7 @@ export function GalleryViewer({ media, menuItems, index, total, jump: navigate, 
   const [hidden, setHidden] = useState(false);
   const [painted, setPainted] = useState<{ media: Media; index: number }>();
   const src = media && source(media);
-  useLayoutEffect(() => () => pending.current?.abort(), [src, repeatOne]);
+  useLayoutEffect(() => () => pending.current?.abort(), [src, playback]);
   const previous = painted && painted.index !== index && source(painted.media) !== src && media !== null ? painted : undefined;
   const switching = !!previous;
   const ready = useCallback(() => {
@@ -134,7 +136,7 @@ export function GalleryViewer({ media, menuItems, index, total, jump: navigate, 
             onStageReady={onStageReady} />
         ) : (
           <MediaPlayer {...entry} menuItems={menuItems} index={position} total={total} jump={jump} close={close} src={url}
-            repeatOne={repeatOne} setRepeatOne={setRepeatOne} preferences={preferences}
+            playback={playback} setPlayback={setPlayback} preferences={preferences}
             autoStart={autoIndex === position} advance={advance} onReplay={() => pending.current?.abort()}
             active={active} fullscreen={fullscreen} toggleFullscreen={toggleFullscreen}
             onStageReady={onStageReady} onHiddenChange={setHidden} />

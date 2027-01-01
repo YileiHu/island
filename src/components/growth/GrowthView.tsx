@@ -39,6 +39,7 @@ function GrowthToolbar({ view }: { view: keyof typeof GROWTH_VIEW_META }) {
     const current = view === "challenges" ? challengeActions : diaryEditorActions;
     return {
       title: <Breadcrumbs icon={ViewIcon} parents={[]} current={t[viewLabelKey]} />,
+      parent: view === "today" ? todayActions?.parent : current?.parent,
       subtitle: current?.subtitle,
       tabs: current?.tabs,
       controls: current?.controls,

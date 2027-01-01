@@ -57,7 +57,7 @@ const RESUME_WORKSPACE =
   new URLSearchParams(window.location.search).get("restore-workspace") === "1";
 
 const SEEN_CHANGELOG = "ui_seen_changelog";
-const latestVersion = changelog[0]?.version;
+const latestVersion = changelog.find(entry => !entry.archiveOnly)?.version;
 const tabPanes = {
   note: DocumentPane,
   pdf: DocumentPane,

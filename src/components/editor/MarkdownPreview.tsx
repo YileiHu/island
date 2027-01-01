@@ -178,6 +178,11 @@ export default function MarkdownPreview({ onMounted, content, assetContext, fold
     };
   }, [scrollRef, html, foldScope, outlineScroll, preparingEdit]);
 
+  useLayoutEffect(() => {
+    containerRef.current?.querySelectorAll<HTMLInputElement>("input.task-list-item-checkbox")
+      .forEach(box => { box.disabled = !values.read_task_toggle; });
+  }, [html, values.read_task_toggle]);
+
   useEffect(() => {
     const root = containerRef.current;
     if (!root) return;

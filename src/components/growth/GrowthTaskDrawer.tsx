@@ -43,6 +43,7 @@ interface Props {
   narrow: boolean;
   state: GrowthDrawerState;
   onStateChange: (next: GrowthDrawerState) => void;
+  onBack: () => void;
   result: ReturnType<typeof queryToday>;
   domains: GrowthDomain[];
   capabilities: GrowthCapability[];
@@ -106,7 +107,7 @@ function TaskPane({ visible, children }: { visible: boolean; children: ReactNode
 }
 
 export default function GrowthTaskDrawer({
-  id, active, taskStatus, layout, narrow, state, onStateChange, result, domains, capabilities,
+  id, active, taskStatus, layout, narrow, state, onStateChange, onBack, result, domains, capabilities,
   capabilityColors, onOpenTask, onNewTask, onDeleteTask, onTaskToggled, onChanged,
 }: Props) {
   const { t } = useT();
@@ -131,7 +132,6 @@ export default function GrowthTaskDrawer({
   const travel = narrow ? 0 : Math.max(0, fullWidth - peekWidth);
   const wing = calendar ? travel : INDEX_SPAN;
   const fold = displayExpanded ? 0 : travel;
-  const back = expanded && !narrow ? "peek" : "collapsed";
 
   const selectView = useCallback((next: DrawerViewMode) => {
     setView(next);
@@ -166,14 +166,14 @@ export default function GrowthTaskDrawer({
   const parked = closed && !exiting;
   const toggleView = useCallback((next: DrawerViewMode) => {
     if (expanded && next === (pendingView ?? view)) {
-      onStateChange(back);
+      onBack();
       return;
     }
     if (next === view) setPendingView(null); // Pull the original tab back out.
     else if (expanded && !prefersReducedMotion()) setPendingView(next);
     else selectView(next);
     onStateChange("expanded");
-  }, [view, pendingView, expanded, back, onStateChange, selectView]);
+  }, [view, pendingView, expanded, onBack, onStateChange, selectView]);
 
   const focusView = useCallback(() => {
     const selected = header.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
@@ -204,12 +204,12 @@ export default function GrowthTaskDrawer({
       if (!switching && (target.matches("input, textarea, select") || target.isContentEditable)) {
         focusView();
       } else {
-        onStateChange(back);
+        onBack();
       }
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [active, closed, back, onStateChange, focusView, switching]);
+  }, [active, closed, onBack, focusView, switching]);
 
   const reschedule = useCallback(async (
     task: GrowthTask,
@@ -254,7 +254,7 @@ export default function GrowthTaskDrawer({
         aria-hidden
         inert={!expanded}
         data-tooltip={expanded ? t["growth.tasks.drawerBackToDiary"] : undefined}
-        onClick={() => onStateChange(back)}
+        onClick={onBack}
         className={`${styles.shade} absolute inset-0 z-10 bg-overlay/20 ${expanded ? "cursor-pointer" : "pointer-events-none opacity-0"}`}
       />
       <aside

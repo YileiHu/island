@@ -31,7 +31,7 @@ export default function GeneralSection() {
       <SectionHeader title={t["settings.general"]} description={t["settings.generalDesc"]} />
 
       <div className="space-y-3">
-        <SettingRow label={t["settings.language"]} description={t["settings.languageDesc"]}>
+        <SettingRow anchor="ui_lang" label={t["settings.language"]} description={t["settings.languageDesc"]}>
           <Select
             value={lang}
             options={langOptions.map((o) => ({ value: o.value, label: o.label }))}
@@ -39,7 +39,7 @@ export default function GeneralSection() {
           />
         </SettingRow>
 
-        <SettingRow label={t["settings.restoreTabs"]} description={t["settings.restoreTabsDesc"]}>
+        <SettingRow anchor="restore_note_tabs" label={t["settings.restoreTabs"]} description={t["settings.restoreTabsDesc"]}>
           <Toggle ariaLabel={t["settings.restoreTabs"]} checked={values.restore_note_tabs} onChange={(v) => set("restore_note_tabs", v)} />
         </SettingRow>
       </div>
@@ -51,7 +51,7 @@ export default function GeneralSection() {
         />
 
         <div className="space-y-3">
-          <SettingRow
+          <SettingRow anchor="close_behavior"
             label={t["settings.closeBehavior"]}
             description={t["settings.closeBehaviorDesc"]}
           >
@@ -65,7 +65,7 @@ export default function GeneralSection() {
             />
           </SettingRow>
 
-          <SettingRow label={t["settings.autoLaunch"]} description={t["settings.autoLaunchDesc"]}>
+          <SettingRow anchor="auto_launch" label={t["settings.autoLaunch"]} description={t["settings.autoLaunchDesc"]}>
             <Toggle
               ariaLabel={t["settings.autoLaunch"]}
               checked={values.auto_launch}
@@ -80,7 +80,7 @@ export default function GeneralSection() {
             <p className="text-caption text-tertiary">{t["settings.autoLaunchDevHint"]}</p>
           )}
 
-          <SettingRow
+          <SettingRow anchor="auto_launch_hidden"
             label={t["settings.autoLaunchHidden"]}
             description={t["settings.autoLaunchHiddenDesc"]}
           >

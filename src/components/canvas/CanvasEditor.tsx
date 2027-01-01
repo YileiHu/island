@@ -60,7 +60,7 @@ import PresetBar from "./PresetBar";
 import RenameModal, { RenameButton } from "../RenameModal";
 import ConfirmDialog from "../ConfirmDialog";
 import { useContextMenu } from "../../lib/useContextMenu";
-import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
+import { useToolbarContribution, type ToolbarContribution, type ToolbarHeading } from "../toolbar/ToolbarProvider";
 import { buildColorMenuItem } from "../ColorPicker";
 import type { MenuItem } from "../ContextMenu";
 import Button from "../Button";
@@ -156,7 +156,7 @@ interface Props {
   toolbarScope: string;
   splitOpen: boolean;
   onToggleSplit: () => void;
-  toolbarTitle: React.ReactNode;
+  toolbarTitle: ToolbarHeading;
   onClose: () => void;
   onRenamed: (path: string, title: string) => void;
 }
@@ -1409,9 +1409,10 @@ export default function CanvasEditor({
   ]);
 
   const toolbar = useMemo<ToolbarContribution>(() => ({
+    parent: toolbarTitle.parent,
     title: (
       <>
-        {toolbarTitle}
+        {toolbarTitle.title}
         {status === "ready" && <RenameButton onClick={() => setRenaming(true)} />}
       </>
     ),

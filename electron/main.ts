@@ -1317,7 +1317,7 @@ async function createNoteFile(
   }
   requireStorage().relative(filePath);
   const finalTitle = counter > 1 ? `${safeName} ${counter - 1}` : safeName;
-  const content = `# ${finalTitle}\n\n`;
+  const content = readAppSetting("note_insert_title") ? `# ${finalTitle}\n\n` : "";
   recordWrite(filePath,"create",()=>fs.writeFileSync(filePath, content, { flag: "wx", flush: true }),filePath,content);
   trackLinkedFile(vaultPath, filePath);
   return indexedNote(filePath);
@@ -1396,7 +1396,8 @@ const mobileSync = new MobileSyncServer({
     requireStorage();
     const { open, completed } = getGrowthTasks(50);
     const project = (items: typeof open) => items.map(mobileTaskSnapshot);
-    const grouped = bucketGrowthTasks(open);
+    // The Android client groups and labels its own seven-day window.
+    const grouped = bucketGrowthTasks(open, dateKey(new Date()), 7);
     return {
       taskEditing: true,
       taskScheduling: true,
@@ -2255,8 +2256,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   });
 
   // Settings
-  const publicKeys = new Set<string>([...SETTING_KEYS,"ui_lang","browser_path","vault_paths",
-    "workspace_v3","image_path_style","default_notes_dir"]);
+  const publicKeys = new Set<string>([...SETTING_KEYS,"ui_lang","vault_paths","workspace_v3"]);
   function checkSettingKey(key:string) {
     if (typeof key!=="string") throw Error("INVALID_SETTING");
     if (publicKeys.has(key) || key==="last_pdf_coll_PDFs") return;
@@ -2297,10 +2297,11 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       if (lib && (!["note","pdf","canvas","gallery"].includes(lib.kind) ||
         (lib.kind==="note" && lib.id!=="" && !catalog.layout().some(r=>r.kind==="note" && r.id===lib.id)) ||
         lib.vaultPath!==undefined || lib.repoPath!==undefined)) throw Error("INVALID_LIBRARY");
-    } else if (key==="default_notes_dir" && value) {
+    }
+    // Registered path preferences still require main-process path validation.
+    if (key==="default_notes_dir" && value) {
       requireStorage().resolve("Notes/"+value.replace(/\\/g,"/"));
-    } else if ((key==="image_path_style" && !["note","vault","name"].includes(value)) ||
-      (key==="ui_lang" && !["zh","en"].includes(value)) ||
+    } else if ((key==="ui_lang" && !["zh","en"].includes(value)) ||
       (key==="browser_path" && value && !path.isAbsolute(value)) ||
       (key.startsWith("last_") && value && !/^[a-f0-9-]{36}$/i.test(value))) throw Error("INVALID_SETTING_VALUE");
     if (key !== "vault_paths") setSetting(key,value);

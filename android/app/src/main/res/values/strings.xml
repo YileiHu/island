@@ -23,7 +23,7 @@
     <string name="invitation">Paste invitation</string>
     <string name="pair">Pair</string>
     <string name="pair_pc">Pair a PC</string>
-    <string name="pair_help">In Island on your PC, open Settings → Integrations → Android sync.</string>
+    <string name="pair_help">In Island on your PC, open Settings → Sync &amp; integrations → Android sync.</string>
     <string name="desktop_address">PC IP address</string>
     <string name="save">Save</string>
     <string name="operation_failed">Could not finish the operation. Check the input or connection and try again.</string>

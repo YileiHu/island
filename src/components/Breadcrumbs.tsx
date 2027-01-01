@@ -18,6 +18,11 @@ interface Props {
   renderCurrent?: (width: number) => ReactNode;
 }
 
+/** Keep the nearest parent available even when the middle of the path folds. */
+export function breadcrumbHeading(props: Props, parent = props.parents[props.parents.length - 1]) {
+  return { title: <Breadcrumbs {...props} />, parent };
+}
+
 export default function Breadcrumbs({ parents, current, path, icon: Icon, renderCurrent }: Props) {
   const { t } = useT();
   const ref = useRef<HTMLHeadingElement>(null);

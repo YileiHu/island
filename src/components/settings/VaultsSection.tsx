@@ -3,7 +3,6 @@ import { DataDirectoryRow, StorageOverview, useStorageUsage } from "./StorageOve
 import { useGallerySettings } from "./GallerySettings";
 import LibraryVerification from "./LibraryVerification";
 import { PdfSectionSettings } from "./PdfSection";
-import DiarySection from "./DiarySection";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 import {
@@ -21,7 +20,6 @@ import { useToast } from "../../lib/toast";
 import { persistVaultEntries, readVaultEntriesCache, writeVaultEntriesCache } from "../../lib/vaults";
 import { CollectionIcon, DEFAULT_VAULT_ICON, findCollectionIcon } from "../../lib/collectionIcons";
 import { useVaultIconPicker } from "../../lib/useIconPicker";
-import Badge from "../Badge";
 import Button from "../Button";
 import SectionAddButton from "../SectionAddButton";
 import ConfirmDialog from "../ConfirmDialog";
@@ -34,7 +32,7 @@ import { SkeletonRows } from "../Skeleton";
 import SortableList from "../SortableList";
 import { type VaultEntry } from "../../types";
 import { LocationPath } from "../LocationPath";
-import { SectionHeader, Select, SettingRow, TextField } from "./controls";
+import { SectionHeader, SettingRow } from "./controls";
 import AttachmentCleanupModal from "./AttachmentCleanupModal";
 import type { AttachmentTrashResult } from "../../shared/models";
 
@@ -42,11 +40,6 @@ interface Props {
   visible: boolean;
   onSaved: () => void;
 }
-
-
-// Same reason as the vault list cache: this page unmounts on category
-// switches, and these two keys are outside the settings registry.
-let extrasCache: { defaultNotesDir: string; imagePathStyle: string } | null = null;
 
 function parseVaults(raw: string | null): VaultEntry[] {
   if (!raw) return [];
@@ -74,8 +67,6 @@ export default function VaultsSection({ onSaved, visible }: Props) {
   const [draftName, setDraftName] = useState("");
   const [draftIcon, setDraftIcon] = useState<string | undefined>();
   const draftIconPreset = findCollectionIcon(draftIcon, DEFAULT_VAULT_ICON);
-  const [defaultNotesDir, setDefaultNotesDir] = useState(() => extrasCache?.defaultNotesDir ?? "");
-  const [imagePathStyle, setImagePathStyle] = useState(() => extrasCache?.imagePathStyle ?? "note");
   const [cleanupOpen, setCleanupOpen] = useState(false);
 
   // Every list write also refreshes the shared cache so a remount paints the
@@ -91,12 +82,6 @@ export default function VaultsSection({ onSaved, visible }: Props) {
       const rawVaults = await window.desktop.getSetting("vault_paths");
       if (cancelled) return;
       setVaults(parseVaults(rawVaults));
-      const notesDir = (await window.desktop.getSetting("default_notes_dir")) ?? "";
-      const style = (await window.desktop.getSetting("image_path_style")) || "note";
-      if (cancelled) return;
-      extrasCache = { defaultNotesDir: notesDir, imagePathStyle: style };
-      setDefaultNotesDir(notesDir);
-      setImagePathStyle(style);
     })()
       .catch(() => { /* keep the cached values; the next mount retries */ })
       .finally(() => { if (!cancelled) setLoaded(true); });
@@ -178,23 +163,6 @@ export default function VaultsSection({ onSaved, visible }: Props) {
     }
   };
 
-  const saveRaw = async (key: string, value: string) => {
-    await window.desktop.setSetting(key, value);
-    onSaved();
-  };
-
-  const commitDefaultNotesDir = (value: string) => {
-    setDefaultNotesDir(value);
-    extrasCache = { defaultNotesDir: value, imagePathStyle };
-    void saveRaw("default_notes_dir", value);
-  };
-
-  const commitImagePathStyle = (value: string) => {
-    setImagePathStyle(value);
-    extrasCache = { defaultNotesDir, imagePathStyle: value };
-    void saveRaw("image_path_style", value);
-  };
-
   const handleAttachmentsTrashed = (result: AttachmentTrashResult) => {
     if (result.trashed) void meter.refresh();
     if (result.trashed === 0 && result.failed === 0) {
@@ -220,12 +188,12 @@ export default function VaultsSection({ onSaved, visible }: Props) {
 
   return (
     <section>
-      <section id="settings-gallery" className="scroll-mt-8 space-y-1">
+      <section className="space-y-1">
         <SectionHeader title={t["storage.locations"]} description={t["storage.desc"]} />
-        <DataDirectoryRow />
-        {visible && gallery.location}
+        <div id="settings-root"><DataDirectoryRow /></div>
+        <div id="settings-gallery" className="scroll-mt-8">{visible && gallery.location}</div>
       </section>
-      <div className="mt-10"><StorageOverview {...meter} /></div>
+      <div id="settings-usage" className="mt-10"><StorageOverview {...meter} /></div>
       <div id="settings-notes" className="mt-10 scroll-mt-8 space-y-3">
         <SectionHeader title={t["storage.notes"]} count={loaded ? vaults.length : undefined}
           actions={<SectionAddButton label={t["storage.new"]} onClick={openNewVault} />} />
@@ -291,36 +259,10 @@ export default function VaultsSection({ onSaved, visible }: Props) {
               />
           )
         )}
-        <div className="space-y-2 pt-3">
-          <SettingRow
-            label={<span className="flex flex-wrap items-center gap-2">
-              {t["settings.defaultNotesDir"]}
-              <Badge variant="outline">{t["storage.relativeBadge"]}</Badge>
-            </span>}
-            description={t["settings.defaultNotesDirDesc"]}
-          >
-            <div className="w-56 max-w-full">
-              <TextField mono ariaLabel={t["settings.defaultNotesDir"]} value={defaultNotesDir} onCommit={commitDefaultNotesDir}
-                placeholder={t["settings.defaultNotesDirPlaceholder"]} />
-            </div>
-          </SettingRow>
-          <SettingRow label={t["settings.imagePathStyle"]} description={t["settings.imagePathStyleDesc"]}>
-            <Select
-              value={imagePathStyle}
-              options={[
-                { value: "note", label: t["settings.imagePathStyleNote"] },
-                { value: "vault", label: t["settings.imagePathStyleVault"] },
-                { value: "name", label: t["settings.imagePathStyleName"] },
-              ]}
-              onChange={commitImagePathStyle}
-            />
-          </SettingRow>
-        </div>
       </div>
 
       <PdfSectionSettings />
 
-      <div id="settings-diary" className="mt-10 scroll-mt-8"><DiarySection onSaved={onSaved} /></div>
       {vaultIcons.picker}
 
       {newVaultModal}
@@ -367,7 +309,7 @@ export default function VaultsSection({ onSaved, visible }: Props) {
 
       <div className="mt-10 space-y-3">
         <SectionHeader title={t["storage.maintenance"]} />
-        <SettingRow label={t["storage.attachmentsTitle"]} description={meter.usage
+        <SettingRow anchor="attachments" label={t["storage.attachmentsTitle"]} description={meter.usage
           ? t["storage.attachmentSize"].replace("{size}", formatFileSize(meter.usage.attachmentBytes)) : t["root.cleanupHint"]}>
           <Button variant="soft" size="sm" onClick={() => setCleanupOpen(true)}>{t["root.cleanup"]}</Button>
         </SettingRow>

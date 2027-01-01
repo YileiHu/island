@@ -11,7 +11,11 @@ interface Props {
   parent?: Breadcrumb;
 }
 
-export default function LibraryTitle({ kind, title, count, parent }: Props) {
+export default function libraryHeading(props: Props) {
+  return { title: <LibraryTitle {...props} />, parent: props.parent };
+}
+
+function LibraryTitle({ kind, title, count, parent }: Props) {
   const { vaults, note } = useLibraryData();
   const vault = kind === "note" ? vaults.find(item => normalizePath(item.path) === normalizePath(note.vaultPath)) : undefined;
   return (

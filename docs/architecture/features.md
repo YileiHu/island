@@ -2,8 +2,8 @@
 
 本文件按功能域回答「从哪里进、主流程怎么走、哪些不变量不能破、改这里要动哪些文件、怎么验收」。路径均为仓库内真实文件；行为细节以源码为准，标「见源码」处表示本文未给出结论。
 
-**速览**：资料库（笔记 / PDF / 白板 / 媒体）→ 任务 → 设置 → 变更日志，按任务只读对应小节。
-**目录**：资料库-笔记 · PDF · 白板库 · 任务 · 养成 · 设置 · 变更日志 / 启动屏 · 跨域不变量 · 验证
+**速览**：资料库（笔记 / PDF / 白板 / 媒体）→ 任务 → 设置 → 更新记录，按任务只读对应小节。
+**目录**：资料库-笔记 · PDF · 白板库 · 任务 · 养成 · 设置 · 更新记录 / 启动屏 · 跨域不变量 · 验证
 
 ## 1. 资料库-笔记
 
@@ -14,7 +14,7 @@
 **入口**
 - `src/components/library/LibraryView.tsx` 按 `workspace.library.kind`（`note` / `pdf` / `canvas` / `gallery`）渲染内容区。`AppSidebar` 直接挂载 `LibrarySidebar`，两列共用 `LibraryDragScope`。
 - 四库共用 `Desk.module.css` 的材质变量。仅笔记挂 `desk`。PDF 胡桃木、白板制图垫与媒体暗房由 `LibraryRoom.module.css` 在滚动区外各绘制一次。层板和相纸边框不参与虚拟尺寸计算。收藏集拖动笔记时保留空的未分组落点，松开后隐藏。
-- 全部笔记与收藏集共用 `NoteIndex` 考察簿。封面和海图固定，正文切换，分组折叠保留原编号。异常行保留序号与原因，点击看详情，隔断连续选区，排除在拖动与全选之外。
+- 全部笔记与收藏集共用 `NoteIndex` 考察簿。封面和海图固定，正文切换，分组折叠保留原编号。全部页组内按 `note_default_sort` 排序，收藏集保留手排。异常行保留序号与原因，点击看详情，隔断连续选区，排除在拖动与全选之外。
 - `src/components/library/LibraryDataProvider.tsx`：一次装配 `useNoteLibrary`、`usePdfDocuments`、`usePdfCollections`、`useCanvasLibrary`、`useCanvasGroups`，组件用 `useLibraryData()` 取。
 - 笔记内容 `NoteLibraryContent`；收藏集状态 `src/components/useCollections.ts`；收藏集详情与分组拖拽 `src/components/CollectionDetail.tsx`；共享类型 `src/components/collectionTypes.ts`。
 
@@ -82,7 +82,7 @@
 
 ## 3. 白板库（资料库侧）
 
-白板库按收藏集/分组展示；跨库卡片只显收藏集徽章（PDF 同，无 `origin` 文本）。工具栏提供排序（标题 / 修改时间 / 添加时间，自然方向，按收藏集记忆）；筛选时禁拖，分组整块接收拖放。详见 [白板](canvas.md)。
+白板库按收藏集/分组展示；跨库卡片只显收藏集徽章（PDF 同，无 `origin` 文本）。工具栏提供排序（标题 / 修改时间 / 添加时间，按收藏集记忆，回落 `canvas_default_sort`）；筛选时禁拖，分组整块接收拖放。详见 [白板](canvas.md)。
 
 ## 文件属性
 
@@ -124,8 +124,8 @@ GalleryGrid 每页最多 120 项。galleryLayout 计算网格、等高和列表�
 - 托盘「新建任务」唤起主窗口，打开已有的任务表单。
 
 **主流程**
-1. 快速输入框调用 `addGrowthTask`，起始和截止默认为今天或月历选中日。保存后通过 `onChanged` 刷新列表。
-2. 分组：`src/lib/taskDates.ts` 的 `bucketGrowthTasks` 按本地日期分为 逾期 / 今天 / 未来 7 天 / 更晚 / 未安排；区间内任务只出现一次，`逾期` 只看截止。
+1. 快速输入框调用 `addGrowthTask`，日期默认今天，可选明天或未安排，月历选中日优先。保存后通过 `onChanged` 刷新列表。
+2. 分组：`src/lib/taskDates.ts` 的 `bucketGrowthTasks` 按本地日期分为 逾期 / 今天 / 近期（默认 7 天） / 更晚 / 未安排；区间内任务只出现一次，`逾期` 只看截止。
 3. 完成：`completeGrowthTask` 写 `completed_at`，任务离开未完成分组、进入清单「已完成」，单项完成提示支持撤销。
 4. 能力关联：任务可选关联一个能力（`growth_tasks.capability_id`，删除能力时 `SET NULL`）；能力详情「相关任务」按能力过滤，新建任务可直接预填能力。
 5. 页面布局：应用默认落在「手帐」。任务抽屉与日记共用书案，月历显示已写和未写日期，点空白日补写。能力测绘图并入[赛季公告板](growth.md)。
@@ -158,19 +158,17 @@ GalleryGrid 每页最多 120 项。galleryLayout 计算网格、等高和列表�
 
 ## 6. 设置
 
-**入口**
-- `src/components/Settings.tsx` 通过 [IndexedPage](renderer.md#工作区) 显示分类，记忆在 localStorage `ui_settings_category`。从顶栏打开唯一的设置标签。定向跳转在 `makeSystemTab("settings")` 上附带 `settingsTarget`（分类和可选锚点），例如日记空态直达 `settings-diary`。
-- 分区实现都在 `src/components/settings/`，统一用 `controls.tsx` 的 `SettingRow` / `SettingBlock` / `Toggle` / `Select` / `NumberInput` / `Slider` / `SectionHeader`。
+**入口与分区**
+- `Settings.tsx` 使用 [IndexedPage](renderer.md#工作区)。应用组含通用、外观、快捷键。功能偏好含笔记与编辑、资料库与搜索、阅读与播放、手帐与任务。数据与连接含数据管理、同步与集成。保留 `ui_settings_category` 旧键值。
+- `src/lib/settingsNavigation.ts` 定义分组、行锚点和分区重置范围。设置搜索与全局 `>` 命令共用 `searchSettings`。`makeSystemTab("settings")` 携带 `settingsTarget`，复用单例页签，定位并短暂高亮。旧 `settings-diary` 跳转到手帐与任务。
 
 **主流程**
-1. 启动：`src/lib/settings.tsx` 的 `SettingsProvider` 用一次 `getAllSettings` 批量加载，再按 `decodeSetting` 得到类型化值；业务组件读 `useSettings().values`。
-2. 改动：`set(key, value)` → `normalizeSetting` + `serializeSetting` → `setSetting` → 派发 `settings-saved`（`Settings.tsx` 顶栏闪「已保存」2 秒）。
-3. 恢复默认设置入口位于「通用」底部。确认后 `reset()` 把 `SETTING_KEYS` 全部写回 `DEFAULT_SETTINGS`，`Settings.tsx` 另外把主题恢复 `graphite`/深色、语言恢复中文。
-4. 语言：`useT().setLang`，存 localStorage `ui_lang`（`src/i18n/index.tsx`），**不在**设置注册表里。
-5. 窗口与启动（通用分区）：`close_behavior`（`quit` 退出 / `tray` 最小化到托盘）、`auto_launch`、`auto_launch_hidden`；行为都在主进程（见 [主进程](main-process.md) 的「托盘、关闭行为与开机启动」）。设置页用 `app:get-launch-state` 提示「开发模式不写启动项」「平台不支持」。
-6. 数据管理沿用 `vaults` 和 `settings-diary`。依次展示数据目录及整根备份说明、空间分布、[外置媒体库](main-process.md#外置媒体库)、笔记库和存储偏好（含 PDF 与日记）。媒体库单独登记，重置设置不清除授权。媒体库区块仅管理位置、连接和备份说明；数据维护两行（附件与封面、资料库完整性核验）分别打开操作弹窗。更换媒体库先校验目标，断开需确认。收藏集在资料库侧栏管理。附件是主目录总量的子集。移出笔记库只取消登记。编辑显示名和图标不改目录名。
-7. DiarySection 显示固定日记根，支持设密、解锁、修改密码和打开文件夹。
-8. 附件统计与清理预览复用 AttachmentCleanupModal 和 attachmentGc。AttachmentService 统计笔记、白板、作品、赛季和 PDF 封面，排除日记。跨库、白板及养成记录中的文件名保护同名图片。仅列出距上次修改超过 5 分钟的候选笔记图片，重复内容不合并。用户确认后执行前重扫并比对文件身份和摘要，草稿或扫描异常阻止回收。
+1. `SettingsProvider` 批量加载并解码。`set` 立即更新，写入成功派发 `settings-saved`，失败按键回滚并提示。语言 `ui_lang` 由 `useT` 存储并做首屏镜像。
+2. 各偏好页确认后只重置对应键。通用页另有全局重置。全局与通用恢复中文。全局保留白板卡片预设、文件、仓库登记、收藏集、日记凭据、设备配对及窗口位置。数据管理只有操作，无分区重置。
+3. [窗口与启动](main-process.md#托盘关闭行为与开机启动)区分开发与安装版。同步与集成仅影响本机。数据管理沿用 `vaults`，负责目录、空间分布、[媒体库](main-process.md#外置媒体库)、笔记库、PDF 重扫与维护。移出笔记库只取消登记，更换媒体库须先校验，断开需确认。
+4. 笔记与编辑含新建标题、排版、配色、斜杠菜单和阅读态任务勾选。PDF 仅在本次会话无文档记录时应用默认缩放和布局。媒体速度及结束行为在查看器打开时初始化，临时调整不回写。
+5. `DiarySection` 负责日记设密、解锁、改密与打开文件夹。桌面端任务分组与筛选共用近期天数，安卓同步保留七天口径。
+6. 附件统计与清理预览复用 AttachmentCleanupModal 和 attachmentGc。AttachmentService 统计笔记、白板、作品、赛季和 PDF 封面，排除日记。跨库、白板及养成记录中的文件名保护同名图片。仅列出距上次修改超过 5 分钟的候选笔记图片，重复内容不合并。用户确认后执行前重扫并比对文件身份和摘要，草稿或扫描异常阻止回收。
 
 **不变量**
 - 附件清理只进回收站、不永久删除；锁定库、有笔记读不出来、未过 5 分钟宽限期的文件整体跳过（宁可漏删）。
@@ -178,39 +176,39 @@ GalleryGrid 每页最多 120 项。galleryLayout 计算网格、等高和列表�
 - 日记根由主进程提供，通用设置不可写。
 - 存储是字符串；`json` 类型应提供规范化函数（`JSON_NORMALIZERS`，参考 `shortcuts`、`canvas_presets`），否则原样透传。
 - 设置页不手写行布局；视觉与控件约定见 [ui-kit](../guides/ui-kit.md)，逐项键值清单见 [settings](../reference/settings.md)。
-- 语言（`ui_lang`）不在注册表，别在分区里伪造；主题 `theme` 已注册为设置项（enum，options 来自 `THEME_IDS`），外观页依次展示主题配色、视觉效果、笔记排版和阅读配色。主题共用 `ThemeOptions`，背景装饰三档见[主题作者模型](../design/theme-authoring.md)。
+- 外观页的主题共用 `ThemeOptions`，背景装饰三档见[主题作者模型](../design/theme-authoring.md)。
 
 **常见改动点**
-- 新增分区 → `src/lib/settingsNavigation.ts` 的 `SettingsCategory` / `SETTINGS_CATEGORIES` + `Settings.tsx` 的 `categories`（图标/文案）+ 新 `<X>Section.tsx`。
+- 新增分区或搜索锚点见[配方](../guides/recipes.md#8-新增设置分区)。
 - 新增设置项后跑 `npm run docs` 重新生成参考，否则 `docs:check` 报 stale。
 
 **验证**
-- 任一项改动重启后保留、顶栏出现「已保存」；越界输入被夹回合法区间；重置后全部回默认且语言/主题也回默认。
+- 任一项改动重启后保留、顶栏出现「已保存」；越界输入被夹回合法区间；核对分区重置和全局重置的保护范围。
 - 关闭行为：`quit` 关窗退出；`tray` 关窗后托盘仍在、点图标/快捷键能回到应用；开发模式的开机启动提示正确。
 - 工作区恢复：冷启动固定养成-手帐（标签保留、无激活文档）；关到托盘再打开保持当前页面/分屏；`--hidden` 启动后从托盘打开恢复上次现场。
 - 快捷键：「呼出主界面」在任何应用/仅托盘驻留时都能把主窗口带到前台；与其他快捷键冲突时录制器报冲突；被其他程序占用时显示注册失败提示；修改后无需重启即重新注册。
 
-## 7. 变更日志 / 启动屏
+## 7. 更新记录 / 启动屏
 
 **入口**
-- `src/components/ChangelogView.tsx`：顶栏设置按钮旁的公告按钮打开唯一的系统标签，数据来自 `src/data/changelog.ts`。
+- 顶栏历史图标打开唯一的更新记录标签。`src/components/ChangelogView.tsx` 在书案纸页上显示时间线，日期与版本共用一条阶梯。
 - `src/components/SplashScreen.tsx`：Vite 预渲染返航海图。工作区就绪后由 `dismissSplash` 淡出，关闭动效时立即移除。
 
 **主流程**
-1. changelog 每条含 `version/date/summary`，细节二选一：`highlights`（图标 + `palette` 卡片）或 `changes`（平铺列表）；最新版本在最前，首次挂载默认全部折叠，离开再回来保留滚动位置和展开状态。
-2. 公告按主次版本分组，补丁倒序显示。目录与窄窗选择器共用系列选择，切换回页顶。各版亮点按版本和条目独立展开。
+1. `src/lib/changelog.ts` 按发布顺序检索全量记录，再按日期分组展示。工具栏可选月份、里程碑，搜索支持版本前缀和空格分隔的关键词。词可分布在同版不同细节中，命中折叠内容时显示原文摘录。
+2. 默认显示最近六版，按需追加。切换筛选回页顶，每版可独立展开。切走保留筛选、展开和阅读位置。
 3. 首屏只依赖启动色板和内联纹理。入口模块或挂载前的异步初始化失败时，`#startup` 停止动画并显示对应语言的失败提示。挂载后的渲染错误由 `ErrorBoundary` 接管。
 
 **不变量**
 - `changelog[0].version` 必须等于 `package.json` 的 `version`，版本号严格降序、不可重复；违反会被 `npm run verify` 拒绝。
-- `highlights[].palette` 只能是 `TagColorKey`；文案是中文硬编码字符串（历史记录，不进 i18n）。
+- 历史正文保持发布时的语言，界面文案走 i18n。仅归档的内部改动不触发未读点。
 
 **常见改动点**
-- 发版：加一条 entry（`summary` 必填，大功能用 `highlights`），同步 `package.json` 版本号。
-- 公告写法：按重点组织，一个重点只占一张卡片（同一主题不拆成多张，如统一对象体系与其引用、关系合为一张）；其余细节与兼容说明放 `changes`。
+- 发版在 `src/data/changelog.ts` 顶部写 `version`、`date`、`summary`。小改写一句，多项改动用短句数组。补充背景写 `description`，分主题细节写 `highlights`，其余写 `changes`，均可省略。
+- 重要转折标 `milestone: true`。纯内部调整可标 `archiveOnly: true`，默认时间线跳过，仍能按月份或搜索找回。
 
 **验证**
-- `npm run verify` 通过；打开变更日志能看到新版本并展开；工具栏可切换版本，切走再回来保留阅读位置；冷启动看到 splash 且在数据就绪后消失。
+- 搜索「表格」、`v4.3` 和正文深处的关键词，跨月追加，展开多版后切换标签再回来。检查冷启动画面在工作区就绪后消失。
 
 ## 跨域不变量
 
@@ -231,16 +229,16 @@ GalleryGrid 每页最多 120 项。galleryLayout 计算网格、等高和列表�
 npm run verify   # = npm run lint（tsc --noEmit）+ npm run docs:check
 ```
 
-`docs:check` 覆盖：生成文档是否过期、IPC 通道与 preload 双向对齐、`window.desktop.*` 调用存在、Markdown 断链与反引号路径、i18n 键与占位符、变更日志版本顺序、文档行数上限。只改源码时 `npm run lint` 足够；动到功能域文档就跑完整 `verify`。
+`docs:check` 覆盖：生成文档是否过期、IPC 通道与 preload 双向对齐、`window.desktop.*` 调用存在、Markdown 断链与反引号路径、i18n 键与占位符、更新记录版本顺序、文档行数上限。只改源码时 `npm run lint` 足够；动到功能域文档就跑完整 `verify`。
 
 手测清单（UI 一律人工验收，不做自动化）：
 
 - **笔记库**：两个 vault 来回切无残留；外部增删笔记自动更新；拖拽入收藏集/跨组移动；批量回收站；搜索标题与正文都命中。
 - **PDF**：换库根、外部增删、封面重建、大文件翻页、失效成员确认、删除到回收站。
 - **白板**：新建/改名/删除、分组增删与拖拽、切库后分组保持、打开标签标题同步。
-- **任务**：记录后不整理可直接设日期/完成；逾期/今天/未来 7 天/更晚/未安排分组正确；完成进已完成并可撤销；可关联能力。
+- **任务**：记录后不整理可直接设日期/完成；逾期/今天/近期/更晚/未安排分组正确；完成进已完成并可撤销；可关联能力。
 - **设置**：改项后重启保留、越界夹取、重置（含主题与语言）、`npm run docs` 后 `docs:check` 通过。
-- **变更日志**：新版本在顶部且可展开；冷启动 splash 正常淡出。
+- **更新记录**：最新公开记录在顶部，有细节时可以展开。冷启动 splash 正常淡出。
 
 ## 数据维护
 

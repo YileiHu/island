@@ -6,9 +6,15 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import type { Breadcrumb } from "../Breadcrumbs";
 
-export interface ToolbarContribution {
+export interface ToolbarHeading {
   title?: ReactNode;
+  /** Nearest destination, including when the path is folded or replaced by a picker. */
+  parent?: Breadcrumb;
+}
+
+export interface ToolbarContribution extends ToolbarHeading {
   subtitle?: ReactNode;
   /** Pinned switcher next to search (when present) or the title. */
   tabs?: ReactNode;
@@ -38,6 +44,7 @@ class ToolbarStore {
     if (
       prev &&
       prev.title === contribution.title &&
+      prev.parent === contribution.parent &&
       prev.subtitle === contribution.subtitle &&
       prev.tabs === contribution.tabs &&
       prev.search === contribution.search &&

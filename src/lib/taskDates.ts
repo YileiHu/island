@@ -1,5 +1,12 @@
 import { addDays, dateKey, dateKeySpan, localDateFromStamp, parseDateKey } from "./dates";
 import type { GrowthTask, GrowthTasksPayload } from "../shared/models";
+import type { AppSettings } from "../shared/settings";
+
+export function defaultTaskDate(preference: AppSettings["task_default_date"], today = dateKey(new Date())) {
+  if (preference === "undated") return "";
+  if (preference === "tomorrow") return dateKey(addDays(parseDateKey(today) ?? new Date(), 1));
+  return today;
+}
 
 export interface TaskRange {
   /** Inclusive local YYYY-MM-DD. */
@@ -87,7 +94,7 @@ export interface GrowthTaskBuckets {
   overdue: GrowthTask[];
   /** Active today (including a multi-day range that spans today). */
   today: GrowthTask[];
-  /** Starting within the next seven days. */
+  /** Starting within the configured upcoming window. */
   soon: GrowthTask[];
   /** Starting later than that. */
   later: GrowthTask[];
@@ -102,9 +109,10 @@ export interface GrowthTaskBuckets {
  */
 export function bucketGrowthTasks(
   tasks: GrowthTask[],
-  today = dateKey(new Date()),
+  today: string,
+  soonDays: number,
 ): GrowthTaskBuckets {
-  const soonLimit = dateKey(addDays(parseDateKey(today) ?? new Date(), 7));
+  const soonLimit = dateKey(addDays(parseDateKey(today) ?? new Date(), soonDays));
   const buckets: GrowthTaskBuckets = {
     overdue: [],
     today: [],

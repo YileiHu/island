@@ -22,7 +22,7 @@
 **共享的逻辑**（改一处两边都会受影响）：
 
 - `markdown.ts` 的 `renderMarkdown` / `renderInlineMarkdown`：阅读视图、`CalloutWidget`（callout 卡片正文）、`TableWidget`（单元格内联 markdown）共用。
-- `markdownHydration.ts`：阅读视图、`TableWidget`、`CalloutWidget` 共用同一套后处理（callout 图标、点击分发）。
+- `markdownHydration.ts`：阅读视图、`TableWidget`、`CalloutWidget` 共用图标与点击分发。`read_task_toggle` 仅禁用阅读态任务框，`slash_insert` 控制笔记、日记与 Markdown 表单的自动插入菜单。
 - `callouts.ts`（类型别名/默认标题/正文前缀剥离）、`imageSize.ts`、`assetUrl.ts`、`imagePath.ts`、`taskToggle.ts`、`linkResolver.ts`。
 - `src/components/embeds/model.ts`、`src/components/embeds/EmbedCard.tsx`、`src/components/embeds/embedMount.tsx`、`src/components/embeds/loader.ts`：嵌入的解析、卡片 UI 与加载缓存。
 - `codeHighlight.ts`：markdown-it 的 `highlight` 选项与编辑态代码卡共用同一个 highlight.js core 实例。

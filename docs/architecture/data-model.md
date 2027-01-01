@@ -120,7 +120,7 @@
 
 `mobile_sync_device` 保存当前配对手机的令牌摘要，由同步服务更新。
 
-`src/shared/settings.ts` 只管理 `AppSettings` 的 38 个键；以下键由功能代码直接读写：
+`default_notes_dir`、`image_path_style` 和 `browser_path` 沿用原键，已注册到 `AppSettings`。以下键由功能代码直接读写。
 
 | 键 | 值 | 用途 |
 |---|---|---|
@@ -129,9 +129,6 @@
 | `workspace_v3` | 笔记库 ID、固定模块，文件用对象 URI，日记用日期 | 直接读写可移植快照 |
 | `last_coll_<repoId>` | 笔记收藏集 id | 每个笔记库上次选中的视图 |
 | `last_pdf_coll_PDFs` | 收藏集 id | PDF 库上次选中的收藏集 |
-| `image_path_style` | `note` / `vault` / `name` | 粘贴/插入附件的引用风格；`VaultsSection` 直接读写 |
-| `default_notes_dir` | 路径字符串 | 新建笔记的默认目录 |
-| `browser_path` | 可执行文件路径 | 外部程序设置；`ExternalSection` 直接读写 |
 | `last_coll_*`、`last_pdf_coll_*` | 直接使用库 ID / 固定 PDFs 后缀 | 不保留旧路径键 |
 
 ## 文件与 sidecar

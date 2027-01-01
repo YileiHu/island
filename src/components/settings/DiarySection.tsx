@@ -74,14 +74,14 @@ export default function DiarySection({ onSaved }: Props) {
           </Button>}
         </>}
       />
-      <SettingRow label={t["settings.diaryCoverTitle"]} description={t["settings.diaryCoverTitleHint"]}>
+      <SettingRow anchor="diary_cover_title" label={t["settings.diaryCoverTitle"]} description={t["settings.diaryCoverTitleHint"]}>
         <div className="w-56 max-w-full">
           <TextField value={values.diary_cover_title} ariaLabel={t["settings.diaryCoverTitle"]} placeholder={t["growth.diary.coverTitle"]}
             onCommit={name => set("diary_cover_title", name.trim())} />
         </div>
       </SettingRow>
       {(encrypted || diary.notPrivate) && (
-        <SettingRow label={t["private.diaryPassword"]}
+        <SettingRow anchor="password" label={t["private.diaryPassword"]}
           description={encrypted ? t["private.diaryPasswordChangeDesc"] : t["private.diaryPasswordDesc"]}>
           <Button variant="soft" size="sm" onClick={() => openPrivacy(encrypted ? "changePassword" : "makePrivate")}>
             {!encrypted && <ShieldCheck size={14} />}
@@ -90,7 +90,7 @@ export default function DiarySection({ onSaved }: Props) {
         </SettingRow>
       )}
       {encrypted && (
-        <SettingRow
+        <SettingRow anchor="recovery"
           label={<span className="flex flex-wrap items-center gap-2">
             {t["private.recovery"]}
             <Badge variant="outline">{recovery === undefined
@@ -103,7 +103,7 @@ export default function DiarySection({ onSaved }: Props) {
         </SettingRow>
       )}
       {encrypted && (
-        <SettingRow label={t["private.lockAfter"]} description={t["private.lockAfterDesc"]}>
+        <SettingRow anchor="private_lock_minutes" label={t["private.lockAfter"]} description={t["private.lockAfterDesc"]}>
           <Slider ariaLabel={t["private.lockAfter"]} value={values.private_lock_minutes} min={1} max={120} step={1}
             format={(v) => t["private.minutes"].replace("{count}", String(v))}
             onChange={(v) => set("private_lock_minutes", v)} />

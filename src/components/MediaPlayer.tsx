@@ -1,3 +1,5 @@
+import { mediaRates, playbackOptions } from "../lib/mediaPlayback";
+import type { AppSettings } from "../shared/settings";
 import { useMediaControls } from "../lib/useMediaViewer";
 import { menuIcon } from "../lib/objectLinks";
 import type { MenuItem } from "./ContextMenu";
@@ -16,11 +18,9 @@ import styles from "./MediaViewerStage.module.css";
 import SelectButton from "./SelectButton";
 import { Slider } from "./Slider";
 
-const rates = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(rate => ({ value: String(rate), label: rate + "×" }));
-
 interface PlayerProps extends ViewerProps {
-  repeatOne: boolean;
-  setRepeatOne: (value: boolean) => void;
+  playback: AppSettings["media_playback"];
+  setPlayback: (value: AppSettings["media_playback"]) => void;
   preferences: { current: { volume: number; muted: boolean; rate: number } };
   autoStart: boolean;
   advance: () => void;
@@ -35,7 +35,7 @@ interface PlayerProps extends ViewerProps {
 }
 
 export default function MediaPlayer({ view, session, item, index, total, jump, src, active,
-  repeatOne, setRepeatOne, preferences, autoStart, advance, onReplay,
+  playback, setPlayback, preferences, autoStart, advance, onReplay,
   menuItems, fullscreen, toggleFullscreen, onStageReady, onHiddenChange }: PlayerProps) {
   const { t } = useT();
   const toast = useToast();
@@ -210,8 +210,8 @@ export default function MediaPlayer({ view, session, item, index, total, jump, s
       }} onPointerCancel={reveal} onFocus={event => {
         if (event.target !== stage.current) reveal();
       }}>
-      <video ref={element} loop={repeatOne} autoPlay={active && autoStart}
-        onEnded={() => { if (active && !repeatOne) advance(); }}
+      <video ref={element} loop={playback === "repeatOne"} autoPlay={active && autoStart}
+        onEnded={() => { if (active && playback === "sequence") advance(); }}
         className={failed ? "hidden" : audio ? "h-full w-full opacity-0" : "h-full w-full object-contain"} preload="metadata"
         poster={poster} onLoadedData={onStageReady}
         onClick={() => {
@@ -288,10 +288,10 @@ export default function MediaPlayer({ view, session, item, index, total, jump, s
           </div>
           <div className="flex-1" />
           <SelectButton variant="pill" className="w-32 shrink-0" side="top" keyboard ariaLabel={t["media.mode"]}
-            options={[{ value: "sequence", label: t["media.sequence"] }, { value: "repeatOne", label: t["media.repeatOne"] }]}
-            value={repeatOne ? "repeatOne" : "sequence"} onChange={value => setRepeatOne(value === "repeatOne")} />
+            options={playbackOptions(t)}
+            value={playback} onChange={value => setPlayback(value as typeof playback)} />
           <SelectButton variant="pill" className="w-28 shrink-0" side="top" keyboard disabled={boost} ariaLabel={t["media.rate"]}
-            options={rates} value={String(rate)} onChange={value => {
+            options={mediaRates} value={String(rate)} onChange={value => {
               if (element.current) element.current.playbackRate = Number(value);
             }} />
         </>}

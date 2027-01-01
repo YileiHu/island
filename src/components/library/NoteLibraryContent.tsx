@@ -37,7 +37,7 @@ import { buildColorMenuItem } from "../ColorPicker";
 import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
 import { ToolbarCreateButton } from "../ToolbarControls";
 import Button from "../Button";
-import LibraryTitle from "./LibraryTitle";
+import libraryHeading from "./LibraryTitle";
 import { NOTE_ROW_HEIGHT, NoteIndex, NoteIndexRow, NoteIndexTabs } from "./NoteIndex";
 import { toNoteCollectionGroups } from "./libraryGroups";
 import styles from "./NoteIndex.module.css";
@@ -202,8 +202,10 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const issues=useIssueDialogs(source);
   // Keep the flat page warm. Collection paths and availability come from the
   // same complete organization snapshot, independent of pagination and search.
-  const flatPage=useCatalogRows(source,{search:debouncedQuery,sort:"title"},catalog.tick,notesScrollRef);
-  const page=flatPage.loading && lib.firstPage ? lib.firstPage : flatPage;
+  const sort = lib.settings.note_default_sort;
+  const flatPage = useCatalogRows(source, { search: debouncedQuery, sort, descending: sort !== "title" }, catalog.tick, notesScrollRef);
+  // The organization snapshot is always ordered by title.
+  const page = sort === "title" && flatPage.loading && lib.firstPage ? lib.firstPage : flatPage;
   const members=useMemo(()=>selectedCollectionId ? lib.collectionMembers
     : new Map(page.rows.map(row=>[noteKey(row.relative),row])),[selectedCollectionId,lib.collectionMembers,page.rows]);
   const trashStamps=(paths:string[])=>paths.map(path=>members.get(noteKey(toRelativePath(path,vaultPath)))?.trashStamp??"");
@@ -461,17 +463,10 @@ export default function NoteLibraryContent({ lib, vaultName }: Props) {
   const count = selectedCollection ? totalCollectionNotes : page.total;
 
   const toolbar = useMemo<ToolbarContribution>(() => ({
-    title: (
-      <LibraryTitle
-        kind="note"
-        title={title}
-        count={count}
-        parent={selectedCollection ? {
-          label: vaultName,
-          onClick: () => selectCollection(null),
-        } : undefined}
-      />
-    ),
+    ...libraryHeading({
+      kind: "note", title, count,
+      parent: selectedCollection ? { label: vaultName, onClick: () => selectCollection(null) } : undefined,
+    }),
     search: showSearch ? { id: vaultPath, value: searchQuery, onChange: value => { if (!readOnly) setSearchQuery(value); }, placeholder: t["vault.search"] } : undefined,
     trailing: imports.background
       ? <ImportTaskButton running={imports.busy} present={imports.present} />

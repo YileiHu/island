@@ -4,7 +4,7 @@ import { Command, Search } from "lucide-react";
 import { GROWTH_VIEW_META } from "../lib/growthViewMeta";
 import { useT } from "../i18n";
 import { useSettings } from "../lib/settings";
-import { SETTINGS_CATEGORIES, SETTINGS_LABELS } from "../lib/settingsNavigation";
+import { SETTINGS_CATEGORIES, SETTINGS_LABELS, searchSettings } from "../lib/settingsNavigation";
 import { useObjectActions } from "../lib/useObjectActions";
 import { parseObjectUri, startObjectDrag, type ObjectTarget } from "../lib/objectLinks";
 import { SkeletonRows } from "./Skeleton";
@@ -38,7 +38,6 @@ const objectGroups = [...fileGroups,
   { label: "nav.growth", kinds: ["capability", "challenge", "artifact", "season", "task"] },
 ] as const;
 const searchGroups = [...objectGroups, { label: "global.system", kinds: ["actions"] }] as const;
-const groupPreview = 4;
 
 interface Result {
   key: string;
@@ -97,7 +96,9 @@ function PickerPanel({ active = true, title, input, close, excludeCanvas, filesO
   const { t } = useT();
   const { state, openDoc } = useWorkspace();
   const { pdf, vaults, canvas } = actions.files;
-  const { values: { search_result_limit: limit } } = useSettings();
+  const { values: { search_result_limit: limit, search_group_preview, search_show_recent } } = useSettings();
+  const groupPreview = picker ? 4 : search_group_preview;
+  const showRecent = picker || search_show_recent;
   const [value, setValue] = useState("");
   const [composing, setComposing] = useState(false);
   const [scope, setScope] = useState<Category | null>(null);
@@ -119,11 +120,12 @@ function PickerPanel({ active = true, title, input, close, excludeCanvas, filesO
     : [], [filter, names, bodies]);
   const membership = useNoteMembership(roots);
   const recent = useMemo(() => {
+    if (!showRecent) return [];
     const tabs = new Map(state.tabs.map(tab => [tab.id, tab]));
     return [...state.recent.map(id => tabs.get(id)), ...state.closed.map(entry => entry.tab)]
       .filter((tab): tab is WorkspaceTab => !!tab && tab.kind !== "system" && !(tab.kind === "note" && tab.origin === "diary"))
       .slice(0, 12);
-  }, [state.recent, state.tabs, state.closed]);
+  }, [showRecent, state.recent, state.tabs, state.closed]);
   const { files } = useSearchSources(recent);
   const [browse, setBrowse] = useState<NoteDocTab[]>();
   const browseFiles = active && picker && !raw && !composing && filter !== "media";
@@ -191,7 +193,7 @@ function PickerPanel({ active = true, title, input, close, excludeCanvas, filesO
     if (filter === "media") {
       for (const [key, item] of mediaByKey) add("media", key, item.title, "", navigate(item.ref), undefined, 0);
     }
-    if (!raw && !commands && filter !== "media") {
+    if (showRecent && !raw && !commands && filter !== "media") {
       for (const key of recentRecords) {
         const item = catalog.get(key);
         if (item) add(item.ref.kind, key, item.title, item.detail ?? "",
@@ -265,6 +267,12 @@ function PickerPanel({ active = true, title, input, close, excludeCanvas, filesO
       add("actions", "newTask", t["growth.tasks.new"], "", actions.newTask);
       add("actions", "today", t["growth.view.today"], t["nav.growth"], actions.today);
       add("actions", "settings", t["nav.settings"], "", () => openDoc(makeSystemTab("settings")));
+      if (commands) {
+        for (const { key, title, detail, target, score } of searchSettings(query, t)) {
+          add("actions", "preference:" + key, title, detail,
+            () => openDoc({ ...makeSystemTab("settings"), settingsTarget: target }), undefined, score);
+        }
+      }
       if (query || commands || filter === "actions") {
         for (const category of SETTINGS_CATEGORIES) {
           add("actions", "settings:" + category, t[SETTINGS_LABELS[category]], t["nav.settings"],
@@ -285,7 +293,7 @@ function PickerPanel({ active = true, title, input, close, excludeCanvas, filesO
       const count = key === "media" ? list.length : filter ? limit : key === "recent" ? 6 : groupPreview;
       return { key, total: list.length, rows: list.slice(0, count), more: list.length > count, capped: key !== "media" && list.length >= limit };
     }).sort((a, b) => a.rows[0].score - b.rows[0].score);
-  }, [composing, raw, query, commands, filter, vaultPath, membership, terms, recent, recentRecords, files, names, bodies, actions, catalog, pdf.documents, vaults, openDoc, t, limit, uri, browseFiles, browseLimit, wantsNotes, browse, picker, filesOnly, options, excludeCanvas, canvas.files, mediaByKey]);
+  }, [showRecent, groupPreview, composing, raw, query, commands, filter, vaultPath, membership, terms, recent, recentRecords, files, names, bodies, actions, catalog, pdf.documents, vaults, openDoc, t, limit, uri, browseFiles, browseLimit, wantsNotes, browse, picker, filesOnly, options, excludeCanvas, canvas.files, mediaByKey]);
 
   const rows = groups.flatMap(group => group.rows);
   const columns = filter === "media" ? media.columns : 1;

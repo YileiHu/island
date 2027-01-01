@@ -1,7 +1,7 @@
 import { documentAddress, libraryId } from "../api";
 import { fileLocation, fileTab } from "../objects";
 import type { GrowthState } from "../../shared/models";
-import { BookOpen, FileText, Flag, Frame, Images, Megaphone, Radar, Settings, type LucideIcon } from "lucide-react";
+import { BookOpen, FileText, Flag, Frame, History, Images, Radar, Settings, type LucideIcon } from "lucide-react";
 import type { Translation } from "../../i18n/zh";
 import { relKey } from "../../components/pdf/types";
 import { diaryTabTitle, isDiaryNoteTab } from "../diaryVault";
@@ -22,7 +22,7 @@ export function resolveGrowthTab(data: GrowthState | null, tab: GrowthTab) {
 }
 
 export const SYSTEM_PAGES = {
-  changelog: { icon: Megaphone, title: "changelog.title" },
+  changelog: { icon: History, title: "changelog.title" },
   settings: { icon: Settings, title: "nav.settings" },
 } as const satisfies Record<SystemPage, { icon: LucideIcon; title: keyof Translation }>;
 

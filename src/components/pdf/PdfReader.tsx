@@ -14,7 +14,7 @@ import DataIssueIndicator from "../DataIssueIndicator";
 import { useT } from "../../i18n";
 import { shortcutTitle } from "../../lib/useShortcuts";
 import { useSettings } from "../../lib/settings";
-import { useToolbarContribution, type ToolbarContribution } from "../toolbar/ToolbarProvider";
+import { useToolbarContribution, type ToolbarContribution, type ToolbarHeading } from "../toolbar/ToolbarProvider";
 import Button from "../Button";
 import { ToolbarFileActions, ToolbarGroup, ToolbarSplitButton } from "../ToolbarControls";
 import NumericInput from "../NumericInput";
@@ -38,7 +38,7 @@ interface Props {
   toolbarScope: string;
   splitOpen: boolean;
   onToggleSplit: () => void;
-  toolbarTitle: React.ReactNode;
+  toolbarTitle: ToolbarHeading;
   onClose: () => void;
   onShowInFolder: () => void;
 }
@@ -125,7 +125,7 @@ export default function PdfReader({
     const saved = getReaderState(doc.id);
     return saved ? saved.zoom : clampZoom(values.pdf_default_zoom / 100);
   });
-  const [spread, setSpread] = useState(() => getReaderState(doc.id)?.spread ?? false);
+  const [spread, setSpread] = useState(() => getReaderState(doc.id)?.spread ?? values.pdf_default_spread);
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState(true);
@@ -151,7 +151,7 @@ export default function PdfReader({
     currentPageRef.current = startPage;
     setCurrentPage(startPage);
     setZoom(saved ? saved.zoom : clampZoom(values.pdf_default_zoom / 100));
-    setSpread(saved?.spread ?? false);
+    setSpread(saved?.spread ?? values.pdf_default_spread);
     setError(null);
     setLoading(true);
     setOpening(true);
@@ -348,7 +348,7 @@ export default function PdfReader({
   }, [active, focused, jumpToPage, onClose, spread]);
 
   const toolbar = useMemo<ToolbarContribution>(() => ({
-    title: toolbarTitle,
+    ...toolbarTitle,
     trailing: (
       <>
         <Button

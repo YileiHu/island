@@ -20,7 +20,7 @@
 | 全局侧栏 | `AppSidebar` | `src/components/AppSidebar.tsx` |
 | 工具栏 | `ToolbarProvider` / `AppToolbar` | `src/components/toolbar/ToolbarProvider.tsx` |
 | 启动屏 | `SplashScreen` | `src/components/SplashScreen.tsx` |
-| 更新日志 | `ChangelogView` / `changelog.ts` | `src/components/ChangelogView.tsx`、`src/data/changelog.ts` |
+| 更新记录 | `ChangelogView` / `changelog.ts` | `src/components/ChangelogView.tsx`、`src/data/changelog.ts` |
 
 ## 资料库
 

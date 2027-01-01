@@ -44,7 +44,7 @@ import { GalleryGrid } from "./GalleryGrid";
 import { GalleryViewer } from "../GalleryViewer";
 import { useLibraryData } from "./LibraryDataProvider";
 import { useLibraryEntrance } from "./useLibraryEntrance";
-import LibraryTitle from "./LibraryTitle";
+import libraryHeading from "./LibraryTitle";
 import room from "./LibraryRoom.module.css";
 
 const initial: GalleryQuery = { filter: "all", starredOnly: false, category: "", month: "", page: 1 };
@@ -152,6 +152,7 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
   const bind = useLibraryEntrance(!!data && !!view && !switching,
     category, gallery.collections.findIndex(item => item.id === category), measure);
   const narrow = size.width < 760;
+  const compactFilter = lang === "zh" || size.width < 580;
   const scroll = useRef<HTMLDivElement>(null);
   const sequence = useRef(0);
   const keys = useMemo(() => switching ? [] : data?.assets.map(item => item.id) ?? [], [data, switching]);
@@ -242,8 +243,10 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
   const toolbar = useMemo(() => {
     const filter = (value: GalleryFilter) => void load({ ...query, filter: value, page: 1 });
     return {
-      title: <LibraryTitle kind="gallery" title={selected?.name ?? t["gallery.allMedia"]} count={count}
-        parent={selected ? { label: t["gallery.library"], onClick: () => selectCollection(null) } : undefined} />,
+      ...libraryHeading({
+        kind: "gallery", title: selected?.name ?? t["gallery.allMedia"], count,
+        parent: selected ? { label: t["gallery.library"], onClick: () => selectCollection(null) } : undefined,
+      }),
       search: selected ? undefined : { id: "gallery", value: search, onChange: changeSearch,
         placeholder: t["gallery.searchPlaceholder"] },
       controls: <ToolbarGroup inert={switching}>
@@ -259,7 +262,7 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
       </ToolbarGroup>,
       trailing: <>
         {narrow
-          ? <SelectButton className={lang === "zh" ? "w-24" : "w-36"} variant="pill" options={filters} value={query.filter} onChange={value => filter(value as GalleryFilter)} />
+          ? <SelectButton className={compactFilter ? "w-24" : "w-36"} variant="pill" options={filters} value={query.filter} onChange={value => filter(value as GalleryFilter)} />
           : <SegmentedToggle options={filters} value={query.filter} onChange={filter} />}
         {verifying ? <Button size="xs" variant="soft" onClick={manage}><Spinner />{t["gallery.phase.verifying"]}</Button>
           : inBackground ? <ImportTaskButton running={blocked} present={() => present()} />
@@ -267,7 +270,7 @@ function Browser({ session, galleryId, requested, onLocated, manage }: {
               menu={importItems(mode => media(mode, selected ?? undefined))} />}
       </>,
     };
-  }, [search, inBackground, present, blocked, media, importItems, count, filters, load, selected, selectCollection, narrow, query, selection.active, selection.enter, selection.exit, t,
+  }, [search, inBackground, present, blocked, media, importItems, count, filters, load, selected, selectCollection, narrow, compactFilter, query, selection.active, selection.enter, selection.exit, t,
     switching, displayedCategory, sortBy, reorder, group, preference, verifying, manage, changeSearch]);
   useToolbarContribution("module:library", toolbar);
   const targets = useMemo(() => gallery.collections.filter(item => item.id !== displayedCategory), [gallery.collections, displayedCategory]);

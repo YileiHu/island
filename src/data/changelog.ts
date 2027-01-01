@@ -1,10 +1,4 @@
-import type { LucideIcon } from "lucide-react";
-import { Blocks, BookMarked, BookOpen, Brain, CalendarRange, Compass, FilePlus, FileQuestion, FolderKanban, Frame, Gauge, Globe, GripVertical, House, Images, KeyRound, LayoutDashboard, Layers, ListTodo, ListTree, Lock, Mail, MessageSquareText, Music, Network, NotebookPen, PackageCheck, Palette, PanelTop, Power, Radio, ShieldCheck, SlidersHorizontal, Sparkles, Sprout, Star, Table, Trophy, Type, Zap } from "lucide-react";
-import type { TagColorKey } from "../lib/colors";
-
 export interface ChangelogHighlight {
-  icon: LucideIcon;
-  palette: TagColorKey;
   title: string;
   description: string;
   items: string[];
@@ -13,22 +7,51 @@ export interface ChangelogHighlight {
 export interface ChangelogEntry {
   version: string;
   date: string;
-  summary: string;
-  /** Flat detail list used by releases without highlight cards. */
-  changes?: string[];
-  /** Grouped headline features — the changelog renders these as cards. */
+  /** A single line is enough. Only split distinct changes into separate points. */
+  summary: string | string[];
+  milestone?: boolean;
+  /** Internal changes stay available by month and search without an unread dot. */
+  archiveOnly?: boolean;
+  /** Optional context and details, also searchable when collapsed. */
+  description?: string;
   highlights?: ChangelogHighlight[];
+  changes?: string[];
 }
 
+// 新增版本前先读 docs/guides/verify-and-release.md 的「更新记录写作规范」。
 const changelog: ChangelogEntry[] = [
+  {
+    version: "4.3.5",
+    date: "2027-01-01",
+    summary: [
+      "设置重新分为「应用」「功能偏好」「数据与连接」三组",
+      "工具栏多了「返回上一级」",
+      "更新记录换了新界面，沿着石阶回看历次更新",
+    ],
+    changes: [
+      "「功能偏好」里新增了「阅读与播放」和「手帐与任务」。日记设置也搬到了「手帐与任务」里。",
+      "在设置里搜「播放速度」，点结果就能跳到对应选项。恢复本页默认设置时，其他页的偏好会保留。",
+      "新笔记可以从空白页开始。斜杠菜单和阅读时勾选任务的功能也能单独关闭。",
+      "全局搜索可以隐藏最近访问，也能设置每类结果先显示几条。",
+      "日历可以从周一或周日开始。新任务可以默认安排在今天、明天，或先不定日期。",
+      "PDF 可以默认单页或双页显示。音视频可以设定默认倍速，播完后可以停止、接着播或循环播放。",
+      "看笔记、PDF 或白板时，点「返回上一级」会回到所在的收藏集。文件不在收藏集里时会回到「全部」。原来的标签会保留。",
+      "「更新公告」改名为「更新记录」。去掉了右侧的版本列表，各版按日期排在同一页，点开就能看详情。",
+      "可以按月份翻看，只看里程碑，或用关键词和版本号查找旧记录。",
+    ],
+  },
   {
     version: "4.3.4",
     date: "2026-12-31",
-    summary: "重新设计了笔记和白板里的对象卡片，文字、照片和分组各有自己的纸面样式。资料库支持直接导入到收藏集或分组，笔记里的图片和媒体可以连续浏览，作品图集扩充到 30 张。",
+    summary: [
+      "笔记和白板统一资料卡样式，白板文字改为便笺，分组加上档签",
+      "文件可以直接导入指定收藏集或分组",
+      "笔记里的图片和媒体可以按正文顺序连续浏览",
+      "作品图集上限增至 30 张，测绘图可以查看各项能力",
+    ],
+    description: "重新设计了笔记和白板里的对象卡片，文字、照片和分组各有自己的纸面样式。资料库支持直接导入到收藏集或分组，笔记里的图片和媒体可以连续浏览，作品图集扩充到 30 张。",
     highlights: [
       {
-        icon: Layers,
-        palette: "violet",
         title: "重新设计笔记和白板里的对象卡片",
         description: "同一份资料放进笔记或拖到白板上，都会以相同的纸质卡片呈现。标题更醒目，来源、路径和摘要分层排列。",
         items: [
@@ -38,8 +61,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Frame,
-        palette: "blue",
         title: "白板上的文字像便笺，分组带上档案标签",
         description: "文字写在纸面上，分组名称放在边框上方的档签里。看档签就能分辨分组是否锁定，双击即可改名。",
         items: [
@@ -49,8 +70,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: FolderKanban,
-        palette: "teal",
         title: "直接导入到收藏集或分组",
         description: "在目标收藏集或分组里发起导入，笔记、PDF 和媒体就会归到这里。导入期间切换页面也不会改变归属。",
         items: [
@@ -60,8 +79,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Images,
-        palette: "blue",
         title: "按笔记顺序连续看图和播放媒体",
         description: "在编辑或阅读模式下，点开图片就能从当前位置往前或往后翻。同一张图出现多次，也会从点开的那一处开始。",
         items: [
@@ -70,8 +87,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Sprout,
-        palette: "gold",
         title: "为一件作品收录最多 30 张图片",
         description: "整理作品图集时，可以一次选中多张图片，也可以直接拖入图片或粘贴截图。",
         items: [
@@ -80,8 +95,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Compass,
-        palette: "teal",
         title: "从测绘图上的山峰查看能力",
         description: "点击山峰或领域名，就能看到这个领域的每项能力。虚线标出目标等级，点击山峰打开能力详情。",
         items: [
@@ -95,11 +108,14 @@ const changelog: ChangelogEntry[] = [
   {
     version: "4.3.3",
     date: "2026-12-31",
-    summary: "表格改成就地编辑、拖动排序与调宽，提示块和养成正文点哪改哪；加载画面按场景换成灯塔、书页、海图与风帆，首次载入的占位与正文交叠淡化。",
+    summary: [
+      "表格改为就地编辑，可以拖动行列排序、调整列宽",
+      "提示块和养成正文支持就地编辑",
+      "笔记、白板和弹窗使用不同的加载画面",
+    ],
+    description: "表格改成就地编辑、拖动排序与调宽，提示块和养成正文点哪改哪；加载画面按场景换成灯塔、书页、海图与风帆，首次载入的占位与正文交叠淡化。",
     highlights: [
       {
-        icon: Table,
-        palette: "teal",
         title: "重做表格的就地编辑与拖动排序",
         description: "表格在当前格上直接输入，拖动手柄调整行列顺序，拖动或双击列边界调整列宽；滚动位置、草稿与选区全程保留。",
         items: [
@@ -110,8 +126,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: MessageSquareText,
-        palette: "violet",
         title: "把提示块与养成正文改为就地编辑",
         description: "提示块在卡内改标题和正文，养成记录点正文就能就地编辑；两者与笔记共用选区浮栏、右键菜单和斜杠插入。",
         items: [
@@ -122,8 +136,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Gauge,
-        palette: "blue",
         title: "按场景重做加载画面与占位",
         description: "加载图案按内容换成灯塔舷窗、翻页书册、海图罗盘与风帆，首次载入的骨架分成墨迹、书封与图纸，就绪后与正文交叠淡化。",
         items: [
@@ -150,11 +162,14 @@ const changelog: ChangelogEntry[] = [
   {
     version: "4.3.2",
     date: "2026-12-30",
-    summary: "阅读与编辑共用同一套纸面排版，写作工具收进统一浮栏：拖选格式、斜杠快速插入、编辑态章节折叠与切换定位；海岸电台扩展到对象、引用和图标选择，默认正文字号调为 16px、行高 1.7。",
+    summary: [
+      "阅读和编辑共用排版，切换后保留章节折叠状态",
+      "选中文字显示格式栏，空行输入 / 快速插入内容",
+      "对象、引用和图标选择器接入海岸电台",
+    ],
+    description: "阅读与编辑共用同一套纸面排版，写作工具收进统一浮栏：拖选格式、斜杠快速插入、编辑态章节折叠与切换定位；海岸电台扩展到对象、引用和图标选择，默认正文字号调为 16px、行高 1.7。",
     highlights: [
       {
-        icon: Type,
-        palette: "teal",
         title: "统一阅读与编辑的排版",
         description: "阅读与编辑共用同一套正文列、标题字号、列表、引用与提示卡样式，切回编辑时所见即所得。",
         items: [
@@ -165,8 +180,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Sparkles,
-        palette: "gold",
         title: "收拢文字格式与快速插入",
         description: "拖选文字后浮出格式栏，空行输入 / 打开快速插入，文字与块操作收进同一个浮栏。",
         items: [
@@ -177,8 +190,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: ListTree,
-        palette: "violet",
         title: "编辑态也能折叠章节",
         description: "阅读里的标题折叠在编辑态同样可用，切换阅读与编辑时按源码行对齐中线，保持当前段落。",
         items: [
@@ -189,8 +200,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Radio,
-        palette: "blue",
         title: "把海岸电台扩展到所有选择器",
         description: "全局搜索、对象引用插入、对象选择与收藏集图标选择共用同一台海岸电台：表针、纸带、信号灯与键帽页脚。",
         items: [
@@ -215,11 +224,13 @@ const changelog: ChangelogEntry[] = [
   {
     version: "4.3.1",
     date: "2026-12-30",
-    summary: "拟物美学延伸到搜索、主题、属性、笔记库与启动画面：全局搜索变成海岸电台，主题改用灯塔滤光匣，对象属性装进航邮信封，笔记库摊开为考察簿与书口页签，启动页预渲染返航海图。",
+    summary: [
+      "全局搜索改成海岸电台，主题选择改成灯塔滤光匣",
+      "属性面板、笔记库和启动页换了样式",
+    ],
+    description: "拟物美学延伸到搜索、主题、属性、笔记库与启动画面：全局搜索变成海岸电台，主题改用灯塔滤光匣，对象属性装进航邮信封，笔记库摊开为考察簿与书口页签，启动页预渲染返航海图。",
     highlights: [
       {
-        icon: Radio,
-        palette: "blue",
         title: "把全局搜索改成海岸电台",
         description: "全局搜索换成海岸电台：表针按 Tab 顺序指示类别，滚轴下的纸带承载分组结果，信号灯随检索状态变化。",
         items: [
@@ -230,8 +241,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Palette,
-        palette: "gold",
         title: "主题配色改用灯塔滤光匣",
         description: "顶栏与设置页共用灯塔滤光匣：主题以双色镜片在取景窗内试色，昼夜拨档切换日景、夜景或跟随系统。",
         items: [
@@ -241,8 +250,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Mail,
-        palette: "teal",
         title: "对象属性改成航邮信封",
         description: "属性弹窗换成海岛邮局的信封：收件栏显示名称与摘要，邮票按对象类型变换，信息页与关系页用邮戳区分。",
         items: [
@@ -253,8 +260,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: BookMarked,
-        palette: "violet",
         title: "笔记库摊开为考察簿",
         description: "全部笔记与收藏集共用一本考察簿：封面与海图固定、正文切换，分组折叠保留原编号；窗格达到 760px 时页边露出书口页签。",
         items: [
@@ -264,8 +269,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Compass,
-        palette: "gold",
         title: "启动页预渲染返航海图",
         description: "启动画面由构建时预渲染成返航海图：罗盘压住海图，指针回摆，灯塔扫过航线，沿用首帧明暗与装饰偏好。",
         items: [
@@ -289,11 +292,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "4.3.0",
     date: "2026-12-30",
-    summary: "界面整体重做为拟物美学：窗口外壳取材便携测绘图匣，四个资料库各自铺设材质底面，养成与系统页统一到书案纸面；主题背景壁纸退场，保留背景装饰档位与透明材质。",
+    milestone: true,
+    summary: "工作区换成布面和纸张，移除主题背景壁纸",
+    description: "界面整体重做为拟物美学：窗口外壳取材便携测绘图匣，四个资料库各自铺设材质底面，养成与系统页统一到书案纸面；主题背景壁纸退场，保留背景装饰档位与透明材质。",
     highlights: [
       {
-        icon: Compass,
-        palette: "gold",
         title: "重做测绘图匣外壳",
         description: "窗口外壳取材便携测绘图匣：左侧内盖装订一册风琴折地图索引，顶栏改用刻度轨与凸耳页签，工具栏配双向压键与路径签。",
         items: [
@@ -304,8 +307,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Layers,
-        palette: "blue",
         title: "四库各自铺设底面",
         description: "笔记库、PDF、白板和媒体库各自拥有独立底面，绘制在内容背后；主题背景壁纸退场，装饰强度仍可调整。",
         items: [
@@ -316,8 +317,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: NotebookPen,
-        palette: "violet",
         title: "养成收进同一张书案",
         description: "手帐、赛季公告板与能力、挑战详情共用书案材质、窗影和纸面，赛季页用测绘图与印章匣收拢能力与往季入口。",
         items: [
@@ -328,8 +327,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: BookOpen,
-        palette: "teal",
         title: "统一笔记与阅读器纸面",
         description: "笔记编辑与阅读共用固定纸面，白板、PDF 和媒体把材质留在内容背后或外围。",
         items: [
@@ -340,8 +337,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: SlidersHorizontal,
-        palette: "gold",
         title: "重做控件层次与系统页",
         description: "按钮、输入、滑杆、分段、菜单和弹窗按纸面、凸起与浮层重新分层，设置、公告和异常文件改用同一纸页版式。",
         items: [
@@ -367,11 +362,10 @@ const changelog: ChangelogEntry[] = [
   {
     version: "4.2.0",
     date: "2026-12-28",
-    summary: "今天页重做为日记与任务共用的手帐工作台。日记本、月历翻页、星标补写和任务抽屉收进同一张书案，记录与安排可以在不离开当前页面的情况下连续完成。",
+    summary: "日记、归档和任务抽屉合进同一本手帐",
+    description: "今天页重做为日记与任务共用的手帐工作台。日记本、月历翻页、星标补写和任务抽屉收进同一张书案，记录与安排可以在不离开当前页面的情况下连续完成。",
     highlights: [
       {
-        icon: NotebookPen,
-        palette: "gold",
         title: "全新拟物设计界面",
         description: "纸张、书脊、书扣、墨印和缩略页组成新的手帐视觉语言，让日记阅读与任务安排更接近真实书案。",
         items: [
@@ -381,8 +375,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: CalendarRange,
-        palette: "blue",
         title: "今天、日记界面整合",
         description: "今天、日记和归档入口合并为一本手帐，日记翻阅、补写和任务安排可以在同一页面连续完成。",
         items: [
@@ -403,11 +395,10 @@ const changelog: ChangelogEntry[] = [
   {
     version: "4.1.0",
     date: "2026-12-27",
-    summary: "今天页升级为日记与任务并行的行动工作台。任务抽屉支持半开聚焦、全开清单与月历，快速录入、拖拽排期和批量管理一起收口。",
+    summary: "今天页可以拉出任务清单和月历，支持拖动排期",
+    description: "今天页升级为日记与任务并行的行动工作台。任务抽屉支持半开聚焦、全开清单与月历，快速录入、拖拽排期和批量管理一起收口。",
     highlights: [
       {
-        icon: PanelTop,
-        palette: "teal",
         title: "任务抽屉进入今天页",
         description: "任务入口固定在今天页工具栏右端，按需在收起、半开和全开之间切换，不打断日记编辑。",
         items: [
@@ -417,8 +408,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: CalendarRange,
-        palette: "blue",
         title: "多视图管理任务",
         description: "清单和月历共用任务数据，快速录入、筛选、排期与批量操作集中在同一套工作流里。",
         items: [
@@ -437,11 +426,10 @@ const changelog: ChangelogEntry[] = [
   {
     version: "4.0.5",
     date: "2026-12-27",
-    summary: "主题系统升级为双色分工：主色负责交互、副色负责结构装饰，八个内置主题重新配色并改用 WebP 背景；新增背景装饰三档，主题与模式保存失败会独立回滚，构建检查加入主题质量校验。",
+    summary: "主色标识操作，副色用于装饰，背景装饰可以单独调节",
+    description: "主题系统升级为双色分工：主色负责交互、副色负责结构装饰，八个内置主题重新配色并改用 WebP 背景；新增背景装饰三档，主题与模式保存失败会独立回滚，构建检查加入主题质量校验。",
     highlights: [
       {
-        icon: Palette,
-        palette: "gold",
         title: "重做双色主题与内置配色",
         description: "主色负责选中、激活与焦点，副色负责结构装饰，重点色独立；八个内置主题重新配色，弧光与雾岛焕新为脉冲与星图。",
         items: [
@@ -454,8 +442,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Images,
-        palette: "blue",
         title: "拆分材质与背景装饰",
         description: "外壳染色和浮层模糊从装饰层拆出，设置新增「背景装饰」三档，背景强度不再牵动材质与文字。",
         items: [
@@ -466,8 +452,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: SlidersHorizontal,
-        palette: "violet",
         title: "统一主题设置的保存与回滚",
         description: "主题、模式和背景装饰都由设置统一保存，每项独立确认，保存失败时只回滚该项并给出提示。",
         items: [
@@ -478,8 +462,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: ShieldCheck,
-        palette: "teal",
         title: "为主题增加自动校验",
         description: "构建检查会加载真实主题数据，核对配色对比度、模式声明、背景文件与阅读配色。",
         items: [
@@ -504,11 +486,13 @@ const changelog: ChangelogEntry[] = [
   {
     version: "4.0.4",
     date: "2026-12-26",
-    summary: "日记新增离线恢复密钥与找回流程，异常文件总览和资源属性弹窗完成统一，收藏集图标库大幅扩充，数据目录启动页与页内目录重新整理。",
+    summary: [
+      "日记新增离线恢复密钥，忘记密码时可以重设",
+      "收藏集图标支持分类和搜索，异常文件可以直接查看属性",
+    ],
+    description: "日记新增离线恢复密钥与找回流程，异常文件总览和资源属性弹窗完成统一，收藏集图标库大幅扩充，数据目录启动页与页内目录重新整理。",
     highlights: [
       {
-        icon: KeyRound,
-        palette: "blue",
         title: "为日记增加恢复密钥",
         description: "忘记日记密码时，可以用离线保存的恢复密钥重设密码；密钥只在生成时显示一次。",
         items: [
@@ -519,8 +503,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: FileQuestion,
-        palette: "violet",
         title: "统一异常文件与属性弹窗",
         description: "异常文件总览改为共用表头，文件与任务的属性弹窗使用同一套版式，异常资源也能直接打开属性查看。",
         items: [
@@ -530,8 +512,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Palette,
-        palette: "gold",
         title: "扩充收藏集图标与标记",
         description: "收藏集图标库补充学习、旅行和个人生活等分类，图标选择器支持分类导航和搜索。",
         items: [
@@ -541,8 +521,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: House,
-        palette: "teal",
         title: "重做数据目录启动页",
         description: "数据目录打不开时，启动页说明原因、给出下一步操作，并显示原数据目录位置。",
         items: [
@@ -552,8 +530,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: PanelTop,
-        palette: "slate",
         title: "整理更新公告与设置目录",
         description: "更新公告和设置页共用一套页内目录：宽窗口左侧目录吸顶，窄窗口改用工具栏下拉。",
         items: [
@@ -577,11 +553,13 @@ const changelog: ChangelogEntry[] = [
   {
     version: "4.0.3",
     date: "2026-12-26",
-    summary: "资料库完整性核验、存储设置和资料库切换体验继续收口。四类资料库可以统一核验，设置页更清楚地呈现数据位置，切换库和整理收藏集时更稳定。",
+    summary: [
+      "可以统一核验笔记、PDF、白板和媒体原件",
+      "切换资料库时保留原来的内容，加载完再开放编辑",
+    ],
+    description: "资料库完整性核验、存储设置和资料库切换体验继续收口。四类资料库可以统一核验，设置页更清楚地呈现数据位置，切换库和整理收藏集时更稳定。",
     highlights: [
       {
-        icon: ShieldCheck,
-        palette: "blue",
         title: "统一资料库完整性核验",
         description: "从设置或异常文件页发起核验，按来源检查笔记、PDF、白板和媒体库原件。",
         items: [
@@ -591,8 +569,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: FolderKanban,
-        palette: "violet",
         title: "存储设置重新整理",
         description: "数据目录、笔记库、PDF、日记和外置媒体库的归属与状态更容易理解。",
         items: [
@@ -602,8 +578,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: PanelTop,
-        palette: "gold",
         title: "切换与整理更顺畅",
         description: "资料库切换期间保留已显示的内容，数据准备完成后再开放编辑和拖放。",
         items: [
@@ -623,11 +597,13 @@ const changelog: ChangelogEntry[] = [
   {
     version: "4.0.2",
     date: "2026-12-26",
-    summary: "资源管理、运行期定位和日记权限完成统一，数据根升级到 v7，刷新、异常维护与跨设备引用更稳定。",
+    summary: [
+      "工作区按相对路径和库 ID 恢复，减少换机后的定位问题",
+      "数据目录升级至 v7，密码和自动锁定集中到日记",
+    ],
+    description: "资源管理、运行期定位和日记权限完成统一，数据根升级到 v7，刷新、异常维护与跨设备引用更稳定。",
     highlights: [
       {
-        icon: Network,
-        palette: "blue",
         title: "统一资源登记与刷新",
         description: "笔记、PDF 和白板共用 Catalog 的资源身份与文件事实，减少重复扫描和状态分叉。",
         items: [
@@ -637,8 +613,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: FolderKanban,
-        palette: "violet",
         title: "稳定身份与可移植工作区",
         description: "导航、工作区快照和刷新事件优先使用库 ID、资源 ID 和相对路径，减少对绝对路径的依赖。",
         items: [
@@ -648,8 +622,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Lock,
-        palette: "gold",
         title: "日记权限专用化",
         description: "普通笔记库保持公开文件库，密码、解锁、自动锁定和日记文件访问集中由日记服务管理。",
         items: [
@@ -669,11 +641,10 @@ const changelog: ChangelogEntry[] = [
   {
     version: "4.0.1",
     date: "2026-12-25",
-    summary: "异常文件页与异常占位样式完成一轮降噪，复查、筛选和来源状态更清楚；各模块空态统一，属性面板归属改为收藏集与分组两级选择。",
+    summary: "异常文件可以按来源和原因复查，各模块统一空态提示",
+    description: "异常文件页与异常占位样式完成一轮降噪，复查、筛选和来源状态更清楚；各模块空态统一，属性面板归属改为收藏集与分组两级选择。",
     highlights: [
       {
-        icon: FileQuestion,
-        palette: "gold",
         title: "优化异常文件复查",
         description: "异常文件页按来源和原因重新组织，异常占位与提示改为更克制的样式，异常文件较多时也能看清重点。",
         items: [
@@ -683,8 +654,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: LayoutDashboard,
-        palette: "blue",
         title: "统一页面空态与引导",
         description: "各模块的空态和首次引导使用同一套版式，空态主操作与工具栏按钮保持一致。",
         items: [
@@ -708,11 +677,14 @@ const changelog: ChangelogEntry[] = [
   {
     version: "4.0.0",
     date: "2026-12-25",
-    summary: "Island 4.0.0 进入 v5。笔记、PDF、白板和媒体库统一使用同一套资料库组织方式，异常文件可以集中复查。此版本仅支持 v5 数据目录，不再兼容旧版数据。",
+    milestone: true,
+    summary: [
+      "四个资料库统一收藏集、分组、拖放和批量操作",
+      "仅支持 v5 数据目录，无法直接打开旧版数据",
+    ],
+    description: "Island 4.0.0 进入 v5。笔记、PDF、白板和媒体库统一使用同一套资料库组织方式，异常文件可以集中复查。此版本仅支持 v5 数据目录，不再兼容旧版数据。",
     highlights: [
       {
-        icon: FolderKanban,
-        palette: "blue",
         title: "四类资料库统一整理",
         description: "笔记、PDF、白板和媒体库现在共享收藏集、分组、排序、拖放和批量操作的使用方式。",
         items: [
@@ -722,8 +694,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Network,
-        palette: "violet",
         title: "异常文件集中维护",
         description: "应用会记录缺失或暂时不可用的文件，并提供按来源复查和修复的入口。",
         items: [
@@ -733,8 +703,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: PackageCheck,
-        palette: "gold",
         title: "仅支持 v5 数据格式",
         description: "4.0.0 使用 v5 数据目录，旧版数据需要先完成一次性升级，旧版程序不再兼容。",
         items: [
@@ -754,11 +722,10 @@ const changelog: ChangelogEntry[] = [
   {
     version: "3.2.1",
     date: "2026-12-22",
-    summary: "图库现在可以收纳音乐和录音，音频与视频也能按当前列表顺序连续播放。遇到原件缺失时，可以从备份补回文件，保留原有的收藏集、星标和引用。",
+    summary: "媒体库支持音频和连续播放，可以从备份补回缺失的原件",
+    description: "图库现在可以收纳音乐和录音，音频与视频也能按当前列表顺序连续播放。遇到原件缺失时，可以从备份补回文件，保留原有的收藏集、星标和引用。",
     highlights: [
       {
-        icon: Music,
-        palette: "violet",
         title: "在图库里听音乐和录音",
         description: "选择「音视频」筛选项，就能一起浏览音频和视频。",
         items: [
@@ -768,8 +735,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Images,
-        palette: "blue",
         title: "找回缺失的原件",
         description: "从图库工具栏进入「核验原件与处理异常」，可以逐项修复，也可以多选后批量匹配备份。",
         items: [
@@ -783,11 +748,13 @@ const changelog: ChangelogEntry[] = [
   {
     version: "3.2.0",
     date: "2026-12-22",
-    summary: "全新图库上线，统一资料库体验与毛玻璃视觉效果。这次更新带来了独立的图库和媒体查看器，支持集中管理图片与视频。同时，统一了资料库的浏览与导入操作，新增「属性」窗口，并进一步完善了界面的毛玻璃效果。",
+    summary: [
+      "图片和视频有了独立的资料库和查看器",
+      "资料库支持查看文件属性",
+    ],
+    description: "全新图库上线，统一资料库体验与毛玻璃视觉效果。这次更新带来了独立的图库和媒体查看器，支持集中管理图片与视频。同时，统一了资料库的浏览与导入操作，新增「属性」窗口，并进一步完善了界面的毛玻璃效果。",
     highlights: [
       {
-        icon: Images,
-        palette: "blue",
         title: "全新图库",
         description: "为照片、截图、设计素材和视频提供一个独立的收纳空间。",
         items: [
@@ -800,8 +767,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Frame,
-        palette: "violet",
         title: "沉浸式媒体查看器",
         description: "直接在 Island 中浏览图片和播放视频。",
         items: [
@@ -812,8 +777,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: FolderKanban,
-        palette: "gold",
         title: "资料库体验优化",
         description: "统一 PDF 库与图库的浏览和管理方式。",
         items: [
@@ -824,8 +787,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: SlidersHorizontal,
-        palette: "teal",
         title: "新增「属性」",
         description: "将基本信息与对象关系统一收纳到「属性」窗口中。",
         items: [
@@ -836,8 +797,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Layers,
-        palette: "pink",
         title: "统一毛玻璃视觉效果",
         description: "重新梳理界面的透明度、背景模糊与色彩层次，让不同页面和浮层拥有更一致的视觉表现。",
         items: [
@@ -852,11 +811,10 @@ const changelog: ChangelogEntry[] = [
   {
     version: "3.1.0",
     date: "2026-12-20",
-    summary: "这次重点优化白板体验与右键菜单：白板重新布局编辑器，支持更丰富的对象、连线和复制粘贴；右键菜单统一按用途分组。",
+    summary: "调整白板布局、连线和复制粘贴，右键菜单按用途分组",
+    description: "这次重点优化白板体验与右键菜单：白板重新布局编辑器，支持更丰富的对象、连线和复制粘贴；右键菜单统一按用途分组。",
     highlights: [
       {
-        icon: Frame,
-        palette: "blue",
         title: "优化白板体验",
         description: "编辑器布局、对象插入、连线路径和复制粘贴一起重做，白板更好找也更好用。",
         items: [
@@ -867,8 +825,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: PanelTop,
-        palette: "gold",
         title: "优化右键菜单",
         description: "右键菜单统一按用途分组，同一动作在各个入口的文案、图标和顺序保持一致。",
         items: [
@@ -890,7 +846,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "3.0.3",
     date: "2026-12-20",
-    summary: "从托盘查看今日任务进度，在设置中查看存储空间。新增脉冲和墨白，绯霞替代煦光。",
+    summary: "托盘可以查看今日任务，设置里可以看存储占用",
+    description: "从托盘查看今日任务进度，在设置中查看存储空间。新增脉冲和墨白，绯霞替代煦光。",
     changes: [
       "右键点击托盘图标即可新建任务、打开今日日记或进入设置。托盘菜单会跟随当前主题。",
       "移除了快速记录小窗和对应的全局快捷键。仍可用「呼出主界面」快捷键打开 Island。",
@@ -901,7 +858,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "3.0.2",
     date: "2026-12-20",
-    summary: "挑战复盘统一使用 Markdown，能力心得的标题并入正文。",
+    summary: "挑战复盘支持 Markdown，能力心得标题并入正文",
+    description: "挑战复盘统一使用 Markdown，能力心得的标题并入正文。",
     changes: [
       "主窗口和快速记录从第一帧开始使用已选主题，避免启动时短暂切换到默认配色。",
       "修复退出后再次打开 Island 时，后台进程可能报错、主窗口无法显示的问题。",
@@ -912,7 +870,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "3.0.1",
     date: "2026-12-19",
-    summary: "附件清理现在可以将确认过的图片移入系统回收站。这个版本只使用 3.0 数据目录，已移除 2.x 一次性迁移向导。",
+    summary: "清理笔记附件时，可以把确认过的图片移到回收站",
+    description: "附件清理现在可以将确认过的图片移入系统回收站。这个版本只使用 3.0 数据目录，已移除 2.x 一次性迁移向导。",
     changes: [
       "在设置中预览超过一小时、未找到引用的笔记图片。确认后会重新扫描引用并核对文件，日记和其他模块不参与回收。",
       "在设置 → 通用查看数据目录并打开所在位置。完全退出后可手动移动整个目录，重启时选择「重新定位」。",
@@ -923,11 +882,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "3.0.0",
     date: "2026-12-19",
-    summary: "数据归一。笔记、PDF、白板、养成记录和加密日记现在放在同一个数据目录里。换电脑时，完全退出 Island，连同隐藏文件一起复制整个目录，再在新电脑上选择它。",
+    milestone: true,
+    summary: "笔记、PDF、白板、养成和日记统一存入一个数据目录",
+    description: "数据归一。笔记、PDF、白板、养成记录和加密日记现在放在同一个数据目录里。换电脑时，完全退出 Island，连同隐藏文件一起复制整个目录，再在新电脑上选择它。",
     highlights: [
       {
-        icon: FolderKanban,
-        palette: "blue",
         title: "一个目录管理整座岛",
         description: "升级时可先预览数据来源、目标位置和所需空间。迁移会保留原目录，完成后请用新版继续编辑，两份数据不会自动同步。",
         items: [
@@ -937,8 +896,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Lock,
-        palette: "violet",
         title: "日记继续加密",
         description: "日记正文、照片和附件随目录一起迁移。换机后可用原密码或恢复密钥解锁。",
         items: [
@@ -947,8 +904,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Images,
-        palette: "teal",
         title: "查看附件占用",
         description: "在设置中按来源查看附件数量、占用空间、引用和重复情况。",
         items: [
@@ -960,12 +915,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.4.1",
     date: "2026-12-18",
-    summary:
+    summary: "动效可以跟随系统，快速加载时不再闪过占位图",
+    description:
       "这次把动效收进同一套规范：时长、缓动、退场、重排和视图切换按同一节奏走，还能在设置里跟随系统或自行开关。加载与养成反馈也顺手做了收敛，短请求不再闪骨架，编年史提前预取数据。",
     highlights: [
       {
-        icon: Zap,
-        palette: "violet",
         title: "统一界面动效",
         description: "时长、缓动、退场与重排共用一套规范，切换、折叠、展开按同一节奏走，还能按系统偏好或自行开关。",
         items: [
@@ -990,12 +944,15 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.4.0",
     date: "2026-12-18",
-    summary:
+    milestone: true,
+    summary: [
+      "笔记、PDF、白板和养成记录可以互相引用、查看关联",
+      "日记可以单向引用公共资料",
+    ],
+    description:
       "这次把 Island 里的笔记、PDF、白板、能力、挑战、作品、任务和赛季统一成同一套对象：不管从搜索、列表还是正文打开，认的都是同一个对象。你可以在笔记、作品和挑战正文里引用它们，在白板上绑定它们，从任一端查看引用与关联；解锁后的日记也能单向引用公共内容。侧栏、设置和更新公告的导航也一并做了整理。",
     highlights: [
       {
-        icon: Network,
-        palette: "blue",
         title: "建立统一对象系统",
         description: "笔记、PDF、白板、能力、挑战、作品、任务与赛季共用一套身份，正文可以直接引用对象，从任一端都能看到彼此的引用与关联。",
         items: [
@@ -1008,8 +965,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: PanelTop,
-        palette: "gold",
         title: "优化侧边栏结构",
         description: "常驻侧栏成为一棵可展开的树：每个笔记库、PDF 库和白板库独立展开，箭头只负责折叠，点名称进入；设置与公告的导航、过渡动画和仓库加载也一并重整。",
         items: [
@@ -1033,12 +988,14 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.3.4",
     date: "2026-12-17",
-    summary:
+    summary: [
+      "侧栏常驻，白板独立成库",
+      "前进后退可以回到收藏集或具体赛季",
+    ],
+    description:
       "这次把左侧栏换成常驻导航：养成与仓库并列在同一侧栏里，各自可以折叠；白板库独立成单独的 Whiteboards 目录，改成置顶与分类的单页视图。前进后退也能回到收藏集和具体赛季，并记住列表滚动位置。",
     highlights: [
       {
-        icon: PanelTop,
-        palette: "blue",
         title: "常驻侧栏：养成与仓库并列",
         description: "左侧栏不再按模块切换，养成与仓库分区同时展示，各自记住折叠状态。",
         items: [
@@ -1048,8 +1005,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Frame,
-        palette: "violet",
         title: "白板库独立成单页分类视图",
         description: "白板改用独立的 Whiteboards 目录，不再跟随某个笔记库。",
         items: [
@@ -1059,8 +1014,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Layers,
-        palette: "gold",
         title: "前进后退记住收藏集与赛季",
         description: "每个窗格的历史记录细化到笔记 / PDF 收藏集和具体赛季，列表滚动位置也会在本次会话内保留。",
         items: [
@@ -1080,12 +1033,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.3.3",
     date: "2026-12-17",
-    summary:
+    summary: "赛季按自然季度自动结束，移除专注写作模式",
+    description:
       "这次让赛季随自然季度自动结束，不再需要手动结算；工具栏、新增入口、分隔条与悬浮提示也做了统一。写作时不再进入专注模式，专注写作已移除。",
     highlights: [
       {
-        icon: CalendarRange,
-        palette: "gold",
         title: "赛季按自然季度自动结束",
         description: "每季在季度末自动结束并冻结成绩，赛季总结可以随时补写或修改。",
         items: [
@@ -1095,8 +1047,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: PanelTop,
-        palette: "blue",
         title: "工具栏与新增入口更统一",
         description: "主工具栏收为单行，分组之间改用留白，不再画竖线；同一种操作使用同一个图标。",
         items: [
@@ -1105,8 +1055,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: GripVertical,
-        palette: "teal",
         title: "拖动分隔条与悬浮提示更跟手",
         description: "侧栏和分屏共用同一条分隔条，悬浮提示也换成统一的自绘样式。",
         items: [
@@ -1126,7 +1074,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.3.2",
     date: "2026-12-15",
-    summary:
+    summary: "能力等级改为手动校准，挑战结算不再自动升级",
+    description:
       "这次统一了更新公告与设置页的标题装饰，并把养成的新古典视觉语言带进更新公告：版本标题用上展示字体与单侧渐隐细线，重点功能改用新版卡片。养成方面，能力等级只由校准手动调整，挑战结算不再自动升级或改写等级。",
     changes: [
       "更新公告改版：版本标题使用展示字体与单侧渐隐菱形细线；重点功能改用新版卡片，按主题色染标题栏并铺枝叶纹，更新明细改为菱形时间线。",
@@ -1138,12 +1087,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.3.1",
     date: "2026-12-15",
-    summary:
+    summary: "能力详情可以对照等级，作品和挑战详情重新排版",
+    description:
       "这次继续打磨 Island 的界面，重点重做了养成里的能力、作品和挑战详情。能力页更容易对照当前等级与下一步目标，作品页让图片和正文成为主角，挑战页把通过标准、过程、复盘和关联任务分开呈现。",
     highlights: [
       {
-        icon: Brain,
-        palette: "violet",
         title: "能力详情：看清现在和下一步",
         description: "从页首就能看到当前等级和目标；正文并列展示当前与下一等级的行为提示。",
         items: [
@@ -1153,8 +1101,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Images,
-        palette: "gold",
         title: "作品详情：先看图，再读说明",
         description: "重新排版作品标题、画廊、简介和正文，日期与关联信息集中展示。",
         items: [
@@ -1163,8 +1109,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: ListTodo,
-        palette: "teal",
         title: "挑战详情：正文与关联任务分开看",
         description: "通过标准、过程和复盘各有自己的区块，页首集中展示难度、状态、赛季和日期。",
         items: [
@@ -1183,12 +1127,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.3.0",
     date: "2026-12-14",
-    summary:
+    summary: "工作区支持分屏独立导航，侧栏切模块，标签切文档",
+    description:
       "这次，我们重新设计了 Island 的整个工作区。左侧栏切换模块，顶部标签切换文档，工具栏显示你所在的位置。打开一份 PDF，旁边并排写笔记，两边都能独立前进和后退。",
     highlights: [
       {
-        icon: PanelTop,
-        palette: "blue",
         title: "侧栏切换模块，顶栏切换文档",
         description: "从侧栏进入资料库或养成，打开的文档留在顶栏，随时可以切回来。",
         items: [
@@ -1198,8 +1141,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Type,
-        palette: "teal",
         title: "用标题和留白划分内容",
         description: "资料库、养成和设置减少了层层嵌套的卡片，标题、正文和辅助信息更容易分辨。",
         items: [
@@ -1209,8 +1150,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Layers,
-        palette: "violet",
         title: "每个分屏都能独立前进和后退",
         description: "左边查资料，右边写笔记。在一边返回上一页，另一边的内容保持原位。",
         items: [
@@ -1220,8 +1159,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: SlidersHorizontal,
-        palette: "gold",
         title: "点击打开，右键管理",
         description: "列表行末留给状态和时间。要删除、移除或结算，右键点击对应条目即可。",
         items: [
@@ -1231,8 +1168,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Palette,
-        palette: "pink",
         title: "从侧栏到正文，主题配色更统一",
         description: "深色背景降低了饱和度，浅色纸面减少了底色，让文字和图片更突出。",
         items: [
@@ -1242,8 +1177,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: MessageSquareText,
-        palette: "blue",
         title: "刷新时，当前列表留在原处",
         description: "后台扫描的进度显示在页面顶部，你可以继续浏览已经加载的内容。",
         items: [
@@ -1253,8 +1186,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Sprout,
-        palette: "brick",
         title: "养成详情有了独立页面",
         description: "能力、挑战和作品都能在标签页中打开，正文和关联内容可以并排查看。",
         items: [
@@ -1281,12 +1212,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.2.2",
     date: "2026-12-12",
-    summary:
+    summary: "七个赛季段位换上各自的盾形浮雕徽章",
+    description:
       "2.2.2 重做赛季段位图标：七个段位各有一枚盾形浮雕徽章，从铜棕榈、岩中之眼到黑曜石 Genesis。段位配色、发光、进度与星标全部跟着徽章走，赛季卡、编年史和今天页看到的是同一枚徽章。",
     highlights: [
       {
-        icon: Trophy,
-        palette: "gold",
         title: "七枚岛屿徽章",
         description: "每档段位一块浮雕盾牌：外框统一，中央浮雕各讲一个自己的故事。",
         items: [
@@ -1295,8 +1225,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Palette,
-        palette: "violet",
         title: "配色取自徽章本身",
         description: "段位色不再是通用色板，而是从画面里取铜、钢、金、翡翠、冰白、淡紫与水绿。",
         items: [
@@ -1305,8 +1233,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Star,
-        palette: "teal",
         title: "一枚徽章，四处一致",
         description: "赛季卡、编年史季度砖、今天页紧凑卡与段位说明弹窗共用同一个徽章组件。",
         items: [
@@ -1326,12 +1252,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.2.1",
     date: "2026-12-11",
-    summary:
+    summary: "引入赛季段位，任务、日记和挑战等都能累积积分",
+    description:
       "2.2.1 引入赛季段位：每个自然季度自动开赛，挑战、校验、任务和日记都会累积积分，从 Bronze 一路升到 Genesis，结算时冻结最终段位。赛季页、今天页和编年史统一换成段位进度视图。",
     highlights: [
       {
-        icon: Trophy,
-        palette: "gold",
         title: "自然季度与七个段位",
         description: "赛季按自然季度自动创建，积分从 Bronze 0 分一路累积到 Genesis 600 分。",
         items: [
@@ -1340,8 +1265,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Gauge,
-        palette: "blue",
         title: "按难度和行动积分",
         description: "挑战通过按难度计分，手动校验、完成任务和写日记也会计入本赛季。",
         items: [
@@ -1350,8 +1273,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: CalendarRange,
-        palette: "violet",
         title: "进度贯穿赛季页、今天与编年史",
         description: "同一套段位与进度视觉，在三个入口保持一致。",
         items: [
@@ -1372,12 +1293,12 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.2.0",
     date: "2026-12-10",
-    summary:
+    milestone: true,
+    summary: "安卓配套应用上线，手机上的任务和日记可以和电脑双向同步",
+    description:
       "Island 安卓配套应用上线。手机可以随手记任务、写日记和插入照片，连上电脑后双向同步。桌面端同步更新岛屿图标，并改进收藏集与附件管理。",
     highlights: [
       {
-        icon: ListTodo,
-        palette: "blue",
         title: "随时记录和处理任务",
         description: "手机可以新建、改名、完成、重新打开和删除任务，也能安排日期。",
         items: [
@@ -1386,8 +1307,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: NotebookPen,
-        palette: "teal",
         title: "在手机上写日记",
         description: "随手编辑日记并从相册选图，正文和照片会一起同步到电脑的日记库。",
         items: [
@@ -1396,8 +1315,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Lock,
-        palette: "violet",
         title: "局域网扫码配对",
         description: "在桌面端的「设置 → 外部集成 → 安卓同步」开启服务，用手机扫描二维码。",
         items: [
@@ -1415,7 +1332,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.1.1",
     date: "2026-12-07",
-    summary:
+    summary: "提示块和作品说明改用独立窗口编辑",
+    description:
       "2.1.1 统一长文编辑体验：提示块改为在独立弹窗里编辑，作品说明也从表单里拆成按钮 + 弹窗，挑战过程卡片的编辑区会铺满卡片；三处共用同一套带边框的 Markdown 编辑区与插入入口。编辑器的公式块补上代码块同款底色并区分预览与源码区，图片拖拽缩放以 5px 为一档，赛季海报的挑战链条在任意进度下都能看清。",
     changes: [
       "单击提示块改为打开独立编辑弹窗：类型、标题与 Markdown 正文一起编辑，完成后一次写回；关闭有未保存更改时先确认",
@@ -1432,12 +1350,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.1.0",
     date: "2026-12-07",
-    summary:
+    summary: "笔记正文配色跟随主题，大纲改成浮层",
+    description:
       "2.1.0 重点打磨笔记的阅读体验：正文、标题与加粗的配色默认跟随主题，笔记大纲改为无底板的浮层并统一阅读与编辑的定位；侧栏、分段开关与列表标记等界面细节同步收紧，应用图标也换成新的岛屿图案。笔记、白板与日记还可以直接从标题旁的铅笔重命名。",
     highlights: [
       {
-        icon: Palette,
-        palette: "violet",
         title: "笔记配色跟随主题",
         description: "正文、H1–H3 与加粗默认使用当前主题的配色，深色与浅色模式各一套。",
         items: [
@@ -1447,8 +1364,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: ListTree,
-        palette: "blue",
         title: "笔记大纲更轻更稳",
         description: "大纲去掉卡片底板，浮在正文左侧；阅读与编辑共用同一套跳转和跟踪。",
         items: [
@@ -1458,8 +1373,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: SlidersHorizontal,
-        palette: "teal",
         title: "控件与侧栏样式统一",
         description: "侧栏选中底、分段开关和筛选项共用一套滑动高亮。",
         items: [
@@ -1469,8 +1382,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Frame,
-        palette: "gold",
         title: "新的岛屿图标",
         description: "应用图标换成新的岛屿插画，生成脚本直接从源图产出整套尺寸。",
         items: [
@@ -1493,12 +1404,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.0.3",
     date: "2026-12-06",
-    summary:
+    summary: "表格支持拖动列宽，代码块、公式和卡片共用悬浮工具栏",
+    description:
       "这次更新集中在笔记编辑体验。表格可以拖动调整列宽，代码块、提示块、公式和各类卡片共用悬浮工具栏，插入菜单也能直接找到文档块、附件和引用。阅读与编辑的排版更一致，长笔记拖动滚动条时更稳定。",
     highlights: [
       {
-        icon: Table,
-        palette: "blue",
         title: "表格支持拖动列宽",
         description: "拖动表头分界线即可调整单列宽度，保存后在编辑、阅读和分屏中共用。",
         items: [
@@ -1508,8 +1418,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Blocks,
-        palette: "violet",
         title: "统一容器工具栏与排版",
         description: "悬停或用键盘选中容器时，可在容器旁使用适用的工具。",
         items: [
@@ -1519,8 +1427,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: FilePlus,
-        palette: "teal",
         title: "从同一个菜单插入内容",
         description: "工具栏、正文右键和提示块里的插入入口共用一套清单。",
         items: [
@@ -1539,7 +1445,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.0.2",
     date: "2026-12-03",
-    summary:
+    summary: "统一卡片底色，调整赛季海报与挑战路径",
+    description:
       "2.0.2 统一卡片底板与悬浮质感：新增 --c-card 卡片底色，SectionCard、作品卡、PDF 卡、任务卡与日记热力图共用同一档纸面；删除 .surface-inset，图片轨改卡片底板。赛季海报重做：去掉整卡黑色遮罩，改主题色渐变底 + 右侧封面照片；标题加发光竖条与 S 序号发光小标题，时间信息提亮；挑战路径去掉进度环和加号按钮，未完成挑战加不透明底色，空态显示虚线卡。",
     changes: [
       "新增 --c-card 卡片底板（surface 与 elevated 各半）；SectionCard、作品卡、PDF 卡、任务卡、日记热力图与编年史卡片统一使用，默认内边距改为 p-3",
@@ -1555,12 +1462,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.0.1",
     date: "2026-12-03",
-    summary:
+    summary: "笔记和作品里的图片可以缩放、拖动和连续翻页",
+    description:
       "2.0.1 新增共享图片查看器：笔记、嵌入卡、作品详情和作品编辑里的图片都可以在大图模式里缩放、拖动和连续翻页。成长卡片的描边同时换成随色板流动的流光边，标题光晕与能力详情头一起收紧。",
     highlights: [
       {
-        icon: Images,
-        palette: "blue",
         title: "图片查看器：缩放、拖动与连续翻页",
         description: "阅读、编辑和作品图库共用同一套大图视图。",
         items: [
@@ -1583,7 +1489,9 @@ const changelog: ChangelogEntry[] = [
   {
     version: "2.0.0",
     date: "2026-12-02",
-    summary:
+    milestone: true,
+    summary: "Prism 更名为 Island，移除旧数据与安装兼容层",
+    description:
       "2.0.0 作为新基线：产品名、数据布局、安装身份和内部契约统一到 Island，并移除了 Prism 兼容层与 SQL schema 迁移。2.0.0 起不兼容旧 profile、旧备份格式、旧环境变量或旧数据库 schema；旧 Prism 安装需要手动卸载。旧版本更新日志仍然保留，并在侧栏用分隔线与 2.0.0 区分。",
     changes: [
       "产品名与安装显示名改为 Island；内部桥接、协议、事件与样式类去品牌化",
@@ -1601,12 +1509,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "1.1.3",
     date: "2026-12-02",
-    summary:
+    summary: "日记可以命名、改日期、连续翻阅和补写",
+    description:
       "1.1.3 把日记补成一条完整的工作流：条目可以命名、改日期、按篇连续翻阅，也能给漏写的日子补上一篇；归档里可以直接查看当天任务。日期选择器支持从月份 / 年份网格快速跳转，远处日期最多三次点击到达。外观页的主题配色改成紧凑对齐的列表，仓库设置切换时不再闪骨架；编辑器同时修掉了 Callout 图片重复渲染和日记插入弹窗里的无效选项。",
     highlights: [
       {
-        icon: NotebookPen,
-        palette: "gold",
         title: "日记：命名、改日期、连续翻阅与补写",
         description: "把「写完就不管」的日记补成可整理、可回溯的流程。",
         items: [
@@ -1618,8 +1525,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: CalendarRange,
-        palette: "violet",
         title: "日期选择器：月 / 年快速跳转",
         description: "远处日期不再需要逐月点击。",
         items: [
@@ -1630,8 +1535,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: SlidersHorizontal,
-        palette: "blue",
         title: "界面优化：外观、编辑器、插入与解锁",
         description: "把这一轮的视觉和交互问题一起收口。",
         items: [
@@ -1657,12 +1560,14 @@ const changelog: ChangelogEntry[] = [
   {
     version: "1.1.2",
     date: "2026-12-02",
-    summary:
+    summary: [
+      "长笔记输入与拖选更流畅，切换阅读和编辑时减少闪烁",
+      "养成数据替换前校验备份，PDF 快速切库时隔离索引",
+    ],
+    description:
       "1.1.2 以稳定和手感为主。编辑器把实时预览的装饰更新改成增量合并，长笔记和日记的输入、拖选更跟手；阅读切到编辑时先在背后完成测量与滚动定位再显示，不再闪一下或先露出别的段落，阅读态插入也落在当前阅读位置。养成数据在替换前必须先生成一份能通过恢复校验的备份，不合格就不动原数据。PDF 库把切库、扫描和监听收进同一个运行态，快速换库或目录暂时不可读时不会串索引、误清收藏或封面。",
     highlights: [
       {
-        icon: Zap,
-        palette: "teal",
         title: "编辑器：更跟手，切换不闪",
         description: "输入、拖选和阅读⇄编辑交接一起收口。",
         items: [
@@ -1674,8 +1579,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: PackageCheck,
-        palette: "gold",
         title: "养成备份：先能恢复，再替换",
         description: "导入前确认有一份当前数据能通过恢复校验的备份。",
         items: [
@@ -1687,8 +1590,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Layers,
-        palette: "violet",
         title: "PDF 库：切库与扫描不再串",
         description: "切库、手动重扫、文件监听和窗口唤醒共用一个运行态。",
         items: [
@@ -1710,12 +1611,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "1.1.1",
     date: "2026-12-01",
-    summary:
+    summary: "日记可以标星和按月份筛选，能力雷达增加目标等级",
+    description:
       "1.1.1 集中打磨日记与养成细节。日记可以标星并按月份筛选，热力图右键可在列表中定位；能力雷达把目标等级画成虚线打底；赛季海报和日记年份换成 Orbitron；解锁弹窗改用仓库在软件里的名字，图片编辑按钮移到图片下方。赛季的「相关日记」入口移除。",
     highlights: [
       {
-        icon: Star,
-        palette: "gold",
         title: "日记：星标与热力图联动",
         description: "把重要的日记标出来，也能从热力图直接跳回列表。",
         items: [
@@ -1728,8 +1628,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Gauge,
-        palette: "blue",
         title: "能力雷达：目标等级",
         description: "目标不再只出现在等级条和详情里，雷达上也能一眼看到差距。",
         items: [
@@ -1739,8 +1637,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: SlidersHorizontal,
-        palette: "violet",
         title: "字体、解锁与图片编辑",
         description: "把这一轮零散的交互和视觉问题一起收口。",
         items: [
@@ -1761,12 +1657,15 @@ const changelog: ChangelogEntry[] = [
   {
     version: "1.1.0",
     date: "2026-12-01",
-    summary:
+    milestone: true,
+    summary: [
+      "养成围绕能力、证据和挑战重组",
+      "日记使用独立私密仓库，启动后进入今天页",
+    ],
+    description:
       "1.1.0 重做养成系统。上一版把置信、元认知、技能树和赛季细节全部铺开，每一步都要维护额外的量表；这一版把它们收回来，只保留「能力 + 证据 + 挑战」一条主线。新增独立的日记仓库：打开应用先落在「今天」，左边写当天日记，右边是任务和当前赛季，旧日记在「日记」页按年、按月回看。养成侧栏、等级样式、能力与挑战详情、编年史、设置和菜单也一起重做。",
     highlights: [
       {
-        icon: Sprout,
-        palette: "green",
         title: "养成减法：只留一条主线",
         description: "删掉元认知、置信和技能树，把记录成本压回能力本身。",
         items: [
@@ -1778,8 +1677,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: NotebookPen,
-        palette: "teal",
         title: "今天：打开应用先写日记",
         description: "写作、任务和当前赛季放在同一屏，日记成为每日入口。",
         items: [
@@ -1790,8 +1687,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Lock,
-        palette: "violet",
         title: "日记：独立私密仓库",
         description: "日记不混进资料库和全文索引，只从养成模块进入。",
         items: [
@@ -1803,8 +1698,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Trophy,
-        palette: "gold",
         title: "全新等级样式与详情",
         description: "等级从数字变成一套完整的游戏化视觉。",
         items: [
@@ -1816,8 +1709,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: BookOpen,
-        palette: "blue",
         title: "编年史：年度仪表盘",
         description: "把能力、日记、作品和赛季放回同一年里看。",
         items: [
@@ -1828,8 +1719,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: LayoutDashboard,
-        palette: "brick",
         title: "界面、菜单与设置重做",
         description: "侧栏、设置、弹窗和编辑器一起换到同一套交互。",
         items: [
@@ -1855,12 +1744,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "1.0.1",
     date: "2026-11-27",
-    summary:
+    summary: "资料库侧栏改为单层导航，基础控件扁平化",
+    description:
       "1.0.1 集中打磨导航与基础控件。资料库侧边栏收成更短的单层列表：仓库切换改为下拉、集合改用可选图标；导航行加入主题光晕反馈。按钮、输入框、开关等基础控件统一为扁平样式，浅色模式更有主题色，并新增多套可选主题。更新公告也升级为可停留的模块。",
     highlights: [
       {
-        icon: FolderKanban,
-        palette: "violet",
         title: "资料库侧边栏：更短路径与光晕反馈",
         description: "仓库切换、集合和导航反馈重新收口。",
         items: [
@@ -1871,8 +1759,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: SlidersHorizontal,
-        palette: "blue",
         title: "基础控件扁平化",
         description: "按钮、输入框、开关和多选统一成更轻的平面语言。",
         items: [
@@ -1884,8 +1770,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Palette,
-        palette: "green",
         title: "更多可选主题",
         description: "主题扩充到 13 套，覆盖中性、冷色、暖色、粉色和特殊主题。",
         items: [
@@ -1903,12 +1787,15 @@ const changelog: ChangelogEntry[] = [
   {
     version: "1.0.0",
     date: "2026-11-26",
-    summary:
+    milestone: true,
+    summary: [
+      "Prism 首个大版本，加入能力量表、赛季挑战和编年史",
+      "事务并入养成",
+    ],
+    description:
       "1.0.0 是 Prism 的第一个大版本。养成模块从能力量表、赛季挑战、元认知到编年史完整落地，原来的事务（GTD）模块并入养成，顶级导航收敛为「养成 / 资料库 / 设置」。这个版本也完成了养成从数据、备份到界面的收口：能力是唯一评分锚点，任务只负责执行，预测只负责校准，所有分数都能追溯到证据或挑战。",
     highlights: [
       {
-        icon: Sprout,
-        palette: "green",
         title: "能力量表：从自我感觉变成可校准的分数",
         description: "领域、能力、证据、校准连成一条链；分数只由证据和挑战推动，不由心情推动。",
         items: [
@@ -1920,8 +1807,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Trophy,
-        palette: "violet",
         title: "赛季、挑战与作品：把成长做成可验证的项目",
         description: "赛季提供时间盒，挑战提供外部验证，作品留下能带走的证明。",
         items: [
@@ -1933,8 +1818,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Brain,
-        palette: "blue",
         title: "元认知：先猜，再做，再校准",
         description: "预测记录判断，说明书解释模式，他评校正盲区；三者都不进能力分。",
         items: [
@@ -1945,8 +1828,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: BookOpen,
-        palette: "teal",
         title: "编年史与年度一页",
         description: "把校准、赛季和作品放回时间里看；年份是分册，不是筛选。",
         items: [
@@ -1957,8 +1838,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: ListTodo,
-        palette: "brick",
         title: "事务并入养成",
         description: "不再维护两套行动入口：任务只管下一步，能力与挑战负责长期方向。",
         items: [
@@ -1970,8 +1849,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: PackageCheck,
-        palette: "gold",
         title: "1.0 的收口",
         description: "数据、备份、界面和文档一起收口，养成从开发版变成可长期使用的模块。",
         items: [
@@ -1999,12 +1876,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.5.4",
     date: "2026-11-22",
-    summary:
+    summary: "网页资源并入资料库，白板接入独立的 MCP 服务",
+    description:
       "0.5.4 把网页资源并入资料库，并把 PDF 库与网页资源库固定在侧栏底部「全局库」；笔记/PDF/网页资源共用一套分组行、卡片、对话框与拖拽层。这个版本还加入了独立的 AI 白板 MCP 服务：模型可以按仓库创建或修改白板，写出的仍是 Prism 里可直接编辑的普通 CanvasDoc。",
     highlights: [
       {
-        icon: Globe,
-        palette: "blue",
         title: "网页资源成为资料库的一种来源",
         description: "网页资源不再单独占一个顶级模块，而是和 PDF 库一样成为资料库里的固定来源。",
         items: [
@@ -2016,8 +1892,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Layers,
-        palette: "violet",
         title: "侧栏分区与三类仓库共用层",
         description: "笔记库只放笔记 vault；PDF 库和网页资源库固定在侧栏底部「全局库」，分组交互统一。",
         items: [
@@ -2028,8 +1902,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Network,
-        palette: "teal",
         title: "AI 白板桥接（MCP）",
         description: "新增独立 stdio MCP 服务，模型可以创建、读取和修改 Prism 白板。",
         items: [
@@ -2052,12 +1924,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.5.3",
     date: "2026-11-18",
-    summary:
+    summary: "项目可以关联任意仓库的笔记和白板",
+    description:
       "0.5.3 把项目资料从「项目仓库 + 专用文件夹」改成「任意仓库的纯链接」：项目页可以新建或关联任意已注册仓库的笔记和白板，文件列表的标题后会显示项目标记，点击即可回到项目，编辑器/白板工具栏共用同一入口；旧 `Projects/<项目>/` 白板继续兼容。这个版本同时收进项目、收集箱和仓库列表的拖动排序、统一的拖动预览，以及冷启动固定回到事务-日历、托盘恢复完整现场。",
     highlights: [
       {
-        icon: FolderKanban,
-        palette: "violet",
         title: "项目资料：绑定任意仓库的文档与白板",
         description: "项目资料不再需要专用文件夹，笔记和白板可以直接从任意仓库关联，文件列表和编辑器都能跳回项目。",
         items: [
@@ -2069,8 +1940,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: GripVertical,
-        palette: "blue",
         title: "项目、收集箱、仓库都能拖动排序",
         description: "侧栏顺序交给你；拖动预览统一成同一套圆角、强调边框和阴影。",
         items: [
@@ -2081,8 +1950,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: CalendarRange,
-        palette: "teal",
         title: "冷启动回到日历，托盘恢复现场",
         description: "每次打开先从事务-日历开始；从托盘回来时继续上次的页面。",
         items: [
@@ -2093,8 +1960,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: FilePlus,
-        palette: "gold",
         title: "在收藏集里新建笔记，默认归入当前收藏集",
         description: "少选一次收藏集，创建后仍可改。",
         items: [
@@ -2115,12 +1980,14 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.5.2",
     date: "2026-11-17",
-    summary:
+    summary: [
+      "日历成为主工作台，任务支持日期区间",
+      "新增快速记录、托盘驻留和开机启动",
+    ],
+    description:
       "0.5.2 把日常入口收拢到「事务-日历」：打开软件先看到今天或选中日的日程与收集箱，月历、项目、完成和归档都在同一屏完成；任务日期改为「起始—截止」区间，区间内每天都是日程，只有过了最后期限才算逾期。项目可以把文档和白板收进自己的仓库，并在编辑器里一键跳回项目；后台侧新增独立快速记录小窗、关闭到托盘、开机启动与「呼出主界面」快捷键。",
     highlights: [
       {
-        icon: CalendarRange,
-        palette: "blue",
         title: "事务：日历成为主工作台",
         description: "日历、日期区间、项目资料与完成归档，围绕同一天收进一个工作台。",
         items: [
@@ -2134,8 +2001,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: House,
-        palette: "slate",
         title: "主页退场，事务接棒",
         description: "主页模块不再存在；收藏、最近打开和时钟一起退场，打开应用直接进入事务。",
         items: [
@@ -2147,8 +2012,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Zap,
-        palette: "teal",
         title: "随手记一笔，不打断手头的事",
         description: "全局快速记录改成独立小窗，只出现输入框，不把主界面带到前台。",
         items: [
@@ -2160,8 +2023,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Power,
-        palette: "violet",
         title: "常驻后台，随时回来",
         description: "关闭到托盘、开机启动和呼出主界面，让 Prism 在后台待命。",
         items: [
@@ -2177,12 +2038,11 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.5.1",
     date: "2026-11-10",
-    summary:
+    summary: "表格、代码块、提示卡和公式统一成容器",
+    description:
       "0.5.0 用统一语法把图片、白板、笔记、PDF 与外链「嵌入」进笔记；0.5.1 则把表格、代码块、提示卡、公式与嵌入卡片统一成真正的「笔记容器」——共用一套聚焦、导航、键位与菜单，提示卡正文也升级为可直接编辑嵌套内容的实时预览。",
     highlights: [
       {
-        icon: Blocks,
-        palette: "blue",
         title: "表格、代码块、提示卡、公式统一成容器",
         description: "不再是各自为政的卡片：所有整行块共用同一套聚焦、导航、键位与右键菜单。",
         items: [
@@ -2193,8 +2053,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: MessageSquareText,
-        palette: "teal",
         title: "提示卡里也能直接编辑嵌套内容",
         description: "进入提示卡后正文仍保持实时预览，表格、代码、公式与卡片像顶层一样就地编辑。",
         items: [
@@ -2208,12 +2066,12 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.5.0",
     date: "2026-11-09",
-    summary:
+    milestone: true,
+    summary: "新增白板库和私密仓库，笔记可以嵌入多种资料",
+    description:
       "一次加入三大能力：白板库、统一嵌入与私密仓库；同时完成启动、列表刷新与编辑预览的性能优化，并换上新的度假风图标。",
     highlights: [
       {
-        icon: Network,
-        palette: "blue",
         title: "白板与思维导图",
         description: "每个笔记库都有自己的白板库，卡片、容器、连线与预设一应俱全。",
         items: [
@@ -2227,8 +2085,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Frame,
-        palette: "violet",
         title: "统一笔记嵌入",
         description: "一条 ![[目标|说明|宽x高]] 语法嵌入图片、白板、笔记、PDF 与外链，阅读与编辑模式表现一致。",
         items: [
@@ -2241,8 +2097,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Lock,
-        palette: "brick",
         title: "私密仓库",
         description: "给任意笔记库设置密码，笔记、附件与白板在磁盘上以 AES-256-GCM 加密保存。",
         items: [
@@ -2255,8 +2109,6 @@ const changelog: ChangelogEntry[] = [
         ],
       },
       {
-        icon: Zap,
-        palette: "teal",
         title: "更快更顺",
         description: "启动、切换与编辑响应全面提速，同时换上新的度假风应用图标。",
         items: [
@@ -2273,7 +2125,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.4.2",
     date: "2026-11-04",
-    summary: "外观快捷面板与配色整理：顶栏新增主题面板，主页卡片带上语义色，凹陷控件统一配色，并清理了不再可见的极光样式。",
+    summary: "顶栏可以快速切换主题",
+    description: "外观快捷面板与配色整理：顶栏新增主题面板，主页卡片带上语义色，凹陷控件统一配色，并清理了不再可见的极光样式。",
     changes: [
       "顶栏主题面板：原来的深色 / 浅色切换按钮改为画板图标，点击展开快捷面板；可切换深色、浅色或跟随系统，并直接选择八套主题配色，当前主题以淡底、主题色文字与勾选标识",
       "主页卡片配色：收件箱、下一步行动、收藏、最近打开分别采用蓝、绿、金、青四色表头与图标，四张卡片一眼可辨",
@@ -2284,7 +2137,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.4.1",
     date: "2026-11-04",
-    summary: "日常使用打磨：主页改为收集箱 + 下一步行动 + 笔记速览，事务支持截止日期与归档，仓库、笔记库与 PDF 库的命名和设置同步整理。",
+    summary: "主页集中显示收集箱、下一步行动和笔记",
+    description: "日常使用打磨：主页改为收集箱 + 下一步行动 + 笔记速览，事务支持截止日期与归档，仓库、笔记库与 PDF 库的命名和设置同步整理。",
     changes: [
       "术语统一：模块「资料」改为「仓库」，知识库统一为「笔记库」，PDF 资料库 / PDF 仓库统一为「PDF 库」，集合统一为「收藏集」；设置分类整理为「通用 / 仓库 / 编辑器 / 外观 / 搜索 / 快捷键 / 外部程序」，笔记库与 PDF 库集中在「仓库」中管理",
       "主页重做：实时时钟移入顶部工具栏，原独立时钟卡片移除；左栏新增收集箱卡片，可直接输入想法（Enter 收集、Shift+Enter 换行），下方为「下一步行动」，右栏固定展示收藏笔记与最近打开的笔记",
@@ -2304,7 +2158,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.4.0",
     date: "2026-11-03",
-    summary: "交互与视觉大重构：顶部图标导航与统一文档标签，笔记和 PDF 共用一套工作区，资料页合并并支持任意分屏；界面分层、侧栏与选中样式同步重做。",
+    summary: "统一文档标签，笔记和 PDF 支持分屏",
+    description: "交互与视觉大重构：顶部图标导航与统一文档标签，笔记和 PDF 共用一套工作区，资料页合并并支持任意分屏；界面分层、侧栏与选中样式同步重做。",
     changes: [
       "顶部导航重构：左侧为「主页 / 资料 / 事务 / 网页资源」四个图标，中间只显示文档标签，右侧是主题切换、更新公告、设置与窗口按钮；当前模块改用主题色胶囊标记",
       "统一文档标签：笔记与 PDF 共用同一条标签栏，可同时打开来自不同仓库的文档；支持拖拽排序、滚轮横向滚动、中键关闭，右键可关闭其他 / 全部",
@@ -2326,7 +2181,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.3.2",
     date: "2026-11-03",
-    summary: "新增 PDF 资料库：可配置仓库、封面网格与收藏集，内置阅读器支持多标签、双页与缩放。",
+    summary: "新增 PDF 资料库和内置阅读器",
+    description: "新增 PDF 资料库：可配置仓库、封面网格与收藏集，内置阅读器支持多标签、双页与缩放。",
     changes: [
       "全新「PDF 资料库」模块：在设置中选择 PDF 仓库后递归扫描，卡片网格自动生成首页封面；可指定默认排序与默认缩放",
       "多标签阅读：同时打开多份 PDF，支持切换、关闭（X / 中键）、拖拽排序与横向滚动；标签按仓库记忆并在重启后恢复，切换标签各自保留滚动位置、页码、缩放与双页状态",
@@ -2342,7 +2198,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.3.1",
     date: "2026-11-02",
-    summary: "优化阅读 / 编辑切换体验：位置精准对齐、不再闪跳，大纲高亮与选中样式统一。",
+    summary: "阅读和编辑切换时保留位置",
+    description: "优化阅读 / 编辑切换体验：位置精准对齐、不再闪跳，大纲高亮与选中样式统一。",
     changes: [
       "阅读 / 编辑切换位置精确对齐：以视口中线为锚点，记录所在标题段落、段内位置与中线文字，切换后同一段文字保持在中线，长文与排版高度差异下也不再偏移",
       "切换不再闪跳：滚动位置与大纲高亮改为首帧绘制前恢复，消除切换到新视图时先闪一下或跳回开头的问题",
@@ -2354,7 +2211,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.3.0",
     date: "2026-11-02",
-    summary: "设置中心重构，新增外观、编辑器与快捷键自定义，并统一拖拽、视觉与加载体验。",
+    summary: "设置支持自定义外观、编辑器和快捷键",
+    description: "设置中心重构，新增外观、编辑器与快捷键自定义，并统一拖拽、视觉与加载体验。",
     changes: [
       "设置中心重构：按「常规 / 知识库 / 编辑器 / 外观 / 搜索 / 外部程序 / 快捷键」分类，支持一键恢复默认设置",
       "外观自定义：深色 / 浅色 / 跟随系统三种模式，正文字号、行高、内容宽度，以及 H1–H6 标题与加粗颜色均可独立调节（深浅模式分别记忆）",
@@ -2371,7 +2229,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.2.6",
     date: "2026-11-02",
-    summary: "新增正文搜索与收藏集颜色，完善图片尺寸、阅读排版与大纲等细节。",
+    summary: "新增笔记正文搜索和收藏集配色",
+    description: "新增正文搜索与收藏集颜色，完善图片尺寸、阅读排版与大纲等细节。",
     changes: [
       "正文搜索：知识库搜索新增「标题 / 正文」范围切换，正文搜索返回命中片段、关键词高亮与所属收藏集；结果虚拟滚动，范围按知识库记忆",
       "收藏集颜色：右键收藏集可从 8 种预设颜色中选择或恢复自动配色，侧栏、收藏集标题与笔记行的收藏集标签同步着色",
@@ -2388,7 +2247,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.2.5",
     date: "2026-11-01",
-    summary: "新增首页时钟与项目介绍，完善网页资源标签管理、备注与统一拖拽体验。",
+    summary: "主页增加时钟和项目介绍",
+    description: "新增首页时钟与项目介绍，完善网页资源标签管理、备注与统一拖拽体验。",
     changes: [
       "首页时钟：新增时间 / 日期 / 星期 / 年份卡片，置于「下一步」上方（收藏左侧），对角渐变背景，每分钟自动更新；收藏与最近打开上下调换",
       "移除日程模板与事务模块的独立「下一步」页：主页「下一步」保持不变，打开事务即进入收集箱",
@@ -2405,7 +2265,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.2.4",
     date: "2026-10-11",
-    summary: "新增编辑模式图片预览与大纲，支持标签页拖拽排序、侧栏折叠与全新应用图标。",
+    summary: "编辑时可以预览图片和大纲，支持拖动标签页",
+    description: "新增编辑模式图片预览与大纲，支持标签页拖拽排序、侧栏折叠与全新应用图标。",
     changes: [
       "编辑模式图片预览：图片链接始终保持源码可编辑，链接下方实时渲染图片——本地 ![](路径) 与 ![[嵌入]]、远程图床均支持，链接失效显示虚线占位",
       "编辑模式大纲：与阅读视图相同的浮动大纲卡片，标题随编辑实时更新，点击平滑滚动定位到对应标题行",
@@ -2419,7 +2280,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.2.3",
     date: "2026-09-24",
-    summary: "全面脱离 Obsidian 独立运行，图片链接标准化，并加入编辑菜单与维护脚本。",
+    summary: "笔记可以脱离 Obsidian 独立运行",
+    description: "全面脱离 Obsidian 独立运行，图片链接标准化，并加入编辑菜单与维护脚本。",
     changes: [
       "完全独立运行：不再关联 Obsidian，界面、数据库与文档全面去品牌化，成为纯粹的本地 Markdown 笔记应用",
       "图片链接标准化：粘贴/拖入图片改用标准 Markdown 语法 ![](路径)，文件名自动改为日期时间格式；路径风格可设为相对当前笔记 / 相对库根目录 / 仅文件名",
@@ -2432,7 +2294,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.2.2",
     date: "2026-09-24",
-    summary: "新增应用内 Markdown 编辑器：多标签页、实时预览、阅读视图、双链、公式与自动保存。",
+    summary: "新增 Markdown 编辑器，支持实时预览、双链和自动保存",
+    description: "新增应用内 Markdown 编辑器：多标签页、实时预览、阅读视图、双链、公式与自动保存。",
     changes: [
       "全新应用内 Markdown 编辑器：点击笔记即可在软件内打开，CodeMirror 6 引擎（与 Obsidian 同源），不再依赖外部应用阅读编辑",
       "笔记标签页：知识库内可同时打开多篇笔记，支持切换、关闭、新建，重启软件自动恢复上次打开的标签",
@@ -2451,7 +2314,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.2.1",
     date: "2026-08-09",
-    summary: "新增「主页」板块：日程模板、下一步清单、最近打开与收藏笔记一屏聚合。",
+    summary: "主页集中显示日程、下一步清单和收藏",
+    description: "新增「主页」板块：日程模板、下一步清单、最近打开与收藏笔记一屏聚合。",
     changes: [
       "全新「主页」板块：打开软件即见，一屏聚合日程模板、下一步行动、最近打开与收藏笔记",
       "日程模板：24 小时比例时间轴，点击空白处快速创建时间段，自定义名称、起止时间与颜色；当前时间红线指示，所在时间段自动高亮，重叠时间自动拦截",
@@ -2469,7 +2333,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.2.0",
     date: "2026-08-07",
-    summary: "新增「事务」GTD 模块：收集箱、整理向导、四个清单与项目细化。",
+    summary: "新增事务模块，用收集箱和清单管理任务",
+    description: "新增「事务」GTD 模块：收集箱、整理向导、四个清单与项目细化。",
     changes: [
       "全新「事务」模块：基于 GTD 法则的个人事务管理，与网页资源、知识库并列的第三板块",
       "收集箱：顶部输入框回车即存，头脑风暴时连续快速捕捉想法",
@@ -2485,7 +2350,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.1.3",
     date: "2026-08-07",
-    summary: "新增 Aero 主题与全局动画，实现知识库自动同步、窗口状态记忆与多项稳定性修复。",
+    summary: "知识库自动同步，窗口记住位置",
+    description: "新增 Aero 主题与全局动画，实现知识库自动同步、窗口状态记忆与多项稳定性修复。",
     changes: [
       "全新「碧空 Aero」主题：深海军蓝底色、多色极光渐变、磨砂玻璃面板与辉光按钮；其余主题也获得同风格极光背景",
       "全局界面动画：弹窗与菜单进出过渡、标签页与视图切换淡入、列表折叠展开动画，并遵循系统「减少动态效果」设置",
@@ -2504,7 +2370,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.1.2",
     date: "2026-07-18",
-    summary: "新增启动画面、标签页保活与后台预加载。",
+    summary: "标签页保留现场，支持后台预加载",
+    description: "新增启动画面、标签页保活与后台预加载。",
     changes: [
       "新增启动画面，冷启动时显示品牌过渡动画",
       "标签页保持存活，切换标签无需重新加载数据",
@@ -2516,7 +2383,8 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.1.1",
     date: "2026-07-17",
-    summary: "重新设计网页资源面板，新增应用图标、主题配色与笔记创建、重命名。",
+    summary: "可以新建笔记、重命名和调整主题配色",
+    description: "重新设计网页资源面板，新增应用图标、主题配色与笔记创建、重命名。",
     changes: [
       "重新设计网页资源面板，新增标签侧边栏和分组卡片视图",
       "添加应用图标和 7 套主题配色方案",
@@ -2532,7 +2400,9 @@ const changelog: ChangelogEntry[] = [
   {
     version: "0.1.0",
     date: "2026-07-15",
-    summary: "首个版本发布：网页资源管理、知识库索引与搜索、多库切换与收藏集。",
+    milestone: true,
+    summary: "首版发布，集中管理网页和笔记",
+    description: "首个版本发布：网页资源管理、知识库索引与搜索、多库切换与收藏集。",
     changes: [
       "首次发布 PRISM 个人知识管理桌面应用",
       "支持网页资源管理：添加、搜索、标签分类",

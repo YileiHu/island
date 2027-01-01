@@ -19,8 +19,8 @@ export interface FileViewSource {
 
 // Queries retain the original records for editing. No catalog writes, path
 // resolution or permission changes during filtering.
-export function queryToday(tasks: GrowthTasksPayload, today: string) {
-  return { today, tasks, buckets: bucketGrowthTasks(tasks.open, today) };
+export function queryToday(tasks: GrowthTasksPayload, today: string, soonDays: number) {
+  return { today, tasks, buckets: bucketGrowthTasks(tasks.open, today, soonDays) };
 }
 
 export function querySeason({ seasons, challenges, artifacts }: Pick<GrowthState, "seasons" | "challenges" | "artifacts">,

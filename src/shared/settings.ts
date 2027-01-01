@@ -47,6 +47,9 @@ export interface CanvasPreset {
 
 export const MAX_CANVAS_PRESETS = 8;
 
+export const MEDIA_RATES = ["0.5", "0.75", "1", "1.25", "1.5", "1.75", "2"] as const;
+export const TASK_HORIZONS = ["3", "7", "14", "30"] as const;
+
 export interface AppSettings {
   motion: "system" | "on" | "off";
   background_decoration: DecorationLevel;
@@ -63,6 +66,11 @@ export interface AppSettings {
   auto_launch_hidden: boolean;
   private_lock_minutes: number;
   diary_cover_title: string;
+  default_notes_dir: string;
+  image_path_style: "note" | "vault" | "name";
+  note_insert_title: boolean;
+  slash_insert: boolean;
+  read_task_toggle: boolean;
   autosave_delay: number;
   default_view: "read" | "edit";
   indent_width: number;
@@ -71,10 +79,21 @@ export interface AppSettings {
   content_line_height: number;
   content_width: number;
   show_frontmatter: boolean;
+  note_default_sort: "title" | "modified" | "added";
+  canvas_default_sort: "title" | "modified" | "added";
+  search_group_preview: number;
+  search_show_recent: boolean;
   search_result_limit: number;
+  week_start: "language" | "monday" | "sunday";
+  task_default_date: "today" | "tomorrow" | "undated";
+  task_soon_days: typeof TASK_HORIZONS[number];
+  browser_path: string;
   mobile_sync_enabled: boolean;
   pdf_default_sort: "title" | "added" | "modified" | "pages";
   pdf_default_zoom: number;
+  pdf_default_spread: boolean;
+  media_default_rate: typeof MEDIA_RATES[number];
+  media_playback: "stop" | "sequence" | "repeatOne";
   double_shift_search: boolean;
   shortcuts: ShortcutMap;
   canvas_edge_style: CanvasEdgeStyle;
@@ -116,6 +135,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   auto_launch_hidden: true,
   private_lock_minutes: 10,
   diary_cover_title: "",
+  default_notes_dir: "",
+  image_path_style: "note",
+  note_insert_title: true,
+  slash_insert: true,
+  read_task_toggle: true,
   autosave_delay: 1000,
   default_view: "read",
   indent_width: 4,
@@ -124,10 +148,21 @@ export const DEFAULT_SETTINGS: AppSettings = {
   content_line_height: 1.7,
   content_width: 750,
   show_frontmatter: true,
+  note_default_sort: "title",
+  canvas_default_sort: "modified",
+  search_group_preview: 4,
+  search_show_recent: true,
   search_result_limit: 200,
+  week_start: "language",
+  task_default_date: "today",
+  task_soon_days: "7",
+  browser_path: "",
   mobile_sync_enabled: false,
   pdf_default_sort: "title",
   pdf_default_zoom: 50,
+  pdf_default_spread: false,
+  media_default_rate: "1",
+  media_playback: "sequence",
   double_shift_search: true,
   shortcuts: { ...DEFAULT_SHORTCUTS },
   canvas_edge_style: normalizeEdgeStyle({}),
@@ -185,6 +220,11 @@ export const SETTING_META: Record<SettingKey, SettingMeta> = {
   auto_launch_hidden: { kind: "boolean" },
   private_lock_minutes: { kind: "number", range: { min: 1, max: 120, step: 1 } },
   diary_cover_title: { kind: "string" },
+  default_notes_dir: { kind: "string" },
+  image_path_style: { kind: "enum", options: ["note", "vault", "name"] },
+  note_insert_title: { kind: "boolean" },
+  slash_insert: { kind: "boolean" },
+  read_task_toggle: { kind: "boolean" },
   autosave_delay: { kind: "number", range: { min: 300, max: 3000, step: 100 } },
   default_view: { kind: "enum", options: ["read", "edit"] },
   indent_width: { kind: "number", range: { min: 2, max: 8, step: 2 } },
@@ -193,10 +233,21 @@ export const SETTING_META: Record<SettingKey, SettingMeta> = {
   content_line_height: { kind: "number", range: { min: 1.4, max: 2, step: 0.05 } },
   content_width: { kind: "number", range: { min: 560, max: 1000, step: 20 } },
   show_frontmatter: { kind: "boolean" },
+  note_default_sort: { kind: "enum", options: ["title", "modified", "added"] },
+  canvas_default_sort: { kind: "enum", options: ["title", "modified", "added"] },
+  search_group_preview: { kind: "number", range: { min: 2, max: 10, step: 1 } },
+  search_show_recent: { kind: "boolean" },
   search_result_limit: { kind: "number", range: { min: 50, max: 1000, step: 50 } },
+  week_start: { kind: "enum", options: ["language", "monday", "sunday"] },
+  task_default_date: { kind: "enum", options: ["today", "tomorrow", "undated"] },
+  task_soon_days: { kind: "enum", options: TASK_HORIZONS },
+  browser_path: { kind: "string" },
   mobile_sync_enabled: { kind: "boolean" },
   pdf_default_sort: { kind: "enum", options: ["title", "added", "modified", "pages"] },
   pdf_default_zoom: { kind: "number", range: { min: 10, max: 200, step: 10 } },
+  pdf_default_spread: { kind: "boolean" },
+  media_default_rate: { kind: "enum", options: MEDIA_RATES },
+  media_playback: { kind: "enum", options: ["stop", "sequence", "repeatOne"] },
   double_shift_search: { kind: "boolean" },
   shortcuts: { kind: "json" },
   canvas_edge_style: { kind: "json" },
@@ -230,6 +281,7 @@ function clampNumber(key: SettingKey, value: number): number {
   const meta = SETTING_META[key];
   if (meta.kind !== "number" || !Number.isFinite(value)) return DEFAULT_SETTINGS[key] as number;
   const { min, max } = meta.range;
+  if (key === "search_group_preview") value = Math.round(value);
   return Math.min(max, Math.max(min, value));
 }
 
@@ -282,7 +334,7 @@ export function decodeSetting<K extends SettingKey>(key: K, raw: string | null):
       return (Number.isFinite(n) ? clampNumber(key, n) : fallback) as AppSettings[K];
     }
     case "boolean":
-      return (raw === "true" || raw === "1") as AppSettings[K];
+      return (raw === "true" || raw === "1" ? true : raw === "false" || raw === "0" ? false : fallback) as AppSettings[K];
     case "enum":
       return (meta.options.includes(raw) ? raw : fallback) as AppSettings[K];
     case "color":

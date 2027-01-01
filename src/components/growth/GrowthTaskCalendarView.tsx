@@ -1,3 +1,4 @@
+import { useWeekStart } from "../../lib/useWeekStart";
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import Button from "../Button";
@@ -51,8 +52,7 @@ export function startTaskDrag(event: DragEvent, task: GrowthTask, grabbedDate?: 
 /** One index per displayed month. Selecting another day reads the same
  * array the grid used for its count, even for out-of-range completions. */
 export function useTaskMonth(tasks: TaskViewProps["tasks"], date: string | null) {
-  const { lang } = useT();
-  const weekStart = lang === "zh" ? 1 : 0;
+  const weekStart = useWeekStart();
   const key = date?.slice(0, 7);
   return useMemo(() => {
     if (!key) return null;

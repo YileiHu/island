@@ -1,8 +1,7 @@
 import { useT } from "../../i18n";
 import { useSettings } from "../../lib/settings";
 import ThemeOptions from "../ThemeOptions";
-import { SectionHeader, Select, SettingBlock, SettingRow, Slider, Toggle } from "./controls";
-import NoteColors from "./NoteColors";
+import { SectionHeader, Select, SettingBlock, SettingRow, Toggle } from "./controls";
 
 export default function AppearanceSection() {
   const { t } = useT();
@@ -11,7 +10,7 @@ export default function AppearanceSection() {
   return (
     <section>
       <SectionHeader title={t["settings.appearance"]} />
-      <SettingBlock label={t["settings.themeCase"]} description={t["settings.appearanceDesc"]}>
+      <SettingBlock anchor="theme" label={t["settings.themeCase"]} description={t["settings.appearanceDesc"]}>
         <ThemeOptions />
       </SettingBlock>
 
@@ -19,7 +18,7 @@ export default function AppearanceSection() {
         <SectionHeader title={t["settings.visualEffects"]} />
       </div>
       <div className="space-y-3">
-        <SettingRow label={t["settings.decoration"]} description={t["settings.decorationDesc"]}>
+        <SettingRow anchor="background_decoration" label={t["settings.decoration"]} description={t["settings.decorationDesc"]}>
           <Select
             value={values.background_decoration}
             options={[
@@ -31,7 +30,7 @@ export default function AppearanceSection() {
           />
         </SettingRow>
 
-        <SettingRow label={t["settings.motion"]} description={t["settings.motionDesc"]}>
+        <SettingRow anchor="motion" label={t["settings.motion"]} description={t["settings.motionDesc"]}>
           <Select
             value={values.motion}
             options={[
@@ -43,69 +42,10 @@ export default function AppearanceSection() {
           />
         </SettingRow>
 
-        <SettingRow label={t["settings.transparency"]} description={t["settings.transparencyDesc"]}>
+        <SettingRow anchor="transparency_effects" label={t["settings.transparency"]} description={t["settings.transparencyDesc"]}>
           <Toggle ariaLabel={t["settings.transparency"]} checked={values.transparency_effects} onChange={(v) => set("transparency_effects", v)} />
         </SettingRow>
       </div>
-
-      <div className="mt-10">
-        <SectionHeader title={t["settings.typography"]} />
-      </div>
-      <div className="space-y-3">
-        <SettingBlock label={t["settings.typePreview"]}>
-          <div className="rounded-card border border-line bg-base">
-            <article className="markdown-preview mx-auto max-w-[var(--content-width)] px-[clamp(16px,6%,40px)] py-6">
-              <h2>{t["settings.sampleTitle"]}</h2>
-              <p>{t["settings.sampleBody"]}<strong>{t["settings.sampleBold"]}</strong></p>
-            </article>
-          </div>
-        </SettingBlock>
-
-        <SettingRow label={t["settings.fontSize"]} description={t["settings.fontSizeDesc"]}>
-          <Slider
-            ariaLabel={t["settings.fontSize"]}
-            value={values.content_font_size}
-            min={12}
-            max={20}
-            step={0.5}
-            format={(v) => `${v}px`}
-            onChange={(v) => set("content_font_size", v)}
-          />
-        </SettingRow>
-
-        <SettingRow label={t["settings.lineHeight"]} description={t["settings.lineHeightDesc"]}>
-          <Slider
-            ariaLabel={t["settings.lineHeight"]}
-            value={values.content_line_height}
-            min={1.4}
-            max={2}
-            step={0.05}
-            format={(v) => v.toFixed(2)}
-            onChange={(v) => set("content_line_height", v)}
-          />
-        </SettingRow>
-
-        <SettingRow label={t["settings.contentWidth"]} description={t["settings.contentWidthDesc"]}>
-          <Slider
-            ariaLabel={t["settings.contentWidth"]}
-            value={values.content_width}
-            min={560}
-            max={1000}
-            step={20}
-            format={(v) => `${v}px`}
-            onChange={(v) => set("content_width", v)}
-          />
-        </SettingRow>
-
-        <SettingRow label={t["settings.showFrontmatter"]} description={t["settings.showFrontmatterDesc"]}>
-          <Toggle ariaLabel={t["settings.showFrontmatter"]} checked={values.show_frontmatter} onChange={(v) => set("show_frontmatter", v)} />
-        </SettingRow>
-      </div>
-
-      <div className="mt-10">
-        <SectionHeader title={t["settings.readingColors"]} />
-      </div>
-      <NoteColors />
     </section>
   );
 }

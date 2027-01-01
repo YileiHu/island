@@ -16,9 +16,9 @@
 - 线：`line` / `strong`
 - 状态：`accent` / `danger` / `success` / `warning` / `info`；前景 `on-accent` / `on-danger`
 - [装饰与材质](../design/theme-authoring.md)仅由共享层消费 `--chrome-tint` 和 `--fx-blur`。
-- 界面字号沿用 `meta` 11（紧凑徽章）、`caption` 12（日期与计数）、`control` 13（说明和紧凑控件）、`body` 14（列表与表单正文）、`section` 16（区块标题）。月份用 `text-lg` 18，详情标题用 `text-xl` 20，设置和版本标题用 `text-2xl` 24，日记标题用 `text-3xl` 30。展示字沿用 `DisplayTitle`（养成标题与更新公告版本号）。
+- 界面字号沿用 `meta` 11（紧凑徽章）、`caption` 12（日期与计数）、`control` 13（说明和紧凑控件）、`body` 14（列表与表单正文）、`section` 16（区块标题）。月份用 `text-lg` 18，详情标题用 `text-xl` 20，设置标题用 `text-2xl` 24，日记标题用 `text-3xl` 30。展示字沿用 `DisplayTitle`（养成标题与更新记录版本号）。
 - 正文 400、标签 500、标题 600。日期、计数与进度加 `tabular-nums`。文字按基线，图标、按钮与徽章按中心对齐。阅读、编辑与界面共用 `--font-sans`，代码用 `--font-mono`。品牌、分区、弹窗和展示标题用 `--font-display`（Cinzel + 思源宋体），文件名保留界面字。
-- 间距按 4px 步进。图标与文字相距 4–8px，关联控件相距 8–12px，区块内部留 12–16px，章节间留 24–32px。紧凑行高与点击热区沿用控件规格。资料库、养成总览、设置与更新日志的水平留白用 `clamp(16px,3%,44px)`，列表限宽 `max-w-6xl`，展示区限宽 `max-w-screen-2xl`，阅读区跟随正文宽度设置。
+- 间距按 4px 步进。图标与文字相距 4–8px，关联控件相距 8–12px，区块内部留 12–16px，章节间留 24–32px。紧凑行高与点击热区沿用控件规格。资料库、养成总览、设置与更新记录的水平留白用 `clamp(16px,3%,44px)`，列表限宽 `max-w-6xl`，展示区限宽 `max-w-screen-2xl`，阅读区跟随正文宽度设置。
 - 列表（正文，编辑与阅读共用）：`--md-list-indent`（22px 缩进步长兼 marker 槽宽）、`--md-list-gap`、`--md-list-dot-1/2/3`（5 / 4.5 / 3.5px）。marker 用 CSS 形状而非字体字符：无序实心 → 空心 → 小实心圆（`--accent-2`）；有序是正文同号的等宽数字（`--accent-2-text`、右对齐、1–99 两位），不加底块；todo 13px 方框、`radius 2px`，勾选填 `--accent`，勾用 SVG mask 居中、文字转 `--c-muted`
 - 圆角：`chip` / `control` / `card`
 - 笔记正文/标题/加粗：`--md-body` / `--md-h1..h6` / `--md-bold`，编辑器与阅读态共用。默认由主题写 `--theme-md-body/h1/h2/h3/bold`（`shared/mdPalettes.ts`，`body` 缺省 = `rgb(var(--c-primary))`）；`<html data-md-theme-colors>`（`md_colors_fixed` 关，默认）时这些别名重指向主题值，六档标题按层级逐渐混向 `--md-body`，加粗保留 42% 主题强调色；开关打开后属性移除，回落到设置页手选的固定色（含正文）。表格 `th` 也用 `--md-body`（表头是标签不是标题，靠 600 字重 + 叠色区分）。
@@ -65,8 +65,8 @@
 | 多选 | `useMultiSelect`（`src/lib/`，选择态/hook）、`SelectModeButton`（工具栏开关）、`SelectionCheck`（行/卡勾选块，纯展示）、`BatchActionBar`（通用批量条，见「多选」） |
 | 空/载入 | `EmptyState`、`DashedCard`（统一虚线占位：`shape="control"` 用于行 / 槽，`shape="card"` 用于卡片；传 `onClick` 时渲染真实按钮并带 hover / focus；虚线由 SVG 描边绘制，固定 6px 实 / 4px 空、颜色 `strong/60`，不填底色，hover 加深；挑战过程 / 复盘空块、添加行 / 添加卡与 `TagInput` 空槽共用）、`Skeleton` / `SkeletonRows`、`Spinner` |
 | 结构 | `Sidebar`、`CollapsibleSidebar`、`Collapse`（0fr/1fr 网格折叠，`axis="cols"` 横向）、`FlipList`（短列表 FLIP，行带 `data-flip-id`）、`ScrollFade`（仅 Modal 正文区的边缘渐隐，配 `useScrollEdges`）、`SectionCard`、`ImageGallery`（水平图片条：原生横向滚动条；单张铺满，多张滑动；可选 `onImageClick` 点击放大）、`ImageViewer`（全幅图片查看器，见「覆盖层」） |
-| 标题装饰 | `DiamondRule` 渐隐线配菱形，左右用默认与 mirror。标题前用 `ChapterMark`。设置、公告、养成共用。 |
-| 展示标题 | `DisplayTitle`（Cinzel + 思源宋体，`tier` 分 `s` / `l` / `xl`，带字形柔光；养成标题与更新公告版本号共用，`glowColor` 跟随场景）。样式常量在 `src/lib/displayTitle.ts`。 |
+| 标题装饰 | `DiamondRule` 渐隐线配菱形，左右用默认与 mirror。标题前用 `ChapterMark`。设置、更新记录、养成共用。 |
+| 展示标题 | `DisplayTitle`（Cinzel + 思源宋体，`tier` 分 `s` / `l` / `xl`，带字形柔光；养成标题与更新记录版本号共用，`glowColor` 跟随场景）。样式常量在 `src/lib/displayTitle.ts`。 |
 | 资料库导入 | 笔记、PDF 和媒体库共用 `ImportMenu`、`useImportItems`、`useImportMenuItem`、`ImportProgress` 与 `fileDrop`。媒体库用 `GalleryConnectionActions`、`useGalleryConnection` 管连接，`GalleryTask` 管导入。与 PDF 共用 `LibraryViewControls`、`LibraryScale`、`DirectoryActions`、`BackupGuide`。 |
 | 对象信息 | `PropertyShell` 航邮信封与正文卡片共用 `PostageStamp` 图案。address 放标题栏位或 `RelationAddress`。信息页用 `ObjectInfoDialog`、`PropertyPath`、`ObjectFacts`，关系页用 `ObjectRelationsPanel`。弹窗级粘贴走 `Modal.onPaste`，长列表折叠释放用 `SectionCard.unmountOnExit`。 |
 | 对象选择 | `ObjectPicker` 共用搜索、分类和键盘导航，命令限全局模式。`ObjectCard` 复用笔记卡片，`CanvasMiniature` 共用白板缩略图，`EdgeEnds` 共用连线端点。 |
@@ -206,7 +206,7 @@
 
 | tone | 用在哪 | 例子 |
 |---|---|---|
-| `accent` | 需要被看见的高亮 | 更新日志版本号 |
+| `accent` | 需要被看见的高亮 | 更新记录里程碑 |
 | `warning` | 需要关注，但没坏 | 笔记「未分类」、能力「stale」 |
 | `palette` | 固定语义色板（等级等） | 能力等级 chip，光晕随等级色加深 |
 
@@ -247,13 +247,13 @@
 
 | 需要 | 用 |
 |---|---|
-| 工具栏路径 | `Breadcrumbs` 接收可点击的 `parents` 和当前标题 `current`，长路径折叠中间层级。 |
+| 工具栏路径 | `Breadcrumbs` 接收可点击的 `parents` 和当前标题 `current`。`breadcrumbHeading` 同时提供标题与最近的上级，长路径折叠不影响返回。 |
 | 文档标签条 / 窗口按钮 | `TabStrip`（`TabStripItem` 为单个标签） |
 | 文档保存反馈 | `SaveStatus` 共用未保存圆点、写入中转圈、成功时间和失败提示，放在工具栏 `subtitle`。 |
 | 主题与明暗模式 | 顶栏 `ThemePickerButton` 打开 `Modal`，设置页用 `SettingBlock`，共用 `ThemeOptions`。取景窗和手帐共用 `IslandHorizon` 与 `IslandBeacon`。 |
 | 系统标签 | `SystemPane` 为 `Settings` 和 `ChangelogView` 提供窗格焦点、工具栏作用域和分屏按钮。 |
-| 页内目录 | `IndexedPage` 共用设置、公告与异常文件的目录、正文与浮动操作区。 |
-| 标识 | `IslandBrand` 用于侧栏和托盘，`CompassRose` 复用于任务抽屉和公告。 |
+| 页内目录 | `IndexedPage` 提供纸页和可选目录。更新记录仅用纸页。 |
+| 标识 | `IslandBrand` 用于侧栏和托盘，`CompassRose` 复用于任务抽屉和更新记录的拱门。 |
 | 启动画面 | `SplashScreen` 与整窗提示共用 `IslandHorizon`，复用 `IslandBeacon`、笔记索引的 `ChartCoastline`、赛季页的 `CompassDial` 和 `CompassRose`。 |
 | 加载提示 | 窗格用 `LoadingSurface`，子项以 `PendingContent` 报告等待。独立提示用 `TideLoader`，骨架切换用 `LoadingFade`。嵌入用 `Tide`，按钮用 `Spinner`，后台刷新用 `RefreshBar`。`Skeleton` 按 `shape` 区分墨迹、书封与图纸。 |
 | 整窗提示 | `WindowNotice` 承载数据目录启动与 `ErrorBoundary` 错误提示。 |
@@ -262,7 +262,7 @@
 
 ## 布局与外壳
 
-- `AppSidebar` 常驻，养成、仓库、笔记库各用 `SidebarSection` 独立折叠。段名印在纸耳上，字号 `caption`，整行 28px 可点。收起时纸耳保留当前位置。设置分类、公告版本和异常文件来源用页内目录，窄窗口改用工具栏 `SelectButton`。
+- `AppSidebar` 常驻，养成、仓库、笔记库各用 `SidebarSection` 独立折叠。段名印在纸耳上，字号 `caption`，整行 28px 可点。收起时纸耳保留当前位置。设置分类、异常文件来源用页内目录，窄窗改用工具栏 `SelectButton`。更新记录始终用工具栏筛选。
 - `SidebarNavigation` 包裹同组 `NavItem`，当前行用行内高亮层自绘并整层淡入淡出；聚焦用内缩描边。
 - 禁止平铺侧栏或条件替换槽位内容。
 - 工具栏用 `useToolbarContribution` + `useMemo`，复用 `ToolbarControls`。组内 4px、组间 8px，无竖线，[同操作同图标](../architecture/renderer.md#工具栏)。排序与任务分组共用 `ToolbarSortMenu`，有升降序时同时传入 `ascending` 和 `onDirection`。收藏集在侧栏展开的仓库行末用 `SectionAddButton` 新建。

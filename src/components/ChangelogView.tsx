@@ -1,253 +1,236 @@
-import Collapse from "./Collapse";
-import type { SystemPageProps } from "./SystemPane";
-import { useCallback, useMemo, useRef, useState } from "react";
-import { ChevronDown, Sparkles } from "lucide-react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, ChevronDown, ChevronRight, ChevronUp, History, Landmark, SearchX } from "lucide-react";
+import type { ChangelogEntry } from "../data/changelog";
+import { useT } from "../i18n";
+import { releaseHistory, releaseMonths } from "../lib/changelog";
+import { dateLabel } from "../lib/dates";
+import { useSetToggle } from "../lib/useToggleSet";
 import Button from "./Button";
-import DisplayTitle from "./DisplayTitle";
+import Collapse from "./Collapse";
 import DiamondRule from "./DiamondRule";
+import DisplayTitle from "./DisplayTitle";
+import EmptyState from "./EmptyState";
 import GlowBadge from "./GlowBadge";
-import NavItem from "./NavItem";
-import SelectButton from "./SelectButton";
-import SectionCard from "./SectionCard";
-import { SidebarSectionHeading } from "./Sidebar";
 import IndexedPage from "./IndexedPage";
 import { CompassRose } from "./IslandBrand";
-import { useSectionEntrance } from "../lib/useSectionEntrance";
+import ItemRow from "./ItemRow";
+import SearchHighlight from "./SearchHighlight";
+import SelectButton from "./SelectButton";
+import type { SystemPageProps } from "./SystemPane";
 import { useToolbarContribution } from "./toolbar/ToolbarProvider";
-import changelog, { type ChangelogEntry } from "../data/changelog";
-import { useT } from "../i18n";
-import { tagColor } from "../lib/colors";
-import { scrollBehavior } from "../lib/motion";
-import { seasonTitleStyle } from "../lib/displayTitle";
+import styles from "./ChangelogView.module.css";
 
-interface ReleaseGroup {
-  major: string;
-  version: string;
-  entries: ChangelogEntry[];
-}
+const PAGE_SIZE = 6;
 
-export default function ChangelogView({ toolbarScope, trailing, compact, visible }: SystemPageProps) {
-  const { t } = useT();
+export default function ChangelogView({ toolbarScope, trailing, compact }: SystemPageProps) {
+  const { t, lang } = useT();
+  const [query, setQuery] = useState("");
+  const [scope, setScope] = useState("");
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const toggle = useSetToggle(setExpanded);
   const scrollRef = useRef<HTMLDivElement>(null);
-
-  // Each major.minor page contains all its patches in changelog order.
-  const groups = useMemo(() => {
-    const map = new Map<string, ReleaseGroup>();
-    for (const entry of changelog) {
-      const [major, minor] = entry.version.split(".");
-      const version = `${major}.${minor}`;
-      const group = map.get(version);
-      if (group) group.entries.push(entry);
-      else map.set(version, { major, version, entries: [entry] });
-    }
-    return Array.from(map.values());
-  }, []);
-
-  const [activeVersion, setActiveVersion] = useState(groups[0]?.version ?? "");
-  const selectedGroup = groups.find((group) => group.version === activeVersion) ?? groups[0];
-  const pane = useSectionEntrance(visible, groups.indexOf(selectedGroup));
-  const latestVersion = changelog[0]?.version ?? "";
-  const majorGroups = useMemo(() => {
-    const map = new Map<string, ReleaseGroup[]>();
-    for (const group of groups) {
-      const list = map.get(group.major);
-      if (list) list.push(group);
-      else map.set(group.major, [group]);
-    }
-    return Array.from(map, ([major, items]) => ({ major, items }));
-  }, [groups]);
-  const selectVersion = useCallback((version: string) => {
-    setActiveVersion(version);
-    scrollRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() });
-  }, []);
-  const versions = useMemo(() => groups.map((group, index) => ({
-    value: group.version,
-    label: index === 0 ? `v${group.version} · ${t["changelog.latest"]}` : `v${group.version}`,
-    title: group.entries[0]?.version,
-    dividerBefore: index > 0 && group.major !== groups[index - 1].major,
-  })), [groups, t]);
-  const selectedRange = selectedGroup
-    ? selectedGroup.entries.length > 1
-      ? `${selectedGroup.entries[selectedGroup.entries.length - 1].date} – ${selectedGroup.entries[0].date}`
-      : selectedGroup.entries[0]?.date ?? ""
-    : "";
-
-  const toolbar = useMemo(
-    () => ({
-      title: (
-        <>
-          <h1 className="min-w-0 truncate" data-tooltip={t["changelog.title"]}>
-            {t["changelog.title"]}
-          </h1>
-          {compact && selectedGroup && (
-            <SelectButton
-              variant="pill" className="w-36 shrink-0" keyboard
-              value={selectedGroup.version} options={versions} ariaLabel={t["changelog.releases"]}
-              onChange={selectVersion}
-            />
-          )}
-        </>
-      ),
-      trailing,
-      subtitle: selectedGroup ? (
-        <span className="truncate text-caption tabular-nums text-tertiary" data-tooltip={selectedRange}>
-          {selectedRange}
-        </span>
-      ) : undefined,
-    }),
-    [t, compact, selectedGroup, selectedRange, selectVersion, trailing, versions],
+  const { days, count, versions, keywords } = useMemo(
+    () => releaseHistory(query, scope, limit), [query, scope, limit],
   );
+
+  useLayoutEffect(() => {
+    setLimit(PAGE_SIZE);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [query, scope]);
+
+  const scopes = useMemo(() => [
+    { value: "", label: t["changelog.all"], icon: <History size={14} /> },
+    { value: "milestones", label: t["changelog.milestones"], icon: <Landmark size={14} /> },
+    ...releaseMonths.map((month, index) => ({
+      value: month,
+      label: dateLabel(month + "-01", lang, { year: "numeric", month: "long" }),
+      icon: <CalendarDays size={14} />,
+      dividerBefore: !index || month.slice(0, 4) !== releaseMonths[index - 1].slice(0, 4),
+    })),
+  ], [lang, t]);
+  const toolbar = useMemo(() => ({
+    title: <h1 className="min-w-0 truncate" data-tooltip={t["changelog.title"]}>{t["changelog.title"]}</h1>,
+    search: { id: "changelog", value: query, onChange: setQuery, placeholder: t["changelog.search"] },
+    tabs: (
+      <SelectButton variant="pill" keyboard align="right" iconOnly={compact} className={compact ? "w-14" : "w-40"}
+        ariaLabel={t["changelog.scope"]} value={scope} options={scopes} onChange={setScope} />
+    ),
+    trailing,
+  }), [compact, query, scope, scopes, t, trailing]);
   useToolbarContribution(toolbarScope, toolbar);
 
-  if (!selectedGroup) return null;
-
-  const toggle = (key: string) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-
-  const navigation = !compact && majorGroups.map(({ major, items }) => (
-    <div key={major} role="group" aria-label={`v${major}`} className="grid min-w-0 gap-1">
-      <SidebarSectionHeading label={`v${major}`} />
-      {items.map(group => (
-        <NavItem
-          key={group.version}
-          active={group.version === activeVersion}
-          label={`v${group.entries[0]?.version ?? group.version}`}
-          trailing={String(group.entries.length)}
-          onClick={() => selectVersion(group.version)}
-        />
-      ))}
-    </div>
-  ));
-
+  const clear = () => { setQuery(""); setScope(""); };
+  const filtered = !!scope || !!query.trim();
   return (
-    <IndexedPage
-      scrollRef={scrollRef}
-      navLabel={t["changelog.releases"]}
-      navigation={navigation}
-      pageClassName="max-w-6xl"
-    >
-      <div ref={pane} key={selectedGroup.version} className="mx-auto max-w-[960px] space-y-10">
-        {selectedGroup.entries.map((entry, entryIndex) => {
-          const version = `v${entry.version}`;
-          const changesKey = `changes:${entry.version}`;
-          const lead = entryIndex === 0;
-          const date = (
-            <time dateTime={entry.date} className="text-control tabular-nums tracking-wide text-tertiary" style={seasonTitleStyle}>
-              {entry.date}
-            </time>
-          );
-          return (
-            <article key={entry.version}>
-              {lead ? (
-                <header className="mb-5 text-center">
-                  <div className="mb-3 flex items-center justify-center gap-3">
-                    <DiamondRule />
-                    {date}
-                    {entry.version === latestVersion && (
-                      <GlowBadge tone="accent" intensity={0.35} className="gap-1">
-                        <Sparkles size={12} aria-hidden />
-                        {t["changelog.latest"]}
-                      </GlowBadge>
-                    )}
-                    <DiamondRule mirror />
-                  </div>
-                  <div className="relative isolate grid place-items-center py-2">
-                    <CompassRose className="pointer-events-none absolute -z-10 size-20 text-[var(--accent-2)] opacity-[calc(.13*var(--grain))] [--cloth:transparent] forced-colors:hidden" />
-                    <DisplayTitle as="h2" tier="l" glowColor="var(--accent-muted)" className="text-primary">
-                      {version}
-                    </DisplayTitle>
-                  </div>
-                </header>
-              ) : (
-                <header className="mb-3 flex flex-wrap items-center gap-3">
-                  <DisplayTitle as="h2" tier="s" glowColor="var(--accent-muted)" className="text-primary">
-                    {version}
-                  </DisplayTitle>
-                  <DiamondRule mirror />
-                  {date}
-                </header>
-              )}
-              <p className={`break-words leading-7 ${lead ? "text-section text-primary" : "text-body text-secondary"}`}>
-                {entry.summary}
-              </p>
-
-              {!!entry.highlights?.length && (
-                <div className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] items-start gap-4">
-                  {entry.highlights.map((highlight, index) => {
-                    const key = `highlight:${entry.version}:${index}`;
-                    return (
-                      <SectionCard
-                        key={key}
-                        icon={highlight.icon}
-                        title={highlight.title}
-                        tintColor={tagColor(highlight.palette)}
-                        bodyClassName="px-4 pb-3 pt-3"
-                      >
-                        <p className="text-control leading-relaxed text-secondary">{highlight.description}</p>
-                        <ChangeDetails
-                          subject={`${version} · ${highlight.title}`}
-                          items={highlight.items}
-                          label={t["changelog.itemCount"].replace("{count}", String(highlight.items.length))}
-                          open={expanded.has(key)}
-                          onToggle={() => toggle(key)}
-                        />
-                      </SectionCard>
-                    );
-                  })}
-                </div>
-              )}
-
-              {!!entry.changes?.length && (
-                <ChangeDetails
-                  subject={version}
-                  items={entry.changes}
-                  label={t["changelog.showDetails"].replace("{count}", String(entry.changes.length))}
-                  open={expanded.has(changesKey)}
-                  onToggle={() => toggle(changesKey)}
-                />
-              )}
-            </article>
-          );
-        })}
+    <IndexedPage scrollRef={scrollRef} navLabel={t["changelog.title"]} pageClassName={styles.folio}>
+      <div aria-hidden className={styles.margins}>
+        <div className={styles.casts}>
+          <span className={styles.ascending} />
+          <span className={styles.descending} />
+        </div>
       </div>
+      {count === 0 ? (
+        <EmptyState size="module" fill title={t["global.empty"]} icon={<SearchX size={32} className="text-faint" />}
+          cta={{ label: t["catalog.clearFilters"], onClick: clear }} />
+      ) : (
+        <>
+          {filtered && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-caption text-secondary">
+              <span role="status">
+                {scope && <>{scopes.find(item => item.value === scope)?.label} · </>}
+                {t["changelog.found"].replace("{count}", String(count))}
+              </span>
+              <Button variant="ghost" size="xs" onClick={clear}>{t["catalog.clearFilters"]}</Button>
+            </div>
+          )}
+          <div className={styles.timeline}>
+            <Summit />
+            {Array.from(days, ([date, rows]) => (
+              <section key={date} className={styles.day}>
+                <h2 className={styles.date}>
+                  <time dateTime={date} className="font-display text-lg font-semibold tabular-nums text-primary">
+                    {dateLabel(date, lang, { year: "numeric", month: "long", day: "numeric" })}
+                  </time>
+                  <DiamondRule mirror />
+                </h2>
+                {rows.map(({ entry, lines }) => (
+                  <Release key={entry.version} entry={entry} lines={lines} versions={versions} keywords={keywords}
+                    open={expanded.has(entry.version)} toggle={toggle} />
+                ))}
+              </section>
+            ))}
+          </div>
+          {limit < count && (
+            <div className="mt-6 flex justify-center">
+              <Button variant="ghost" size="xs" onClick={() => setLimit(value => value + PAGE_SIZE)}>
+                <ChevronDown size={14} aria-hidden />{t["changelog.earlier"]}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
     </IndexedPage>
   );
 }
 
-function ChangeDetails({ subject, items, label, open, onToggle }: {
-  subject: string;
-  items: string[];
-  label: string;
+function Release({ entry, lines, versions, keywords, open, toggle }: {
+  entry: ChangelogEntry;
+  lines: string[];
+  versions: string[];
+  keywords: string[];
   open: boolean;
-  onToggle: () => void;
+  toggle: (version: string) => void;
 }) {
   const { t } = useT();
-  const action = open ? t["changelog.hideDetails"] : label;
+  const rowRef = useRef<HTMLDivElement>(null);
+  const expandable = !!(entry.description || entry.highlights?.length || entry.changes?.length);
+  function collapse() {
+    toggle(entry.version);
+    rowRef.current?.focus({ preventScroll: true });
+    rowRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }
   return (
-    <>
-      <Button
-        variant="ghost"
-        size="xs"
-        aria-expanded={open}
-        aria-label={`${subject} · ${action}`}
-        onClick={onToggle}
-        className="mt-2 -ml-2"
-      >
-        <ChevronDown size={14} className={`transition-transform ${open ? "" : "-rotate-90"}`} />
-        {action}
-      </Button>
-      <Collapse unmountOnExit open={open}>
-        <ol className="mt-3 list-decimal space-y-2 break-words pl-6 text-control leading-relaxed text-secondary marker:font-medium marker:text-[var(--accent-text)]">
-          {items.map((item, index) => <li key={index} className="pl-1">{item}</li>)}
-        </ol>
-      </Collapse>
-    </>
+    <article className={styles.release}>
+      <ItemRow rowRef={rowRef} multiline className="-mx-2 scroll-mt-3"
+        aria-expanded={expandable ? open : undefined}
+        onPrimaryClick={expandable ? () => toggle(entry.version) : undefined}
+        title={
+          <span className={styles.entry}>
+            <span className={styles.label}>
+              <span className="inline-flex items-center gap-1">
+                <DisplayTitle as="span" tier="s" glowColor="var(--accent-muted)" className="text-[var(--accent-text)]">
+                  <SearchHighlight text={`v${entry.version}`} terms={versions} />
+                </DisplayTitle>
+                {expandable && <ChevronRight size={14} aria-hidden
+                  className={`shrink-0 text-tertiary transition-transform ${open ? "rotate-90" : ""}`} />}
+              </span>
+              {entry.milestone && <GlowBadge tone="accent">{t["changelog.milestone"]}</GlowBadge>}
+            </span>
+            <span className={styles.pin} aria-hidden data-milestone={entry.milestone} />
+            <span className="grid min-w-0 gap-1 leading-6">
+              {lines.map((line, index) => (
+                <span key={index} className={styles.point}><SearchHighlight text={line} terms={keywords} /></span>
+              ))}
+            </span>
+          </span>
+        } />
+      {expandable && (
+        <Collapse open={open} unmountOnExit>
+          <ReleaseNotes entry={entry} terms={keywords} onCollapse={collapse} />
+        </Collapse>
+      )}
+    </article>
+  );
+}
+
+function ReleaseNotes({ entry, terms, onCollapse }: {
+  entry: ChangelogEntry;
+  terms: string[];
+  onCollapse: () => void;
+}) {
+  const { t } = useT();
+  const text = (value: string) => <SearchHighlight text={value} terms={terms} />;
+  const list = (items: string[]) => (
+    <ul className="list-disc space-y-1.5 pl-5 marker:text-[var(--accent-2-text)]">
+      {items.map((item, index) => <li key={index}>{text(item)}</li>)}
+    </ul>
+  );
+  return (
+    <div className={`${styles.notes} space-y-4 break-words pb-4 pt-2 text-control leading-relaxed text-secondary`}>
+      {entry.description && <p>{text(entry.description)}</p>}
+      {entry.highlights?.map((group, index) => (
+        <section className="space-y-1.5" key={index}>
+          <h3 className="text-body font-semibold text-primary">{text(group.title)}</h3>
+          <p>{text(group.description)}</p>
+          {list(group.items)}
+        </section>
+      ))}
+      {!!entry.changes?.length && (
+        <section className="space-y-1.5">
+          {!!entry.highlights?.length && <h3 className="text-body font-semibold text-primary">{t["changelog.other"]}</h3>}
+          {list(entry.changes)}
+        </section>
+      )}
+      {(!!entry.highlights?.length || (entry.changes?.length ?? 0) > 4) && (
+        <Button variant="ghost" size="xs" onClick={onCollapse}>
+          <ChevronUp size={14} aria-hidden />{t["changelog.collapse"].replace("{version}", entry.version)}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+// A small metal crest seated directly on the first step of the binding.
+function Summit() {
+  const metal = useId();
+  return (
+    <svg aria-hidden className={styles.summit} viewBox="0 0 92 76" fill="none">
+      <defs>
+        <linearGradient id={metal} x1="0" y1="0" x2=".8" y2="1">
+          <stop stopColor="var(--aged)" />
+          <stop offset=".33" stopColor="var(--foil)" />
+          <stop offset=".48" stopColor="var(--glint)" />
+          <stop offset=".66" stopColor="var(--metal)" />
+          <stop offset="1" stopColor="var(--aged)" />
+        </linearGradient>
+      </defs>
+      <g transform="translate(46 40)" stroke="var(--metal)">
+        <circle r="28" opacity=".55" />
+        {Array.from({ length: 25 }, (_, i) => (
+          <path key={i} transform={`rotate(${(i - 12) * 10})`} d={i % 3 ? "M0-31v-3" : "M0-30v-8"} />
+        ))}
+        <path d="M-45 0h18M27 0h18M0-40l2 6-2 5-2-5z" fill="var(--foil)" />
+      </g>
+      <g fill={`url(#${metal})`} stroke="var(--aged)" strokeWidth=".65">
+        <path d="M27 59V34a19 19 0 0 1 38 0v25Z" />
+        <path fill="var(--cloth)" d="M33 58V35a13 13 0 0 1 26 0v23Z" />
+        <path d="M25 33h10v4H25zM57 33h10v4H57zM27 37h6v20h-6zM59 37h6v20h-6z" />
+        <path d="M26 56h40v4H26zM23 60h46v4H23zM20 64h52v5H20zM31 69h30v5H31z" />
+      </g>
+      <svg x="34" y="27" width="24" height="24">
+        <CompassRose className="text-[var(--glint)]" />
+      </svg>
+    </svg>
   );
 }

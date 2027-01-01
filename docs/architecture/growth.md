@@ -47,7 +47,7 @@
 - **详情草稿**　挑战和作品草稿切页保留。每个详情标签用一个 `useTabGuard` 汇总各段修改和修订号，保存中阻止关闭。列表和工具栏结算均先检查对应挑战草稿，确认后若修订号已变则中止。
 - **删除语义**：删能力 → 挑战/作品/证据/快照级联，任务保留、对应链接置空；删挑战 → 任务/作品保留、链接置空；赛季只能改名和编辑总结，不提供删除（`growth:delete-season` 已移除）。
 - **什么时候用哪个**：任务 = 下一步做什么；挑战 = 能不能证明。任务完成不写等级。
-- **展示标题**：展示字统一使用 `--font-display`（Cinzel + 思源宋体）。共享组件 `DisplayTitle`（`src/components/DisplayTitle.tsx`，样式在 `src/lib/displayTitle.ts`）按 S/L/XL 三档（20/32/64px）叠加赛季轻阴影与柔和辉光；养成标题与更新公告版本号共用。赛季主标题、段位与进度分数保留 `seasonTitleStyle`，赛季编号与手帐内页标题只用同一字体。
+- **展示标题**：展示字统一使用 `--font-display`（Cinzel + 思源宋体）。共享组件 `DisplayTitle`（`src/components/DisplayTitle.tsx`，样式在 `src/lib/displayTitle.ts`）按 S/L/XL 三档（20/32/64px）叠加赛季轻阴影与柔和辉光；养成标题与更新记录版本号共用。赛季主标题、段位与进度分数保留 `seasonTitleStyle`，赛季编号与手帐内页标题只用同一字体。
 - **等级字母**：统一走 `GrowthGradeMark`（`text` / `chip` / `hero`；text 只有 sm / md，hero 64px 仅用于能力详情顶部，并用 XL 档展示字）。`chip` 是标准 `GlowBadge`，按 `gradeColor` 发光，intensity 从 C 到 SSS 递增；`text` 用彩色等级字母；SSS 的裸字保持光晕。等级字母用 Cinzel 700，字距 0.02em。等级选择器里的 C–SSS 属于控件标签，保留 UI 字体。
 
 
