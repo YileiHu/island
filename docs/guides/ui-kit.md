@@ -292,7 +292,7 @@
 
 ## 控件预览页
 
-从 Launcher 点 Showcase，或在开发服务打开 [预览](http://localhost:5173/showcase.html)。新增通用控件时同步 `src/dev/ControlShowcase.tsx` 的分类、检索名和样例。只用示例数据，不参与打包。
+从 Launcher 点 Showcase，或在开发服务打开 [预览](http://localhost:5173/showcase.html)。新增通用控件时同步 `src/dev/ControlShowcase.tsx` 的分类、检索名和样例。只用示例数据，不参与打包。[安卓端](../../android/README.md#外观与共享资源)的控件见 `IslandControls.kt`，纸面和导航见 `IslandDesk.kt`，用 `IslandPreviews.kt` 预览。
 
 ## 验证
 

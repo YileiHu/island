@@ -13,7 +13,7 @@ import { useDragClickGuard } from "../../lib/useDragClickGuard";
 import { useReaderState } from "../../lib/pdfReaderState";
 import CollectionLabel from "../CollectionLabel";
 import type { MenuItem } from "../ContextMenu";
-import { CARD_FOCUS_CLASSES, CoverSelection, SELECTED_COVER_CLASSES } from "../SelectionCheck";
+import { CARD_FOCUS_CLASSES, CoverSelection } from "../SelectionCheck";
 import OpenDocumentBadge from "../OpenDocumentBadge";
 import { makePdfDoc, pdfDocId } from "../../lib/workspace/types";
 import PdfCover from "./PdfCover";
@@ -53,16 +53,20 @@ export function PdfShelfLabel({ title, marker, metadata, collection, children }:
 }) {
   return (
     <div className={`${desk.stock} ${shelf.caption}`}>
-      <div data-tooltip={title} className="flex items-start gap-1.5">
+      <div data-tooltip={title} className="flex items-start justify-center gap-1 text-control font-medium leading-5 text-secondary group-hover:text-primary group-focus-visible:text-primary">
         {marker}
-        <div className="line-clamp-2 min-w-0 flex-1 break-words text-body font-medium leading-[1.4] text-primary group-hover:text-[var(--accent-text)]">
+        <div className="line-clamp-2 min-w-0 text-balance [overflow-wrap:anywhere]">
           {title}
         </div>
       </div>
-      {metadata && (
-        <div data-tooltip={metadata} className="mt-1 truncate text-caption tabular-nums text-secondary">{metadata}</div>
+      {(metadata || collection) && (
+        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+          {metadata && (
+            <span data-tooltip={metadata} className="truncate text-meta leading-4 tabular-nums text-tertiary">{metadata}</span>
+          )}
+          {collection}
+        </div>
       )}
-      {collection && <div className="mt-1">{collection}</div>}
       {children}
     </div>
   );
@@ -123,6 +127,7 @@ export default function PdfCard({
     <PdfCover
       doc={doc}
       compact={!!listCells}
+      selected={selected}
       onGenerated={(_id, version, pageCount) => {
         onDocUpdated({
           coverVersion: version,
@@ -131,7 +136,12 @@ export default function PdfCard({
           pageCount: pageCount,
         });
       }}
-    />
+    >
+      <div className="pointer-events-none absolute right-2 top-2 z-10">
+        <OpenDocumentBadge id={pdfDocId(doc.repoPath, doc.relPath)} />
+      </div>
+      {selecting && <CoverSelection checked={selected} />}
+    </PdfCover>
   );
   const percent = pages ? (page / pages) * 100 : 0;
   const label = display.labels && !activeCollection && member && <CollectionLabel collection={member} />;
@@ -184,23 +194,13 @@ export default function PdfCard({
       onClick={activate}
       onContextMenu={(e) => onContextMenu(e, menuItems())}
     >
-      <div className={`${shelf.book} card-interactive relative rounded-control bg-[var(--content-card-bg)] ${
-        selected ? SELECTED_COVER_CLASSES : ""
-      }`}>
-        {cover}
-        <div className="pointer-events-none absolute right-2 top-2 z-10">
-          <OpenDocumentBadge id={pdfDocId(doc.repoPath, doc.relPath)} />
-        </div>
-        {selecting && <CoverSelection checked={selected} />}
-      </div>
+      {cover}
 
       <PdfShelfLabel title={doc.title} metadata={metadata} collection={label}>
         {page > 1 && (
-          <div className="mt-auto pt-1.5">
-            <div role="progressbar" aria-label={t["properties.progress"]} aria-valuemax={pages} aria-valuenow={page}
-              className={`${shelf.progress} h-0.5 overflow-hidden rounded-pill bg-hover`}>
-              <div className="h-full bg-accent" style={{ width: `${percent}%` }} />
-            </div>
+          <div role="progressbar" aria-label={t["properties.progress"]} aria-valuemax={pages} aria-valuenow={page}
+            className={`${shelf.progress} absolute inset-x-[12%] bottom-[3px] h-0.5 overflow-hidden rounded-pill bg-hover`}>
+            <div className="h-full bg-accent" style={{ width: `${percent}%` }} />
           </div>
         )}
       </PdfShelfLabel>

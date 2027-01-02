@@ -1,6 +1,6 @@
 # 渲染层
 
-资料库以 [v7 说明](features.md#资料库-v7) 为准。异常页由 `useCatalog` 管理，按来源分栏，总览下钻后分页。收藏集与分组的读取和写入统一经 `useCatalogOrganization`（`library:summary` / `library:list` / `library:command`），各 hook 只维护自己的命令修订基线。白板收藏选择同步工作区导航。
+资料库以 [v8 说明](features.md#资料库-v8) 为准。异常页由 `useCatalog` 管理，按来源分栏，总览下钻后分页。收藏集与分组的读取和写入统一经 `useCatalogOrganization`（`library:summary` / `library:list` / `library:command`），各 hook 只维护自己的命令修订基线。白板收藏选择同步工作区导航。
 
 > 入口：`src/main.tsx`、`src/App.tsx`。视觉组件规范见 [UI kit](../guides/ui-kit.md)。
 >

@@ -3,25 +3,26 @@ import { useT } from "../../i18n";
 import Button from "../Button";
 import SelectButton from "../SelectButton";
 import styles from "./LibraryRoom.module.css";
-import { columnCount, defaults, scaleStops, type Display, type Layout } from "./galleryLayout";
+import { columnCount, defaults, gallerySpacing, scaleStops, type Display, type Layout } from "./galleryLayout";
 
 interface LibraryScaleProps {
   width: number;
   mode: Layout;
   display: Display;
+  gridGap?: number;
   commit: (scale: number) => void;
 }
 
-export default function LibraryScale({ width, mode, display, commit }: LibraryScaleProps) {
+export default function LibraryScale({ width, mode, display, gridGap = gallerySpacing(mode, display.compact), commit }: LibraryScaleProps) {
   const { t } = useT();
-  const stops = scaleStops(width, mode, display);
+  const stops = scaleStops(width, mode, display.scale, gridGap);
   const index = stops.indexOf(display.scale);
   const move = (step: number) => {
     const next = stops[index + step];
     if (next !== undefined) commit(next);
   };
   const label = (scale: number) => mode === "grid"
-    ? t["gallery.layout.perRow"].replace("{count}", String(columnCount(width, mode, display.compact, scale)))
+    ? t["gallery.layout.perRow"].replace("{count}", String(columnCount(width, scale, gridGap)))
     : `${scale}${t["gallery.layout.px"]}`;
   const options = stops.map((scale, position) => ({ value: String(position), label: label(scale) }));
   return <div data-glass-surface

@@ -7,9 +7,10 @@
         android:name=".IslandApplication"
         android:label="Island"
         android:icon="@mipmap/island_launcher"
+        android:roundIcon="@mipmap/island_launcher"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/IslandWindow">
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -3,7 +3,7 @@
 
 # 数据库参考
 
-SQLite 文件位于数据根下的 `.island/app.db`，WAL 模式。本文件直接抽取建表语句，共 **29** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
+SQLite 文件位于数据根下的 `.island/app.db`，WAL 模式。本文件直接抽取建表语句，共 **27** 张表；语义与迁移说明见 `docs/architecture/data-model.md`。
 
 源码：[database.ts](../../electron/database.ts)
 
@@ -58,7 +58,6 @@ cover_dirty INTEGER NOT NULL DEFAULT 0
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT,
 name TEXT NOT NULL UNIQUE,
-weight REAL NOT NULL DEFAULT 0.15,
 theme TEXT NOT NULL DEFAULT 'violet',
 sort_order INTEGER NOT NULL DEFAULT 0,
 created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -207,37 +206,16 @@ FOREIGN KEY (capability_id) REFERENCES growth_capabilities(id) ON DELETE SET NUL
 FOREIGN KEY (challenge_id) REFERENCES growth_challenges(id) ON DELETE SET NULL
 ```
 
-### `growth_annual_notes`
-
-```sql
-id INTEGER PRIMARY KEY AUTOINCREMENT,
-year INTEGER NOT NULL UNIQUE,
-summary TEXT NOT NULL DEFAULT '',
-updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-```
-
-### `growth_chronicle_entries`
-
-```sql
-id INTEGER PRIMARY KEY AUTOINCREMENT,
-entry_month TEXT NOT NULL,
-text TEXT NOT NULL,
-created_at TEXT NOT NULL DEFAULT (datetime('now')),
-updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-```
-
 ### `growth_media`
 
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT,
-owner_type TEXT NOT NULL,
-owner_id INTEGER NOT NULL,
+artifact_id INTEGER NOT NULL REFERENCES growth_artifacts(id) ON DELETE CASCADE,
 file TEXT NOT NULL,
-transform TEXT NOT NULL DEFAULT '',
 sort_order INTEGER NOT NULL DEFAULT 0,
 is_cover INTEGER NOT NULL DEFAULT 0 CHECK (is_cover IN (0, 1)),
 created_at TEXT NOT NULL DEFAULT (datetime('now')),
-UNIQUE (owner_type, owner_id, file)
+UNIQUE (artifact_id, file)
 ```
 
 ### `root_identity`
@@ -314,7 +292,7 @@ pdf_id INTEGER NOT NULL UNIQUE REFERENCES pdf_documents(id)
 ### `library_operations`
 
 ```sql
-operation_id TEXT PRIMARY KEY NOT NULL, batch_id TEXT, command TEXT NOT NULL, target_kind TEXT NOT NULL,
+operation_id TEXT PRIMARY KEY NOT NULL, command TEXT NOT NULL, target_kind TEXT NOT NULL,
 target_id TEXT NOT NULL, source TEXT NOT NULL, input_fingerprint TEXT NOT NULL, base_rev INTEGER,
 result_rev INTEGER, phase TEXT NOT NULL, created_at TEXT NOT NULL, result_code TEXT, recovery_data TEXT
 ```
@@ -339,17 +317,14 @@ source_version INTEGER NOT NULL, counts_json TEXT NOT NULL, mapping_digest TEXT 
 | `idx_growth_challenges_season` | `growth_challenges` | season_id, status |
 | `idx_growth_artifacts_cap` | `growth_artifacts` | capability_id, created_at DESC |
 | `idx_growth_tasks_capability` | `growth_tasks` | capability_id, completed_at |
-| `idx_growth_chronicle_entries_month` | `growth_chronicle_entries` | entry_month DESC, created_at DESC |
-| `idx_growth_media_owner` | `growth_media` | owner_type, owner_id, sort_order |
+| `idx_growth_media_owner` | `growth_media` | artifact_id, sort_order |
 | `idx_growth_media_file` | `growth_media` | file |
-| `idx_growth_tasks_challenge` | `growth_tasks` | challenge_id |
 | `library_modified` | `library_resources` | repo_id,lifecycle,modified_at,resource_id |
 | `library_titles` | `library_resources` | repo_id,lifecycle,title COLLATE NOCASE,resource_id |
 | `library_identity` | `library_local_files` | repo_id,root_key,file_key |
 | `library_reasons` | `library_issues` | issue_code,resource_id |
 | `library_tree` | `library_collections` | repo_id,parent_id,position,collection_id |
 | `library_members` | `library_memberships` | repo_id,collection_id,position,resource_id |
-| `library_batches` | `library_operations` | batch_id |
 | `library_pending` | `library_operations` | phase |
 
 ## 迁移语句

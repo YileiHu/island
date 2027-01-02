@@ -30,17 +30,16 @@ import { Readable } from "stream";
 import { spawn } from "child_process";
 import { randomUUID } from "node:crypto";
 import { MobileSyncServer } from "./mobileSync";
+import { MobileGrowthSync } from "./mobileGrowth";
 import { DiarySync, diaryRecoveryPath, diaryRevision, readDiaryBody, serializeDiaryWrite, syncedDiaryPath } from "./diarySync";
 import { parseObjectUri } from "../src/shared/objectUri";
 import { isDiaryDate } from "../src/shared/diary";
-import { bucketGrowthTasks } from "../src/lib/taskDates";
 import {
   bindManagedSettings, closeDatabase, watchRelationWrites,
   changeRelation,
   findPdfDocumentByRelPath,
   recordMobileTask,
   applyMobileTaskMutation,
-  mobileTaskSnapshot,
   indexedNote,
   getNoteList,
   listIndexedCanvases,
@@ -80,13 +79,6 @@ import {
   createGrowthArtifact,
   updateGrowthArtifact,
   deleteGrowthArtifact,
-  saveGrowthAnnualNote,
-  deleteGrowthAnnualNote,
-  createGrowthChronicleEntry,
-  updateGrowthChronicleEntry,
-  deleteGrowthChronicleEntry,
-  getGrowthTimeline,
-  mediaOwner,
   isGrowthMediaFileReferenced,
   getGrowthTasks,
   addGrowthTask,
@@ -114,7 +106,6 @@ import type {
   DiaryMoveResult,
   DiaryNamesResult,
   DiaryVaultState,
-  GrowthAnnualNoteInput,
   GrowthArtifactInput,
   GrowthImageBatch,
   GrowthImageRequest,
@@ -131,7 +122,6 @@ import type {
   GrowthDomainPatch,
   GrowthChallengeInput,
   GrowthChallengePatch,
-  GrowthChronicleEntryInput,
   GrowthEvidenceInput,
   GrowthResolveInput,
   GrowthReviewInput,
@@ -181,7 +171,7 @@ import {
 import { guardSidecars } from "./sidecar";
 import { scanAttachmentOrphans, trashAttachmentOrphans, type AttachmentGcDeps } from "./attachmentGc";
 import { closeFileSearch, configureFileSearch, runFileSearch } from "./fileSearch";
-import { prepareOverrideUserDataDir, prepareUserDataDir } from "./userDataProfile";
+import { prepareOverrideUserDataDir, prepareUserDataDir, profilePath } from "./userDataProfile";
 import {
   getAdjacentDiaryEntries,
   getDiaryActivity,
@@ -1371,7 +1361,10 @@ function diaryOwnsFile(root: string, file: string): boolean {
 }
 
 const mobileSync = new MobileSyncServer({
+  growth: new MobileGrowthSync(() => requireStorage().datasetId, syncGrowthSeasons,
+    file => attachments.media(file)),
   diary: new DiarySync({
+    photoLimit: MAX_ATTACHMENT_BYTES,
     root: () => {
       requireStorage();
       const root = configuredDiaryVaultPath();
@@ -1392,27 +1385,9 @@ const mobileSync = new MobileSyncServer({
       mainWindow?.webContents.send("vault:updated", "diary");
     },
   }),
-  tasks: () => {
+  addTask: (operation, input, completed) => {
     requireStorage();
-    const { open, completed } = getGrowthTasks(50);
-    const project = (items: typeof open) => items.map(mobileTaskSnapshot);
-    // The Android client groups and labels its own seven-day window.
-    const grouped = bucketGrowthTasks(open, dateKey(new Date()), 7);
-    return {
-      taskEditing: true,
-      taskScheduling: true,
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      overdue: project(grouped.overdue),
-      today: project(grouped.today),
-      soon: project(grouped.soon),
-      later: project(grouped.later),
-      undated: project(grouped.undated),
-      completed: project(completed),
-    };
-  },
-  addTask: (operation, title, completed, scheduledDate) => {
-    requireStorage();
-    const { changed, task } = recordMobileTask(operation, title, completed, scheduledDate);
+    const { changed, task } = recordMobileTask(operation, input, completed);
     if (changed) mainWindow?.webContents.send("mobile-sync:tasks-changed");
     return task;
   },
@@ -1554,9 +1529,17 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   ipcMain.handle("data-root:usage", (_e, refresh: boolean) => meter.read(refresh === true));
   const profile = app.getPath("userData");
   const appData = app.getPath("appData");
+  const profiles = [profilePath(appData, true), profilePath(appData, false)];
+  // Protect both registered roots after relocation. A damaged sibling profile must not block startup.
+  const registeredRoots = profiles.flatMap(dir => {
+    try { return readPointer(dir)?.root ?? []; }
+    catch (error) {
+      logRootFailure("gallery-exclusions", error);
+      return [];
+    }
+  });
   const manager = gallery = new Gallery(profile, app.isPackaged, [
-    requireStorage().root, profile, path.join(appData, "island"), path.join(appData, "island-dev"),
-    "D:/MyDocuments/IslandData", "D:/MyDocuments/IslandData-Dev",
+    requireStorage().root, profile, ...profiles, ...registeredRoots,
   ], () => {
     clearRelationIndex("gallery");
     if (!stopping) {
@@ -2073,7 +2056,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     if (!attachments || !activeRoot) throw Error("ROOT_UNAVAILABLE");
     const vaults: AttachmentVaultScan[] = [];
     const roots = registeredVaultPaths();
-    const inventory = await attachments.inventory(roots, mediaOwner,
+    const inventory = await attachments.inventory(roots, isGrowthMediaFileReferenced,
       new Set(pdfRepo.list().filter(doc => doc.coverCustom).map(doc => doc.id + ".jpg")),
       JSON.stringify([getGrowthState(), getGrowthTasks()]));
     for (const vaultPath of roots) {
@@ -2409,8 +2392,8 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     const names = new Set([input.cover, ...(input.images ?? [])]);
     for (const file of names) {
       if (!file) continue;
-      if ((!attachments.drafts.has(file) && mediaOwner(file) !== "artifact") ||
-          !fs.statSync(attachments.media(file, "artifact")).isFile()) throw new Error("UNKNOWN_MEDIA");
+      if ((!attachments.drafts.has(file) && !isGrowthMediaFileReferenced(file)) ||
+          !fs.statSync(attachments.media(file)).isFile()) throw new Error("UNKNOWN_MEDIA");
     }
     const saved = write();
     for (const file of saved.images) attachments.drafts.delete(file);
@@ -2426,25 +2409,6 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     const files = deleteGrowthArtifact(Number(id));
     await deleteGrowthMediaFiles(files);
   });
-  ipcMain.handle("growth:timeline", () => getGrowthTimeline());
-  ipcMain.handle("growth:save-annual", (_e, input: GrowthAnnualNoteInput) =>
-    saveGrowthAnnualNote(input),
-  );
-  ipcMain.handle("growth:delete-annual", (_e, year: number) =>
-    deleteGrowthAnnualNote(Number(year)),
-  );
-  ipcMain.handle("growth:create-chronicle-entry", (_e, input: GrowthChronicleEntryInput) =>
-    createGrowthChronicleEntry(input),
-  );
-  ipcMain.handle(
-    "growth:update-chronicle-entry",
-    (_e, id: number, input: GrowthChronicleEntryInput) =>
-      updateGrowthChronicleEntry(Number(id), input),
-  );
-  ipcMain.handle("growth:delete-chronicle-entry", (_e, id: number) =>
-    deleteGrowthChronicleEntry(Number(id)),
-  );
-
   // Diary: Markdown files under the active data root's Diary/<YYYY>/<YYYY-MM-DD>.md.
   // The root is fixed by the data-root layout, uses dedicated private access,
   // and never enters the registered note vaults or note index.
@@ -3122,7 +3086,7 @@ async function storeGrowthImage(source: string | GrowthImageSource): Promise<str
   }
   requireStorage();
   const name = `img-${randomUUID()}.${targetExt}`;
-  const target = attachments.media(name, "artifact");
+  const target = attachments.media(name);
   await fs.promises.writeFile(target, bytes, { flag: "wx", flush: true });
   attachments.drafts.add(name);
   return name;
@@ -3158,7 +3122,7 @@ async function pickGrowthImages(request: GrowthImageRequest, current: () => bool
 async function deleteGrowthCover(name: string): Promise<void> {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.includes("..")) return;
   if (!attachments.drafts.delete(name) || isGrowthMediaFileReferenced(name)) return;
-  await fs.promises.unlink(attachments.media(name, "artifact")).catch(() => undefined);
+  await fs.promises.unlink(attachments.media(name)).catch(() => undefined);
 }
 
 async function deleteGrowthMediaFiles(files: string[]): Promise<void> {
@@ -3179,9 +3143,8 @@ function registerGrowthCoverProtocol(): void {
       }
       const mime = ASSET_MIME[path.extname(name).slice(1).toLowerCase()];
       if (!mime || !mime.startsWith("image/")) return new Response("unsupported", { status: 415 });
-      const owner = mediaOwner(name);
-      if (!owner && !attachments.drafts.has(name)) return new Response("not found", { status: 404 });
-      const data = await fs.promises.readFile(attachments.media(name, owner ?? "artifact"));
+      if (!attachments.drafts.has(name) && !isGrowthMediaFileReferenced(name)) return new Response("not found", { status: 404 });
+      const data = await fs.promises.readFile(attachments.media(name));
       return new Response(new Uint8Array(data), {
         headers: { "content-type": mime, "cache-control": "no-store" },
       });

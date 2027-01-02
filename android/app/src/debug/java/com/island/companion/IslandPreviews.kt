@@ -1,10 +1,12 @@
 package com.island.companion
 
+import android.content.res.Configuration
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -19,14 +21,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import org.json.JSONObject
 
 private val SampleTasks = listOf(
     TaskRow("pc:1", "整理项目笔记", false, "overdue", "preview", end = "2026-12-09"),
-    TaskRow("pc:2", "确认手机端首页的布局", false, "today", "preview", start = "2026-12-10"),
+    TaskRow("pc:2", "确认手机端首页的布局", false, "today", "preview", start = "2026-12-10",
+        notes = "检查小屏和横屏下的显示", capability = "交互设计", challenge = "完成第一版手机原型",
+        uid = "task-2", capabilityId = 1L, challengeId = 1L),
     TaskRow("pc:3", "给今天的日记选一张照片", false, "today", "preview", start = "2026-12-10"),
     TaskRow("pc:4", "约周末去看展", false, "undated", "preview", pending = true),
     TaskRow("pc:5", "更新阅读清单", true, "completed", "preview")
 )
+
+private fun TaskRow.withInput(input: TaskInput): TaskRow {
+    val row = copy(title = input.title, start = input.scheduledDate, end = input.dueDate, notes = input.notes,
+        pending = true, capabilityId = input.capability?.id, capability = input.capability?.label,
+        challengeId = input.challenge?.id, challenge = input.challenge?.label)
+    return row.copy(group = if (row.completed) "completed" else row.activeGroup(SampleDiary.date))
+}
 
 private val SampleDiary = Draft(
     date = "2026-12-10", vault = null, revision = null,
@@ -35,46 +47,84 @@ private val SampleDiary = Draft(
         DiaryBlock("photo", photo = "preview"),
         DiaryBlock("text", "明天再把还没写完的那一页补上。")
     ),
-    edited = true
+    edited = true, starred = true, name = "湖边散步"
 )
+
+private const val SampleGrowth = """
+{
+    "seasons": [
+        {"id":1,"uid":"winter","title":"把想法做成原型","startDate":"2026-10-01","endDate":"2026-12-31",
+         "rank":{"tier":"bronze","total":55,"stars":0,"challengePoints":50,"diaryPoints":5,"taskPoints":0,"reviewPoints":0}},
+        {"id":2,"uid":"autumn","title":"观察与记录","startDate":"2026-07-01","endDate":"2026-09-30","outcome":"坚持完成了每周的观察笔记。"}
+    ],
+    "rankEvents":[{"seasonId":1,"day":"2026-12-03","source":"challenge","title":"完成三次访谈","points":50}],
+    "diaryDays":[{"seasonId":1,"day":"2026-12-02","source":"diary","points":5}],
+    "domains":[{"id":1,"name":"设计"}],
+    "capabilities":[{"id":1,"uid":"design","name":"交互设计","domainId":1,"level":3,"targetLevel":4,"evidenceCount":1,
+        "insights":[{"date":"2026-12-05","body":"先观察用户如何完成任务。"}]}],
+    "evidence":[{"capabilityId":1,"title":"原型评审","kind":"feedback","happenedOn":"2026-12-08"}],
+    "snapshots":[{"capabilityId":1,"level":3,"takenAt":"2026-12-09 09:12:00"}],
+    "challenges":[
+        {"id":1,"uid":"prototype","seasonId":1,"capabilityId":1,"capabilityName":"交互设计","title":"完成第一版手机原型","difficultyLevel":4,"status":"open"},
+        {"id":2,"uid":"interviews","seasonId":1,"title":"完成三次访谈","difficultyLevel":3,"status":"passed","resolvedOn":"2026-12-03"}
+    ],
+    "artifacts":[{"id":1,"uid":"sketch","capabilityId":1,"challengeId":1,"title":"首页草图","kind":"doc",
+        "createdOn":"2026-12-01","images":["sketch","cover"],"cover":"cover"}],
+    "relations":[{"left":{"kind":"task","uid":"task-2"},"right":{"kind":"artifact","uid":"sketch"}}]
+}
+"""
 
 @Composable
 private fun SampleIsland(
     dark: Boolean,
     page: IslandPage = IslandPage.TASKS,
     desktopAddress: String? = "192.168.1.24",
-    empty: Boolean = false
+    empty: Boolean = false,
+    syncing: Boolean = false,
+    initialTheme: String = DEFAULT_THEME_ID
 ) {
     var rows by remember { mutableStateOf(if (empty) emptyList() else SampleTasks) }
     var drafts by remember { mutableStateOf(if (empty) emptyList() else listOf(SampleDiary)) }
     var nextTask by remember { mutableIntStateOf(0) }
     var themeMode by remember { mutableStateOf(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) }
-    IslandTheme(dark = themeMode.isDark(dark)) {
+    var themeId by remember { mutableStateOf(initialTheme) }
+    IslandTheme(dark = themeMode.isDark(dark), palette = islandPalette(themeId)) {
         IslandScreen(
             state = IslandUiState(
                 today = SampleDiary.date,
                 desktopAddress = desktopAddress,
-                taskEditing = true,
-                taskScheduling = true,
+                tasksLoaded = desktopAddress != null,
+                taskOptions = remember(empty) {
+                    TaskOptions.from(if (empty) null else JSONObject(SampleGrowth), SampleDiary.date)
+                },
                 taskRows = rows,
-                drafts = drafts,
+                diary = drafts.firstOrNull(),
+                pendingCount = rows.count { it.pending },
+                lastSyncedAt = desktopAddress?.let { 1796889600000L },
+                progress = if (syncing) 9 to 16 else null,
+                stage = if (syncing) SyncStage.IMAGES else SyncStage.CONNECT,
                 themeMode = themeMode,
+                themeId = themeId,
                 sync = when {
                     desktopAddress == null -> SyncStatus.IDLE
+                    syncing -> SyncStatus.WORKING
                     empty -> SyncStatus.WAITING
                     else -> SyncStatus.DONE
                 }
             ),
             actions = IslandActions(
                 setThemeMode = { themeMode = it },
-                addTask = { title, date ->
-                    val row = TaskRow("preview:${nextTask++}", title, false, "undated", start = date, pending = true)
-                    rows = rows + row.copy(group = row.activeGroup(SampleDiary.date))
+                setThemeId = { themeId = it },
+                addTask = { input ->
+                    rows = rows + TaskRow("preview:${nextTask++}", input.title, false, "undated").withInput(input)
                 },
-                changeTask = { target, action, title ->
+                editTask = { target, input ->
+                    rows = rows.map { row -> if (row.key == target.key) row.withInput(input) else row }
+                },
+                changeTask = { target, action ->
                     rows = rows.mapNotNull { row ->
                         if (row.key != target.key) row else when (action) {
-                            TaskAction.RENAME -> row.copy(title = title ?: row.title)
+                            TaskAction.RENAME -> row
                             TaskAction.COMPLETE -> row.copy(completed = !row.completed,
                                 group = if (row.completed) row.activeGroup(SampleDiary.date) else "completed", pending = true)
                             TaskAction.DELETE -> null
@@ -87,20 +137,28 @@ private fun SampleIsland(
                 }
             ),
             photoPicker = { onPhoto -> { onPhoto(DiaryBlock("photo", photo = "preview")) } },
-            photo = { SamplePhoto() },
+            photo = { _, modifier -> Box(modifier) { SamplePhoto() } },
+            growth = {
+                val sample = remember(desktopAddress, empty) {
+                    if (desktopAddress == null) null else JSONObject(if (empty) "{}" else SampleGrowth)
+                }
+                GrowthScreen(LocalState(loaded = true, taskRows = rows, growth = sample), SampleDiary.date) { _, description ->
+                    SamplePhoto(description)
+                }
+            },
             initialPage = page
         )
     }
 }
 
 @Composable
-private fun SamplePhoto() {
+private fun SamplePhoto(description: String = stringResource(R.string.photo)) {
     Surface(
         Modifier.fillMaxWidth().height(144.dp),
         shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Edit, stringResource(R.string.photo), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(IslandIcons.ImagePlus, description, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -121,6 +179,14 @@ private fun DiaryLight() = SampleIsland(dark = false, page = IslandPage.DIARY)
 @Composable
 private fun DiaryDark() = SampleIsland(dark = true, page = IslandPage.DIARY)
 
+@Preview(name = "养成 · 浅色", widthDp = 390, heightDp = 780, locale = "zh-rCN", showBackground = true)
+@Composable
+private fun GrowthLight() = SampleIsland(dark = false, page = IslandPage.GROWTH)
+
+@Preview(name = "养成 · 深色窄屏", widthDp = 340, heightDp = 720, locale = "en", showBackground = true)
+@Composable
+private fun GrowthDark() = SampleIsland(dark = true, page = IslandPage.GROWTH)
+
 @Preview(name = "设置 · 未配对窄屏", widthDp = 340, heightDp = 720, locale = "zh-rCN", showBackground = true)
 @Composable
 private fun UnpairedSettings() = SampleIsland(dark = false, page = IslandPage.SETTINGS, desktopAddress = null)
@@ -129,6 +195,34 @@ private fun UnpairedSettings() = SampleIsland(dark = false, page = IslandPage.SE
 @Composable
 private fun PairedSettingsDark() = SampleIsland(dark = true, page = IslandPage.SETTINGS)
 
+@Preview(name = "更新记录 · 浅色", widthDp = 390, heightDp = 780, locale = "zh-rCN")
+@Preview(name = "更新记录 · 深色窄屏", widthDp = 340, heightDp = 720, fontScale = 1.3f,
+    locale = "en", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun UpdateHistory() {
+    IslandTheme(dark = isSystemInDarkTheme()) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize()) { ChangelogScreen {} }
+        }
+    }
+}
+
+@Preview(name = "设置 · 同步中", widthDp = 340, heightDp = 720, locale = "en", showBackground = true)
+@Composable
+private fun SyncProgress() = SampleIsland(dark = false, page = IslandPage.SETTINGS, syncing = true)
+
 @Preview(name = "任务 · 离线空态", widthDp = 340, heightDp = 720, locale = "zh-rCN", showBackground = true)
 @Composable
 private fun OfflineTasks() = SampleIsland(dark = false, empty = true)
+
+@Preview(name = "日记 · 空白纸页", widthDp = 360, heightDp = 740, locale = "zh-rCN", showBackground = true)
+@Composable
+private fun BlankDiary() = SampleIsland(false, IslandPage.DIARY, empty = true, initialTheme = "champagne")
+
+@Preview(name = "养成 · 窄屏大字", widthDp = 340, heightDp = 740, fontScale = 1.5f, locale = "zh-rCN")
+@Composable
+private fun LargeGrowth() = SampleIsland(true, IslandPage.GROWTH, initialTheme = "sage")
+
+@Preview(name = "外观 · 宽屏", widthDp = 720, heightDp = 980, locale = "en", showBackground = true)
+@Composable
+private fun WideSettings() = SampleIsland(false, IslandPage.SETTINGS, initialTheme = "mist-isle")

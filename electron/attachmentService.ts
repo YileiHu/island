@@ -26,13 +26,9 @@ export class AttachmentService {
     return create ? this.folder(relative + "/attachments") : this.root.resolve(relative + "/attachments");
   }
 
-  growth(owner: "artifact" | "season" = "artifact") {
-    return this.folder("Growth/attachments/" + (owner === "season" ? "seasons" : "works"));
-  }
-
-  media(name: string, owner: "artifact" | "season") {
+  media(name: string) {
     if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name) || name.includes("..")) throw new Error("INVALID_MEDIA");
-    return this.root.resolve(this.root.relative(this.growth(owner)) + "/" + name);
+    return this.root.resolve(this.root.relative(this.folder("Growth/attachments/works")) + "/" + name);
   }
 
   cover(id: number, custom: boolean, version = 0) {
@@ -46,7 +42,7 @@ export class AttachmentService {
     return path.join(cache, id + "-" + version + ".jpg");
   }
 
-  async inventory(vaults: string[], media: (file: string) => string | undefined, covers: Set<string>, records: string) {
+  async inventory(vaults: string[], media: (file: string) => boolean, covers: Set<string>, records: string) {
     const result: AttachmentUsage[] = [];
     const hashes = new Set<string>();
     const names = new Set(collectImageReferences(records).names);
@@ -90,7 +86,7 @@ export class AttachmentService {
 
     const corpus = mentions.join("\n");
     const folders = [...vaults.map(dir => this.root.relative(dir) + "/attachments"),
-      "Whiteboards/attachments", "PDFs/covers", "Growth/attachments/works", "Growth/attachments/seasons"];
+      "Whiteboards/attachments", "PDFs/covers", "Growth/attachments/works"];
     for (const folder of folders) {
       const usage: AttachmentUsage = { folder, duplicateBytes: 0, files: 0, bytes: 0, referenced: 0, drafts: 0, duplicates: 0, skipped: 0 };
       result.push(usage);
@@ -107,7 +103,7 @@ export class AttachmentService {
           usage.files++;
           usage.bytes += stat.size;
           const growth = folder.startsWith("Growth/");
-          const referenced = growth ? media(name) === (folder.endsWith("/works") ? "artifact" : "season")
+          const referenced = growth ? media(name)
             : folder === "PDFs/covers" ? covers.has(name) : names.has(name.toLowerCase()) || corpus.includes(name.toLowerCase()) || corpus.includes(encodeURIComponent(name).toLowerCase());
           if (referenced) usage.referenced++;
           else if (growth && this.drafts.has(name)) usage.drafts++;

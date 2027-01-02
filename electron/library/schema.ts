@@ -50,11 +50,10 @@ export function createCatalog(db: Database.Database) {
       pdf_id INTEGER NOT NULL UNIQUE REFERENCES pdf_documents(id)
     );
     CREATE TABLE library_operations (
-      operation_id TEXT PRIMARY KEY NOT NULL, batch_id TEXT, command TEXT NOT NULL, target_kind TEXT NOT NULL,
+      operation_id TEXT PRIMARY KEY NOT NULL, command TEXT NOT NULL, target_kind TEXT NOT NULL,
       target_id TEXT NOT NULL, source TEXT NOT NULL, input_fingerprint TEXT NOT NULL, base_rev INTEGER,
       result_rev INTEGER, phase TEXT NOT NULL, created_at TEXT NOT NULL, result_code TEXT, recovery_data TEXT
     );
-    CREATE INDEX library_batches ON library_operations(batch_id);
     CREATE INDEX library_pending ON library_operations(phase);
     CREATE TABLE library_migrations (
       version INTEGER PRIMARY KEY, migration_id TEXT NOT NULL UNIQUE, completed_at TEXT NOT NULL,

@@ -582,8 +582,7 @@ db.transaction(() => {
           cap.evidenceDefinition,
           sortOrder,
         ).lastInsertRowid;
-        // Same first point createGrowthCapability writes, so the level bar and
-        // chronicle curve have a starting snapshot.
+        // Match the initial snapshot written by createGrowthCapability.
         insertSnapshot.run(capabilityId, cap.level);
         inserted += 1;
         added += 1;

@@ -9,7 +9,7 @@
 
 - `attachmentGc.ts` — `ATTACHMENT_GRACE_MS`, `AttachmentGcDeps`, `scanAttachmentOrphans`, `trashAttachmentOrphans`
 - `attachmentService.ts` — `AttachmentService`
-- `database.ts` — `GrowthMediaOwnerType`, `ROOT_SCHEMA`, `VaultNote`, `addGrowthEvidence`, `addGrowthTask`, `applyMobileTaskMutation`, `bindManagedSettings`, `catalogConnection`, `changeRelation`, `clearCompletedGrowthTasks`, `closeDatabase`, `completeGrowthTask`, `countPdfDocuments`, `createGrowthArtifact`, `createGrowthCapability`, `createGrowthChallenge`, `createGrowthChronicleEntry`, `createGrowthDomain`, `createRootSchema`, `deleteGrowthAnnualNote`, `deleteGrowthArtifact`, `deleteGrowthCapability`, `deleteGrowthChallenge`, `deleteGrowthChronicleEntry`, `deleteGrowthEvidence`, `deleteGrowthTask`, `ensureCurrentGrowthSeason`, `findPdfDocumentByRelPath`, `getAllSettings`, `getGrowthDiaryRankWindow`, `getGrowthEvidence`, `getGrowthMediaFiles`, `getGrowthSnapshots`, `getGrowthState`, `getGrowthTasks`, `getGrowthTimeline`, `getNoteBriefsByPaths`, `getNoteList`, `getPdfDocument`, `getRankActivity`, `getSetting`, `growthTodayKey`, `indexedNote`, `initDatabase`, `isGrowthMediaFileReferenced`, `listIndexedCanvases`, `listPdfDocuments`, `mediaOwner`, `mobileTaskSnapshot`, `recordGrowthDiaryRankDays`, `recordMobileTask`, `relationPairs`, `relationRecordTitle`, `reopenGrowthTask`, `reorderGrowthChallenges`, `resetPdfCover`, `resolveGrowthChallenge`, `reviewGrowthCapability`, `saveGrowthAnnualNote`, `schemaDigest`, `setPdfCustomCover`, `setPdfPageCount`, `setSetting`, `settleExpiredGrowthSeasons`, `targetDigest`, `updateGrowthArtifact`, `updateGrowthCapability`, `updateGrowthChallenge`, `updateGrowthChronicleEntry`, `updateGrowthDomain`, `updateGrowthSeason`, `updateGrowthTask`, `updatePdfCover`, `validateDatabase`, `watchRelationWrites`
+- `database.ts` — `ROOT_SCHEMA`, `VaultNote`, `addGrowthEvidence`, `addGrowthTask`, `applyMobileTaskMutation`, `bindManagedSettings`, `catalogConnection`, `changeRelation`, `clearCompletedGrowthTasks`, `closeDatabase`, `completeGrowthTask`, `countPdfDocuments`, `createGrowthArtifact`, `createGrowthCapability`, `createGrowthChallenge`, `createGrowthDomain`, `createRootSchema`, `deleteGrowthArtifact`, `deleteGrowthCapability`, `deleteGrowthChallenge`, `deleteGrowthEvidence`, `deleteGrowthTask`, `ensureCurrentGrowthSeason`, `findPdfDocumentByRelPath`, `getAllSettings`, `getGrowthDiaryRankWindow`, `getGrowthEvidence`, `getGrowthSnapshots`, `getGrowthState`, `getGrowthTasks`, `getMobileGrowthState`, `getMobileGrowthTasks`, `getNoteBriefsByPaths`, `getNoteList`, `getPdfDocument`, `getRankActivity`, `getSetting`, `growthTodayKey`, `indexedNote`, `initDatabase`, `isGrowthMediaFileReferenced`, `listIndexedCanvases`, `listPdfDocuments`, `mobileChangeStamp`, `recordGrowthDiaryRankDays`, `recordMobileTask`, `relationPairs`, `relationRecordTitle`, `reopenGrowthTask`, `reorderGrowthChallenges`, `resetPdfCover`, `resolveGrowthChallenge`, `reviewGrowthCapability`, `schemaDigest`, `setPdfCustomCover`, `setPdfPageCount`, `setSetting`, `settleExpiredGrowthSeasons`, `targetDigest`, `updateGrowthArtifact`, `updateGrowthCapability`, `updateGrowthChallenge`, `updateGrowthDomain`, `updateGrowthSeason`, `updateGrowthTask`, `updatePdfCover`, `validateDatabase`, `watchRelationWrites`
 - `dataRoot.ts` — `DataRoot`, `readPointer`
 - `diary.ts` — `DiaryOpenInternal`, `configureDiaryActivity`, `getAdjacentDiaryEntries`, `getDiaryActivity`, `getDiaryMarks`, `getDiaryNames`, `listDiaryDates`, `listDiaryEntries`, `listDiaryRankDays`, `moveDiaryEntry`, `openOrCreateDiary`, `readDiaryToday`, `setDiaryMark`, `setDiaryName`
 - `diaryAccess.ts` — `DiaryAccess`
@@ -25,6 +25,7 @@
 - `main.ts`
 - `managedSettings.ts` — `ManagedSettings`, `deviceKeys`
 - `materialImport.ts` — `ImportPlan`, `copyImportFiles`, `copyLibrary`, `prepareImportSources`
+- `mobileGrowth.ts` — `MobileGrowthSync`
 - `mobileSync.ts` — `MobileSyncServer`
 - `objectIdentity.ts` — `Scope`, `fileLinkCandidates`, `followLink`, `identityFile`, `physicalId`, `prepareLinkedEdit`, `publishLink`, `readLinks`, `replaceDocument`, `resolvePublicFile`, `stillPublic`, `trackLinkedFile`
 - `paths.ts` — `isPathInside`, `pathKey`
@@ -50,6 +51,8 @@
 
 ## `scripts/`
 
+- `generate-android-icons.mjs`
+- `generate-android-palettes.mjs` — `staleAndroidPalettes`
 - `generate-icons.mjs` — `prepareIcons`, `renderIconSet`
 - `md-smoke-test.mjs`
 - `package-electron.mjs`
@@ -64,15 +67,14 @@
 
 - `reference.mjs` — `REPO_ROOT`, `SOURCES`, `collect`, `exists`, `generateAll`, `generateCodeMap`, `generateDatabase`, `generateIpc`, `generateSettings`, `generateUiInventory`, `matchBracket`, `parseChangelog`, `parseCssVarNames`, `parseDatabase`, `parseExports`, `parseI18n`, `parseMain`, `parsePreload`, `parseSettings`, `parseSettingsUi`, `parseSharedClasses`, `parseShortcutActions`, `parseTailwindTokens`, `placeholders`, `read`, `repoRel`, `toPosix`, `walk`
 - `reuse.mjs` — `checkReuse`
-- `themes.mjs` — `checkThemes`
+- `themes.mjs` — `checkThemes`, `loadThemeData`
 
 ## `scripts/dev/`
 
 - `development-db.mjs` — `openDevelopmentDatabase`
 - `migrate-v4-v5.mjs`
 - `migrate-v5-v6-resource-ids.mjs`
-- `migrate-v6-v7.mjs`
-- `seed-chronicle-2026.mjs`
+- `migrate-v7-v8.mjs`
 - `seed-growth.mjs`
 
 ## `src/`
@@ -369,7 +371,7 @@
 - `CollectionSection.tsx` — `CollectionSection`
 - `GalleryAssetEditor.tsx` — `GalleryAssetEditor`
 - `GalleryGrid.tsx` — `GalleryGrid`
-- `galleryLayout.ts` — `Display`, `GALLERY_SORT_DIRECTION`, `Layout`, `ListColumn`, `adjacentRow`, `arrange`, `columnCount`, `defaults`, `groups`, `layouts`, `listColumns`, `readDisplay`, `readLayout`, `readOrder`, `scaleStops`, `sorts`
+- `galleryLayout.ts` — `Display`, `GALLERY_SORT_DIRECTION`, `Layout`, `ListColumn`, `adjacentRow`, `arrange`, `columnCount`, `defaults`, `gallerySpacing`, `groups`, `layouts`, `listColumns`, `readDisplay`, `readLayout`, `readOrder`, `scaleStops`, `sorts`
 - `GalleryLibrary.tsx` — `GalleryLibrary`
 - `GalleryPreview.tsx`
 - `GroupNavRow.tsx` — `GroupNavRow`, `GroupNavRowSortable`, `useGroupNavMenu`
@@ -404,7 +406,7 @@
 - `PdfCard.tsx` — `PdfCard`, `PdfShelfLabel`
 - `PdfCover.tsx` — `PdfCover`
 - `PdfDocumentsProvider.tsx` — `PdfDocumentsProvider`, `usePdfDocuments`
-- `PdfGridView.tsx` — `PdfGridView`, `PdfSection`
+- `PdfGridView.tsx` — `PDF_GRID_GAP`, `PdfGridView`, `PdfSection`
 - `PdfIssuePlaceholder.tsx` — `PdfIssuePlaceholder`
 - `pdfjs.ts` — `PDF_IDLE_SIZE_LIMIT`, `RenderedCover`, `acquirePdf`, `renderFirstPageJpeg`
 - `pdfOutline.ts` — `PdfOutlineEntry`, `loadPdfOutline`
@@ -619,7 +621,7 @@
 - `growthMedia.ts` — `MAX_ARTIFACT_IMAGES`, `MAX_ARTIFACT_IMAGE_BYTES`, `MAX_ARTIFACT_IMAGE_MB`, `collectArtifactImages`
 - `growthText.ts` — `growthMarkdown`, `growthText`
 - `mdPalettes.ts` — `MD_PALETTES`, `MdPalette`, `ThemeMdPalette`
-- `models.ts` — `AppLaunchState`, `AttachmentOrphanFile`, `AttachmentScanResult`, `AttachmentSkipReason`, `AttachmentTrashResult`, `AttachmentUsage`, `AttachmentVaultScan`, `CanvasContent`, `CanvasFile`, `CanvasSaveResult`, `CatalogCommand`, `CatalogIssue`, `CatalogNode`, `CatalogPage`, `CatalogQuery`, `CatalogResult`, `CatalogRow`, `CatalogSource`, `CatalogState`, `CollectionScope`, `DataIssueKind`, `DataIssueReason`, `DataRootLayout`, `DecorationLevel`, `DiaryActivityEntry`, `DiaryActivityResult`, `DiaryAdjacentEntry`, `DiaryAdjacentResult`, `DiaryDatesResult`, `DiaryEntrySummary`, `DiaryListResult`, `DiaryMarksResult`, `DiaryMoveResult`, `DiaryNamesResult`, `DiaryOpenResult`, `DiaryRecoveryMode`, `DiaryTodayResult`, `DiaryVaultState`, `DocumentAddress`, `FileObjectKind`, `FileObjectLocation`, `GalleryAction`, `GalleryAsset`, `GalleryCatalog`, `GalleryCategory`, `GalleryChange`, `GalleryCommand`, `GalleryFailure`, `GalleryFilter`, `GalleryGroup`, `GalleryIssue`, `GalleryProgress`, `GalleryQuery`, `GalleryResult`, `GallerySort`, `GalleryState`, `GalleryTile`, `GalleryTimeline`, `GalleryVerificationSummary`, `GlobalFileHit`, `GlobalFileQuery`, `GlobalShortcutState`, `GlobalShortcutStatus`, `GrowthAnnualNote`, `GrowthAnnualNoteInput`, `GrowthArtifact`, `GrowthArtifactInput`, `GrowthArtifactKind`, `GrowthArtifactPatch`, `GrowthCapability`, `GrowthCapabilityInput`, `GrowthCapabilityPatch`, `GrowthChallenge`, `GrowthChallengeInput`, `GrowthChallengePatch`, `GrowthChallengeStatus`, `GrowthChronicleEntry`, `GrowthChronicleEntryInput`, `GrowthCoverTransform`, `GrowthDomain`, `GrowthDomainPatch`, `GrowthEvidence`, `GrowthEvidenceInput`, `GrowthEvidenceKind`, `GrowthImageBatch`, `GrowthImageRequest`, `GrowthImageSource`, `GrowthInsight`, `GrowthResolveInput`, `GrowthResolveResult`, `GrowthReviewInput`, `GrowthReviewResult`, `GrowthSeason`, `GrowthSeasonPatch`, `GrowthSeasonRank`, `GrowthSeasonRankTier`, `GrowthSnapshot`, `GrowthState`, `GrowthTask`, `GrowthTaskInput`, `GrowthTaskPatch`, `GrowthTasksPayload`, `IndexScanResult`, `LibraryImportPlan`, `LibraryImportRequest`, `LibraryImportResult`, `LibraryKind`, `LocalFileObjectRef`, `MaintenanceFailure`, `MaintenanceIssue`, `MediaAccess`, `MediaRef`, `MediaSearchPage`, `MediaSummary`, `MobileDiaryBlock`, `MobileDiarySnapshot`, `MobileSyncPairing`, `MobileSyncStatus`, `MobileTaskMutation`, `MobileTaskReceipt`, `MobileTaskSnapshot`, `NoteBrief`, `NoteCollectionData`, `NoteGroupData`, `NoteListChanges`, `NoteRef`, `ObjectKind`, `ObjectLinkRef`, `ObjectRef`, `ObjectRelation`, `ObjectSummary`, `ObjectTarget`, `PDF_SCAN_SUPERSEDED`, `PdfCollectionData`, `PdfCollectionGroupData`, `PdfDocument`, `PdfListChanges`, `PdfRepoState`, `PortableFileObjectRef`, `RankActivityPage`, `RankActivityQuery`, `RankEvent`, `RankSource`, `RecordObjectKind`, `RecordObjectRef`, `RelationEndpoint`, `RelationOccurrence`, `RelationPart`, `RelationResult`, `RelationSource`, `ResolvedFileObject`, `ResourceKey`, `ResourceStat`, `RootAction`, `RootStartupStatus`, `RootState`, `SourceState`, `StartupAppearance`, `StorageBucket`, `StorageGroup`, `StorageLibrary`, `StoragePart`, `StorageUsage`, `TrayAction`, `TrayDestination`, `TrayProgress`, `VaultLibrarySummary`, `VaultPrivacyStatus`, `VerificationProgress`, `VerificationSummary`, `WindowFrameState`
+- `models.ts` — `AppLaunchState`, `AttachmentOrphanFile`, `AttachmentScanResult`, `AttachmentSkipReason`, `AttachmentTrashResult`, `AttachmentUsage`, `AttachmentVaultScan`, `CanvasContent`, `CanvasFile`, `CanvasSaveResult`, `CatalogCommand`, `CatalogIssue`, `CatalogNode`, `CatalogPage`, `CatalogQuery`, `CatalogResult`, `CatalogRow`, `CatalogSource`, `CatalogState`, `CollectionScope`, `DataIssueKind`, `DataIssueReason`, `DataRootLayout`, `DecorationLevel`, `DiaryActivityEntry`, `DiaryActivityResult`, `DiaryAdjacentEntry`, `DiaryAdjacentResult`, `DiaryDatesResult`, `DiaryEntrySummary`, `DiaryListResult`, `DiaryMarksResult`, `DiaryMoveResult`, `DiaryNamesResult`, `DiaryOpenResult`, `DiaryRecoveryMode`, `DiaryTodayResult`, `DiaryVaultState`, `DocumentAddress`, `FileObjectKind`, `FileObjectLocation`, `GalleryAction`, `GalleryAsset`, `GalleryCatalog`, `GalleryCategory`, `GalleryChange`, `GalleryCommand`, `GalleryFailure`, `GalleryFilter`, `GalleryGroup`, `GalleryIssue`, `GalleryProgress`, `GalleryQuery`, `GalleryResult`, `GallerySort`, `GalleryState`, `GalleryTile`, `GalleryTimeline`, `GalleryVerificationSummary`, `GlobalFileHit`, `GlobalFileQuery`, `GlobalShortcutState`, `GlobalShortcutStatus`, `GrowthArtifact`, `GrowthArtifactInput`, `GrowthArtifactKind`, `GrowthArtifactPatch`, `GrowthCapability`, `GrowthCapabilityInput`, `GrowthCapabilityPatch`, `GrowthChallenge`, `GrowthChallengeInput`, `GrowthChallengePatch`, `GrowthChallengeStatus`, `GrowthDomain`, `GrowthDomainPatch`, `GrowthEvidence`, `GrowthEvidenceInput`, `GrowthEvidenceKind`, `GrowthImageBatch`, `GrowthImageRequest`, `GrowthImageSource`, `GrowthInsight`, `GrowthResolveInput`, `GrowthResolveResult`, `GrowthReviewInput`, `GrowthReviewResult`, `GrowthSeason`, `GrowthSeasonPatch`, `GrowthSeasonRank`, `GrowthSeasonRankTier`, `GrowthSnapshot`, `GrowthState`, `GrowthTask`, `GrowthTaskInput`, `GrowthTaskPatch`, `GrowthTasksPayload`, `IndexScanResult`, `LibraryImportPlan`, `LibraryImportRequest`, `LibraryImportResult`, `LibraryKind`, `LocalFileObjectRef`, `MaintenanceFailure`, `MaintenanceIssue`, `MediaAccess`, `MediaRef`, `MediaSearchPage`, `MediaSummary`, `MobileDiaryBlock`, `MobileDiarySnapshot`, `MobileGrowthManifest`, `MobileGrowthState`, `MobileSyncPairing`, `MobileSyncStatus`, `MobileTaskInput`, `MobileTaskMutation`, `MobileTaskReceipt`, `MobileTaskSnapshot`, `NoteBrief`, `NoteCollectionData`, `NoteGroupData`, `NoteListChanges`, `NoteRef`, `ObjectKind`, `ObjectLinkRef`, `ObjectRef`, `ObjectRelation`, `ObjectSummary`, `ObjectTarget`, `PDF_SCAN_SUPERSEDED`, `PdfCollectionData`, `PdfCollectionGroupData`, `PdfDocument`, `PdfListChanges`, `PdfRepoState`, `PortableFileObjectRef`, `RankActivityPage`, `RankActivityQuery`, `RankEvent`, `RankSource`, `RecordObjectKind`, `RecordObjectRef`, `RelationEndpoint`, `RelationOccurrence`, `RelationPart`, `RelationResult`, `RelationSource`, `ResolvedFileObject`, `ResourceKey`, `ResourceStat`, `RootAction`, `RootStartupStatus`, `RootState`, `SourceState`, `StartupAppearance`, `StorageBucket`, `StorageGroup`, `StorageLibrary`, `StoragePart`, `StorageUsage`, `TrayAction`, `TrayDestination`, `TrayProgress`, `VaultLibrarySummary`, `VaultPrivacyStatus`, `VerificationProgress`, `VerificationSummary`, `WindowFrameState`
 - `objectUri.ts` — `formatObjectUri`, `objectKey`, `parseObjectUri`
 - `recordFields.ts` — `recordFields`
 - `search.ts` — `searchScore`, `searchTerms`

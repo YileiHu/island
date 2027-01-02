@@ -432,7 +432,7 @@ export default function GrowthChallengeBoard({
       <div ref={scrollRef} className="relative w-full overflow-y-auto [scrollbar-gutter:stable]">
         <div className={`mx-auto max-w-screen-2xl px-[clamp(16px,3%,48px)] pb-10 ${activeSeason ? "" : "pt-6"}`}>
           {activeSeason && (
-            <GrowthSeasonRankCard key={activeSeason.id} season={activeSeason} ordinal={seasonOrdinal}
+            <GrowthSeasonRankCard key={`rank-${activeSeason.id}`} season={activeSeason} ordinal={seasonOrdinal}
               onOpenCase={() => setMedalCaseOpen(true)}
               onEdit={editSeason}
               activityOpen={activityOpen}
@@ -450,7 +450,7 @@ export default function GrowthChallengeBoard({
             />
           )}
           {activeSeason?.rank && (
-            <Collapse key={activeSeason.id} open={activityOpen} unmountOnExit revealOverflow onEntered={revealActivity}
+            <Collapse key={`activity-${activeSeason.id}`} open={activityOpen} unmountOnExit revealOverflow onEntered={revealActivity}
               innerClassName={`overflow-clip transition-opacity duration-base motion-reduce:transition-none ${activityOpen ? "opacity-100" : "opacity-0"}`}>
               <section ref={ledger} id={ledgerId} tabIndex={-1} aria-label={t["growth.activity.title"]}
                 className={`${desk.stock} ${styles.note} mb-7 min-w-0 scroll-mt-6 focus-visible:outline-accent`}

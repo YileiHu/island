@@ -14,7 +14,8 @@ import { SECTION_HEADING_HEIGHT, SECTION_HEADING_SPACE } from "../SectionHeading
 import { relKey, type PdfCollectionData, type PdfDocument } from "./types";
 
 const COLUMN_MIN = 164;
-const GAP = 12;
+export const PDF_GRID_GAP = 16;
+const ROW_GAP = 20;
 
 export type PdfSection = {
   id: string;
@@ -110,8 +111,11 @@ export default function PdfGridView({
   const { active, over } = useDndContext();
 
   useEffect(() => { if (width) onWidth(width); }, [width, onWidth]);
-  const columnWidth = width > 0 ? (width - GAP * (columns - 1)) / columns : COLUMN_MIN;
-  const rowEstimate = listCells ? display.scale + 12 : Math.round((columnWidth * 4) / 3 + 98 + GAP);
+  const gutters = PDF_GRID_GAP * (columns - 1);
+  const columnWidth = width > 0 ? (width - gutters) / columns : COLUMN_MIN;
+  const dropPadding = listCells ? 0 : ROW_GAP;
+  // Allow two title lines and one line of details until the shelf is measured.
+  const rowEstimate = listCells ? display.scale + 12 : Math.round((columnWidth * 4) / 3 + 100 + dropPadding);
 
   const isList = !!listCells;
   const { rows, listKeys, ranges } = useMemo(() => {
@@ -137,7 +141,7 @@ export default function PdfGridView({
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: index => rows[index].items.length ? rowEstimate : SECTION_HEADING_HEIGHT + SECTION_HEADING_SPACE,
+    estimateSize: index => rows[index].items.length ? rowEstimate : SECTION_HEADING_HEIGHT + SECTION_HEADING_SPACE + dropPadding,
     getItemKey,
     overscan: 2,
   });
@@ -152,13 +156,13 @@ export default function PdfGridView({
     <div
       aria-busy="true"
       className="mx-auto grid max-w-screen-2xl"
-      style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${COLUMN_MIN}px), 1fr))`, gap: GAP }}
+      style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${COLUMN_MIN}px), 1fr))`, columnGap: PDF_GRID_GAP, rowGap: ROW_GAP }}
     >
       {Array.from({ length: 12 }, (_, i) => (
         <div key={i}>
           <Skeleton shape="cover" className="relative w-full aspect-[3/4] rounded-control" />
-          <Skeleton shape="line" className="h-3 w-4/5 mt-2" />
-          <Skeleton shape="line" className="h-2.5 w-2/5 mt-1.5" />
+          <Skeleton shape="line" className="mx-auto mt-6 h-3 w-4/5" />
+          <Skeleton shape="line" className="mx-auto mt-2 h-2.5 w-2/5" />
         </div>
       ))}
     </div>
@@ -170,7 +174,6 @@ export default function PdfGridView({
   const range = dropSection === undefined ? undefined : ranges.get(dropSection);
   const first = range && virtualizer.measurementsCache[range.first];
   const last = range && virtualizer.measurementsCache[range.last];
-  const dropPadding = listCells ? 0 : GAP;
 
   return (
     <LoadingFade pending={pending} placeholder={placeholder} className="h-full" contentClassName="h-full">
@@ -196,11 +199,11 @@ export default function PdfGridView({
                 measure={virtualizer.measureElement}>
                 {!rowDocs.length ? renderHeader(line.section) : <div
                   className={listCells ? "grid" : `grid ${shelf.row}`}
-                  style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: GAP }}
+                  style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, columnGap: PDF_GRID_GAP }}
                 >
                   {!listCells && (
                     <div aria-hidden className={shelf.plank}
-                      style={{ top: `calc((100cqw - ${GAP * (columns - 1)}px) / ${columns} * 4 / 3)` }} />
+                      style={{ top: `calc((100cqw - ${gutters}px) / ${columns} * 4 / 3)` }} />
                   )}
                   {rowDocs.map((doc) => "availability" in doc ? <div key={doc.key.resourceId}>{renderIssue(doc)}</div> : (
                     <div key={doc.id}>

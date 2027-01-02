@@ -4,15 +4,15 @@
 
 ## 启动与构建
 
-### v7 数据根启动失败
+### v8 数据根启动失败
 
-先确认构建支持 v7，再看当前 profile 的 `startup.log`。每行记录一次失败，达到 1 MiB 后下次写入重新开始。按阶段区分指针读取、打开或选择根、初始化服务和运行期失联。出现 UNSUPPORTED_ROOT 时对照实际版本和预期版本。DATABASE_DDL 中 expected、recorded、actual 分别来自新建库、root_identity 和实库。完整性、外键、WAL、缺目录和占用错误分别处理，禁止手改摘要。恢复 v6 需退出后使用同一数据集的整根备份与对应旧版程序。
+先确认构建支持 v8，再看当前 profile 的 `startup.log`。每行记录一次失败，达到 1 MiB 后下次写入重新开始。按阶段区分指针读取、打开或选择根、初始化服务和运行期失联。出现 UNSUPPORTED_ROOT 时对照实际版本和预期版本。DATABASE_DDL 中 expected、recorded、actual 分别来自新建库、root_identity 和实库。完整性、外键、WAL、缺目录和占用错误分别处理，禁止手改摘要。恢复旧版需退出后使用同一数据集的整根备份与对应旧版程序。
 
 ### 归档问题 · v5 升到 v6 后提示「无法打开已绑定的目录」
 
 早期迁移脚本重建 `notes` 后漏建 `idx_notes_vault`。即使清单和数据库版本都是 6、完整性检查通过，启动时 `validateDatabase` 仍会逐一比对保存的摘要、实际结构摘要与新建库的 `targetDigest()`。重新定位同一目录无法补回索引。
 
-该段只适用于归档的 v6 根，当前运行版要求 v7。仅对上述缺索引的 v6 根，在使用对应旧版程序且完全退出后运行 `node scripts/dev/migrate-v5-v6-resource-ids.mjs "<数据根>" --repair-v6`。脚本核对已知结构摘要，在 `.island/backups` 备份数据库和清单，再用事务补索引并同步摘要。其他结构差异需单独排查，不要手改摘要。
+该段只适用于归档的 v6 根，当前运行版要求 v8。仅对上述缺索引的 v6 根，在使用对应旧版程序且完全退出后运行 `node scripts/dev/migrate-v5-v6-resource-ids.mjs "<数据根>" --repair-v6`。脚本核对已知结构摘要，在 `.island/backups` 备份数据库和清单，再用事务补索引并同步摘要。其他结构差异需单独排查，不要手改摘要。
 
 ### 启动崩溃 / 白屏 / `better-sqlite3` 报 ABI 不匹配
 
@@ -28,8 +28,14 @@
 ### Windows 打包报 EBUSY 或 ETIMEDOUT
 
 - `EBUSY ... unlink ... win-unpacked/resources/app.asar` 表示旧文件被占用。直接重跑 `npm run release:win`。默认打包每次使用独立目录，不必删除旧目录、强退 Island 或手动复制文件。不要并行打包，同一项目仍共用编译目录和最终产物。
-- 如果占用的是 `release/` 中的同版安装包，请先退出该安装程序再重试。若只提示临时目录清理失败，确认命令成功且输出了 Verified 后即可使用安装包。退出占用进程后可清理提示中对应的临时子目录。
+- 如果占用的是 `installers/` 中的同版安装包，请先退出该安装程序再重试。若只提示临时目录清理失败，确认命令成功且输出了 Verified 后即可使用安装包。退出占用进程后可清理提示中对应的临时子目录。
 - `ETIMEDOUT 127.0.0.1:7897` 表示无法连接本机代理。若只在沙箱出现，请在能访问该代理的正常终端重跑发布命令。仍失败时核对代理服务、端口、环境变量和 npm 代理配置。更换打包目录无法解决网络超时。
+
+### 双击安装包报 NSIS Error，复制到别处却能打开
+
+- 若提示 `Error writing temporary file`，用 PowerShell 分别运行 `icacls.exe .\installers` 和 `icacls.exe .\installers\*.exe`。出现 `Low Mandatory Level` 时，安装程序会以低完整性运行，可能无法写入用户临时目录。SHA-512 只校验文件内容。
+- 先把可信的安装包**复制**到普通用户目录再打开。同盘移动可能保留原标签。默认 Windows 打包会检查最终 exe，识别到 Low 时给出警告，不自动修改权限。
+- 要在原位置运行，只调整专用产物目录及受影响的安装包。在有权修改标签的 PowerShell 中运行 `icacls.exe .\installers /setintegritylevel "(OI)(CI)M"`，再复查现有文件。若旧包仍为 Low，可在普通终端重新打包。删除重建目录后可能再次继承项目的 Low 标签。不要放宽系统临时目录权限。
 
 ### 打包后启动失败
 

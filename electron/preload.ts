@@ -36,8 +36,6 @@ import type {
   DataRootLayout,
   DocumentAddress,
   GlobalShortcutStatus,
-  GrowthAnnualNote,
-  GrowthAnnualNoteInput,
   GrowthArtifact,
   GrowthArtifactInput,
   GrowthImageBatch,
@@ -49,8 +47,6 @@ import type {
   GrowthChallenge,
   GrowthChallengeInput,
   GrowthChallengePatch,
-  GrowthChronicleEntry,
-  GrowthChronicleEntryInput,
   GrowthDomain,
   GrowthDomainPatch,
   GrowthEvidence,
@@ -309,17 +305,6 @@ const api = {
   updateGrowthArtifact: (id: number, patch: GrowthArtifactPatch) =>
     ipcRenderer.invoke("growth:update-artifact", id, patch) as Promise<GrowthArtifact>,
   deleteGrowthArtifact: (id: number) => ipcRenderer.invoke("growth:delete-artifact", id),
-  getGrowthTimeline: () => ipcRenderer.invoke("growth:timeline") as Promise<GrowthSnapshot[]>,
-  saveGrowthAnnualNote: (input: GrowthAnnualNoteInput) =>
-    ipcRenderer.invoke("growth:save-annual", input) as Promise<GrowthAnnualNote>,
-  deleteGrowthAnnualNote: (year: number) => ipcRenderer.invoke("growth:delete-annual", year),
-  createGrowthChronicleEntry: (input: GrowthChronicleEntryInput) =>
-    ipcRenderer.invoke("growth:create-chronicle-entry", input) as Promise<GrowthChronicleEntry>,
-  updateGrowthChronicleEntry: (id: number, input: GrowthChronicleEntryInput) =>
-    ipcRenderer.invoke("growth:update-chronicle-entry", id, input) as Promise<GrowthChronicleEntry>,
-  deleteGrowthChronicleEntry: (id: number) =>
-    ipcRenderer.invoke("growth:delete-chronicle-entry", id),
-
   // Diary (Markdown files in a dedicated vault)
   getDiaryToday: (date: string) =>
     ipcRenderer.invoke("diary:today", date) as Promise<DiaryTodayResult>,

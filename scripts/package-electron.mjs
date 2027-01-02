@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, mkdtemp, readFile, rename, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, stat, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -13,12 +14,40 @@ function runBuilder(args) {
   if (result.status !== 0) throw new Error("electron-builder failed");
 }
 
+// Output dir may be on another volume than the OS temp dir (rename fails with EXDEV).
+async function moveArtifact(src, dest) {
+  try {
+    await rename(src, dest);
+  } catch (error) {
+    if (error.code !== "EXDEV") throw error;
+    const partial = `${dest}.partial`;
+    await copyFile(src, partial);
+    await rename(partial, dest);
+    await unlink(src);
+  }
+}
+
+// A cross-volume copy can inherit a Low integrity label at the destination.
+// Check the published exe, not the staging directory. Never change ACLs here.
+function warnIfLowIntegrity(installer) {
+  const icacls = join(process.env.SystemRoot, "System32", "icacls.exe");
+  const result = spawnSync(icacls, [installer], { encoding: "utf8", windowsHide: true });
+  if (result.status !== 0) {
+    console.warn(`Could not check the Windows integrity label of ${installer}.`);
+  } else if (/\\Low Mandatory Level:|S-1-16-4096:/i.test(result.stdout)) {
+    console.warn(
+      `Warning: ${installer} has Low integrity. NSIS may fail to write temporary files. ` +
+      "Copy the exe to a normal user folder before launching it. See docs/guides/troubleshooting.md.",
+    );
+  }
+}
+
 async function packageWindows() {
   const { version, build } = JSON.parse(await readFile("package.json", "utf8"));
   const output = build.directories.output;
-  await mkdir("release-build", { recursive: true });
-  // A previous win-unpacked/resources/app.asar can still be locked after failure.
-  const work = await mkdtemp(join("release-build", "nsis-"));
+  // Stage outside the project so a previous win-unpacked/resources/app.asar lock
+  // (or an antivirus scan of a fresh exe) can never block the next build.
+  const work = await mkdtemp(join(tmpdir(), "island-nsis-"));
   const installer = `Island-Setup-${version}.exe`;
   const blockmap = installer + ".blockmap";
   try {
@@ -38,9 +67,10 @@ async function packageWindows() {
     await mkdir(output, { recursive: true });
     // Publish the manifest last so it never points to an unfinished build.
     for (const name of [installer, blockmap, "latest.yml"]) {
-      await rename(join(work, name), join(output, name));
+      await moveArtifact(join(work, name), join(output, name));
     }
     console.log(`Verified ${join(output, installer)} and latest.yml`);
+    warnIfLowIntegrity(join(output, installer));
   } finally {
     // Only remove the unique directory allocated by this invocation.
     await rm(work, { recursive: true, force: true, maxRetries: 3 }).catch(error => {

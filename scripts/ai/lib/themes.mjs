@@ -8,17 +8,23 @@ async function shared(name) {
   })).module;
 }
 
-export async function checkThemes({ fail, warn }) {
-  const { themes, DEFAULT_THEME_ID, channelsHex, resolveAppearance, startupPalette } = await shared("themes");
-  const { isHexColor, contrastRatio, hexToOklch } = await shared("themeColor");
+// The Android export and the desktop checks must see the same resolved colours.
+export async function loadThemeData() {
+  const model = await shared("themes");
   const css = read("src/index.css");
   const statuses = {};
   for (const [mode, selector] of [["dark", ":root {"], ["light", '[data-mode="light"] {']]) {
     const block = css.split(selector)[1].split("}")[0];
-    statuses[mode] = Array.from(block.matchAll(/--(danger|success|warning|info):\s*([\d ]+);/g),
-      ([, key, rgb]) => [key, hexToOklch(channelsHex(rgb))]);
-    if (statuses[mode].length !== 4) fail("Missing status colours for " + mode);
+    const matches = block.matchAll(/--(danger|attention|success|warning|info):\s*([\d ]+);/g);
+    statuses[mode] = Object.fromEntries(Array.from(matches, ([, key, rgb]) => [key, model.channelsHex(rgb)]));
+    if (Object.keys(statuses[mode]).length !== 5) throw new Error("Missing status colours for " + mode);
   }
+  return { ...model, statuses };
+}
+
+export async function checkThemes(source, { fail, warn }) {
+  const { themes, DEFAULT_THEME_ID, channelsHex, resolveAppearance, startupPalette, statuses } = source;
+  const { isHexColor, contrastRatio, hexToOklch } = await shared("themeColor");
   const ids = new Set();
   for (const theme of themes) {
     const { id, modes, accent } = theme;
@@ -38,7 +44,8 @@ export async function checkThemes({ fail, warn }) {
       const snapshot = startupPalette(appearance, mode, "standard");
       if (snapshot.colors["--accent-2-text"] !== variant.accent2Text) fail(label + "startup secondary ink mismatch");
       const a = hexToOklch(accent);
-      for (const [key, b] of statuses[mode]) {
+      for (const key of ["danger", "success", "warning", "info"]) {
+        const b = hexToOklch(statuses[mode][key]);
         // Squared Euclidean distance in OKLab, using the polar hue difference.
         const distance2 = (a.l - b.l) ** 2 + (a.c - b.c) ** 2
           + 4 * a.c * b.c * Math.sin((a.h - b.h) * Math.PI / 360) ** 2;

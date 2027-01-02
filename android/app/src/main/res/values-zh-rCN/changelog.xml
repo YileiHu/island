@@ -1,0 +1,39 @@
+<resources>
+    <string name="changelog_title">更新记录</string>
+    <string name="changelog_back">返回设置</string>
+    <string name="changelog_search">搜索改动或版本号</string>
+    <string name="changelog_scope">按月份或里程碑筛选</string>
+    <string name="changelog_all">全部记录</string>
+    <string name="changelog_milestones">只看里程碑</string>
+    <string name="changelog_milestone">里程碑</string>
+    <string name="changelog_current">当前版本</string>
+    <string name="changelog_version">v%1$s</string>
+    <string name="changelog_expand">展开详情</string>
+    <string name="changelog_collapse">收起详情</string>
+    <string name="changelog_clear">清除筛选</string>
+    <string name="changelog_empty">没有找到匹配的更新记录</string>
+    <plurals name="changelog_found">
+        <item quantity="other">共 %1$d 个版本</item>
+    </plurals>
+
+    <string-array name="changelog_4_3_8_summary">
+        <item>「养成」可以离线查看赛季积分、能力、挑战和作品图集。</item>
+        <item>手机上可以修改任务日期、能力、挑战和备注。</item>
+        <item>手机和电脑连上同一局域网后会自动同步。</item>
+    </string-array>
+    <string-array name="changelog_4_3_8_details">
+        <item>在电脑上解锁日记后，手机可同步今日日记。往期日记、名称和星标在电脑上管理。</item>
+        <item>轻点日记照片可放大查看，长按可更换或移除。</item>
+        <item>选择挑战后会自动带出对应能力。两端改了同一项时，手机会提示核对。</item>
+        <item>点顶栏的同步图标可查看进度、待传数量和上次同步时间，也可以手动重试。</item>
+        <item>在「设置 → 外观」里可以选八套主题，明暗模式也可以跟随系统。</item>
+        <item>点「设置」右上角的「更新记录」，可以离线查找安卓各版的改动。</item>
+    </string-array>
+    <string-array name="changelog_2_2_0_summary">
+        <item>Island 安卓版上线。用手机扫码配对后，任务和今天的日记可以与电脑双向同步。</item>
+    </string-array>
+    <string-array name="changelog_2_2_0_details">
+        <item>离线也能新建、改名、安排和完成任务，重新连接电脑后再同步。</item>
+        <item>写日记时可以从相册插入照片。电脑端日记锁定时，草稿会留在手机上，解锁后再上传。</item>
+    </string-array>
+</resources>

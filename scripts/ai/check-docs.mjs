@@ -20,7 +20,8 @@ import {
   read,
   walk,
 } from "./lib/reference.mjs";
-import { checkThemes } from "./lib/themes.mjs";
+import { checkThemes, loadThemeData } from "./lib/themes.mjs";
+import { staleAndroidPalettes } from "../generate-android-palettes.mjs";
 import { checkReuse } from "./lib/reuse.mjs";
 
 const errors = [];
@@ -30,7 +31,11 @@ const warn = (message) => warnings.push(message);
 
 const data = collect();
 try {
-  await checkThemes({ fail, warn });
+  const themes = await loadThemeData();
+  await checkThemes(themes, { fail, warn });
+  for (const [file] of staleAndroidPalettes(themes)) {
+    fail(`${file} out of date. Run \`npm run generate-android-palettes\`.`);
+  }
 } catch (error) {
   fail("Theme validation failed: " + error.message);
 }
@@ -113,18 +118,40 @@ if (exists(SOURCES.shortcutsUi)) {
 // 5. Version and changelog
 // ---------------------------------------------------------------------------
 
-if (data.changelog[0] !== data.version) {
-  fail(`package.json version ${data.version} != top changelog version ${data.changelog[0] ?? "(none)"}`);
-}
-const seenVersions = new Set();
-let previous = null;
-for (const version of data.changelog) {
-  if (seenVersions.has(version)) fail(`changelog has duplicate version ${version}`);
-  seenVersions.add(version);
-  if (previous && compareVersions(previous, version) <= 0) {
-    fail(`changelog versions must be strictly descending: ${previous} then ${version}`);
+checkVersions("package.json version", data.version, data.changelog);
+
+// Android skips desktop-only releases. Compare against the APK's own versionName.
+const androidMain = "android/app/src/main";
+const companion = `${androidMain}/java/com/island/companion`;
+const androidLog = read(`${companion}/AndroidChangelog.kt`);
+const androidVersion = read("android/app/build.gradle.kts").match(/\bversionName\s*=\s*"([^"]+)"/)?.[1];
+checkVersions("Android versionName", androidVersion,
+  [...androidLog.matchAll(/\bversion\s*=\s*"([^"]+)"/g)].map(match => match[1]));
+
+const androidNotes = androidLog + read(`${companion}/ChangelogScreen.kt`);
+const noteKeys = new Set([...androidNotes.matchAll(/R\.(?:array|string|plurals)\.(changelog_\w+)/g)].map(match => match[1]));
+for (const locale of ["values", "values-zh-rCN"]) {
+  const file = `${androidMain}/res/${locale}/changelog.xml`;
+  const xml = read(file);
+  for (const key of noteKeys) {
+    if (!xml.includes(`name="${key}"`)) fail(`${file}: missing ${key}`);
   }
-  previous = version;
+}
+
+function checkVersions(source, current, versions) {
+  if (!current || versions[0] !== current) {
+    fail(`${source} ${current} != top changelog version ${versions[0] ?? "(none)"}`);
+  }
+  const seen = new Set();
+  let previous = null;
+  for (const version of versions) {
+    if (seen.has(version)) fail(`${source}: changelog has duplicate version ${version}`);
+    seen.add(version);
+    if (previous && compareVersions(previous, version) <= 0) {
+      fail(`${source}: changelog versions must be strictly descending: ${previous} then ${version}`);
+    }
+    previous = version;
+  }
 }
 
 function compareVersions(a, b) {

@@ -18,19 +18,21 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.time.LocalDate
+import java.io.FileNotFoundException
+import java.time.ZonedDateTime
 import java.time.ZoneId
-import java.util.UUID
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
 import kotlin.math.roundToInt
 
 class IslandApplication : Application() {
@@ -62,16 +64,26 @@ data class LocalState(
     val taskRows: List<TaskRow> = emptyList(),
     val taskConflicts: Map<String, JSONObject> = emptyMap(),
     val pendingTaskDeletes: Int = 0,
-    val drafts: List<Draft> = emptyList()
+    val drafts: List<Draft> = emptyList(),
+    val growth: JSONObject? = null,
+    val pendingCount: Int = 0,
+    val cacheRevision: String? = null,
+    val lastSyncedAt: Long? = null
 ) {
-    fun today(): String {
+    fun now(): ZonedDateTime {
         val zone = tasks?.optionalString("timeZone")
-        val date = runCatching { zone?.let { LocalDate.now(ZoneId.of(it)) } }.getOrNull() ?: LocalDate.now()
-        return date.toString()
+        return runCatching { zone?.let { ZonedDateTime.now(ZoneId.of(it)) } }.getOrNull() ?: ZonedDateTime.now()
     }
+
+    fun today(): String = now().toLocalDate().toString()
 }
 
-enum class SyncStatus { IDLE, WORKING, DONE, WAITING, LOCKED, CONFLICT, TASK_CONFLICT, UNPAIRED, FAILED }
+enum class SyncStatus {
+    IDLE, WORKING, DONE, WAITING, LOCKED, CONFLICT, TASK_CONFLICT, UNPAIRED, FAILED,
+    MEDIA_MISSING, IDENTITY, TOO_LARGE, STORAGE
+}
+enum class SyncStage { CONNECT, UPLOAD, GROWTH, DIARY, IMAGES }
+class PendingChangesException : IllegalStateException()
 enum class Resolution { DESKTOP, MERGE }
 
 class IslandRepository(private val context: Context) {
@@ -79,49 +91,80 @@ class IslandRepository(private val context: Context) {
     private val cache = store.cache
     private val syncLock = Mutex()
     private val taskSync = TaskSync(store)
+    private val growthSync = GrowthSync(store)
+    private val diarySync = DiarySync(store)
     val status = MutableStateFlow(SyncStatus.IDLE)
+    val progress = MutableStateFlow<Pair<Int, Int>?>(null)
+    val stage = MutableStateFlow(SyncStage.CONNECT)
 
     val state = cache.watch().map { rows ->
-        val data = rows.associate { it.id to store.open(it) }
+        val data = rows.associateTo(mutableMapOf()) { it.id to store.open(it) }
+        val snapshot = data["tasks"]?.optionalString("manifest")?.let { id ->
+            runCatching { growthSync.read(id) }.onFailure { status.value = SyncStatus.STORAGE }.getOrNull()
+        }
+        if (snapshot != null) data["tasks"] = snapshot.tasks
+        val drafts = data.filterKeys { it.startsWith("draft:") }.values.map { Draft.read(it) }.sortedByDescending { it.date }
         val state = LocalState(
             loaded = true,
             desktop = data["desktop"]?.let { Desktop.read(it) },
             tasks = data["tasks"],
+            growth = snapshot?.growth,
+            cacheRevision = rows.filter { it.id == "tasks" || it.id == "images" }
+                .joinToString { it.stamp },
+            lastSyncedAt = data["last-sync"]?.getLong("at"),
+            pendingCount = data.keys.count { it.startsWith("task:") || it.startsWith("task-change:") } +
+                drafts.count { it.pending },
             taskConflicts = data.filterKeys { it.startsWith("task-conflict:") },
             pendingTaskDeletes = data.count { (key, change) -> key.startsWith("task-change:") && change.optString("kind") == "delete" },
-            drafts = data.filterKeys { it.startsWith("draft:") }.values.map { Draft.read(it) }.sortedByDescending { it.date }
+            drafts = drafts
         )
         state.copy(taskRows = visibleTasks(data, state.today()))
-    }
+    }.flowOn(Dispatchers.IO)
 
-    private suspend fun save(id: String, json: JSONObject) =
-        cache.put(Entry(id, UUID.randomUUID().toString(), store.seal(id, json)))
+    private suspend fun hasLocalChanges() =
+        cache.list("task:").isNotEmpty() || cache.list("task-change:").isNotEmpty() ||
+            cache.list("task-conflict:").isNotEmpty() || cache.list("draft:").any { Draft.read(store.open(it)).dirty }
 
     suspend fun pair(payload: String) = withContext(Dispatchers.IO) {
         val invitation = JSONObject(payload)
         require(invitation.getInt("version") == 1)
-        val current = Desktop.read(invitation)
-        val token = DesktopApi(current).json("POST", "/v1/pair",
-            JSONObject().put("code", invitation.getString("code"))).check().json().getString("token")
+        val current = Desktop.read(invitation).copy(token = null)
         syncLock.withLock {
             val previous = cache.get("desktop")?.let { Desktop.read(store.open(it)) }
-            if (previous != null && previous.fingerprint != current.fingerprint) {
-                taskSync.switchDesktop()
+            val switching = previous != null && previous.dataset != current.dataset
+            if (switching && hasLocalChanges()) throw PendingChangesException()
+            val reply = DesktopApi(current).json("POST", "/v1/pair",
+                JSONObject().put("code", invitation.getString("code"))).check().json()
+            val next = current.copy(token = reply.getString("token"), dataset = reply.getString("dataset"))
+            require(next.dataset == current.dataset)
+            store.database.withTransaction {
+                if (switching) {
+                    if (hasLocalChanges()) throw PendingChangesException()
+                    taskSync.switchDesktop()
+                    cache.list("draft:").forEach { cache.remove(it.id) }
+                    cache.remove("history")
+                    cache.remove("last-sync")
+                }
+                store.save("desktop", next.json())
             }
-            save("desktop", current.copy(token = token).json())
+            if (switching) {
+                store.pruneArchive(emptySet())
+                store.pruneDownloads(emptySet())
+            }
+            status.value = SyncStatus.IDLE
         }
     }
 
     suspend fun updateAddress(address: String) = withContext(Dispatchers.IO) {
         syncLock.withLock {
             val desktop = cache.get("desktop")?.let { Desktop.read(store.open(it)) } ?: return@withLock
-            save("desktop", desktop.copy(address = address.trim()).json())
+            store.save("desktop", desktop.copy(address = address.trim()).json())
         }
     }
 
-    suspend fun addTask(title: String, scheduledDate: String?) = withContext(Dispatchers.IO) {
-        taskSync.create(title, scheduledDate)
-    }
+    suspend fun addTask(input: TaskInput) = withContext(Dispatchers.IO) { taskSync.create(input) }
+
+    suspend fun editTask(task: TaskRow, input: TaskInput) = withContext(Dispatchers.IO) { taskSync.edit(task, input) }
 
     suspend fun changeTask(task: TaskRow, action: TaskAction, title: String? = null) =
         withContext(Dispatchers.IO) { taskSync.change(task, action, title) }
@@ -137,7 +180,7 @@ class IslandRepository(private val context: Context) {
             } else {
                 draft.copy(pending = true, edited = true)
             }
-            save(id, next.json())
+            store.save(id, next.json())
         }
     }
 
@@ -154,7 +197,21 @@ class IslandRepository(private val context: Context) {
                 remote.copy(blocks = remote.blocks + localText + localPhotos, edited = true, pending = true)
             }
         }
-        save("draft:" + draft.date, result.json())
+        store.save("draft:" + draft.date, result.json())
+    }
+
+    // The sync panel exposes a date and an action, never an older diary body.
+    suspend fun submitEarlierDraft(date: String, append: Boolean) = withContext(Dispatchers.IO) {
+        store.database.withTransaction {
+            val id = "draft:$date"
+            val draft = cache.get(id)?.let { Draft.read(store.open(it)) } ?: return@withTransaction
+            if (draft.pending || !draft.dirty || append != (draft.remote != null)) return@withTransaction
+            val next = if (append) {
+                val remote = requireNotNull(draft.remote)
+                draft.copy(vault = remote.vault, revision = remote.revision, remote = null, appendOnly = true)
+            } else draft
+            store.save(id, next.copy(pending = true).json())
+        }
     }
 
     suspend fun importPhoto(uri: Uri): DiaryBlock = withContext(Dispatchers.IO) {
@@ -203,81 +260,81 @@ class IslandRepository(private val context: Context) {
     }
 
     private suspend fun syncOnce(): Boolean {
-        val desktop = cache.get("desktop")?.let { Desktop.read(store.open(it)) } ?: return true
-        status.value = SyncStatus.WORKING
-        return try {
+        val transfer = Transfer(progress)
+        stage.value = SyncStage.CONNECT
+        try {
+            growthSync.cleanLocalIndex()
+            val desktop = cache.get("desktop")?.let { Desktop.read(store.open(it)) } ?: return true
+            status.value = SyncStatus.WORKING
             val api = DesktopApi(desktop)
-            val taskConflict = taskSync.sync(api)
-            var locked = false
-            var conflict = false
-            for (entry in cache.list("draft:")) {
-                val draft = Draft.read(store.open(entry))
-                if (draft.remote != null) conflict = true
-                if (!draft.pending || draft.remote != null) continue
+            val dataset = api.syncDataset()
+
+            stage.value = SyncStage.UPLOAD
+            lateinit var active: String
+            val taskConflict = taskSync.sync(api, transfer) {
+                diarySync.push(api, transfer)
+                stage.value = SyncStage.GROWTH
+                growthSync.download(api, dataset, transfer).also { active = it.getString("manifest") }
+            }
+            if (!transfer.locked) {
+                stage.value = SyncStage.DIARY
                 try {
-                    for (photo in draft.blocks.filter { it.kind == "photo" && it.source == null }) {
-                        val id = requireNotNull(photo.photo)
-                        api.putPhoto(id, store.readPhoto(id)).check()
-                    }
-                    val reply = api.json("PUT", "/v1/diary/${draft.date}", draft.json().removeLocalFields())
-                    val next = if (reply.code == 409) {
-                        conflict = true
-                        val remote = Draft.read(reply.json())
-                        fetchPhotos(api, remote)
-                        draft.copy(remote = remote, pending = false)
-                    } else {
-                        Draft.read(reply.check().json())
-                    }
-                    cache.updateIfCurrent(entry.id, entry.stamp, UUID.randomUUID().toString(), store.seal(entry.id, next.json()))
+                    diarySync.pull(api, transfer)
+                    store.pruneArchive(growthSync.files(active))
                 } catch (failure: SyncResponse) {
-                    if (failure.status == 423) locked = true else throw failure
+                    when (failure.status) {
+                        423 -> transfer.locked = true
+                        401 -> throw failure
+                        else -> transfer.failure = failure
+                    }
                 }
             }
-            val today = api.json("GET", "/v1/diary")
-            if (today.code == 423) {
-                locked = true
-            } else {
-                val remote = Draft.read(today.check().json())
-                fetchPhotos(api, remote)
-                store.database.withTransaction {
-                    val id = "draft:" + remote.date
-                    val old = cache.get(id)?.let { Draft.read(store.open(it)) }
-                    if (old == null || !old.edited && !old.pending && old.remote == null) save(id, remote.json())
-                    for (entry in cache.list("draft:")) {
-                        val previous = Draft.read(store.open(entry))
-                        if (previous.date < remote.date && !previous.edited && !previous.pending && previous.remote == null) {
-                            cache.remove(entry.id)
-                        }
-                    }
-                }
+            stage.value = SyncStage.IMAGES
+            growthSync.images(api, active, transfer)
+            transfer.failure?.let { throw it }
+            if (!transfer.locked) store.pruneDownloads(transfer.referencedImages)
+            store.pruneLargeEntries()
+            if (!transfer.locked && !transfer.missingMedia) {
+                store.save("last-sync", JSONObject().put("at", System.currentTimeMillis()))
             }
             status.value = when {
-                conflict -> SyncStatus.CONFLICT
+                transfer.conflict -> SyncStatus.CONFLICT
                 taskConflict -> SyncStatus.TASK_CONFLICT
-                locked -> SyncStatus.LOCKED
+                transfer.locked -> SyncStatus.LOCKED
+                transfer.missingMedia -> SyncStatus.MEDIA_MISSING
                 else -> SyncStatus.DONE
             }
-            !locked
+            return !transfer.locked
+        } catch (cancelled: CancellationException) {
+            status.value = SyncStatus.IDLE
+            throw cancelled
         } catch (failure: SyncResponse) {
-            status.value = if (failure.status == 401) SyncStatus.UNPAIRED else SyncStatus.FAILED
-            failure.status in 400..499
-        } catch (_: IOException) {
-            status.value = SyncStatus.WAITING
-            false
-        }
-    }
-
-    private fun JSONObject.removeLocalFields() = apply {
-        remove("pending")
-        remove("edited")
-        remove("remote")
-    }
-
-    private fun fetchPhotos(api: DesktopApi, draft: Draft) {
-        draft.blocks.mapNotNull(DiaryBlock::photo).distinct().forEach { photo ->
-            if (!store.photoExists(photo)) {
-                val reply = api.photo(draft.date, photo)
-                if (reply.code in 200..299) store.writePhoto(photo, reply.bytes)
+            status.value = when (failure.status) {
+                401 -> SyncStatus.UNPAIRED
+                413 -> SyncStatus.TOO_LARGE
+                423 -> SyncStatus.LOCKED
+                else -> SyncStatus.FAILED
+            }
+            return failure.status in 400..499 && failure.status !in listOf(409, 423)
+        } catch (failure: Exception) {
+            status.value = when (failure) {
+                is SSLException -> SyncStatus.IDENTITY
+                is FileNotFoundException, is LocalWriteFailure, is android.database.SQLException,
+                is java.security.GeneralSecurityException -> SyncStatus.STORAGE
+                is IOException -> SyncStatus.WAITING
+                else -> SyncStatus.FAILED
+            }
+            return status.value != SyncStatus.WAITING
+        } finally {
+            progress.value = null
+            if (transfer.imagesChanged) {
+                try {
+                    store.save("images", JSONObject())
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    status.value = SyncStatus.STORAGE
+                }
             }
         }
     }

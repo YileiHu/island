@@ -1,12 +1,13 @@
 import https from "node:https";
-import { createHash, randomBytes, timingSafeEqual, X509Certificate } from "node:crypto";
+import { randomBytes, timingSafeEqual, X509Certificate } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { isIPv4 } from "node:net";
 import { networkInterfaces } from "node:os";
-import type { MobileSyncPairing, MobileSyncStatus, MobileTaskMutation, MobileTaskReceipt } from "../src/shared/models";
+import type { MobileSyncPairing, MobileSyncStatus, MobileTaskInput, MobileTaskMutation, MobileTaskReceipt } from "../src/shared/models";
 import { dateKey, parseDateKey } from "../src/lib/dates";
-import { DiarySync, SYNC_PHOTO_LIMIT } from "./diarySync";
+import { DiarySync, digest, SYNC_PHOTO_LIMIT } from "./diarySync";
+import type { MobileGrowthSync } from "./mobileGrowth";
 
 const PORT = 46437;
 const CERT_HOST = "island-sync.invalid";
@@ -18,17 +19,13 @@ const requireFromMain = createRequire(__filename);
 interface Identity { private: string; cert: string }
 interface Options {
   diary: DiarySync;
-  tasks: () => unknown;
-  addTask: (operation: string, title: string, completed: boolean, scheduledDate?: string) => MobileTaskReceipt | null;
+  growth: MobileGrowthSync;
+  addTask: (operation: string, input: MobileTaskInput, completed: boolean) => MobileTaskReceipt | null;
   changeTask: (input: MobileTaskMutation) => { applied: boolean; task: MobileTaskReceipt | null };
   readIdentity: () => Identity | null;
   saveIdentity: (identity: Identity) => void;
   readDevice: () => { digest: string } | null;
   saveDevice: (device: { digest: string } | null) => void;
-}
-
-function hash(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
 }
 
 function hosts() {
@@ -77,11 +74,60 @@ async function readJson(request: IncomingMessage, limit: number): Promise<Record
   return value as Record<string, unknown>;
 }
 
+function validTaskDate(value: unknown): value is string | null {
+  return value === null || typeof value === "string" && Boolean(parseDateKey(value));
+}
+
+function validLinkId(value: unknown): value is number | null {
+  return value === null || typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+function validTaskTitle(value: unknown): value is string {
+  return typeof value === "string" && Boolean(value.trim()) && value.length <= 500;
+}
+
+function validNotes(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 100_000;
+}
+
 function taskMutation(input: Record<string, unknown>): MobileTaskMutation {
   const { operation, id, kind, title, expectedTitleHash, completed, expectedCompleted, revision } = input;
   if (typeof operation !== "string" || !operationFormat.test(operation)
     || typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) throw new Error("BAD_TASK");
-  if (kind === "rename" && typeof title === "string" && title.trim() && title.length <= 500
+  if (kind === "edit") {
+    const { notes, expectedNotesHash, scheduledDate, dueDate, expectedScheduledDate, expectedDueDate } = input;
+    const edit: Extract<MobileTaskMutation, { kind: "edit" }> = { operation, id, kind };
+    if (title !== undefined) {
+      if (!validTaskTitle(title) || typeof expectedTitleHash !== "string" || !tokenFormat.test(expectedTitleHash)) {
+        throw new Error("BAD_TASK");
+      }
+      Object.assign(edit, { title, expectedTitleHash });
+    }
+    if (notes !== undefined) {
+      if (!validNotes(notes) || typeof expectedNotesHash !== "string" || !tokenFormat.test(expectedNotesHash)) {
+        throw new Error("BAD_TASK");
+      }
+      Object.assign(edit, { notes, expectedNotesHash });
+    }
+    if (scheduledDate !== undefined) {
+      if (!validTaskDate(scheduledDate) || !validTaskDate(expectedScheduledDate)) throw new Error("BAD_TASK");
+      Object.assign(edit, { scheduledDate, expectedScheduledDate });
+    }
+    if (dueDate !== undefined) {
+      if (!validTaskDate(dueDate) || !validTaskDate(expectedDueDate)) throw new Error("BAD_TASK");
+      Object.assign(edit, { dueDate, expectedDueDate });
+    }
+    if (input.links !== undefined) {
+      if (!input.links || typeof input.links !== "object") throw new Error("BAD_TASK");
+      const { capabilityId, challengeId, expectedCapabilityId, expectedChallengeId } = input.links as Record<string, unknown>;
+      if (!validLinkId(capabilityId) || !validLinkId(challengeId)
+        || !validLinkId(expectedCapabilityId) || !validLinkId(expectedChallengeId)) throw new Error("BAD_TASK");
+      edit.links = { capabilityId, challengeId, expectedCapabilityId, expectedChallengeId };
+    }
+    if ([title, notes, scheduledDate, dueDate, edit.links].every(value => value === undefined)) throw new Error("BAD_TASK");
+    return edit;
+  }
+  if (kind === "rename" && validTaskTitle(title)
     && typeof expectedTitleHash === "string" && tokenFormat.test(expectedTitleHash)) {
     return { operation, id, kind, title, expectedTitleHash };
   }
@@ -118,6 +164,7 @@ export class MobileSyncServer {
     this.lifecycle = this.lifecycle.catch(() => undefined).then(async () => {
       this.failed = false;
       if (!enabled) {
+        this.options.growth.clear();
         this.pairing = null;
         const server = this.server;
         this.server = null;
@@ -175,6 +222,7 @@ export class MobileSyncServer {
   }
 
   revoke(): MobileSyncStatus {
+    this.options.growth.clear();
     this.options.saveDevice(null);
     this.pairing = null;
     return this.status();
@@ -188,7 +236,7 @@ export class MobileSyncServer {
     const expiresAt = Date.now() + PAIR_LIFETIME;
     this.pairing = { code, expiresAt };
     const payload = JSON.stringify({
-      version: 1, address, port: PORT, code,
+      version: 1, address, port: PORT, code, dataset: this.options.growth.dataset(),
       fingerprint: new X509Certificate(this.identity.cert).fingerprint256.replace(/:/g, "").toLowerCase(),
     });
     const { toDataURL } = requireFromMain("qrcode") as typeof import("qrcode");
@@ -199,7 +247,7 @@ export class MobileSyncServer {
     const token = request.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
     const device = this.options.readDevice();
     return Boolean(token && device && tokenFormat.test(device.digest)
-      && timingSafeEqual(Buffer.from(hash(token)), Buffer.from(device.digest)));
+      && timingSafeEqual(Buffer.from(digest(token)), Buffer.from(device.digest)));
   }
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -218,48 +266,88 @@ export class MobileSyncServer {
           return;
         }
         const token = randomBytes(32).toString("hex");
-        this.options.saveDevice({ digest: hash(token) });
+        const dataset = this.options.growth.dataset();
+        this.options.growth.clear();
+        this.options.saveDevice({ digest: digest(token) });
         this.pairing = null;
-        json(response, 200, { token });
+        json(response, 200, { token, dataset });
         return;
       }
       if (!this.authorized(request)) {
         json(response, 401, { code: "UNPAIRED" });
         return;
       }
-      if (request.method === "GET" && route === "/v1/tasks") {
-        json(response, 200, this.options.tasks());
+      const send = (data: unknown) => {
+        if (!this.authorized(request)) throw new Error("UNPAIRED");
+        if (Buffer.isBuffer(data)) {
+          response.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" });
+          response.end(data);
+        } else json(response, 200, data);
+      };
+      const sendIndex = (index: object) => {
+        if (!this.authorized(request)) throw new Error("UNPAIRED");
+        const body = JSON.stringify(index);
+        const etag = '"' + digest(body) + '"';
+        const unchanged = request.headers["if-none-match"] === etag;
+        response.writeHead(unchanged ? 304 : 200, {
+          "ETag": etag, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store",
+        });
+        response.end(unchanged ? undefined : body);
+      };
+      if (request.method === "GET" && route === "/v1/sync") {
+        send({ dataset: this.options.growth.dataset() });
+        return;
+      }
+      if (request.method === "GET" && route === "/v1/growth") {
+        sendIndex(this.options.growth.manifest());
+        return;
+      }
+      const resource = /^\/v1\/growth\/(pages|media)\/([a-f0-9]{64})$/.exec(route);
+      if (request.method === "GET" && resource) {
+        this.options.growth.dataset();
+        send(resource[1] === "pages" ? this.options.growth.page(resource[2]) : await this.options.growth.image(resource[2]));
         return;
       }
       if (request.method === "POST" && route === "/v1/tasks") {
-        const { operation, title, completed, scheduledDate } = await readJson(request, 8192);
+        const { operation, title, completed, scheduledDate, dueDate, notes, capabilityId, challengeId } = await readJson(request, 1024 * 1024);
         if (!this.authorized(request)) throw new Error("UNPAIRED");
         if (typeof operation !== "string" || !operationFormat.test(operation)
-          || typeof title !== "string" || !title.trim() || title.length > 500
+          || !validTaskTitle(title) || notes !== undefined && !validNotes(notes)
           || completed !== undefined && typeof completed !== "boolean"
-          || scheduledDate !== undefined && (typeof scheduledDate !== "string" || !parseDateKey(scheduledDate))) {
+          || scheduledDate !== undefined && !validTaskDate(scheduledDate)
+          || dueDate !== undefined && !validTaskDate(dueDate)
+          || scheduledDate && dueDate && scheduledDate > dueDate
+          || !validLinkId(capabilityId) || !validLinkId(challengeId)) {
           throw new Error("BAD_TASK");
         }
-        const task = this.options.addTask(operation, title, completed === true, scheduledDate);
+        const task = this.options.addTask(operation, {
+          title, scheduledDate, dueDate, notes, capabilityId, challengeId,
+        }, completed === true);
         json(response, 200, { ok: true, task });
         return;
       }
       if (request.method === "POST" && route === "/v1/task-mutations") {
-        const input = taskMutation(await readJson(request, 8192));
+        const input = taskMutation(await readJson(request, 1024 * 1024));
         if (!this.authorized(request)) throw new Error("UNPAIRED");
         const result = this.options.changeTask(input);
         json(response, result.applied ? 200 : 409, { task: result.task });
         return;
       }
       if (request.method === "GET" && route === "/v1/diary") {
-        json(response, 200, await this.options.diary.read(dateKey(new Date())));
+        const today = await this.options.diary.read(dateKey(new Date()));
+        this.options.diary.assertReady();
+        sendIndex(today);
         return;
       }
       const dateMatch = /^\/v1\/diary\/(\d{4}-\d{2}-\d{2})$/.exec(route);
       if (request.method === "PUT" && dateMatch) {
-        const { vault, revision, blocks } = await readJson(request, 1024 * 1024);
+        const { vault, revision, blocks, appendOnly } = await readJson(request, 1024 * 1024);
         if (!this.authorized(request)) throw new Error("UNPAIRED");
-        const result = await this.options.diary.save(dateMatch[1], vault, revision, blocks);
+        if (typeof appendOnly !== "boolean") throw new Error("BAD_DIARY");
+        const result = await this.options.diary.save(dateMatch[1], vault, revision, blocks, appendOnly);
+        if (!result.conflict) await this.options.growth.refreshSeasons();
+        this.options.diary.assertReady();
+        if (!this.authorized(request)) throw new Error("UNPAIRED");
         json(response, result.conflict ? 409 : 200, result.diary);
         return;
       }
@@ -272,10 +360,8 @@ export class MobileSyncServer {
         return;
       }
       const photoMatch = /^\/v1\/diary\/(\d{4}-\d{2}-\d{2})\/photos\/([a-f0-9]{64})$/.exec(route);
-      if (request.method === "GET" && photoMatch) {
-        const photo = await this.options.diary.getPhoto(photoMatch[1], photoMatch[2]);
-        response.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" });
-        response.end(photo);
+      if (request.method === "GET" && photoMatch && photoMatch[1] === dateKey(new Date())) {
+        send(await this.options.diary.getPhoto(photoMatch[1], photoMatch[2]));
         return;
       }
       json(response, 404, { code: "NOT_FOUND" });
@@ -283,6 +369,7 @@ export class MobileSyncServer {
       if (response.headersSent || response.destroyed) return;
       const message = error instanceof Error ? error.message : "";
       if (message === "UNPAIRED") json(response, 401, { code: "UNPAIRED" });
+      else if (message === "SNAPSHOT_EXPIRED" || message === "TASK_LINK_CONFLICT") json(response, 409, { code: message });
       else if (/VAULT_LOCKED|DIARY_VAULT_/.test(message)) json(response, 423, { code: "DIARY_UNAVAILABLE" });
       else if (/TOO_LARGE/.test(message)) json(response, 413, { code: "TOO_LARGE" });
       else if (/PHOTO_NOT_FOUND|ENOENT/.test(message)) json(response, 404, { code: "NOT_FOUND" });

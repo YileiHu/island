@@ -387,44 +387,7 @@ export interface GrowthState {
   seasons: GrowthSeason[];
   challenges: GrowthChallenge[];
   artifacts: GrowthArtifact[];
-  /** One summary per year; newest first. */
-  annualNotes: GrowthAnnualNote[];
-  /** Chronicle moments, newest month first. */
-  chronicleEntries: GrowthChronicleEntry[];
 }
-
-// ---- Growth: chronicle (P4) ----
-export interface GrowthAnnualNote {
-  id: number;
-  year: number;
-  /** "This year I became…" — one short paragraph written at year end. */
-  summary: string;
-  updatedAt: string;
-}
-
-export interface GrowthAnnualNoteInput {
-  year: number;
-  summary: string;
-}
-
-/**
- * One big moment in a year. The chronicle only records a month (`YYYY-MM`),
- * not a day: events are remembered at month precision and listed newest first.
- */
-export interface GrowthChronicleEntry {
-  id: number;
-  month: string;
-  text: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface GrowthChronicleEntryInput {
-  month: string;
-  text: string;
-}
-
-// ---- Growth: effort removed in D-049 ----
 
 // ---- Growth: tasks (P2) ----
 /**
@@ -452,10 +415,37 @@ export interface GrowthTask {
 export type MobileTaskSnapshot = Pick<GrowthTask, "id" | "title" | "scheduledDate" | "dueDate" | "completedAt">
   & { revision: string };
 
+/** Only public growth records. Diary content is served separately after unlock. */
+export interface MobileGrowthState extends GrowthState {
+  evidence: GrowthEvidence[];
+  snapshots: GrowthSnapshot[];
+  rankEvents: (RankEvent & { id: number; seasonId: number })[];
+  diaryDays: { day: string; seasonId: number; source: "diary"; points: number }[];
+  relations: { left: RecordObjectRef; right: RecordObjectRef }[];
+  seasons: (GrowthSeason & { rank: (GrowthSeasonRank & {
+    tier: GrowthSeasonRankTier; total: number; stars: number;
+  }) | null })[];
+}
+
+/** Ordered SHA-256 pages of a UTF-8 JSON array per section. */
+export interface MobileGrowthManifest {
+  dataset: string;
+  timeZone: string;
+  sections: Record<string, string[]>;
+  media: string[];
+}
+
 export type MobileTaskReceipt = Pick<MobileTaskSnapshot, "id" | "revision"> & { previousRevision?: string };
+
+export type MobileTaskInput = GrowthTaskInput;
 
 export type MobileTaskMutation = { operation: string; id: number } & (
   | { kind: "rename"; title: string; expectedTitleHash: string }
+  | { kind: "edit"; title?: string; expectedTitleHash?: string; notes?: string; expectedNotesHash?: string;
+      scheduledDate?: string | null; expectedScheduledDate?: string | null;
+      dueDate?: string | null; expectedDueDate?: string | null;
+      links?: { capabilityId: number | null; challengeId: number | null;
+        expectedCapabilityId: number | null; expectedChallengeId: number | null } }
   | { kind: "complete"; completed: boolean; expectedCompleted: boolean }
   | { kind: "delete"; revision: string }
 );
@@ -476,11 +466,13 @@ export interface MobileSyncPairing {
 
 export type MobileDiaryBlock =
   | { kind: "text"; source?: number; text: string }
-  | { kind: "rich"; source: number; text: string }
+  | { kind: "rich"; source: number; text: string; photos?: string[] }
   | { kind: "photo"; source?: number; photo: string };
 
 export interface MobileDiarySnapshot {
   date: string;
+  name?: string;
+  starred?: boolean;
   vault: string;
   revision: string | null;
   blocks: MobileDiaryBlock[];
@@ -615,14 +607,6 @@ export interface GrowthArtifact {
   /** Local calendar date (YYYY-MM-DD); null while the work has no end date. */
   endedOn: string | null;
   createdAt: string;
-}
-
-export interface GrowthCoverTransform {
-  /** Focal point, 0..1 of the image. */
-  x: number;
-  y: number;
-  /** 1 = no zoom; up to 3. */
-  scale: number;
 }
 
 export interface GrowthSeasonPatch {

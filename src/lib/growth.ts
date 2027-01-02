@@ -212,7 +212,7 @@ export function seasonArtifacts(
   );
 }
 
-/** URL for an app-managed growth image (season cover or work cover). */
+/** URL for an app-managed artifact image. */
 export function growthCoverUrl(name: string): string {
   return `growth-cover://${encodeURIComponent(name)}`;
 }

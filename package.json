@@ -1,6 +1,6 @@
 {
   "name": "island",
-  "version": "4.3.7",
+  "version": "4.3.8",
   "description": "Local-first personal knowledge management desktop app",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -16,7 +16,9 @@
     "release:win": "npm run verify && npm run electron:build",
     "rebuild": "electron-rebuild -f -w better-sqlite3",
     "preview": "vite preview",
-    "generate-icons": "node scripts/generate-icons.mjs"
+    "generate-icons": "node scripts/generate-icons.mjs",
+    "generate-android-palettes": "node scripts/generate-android-palettes.mjs",
+    "generate-android-icons": "node scripts/generate-android-icons.mjs"
   },
   "keywords": [
     "knowledge-management",
@@ -37,7 +39,7 @@
     "productName": "Island",
     "artifactName": "${productName}-Setup-${version}.${ext}",
     "directories": {
-      "output": "release"
+      "output": "installers"
     },
     "files": [
       "dist/**/*",

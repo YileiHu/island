@@ -68,12 +68,11 @@ export function readDisplay(key: string, mode: Layout, initial = defaults[mode])
   return result;
 }
 
-function spacing(mode: Layout, compact: boolean) {
+export function gallerySpacing(mode: Layout, compact: boolean) {
   const gap = mode === "grid" ? 12 : 4;
   return compact ? gap / 2 : gap;
 }
-export function columnCount(width: number, mode: Layout, compact: boolean, scale: number) {
-  const gap = spacing(mode, compact);
+export function columnCount(width: number, scale: number, gap: number) {
   const capacity = Math.max(1, Math.floor((width + gap) / (scales.grid[0] + gap)));
   // Keep narrow panes usable. Elsewhere change density by pairs of columns.
   if (capacity < 4) return capacity;
@@ -82,14 +81,14 @@ export function columnCount(width: number, mode: Layout, compact: boolean, scale
 }
 
 // Collapse equivalent sizes, keeping the saved target as its column count's representative.
-export function scaleStops(width: number, mode: Layout, display: Display) {
+export function scaleStops(width: number, mode: Layout, currentScale: number, gap: number) {
   if (mode !== "grid") return scales[mode];
   const stops = new Map<number, number>();
   for (const scale of scales.grid) {
-    const key = columnCount(width, mode, display.compact, scale);
+    const key = columnCount(width, scale, gap);
     const previous = stops.get(key);
     const target = defaults[mode].scale;
-    if (!previous || scale === display.scale || (previous !== display.scale && Math.abs(scale - target) < Math.abs(previous - target)))
+    if (!previous || scale === currentScale || (previous !== currentScale && Math.abs(scale - target) < Math.abs(previous - target)))
       stops.set(key, scale);
   }
   return [...stops.values()];
@@ -121,8 +120,8 @@ export function arrange(items: GalleryTile[], width: number, mode: Layout, displ
   hasLabel: (item: GalleryTile) => boolean) {
   const boxes: Box[] = [];
   const headings: { date: string; y: number; count: number; start: number }[] = [];
-  const gap = spacing(mode, display.compact);
-  const columns = columnCount(width, mode, display.compact, display.scale);
+  const gap = gallerySpacing(mode, display.compact);
+  const columns = columnCount(width, display.scale, gap);
   const edge = (width + gap) / columns - gap;
   const digits = group === "year" ? 4 : group === "month" ? 7 : 10;
   const date = (i: number) => group === "none" ? "" : items[i].captured?.slice(0, digits) ?? "unknown";

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const ROOT = process.cwd();
-const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "dist-electron", "release", "out"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "dist-electron", "installers", "out"]);
 
 function walk(dir, ext = ".md") {
   const out = [];

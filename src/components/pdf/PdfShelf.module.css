@@ -9,53 +9,71 @@
   height: 100%;
 }
 
-.volume .book {
+.slot, .volume > .book {
   width: 100%;
   aspect-ratio: 3 / 4;
   flex-shrink: 0;
 }
 
+.slot {
+  container-type: size;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+/* Give unusually thin covers a cloth margin for the selection and open badges. */
+.slot .book {
+  min-width: min(100%, 92px);
+  min-height: 36%;
+  max-height: 100%;
+}
+
 .caption {
   position: relative;
   display: flex;
-  flex: auto;
   flex-direction: column;
+  gap: 4px;
   margin-top: 12px;
-  padding-inline: 4px;
+  padding: 0 4px 8px;
+  text-align: center;
 }
 
 :global([data-decoration="off"]) .caption { background: transparent; }
 
 @media (forced-colors: none) {
   :global(html:not([data-decoration="off"])) .row {
+    --ledge: 6px;
+    --plank-height: 8px;
     position: relative;
     container-type: inline-size;
   }
 
-  /* A bevel behind the books, with only the narrow face below them.
-     The 12px caption gutter leaves space for its cast shadow. */
+  /* The grid positions the shelf at the foot of the covers. Project the
+     front edge past that line so the books sit halfway across the top. */
   :global(html:not([data-decoration="off"])) .plank {
     display: block;
     position: absolute;
     pointer-events: none;
-    inset-inline: -7px;
-    height: 7px;
+    inset-inline: -12px;
+    translate: 0 var(--ledge);
+    height: var(--plank-height);
     opacity: calc(.66 + .34 * var(--grain));
     border-radius: 1px 1px 3px 3px;
     background:
       var(--stud) left 2px center / 7px 7px no-repeat,
       var(--stud) right 2px center / 7px 7px no-repeat,
-      linear-gradient(var(--thread), transparent 26%, var(--contact)), var(--walnut);
+      linear-gradient(var(--thread), transparent 24%, var(--contact)), var(--walnut);
     box-shadow: inset 0 1px var(--satin), inset 0 -1px var(--contact),
-      0 1px 1px var(--contact), 2px 3px 4px -1px var(--cast), 4px 6px 10px var(--diffuse);
+      0 1px 1px var(--contact), 2px 4px 5px -1px var(--cast), 4px 8px 12px -2px var(--diffuse);
   }
 
   .plank::before {
     content: "";
     position: absolute;
-    inset: -6px 0 100%;
-    background: linear-gradient(var(--contact), var(--satin)), var(--walnut);
-    clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 100%, 0 100%);
+    inset: calc(-2 * var(--ledge)) 0 100%;
+    background: linear-gradient(var(--contact), var(--satin) 55%, var(--thread)), var(--walnut);
+    clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
     box-shadow: inset 0 -1px var(--thread);
   }
 
@@ -77,7 +95,7 @@
 
   .book::before {
     z-index: -1;
-    box-shadow: var(--desk-contact), 4px -1px 7px -3px var(--cast);
+    box-shadow: 0 4px 3px -3px var(--contact), var(--desk-contact), 4px -1px 7px -3px var(--cast);
   }
 
   /* The book clears the lip of the shelf. Its shadow trails on the
@@ -107,8 +125,7 @@
     box-shadow: 0 0 0 1px var(--contact), 0 1px var(--satin);
   }
 
-  /* The jacket stays 3:4. Leave the PDF image at its native ratio and
-     draw the rounded hinge, joint and leaf edges over the cloth. */
+  /* Draw the hinge, joint and leaf edges over the fitted jacket. */
   .book::after {
     --leaves: color-mix(in srgb, var(--daylight) 81%, var(--metal));
     --cut: color-mix(in srgb, var(--leaves) 58%, var(--aged));
@@ -129,12 +146,26 @@
 
   :global([data-library-list]) .book::before { box-shadow: var(--paper-shadow); }
 
+  /* A paper slip recessed into the backboard. On narrow spines give
+     the side margins back to the title before shortening the text. */
   :global(html:not([data-decoration="off"])) .caption {
-    --fiber: .32;
-    padding: 6px clamp(5px, 4%, 10px);
-    border-radius: 2px 3px 3px 2px;
-    background-image: var(--paper-light);
-    box-shadow: var(--paper-shadow);
+    --fiber: .24;
+    margin: calc(var(--ledge) + var(--plank-height) + 10px) clamp(0px, 6% - 4px, 12px) 0;
+    padding: 8px clamp(8px, 5%, 12px);
+    border-radius: 2px;
+    background: var(--paper-light), color-mix(in srgb, var(--stock) 86%, transparent);
+    box-shadow: inset 0 1px 2px var(--contact), inset 0 0 0 1px var(--diffuse), 0 1px var(--thread);
+  }
+
+  :global(html:not([data-decoration="off"])) .caption::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: 0 -1px;
+    height: 14px;
+    margin-block: auto;
+    background: var(--brass) left / 3px 100% no-repeat, var(--brass) right / 3px 100% no-repeat;
+    opacity: calc(.35 + .35 * var(--grain));
   }
 
   :global(html:not([data-decoration="off"])) .progress {

@@ -7,8 +7,8 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**155**（invoke 138 / event 17）
-- main 处理器：**138**
+- Renderer 方法：**149**（invoke 132 / event 17）
+- main 处理器：**132**
 - main 推送事件：**17**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
@@ -153,12 +153,6 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `createGrowthArtifact` | `growth:create-artifact` | renderer → main | input: GrowthArtifactInput | ✓ |
 | `updateGrowthArtifact` | `growth:update-artifact` | renderer → main | id: number, patch: GrowthArtifactPatch | ✓ |
 | `deleteGrowthArtifact` | `growth:delete-artifact` | renderer → main | id: number | ✓ |
-| `getGrowthTimeline` | `growth:timeline` | renderer → main | — | ✓ |
-| `saveGrowthAnnualNote` | `growth:save-annual` | renderer → main | input: GrowthAnnualNoteInput | ✓ |
-| `deleteGrowthAnnualNote` | `growth:delete-annual` | renderer → main | year: number | ✓ |
-| `createGrowthChronicleEntry` | `growth:create-chronicle-entry` | renderer → main | input: GrowthChronicleEntryInput | ✓ |
-| `updateGrowthChronicleEntry` | `growth:update-chronicle-entry` | renderer → main | id: number, input: GrowthChronicleEntryInput | ✓ |
-| `deleteGrowthChronicleEntry` | `growth:delete-chronicle-entry` | renderer → main | id: number | ✓ |
 
 ### Diary (Markdown files in a dedicated vault)
 

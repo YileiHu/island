@@ -45,7 +45,7 @@
 | 养成：能力量表 / 挑战 / 赛季 / 印章匣 / 作品 | [growth](architecture/growth.md) | `src/components/growth/GrowthView.tsx`、`GrowthMedalCase.tsx`、`src/lib/growth.ts`、`electron/database.ts` |
 | 养成：手帐 / 日记月历 | [growth-diary](architecture/growth-diary.md) | `src/components/growth/GrowthTodayView.tsx`、`GrowthDiaryArchive.tsx`、`electron/diary.ts`、`src/shared/diary.ts` |
 | 日记存储（独立私密根） | [growth-diary](architecture/growth-diary.md)、[main-process](architecture/main-process.md) | `src/components/settings/DiarySection.tsx`、`src/lib/diaryVault.ts`、`electron/main.ts` |
-| 安卓任务与日记同步 | [配套应用](../android/README.md)、[主进程](architecture/main-process.md) | `android/`、`electron/mobileSync.ts`、`electron/diarySync.ts` |
+| 安卓养成同步 | [配套应用](../android/README.md)、[主进程](architecture/main-process.md) | `android/`、`electron/mobileSync.ts`、`electron/mobileGrowth.ts`、`electron/diarySync.ts` |
 | Markdown 阅读/编辑、块容器、嵌入 | [editor](architecture/editor.md) | `src/components/editor/NoteEditor.tsx`、`src/components/editor/livePreview.ts` |
 | 右键菜单、动作排序与图标 | [右键菜单规范](guides/context-menus.md) | `src/lib/menuGroups.ts`、`src/lib/useObjectActions.ts`、`src/components/MenuRows.tsx` |
 | 设置项、设置页、快捷键 | [ui-kit](guides/ui-kit.md)、[recipes](guides/recipes.md) | `src/shared/settings.ts`、`src/components/settings/*` |
@@ -57,7 +57,7 @@
 | 主题、颜色、字号、视觉效果 | [ui-kit](guides/ui-kit.md)、[主题作者模型](design/theme-authoring.md)、[透明材质](design/surface-materials.md) | `src/shared/themes.ts`、`src/shared/mdPalettes.ts`、`src/index.css`、`tailwind.config.js` |
 | 书案风格覆盖范围与手动验收 | [工作区界面清单](guides/workspace-appearance.md) | 导航、系统页、异常文件、编辑器、阅读器和通用控件 |
 | 五轮 UI 改造的剩余部分完成项 | [分组清单](design/ui-polish.md) | 7 组共 60 项，保留原顺序编号 |
-| 写更新记录 | [更新记录写作规范](guides/verify-and-release.md#更新记录写作规范) | `src/data/changelog.ts`、`package.json` |
+| 写更新记录 | [更新记录写作规范](guides/verify-and-release.md#更新记录写作规范)、[安卓更新记录](../android/README.md#更新记录) | 电脑用 `src/data/changelog.ts`、`package.json`，安卓用 `AndroidChangelog.kt`、`app/build.gradle.kts` |
 | 构建、打包、版本、发布 | [verify-and-release](guides/verify-and-release.md) | `package.json`、`vite.config.ts`、`src/data/changelog.ts` |
 | 中文术语对应哪个代码名 | [glossary](ai/glossary.md) | — |
 

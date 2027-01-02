@@ -29,15 +29,15 @@
 
 现存 PDF 即便没有旧索引，也在转换事务内分配数字 ID 并绑定。只有旁车且实体缺失时延后绑定。主库列表返回与会话、资源 ID 和修订关联的 trashStamp，回收前逐项核对，缺失或存疑登记使旧确认失效。日记仍独立授权。
 
-- 正式与开发根各有独立的 `.island/app.db`。单行 `root_identity` 保存数据集 UUID、版本 7 和持久 DDL 的 SHA-256。打开前要求清单、数据集、实际与新建库摘要、完整性、外键及 WAL 模式一致。
-- `.island/manifest.json` 含 format=island、version=7、id、createdBy 和 status。创建时先写 incomplete，关库重开核对后原子替换为 ready。本机 data-root.json 只存 root 和 id。旧数据盘点见[阶段 0 基线](../design/single-data-root-baseline.md)。
+- 正式与开发根各有独立的 `.island/app.db`。单行 `root_identity` 保存数据集 UUID、版本 8 和持久 DDL 的 SHA-256。打开前要求清单、数据集、实际与新建库摘要、完整性、外键及 WAL 模式一致。
+- `.island/manifest.json` 含 format=island、version=8、id、createdBy 和 status。创建时先写 incomplete，关库重开核对后原子替换为 ready。本机 data-root.json 只存 root 和 id。旧数据盘点见[阶段 0 基线](../design/single-data-root-baseline.md)。
 
 - 文件：数据根下的 `.island/app.db`（打包版；开发版 profile 见[主进程 · 数据目录与开发隔离](main-process.md#数据目录与开发隔离)）；`journal_mode = WAL`，`foreign_keys = ON`。
 - 初始化：`electron/database.ts` 的 `initDatabase()` 仅在创建新根时建立当前 schema 和 UID 唯一索引；不包含增量迁移。
 - 行结构保持 snake_case + 0/1；所有 CRUD 在 `database.ts` 内映射成 `src/shared/models.ts` 的 camelCase + boolean 领域模型，渲染层看不到行结构。
 - 2.0.0 起不维护 schema 迁移：新库直接建终态表；改表结构需要单独设计重建/手动迁移，不能再依赖启动时的 `ALTER TABLE`。v4→v5 仅通过一次性脚本执行，脚本校验 v4 摘要、备份 `.island/app.db` 与清单、在单事务内改写并更新 `root_identity` 与 `manifest.json`。
 
-### 资料库与派生索引（v7）
+### 资料库与派生索引（v8）
 
 - `library_repositories` 保存库键、登记状态及组织与查询版本。`library_resources` 保存资源身份、业务与内容修订、退役事实。`library_local_files` 只绑定活动资源的库内路径、物理身份和有效版本摘要。`library_issues` 按资源与原因去重。
 - `library_collections` 以父键表示一层子组。`library_memberships` 用资源主键保证唯一归属。v5 删除历史 `library_pins` 表及 `library_collections.legacy_id` / `library_legacy` 索引；`library_pdf_bindings` 连接原数字 ID，缺失保留关联。
@@ -53,11 +53,11 @@
 
 ### 合并升级安排
 
-本机正式和默认开发根已由 `scripts/dev/migrate-v6-v7.mjs` 一次性升级。脚本只针对已登记的两个 v6 根，不参与应用启动。新建库与升级共用 `createRootSchema`。v7 摘要为 `200559dbcbb7ad9ae4038f3fe5bab36a29e2347ad4bb2e23aa7060a4eabaa58d`。
+本机正式和开发根从 v7 离线切换到 v8。完全退出后执行一次 `node scripts/dev/migrate-v7-v8.mjs "<开发根>" "<正式根>"`。本机两根已完成，运行版不迁移。v8 摘要为 `873e8a6dc09a06baf2b3f644f89c116e9a442d400ed14acdb2e50a7146b90ed6`。
 
-1. 两个根都取得独占锁，核对 profile、清单、数据集 ID、v6 实际和记录摘要、完整性与绑定。在各自同级目录备份整根。
-2. 新建 v7 暂存库，按目标列复制保留字段，逐表双向比对，保留原 ID、自增序列、收藏集、命令回执和手机同步数据。删除重复文件元数据、冗余索引、未使用的扫描字段和废弃路径设置。运行期世代、离线与刷新状态不落库。
-3. 对比完整 sqlite_schema（含自动索引）和摘要，检查外键、完整性并重开。两份暂存库均通过后先切换开发根，再切换正式根。原件路径和文件身份不变。回退须完全退出并还原对应版本的整根和程序。
+1. 对照两套 profile 的登记路径、数据集 ID、清单和 v7 结构摘要，取得两个独占锁，检查 WAL、外键和完整性。在各自同级目录备份整根，回退需完全退出并配套恢复旧程序和对应整根。
+2. 用 `createRootSchema` 新建暂存库。移除编年史大事、年度总结、领域权重和未用的操作批次字段。所有作品图改用作品外键，遇到非作品归属、非空旧裁剪参数或批次数据时中止。
+3. 双向比对保留列及自增序列，核对完整 DDL、外键和完整性，保留原数据集、资源 ID、收藏集、操作与同步回执。两库均能重开后切换，依次复核开发根与正式根。原件不搬动。
 
 ### 当前旧路径迁移矩阵
 
@@ -82,7 +82,7 @@
 | `settings` | 键值设置 | `key` 主键；值一律字符串 |
 | `mobile_task_receipts` | 手机任务操作回执 | 操作 ID 主键；与任务同一事务写入，保存任务 ID 与版本，不保存任务正文 |
 | `pdf_documents` | PDF 索引 | 数字 ID、页数和封面字段（`cover_path`/`cover_version`/`cover_custom`/`cover_dirty`） |
-| `growth_domains` | 养成领域（能力分组） | `name` UNIQUE，`theme` 是标签调色板键（默认 `violet`）。有能力时禁止删除（`ON DELETE RESTRICT`）。`weight` 仅保留以兼容 schema 7，应用不读取或指定该值。 |
+| `growth_domains` | 养成领域（能力分组） | `name` UNIQUE，`theme` 是标签调色板键（默认 `violet`）。有能力时禁止删除（`ON DELETE RESTRICT`）。 |
 | `growth_capabilities` | 养成能力（等级 + 证据） | `level` 1–6 为 CHECK；移除半衰期、可携带性与能力状态；`target_level` 可空；`last_evidence_at` / `last_reviewed_at` 是 UTC 时间戳 |
 | `growth_evidence` | 能力证据 | `kind` = `artifact`/`feedback`/`metric`/`usage`；`happened_on` 本地日期；能力删除级联 |
 | `growth_snapshots` | 校准快照（只增不改） | 每次 `reviewGrowthCapability` 或过期挑战通过时写一条；能力删除级联 |
@@ -93,9 +93,7 @@
 | `growth_challenges` | 挑战（Boss 战） | `status` = `open`/`passed`/`failed`/`abandoned`；`difficulty_level` 1–6（C–SSS，结算时按难度计分）；`sort_order` 是赛季内手动顺序（列表拖拽写回，0 起）；`description` 保存概述；`body` 是随时可编辑的 Markdown「过程」；`reflection` 是结算后的复盘（结算弹窗不写，详情页编辑）；过季 open 行在实时模型中派生为 expired，数据库仍保留 open；能力与难度可随时修改（已入账赛季分不回溯），跨赛季迁移仍被 `GROWTH_CHALLENGE_LOCKED` 拒绝；过程 / 复盘仍可更新；能力删除级联，存在挑战时禁止删除赛季 |
 | `growth_artifacts` | 作品（可携带证明） | `kind` = `demo`（游戏 Demo）/`doc`/`software`/`release`（大版本更新）/`other`；`note` 是一句话介绍，`body` 是 Markdown 作品说明；`created_on` / `ended_on` 是本地日历起止日期（结束可空）；封面与多图画廊的事实源是 `growth_media`（不提供自由裁剪）；能力删除级联；挑战删除后 `challenge_id` 置空 |
 | `growth_tasks` | 任务（唯一有日期的行动） | `scheduled_date` / `due_date` 本地日期闭区间；`completed_at` 为空即未完成；`first_completed_at` 记录首次完成，重新打开任务时保留；`capability_id` / `challenge_id` 可空（能力 / 挑战删除时 `SET NULL`），挂挑战时能力必须与挑战一致（挑战补齐空能力）；任务完成不改能力分 |
-| `growth_annual_notes` | 年度总结 | `year` UNIQUE（按年 upsert）；`summary`（一段文字） |
-| `growth_chronicle_entries` | 编年史大事 | `entry_month`（`YYYY-MM`，只到月）+ `text`（一句话纯文字）；按 `entry_month DESC, created_at DESC` 读取 |
-| `growth_media` | 养成模块图片附件 | `owner_type` + `owner_id` 现在只有作品（赛季封面已删除）；`file` 是主进程生成的文件名；`sort_order` 是画廊顺序；`is_cover` 标卡片封面（每个 owner 最多一行）；`transform` 是历史封面的 `{x,y,scale}` 选区 JSON。文件位于 Growth/attachments 下的 works 和 seasons，经 growth-cover 协议提供。
+| `growth_media` | 作品图集 | `artifact_id` 外键级联，按 `sort_order` 排列，每件作品最多一张封面。 |
 
 ### 语义要点
 
@@ -109,8 +107,7 @@
 - **任务模型**：`growth_tasks` 是应用里唯一有日期的行动，没有状态枚举——`completed_at` 为空即未完成；`first_completed_at` 记录首次完成，重新打开任务时保留；`scheduled_date` / `due_date` 是起始/截止闭区间（只一边时视为同一天），任务在区间内只出现一次；只有超过截止日期才算逾期，起始日过去只是进行中。任务可选关联一个能力（`capability_id`）和一个挑战（`challenge_id`），后者的能力会补齐前者、冲突拒绝；挑战属于赛季，所以任务经挑战归属赛季，未挂挑战的任务不属于任何赛季。能力 / 挑战删除时任务保留、链接置空；完成不改能力分。没有项目/资料实体：文件关联由能力证据承担。
 - **养成（成长量表）**。每项能力归属一个领域（`domain_id`），不存 0–100 分。`level`（1–6 行为锚点）是唯一手动声明，展示分由等级在渲染层派生，界面把 1–6 显示为 C/B/A/S/SS/SSS。`reviewGrowthCapability` 是唯一改等级的地方。上调等级必须有 `last_evidence_at > last_reviewed_at` 的新证据，一次最多升一级，下调随时允许。`resolveGrowthChallenge` 只结算结果与赛季分，不改等级、不写快照或证据。`growth_snapshots` 只增不改，只记等级与备注。A 及以上超过 90 天没有新证据只派生「待验证」标记，B/C 不标。测绘图的领域均分计入所有 B/C 及有证据的 A 级以上能力（含 A）。能力删除级联删证据/快照/挑战/作品，领域在能力存在时不可删。模块尚未随版本发布，schema 只保留终态，不再维护 5→6 档等历史迁移。
 - **养成（P2 已移除的每日状态与投入）**：`growth_state_entries` 与 `growth_effort` 已从 schema 与开发库中删除；主线改由赛季、挑战与任务表达，不再记录工时或每周预算。
-- **养成（内容与展示）**：挑战的 `description` / `reflection` / `body` 与作品的 `note` / `body` 都只是记录，不进入评分、校准或闸门；`body` 由模块私有的精简 Markdown 渲染，不执行原始 HTML。赛季封面与作品画廊统一存 `growth_media`：`owner_type` + `owner_id` 表达归属，`file` 是主进程生成的文件名，`sort_order` 保留画廊顺序，`is_cover` 选卡片/海报封面，`transform` 只用于赛季封面的裁剪。文件位于 Growth/attachments 下的 works 和 seasons，经 growth-cover 协议提供。
-- **旧编年史数据**。年度总结与大事表及其 IPC 仍保留，`growth:state` 仍包含这些记录。移除页面不清空数据，不改动 `growth_snapshots` 和 `growth:timeline`。随身资产比同样在渲染层由能力等级与「长半衰期 × 高可携带」推导，不存储。
+- **养成（内容与展示）**：挑战的 `description` / `reflection` / `body` 与作品的 `note` / `body` 都只是记录，不进入评分、校准或闸门；`body` 由模块私有的精简 Markdown 渲染，不执行原始 HTML。作品画廊存 `growth_media`，文件名由主进程生成。
 - **养成日记**：日记不是 SQLite 实体，也不是 `vault_paths` 里的笔记库；数据目录中的 Diary 是一个**独立的专用私密存储**，路径 `Diary/<YYYY>/<YYYY-MM-DD>.md`。它只从养成模块进入，主进程从数据根布局解析实际位置并用于路径安全、私密锁和附件协议，但资料库、工作区仓库列表和 SQLite 索引永远看不到它；`diary:*` IPC 不接收根路径参数，只使用当前布局中的日记根且必须私密。日期只由文件名决定；日记文件不带 YAML frontmatter，也没有能力/挑战/作品关联字段。空正文不进归档；`diary:*` IPC 按需读年份目录，锁定时不读内容；`diary:activity` 只返回 `Diary/.vault-meta/diary-activity.json` 旁车里缓存的日期 + 字数（没有索引时仅按文件名判断存在；旁车不加密），不读正文。星标写在仓库自己的 `.vault-meta/diary-marks.json`（`{version, dates}`，只有日期，不加密；`diary:marks` / `diary:set-mark` 要求已解锁），随仓库备份。
 - **PDF 封面**：自定义封面在 `PDFs/covers/<id>.jpg`，自动封面在 `userData/pdf-covers/<datasetId>/<id>-<version>.jpg`；DB 只存路径/版本/自定义标记；版本号用于缓存破坏。
 - **主页表**：2.0.0 schema 不包含 `favorite_notes` / `recent_notes`；笔记文件不受影响。
@@ -118,7 +115,7 @@
 
 ## `settings` 中的非注册表键
 
-`mobile_sync_device` 保存当前配对手机的令牌摘要，由同步服务更新。
+`mobile_sync_device` 由同步服务更新，仅存入本机设备设置。
 
 `default_notes_dir`、`image_path_style` 和 `browser_path` 沿用原键，已注册到 `AppSettings`。以下键由功能代码直接读写。
 
@@ -151,7 +148,7 @@
 | `Diary/.vault-meta/private.json` | 日记元数据 | 只存包裹后的 DEK；不含明文 |
 | `<pdf repo>/.vault-meta/pdf-collections.json` | 历史 PDF 收藏集旁车 | v4 起不再读写，仅作旧版数据留存 |
 | `userData/pdf-covers/<datasetId>/*.jpg` | PDF 封面缓存 | 只由主进程维护 |
-| `Growth/attachments/*` | 养成媒体图（赛季封面 / 作品画廊） | 只由主进程写入；文件名由主进程生成；`growth_media` 记录归属与顺序；导出时以 data URL 嵌入 JSON；启动时回收无引用文件 |
+| `Growth/attachments/works` | 作品画廊 | 协议只服务已登记图片和当前草稿。 |
 
 ### 能力心得
 

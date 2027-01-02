@@ -1,0 +1,40 @@
+<resources>
+    <string name="changelog_title">Update history</string>
+    <string name="changelog_back">Back to settings</string>
+    <string name="changelog_search">Search changes or versions</string>
+    <string name="changelog_scope">Filter by month or milestone</string>
+    <string name="changelog_all">All updates</string>
+    <string name="changelog_milestones">Milestones only</string>
+    <string name="changelog_milestone">Milestone</string>
+    <string name="changelog_current">Current version</string>
+    <string name="changelog_version">v%1$s</string>
+    <string name="changelog_expand">Show details</string>
+    <string name="changelog_collapse">Hide details</string>
+    <string name="changelog_clear">Clear filters</string>
+    <string name="changelog_empty">No matching updates</string>
+    <plurals name="changelog_found">
+        <item quantity="one">%1$d version found</item>
+        <item quantity="other">%1$d versions found</item>
+    </plurals>
+
+    <string-array name="changelog_4_3_8_summary">
+        <item>Browse season scores, capabilities, challenges and artifact galleries offline in Growth.</item>
+        <item>Edit task dates, capabilities, challenges and notes on your phone.</item>
+        <item>Your phone and PC sync automatically on the same local network.</item>
+    </string-array>
+    <string-array name="changelog_4_3_8_details">
+        <item>Unlock the diary on your PC to sync today’s entry. Open older entries and manage names and stars on your PC.</item>
+        <item>Tap a diary photo to zoom in. Press and hold to replace or remove it.</item>
+        <item>Selecting a challenge fills in its linked capability. If you change the same field on both devices, your phone prompts you to review it.</item>
+        <item>Tap the sync icon at the top to check progress, pending changes and the last sync time, or to retry.</item>
+        <item>Choose from eight themes in Settings → Appearance and set light or dark mode to follow your system.</item>
+        <item>Open Update history at the top of Settings to search Android release notes offline.</item>
+    </string-array>
+    <string-array name="changelog_2_2_0_summary">
+        <item>Island comes to Android. Scan a QR code to pair with your PC and sync tasks and today’s diary in both directions.</item>
+    </string-array>
+    <string-array name="changelog_2_2_0_details">
+        <item>Create, rename, schedule and complete tasks offline. Changes sync when you reconnect to your PC.</item>
+        <item>Add photos from your gallery to your diary. If the diary on your PC is locked, your phone keeps the draft until you unlock it.</item>
+    </string-array>
+</resources>

@@ -2,9 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import MarkdownIt, { type Token } from "markdown-it";
+import { dateKey } from "../src/lib/dates";
 import { installReferences } from "../src/lib/objectMarkdown";
 import type { MobileDiaryBlock, MobileDiarySnapshot } from "../src/shared/models";
+import { isImageFileName } from "../src/shared/attachmentRefs";
 import { isDiaryDate } from "../src/shared/diary";
+import { getDiaryMarks, getDiaryNames } from "./diary";
 import { isPathInside, pathKey } from "./paths";
 import { readEncryptedFile, readEncryptedText, withVaultKey, writeEncryptedFile } from "./privateVault";
 
@@ -12,8 +15,20 @@ export const SYNC_PHOTO_LIMIT = 8 * 1024 * 1024;
 const markdown = new MarkdownIt();
 // Keep references in source-backed rich blocks. Mobile plain-text edits escape brackets.
 installReferences(markdown);
+// Parse actual embeds, including inline galleries, but never example syntax
+// inside code or references to other objects, remote URLs or external files.
+markdown.inline.ruler.before("image", "diary_photo", (state, silent) => {
+  if (!state.src.startsWith("![[", state.pos)) return false;
+  const end = state.src.indexOf("]]", state.pos + 3);
+  if (end < 0 || end + 2 > state.posMax) return false;
+  const content = state.src.slice(state.pos + 3, end);
+  const ref = content.split("|", 1)[0].trim();
+  if (/[\r\n]/.test(content) || !localImage(ref)) return false;
+  if (!silent) state.push("diary_photo", "", 0).content = ref;
+  state.pos = end + 2;
+  return true;
+});
 const writes = new Map<string, Promise<unknown>>();
-const picture = /^!\[\[([^\]\r\n]+)\]\]$/;
 const photoId = /^[a-f0-9]{64}$/;
 
 export function digest(data: Buffer | string): string {
@@ -47,14 +62,32 @@ export function syncedDiaryPath(root: string, date: string): string {
   return path.join(root, date.slice(0, 4), date + ".md");
 }
 
-function blocksOf(body: string): Array<{ raw: string; block: MobileDiaryBlock }> {
+function localImage(ref: string): boolean {
+  return isImageFileName(ref) && !/^[a-z][a-z0-9+.-]*:|^[\\/]|[\0\r\n]/i.test(ref);
+}
+
+function attachmentRef(token: Token): string | null {
+  if (token.type === "diary_photo") return token.content;
+  if (token.type !== "image") return null;
+  const source = token.attrGet("src");
+  if (typeof source !== "string") return null;
+  try {
+    const ref = decodeURIComponent(source).trim();
+    return localImage(ref) ? ref : null;
+  } catch {
+    return null;
+  }
+}
+
+function blocksOf(body: string): Array<{ raw: string; block: MobileDiaryBlock; refs: string[] }> {
   const lines = body.split(/(?<=\n)/);
   const result: ReturnType<typeof blocksOf> = [];
   const addRich = (raw: string) => {
-    result.push({ raw, block: { kind: "rich", source: result.length, text: raw.trim() } });
+    result.push({ raw, refs: [], block: { kind: "rich", source: result.length, text: raw.trim() } });
   };
   let through = 0;
-  for (const token of markdown.parse(body, {})) {
+  const tokens = markdown.parse(body, {});
+  for (const [index, token] of tokens.entries()) {
     if (token.level !== 0 || !token.map) continue;
     const [start, end] = token.map;
     if (start < through) continue;
@@ -67,20 +100,21 @@ function blocksOf(body: string): Array<{ raw: string; block: MobileDiaryBlock }>
     const content = lines.slice(start, end).join("").replace(/\r?\n$/, "");
     const source = result.length;
     let block: MobileDiaryBlock = { kind: "rich", source, text: content };
-    const inline: Token[] = token.type === "paragraph_open"
-      ? markdown.parseInline(content, {})[0]?.children ?? []
-      : [];
-    const image = attachmentRef(content, inline);
-    if (image) {
-      const imported = /(?:^|\/)mobile-([a-f0-9]{64})\.jpg$/.exec(image.ref)?.[1];
-      block = { kind: "photo", source, photo: imported ?? digest(image.ref) };
+    const inline: Token[] = [];
+    for (let i = index + 1; i < tokens.length && tokens[i].level > 0; i++) {
+      if (tokens[i].type === "inline") for (const child of tokens[i].children ?? []) inline.push(child);
+    }
+    const refs = inline.map(attachmentRef).filter((ref): ref is string => ref !== null);
+    if (token.type === "paragraph_open" && inline.length === 1 && refs.length === 1
+      && (inline[0].type === "diary_photo" || content.includes("]("))) {
+      block = { kind: "photo", source, photo: digest(refs[0]) };
     } else if (token.type === "paragraph_open" && !/^\s*:::/m.test(content)) {
       if (inline.every((child) => child.type === "text" || child.type === "softbreak")) {
         block = { kind: "text", source, text: inline.map((child) =>
           child.type === "softbreak" ? "\n" : child.content).join("") };
       }
     }
-    result.push({ raw, block });
+    result.push({ raw, block, refs });
     through = end;
   }
   const tail = lines.slice(through).join("");
@@ -89,21 +123,8 @@ function blocksOf(body: string): Array<{ raw: string; block: MobileDiaryBlock }>
   return result;
 }
 
-function attachmentRef(content: string, parsed?: Token[]) {
-  const wiki = picture.exec(content.trim())?.[1].split("|", 1)[0];
-  const inline: Token[] = parsed ?? markdown.parseInline(content.trim(), {})[0]?.children ?? [];
-  const standard = inline.length === 1 && inline[0].type === "image" ? inline[0].attrGet("src") : null;
-  const ref = wiki || standard;
-  if (typeof ref !== "string" || !ref || /^[a-z][a-z0-9+.-]*:|^[\\/]/i.test(ref)
-    || !/\.(?:jpe?g|png|webp|gif|avif)$/i.test(ref)) return null;
-  return { ref, wiki: Boolean(wiki) };
-}
-
-function snapshot(date: string, root: string, body: string | null): MobileDiarySnapshot {
-  return {
-    date, vault: digest(pathKey(root)), revision: diaryRevision(body),
-    blocks: blocksOf(body ?? "").map(({ block }) => block),
-  };
+function versionOf(file: string, stat: fs.BigIntStats): string {
+  return digest([pathKey(file), stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(":"));
 }
 
 export function checkedDiaryFile(root: string, file: string, owner: (candidate: string) => boolean): string {
@@ -129,12 +150,17 @@ interface DiarySyncOptions {
   root: () => string;
   owns: (root: string, file: string) => boolean;
   attachments: () => string;
+  photoLimit: number;
   resolvePhoto: (root: string, ref: string, diaryFile: string) => Promise<string | null>;
   changed: (root: string) => void;
 }
 
 export class DiarySync {
   constructor(private readonly options: DiarySyncOptions) {}
+
+  assertReady(): void {
+    this.options.root();
+  }
 
   private file(root: string, date: string): string {
     return this.check(root, syncedDiaryPath(root, date));
@@ -150,10 +176,48 @@ export class DiarySync {
     return { file: this.check(root, path.resolve(root, ref)), ref };
   }
 
+  private async photo(root: string, diaryFile: string, ref: string) {
+    const target = /[\\/]/.test(ref) ? ref : this.options.attachments() + "/" + ref;
+    const resolved = await this.options.resolvePhoto(root, target, diaryFile);
+    if (!resolved) return { id: digest("missing:" + ref), file: null };
+    const file = this.check(root, resolved);
+    const stat = await fs.promises.lstat(file, { bigint: true });
+    if (!stat.isFile()) throw new Error("BAD_PHOTO");
+    const imported = /^mobile-([a-f0-9]{64})\.jpg$/.exec(path.basename(file))?.[1];
+    const version = versionOf(file, stat);
+    return { id: imported ?? version, file, version, size: Number(stat.size) };
+  }
+
+  private async snapshot(date: string, root: string, file: string, body: string | null): Promise<MobileDiarySnapshot> {
+    // A delayed upload only needs an acknowledgement or a revision to append
+    // against. Never disclose an earlier entry, including in a conflict reply.
+    const identity = { date, vault: digest(pathKey(root)), revision: diaryRevision(body) };
+    if (date !== dateKey(new Date())) return { ...identity, blocks: [] };
+    const rows = blocksOf(body ?? "");
+    const ids = new Map<string, string>();
+    for (const { refs, block } of rows) {
+      if (!refs.length) continue;
+      const photos: string[] = [];
+      for (const ref of refs) {
+        const id = ids.get(ref) ?? (await this.photo(root, file, ref)).id;
+        ids.set(ref, id);
+        photos.push(id);
+      }
+      if (block.kind === "photo") block.photo = photos[0];
+      else if (block.kind === "rich") block.photos = photos;
+    }
+    return {
+      ...identity,
+      name: getDiaryNames(root).names[date],
+      starred: getDiaryMarks(root).dates.includes(date) || undefined,
+      blocks: rows.map(row => row.block),
+    };
+  }
+
   async read(date: string): Promise<MobileDiarySnapshot> {
     const root = this.options.root();
     const file = this.file(root, date);
-    return withVaultKey(root, async (key) => snapshot(date, root, await readDiaryBody(file, key)));
+    return withVaultKey(root, async (key) => this.snapshot(date, root, file, await readDiaryBody(file, key)), { touch: false });
   }
 
   async putPhoto(id: string, bytes: Buffer): Promise<void> {
@@ -173,18 +237,22 @@ export class DiarySync {
     if (!photoId.test(id)) throw new Error("BAD_PHOTO");
     return withVaultKey(root, async (key) => {
       const content = await readDiaryBody(file, key) ?? "";
-      const ref = blocksOf(content).find(({ block }) => block.kind === "photo" && block.photo === id)?.raw.trim();
-      const target = ref && attachmentRef(ref);
-      if (!target) throw new Error("PHOTO_NOT_FOUND");
-      const resolved = await this.options.resolvePhoto(root, target.wiki ? target.ref : decodeURIComponent(target.ref), file);
-      if (!resolved) throw new Error("PHOTO_NOT_FOUND");
-      const asset = this.check(root, resolved);
-      if (fs.statSync(asset).size > SYNC_PHOTO_LIMIT + 64) throw new Error("PHOTO_TOO_LARGE");
-      return readEncryptedFile(asset, key);
-    });
+      for (const ref of new Set(blocksOf(content).flatMap(row => row.refs))) {
+        const asset = await this.photo(root, file, ref);
+        if (asset.file === null || asset.id !== id) continue;
+        if (asset.size > this.options.photoLimit + 64) throw new Error("PHOTO_TOO_LARGE");
+        const bytes = await readEncryptedFile(asset.file, key);
+        if (bytes.length > this.options.photoLimit) throw new Error("PHOTO_TOO_LARGE");
+        if (asset.version !== versionOf(asset.file, await fs.promises.lstat(asset.file, { bigint: true }))) {
+          throw new Error("PHOTO_NOT_FOUND");
+        }
+        return bytes;
+      }
+      throw new Error("PHOTO_NOT_FOUND");
+    }, { touch: false });
   }
 
-  async save(date: string, vault: unknown, revision: unknown, entries: unknown) {
+  async save(date: string, vault: unknown, revision: unknown, entries: unknown, appendOnly = false) {
     if (!(revision === null || typeof revision === "string" && photoId.test(revision))
       || !(vault === null || typeof vault === "string" && photoId.test(vault))
       || !Array.isArray(entries) || entries.length > 1000) throw new Error("BAD_DIARY");
@@ -192,23 +260,41 @@ export class DiarySync {
     const file = this.file(root, date);
     return serializeDiaryWrite(file, () => withVaultKey(root, async (key) => {
       const body = await readDiaryBody(file, key);
-      const current = snapshot(date, root, body);
+      const currentRevision = diaryRevision(body);
+      const current = async (conflict: boolean) => ({
+        conflict, diary: await this.snapshot(date, root, file, body),
+      });
       const receipt = this.check(root, path.join(root, ".vault-meta", "mobile-sync", date + ".pvd"));
-      const request = digest(JSON.stringify({ vault, revision, entries }));
+      const request = digest(JSON.stringify({ vault, revision, entries, appendOnly }));
       const previous = await readDiaryBody(receipt, key);
-      if (previous === request + ":" + current.revision) return { conflict: false, diary: current };
-      if ((vault !== null && vault !== current.vault)
-        || (revision !== current.revision && !(revision === null && body === ""))) {
-        return { conflict: true, diary: current };
+      if (previous === request + ":" + currentRevision) return current(false);
+      if ((vault !== null && vault !== digest(pathKey(root)))
+        || (revision !== currentRevision && !(revision === null && body === ""))) {
+        return current(true);
       }
       const originals = blocksOf(body ?? "");
       const referenced = new Set<number>();
       const segments: Array<{ text: string; source?: number }> = [];
-      for (const input of entries as MobileDiaryBlock[]) {
+      const existingText = new Set(appendOnly
+        ? originals.flatMap(({ block }) => block.kind === "text" ? [block.text] : [])
+        : []);
+      for (const entry of entries as MobileDiaryBlock[]) {
+        let input = entry;
         if (!input || typeof input !== "object") throw new Error("BAD_DIARY");
+        if (input.source !== undefined && !Number.isSafeInteger(input.source)) throw new Error("BAD_DIARY");
+        if (appendOnly) {
+          // Source indices refer to the pre-conflict document. Only append
+          // phone text and newly picked photos, preserving the full PC source.
+          if (input.kind === "rich" || input.kind === "photo" && input.source !== undefined) continue;
+          if (input.kind === "text" && typeof input.text === "string") {
+            if (!input.text.trim() || existingText.has(input.text)) continue;
+            input = { kind: "text", text: input.text };
+          }
+        }
         const source = input.source === undefined ? undefined : originals[input.source];
         if (input.source !== undefined) {
-          if (!source || source.block.kind !== input.kind || referenced.has(input.source)) throw new Error("BAD_DIARY");
+          if (referenced.has(input.source)) throw new Error("BAD_DIARY");
+          if (!source || source.block.kind !== input.kind) return current(true);
           referenced.add(input.source);
         }
         if (input.kind === "rich" || input.kind === "photo" && source) {
@@ -232,8 +318,8 @@ export class DiarySync {
           throw new Error("BAD_DIARY");
         }
       }
-      if (originals.some(({ block }, index) => block.kind === "rich" && !referenced.has(index))) {
-        throw new Error("BAD_DIARY");
+      if (!appendOnly && originals.some(({ block }, index) => block.kind === "rich" && !referenced.has(index))) {
+        return current(true);
       }
       const next = segments.reduce((doc, { text: segment, source }, index) => {
         const previousSource = segments[index - 1]?.source;
@@ -243,13 +329,13 @@ export class DiarySync {
         const trailing = doc.match(/(?:\r?\n)*$/)?.[0].replace(/\r/g, "").length ?? 0;
         const leading = segment.match(/^(?:\r?\n)*/)?.[0].replace(/\r/g, "").length ?? 0;
         return doc + "\n".repeat(Math.max(0, 2 - trailing - leading)) + segment;
-      }, "");
+      }, appendOnly ? body ?? "" : "");
       if (next !== (body ?? "")) {
         await writeEncryptedFile(receipt, key, request + ":" + diaryRevision(next));
         await writeEncryptedFile(file, key, next);
         this.options.changed(root);
       }
-      return { conflict: false, diary: snapshot(date, root, next === "" && body === null ? null : next) };
+      return { conflict: false, diary: await this.snapshot(date, root, file, next === "" && body === null ? null : next) };
     }));
   }
 }

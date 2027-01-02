@@ -44,7 +44,7 @@ import { PendingContent } from "../TideLoader";
 import { useMultiSelect } from "../../lib/useMultiSelect";
 import { useSortPreference } from "../../lib/librarySort";
 import { useSettings } from "../../lib/settings";
-import PdfGridView, { type PdfSection } from "../pdf/PdfGridView";
+import PdfGridView, { PDF_GRID_GAP, type PdfSection } from "../pdf/PdfGridView";
 import { Skeleton } from "../Skeleton";
 import Spinner from "../Spinner";
 import PdfIssuePlaceholder from "../pdf/PdfIssuePlaceholder";
@@ -106,7 +106,7 @@ export default function PdfLibraryContent({
   const preference = useLayoutPreference(`pdf:layout:${pdf.repoPath}:${current ?? ""}`, true);
   const { mode, display } = preference;
   const [width, setWidth] = useState(0);
-  const columns = mode === "list" ? 1 : columnCount(width, mode, false, display.scale);
+  const columns = mode === "list" ? 1 : columnCount(width, display.scale, PDF_GRID_GAP);
   usePageScroll(gridScrollRef, !cols.loaded || !pdf.repoExists || catalogLoading ? null
     : JSON.stringify(["pdf", pdf.repoPath, current, search]));
   const entries = useMemo(() => new Map(rows.map(row => [relKey(row.relative), row])), [rows]);
@@ -416,7 +416,7 @@ export default function PdfLibraryContent({
         />
       </div>
 
-      {!pdfSelection.active && total > 0 && <LibraryScale width={width} mode={mode}
+      {!pdfSelection.active && total > 0 && <LibraryScale width={width} mode={mode} gridGap={PDF_GRID_GAP}
         display={display} commit={scale => preference.change({ scale })} />}
       <BatchActionBar
         active={!switching && pdfSelection.active} selectedCount={pdfSelection.count}

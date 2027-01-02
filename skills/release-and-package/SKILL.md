@@ -32,9 +32,9 @@ user-invocable: true
    ```
    内部：`verify` → `vite build` → `electron-builder`（NSIS）。
 5. **产物检查**：
-   - Windows 默认每次隔离打包并校验 SHA-512。确认 `release/` 下有 `Island-Setup-<version>.exe`、`.blockmap`、`latest.yml`；
+   - Windows 默认每次隔离打包并校验 SHA-512。确认 `installers/` 下有 `Island-Setup-<version>.exe`、`.blockmap`、`latest.yml`；
    - `latest.yml` 的 `version`、`files[].url` 与实际文件名一致（历史上出现过不一致）；
-   - 不要提交 `release/`（已 gitignore）。
+   - 不要提交 `installers/`（已 gitignore）。
 6. **安装冒烟**：干净目录安装；启动后打开笔记库、笔记、PDF、白板、养成 / 日记、设置，确认无白屏/报错。
 7. **提交**：
    ```bash
@@ -51,13 +51,13 @@ user-invocable: true
 
 - 文档/脚本改动：`Add ...` / `Update ...`。
 - 修复：`Fix ...`；打磨：`Polish ...`。
-- 不要把无关生成物、`debug.log`、`release/`、`node_modules` 加进提交。
+- 不要把无关生成物、`debug.log`、`installers/`、`node_modules` 加进提交。
 - 默认不要自动 push；用户明确要求再推。
 
 ## 回滚
 
 - 代码：`git revert <commit>` 或回退到上一个 release commit。
-- 安装包：`release/` 保留历史版本，可重新分发旧包。
+- 安装包：`installers/` 保留历史版本，可重新分发旧包。
 - 数据库迁移是向前兼容的手写 SQL；回滚代码前备份 `app.db`（含 `-wal`/`-shm`）。
 
 ## 常见失败

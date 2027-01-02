@@ -17,6 +17,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -27,7 +28,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -35,8 +39,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONException
@@ -51,28 +57,36 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val appearance = getSharedPreferences("appearance", MODE_PRIVATE)
         val themeModeKey = "theme_mode"
+        val themeKey = "theme_id"
+        var palette by mutableStateOf(islandPalette(appearance.getString(themeKey, null)))
         val savedMode = appearance.getString(themeModeKey, null)
         var themeMode by mutableStateOf(
             ThemeMode.entries.firstOrNull { it.name == savedMode } ?: ThemeMode.SYSTEM
         )
         enableEdgeToEdge()
         val systemNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        applySystemBarTheme(themeMode.isDark(systemNightMode == Configuration.UI_MODE_NIGHT_YES))
+        applySystemBarTheme(palette, themeMode.isDark(systemNightMode == Configuration.UI_MODE_NIGHT_YES))
         setContent {
             val dark = themeMode.isDark(isSystemInDarkTheme())
-            LaunchedEffect(dark) { applySystemBarTheme(dark) }
-            IslandTheme(dark) {
-                IslandRoute(model, themeMode) { selected ->
-                    themeMode = selected
-                    appearance.edit().putString(themeModeKey, selected.name).apply()
-                }
+            LaunchedEffect(palette, dark) { applySystemBarTheme(palette, dark) }
+            IslandTheme(dark, palette) {
+                IslandRoute(model, themeMode, palette.id,
+                    onThemeModeChange = { selected ->
+                        themeMode = selected
+                        appearance.edit().putString(themeModeKey, selected.name).apply()
+                    },
+                    onThemeChange = { id ->
+                        palette = islandPalette(id)
+                        appearance.edit().putString(themeKey, palette.id).apply()
+                    }
+                )
             }
         }
     }
 
     @Suppress("DEPRECATION")
-    private fun applySystemBarTheme(dark: Boolean) {
-        val navigationColor = islandColors(dark).surfaceContainerLowest.toArgb()
+    private fun applySystemBarTheme(palette: IslandPalette, dark: Boolean) {
+        val navigationColor = palette.ink(dark).surface.toArgb()
         window.setBackgroundDrawable(ColorDrawable(navigationColor))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
@@ -86,11 +100,6 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark
         }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        model.sync()
     }
 }
 
@@ -128,13 +137,15 @@ class CompanionModel(application: Application) : AndroidViewModel(application) {
     fun reportFailure() { failure = true }
 
     fun clearPairing() {
-        if (pairing != PairingStatus.WORKING) pairing = PairingStatus.IDLE
+        if (pairing == PairingStatus.WORKING) return
+        pairing = PairingStatus.IDLE
     }
 
     fun pair(invitation: String) {
         if (pairing == PairingStatus.WORKING) return
         pairing = PairingStatus.WORKING
-        viewModelScope.launch {
+        // Let the previous peer's queued edits reach Room before checking for unsent data.
+        changes.trySend {
             try {
                 island.pair(invitation.trim())
                 pairing = PairingStatus.COMPLETE
@@ -143,6 +154,7 @@ class CompanionModel(application: Application) : AndroidViewModel(application) {
                 throw cancelled
             } catch (error: Exception) {
                 pairing = when (error) {
+                    is PendingChangesException -> PairingStatus.PENDING_CHANGES
                     is JSONException, is IllegalArgumentException -> PairingStatus.INVALID
                     is SSLException -> PairingStatus.TLS
                     is SocketTimeoutException -> PairingStatus.TIMEOUT
@@ -175,12 +187,19 @@ class CompanionModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    fun refreshIfIdle() {
+        if (pairing != PairingStatus.WORKING && syncJob?.isActive != true &&
+            island.status.value != SyncStatus.WORKING && island.status.value != SyncStatus.UNPAIRED
+        ) sync()
+    }
 }
 
 enum class PairingStatus(@param:StringRes val message: Int? = null) {
     IDLE,
     WORKING(R.string.pair_working),
     COMPLETE(R.string.pair_complete),
+    PENDING_CHANGES(R.string.pair_changes_pending),
     INVALID(R.string.pair_invalid),
     EXPIRED(R.string.pair_expired),
     NETWORK(R.string.pair_network),
@@ -192,38 +211,77 @@ enum class PairingStatus(@param:StringRes val message: Int? = null) {
 }
 
 @Composable
-private fun IslandRoute(model: CompanionModel, themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
+private fun IslandRoute(
+    model: CompanionModel, themeMode: ThemeMode, themeId: String,
+    onThemeModeChange: (ThemeMode) -> Unit, onThemeChange: (String) -> Unit
+) {
     val local by model.local.collectAsStateWithLifecycle()
     val sync by model.island.status.collectAsStateWithLifecycle()
+    val progress by model.island.progress.collectAsStateWithLifecycle()
+    val stage by model.island.stage.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val currentLocal by rememberUpdatedState(local)
+    var day by remember { mutableStateOf(local.today()) }
+    LaunchedEffect(lifecycle, local.loaded, local.tasks?.optionalString("timeZone")) {
+        if (!local.loaded) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                val now = currentLocal.now()
+                day = now.toLocalDate().toString()
+                if (currentLocal.desktop != null) model.refreshIfIdle()
+                val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+                delay((midnight.toInstant().toEpochMilli() - System.currentTimeMillis()).coerceIn(1L, 60_000L))
+            }
+        }
+    }
+    val rows = remember(local.taskRows, day) {
+        local.taskRows.map { row -> if (row.completed) row else row.copy(group = row.activeGroup(day)) }
+    }
+    val noLink = stringResource(R.string.task_no_link)
+    val conflicts = remember(local.taskConflicts, noLink) {
+        local.taskConflicts.mapValues { (_, conflict) -> taskConflictLabel(conflict, noLink) }
+    }
+    val options = remember(local.growth, day) { TaskOptions.from(local.growth, day) }
+    val earlier = local.drafts.firstOrNull { it.date != day && it.dirty && !it.pending }
 
     IslandScreen(
         state = IslandUiState(
-            today = local.today(),
+            today = day,
             loaded = local.loaded,
             desktopAddress = local.desktop?.address,
-            taskEditing = local.tasks?.optBoolean("taskEditing"),
-            taskScheduling = local.tasks?.optBoolean("taskScheduling"),
-            taskRows = local.taskRows,
-            taskConflicts = local.taskConflicts.mapValues { (_, conflict) -> taskConflictLabel(conflict) },
+            tasksLoaded = local.tasks != null,
+            taskOptions = options,
+            taskRows = rows,
+            taskConflicts = conflicts,
             pendingTaskDeletes = local.pendingTaskDeletes,
-            drafts = local.drafts,
+            diary = local.drafts.firstOrNull { it.date == day },
+            earlierDraft = earlier?.date,
+            earlierConflict = earlier?.remote != null,
+            lastSyncedAt = local.lastSyncedAt,
+            pendingCount = local.pendingCount,
+            progress = progress,
+            stage = stage,
             sync = sync,
             pairing = model.pairing,
             themeMode = themeMode,
+            themeId = themeId,
             operationFailed = model.failure
         ),
         actions = IslandActions(
             setThemeMode = onThemeModeChange,
+            setThemeId = onThemeChange,
             sync = model::sync,
-            pair = model::pair,
+            pair = { model.pair(it) },
             clearPairing = model::clearPairing,
             updateAddress = { address -> model.change { updateAddress(address); model.sync() } },
-            addTask = { title, scheduledDate -> model.change { addTask(title, scheduledDate); model.sync() } },
-            changeTask = { task, action, title -> model.change { changeTask(task, action, title); model.sync() } },
-            acknowledgeTaskConflict = { id -> model.change { clearTaskConflict(id) } },
+            addTask = { input -> model.change { addTask(input); model.sync() } },
+            editTask = { task, input -> model.change { editTask(task, input); model.sync() } },
+            changeTask = { task, action -> model.change { changeTask(task, action); model.sync() } },
+            acknowledgeTaskConflict = { id -> model.change { clearTaskConflict(id); model.sync() } },
+            submitEarlierDraft = { date, append -> model.change { submitEarlierDraft(date, append); model.sync() } },
             persistDiary = { draft, editing -> model.change { persist(draft, editing); if (!editing) model.sync() } },
-            resolveDiary = { draft, action -> model.change { resolve(draft, action); if (action == Resolution.MERGE) model.sync() } },
+            resolveDiary = { draft, action -> model.change { resolve(draft, action); model.sync() } },
             dismissFailure = model::clearFailure
         ),
         scanner = { onInvitation ->
@@ -237,6 +295,7 @@ private fun IslandRoute(model: CompanionModel, themeMode: ThemeMode, onThemeMode
             launch
         },
         photoPicker = { onPhoto ->
+            val deliverPhoto by rememberUpdatedState(onPhoto)
             val scope = rememberCoroutineScope()
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
                 if (uri != null) scope.launch {
@@ -248,7 +307,7 @@ private fun IslandRoute(model: CompanionModel, themeMode: ThemeMode, onThemeMode
                         model.reportFailure()
                         return@launch
                     }
-                    onPhoto(photo)
+                    deliverPhoto(photo)
                 }
             }
             val launch: () -> Unit = {
@@ -256,16 +315,24 @@ private fun IslandRoute(model: CompanionModel, themeMode: ThemeMode, onThemeMode
             }
             launch
         },
-        photo = { id -> Photo(id, model) }
+        photo = { id, modifier -> Photo(id, model.island.store, retryAt = local.cacheRevision, modifier = modifier) },
+        growth = { GrowthScreen(local, model.island.store) },
+        peer = local.desktop?.token
     )
 }
 
 @Composable
-private fun Photo(id: String, model: CompanionModel) {
-    val photo by produceState<android.graphics.Bitmap?>(null, id) {
-        value = withContext(Dispatchers.IO) {
+internal fun Photo(
+    id: String, store: PrivateStore, description: String = stringResource(R.string.photo), retryAt: String? = null,
+    modifier: Modifier = Modifier
+) {
+    var photo by remember(id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var missing by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id, retryAt) {
+        if (photo != null) return@LaunchedEffect
+        photo = withContext(Dispatchers.IO) {
             runCatching {
-                val bytes = model.island.store.readPhoto(id)
+                val bytes = store.readPhoto(id)
                 val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
                 options.inSampleSize = (maxOf(options.outWidth, options.outHeight) / 720).coerceAtLeast(1)
@@ -273,7 +340,12 @@ private fun Photo(id: String, model: CompanionModel) {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
             }.getOrNull()
         }
+        missing = photo == null
     }
-    photo?.let { Image(it.asImageBitmap(), stringResource(R.string.photo), Modifier.fillMaxWidth().heightIn(max = 260.dp)) }
-        ?: Text(stringResource(R.string.photo))
+    val bitmap = photo
+    when {
+        bitmap != null -> Image(bitmap.asImageBitmap(), description, modifier.fillMaxWidth().heightIn(max = 260.dp))
+        missing -> Text(stringResource(R.string.image_unavailable))
+        else -> LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
 }

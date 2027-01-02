@@ -45,7 +45,7 @@ interface PersistedWorkspace {
   split?: unknown;
   splitRatio?: number;
   library?: unknown;
-  growthView?: GrowthViewKey | "capabilities" | "chronicle";
+  growthView?: GrowthViewKey;
   seasonUid?: string | null;
   filters?: Partial<ViewFilters>;
 }
@@ -184,8 +184,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const raw = rawWorkspace ?? JSON.stringify({ version: 3, tabs: [] });
       const parsed: PersistedWorkspace = JSON.parse(raw);
       if (parsed?.version !== 3 || !Array.isArray(parsed.tabs)) throw Error("INVALID_WORKSPACE");
-      // Both former views now lead to the season board.
-      const growthView = parsed.growthView === "capabilities" || parsed.growthView === "chronicle"
+      // Retired views fall back to the season board without registering obsolete routes.
+      const growthView = typeof parsed.growthView === "string"
+        && !Object.prototype.hasOwnProperty.call(GROWTH_VIEW_META, parsed.growthView)
         ? "challenges" : parsed.growthView;
       writable.current = true;
       const saved = parsed.tabs;
@@ -243,8 +244,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           : restoredLibrary;
         return {
           ...prev,
-          ...(resume && restore && !linkedId && typeof growthView === "string"
-            && Object.prototype.hasOwnProperty.call(GROWTH_VIEW_META, growthView) ? {
+          ...(resume && restore && !linkedId && typeof growthView === "string" ? {
               growthView,
               seasonUid: growthView === "challenges" && typeof parsed.seasonUid === "string" ? parsed.seasonUid : null,
               filters: viewFilters(parsed.filters),

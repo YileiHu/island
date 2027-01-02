@@ -347,12 +347,16 @@ export async function lockAllVaults(): Promise<void> {
 export async function withVaultKey<T>(
   vaultPath: string,
   fn: (dek: Buffer) => Promise<T> | T,
+  { touch = true }: { touch?: boolean } = {},
 ): Promise<T> {
   const session = sessions.get(normalizeVaultPath(vaultPath));
   if (!session || !isUnlocked(vaultPath)) throw new Error("VAULT_LOCKED");
   session.ops += 1;
-  session.lastActive = Date.now();
-  armIdleTimer(vaultPath, session);
+  // Polling from a paired phone must not keep the desktop session open.
+  if (touch) {
+    session.lastActive = Date.now();
+    armIdleTimer(vaultPath, session);
+  }
   const dek = Buffer.from(session.dek);
   try {
     const result = await fn(dek);

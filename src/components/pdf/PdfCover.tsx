@@ -1,8 +1,9 @@
 import { pdfFailureReason } from "../../lib/pdfDocument";
 import { useDelayedLoading } from "../../lib/useTidePhase";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Skeleton } from "../Skeleton";
 import { LoadingFade } from "../TideLoader";
+import { SELECTED_COVER_CLASSES } from "../SelectionCheck";
 import IssueFilePlaceholder from "../IssueFilePlaceholder";
 import type { DataIssueReason } from "../../shared/models";
 import { renderFirstPageJpeg } from "./pdfjs";
@@ -73,6 +74,8 @@ function requestCover(doc: PdfDocument): Promise<CoverOutcome> {
 interface Props {
   doc: PdfDocument;
   compact: boolean;
+  selected: boolean;
+  children?: ReactNode;
   onGenerated: (id: number, version: number, pageCount: number) => void;
 }
 
@@ -90,10 +93,10 @@ function initialStatus(doc: PdfDocument): Status {
   return "ready";
 }
 
-export default function PdfCover({ doc, compact, onGenerated }: Props) {
+export default function PdfCover({ doc, compact, selected, children, onGenerated }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [version, setVersion] = useState(doc.coverVersion);
-  const [painted, setPainted] = useState<string | null>(null);
+  const [painted, setPainted] = useState<{ src: string; ratio: number } | null>(null);
   const [status, setStatus] = useState<Status>(() => initialStatus(doc));
   const [reason, setReason] = useState<DataIssueReason>(() => rememberedFailure(doc)?.reason ?? "unreadable");
   const retriedRef = useRef(false);
@@ -145,20 +148,20 @@ export default function PdfCover({ doc, compact, onGenerated }: Props) {
   }, [needsCover, doc]);
 
   const src = status === "ready" && version > 0 ? pdfCoverUrl(doc.id, version) : null;
-  const pending = status !== "error" && (!src || painted !== src);
+  const pending = status !== "error" && (!src || painted?.src !== src);
   const showSkeleton = useDelayedLoading(pending);
-  return (
+  const face = (
     <div ref={hostRef} className={`${shelf.face} absolute inset-0 flex items-end justify-center overflow-hidden`}>
       <LoadingFade pending={pending} className="size-full items-[inherit]" contentClassName="flex size-full items-[inherit] justify-center"
         placeholder={showSkeleton ? <Skeleton shape="cover" className="absolute inset-0 rounded-none" /> : null}>
         {src ? (
           <img
             src={src}
-            onLoad={() => setPainted(src)}
+            onLoad={({ currentTarget: image }) => setPainted({ src, ratio: image.naturalWidth / image.naturalHeight })}
             alt=""
             loading="lazy"
             draggable={false}
-            className="max-h-full max-w-full rounded-chip shadow-md"
+            className={compact ? "max-h-full max-w-full rounded-chip shadow-md" : "size-full object-scale-down"}
             onError={() => {
               setPainted(null);
               if (retriedRef.current) {
@@ -175,6 +178,20 @@ export default function PdfCover({ doc, compact, onGenerated }: Props) {
           </div>
         ) : null}
       </LoadingFade>
+    </div>
+  );
+  if (compact) return face;
+
+  // Only the slot is 3:4. Fit the binding to the page inside it, keeping
+  // the bottom edge on the shelf as the image loads or the pane resizes.
+  const ratio = painted?.src === src ? painted.ratio : 3 / 4;
+  return (
+    <div className={shelf.slot}>
+      <div className={`${shelf.book} card-interactive relative rounded-control bg-[var(--content-card-bg)] ${selected ? SELECTED_COVER_CLASSES : ""}`}
+        style={{ aspectRatio: ratio, width: `min(100%, ${ratio * 100}cqh)` }}>
+        {face}
+        {children}
+      </div>
     </div>
   );
 }

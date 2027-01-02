@@ -217,25 +217,35 @@ async function mapWithConcurrency<T, R>(
   const results = new Array<R>(items.length);
   let next = 0;
   const workers = Math.min(Math.max(1, limit), items.length);
-  await Promise.all(Array.from({ length: workers }, async () => {
+  // Keep the surrounding key lease alive until every in-flight read ends.
+  const settled = await Promise.allSettled(Array.from({ length: workers }, async () => {
     while (true) {
       const index = next;
       next += 1;
       if (index >= items.length) return;
-      results[index] = await fn(items[index]);
+      try {
+        results[index] = await fn(items[index]);
+      } catch (error) {
+        next = items.length;
+        throw error;
+      }
     }
   }));
+  for (const result of settled) if (result.status === "rejected") throw result.reason;
   return results;
 }
 
-function listMarkdownFiles(dir: string, strict = false): string[] {
+function listMarkdownFiles(dir: string, mode: "best-effort" | "optional" = "best-effort"): string[] {
   try {
     checkDiaryFile(dir);
     return fs.readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith(".md"))
+      .filter((entry) => {
+        if (!entry.name.toLowerCase().endsWith(".md")) return false;
+        return entry.isFile();
+      })
       .map((entry) => path.join(dir, entry.name));
   } catch (error) {
-    if (strict && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (mode === "optional" && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return [];
   }
 }
@@ -315,7 +325,7 @@ export async function listDiaryRankDays(
 ): Promise<string[]> {
   assertDiaryPrivate(vaultPath);
   assertUnlocked(vaultPath);
-  const candidates = years.flatMap((year) => listMarkdownFiles(path.join(vaultPath, String(year)), true))
+  const candidates = years.flatMap((year) => listMarkdownFiles(path.join(vaultPath, String(year)), "optional"))
     .flatMap((file) => {
       const date = dateFromFileName(file);
       return date && eligible(date) ? [{ file, date }] : [];

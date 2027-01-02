@@ -7,7 +7,7 @@ import { closeDatabase, initDatabase, ROOT_SCHEMA } from "./database";
 import { DB_FILE } from "./userDataProfile";
 import { isPathInside, pathKey } from "./paths";
 
-const layout = [".island", "Notes", "Diary", "Whiteboards", "PDFs", "Growth/attachments/works", "Growth/attachments/seasons"];
+const layout = [".island", "Notes", "Diary", "Whiteboards", "PDFs", "Growth/attachments/works"];
 const manifest = ".island/manifest.json";
 const database = ".island/" + DB_FILE;
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;

@@ -1,8 +1,9 @@
 node_modules/
 dist/
 dist-electron/
-release/
-/release-build/
+installers/
+# 旧版隔离打包残留目录，新脚本改用系统临时目录，可手动删除
+/installers-build/
 /tmp/nsis-test/
 *.db
 *.log

@@ -21,6 +21,18 @@ export interface ChangelogEntry {
 // 新增版本前先读 docs/guides/verify-and-release.md 的「更新记录写作规范」。
 const changelog: ChangelogEntry[] = [
   {
+    version: "4.3.8",
+    date: "2027-01-01",
+    summary: [
+      "安卓端可以离线查看养成记录，也能修改任务日期、能力、挑战和备注",
+      "手机和电脑会在局域网内自动同步改动，点手机顶栏的同步图标可查看进度或重试",
+    ],
+    changes: [
+      "在电脑上解锁日记后，手机可同步今日日记。轻点照片可以放大查看，长按可以更换或移除。往期日记只在电脑上查看。",
+      "手机的「养成」页可以查看赛季积分、能力、挑战和作品图集。这些内容仍在电脑上编辑。",
+    ],
+  },
+  {
     version: "4.3.7",
     date: "2027-01-01",
     summary: [

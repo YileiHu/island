@@ -5,6 +5,21 @@ plugins {
     id("org.jetbrains.kotlin.kapt") version "2.2.0"
 }
 
+// Keep the desktop font binaries and their notices as the single source.
+val islandFonts = layout.buildDirectory.dir("generated/islandFonts")
+val prepareIslandFonts by tasks.registering(Sync::class) {
+    into(islandFonts)
+    from("../../src/assets/fonts") {
+        include("cinzel-variable.ttf", "source-han-serif-cn-semibold.otf")
+        rename { it.replace('-', '_') }
+        into("res/font")
+    }
+    from("../../public/licenses") {
+        include("Cinzel-OFL.txt", "SourceHanSerif-OFL.txt")
+        into("assets/licenses")
+    }
+}
+
 android {
     namespace = "com.island.companion"
     compileSdk = 36
@@ -14,23 +29,28 @@ android {
         applicationId = "com.island.companion"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "2.2.0"
+        versionCode = 9
+        versionName = "4.3.8"
     }
 
     buildFeatures { compose = true }
+    sourceSets.getByName("main") {
+        res.srcDir(islandFonts.map { it.dir("res") })
+        assets.srcDir(islandFonts.map { it.dir("assets") })
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
+tasks.named("preBuild") { dependsOn(prepareIslandFonts) }
+
 kotlin { jvmToolchain(17) }
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.06.01"))
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-core")
     debugImplementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.activity:activity-compose:1.10.1")

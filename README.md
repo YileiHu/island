@@ -56,7 +56,7 @@ Windows 用户拿到 `Island-Setup-<版本号>.exe` 后运行安装程序即可�
 
 ### Android 配套应用
 
-手机端可以同步任务和日记。在电脑的 **设置 → 同步与集成 → 安卓同步** 启用同步并显示二维码，再用手机端扫码配对。同步时，电脑上的 Island 需要保持运行，手机需要能通过网络访问电脑。电脑端日记锁定时，任务仍可同步，日记和照片会等到解锁后再上传。
+手机端可以同步任务和今日日记，往期日记只在电脑上查看。在电脑的 **设置 → 同步与集成 → 安卓同步** 启用同步并显示二维码，再用手机端扫码配对。同步时，电脑上的 Island 需要保持运行，手机需要能通过网络访问电脑。电脑端日记锁定时，任务仍可同步，日记和照片会等到解锁后再上传。
 
 构建、配对与连接排查见 [Android 配套应用说明](android/README.md)。
 
@@ -78,7 +78,7 @@ Island 在后台运行时也能使用「呼出主界面」快捷键。可自定�
 
 **在本机移动数据目录**。在「设置 → 数据管理」查看当前路径，点击「打开所在目录」定位文件夹。从托盘完全退出后，连同隐藏文件一起移动整个文件夹。再次启动时点击「重新定位」，选择移动后的文件夹。若原路径仍可用，应用会继续使用它。重新定位仅接受原数据集，正式版和开发版各自独立。
 
-**换机或重装系统前，请从托盘完全退出 Island，再复制整个数据目录，包含隐藏文件。** 本机正式版使用 `D:\MyDocuments\IslandData`。如果已搬迁，以 `%APPDATA%\island\data-root.json` 的 `root` 为准。
+**换机或重装系统前，请从托盘完全退出 Island，再复制整个数据目录，包含隐藏文件。** 本机正式版使用 `E:\Documents\IslandData`。如果已搬迁，以 `%APPDATA%\island\data-root.json` 的 `root` 为准。
 
 | 数据目录内的位置 | 保存的内容 |
 | --- | --- |
@@ -114,7 +114,7 @@ npm run electron:dev
 - Vite 会按需生成图标。正式版使用[绿叶海岛](assets/island-icon.png)，开发版使用[橙叶海岛](assets/island-dev-icon.png)。需要同时导出两套 PNG 和 Windows ICO 时，执行 `npm run generate-icons`。
 - `electron:dev` 同时启动 Vite 和 Electron。开发服务器固定使用端口 `5173`，若端口已占用，请先释放端口。
 
-开发版使用 `D:\MyDocuments\IslandData-Dev` 和独立的 `%APPDATA%\island-dev` 配置。请勿与正式版共用数据根。
+开发版使用 `E:\Assets\IslandDev\roots\IslandData-Dev` 和独立的 `%APPDATA%\island-dev` 配置。请勿与正式版共用数据根。
 
 ## 开发与打包
 
