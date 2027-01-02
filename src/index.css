@@ -600,14 +600,12 @@ body {
       &::before { background-color: color-mix(in srgb, var(--chrome-flat) 84%, rgb(var(--danger))); }
     }
 
-    .app-header nav button:is(:hover, :focus-visible),
-    .toolbar-band [data-history] button:enabled:is(:hover, :focus-visible) {
+    .app-header nav button:is(:hover, :focus-visible) {
       border-color: var(--accent);
       color: var(--accent-text);
       background-color: rgb(var(--c-elevated));
     }
-    .app-header nav button:active,
-    .toolbar-band [data-history] button:enabled:active {
+    .app-header nav button:active {
       border-color: var(--accent);
       color: var(--accent-text);
       background-color: color-mix(in srgb, var(--chrome-flat) 84%, var(--accent));
@@ -632,22 +630,25 @@ body {
       box-shadow: inset 0 1px 2px var(--contact), 0 1px var(--satin);
     }
     .toolbar-band [data-history] button {
+      /* Keep one smooth silhouette against the tray at fractional zoom. */
+      border-width: 0;
       border-radius: 50%;
-      border-color: color-mix(in srgb, var(--chrome-flat) 78%, rgb(var(--c-primary)));
-      /* Paint under the round border to avoid a hairline seam at fractional zoom. */
-      background:
-        radial-gradient(ellipse 84% 62% at 40% 0%, var(--satin), transparent),
-        linear-gradient(transparent 55%, rgb(var(--c-overlay) / calc(.12 * var(--grain)))),
-        color-mix(in srgb, var(--chrome-flat) 40%, rgb(var(--c-elevated)));
-      box-shadow: var(--paper-edge), 0 1px 1px var(--contact), var(--raised-shadow);
+      background: var(--paper-light), color-mix(in srgb, rgb(var(--c-elevated)) 84%, var(--chrome-flat));
+      box-shadow: inset 0 1px 1px var(--satin), var(--raised-shadow);
     }
     .toolbar-band [data-history] button:disabled {
-      border-color: var(--stroke-subtle);
-      background: var(--paper-light), var(--chrome-flat);
-      box-shadow: inset 0 1px 2px var(--diffuse), 0 1px 1px var(--satin);
+      background-color: var(--chrome-flat);
+      box-shadow: inset 0 1px 1px var(--satin);
+    }
+    .toolbar-band [data-history] button:enabled:is(:hover, :focus-visible) {
+      background-color: color-mix(in srgb, rgb(var(--c-elevated)) 84%, var(--accent));
+    }
+    .toolbar-band [data-history] button:enabled:active {
+      translate: none;
+      background-color: color-mix(in srgb, var(--chrome-flat) 80%, var(--accent));
+      box-shadow: inset 0 1px 2px var(--contact);
     }
     .toolbar-band [data-history] button:focus-visible { outline-offset: -2px; }
-    .toolbar-band [data-history] button:enabled:active { translate: none; }
     /* Only the paper is cut to a point. Keep the focus ring rectangular. */
     .toolbar-band [data-crumb] {
       position: relative;
@@ -1026,18 +1027,26 @@ button.theme-active:enabled:hover {
 .accent-ring {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
-/* The segmented control moves a single key behind the option labels. */
+/* Segmented controls and switches share a recessed slot and one raised key.
+   Keep both layers behind the labels and out of the hit area. */
 [data-sliding-thumb-track] {
   position: relative;
   isolation: isolate;
 }
+[data-sliding-thumb-track] > .field-inset,
 [data-sliding-thumb] {
   position: absolute;
+  border-radius: var(--radius-pill);
+  pointer-events: none;
+}
+[data-sliding-thumb-track] > .field-inset {
+  z-index: -2;
+}
+[data-sliding-thumb] {
   inset: 0 auto auto 0;
   z-index: -1;
   color: var(--accent-text);
   background-color: color-mix(in srgb, var(--raised-bg) 84%, var(--accent));
-  pointer-events: none;
 }
 [data-sliding-thumb-track]:has(> button:disabled[aria-pressed="true"]) > [data-sliding-thumb] {
   background-color: var(--raised-bg);
@@ -1064,43 +1073,51 @@ button.theme-active:enabled:hover {
   font-weight: 600;
   letter-spacing: 0.01em;
 }
+
+/* The switch has two fixed stops. The key overlaps the slot by 2px. */
+.switch-track[aria-checked="true"] > .field-inset {
+  background-color: color-mix(in srgb, var(--accent) 60%, var(--field-bg));
+  border-color: var(--accent-border);
+}
+.switch-track[aria-checked="false"] > .switch-thumb {
+  color: rgb(var(--c-muted));
+  background-color: var(--raised-bg);
+}
+.switch-track:enabled:is(:hover, :focus-visible) > .switch-thumb {
+  background-color: color-mix(in srgb, var(--raised-bg) 76%, var(--accent));
+}
+/* Keep the key visible on a light field even without decorative shadows. */
+.switch-thumb {
+  box-shadow: inset 0 0 0 1px var(--stroke-strong);
+}
+@media (forced-colors: active) {
+  .switch-thumb { border: 1px solid ButtonText; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .segmented-option::before {
     transition: background-color var(--dur-fast) var(--ease-out);
   }
-  [data-sliding-thumb][data-slide] {
-    /* Keep both edges on the rail, even across very different label widths. */
-    transition: transform var(--dur-base) var(--ease-in-out), width var(--dur-base) var(--ease-in-out), background-color var(--dur-fast) var(--ease-out);
-  }
+  /* Match the slide to the changing label width or the release of a press. */
+  [data-sliding-thumb][data-slide],
   .switch-thumb {
-    transition: transform var(--dur-base) var(--ease-spring), translate var(--dur-fast) var(--ease-out);
+    transition: transform var(--dur-base) var(--ease-in-out),
+      width var(--dur-base) var(--ease-in-out), translate var(--dur-base) var(--ease-in-out),
+      background-color var(--dur-fast) var(--ease-out);
   }
   .switch-track:enabled:active .switch-thumb {
     translate: 2px 0;
-    transition-duration: var(--dur-base), var(--dur-press);
+    transition-duration: var(--dur-press);
   }
-  .switch-track[data-on="true"]:enabled:active .switch-thumb {
+  .switch-track[aria-checked="true"]:enabled:active .switch-thumb {
     translate: -2px 0;
   }
-}
-
-/* Retain the track's 1px border and thumb travel at all decoration levels. */
-.switch-track {
-  border: 1px solid var(--inset-border);
-}
-.switch-track[data-on="true"] {
-  border-color: var(--accent);
-}
-.switch-thumb {
-  background-color: light-dark(rgb(var(--c-elevated)), rgb(var(--c-tint)));
 }
 
 /* Controls share a shallow edge, leaving the long shadows to objects on
    the desk. Keep the focus, invalid and pressed states free of relief. */
 @media (forced-colors: none) {
   @scope (html:not([data-decoration="off"])) {
-    :is(input, textarea).field-inset:where(:not(:focus, [aria-invalid="true"])),
-    .switch-track {
+    :is(input, textarea).field-inset:where(:not(:focus, [aria-invalid="true"])) {
       box-shadow: inset 0 1px 2px var(--stroke-subtle);
     }
     [data-button-variant="primary"]:enabled,
@@ -1113,10 +1130,6 @@ button.theme-active:enabled:hover {
     [data-button-variant="secondary"]:enabled:active,
     button.field-inset:where(:enabled:not(:focus, [aria-invalid="true"])):active {
       box-shadow: inset 0 1px 2px var(--stroke-default);
-    }
-    .switch-thumb {
-      background-image: linear-gradient(145deg, transparent 40%, rgb(var(--c-overlay) / .13));
-      box-shadow: var(--raised-shadow), inset 0 0 0 1px var(--stroke-subtle);
     }
     /* The raised key overlaps the edges of the recessed slot. */
     :where([data-sliding-thumb-track]) > .field-inset {

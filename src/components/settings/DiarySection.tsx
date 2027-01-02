@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FolderOpen, Lock, LockOpen, ShieldCheck } from "lucide-react";
+import { FolderOpen, Lock, LockOpen } from "lucide-react";
 import { useT } from "../../i18n";
 import { useDiaryVault } from "../../lib/diaryVault";
 import { useSettings } from "../../lib/settings";
@@ -8,7 +8,7 @@ import Badge from "../Badge";
 import Button from "../Button";
 import { SkeletonRows } from "../Skeleton";
 import VaultPrivacyModal, { type VaultPrivacyMode } from "../vault/VaultPrivacyModal";
-import { SectionHeader, SettingRow, Slider, TextField } from "./controls";
+import { SectionHeader, SettingAction, SettingRow, Slider, TextField } from "./controls";
 
 interface Props {
   onSaved: () => void;
@@ -83,10 +83,8 @@ export default function DiarySection({ onSaved }: Props) {
       {(encrypted || diary.notPrivate) && (
         <SettingRow anchor="password" label={t["private.diaryPassword"]}
           description={encrypted ? t["private.diaryPasswordChangeDesc"] : t["private.diaryPasswordDesc"]}>
-          <Button variant="soft" size="sm" onClick={() => openPrivacy(encrypted ? "changePassword" : "makePrivate")}>
-            {!encrypted && <ShieldCheck size={14} />}
-            {encrypted ? t["private.changePassword"] : t["private.makePrivate"]}
-          </Button>
+          <SettingAction label={encrypted ? t["private.changePassword"] : t["private.makePrivate"]}
+            onClick={() => openPrivacy(encrypted ? "changePassword" : "makePrivate")} />
         </SettingRow>
       )}
       {encrypted && (
@@ -97,9 +95,8 @@ export default function DiarySection({ onSaved }: Props) {
               ? t["private.recoveryUnknown"] : recovery ? t["private.enabled"] : t["private.disabled"]}</Badge>
           </span>}
           description={recovery === undefined ? t["private.unavailable"] : t["private.recoveryDesc"]}>
-          <Button variant="soft" size="sm" disabled={recovery === undefined} onClick={() => openPrivacy("enable")}>
-            {recovery ? t["private.regenerate"] : t["private.generate"]}
-          </Button>
+          <SettingAction label={recovery ? t["private.regenerate"] : t["private.generate"]}
+            disabled={recovery === undefined} onClick={() => openPrivacy("enable")} />
         </SettingRow>
       )}
       {encrypted && (

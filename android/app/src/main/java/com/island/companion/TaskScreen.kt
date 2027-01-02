@@ -1,11 +1,14 @@
 package com.island.companion
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -20,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -61,17 +63,24 @@ internal fun TaskScreen(state: IslandUiState, actions: IslandActions, syncAction
         ) {
             Icon(IslandIcons.CircleCheck, stringResource(R.string.show_completed_tasks), Modifier.size(20.dp))
         }
-        IconButton(onClick = { creating = true }) {
-            Icon(IslandIcons.Plus, stringResource(R.string.add_task),
-                Modifier.size(34.dp).background(colors.primaryContainer, MaterialTheme.shapes.small)
-                    .border(1.dp, LocalInk.current.primaryBorder, MaterialTheme.shapes.small).padding(6.dp),
-                tint = colors.primary)
+        OutlinedIconButton(
+            onClick = { creating = true },
+            modifier = Modifier.minimumInteractiveComponentSize().size(34.dp),
+            shape = MaterialTheme.shapes.small,
+            border = BorderStroke(1.dp, LocalInk.current.primaryBorder),
+            colors = IconButtonDefaults.outlinedIconButtonColors(
+                containerColor = colors.primaryContainer, contentColor = colors.primary
+            )
+        ) {
+            Icon(IslandIcons.Plus, stringResource(R.string.add_task), Modifier.size(22.dp))
         }
     }
     IslandFilterRow(TaskDisplayRange.entries, range, stringResource(R.string.task_display),
         { stringResource(it.label) }) { range = it }
     val list = key(range) { rememberLazyListState() }
-    LazyColumn(Modifier.fillMaxWidth().clipToBounds(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+    val animateRows = remember(visibleRows) { visibleRows.values.sumOf { it.size } <= 80 }
+    LazyColumn(Modifier.fillMaxWidth().clipToBounds().islandPageChange(range), state = list,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
         if (visibleRows.isEmpty()) {
             item {
                 IslandEmptyState(
@@ -115,12 +124,12 @@ internal fun TaskScreen(state: IslandUiState, actions: IslandActions, syncAction
             item(key = "group:$group") {
                 val color = if (group == "overdue") LocalInk.current.attention else colors.onSurface
                 CompositionLocalProvider(LocalContentColor provides color) {
-                    IslandSectionHeading(stringResource(label), rows.size)
+                    IslandSectionHeading(stringResource(label), rows.size, taskMotion(animateRows))
                 }
             }
             itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
                 var menu by remember { mutableStateOf(false) }
-                Box {
+                Box(taskMotion(animateRows)) {
                     Row(
                         modifier = Modifier.fillMaxWidth()
                             .clip(JoinedShape(index == 0, index == rows.lastIndex))
@@ -129,7 +138,7 @@ internal fun TaskScreen(state: IslandUiState, actions: IslandActions, syncAction
                                 onClickLabel = editLabel,
                                 onLongClickLabel = stringResource(R.string.task_actions),
                                 onClick = { editingKey = row.key }, onLongClick = { menu = true }
-                            ).padding(start = 2.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                            ).padding(start = 2.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TaskCheck(row.completed) { actions.changeTask(row, TaskAction.COMPLETE) }
@@ -200,12 +209,20 @@ internal fun TaskScreen(state: IslandUiState, actions: IslandActions, syncAction
     }
 }
 
+private fun LazyItemScope.taskMotion(enabled: Boolean) = if (!enabled) Modifier else Modifier.animateItem(
+    fadeInSpec = islandFeedback(), placementSpec = islandMovement(), fadeOutSpec = islandFeedback(pressed = true)
+)
+
 // Keep the small inked square independent of its finger-sized target.
 @Composable
 private fun TaskCheck(checked: Boolean, onToggle: () -> Unit) {
     val ink = LocalInk.current
     val label = stringResource(if (checked) R.string.reopen_task else R.string.complete_task)
     val shape = MaterialTheme.shapes.extraSmall
+    val fill by animateColorAsState(if (checked) ink.primaryMuted else ink.primaryMuted.copy(alpha = 0f),
+        islandFeedback(), label = "task fill")
+    val edge by animateColorAsState(if (checked) ink.primaryText else ink.muted,
+        islandFeedback(), label = "task edge")
     Box(
         Modifier.size(48.dp).clip(MaterialTheme.shapes.small)
             .toggleable(checked, role = Role.Checkbox) { onToggle() }
@@ -213,11 +230,10 @@ private fun TaskCheck(checked: Boolean, onToggle: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Box(
-            Modifier.size(20.dp).background(if (checked) ink.primaryMuted else Color.Transparent, shape)
-                .border(1.dp, if (checked) ink.primaryText else ink.muted, shape),
+            Modifier.size(20.dp).background(fill, shape).border(1.dp, edge, shape),
             contentAlignment = Alignment.Center
         ) {
-            if (checked) Icon(IslandIcons.Check, null, Modifier.size(15.dp), tint = ink.primaryText)
+            Icon(IslandIcons.Check, null, Modifier.size(15.dp).islandCheck(checked), tint = ink.primaryText)
         }
     }
 }
@@ -227,7 +243,7 @@ private fun TaskCheck(checked: Boolean, onToggle: () -> Unit) {
 private fun RowScope.TaskSummary(row: TaskRow, overdue: Boolean) {
     val ink = LocalInk.current
     val date = listOfNotNull(row.start, row.end).distinct().joinToString(" – ")
-    Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(row.title, color = if (row.completed) ink.tertiary else ink.primary,
             textDecoration = if (row.completed) TextDecoration.LineThrough else null,
             style = MaterialTheme.typography.bodyMedium)

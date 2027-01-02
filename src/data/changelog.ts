@@ -21,6 +21,14 @@ export interface ChangelogEntry {
 // 新增版本前先读 docs/guides/verify-and-release.md 的「更新记录写作规范」。
 const changelog: ChangelogEntry[] = [
   {
+    version: "4.3.9",
+    date: "2027-01-02",
+    summary: [
+      "电脑端的「安卓同步」把配对步骤放进了单独的弹窗，手机扫码或粘贴邀请就能连接",
+      "手机和电脑现在用同一套段位印章和养成配色",
+    ],
+  },
+  {
     version: "4.3.8",
     date: "2027-01-01",
     summary: [

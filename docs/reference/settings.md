@@ -5,7 +5,7 @@
 
 注册表在 `src/shared/settings.ts`：默认值、校验与编解码都从这里出发。新增设置项后重新运行 `npm run docs`。
 
-共 **64** 个注册项。
+共 **67** 个注册项。
 
 | 键 | 类型 | 默认值 | 范围 / 选项 | 设置界面 |
 |---|---|---|---|---|
@@ -43,6 +43,9 @@
 | `task_soon_days` | enum | "7" | 3 / 7 / 14 / 30 | `JournalSection.tsx` |
 | `browser_path` | string | "" | — | `ExternalSection.tsx` |
 | `mobile_sync_enabled` | boolean | false | — | `MobileSyncSection.tsx` |
+| `mobile_sync_address` | string | "" | — | `MobileSyncSection.tsx` |
+| `mobile_sync_same_subnet` | boolean | false | — | `MobileSyncSection.tsx` |
+| `mobile_sync_artwork` | enum | "all" | all / cover / none | `MobileSyncSection.tsx` |
 | `pdf_default_sort` | enum | "title" | title / added / modified / pages | `SearchSection.tsx` |
 | `pdf_default_zoom` | number | 50 | min 10 / max 200 / step 10 | `ReadingSection.tsx` |
 | `pdf_default_spread` | boolean | false | — | `ReadingSection.tsx` |

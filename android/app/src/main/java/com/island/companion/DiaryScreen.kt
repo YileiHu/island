@@ -3,8 +3,6 @@ package com.island.companion
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -15,14 +13,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -36,9 +31,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 
 private data class DiarySegment(val from: Int, val until: Int, val text: String = "", val media: DiaryBlock? = null)
 
@@ -79,9 +71,9 @@ private fun DiaryBookmark() {
 @Composable
 private fun DiaryDateBar(date: String, starred: Boolean) {
     val compact = LocalConfiguration.current.screenWidthDp < 360 || LocalDensity.current.fontScale >= 1.3f
-    Row(Modifier.fillMaxWidth().islandPaper().padding(horizontal = 20.dp)) {
+    Row(Modifier.fillMaxWidth().islandPaper().padding(horizontal = 16.dp)) {
         Row(
-            Modifier.weight(1f).heightIn(min = 52.dp).padding(vertical = 8.dp).semantics(mergeDescendants = true) { heading() },
+            Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 8.dp).semantics(mergeDescendants = true) { heading() },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(IslandIcons.CalendarDays, null, Modifier.size(18.dp), tint = LocalInk.current.accent2Text)
@@ -111,7 +103,7 @@ private fun DiaryPhoto(
                     onLongClickLabel = stringResource(R.string.photo_actions), onLongClick = { expanded = true }
                 ),
             contentAlignment = Alignment.Center
-        ) { photo(id, Modifier) }
+        ) { photo(id, Modifier.heightIn(max = 260.dp)) }
         IslandMenu(expanded, { expanded = false }) {
             IslandMenuItem(stringResource(R.string.view_photo), IslandIcons.Image) {
                 expanded = false
@@ -136,34 +128,7 @@ private fun DiaryPhoto(
         }) { Text(stringResource(R.string.remove_photo), color = LocalInk.current.danger) } },
         dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(android.R.string.cancel)) } }
     )
-    if (preview) Dialog(onDismissRequest = { preview = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        var scale by remember { mutableFloatStateOf(1f) }
-        var offset by remember { mutableStateOf(Offset.Zero) }
-        var bounds by remember { mutableStateOf(IntSize.Zero) }
-        val transform = rememberTransformableState { zoom, pan, _ ->
-            scale = (scale * zoom).coerceIn(1f, 4f)
-            val limit = (scale - 1f) / 2f
-            offset = Offset(
-                (offset.x + pan.x).coerceIn(-bounds.width * limit, bounds.width * limit),
-                (offset.y + pan.y).coerceIn(-bounds.height * limit, bounds.height * limit)
-            )
-        }
-        Surface(Modifier.fillMaxSize(), color = LocalInk.current.base) {
-            Box(Modifier.fillMaxSize().safeDrawingPadding().clipToBounds(), contentAlignment = Alignment.Center) {
-                photo(id, Modifier.fillMaxSize().onSizeChanged { bounds = it }.transformable(transform)
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = offset.x
-                        translationY = offset.y
-                    })
-                FilledTonalIconButton(onClick = { preview = false },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
-                    Icon(IslandIcons.X, stringResource(R.string.close_preview))
-                }
-            }
-        }
-    }
+    if (preview) IslandPhotoPreview(onDismiss = { preview = false }) { modifier -> photo(id, modifier) }
 }
 
 // A small rendering of IslandHorizon on the blank leaf. It never participates
@@ -236,7 +201,7 @@ internal fun ColumnScope.DiaryScreen(
         actions.persistDiary(captured, true)
     }
     val picker = photoPicker pick@{ picked ->
-        // Returning from the system picker can cross midnight or a sync refresh.
+        // Browsing photos can cross midnight or a sync refresh.
         if (pickingDate != date || activeDate != date || pickingRevision != draft.revision || pickingVault != draft.vault) {
             selectionChanged = true
             return@pick
@@ -289,7 +254,7 @@ internal fun ColumnScope.DiaryScreen(
     IslandHeader(stringResource(R.string.diary)) {
         syncAction()
         IconButton(onClick = { choosePhoto(selectedSection) }) {
-            Icon(IslandIcons.ImagePlus, contentDescription = stringResource(R.string.insert_photo))
+            Icon(IslandIcons.ImagePlus, stringResource(R.string.insert_photo), Modifier.size(20.dp))
         }
         IconButton(
             onClick = {
@@ -301,7 +266,7 @@ internal fun ColumnScope.DiaryScreen(
             enabled = draft.edited && !draft.pending && saved.remote == null,
             colors = IconButtonDefaults.iconButtonColors(contentColor = colors.primary)
         ) {
-            Icon(IslandIcons.Check, contentDescription = stringResource(R.string.diary_done))
+            Icon(IslandIcons.Check, stringResource(R.string.diary_done), Modifier.size(20.dp))
         }
     }
     DiaryDateBar(date, starred = saved.starred)
@@ -318,8 +283,8 @@ internal fun ColumnScope.DiaryScreen(
         Modifier.weight(1f).fillMaxWidth().islandPaper()
             .then(if (blank) Modifier.diaryHorizon(colors.primary, colors.tertiary) else Modifier),
         state = list,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
             saved.name?.takeIf { it.isNotBlank() && it != date }?.let { title ->

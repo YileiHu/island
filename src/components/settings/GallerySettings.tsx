@@ -11,7 +11,7 @@ import { useGalleryTask } from "../../lib/useGalleryTask";
 import Modal from "../Modal";
 import { SkeletonRows } from "../Skeleton";
 import { DirectoryActions } from "./StorageOverview";
-import { LocationRow, SettingRow } from "./controls";
+import { LocationRow, SettingAction, SettingRow } from "./controls";
 
 export function useGallerySettings(visible: boolean) {
   const { t } = useT();
@@ -80,7 +80,7 @@ export function useGallerySettings(visible: boolean) {
           </> : <>
             <DirectoryActions root={registration.root} offline />
             {disconnect}
-            <GalleryConnectionActions connection={connection} mode="offline" />
+            <GalleryConnectionActions connection={connection} mode="offline" actionButton={SettingAction} />
           </>}
         />
       ) : issue === "registration" ? (
@@ -90,7 +90,7 @@ export function useGallerySettings(visible: boolean) {
           label={t["storage.externalLibrary"]}
           badges={<Badge variant="outline">{t["gallery.disconnected"]}</Badge>}
           caption={issueText ? <span role="alert" className={issueColor}>{issueText}</span> : t["gallery.intro"]}
-          actions={<GalleryConnectionActions connection={connection} mode="new" />}
+          actions={<GalleryConnectionActions connection={connection} mode="new" actionButton={SettingAction} />}
         />
       )}
     </>}

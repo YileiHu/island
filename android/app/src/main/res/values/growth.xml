@@ -6,8 +6,13 @@
     <string name="growth_activity">Score history</string>
     <string name="growth_pair">Pair with your PC in Settings to see your seasons, capabilities, challenges and artifacts here.</string>
     <string name="growth_waiting">Sync with the latest version of Island on your PC to browse your growth records offline.</string>
-    <string name="growth_back">Back</string>
-    <string name="growth_missing">This record is no longer available. Go back to see the latest list.</string>
+    <string name="growth_back_list">Back to %1$s</string>
+    <string name="growth_back_to">Back to “%1$s”</string>
+    <string name="growth_parents">Belongs to</string>
+    <string name="growth_linked_to">Linked to %1$s</string>
+    <string name="growth_other_seasons">Other seasons</string>
+    <string name="growth_season_details">Season details</string>
+    <string name="growth_missing">This record is no longer available.</string>
     <string name="growth_related">Linked records</string>
     <string name="growth_passed">Passed</string>
     <string name="growth_failed">Failed</string>
@@ -26,6 +31,7 @@
     <string name="growth_unranked">No rank recorded</string>
     <string name="growth_stars">%1$s ★%2$d</string>
     <string name="growth_points">%1$d pts</string>
+    <string name="growth_first_star">First star · %1$d / %2$d pts</string>
     <string name="growth_evidence_count">Evidence %1$d</string>
     <string name="growth_target">Target %1$s</string>
     <string name="growth_current">Current season</string>

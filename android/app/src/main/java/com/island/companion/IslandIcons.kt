@@ -11,7 +11,8 @@ import androidx.compose.ui.unit.dp
 internal object IslandIcons {
     // Icon tints this opaque mask with LocalContentColor, including disabled/pressed states.
     private fun glyph(name: String, vararg paths: String): ImageVector {
-        val vector = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = name == "arrow-left")
+        val vector = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f,
+            autoMirror = name == "arrow-left" || name == "chevron-right")
         val mask = SolidColor(islandPalette(DEFAULT_THEME_ID).light.primary)
         for (path in paths) vector.addPath(
             pathData = PathParser().parsePathString(path).toNodes(), stroke = mask, strokeLineWidth = 1.85f,
@@ -45,4 +46,9 @@ internal object IslandIcons {
     val Trash2 by lazy { glyph("trash-2", "M10 11v6", "M14 11v6", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M3 6h18", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2") }
     val Image by lazy { glyph("image", "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z", "M7 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z", "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21") }
     val RotateCcw by lazy { glyph("rotate-ccw", "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5") }
+    val PanelLeft by lazy { glyph("panel-left", "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z", "M9 3v18") }
+    val Radar by lazy { glyph("radar", "M19.07 4.93A10 10 0 0 0 6.99 3.34", "M4 6h.01", "M2.29 9.62A10 10 0 1 0 21.31 8.35", "M16.24 7.76A6 6 0 1 0 8.23 16.67", "M12 18h.01", "M17.99 11.66A6 6 0 0 1 15.77 16.67", "M10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z", "m13.41 10.59 5.66-5.66") }
+    val Images by lazy { glyph("images", "m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16", "M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2", "M12 7a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z", "M10 2h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2Z") }
+    val Link by lazy { glyph("link", "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71", "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71") }
+    val ChevronRight by lazy { glyph("chevron-right", "m9 18 6-6-6-6") }
 }

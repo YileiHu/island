@@ -116,7 +116,7 @@
 
 ### 设置控件（`src/components/settings/controls.tsx`）
 
-导出：`FolderPathField`, `LocationRow`, `SectionHeader`, `Select`, `SettingBlock`, `SettingRow`, `Slider`, `TextField`, `Toggle`。设置页不要手写行布局，见 [recipes](../guides/recipes.md) 的「新增设置项」。
+导出：`FolderPathField`, `LocationRow`, `SectionHeader`, `Select`, `SettingAction`, `SettingBlock`, `SettingRow`, `Slider`, `TextField`, `Toggle`。设置页不要手写行布局，见 [recipes](../guides/recipes.md) 的「新增设置项」。
 
 ## Hook 与工具函数（`src/lib/`）
 

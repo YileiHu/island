@@ -163,6 +163,8 @@ export interface StartupAppearance {
   colors: Record<string, string>;
 }
 
+export type BrowserOpenResult = "system" | "custom" | "fallback" | "failed";
+
 // Capabilities behind the "close behavior / launch at login" settings. The
 // renderer uses it to disable unsupported rows and to explain that login items
 // are only written by packaged builds.
@@ -450,15 +452,21 @@ export type MobileTaskMutation = { operation: string; id: number } & (
   | { kind: "delete"; revision: string }
 );
 
+export type MobileSyncIssue = "taskConflict" | "diaryConflict" | "missingImage" | "tooLarge" | "requestFailed";
+
 export interface MobileSyncStatus {
   running: boolean;
   paired: boolean;
   failed: boolean;
-  addresses: string[];
+  addresses: { address: string; name: string }[];
   port: number;
+  /** Last authenticated sync handshake during this run, not a sync receipt. */
+  lastContact: { at: number; address: string; issues: MobileSyncIssue[] } | null;
+  acceptedInvitation: number | null;
 }
 
 export interface MobileSyncPairing {
+  id: number;
   qr: string;
   payload: string;
   expiresAt: number;

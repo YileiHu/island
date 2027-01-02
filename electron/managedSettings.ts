@@ -6,7 +6,7 @@ import { pathKey } from "./paths";
 import { atomicJson } from "./rootPaths";
 
 export const deviceKeys = new Set(["window_bounds", "browser_path", "auto_launch", "auto_launch_hidden",
-  "mobile_sync_device", "mobile_sync_enabled"]);
+  "mobile_sync_device", "mobile_sync_enabled", "mobile_sync_address", "mobile_sync_same_subnet", "mobile_sync_artwork"]);
 
 interface Library {
   id: string;

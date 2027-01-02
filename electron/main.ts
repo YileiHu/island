@@ -1,4 +1,4 @@
-import type { DiaryRecoveryMode } from "../src/shared/models";
+import type { BrowserOpenResult, DiaryRecoveryMode } from "../src/shared/models";
 import { list as catalogList, command as catalogCommand, inspect as catalogInspect, MAX_COMMAND_TARGETS } from "./library/operations";
 import type {DocumentAddress,ResolvedFileObject,CatalogCommand,CatalogQuery} from "../src/shared/models";
 import { DiaryAccess } from "./diaryAccess";
@@ -24,6 +24,7 @@ import { app, clipboard, safeStorage, BrowserWindow, ipcMain, dialog, shell, net
 import path from "path";
 import fs from "fs";
 import { pathToFileURL } from "node:url";
+import { isIPv4 } from "node:net";
 import { isPathInside, pathKey as normalizePathKey } from "./paths";
 import { PdfRepo } from "./pdfRepo";
 import { Readable } from "stream";
@@ -1362,7 +1363,8 @@ function diaryOwnsFile(root: string, file: string): boolean {
 
 const mobileSync = new MobileSyncServer({
   growth: new MobileGrowthSync(() => requireStorage().datasetId, syncGrowthSeasons,
-    file => attachments.media(file)),
+    file => attachments.media(file), () => readAppSetting("mobile_sync_artwork")),
+  sameSubnetOnly: () => readAppSetting("mobile_sync_same_subnet"),
   diary: new DiarySync({
     photoLimit: MAX_ATTACHMENT_BYTES,
     root: () => {
@@ -1523,6 +1525,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   });
   ipcMain.handle("mobile-sync:status", () => mobileSync.status());
   ipcMain.handle("mobile-sync:pair", (_e, address: string) => mobileSync.makePairing(address));
+  ipcMain.handle("mobile-sync:cancel-pair", (_e, id: number) => mobileSync.cancelPairing(id));
   ipcMain.handle("mobile-sync:revoke", () => mobileSync.revoke());
 
   // Vault notes
@@ -2229,12 +2232,26 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
   });
 
   // Open URL
-  ipcMain.handle("shell:open-url", (_e, url: string) => {
+  ipcMain.handle("shell:open-url", async (_e, url: string): Promise<BrowserOpenResult> => {
+    if (typeof url !== "string" || !/^(https?:|mailto:)/i.test(url)) return "failed";
     const browserPath = getSetting("browser_path");
-    if (browserPath && fs.existsSync(browserPath)) {
-      spawn(browserPath, [url], { detached: true, stdio: "ignore" }).unref();
-    } else {
-      shell.openExternal(url);
+    try {
+      if (browserPath && fs.existsSync(browserPath)) {
+        // spawn() can return a ChildProcess and only then report a launch failure.
+        await new Promise<void>((resolve, reject) => {
+          const browser = spawn(browserPath, [url], { detached: true, stdio: "ignore" });
+          browser.once("error", reject);
+          browser.once("spawn", () => {
+            browser.unref();
+            resolve();
+          });
+        });
+        return "custom";
+      }
+      await shell.openExternal(url);
+      return browserPath ? "fallback" : "system";
+    } catch {
+      return "failed";
     }
   });
 
@@ -2286,6 +2303,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
       requireStorage().resolve("Notes/"+value.replace(/\\/g,"/"));
     } else if ((key==="ui_lang" && !["zh","en"].includes(value)) ||
       (key==="browser_path" && value && !path.isAbsolute(value)) ||
+      (key==="mobile_sync_address" && value && !isIPv4(value)) ||
       (key.startsWith("last_") && value && !/^[a-f0-9-]{36}$/i.test(value))) throw Error("INVALID_SETTING_VALUE");
     if (key !== "vault_paths") setSetting(key,value);
     if (key === "mobile_sync_enabled") await mobileSync.enable(value === "true");
@@ -2919,7 +2937,7 @@ function registerIpcHandlers(meter: ReturnType<typeof storageMeter>): void {
     if (!mainWindow) return null;
     const result = await dialog.showOpenDialog(mainWindow, {
       properties: ["openFile"],
-      title: "Select Executable",
+      filters: process.platform === "win32" ? [{ name: "*.exe", extensions: ["exe"] }] : undefined,
     });
     return result.canceled ? null : result.filePaths[0];
   });

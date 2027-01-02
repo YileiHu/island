@@ -213,7 +213,7 @@ export default function ShortcutsSection() {
                   disabled={shortcuts[action] === DEFAULT_SHORTCUTS[action]}
                   onClick={() => update(action, DEFAULT_SHORTCUTS[action])}
                 >
-                  <RotateCcw size={12} />
+                  <RotateCcw size={15} />
                 </Button>
               </div>
             </SettingRow>

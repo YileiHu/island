@@ -219,8 +219,8 @@
 ## 设置控件（`src/components/settings/controls.tsx`）
 
 - `SectionHeader` 分区，`SettingRow` 左右、`SettingBlock` 上下。只读位置用 `LocationRow` 或共享 `LocationPath`，文件路径用 `FolderPathField`。
-- `Toggle`（可禁用）、`Select`、`TextField`、`Slider`；数字用 `NumberInput`。
-- 新设置见 [recipes](recipes.md)。
+- 行内文字用 `SettingAction`（`soft/xs`），含媒体库连接。标题工具 `ghost/icon-xs`，行内工具 `ghost/icon-sm`，危险入口 `ghost-danger/icon-sm`。弹窗用 `sm`。
+- `Toggle`（可禁用）、`Select`、`TextField`、`Slider` 和数字 `NumberInput`。新增见 [recipes](recipes.md)。
 
 ## 覆盖层
 
@@ -292,7 +292,7 @@
 
 ## 控件预览页
 
-从 Launcher 点 Showcase，或在开发服务打开 [预览](http://localhost:5173/showcase.html)。新增通用控件时同步 `src/dev/ControlShowcase.tsx` 的分类、检索名和样例。只用示例数据，不参与打包。[安卓端](../../android/README.md#外观与共享资源)的控件见 `IslandControls.kt`，纸面和导航见 `IslandDesk.kt`，用 `IslandPreviews.kt` 预览。
+从 Launcher 点 Showcase，或打开[开发预览](http://localhost:5173/showcase.html)。新增通用控件时同步 `src/dev/ControlShowcase.tsx` 的分类、检索名和样例。只用示例数据，不参与打包。[安卓端](../../android/README.md#外观与共享资源)共用 `IslandFieldFrame`、`IslandFilterRow` 和 `IslandSectionDrawer`。动效见 `IslandMotion.kt`，预览用 `IslandPreviews.kt`。
 
 ## 验证
 

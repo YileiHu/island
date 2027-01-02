@@ -1,7 +1,12 @@
 <resources>
+    <string-array name="changelog_4_3_9_summary">
+        <item>从养成侧栏可以直接打开各个栏目，按返回键逐层回到上一页</item>
+        <item>段位印章和养成配色与电脑版一致</item>
+    </string-array>
     <string name="changelog_title">更新记录</string>
     <string name="changelog_back">返回设置</string>
     <string name="changelog_search">搜索改动或版本号</string>
+    <string name="changelog_clear_search">清空搜索词</string>
     <string name="changelog_scope">按月份或里程碑筛选</string>
     <string name="changelog_all">全部记录</string>
     <string name="changelog_milestones">只看里程碑</string>
@@ -22,6 +27,10 @@
         <item>手机和电脑连上同一局域网后会自动同步。</item>
     </string-array>
     <string-array name="changelog_4_3_8_details">
+        <item>点「养成」或「更新记录」左上角的侧栏图标，可切换分区或筛选版本。</item>
+        <item>在养成详情里，返回可逐页回到之前的阅读位置。点右上角的侧栏图标可直接回到分区列表。</item>
+        <item>赛季印章与电脑版一致，点「积分明细」可查看各项得分。</item>
+        <item>任务抽屉贴底显示，高度随内容调整。选日期时可点「今天」，深色下日历和长按菜单的分隔线更清楚。</item>
         <item>在电脑上解锁日记后，手机可同步今日日记。往期日记、名称和星标在电脑上管理。</item>
         <item>轻点日记照片可放大查看，长按可更换或移除。</item>
         <item>选择挑战后会自动带出对应能力。两端改了同一项时，手机会提示核对。</item>

@@ -6,8 +6,13 @@
     <string name="growth_activity">积分明细</string>
     <string name="growth_pair">在「设置」中配对电脑后，就能在这里查看赛季、能力、挑战和作品。</string>
     <string name="growth_waiting">与最新版电脑版 Island 同步后，就能离线查看养成记录。</string>
-    <string name="growth_back">返回</string>
-    <string name="growth_missing">这条记录已移除，返回查看最新列表。</string>
+    <string name="growth_back_list">返回%1$s列表</string>
+    <string name="growth_back_to">返回「%1$s」</string>
+    <string name="growth_parents">归属</string>
+    <string name="growth_linked_to">关联了%1$s</string>
+    <string name="growth_other_seasons">其他赛季</string>
+    <string name="growth_season_details">赛季详情</string>
+    <string name="growth_missing">这条记录已移除。</string>
     <string name="growth_related">手动关联</string>
     <string name="growth_passed">已通过</string>
     <string name="growth_failed">未通过</string>
@@ -26,6 +31,7 @@
     <string name="growth_unranked">无段位记录</string>
     <string name="growth_stars">%1$s ★%2$d</string>
     <string name="growth_points">%1$d 分</string>
+    <string name="growth_first_star">首星进度 · %1$d / %2$d 分</string>
     <string name="growth_evidence_count">%1$d 条证据</string>
     <string name="growth_target">目标 %1$s</string>
     <string name="growth_current">本赛季</string>

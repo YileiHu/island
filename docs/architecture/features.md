@@ -166,6 +166,7 @@ GalleryGrid 每页最多 120 项。galleryLayout 计算网格、等高和列表�
 1. `SettingsProvider` 批量加载并解码。`set` 立即更新，写入成功派发 `settings-saved`，失败按键回滚并提示。语言 `ui_lang` 由 `useT` 存储并做首屏镜像。
 2. 各偏好页确认后只重置对应键。通用页另有全局重置。全局与通用恢复中文。全局保留白板卡片预设、文件、仓库登记、收藏集、日记凭据、设备配对及窗口位置。数据管理只有操作，无分区重置。
 3. [窗口与启动](main-process.md#托盘关闭行为与开机启动)区分开发与安装版。同步与集成仅影响本机。数据管理沿用 `vaults`，负责目录、空间分布、[媒体库](main-process.md#外置媒体库)、笔记库、PDF 重扫与维护。移出笔记库只取消登记，更换媒体库须先校验，断开需确认。
+   - [安卓同步](main-process.md#安卓同步)分别显示服务、配对、最近连接和请求异常。自动优先最近连接的本机 IP，手选失效须重选。进度和结果在手机查看。浏览器测试标明实际启动方式。
 4. 笔记与编辑含新建标题、排版、配色、斜杠菜单和阅读态任务勾选。PDF 仅在本次会话无文档记录时应用默认缩放和布局。媒体速度及结束行为在查看器打开时初始化，临时调整不回写。
 5. `DiarySection` 负责日记设密、解锁、改密与打开文件夹。桌面端任务分组与筛选共用近期天数，安卓同步保留七天口径。
 6. 附件统计与清理预览复用 AttachmentCleanupModal 和 attachmentGc。AttachmentService 统计笔记、白板、作品和 PDF 封面，排除日记。跨库、白板及养成记录中的文件名保护同名图片。仅列出距上次修改超过 5 分钟的候选笔记图片，重复内容不合并。用户确认后执行前重扫并比对文件身份和摘要，草稿或扫描异常阻止回收。
@@ -175,7 +176,7 @@ GalleryGrid 每页最多 120 项。galleryLayout 计算网格、等高和列表�
 - 新设置项先在 `src/shared/settings.ts` 的 `AppSettings` + `DEFAULT_SETTINGS` + `SETTING_META` 注册，再写 UI；范围/枚举/颜色校验只在该文件的 `decodeSetting` / `normalizeSetting`，UI 不要重复 clamp。
 - 日记根由主进程提供，通用设置不可写。
 - 存储是字符串；`json` 类型应提供规范化函数（`JSON_NORMALIZERS`，参考 `shortcuts`、`canvas_presets`），否则原样透传。
-- 设置页不手写行布局；视觉与控件约定见 [ui-kit](../guides/ui-kit.md)，逐项键值清单见 [settings](../reference/settings.md)。
+- 设置行和文字操作共用 [SettingRow 与 SettingAction](../guides/ui-kit.md)。见[设置清单](../reference/settings.md)。
 - 外观页的主题共用 `ThemeOptions`，背景装饰三档见[主题作者模型](../design/theme-authoring.md)。
 
 **常见改动点**

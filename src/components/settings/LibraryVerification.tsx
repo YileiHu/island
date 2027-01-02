@@ -14,7 +14,7 @@ import Modal from "../Modal";
 import SegmentedToggle from "../SegmentedToggle";
 import SelectButton from "../SelectButton";
 import { SkeletonRows } from "../Skeleton";
-import { SettingBlock, SettingRow } from "./controls";
+import { SettingAction, SettingBlock, SettingRow } from "./controls";
 import type { useGallerySettings } from "./GallerySettings";
 
 const kinds = ["note", "pdf", "canvas", "gallery"] as const;
@@ -95,14 +95,14 @@ export default function LibraryVerification({ gallery, vaultNames }: {
   return <>
     <div id="settings-integrity" className="scroll-mt-8">
       <SettingRow label={t["integrity.title"]} description={t["integrity.hint"]}>
-        <Button variant="soft" size="sm" onClick={() => {
+        <SettingAction label={t["integrity.choose"]} onClick={() => {
           const ongoing = kinds.find(active);
           if (ongoing) {
             setKind(ongoing);
             if (ongoing === "note") setVault(notes.find(item => busy(item.repoId))!.repoId);
           } else if (!notes.length && kind === "note") setKind("pdf");
           setOpen(true);
-        }}>{t["integrity.choose"]}</Button>
+        }} />
       </SettingRow>
     </div>
     <Modal open={open} onClose={close} title={t["integrity.title"]} icon={ShieldCheck} size="lg"

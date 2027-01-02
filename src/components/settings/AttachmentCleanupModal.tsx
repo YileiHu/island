@@ -121,14 +121,14 @@ export default function AttachmentCleanupModal({ open, vaults, onClose, onTrashe
             <Button variant="secondary" size="sm" disabled={busy} onClick={onClose}>
               {t["attachments.cancel"]}
             </Button>
-            {scan?.canTrash && <Button
-              variant="danger"
+            {scan?.canTrash && hasFiles && <Button
+              variant="primary"
               size="sm"
-              disabled={dirtyIds.size > 0 || !hasFiles || busy || phase !== "ready"}
+              disabled={dirtyIds.size > 0 || busy || phase !== "ready"}
               onClick={() => setConfirming(true)}
             >
               {busy && <Spinner size={14} />}
-              {t["attachments.gcConfirm"].replace("{count}", String(scan?.totalFiles ?? 0))}
+              {t["attachments.gcReview"].replace("{count}", String(scan.totalFiles))}
             </Button>}
           </>
         }
@@ -137,7 +137,7 @@ export default function AttachmentCleanupModal({ open, vaults, onClose, onTrashe
           {phase === "error" && (
             <div className="flex flex-col items-center gap-3 py-8">
               <p className="text-body text-danger">{t["attachments.gcScanFailed"]}</p>
-              <Button variant="secondary" size="sm" onClick={() => { void runScan(); }}>
+              <Button variant="primary" size="sm" onClick={() => { void runScan(); }}>
                 {t["attachments.gcRetry"]}
               </Button>
             </div>

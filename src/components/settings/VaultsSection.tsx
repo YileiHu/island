@@ -32,7 +32,7 @@ import { SkeletonRows } from "../Skeleton";
 import SortableList from "../SortableList";
 import { type VaultEntry } from "../../types";
 import { LocationPath } from "../LocationPath";
-import { SectionHeader, SettingRow } from "./controls";
+import { SectionHeader, SettingAction, SettingRow } from "./controls";
 import AttachmentCleanupModal from "./AttachmentCleanupModal";
 import type { AttachmentTrashResult } from "../../shared/models";
 
@@ -299,9 +299,9 @@ export default function VaultsSection({ onSaved, visible }: Props) {
           <p className="mb-1.5 text-caption text-tertiary">{t["storage.pathLabel"]}</p>
           <div className="flex items-center gap-2">
             <LocationPath value={renameTarget.path} className="min-w-0 flex-1 text-body text-secondary" />
-            <Button variant="ghost" size="icon-xs" onClick={() => void window.desktop.showItemInFolder(renameTarget.path)}
+            <Button variant="ghost" size="icon-sm" onClick={() => void window.desktop.showItemInFolder(renameTarget.path)}
               title={t["menu.showInExplorer"]} aria-label={t["menu.showInExplorer"]}>
-              <FolderOpen size={14} />
+              <FolderOpen size={15} />
             </Button>
           </div>
         </div>
@@ -311,7 +311,7 @@ export default function VaultsSection({ onSaved, visible }: Props) {
         <SectionHeader title={t["storage.maintenance"]} />
         <SettingRow anchor="attachments" label={t["storage.attachmentsTitle"]} description={meter.usage
           ? t["storage.attachmentSize"].replace("{size}", formatFileSize(meter.usage.attachmentBytes)) : t["root.cleanupHint"]}>
-          <Button variant="soft" size="sm" onClick={() => setCleanupOpen(true)}>{t["root.cleanup"]}</Button>
+          <SettingAction label={t["root.cleanup"]} onClick={() => setCleanupOpen(true)} />
         </SettingRow>
         {visible && <LibraryVerification vaultNames={registered} gallery={gallery} />}
       </div>

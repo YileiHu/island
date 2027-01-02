@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, CalendarDays, Check, Database, Keyboard, Palette, RotateCcw, Search, SlidersHorizontal, SquarePen, Wrench } from "lucide-react";
+import { BookOpen, CalendarDays, Check, Database, Keyboard, Palette, Search, SlidersHorizontal, SquarePen, Wrench } from "lucide-react";
 import { useT } from "../i18n";
 import { useToast } from "../lib/toast";
 import { useSettings } from "../lib/settings";
@@ -14,14 +14,13 @@ import {
   type SettingsCategory,
 } from "../lib/settingsNavigation";
 import { useToolbarContribution, type ToolbarContribution } from "./toolbar/ToolbarProvider";
-import Button from "./Button";
 import SelectButton from "./SelectButton";
 import IndexedPage from "./IndexedPage";
 import Breadcrumbs from "./Breadcrumbs";
 import NavItem from "./NavItem";
 import { SidebarSectionHeading } from "./Sidebar";
 import ConfirmDialog from "./ConfirmDialog";
-import { SettingRow } from "./settings/controls";
+import { SettingAction, SettingRow } from "./settings/controls";
 import SearchInput from "./SearchInput";
 import SearchResultRow from "./SearchResultRow";
 import { useSearchNavigation } from "../lib/useSearchNavigation";
@@ -264,14 +263,13 @@ export default function Settings({ toolbarScope, trailing, target, compact, visi
         {category === "shortcuts" && <ShortcutsSection />}
         {category === "reading" && <ReadingSection />}
         {category === "journal" && <JournalSection onSaved={flashSaved} />}
-        {category === "external" && <ExternalSection />}
+        {category === "external" && <ExternalSection visible={visible && !searching}
+          onDiarySettings={() => navigate({ category: "journal", anchor: "settings-diary" })} />}
 
         {category !== "vaults" && (
           <div className="mt-8">
             <SettingRow label={t["settings.resetPage"]} description={t["settings.resetPageDesc"]}>
-              <Button variant="soft" size="sm" onClick={() => setConfirmReset("page")}>
-                <RotateCcw size={14} />{t["settings.resetPage"]}
-              </Button>
+              <SettingAction label={t["settings.resetPage"]} onClick={() => setConfirmReset("page")} />
             </SettingRow>
           </div>
         )}
@@ -279,10 +277,7 @@ export default function Settings({ toolbarScope, trailing, target, compact, visi
         {category === "general" && (
           <div className="mt-8 border-t border-[color:var(--stroke-default)] pt-4">
             <SettingRow anchor="reset" label={t["settings.reset"]} description={t["settings.resetDesc"]}>
-              <Button variant="soft" size="sm" onClick={() => setConfirmReset("all")}>
-                <RotateCcw size={14} />
-                {t["settings.reset"]}
-              </Button>
+              <SettingAction label={t["settings.reset"]} onClick={() => setConfirmReset("all")} />
             </SettingRow>
           </div>
         )}

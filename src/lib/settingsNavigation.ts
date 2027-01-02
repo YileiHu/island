@@ -37,6 +37,7 @@ export const SHORTCUT_LABELS = {
 // One entry per destination. A section can also expose actions and aliases that
 // have no setting of their own. Only registered preferences participate in reset.
 export type SettingAnchor = SettingKey | "ui_lang" | "reset" | "root" | "gallery" | "usage" | "notes" | "pdf"
+  | "mobile-pair" | "mobile-diary"
   | "attachments" | "integrity" | "password" | "recovery" | `shortcut-${ShortcutAction}`;
 type Entry = [SettingAnchor, Label, ...Label[]];
 const rows: Record<SettingsCategory, Entry[]> = {
@@ -88,8 +89,13 @@ const rows: Record<SettingsCategory, Entry[]> = {
     ["attachments", "storage.attachmentsTitle", "root.cleanup"], ["integrity", "integrity.title"],
   ],
   external: [
-    ["mobile_sync_enabled", "settings.mobileSync", "settings.mobileSyncPair"],
-    ["browser_path", "settings.browserPath"],
+    ["mobile_sync_enabled", "settings.mobileSync", "settings.mobileSyncEnable", "settings.mobileSyncHelp", "settings.mobileSyncFirewall"],
+    ["mobile_sync_address", "settings.mobileSyncAddress", "settings.mobileSyncCopyAddress", "settings.mobileSyncAddressHint", "settings.mobileSyncMove"],
+    ["mobile-pair", "settings.mobileSyncPair", "settings.mobileSyncPhone", "settings.mobileSyncReplace", "settings.mobileSyncRevoke", "settings.mobileSyncScan"],
+    ["mobile_sync_same_subnet", "settings.mobileSyncSubnet", "settings.mobileSyncSubnetDesc"],
+    ["mobile_sync_artwork", "settings.mobileSyncArtwork", "settings.mobileSyncCovers", "settings.mobileSyncContent", "settings.mobileSyncNoImages"],
+    ["mobile-diary", "settings.mobileSyncDiary", "private.unlockTitle"],
+    ["browser_path", "settings.browserPath", "settings.browserTitle", "settings.browserDefault", "settings.browserTest"],
   ],
 };
 

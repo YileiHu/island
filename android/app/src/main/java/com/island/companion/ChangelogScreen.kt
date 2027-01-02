@@ -2,6 +2,11 @@ package com.island.companion
 
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -66,68 +71,91 @@ internal fun ChangelogScreen(onBack: () -> Unit) {
         scope = ""
     }
 
-    IslandHeader(stringResource(R.string.changelog_title)) {
-        IconButton(onClick = onBack) {
-            Icon(IslandIcons.X, contentDescription = stringResource(R.string.changelog_back))
-        }
-    }
-    IslandField(
-        value = query,
-        onValueChange = { query = it },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        label = { Text(stringResource(R.string.changelog_search)) },
-        leadingIcon = { Icon(IslandIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() })
-    )
-    IslandFilterRow(scopes, scope, stringResource(R.string.changelog_scope), { option ->
+    val title = stringResource(R.string.changelog_title)
+    val scopeLabel: @Composable (String) -> String = { option ->
         when (option) {
             "" -> stringResource(R.string.changelog_all)
             MILESTONES -> stringResource(R.string.changelog_milestones)
             else -> YearMonth.parse(option).format(monthFormat)
         }
-    }) {
-        focus.clearFocus()
-        scope = it
     }
-    val list = key(query, scope) { rememberLazyListState() }
-    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
-        item(key = "filters") {
-            if (matches.isNotEmpty() && (scope.isNotEmpty() || query.isNotBlank())) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(pluralStringResource(R.plurals.changelog_found, matches.size, matches.size),
-                        Modifier.weight(1f), color = LocalInk.current.tertiary, style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = clear) { Text(stringResource(R.string.changelog_clear)) }
-                }
-            } else Spacer(Modifier.height(8.dp))
-        }
-        if (matches.isEmpty()) item {
-            IslandEmptyState(IslandIcons.Search, stringResource(R.string.changelog_empty), Modifier.fillMaxWidth()) {
-                IslandButton(onClick = clear) { Text(stringResource(R.string.changelog_clear)) }
+    IslandSectionDrawer(
+        title = title,
+        groupLabel = stringResource(R.string.changelog_scope),
+        options = scopes, current = scope, onSelect = { scope = it }, label = scopeLabel,
+        icon = { option ->
+            when (option) {
+                "" -> IslandIcons.History
+                MILESTONES -> IslandIcons.Star
+                else -> IslandIcons.CalendarDays
             }
         }
-        itemsIndexed(matches, key = { _, release -> release.version }) { index, release ->
-            val open = release.version in expanded
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .clip(JoinedShape(index == 0, index == matches.lastIndex)).islandPaper().steps()) {
-                if (release.date != matches.getOrNull(index - 1)?.date) {
-                    Row(Modifier.fillMaxWidth().padding(start = 36.dp, end = 16.dp, top = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(release.date.format(dayFormat), Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = MaterialTheme.typography.titleLarge.fontFamily))
-                        IslandRule(Modifier.weight(1f))
+    ) { drawerButton ->
+        IslandHeader(title, subtitle = scopeLabel(scope), leading = drawerButton) {
+            IconButton(onClick = onBack) {
+                Icon(IslandIcons.X, stringResource(R.string.changelog_back), Modifier.size(20.dp))
+            }
+        }
+        IslandField(
+            value = query, onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            placeholder = stringResource(R.string.changelog_search), icon = IslandIcons.Search,
+            singleLine = true,
+            trailing = if (query.isEmpty()) null else {
+                {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(IslandIcons.X, stringResource(R.string.changelog_clear_search),
+                            Modifier.size(16.dp), tint = LocalInk.current.secondary)
                     }
                 }
-                ReleaseRow(release, release.version == releases.first().version, search, open) {
-                    focus.clearFocus()
-                    expanded = if (open) expanded - release.version else expanded + release.version
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() })
+        )
+        val list = key(query, scope) { rememberLazyListState() }
+        LazyColumn(Modifier.fillMaxSize().islandPageChange(scope), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
+            item(key = "filters") {
+                if (matches.isNotEmpty() && (scope.isNotEmpty() || query.isNotBlank())) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(pluralStringResource(R.plurals.changelog_found, matches.size, matches.size),
+                            Modifier.weight(1f), color = LocalInk.current.tertiary, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = clear) { Text(stringResource(R.string.changelog_clear)) }
+                    }
                 }
-                if (open) ReleaseDetails(release, search.keywords) {
-                    expanded = expanded - release.version
-                    // The filters occupy the first item. Return to this version after a long read.
-                    list.requestScrollToItem(index + 1)
+            }
+            if (matches.isEmpty()) item {
+                IslandEmptyState(IslandIcons.Search, stringResource(R.string.changelog_empty), Modifier.fillMaxWidth()) {
+                    IslandButton(onClick = clear) { Text(stringResource(R.string.changelog_clear)) }
+                }
+            }
+            itemsIndexed(matches, key = { _, release -> release.version }) { index, release ->
+                val open = release.version in expanded
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    .clip(JoinedShape(index == 0, index == matches.lastIndex)).islandPaper().steps()) {
+                    if (release.date != matches.getOrNull(index - 1)?.date) {
+                        Row(Modifier.fillMaxWidth().padding(start = 36.dp, end = 16.dp, top = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(release.date.format(dayFormat), Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = MaterialTheme.typography.titleLarge.fontFamily))
+                            IslandRule(Modifier.weight(1f))
+                        }
+                    }
+                    ReleaseRow(release, release.version == releases.first().version, search, open) {
+                        focus.clearFocus()
+                        expanded = if (open) expanded - release.version else expanded + release.version
+                    }
+                    AnimatedVisibility(
+                        visible = open,
+                        enter = expandVertically(islandMovement(), expandFrom = Alignment.Top) + fadeIn(islandFeedback()),
+                        exit = shrinkVertically(islandMovement(), shrinkTowards = Alignment.Top) + fadeOut(islandFeedback())
+                    ) {
+                        ReleaseDetails(release, search.keywords) {
+                            expanded = expanded - release.version
+                            // The filters occupy the first item. Return to this version after a long read.
+                            list.requestScrollToItem(index + 1)
+                        }
+                    }
                 }
             }
         }
@@ -173,8 +201,8 @@ private fun ReleaseRow(
         // Surface hits from folded details without changing the user's expansion choices.
         (release.summary + release.details).filter { line -> search.keywords.any { line.contains(it, ignoreCase = true) } }
     }
-    Column(Modifier.fillMaxWidth().then(action).padding(top = 8.dp, bottom = if (open) 8.dp else 16.dp, end = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().then(action).padding(top = 8.dp, bottom = if (open) 8.dp else 12.dp, end = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val shape = if (release.milestone) RectangleShape else CircleShape
             Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) {
@@ -194,7 +222,7 @@ private fun ReleaseRow(
                 }
             }
             if (expandable) Icon(IslandIcons.ChevronDown, contentDescription = null, tint = ink.tertiary,
-                modifier = Modifier.size(20.dp).rotate(if (open) 180f else 0f))
+                modifier = Modifier.size(20.dp).islandDisclosure(open))
         }
         for (line in lines) {
             Text(highlight(line, search.keywords), Modifier.padding(start = 36.dp),

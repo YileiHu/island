@@ -17,6 +17,11 @@ internal data class AndroidRelease(
 // Newest Android versionName first. Several APK builds may share one release.
 internal fun Resources.androidChangelog() = listOf(
     AndroidRelease(
+        version = "4.3.9",
+        date = LocalDate.parse("2027-01-02"),
+        summary = getStringArray(R.array.changelog_4_3_9_summary).toList()
+    ),
+    AndroidRelease(
         version = "4.3.8",
         date = LocalDate.parse("2027-01-01"),
         summary = getStringArray(R.array.changelog_4_3_8_summary).toList(),

@@ -36,8 +36,8 @@ function SegmentedTrack<T extends string>({
       className={`inline-grid grid-flow-col auto-cols-fr gap-x-0.5 p-[2px] ${className}`}
     >
       {/* Inset the slot 3px and the key 1px so it covers the slot even at the rounded ends. */}
-      <span aria-hidden className="field-inset pointer-events-none absolute inset-[3px] -z-[2] rounded-pill border" />
-      <span ref={thumbRef} data-sliding-thumb="" className="box-content -m-px rounded-pill p-px" aria-hidden hidden />
+      <span aria-hidden className="field-inset inset-[3px] border" />
+      <span ref={thumbRef} data-sliding-thumb="" className="box-content -m-px p-px" aria-hidden hidden />
       {options.map(({ value: optionValue, label, title, icon: Icon, disabled = false }) => {
         const active = optionValue === value;
         return (

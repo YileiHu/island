@@ -4,9 +4,11 @@ import android.content.res.Configuration
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -59,7 +61,7 @@ private const val SampleGrowth = """
     ],
     "rankEvents":[{"seasonId":1,"day":"2026-12-03","source":"challenge","title":"完成三次访谈","points":50}],
     "diaryDays":[{"seasonId":1,"day":"2026-12-02","source":"diary","points":5}],
-    "domains":[{"id":1,"name":"设计"}],
+    "domains":[{"id":1,"name":"设计","theme":"blue"}],
     "capabilities":[{"id":1,"uid":"design","name":"交互设计","domainId":1,"level":3,"targetLevel":4,"evidenceCount":1,
         "insights":[{"date":"2026-12-05","body":"先观察用户如何完成任务。"}]}],
     "evidence":[{"capabilityId":1,"title":"原型评审","kind":"feedback","happenedOn":"2026-12-08"}],
@@ -138,12 +140,12 @@ private fun SampleIsland(
             ),
             photoPicker = { onPhoto -> { onPhoto(DiaryBlock("photo", photo = "preview")) } },
             photo = { _, modifier -> Box(modifier) { SamplePhoto() } },
-            growth = {
+            growth = { syncAction ->
                 val sample = remember(desktopAddress, empty) {
                     if (desktopAddress == null) null else JSONObject(if (empty) "{}" else SampleGrowth)
                 }
-                GrowthScreen(LocalState(loaded = true, taskRows = rows, growth = sample), SampleDiary.date) { _, description ->
-                    SamplePhoto(description)
+                GrowthScreen(LocalState(loaded = true, taskRows = rows, growth = sample), SampleDiary.date, syncAction) { _, description, modifier, _ ->
+                    Box(modifier) { SamplePhoto(description) }
                 }
             },
             initialPage = page
@@ -171,6 +173,21 @@ private fun TasksLight() = SampleIsland(dark = false)
 @Composable
 private fun TasksDark() = SampleIsland(dark = true)
 
+@Preview(name = "任务表单 · 浅色", widthDp = 390, heightDp = 780, locale = "zh-rCN")
+@Preview(name = "任务表单 · 双列窄屏", widthDp = 360, heightDp = 720, locale = "zh-rCN")
+@Preview(name = "任务表单 · 深色窄屏大字", widthDp = 340, heightDp = 720, fontScale = 1.3f,
+    locale = "en", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun TaskForm() {
+    val today = SampleDiary.date
+    IslandTheme(dark = isSystemInDarkTheme()) {
+        TaskDialog(
+            today, SampleTasks[1].copy(end = "2026-12-18"), remember { TaskOptions.from(JSONObject(SampleGrowth), today) },
+            onDismiss = {}, onSave = {}
+        )
+    }
+}
+
 @Preview(name = "日记 · 浅色", widthDp = 390, heightDp = 780, locale = "zh-rCN", showBackground = true)
 @Composable
 private fun DiaryLight() = SampleIsland(dark = false, page = IslandPage.DIARY)
@@ -186,6 +203,31 @@ private fun GrowthLight() = SampleIsland(dark = false, page = IslandPage.GROWTH)
 @Preview(name = "养成 · 深色窄屏", widthDp = 340, heightDp = 720, locale = "en", showBackground = true)
 @Composable
 private fun GrowthDark() = SampleIsland(dark = true, page = IslandPage.GROWTH)
+
+@Preview(name = "印章与分段 · 浅色", widthDp = 390, locale = "zh-rCN")
+@Preview(name = "印章与分段 · 英文窄屏", widthDp = 320, fontScale = 1.3f, locale = "en")
+@Preview(name = "印章与分段 · 深色大字", widthDp = 340, fontScale = 1.5f,
+    locale = "zh-rCN", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun RankSealsAndFilters() {
+    var range by remember { mutableStateOf(TaskDisplayRange.TODAY) }
+    var mode by remember { mutableStateOf(ThemeMode.SYSTEM) }
+    IslandTheme(dark = mode.isDark(isSystemInDarkTheme())) {
+        Surface(color = LocalInk.current.base) {
+            Column {
+                IslandFilterRow(TaskDisplayRange.entries, range, stringResource(R.string.task_display),
+                    { stringResource(it.label) }) { range = it }
+                IslandFilterRow(listOf(ThemeMode.LIGHT, ThemeMode.SYSTEM, ThemeMode.DARK), mode,
+                    stringResource(R.string.color_mode), { stringResource(it.label) }) { mode = it }
+                FlowRow {
+                    for (tier in listOf("bronze", "silver", "gold", "emerald", "diamond", "radium", "genesis")) {
+                        GrowthRankSeal(tier, Modifier.size(96.dp))
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Preview(name = "设置 · 未配对窄屏", widthDp = 340, heightDp = 720, locale = "zh-rCN", showBackground = true)
 @Composable

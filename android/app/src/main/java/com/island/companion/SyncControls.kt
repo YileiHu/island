@@ -1,5 +1,6 @@
 package com.island.companion
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -63,10 +64,10 @@ internal fun SyncAction(state: IslandUiState, actions: IslandActions, settings: 
                 Text(if (state.pendingCount > 99) stringResource(R.string.pending_many) else state.pendingCount.toString())
             }
         }) {
-            if (state.sync == SyncStatus.WORKING) {
-                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(state.syncIcon, contentDescription = null, modifier = Modifier.size(20.dp),
+            Crossfade(if (state.sync == SyncStatus.WORKING) null else state.syncIcon,
+                animationSpec = islandFeedback(), label = "sync status") { icon ->
+                if (icon == null) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                else Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp),
                     tint = if (state.needsAttention) colors.error else colors.onSurfaceVariant)
             }
         }
@@ -109,10 +110,8 @@ internal fun SyncSummary(state: IslandUiState, actions: IslandActions) {
             if (counts == null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             } else {
-                LinearProgressIndicator(
-                    progress = { (counts.first.toFloat() / counts.second).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                val progress = key(state.stage, counts.second) { islandProgress(counts.first.toFloat() / counts.second) }
+                LinearProgressIndicator(progress = { progress.value }, modifier = Modifier.fillMaxWidth())
                 Text(stringResource(R.string.sync_progress, counts.first, counts.second),
                     style = MaterialTheme.typography.labelMedium, color = colors.primary)
             }

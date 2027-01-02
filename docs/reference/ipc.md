@@ -7,8 +7,8 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 
 ## 总览
 
-- Renderer 方法：**149**（invoke 132 / event 17）
-- main 处理器：**132**
+- Renderer 方法：**150**（invoke 133 / event 17）
+- main 处理器：**133**
 - main 推送事件：**17**
 
 源码：[preload.ts](../../electron/preload.ts) · [main.ts](../../electron/main.ts)
@@ -71,6 +71,7 @@ Renderer 只能通过 `window.desktop` 访问主进程；本文件由源码生�
 | `renameNote` | `vault:rename-note` | renderer → main | oldPath: DocumentAddress, newTitle: string | ✓ |
 | `getMobileSyncStatus` | `mobile-sync:status` | renderer → main | — | ✓ |
 | `createMobilePairing` | `mobile-sync:pair` | renderer → main | address: string | ✓ |
+| `cancelMobilePairing` | `mobile-sync:cancel-pair` | renderer → main | id: number | ✓ |
 | `revokeMobilePairing` | `mobile-sync:revoke` | renderer → main | — | ✓ |
 | `onGrowthCalendarChanged` | `growth:calendar-changed` | main → renderer | callback: () => void | — |
 | `onMobileTasksChanged` | `mobile-sync:tasks-changed` | main → renderer | callback: () => void | — |

@@ -1,11 +1,28 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { Check } from "lucide-react";
 import type { SettingAnchor } from "../../lib/settingsNavigation";
+import Button from "../Button";
 import Input from "../Input";
+import Spinner from "../Spinner";
 import { LocationPath, PathValue } from "../LocationPath";
 import SelectButton, { type SelectOption } from "../SelectButton";
 import DiamondRule, { ChapterMark } from "../DiamondRule";
 
 export type { SelectOption };
+
+/** Text actions in settings rows share the same button and pending state. */
+export function SettingAction({ label, onClick, disabled, busy }: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  busy?: boolean;
+}) {
+  return (
+    <Button variant="soft" size="xs" disabled={disabled || busy} aria-busy={busy} onClick={onClick}>
+      {busy && <Spinner />}{label}
+    </Button>
+  );
+}
 
 interface SettingProps {
   anchor?: SettingAnchor;
@@ -128,18 +145,19 @@ export function Toggle({
       role="switch"
       aria-checked={checked}
       aria-label={ariaLabel}
-      data-on={checked}
+      data-sliding-thumb-track=""
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`switch-track flex h-5 w-9 items-center rounded-full p-px transition-colors duration-fast ${
-        checked ? "bg-[var(--accent)]" : "bg-[var(--inset-bg)]"
-      } ${disabled ? "opacity-40 cursor-not-allowed" : ""}`}
+      className="switch-track block h-5 w-9 shrink-0 rounded-pill disabled:cursor-not-allowed disabled:opacity-40"
     >
+      <span aria-hidden className="field-inset inset-0.5 border transition-colors duration-fast" />
       <span
-        className={`switch-thumb h-4 w-4 flex-shrink-0 rounded-full ${
-          checked ? "translate-x-4" : "translate-x-0"
-        }`}
-      />
+        aria-hidden
+        data-sliding-thumb=""
+        className={`switch-thumb grid h-5 w-5 place-items-center ${checked ? "translate-x-4" : "translate-x-0"}`}
+      >
+        <Check size={12} strokeWidth={2.5} className={`transition-opacity duration-fast ${checked ? "opacity-100" : "opacity-0"}`} />
+      </span>
     </button>
   );
 }

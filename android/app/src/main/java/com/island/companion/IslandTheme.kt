@@ -48,14 +48,14 @@ private val cinzel = FontFamily(Font(
 
 private fun islandTypography(display: FontFamily) = Typography(
     headlineSmall = TextStyle(fontFamily = display, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold),
-    titleLarge = TextStyle(fontFamily = display, fontSize = 21.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold),
+    titleLarge = TextStyle(fontFamily = display, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
+    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
     titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 27.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum"),
+    bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 26.sp),
+    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
+    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum"),
     labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
-    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
     labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
 )
 
@@ -78,7 +78,8 @@ private fun IslandPalette.scheme(dark: Boolean, ink: IslandColors) = with(ink) {
         surfaceContainerLowest = surface, surfaceContainerLow = surface, surfaceContainer = hover,
         surfaceContainerHigh = elevated, surfaceContainerHighest = elevated,
         inverseSurface = inverse.surface, inverseOnSurface = inverse.primary,
-        outline = strong, outlineVariant = line, scrim = overlay,
+        // Raised dark surfaces are lighter than the desktop hairline. Keep their edges visible.
+        outline = if (dark) muted else strong, outlineVariant = if (dark) faint else line, scrim = overlay,
         error = danger, onError = surface, errorContainer = danger.copy(alpha = .10f).compositeOver(surface),
         onErrorContainer = attention
     )

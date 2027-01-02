@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { isIPv4 } from "node:net";
 import { networkInterfaces } from "node:os";
-import type { MobileSyncPairing, MobileSyncStatus, MobileTaskInput, MobileTaskMutation, MobileTaskReceipt } from "../src/shared/models";
+import type { MobileSyncIssue, MobileSyncPairing, MobileSyncStatus, MobileTaskInput, MobileTaskMutation, MobileTaskReceipt } from "../src/shared/models";
 import { dateKey, parseDateKey } from "../src/lib/dates";
 import { DiarySync, digest, SYNC_PHOTO_LIMIT } from "./diarySync";
 import type { MobileGrowthSync } from "./mobileGrowth";
@@ -20,6 +20,7 @@ interface Identity { private: string; cert: string }
 interface Options {
   diary: DiarySync;
   growth: MobileGrowthSync;
+  sameSubnetOnly: () => boolean;
   addTask: (operation: string, input: MobileTaskInput, completed: boolean) => MobileTaskReceipt | null;
   changeTask: (input: MobileTaskMutation) => { applied: boolean; task: MobileTaskReceipt | null };
   readIdentity: () => Identity | null;
@@ -29,8 +30,9 @@ interface Options {
 }
 
 function hosts() {
-  return Object.values(networkInterfaces()).flatMap((entries) =>
-    (entries ?? []).filter((entry) => entry.family === "IPv4" && !entry.internal));
+  return Object.entries(networkInterfaces()).flatMap(([name, entries]) =>
+    (entries ?? []).filter(entry => entry.family === "IPv4" && !entry.internal)
+      .map(({ address, netmask }) => ({ name, address, netmask })));
 }
 
 function ipv4(ip: string): number {
@@ -42,14 +44,23 @@ function isPrivateIpv4(ip: string): boolean {
   return first === 10 || first === 172 && second >= 16 && second <= 31 || first === 192 && second === 168;
 }
 
-function isLocal(request: IncomingMessage): boolean {
+function isLocal(request: IncomingMessage, sameSubnetOnly: boolean): boolean {
   const { remoteAddress, localAddress } = request.socket;
   if (!remoteAddress || !localAddress || !isIPv4(remoteAddress) || !isIPv4(localAddress)) return false;
   const host = hosts().find(({ address }) => address === localAddress);
   if (!host) return false;
   const mask = ipv4(host.netmask);
   return (ipv4(localAddress) & mask) === (ipv4(remoteAddress) & mask)
-    || isPrivateIpv4(localAddress) && isPrivateIpv4(remoteAddress);
+    || !sameSubnetOnly && isPrivateIpv4(localAddress) && isPrivateIpv4(remoteAddress);
+}
+
+function syncIssue(route: string, status: number): MobileSyncIssue | null {
+  // A locked diary is already covered by the live vault state in settings.
+  if (status < 400 || status === 401 || status === 423) return null;
+  if (status === 409 && (route === "/v1/tasks" || route === "/v1/task-mutations")) return "taskConflict";
+  if (status === 409 && route.startsWith("/v1/diary/")) return "diaryConflict";
+  if (status === 404 && (route.includes("/photos/") || route.startsWith("/v1/growth/media/"))) return "missingImage";
+  return status === 413 ? "tooLarge" : "requestFailed";
 }
 
 function json(response: ServerResponse, status: number, data: unknown) {
@@ -144,28 +155,43 @@ export class MobileSyncServer {
   private requests = new Set<Promise<void>>();
   private server: https.Server | null = null;
   private identity: Identity | null = null;
-  private pairing: { code: string; expiresAt: number } | null = null;
+  private pairing: { id: number; code: string; expiresAt: number } | null = null;
+  private invitationSequence = 0;
+  private acceptedInvitation: number | null = null;
+  private lastContact: MobileSyncStatus["lastContact"] = null;
   private lifecycle = Promise.resolve();
   private failed = false;
 
   constructor(private readonly options: Options) {}
 
   status(): MobileSyncStatus {
+    const priority = (address: string) => address === this.lastContact?.address ? 2 : Number(isPrivateIpv4(address));
+    const addresses = hosts().map(({ address, name }) => ({ address, name }))
+      .sort((a, b) => priority(b.address) - priority(a.address));
     return {
       running: this.server?.listening ?? false,
       paired: this.options.readDevice() !== null,
       failed: this.failed,
-      addresses: hosts().map(({ address }) => address),
+      addresses,
       port: PORT,
+      lastContact: this.lastContact,
+      acceptedInvitation: this.acceptedInvitation,
     };
+  }
+
+  private resetSession() {
+    this.options.growth.clear();
+    this.invitationSequence++;
+    this.pairing = null;
+    this.acceptedInvitation = null;
+    this.lastContact = null;
   }
 
   enable(enabled: boolean): Promise<void> {
     this.lifecycle = this.lifecycle.catch(() => undefined).then(async () => {
       this.failed = false;
       if (!enabled) {
-        this.options.growth.clear();
-        this.pairing = null;
+        this.resetSession();
         const server = this.server;
         this.server = null;
         if (server) {
@@ -222,10 +248,14 @@ export class MobileSyncServer {
   }
 
   revoke(): MobileSyncStatus {
-    this.options.growth.clear();
     this.options.saveDevice(null);
-    this.pairing = null;
+    this.resetSession();
     return this.status();
+  }
+
+  cancelPairing(id: number) {
+    // A delayed close from an earlier dialog must not cancel a newer invitation.
+    if (this.pairing?.id === id) this.pairing = null;
   }
 
   async makePairing(address: string): Promise<MobileSyncPairing> {
@@ -234,13 +264,17 @@ export class MobileSyncServer {
     }
     const code = randomBytes(32).toString("hex");
     const expiresAt = Date.now() + PAIR_LIFETIME;
-    this.pairing = { code, expiresAt };
+    const id = ++this.invitationSequence;
+    this.pairing = null;
     const payload = JSON.stringify({
       version: 1, address, port: PORT, code, dataset: this.options.growth.dataset(),
       fingerprint: new X509Certificate(this.identity.cert).fingerprint256.replace(/:/g, "").toLowerCase(),
     });
     const { toDataURL } = requireFromMain("qrcode") as typeof import("qrcode");
-    return { qr: await toDataURL(payload, { width: 288, margin: 4 }), payload, expiresAt };
+    const qr = await toDataURL(payload, { width: 288, margin: 4 });
+    if (!this.server?.listening || id !== this.invitationSequence) throw new Error("SYNC_NOT_AVAILABLE");
+    this.pairing = { id, code, expiresAt };
+    return { id, qr, payload, expiresAt };
   }
 
   private authorized(request: IncomingMessage): boolean {
@@ -251,25 +285,26 @@ export class MobileSyncServer {
   }
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    if (!isLocal(request) || request.headers.origin) {
+    if (!isLocal(request, this.options.sameSubnetOnly()) || request.headers.origin) {
       json(response, 403, { code: "LOCAL_ONLY" });
       return;
     }
     const route = request.url ?? "";
+    let contact: MobileSyncStatus["lastContact"] = null;
     try {
       if (request.method === "POST" && route === "/v1/pair") {
         const { code } = await readJson(request, 1024);
         const pairing = this.pairing;
-        if (typeof code !== "string" || !tokenFormat.test(code) || !pairing || pairing.expiresAt < Date.now()
+        if (typeof code !== "string" || !tokenFormat.test(code) || !pairing || pairing.expiresAt <= Date.now()
           || !timingSafeEqual(Buffer.from(code), Buffer.from(pairing.code))) {
           json(response, 401, { code: "PAIR_EXPIRED" });
           return;
         }
         const token = randomBytes(32).toString("hex");
         const dataset = this.options.growth.dataset();
-        this.options.growth.clear();
         this.options.saveDevice({ digest: digest(token) });
-        this.pairing = null;
+        this.resetSession();
+        this.acceptedInvitation = pairing.id;
         json(response, 200, { token, dataset });
         return;
       }
@@ -277,6 +312,9 @@ export class MobileSyncServer {
         json(response, 401, { code: "UNPAIRED" });
         return;
       }
+      // Hold only the current authenticated round. Late responses from an
+      // earlier round or another pairing must not change its successor.
+      contact = this.lastContact;
       const send = (data: unknown) => {
         if (!this.authorized(request)) throw new Error("UNPAIRED");
         if (Buffer.isBuffer(data)) {
@@ -296,6 +334,7 @@ export class MobileSyncServer {
       };
       if (request.method === "GET" && route === "/v1/sync") {
         send({ dataset: this.options.growth.dataset() });
+        this.lastContact = { at: Date.now(), address: request.socket.localAddress!, issues: [] };
         return;
       }
       if (request.method === "GET" && route === "/v1/growth") {
@@ -375,6 +414,11 @@ export class MobileSyncServer {
       else if (/PHOTO_NOT_FOUND|ENOENT/.test(message)) json(response, 404, { code: "NOT_FOUND" });
       else if (/^BAD_|^Unexpected |JSON/.test(message)) json(response, 400, { code: "INVALID_INPUT" });
       else json(response, 500, { code: "SYNC_FAILED" });
+    } finally {
+      if (contact && contact === this.lastContact && response.headersSent) {
+        const issue = syncIssue(route, response.statusCode);
+        if (issue && !contact.issues.includes(issue)) contact.issues.push(issue);
+      }
     }
   }
 }

@@ -5,6 +5,7 @@ import type { RootAction, RootStartupStatus, TrayAction, TrayDestination, TrayPr
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type {
   AppLaunchState,
+  BrowserOpenResult,
   StorageUsage,
   GalleryAction,
   GalleryCommand,
@@ -138,7 +139,7 @@ const api = {
   importLibraryFiles: (token: string, cancel = false) =>
     ipcRenderer.invoke("library:import-managed", token, cancel) as Promise<LibraryImportResult>,
   dataRoot: (action: RootAction) => ipcRenderer.invoke("data-root:startup", action) as Promise<RootStartupStatus>,
-  openUrl: (url: string) => ipcRenderer.invoke("shell:open-url", url),
+  openUrl: (url: string) => ipcRenderer.invoke("shell:open-url", url) as Promise<BrowserOpenResult>,
 
   // Vault notes
   getNoteList: (repoId: string, limit?: number) => ipcRenderer.invoke("vault:list-brief", repoId, limit) as Promise<NoteBrief[]>,
@@ -183,6 +184,7 @@ const api = {
   getMobileSyncStatus: () => ipcRenderer.invoke("mobile-sync:status") as Promise<MobileSyncStatus>,
   createMobilePairing: (address: string) =>
     ipcRenderer.invoke("mobile-sync:pair", address) as Promise<MobileSyncPairing>,
+  cancelMobilePairing: (id: number) => ipcRenderer.invoke("mobile-sync:cancel-pair", id) as Promise<void>,
   revokeMobilePairing: () => ipcRenderer.invoke("mobile-sync:revoke") as Promise<MobileSyncStatus>,
   onGrowthCalendarChanged: (callback: () => void) => {
     const handler = () => callback();

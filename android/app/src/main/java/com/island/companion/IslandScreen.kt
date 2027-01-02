@@ -68,7 +68,7 @@ internal fun IslandScreen(
     scanner: @Composable ((String) -> Unit) -> (() -> Unit) = { {} },
     photoPicker: @Composable ((DiaryBlock) -> Unit) -> (() -> Unit) = { {} },
     photo: @Composable (String, Modifier) -> Unit = { _, _ -> },
-    growth: @Composable () -> Unit = {},
+    growth: @Composable (@Composable () -> Unit) -> Unit,
     peer: String? = null
 ) {
     var page by rememberSaveable { mutableStateOf(initialPage) }
@@ -93,6 +93,7 @@ internal fun IslandScreen(
     }
 
     val colors = MaterialTheme.colorScheme
+    val showingLog = page == IslandPage.SETTINGS && changelogOpen
     val writing = (page == IslandPage.DIARY || page == IslandPage.SETTINGS) &&
         WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Scaffold(
@@ -103,7 +104,8 @@ internal fun IslandScreen(
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
-            .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 800.dp).fillMaxWidth()) {
+            .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 800.dp).fillMaxWidth()
+            .islandPageChange(page to showingLog, depth = if (showingLog) 1 else 0)) {
             if (!state.loaded) {
                 IslandHeader(stringResource(page.title))
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -114,10 +116,7 @@ internal fun IslandScreen(
                     when (page) {
                         IslandPage.TASKS -> TaskScreen(state, actions, syncAction)
                         IslandPage.DIARY -> DiaryScreen(state, actions, photoPicker, photo, syncAction)
-                        IslandPage.GROWTH -> {
-                            IslandHeader(stringResource(page.title)) { syncAction() }
-                            growth()
-                        }
+                        IslandPage.GROWTH -> growth(syncAction)
                         IslandPage.SETTINGS -> SettingsScreen(
                             state = state,
                             actions = actions,

@@ -89,6 +89,9 @@ export interface AppSettings {
   task_soon_days: typeof TASK_HORIZONS[number];
   browser_path: string;
   mobile_sync_enabled: boolean;
+  mobile_sync_address: string;
+  mobile_sync_same_subnet: boolean;
+  mobile_sync_artwork: "all" | "cover" | "none";
   pdf_default_sort: "title" | "added" | "modified" | "pages";
   pdf_default_zoom: number;
   pdf_default_spread: boolean;
@@ -158,6 +161,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   task_soon_days: "7",
   browser_path: "",
   mobile_sync_enabled: false,
+  mobile_sync_address: "",
+  mobile_sync_same_subnet: false,
+  mobile_sync_artwork: "all",
   pdf_default_sort: "title",
   pdf_default_zoom: 50,
   pdf_default_spread: false,
@@ -243,6 +249,9 @@ export const SETTING_META: Record<SettingKey, SettingMeta> = {
   task_soon_days: { kind: "enum", options: TASK_HORIZONS },
   browser_path: { kind: "string" },
   mobile_sync_enabled: { kind: "boolean" },
+  mobile_sync_address: { kind: "string" },
+  mobile_sync_same_subnet: { kind: "boolean" },
+  mobile_sync_artwork: { kind: "enum", options: ["all", "cover", "none"] },
   pdf_default_sort: { kind: "enum", options: ["title", "added", "modified", "pages"] },
   pdf_default_zoom: { kind: "number", range: { min: 10, max: 200, step: 10 } },
   pdf_default_spread: { kind: "boolean" },

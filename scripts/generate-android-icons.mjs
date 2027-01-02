@@ -7,14 +7,18 @@ import { renderIconSet } from "./generate-icons.mjs";
 
 const lucide = dirname(createRequire(import.meta.url).resolve("lucide-react/package.json"));
 const main = fileURLToPath(new URL("../android/app/src/main/", import.meta.url));
-// Reuse the production desktop PNG. The launcher supplies the backing and mask in XML.
-const artwork = fileURLToPath(new URL("../assets/island-icon.png", import.meta.url));
-writeFileSync(join(main, "res/drawable-nodpi/island.png"), renderIconSet(artwork).pngs.get(512));
+// Both adaptive layers share a canvas. Leave clipping to the launcher.
+const artwork = fileURLToPath(new URL("../assets/android/", import.meta.url));
+for (const layer of ["island.png", "island_sea.png"]) {
+  const png = renderIconSet(join(artwork, layer)).pngs.get(512);
+  writeFileSync(join(main, "res/drawable-nodpi", layer), png);
+}
+
 const names = [
   "list-todo", "notebook-pen", "sprout", "settings", "arrow-left", "scan-line", "check",
   "lock", "triangle-alert", "info", "refresh-cw", "plus", "circle-check", "calendar-days",
   "x", "image-plus", "chevron-down", "star", "flag", "search", "history",
-  "pencil", "trash-2", "image", "rotate-ccw",
+  "pencil", "trash-2", "image", "rotate-ccw", "panel-left", "radar", "images", "link", "chevron-right",
 ];
 
 function pathData([type, p]) {
@@ -56,7 +60,8 @@ import androidx.compose.ui.unit.dp
 internal object IslandIcons {
     // Icon tints this opaque mask with LocalContentColor, including disabled/pressed states.
     private fun glyph(name: String, vararg paths: String): ImageVector {
-        val vector = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = name == "arrow-left")
+        val vector = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f,
+            autoMirror = name == "arrow-left" || name == "chevron-right")
         val mask = SolidColor(islandPalette(DEFAULT_THEME_ID).light.primary)
         for (path in paths) vector.addPath(
             pathData = PathParser().parsePathString(path).toNodes(), stroke = mask, strokeLineWidth = 1.85f,

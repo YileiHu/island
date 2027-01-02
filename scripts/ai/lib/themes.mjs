@@ -2,15 +2,15 @@ import { read } from "./reference.mjs";
 import { runnerImport } from "vite";
 
 // Load the actual TS factory without starting a server or loading Electron plugins.
-async function shared(name) {
-  return (await runnerImport("./src/shared/" + name + ".ts", {
+async function sourceModule(name) {
+  return (await runnerImport(`./src/${name}.ts`, {
     configFile: false, envFile: false, logLevel: "silent", css: { postcss: { plugins: [] } },
   })).module;
 }
 
 // The Android export and the desktop checks must see the same resolved colours.
 export async function loadThemeData() {
-  const model = await shared("themes");
+  const model = await sourceModule("shared/themes");
   const css = read("src/index.css");
   const statuses = {};
   for (const [mode, selector] of [["dark", ":root {"], ["light", '[data-mode="light"] {']]) {
@@ -19,12 +19,15 @@ export async function loadThemeData() {
     statuses[mode] = Object.fromEntries(Array.from(matches, ([, key, rgb]) => [key, model.channelsHex(rgb)]));
     if (Object.keys(statuses[mode]).length !== 5) throw new Error("Missing status colours for " + mode);
   }
-  return { ...model, statuses };
+  const { LEVEL_GRADES } = await sourceModule("lib/growth");
+  const { SEASON_RANKS, PRESTIGE_STAR_STEP } = await sourceModule("shared/seasonRank");
+  const growth = { ...await sourceModule("lib/colors"), LEVEL_GRADES, SEASON_RANKS, PRESTIGE_STAR_STEP };
+  return { ...model, statuses, growth };
 }
 
 export async function checkThemes(source, { fail, warn }) {
   const { themes, DEFAULT_THEME_ID, channelsHex, resolveAppearance, startupPalette, statuses } = source;
-  const { isHexColor, contrastRatio, hexToOklch } = await shared("themeColor");
+  const { isHexColor, contrastRatio, hexToOklch } = await sourceModule("shared/themeColor");
   const ids = new Set();
   for (const theme of themes) {
     const { id, modes, accent } = theme;

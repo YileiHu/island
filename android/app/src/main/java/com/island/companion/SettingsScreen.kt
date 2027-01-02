@@ -1,5 +1,7 @@
 package com.island.companion
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -76,12 +78,12 @@ internal fun SettingsScreen(
     LazyColumn(
         Modifier.fillMaxSize(),
         state = list,
-        contentPadding = PaddingValues(bottom = 32.dp)
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         if (desktopAddress != null) item(key = "connection") {
             IslandSectionHeading(stringResource(R.string.connection), modifier = section)
             IslandPaper(section) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.animateContentSize(islandMovement()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SyncSummary(state, actions)
                     if (editing) {
                         IslandField(
@@ -91,7 +93,7 @@ internal fun SettingsScreen(
                             enabled = !pairing,
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                            label = { Text(stringResource(R.string.desktop_address)) }
+                            label = stringResource(R.string.desktop_address)
                         )
                     }
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -123,7 +125,7 @@ internal fun SettingsScreen(
         if (state.needsPairing || showPairing || pairingInProgress || invitation.isNotBlank()) item(key = "pair") {
             IslandSectionHeading(stringResource(R.string.pair_pc), modifier = section)
             IslandPaper(section) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (desktopAddress == null) SyncSummary(state, actions)
                     Text(stringResource(R.string.pair_help), style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant)
@@ -141,7 +143,7 @@ internal fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !pairing,
                         maxLines = 3,
-                        label = { Text(stringResource(R.string.invitation)) }
+                        label = stringResource(R.string.invitation)
                     )
                     state.pairing.message?.takeIf { state.pairing != PairingStatus.COMPLETE }?.let { message ->
                         val color = if (pairing) {
@@ -185,7 +187,7 @@ internal fun SettingsScreen(
                 selected = state.themeId,
                 dark = state.themeMode.isDark(isSystemInDarkTheme()),
                 onSelect = actions.setThemeId,
-                modifier = section.padding(top = 12.dp)
+                modifier = section.padding(top = 8.dp)
             )
         }
     }
@@ -226,9 +228,10 @@ private fun ThemeSwatch(
     onSelect: () -> Unit, modifier: Modifier
 ) {
     val shape = MaterialTheme.shapes.small
-    val edge = if (active) sample.primaryText else sample.strong
+    val edge by animateColorAsState(if (active) sample.primaryText else sample.strong,
+        islandFeedback(), label = "theme selection")
     Row(
-        modifier.heightIn(min = 52.dp).clip(shape).background(sample.surface).border(1.dp, edge, shape)
+        modifier.heightIn(min = 48.dp).clip(shape).background(sample.surface).border(1.dp, edge, shape)
             .selectable(active, role = Role.RadioButton, onClick = onSelect)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
@@ -247,9 +250,10 @@ private fun ThemeSwatch(
                 Spacer(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.25f).background(theme.accent2))
                 Spacer(Modifier.matchParentSize().background(sheen))
             }
-            if (active) Icon(
+            Icon(
                 IslandIcons.Check, contentDescription = null, tint = sample.surface,
-                modifier = Modifier.align(Alignment.BottomEnd).size(16.dp).background(sample.primaryText, CircleShape)
+                modifier = Modifier.align(Alignment.BottomEnd).size(16.dp).islandCheck(active)
+                    .background(sample.primaryText, CircleShape)
                     .border(1.dp, sample.surface, CircleShape).padding(2.dp)
             )
         }

@@ -7,25 +7,22 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
@@ -33,8 +30,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,6 +39,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONException
 import java.io.IOException
@@ -54,7 +51,9 @@ class MainActivity : ComponentActivity() {
     private val model by lazy { androidx.lifecycle.ViewModelProvider(this)[CompanionModel::class.java] }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) splash.revealIsland { model.local.value.loaded }
         val appearance = getSharedPreferences("appearance", MODE_PRIVATE)
         val themeModeKey = "theme_mode"
         val themeKey = "theme_id"
@@ -133,8 +132,6 @@ class CompanionModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearFailure() { failure = false }
-
-    fun reportFailure() { failure = true }
 
     fun clearPairing() {
         if (pairing == PairingStatus.WORKING) return
@@ -219,7 +216,6 @@ private fun IslandRoute(
     val sync by model.island.status.collectAsStateWithLifecycle()
     val progress by model.island.progress.collectAsStateWithLifecycle()
     val stage by model.island.stage.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentLocal by rememberUpdatedState(local)
     var day by remember { mutableStateOf(local.today()) }
@@ -284,67 +280,45 @@ private fun IslandRoute(
             resolveDiary = { draft, action -> model.change { resolve(draft, action); model.sync() } },
             dismissFailure = model::clearFailure
         ),
-        scanner = { onInvitation ->
-            val scan = rememberLauncherForActivityResult(ScanContract()) { result ->
-                result.contents?.let(onInvitation)
-            }
-            val launch: () -> Unit = {
-                scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                    .setPrompt(context.getString(R.string.scan_hint)).setBeepEnabled(false))
-            }
-            launch
-        },
-        photoPicker = { onPhoto ->
-            val deliverPhoto by rememberUpdatedState(onPhoto)
-            val scope = rememberCoroutineScope()
-            val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-                if (uri != null) scope.launch {
-                    val photo = try {
-                        model.island.importPhoto(uri)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        model.reportFailure()
-                        return@launch
-                    }
-                    deliverPhoto(photo)
-                }
-            }
-            val launch: () -> Unit = {
-                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }
-            launch
-        },
+        scanner = { onInvitation -> rememberIslandScanner(onInvitation) },
+        photoPicker = { onPhoto -> rememberIslandPhotoPicker(model.island::importPhoto, onPhoto) },
         photo = { id, modifier -> Photo(id, model.island.store, retryAt = local.cacheRevision, modifier = modifier) },
-        growth = { GrowthScreen(local, model.island.store) },
+        growth = { syncAction -> GrowthScreen(local, model.island.store, syncAction) },
         peer = local.desktop?.token
     )
 }
 
+// A wall can request a full screen of encrypted originals at once. Bound the temporary
+// byte arrays to a single decode, even when thumbnails scroll into view together.
+private val photoDecode = Mutex()
+
 @Composable
 internal fun Photo(
     id: String, store: PrivateStore, description: String = stringResource(R.string.photo), retryAt: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Fit, decodeSize: Int = 720
 ) {
-    var photo by remember(id) { mutableStateOf<android.graphics.Bitmap?>(null) }
-    var missing by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id, retryAt) {
+    var photo by remember(id, decodeSize) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var missing by remember(id, decodeSize) { mutableStateOf(false) }
+    LaunchedEffect(id, retryAt, decodeSize) {
         if (photo != null) return@LaunchedEffect
         photo = withContext(Dispatchers.IO) {
-            runCatching {
-                val bytes = store.readPhoto(id)
-                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                options.inSampleSize = (maxOf(options.outWidth, options.outHeight) / 720).coerceAtLeast(1)
-                options.inJustDecodeBounds = false
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            }.getOrNull()
+            photoDecode.withLock {
+                runCatching {
+                    val bytes = store.readPhoto(id)
+                    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                    options.inSampleSize = (maxOf(options.outWidth, options.outHeight) / decodeSize).coerceAtLeast(1)
+                    options.inJustDecodeBounds = false
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                }.getOrNull()
+            }
         }
         missing = photo == null
     }
     val bitmap = photo
+    val imageModifier = key(id, decodeSize) { modifier.fillMaxWidth().islandImage(bitmap != null) }
     when {
-        bitmap != null -> Image(bitmap.asImageBitmap(), description, modifier.fillMaxWidth().heightIn(max = 260.dp))
+        bitmap != null -> Image(bitmap.asImageBitmap(), description, imageModifier, contentScale = contentScale)
         missing -> Text(stringResource(R.string.image_unavailable))
         else -> LinearProgressIndicator(Modifier.fillMaxWidth())
     }

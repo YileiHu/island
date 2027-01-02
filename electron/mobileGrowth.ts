@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import type { MobileGrowthManifest } from "../src/shared/models";
+import type { AppSettings } from "../src/shared/settings";
 import { isImageFileName } from "../src/shared/attachmentRefs";
 import { MAX_ARTIFACT_IMAGE_BYTES } from "../src/shared/growthMedia";
 import { dateKey } from "../src/lib/dates";
@@ -44,6 +45,7 @@ export class MobileGrowthSync {
     readonly dataset: () => string,
     readonly refreshSeasons: () => Promise<void>,
     private readonly imagePath: (file: string) => string,
+    private readonly artwork: () => AppSettings["mobile_sync_artwork"],
   ) {}
 
   clear() {
@@ -65,7 +67,8 @@ export class MobileGrowthSync {
     const dataset = this.dataset();
     const today = dateKey(new Date());
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const key = [dataset, today, timeZone, mobileChangeStamp()].join("/");
+    const artwork = this.artwork();
+    const key = [dataset, today, timeZone, artwork, mobileChangeStamp()].join("/");
     if (this.cached?.key === key) {
       this.expirePages();
       return this.cached.manifest;
@@ -83,7 +86,9 @@ export class MobileGrowthSync {
       return id;
     };
     const artifacts = state.artifacts.map(work => ({
-      ...work, cover: mediaId(work.cover), images: work.images.map(mediaId),
+      ...work,
+      cover: artwork === "none" ? "" : mediaId(work.cover),
+      images: artwork === "all" ? work.images.map(mediaId) : [],
     }));
     const sections: MobileGrowthManifest["sections"] = {};
     for (const [name, rows] of Object.entries({ ...state, artifacts, ...groups, completed })) {

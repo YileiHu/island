@@ -5,10 +5,14 @@ plugins {
     id("org.jetbrains.kotlin.kapt") version "2.2.0"
 }
 
-// Keep the desktop font binaries and their notices as the single source.
-val islandFonts = layout.buildDirectory.dir("generated/islandFonts")
-val prepareIslandFonts by tasks.registering(Sync::class) {
-    into(islandFonts)
+// Share the desktop fonts, licences and rank artwork without maintaining Android copies.
+val islandResources = layout.buildDirectory.dir("generated/islandResources")
+val prepareIslandResources by tasks.registering(Sync::class) {
+    into(islandResources)
+    from("../../src/components/assets") {
+        include("rank-seals.json", "rank-seals*.png", "seal-*.png")
+        into("assets/seals")
+    }
     from("../../src/assets/fonts") {
         include("cinzel-variable.ttf", "source-han-serif-cn-semibold.otf")
         rename { it.replace('-', '_') }
@@ -29,14 +33,14 @@ android {
         applicationId = "com.island.companion"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "4.3.8"
+        versionCode = 12
+        versionName = "4.3.9"
     }
 
     buildFeatures { compose = true }
     sourceSets.getByName("main") {
-        res.srcDir(islandFonts.map { it.dir("res") })
-        assets.srcDir(islandFonts.map { it.dir("assets") })
+        res.srcDir(islandResources.map { it.dir("res") })
+        assets.srcDir(islandResources.map { it.dir("assets") })
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -44,7 +48,7 @@ android {
     }
 }
 
-tasks.named("preBuild") { dependsOn(prepareIslandFonts) }
+tasks.named("preBuild") { dependsOn(prepareIslandResources) }
 
 kotlin { jvmToolchain(17) }
 
@@ -54,6 +58,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
     implementation("androidx.room:room-runtime:2.7.2")

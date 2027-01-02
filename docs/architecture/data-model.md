@@ -115,7 +115,7 @@
 
 ## `settings` 中的非注册表键
 
-`mobile_sync_device` 由同步服务更新，仅存入本机设备设置。
+`mobile_sync_device` 由同步服务更新。所有 `mobile_sync_` 键保存在本机，按数据集隔离。重置偏好保留配对摘要。
 
 `default_notes_dir`、`image_path_style` 和 `browser_path` 沿用原键，已注册到 `AppSettings`。以下键由功能代码直接读写。
 
@@ -130,7 +130,7 @@
 
 ## 文件与 sidecar
 
-单根模式下，vault_paths 保存按序的 id、directory、name、icon，读出时在 Notes 下还原路径，移除登记保留目录。日记根、PDF 根和附件目录统一由布局接口与附件服务提供，不进入普通设置。settings:get-all 仅返回注册项，单键 IPC 校验白名单与值。窗口位置、浏览器、启动选项、手机同步开关与配对摘要保存在本机 device-settings.json，证书仍在 mobile-sync-identity。ui_lang 使用业务 settings 与本机首屏镜像。PDF 自动封面用 auto 标记和按数据集、文档、版本隔离的本机缓存，自定义封面记根相对路径。
+单根模式下，vault_paths 保存按序的 id、directory、name、icon，读出时在 Notes 下还原路径，移除登记保留目录。日记根、PDF 根和附件目录统一由布局接口与附件服务提供，不进入普通设置。settings:get-all 仅返回注册项，单键 IPC 校验白名单与值。窗口位置、浏览器、启动选项、手机同步偏好与配对摘要保存在本机 device-settings.json，证书仍在 mobile-sync-identity。ui_lang 使用业务 settings 与本机首屏镜像。PDF 自动封面用 auto 标记和按数据集、文档、版本隔离的本机缓存，自定义封面记根相对路径。
 
 库内相对路径使用正斜杠，PDF 以 PDFs 为基准。主进程与搜索线程共用 RootPaths，返回运行期绝对路径。last_coll_ 后缀使用笔记库 ID，last_pdf_coll_ 后缀固定为 PDFs，default_notes_dir 保留库内相对目录。workspace_v3 按库 ID 或模块恢复资料库。旧版本不在启动时原地转换。设备键留在 profile，手机凭据与开关不继承。手机配对绑定 datasetId。本机指针仅在数据根校验和初始化成功后提交。
 

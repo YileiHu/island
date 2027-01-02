@@ -1,7 +1,12 @@
 <resources>
+    <string-array name="changelog_4_3_9_summary">
+        <item>Jump to a section from the Growth sidebar and go back one page at a time</item>
+        <item>Rank seals and Growth colors now match the desktop app</item>
+    </string-array>
     <string name="changelog_title">Update history</string>
     <string name="changelog_back">Back to settings</string>
     <string name="changelog_search">Search changes or versions</string>
+    <string name="changelog_clear_search">Clear search</string>
     <string name="changelog_scope">Filter by month or milestone</string>
     <string name="changelog_all">All updates</string>
     <string name="changelog_milestones">Milestones only</string>
@@ -23,6 +28,10 @@
         <item>Your phone and PC sync automatically on the same local network.</item>
     </string-array>
     <string-array name="changelog_4_3_8_details">
+        <item>Tap the sidebar icon at the top left of Growth or Update history to switch sections or filter releases.</item>
+        <item>In Growth, go back one page at a time to where you were reading. Open the sidebar at the top right of a record to jump straight to a section.</item>
+        <item>Season seals match the PC version. Tap Score history to see where your points came from.</item>
+        <item>The task sheet stays at the bottom and adjusts to fit its contents. Tap Today in the date picker. Dividers in the calendar and long-press menus are easier to see in dark mode.</item>
         <item>Unlock the diary on your PC to sync today’s entry. Open older entries and manage names and stars on your PC.</item>
         <item>Tap a diary photo to zoom in. Press and hold to replace or remove it.</item>
         <item>Selecting a challenge fills in its linked capability. If you change the same field on both devices, your phone prompts you to review it.</item>
