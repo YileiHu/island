@@ -13,7 +13,7 @@ import { readEncryptedFile, readEncryptedText, withVaultKey, writeEncryptedFile 
 
 export const SYNC_PHOTO_LIMIT = 8 * 1024 * 1024;
 const markdown = new MarkdownIt();
-// Keep references in source-backed rich blocks. Mobile plain-text edits escape brackets.
+// Object references must not be interpreted as local pictures.
 installReferences(markdown);
 // Parse actual embeds, including inline galleries, but never example syntax
 // inside code or references to other objects, remote URLs or external files.
@@ -79,48 +79,113 @@ function attachmentRef(token: Token): string | null {
   }
 }
 
-function blocksOf(body: string): Array<{ raw: string; block: MobileDiaryBlock; refs: string[] }> {
+interface DiaryRow {
+  raw: string;
+  refs: string[];
+  photo: boolean;
+}
+
+// Preserve source slices, including gaps, definitions and trailing whitespace.
+// Only standalone local images interrupt the source editor.
+function blocksOf(body: string): DiaryRow[] {
   const lines = body.split(/(?<=\n)/);
-  const result: ReturnType<typeof blocksOf> = [];
-  const addRich = (raw: string) => {
-    result.push({ raw, refs: [], block: { kind: "rich", source: result.length, text: raw.trim() } });
-  };
-  let through = 0;
+  const rows: DiaryRow[] = [];
   const tokens = markdown.parse(body, {});
+  let through = 0;
   for (const [index, token] of tokens.entries()) {
     if (token.level !== 0 || !token.map) continue;
     const [start, end] = token.map;
     if (start < through) continue;
     const gap = lines.slice(through, start).join("");
     if (gap.trim()) {
-      addRich(gap);
+      rows.push({ raw: gap, refs: [], photo: false });
       through = start;
     }
     const raw = lines.slice(through, end).join("");
-    const content = lines.slice(start, end).join("").replace(/\r?\n$/, "");
-    const source = result.length;
-    let block: MobileDiaryBlock = { kind: "rich", source, text: content };
     const inline: Token[] = [];
     for (let i = index + 1; i < tokens.length && tokens[i].level > 0; i++) {
       if (tokens[i].type === "inline") for (const child of tokens[i].children ?? []) inline.push(child);
     }
     const refs = inline.map(attachmentRef).filter((ref): ref is string => ref !== null);
-    if (token.type === "paragraph_open" && inline.length === 1 && refs.length === 1
-      && (inline[0].type === "diary_photo" || content.includes("]("))) {
-      block = { kind: "photo", source, photo: digest(refs[0]) };
-    } else if (token.type === "paragraph_open" && !/^\s*:::/m.test(content)) {
-      if (inline.every((child) => child.type === "text" || child.type === "softbreak")) {
-        block = { kind: "text", source, text: inline.map((child) =>
-          child.type === "softbreak" ? "\n" : child.content).join("") };
-      }
-    }
-    result.push({ raw, block, refs });
+    const photo = token.type === "paragraph_open" && inline.length === 1 && refs.length === 1
+      && (inline[0].type === "diary_photo" || raw.includes("]("));
+    rows.push({ raw, refs, photo });
     through = end;
   }
   const tail = lines.slice(through).join("");
-  if (tail.trim()) addRich(tail);
-  else if (tail && result.length) result[result.length - 1].raw += tail;
-  return result;
+  if (tail.trim() || tail && !rows.length) rows.push({ raw: tail, refs: [], photo: false });
+  else if (tail) rows[rows.length - 1].raw += tail;
+  return rows;
+}
+
+interface DiaryRun {
+  raw: string;
+  text?: string;
+  ref?: string;
+}
+
+function markdownRuns(rows: DiaryRow[]): DiaryRun[] {
+  const runs: DiaryRun[] = [];
+  let parts: string[] = [];
+  const flush = (beforePhoto: boolean) => {
+    if (!parts.length) return;
+    const raw = parts.join("");
+    let text = raw.replace(/\r\n?/g, "\n");
+    if (runs.length) text = text.replace(/^\n+/, "");
+    if (beforePhoto) text = text.replace(/\n+$/, "");
+    runs.push({ raw, text });
+    parts = [];
+  };
+  for (const row of rows) {
+    if (row.photo) {
+      flush(true);
+      runs.push({ raw: row.raw, ref: row.refs[0] });
+    } else parts.push(row.raw);
+  }
+  flush(false);
+  return runs;
+}
+
+function blockStamp({ raw }: DiaryRow): string {
+  return digest(raw.replace(/\r\n?/g, "\n").replace(/^\n+|\n+$/g, ""));
+}
+
+// Consume one matching occurrence at a time. A second identical paragraph
+// deliberately added on the phone must not be discarded during a conflict.
+function additionsOnly(base: string[], current: DiaryRow[]) {
+  function counts(stamps: string[]) {
+    const result = new Map<string, number>();
+    for (const id of stamps) result.set(id, (result.get(id) ?? 0) + 1);
+    return result;
+  }
+  const known = counts(base);
+  for (const [id, count] of counts(current.map(blockStamp))) {
+    known.set(id, Math.max(known.get(id) ?? 0, count));
+  }
+  return (row: DiaryRow) => {
+    const id = blockStamp(row);
+    const remaining = known.get(id) ?? 0;
+    if (!remaining) return true;
+    known.set(id, remaining - 1);
+    return false;
+  };
+}
+
+// A typed path must never turn into read access to an unrelated attachment.
+// Also reject an unclosed fence swallowing a managed photo.
+function checkDiaryImages(next: string, allowed: Set<string>, required: string[]) {
+  const counts = new Map<string, number>();
+  for (const row of blocksOf(next)) {
+    for (const ref of row.refs) {
+      if (!allowed.has(ref)) throw new Error("BAD_DIARY_IMAGE");
+      if (row.photo) counts.set(ref, (counts.get(ref) ?? 0) + 1);
+    }
+  }
+  for (const ref of required) {
+    const count = counts.get(ref) ?? 0;
+    if (!count) throw new Error("BAD_DIARY_IMAGE");
+    counts.set(ref, count - 1);
+  }
 }
 
 function versionOf(file: string, stat: fs.BigIntStats): string {
@@ -192,25 +257,23 @@ export class DiarySync {
     // A delayed upload only needs an acknowledgement or a revision to append
     // against. Never disclose an earlier entry, including in a conflict reply.
     const identity = { date, vault: digest(pathKey(root)), revision: diaryRevision(body) };
-    if (date !== dateKey(new Date())) return { ...identity, blocks: [] };
+    if (date !== dateKey(new Date())) return {
+      ...identity, blocks: [], base: [], photos: {},
+    };
     const rows = blocksOf(body ?? "");
     const ids = new Map<string, string>();
-    for (const { refs, block } of rows) {
-      if (!refs.length) continue;
-      const photos: string[] = [];
-      for (const ref of refs) {
-        const id = ids.get(ref) ?? (await this.photo(root, file, ref)).id;
-        ids.set(ref, id);
-        photos.push(id);
-      }
-      if (block.kind === "photo") block.photo = photos[0];
-      else if (block.kind === "rich") block.photos = photos;
+    for (const ref of new Set(rows.flatMap(row => row.refs))) {
+      ids.set(ref, (await this.photo(root, file, ref)).id);
     }
     return {
       ...identity,
       name: getDiaryNames(root).names[date],
       starred: getDiaryMarks(root).dates.includes(date) || undefined,
-      blocks: rows.map(row => row.block),
+      blocks: markdownRuns(rows).map((run, source): MobileDiaryBlock => run.ref
+        ? { kind: "photo", source, photo: ids.get(run.ref)! }
+        : { kind: "markdown", source, text: run.text! }),
+      base: rows.map(blockStamp),
+      photos: Object.fromEntries(ids),
     };
   }
 
@@ -252,10 +315,13 @@ export class DiarySync {
     }, { touch: false });
   }
 
-  async save(date: string, vault: unknown, revision: unknown, entries: unknown, appendOnly = false) {
+  async save(date: string, vault: unknown, revision: unknown, entries: unknown, appendOnly: boolean, base: unknown) {
     if (!(revision === null || typeof revision === "string" && photoId.test(revision))
       || !(vault === null || typeof vault === "string" && photoId.test(vault))
       || !Array.isArray(entries) || entries.length > 1000) throw new Error("BAD_DIARY");
+    if (!Array.isArray(base) || base.some(id => typeof id !== "string" || !photoId.test(id))) {
+      throw new Error("BAD_DIARY");
+    }
     const root = this.options.root();
     const file = this.file(root, date);
     return serializeDiaryWrite(file, () => withVaultKey(root, async (key) => {
@@ -265,72 +331,69 @@ export class DiarySync {
         conflict, diary: await this.snapshot(date, root, file, body),
       });
       const receipt = this.check(root, path.join(root, ".vault-meta", "mobile-sync", date + ".pvd"));
-      const request = digest(JSON.stringify({ vault, revision, entries, appendOnly }));
+      const request = digest(JSON.stringify({ vault, revision, entries, appendOnly, base }));
       const previous = await readDiaryBody(receipt, key);
       if (previous === request + ":" + currentRevision) return current(false);
       if ((vault !== null && vault !== digest(pathKey(root)))
         || (revision !== currentRevision && !(revision === null && body === ""))) {
         return current(true);
       }
-      const originals = blocksOf(body ?? "");
+      const rows = blocksOf(body ?? "");
+      const originals = markdownRuns(rows);
+      const allowed = new Set(rows.flatMap(row => row.refs));
+      const required: string[] = [];
+      const isAddition = appendOnly ? additionsOnly(base, rows) : null;
+      const eol = body?.includes("\r\n") ? "\r\n" : "\n";
       const referenced = new Set<number>();
       const segments: Array<{ text: string; source?: number }> = [];
-      const existingText = new Set(appendOnly
-        ? originals.flatMap(({ block }) => block.kind === "text" ? [block.text] : [])
-        : []);
-      for (const entry of entries as MobileDiaryBlock[]) {
-        let input = entry;
+      for (const input of entries as MobileDiaryBlock[]) {
         if (!input || typeof input !== "object") throw new Error("BAD_DIARY");
-        if (input.source !== undefined && !Number.isSafeInteger(input.source)) throw new Error("BAD_DIARY");
-        if (appendOnly) {
-          // Source indices refer to the pre-conflict document. Only append
-          // phone text and newly picked photos, preserving the full PC source.
-          if (input.kind === "rich" || input.kind === "photo" && input.source !== undefined) continue;
-          if (input.kind === "text" && typeof input.text === "string") {
-            if (!input.text.trim() || existingText.has(input.text)) continue;
-            input = { kind: "text", text: input.text };
-          }
-        }
-        const source = input.source === undefined ? undefined : originals[input.source];
-        if (input.source !== undefined) {
-          if (referenced.has(input.source)) throw new Error("BAD_DIARY");
-          if (!source || source.block.kind !== input.kind) return current(true);
-          referenced.add(input.source);
-        }
-        if (input.kind === "rich" || input.kind === "photo" && source) {
-          if (!source) throw new Error("BAD_DIARY");
-          segments.push({ text: source.raw, source: input.source });
-        } else if (input.kind === "text" && typeof input.text === "string") {
-          if (source?.block.kind === "text" && source.block.text === input.text) {
-            segments.push({ text: source.raw, source: input.source });
-          } else {
-            const plain = input.text.replace(/\r\n?/g, "\n")
-              .split("\n").map((line) => line.trimEnd().replace(/[\\`*_[\]<>~!=|^$]/g, "\\$&")
-                .replace(/^(\s*)([-+:#])/, "$1\\$2")
-                .replace(/^(\s*\d{1,9})([.)])(?=\s|$)/, "$1\\$2")).join("\n");
-            segments.push({ text: plain });
-          }
-        } else if (input.kind === "photo" && typeof input.photo === "string") {
-          const attachment = this.photoFile(root, input.photo);
-          if (!fs.existsSync(attachment.file)) throw new Error("PHOTO_NOT_FOUND");
-          segments.push({ text: "![[" + attachment.ref + "]]" });
-        } else {
+        if (input.source !== undefined && (!Number.isSafeInteger(input.source) || input.source < 0)) {
           throw new Error("BAD_DIARY");
         }
-      }
-      if (!appendOnly && originals.some(({ block }, index) => block.kind === "rich" && !referenced.has(index))) {
-        return current(true);
+        // In append mode the indices are from a different revision. Only use
+        // complete changed blocks and freshly imported photos, in phone order.
+        if (appendOnly && input.kind === "photo" && input.source !== undefined) continue;
+        const index = appendOnly ? undefined : input.source;
+        const source = index === undefined ? undefined : originals[index];
+        if (index !== undefined) {
+          if (referenced.has(index)) throw new Error("BAD_DIARY");
+          if (!source || (source.ref !== undefined) !== (input.kind === "photo")) return current(true);
+          referenced.add(index);
+        }
+        if (input.kind === "markdown" && typeof input.text === "string") {
+          if (source && source.text === input.text) {
+            segments.push({ text: source.raw, source: index });
+            continue;
+          }
+          const text = isAddition
+            ? blocksOf(input.text).filter(isAddition).map(row => row.raw).join("")
+            : input.text;
+          if (text) segments.push({ text: text.replace(/\r\n?|\n/g, eol) });
+        } else if (input.kind === "photo" && typeof input.photo === "string" && photoId.test(input.photo)) {
+          if (source?.ref) {
+            required.push(source.ref);
+            segments.push({ text: source.raw, source: index });
+          } else {
+            const attachment = this.photoFile(root, input.photo);
+            if (!fs.existsSync(attachment.file)) throw new Error("PHOTO_NOT_FOUND");
+            allowed.add(attachment.ref);
+            required.push(attachment.ref);
+            segments.push({ text: "![[" + attachment.ref + "]]" });
+          }
+        } else throw new Error("BAD_DIARY");
       }
       const next = segments.reduce((doc, { text: segment, source }, index) => {
         const previousSource = segments[index - 1]?.source;
         if (!doc || !segment || previousSource !== undefined && source === previousSource + 1) {
           return doc + segment;
         }
-        const trailing = doc.match(/(?:\r?\n)*$/)?.[0].replace(/\r/g, "").length ?? 0;
-        const leading = segment.match(/^(?:\r?\n)*/)?.[0].replace(/\r/g, "").length ?? 0;
-        return doc + "\n".repeat(Math.max(0, 2 - trailing - leading)) + segment;
+        const trailing = doc.slice(-4).match(/(?:\r?\n)*$/)?.[0].replace(/\r/g, "").length ?? 0;
+        const leading = segment.slice(0, 4).match(/^(?:\r?\n)*/)?.[0].replace(/\r/g, "").length ?? 0;
+        return doc + eol.repeat(Math.max(0, 2 - trailing - leading)) + segment;
       }, appendOnly ? body ?? "" : "");
       if (next !== (body ?? "")) {
+        checkDiaryImages(next, allowed, required);
         await writeEncryptedFile(receipt, key, request + ":" + diaryRevision(next));
         await writeEncryptedFile(file, key, next);
         this.options.changed(root);

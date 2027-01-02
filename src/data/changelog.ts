@@ -21,6 +21,18 @@ export interface ChangelogEntry {
 // 新增版本前先读 docs/guides/verify-and-release.md 的「更新记录写作规范」。
 const changelog: ChangelogEntry[] = [
   {
+    version: "4.3.10",
+    date: "2027-01-02",
+    summary: [
+      "手机可以直接编辑和预览今日日记的 Markdown，点引用就能打开已同步的养成记录",
+      "日记同步需要同时更新电脑和手机，卸载旧版手机应用前请先同步草稿",
+    ],
+    changes: [
+      "日记、挑战和作品正文支持折叠提示块、表格和代码高亮",
+      "两端都修改日记时，可以保留电脑版本，在末尾追加手机改过的段落和新照片",
+    ],
+  },
+  {
     version: "4.3.9",
     date: "2027-01-02",
     summary: [

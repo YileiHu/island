@@ -35,6 +35,7 @@ private val IslandUiState.syncMessage: Int
         SyncStatus.MEDIA_MISSING -> R.string.sync_media_missing
         SyncStatus.IDENTITY -> R.string.sync_identity
         SyncStatus.TOO_LARGE -> R.string.sync_too_large
+        SyncStatus.DIARY_IMAGE -> R.string.diary_image_error
         SyncStatus.STORAGE -> R.string.sync_storage
         SyncStatus.FAILED -> R.string.sync_error
     }

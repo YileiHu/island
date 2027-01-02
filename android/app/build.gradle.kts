@@ -33,8 +33,8 @@ android {
         applicationId = "com.island.companion"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "4.3.9"
+        versionCode = 13
+        versionName = "4.3.10"
     }
 
     buildFeatures { compose = true }
@@ -65,6 +65,17 @@ dependencies {
     implementation("androidx.room:room-ktx:2.7.2")
     kapt("androidx.room:room-compiler:2.7.2")
     implementation("androidx.work:work-runtime-ktx:2.10.3")
+    val commonmark = "0.33.0"
+    implementation("org.commonmark:commonmark:$commonmark")
+    implementation("org.commonmark:commonmark-ext-autolink:$commonmark")
+    implementation("org.commonmark:commonmark-ext-gfm-tables:$commonmark")
+    implementation("org.commonmark:commonmark-ext-gfm-strikethrough:$commonmark")
+    implementation("org.commonmark:commonmark-ext-task-list-items:$commonmark")
+    implementation("io.noties:prism4j:2.0.0") {
+        // Kotlin already supplies the JetBrains annotations.
+        exclude(group = "org.jetbrains", module = "annotations-java5")
+    }
+    kapt("io.noties:prism4j-bundler:2.0.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }

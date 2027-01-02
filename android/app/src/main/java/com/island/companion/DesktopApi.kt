@@ -85,7 +85,7 @@ class DesktopApi(private val desktop: Desktop) {
     fun putPhoto(id: String, bytes: ByteArray) =
         request("PUT", "/v1/photos/$id", bytes.toRequestBody("image/jpeg".toMediaType()), 1024)
 
-    fun photo(date: String, id: String) = request("GET", "/v1/diary/$date/photos/$id", null, 25 * 1024 * 1024)
+    fun photo(date: String, id: String) = request("GET", "/v2/diary/$date/photos/$id", null, 25 * 1024 * 1024)
 
     fun page(id: String) = request("GET", "/v1/growth/pages/$id", null, 384 * 1024)
     fun workImage(id: String) = request("GET", "/v1/growth/media/$id", null, 60 * 1024 * 1024)

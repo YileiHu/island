@@ -72,6 +72,22 @@ internal fun IslandSectionHeading(label: String, count: Int? = null, modifier: M
 }
 
 @Composable
+internal fun IslandCheckMark(checked: Boolean) {
+    val ink = LocalInk.current
+    val shape = MaterialTheme.shapes.extraSmall
+    val fill by animateColorAsState(if (checked) ink.primaryMuted else ink.primaryMuted.copy(alpha = 0f),
+        islandFeedback(), label = "task fill")
+    val edge by animateColorAsState(if (checked) ink.primaryText else ink.muted,
+        islandFeedback(), label = "task edge")
+    Box(
+        Modifier.size(20.dp).background(fill, shape).border(1.dp, edge, shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(IslandIcons.Check, null, Modifier.size(15.dp).islandCheck(checked), tint = ink.primaryText)
+    }
+}
+
+@Composable
 internal fun IslandBadge(label: String) {
     val ink = LocalInk.current
     Surface(

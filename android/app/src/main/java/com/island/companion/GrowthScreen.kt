@@ -35,12 +35,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.commonmark.node.Node
 import org.json.JSONObject
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-private enum class Section(val label: Int, val icon: ImageVector, val kind: String? = null) {
+internal enum class Section(val label: Int, val icon: ImageVector, val kind: String? = null) {
     SEASONS(R.string.growth_seasons, IslandIcons.CalendarDays, "season"),
     CAPABILITIES(R.string.growth_capabilities, IslandIcons.Radar, "capability"),
     CHALLENGES(R.string.growth_challenges, IslandIcons.Flag, "challenge"),
@@ -50,12 +51,12 @@ private enum class Section(val label: Int, val icon: ImageVector, val kind: Stri
     ACTIVITY(R.string.growth_activity, IslandIcons.History)
 }
 
-private data class Visit(val section: Section, val id: Long) {
+internal data class Visit(val section: Section, val id: Long) {
     // Revisiting A through A → B → A must not overwrite the first visit's scroll position.
     fun screen(index: Int) = "$index:${section.name}:$id"
 }
 
-private val visitSaver = listSaver<List<Visit>, String>(
+internal val visitSaver = listSaver<List<Visit>, String>(
     save = { path -> path.map { "${it.section.name}:${it.id}" } },
     restore = { keys -> keys.map { Visit(Section.valueOf(it.substringBefore(':')), it.substringAfter(':').toLong()) } }
 )
@@ -107,9 +108,9 @@ private fun JSONObject.localDay(key: String): String {
     }.getOrElse { value.take(10) }
 }
 
-private data class LinkedRecord(val section: Section, val id: Long, val title: String)
+internal data class LinkedRecord(val section: Section, val id: Long, val title: String)
 
-private class GrowthCatalog(snapshot: JSONObject, taskRows: List<TaskRow>) {
+internal class GrowthCatalog(snapshot: JSONObject, taskRows: List<TaskRow>) {
     val seasons = snapshot.rows("seasons")
     val domains = snapshot.rows("domains")
     val domainById = domains.associateBy { it.id() }
@@ -127,6 +128,7 @@ private class GrowthCatalog(snapshot: JSONObject, taskRows: List<TaskRow>) {
         Section.SEASONS to seasons, Section.CAPABILITIES to capabilities,
         Section.CHALLENGES to challenges, Section.ARTIFACTS to artifacts
     ).mapValues { (_, rows) -> rows.associateBy { it.id() } }
+    val records = indexRecords()
     val links = indexLinks(snapshot.rows("relations"))
     val connected = links.values.flatten().distinct().groupBy { it.section }
 
@@ -135,20 +137,24 @@ private class GrowthCatalog(snapshot: JSONObject, taskRows: List<TaskRow>) {
     fun titleOf(visit: Visit) = if (visit.section == Section.TASKS) tasks[visit.id]?.title
         else find(visit.section, visit.id)?.title()
 
-    /** Resolve both directions from this snapshot, skipping pending deletions and unavailable records. */
-    private fun indexLinks(relations: List<JSONObject>): Map<Pair<Section, Long>, List<LinkedRecord>> {
-        if (relations.isEmpty()) return emptyMap()
+    // Manual relations and Markdown links resolve against exactly the same visible snapshot.
+    private fun indexRecords(): Map<Pair<String, String>, LinkedRecord> {
         val records = mutableMapOf<Pair<String, String>, LinkedRecord>()
         for ((section, rows) in bySection) {
             val kind = section.kind ?: continue
             for (row in rows.values) {
-                records[kind to row.text("uid")] = LinkedRecord(section, row.id(), row.title())
+                val uid = row.text("uid").takeIf { it.isNotBlank() } ?: continue
+                records[kind to uid] = LinkedRecord(section, row.id(), row.title())
             }
         }
         for (task in tasks.values) {
             val uid = task.uid ?: continue
             records[requireNotNull(Section.TASKS.kind) to uid] = LinkedRecord(Section.TASKS, requireNotNull(task.id), task.title)
         }
+        return records
+    }
+
+    private fun indexLinks(relations: List<JSONObject>): Map<Pair<Section, Long>, List<LinkedRecord>> {
         val result = mutableMapOf<Pair<Section, Long>, MutableList<LinkedRecord>>()
         for (relation in relations) {
             fun resolve(side: String) = relation.optJSONObject(side)?.let { records[it.text("kind") to it.text("uid")] }
@@ -170,49 +176,34 @@ private class GrowthCatalog(snapshot: JSONObject, taskRows: List<TaskRow>) {
 }
 
 @Composable
-internal fun GrowthScreen(state: LocalState, store: PrivateStore, syncAction: @Composable () -> Unit) {
-    GrowthScreen(state, state.today(), syncAction) { id, description, modifier, scale ->
-        Photo(id, store, description, retryAt = state.cacheRevision, modifier = modifier,
-            contentScale = scale, decodeSize = if (scale == ContentScale.Crop) 480 else 1440)
-    }
+internal fun rememberGrowthCatalog(state: IslandUiState): GrowthCatalog? {
+    val snapshot = state.growth ?: return null
+    if (LocalInspectionMode.current) return remember(snapshot, state.taskRows) { GrowthCatalog(snapshot, state.taskRows) }
+    return produceState<GrowthCatalog?>(null, snapshot, state.taskRows) {
+        value = withContext(Dispatchers.Default) { GrowthCatalog(snapshot, state.taskRows) }
+    }.value
 }
 
 @Composable
 internal fun GrowthScreen(
-    state: LocalState, today: String, syncAction: @Composable () -> Unit,
-    photo: GrowthPhoto
+    state: IslandUiState, catalog: GrowthCatalog?, syncAction: @Composable () -> Unit, photo: GrowthPhoto,
+    initialPath: List<Visit>, returnToDiary: () -> Unit
 ) {
     val title = stringResource(R.string.title_growth)
-    val snapshot = state.growth
-    if (snapshot == null) {
-        IslandHeader(title) { syncAction() }
-        IslandEmptyState(IslandPage.GROWTH.icon,
-            stringResource(if (state.desktop == null) R.string.growth_pair else R.string.growth_waiting),
-            Modifier.fillMaxSize())
-        return
-    }
-    // Index the full history once per snapshot off the UI thread. Keep the last view while refreshing.
-    val preview = LocalInspectionMode.current
-    val catalog = if (preview) {
-        // Static previews render one frame without waiting for background indexing.
-        remember(snapshot, state.taskRows) { GrowthCatalog(snapshot, state.taskRows) }
-    } else produceState<GrowthCatalog?>(null, snapshot, state.taskRows) {
-        value = withContext(Dispatchers.Default) { GrowthCatalog(snapshot, state.taskRows) }
-    }.value
     if (catalog == null) {
         IslandHeader(title) { syncAction() }
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        if (state.growth == null) {
+            IslandEmptyState(IslandPage.GROWTH.icon,
+                stringResource(if (state.desktopAddress == null) R.string.growth_pair else R.string.growth_waiting),
+                Modifier.fillMaxSize())
+        } else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
-    GrowthBrowser(title, catalog, today, syncAction, photo)
-}
-
-@Composable
-private fun GrowthBrowser(
-    title: String, catalog: GrowthCatalog, today: String, syncAction: @Composable () -> Unit, photo: GrowthPhoto
-) {
-    var selected by rememberSaveable { mutableStateOf(Section.SEASONS) }
-    var path by rememberSaveable(stateSaver = visitSaver) { mutableStateOf(emptyList<Visit>()) }
+    val today = state.today
+    var selected by rememberSaveable { mutableStateOf(initialPath.firstOrNull()?.section
+        ?.takeUnless { it == Section.TASKS } ?: Section.SEASONS) }
+    var path by rememberSaveable(stateSaver = visitSaver) { mutableStateOf(initialPath) }
+    var fromDiary by rememberSaveable { mutableStateOf(initialPath.isNotEmpty()) }
     val screens = rememberSaveableStateHolder()
     val root = selected
     val history = path
@@ -227,9 +218,11 @@ private fun GrowthBrowser(
     }
     fun select(section: Section) {
         popTo(0)
+        fromDiary = false
         selected = section
     }
-    val back = { popTo(parent?.plus(1) ?: 0) }
+    val backToDiary = fromDiary && parent == null
+    val back = { if (backToDiary) returnToDiary() else popTo(parent?.plus(1) ?: 0) }
     val open: OpenRecord = { target, targetId ->
         val next = Visit(target, targetId)
         if (path.lastOrNull() != next) path = path + next
@@ -255,7 +248,8 @@ private fun GrowthBrowser(
                 val name = catalog.titleOf(route)?.takeIf {
                     it.isNotBlank() && route.section != Section.ACTIVITY && (pastTitle || showLinksFirst)
                 }
-                val returnLabel = if (parent == null) stringResource(R.string.growth_back_list, stringResource(root.label))
+                val returnLabel = if (backToDiary) stringResource(R.string.growth_back_to, stringResource(R.string.diary))
+                    else if (parent == null) stringResource(R.string.growth_back_list, stringResource(root.label))
                     else stringResource(R.string.growth_back_to, catalog.titleOf(history[parent]).orEmpty())
                 IslandHeader(name ?: kind, subtitle = if (name == null) returnLabel else metadata(kind, returnLabel), leading = {
                     IconButton(onClick = back) {
@@ -266,12 +260,18 @@ private fun GrowthBrowser(
                     syncAction()
                 }
             }
-            LazyColumn(listModifier, state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-                if (route == null) overview(root, catalog, today, open, photo)
-                else detail(route, catalog, photo, open, showLinksFirst) {
-                    IslandEmptyState(route.section.icon, stringResource(R.string.growth_missing), Modifier.fillMaxWidth()) {
-                        IslandButton(onClick = { select(root) }) {
-                            Text(stringResource(R.string.growth_back_list, stringResource(root.label)))
+            val sections = rememberReadingSections(route, catalog)
+            // Don't clamp a restored scroll position to the length of a loading placeholder.
+            if (sections.any { it.blocks == null }) {
+                Box(listModifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else MarkdownTargets(catalog, { open(it.section, it.id) }) {
+                LazyColumn(listModifier, state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+                    if (route == null) overview(root, catalog, today, open, photo)
+                    else detail(route, catalog, photo, open, showLinksFirst, sections) {
+                        IslandEmptyState(route.section.icon, stringResource(R.string.growth_missing), Modifier.fillMaxWidth()) {
+                            IslandButton(onClick = { select(root) }) {
+                                Text(stringResource(R.string.growth_back_list, stringResource(root.label)))
+                            }
                         }
                     }
                 }
@@ -282,7 +282,7 @@ private fun GrowthBrowser(
 
 private fun LazyListScope.detail(
     route: Visit, catalog: GrowthCatalog, photo: GrowthPhoto, open: OpenRecord,
-    showLinksFirst: Boolean, missing: @Composable () -> Unit
+    showLinksFirst: Boolean, sections: List<ReadingSection>, missing: @Composable () -> Unit
 ) {
     val (section, id) = route
     val record = catalog.find(section, id)
@@ -295,8 +295,8 @@ private fun LazyListScope.detail(
         section == Section.SEASONS -> season(catalog, record, photo, open)
         section == Section.ACTIVITY -> activity(catalog, record)
         section == Section.CAPABILITIES -> capability(catalog, record, photo, open)
-        section == Section.CHALLENGES -> challenge(catalog, record, photo, open)
-        section == Section.ARTIFACTS -> artifact(catalog, record, photo, open)
+        section == Section.CHALLENGES -> challenge(catalog, record, photo, open, sections)
+        section == Section.ARTIFACTS -> artifact(catalog, record, photo, open, sections)
     }
     if (!showLinksFirst) linkedRows(links, R.string.growth_related, open)
 }
@@ -345,6 +345,50 @@ private fun LazyListScope.description(label: Int, text: String) {
     if (text.isBlank()) return
     item { IslandSectionHeading(stringResource(label)) }
     item { SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge) } }
+}
+
+private class ReadingSection(
+    val label: Int, val source: String, val blocks: List<Node>?, val raw: MutableState<Boolean>
+)
+
+// Only parse Markdown fields on the open record. Introductions, insights, standards
+// and task notes retain the desktop's plain-text semantics.
+@Composable
+private fun rememberReadingSections(route: Visit?, catalog: GrowthCatalog): List<ReadingSection> {
+    if (route == null) return emptyList()
+    val row = catalog.find(route.section, route.id) ?: return emptyList()
+    val fields = when (route.section) {
+        Section.CHALLENGES -> listOf(
+            R.string.growth_overview to row.text("description"),
+            R.string.growth_process to row.text("body"),
+            R.string.growth_reflection to row.text("reflection")
+        )
+        Section.ARTIFACTS -> listOf(R.string.growth_description to row.text("body"))
+        else -> return emptyList()
+    }
+    return fields.filter { it.second.isNotBlank() }.map { (label, source) ->
+        key(label) { ReadingSection(label, source, rememberMarkdown(source), rememberSaveable { mutableStateOf(false) }) }
+    }
+}
+
+private fun LazyListScope.readingSections(sections: List<ReadingSection>) {
+    for (section in sections) {
+        val label = section.label
+        item(key = "md-title-$label") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IslandSectionHeading(stringResource(label), modifier = Modifier.weight(1f))
+                MarkdownModeButton(section.raw.value) { section.raw.value = !section.raw.value }
+            }
+        }
+        if (section.raw.value) {
+            item(key = "md-source-$label") { MarkdownSource(section.source) }
+        } else {
+            itemsIndexed(section.blocks.orEmpty(), key = { index, _ -> "md-$label-$index" }) { index, block ->
+                if (index > 0) Spacer(Modifier.height(8.dp))
+                IslandMarkdown(listOf(block))
+            }
+        }
+    }
 }
 
 @Composable
@@ -730,7 +774,9 @@ private fun LazyListScope.capability(catalog: GrowthCatalog, row: JSONObject, ph
     relatedTasks(catalog.tasks.values.filter { it.capabilityId == id }, open)
 }
 
-private fun LazyListScope.challenge(catalog: GrowthCatalog, row: JSONObject, photo: GrowthPhoto, open: OpenRecord) {
+private fun LazyListScope.challenge(
+    catalog: GrowthCatalog, row: JSONObject, photo: GrowthPhoto, open: OpenRecord, sections: List<ReadingSection>
+) {
     item {
         RecordTitle(row.title(), period(row.localDay("createdAt"), row.text("resolvedOn")))
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
@@ -741,9 +787,7 @@ private fun LazyListScope.challenge(catalog: GrowthCatalog, row: JSONObject, pho
         }
     }
     parents(catalog, open, Section.SEASONS to row.id("seasonId"), Section.CAPABILITIES to row.id("capabilityId"))
-    description(R.string.growth_overview, row.text("description"))
-    description(R.string.growth_process, row.text("body"))
-    description(R.string.growth_reflection, row.text("reflection"))
+    readingSections(sections)
     artifactsWall(catalog.artifacts.filter { it.id("challengeId") == row.id() }, photo, open)
     relatedTasks(catalog.tasks.values.filter { it.challengeId == row.id() }, open)
 }
@@ -773,7 +817,7 @@ private fun LazyListScope.taskDetail(catalog: GrowthCatalog, task: TaskRow, open
 }
 
 private fun LazyListScope.artifact(
-    catalog: GrowthCatalog, row: JSONObject, photo: GrowthPhoto, open: OpenRecord
+    catalog: GrowthCatalog, row: JSONObject, photo: GrowthPhoto, open: OpenRecord, sections: List<ReadingSection>
 ) {
     item { RecordTitle(row.title(), metadata(kindLabel(row), period(row.text("createdOn"), row.text("endedOn")))) }
     val cover = row.text("cover")
@@ -810,5 +854,5 @@ private fun LazyListScope.artifact(
     }
     parents(catalog, open, Section.CAPABILITIES to row.id("capabilityId"), Section.CHALLENGES to row.id("challengeId"))
     description(R.string.growth_overview, row.text("note"))
-    description(R.string.growth_description, row.text("body"))
+    readingSections(sections)
 }

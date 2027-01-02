@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import org.json.JSONObject
 
 internal enum class IslandPage(val title: Int, val icon: ImageVector) {
     TASKS(R.string.tasks, IslandIcons.ListTodo),
@@ -27,6 +28,7 @@ internal data class IslandUiState(
     val tasksLoaded: Boolean = false,
     val taskOptions: TaskOptions = TaskOptions(),
     val taskRows: List<TaskRow> = emptyList(),
+    val growth: JSONObject? = null,
     val taskConflicts: Map<String, String> = emptyMap(),
     val pendingTaskDeletes: Int = 0,
     val diary: Draft? = null,
@@ -68,16 +70,24 @@ internal fun IslandScreen(
     scanner: @Composable ((String) -> Unit) -> (() -> Unit) = { {} },
     photoPicker: @Composable ((DiaryBlock) -> Unit) -> (() -> Unit) = { {} },
     photo: @Composable (String, Modifier) -> Unit = { _, _ -> },
-    growth: @Composable (@Composable () -> Unit) -> Unit,
+    growthPhoto: GrowthPhoto,
     peer: String? = null
 ) {
     var page by rememberSaveable { mutableStateOf(initialPage) }
     var changelogOpen by rememberSaveable { mutableStateOf(false) }
     val pageState = key(peer) { rememberSaveableStateHolder() }
+    var diaryPath by rememberSaveable(peer, stateSaver = visitSaver) { mutableStateOf(emptyList<Visit>()) }
+    fun navigate(target: IslandPage) {
+        if (diaryPath.isNotEmpty() && target != IslandPage.GROWTH) {
+            pageState.removeState("diary-reference")
+            diaryPath = emptyList()
+        }
+        page = target
+    }
     // Pairing and sync shortcuts always lead to the connection controls.
     val openSettings = {
         changelogOpen = false
-        page = IslandPage.SETTINGS
+        navigate(IslandPage.SETTINGS)
     }
     val syncAction: @Composable () -> Unit = {
         SyncAction(state, actions, openSettings)
@@ -100,7 +110,7 @@ internal fun IslandScreen(
         modifier = Modifier.fillMaxSize().background(colors.surfaceContainerLowest).imePadding(),
         containerColor = colors.background,
         bottomBar = {
-            if (!writing) IslandNavigation(page, enabled = state.pairing != PairingStatus.WORKING) { page = it }
+            if (!writing) IslandNavigation(page, enabled = state.pairing != PairingStatus.WORKING) { navigate(it) }
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
@@ -112,11 +122,20 @@ internal fun IslandScreen(
                     CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.dp)
                 }
             } else {
-                pageState.SaveableStateProvider(page.name) {
+                val catalog = if (page == IslandPage.DIARY || page == IslandPage.GROWTH) {
+                    key(peer) { rememberGrowthCatalog(state) }
+                } else null
+                val pageKey = if (page == IslandPage.GROWTH && diaryPath.isNotEmpty()) "diary-reference" else page.name
+                pageState.SaveableStateProvider(pageKey) {
                     when (page) {
                         IslandPage.TASKS -> TaskScreen(state, actions, syncAction)
-                        IslandPage.DIARY -> DiaryScreen(state, actions, photoPicker, photo, syncAction)
-                        IslandPage.GROWTH -> growth(syncAction)
+                        IslandPage.DIARY -> MarkdownTargets(catalog, { record ->
+                            diaryPath = listOf(Visit(record.section, record.id))
+                            navigate(IslandPage.GROWTH)
+                        }) { DiaryScreen(state, actions, photoPicker, photo, syncAction) }
+                        IslandPage.GROWTH -> GrowthScreen(state, catalog, syncAction, growthPhoto, diaryPath) {
+                            navigate(IslandPage.DIARY)
+                        }
                         IslandPage.SETTINGS -> SettingsScreen(
                             state = state,
                             actions = actions,

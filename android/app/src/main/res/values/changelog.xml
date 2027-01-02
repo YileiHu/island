@@ -1,4 +1,13 @@
 <resources>
+    <string-array name="changelog_4_3_10_summary">
+        <item>Write Markdown in today’s diary and switch to reading mode at any time</item>
+        <item>Tap references to open synced Growth records</item>
+        <item>Diary sync requires desktop version 4.3.10 as well</item>
+    </string-array>
+    <string-array name="changelog_4_3_10_details">
+        <item>Swipe the diary toolbar for formatting options or tap @ to find and insert a record</item>
+        <item>Read collapsible callouts, tables and highlighted code in diary entries, challenges and works</item>
+    </string-array>
     <string-array name="changelog_4_3_9_summary">
         <item>Jump to a section from the Growth sidebar and go back one page at a time</item>
         <item>Rank seals and Growth colors now match the desktop app</item>

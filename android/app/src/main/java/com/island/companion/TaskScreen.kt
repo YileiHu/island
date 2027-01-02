@@ -1,10 +1,8 @@
 package com.island.companion
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -216,25 +214,14 @@ private fun LazyItemScope.taskMotion(enabled: Boolean) = if (!enabled) Modifier 
 // Keep the small inked square independent of its finger-sized target.
 @Composable
 private fun TaskCheck(checked: Boolean, onToggle: () -> Unit) {
-    val ink = LocalInk.current
     val label = stringResource(if (checked) R.string.reopen_task else R.string.complete_task)
-    val shape = MaterialTheme.shapes.extraSmall
-    val fill by animateColorAsState(if (checked) ink.primaryMuted else ink.primaryMuted.copy(alpha = 0f),
-        islandFeedback(), label = "task fill")
-    val edge by animateColorAsState(if (checked) ink.primaryText else ink.muted,
-        islandFeedback(), label = "task edge")
     Box(
         Modifier.size(48.dp).clip(MaterialTheme.shapes.small)
             .toggleable(checked, role = Role.Checkbox) { onToggle() }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            Modifier.size(20.dp).background(fill, shape).border(1.dp, edge, shape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(IslandIcons.Check, null, Modifier.size(15.dp).islandCheck(checked), tint = ink.primaryText)
-        }
+        IslandCheckMark(checked)
     }
 }
 

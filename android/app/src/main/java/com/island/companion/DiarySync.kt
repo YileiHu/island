@@ -1,9 +1,10 @@
 package com.island.companion
 
 import androidx.room.withTransaction
+import org.json.JSONArray
 import java.util.UUID
 
-private fun Draft.photoIds() = blocks.flatMap { listOfNotNull(it.photo) + it.photos }.distinct()
+private fun Draft.photoIds() = (blocks.mapNotNull { it.photo } + photos.values).distinct()
 
 internal class DiarySync(private val store: PrivateStore) {
     private val cache = store.cache
@@ -27,8 +28,10 @@ internal class DiarySync(private val store: PrivateStore) {
                     remove("remote")
                     remove("name")
                     remove("starred")
+                    remove("photos")
+                    if (!draft.appendOnly) put("base", JSONArray())
                 }
-                val reply = api.json("PUT", "/v1/diary/${draft.date}", body)
+                val reply = api.json("PUT", "/v2/diary/${draft.date}", body)
                 val next = if (reply.code == 409) {
                     transfer.conflict = true
                     val remote = Draft.read(reply.json())
@@ -51,7 +54,7 @@ internal class DiarySync(private val store: PrivateStore) {
     suspend fun pull(api: DesktopApi, transfer: Transfer) {
         val previous = cache.list("draft:").asSequence().map(store::open)
             .firstOrNull { it.has("etag") }
-        val reply = api.index("/v1/diary", previous?.optionalString("etag"))
+        val reply = api.index("/v2/diary", previous?.optionalString("etag"))
         val json = if (reply.code == 304) requireNotNull(previous) else reply.check().json()
         val today = Draft.read(json)
         val id = "draft:" + today.date

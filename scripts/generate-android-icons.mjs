@@ -19,10 +19,13 @@ const names = [
   "lock", "triangle-alert", "info", "refresh-cw", "plus", "circle-check", "calendar-days",
   "x", "image-plus", "chevron-down", "star", "flag", "search", "history",
   "pencil", "trash-2", "image", "rotate-ccw", "panel-left", "radar", "images", "link", "chevron-right",
+  "list-checks", "lightbulb", "circle-question-mark", "circle-x", "zap", "octagon-alert", "bug", "list", "quote",
+  "heading-2", "bold", "italic", "strikethrough", "highlighter", "list-ordered", "code", "square-code", "at-sign",
 ];
 
 function pathData([type, p]) {
   if (type === "path") return p.d;
+  if (type === "line") return `M${p.x1} ${p.y1}L${p.x2} ${p.y2}`;
   if (type === "circle") {
     const { cx, cy, r } = p;
     return `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`;

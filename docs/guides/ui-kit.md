@@ -292,7 +292,7 @@
 
 ## 控件预览页
 
-从 Launcher 点 Showcase，或打开[开发预览](http://localhost:5173/showcase.html)。新增通用控件时同步 `src/dev/ControlShowcase.tsx` 的分类、检索名和样例。只用示例数据，不参与打包。[安卓端](../../android/README.md#外观与共享资源)共用 `IslandFieldFrame`、`IslandFilterRow` 和 `IslandSectionDrawer`。动效见 `IslandMotion.kt`，预览用 `IslandPreviews.kt`。
+从 Launcher 点 Showcase，或打开[开发预览](http://localhost:5173/showcase.html)。新增通用控件时同步 `src/dev/ControlShowcase.tsx` 的分类、检索名和样例。只用示例数据，不参与打包。[安卓端](../../android/README.md#外观与共享资源)共用 `IslandFieldFrame`、`IslandFilterRow`、`IslandSectionDrawer`、`IslandMarkdown` 和 `IslandCheckMark`。动效见 `IslandMotion.kt`，预览用 `IslandPreviews.kt`。
 
 ## 验证
 

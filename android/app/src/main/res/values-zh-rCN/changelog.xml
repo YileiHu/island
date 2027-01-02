@@ -1,4 +1,13 @@
 <resources>
+    <string-array name="changelog_4_3_10_summary">
+        <item>今日日记可以直接写 Markdown，随时切换到阅读模式</item>
+        <item>点正文里的引用可打开已同步的养成记录</item>
+        <item>日记同步需要电脑也更新到 4.3.10</item>
+    </string-array>
+    <string-array name="changelog_4_3_10_details">
+        <item>横滑日记工具栏可设置格式，点 @ 搜索记录并插入引用</item>
+        <item>日记、挑战和作品正文支持折叠提示块、表格和代码高亮</item>
+    </string-array>
     <string-array name="changelog_4_3_9_summary">
         <item>从养成侧栏可以直接打开各个栏目，按返回键逐层回到上一页</item>
         <item>段位印章和养成配色与电脑版一致</item>

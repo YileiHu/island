@@ -473,11 +473,13 @@ export interface MobileSyncPairing {
 }
 
 export type MobileDiaryBlock =
-  | { kind: "text"; source?: number; text: string }
-  | { kind: "rich"; source: number; text: string; photos?: string[] }
+  | { kind: "markdown"; source?: number; text: string }
   | { kind: "photo"; source?: number; photo: string };
 
 export interface MobileDiarySnapshot {
+  /** Fingerprints for append-only conflicts. Ref → synced photo ID for this day. */
+  base: string[];
+  photos: Record<string, string>;
   date: string;
   name?: string;
   starred?: boolean;

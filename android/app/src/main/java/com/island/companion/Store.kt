@@ -218,21 +218,18 @@ fun JSONArray.objects(): List<JSONObject> = List(length(), ::getJSONObject)
 fun JSONArray.strings(): List<String> = List(length(), ::getString)
 
 data class DiaryBlock(
-    val kind: String, val text: String = "", val photo: String? = null, val source: Int? = null,
-    val photos: List<String> = emptyList()
+    val kind: String, val text: String = "", val photo: String? = null, val source: Int? = null
 ) {
     fun json() = JSONObject().put("kind", kind).apply {
         if (kind != "photo") put("text", text)
         if (photo != null) put("photo", photo)
         if (source != null) put("source", source)
-        if (photos.isNotEmpty()) put("photos", JSONArray(photos))
     }
 
     companion object {
         fun read(value: JSONObject) = DiaryBlock(
             value.getString("kind"), value.optString("text"), value.optionalString("photo"),
-            if (value.isNull("source")) null else value.getInt("source"),
-            value.optJSONArray("photos")?.strings().orEmpty()
+            if (value.isNull("source")) null else value.getInt("source")
         )
     }
 }
@@ -247,21 +244,31 @@ data class Draft(
     val remote: Draft? = null,
     val name: String? = null,
     val starred: Boolean = false,
-    val appendOnly: Boolean = false
+    val appendOnly: Boolean = false,
+    val base: List<String> = emptyList(),
+    val photos: Map<String, String> = emptyMap()
 ) {
     val dirty get() = edited || pending || remote != null
+
+    fun appendTo(remote: Draft) = copy(
+        vault = remote.vault, revision = remote.revision, remote = null, appendOnly = true, pending = true
+    )
 
     fun json(): JSONObject = JSONObject()
         .put("date", date).put("vault", vault ?: JSONObject.NULL).put("revision", revision ?: JSONObject.NULL)
         .put("blocks", JSONArray(blocks.map { it.json() })).put("pending", pending).put("edited", edited)
         .put("remote", remote?.json() ?: JSONObject.NULL).put("name", name).put("starred", starred).put("appendOnly", appendOnly)
+        .put("base", JSONArray(base)).put("photos", JSONObject(photos))
 
     companion object {
         fun read(value: JSONObject): Draft = Draft(
             value.getString("date"), value.optionalString("vault"), value.optionalString("revision"),
             value.getJSONArray("blocks").objects().map { DiaryBlock.read(it) },
             value.optBoolean("pending"), value.optBoolean("edited"), value.optJSONObject("remote")?.let(::read),
-            value.optionalString("name"), value.optBoolean("starred"), value.optBoolean("appendOnly")
+            value.optionalString("name"), value.optBoolean("starred"), value.optBoolean("appendOnly"),
+            value.getJSONArray("base").strings(), value.getJSONObject("photos").let { photos ->
+                photos.keys().asSequence().associateWith { photos.getString(it) }
+            }
         )
 
         fun empty(date: String) = Draft(date, null, null, emptyList())

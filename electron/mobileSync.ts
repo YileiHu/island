@@ -58,7 +58,7 @@ function syncIssue(route: string, status: number): MobileSyncIssue | null {
   // A locked diary is already covered by the live vault state in settings.
   if (status < 400 || status === 401 || status === 423) return null;
   if (status === 409 && (route === "/v1/tasks" || route === "/v1/task-mutations")) return "taskConflict";
-  if (status === 409 && route.startsWith("/v1/diary/")) return "diaryConflict";
+  if (status === 409 && route.startsWith("/v2/diary/")) return "diaryConflict";
   if (status === 404 && (route.includes("/photos/") || route.startsWith("/v1/growth/media/"))) return "missingImage";
   return status === 413 ? "tooLarge" : "requestFailed";
 }
@@ -372,18 +372,18 @@ export class MobileSyncServer {
         json(response, result.applied ? 200 : 409, { task: result.task });
         return;
       }
-      if (request.method === "GET" && route === "/v1/diary") {
+      if (request.method === "GET" && route === "/v2/diary") {
         const today = await this.options.diary.read(dateKey(new Date()));
         this.options.diary.assertReady();
         sendIndex(today);
         return;
       }
-      const dateMatch = /^\/v1\/diary\/(\d{4}-\d{2}-\d{2})$/.exec(route);
+      const dateMatch = /^\/v2\/diary\/(\d{4}-\d{2}-\d{2})$/.exec(route);
       if (request.method === "PUT" && dateMatch) {
-        const { vault, revision, blocks, appendOnly } = await readJson(request, 1024 * 1024);
+        const { vault, revision, blocks, appendOnly, base } = await readJson(request, 1024 * 1024);
         if (!this.authorized(request)) throw new Error("UNPAIRED");
         if (typeof appendOnly !== "boolean") throw new Error("BAD_DIARY");
-        const result = await this.options.diary.save(dateMatch[1], vault, revision, blocks, appendOnly);
+        const result = await this.options.diary.save(dateMatch[1], vault, revision, blocks, appendOnly, base);
         if (!result.conflict) await this.options.growth.refreshSeasons();
         this.options.diary.assertReady();
         if (!this.authorized(request)) throw new Error("UNPAIRED");
@@ -398,7 +398,7 @@ export class MobileSyncServer {
         json(response, 200, { ok: true });
         return;
       }
-      const photoMatch = /^\/v1\/diary\/(\d{4}-\d{2}-\d{2})\/photos\/([a-f0-9]{64})$/.exec(route);
+      const photoMatch = /^\/v2\/diary\/(\d{4}-\d{2}-\d{2})\/photos\/([a-f0-9]{64})$/.exec(route);
       if (request.method === "GET" && photoMatch && photoMatch[1] === dateKey(new Date())) {
         send(await this.options.diary.getPhoto(photoMatch[1], photoMatch[2]));
         return;
@@ -410,6 +410,7 @@ export class MobileSyncServer {
       if (message === "UNPAIRED") json(response, 401, { code: "UNPAIRED" });
       else if (message === "SNAPSHOT_EXPIRED" || message === "TASK_LINK_CONFLICT") json(response, 409, { code: message });
       else if (/VAULT_LOCKED|DIARY_VAULT_/.test(message)) json(response, 423, { code: "DIARY_UNAVAILABLE" });
+      else if (message === "BAD_DIARY_IMAGE") json(response, 422, { code: message });
       else if (/TOO_LARGE/.test(message)) json(response, 413, { code: "TOO_LARGE" });
       else if (/PHOTO_NOT_FOUND|ENOENT/.test(message)) json(response, 404, { code: "NOT_FOUND" });
       else if (/^BAD_|^Unexpected |JSON/.test(message)) json(response, 400, { code: "INVALID_INPUT" });

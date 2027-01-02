@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +30,7 @@ private val SampleTasks = listOf(
     TaskRow("pc:1", "整理项目笔记", false, "overdue", "preview", end = "2026-12-09"),
     TaskRow("pc:2", "确认手机端首页的布局", false, "today", "preview", start = "2026-12-10",
         notes = "检查小屏和横屏下的显示", capability = "交互设计", challenge = "完成第一版手机原型",
-        uid = "task-2", capabilityId = 1L, challengeId = 1L),
+        uid = "830013d0-2b7d-4e7a-9885-0c8aae6f4435", capabilityId = 1L, challengeId = 1L),
     TaskRow("pc:3", "给今天的日记选一张照片", false, "today", "preview", start = "2026-12-10"),
     TaskRow("pc:4", "约周末去看展", false, "undated", "preview", pending = true),
     TaskRow("pc:5", "更新阅读清单", true, "completed", "preview")
@@ -45,34 +46,37 @@ private fun TaskRow.withInput(input: TaskInput): TaskRow {
 private val SampleDiary = Draft(
     date = "2026-12-10", vault = null, revision = null,
     blocks = listOf(
-        DiaryBlock("text", "上午把这周零散的想法整理了一遍，留出了两个可以先做的小改动。\n\n放学路上绕去了湖边，坐了一会儿。"),
-        DiaryBlock("photo", photo = "preview"),
-        DiaryBlock("text", "明天再把还没写完的那一页补上。")
+        DiaryBlock("markdown", "上午改了[[island://artifact/830013d0-2b7d-4e7a-9885-0c8aae6f4434?v=1]]。\n\n" +
+            "> [!tip]+ **湖边**的光\n> 日落前的 ==十分钟== 最适合拍照。\n>\n> ![[lake.jpg]]", source = 0),
+        DiaryBlock("photo", photo = "preview", source = 1),
+        DiaryBlock("markdown", "明天再把还没写完的那一页补上。", source = 2)
     ),
-    edited = true, starred = true, name = "湖边散步"
+    photos = mapOf("lake.jpg" to "lake"), starred = true, name = "湖边散步"
 )
 
 private const val SampleGrowth = """
 {
     "seasons": [
-        {"id":1,"uid":"winter","title":"把想法做成原型","startDate":"2026-10-01","endDate":"2026-12-31",
+        {"id":1,"uid":"830013d0-2b7d-4e7a-9885-0c8aae6f4430","title":"把想法做成原型","startDate":"2026-10-01","endDate":"2026-12-31",
          "rank":{"tier":"bronze","total":55,"stars":0,"challengePoints":50,"diaryPoints":5,"taskPoints":0,"reviewPoints":0}},
-        {"id":2,"uid":"autumn","title":"观察与记录","startDate":"2026-07-01","endDate":"2026-09-30","outcome":"坚持完成了每周的观察笔记。"}
+        {"id":2,"uid":"830013d0-2b7d-4e7a-9885-0c8aae6f4436","title":"观察与记录","startDate":"2026-07-01","endDate":"2026-09-30","outcome":"坚持完成了每周的观察笔记。"}
     ],
     "rankEvents":[{"seasonId":1,"day":"2026-12-03","source":"challenge","title":"完成三次访谈","points":50}],
     "diaryDays":[{"seasonId":1,"day":"2026-12-02","source":"diary","points":5}],
     "domains":[{"id":1,"name":"设计","theme":"blue"}],
-    "capabilities":[{"id":1,"uid":"design","name":"交互设计","domainId":1,"level":3,"targetLevel":4,"evidenceCount":1,
+    "capabilities":[{"id":1,"uid":"830013d0-2b7d-4e7a-9885-0c8aae6f4431","name":"交互设计","domainId":1,"level":3,"targetLevel":4,"evidenceCount":1,
         "insights":[{"date":"2026-12-05","body":"先观察用户如何完成任务。"}]}],
     "evidence":[{"capabilityId":1,"title":"原型评审","kind":"feedback","happenedOn":"2026-12-08"}],
     "snapshots":[{"capabilityId":1,"level":3,"takenAt":"2026-12-09 09:12:00"}],
     "challenges":[
-        {"id":1,"uid":"prototype","seasonId":1,"capabilityId":1,"capabilityName":"交互设计","title":"完成第一版手机原型","difficultyLevel":4,"status":"open"},
-        {"id":2,"uid":"interviews","seasonId":1,"title":"完成三次访谈","difficultyLevel":3,"status":"passed","resolvedOn":"2026-12-03"}
+        {"id":1,"uid":"830013d0-2b7d-4e7a-9885-0c8aae6f4432","seasonId":1,"capabilityId":1,"capabilityName":"交互设计","title":"完成第一版手机原型","difficultyLevel":4,"status":"open",
+         "description":"## 目标\n用 **一只手** 完成记录。","body":"- [x] 画首页\n- [ ] 找三位同学试用"},
+        {"id":2,"uid":"830013d0-2b7d-4e7a-9885-0c8aae6f4433","seasonId":1,"title":"完成三次访谈","difficultyLevel":3,"status":"passed","resolvedOn":"2026-12-03"}
     ],
-    "artifacts":[{"id":1,"uid":"sketch","capabilityId":1,"challengeId":1,"title":"首页草图","kind":"doc",
-        "createdOn":"2026-12-01","images":["sketch","cover"],"cover":"cover"}],
-    "relations":[{"left":{"kind":"task","uid":"task-2"},"right":{"kind":"artifact","uid":"sketch"}}]
+    "artifacts":[{"id":1,"uid":"830013d0-2b7d-4e7a-9885-0c8aae6f4434","capabilityId":1,"challengeId":1,"title":"首页草图","kind":"doc",
+        "createdOn":"2026-12-01","images":["sketch","cover"],"cover":"cover",
+        "note":"第 1 版 * 草图","body":"来自 [[island://challenge/830013d0-2b7d-4e7a-9885-0c8aae6f4432?v=1|试做原型]]。\n\n> [!summary]- 两次调整\n> 1. 合并操作入口\n> 2. 调整标题层级"}],
+    "relations":[{"left":{"kind":"task","uid":"830013d0-2b7d-4e7a-9885-0c8aae6f4435"},"right":{"kind":"artifact","uid":"830013d0-2b7d-4e7a-9885-0c8aae6f4434"}}]
 }
 """
 
@@ -90,15 +94,17 @@ private fun SampleIsland(
     var nextTask by remember { mutableIntStateOf(0) }
     var themeMode by remember { mutableStateOf(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) }
     var themeId by remember { mutableStateOf(initialTheme) }
+    val sample = remember(desktopAddress, empty) {
+        if (desktopAddress == null) null else JSONObject(if (empty) "{}" else SampleGrowth)
+    }
     IslandTheme(dark = themeMode.isDark(dark), palette = islandPalette(themeId)) {
         IslandScreen(
             state = IslandUiState(
                 today = SampleDiary.date,
                 desktopAddress = desktopAddress,
                 tasksLoaded = desktopAddress != null,
-                taskOptions = remember(empty) {
-                    TaskOptions.from(if (empty) null else JSONObject(SampleGrowth), SampleDiary.date)
-                },
+                taskOptions = remember(sample) { TaskOptions.from(sample, SampleDiary.date) },
+                growth = sample,
                 taskRows = rows,
                 diary = drafts.firstOrNull(),
                 pendingCount = rows.count { it.pending },
@@ -140,14 +146,7 @@ private fun SampleIsland(
             ),
             photoPicker = { onPhoto -> { onPhoto(DiaryBlock("photo", photo = "preview")) } },
             photo = { _, modifier -> Box(modifier) { SamplePhoto() } },
-            growth = { syncAction ->
-                val sample = remember(desktopAddress, empty) {
-                    if (desktopAddress == null) null else JSONObject(if (empty) "{}" else SampleGrowth)
-                }
-                GrowthScreen(LocalState(loaded = true, taskRows = rows, growth = sample), SampleDiary.date, syncAction) { _, description, modifier, _ ->
-                    Box(modifier) { SamplePhoto(description) }
-                }
-            },
+            growthPhoto = { _, description, modifier, _ -> Box(modifier) { SamplePhoto(description) } },
             initialPage = page
         )
     }
@@ -203,6 +202,41 @@ private fun GrowthLight() = SampleIsland(dark = false, page = IslandPage.GROWTH)
 @Preview(name = "养成 · 深色窄屏", widthDp = 340, heightDp = 720, locale = "en", showBackground = true)
 @Composable
 private fun GrowthDark() = SampleIsland(dark = true, page = IslandPage.GROWTH)
+
+@Preview(name = "Markdown · 浅色", widthDp = 390, locale = "zh-rCN")
+@Preview(name = "Markdown · 深色大字", widthDp = 320, fontScale = 1.3f,
+    locale = "en", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReadingSample() {
+    val source = """
+        ## 湖边观察
+        **日落前**的 ==十分钟==，湖面从 *浅蓝* 变成了金色。
+
+        > [!hint]+ 记得带上 **三脚架**
+        > - [x] 查日落时间
+        > - [ ] 记录曝光参数
+        >
+        > > [!caution]- 湖畔小路
+        > > 天黑后没有路灯。
+
+        | 日期 | 天气 | 焦距 | 快门 |
+        | --- | --- | ---: | ---: |
+        | 周四 | 晴<br>微风 | 50 mm | 1/125 s |
+
+        ~~~kotlin
+        fun seconds(minutes: Int) = minutes * 60
+        ~~~
+
+        ~~~text
+        > [!tip] Code stays literal, including ==marks==.
+        ~~~
+    """.trimIndent()
+    IslandTheme(dark = isSystemInDarkTheme()) {
+        Surface(color = LocalInk.current.surface) {
+            Column(Modifier.padding(16.dp)) { IslandMarkdown(rememberMarkdown(source).orEmpty()) }
+        }
+    }
+}
 
 @Preview(name = "印章与分段 · 浅色", widthDp = 390, locale = "zh-rCN")
 @Preview(name = "印章与分段 · 英文窄屏", widthDp = 320, fontScale = 1.3f, locale = "en")

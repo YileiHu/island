@@ -2,9 +2,11 @@ package com.island.companion
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
@@ -14,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -37,7 +41,7 @@ private data class DiarySegment(val from: Int, val until: Int, val text: String 
 private fun diarySegments(blocks: List<DiaryBlock>): List<DiarySegment> = buildList {
     var start = 0
     blocks.forEachIndexed { index, block ->
-        if (block.kind == "text") return@forEachIndexed
+        if (block.kind == "markdown") return@forEachIndexed
         add(DiarySegment(start, index, blocks.subList(start, index).joinToString("\n\n") { it.text }))
         add(DiarySegment(index, index + 1, media = block))
         start = index + 1
@@ -69,7 +73,7 @@ private fun DiaryBookmark() {
 }
 
 @Composable
-private fun DiaryDateBar(date: String, starred: Boolean) {
+private fun DiaryDateBar(date: String, starred: Boolean, readingMode: @Composable () -> Unit) {
     val compact = LocalConfiguration.current.screenWidthDp < 360 || LocalDensity.current.fontScale >= 1.3f
     Row(Modifier.fillMaxWidth().islandPaper().padding(horizontal = 16.dp)) {
         Row(
@@ -83,6 +87,7 @@ private fun DiaryDateBar(date: String, starred: Boolean) {
                 color = LocalInk.current.primary
             )
         }
+        readingMode()
         if (starred) DiaryBookmark()
     }
 }
@@ -90,22 +95,23 @@ private fun DiaryDateBar(date: String, starred: Boolean) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DiaryPhoto(
-    id: String, photo: @Composable (String, Modifier) -> Unit, replace: () -> Unit, remove: () -> Unit
+    id: String, photo: @Composable (String, Modifier) -> Unit, replace: (() -> Unit)? = null, remove: (() -> Unit)? = null
 ) {
     var expanded by remember(id) { mutableStateOf(false) }
     var preview by remember(id) { mutableStateOf(false) }
     var confirming by remember(id) { mutableStateOf(false) }
+    val view = stringResource(R.string.view_photo)
     Box(Modifier.fillMaxWidth()) {
+        val gesture = if (replace != null && remove != null) Modifier.combinedClickable(
+            onClickLabel = view, onClick = { preview = true },
+            onLongClickLabel = stringResource(R.string.photo_actions), onLongClick = { expanded = true }
+        ) else Modifier.clickable(onClickLabel = view) { preview = true }
         Box(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
-                .combinedClickable(
-                    onClickLabel = stringResource(R.string.view_photo), onClick = { preview = true },
-                    onLongClickLabel = stringResource(R.string.photo_actions), onLongClick = { expanded = true }
-                ),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium).then(gesture),
             contentAlignment = Alignment.Center
         ) { photo(id, Modifier.heightIn(max = 260.dp)) }
-        IslandMenu(expanded, { expanded = false }) {
-            IslandMenuItem(stringResource(R.string.view_photo), IslandIcons.Image) {
+        if (replace != null && remove != null) IslandMenu(expanded, { expanded = false }) {
+            IslandMenuItem(view, IslandIcons.Image) {
                 expanded = false
                 preview = true
             }
@@ -119,7 +125,7 @@ private fun DiaryPhoto(
             }
         }
     }
-    if (confirming) IslandDialog(
+    if (confirming && remove != null) IslandDialog(
         onDismissRequest = { confirming = false },
         text = { Text(stringResource(R.string.remove_photo_confirm)) },
         confirmButton = { TextButton(onClick = {
@@ -129,6 +135,13 @@ private fun DiaryPhoto(
         dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(android.R.string.cancel)) } }
     )
     if (preview) IslandPhotoPreview(onDismiss = { preview = false }) { modifier -> photo(id, modifier) }
+}
+
+@Composable
+private fun rememberDiaryReading(draft: Draft) = rememberReading(draft.blocks to draft.photos) {
+    draft.blocks.flatMap { block ->
+        block.photo?.let { listOf(MarkdownPhoto(it)) } ?: parseMarkdown(block.text, draft.photos)
+    }
 }
 
 // A small rendering of IslandHorizon on the blank leaf. It never participates
@@ -173,13 +186,16 @@ internal fun ColumnScope.DiaryScreen(
     val colors = MaterialTheme.colorScheme
     val date = state.today
     val saved = state.diary?.takeIf { it.date == date } ?: Draft.empty(date)
-    var draft by remember(saved.date, saved.revision, saved.vault, saved.remote?.revision, saved.remote?.vault) {
-        mutableStateOf(saved.copy(blocks = saved.blocks.ifEmpty { listOf(DiaryBlock("text")) }))
-    }
+    var draft by remember(date) { mutableStateOf(saved) }
+    var editMode by rememberSaveable(date) { mutableStateOf<Boolean?>(null) }
+    val editing = editMode ?: (draft.blocks.isEmpty() || draft.edited && !draft.pending)
     val segments = remember(draft.blocks) { diarySegments(draft.blocks) }
     val focus = LocalFocusManager.current
     var selectedSection by rememberSaveable(date) { mutableIntStateOf(-1) }
     var selectedOffset by rememberSaveable(date) { mutableIntStateOf(0) }
+    // Keep active IME composition in memory only. Save just the cursor, never a diary in the Bundle.
+    var input by remember(date) { mutableStateOf(TextFieldValue()) }
+    var focusTarget by remember(date) { mutableIntStateOf(-1) }
     var insertionSection by rememberSaveable(date) { mutableIntStateOf(-1) }
     var insertionOffset by rememberSaveable(date) { mutableIntStateOf(0) }
     var pickingDate by rememberSaveable { mutableStateOf<String?>(null) }
@@ -188,17 +204,37 @@ internal fun ColumnScope.DiaryScreen(
     var pickingRevision by rememberSaveable { mutableStateOf<String?>(null) }
     var pickingVault by rememberSaveable { mutableStateOf<String?>(null) }
     var selectionChanged by remember { mutableStateOf(false) }
-    // The same Markdown can point to a replaced image. Refresh clean copies only,
-    // never reset an in-progress edit while Room is still saving its keystrokes.
-    LaunchedEffect(date, saved.pending, saved.edited, saved.revision, saved.blocks, saved.name, saved.starred) {
-        if (!saved.dirty && (draft.pending || !draft.dirty)) {
-            draft = saved.copy(blocks = saved.blocks.ifEmpty { listOf(DiaryBlock("text")) })
+    // Ignore stale Room echoes while typing, including a response to a previous
+    // submission. Reconcile the latest clean snapshot or an explicit conflict.
+    LaunchedEffect(saved) {
+        if (!draft.dirty || draft.pending && (!saved.dirty || saved.remote != null)) {
+            draft = saved
+            input = TextFieldValue()
+        } else if (saved.remote != null && !draft.appendOnly) {
+            draft = draft.copy(remote = saved.remote, pending = false)
         }
     }
     fun edit(blocks: List<DiaryBlock>) {
-        draft = draft.copy(blocks = blocks.ifEmpty { listOf(DiaryBlock("text")) }, edited = true, pending = false)
-        val captured = draft
-        actions.persistDiary(captured, true)
+        draft = draft.copy(blocks = blocks, edited = true, pending = false)
+        actions.persistDiary(draft, true)
+    }
+    fun editorValue(index: Int): TextFieldValue {
+        val text = segments[index].text
+        if (index != selectedSection) return TextFieldValue(text, TextRange(text.length))
+        if (input.text == text) return input
+        return TextFieldValue(text, TextRange(selectedOffset.coerceIn(0, text.length)))
+    }
+    fun changeText(index: Int, next: TextFieldValue) {
+        val section = segments[index]
+        input = next
+        selectedSection = index
+        selectedOffset = next.selection.end
+        if (next.text == section.text) return
+        val updated = draft.blocks.toMutableList()
+        val source = updated.getOrNull(section.from)?.takeIf { section.from < section.until }?.source
+        updated.subList(section.from, section.until).clear()
+        updated.add(section.from, DiaryBlock("markdown", text = next.text, source = source))
+        edit(updated)
     }
     val picker = photoPicker pick@{ picked ->
         // Browsing photos can cross midnight or a sync refresh.
@@ -225,12 +261,13 @@ internal fun ColumnScope.DiaryScreen(
             val after = section.text.substring(offset)
             updated.subList(section.from, section.until).clear()
             updated.addAll(section.from, buildList {
-                if (before.isNotEmpty()) add(DiaryBlock("text", text = before, source = source))
+                if (before.isNotEmpty()) add(DiaryBlock("markdown", text = before, source = source))
                 add(picked)
-                if (after.isNotEmpty()) add(DiaryBlock("text", text = after, source = source.takeIf { before.isEmpty() }))
+                if (after.isNotEmpty()) add(DiaryBlock("markdown", text = after, source = source.takeIf { before.isEmpty() }))
             })
             selectedSection = insertionSection + 2
             selectedOffset = 0
+            input = TextFieldValue()
         }
         edit(updated)
     }
@@ -253,32 +290,55 @@ internal fun ColumnScope.DiaryScreen(
     )
     IslandHeader(stringResource(R.string.diary)) {
         syncAction()
-        IconButton(onClick = { choosePhoto(selectedSection) }) {
+        if (editing) IconButton(onClick = { choosePhoto(selectedSection) }) {
             Icon(IslandIcons.ImagePlus, stringResource(R.string.insert_photo), Modifier.size(20.dp))
         }
         IconButton(
             onClick = {
                 focus.clearFocus()
                 val captured = draft
+                editMode = false
                 draft = draft.copy(pending = true)
                 actions.persistDiary(captured, false)
             },
-            enabled = draft.edited && !draft.pending && saved.remote == null,
+            enabled = draft.edited && !draft.pending && draft.remote == null,
             colors = IconButtonDefaults.iconButtonColors(contentColor = colors.primary)
         ) {
             Icon(IslandIcons.Check, stringResource(R.string.diary_done), Modifier.size(20.dp))
         }
     }
-    DiaryDateBar(date, starred = saved.starred)
+    DiaryDateBar(date, starred = saved.starred) {
+        TextButton(onClick = {
+            focus.clearFocus()
+            input = input.copy(composition = null)
+            editMode = !editing
+        }) { Text(stringResource(if (editing) R.string.md_preview else R.string.md_edit)) }
+    }
+    val remote = draft.remote
     val status = when {
-        saved.remote != null -> R.string.conflict
-        draft.pending || saved.pending -> R.string.pending
+        remote != null -> R.string.conflict
+        draft.pending -> R.string.pending
         draft.edited -> R.string.diary_saved_locally
         else -> null
     }
-    val list = key(date) { rememberLazyListState() }
+    val list = key(date, editing) { rememberLazyListState() }
+    val firstSection = 1 + (if (status != null) 1 else 0) + (if (remote != null) 1 else 0)
+    LaunchedEffect(focusTarget, editing) {
+        if (editing && focusTarget >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == firstSection + focusTarget }) {
+            list.scrollToItem(firstSection + focusTarget)
+        }
+    }
     val blank = segments.size == 1 && segments.first().text.isEmpty() && status == null &&
         saved.name.isNullOrBlank() && WindowInsets.ime.getBottom(LocalDensity.current) == 0
+    val reading = if (editing) emptyList() else rememberDiaryReading(draft)
+    val desktop = if (remote == null) emptyList() else rememberDiaryReading(remote)
+    // Restore the list only once its actual block count is known.
+    if (reading == null || desktop == null) {
+        Box(Modifier.weight(1f).fillMaxWidth().islandPaper(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
     LazyColumn(
         Modifier.weight(1f).fillMaxWidth().islandPaper()
             .then(if (blank) Modifier.diaryHorizon(colors.primary, colors.tertiary) else Modifier),
@@ -294,7 +354,7 @@ internal fun ColumnScope.DiaryScreen(
             IslandRule()
         }
         if (status != null) item {
-            if (saved.remote != null) {
+            if (remote != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(IslandIcons.TriangleAlert, null, Modifier.size(16.dp), tint = colors.error)
                     Text(stringResource(status), style = MaterialTheme.typography.labelLarge, color = colors.error)
@@ -303,7 +363,7 @@ internal fun ColumnScope.DiaryScreen(
                 Text(stringResource(status), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
         }
-        if (saved.remote != null) {
+        if (remote != null) {
             item {
                 var confirm by remember { mutableStateOf(false) }
                 Surface(
@@ -313,23 +373,23 @@ internal fun ColumnScope.DiaryScreen(
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(stringResource(R.string.conflict_help), style = MaterialTheme.typography.titleMedium)
-                        saved.remote.blocks.forEach { block ->
-                            if (block.kind == "photo") block.photo?.let { photo(it, Modifier) }
-                            else {
-                                Text(block.text, style = MaterialTheme.typography.bodyLarge)
-                                block.photos.forEach { photo(it, Modifier) }
-                            }
-                        }
+                        IslandMarkdown(desktop) { DiaryPhoto(it, photo) }
                         TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.use_desktop)) }
                         TextButton(onClick = {
-                            actions.resolveDiary(draft.copy(remote = saved.remote), Resolution.MERGE)
+                            focus.clearFocus()
+                            actions.resolveDiary(draft, Resolution.MERGE)
+                            draft = draft.appendTo(remote)
+                            editMode = false
                         }) { Text(stringResource(R.string.append_local)) }
                     }
                 }
                 if (confirm) IslandDialog(onDismissRequest = { confirm = false },
                     text = { Text(stringResource(R.string.confirm_desktop)) },
                     confirmButton = { IslandButton(onClick = {
-                        actions.resolveDiary(saved, Resolution.DESKTOP)
+                        focus.clearFocus()
+                        actions.resolveDiary(draft, Resolution.DESKTOP)
+                        draft = remote
+                        editMode = false
                         confirm = false
                     }) { Text(stringResource(R.string.use_desktop)) } },
                     dismissButton = { TextButton(onClick = { confirm = false }) {
@@ -337,75 +397,64 @@ internal fun ColumnScope.DiaryScreen(
                     } })
             }
         }
-        items(segments.size, key = { index -> "$date-section-$index" }) { index ->
+        if (!editing) {
+            if (reading.isEmpty()) {
+                item { Text(stringResource(R.string.md_empty), color = colors.onSurfaceVariant) }
+            }
+            itemsIndexed(reading, key = { i, _ -> "$date-reading-$i" }) { _, block ->
+                IslandMarkdown(listOf(block)) { DiaryPhoto(it, photo) }
+            }
+        } else items(segments.size, key = { index -> "$date-section-$index" }) { index ->
             val section = segments[index]
-            val block = section.media
-            when (block?.kind) {
-                "photo" -> block.photo?.let { id ->
-                    DiaryPhoto(id, photo, replace = { choosePhoto(index, id) }, remove = {
-                        focus.clearFocus()
-                        selectedSection = -1
-                        selectedOffset = 0
-                        edit(draft.blocks.toMutableList().apply { removeAt(section.from) })
-                    })
-                }
-                "rich" -> {
-                    Surface(shape = MaterialTheme.shapes.small, color = colors.surfaceContainerLow,
-                        border = BorderStroke(1.dp, colors.outlineVariant)) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(stringResource(R.string.readonly), color = colors.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelMedium)
-                            Text(block.text, style = MaterialTheme.typography.bodyLarge)
-                            block.photos.forEach { photo(it, Modifier) }
-                        }
+            val id = section.media?.photo
+            if (id != null) {
+                DiaryPhoto(id, photo, replace = { choosePhoto(index, id) }, remove = {
+                    focus.clearFocus()
+                    selectedSection = -1
+                    selectedOffset = 0
+                    input = TextFieldValue()
+                    edit(draft.blocks.toMutableList().apply { removeAt(section.from) })
+                })
+            } else {
+                val current = editorValue(index)
+                val label = stringResource(R.string.text)
+                val requester = remember { FocusRequester() }
+                LaunchedEffect(focusTarget) {
+                    if (focusTarget == index) {
+                        requester.requestFocus()
+                        focusTarget = -1
                     }
                 }
-                else -> {
-                    var input by remember(date, saved.revision, saved.vault, saved.remote?.revision) {
-                        mutableStateOf(TextFieldValue(section.text))
-                    }
-                    val current = if (input.text == section.text) input else TextFieldValue(
-                        section.text, TextRange(input.selection.end.coerceIn(0, section.text.length))
-                    )
-                    val label = stringResource(R.string.text)
-                    BasicTextField(
-                        value = current,
-                        onValueChange = { next ->
-                            input = next
-                            selectedSection = index
-                            selectedOffset = next.selection.end
-                            if (next.text != section.text) {
-                                val updated = draft.blocks.toMutableList()
-                                val source = updated.getOrNull(section.from)
-                                    ?.takeIf { section.from < section.until }?.source
-                                updated.subList(section.from, section.until).clear()
-                                updated.add(section.from, DiaryBlock("text", text = next.text, source = source))
-                                edit(updated)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                            .onFocusChanged {
-                                if (it.isFocused) {
-                                    selectedSection = index
-                                    selectedOffset = current.selection.end
-                                }
-                            }
-                            .semantics { contentDescription = label },
-                        minLines = if (segments.size == 1) 7 else 1,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        decorationBox = { inner ->
-                            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                                if (current.text.isEmpty() && (segments.size == 1 || selectedSection == index)) Text(
-                                    stringResource(R.string.diary_placeholder), color = colors.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                                inner()
+                BasicTextField(
+                    value = current, onValueChange = { next -> changeText(index, next) },
+                    modifier = Modifier.fillMaxWidth().focusRequester(requester)
+                        .onFocusChanged {
+                            if (it.isFocused && selectedSection != index) {
+                                input = current
+                                selectedSection = index
+                                selectedOffset = current.selection.end
                             }
                         }
-                    )
-                }
+                        .semantics { contentDescription = label },
+                    minLines = if (segments.size == 1) 7 else 1,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                    cursorBrush = SolidColor(colors.primary),
+                    decorationBox = { inner ->
+                        Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            if (current.text.isEmpty() && (segments.size == 1 || selectedSection == index)) Text(
+                                stringResource(R.string.diary_placeholder), color = colors.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            inner()
+                        }
+                    }
+                )
             }
         }
+    }
+    if (editing) DiaryToolbar { apply ->
+        val index = selectedSection.takeIf { it in segments.indices && segments[it].media == null } ?: segments.lastIndex
+        changeText(index, apply(editorValue(index)))
+        focusTarget = index
     }
 }

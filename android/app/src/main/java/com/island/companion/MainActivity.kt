@@ -249,6 +249,7 @@ private fun IslandRoute(
             tasksLoaded = local.tasks != null,
             taskOptions = options,
             taskRows = rows,
+            growth = local.growth,
             taskConflicts = conflicts,
             pendingTaskDeletes = local.pendingTaskDeletes,
             diary = local.drafts.firstOrNull { it.date == day },
@@ -283,7 +284,10 @@ private fun IslandRoute(
         scanner = { onInvitation -> rememberIslandScanner(onInvitation) },
         photoPicker = { onPhoto -> rememberIslandPhotoPicker(model.island::importPhoto, onPhoto) },
         photo = { id, modifier -> Photo(id, model.island.store, retryAt = local.cacheRevision, modifier = modifier) },
-        growth = { syncAction -> GrowthScreen(local, model.island.store, syncAction) },
+        growthPhoto = { id, description, modifier, scale ->
+            Photo(id, model.island.store, description, retryAt = local.cacheRevision, modifier = modifier,
+                contentScale = scale, decodeSize = if (scale == ContentScale.Crop) 480 else 1440)
+        },
         peer = local.desktop?.token
     )
 }

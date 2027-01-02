@@ -80,7 +80,7 @@ data class LocalState(
 
 enum class SyncStatus {
     IDLE, WORKING, DONE, WAITING, LOCKED, CONFLICT, TASK_CONFLICT, UNPAIRED, FAILED,
-    MEDIA_MISSING, IDENTITY, TOO_LARGE, STORAGE
+    MEDIA_MISSING, IDENTITY, TOO_LARGE, STORAGE, DIARY_IMAGE
 }
 enum class SyncStage { CONNECT, UPLOAD, GROWTH, DIARY, IMAGES }
 class PendingChangesException : IllegalStateException()
@@ -188,14 +188,7 @@ class IslandRepository(private val context: Context) {
         val remote = draft.remote ?: return@withContext
         val result = when (action) {
             Resolution.DESKTOP -> remote
-            Resolution.MERGE -> {
-                val localText = draft.blocks.filter { block ->
-                    block.kind == "text" && block.text.isNotBlank() &&
-                        remote.blocks.none { it.kind == "text" && it.text == block.text }
-                }.map { it.copy(source = null) }
-                val localPhotos = draft.blocks.filter { it.kind == "photo" && it.source == null }
-                remote.copy(blocks = remote.blocks + localText + localPhotos, edited = true, pending = true)
-            }
+            Resolution.MERGE -> draft.appendTo(remote)
         }
         store.save("draft:" + draft.date, result.json())
     }
@@ -207,8 +200,7 @@ class IslandRepository(private val context: Context) {
             val draft = cache.get(id)?.let { Draft.read(store.open(it)) } ?: return@withTransaction
             if (draft.pending || !draft.dirty || append != (draft.remote != null)) return@withTransaction
             val next = if (append) {
-                val remote = requireNotNull(draft.remote)
-                draft.copy(vault = remote.vault, revision = remote.revision, remote = null, appendOnly = true)
+                draft.appendTo(requireNotNull(draft.remote))
             } else draft
             store.save(id, next.copy(pending = true).json())
         }
@@ -312,6 +304,7 @@ class IslandRepository(private val context: Context) {
             status.value = when (failure.status) {
                 401 -> SyncStatus.UNPAIRED
                 413 -> SyncStatus.TOO_LARGE
+                422 -> SyncStatus.DIARY_IMAGE
                 423 -> SyncStatus.LOCKED
                 else -> SyncStatus.FAILED
             }
